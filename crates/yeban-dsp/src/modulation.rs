@@ -336,6 +336,9 @@ impl Modulation {
         };
         let (dry, mix) = if matches!(kind, ModulationKind::Vibrato) && self.params.mix >= 0.99 {
             (0.0, 1.0)
+        } else if matches!(kind, ModulationKind::Chorus) {
+            let a = self.params.mix * core::f32::consts::FRAC_PI_2;
+            (libm::cosf(a), libm::sinf(a))
         } else {
             (1.0 - self.params.mix, self.params.mix)
         };
@@ -413,6 +416,9 @@ impl Modulation {
         };
         let (dry, mix) = if matches!(kind, ModulationKind::Vibrato) && self.params.mix >= 0.99 {
             (0.0, 1.0)
+        } else if matches!(kind, ModulationKind::Chorus) {
+            let a = self.params.mix * core::f32::consts::FRAC_PI_2;
+            (libm::cosf(a), libm::sinf(a))
         } else {
             (1.0 - self.params.mix, self.params.mix)
         };
@@ -494,8 +500,9 @@ impl Modulation {
         let max_d = (MAX_DELAY_SAMPLES - 3) as f32;
         let hpf_a = self.mp_hpf_a;
         let one_minus_hpf_a = 1.0 - hpf_a;
-        let mix = self.params.mix;
-        let dry = 1.0 - mix;
+        let mix_angle = self.params.mix * core::f32::consts::FRAC_PI_2;
+        let mix = libm::sinf(mix_angle);
+        let dry = libm::cosf(mix_angle);
         let out_gain = self.out_gain;
         let ceiling = self.ceiling;
         let fb = self.params.feedback.clamp(-0.5, 0.5);
@@ -544,8 +551,10 @@ impl Modulation {
             // 左声道双窗 Hann 移调（-cents）
             let p_l1 = ph_l;
             let p_l2 = if ph_l >= 0.5 { ph_l - 0.5 } else { ph_l + 0.5 };
-            let w_l1 = 0.5 - 0.5 * cos_l as f32;
-            let w_l2 = 1.0 - w_l1;
+            // 等功率双窗交叉淡化（w1^2 + w2^2 = 1），消除 16 ms 不相关双窗的 -3 dB 中点凹陷
+            let h_l = (0.5 - 0.5 * cos_l as f32).clamp(0.0, 1.0);
+            let w_l1 = libm::sqrtf(h_l);
+            let w_l2 = libm::sqrtf(1.0 - h_l);
             let d_l1 = (base_l + p_l1 * win_samples + lfo_offset).clamp(1.0, max_d);
             let d_l2 = (base_l + p_l2 * win_samples + lfo_offset).clamp(1.0, max_d);
             let raw_l = read_hermite(&self.left, write, d_l1) * w_l1
@@ -554,8 +563,9 @@ impl Modulation {
             // 右声道双窗 Hann 移调（+cents）
             let p_r1 = ph_r;
             let p_r2 = if ph_r >= 0.5 { ph_r - 0.5 } else { ph_r + 0.5 };
-            let w_r1 = 0.5 - 0.5 * cos_r as f32;
-            let w_r2 = 1.0 - w_r1;
+            let h_r = (0.5 - 0.5 * cos_r as f32).clamp(0.0, 1.0);
+            let w_r1 = libm::sqrtf(h_r);
+            let w_r2 = libm::sqrtf(1.0 - h_r);
             let d_r1 = (base_r + p_r1 * win_samples - lfo_offset).clamp(1.0, max_d);
             let d_r2 = (base_r + p_r2 * win_samples - lfo_offset).clamp(1.0, max_d);
             let raw_r = read_hermite(&self.right, write, d_r1) * w_r1
@@ -888,5 +898,38 @@ mod hermite_tests {
             cf_diff > 0.05 && cv_diff > 0.05 && fv_diff > 0.05,
             "Chorus/Flanger/Vibrato must differ audibly (cf={cf_diff}, cv={cv_diff}, fv={fv_diff})"
         );
+    }
+
+    #[test]
+    fn chorus_and_micropitch_preserve_loudness_at_half_mix() {
+        let sr = 48_000.0_f32;
+        let n = 24_000usize;
+        let dry: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f32 / sr;
+                0.25 * libm::sinf(core::f32::consts::TAU * 220.0 * t)
+                    + 0.2 * libm::sinf(core::f32::consts::TAU * 660.0 * t)
+                    + 0.15 * libm::sinf(core::f32::consts::TAU * 1320.0 * t)
+            })
+            .collect();
+        let rms = |s: &[f32]| -> f32 {
+            (s.iter().map(|&x| x * x).sum::<f32>() / s.len() as f32).sqrt()
+        };
+        let dry_rms = rms(&dry[4096..]);
+        for kind in [ModulationKind::Chorus, ModulationKind::MicroPitch] {
+            let mut m = Modulation::new(sr);
+            let mut p = ModulationParams::for_kind(kind);
+            p.mix = 0.5;
+            m.set_params(p);
+            let mut l = dry.clone();
+            let mut r = dry.clone();
+            m.process_stereo(&mut l, &mut r);
+            let wet_rms = rms(&l[4096..]);
+            let delta_db = 20.0 * libm::log10f((wet_rms / dry_rms).max(1e-9));
+            assert!(
+                delta_db > -2.0 && delta_db < 2.0,
+                "{kind:?} at mix=0.5 should preserve loudness within ±2 dB, got {delta_db:+.2} dB"
+            );
+        }
     }
 }

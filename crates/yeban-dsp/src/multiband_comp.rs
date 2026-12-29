@@ -455,6 +455,9 @@ pub struct MultibandComp {
     slope: [f32; 3],
     makeup: [f32; 3],
     thresh_lin_guard: [f32; 3],
+    solo_gain: [f32; 3],
+    solo_step: f32,
+    has_processed: bool,
 }
 
 impl MultibandComp {
@@ -482,6 +485,9 @@ impl MultibandComp {
             slope: [0.0; 3],
             makeup: [1.0; 3],
             thresh_lin_guard: [0.0; 3],
+            solo_gain: [1.0; 3],
+            solo_step: 1.0 / (0.005 * sr).max(1.0),
+            has_processed: false,
         };
         s.update_cached_coeffs();
         s.update_crossovers();
@@ -497,6 +503,7 @@ impl MultibandComp {
             self.last_hi_bits = 0;
             self.last_sc_lo_bits = 0;
             self.last_sc_hi_bits = 0;
+            self.solo_step = 1.0 / (0.005 * sr).max(1.0);
             self.update_cached_coeffs();
             self.update_crossovers();
         }
@@ -505,6 +512,14 @@ impl MultibandComp {
     /// 更新参数（零分配）。
     pub fn set_params(&mut self, params: MultibandCompParams) {
         self.params = params.sanitised();
+        if !self.has_processed {
+            let solo = self.params.solo_band;
+            self.solo_gain = [
+                if solo == 0 || solo == 1 { 1.0 } else { 0.0 },
+                if solo == 0 || solo == 2 { 1.0 } else { 0.0 },
+                if solo == 0 || solo == 3 { 1.0 } else { 0.0 },
+            ];
+        }
         self.update_cached_coeffs();
         self.update_crossovers();
     }
@@ -572,6 +587,13 @@ impl MultibandComp {
         self.max_band_reduction_db = [0.0; 3];
         self.sc_hp.reset();
         self.sc_lp.reset();
+        let solo = self.params.solo_band;
+        self.solo_gain = [
+            if solo == 0 || solo == 1 { 1.0 } else { 0.0 },
+            if solo == 0 || solo == 2 { 1.0 } else { 0.0 },
+            if solo == 0 || solo == 3 { 1.0 } else { 0.0 },
+        ];
+        self.has_processed = false;
     }
 
     fn update_crossovers(&mut self) {
@@ -700,11 +722,14 @@ impl MultibandComp {
         let mix = self.params.mix;
         let dry = 1.0 - mix;
         let solo = self.params.solo_band;
-        let band_included = [
-            solo == 0 || solo == 1,
-            solo == 0 || solo == 2,
-            solo == 0 || solo == 3,
+        let solo_target = [
+            if solo == 0 || solo == 1 { 1.0_f32 } else { 0.0_f32 },
+            if solo == 0 || solo == 2 { 1.0_f32 } else { 0.0_f32 },
+            if solo == 0 || solo == 3 { 1.0_f32 } else { 0.0_f32 },
         ];
+        let mut solo_gain = self.solo_gain;
+        let solo_step = self.solo_step;
+        self.has_processed = true;
         let sc_band = [
             HAS_KEY && (band_mask & 1) != 0,
             HAS_KEY && (band_mask & 2) != 0,
@@ -813,9 +838,22 @@ impl MultibandComp {
                 if gr_pos > max_band_gr[b] {
                     max_band_gr[b] = gr_pos;
                 }
-                if band_included[b] {
-                    sum_l += bl * g;
-                    sum_r += br * g;
+                let sg = solo_gain[b];
+                let st = solo_target[b];
+                let sg_next = if sg < st {
+                    (sg + solo_step).min(st)
+                } else if sg > st {
+                    (sg - solo_step).max(st)
+                } else {
+                    sg
+                };
+                solo_gain[b] = sg_next;
+                if sg_next > 0.0 {
+                    // smoothstep 3t^2 - 2t^3 让独奏切换起止斜率为零，彻底消除咔哒声
+                    let w = sg_next * sg_next * (3.0 - 2.0 * sg_next);
+                    let wg = g * w;
+                    sum_l += bl * wg;
+                    sum_r += br * wg;
                 }
             }
             left[idx] = in_l * dry + sum_l * mix;
@@ -825,6 +863,7 @@ impl MultibandComp {
         self.env = env;
         self.band_gr_db = band_gr_db;
         self.max_band_reduction_db = max_band_gr;
+        self.solo_gain = solo_gain;
     }
 
     /// 原地处理单声道块。
@@ -1085,5 +1124,50 @@ mod tests {
             rms(&l_in),
             rms(&l_out)
         );
+    }
+
+    #[test]
+    fn multiband_solo_band_switch_is_click_free() {
+        let sr = 48_000.0_f32;
+        let slen = 36_000usize;
+        let mut l = vec![0.0_f32; slen];
+        let mut r = vec![0.0_f32; slen];
+        for i in 0..slen {
+            let t = i as f32 / sr;
+            let s = 0.2 * libm::sinf(core::f32::consts::TAU * 90.0 * t)
+                + 0.2 * libm::sinf(core::f32::consts::TAU * 800.0 * t)
+                + 0.2 * libm::sinf(core::f32::consts::TAU * 5500.0 * t);
+            l[i] = s;
+            r[i] = s;
+        }
+        let mut mb = MultibandComp::new(sr);
+        let mut p = MultibandCompParams::INSERT_SEED;
+        p.low_ratio = 3.0;
+        p.mid_ratio = 3.0;
+        p.high_ratio = 3.0;
+        let switches = [(0usize, 0u8), (7200, 1), (14400, 2), (21600, 3), (28800, 0)];
+        let mut idx = 0;
+        for chunk in (0..slen).step_by(128) {
+            let end = (chunk + 128).min(slen);
+            while idx < switches.len() && chunk >= switches[idx].0 {
+                p.solo_band = switches[idx].1;
+                mb.set_params(p);
+                idx += 1;
+            }
+            mb.process_stereo(&mut l[chunk..end], &mut r[chunk..end]);
+        }
+        // 稳态基线二阶差分（未切换区间的自然最大曲率）
+        let steady_max_d2 = l[2000..6000]
+            .windows(3)
+            .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+            .fold(0.0_f32, f32::max);
+        // 在切换点检查二阶差分（突变尖刺）不得超过稳态自然曲率的 1.15 倍（硬切换会产生 3~5 倍尖刺）
+        for &(pt, band) in &switches[1..] {
+            let d2 = (l[pt] - 2.0 * l[pt - 1] + l[pt - 2]).abs();
+            assert!(
+                d2 <= steady_max_d2 * 1.15,
+                "solo_band -> {band} switch produced click discontinuity d2={d2:.5} (steady={steady_max_d2:.5})"
+            );
+        }
     }
 }

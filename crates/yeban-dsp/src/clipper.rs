@@ -166,6 +166,72 @@ pub fn clipper_shape_mixed(params: ClipperParams, x: f32) -> f32 {
     ((1.0 - params.mix) * x + params.mix * wet) * db_to_gain(params.trim_db)
 }
 
+/// 过采样下采样后的零延迟吉布斯过冲包络守卫状态（瞬时起音 + 1.5 ms 保持 + 30 ms 平滑释放）。
+#[derive(Clone, Copy, Debug)]
+struct PostCeilingGuard {
+    env: f32,
+    hold_rem: u32,
+    hold_samples: u32,
+    rel_coeff: f32,
+}
+
+impl PostCeilingGuard {
+    const fn new() -> Self {
+        Self {
+            env: 0.0,
+            hold_rem: 0,
+            hold_samples: 72, // 1.5 ms @ 48 kHz
+            rel_coeff: 0.9993,
+        }
+    }
+
+    fn configure(&mut self, sample_rate: f32) {
+        let sr = crate::math::sanitise_sample_rate(sample_rate);
+        self.hold_samples = ((0.0015 * sr) as u32).clamp(16, 512);
+        self.rel_coeff = libm::expf(-1.0 / (0.030 * sr).max(1.0));
+        self.reset();
+    }
+
+    fn reset(&mut self) {
+        self.env = 0.0;
+        self.hold_rem = 0;
+    }
+
+    #[inline]
+    fn process_slice(&mut self, data: &mut [f32], limit: f32) {
+        if limit <= 0.0 {
+            data.fill(0.0);
+            self.reset();
+            return;
+        }
+        let mut env = self.env;
+        let mut hold = self.hold_rem;
+        let hold_samples = self.hold_samples;
+        let rel = self.rel_coeff;
+        for sample in data.iter_mut() {
+            let x = *sample;
+            let ax = x.abs();
+            let decayed = if hold > 0 {
+                hold -= 1;
+                env
+            } else {
+                crate::math::flush_denormal(env * rel)
+            };
+            if ax >= decayed {
+                env = ax;
+                hold = hold_samples;
+            } else {
+                env = decayed;
+            }
+            if env > limit {
+                *sample = x * (limit / env);
+            }
+        }
+        self.env = env;
+        self.hold_rem = hold;
+    }
+}
+
 /// 软削波器（立体声；每声道一组过采样级联状态）。
 pub struct Clipper {
     params: ClipperParams,
@@ -173,6 +239,8 @@ pub struct Clipper {
     stage_count: usize,
     stages_l: [Oversampler2x; 3],
     stages_r: [Oversampler2x; 3],
+    guard_l: PostCeilingGuard,
+    guard_r: PostCeilingGuard,
     buf_a: Vec<f32>,
     buf_b: Vec<f32>,
     scratch: Vec<f32>,
@@ -196,6 +264,8 @@ impl Clipper {
             stage_count: params.oversample_stages(),
             stages_l: [Oversampler2x::new(); 3],
             stages_r: [Oversampler2x::new(); 3],
+            guard_l: PostCeilingGuard::new(),
+            guard_r: PostCeilingGuard::new(),
             buf_a: Vec::new(),
             buf_b: Vec::new(),
             scratch: Vec::new(),
@@ -205,11 +275,12 @@ impl Clipper {
 
     /// 配置（分配缓冲并清状态）。**只能在音频回调之外调用** [ARCH-RT-001]。
     pub fn configure(&mut self, sample_rate: f32) {
-        let _ = sample_rate;
         let max_len = 8 * CLIPPER_CHUNK_FRAMES;
         self.buf_a = vec![0.0; max_len];
         self.buf_b = vec![0.0; max_len];
         self.scratch = vec![0.0; 16_384];
+        self.guard_l.configure(sample_rate);
+        self.guard_r.configure(sample_rate);
         self.reset();
         self.ready = true;
     }
@@ -254,6 +325,8 @@ impl Clipper {
         for stage in self.stages_l.iter_mut().chain(self.stages_r.iter_mut()) {
             stage.reset();
         }
+        self.guard_l.reset();
+        self.guard_r.reset();
     }
 
     /// 原地处理一个立体声块（取两声道较短者）。未配置时直通。
@@ -272,6 +345,8 @@ impl Clipper {
             let Self {
                 stages_l,
                 stages_r,
+                guard_l,
+                guard_r,
                 buf_a,
                 buf_b,
                 scratch,
@@ -279,8 +354,8 @@ impl Clipper {
                 stage_count,
                 ..
             } = &mut *self;
-            process_channel(*curve, *stage_count, stages_l, buf_a, buf_b, scratch, l);
-            process_channel(*curve, *stage_count, stages_r, buf_a, buf_b, scratch, r);
+            process_channel(*curve, *stage_count, stages_l, guard_l, buf_a, buf_b, scratch, l);
+            process_channel(*curve, *stage_count, stages_r, guard_r, buf_a, buf_b, scratch, r);
             offset += n;
         }
     }
@@ -296,6 +371,7 @@ impl Clipper {
             let slice = &mut mono[offset..offset + n];
             let Self {
                 stages_l,
+                guard_l,
                 buf_a,
                 buf_b,
                 scratch,
@@ -303,7 +379,7 @@ impl Clipper {
                 stage_count,
                 ..
             } = &mut *self;
-            process_channel(*curve, *stage_count, stages_l, buf_a, buf_b, scratch, slice);
+            process_channel(*curve, *stage_count, stages_l, guard_l, buf_a, buf_b, scratch, slice);
             offset += n;
         }
     }
@@ -478,10 +554,12 @@ impl ClipperCurve {
 }
 
 /// 单声道一小块：过采样往返 + 高率域曲线/干湿。
+#[allow(clippy::too_many_arguments)]
 fn process_channel(
     curve: ClipperCurve,
     stage_count: usize,
     stages: &mut [Oversampler2x; 3],
+    guard: &mut PostCeilingGuard,
     buf_a: &mut [f32],
     buf_b: &mut [f32],
     scratch: &mut [f32],
@@ -524,12 +602,11 @@ fn process_channel(
     debug_assert_eq!(cur, n * 2);
     stages[0].downsample(&src[..cur], data, scratch);
     if curve.mix >= 1.0 {
-        // 过采样插值/抽取滤波器的吉布斯振铃会让峰值重新越过 ceiling；
-        // 纯湿链在输出端按 ceiling×trim 硬封顶，保证 os1..os8 的 ceiling 承诺一致。
+        // 过采样抽取滤波器的吉布斯振铃会让峰值略越过 ceiling；
+        // 用零延迟峰值包络守卫（瞬时起音 + 1.5 ms 保持 + 30 ms 释放）平滑缩放而非 1× 硬削波，
+        // 既严格保证 |y| <= ceiling×trim，又避免在基带重新引入 1× 混叠镜像。
         let limit = curve.ceiling * curve.trim_gain.abs();
-        for sample in data.iter_mut() {
-            *sample = sample.clamp(-limit, limit);
-        }
+        guard.process_slice(data, limit);
     }
 }
 #[cfg(test)]
@@ -694,6 +771,63 @@ mod trim_tests {
             (buf[128] - 0.1).abs() < 1e-3,
             "unexpected gain: {}",
             buf[128]
+        );
+    }
+
+    #[test]
+    fn oversampled_4x_clipper_suppresses_9khz_aliasing_without_exceeding_ceiling() {
+        let sr = 48_000.0_f32;
+        let n = 16_384usize;
+        let sine9k: Vec<f32> = (0..n)
+            .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 9_000.0 * i as f32 / sr))
+            .collect();
+        let dft_mag = |s: &[f32], freq: f32| -> f32 {
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            let mut wsum = 0.0_f64;
+            let w = core::f64::consts::TAU * f64::from(freq) / f64::from(sr);
+            for (i, &x) in s.iter().enumerate() {
+                let win = 0.5 - 0.5 * (core::f64::consts::TAU * i as f64 / s.len() as f64).cos();
+                let a = w * i as f64;
+                re += f64::from(x) * win * a.cos();
+                im -= f64::from(x) * win * a.sin();
+                wsum += win;
+            }
+            (2.0 * (re * re + im * im).sqrt() / wsum) as f32
+        };
+        let run = |os: f32| {
+            let mut c = Clipper::new();
+            c.configure(sr);
+            c.set_params(ClipperParams {
+                drive_db: 12.0,
+                ceiling_db: -1.0,
+                knee_db: 2.0,
+                mix: 1.0,
+                oversample: os,
+                curve: ClipperParams::CURVE_TANH_KNEE,
+                trim_db: 0.0,
+            });
+            let mut buf = sine9k.clone();
+            c.process_mono(&mut buf);
+            let mid = &buf[n / 4..3 * n / 4];
+            let peak = mid.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+            let fund = dft_mag(mid, 9_000.0);
+            let a3k = dft_mag(mid, 3_000.0);
+            let a21k = dft_mag(mid, 21_000.0);
+            (peak, a3k / fund.max(1e-9), a21k / fund.max(1e-9))
+        };
+        let limit = 10f32.powf(-1.0 / 20.0);
+        let (_, a3k_1x, a21k_1x) = run(1.0);
+        let (peak_4x, a3k_4x, a21k_4x) = run(4.0);
+        assert!(peak_4x <= limit + 1e-5, "4x peak={peak_4x} > limit={limit}");
+        // 4x 过采样必须比 1x 至少多抑制 35 dB（幅度比 < 1/56）的 3 kHz / 21 kHz 折叠混叠
+        assert!(
+            a3k_4x < a3k_1x * 0.015 && a3k_4x < 1.0e-3,
+            "4x 3kHz alias not suppressed: 1x={a3k_1x:.5}, 4x={a3k_4x:.6}"
+        );
+        assert!(
+            a21k_4x < a21k_1x * 0.015 && a21k_4x < 1.0e-3,
+            "4x 21kHz alias not suppressed: 1x={a21k_1x:.5}, 4x={a21k_4x:.6}"
         );
     }
 }
