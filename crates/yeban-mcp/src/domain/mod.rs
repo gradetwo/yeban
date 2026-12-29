@@ -2295,10 +2295,14 @@ impl Plan {
             }
             Self::RenderMasterStatus { render_id } => {
                 if let Some(record) = domain.render_tasks.get(render_id) {
-                    preview.insert(
-                        "renderTask".to_owned(),
-                        render_task::lock(&record).snapshot(),
-                    );
+                    let mut snapshot = render_task::lock(&record).snapshot();
+                    if let Value::Object(map) = &mut snapshot {
+                        map.insert(
+                            "queue".to_owned(),
+                            domain.render_tasks.gate().info_for(render_id).to_value(),
+                        );
+                    }
+                    preview.insert("renderTask".to_owned(), snapshot);
                 } else {
                     preview.insert(
                         "renderTask".to_owned(),
@@ -9986,10 +9990,17 @@ fn apply_render_start(
         initial_poll_ms,
     );
     let task = domain.render_tasks.insert(state);
+    // 有界队列：先登记票据（响应带深度/位置），工作线程等放行才渲染，
+    // 避免无界渲染线程饿死 MCP 主线程的 start/status 簿记。
+    let gate = domain.render_tasks.gate();
+    let queue_info = gate.enqueue(&render_id);
+    let worker_gate = Arc::clone(&gate);
+    let worker_render_id = render_id.clone();
     let worker_task = Arc::clone(&task);
     let spawned = std::thread::Builder::new()
         .name(format!("yeban-render-{render_id}"))
         .spawn(move || {
+            worker_gate.wait_turn(&worker_render_id);
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 store::with_sandbox_project_path(sandbox_project_path.as_deref(), || {
                     perform_render_task(
@@ -10003,14 +10014,18 @@ fn apply_render_start(
                     )
                 })
             }));
-            let mut state = render_task::lock(&worker_task);
-            match outcome {
-                Ok(Ok(data)) => state.mark_done(data),
-                Ok(Err(fault)) => state.mark_failed(render_task::failure_from_fault(&fault)),
-                Err(_) => state.mark_failed(render_task::panic_reason()),
+            {
+                let mut state = render_task::lock(&worker_task);
+                match outcome {
+                    Ok(Ok(data)) => state.mark_done(data),
+                    Ok(Err(fault)) => state.mark_failed(render_task::failure_from_fault(&fault)),
+                    Err(_) => state.mark_failed(render_task::panic_reason()),
+                }
             }
+            worker_gate.release();
         });
     if let Err(error) = spawned {
+        gate.cancel_ticket(&render_id);
         domain.render_tasks.remove(&render_id);
         return Err(Fault::render_failed(
             format!("无法启动渲染后台线程: {error}"),
@@ -10021,7 +10036,12 @@ fn apply_render_start(
         "renderId": render_id,
         "outputPath": output_path.display().to_string(),
         "state": "rendering",
-        "phase": "master",
+        "phase": if queue_info.position == Some(0) && queue_info.running < queue_info.limit {
+            "master"
+        } else {
+            "queued"
+        },
+        "queue": queue_info.to_value(),
         "contributions": contributions_value,
         "request": request_value,
         "statusTool": "yeban_render_master_status",
@@ -10090,7 +10110,14 @@ fn apply_render_status(domain: &Domain, render_id: &str) -> Result<ToolResponse,
         .render_tasks
         .get(render_id)
         .ok_or_else(|| render_not_found(domain, render_id))?;
-    Ok(ToolResponse::success(render_task::lock(&task).snapshot()))
+    let mut snapshot = render_task::lock(&task).snapshot();
+    if let Value::Object(map) = &mut snapshot {
+        map.insert(
+            "queue".to_owned(),
+            domain.render_tasks.gate().info_for(render_id).to_value(),
+        );
+    }
+    Ok(ToolResponse::success(snapshot))
 }
 
 /// `RENDER_NOT_FOUND` 的载荷（带上已知 `renderId` 与修正方向）。
