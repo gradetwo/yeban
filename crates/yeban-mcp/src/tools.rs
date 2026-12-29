@@ -2663,7 +2663,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-LIST-INSTRUMENTS",
         name: "yeban_list_instruments",
         category: ToolCategory::Query,
-        summary: "列出本会话已装载的 SFZ 乐器（会话运行态不落盘，空时返回空数组 + `note`）。装乐器用 `yeban_load_sfz`，绑轨用 `yeban_edit_notes` 的 `insertDevice`。传 `directory` 时改扫磁盘目录（不查会话、不装载；目录不存在 ⇒ `IO_ERROR`）；目录模式支持 `query` 过滤与 `limit`/`offset` 窗口，扫描结果按目录树指纹缓存、树未变不重解析（`refresh:true` 强制重扫）；传 `includeEffectParams:true` 或 `effectGroup` 可同时返回内置效果器参数注册表。",
+        summary: "列出本会话已装载的 SFZ 乐器（会话运行态不落盘，空时返回空数组 + `note`）。装乐器用 `yeban_load_sfz`，绑轨用 `yeban_edit_notes` 的 `insertDevice`。传 `directory` 时改扫磁盘目录（不查会话、不装载；目录不存在 ⇒ `IO_ERROR`）；目录模式支持 `query` 过滤与 `limit`/`offset` 窗口，扫描结果按目录树指纹缓存、树未变不重解析（`refresh:true` 强制重扫）；目录模式默认排除隐藏条目并披露计数、跟随 symlink 目录（环/别名跳过披露）、断链与同文件别名/同内容副本披露，坏 SFZ 以 parseError/valid 标注、零 region 以 warnings:[noRegions] 标注。传 `includeEffectParams:true` 或 `effectGroup` 可同时返回内置效果器参数注册表。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[

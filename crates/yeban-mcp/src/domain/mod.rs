@@ -8725,11 +8725,36 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
 // （旧手抄表含不可导入的 mp3、漏可导入的 wave/aifc，双向误报，
 // T-FIX-2016700）。样本不是乐器定义。
 
+/// 目录走树结果（T-FIX-2020338）：文件清单外加四类显式披露——
+/// 隐藏条目（默认排除）、跟随的 symlink 目录、跳过的重复/环目录、
+/// 断链。旧实现隐藏全入列、symlink 目录与断链静默消失。
+struct DirectoryWalk {
+    files: Vec<PathBuf>,
+    hidden_skipped: Vec<PathBuf>,
+    symlinked_dirs: Vec<PathBuf>,
+    /// (路径, 是否经 symlink 到达, 原因)；环与别名都记在这里。
+    skipped_dirs: Vec<(PathBuf, bool, &'static str)>,
+    broken_symlinks: Vec<PathBuf>,
+}
+
 /// 递归收集 `root` 下的全部普通文件（路径升序，确定性）。读目录失败
-fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
-    let mut files = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
+/// 响亮报错。隐藏条目（名字以 `.` 开头，root 本身除外）整棵排除并
+/// 记录；symlink 目录跟随，但已访问过的 canonical 目录（环/别名）
+/// 跳过并记录；断链记录不入列。真实目录先于 symlink 别名入队，
+/// 同一目录的条目路径优先取真实路径。
+fn collect_directory_files(root: &Path) -> Result<DirectoryWalk, Fault> {
+    let mut walk = DirectoryWalk {
+        files: Vec::new(),
+        hidden_skipped: Vec::new(),
+        symlinked_dirs: Vec::new(),
+        skipped_dirs: Vec::new(),
+        broken_symlinks: Vec::new(),
+    };
+    let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
+    visited.insert(std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()));
+    let mut queue: std::collections::VecDeque<PathBuf> = std::collections::VecDeque::new();
+    queue.push_back(root.to_path_buf());
+    while let Some(dir) = queue.pop_front() {
         // DirEntry::file_type 来自目录项本身、不另发 stat（T-FIX-2020320：
         // 逐件 symlink_metadata 是大目录重扫的主要成本）；取不到时按文件计。
         let mut entries: Vec<(PathBuf, Option<std::fs::FileType>)> = Vec::new();
@@ -8747,20 +8772,57 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
             entries.push((entry.path(), entry.file_type().ok()));
         }
         entries.sort_by(|a, b| a.0.cmp(&b.0));
+        // 真实条目先处理、symlink 后处理：别名指向同级真实目录时
+        // 真实路径先占 visited，条目路径不被别名抢走。
+        entries.sort_by_key(|(_, kind)| kind.is_some_and(|kind| kind.is_symlink()));
         for (path, file_type) in entries {
+            let hidden = path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+            if hidden {
+                walk.hidden_skipped.push(path);
+                continue;
+            }
             match file_type {
-                Some(kind) if kind.is_dir() => stack.push(path),
-                Some(kind) if kind.is_symlink() => {
-                    if std::fs::metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
-                        files.push(path);
-                    }
+                Some(kind) if kind.is_dir() => {
+                    enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, false);
                 }
-                _ => files.push(path),
+                Some(kind) if kind.is_symlink() => match std::fs::metadata(&path) {
+                    Ok(metadata) if metadata.is_dir() => {
+                        enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, true);
+                    }
+                    Ok(_) => walk.files.push(path),
+                    Err(_) => walk.broken_symlinks.push(path),
+                },
+                _ => walk.files.push(path),
             }
         }
     }
-    files.sort();
-    Ok(files)
+    walk.files.sort();
+    walk.hidden_skipped.sort();
+    walk.symlinked_dirs.sort();
+    walk.skipped_dirs.sort();
+    walk.broken_symlinks.sort();
+    Ok(walk)
+}
+
+fn enqueue_walk_dir(
+    walk: &mut DirectoryWalk,
+    visited: &mut BTreeSet<PathBuf>,
+    queue: &mut std::collections::VecDeque<PathBuf>,
+    path: PathBuf,
+    via_symlink: bool,
+) {
+    let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    if !visited.insert(canonical) {
+        walk.skipped_dirs
+            .push((path, via_symlink, "alreadyVisited"));
+        return;
+    }
+    if via_symlink {
+        walk.symlinked_dirs.push(path.clone());
+    }
+    queue.push_back(path);
 }
 
 /// 一件磁盘 SFZ 的目录模式条目：**只解析文本、只 stat 样本，⛔ 不解码**。
@@ -8770,8 +8832,12 @@ fn directory_instrument_entry(path: &Path) -> Value {
         "sessionScoped": false,
         "loaded": false,
         "source": "directory",
+        "symlink": std::fs::symlink_metadata(path)
+            .is_ok_and(|metadata| metadata.file_type().is_symlink()),
     });
     let fail = |entry: &mut Value, message: String| {
+        entry["valid"] = Value::from(false);
+        entry["warnings"] = serde_json::json!([]);
         entry["regions"] = Value::Null;
         entry["declaredSampleCount"] = Value::Null;
         entry["presentSampleCount"] = Value::Null;
@@ -8833,6 +8899,14 @@ fn directory_instrument_entry(path: &Path) -> Value {
             missing.push(candidate.display().to_string());
         }
     }
+    entry["valid"] = Value::from(true);
+    // 零 region 的 SFZ 解析成功但不出声（垃圾文本多落这里）：保留行
+    // 并显式标注，不冒充可用乐器（T-FIX-2020338）。
+    entry["warnings"] = if regions == 0 {
+        serde_json::json!(["noRegions"])
+    } else {
+        serde_json::json!([])
+    };
     entry["regions"] = Value::from(regions);
     entry["declaredSampleCount"] = Value::from(declared.len());
     entry["presentSampleCount"] = Value::from(present);
@@ -9022,12 +9096,13 @@ fn plan_list_instruments_directory(
                 "directory": root.display().to_string(),),
         );
     }
-    let files = collect_directory_files(&root)?;
+    let walk = collect_directory_files(&root)?;
+    let files = &walk.files;
     let manifest_path = root.join("manifest.json");
     let mut sfz_paths: Vec<PathBuf> = Vec::new();
     let mut sample_file_count = 0usize;
     let mut unsupported: Vec<String> = Vec::new();
-    for path in &files {
+    for path in files {
         if *path == manifest_path {
             continue;
         }
@@ -9043,6 +9118,30 @@ fn plan_list_instruments_directory(
             unsupported.push(path.display().to_string());
         }
     }
+    // 同一文件的别名（symlink 文件/目录别名）只留一条：按 canonical
+    // 路径去重，保留字典序首条，重复逐条披露（T-FIX-2020338）。
+    let mut canonical_first: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
+    let mut duplicate_paths: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut deduped_sfz: Vec<PathBuf> = Vec::new();
+    // 代表路径优先真实文件，别名只进 duplicatePaths 披露。
+    sfz_paths.sort_by_key(|path| {
+        (
+            std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()),
+            path.clone(),
+        )
+    });
+    for path in sfz_paths {
+        let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        match canonical_first.get(&canonical) {
+            Some(first) => duplicate_paths.push((path, first.clone())),
+            None => {
+                canonical_first.insert(canonical, path.clone());
+                deduped_sfz.push(path);
+            }
+        }
+    }
+    deduped_sfz.sort();
+    let sfz_paths = deduped_sfz;
     let needle = query.map(|value| value.to_lowercase());
     let matched: Vec<PathBuf> = sfz_paths
         .iter()
@@ -9053,7 +9152,7 @@ fn plan_list_instruments_directory(
         })
         .cloned()
         .collect();
-    let fingerprint = directory_tree_fingerprint(&files);
+    let fingerprint = directory_tree_fingerprint(files);
     let cache_key = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
     let (mut entries, manifest, manifest_reused) = {
         let cache = directory_scan_cache()
@@ -9097,7 +9196,24 @@ fn plan_list_instruments_directory(
             },
         );
     }
+    // 同内容副本（不同文件、sha256 相同）保留行但标注 duplicateOf，
+    // 口径为本次命中集（T-FIX-2020338）。
+    let mut content_first: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut duplicate_content: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for path in &matched {
+        if let Some(sha) = entries[path]["sha256"].as_str() {
+            match content_first.get(sha) {
+                Some(first) => duplicate_content.push((path.clone(), first.clone())),
+                None => {
+                    content_first.insert(sha.to_owned(), path.clone());
+                }
+            }
+        }
+    }
+    let duplicate_content_of: BTreeMap<PathBuf, PathBuf> =
+        duplicate_content.iter().cloned().collect();
     let mut parse_failure_count = 0usize;
+    let mut empty_instrument_count = 0usize;
     let mut total_declared = 0usize;
     let mut total_present = 0usize;
     let mut total_missing = 0usize;
@@ -9106,6 +9222,9 @@ fn plan_list_instruments_directory(
         if entry["parseError"].is_string() {
             parse_failure_count += 1;
         } else {
+            if entry["regions"].as_u64() == Some(0) {
+                empty_instrument_count += 1;
+            }
             total_declared += entry["declaredSampleCount"].as_u64().unwrap_or(0) as usize;
             total_present += entry["presentSampleCount"].as_u64().unwrap_or(0) as usize;
             total_missing += entry["missingSampleCount"].as_u64().unwrap_or(0) as usize;
@@ -9118,7 +9237,14 @@ fn plan_list_instruments_directory(
         .iter()
         .skip(offset)
         .take(window_end.saturating_sub(offset))
-        .map(|path| entries[path].clone())
+        .map(|path| {
+            let mut entry = entries[path].clone();
+            entry["duplicateContentOf"] = duplicate_content_of
+                .get(path)
+                .map(|first| Value::from(first.display().to_string()))
+                .unwrap_or(Value::Null);
+            entry
+        })
         .collect();
     let has_more = window_end < matched.len();
     let cache_hit = reparsed == 0 && manifest_reused;
@@ -9156,6 +9282,51 @@ fn plan_list_instruments_directory(
             }
         )
     };
+    let mut disclosures: Vec<String> = Vec::new();
+    if !walk.hidden_skipped.is_empty() {
+        disclosures.push(format!("隐藏条目 {} 个已排除", walk.hidden_skipped.len()));
+    }
+    if !walk.symlinked_dirs.is_empty() {
+        disclosures.push(format!(
+            "symlink 目录 {} 个已跟随",
+            walk.symlinked_dirs.len()
+        ));
+    }
+    let skipped_symlink_dirs = walk
+        .skipped_dirs
+        .iter()
+        .filter(|(_, via_symlink, _)| *via_symlink)
+        .count();
+    if !walk.skipped_dirs.is_empty() {
+        disclosures.push(format!("重复/环目录 {} 个已跳过", walk.skipped_dirs.len()));
+    }
+    if !walk.broken_symlinks.is_empty() {
+        disclosures.push(format!("断链 {} 个", walk.broken_symlinks.len()));
+    }
+    if !duplicate_paths.is_empty() {
+        disclosures.push(format!("同文件别名 {} 条已去重", duplicate_paths.len()));
+    }
+    if !duplicate_content.is_empty() {
+        disclosures.push(format!("同内容副本 {} 件已标注", duplicate_content.len()));
+    }
+    if empty_instrument_count > 0 {
+        disclosures.push(format!(
+            "零 region 乐器 {} 件已标注 noRegions",
+            empty_instrument_count
+        ));
+    }
+    let note = if disclosures.is_empty() {
+        note
+    } else {
+        format!("{note} 披露：{}。", disclosures.join("；"))
+    };
+    let path_examples = |paths: &[PathBuf]| -> Vec<String> {
+        paths
+            .iter()
+            .take(5)
+            .map(|path| path.display().to_string())
+            .collect()
+    };
     Ok(Plan::ListInstruments {
         data: serde_json::json!({
             "instruments": window,
@@ -9178,6 +9349,30 @@ fn plan_list_instruments_directory(
             "unsupportedFileCount": unsupported.len(),
             "unsupportedExamples": unsupported.iter().take(5).cloned().collect::<Vec<_>>(),
             "parseFailureCount": parse_failure_count,
+            "emptyInstrumentCount": empty_instrument_count,
+            "hiddenSkippedCount": walk.hidden_skipped.len(),
+            "hiddenSkippedExamples": path_examples(&walk.hidden_skipped),
+            "symlinkedDirCount": walk.symlinked_dirs.len(),
+            "symlinkedDirExamples": path_examples(&walk.symlinked_dirs),
+            "skippedSymlinkDirCount": skipped_symlink_dirs,
+            "skippedDirCount": walk.skipped_dirs.len(),
+            "skippedDirExamples": walk.skipped_dirs.iter().take(5).map(|(path, via_symlink, reason)| serde_json::json!({
+                "path": path.display().to_string(),
+                "viaSymlink": via_symlink,
+                "reason": reason,
+            })).collect::<Vec<_>>(),
+            "brokenSymlinkCount": walk.broken_symlinks.len(),
+            "brokenSymlinkExamples": path_examples(&walk.broken_symlinks),
+            "duplicatePathCount": duplicate_paths.len(),
+            "duplicatePathExamples": duplicate_paths.iter().take(5).map(|(path, first)| serde_json::json!({
+                "path": path.display().to_string(),
+                "duplicateOf": first.display().to_string(),
+            })).collect::<Vec<_>>(),
+            "duplicateContentCount": duplicate_content.len(),
+            "duplicateContentExamples": duplicate_content.iter().take(5).map(|(path, first)| serde_json::json!({
+                "path": path.display().to_string(),
+                "duplicateOf": first.display().to_string(),
+            })).collect::<Vec<_>>(),
             "declaredSampleCount": total_declared,
             "presentSampleCount": total_present,
             "missingSampleCount": total_missing,
@@ -15757,6 +15952,139 @@ mod tests {
             assert!(spec.param(name).is_some(), "规格缺参数 {name}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2020338：目录模式四类显式化——隐藏默认排除并披露、
+    /// symlink 目录跟随（环/别名跳过并披露）、断链披露、垃圾不产
+    /// 假行（parseError/零 region 标注）、同文件别名去重、同内容
+    /// 副本标注；query/limit/缓存口径不破坏。
+    #[cfg(unix)]
+    #[test]
+    fn t2020338_directory_hidden_symlink_garbage_duplicate() {
+        let base = std::env::temp_dir().join(format!(
+            "yeban-t2020338-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let root_dir = base.join("lib");
+        let external = base.join("external");
+        std::fs::create_dir_all(root_dir.join("copy")).expect("建 copy");
+        std::fs::create_dir_all(root_dir.join(".hidden-dir")).expect("建隐藏目录");
+        std::fs::create_dir_all(&external).expect("建外部目录");
+        std::fs::write(root_dir.join("a.wav"), b"RIFF").expect("写样本");
+        std::fs::write(external.join("a.wav"), b"RIFF").expect("写外部样本");
+        let piano = "<region> sample=a.wav key=60\n";
+        std::fs::write(root_dir.join("piano.sfz"), piano).expect("写 piano");
+        std::fs::write(root_dir.join("copy/piano-copy.sfz"), piano).expect("写副本");
+        std::fs::write(root_dir.join(".hidden.sfz"), piano).expect("写隐藏 SFZ");
+        std::fs::write(root_dir.join(".hidden-dir/secret.sfz"), piano).expect("写隐藏目录 SFZ");
+        std::fs::write(root_dir.join(".DS_Store"), b"junk").expect("写隐藏垃圾");
+        std::fs::write(root_dir.join("garbage.txt"), b"junk").expect("写垃圾");
+        std::fs::write(root_dir.join("broken.sfz"), [0xff, 0xfe, 0x00]).expect("写坏 SFZ");
+        std::fs::write(root_dir.join("empty.sfz"), "not an sfz at all\n").expect("写空 SFZ");
+        std::fs::write(external.join("ext.sfz"), piano).expect("写外部 SFZ");
+        std::os::unix::fs::symlink(root_dir.join("piano.sfz"), root_dir.join("link.sfz"))
+            .expect("建文件别名");
+        std::os::unix::fs::symlink(&external, root_dir.join("linked-dir")).expect("建目录链接");
+        std::os::unix::fs::symlink(&root_dir, root_dir.join("cycle")).expect("建环链接");
+        std::os::unix::fs::symlink(root_dir.join("nope.sfz"), root_dir.join("broken-link.sfz"))
+            .expect("建断链");
+        let root = root_dir.to_string_lossy().into_owned();
+        let data_of = |plan: Plan| match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+        let data =
+            data_of(plan_list_instruments_directory(&root, None, None, 0, false).expect("目录扫"));
+        let paths: Vec<&str> = data["instruments"]
+            .as_array()
+            .expect("instruments 数组")
+            .iter()
+            .filter_map(|row| row["path"].as_str())
+            .collect();
+        assert_eq!(data["totalCount"].as_u64(), Some(5), "{data}");
+        assert_eq!(paths.len(), 5, "{data}");
+        for banned in [".hidden.sfz", "secret.sfz", "link.sfz", "cycle"] {
+            assert!(
+                !paths.iter().any(|path| path.contains(banned)),
+                "{banned} 不得入列: {paths:?}"
+            );
+        }
+        assert!(
+            paths
+                .iter()
+                .any(|path| path.ends_with("linked-dir/ext.sfz")),
+            "symlink 目录必须跟随: {paths:?}"
+        );
+        assert_eq!(data["hiddenSkippedCount"].as_u64(), Some(3), "{data}");
+        assert_eq!(data["symlinkedDirCount"].as_u64(), Some(1), "{data}");
+        assert_eq!(data["skippedSymlinkDirCount"].as_u64(), Some(1), "{data}");
+        assert_eq!(data["brokenSymlinkCount"].as_u64(), Some(1), "{data}");
+        assert_eq!(data["duplicatePathCount"].as_u64(), Some(1), "{data}");
+        assert_eq!(data["duplicateContentCount"].as_u64(), Some(2), "{data}"); // piano 与 ext 均与 copy 同内容
+        assert_eq!(data["parseFailureCount"].as_u64(), Some(1), "{data}");
+        assert_eq!(data["emptyInstrumentCount"].as_u64(), Some(1), "{data}");
+        let rows = data["instruments"].as_array().expect("rows");
+        let broken = rows
+            .iter()
+            .find(|row| {
+                row["path"]
+                    .as_str()
+                    .is_some_and(|p| p.ends_with("broken.sfz"))
+            })
+            .expect("broken 行保留");
+        assert_eq!(broken["valid"].as_bool(), Some(false), "{broken}");
+        assert!(broken["parseError"].is_string(), "{broken}");
+        let empty = rows
+            .iter()
+            .find(|row| {
+                row["path"]
+                    .as_str()
+                    .is_some_and(|p| p.ends_with("empty.sfz"))
+            })
+            .expect("empty 行保留");
+        assert_eq!(empty["regions"].as_u64(), Some(0), "{empty}");
+        assert!(
+            empty["warnings"]
+                .as_array()
+                .is_some_and(|w| w.iter().any(|v| v.as_str() == Some("noRegions"))),
+            "零 region 必须标注: {empty}"
+        );
+        assert!(
+            rows.iter().any(|row| row["duplicateContentOf"].is_string()),
+            "同内容副本必须标注 duplicateContentOf: {data}"
+        );
+        let unsupported = data["unsupportedExamples"].as_array().expect("unsupported");
+        assert!(
+            unsupported
+                .iter()
+                .any(|v| v.as_str().is_some_and(|p| p.ends_with("garbage.txt"))),
+            "{data}"
+        );
+        assert!(
+            !unsupported
+                .iter()
+                .any(|v| v.as_str().is_some_and(|p| p.contains(".DS_Store"))),
+            "隐藏垃圾不得污染 unsupported: {data}"
+        );
+
+        // query/limit/缓存口径不破坏。
+        let filtered = data_of(
+            plan_list_instruments_directory(&root, Some("piano"), Some(1), 0, false)
+                .expect("过滤窗口扫"),
+        );
+        assert_eq!(filtered["matchedCount"].as_u64(), Some(2), "{filtered}");
+        assert_eq!(filtered["count"].as_u64(), Some(1), "{filtered}");
+        assert_eq!(filtered["hasMore"].as_bool(), Some(true), "{filtered}");
+        let warm =
+            data_of(plan_list_instruments_directory(&root, None, None, 0, false).expect("热扫"));
+        assert_eq!(warm["cacheHit"].as_bool(), Some(true), "{warm}");
+        assert_eq!(warm["totalCount"].as_u64(), Some(5), "{warm}");
+        assert_eq!(warm["hiddenSkippedCount"].as_u64(), Some(3), "{warm}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
