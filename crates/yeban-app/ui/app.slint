@@ -329,6 +329,7 @@ export component MainWindow inherits Window {
     in-out property <bool> control-room-talkback-dim: true;
     in-out property <bool> control-room-cue-on-main: false;
     in-out property <string> control-room-translation-profile: "off";
+    in-out property <string> control-room-translation-trim: "TRIM 0.0 dB";
     in-out property <bool> control-room-streaming-norm: false;
 
     open-asset-pool => { root.show-lower-dock = true; root.apply-dock-tab("mixer"); }
@@ -2984,6 +2985,7 @@ export component MainWindow inherits Window {
                     talkback-dim <=> root.control-room-talkback-dim;
                     cue-on-main <=> root.control-room-cue-on-main;
                     translation-profile <=> root.control-room-translation-profile;
+                    translation-trim <=> root.control-room-translation-trim;
                     streaming-norm-preview <=> root.control-room-streaming-norm;
 
                     switch-monitor(name) => { root.monitor-switch(name); }

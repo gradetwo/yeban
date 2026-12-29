@@ -3967,6 +3967,9 @@ pub fn wire_aether_actions(
                 .unwrap_or_default();
                 engine.borrow().set_monitor_translation_profile(profile);
                 ui.set_control_room_translation_profile(profile.as_name().into());
+                ui.set_control_room_translation_trim(
+                    format!("TRIM {:+.1} dB", profile.headroom_trim_db()).into(),
+                );
                 update_control_room_status(&ui, profile.as_name());
             }
         }
