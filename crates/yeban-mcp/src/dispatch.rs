@@ -300,7 +300,7 @@ impl Dispatcher {
         Ok(Some(path))
     }
 
-    /// 幂等缓存里的键（`<工具名>:<idempotencyKey>`，见 [`scoped_idempotency_key`]），
+    /// 幂等缓存里的键（`<工具名>:<工程身份>:<idempotencyKey>`，见 [`scoped_idempotency_key`]），
     #[must_use]
     pub fn idempotency_keys(&self) -> Vec<&str> {
         self.idempotency.keys().map(String::as_str).collect()
@@ -905,7 +905,11 @@ impl Dispatcher {
         }
         let cacheable_tool = !is_effectively_read_only(call, None);
         let args_fingerprint = canonical_args_fingerprint(call);
-        if cacheable_tool && let Some(key) = scoped_idempotency_key(call) {
+        let project_scope = project_idempotency_scope(&self.domain);
+        let idempotency_key = cacheable_tool
+            .then(|| scoped_idempotency_key(call, &project_scope))
+            .flatten();
+        if let Some(key) = idempotency_key.clone() {
             // Hydrate from disk-backed sidecar journal on in-memory miss so retries
             // survive dispatcher/process restarts for on-disk projects.
             if !self.idempotency.contains_key(&key)
@@ -998,7 +1002,7 @@ impl Dispatcher {
                 self.idempotency_bytes = self.idempotency_bytes.saturating_sub(stale.bytes);
             }
         }
-        let digest_before = if cacheable_tool && scoped_idempotency_key(call).is_some() {
+        let digest_before = if idempotency_key.is_some() {
             self.domain.project_digest()
         } else {
             None
@@ -1014,7 +1018,7 @@ impl Dispatcher {
             Ok(_) => 200,
             Err(error) => http_status_for(error),
         };
-        if let Some(key) = scoped_idempotency_key(call)
+        if let Some(key) = idempotency_key
             && !is_error_outcome(&payload)
             && !is_effectively_read_only(call, payload.as_ref().ok())
         {
@@ -1093,10 +1097,27 @@ fn idempotency_journal_path(active_path: &Path) -> PathBuf {
         .join(format!("{}.json", hash.as_str()))
 }
 
-/// 幂等缓存的**作用域键**：`<工具名>:<idempotencyKey>`。
-fn scoped_idempotency_key(call: &ToolCall) -> Option<String> {
+fn project_idempotency_scope(domain: &Domain) -> String {
+    let Some(project) = domain.active_project() else {
+        return "no-active-project".to_owned();
+    };
+    let path = domain
+        .active_path()
+        .map(|path| {
+            path.canonicalize()
+                .unwrap_or_else(|_| path.to_path_buf())
+                .to_string_lossy()
+                .into_owned()
+        })
+        .unwrap_or_default();
+    format!("{}@{path}", project.id.to_canonical_string())
+}
+
+/// 幂等缓存的**作用域键**：`<工具名>:<当前工程身份>:<idempotencyKey>`。
+/// 工程身份取活跃工程 `project.id`，同键在另一工程视为全新键（不冲突、不回放旧工程结果）。
+fn scoped_idempotency_key(call: &ToolCall, project_scope: &str) -> Option<String> {
     call.idempotency_key()
-        .map(|key| format!("{}:{key}", call.tool.name))
+        .map(|key| format!("{}:{project_scope}:{key}", call.tool.name))
 }
 
 /// 是否为只读调用（只读工具永不进幂等缓存，避免状态变更后返回陈旧快照）。

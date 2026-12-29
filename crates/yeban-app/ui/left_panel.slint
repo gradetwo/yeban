@@ -1553,6 +1553,13 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
                                             if self.dragging {
                                                 self.dragging = false;
+                                                if (event.kind == PointerEventKind.up) {
+                                                    if event.modifiers.shift {
+                                                        root.mixer-fader-drag-shift(root.selected-track-id - 1, self.mouse-y, true);
+                                                    } else {
+                                                        root.mixer-fader-drag(root.selected-track-id - 1, self.mouse-y);
+                                                    }
+                                                }
                                                 root.mixer-fader-release(root.selected-track-id - 1);
                                             }
                                         }

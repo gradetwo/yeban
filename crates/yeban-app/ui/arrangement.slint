@@ -2531,6 +2531,9 @@ export component ArrangementViewport inherits Rectangle {
                                                     } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
                                                         if self.dragging {
                                                             self.dragging = false;
+                                                            if (event.kind == PointerEventKind.up) {
+                                                                root.mixer-fader-drag(trk.id - 1, self.mouse-y);
+                                                            }
                                                             root.mixer-fader-release(trk.id - 1);
                                                         }
                                                     }
@@ -4016,6 +4019,9 @@ export component ArrangementViewport inherits Rectangle {
                                                     } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
                                                         if self.dragging {
                                                             self.dragging = false;
+                                                            if (event.kind == PointerEventKind.up) {
+                                                                root.mixer-fader-drag(trk.id - 1, self.mouse-y);
+                                                            }
                                                             root.mixer-fader-release(trk.id - 1);
                                                         }
                                                     }
