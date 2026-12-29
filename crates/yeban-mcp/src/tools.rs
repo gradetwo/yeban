@@ -2423,7 +2423,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-LIST-PROPOSALS",
         name: "yeban_list_proposals",
         category: ToolCategory::Query,
-        summary: "列出当前**未合并**的提案（只读）：每条给 `proposalId` / `branch` / `kind` / `title` / `status` / `opCount` / `opKinds` 等（键全集见 outputSchema）。没有未合并的提案 ⇒ `proposals: []` + 一句 `note`（⛔ 不报错）。未合并提案随工程容器落盘：保存后重开工程（或进程重启后重新打开）会恢复它们，`proposalId` 不变、可继续 merge / reject。",
+        summary: "列出当前**未合并**的提案（只读）：每条给 `proposalId` / `branch` / `kind` / `title` / `status` / `opCount` / `opKinds` 等（键全集见 outputSchema）。没有未合并的提案 ⇒ `proposals: []` + 一句 `note`（⛔ 不报错）。没有活跃工程（未打开 / 已关闭）⇒ 同样空清单 + `activeProject:false` + note 明示无活跃工程，⛔ 不返回已关闭工程的陈旧提案、不引导 merge/reject；重开工程后其已保存提案恢复。未合并提案随工程容器落盘：保存后重开工程（或进程重启后重新打开）会恢复它们，`proposalId` 不变、可继续 merge / reject。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[enum_param(

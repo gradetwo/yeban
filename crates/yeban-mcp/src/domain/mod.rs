@@ -955,6 +955,10 @@ impl Domain {
     /// 释放当前工程（`yeban_close_project` 的落点）：返回 `(工程路径, 是否持有并释放了排他锁)`。
     fn release(&mut self) -> Option<(PathBuf, bool)> {
         let active = self.active.take()?;
+        // 提案随工程容器落盘、打开时由 seed 恢复；关闭后内存清单必须清掉，
+        // 否则 list_proposals 会返回已关闭工程的陈旧提案并误导 merge/reject
+        //（T-FIX-2020332）。未保存就关闭 = 丢弃，与 dirty 丢弃同口径。
+        self.proposals.clear();
         self.graph = undo_session::UndoGraph::default();
         self.undo = undo_session::UndoState::new(AGENT_NAME);
         self.pending_scene_launches.clear();
@@ -7872,6 +7876,20 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         },
         None => None,
     };
+    // 无活跃工程统一口径（T-FIX-2020332）：空清单 + note 明示，不返回
+    // 已关闭工程的陈旧提案，也不引导必报 noActiveProject 的 merge/reject。
+    if domain.active_project().is_none() {
+        return Ok(Plan::ListProposals {
+            data: serde_json::json!({
+                "proposals": [],
+                "openCount": 0,
+                "totalCount": 0,
+                "activeProject": false,
+                "mergeTool": "yeban_merge_proposal",
+                "note": "当前没有活跃工程，未合并提案随工程保存；先打开工程再列提案。",
+            }),
+        });
+    }
     let open: Vec<&Proposal> = domain
         .open_proposals()
         .into_iter()
@@ -7921,6 +7939,7 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             "proposals": proposals,
             "openCount": proposals.len(),
             "totalCount": domain.proposal_count(),
+            "activeProject": true,
             "mergeTool": "yeban_merge_proposal",
             "note": note,
         }),
