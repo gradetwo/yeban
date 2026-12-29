@@ -3191,8 +3191,87 @@ pub fn build_save_preset(
     Ok((preset, path, overwritten))
 }
 
+/// 用户预制库的跨进程写锁（ISS-MY84K6LR-86F225）：多个 MCP/GUI 进程
+/// 共享同一用户库目录时，`save_preset` 的同名检查在 `plan` 阶段做、
+/// 写盘在 `apply` 阶段做，两步之间没有互斥——并发同名保存全部通过
+/// 检查、落成多份同名预制且回执全称未覆盖。所有用户库写入口
+/// （保存/重命名/删除）先取这把 OS 建议锁再复查+落盘，串行化
+/// check-then-write；锁随 fd 关闭由 OS 释放，持锁进程崩溃不留死锁。
+struct UserPresetLibraryLock {
+    _file: std::fs::File,
+}
+
+fn acquire_user_preset_library_lock() -> Result<UserPresetLibraryLock, Fault> {
+    let dir = user_preset_library_dir().map_err(Fault::io_msg)?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| Fault::io_msg(format!("建用户预制库 {} 失败：{error}", dir.display())))?;
+    let lock_path = dir.join(".library.lock");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(|error| {
+            Fault::io_msg(format!(
+                "打开用户预制库锁 {} 失败：{error}",
+                lock_path.display()
+            ))
+        })?;
+    #[cfg(any(unix, windows))]
+    {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    if std::time::Instant::now() >= deadline {
+                        return Err(Fault::conflict_msg(format!(
+                            "用户预制库正被另一个进程写入（锁 {} 等待超时），稍后重试",
+                            lock_path.display()
+                        )));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(std::fs::TryLockError::Error(error)) => {
+                    return Err(Fault::io_msg(format!(
+                        "锁定用户预制库 {} 失败：{error}",
+                        lock_path.display()
+                    )));
+                }
+            }
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    return Err(Fault::io_msg(format!(
+        "当前平台不支持用户预制库跨进程锁（{}），拒绝无互斥写入",
+        std::env::consts::OS
+    )));
+    #[cfg(any(unix, windows))]
+    Ok(UserPresetLibraryLock { _file: file })
+}
+
 /// 把一份已校验的用户预制写进用户库（`yeban_save_preset` 的 `apply`）。
+/// 写盘前在跨进程锁内按名复查：`plan` 阶段的同名检查与写盘之间
+/// 另一个进程可能已落了同名预制，此时响亮 conflict，绝不落第二份
+/// 同名条目。同 id 重写（`overwrite: true` 复用既有 id、重命名）
+/// 不受影响。
 pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result<(), Fault> {
+    let _lock = acquire_user_preset_library_lock()?;
+    let (existing, _) = user_library_presets();
+    if let Some((other, _)) = existing
+        .iter()
+        .find(|(candidate, _)| candidate.name == preset.name && candidate.id != preset.id)
+    {
+        return Err(Fault::conflict_msg(format!(
+            "用户库里已有同名预制 `{}`（{}），不静默覆盖（显式给 `overwrite: true` 才覆盖）",
+            preset.name, other.id
+        )));
+    }
+    write_user_preset_file_locked(path, preset)
+}
+
+/// 已持用户库写锁时的落盘本体（重命名在同一把锁内复查+写，避免重入）。
+fn write_user_preset_file_locked(path: &std::path::Path, preset: &Preset) -> Result<(), Fault> {
     super::store::guard_file_output(path, None, "json")?;
     let bytes = serde_json::to_string_pretty(preset)
         .map_err(|error| preset_fault(format!("预制序列化失败：{error}")))?;
@@ -3241,6 +3320,7 @@ pub fn delete_user_preset(id: &str) -> Result<PathBuf, Fault> {
     }
     validate_preset_id(id)
         .map_err(|_| Fault::invalid_param_msg(format!("预制标识 `{id}` 不合法")))?;
+    let _lock = acquire_user_preset_library_lock()?;
     let path = user_preset_path(id)?;
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(path),
@@ -3267,6 +3347,7 @@ pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf),
     if name.is_empty() {
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
+    let _lock = acquire_user_preset_library_lock()?;
     let path = user_preset_path(id)?;
     if !path.is_file() {
         return Err(Fault::entity_not_found_msg(format!(
@@ -3288,7 +3369,7 @@ pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf),
         )));
     }
     preset.name = name.to_owned();
-    write_user_preset_file(&path, &preset)?;
+    write_user_preset_file_locked(&path, &preset)?;
     Ok((preset, path))
 }
 
