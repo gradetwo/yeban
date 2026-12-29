@@ -613,6 +613,20 @@ impl TrackFlag {
         }
     }
 
+    /// 该 (开关, 目标态) 打在 Master 主总线上的**机读拒绝 reason**；
+    /// `None` = 放行。mute/solo 的 `value: false` 是存量工程（守卫上线前
+    /// 已带 Master mute/solo）的解静音/解独奏出路，恒放行；极性反转在
+    /// Master 上任何目标态都无渲染消费，恒拒绝（T-FIX-2020278）。
+    #[must_use]
+    pub const fn master_guard_reason(self, value: bool) -> Option<&'static str> {
+        match (self, value) {
+            (Self::Mute, true) => Some("masterBusTrackCannotBeMuted"),
+            (Self::Solo, true) => Some("masterBusTrackCannotBeSoloed"),
+            (Self::Polarity, _) => Some("masterPolarityUnsupported"),
+            (Self::Mute | Self::Solo, false) => None,
+        }
+    }
+
     /// 编译成模型变体（`old_*` 由调用方从文档读入）。
     #[must_use]
     pub const fn compile(self, track_id: EntityId, old: bool, new: bool) -> Op {
@@ -8843,6 +8857,14 @@ pub fn compile(
     Ok(compiled)
 }
 
+/// Master 主总线判定（mute/solo/polarity 开关守卫与 `removeTrack` 共用
+/// 同一份）：身份是工程的 `master_bus_track_id`，或轨类型本身是 Master
+/// （后者兜住身份对不上/多余 Master 轨的存量工程，同样不能静默生效）。
+fn is_master_bus_track(project: &YebanProjectV1, track_id: EntityId, track: &TrackV3) -> bool {
+    track.kind == yeban_model::TrackKind::Master
+        || (!track_id.is_nil() && track_id == project.master_bus_track_id)
+}
+
 fn require_track<'a>(
     project: &'a YebanProjectV1,
     track_id: impl std::borrow::Borrow<EntityId>,
@@ -9410,13 +9432,37 @@ fn compile_inner_tracked(
                         .map_err(|error| from_model("音轨查找", &error))?,
                     None => track.expect("批内有回退形态时必查顶层音轨"),
                 };
-                if *flag == TrackFlag::Polarity && current.kind == yeban_model::TrackKind::Master {
-                    return Err(fault_json!(invalid_param, format!(
-                            "Master 主总线轨 `{target_track}` 不支持极性反转：渲染器不消费主总线 polarity，写入只会成为静默无效状态",
-                        ), "reason": "masterPolarityUnsupported",
+                if is_master_bus_track(&project, target_track, current)
+                    && let Some(reason) = flag.master_guard_reason(*value)
+                {
+                    let (message, hint) = match flag {
+                        TrackFlag::Mute => (
+                            format!(
+                                "Master 主总线轨 `{target_track}` 不能静音：静音主总线会让整曲渲染归零；整批已原子拒绝，未改任何轨"
+                            ),
+                            "从 `trackIds`/`ops` 里移除 masterBusTrackId 后重试；要静音请逐轨 mute 普通轨/AuxReturn。存量工程若 Master 已 mute，用 `setTrackMute` `value: false` 解静音（放行）",
+                        ),
+                        TrackFlag::Solo => (
+                            format!(
+                                "Master 主总线轨 `{target_track}` 不能独奏：主总线是唯一的声学出口，solo 它没有可听语义；整批已原子拒绝，未改任何轨"
+                            ),
+                            "从 `trackIds`/`ops` 里移除 masterBusTrackId 后重试；要独奏请 solo 普通轨/AuxReturn。存量工程若 Master 已 solo，用 `setTrackSolo` `value: false` 清除（放行）",
+                        ),
+                        TrackFlag::Polarity => (
+                            format!(
+                                "Master 主总线轨 `{target_track}` 不支持极性反转：渲染器不消费主总线 polarity，写入只会成为静默无效状态"
+                            ),
+                            "请对具体音轨/辅助返回轨设置极性；Master 轨极性反转目前不可实现，拒绝假成功",
+                        ),
+                    };
+                    return Err(fault_json!(invalid_param, message, "reason": reason,
+                            "kind": flag.kind_name(),
                             "trackId": target_track.to_canonical_string(),
+                            "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
                             "trackKind": "Master",
-                            "hint": "请对具体音轨/辅助返回轨设置极性；Master 轨极性反转目前不可实现，拒绝假成功"));
+                            "value": *value,
+                            "stateChanged": false,
+                            "hint": hint));
                 }
                 flag.compile(target_track, flag.read(current), *value)
             }
@@ -10645,8 +10691,7 @@ fn compile_inner_tracked(
             NoteOp::RemoveTrack { track_id: target } => {
                 let current = project.tracks.get(target);
                 if let Some(master) = current
-                    && *target == project.master_bus_track_id
-                    && !target.is_nil()
+                    && is_master_bus_track(&project, *target, master)
                 {
                     return Err(fault_json!(conflict, format!(
                             "身份 {target} 是工程的主总线 (名字 `{}`), 模型要求主总线留在 \
