@@ -74,20 +74,34 @@ fn sanitise(params: ConvolutionReverbParams) -> ConvolutionReverbParams {
 pub struct ConvolutionReverb {
     /// 四条卷积核（真立体声装配）。
     kernels: TrueStereoConvolution,
-    /// 两条声道的预延迟线：`pre[0]` = `L`、`pre[1]` = `R`。
+    /// 两条声道的定容环形预延迟线：`pre[0]` = `L`、`pre[1]` = `R`。
     pre: [Vec<f32>; 2],
-    /// 实际预延迟（帧）。`0` = 不延迟（此时不读延迟线）。
+    /// 当前目标预延迟（帧）。`0` = 无延迟（直读刚写入的当前样本）。
     pre_len: usize,
-    /// 预延迟线的写/读头。
-    pre_index: usize,
-    /// 连续写入预延迟线的全零帧计数（达到 `pre_len` 且 `kernels.is_idle_silent()` 时允许整块跳过）。
+    /// 上一次预延迟（帧），用于 `pre_delay_s` 实时变动时的无爆音交叉淡化。
+    prev_pre_len: usize,
+    /// 预延迟交叉淡化当前位置（`>= pre_xfade_len` 表示已稳定）。
+    pre_xfade_pos: usize,
+    /// 预延迟交叉淡化总帧数（约 4 ms，钳在 32..=256 帧）。
+    pre_xfade_len: usize,
+    /// 环形预延迟线连续写指针（单调循环，变动 `pre_delay_s` 时绝不清零历史）。
+    pre_write: usize,
+    /// 是否已经处理过至少一帧音频（首次 `process` 前参数直接吸附，之后实时变化平滑过渡）。
+    has_processed: bool,
+    /// 连续写入预延迟线的全零帧计数（达到环形缓冲容量且 `kernels.is_idle_silent()` 时允许整块跳过）。
     pre_silent_frames: usize,
-    /// 采样率（Hz），只用于"秒 → 帧"换算。
+    /// 采样率（Hz），用于"秒 → 帧"与平滑系数换算。
     sample_rate: f32,
     /// 当前参数（已净化）。
     params: ConvolutionReverbParams,
-    /// `params.ir_gain_db` 折算出的线性增益。
+    /// `params.ir_gain_db + params.wet_trim_db` 折算出的线性增益。
     ir_gain: f32,
+    /// 干路平滑当前值（实时变化 5 ms 一阶平滑，防拉链声）。
+    dry_cur: f32,
+    /// 湿路总增益平滑当前值（`wet * ir_gain`，实时变化 5 ms 一阶平滑）。
+    wet_gain_cur: f32,
+    /// 干/湿增益一阶平滑系数 `exp(-1 / (0.005 * fs))`。
+    gain_smooth_alpha: f32,
     /// 卷积的湿输入 scratch（交错立体声，`2 · CONV_BLOCK_FRAMES` 个 `f32`）。
     wet_scratch: [f32; 2 * CONV_BLOCK_FRAMES],
     /// 干路输出累计能量平方和（REQ-12 实测湿/干能量比，零分配）。
@@ -106,7 +120,11 @@ impl ConvolutionReverb {
             kernels: TrueStereoConvolution::new(),
             pre: [Vec::new(), Vec::new()],
             pre_len: 0,
-            pre_index: 0,
+            prev_pre_len: 0,
+            pre_xfade_pos: 192,
+            pre_xfade_len: 192,
+            pre_write: 0,
+            has_processed: false,
             pre_silent_frames: usize::MAX,
             sample_rate: DEFAULT_SAMPLE_RATE,
             params: ConvolutionReverbParams {
@@ -117,6 +135,9 @@ impl ConvolutionReverb {
                 wet_trim_db: 0.0,
             },
             ir_gain: 1.0,
+            dry_cur: 1.0,
+            wet_gain_cur: 0.25,
+            gain_smooth_alpha: 0.0,
             wet_scratch: [0.0; 2 * CONV_BLOCK_FRAMES],
             dry_energy_sum: 0.0,
             wet_energy_sum: 0.0,
@@ -174,6 +195,10 @@ impl ConvolutionReverb {
         if next.ir_gain_db != prev.ir_gain_db || next.wet_trim_db != prev.wet_trim_db {
             self.ir_gain = db_to_gain(next.ir_gain_db + next.wet_trim_db);
         }
+        if !self.has_processed {
+            self.dry_cur = next.dry;
+            self.wet_gain_cur = next.wet * self.ir_gain;
+        }
         if next.pre_delay_s != prev.pre_delay_s {
             self.retune_pre_delay();
         }
@@ -227,7 +252,13 @@ impl ConvolutionReverb {
         for line in &mut self.pre {
             line.fill(0.0);
         }
-        self.pre_index = 0;
+        self.pre_write = 0;
+        self.prev_pre_len = self.pre_len;
+        self.pre_xfade_pos = self.pre_xfade_len;
+        self.has_processed = false;
+        self.pre_silent_frames = usize::MAX;
+        self.dry_cur = self.params.dry;
+        self.wet_gain_cur = self.params.wet * self.ir_gain;
         self.dry_energy_sum = 0.0;
         self.wet_energy_sum = 0.0;
         self.energy_samples = 0;
@@ -296,18 +327,15 @@ impl ConvolutionReverb {
 
     /// 处理一个**至多** [`CONV_BLOCK_FRAMES`] 帧的子块（`chunk.len() == 2 · frames`）。
     fn process_chunk(&mut self, chunk: &mut [f32], frames: usize) {
+        self.has_processed = true;
+        let capacity = self.pre[0].len();
         let all_zero = chunk[..2 * frames].iter().all(|&s| s.to_bits() == 0);
         if all_zero
             && self.kernels.is_idle_silent()
-            && (self.pre_len == 0 || self.pre_silent_frames >= self.pre_len)
+            && self.pre_silent_frames >= capacity
+            && self.pre_xfade_pos >= self.pre_xfade_len
         {
-            if self.pre_len == 0 {
-                self.pre[0][0] = 0.0;
-                self.pre[1][0] = 0.0;
-                self.pre_index = 0;
-            } else {
-                self.pre_index = (self.pre_index + frames) % self.pre_len;
-            }
+            self.pre_write = (self.pre_write + frames) % capacity;
             return;
         }
         if all_zero {
@@ -319,72 +347,150 @@ impl ConvolutionReverb {
         for sample in &mut chunk[..samples] {
             *sample = crate::math::finite_or_zero(*sample);
         }
-        let wet = self.params.wet;
-        let dry = self.params.dry;
-        let gain = self.ir_gain;
 
-        if self.pre_len == 0 {
-            self.wet_scratch[..samples].copy_from_slice(&chunk[..samples]);
-            self.pre[0][0] = chunk[samples - 2];
-            self.pre[1][0] = chunk[samples - 1];
-            self.pre_index = 0;
-        } else {
-            let modulus = self.pre_len;
-            let [pre_l_buf, pre_r_buf] = &mut self.pre;
-            let pre_l = &mut pre_l_buf[..modulus];
-            let pre_r = &mut pre_r_buf[..modulus];
-            let mut idx = self.pre_index;
+        // 始终向定容环形缓冲写入当前输入，读取偏移为 pre_len（变动时与 prev_pre_len 平滑交叉淡化），
+        // 彻底避免 pre_delay_s 自动化时清空历史导致的湿声静音或爆音。
+        let [pre_l, pre_r] = &mut self.pre;
+        let mut w_idx = self.pre_write;
+        let cur_delay = self.pre_len.min(capacity.saturating_sub(1));
+        if self.pre_xfade_pos >= self.pre_xfade_len {
             for i in 0..frames {
-                let left = chunk[2 * i];
-                let right = chunk[2 * i + 1];
-                let wet_left = pre_l[idx];
-                let wet_right = pre_r[idx];
-                pre_l[idx] = left;
-                pre_r[idx] = right;
-                idx += 1;
-                if idx >= modulus {
-                    idx = 0;
+                pre_l[w_idx] = chunk[2 * i];
+                pre_r[w_idx] = chunk[2 * i + 1];
+                let r_idx = if w_idx >= cur_delay {
+                    w_idx - cur_delay
+                } else {
+                    w_idx + capacity - cur_delay
+                };
+                self.wet_scratch[2 * i] = pre_l[r_idx];
+                self.wet_scratch[2 * i + 1] = pre_r[r_idx];
+                w_idx += 1;
+                if w_idx >= capacity {
+                    w_idx = 0;
                 }
-                self.wet_scratch[2 * i] = wet_left;
-                self.wet_scratch[2 * i + 1] = wet_right;
             }
-            self.pre_index = idx;
+        } else {
+            let old_delay = self.prev_pre_len.min(capacity.saturating_sub(1));
+            let xlen = self.pre_xfade_len.max(1);
+            let inv_xlen = 1.0 / (xlen as f32);
+            let mut xpos = self.pre_xfade_pos;
+            for i in 0..frames {
+                pre_l[w_idx] = chunk[2 * i];
+                pre_r[w_idx] = chunk[2 * i + 1];
+                let r_new = if w_idx >= cur_delay {
+                    w_idx - cur_delay
+                } else {
+                    w_idx + capacity - cur_delay
+                };
+                let (wl, wr) = if xpos < xlen {
+                    let r_old = if w_idx >= old_delay {
+                        w_idx - old_delay
+                    } else {
+                        w_idx + capacity - old_delay
+                    };
+                    xpos += 1;
+                    let t = (xpos as f32) * inv_xlen;
+                    let w = 0.5 - 0.5 * libm::cosf(t * core::f32::consts::PI);
+                    let w_old = 1.0 - w;
+                    (
+                        pre_l[r_old] * w_old + pre_l[r_new] * w,
+                        pre_r[r_old] * w_old + pre_r[r_new] * w,
+                    )
+                } else {
+                    (pre_l[r_new], pre_r[r_new])
+                };
+                self.wet_scratch[2 * i] = wl;
+                self.wet_scratch[2 * i + 1] = wr;
+                w_idx += 1;
+                if w_idx >= capacity {
+                    w_idx = 0;
+                }
+            }
+            self.pre_xfade_pos = xpos;
         }
+        self.pre_write = w_idx;
 
         self.kernels.process(&mut self.wet_scratch[..samples]);
 
-        for (dst, &w) in chunk[..samples]
-            .iter_mut()
-            .zip(self.wet_scratch[..samples].iter())
-        {
-            let dry_out = *dst * dry;
-            let wet_out = w * gain * wet;
-            let d64 = f64::from(dry_out);
-            let w64 = f64::from(wet_out);
-            self.dry_energy_sum += d64 * d64;
-            self.wet_energy_sum += w64 * w64;
-            *dst = dry_out + wet_out;
+        let dry_target = self.params.dry;
+        let wet_target = self.params.wet * self.ir_gain;
+        let one_minus_a = 1.0 - self.gain_smooth_alpha;
+        let settled = (self.dry_cur - dry_target).abs() <= 1e-6
+            && (self.wet_gain_cur - wet_target).abs() <= 1e-6;
+        if settled {
+            self.dry_cur = dry_target;
+            self.wet_gain_cur = wet_target;
+            for (dst, &w) in chunk[..samples]
+                .iter_mut()
+                .zip(self.wet_scratch[..samples].iter())
+            {
+                let dry_out = *dst * dry_target;
+                let wet_out = w * wet_target;
+                let d64 = f64::from(dry_out);
+                let w64 = f64::from(wet_out);
+                self.dry_energy_sum += d64 * d64;
+                self.wet_energy_sum += w64 * w64;
+                *dst = dry_out + wet_out;
+            }
+        } else {
+            let mut dry = self.dry_cur;
+            let mut wet = self.wet_gain_cur;
+            for i in 0..frames {
+                dry += one_minus_a * (dry_target - dry);
+                wet += one_minus_a * (wet_target - wet);
+                for ch in 0..2 {
+                    let idx = 2 * i + ch;
+                    let dry_out = chunk[idx] * dry;
+                    let wet_out = self.wet_scratch[idx] * wet;
+                    let d64 = f64::from(dry_out);
+                    let w64 = f64::from(wet_out);
+                    self.dry_energy_sum += d64 * d64;
+                    self.wet_energy_sum += w64 * w64;
+                    chunk[idx] = dry_out + wet_out;
+                }
+            }
+            if (dry - dry_target).abs() <= 1e-6 {
+                dry = dry_target;
+            }
+            if (wet - wet_target).abs() <= 1e-6 {
+                wet = wet_target;
+            }
+            self.dry_cur = dry;
+            self.wet_gain_cur = wet;
         }
         self.energy_samples = self.energy_samples.saturating_add(samples as u64);
     }
 
-    /// 按当前参数保证两条预延迟线已就绪，并处理**长度变更**。
+    /// 按当前参数保证两条预延迟线已就绪，并处理**长度变更**（不清空环形历史）。
     fn retune_pre_delay(&mut self) {
         // 容量只随采样率走（与 Freeverb 共用 predelay_capacity_frames）：
         // 仅首次初始化或采样率变更时重新分配，set_params 同采样率下零分配，
         // process 热路径从不触碰容量。192 kHz → 19_201 帧，装得下 0.1 s。
-        let capacity = predelay_capacity_frames(self.sample_rate);
+        let capacity = predelay_capacity_frames(self.sample_rate) + 1;
+        self.pre_xfade_len = (self.sample_rate * 0.004).round().clamp(32.0, 256.0) as usize;
+        self.gain_smooth_alpha = libm::expf(-1.0 / (0.005 * self.sample_rate));
         if self.pre[0].len() != capacity {
             self.pre = [vec![0.0; capacity], vec![0.0; capacity]];
-            self.pre_index = 0;
+            self.pre_write = 0;
+            self.pre_silent_frames = usize::MAX;
+            self.has_processed = false;
+            self.dry_cur = self.params.dry;
+            self.wet_gain_cur = self.params.wet * self.ir_gain;
         }
         let wanted = predelay_frames(self.params.pre_delay_s, self.sample_rate);
         if wanted != self.pre_len {
-            for line in &mut self.pre {
-                line.fill(0.0);
+            if self.has_processed {
+                self.prev_pre_len = self.pre_len;
+                self.pre_len = wanted;
+                self.pre_xfade_pos = 0;
+            } else {
+                self.pre_len = wanted;
+                self.prev_pre_len = wanted;
+                self.pre_xfade_pos = self.pre_xfade_len;
             }
-            self.pre_index = 0;
-            self.pre_len = wanted;
+        } else if !self.has_processed {
+            self.prev_pre_len = wanted;
+            self.pre_xfade_pos = self.pre_xfade_len;
         }
     }
 }
@@ -462,5 +568,72 @@ mod tests {
         reverb.process(&mut block);
         let onset = (0..frames).find(|&i| block[2 * i].abs() > 0.5);
         assert_eq!(onset, Some(19_200), "wet impulse onset frame at 192 kHz");
+    }
+
+    /// Regression test: live pre_delay_s automation (updated every 256 frames)
+    /// must preserve the wet reverb signal continuously without wiping the delay
+    /// buffer to silence or introducing step clicks.
+    #[test]
+    fn convolution_reverb_live_predelay_sweep_preserves_wet_tail_without_clicks() {
+        let sr = 48_000.0;
+        let mut reverb = ConvolutionReverb::new();
+        reverb.set_sample_rate(sr);
+        let ir_len = 2048usize;
+        let ir: Vec<f32> = (0..ir_len)
+            .map(|i| libm::expf(-(i as f32) / 400.0) * 0.15)
+            .collect();
+        reverb.set_mono_impulse_response(&ir);
+        reverb.set_params(ConvolutionReverbParams {
+            pre_delay_s: 0.010,
+            dry: 0.0,
+            wet: 1.0,
+            ir_gain_db: 0.0,
+            wet_trim_db: 0.0,
+        });
+
+        let total_frames = 24_000usize;
+        let block_frames = 256usize;
+        let mut out = Vec::with_capacity(total_frames * 2);
+        let mut frame = 0usize;
+        while frame < total_frames {
+            let n = (total_frames - frame).min(block_frames);
+            let frac = frame as f32 / total_frames as f32;
+            reverb.set_params(ConvolutionReverbParams {
+                pre_delay_s: 0.010 + 0.035 * frac,
+                dry: 0.0,
+                wet: 1.0,
+                ir_gain_db: 0.0,
+                wet_trim_db: 0.0,
+            });
+            let mut blk = vec![0.0f32; n * 2];
+            for i in 0..n {
+                let s = libm::sinf(core::f32::consts::TAU * 220.0 * ((frame + i) as f32) / sr) * 0.3;
+                blk[2 * i] = s;
+                blk[2 * i + 1] = s;
+            }
+            reverb.process(&mut blk);
+            out.extend_from_slice(&blk);
+            frame += n;
+        }
+
+        // After initial 15 ms pre-delay + IR buildup, wet RMS must be strongly non-zero.
+        let tail = &out[4096 * 2..];
+        let rms = (tail.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>() / tail.len() as f64).sqrt();
+        assert!(
+            rms > 0.05,
+            "live pre_delay_s sweep must preserve wet reverb signal, got RMS={rms:.6}"
+        );
+        // Check second-difference continuity across the entire swept wet output.
+        let mut max_d2 = 0.0f32;
+        for i in 1..(total_frames - 1) {
+            let d2 = (out[2 * (i + 1)] - 2.0 * out[2 * i] + out[2 * (i - 1)]).abs();
+            if d2 > max_d2 {
+                max_d2 = d2;
+            }
+        }
+        assert!(
+            max_d2 < 0.05,
+            "live pre_delay_s sweep must remain click-free, got max_d2={max_d2:.4}"
+        );
     }
 }

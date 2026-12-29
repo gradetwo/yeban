@@ -851,11 +851,10 @@ impl StereoBiquad {
     }
 }
 
-/// 控制室多终端声学翻译滤波器组（纯栈上标量状态，实时回调零分配）。
-#[derive(Clone, Debug)]
-struct MonitorTranslationFilter {
-    sample_rate: f32,
-    active_profile: MonitorTranslationProfile,
+/// 单个声学翻译档位的立体声滤波通道组（纯栈上 `Copy`，支持零分配双路交叉淡化）。
+#[derive(Clone, Copy, Debug)]
+struct TranslationBank {
+    profile: MonitorTranslationProfile,
     stage1: StereoBiquad,
     stage2: StereoBiquad,
     stage3: StereoBiquad,
@@ -865,15 +864,10 @@ struct MonitorTranslationFilter {
     side_hp_alpha: f32,
 }
 
-impl MonitorTranslationFilter {
-    fn new(sample_rate: f32) -> Self {
-        let sr = sample_rate.max(8000.0);
-        let rc = 1.0 / (core::f32::consts::TAU * 140.0);
-        let dt = 1.0 / sr;
-        let side_hp_alpha = rc / (rc + dt);
+impl TranslationBank {
+    fn new(side_hp_alpha: f32) -> Self {
         Self {
-            sample_rate: sr,
-            active_profile: MonitorTranslationProfile::Off,
+            profile: MonitorTranslationProfile::Off,
             stage1: StereoBiquad::bypass(),
             stage2: StereoBiquad::bypass(),
             stage3: StereoBiquad::bypass(),
@@ -883,17 +877,13 @@ impl MonitorTranslationFilter {
         }
     }
 
-    fn configure(&mut self, profile: MonitorTranslationProfile) {
-        if self.active_profile == profile {
-            return;
-        }
-        self.active_profile = profile;
+    fn configure(&mut self, sr: f32, profile: MonitorTranslationProfile) {
+        self.profile = profile;
         self.stage1 = StereoBiquad::bypass();
         self.stage2 = StereoBiquad::bypass();
         self.stage3 = StereoBiquad::bypass();
         self.side_hp_prev_in = 0.0;
         self.side_hp_prev_out = 0.0;
-        let sr = self.sample_rate;
         match profile {
             MonitorTranslationProfile::Off => {}
             MonitorTranslationProfile::PhoneSpeaker => {
@@ -921,64 +911,126 @@ impl MonitorTranslationFilter {
         self.stage3.reset();
     }
 
-    fn process(&mut self, left: &mut [f32], right: &mut [f32], profile: MonitorTranslationProfile) {
-        self.configure(profile);
-        if profile == MonitorTranslationProfile::Off {
+    #[inline]
+    fn process_sample(&mut self, l: f32, r: f32) -> (f32, f32) {
+        match self.profile {
+            MonitorTranslationProfile::Off => (l, r),
+            MonitorTranslationProfile::PhoneSpeaker => {
+                const MAKEUP: f32 = 1.3335;
+                let m = 0.5 * (l + r);
+                let (y1, _) = self.stage1.process_sample(m, m);
+                let (y2, _) = self.stage2.process_sample(y1, y1);
+                let (y3, _) = self.stage3.process_sample(y2, y2);
+                let out = y3 * MAKEUP;
+                (out, out)
+            }
+            MonitorTranslationProfile::CarStereo => {
+                const TRIM: f32 = 0.6683;
+                let (l1, r1) = self.stage1.process_sample(l, r);
+                let (l2, r2) = self.stage2.process_sample(l1, r1);
+                let (l3, r3) = self.stage3.process_sample(l2, r2);
+                (l3 * TRIM, r3 * TRIM)
+            }
+            MonitorTranslationProfile::BudgetEarbuds => {
+                let (l1, r1) = self.stage1.process_sample(l, r);
+                let (l2, r2) = self.stage2.process_sample(l1, r1);
+                self.stage3.process_sample(l2, r2)
+            }
+            MonitorTranslationProfile::ClubPa => {
+                const TRIM: f32 = 0.7499;
+                let mid = 0.5 * (l + r);
+                let side = 0.5 * (l - r);
+                let side_hp = self.side_hp_alpha * (self.side_hp_prev_out + side - self.side_hp_prev_in);
+                self.side_hp_prev_in = side;
+                self.side_hp_prev_out = side_hp;
+                let (l1, r1) = self.stage1.process_sample(mid + side_hp, mid - side_hp);
+                let (l2, r2) = self.stage2.process_sample(l1, r1);
+                (l2 * TRIM, r2 * TRIM)
+            }
+        }
+    }
+
+    fn process_block(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if self.profile == MonitorTranslationProfile::Off {
             return;
         }
         let n = left.len().min(right.len());
-        match profile {
-            MonitorTranslationProfile::Off => {}
-            MonitorTranslationProfile::PhoneSpeaker => {
-                // +2.5 dB 补偿增益，抵消 320 Hz 高通带来的主观响度落差
-                const MAKEUP: f32 = 1.3335;
-                for i in 0..n {
-                    let m = 0.5 * (left[i] + right[i]);
-                    let (y1, _) = self.stage1.process_sample(m, m);
-                    let (y2, _) = self.stage2.process_sample(y1, y1);
-                    let (y3, _) = self.stage3.process_sample(y2, y2);
-                    let out = y3 * MAKEUP;
-                    left[i] = out;
-                    right[i] = out;
-                }
-            }
-            MonitorTranslationProfile::CarStereo => {
-                // -3.5 dB 余量修剪，避免 +5.5 dB 68 Hz 车厢驻波提升在满幅母带上削波
-                const TRIM: f32 = 0.6683;
-                for i in 0..n {
-                    let (l1, r1) = self.stage1.process_sample(left[i], right[i]);
-                    let (l2, r2) = self.stage2.process_sample(l1, r1);
-                    let (l3, r3) = self.stage3.process_sample(l2, r2);
-                    left[i] = l3 * TRIM;
-                    right[i] = r3 * TRIM;
-                }
-            }
-            MonitorTranslationProfile::BudgetEarbuds => {
-                for i in 0..n {
-                    let (l1, r1) = self.stage1.process_sample(left[i], right[i]);
-                    let (l2, r2) = self.stage2.process_sample(l1, r1);
-                    let (l3, r3) = self.stage3.process_sample(l2, r2);
-                    left[i] = l3;
-                    right[i] = r3;
-                }
-            }
-            MonitorTranslationProfile::ClubPa => {
-                // -2.5 dB 余量修剪，避免 +3.5 dB 55 Hz 超低提升在满幅母带上削波
-                const TRIM: f32 = 0.7499;
-                let a = self.side_hp_alpha;
-                for i in 0..n {
-                    // 140 Hz 以下 Side 声道高通滤除 -> 低频自动单声道化
-                    let mid = 0.5 * (left[i] + right[i]);
-                    let side = 0.5 * (left[i] - right[i]);
-                    let side_hp = a * (self.side_hp_prev_out + side - self.side_hp_prev_in);
-                    self.side_hp_prev_in = side;
-                    self.side_hp_prev_out = side_hp;
-                    let (l1, r1) = self.stage1.process_sample(mid + side_hp, mid - side_hp);
-                    let (l2, r2) = self.stage2.process_sample(l1, r1);
-                    left[i] = l2 * TRIM;
-                    right[i] = r2 * TRIM;
-                }
-            }
+        for i in 0..n {
+            let (ol, or) = self.process_sample(left[i], right[i]);
+            left[i] = ol;
+            right[i] = or;
+        }
+    }
+}
+
+/// 控制室多终端声学翻译滤波器组（纯栈上标量状态，实时回调零分配，档位切换 5 ms 升余弦交叉淡化防爆音）。
+#[derive(Clone, Debug)]
+struct MonitorTranslationFilter {
+    sample_rate: f32,
+    active: TranslationBank,
+    outgoing: TranslationBank,
+    xfade_len: usize,
+    xfade_pos: usize,
+    has_processed: bool,
+}
+
+impl MonitorTranslationFilter {
+    fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        let rc = 1.0 / (core::f32::consts::TAU * 140.0);
+        let dt = 1.0 / sr;
+        let side_hp_alpha = rc / (rc + dt);
+        let xfade_len = (sr * 0.005).round().clamp(16.0, 1024.0) as usize;
+        Self {
+            sample_rate: sr,
+            active: TranslationBank::new(side_hp_alpha),
+            outgoing: TranslationBank::new(side_hp_alpha),
+            xfade_len,
+            xfade_pos: xfade_len,
+            has_processed: false,
+        }
+    }
+
+    fn configure(&mut self, profile: MonitorTranslationProfile) {
+        if self.active.profile == profile {
+            return;
+        }
+        if self.has_processed {
+            self.outgoing = self.active;
+            self.active.configure(self.sample_rate, profile);
+            self.xfade_pos = 0;
+        } else {
+            self.active.configure(self.sample_rate, profile);
+            self.outgoing = self.active;
+            self.xfade_pos = self.xfade_len;
+        }
+    }
+
+    fn process(&mut self, left: &mut [f32], right: &mut [f32], profile: MonitorTranslationProfile) {
+        self.configure(profile);
+        self.has_processed = true;
+        let n = left.len().min(right.len());
+        if self.xfade_pos >= self.xfade_len {
+            self.active.process_block(&mut left[..n], &mut right[..n]);
+            return;
+        }
+        let inv_len = 1.0 / (self.xfade_len.max(1) as f32);
+        let mut i = 0;
+        while i < n && self.xfade_pos < self.xfade_len {
+            let in_l = left[i];
+            let in_r = right[i];
+            let (old_l, old_r) = self.outgoing.process_sample(in_l, in_r);
+            let (new_l, new_r) = self.active.process_sample(in_l, in_r);
+            self.xfade_pos += 1;
+            let t = (self.xfade_pos as f32) * inv_len;
+            let w = 0.5 - 0.5 * libm::cosf(t * core::f32::consts::PI);
+            let w_old = 1.0 - w;
+            left[i] = old_l * w_old + new_l * w;
+            right[i] = old_r * w_old + new_r * w;
+            i += 1;
+        }
+        if i < n {
+            self.active.process_block(&mut left[i..n], &mut right[i..n]);
         }
     }
 }
@@ -1466,5 +1518,56 @@ mod pan_and_monitor_tests {
             ctrl.streaming_norm_gain(),
         );
         assert!((l_str[n - 1] - 0.5011872).abs() < 0.02);
+    }
+
+    /// Regression test: switching MonitorTranslationProfile mid-stream (e.g.
+    /// ClubPa -> Off or Off -> PhoneSpeaker) must crossfade smoothly with zero click.
+    #[test]
+    fn monitor_translation_profile_switch_is_click_free() {
+        let sr = 48_000.0;
+        let mut smoothers = MonitorSmoothers::new(sr);
+        let profiles = [
+            MonitorTranslationProfile::Off,
+            MonitorTranslationProfile::PhoneSpeaker,
+            MonitorTranslationProfile::CarStereo,
+            MonitorTranslationProfile::BudgetEarbuds,
+            MonitorTranslationProfile::ClubPa,
+            MonitorTranslationProfile::Off,
+        ];
+        let seg_len = 2048usize;
+        let mut full_l = Vec::with_capacity(seg_len * profiles.len());
+        let mut sample_idx = 0usize;
+        for &prof in &profiles {
+            let mut l = vec![0.0f32; seg_len];
+            let mut r = vec![0.0f32; seg_len];
+            for i in 0..seg_len {
+                let t = (sample_idx + i) as f32 / sr;
+                let s = 0.35 * (core::f32::consts::TAU * 220.0 * t).sin()
+                    + 0.15 * (core::f32::consts::TAU * 880.0 * t).sin();
+                l[i] = s;
+                r[i] = s * 0.9;
+            }
+            smoothers.apply_translation_and_streaming(&mut l, &mut r, prof, false, 1.0);
+            full_l.extend_from_slice(&l);
+            sample_idx += seg_len;
+        }
+
+        // Measure max second-difference across every profile transition boundary.
+        for b in 1..profiles.len() {
+            let edge = b * seg_len;
+            let mut max_d2 = 0.0f32;
+            for i in (edge - 8)..(edge + 16) {
+                let d2 = (full_l[i + 1] - 2.0 * full_l[i] + full_l[i - 1]).abs();
+                if d2 > max_d2 {
+                    max_d2 = d2;
+                }
+            }
+            assert!(
+                max_d2 < 0.03,
+                "profile switch {:?} -> {:?} must be click-free, got boundary max_d2={max_d2:.4}",
+                profiles[b - 1],
+                profiles[b]
+            );
+        }
     }
 }
