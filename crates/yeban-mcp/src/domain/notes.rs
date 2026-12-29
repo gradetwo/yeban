@@ -16,11 +16,11 @@ use yeban_model::music::{
     PITCH_BEND_CENTS_MAX_ABS, PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
 };
 use yeban_model::{
-    AssetHash, AutomationLane, AutomationTarget, AutomationValueDomain, AutomationWriteMode,
-    ClipContent, ClipPlacement, ClipPoolEntry, DeviceDefinition, DeviceKind, EntityId,
-    KeySignature, LaunchQuantization, LoopConfig, MidiNote, Op, ParameterValue, RoutingEdge,
-    RoutingKind, SamplerBinding, SceneV3, SectionV3, SlideConfig, TimeSignature, TrackKind,
-    TrackV3, TransportConfig, YebanProjectV1,
+    AssetHash, AutomationLane, AutomationPoint, AutomationTarget, AutomationValueDomain,
+    AutomationWriteMode, ClipContent, ClipPlacement, ClipPoolEntry, DeviceDefinition, DeviceKind,
+    EntityId, KeySignature, LaunchQuantization, LoopConfig, MidiNote, Op, ParameterValue,
+    RoutingEdge, RoutingKind, SamplerBinding, SceneV3, SectionV3, SlideConfig, TimeSignature,
+    TrackKind, TrackV3, TransportConfig, YebanProjectV1,
 };
 use yeban_render::inserts::{UnresolvedReason, resolve_device_param};
 
@@ -515,6 +515,7 @@ pub const OP_KINDS: &[&str] = &[
     ADD_TRACK_KIND,
     REMOVE_SECTION_KIND,
     SET_SECTION_KIND,
+    INSERT_TIME_KIND,
     REMOVE_SCENE_KIND,
     SET_SCENE_KIND,
 ];
@@ -2670,6 +2671,23 @@ pub const SET_SECTION_FIELDS: [&str; 6] = [
 /// `setSection` 操作对象顶层允许的**全部**键（判别键 + 载荷键）。
 pub const SET_SECTION_OP_FIELDS: [&str; 2] = ["kind", SECTION_PAYLOAD_FIELD];
 
+/// `ops[].kind` 的**时间插入/波纹移位**形态名（写一组 `MoveClipPlacement` /
+/// `SetSection` / `SetAutomationPoint`，由一次 `Op::Batch` 提交）。
+pub const INSERT_TIME_KIND: &str = "insertTime";
+
+/// 波纹起点字段名（`ops[].atTick`，必填，非负整数）。
+pub const INSERT_TIME_AT_TICK_FIELD: &str = "atTick";
+
+/// 波纹位移字段名（`ops[].deltaTicks`，必填，有符号整数，不能为 0）。
+pub const INSERT_TIME_DELTA_TICKS_FIELD: &str = "deltaTicks";
+
+/// `insertTime` 允许出现的**全部**键。
+pub const INSERT_TIME_FIELDS: [&str; 3] = [
+    "kind",
+    INSERT_TIME_AT_TICK_FIELD,
+    INSERT_TIME_DELTA_TICKS_FIELD,
+];
+
 /// `ops[].kind` 的**设置场景**形态名（写 [`Op::SetScene`]）。
 pub const SET_SCENE_KIND: &str = "setScene";
 
@@ -3622,6 +3640,15 @@ pub enum NoteOp {
         /// 属性覆盖（合并语义）。
         patch: SectionPatch,
     },
+    /// **时间插入/波纹移位**：把 `at_tick` 起的 placements、sections、automation 点
+    /// 原子地平移 `delta_ticks`（正 = 插入右移，负 = 删除左移）。编译成多条现有模型
+    /// op，由 `Op::Batch` 作为单条历史提交 / 单步撤销施加。
+    InsertTime {
+        /// 波纹起点 tick（含）。
+        at_tick: u64,
+        /// 位移 tick（不能为 0；正右移，负左移）。
+        delta_ticks: i64,
+    },
     /// **改一条资产索引项**（[`Op::SetAsset`]，**更新**语义；`old_asset` 为 `Some`）。
     SetAsset {
         /// 资产身份（内容寻址的 CAS 键，本形态自带寻址）。
@@ -3747,6 +3774,7 @@ impl NoteOp {
             Self::RemoveAsset { .. } => REMOVE_ASSET_KIND,
             Self::RemoveScene { .. } => REMOVE_SCENE_KIND,
             Self::SetSection { .. } => SET_SECTION_KIND,
+            Self::InsertTime { .. } => INSERT_TIME_KIND,
             Self::SetScene { .. } => SET_SCENE_KIND,
             Self::RemoveTrack { .. } => REMOVE_TRACK_KIND,
             Self::InsertDevice { .. } => INSERT_DEVICE_KIND,
@@ -3824,6 +3852,7 @@ impl NoteOp {
                     | Self::RemoveSection { .. }
                     | Self::RemoveScene { .. }
                     | Self::SetSection { .. }
+                    | Self::InsertTime { .. }
                     | Self::SetAsset { .. }
                     | Self::RemoveAsset { .. }
                     | Self::SetScene { .. }
@@ -5841,6 +5870,38 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 section_id,
                 create,
                 patch,
+            })
+        }
+        INSERT_TIME_KIND => {
+            reject_unknown_keys(
+                object,
+                &INSERT_TIME_FIELDS,
+                INSERT_TIME_KIND,
+                "unknownInsertTimeField",
+            )?;
+            let at_tick = read_u64(object, INSERT_TIME_AT_TICK_FIELD)?;
+            let max = yeban_model::project::MAX_TIMELINE_TICK;
+            if at_tick > max {
+                return Err(fault_json!(out_of_range, format!(
+                        "`{INSERT_TIME_AT_TICK_FIELD}` 越界: {at_tick} 超过时间轴上限 {max}"
+                    ), "reason": "rippleTickOutOfRange",
+                    "field": INSERT_TIME_AT_TICK_FIELD,
+                    "value": at_tick,
+                    "max": max,
+                    "opIndex": index,));
+            }
+            let delta_ticks = read_i64(object, INSERT_TIME_DELTA_TICKS_FIELD)?;
+            if delta_ticks == 0 {
+                return Err(fault_json!(invalid_param, format!(
+                        "`{INSERT_TIME_DELTA_TICKS_FIELD}` 不能为 0：没有要插入或移除的时间，拒绝静默空操作"
+                    ), "reason": "rippleDeltaZero",
+                    "field": INSERT_TIME_DELTA_TICKS_FIELD,
+                    "opIndex": index,
+                    "hint": "正数 = 在 atTick 插入时间（后面的内容右移）；负数 = 移除时间（后面的内容左移）",));
+            }
+            Ok(NoteOp::InsertTime {
+                at_tick,
+                delta_ticks,
             })
         }
         SET_SCENE_KIND => {
@@ -9496,6 +9557,384 @@ fn batch_failures_fault(mut failures: Vec<(usize, Fault)>) -> Fault {
     }
 }
 
+/// 波纹平移一个 tick：结果必须落在模型时间轴 `0..=MAX_TIMELINE_TICK` 内。
+fn ripple_shift_tick(tick: u64, delta: i64, field: &str, at_tick: u64) -> Result<u64, Fault> {
+    let shifted = i128::from(tick) + i128::from(delta);
+    let max = i128::from(yeban_model::project::MAX_TIMELINE_TICK);
+    if shifted < 0 || shifted > max {
+        return Err(fault_json!(out_of_range, format!(
+                "`insertTime` 平移越界：{field} {tick} + ({delta}) = {shifted}，允许范围 0..={max}（atTick={at_tick}）；整批已原子拒绝，未改任何状态"
+            ), "reason": "rippleTickOutOfRange",
+            "field": field,
+            "tick": tick,
+            "deltaTicks": delta,
+            "atTick": at_tick,
+            "min": 0,
+            "max": yeban_model::project::MAX_TIMELINE_TICK,));
+    }
+    Ok(u64::try_from(shifted).expect("checked 0..=MAX_TIMELINE_TICK"))
+}
+
+#[derive(Clone, Copy)]
+struct RippleSpan {
+    id: EntityId,
+    start: u64,
+    end: u64,
+    changed: bool,
+}
+
+/// 终态重叠扫描（O(n log n)）：只报告至少一方被本次波纹改动的重叠对；
+/// 排序扫描维护"最大终点"即可判定当前区间是否与任一前序区间相交。
+fn first_changed_overlap(spans: &[RippleSpan]) -> Option<(RippleSpan, RippleSpan)> {
+    let mut sorted = spans.to_vec();
+    sorted.sort_unstable_by_key(|span| (span.start, span.end, span.id));
+    let mut max_all: Option<RippleSpan> = None;
+    let mut max_changed: Option<RippleSpan> = None;
+    for span in sorted {
+        if span.changed {
+            if let Some(previous) = max_all.filter(|previous| previous.end > span.start) {
+                return Some((previous, span));
+            }
+        } else if let Some(previous) = max_changed.filter(|previous| previous.end > span.start) {
+            return Some((previous, span));
+        }
+        if max_all.is_none_or(|previous| span.end > previous.end) {
+            max_all = Some(span);
+        }
+        if span.changed && max_changed.is_none_or(|previous| span.end > previous.end) {
+            max_changed = Some(span);
+        }
+    }
+    None
+}
+
+/// 把一次 `insertTime` 编译为多条现有模型 op（placements + sections + automation）。
+/// 所有校验先算终态，任何越界/重叠/折叠整批响亮拒绝，绝不留下半截改动。
+fn compile_insert_time_ops(
+    project: &YebanProjectV1,
+    at_tick: u64,
+    delta_ticks: i64,
+) -> Result<Vec<Op>, Fault> {
+    let max_tick = yeban_model::project::MAX_TIMELINE_TICK;
+    if at_tick > max_tick {
+        return Err(fault_json!(out_of_range, format!(
+                "`insertTime.atTick` 越界：{at_tick} 超过时间轴上限 {max_tick}"
+            ), "reason": "rippleTickOutOfRange",
+            "field": "atTick",
+            "value": at_tick,
+            "max": max_tick,));
+    }
+    if delta_ticks == 0 {
+        return Err(fault_json!(invalid_param,
+            "`insertTime.deltaTicks` 不能为 0：拒绝静默空操作",
+            "reason": "rippleDeltaZero"));
+    }
+
+    let mut ops = Vec::new();
+
+    // 1) placements：同一轨上 start_tick >= at_tick 的摆放整体平移；
+    //    终态若与未移动摆放产生新重叠，整批响亮拒绝。
+    for (track_id, track) in &project.tracks {
+        struct PlacementSpan {
+            id: EntityId,
+            start: u64,
+            end: u64,
+            changed: bool,
+            op: Option<Op>,
+        }
+        let mut spans = Vec::with_capacity(track.clips.len());
+        for placement in track.clips.values() {
+            let old_end = placement
+                .start_tick
+                .checked_add(placement.duration_ticks)
+                .ok_or_else(|| {
+                    fault_json!(out_of_range,
+                    format!("摆放 {} 的终点溢出", placement.id),
+                    "reason": "rippleTickOutOfRange",
+                    "trackId": track_id.to_canonical_string(),
+                    "placementId": placement.id.to_canonical_string())
+                })?;
+            if placement.start_tick >= at_tick {
+                let new_start = ripple_shift_tick(
+                    placement.start_tick,
+                    delta_ticks,
+                    "placement.startTick",
+                    at_tick,
+                )?;
+                let new_end =
+                    ripple_shift_tick(old_end, delta_ticks, "placement.endTick", at_tick)?;
+                spans.push(PlacementSpan {
+                    id: placement.id,
+                    start: new_start,
+                    end: new_end,
+                    changed: true,
+                    op: Some(Op::MoveClipPlacement {
+                        track_id: *track_id,
+                        placement_id: placement.id,
+                        old_start_tick: placement.start_tick,
+                        new_start_tick: new_start,
+                    }),
+                });
+            } else {
+                spans.push(PlacementSpan {
+                    id: placement.id,
+                    start: placement.start_tick,
+                    end: old_end,
+                    changed: false,
+                    op: None,
+                });
+            }
+        }
+        if let Some((a, b)) = first_changed_overlap(
+            &spans
+                .iter()
+                .map(|span| RippleSpan {
+                    id: span.id,
+                    start: span.start,
+                    end: span.end,
+                    changed: span.changed,
+                })
+                .collect::<Vec<_>>(),
+        ) {
+            return Err(fault_json!(invalid_param, format!(
+                    "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 后会让音轨 {track_id} 的摆放 {} [{}, {}) 与 {} [{}, {}) 重叠；整批已原子拒绝，未改任何状态"
+                    , a.id, a.start, a.end, b.id, b.start, b.end
+                ), "reason": "ripplePlacementOverlap",
+                "trackId": track_id.to_canonical_string(),
+                "placementId": a.id.to_canonical_string(),
+                "otherPlacementId": b.id.to_canonical_string(),
+                "firstRange": {"startTick": a.start, "endTick": a.end},
+                "secondRange": {"startTick": b.start, "endTick": b.end},
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false,));
+        }
+        ops.extend(spans.into_iter().filter_map(|span| span.op));
+    }
+
+    // 2) sections：start >= at_tick 的段落整体平移；跨 at_tick 的段落只把
+    //    end_tick 加 delta（正延长 / 负缩短，并在 warnings 报告）；终态越界、
+    //    时值归零或与其它段交叉重叠时响亮拒绝。
+    struct SectionUpdate {
+        old: SectionV3,
+        new: SectionV3,
+        final_start: u64,
+        final_end: u64,
+        changed: bool,
+    }
+    let mut updates = Vec::with_capacity(project.sections.len());
+    for section in project.sections.values() {
+        let mut new_section = section.clone();
+        let mut changed = false;
+        if section.start_tick >= at_tick {
+            new_section.start_tick = ripple_shift_tick(
+                section.start_tick,
+                delta_ticks,
+                "section.startTick",
+                at_tick,
+            )?;
+            new_section.end_tick =
+                ripple_shift_tick(section.end_tick, delta_ticks, "section.endTick", at_tick)?;
+            changed = true;
+        } else if section.start_tick < at_tick && at_tick < section.end_tick {
+            new_section.end_tick =
+                ripple_shift_tick(section.end_tick, delta_ticks, "section.endTick", at_tick)?;
+            if new_section.end_tick <= new_section.start_tick {
+                return Err(fault_json!(invalid_param, format!(
+                        "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让跨界段落 {} [{}, {}) 时值归零或倒置（新终点 {}）；整批已原子拒绝，未改任何状态"
+                        , section.id, section.start_tick, section.end_tick, new_section.end_tick
+                    ), "reason": "rippleSectionRangeInvalid",
+                    "sectionId": section.id.to_canonical_string(),
+                    "oldStartTick": section.start_tick,
+                    "oldEndTick": section.end_tick,
+                    "newEndTick": new_section.end_tick,
+                    "atTick": at_tick,
+                    "deltaTicks": delta_ticks,
+                    "stateChanged": false,));
+            }
+            changed = true;
+        }
+        if new_section.end_tick <= new_section.start_tick {
+            return Err(fault_json!(invalid_param, format!(
+                    "`insertTime` 平移后段落 {} 区间非法: [{}, {})；整批已原子拒绝，未改任何状态"
+                    , section.id, new_section.start_tick, new_section.end_tick
+                ), "reason": "rippleSectionRangeInvalid",
+                "sectionId": section.id.to_canonical_string(),
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false,));
+        }
+        updates.push(SectionUpdate {
+            final_start: new_section.start_tick,
+            final_end: new_section.end_tick,
+            old: section.clone(),
+            new: new_section,
+            changed,
+        });
+    }
+    if let Some((a, b)) = first_changed_overlap(
+        &updates
+            .iter()
+            .map(|update| RippleSpan {
+                id: update.old.id,
+                start: update.final_start,
+                end: update.final_end,
+                changed: update.changed,
+            })
+            .collect::<Vec<_>>(),
+    ) {
+        return Err(fault_json!(invalid_param, format!(
+                "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 后段落 {} [{}, {}) 与 {} [{}, {}) 重叠；整批已原子拒绝，未改任何状态"
+                , a.id, a.start, a.end, b.id, b.start, b.end
+            ), "reason": "rippleSectionOverlap",
+            "sectionId": a.id.to_canonical_string(),
+            "otherSectionId": b.id.to_canonical_string(),
+            "firstRange": {"startTick": a.start, "endTick": a.end},
+            "secondRange": {"startTick": b.start, "endTick": b.end},
+            "atTick": at_tick,
+            "deltaTicks": delta_ticks,
+            "stateChanged": false,));
+    }
+    let mut changed_sections: Vec<SectionUpdate> = updates
+        .into_iter()
+        .filter(|update| update.changed)
+        .collect();
+    if delta_ticks > 0 {
+        // 正向插入：高 tick 段落先右移，避免中间态与尚未移动的后续段落重叠。
+        changed_sections.sort_by_key(|a| std::cmp::Reverse((a.old.start_tick, a.old.id)));
+    } else {
+        // 负向移除：低 tick 段落先左移，避免中间态与尚未移动的前序段落重叠。
+        changed_sections.sort_by_key(|a| (a.old.start_tick, a.old.id));
+    }
+    for update in changed_sections {
+        ops.push(Op::SetSection {
+            section_id: update.old.id,
+            old_section: Some(update.old),
+            new_section: update.new,
+        });
+    }
+
+    // 3) automation：每条轨每条泳道内 tick >= at_tick 的点整体平移；
+    //    负向移除若与未移动点撞到同一 tick，整批响亮拒绝。
+    for (track_id, track) in &project.tracks {
+        for (target, lane) in &track.automation_lanes {
+            let mut final_ticks: BTreeMap<u64, EntityId> = BTreeMap::new();
+            let mut moved: Vec<(AutomationPoint, AutomationPoint)> = Vec::new();
+            for point in lane.points.values() {
+                let new_tick = if point.tick >= at_tick {
+                    ripple_shift_tick(point.tick, delta_ticks, "automation.tick", at_tick)?
+                } else {
+                    point.tick
+                };
+                if let Some(existing) = final_ticks.insert(new_tick, point.id)
+                    && existing != point.id
+                {
+                    return Err(fault_json!(invalid_param, format!(
+                            "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 后自动化点 {} 与 {} 在音轨 {track_id} 的同一泳道撞到 tick {new_tick}；整批已原子拒绝，未改任何状态"
+                            , point.id, existing
+                        ), "reason": "rippleAutomationTickConflict",
+                        "trackId": track_id.to_canonical_string(),
+                        "target": format!("{target:?}"),
+                        "pointId": point.id.to_canonical_string(),
+                        "otherPointId": existing.to_canonical_string(),
+                        "tick": new_tick,
+                        "atTick": at_tick,
+                        "deltaTicks": delta_ticks,
+                        "stateChanged": false,));
+                }
+                if point.tick >= at_tick {
+                    let mut new_point = *point;
+                    new_point.tick = new_tick;
+                    moved.push((*point, new_point));
+                }
+            }
+            for (old_point, new_point) in moved {
+                ops.push(Op::SetAutomationPoint {
+                    target: *target,
+                    point_id: old_point.id,
+                    old_point: Some(old_point),
+                    new_point,
+                });
+            }
+        }
+    }
+
+    Ok(ops)
+}
+
+/// 预先收集 `insertTime` 的可见警告：跨界段落延长/缩短、跨起点摆放保持不动。
+/// 按批内顺序在模拟副本上推进，确保多条纹波 op 的警告与真实终态一致。
+pub fn insert_time_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Value> {
+    if !ops.iter().any(|op| matches!(op, NoteOp::InsertTime { .. })) {
+        return Vec::new();
+    }
+    let mut simulated = project.clone();
+    let mut warnings = Vec::new();
+    for op in ops {
+        let NoteOp::InsertTime {
+            at_tick,
+            delta_ticks,
+        } = op
+        else {
+            continue;
+        };
+        for section in simulated.sections.values() {
+            if section.start_tick < *at_tick && *at_tick < section.end_tick {
+                let new_end =
+                    ripple_shift_tick(section.end_tick, *delta_ticks, "section.endTick", *at_tick)
+                        .unwrap_or(section.end_tick);
+                let action = if *delta_ticks > 0 { "延长" } else { "缩短" };
+                warnings.push(serde_json::json!({
+                    "code": "sectionSpanningAtTickExtended",
+                    "message": format!(
+                        "insertTime 在 tick {at_tick} 插入/移除 {delta_ticks} tick 命中跨界段落 \"{}\" ({})：尾部同步{action} {} → {} tick（后续段落整体平移）；跨越段落的既有区间未被切开",
+                        section.name, section.id, section.end_tick, new_end
+                    ),
+                    "sectionId": section.id.to_canonical_string(),
+                    "sectionName": section.name,
+                    "atTick": at_tick,
+                    "deltaTicks": delta_ticks,
+                    "oldStartTick": section.start_tick,
+                    "oldEndTick": section.end_tick,
+                    "newStartTick": section.start_tick,
+                    "newEndTick": new_end,
+                }));
+            }
+        }
+        for (track_id, track) in &simulated.tracks {
+            for placement in track.clips.values() {
+                let end_tick = placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks);
+                if placement.start_tick < *at_tick && *at_tick < end_tick {
+                    warnings.push(serde_json::json!({
+                        "code": "placementSpanningAtTickUnchanged",
+                        "message": format!(
+                            "insertTime 在 tick {at_tick} 插入/移除 {delta_ticks} tick 命中跨界摆放 \"{}\" [{}, {})：摆放不切开、保持原起点原位；其后的摆放整体平移",
+                            placement.id, placement.start_tick, end_tick
+                        ),
+                        "trackId": track_id.to_canonical_string(),
+                        "placementId": placement.id.to_canonical_string(),
+                        "clipId": placement.clip_id.to_canonical_string(),
+                        "atTick": at_tick,
+                        "deltaTicks": delta_ticks,
+                        "startTick": placement.start_tick,
+                        "endTick": end_tick,
+                    }));
+                }
+            }
+        }
+        if let Ok(compiled_ops) = compile_insert_time_ops(&simulated, *at_tick, *delta_ticks) {
+            for compiled_op in compiled_ops {
+                if compiled_op.apply(&mut simulated).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+    warnings
+}
+
 fn compile_inner_tracked(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -9556,6 +9995,22 @@ fn compile_inner_tracked(
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
     while let Some((parent_idx, current_op)) = stack.pop() {
         tracking.current_op_index = parent_idx;
+        // T-FIX-2020318：insertTime 一次调用编译成一批 placements/sections/automation
+        // 的现有模型 op，由 Op::Batch 单条历史提交 / 单步撤销原子施加。
+        if let NoteOp::InsertTime {
+            at_tick,
+            delta_ticks,
+        } = &current_op
+        {
+            let ripple_ops = compile_insert_time_ops(&project, *at_tick, *delta_ticks)?;
+            for op in &ripple_ops {
+                if op.apply(&mut project).is_err() {
+                    sim_ok = false;
+                }
+            }
+            compiled.extend(ripple_ops);
+            continue;
+        }
         // T-FIX-2020313：无选区整片段移调/平移编译成一条紧凑
         // `Op::ShiftClipNotes`，不再展开成 N 条 MoveNote —— 大片段
         // 拖拽每步的历史体积与编译成本从 O(N) 条 op 降为 O(1) 条
@@ -11422,6 +11877,8 @@ fn compile_inner_tracked(
                 from_slot: *from_slot,
                 to_slot: *to_slot,
             },
+            // 已在循环顶部展开为一组原子 op 并 `continue`，不会落到单 op 编译。
+            NoteOp::InsertTime { .. } => unreachable!("insertTime handled as a multi-op batch"),
         };
         // Cascade-remove orphan automation lanes referencing a removed device slot or
         // disconnected routing edge in the same atomic batch so re-inserting at slot 0 or

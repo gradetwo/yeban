@@ -5056,6 +5056,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::clip_placement_fade_clear_warnings(
             project, &note_ops,
         ));
+        transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim) = notes::compile_with_param_echoes_and_sim(
             project,

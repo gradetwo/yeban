@@ -6,7 +6,7 @@ use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX, PITCH_BEND_CENTS_MAX_ABS,
     PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
 };
-use yeban_model::project::{MAX_BPM, MIN_BPM};
+use yeban_model::project::{MAX_BPM, MAX_TIMELINE_TICK, MIN_BPM};
 
 use crate::domain::extension_pure::{CURVE_NAMES, LANE_NAMES};
 use crate::domain::notes::{
@@ -1647,6 +1647,25 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setSection"),
                     "section": section_object(),
+                }),
+                true,
+            ),
+            op(
+                "insertTime",
+                "`insertTime` 原子时间插入/波纹移位：把 `atTick` 起的 placements、sections、automation 点整体平移 `deltaTicks`（正=插入右移，负=删除左移），一次调用编译成一个原子批次（单条历史提交、撤销一步还原）。跨 `atTick` 的 section 只把结尾同步加 delta（正延长/负缩短）并在 `warnings[]` 报 `sectionSpanningAtTickExtended`；跨起点的 placement 保持原位不切开并报 `placementSpanningAtTickUnchanged`；负向导致越界、段落折叠/重叠、摆放重叠或自动化点撞 tick 时整批响亮拒绝且不改工程",
+                &["kind", "atTick", "deltaTicks"],
+                json!({
+                    "kind": kind("insertTime"),
+                    "atTick": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": MAX_TIMELINE_TICK,
+                        "description": "波纹起点 tick（含）：起点大于等于该值的 placements/sections/automation 点参与平移",
+                    },
+                    "deltaTicks": {
+                        "type": "integer",
+                        "description": "平移 tick，不能为 0；正数 = 在 atTick 插入时间（后面右移），负数 = 移除时间（后面左移）；结果必须落在时间轴 0..=100000000 内",
+                    },
                 }),
                 true,
             ),
