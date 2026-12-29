@@ -8124,7 +8124,43 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
                     "hint": "去掉 `directory` 再查效果参数; 或去掉发现面实参只扫目录",),
             );
         }
-        return plan_list_instruments_directory(directory);
+        let query = arg_optional_string(call, "query")?;
+        if let Some(query) = query
+            && query.trim().is_empty()
+        {
+            return Err(
+                fault_json!(invalid_param, "`query` 不得为空串".to_owned(), "reason": "listQueryEmpty"),
+            );
+        }
+        let limit = match arg_u64(call, "limit")? {
+            None => None,
+            Some(value) if (1..=1000).contains(&value) => Some(value as usize),
+            Some(value) => {
+                return Err(
+                    fault_json!(invalid_param, format!("`limit` 必须是 1..=1000 的整数, 实际收到 {value}"), "parameter": "limit", "expected": "1..=1000", "received": value),
+                );
+            }
+        };
+        let offset = match arg_u64(call, "offset")? {
+            None => 0,
+            Some(value) if value <= 100_000 => value as usize,
+            Some(value) => {
+                return Err(
+                    fault_json!(invalid_param, format!("`offset` 必须是 0..=100000 的整数, 实际收到 {value}"), "parameter": "offset", "expected": "0..=100000", "received": value),
+                );
+            }
+        };
+        let refresh = arg_bool(call, "refresh", false);
+        return plan_list_instruments_directory(directory, query, limit, offset, refresh);
+    }
+    for name in ["query", "limit", "offset", "refresh"] {
+        if call.arguments.contains_key(name) {
+            return Err(
+                fault_json!(invalid_param, format!("`{name}` 只属于目录模式; 会话模式不接受窗口/过滤参数"), "reason": "directoryWindowParamsRequireDirectory",
+                    "parameter": name,
+                    "hint": "给 `directory` 再用窗口/过滤; 或去掉该参数查会话 registry",),
+            );
+        }
     }
     let instruments: Vec<Value> = domain
         .sfz_instrument_ids()
@@ -8236,7 +8272,9 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
     let mut files = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let mut entries: Vec<PathBuf> = Vec::new();
+        // DirEntry::file_type 来自目录项本身、不另发 stat（T-FIX-2020320：
+        // 逐件 symlink_metadata 是大目录重扫的主要成本）；取不到时按文件计。
+        let mut entries: Vec<(PathBuf, Option<std::fs::FileType>)> = Vec::new();
         let read = std::fs::read_dir(&dir).map_err(|error| {
             fault_json!(io_error, format!("读目录失败: {} ({error})", dir.display()), "reason": "listDirectoryReadFailed",
                     "directory": dir.display().to_string(),
@@ -8248,13 +8286,10 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
                         "directory": dir.display().to_string(),
                         "ioError": error.kind().to_string(),)
             })?;
-            entries.push(entry.path());
+            entries.push((entry.path(), entry.file_type().ok()));
         }
-        entries.sort();
-        for path in entries {
-            let file_type = std::fs::symlink_metadata(&path)
-                .map(|metadata| metadata.file_type())
-                .ok();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        for (path, file_type) in entries {
             match file_type {
                 Some(kind) if kind.is_dir() => stack.push(path),
                 Some(kind) if kind.is_symlink() => {
@@ -8455,8 +8490,63 @@ fn directory_manifest_report(root: &Path, manifest_path: &Path) -> Value {
     })
 }
 
+/// 目录模式扫描缓存（T-FIX-2020320）：按根目录存已解析条目与 manifest
+/// 对账，以目录树指纹校验。指纹覆盖全部文件路径（增删/改名样本都会变）
+/// 加 SFZ/manifest 的长度与 mtime（原地改内容也会变）；指纹未变时条目
+/// 与 manifest 直接复用，不再逐件读文件、算哈希、解析、stat 声明样本。
+/// 指纹变了只重解析本次命中的乐器（`query` 窄化时未命中者不解析），
+/// 已解析条目按路径增量合并，扩宽查询只补解析缺口。
+struct DirectoryScanCache {
+    fingerprint: String,
+    entries: BTreeMap<PathBuf, Value>,
+    manifest: Value,
+}
+
+fn directory_scan_cache() -> &'static Mutex<BTreeMap<PathBuf, DirectoryScanCache>> {
+    static CACHE: std::sync::OnceLock<Mutex<BTreeMap<PathBuf, DirectoryScanCache>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+/// 目录树指纹：全部文件路径 + SFZ/manifest 的 (len, mtime)。
+fn directory_tree_fingerprint(files: &[PathBuf]) -> String {
+    let mut buffer = String::new();
+    for path in files {
+        buffer.push_str(&path.display().to_string());
+        buffer.push('\n');
+        let extension = path
+            .extension()
+            .map(|ext| ext.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let is_manifest = path.file_name().is_some_and(|name| name == "manifest.json");
+        if (extension == "sfz" || is_manifest)
+            && let Ok(metadata) = std::fs::metadata(path)
+        {
+            buffer.push_str(&format!(
+                "{}:{:?}\n",
+                metadata.len(),
+                metadata.modified().ok()
+            ));
+        }
+    }
+    AssetHash::of_bytes(buffer.as_bytes()).as_str().to_owned()
+}
+
 /// `yeban_list_instruments` 的**目录模式**（B7，只读）。
-fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
+///
+/// 窗口/过滤/缓存（T-FIX-2020320）：`query` 对 SFZ 路径做大小写不敏感
+/// 子串过滤且只解析命中者；`limit`/`offset` 切响应窗口（不给 `limit`
+/// = 全部命中，兼容旧行为）；扫描条目按目录树指纹缓存，树未变不重解析，
+/// `refresh` 强制重扫。`count` = 本次返回条数，`matchedCount` = 命中
+/// 总数，`totalCount` = 目录内 SFZ 总数；声明/present/missing 合计按
+/// 命中集统计（无 `query` 时即全目录，与旧口径一致）。
+fn plan_list_instruments_directory(
+    directory: &str,
+    query: Option<&str>,
+    limit: Option<usize>,
+    offset: usize,
+    refresh: bool,
+) -> Result<Plan, Fault> {
     if directory.trim().is_empty() {
         return Err(
             fault_json!(invalid_param, "`directory` 不得为空串", "reason": "listDirectoryEmpty"),
@@ -8476,13 +8566,9 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
     }
     let files = collect_directory_files(&root)?;
     let manifest_path = root.join("manifest.json");
-    let mut instruments: Vec<Value> = Vec::new();
+    let mut sfz_paths: Vec<PathBuf> = Vec::new();
     let mut sample_file_count = 0usize;
     let mut unsupported: Vec<String> = Vec::new();
-    let mut parse_failure_count = 0usize;
-    let mut total_declared = 0usize;
-    let mut total_present = 0usize;
-    let mut total_missing = 0usize;
     for path in &files {
         if *path == manifest_path {
             continue;
@@ -8492,49 +8578,140 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
             .map(|ext| ext.to_string_lossy().to_lowercase())
             .unwrap_or_default();
         if extension == "sfz" {
-            let entry = directory_instrument_entry(path);
-            if entry["parseError"].is_string() {
-                parse_failure_count += 1;
-            } else {
-                total_declared += entry["declaredSampleCount"].as_u64().unwrap_or(0) as usize;
-                total_present += entry["presentSampleCount"].as_u64().unwrap_or(0) as usize;
-                total_missing += entry["missingSampleCount"].as_u64().unwrap_or(0) as usize;
-            }
-            instruments.push(entry);
+            sfz_paths.push(path.clone());
         } else if yeban_decode::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
             sample_file_count += 1;
         } else {
             unsupported.push(path.display().to_string());
         }
     }
-    let manifest = if manifest_path.is_file() {
+    let needle = query.map(|value| value.to_lowercase());
+    let matched: Vec<PathBuf> = sfz_paths
+        .iter()
+        .filter(|path| {
+            needle
+                .as_ref()
+                .is_none_or(|needle| path.display().to_string().to_lowercase().contains(needle))
+        })
+        .cloned()
+        .collect();
+    let fingerprint = directory_tree_fingerprint(&files);
+    let cache_key = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+    let (mut entries, manifest, manifest_reused) = {
+        let cache = directory_scan_cache()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match cache.get(&cache_key) {
+            Some(cached) if !refresh && cached.fingerprint == fingerprint => {
+                (cached.entries.clone(), cached.manifest.clone(), true)
+            }
+            _ => (BTreeMap::new(), Value::Null, false),
+        }
+    };
+    let manifest = if manifest_reused {
+        manifest
+    } else if manifest_path.is_file() {
         directory_manifest_report(&root, &manifest_path)
     } else {
         Value::Null
     };
-    let note = if instruments.is_empty() {
+    let mut reparsed = 0usize;
+    for path in &matched {
+        if !entries.contains_key(path) {
+            entries.insert(path.clone(), directory_instrument_entry(path));
+            reparsed += 1;
+        }
+    }
+    let reused = matched.len() - reparsed;
+    {
+        let mut cache = directory_scan_cache()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !cache.contains_key(&cache_key) && cache.len() >= 8 {
+            cache.clear();
+        }
+        cache.insert(
+            cache_key,
+            DirectoryScanCache {
+                fingerprint,
+                entries: entries.clone(),
+                manifest: manifest.clone(),
+            },
+        );
+    }
+    let mut parse_failure_count = 0usize;
+    let mut total_declared = 0usize;
+    let mut total_present = 0usize;
+    let mut total_missing = 0usize;
+    for path in &matched {
+        let entry = &entries[path];
+        if entry["parseError"].is_string() {
+            parse_failure_count += 1;
+        } else {
+            total_declared += entry["declaredSampleCount"].as_u64().unwrap_or(0) as usize;
+            total_present += entry["presentSampleCount"].as_u64().unwrap_or(0) as usize;
+            total_missing += entry["missingSampleCount"].as_u64().unwrap_or(0) as usize;
+        }
+    }
+    let window_end = limit.map_or(matched.len(), |limit| {
+        offset.saturating_add(limit).min(matched.len())
+    });
+    let window: Vec<Value> = matched
+        .iter()
+        .skip(offset)
+        .take(window_end.saturating_sub(offset))
+        .map(|path| entries[path].clone())
+        .collect();
+    let has_more = window_end < matched.len();
+    let cache_hit = reparsed == 0 && manifest_reused;
+    let note = if sfz_paths.is_empty() {
         format!(
             "目录 {} 里没有 SFZ 乐器定义（扫到 {} 个文件）; 装载走 `yeban_load_sfz`，\
              会话内枚举不给 `directory`。",
             root.display(),
             files.len()
         )
+    } else if matched.is_empty() {
+        format!(
+            "目录 {} 里共 {} 件 SFZ 乐器定义，但 `query` 无命中; 换过滤词或去掉 `query` 全量枚举。",
+            root.display(),
+            sfz_paths.len()
+        )
     } else {
         format!(
-            "目录 {} 里共 {} 件 SFZ 乐器定义; 声明样本 {} 个，本地 present {} 个、\
-             missing {} 个（missing 的乐器绑轨渲染会静音，先按清单/样本来源补齐）。\
-             本模式只读磁盘、⛔ 不装载，`instrumentId` 仍以 `yeban_load_sfz` 装载为准。",
+            "目录 {} 里共 {} 件 SFZ 乐器定义，命中 {} 件，本次返回 {} 件（offset {}）; \
+             命中集声明样本 {} 个，本地 present {} 个、missing {} 个（missing 的乐器绑轨渲染会静音，\
+             先按清单/样本来源补齐）。本模式只读磁盘、⛔ 不装载，`instrumentId` 仍以 \
+             `yeban_load_sfz` 装载为准。{}",
             root.display(),
-            instruments.len(),
+            sfz_paths.len(),
+            matched.len(),
+            window.len(),
+            offset,
             total_declared,
             total_present,
-            total_missing
+            total_missing,
+            if has_more {
+                format!("还有更多命中，用 offset={window_end} 续取。")
+            } else {
+                String::new()
+            }
         )
     };
     Ok(Plan::ListInstruments {
         data: serde_json::json!({
-            "instruments": instruments,
-            "count": instruments.len(),
+            "instruments": window,
+            "count": window.len(),
+            "totalCount": sfz_paths.len(),
+            "matchedCount": matched.len(),
+            "query": query,
+            "offset": offset,
+            "limit": limit,
+            "hasMore": has_more,
+            "nextOffset": if has_more { Value::from(window_end) } else { Value::Null },
+            "cacheHit": cache_hit,
+            "reparsedInstrumentCount": reparsed,
+            "reusedInstrumentCount": reused,
             "mode": "directory",
             "directory": root.display().to_string(),
             "loadTool": "yeban_load_sfz",
@@ -13686,8 +13863,8 @@ mod tests {
         ] {
             std::fs::write(dir.join(name), b"x").expect("写判据样本文件");
         }
-        let plan =
-            plan_list_instruments_directory(&dir.to_string_lossy()).expect("目录盘点必须成功");
+        let plan = plan_list_instruments_directory(&dir.to_string_lossy(), None, None, 0, false)
+            .expect("目录盘点必须成功");
         let data = match plan {
             Plan::ListInstruments { data } => data,
             _ => panic!("目录模式必须产出 ListInstruments"),
@@ -13725,6 +13902,128 @@ mod tests {
             Some(if mp3_is_sample { 1 } else { 2 }),
             "unsupported 只剩 notes.txt（mp3 按导入常量口径）: {data}"
         );
+    }
+    /// T-FIX-2020320：目录模式窗口/过滤/缓存——`query` 只解析命中、
+    /// `limit`/`offset` 切窗口且带续取信号、树指纹未变不重解析、
+    /// 树变了只重解析命中集、`refresh` 强制重扫。
+    #[test]
+    fn t2020320_directory_window_filter_and_cache() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-t2020320-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&dir).expect("建判据临时目录");
+        std::fs::write(dir.join("a.wav"), b"RIFF").expect("写样本");
+        for name in [
+            "piano-a.sfz",
+            "piano-b.sfz",
+            "strings-c.sfz",
+            "strings-d.sfz",
+            "strings-e.sfz",
+        ] {
+            std::fs::write(dir.join(name), "<region> sample=a.wav key=60\n").expect("写 SFZ");
+        }
+        let root = dir.to_string_lossy().into_owned();
+        let data_of = |plan: Plan| match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+
+        // 冷扫：全量解析，count=totalCount=matchedCount。
+        let cold =
+            data_of(plan_list_instruments_directory(&root, None, None, 0, false).expect("冷扫"));
+        assert_eq!(cold["count"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["totalCount"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["matchedCount"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["reparsedInstrumentCount"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["cacheHit"].as_bool(), Some(false), "{cold}");
+        assert_eq!(cold["hasMore"].as_bool(), Some(false), "{cold}");
+
+        // 树未变：整表复用，零重解析。
+        let warm =
+            data_of(plan_list_instruments_directory(&root, None, None, 0, false).expect("热扫"));
+        assert_eq!(warm["cacheHit"].as_bool(), Some(true), "{warm}");
+        assert_eq!(warm["reparsedInstrumentCount"].as_u64(), Some(0), "{warm}");
+        assert_eq!(warm["instruments"], cold["instruments"], "{warm}");
+
+        // 过滤：只命中 piano 两件，合计按命中集。
+        let filtered = data_of(
+            plan_list_instruments_directory(&root, Some("PIANO"), None, 0, false).expect("过滤扫"),
+        );
+        assert_eq!(filtered["matchedCount"].as_u64(), Some(2), "{filtered}");
+        assert_eq!(filtered["count"].as_u64(), Some(2), "{filtered}");
+        assert_eq!(filtered["totalCount"].as_u64(), Some(5), "{filtered}");
+        assert_eq!(
+            filtered["declaredSampleCount"].as_u64(),
+            Some(2),
+            "{filtered}"
+        );
+
+        // 窗口：limit/offset 切片 + 续取信号。
+        let page = data_of(
+            plan_list_instruments_directory(&root, None, Some(2), 0, false).expect("第一页"),
+        );
+        assert_eq!(page["count"].as_u64(), Some(2), "{page}");
+        assert_eq!(page["hasMore"].as_bool(), Some(true), "{page}");
+        assert_eq!(page["nextOffset"].as_u64(), Some(2), "{page}");
+        let tail =
+            data_of(plan_list_instruments_directory(&root, None, Some(2), 4, false).expect("尾页"));
+        assert_eq!(tail["count"].as_u64(), Some(1), "{tail}");
+        assert_eq!(tail["hasMore"].as_bool(), Some(false), "{tail}");
+        assert!(tail["nextOffset"].is_null(), "{tail}");
+
+        // refresh 强制重解析命中集。
+        let refreshed = data_of(
+            plan_list_instruments_directory(&root, Some("piano"), None, 0, true).expect("强制重扫"),
+        );
+        assert_eq!(
+            refreshed["reparsedInstrumentCount"].as_u64(),
+            Some(2),
+            "{refreshed}"
+        );
+        assert_eq!(refreshed["cacheHit"].as_bool(), Some(false), "{refreshed}");
+
+        // 树变化（原地改一件 SFZ）：指纹失效，只重解析命中集，
+        // 扩宽查询时只补解析缺口。
+        std::fs::write(
+            dir.join("strings-c.sfz"),
+            "<region> sample=a.wav key=60\n<region> sample=a.wav key=62\n",
+        )
+        .expect("改 SFZ");
+        let narrowed = data_of(
+            plan_list_instruments_directory(&root, Some("piano"), None, 0, false)
+                .expect("树变后窄查"),
+        );
+        assert_eq!(
+            narrowed["reparsedInstrumentCount"].as_u64(),
+            Some(2),
+            "{narrowed}"
+        );
+        let widened = data_of(
+            plan_list_instruments_directory(&root, None, None, 0, false).expect("扩宽查询"),
+        );
+        assert_eq!(
+            widened["reparsedInstrumentCount"].as_u64(),
+            Some(3),
+            "{widened}"
+        );
+        // 同一件内重复声明同一路径按集合去重（strings-c 两 region 同指 a.wav）。
+        assert_eq!(
+            widened["declaredSampleCount"].as_u64(),
+            Some(5),
+            "{widened}"
+        );
+
+        // 工具规格必须广播新参数（否则调用方无从发现、且会被未知参数拒绝）。
+        let spec = crate::tools::tool("yeban_list_instruments").expect("工具已注册");
+        for name in ["query", "limit", "offset", "refresh"] {
+            assert!(spec.param(name).is_some(), "规格缺参数 {name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
