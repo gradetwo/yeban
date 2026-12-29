@@ -10629,16 +10629,46 @@ pub fn zoom_h_ticks_per_pixel(fraction: f32, max_ticks_per_pixel: u64) -> u64 {
     crate::bridge::clamp_ticks_per_pixel(tpp.round() as u64).min(max)
 }
 
+/// 纵向缩放的合法百分比区间（与滑块值域同源）。
+pub const VERTICAL_ZOOM_MIN_PERCENT: u32 = 40;
+/// 见 [`VERTICAL_ZOOM_MIN_PERCENT`]。
+pub const VERTICAL_ZOOM_MAX_PERCENT: u32 = 300;
+/// 纵向缩放单步百分比增量。
+pub const VERTICAL_ZOOM_STEP_PERCENT: u32 = 20;
+
+/// 单步纵向缩放的目标百分比与"是否已被上/下界钳位"（纯函数）。
+///
+/// 返回值第二项为 `true` 表示这一击没有可去的档位——调用方应给出响亮提示，
+/// 不再静默吞掉（ISS-MY855FND-642A4E：极端轨数连续 V+ 时用户不知道已到顶）。
+#[must_use]
+pub fn vertical_zoom_target_percent(current_percent: u32, zoom_in: bool) -> (u32, bool) {
+    let current = if current_percent == 0 {
+        100
+    } else {
+        current_percent
+    };
+    let target = if zoom_in {
+        current
+            .saturating_add(VERTICAL_ZOOM_STEP_PERCENT)
+            .min(VERTICAL_ZOOM_MAX_PERCENT)
+    } else {
+        current
+            .saturating_sub(VERTICAL_ZOOM_STEP_PERCENT)
+            .max(VERTICAL_ZOOM_MIN_PERCENT)
+    };
+    (target, target == current)
+}
+
 /// 纵向缩放滑块的位置（`0.0..=1.0`）⇄ 行高百分比（纯函数，双向）。
 #[must_use]
 pub fn zoom_v_fraction(percent: u32) -> f32 {
-    (percent.saturating_sub(40).min(260) as f32) / 260.0
+    (percent.saturating_sub(VERTICAL_ZOOM_MIN_PERCENT).min(260) as f32) / 260.0
 }
 
 /// 反向：滑块位置 ⇒ 行高百分比（纯函数；越界 fraction 先夹到 `[0, 1]`）。
 #[must_use]
 pub fn zoom_v_percent(fraction: f32) -> u32 {
-    (fraction.clamp(0.0, 1.0) * 260.0).round() as u32 + 40
+    (fraction.clamp(0.0, 1.0) * 260.0).round() as u32 + VERTICAL_ZOOM_MIN_PERCENT
 }
 
 /// 重排拖动的**插入位置**（纯函数）：指针 y 落在第几条行的中点之前。
@@ -10868,12 +10898,15 @@ pub(super) fn zoom_vertical_step(
     let _input_latency = crate::ui_latency::InputResponseGuard::start("zoom-vertical");
     let raw = ui.get_track_height_percent();
     let current_percent = if raw <= 0 { 100 } else { raw as u32 };
-    let target_percent = if zoom_in {
-        current_percent.saturating_add(20).min(300)
-    } else {
-        current_percent.saturating_sub(20).max(40)
-    };
-    if target_percent == current_percent {
+    let (target_percent, at_limit) = vertical_zoom_target_percent(current_percent, zoom_in);
+    if at_limit {
+        // 极值反馈对称：纵向放大到顶 / 缩到最小都要响亮提示，不再静默（T-FIX-2020267）。
+        let msg = if zoom_in {
+            crate::tr!("纵向已放到最大档位，再放大无效")
+        } else {
+            crate::tr!("纵向已缩到最小档位，再缩小无效")
+        };
+        report_notice(ui, &msg, false);
         return true;
     }
     if !set_track_height_percent(ui, target_percent) {

@@ -6598,6 +6598,12 @@ msgstr "Zoom horizontal déjà au maximum ; zoomer davantage est sans effet"
 msgid "横向已缩到全曲总览档位，再缩小无效"
 msgstr "Zoom horizontal déjà en vue d'ensemble du morceau ; dézoomer davantage est sans effet"
 
+msgid "纵向已放到最大档位，再放大无效"
+msgstr "Zoom vertical déjà au maximum ; zoomer davantage est sans effet"
+
+msgid "纵向已缩到最小档位，再缩小无效"
+msgstr "Zoom vertical déjà au minimum ; dézoomer davantage est sans effet"
+
 msgid "为这条轨装入通道 EQ（六段）"
 msgstr "为这条轨装入通道 EQ（六段）"
 

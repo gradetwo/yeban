@@ -2667,6 +2667,7 @@ pub use exports_library::tick_at_content_px;
 pub use exports_library::track_index_at_y;
 pub use exports_library::undo_refusal_feedback;
 pub use exports_library::vertical_scroll_for_anchor;
+pub use exports_library::vertical_zoom_target_percent;
 pub use exports_library::wait_for_pending_export;
 pub use exports_library::wait_for_pending_load_sfz;
 pub use exports_library::wait_for_pending_midi_in;
