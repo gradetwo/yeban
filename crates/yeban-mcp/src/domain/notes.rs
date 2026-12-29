@@ -2254,6 +2254,8 @@ pub const INVERT_CLIP_FIELDS: [&str; 5] = [
 
 /// `ops[].kind` 的**整片段逆行**形态名（音符时序首尾翻转，时值不变；
 pub const RETROGRADE_CLIP_KIND: &str = "retrogradeClip";
+/// `move` 允许出现的全部键（判别键 + 音符身份 + 两个增量）；片段与音轨寻址只在工具顶层。
+pub const MOVE_FIELDS: [&str; 4] = ["kind", "noteId", "deltaTick", "deltaPitch"];
 /// `retrogradeClip` 允许出现的全部键（判别键 + 可选选区）。
 pub const RETROGRADE_CLIP_FIELDS: [&str; 4] = [
     "kind",
@@ -4063,6 +4065,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             clip_id: read_optional_id(object, "clipId")?,
         }),
         "move" => {
+            reject_move_fields(object)?;
             if !object.contains_key("deltaTick") && !object.contains_key("deltaPitch") {
                 return Err(fault_json!(invalid_param, format!(
                         "`ops[{index}].move` 至少要给 `deltaTick` 或 `deltaPitch` 之一（缺的按 0）"
@@ -5822,6 +5825,13 @@ define_key_rejectors! {
 }
 
 define_key_rejectors! { full
+    (reject_move_fields, &MOVE_FIELDS,
+        "move",
+        "unknownMoveField",
+        "supportedFields",
+        Some(
+            "`move` 只接受 `kind`/`noteId`/`deltaTick`/`deltaPitch`；片段与音轨寻址请放在工具顶层 `clipId`/`trackId`，不接受 per-op `clipId`/`trackId`（跨片段请按顶层 `clipId` 分批调用）",
+        ));
     (reject_routing_gain_fields, &SET_ROUTING_GAIN_FIELDS,
         SET_ROUTING_GAIN_KIND,
         "unknownRoutingGainField",

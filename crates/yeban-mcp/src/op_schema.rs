@@ -572,7 +572,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "move",
-                "平移一个音符（`deltaTick` / `deltaPitch` 是增量，至少给一个，缺的按 0）；多余键被静默忽略",
+                "平移一个音符（`deltaTick` / `deltaPitch` 是增量，至少给一个，缺的按 0）；只接受 `kind`/`noteId`/`deltaTick`/`deltaPitch`，未知键与 per-op `clipId`/`trackId` 被响亮拒绝（目标片段与音轨用工具顶层 `clipId`/`trackId` 寻址）",
                 &["kind", "noteId"],
                 json!({
                     "kind": kind("move"),
@@ -585,7 +585,7 @@ pub fn ops_items() -> Value {
                         "description": "半音增量（i8；省略按 0，与 deltaTick 至少给一个）",
                     },
                 }),
-                false,
+                true,
             ),
             op(
                 "velocity",
