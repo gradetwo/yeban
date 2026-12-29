@@ -523,13 +523,13 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
         }
         if let Some(args) = next.get_mut("arguments").and_then(Value::as_object_mut) {
             args.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
-            // T-FIX-2020349: never echo a whole large batch back in
-            // nextStep; replace oversized `ops` with the placeholder and
-            // disclose how many ops were omitted.
+            // T-FIX-2020349/2020350: never echo a whole large batch back
+            // in nextStep; replace oversized `ops` with the placeholder
+            // and disclose how many ops were omitted. A single op can
+            // still be oversized (512 `placementIds` in one op), so the
+            // bound is on serialized size alone, not op count.
             let omitted = args.get("ops").and_then(Value::as_array).and_then(|ops| {
-                (ops.len() > 1
-                    && ops.iter().map(|op| op.to_string().len()).sum::<usize>()
-                        > MAX_NEXT_STEP_OPS_CHARS)
+                (ops.iter().map(|op| op.to_string().len()).sum::<usize>() > MAX_NEXT_STEP_OPS_CHARS)
                     .then_some(ops.len())
             });
             if let Some(omitted) = omitted {

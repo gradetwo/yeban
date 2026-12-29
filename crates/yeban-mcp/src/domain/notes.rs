@@ -3994,32 +3994,173 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
         ));
     }
     let mut parsed = Vec::with_capacity(items.len());
-    let mut failures: Vec<(usize, Fault)> = Vec::new();
+    let mut failures: Vec<CollectedParseFailure> = Vec::new();
     for (index, item) in items.iter().enumerate() {
         match expand_batch_note_op(item, index) {
             Ok(expanded) => {
                 for single in expanded {
-                    match parse_one(&single, index) {
+                    match parse_one(&single.value, index) {
                         Ok(op) => parsed.push(op),
-                        Err(fault) => failures.push((index, fault)),
+                        Err(mut fault) => {
+                            annotate_parse_failure(
+                                &mut fault,
+                                item,
+                                single.batch.as_ref().map(|(key, _)| *key),
+                            );
+                            collect_parse_failure(&mut failures, index, fault, single.batch);
+                        }
                     }
                 }
             }
-            Err(fault) => failures.push((index, fault)),
+            Err(fault) => failures.push(CollectedParseFailure::plain(index, fault)),
         }
     }
     if failures.is_empty() {
         return Ok(parsed);
     }
-    Err(batch_failures_fault(failures))
+    Err(batch_failures_fault(
+        failures
+            .into_iter()
+            .map(CollectedParseFailure::finish)
+            .collect(),
+    ))
+}
+
+/// One op after batch expansion; `batch` carries the batch key
+/// (`placementIds`/`trackIds`) and this entry's id when the caller used
+/// the batch form, so same-cause failures can collapse into one entry
+/// instead of repeating per id (T-FIX-2020350: 512 ids produced 512
+/// identical errors / a 285246-char response).
+struct ExpandedNoteOp {
+    value: Value,
+    batch: Option<(&'static str, String)>,
+}
+
+/// Bounded sample of affected ids disclosed on a collapsed batch error;
+/// the total is always disclosed alongside it, never silently dropped.
+const MAX_AFFECTED_ID_SAMPLE: usize = 8;
+
+/// A parse failure being collected; batch-expanded failures with an
+/// identical fault from the same original op merge into one entry with
+/// an affected-id count and bounded sample.
+struct CollectedParseFailure {
+    index: usize,
+    fault: Fault,
+    batch_key: Option<&'static str>,
+    affected: usize,
+    sample: Vec<String>,
+}
+
+impl CollectedParseFailure {
+    fn plain(index: usize, fault: Fault) -> Self {
+        Self {
+            index,
+            fault,
+            batch_key: None,
+            affected: 0,
+            sample: Vec::new(),
+        }
+    }
+
+    fn finish(mut self) -> (usize, Fault) {
+        if let Some(batch_key) = self.batch_key
+            && let Some(data) = fault_data_mut(&mut self.fault)
+        {
+            let omitted = self.affected - self.sample.len();
+            data.insert("batchField".to_owned(), Value::from(batch_key));
+            data.insert("affectedIdCount".to_owned(), Value::from(self.affected));
+            data.insert(
+                "affectedIdsSample".to_owned(),
+                Value::from(std::mem::take(&mut self.sample)),
+            );
+            data.insert("affectedIdsTruncated".to_owned(), Value::from(omitted > 0));
+            data.insert("omittedAffectedIdCount".to_owned(), Value::from(omitted));
+        }
+        (self.index, self.fault)
+    }
+}
+
+fn collect_parse_failure(
+    failures: &mut Vec<CollectedParseFailure>,
+    index: usize,
+    fault: Fault,
+    batch: Option<(&'static str, String)>,
+) {
+    let Some((batch_key, id)) = batch else {
+        failures.push(CollectedParseFailure::plain(index, fault));
+        return;
+    };
+    if let Some(existing) = failures.iter_mut().find(|entry| {
+        entry.index == index && entry.batch_key == Some(batch_key) && entry.fault == fault
+    }) {
+        existing.affected += 1;
+        if existing.sample.len() < MAX_AFFECTED_ID_SAMPLE {
+            existing.sample.push(id);
+        }
+        return;
+    }
+    failures.push(CollectedParseFailure {
+        index,
+        fault,
+        batch_key: Some(batch_key),
+        affected: 1,
+        sample: vec![id],
+    });
+}
+
+/// Mutable structured data of a domain fault, created when absent.
+fn fault_data_mut(fault: &mut Fault) -> Option<&mut Map<String, Value>> {
+    let Fault::Domain { data, .. } = fault else {
+        return None;
+    };
+    if !matches!(data, Some(Value::Object(_))) {
+        *data = Some(Value::Object(Map::new()));
+    }
+    match data {
+        Some(Value::Object(map)) => Some(map),
+        _ => None,
+    }
+}
+
+/// Locate a parse failure on the op the caller actually sent: carry its
+/// addressing ids (`clipId`/`placementId`/`trackId`) so a batch error
+/// names the bad op's target, and when the batch form was used make the
+/// supported-keys list name the batch key itself (`placementIds` was
+/// missing from it, T-FIX-2020350).
+fn annotate_parse_failure(fault: &mut Fault, item: &Value, batch_key: Option<&'static str>) {
+    if let Some(batch_key) = batch_key
+        && let Fault::Domain { message, data, .. } = fault
+        && let Some(Value::Object(map)) = data.as_mut()
+        && let Some(Value::Array(supported)) = map.get_mut("supportedFields")
+        && !supported.iter().any(|key| key.as_str() == Some(batch_key))
+    {
+        supported.push(Value::from(batch_key));
+        if let Some(close) = message.rfind(']') {
+            message.insert_str(close, &format!(", \"{batch_key}\""));
+        }
+    }
+    let Some(object) = item.as_object() else {
+        return;
+    };
+    if let Some(data) = fault_data_mut(fault) {
+        for key in ["clipId", "placementId", "trackId"] {
+            if let Some(id) = object.get(key).and_then(Value::as_str) {
+                data.entry(key.to_owned())
+                    .or_insert_with(|| Value::from(id));
+            }
+        }
+    }
 }
 
 /// Expand batch `trackIds` (on `setTrackMute`/`setTrackSolo`) or `placementIds`
 /// (on `setClipPlacementFade`/`Muted`/`Solo`) into individual op objects before
 /// normal validation so all existing checks and duplicate guards apply uniformly.
-fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<Value>, Fault> {
+fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<ExpandedNoteOp>, Fault> {
     let Some(obj) = item.as_object() else {
-        return Ok(vec![item.clone()]);
+        return Ok(vec![ExpandedNoteOp {
+            value: item.clone(),
+            batch: None,
+        }]);
     };
     let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
     let (batch_key, single_key) = match kind {
@@ -4033,7 +4174,12 @@ fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<Value>, Fault>
         {
             ("placementIds", "placementId")
         }
-        _ => return Ok(vec![item.clone()]),
+        _ => {
+            return Ok(vec![ExpandedNoteOp {
+                value: item.clone(),
+                batch: None,
+            }]);
+        }
     };
     if obj.contains_key(single_key) {
         return Err(Fault::invalid_param_msg(format!(
@@ -4064,7 +4210,10 @@ fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<Value>, Fault>
         let mut cloned = obj.clone();
         cloned.remove(batch_key);
         cloned.insert(single_key.to_owned(), Value::from(id_str));
-        out.push(Value::Object(cloned));
+        out.push(ExpandedNoteOp {
+            value: Value::Object(cloned),
+            batch: Some((batch_key, id_str.to_owned())),
+        });
     }
     Ok(out)
 }
@@ -4098,7 +4247,14 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                 }
                 if let Some(Value::Object(data)) = data {
                     let keys: &[&str] = if lean {
-                        &["reason", "field", "slotIndex", "paramIndex"]
+                        &[
+                            "reason",
+                            "field",
+                            "slotIndex",
+                            "paramIndex",
+                            "clipId",
+                            "affectedIdCount",
+                        ]
                     } else {
                         &[
                             "reason",
@@ -4107,8 +4263,17 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "expected",
                             "accepted",
                             "trackId",
+                            "clipId",
+                            "placementId",
                             "slotIndex",
                             "paramIndex",
+                            "unsupportedFields",
+                            "supportedFields",
+                            "batchField",
+                            "affectedIdCount",
+                            "affectedIdsSample",
+                            "affectedIdsTruncated",
+                            "omittedAffectedIdCount",
                         ]
                     };
                     for key in keys {
