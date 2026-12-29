@@ -69,7 +69,7 @@ impl SampleEditPlan {
     #[must_use]
     pub fn preview(&self) -> Value {
         match self {
-            Self::Slice(plan) => slice_value(plan, None),
+            Self::Slice(plan) => slice_value(plan, None, None),
             Self::Polish {
                 input,
                 out_path,
@@ -104,6 +104,7 @@ impl SampleEditPlan {
                 Ok(ToolResponse::success(slice_value(
                     plan,
                     report.durability_warning.as_deref(),
+                    Some(&report),
                 )))
             }
             Self::Polish {
@@ -142,7 +143,11 @@ impl SampleEditPlan {
     }
 }
 
-fn slice_value(plan: &SlicePlan, durability_warning: Option<&str>) -> Value {
+fn slice_value(
+    plan: &SlicePlan,
+    durability_warning: Option<&str>,
+    report: Option<&yeban_sample_edit::SliceReport>,
+) -> Value {
     // ISS-MXX2MG2I / ISS-MXX2MGMM：slice_audio 的变形是破坏性内容变换
     // （stretch 重排/拉伸会抹掉音高细节，tape/shift 改音高或时值），回执必须逐项披露。
     let transform_warning = match plan.transform {
@@ -169,11 +174,43 @@ fn slice_value(plan: &SlicePlan, durability_warning: Option<&str>) -> Value {
             "message": "shift 会对每片做音高移位（音色/共振峰随设置改变）",
         }),
     };
-    let warnings: Vec<Value> = if transform_warning.is_null() {
+    let mut warnings: Vec<Value> = if transform_warning.is_null() {
         Vec::new()
     } else {
         vec![transform_warning]
     };
+    let (stale_removed, stale_bytes, residual_files, residual_bytes) =
+        report.map_or((0usize, 0u64, 0usize, 0u64), |report| {
+            (
+                report.stale_slices_removed,
+                report.stale_bytes_removed,
+                report.stale_residual_files,
+                report.stale_residual_bytes,
+            )
+        });
+    if residual_files > 0 {
+        warnings.push(serde_json::json!({
+            "code": "sliceStaleCleanupFailed",
+            "severity": "warning",
+            "blocking": false,
+            "staleSlicesRemoved": stale_removed,
+            "staleBytesRemoved": stale_bytes,
+            "residualFiles": residual_files,
+            "residualBytes": residual_bytes,
+            "message": format!("重切后仍有 {residual_files} 个旧文件/备份残留（{residual_bytes} 字节），未能删除"),
+        }));
+    } else if stale_removed > 0 {
+        warnings.push(serde_json::json!({
+            "code": "sliceStaleSlicesRemoved",
+            "severity": "info",
+            "blocking": false,
+            "staleSlicesRemoved": stale_removed,
+            "staleBytesRemoved": stale_bytes,
+            "residualFiles": 0,
+            "residualBytes": 0,
+            "message": format!("重切清理了 {stale_removed} 个旧前缀切片（{stale_bytes} 字节）"),
+        }));
+    }
     serde_json::json!({
         "input": plan.input.display().to_string(),
         "outDir": plan.out_dir.display().to_string(),
@@ -184,6 +221,10 @@ fn slice_value(plan: &SlicePlan, durability_warning: Option<&str>) -> Value {
         "droppedLeadingFrames": plan.dropped_leading_frames,
         "files": plan.files.iter().map(|file| file.name.clone()).collect::<Vec<_>>(),
         "durabilityWarning": durability_warning,
+        "staleSlicesRemoved": stale_removed,
+        "staleBytesRemoved": stale_bytes,
+        "staleResidualFiles": residual_files,
+        "staleResidualBytes": residual_bytes,
         "warnings": warnings,
     })
 }
@@ -356,12 +397,32 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
         }
         options.min_silence_ms = min_silence_ms as f32;
     }
-    let plan = yeban_sample_edit::plan_slice_audio_file(&input, &out_dir, &options)
+    let overwrite = super::arg_bool(call, "overwrite", false);
+    let preflight = yeban_sample_edit::preflight_slice_audio_targets(&input, &out_dir, &options)
         .map_err(slicer_fault)?;
     super::store::guard_directory_output(&out_dir, None)?;
-    let overwrite = super::arg_bool(call, "overwrite", false);
-    for file in &plan.files {
-        let target = plan.out_dir.join(&file.name);
+    let mut preflight_targets = preflight.targets;
+    preflight_targets.push(preflight.sfz_path);
+    check_slice_output_targets(preflight_targets, overwrite)?;
+    let plan = yeban_sample_edit::plan_slice_audio_file(&input, &out_dir, &options)
+        .map_err(slicer_fault)?;
+    let mut targets: Vec<std::path::PathBuf> = plan
+        .files
+        .iter()
+        .map(|file| plan.out_dir.join(&file.name))
+        .collect();
+    targets.push(plan.sfz_path.clone());
+    check_slice_output_targets(targets, overwrite)?;
+    Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Slice(Box::new(
+        plan,
+    )))))
+}
+
+fn check_slice_output_targets(
+    targets: impl IntoIterator<Item = std::path::PathBuf>,
+    overwrite: bool,
+) -> Result<(), Fault> {
+    for target in targets {
         if let Ok(meta) = target.symlink_metadata() {
             let is_special_or_dir = meta.is_dir() || target.metadata().is_ok_and(|m| !m.is_file());
             if is_special_or_dir {
@@ -390,37 +451,7 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
             }
         }
     }
-    if let Ok(meta) = plan.sfz_path.symlink_metadata() {
-        let is_special_or_dir =
-            meta.is_dir() || plan.sfz_path.metadata().is_ok_and(|m| !m.is_file());
-        if is_special_or_dir {
-            return Err(fault_json!(
-                invalid_param,
-                format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", plan.sfz_path.display()),
-                "reason": "outputTargetNotRegularFile",
-                "path": plan.sfz_path.display().to_string(),
-            ));
-        }
-        if !overwrite {
-            return Err(fault_json!(
-                conflict,
-                format!("output target already exists, refusing to overwrite: {}", plan.sfz_path.display()),
-                "reason": "exportTargetExists",
-                "path": plan.sfz_path.display().to_string(),
-            ));
-        }
-        if meta.file_type().is_symlink() && plan.sfz_path.metadata().is_err() {
-            return Err(fault_json!(
-                invalid_param,
-                format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", plan.sfz_path.display()),
-                "reason": "outputTargetNotRegularFile",
-                "path": plan.sfz_path.display().to_string(),
-            ));
-        }
-    }
-    Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Slice(Box::new(
-        plan,
-    )))))
+    Ok(())
 }
 
 fn breath_gaps(call: &ToolCall) -> Result<Vec<(f64, f64)>, Fault> {
@@ -994,6 +1025,87 @@ mod tests {
         .expect("tool response");
         assert_eq!(bad_gate["status"], "error", "{bad_gate}");
         assert!(!dir.join("x.wav").exists(), "拒绝时不得写盘");
+    }
+
+    #[test]
+    fn slice_audio_rejects_existing_or_invalid_cuts_without_stale_accumulation() {
+        let (dir, wav) = fixture("slice-preflight");
+        let mut domain = Domain::new();
+        let out_dir = dir.join("slices");
+        let args = serde_json::json!({
+            "path": wav.to_string_lossy(),
+            "outDir": out_dir.to_string_lossy(),
+            "cuts": [0.5, 1.0, 1.5],
+        });
+        let first = execute(&mut domain, &call("slice_audio", args.clone())).expect("first slice");
+        assert_eq!(first["status"], "success", "{first}");
+        assert_eq!(first["data"]["slices"], 4, "{first}");
+        assert!(out_dir.join("tone_003.wav").is_file());
+
+        // 同目录不 overwrite：在头预检阶段就拒绝，且不破坏已有切片。
+        let existing = execute(&mut domain, &call("slice_audio", args.clone())).expect("existing");
+        assert_eq!(existing["status"], "error", "{existing}");
+        assert_eq!(existing["error"]["code"], "CONFLICT", "{existing}");
+        assert_eq!(
+            existing["error"]["data"]["reason"], "exportTargetExists",
+            "{existing}"
+        );
+        assert!(out_dir.join("tone_003.wav").is_file(), "拒绝不得删除旧切片");
+
+        // 非法 cut：头预检拒绝，不产生输出。
+        let invalid_dir = dir.join("invalid-slices");
+        let invalid = execute(
+            &mut domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outDir": invalid_dir.to_string_lossy(),
+                    "cuts": [9999.0],
+                }),
+            ),
+        )
+        .expect("invalid cut");
+        assert_eq!(invalid["status"], "error", "{invalid}");
+        assert_eq!(
+            invalid["error"]["code"], "INVALID_PARAMETER_RANGE",
+            "{invalid}"
+        );
+        assert_eq!(
+            invalid["error"]["data"]["reason"], "invalidCut",
+            "{invalid}"
+        );
+        assert!(!invalid_dir.exists(), "invalidCut 拒绝不得创建输出目录");
+
+        // overwrite 重切更少片：旧前缀切片被清理，目录与 SFZ 一致。
+        let shrunk = execute(
+            &mut domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outDir": out_dir.to_string_lossy(),
+                    "cuts": [1.0],
+                    "overwrite": true,
+                }),
+            ),
+        )
+        .expect("shrunk slice");
+        assert_eq!(shrunk["status"], "success", "{shrunk}");
+        assert_eq!(shrunk["data"]["slices"], 2, "{shrunk}");
+        assert_eq!(shrunk["data"]["staleSlicesRemoved"], 2, "{shrunk}");
+        assert_eq!(shrunk["data"]["staleResidualFiles"], 0, "{shrunk}");
+        assert!(!out_dir.join("tone_002.wav").exists());
+        assert!(!out_dir.join("tone_003.wav").exists());
+        let wavs = std::fs::read_dir(&out_dir)
+            .expect("read dir")
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "wav"))
+            .count();
+        assert_eq!(wavs, 2, "stale slices must be removed");
+        let sfz = std::fs::read_to_string(out_dir.join("tone.sfz")).expect("sfz");
+        assert_eq!(sfz.matches("<region>").count(), 2, "{sfz}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
