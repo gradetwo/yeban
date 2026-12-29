@@ -7343,7 +7343,20 @@ fn entity_id_used_in_any_namespace(project: &YebanProjectV1, id: EntityId) -> bo
     false
 }
 
-fn collect_all_entity_ids(project: &YebanProjectV1) -> std::collections::HashSet<EntityId> {
+pub(crate) fn entity_id_used_with_index(
+    project: &YebanProjectV1,
+    id: EntityId,
+    index: Option<&std::collections::HashSet<EntityId>>,
+) -> bool {
+    match index {
+        Some(index) => index.contains(&id),
+        None => entity_id_used_in_any_namespace(project, id),
+    }
+}
+
+pub(crate) fn collect_all_entity_ids(
+    project: &YebanProjectV1,
+) -> std::collections::HashSet<EntityId> {
     let mut ids = std::collections::HashSet::with_capacity(
         project.tracks.len() * 4 + project.clip_pool.len() * 16 + 32,
     );
@@ -7356,6 +7369,7 @@ fn collect_all_entity_ids(project: &YebanProjectV1) -> std::collections::HashSet
     ids.extend(project.clip_pool.keys().copied());
     ids.extend(project.routing_graph.edges.keys().copied());
     ids.extend(project.routing_graph.nodes.iter().copied());
+    ids.extend(project.take_groups.keys().copied());
     for marker in &project.markers {
         ids.insert(marker.id);
     }
@@ -7388,6 +7402,25 @@ fn reject_cross_namespace_collision(
     kind: &'static str,
 ) -> Result<(), Fault> {
     if !entity_id_used_in_any_namespace(project, id) {
+        return Ok(());
+    }
+    Err(fault_json!(conflict, format!(
+            "身份 {id} 已被工程里别的实体占用（{kind} 必须全工程唯一）"
+        ), "reason": "entityIdCollision",
+            "field": field,
+            "entityKind": kind,
+            "entityId": id.to_canonical_string(),
+            "hint": "换一个未被任何轨/片段/音符/设备/摆放/段落/场景/路由边使用的 26 字符 ULID；省略身份让服务端派生"))
+}
+
+fn reject_cross_namespace_collision_with_index(
+    project: &YebanProjectV1,
+    id: EntityId,
+    field: &'static str,
+    kind: &'static str,
+    index: Option<&std::collections::HashSet<EntityId>>,
+) -> Result<(), Fault> {
+    if !entity_id_used_with_index(project, id, index) {
         return Ok(());
     }
     Err(fault_json!(conflict, format!(
@@ -10723,6 +10756,61 @@ fn compile_inner_tracked(
     // T-FIX-2020346：track/section 名按批后终态查重（互换合法、同新名整批拒），
     // 必须在逐 op 编译/模拟之前判，错误自带冲突 opIndex。
     validate_batch_final_names(project, ops)?;
+    // ISS-MY88NOJA-AE5998：纯音轨元数据批次不需要整工程克隆做逐 op 模拟；
+    // 只需在本地维护同轨新旧值（同批多次改名/改色按序覆盖），行为与模拟一致。
+    if !ops.is_empty()
+        && ops.iter().all(|op| {
+            matches!(
+                op,
+                NoteOp::SetTrackName { .. } | NoteOp::SetTrackColor { .. }
+            )
+        })
+    {
+        let mut compiled = Vec::with_capacity(ops.len());
+        let mut names: BTreeMap<EntityId, String> = BTreeMap::new();
+        let mut colors: BTreeMap<EntityId, Option<String>> = BTreeMap::new();
+        for op in ops {
+            match op {
+                NoteOp::SetTrackName {
+                    track_id, new_name, ..
+                } => {
+                    let track =
+                        require_track(project, track_id, "trackNotFound", "没有名字可以改")?;
+                    reject_master_name_alias(project, new_name, Some(*track_id))?;
+                    let old_name = names
+                        .get(track_id)
+                        .cloned()
+                        .unwrap_or_else(|| track.name.clone());
+                    compiled.push(Op::SetTrackName {
+                        track_id: *track_id,
+                        old_name,
+                        new_name: new_name.clone(),
+                    });
+                    names.insert(*track_id, new_name.clone());
+                }
+                NoteOp::SetTrackColor {
+                    track_id,
+                    new_color,
+                    ..
+                } => {
+                    let track =
+                        require_track(project, track_id, "trackNotFound", "没有色标可以改")?;
+                    let old_color = colors
+                        .get(track_id)
+                        .cloned()
+                        .unwrap_or_else(|| track.color.clone());
+                    compiled.push(Op::SetTrackColor {
+                        track_id: *track_id,
+                        old_color,
+                        new_color: new_color.clone(),
+                    });
+                    colors.insert(*track_id, new_color.clone());
+                }
+                _ => unreachable!("已确认仅含音轨元数据形态"),
+            }
+        }
+        return Ok((compiled, None));
+    }
     let mut compiled = Vec::with_capacity(ops.len());
     let structural_fast = ops.iter().all(|op| {
         matches!(
@@ -13690,6 +13778,7 @@ pub(crate) fn ensure_default_placement_id_free(
     project: &YebanProjectV1,
     track_id: &EntityId,
     placement: &mut ClipPlacement,
+    entity_ids: Option<&std::collections::HashSet<EntityId>>,
 ) {
     let exact_exists = project
         .tracks
@@ -13699,22 +13788,13 @@ pub(crate) fn ensure_default_placement_id_free(
     if exact_exists {
         return;
     }
-    let used = entity_id_used_in_any_namespace(project, placement.id)
-        || project
-            .tracks
-            .values()
-            .any(|track| track.clips.contains_key(&placement.id));
+    let used = entity_id_used_with_index(project, placement.id, entity_ids);
     if !used {
         return;
     }
     loop {
         let fresh = EntityId::new();
-        if !entity_id_used_in_any_namespace(project, fresh)
-            && !project
-                .tracks
-                .values()
-                .any(|track| track.clips.contains_key(&fresh))
-        {
+        if !entity_id_used_with_index(project, fresh, entity_ids) {
             placement.id = fresh;
             return;
         }
@@ -13806,6 +13886,7 @@ pub fn parse_placement_edit(
     track_id: &EntityId,
     clip_id: &EntityId,
     arguments: &Map<String, Value>,
+    entity_ids: Option<&std::collections::HashSet<EntityId>>,
 ) -> Result<Option<PlacementEdit>, Fault> {
     let raw = some_or_return!(arguments.get(PLACEMENT_FIELD), Ok(None));
     let object = raw.as_object().ok_or_else(|| {
@@ -13821,9 +13902,10 @@ pub fn parse_placement_edit(
         })?,
     };
     match kind {
-        PLACEMENT_KIND_ADD => {
-            Ok(parse_placement(project, track_id, clip_id, arguments)?.map(PlacementEdit::Add))
-        }
+        PLACEMENT_KIND_ADD => Ok(parse_placement(
+            project, track_id, clip_id, arguments, entity_ids,
+        )?
+        .map(PlacementEdit::Add)),
         PLACEMENT_KIND_MOVE => parse_placement_move(project, track_id, clip_id, object),
         PLACEMENT_KIND_SWAP => {
             reject_placement_fields(object, PLACEMENT_SWAP_FIELDS, PLACEMENT_KIND_SWAP)?;
@@ -14404,6 +14486,7 @@ pub fn parse_placement(
     track_id: &EntityId,
     clip_id: &EntityId,
     arguments: &Map<String, Value>,
+    entity_ids: Option<&std::collections::HashSet<EntityId>>,
 ) -> Result<Option<ClipPlacement>, Fault> {
     let raw = some_or_return!(arguments.get(PLACEMENT_FIELD), Ok(None));
     let object = raw.as_object().ok_or_else(|| {
@@ -14432,16 +14515,20 @@ pub fn parse_placement(
         object,
         track_id,
         clip_id,
-        content_extent,
-        entry.content.notes().is_some(),
-        matches!(entry.content, ClipContent::Audio { .. }),
+        PlacementClipInfo {
+            content_extent,
+            is_midi: entry.content.notes().is_some(),
+            is_audio: matches!(entry.content, ClipContent::Audio { .. }),
+        },
+        entity_ids,
     )?;
     if !track.clips.contains_key(&placement.id) {
-        reject_cross_namespace_collision(
+        reject_cross_namespace_collision_with_index(
             project,
             placement.id,
             "placement.placementId",
             "clipPlacement",
+            entity_ids,
         )?;
     }
     Ok(Some(placement))
@@ -14498,9 +14585,12 @@ pub fn parse_placement_for_create(
         object,
         track_id,
         clip_id,
-        content_extent,
-        true,
-        false,
+        PlacementClipInfo {
+            content_extent,
+            is_midi: true,
+            is_audio: false,
+        },
+        None,
     )?;
     if placement.id == *clip_id {
         return Err(fault_json!(
@@ -14522,17 +14612,23 @@ pub fn parse_placement_for_create(
     Ok(placement)
 }
 
+/// 片段侧只读形状：`build_placement` 推导时长与校验字段适用性所需。
+struct PlacementClipInfo {
+    content_extent: Option<u64>,
+    is_midi: bool,
+    is_audio: bool,
+}
+
 /// `add` 形态的**共同构造器**：`parse_placement`（材料已在池里）与
 fn build_placement(
     project: &YebanProjectV1,
     object: &Map<String, Value>,
     track_id: &EntityId,
     clip_id: &EntityId,
-    content_extent: Option<u64>,
-    is_midi: bool,
-    is_audio: bool,
+    clip_info: PlacementClipInfo,
+    entity_ids: Option<&std::collections::HashSet<EntityId>>,
 ) -> Result<ClipPlacement, Fault> {
-    reject_fade_on_non_audio_clip(object, clip_id, is_audio)?;
+    reject_fade_on_non_audio_clip(object, clip_id, clip_info.is_audio)?;
     let start_tick = read_optional_u64(object, "startTick")?.unwrap_or(0);
     let duration_ticks = match read_optional_u64(object, "durationTicks")? {
         Some(0) => {
@@ -14542,7 +14638,7 @@ fn build_placement(
             );
         }
         Some(value) => value,
-        None => match content_extent {
+        None => match clip_info.content_extent {
             Some(extent) if extent > 0 => extent,
             _ => {
                 return Err(
@@ -14550,7 +14646,7 @@ fn build_placement(
                      `placement.durationTicks`", "reason": "durationNotDerivable",
                         "field": format!("{PLACEMENT_FIELD}.durationTicks"),
                         "clipId": clip_id.to_canonical_string(),
-                        "isMidi": is_midi,),
+                        "isMidi": clip_info.is_midi,),
                 );
             }
         },
@@ -14578,7 +14674,7 @@ fn build_placement(
     }
     let loop_end_tick = match loop_end_tick {
         Some(value) => value,
-        None if loop_enabled => content_extent.unwrap_or(duration_ticks),
+        None if loop_enabled => clip_info.content_extent.unwrap_or(duration_ticks),
         None => 0,
     };
     if loop_enabled && duration_ticks > 0 && loop_end_tick > duration_ticks {
@@ -14628,7 +14724,7 @@ fn build_placement(
         fade_out_ticks: read_optional_u64(object, FADE_OUT_TICKS_FIELD)?,
         source_start_samples: match read_optional_u64(object, SOURCE_START_SAMPLES_FIELD)? {
             Some(value) => {
-                if !is_audio {
+                if !clip_info.is_audio {
                     return Err(fault_json!(invalid_param, format!(
                             "`{PLACEMENT_FIELD}.{SOURCE_START_SAMPLES_FIELD}` 只对音频片段有意义; 片段 {clip_id} 不是音频"
                         ), "reason": "sourceStartNotAudio",
@@ -14645,7 +14741,7 @@ fn build_placement(
         .validate()
         .map_err(|error| from_model("摆放校验", &error))?;
     if !explicit_placement_id {
-        ensure_default_placement_id_free(project, track_id, &mut placement);
+        ensure_default_placement_id_free(project, track_id, &mut placement, entity_ids);
     }
     let track = project
         .track(track_id)
@@ -14965,6 +15061,9 @@ pub fn check_polyphony(
     clip_id: &EntityId,
     ops: &[Op],
 ) -> Result<usize, Fault> {
+    if !project.clip_pool.contains_key(clip_id) {
+        return Ok(0);
+    }
     let mut simulated = project.clone();
     for op in ops {
         op.apply(&mut simulated)
