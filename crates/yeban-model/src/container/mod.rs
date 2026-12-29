@@ -1176,7 +1176,17 @@ pub fn read_project_container(
     bytes: &[u8],
     limits: &ContainerLimits,
 ) -> Result<ProjectArchive, ContainerError> {
-    read_project_container_inner(bytes, limits, true)
+    let entries = zip::read_zip_borrowed(bytes, limits, Some(ASSETS_PREFIX))?
+        .into_iter()
+        .map(|entry| {
+            (
+                entry.name,
+                std::borrow::Cow::Borrowed(entry.data),
+                entry.sha256,
+            )
+        })
+        .collect();
+    read_project_container_inner(entries, true)
 }
 
 /// 读取一个工程容器并校验 ZIP/CAS 与 schema 读入版本，但**跳过** `project.validate()`（用于显式迁移工具读取旧版不合法路由边）。
@@ -1184,61 +1194,95 @@ pub fn read_project_container_unvalidated(
     bytes: &[u8],
     limits: &ContainerLimits,
 ) -> Result<ProjectArchive, ContainerError> {
-    read_project_container_inner(bytes, limits, false)
+    let entries = zip::read_zip_borrowed(bytes, limits, Some(ASSETS_PREFIX))?
+        .into_iter()
+        .map(|entry| {
+            (
+                entry.name,
+                std::borrow::Cow::Borrowed(entry.data),
+                entry.sha256,
+            )
+        })
+        .collect();
+    read_project_container_inner(entries, false)
+}
+
+/// 流式读取工程容器（T-FIX-2020297）：条目直接读入 owned 缓冲，调用方无需
+/// 先把整包文件读成一份 `Vec<u8>`，大工程打开时资产字节只驻留一份
+/// （峰值从「整包 + 资产拷贝」双份降为单份）。校验口径与
+/// [`read_project_container`] 一致。
+pub fn read_project_container_from_reader<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+) -> Result<ProjectArchive, ContainerError> {
+    let entries = zip::read_zip_owned_from_reader(reader, limits, Some(ASSETS_PREFIX))?
+        .into_iter()
+        .map(|(entry, sha256)| (entry.name, std::borrow::Cow::Owned(entry.data), sha256))
+        .collect();
+    read_project_container_inner(entries, true)
+}
+
+/// [`read_project_container_from_reader`] 的未校验版（迁移工具用）。
+pub fn read_project_container_unvalidated_from_reader<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+) -> Result<ProjectArchive, ContainerError> {
+    let entries = zip::read_zip_owned_from_reader(reader, limits, Some(ASSETS_PREFIX))?
+        .into_iter()
+        .map(|(entry, sha256)| (entry.name, std::borrow::Cow::Owned(entry.data), sha256))
+        .collect();
+    read_project_container_inner(entries, false)
 }
 
 fn read_project_container_inner(
-    bytes: &[u8],
-    limits: &ContainerLimits,
+    entries: Vec<(String, std::borrow::Cow<'_, [u8]>, Option<AssetHash>)>,
     validate: bool,
 ) -> Result<ProjectArchive, ContainerError> {
-    let entries = zip::read_zip_borrowed(bytes, limits, Some(ASSETS_PREFIX))?;
-    let mut project_json: Option<&[u8]> = None;
+    let mut project_json: Option<std::borrow::Cow<'_, [u8]>> = None;
     let mut history_dag: Option<Vec<u8>> = None;
     let mut proposals: Option<Vec<u8>> = None;
-    let mut assets: Vec<(AssetHash, &[u8], Option<AssetHash>)> = Vec::new();
+    let mut assets: Vec<(AssetHash, std::borrow::Cow<'_, [u8]>, Option<AssetHash>)> = Vec::new();
     let mut embedded_presets: Vec<(String, Vec<u8>)> = Vec::new();
     let mut first_structural_err: Option<ContainerError> = None;
-    for entry in entries {
-        if entry.name == PROJECT_JSON_NAME {
-            project_json = Some(entry.data);
-        } else if entry.name == HISTORY_DAG_NAME {
-            history_dag = Some(entry.data.to_vec());
-        } else if entry.name == PROPOSALS_JSON_NAME {
-            proposals = Some(entry.data.to_vec());
-        } else if let Some(digest) = entry.name.strip_prefix(ASSETS_PREFIX) {
+    for (name, data, sha256) in entries {
+        if name == PROJECT_JSON_NAME {
+            project_json = Some(data);
+        } else if name == HISTORY_DAG_NAME {
+            history_dag = Some(data.into_owned());
+        } else if name == PROPOSALS_JSON_NAME {
+            proposals = Some(data.into_owned());
+        } else if let Some(digest) = name.strip_prefix(ASSETS_PREFIX) {
             let hash = match AssetHash::parse(digest) {
                 Ok(hash) => hash,
                 Err(_) => {
-                    first_structural_err = Some(ContainerError::InvalidAssetName {
-                        name: entry.name.clone(),
-                    });
+                    first_structural_err =
+                        Some(ContainerError::InvalidAssetName { name: name.clone() });
                     break;
                 }
             };
-            assets.push((hash, entry.data, entry.sha256));
-        } else if entry.name.starts_with(EMBEDDED_PRESET_PREFIX) {
-            if let Err(err) = validate_embedded_preset_entry(&entry.name, entry.data) {
+            assets.push((hash, data, sha256));
+        } else if name.starts_with(EMBEDDED_PRESET_PREFIX) {
+            if let Err(err) = validate_embedded_preset_entry(&name, &data) {
                 first_structural_err = Some(err);
                 break;
             }
-            embedded_presets.push((entry.name, entry.data.to_vec()));
+            embedded_presets.push((name, data.into_owned()));
         } else {
-            first_structural_err =
-                Some(ContainerError::UnexpectedContainerEntry { name: entry.name });
+            first_structural_err = Some(ContainerError::UnexpectedContainerEntry { name });
             break;
         }
     }
     let mut owned_assets: Vec<(AssetHash, Vec<u8>)> = Vec::with_capacity(assets.len());
     for (hash, data, sha256) in assets {
-        let actual = sha256.unwrap_or_else(|| AssetHash::of_bytes(data));
+        let actual = sha256.unwrap_or_else(|| AssetHash::of_bytes(&data));
         if actual != hash {
             return Err(ContainerError::AssetHashMismatch {
                 declared: hash.to_string(),
                 actual: actual.to_string(),
             });
         }
-        owned_assets.push((hash, data.to_vec()));
+        // owned 条目零拷贝接管；borrowed 条目才复制（T-FIX-2020297）。
+        owned_assets.push((hash, data.into_owned()));
     }
     let assets = owned_assets;
     if let Some(err) = first_structural_err {
@@ -1247,11 +1291,11 @@ fn read_project_container_inner(
     let project_json = project_json.ok_or(ContainerError::MissingProjectJson)?;
     // 版本门探针先行（T-FIX-2020126 F2）：过新/过旧先于全量反序列化裁决，
     // 形状不兼容的过新文件也得 VersionTooNew 升级提示，不落通用拒绝。
-    probe_project_header(project_json)?;
+    probe_project_header(&project_json)?;
     let mut load_notes = Vec::new();
     let (project_res, unsorted_nodes_len) =
         crate::project::with_unsorted_routing_nodes_probe(|| {
-            serde_json::from_slice::<YebanProjectV1>(project_json)
+            serde_json::from_slice::<YebanProjectV1>(&project_json)
         });
     let mut project = project_res.map_err(|error| ContainerError::InvalidProjectJson {
         detail: error.to_string(),
@@ -1290,7 +1334,7 @@ fn read_project_container_inner(
     }
     // 嵌套未知字段不保留（只有顶层与 metadata flatten 保留）：装载时逐键
     // 差分响亮登记将被丢弃的嵌套键，绝不静默（T-FIX-2020126 F3）。
-    match nested_unknown_field_paths(project_json, &project) {
+    match nested_unknown_field_paths(&project_json, &project) {
         Ok(report) if report.total > 0 => {
             let shown = report
                 .paths

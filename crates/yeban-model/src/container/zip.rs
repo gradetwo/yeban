@@ -1443,6 +1443,270 @@ pub(crate) fn read_zip_from_reader<R: std::io::Read + std::io::Seek>(
     Ok(out)
 }
 
+/// 流式读取并校验一个 `.yeban` 容器，条目数据直接读入各自的 owned 缓冲
+/// （T-FIX-2020297）：与 [`read_zip_borrowed`] 同口径校验（本地头与中央目录
+/// 全字段比对、数据区段重叠拒绝、CRC/SHA-256 并发批校验），但不要求调用方
+/// 先把整包文件读成一份 `Vec<u8>`——大工程打开时资产字节只驻留一份，
+/// 峰值不再是「整包 + 资产拷贝」双份。仅支持 `stored`（与 borrowed 路径
+/// 一致；`deflate` 容器仍由 [`read_zip_from_reader`] 的通用入口处理）。
+pub(crate) fn read_zip_owned_from_reader<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+    sha256_prefix: Option<&str>,
+) -> Result<Vec<(ContainerEntry, Option<crate::ids::AssetHash>)>, ContainerError> {
+    use std::io::SeekFrom;
+
+    let archive_len = reader
+        .seek(SeekFrom::End(0))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    if archive_len < EOCD_LEN as u64 {
+        return Err(ContainerError::EocdNotFound);
+    }
+    let tail_len = archive_len.min(EOCD_LEN as u64 + EOCD_MAX_COMMENT as u64);
+    let tail_start = archive_len - tail_len;
+    reader
+        .seek(SeekFrom::Start(tail_start))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let mut tail_buf = vec![0u8; tail_len as usize];
+    reader
+        .read_exact(&mut tail_buf)
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let eocd_rel = find_eocd(&tail_buf)?;
+    let mut tail = Reader::new(&tail_buf, eocd_rel);
+    let _signature = tail.u32()?;
+    let disk_number = tail.u16()?;
+    let central_disk = tail.u16()?;
+    let entries_on_disk = tail.u16()?;
+    let total_entries = tail.u16()?;
+    let central_size = tail.u32()?;
+    let central_offset = tail.u32()?;
+    let _comment_len = tail.u16()?;
+    if disk_number != 0 || central_disk != 0 || entries_on_disk != total_entries {
+        return Err(ContainerError::UnsupportedMultiDisk);
+    }
+    if total_entries == ZIP64_SENTINEL_U16
+        || central_size == ZIP64_SENTINEL_U32
+        || central_offset == ZIP64_SENTINEL_U32
+    {
+        return Err(ContainerError::UnsupportedZip64);
+    }
+    let count = usize::from(total_entries);
+    if count > limits.max_entries {
+        return Err(ContainerError::TooManyEntries {
+            found: count,
+            max: limits.max_entries,
+        });
+    }
+    let cd_start = u64::from(central_offset);
+    let cd_end = cd_start
+        .checked_add(u64::from(central_size))
+        .ok_or(ContainerError::CentralDirectoryOutOfBounds)?;
+    if cd_end > tail_start + eocd_rel as u64 {
+        return Err(ContainerError::CentralDirectoryOutOfBounds);
+    }
+    reader
+        .seek(SeekFrom::Start(cd_start))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let mut cd_buf = vec![0u8; central_size as usize];
+    reader
+        .read_exact(&mut cd_buf)
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let records = parse_central_directory(&cd_buf, 0, cd_buf.len(), count)?;
+    drop(cd_buf);
+    drop(tail_buf);
+
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut data_spans: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+    let mut actual_total: u64 = 0;
+    let mut validated: Vec<(usize, String, String, u32, bool, Vec<u8>)> =
+        Vec::with_capacity(records.len());
+
+    for record in &records {
+        let index = record.index;
+        if record.method != METHOD_STORED {
+            return Err(ContainerError::UnsupportedCompression {
+                index,
+                method: record.method,
+            });
+        }
+        if record.flags & FLAG_ENCRYPTED != 0 {
+            return Err(ContainerError::EncryptedEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        if record.flags & FLAG_DATA_DESCRIPTOR != 0 {
+            return Err(ContainerError::UnsupportedDataDescriptor { index });
+        }
+        if record.compressed == ZIP64_SENTINEL_U32
+            || record.uncompressed == ZIP64_SENTINEL_U32
+            || record.local_header_offset == ZIP64_SENTINEL_U32
+        {
+            return Err(ContainerError::UnsupportedZip64);
+        }
+        let safe_name = super::normalize_entry_name(&record.name)?;
+        if is_unix_symlink(record) {
+            return Err(ContainerError::SymlinkEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        let declared = u64::from(record.uncompressed);
+        if declared > limits.max_entry_bytes {
+            return Err(ContainerError::EntryTooLarge {
+                declared,
+                max: limits.max_entry_bytes,
+            });
+        }
+        if record.compressed != record.uncompressed {
+            return Err(ContainerError::StoredSizeMismatch {
+                index,
+                name: record.name.clone(),
+                compressed: record.compressed,
+                uncompressed: record.uncompressed,
+            });
+        }
+
+        // 本地头全字段比对（与 borrowed 路径 verify_local_header_and_locate_data 同口径）。
+        let local_offset = u64::from(record.local_header_offset);
+        reader
+            .seek(SeekFrom::Start(local_offset))
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+        let mut lhdr = [0u8; LOCAL_HEADER_LEN];
+        reader
+            .read_exact(&mut lhdr)
+            .map_err(|_| ContainerError::LocalHeaderOutOfBounds { index })?;
+        let mut lr = Reader::new(&lhdr, 0);
+        let signature = lr.u32()?;
+        if signature != LOCAL_FILE_HEADER_SIGNATURE {
+            return Err(ContainerError::BadLocalHeaderSignature {
+                index,
+                found: signature,
+            });
+        }
+        let _version_needed = lr.u16()?;
+        let flags = lr.u16()?;
+        let method = lr.u16()?;
+        let _time = lr.u16()?;
+        let _date = lr.u16()?;
+        let crc = lr.u32()?;
+        let compressed = lr.u32()?;
+        let uncompressed = lr.u32()?;
+        let name_len = usize::from(lr.u16()?);
+        let extra_len = usize::from(lr.u16()?);
+        let mut name_extra = vec![0u8; name_len + extra_len];
+        reader
+            .read_exact(&mut name_extra)
+            .map_err(|_| ContainerError::LocalHeaderOutOfBounds { index })?;
+        let local_name = &name_extra[..name_len];
+        if flags != record.flags
+            || method != record.method
+            || crc != record.crc
+            || compressed != record.compressed
+            || uncompressed != record.uncompressed
+            || local_name != record.name.as_bytes()
+            || local_name != safe_name.as_bytes()
+        {
+            return Err(ContainerError::LocalCentralMismatch {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        let data_start =
+            local_offset + LOCAL_HEADER_LEN as u64 + name_len as u64 + extra_len as u64;
+        let data_end = data_start
+            .checked_add(u64::from(record.compressed))
+            .ok_or(ContainerError::TruncatedEntryData { index })?;
+        if data_end > cd_start {
+            return Err(ContainerError::EntryDataPastCentralDirectory {
+                index,
+                data_end: usize::try_from(data_end).unwrap_or(usize::MAX),
+                central_start: usize::try_from(cd_start).unwrap_or(usize::MAX),
+            });
+        }
+        let located = LocatedData {
+            data: &[],
+            start: usize::try_from(local_offset).unwrap_or(usize::MAX),
+            end: usize::try_from(data_end).unwrap_or(usize::MAX),
+        };
+        register_data_span(&mut data_spans, &located, index)?;
+
+        let actual = u64::from(record.compressed);
+        if actual > limits.max_entry_bytes {
+            return Err(ContainerError::EntryActualTooLarge {
+                actual,
+                max: limits.max_entry_bytes,
+            });
+        }
+        actual_total += actual;
+        if actual_total > limits.max_total_bytes {
+            return Err(ContainerError::ArchiveTooLarge {
+                actual: actual_total,
+                max: limits.max_total_bytes,
+            });
+        }
+        if ratio_exceeded(actual_total, archive_len, limits.max_ratio) {
+            return Err(ContainerError::ExpansionRatioExceeded {
+                uncompressed: actual_total,
+                compressed: archive_len,
+                max_ratio: limits.max_ratio,
+            });
+        }
+
+        // 数据直接读入 owned 缓冲（精确容量，无倍增拷贝）；reader 已位于 data_start。
+        let mut data = vec![0u8; record.compressed as usize];
+        reader
+            .read_exact(&mut data)
+            .map_err(|_| ContainerError::TruncatedEntryData { index })?;
+        let is_duplicate = !seen.insert(safe_name.to_ascii_lowercase());
+        validated.push((
+            index,
+            record.name.clone(),
+            safe_name,
+            record.crc,
+            is_duplicate,
+            data,
+        ));
+    }
+
+    let hash_items: Vec<(&[u8], bool)> = validated
+        .iter()
+        .map(|(_, _, safe_name, _, _, data)| {
+            (
+                data.as_slice(),
+                sha256_prefix.is_some_and(|prefix| safe_name.starts_with(prefix)),
+            )
+        })
+        .collect();
+    let checks = compute_crc32_and_sha256_batch(&hash_items, actual_total);
+    let mut entries: Vec<(ContainerEntry, Option<crate::ids::AssetHash>)> =
+        Vec::with_capacity(validated.len());
+    for ((index, raw_name, safe_name, expected_crc, is_duplicate, data), (actual_crc, sha256)) in
+        validated.into_iter().zip(checks)
+    {
+        let _ = index;
+        if actual_crc != expected_crc {
+            return Err(ContainerError::CrcMismatch {
+                index,
+                name: raw_name,
+                declared: expected_crc,
+                actual: actual_crc,
+            });
+        }
+        if is_duplicate {
+            return Err(ContainerError::DuplicateEntryName { name: safe_name });
+        }
+        entries.push((
+            ContainerEntry {
+                name: safe_name,
+                data,
+            },
+            sha256,
+        ));
+    }
+    Ok(entries)
+}
+
 /// 流式探测工程容器并仅将 `project.json` 读入内存（非 `project.json` 条目通过 64 KiB 复用缓冲
 /// 增量校验 CRC-32，避免模板扫描时把数百 MB 音频资产读入整包 `Vec<u8>`）。
 pub(crate) fn read_project_json_without_assets_from_reader<R: std::io::Read + std::io::Seek>(
