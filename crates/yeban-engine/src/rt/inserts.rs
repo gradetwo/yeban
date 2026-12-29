@@ -561,17 +561,7 @@ pub(super) fn process_insert_chain(
                         *share.insert_convolution_frames =
                             share.insert_convolution_frames.wrapping_add(frames as u64);
                     } else if conv.is_active() {
-                        for frame in 0..frames {
-                            let mono = share.track_scratch[frame];
-                            share.conv_scratch[2 * frame] = mono;
-                            share.conv_scratch[2 * frame + 1] = mono;
-                        }
-                        conv.process(&mut share.conv_scratch[..2 * frames]);
-                        for frame in 0..frames {
-                            share.track_scratch[frame] = (share.conv_scratch[2 * frame]
-                                + share.conv_scratch[2 * frame + 1])
-                                * 0.5;
-                        }
+                        conv.process_mono(&mut share.track_scratch[..frames]);
                         *share.insert_convolution_frames =
                             share.insert_convolution_frames.wrapping_add(frames as u64);
                     }

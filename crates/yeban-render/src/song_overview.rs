@@ -630,20 +630,30 @@ where
         if base_is_real {
             if let Some(mut source) = base {
                 for index in effect_indices {
-                    let instance =
+                    let mut instance =
                         plugin_hosting::load_hosted_effect(track, index).map_err(|error| {
                             SongOverviewError::Render(RenderError::Source {
                                 node,
                                 message: error,
                             })
                         })?;
-                    source = Box::new(PluginEffectSource::new(
-                        instance,
-                        source,
+                    let param_lanes = plugin_hosting::collect_external_plugin_param_lanes(
+                        project,
                         node,
-                        f64::from(sample_rate),
-                        PLUGIN_MAX_BLOCK,
-                    )?);
+                        index,
+                        sample_rate,
+                        instance.as_mut(),
+                    );
+                    source = Box::new(
+                        PluginEffectSource::new(
+                            instance,
+                            source,
+                            node,
+                            f64::from(sample_rate),
+                            PLUGIN_MAX_BLOCK,
+                        )?
+                        .with_param_lanes(param_lanes),
+                    );
                 }
                 let auto = crate::automation::TrackGainAutomation::new_with_macro_index(
                     project,

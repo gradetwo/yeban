@@ -1,6 +1,9 @@
 //! 离线渲染的插件宿主装配（`plugin_hosting`）：乐器的 **首台胜出**、效果的
 
-use yeban_model::{DeviceKind, PluginBinding, TrackV3};
+use yeban_model::{
+    AutomationTarget, CompiledAutomationLane, DeviceKind, EntityId, PluginBinding, TrackV3,
+    YebanProjectV1,
+};
 use yeban_plugin_host::isolated::{load_effect_isolated, load_isolated};
 use yeban_plugin_host::{Host, PluginInstance, PluginState};
 
@@ -211,4 +214,64 @@ pub fn load_hosted_effect(
     restore_binding_state(instance.as_mut(), binding)?;
     apply_device_params(instance.as_mut(), &device.params);
     Ok(instance)
+}
+
+/// 为指定轨上的外置效果器槽收集全部可求值的参数自动化泳道（含直接泳道与宏级联）。
+#[must_use]
+pub fn collect_external_plugin_param_lanes(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    slot_index: usize,
+    sample_rate: u32,
+    instance: &mut dyn PluginInstance,
+) -> Vec<crate::plugin_effect::ExternalPluginParamLane> {
+    let Some(track) = project.tracks.get(&track_id) else {
+        return Vec::new();
+    };
+    let Some(device) = track.devices.get(slot_index) else {
+        return Vec::new();
+    };
+    if device.bypassed || device.params.is_empty() {
+        return Vec::new();
+    }
+    let catalog = instance.parameters().unwrap_or_default();
+    let mut lanes = Vec::new();
+    for (param_index, param) in device.params.iter().enumerate() {
+        let resolved_id = param.param_id.or_else(|| {
+            catalog
+                .iter()
+                .find(|info| info.title == param.name || info.short_title == param.name)
+                .map(|info| info.id)
+        });
+        let Some(param_id) = resolved_id else {
+            continue;
+        };
+        let target = AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        };
+        let has_lane = project
+            .automation_lane(&target)
+            .is_some_and(|lane| lane.read_enabled && !lane.points.is_empty());
+        let cascade = crate::automation::MacroCascade::for_target(project, &target);
+        if !has_lane && !cascade.has_sources() {
+            continue;
+        }
+        let compiled = CompiledAutomationLane::from_project(project, &target);
+        lanes.push(crate::plugin_effect::ExternalPluginParamLane::new(
+            param_id,
+            param.name.clone(),
+            compiled,
+            cascade,
+            if param.value.is_finite() {
+                param.value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            project.tempo(),
+            sample_rate,
+        ));
+    }
+    lanes
 }

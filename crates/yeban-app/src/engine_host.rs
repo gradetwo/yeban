@@ -630,7 +630,33 @@ fn realtime_device_param_slot(
 }
 
 /// ⭐ 设备参数在实时侧有没有落点（采样与未落地诊断共用）。
+/// 解析外置 VST3/CLAP 插件参数在实时侧的转发目标：`(device_id, param_id, is_clap)`。
 #[must_use]
+fn realtime_external_plugin_param(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    slot_index: usize,
+    param_index: usize,
+) -> Option<(EntityId, u32, bool)> {
+    let track = project.tracks.get(&track_id)?;
+    let device = track.devices.get(slot_index)?;
+    if device.bypassed
+        || !matches!(
+            device.kind,
+            yeban_model::DeviceKind::ExternalEffect | yeban_model::DeviceKind::ExternalInstrument
+        )
+    {
+        return None;
+    }
+    let param_id = device.params.get(param_index)?.param_id?;
+    let is_clap = device.plugin.as_ref().is_some_and(|binding| {
+        std::path::Path::new(&binding.path)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"))
+    });
+    Some((device.id, param_id, is_clap))
+}
+
 fn device_param_lands_in_realtime(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -638,6 +664,7 @@ fn device_param_lands_in_realtime(
     param_index: usize,
 ) -> bool {
     realtime_device_param_slot(project, track_id, slot_index, param_index).is_some()
+        || realtime_external_plugin_param(project, track_id, slot_index, param_index).is_some()
 }
 
 /// 预编译的实时自动化目标类型（避免 60Hz 心跳重复查轨/判槽/算静态增益）。
@@ -667,6 +694,11 @@ enum RealtimeAutomationKind {
         track_id: EntityId,
         cc: u8,
     },
+    ExternalPluginParam {
+        device_id: EntityId,
+        param_id: u32,
+        is_clap: bool,
+    },
 }
 
 /// 预编译的单条实时自动化目标：本泳道（若有）＋ 宏级联（若有）。
@@ -675,6 +707,7 @@ struct CompiledRealtimeTarget {
     lane: Option<yeban_model::CompiledAutomationLane>,
     static_value: Option<f32>,
     cascade: Option<yeban_render::automation::MacroCascade>,
+    last_external_value: Option<f32>,
 }
 
 impl CompiledRealtimeTarget {
@@ -709,6 +742,7 @@ impl CompiledRealtimeTarget {
             lane,
             static_value,
             cascade,
+            last_external_value: None,
         })
     }
 
@@ -848,23 +882,34 @@ impl RealtimeAutomationPlan {
                         slot_index,
                         param_index,
                     } => {
-                        let Some(slot) = realtime_device_param_slot(
-                            project,
-                            lane_track,
-                            slot_index,
-                            param_index,
-                        ) else {
-                            continue;
-                        };
-                        let kind = if slot == STRIP_OUTPUT_GAIN_SLOT {
-                            RealtimeAutomationKind::StripOutputGain {
-                                track_id: lane_track,
+                        let kind = if let Some(slot) =
+                            realtime_device_param_slot(project, lane_track, slot_index, param_index)
+                        {
+                            if slot == STRIP_OUTPUT_GAIN_SLOT {
+                                RealtimeAutomationKind::StripOutputGain {
+                                    track_id: lane_track,
+                                }
+                            } else {
+                                RealtimeAutomationKind::DeviceParam {
+                                    track_id: lane_track,
+                                    slot,
+                                }
+                            }
+                        } else if let Some((device_id, param_id, is_clap)) =
+                            realtime_external_plugin_param(
+                                project,
+                                lane_track,
+                                slot_index,
+                                param_index,
+                            )
+                        {
+                            RealtimeAutomationKind::ExternalPluginParam {
+                                device_id,
+                                param_id,
+                                is_clap,
                             }
                         } else {
-                            RealtimeAutomationKind::DeviceParam {
-                                track_id: lane_track,
-                                slot,
-                            }
+                            continue;
                         };
                         if let Some(compiled) =
                             CompiledRealtimeTarget::new(project, &lane.target, kind, &mut cascades)
@@ -919,15 +964,24 @@ impl RealtimeAutomationPlan {
                     slot_index,
                     param_index,
                 } => {
-                    let Some(slot) =
+                    let kind = if let Some(slot) =
                         realtime_device_param_slot(project, track_id, slot_index, param_index)
-                    else {
-                        continue;
-                    };
-                    let kind = if slot == STRIP_OUTPUT_GAIN_SLOT {
-                        RealtimeAutomationKind::StripOutputGain { track_id }
+                    {
+                        if slot == STRIP_OUTPUT_GAIN_SLOT {
+                            RealtimeAutomationKind::StripOutputGain { track_id }
+                        } else {
+                            RealtimeAutomationKind::DeviceParam { track_id, slot }
+                        }
+                    } else if let Some((device_id, param_id, is_clap)) =
+                        realtime_external_plugin_param(project, track_id, slot_index, param_index)
+                    {
+                        RealtimeAutomationKind::ExternalPluginParam {
+                            device_id,
+                            param_id,
+                            is_clap,
+                        }
                     } else {
-                        RealtimeAutomationKind::DeviceParam { track_id, slot }
+                        continue;
                     };
                     if let Some(compiled) =
                         CompiledRealtimeTarget::new(project, &target, kind, &mut cascades)
@@ -1068,6 +1122,37 @@ impl RealtimeAutomationPlan {
                         value: raw.clamp(0.0, 127.0),
                     };
                     len += 1;
+                }
+                RealtimeAutomationKind::ExternalPluginParam {
+                    device_id,
+                    param_id,
+                    is_clap,
+                } => {
+                    if !raw.is_finite() {
+                        dropped += 1;
+                        continue;
+                    }
+                    let norm = raw.clamp(0.0, 1.0);
+                    if target.last_external_value.map(f32::to_bits) == Some(norm.to_bits()) {
+                        continue;
+                    }
+                    target.last_external_value = Some(norm);
+                    let ok = if is_clap {
+                        crate::clap_live::set_live_clap_effect_param(
+                            device_id,
+                            param_id,
+                            f64::from(norm),
+                        )
+                    } else {
+                        crate::vst3_live::set_live_vst3_effect_param(
+                            device_id,
+                            param_id,
+                            f64::from(norm),
+                        )
+                    };
+                    if !ok {
+                        dropped += 1;
+                    }
                 }
             }
         }

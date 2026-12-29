@@ -17,6 +17,8 @@ pub struct TrueStereoConvolution {
     ir_frames: usize,
     /// 是否已配置（四个切片等长且非空）。
     configured: bool,
+    /// 是否经单声道 IR 配置（`h_ll == h_rr` 且交叉通路为零），单声道处理只需跑 1 条核。
+    mono_ir: bool,
 }
 
 impl TrueStereoConvolution {
@@ -32,6 +34,7 @@ impl TrueStereoConvolution {
             out_scratch: [[[0.0; CONV_BLOCK_FRAMES]; 2]; 2],
             ir_frames: 0,
             configured: false,
+            mono_ir: false,
         }
     }
 
@@ -68,6 +71,7 @@ impl TrueStereoConvolution {
 
         self.ir_frames = frames;
         self.configured = true;
+        self.mono_ir = false;
         frames
     }
 
@@ -92,6 +96,7 @@ impl TrueStereoConvolution {
         self.kernels[1][0].set_silent_impulse_response(frames);
         self.ir_frames = frames;
         self.configured = true;
+        self.mono_ir = false;
         frames
     }
 
@@ -117,6 +122,7 @@ impl TrueStereoConvolution {
         row1[0].set_silent_impulse_response(frames);
         self.ir_frames = frames;
         self.configured = true;
+        self.mono_ir = true;
         frames
     }
 
@@ -129,6 +135,7 @@ impl TrueStereoConvolution {
         }
         self.ir_frames = 0;
         self.configured = false;
+        self.mono_ir = false;
     }
 
     /// 是否已配置（四个等长且非空的切片曾经被接受）。
@@ -224,6 +231,69 @@ impl TrueStereoConvolution {
         for i in 0..frames {
             block[2 * i] = out_ll[i] + out_rl[i];
             block[2 * i + 1] = out_lr[i] + out_rr[i];
+        }
+        frames
+    }
+
+    /// 原地处理一个**单声道**块（等价于扩立体声 `(x, x)` → [`Self::process`] → `(L + R) * 0.5`，
+    /// 但对单声道 IR 只跑 1 条卷积核，免双倍 FFT 与交错/下混搬运）。
+    pub fn process_mono(&mut self, block: &mut [f32]) -> usize {
+        let frames = block.len().min(CONV_BLOCK_FRAMES);
+        if !self.configured || frames == 0 {
+            return frames;
+        }
+        if self.is_idle_silent() && block[..frames].iter().all(|&s| s.to_bits() == 0) {
+            return frames;
+        }
+        for sample in &mut block[..frames] {
+            *sample = crate::math::finite_or_zero(*sample);
+        }
+
+        // 单声道 IR 最快路径：h_ll == h_rr 且交叉全零 ⇒ 直接原地单核卷积（算力减半）。
+        if self.mono_ir {
+            self.kernels[0][0].process(&mut block[..frames]);
+            return frames;
+        }
+
+        // 普通立体声 IR 快路径：交叉通路全零，分别跑 LL 与 RR 后取平均。
+        if self.kernels[0][1].is_ir_all_zero() && self.kernels[1][0].is_ir_all_zero() {
+            self.in_scratch[1][..frames].copy_from_slice(&block[..frames]);
+            self.kernels[0][0].process(&mut block[..frames]);
+            self.kernels[1][1].process(&mut self.in_scratch[1][..frames]);
+            let out_r = &self.in_scratch[1];
+            for i in 0..frames {
+                block[i] = (block[i] + out_r[i]) * 0.5;
+            }
+            return frames;
+        }
+
+        // 真立体声四通路 IR：L=R=mono，合并输出 (LL+RL+LR+RR) * 0.5。
+        self.in_scratch[0][..frames].copy_from_slice(&block[..frames]);
+        for channel in 0..2 {
+            let [k0, k1] = &mut self.kernels[channel];
+            let [out0, out1] = &mut self.out_scratch[channel];
+            let input = &self.in_scratch[0][..frames];
+            if k0.is_ir_all_zero() && k1.is_ir_all_zero() {
+                out0[..frames].fill(0.0);
+                out1[..frames].fill(0.0);
+            } else if k1.is_ir_all_zero() {
+                out0[..frames].copy_from_slice(input);
+                k0.process(&mut out0[..frames]);
+                out1[..frames].fill(0.0);
+            } else if k0.is_ir_all_zero() {
+                out0[..frames].fill(0.0);
+                out1[..frames].copy_from_slice(input);
+                k1.process(&mut out1[..frames]);
+            } else {
+                Convolution::process_pair(k0, k1, input, &mut out0[..frames], &mut out1[..frames]);
+            }
+        }
+        let out_ll = &self.out_scratch[0][0];
+        let out_lr = &self.out_scratch[0][1];
+        let out_rl = &self.out_scratch[1][0];
+        let out_rr = &self.out_scratch[1][1];
+        for i in 0..frames {
+            block[i] = ((out_ll[i] + out_rl[i]) + (out_lr[i] + out_rr[i])) * 0.5;
         }
         frames
     }

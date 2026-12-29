@@ -461,6 +461,147 @@ impl ConvolutionReverb {
         self.energy_samples = self.energy_samples.saturating_add(samples as u64);
     }
 
+    /// 原地处理一个**单声道**块（零分配，复用 `pre[0]` 与单核卷积快路径），返回处理的帧数。
+    pub fn process_mono(&mut self, block: &mut [f32]) -> usize {
+        let frames = block.len();
+        if frames == 0 {
+            return 0;
+        }
+        if !self.is_configured() {
+            return frames;
+        }
+        let mut done = 0;
+        while done < frames {
+            let chunk_frames = (frames - done).min(CONV_BLOCK_FRAMES);
+            let chunk = &mut block[done..done + chunk_frames];
+            self.process_mono_chunk(chunk, chunk_frames);
+            done += chunk_frames;
+        }
+        frames
+    }
+
+    /// 处理一个**至多** [`CONV_BLOCK_FRAMES`] 帧的单声道子块。
+    fn process_mono_chunk(&mut self, chunk: &mut [f32], frames: usize) {
+        self.has_processed = true;
+        let capacity = self.pre[0].len();
+        let all_zero = chunk[..frames].iter().all(|&s| s.to_bits() == 0);
+        if all_zero
+            && self.kernels.is_idle_silent()
+            && self.pre_silent_frames >= capacity
+            && self.pre_xfade_pos >= self.pre_xfade_len
+        {
+            self.pre_write = (self.pre_write + frames) % capacity;
+            return;
+        }
+        if all_zero {
+            self.pre_silent_frames = self.pre_silent_frames.saturating_add(frames);
+        } else {
+            self.pre_silent_frames = 0;
+        }
+        for sample in &mut chunk[..frames] {
+            *sample = crate::math::finite_or_zero(*sample);
+        }
+
+        let pre_l = &mut self.pre[0];
+        let mut w_idx = self.pre_write;
+        let cur_delay = self.pre_len.min(capacity.saturating_sub(1));
+        if self.pre_xfade_pos >= self.pre_xfade_len {
+            for i in 0..frames {
+                pre_l[w_idx] = chunk[i];
+                let r_idx = if w_idx >= cur_delay {
+                    w_idx - cur_delay
+                } else {
+                    w_idx + capacity - cur_delay
+                };
+                self.wet_scratch[i] = pre_l[r_idx];
+                w_idx += 1;
+                if w_idx >= capacity {
+                    w_idx = 0;
+                }
+            }
+        } else {
+            let old_delay = self.prev_pre_len.min(capacity.saturating_sub(1));
+            let xlen = self.pre_xfade_len.max(1);
+            let inv_xlen = 1.0 / (xlen as f32);
+            let mut xpos = self.pre_xfade_pos;
+            for i in 0..frames {
+                pre_l[w_idx] = chunk[i];
+                let r_new = if w_idx >= cur_delay {
+                    w_idx - cur_delay
+                } else {
+                    w_idx + capacity - cur_delay
+                };
+                let wl = if xpos < xlen {
+                    let r_old = if w_idx >= old_delay {
+                        w_idx - old_delay
+                    } else {
+                        w_idx + capacity - old_delay
+                    };
+                    xpos += 1;
+                    let t = (xpos as f32) * inv_xlen;
+                    let w = 0.5 - 0.5 * libm::cosf(t * core::f32::consts::PI);
+                    pre_l[r_old] * (1.0 - w) + pre_l[r_new] * w
+                } else {
+                    pre_l[r_new]
+                };
+                self.wet_scratch[i] = wl;
+                w_idx += 1;
+                if w_idx >= capacity {
+                    w_idx = 0;
+                }
+            }
+            self.pre_xfade_pos = xpos;
+        }
+        self.pre_write = w_idx;
+
+        self.kernels.process_mono(&mut self.wet_scratch[..frames]);
+
+        let dry_target = self.params.dry;
+        let wet_target = self.params.wet * self.ir_gain;
+        let one_minus_a = 1.0 - self.gain_smooth_alpha;
+        let settled = (self.dry_cur - dry_target).abs() <= 1e-6
+            && (self.wet_gain_cur - wet_target).abs() <= 1e-6;
+        if settled {
+            self.dry_cur = dry_target;
+            self.wet_gain_cur = wet_target;
+            for (dst, &w) in chunk[..frames]
+                .iter_mut()
+                .zip(self.wet_scratch[..frames].iter())
+            {
+                let dry_out = *dst * dry_target;
+                let wet_out = w * wet_target;
+                let d64 = f64::from(dry_out);
+                let w64 = f64::from(wet_out);
+                self.dry_energy_sum += d64 * d64;
+                self.wet_energy_sum += w64 * w64;
+                *dst = dry_out + wet_out;
+            }
+        } else {
+            let mut dry = self.dry_cur;
+            let mut wet = self.wet_gain_cur;
+            for i in 0..frames {
+                dry += one_minus_a * (dry_target - dry);
+                wet += one_minus_a * (wet_target - wet);
+                let dry_out = chunk[i] * dry;
+                let wet_out = self.wet_scratch[i] * wet;
+                let d64 = f64::from(dry_out);
+                let w64 = f64::from(wet_out);
+                self.dry_energy_sum += d64 * d64;
+                self.wet_energy_sum += w64 * w64;
+                chunk[i] = dry_out + wet_out;
+            }
+            if (dry - dry_target).abs() <= 1e-6 {
+                dry = dry_target;
+            }
+            if (wet - wet_target).abs() <= 1e-6 {
+                wet = wet_target;
+            }
+            self.dry_cur = dry;
+            self.wet_gain_cur = wet;
+        }
+        self.energy_samples = self.energy_samples.saturating_add(frames as u64);
+    }
+
     /// 按当前参数保证两条预延迟线已就绪，并处理**长度变更**（不清空环形历史）。
     fn retune_pre_delay(&mut self) {
         // 容量只随采样率走（与 Freeverb 共用 predelay_capacity_frames）：
@@ -641,5 +782,48 @@ mod tests {
             max_d2 < 0.05,
             "live pre_delay_s sweep must remain click-free, got max_d2={max_d2:.4}"
         );
+    }
+
+    #[test]
+    fn process_mono_matches_stereo_upmix_downmix() {
+        let mut mono_rev = ConvolutionReverb::new();
+        let mut stereo_rev = ConvolutionReverb::new();
+        mono_rev.set_sample_rate(48_000.0);
+        stereo_rev.set_sample_rate(48_000.0);
+        let ir: Vec<f32> = (0..512)
+            .map(|i| libm::expf(-(i as f32) / 96.0) * if i % 2 == 0 { 0.4 } else { -0.25 })
+            .collect();
+        mono_rev.set_mono_impulse_response(&ir);
+        stereo_rev.set_mono_impulse_response(&ir);
+        let params = ConvolutionReverbParams {
+            pre_delay_s: 0.012,
+            dry: 0.7,
+            wet: 0.5,
+            ir_gain_db: -3.0,
+            wet_trim_db: 1.5,
+        };
+        mono_rev.set_params(params);
+        stereo_rev.set_params(params);
+
+        let frames = 1024;
+        let mut mono_buf: Vec<f32> = (0..frames)
+            .map(|i| libm::sinf(i as f32 * 0.08) * 0.5)
+            .collect();
+        let mut stereo_buf = vec![0.0_f32; frames * 2];
+        for i in 0..frames {
+            stereo_buf[2 * i] = mono_buf[i];
+            stereo_buf[2 * i + 1] = mono_buf[i];
+        }
+        mono_rev.process_mono(&mut mono_buf);
+        stereo_rev.process(&mut stereo_buf);
+
+        for i in 0..frames {
+            let downmix = (stereo_buf[2 * i] + stereo_buf[2 * i + 1]) * 0.5;
+            assert!(
+                (mono_buf[i] - downmix).abs() < 1e-5,
+                "frame {i}: mono={} downmix={downmix}",
+                mono_buf[i]
+            );
+        }
     }
 }

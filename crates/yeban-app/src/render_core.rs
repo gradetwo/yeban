@@ -1131,8 +1131,15 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         }
         let mut base = some_or_continue!(sources.remove(&track_id));
         for index in effect_indices {
-            let instance =
+            let mut instance =
                 plugin_hosting::load_hosted_effect(track, index).map_err(WavExportError::Plugin)?;
+            let param_lanes = plugin_hosting::collect_external_plugin_param_lanes(
+                project,
+                track_id,
+                index,
+                options.sample_rate,
+                instance.as_mut(),
+            );
             base = Box::new(
                 PluginEffectSource::new(
                     instance,
@@ -1141,7 +1148,8 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
                     f64::from(options.sample_rate),
                     PLUGIN_MAX_BLOCK,
                 )
-                .map_err(|error| WavExportError::Plugin(error.to_string()))?,
+                .map_err(|error| WavExportError::Plugin(error.to_string()))?
+                .with_param_lanes(param_lanes),
             );
             plugins_executed.push(plugin_hosting::executed_label(
                 &track.name,

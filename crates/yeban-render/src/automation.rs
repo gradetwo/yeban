@@ -210,7 +210,7 @@ impl MacroCascade {
     }
 
     /// 扫描工程里**全部 `Macro` 泳道**，收集映射到 `target` 的贡献（含 `Macro -> Macro` 级联）。
-    fn for_target(project: &YebanProjectV1, target: &AutomationTarget) -> Self {
+    pub(crate) fn for_target(project: &YebanProjectV1, target: &AutomationTarget) -> Self {
         Self::index_for_project(project)
             .remove(target)
             .unwrap_or_default()
@@ -1897,8 +1897,14 @@ pub struct DeviceParamAutomation {
     macro_cascade: MacroCascade,
     /// 已被求值的块数（只统计非恒等路径）。
     blocks: u64,
-    /// 最近一次块级曲线值（原生绝对值；开关是 `0.0`/`1.0`）。
+    /// 最近一次块级输出值（连续字段已施加 5 ms 一阶平滑；开关/离散字段直通）。
     last_value: Option<f32>,
+    /// 最近一次求值对应的起始帧（用于按子块跨度计算 5 ms 一阶平滑系数）。
+    last_frame: Option<u64>,
+    /// 5 ms 一阶平滑时间常数（采样点数，`0.005 * sample_rate`）。
+    smooth_tau_samples: f32,
+    /// 是否为离散开关/枚举/整型索引字段（此类字段直接跳变，不做连续插值平滑）。
+    is_discrete: bool,
 }
 
 impl DeviceParamAutomation {
@@ -1991,6 +1997,7 @@ impl DeviceParamAutomation {
         let identity = !applicable || (curve_identity && macro_cascade.is_zero());
         let evaluable = evaluable || macro_cascade.has_sources();
         let points = points + macro_cascade.points();
+        let is_discrete = is_discrete_param_name(&param_name);
         Self {
             target,
             track_id,
@@ -2007,6 +2014,9 @@ impl DeviceParamAutomation {
             macro_cascade,
             blocks: 0,
             last_value: None,
+            last_frame: None,
+            smooth_tau_samples: (0.005 * (sample_rate.max(1) as f32)).max(1.0),
+            is_discrete,
         }
     }
 
@@ -2080,6 +2090,7 @@ impl DeviceParamAutomation {
     pub fn reset_for_execution(&mut self) {
         self.blocks = 0;
         self.last_value = None;
+        self.last_frame = None;
         self.compiled_lane.reset();
         self.macro_cascade.reset();
     }
@@ -2102,8 +2113,32 @@ impl DeviceParamAutomation {
         if !value.is_finite() {
             value = self.static_value;
         }
-        self.last_value = Some(value);
-        Some(value)
+        let smoothed = if self.is_discrete {
+            value
+        } else if let (Some(prev_val), Some(prev_frame)) = (self.last_value, self.last_frame) {
+            if first_frame < prev_frame {
+                value
+            } else {
+                let dt = first_frame - prev_frame;
+                if dt == 0 {
+                    prev_val
+                } else {
+                    let alpha = libm::expf(-(dt as f32) / self.smooth_tau_samples);
+                    let next = value + alpha * (prev_val - value);
+                    let eps = 1e-5 * value.abs().max(1.0);
+                    if (next - value).abs() <= eps {
+                        value
+                    } else {
+                        next
+                    }
+                }
+            }
+        } else {
+            value
+        };
+        self.last_frame = Some(first_frame);
+        self.last_value = Some(smoothed);
+        Some(smoothed)
     }
 
     /// 块边界求值，且仅当与上一块值比特不同（或首块）时返回 `Some(value)`，
@@ -2606,6 +2641,27 @@ impl CcProbe {
         }
         Some(table)
     }
+}
+
+/// 判断设备参数名是否属于离散开关/枚举/整型索引字段（不做连续 5 ms 平滑）。
+fn is_discrete_param_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("enabled")
+        || lower.contains("bypass")
+        || lower.contains("invert")
+        || lower.contains("polarity")
+        || lower.contains("swap")
+        || lower.contains("ping_pong")
+        || lower.contains("pingpong")
+        || lower.contains("sync")
+        || lower.contains("mode")
+        || lower.contains("model")
+        || lower.contains("kind")
+        || lower.contains("type")
+        || lower.contains("auto_makeup")
+        || lower.contains("upward")
+        || lower.contains("division")
+        || lower.contains("samples")
 }
 
 #[cfg(test)]

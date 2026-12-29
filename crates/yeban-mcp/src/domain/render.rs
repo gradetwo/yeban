@@ -5053,7 +5053,25 @@ fn build_pre_lossy_master_render(
         let peak_bits = Arc::new(AtomicU32::new(0));
         peak_taps.insert(node, Arc::clone(&peak_bits));
         let mut boxed: Box<dyn AudioSource> = Box::new(source);
-        for instance in effects {
+        let effect_slots = project
+            .tracks
+            .get(&node)
+            .map(yeban_render::plugin_hosting::hosted_effect_indices)
+            .unwrap_or_default();
+        for (effect_pos, mut instance) in effects.into_iter().enumerate() {
+            let param_lanes = effect_slots
+                .get(effect_pos)
+                .copied()
+                .map(|slot_index| {
+                    yeban_render::plugin_hosting::collect_external_plugin_param_lanes(
+                        project,
+                        node,
+                        slot_index,
+                        sample_rate,
+                        instance.as_mut(),
+                    )
+                })
+                .unwrap_or_default();
             boxed = Box::new(
                 PluginEffectSource::new(instance, boxed, node, f64::from(sample_rate), 8192)
                     .map_err(|error| {
@@ -5064,7 +5082,8 @@ fn build_pre_lossy_master_render(
                                 "node": node.to_canonical_string(),
                             }),
                         )
-                    })?,
+                    })?
+                    .with_param_lanes(param_lanes),
             );
         }
         let boxed: Box<dyn AudioSource> = Box::new(PeakTap::new(boxed, peak_bits));

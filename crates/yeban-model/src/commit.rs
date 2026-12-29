@@ -15,7 +15,7 @@ thread_local! {
     static COMMIT_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// 快照点占位引用的间隔（**不是**全量快照，**不是**历史裁剪）。
+/// 全量快照点的提交深度间隔（深度 `1, 257, 513, …` 处写入全量快照载荷或摘要引用）。
 pub const SNAPSHOT_INTERVAL: u64 = 256;
 
 /// 撤销历史的**默认上限** [ARCH-OPS-002]：图谱最多保留的提交数。
@@ -154,6 +154,8 @@ pub struct CommitDraft {
     pub ops: Vec<StampedOp>,
     /// 调用方提供的**不透明**快照点引用（仅在快照点被采用）。
     pub snapshot_ref: Option<ContentHash>,
+    /// 可选的全量工程快照载荷（仅在快照点写入 [`CommitGraph::snapshots`]，供 `restore_commit` 加速恢复）。
+    pub snapshot_project: Option<YebanProjectV1>,
 }
 
 impl CommitDraft {
@@ -176,6 +178,7 @@ impl CommitDraft {
             rng_seed: 0,
             ops: Vec::new(),
             snapshot_ref: None,
+            snapshot_project: None,
         }
     }
 
@@ -208,10 +211,18 @@ impl CommitDraft {
         self
     }
 
-    /// 设置快照点占位引用（仅在快照点会被采用；不代表有载荷）。
+    /// 设置快照点引用（仅在快照点会被采用）。
     #[must_use]
     pub fn with_snapshot(mut self, snapshot_ref: ContentHash) -> Self {
         self.snapshot_ref = Some(snapshot_ref);
+        self
+    }
+
+    /// 附带全量工程快照载荷（在快照点存入 [`CommitGraph::snapshots`]，并用确定性内容哈希作为 `snapshot_ref`）。
+    #[must_use]
+    pub fn with_project_snapshot(mut self, project: YebanProjectV1) -> Self {
+        self.snapshot_ref = Some(snapshot_project_hash(&project));
+        self.snapshot_project = Some(project);
         self
     }
 }
@@ -376,6 +387,9 @@ pub struct CommitGraph {
     /// 本图谱累计被裁剪的提交数（诊断用）。
     #[serde(default)]
     pub pruned_total: usize,
+    /// 快照点全量工程载荷表（按 `ContentHash` 去重；旧版 `history.dag` 缺此键时默认空表）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub snapshots: BTreeMap<ContentHash, YebanProjectV1>,
 }
 
 impl Default for CommitGraph {
@@ -397,6 +411,7 @@ impl CommitGraph {
             depths: BTreeMap::new(),
             max_commits: DEFAULT_MAX_COMMITS,
             pruned_total: 0,
+            snapshots: BTreeMap::new(),
         }
     }
 
@@ -666,11 +681,19 @@ impl CommitGraph {
         register: impl FnOnce(&mut Self, EntityId),
     ) -> EntityId {
         let snapshot_ref = if snapshot_due_at_depth(depth) {
-            Some(
-                draft
+            if let Some(project) = draft.snapshot_project {
+                let hash = draft
                     .snapshot_ref
-                    .unwrap_or_else(|| default_snapshot_hash(&draft.ops)),
-            )
+                    .unwrap_or_else(|| snapshot_project_hash(&project));
+                self.snapshots.insert(hash.clone(), project);
+                Some(hash)
+            } else {
+                Some(
+                    draft
+                        .snapshot_ref
+                        .unwrap_or_else(|| default_snapshot_hash(&draft.ops)),
+                )
+            }
         } else {
             None
         };
@@ -740,6 +763,70 @@ impl CommitGraph {
             cursor = commit.first_parent();
         }
         Ok(chain)
+    }
+
+    /// 读取指定提交挂载的全量工程快照（仅当该提交为快照点且图谱存有对应载荷时返回 `Some`）。
+    #[must_use]
+    pub fn snapshot_for(&self, commit_id: &EntityId) -> Option<&YebanProjectV1> {
+        let hash = self.commits.get(commit_id)?.snapshot_ref.as_ref()?;
+        self.snapshots.get(hash)
+    }
+
+    /// 为已存在的快照点提交补挂或更新全量工程快照载荷，并返回其内容哈希。
+    pub fn attach_snapshot(
+        &mut self,
+        commit_id: &EntityId,
+        project: YebanProjectV1,
+    ) -> Result<ContentHash, ModelError> {
+        let depth = self.depth_of(commit_id)?;
+        if !snapshot_due_at_depth(depth) {
+            return Err(ModelError::OpStateMismatch {
+                op: "attach_snapshot",
+            });
+        }
+        let hash = snapshot_project_hash(&project);
+        let commit = self
+            .commits
+            .get_mut(commit_id)
+            .ok_or(ModelError::CommitNotFound { id: *commit_id })?;
+        commit.snapshot_ref = Some(hash.clone());
+        self.snapshots.insert(hash.clone(), project);
+        Ok(hash)
+    }
+
+    /// 从最近的全量快照祖先加速重建 `target` 提交的工程状态，返回 `(工程, 正向重放 op 数)`；
+    /// 若沿第一父链没有任何祖先存有全量快照载荷则返回 `Ok(None)`（调用方可退回常规逆向撤销）。
+    pub fn restore_commit(
+        &self,
+        target: &EntityId,
+    ) -> Result<Option<(YebanProjectV1, usize)>, ModelError> {
+        let mut trailing: Vec<EntityId> = Vec::new();
+        let mut cursor = Some(*target);
+        let mut base_snapshot: Option<&YebanProjectV1> = None;
+        while let Some(current) = cursor {
+            let commit = self.commit(&current)?;
+            if let Some(ref hash) = commit.snapshot_ref
+                && let Some(project) = self.snapshots.get(hash)
+            {
+                base_snapshot = Some(project);
+                break;
+            }
+            trailing.push(current);
+            cursor = commit.first_parent();
+        }
+        let Some(snapshot) = base_snapshot else {
+            return Ok(None);
+        };
+        let mut doc = snapshot.clone();
+        let mut replayed_ops = 0_usize;
+        for commit_id in trailing.into_iter().rev() {
+            let commit = self.commit(&commit_id)?;
+            for stamped in &commit.ops {
+                stamped.apply(&mut doc)?;
+                replayed_ops += 1;
+            }
+        }
+        Ok(Some((doc, replayed_ops)))
     }
 
     /// **跨 Commit 边界**逆序收集最近 `steps` 条 op（最新的在前）。
@@ -934,6 +1021,8 @@ impl CommitGraph {
         }
         estimated_bytes +=
             self.depths.len() * (std::mem::size_of::<EntityId>() + std::mem::size_of::<u64>());
+        estimated_bytes += self.snapshots.len()
+            * (std::mem::size_of::<ContentHash>() + std::mem::size_of::<YebanProjectV1>());
         HistoryStats {
             commits: self.commits.len(),
             branches: self.branches.len(),
@@ -1074,6 +1163,14 @@ impl CommitGraph {
                 commit.snapshot_ref = None;
             }
         }
+        if !self.snapshots.is_empty() {
+            let live_refs: BTreeSet<ContentHash> = self
+                .commits
+                .values()
+                .filter_map(|commit| commit.snapshot_ref.clone())
+                .collect();
+            self.snapshots.retain(|hash, _| live_refs.contains(hash));
+        }
         let removed = to_prune.len();
         self.pruned_total += removed;
         removed
@@ -1132,6 +1229,17 @@ pub fn decode_history_dag(raw: &[u8]) -> Result<Option<CommitGraph>, HistoryDagE
         return Ok(None);
     }
     Ok(Some(graph))
+}
+
+/// 按全量 `YebanProjectV1` 计算确定性内容摘要（所有内部映射均为 `BTreeMap`，编码确定）。
+#[must_use]
+pub fn snapshot_project_hash(project: &YebanProjectV1) -> ContentHash {
+    const DOMAIN: &[u8] = b"yeban.project.snapshot.v1\0";
+    let encoded = serde_json::to_vec(project).unwrap_or_default();
+    let mut buf = Vec::with_capacity(DOMAIN.len() + encoded.len());
+    buf.extend_from_slice(DOMAIN);
+    buf.extend_from_slice(&encoded);
+    ContentHash::of_bytes(&buf)
 }
 
 /// 按 ops 计算确定性内容摘要（缺省快照引用）。
@@ -1201,5 +1309,62 @@ fn write_canonical_json(value: &serde_json::Value, out: &mut Vec<u8>) {
             }
             out.push(b'}');
         }
+    }
+}
+
+#[cfg(test)]
+mod snapshot_payload_tests {
+    use super::*;
+    use crate::ops::{Op, OpOrigin, StampedOp};
+
+    #[test]
+    fn restore_commit_uses_nearest_full_project_snapshot() {
+        let mut project = YebanProjectV1::default();
+        let mut graph = CommitGraph::new();
+
+        let root_id = EntityId::new();
+        graph
+            .genesis(
+                CommitDraft::new(root_id, "main", "tester", "init")
+                    .with_project_snapshot(project.clone()),
+            )
+            .expect("genesis");
+        assert!(graph.snapshot_for(&root_id).is_some());
+
+        // Advance past SNAPSHOT_INTERVAL (256) so depth 257 gets a second full snapshot,
+        // then add 3 trailing commits (depths 258, 259, 260).
+        let mut last_id = root_id;
+        for step in 1..=259_u32 {
+            let new_bpm = 100.0 + f64::from(step) * 0.25;
+            let op = Op::SetTempo {
+                old_bpm: project.bpm,
+                new_bpm,
+            };
+            op.apply(&mut project).expect("apply tempo");
+            let stamped = StampedOp::new(OpOrigin::UserUi, u64::from(step), op);
+            let id = EntityId::new();
+            let depth = u64::from(step) + 1;
+            let mut draft = CommitDraft::new(id, "main", "tester", format!("tempo {step}"))
+                .with_ops(vec![stamped]);
+            if snapshot_due_at_depth(depth) {
+                draft = draft.with_project_snapshot(project.clone());
+            }
+            last_id = graph.append(draft).expect("append");
+        }
+
+        // Round-trip through history.dag serialization.
+        let encoded = encode_history_dag(&graph);
+        let decoded = decode_history_dag(&encoded)
+            .expect("decode")
+            .expect("non-empty");
+        assert_eq!(decoded.snapshots.len(), 2);
+
+        let (restored, replayed) = decoded
+            .restore_commit(&last_id)
+            .expect("restore_commit")
+            .expect("snapshot available");
+        assert_eq!(restored, project);
+        // Depth 260 restores from depth 257 snapshot -> only 3 trailing ops replayed!
+        assert_eq!(replayed, 3);
     }
 }

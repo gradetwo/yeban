@@ -668,19 +668,6 @@ pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerErro
     })
 }
 
-/// 算全部切片（每片：变形 → 淡入淡出 → 交错样本），不写盘。
-#[allow(dead_code)]
-fn build_slice_files(
-    boundaries: &[usize],
-    channels: &[Vec<f32>],
-    sample_rate: u32,
-    transform: SliceTransform,
-    stem: &str,
-) -> Result<Vec<SliceFile>, AudioSlicerError> {
-    let spans: Vec<(usize, usize)> = boundaries.windows(2).map(|w| (w[0], w[1])).collect();
-    build_slice_files_from_spans(&spans, channels, sample_rate, transform, stem)
-}
-
 fn build_one_slice(
     index: usize,
     start: usize,
