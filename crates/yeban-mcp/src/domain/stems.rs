@@ -29,6 +29,40 @@ pub const STEM_INDEX_RULE_NOTE: &str = "序号按工程非 master 轨序占位�
 /// 分轨文件名总长上限（字节）。255 是 ext4 / APFS / NTFS 共同的单个文件名
 pub const STEM_FILE_NAME_MAX_BYTES: usize = 255;
 
+/// 分轨响度读数的测量口径披露（响应 / manifest / dryRun 预览共用；⛔ 不各写一份）。
+#[must_use]
+pub fn loudness_measurement_value() -> Value {
+    json!({
+        "blocks": {
+            "blockSeconds": yeban_render::loudness::GATING_BLOCK_SECONDS,
+            "hopSeconds": yeban_render::loudness::GATING_HOP_SECONDS,
+            "overlap": "75%",
+            "weighting": "K-weighted (ITU-R BS.1770-4)",
+        },
+        "gatedIntegrated": {
+            "field": "integratedLufs",
+            "standard": "ITU-R BS.1770-4",
+            "absoluteGateLufs": yeban_render::loudness::ABSOLUTE_GATE_LUFS,
+            "relativeGateLu": yeban_render::loudness::RELATIVE_GATE_LU,
+            "renderedWindowScanned": true,
+            "trailingSilentPaddingParticipates": false,
+            "note": "保留标准门限积分原值：整段渲染窗口按 400 ms/100 ms 切块，过绝对门限 -70 LUFS 后再过相对门限 -10 LU；零能量/静音填充块不参与平均。短音效在绝对门限跨阈时该读数会跳变，故同时给出 scaleInvariantIntegratedLufs 供线性外推。",
+        },
+        "scaleInvariantIntegrated": {
+            "field": "scaleInvariantIntegratedLufs",
+            "standard": null,
+            "absoluteGateLufs": null,
+            "blockEligibilityLuBelowMax": yeban_render::loudness::SCALE_INVARIANT_FLOOR_BELOW_MAX_LU,
+            "relativeGateLu": yeban_render::loudness::RELATIVE_GATE_LU,
+            "renderedWindowScanned": true,
+            "trailingSilentPaddingParticipates": false,
+            "gainLinear": true,
+            "recommendedForGainAlignment": true,
+            "note": "非标准参考读数：无绝对 -70 LUFS 门限；块入围线为距最响 400 ms 块不超过 60 LU（随电平同比平移），再过相对门限 -10 LU；零能量/静音填充块不参与。读数随增益严格平移（1 dB 增益 = 1 LU），用 targetLufs - scaleInvariantIntegratedLufs 一遍计算短音效增益；不得当作 BS.1770-4 gated 值。",
+        },
+    })
+}
+
 /// 通道条被忽略的**机读原因**（T-FIX-2016300，稳定枚举串）：首台通道条来源之后的
 /// 设备参数没有离线执行路径。manifest / MCP 响应 / CLI 文本行 / GUI 回执四面共用本
 /// 常量，⛔ 不另写第二份字面量。
@@ -504,6 +538,7 @@ impl StemRow {
             "peakDbfs": super::render_math::amplitude_dbfs(self.artifact.peak_after),
             "truePeakDbtp": self.artifact.true_peak_dbtp,
             "integratedLufs": self.artifact.loudness.measured_lufs,
+            "scaleInvariantIntegratedLufs": self.artifact.loudness.scale_invariant_integrated_lufs,
             "pluginsExecuted": self.artifact.plugins_executed,
             "pluginsNotExecuted": self.artifact.plugins_not_executed,
         });
@@ -707,6 +742,7 @@ impl StemBatch {
             "auditionStateIgnored": true,
             "stemIndexRule": STEM_INDEX_RULE,
             "stemIndexRuleNote": STEM_INDEX_RULE_NOTE,
+            "loudnessMeasurement": loudness_measurement_value(),
             "stemsBasis": self.stems_basis(),
             "stems": completed.iter().map(manifest_stem_value).collect::<Vec<_>>(),
             "skippedTracks": self.skipped.iter().map(SkippedTrack::to_value).collect::<Vec<_>>(),
@@ -772,6 +808,10 @@ impl StemBatch {
         map.insert("request".to_owned(), self.request.to_value());
         map.insert("stemIndexRule".to_owned(), json!(STEM_INDEX_RULE));
         map.insert("stemIndexRuleNote".to_owned(), json!(STEM_INDEX_RULE_NOTE));
+        map.insert(
+            "loudnessMeasurement".to_owned(),
+            loudness_measurement_value(),
+        );
         if let Some(gaps) = stem_index_gaps(self.stems.iter().map(|row| row.file_name.as_str())) {
             map.insert("stemIndexGaps".to_owned(), json!(gaps));
         }
@@ -819,6 +859,10 @@ impl StemBatch {
         map.insert("request".to_owned(), self.request.to_value());
         map.insert("stemIndexRule".to_owned(), json!(STEM_INDEX_RULE));
         map.insert("stemIndexRuleNote".to_owned(), json!(STEM_INDEX_RULE_NOTE));
+        map.insert(
+            "loudnessMeasurement".to_owned(),
+            loudness_measurement_value(),
+        );
         if let Some(gaps) = stem_index_gaps(completed.iter().map(|row| row.file_name.as_str())) {
             map.insert("stemIndexGaps".to_owned(), json!(gaps));
         }

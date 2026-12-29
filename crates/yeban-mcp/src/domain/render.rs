@@ -606,6 +606,9 @@ pub struct LoudnessTarget {
     pub tolerance_lu: f32,
     /// 实测的**门限积分**响度（LUFS）；测不出时 `None`。
     pub measured_lufs: Option<f32>,
+    /// 尺度不变参考读数（LUFS；仅相对门限 −10 LU、无绝对门限，供短音效增益对齐）；
+    /// 与 `measured_lufs` 同遍 K 加权扫描得到，`measured_lufs` 仍为标准 BS.1770-4 值。
+    pub scale_invariant_integrated_lufs: Option<f32>,
     /// `measured − target`（LU）；两者有一缺就 `None`。
     pub delta_lu: Option<f32>,
     /// 判定（[`VERDICT_PASS`] / [`VERDICT_FAIL`] / [`VERDICT_UNMEASURABLE`] /
@@ -650,22 +653,25 @@ impl LoudnessTarget {
         samples: &[f32],
         target: Option<f32>,
     ) -> Self {
-        let (measured_lufs, measurement_note) = if channels != MASTER_CHANNELS {
-            (None, Some(NOTE_UNVERIFIED_SAMPLE_RATE))
-        } else {
-            let frames = samples.len() / channels;
-            let mut left = Vec::with_capacity(frames);
-            let mut right = Vec::with_capacity(frames);
-            for index in 0..frames {
-                left.push(samples[index * channels]);
-                right.push(samples[index * channels + 1]);
-            }
-            match GatedLoudness::integrated_stereo_at(sample_rate as f32, &left, &right) {
-                Some(value) if value.is_finite() => (Some(value), None),
-                Some(_) => (None, Some(NOTE_SILENT_MASTER)),
-                None => (None, Some(NOTE_UNVERIFIED_SAMPLE_RATE)),
-            }
-        };
+        let (measured_lufs, scale_invariant_integrated_lufs, measurement_note) =
+            if channels != MASTER_CHANNELS {
+                (None, None, Some(NOTE_UNVERIFIED_SAMPLE_RATE))
+            } else {
+                match GatedLoudness::integrated_interleaved_stereo_readings_at(
+                    sample_rate as f32,
+                    samples,
+                ) {
+                    Some(readings) if readings.integrated_lufs.is_finite() => {
+                        let scale = readings
+                            .scale_invariant_integrated_lufs
+                            .is_finite()
+                            .then_some(readings.scale_invariant_integrated_lufs);
+                        (Some(readings.integrated_lufs), scale, None)
+                    }
+                    Some(_) => (None, None, Some(NOTE_SILENT_MASTER)),
+                    None => (None, None, Some(NOTE_UNVERIFIED_SAMPLE_RATE)),
+                }
+            };
         let (delta_lu, verdict) = match (target, measured_lufs) {
             (None, _) => (None, VERDICT_NO_TARGET),
             (Some(_), None) => (None, VERDICT_UNMEASURABLE),
@@ -683,6 +689,7 @@ impl LoudnessTarget {
             target_lufs: target,
             tolerance_lu: TARGET_TOLERANCE_LU,
             measured_lufs,
+            scale_invariant_integrated_lufs,
             delta_lu,
             verdict,
             measurement_note,
@@ -705,6 +712,7 @@ impl LoudnessTarget {
                 target_lufs: Some(target),
                 tolerance_lu: TARGET_TOLERANCE_LU,
                 measured_lufs: None,
+                scale_invariant_integrated_lufs: None,
                 delta_lu: None,
                 verdict: VERDICT_UNMEASURABLE,
                 measurement_note: Some(NOTE_UNVERIFIED_SAMPLE_RATE),
@@ -729,6 +737,7 @@ impl LoudnessTarget {
             target_lufs: Some(target),
             tolerance_lu: TARGET_TOLERANCE_LU,
             measured_lufs: after,
+            scale_invariant_integrated_lufs: None,
             delta_lu: None,
             verdict: VERDICT_UNMEASURABLE,
             measurement_note: None,
