@@ -214,7 +214,6 @@ docs/ledger/dsp-level-notes.md crates/yeban-dsp/src/meter.rs:2077
 docs/ledger/dsp-level-notes.md loudness.rs:1621
 
 # docs/ledger/engine-meters-notes.md
-docs/ledger/engine-meters-notes.md crates/yeban-render/src/mastering.rs:1029-1037
 docs/ledger/engine-meters-notes.md meter.rs:132-137
 docs/ledger/engine-meters-notes.md meter.rs:766-775
 
@@ -225,7 +224,6 @@ docs/ledger/engine-mirror-race-notes.md snapshot.rs:4342
 # docs/ledger/engine-mix-notes.md
 docs/ledger/engine-mix-notes.md crates/yeban-app/tests/live_ui_mcp.rs:1980
 docs/ledger/engine-mix-notes.md crates/yeban-app/tests/live_ui_mcp.rs:892
-docs/ledger/engine-mix-notes.md limiter.rs:891
 docs/ledger/engine-mix-notes.md live_ui_mcp.rs:892
 
 # docs/ledger/engine-rt-notes.md
@@ -602,7 +600,6 @@ docs/ledger/phase-status.md local_config.rs:812-815
 docs/ledger/phase-status.md local_config.rs:817
 docs/ledger/phase-status.md lock_advisory.rs:910
 docs/ledger/phase-status.md logic.rs:9546
-docs/ledger/phase-status.md mastering.rs:1106
 docs/ledger/phase-status.md math.rs:550
 docs/ledger/phase-status.md mcp-tools.schema.json:490
 docs/ledger/phase-status.md mcp-tools.schema.json:692
@@ -645,8 +642,6 @@ docs/ledger/phase-status.md modulation.rs:518-520
 docs/ledger/phase-status.md modulation.rs:636
 docs/ledger/phase-status.md modulation.rs:972
 docs/ledger/phase-status.md new_project_registration.rs:122
-docs/ledger/phase-status.md notes.rs:13098
-docs/ledger/phase-status.md notes.rs:14747
 docs/ledger/phase-status.md op_reachability.rs:136-153
 docs/ledger/phase-status.md ops.rs:11131
 docs/ledger/phase-status.md oscillator.rs:758
@@ -818,7 +813,6 @@ docs/ledger/phase-status.md yeban-render/tests/quantifier_lower_bounds.rs:1443
 docs/ledger/phase-status.md yeban-ui-mcp/src/samples.rs:795
 
 # docs/ledger/project-serialization-doc-audit-notes.md
-docs/ledger/project-serialization-doc-audit-notes.md notes.rs:15423
 
 # docs/ledger/propose-section-notes.md
 docs/ledger/propose-section-notes.md src/domain/section.rs:107
@@ -865,7 +859,6 @@ docs/ledger/sfz-support-census.md modulation.rs:680
 docs/ledger/theory-core-notes.md chord.rs:639
 docs/ledger/theory-core-notes.md chord.rs:666
 docs/ledger/theory-core-notes.md chord.rs:742
-docs/ledger/theory-core-notes.md crates/yeban-theory/src/lib.rs:102
 docs/ledger/theory-core-notes.md crates/yeban-theory/src/lib.rs:155
 
 # docs/ledger/theory-wiring-notes.md
@@ -876,7 +869,6 @@ docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3049
 
 # docs/ledger/track-tune-notes.md
 docs/ledger/track-tune-notes.md domain/notes.rs:15991
-docs/ledger/track-tune-notes.md notes.rs:11708
 
 # docs/ledger/transport-engine-notes.md
 docs/ledger/transport-engine-notes.md crates/yeban-engine/src/synth.rs:4325
