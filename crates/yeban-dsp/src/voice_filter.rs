@@ -618,7 +618,8 @@ impl VoiceFilter {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThreeBandEq {
     sections: [Section; 3],
-    active: u8,
+    /// 三位激活掩码：`bit 0` = Band 1、`bit 1` = Band 2、`bit 2` = Band 3。
+    active_mask: u8,
     configured: bool,
 }
 
@@ -626,7 +627,7 @@ impl ThreeBandEq {
     /// 直通 EQ：`process` 原样返回输入，一个递推都不跑。
     pub const BYPASSED: ThreeBandEq = ThreeBandEq {
         sections: [Section::IDENTITY; 3],
-        active: 0,
+        active_mask: 0,
         configured: false,
     };
 
@@ -638,7 +639,7 @@ impl ThreeBandEq {
             (self.sections[1].v1, self.sections[1].v2),
             (self.sections[2].v1, self.sections[2].v2),
         ];
-        let mut active = 0u8;
+        let mut active_mask = 0u8;
         for (index, band) in bands.into_iter().enumerate() {
             let section = &mut self.sections[index];
             if band.active && band.gain_db != 0.0 && band.freq_hz.is_finite() {
@@ -657,7 +658,7 @@ impl ThreeBandEq {
                         section.high_shelf(sample_rate, freq, band.gain_db);
                     }
                 }
-                active += 1;
+                active_mask |= 1u8 << index;
             } else {
                 *section = Section::IDENTITY;
             }
@@ -674,7 +675,7 @@ impl ThreeBandEq {
                 };
             }
         }
-        self.active = active;
+        self.active_mask = active_mask;
         self.configured = true;
     }
 
@@ -683,29 +684,30 @@ impl ThreeBandEq {
         *self = ThreeBandEq::BYPASSED;
     }
 
-    /// 三段 EQ 是否处于完全直通状态（`active == 0`）。
+    /// 三段 EQ 是否处于完全直通状态（`active_mask == 0`）。
     #[inline]
     #[must_use]
     pub const fn is_bypassed(&self) -> bool {
-        self.active == 0
+        self.active_mask == 0
     }
 
     /// 逐样本处理单声道输入；直通时**原样返回**。
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
-        match self.active {
-            0 => x,
-            1 => self.sections[0].process(x),
-            2 => {
-                let y = self.sections[0].process(x);
-                self.sections[1].process(y)
-            }
-            _ => {
-                let y = self.sections[0].process(x);
-                let y = self.sections[1].process(y);
-                self.sections[2].process(y)
-            }
+        if self.active_mask == 0 {
+            return x;
         }
+        let mut y = x;
+        if (self.active_mask & 1) != 0 {
+            y = self.sections[0].process(y);
+        }
+        if (self.active_mask & 2) != 0 {
+            y = self.sections[1].process(y);
+        }
+        if (self.active_mask & 4) != 0 {
+            y = self.sections[2].process(y);
+        }
+        y
     }
 }
 
@@ -741,4 +743,89 @@ fn bandwidth_q(bw_octaves: f32) -> f32 {
     let bw = bw_octaves.clamp(0.001, 4.0);
     let two_pow = libm::exp2f(bw);
     (libm::sqrtf(two_pow) / (two_pow - 1.0)).clamp(MIN_Q, 1000.0)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn measure_sine_gain_db(eq: &mut ThreeBandEq, freq_hz: f32, sr: f32) -> f32 {
+        let n = 4096usize;
+        let mut dry_sq = 0.0f64;
+        let mut wet_sq = 0.0f64;
+        for i in 0..n {
+            let x = libm::sinf(TAU * freq_hz * (i as f32) / sr) * 0.25;
+            let y = eq.process(x);
+            if i >= n / 2 {
+                dry_sq += f64::from(x) * f64::from(x);
+                wet_sq += f64::from(y) * f64::from(y);
+            }
+        }
+        (10.0 * libm::log10(wet_sq / dry_sq.max(1e-18))) as f32
+    }
+
+    /// Regression test: enabling Band 2 or Band 3 while Band 1 is inactive must
+    /// still run the enabled section(s) rather than skipping them by active count.
+    #[test]
+    fn three_band_eq_sparse_active_bands_process_correctly() {
+        let sr = 48_000.0;
+        let off = ThreeBandEqBand {
+            kind: ThreeBandEqKind::Peak,
+            freq_hz: 1000.0,
+            bw_octaves: 1.0,
+            gain_db: 0.0,
+            active: false,
+        };
+        let band2_peak = ThreeBandEqBand {
+            kind: ThreeBandEqKind::Peak,
+            freq_hz: 1000.0,
+            bw_octaves: 1.0,
+            gain_db: 6.0,
+            active: true,
+        };
+        let band3_shelf = ThreeBandEqBand {
+            kind: ThreeBandEqKind::HighShelf,
+            freq_hz: 3000.0,
+            bw_octaves: 1.0,
+            gain_db: 9.0,
+            active: true,
+        };
+
+        // Band 3 only
+        let mut eq3 = ThreeBandEq::BYPASSED;
+        eq3.configure([off, off, band3_shelf], sr);
+        assert!(!eq3.is_bypassed());
+        let g3 = measure_sine_gain_db(&mut eq3, 8000.0, sr);
+        assert!(
+            g3 > 7.5 && g3 < 10.0,
+            "Band 3 only (+9 dB high shelf @ 3 kHz) should boost 8 kHz by ~9 dB, got {g3:.2} dB"
+        );
+
+        // Band 2 only
+        let mut eq2 = ThreeBandEq::BYPASSED;
+        eq2.configure([off, band2_peak, off], sr);
+        let g2 = measure_sine_gain_db(&mut eq2, 1000.0, sr);
+        assert!(
+            g2 > 5.0 && g2 < 7.0,
+            "Band 2 only (+6 dB peak @ 1 kHz) should boost 1 kHz by ~6 dB, got {g2:.2} dB"
+        );
+
+        // Band 1 + Band 3 (Band 2 inactive)
+        let band1_low = ThreeBandEqBand {
+            kind: ThreeBandEqKind::LowShelf,
+            freq_hz: 200.0,
+            bw_octaves: 1.0,
+            gain_db: -6.0,
+            active: true,
+        };
+        let mut eq13 = ThreeBandEq::BYPASSED;
+        eq13.configure([band1_low, off, band3_shelf], sr);
+        let g_low = measure_sine_gain_db(&mut eq13, 80.0, sr);
+        eq13.reset();
+        eq13.configure([band1_low, off, band3_shelf], sr);
+        let g_high = measure_sine_gain_db(&mut eq13, 8000.0, sr);
+        assert!(g_low < -4.0, "Band 1 low shelf cut should attenuate 80 Hz, got {g_low:.2} dB");
+        assert!(g_high > 7.5, "Band 3 high shelf boost should still apply when Band 2 is off, got {g_high:.2} dB");
+    }
 }
