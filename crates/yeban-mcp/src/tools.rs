@@ -1433,7 +1433,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "ops",
                 true,
-                "操作列表 (NoteOp 数组): 逐 `kind` 的形状、必填键与封闭性见本参数 `items` 的 `oneOf` 分支; `insertDevice` 的效果器参数名/单位/值域见该分支的 `device.params.items`。封闭形态上多余的键一律 `INVALID_PARAMETER_RANGE` (⛔ 静默丢弃)。顶层 `clipId` 只在读它的形态上必需 (见 `clipId` 参数)。批量加音: `addChord` 一次写一个和弦 (`notes` 各音共享起点，起点不齐 ⇒ `chordStartTickMismatch`，`data.opIndex` 点名第几组)，`addNotes` 一次写一批音符 (各音起点独立); 两者都展开成 per-note 的 `add`，折算 tick 在回执 `data.addedNotes` 回显。最小示例: `[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]` ⭐ 身份口径：`sceneId` 仍由调用方给出；`clipId`（`create:true` 省略时）与 `deviceId`（`insertDevice` 省略时）可由服务端派生，派生值分别经 `willCreate.clipPoolEntries[].id` 与 `insertedDeviceIds` 回传。",
+                "操作列表 (NoteOp 数组): 逐 `kind` 的形状、必填键与封闭性见本参数 `items` 的 `oneOf` 分支; `insertDevice` 的效果器参数名/单位/值域见该分支的 `device.params.items`。封闭形态上多余的键一律 `INVALID_PARAMETER_RANGE` (⛔ 静默丢弃)。顶层 `clipId` 只在读它的形态上必需 (见 `clipId` 参数)。批量加音: `addChord` 一次写一个和弦 (`notes` 各音共享起点，起点不齐 ⇒ `chordStartTickMismatch`，`data.opIndex` 点名第几组)，`addNotes` 一次写一批音符 (各音起点独立); 两者都展开成 per-note 的 `add`，折算 tick 在回执 `data.addedNotes` 回显。最小示例: `[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]` ⭐ 身份口径：`sceneId` 仍由调用方给出；`clipId`（`create:true` 省略时）与 `deviceId`（`insertDevice` 省略时）可由服务端派生，派生值分别经 `willCreate.clipPoolEntries[].id` 与 `insertedDeviceIds` 回传。⭐ 批量上限（T-FIX-2020312）：传输层单请求上限 1048576 字节（1 MiB，stdio 单行 / HTTP 请求体），整条序列化请求须在其内，超限整批拒绝、无部分施加。安全分块：每调用 ≤4096 条普通 move/add 类 op、请求行控制在 ~512KiB 内，载荷大的 op（长文本/大 params）再减小；分块即多次调用，每块各自建提案/提交，autoMerge 时逐块合并。",
                 crate::op_schema::ops_items,
             ),
             param(
@@ -5107,6 +5107,31 @@ mod tests {
             "edit_notes final description {} chars over 1024",
             description.chars().count()
         );
+    }
+
+    /// T-FIX-2020312：`yeban_edit_notes.ops` 描述须披露传输层 1 MiB
+    /// 单请求上限与安全分块条数（修前 schema 无任何披露，超限才知）。
+    #[test]
+    fn edit_notes_ops_doc_discloses_request_cap_2020312() {
+        let spec = TOOLS
+            .iter()
+            .find(|spec| spec.name == "yeban_edit_notes")
+            .expect("yeban_edit_notes registered");
+        let ops = spec
+            .params
+            .iter()
+            .find(|param| param.name == "ops")
+            .expect("ops param registered");
+        for needle in ["1048576", "1 MiB", "4096", "512KiB", "无部分施加"] {
+            assert!(
+                ops.doc.contains(needle),
+                "ops doc must disclose {needle}: {}",
+                ops.doc
+            );
+        }
+        // 披露值须与传输层常量一致，不得手抄漂移。
+        assert_eq!(crate::transport::stdio::MAX_LINE_BYTES, 1_048_576);
+        assert_eq!(crate::transport::stdio::SUGGESTED_MAX_OPS_PER_CHUNK, 4096);
     }
 
     /// T-FIX-2016915：`yeban_list_proposals.kind` 说明里逐字列出的合法值
