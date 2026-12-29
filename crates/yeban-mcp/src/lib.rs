@@ -1,6 +1,8 @@
 //! # yeban-mcp — 领域 MCP / Intent API v2
 
 #![deny(unsafe_code)]
+// op_schema 的 json! 枚举随 op 种类增长（deleteRange 后）超过默认递归限。
+#![recursion_limit = "256"]
 
 /// `Option` 为 `None` 时从当前函数返回（可带返回值）；`Some(v)` 时解包为 `v`。
 #[macro_export]

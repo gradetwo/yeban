@@ -455,6 +455,12 @@ pub const TRACK_FLAG_TRACK_FIELD: &str = "trackId";
 /// 音轨开关形态允许出现的**基础**键（判别键 + 规范新值键 + 可选的目标音轨键）。
 pub const TRACK_FLAG_FIELDS: [&str; 3] = ["kind", TRACK_FLAG_VALUE_FIELD, TRACK_FLAG_TRACK_FIELD];
 
+/// `ops[].kind` 的**多轨区间删除关缝**形态名（ripple delete，T-FIX-2020343）。
+pub const DELETE_RANGE_KIND: &str = "deleteRange";
+
+/// `deleteRange` 允许出现的全部键。
+pub const DELETE_RANGE_FIELDS: [&str; 4] = ["kind", "startTick", "endTick", "trackIds"];
+
 /// `ops[].kind` 的**全集**（规范顺序：四个音符 / 池级 / 音轨级 / 设备级 / 摆放形态在前，
 pub const OP_KINDS: &[&str] = &[
     "add",
@@ -526,6 +532,7 @@ pub const OP_KINDS: &[&str] = &[
     INSERT_TIME_KIND,
     REMOVE_SCENE_KIND,
     SET_SCENE_KIND,
+    DELETE_RANGE_KIND,
 ];
 
 /// 错误载荷里 `supportedKinds` 的示例条数上限（完整清单走 tools/list 的
@@ -3759,6 +3766,17 @@ pub enum NoteOp {
         /// 移动后的槽位下标（必须 `<` 设备链长度）。
         to_slot: usize,
     },
+    /// **多轨区间删除关缝**（ripple delete，T-FIX-2020343）：删除 `[start_tick, end_tick)`
+    /// 内的摆放/自动化点，切分跨界摆放，后续摆放及 `sections`/自动化点前移关缝；
+    /// `track_ids: None` = 全部音轨；整批编译为一次原子 `Op::Batch`（单步历史）。
+    DeleteRange {
+        /// 删除区间起点（含，tick）。
+        start_tick: u64,
+        /// 删除区间终点（不含，tick，必须 > `start_tick`）。
+        end_tick: u64,
+        /// 目标音轨集合；`None` = 全部音轨。
+        track_ids: Option<Vec<EntityId>>,
+    },
 }
 
 impl NoteOp {
@@ -3838,6 +3856,7 @@ impl NoteOp {
             Self::InsertDevice { .. } => INSERT_DEVICE_KIND,
             Self::RemoveDevice { .. } => REMOVE_DEVICE_KIND,
             Self::MoveDevice { .. } => MOVE_DEVICE_KIND,
+            Self::DeleteRange { .. } => DELETE_RANGE_KIND,
         }
     }
 
@@ -3918,6 +3937,7 @@ impl NoteOp {
                     | Self::SetClipGain { .. }
                     | Self::SetClipAudioExtras { .. }
                     | Self::SetClipPlacementCue { .. }
+                    | Self::DeleteRange { .. }
             )
     }
 
@@ -6089,6 +6109,58 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 value,
                 delta: false,
                 track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
+            })
+        }
+        DELETE_RANGE_KIND => {
+            reject_unknown_keys(
+                object,
+                &DELETE_RANGE_FIELDS,
+                DELETE_RANGE_KIND,
+                "unknownDeleteRangeField",
+            )?;
+            let start_tick = read_required_u64(object, "startTick")?;
+            let end_tick = read_required_u64(object, "endTick")?;
+            let track_ids = match object.get("trackIds") {
+                None | Some(Value::Null) => None,
+                Some(Value::Array(items)) => {
+                    if items.is_empty() {
+                        return Err(fault_json!(invalid_param,
+                            "`deleteRange.trackIds` 不得为空数组；要处理全部轨请省略 trackIds 或传 null",
+                            "field": "trackIds",
+                            "reason": "emptyTrackIds",
+                            "hint": "省略 trackIds 或传 null 表示全部轨；只处理部分轨时至少给一条音轨 ULID"));
+                    }
+                    let mut ids = Vec::with_capacity(items.len());
+                    for (position, item) in items.iter().enumerate() {
+                        let Some(text) = item.as_str() else {
+                            return Err(fault_json!(invalid_param,
+                                format!("`deleteRange.trackIds[{position}]` 必须是 26 字符 ULID 字符串，实际收到 {item}"),
+                                "field": format!("trackIds[{position}]"),
+                                "reason": "invalidTrackId",
+                                "received": item));
+                        };
+                        let id = EntityId::from_str(text).map_err(|error| fault_json!(invalid_param,
+                            format!("`deleteRange.trackIds[{position}]` 不是合法 ULID: {error}"),
+                            "field": format!("trackIds[{position}]"),
+                            "reason": "invalidTrackId",
+                            "received": text,
+                            "hint": "音轨身份由 `yeban_query_project` 的 `tracks` 报出（26 字符 ULID）"))?;
+                        ids.push(id);
+                    }
+                    Some(ids)
+                }
+                Some(other) => {
+                    return Err(fault_json!(invalid_param,
+                        format!("`deleteRange.trackIds` 必须是音轨 ULID 字符串数组或 null，实际收到 {other}"),
+                        "field": "trackIds",
+                        "reason": "trackIdsMustBeArray",
+                        "hint": "省略 trackIds 或传 null 表示全部轨；只处理部分轨时给字符串数组"));
+                }
+            };
+            Ok(NoteOp::DeleteRange {
+                start_tick,
+                end_tick,
+                track_ids,
             })
         }
         other => Err(unknown_kind_fault(other)),
@@ -9524,6 +9596,19 @@ pub fn compile_with_param_echoes_and_deleted(
 /// 带参数回显与预模拟工程副本的编译结果（避免重复整库深拷贝与重放）。
 pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>);
 
+/// 波纹移位后的段落写回 op（`insertTime` 与 `deleteRange` 共用）：
+/// 只改起止 tick，其余字段（名/色等）原样保留。
+fn shifted_section_op(section: &SectionV3, start_tick: u64, end_tick: u64) -> Op {
+    let mut new_section = section.clone();
+    new_section.start_tick = start_tick;
+    new_section.end_tick = end_tick;
+    Op::SetSection {
+        section_id: section.id,
+        old_section: Some(section.clone()),
+        new_section,
+    }
+}
+
 /// 编译 `NoteOp` 并同时返回中间模拟后的工程副本（供调用方复用以省去重复深拷贝与重放），
 /// 且仅在 `NoteNotFound` 错误分支按需查询活跃历史删除集。
 pub(crate) fn compile_with_param_echoes_and_sim(
@@ -9616,6 +9701,318 @@ fn require_track<'a>(
                 "reason": reason,
                 "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",)
     })
+}
+
+/// 编译 `deleteRange`：把多轨区间删除关缝展开为一次原子 `Op::Batch` 的模型操作。
+///
+/// 语义（`[start_tick, end_tick)`，`delta = end - start`）：
+/// - 轨集合缺省 = `project.tracks` 全部轨；显式 `trackIds` 逐条校验存在且不得重复；
+/// - 摆放：完全在区间前不动；跨越左边界保留左段并裁短；起点在区间内且越过右边界
+///   平移到 `start_tick` 并按 `end_tick` 后剩余长度裁短（音频推进 `source_start_samples`）；
+///   跨越整个区间拆成左段（保留原摆放身份）+ 右段（确定性新身份，起点 `start_tick`）；
+///   完全在区间内删除；起点 ≥ `end_tick` 的后续摆放前移 `delta` 关缝；
+/// - 自动化：所选轨的每个泳道删除区间内点，`tick >= end_tick` 的点前移 `delta`；
+/// - `sections`：删除区间内段落/裁短跨边界段落/后续段落前移 `delta`。
+fn compile_delete_range(
+    project: &YebanProjectV1,
+    start_tick: u64,
+    end_tick: u64,
+    track_ids: Option<&[EntityId]>,
+) -> Result<Vec<Op>, Fault> {
+    use yeban_model::project::MAX_TIMELINE_TICK;
+
+    if start_tick > MAX_TIMELINE_TICK {
+        return Err(fault_json!(out_of_range,
+            format!("`deleteRange.startTick` 越界: {start_tick} > {MAX_TIMELINE_TICK}（工程时间轴上限）"),
+            "field": "startTick",
+            "reason": "deleteRangeTickOutOfRange",
+            "value": start_tick,
+            "max": MAX_TIMELINE_TICK,
+            "hint": format!("tick 须在 0..={MAX_TIMELINE_TICK} 内（960 PPQ）；检查 startTick 后重试，本次未修改工程")));
+    }
+    if end_tick > MAX_TIMELINE_TICK {
+        return Err(fault_json!(out_of_range,
+            format!("`deleteRange.endTick` 越界: {end_tick} > {MAX_TIMELINE_TICK}（工程时间轴上限）"),
+            "field": "endTick",
+            "reason": "deleteRangeTickOutOfRange",
+            "value": end_tick,
+            "max": MAX_TIMELINE_TICK,
+            "hint": format!("tick 须在 0..={MAX_TIMELINE_TICK} 内（960 PPQ）；检查 endTick 后重试，本次未修改工程")));
+    }
+    if start_tick == end_tick {
+        return Err(fault_json!(invalid_param,
+            format!("`deleteRange` 区间为空: startTick={start_tick}, endTick={end_tick}；必须 startTick < endTick"),
+            "field": "endTick",
+            "reason": "emptyDeleteRange",
+            "startTick": start_tick,
+            "endTick": end_tick,
+            "hint": "把 endTick 设为大于 startTick 的 tick 值后重试（例如删除 1 小节 = +3840 tick @960 PPQ）；本次未修改工程"));
+    }
+    if start_tick > end_tick {
+        return Err(fault_json!(invalid_param,
+            format!("`deleteRange` 区间反向: startTick={start_tick} > endTick={end_tick}；必须 startTick < endTick"),
+            "field": "endTick",
+            "reason": "invertedDeleteRange",
+            "startTick": start_tick,
+            "endTick": end_tick,
+            "hint": "交换 startTick/endTick 或修正为 startTick < endTick 后重试；本次未修改工程"));
+    }
+    let delta = end_tick - start_tick;
+    // 共用 insertTime 的波纹平移 helper（负 delta、带越界响亮拒绝），
+    // 不再裸减法。delta <= MAX_TIMELINE_TICK，i64 转换不溢出。
+    let shift = |tick: u64, field: &str| {
+        ripple_shift_tick(DELETE_RANGE_KIND, tick, -(delta as i64), field, start_tick)
+    };
+    let selected: Vec<EntityId> = match track_ids {
+        None => project.tracks.keys().copied().collect(),
+        Some(ids) => {
+            let mut seen = BTreeSet::new();
+            for id in ids {
+                if !seen.insert(*id) {
+                    return Err(fault_json!(invalid_param,
+                        format!("`deleteRange.trackIds` 含重复音轨 id: {id}"),
+                        "field": "trackIds",
+                        "reason": "duplicateTrackId",
+                        "trackId": id.to_canonical_string(),
+                        "hint": "去掉重复的 trackId 后重试；本次未修改工程"));
+                }
+            }
+            let unknown: Vec<String> = ids
+                .iter()
+                .filter(|id| !project.tracks.contains_key(id))
+                .map(EntityId::to_canonical_string)
+                .collect();
+            if !unknown.is_empty() {
+                let known: Vec<String> = project
+                    .tracks
+                    .keys()
+                    .map(EntityId::to_canonical_string)
+                    .collect();
+                return Err(fault_json!(entity_not_found,
+                    format!("`deleteRange.trackIds` 含未知音轨 id: {}", unknown.join(", ")),
+                    "reason": "unknownTrackId",
+                    "unknownTrackIds": unknown,
+                    "knownTrackIds": known,
+                    "hint": "音轨身份由 `yeban_query_project` 的 `tracks` 报出；删除未知 id 或改用实际轨 id 后重试，本次未修改工程"));
+            }
+            ids.to_vec()
+        }
+    };
+
+    let mut ops: Vec<Op> = Vec::new();
+    let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
+    let fresh_split_id =
+        |used_ids: &mut Option<std::collections::HashSet<EntityId>>, seed: &str| -> EntityId {
+            let ids = used_ids.get_or_insert_with(|| collect_all_entity_ids(project));
+            let mut salt = 0_u64;
+            loop {
+                let candidate = deterministic_id(&format!("delete-range:{seed}:{salt}"));
+                if ids.insert(candidate) {
+                    return candidate;
+                }
+                salt = salt.saturating_add(1);
+            }
+        };
+    let per_tick = yeban_model::time_math::samples_per_tick(
+        project.bpm,
+        yeban_model::PPQ,
+        project.sample_rate().hz(),
+    );
+    let frames_between = |from_tick: u64, to_tick: u64| -> u64 {
+        yeban_model::time_math::tick_to_sample(to_tick, per_tick)
+            .unwrap_or(0)
+            .saturating_sub(
+                yeban_model::time_math::tick_to_sample(from_tick, per_tick).unwrap_or(0),
+            )
+    };
+
+    for track_id in &selected {
+        let track = project
+            .track(track_id)
+            .map_err(|error| from_model("音轨查找", &error))?;
+        let placements: Vec<ClipPlacement> = track.clips.values().copied().collect();
+        for placement in placements {
+            let p_start = placement.start_tick;
+            let p_end = p_start.saturating_add(placement.duration_ticks);
+            if p_end <= start_tick {
+                continue;
+            }
+            if p_start >= end_tick {
+                let new_start = shift(p_start, "placement.startTick")?;
+                ops.push(Op::MoveClipPlacement {
+                    track_id: *track_id,
+                    placement_id: placement.id,
+                    old_start_tick: p_start,
+                    new_start_tick: new_start,
+                });
+                continue;
+            }
+            if project.take_groups.contains_key(&placement.id) {
+                return Err(fault_json!(invalid_param,
+                    format!("摆放 {} 带多 take 组且与删除区间相交，deleteRange 暂不支持切分 take 组；整批已原子拒绝，工程未修改", placement.id),
+                    "field": "trackIds",
+                    "reason": "takeGroupBlocksDeleteRange",
+                    "trackId": track_id.to_canonical_string(),
+                    "placementId": placement.id.to_canonical_string(),
+                    "hint": "先拆组/取消 take 组，或改用不带 take 组的普通摆放后再调用 deleteRange；本次未修改工程"));
+            }
+            let is_audio = project
+                .clip_pool
+                .get(&placement.clip_id)
+                .is_some_and(|entry| matches!(entry.content, ClipContent::Audio { .. }));
+            if p_start >= start_tick && p_end <= end_tick {
+                ops.push(Op::RemoveClipPlacement {
+                    track_id: *track_id,
+                    placement_id: placement.id,
+                    previous_placement: placement,
+                });
+            } else if p_start < start_tick && p_end <= end_tick {
+                let new_duration = start_tick - p_start;
+                ops.push(Op::SetClipPlacementDuration {
+                    track_id: *track_id,
+                    placement_id: placement.id,
+                    old_duration_ticks: placement.duration_ticks,
+                    new_duration_ticks: new_duration,
+                });
+            } else if p_start >= start_tick && p_end > end_tick {
+                let new_duration = p_end - end_tick;
+                ops.push(Op::MoveClipPlacement {
+                    track_id: *track_id,
+                    placement_id: placement.id,
+                    old_start_tick: p_start,
+                    new_start_tick: start_tick,
+                });
+                ops.push(Op::SetClipPlacementDuration {
+                    track_id: *track_id,
+                    placement_id: placement.id,
+                    old_duration_ticks: placement.duration_ticks,
+                    new_duration_ticks: new_duration,
+                });
+                if is_audio {
+                    let old_source = placement.source_start_samples;
+                    let new_source = old_source
+                        .unwrap_or(0)
+                        .saturating_add(frames_between(p_start, end_tick));
+                    if Some(new_source) != old_source {
+                        ops.push(Op::SetClipPlacementSourceStart {
+                            track_id: *track_id,
+                            placement_id: placement.id,
+                            old_source_start_samples: old_source,
+                            new_source_start_samples: Some(new_source),
+                        });
+                    }
+                }
+            } else {
+                // p_start < start_tick && p_end > end_tick: spans both boundaries.
+                let left_duration = start_tick - p_start;
+                let right_duration = p_end - end_tick;
+                ops.push(Op::SetClipPlacementDuration {
+                    track_id: *track_id,
+                    placement_id: placement.id,
+                    old_duration_ticks: placement.duration_ticks,
+                    new_duration_ticks: left_duration,
+                });
+                let mut right = placement;
+                right.id = fresh_split_id(
+                    &mut used_ids,
+                    &format!(
+                        "{}:{}:{}:{}",
+                        track_id.to_canonical_string(),
+                        placement.id.to_canonical_string(),
+                        start_tick,
+                        end_tick
+                    ),
+                );
+                right.start_tick = start_tick;
+                right.duration_ticks = right_duration;
+                if is_audio {
+                    right.source_start_samples = Some(
+                        right
+                            .source_start_samples
+                            .unwrap_or(0)
+                            .saturating_add(frames_between(p_start, end_tick)),
+                    );
+                }
+                ops.push(Op::AddClipPlacement {
+                    track_id: *track_id,
+                    placement: right,
+                });
+            }
+        }
+        for lane in track.automation_lanes.values() {
+            let mut changed = false;
+            let mut points = BTreeMap::new();
+            for (point_id, point) in &lane.points {
+                let mut shifted = *point;
+                if shifted.tick >= start_tick && shifted.tick < end_tick {
+                    changed = true;
+                    continue;
+                }
+                if shifted.tick >= end_tick {
+                    shifted.tick = shift(shifted.tick, "automation.tick")?;
+                    changed = true;
+                }
+                points.insert(*point_id, shifted);
+            }
+            if !changed {
+                continue;
+            }
+            let mut updated = lane.clone();
+            updated.points = points;
+            if updated.is_implicit() {
+                if !lane.is_implicit() {
+                    ops.push(Op::RemoveAutomationLane {
+                        target: lane.target,
+                        previous_lane: lane.clone(),
+                    });
+                }
+            } else {
+                ops.push(Op::SetAutomationLane {
+                    target: lane.target,
+                    old_lane: Some(lane.clone()),
+                    new_lane: updated,
+                });
+            }
+        }
+    }
+
+    for section in project.sections.values() {
+        let s_start = section.start_tick;
+        let s_end = section.end_tick;
+        if s_end <= start_tick {
+            continue;
+        }
+        if s_start >= end_tick {
+            ops.push(shifted_section_op(
+                section,
+                shift(s_start, "section.startTick")?,
+                shift(s_end, "section.endTick")?,
+            ));
+            continue;
+        }
+        if s_start >= start_tick && s_end <= end_tick {
+            ops.push(Op::RemoveSection {
+                section_id: section.id,
+                previous_section: section.clone(),
+            });
+            continue;
+        }
+        let (new_start, new_end) = if s_start < start_tick {
+            (
+                s_start,
+                if s_end <= end_tick {
+                    start_tick
+                } else {
+                    shift(s_end, "section.endTick")?
+                },
+            )
+        } else {
+            // s_start >= start_tick && s_start < end_tick && s_end > end_tick.
+            (start_tick, shift(s_end, "section.endTick")?)
+        };
+        ops.push(shifted_section_op(section, new_start, new_end));
+    }
+    Ok(ops)
 }
 
 /// Compile one `setParam` op against the simulated project state.
@@ -9818,12 +10215,19 @@ fn batch_failures_fault(mut failures: Vec<(usize, Fault)>) -> Fault {
 }
 
 /// 波纹平移一个 tick：结果必须落在模型时间轴 `0..=MAX_TIMELINE_TICK` 内。
-fn ripple_shift_tick(tick: u64, delta: i64, field: &str, at_tick: u64) -> Result<u64, Fault> {
+/// `insertTime` 与 `deleteRange` 共用（后者 delta 为负、at_tick 为区间起点）。
+fn ripple_shift_tick(
+    op_name: &str,
+    tick: u64,
+    delta: i64,
+    field: &str,
+    at_tick: u64,
+) -> Result<u64, Fault> {
     let shifted = i128::from(tick) + i128::from(delta);
     let max = i128::from(yeban_model::project::MAX_TIMELINE_TICK);
     if shifted < 0 || shifted > max {
         return Err(fault_json!(out_of_range, format!(
-                "`insertTime` 平移越界：{field} {tick} + ({delta}) = {shifted}，允许范围 0..={max}（atTick={at_tick}）；整批已原子拒绝，未改任何状态"
+                "`{op_name}` 平移越界：{field} {tick} + ({delta}) = {shifted}，允许范围 0..={max}（atTick={at_tick}）；整批已原子拒绝，未改任何状态"
             ), "reason": "rippleTickOutOfRange",
             "field": field,
             "tick": tick,
@@ -9916,13 +10320,19 @@ fn compile_insert_time_ops(
                 })?;
             if placement.start_tick >= at_tick {
                 let new_start = ripple_shift_tick(
+                    INSERT_TIME_KIND,
                     placement.start_tick,
                     delta_ticks,
                     "placement.startTick",
                     at_tick,
                 )?;
-                let new_end =
-                    ripple_shift_tick(old_end, delta_ticks, "placement.endTick", at_tick)?;
+                let new_end = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    old_end,
+                    delta_ticks,
+                    "placement.endTick",
+                    at_tick,
+                )?;
                 spans.push(PlacementSpan {
                     id: placement.id,
                     start: new_start,
@@ -9977,7 +10387,6 @@ fn compile_insert_time_ops(
     //    时值归零或与其它段交叉重叠时响亮拒绝。
     struct SectionUpdate {
         old: SectionV3,
-        new: SectionV3,
         final_start: u64,
         final_end: u64,
         changed: bool,
@@ -9988,17 +10397,28 @@ fn compile_insert_time_ops(
         let mut changed = false;
         if section.start_tick >= at_tick {
             new_section.start_tick = ripple_shift_tick(
+                INSERT_TIME_KIND,
                 section.start_tick,
                 delta_ticks,
                 "section.startTick",
                 at_tick,
             )?;
-            new_section.end_tick =
-                ripple_shift_tick(section.end_tick, delta_ticks, "section.endTick", at_tick)?;
+            new_section.end_tick = ripple_shift_tick(
+                INSERT_TIME_KIND,
+                section.end_tick,
+                delta_ticks,
+                "section.endTick",
+                at_tick,
+            )?;
             changed = true;
         } else if section.start_tick < at_tick && at_tick < section.end_tick {
-            new_section.end_tick =
-                ripple_shift_tick(section.end_tick, delta_ticks, "section.endTick", at_tick)?;
+            new_section.end_tick = ripple_shift_tick(
+                INSERT_TIME_KIND,
+                section.end_tick,
+                delta_ticks,
+                "section.endTick",
+                at_tick,
+            )?;
             if new_section.end_tick <= new_section.start_tick {
                 return Err(fault_json!(invalid_param, format!(
                         "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让跨界段落 {} [{}, {}) 时值归零或倒置（新终点 {}）；整批已原子拒绝，未改任何状态"
@@ -10028,7 +10448,6 @@ fn compile_insert_time_ops(
             final_start: new_section.start_tick,
             final_end: new_section.end_tick,
             old: section.clone(),
-            new: new_section,
             changed,
         });
     }
@@ -10067,11 +10486,11 @@ fn compile_insert_time_ops(
         changed_sections.sort_by_key(|a| (a.old.start_tick, a.old.id));
     }
     for update in changed_sections {
-        ops.push(Op::SetSection {
-            section_id: update.old.id,
-            old_section: Some(update.old),
-            new_section: update.new,
-        });
+        ops.push(shifted_section_op(
+            &update.old,
+            update.final_start,
+            update.final_end,
+        ));
     }
 
     // 3) automation：每条轨每条泳道内 tick >= at_tick 的点整体平移；
@@ -10082,7 +10501,13 @@ fn compile_insert_time_ops(
             let mut moved: Vec<(AutomationPoint, AutomationPoint)> = Vec::new();
             for point in lane.points.values() {
                 let new_tick = if point.tick >= at_tick {
-                    ripple_shift_tick(point.tick, delta_ticks, "automation.tick", at_tick)?
+                    ripple_shift_tick(
+                        INSERT_TIME_KIND,
+                        point.tick,
+                        delta_ticks,
+                        "automation.tick",
+                        at_tick,
+                    )?
                 } else {
                     point.tick
                 };
@@ -10140,9 +10565,14 @@ pub fn insert_time_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Val
         };
         for section in simulated.sections.values() {
             if section.start_tick < *at_tick && *at_tick < section.end_tick {
-                let new_end =
-                    ripple_shift_tick(section.end_tick, *delta_ticks, "section.endTick", *at_tick)
-                        .unwrap_or(section.end_tick);
+                let new_end = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    section.end_tick,
+                    *delta_ticks,
+                    "section.endTick",
+                    *at_tick,
+                )
+                .unwrap_or(section.end_tick);
                 let action = if *delta_ticks > 0 { "延长" } else { "缩短" };
                 warnings.push(serde_json::json!({
                     "code": "sectionSpanningAtTickExtended",
@@ -10204,6 +10634,29 @@ fn compile_inner_tracked(
     mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
     tracking: &mut CompileTracking,
 ) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
+    if ops
+        .iter()
+        .any(|op| matches!(op, NoteOp::DeleteRange { .. }))
+    {
+        if ops.len() != 1 {
+            return Err(fault_json!(invalid_param,
+                "`deleteRange` 是多轨结构操作，必须作为本次 `ops` 的唯一操作（不得与其它 op 混批）；整批已原子拒绝，工程未修改",
+                "reason": "deleteRangeRequiresSoloOp",
+                "hint": "把 `deleteRange` 单独作为 `ops:[{kind:\"deleteRange\",startTick,endTick,trackIds?}]` 调用；其它编辑另起一次调用"));
+        }
+        if let [
+            NoteOp::DeleteRange {
+                start_tick,
+                end_tick,
+                track_ids,
+            },
+        ] = ops
+        {
+            let compiled =
+                compile_delete_range(project, *start_tick, *end_tick, track_ids.as_deref())?;
+            return Ok((compiled, None));
+        }
+    }
     let self_addressed_only = NoteOp::all_ops_address_their_own_track(ops);
     let reads_clip = NoteOp::envelope_clip_required(ops);
     let pool_only_remove = matches!(ops, [NoteOp::RemoveClip]) && track_id == &EntityId::default();
@@ -10432,7 +10885,8 @@ fn compile_inner_tracked(
             | NoteOp::VelocityShapeClip { .. }
             | NoteOp::ChordStaggerClip { .. }
             | NoteOp::AddChord { .. }
-            | NoteOp::AddNotes { .. } => {
+            | NoteOp::AddNotes { .. }
+            | NoteOp::DeleteRange { .. } => {
                 continue;
             }
             NoteOp::DuplicateClip {

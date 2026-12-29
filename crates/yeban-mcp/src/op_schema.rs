@@ -1122,6 +1122,33 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "deleteRange",
+                "多轨区间删除关缝（ripple delete，T-FIX-2020343）：删除 `[startTick, endTick)` 内的多轨内容并同步关缝——跨界摆放切分为保留段/前移段（音频右段自动推进素材内起点 `source_start_samples`）、区间内摆放删除、起点 ≥ endTick 的后续摆放前移 `endTick-startTick`；`sections` 与所选轨自动化点同步移除/裁短/前移；`trackIds` 缺省或 null = 全部轨；整次调用编译为同一原子批（历史 +1 步）；`deleteRange` 必须单独作为本次 ops 唯一操作；越界/空区间/反向区间/未知或重复轨 id 响亮拒绝、不静默钳位、不部分执行（工程不变）",
+                &["kind", "startTick", "endTick"],
+                json!({
+                    "kind": kind("deleteRange"),
+                    "startTick": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": yeban_model::project::MAX_TIMELINE_TICK,
+                        "description": "删除区间起点（含，960 PPQ tick；0..=100000000）",
+                    },
+                    "endTick": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": yeban_model::project::MAX_TIMELINE_TICK,
+                        "description": "删除区间终点（不含，必须 > startTick；1..=100000000）",
+                    },
+                    "trackIds": {
+                        "type": ["array", "null"],
+                        "items": {"type": "string"},
+                        "minItems": 1,
+                        "description": "可选目标音轨 id（26 字符 ULID）集合；省略或 null = 全部轨；空数组/重复/未知 id 响亮拒绝",
+                    },
+                }),
+                true,
+            ),
+            op(
                 "setClipPlacementDuration",
                 "改一条已有摆放的长度（必须 ≥ 1）",
                 &["kind", "trackId", "placementId", "durationTicks"],
