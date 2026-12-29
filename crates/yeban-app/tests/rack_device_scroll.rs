@@ -27,9 +27,10 @@ use yeban_ui_test_port::render::{LivePort, write_artifact};
 use yeban_ui_test_port::{Permission, Size, UiTestPort};
 
 const WINDOW_W: i32 = 1600;
-/// 向左拖动的总距离：必须超过第 4 卡右缘超出窗口的部分（约 148px），
-/// 取 320px 以便同时把「全部旁通」按钮也滚进窗口（内容超宽约 264px 即到头）。
-const DRAG_PX: f32 = 320.0;
+/// 向左拖动的总距离：拖动位移经条带自身移动反馈后约减半落到 content-x，
+/// 取 700px 使条带实际左移约 350px，把第 4 卡与「全部旁通」按钮一并滚进
+/// 机架视口（内容宽 1100px；视口随布局变宽后超宽约 344px，拖满即触底）。
+const DRAG_PX: f32 = 700.0;
 
 fn effect_device(id: &str, name: &str, param_name: &str, value: f32) -> DeviceDefinition {
     DeviceDefinition {
@@ -157,8 +158,26 @@ fn fourth_device_card_reachable_by_horizontal_drag() {
     let _ = port.refresh_tree(None).expect("抓机架控件树");
 
     // 复现前提：拖动前第 4 卡右缘在窗口外（修复前后都应成立，否则场景不对）。
-    let (card3_x, _card3_y, card3_w, _card3_h) = node_bounds(&port, "device-3-card");
-    let card3_right_before = card3_x + card3_w as i32;
+    // T-FIX-2020269 虚拟化后，完全落在 Flickable 视口外的卡片会被控件树裁剪，
+    // 拖动前可能不在树里；此时按第 3 卡实测几何 + 卡距（240px 卡宽 + 8px 间距）
+    // 推导第 4 卡位置，并断言条带内容确实溢出机架视口、需要滚动才可达。
+    let (rack_x, _rack_y, rack_w, _rack_h) = node_bounds(&port, "device-rack-scroll");
+    let (card2_x, _card2_y, card2_w, _card2_h) = node_bounds(&port, "device-2-card");
+    let card3_x = card2_x + card2_w as i32 + 8;
+    assert!(
+        card3_x + card2_w as i32 > rack_x + rack_w as i32,
+        "复现前提：卡片条带必须溢出机架视口，实测第 4 卡右缘 {} 机架右缘 {}",
+        card3_x + card2_w as i32,
+        rack_x + rack_w as i32
+    );
+    if let Some((present_x, _y, present_w, _h)) = node_bounds_opt(&port, "device-3-card") {
+        assert_eq!(
+            (present_x, present_w),
+            (card3_x, card2_w),
+            "第 4 卡在树里时几何必须与卡距推导一致"
+        );
+    }
+    let card3_right_before = card3_x + card2_w as i32;
     assert!(
         card3_right_before > WINDOW_W,
         "复现前提：第 4 卡右缘必须先在窗口外，实测左缘 {card3_x} 右缘 {card3_right_before}"
@@ -240,8 +259,9 @@ fn fourth_device_card_reachable_by_horizontal_drag() {
         knob_after.0 + knob_after.2 as i32
     );
     assert!(
-        bypass_after.0 >= 0 && bypass_after.0 < WINDOW_W,
-        "拖动后「全部旁通」按钮必须可达，实测左缘 {}",
-        bypass_after.0
+        bypass_after.2 > 0 && bypass_after.0 >= 0 && bypass_after.0 < WINDOW_W,
+        "拖动后「全部旁通」按钮必须在控件树里且可达，实测左缘 {} 宽 {}",
+        bypass_after.0,
+        bypass_after.2
     );
 }
