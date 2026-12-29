@@ -6705,7 +6705,13 @@ fn is_invisible_or_control(c: char) -> bool {
 }
 
 /// 校验显示名：非空、非纯空白、不含控制字符或零宽不可见格式字符。
-fn validate_display_name(text: String, field: &str, label: &str) -> Result<String, Fault> {
+/// 创建与改名共用同一守卫（T-66）：clip/device/preset 的创建名与
+/// `setClipName`/`setDeviceName`/`setTrackName` 同口径，不许创建路径绕过。
+pub(crate) fn validate_display_name(
+    text: String,
+    field: &str,
+    label: &str,
+) -> Result<String, Fault> {
     if text.trim().is_empty()
         || text.chars().all(is_invisible_or_control)
         || text.chars().any(is_invisible_or_control)
@@ -6721,7 +6727,7 @@ fn validate_display_name(text: String, field: &str, label: &str) -> Result<Strin
 }
 
 /// 统一显示名长度上限校验（Unicode 码点，错误点名上限与实际长度，不截断）。
-fn reject_name_too_long(text: &str, field: &str, label: &str) -> Result<(), Fault> {
+pub(crate) fn reject_name_too_long(text: &str, field: &str, label: &str) -> Result<(), Fault> {
     let actual_length = text.chars().count();
     if actual_length > MAX_DISPLAY_NAME_CHARS {
         return Err(fault_json!(
@@ -6912,12 +6918,11 @@ fn parse_device(
         Some(_) => Some(read_id(payload, DEVICE_ID_FIELD)?),
     };
     let name = match payload.get("name") {
-        Some(Value::String(text)) if !text.is_empty() => text.clone(),
-        Some(Value::String(_)) => {
-            return Err(
-                fault_json!(invalid_param, "`device.name` 不得为空串".to_owned(), "field": format!("{DEVICE_PAYLOAD_FIELD}.name"),
-                    "reason": "deviceNameRequired",),
-            );
+        // T-66: creation shares the setDeviceName guard — empty,
+        // whitespace-only, control/zero-width names reject loudly instead
+        // of persisting verbatim.
+        Some(Value::String(text)) => {
+            validate_display_name(text.clone(), "device.name", "device name")?
         }
         Some(other) => {
             return Err(Fault::invalid_param_msg(format!(

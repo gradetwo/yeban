@@ -358,7 +358,7 @@ fn device_object() -> Value {
         ],
         "properties": {
             "deviceId": id("Optional ULID; deterministically derived when omitted."),
-            "name": non_empty("Device display name"),
+            "name": non_empty("Device display name (non-empty, not whitespace-only, no control/zero-width characters; same guard as setDeviceName, violations reject with parameterMustBeNonEmpty)"),
             "kind": {
                 "type": "string",
                 "enum": DEVICE_KINDS,

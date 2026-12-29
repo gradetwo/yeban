@@ -3016,7 +3016,7 @@
             },
             "name": {
               "type": "string",
-              "description": "预制显示名（非空，用户库内不得重名，除非 overwrite: true）",
+              "description": "预制显示名（非空、非纯空白、不含控制/零宽字符，违规 ⇒ parameterMustBeNonEmpty；用户库内不得重名，除非 overwrite: true）",
               "minLength": 1
             },
             "scope": {
@@ -4519,7 +4519,7 @@
             },
             "clipName": {
               "maxLength": 200,
-              "description": "`create:true` 时的片段名 (缺省 `Clip`; 只是给人看的标签, 不参与身份)；⭐ T-FIX-563：`create:false` 时也可用 `clipName` 按名寻址（与 `clipId` 二选一或并存，并存必须指向同一片段；名字不存在/同名多片段/空串都响亮拒绝）",
+              "description": "`create:true` 时的片段名 (缺省 `Clip`; 只是给人看的标签, 不参与身份; 显式给名与 setClipName 同守卫：空/纯空白/含控制或零宽字符 ⇒ parameterMustBeNonEmpty 拒绝，不静默改名)；⭐ T-FIX-563：`create:false` 时也可用 `clipName` 按名寻址（与 `clipId` 二选一或并存，并存必须指向同一片段；名字不存在/同名多片段/空串都响亮拒绝）",
               "type": "string"
             },
             "create": {

@@ -5011,11 +5011,32 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         (track_id, clip_id)
     };
     if creating {
-        let clip_name = arg_str(call, notes::CLIP_NAME_PARAM)
-            .filter(|name| !name.is_empty())
-            .unwrap_or(notes::DEFAULT_NEW_CLIP_NAME);
+        // T-66: an explicitly given clipName shares the setClipName guard
+        // (empty/whitespace/control/zero-width reject, never silently
+        // renamed); only an absent/null clipName defaults to "Clip".
+        let clip_name = match call.arguments.get(notes::CLIP_NAME_PARAM) {
+            None | Some(Value::Null) => notes::DEFAULT_NEW_CLIP_NAME.to_owned(),
+            Some(Value::String(text)) => {
+                let name = notes::validate_display_name(
+                    text.clone(),
+                    notes::CLIP_NAME_PARAM,
+                    "clip name",
+                )?;
+                notes::reject_name_too_long(&name, notes::CLIP_NAME_PARAM, "clip name")?;
+                name
+            }
+            Some(other) => {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("`{}` 必须是字符串", notes::CLIP_NAME_PARAM),
+                    "reason": "parameterMustBeString",
+                    "parameter": notes::CLIP_NAME_PARAM,
+                    "received": other.clone(),
+                ));
+            }
+        };
         let mut compiled =
-            notes::compile_create(project, &track_id, &clip_id, clip_name, &note_ops)?;
+            notes::compile_create(project, &track_id, &clip_id, &clip_name, &note_ops)?;
         let mut placed_placement_id = None;
         let mut placement_warnings = Vec::new();
         if placement_raw.is_some() {
@@ -7444,6 +7465,9 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
     let name =
         arg_str(call, "name").ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?;
+    // T-66: preset creation shares the display-name guard; control/zero-width
+    // names must not land in the user preset library.
+    let name = notes::validate_display_name(name.to_owned(), "name", "preset name")?;
     let scope = match arg_str(call, "scope").unwrap_or("instrument") {
         "instrument" => yeban_model::preset::PresetScope::Instrument,
         "track" => yeban_model::preset::PresetScope::Track,
@@ -7455,7 +7479,7 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     let overwrite = arg_bool(call, "overwrite", false);
     let (mut preset, path, overwritten) =
-        preset::build_save_preset(project, &track_id, name, scope, overwrite)?;
+        preset::build_save_preset(project, &track_id, &name, scope, overwrite)?;
     {
         let mut arguments = serde_json::Map::new();
         arguments.insert(
