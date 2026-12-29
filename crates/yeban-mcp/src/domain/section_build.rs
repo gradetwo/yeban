@@ -2136,6 +2136,11 @@ pub fn plan_with_options(
     scale: Option<&str>,
     options: PlanOptions<'_>,
 ) -> Result<SectionPlan, BuildFault> {
+    // T-65 (ISS-MY81W06B-18C6D9): companion guards below reject a parameter
+    // given without its companion feature, but an explicit value equal to
+    // the documented default is treated as omitted (omitted ==
+    // explicit-default) and never enables the companion feature. Only
+    // non-default values are rejected, with the original message/hint.
     let material_source = MaterialSource::parse(options.material_source)?;
     let include_drums = options.include_drums == Some(true);
     let include_melody = options.include_melody == Some(true);
@@ -2168,7 +2173,7 @@ pub fn plan_with_options(
         ));
     }
     let drum_density = DrumDensity::parse(options.drum_density)?;
-    if options.drum_density.is_some() && !include_drums {
+    if drum_density != DrumDensity::Normal && !include_drums {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
             "`drumDensity` 仅在 includeDrums: true 时支持",
@@ -2176,7 +2181,7 @@ pub fn plan_with_options(
         ));
     }
     let swing = swing_permille_bound(options.swing_permille)?;
-    if options.swing_permille.is_some() && !include_drums {
+    if matches!(swing, Some(permille) if permille != SWING_PERMILLE_STRAIGHT) && !include_drums {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
             "`swingPermille` 仅在 includeDrums: true 时支持",
@@ -2191,7 +2196,7 @@ pub fn plan_with_options(
         ));
     }
     let drum_style = drum_style_choice(options.drum_style)?;
-    if options.drum_style.is_some() && !include_drums {
+    if matches!(drum_style, Some(style) if style != DrumStyle::Metric) && !include_drums {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
             "`drumStyle` 仅在 includeDrums: true 时支持",
@@ -2219,14 +2224,24 @@ pub fn plan_with_options(
             ));
         }
     };
-    if options.voice_subdivision.is_some() && material_source != MaterialSource::Theory {
+    if matches!(options.voice_subdivision, Some(n) if n != 1)
+        && material_source != MaterialSource::Theory
+    {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
             "`voiceSubdivision` 仅在 materialSource: 'theory' 时支持",
             json!({ "hint": "请指定 materialSource: \"theory\"（切分只作用于生成的和声）" }),
         ));
     }
-    if options.voice_subdivisions.is_some() && material_source != MaterialSource::Theory {
+    let subdivisions_are_default = options.voice_subdivisions.is_some_and(|value| {
+        value
+            .as_object()
+            .is_some_and(|object| object.values().all(|entry| entry.as_u64() == Some(1)))
+    });
+    if options.voice_subdivisions.is_some()
+        && !subdivisions_are_default
+        && material_source != MaterialSource::Theory
+    {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
             "`voiceSubdivisions` 仅在 materialSource: 'theory' 时支持",
@@ -2253,14 +2268,23 @@ pub fn plan_with_options(
             )
         })?),
     };
-    if options.onsets_per_bar.is_some() && !include_drums && !include_melody {
+    let onsets_are_genre_default = options.onsets_per_bar.is_some_and(|requested| {
+        genre_rule(style_preset)
+            .is_ok_and(|rule| u64::from(grid_onsets_per_bar(rule, None)) == requested)
+    });
+    if options.onsets_per_bar.is_some()
+        && !onsets_are_genre_default
+        && !include_drums
+        && !include_melody
+    {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
             "`onsetsPerBar` 需要 includeDrums 或 includeMelody 至少一条为 true",
             json!({ "hint": "请同时指定 includeDrums: true 或 includeMelody: true（网格只作用于这两条生成路径）" }),
         ));
     }
-    if (options.velocity_min.is_some() || options.velocity_max.is_some())
+    if (matches!(options.velocity_min, Some(v) if v != u64::from(THEORY_VELOCITY))
+        || matches!(options.velocity_max, Some(v) if v != u64::from(ACCENT_VELOCITY)))
         && material_source != MaterialSource::Theory
         && !include_drums
         && !include_melody
@@ -2272,9 +2296,9 @@ pub fn plan_with_options(
         ));
     }
     let ladder = velocity_ladder(options.velocity_min, options.velocity_max)?;
-    let register_given = options.melody_lower.is_some()
-        || options.melody_upper.is_some()
-        || options.melody_max_leap.is_some()
+    let register_given = matches!(options.melody_lower, Some(v) if v != u64::from(MELODY_LOWER_BOUND))
+        || matches!(options.melody_upper, Some(v) if v != u64::from(MELODY_UPPER_BOUND))
+        || matches!(options.melody_max_leap, Some(v) if v != u64::from(MELODY_MAX_LEAP))
         || options.melody_seed.is_some();
     if register_given && !include_melody {
         return Err(BuildFault::domain_with_data(
@@ -2285,7 +2309,9 @@ pub fn plan_with_options(
     }
     let register = melody_register(options.melody_lower, options.melody_upper)?;
     let leap = melody_leap(options.melody_max_leap)?;
-    if options.harmony_max_voice_jump.is_some() && material_source != MaterialSource::Theory {
+    if matches!(options.harmony_max_voice_jump, Some(v) if v != 12)
+        && material_source != MaterialSource::Theory
+    {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
             "`harmonyMaxVoiceJump` 仅在 materialSource: 'theory' 时支持",
