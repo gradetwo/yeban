@@ -1600,7 +1600,29 @@ fn reject_looping_placement_for_clip(
     Ok(())
 }
 
+/// 这些操作不改音符/片段内容，也不新增可碰撞实体身份：校验可只覆盖受影响结构。
+#[must_use]
+pub fn ops_are_structural_safe(ops: &[Op]) -> bool {
+    ops.iter().all(|op| match op {
+        Op::Batch { ops, .. } => ops_are_structural_safe(ops),
+        Op::SetTransportConfig { .. }
+        | Op::SetClipPlacementLoop { .. }
+        | Op::SetSection { .. }
+        | Op::RemoveSection { .. } => true,
+        _ => false,
+    })
+}
+
 impl Op {
+    /// 只读前置校验（含冻结守卫与 precondition）：不克隆也不改动工程。
+    pub fn precheck(&self, doc: &YebanProjectV1) -> Result<(), ModelError> {
+        if let Self::Batch { ops, .. } = self {
+            return ops.iter().try_for_each(|op| op.precheck(doc));
+        }
+        self.check_frozen_target(doc)?;
+        self.precondition(doc)
+    }
+
     #[inline]
     fn reject_if(&self, mismatch: bool) -> Result<(), ModelError> {
         if mismatch {

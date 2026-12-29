@@ -1225,7 +1225,7 @@ fn plan_succeeded_job(
     let base_commit = domain
         .active_head()
         .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
-    let base_digest = super::store::digest_of(super::store::serialize_project(project)?.as_bytes());
+    let base_digest = super::store::digest_of_project(project)?;
     let draft = ProposalDraft {
         kind: super::proposal::kinds::OTCP_CORRECT,
         title,

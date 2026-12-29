@@ -94,6 +94,7 @@ pub fn apply(
             } = domain;
             let active = active.as_mut().ok_or_else(no_active_project)?;
             *active.cached_digest.borrow_mut() = None;
+            *active.clip_digest_cache.borrow_mut() = super::store::ClipDigestCache::new();
             commit = Some(
                 undo_session::commit(
                     graph.make_mut(),

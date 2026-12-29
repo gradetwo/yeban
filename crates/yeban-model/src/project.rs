@@ -3132,6 +3132,82 @@ impl YebanProjectV1 {
             .map(|track| track.id)
     }
 
+    /// 为只改 transport/loop/section 的操作构造校验骨架：MIDI 片段音符表置空，
+    /// 其余字段完整克隆，避免深拷贝整池音符。仅供不改音符内容的编译模拟使用。
+    #[must_use]
+    pub fn clone_structural_skeleton(&self) -> Self {
+        Self {
+            schema_version: self.schema_version,
+            min_reader_version: self.min_reader_version,
+            writer_version: self.writer_version.clone(),
+            id: self.id,
+            title: self.title.clone(),
+            author: self.author.clone(),
+            license: self.license.clone(),
+            attribution: self.attribution.clone(),
+            bpm: self.bpm,
+            tempo_map: self.tempo_map.clone(),
+            time_signature: self.time_signature,
+            time_signature_map: self.time_signature_map.clone(),
+            key_signature: self.key_signature,
+            audio_config: self.audio_config,
+            rng_seed: self.rng_seed,
+            metadata: self.metadata.clone(),
+            transport: self.transport,
+            markers: self.markers.clone(),
+            sections: self.sections.clone(),
+            tracks: self.tracks.clone(),
+            track_order: self.track_order.clone(),
+            take_groups: self.take_groups.clone(),
+            placement_cues: self.placement_cues.clone(),
+            master_bus_track_id: self.master_bus_track_id,
+            routing_graph: self.routing_graph.clone(),
+            scenes: self.scenes.clone(),
+            clip_pool: self
+                .clip_pool
+                .iter()
+                .map(|(key, entry)| {
+                    let content = match &entry.content {
+                        ClipContent::Midi { .. } => ClipContent::Midi {
+                            notes: BTreeMap::new(),
+                        },
+                        other => other.clone(),
+                    };
+                    (
+                        *key,
+                        ClipPoolEntry {
+                            id: entry.id,
+                            name: entry.name.clone(),
+                            content,
+                        },
+                    )
+                })
+                .collect(),
+            assets: self.assets.clone(),
+            embedded_samples: self.embedded_samples.clone(),
+            lyrics: self.lyrics.clone(),
+            chords: self.chords.clone(),
+            mod_routes: self.mod_routes.clone(),
+            unknown_fields: self.unknown_fields.clone(),
+        }
+    }
+
+    /// 按本批操作范围校验：仅 transport/loop/section 操作跳过整池音符/实体身份全扫，
+    /// 只校验 transport 与段落结构；其它任何操作仍走完整 [`Self::validate`]。
+    pub fn validate_for_ops(&self, ops: &[crate::ops::Op]) -> Result<(), ModelError> {
+        if !crate::ops::ops_are_structural_safe(ops) {
+            return self.validate();
+        }
+        self.transport.validate()?;
+        for (key, section) in &self.sections {
+            if *key != section.id {
+                return Err(ModelError::entity_key_mismatch(*key, section.id));
+            }
+            section.validate()?;
+        }
+        Ok(())
+    }
+
     /// 结构校验：全部数值范围与跨实体引用自洽性。
     pub fn validate(&self) -> Result<(), ModelError> {
         if !self.bpm.is_finite() {

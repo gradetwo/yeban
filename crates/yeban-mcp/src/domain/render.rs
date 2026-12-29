@@ -5145,8 +5145,7 @@ fn master_pcm_cache_key(
     extra_master_gain_db: f64,
 ) -> Option<String> {
     let sfz_fp = sfz_dependency_fingerprint(project, project_path)?;
-    let project_bytes = store::serialize_project(project).ok()?;
-    let project_digest = store::digest_of(project_bytes.as_bytes());
+    let project_digest = store::digest_of_project(project).ok()?;
     let mut key = String::with_capacity(512);
     use std::fmt::Write as _;
     let _ = write!(
@@ -6464,7 +6463,7 @@ fn finish_single_pass_after_lossy(
             request.sample_format.bit_depth(),
         )
     };
-    let project_digest = store::digest_of(store::serialize_project(project)?.as_bytes());
+    let project_digest = store::digest_of_project(project)?;
     let lane_chains_unapplied = lane_chains_declared - lane_chains_applied_total;
     let audio_clips: u64 = reports.iter().map(|report| report.audio_clips).sum();
     let audio_clips_unrendered: u64 = reports

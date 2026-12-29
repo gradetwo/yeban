@@ -856,8 +856,7 @@ fn parse_entity(field: &str, text: &str) -> Result<EntityId, Fault> {
 
 /// 工程内容摘要（与 `Domain::project_digest` 同口径）。
 fn digest_of(project: &YebanProjectV1) -> Result<String, Fault> {
-    let json = super::store::serialize_project(project)?;
-    Ok(super::store::digest_of(json.as_bytes()))
+    super::store::digest_of_project(project)
 }
 
 /// **施加**一次音频导入：先登记 CAS 字节（内容寻址），再提交领域操作
@@ -884,6 +883,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
             } = domain;
             let active = active.as_mut().ok_or_else(super::no_active_project)?;
             *active.cached_digest.borrow_mut() = None;
+            *active.clip_digest_cache.borrow_mut() = super::store::ClipDigestCache::new();
             super::undo_session::commit(
                 graph.make_mut(),
                 &mut active.project,

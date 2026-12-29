@@ -108,6 +108,8 @@ struct Active {
     project: YebanProjectV1,
     /// 当前内存工程的 SHA-256 摘要缓存（`project` 变更时失效，避免重复整工程序列化）。
     cached_digest: std::cell::RefCell<Option<String>>,
+    /// 片段内容摘要缓存（仅结构类操作保留；其它变更 `cached_digest=None` 后冷建）。
+    clip_digest_cache: std::cell::RefCell<store::ClipDigestCache>,
     /// 最近一次落盘（或打开）时的内容摘要，用于"未保存标记"。
     saved_digest: String,
     /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
@@ -875,7 +877,23 @@ impl Domain {
         if let Some(cached) = active.cached_digest.borrow().as_ref() {
             return Some(cached.clone());
         }
-        let digest = store::digest_of_project(&active.project).ok()?;
+        let (digest, cache) =
+            store::digest_of_project_with_cache(&active.project, &store::ClipDigestCache::new())
+                .ok()?;
+        *active.clip_digest_cache.borrow_mut() = cache;
+        *active.cached_digest.borrow_mut() = Some(digest.clone());
+        Some(digest)
+    }
+
+    /// 结构类提交（transport/loop/section）后刷新摘要：复用上一版片段内容摘要缓存，
+    /// 不重新序列化/哈希整池音符；其它路径仍走 `cached_digest=None` 的冷计算。
+    fn project_digest_reusing_clip_cache(&self) -> Option<String> {
+        let active = self.active.as_ref()?;
+        let (digest, new_cache) = {
+            let cache = active.clip_digest_cache.borrow();
+            store::digest_of_project_with_cache(&active.project, &cache).ok()?
+        };
+        *active.clip_digest_cache.borrow_mut() = new_cache;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         Some(digest)
     }
@@ -929,8 +947,7 @@ impl Domain {
             .map_err(|error| error::from_model("工程结构校验", &error))?;
         let path = path.into();
         let proposals = store::decode_proposals(&path, proposals_raw)?;
-        let json = store::serialize_project(&project)?;
-        let digest = store::digest_of(json.as_bytes());
+        let digest = store::digest_of_project(&project)?;
         self.reset_history(SessionSeed {
             path,
             read_only,
@@ -993,11 +1010,14 @@ impl Domain {
             .ok()
             .and_then(|meta| usize::try_from(meta.len()).ok());
         let saved_fingerprint = disk_fingerprint(&seed.path);
+        let (_, clip_digest_cache) =
+            store::digest_of_project_with_cache(&seed.project, &store::ClipDigestCache::new())?;
         self.active = Some(Active {
             path: seed.path,
             read_only: seed.read_only,
             project: seed.project,
             cached_digest: std::cell::RefCell::new(Some(seed.digest.clone())),
+            clip_digest_cache: std::cell::RefCell::new(clip_digest_cache),
             saved_digest: seed.digest,
             saved_proposals_digest: self.proposals_segment_digest(),
             saved_open_proposal_ids: self.open_proposal_id_set(),
@@ -2736,9 +2756,7 @@ impl Plan {
         let before = domain.project_digest();
         let after = self.project_after(domain)?;
         let after_digest = match &after {
-            Some(project) => Some(store::digest_of(
-                store::serialize_project(project)?.as_bytes(),
-            )),
+            Some(project) => Some(store::digest_of_project(project)?),
             None => before.clone(),
         };
         preview.insert(
@@ -3448,8 +3466,7 @@ fn plan_sample(
     }
     let bytes = yeban_model::container::write_project_container(&stamped, &history, &assets)
         .map_err(|error| Fault::io_msg(format!("内置样本的容器写出被拒: {error}")))?;
-    let json = store::serialize_project(&project)?;
-    let digest = store::digest_of(json.as_bytes());
+    let digest = store::digest_of_project(&project)?;
     let byte_count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let master_bus_track_id = project.master_bus_track_id;
     let missing_audio_assets = store::missing_audio_assets(&project, &assets)
@@ -3569,8 +3586,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     let embedded = preset::parse_embedded_presets(&loaded.embedded_presets)?;
     preset::validate_preset_references(&loaded.project, &embedded)?;
-    let json = store::serialize_project(&loaded.project)?;
-    let digest = store::digest_of(json.as_bytes());
+    let digest = store::digest_of_project(&loaded.project)?;
     let already_open = domain
         .active_path()
         .is_some_and(|open| store::paths_refer_to_same_target(open, &path));
@@ -3736,8 +3752,7 @@ fn plan_create(
         .apply(&mut created.project)
         .map_err(|error| error::from_model("新建工程的预制自动加载", &error))?;
     }
-    let json = store::serialize_project(&created.project)?;
-    let digest = store::digest_of(json.as_bytes());
+    let digest = store::digest_of_project(&created.project)?;
     let history = serde_json::to_vec(&CommitGraph::new())
         .map_err(|error| Fault::io_msg(format!("空图谱序列化失败: {error}")))?;
     // T-FIX-2020126 F1：新建落盘即保存，就地盖本次构建 writer_version
@@ -3934,7 +3949,11 @@ fn save_material(
         let digest = if let Some(cached) = active.cached_digest.borrow().as_ref() {
             cached.clone()
         } else {
-            let computed = store::digest_of_project(&active.project)?;
+            let (computed, cache) = store::digest_of_project_with_cache(
+                &active.project,
+                &store::ClipDigestCache::new(),
+            )?;
+            *active.clip_digest_cache.borrow_mut() = cache;
             *active.cached_digest.borrow_mut() = Some(computed.clone());
             computed
         };
@@ -4541,7 +4560,7 @@ fn propose_draft_impl(
     };
     if !already_validated {
         simulated
-            .validate()
+            .validate_for_ops(&ops)
             .map_err(|failure| error::from_model("提案结果校验", &failure))?;
     }
     let warnings = proposal_warnings(
@@ -10458,6 +10477,7 @@ fn apply_host_commit(
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
+        *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
         let id = undo_session::commit(
             graph.make_mut(),
             &mut active.project,
@@ -10800,6 +10820,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     active.project.metadata.modified_at_unix_ms = now_ms;
                 }
                 *active.cached_digest.borrow_mut() = None;
+                *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
             }
             Ok(ToolResponse::success(data))
         }
@@ -11038,6 +11059,7 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
+        *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
         undo_session::undo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
@@ -11082,6 +11104,7 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
+        *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
         undo_session::redo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
@@ -11637,14 +11660,14 @@ fn pending_disclosure_value(domain: &Domain, context: PendingDisclosure) -> Valu
 /// 返回 `(披露值, 已披露条目中冲突的提案 id 清单)`。
 fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
     let open = domain.open_proposals();
-    let current_project = domain.active_project().cloned();
+    let current_project = domain.active_project();
     let mut conflicted: Vec<String> = Vec::new();
     let entries: Vec<Value> = open
         .iter()
         .take(MAX_DISCLOSED_PROPOSALS)
         .map(|record| {
             let base_moved = proposal_base_moved(domain, record);
-            let conflict = current_project.as_ref().is_some_and(|project| {
+            let conflict = current_project.is_some_and(|project| {
                 let (ops, _) = proposal_rebase::rebase_merge_ops(project, record, base_moved);
                 let mut probe = project.clone();
                 Op::Batch {
@@ -14686,6 +14709,42 @@ fn merge_persistence_receipt(domain: &Domain) -> (bool, Value) {
     };
     (persisted, next_step)
 }
+/// 可无克隆预检：全部为 transport/loop/section 操作，且同一目标在批内只出现一次
+/// （避免后续 op 的 old_* 前提依赖前序 op 的中间态）。
+fn ops_precheckable_without_clone(ops: &[Op]) -> bool {
+    if !yeban_model::ops::ops_are_structural_safe(ops) {
+        return false;
+    }
+    fn visit(
+        ops: &[Op],
+        seen: &mut std::collections::BTreeSet<String>,
+        section_ops: &mut usize,
+    ) -> bool {
+        ops.iter().all(|op| match op {
+            Op::Batch { ops, .. } => visit(ops, seen, section_ops),
+            Op::SetTransportConfig { .. } => seen.insert("transport".to_owned()),
+            Op::SetClipPlacementLoop {
+                track_id,
+                placement_id,
+                ..
+            } => seen.insert(format!("loop:{track_id}:{placement_id}")),
+            Op::SetSection { section_id, .. } | Op::RemoveSection { section_id, .. } => {
+                // 多条 section 操作之间可能互相重叠/依赖前序结果，退回完整克隆探针。
+                *section_ops += 1;
+                *section_ops <= 1 && seen.insert(format!("section:{section_id}"))
+            }
+            _ => false,
+        })
+    }
+    visit(ops, &mut std::collections::BTreeSet::new(), &mut 0usize)
+}
+
+fn current_project_path(domain: &Domain) -> &Path {
+    domain
+        .active
+        .as_ref()
+        .map_or(Path::new(""), |active| active.path.as_path())
+}
 
 /// `yeban_merge_proposal` 的施加。
 /// T-FIX-2020329：纯 placement move + autoMerge 的固定成本落盘路径。
@@ -14913,35 +14972,51 @@ fn apply_merge(
     // 撤销/重做把游标移离分支头时，活跃分支 head 仍是旧值；基线同样已经
     // 不在提案创建时的提交上（否则会在 undo 后的状态上静默 fork）。
     let base_moved = proposal_base_moved(domain, snapshot);
-    let current_project = domain
-        .active_project()
-        .cloned()
-        .ok_or_else(no_active_project)?;
-    let (ops, mut merge_warnings) =
-        proposal_rebase::rebase_merge_ops(&current_project, snapshot, base_moved);
-    if domain.graph().commit(&snapshot.head_commit).is_err() {
-        merge_warnings.push(serde_json::json!({
-            "code": "proposalHeadCommitMissing",
-            "proposalId": proposal_id.to_canonical_string(),
-            "hint": "提案分支头提交不在当前提交图谱中（旧存档/裁剪）：合并提交不带该第二父，提案内容仍按 op 施加",
-        }));
-    }
-    let mut probe = current_project.clone();
-    Op::Batch {
-        ops: ops.clone(),
-        description: commit_message.to_owned(),
-    }
-    .apply(&mut probe)
-    .map_err(|failure| proposal_conflict_fault(proposal_id, base_moved, &failure))?;
-    probe
-        .validate()
-        .map_err(|failure| error::from_model("合并结果校验", &failure))?;
-    merge_warnings.extend(proposal_warnings(
-        &current_project,
-        &probe,
-        &ops,
-        domain.active.as_ref().map(|active| active.path.as_path()),
-    ));
+    let (ops, mut merge_warnings, structural_fast) = {
+        let current_project = domain.active_project().ok_or_else(no_active_project)?;
+        let (ops, mut merge_warnings) =
+            proposal_rebase::rebase_merge_ops(current_project, snapshot, base_moved);
+        let structural_fast = ops_precheckable_without_clone(&ops);
+        if domain.graph().commit(&snapshot.head_commit).is_err() {
+            merge_warnings.push(serde_json::json!({
+                "code": "proposalHeadCommitMissing",
+                "proposalId": proposal_id.to_canonical_string(),
+                "hint": "提案分支头提交不在当前提交图谱中（旧存档/裁剪）：合并提交不带该第二父，提案内容仍按 op 施加",
+            }));
+        }
+        if structural_fast {
+            for op in &ops {
+                op.precheck(current_project).map_err(|failure| {
+                    proposal_conflict_fault(proposal_id, base_moved, &failure)
+                })?;
+            }
+            merge_warnings.extend(proposal_warnings(
+                current_project,
+                current_project,
+                &ops,
+                Some(current_project_path(domain)),
+            ));
+            (ops, merge_warnings, true)
+        } else {
+            let mut probe = current_project.clone();
+            Op::Batch {
+                ops: ops.clone(),
+                description: commit_message.to_owned(),
+            }
+            .apply(&mut probe)
+            .map_err(|failure| proposal_conflict_fault(proposal_id, base_moved, &failure))?;
+            probe
+                .validate_for_ops(&ops)
+                .map_err(|failure| error::from_model("合并结果校验", &failure))?;
+            merge_warnings.extend(proposal_warnings(
+                current_project,
+                &probe,
+                &ops,
+                Some(current_project_path(domain)),
+            ));
+            (ops, merge_warnings, false)
+        }
+    };
 
     undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let merge_commit = {
@@ -14953,6 +15028,9 @@ fn apply_merge(
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
+        if !structural_fast {
+            *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+        }
         let merge_commit = undo_session::commit_merge(
             graph.make_mut(),
             &mut active.project,
@@ -14990,7 +15068,12 @@ fn apply_merge(
         .depth_of(&merge_commit)
         .map_err(|failure| error::from_model("合并提交深度读取", &failure))?;
 
-    let new_digest = domain.project_digest().map_or(Value::Null, Value::from);
+    let new_digest = (if structural_fast {
+        domain.project_digest_reusing_clip_cache()
+    } else {
+        domain.project_digest()
+    })
+    .map_or(Value::Null, Value::from);
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {
         record.status = ProposalStatus::Merged;
         record.merge_commit = Some(merge_commit);
@@ -15254,6 +15337,7 @@ fn compose_gesture_ops(ops: Vec<Op>) -> Vec<Op> {
 fn apply_gesture_ops(domain: &mut Domain, ops: &[Op]) -> Result<(), Fault> {
     let active = domain.active.as_mut().ok_or_else(no_active_project)?;
     *active.cached_digest.borrow_mut() = None;
+    *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
     let batch = Op::Batch {
         ops: ops.to_vec(),
         description: "gesture preview".to_owned(),
@@ -15458,6 +15542,7 @@ fn execute_gesture(
             // 逆序施加逆操作恢复手势前状态（预览 op 均由本会话施加）。
             let active = domain.active.as_mut().ok_or_else(no_active_project)?;
             *active.cached_digest.borrow_mut() = None;
+            *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
             for op in gesture.ops.iter().rev() {
                 op.apply_inverse(&mut active.project)
                     .map_err(|failure| error::from_model("手势取消回滚", &failure))?;
@@ -15585,6 +15670,7 @@ fn execute_gesture(
                 } = domain;
                 let active = active.as_mut().ok_or_else(no_active_project)?;
                 *active.cached_digest.borrow_mut() = None;
+                *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
                 let merge_commit = undo_session::commit_merge_recorded(
                     graph.make_mut(),
                     &mut active.project,

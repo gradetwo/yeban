@@ -10705,7 +10705,20 @@ fn compile_inner_tracked(
     // 必须在逐 op 编译/模拟之前判，错误自带冲突 opIndex。
     validate_batch_final_names(project, ops)?;
     let mut compiled = Vec::with_capacity(ops.len());
-    let mut project = project.clone();
+    let structural_fast = ops.iter().all(|op| {
+        matches!(
+            op,
+            NoteOp::SetClipPlacementLoop { .. }
+                | NoteOp::SetTransportConfig { .. }
+                | NoteOp::SetSection { .. }
+                | NoteOp::RemoveSection { .. }
+        )
+    });
+    let mut project = if structural_fast {
+        project.clone_structural_skeleton()
+    } else {
+        project.clone()
+    };
     let mut sim_ok = true;
     let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
     let mut stack: Vec<(usize, NoteOp)> = ops.iter().cloned().enumerate().rev().collect();

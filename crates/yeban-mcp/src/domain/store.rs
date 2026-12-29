@@ -758,29 +758,189 @@ pub fn serialize_project(project: &YebanProjectV1) -> Result<String, Fault> {
     Ok(json)
 }
 
-/// 流式计算工程规范化 JSON 的 SHA-256 摘要（与 `digest_of(serialize_project(p)?.as_bytes())` 逐位相同，零整串分配）。
-pub fn digest_of_project(project: &YebanProjectV1) -> Result<String, Fault> {
-    struct HashWriter(yeban_model::AssetHasher);
-    impl std::io::Write for HashWriter {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.update(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
+/// 片段内容摘要缓存：`clip_id -> sha256(compact json clip content)`。
+/// 只被 transport/loop/section 等不改内容的结构操作复用，避免整池音符重序列化。
+pub type ClipDigestCache = BTreeMap<EntityId, String>;
+
+struct DigestHashWriter(yeban_model::AssetHasher);
+impl std::io::Write for DigestHashWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.update(buf);
+        Ok(buf.len())
     }
-    let mut writer =
-        std::io::BufWriter::with_capacity(64 * 1024, HashWriter(yeban_model::AssetHasher::new()));
-    serde_json::to_writer_pretty(&mut writer, project)
-        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn digest_of_serializable<T: serde::Serialize>(value: &T) -> Result<String, Fault> {
+    let mut writer = std::io::BufWriter::with_capacity(
+        64 * 1024,
+        DigestHashWriter(yeban_model::AssetHasher::new()),
+    );
+    serde_json::to_writer(&mut writer, value)
+        .map_err(|error| Fault::io_msg(format!("序列化工程摘要失败: {error}")))?;
     writer
-        .write_all(b"\n")
-        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
+        .flush()
+        .map_err(|error| Fault::io_msg(format!("序列化工程摘要失败: {error}")))?;
     let inner = writer
         .into_inner()
-        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
+        .map_err(|error| Fault::io_msg(format!("序列化工程摘要失败: {error}")))?;
     Ok(inner.0.finalize().as_str().to_owned())
+}
+
+fn clip_content_digest(content: &ClipContent) -> Result<String, Fault> {
+    digest_of_serializable(content)
+}
+
+/// 工程内容摘要：对「结构骨架 + 每个片段内容摘要」的紧凑 JSON 求 SHA-256。
+/// 大片段音符池不参与骨架序列化；`cache` 命中时只重算变化的片段内容（无变化则零片段深扫）。
+pub fn digest_of_project_with_cache(
+    project: &YebanProjectV1,
+    cache: &ClipDigestCache,
+) -> Result<(String, ClipDigestCache), Fault> {
+    let mut new_cache = ClipDigestCache::new();
+    let mut clip_pool = serde_json::Map::new();
+    for (id, entry) in &project.clip_pool {
+        let content_digest = match cache.get(id) {
+            Some(cached) => cached.clone(),
+            None => clip_content_digest(&entry.content)?,
+        };
+        new_cache.insert(*id, content_digest.clone());
+        clip_pool.insert(
+            id.to_canonical_string(),
+            serde_json::json!({
+                "id": entry.id.to_canonical_string(),
+                "name": entry.name,
+                "contentDigest": content_digest,
+            }),
+        );
+    }
+    let mut root = serde_json::Map::new();
+    root.insert(
+        "schema_version".to_owned(),
+        serde_json::json!(project.schema_version),
+    );
+    root.insert(
+        "min_reader_version".to_owned(),
+        serde_json::json!(project.min_reader_version),
+    );
+    root.insert(
+        "writer_version".to_owned(),
+        serde_json::json!(project.writer_version),
+    );
+    root.insert(
+        "id".to_owned(),
+        serde_json::json!(project.id.to_canonical_string()),
+    );
+    root.insert("title".to_owned(), serde_json::json!(project.title));
+    root.insert("author".to_owned(), serde_json::json!(project.author));
+    root.insert(
+        "license".to_owned(),
+        serde_json::to_value(&project.license).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "attribution".to_owned(),
+        serde_json::to_value(&project.attribution).map_err(serialization_fault)?,
+    );
+    root.insert("bpm".to_owned(), serde_json::json!(project.bpm));
+    root.insert(
+        "tempo_map".to_owned(),
+        serde_json::to_value(&project.tempo_map).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "time_signature".to_owned(),
+        serde_json::to_value(project.time_signature).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "time_signature_map".to_owned(),
+        serde_json::to_value(&project.time_signature_map).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "key_signature".to_owned(),
+        serde_json::to_value(project.key_signature).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "audio_config".to_owned(),
+        serde_json::to_value(project.audio_config).map_err(serialization_fault)?,
+    );
+    root.insert("rng_seed".to_owned(), serde_json::json!(project.rng_seed));
+    root.insert(
+        "metadata".to_owned(),
+        serde_json::to_value(&project.metadata).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "transport".to_owned(),
+        serde_json::to_value(project.transport).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "markers".to_owned(),
+        serde_json::to_value(&project.markers).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "sections".to_owned(),
+        serde_json::to_value(&project.sections).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "tracks".to_owned(),
+        serde_json::to_value(&project.tracks).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "track_order".to_owned(),
+        serde_json::to_value(&project.track_order).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "take_groups".to_owned(),
+        serde_json::to_value(&project.take_groups).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "master_bus_track_id".to_owned(),
+        serde_json::json!(project.master_bus_track_id.to_canonical_string()),
+    );
+    root.insert(
+        "routing_graph".to_owned(),
+        serde_json::to_value(&project.routing_graph).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "scenes".to_owned(),
+        serde_json::to_value(&project.scenes).map_err(serialization_fault)?,
+    );
+    root.insert("clip_pool".to_owned(), serde_json::Value::Object(clip_pool));
+    root.insert(
+        "assets".to_owned(),
+        serde_json::to_value(&project.assets).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "embedded_samples".to_owned(),
+        serde_json::to_value(&project.embedded_samples).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "lyrics".to_owned(),
+        serde_json::to_value(&project.lyrics).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "chords".to_owned(),
+        serde_json::to_value(&project.chords).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "mod_routes".to_owned(),
+        serde_json::to_value(&project.mod_routes).map_err(serialization_fault)?,
+    );
+    root.insert(
+        "unknown_fields".to_owned(),
+        serde_json::to_value(&project.unknown_fields).map_err(serialization_fault)?,
+    );
+    let digest = digest_of_serializable(&serde_json::Value::Object(root))?;
+    Ok((digest, new_cache))
+}
+
+fn serialization_fault(error: serde_json::Error) -> Fault {
+    Fault::io_msg(format!("序列化工程摘要失败: {error}"))
+}
+
+/// 流式计算工程内容摘要（骨架 + 片段内容摘要；冷启动建一次片段缓存）。
+pub fn digest_of_project(project: &YebanProjectV1) -> Result<String, Fault> {
+    Ok(digest_of_project_with_cache(project, &ClipDigestCache::new())?.0)
 }
 
 /// 产出 `.yeban` 容器的**字节**（`ARCH-SEC-003`）：工程 + 提交图谱 + CAS 资产池。
