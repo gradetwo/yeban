@@ -294,8 +294,34 @@ pub const PLACEMENT_ADD_FIELDS: &[&str] = &[
     SOURCE_START_SAMPLES_FIELD,
 ];
 
-/// `move` 形态允许的键：判别键 + 被平移的摆放身份 + **新的**起点。
-pub const PLACEMENT_MOVE_FIELDS: &[&str] = &[PLACEMENT_KIND_FIELD, "startTick", "placementId"];
+/// `move` 形态允许的键：判别键 + 单条身份/目标起点，或批量身份列表 + 相对位移。
+pub const PLACEMENT_MOVE_FIELDS: &[&str] = &[
+    PLACEMENT_KIND_FIELD,
+    "startTick",
+    "placementId",
+    PLACEMENT_IDS_FIELD,
+    PLACEMENT_DELTA_TICK_FIELD,
+];
+
+/// 批量 placement move 的身份列表（与 `placementId` 互斥）。
+pub const PLACEMENT_IDS_FIELD: &str = "placementIds";
+
+/// 批量 placement move 的相对位移（tick，可为负；所有 `placementIds` 共用）。
+pub const PLACEMENT_DELTA_TICK_FIELD: &str = "deltaTick";
+
+/// 批量 `move` 形态允许的键：判别键 + 身份列表 + 相对位移。
+pub const PLACEMENT_BATCH_MOVE_FIELDS: &[&str] = &[
+    PLACEMENT_KIND_FIELD,
+    PLACEMENT_IDS_FIELD,
+    PLACEMENT_DELTA_TICK_FIELD,
+];
+
+/// 单条 `move` 的 delta 形态（`placementId` + `deltaTick`，手势拖动常用）。
+pub const PLACEMENT_SINGLE_DELTA_MOVE_FIELDS: &[&str] = &[
+    PLACEMENT_KIND_FIELD,
+    "placementId",
+    PLACEMENT_DELTA_TICK_FIELD,
+];
 
 /// `remove` 形态允许的键：判别键 + 被取走的摆放身份。
 pub const PLACEMENT_REMOVE_FIELDS: &[&str] = &[PLACEMENT_KIND_FIELD, "placementId"];
@@ -716,8 +742,21 @@ impl TrackFlag {
     }
 }
 
-/// 一次 `placement` 实参要做的**摆放编辑**（三种形态的编译结果）。
+/// 批量 move 里单条已校验的摆放移动。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacementMove {
+    /// 摆放实际所在音轨。
+    pub track_id: EntityId,
+    /// 摆放身份。
+    pub placement_id: EntityId,
+    /// 文档里的现值（模型 `MoveClipPlacement` 的 `old_start_tick`）。
+    pub previous_start_tick: u64,
+    /// 目标起点（已校验在时间轴上限内）。
+    pub new_start_tick: u64,
+}
+
+/// 一次 `placement` 实参要做的**摆放编辑**（编译结果）。
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlacementEdit {
     /// 把池子里的材料摆到 `trackId` 上。
     Add(ClipPlacement),
@@ -729,6 +768,13 @@ pub enum PlacementEdit {
         previous_start_tick: u64,
         /// 目标起点。
         new_start_tick: u64,
+    },
+    /// 批量平移一组已有摆放（`placementIds` + `deltaTick`）：整组预检后原子应用。
+    MoveBatch {
+        /// 逐条已解析好的移动（全工程唯一 `placementId` + 实际音轨 + 前后起点）。
+        moves: Vec<PlacementMove>,
+        /// 本次批量共用的相对位移（tick，可为负）。
+        delta_tick: i64,
     },
     /// 把 `placement_id` 这条已有摆放从时间轴上取走。
     Remove {
@@ -763,7 +809,7 @@ impl PlacementEdit {
     pub const fn kind_name(&self) -> &'static str {
         match self {
             Self::Add(_) => PLACEMENT_KIND_ADD,
-            Self::Move { .. } => PLACEMENT_KIND_MOVE,
+            Self::Move { .. } | Self::MoveBatch { .. } => PLACEMENT_KIND_MOVE,
             Self::Remove { .. } => PLACEMENT_KIND_REMOVE,
             Self::SourceStart { .. } => PLACEMENT_KIND_SOURCE_START,
             Self::Resize { .. } => PLACEMENT_KIND_RESIZE,
@@ -12335,41 +12381,7 @@ pub fn parse_placement_edit(
         PLACEMENT_KIND_ADD => {
             Ok(parse_placement(project, track_id, clip_id, arguments)?.map(PlacementEdit::Add))
         }
-        PLACEMENT_KIND_MOVE => {
-            reject_placement_fields(object, PLACEMENT_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
-            let placement_id = require_placement_id(object, PLACEMENT_KIND_MOVE)?;
-            let new_start_tick = some_or_return!(
-                read_optional_u64(object, "startTick")?,
-                Err(fault_json!(invalid_param, format!(
-                        "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_MOVE}` 形态必须给出 `startTick` \
-                         (它是**目标**起点)"
-                    ), "reason": "moveRequiresStartTick",
-                        "field": format!("{PLACEMENT_FIELD}.startTick"),
-                        "placementKind": PLACEMENT_KIND_MOVE,))
-            );
-            let found = existing_placement(
-                project,
-                track_id,
-                &placement_id,
-                clip_id,
-                PLACEMENT_KIND_MOVE,
-            )?;
-            if found.start_tick == new_start_tick {
-                return Err(
-                    fault_json!(conflict, format!("摆放 {placement_id} 的起点已经是 {new_start_tick}, 没有可提交的改动"), "reason": "placementAlreadyAtStartTick",
-                        "placementKind": PLACEMENT_KIND_MOVE,
-                        "trackId": track_id.to_canonical_string(),
-                        "placementId": placement_id.to_canonical_string(),
-                        "startTick": new_start_tick,
-                        "hint": "幂等重放请用 `idempotencyKey`; 要挪到别处就给不同的 `startTick`",),
-                );
-            }
-            Ok(Some(PlacementEdit::Move {
-                placement_id,
-                previous_start_tick: found.start_tick,
-                new_start_tick,
-            }))
-        }
+        PLACEMENT_KIND_MOVE => parse_placement_move(project, track_id, clip_id, object),
         PLACEMENT_KIND_REMOVE => {
             reject_placement_fields(object, PLACEMENT_REMOVE_FIELDS, PLACEMENT_KIND_REMOVE)?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_REMOVE)?;
@@ -12472,6 +12484,370 @@ pub fn parse_placement_edit(
                 "supportedPlacementKinds": PLACEMENT_KINDS,
                 "hint": "缺省 `kind` 等价于 `add`; 未知形态响亮拒绝, 不静默按 add 处理",),
         ),
+    }
+}
+
+/// 这次 `placement` 是否是 move 的 delta 形态（`placementIds` 或 `deltaTick`）：
+/// 这种形态按全工程唯一 `placementId` 定位，不需要信封 `clipId`。
+#[must_use]
+pub fn placement_edit_is_delta_move(arguments: &Map<String, Value>) -> bool {
+    let Some(object) = arguments.get(PLACEMENT_FIELD).and_then(Value::as_object) else {
+        return false;
+    };
+    let kind = object.get(PLACEMENT_KIND_FIELD).and_then(Value::as_str);
+    kind == Some(PLACEMENT_KIND_MOVE)
+        && (object.contains_key(PLACEMENT_IDS_FIELD)
+            || object.contains_key(PLACEMENT_DELTA_TICK_FIELD))
+}
+
+/// 解析 `placement:{kind:"move", ...}`：单条绝对目标、批量 `placementIds`+`deltaTick`、
+/// 或单条 `placementId`+`deltaTick`。批量/单条 delta 共享同一套逐条校验与错误口径。
+fn parse_placement_move(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    object: &Map<String, Value>,
+) -> Result<Option<PlacementEdit>, Fault> {
+    if object.contains_key(PLACEMENT_IDS_FIELD) {
+        if object.contains_key("placementId") {
+            return Err(fault_json!(invalid_param, format!(
+                    "`{PLACEMENT_FIELD}` 的 `move` 形态不能同时给 `placementId` 与 `{PLACEMENT_IDS_FIELD}`"
+                ), "reason": "placementIdAndPlacementIdsConflict",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                    "placementKind": PLACEMENT_KIND_MOVE,
+                    "hint": "单条用 `placementId` + `startTick`；批量用 `placementIds` + `deltaTick`",));
+        }
+        reject_placement_fields(object, PLACEMENT_BATCH_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
+        let delta_tick = require_delta_tick(object, PLACEMENT_BATCH_MOVE_FIELDS)?;
+        let moves = resolve_batch_move(project, object, track_id, clip_id, delta_tick)?;
+        return Ok(Some(PlacementEdit::MoveBatch { moves, delta_tick }));
+    }
+    if object.contains_key(PLACEMENT_DELTA_TICK_FIELD) {
+        reject_placement_fields(
+            object,
+            PLACEMENT_SINGLE_DELTA_MOVE_FIELDS,
+            PLACEMENT_KIND_MOVE,
+        )?;
+        let placement_id = require_placement_id(object, PLACEMENT_KIND_MOVE)?;
+        let delta_tick = require_delta_tick(object, PLACEMENT_SINGLE_DELTA_MOVE_FIELDS)?;
+        let one = resolve_one_move(project, track_id, clip_id, placement_id, delta_tick, None)?;
+        return Ok(Some(PlacementEdit::MoveBatch {
+            moves: vec![one],
+            delta_tick,
+        }));
+    }
+    reject_placement_fields(object, PLACEMENT_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
+    let placement_id = require_placement_id(object, PLACEMENT_KIND_MOVE)?;
+    let new_start_tick = some_or_return!(
+        read_optional_u64(object, "startTick")?,
+        Err(fault_json!(invalid_param, format!(
+                "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_MOVE}` 形态必须给出 `startTick`（目标起点）\
+                 或 `placementIds` + `{PLACEMENT_DELTA_TICK_FIELD}`（批量相对位移）"
+            ), "reason": "moveRequiresStartTick",
+                "field": format!("{PLACEMENT_FIELD}.startTick"),
+                "placementKind": PLACEMENT_KIND_MOVE,))
+    );
+    let found = existing_placement(
+        project,
+        track_id,
+        &placement_id,
+        clip_id,
+        PLACEMENT_KIND_MOVE,
+    )?;
+    if found.start_tick == new_start_tick {
+        return Err(
+            fault_json!(conflict, format!("摆放 {placement_id} 的起点已经是 {new_start_tick}, 没有可提交的改动"), "reason": "placementAlreadyAtStartTick",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "trackId": track_id.to_canonical_string(),
+                "placementId": placement_id.to_canonical_string(),
+                "startTick": new_start_tick,
+                "hint": "幂等重放请用 `idempotencyKey`; 要挪到别处就给不同的 `startTick`",),
+        );
+    }
+    Ok(Some(PlacementEdit::Move {
+        placement_id,
+        previous_start_tick: found.start_tick,
+        new_start_tick,
+    }))
+}
+
+/// 读 `placement.deltaTick`（必填有符号整数；0 不移动任何摆放，响亮拒绝）。
+fn require_delta_tick(object: &Map<String, Value>, allowed: &[&str]) -> Result<i64, Fault> {
+    let Some(value) = object.get(PLACEMENT_DELTA_TICK_FIELD) else {
+        return Err(fault_json!(invalid_param, format!(
+                "`{PLACEMENT_FIELD}` 的 `move` 批量形态必须给出 `{PLACEMENT_DELTA_TICK_FIELD}` \
+                 (所有摆放共用的相对位移, tick, 可为负)"
+            ), "reason": "placementDeltaTickRequired",
+                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}"),
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "supportedPlacementFields": allowed,));
+    };
+    let Some(delta_tick) = value.as_i64() else {
+        return Err(fault_json!(invalid_param, format!(
+                "`{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}` 必须是有符号整数, 实际收到 {value}"
+            ), "reason": "invalidPlacementDeltaTick",
+                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}"),
+                "value": value,));
+    };
+    if delta_tick == 0 {
+        return Err(fault_json!(conflict, format!(
+                "`{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}` = 0 不会移动任何摆放, 拒绝无改动提交"
+            ), "reason": "placementMoveDeltaZero",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "deltaTick": 0_i64,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,));
+    }
+    Ok(delta_tick)
+}
+
+/// 解析批量 `placementIds`，对整组逐条预检（身份、重复、音轨约束、片段约束、时间轴边界），
+/// 任一失败整批拒绝且点名；不扫描/克隆整个工程。
+fn resolve_batch_move(
+    project: &YebanProjectV1,
+    object: &Map<String, Value>,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    delta_tick: i64,
+) -> Result<Vec<PlacementMove>, Fault> {
+    let raw_ids = object
+        .get(PLACEMENT_IDS_FIELD)
+        .expect("placement_edit_is_delta_move 已确认 placementIds 在场");
+    let Some(items) = raw_ids.as_array() else {
+        return Err(fault_json!(invalid_param, format!(
+                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 必须是字符串数组, 实际收到 {raw_ids}"
+            ), "reason": "invalidPlacementIds",
+                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                "value": raw_ids,));
+    };
+    if items.is_empty() {
+        return Err(fault_json!(invalid_param, format!(
+                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 不能为空数组（批量 move 至少 1 条）"
+            ), "reason": "emptyPlacementIds",
+                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,));
+    }
+    let total = items.len();
+    let mut seen: BTreeMap<EntityId, usize> = BTreeMap::new();
+    let mut moves = Vec::with_capacity(total);
+    let mut any_track_match = track_id.is_nil();
+    let mut any_clip_match = clip_id.is_nil();
+    for (index, item) in items.iter().enumerate() {
+        let text = item.as_str().ok_or_else(|| {
+            fault_json!(invalid_param, format!(
+                    "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]` 必须是 ULID 字符串, 实际收到 {item}"
+                ), "reason": "invalidPlacementId",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
+                    "batchIndex": index,
+                    "index": index,
+                    "value": item,
+                    "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                    "stateChanged": false,)
+        })?;
+        let placement_id = EntityId::from_str(text).map_err(|error| {
+            fault_json!(invalid_param, format!(
+                    "批量 move 第 {index} 个 placementId `{text}` 不是合法 ULID: {error}；整批 {total} 条全部未移动"
+                ), "reason": "invalidPlacementId",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
+                    "batchIndex": index,
+                    "index": index,
+                    "placementId": text,
+                    "affectedIdCount": total,
+                    "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                    "stateChanged": false,)
+        })?;
+        if let Some(first_index) = seen.insert(placement_id, index) {
+            return Err(fault_json!(invalid_param, format!(
+                    "批量 move 的 `placementIds` 在第 {first_index} 与第 {index} 项重复引用摆放 {placement_id}；整批 {total} 条全部未移动"
+                ), "reason": "duplicatePlacementIdInBatch",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
+                    "batchIndex": index,
+                    "index": index,
+                    "firstIndex": first_index,
+                    "placementId": placement_id.to_canonical_string(),
+                    "affectedIdCount": total,
+                    "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                    "stateChanged": false,));
+        }
+        // 批量选区的顶层 `trackId` / `clipId` 只是可选信封：选区可跨轨/跨片段，
+        // 下面按"至少命中一条选中摆放"聚合校验，完全不沾边才响亮拒绝。
+        let one = resolve_one_move(
+            project,
+            &EntityId::default(),
+            &EntityId::default(),
+            placement_id,
+            delta_tick,
+            Some((index, total)),
+        )?;
+        if !track_id.is_nil() && one.track_id == *track_id {
+            any_track_match = true;
+        }
+        if !clip_id.is_nil()
+            && project
+                .tracks
+                .get(&one.track_id)
+                .and_then(|track| track.clips.get(&one.placement_id))
+                .is_some_and(|placement| placement.clip_id == *clip_id)
+        {
+            any_clip_match = true;
+        }
+        moves.push(one);
+    }
+    let single_envelope = (total == 1).then(|| moves.first()).flatten();
+    if !any_track_match {
+        let first = single_envelope.expect("moves non-empty");
+        return Err(fault_json!(entity_not_found, format!(
+                "顶层 `trackId` {track_id} 不在选中的 {total} 条摆放所在音轨中（例如摆放 {} 实际位于音轨 {}）；整批全部未移动",
+                first.placement_id, first.track_id
+            ), "reason": "placementNotFound",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "trackId": track_id.to_canonical_string(),
+                "placementId": single_envelope.map(|item| item.placement_id.to_canonical_string()),
+                "actualTrackId": single_envelope.map(|item| item.track_id.to_canonical_string()),
+                "batchIndex": single_envelope.map(|_| 0_usize),
+                "index": single_envelope.map(|_| 0_usize),
+                "affectedIdCount": total,
+                "deltaTick": delta_tick,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": "批量 move 按全工程唯一 placementId 定位；跨轨选区可省略顶层 `trackId`"));
+    }
+    if !any_clip_match {
+        let first = single_envelope.expect("moves non-empty");
+        let actual_clip = project
+            .tracks
+            .get(&first.track_id)
+            .and_then(|track| track.clips.get(&first.placement_id))
+            .map(|placement| placement.clip_id);
+        return Err(fault_json!(invalid_param, format!(
+                "顶层 `clipId` {clip_id} 不在选中的 {total} 条摆放引用片段中（例如摆放 {} 引用片段 {}）；整批全部未移动",
+                first.placement_id,
+                actual_clip.map_or_else(|| "未知".to_owned(), |id| id.to_canonical_string())
+            ), "reason": "placementClipMismatch",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "clipId": clip_id.to_canonical_string(),
+                "placementClipId": actual_clip.map(|id| id.to_canonical_string()),
+                "placementId": single_envelope.map(|item| item.placement_id.to_canonical_string()),
+                "trackId": single_envelope.map(|item| item.track_id.to_canonical_string()),
+                "batchIndex": single_envelope.map(|_| 0_usize),
+                "index": single_envelope.map(|_| 0_usize),
+                "affectedIdCount": total,
+                "deltaTick": delta_tick,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": "批量 move 按全工程唯一 placementId 定位；跨片段选区可省略顶层 `clipId`"));
+    }
+    Ok(moves)
+}
+
+/// 逐条定位并校验一个 placement 的 delta 移动；批量调用时失败会带 `batchIndex`/点名 id。
+fn resolve_one_move(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    placement_id: EntityId,
+    delta_tick: i64,
+    batch: Option<(usize, usize)>,
+) -> Result<PlacementMove, Fault> {
+    let batch_index = batch.map(|(index, _)| index);
+    let affected_count = batch.map_or(1, |(_, total)| total);
+    let Some((actual_track_id, found)) = find_placement_any_track(project, &placement_id)? else {
+        return Err(fault_json!(entity_not_found, format!(
+                "找不到摆放 {placement_id}（全工程未找到）；本次 move 全部未执行"
+            ), "reason": "placementNotFound",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "placementId": placement_id.to_canonical_string(),
+                "batchIndex": batch_index,
+                "index": batch_index,
+                "affectedIdCount": affected_count,
+                "deltaTick": delta_tick,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": "用 `yeban_query_project` 核对 tracks[].clips 的实际 placementId；整批原子校验，不会只移动其中几条"));
+    };
+    if !track_id.is_nil() && *track_id != actual_track_id {
+        return Err(fault_json!(entity_not_found, format!(
+                "音轨 {track_id} 上没有摆放 {placement_id}（实际位于音轨 {actual_track_id}）；本次 move 全部未执行"
+            ), "reason": "placementNotFound",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "trackId": track_id.to_canonical_string(),
+                "placementId": placement_id.to_canonical_string(),
+                "actualTrackId": actual_track_id.to_canonical_string(),
+                "batchIndex": batch_index,
+                "index": batch_index,
+                "affectedIdCount": affected_count,
+                "deltaTick": delta_tick,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": format!("批量 move 按全工程唯一 placementId 定位，可省略顶层 `trackId`；或改为实际所在轨 `{actual_track_id}`")));
+    }
+    if !clip_id.is_nil() && found.clip_id != *clip_id {
+        return Err(fault_json!(invalid_param, format!(
+                "摆放 {placement_id} 引用的是片段 {}, 不是调用方给出的 `clipId` {clip_id}；本次 move 全部未执行",
+                found.clip_id
+            ), "reason": "placementClipMismatch",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "trackId": actual_track_id.to_canonical_string(),
+                "placementId": placement_id.to_canonical_string(),
+                "clipId": clip_id.to_canonical_string(),
+                "placementClipId": found.clip_id.to_canonical_string(),
+                "batchIndex": batch_index,
+                "index": batch_index,
+                "affectedIdCount": affected_count,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,));
+    }
+    let new_start_tick = shifted_start_tick(found.start_tick, delta_tick);
+    let end_tick = new_start_tick.and_then(|start| start.checked_add(found.duration_ticks));
+    let Some(new_start_tick) = new_start_tick.filter(|start| {
+        *start <= yeban_model::project::MAX_TIMELINE_TICK
+            && end_tick.is_some_and(|end| end <= yeban_model::project::MAX_TIMELINE_TICK)
+    }) else {
+        return Err(fault_json!(out_of_range, format!(
+                "摆放 {placement_id} 平移 {delta_tick} tick 后越界：startTick={} + delta → 超出 0..={}；本次 move 全部未执行",
+                found.start_tick,
+                yeban_model::project::MAX_TIMELINE_TICK
+            ), "reason": "placementMoveOutOfRange",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "trackId": actual_track_id.to_canonical_string(),
+                "placementId": placement_id.to_canonical_string(),
+                "batchIndex": batch_index,
+                "index": batch_index,
+                "affectedIdCount": affected_count,
+                "oldStartTick": found.start_tick,
+                "deltaTick": delta_tick,
+                "durationTicks": found.duration_ticks,
+                "max": yeban_model::project::MAX_TIMELINE_TICK,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": "所有摆放必须同时满足 0 <= newStartTick 且 newStartTick + durationTicks <= MAX_TIMELINE_TICK"));
+    };
+    Ok(PlacementMove {
+        track_id: actual_track_id,
+        placement_id,
+        previous_start_tick: found.start_tick,
+        new_start_tick,
+    })
+}
+
+/// `old + delta` 的带符号溢出安全计算（负数下溢返回 `None`）。
+fn shifted_start_tick(old: u64, delta: i64) -> Option<u64> {
+    if delta >= 0 {
+        old.checked_add(delta.unsigned_abs())
+    } else {
+        old.checked_sub(delta.unsigned_abs())
     }
 }
 
@@ -12969,7 +13345,7 @@ fn existing_placement(
                 "hint": "全工程未找到该 placementId；`add` 形态才是新建，`move`/`remove` 只能作用在**已有**摆放上；请用 `yeban_query_project` 核对 tracks[].clips 的实际 id",),
         );
     };
-    if found.clip_id != *clip_id {
+    if !clip_id.is_nil() && found.clip_id != *clip_id {
         return Err(fault_json!(invalid_param, format!(
                 "摆放 {placement_id} 引用的是片段 {}, 不是调用方给出的 `clipId` {clip_id}",
                 found.clip_id

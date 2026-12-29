@@ -120,6 +120,16 @@ pub enum UndoRefusal {
         /// 当前**可撤销**的步数（恒为 0；带上它是为了让人看清"确实撤到底了"）。
         undoable: usize,
     },
+    /// T-FIX-2020329：提交历史被上限裁剪后撤到底（或一次请求超过剩余深度）。
+    /// 明确报深度耗尽，绝不因裁剪遗留的父断链/侧父混淆报成 `CONFLICT`。
+    HistoryDepthExhausted {
+        /// 当前还剩多少步可撤销。
+        undoable: usize,
+        /// 本次请求撤销的步数。
+        requested: usize,
+        /// 图谱累计裁剪掉的提交数（说明为什么到底）。
+        pruned_total: usize,
+    },
     /// 没有可重做的步骤（游标已经在头上）。
     NoRedo,
     /// 撤销位置**不在**提交边界上 —— 本实现保证每次提交恰好一条 op，因此这是
@@ -173,6 +183,14 @@ impl fmt::Display for UndoRefusal {
             Self::NoHistory { undoable } => {
                 write!(f, "没有可撤销的历史（可撤销步数 = {undoable}）")
             }
+            Self::HistoryDepthExhausted {
+                undoable,
+                requested,
+                pruned_total,
+            } => write!(
+                f,
+                "撤销历史深度耗尽：历史已按提交上限裁剪（累计裁剪 {pruned_total} 条提交），当前可撤销 {undoable} 步，本次请求 {requested} 步"
+            ),
             Self::NoRedo => f.write_str("没有可重做的步骤"),
             Self::NotAtCommitBoundary { undone } => write!(
                 f,
@@ -842,7 +860,25 @@ fn plan_undo_ops(
         .ops_backwards_with_cursor(&head, &state.cursor, steps)
         .map_err(model_refusal)?;
     if ops.is_empty() {
+        if graph.pruned_total() > 0 {
+            return Err(UndoRefusal::HistoryDepthExhausted {
+                undoable: 0,
+                requested: steps,
+                pruned_total: graph.pruned_total(),
+            });
+        }
         return Err(UndoRefusal::NoHistory { undoable: 0 });
+    }
+    if ops.len() < steps && graph.pruned_total() > 0 {
+        let available = graph
+            .ops_backwards_with_cursor(&head, &state.cursor, MAX_STEPS)
+            .map_err(model_refusal)?
+            .len();
+        return Err(UndoRefusal::HistoryDepthExhausted {
+            undoable: available,
+            requested: steps,
+            pruned_total: graph.pruned_total(),
+        });
     }
     Ok((head, ops))
 }

@@ -12,12 +12,12 @@ use crate::domain::extension_pure::{CURVE_NAMES, LANE_NAMES};
 use crate::domain::notes::{
     ADD_CHORD_KIND, ADD_NOTES_KIND, DEVICE_KINDS, FADE_IN_TICKS_FIELD, FADE_OUT_TICKS_FIELD,
     LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD,
-    MAX_DISPLAY_NAME_CHARS, OP_KINDS, PLACEMENT_ADD_FIELDS, PLACEMENT_KIND_ADD,
-    PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE, PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE,
-    PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS, PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS,
-    PLACEMENT_RESIZE_FIELDS, PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD,
-    SELECTION_END_TICK_FIELD, SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD,
-    SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
+    MAX_DISPLAY_NAME_CHARS, OP_KINDS, PLACEMENT_ADD_FIELDS, PLACEMENT_DELTA_TICK_FIELD,
+    PLACEMENT_IDS_FIELD, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
+    PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS,
+    PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
+    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SELECTION_END_TICK_FIELD,
+    SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD, SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
 };
 use crate::tools::ToolSpec;
 
@@ -1712,7 +1712,7 @@ fn publish_envelope_clip(items: &mut Value) {
         "clipIdRequiredKinds": ENVELOPE_CLIP_KINDS,
         "clipIdIgnoredKinds": ignored,
         "alsoRequiredWhen": {
-            "placement": "任何 `placement` 在场（摆放编辑要核对它引用的片段）",
+            "placement": "任何 `placement` 在场（add/remove/resize/sourceStart 与绝对单发 move 要核对引用片段；批量或 delta move 按全工程唯一 placementId 定位，可省略顶层 `clipId`）",
             "create": "`create:true`（顶层 `clipId` 是**将要新建的**片段身份）",
         },
         "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略",
@@ -1728,7 +1728,19 @@ fn positive_uint(description: &str) -> Value {
 fn placement_field_schema(field: &str) -> Value {
     match field {
         PLACEMENT_TARGET_TRACK_FIELD => id("摆放的目标音轨（省略 = 用顶层 `trackId`）"),
-        "placementId" => id("摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生）"),
+        "placementId" => {
+            id("摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生；批量 move 用 `placementIds`）")
+        }
+        PLACEMENT_IDS_FIELD => json!({
+            "type": "array",
+            "minItems": 1,
+            "items": id("摆放身份（全工程唯一 ULID；与 `placementId` 互斥）"),
+            "description": "批量 move 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名）",
+        }),
+        PLACEMENT_DELTA_TICK_FIELD => json!({
+            "type": "integer",
+            "description": "批量/相对 move 的位移（tick，可为负；所有 `placementIds` 共用，0 拒绝）",
+        }),
         "startTick" => uint("摆放起点（tick，缺省 0）"),
         LOOP_START_TICK_FIELD => {
             uint("循环区间起点（tick，缺省 0；只在 `loopEnabled:true` 时有意义）")
@@ -1755,7 +1767,8 @@ fn placement_kind_description(kind_name: &str) -> &'static str {
             "把已在池子里的片段摆到 `trackId` 上（`Op::AddClipPlacement`）；`kind` 缺省即本形态，全部键可选"
         }
         PLACEMENT_KIND_MOVE => {
-            "平移一条已有摆放（`Op::MoveClipPlacement`）；必须给出新的 `startTick`"
+            "平移已有摆放（`Op::MoveClipPlacement`）：单条 `{placementId,startTick}` 给绝对目标；\
+             批量 `{placementIds,deltaTick}` 一次调用整组原子校验并合并为一个提交；也接受单条 `placementId+deltaTick`"
         }
         PLACEMENT_KIND_REMOVE => {
             "取走一条已有摆放（`Op::RemoveClipPlacement`，撤销载荷从工程读取）"
@@ -1779,10 +1792,7 @@ pub fn placement_schema() -> Value {
     for kind_name in PLACEMENT_KINDS {
         let (fields, required): (&[&str], &[&str]) = match kind_name {
             PLACEMENT_KIND_ADD => (PLACEMENT_ADD_FIELDS, &[]),
-            PLACEMENT_KIND_MOVE => (
-                PLACEMENT_MOVE_FIELDS,
-                &[PLACEMENT_KIND_FIELD, "placementId", "startTick"],
-            ),
+            PLACEMENT_KIND_MOVE => (PLACEMENT_MOVE_FIELDS, &[PLACEMENT_KIND_FIELD]),
             PLACEMENT_KIND_REMOVE => (
                 PLACEMENT_REMOVE_FIELDS,
                 &[PLACEMENT_KIND_FIELD, "placementId"],
@@ -1819,6 +1829,18 @@ pub fn placement_schema() -> Value {
             Value::Object(properties),
             true,
         ));
+        if kind_name == PLACEMENT_KIND_MOVE
+            && let Some(branch) = branches.last_mut().and_then(Value::as_object_mut)
+        {
+            branch.insert(
+                "anyOf".to_owned(),
+                json!([
+                    { "required": ["placementId", "startTick"] },
+                    { "required": [PLACEMENT_IDS_FIELD, PLACEMENT_DELTA_TICK_FIELD] },
+                    { "required": ["placementId", PLACEMENT_DELTA_TICK_FIELD] },
+                ]),
+            );
+        }
     }
     json!({ "oneOf": branches })
 }
