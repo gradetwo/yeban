@@ -93,7 +93,7 @@ pub(crate) fn repair_active_branch(graph: &mut CommitGraph) {
     if graph
         .active_branch
         .as_deref()
-        .is_some_and(|branch| branch.starts_with("ai/proposal-"))
+        .is_some_and(|branch| branch.starts_with(yeban_mcp::domain::PROPOSAL_BRANCH_PREFIX))
         && graph.branches.contains_key(MAIN_BRANCH)
     {
         graph.active_branch = Some(MAIN_BRANCH.to_owned());
