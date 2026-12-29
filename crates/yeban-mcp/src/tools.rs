@@ -3260,7 +3260,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-SONG-OVERVIEW",
         name: "get_song_overview",
         category: ToolCategory::Query,
-        summary: "只读返回整曲总览列式 JSON（或 `format:\"html\"` 单文件报告）与异常诊断摘要，字段见 outputSchema。`resolution` 缺省 `\"bar\"`（可选 `\"beat\"`），同会话同参数走缓存；`scoreOnly` 缺省 `true`（仅分析谱面、不要求 provider），传 `scoreOnly:false` 跑完整真实音频渲染与分析（未注入 provider ⇒ `CONFLICT` + `providerUnavailable`）。谱面投影超过 65,536 个音符事件时仍返回显式 partial overview（`data.partial=true`、`data.projection` 报真实 `projectedNotes`/`cap`/`causes`/`hint`；未启用循环时原因点名 `placementTiling`，不误报循环展开；音频分析跳过并标 `audioUnavailable:true`）。工具名不带 `yeban_` 前缀。",
+        summary: "只读返回整曲总览列式 JSON（或 `format:\"html\"` 单文件报告）与异常诊断摘要，字段见 outputSchema。数值全精度、不做十进制量化（与 query/render 同口径）：`song_meta.base_bpm` 与工程 `bpm` 逐位相等，`bar_series` 等派生指标原样透传分析值。`resolution` 缺省 `\"bar\"`（可选 `\"beat\"`），同会话同参数走缓存；`scoreOnly` 缺省 `true`（仅分析谱面、不要求 provider），传 `scoreOnly:false` 跑完整真实音频渲染与分析（未注入 provider ⇒ `CONFLICT` + `providerUnavailable`）。谱面投影超过 65,536 个音符事件时仍返回显式 partial overview（`data.partial=true`、`data.projection` 报真实 `projectedNotes`/`cap`/`causes`/`hint`；未启用循环时原因点名 `placementTiling`，不误报循环展开；音频分析跳过并标 `audioUnavailable:true`）。工具名不带 `yeban_` 前缀。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
@@ -3506,7 +3506,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-COMPARE-SNAPSHOT",
         name: "compare_song_snapshots",
         category: ToolCategory::Query,
-        summary: "返回两版 Songmap 快照的 A/B Diff: 逐小节差值 (Δ = B − A, 小数口径与 `get_song_overview` 同) + 新增/删除小节 + 异常与重复条目的增减 + 结构摘要变化。快照 = `get_song_overview` 的 `data` 原样: 先取修改前快照 A, 改谱后再取当前版 B, 两份原样传进来。只比小节级: 任一快照含拍级行 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"snapshotMismatch\"`); 两版 `schema_version`/`band_definitions_hz` 不等 ⇒ 同码; 两版 `project_id` 不等或任一缺失 ⇒ 同码 (`field:\"project_id\"`, 无法证明同一工程时一律拒绝); 快照形状非法 ⇒ 同码 (`reason:\"invalidSnapshot\"`)。只读: 纯函数, 不要求活跃工程、不改工程、不落盘。",
+        summary: "返回两版 Songmap 快照的 A/B Diff: 逐小节差值 (Δ = B − A, 全精度口径与 `get_song_overview` 同) + 新增/删除小节 + 异常与重复条目的增减 + 结构摘要变化。快照 = `get_song_overview` 的 `data` 原样: 先取修改前快照 A, 改谱后再取当前版 B, 两份原样传进来。只比小节级: 任一快照含拍级行 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"snapshotMismatch\"`); 两版 `schema_version`/`band_definitions_hz` 不等 ⇒ 同码; 两版 `project_id` 不等或任一缺失 ⇒ 同码 (`field:\"project_id\"`, 无法证明同一工程时一律拒绝); 快照形状非法 ⇒ 同码 (`reason:\"invalidSnapshot\"`)。只读: 纯函数, 不要求活跃工程、不改工程、不落盘。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[

@@ -9,8 +9,8 @@ use crate::output_schema::{
 };
 use crate::tools::ToolCall;
 
+use super::Plan;
 use super::error::Fault;
-use super::{Plan, song_overview};
 
 /// 快照形状非法时的 `data.reason`（缺字段、类型错、行键重复、小节号为 0）。
 pub const INVALID_SNAPSHOT_REASON: &str = "invalidSnapshot";
@@ -162,33 +162,30 @@ fn partition_by<T: Clone, K: Ord>(
     (added, removed, unchanged)
 }
 
-/// 两版都有的某一小节的差值（Δ = B − A；取整口径与 §8.2 相同）。
+/// 两版都有的某一小节的差值（Δ = B − A；全精度，与 `get_song_overview` 同口径，T-70）。
 fn diff_row(a: &BarRow, b: &BarRow) -> BarDiff {
-    let tension_delta = song_overview::round2(b.tension - a.tension);
-    let valence_hue_delta = song_overview::round2(b.valence_hue - a.valence_hue);
-    let lufs_short_delta = song_overview::round1(b.lufs_short - a.lufs_short);
-    let lufs_momentary_max_delta =
-        song_overview::round1(b.lufs_momentary_max - a.lufs_momentary_max);
-    let score_dyn_delta = song_overview::round2(b.score_dyn - a.score_dyn);
+    let tension_delta = b.tension - a.tension;
+    let valence_hue_delta = b.valence_hue - a.valence_hue;
+    let lufs_short_delta = b.lufs_short - a.lufs_short;
+    let lufs_momentary_max_delta = b.lufs_momentary_max - a.lufs_momentary_max;
+    let score_dyn_delta = b.score_dyn - a.score_dyn;
     let envelope_lo_delta = match (a.envelope_lo, b.envelope_lo) {
-        (Some(x), Some(y)) => Some(song_overview::round2(y - x)),
+        (Some(x), Some(y)) => Some(y - x),
         _ => None,
     };
     let envelope_hi_delta = match (a.envelope_hi, b.envelope_hi) {
-        (Some(x), Some(y)) => Some(song_overview::round2(y - x)),
+        (Some(x), Some(y)) => Some(y - x),
         _ => None,
     };
-    let target_deviation_delta = song_overview::round2(b.target_deviation - a.target_deviation);
-    let density_pitched_onsets_per_beat_delta = song_overview::round2(
-        b.density_pitched_onsets_per_beat - a.density_pitched_onsets_per_beat,
-    );
-    let density_pitched_duty_delta =
-        song_overview::round2(b.density_pitched_duty - a.density_pitched_duty);
+    let target_deviation_delta = b.target_deviation - a.target_deviation;
+    let density_pitched_onsets_per_beat_delta =
+        b.density_pitched_onsets_per_beat - a.density_pitched_onsets_per_beat;
+    let density_pitched_duty_delta = b.density_pitched_duty - a.density_pitched_duty;
     let density_perc_onsets_per_beat_delta =
-        song_overview::round2(b.density_perc_onsets_per_beat - a.density_perc_onsets_per_beat);
+        b.density_perc_onsets_per_beat - a.density_perc_onsets_per_beat;
     let mut bands_tilted_db_delta = [0.0; 8];
     for (index, slot) in bands_tilted_db_delta.iter_mut().enumerate() {
-        *slot = song_overview::round1(b.bands_tilted_db[index] - a.bands_tilted_db[index]);
+        *slot = b.bands_tilted_db[index] - a.bands_tilted_db[index];
     }
     let section_changed = a.section != b.section;
     let changed = section_changed
@@ -328,9 +325,7 @@ pub fn diff_overviews(a: &SongOverview, b: &SongOverview) -> SongOverviewDiff {
         anomalies_removed,
         anomalies_unchanged,
         repetition_changes: RepetitionChanges {
-            mechanical_index_delta: song_overview::round2(
-                b.repetition.mechanical_index - a.repetition.mechanical_index,
-            ),
+            mechanical_index_delta: b.repetition.mechanical_index - a.repetition.mechanical_index,
             best_matches_added,
             best_matches_removed,
             best_matches_unchanged,
@@ -343,12 +338,10 @@ pub fn diff_overviews(a: &SongOverview, b: &SongOverview) -> SongOverviewDiff {
                 a.structural_summary.climax_bar,
                 b.structural_summary.climax_bar,
             ),
-            climax_tension_delta: song_overview::round2(
-                b.structural_summary.climax_tension - a.structural_summary.climax_tension,
-            ),
-            dynamic_range_lu_delta: song_overview::round1(
-                b.structural_summary.dynamic_range_lu - a.structural_summary.dynamic_range_lu,
-            ),
+            climax_tension_delta: b.structural_summary.climax_tension
+                - a.structural_summary.climax_tension,
+            dynamic_range_lu_delta: b.structural_summary.dynamic_range_lu
+                - a.structural_summary.dynamic_range_lu,
         },
     }
 }

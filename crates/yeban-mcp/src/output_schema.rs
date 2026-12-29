@@ -2454,7 +2454,7 @@ pub struct SongOverview {
 pub struct RepetitionSummary {
     /// 相似度最高的前 5 对小节（降序；间隔 ≥ 4 小节）。
     pub best_matches: Vec<BestMatch>,
-    /// 机械指数（0–1，保留 2 位小数）：最佳非邻匹配 ≥ 0.95 的小节占比。
+    /// 机械指数（0–1，全精度）：最佳非邻匹配 ≥ 0.95 的小节占比。
     pub mechanical_index: f64,
     /// 成段重复（连续 ≥ 4 小节、逐小节匹配到前面某段）。
     pub repeated_passages: Vec<RepeatedPassage>,
@@ -2467,7 +2467,7 @@ pub struct BestMatch {
     pub bar_a: u64,
     /// 较晚的小节（1 起；`bar_b - bar_a >= 4`）。
     pub bar_b: u64,
-    /// 余弦相似度（0–1，保留 2 位小数）。
+    /// 余弦相似度（0–1，全精度）。
     pub similarity: f64,
 }
 
@@ -2478,7 +2478,7 @@ pub struct RepeatedPassage {
     pub bars: [u64; 2],
     /// 匹配到的源段区间 `[起, 止]`（含端点；与 `bars` 同长）。
     pub source_bars: [u64; 2],
-    /// 该段逐小节相似度的均值（0–1，保留 2 位小数）。
+    /// 该段逐小节相似度的均值（0–1，全精度）。
     pub mean_similarity: f64,
 }
 
@@ -2487,7 +2487,7 @@ pub struct RepeatedPassage {
 pub struct FrequencyClashSummary {
     /// 重叠组总数（截断前）。
     pub total_groups: u64,
-    /// 全曲总体重叠度（全部参评重叠度的均值，0–1，保留 2 位小数；无参评时 0.0）。
+    /// 全曲总体重叠度（全部参评重叠度的均值，0–1，全精度；无参评时 0.0）。
     pub overall_overlap: f64,
     /// 每小节总体重叠度（只含至少一处参评的小节，按小节升序）。
     pub bar_overlaps: Vec<BarOverlap>,
@@ -2500,9 +2500,9 @@ pub struct FrequencyClashSummary {
 pub struct BarOverlap {
     /// 小节号（1 起）。
     pub bar: u64,
-    /// 该小节全部参评重叠度的均值（0–1，保留 2 位小数）。
+    /// 该小节全部参评重叠度的均值（0–1，全精度）。
     pub overlap: f64,
-    /// 该小节全部参评重叠度的最大值（0–1，保留 2 位小数）。
+    /// 该小节全部参评重叠度的最大值（0–1，全精度）。
     pub max_overlap: f64,
 }
 
@@ -2517,11 +2517,11 @@ pub struct FrequencyClashEntry {
     pub track_a: ClashTrackRef,
     /// 次响的轨（与 `track_a` 同拍同频段参评）。
     pub track_b: ClashTrackRef,
-    /// 该组各拍重叠度的最大值（0–1，保留 2 位小数；1 = 两轨等能）。
+    /// 该组各拍重叠度的最大值（0–1，全精度；1 = 两轨等能）。
     pub overlap: f64,
-    /// 该组各拍重叠度的均值（0–1，保留 2 位小数）。
+    /// 该组各拍重叠度的均值（0–1，全精度）。
     pub mean_overlap: f64,
-    /// 两轨在该组重叠度最大那拍的频段能量差距（dB，保留 1 位小数；只作参考，
+    /// 两轨在该组重叠度最大那拍的频段能量差距（dB，全精度；只作参考，
     pub gap_db: f64,
     /// 严重度分档（由 `overlap` 划：> 0.5 `"severe"`、0.25–0.5 `"moderate"`、
     pub severity: String,
@@ -2543,9 +2543,9 @@ pub struct ClashTrackRef {
 pub struct SongMeta {
     /// 总小节数。
     pub total_bars: u64,
-    /// 全曲时长（秒，保留 1 位小数）。
+    /// 全曲时长（秒，全精度）。
     pub duration_sec: f64,
-    /// 基准速度（BPM，保留 1 位小数）。
+    /// 基准速度（BPM，全精度，与工程 `bpm` 逐位相等）。
     pub base_bpm: f64,
     /// 调号（如 `"D minor"`）。
     pub key_signature: String,
@@ -2558,9 +2558,9 @@ pub struct SongMeta {
 pub struct StructuralSummary {
     /// 张力最高的小节号（`bar_series` 里 `tension` 最大那一行）。
     pub climax_bar: u64,
-    /// 该小节的张力（保留 2 位小数）。
+    /// 该小节的张力（全精度）。
     pub climax_tension: f64,
-    /// 全曲动态范围（`max(lufs_short) - min(lufs_short)`，单位 LU，保留 1 位小数）。
+    /// 全曲动态范围（`max(lufs_short) - min(lufs_short)`，单位 LU，全精度）。
     pub dynamic_range_lu: f64,
     /// 自动异常诊断摘要（`provider` 侧已算好的条目，handler 只做映射，
     pub detected_anomalies: Vec<DetectedAnomaly>,
@@ -2586,19 +2586,19 @@ pub struct BarRow {
     /// 该拍在小节内的序号（`resolution: "beat"` 时才有，1 起；`"bar"` 时缺席）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beat: Option<u64>,
-    /// 该行起始的物理秒数（保留 2 位小数）。
+    /// 该行起始的物理秒数（全精度）。
     pub time_sec: f64,
     /// 段落标签（如 `"Intro"`；无标记时为空串）。
     pub section: String,
-    /// 综合情绪张力指数（设计稿 §3.2，保留 2 位小数）。
+    /// 综合情绪张力指数（设计稿 §3.2，全精度）。
     pub tension: f64,
-    /// 效价色相（冷负 / 暖正，保留 2 位小数）。
+    /// 效价色相（冷负 / 暖正，全精度）。
     pub valence_hue: f64,
-    /// 短时响度（BS.1770 Short-Term，单位 LUFS，保留 1 位小数）。
+    /// 短时响度（BS.1770 Short-Term，单位 LUFS，全精度）。
     pub lufs_short: f64,
-    /// 瞬时响度峰值（Momentary 最大值，单位 LUFS，保留 1 位小数）。
+    /// 瞬时响度峰值（Momentary 最大值，单位 LUFS，全精度）。
     pub lufs_momentary_max: f64,
-    /// 谱面合成力度（归一化，保留 2 位小数）。
+    /// 谱面合成力度（归一化，全精度）。
     pub score_dyn: f64,
     /// 期望带下沿（Phase 2，设计稿 §3.5）：该小节所属段落有期望等级时为带下沿，
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2608,13 +2608,13 @@ pub struct BarRow {
     pub envelope_hi: Option<f64>,
     /// 实际张力相对期望带的偏离量（Phase 2）：带内或无等级时为 0.0，
     pub target_deviation: f64,
-    /// 旋律和声组每拍触发数（保留 2 位小数）。
+    /// 旋律和声组每拍触发数（全精度）。
     pub density_pitched_onsets_per_beat: f64,
-    /// 旋律和声组发声占空比（保留 2 位小数）。
+    /// 旋律和声组发声占空比（全精度）。
     pub density_pitched_duty: f64,
-    /// 打击组每拍触发数（保留 2 位小数）。
+    /// 打击组每拍触发数（全精度）。
     pub density_perc_onsets_per_beat: f64,
-    /// 8 频段倾斜补偿后能量（设计稿 §4.3，`+4.5 dB/oct`，单位 dB，保留 1 位小数）。
+    /// 8 频段倾斜补偿后能量（设计稿 §4.3，`+4.5 dB/oct`，单位 dB，全精度）。
     pub bands_tilted_db: [f64; 8],
 }
 
@@ -2664,10 +2664,10 @@ pub struct MetaChanges {
     /// 总小节数变了（改谱增删小节时出现）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_bars: Option<Change<u64>>,
-    /// 总时长变了（秒，保留 1 位小数）。
+    /// 总时长变了（秒，全精度）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_sec: Option<Change<f64>>,
-    /// 基准速度变了（BPM，保留 1 位小数）。
+    /// 基准速度变了（BPM，全精度，与工程 `bpm` 逐位相等）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_bpm: Option<Change<f64>>,
     /// 调号变了。
@@ -2689,11 +2689,11 @@ pub struct DiffSummary {
     pub bars_removed: u64,
     /// 可比行里 `changed` 为真的行数。
     pub bars_changed: u64,
-    /// 可比行里张力差值的最大绝对值（保留 2 位小数；无可比行时为 0.0）。
+    /// 可比行里张力差值的最大绝对值（全精度；无可比行时为 0.0）。
     pub max_abs_tension_delta: f64,
-    /// 可比行里短时 LUFS 差值的最大绝对值（保留 1 位小数，单位 LU；无可比行时为 0.0）。
+    /// 可比行里短时 LUFS 差值的最大绝对值（全精度，单位 LU；无可比行时为 0.0）。
     pub max_abs_lufs_delta: f64,
-    /// 可比行里 8 频段能量差值的最大绝对值（保留 1 位小数，单位 dB；无可比行时为 0.0）。
+    /// 可比行里 8 频段能量差值的最大绝对值（全精度，单位 dB；无可比行时为 0.0）。
     pub max_abs_band_delta_db: f64,
 }
 
@@ -2710,35 +2710,35 @@ pub struct BarDiff {
     /// A 里该行的段落标签（段落改名时才有）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub section_from: Option<String>,
-    /// 综合情绪张力差值（B − A，保留 2 位小数）。
+    /// 综合情绪张力差值（B − A，全精度）。
     pub tension_delta: f64,
-    /// 效价色相差值（B − A，保留 2 位小数）。
+    /// 效价色相差值（B − A，全精度）。
     pub valence_hue_delta: f64,
-    /// 短时响度差值（B − A，保留 1 位小数，单位 LUFS）。
+    /// 短时响度差值（B − A，全精度，单位 LUFS）。
     pub lufs_short_delta: f64,
-    /// 瞬时响度峰值差值（B − A，保留 1 位小数，单位 LUFS）。
+    /// 瞬时响度峰值差值（B − A，全精度，单位 LUFS）。
     pub lufs_momentary_max_delta: f64,
-    /// 谱面合成力度差值（B − A，保留 2 位小数）。
+    /// 谱面合成力度差值（B − A，全精度）。
     pub score_dyn_delta: f64,
-    /// 期望带下沿差值（B − A，保留 2 位小数；两版任一缺失时缺席）。
+    /// 期望带下沿差值（B − A，全精度；两版任一缺失时缺席）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub envelope_lo_delta: Option<f64>,
     /// 期望带下沿在 A / B 两侧是否存在（`[A, B]`）。`envelope_lo_delta=None`
     pub envelope_lo_present: [bool; 2],
-    /// 期望带上沿差值（B − A，保留 2 位小数；两版任一缺失时缺席）。
+    /// 期望带上沿差值（B − A，全精度；两版任一缺失时缺席）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub envelope_hi_delta: Option<f64>,
     /// 期望带上沿在 A / B 两侧是否存在（`[A, B]`）；与 `envelope_hi_delta`
     pub envelope_hi_present: [bool; 2],
-    /// 期望带偏离量差值（B − A，保留 2 位小数）。
+    /// 期望带偏离量差值（B − A，全精度）。
     pub target_deviation_delta: f64,
-    /// 旋律和声组每拍触发数差值（B − A，保留 2 位小数）。
+    /// 旋律和声组每拍触发数差值（B − A，全精度）。
     pub density_pitched_onsets_per_beat_delta: f64,
-    /// 旋律和声组发声占空比差值（B − A，保留 2 位小数）。
+    /// 旋律和声组发声占空比差值（B − A，全精度）。
     pub density_pitched_duty_delta: f64,
-    /// 打击组每拍触发数差值（B − A，保留 2 位小数）。
+    /// 打击组每拍触发数差值（B − A，全精度）。
     pub density_perc_onsets_per_beat_delta: f64,
-    /// 8 频段倾斜补偿后能量差值（B − A，顺序 Sub → Air，保留 1 位小数，单位 dB）。
+    /// 8 频段倾斜补偿后能量差值（B − A，顺序 Sub → Air，全精度，单位 dB）。
     pub bands_tilted_db_delta: [f64; 8],
     /// 本行是否变了：任一差值取整后非 0、段落改名，或期望带存在性变化。
     pub changed: bool,
@@ -2747,7 +2747,7 @@ pub struct BarDiff {
 /// `SongOverviewDiff.repetition_changes`：自相似度摘要的变化。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RepetitionChanges {
-    /// 机械指数差值（B − A，保留 2 位小数）。
+    /// 机械指数差值（B − A，全精度）。
     pub mechanical_index_delta: f64,
     /// 只在 B 里的最相似小节对（按 `(bar_a, bar_b)` 排序）。
     pub best_matches_added: Vec<BestMatch>,
@@ -2769,9 +2769,9 @@ pub struct StructuralChanges {
     /// 高潮小节移动了（只在移动时出现）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub climax_bar: Option<Change<u64>>,
-    /// 高潮张力差值（B − A，保留 2 位小数）。
+    /// 高潮张力差值（B − A，全精度）。
     pub climax_tension_delta: f64,
-    /// 动态范围差值（B − A，保留 1 位小数，单位 LU）。
+    /// 动态范围差值（B − A，全精度，单位 LU）。
     pub dynamic_range_lu_delta: f64,
 }
 

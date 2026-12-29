@@ -253,57 +253,16 @@ impl SharedOverviewCache {
     }
 }
 
-/// 保留 2 位小数（归一化指标，§8.2）。
-pub(crate) fn round2(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
-}
-
-/// 保留 1 位小数（响度与频段能量 dB，§8.2）。
-pub(crate) fn round1(value: f64) -> f64 {
-    (value * 10.0).round() / 10.0
-}
-
-/// 对 provider 返回的总览按 §8.2 的量化口径取整（handler 的唯一数值动作）。
-pub fn rounded(mut overview: SongOverview) -> SongOverview {
-    overview.song_meta.duration_sec = round1(overview.song_meta.duration_sec);
-    overview.song_meta.base_bpm = round1(overview.song_meta.base_bpm);
-    overview.structural_summary.climax_tension = round2(overview.structural_summary.climax_tension);
-    overview.structural_summary.dynamic_range_lu =
-        round1(overview.structural_summary.dynamic_range_lu);
-    for best in &mut overview.repetition.best_matches {
-        best.similarity = round2(best.similarity);
-    }
-    overview.repetition.mechanical_index = round2(overview.repetition.mechanical_index);
-    for passage in &mut overview.repetition.repeated_passages {
-        passage.mean_similarity = round2(passage.mean_similarity);
-    }
-    overview.frequency_clash.overall_overlap = round2(overview.frequency_clash.overall_overlap);
-    for bar in &mut overview.frequency_clash.bar_overlaps {
-        bar.overlap = round2(bar.overlap);
-        bar.max_overlap = round2(bar.max_overlap);
-    }
-    for entry in &mut overview.frequency_clash.entries {
-        entry.overlap = round2(entry.overlap);
-        entry.mean_overlap = round2(entry.mean_overlap);
-        entry.gap_db = round1(entry.gap_db);
-    }
-    for row in &mut overview.bar_series {
-        row.time_sec = round2(row.time_sec);
-        row.tension = round2(row.tension);
-        row.valence_hue = round2(row.valence_hue);
-        row.lufs_short = round1(row.lufs_short);
-        row.lufs_momentary_max = round1(row.lufs_momentary_max);
-        row.score_dyn = round2(row.score_dyn);
-        row.envelope_lo = row.envelope_lo.map(round2);
-        row.envelope_hi = row.envelope_hi.map(round2);
-        row.target_deviation = round2(row.target_deviation);
-        row.density_pitched_onsets_per_beat = round2(row.density_pitched_onsets_per_beat);
-        row.density_pitched_duty = round2(row.density_pitched_duty);
-        row.density_perc_onsets_per_beat = round2(row.density_perc_onsets_per_beat);
-        for band in &mut row.bands_tilted_db {
-            *band = round1(*band);
-        }
-    }
+/// 全精度口径（T-70 / ISS-MY80AOMA-D19A28）：总览数值**不做十进制量化**，
+/// 与 query/render 的全精度口径一致。此前 `base_bpm` 舍入到 0.1、
+/// `bar_series` 等指标粗舍入到 0.01/0.1 且无步长披露，调用方无法区分
+/// 真值与舍入值（如工程 89.999955 BPM 被报成 90.0）。
+///
+/// 唯一修正：`base_bpm` 以工程的 f64 基准速度为准——provider 侧经 DSP
+/// f32 往返（`60.0 / spb`）已丢精度，只有调用方手里的 `project.bpm`
+/// 与 query 面逐位一致。派生指标原样透传 provider 的全精度值。
+pub fn full_precision(mut overview: SongOverview, base_bpm: f64) -> SongOverview {
+    overview.song_meta.base_bpm = base_bpm;
     overview
 }
 
@@ -683,7 +642,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         };
         (overview, provider.name(), cache_hit)
     };
-    let overview = rounded(overview);
+    let overview = full_precision(overview, project.bpm);
     if format == OverviewFormat::Html {
         let mut html = if effective_score_only {
             overview_html_report_score_only_with_title(&overview, &project.title)

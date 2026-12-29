@@ -28,7 +28,7 @@ use yeban_render::song_overview::{
 use yeban_mcp::domain::compare_snapshots::compare_snapshots;
 use yeban_mcp::domain::error::Fault;
 use yeban_mcp::domain::song_overview::{
-    Profile, Resolution, SongOverviewProvider, SongOverviewRequest, rounded,
+    Profile, Resolution, SongOverviewProvider, SongOverviewRequest, full_precision,
 };
 use yeban_mcp::output_schema::{SongOverview as McpSongOverview, SongOverviewDiff};
 use yeban_mcp::song_overview_provider::{ProviderContext, RealSongOverviewProvider};
@@ -1396,7 +1396,7 @@ pub fn capture_compare_snapshot_job(
     };
     provider
         .overview(&job.project, &job.request)
-        .map(rounded)
+        .map(|overview| full_precision(overview, job.project.bpm))
         .map_err(|error| fault_message(&error))
 }
 

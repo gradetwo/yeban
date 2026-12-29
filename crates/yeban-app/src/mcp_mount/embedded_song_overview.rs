@@ -16,16 +16,6 @@ fn never_called_provider() -> impl FnMut(yeban_model::EntityId, &str) -> ArmedSf
     |_, _| panic!("演示工程没有采样器绑定，provider 不应被调用")
 }
 
-/// §8.2 取整口径：归一化指标 2 位小数。
-fn round2(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
-}
-
-/// §8.2 取整口径：响度与频段能量 1 位小数。
-fn round1(value: f64) -> f64 {
-    (value * 10.0).round() / 10.0
-}
-
 fn ok_data(response: &Value) -> &Value {
     assert_eq!(response["status"], "success", "{response}");
     &response["data"]
@@ -85,12 +75,10 @@ fn mounted_real_provider_matches_the_direct_pipeline() {
     assert_eq!(meta["total_bars"], u64::from(direct.song_meta.total_bars));
     assert_eq!(
         meta["duration_sec"],
-        round1(f64::from(direct.song_meta.duration_sec))
+        f64::from(direct.song_meta.duration_sec)
     );
-    assert_eq!(
-        meta["base_bpm"],
-        round1(f64::from(direct.song_meta.base_bpm))
-    );
+    // T-70: base_bpm is the exact project BPM, not the DSP f32 round-trip.
+    assert_eq!(meta["base_bpm"], project.bpm);
     assert_eq!(meta["key_signature"], direct.song_meta.key_signature);
     assert_eq!(meta["profile"], direct.song_meta.profile);
     assert_eq!(
@@ -114,40 +102,34 @@ fn mounted_real_provider_matches_the_direct_pipeline() {
     assert_eq!(rows[0]["section"], "Intro", "已知答案：首小节 Intro");
     for (index, row) in rows.iter().enumerate() {
         assert_eq!(row["bar"], series.bar[index]);
-        assert_eq!(row["time_sec"], round2(f64::from(series.time_sec[index])));
+        assert_eq!(row["time_sec"], f64::from(series.time_sec[index]));
         assert_eq!(row["section"], series.section[index]);
-        assert_eq!(row["tension"], round2(f64::from(series.tension[index])));
-        assert_eq!(
-            row["valence_hue"],
-            round2(f64::from(series.valence_hue[index]))
-        );
-        assert_eq!(
-            row["lufs_short"],
-            round1(f64::from(series.lufs_short[index]))
-        );
+        assert_eq!(row["tension"], f64::from(series.tension[index]));
+        assert_eq!(row["valence_hue"], f64::from(series.valence_hue[index]));
+        assert_eq!(row["lufs_short"], f64::from(series.lufs_short[index]));
         assert_eq!(
             row["lufs_momentary_max"],
-            round1(f64::from(series.lufs_momentary_max[index]))
+            f64::from(series.lufs_momentary_max[index])
         );
-        assert_eq!(row["score_dyn"], round2(f64::from(series.score_dyn[index])));
+        assert_eq!(row["score_dyn"], f64::from(series.score_dyn[index]));
         assert_eq!(
             row["density_pitched_onsets_per_beat"],
-            round2(f64::from(series.density_pitched_onsets_per_beat[index]))
+            f64::from(series.density_pitched_onsets_per_beat[index])
         );
         assert_eq!(
             row["density_pitched_duty"],
-            round2(f64::from(series.density_pitched_duty[index]))
+            f64::from(series.density_pitched_duty[index])
         );
         assert_eq!(
             row["density_perc_onsets_per_beat"],
-            round2(f64::from(series.density_perc_onsets_per_beat[index]))
+            f64::from(series.density_perc_onsets_per_beat[index])
         );
         let bands = row["bands_tilted_db"].as_array().expect("bands");
         assert_eq!(bands.len(), 8);
         for (band, value) in bands.iter().enumerate() {
             assert_eq!(
                 value.as_f64().expect("band dB"),
-                round1(f64::from(series.bands_tilted_db[index][band])),
+                f64::from(series.bands_tilted_db[index][band]),
                 "第 {} 小节 Band {}",
                 index + 1,
                 band + 1
@@ -163,11 +145,11 @@ fn mounted_real_provider_matches_the_direct_pipeline() {
     );
     assert_eq!(
         summary["climax_tension"],
-        round2(f64::from(direct.structural_summary.climax_tension))
+        f64::from(direct.structural_summary.climax_tension)
     );
     assert_eq!(
         summary["dynamic_range_lu"],
-        round1(f64::from(direct.structural_summary.dynamic_range_lu))
+        f64::from(direct.structural_summary.dynamic_range_lu)
     );
     let anomalies = summary["detected_anomalies"].as_array().expect("anomalies");
     assert_eq!(

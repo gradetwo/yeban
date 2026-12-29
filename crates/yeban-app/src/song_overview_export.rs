@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use yeban_mcp::domain::error::Fault;
 use yeban_mcp::domain::song_overview::{
-    Profile, Resolution, SongOverviewProvider, SongOverviewRequest,
-    overview_html_report_score_only_with_title, overview_html_report_with_title, rounded,
+    Profile, Resolution, SongOverviewProvider, SongOverviewRequest, full_precision,
+    overview_html_report_score_only_with_title, overview_html_report_with_title,
     strip_audio_fields_for_score_only,
 };
 use yeban_model::{AssetHash, YebanProjectV1};
@@ -230,7 +230,7 @@ impl OverviewSession {
                     .map_err(|fault| OverviewExportError::Render(Box::new(fault)))?
             }
         };
-        let overview = rounded(overview);
+        let overview = full_precision(overview, project.bpm);
         self.cached = Some((digest, mode, overview.clone()));
         Ok((overview, self.provider.name(), request, false))
     }
