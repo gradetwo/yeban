@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-POLISH-VOCAL` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-人声精修（2019866）：读 WAV 混单声道，依次噪声门清理、气口检测、逐音符 EQ，写 32 位浮点 WAV；与 GUI 人声管线同一实现（yeban-sample-edit::polish_vocal_mono）。工具名不带 yeban_ 前缀。
+人声精修：读 WAV 混单声道，噪声门/气口/逐音符 EQ，写 32 位浮点 WAV。源 WAV 上限 1280 MiB（覆盖 45 分钟 48 kHz 立体声 float32），超限 inputTooLarge 拒绝；长章按章切分。
 
 ## 参数
 
@@ -11,7 +11,7 @@
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
-| `path` | `string` | 是 | —（说明未给） | 源 WAV 磁盘路径（256 MiB 门；多声道混单声道处理）；约束：≤1024 |
+| `path` | `string` | 是 | —（说明未给） | 源 WAV 磁盘路径（polish_vocal 上限 1280 MiB = 1,342,177,280 字节；45 分钟 48 kHz 立体声 float32 约 1,036,800,044 字节在限内；超过上限响亮 inputTooLarge 拒绝、不静默截断；更长章节请先按章切分（每段 ≤45 分钟）逐段 polish 再拼接；多声道混单声道处理）；约束：≤1024 |
 | `outPath` | `string` | 是 | —（说明未给） | 输出 WAV 路径（父目录会创建；临时文件 + 改名落盘）；约束：≤1024 |
 | `gateThresholdDb` | `number` | 否 | `-40`（摘自说明） | 噪声门开门阈值（dBFS，-80..=0，缺省 -40；其余门参数取器件缺省） |
 | `denoiseStrength` | `number` | 否 | —（说明未给） | Spectral denoise strength 0..=1 (optional) |

@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-AUDITION-PROPOSAL` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-对指定**未合并**提案做 dryRun 试听：在提案分支的克隆体上（proposal_project_after）跑与 yeban_render_master 同一条渲染路径，回传 base64 WAV、sha256、时长、实测 truePeakDbtp 与 loudness。**不改提交图谱、不改提案记录、不落盘**；听到的就是将来 merge 会得到的同一分支。只渲染前 `seconds` 秒（缺省 10，1..=30），避免长工程把回包撑爆。
+对指定**未合并**提案做 dryRun 试听：在提案分支的克隆体上（proposal_project_after）跑与 yeban_render_master 同一条渲染路径，回传 base64 WAV、sha256、时长、实测 truePeakDbtp 与 loudness。**不改提交图谱、不改提案记录、不落盘**；听到的就是将来 merge 会得到的同一分支。只渲染前 `seconds` 秒（缺省 10，1..=30），避免长工程把回包撑爆。`identicalToMain` 按同窗渲染字节/sha 与主线比较（freeze/改色/静音轨编辑等无听感差异 ⇒ true，并给 `mainlineSha256` 与 `noDifferenceReason`）；`idempotencyKey` 无论是否给 `outputPath` 都生效（同键同参回 `replayed:true` 缓存、同键异参 `idempotencyKeyConflict` 零执行、提案 merged/rejected 后同键重放仍回缓存）。
 
 ## 参数
 
