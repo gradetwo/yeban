@@ -427,6 +427,7 @@ pub const OP_KINDS: &[&str] = &[
     SET_NOTE_PITCH_SHAPE_KIND,
     SET_PITCH_BEND_POINT_KIND,
     TRANSPOSE_CLIP_KIND,
+    SHIFT_CLIP_KIND,
     QUANTIZE_CLIP_KIND,
     INVERT_CLIP_KIND,
     RETROGRADE_CLIP_KIND,
@@ -560,6 +561,7 @@ pub const ENVELOPE_CLIP_KINDS: &[&str] = &[
     SET_NOTE_PITCH_SHAPE_KIND,
     SET_PITCH_BEND_POINT_KIND,
     TRANSPOSE_CLIP_KIND,
+    SHIFT_CLIP_KIND,
     QUANTIZE_CLIP_KIND,
     INVERT_CLIP_KIND,
     RETROGRADE_CLIP_KIND,
@@ -583,6 +585,7 @@ pub const NOTE_LEVEL_KINDS: &[&str] = &[
     SET_NOTE_PITCH_SHAPE_KIND,
     SET_PITCH_BEND_POINT_KIND,
     TRANSPOSE_CLIP_KIND,
+    SHIFT_CLIP_KIND,
     QUANTIZE_CLIP_KIND,
     INVERT_CLIP_KIND,
     RETROGRADE_CLIP_KIND,
@@ -2249,6 +2252,7 @@ impl NoteOp {
     pub const fn selection_filter(&self) -> Option<&NoteSelectionFilter> {
         match self {
             Self::TransposeClip { selection, .. }
+            | Self::ShiftClip { selection, .. }
             | Self::QuantizeClip { selection, .. }
             | Self::InvertClip { selection, .. }
             | Self::RetrogradeClip { selection, .. }
@@ -2290,6 +2294,20 @@ fn attach_op_index(fault: Fault, op_index: usize) -> Fault {
 pub const TRANSPOSE_CLIP_FIELDS: [&str; 5] = [
     "kind",
     TRANSPOSE_CLIP_DELTA_FIELD,
+    SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD,
+    SELECTION_END_TICK_FIELD,
+];
+
+/// `ops[].kind` 的**整片段平移**形态名（T-FIX-2020313：拖拽的时间+音高
+/// 双轴形态；无选区时编译成一条紧凑 `Op::ShiftClipNotes`，不逐音展开）。
+pub const SHIFT_CLIP_KIND: &str = "shiftClip";
+
+/// 整片段平移形态允许出现的**全部**键（判别键 + tick/半音增量 + 可选选区）。
+pub const SHIFT_CLIP_FIELDS: [&str; 6] = [
+    "kind",
+    "deltaTick",
+    "deltaPitch",
     SELECTION_NOTE_IDS_FIELD,
     SELECTION_START_TICK_FIELD,
     SELECTION_END_TICK_FIELD,
@@ -2999,6 +3017,16 @@ pub enum NoteOp {
         /// Optional selection filter (empty = whole clip).
         selection: NoteSelectionFilter,
     },
+    /// **整片段平移**（T-FIX-2020313）：顶层 `clipId` 片段全部音符
+    /// （或选区内音符）同量平移 tick + 半音，拖拽手势的双轴形态。
+    ShiftClip {
+        /// tick 增量（可为负）。
+        delta_tick: i64,
+        /// 半音增量（可为负）。
+        delta_pitch: i8,
+        /// Optional selection filter (empty = whole clip).
+        selection: NoteSelectionFilter,
+    },
     /// **音阶吸附**：把选区音符吸到 `root` + `scale` 的最近调内音（等距按 `tie_policy`）。
     ScaleSnapClip {
         /// 主音音级 0..=11（C=0）。
@@ -3592,6 +3620,7 @@ impl NoteOp {
             Self::Delete { .. } => "delete",
             Self::Move { .. } => "move",
             Self::TransposeClip { .. } => TRANSPOSE_CLIP_KIND,
+            Self::ShiftClip { .. } => SHIFT_CLIP_KIND,
             Self::ScaleSnapClip { .. } => SCALE_SNAP_CLIP_KIND,
             Self::ModeTransformClip { .. } => MODE_TRANSFORM_CLIP_KIND,
             Self::QuantizeClip { .. } => QUANTIZE_CLIP_KIND,
@@ -3674,6 +3703,7 @@ impl NoteOp {
                 | Self::SetNotePitchShape { .. }
                 | Self::SetNotePitchBendPoint { .. }
                 | Self::TransposeClip { .. }
+                | Self::ShiftClip { .. }
                 | Self::ScaleSnapClip { .. }
                 | Self::ModeTransformClip { .. }
                 | Self::QuantizeClip { .. }
@@ -3836,6 +3866,7 @@ impl NoteOp {
                 | Self::SetNotePitchShape { .. }
                 | Self::SetNotePitchBendPoint { .. }
                 | Self::TransposeClip { .. }
+                | Self::ShiftClip { .. }
                 | Self::ScaleSnapClip { .. }
                 | Self::ModeTransformClip { .. }
                 | Self::QuantizeClip { .. }
@@ -3884,6 +3915,7 @@ impl NoteOp {
                 Self::AddTrack { .. }
                     | Self::RemoveClip
                     | Self::TransposeClip { .. }
+                    | Self::ShiftClip { .. }
                     | Self::ScaleSnapClip { .. }
                     | Self::ModeTransformClip { .. }
                     | Self::QuantizeClip { .. }
@@ -4213,6 +4245,34 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::TransposeClip {
                 delta_pitch: read_i8(object, TRANSPOSE_CLIP_DELTA_FIELD)?,
+                selection: parse_selection_filter(object)?,
+            })
+        }
+        SHIFT_CLIP_KIND => {
+            reject_unknown_keys(
+                object,
+                &SHIFT_CLIP_FIELDS,
+                SHIFT_CLIP_KIND,
+                "unknownShiftClipField",
+            )?;
+            if !object.contains_key("deltaTick") && !object.contains_key("deltaPitch") {
+                return Err(fault_json!(invalid_param, format!(
+                        "`ops[{index}].shiftClip` 至少要给 `deltaTick` 或 `deltaPitch` 之一（缺的按 0）"
+                    ), "reason": "shiftClipNeedsDelta", "field": format!("ops[{index}].deltaTick"),
+                    "opIndex": index,
+                    "hint": "只改音高写 deltaPitch（或用 transposeClip），只改时间写 deltaTick",));
+            }
+            Ok(NoteOp::ShiftClip {
+                delta_tick: if object.contains_key("deltaTick") {
+                    read_i64(object, "deltaTick")?
+                } else {
+                    0
+                },
+                delta_pitch: if object.contains_key("deltaPitch") {
+                    read_i8(object, "deltaPitch")?
+                } else {
+                    0
+                },
                 selection: parse_selection_filter(object)?,
             })
         }
@@ -8427,6 +8487,7 @@ fn expand_clip_level_op(
     let needs_notes = matches!(
         op,
         NoteOp::TransposeClip { .. }
+            | NoteOp::ShiftClip { .. }
             | NoteOp::ScaleSnapClip { .. }
             | NoteOp::ModeTransformClip { .. }
             | NoteOp::QuantizeClip { .. }
@@ -8478,6 +8539,24 @@ fn expand_clip_level_op(
                 .map(|note_id| NoteOp::Move {
                     note_id: *note_id,
                     delta_tick: 0,
+                    delta_pitch: *delta_pitch,
+                    clip_id: None,
+                })
+                .collect()
+        }
+        NoteOp::ShiftClip {
+            delta_tick,
+            delta_pitch,
+            selection,
+        } => {
+            // 有选区才走到展开（无选区在 compile 期编译成紧凑
+            // `Op::ShiftClipNotes`，见 compile_inner_tracked）。
+            let scoped = filtered_clip_notes(notes, selection);
+            scoped
+                .keys()
+                .map(|note_id| NoteOp::Move {
+                    note_id: *note_id,
+                    delta_tick: *delta_tick,
                     delta_pitch: *delta_pitch,
                     clip_id: None,
                 })
@@ -9204,6 +9283,68 @@ fn compile_inner_tracked(
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
     while let Some((parent_idx, current_op)) = stack.pop() {
         tracking.current_op_index = parent_idx;
+        // T-FIX-2020313：无选区整片段移调/平移编译成一条紧凑
+        // `Op::ShiftClipNotes`，不再展开成 N 条 MoveNote —— 大片段
+        // 拖拽每步的历史体积与编译成本从 O(N) 条 op 降为 O(1) 条
+        // （apply 仍一次遍历音符校验+平移）。有选区走原展开路径。
+        let compact_shift = match &current_op {
+            NoteOp::TransposeClip {
+                delta_pitch,
+                selection,
+            } if selection.is_empty() => Some((0i64, i16::from(*delta_pitch))),
+            NoteOp::ShiftClip {
+                delta_tick,
+                delta_pitch,
+                selection,
+            } if selection.is_empty() => Some((*delta_tick, i16::from(*delta_pitch))),
+            _ => None,
+        };
+        if let Some((delta_tick, delta_pitch)) = compact_shift {
+            let notes = project
+                .clip_pool
+                .get(clip_id)
+                .and_then(|clip| clip.content.notes())
+                .ok_or_else(|| {
+                    Fault::clip_not_found_msg(format!(
+                        "片段 {clip_id} 不是 MIDI 片段, 没有音符集合"
+                    ))
+                })?;
+            if !notes.is_empty() {
+                let mut min_start = u64::MAX;
+                let mut min_pitch = u8::MAX;
+                for note in notes.values() {
+                    min_start = min_start.min(note.start_tick);
+                    min_pitch = min_pitch.min(note.pitch);
+                    let shifted_pitch = i16::from(note.pitch) + delta_pitch;
+                    if !(0..=i16::from(MIDI_PITCH_MAX)).contains(&shifted_pitch) {
+                        return Err(fault_json!(out_of_range, format!(
+                                "平移后音高越界: {} + {} = {shifted_pitch}",
+                                note.pitch, delta_pitch
+                            ), "noteId": note.id.to_canonical_string(), "pitch": note.pitch, "deltaPitch": delta_pitch));
+                    }
+                    let shifted_tick = i128::from(note.start_tick) + i128::from(delta_tick);
+                    if !(0..=i128::from(u64::MAX)).contains(&shifted_tick) {
+                        return Err(fault_json!(out_of_range, format!(
+                                "平移后 tick 越界: {} + {} = {shifted_tick}",
+                                note.start_tick, delta_tick
+                            ), "noteId": note.id.to_canonical_string(), "startTick": note.start_tick, "deltaTick": delta_tick));
+                    }
+                }
+                let compiled_op = Op::ShiftClipNotes {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                    delta_tick,
+                    delta_pitch,
+                    from_min_start_tick: Some(min_start),
+                    from_min_pitch: Some(min_pitch),
+                };
+                if compiled_op.apply(&mut project).is_err() {
+                    sim_ok = false;
+                }
+                compiled.push(compiled_op);
+            }
+            continue;
+        }
         if let Some(expanded) = expand_clip_level_op(&project, track_id, clip_id, &current_op)? {
             stack.extend(expanded.into_iter().rev().map(|child| (parent_idx, child)));
             continue;
@@ -9291,6 +9432,7 @@ fn compile_inner_tracked(
                 }
             }
             NoteOp::TransposeClip { .. }
+            | NoteOp::ShiftClip { .. }
             | NoteOp::ScaleSnapClip { .. }
             | NoteOp::ModeTransformClip { .. }
             | NoteOp::QuantizeClip { .. }

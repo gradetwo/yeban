@@ -693,7 +693,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "transposeClip",
-                "整片段移调：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符平移 `deltaPitch` 个半音（服务端展开成 N 条 `move`，一步撤销；半音级，⛔ 读谱调）",
+                "整片段移调：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符平移 `deltaPitch` 个半音（无选区编译成一条紧凑 ShiftClipNotes、一步撤销；半音级，⛔ 读谱调）",
                 &["kind", "deltaPitch"],
                 json!({
                     "kind": kind("transposeClip"),
@@ -703,6 +703,20 @@ pub fn ops_items() -> Value {
                         "maximum": 127,
                         "description": "半音增量（i8）；0 合法（一条不动的移调）；目标片段由工具顶层的 clipId 给出",
                     },
+                }),
+                true,
+            ),
+            op(
+                "shiftClip",
+                "整片段平移：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符同量平移 `deltaTick` + `deltaPitch`（拖拽双轴形态，至少给一个增量；无选区编译成一条紧凑 ShiftClipNotes、一步撤销；可选 noteIds/startTick/endTick 选区，有选区时逐音展开）。拖拽多步请配合顶层 `gestureId`/`gesturePhase` 合并成一次提交",
+                &["kind"],
+                json!({
+                    "kind": kind("shiftClip"),
+                    "deltaTick": {"type": "integer", "description": "tick 增量（可为负，缺省 0）"},
+                    "deltaPitch": {"type": "integer", "minimum": -128, "maximum": 127, "description": "半音增量（可为负，缺省 0）"},
+                    "noteIds": {"type": "array", "items": {"type": "string"}, "description": "可选选区音符 id"},
+                    "startTick": {"type": "integer", "minimum": 0},
+                    "endTick": {"type": "integer", "minimum": 0},
                 }),
                 true,
             ),

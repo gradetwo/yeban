@@ -164,6 +164,26 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from_pitch: Option<u8>,
     },
+    /// 整片段平移全部音符（T-FIX-2020313）：拖拽/移调的紧凑形态。
+    /// 展开成逐音 `MoveNote` 会让大片段每步在提案与合并两条 commit 里
+    /// 各存一份全量 op（16384 音符 x 60 步 = 历史未压缩 539MB）；
+    /// 本 op 一条即整片段，`apply` 原子校验全部音符越界后一次平移。
+    ShiftClipNotes {
+        /// 所属音轨。
+        track_id: EntityId,
+        /// 所属片段。
+        clip_id: EntityId,
+        /// tick 增量（可为负）。
+        delta_tick: i64,
+        /// 半音增量（可为负；手势合成可超过 i8，故 i16）。
+        delta_pitch: i16,
+        /// 平移前片段内最小 start_tick（可判定锚点，口径同 MoveNote）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_min_start_tick: Option<u64>,
+        /// 平移前片段内最小 pitch（与上成对）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_min_pitch: Option<u8>,
+    },
     /// 修改音符力度。
     ModifyNoteVelocity {
         /// 所属音轨。
@@ -1271,6 +1291,7 @@ impl Op {
             Self::AddNote { .. } => "AddNote",
             Self::DeleteNote { .. } => "DeleteNote",
             Self::MoveNote { .. } => "MoveNote",
+            Self::ShiftClipNotes { .. } => "ShiftClipNotes",
             Self::ModifyNoteVelocity { .. } => "ModifyNoteVelocity",
             Self::SetNoteTiming { .. } => "SetNoteTiming",
             Self::SetNoteExpression { .. } => "SetNoteExpression",
@@ -1423,6 +1444,53 @@ impl Op {
                     return Err(ModelError::PitchOutOfRange {
                         value: u16::from(current.pitch),
                     });
+                }
+                Ok(())
+            }
+            Self::ShiftClipNotes {
+                track_id,
+                clip_id,
+                delta_tick,
+                delta_pitch,
+                from_min_start_tick,
+                from_min_pitch,
+            } => {
+                doc.track(track_id)?;
+                let clip = doc
+                    .clip_pool
+                    .get(clip_id)
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
+                let notes = clip
+                    .content
+                    .notes()
+                    .ok_or(ModelError::clip_content_kind_mismatch(*clip_id))?;
+                // 锚点 = 平移前最小 start/pitch；整片段平移后最小值同量
+                // 移动，故锚点使「是否已应用」可判定（同 MoveNote 口径）。
+                self.reject_if(
+                    from_min_start_tick.is_some_and(|from| {
+                        notes.values().map(|note| note.start_tick).min() != Some(from)
+                    }) || from_min_pitch.is_some_and(|from| {
+                        notes.values().map(|note| note.pitch).min() != Some(from)
+                    }),
+                )?;
+                for note in notes.values() {
+                    match shifted_tick(note.start_tick, *delta_tick) {
+                        None => return Err(ModelError::op_state_mismatch(self.name())),
+                        Some(next) if next > crate::project::MAX_TIMELINE_TICK => {
+                            return Err(ModelError::TimelineTickOutOfRange {
+                                field: "note.start_tick",
+                                value: next,
+                                max: crate::project::MAX_TIMELINE_TICK,
+                            });
+                        }
+                        Some(_) => {}
+                    }
+                    let next_pitch = i16::from(note.pitch) + *delta_pitch;
+                    if !(0..=127).contains(&next_pitch) {
+                        return Err(ModelError::PitchOutOfRange {
+                            value: u16::from(note.pitch),
+                        });
+                    }
                 }
                 Ok(())
             }
@@ -3154,6 +3222,9 @@ impl Op {
             | Self::MoveNote {
                 track_id, clip_id, ..
             }
+            | Self::ShiftClipNotes {
+                track_id, clip_id, ..
+            }
             | Self::ModifyNoteVelocity {
                 track_id, clip_id, ..
             }
@@ -3371,6 +3442,27 @@ impl Op {
                 // 无锚点，而不是让结构化逆操作整体失败。
                 from_start_tick: from_start_tick.and_then(|from| shifted_tick(from, *delta_tick)),
                 from_pitch: from_pitch.and_then(|from| shifted_pitch(from, *delta_pitch)),
+            },
+            Self::ShiftClipNotes {
+                track_id,
+                clip_id,
+                delta_tick,
+                delta_pitch,
+                from_min_start_tick,
+                from_min_pitch,
+            } => Self::ShiftClipNotes {
+                track_id: *track_id,
+                clip_id: *clip_id,
+                delta_tick: delta_tick
+                    .checked_neg()
+                    .ok_or(ModelError::op_state_mismatch(self.name()))?,
+                delta_pitch: delta_pitch
+                    .checked_neg()
+                    .ok_or(ModelError::op_state_mismatch(self.name()))?,
+                from_min_start_tick: from_min_start_tick
+                    .and_then(|from| shifted_tick(from, *delta_tick)),
+                from_min_pitch: from_min_pitch
+                    .and_then(|from| u8::try_from(i16::from(from) + *delta_pitch).ok()),
             },
             Self::ModifyNoteVelocity {
                 track_id,
@@ -4418,6 +4510,31 @@ impl Op {
                 }
                 Ok(())
             }
+            Self::ShiftClipNotes {
+                clip_id,
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                // precondition 已原子校验全部音符；这里一次遍历平移，
+                // 不逐音查表（大片段拖拽的帧预算路径，T-FIX-2020313）。
+                let clip = doc
+                    .clip_pool
+                    .get_mut(clip_id)
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
+                let crate::project::ClipContent::Midi { notes } = &mut clip.content else {
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
+                };
+                for note in notes.values_mut() {
+                    if let Some(start_tick) = shifted_tick(note.start_tick, *delta_tick) {
+                        note.start_tick = start_tick;
+                    }
+                    if let Ok(pitch) = u8::try_from(i16::from(note.pitch) + *delta_pitch) {
+                        note.pitch = pitch;
+                    }
+                }
+                Ok(())
+            }
             Self::ModifyNoteVelocity {
                 clip_id,
                 note_id,
@@ -5446,6 +5563,9 @@ fn op_is_note_with_clip_check(op: &Op) -> Option<(EntityId, EntityId)> {
             track_id, clip_id, ..
         }
         | Op::MoveNote {
+            track_id, clip_id, ..
+        }
+        | Op::ShiftClipNotes {
             track_id, clip_id, ..
         }
         | Op::ModifyNoteVelocity {

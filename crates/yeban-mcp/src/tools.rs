@@ -1550,6 +1550,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 None,
                 Some(2000),
             ),
+            bounded_param(
+                "gestureId",
+                "string",
+                false,
+                "拖拽手势身份（T-FIX-2020313）：与 `gesturePhase` 同给且须 `autoMerge:true`。同 id 的多步 move 只预览施加、不写历史，end 时合成一次提案+合并提交（一步撤销整段拖拽），cancel 回滚全部预览。手势期间其它写调用（含保存）响亮拒绝，只读查询/渲染可看预览",
+                None,
+                Some(200),
+            ),
+            param(
+                "gesturePhase",
+                "string",
+                false,
+                "手势阶段：`move`（带非空 ops，预览累积）/ `end`（可带最后一步 ops 或空 ops，一次记账；净位移为零不写历史）/ `cancel`（不带 ops，回滚预览）",
+            ),
         ],
         errors: &[
             ErrorCode::ClipNotFound,

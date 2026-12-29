@@ -242,6 +242,27 @@ pub struct Domain {
     apply_revision: u64,
     /// **会话状态修订号**：工程/提案/历史/会话资源每次变更或重开都 +1（幂等缓存失效用）。
     state_revision: u64,
+    /// 进行中的拖拽手势（T-FIX-2020313）：预览已施加、尚未记账的 op 缓冲。
+    gesture: Option<GestureBuffer>,
+}
+
+/// 一次拖拽手势的会话态（T-FIX-2020313）。
+///
+/// `move` 阶段的 op 直接施加到活跃工程（预览可见），只累积进 `ops`，
+/// **不写历史**；`end` 时合成（同片段平移/同音符移动求和）后以一条
+/// 提案提交 + 一条合并提交记账；`cancel` 逆序施加逆操作恢复原状。
+#[derive(Debug)]
+struct GestureBuffer {
+    /// 调用方给的手势身份（`gestureId`）。
+    id: String,
+    /// 已施加到工程、待记账的 op（施加顺序）。
+    ops: Vec<Op>,
+    /// 已收到的 `move` 步数（含 `end` 自带的最后一步）。
+    steps: usize,
+    /// 手势开始时的活跃分支头（提案基线）。
+    base_commit: EntityId,
+    /// 手势开始时的撤销游标（提案基线）。
+    base_undone: usize,
 }
 
 impl Default for Domain {
@@ -284,6 +305,7 @@ impl Domain {
             ara_next_id: 1,
             apply_revision: 0,
             state_revision: 0,
+            gesture: None,
         }
     }
 
@@ -13502,20 +13524,493 @@ fn apply_reject(
     })))
 }
 
-/// 真调用：`plan` + `apply`。
-pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObject> {
-    let planned = match plan(domain, call) {
-        Ok(planned) => planned,
-        Err(fault) => return fault.into_result(),
+// ---------- 拖拽手势合并（T-FIX-2020313） ----------
+
+/// 手势阶段（`gesturePhase`）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GesturePhase {
+    Move,
+    End,
+    Cancel,
+}
+
+/// 解析 `gestureId` / `gesturePhase`；两者都不给 = 非手势调用。
+fn parse_gesture_args(call: &ToolCall) -> Result<Option<(String, GesturePhase)>, Fault> {
+    let id = arg_optional_string(call, "gestureId")?;
+    let phase = arg_optional_string(call, "gesturePhase")?;
+    match (id, phase) {
+        (None, None) => Ok(None),
+        (Some(id), Some(phase)) => {
+            if id.trim().is_empty() {
+                return Err(fault_json!(invalid_param, "`gestureId` 必须是非空字符串",
+                    "reason": "parameterMustBeNonEmpty", "field": "gestureId"));
+            }
+            let phase = match phase {
+                "move" => GesturePhase::Move,
+                "end" => GesturePhase::End,
+                "cancel" => GesturePhase::Cancel,
+                other => {
+                    return Err(fault_json!(invalid_param,
+                        format!("`gesturePhase` 只能是 move/end/cancel，收到 `{other}`"),
+                        "reason": "gesturePhaseInvalid", "field": "gesturePhase",
+                        "received": other, "allowed": ["move", "end", "cancel"]));
+                }
+            };
+            Ok(Some((id.to_owned(), phase)))
+        }
+        _ => Err(fault_json!(invalid_param,
+            "`gestureId` 与 `gesturePhase` 必须同给（move 多步 + end/cancel 收尾）",
+            "reason": "gestureArgsIncomplete",
+            "hint": "拖拽每步给同一 gestureId + gesturePhase:\"move\"，松手给 gesturePhase:\"end\"")),
+    }
+}
+
+/// 手势进行中拒绝其它写调用（预览状态未记账，交错写会让合成/取消失真）。
+fn gesture_guard_fault(domain: &Domain, tool: &str) -> Fault {
+    let id = domain
+        .gesture
+        .as_ref()
+        .map_or("", |gesture| gesture.id.as_str());
+    fault_json!(conflict,
+        format!("拖拽手势 `{id}` 进行中，拒绝 `{tool}`：先以 gesturePhase:\"end\" 提交或 \"cancel\" 取消该手势"),
+        "reason": "gestureInProgress", "gestureId": id, "tool": tool,
+        "hint": "手势期间只允许同 gestureId 的 move/end/cancel 与只读查询/渲染")
+}
+
+/// 合成手势累积 op：同片段 `ShiftClipNotes` 与同音符 `MoveNote` 求和
+/// （保留首条锚点），零增量丢弃，其余 op 原样按序保留。
+fn compose_gesture_ops(ops: Vec<Op>) -> Vec<Op> {
+    let mut composed: Vec<Op> = Vec::with_capacity(ops.len());
+    for op in ops {
+        match op {
+            Op::ShiftClipNotes {
+                track_id,
+                clip_id,
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                let existing = composed.iter_mut().find_map(|candidate| match candidate {
+                    Op::ShiftClipNotes {
+                        track_id: t,
+                        clip_id: c,
+                        delta_tick: dt,
+                        delta_pitch: dp,
+                        ..
+                    } if *t == track_id && *c == clip_id => Some((dt, dp)),
+                    _ => None,
+                });
+                match existing {
+                    Some((dt, dp)) => {
+                        *dt = dt.saturating_add(delta_tick);
+                        *dp = dp.saturating_add(delta_pitch);
+                    }
+                    None => composed.push(op),
+                }
+            }
+            Op::MoveNote {
+                track_id,
+                clip_id,
+                note_id,
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                let existing = composed.iter_mut().find_map(|candidate| match candidate {
+                    Op::MoveNote {
+                        track_id: t,
+                        clip_id: c,
+                        note_id: n,
+                        delta_tick: dt,
+                        delta_pitch: dp,
+                        ..
+                    } if *t == track_id && *c == clip_id && *n == note_id => Some((dt, dp)),
+                    _ => None,
+                });
+                match existing {
+                    Some((dt, dp)) => {
+                        *dt = dt.saturating_add(delta_tick);
+                        *dp = dp.saturating_add(delta_pitch);
+                    }
+                    None => composed.push(op),
+                }
+            }
+            other => composed.push(other),
+        }
+    }
+    composed.retain(|op| match op {
+        Op::ShiftClipNotes {
+            delta_tick,
+            delta_pitch,
+            ..
+        } => *delta_tick != 0 || *delta_pitch != 0,
+        Op::MoveNote {
+            delta_tick,
+            delta_pitch,
+            ..
+        } => *delta_tick != 0 || *delta_pitch != 0,
+        _ => true,
+    });
+    composed
+}
+
+/// 把一批 op 施加到活跃工程（手势预览）；失败时逆序回滚已施加部分。
+fn apply_gesture_ops(domain: &mut Domain, ops: &[Op]) -> Result<(), Fault> {
+    let active = domain.active.as_mut().ok_or_else(no_active_project)?;
+    *active.cached_digest.borrow_mut() = None;
+    let batch = Op::Batch {
+        ops: ops.to_vec(),
+        description: "gesture preview".to_owned(),
     };
-    match apply(domain, planned) {
-        Ok(response) => Ok(response.to_value()),
+    batch
+        .apply(&mut active.project)
+        .map_err(|failure| error::from_model("手势预览施加", &failure))
+}
+
+/// 编译手势一步的 ops（走与普通 edit_notes 相同的 NoteOp 编译，
+/// 但不建提案、不算 warnings/digest —— 拖拽帧预算路径）。
+fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fault> {
+    let project = require_active(domain)?;
+    if arg_bool(call, notes::CREATE_PARAM, false)
+        || call.arguments.get(notes::PLACEMENT_FIELD).is_some()
+    {
+        return Err(fault_json!(invalid_param,
+            "手势步不支持 `create` / `placement`（拖拽只移动既有音符）",
+            "reason": "gestureStepUnsupported",
+            "hint": "先普通调用建片段/摆放，再用手势拖拽"));
+    }
+    let raw_ops = call
+        .arguments
+        .get("ops")
+        .ok_or_else(|| Fault::invalid_param_msg("缺少 `ops`"))?;
+    let note_ops = notes::parse_ops(raw_ops)?;
+    let track_id = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
+    let clip_id = name_refs::resolve_clip(project, &call.arguments)?.map(|r| r.id);
+    // 自带寻址形态不需要顶层 trackId；其余缺失时给占位，
+    // compile_inner 会按形态报缺参/查轨错误。
+    let track_id = track_id.unwrap_or_default();
+    let clip_id = clip_id.unwrap_or_default();
+    notes::compile(project, &track_id, &clip_id, &note_ops)
+}
+
+/// 手势调用执行：move 预览累积、end 一次记账、cancel 回滚。
+fn execute_gesture(
+    domain: &mut Domain,
+    call: &ToolCall,
+    gesture_id: &str,
+    phase: GesturePhase,
+) -> Result<Value, Fault> {
+    if call.tool.name != "yeban_edit_notes" {
+        return Err(fault_json!(invalid_param,
+            "`gestureId`/`gesturePhase` 只适用于 `yeban_edit_notes`",
+            "reason": "gestureToolUnsupported", "tool": call.tool.name));
+    }
+    if domain.is_read_only() {
+        return Err(read_only_project_fault(domain, "gesture"));
+    }
+    if !arg_bool(call, "autoMerge", false) {
+        return Err(fault_json!(invalid_param,
+            "手势调用必须给 `autoMerge: true`（end 时一次合并记账，不留待合并提案）",
+            "reason": "gestureRequiresAutoMerge", "field": "autoMerge"));
+    }
+    let ops_present = call
+        .arguments
+        .get("ops")
+        .and_then(Value::as_array)
+        .is_some_and(|items| !items.is_empty());
+    match phase {
+        GesturePhase::Move => {
+            if !ops_present {
+                return Err(fault_json!(invalid_param,
+                    "gesturePhase:\"move\" 必须带非空 `ops`",
+                    "reason": "gestureMoveNeedsOps", "field": "ops"));
+            }
+            if domain.gesture.is_none() {
+                let base_commit = domain
+                    .active_head()
+                    .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
+                domain.gesture = Some(GestureBuffer {
+                    id: gesture_id.to_owned(),
+                    ops: Vec::new(),
+                    steps: 0,
+                    base_commit,
+                    base_undone: domain.undo_display().undone,
+                });
+            }
+            let active_id = domain
+                .gesture
+                .as_ref()
+                .expect("gesture just ensured")
+                .id
+                .clone();
+            if active_id != gesture_id {
+                return Err(gesture_guard_fault(domain, call.tool.name));
+            }
+            let compiled = compile_gesture_step(domain, call)?;
+            apply_gesture_ops(domain, &compiled)?;
+            let gesture = domain.gesture.as_mut().expect("gesture active");
+            gesture.steps += 1;
+            gesture.ops.extend(compiled);
+            let (steps, accumulated) = (gesture.steps, gesture.ops.len());
+            domain.apply_revision = domain.apply_revision.saturating_add(1);
+            domain.state_revision = domain.state_revision.saturating_add(1);
+            domain.sync_session();
+            Ok(ToolResponse::success(serde_json::json!({
+                "gesture": {
+                    "id": gesture_id,
+                    "phase": "move",
+                    "steps": steps,
+                    "accumulatedOps": accumulated,
+                    "committed": false,
+                },
+                "historyCommits": domain.commit_count(),
+                "commitModel": "none",
+            }))
+            .to_value())
+        }
+        GesturePhase::Cancel => {
+            if ops_present {
+                return Err(fault_json!(invalid_param,
+                    "gesturePhase:\"cancel\" 不带 `ops`（取消即回滚全部预览）",
+                    "reason": "gestureCancelWithOps", "field": "ops"));
+            }
+            let Some(gesture) = domain.gesture.take() else {
+                return Err(fault_json!(conflict,
+                    format!("没有进行中的手势 `{gesture_id}` 可取消"),
+                    "reason": "gestureNotActive", "gestureId": gesture_id));
+            };
+            if gesture.id != gesture_id {
+                let fault = gesture_guard_fault(domain, call.tool.name);
+                domain.gesture = Some(gesture);
+                return Err(fault);
+            }
+            // 逆序施加逆操作恢复手势前状态（预览 op 均由本会话施加）。
+            let active = domain.active.as_mut().ok_or_else(no_active_project)?;
+            *active.cached_digest.borrow_mut() = None;
+            for op in gesture.ops.iter().rev() {
+                op.apply_inverse(&mut active.project)
+                    .map_err(|failure| error::from_model("手势取消回滚", &failure))?;
+            }
+            domain.apply_revision = domain.apply_revision.saturating_add(1);
+            domain.state_revision = domain.state_revision.saturating_add(1);
+            domain.sync_session();
+            Ok(ToolResponse::success(serde_json::json!({
+                "gesture": {
+                    "id": gesture_id,
+                    "phase": "cancel",
+                    "steps": gesture.steps,
+                    "committed": false,
+                    "rolledBackOps": gesture.ops.len(),
+                },
+                "historyCommits": domain.commit_count(),
+                "commitModel": "none",
+            }))
+            .to_value())
+        }
+        GesturePhase::End => {
+            if domain.gesture.is_none() && !ops_present {
+                return Err(fault_json!(conflict,
+                    format!("没有进行中的手势 `{gesture_id}` 可结束（先 move 或在 end 带 ops）"),
+                    "reason": "gestureNotActive", "gestureId": gesture_id));
+            }
+            if let Some(gesture) = &domain.gesture
+                && gesture.id != gesture_id
+            {
+                return Err(gesture_guard_fault(domain, call.tool.name));
+            }
+            // end 自带最后一步 ops：先预览施加再合成记账。
+            let mut buffer = domain.gesture.take().unwrap_or_else(|| GestureBuffer {
+                id: gesture_id.to_owned(),
+                ops: Vec::new(),
+                steps: 0,
+                base_commit: domain.active_head().unwrap_or_default(),
+                base_undone: domain.undo_display().undone,
+            });
+            if ops_present {
+                let compiled = match compile_gesture_step(domain, call) {
+                    Ok(compiled) => compiled,
+                    Err(fault) => {
+                        domain.gesture = Some(buffer);
+                        return Err(fault);
+                    }
+                };
+                if let Err(fault) = apply_gesture_ops(domain, &compiled) {
+                    domain.gesture = Some(buffer);
+                    return Err(fault);
+                }
+                buffer.steps += 1;
+                buffer.ops.extend(compiled);
+            }
+            let steps = buffer.steps;
+            let composed = compose_gesture_ops(buffer.ops);
+            if composed.is_empty() {
+                // 净位移为零：预览已回到原状，不写任何历史。
+                domain.apply_revision = domain.apply_revision.saturating_add(1);
+                domain.state_revision = domain.state_revision.saturating_add(1);
+                domain.sync_session();
+                return Ok(ToolResponse::success(serde_json::json!({
+                    "gesture": {
+                        "id": gesture_id,
+                        "phase": "end",
+                        "steps": steps,
+                        "committed": false,
+                        "composedOps": 0,
+                    },
+                    "historyCommits": domain.commit_count(),
+                    "commitModel": "none",
+                }))
+                .to_value());
+            }
+            // 一次记账：提案分支提交（合成 op）+ 合并提交（同 op，
+            // 已施加只记账），与普通 autoMerge 的历史形态一致。
+            let now_ms = domain.now_ms();
+            let proposal_id = EntityId::new();
+            let branch = format!(
+                "{PROPOSAL_BRANCH_PREFIX}{}",
+                proposal_id.to_canonical_string()
+            );
+            let title = format!("gesture {gesture_id} ({steps} steps)");
+            let stamped: Vec<StampedOp> = composed
+                .iter()
+                .map(|op| {
+                    StampedOp::new(
+                        OpOrigin::McpProposal {
+                            proposal_id,
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        now_ms,
+                        op.clone(),
+                    )
+                })
+                .collect();
+            let head_commit = {
+                let graph = domain.graph.make_mut();
+                graph
+                    .create_branch(branch.clone(), &buffer.base_commit)
+                    .map_err(|failure| error::from_model("手势提案分支", &failure))?;
+                graph
+                    .append(
+                        CommitDraft::new(
+                            EntityId::new(),
+                            branch.clone(),
+                            AGENT_NAME,
+                            title.clone(),
+                        )
+                        .with_created_at(now_ms)
+                        .with_ops(stamped.clone()),
+                    )
+                    .map_err(|failure| error::from_model("手势提案分支", &failure))?
+            };
+            domain.restore_active_branch();
+            let message = arg_str(call, "mergeCommitMessage")
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("merge proposal {proposal_id}"));
+            let merge_commit = {
+                let Domain {
+                    active,
+                    graph,
+                    undo,
+                    ..
+                } = domain;
+                let active = active.as_mut().ok_or_else(no_active_project)?;
+                *active.cached_digest.borrow_mut() = None;
+                let merge_commit = undo_session::commit_merge_recorded(
+                    graph.make_mut(),
+                    &mut active.project,
+                    undo,
+                    CommitRequest {
+                        now_ms,
+                        origin: OpOrigin::McpProposal {
+                            proposal_id,
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        message: message.clone(),
+                        ops: composed.clone(),
+                    },
+                    &[head_commit],
+                )
+                .map_err(undo_refusal_to_fault)?;
+                if now_ms > 0 {
+                    active.project.metadata.modified_at_unix_ms = now_ms;
+                }
+                merge_commit
+            };
+            domain.proposals.insert(
+                proposal_id,
+                Proposal {
+                    id: proposal_id,
+                    branch: branch.clone(),
+                    kind: "notes",
+                    title,
+                    description: format!("手势拖拽合并: {steps} 步"),
+                    status: ProposalStatus::Merged,
+                    base_commit: buffer.base_commit,
+                    base_undone: buffer.base_undone,
+                    head_commit,
+                    merge_commit: Some(merge_commit),
+                    ops: stamped,
+                    created_at: now_ms,
+                    resolved_at: Some(now_ms),
+                    resolution: Some(message),
+                },
+            );
+            domain.restore_active_branch();
+            domain.graph.make_mut().remove_branch(&branch);
+            domain.apply_revision = domain.apply_revision.saturating_add(1);
+            domain.state_revision = domain.state_revision.saturating_add(1);
+            domain.sync_session();
+            Ok(ToolResponse::success(serde_json::json!({
+                "gesture": {
+                    "id": gesture_id,
+                    "phase": "end",
+                    "steps": steps,
+                    "committed": true,
+                    "composedOps": composed.len(),
+                },
+                "proposalId": proposal_id.to_canonical_string(),
+                "mergeCommit": merge_commit.to_canonical_string(),
+                "historyCommits": domain.commit_count(),
+                "commitModel": "proposalAutoMerged",
+            }))
+            .to_value())
+        }
+    }
+}
+
+/// 真调用：`plan` + `apply`（手势调用在此拦截，见 T-FIX-2020313）。
+pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObject> {
+    match execute_inner(domain, call) {
+        Ok(value) => Ok(value),
         Err(fault) => fault.into_result(),
     }
 }
 
+fn execute_inner(domain: &mut Domain, call: &ToolCall) -> Result<Value, Fault> {
+    if let Some((gesture_id, phase)) = parse_gesture_args(call)? {
+        return execute_gesture(domain, call, &gesture_id, phase);
+    }
+    let planned = plan(domain, call)?;
+    if domain.gesture.is_some()
+        && (planned.mutates_project()
+            || planned.mutates_project_state()
+            || matches!(
+                planned,
+                Plan::Save { .. } | Plan::Open(..) | Plan::Close { .. }
+            ))
+    {
+        return Err(gesture_guard_fault(domain, call.tool.name));
+    }
+    let response = apply(domain, planned)?;
+    Ok(response.to_value())
+}
+
 /// `dryRun` 的领域侧：**只读**差异预览载荷。
 pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
+    if parse_gesture_args(call)?.is_some() {
+        return Err(fault_json!(invalid_param,
+            "dryRun 不支持手势调用（手势 move 本身就是预览，end 才记账）",
+            "reason": "gestureDryRunUnsupported"));
+    }
     if call.tool.name == "yeban_export_stems" {
         return preview_export_stems_fast(domain, call);
     }

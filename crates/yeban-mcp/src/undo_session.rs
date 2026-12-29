@@ -632,6 +632,18 @@ fn op_applied_state_is_indeterminate(op: &Op) -> bool {
             from_pitch,
             ..
         } => from_start_tick.is_none() && from_pitch.is_none(),
+        // 整片段平移同理：带 min 锚点且非零增量可判定；无锚点或
+        // 零增量（恒等）不可判定（T-FIX-2020313）。
+        Op::ShiftClipNotes {
+            delta_tick,
+            delta_pitch,
+            from_min_start_tick,
+            from_min_pitch,
+            ..
+        } => {
+            (*delta_tick == 0 && *delta_pitch == 0)
+                || (from_min_start_tick.is_none() && from_min_pitch.is_none())
+        }
         Op::MoveDevice { .. } | Op::MoveTrack { .. } => true,
         Op::SetTrackName {
             old_name, new_name, ..
@@ -689,7 +701,7 @@ pub fn commit(
     state: &mut UndoState,
     request: CommitRequest,
 ) -> Result<EntityId, UndoRefusal> {
-    commit_with(graph, project, state, request, &[])
+    commit_with(graph, project, state, request, &[], false)
 }
 
 /// 同 [`commit`]，但把这次提交写成**多父合并提交**（`merge_parents` 是额外的父提交）。
@@ -700,7 +712,20 @@ pub fn commit_merge(
     request: CommitRequest,
     merge_parents: &[EntityId],
 ) -> Result<EntityId, UndoRefusal> {
-    commit_with(graph, project, state, request, merge_parents)
+    commit_with(graph, project, state, request, merge_parents, false)
+}
+
+/// 同 [`commit_merge`]，但 op **已经施加**在 `project` 上（手势预览
+/// 期间逐步施加、结束时一次记账，T-FIX-2020313）：只写提交图谱、
+/// 推进游标，不重放 op。图谱写失败时以逆操作回滚工程。
+pub fn commit_merge_recorded(
+    graph: &mut CommitGraph,
+    project: &mut YebanProjectV1,
+    state: &mut UndoState,
+    request: CommitRequest,
+    merge_parents: &[EntityId],
+) -> Result<EntityId, UndoRefusal> {
+    commit_with(graph, project, state, request, merge_parents, true)
 }
 
 /// 一次提交允许携带的**子 op 数上限**（T-FIX-2003171）。
@@ -724,6 +749,7 @@ fn commit_with(
     state: &mut UndoState,
     request: CommitRequest,
     merge_parents: &[EntityId],
+    already_applied: bool,
 ) -> Result<EntityId, UndoRefusal> {
     check_batch_size(request.ops.len())?;
     let batch = Op::Batch {
@@ -760,7 +786,9 @@ fn commit_with(
             effective_parents.push(*parent);
         }
     }
-    batch.apply(project).map_err(model_refusal)?;
+    if !already_applied {
+        batch.apply(project).map_err(model_refusal)?;
+    }
     let stamped = vec![StampedOp::new(request.origin, request.now_ms, batch)];
     let draft = CommitDraft::new(
         EntityId::new(),

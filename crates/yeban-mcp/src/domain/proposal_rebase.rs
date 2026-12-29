@@ -1411,6 +1411,87 @@ fn rebase_op(
                 from_pitch,
             })
         }
+        Op::ShiftClipNotes {
+            track_id,
+            clip_id,
+            mut delta_tick,
+            mut delta_pitch,
+            mut from_min_start_tick,
+            mut from_min_pitch,
+        } => {
+            // 与 MoveNote 同口径的分量三方（锚点 = 片段最小 start/pitch）：
+            // 主线已达成同量平移的分量归零，改到第三位置维持冲突。
+            let current = sim
+                .clip_pool
+                .get(&clip_id)
+                .and_then(|clip| clip.content.notes())
+                .filter(|notes| !notes.is_empty())
+                .map(|notes| {
+                    (
+                        notes
+                            .values()
+                            .map(|note| note.start_tick)
+                            .min()
+                            .expect("non-empty"),
+                        notes
+                            .values()
+                            .map(|note| note.pitch)
+                            .min()
+                            .expect("non-empty"),
+                    )
+                });
+            if let Some((cur_start, cur_pitch)) = current {
+                let mut conflict = false;
+                let mut achieved_any = false;
+                if let Some(from) = from_min_start_tick {
+                    let target = i128::from(from) + i128::from(delta_tick);
+                    if delta_tick == 0 {
+                        from_min_start_tick = Some(cur_start);
+                    } else if i128::from(cur_start) == target {
+                        delta_tick = 0;
+                        from_min_start_tick = Some(cur_start);
+                        achieved_any = true;
+                    } else if cur_start != from {
+                        conflict = true;
+                    }
+                }
+                if let Some(from) = from_min_pitch {
+                    let target = i16::from(from) + delta_pitch;
+                    if delta_pitch == 0 {
+                        from_min_pitch = Some(cur_pitch);
+                    } else if i16::from(cur_pitch) == target {
+                        delta_pitch = 0;
+                        from_min_pitch = Some(cur_pitch);
+                        achieved_any = true;
+                    } else if cur_pitch != from {
+                        conflict = true;
+                    }
+                }
+                let op = Op::ShiftClipNotes {
+                    track_id,
+                    clip_id,
+                    delta_tick,
+                    delta_pitch,
+                    from_min_start_tick,
+                    from_min_pitch,
+                };
+                if conflict {
+                    return Rebased::Conflict(op);
+                }
+                if achieved_any && delta_tick == 0 && delta_pitch == 0 {
+                    warnings.push(already_applied_warning(&op, "整片段平移目标"));
+                }
+                return Rebased::Apply(op);
+            }
+            Rebased::Apply(Op::ShiftClipNotes {
+                track_id,
+                clip_id,
+                delta_tick,
+                delta_pitch,
+                from_min_start_tick,
+                from_min_pitch,
+            })
+        }
         Op::ModifyNoteVelocity {
             track_id,
             clip_id,
