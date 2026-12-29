@@ -12,6 +12,7 @@
 //!
 //! 同时守**未译**：源串含 CJK 时，`msgstr` 与 `msgid` 逐字相同即红（登记齐全不等于
 //! 译出；新增未译条目不得静默入表）。确有合法逐字相同者必须逐条登记并写理由。
+//! 并守**非空译文**：除文件头外，八语每条词目的 `msgstr` 不得为空或纯空白。
 //!
 //! 方向说明：本门禁查缺登（源串 → 词表）与 CJK 未译；词表里多出来的旧条目不在
 //! 门禁范围（清理旧条目是另一类工作，混进来会让每次删除文案都要改 8 份表）。
@@ -369,6 +370,64 @@ fn untranslated_cjk_gate_checks_equal_source_and_allowlist() {
         untranslated_cjk_entries(&entries, &[("en-US", "夜半", "  ")], "en-US"),
         vec!["音频文件".to_owned(), "夜半".to_owned()]
     );
+}
+
+/// 找出一份词表里 `msgstr` 为空或纯空白的非文件头词条，逐条返回可读错误。
+fn empty_msgstr_entries(entries: &[CatalogEntry], lang: &str) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|entry| entry.msgstr.trim().is_empty())
+        .map(|entry| format!("{lang}: 空译文 msgid「{}」", entry.msgid))
+        .collect()
+}
+
+/// 空译文门禁：八语词表除文件头外的每条词目 `msgstr` 均不得为空或纯空白。
+#[test]
+fn non_header_msgstr_is_non_empty_in_all_eight_catalogs() {
+    let root = manifest_dir();
+    let mut failures: Vec<String> = Vec::new();
+    let mut counts: Vec<String> = Vec::new();
+    for lang in LANGS {
+        let path = root.join(format!("translations/{lang}/LC_MESSAGES/yeban-app.po"));
+        let entries = catalog_entries(&path);
+        let empty = empty_msgstr_entries(&entries, lang);
+        counts.push(format!("{lang}={}", empty.len()));
+        failures.extend(empty);
+    }
+    println!("i18n-nonempty-msgstr: {}", counts.join(" "));
+    if !failures.is_empty() {
+        panic!(
+            "i18n 空译文门禁红：{} 条（{}）\n{}",
+            failures.len(),
+            counts.join(" "),
+            failures.join("\n")
+        );
+    }
+}
+
+/// 空译文门禁自检：正常译文放行，空串与纯空白逐条报错。
+#[test]
+fn empty_msgstr_gate_checks_empty_and_whitespace() {
+    let entries = vec![
+        CatalogEntry {
+            msgid: "Close".to_owned(),
+            msgstr: "Schließen".to_owned(),
+        },
+        CatalogEntry {
+            msgid: "Empty label".to_owned(),
+            msgstr: String::new(),
+        },
+        CatalogEntry {
+            msgid: "Blank label".to_owned(),
+            msgstr: " \n\t ".to_owned(),
+        },
+    ];
+    let failures = empty_msgstr_entries(&entries, "de-DE");
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].starts_with("de-DE:"));
+    assert!(failures[0].contains("Empty label"));
+    assert!(failures[1].contains("Blank label"));
+    assert!(empty_msgstr_entries(&entries[..1], "de-DE").is_empty());
 }
 
 #[test]
