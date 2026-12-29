@@ -112,6 +112,41 @@ fn nested_unknown_fields_are_named_in_load_notes() {
     );
 }
 
+/// T-FIX-2020281：MCP 回读拼写 `inputChannels`（camelCase）必须作为已知字段接纳，
+/// 而不是当作未知嵌套字段丢弃。
+#[test]
+fn camel_case_input_channels_spelling_is_known_and_parsed() {
+    let mut value = project_value();
+    let track_id = value["tracks"]
+        .as_object()
+        .and_then(|tracks| tracks.keys().next().cloned())
+        .expect("演示工程必须有轨道");
+    value["tracks"][&track_id]["inputChannels"] = serde_json::json!({
+        "mode": "mono",
+        "channel": 3
+    });
+    let bytes = container_with_project_json(serde_json::to_vec(&value).expect("序列化"));
+    let archive =
+        read_project_container(&bytes, &ContainerLimits::default()).expect("同 schema 应可打开");
+    assert!(!archive.project.tracks.is_empty(), "演示工程必须有轨道");
+    // 用序列化回读避免依赖具体 EntityId 字符串格式。
+    let serialized = serde_json::to_value(&archive.project).expect("序列化工程");
+    let parsed = &serialized["tracks"][&track_id]["input_channels"];
+    assert_eq!(
+        parsed,
+        &serde_json::json!({"mode": "mono", "channel": 3}),
+        "camelCase inputChannels 必须解析进规范字段 input_channels"
+    );
+    assert!(
+        archive
+            .load_notes
+            .iter()
+            .all(|note| !note.contains("inputChannels")),
+        "已接纳的 camelCase 字段不得进未知字段登记，实际: {:?}",
+        archive.load_notes
+    );
+}
+
 /// F4：旧 Aux->Aux 边严格读得类型化 AuxMigrationRequired，
 /// 详情指向 MCP autoMigrate / migrationDryRun。
 #[test]

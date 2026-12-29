@@ -125,6 +125,8 @@ struct Active {
     lock: Option<AcquiredLock>,
     /// 本工程是否是 MCP 为 `sample`-only 打开自动物化的临时副本。
     ephemeral_sample_copy: bool,
+    /// 装载期说明（未知字段、排序归一化等），由 `yeban_open_project` 逐条带回。
+    load_notes: Vec<String>,
 }
 
 fn disk_fingerprint(path: &Path) -> Option<(u64, Option<std::time::SystemTime>)> {
@@ -173,6 +175,8 @@ struct SessionSeed {
     proposals: BTreeMap<EntityId, Proposal>,
     /// 是否 MCP 自动物化的临时样本副本（`sample`-only 打开）。
     ephemeral_sample_copy: bool,
+    /// 装载期说明（未知字段、排序归一化等）。
+    load_notes: Vec<String>,
 }
 
 /// 系统实时时钟（Unix 毫秒）。
@@ -859,6 +863,7 @@ impl Domain {
             assets: assets.into_iter().collect(),
             proposals,
             ephemeral_sample_copy: false,
+            load_notes: Vec::new(),
         })
     }
 
@@ -923,6 +928,7 @@ impl Domain {
             retired_hashes: std::collections::BTreeSet::new(),
             lock: seed.lock,
             ephemeral_sample_copy: seed.ephemeral_sample_copy,
+            load_notes: seed.load_notes,
         });
         self.sync_session();
         Ok(())
@@ -989,6 +995,8 @@ pub struct OpenRequest {
     pub ephemeral_sample_copy: bool,
     /// 若本次打开执行了旧工程 `Aux -> Aux` 自动迁移，携带迁移报告（REQ-01）。
     pub migration: Option<yeban_model::AuxChainMigrationReport>,
+    /// 装载期说明（未知字段、排序归一化等）；打开回执原样暴露为 `warnings`。
+    pub load_notes: Vec<String>,
 }
 
 /// `create: true` 建出来的东西（文档 + 字节 + 读数）。
@@ -3216,6 +3224,7 @@ fn plan_sample(
         sample: Some(requested.to_owned()),
         ephemeral_sample_copy,
         migration: None,
+        load_notes: Vec::new(),
     })))
 }
 
@@ -3329,6 +3338,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         sample: None,
         ephemeral_sample_copy: false,
         migration,
+        load_notes: loaded.load_notes,
     })))
 }
 
@@ -3508,6 +3518,7 @@ fn plan_create(
         sample: None,
         ephemeral_sample_copy: false,
         migration: None,
+        load_notes: Vec::new(),
     })))
 }
 
@@ -10055,6 +10066,19 @@ fn plan_midi_input_probe(call: &ToolCall) -> Result<Plan, Fault> {
     })
 }
 
+/// 装载期说明 → `yeban_open_project` 回执 `warnings[]`（不静默丢字段）。
+fn load_warning_values(notes: &[String]) -> Vec<Value> {
+    notes
+        .iter()
+        .map(|message| {
+            serde_json::json!({
+                "code": "projectLoadNote",
+                "message": message,
+            })
+        })
+        .collect()
+}
+
 /// `yeban_open_project` 的施加。
 fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse, Fault> {
     let OpenRequest {
@@ -10073,6 +10097,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         sample,
         ephemeral_sample_copy,
         migration,
+        load_notes,
     } = request;
     let mut temp_sample_guard = if ephemeral_sample_copy && created.is_some() && !already_open {
         Some(TempSampleCopyGuard::new(path.clone()))
@@ -10093,6 +10118,10 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     let missing_audio_assets_count = missing_audio_assets.len();
     let history_commits = history.as_ref().map_or(0, |graph| graph.commit_count());
     if already_open {
+        let load_notes = domain
+            .active
+            .as_ref()
+            .map_or_else(Vec::new, |active| active.load_notes.clone());
         let mut summary = domain.active_project().map_or(Value::Null, project_summary);
         if let Some(obj) = summary.as_object_mut()
             && let Some(non_master) = obj.get("nonMasterTrackCount").cloned()
@@ -10118,6 +10147,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             "missingAudioAssetCount": missing_audio_assets_count,
             "projectDigest": digest,
             "project": summary,
+            "warnings": load_warning_values(&load_notes),
         });
         if let Some(sample) = sample {
             data["sample"] = Value::from(sample);
@@ -10147,6 +10177,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         assets,
         proposals,
         ephemeral_sample_copy,
+        load_notes: load_notes.clone(),
     })?;
     if let Some(guard) = temp_sample_guard.as_mut() {
         guard.disarm();
@@ -10181,6 +10212,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             summary
         }),
         "seed": seed_summary.unwrap_or(Value::Null),
+        "warnings": load_warning_values(&load_notes),
     });
     if let Some(sample) = sample {
         data["sample"] = Value::from(sample);
@@ -12827,6 +12859,7 @@ mod import_beats_tests {
                 assets: BTreeMap::new(),
                 proposals: BTreeMap::new(),
                 ephemeral_sample_copy: false,
+                load_notes: Vec::new(),
             })
             .expect("seed session");
         domain

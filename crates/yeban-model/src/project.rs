@@ -1825,7 +1825,12 @@ pub struct TrackV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armed: Option<bool>,
     /// Per-track hardware input routing for simultaneous multi-track recording.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// 接受 MCP 回读拼写 `inputChannels`（与项目规范字段同义），避免回写文件时被当未知键丢弃。
+    #[serde(
+        default,
+        alias = "inputChannels",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub input_channels: Option<TrackInputRouting>,
     /// 轨道冻结（T-FIX-2005087，冻结 S1 模型地基）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
