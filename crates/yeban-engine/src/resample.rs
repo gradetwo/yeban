@@ -4,14 +4,34 @@ use core::f64::consts::PI;
 
 /// 多相表的相位行数（分数位置量化到 1/256 帧）。
 pub const RESAMPLER_PHASES: usize = 256;
-/// 窗化 sinc 的总抽头数（窗长，单位：输入帧）。
-pub const RESAMPLER_TAPS: usize = 32;
+/// 窗化 sinc 的总抽头数（窗长，单位：输入帧；64 抽头 Kaiser β=8.5 兼顾平坦通带与 >80 dB 阻带抑混叠）。
+pub const RESAMPLER_TAPS: usize = 64;
 /// 两次排空尝试之间允许追加的最大帧数（= 引擎渲染量子）。
 pub const MAX_PUSH_BURST: usize = 128;
 /// 环形历史深度（帧）：窗长 + 一个量子 + 余量（必须为 2 的幂，用于位掩码索引）。
-pub const HISTORY_FRAMES: usize = RESAMPLER_TAPS + MAX_PUSH_BURST + 96;
+pub const HISTORY_FRAMES: usize = RESAMPLER_TAPS + MAX_PUSH_BURST + 64;
 const HISTORY_MASK: usize = HISTORY_FRAMES - 1;
 const _: () = assert!(HISTORY_FRAMES.is_power_of_two());
+
+/// Kaiser 窗整形参数 β = 8.5（对应 ~85 dB 阻带衰减，比 32 抽头 Blackman 过渡带更陡峭、旁瓣更低）。
+const KAISER_BETA: f64 = 8.5;
+
+/// 零阶第一类修正贝塞尔函数 `I_0(x)`（构造期计算 Kaiser 窗系数，纯 `f64` 级数收敛至机器精度）。
+fn bessel_i0(x: f64) -> f64 {
+    let half_x = 0.5 * x;
+    let half_x_sq = half_x * half_x;
+    let mut sum = 1.0_f64;
+    let mut term = 1.0_f64;
+    for k in 1..=32 {
+        let kf = f64::from(k);
+        term *= half_x_sq / (kf * kf);
+        sum += term;
+        if term < sum * 1.0e-16 {
+            break;
+        }
+    }
+    sum
+}
 
 /// 一台流式采样率转换器（单向：`in_rate` → `out_rate`，通道数不变）。
 #[derive(Debug)]
@@ -64,10 +84,17 @@ impl RateConverter {
         let step_num = u64::from(in_rate) / divisor;
         let step_den = u64::from(out_rate) / divisor;
 
-        let cutoff = (f64::from(out_rate) / f64::from(in_rate)).min(1.0);
+        // 降采样时把 -6 dB 截止设在输出 Nyquist 的 0.905 倍处，为 64 抽头 Kaiser 过渡带留出空间，
+        // 既保持 18 kHz 通带平坦，又把输出 Nyquist 以上的超带混叠压低到 -60 dB 以下。
+        let ratio = f64::from(out_rate) / f64::from(in_rate);
+        let cutoff = if ratio < 1.0 {
+            ratio * 0.905
+        } else {
+            0.96
+        };
         let half = (RESAMPLER_TAPS / 2) as f64;
         let pi_cutoff = PI * cutoff;
-        let pi_over_half = PI / half;
+        let inv_i0_beta = 1.0 / bessel_i0(KAISER_BETA);
         let mut coeffs = vec![0.0f32; RESAMPLER_PHASES * RESAMPLER_TAPS];
         for phase in 0..RESAMPLER_PHASES {
             let frac = phase as f64 / RESAMPLER_PHASES as f64;
@@ -80,10 +107,10 @@ impl RateConverter {
                 } else {
                     libm::sin(pi_cutoff * d) / (PI * d)
                 };
-                let w = if d.abs() < half {
-                    let c = libm::cos(pi_over_half * d);
-                    let c2 = 2.0 * c * c - 1.0;
-                    0.42 + 0.5 * c + 0.08 * c2
+                let norm = d / half;
+                let w = if norm.abs() < 1.0 {
+                    let arg = KAISER_BETA * libm::sqrt(1.0 - norm * norm);
+                    bessel_i0(arg) * inv_i0_beta
                 } else {
                     0.0
                 };
@@ -267,7 +294,7 @@ impl RateConverter {
 
     /// 把一整块交错输入（`frames × channels`）批量推进，输出排进 `out`。
     ///
-    /// 单次批量写入上限 `HISTORY_FRAMES - RESAMPLER_TAPS`（224 帧）严格不覆盖当前窗历史，
+    /// 单次批量写入上限 `HISTORY_FRAMES - RESAMPLER_TAPS`（192 帧）严格不覆盖当前窗历史，
     /// 常规 128 帧量子仅需 1~2 次 `copy_from_slice` + 1 次 `drain_ready`，逐位等价于逐帧推进。
     pub fn push_block(&mut self, block: &[f32], out: &mut [f32], filled: &mut usize) -> usize {
         const MAX_BULK_FRAMES: usize = HISTORY_FRAMES - RESAMPLER_TAPS;
@@ -302,6 +329,19 @@ impl RateConverter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn dft_amp(sig: &[f32], sr: f64, freq_hz: f64) -> f64 {
+        let n = sig.len();
+        let mut re = 0.0_f64;
+        let mut im = 0.0_f64;
+        for (i, &s) in sig.iter().enumerate() {
+            let w = 0.5 * (1.0 - libm::cos(2.0 * PI * i as f64 / n as f64));
+            let ph = 2.0 * PI * freq_hz * i as f64 / sr;
+            re += f64::from(s) * w * libm::cos(ph);
+            im -= f64::from(s) * w * libm::sin(ph);
+        }
+        4.0 * libm::hypot(re, im) / n as f64
+    }
 
     #[test]
     fn push_block_matches_push_frame_bit_exact_across_rates_and_chunks() {
@@ -338,5 +378,30 @@ mod tests {
                 &out_block[..filled_block * channels]
             );
         }
+    }
+
+    #[test]
+    fn downsampling_suppresses_stopband_aliasing_below_minus_55_db() {
+        // 96k -> 48k: 1 kHz + 28 kHz (would alias to 20 kHz)
+        let mut rc = RateConverter::new(96_000, 48_000, 1).unwrap();
+        let n_in = 16_384usize;
+        let input: Vec<f32> = (0..n_in)
+            .map(|i| {
+                let t = i as f64 / 96_000.0;
+                (0.4 * libm::sin(2.0 * PI * 1000.0 * t)
+                    + 0.4 * libm::sin(2.0 * PI * 28_000.0 * t)) as f32
+            })
+            .collect();
+        let mut out = vec![0.0f32; n_in];
+        let mut filled = 0usize;
+        rc.push_block(&input, &mut out, &mut filled);
+        let seg = &out[256..filled - 256];
+        let pass = dft_amp(seg, 48_000.0, 1000.0);
+        let alias = dft_amp(seg, 48_000.0, 20_000.0);
+        let rej_db = 20.0 * libm::log10((alias / pass.max(1e-12)).max(1e-12));
+        assert!(
+            rej_db < -60.0,
+            "96k->48k 28kHz 镜像混叠应低于 -60 dB，实际 {rej_db:.1} dB"
+        );
     }
 }

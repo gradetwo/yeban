@@ -366,15 +366,23 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
     Ok(out)
 }
 
-/// 加速重采样（`rate > 1.0`）前的 4 阶 Butterworth 低通抗混叠预滤波（截止 `0.45 / rate` 归一化频率）。
+/// 加速重采样（`rate > 1.0`）前的零相位正反向 6 阶 Butterworth 低通抗混叠预滤波
+/// （等效 12 阶幅频滚降、零相位群延迟，截止 `0.42 / rate` 归一化频率，可将镜像混叠压低至 −60 dB 以下）。
 fn lowpass_antialias_for_varispeed(samples: &[f32], rate: f32) -> Vec<f32> {
-    const Q1: f64 = 0.541_196_100_146_197;
-    const Q2: f64 = 1.306_562_964_876_376_6;
-    let fc_norm = (0.45 / f64::from(rate)).clamp(0.01, 0.48);
+    const QS: [f64; 3] = [
+        0.517_638_090_205_041_5,
+        core::f64::consts::FRAC_1_SQRT_2,
+        1.931_851_652_578_136_6,
+    ];
+    let n = samples.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let fc_norm = (0.42 / f64::from(rate)).clamp(0.01, 0.46);
     let w0 = 2.0 * core::f64::consts::PI * fc_norm;
     let cos_w0 = libm::cos(w0);
     let sin_w0 = libm::sin(w0);
-    let stage = |q: f64| -> (f64, f64, f64, f64, f64) {
+    let stages: [(f64, f64, f64, f64, f64); 3] = QS.map(|q| {
         let alpha = sin_w0 / (2.0 * q);
         let inv_a0 = 1.0 / (1.0 + alpha);
         let b0 = (1.0 - cos_w0) * 0.5 * inv_a0;
@@ -383,27 +391,41 @@ fn lowpass_antialias_for_varispeed(samples: &[f32], rate: f32) -> Vec<f32> {
         let a1 = -2.0 * cos_w0 * inv_a0;
         let a2 = (1.0 - alpha) * inv_a0;
         (b0, b1, b2, a1, a2)
-    };
-    let (b0_1, b1_1, b2_1, a1_1, a2_1) = stage(Q1);
-    let (b0_2, b1_2, b2_2, a1_2, a2_2) = stage(Q2);
-    let (mut x1_1, mut x2_1, mut y1_1, mut y2_1) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-    let (mut x1_2, mut x2_2, mut y1_2, mut y2_2) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-    let mut out = Vec::with_capacity(samples.len());
-    for &s in samples {
-        let x0 = f64::from(sanitise(s));
-        let y1 = b0_1 * x0 + b1_1 * x1_1 + b2_1 * x2_1 - a1_1 * y1_1 - a2_1 * y2_1;
-        x2_1 = x1_1;
-        x1_1 = x0;
-        y2_1 = y1_1;
-        y1_1 = y1;
-        let y2 = b0_2 * y1 + b1_2 * x1_2 + b2_2 * x2_2 - a1_2 * y1_2 - a2_2 * y2_2;
-        x2_2 = x1_2;
-        x1_2 = y1;
-        y2_2 = y1_2;
-        y1_2 = y2;
-        out.push(y2 as f32);
+    });
+
+    let mut work: Vec<f64> = samples.iter().map(|&s| f64::from(sanitise(s))).collect();
+
+    // 正向 3 级串联二阶节（端值直流预充，消除边界振铃）
+    for &(b0, b1, b2, a1, a2) in &stages {
+        let init = work[0];
+        let (mut x1, mut x2, mut y1, mut y2) = (init, init, init, init);
+        for x in &mut work {
+            let x0 = *x;
+            let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1;
+            x1 = x0;
+            y2 = y1;
+            y1 = y0;
+            *x = y0;
+        }
     }
-    out
+
+    // 反向 3 级串联二阶节（零相位抵消 + 滚降加倍）
+    for &(b0, b1, b2, a1, a2) in &stages {
+        let init = work[n - 1];
+        let (mut x1, mut x2, mut y1, mut y2) = (init, init, init, init);
+        for x in work.iter_mut().rev() {
+            let x0 = *x;
+            let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1;
+            x1 = x0;
+            y2 = y1;
+            y1 = y0;
+            *x = y0;
+        }
+    }
+
+    work.into_iter().map(|v| v as f32).collect()
 }
 
 /// Catmull-Rom 三次插值（`pos` 是输入坐标，`t` 是小数部分）。
@@ -566,6 +588,39 @@ mod tests {
             onsets[0] < 11_000,
             "earliest hit (~9600) must be preserved as onsets[0], got {}",
             onsets[0]
+        );
+    }
+
+    #[test]
+    fn tape_varispeed_zero_phase_lpf_deeply_suppresses_aliasing() {
+        let sr = 48_000.0_f64;
+        let n = 16_384usize;
+        let input: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / sr;
+                (0.35 * libm::sin(2.0 * core::f64::consts::PI * 1000.0 * t)
+                    + 0.35 * libm::sin(2.0 * core::f64::consts::PI * 18_000.0 * t)) as f32
+            })
+            .collect();
+        let out = tape_varispeed(&input, 1.5).expect("rate 1.5 valid");
+        let seg = &out[512..out.len() - 512];
+        let dft_amp = |freq_hz: f64| -> f64 {
+            let m = seg.len();
+            let (mut re, mut im) = (0.0_f64, 0.0_f64);
+            for (i, &s) in seg.iter().enumerate() {
+                let w = 0.5 * (1.0 - libm::cos(2.0 * core::f64::consts::PI * i as f64 / m as f64));
+                let ph = 2.0 * core::f64::consts::PI * freq_hz * i as f64 / sr;
+                re += f64::from(s) * w * libm::cos(ph);
+                im -= f64::from(s) * w * libm::sin(ph);
+            }
+            4.0 * libm::hypot(re, im) / m as f64
+        };
+        let sig = dft_amp(1500.0);
+        let alias = dft_amp(21_000.0);
+        let rej_db = 20.0 * libm::log10((alias / sig.max(1e-12)).max(1e-12));
+        assert!(
+            rej_db < -60.0,
+            "tape_varispeed(1.5x) 18kHz 镜像混叠应低于 -60 dB，实际 {rej_db:.1} dB"
         );
     }
 }

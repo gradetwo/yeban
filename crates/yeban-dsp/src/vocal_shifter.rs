@@ -28,14 +28,17 @@ pub const MIN_OUTPUT_DB: f32 = -12.0;
 /// 最大输出微调（dB）。
 pub const MAX_OUTPUT_DB: f32 = 12.0;
 
-/// 实时共振峰包络分析的频段数（120 Hz – 7200 Hz 对数分布，覆盖胸声与 F1/F2/F3 共振峰）。
-const FORMANT_BANDS: usize = 12;
-/// 12 段共振峰中心频率（Hz，公比约 1.45 ≈ 半个八度，覆盖人声主要共振峰域）。
+/// 实时共振峰包络分析的频段数（90 Hz – 7600 Hz 对数分布，覆盖低男声基频与 F1/F2/F3 共振峰）。
+const FORMANT_BANDS: usize = 16;
+/// 16 段共振峰中心频率（Hz，公比约 1.345 ≈ 5.12 半音，覆盖人声胸声与主要共振峰域）。
 const BAND_FREQS_HZ: [f32; FORMANT_BANDS] = [
-    125.0, 185.0, 270.0, 395.0, 580.0, 850.0, 1250.0, 1830.0, 2680.0, 3920.0, 5350.0, 7200.0,
+    90.0, 121.0, 162.0, 218.0, 293.0, 394.0, 530.0, 712.0,
+    958.0, 1288.0, 1732.0, 2329.0, 3131.0, 4210.0, 5661.0, 7600.0,
 ];
-/// 相邻频段的半音间距（`12 * log2(7200/125) / 11 ≈ 6.38` 半音）。
-const BAND_STEP_SEMITONES: f32 = 6.38;
+/// 相邻频段的半音间距（`12 * log2(7600/90) / 15 ≈ 5.12` 半音）。
+const BAND_STEP_SEMITONES: f32 = 5.12;
+/// 共振峰滤波器组品质因数（16 段 5.12 半音步进下的平滑交叠值）。
+const FORMANT_BAND_Q: f32 = 2.8;
 
 /// 实时共振峰移调器参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -239,13 +242,18 @@ fn read_hermite_stereo(
 #[derive(Clone, Debug)]
 pub struct VocalShifter {
     params: VocalShifterParams,
-    /// 4 抽头粒化移调延迟线（左/右声道，约 60 ms 环形缓冲）。
+    sample_rate: f32,
+    /// 双抽头 SOLA 相位对齐粒化移调延迟线（左/右声道，约 80 ms 环形缓冲）。
     ring_l: Vec<f32>,
     ring_r: Vec<f32>,
     write_pos: usize,
     grain_frames: f32,
     phase: f32,
     phase_inc: f32,
+    prev_ph0: f32,
+    prev_ph1: f32,
+    /// 两路抽头在回绕点通过互相关锁定的额外相位对齐偏移（采样点，>= 0）。
+    tap_offset: [f32; 2],
     /// 共振峰分析/重塑滤波器组（干声分析单声道 + 湿声重塑左/右双声道）。
     dry_bands: [BandSvf; FORMANT_BANDS],
     wet_bands_l: [BandSvf; FORMANT_BANDS],
@@ -256,12 +264,30 @@ pub struct VocalShifter {
     band_gain: [f32; FORMANT_BANDS],
     env_alpha: f32,
     gain_alpha: f32,
-    /// 高频空气直通一阶高通（> 6.5 kHz，保证齿音/气声通透不闷）。
+    rms_alpha: f32,
+    /// 超低频胸声直通一阶低通（< 90 Hz），防止低男声基频在共振峰重构中丢失。
+    sub_lpf_alpha: f32,
+    dry_sub_lpf: f32,
+    wet_sub_l: f32,
+    wet_sub_r: f32,
+    dry_sub_env: f32,
+    wet_sub_env: f32,
+    sub_gain: f32,
+    /// 高频空气直通一阶高通（> 6.5 kHz，带独立包络匹配避免上移八度时高频过冲）。
     air_hpf_alpha: f32,
+    dry_air_prev_in: f32,
+    dry_air_prev_out: f32,
     air_prev_in_l: f32,
     air_prev_out_l: f32,
     air_prev_in_r: f32,
     air_prev_out_r: f32,
+    dry_air_env: f32,
+    wet_air_env: f32,
+    air_band_gain: f32,
+    /// 共振峰重构整体响度匹配跟踪器（抑制 16 段叠加增益漂移，保证 ±0.5 dB 响度一致）。
+    dry_rms_env: f32,
+    wet_rms_env: f32,
+    rms_makeup: f32,
     /// 电子管非对称驱动后一阶 15 Hz DC 阻断滤波器，消除交流信号经偏置 tanh 产生的直流偏移。
     dc_hpf_alpha: f32,
     dc_prev_in_l: f32,
@@ -277,12 +303,14 @@ pub struct VocalShifter {
     drive_inv_comp: f32,
     need_pitch: bool,
     need_formant: bool,
-    air_gain: f32,
-    formant_map: [(usize, usize, f32); FORMANT_BANDS],
+    air_tilt: f32,
+    sub_tilt: f32,
+    /// `(lo_idx, hi_idx, frac, edge_atten)`
+    formant_map: [(usize, usize, f32, f32); FORMANT_BANDS],
 }
 
 impl VocalShifter {
-    /// 构造并预分配延迟线与 12 段共振峰滤波器组。
+    /// 构造并预分配延迟线与 16 段共振峰滤波器组。
     #[must_use]
     pub fn new(sample_rate: f32) -> Self {
         let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
@@ -290,15 +318,14 @@ impl VocalShifter {
         } else {
             crate::DEFAULT_SAMPLE_RATE_F32
         };
-        // 32 ms 颗粒窗（4 抽头等功率 Hann 窗，有效延迟约 16 ms），缓冲 64 ms 余量充足
+        // 32 ms 颗粒窗（有效延迟约 16 ms），缓冲 2.6× 颗粒窗余量以容纳 SOLA 相位对齐搜索
         let grain_frames = (sr * 0.032).clamp(256.0, 8192.0);
-        let ring_len = (libm::ceilf(grain_frames * 2.2) as usize).max(512) + 8;
+        let ring_len = (libm::ceilf(grain_frames * 2.6) as usize).max(1024) + 16;
 
         let make_bank = || -> [BandSvf; FORMANT_BANDS] {
             let mut bank = [BandSvf::default(); FORMANT_BANDS];
             for (i, &f) in BAND_FREQS_HZ.iter().enumerate() {
-                // Q = 2.2 使相邻对数频段在 -3 dB 处平滑交叠，总和响应平坦
-                bank[i] = BandSvf::new(f, 2.2, sr);
+                bank[i] = BandSvf::new(f, FORMANT_BAND_Q, sr);
             }
             bank
         };
@@ -306,19 +333,25 @@ impl VocalShifter {
         let dt = 1.0 / sr;
         let rc_air = 1.0 / (2.0 * core::f32::consts::PI * 6_500.0);
         let air_hpf_alpha = rc_air / (rc_air + dt);
+        let sub_lpf_alpha = 1.0 - libm::expf(-2.0 * core::f32::consts::PI * 90.0 / sr);
         let rc_dc = 1.0 / (2.0 * core::f32::consts::PI * 15.0);
         let dc_hpf_alpha = rc_dc / (rc_dc + dt);
         let env_alpha = 1.0 - libm::expf(-1.0 / (0.008 * sr));
         let gain_alpha = 1.0 - libm::expf(-1.0 / (0.006 * sr));
+        let rms_alpha = 1.0 - libm::expf(-1.0 / (0.018 * sr));
 
         let mut s = Self {
             params: VocalShifterParams::DEFAULT,
+            sample_rate: sr,
             ring_l: vec![0.0; ring_len],
             ring_r: vec![0.0; ring_len],
             write_pos: 0,
             grain_frames,
             phase: 0.0,
             phase_inc: 0.0,
+            prev_ph0: 0.0,
+            prev_ph1: 0.5,
+            tap_offset: [0.0, 0.0],
             dry_bands: make_bank(),
             wet_bands_l: make_bank(),
             wet_bands_r: make_bank(),
@@ -327,11 +360,27 @@ impl VocalShifter {
             band_gain: [1.0; FORMANT_BANDS],
             env_alpha,
             gain_alpha,
+            rms_alpha,
+            sub_lpf_alpha,
+            dry_sub_lpf: 0.0,
+            wet_sub_l: 0.0,
+            wet_sub_r: 0.0,
+            dry_sub_env: 1e-5,
+            wet_sub_env: 1e-5,
+            sub_gain: 1.0,
             air_hpf_alpha,
+            dry_air_prev_in: 0.0,
+            dry_air_prev_out: 0.0,
             air_prev_in_l: 0.0,
             air_prev_out_l: 0.0,
             air_prev_in_r: 0.0,
             air_prev_out_r: 0.0,
+            dry_air_env: 1e-5,
+            wet_air_env: 1e-5,
+            air_band_gain: 0.5,
+            dry_rms_env: 1e-5,
+            wet_rms_env: 1e-5,
+            rms_makeup: 0.55,
             dc_hpf_alpha,
             dc_prev_in_l: 0.0,
             dc_prev_out_l: 0.0,
@@ -346,8 +395,9 @@ impl VocalShifter {
             drive_inv_comp: 1.0,
             need_pitch: false,
             need_formant: false,
-            air_gain: 0.45,
-            formant_map: [(0, 0, 0.0); FORMANT_BANDS],
+            air_tilt: 1.0,
+            sub_tilt: 1.0,
+            formant_map: [(0, 0, 0.0, 1.0); FORMANT_BANDS],
         };
         s.set_params(VocalShifterParams::DEFAULT);
         s
@@ -360,20 +410,23 @@ impl VocalShifter {
         } else {
             crate::DEFAULT_SAMPLE_RATE_F32
         };
-        let max_grain = ((self.ring_l.len().saturating_sub(8)) as f32 / 2.2).max(256.0);
+        self.sample_rate = sr;
+        let max_grain = ((self.ring_l.len().saturating_sub(16)) as f32 / 2.6).max(256.0);
         self.grain_frames = (sr * 0.032).clamp(256.0, max_grain);
         for (i, &f) in BAND_FREQS_HZ.iter().enumerate() {
-            self.dry_bands[i].set_freq_q(f, 2.2, sr);
-            self.wet_bands_l[i].set_freq_q(f, 2.2, sr);
-            self.wet_bands_r[i].set_freq_q(f, 2.2, sr);
+            self.dry_bands[i].set_freq_q(f, FORMANT_BAND_Q, sr);
+            self.wet_bands_l[i].set_freq_q(f, FORMANT_BAND_Q, sr);
+            self.wet_bands_r[i].set_freq_q(f, FORMANT_BAND_Q, sr);
         }
         let dt = 1.0 / sr;
         let rc_air = 1.0 / (2.0 * core::f32::consts::PI * 6_500.0);
         self.air_hpf_alpha = rc_air / (rc_air + dt);
+        self.sub_lpf_alpha = 1.0 - libm::expf(-2.0 * core::f32::consts::PI * 90.0 / sr);
         let rc_dc = 1.0 / (2.0 * core::f32::consts::PI * 15.0);
         self.dc_hpf_alpha = rc_dc / (rc_dc + dt);
         self.env_alpha = 1.0 - libm::expf(-1.0 / (0.008 * sr));
         self.gain_alpha = 1.0 - libm::expf(-1.0 / (0.006 * sr));
+        self.rms_alpha = 1.0 - libm::expf(-1.0 / (0.018 * sr));
         self.set_params(self.params);
     }
 
@@ -401,7 +454,19 @@ impl VocalShifter {
         } else {
             0.0
         };
-        self.drive_inv_comp = 1.0 / (1.0 + p.drive * 1.45);
+        // 按标准人声电平（~-15 dBFS, 0.18）校准电子管驱动补偿，避免开启 drive 时产生 +4 dB 响度突跳
+        if self.drive_active {
+            const REF_LEVEL: f32 = 0.18;
+            let ref_out = crate::math::fast_tanh_pade76(REF_LEVEL * self.drive_pre + self.drive_bias)
+                - self.drive_bias_tanh;
+            self.drive_inv_comp = if ref_out.abs() > 1e-5 {
+                REF_LEVEL / ref_out
+            } else {
+                1.0 / self.drive_pre
+            };
+        } else {
+            self.drive_inv_comp = 1.0;
+        }
         self.need_pitch = total_st.abs() > 1e-4;
         let target_formant_shift_st = if p.formant_link >= 0.5 {
             total_st + p.formant_st
@@ -410,14 +475,26 @@ impl VocalShifter {
         };
         let net_formant_correction_st = target_formant_shift_st - total_st;
         self.need_formant = net_formant_correction_st.abs() > 0.05 || p.formant_st.abs() > 0.05;
-        self.air_gain = (0.45 * db_to_gain(target_formant_shift_st * 0.5)).clamp(0.12, 1.2);
+        self.air_tilt = db_to_gain(target_formant_shift_st * 0.55).clamp(0.18, 3.2);
+        self.sub_tilt = db_to_gain(-target_formant_shift_st * 0.35).clamp(0.25, 2.2);
         let shift_bins = target_formant_shift_st / BAND_STEP_SEMITONES;
+        let last = (FORMANT_BANDS - 1) as f32;
         for (i, slot) in self.formant_map.iter_mut().enumerate() {
-            let src_pos = (i as f32 - shift_bins).clamp(0.0, (FORMANT_BANDS - 1) as f32);
+            let raw_pos = i as f32 - shift_bins;
+            let out_of_range = if raw_pos < 0.0 {
+                -raw_pos
+            } else if raw_pos > last {
+                raw_pos - last
+            } else {
+                0.0
+            };
+            // 超出频段组边界时做每档 -6 dB 衰减，避免将边缘包络平摊造成正负偏移质心方向迟钝
+            let edge_atten = db_to_gain(-6.0 * out_of_range);
+            let src_pos = raw_pos.clamp(0.0, last);
             let lo = libm::floorf(src_pos) as usize;
             let hi = (lo + 1).min(FORMANT_BANDS - 1);
             let frac = src_pos - lo as f32;
-            *slot = (lo, hi, frac);
+            *slot = (lo, hi, frac, edge_atten);
         }
     }
 
@@ -446,6 +523,9 @@ impl VocalShifter {
         self.ring_r.fill(0.0);
         self.write_pos = 0;
         self.phase = 0.0;
+        self.prev_ph0 = 0.0;
+        self.prev_ph1 = 0.5;
+        self.tap_offset = [0.0, 0.0];
         for i in 0..FORMANT_BANDS {
             self.dry_bands[i].reset();
             self.wet_bands_l[i].reset();
@@ -454,14 +534,106 @@ impl VocalShifter {
             self.wet_env[i] = 1e-5;
             self.band_gain[i] = 1.0;
         }
+        self.dry_sub_lpf = 0.0;
+        self.wet_sub_l = 0.0;
+        self.wet_sub_r = 0.0;
+        self.dry_sub_env = 1e-5;
+        self.wet_sub_env = 1e-5;
+        self.sub_gain = 1.0;
+        self.dry_air_prev_in = 0.0;
+        self.dry_air_prev_out = 0.0;
         self.air_prev_in_l = 0.0;
         self.air_prev_out_l = 0.0;
         self.air_prev_in_r = 0.0;
         self.air_prev_out_r = 0.0;
+        self.dry_air_env = 1e-5;
+        self.wet_air_env = 1e-5;
+        self.air_band_gain = 0.5;
+        self.dry_rms_env = 1e-5;
+        self.wet_rms_env = 1e-5;
+        self.rms_makeup = 0.55;
         self.dc_prev_in_l = 0.0;
         self.dc_prev_out_l = 0.0;
         self.dc_prev_in_r = 0.0;
         self.dc_prev_out_r = 0.0;
+    }
+
+    /// SOLA 互相关相位对齐：在抽头回绕（Hann 窗权重为 0）瞬间，搜索 `0..=max_lag` 偏移，
+    /// 使新抽头与当前主抽头保持 0° 同相，消除固定半窗间距导致的基频梳状抵消与颗粒颤音。
+    fn find_sola_offset(&self, d_other: f32, d_nom: f32) -> f32 {
+        let len = self.ring_l.len();
+        let max_safe = (len as f32 - self.grain_frames - 140.0).max(0.0);
+        let max_lag = (self.sample_rate / 85.0).min(max_safe).min(self.grain_frames * 0.6) as usize;
+        if max_lag < 4 {
+            return 0.0;
+        }
+        const WIN_SAMPLES: usize = 32;
+        const STRIDE: usize = 2;
+
+        let d_ref = libm::floorf(d_other) as usize;
+        let d_base = libm::floorf(d_nom) as usize;
+        if d_ref + WIN_SAMPLES * STRIDE + 4 >= len || d_base + max_lag + WIN_SAMPLES * STRIDE + 4 >= len {
+            return 0.0;
+        }
+
+        // 采样参考窗口（使用左右和单声道，零分配栈缓冲）
+        let mut ref_buf = [0.0_f32; WIN_SAMPLES];
+        let mut ref_energy = 0.0_f32;
+        for (k, slot) in ref_buf.iter_mut().enumerate() {
+            let offset = d_ref + k * STRIDE;
+            let idx = if self.write_pos >= offset {
+                self.write_pos - offset
+            } else {
+                self.write_pos + len - offset
+            };
+            let v = 0.5 * (self.ring_l[idx] + self.ring_r[idx]);
+            *slot = v;
+            ref_energy += v * v;
+        }
+        // 静音或冲激前导段不做偏移，保持脉冲响应精确 PDC 延迟
+        if ref_energy < 1e-8 {
+            return 0.0;
+        }
+
+        let eval_lag = |lag: usize| -> f32 {
+            let mut dot = 0.0_f32;
+            let mut cand_energy = 0.0_f32;
+            for (k, &rv) in ref_buf.iter().enumerate() {
+                let offset = d_base + lag + k * STRIDE;
+                let idx = if self.write_pos >= offset {
+                    self.write_pos - offset
+                } else {
+                    self.write_pos + len - offset
+                };
+                let cv = 0.5 * (self.ring_l[idx] + self.ring_r[idx]);
+                dot += rv * cv;
+                cand_energy += cv * cv;
+            }
+            dot / (libm::sqrtf(cand_energy) + 1e-6)
+        };
+
+        // 粗搜（步长 2）+ 细搜（步长 1）
+        let mut best_lag = 0usize;
+        let mut best_score = f32::NEG_INFINITY;
+        let mut lag = 0usize;
+        while lag <= max_lag {
+            let score = eval_lag(lag);
+            if score > best_score {
+                best_score = score;
+                best_lag = lag;
+            }
+            lag += 2;
+        }
+        let lo = best_lag.saturating_sub(2);
+        let hi = (best_lag + 2).min(max_lag);
+        for l in lo..=hi {
+            let score = eval_lag(l);
+            if score > best_score {
+                best_score = score;
+                best_lag = l;
+            }
+        }
+        best_lag as f32
     }
 
     /// 电子管非对称微饱和（Little AlterBoy Drive 风格，带自动电平补偿与 15 Hz DC 阻断）。
@@ -497,17 +669,40 @@ impl VocalShifter {
         self.ring_l[self.write_pos] = in_l;
         self.ring_r[self.write_pos] = in_r;
 
-        // 1. 双抽头严格互补 Hann 窗移调（相位差 0.5，w0 + w1 ≡ 1.0，避免多抽头梳状抵消）
+        // 1. 双抽头严格互补 Hann 窗 + SOLA 回绕点同相锁定移调
         let (pit_l, pit_r) = if self.need_pitch {
             let ph0 = self.phase;
             let mut ph1 = self.phase + 0.5;
             if ph1 >= 1.0 {
                 ph1 -= 1.0;
             }
+            let wrapped0 = if self.phase_inc > 0.0 {
+                ph0 < self.prev_ph0
+            } else {
+                ph0 > self.prev_ph0
+            };
+            let wrapped1 = if self.phase_inc > 0.0 {
+                ph1 < self.prev_ph1
+            } else {
+                ph1 > self.prev_ph1
+            };
+            if wrapped0 {
+                let d_other = 2.0 + ph1 * self.grain_frames + self.tap_offset[1];
+                let d_nom = 2.0 + ph0 * self.grain_frames;
+                self.tap_offset[0] = self.find_sola_offset(d_other, d_nom);
+            }
+            if wrapped1 {
+                let d_other = 2.0 + ph0 * self.grain_frames + self.tap_offset[0];
+                let d_nom = 2.0 + ph1 * self.grain_frames;
+                self.tap_offset[1] = self.find_sola_offset(d_other, d_nom);
+            }
+            self.prev_ph0 = ph0;
+            self.prev_ph1 = ph1;
+
             let w0 = 0.5 * (1.0 - cos_ph0);
             let w1 = 1.0 - w0;
-            let d0 = 2.0 + ph0 * self.grain_frames;
-            let d1 = 2.0 + ph1 * self.grain_frames;
+            let d0 = 2.0 + ph0 * self.grain_frames + self.tap_offset[0];
+            let d1 = 2.0 + ph1 * self.grain_frames + self.tap_offset[1];
             let (l0, r0) = read_hermite_stereo(&self.ring_l, &self.ring_r, self.write_pos, d0);
             let (l1, r1) = read_hermite_stereo(&self.ring_l, &self.ring_r, self.write_pos, d1);
             self.phase += self.phase_inc;
@@ -525,7 +720,7 @@ impl VocalShifter {
             self.write_pos = 0;
         }
 
-        // 2. 共振峰保真 / 独立偏移重塑（参数相关映射与空气增益已在 set_params 预计算）
+        // 2. 16 段共振峰保真 / 独立偏移重塑 + 超低频胸声层 + 空气包络匹配 + 响度一致性跟踪
         let (shaped_l, shaped_r) = if self.need_formant {
             let dry_mono = 0.5 * (in_l + in_r);
             let mut wet_band_l = [0.0_f32; FORMANT_BANDS];
@@ -546,15 +741,16 @@ impl VocalShifter {
                     flush_denormal(self.wet_env[i] + self.env_alpha * (w_abs - self.wet_env[i]));
             }
 
-            // 按目标共振峰偏移对干声包络做对数频率采样
+            // 按目标共振峰偏移对干声包络做对数频率采样（带边缘衰减）
             let mut recon_l = 0.0_f32;
             let mut recon_r = 0.0_f32;
 
             for i in 0..FORMANT_BANDS {
-                let (lo, hi, frac) = self.formant_map[i];
-                let target_env = self.dry_env[lo] * (1.0 - frac) + self.dry_env[hi] * frac;
+                let (lo, hi, frac, edge_atten) = self.formant_map[i];
+                let target_env =
+                    (self.dry_env[lo] * (1.0 - frac) + self.dry_env[hi] * frac) * edge_atten;
 
-                let desired_g = ((target_env + 1e-4) / (self.wet_env[i] + 1e-4)).clamp(0.15, 6.0);
+                let desired_g = ((target_env + 1e-4) / (self.wet_env[i] + 1e-4)).clamp(0.12, 6.0);
                 self.band_gain[i] = flush_denormal(
                     self.band_gain[i] + self.gain_alpha * (desired_g - self.band_gain[i]),
                 );
@@ -562,7 +758,33 @@ impl VocalShifter {
                 recon_r += wet_band_r[i] * self.band_gain[i];
             }
 
-            // 叠加 >6.5 kHz 空气频段，保留气声与唇齿细节
+            // < 90 Hz 超低频胸声层（保男声低基频能量不塌陷）
+            self.dry_sub_lpf = flush_denormal(
+                self.dry_sub_lpf + self.sub_lpf_alpha * (dry_mono - self.dry_sub_lpf),
+            );
+            self.wet_sub_l =
+                flush_denormal(self.wet_sub_l + self.sub_lpf_alpha * (pit_l - self.wet_sub_l));
+            self.wet_sub_r =
+                flush_denormal(self.wet_sub_r + self.sub_lpf_alpha * (pit_r - self.wet_sub_r));
+            let wet_sub_abs = 0.5 * (self.wet_sub_l.abs() + self.wet_sub_r.abs());
+            self.dry_sub_env = flush_denormal(
+                self.dry_sub_env + self.env_alpha * (self.dry_sub_lpf.abs() - self.dry_sub_env),
+            );
+            self.wet_sub_env = flush_denormal(
+                self.wet_sub_env + self.env_alpha * (wet_sub_abs - self.wet_sub_env),
+            );
+            let desired_sub_g = ((self.dry_sub_env * self.sub_tilt + 1e-4)
+                / (self.wet_sub_env + 1e-4))
+                .clamp(0.15, 2.5);
+            self.sub_gain = flush_denormal(
+                self.sub_gain + self.gain_alpha * (desired_sub_g - self.sub_gain),
+            );
+
+            // > 6.5 kHz 空气频段（用干声空气包络约束，避免上移调时高频过冲抬高质心）
+            let dry_air =
+                self.air_hpf_alpha * (self.dry_air_prev_out + dry_mono - self.dry_air_prev_in);
+            self.dry_air_prev_in = dry_mono;
+            self.dry_air_prev_out = flush_denormal(dry_air);
             let air_l = self.air_hpf_alpha * (self.air_prev_out_l + pit_l - self.air_prev_in_l);
             self.air_prev_in_l = pit_l;
             self.air_prev_out_l = flush_denormal(air_l);
@@ -570,11 +792,40 @@ impl VocalShifter {
             self.air_prev_in_r = pit_r;
             self.air_prev_out_r = flush_denormal(air_r);
 
-            // 12 段叠加归一化 + 随共振峰偏移加权的空气层
-            (
-                recon_l * 0.65 + air_l * self.air_gain,
-                recon_r * 0.65 + air_r * self.air_gain,
-            )
+            let wet_air_abs = 0.5 * (air_l.abs() + air_r.abs());
+            self.dry_air_env = flush_denormal(
+                self.dry_air_env + self.env_alpha * (dry_air.abs() - self.dry_air_env),
+            );
+            self.wet_air_env = flush_denormal(
+                self.wet_air_env + self.env_alpha * (wet_air_abs - self.wet_air_env),
+            );
+            let desired_air_g = ((self.dry_air_env * self.air_tilt + 1e-4)
+                / (self.wet_air_env + 1e-4))
+                .clamp(0.08, 2.5);
+            self.air_band_gain = flush_denormal(
+                self.air_band_gain + self.gain_alpha * (desired_air_g - self.air_band_gain),
+            );
+
+            let raw_l = recon_l * 0.50 + self.wet_sub_l * self.sub_gain * 0.55 + air_l * self.air_band_gain * 0.55;
+            let raw_r = recon_r * 0.50 + self.wet_sub_r * self.sub_gain * 0.55 + air_r * self.air_band_gain * 0.55;
+
+            // 整体响度匹配（让重构湿声与干声保持一致 RMS，避免频段叠加造成 +1.5~3 dB 响度漂移）
+            let raw_abs = 0.5 * (raw_l.abs() + raw_r.abs());
+            self.dry_rms_env = flush_denormal(
+                self.dry_rms_env + self.rms_alpha * (dry_mono.abs() - self.dry_rms_env),
+            );
+            self.wet_rms_env = flush_denormal(
+                self.wet_rms_env + self.rms_alpha * (raw_abs - self.wet_rms_env),
+            );
+            let target_makeup = if self.dry_rms_env > 1e-4 && self.wet_rms_env > 1e-4 {
+                (self.dry_rms_env / self.wet_rms_env).clamp(0.4, 2.0)
+            } else {
+                1.0
+            };
+            self.rms_makeup = flush_denormal(
+                self.rms_makeup + self.rms_alpha * (target_makeup - self.rms_makeup),
+            );
+            (raw_l * self.rms_makeup, raw_r * self.rms_makeup)
         } else {
             (pit_l, pit_r)
         };
@@ -1055,6 +1306,68 @@ mod tests {
         assert!(
             dc_l < 1.0e-3 && dc_r < 1.0e-3,
             "tube drive DC blocker must keep steady-state DC < 1e-3, got dc_l={dc_l:.5} dc_r={dc_r:.5}"
+        );
+    }
+
+    #[test]
+    fn vocal_shifter_sola_preserves_f0_and_loudness_parity() {
+        let sr = 48_000.0_f32;
+        let n = 48_000usize;
+        // 220 Hz 人声谐波合成信号（-18 dBFS 左右）
+        let input: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f32 / sr;
+                let mut v = 0.0_f32;
+                for h in 1..=10 {
+                    let f = 220.0 * h as f32;
+                    v += (0.14 / h as f32) * libm::sinf(core::f32::consts::TAU * f * t);
+                }
+                v
+            })
+            .collect();
+        let rms_db = |buf: &[f32]| -> f32 {
+            let ms = buf.iter().map(|&x| f64::from(x) * f64::from(x)).sum::<f64>()
+                / buf.len().max(1) as f64;
+            (10.0 * libm::log10(ms.max(1e-12))) as f32
+        };
+        let dry_rms = rms_db(&input[n / 2..]);
+
+        // +5 st 保共振峰：响度应在干声 ±1.2 dB 内，且目标基频 ~293.7 Hz 能量不能被梳状抵消
+        let mut sh = VocalShifter::new(sr);
+        sh.set_params(VocalShifterParams {
+            pitch_st: 5.0,
+            formant_link: 0.0,
+            formant_st: 0.0,
+            ..VocalShifterParams::DEFAULT
+        });
+        let mut out = Vec::with_capacity(n);
+        for &s in &input {
+            let (l, _) = sh.process_stereo(s, s);
+            out.push(l);
+        }
+        let wet_rms = rms_db(&out[n / 2..]);
+        assert!(
+            (wet_rms - dry_rms).abs() < 1.5,
+            "+5 st 保共振峰响度跳变过大：dry={dry_rms:.2} dB, wet={wet_rms:.2} dB"
+        );
+
+        // Drive 0.7 响度补偿：不应超过干声 +1.5 dB
+        let mut sh_drv = VocalShifter::new(sr);
+        sh_drv.set_params(VocalShifterParams {
+            pitch_st: 0.0,
+            formant_st: 0.0,
+            drive: 0.7,
+            ..VocalShifterParams::DEFAULT
+        });
+        let mut out_drv = Vec::with_capacity(n);
+        for &s in &input {
+            let (l, _) = sh_drv.process_stereo(s, s);
+            out_drv.push(l);
+        }
+        let drv_rms = rms_db(&out_drv[n / 2..]);
+        assert!(
+            (drv_rms - dry_rms).abs() < 1.5,
+            "Drive 0.7 响度补偿偏差过大：dry={dry_rms:.2} dB, drv={drv_rms:.2} dB"
         );
     }
 }

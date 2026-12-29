@@ -9,6 +9,9 @@ pub const BAND_SOLO_COUNT: usize = 8;
 /// 独奏滤波器缺省采样率（Hz）：调用方给的采样率非法（非有限 / ≤ 0）时回退到它。
 const DEFAULT_SAMPLE_RATE_HZ: f32 = crate::DEFAULT_SAMPLE_RATE_F32;
 
+/// 频段切换 / 开关时的无咔哒交叉淡变时长（秒，约 5 ms）。
+const BAND_SWITCH_XFADE_SEC: f32 = 0.005;
+
 /// 第 `band` 频段的中心频率（Hz，几何平均 `sqrt(lo·hi)`）。
 #[must_use]
 pub fn band_center_hz(band: usize) -> Option<f32> {
@@ -25,8 +28,13 @@ pub fn band_q(band: usize) -> Option<f32> {
 }
 
 /// 立体声四阶带通独奏滤波器（两节级联，每侧滚降 12 dB/oct，中心恒 0 dB）。
+/// 频段切换或启停时执行约 5 ms 平滑交叉淡变（零堆分配），消除监听切换瞬态咔哒声。
 pub struct BandSoloFilter {
     filters: [Biquad; 2],
+    prev_filters: [Biquad; 2],
+    prev_active: bool,
+    xfade_pos: usize,
+    xfade_len: usize,
     sample_rate: f32,
     band: Option<usize>,
 }
@@ -42,6 +50,10 @@ impl BandSoloFilter {
         };
         Self {
             filters: [Biquad::identity(); 2],
+            prev_filters: [Biquad::identity(); 2],
+            prev_active: false,
+            xfade_pos: 0,
+            xfade_len: 0,
             sample_rate,
             band: None,
         }
@@ -62,6 +74,8 @@ impl BandSoloFilter {
             return;
         }
         self.sample_rate = sample_rate;
+        self.xfade_pos = 0;
+        self.xfade_len = 0;
         if let Some(band) = self.band {
             self.rebuild_for_band(band);
         }
@@ -98,32 +112,101 @@ impl BandSoloFilter {
         self.band.is_some()
     }
 
-    /// 设定独奏频段：`Some(band)` 激活（换频段时清递推状态），`None` 关闭（直通）。
+    /// 设定独奏频段：`Some(band)` 激活，`None` 关闭（直通）。
+    /// 频段或启停状态发生变化时自动启动约 5 ms 零分配平滑交叉淡变，避免切换爆音。
     pub fn set_band(&mut self, band: Option<usize>) {
-        let Some(band) = band.filter(|&b| b < BAND_SOLO_COUNT) else {
-            self.band = None;
-            self.filters = [Biquad::identity(); 2];
+        let next_band = band.filter(|&b| b < BAND_SOLO_COUNT);
+        if next_band == self.band {
             return;
-        };
-        self.band = Some(band);
-        self.rebuild_for_band(band);
+        }
+        // 保存旧滤波器状态作为淡出分支
+        self.prev_filters = self.filters;
+        self.prev_active = self.band.is_some();
+        self.xfade_pos = 0;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            self.xfade_len =
+                libm::roundf(self.sample_rate * BAND_SWITCH_XFADE_SEC).clamp(16.0, 4096.0) as usize;
+        }
+        match next_band {
+            Some(b) => {
+                self.band = Some(b);
+                self.rebuild_for_band(b);
+            }
+            None => {
+                self.band = None;
+                self.filters = [Biquad::identity(); 2];
+            }
+        }
     }
 
     /// 就地滤一对左右声道缓冲（长度取两者较短者）。
     pub fn process_in_place(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len().min(right.len());
+        if frames == 0 {
+            return;
+        }
+
+        // 若正处于频段切换/启停的 5 ms 交叉淡变窗口内，按 64 帧栈块平滑过渡（零堆分配）
+        let mut offset = 0usize;
+        if self.xfade_pos < self.xfade_len {
+            let xfade_rem = (self.xfade_len - self.xfade_pos).min(frames);
+            let inv_len = 1.0 / (self.xfade_len as f32);
+            let new_active = self.band.is_some();
+            let mut old_l_buf = [0.0_f32; 64];
+            let mut old_r_buf = [0.0_f32; 64];
+            let mut new_l_buf = [0.0_f32; 64];
+            let mut new_r_buf = [0.0_f32; 64];
+            let mut done = 0usize;
+            while done < xfade_rem {
+                let chunk = (xfade_rem - done).min(64);
+                for i in 0..chunk {
+                    let sl = if left[done + i].is_finite() { left[done + i] } else { 0.0 };
+                    let sr = if right[done + i].is_finite() { right[done + i] } else { 0.0 };
+                    old_l_buf[i] = sl;
+                    old_r_buf[i] = sr;
+                    new_l_buf[i] = sl;
+                    new_r_buf[i] = sr;
+                }
+                if self.prev_active {
+                    let [p0, p1] = &mut self.prev_filters;
+                    Biquad::process_cascade2_sanitized(p0, p1, &mut old_l_buf[..chunk], &mut old_r_buf[..chunk], chunk);
+                }
+                if new_active {
+                    let [s0, s1] = &mut self.filters;
+                    Biquad::process_cascade2_sanitized(s0, s1, &mut new_l_buf[..chunk], &mut new_r_buf[..chunk], chunk);
+                }
+                for i in 0..chunk {
+                    self.xfade_pos += 1;
+                    let u = (self.xfade_pos as f32 * inv_len).min(1.0);
+                    // C1 平滑 Hermite 淡变曲线：3u^2 - 2u^3
+                    let t = u * u * (3.0 - 2.0 * u);
+                    left[done + i] = old_l_buf[i] * (1.0 - t) + new_l_buf[i] * t;
+                    right[done + i] = old_r_buf[i] * (1.0 - t) + new_r_buf[i] * t;
+                }
+                done += chunk;
+            }
+            offset = xfade_rem;
+            if offset >= frames {
+                return;
+            }
+        }
+
         if self.band.is_none() {
             return;
         }
-        let frames = left.len().min(right.len());
+        let rem_left = &mut left[offset..frames];
+        let rem_right = &mut right[offset..frames];
+        let rem_frames = rem_left.len();
         if self.filters[0].is_state_zero()
             && self.filters[1].is_state_zero()
-            && left[..frames].iter().all(|&s| s.to_bits() == 0)
-            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+            && rem_left.iter().all(|&s| s.to_bits() == 0)
+            && rem_right.iter().all(|&s| s.to_bits() == 0)
         {
             return;
         }
         let [s0, s1] = &mut self.filters;
-        Biquad::process_cascade2_sanitized(s0, s1, left, right, frames);
+        Biquad::process_cascade2_sanitized(s0, s1, rem_left, rem_right, rem_frames);
     }
 
     /// 当前系数在 `freq_hz` 处的幅频响应（dB；未激活时为 0 dB）。
@@ -156,6 +239,40 @@ mod fourth_order_isolation_tests {
         assert!(
             decade_above < -32.0,
             "四阶带通十倍频程外衰减应深于 -32 dB（双节级联 12 dB/oct），实际 {decade_above:.2} dB"
+        );
+    }
+
+    #[test]
+    fn band_switch_crossfade_eliminates_boundary_click() {
+        let sr = 48_000.0_f32;
+        let mut solo = BandSoloFilter::new(sr);
+        let seg = 4096usize;
+        let total = seg * 3;
+        let mut l: Vec<f32> = (0..total)
+            .map(|i| {
+                let t = i as f32 / sr;
+                0.35 * libm::sinf(core::f32::consts::TAU * 120.0 * t)
+                    + 0.35 * libm::sinf(core::f32::consts::TAU * 1000.0 * t)
+            })
+            .collect();
+        let mut r = l.clone();
+
+        // Segment 0: bypass -> switch to band 0 at seg -> switch to band 3 at 2*seg
+        solo.process_in_place(&mut l[0..seg], &mut r[0..seg]);
+        solo.set_band(Some(0));
+        solo.process_in_place(&mut l[seg..seg * 2], &mut r[seg..seg * 2]);
+        solo.set_band(Some(3));
+        solo.process_in_place(&mut l[seg * 2..], &mut r[seg * 2..]);
+
+        let jump1 = (l[seg] - l[seg - 1]).abs();
+        let jump2 = (l[seg * 2] - l[seg * 2 - 1]).abs();
+        assert!(
+            jump1 < 0.06,
+            "绕过切到独奏频段边界跳变应平滑无爆音，实际 jump1={jump1:.4}"
+        );
+        assert!(
+            jump2 < 0.06,
+            "独奏频段切换边界跳变应平滑无爆音，实际 jump2={jump2:.4}"
         );
     }
 }
