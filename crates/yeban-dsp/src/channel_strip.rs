@@ -464,6 +464,38 @@ pub struct ChannelStrip {
     frames: u64,
     /// 全级滤波/包络/计量均为精确零态：全零块可直接跳过 10 级 DSP 仅推进帧计数。
     idle_silent: bool,
+    /// 滤波斜率（12 ↔ 24 dB/oct）实时切换交叉淡化剩余/总帧数及源斜率标记。
+    filter_xfade_rem: u32,
+    filter_xfade_len: u32,
+    /// 实时声场宽度与低频单声道混合的平滑状态。
+    width_cur: f32,
+    width_step: f32,
+    width_fade_rem: u32,
+    bass_mono_cur: f32,
+    bass_mono_step: f32,
+    bass_mono_fade_rem: u32,
+    /// 输出 2×2 声道矩阵（合成 swap_lr / balance / invert_left / invert_right）的平滑状态。
+    out_mat_cur: [f32; 4],
+    out_mat_step: [f32; 4],
+    out_mat_target: [f32; 4],
+    out_mat_fade_rem: u32,
+}
+
+/// 实时模式/极性/声场切换平滑窗口（约 4 ms，按采样率缩放）。
+#[inline]
+fn live_fade_frames(sample_rate: f32) -> u32 {
+    (sample_rate * 0.004).round().clamp(16.0, 1_024.0) as u32
+}
+
+/// 从参数计算输出 2×2 声道矩阵 `[m_ll, m_lr, m_rl, m_rr]`。
+#[inline]
+fn target_output_matrix(params: ChannelStripParams) -> [f32; 4] {
+    let (cl, cr) = params.output_channel_gains();
+    if params.swap_lr {
+        [0.0, cl, cr, 0.0]
+    } else {
+        [cl, 0.0, 0.0, cr]
+    }
 }
 
 /// 把一只 biquad 配成低切（或旁通时置为单位变换）。
@@ -832,6 +864,18 @@ impl ChannelStrip {
             output_peak: 0.0,
             output_mean_square: 0.0,
             frames: 0,
+            filter_xfade_rem: 0,
+            filter_xfade_len: 1,
+            width_cur: params.width,
+            width_step: 0.0,
+            width_fade_rem: 0,
+            bass_mono_cur: params.width_bass_mono,
+            bass_mono_step: 0.0,
+            bass_mono_fade_rem: 0,
+            out_mat_cur: target_output_matrix(params),
+            out_mat_step: [0.0; 4],
+            out_mat_target: target_output_matrix(params),
+            out_mat_fade_rem: 0,
             params,
             sample_rate,
         }
@@ -936,6 +980,63 @@ impl ChannelStrip {
         {
             configure_ms_mid(&mut self.ms_mid, self.sample_rate, params);
         }
+        let live = self.frames > 0 && !self.idle_silent;
+        let fade_len = live_fade_frames(self.sample_rate);
+        let inv_fade = 1.0 / fade_len as f32;
+
+        // 12 ↔ 24 dB/oct 滤波斜率实时切换：清空切入滤波器陈旧状态并做 4 ms 交叉淡化。
+        if live
+            && params.filter_enabled
+            && self.params.filter_enabled
+            && params.filter.is_12db() != self.params.filter.is_12db()
+        {
+            if params.filter.is_12db() {
+                self.filter_lp12_l.clear_state();
+                self.filter_lp12_r.clear_state();
+            } else {
+                self.filter_l.reset();
+                self.filter_r.reset();
+            }
+            self.filter_xfade_len = fade_len;
+            self.filter_xfade_rem = fade_len;
+        } else if !params.filter_enabled || !live {
+            self.filter_xfade_rem = 0;
+        }
+
+        // width / width_bass_mono 实时平滑。
+        if !live {
+            self.width_cur = params.width;
+            self.width_step = 0.0;
+            self.width_fade_rem = 0;
+            self.bass_mono_cur = params.width_bass_mono;
+            self.bass_mono_step = 0.0;
+            self.bass_mono_fade_rem = 0;
+        } else {
+            if (params.width - self.width_cur).abs() > 1e-6 {
+                self.width_step = (params.width - self.width_cur) * inv_fade;
+                self.width_fade_rem = fade_len;
+            }
+            if (params.width_bass_mono - self.bass_mono_cur).abs() > 1e-6 {
+                self.bass_mono_step = (params.width_bass_mono - self.bass_mono_cur) * inv_fade;
+                self.bass_mono_fade_rem = fade_len;
+            }
+        }
+
+        // 输出 2×2 声道矩阵（极性/互换/平衡）实时平滑。
+        let new_mat = target_output_matrix(params);
+        if !live {
+            self.out_mat_cur = new_mat;
+            self.out_mat_step = [0.0; 4];
+            self.out_mat_target = new_mat;
+            self.out_mat_fade_rem = 0;
+        } else if new_mat != self.out_mat_target {
+            self.out_mat_target = new_mat;
+            for k in 0..4 {
+                self.out_mat_step[k] = (new_mat[k] - self.out_mat_cur[k]) * inv_fade;
+            }
+            self.out_mat_fade_rem = fade_len;
+        }
+
         self.params = params;
         if !self.all_states_zero() {
             self.idle_silent = false;
@@ -1039,6 +1140,18 @@ impl ChannelStrip {
         self.output_mean_square = 0.0;
         self.frames = 0;
         self.idle_silent = true;
+        self.filter_xfade_rem = 0;
+        self.width_cur = self.params.width;
+        self.width_step = 0.0;
+        self.width_fade_rem = 0;
+        self.bass_mono_cur = self.params.width_bass_mono;
+        self.bass_mono_step = 0.0;
+        self.bass_mono_fade_rem = 0;
+        let mat = target_output_matrix(self.params);
+        self.out_mat_cur = mat;
+        self.out_mat_step = [0.0; 4];
+        self.out_mat_target = mat;
+        self.out_mat_fade_rem = 0;
     }
 
     /// 所有启用的有状态级是否均已衰减归零（满足时后续全零块可重入 `idle_silent` 快速路径）。
@@ -1066,6 +1179,10 @@ impl ChannelStrip {
                     && self.side_width_lp2.is_state_zero()
                     && self.side_width_hp.is_state_zero()
                     && self.side_width_hp2.is_state_zero()))
+            && self.filter_xfade_rem == 0
+            && self.width_fade_rem == 0
+            && self.bass_mono_fade_rem == 0
+            && self.out_mat_fade_rem == 0
     }
 
     /// 当前参数（已钳制后的副本）。
@@ -1199,7 +1316,35 @@ impl ChannelStrip {
     fn process_mono_post_dyn_eq(&mut self, samples: &mut [f32]) {
         let n = samples.len();
         if self.params.filter_enabled {
-            if self.params.filter.is_12db() {
+            if self.filter_xfade_rem > 0 {
+                let mut lp12 = [0.0f32; EQ_CHUNK_FRAMES];
+                let mut lad = [0.0f32; EQ_CHUNK_FRAMES];
+                lp12[..n].copy_from_slice(samples);
+                lad[..n].copy_from_slice(samples);
+                self.filter_lp12_l.process_mono_in_place(&mut lp12, n);
+                let mut r_scratch = [0.0f32; EQ_CHUNK_FRAMES];
+                r_scratch[..n].copy_from_slice(samples);
+                self.filter_lp12_r.process_mono_in_place(&mut r_scratch, n);
+                self.filter_l.process_block_exact(&mut lad[..n]);
+                self.filter_r.copy_state_from(&self.filter_l);
+                let inv_len = 1.0 / self.filter_xfade_len.max(1) as f32;
+                let to_12 = self.params.filter.is_12db();
+                for i in 0..n {
+                    let (old_s, new_s) = if to_12 {
+                        (lad[i], lp12[i])
+                    } else {
+                        (lp12[i], lad[i])
+                    };
+                    if self.filter_xfade_rem > 0 {
+                        let u = 1.0 - (self.filter_xfade_rem as f32 - 0.5) * inv_len;
+                        let t = u * u * (3.0 - 2.0 * u);
+                        samples[i] = old_s + (new_s - old_s) * t;
+                        self.filter_xfade_rem -= 1;
+                    } else {
+                        samples[i] = new_s;
+                    }
+                }
+            } else if self.params.filter.is_12db() {
                 let mut r_scratch = [0.0f32; EQ_CHUNK_FRAMES];
                 r_scratch[..n].copy_from_slice(samples);
                 self.filter_lp12_l.process_mono_in_place(samples, n);
@@ -1234,18 +1379,41 @@ impl ChannelStrip {
         } else {
             self.params.invert_left
         };
-        let output_gain = self.output_gain * if polarity_source { -1.0 } else { 1.0 };
         let mut out_peak = self.output_peak;
         let mut out_ms = self.output_mean_square;
-        for slot in samples.iter_mut() {
-            let l =
-                finite_or_zero(*slot * output_gain).clamp(-self.ceiling_gain, self.ceiling_gain);
-            let p = l.abs();
-            if p > out_peak {
-                out_peak = p;
+        if self.out_mat_fade_rem == 0 {
+            let output_gain = self.output_gain * if polarity_source { -1.0 } else { 1.0 };
+            for slot in samples.iter_mut() {
+                let l =
+                    finite_or_zero(*slot * output_gain).clamp(-self.ceiling_gain, self.ceiling_gain);
+                let p = l.abs();
+                if p > out_peak {
+                    out_peak = p;
+                }
+                out_ms += f64::from(l * l);
+                *slot = l;
             }
-            out_ms += f64::from(l * l);
-            *slot = l;
+        } else {
+            for slot in samples.iter_mut() {
+                if self.out_mat_fade_rem > 0 {
+                    for k in 0..4 {
+                        self.out_mat_cur[k] += self.out_mat_step[k];
+                    }
+                    self.out_mat_fade_rem -= 1;
+                    if self.out_mat_fade_rem == 0 {
+                        self.out_mat_cur = self.out_mat_target;
+                    }
+                }
+                let mono_pol = self.out_mat_cur[0] + self.out_mat_cur[1];
+                let l = finite_or_zero(*slot * self.output_gain * mono_pol)
+                    .clamp(-self.ceiling_gain, self.ceiling_gain);
+                let p = l.abs();
+                if p > out_peak {
+                    out_peak = p;
+                }
+                out_ms += f64::from(l * l);
+                *slot = l;
+            }
         }
         self.output_peak = out_peak;
         self.output_mean_square = out_ms;
@@ -1282,7 +1450,43 @@ impl ChannelStrip {
     ) {
         let n = left.len();
         if self.params.filter_enabled {
-            if self.params.filter.is_12db() {
+            if self.filter_xfade_rem > 0 {
+                let mut lp12_l = [0.0f32; EQ_CHUNK_FRAMES];
+                let mut lp12_r = [0.0f32; EQ_CHUNK_FRAMES];
+                let mut lad_l = [0.0f32; EQ_CHUNK_FRAMES];
+                let mut lad_r = [0.0f32; EQ_CHUNK_FRAMES];
+                lp12_l[..n].copy_from_slice(&left[..n]);
+                lp12_r[..n].copy_from_slice(&right[..n]);
+                lad_l[..n].copy_from_slice(&left[..n]);
+                lad_r[..n].copy_from_slice(&right[..n]);
+                self.filter_lp12_l.process_mono_in_place(&mut lp12_l, n);
+                self.filter_lp12_r.process_mono_in_place(&mut lp12_r, n);
+                LadderFilter::process_stereo_block(
+                    &mut self.filter_l,
+                    &mut self.filter_r,
+                    &mut lad_l[..n],
+                    &mut lad_r[..n],
+                );
+                let inv_len = 1.0 / self.filter_xfade_len.max(1) as f32;
+                let to_12 = self.params.filter.is_12db();
+                for i in 0..n {
+                    let (old_l, new_l, old_r, new_r) = if to_12 {
+                        (lad_l[i], lp12_l[i], lad_r[i], lp12_r[i])
+                    } else {
+                        (lp12_l[i], lad_l[i], lp12_r[i], lad_r[i])
+                    };
+                    if self.filter_xfade_rem > 0 {
+                        let u = 1.0 - (self.filter_xfade_rem as f32 - 0.5) * inv_len;
+                        let t = u * u * (3.0 - 2.0 * u);
+                        left[i] = old_l + (new_l - old_l) * t;
+                        right[i] = old_r + (new_r - old_r) * t;
+                        self.filter_xfade_rem -= 1;
+                    } else {
+                        left[i] = new_l;
+                        right[i] = new_r;
+                    }
+                }
+            } else if self.params.filter.is_12db() {
                 self.filter_lp12_l.process_mono_in_place(left, n);
                 self.filter_lp12_r.process_mono_in_place(right, n);
             } else {
@@ -1302,9 +1506,11 @@ impl ChannelStrip {
                 None => self.compressor.process_stereo_block(left, right),
             }
         }
-        let width = self.params.width;
-        let bass_mono = self.params.width_bass_mono;
-        if width != 1.0 || (bass_mono != 0.0 && self.params.width_crossover_hz > 0.0) {
+        let width_active = self.params.width != 1.0
+            || self.width_fade_rem > 0
+            || ((self.params.width_bass_mono != 0.0 || self.bass_mono_fade_rem > 0)
+                && self.params.width_crossover_hz > 0.0);
+        if width_active {
             if self.params.width_crossover_hz > 0.0 {
                 let mut side_lo = [0.0f32; EQ_CHUNK_FRAMES];
                 let mut side_raw = [0.0f32; EQ_CHUNK_FRAMES];
@@ -1322,7 +1528,8 @@ impl ChannelStrip {
                 if self.params.width_slope >= 18.0 {
                     self.side_width_lp2.process_mono_in_place(&mut side_lo, n);
                 }
-                if bass_mono > 0.0 {
+                let need_hp = self.params.width_bass_mono > 0.0 || self.bass_mono_cur > 0.0 || self.bass_mono_fade_rem > 0;
+                if need_hp {
                     side_hi[..n].copy_from_slice(&side_raw[..n]);
                     self.side_width_hp.process_mono_in_place(&mut side_hi, n);
                     if self.params.width_slope >= 18.0 {
@@ -1334,18 +1541,45 @@ impl ChannelStrip {
                     .zip(&mut right[..n])
                     .zip(side_raw[..n].iter().zip(&side_lo[..n]).zip(&side_hi[..n]))
                 {
+                    if self.width_fade_rem > 0 {
+                        self.width_cur += self.width_step;
+                        self.width_fade_rem -= 1;
+                        if self.width_fade_rem == 0 {
+                            self.width_cur = self.params.width;
+                        }
+                    }
+                    if self.bass_mono_fade_rem > 0 {
+                        self.bass_mono_cur += self.bass_mono_step;
+                        self.bass_mono_fade_rem -= 1;
+                        if self.bass_mono_fade_rem == 0 {
+                            self.bass_mono_cur = self.params.width_bass_mono;
+                        }
+                    }
+                    let w = self.width_cur;
+                    let bm = self.bass_mono_cur;
                     let mid = 0.5 * (*l_slot + *r_slot);
-                    let high = if bass_mono > 0.0 { s_hi } else { s_raw - s_lo };
-                    let side = s_lo * (1.0 - bass_mono) + high * width;
+                    let high = if need_hp {
+                        (s_raw - s_lo) * (1.0 - bm) + s_hi * bm
+                    } else {
+                        s_raw - s_lo
+                    };
+                    let side = s_lo * (1.0 - bm) + high * w;
                     *l_slot = mid + side;
                     *r_slot = mid - side;
                 }
             } else {
                 for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                    if self.width_fade_rem > 0 {
+                        self.width_cur += self.width_step;
+                        self.width_fade_rem -= 1;
+                        if self.width_fade_rem == 0 {
+                            self.width_cur = self.params.width;
+                        }
+                    }
                     let l = *l_slot;
                     let r = *r_slot;
                     let mid = 0.5 * (l + r);
-                    let side = 0.5 * (l - r) * width;
+                    let side = 0.5 * (l - r) * self.width_cur;
                     *l_slot = mid + side;
                     *r_slot = mid - side;
                 }
@@ -1406,27 +1640,55 @@ impl ChannelStrip {
             }
         }
         let output_gain = self.output_gain;
-        let (channel_l, channel_r) = self.params.output_channel_gains();
-        let swap_lr = self.params.swap_lr;
         let mut out_peak = self.output_peak;
         let mut out_ms = self.output_mean_square;
-        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
-            let (in_l, in_r) = if swap_lr {
-                (*r_slot, *l_slot)
-            } else {
-                (*l_slot, *r_slot)
-            };
-            let l = finite_or_zero(in_l * output_gain * channel_l)
-                .clamp(-self.ceiling_gain, self.ceiling_gain);
-            let r = finite_or_zero(in_r * output_gain * channel_r)
-                .clamp(-self.ceiling_gain, self.ceiling_gain);
-            let p = l.abs().max(r.abs());
-            if p > out_peak {
-                out_peak = p;
+        if self.out_mat_fade_rem == 0 {
+            let (channel_l, channel_r) = self.params.output_channel_gains();
+            let swap_lr = self.params.swap_lr;
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let (in_l, in_r) = if swap_lr {
+                    (*r_slot, *l_slot)
+                } else {
+                    (*l_slot, *r_slot)
+                };
+                let l = finite_or_zero(in_l * output_gain * channel_l)
+                    .clamp(-self.ceiling_gain, self.ceiling_gain);
+                let r = finite_or_zero(in_r * output_gain * channel_r)
+                    .clamp(-self.ceiling_gain, self.ceiling_gain);
+                let p = l.abs().max(r.abs());
+                if p > out_peak {
+                    out_peak = p;
+                }
+                out_ms += f64::from((l * l).max(r * r));
+                *l_slot = l;
+                *r_slot = r;
             }
-            out_ms += f64::from((l * l).max(r * r));
-            *l_slot = l;
-            *r_slot = r;
+        } else {
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                if self.out_mat_fade_rem > 0 {
+                    for k in 0..4 {
+                        self.out_mat_cur[k] += self.out_mat_step[k];
+                    }
+                    self.out_mat_fade_rem -= 1;
+                    if self.out_mat_fade_rem == 0 {
+                        self.out_mat_cur = self.out_mat_target;
+                    }
+                }
+                let src_l = *l_slot;
+                let src_r = *r_slot;
+                let m = self.out_mat_cur;
+                let l = finite_or_zero((src_l * m[0] + src_r * m[1]) * output_gain)
+                    .clamp(-self.ceiling_gain, self.ceiling_gain);
+                let r = finite_or_zero((src_l * m[2] + src_r * m[3]) * output_gain)
+                    .clamp(-self.ceiling_gain, self.ceiling_gain);
+                let p = l.abs().max(r.abs());
+                if p > out_peak {
+                    out_peak = p;
+                }
+                out_ms += f64::from((l * l).max(r * r));
+                *l_slot = l;
+                *r_slot = r;
+            }
         }
         self.output_peak = out_peak;
         self.output_mean_square = out_ms;
@@ -2352,5 +2614,63 @@ mod dyn_eq_stereo_and_q_tests {
         assert_eq!(params.eq.mid3_freq, 18_000.0);
         assert_eq!(params.eq.mid4_freq, 17_000.0);
         assert_eq!(params.eq.high_freq, 20_000.0);
+    }
+
+    #[test]
+    fn live_mode_and_utility_switches_are_click_free() {
+        use super::FilterParams;
+        let sr = 48_000.0_f32;
+        let frames = 4_800usize;
+        let mut l = vec![0.0f32; frames];
+        let mut r = vec![0.0f32; frames];
+        for i in 0..frames {
+            let t = i as f32 / sr;
+            l[i] = 0.4 * libm::sinf(core::f32::consts::TAU * 220.0 * t);
+            r[i] = 0.25 * libm::sinf(core::f32::consts::TAU * 330.0 * t);
+        }
+        let mut p = ChannelStripParams {
+            eq_enabled: false,
+            compressor_enabled: false,
+            filter_enabled: true,
+            filter: FilterParams {
+                cutoff_hz: 1_800.0,
+                resonance: 0.2,
+                drive: 0.1,
+                slope_db_oct: FilterParams::SLOPE_24,
+            },
+            ..ChannelStripParams::DEFAULT
+        };
+        let mut strip = ChannelStrip::new(p, sr);
+        let mut pos = 0usize;
+        let mut max_d2_after_warmup = 0.0f32;
+        while pos < frames {
+            let n = 128.min(frames - pos);
+            if pos == 1_024 {
+                p.filter.slope_db_oct = FilterParams::SLOPE_12;
+                strip.set_params(p);
+            } else if pos == 2_048 {
+                p.width = 1.6;
+                p.width_crossover_hz = 250.0;
+                p.width_bass_mono = 1.0;
+                strip.set_params(p);
+            } else if pos == 3_072 {
+                p.invert_left = true;
+                strip.set_params(p);
+            } else if pos == 3_840 {
+                p.swap_lr = true;
+                strip.set_params(p);
+            }
+            strip.process_stereo(&mut l[pos..pos + n], &mut r[pos..pos + n]);
+            pos += n;
+        }
+        for i in 512..frames {
+            let d2l = (l[i] - 2.0 * l[i - 1] + l[i - 2]).abs();
+            let d2r = (r[i] - 2.0 * r[i - 1] + r[i - 2]).abs();
+            max_d2_after_warmup = max_d2_after_warmup.max(d2l).max(d2r);
+        }
+        assert!(
+            max_d2_after_warmup < 0.01,
+            "expected click-free live transitions, got max_d2={max_d2_after_warmup}"
+        );
     }
 }

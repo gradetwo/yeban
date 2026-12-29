@@ -17,8 +17,8 @@ pub const STRONG_CLICK_HZ: f32 = 1_500.0;
 /// 咔哒声时长（毫秒）。
 pub const CLICK_MS: u32 = 12;
 
-/// 咔哒声波形的**最大**长度（帧）。
-pub const MAX_CLICK_FRAMES: usize = 1_024;
+/// 咔哒声波形的**最大**长度（帧；覆盖 192 kHz × 12 ms = 2,304 帧而不截断）。
+pub const MAX_CLICK_FRAMES: usize = 2_400;
 
 /// 强拍（小节第一拍）增益。
 pub const STRONG_GAIN: f32 = 0.5;
@@ -483,5 +483,20 @@ pub fn render_quantum(
             left[frame] += sample;
             right[frame] += sample;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn click_wave_preserves_full_12ms_duration_at_96k_and_192k() {
+        assert_eq!(ClickWave::new(48_000).len(), 576);
+        assert_eq!(ClickWave::new(96_000).len(), 1_152);
+        assert_eq!(ClickWave::new(192_000).len(), 2_304);
+        let hi = ClickWave::new_with_hz(192_000, STRONG_CLICK_HZ);
+        assert_eq!(hi.len(), 2_304);
+        assert!(hi.samples().iter().all(|s| s.is_finite()));
     }
 }
