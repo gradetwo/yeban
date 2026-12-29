@@ -2426,34 +2426,52 @@ export component TransportHeaderBar inherits Rectangle {
                     content-width: self.width;
                     content-height: 8px + Math.max(root.marker-list.length, 1) * 27px;
 
-                    VerticalLayout {
+                    // T-FIX-2020302: virtualize the popup rows. Only 12 slots exist
+                    // regardless of marker-list length; each slot binds the absolute
+                    // row index from the flickable scroll offset (with 1-row overscan).
+                    marker-list-window := Rectangle {
                         x: 0px;
                         y: 0px;
                         width: marker-list-flick.width;
-                        padding: 4px;
-                        padding-right: root.marker-list.length > 8 ? 10px : 4px;
-                        spacing: 0px;
+                        height: marker-list-flick.content-height;
+                        background: transparent;
+                        property <int> first-index: Math.max(0, Math.floor(Math.max(0px, -marker-list-flick.content-y) / 27px) - 1);
 
                         if root.marker-list.length == 0 : Text {
+                            x: 4px;
+                            y: 4px;
+                            width: parent.width - 8px;
                             height: 27px;
                             text: @tr("暂无播放标记");
                             font-size: 12px;
                             color: Tokens.skin-text-dim;
                             vertical-alignment: center;
                         }
-                        for item[index] in root.marker-list : marker-row-touch := TouchArea {
+                        for pool[slot_idx] in 12 : marker-row-touch := TouchArea {
+                            property <int> item-index: marker-list-window.first-index + slot_idx;
+                            property <bool> valid: self.item-index >= 0 && self.item-index < root.marker-list.length;
+                            property <string> item-id: self.valid ? root.marker-list[self.item-index].id : "";
+                            property <string> item-display: self.valid ? root.marker-list[self.item-index].display : "";
+                            visible: self.valid;
+                            x: 4px;
+                            y: 4px + self.item-index * 27px;
+                            width: marker-list-window.width - 4px - (root.marker-list.length > 8 ? 10px : 4px);
                             height: 27px;
                             accessible-role: button;
-                            accessible-id: "marker-list-row-" + item.id;
-                            accessible-label: item.display;
+                            accessible-id: self.valid ? "marker-list-row-" + self.item-id : "";
+                            accessible-label: self.item-display;
                             mouse-cursor: MouseCursor.pointer;
                             accessible-action-default => {
-                                root.marker-jump-to(item.id);
-                                marker-list-popup.close();
+                                if (self.valid) {
+                                    root.marker-jump-to(self.item-id);
+                                    marker-list-popup.close();
+                                }
                             }
                             clicked => {
-                                root.marker-jump-to(item.id);
-                                marker-list-popup.close();
+                                if (self.valid) {
+                                    root.marker-jump-to(self.item-id);
+                                    marker-list-popup.close();
+                                }
                             }
                             Rectangle {
                                 width: parent.width; height: parent.height;
@@ -2464,7 +2482,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     padding-right: 8px;
                                     spacing: 8px;
                                     Text {
-                                        text: item.display;
+                                        text: marker-row-touch.item-display;
                                         font-size: 12px;
                                         color: Tokens.skin-text-body;
                                         vertical-alignment: center;
