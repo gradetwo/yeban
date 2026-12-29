@@ -739,9 +739,17 @@ fn commit_with(
     } else {
         None
     };
+    let next_depth = match &fork_from {
+        Some(from) => graph.depth_of(from).map_err(model_refusal)? + 1,
+        None if graph.commit_count() == 0 => 1,
+        None => {
+            let head = state.head(graph)?;
+            graph.depth_of(&head).map_err(model_refusal)? + 1
+        }
+    };
     batch.apply(project).map_err(model_refusal)?;
     let stamped = vec![StampedOp::new(request.origin, request.now_ms, batch)];
-    let draft = CommitDraft::new(
+    let mut draft = CommitDraft::new(
         EntityId::new(),
         state.branch.clone(),
         state.author.clone(),
@@ -749,6 +757,9 @@ fn commit_with(
     )
     .with_created_at(request.now_ms)
     .with_ops(stamped);
+    if yeban_model::commit::snapshot_due_at_depth(next_depth) {
+        draft = draft.with_project_snapshot(project.clone());
+    }
     let written = match fork_from {
         // T-FIX-2019976：撤销后合并提案时 fork 与 merge 同时发生，
         // 合并父必须一并落图谱，不得在 fork 路径上静默丢弃。
@@ -1857,5 +1868,69 @@ mod flattened_op_kinds_tests {
         let mut kinds = Vec::new();
         flatten_op_kinds(&op, &mut kinds);
         assert_eq!(kinds, vec!["SetTempo", "SetTitle"]);
+    }
+
+    #[test]
+    fn commit_session_attaches_full_project_snapshot_at_snapshot_interval() {
+        let mut graph = CommitGraph::new();
+        let mut project = YebanProjectV1 {
+            title: "snap-0".to_owned(),
+            ..YebanProjectV1::default()
+        };
+        let mut state = UndoState::new("tester");
+        genesis(&mut graph, &mut state, 1, "init").expect("genesis");
+
+        // Advance through SNAPSHOT_INTERVAL (256) commits so depth 257 triggers a full snapshot.
+        let mut snap_commit_id = None;
+        for step in 1..=yeban_model::commit::SNAPSHOT_INTERVAL {
+            let old_title = project.title.clone();
+            let new_title = format!("snap-{step}");
+            let id = commit(
+                &mut graph,
+                &mut project,
+                &mut state,
+                CommitRequest {
+                    ops: vec![Op::SetTitle {
+                        old_title,
+                        new_title,
+                    }],
+                    message: format!("title {step}"),
+                    origin: OpOrigin::UserUi,
+                    now_ms: step + 1,
+                },
+            )
+            .expect("commit");
+            if step == yeban_model::commit::SNAPSHOT_INTERVAL {
+                snap_commit_id = Some(id);
+            }
+        }
+        let snap_id = snap_commit_id.expect("depth 257 commit");
+        let stored = graph
+            .snapshot_for(&snap_id)
+            .expect("depth 257 should archive a full YebanProjectV1 snapshot");
+        assert_eq!(stored.title, "snap-256");
+
+        // One more commit at depth 258: restore_commit replays only 1 op after the snapshot.
+        let tip_id = commit(
+            &mut graph,
+            &mut project,
+            &mut state,
+            CommitRequest {
+                ops: vec![Op::SetTitle {
+                    old_title: "snap-256".into(),
+                    new_title: "snap-257".into(),
+                }],
+                message: "title 257".into(),
+                origin: OpOrigin::UserUi,
+                now_ms: 999,
+            },
+        )
+        .expect("tip commit");
+        let (restored, replayed) = graph
+            .restore_commit(&tip_id)
+            .expect("restore_commit ok")
+            .expect("snapshot ancestor present");
+        assert_eq!(replayed, 1);
+        assert_eq!(restored.title, "snap-257");
     }
 }

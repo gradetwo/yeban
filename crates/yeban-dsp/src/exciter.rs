@@ -8,6 +8,7 @@
 //! - 默认 `mix = 0.0` 为完全透明直通。
 
 use crate::math::{fast_tanh_pade76, flush_denormal};
+use crate::smoothing::ParamSmoother;
 
 /// 右声道微延迟环形缓冲最大采样数（4096 覆盖 192 kHz 下 20 ms = 3840 采样）。
 const MAX_DELAY_SAMPLES: usize = 4096;
@@ -276,6 +277,9 @@ pub struct Exciter {
     ceil_hold_rem: u32,
     ceil_hold_samples: u32,
     ceil_rel_coeff: f32,
+    mix_smooth: ParamSmoother,
+    trim_smooth: ParamSmoother,
+    params_primed: bool,
 }
 
 impl Exciter {
@@ -318,7 +322,12 @@ impl Exciter {
             ceil_hold_rem: 0,
             ceil_hold_samples: ((0.0015 * sr) as u32).clamp(16, 512),
             ceil_rel_coeff: libm::expf(-1.0 / (0.030 * sr).max(1.0)),
+            mix_smooth: ParamSmoother::const_with_value(ExciterParams::DEFAULT.mix),
+            trim_smooth: ParamSmoother::const_with_value(1.0),
+            params_primed: false,
         };
+        s.mix_smooth.set_sample_rate(sr);
+        s.trim_smooth.set_sample_rate(sr);
         s.update_cached_coeffs();
         s.update_filters();
         s
@@ -336,6 +345,8 @@ impl Exciter {
             self.dc_r = libm::expf(-core::f32::consts::TAU * 15.0 / sr);
             self.ceil_hold_samples = ((0.0015 * sr) as u32).clamp(16, 512);
             self.ceil_rel_coeff = libm::expf(-1.0 / (0.030 * sr).max(1.0));
+            self.mix_smooth.set_sample_rate(sr);
+            self.trim_smooth.set_sample_rate(sr);
             self.update_filters();
         }
     }
@@ -344,6 +355,13 @@ impl Exciter {
     pub fn set_params(&mut self, params: ExciterParams) {
         self.params = params.sanitised();
         self.update_cached_coeffs();
+        if !self.params_primed {
+            self.mix_smooth.snap_to(self.params.mix);
+            self.trim_smooth.snap_to(self.trim);
+        } else {
+            self.mix_smooth.set_target(self.params.mix);
+            self.trim_smooth.set_target(self.trim);
+        }
         self.update_filters();
     }
 
@@ -389,6 +407,9 @@ impl Exciter {
         self.r_delay_pos = 0;
         self.ceil_env = 0.0;
         self.ceil_hold_rem = 0;
+        self.params_primed = false;
+        self.mix_smooth.snap_to(self.params.mix);
+        self.trim_smooth.snap_to(self.trim);
     }
 
     fn update_filters(&mut self) {
@@ -425,13 +446,16 @@ impl Exciter {
 
     /// 原地处理立体声块（零堆分配）。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
-        if !self.params.is_active() {
+        if !self.params.is_active() && self.mix_smooth.is_settled() && self.trim_smooth.is_settled()
+        {
             return;
         }
         let frames = left.len().min(right.len());
         if frames == 0 {
             return;
         }
+        self.params_primed = true;
+        let settled = self.mix_smooth.is_settled() && self.trim_smooth.is_settled();
         let drive = self.drive;
         let bias = self.bias;
         let bias_offset = self.bias_offset;
@@ -535,8 +559,13 @@ impl Exciter {
             // 4. 输出带通 + trim
             let (oh_l, oh_r) = self.out_hp.tick(dc_l, dc_r_out);
             let (wet_l_raw, wet_r_raw) = self.out_lp.tick(oh_l, oh_r);
-            let wet_l = wet_l_raw * trim;
-            let mut wet_r = wet_r_raw * trim;
+            let cur_trim = if settled {
+                trim
+            } else {
+                self.trim_smooth.process()
+            };
+            let wet_l = wet_l_raw * cur_trim;
+            let mut wet_r = wet_r_raw * cur_trim;
 
             // 5. 右声道微延迟（哈斯立体声扩展，MAX_DELAY_SAMPLES = 4096 为 2 的幂）
             self.r_delay_buf[r_delay_pos] = wet_r;
@@ -550,8 +579,13 @@ impl Exciter {
 
             // 6. 并行叠加（dry + mix * wet）后用零延迟立体声联动峰值包络守卫按 ceiling 限幅，
             //    避免非对称波形在 1× 处硬削波产生直流偏置与基带混叠。
-            let sum_l = dry_l + wet_l * mix;
-            let sum_r = dry_r + wet_r * mix;
+            let cur_mix = if settled {
+                mix
+            } else {
+                self.mix_smooth.process()
+            };
+            let sum_l = dry_l + wet_l * cur_mix;
+            let sum_r = dry_r + wet_r * cur_mix;
             let pk = sum_l.abs().max(sum_r.abs());
             let decayed = if ceil_hold > 0 {
                 ceil_hold -= 1;
@@ -867,6 +901,45 @@ mod tests {
         assert!(
             fold_4x < fold_1x * 0.03 && fold_4x < 1.5e-3,
             "4x folded aliasing not suppressed: 1x={fold_1x:.5}, 4x={fold_4x:.6}"
+        );
+    }
+
+    #[test]
+    fn live_mix_and_trim_step_automation_is_smoothed() {
+        let mut ex = Exciter::new(48_000.0);
+        let mut p = ExciterParams {
+            drive_db: 18.0,
+            mix: 0.05,
+            trim_db: 0.0,
+            oversample: 0,
+            ..ExciterParams::DEFAULT
+        };
+        ex.set_params(p);
+        let mut l = vec![0.0f32; 256];
+        let mut r = vec![0.0f32; 256];
+        for i in 0..256 {
+            let v = 0.4 * libm::sinf(core::f32::consts::TAU * 2500.0 * i as f32 / 48_000.0);
+            l[i] = v;
+            r[i] = v;
+        }
+        ex.process_stereo(&mut l, &mut r);
+        let last_before = l[255];
+
+        p.mix = 1.0;
+        p.trim_db = 6.0;
+        ex.set_params(p);
+        let mut l2 = vec![0.0f32; 256];
+        let mut r2 = vec![0.0f32; 256];
+        for i in 0..256 {
+            let v = 0.4 * libm::sinf(core::f32::consts::TAU * 2500.0 * (256 + i) as f32 / 48_000.0);
+            l2[i] = v;
+            r2[i] = v;
+        }
+        ex.process_stereo(&mut l2, &mut r2);
+        let delta_jump = (l2[0] - last_before).abs();
+        assert!(
+            delta_jump < 0.25,
+            "exciter live mix/trim step should ramp smoothly, got boundary delta {delta_jump}"
         );
     }
 }

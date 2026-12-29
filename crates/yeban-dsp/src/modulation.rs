@@ -1,6 +1,7 @@
 //! 调制类时间效果：合唱（chorus）、镶边（flanger）与颤音（vibrato）。
 
 use crate::math::flush_denormal;
+use crate::smoothing::ParamSmoother;
 /// 延迟线容量上限（帧）。40 ms @ 192 kHz = 7680 帧，留 512 帧余量。
 pub const MAX_DELAY_SAMPLES: usize = 8192;
 
@@ -185,6 +186,9 @@ pub struct Modulation {
     mp_hpf_a: f32,
     out_gain: f32,
     ceiling: f32,
+    mix_smooth: ParamSmoother,
+    out_gain_smooth: ParamSmoother,
+    params_primed: bool,
     idle_silent: bool,
 }
 
@@ -213,8 +217,13 @@ impl Modulation {
             mp_hpf_a: 0.0,
             out_gain: 1.0,
             ceiling: 1.0,
+            mix_smooth: ParamSmoother::const_with_value(ModulationParams::default().mix),
+            out_gain_smooth: ParamSmoother::const_with_value(1.0),
+            params_primed: false,
             idle_silent: true,
         };
+        s.mix_smooth.set_sample_rate(s.sample_rate);
+        s.out_gain_smooth.set_sample_rate(s.sample_rate);
         s.update_micropitch_coeffs();
         s
     }
@@ -235,6 +244,8 @@ impl Modulation {
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
         if sample_rate.is_finite() && sample_rate > 0.0 {
             self.sample_rate = sample_rate;
+            self.mix_smooth.set_sample_rate(sample_rate);
+            self.out_gain_smooth.set_sample_rate(sample_rate);
             self.update_micropitch_coeffs();
         }
     }
@@ -263,6 +274,13 @@ impl Modulation {
                 libm::powf(10.0, next.ceiling_db * 0.05)
             };
         }
+        if !self.params_primed {
+            self.mix_smooth.snap_to(next.mix);
+            self.out_gain_smooth.snap_to(self.out_gain);
+        } else {
+            self.mix_smooth.set_target(next.mix);
+            self.out_gain_smooth.set_target(self.out_gain);
+        }
     }
 
     /// 读当前参数。
@@ -281,6 +299,9 @@ impl Modulation {
         self.mp_phase_r = 0.25;
         self.mp_hpf_l = 0.0;
         self.mp_hpf_r = 0.0;
+        self.params_primed = false;
+        self.mix_smooth.snap_to(self.params.mix);
+        self.out_gain_smooth.snap_to(self.out_gain);
         self.idle_silent = true;
     }
 
@@ -288,6 +309,8 @@ impl Modulation {
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.params.is_active()
+            || !self.mix_smooth.is_settled()
+            || !self.out_gain_smooth.is_settled()
     }
 
     /// 单声道：只推进左线。
@@ -334,6 +357,8 @@ impl Modulation {
             ModulationKind::Chorus => self.params.feedback.clamp(-0.35, 0.35),
             ModulationKind::Flanger | ModulationKind::MicroPitch => self.params.feedback,
         };
+        self.params_primed = true;
+        let settled = self.mix_smooth.is_settled() && self.out_gain_smooth.is_settled();
         let (dry, mix) = if matches!(kind, ModulationKind::Vibrato) && self.params.mix >= 0.99 {
             (0.0, 1.0)
         } else if matches!(kind, ModulationKind::Chorus) {
@@ -368,7 +393,21 @@ impl Modulation {
             let fb = input + wet * feedback;
             self.left[write] = flush_denormal(fb);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
-            *sample = ((input * dry + wet * mix) * out_gain).clamp(-ceiling, ceiling);
+            let (d, m, og) = if settled {
+                (dry, mix, out_gain)
+            } else {
+                let raw_m = self.mix_smooth.process();
+                let (d_s, m_s) = if matches!(kind, ModulationKind::Vibrato) && raw_m >= 0.99 {
+                    (0.0, 1.0)
+                } else if matches!(kind, ModulationKind::Chorus) {
+                    let a = raw_m * core::f32::consts::FRAC_PI_2;
+                    (libm::cosf(a), libm::sinf(a))
+                } else {
+                    (1.0 - raw_m, raw_m)
+                };
+                (d_s, m_s, self.out_gain_smooth.process())
+            };
+            *sample = ((input * d + wet * m) * og).clamp(-ceiling, ceiling);
             let next_sin = sin_p * cos_inc + cos_p * sin_inc;
             let next_cos = cos_p * cos_inc - sin_p * sin_inc;
             sin_p = next_sin;
@@ -414,6 +453,8 @@ impl Modulation {
             ModulationKind::Chorus => self.params.feedback.clamp(-0.35, 0.35),
             ModulationKind::Flanger | ModulationKind::MicroPitch => self.params.feedback,
         };
+        self.params_primed = true;
+        let settled = self.mix_smooth.is_settled() && self.out_gain_smooth.is_settled();
         let (dry, mix) = if matches!(kind, ModulationKind::Vibrato) && self.params.mix >= 0.99 {
             (0.0, 1.0)
         } else if matches!(kind, ModulationKind::Chorus) {
@@ -463,8 +504,22 @@ impl Modulation {
             self.left[write] = flush_denormal(fb_l);
             self.right[write] = flush_denormal(fb_r);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
-            *l_slot = ((in_l * dry + wet_l * mix) * out_gain).clamp(-ceiling, ceiling);
-            *r_slot = ((in_r * dry + wet_r * mix) * out_gain).clamp(-ceiling, ceiling);
+            let (d, m, og) = if settled {
+                (dry, mix, out_gain)
+            } else {
+                let raw_m = self.mix_smooth.process();
+                let (d_s, m_s) = if matches!(kind, ModulationKind::Vibrato) && raw_m >= 0.99 {
+                    (0.0, 1.0)
+                } else if matches!(kind, ModulationKind::Chorus) {
+                    let a = raw_m * core::f32::consts::FRAC_PI_2;
+                    (libm::cosf(a), libm::sinf(a))
+                } else {
+                    (1.0 - raw_m, raw_m)
+                };
+                (d_s, m_s, self.out_gain_smooth.process())
+            };
+            *l_slot = ((in_l * d + wet_l * m) * og).clamp(-ceiling, ceiling);
+            *r_slot = ((in_r * d + wet_r * m) * og).clamp(-ceiling, ceiling);
             let next_sin = sin_p * cos_inc + cos_p * sin_inc;
             let next_cos = cos_p * cos_inc - sin_p * sin_inc;
             sin_p = next_sin;
@@ -500,6 +555,8 @@ impl Modulation {
         let max_d = (MAX_DELAY_SAMPLES - 3) as f32;
         let hpf_a = self.mp_hpf_a;
         let one_minus_hpf_a = 1.0 - hpf_a;
+        self.params_primed = true;
+        let settled = self.mix_smooth.is_settled() && self.out_gain_smooth.is_settled();
         let mix_angle = self.params.mix * core::f32::consts::FRAC_PI_2;
         let mix = libm::sinf(mix_angle);
         let dry = libm::cosf(mix_angle);
@@ -581,8 +638,14 @@ impl Modulation {
             self.right[write] = flush_denormal(in_r + wet_r * fb);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
 
-            *l_slot = ((in_l * dry + wet_l * mix) * out_gain).clamp(-ceiling, ceiling);
-            *r_slot = ((in_r * dry + wet_r * mix) * out_gain).clamp(-ceiling, ceiling);
+            let (d, m, og) = if settled {
+                (dry, mix, out_gain)
+            } else {
+                let a = self.mix_smooth.process() * core::f32::consts::FRAC_PI_2;
+                (libm::cosf(a), libm::sinf(a), self.out_gain_smooth.process())
+            };
+            *l_slot = ((in_l * d + wet_l * m) * og).clamp(-ceiling, ceiling);
+            *r_slot = ((in_r * d + wet_r * m) * og).clamp(-ceiling, ceiling);
 
             ph_l += inc_l;
             if ph_l >= 1.0 {
@@ -930,5 +993,30 @@ mod hermite_tests {
                 "{kind:?} at mix=0.5 should preserve loudness within ±2 dB, got {delta_db:+.2} dB"
             );
         }
+    }
+
+    #[test]
+    fn live_mix_and_output_gain_step_automation_is_smoothed() {
+        let mut m = Modulation::new(48_000.0);
+        let mut p = ModulationParams::for_kind(ModulationKind::Chorus);
+        p.mix = 0.2;
+        p.output_db = 0.0;
+        m.set_params(p);
+        let mut l = vec![0.4f32; 256];
+        let mut r = vec![0.4f32; 256];
+        m.process_stereo(&mut l, &mut r);
+        let last_before = l[255];
+
+        p.mix = 1.0;
+        p.output_db = 6.0;
+        m.set_params(p);
+        let mut l2 = vec![0.4f32; 256];
+        let mut r2 = vec![0.4f32; 256];
+        m.process_stereo(&mut l2, &mut r2);
+        let step_delta = (l2[0] - last_before).abs();
+        assert!(
+            step_delta < 0.05,
+            "modulation live mix/output step should ramp smoothly, got delta {step_delta}"
+        );
     }
 }

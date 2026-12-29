@@ -4,6 +4,7 @@ use crate::math::{
     db_to_gain, finite_or_zero, flush_denormal, pade_tanh, pade_tanh_slope, sanitise_sample_rate,
 };
 use crate::shaping::Biquad;
+use crate::smoothing::ParamSmoother;
 
 /// 工作点斜率的下界（`#347`）：归一化增益最多 `+18 dB`。
 const MIN_ASYMMETRY_SLOPE: f32 = 1.0 / 8.0;
@@ -174,6 +175,12 @@ pub struct TapeSaturation {
     wet_bypass: bool,
     /// 预计算的线性输出微调增益（免每块双声道各跑一次 `db_to_gain` / `powf`）。
     trim_gain: f32,
+    /// 双声道干湿比平滑器（2× 过采样域，τ ≈ 5 ms，消除实时自动化阶跃咔哒）。
+    mix_smooth: [ParamSmoother; 2],
+    /// 双声道输出微调增益平滑器（2× 过采样域，τ ≈ 5 ms）。
+    trim_smooth: [ParamSmoother; 2],
+    /// 首个音频块处理前为 `false`（初始化期 `set_params` 直接吸附，运行期平滑过渡）。
+    params_primed: bool,
     sample_rate: f32,
     ready: bool,
     /// 过采样与低通历史全零且尚未收到非零音频：无调制时全零块可跳过 2× 过采样与饱和。
@@ -206,6 +213,15 @@ impl TapeSaturation {
             dc_r: 0.999_5,
             wet_bypass: true,
             trim_gain: 1.0,
+            mix_smooth: [
+                ParamSmoother::const_with_value(0.0),
+                ParamSmoother::const_with_value(0.0),
+            ],
+            trim_smooth: [
+                ParamSmoother::const_with_value(1.0),
+                ParamSmoother::const_with_value(1.0),
+            ],
+            params_primed: false,
             sample_rate: 0.0,
             ready: false,
             idle_silent: true,
@@ -222,6 +238,14 @@ impl TapeSaturation {
     /// 按 `sample_rate` 定采样率并清零全部时间状态（过采样历史、滤波器状态）。
     pub fn configure(&mut self, sample_rate: f32) {
         self.sample_rate = sanitise_sample_rate(sample_rate);
+        let os_sr = self.sample_rate * 2.0;
+        for ch in 0..2 {
+            self.mix_smooth[ch].set_sample_rate(os_sr);
+            self.mix_smooth[ch].snap_to(self.params.mix);
+            self.trim_smooth[ch].set_sample_rate(os_sr);
+            self.trim_smooth[ch].snap_to(self.trim_gain);
+        }
+        self.params_primed = false;
         self.reset();
         self.refresh_filter();
         self.ready = true;
@@ -254,6 +278,17 @@ impl TapeSaturation {
         if next.trim_db != prev_trim {
             self.trim_gain = db_to_gain(next.trim_db);
         }
+        if !self.params_primed {
+            for ch in 0..2 {
+                self.mix_smooth[ch].snap_to(next.mix);
+                self.trim_smooth[ch].snap_to(self.trim_gain);
+            }
+        } else {
+            for ch in 0..2 {
+                self.mix_smooth[ch].set_target(next.mix);
+                self.trim_smooth[ch].set_target(self.trim_gain);
+            }
+        }
     }
 
     /// 当前参数（已 `sanitised`）。
@@ -266,9 +301,10 @@ impl TapeSaturation {
     #[must_use]
     pub fn is_active(&self) -> bool {
         (self.params.drive > 0.0 || self.params.asym > 0.0 || self.params.exciter_active())
-            && self.params.mix > 0.0
+            && (self.params.mix > 0.0 || !self.mix_smooth[0].is_settled())
             || self.modulation_active()
             || self.params.trim_db != 0.0
+            || !self.trim_smooth[0].is_settled()
     }
 
     /// 本级执行时引入的处理延迟（帧），恒为 [`OS_LATENCY`] [ARCH-PDC-001]。
@@ -465,6 +501,8 @@ impl TapeSaturation {
         let mix = self.params.mix;
         let coeff = self.lp_coeff;
         let bypass = self.wet_bypass;
+        let settled =
+            self.mix_smooth[channel].is_settled() && self.trim_smooth[channel].is_settled();
         let dry_trim = (1.0 - mix) * trim;
         let mix_trim = mix * trim;
         let dc_block = asym > 0.0;
@@ -503,7 +541,13 @@ impl TapeSaturation {
                 if hi_on {
                     self.exc_out_lp[channel].process_mono_in_place(&mut exc, 1);
                 }
-                *slot = dry_trim * x + mix_trim * exc[0];
+                if settled {
+                    *slot = dry_trim * x + mix_trim * exc[0];
+                } else {
+                    let m = self.mix_smooth[channel].process();
+                    let t = self.trim_smooth[channel].process();
+                    *slot = ((1.0 - m) * x + m * exc[0]) * t;
+                }
             }
             self.lp_state[channel] = state;
             self.dc_x1[channel] = dc_x1;
@@ -520,7 +564,13 @@ impl TapeSaturation {
                     dc_y1 = flush_denormal(y_dc);
                     y_sat = dc_y1;
                 }
-                *slot = dry_trim * x + mix_trim * y_sat;
+                if settled {
+                    *slot = dry_trim * x + mix_trim * y_sat;
+                } else {
+                    let m = self.mix_smooth[channel].process();
+                    let t = self.trim_smooth[channel].process();
+                    *slot = ((1.0 - m) * x + m * y_sat) * t;
+                }
             }
         } else {
             let mut state = self.lp_state[channel];
@@ -535,7 +585,13 @@ impl TapeSaturation {
                     dc_y1 = flush_denormal(y_dc);
                     y_sat = dc_y1;
                 }
-                *slot = dry_trim * x + mix_trim * y_sat;
+                if settled {
+                    *slot = dry_trim * x + mix_trim * y_sat;
+                } else {
+                    let m = self.mix_smooth[channel].process();
+                    let t = self.trim_smooth[channel].process();
+                    *slot = ((1.0 - m) * x + m * y_sat) * t;
+                }
             }
             self.lp_state[channel] = state;
         }
@@ -558,6 +614,7 @@ impl TapeSaturation {
         if n == 0 || upsampled.len() < n * 2 || scratch.len() < OS_TAPS - 1 + n * 2 {
             return;
         }
+        self.params_primed = true;
         for sample in &mut left[..n] {
             if !sample.is_finite() {
                 *sample = 0.0;
@@ -776,5 +833,36 @@ mod tests {
                 "tape drive={drive} asym={asym} DC offset should stay near 0, got dc={dc:.5}"
             );
         }
+    }
+
+    #[test]
+    fn live_mix_and_trim_step_automation_is_smoothed_without_click() {
+        let mut tape = TapeSaturation::new();
+        tape.configure(48_000.0);
+        let mut p = TapeParams {
+            drive: 0.7,
+            mix: 0.0,
+            trim_db: 0.0,
+            ..TapeParams::DEFAULT
+        };
+        tape.set_params(p);
+        let mut up = vec![0.0f32; 512];
+        let mut scratch = vec![0.0f32; 1024];
+        let mut l = vec![0.5f32; 256];
+        let mut r = vec![0.5f32; 256];
+        tape.process(&mut l, &mut r, &mut up, &mut scratch);
+        let last_before = l[255];
+
+        p.mix = 1.0;
+        p.trim_db = 6.0;
+        tape.set_params(p);
+        let mut l2 = vec![0.5f32; 256];
+        let mut r2 = vec![0.5f32; 256];
+        tape.process(&mut l2, &mut r2, &mut up, &mut scratch);
+        let step_delta = (l2[0] - last_before).abs();
+        assert!(
+            step_delta < 0.05,
+            "tape live mix/trim step should ramp smoothly, got boundary delta {step_delta}"
+        );
     }
 }

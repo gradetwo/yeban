@@ -2,6 +2,7 @@
 
 use crate::math::{db_to_gain, finite_or_zero};
 use crate::oversample::{OS_LATENCY, Oversampler2x};
+use crate::smoothing::ParamSmoother;
 
 /// 分块帧数（`process` 内部按此分块，缓冲在 `configure` 按它分配）。
 pub const CLIPPER_CHUNK_FRAMES: usize = 1024;
@@ -244,6 +245,10 @@ pub struct Clipper {
     buf_a: Vec<f32>,
     buf_b: Vec<f32>,
     scratch: Vec<f32>,
+    sample_rate: f32,
+    mix_smooth: [ParamSmoother; 2],
+    trim_smooth: [ParamSmoother; 2],
+    params_primed: bool,
     ready: bool,
 }
 
@@ -269,6 +274,16 @@ impl Clipper {
             buf_a: Vec::new(),
             buf_b: Vec::new(),
             scratch: Vec::new(),
+            sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
+            mix_smooth: [
+                ParamSmoother::const_with_value(params.mix),
+                ParamSmoother::const_with_value(params.mix),
+            ],
+            trim_smooth: [
+                ParamSmoother::const_with_value(db_to_gain(params.trim_db)),
+                ParamSmoother::const_with_value(db_to_gain(params.trim_db)),
+            ],
+            params_primed: false,
             ready: false,
         }
     }
@@ -279,6 +294,15 @@ impl Clipper {
         self.buf_a = vec![0.0; max_len];
         self.buf_b = vec![0.0; max_len];
         self.scratch = vec![0.0; 16_384];
+        self.sample_rate = crate::math::sanitise_sample_rate(sample_rate);
+        let os_sr = self.sample_rate * (1usize << self.stage_count) as f32;
+        for ch in 0..2 {
+            self.mix_smooth[ch].set_sample_rate(os_sr);
+            self.mix_smooth[ch].snap_to(self.curve.mix);
+            self.trim_smooth[ch].set_sample_rate(os_sr);
+            self.trim_smooth[ch].snap_to(self.curve.trim_gain);
+        }
+        self.params_primed = false;
         self.guard_l.configure(sample_rate);
         self.guard_r.configure(sample_rate);
         self.reset();
@@ -299,7 +323,26 @@ impl Clipper {
         }
         self.params = sanitised;
         self.curve = ClipperCurve::from_sanitised(sanitised);
+        let prev_stages = self.stage_count;
         self.stage_count = sanitised.oversample_stages();
+        if self.stage_count != prev_stages {
+            let os_sr = self.sample_rate * (1usize << self.stage_count) as f32;
+            for ch in 0..2 {
+                self.mix_smooth[ch].set_sample_rate(os_sr);
+                self.trim_smooth[ch].set_sample_rate(os_sr);
+            }
+        }
+        if !self.params_primed {
+            for ch in 0..2 {
+                self.mix_smooth[ch].snap_to(self.curve.mix);
+                self.trim_smooth[ch].snap_to(self.curve.trim_gain);
+            }
+        } else {
+            for ch in 0..2 {
+                self.mix_smooth[ch].set_target(self.curve.mix);
+                self.trim_smooth[ch].set_target(self.curve.trim_gain);
+            }
+        }
     }
 
     /// 当前参数（已 `sanitised`）。
@@ -312,6 +355,8 @@ impl Clipper {
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.params.mix > 0.0
+            || !self.mix_smooth[0].is_settled()
+            || !self.trim_smooth[0].is_settled()
     }
 
     /// 当前配置引入的过采样延迟（帧）[P1-10]。
@@ -334,6 +379,7 @@ impl Clipper {
         if !self.ready {
             return;
         }
+        self.params_primed = true;
         let frames = left.len().min(right.len());
         let mut offset = 0;
         while offset < frames {
@@ -352,8 +398,12 @@ impl Clipper {
                 scratch,
                 curve,
                 stage_count,
+                mix_smooth,
+                trim_smooth,
                 ..
             } = &mut *self;
+            let [mix_l, mix_r] = mix_smooth;
+            let [trim_l, trim_r] = trim_smooth;
             process_channel(
                 *curve,
                 *stage_count,
@@ -362,6 +412,8 @@ impl Clipper {
                 buf_a,
                 buf_b,
                 scratch,
+                mix_l,
+                trim_l,
                 l,
             );
             process_channel(
@@ -372,6 +424,8 @@ impl Clipper {
                 buf_a,
                 buf_b,
                 scratch,
+                mix_r,
+                trim_r,
                 r,
             );
             offset += n;
@@ -383,6 +437,7 @@ impl Clipper {
         if !self.ready {
             return;
         }
+        self.params_primed = true;
         let mut offset = 0;
         while offset < mono.len() {
             let n = (mono.len() - offset).min(CLIPPER_CHUNK_FRAMES);
@@ -395,6 +450,8 @@ impl Clipper {
                 scratch,
                 curve,
                 stage_count,
+                mix_smooth,
+                trim_smooth,
                 ..
             } = &mut *self;
             process_channel(
@@ -405,6 +462,8 @@ impl Clipper {
                 buf_a,
                 buf_b,
                 scratch,
+                &mut mix_smooth[0],
+                &mut trim_smooth[0],
                 slice,
             );
             offset += n;
@@ -453,12 +512,53 @@ impl ClipperCurve {
     }
 
     #[inline]
-    fn shape_slice(self, samples: &mut [f32]) {
-        self.shape_slice_raw(samples);
-        if self.trim_gain != 1.0 {
-            for slot in samples.iter_mut() {
-                *slot *= self.trim_gain;
+    fn shape_slice(
+        self,
+        samples: &mut [f32],
+        mix_smooth: &mut ParamSmoother,
+        trim_smooth: &mut ParamSmoother,
+    ) {
+        if mix_smooth.is_settled() && trim_smooth.is_settled() {
+            self.shape_slice_raw(samples);
+            if self.trim_gain != 1.0 {
+                for slot in samples.iter_mut() {
+                    *slot *= self.trim_gain;
+                }
             }
+            return;
+        }
+        let drive_gain = self.drive_gain;
+        let ceiling = self.ceiling;
+        let knee_start = self.knee_start;
+        let width = self.width;
+        let inv_ceiling = 1.0 / ceiling;
+        let inv_width = if width > 0.0 { 1.0 / width } else { 0.0 };
+        for slot in samples.iter_mut() {
+            let x = finite_or_zero(*slot);
+            let wet = if self.curve_mode == 1 {
+                ceiling * crate::math::fast_tanh_pade76(x * drive_gain * inv_ceiling)
+            } else {
+                let v = x * drive_gain;
+                let a = v.abs();
+                if a <= 0.0 {
+                    0.0
+                } else if a <= knee_start {
+                    v
+                } else if self.knee_db <= 0.0 {
+                    ceiling.copysign(v)
+                } else if self.curve_mode == 2 {
+                    let shaped = knee_start
+                        + width * crate::math::fast_tanh_pade76((a - knee_start) * inv_width);
+                    shaped.copysign(v)
+                } else {
+                    let shaped =
+                        knee_start + width * (1.0 - libm::expf(-(a - knee_start) * inv_width));
+                    shaped.copysign(v)
+                }
+            };
+            let m = mix_smooth.process();
+            let t = trim_smooth.process();
+            *slot = ((1.0 - m) * x + m * wet) * t;
         }
     }
 
@@ -590,6 +690,8 @@ fn process_channel(
     buf_a: &mut [f32],
     buf_b: &mut [f32],
     scratch: &mut [f32],
+    mix_smooth: &mut ParamSmoother,
+    trim_smooth: &mut ParamSmoother,
     data: &mut [f32],
 ) {
     if data.iter().all(|&s| s.to_bits() == 0)
@@ -598,10 +700,12 @@ fn process_channel(
             .take(stage_count)
             .all(Oversampler2x::is_silent)
     {
+        mix_smooth.snap_to(mix_smooth.target());
+        trim_smooth.snap_to(trim_smooth.target());
         return;
     }
     if stage_count == 0 {
-        curve.shape_slice(data);
+        curve.shape_slice(data, mix_smooth, trim_smooth);
         if curve.mix >= 1.0 {
             let limit = curve.ceiling * curve.trim_gain.abs();
             for sample in data.iter_mut() {
@@ -620,7 +724,7 @@ fn process_channel(
         core::mem::swap(&mut src, &mut dst);
         cur *= 2;
     }
-    curve.shape_slice(&mut src[..cur]);
+    curve.shape_slice(&mut src[..cur], mix_smooth, trim_smooth);
     for stage in stages.iter_mut().take(stage_count).skip(1).rev() {
         stage.downsample(&src[..cur], &mut dst[..cur / 2], scratch);
         core::mem::swap(&mut src, &mut dst);
@@ -855,6 +959,37 @@ mod trim_tests {
         assert!(
             a21k_4x < a21k_1x * 0.015 && a21k_4x < 1.0e-3,
             "4x 21kHz alias not suppressed: 1x={a21k_1x:.5}, 4x={a21k_4x:.6}"
+        );
+    }
+
+    #[test]
+    fn live_mix_and_trim_step_automation_is_smoothed_without_click() {
+        let mut clipper = Clipper::new();
+        clipper.configure(48_000.0);
+        let mut p = ClipperParams {
+            drive_db: 12.0,
+            ceiling_db: -3.0,
+            mix: 0.0,
+            trim_db: 0.0,
+            oversample: 0.0,
+            ..ClipperParams::DEFAULT
+        };
+        clipper.set_params(p);
+        let mut l = vec![0.4f32; 256];
+        let mut r = vec![0.4f32; 256];
+        clipper.process(&mut l, &mut r);
+        let last_before = l[255];
+
+        p.mix = 1.0;
+        p.trim_db = 6.0;
+        clipper.set_params(p);
+        let mut l2 = vec![0.4f32; 256];
+        let mut r2 = vec![0.4f32; 256];
+        clipper.process(&mut l2, &mut r2);
+        let step_delta = (l2[0] - last_before).abs();
+        assert!(
+            step_delta < 0.05,
+            "clipper live mix/trim step should ramp smoothly, got boundary delta {step_delta}"
         );
     }
 }
