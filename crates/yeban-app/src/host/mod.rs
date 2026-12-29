@@ -377,12 +377,19 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         }
     }
     let left = scroll_x.max(0.0);
+    // T-FIX-2020310：播放跟随逐帧平移时，剔除窗若逐帧跟随，音符集合每帧
+    // 增删、平行模型逐行重写（实测 apply 约 14.7ms/帧）。把剔除窗量化到
+    // 256px 网格并左右各 overscan 256px：同一桶内集合恒定，纯平移帧只改
+    // note-pan-offset 一个属性；跨桶才整批重写一次。overscan 音符被
+    // roll_grid / 力度泳道的 clip 裁掉，命中坐标含偏移（见 drawn_note_hit_at）。
+    const ROLL_OVERSCAN_PX: f32 = 256.0;
+    let cull_left = ((left - ROLL_OVERSCAN_PX) / ROLL_OVERSCAN_PX).floor() * ROLL_OVERSCAN_PX;
     let indices = if !ui.get_show_lower_dock() || ui.get_console_tab() != 0 {
         Vec::new()
     } else {
         view.visible_note_indices_scoped_with_base_and_clips_boxed(
-            scroll_x,
-            roll_viewport_width,
+            cull_left,
+            roll_viewport_width + 2.0 * ROLL_OVERSCAN_PX,
             effective_scope,
             allowed_clips.as_ref(),
             Some(pitch_range),
@@ -401,7 +408,6 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         }
     };
     let prev_scroll_x = ui.get_roll_scroll_x();
-    let scroll_dx = left - prev_scroll_x.max(0.0);
     set_val_if_changed(prev_scroll_x.to_bits(), scroll_x.to_bits(), |_| {
         ui.set_roll_scroll_x(scroll_x)
     });
@@ -439,21 +445,29 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     let pos_model = ui.get_note_positions();
     let width_model = ui.get_note_widths();
     let y_model = ui.get_note_ys();
+    // 已发布 positions 的基准左沿：pos[i] = notes[i].x - base_left。
+    // 纯平移帧不重写 positions，只把 note-pan-offset 设为 base_left - left，
+    // Slint 绑定以单个属性变化平移全部音符/力度条（T-FIX-2020310）。
+    let base_left = indices
+        .first()
+        .and_then(|&idx| pos_model.row_data(0).map(|p| view.notes[idx].x - p));
     let pure_pan = same_note_set
         && pos_model.row_count() == indices.len()
         && width_model.row_count() == indices.len()
         && y_model.row_count() == indices.len()
-        && indices.iter().enumerate().all(|(i, &idx)| {
-            let n = &view.notes[idx];
-            pos_model
-                .row_data(i)
-                .is_some_and(|p| (p - (n.x - left) - scroll_dx).abs() < 0.01)
-                && width_model
+        && base_left.is_some_and(|base| {
+            indices.iter().enumerate().all(|(i, &idx)| {
+                let n = &view.notes[idx];
+                pos_model
                     .row_data(i)
-                    .is_some_and(|w| w.to_bits() == n.width.to_bits())
-                && y_model
-                    .row_data(i)
-                    .is_some_and(|y| y.to_bits() == view.note_y_with_base(idx, roll_base).to_bits())
+                    .is_some_and(|p| (p - (n.x - base)).abs() < 0.01)
+                    && width_model
+                        .row_data(i)
+                        .is_some_and(|w| w.to_bits() == n.width.to_bits())
+                    && y_model.row_data(i).is_some_and(|y| {
+                        y.to_bits() == view.note_y_with_base(idx, roll_base).to_bits()
+                    })
+            })
         });
     if !same_note_set
         && !update_model_in_place(
@@ -485,17 +499,27 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     if ui.get_velocity_number_text().as_str() != text {
         ui.set_velocity_number_text(text.into());
     }
-    if !update_model_in_place(
-        &pos_model,
-        &indices,
-        |c, &idx| c.to_bits() == (view.notes[idx].x - left).to_bits(),
-        |&idx| view.notes[idx].x - left,
-    ) {
-        let vals: Vec<f32> = indices
-            .iter()
-            .map(|&idx| view.notes[idx].x - left)
-            .collect();
-        ui.set_note_positions(lengths(&vals));
+    if pure_pan {
+        let offset = base_left.map_or(0.0, |base| base - left);
+        set_val_if_changed(ui.get_note_pan_offset().to_bits(), offset.to_bits(), |_| {
+            ui.set_note_pan_offset(offset)
+        });
+    } else {
+        if !update_model_in_place(
+            &pos_model,
+            &indices,
+            |c, &idx| c.to_bits() == (view.notes[idx].x - left).to_bits(),
+            |&idx| view.notes[idx].x - left,
+        ) {
+            let vals: Vec<f32> = indices
+                .iter()
+                .map(|&idx| view.notes[idx].x - left)
+                .collect();
+            ui.set_note_positions(lengths(&vals));
+        }
+        if ui.get_note_pan_offset() != 0.0 {
+            ui.set_note_pan_offset(0.0);
+        }
     }
     if !pure_pan {
         if !update_model_in_place(
@@ -697,26 +721,43 @@ fn apply_roll_note_rows_incremental(
         .iter()
         .map(|s| s.to_string())
         .collect();
+    // T-FIX-2020310：positions 存基准帧坐标（pos = note.x - base_left），
+    // 跟随平移只改 note-pan-offset，不逐行重写 positions。base_left 由首个
+    // 存活行反推；该音符若被移动，base 整体平移、全部行重写一次但有效
+    // 坐标恒为 note.x - left。
+    let base_left = current_ids
+        .iter()
+        .enumerate()
+        .find_map(|(row, id)| {
+            new_by_id
+                .get(id.as_str())
+                .and_then(|&idx| pos.row_data(row).map(|p| view.notes[idx].x - p))
+        })
+        .unwrap_or(left);
+    let labels_stale = ui.get_roll_note_labels_cache_key().as_str() != labels_key;
     let grid = view.timecode_grid();
     let lang = current_language();
     let make_row = |idx: usize| {
         let note = &view.notes[idx];
         (
             SharedString::from(note.id.as_str()),
-            note.x - left,
+            note.x - base_left,
             note.width,
             view.note_y_with_base(idx, roll_base),
             note.velocity_normalized,
             selected_ulids.contains(note.id.as_str()),
             note.has_micro_timing,
-            SharedString::from(crate::bridge::note_accessible_label_in(
-                note.pitch,
-                note.start_tick,
-                note.duration_ticks,
-                grid,
-                lang,
-            )),
         )
+    };
+    let make_label = |idx: usize| {
+        let note = &view.notes[idx];
+        SharedString::from(crate::bridge::note_accessible_label_in(
+            note.pitch,
+            note.start_tick,
+            note.duration_ticks,
+            grid,
+            lang,
+        ))
     };
     // 新增：追加到末尾，不扰动既有行。
     let existing: std::collections::BTreeSet<String> = current_ids.iter().cloned().collect();
@@ -724,7 +765,8 @@ fn apply_roll_note_rows_incremental(
         if existing.contains(view.notes[idx].id.as_str()) {
             continue;
         }
-        let (id, x, w, y, v, s, m, l) = make_row(idx);
+        let (id, x, w, y, v, s, m) = make_row(idx);
+        let l = make_label(idx);
         let len = ulids.row_count();
         ulids.insert(len, id);
         pos.insert(len, x);
@@ -741,14 +783,21 @@ fn apply_roll_note_rows_incremental(
         let Some(&idx) = new_by_id.get(id.as_str()) else {
             return false;
         };
-        let (_, x, w, y, v, s, m, l) = make_row(idx);
+        let (_, x, w, y, v, s, m) = make_row(idx);
         roll_set_if_changed(pos, row, x);
         roll_set_if_changed(widths, row, w);
         roll_set_if_changed(ys, row, y);
         roll_set_if_changed(vels, row, v);
         roll_set_if_changed(selected_flags, row, s);
         roll_set_if_changed(micros, row, m);
-        roll_set_if_changed(labels, row, l);
+        // 标签只随语言/拍号/音符集合变化（labels_key）；跟随帧不重算不重写。
+        if labels_stale {
+            roll_set_if_changed(labels, row, make_label(idx));
+        }
+    }
+    let offset = base_left - left;
+    if ui.get_note_pan_offset().to_bits() != offset.to_bits() {
+        ui.set_note_pan_offset(offset);
     }
     if ui.get_roll_note_labels_cache_key().as_str() != labels_key {
         ui.set_roll_note_labels_cache_key(labels_key.into());

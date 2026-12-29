@@ -2674,9 +2674,11 @@ pub(super) fn drawn_note_hit_at(ui: &MainWindow, x: f32, y: f32) -> Option<(usiz
         .min(widths.row_count())
         .min(ys.row_count())
         .min(ulids.row_count());
+    // T-FIX-2020310：positions 是基准帧坐标，有效左沿须加平移偏移。
+    let pan_offset = ui.get_note_pan_offset();
     let mut candidates = Vec::with_capacity(count);
     for index in 0..count {
-        let left = positions.row_data(index)?;
+        let left = positions.row_data(index)? + pan_offset;
         let width = widths.row_data(index)?;
         let top = ys.row_data(index)?;
         candidates.push((index, left, width, top, NOTE_HEIGHT_PX));
@@ -2704,7 +2706,8 @@ pub(super) fn begin_note_drag(ui: &MainWindow, x: f32, y: f32) -> bool {
         return false;
     };
     use slint::Model as _;
-    let left = ui.get_note_positions().row_data(index).unwrap_or_default();
+    let left =
+        ui.get_note_positions().row_data(index).unwrap_or_default() + ui.get_note_pan_offset();
     let width = ui.get_note_widths().row_data(index).unwrap_or_default();
     let tool_resize = matches!(tool.drag(), crate::input::ToolDrag::ResizeDuration);
     let tail_resize = note_tail_hit(x, left, width, NOTE_TAIL_RESIZE_GRAB_PX);

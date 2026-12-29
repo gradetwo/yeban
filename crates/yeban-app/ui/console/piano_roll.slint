@@ -5,6 +5,8 @@ export component PianoRoll inherits Rectangle {
     in property <[string]> note-ulids: [];
     in property <[string]> note-labels: [];
     in property <[length]> note-positions: [];
+    // T-FIX-2020310：纯平移帧只改此偏移，不逐行重写 note-positions 模型。
+    in property <float> note-pan-offset: 0.0;
     in property <[bool]> note-selected: [];
     in property <[bool]> note-has-micro-timing: [];
     in property <int> playhead-ticks: 0;
@@ -794,7 +796,7 @@ export component PianoRoll inherits Rectangle {
         }
 
         for note_ulid[note_index] in root.note-ulids : Rectangle {
-            x: Tokens.space-5 + root.note-positions[note_index]
+            x: Tokens.space-5 + root.note-positions[note_index] + root.note-pan-offset * 1px
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dx * 1px : 0px);
             y: root.note-ys[note_index] * Math.max(1.0, Math.min(2.0, root.v-zoom))
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dy * Math.max(1.0, Math.min(2.0, root.v-zoom)) * 1px : 0px);
@@ -839,6 +841,7 @@ export component PianoRoll inherits Rectangle {
         height: root.velocity-lane-height;
         background: Tokens.bg-panel;
         visible: root.show-velocity-lane;
+        clip: true;
         accessible-role: region;
         accessible-id: "piano-roll-velocity-lane";
         accessible-label: @tr("力度泳道");
@@ -908,7 +911,7 @@ export component PianoRoll inherits Rectangle {
                 note_ulid == root.note-drag-ulid
                     ? root.note-drag-preview-velocity
                     : root.velocities[velocity_index];
-            x: 56px + Tokens.space-5 + root.note-positions[velocity_index] + 30px;
+            x: 56px + Tokens.space-5 + root.note-positions[velocity_index] + root.note-pan-offset * 1px + 30px;
             y: parent.height - 4px - 28px * velocity_reading;
             width: 6px;
             height: 28px * velocity_reading;
