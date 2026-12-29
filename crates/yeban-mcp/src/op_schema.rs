@@ -14,10 +14,11 @@ use crate::domain::notes::{
     LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD,
     MAX_DISPLAY_NAME_CHARS, OP_KINDS, PLACEMENT_ADD_FIELDS, PLACEMENT_DELTA_TICK_FIELD,
     PLACEMENT_IDS_FIELD, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
-    PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS,
-    PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
-    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SELECTION_END_TICK_FIELD,
-    SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD, SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
+    PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KIND_SWAP,
+    PLACEMENT_KINDS, PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
+    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_SWAP_FIELDS, PLACEMENT_TARGET_TRACK_FIELD,
+    SELECTION_END_TICK_FIELD, SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD,
+    SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
 };
 use crate::tools::ToolSpec;
 
@@ -1728,9 +1729,9 @@ fn positive_uint(description: &str) -> Value {
 fn placement_field_schema(field: &str) -> Value {
     match field {
         PLACEMENT_TARGET_TRACK_FIELD => id("摆放的目标音轨（省略 = 用顶层 `trackId`）"),
-        "placementId" => {
-            id("摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生；批量 move 用 `placementIds`）")
-        }
+        "placementId" => id(
+            "摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生；派生 id 已被占用时自动铸新 id；批量 move 用 `placementIds`）",
+        ),
         PLACEMENT_IDS_FIELD => json!({
             "type": "array",
             "minItems": 1,
@@ -1741,6 +1742,7 @@ fn placement_field_schema(field: &str) -> Value {
             "type": "integer",
             "description": "批量/相对 move 的位移（tick，可为负；所有 `placementIds` 共用，0 拒绝）",
         }),
+        "otherPlacementId" => id("要交换的另一条已有摆放身份（全工程唯一；`swap` 形态必填）"),
         "startTick" => uint("摆放起点（tick，缺省 0）"),
         LOOP_START_TICK_FIELD => {
             uint("循环区间起点（tick，缺省 0；只在 `loopEnabled:true` 时有意义）")
@@ -1770,6 +1772,9 @@ fn placement_kind_description(kind_name: &str) -> &'static str {
             "平移已有摆放（`Op::MoveClipPlacement`）：单条 `{placementId,startTick}` 给绝对目标；\
              批量 `{placementIds,deltaTick}` 一次调用整组原子校验并合并为一个提交；也接受单条 `placementId+deltaTick`"
         }
+        PLACEMENT_KIND_SWAP => {
+            "一次交换两条已有摆放的位置（起点 + 所在轨），无需借用临时槽；`otherPlacementId` 必填"
+        }
         PLACEMENT_KIND_REMOVE => {
             "取走一条已有摆放（`Op::RemoveClipPlacement`，撤销载荷从工程读取）"
         }
@@ -1793,6 +1798,10 @@ pub fn placement_schema() -> Value {
         let (fields, required): (&[&str], &[&str]) = match kind_name {
             PLACEMENT_KIND_ADD => (PLACEMENT_ADD_FIELDS, &[]),
             PLACEMENT_KIND_MOVE => (PLACEMENT_MOVE_FIELDS, &[PLACEMENT_KIND_FIELD]),
+            PLACEMENT_KIND_SWAP => (
+                PLACEMENT_SWAP_FIELDS,
+                &[PLACEMENT_KIND_FIELD, "placementId", "otherPlacementId"],
+            ),
             PLACEMENT_KIND_REMOVE => (
                 PLACEMENT_REMOVE_FIELDS,
                 &[PLACEMENT_KIND_FIELD, "placementId"],

@@ -4879,6 +4879,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let mut compiled =
             notes::compile_create(project, &track_id, &clip_id, clip_name, &note_ops)?;
         let mut placed_placement_id = None;
+        let mut placement_warnings = Vec::new();
         if placement_raw.is_some() {
             let placement = notes::parse_placement_for_create(
                 project,
@@ -4888,6 +4889,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 &call.arguments,
             )?;
             placed_placement_id = Some(placement.id);
+            placement_warnings =
+                notes::placement_overlap_warnings(project, &[(track_id, placement)]);
             compiled.push(Op::AddClipPlacement {
                 track_id,
                 placement,
@@ -4936,6 +4939,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         {
             *slot = Value::Object(resolved_ids);
             warnings_slot.extend(mutation_warnings);
+            warnings_slot.extend(placement_warnings);
         }
         return Ok(plan);
     }
@@ -4946,6 +4950,81 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     notes::reject_remove_track_conflicts(&note_ops, placement_raw.is_some())?;
     let placement = notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments)?;
+    let mut placement_updates: Vec<(EntityId, yeban_model::ClipPlacement)> = Vec::new();
+    match &placement {
+        Some(notes::PlacementEdit::Add(placement)) => {
+            placement_updates.push((track_id, *placement));
+        }
+        Some(notes::PlacementEdit::Move {
+            placement_id,
+            new_start_tick,
+            ..
+        }) => {
+            if let Some(current) = project
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(placement_id))
+            {
+                let mut updated = *current;
+                updated.start_tick = *new_start_tick;
+                placement_updates.push((track_id, updated));
+            }
+        }
+        Some(notes::PlacementEdit::MoveBatch { moves, .. }) => {
+            for item in moves {
+                if let Some(current) = project
+                    .tracks
+                    .get(&item.track_id)
+                    .and_then(|track| track.clips.get(&item.placement_id))
+                {
+                    let mut updated = *current;
+                    updated.start_tick = item.new_start_tick;
+                    placement_updates.push((item.track_id, updated));
+                }
+            }
+        }
+        Some(notes::PlacementEdit::Swap {
+            placement_id,
+            other_placement_id,
+            other_track_id,
+            ..
+        }) => {
+            if let (Some(first), Some(other)) = (
+                project
+                    .tracks
+                    .get(&track_id)
+                    .and_then(|track| track.clips.get(placement_id)),
+                project
+                    .tracks
+                    .get(other_track_id)
+                    .and_then(|track| track.clips.get(other_placement_id)),
+            ) {
+                let mut updated_first = *first;
+                updated_first.start_tick = other.start_tick;
+                let mut updated_other = *other;
+                updated_other.start_tick = first.start_tick;
+                placement_updates.push((*other_track_id, updated_first));
+                placement_updates.push((track_id, updated_other));
+            }
+        }
+        Some(notes::PlacementEdit::Resize {
+            placement_id,
+            new_duration_ticks,
+            ..
+        }) => {
+            if let Some(current) = project
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(placement_id))
+            {
+                let mut updated = *current;
+                updated.duration_ticks = *new_duration_ticks;
+                placement_updates.push((track_id, updated));
+            }
+        }
+        _ => {}
+    }
+    let placement_warnings = notes::placement_overlap_warnings(project, &placement_updates);
     let removing_clip = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveClip]);
     notes::reject_remove_clip_conflicts(&note_ops, placement.is_some())?;
     for op in &mut note_ops {
@@ -5024,6 +5103,51 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 });
             }
             format!("批量平移摆放: {} 条 → Δtick {delta_tick}", moves.len())
+        }
+        Some(notes::PlacementEdit::Swap {
+            placement_id,
+            other_placement_id,
+            other_track_id,
+            previous_start_tick,
+            other_previous_start_tick,
+        }) => {
+            let placement_id = *placement_id;
+            let other_placement_id = *other_placement_id;
+            let other_track_id = *other_track_id;
+            let previous_start_tick = *previous_start_tick;
+            let other_previous_start_tick = *other_previous_start_tick;
+            let first_new_start = other_previous_start_tick;
+            let second_new_start = previous_start_tick;
+            if track_id == other_track_id {
+                compiled.push(Op::MoveClipPlacement {
+                    track_id,
+                    placement_id,
+                    old_start_tick: previous_start_tick,
+                    new_start_tick: first_new_start,
+                });
+                compiled.push(Op::MoveClipPlacement {
+                    track_id,
+                    placement_id: other_placement_id,
+                    old_start_tick: other_previous_start_tick,
+                    new_start_tick: second_new_start,
+                });
+            } else {
+                compiled.push(Op::MoveClipPlacementToTrack {
+                    from_track: track_id,
+                    to_track: other_track_id,
+                    placement_id,
+                    old_start_tick: previous_start_tick,
+                    new_start_tick: first_new_start,
+                });
+                compiled.push(Op::MoveClipPlacementToTrack {
+                    from_track: other_track_id,
+                    to_track: track_id,
+                    placement_id: other_placement_id,
+                    old_start_tick: other_previous_start_tick,
+                    new_start_tick: second_new_start,
+                });
+            }
+            format!("交换摆放位置: {placement_id} ⇄ {other_placement_id}")
         }
         Some(notes::PlacementEdit::SourceStart {
             placement_id,
@@ -5214,6 +5338,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             Some(notes::PlacementEdit::MoveBatch { moves, .. }) if moves.len() == 1 => {
                 Some((moves[0].track_id, moves[0].placement_id))
             }
+            Some(notes::PlacementEdit::Swap {
+                placement_id,
+                other_track_id,
+                ..
+            }) => Some((*other_track_id, *placement_id)),
             _ => None,
         },
         placement_batch: match &placement {
@@ -5286,7 +5415,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 base_digest: String::new(),
             }),
             include_ops: false,
-            warnings: transform_warnings,
+            warnings: {
+                let mut warnings = transform_warnings;
+                warnings.extend(placement_warnings);
+                warnings
+            },
             auto_merge: true,
             merge_commit_message,
             sfz_load: None,
@@ -5326,6 +5459,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         *ids_slot = Value::Object(resolved_ids);
         warnings_slot.extend(transform_warnings);
         warnings_slot.extend(mutation_warnings);
+        warnings_slot.extend(placement_warnings);
     }
     Ok(plan)
 }
@@ -10098,7 +10232,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             fast_placement_move,
         } => {
             if let Some(fast) = fast_placement_move {
-                apply_placement_move_fast(domain, *draft, *fast, merge_commit_message)
+                apply_placement_move_fast(domain, *draft, *fast, merge_commit_message, warnings)
             } else {
                 apply_propose(
                     domain,
@@ -13699,6 +13833,7 @@ fn apply_placement_move_fast(
     draft: ProposalDraft,
     fast: PlacementMoveFast,
     merge_commit_message: Option<String>,
+    warnings: Vec<Value>,
 ) -> Result<ToolResponse, Fault> {
     if domain.active_project().is_none() {
         return Err(no_active_project());
@@ -13838,7 +13973,7 @@ fn apply_placement_move_fast(
         "mergeCommit": merge_commit.to_canonical_string(),
         "commitCount": domain.commit_count(),
         "historyCommits": domain.commit_count(),
-        "warnings": [],
+        "warnings": warnings,
         "resolvedIds": fast.resolved_ids,
         "nextStep": next_step_after_landed(),
     });
