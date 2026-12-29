@@ -1,0 +1,1779 @@
+//! 提案合并前的**三方 rebase**：把提案 op 重放到当前主线基线。
+//!
+//! 提案 op 携带创建时的旧值/整实体快照（撤销载荷），模型层前置条件按
+//! 快照逐字校验。基线移动后直接重放会把正交编辑与「目标已被主线同值
+//! 达成」误判为冲突（T-FIX-2020273 合并的 10 条 issue）。这里在合并
+//! 入口按字段三方判定（当前值 / 提案旧值 / 提案新值）：提案没改的
+//! 字段保留主线现值（正交编辑不冲突）；主线没动的字段施加提案新值；
+//! 主线已同值达成的字段改写成 no-op 并丢弃（撤销也不回滚主线）；
+//! 主线改到第三值的字段不碰 op，让模型层响亮冲突（真冲突）。
+//! 删除类 op 按实体 id 刷新撤销快照为现值并披露目标已变更；目标已被
+//! 主线删除的视为已达成并丢弃该 op（披露）。`RemoveAutomationLane` /
+//! `RemoveAutomationPoint` 例外：主线新点/改值后删除会销毁新内容，
+//! 维持真冲突，只处理「已被删除」的已达成情形。
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use yeban_model::{ClipContent, EntityId, MidiNote, Op, YebanProjectV1};
+
+use super::proposal::Proposal;
+
+/// 三方字段判定：返回合并后的新值；`None` = 主线改到第三值（真冲突）。
+fn three_way<T: PartialEq + Clone>(current: &T, old: &T, new: &T) -> Option<T> {
+    if new == old || current == new {
+        // 提案没改此字段（保留主线现值），或主线已同值达成。
+        Some(current.clone())
+    } else if current == old {
+        Some(new.clone())
+    } else {
+        None
+    }
+}
+
+/// 单字段 op 的已达成改写：现值已等于新值且不同于旧值时旧值 := 现值。
+/// 返回 `true` 表示发生了已达成改写。
+fn achieved<T: PartialEq + Clone>(current: &T, old: &mut T, new: &T) -> bool {
+    if current == new && current != old {
+        *old = current.clone();
+        true
+    } else {
+        false
+    }
+}
+
+fn already_applied_warning(op: &Op, detail: &str) -> Value {
+    serde_json::json!({
+        "code": "proposalAlreadyApplied",
+        "op": op.name(),
+        "hint": format!(
+            "提案的 {detail} 已被主线同值达成：合并按幂等 no-op 处理，不重复施加，撤销合并也不会回滚主线编辑"
+        ),
+    })
+}
+
+fn remove_target_changed_warning(op: &Op, detail: &str) -> Value {
+    serde_json::json!({
+        "code": "proposalRemoveTargetChanged",
+        "op": op.name(),
+        "hint": format!(
+            "提案创建后主线修改过待删除的{detail}：合并删除的是当前状态（含主线修改），撤销可恢复到合并前状态；若不该删请撤销本次合并"
+        ),
+    })
+}
+
+/// 一条 op 的 rebase 结果。
+enum Rebased {
+    /// 施加这条（可能是改写过的）op。
+    Apply(Op),
+    /// 目标已达成，丢弃该 op（警告已记录）。
+    Drop,
+    /// 真冲突：原样保留，让模型层前置条件响亮拒绝。
+    Conflict(Op),
+}
+
+/// invertClip 展开的 DeleteNote+AddNote 对：删除时算出的合并音符。
+struct NotePair {
+    /// 提案删除前的音符（意图 diff 的旧值）。
+    previous: MidiNote,
+    /// 提案加回的音符（意图 diff 的新值）。
+    added: MidiNote,
+    /// 删除步算出的合并音符（`None` = 尚未处理删除步或真冲突）。
+    merged: Option<MidiNote>,
+    /// 删除步判定真冲突：加回步也原样保留。
+    conflict: bool,
+}
+
+/// 把提案 op 重放到**当前**主线基线（`base_moved` 时）。
+/// 返回（施加的 op 列表, 披露警告）。
+pub(super) fn rebase_merge_ops(
+    current: &YebanProjectV1,
+    snapshot: &Proposal,
+    base_moved: bool,
+) -> (Vec<Op>, Vec<Value>) {
+    let raw: Vec<Op> = snapshot
+        .ops
+        .iter()
+        .map(|stamped| stamped.op.clone())
+        .collect();
+    if !base_moved {
+        return (raw, Vec::new());
+    }
+    // invertClip 的 Delete+Add 对预扫描（顶层相邻展开）。
+    let mut pairs: BTreeMap<(EntityId, EntityId), NotePair> = BTreeMap::new();
+    for window in raw.windows(2) {
+        if let (
+            Op::DeleteNote {
+                clip_id,
+                note_id,
+                previous_note,
+                ..
+            },
+            Op::AddNote { note, .. },
+        ) = (&window[0], &window[1])
+            && note.id == *note_id
+        {
+            pairs.insert(
+                (*clip_id, *note_id),
+                NotePair {
+                    previous: previous_note.clone(),
+                    added: note.clone(),
+                    merged: None,
+                    conflict: false,
+                },
+            );
+        }
+    }
+    let mut sim = current.clone();
+    let mut warnings = Vec::new();
+    let ops = rebase_list(&mut sim, raw, &mut pairs, &mut warnings);
+    (ops, warnings)
+}
+
+/// 顺序 rebase 一列 op：每条对模拟文档判定并施加，后续 op 看到前序结果。
+/// 某条施加失败（真冲突）后其余 op 原样保留——合并探针会响亮报同一错误。
+fn rebase_list(
+    sim: &mut YebanProjectV1,
+    raw: Vec<Op>,
+    pairs: &mut BTreeMap<(EntityId, EntityId), NotePair>,
+    warnings: &mut Vec<Value>,
+) -> Vec<Op> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut simulating = true;
+    for op in raw {
+        if !simulating {
+            out.push(op);
+            continue;
+        }
+        match rebase_op(sim, op, pairs, warnings) {
+            Rebased::Drop => {}
+            // 已达成改写成的 no-op（旧值 == 新值）直接丢弃：留在合并
+            // 提交里会让 undo/redo 游标推导误判（cursorProjectMismatch）。
+            Rebased::Apply(rebased) if is_noop(&rebased) => {}
+            Rebased::Apply(rebased) | Rebased::Conflict(rebased) => {
+                if rebased.apply(sim).is_err() {
+                    simulating = false;
+                }
+                out.push(rebased);
+            }
+        }
+    }
+    out
+}
+
+/// 音符字段级三方合并（invert 对）：意图字段取提案新值，正交字段保留现值。
+fn merge_note(current: &MidiNote, previous: &MidiNote, added: &MidiNote) -> Option<MidiNote> {
+    Some(MidiNote {
+        id: current.id,
+        start_tick: three_way(&current.start_tick, &previous.start_tick, &added.start_tick)?,
+        duration_ticks: three_way(
+            &current.duration_ticks,
+            &previous.duration_ticks,
+            &added.duration_ticks,
+        )?,
+        pitch: three_way(&current.pitch, &previous.pitch, &added.pitch)?,
+        velocity: three_way(&current.velocity, &previous.velocity, &added.velocity)?,
+        channel: three_way(&current.channel, &previous.channel, &added.channel)?,
+        probability: three_way(
+            &current.probability,
+            &previous.probability,
+            &added.probability,
+        )?,
+        ratchet: three_way(&current.ratchet, &previous.ratchet, &added.ratchet)?,
+        micro_timing_ticks: three_way(
+            &current.micro_timing_ticks,
+            &previous.micro_timing_ticks,
+            &added.micro_timing_ticks,
+        )?,
+        slide: three_way(&current.slide, &previous.slide, &added.slide)?,
+        pitch_bend_curve: three_way(
+            &current.pitch_bend_curve,
+            &previous.pitch_bend_curve,
+            &added.pitch_bend_curve,
+        )?,
+        syllable: three_way(&current.syllable, &previous.syllable, &added.syllable)?,
+        phonemes: three_way(&current.phonemes, &previous.phonemes, &added.phonemes)?,
+    })
+}
+
+#[allow(clippy::too_many_lines)]
+fn rebase_op(
+    sim: &mut YebanProjectV1,
+    op: Op,
+    pairs: &mut BTreeMap<(EntityId, EntityId), NotePair>,
+    warnings: &mut Vec<Value>,
+) -> Rebased {
+    match op {
+        Op::Batch { ops, description } => {
+            // 内层 rebase 需要推进 sim 判定后续 op；但外层 rebase_list
+            // 还会把重组后的 Batch 施加一次，故先快照、判定后还原，
+            // 由外层统一推进，避免重复施加。
+            let snapshot = sim.clone();
+            let inner = rebase_list(sim, ops, pairs, warnings);
+            *sim = snapshot;
+            if inner.is_empty() {
+                Rebased::Drop
+            } else {
+                Rebased::Apply(Op::Batch {
+                    ops: inner,
+                    description,
+                })
+            }
+        }
+        // ---- 整对象三方合并 ----
+        Op::SetTransportConfig {
+            old_config,
+            new_config,
+        } => {
+            let current = sim.transport;
+            let merged = (|| {
+                Some(yeban_model::TransportConfig {
+                    metronome_enabled: three_way(
+                        &current.metronome_enabled,
+                        &old_config.metronome_enabled,
+                        &new_config.metronome_enabled,
+                    )?,
+                    metronome_volume: three_way(
+                        &current.metronome_volume,
+                        &old_config.metronome_volume,
+                        &new_config.metronome_volume,
+                    )?,
+                    count_in_bars: three_way(
+                        &current.count_in_bars,
+                        &old_config.count_in_bars,
+                        &new_config.count_in_bars,
+                    )?,
+                    launch_quantization: three_way(
+                        &current.launch_quantization,
+                        &old_config.launch_quantization,
+                        &new_config.launch_quantization,
+                    )?,
+                    punch_in_tick: three_way(
+                        &current.punch_in_tick,
+                        &old_config.punch_in_tick,
+                        &new_config.punch_in_tick,
+                    )?,
+                    punch_out_tick: three_way(
+                        &current.punch_out_tick,
+                        &old_config.punch_out_tick,
+                        &new_config.punch_out_tick,
+                    )?,
+                    cycle_start_tick: three_way(
+                        &current.cycle_start_tick,
+                        &old_config.cycle_start_tick,
+                        &new_config.cycle_start_tick,
+                    )?,
+                    cycle_end_tick: three_way(
+                        &current.cycle_end_tick,
+                        &old_config.cycle_end_tick,
+                        &new_config.cycle_end_tick,
+                    )?,
+                    playhead_ticks: three_way(
+                        &current.playhead_ticks,
+                        &old_config.playhead_ticks,
+                        &new_config.playhead_ticks,
+                    )?,
+                })
+            })();
+            match merged {
+                Some(merged) => {
+                    let op = Op::SetTransportConfig {
+                        old_config: current,
+                        new_config: merged,
+                    };
+                    if merged == current && new_config != old_config {
+                        warnings.push(already_applied_warning(&op, "走带配置目标"));
+                    }
+                    Rebased::Apply(op)
+                }
+                None => Rebased::Conflict(Op::SetTransportConfig {
+                    old_config,
+                    new_config,
+                }),
+            }
+        }
+        Op::SetAudioConfig {
+            old_config,
+            new_config,
+        } => {
+            let current = sim.audio_config;
+            let merged = (|| {
+                Some(yeban_model::ProjectAudioConfig {
+                    sample_rate: three_way(
+                        &current.sample_rate,
+                        &old_config.sample_rate,
+                        &new_config.sample_rate,
+                    )?,
+                    block_size: three_way(
+                        &current.block_size,
+                        &old_config.block_size,
+                        &new_config.block_size,
+                    )?,
+                    bit_depth: three_way(
+                        &current.bit_depth,
+                        &old_config.bit_depth,
+                        &new_config.bit_depth,
+                    )?,
+                    pan_law: three_way(&current.pan_law, &old_config.pan_law, &new_config.pan_law)?,
+                })
+            })();
+            match merged {
+                Some(merged) => Rebased::Apply(Op::SetAudioConfig {
+                    old_config: current,
+                    new_config: merged,
+                }),
+                None => Rebased::Conflict(Op::SetAudioConfig {
+                    old_config,
+                    new_config,
+                }),
+            }
+        }
+        Op::SetAutomationLane {
+            target,
+            old_lane,
+            new_lane,
+        } => {
+            let current = sim.automation_lane(&target).cloned();
+            match (old_lane, current) {
+                (None, None) => Rebased::Apply(Op::SetAutomationLane {
+                    target,
+                    old_lane: None,
+                    new_lane,
+                }),
+                (None, Some(current)) if current == new_lane => {
+                    let op = Op::SetAutomationLane {
+                        target,
+                        old_lane: Some(current.clone()),
+                        new_lane: current,
+                    };
+                    warnings.push(already_applied_warning(&op, "自动化泳道目标"));
+                    Rebased::Apply(op)
+                }
+                (Some(old), Some(current)) => {
+                    let merged = (|| {
+                        Some(yeban_model::AutomationLane {
+                            target,
+                            points: three_way(&current.points, &old.points, &new_lane.points)?,
+                            read_enabled: three_way(
+                                &current.read_enabled,
+                                &old.read_enabled,
+                                &new_lane.read_enabled,
+                            )?,
+                            write_mode: three_way(
+                                &current.write_mode,
+                                &old.write_mode,
+                                &new_lane.write_mode,
+                            )?,
+                            domain: three_way(&current.domain, &old.domain, &new_lane.domain)?,
+                        })
+                    })();
+                    match merged {
+                        Some(merged) => {
+                            let op = Op::SetAutomationLane {
+                                target,
+                                old_lane: Some(current.clone()),
+                                new_lane: merged.clone(),
+                            };
+                            if merged == current && new_lane != old {
+                                warnings.push(already_applied_warning(&op, "自动化泳道目标"));
+                            }
+                            Rebased::Apply(op)
+                        }
+                        None => Rebased::Conflict(Op::SetAutomationLane {
+                            target,
+                            old_lane: Some(old),
+                            new_lane,
+                        }),
+                    }
+                }
+                (old_lane, _) => Rebased::Conflict(Op::SetAutomationLane {
+                    target,
+                    old_lane,
+                    new_lane,
+                }),
+            }
+        }
+        Op::SetSection {
+            section_id,
+            old_section,
+            new_section,
+        } => {
+            let current = sim.sections.get(&section_id).cloned();
+            match (old_section, current) {
+                (None, None) => Rebased::Apply(Op::SetSection {
+                    section_id,
+                    old_section: None,
+                    new_section,
+                }),
+                (None, Some(current)) if current == new_section => {
+                    let op = Op::SetSection {
+                        section_id,
+                        old_section: Some(current.clone()),
+                        new_section: current,
+                    };
+                    warnings.push(already_applied_warning(&op, "段落目标"));
+                    Rebased::Apply(op)
+                }
+                (Some(old), Some(current)) => {
+                    let merged = (|| {
+                        Some(yeban_model::SectionV3 {
+                            id: section_id,
+                            name: three_way(&current.name, &old.name, &new_section.name)?,
+                            start_tick: three_way(
+                                &current.start_tick,
+                                &old.start_tick,
+                                &new_section.start_tick,
+                            )?,
+                            end_tick: three_way(
+                                &current.end_tick,
+                                &old.end_tick,
+                                &new_section.end_tick,
+                            )?,
+                            color: three_way(&current.color, &old.color, &new_section.color)?,
+                        })
+                    })();
+                    match merged {
+                        Some(merged) => {
+                            let op = Op::SetSection {
+                                section_id,
+                                old_section: Some(current.clone()),
+                                new_section: merged.clone(),
+                            };
+                            if merged == current && new_section != old {
+                                warnings.push(already_applied_warning(&op, "段落目标"));
+                            }
+                            Rebased::Apply(op)
+                        }
+                        None => Rebased::Conflict(Op::SetSection {
+                            section_id,
+                            old_section: Some(old),
+                            new_section,
+                        }),
+                    }
+                }
+                (old_section, _) => Rebased::Conflict(Op::SetSection {
+                    section_id,
+                    old_section,
+                    new_section,
+                }),
+            }
+        }
+        Op::SetScene {
+            scene_id,
+            old_scene,
+            new_scene,
+        } => {
+            let current = sim.scenes.get(&scene_id).cloned();
+            match (old_scene, current) {
+                (None, None) => Rebased::Apply(Op::SetScene {
+                    scene_id,
+                    old_scene: None,
+                    new_scene,
+                }),
+                (None, Some(current)) if current == new_scene => {
+                    let op = Op::SetScene {
+                        scene_id,
+                        old_scene: Some(current.clone()),
+                        new_scene: current,
+                    };
+                    warnings.push(already_applied_warning(&op, "场景目标"));
+                    Rebased::Apply(op)
+                }
+                (Some(old), Some(current)) => {
+                    let merged = (|| {
+                        Some(yeban_model::SceneV3 {
+                            id: scene_id,
+                            name: three_way(&current.name, &old.name, &new_scene.name)?,
+                            tempo: three_way(&current.tempo, &old.tempo, &new_scene.tempo)?,
+                            color: three_way(&current.color, &old.color, &new_scene.color)?,
+                            slots: three_way(&current.slots, &old.slots, &new_scene.slots)?,
+                        })
+                    })();
+                    match merged {
+                        Some(merged) => {
+                            let op = Op::SetScene {
+                                scene_id,
+                                old_scene: Some(current.clone()),
+                                new_scene: merged.clone(),
+                            };
+                            if merged == current && new_scene != old {
+                                warnings.push(already_applied_warning(&op, "场景目标"));
+                            }
+                            Rebased::Apply(op)
+                        }
+                        None => Rebased::Conflict(Op::SetScene {
+                            scene_id,
+                            old_scene: Some(old),
+                            new_scene,
+                        }),
+                    }
+                }
+                (old_scene, _) => Rebased::Conflict(Op::SetScene {
+                    scene_id,
+                    old_scene,
+                    new_scene,
+                }),
+            }
+        }
+        Op::SetAutomationPoint {
+            target,
+            point_id,
+            old_point,
+            new_point,
+        } => {
+            let current = sim
+                .automation_lane(&target)
+                .and_then(|lane| lane.points.get(&point_id))
+                .cloned();
+            match (old_point, current) {
+                (None, None) => Rebased::Apply(Op::SetAutomationPoint {
+                    target,
+                    point_id,
+                    old_point: None,
+                    new_point,
+                }),
+                (None, Some(current)) if current == new_point => {
+                    let op = Op::SetAutomationPoint {
+                        target,
+                        point_id,
+                        old_point: Some(current),
+                        new_point: current,
+                    };
+                    warnings.push(already_applied_warning(&op, "自动化点目标"));
+                    Rebased::Apply(op)
+                }
+                (Some(old), Some(current)) => {
+                    let merged = (|| {
+                        Some(yeban_model::AutomationPoint {
+                            id: point_id,
+                            tick: three_way(&current.tick, &old.tick, &new_point.tick)?,
+                            value: three_way(&current.value, &old.value, &new_point.value)?,
+                            curve: three_way(&current.curve, &old.curve, &new_point.curve)?,
+                        })
+                    })();
+                    match merged {
+                        Some(merged) => Rebased::Apply(Op::SetAutomationPoint {
+                            target,
+                            point_id,
+                            old_point: Some(current),
+                            new_point: merged,
+                        }),
+                        None => Rebased::Conflict(Op::SetAutomationPoint {
+                            target,
+                            point_id,
+                            old_point: Some(old),
+                            new_point,
+                        }),
+                    }
+                }
+                (old_point, _) => Rebased::Conflict(Op::SetAutomationPoint {
+                    target,
+                    point_id,
+                    old_point,
+                    new_point,
+                }),
+            }
+        }
+        // ---- 删除类：按 id 刷新快照 / 已删则已达成 ----
+        Op::RemoveTrack {
+            track_id,
+            previous_track,
+            previous_index,
+            previous_routing_node,
+            previous_routing_edges,
+            previous_child_track_ids,
+        } => match sim.tracks.get(&track_id).cloned() {
+            None => {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveTrack {
+                        track_id,
+                        previous_track: previous_track.clone(),
+                        previous_index,
+                        previous_routing_node,
+                        previous_routing_edges: previous_routing_edges.clone(),
+                        previous_child_track_ids: previous_child_track_ids.clone(),
+                    },
+                    "删除音轨目标",
+                ));
+                Rebased::Drop
+            }
+            Some(current) => {
+                let index = sim
+                    .display_track_ids()
+                    .iter()
+                    .position(|id| *id == track_id);
+                let (routing_node, routing_edges) = sim.routing_removal_snapshot(&track_id);
+                let child_ids = sim.child_track_ids(&track_id);
+                let op = Op::RemoveTrack {
+                    track_id,
+                    previous_track: current.clone(),
+                    previous_index: index,
+                    previous_routing_node: routing_node,
+                    previous_routing_edges: routing_edges.clone(),
+                    previous_child_track_ids: child_ids.clone(),
+                };
+                if current != previous_track
+                    || routing_edges != previous_routing_edges
+                    || child_ids != previous_child_track_ids
+                {
+                    warnings.push(remove_target_changed_warning(&op, "音轨"));
+                }
+                Rebased::Apply(op)
+            }
+        },
+        Op::RemoveDevice {
+            track_id,
+            slot_index,
+            previous_device,
+        } => {
+            let found = sim.tracks.get(&track_id).and_then(|track| {
+                track
+                    .devices
+                    .iter()
+                    .position(|device| device.id == previous_device.id)
+                    .map(|slot| (slot, track.devices[slot].clone()))
+            });
+            match found {
+                None => {
+                    warnings.push(already_applied_warning(
+                        &Op::RemoveDevice {
+                            track_id,
+                            slot_index,
+                            previous_device,
+                        },
+                        "删除设备目标",
+                    ));
+                    Rebased::Drop
+                }
+                Some((slot, current)) => {
+                    let op = Op::RemoveDevice {
+                        track_id,
+                        slot_index: slot,
+                        previous_device: current.clone(),
+                    };
+                    if current != previous_device {
+                        warnings.push(remove_target_changed_warning(&op, "设备"));
+                    }
+                    Rebased::Apply(op)
+                }
+            }
+        }
+        Op::DisconnectRouting {
+            edge_id,
+            previous_edge,
+        } => match sim.routing_graph.edges.get(&edge_id).cloned() {
+            None => {
+                warnings.push(already_applied_warning(
+                    &Op::DisconnectRouting {
+                        edge_id,
+                        previous_edge,
+                    },
+                    "断开路由目标",
+                ));
+                Rebased::Drop
+            }
+            Some(current) => {
+                let op = Op::DisconnectRouting {
+                    edge_id,
+                    previous_edge: current,
+                };
+                if current != previous_edge {
+                    warnings.push(remove_target_changed_warning(&op, "路由边"));
+                }
+                Rebased::Apply(op)
+            }
+        },
+        Op::RemoveSection {
+            section_id,
+            previous_section,
+        } => match sim.sections.get(&section_id).cloned() {
+            None => {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveSection {
+                        section_id,
+                        previous_section,
+                    },
+                    "删除段落目标",
+                ));
+                Rebased::Drop
+            }
+            Some(current) => {
+                let op = Op::RemoveSection {
+                    section_id,
+                    previous_section: current.clone(),
+                };
+                if current != previous_section {
+                    warnings.push(remove_target_changed_warning(&op, "段落"));
+                }
+                Rebased::Apply(op)
+            }
+        },
+        Op::RemoveScene {
+            scene_id,
+            previous_scene,
+        } => match sim.scenes.get(&scene_id).cloned() {
+            None => {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveScene {
+                        scene_id,
+                        previous_scene,
+                    },
+                    "删除场景目标",
+                ));
+                Rebased::Drop
+            }
+            Some(current) => {
+                let op = Op::RemoveScene {
+                    scene_id,
+                    previous_scene: current.clone(),
+                };
+                if current != previous_scene {
+                    warnings.push(remove_target_changed_warning(&op, "场景"));
+                }
+                Rebased::Apply(op)
+            }
+        },
+        Op::RemoveClip {
+            clip_id,
+            previous_clip,
+        } => match sim.clip_pool.get(&clip_id).cloned() {
+            None => {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveClip {
+                        clip_id,
+                        previous_clip,
+                    },
+                    "删除片段目标",
+                ));
+                Rebased::Drop
+            }
+            Some(current) => {
+                let op = Op::RemoveClip {
+                    clip_id,
+                    previous_clip: current.clone(),
+                };
+                if current != previous_clip {
+                    warnings.push(remove_target_changed_warning(&op, "片段"));
+                }
+                Rebased::Apply(op)
+            }
+        },
+        Op::RemoveClipPlacement {
+            track_id,
+            placement_id,
+            previous_placement,
+        } => {
+            let current = sim
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(&placement_id))
+                .copied();
+            match current {
+                None => {
+                    warnings.push(already_applied_warning(
+                        &Op::RemoveClipPlacement {
+                            track_id,
+                            placement_id,
+                            previous_placement,
+                        },
+                        "移除摆放目标",
+                    ));
+                    Rebased::Drop
+                }
+                Some(current) => {
+                    let op = Op::RemoveClipPlacement {
+                        track_id,
+                        placement_id,
+                        previous_placement: current,
+                    };
+                    if current != previous_placement {
+                        warnings.push(remove_target_changed_warning(&op, "摆放"));
+                    }
+                    Rebased::Apply(op)
+                }
+            }
+        }
+        Op::RemoveAsset {
+            asset_hash,
+            previous_asset,
+        } => match sim.assets.get(&asset_hash).cloned() {
+            None => {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveAsset {
+                        asset_hash,
+                        previous_asset,
+                    },
+                    "删除资产目标",
+                ));
+                Rebased::Drop
+            }
+            Some(current) => {
+                let op = Op::RemoveAsset {
+                    asset_hash,
+                    previous_asset: current.clone(),
+                };
+                if current != previous_asset {
+                    warnings.push(remove_target_changed_warning(&op, "资产索引"));
+                }
+                Rebased::Apply(op)
+            }
+        },
+        Op::DeletePlaybackMarker { marker } => {
+            match sim.markers.iter().find(|m| m.id == marker.id).cloned() {
+                None => {
+                    warnings.push(already_applied_warning(
+                        &Op::DeletePlaybackMarker { marker },
+                        "删除标记目标",
+                    ));
+                    Rebased::Drop
+                }
+                Some(current) => {
+                    let op = Op::DeletePlaybackMarker {
+                        marker: current.clone(),
+                    };
+                    if current != marker {
+                        warnings.push(remove_target_changed_warning(&op, "播放标记"));
+                    }
+                    Rebased::Apply(op)
+                }
+            }
+        }
+        Op::RemoveModRoute {
+            route_id,
+            old_route,
+        } => match sim.mod_routes.iter().find(|r| r.id == route_id).cloned() {
+            None => {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveModRoute {
+                        route_id,
+                        old_route,
+                    },
+                    "删除调制路由目标",
+                ));
+                Rebased::Drop
+            }
+            Some(current) => {
+                let op = Op::RemoveModRoute {
+                    route_id,
+                    old_route: current.clone(),
+                };
+                if current != old_route {
+                    warnings.push(remove_target_changed_warning(&op, "调制路由"));
+                }
+                Rebased::Apply(op)
+            }
+        },
+        // 删除泳道/点：主线新内容后删除维持真冲突，仅已删算已达成。
+        Op::RemoveAutomationLane {
+            target,
+            previous_lane,
+        } => {
+            if sim.automation_lane(&target).is_none() {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveAutomationLane {
+                        target,
+                        previous_lane,
+                    },
+                    "删除泳道目标",
+                ));
+                Rebased::Drop
+            } else {
+                Rebased::Conflict(Op::RemoveAutomationLane {
+                    target,
+                    previous_lane,
+                })
+            }
+        }
+        Op::RemoveAutomationPoint {
+            target,
+            point_id,
+            previous_point,
+        } => {
+            let exists = sim
+                .automation_lane(&target)
+                .is_some_and(|lane| lane.points.contains_key(&point_id));
+            if exists {
+                Rebased::Conflict(Op::RemoveAutomationPoint {
+                    target,
+                    point_id,
+                    previous_point,
+                })
+            } else {
+                warnings.push(already_applied_warning(
+                    &Op::RemoveAutomationPoint {
+                        target,
+                        point_id,
+                        previous_point,
+                    },
+                    "删除自动化点目标",
+                ));
+                Rebased::Drop
+            }
+        }
+        Op::DeleteNote {
+            track_id,
+            clip_id,
+            note_id,
+            previous_note,
+        } => {
+            let current = sim.note(&clip_id, &note_id).ok().cloned();
+            match current {
+                None => {
+                    if let Some(pair) = pairs.get_mut(&(clip_id, note_id)) {
+                        // 配对音符已被主线删除：整对已达成，加回步一并丢弃。
+                        pair.merged = None;
+                        pair.conflict = false;
+                        pair.previous = previous_note.clone();
+                        pair.added = previous_note.clone();
+                    }
+                    warnings.push(already_applied_warning(
+                        &Op::DeleteNote {
+                            track_id,
+                            clip_id,
+                            note_id,
+                            previous_note,
+                        },
+                        "删除音符目标",
+                    ));
+                    Rebased::Drop
+                }
+                Some(current) => {
+                    if let Some(pair) = pairs.get_mut(&(clip_id, note_id)) {
+                        match merge_note(&current, &pair.previous, &pair.added) {
+                            Some(merged) => pair.merged = Some(merged),
+                            None => pair.conflict = true,
+                        }
+                        if pair.conflict {
+                            return Rebased::Conflict(Op::DeleteNote {
+                                track_id,
+                                clip_id,
+                                note_id,
+                                previous_note,
+                            });
+                        }
+                    }
+                    let op = Op::DeleteNote {
+                        track_id,
+                        clip_id,
+                        note_id,
+                        previous_note: current.clone(),
+                    };
+                    if current != previous_note && !pairs.contains_key(&(clip_id, note_id)) {
+                        warnings.push(remove_target_changed_warning(&op, "音符"));
+                    }
+                    Rebased::Apply(op)
+                }
+            }
+        }
+        Op::AddNote {
+            track_id,
+            clip_id,
+            note,
+        } => {
+            if let Some(pair) = pairs.get_mut(&(clip_id, note.id)) {
+                if pair.conflict {
+                    return Rebased::Conflict(Op::AddNote {
+                        track_id,
+                        clip_id,
+                        note,
+                    });
+                }
+                if let Some(merged) = pair.merged.take() {
+                    return Rebased::Apply(Op::AddNote {
+                        track_id,
+                        clip_id,
+                        note: merged,
+                    });
+                }
+                // 删除步已丢弃（音符已被主线删除）：加回步一并丢弃。
+                return Rebased::Drop;
+            }
+            match sim.note(&clip_id, &note.id) {
+                Ok(current) if *current == note => {
+                    warnings.push(already_applied_warning(
+                        &Op::AddNote {
+                            track_id,
+                            clip_id,
+                            note,
+                        },
+                        "新增音符目标",
+                    ));
+                    Rebased::Drop
+                }
+                _ => Rebased::Apply(Op::AddNote {
+                    track_id,
+                    clip_id,
+                    note,
+                }),
+            }
+        }
+        // ---- 插入类既有口径 + 已达成 ----
+        Op::InsertDevice {
+            track_id,
+            slot_index,
+            device,
+        } => {
+            let track = sim.tracks.get(&track_id);
+            let existing = track.and_then(|track| {
+                track
+                    .devices
+                    .iter()
+                    .find(|existing| existing.id == device.id)
+                    .cloned()
+            });
+            match existing {
+                Some(current) if current == device => {
+                    warnings.push(already_applied_warning(
+                        &Op::InsertDevice {
+                            track_id,
+                            slot_index,
+                            device,
+                        },
+                        "插入设备目标",
+                    ));
+                    Rebased::Drop
+                }
+                Some(_) => Rebased::Conflict(Op::InsertDevice {
+                    track_id,
+                    slot_index,
+                    device,
+                }),
+                None => {
+                    // 基线已移动：旧 slot 会挤开主线新设备，改为追加链尾并披露
+                    // （ISS-MY7QNZO0-6ECF04 既有口径）。
+                    let applied_slot = track.map_or(slot_index, |track| track.devices.len());
+                    if applied_slot != slot_index {
+                        warnings.push(serde_json::json!({
+                            "code": "proposalInsertDeviceAppended",
+                            "trackId": track_id.to_canonical_string(),
+                            "deviceId": device.id.to_canonical_string(),
+                            "deviceName": device.name,
+                            "proposalSlot": slot_index,
+                            "appliedSlot": applied_slot,
+                            "hint": "提案创建后主线设备链已变化：合并时该设备追加到当前链尾，不再按旧 slot 插入并挤开主线新增设备；若必须放在特定位置请撤销后按当前链重提提案",
+                        }));
+                    }
+                    Rebased::Apply(Op::InsertDevice {
+                        track_id,
+                        slot_index: applied_slot,
+                        device,
+                    })
+                }
+            }
+        }
+        Op::SetTrackPreset {
+            track_id,
+            old_preset,
+            mut new_preset,
+        } => {
+            // 基线移动后主线可能新绑 sampler：把当前绑定补进 previous 快照，
+            // preset_bypass 才不会静默清掉它（ISS-MY7TDE22-3FE98A 既有口径）。
+            if let Some(track) = sim.tracks.get(&track_id)
+                && let Some(state) = new_preset.as_mut()
+                && let Some(previous) = state.previous.as_mut()
+                && previous.sampler != track.sampler
+            {
+                let old_sampler = previous.sampler.clone();
+                previous.sampler = track.sampler.clone();
+                warnings.push(serde_json::json!({
+                    "code": "presetSnapshotSamplerUpdated",
+                    "trackId": track_id.to_canonical_string(),
+                    "oldSnapshotSampler": old_sampler,
+                    "mergeTimeSampler": track.sampler,
+                    "hint": "提案创建后主线变更了该轨 sampler 绑定：合并已把当前绑定补进 previous 快照，preset_bypass 会保留/恢复它而不会静默清掉",
+                }));
+            }
+            // 同值达成：现值已等于新预制状态。
+            let mut old_preset = old_preset;
+            if let Some(track) = sim.tracks.get(&track_id) {
+                let current = track.preset.as_deref().cloned();
+                if achieved(&current, &mut old_preset, &new_preset) {
+                    let op = Op::SetTrackPreset {
+                        track_id,
+                        old_preset: old_preset.clone(),
+                        new_preset: new_preset.clone(),
+                    };
+                    warnings.push(already_applied_warning(&op, "预制目标"));
+                }
+            }
+            Rebased::Apply(Op::SetTrackPreset {
+                track_id,
+                old_preset,
+                new_preset,
+            })
+        }
+        // ---- 单字段已达成改写 ----
+        Op::SetTempo {
+            mut old_bpm,
+            new_bpm,
+        } => {
+            if achieved(&sim.bpm, &mut old_bpm, &new_bpm) {
+                warnings.push(already_applied_warning(
+                    &Op::SetTempo { old_bpm, new_bpm },
+                    "速度目标",
+                ));
+            }
+            Rebased::Apply(Op::SetTempo { old_bpm, new_bpm })
+        }
+        Op::SetTempoPoint {
+            tick,
+            mut old_bpm,
+            new_bpm,
+        } => {
+            let current = sim.tempo_map.get(&tick).copied();
+            if achieved(&current, &mut old_bpm, &new_bpm) {
+                warnings.push(already_applied_warning(
+                    &Op::SetTempoPoint {
+                        tick,
+                        old_bpm,
+                        new_bpm,
+                    },
+                    "速度点目标",
+                ));
+            }
+            Rebased::Apply(Op::SetTempoPoint {
+                tick,
+                old_bpm,
+                new_bpm,
+            })
+        }
+        Op::SetClipName {
+            clip_id,
+            mut old_name,
+            new_name,
+        } => {
+            if let Some(clip) = sim.clip_pool.get(&clip_id)
+                && achieved(&clip.name, &mut old_name, &new_name)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetClipName {
+                        clip_id,
+                        old_name: old_name.clone(),
+                        new_name: new_name.clone(),
+                    },
+                    "片段名目标",
+                ));
+            }
+            Rebased::Apply(Op::SetClipName {
+                clip_id,
+                old_name,
+                new_name,
+            })
+        }
+        Op::SetTrackName {
+            track_id,
+            mut old_name,
+            new_name,
+        } => {
+            if let Some(track) = sim.tracks.get(&track_id)
+                && achieved(&track.name, &mut old_name, &new_name)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetTrackName {
+                        track_id,
+                        old_name: old_name.clone(),
+                        new_name: new_name.clone(),
+                    },
+                    "音轨名目标",
+                ));
+            }
+            Rebased::Apply(Op::SetTrackName {
+                track_id,
+                old_name,
+                new_name,
+            })
+        }
+        Op::SetTrackMute {
+            track_id,
+            mut old_mute,
+            new_mute,
+        } => {
+            if let Some(track) = sim.tracks.get(&track_id)
+                && achieved(&track.mute, &mut old_mute, &new_mute)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetTrackMute {
+                        track_id,
+                        old_mute,
+                        new_mute,
+                    },
+                    "音轨静音目标",
+                ));
+            }
+            Rebased::Apply(Op::SetTrackMute {
+                track_id,
+                old_mute,
+                new_mute,
+            })
+        }
+        Op::SetTrackSolo {
+            track_id,
+            mut old_solo,
+            new_solo,
+        } => {
+            if let Some(track) = sim.tracks.get(&track_id)
+                && achieved(&track.solo, &mut old_solo, &new_solo)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetTrackSolo {
+                        track_id,
+                        old_solo,
+                        new_solo,
+                    },
+                    "音轨独奏目标",
+                ));
+            }
+            Rebased::Apply(Op::SetTrackSolo {
+                track_id,
+                old_solo,
+                new_solo,
+            })
+        }
+        Op::SetTrackColor {
+            track_id,
+            mut old_color,
+            new_color,
+        } => {
+            if let Some(track) = sim.tracks.get(&track_id)
+                && achieved(&track.color, &mut old_color, &new_color)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetTrackColor {
+                        track_id,
+                        old_color: old_color.clone(),
+                        new_color: new_color.clone(),
+                    },
+                    "音轨色标目标",
+                ));
+            }
+            Rebased::Apply(Op::SetTrackColor {
+                track_id,
+                old_color,
+                new_color,
+            })
+        }
+        Op::SetClipPlacementDuration {
+            track_id,
+            placement_id,
+            mut old_duration_ticks,
+            new_duration_ticks,
+        } => {
+            let current = sim
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(&placement_id))
+                .map(|placement| placement.duration_ticks);
+            if let Some(current) = current
+                && achieved(&current, &mut old_duration_ticks, &new_duration_ticks)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetClipPlacementDuration {
+                        track_id,
+                        placement_id,
+                        old_duration_ticks,
+                        new_duration_ticks,
+                    },
+                    "摆放时长目标",
+                ));
+            }
+            Rebased::Apply(Op::SetClipPlacementDuration {
+                track_id,
+                placement_id,
+                old_duration_ticks,
+                new_duration_ticks,
+            })
+        }
+        Op::SetClipPlacementMuted {
+            track_id,
+            placement_id,
+            mut old_muted,
+            new_muted,
+        } => {
+            let current = sim
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(&placement_id))
+                .map(|placement| placement.muted);
+            if let Some(current) = current
+                && achieved(&current, &mut old_muted, &new_muted)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetClipPlacementMuted {
+                        track_id,
+                        placement_id,
+                        old_muted,
+                        new_muted,
+                    },
+                    "摆放静音目标",
+                ));
+            }
+            Rebased::Apply(Op::SetClipPlacementMuted {
+                track_id,
+                placement_id,
+                old_muted,
+                new_muted,
+            })
+        }
+        Op::SetClipPlacementSolo {
+            track_id,
+            placement_id,
+            mut old_solo,
+            new_solo,
+        } => {
+            let current = sim
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(&placement_id))
+                .map(|placement| placement.solo);
+            if let Some(current) = current
+                && achieved(&current, &mut old_solo, &new_solo)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetClipPlacementSolo {
+                        track_id,
+                        placement_id,
+                        old_solo,
+                        new_solo,
+                    },
+                    "摆放独奏目标",
+                ));
+            }
+            Rebased::Apply(Op::SetClipPlacementSolo {
+                track_id,
+                placement_id,
+                old_solo,
+                new_solo,
+            })
+        }
+        Op::MoveNote {
+            track_id,
+            clip_id,
+            note_id,
+            mut delta_tick,
+            mut delta_pitch,
+            mut from_start_tick,
+            mut from_pitch,
+        } => {
+            // 分量三方：无意图分量刷新锚点；已达成位移分量归零；
+            // 主线改到第三位置的分量维持冲突。
+            if let Ok(current) = sim.note(&clip_id, &note_id) {
+                let mut conflict = false;
+                let mut achieved_any = false;
+                if let Some(from) = from_start_tick {
+                    let target = i128::from(from) + i128::from(delta_tick);
+                    if delta_tick == 0 {
+                        from_start_tick = Some(current.start_tick);
+                    } else if i128::from(current.start_tick) == target {
+                        delta_tick = 0;
+                        from_start_tick = Some(current.start_tick);
+                        achieved_any = true;
+                    } else if current.start_tick != from {
+                        conflict = true;
+                    }
+                }
+                if let Some(from) = from_pitch {
+                    let target = i16::from(from) + i16::from(delta_pitch);
+                    if delta_pitch == 0 {
+                        from_pitch = Some(current.pitch);
+                    } else if i16::from(current.pitch) == target {
+                        delta_pitch = 0;
+                        from_pitch = Some(current.pitch);
+                        achieved_any = true;
+                    } else if current.pitch != from {
+                        conflict = true;
+                    }
+                }
+                let op = Op::MoveNote {
+                    track_id,
+                    clip_id,
+                    note_id,
+                    delta_tick,
+                    delta_pitch,
+                    from_start_tick,
+                    from_pitch,
+                };
+                if conflict {
+                    return Rebased::Conflict(op);
+                }
+                if achieved_any && delta_tick == 0 && delta_pitch == 0 {
+                    warnings.push(already_applied_warning(&op, "音符位移目标"));
+                }
+                return Rebased::Apply(op);
+            }
+            Rebased::Apply(Op::MoveNote {
+                track_id,
+                clip_id,
+                note_id,
+                delta_tick,
+                delta_pitch,
+                from_start_tick,
+                from_pitch,
+            })
+        }
+        Op::ModifyNoteVelocity {
+            track_id,
+            clip_id,
+            note_id,
+            mut old_vel,
+            new_vel,
+        } => {
+            if let Ok(current) = sim.note(&clip_id, &note_id)
+                && achieved(&current.velocity, &mut old_vel, &new_vel)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::ModifyNoteVelocity {
+                        track_id,
+                        clip_id,
+                        note_id,
+                        old_vel,
+                        new_vel,
+                    },
+                    "音符力度目标",
+                ));
+            }
+            Rebased::Apply(Op::ModifyNoteVelocity {
+                track_id,
+                clip_id,
+                note_id,
+                old_vel,
+                new_vel,
+            })
+        }
+        Op::SetNoteTiming {
+            track_id,
+            clip_id,
+            note_id,
+            old_start_tick,
+            old_duration_ticks,
+            new_start_tick,
+            new_duration_ticks,
+        } => {
+            if let Ok(current) = sim.note(&clip_id, &note_id) {
+                let merged = (
+                    three_way(&current.start_tick, &old_start_tick, &new_start_tick),
+                    three_way(
+                        &current.duration_ticks,
+                        &old_duration_ticks,
+                        &new_duration_ticks,
+                    ),
+                );
+                if let (Some(start), Some(duration)) = merged {
+                    let op = Op::SetNoteTiming {
+                        track_id,
+                        clip_id,
+                        note_id,
+                        old_start_tick: current.start_tick,
+                        old_duration_ticks: current.duration_ticks,
+                        new_start_tick: start,
+                        new_duration_ticks: duration,
+                    };
+                    if start == current.start_tick
+                        && duration == current.duration_ticks
+                        && (new_start_tick != old_start_tick
+                            || new_duration_ticks != old_duration_ticks)
+                    {
+                        warnings.push(already_applied_warning(&op, "音符时序目标"));
+                    }
+                    return Rebased::Apply(op);
+                }
+                return Rebased::Conflict(Op::SetNoteTiming {
+                    track_id,
+                    clip_id,
+                    note_id,
+                    old_start_tick,
+                    old_duration_ticks,
+                    new_start_tick,
+                    new_duration_ticks,
+                });
+            }
+            Rebased::Apply(Op::SetNoteTiming {
+                track_id,
+                clip_id,
+                note_id,
+                old_start_tick,
+                old_duration_ticks,
+                new_start_tick,
+                new_duration_ticks,
+            })
+        }
+        Op::SetRoutingGain {
+            edge_id,
+            mut old_gain_db,
+            new_gain_db,
+        } => {
+            if let Some(edge) = sim.routing_graph.edges.get(&edge_id)
+                && achieved(&edge.gain_db, &mut old_gain_db, &new_gain_db)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetRoutingGain {
+                        edge_id,
+                        old_gain_db,
+                        new_gain_db,
+                    },
+                    "路由增益目标",
+                ));
+            }
+            Rebased::Apply(Op::SetRoutingGain {
+                edge_id,
+                old_gain_db,
+                new_gain_db,
+            })
+        }
+        Op::SetDeviceName {
+            track_id,
+            device_id,
+            mut old_name,
+            new_name,
+        } => {
+            let current = sim.tracks.get(&track_id).and_then(|track| {
+                track
+                    .devices
+                    .iter()
+                    .find(|device| device.id == device_id)
+                    .map(|device| device.name.clone())
+            });
+            if let Some(current) = current
+                && achieved(&current, &mut old_name, &new_name)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetDeviceName {
+                        track_id,
+                        device_id,
+                        old_name: old_name.clone(),
+                        new_name: new_name.clone(),
+                    },
+                    "设备名目标",
+                ));
+            }
+            Rebased::Apply(Op::SetDeviceName {
+                track_id,
+                device_id,
+                old_name,
+                new_name,
+            })
+        }
+        Op::SetDeviceBypassed {
+            track_id,
+            device_id,
+            mut old_bypassed,
+            new_bypassed,
+        } => {
+            let current = sim.tracks.get(&track_id).and_then(|track| {
+                track
+                    .devices
+                    .iter()
+                    .find(|device| device.id == device_id)
+                    .map(|device| device.bypassed)
+            });
+            if let Some(current) = current
+                && achieved(&current, &mut old_bypassed, &new_bypassed)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetDeviceBypassed {
+                        track_id,
+                        device_id,
+                        old_bypassed,
+                        new_bypassed,
+                    },
+                    "设备旁通目标",
+                ));
+            }
+            Rebased::Apply(Op::SetDeviceBypassed {
+                track_id,
+                device_id,
+                old_bypassed,
+                new_bypassed,
+            })
+        }
+        Op::SetClipGain {
+            clip_id,
+            mut old_gain_db,
+            new_gain_db,
+        } => {
+            let current = sim
+                .clip_pool
+                .get(&clip_id)
+                .and_then(|clip| match &clip.content {
+                    ClipContent::Audio { gain_db, .. } => Some(*gain_db),
+                    _ => None,
+                });
+            if let Some(current) = current
+                && achieved(&current, &mut old_gain_db, &new_gain_db)
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetClipGain {
+                        clip_id,
+                        old_gain_db,
+                        new_gain_db,
+                    },
+                    "片段增益目标",
+                ));
+            }
+            Rebased::Apply(Op::SetClipGain {
+                clip_id,
+                old_gain_db,
+                new_gain_db,
+            })
+        }
+        Op::SetTimeSignature {
+            mut old_time_signature,
+            new_time_signature,
+        } => {
+            if achieved(
+                &sim.time_signature,
+                &mut old_time_signature,
+                &new_time_signature,
+            ) {
+                warnings.push(already_applied_warning(
+                    &Op::SetTimeSignature {
+                        old_time_signature,
+                        new_time_signature,
+                    },
+                    "拍号目标",
+                ));
+            }
+            Rebased::Apply(Op::SetTimeSignature {
+                old_time_signature,
+                new_time_signature,
+            })
+        }
+        Op::SetKeySignature {
+            mut old_key_signature,
+            new_key_signature,
+        } => {
+            if achieved(
+                &sim.key_signature,
+                &mut old_key_signature,
+                &new_key_signature,
+            ) {
+                warnings.push(already_applied_warning(
+                    &Op::SetKeySignature {
+                        old_key_signature,
+                        new_key_signature,
+                    },
+                    "调号目标",
+                ));
+            }
+            Rebased::Apply(Op::SetKeySignature {
+                old_key_signature,
+                new_key_signature,
+            })
+        }
+        other => Rebased::Apply(other),
+    }
+}
+
+/// rebase 后旧值 == 新值的 op（目标已被主线达成）：施加与否无区别，
+/// 丢弃以免污染合并提交的撤销游标推导。
+fn is_noop(op: &Op) -> bool {
+    match op {
+        Op::SetTempo { old_bpm, new_bpm } => old_bpm == new_bpm,
+        Op::SetTempoPoint {
+            old_bpm, new_bpm, ..
+        } => old_bpm == new_bpm,
+        Op::SetClipName {
+            old_name, new_name, ..
+        }
+        | Op::SetTrackName {
+            old_name, new_name, ..
+        }
+        | Op::SetDeviceName {
+            old_name, new_name, ..
+        } => old_name == new_name,
+        Op::SetTrackMute {
+            old_mute, new_mute, ..
+        } => old_mute == new_mute,
+        Op::SetTrackSolo {
+            old_solo, new_solo, ..
+        }
+        | Op::SetClipPlacementSolo {
+            old_solo, new_solo, ..
+        } => old_solo == new_solo,
+        Op::SetTrackColor {
+            old_color,
+            new_color,
+            ..
+        } => old_color == new_color,
+        Op::SetClipPlacementDuration {
+            old_duration_ticks,
+            new_duration_ticks,
+            ..
+        } => old_duration_ticks == new_duration_ticks,
+        Op::SetClipPlacementMuted {
+            old_muted,
+            new_muted,
+            ..
+        } => old_muted == new_muted,
+        Op::MoveNote {
+            delta_tick,
+            delta_pitch,
+            ..
+        } => *delta_tick == 0 && *delta_pitch == 0,
+        Op::ModifyNoteVelocity {
+            old_vel, new_vel, ..
+        } => old_vel == new_vel,
+        Op::SetNoteTiming {
+            old_start_tick,
+            old_duration_ticks,
+            new_start_tick,
+            new_duration_ticks,
+            ..
+        } => old_start_tick == new_start_tick && old_duration_ticks == new_duration_ticks,
+        Op::SetRoutingGain {
+            old_gain_db,
+            new_gain_db,
+            ..
+        } => old_gain_db == new_gain_db,
+        Op::SetDeviceBypassed {
+            old_bypassed,
+            new_bypassed,
+            ..
+        } => old_bypassed == new_bypassed,
+        Op::SetClipGain {
+            old_gain_db,
+            new_gain_db,
+            ..
+        } => old_gain_db == new_gain_db,
+        Op::SetTimeSignature {
+            old_time_signature,
+            new_time_signature,
+        } => old_time_signature == new_time_signature,
+        Op::SetKeySignature {
+            old_key_signature,
+            new_key_signature,
+        } => old_key_signature == new_key_signature,
+        Op::SetTransportConfig {
+            old_config,
+            new_config,
+        } => old_config == new_config,
+        Op::SetAudioConfig {
+            old_config,
+            new_config,
+        } => old_config == new_config,
+        Op::SetAutomationLane {
+            old_lane, new_lane, ..
+        } => old_lane.as_ref() == Some(new_lane),
+        Op::SetSection {
+            old_section,
+            new_section,
+            ..
+        } => old_section.as_ref() == Some(new_section),
+        Op::SetScene {
+            old_scene,
+            new_scene,
+            ..
+        } => old_scene.as_ref() == Some(new_scene),
+        Op::SetAutomationPoint {
+            old_point,
+            new_point,
+            ..
+        } => old_point.as_ref() == Some(new_point),
+        Op::SetTrackPreset {
+            old_preset,
+            new_preset,
+            ..
+        } => old_preset == new_preset,
+        _ => false,
+    }
+}

@@ -1234,6 +1234,7 @@ fn plan_succeeded_job(
         ),
         ops,
         base_commit,
+        base_undone: domain.undo_display().undone,
         base_digest,
     };
     Ok(Plan::OtcpDeliver {

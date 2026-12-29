@@ -44,6 +44,9 @@ pub struct ProposalDraft {
     pub ops: Vec<Op>,
     /// 提案基于的主分支头提交。
     pub base_commit: EntityId,
+    /// 提案创建时的撤销游标步数（与 `base_commit` 一起标识基线状态：
+    /// undo/redo 不移动分支头、只移动游标，基线是否移动必须两者一起判）。
+    pub base_undone: usize,
     /// 提案基于的工程内容摘要（合并时的冲突判定依据）。
     pub base_digest: String,
 }
@@ -65,6 +68,8 @@ pub struct Proposal {
     pub status: ProposalStatus,
     /// 基于的主分支头。
     pub base_commit: EntityId,
+    /// 创建时的撤销游标步数（与 `base_commit` 一起标识基线状态）。
+    pub base_undone: usize,
     /// 提案分支上的提交（其父提交 **=** `base_commit`，见 `CommitGraph::create_branch`）。
     pub head_commit: EntityId,
     /// 主分支上的合并提交（未合并时为 `None`）。
@@ -401,6 +406,9 @@ struct PersistedProposal {
     status: String,
     /// 基于的主分支头。
     base_commit: EntityId,
+    /// 创建时的撤销游标步数（旧段无此键时读作 0）。
+    #[serde(default)]
+    base_undone: usize,
     /// 提案分支上的提交。
     head_commit: EntityId,
     /// 捕获的操作日志（与内存记录同一份 `StampedOp` 序列化口径）。
@@ -433,6 +441,7 @@ pub fn proposals_segment(
             description: record.description.clone(),
             status: record.status.as_str().to_owned(),
             base_commit: record.base_commit,
+            base_undone: record.base_undone,
             head_commit: record.head_commit,
             ops: record.ops.clone(),
             created_at: record.created_at,
@@ -521,6 +530,7 @@ pub fn restore_proposals(
             description: record.description,
             status: ProposalStatus::Open,
             base_commit: record.base_commit,
+            base_undone: record.base_undone,
             head_commit: record.head_commit,
             merge_commit: None,
             ops: record.ops,

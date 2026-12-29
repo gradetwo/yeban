@@ -31,6 +31,7 @@ pub mod phase_align_auto;
 pub mod preset;
 pub mod project_create;
 pub mod proposal;
+mod proposal_rebase;
 pub mod record_wav;
 pub mod render;
 pub mod render_clip_math;
@@ -2873,114 +2874,51 @@ fn require_active(domain: &Domain) -> Result<&YebanProjectV1, Fault> {
     domain.active_project().ok_or_else(no_active_project)
 }
 
-/// 提案的 `Op::Batch`（合并与预览共用同一份构造）。
-fn merge_batch(proposal: &Proposal, description: &str) -> Op {
-    Op::Batch {
-        ops: proposal
-            .ops
-            .iter()
-            .map(|stamped| stamped.op.clone())
-            .collect(),
-        description: description.to_owned(),
-    }
+/// 提案基线是否已移动（合并 / 预览 / 列表 / 试听共用同一定义）：
+/// 分支头变化，或撤销游标步数偏离创建时记录。undo/redo 只移动游标
+/// 不移动分支头，只看头会漏报；只看 `undone > 0` 又会在提案本就
+/// 建在撤销态、或保存重开后误报（ISS-MY7O052D-DB6B57）。
+fn proposal_base_moved(domain: &Domain, record: &Proposal) -> bool {
+    domain.active_head() != Some(record.base_commit)
+        || domain.undo_display().undone != record.base_undone
 }
 
-/// 把提案 op 重放到**当前**主线基线（`base_moved` 时）：
-/// - `InsertDevice` 的旧 slot 会按提案当时链长回放并挤到主线新设备前面
-///   （ISS-MY7QNZO0-6ECF04）；基线已移动时改为按当前链长追加到链尾并披露。
-/// - `SetTrackPreset` 的 `previous` 快照是提案时的状态；基线移动后主线可能新绑了
-///   sampler，快照若仍记 `None`，之后 `preset_bypass` 会把该绑定静默清掉
-///   （ISS-MY7TDE22-3FE98A）。合并时把当前 sampler 补进快照，保证旁通可恢复。
-fn rebase_merge_ops(
-    current: &YebanProjectV1,
-    snapshot: &Proposal,
+/// 提案真冲突的故障：自带终态引导。原样重放 merge/audition 只会再次
+/// 冲突，nextStep 必须指向查状态 + 拒绝重提，绝不回指同一提案重试
+/// （T-FIX-2020273 的 nextStep 重放成环）。
+fn proposal_conflict_fault(
+    proposal_id: EntityId,
     base_moved: bool,
-) -> (Vec<Op>, Vec<Value>) {
-    let raw: Vec<Op> = snapshot
-        .ops
-        .iter()
-        .map(|stamped| stamped.op.clone())
-        .collect();
-    if !base_moved {
-        return (raw, Vec::new());
-    }
-    let mut lengths: BTreeMap<EntityId, usize> = current
-        .tracks
-        .iter()
-        .map(|(id, track)| (*id, track.devices.len()))
-        .collect();
-    let mut warnings = Vec::new();
-    let mut out = Vec::with_capacity(raw.len());
-    for mut op in raw {
-        match &mut op {
-            Op::InsertDevice {
-                track_id,
-                slot_index,
-                device,
-            } => {
-                let len = lengths.entry(*track_id).or_insert(0);
-                let proposed_slot = *slot_index;
-                *slot_index = *len;
-                *len = len.saturating_add(1);
-                if proposed_slot != *slot_index {
-                    warnings.push(serde_json::json!({
-                        "code": "proposalInsertDeviceAppended",
-                        "trackId": track_id.to_canonical_string(),
-                        "deviceId": device.id.to_canonical_string(),
-                        "deviceName": device.name,
-                        "proposalSlot": proposed_slot,
-                        "appliedSlot": *slot_index,
-                        "hint": "提案创建后主线设备链已变化：合并时该设备追加到当前链尾，不再按旧 slot 插入并挤开主线新增设备；若必须放在特定位置请撤销后按当前链重提提案",
-                    }));
-                }
-            }
-            Op::RemoveDevice { track_id, .. } => {
-                if let Some(len) = lengths.get_mut(track_id) {
-                    *len = len.saturating_sub(1);
-                }
-            }
-            Op::SetTrackPreset {
-                track_id,
-                new_preset: Some(state),
-                ..
-            } => {
-                if let Some(track) = current.tracks.get(track_id)
-                    && let Some(previous) = state.previous.as_mut()
-                    && previous.sampler != track.sampler
-                {
-                    let old_sampler = previous.sampler.clone();
-                    previous.sampler = track.sampler.clone();
-                    warnings.push(serde_json::json!({
-                        "code": "presetSnapshotSamplerUpdated",
-                        "trackId": track_id.to_canonical_string(),
-                        "oldSnapshotSampler": old_sampler,
-                        "mergeTimeSampler": track.sampler,
-                        "hint": "提案创建后主线变更了该轨 sampler 绑定：合并已把当前绑定补进 previous 快照，preset_bypass 会保留/恢复它而不会静默清掉",
-                    }));
-                }
-            }
-            _ => {}
-        }
-        out.push(op);
-    }
-    (out, warnings)
+    failure: &yeban_model::ModelError,
+) -> Fault {
+    fault_json!(
+        conflict,
+        format!("提案无法合并到当前工程: {failure}"),
+        "proposalId": proposal_id.to_canonical_string(),
+        "baseCommitMoved": base_moved,
+        "model": format!("{failure:?}"),
+        "reason": "proposalConflict",
+        "hint": "主线已把提案目标改到与提案不同的值（真冲突）：原样重放 merge/audition 只会再次冲突。先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案并按当前工程状态重新提案；或先撤销造成冲突的主线编辑后重试合并",
+        "nextStep": {
+            "tool": "yeban_list_proposals",
+            "arguments": {},
+            "action": "核对该提案的 conflict/baseCommitMoved；确认真冲突后 reject 该提案并按当前状态重新提案，不要原样重试 merge",
+        },
+    )
 }
 
 /// 合并的**差异预览**本体（克隆体上跑 `Op::apply`，⛔ 不碰真实状态）。
 fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanProjectV1>, Fault> {
     let current = domain.active_project().ok_or_else(no_active_project)?;
-    let base_moved =
-        domain.undo_display().undone > 0 || domain.active_head() != Some(snapshot.base_commit);
-    let (ops, _) = rebase_merge_ops(current, snapshot, base_moved);
+    let base_moved = proposal_base_moved(domain, snapshot);
+    let (ops, _) = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
     let mut simulated = current.clone();
     Op::Batch {
         ops,
         description: "dryRun".to_owned(),
     }
     .apply(&mut simulated)
-    .map_err(|failure| {
-        fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "model": format!("{failure:?}"))
-    })?;
+    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure))?;
     Ok(Some(simulated))
 }
 
@@ -4409,6 +4347,7 @@ fn propose_draft_impl(
             description,
             ops,
             base_commit,
+            base_undone: domain.undo_display().undone,
             base_digest,
         }),
         include_ops: include_ops(call),
@@ -7808,9 +7747,9 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("identicalToMain".to_owned(), Value::from(identical_to_main));
     data.insert("proposal".to_owned(), summary);
     if let Some(current_project) = domain.active_project().cloned() {
-        let base_moved =
-            domain.undo_display().undone > 0 || domain.active_head() != Some(record.base_commit);
-        let (ops, mut proposal_ws) = rebase_merge_ops(&current_project, record, base_moved);
+        let base_moved = proposal_base_moved(domain, record);
+        let (ops, mut proposal_ws) =
+            proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
         proposal_ws.extend(proposal_warnings(
             &current_project,
             &after,
@@ -7938,18 +7877,23 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .filter(|record| wanted.is_none_or(|kind| record.kind == kind))
         .collect();
     let current_project = domain.active_project().cloned();
-    let current_head = domain.active_head();
     let proposals: Vec<Value> = open
         .iter()
         .enumerate()
         .map(|(index, record)| {
             let mut entry = record.summary();
-            let base_commit_moved = current_head != Some(record.base_commit);
+            let base_commit_moved = proposal_base_moved(domain, record);
+            // 与 merge 同口径：先三方 rebase 再探针，正交/已达成不算冲突。
             let conflict = current_project.as_ref().is_some_and(|project| {
+                let (ops, _) =
+                    proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
                 let mut probe = project.clone();
-                merge_batch(record, "conflict check")
-                    .apply(&mut probe)
-                    .is_err()
+                Op::Batch {
+                    ops,
+                    description: "conflict check".to_owned(),
+                }
+                .apply(&mut probe)
+                .is_err()
             });
             if let Value::Object(fields) = &mut entry {
                 fields.insert("index".to_owned(), Value::from(index as u64 + 1));
@@ -11336,6 +11280,7 @@ pub(crate) fn apply_propose(
         description: draft.description.clone(),
         status: ProposalStatus::Open,
         base_commit: draft.base_commit,
+        base_undone: draft.base_undone,
         head_commit,
         merge_commit: None,
         ops: stamped,
@@ -13183,24 +13128,27 @@ fn apply_merge(
     let now_ms = domain.now_ms();
     // 撤销/重做把游标移离分支头时，活跃分支 head 仍是旧值；基线同样已经
     // 不在提案创建时的提交上（否则会在 undo 后的状态上静默 fork）。
-    let base_moved =
-        domain.undo_display().undone > 0 || domain.active_head() != Some(snapshot.base_commit);
+    let base_moved = proposal_base_moved(domain, snapshot);
     let current_project = domain
         .active_project()
         .cloned()
         .ok_or_else(no_active_project)?;
-    let (ops, mut merge_warnings) = rebase_merge_ops(&current_project, snapshot, base_moved);
+    let (ops, mut merge_warnings) =
+        proposal_rebase::rebase_merge_ops(&current_project, snapshot, base_moved);
+    if domain.graph().commit(&snapshot.head_commit).is_err() {
+        merge_warnings.push(serde_json::json!({
+            "code": "proposalHeadCommitMissing",
+            "proposalId": proposal_id.to_canonical_string(),
+            "hint": "提案分支头提交不在当前提交图谱中（旧存档/裁剪）：合并提交不带该第二父，提案内容仍按 op 施加",
+        }));
+    }
     let mut probe = current_project.clone();
     Op::Batch {
         ops: ops.clone(),
         description: commit_message.to_owned(),
     }
     .apply(&mut probe)
-    .map_err(|failure| {
-        fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "proposalId": proposal_id.to_canonical_string(),
-                "baseCommitMoved": base_moved,
-                "model": format!("{failure:?}"),)
-    })?;
+    .map_err(|failure| proposal_conflict_fault(proposal_id, base_moved, &failure))?;
     probe
         .validate()
         .map_err(|failure| error::from_model("合并结果校验", &failure))?;
@@ -13232,7 +13180,7 @@ fn apply_merge(
                     agent_name: AGENT_NAME.to_owned(),
                 },
                 message: commit_message.to_owned(),
-                ops,
+                ops: ops.clone(),
             },
             &[snapshot.head_commit],
         )
@@ -13278,7 +13226,7 @@ fn apply_merge(
     Ok(ToolResponse::success(serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
-        "appliedOps": snapshot.ops.len(),
+        "appliedOps": ops.len(),
         "baseCommitMoved": base_moved,
         "persisted": persisted,
         "nextStep": next_step,
@@ -13579,6 +13527,7 @@ mod tests {
             description: "test".to_owned(),
             status: ProposalStatus::Open,
             base_commit: master_id,
+            base_undone: 0,
             head_commit: master_id,
             merge_commit: None,
             ops: vec![
@@ -13591,7 +13540,11 @@ mod tests {
                     Op::InsertDevice {
                         track_id: lead_id,
                         slot_index: 0,
-                        device: base.tracks[&lead_id].devices[0].clone(),
+                        // 新设备身份：克隆既有设备会被 rebase 判为已达成丢弃。
+                        device: yeban_model::DeviceDefinition {
+                            id: EntityId::new(),
+                            ..base.tracks[&lead_id].devices[0].clone()
+                        },
                     },
                 ),
                 StampedOp::new(
@@ -13615,7 +13568,7 @@ mod tests {
             resolved_at: None,
             resolution: None,
         };
-        let (ops, rebase_warnings) = rebase_merge_ops(&base, &snapshot, true);
+        let (ops, rebase_warnings) = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
         match &ops[0] {
             Op::InsertDevice { slot_index, .. } => {
                 assert_eq!(*slot_index, base.tracks[&lead_id].devices.len());
