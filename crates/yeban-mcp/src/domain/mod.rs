@@ -58,8 +58,9 @@ use serde_json::{Map, Value};
 use yeban_model::container::ContainerLimits;
 use yeban_model::preset::Preset;
 use yeban_model::{
-    AssetHash, ClipContent, CommitDraft, CommitGraph, DeviceDefinition, DeviceKind, EntityId,
-    MacroMapping, Op, OpOrigin, SessionRuntimeState, StampedOp, TrackV3, YebanProjectV1,
+    AssetHash, AutomationTarget, ClipContent, CommitDraft, CommitGraph, DeviceDefinition,
+    DeviceKind, EntityId, MacroMapping, Op, OpOrigin, SessionRuntimeState, StampedOp, TrackV3,
+    YebanProjectV1,
 };
 
 use yeban_plugin_host::{AraClip, AraClipKind, AraPlacement, AraSession, Host, HostError, PcmData};
@@ -2880,15 +2881,102 @@ fn merge_batch(proposal: &Proposal, description: &str) -> Op {
     }
 }
 
+/// 把提案 op 重放到**当前**主线基线（`base_moved` 时）：
+/// - `InsertDevice` 的旧 slot 会按提案当时链长回放并挤到主线新设备前面
+///   （ISS-MY7QNZO0-6ECF04）；基线已移动时改为按当前链长追加到链尾并披露。
+/// - `SetTrackPreset` 的 `previous` 快照是提案时的状态；基线移动后主线可能新绑了
+///   sampler，快照若仍记 `None`，之后 `preset_bypass` 会把该绑定静默清掉
+///   （ISS-MY7TDE22-3FE98A）。合并时把当前 sampler 补进快照，保证旁通可恢复。
+fn rebase_merge_ops(
+    current: &YebanProjectV1,
+    snapshot: &Proposal,
+    base_moved: bool,
+) -> (Vec<Op>, Vec<Value>) {
+    let raw: Vec<Op> = snapshot
+        .ops
+        .iter()
+        .map(|stamped| stamped.op.clone())
+        .collect();
+    if !base_moved {
+        return (raw, Vec::new());
+    }
+    let mut lengths: BTreeMap<EntityId, usize> = current
+        .tracks
+        .iter()
+        .map(|(id, track)| (*id, track.devices.len()))
+        .collect();
+    let mut warnings = Vec::new();
+    let mut out = Vec::with_capacity(raw.len());
+    for mut op in raw {
+        match &mut op {
+            Op::InsertDevice {
+                track_id,
+                slot_index,
+                device,
+            } => {
+                let len = lengths.entry(*track_id).or_insert(0);
+                let proposed_slot = *slot_index;
+                *slot_index = *len;
+                *len = len.saturating_add(1);
+                if proposed_slot != *slot_index {
+                    warnings.push(serde_json::json!({
+                        "code": "proposalInsertDeviceAppended",
+                        "trackId": track_id.to_canonical_string(),
+                        "deviceId": device.id.to_canonical_string(),
+                        "deviceName": device.name,
+                        "proposalSlot": proposed_slot,
+                        "appliedSlot": *slot_index,
+                        "hint": "提案创建后主线设备链已变化：合并时该设备追加到当前链尾，不再按旧 slot 插入并挤开主线新增设备；若必须放在特定位置请撤销后按当前链重提提案",
+                    }));
+                }
+            }
+            Op::RemoveDevice { track_id, .. } => {
+                if let Some(len) = lengths.get_mut(track_id) {
+                    *len = len.saturating_sub(1);
+                }
+            }
+            Op::SetTrackPreset {
+                track_id,
+                new_preset: Some(state),
+                ..
+            } => {
+                if let Some(track) = current.tracks.get(track_id)
+                    && let Some(previous) = state.previous.as_mut()
+                    && previous.sampler != track.sampler
+                {
+                    let old_sampler = previous.sampler.clone();
+                    previous.sampler = track.sampler.clone();
+                    warnings.push(serde_json::json!({
+                        "code": "presetSnapshotSamplerUpdated",
+                        "trackId": track_id.to_canonical_string(),
+                        "oldSnapshotSampler": old_sampler,
+                        "mergeTimeSampler": track.sampler,
+                        "hint": "提案创建后主线变更了该轨 sampler 绑定：合并已把当前绑定补进 previous 快照，preset_bypass 会保留/恢复它而不会静默清掉",
+                    }));
+                }
+            }
+            _ => {}
+        }
+        out.push(op);
+    }
+    (out, warnings)
+}
+
 /// 合并的**差异预览**本体（克隆体上跑 `Op::apply`，⛔ 不碰真实状态）。
 fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanProjectV1>, Fault> {
     let current = domain.active_project().ok_or_else(no_active_project)?;
+    let base_moved =
+        domain.undo_display().undone > 0 || domain.active_head() != Some(snapshot.base_commit);
+    let (ops, _) = rebase_merge_ops(current, snapshot, base_moved);
     let mut simulated = current.clone();
-    merge_batch(snapshot, "dryRun")
-        .apply(&mut simulated)
-        .map_err(|failure| {
-            fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "model": format!("{failure:?}"))
-        })?;
+    Op::Batch {
+        ops,
+        description: "dryRun".to_owned(),
+    }
+    .apply(&mut simulated)
+    .map_err(|failure| {
+        fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "model": format!("{failure:?}"))
+    })?;
     Ok(Some(simulated))
 }
 
@@ -7540,6 +7628,26 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("wroteFile".to_owned(), Value::from(false));
     data.insert("identicalToMain".to_owned(), Value::from(identical_to_main));
     data.insert("proposal".to_owned(), summary);
+    if let Some(current_project) = domain.active_project().cloned() {
+        let base_moved =
+            domain.undo_display().undone > 0 || domain.active_head() != Some(record.base_commit);
+        let (ops, mut proposal_ws) = rebase_merge_ops(&current_project, record, base_moved);
+        proposal_ws.extend(proposal_warnings(
+            &current_project,
+            &after,
+            &ops,
+            Some(project_path),
+        ));
+        if let Some(existing) = data.get("warnings").and_then(Value::as_array) {
+            proposal_ws.extend(existing.iter().cloned());
+        }
+        if !proposal_ws.is_empty() {
+            data.insert("warnings".to_owned(), Value::Array(proposal_ws.clone()));
+            if let Some(Value::Object(diag)) = data.get_mut("diagnostics") {
+                diag.insert("warnings".to_owned(), Value::Array(proposal_ws));
+            }
+        }
+    }
     let audible = data
         .get("truePeakDbtp")
         .and_then(Value::as_f64)
@@ -11640,6 +11748,156 @@ fn proposal_warnings(
     warnings.extend(internal_instrument_automation_warnings(project, ops));
     warnings.extend(high_gain_headroom_warnings(project, ops));
     warnings.extend(overlapping_notes_warnings(project, ops));
+    warnings.extend(macro_automation_shadow_warnings(base_project, project, ops));
+    warnings.extend(sampler_internal_instrument_warnings(project, ops));
+    warnings
+}
+
+/// 宏 × 自动化接缝的静默失效披露（ISS-MY7PSSF3-EE497B / ISS-MY7PSTAO-344B77）：
+/// - set_macro 的映射目标泳道 readEnabled=false ⇒ 宏值与点被改写但渲染不变；
+/// - set_macro 烘焙目标泳道时源 Macro 泳道仍在读 ⇒ 烘焙泳道静默遮蔽 Macro 泳道；
+/// - 写 Macro 泳道点时目标参数已有启用的烘焙泳道 ⇒ Macro 泳道点不可听。
+fn macro_automation_shadow_warnings(
+    _base_project: &YebanProjectV1,
+    project: &YebanProjectV1,
+    ops: &[Op],
+) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    let mut seen = BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::SetMacro {
+            track_id,
+            macro_index,
+            ..
+        } => {
+            let Some(track) = project.tracks.get(track_id) else {
+                return;
+            };
+            let Some(macro_param) = track.macros.get(*macro_index) else {
+                return;
+            };
+            for mapping in &macro_param.mappings {
+                let target = mapping.target;
+                if let Some(target_track) = project.tracks.get(&target.track_id())
+                    && let Some(lane) = target_track.automation_lanes.get(&target)
+                    && !lane.read_enabled
+                    && seen.insert(("disabled", *track_id, *macro_index, format!("{target:?}")))
+                {
+                    warnings.push(serde_json::json!({
+                        "code": "macroTargetLaneReadDisabled",
+                        "trackId": track_id.to_canonical_string(),
+                        "macroIndex": macro_index,
+                        "laneTrackId": target.track_id().to_canonical_string(),
+                        "laneTarget": format!("{target:?}"),
+                        "readEnabled": false,
+                        "hint": "该宏映射目标的自动化泳道 readEnabled=false：set_macro 会改宏值和点，但渲染按关闭读取的泳道回退静态值，声音不会变化；请用 yeban_edit_automation / setAutomationLane 打开 readEnabled 或改用静态 setParam",
+                    }));
+                }
+                let macro_target = AutomationTarget::Macro {
+                    track_id: *track_id,
+                    macro_index: *macro_index,
+                };
+                if let Some(source_lane) = track.automation_lanes.get(&macro_target)
+                    && source_lane.read_enabled
+                    && !source_lane.points.is_empty()
+                    && seen.insert(("bake", *track_id, *macro_index, format!("{target:?}")))
+                {
+                    warnings.push(serde_json::json!({
+                        "code": "macroAutomationShadowedByBakedLane",
+                        "trackId": track_id.to_canonical_string(),
+                        "macroIndex": macro_index,
+                        "macroLaneTarget": format!("{macro_target:?}"),
+                        "bakedTarget": format!("{target:?}"),
+                        "hint": "该宏同时存在启用的 Macro 自动化泳道与 set_macro 烘焙出的目标参数泳道：渲染以烘焙的目标参数泳道为准，Macro 泳道点当前不可听；请二选一（删/关烘焙泳道，或不要用 set_macro 改写有 Macro 泳道的宏）",
+                    }));
+                }
+            }
+        }
+        Op::SetAutomationPoint { target, .. } | Op::SetAutomationLane { target, .. } => {
+            if let AutomationTarget::Macro {
+                track_id,
+                macro_index,
+            } = target
+            {
+                let Some(track) = project.tracks.get(track_id) else {
+                    return;
+                };
+                let Some(macro_param) = track.macros.get(*macro_index) else {
+                    return;
+                };
+                for mapping in &macro_param.mappings {
+                    let baked = mapping.target;
+                    if baked.track_id() == *track_id
+                        && let Some(lane) = project
+                            .tracks
+                            .get(&baked.track_id())
+                            .and_then(|t| t.automation_lanes.get(&baked))
+                        && lane.read_enabled
+                        && !lane.points.is_empty()
+                        && seen.insert((
+                            "macro_write",
+                            *track_id,
+                            *macro_index,
+                            format!("{baked:?}"),
+                        ))
+                    {
+                        warnings.push(serde_json::json!({
+                            "code": "macroAutomationShadowedByBakedLane",
+                            "trackId": track_id.to_canonical_string(),
+                            "macroIndex": macro_index,
+                            "macroLaneTarget": format!("{target:?}"),
+                            "bakedTarget": format!("{baked:?}"),
+                            "hint": "目标参数上已有启用的烘焙自动化泳道（set_macro 产生）：它优先于 Macro 泳道，当前写入的 Macro 点不会改变渲染；请先删除/关闭烘焙的目标参数泳道",
+                        }));
+                    }
+                }
+            }
+        }
+        _ => {}
+    });
+    warnings
+}
+
+/// 同一轨同时存在启用 sampler 与未旁通 InternalInstrument 时两者会双源/影子化
+/// （ISS-MY7TDD8N-D1771C / ISS-MY7TDE22-3FE98A），在直改与提案/合并路径统一告警。
+fn sampler_internal_instrument_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched: BTreeSet<EntityId> = BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::InsertDevice { track_id, .. }
+        | Op::SetTrackSampler { track_id, .. }
+        | Op::SetTrackPreset { track_id, .. } => {
+            touched.insert(*track_id);
+        }
+        _ => {}
+    });
+    let mut warnings = Vec::new();
+    for track_id in touched {
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        let Some(sampler) = &track.sampler else {
+            continue;
+        };
+        let instruments: Vec<String> = track
+            .devices
+            .iter()
+            .filter(|d| !d.bypassed && d.kind == DeviceKind::InternalInstrument)
+            .map(|d| d.id.to_canonical_string())
+            .collect();
+        if instruments.is_empty() {
+            continue;
+        }
+        warnings.push(serde_json::json!({
+            "code": "multipleInternalInstruments",
+            "reason": "samplerAndInternalInstrument",
+            "trackId": track_id.to_canonical_string(),
+            "track": track.name,
+            "samplerPath": sampler.path,
+            "instrumentDeviceIds": instruments,
+            "existingCount": instruments.len(),
+            "hint": "该轨同时启用了 sampler 绑定与未旁通的 InternalInstrument：渲染以 sampler 为准，内部乐器不发声（或双源叠加）；请解绑 sampler 或旁通/移除多余乐器",
+        }));
+    }
     warnings
 }
 
@@ -12559,7 +12817,10 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
         if track.id == project.master_bus_track_id {
             return;
         }
-        if !device.bypassed && device.kind == DeviceKind::InternalInstrument {
+        if !device.bypassed
+            && device.kind == DeviceKind::InternalInstrument
+            && track.sampler.is_none()
+        {
             let existing_active = track
                 .devices
                 .iter()
@@ -12652,6 +12913,7 @@ fn apply_merge(
             "appliedOps": 0,
             "persisted": persisted,
             "nextStep": next_step,
+            "warnings": [],
             "proposal": snapshot.summary(),
         })));
     }
@@ -12670,27 +12932,31 @@ fn apply_merge(
     // 不在提案创建时的提交上（否则会在 undo 后的状态上静默 fork）。
     let base_moved =
         domain.undo_display().undone > 0 || domain.active_head() != Some(snapshot.base_commit);
-    let ops: Vec<Op> = snapshot
-        .ops
-        .iter()
-        .map(|stamped| stamped.op.clone())
-        .collect();
-    if base_moved {
-        let mut probe = domain
-            .active_project()
-            .cloned()
-            .ok_or_else(no_active_project)?;
-        merge_batch(snapshot, commit_message)
-            .apply(&mut probe)
-            .map_err(|failure| {
-                fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "proposalId": proposal_id.to_canonical_string(),
-                        "model": format!("{failure:?}"),
-                        "baseCommitMoved": base_moved,)
-            })?;
-        probe
-            .validate()
-            .map_err(|failure| error::from_model("合并结果校验", &failure))?;
+    let current_project = domain
+        .active_project()
+        .cloned()
+        .ok_or_else(no_active_project)?;
+    let (ops, mut merge_warnings) = rebase_merge_ops(&current_project, snapshot, base_moved);
+    let mut probe = current_project.clone();
+    Op::Batch {
+        ops: ops.clone(),
+        description: commit_message.to_owned(),
     }
+    .apply(&mut probe)
+    .map_err(|failure| {
+        fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "proposalId": proposal_id.to_canonical_string(),
+                "baseCommitMoved": base_moved,
+                "model": format!("{failure:?}"),)
+    })?;
+    probe
+        .validate()
+        .map_err(|failure| error::from_model("合并结果校验", &failure))?;
+    merge_warnings.extend(proposal_warnings(
+        &current_project,
+        &probe,
+        &ops,
+        domain.active.as_ref().map(|active| active.path.as_path()),
+    ));
 
     undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let merge_commit = {
@@ -12763,6 +13029,7 @@ fn apply_merge(
         "baseCommitMoved": base_moved,
         "persisted": persisted,
         "nextStep": next_step,
+        "warnings": Value::Array(merge_warnings),
         "projectDigest": new_digest,
         "commit": {
             "id": merge_commit.to_canonical_string(),
@@ -12925,6 +13192,223 @@ impl render::AssetStore for Domain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merge_safety_warnings_cover_macro_sampler_and_preset_shadowing() {
+        use yeban_model::preset::{TrackPresetSnapshot, TrackPresetState};
+        use yeban_model::{AutomationLane, AutomationPoint, CurveType};
+        let mut project = yeban_model::samples::filled_project();
+        let lead_id = *project
+            .tracks
+            .keys()
+            .find(|id| **id != project.master_bus_track_id)
+            .expect("lead track");
+        let master_id = project.master_bus_track_id;
+
+        // Issue #1/#2: macro target lane readEnabled=false and Macro lane dual source warnings.
+        let target = AutomationTarget::DeviceParam {
+            track_id: lead_id,
+            slot_index: 0,
+            param_index: 0,
+        };
+        {
+            let track = project.tracks.get_mut(&lead_id).expect("lead");
+            let mut lane = AutomationLane::implicit(target);
+            lane.read_enabled = false;
+            lane.points.insert(
+                lead_id,
+                AutomationPoint {
+                    id: lead_id,
+                    tick: 0,
+                    value: 1200.0,
+                    curve: CurveType::Linear,
+                },
+            );
+            track.automation_lanes.insert(target, lane);
+        }
+        let macro_ops = vec![Op::SetMacro {
+            track_id: lead_id,
+            macro_index: 0,
+            old_val: 0.5,
+            new_val: 1.0,
+        }];
+        let warnings = proposal_warnings(&project.clone(), &project.clone(), &macro_ops, None);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.get("code") == Some(&Value::from("macroTargetLaneReadDisabled"))),
+            "readEnabled=false 宏目标必须告警: {warnings:?}"
+        );
+        {
+            let track = project.tracks.get_mut(&lead_id).expect("lead");
+            track
+                .automation_lanes
+                .get_mut(&target)
+                .expect("lane")
+                .read_enabled = true;
+            let macro_target = AutomationTarget::Macro {
+                track_id: lead_id,
+                macro_index: 0,
+            };
+            let mut macro_lane = AutomationLane::implicit(macro_target);
+            macro_lane.points.insert(
+                master_id,
+                AutomationPoint {
+                    id: master_id,
+                    tick: 0,
+                    value: 1.0,
+                    curve: CurveType::Linear,
+                },
+            );
+            track.automation_lanes.insert(macro_target, macro_lane);
+        }
+        let warnings2 = proposal_warnings(&project.clone(), &project.clone(), &macro_ops, None);
+        assert!(
+            warnings2
+                .iter()
+                .any(|w| w.get("code") == Some(&Value::from("macroAutomationShadowedByBakedLane"))),
+            "Macro 泳道与烘焙目标泳道双源必须告警: {warnings2:?}"
+        );
+
+        // Issue #4/#5: sampler + InternalInstrument dual source must warn.
+        {
+            let track = project.tracks.get_mut(&lead_id).expect("lead");
+            track.sampler = Some(yeban_model::SamplerBinding {
+                path: "instruments/tone440.sfz".to_owned(),
+                note_octave_override: None,
+            });
+        }
+        let warnings3 = proposal_warnings(
+            &project.clone(),
+            &project.clone(),
+            &[Op::SetTrackSampler {
+                track_id: lead_id,
+                old_sampler: None,
+                new_sampler: project.tracks[&lead_id].sampler.clone(),
+            }],
+            None,
+        );
+        assert!(
+            warnings3.iter().any(|w| {
+                w.get("code") == Some(&Value::from("multipleInternalInstruments"))
+                    && w.get("reason") == Some(&Value::from("samplerAndInternalInstrument"))
+            }),
+            "sampler + 内部乐器必须给 multipleInternalInstruments 告警: {warnings3:?}"
+        );
+        // Issue #3: merge-time warning recomputation catches a lane added after proposal creation.
+        let lane_target = AutomationTarget::TrackVolume { track_id: lead_id };
+        let mut after = project.clone();
+        after.tracks.get_mut(&lead_id).expect("lead").volume_db = 6.0;
+        let param_warning = proposal_warnings(
+            &project,
+            &after,
+            &[Op::SetParam {
+                target: lane_target,
+                old_val: -3.0,
+                new_val: 6.0,
+            }],
+            None,
+        );
+        assert!(
+            param_warning
+                .iter()
+                .any(|w| w.get("code") == Some(&Value::from("parameterShadowedByAutomation"))),
+            "合并时重算 parameterShadowedByAutomation: {param_warning:?}"
+        );
+
+        // Issue #6 + #5: stale base rebases InsertDevice to tail and snapshots merge-time sampler.
+        let base = project.clone();
+        let snapshot = Proposal {
+            id: master_id,
+            branch: "ai/proposal-test".to_owned(),
+            kind: kinds::PRESET,
+            title: "test".to_owned(),
+            description: "test".to_owned(),
+            status: ProposalStatus::Open,
+            base_commit: master_id,
+            head_commit: master_id,
+            merge_commit: None,
+            ops: vec![
+                StampedOp::new(
+                    OpOrigin::McpProposal {
+                        proposal_id: master_id,
+                        agent_name: "test".to_owned(),
+                    },
+                    0,
+                    Op::InsertDevice {
+                        track_id: lead_id,
+                        slot_index: 0,
+                        device: base.tracks[&lead_id].devices[0].clone(),
+                    },
+                ),
+                StampedOp::new(
+                    OpOrigin::McpProposal {
+                        proposal_id: master_id,
+                        agent_name: "test".to_owned(),
+                    },
+                    0,
+                    Op::SetTrackPreset {
+                        track_id: lead_id,
+                        old_preset: None,
+                        new_preset: Some(TrackPresetState {
+                            preset_id: Some("test".to_owned()),
+                            previous: Some(TrackPresetSnapshot::default()),
+                            ..TrackPresetState::default()
+                        }),
+                    },
+                ),
+            ],
+            created_at: 0,
+            resolved_at: None,
+            resolution: None,
+        };
+        let (ops, rebase_warnings) = rebase_merge_ops(&base, &snapshot, true);
+        match &ops[0] {
+            Op::InsertDevice { slot_index, .. } => {
+                assert_eq!(*slot_index, base.tracks[&lead_id].devices.len());
+            }
+            other => panic!("expected InsertDevice, got {other:?}"),
+        }
+        assert!(
+            rebase_warnings
+                .iter()
+                .any(|w| w.get("code") == Some(&Value::from("proposalInsertDeviceAppended")))
+        );
+        match &ops[1] {
+            Op::SetTrackPreset {
+                new_preset: Some(state),
+                ..
+            } => {
+                assert_eq!(
+                    state.previous.as_ref().and_then(|p| p.sampler.clone()),
+                    base.tracks[&lead_id].sampler
+                );
+            }
+            other => panic!("expected SetTrackPreset, got {other:?}"),
+        }
+        // Bypass must not clear a sampler binding added after preset apply.
+        let mut preset_base = project.clone();
+        preset_base.tracks.get_mut(&lead_id).expect("lead").preset =
+            Some(Box::new(TrackPresetState {
+                preset_id: Some("test".to_owned()),
+                bypassed: false,
+                previous: Some(TrackPresetSnapshot::default()),
+                ..TrackPresetState::default()
+            }));
+        let (bypass_ops, _) =
+            preset::build_bypass_ops(&preset_base, &lead_id, true, &BTreeMap::new())
+                .expect("build bypass ops");
+        assert!(
+            !bypass_ops.iter().any(|op| matches!(
+                op,
+                Op::SetTrackSampler {
+                    new_sampler: None,
+                    ..
+                }
+            )),
+            "旁通不得清掉快照外 sampler 绑定: {bypass_ops:?}"
+        );
+    }
 
     /// T-FIX-2016915：恢复提示必须与实现一致——未合并提案随工程保存
     /// 落盘（`proposals.json`）、重开恢复，无需先合并；修前文案称提案
