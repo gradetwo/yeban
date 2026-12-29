@@ -64,7 +64,7 @@ use yeban_model::{
 
 use yeban_plugin_host::{AraClip, AraClipKind, AraPlacement, AraSession, Host, HostError, PcmData};
 
-use crate::jsonrpc::ErrorObject;
+use crate::jsonrpc::{ErrorObject, INVALID_PARAMS};
 use crate::tools::{ErrorCode, ToolCall, ToolResponse};
 use crate::undo_session::{self, CommitRequest, UndoRefusal};
 
@@ -4979,6 +4979,243 @@ fn move_track_target_out_of_bounds(
             "hint": "`newIndex` 是显示顺序里的绝对位置（不含主总线，0 起）；顺序见 `yeban_query_project` 的显示轨列表",)
 }
 
+fn move_tree_order_fault(message: impl Into<String>, detail: Value) -> Fault {
+    let mut payload = Map::new();
+    payload.insert("reason".to_owned(), Value::from("invalidTreeOrder"));
+    if let Value::Object(fields) = detail {
+        payload.extend(fields);
+    }
+    payload.insert(
+        "nextStep".to_owned(),
+        Value::from("按文件夹树顺序重排：父轨必须在其后代之前，且同一文件夹的子树必须是连续块；可只移动文件夹根节点由服务端整块移动，或先解除 folder_id"),
+    );
+    Fault::invalid_param(message, Value::Object(payload))
+}
+
+fn move_unknown_key_fault(location: String, key: &str) -> Fault {
+    let accepted = serde_json::json!(["trackId", "trackName", "trackIndex", "newIndex"]);
+    let mut data = Map::new();
+    data.insert("reason".to_owned(), Value::from("unknownParam"));
+    data.insert("location".to_owned(), Value::from(location));
+    data.insert("received".to_owned(), Value::from(key));
+    data.insert("accepted".to_owned(), accepted.clone());
+    data.insert(
+        "nextStep".to_owned(),
+        serde_json::json!({
+            "action": "删除未知字段；移动文件夹请传目标文件夹根轨的 trackId/trackName/trackIndex 与 newIndex，服务端会移动整棵子树",
+            "accepted": accepted,
+        }),
+    );
+    Fault::implementation(
+        ErrorObject::new(
+            INVALID_PARAMS,
+            format!("未知字段 `{}`（yeban_move_track.moves[] 只接受 trackId/trackName/trackIndex/newIndex）", key),
+        )
+        .with_data(Value::Object(data)),
+    )
+}
+
+fn subtree_ids(project: &YebanProjectV1, root: EntityId, order: &[EntityId]) -> Vec<EntityId> {
+    fn visit(
+        project: &YebanProjectV1,
+        parent: EntityId,
+        order: &[EntityId],
+        out: &mut Vec<EntityId>,
+    ) {
+        for &candidate in order {
+            if project
+                .tracks
+                .get(&candidate)
+                .is_some_and(|track| track.folder_id == Some(parent))
+            {
+                out.push(candidate);
+                visit(project, candidate, order, out);
+            }
+        }
+    }
+    let mut out = vec![root];
+    visit(project, root, order, &mut out);
+    out
+}
+
+fn validate_tree_order(project: &YebanProjectV1, order: &[EntityId]) -> Result<(), Fault> {
+    let mut position = BTreeMap::new();
+    for (idx, id) in order.iter().enumerate() {
+        position.insert(*id, idx);
+    }
+    for (idx, id) in order.iter().enumerate() {
+        let Some(track) = project.tracks.get(id) else {
+            return Err(Fault::invalid_param_msg(format!(
+                "trackOrder 包含不存在的轨道 {id}"
+            )));
+        };
+        let Some(parent) = track.folder_id else {
+            continue;
+        };
+        let Some(&parent_idx) = position.get(&parent) else {
+            return Err(move_tree_order_fault(
+                format!("轨道 {id} 的文件夹父轨 {parent} 不在 trackOrder 中"),
+                serde_json::json!({"trackId": id.to_canonical_string(), "parentId": parent.to_canonical_string(), "index": idx}),
+            ));
+        };
+        if parent_idx >= idx {
+            return Err(move_tree_order_fault(
+                format!(
+                    "轨道 {id} 排在其文件夹父轨 {parent} 之前（位置 {idx} < 父轨 {parent_idx}）"
+                ),
+                serde_json::json!({"trackId": id.to_canonical_string(), "parentId": parent.to_canonical_string(), "index": idx, "parentIndex": parent_idx}),
+            ));
+        }
+    }
+    for (idx, id) in order.iter().enumerate() {
+        let Some(track) = project.tracks.get(id) else {
+            continue;
+        };
+        if track.folder_id.is_some() {
+            continue;
+        }
+        let block = subtree_ids(project, *id, order);
+        if block.len() <= 1 {
+            continue;
+        }
+        let mut min = usize::MAX;
+        let mut max = 0usize;
+        for child in &block {
+            let Some(&at) = position.get(child) else {
+                return Err(move_tree_order_fault(
+                    format!("文件夹 {id} 的后代 {child} 不在 trackOrder 中"),
+                    serde_json::json!({"folderId": id.to_canonical_string(), "childId": child.to_canonical_string()}),
+                ));
+            };
+            min = min.min(at);
+            max = max.max(at);
+        }
+        if min != idx || max - min + 1 != block.len() {
+            return Err(move_tree_order_fault(
+                format!(
+                    "文件夹 {id} 的子树不连续（占位 {min}..={max}，子树 {} 轨）",
+                    block.len()
+                ),
+                serde_json::json!({
+                    "folderId": id.to_canonical_string(),
+                    "folderIndex": idx,
+                    "spanMin": min,
+                    "spanMax": max,
+                    "subtreeSize": block.len(),
+                }),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn plan_order_transition(working: &mut Vec<EntityId>, target: &[EntityId], ops: &mut Vec<Op>) {
+    for (target_index, &target_id) in target.iter().enumerate() {
+        if working[target_index] == target_id {
+            continue;
+        }
+        let old_index = working
+            .iter()
+            .position(|id| *id == target_id)
+            .expect("validated permutation");
+        let moved = working.remove(old_index);
+        working.insert(target_index, moved);
+        ops.push(Op::MoveTrack {
+            track_id: target_id,
+            old_index,
+            new_index: target_index,
+        });
+    }
+}
+
+fn apply_move_request(
+    project: &YebanProjectV1,
+    working: &mut Vec<EntityId>,
+    track_id: EntityId,
+    new_index: usize,
+    label: &str,
+) -> Result<bool, Fault> {
+    let Some(old_index) = working.iter().position(|id| *id == track_id) else {
+        return Err(fault_json!(
+            conflict,
+            format!("track {track_id} is the master bus and cannot be moved"),
+            "trackId": track_id.to_canonical_string(),
+            "reason": "masterBusTrackCannotBeMoved",
+        ));
+    };
+    let block = subtree_ids(project, track_id, working);
+    if block.len() > 1 {
+        let max_start = working.len().saturating_sub(block.len());
+        if new_index > max_start {
+            return Err(Fault::invalid_param(
+                format!(
+                    "文件夹 {track_id} 含 {} 轨子树，起始位置 {new_index} 超出最大可放置位置 {max_start}",
+                    block.len()
+                ),
+                serde_json::json!({
+                    "reason": "folderSubtreeOutOfBounds",
+                    "trackId": track_id.to_canonical_string(),
+                    "oldIndex": old_index,
+                    "newIndex": new_index,
+                    "subtreeSize": block.len(),
+                    "validRange": {"min": 0, "max": max_start},
+                }),
+            ));
+        }
+        if new_index == old_index {
+            return Ok(true);
+        }
+        let mut target = working.clone();
+        target.retain(|id| !block.contains(id));
+        let insert_at = new_index;
+        for (offset, id) in block.iter().enumerate() {
+            target.insert(insert_at + offset, *id);
+        }
+        validate_tree_order(project, &target)?;
+        *working = target;
+        return Ok(false);
+    }
+    if new_index >= working.len() {
+        return Err(move_track_target_out_of_bounds(
+            &track_id.to_canonical_string(),
+            old_index,
+            new_index,
+            working.len(),
+        ));
+    }
+    if new_index == old_index {
+        return Ok(true);
+    }
+    let mut target = working.clone();
+    let moved = target.remove(old_index);
+    target.insert(new_index, moved);
+    validate_tree_order(project, &target).map_err(|fault| {
+        if let Fault::Domain {
+            data: Some(Value::Object(mut map)),
+            ..
+        } = fault
+        {
+            map.insert("moveLabel".to_owned(), Value::from(label));
+            map.insert(
+                "trackId".to_owned(),
+                Value::from(track_id.to_canonical_string()),
+            );
+            map.insert("oldIndex".to_owned(), Value::from(old_index));
+            map.insert("newIndex".to_owned(), Value::from(new_index));
+            Fault::invalid_param(
+                format!(
+                    "移动 {track_id} 到 {new_index} 会破坏文件夹树顺序（父必须先于后代且子树连续）"
+                ),
+                Value::Object(map),
+            )
+        } else {
+            fault
+        }
+    })?;
+    *working = target;
+    Ok(false)
+}
+
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let has_moves = call.arguments.contains_key("moves");
@@ -5006,13 +5243,24 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             return Err(Fault::invalid_param_msg("`moves` must not be empty"));
         }
         let mut working = project.display_track_ids();
-        let mut ops = Vec::with_capacity(items.len());
+        let mut ops = Vec::new();
         for (idx, item) in items.iter().enumerate() {
             let Some(obj) = item.as_object() else {
                 return Err(Fault::invalid_param_msg(format!(
                     "`moves[{idx}]` must be an object"
                 )));
             };
+            for key in obj.keys() {
+                if !matches!(
+                    key.as_str(),
+                    "trackId" | "trackName" | "trackIndex" | "newIndex"
+                ) {
+                    return Err(move_unknown_key_fault(
+                        format!("arguments.moves[{idx}].{key}"),
+                        key,
+                    ));
+                }
+            }
             let track_ref = name_refs::resolve_track_required(project, obj)?;
             let track_id = track_ref.id;
             let new_index = match obj.get("newIndex").and_then(Value::as_u64) {
@@ -5025,32 +5273,22 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     )));
                 }
             };
-            let Some(old_index) = working.iter().position(|id| id == &track_id) else {
-                return Err(fault_json!(
-                    conflict,
-                    format!("track {track_id} is the master bus and cannot be moved"),
-                    "trackId": track_id.to_canonical_string(),
-                    "reason": "masterBusTrackCannotBeMoved",
-                ));
-            };
-            if new_index >= working.len() {
-                return Err(move_track_target_out_of_bounds(
-                    &track_id.to_canonical_string(),
-                    old_index,
-                    new_index,
-                    working.len(),
-                ));
-            }
-            if new_index == old_index {
+            let before = working.clone();
+            let noop = apply_move_request(
+                project,
+                &mut working,
+                track_id,
+                new_index,
+                &format!("moves[{idx}]"),
+            )?;
+            if noop {
                 continue;
             }
-            let moved = working.remove(old_index);
-            working.insert(new_index, moved);
-            ops.push(Op::MoveTrack {
-                track_id,
-                old_index,
-                new_index,
-            });
+            let mut step_ops = Vec::new();
+            plan_order_transition(&mut before.clone(), &working, &mut step_ops);
+            // Preserve sequential old_index values by replaying each emitted op against a
+            // running order; plan_order_transition already produces valid sequential ops.
+            ops.extend(step_ops);
         }
         if ops.is_empty() {
             return Err(Fault::invalid_param_msg(
@@ -5062,7 +5300,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             domain,
             project,
             kinds::MOVE_TRACK,
-            format!("batch move {count} track(s)"),
+            format!("batch move {count} track move(s)"),
             format!("batch_move_tracks count={count}"),
             ops,
             call,
@@ -5111,22 +5349,9 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }
             target_order.push(track_ref.id);
         }
+        validate_tree_order(project, &target_order)?;
         let mut ops = Vec::new();
-        for (new_index, target_id) in target_order.into_iter().enumerate() {
-            let old_index = working
-                .iter()
-                .position(|id| id == &target_id)
-                .expect("validated permutation");
-            if old_index != new_index {
-                let moved = working.remove(old_index);
-                working.insert(new_index, moved);
-                ops.push(Op::MoveTrack {
-                    track_id: target_id,
-                    old_index,
-                    new_index,
-                });
-            }
-        }
+        plan_order_transition(&mut working, &target_order, &mut ops);
         if ops.is_empty() {
             return Err(Fault::invalid_param_msg(
                 "tracks are already in the requested `trackOrder`",
@@ -5153,23 +5378,21 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     project
         .track(&track_id)
         .map_err(|error| error::from_model("音轨查找", &error))?;
-    let ids = project.display_track_ids();
-    let Some(old_index) = ids.iter().position(|id| id == &track_id) else {
-        return Err(
-            fault_json!(conflict, format!("音轨 {track_id} 是工程的主总线，主总线不参与显示顺序，不能移动"), "trackId": track_id.to_canonical_string(),
-                "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
-                "reason": "masterBusTrackCannotBeMoved",
-                "hint": "主总线有固定角色，只移动非主总线音轨",),
-        );
-    };
-    if new_index >= ids.len() {
-        return Err(move_track_target_out_of_bounds(
-            &track_id.to_canonical_string(),
-            old_index,
-            new_index,
-            ids.len(),
-        ));
-    }
+    let mut working = project.display_track_ids();
+    let old_index = working
+        .iter()
+        .position(|id| id == &track_id)
+        .ok_or_else(|| {
+            Fault::conflict(
+                format!("音轨 {track_id} 是工程的主总线，主总线不参与显示顺序，不能移动"),
+                serde_json::json!({
+                    "trackId": track_id.to_canonical_string(),
+                    "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
+                    "reason": "masterBusTrackCannotBeMoved",
+                    "hint": "主总线有固定角色，只移动非主总线音轨",
+                }),
+            )
+        })?;
     if new_index == old_index {
         return Err(
             fault_json!(invalid_param, format!("音轨 {track_id} 已在位置 {old_index}，没有可移动的位置"), "trackId": track_id.to_canonical_string(),
@@ -5178,18 +5401,25 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "reason": "alreadyAtTargetIndex",),
         );
     }
-    let op = Op::MoveTrack {
-        track_id,
-        old_index,
-        new_index,
-    };
+    let noop = apply_move_request(project, &mut working, track_id, new_index, "single")?;
+    if noop {
+        return Err(
+            fault_json!(invalid_param, format!("音轨 {track_id} 已在位置 {old_index}，没有可移动的位置"), "trackId": track_id.to_canonical_string(),
+                "oldIndex": old_index,
+                "newIndex": new_index,
+                "reason": "alreadyAtTargetIndex",),
+        );
+    }
+    let mut ops = Vec::new();
+    let mut replay = project.display_track_ids();
+    plan_order_transition(&mut replay, &working, &mut ops);
     let mut plan = propose_draft(
         domain,
         project,
         kinds::MOVE_TRACK,
         format!("移轨：音轨 {track_id} 从位置 {old_index} → {new_index}"),
         format!("move_track {track_id} {old_index}->{new_index}"),
-        vec![op],
+        ops,
         call,
     )?;
     if let Plan::Propose {
@@ -13110,5 +13340,173 @@ mod effect_param_shadow_tests {
             cw.is_empty(),
             "clipper drive 缺省已改 0 dB，只写 ceiling 不应再报缺省驱动武装: {cw:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod move_tree_regression_tests {
+    use serde_json::{Value, json};
+    use yeban_model::{EntityId, TrackV3};
+
+    use super::{Domain, execute};
+    use crate::tools::ToolCall;
+
+    fn call(args: Value) -> ToolCall {
+        ToolCall {
+            tool: crate::tools::tool("yeban_move_track").expect("move tool"),
+            arguments: args.as_object().cloned().unwrap_or_default(),
+        }
+    }
+
+    struct Fixture {
+        domain: Domain,
+        parent: EntityId,
+        child1: EntityId,
+        grandchild: EntityId,
+        child2: EntityId,
+        x: EntityId,
+        y: EntityId,
+    }
+
+    fn fixture(tag: &str, order_mode: &str) -> Fixture {
+        let path = std::env::temp_dir().join(format!(
+            "yeban-move-tree-{tag}-{}.yeban",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let mut domain = Domain::new();
+        execute(
+            &mut domain,
+            &ToolCall {
+                tool: crate::tools::tool("yeban_open_project").expect("open tool"),
+                arguments: json!({"path": path.to_string_lossy(), "create": true})
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            },
+        )
+        .expect("open create");
+        let parent = EntityId::new();
+        let child1 = EntityId::new();
+        let grandchild = EntityId::new();
+        let child2 = EntityId::new();
+        let x = EntityId::new();
+        let y = EntityId::new();
+        let active = domain.active.as_mut().expect("active");
+        let master = active.project.master_bus_track_id;
+        active.project.tracks.retain(|id, _| *id == master);
+        active.project.routing_graph.edges.clear();
+        active
+            .project
+            .routing_graph
+            .nodes
+            .retain(|id| *id == master);
+        let make = |id: EntityId, name: &str, folder_id: Option<EntityId>| TrackV3 {
+            id,
+            name: name.to_owned(),
+            folder_id,
+            ..TrackV3::default()
+        };
+        active
+            .project
+            .tracks
+            .insert(parent, make(parent, "Folder", None));
+        active
+            .project
+            .tracks
+            .insert(child1, make(child1, "Child 1", Some(parent)));
+        active
+            .project
+            .tracks
+            .insert(grandchild, make(grandchild, "Grandchild", Some(child1)));
+        active
+            .project
+            .tracks
+            .insert(child2, make(child2, "Child 2", Some(parent)));
+        active.project.tracks.insert(x, make(x, "X", None));
+        active.project.tracks.insert(y, make(y, "Y", None));
+        active.project.track_order = match order_mode {
+            "broken" => vec![parent, x, child1, grandchild, child2, y],
+            _ => vec![parent, child1, grandchild, child2, x, y],
+        };
+        Fixture {
+            domain,
+            parent,
+            child1,
+            grandchild,
+            child2,
+            x,
+            y,
+        }
+    }
+
+    fn order(f: &Fixture) -> Vec<EntityId> {
+        f.domain
+            .active_project()
+            .expect("active")
+            .display_track_ids()
+    }
+
+    #[test]
+    fn moves_reject_unknown_keys_and_leave_project_untouched() {
+        let mut f = fixture("unknown", "valid");
+        let before = order(&f);
+        let err = execute(
+            &mut f.domain,
+            &call(json!({
+                "moves": [{"trackId": f.x, "newIndex": 0, "folderId": f.parent, "parentId": f.parent}],
+                "autoMerge": true
+            })),
+        )
+        .expect_err("unknown move field must be rejected");
+        assert_eq!(err.code, -32602, "{err:?}");
+        assert_eq!(
+            err.data.as_ref().and_then(|d| d["reason"].as_str()),
+            Some("unknownParam")
+        );
+        assert!(
+            err.data.as_ref().is_some_and(|d| d["nextStep"].is_object()),
+            "{err:?}"
+        );
+        assert_eq!(order(&f), before);
+    }
+
+    #[test]
+    fn moving_folder_moves_whole_subtree_block_preserving_tree_order() {
+        let mut f = fixture("subtree", "valid");
+        let resp = execute(
+            &mut f.domain,
+            &call(json!({"trackId": f.parent, "newIndex": 2, "autoMerge": true})),
+        )
+        .expect("folder move");
+        assert_eq!(resp["data"]["autoMerged"], json!(true), "{resp}");
+        assert_eq!(
+            order(&f),
+            vec![f.x, f.y, f.parent, f.child1, f.grandchild, f.child2]
+        );
+    }
+
+    #[test]
+    fn reversed_track_order_with_folder_is_rejected_loudly() {
+        let mut f = fixture("reverse", "valid");
+        let reversed: Vec<EntityId> = order(&f).into_iter().rev().collect();
+        let before = order(&f);
+        let resp = execute(
+            &mut f.domain,
+            &call(json!({"trackOrder": reversed, "autoMerge": true})),
+        )
+        .expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        assert_eq!(
+            resp["error"]["code"],
+            json!("INVALID_PARAMETER_RANGE"),
+            "{resp}"
+        );
+        assert_eq!(
+            resp["error"]["data"]["reason"],
+            json!("invalidTreeOrder"),
+            "{resp}"
+        );
+        assert_eq!(order(&f), before);
     }
 }

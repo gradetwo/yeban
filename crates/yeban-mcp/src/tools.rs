@@ -3268,7 +3268,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-MOVE-TRACK",
         name: "yeban_move_track",
         category: ToolCategory::Edit,
-        summary: "移动音轨在显示顺序里的位置（`Op::MoveTrack` 的 MCP 出口；提案路径，`autoMerge` 可一次调用落 main）。`newIndex` 是显示顺序里的绝对位置（0..=显示轨数-1，不含主总线）；`oldIndex` 由服务端从当前文档读，调用方不传。等于现位置即 `INVALID_PARAMETER_RANGE`（无操作不建提案），主总线即 `CONFLICT`，越界即 `INDEX_OUT_OF_BOUNDS`。",
+        summary: "移动音轨在显示顺序里的位置（`Op::MoveTrack` 的 MCP 出口；提案路径，`autoMerge` 可一次调用落 main）。`newIndex` 是显示顺序里的绝对位置（0..=显示轨数-1，不含主总线）；`oldIndex` 由服务端从当前文档读，调用方不传。等于现位置即 `INVALID_PARAMETER_RANGE`（无操作不建提案），主总线即 `CONFLICT`，越界即 `INDEX_OUT_OF_BOUNDS`。带 folder_id 的文件夹轨移动时整棵子树作为连续块一起移动；trackOrder 逆序/拆散子树会以 INVALID_PARAMETER_RANGE(reason: invalidTreeOrder) 拒绝；moves[] 项只接受 trackId/trackName/trackIndex/newIndex，未知键按 JSON-RPC -32602 unknownParam 响亮拒绝。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -3302,13 +3302,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "moves",
                 "array",
                 false,
-                "Batch sequential moves: array of `{trackId|trackName|trackIndex, newIndex}`. Mutually exclusive with single-track fields and `trackOrder`. Committed in one proposal/undo step.",
+                "Batch sequential moves: array of `{trackId|trackName|trackIndex, newIndex}`; unknown keys in items are rejected with -32602 unknownParam. Folder roots move their whole subtree block. Mutually exclusive with single-track fields and `trackOrder`. Committed in one proposal/undo step.",
             ),
             param(
                 "trackOrder",
                 "array",
                 false,
-                "Full target display order: array of track IDs/names (non-master tracks, exact permutation). Mutually exclusive with single-track fields and `moves`. Committed in one proposal/undo step.",
+                "Full target display order: array of track IDs/names (non-master tracks, exact permutation). Parent must precede descendants and each folder subtree must be contiguous, otherwise rejected with INVALID_PARAMETER_RANGE(reason: invalidTreeOrder). Mutually exclusive with single-track fields and `moves`. Committed in one proposal/undo step.",
             ),
             param(
                 INCLUDE_OPS_PARAM,
