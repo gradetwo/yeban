@@ -7408,6 +7408,9 @@ msgstr "Débruitage spectral terminé, nouveau clip créé"
 msgid "频谱降噪结果提交失败"
 msgstr "Échec de validation du débruitage spectral"
 
+msgid "人声去噪结果提交失败"
+msgstr "Échec de validation du débruitage vocal"
+
 msgid "频谱降噪（选中音频片段）"
 msgstr "Débruitage spectral (clip audio sélectionné)"
 

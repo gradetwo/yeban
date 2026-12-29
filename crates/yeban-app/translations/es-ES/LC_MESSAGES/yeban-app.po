@@ -7408,6 +7408,9 @@ msgstr "Reducción espectral completada, nuevo clip creado"
 msgid "频谱降噪结果提交失败"
 msgstr "Error al aplicar la reducción espectral"
 
+msgid "人声去噪结果提交失败"
+msgstr "Error al aplicar el resultado de la reducción de ruido vocal"
+
 msgid "频谱降噪（选中音频片段）"
 msgstr "Reducción espectral (clip de audio seleccionado)"
 

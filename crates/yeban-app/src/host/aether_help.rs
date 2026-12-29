@@ -3266,7 +3266,7 @@ pub fn wire_aether_actions(
                     let spawn = std::thread::Builder::new()
                         .name("yeban-vocal-polish".to_owned())
                         .spawn(move || {
-                            let result: Result<(Vec<u8>, usize), &'static str> = (|| {
+                            let result: Result<(Vec<u8>, usize, u64, u32), &'static str> = (|| {
                                 let decoded = yeban_decode::decode_bytes(
                                     &raw_bytes,
                                     &yeban_decode::DecodeOptions::default(),
@@ -3287,6 +3287,7 @@ pub fn wire_aether_actions(
                                     &[],
                                     &[],
                                 );
+                                let frames = polished.len() as u64;
                                 let mut wav_bytes = Vec::new();
                                 let spec = hound::WavSpec {
                                     channels: 1,
@@ -3310,7 +3311,7 @@ pub fn wire_aether_actions(
                                 if wav_bytes.is_empty() {
                                     return Err("vocal polish produced empty WAV output");
                                 }
-                                Ok((wav_bytes, report.gated_samples))
+                                Ok((wav_bytes, report.gated_samples, frames, out_sr))
                             })();
                             let _ = weak_ui.upgrade_in_event_loop(move |ui| {
                                 let Some(port) = VOCAL_POLISH_PORTS
@@ -3319,44 +3320,31 @@ pub fn wire_aether_actions(
                                 else {
                                     return;
                                 };
-                                let (wav_bytes, gated_samples) = match result {
-                                    Ok(pair) => pair,
+                                let (wav_bytes, gated_samples, frames, sample_rate) = match result {
+                                    Ok(quad) => quad,
                                     Err(msg) => {
                                         report_notice(&ui, msg, true);
                                         return;
                                     }
                                 };
                                 let new_hash = yeban_model::AssetHash::of_bytes(&wav_bytes);
-                                port.insert_asset(new_hash.clone(), wav_bytes);
-                                let new_clip_id = yeban_model::EntityId::new();
-                                let new_placement = yeban_model::ClipPlacement {
-                                    id: yeban_model::EntityId::new(),
-                                    clip_id: new_clip_id,
+                                let indexed_assets = port
+                                    .with_project(|project| {
+                                        project.assets.keys().cloned().collect()
+                                    })
+                                    .unwrap_or_default();
+                                let ops = super::audio_tools::plan_generated_audio_clip_ops(
+                                    &format!("{clip_name} (去噪)"),
+                                    new_hash.clone(),
+                                    &wav_bytes,
+                                    frames,
+                                    sample_rate,
+                                    &indexed_assets,
+                                    tid,
                                     start_tick,
                                     duration_ticks,
-                                    ..yeban_model::ClipPlacement::default()
-                                };
-                                let ops = vec![
-                                    yeban_model::Op::AddClip {
-                                        clip: yeban_model::ClipPoolEntry {
-                                            id: new_clip_id,
-                                            name: format!("{clip_name} (去噪)"),
-                                            content: yeban_model::ClipContent::Audio {
-                                                asset: new_hash,
-                                                gain_db: 0.0,
-                                                stretch_ratio: 1.0,
-                                                pitch_shift_cents: 0.0,
-                                                reverse: false,
-                                                pan: 0.0,
-                                                send_db: -60.0,
-                                            },
-                                        },
-                                    },
-                                    yeban_model::Op::AddClipPlacement {
-                                        track_id: tid,
-                                        placement: new_placement,
-                                    },
-                                ];
+                                );
+                                port.insert_asset(new_hash, wav_bytes);
                                 if port.commit_ops(now_ms(), "人声去噪并写回片段", ops).is_ok() {
                                     refresh_undo_window(&ui, &port, true);
                                     report_notice(
@@ -3367,6 +3355,8 @@ pub fn wire_aether_actions(
                                         ),
                                         false,
                                     );
+                                } else {
+                                    report_notice(&ui, "人声去噪结果提交失败", true);
                                 }
                             });
                         });
@@ -3961,10 +3951,9 @@ pub fn wire_aether_actions(
         let engine = Rc::clone(&engine);
         move |profile_str| {
             if let Some(ui) = w.upgrade() {
-                let profile = yeban_engine::mixer::MonitorTranslationProfile::from_name(
-                    profile_str.as_str(),
-                )
-                .unwrap_or_default();
+                let profile =
+                    yeban_engine::mixer::MonitorTranslationProfile::from_name(profile_str.as_str())
+                        .unwrap_or_default();
                 engine.borrow().set_monitor_translation_profile(profile);
                 ui.set_control_room_translation_profile(profile.as_name().into());
                 ui.set_control_room_translation_trim(

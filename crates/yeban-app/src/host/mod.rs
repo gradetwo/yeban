@@ -2871,7 +2871,10 @@ pub use roll_editing::wire_undo;
 #[allow(unused_imports)]
 use roll_editing::*;
 mod audio_tools;
-pub use audio_tools::{denoise_stereo_pcm, encode_pcm_to_wav_bytes, plan_silence_clip_ops};
+pub use audio_tools::{
+    denoise_stereo_pcm, encode_pcm_to_wav_bytes, plan_generated_audio_clip_ops,
+    plan_generated_stem_ops, plan_silence_clip_ops,
+};
 mod aether_help;
 #[cfg(debug_assertions)]
 pub use aether_help::AraBindCallbackProbe;
