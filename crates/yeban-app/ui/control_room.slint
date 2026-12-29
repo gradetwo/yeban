@@ -749,7 +749,7 @@ export component ControlRoomMeters inherits Rectangle {
                         text: item.label;
                         font-family: Tokens.font-mono;
                         font-size: 8.5px;
-                        font-weight: root.translation-profile == item.id ? 700 : 500;
+                        font-weight: root.translation-profile == item.id ? 700 : 400;
                         color: root.translation-profile == item.id ? Tokens.accent : Tokens.skin-text-dim;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -780,7 +780,7 @@ export component ControlRoomMeters inherits Rectangle {
                     text: "-14 LUFS";
                     font-family: Tokens.font-mono;
                     font-size: 9px;
-                    font-weight: root.streaming-norm-preview ? 700 : 500;
+                    font-weight: root.streaming-norm-preview ? 700 : 400;
                     color: root.streaming-norm-preview ? Theme.status-warn : Tokens.skin-text-dim;
                     horizontal-alignment: center;
                     vertical-alignment: center;
