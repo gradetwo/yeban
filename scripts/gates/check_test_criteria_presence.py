@@ -200,6 +200,14 @@ DOMAIN_CALL_RE = re.compile(
     r"record_recent_project_async_at|flush_settings_saves)"
 )
 
+# 真实 UI 行为入口（T-FIX-2020370）：测试可先用 include_str!+contains 钉住 Slint
+# 结构，再真实构建主窗口并点击/断言；只在去注释/字符串后的代码里匹配，避免纯源码
+# grep 测试靠字符串字面量提到这些符号就冒充真实行为判据。
+UI_BEHAVIOR_CALL_RE = re.compile(
+    r"\b(?:LivePort::new|ViewState::from_project|demo_project\s*\(|"
+    r"build_main_window\s*\(|on_marker_jump_to\s*\()"
+)
+
 
 def tests_files(repo: Path = REPO) -> list[Path]:
     return sorted(repo.glob(TESTS_GLOB))
@@ -488,7 +496,9 @@ def _is_source_grep_body(fn_text: str) -> bool:
     """函数体是否属于只读源码并 `.contains(` 断言且无领域调用的形态。"""
     has_read = ("read_to_string" in fn_text) or ("include_str!" in fn_text)
     has_contains = ".contains(" in fn_text
-    has_domain = bool(DOMAIN_CALL_RE.search(fn_text))
+    has_domain = bool(DOMAIN_CALL_RE.search(fn_text)) or bool(
+        UI_BEHAVIOR_CALL_RE.search(_normalize_body(fn_text))
+    )
     return has_read and has_contains and not has_domain
 
 
@@ -760,6 +770,51 @@ mod tests {
             if cls8 != "behavioral":
                 failures.append(f"绿对照4失败(src 区段内真实测试): got cls={cls8}, reasons={r8}")
 
+        # T-FIX-2020370 绿对照 5：先源码 contain 钉 Slint 结构，再真实构建 LivePort
+        # 主窗口并点击断言；不得被名实哨兵误判为空心克隆。
+        real_ui_with_source_check = tdir / "marker_list_virtualization.rs"
+        real_ui_with_source_check.write_text(
+            """
+#[test]
+fn marker_list_popup_is_virtualized_and_click_jump_works() {
+    let popup_src = include_str!("ui/transport_bar.slint");
+    assert!(popup_src.contains("for pool[slot_idx] in 12"));
+    let project = demo_project();
+    let view = ViewState::from_project(&project).expect("view");
+    let mut port = LivePort::new(size, Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("port");
+    port.ui().on_marker_jump_to(|_id| {});
+    let _ = port.refresh_tree(None).expect("tree");
+}
+""",
+            encoding="utf-8",
+        )
+        cls10, r10, _, _ = analyze_test_file(real_ui_with_source_check)
+        if cls10 != "behavioral":
+            failures.append(
+                f"绿对照5失败(T-FIX-2020370 源码断言+真实 UI 行为被误判): got cls={cls10}, reasons={r10}"
+            )
+
+        # T-FIX-2020370 红对照 7：纯源码 grep 即使字符串里提到 UI 入口符号仍须判 hollow。
+        ui_symbol_grep = tdir / "ui_symbol_grep.rs"
+        ui_symbol_grep.write_text(
+            """
+#[test]
+fn marker_list_click_jump_works() {
+    let host_src = include_str!("src/host.rs");
+    assert!(host_src.contains("LivePort::new"));
+}
+""",
+            encoding="utf-8",
+        )
+        cls11, r11, _, _ = analyze_test_file(ui_symbol_grep)
+        if cls11 != "hollow" or not any("name_body_mismatch" in x for x in r11):
+            failures.append(
+                f"红对照7失败(纯 grep 提到 UI 符号不得判真实行为): got cls={cls11}, reasons={r11}"
+            )
+
         # T-FIX-2006063 红对照 5：src 面注入纯 contains 空心测试须判 hollow
         src_hollow = tdir / "src_hollow_probe.rs"
         src_hollow.write_text(
@@ -810,7 +865,7 @@ mod tests {
         for f in failures:
             print(f"[FAIL] --self-test: {f}", file=sys.stderr)
         return 1
-    print("[ok] check_test_criteria_presence --self-test: 红对照 6 组 + 绿对照 4 组全过")
+    print("[ok] check_test_criteria_presence --self-test: 红对照 7 组 + 绿对照 5 组全过")
     return 0
 
 
