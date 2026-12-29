@@ -100,8 +100,13 @@ pub const fn ara_session_limit_allows(current: usize) -> bool {
 /// 一次已经打开的工程（会话态）。
 #[derive(Debug)]
 struct Active {
-    /// 工程文件路径。
+    /// 工程文件/来源路径（用于相对资源解析与只读来源保护）。
     path: PathBuf,
+    /// `path` 是否是可写保存落点；模板/演示新建的未命名副本为 `false`
+    /// （来源路径只用于相对资源解析，绝不作为原地保存目标）。
+    path_is_save_target: bool,
+    /// 未命名副本的只读来源路径（会话内始终拒绝把保存目标指向它）。
+    protected_source_path: Option<PathBuf>,
     /// 是否以只读方式打开。
     read_only: bool,
     /// 内存中的权威工程状态。
@@ -146,6 +151,13 @@ fn disk_fingerprint(path: &Path) -> Option<(u64, Option<std::time::SystemTime>)>
         .map(|meta| (meta.len(), meta.modified().ok()))
 }
 
+fn is_protected_source(active: &Active, target: &Path) -> bool {
+    active
+        .protected_source_path
+        .as_deref()
+        .is_some_and(|source| store::paths_refer_to_same_target(target, source))
+}
+
 fn check_disk_unchanged(active: &Active, target: &Path) -> Result<(), Fault> {
     let Some(expected) = active.disk_fingerprint else {
         return Ok(());
@@ -170,6 +182,8 @@ fn check_disk_unchanged(active: &Active, target: &Path) -> Result<(), Fault> {
 struct SessionSeed {
     /// 工程路径。
     path: PathBuf,
+    /// `path` 是否是可写保存落点（未命名模板/演示副本为 `false`）。
+    path_is_save_target: bool,
     /// 只读打开。
     read_only: bool,
     /// 权威工程状态。
@@ -613,10 +627,19 @@ impl Domain {
         self.active.as_ref().map(|active| &active.project)
     }
 
-    /// 活跃工程路径。
+    /// 活跃工程的来源/工作路径（可能只用于相对资源解析，不等于可写保存落点）。
     #[must_use]
     pub fn active_path(&self) -> Option<&Path> {
         self.active.as_ref().map(|active| active.path.as_path())
+    }
+
+    /// 活跃工程的**可写保存落点**；模板/演示新建的未命名副本为 `None`。
+    #[must_use]
+    pub fn save_target_path(&self) -> Option<&Path> {
+        self.active
+            .as_ref()
+            .filter(|active| active.path_is_save_target)
+            .map(|active| active.path.as_path())
     }
 
     /// 当前活跃工程是否是 MCP 自动物化的临时样本副本（`sample`-only 打开）。
@@ -939,17 +962,49 @@ impl Domain {
         assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
         proposals_raw: Option<&[u8]>,
     ) -> Result<(), Fault> {
+        self.open_in_memory_session(path.into(), project, read_only, true, assets, proposals_raw)
+    }
+
+    /// 以**未命名副本**打开内存工程：`source_path` 只作为相对资源解析来源与
+    /// 只读来源保护，**不是保存落点**（`save_target_path()` 返回 `None`，
+    /// 首次保存必须走另存到新路径，绝不覆写来源文件）。
+    pub fn open_untitled_copy_in_memory_with_assets_and_proposals(
+        &mut self,
+        source_path: impl Into<PathBuf>,
+        project: YebanProjectV1,
+        assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+        proposals_raw: Option<&[u8]>,
+    ) -> Result<(), Fault> {
+        self.open_in_memory_session(
+            source_path.into(),
+            project,
+            false,
+            false,
+            assets,
+            proposals_raw,
+        )
+    }
+
+    fn open_in_memory_session(
+        &mut self,
+        path: PathBuf,
+        project: YebanProjectV1,
+        read_only: bool,
+        path_is_save_target: bool,
+        assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+        proposals_raw: Option<&[u8]>,
+    ) -> Result<(), Fault> {
         project
             .check_readable()
             .map_err(|error| error::from_model("工程版本门", &error))?;
         project
             .validate()
             .map_err(|error| error::from_model("工程结构校验", &error))?;
-        let path = path.into();
         let proposals = store::decode_proposals(&path, proposals_raw)?;
         let digest = store::digest_of_project(&project)?;
         self.reset_history(SessionSeed {
             path,
+            path_is_save_target,
             read_only,
             project,
             digest,
@@ -1006,14 +1061,22 @@ impl Domain {
             )
             .map_err(undo_refusal_to_fault)?;
         }
-        let last_saved_bytes = std::fs::metadata(&seed.path)
-            .ok()
+        let last_saved_bytes = seed
+            .path_is_save_target
+            .then(|| std::fs::metadata(&seed.path).ok())
+            .flatten()
             .and_then(|meta| usize::try_from(meta.len()).ok());
-        let saved_fingerprint = disk_fingerprint(&seed.path);
+        let saved_fingerprint = seed
+            .path_is_save_target
+            .then(|| disk_fingerprint(&seed.path))
+            .flatten();
+        let protected_source_path = (!seed.path_is_save_target).then(|| seed.path.clone());
         let (_, clip_digest_cache) =
             store::digest_of_project_with_cache(&seed.project, &store::ClipDigestCache::new())?;
         self.active = Some(Active {
             path: seed.path,
+            path_is_save_target: seed.path_is_save_target,
+            protected_source_path,
             read_only: seed.read_only,
             project: seed.project,
             cached_digest: std::cell::RefCell::new(Some(seed.digest.clone())),
@@ -3805,6 +3868,23 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if save_as {
         store::guard_project_output(&target)?;
     }
+    if (!active.path_is_save_target && !save_as) || is_protected_source(active, &target) {
+        let source = active
+            .protected_source_path
+            .as_deref()
+            .unwrap_or(active.path.as_path());
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "工程是从模板/演示新建的未命名副本（只读来源 `{}`），未另存前没有保存落点且拒绝覆盖来源文件；请传入新的 `path` 另存为正式 .yeban 文件",
+                source.display()
+            ),
+            "reason": "untitledCopyRequiresPath",
+            "path": active.path.display().to_string(),
+            "hint": "调用 yeban_save_project 并传入新的 `path` 参数另存；来源模板/演示文件不会被修改",
+            "saveAsParameter": "path",
+        ));
+    }
     if active.read_only && !save_as {
         return Err(fault_json!(io_error, format!(
                 "工程 `{}` 是只读打开的, 拒绝落盘; 要另存为请给 `path` 实参 (例如给一个新路径 /tmp/copy.yeban), 当前内容会写入新文件并切换为可写活跃工程",
@@ -4072,7 +4152,22 @@ fn save_material(
 fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let active = domain.active.as_ref().ok_or_else(no_active_project)?;
     let save_first = arg_bool(call, "saveFirst", true);
-    let save = if save_first && !active.read_only {
+    if save_first && !active.path_is_save_target && domain.is_dirty() {
+        let source = active
+            .protected_source_path
+            .as_deref()
+            .unwrap_or(active.path.as_path());
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "工程是从模板/演示新建的未命名副本（只读来源 `{}`），没有保存落点；请先用 yeban_save_project 传入新 `path` 另存，或显式传 saveFirst:false 丢弃修改后关闭",
+                source.display()
+            ),
+            "reason": "untitledCopyRequiresPath",
+            "path": active.path.display().to_string(),
+        ));
+    }
+    let save = if save_first && !active.read_only && active.path_is_save_target {
         let material = save_material(domain, true, true)?;
         Some(Box::new(Plan::Save {
             path: active.path.clone(),
@@ -4139,7 +4234,7 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         map.insert(
             "activePath".to_owned(),
             domain
-                .active_path()
+                .save_target_path()
                 .map_or(Value::Null, |path| Value::from(path.display().to_string())),
         );
         map.insert(
@@ -8104,7 +8199,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         map.insert(
             "activePath".to_owned(),
             domain
-                .active_path()
+                .save_target_path()
                 .map_or(Value::Null, |path| Value::from(path.display().to_string())),
         );
     }
@@ -10326,6 +10421,22 @@ pub fn host_save_project(
     let (material, changed, session_path, save_as) = {
         let active = domain.active.as_ref().ok_or_else(no_active_project)?;
         let save_as = !store::paths_refer_to_same_target(target, &active.path);
+        if (!active.path_is_save_target && !save_as) || is_protected_source(active, target) {
+            let source = active
+                .protected_source_path
+                .as_deref()
+                .unwrap_or(active.path.as_path());
+            return Err(fault_json!(
+                conflict,
+                format!(
+                    "工程是从模板/演示新建的未命名副本（只读来源 `{}`），未另存前没有保存落点且拒绝覆盖来源文件；请另存到新路径",
+                    source.display()
+                ),
+                "reason": "untitledCopyRequiresPath",
+                "path": active.path.display().to_string(),
+                "saveAsParameter": "path",
+            ));
+        }
         if active.read_only && !save_as {
             return Err(fault_json!(
                 io_error,
@@ -10384,6 +10495,7 @@ pub fn host_save_project(
                 active.ephemeral_sample_copy = false;
             }
             active.path = target.to_path_buf();
+            active.path_is_save_target = true;
             active.read_only = false;
             active.lock = new_lock;
         }
@@ -12071,6 +12183,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     let lock_wait_steps = lock.waited_steps();
     domain.reset_history(SessionSeed {
         path: path.clone(),
+        path_is_save_target: true,
         read_only,
         project: *project,
         digest: digest.clone(),
@@ -12279,6 +12392,7 @@ fn apply_save(
                 active.ephemeral_sample_copy = false;
             }
             active.path = path.to_path_buf();
+            active.path_is_save_target = true;
             active.read_only = false;
             active.lock = new_lock;
         }
@@ -16503,6 +16617,7 @@ mod import_beats_tests {
                     "yeban-beats-test-{tag}-{}.yeban",
                     std::process::id()
                 )),
+                path_is_save_target: true,
                 read_only: false,
                 project: YebanProjectV1::default(),
                 digest: "test".to_owned(),
@@ -16658,6 +16773,111 @@ mod import_beats_tests {
         let project = domain.active_project().expect("active");
         assert_eq!(project.bpm, before_bpm);
         assert!(project.tempo_map.is_empty());
+    }
+
+    #[test]
+    fn untitled_copy_active_path_is_null_and_save_requires_new_path() {
+        use std::path::PathBuf;
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-untitled-copy-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let source = dir.join("template.yeban");
+        let copy = dir.join("saved-copy.yeban");
+        let mut domain = Domain::new();
+        domain
+            .open_untitled_copy_in_memory_with_assets_and_proposals(
+                PathBuf::from(&source),
+                YebanProjectV1::default(),
+                Vec::new(),
+                None,
+            )
+            .expect("open untitled template copy");
+        assert_eq!(domain.save_target_path(), None);
+        let query = execute(
+            &mut domain,
+            &call("yeban_query_project", serde_json::json!({})),
+        )
+        .expect("query project");
+        assert_eq!(
+            query["data"]["activePath"],
+            serde_json::Value::Null,
+            "{query}"
+        );
+        let save_plain = execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({})),
+        )
+        .expect("save without target");
+        assert_eq!(
+            save_plain["error"]["data"]["reason"], "untitledCopyRequiresPath",
+            "{save_plain}"
+        );
+        assert!(!source.exists(), "来源模板不得被写出/覆写");
+        let save_source = execute(
+            &mut domain,
+            &call(
+                "yeban_save_project",
+                serde_json::json!({ "path": source.to_string_lossy() }),
+            ),
+        )
+        .expect("save to source");
+        assert_eq!(
+            save_source["error"]["data"]["reason"], "untitledCopyRequiresPath",
+            "{save_source}"
+        );
+        assert!(!source.exists(), "来源模板路径仍不得被写出");
+        {
+            let active = domain.active.as_mut().expect("active");
+            active.project.title = "edited".to_owned();
+            *active.cached_digest.borrow_mut() = None;
+        }
+        assert!(domain.is_dirty());
+        let close_save = execute(
+            &mut domain,
+            &call("yeban_close_project", serde_json::json!({})),
+        )
+        .expect("close with saveFirst default");
+        assert_eq!(
+            close_save["error"]["data"]["reason"], "untitledCopyRequiresPath",
+            "{close_save}"
+        );
+        let saved = execute(
+            &mut domain,
+            &call(
+                "yeban_save_project",
+                serde_json::json!({ "path": copy.to_string_lossy() }),
+            ),
+        )
+        .expect("save as copy");
+        assert_eq!(saved["status"], "success", "{saved}");
+        assert!(copy.exists(), "另存的新路径必须落盘");
+        let query_after = execute(
+            &mut domain,
+            &call("yeban_query_project", serde_json::json!({})),
+        )
+        .expect("query after save as");
+        assert_eq!(
+            query_after["data"]["activePath"],
+            serde_json::Value::from(copy.to_string_lossy().to_string()),
+            "{query_after}"
+        );
+        let save_back_to_source = execute(
+            &mut domain,
+            &call(
+                "yeban_save_project",
+                serde_json::json!({ "path": source.to_string_lossy() }),
+            ),
+        )
+        .expect("save back to protected source");
+        assert_eq!(
+            save_back_to_source["error"]["data"]["reason"], "untitledCopyRequiresPath",
+            "{save_back_to_source}"
+        );
+        assert!(!source.exists(), "来源模板仍受只读保护");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

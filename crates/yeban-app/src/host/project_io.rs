@@ -1572,8 +1572,15 @@ impl PortOpenProject {
         let label = label.as_str();
         // label 是裸来源（路径），动词 `open` 由 genesis 唯一添加一次
         // （T-FIX-2016755：这里再加一次会得到 `open open <路径>`）。
-        self.port
-            .open_project_session(label, project, assets, &history_dag, now_ms())?;
+        let session_source = label.strip_prefix("file:").unwrap_or(label);
+        self.port.open_project_session(
+            session_source,
+            source_path.as_deref(),
+            project,
+            assets,
+            &history_dag,
+            now_ms(),
+        )?;
         // 冷重开带历史工程时工具栏撤销/重做按钮必须立刻反映新会话读数；
         // 否则初始禁用、只剩 Ctrl+Z 可用（ISS-MXYE6IMU-708FCE）。
         crate::host::apply_undo(ui, &self.port);

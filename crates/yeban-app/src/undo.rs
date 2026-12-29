@@ -602,6 +602,7 @@ impl UndoPort {
     pub fn open_project_session(
         &self,
         label: impl Into<String>,
+        save_target: Option<&std::path::Path>,
         project: YebanProjectV1,
         assets: Vec<(AssetHash, Vec<u8>)>,
         history_dag: &[u8],
@@ -612,7 +613,7 @@ impl UndoPort {
         {
             let backend = self.session.borrow();
             if let UndoBackend::Authority(authority) = &*backend {
-                authority.replace_session(&label, project, assets.clone(), None)?;
+                authority.replace_session(&label, save_target, project, assets.clone(), None)?;
                 drop(backend);
                 self.clear_actions();
                 *self.last_origin.borrow_mut() = None;

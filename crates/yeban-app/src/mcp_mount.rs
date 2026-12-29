@@ -475,11 +475,13 @@ impl ProjectAuthorityHandle {
         }
     }
 
-    /// 权威会话当前活跃工程路径（`None` = 无活跃工程）。
+    /// 权威会话当前**可写保存落点**（`None` = 无活跃工程，或模板/演示新建的未命名副本）。
+    ///
+    /// 未命名副本的来源路径只用于相对资源解析与只读保护，绝不返回给 GUI 当作保存目标。
     #[must_use]
     pub fn active_path(&self) -> Option<PathBuf> {
         self.server
-            .host_domain(|domain| domain.active_path().map(Path::to_path_buf))
+            .host_domain(|domain| domain.save_target_path().map(Path::to_path_buf))
     }
 
     /// 将新资产字节写入权威会话 CAS 池（修复 GUI 导入在 `Authority` 模式下漏同步）。
@@ -523,29 +525,45 @@ impl ProjectAuthorityHandle {
     }
 
     /// 替换权威会话工程（修复 `--enable-mcp-http` 后 `--open` / 最近打开被 `Authority` 拒绝回落演示）。
+    ///
+    /// `save_target = Some(path)` 表示命名工程，`path` 是可写保存落点；
+    /// `None` 表示模板/演示等未命名副本，`label` 仅作来源路径（相对资源解析 +
+    /// 只读保护），`save_target_path()` 必须为空，首次保存只能另存到新文件。
     pub fn replace_session(
         &self,
         label: &str,
+        save_target: Option<&Path>,
         project: YebanProjectV1,
         assets: Vec<(AssetHash, Vec<u8>)>,
         proposals: Option<&[u8]>,
     ) -> Result<(), String> {
-        self.server
-            .host_domain_mut(|domain| {
+        let source = save_target
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from(label));
+        let opened = match save_target {
+            Some(target) => self.server.host_domain_mut(|domain| {
                 domain.open_in_memory_with_assets_and_proposals(
-                    PathBuf::from(label),
+                    target.to_path_buf(),
                     project,
                     false,
                     assets,
                     proposals,
                 )
-            })
-            .map_err(|fault| match fault {
-                Fault::Domain { message, .. } => message,
-                Fault::Impl { error } => error.message,
-            })?;
-        let current = PathBuf::from(label);
-        self.release_startup_lock_if_path_changed(Some(&current));
+            }),
+            None => self.server.host_domain_mut(|domain| {
+                domain.open_untitled_copy_in_memory_with_assets_and_proposals(
+                    source.clone(),
+                    project,
+                    assets,
+                    proposals,
+                )
+            }),
+        };
+        opened.map_err(|fault| match fault {
+            Fault::Domain { message, .. } => message,
+            Fault::Impl { error } => error.message,
+        })?;
+        self.release_startup_lock_if_path_changed(Some(&source));
         Ok(())
     }
 }

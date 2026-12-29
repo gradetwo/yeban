@@ -272,6 +272,7 @@ mod tests {
             .reset_history(SessionSeed {
                 path: std::env::temp_dir()
                     .join(format!("yeban-cleanup-test-{}.yeban", std::process::id())),
+                path_is_save_target: true,
                 read_only: false,
                 project,
                 digest: "test".to_owned(),
