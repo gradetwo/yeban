@@ -1,7 +1,7 @@
 //! 异步母带渲染的**任务身份与可续查状态**（`yeban_render_master_start` /
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use serde_json::{Map, Value, json};
 use yeban_model::YebanProjectV1;
@@ -12,6 +12,8 @@ use crate::domain::render::RenderRequest;
 /// 当前任务阶段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
+    /// 已登记、等待渲染队列放行（尚未占用渲染线程）。
+    Queued,
     /// 主母带渲染（含解码、混音、编码）。
     Master,
     /// `contributions:true` 的逐轨额外渲染。
@@ -29,6 +31,7 @@ impl Phase {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Queued => "queued",
             Self::Master => "master",
             Self::Contributions => "contributions",
             Self::Writing => "writing",
@@ -168,7 +171,7 @@ impl TaskState {
         Self {
             render_id,
             state: "rendering",
-            phase: Phase::Master,
+            phase: Phase::Queued,
             started_at_ms: now_ms,
             updated_at_ms: now_ms,
             contributions,
@@ -181,7 +184,7 @@ impl TaskState {
             estimated_poll_ms: estimated_poll_ms.clamp(50, 1000),
             cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             phase_history: vec![PhaseStep {
-                phase: Phase::Master.as_str(),
+                phase: Phase::Queued.as_str(),
                 at_ms: now_ms,
             }],
             result: None,
@@ -352,10 +355,148 @@ impl TaskState {
     }
 }
 
+/// 队列读数（`start` / `status` 响应里的 `queue` 对象同源）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueueInfo {
+    /// 同时渲染上限。
+    pub limit: usize,
+    /// 正在渲染的任务数。
+    pub running: usize,
+    /// 等待放行的任务数（含本任务，若在队）。
+    pub queued: usize,
+    /// 本任务在等待队列中的位置（0 = 下一个放行）；不在队（运行中/已结束）为 `None`。
+    pub position: Option<usize>,
+}
+
+impl QueueInfo {
+    /// 对外 `queue` 对象。
+    #[must_use]
+    pub fn to_value(self) -> Value {
+        json!({
+            "limit": self.limit,
+            "running": self.running,
+            "queued": self.queued,
+            "position": self.position,
+        })
+    }
+}
+
+#[derive(Debug)]
+struct GateInner {
+    limit: usize,
+    running: usize,
+    waiting: VecDeque<String>,
+}
+
+/// 有界渲染队列门：同时渲染的任务数有上限，超出者 FIFO 等待。
+///
+/// 无界起线程时，几十个渲染（每个默认还按可用并行度开渲染线程）会把
+/// MCP 主线程饿死，`start` / `status` 出现 60–90ms 级尖峰
+/// （ISS-MY884Z5K-A00AC2）。上限留一个核给主线程做 O(1) 簿记。
+#[derive(Debug)]
+pub struct RenderGate {
+    inner: Mutex<GateInner>,
+    released: Condvar,
+}
+
+impl RenderGate {
+    /// 指定上限（至少 1）。
+    #[must_use]
+    pub fn new(limit: usize) -> Self {
+        Self {
+            inner: Mutex::new(GateInner {
+                limit: limit.max(1),
+                running: 0,
+                waiting: VecDeque::new(),
+            }),
+            released: Condvar::new(),
+        }
+    }
+
+    /// 默认上限：可用并行度留一核给 MCP 主线程，夹在 1..=4。
+    #[must_use]
+    pub fn default_limit() -> usize {
+        let parallelism = std::thread::available_parallelism().map_or(2, |n| n.get());
+        parallelism.saturating_sub(1).clamp(1, 4)
+    }
+
+    fn lock_inner(&self) -> MutexGuard<'_, GateInner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    fn info(inner: &GateInner, render_id: &str) -> QueueInfo {
+        QueueInfo {
+            limit: inner.limit,
+            running: inner.running,
+            queued: inner.waiting.len(),
+            position: inner.waiting.iter().position(|id| id == render_id),
+        }
+    }
+
+    /// 登记排队票并返回当下读数（`start` 响应直接带出，不等工作线程）。
+    pub fn enqueue(&self, render_id: &str) -> QueueInfo {
+        let mut inner = self.lock_inner();
+        if !inner.waiting.iter().any(|id| id == render_id) {
+            inner.waiting.push_back(render_id.to_owned());
+        }
+        Self::info(&inner, render_id)
+    }
+
+    /// 工作线程阻塞等待放行：队首且有空位才进入运行。
+    pub fn wait_turn(&self, render_id: &str) {
+        let mut inner = self.lock_inner();
+        loop {
+            let at_front = inner.waiting.front().is_some_and(|id| id == render_id);
+            if at_front && inner.running < inner.limit {
+                inner.waiting.pop_front();
+                inner.running += 1;
+                return;
+            }
+            if !inner.waiting.iter().any(|id| id == render_id) {
+                // 票被撤销（启动失败回滚）：不占用运行位，直接返回。
+                return;
+            }
+            inner = self
+                .released
+                .wait(inner)
+                .unwrap_or_else(|poison| poison.into_inner());
+        }
+    }
+
+    /// 渲染结束释放运行位并唤醒等待者。
+    pub fn release(&self) {
+        let mut inner = self.lock_inner();
+        inner.running = inner.running.saturating_sub(1);
+        self.released.notify_all();
+    }
+
+    /// 撤销排队票（启动线程失败回滚）。
+    pub fn cancel_ticket(&self, render_id: &str) {
+        let mut inner = self.lock_inner();
+        inner.waiting.retain(|id| id != render_id);
+        self.released.notify_all();
+    }
+
+    /// 某任务当下的队列读数。
+    #[must_use]
+    pub fn info_for(&self, render_id: &str) -> QueueInfo {
+        Self::info(&self.lock_inner(), render_id)
+    }
+}
+
+impl Default for RenderGate {
+    fn default() -> Self {
+        Self::new(Self::default_limit())
+    }
+}
+
 /// 会话内的渲染任务表（键 = `renderId`）。
 #[derive(Debug, Default)]
 pub struct TaskRegistry {
     tasks: BTreeMap<String, Arc<Mutex<TaskState>>>,
+    gate: Arc<RenderGate>,
 }
 
 impl TaskRegistry {
@@ -388,6 +529,12 @@ impl TaskRegistry {
     /// 取走一个任务（仅用于启动线程失败时回滚登记）。
     pub fn remove(&mut self, render_id: &str) -> Option<Arc<Mutex<TaskState>>> {
         self.tasks.remove(render_id)
+    }
+
+    /// 渲染队列门（工作线程共享）。
+    #[must_use]
+    pub fn gate(&self) -> Arc<RenderGate> {
+        Arc::clone(&self.gate)
     }
 
     /// 任务数。
@@ -477,5 +624,62 @@ mod tests {
         let done = state.snapshot();
         assert_eq!(done["progress"]["doneFrames"], 100);
         assert_eq!(done["progress"]["ratio"], 1.0);
+    }
+
+    #[test]
+    fn gate_bounds_concurrency_fifo_and_reports_depth() {
+        let gate = Arc::new(RenderGate::new(2));
+        // 三张票：前两张可放行，第三张位置 2、队列深度 3。
+        assert_eq!(gate.enqueue("a").position, Some(0));
+        assert_eq!(gate.enqueue("b").position, Some(1));
+        let third = gate.enqueue("c");
+        assert_eq!(third.position, Some(2));
+        assert_eq!(third.queued, 3);
+        assert_eq!(third.limit, 2);
+        assert_eq!(third.running, 0);
+
+        // a、b 放行后 running=2，c 仍在队首等待。
+        gate.wait_turn("a");
+        gate.wait_turn("b");
+        let info = gate.info_for("c");
+        assert_eq!(info.running, 2);
+        assert_eq!(info.queued, 1);
+        assert_eq!(info.position, Some(0));
+        // 运行中的任务不在队，position 为 None。
+        assert_eq!(gate.info_for("a").position, None);
+
+        // c 的工作线程阻塞到有人 release 才放行。
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker_gate = Arc::clone(&gate);
+        let worker = std::thread::spawn(move || {
+            worker_gate.wait_turn("c");
+            tx.send(()).unwrap();
+        });
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_millis(100))
+                .is_err(),
+            "c must stay queued while both slots are busy"
+        );
+        gate.release();
+        rx.recv_timeout(std::time::Duration::from_secs(5))
+            .expect("c admitted after release");
+        worker.join().unwrap();
+        assert_eq!(gate.info_for("c").running, 2);
+        assert_eq!(gate.info_for("c").queued, 0);
+    }
+
+    #[test]
+    fn gate_cancel_ticket_unblocks_waiter_without_taking_slot() {
+        let gate = Arc::new(RenderGate::new(1));
+        gate.enqueue("a");
+        gate.wait_turn("a");
+        gate.enqueue("b");
+        let worker_gate = Arc::clone(&gate);
+        let worker = std::thread::spawn(move || worker_gate.wait_turn("b"));
+        gate.cancel_ticket("b");
+        worker.join().unwrap();
+        // b 被撤销不占位；a 仍是唯一运行者。
+        assert_eq!(gate.info_for("b").running, 1);
+        assert_eq!(gate.info_for("b").queued, 0);
     }
 }

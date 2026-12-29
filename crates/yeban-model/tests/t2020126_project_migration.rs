@@ -137,11 +137,13 @@ fn camel_case_input_channels_spelling_is_known_and_parsed() {
         &serde_json::json!({"mode": "mono", "channel": 3}),
         "camelCase inputChannels 必须解析进规范字段 input_channels"
     );
-    assert!(
+    assert_eq!(
         archive
             .load_notes
             .iter()
-            .all(|note| !note.contains("inputChannels")),
+            .filter(|note| note.contains("inputChannels"))
+            .count(),
+        0,
         "已接纳的 camelCase 字段不得进未知字段登记，实际: {:?}",
         archive.load_notes
     );

@@ -440,11 +440,10 @@ fn catmull_rom(samples: &[f32], pos: f32) -> f32 {
     crate::math::hermite4(at(base - 1), at(base), at(base + 1), at(base + 2), t)
 }
 
-/// 淡入淡出（就地）：Hann 余弦淡入 [`FADE_IN_MS`]、Hann 余弦淡出 [`FADE_OUT_MS`]。
-pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
-    let len = samples.len();
+/// 计算单声道/逐声道缓冲的淡入淡出帧数上限。
+fn fade_bounds(len: usize, sample_rate: u32) -> (usize, usize) {
     if len == 0 || sample_rate == 0 {
-        return;
+        return (0, 0);
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let fade_in = ((FADE_IN_MS / 1000.0) * sample_rate as f32).round() as usize;
@@ -452,6 +451,13 @@ pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
     let fade_out = ((FADE_OUT_MS / 1000.0) * sample_rate as f32).round() as usize;
     let fade_in = fade_in.min(len / 2);
     let fade_out = fade_out.min(len - fade_in);
+    (fade_in, fade_out)
+}
+
+/// 淡入淡出（就地）：Hann 余弦淡入 [`FADE_IN_MS`]、Hann 余弦淡出 [`FADE_OUT_MS`]。
+pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
+    let len = samples.len();
+    let (fade_in, fade_out) = fade_bounds(len, sample_rate);
     if fade_in > 0 {
         let step = core::f64::consts::PI / (fade_in as f64);
         samples[0] = 0.0;
@@ -462,6 +468,40 @@ pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
         // 故 0.5 * (1 - cos(π·t_i)) = 0.5 + 0.5 * cos(π·(i + 1) / N)
         let step = core::f64::consts::PI / (fade_out as f64);
         apply_hann_chebyshev(&mut samples[len - fade_out..len], step, 1, 1.0);
+    }
+}
+
+/// 对**交错**多声道缓冲逐声道施加同样的淡入淡出（避免为无变形切片
+/// 复制整片单声道数据再交错）。
+pub fn apply_fades_interleaved(samples: &mut [f32], channels: usize, sample_rate: u32) {
+    if channels == 0 || !samples.len().is_multiple_of(channels) {
+        return;
+    }
+    let frames = samples.len() / channels;
+    let (fade_in, fade_out) = fade_bounds(frames, sample_rate);
+    if fade_in > 0 {
+        let step = core::f64::consts::PI / (fade_in as f64);
+        let mut gains = vec![1.0_f32; fade_in];
+        gains[0] = 0.0;
+        apply_hann_chebyshev(&mut gains[1..], step, 1, -1.0);
+        for (frame, &gain) in gains.iter().enumerate().take(fade_in) {
+            let base = frame * channels;
+            for channel in 0..channels {
+                samples[base + channel] *= gain;
+            }
+        }
+    }
+    if fade_out > 0 {
+        let step = core::f64::consts::PI / (fade_out as f64);
+        let mut gains = vec![1.0_f32; fade_out];
+        apply_hann_chebyshev(&mut gains, step, 1, 1.0);
+        let start = frames - fade_out;
+        for (frame, &gain) in gains.iter().enumerate().take(fade_out) {
+            let base = (start + frame) * channels;
+            for channel in 0..channels {
+                samples[base + channel] *= gain;
+            }
+        }
     }
 }
 

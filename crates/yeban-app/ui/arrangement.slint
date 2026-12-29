@@ -1845,14 +1845,27 @@ export component ArrangementViewport inherits Rectangle {
                     y: 0px;
                     width: parent.width;
                     height: max(parent.height, root.sheet-height + 88px);
-                    background: Tokens.bg-lane;
+                    // Keep the content-sized scroller transparent: the Slint software
+                    // renderer converts rectangle geometry to i16 physical pixels before
+                    // clipping, so an opaque full-sheet rectangle panics past 32767px
+                    // (e.g. 338 tracks at 150% display scale). Paint the visible slice
+                    // with viewport-sized layers instead.
+                    background: transparent;
 
                     Rectangle {
-                        x: Theme.track-headers-on-right ? parent.width - root.headers-width : 0px;
-                        y: 0px;
-                        width: root.headers-width;
-                        height: parent.height;
-                        background: Tokens.bg-panel;
+                        x: 0px;
+                        y: -arr_tracks_flickable.content-y;
+                        width: parent.width;
+                        height: arr_tracks_flickable.height;
+                        background: Tokens.bg-lane;
+
+                        Rectangle {
+                            x: Theme.track-headers-on-right ? parent.width - root.headers-width : 0px;
+                            y: 0px;
+                            width: root.headers-width;
+                            height: parent.height;
+                            background: Tokens.bg-panel;
+                        }
                     }
 
                     arr_lane_bg := Rectangle {
@@ -1860,8 +1873,17 @@ export component ArrangementViewport inherits Rectangle {
                         y: 0px;
                         width: parent.width - root.headers-width;
                         height: parent.height;
-                        background: Tokens.bg-lane;
+                        background: transparent;
                         clip: true;
+
+                        // Only the on-screen slice of full-height grid lines is drawn.
+                        // See the content-sized layer comment above: oversize opaque
+                        // rectangles overflow the software renderer's i16 geometry.
+                        property <length> grid-visible-y: Math.max(0px, -arr_tracks_flickable.content-y);
+                        property <length> grid-visible-height: Math.max(
+                            0px,
+                            Math.min(parent.height - self.grid-visible-y, arr_tracks_flickable.height)
+                        );
 
                         property <length> lane-bottom: root.track-heights.length > 0
                             ? root.track-ys[root.track-heights.length - 1] + root.track-heights[root.track-heights.length - 1]
@@ -1890,17 +1912,17 @@ export component ArrangementViewport inherits Rectangle {
                         for _bar in root.bar-count : Rectangle {
                             visible: (root.bar-start-index + _bar).mod(max(1, root.grid-line-unit)) == 0;
                             x: ((root.bar-start-index + _bar) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + _bar] : (root.bar-start-index + _bar) * root.bar-width-px) - root.scroll-x;
-                            y: 0px;
+                            y: arr_lane_bg.grid-visible-y;
                             width: 1px;
-                            height: parent.height;
+                            height: arr_lane_bg.grid-visible-height;
                             background: Tokens.grid-bar;
                         }
 
                         for _beat_bar in root.bar-count : Rectangle {
                             x: ((root.bar-start-index + _beat_bar) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + _beat_bar] : (root.bar-start-index + _beat_bar) * root.bar-width-px) - root.scroll-x;
-                            y: 0px;
+                            y: arr_lane_bg.grid-visible-y;
                             width: root.bar-width-px;
-                            height: parent.height;
+                            height: arr_lane_bg.grid-visible-height;
                             background: transparent;
 
                             for beat in root.beats-per-bar : Rectangle {
@@ -2509,6 +2531,9 @@ export component ArrangementViewport inherits Rectangle {
                                                     } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
                                                         if self.dragging {
                                                             self.dragging = false;
+                                                            if (event.kind == PointerEventKind.up) {
+                                                                root.mixer-fader-drag(trk.id - 1, self.mouse-y);
+                                                            }
                                                             root.mixer-fader-release(trk.id - 1);
                                                         }
                                                     }
@@ -3994,6 +4019,9 @@ export component ArrangementViewport inherits Rectangle {
                                                     } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
                                                         if self.dragging {
                                                             self.dragging = false;
+                                                            if (event.kind == PointerEventKind.up) {
+                                                                root.mixer-fader-drag(trk.id - 1, self.mouse-y);
+                                                            }
                                                             root.mixer-fader-release(trk.id - 1);
                                                         }
                                                     }

@@ -1345,8 +1345,8 @@ fn compute_stft_rows(
                     if let Some(last) = local.last_mut()
                         && last.0 == row
                     {
-                        for band in 0..8 {
-                            last.1[band] += frame_energy[band];
+                        for (dst, src) in last.1.iter_mut().zip(frame_energy.iter()) {
+                            *dst += src;
                         }
                         last.2 += 1;
                     } else {
@@ -1361,8 +1361,8 @@ fn compute_stft_rows(
     let mut counts = vec![0u32; num_rows];
     for chunk in chunks {
         for (row, frame_energy, count) in chunk {
-            for band in 0..8 {
-                energy[row][band] += frame_energy[band];
+            for (dst, src) in energy[row].iter_mut().zip(frame_energy.iter()) {
+                *dst += src;
             }
             counts[row] += count;
         }

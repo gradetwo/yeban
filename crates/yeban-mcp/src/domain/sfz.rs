@@ -2618,6 +2618,21 @@ fn load_with_resolved(
         }
         .map_err(|error| sfz_fault(&error))?;
         let parser_warnings = instrument.warnings().to_vec();
+        if instrument.regions().is_empty() {
+            let warnings: Vec<String> = parser_warnings.iter().map(ToString::to_string).collect();
+            return Err(fault_json!(
+                domain_with_data,
+                CODE_RANGE,
+                format!(
+                    "SFZ 文件没有任何可发声的 <region>（0 regions），拒绝静默成功装载: {}",
+                    sfz_path.display()
+                ),
+                "reason": "sfzNoRegions",
+                "path": sfz_path.display().to_string(),
+                "regionCount": 0,
+                "warnings": warnings,
+            ));
+        }
         let wanted_owned;
         let wanted = match wanted {
             Some(filter) => {
@@ -5316,6 +5331,105 @@ mod tests {
         let outcome = probe_sample_header(&path);
         let _ = std::fs::remove_dir_all(&dir);
         assert!(outcome.is_ok(), "AIFF probe must pass: {outcome:?}");
+    }
+}
+
+#[cfg(test)]
+mod sfz_load_guard_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_sfz(tag: &str, text: &str) -> (PathBuf, PathBuf) {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-sfz-load-guard-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let root = dir.join("test.sfz");
+        std::fs::write(&root, text).expect("写 SFZ");
+        (dir, root)
+    }
+
+    #[test]
+    fn uppercase_sample_loads_region_and_never_silently_zero_regions() {
+        let (dir, root) = temp_sfz(
+            "upper",
+            "<region> Sample=tone.wav Key=60 LoKey=60 HiKey=60\n",
+        );
+        let load = load_lazy(
+            &root,
+            48_000.0,
+            1,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect("uppercase Sample must parse and load");
+        let data = load.response_data();
+        assert_eq!(data["regions"], 1, "{data}");
+        let warnings = data["warnings"].to_string();
+        assert!(!warnings.contains("unknown opcode"), "{warnings}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zero_region_sfz_fails_loudly() {
+        let (dir, root) = temp_sfz("empty", "<global> master_volume=7.5\n");
+        let fault = load_lazy(
+            &root,
+            48_000.0,
+            1,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect_err("0-region SFZ must not succeed silently");
+        match fault {
+            Fault::Domain {
+                code,
+                data,
+                message,
+                ..
+            } => {
+                assert_eq!(code, ErrorCode::InvalidParameterRange);
+                let data = data.expect("structured data");
+                assert_eq!(data["reason"], "sfzNoRegions", "{message}");
+                assert_eq!(data["regionCount"], 0, "{message}");
+            }
+            other => panic!("expected domain fault, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn master_volume_out_of_range_clamps_with_warning_instead_of_rejecting_bank() {
+        let (dir, root) = temp_sfz(
+            "mastervol",
+            "<master> master_volume=7.5\n<region> sample=tone.wav\n",
+        );
+        let load = load_lazy(
+            &root,
+            48_000.0,
+            1,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect("out-of-range master_volume must clamp, not reject the instrument");
+        let data = load.response_data();
+        assert_eq!(data["regions"], 1, "{data}");
+        let warnings = data["warnings"].to_string();
+        assert!(
+            warnings.contains("master_volume") && warnings.contains("clamped to 6"),
+            "{warnings}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

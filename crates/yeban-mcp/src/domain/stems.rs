@@ -462,6 +462,8 @@ pub struct StemRow {
     pub source_mute: bool,
     /// 导出**当时**该轨的 `solo` 读数。
     pub source_solo: bool,
+    /// 导出**当时**该轨是否冻结（freeze 披露缺口修复）。
+    pub source_frozen: bool,
     /// 本条分轨里**真的参与渲染**的音频片段摆放数（T-FIX-418：`artifact.audio_clips`
     pub audio_clips_rendered: u64,
     /// 本条分轨里因为资产字节不在会话池里而**没有**渲染的音频片段摆放数
@@ -497,6 +499,7 @@ impl StemRow {
             "container": self.artifact.container_name(),
             "sourceMute": self.source_mute,
             "sourceSolo": self.source_solo,
+            "sourceFrozen": self.source_frozen,
             "peak": self.artifact.peak_after,
             "peakDbfs": super::render_math::amplitude_dbfs(self.artifact.peak_after),
             "truePeakDbtp": self.artifact.true_peak_dbtp,
@@ -707,6 +710,15 @@ impl StemBatch {
             "stemsBasis": self.stems_basis(),
             "stems": completed.iter().map(manifest_stem_value).collect::<Vec<_>>(),
             "skippedTracks": self.skipped.iter().map(SkippedTrack::to_value).collect::<Vec<_>>(),
+            "frozenTracks": completed
+                .iter()
+                .filter(|row| row.source_frozen)
+                .map(|row| json!({
+                    "trackId": row.track_id.to_canonical_string(),
+                    "name": row.name,
+                    "kind": format!("{:?}", row.track_kind),
+                }))
+                .collect::<Vec<_>>(),
         });
         if let Some(gaps) = stem_index_gaps(completed.iter().map(|row| row.file_name.as_str()))
             && let Some(object) = value.as_object_mut()
@@ -822,6 +834,20 @@ impl StemBatch {
         map.insert(
             "pluginsNotExecuted".to_owned(),
             json!(self.plugins_not_executed),
+        );
+        map.insert(
+            "frozenTracks".to_owned(),
+            json!(
+                completed
+                    .iter()
+                    .filter(|row| row.source_frozen)
+                    .map(|row| json!({
+                        "trackId": row.track_id.to_canonical_string(),
+                        "name": row.name,
+                        "kind": format!("{:?}", row.track_kind),
+                    }))
+                    .collect::<Vec<_>>()
+            ),
         );
         if self.request.include_buses {
             map.insert(
@@ -2037,6 +2063,7 @@ fn export_with_sink(
                 path: artifact.path.clone(),
                 source_mute: source.mute,
                 source_solo: source.solo,
+                source_frozen: source.is_frozen(),
                 audio_clips_rendered: artifact.audio_clips,
                 audio_clips_skipped: artifact.audio_clips_unrendered,
                 bytes_len: artifact.bytes.len(),

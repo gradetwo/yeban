@@ -9,7 +9,9 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use yeban_dsp::slicer::{OnsetOptions, SlicerError, apply_fades, detect_onsets, tape_varispeed};
+use yeban_dsp::slicer::{
+    OnsetOptions, SlicerError, apply_fades, apply_fades_interleaved, detect_onsets, tape_varispeed,
+};
 use yeban_dsp::vocal_pitch_shift::{PitchShiftConfig, PitchShifter};
 use yeban_dsp::vocal_timemap::{PiecewiseTimeMap, StretchConfig, render_continuous_timemap};
 use yeban_render::dither::PcmBuffer;
@@ -387,6 +389,14 @@ pub struct SliceReport {
     pub dropped_leading_frames: u64,
     /// T-FIX-691：持久化警告（SFZ 文本 `rename` 成功但刷目录失败 = 已提交、持久化未确认）。
     pub durability_warning: Option<String>,
+    /// 本次重切清理掉的旧前缀切片文件数（不在本次 files 中）。
+    pub stale_slices_removed: usize,
+    /// 本次重切清理掉的旧前缀切片字节数。
+    pub stale_bytes_removed: u64,
+    /// SFZ 成功后仍未能清理/删除的旧文件或备份残留数。
+    pub stale_residual_files: usize,
+    /// 上述残留字节数。
+    pub stale_residual_bytes: u64,
 }
 
 impl SliceReport {
@@ -449,21 +459,92 @@ impl SlicePlan {
     }
 }
 
-/// 切一片音频：读 WAV → 切点 → 每片变形＋淡入淡出 → 写切片 WAV＋SFZ。
-pub fn slice_audio_file(
-    input: &Path,
-    out_dir: &Path,
-    options: &SliceOptions,
-) -> Result<SliceReport, AudioSlicerError> {
-    write_slice_plan(&plan_slice_audio_file(input, out_dir, options)?)
+/// 只读 WAV 容器头得到的时长/声道信息（不解码样本，用于昂贵解码前的快速拒绝）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WavHeaderInfo {
+    channels: u16,
+    sample_rate: u32,
+    frames: usize,
 }
 
-/// 只算不写：读 WAV → 切点 → 每片变形＋淡入淡出 → [`SlicePlan`]。
-pub fn plan_slice_audio_file(
-    input: &Path,
-    out_dir: &Path,
-    options: &SliceOptions,
-) -> Result<SlicePlan, AudioSlicerError> {
+fn probe_plain_wav_header(path: &Path) -> Option<WavHeaderInfo> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let mut file = std::fs::File::open(path).ok()?;
+    let total_len = file.metadata().ok()?.len();
+    if total_len < 12 {
+        return None;
+    }
+    let mut header = [0u8; 12];
+    file.read_exact(&mut header).ok()?;
+    if (&header[0..4] != b"RIFF" && &header[0..4] != b"RF64") || &header[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut pos = 12u64;
+    let mut fmt: Option<(u16, u16, u32, u16, u16)> = None;
+    let mut data_size: Option<u64> = None;
+    while pos.saturating_add(8) <= total_len {
+        file.seek(SeekFrom::Start(pos)).ok()?;
+        let mut chunk = [0u8; 8];
+        file.read_exact(&mut chunk).ok()?;
+        let size = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
+        let id = &chunk[0..4];
+        pos = pos.saturating_add(8);
+        if id == b"fmt " {
+            let take = usize::try_from(size.min(64)).ok()?;
+            if take < 16 {
+                return None;
+            }
+            let mut bytes = vec![0u8; take];
+            file.read_exact(&mut bytes).ok()?;
+            let format_tag = u16::from_le_bytes([bytes[0], bytes[1]]);
+            let channels = u16::from_le_bytes([bytes[2], bytes[3]]);
+            let sample_rate = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+            let block_align = u16::from_le_bytes([bytes[12], bytes[13]]);
+            let bits = u16::from_le_bytes([bytes[14], bytes[15]]);
+            let supported_depth = matches!(bits, 16 | 24 | 32);
+            let supported_tag = matches!(format_tag, 1 | 3 | 0xFFFE);
+            if channels == 0
+                || sample_rate == 0
+                || block_align == 0
+                || !supported_depth
+                || !supported_tag
+            {
+                return None;
+            }
+            fmt = Some((format_tag, channels, sample_rate, block_align, bits));
+        } else if id == b"data" {
+            let remaining = total_len.saturating_sub(pos);
+            data_size = Some(size.min(remaining));
+            break;
+        }
+        pos = pos.saturating_add(size).saturating_add(size & 1);
+    }
+    let (format_tag, channels, sample_rate, block_align, bits) = fmt?;
+    let data_size = data_size?;
+    if !(format_tag == 3 || (format_tag == 0xFFFE && bits == 32)) && bits == 32 {
+        // Int32 is not supported by the decoder path; let full decode report it.
+        return None;
+    }
+    let frames = usize::try_from(data_size / u64::from(block_align)).ok()?;
+    Some(WavHeaderInfo {
+        channels,
+        sample_rate,
+        frames,
+    })
+}
+
+/// 解码前快速预检：只读元数据/WAV 头，校验显式 cuts 与 baseKey，并给出
+/// 本次会写到的切片/SFZ 路径（供 MCP 在做完整解码前 stat 已存在目标）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SliceTargetPreflight {
+    /// 可确定的切片输出路径（显式 cuts 且 WAV 头可读时完整；否则为空）。
+    pub targets: Vec<PathBuf>,
+    /// SFZ 输出路径。
+    pub sfz_path: PathBuf,
+}
+
+fn validate_slice_input_metadata(input: &Path) -> Result<std::fs::Metadata, AudioSlicerError> {
     let metadata = std::fs::metadata(input).map_err(|error| AudioSlicerError::Read {
         path: input.to_path_buf(),
         reason: error.to_string(),
@@ -479,6 +560,83 @@ pub fn plan_slice_audio_file(
             bytes: metadata.len(),
             max_bytes: MAX_AUDIO_FILE_BYTES,
         });
+    }
+    Ok(metadata)
+}
+
+/// 解码前快速预检入口：校验输入元数据、WAV 头与显式 cuts，并返回目标路径。
+pub fn preflight_slice_audio_targets(
+    input: &Path,
+    out_dir: &Path,
+    options: &SliceOptions,
+) -> Result<SliceTargetPreflight, AudioSlicerError> {
+    let _metadata = validate_slice_input_metadata(input)?;
+    let stem = input.file_stem().map_or("slice".to_string(), |stem| {
+        stem.to_string_lossy().into_owned()
+    });
+    let sfz_path = out_dir.join(format!("{stem}.sfz"));
+    let mut targets = Vec::new();
+    if let Some(cuts) = &options.cuts
+        && let Some(header) = probe_plain_wav_header(input)
+    {
+        if header.frames == 0 {
+            return Err(AudioSlicerError::EmptyAudio {
+                path: input.to_path_buf(),
+            });
+        }
+        let bounds = explicit_boundaries(cuts, header.frames, header.sample_rate)?;
+        let slices = bounds.len().saturating_sub(1);
+        if slices == 0 {
+            return Err(AudioSlicerError::EmptyAudio {
+                path: input.to_path_buf(),
+            });
+        }
+        if options.base_key as usize + slices - 1 > 127 {
+            return Err(AudioSlicerError::BaseKeyOverflow {
+                base_key: options.base_key,
+                slices,
+            });
+        }
+        targets.reserve(slices);
+        for index in 0..slices {
+            targets.push(out_dir.join(format!("{stem}_{index:03}.wav")));
+        }
+    }
+    Ok(SliceTargetPreflight { targets, sfz_path })
+}
+
+/// 切一片音频：读 WAV → 切点 → 每片变形＋淡入淡出 → 写切片 WAV＋SFZ。
+pub fn slice_audio_file(
+    input: &Path,
+    out_dir: &Path,
+    options: &SliceOptions,
+) -> Result<SliceReport, AudioSlicerError> {
+    write_slice_plan(&plan_slice_audio_file(input, out_dir, options)?)
+}
+
+/// 只算不写：读 WAV → 切点 → 每片变形＋淡入淡出 → [`SlicePlan`]。
+pub fn plan_slice_audio_file(
+    input: &Path,
+    out_dir: &Path,
+    options: &SliceOptions,
+) -> Result<SlicePlan, AudioSlicerError> {
+    let _metadata = validate_slice_input_metadata(input)?;
+    if let Some(header) = probe_plain_wav_header(input) {
+        if header.frames == 0 {
+            return Err(AudioSlicerError::EmptyAudio {
+                path: input.to_path_buf(),
+            });
+        }
+        if let Some(cuts) = &options.cuts {
+            let bounds = explicit_boundaries(cuts, header.frames, header.sample_rate)?;
+            let slices = bounds.len().saturating_sub(1);
+            if slices > 0 && options.base_key as usize + slices - 1 > 127 {
+                return Err(AudioSlicerError::BaseKeyOverflow {
+                    base_key: options.base_key,
+                    slices,
+                });
+            }
+        }
     }
     let (format, buffer) = read_plain_wav(input).map_err(|error| AudioSlicerError::Decode {
         path: input.to_path_buf(),
@@ -598,64 +756,221 @@ pub fn plan_slice_audio_file(
     })
 }
 
-/// 把 [`SlicePlan`] 落盘：建目录 → 每片 WAV（临时文件 → 改名）→ SFZ 原子写。
-/// 任一步失败都清掉本次已写出的切片，不留部分产物。
+/// 把 [`SlicePlan`] 落盘：建目录 → 全量暂存切片 → 校验并提交（旧切片/SFZ
+/// 先备份、任一步失败回滚）→ 原子写 SFZ → 清理本次 files 之外的旧前缀切片。
+/// 重切同一目录不再让陈旧切片无界累积；失败时旧状态保持可回读。
 pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerError> {
-    std::fs::create_dir_all(&plan.out_dir).map_err(|error| AudioSlicerError::Write {
-        path: plan.out_dir.clone(),
-        reason: error.to_string(),
-    })?;
-    let mut newly_created: Vec<PathBuf> = Vec::new();
-    let cleanup = |newly_created: &[PathBuf]| {
-        for path in newly_created {
-            let _ = std::fs::remove_file(path);
-        }
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let next_token = || {
+        format!(
+            "{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        )
     };
+    let out_dir = &plan.out_dir;
+    if let Err(error) = std::fs::create_dir_all(out_dir) {
+        return Err(AudioSlicerError::Write {
+            path: out_dir.clone(),
+            reason: error.to_string(),
+        });
+    }
+    let planned_names: std::collections::HashSet<&str> =
+        plan.files.iter().map(|file| file.name.as_str()).collect();
+    let stem = plan.sfz_path.file_stem().map_or_else(
+        || "slice".to_string(),
+        |stem| stem.to_string_lossy().into_owned(),
+    );
+    let prefix = format!("{stem}_");
+
+    // 1) 全量暂存：先写本次所有切片到隐藏临时文件，任何失败不触碰旧文件。
+    let mut stages: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(plan.files.len());
     for file in &plan.files {
-        let target = plan.out_dir.join(&file.name);
-        let existed = target.symlink_metadata().is_ok();
-        let temp = plan
-            .out_dir
-            .join(format!("{}.tmp-{}", file.name, std::process::id()));
+        let target = out_dir.join(&file.name);
+        let stage = out_dir.join(format!(".{}.stage-{}", file.name, next_token()));
         let format = PcmFormat::float(
             u16::try_from(file.channels).unwrap_or(u16::MAX),
             file.sample_rate,
             32,
         );
         if let Err(error) = write_plain_wav(
-            &temp,
+            &stage,
             &format,
             &PcmBuffer::Float32(file.interleaved.clone()),
         ) {
-            let _ = std::fs::remove_file(&temp);
-            cleanup(&newly_created);
+            let _ = std::fs::remove_file(&stage);
+            for (staged, _) in &stages {
+                let _ = std::fs::remove_file(staged);
+            }
             return Err(AudioSlicerError::Write {
-                path: temp,
+                path: stage,
                 reason: error.to_string(),
             });
         }
-        if let Err(error) = std::fs::rename(&temp, &target) {
-            let _ = std::fs::remove_file(&temp);
-            cleanup(&newly_created);
+        stages.push((stage, target));
+    }
+
+    // 2) 列出本次不上交的旧前缀切片（含此前崩溃遗留的 .wav.tmp-*）。
+    let mut stale: Vec<(PathBuf, u64)> = Vec::new();
+    let read_dir = match std::fs::read_dir(out_dir) {
+        Ok(read_dir) => read_dir,
+        Err(error) => {
+            for (staged, _) in &stages {
+                let _ = std::fs::remove_file(staged);
+            }
             return Err(AudioSlicerError::Write {
-                path: target,
+                path: out_dir.clone(),
                 reason: error.to_string(),
             });
         }
-        if !existed {
-            newly_created.push(target);
+    };
+    for entry in read_dir.flatten() {
+        let name_os = entry.file_name();
+        let Some(name) = name_os.to_str() else {
+            continue;
+        };
+        if planned_names.contains(name) {
+            continue;
+        }
+        let Some(rest) = name.strip_prefix(&prefix) else {
+            continue;
+        };
+        let is_slice = rest
+            .strip_suffix(".wav")
+            .is_some_and(|digits| digits.len() >= 3 && digits.bytes().all(|b| b.is_ascii_digit()))
+            || rest.split_once(".wav.tmp-").is_some_and(|(digits, _)| {
+                digits.len() >= 3 && digits.bytes().all(|b| b.is_ascii_digit())
+            });
+        if !is_slice {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() && !file_type.is_symlink() {
+            continue;
+        }
+        let bytes = entry
+            .metadata()
+            .ok()
+            .filter(|meta| meta.is_file())
+            .map_or(0, |meta| meta.len());
+        stale.push((entry.path(), bytes));
+    }
+    stale.sort_by(|left, right| left.0.cmp(&right.0));
+
+    // 3) 提交切片：旧目标先改名备份，再 stage → target；任一步失败回滚。
+    struct SliceCommit {
+        target: PathBuf,
+        backup: Option<PathBuf>,
+    }
+    let mut commits: Vec<SliceCommit> = Vec::with_capacity(plan.files.len());
+    let mut remaining_stages = stages.into_iter().rev();
+    let mut failure: Option<(PathBuf, String)> = None;
+    for (stage, target) in remaining_stages.by_ref() {
+        let has_existing = target.symlink_metadata().is_ok();
+        let backup = if has_existing {
+            let backup = out_dir.join(format!(".{}.bak-{}", file_name_for(&target), next_token()));
+            if let Err(error) = std::fs::rename(&target, &backup) {
+                let _ = std::fs::remove_file(&stage);
+                failure = Some((target.clone(), format!("备份旧切片失败: {error}")));
+                break;
+            }
+            Some(backup)
+        } else {
+            None
+        };
+        if let Err(error) = std::fs::rename(&stage, &target) {
+            if let Some(backup) = &backup {
+                let _ = std::fs::rename(backup, &target);
+            }
+            let _ = std::fs::remove_file(&stage);
+            failure = Some((target.clone(), format!("提交新切片失败: {error}")));
+            break;
+        }
+        commits.push(SliceCommit { target, backup });
+    }
+    if let Some((path, reason)) = failure {
+        for commit in commits.iter().rev() {
+            let _ = std::fs::remove_file(&commit.target);
+            if let Some(backup) = &commit.backup {
+                let _ = std::fs::rename(backup, &commit.target);
+            }
+        }
+        for (staged, _) in remaining_stages {
+            let _ = std::fs::remove_file(&staged);
+        }
+        return Err(AudioSlicerError::Write { path, reason });
+    }
+
+    // 4) 移走旧切片（先备份，SFZ 失败则恢复），并统计残留。
+    let mut stale_backups: Vec<(PathBuf, PathBuf, u64)> = Vec::new();
+    let mut stale_removed = 0usize;
+    let mut stale_bytes_removed = 0u64;
+    let mut residual_files = 0usize;
+    let mut residual_bytes = 0u64;
+    for (original, bytes) in &stale {
+        let backup = out_dir.join(format!(
+            ".{}.stale-{}",
+            file_name_for(original),
+            next_token()
+        ));
+        match std::fs::rename(original, &backup) {
+            Ok(()) => {
+                stale_backups.push((original.clone(), backup, *bytes));
+                stale_removed += 1;
+                stale_bytes_removed = stale_bytes_removed.saturating_add(*bytes);
+            }
+            Err(_) => {
+                residual_files += 1;
+                residual_bytes = residual_bytes.saturating_add(*bytes);
+            }
         }
     }
+
+    // 5) SFZ 最后原子提交；失败则回滚切片与旧切片备份。
     let durability_warning = match write_file_atomically(plan.sfz.as_bytes(), &plan.sfz_path) {
         Ok(warning) => warning,
         Err(reason) => {
-            cleanup(&newly_created);
+            for (original, backup, _) in stale_backups.iter().rev() {
+                let _ = std::fs::rename(backup, original);
+            }
+            for commit in commits.iter().rev() {
+                let _ = std::fs::remove_file(&commit.target);
+                if let Some(backup) = &commit.backup {
+                    let _ = std::fs::rename(backup, &commit.target);
+                }
+            }
             return Err(AudioSlicerError::Write {
                 path: plan.sfz_path.clone(),
                 reason,
             });
         }
     };
+
+    // 6) 清理备份；删不掉就作为残留响亮报告。
+    let mut cleanup_backup = |path: &PathBuf, original_bytes: Option<u64>| {
+        if let Err(_error) = std::fs::remove_file(path) {
+            residual_files += 1;
+            let bytes = original_bytes.unwrap_or_else(|| {
+                std::fs::symlink_metadata(path)
+                    .ok()
+                    .map_or(0, |meta| meta.len())
+            });
+            residual_bytes = residual_bytes.saturating_add(bytes);
+        }
+    };
+    for commit in &commits {
+        if let Some(backup) = &commit.backup {
+            cleanup_backup(backup, None);
+        }
+    }
+    for (_, backup, bytes) in &stale_backups {
+        cleanup_backup(backup, Some(*bytes));
+    }
+
     Ok(SliceReport {
         input: plan.input.clone(),
         out_dir: plan.out_dir.clone(),
@@ -665,9 +980,19 @@ pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerErro
         base_key: plan.base_key,
         dropped_leading_frames: plan.dropped_leading_frames,
         durability_warning,
+        stale_slices_removed: stale_removed,
+        stale_bytes_removed,
+        stale_residual_files: residual_files,
+        stale_residual_bytes: residual_bytes,
     })
 }
 
+fn file_name_for(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || "file".to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
 fn build_one_slice(
     index: usize,
     start: usize,
@@ -677,6 +1002,70 @@ fn build_one_slice(
     transform: SliceTransform,
     stem: &str,
 ) -> Result<SliceFile, AudioSlicerError> {
+    let channels_n = channels.len();
+    if matches!(transform, SliceTransform::None) && channels_n > 0 {
+        let frames = end - start;
+        let mut interleaved = vec![0.0_f32; frames * channels_n];
+        let parallel_chunks = if frames >= 250_000 && (channels_n == 1 || channels_n == 2) {
+            std::thread::available_parallelism()
+                .map_or(1, std::num::NonZeroUsize::get)
+                .min(32)
+                .min(frames.div_ceil(50_000))
+        } else {
+            1
+        };
+        if parallel_chunks > 1 && channels_n == 1 {
+            let source = &channels[0][start..end];
+            let per_chunk = frames.div_ceil(parallel_chunks);
+            std::thread::scope(|scope| {
+                for (chunk_index, out) in interleaved.chunks_mut(per_chunk).enumerate() {
+                    let offset = chunk_index * per_chunk;
+                    let source_chunk = &source[offset..offset + out.len()];
+                    let _ = scope.spawn(move || out.copy_from_slice(source_chunk));
+                }
+            });
+        } else if channels_n == 1 {
+            interleaved.copy_from_slice(&channels[0][start..end]);
+        } else if channels_n == 2 && parallel_chunks > 1 {
+            let (left, right) = (&channels[0][start..end], &channels[1][start..end]);
+            let per_chunk = frames.div_ceil(parallel_chunks);
+            std::thread::scope(|scope| {
+                for (chunk_index, out) in interleaved.chunks_mut(per_chunk * 2).enumerate() {
+                    let offset = chunk_index * per_chunk;
+                    let count = out.len() / 2;
+                    let left_chunk = &left[offset..offset + count];
+                    let right_chunk = &right[offset..offset + count];
+                    let _ = scope.spawn(move || {
+                        for (frame, (&l, &r)) in
+                            left_chunk.iter().zip(right_chunk.iter()).enumerate()
+                        {
+                            out[frame * 2] = l;
+                            out[frame * 2 + 1] = r;
+                        }
+                    });
+                }
+            });
+        } else if channels_n == 2 {
+            let (left, right) = (&channels[0][start..end], &channels[1][start..end]);
+            for (frame, (&l, &r)) in left.iter().zip(right.iter()).enumerate() {
+                interleaved[frame * 2] = l;
+                interleaved[frame * 2 + 1] = r;
+            }
+        } else {
+            for (channel_idx, channel) in channels.iter().enumerate() {
+                for (frame, &sample) in channel[start..end].iter().enumerate() {
+                    interleaved[frame * channels_n + channel_idx] = sample;
+                }
+            }
+        }
+        apply_fades_interleaved(&mut interleaved, channels_n, sample_rate);
+        return Ok(SliceFile {
+            name: format!("{stem}_{index:03}.wav"),
+            channels: channels_n,
+            sample_rate,
+            interleaved,
+        });
+    }
     let mut transformed: Vec<Vec<f32>> = Vec::with_capacity(channels.len());
     for channel in channels {
         let mut piece = transform_slice(&channel[start..end], sample_rate, transform)?;
@@ -702,8 +1091,13 @@ fn build_slice_files_from_spans(
         .map(usize::from)
         .unwrap_or(1)
         .min(spans.len());
-    let parallel_worthwhile =
-        workers > 1 && (!matches!(transform, SliceTransform::None) || spans.len() >= 16);
+    let total_frames: usize = spans
+        .iter()
+        .map(|&(start, end)| end.saturating_sub(start))
+        .sum();
+    let parallel_worthwhile = workers > 1
+        && (!matches!(transform, SliceTransform::None)
+            || (spans.len() >= 2 && total_frames >= 48_000));
     if !parallel_worthwhile {
         let mut files = Vec::with_capacity(spans.len());
         for (index, &(start, end)) in spans.iter().enumerate() {
@@ -1648,10 +2042,122 @@ mod tests {
             preexisting.exists(),
             "rollback must not delete pre-existing file"
         );
+        assert_eq!(
+            std::fs::read(&preexisting).expect("read restored preexisting"),
+            b"preexisting-keep",
+            "rollback must restore pre-existing content, not merely leave a stub"
+        );
         assert!(
             !dir.join("s_001.wav").exists(),
             "rollback must remove newly created slice"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn slice_fixture(tag: &str, seconds: usize) -> (PathBuf, PathBuf, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-sample-edit-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir fixture");
+        let input = dir.join("s.wav");
+        let samples: Vec<f32> = (0..48_000 * seconds)
+            .map(|index| {
+                (core::f64::consts::TAU * 220.0 * index as f64 / 48_000.0).sin() as f32 * 0.2
+            })
+            .collect();
+        write_wav_mono(&input, &samples, 48_000).expect("write fixture wav");
+        let out_dir = dir.join("slices");
+        (dir, input, out_dir)
+    }
+
+    #[test]
+    fn repeated_shrink_and_clear_remove_stale_slices_and_keep_sfz_consistent() {
+        let (dir, input, out_dir) = slice_fixture("stale", 2);
+        let mut options = SliceOptions {
+            transform: SliceTransform::None,
+            cuts: Some(vec![0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75]),
+            ..SliceOptions::default()
+        };
+        let first = slice_audio_file(&input, &out_dir, &options).expect("first slice");
+        assert_eq!(first.slices, 8);
+        let first_bytes: u64 = std::fs::read_dir(&out_dir)
+            .expect("read dir")
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "wav"))
+            .map(|entry| entry.metadata().map_or(0, |meta| meta.len()))
+            .sum();
+        let new_peak = first_bytes;
+
+        options.cuts = Some(vec![0.5, 1.0]);
+        let second = slice_audio_file(&input, &out_dir, &options).expect("shrink slice");
+        assert_eq!(second.slices, 3);
+        assert_eq!(second.stale_slices_removed, 5, "stale slice count");
+        assert_eq!(second.stale_residual_files, 0);
+        let wavs: Vec<String> = std::fs::read_dir(&out_dir)
+            .expect("read dir")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".wav"))
+            .collect();
+        assert_eq!(wavs.len(), 3, "only current slices may remain: {wavs:?}");
+        assert!(wavs.contains(&"s_000.wav".to_string()));
+        assert!(wavs.contains(&"s_001.wav".to_string()));
+        assert!(wavs.contains(&"s_002.wav".to_string()));
+        let sfz = std::fs::read_to_string(out_dir.join("s.sfz")).expect("read sfz");
+        assert_eq!(sfz.matches("<region>").count(), 3, "{sfz}");
+
+        options.cuts = Some(Vec::new());
+        let cleared = slice_audio_file(&input, &out_dir, &options).expect("clear slices");
+        assert_eq!(cleared.slices, 1);
+        assert_eq!(
+            cleared.stale_slices_removed, 2,
+            "stale slice count after clear"
+        );
+        let wavs: Vec<String> = std::fs::read_dir(&out_dir)
+            .expect("read dir")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".wav"))
+            .collect();
+        assert_eq!(wavs, vec!["s_000.wav".to_string()]);
+        let sfz = std::fs::read_to_string(out_dir.join("s.sfz")).expect("read sfz");
+        assert_eq!(sfz.matches("<region>").count(), 1, "{sfz}");
+        let final_bytes: u64 = std::fs::read_dir(&out_dir)
+            .expect("read dir")
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "wav"))
+            .map(|entry| entry.metadata().map_or(0, |meta| meta.len()))
+            .sum();
+        assert!(
+            final_bytes < new_peak,
+            "clear must not grow directory bytes: final={final_bytes} peak={new_peak}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preflight_reads_wav_header_and_rejects_invalid_cut_before_decode() {
+        let (dir, input, out_dir) = slice_fixture("preflight", 1);
+        let bad = SliceOptions {
+            cuts: Some(vec![9_999.0]),
+            ..SliceOptions::default()
+        };
+        let err = preflight_slice_audio_targets(&input, &out_dir, &bad)
+            .expect_err("cut beyond duration must fail in header preflight");
+        assert!(
+            matches!(err, AudioSlicerError::InvalidCut { .. }),
+            "{err:?}"
+        );
+        let good = SliceOptions {
+            cuts: Some(vec![0.25, 0.5]),
+            ..SliceOptions::default()
+        };
+        let preflight =
+            preflight_slice_audio_targets(&input, &out_dir, &good).expect("preflight ok");
+        assert_eq!(preflight.targets.len(), 3);
+        assert_eq!(preflight.targets[0], out_dir.join("s_000.wav"));
+        assert_eq!(preflight.targets[2], out_dir.join("s_002.wav"));
+        assert_eq!(preflight.sfz_path, out_dir.join("s.sfz"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

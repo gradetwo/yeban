@@ -2624,7 +2624,8 @@ pub fn build_bypass_ops(
         });
         device_len += 1;
     }
-    if track.sampler != previous.sampler {
+    // ISS-MY7TDE22-3FE98A：快照外（preset 应用之后）主线新绑的 sampler 不能在旁通时被静默清掉。
+    if track.sampler != previous.sampler && previous.sampler.is_some() {
         ops.push(Op::SetTrackSampler {
             track_id: *track_id,
             old_sampler: track.sampler.clone(),

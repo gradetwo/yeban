@@ -266,7 +266,7 @@ pub enum Warning {
     ClampedStaticValue {
         /// 1-based 行号（归约该 region 的段头行，与调制钳位告警同口径）。
         line: usize,
-        /// opcode 名（原文：`pan` / `position` / `width` / `amplitude`）。
+        /// opcode 名（原文：`pan` / `position` / `width` / `amplitude` / 作用域音量）。
         opcode: String,
         /// 原静态值（文本形式）。
         value: String,
@@ -284,14 +284,14 @@ pub enum Warning {
     UnknownOpcode {
         /// 1-based 行号（首次扫到该名字的 region 段头行；`<curve>` /
         line: usize,
-        /// opcode 名（原文，大小写敏感）。
+        /// opcode 名（ASCII 归一化小写）。
         name: String,
     },
     /// ⭐ **拼写已登记、但本仓明确不实现**的 opcode：名字在
     UnsupportedOpcode {
         /// 1-based 行号（与 [`Self::UnknownOpcode`] 同一口径）。
         line: usize,
-        /// opcode 名（原文，大小写敏感）。
+        /// opcode 名（ASCII 归一化小写）。
         name: String,
         /// 不支持的原因/所属子系统（固定文案，便于 UI 归类）。
         feature: &'static str,
@@ -840,6 +840,15 @@ fn is_complete_scalar(prefix: &str) -> bool {
     k == bytes.len() && digits > 0 && parse_note(text).is_some_and(|n| (0..=127).contains(&n))
 }
 
+/// SFZ opcode 名大小写不敏感；仅含 ASCII 大写时分配小写副本，全小写热路径零分配。
+fn normalize_opcode_name<'a>(name: Cow<'a, str>) -> Cow<'a, str> {
+    if name.as_bytes().iter().any(|byte| byte.is_ascii_uppercase()) {
+        Cow::Owned(name.to_ascii_lowercase())
+    } else {
+        name
+    }
+}
+
 /// 一个 `opcode=value` 迭代器（零分配）。
 struct OpcodeIter<'a> {
     rest: &'a str,
@@ -1330,6 +1339,7 @@ impl<'a> Parser<'a> {
         value: Cow<'a, str>,
         line: usize,
     ) -> Result<(), SfzError> {
+        let name = normalize_opcode_name(name);
         if self.scope == Scope::Curve {
             return self.insert_curve_opcode(name, value);
         }

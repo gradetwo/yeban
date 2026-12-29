@@ -377,7 +377,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         enum_values: None,
         extra_schema: None,
         aliases: &[],
-        doc: "幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键。",
+        doc: "幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
     },
 ];
 
@@ -1763,10 +1763,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 },
             ),
             param(
+                "pointsOffset",
+                "integer",
+                false,
+                "响应 lane.points / writtenPoints 分页起点（缺省 0；与 pointsLimit 配合可全量枚举 >64 点）",
+            ),
+            param(
+                "pointsLimit",
+                "integer",
+                false,
+                "响应 lane.points / writtenPoints 分页窗口大小（缺省 64，范围 1..=10000；截断时 warnings 给 nextPointsOffset）",
+            ),
+            param(
                 "pointId",
                 "string",
                 false,
-                "点的显式 EntityId; 缺省由 (目标, tick) 确定性派生 (同一 tick 重复写 = 更新同一点)",
+                "点的显式 EntityId; 也可放在 `point.pointId`（二者同时给必须一致）；缺省由 (目标, tick) 确定性派生 (同一 tick 重复写 = 更新同一点)",
             ),
         ],
         errors: &[
@@ -3600,7 +3612,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-RENDER-MASTER-START",
         name: "yeban_render_master_start",
         category: ToolCategory::LongTask,
-        summary: "启动**异步**母带渲染并立即返回 `renderId`；参数与 `yeban_render_master` 完全一致。渲染在后台执行同一份 `render::build` ＋ 原子落盘，因此 `done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 的成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段为 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。",
+        summary: "启动**异步**母带渲染并立即返回 `renderId`；同时渲染数有界（可用并行度留一核、夹 1..=4），超出者 FIFO 排队，响应带 `queue{limit,running,queued,position}`（position 0=下一个放行），排队时 `phase=queued`；参数与 `yeban_render_master` 完全一致。渲染在后台执行同一份 `render::build` ＋ 原子落盘，因此 `done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 的成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段为 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: RENDER_MASTER_PARAMS,
@@ -3614,7 +3626,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-RENDER-MASTER-STATUS",
         name: "yeban_render_master_status",
         category: ToolCategory::Query,
-        summary: "按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed`，`phase` = `master` / `contributions` / `writing` / `done` / `failed`，并带 `phaseHistory` 与真实 `progress`（`doneFrames` / `totalFrames` / `ratio` / `percent`）。`done` 时 `result` 与同步 `yeban_render_master` 的 `data` 同形（含 `path` / `sha256` / `masterDigest`）；`failed` 时 `reason` 带 `code` / `message` / `data` / `correctiveHint`。`contributions.enabled:true` 时带 `mode:\"perTrackRerender\"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:\"renderNotFound\"` + `knownRenderIds`，⛔ 不静默等待。",
+        summary: "按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed`，`phase` = `queued` / `master` / `contributions` / `writing` / `done` / `failed`，并带 `queue{limit,running,queued,position}` 队列深度信号（position 为 null 表示不在队），并带 `phaseHistory` 与真实 `progress`（`doneFrames` / `totalFrames` / `ratio` / `percent`）。`done` 时 `result` 与同步 `yeban_render_master` 的 `data` 同形（含 `path` / `sha256` / `masterDigest`）；`failed` 时 `reason` 带 `code` / `message` / `data` / `correctiveHint`。`contributions.enabled:true` 时带 `mode:\"perTrackRerender\"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:\"renderNotFound\"` + `knownRenderIds`，⛔ 不静默等待。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[param(
@@ -4578,6 +4590,10 @@ impl ToolSpec {
                 "curve": {
                     "type": "string",
                     "enum": crate::domain::extension_pure::CURVE_NAMES,
+                },
+                "pointId": {
+                    "type": "string",
+                    "description": "可选显式点身份（26 字符 ULID）；与顶层 pointId 同时给必须一致",
                 },
             },
             "required": ["tick", "value"],

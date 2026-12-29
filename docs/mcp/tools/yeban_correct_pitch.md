@@ -10,7 +10,7 @@
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
 | `trackId` | `string` | 是 | —（说明未给） | 目标音轨 id（26 字符 ULID） |
 | `clipId` | `string` | 是 | —（说明未给） | 目标音频片段 id（26 字符 ULID，`clip_pool` 的键） |
 | `keyRoot` | `integer` | 是 | —（说明未给） | 目标调性根音 0–11（C=0）；越界 ⇒ `INVALID_PARAMETER_RANGE` |

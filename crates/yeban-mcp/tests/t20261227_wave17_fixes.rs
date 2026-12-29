@@ -352,3 +352,132 @@ fn engine_state_exposes_static_gain_staging() {
         "gainStaging.tracks must list non-master tracks: {gs}"
     );
 }
+
+#[test]
+fn idempotency_key_is_scoped_to_active_project() {
+    let dir = std::env::temp_dir().join(format!(
+        "yeban-idem-scope-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path_a = dir.join("a.yeban");
+    let path_b = dir.join("b.yeban");
+    let mut dispatcher = new_dispatcher();
+
+    let open_a = call_json(
+        &mut dispatcher,
+        "open-a",
+        "yeban_open_project",
+        json!({ "create": true, "path": path_a.display().to_string() }),
+    );
+    assert_eq!(open_a["status"], "success", "open A failed: {open_a}");
+    let edit_args = |bpm: f64| {
+        json!({
+            "ops": [{ "kind": "setTempo", "bpm": bpm }],
+            "autoMerge": true,
+            "idempotencyKey": "shared-xk",
+        })
+    };
+    let first_a = call_json(
+        &mut dispatcher,
+        "a-edit",
+        "yeban_edit_notes",
+        edit_args(90.0),
+    );
+    assert_eq!(first_a["status"], "success", "A edit failed: {first_a}");
+    let replay_a = call_json(
+        &mut dispatcher,
+        "a-replay",
+        "yeban_edit_notes",
+        edit_args(90.0),
+    );
+    assert_eq!(
+        replay_a["replayed"], true,
+        "A same-key replay must replay: {replay_a}"
+    );
+
+    let close_a = call_json(&mut dispatcher, "close-a", "yeban_close_project", json!({}));
+    assert_eq!(close_a["status"], "success", "close A failed: {close_a}");
+    let open_b = call_json(
+        &mut dispatcher,
+        "open-b",
+        "yeban_open_project",
+        json!({ "create": true, "path": path_b.display().to_string() }),
+    );
+    assert_eq!(open_b["status"], "success", "open B failed: {open_b}");
+
+    // 同键同参切到 B：按新工程作用域执行，不回放 A、不报冲突。
+    let edit_b = call_json(
+        &mut dispatcher,
+        "b-edit",
+        "yeban_edit_notes",
+        edit_args(90.0),
+    );
+    assert_ne!(
+        edit_b["replayed"], true,
+        "cross-project must not replay A: {edit_b}"
+    );
+    assert_eq!(edit_b["status"], "success", "B edit failed: {edit_b}");
+    let replay_b = call_json(
+        &mut dispatcher,
+        "b-replay",
+        "yeban_edit_notes",
+        edit_args(90.0),
+    );
+    assert_eq!(replay_b["replayed"], true, "B replay failed: {replay_b}");
+
+    // B 内同键异参：冲突绑定来自 B 自己，而不是已关闭的 A。
+    let conflict_b = call_json(
+        &mut dispatcher,
+        "b-conflict",
+        "yeban_edit_notes",
+        edit_args(91.0),
+    );
+    assert_eq!(
+        conflict_b["isError"], true,
+        "B conflict must fail: {conflict_b}"
+    );
+    assert_eq!(
+        conflict_b["error"]["data"]["reason"],
+        "idempotencyKeyConflict"
+    );
+
+    // 切回 A：同键异参仍与 A 自己的首次调用冲突，同参仍回放 A。
+    let _ = call_json(&mut dispatcher, "close-b", "yeban_close_project", json!({}));
+    let open_a2 = call_json(
+        &mut dispatcher,
+        "open-a2",
+        "yeban_open_project",
+        json!({ "path": path_a.display().to_string() }),
+    );
+    assert_eq!(open_a2["status"], "success", "reopen A failed: {open_a2}");
+    let conflict_a = call_json(
+        &mut dispatcher,
+        "a-conflict",
+        "yeban_edit_notes",
+        edit_args(91.0),
+    );
+    assert_eq!(
+        conflict_a["isError"], true,
+        "A conflict must fail: {conflict_a}"
+    );
+    assert_eq!(
+        conflict_a["error"]["data"]["reason"],
+        "idempotencyKeyConflict"
+    );
+
+    for path in [&path_a, &path_b] {
+        let canonical = path.canonicalize().unwrap_or_else(|_| path.clone());
+        let journal_hash = yeban_model::AssetHash::of_bytes(canonical.to_string_lossy().as_bytes());
+        let _ = std::fs::remove_file(
+            std::env::temp_dir()
+                .join("yeban-mcp-idempotency")
+                .join(format!("{}.json", journal_hash.as_str())),
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

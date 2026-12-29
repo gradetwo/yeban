@@ -206,6 +206,36 @@ fn demo_cover_initial(label: &str) -> String {
         .map_or_else(String::new, |c| c.to_string())
 }
 
+/// 卷帘无障碍标签缓存键：标签只随语言、拍号/小节网格与音符集合变化，
+/// 纯横向平移/缩放/纵向滚动不得重新分配整批标签字符串（T-FIX-2020269）。
+#[must_use]
+fn roll_note_labels_cache_key(view: &ViewState, lang: crate::cli::Language) -> String {
+    use std::fmt::Write as _;
+    let mut key = format!(
+        "{lang:?}|{}|{}|{}|{}|{}",
+        view.time_signature_numerator,
+        view.time_signature_denominator,
+        view.bar_length_ticks,
+        view.has_meter_changes,
+        view.ppq,
+    );
+    if let Some(grid) = view.bar_grid.as_deref() {
+        for segment in grid.segments() {
+            let _ = write!(
+                key,
+                "|{}:{}:{}/{}:{}:{}",
+                segment.start_tick,
+                segment.start_bar,
+                segment.time_signature.numerator,
+                segment.time_signature.denominator,
+                segment.ticks_per_bar,
+                segment.ticks_per_beat,
+            );
+        }
+    }
+    key
+}
+
 /// 标尺要画的小节数与一小节的像素宽（`ViewState::bar_positions` 的读数）。
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 /// ⭐ T-FIX-494：**只重写依赖横向偏移**的那一组属性（滚动快路径与整份重投影共用）。
@@ -532,7 +562,8 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .collect();
         ui.set_note_has_micro_timing(booleans(&vals));
     }
-    if !pure_pan {
+    let labels_key = roll_note_labels_cache_key(view, current_language());
+    if !same_note_set || ui.get_roll_note_labels_cache_key().as_str() != labels_key.as_str() {
         let grid = view.timecode_grid();
         let lang = current_language();
         let labels: Vec<String> = indices
@@ -551,6 +582,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         if !update_string_model_in_place(&labels_model, &labels) {
             ui.set_note_labels(strings(&labels));
         }
+        ui.set_roll_note_labels_cache_key(labels_key.into());
     }
 }
 
@@ -2667,6 +2699,7 @@ pub use exports_library::tick_at_content_px;
 pub use exports_library::track_index_at_y;
 pub use exports_library::undo_refusal_feedback;
 pub use exports_library::vertical_scroll_for_anchor;
+pub use exports_library::vertical_zoom_target_percent;
 pub use exports_library::wait_for_pending_export;
 pub use exports_library::wait_for_pending_load_sfz;
 pub use exports_library::wait_for_pending_midi_in;
@@ -2871,7 +2904,10 @@ pub use roll_editing::wire_undo;
 #[allow(unused_imports)]
 use roll_editing::*;
 mod audio_tools;
-pub use audio_tools::{denoise_stereo_pcm, encode_pcm_to_wav_bytes, plan_silence_clip_ops};
+pub use audio_tools::{
+    denoise_stereo_pcm, encode_pcm_to_wav_bytes, plan_generated_audio_clip_ops,
+    plan_generated_stem_ops, plan_silence_clip_ops,
+};
 mod aether_help;
 #[cfg(debug_assertions)]
 pub use aether_help::AraBindCallbackProbe;
@@ -2909,3 +2945,36 @@ pub use tests::run_vocal_polish_mono;
 pub use tests::switch_undo_branch;
 #[allow(unused_imports)]
 use tests::*;
+
+#[cfg(test)]
+mod t_fix_2020269_tests {
+    use super::{ViewState, roll_note_labels_cache_key};
+    use crate::cli::Language;
+
+    #[test]
+    fn roll_note_label_cache_key_tracks_language_and_meter_but_not_zoom() {
+        let view = ViewState::empty();
+        let base = roll_note_labels_cache_key(&view, Language::ZhCn);
+        assert_eq!(base, roll_note_labels_cache_key(&view, Language::ZhCn));
+        assert_eq!(
+            base,
+            roll_note_labels_cache_key(&ViewState::empty(), Language::ZhCn),
+            "equivalent projections must share the semantic label cache key"
+        );
+        assert_ne!(base, roll_note_labels_cache_key(&view, Language::EnUs));
+        let mut zoomed = view.clone();
+        zoomed.ticks_per_pixel = zoomed.ticks_per_pixel.saturating_add(1);
+        assert_eq!(
+            base,
+            roll_note_labels_cache_key(&zoomed, Language::ZhCn),
+            "zoom alone must not invalidate accessible note labels"
+        );
+        let mut metered = view;
+        metered.time_signature_numerator = 3;
+        assert_ne!(
+            base,
+            roll_note_labels_cache_key(&metered, Language::ZhCn),
+            "meter change must invalidate accessible note labels"
+        );
+    }
+}

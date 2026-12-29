@@ -167,6 +167,14 @@ export component Fader inherits Rectangle {
                 if (self.dragging) {
                     self.dragging = false;
                     root.readout-active = false;
+                    if (event.kind == PointerEventKind.up) {
+                        if (event.modifiers.shift) {
+                            root.dragged(root.gesture-start-y
+                                + (self.mouse-y - root.gesture-start-y) * root.fine-factor);
+                        } else {
+                            root.dragged(self.mouse-y);
+                        }
+                    }
                     root.released();
                 }
             }
@@ -280,6 +288,9 @@ export component HFader inherits Rectangle {
             } else if ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel) {
                 if (self.dragging) {
                     self.dragging = false;
+                    if (event.kind == PointerEventKind.up) {
+                        root.dragged(self.mouse-x / self.width);
+                    }
                     root.released();
                 }
             }

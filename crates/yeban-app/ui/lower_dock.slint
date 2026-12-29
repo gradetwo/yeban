@@ -1656,17 +1656,25 @@ export component UnifiedLowerDock inherits Rectangle {
                     accessible-role: region;
                     accessible-id: "device-rack-scroll";
 
-                    HorizontalLayout {
-                        width: rack_device_scroll.content-width;
-                        height: rack_device_scroll.height;
-                        spacing: 8px;
-                        alignment: start;
+                    device_cards_layer := Rectangle {
+                            width: rack_device_scroll.content-width;
+                            height: rack_device_scroll.height;
+                            property <length> view-left: 0px - rack_device_scroll.content-x;
+                            property <length> view-right: self.view-left + rack_device_scroll.width;
 
-                        for dev_name[idx] in root.device-names : Rectangle {
+                            for dev_name[idx] in root.device-names : Rectangle {
+                                property <bool> shown: idx * 248px <= device_cards_layer.view-right + 248px && idx * 248px + 240px >= device_cards_layer.view-left - 248px;
+                                x: idx * 248px;
+                                y: 0px;
+                                width: 240px;
+                                height: parent.height;
+                                visible: self.shown;
+                                if self.shown : Rectangle {
                                     accessible-role: list-item;
                                     accessible-id: "device-" + idx + "-card";
                                     accessible-label: dev_name;
-                            width: 240px;
+                                    width: 240px;
+                                    height: parent.height;
                             background: Tokens.texture-physical ? (root.device-bypassed[idx] ? Tokens.void-brush : Tokens.panel-brush) : Theme.bg-surface;
                             border-radius: Theme.radius;
                             border-width: 1px;
@@ -2244,7 +2252,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
                         }
-                        Rectangle {
+                        if root.device-names.length >= 0 : Rectangle {
+                            x: root.device-names.length * 248px;
+                            y: 0px;
                             width: 108px;
                             height: 120px;
                             background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
@@ -2289,7 +2299,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
                         }
-                    }
+                        }
+}
                 }
 
                     // ⭐ T-FIX-2016504：设备链可见横向滚动条（裁决3577 F-1）。
@@ -2471,10 +2482,14 @@ export component UnifiedLowerDock inherits Rectangle {
                     spacing: 6px;
 
                     for trk[tidx] in root.tracks : Rectangle {
-                        visible: trk.visible && (mixer_panel.width <= 0px || (6px + tidx * 88px) < mixer_panel.width);
+                        property <bool> shown: trk.visible && (mixer_panel.width <= 0px || (6px + tidx * 88px) < mixer_panel.width);
+                        visible: self.shown;
                         width: 82px;
                         vertical-stretch: 1;
-                        accessible-role: groupbox;
+                        if self.shown : Rectangle {
+                            width: 82px;
+                            height: parent.height;
+                            accessible-role: groupbox;
                         accessible-id: "track-" + (trk.id - 1) + "-channel-strip";
                         accessible-label: @tr("通道条 {}", trk.name);
                         background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-shell;
@@ -3183,6 +3198,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                             } else if ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel) {
                                                 if (self.dragging) {
                                                     self.dragging = false;
+                                                    if (event.kind == PointerEventKind.up) {
+                                                        root.mixer-fader-drag-shift(trk.id - 1, self.mouse-y, event.modifiers.shift);
+                                                    }
                                                     root.mixer-fader-release(trk.id - 1);
                                                 }
                                             }
@@ -4182,7 +4200,8 @@ export component UnifiedLowerDock inherits Rectangle {
                         cleanup-unused-assets => { root.cleanup-unused-assets(); }
                         asset-pool-place(index) => { root.asset-pool-place(index); }
                     }
-                }
+                    }
+}
 
                 if root.eq-open-track >= 0 && root.eq-open-track < root.tracks.length : Rectangle {
                     x: 8px;

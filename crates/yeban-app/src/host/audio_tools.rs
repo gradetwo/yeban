@@ -1,7 +1,7 @@
 //! 音频片段 GUI 工具箱：频谱降噪（P3-1 #3）、静音剪切/首尾裁剪（P3-1 #4）
 //! 与纯 Rust 零权重 4 轨 Stem 分离（P3-1 #2）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,8 +11,8 @@ use yeban_dsp::denoise::{SpectralDenoiseConfig, spectral_denoise_mono};
 use yeban_dsp::silence::{SilenceOptions, detect_active_regions, trim_silence_bounds};
 use yeban_dsp::stem_sep::{StemSeparationConfig, separate_stems_stereo};
 use yeban_model::{
-    AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, Op, PPQ, TrackKind, TrackV3,
-    YebanProjectV1,
+    AssetHash, AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, MediaKind, Op,
+    PPQ, TrackKind, TrackV3, YebanProjectV1,
 };
 
 use super::{MainWindow, UndoPort, now_ms, refresh_undo_window, report_notice};
@@ -67,6 +67,148 @@ pub fn encode_pcm_to_wav_bytes(
             .map_err(|e| crate::trf!("收尾 WAV 失败: {}", e))?;
     }
     Ok(bytes)
+}
+
+/// 生成音频资产的 `project.assets` 索引项：与导入/录音共用同一套 `SetAsset` 口径，
+/// 但 `original_path` 用内容哈希生成稳定路径（不把运行机临时目录写进工程），
+/// `license` 明确为 `generated`，`frames`/`sample_rate` 取编码时的实测值。
+pub(super) fn generated_audio_asset_op(
+    asset_hash: &AssetHash,
+    byte_len: u64,
+    frames: u64,
+    sample_rate: u32,
+) -> Op {
+    Op::SetAsset {
+        asset_hash: asset_hash.clone(),
+        old_asset: None,
+        new_asset: AssetMetadata {
+            hash: asset_hash.clone(),
+            original_path: format!("generated/{}.wav", asset_hash.as_str()),
+            byte_len,
+            media_kind: MediaKind::Audio,
+            license: "generated".to_owned(),
+            frames: Some(frames),
+            sample_rate: Some(sample_rate.max(1)),
+        },
+    }
+}
+
+/// 纯函数：为“在同一轨生成新音频片段”的工具（频谱降噪、人声去噪）规划提交操作。
+/// 若资产索引尚未登记，先发 `Op::SetAsset { old_asset: None, .. }`，再 `AddClip` +
+/// `AddClipPlacement`；已登记（同内容去重命中）时只追加片段，避免 `SetAsset`
+/// postcondition 拒绝。调用方负责把同样的字节 `insert_asset` 进资产池。
+#[allow(clippy::too_many_arguments)]
+pub fn plan_generated_audio_clip_ops(
+    clip_name: &str,
+    asset_hash: AssetHash,
+    wav_bytes: &[u8],
+    frames: u64,
+    sample_rate: u32,
+    indexed_assets: &BTreeSet<AssetHash>,
+    track_id: EntityId,
+    start_tick: u64,
+    duration_ticks: u64,
+) -> Vec<Op> {
+    let mut ops = Vec::with_capacity(3);
+    if !indexed_assets.contains(&asset_hash) {
+        ops.push(generated_audio_asset_op(
+            &asset_hash,
+            u64::try_from(wav_bytes.len()).unwrap_or(u64::MAX),
+            frames,
+            sample_rate,
+        ));
+    }
+    let clip_id = EntityId::new();
+    ops.push(Op::AddClip {
+        clip: ClipPoolEntry {
+            id: clip_id,
+            name: clip_name.to_owned(),
+            content: ClipContent::Audio {
+                asset: asset_hash,
+                gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
+            },
+        },
+    });
+    ops.push(Op::AddClipPlacement {
+        track_id,
+        placement: ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick,
+            duration_ticks: duration_ticks.max(1),
+            source_start_samples: Some(0),
+            ..ClipPlacement::default()
+        },
+    });
+    ops
+}
+
+/// 纯函数：为 4 轨 Stem 分离规划 `SetAsset`（每项一次）、新轨、片段与摆放。
+/// 同一批里内容相同的 stem 只登记一次索引；`indexed_assets` 是提交前工程已有的
+/// 资产索引集合，命中时不再重复发 `SetAsset`。
+pub fn plan_generated_stem_ops(
+    clip_name: &str,
+    stems: &[(String, AssetHash, u64, u64, u32)],
+    indexed_assets: &BTreeSet<AssetHash>,
+    start_tick: u64,
+    duration_ticks: u64,
+) -> Vec<Op> {
+    let mut ops = Vec::with_capacity(stems.len().saturating_mul(4));
+    let mut indexed_in_batch = BTreeSet::new();
+    for (stem_name, asset_hash, byte_len, frames, sample_rate) in stems {
+        if !indexed_assets.contains(asset_hash) && indexed_in_batch.insert(asset_hash.clone()) {
+            ops.push(generated_audio_asset_op(
+                asset_hash,
+                *byte_len,
+                *frames,
+                *sample_rate,
+            ));
+        }
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let name = format!("{clip_name} - {stem_name}");
+        ops.push(Op::AddTrack {
+            track: TrackV3 {
+                id: track_id,
+                name: name.clone(),
+                kind: TrackKind::Audio,
+                ..TrackV3::default()
+            },
+            index: None,
+        });
+        ops.push(Op::AddClip {
+            clip: ClipPoolEntry {
+                id: clip_id,
+                name,
+                content: ClipContent::Audio {
+                    asset: asset_hash.clone(),
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        });
+        ops.push(Op::AddClipPlacement {
+            track_id,
+            placement: ClipPlacement {
+                id: EntityId::new(),
+                clip_id,
+                start_tick,
+                duration_ticks: duration_ticks.max(1),
+                source_start_samples: Some(0),
+                ..ClipPlacement::default()
+            },
+        });
+    }
+    ops
 }
 
 /// 对立体声 PCM 执行 STFT 频谱降噪（L/R 独立处理）。
@@ -273,50 +415,36 @@ pub(super) fn dispatch_audio_spectral_denoise(ui: &MainWindow, port: &Rc<UndoPor
     let _ = std::thread::Builder::new()
         .name("yeban-spectral-denoise".to_owned())
         .spawn(move || {
-            let result = (|| -> Result<Vec<u8>, String> {
+            let result = (|| -> Result<(Vec<u8>, u64, u32), String> {
                 let (left, right, _, sr) = decode_stereo_and_mono(&raw_bytes)?;
                 let (den_l, den_r) =
                     denoise_stereo_pcm(&left, &right, sr, &SpectralDenoiseConfig::default());
-                encode_pcm_to_wav_bytes(&den_l, &den_r, sr)
+                let frames = den_l.len().min(den_r.len()) as u64;
+                let wav = encode_pcm_to_wav_bytes(&den_l, &den_r, sr)?;
+                Ok((wav, frames, sr))
             })();
             let _ = weak_ui.upgrade_in_event_loop(move |ui| {
                 let Some(port) = take_job_port(job_id) else {
                     return;
                 };
                 match result {
-                    Ok(wav_bytes) => {
+                    Ok((wav_bytes, frames, sample_rate)) => {
                         let hash = AssetHash::of_bytes(&wav_bytes);
-                        port.insert_asset(hash.clone(), wav_bytes);
-                        let new_clip_id = EntityId::new();
-                        let new_placement = ClipPlacement {
-                            id: EntityId::new(),
-                            clip_id: new_clip_id,
-                            start_tick: info.start_tick,
-                            duration_ticks: info.duration_ticks.max(1),
-                            source_start_samples: Some(0),
-                            ..ClipPlacement::default()
-                        };
-                        let ops = vec![
-                            Op::AddClip {
-                                clip: ClipPoolEntry {
-                                    id: new_clip_id,
-                                    name: crate::trf!("{}（降噪）", info.clip_name),
-                                    content: ClipContent::Audio {
-                                        asset: hash,
-                                        gain_db: 0.0,
-                                        stretch_ratio: 1.0,
-                                        pitch_shift_cents: 0.0,
-                                        reverse: false,
-                                        pan: 0.0,
-                                        send_db: -60.0,
-                                    },
-                                },
-                            },
-                            Op::AddClipPlacement {
-                                track_id: info.track_id,
-                                placement: new_placement,
-                            },
-                        ];
+                        let indexed_assets = port
+                            .with_project(|project| project.assets.keys().cloned().collect())
+                            .unwrap_or_default();
+                        let ops = plan_generated_audio_clip_ops(
+                            &crate::trf!("{}（降噪）", info.clip_name),
+                            hash.clone(),
+                            &wav_bytes,
+                            frames,
+                            sample_rate,
+                            &indexed_assets,
+                            info.track_id,
+                            info.start_tick,
+                            info.duration_ticks.max(1),
+                        );
+                        port.insert_asset(hash, wav_bytes);
                         if port
                             .commit_ops(now_ms(), "spectral denoise clip", ops)
                             .is_ok()
@@ -440,46 +568,23 @@ pub(super) fn dispatch_audio_separate_stems(ui: &MainWindow, port: &Rc<UndoPort>
                 };
                 match result {
                     Ok(stems) => {
-                        let mut ops = Vec::with_capacity(12);
-                        for (stem_name, wav_bytes, _frames, _sr) in stems {
+                        let indexed_assets = port
+                            .with_project(|project| project.assets.keys().cloned().collect())
+                            .unwrap_or_default();
+                        let mut planned = Vec::with_capacity(stems.len());
+                        for (stem_name, wav_bytes, frames, sample_rate) in stems {
                             let hash = AssetHash::of_bytes(&wav_bytes);
-                            port.insert_asset(hash.clone(), wav_bytes);
-                            let track_id = EntityId::new();
-                            let clip_id = EntityId::new();
-                            let track = TrackV3 {
-                                id: track_id,
-                                name: crate::trf!("{} - {}", info.clip_name, stem_name),
-                                kind: TrackKind::Audio,
-                                ..TrackV3::default()
-                            };
-                            ops.push(Op::AddTrack { track, index: None });
-                            ops.push(Op::AddClip {
-                                clip: ClipPoolEntry {
-                                    id: clip_id,
-                                    name: crate::trf!("{} - {}", info.clip_name, stem_name),
-                                    content: ClipContent::Audio {
-                                        asset: hash,
-                                        gain_db: 0.0,
-                                        stretch_ratio: 1.0,
-                                        pitch_shift_cents: 0.0,
-                                        reverse: false,
-                                        pan: 0.0,
-                                        send_db: -60.0,
-                                    },
-                                },
-                            });
-                            ops.push(Op::AddClipPlacement {
-                                track_id,
-                                placement: ClipPlacement {
-                                    id: EntityId::new(),
-                                    clip_id,
-                                    start_tick: info.start_tick,
-                                    duration_ticks: info.duration_ticks.max(1),
-                                    source_start_samples: Some(0),
-                                    ..ClipPlacement::default()
-                                },
-                            });
+                            let byte_len = u64::try_from(wav_bytes.len()).unwrap_or(u64::MAX);
+                            planned.push((stem_name, hash.clone(), byte_len, frames, sample_rate));
+                            port.insert_asset(hash, wav_bytes);
                         }
+                        let ops = plan_generated_stem_ops(
+                            &info.clip_name,
+                            &planned,
+                            &indexed_assets,
+                            info.start_tick,
+                            info.duration_ticks.max(1),
+                        );
                         if port
                             .commit_ops(now_ms(), "separate audio stems", ops)
                             .is_ok()

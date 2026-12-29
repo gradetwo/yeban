@@ -1085,7 +1085,58 @@ mod timeline_window_tests {
 
 #[cfg(test)]
 mod navigation_anchor_tests {
-    use super::{horizontal_scroll_for_anchor, row_anchor, vertical_scroll_for_anchor};
+    use super::{
+        horizontal_scroll_for_anchor, row_anchor, vertical_scroll_for_anchor,
+        vertical_zoom_target_percent,
+    };
+    use crate::bridge::{
+        DEFAULT_TRACK_HEIGHT_PX, MAX_TRACK_HEIGHT_PX, MIN_TRACK_HEIGHT_PX,
+        effective_track_height_px,
+    };
+
+    /// T-FIX-2020267 / ISS-MY855FND-642A4E：极端轨数下连续 V+/V- 的档位边界必须
+    /// 确定、可上界钳位且不溢出；调用方据此给出极值提示，而不是静默或 panic。
+    #[test]
+    fn extreme_track_count_vertical_zoom_boundaries_stay_clamped() {
+        // 338 轨（本单复现档）+ 2000 轨（更极端）都要能在 40%..=300% 全档位算出
+        // 有限、有序、单行不超过 MAX_TRACK_HEIGHT_PX 的行高。
+        for track_count in [338usize, 2000usize] {
+            for percent in (40u32..=300u32).step_by(20) {
+                let row_px = effective_track_height_px(DEFAULT_TRACK_HEIGHT_PX, percent);
+                assert!(
+                    (MIN_TRACK_HEIGHT_PX..=MAX_TRACK_HEIGHT_PX).contains(&row_px),
+                    "row height {row_px}px out of bounds at {percent}%"
+                );
+                let stride = (track_count as u64).saturating_mul(u64::from(row_px));
+                let max_sheet =
+                    42u64 + (track_count as u64).saturating_mul(u64::from(MAX_TRACK_HEIGHT_PX));
+                let bottom = 42u64.saturating_add(stride);
+                assert!(
+                    bottom <= max_sheet,
+                    "sheet {bottom}px exceeds upper bound {max_sheet}px"
+                );
+            }
+        }
+
+        // 连续 V+：从 100% 递增到 300% 后，再按仍是 300% 且标记已钳位（响亮提示）。
+        let mut percent = 100u32;
+        for _ in 0..10 {
+            let (next, at_limit) = vertical_zoom_target_percent(percent, true);
+            assert!(!at_limit, "100%→300% ten steps must all move");
+            percent = next;
+        }
+        assert_eq!(percent, 300);
+        assert_eq!(vertical_zoom_target_percent(percent, true), (300, true));
+
+        // 连续 V-：从 300% 递减到 40% 后，再按仍是 40% 且标记已钳位。
+        for _ in 0..13 {
+            let (next, at_limit) = vertical_zoom_target_percent(percent, false);
+            assert!(!at_limit, "300%→40% thirteen steps must all move");
+            percent = next;
+        }
+        assert_eq!(percent, 40);
+        assert_eq!(vertical_zoom_target_percent(percent, false), (40, true));
+    }
 
     #[test]
     fn horizontal_zoom_keeps_anchor_tick_at_same_screen_x() {
