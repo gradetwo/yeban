@@ -7782,3 +7782,30 @@ msgstr "Saída (OUT)"
 
 msgid "MIDI 编辑器"
 msgstr "Editor MIDI"
+
+msgid "修改即写入工程与 DSP"
+msgstr "As alterações são aplicadas imediatamente ao projeto e ao DSP"
+
+msgid "全部参数 · {}"
+msgstr "Todos os parâmetros · {}"
+
+msgid "全部参数"
+msgstr "Todos os parâmetros"
+
+msgid "关闭设备参数面板"
+msgstr "Fechar painel de parâmetros do dispositivo"
+
+msgid "切换到 {} 模式"
+msgstr "Alternar para o modo {}"
+
+msgid "切换轨道音色或插入设备"
+msgstr "Trocar o timbre da faixa ou inserir dispositivo"
+
+msgid "展开设备全部参数"
+msgstr "Expandir todos os parâmetros do dispositivo"
+
+msgid "工作模式"
+msgstr "Modo de operação"
+
+msgid "设备全部参数：{}"
+msgstr "Todos os parâmetros do dispositivo: {}"

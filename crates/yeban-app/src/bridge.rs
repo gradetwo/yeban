@@ -1801,6 +1801,8 @@ pub struct DeviceRowView {
     pub device_id: String,
     /// 显示名（`DeviceDefinition::name`）。
     pub name: String,
+    /// 是否为乐器设备（内部/外部乐器）；效果器卡片的页脚按钮应打开参数编辑面而非音色菜单。
+    pub is_instrument: bool,
     /// 是否旁通（`DeviceDefinition::bypassed`）。
     pub bypassed: bool,
     /// 已识别参数的**用户文案**：`"EQ：低架增益 6 dB、低架转折频率 200 Hz"`
@@ -10527,6 +10529,11 @@ pub fn device_rack_projection_in(
             slot_index,
             device_id: device.id.to_canonical_string(),
             name: device.name.clone(),
+            is_instrument: matches!(
+                device.kind,
+                yeban_model::project::DeviceKind::InternalInstrument
+                    | yeban_model::project::DeviceKind::ExternalInstrument
+            ),
             bypassed: device.bypassed,
             live_note: live_execution_note(track, slot_index, device),
             latency: device_latency_label(device, lang),

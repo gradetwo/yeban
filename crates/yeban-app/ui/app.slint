@@ -753,6 +753,7 @@ export component MainWindow inherits Window {
     in-out property <bool> device-insert-available: false;
     in-out property <string> device-insert-reason: "";
     in-out property <[string]> device-names: [];
+    in-out property <[bool]> device-instrument-flags: [];
     in-out property <[DeviceParamView]> device-params: [];
     in-out property <[[DeviceExtraParamView]]> device-extra-params: [];
     in-out property <[string]> device-curve-svgs: [];
@@ -3187,6 +3188,7 @@ export component MainWindow inherits Window {
                 note-drag-preview-dy: root.note-drag-preview-dy;
                 note-drag-preview-velocity: root.note-drag-preview-velocity;
                 device-names: root.device-names;
+                device-instrument-flags: root.device-instrument-flags;
                 device-ids: root.device-ids;
                 device-bypassed: root.device-bypassed;
                 device-recognised: root.device-recognised;

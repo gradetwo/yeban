@@ -1060,6 +1060,12 @@ fn inject_display_device_rack(
         |model| ui.set_device_ids(model),
     );
     write_val_col_if_changed(
+        ui.get_device_instrument_flags(),
+        devices,
+        |row| row.is_instrument,
+        |model| ui.set_device_instrument_flags(model),
+    );
+    write_val_col_if_changed(
         ui.get_device_bypassed(),
         devices,
         |row| row.bypassed,
@@ -1610,6 +1616,12 @@ pub fn apply_view_domains(
             &view.devices,
             |row| row.device_id.as_str(),
             |model| ui.set_device_ids(model),
+        );
+        write_val_col_if_changed(
+            ui.get_device_instrument_flags(),
+            &view.devices,
+            |row| row.is_instrument,
+            |model| ui.set_device_instrument_flags(model),
         );
         write_val_col_if_changed(
             ui.get_device_bypassed(),
