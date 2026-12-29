@@ -87,7 +87,7 @@ fn realtime_sample_pairs(
     let (format, buffer) = read_plain_wav_bytes(bytes).expect("演示 WAV 必须可读");
     let channels = format.channels.max(1);
     let pcm = Arc::new(
-        AudioPcm::new(Arc::from(normalized(&buffer)), channels, format.sample_rate)
+        AudioPcm::from_vec(normalized(&buffer), channels, format.sample_rate)
             .expect("实时 PCM 必须合法"),
     );
     let clips = project_audio_clips(project);
