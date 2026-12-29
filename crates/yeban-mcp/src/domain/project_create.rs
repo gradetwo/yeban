@@ -193,7 +193,7 @@ pub fn parse_config(
     if let Some(value) = title {
         let text = value
             .as_str()
-            .ok_or_else(|| invalid("`title` 必须是字符串"))?;
+            .ok_or_else(|| invalid("`title` must be a string"))?;
         // T-FIX-2020284：空串 = 模型默认 `Untitled`（保留），但纯空白或含
         // 控制/零宽字符的标题不得静默落盘（与 seed.clipName 同口径）。
         if (!text.is_empty() && text.trim().is_empty()) || text.chars().any(is_invisible_or_control)

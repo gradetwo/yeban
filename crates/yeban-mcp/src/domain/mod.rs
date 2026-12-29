@@ -5668,12 +5668,12 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         for op in &compiled {
             if let Op::MoveClipPlacement { .. } = op {
                 op.precondition(project)
-                    .map_err(|failure| error::from_model("摆放平移预检", &failure))?;
+                    .map_err(|failure| error::from_model("placement shift precheck", &failure))?;
             }
         }
-        let base_commit = domain
-            .active_head()
-            .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
+        let base_commit = domain.active_head().ok_or_else(|| {
+            Fault::conflict_msg("main branch has no head commit (commit graph not initialized)")
+        })?;
         let resolved_ids_value = Value::Object(resolved_ids);
         return Ok(Plan::Propose {
             draft: Box::new(ProposalDraft {
@@ -8352,7 +8352,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
                 "code": "mainlineRenderFailedForComparison",
                 "severity": "warning",
                 "message": format!(
-                    "主线同窗渲染失败，identicalToMain 无法按渲染字节核实，按 false 报告：{error:?}"
+                    "mainline render in the same window failed; cannot verify identicalToMain by rendered bytes; reporting false: {error:?}"
                 ),
             })),
         ),
@@ -14913,7 +14913,7 @@ fn apply_placement_move_fast(
         let graph = domain.graph.make_mut();
         graph
             .create_branch(branch.clone(), &draft.base_commit)
-            .map_err(|failure| error::from_model("提案分支", &failure))?;
+            .map_err(|failure| error::from_model("proposal branch", &failure))?;
         graph
             .append(
                 CommitDraft::new(
@@ -14925,7 +14925,7 @@ fn apply_placement_move_fast(
                 .with_created_at(now_ms)
                 .with_ops(stamped.clone()),
             )
-            .map_err(|failure| error::from_model("提案分支", &failure))?
+            .map_err(|failure| error::from_model("proposal branch", &failure))?
     };
     domain.restore_active_branch();
     let record = Proposal {
@@ -15121,7 +15121,7 @@ fn apply_merge(
             .map_err(|failure| proposal_conflict_fault(proposal_id, base_moved, &failure))?;
             probe
                 .validate_for_ops(&ops)
-                .map_err(|failure| error::from_model("合并结果校验", &failure))?;
+                .map_err(|failure| error::from_model("merged result validation", &failure))?;
             merge_warnings.extend(proposal_warnings(
                 current_project,
                 &probe,
@@ -15303,8 +15303,10 @@ fn parse_gesture_args(call: &ToolCall) -> Result<Option<(String, GesturePhase)>,
         (None, None) => Ok(None),
         (Some(id), Some(phase)) => {
             if id.trim().is_empty() {
-                return Err(fault_json!(invalid_param, "`gestureId` 必须是非空字符串",
-                    "reason": "parameterMustBeNonEmpty", "field": "gestureId"));
+                return Err(
+                    fault_json!(invalid_param, "`gestureId` must be a non-empty string",
+                    "reason": "parameterMustBeNonEmpty", "field": "gestureId"),
+                );
             }
             let phase = match phase {
                 "move" => GesturePhase::Move,
@@ -15458,7 +15460,7 @@ fn apply_gesture_ops(domain: &mut Domain, ops: &[Op]) -> Result<(), Fault> {
     };
     batch
         .apply(&mut active.project)
-        .map_err(|failure| error::from_model("手势预览施加", &failure))
+        .map_err(|failure| error::from_model("gesture preview apply", &failure))
 }
 
 /// 编译手势一步的 ops（走与普通 edit_notes 相同的 NoteOp / placement 编译，
@@ -15477,7 +15479,7 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
         (Some(raw), true) if raw.as_array().is_some_and(Vec::is_empty) => Vec::new(),
         (Some(raw), _) => notes::parse_ops(raw)?,
         (None, true) => Vec::new(),
-        (None, false) => return Err(Fault::invalid_param_msg("缺少 `ops`")),
+        (None, false) => return Err(Fault::invalid_param_msg("missing `ops`")),
     };
     if placement_raw.is_some() && !note_ops.is_empty() {
         return Err(fault_json!(invalid_param,
@@ -15595,9 +15597,11 @@ fn execute_gesture(
                     "reason": "gestureMoveNeedsOps", "field": "ops"));
             }
             if domain.gesture.is_none() {
-                let base_commit = domain
-                    .active_head()
-                    .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
+                let base_commit = domain.active_head().ok_or_else(|| {
+                    Fault::conflict_msg(
+                        "main branch has no head commit (commit graph not initialized)",
+                    )
+                })?;
                 domain.gesture = Some(GestureBuffer {
                     id: gesture_id.to_owned(),
                     ops: Vec::new(),
@@ -15659,7 +15663,7 @@ fn execute_gesture(
             *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
             for op in gesture.ops.iter().rev() {
                 op.apply_inverse(&mut active.project)
-                    .map_err(|failure| error::from_model("手势取消回滚", &failure))?;
+                    .map_err(|failure| error::from_model("gesture cancel rollback", &failure))?;
             }
             domain.apply_revision = domain.apply_revision.saturating_add(1);
             domain.state_revision = domain.state_revision.saturating_add(1);
@@ -15757,7 +15761,7 @@ fn execute_gesture(
                 let graph = domain.graph.make_mut();
                 graph
                     .create_branch(branch.clone(), &buffer.base_commit)
-                    .map_err(|failure| error::from_model("手势提案分支", &failure))?;
+                    .map_err(|failure| error::from_model("gesture proposal branch", &failure))?;
                 graph
                     .append(
                         CommitDraft::new(
@@ -15769,7 +15773,7 @@ fn execute_gesture(
                         .with_created_at(now_ms)
                         .with_ops(stamped.clone()),
                     )
-                    .map_err(|failure| error::from_model("手势提案分支", &failure))?
+                    .map_err(|failure| error::from_model("gesture proposal branch", &failure))?
             };
             domain.restore_active_branch();
             let message = arg_str(call, "mergeCommitMessage")

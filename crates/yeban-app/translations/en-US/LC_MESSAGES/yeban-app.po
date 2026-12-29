@@ -7637,6 +7637,9 @@ msgstr "Cue→Main: On"
 msgid "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
 msgstr "[Arrange] Clip gain set to {} dB (⚠ cumulative track gain +{} dB exceeds +6 dB headroom risk)"
 
+msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
+msgstr "[Arrange] Gain of {} selected clips set to {} dB (⚠ cumulative track gain +{} dB exceeds +6 dB headroom risk)"
+
 msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
 msgstr "Open the offline built-in demo (6 tracks) in one click, or browse official online demo packs"
 
@@ -7894,3 +7897,15 @@ msgstr "Engine insert device pool has insufficient slots: {} heavy insert device
 
 msgid "引擎轨道槽不足：{} 条轨未获槽位（track_slots={}，工程轨数={}），超上限的轨道将无声"
 msgstr "Engine track slots exhausted: {} tracks did not get a slot (track_slots={}, project tracks={}); tracks over the limit will be silent"
+
+msgid "该素材已在该轨的这个起点摆放，未重复叠加；请移动播放头或换起点"
+msgstr "This source is already placed at this start point on this track; duplicate stacking is skipped. Move the playhead or choose another start point."
+
+msgid "写编码文件失败: {}"
+msgstr "Failed to write the encoded file: {}"
+
+msgid "[yeban-app] fade 步进：没有选中片段"
+msgstr "[yeban-app] fade step: no clip selected"
+
+msgid "[yeban-app] fade 清除：没有选中片段"
+msgstr "[yeban-app] clear fade: no clip selected"

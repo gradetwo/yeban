@@ -9111,7 +9111,7 @@ fn expand_clip_level_op(
     let clip = project
         .clip_pool
         .get(clip_id)
-        .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {clip_id}")))?;
+        .ok_or_else(|| Fault::clip_not_found_msg(format!("clip not found: {clip_id}")))?;
     let notes = clip.content.notes().ok_or_else(|| {
         Fault::clip_not_midi(
             clip_id.to_canonical_string(),
@@ -10054,7 +10054,7 @@ fn compile_set_param(
     if op_track_id.is_some() {
         project
             .track(&target_track)
-            .map_err(|error| from_model("音轨查找", &error))?;
+            .map_err(|error| from_model("track lookup", &error))?;
     }
     // Resolve the device address first so the effective value (absolute, or
     // current + delta read from the simulated project, which already
@@ -10098,7 +10098,7 @@ fn compile_set_param(
     let target = lane.target(target_track);
     let old_val = target
         .static_value(project)
-        .map_err(|error| from_model("静态值读取", &error))?;
+        .map_err(|error| from_model("static value read", &error))?;
     let context = if delta {
         format!("（当前值 {old_val} + delta {value}）")
     } else {
@@ -13650,7 +13650,7 @@ pub fn compile_create(
                     .map_err(|error| from_model("音轨查找", &error))?;
                 let old_val = target
                     .static_value(project)
-                    .map_err(|error| from_model("静态值读取", &error))?;
+                    .map_err(|error| from_model("static value read", &error))?;
                 let new_val = if *delta { old_val + *value } else { *value };
                 validate_track_level_param(target, new_val)?;
                 metadata_ops.push(Op::SetParam {
@@ -14646,7 +14646,7 @@ fn build_placement(
     }
     let track = project
         .track(track_id)
-        .map_err(|error| from_model("摆放的目标音轨", &error))?;
+        .map_err(|error| from_model("placement target track", &error))?;
     match track.clips.get(&placement.id) {
         None => {}
         Some(existing) if *existing == placement => {

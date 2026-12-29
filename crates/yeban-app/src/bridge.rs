@@ -5640,7 +5640,7 @@ fn audio_clip_placement_op(
     track_name: &str,
     start_tick: u64,
     duration_ticks: Option<u64>,
-) -> Result<(Op, String, String), &'static str> {
+) -> Result<(Op, String, String), String> {
     let (clip_id, clip_entry) = audio_pool_clip_for_placement(project, clip_id)?;
     if let Some(track) = project.tracks.get(&track_id)
         && track
@@ -5648,7 +5648,9 @@ fn audio_clip_placement_op(
             .values()
             .any(|p| p.clip_id == clip_id && p.start_tick == start_tick)
     {
-        return Err("该素材已在该轨的这个起点摆放，未重复叠加；请移动播放头或换起点");
+        return Err(crate::tr!(
+            "该素材已在该轨的这个起点摆放，未重复叠加；请移动播放头或换起点"
+        ));
     }
     let duration_ticks = duration_ticks.filter(|&d| d > 0).unwrap_or_else(|| {
         bar_length_ticks(project.time_signature)
@@ -5685,7 +5687,7 @@ pub fn audio_clip_placement_ops_on(
     track: Option<&TrackV3>,
     start_tick: u64,
     duration_ticks: Option<u64>,
-) -> Result<(Vec<Op>, String, String), &'static str> {
+) -> Result<(Vec<Op>, String, String), String> {
     audio_clip_placement_ops_for_clip_on(project, None, track, start_tick, duration_ticks)
 }
 
@@ -5696,10 +5698,10 @@ pub fn audio_clip_placement_ops_for_clip_on(
     track: Option<&TrackV3>,
     start_tick: u64,
     duration_ticks: Option<u64>,
-) -> Result<(Vec<Op>, String, String), &'static str> {
-    let track = some_or_return!(track, Err("没有可用的目标音轨"));
+) -> Result<(Vec<Op>, String, String), String> {
+    let track = some_or_return!(track, Err("没有可用的目标音轨".to_owned()));
     if track.kind != TrackKind::Audio {
-        return Err("仅 Audio 轨可摆放音频片段，请先选中一条音频轨");
+        return Err("仅 Audio 轨可摆放音频片段，请先选中一条音频轨".to_owned());
     }
     let (op, clip_name, track_name) = audio_clip_placement_op(
         project,
@@ -5718,7 +5720,7 @@ pub fn audio_clip_placement_ops_on_new_audio_track(
     clip_id: Option<&str>,
     start_tick: u64,
     duration_ticks: Option<u64>,
-) -> Result<(Vec<Op>, EntityId, String, String), &'static str> {
+) -> Result<(Vec<Op>, EntityId, String, String), String> {
     let mut ops = track_create_ops(project, NewTrackKind::Audio)?;
     let (track_id, track_name) = ops
         .iter()
@@ -5728,7 +5730,7 @@ pub fn audio_clip_placement_ops_on_new_audio_track(
             }
             _ => None,
         })
-        .ok_or("新建音频轨失败：建轨批次里没有音频轨")?;
+        .ok_or_else(|| "新建音频轨失败：建轨批次里没有音频轨".to_owned())?;
     let (placement_op, clip_name, _) = audio_clip_placement_op(
         project,
         clip_id,

@@ -982,7 +982,7 @@ impl HttpServer {
                 scope.spawn(move || {
                     let _active = ActiveConnection(active_connections);
                     if let Err(err) = self.handle_stream(&mut stream) {
-                        eprintln!("[yeban-mcp] HTTP 连接处理失败: {err}");
+                        eprintln!("[yeban-mcp] HTTP connection handling failed: {err}");
                     }
                 });
             }

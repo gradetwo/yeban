@@ -34,18 +34,18 @@ ERROR_TOKEN = re.compile(
 I18N_MACRO = re.compile(r"\b(?:tr|trf|etr)!")
 
 # 基线（T-FIX-2019225 第一批修复后读数）：只许降不许升。
-BASELINE_TOTAL = 971  # lowered 983->974->972->971: pin 2efc703eb gain (restores guard-teeth check)
+BASELINE_TOTAL = 964  # lowered 983->974->972->971->964: pin T-FIX-2020369 gain on rebased tip
 BASELINE_BY_CRATE = {
-    "yeban-app": 282,
-    "yeban-mcp": 305,
+    "yeban-app": 281,
+    "yeban-mcp": 301,
     "yeban-render": 101,
-    "yeban-plugin-host": 89,
+    "yeban-plugin-host": 88,
     "yeban-tui": 57,
     "yeban-otcp": 50,
     "yeban-midi": 30,
     "yeban-mix": 27,
     "yeban-model": 19,
-    "yeban-ui-mcp": 6,
+    "yeban-ui-mcp": 5,
     "yeban-engine": 4,
     "yeban-diagnostics": 1,
 }

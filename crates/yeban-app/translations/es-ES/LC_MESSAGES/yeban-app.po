@@ -7636,6 +7636,9 @@ msgstr "Cue→Main: Sí"
 msgid "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
 msgstr "[Arreglo] Ganancia del clip en {} dB (⚠ ganancia acumulada de pista +{} dB supera +6 dB)"
 
+msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
+msgstr "[Arreglo] Ganancia de {} clips seleccionados en {} dB (⚠ ganancia acumulada de pista +{} dB supera +6 dB)"
+
 msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
 msgstr "Abre la demo integrada sin conexión (6 pistas) en un clic o explora los paquetes oficiales"
 
@@ -7893,3 +7896,15 @@ msgstr "Ranuras insuficientes en el pool de dispositivos de inserción del motor
 
 msgid "引擎轨道槽不足：{} 条轨未获槽位（track_slots={}，工程轨数={}），超上限的轨道将无声"
 msgstr "Ranuras de pista del motor agotadas: {} pistas no obtuvieron ranura (track_slots={}, pistas del proyecto={}); las pistas por encima del límite quedarán en silencio"
+
+msgid "该素材已在该轨的这个起点摆放，未重复叠加；请移动播放头或换起点"
+msgstr "Esta fuente ya está colocada en este punto de inicio de esta pista; no se superpondrá un duplicado. Mueve el cursor de reproducción o elige otro punto de inicio."
+
+msgid "写编码文件失败: {}"
+msgstr "Error al escribir el archivo codificado: {}"
+
+msgid "[yeban-app] fade 步进：没有选中片段"
+msgstr "[yeban-app] paso de fundido: no hay clip seleccionado"
+
+msgid "[yeban-app] fade 清除：没有选中片段"
+msgstr "[yeban-app] borrar fundido: no hay clip seleccionado"

@@ -3052,7 +3052,7 @@ fn write_lossy_to_target(
             hasher.update(chunk);
             writer
                 .write_all(chunk)
-                .map_err(|error| WavExportError::Write(format!("写编码文件失败: {error}")))?;
+                .map_err(|error| WavExportError::Write(crate::trf!("写编码文件失败: {}", error)))?;
         }
         if is_cancelled() {
             return Err(WavExportError::Cancelled);

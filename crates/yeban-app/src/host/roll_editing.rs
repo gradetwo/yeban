@@ -6778,7 +6778,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             let selected = selected_clip_ulids_or_primary(&ui);
             let Some(primary) = selected.first().cloned() else {
-                eprintln!("[yeban-app] fade 步进：没有选中片段");
+                crate::etr!("[yeban-app] fade 步进：没有选中片段");
                 return;
             };
             let Some(ops_res) = port.with_project(|project| {
@@ -6825,7 +6825,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             let selected = selected_clip_ulids_or_primary(&ui);
             let Some(primary) = selected.first().cloned() else {
-                eprintln!("[yeban-app] fade 清除：没有选中片段");
+                crate::etr!("[yeban-app] fade 清除：没有选中片段");
                 return;
             };
             let Some(ops_res) =

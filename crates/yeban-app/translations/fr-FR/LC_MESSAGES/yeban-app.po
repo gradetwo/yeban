@@ -7636,6 +7636,9 @@ msgstr "Cue→Main : Marche"
 msgid "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
 msgstr "[Arrangement] Gain du clip réglé à {} dB (⚠ gain cumulé de piste +{} dB > +6 dB)"
 
+msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
+msgstr "[Arrangement] Gain de {} clips sélectionnés réglé à {} dB (⚠ gain cumulé de piste +{} dB > +6 dB)"
+
 msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
 msgstr "Ouvrez la démo intégrée hors ligne (6 pistes) en un clic ou parcourez les packs officiels"
 
@@ -7893,3 +7896,15 @@ msgstr "Pas assez d'emplacements dans le pool de périphériques d'insertion du 
 
 msgid "引擎轨道槽不足：{} 条轨未获槽位（track_slots={}，工程轨数={}），超上限的轨道将无声"
 msgstr "Emplacements de piste du moteur épuisés : {} pistes n'ont pas obtenu d'emplacement (track_slots={}, pistes du projet={}) ; les pistes au-delà de la limite resteront silencieuses"
+
+msgid "该素材已在该轨的这个起点摆放，未重复叠加；请移动播放头或换起点"
+msgstr "Cette source est déjà placée à ce point de départ sur cette piste ; aucun empilement en doublon n’est ajouté. Déplacez le curseur de lecture ou choisissez un autre point de départ."
+
+msgid "写编码文件失败: {}"
+msgstr "Échec de l’écriture du fichier encodé : {}"
+
+msgid "[yeban-app] fade 步进：没有选中片段"
+msgstr "[yeban-app] incrément de fondu : aucun extrait sélectionné"
+
+msgid "[yeban-app] fade 清除：没有选中片段"
+msgstr "[yeban-app] effacement du fondu : aucun extrait sélectionné"

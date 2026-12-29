@@ -3178,9 +3178,11 @@ pub fn build_save_preset(
     }
     preset.macros = rebase_saved_macros(track, &preset)?;
     // 写前自校验：保存的文件必须能被自家 reader/list/apply 读回。
-    preset
-        .validate()
-        .map_err(|error| preset_fault(format!("另存的预制未通过校验，拒绝保存：{error}")))?;
+    preset.validate().map_err(|error| {
+        preset_fault(format!(
+            "saved preset failed validation; refusing to save: {error}"
+        ))
+    })?;
     let bytes = serde_json::to_string_pretty(&preset)
         .map_err(|error| preset_fault(format!("预制序列化失败：{error}")))?;
     if bytes.len() > PRESET_MAX_BYTES {
@@ -3204,8 +3206,12 @@ struct UserPresetLibraryLock {
 
 fn acquire_user_preset_library_lock() -> Result<UserPresetLibraryLock, Fault> {
     let dir = user_preset_library_dir().map_err(Fault::io_msg)?;
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| Fault::io_msg(format!("建用户预制库 {} 失败：{error}", dir.display())))?;
+    std::fs::create_dir_all(&dir).map_err(|error| {
+        Fault::io_msg(format!(
+            "failed to create user preset library {}: {error}",
+            dir.display()
+        ))
+    })?;
     let lock_path = dir.join(".library.lock");
     let file = std::fs::OpenOptions::new()
         .write(true)

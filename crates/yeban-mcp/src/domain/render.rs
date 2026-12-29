@@ -4572,7 +4572,7 @@ pub fn plan_basis(
     };
     let sample_rate = request.sample_rate.hz();
     let probe = probe_subgraph(project, sample_rate)
-        .map_err(|error| render_error("渲染计划探针编译", &error))?;
+        .map_err(|error| render_error("render plan probe compilation", &error))?;
     let all_source_nodes = probe.source_nodes;
     let source_nodes: Vec<EntityId> = all_source_nodes
         .iter()

@@ -514,7 +514,7 @@ pub fn plan(
         };
         let track = project
             .track(&request.track)
-            .map_err(|error| error::from_model("摆放的目标音轨", &error))?;
+            .map_err(|error| error::from_model("placement target track", &error))?;
         Ok(track.clips.len())
     };
     let mut digest_after = None;
@@ -920,7 +920,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
         })?;
         let track = project
             .track(&track_id)
-            .map_err(|error| error::from_model("摆放的目标音轨", &error))?;
+            .map_err(|error| error::from_model("placement target track", &error))?;
         let stored = track.clips.get(&placement.id).ok_or_else(|| {
             fault_json!(conflict, "import_audio 报告摆放成功但目标音轨上不存在该摆放 (拒绝假成功)",
                 "reason": "placementMissingAfterCommit",
