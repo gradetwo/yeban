@@ -3140,7 +3140,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-SAVE-PRESET",
         name: "yeban_save_preset",
         category: ToolCategory::Edit,
-        summary: "把当前轨状态另存为一份用户预制：从轨上的 `Preset:` 设备收通道条与四件、从 `SendToAux` 边收发送、取轨宏数组，写进用户预制库，标识 `user:<ulid>`。不改工程、不动提交图谱；要进工程包须保存工程。`scope: \"track\"` 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），**不捕获**轨道颜色、自动化泳道、片段摆放与文件夹归属，回执 `notCaptured` 会逐项披露。名重复 ⇒ `CONFLICT`（`overwrite:true` 才覆盖）。单份超 64 KiB ⇒ 拒绝保存。轨未绑定已知乐器 ⇒ `INVALID_PARAMETER_RANGE`。",
+        summary: "把当前轨状态另存为一份用户预制：从轨上的 `Preset:` 设备收通道条与四件、从 `SendToAux` 边收发送、取轨宏数组，写进用户预制库，标识 `user:<ulid>`。不改工程、不动提交图谱；要进工程包须保存工程。`scope: \"track\"` 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），**不捕获**轨道颜色、自动化泳道、片段摆放与文件夹归属，回执 `notCaptured` 会逐项披露。名重复 ⇒ `CONFLICT`（`overwrite:true` 才覆盖）。单份超 64 KiB ⇒ 拒绝保存。`scope: \"instrument\"`（缺省）认轨上实际乐器：内置 synth/modal/drums 的 InternalInstrument 设备链、工厂 SFZ 与 setTrackSampler 绑定的自定义 SFZ（存原样路径+八度覆盖，apply 还原同一乐器；SFZ 文件消失时 apply 响亮报 presetSamplesMissing）；轨上无乐器（空轨/音频轨/总线轨）或宏指向未捕获设备 ⇒ `INVALID_PARAMETER_RANGE` 并说明替代路径。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[

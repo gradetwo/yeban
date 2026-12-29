@@ -7,10 +7,11 @@ use std::sync::LazyLock;
 use serde_json::{Map, Value};
 
 use yeban_model::preset::{
-    PRESET_MAX_BYTES, Preset, PresetConvolution, PresetMix, PresetReverb, PresetScope, PresetSend,
-    TrackPresetSnapshot, default_preset_id_for_instrument, effect_param_pairs, embedded_entry_name,
-    instrument_sfz_path, legacy_user_preset_library_dir, preset_id_from_embedded_entry,
-    slug_for_sfz_path, strip_param_pairs, user_preset_library_dir, validate_preset_id,
+    CUSTOM_SFZ_INSTRUMENT_SLUG, PRESET_MAX_BYTES, Preset, PresetConvolution, PresetMix,
+    PresetReverb, PresetScope, PresetSend, TrackPresetSnapshot, default_preset_id_for_instrument,
+    effect_param_pairs, embedded_entry_name, instrument_sfz_path, legacy_user_preset_library_dir,
+    preset_id_from_embedded_entry, slug_for_sfz_path, strip_param_pairs, user_preset_library_dir,
+    validate_preset_id,
 };
 use yeban_model::{
     AutomationTarget, DeviceDefinition, DeviceKind, EntityId, LaneChainDef, MacroMapping,
@@ -1723,6 +1724,7 @@ pub fn list_presets_json_filtered(
                 "kind": "system",
                 "instrument": preset.instrument,
                 "instrumentSfz": preset.instrument_sfz,
+                "instrumentNoteOctaveOverride": preset.instrument_note_octave_override,
                 "sampleStatus": sample_status,
                 "requiresSamplePack": requires_sample_pack(&sample_status),
                 "scope": if preset.scope == PresetScope::Track { "track" } else { "instrument" },
@@ -1766,6 +1768,7 @@ pub fn list_presets_json_filtered(
                 "kind": "user",
                 "instrument": preset.instrument,
                 "instrumentSfz": preset.instrument_sfz,
+                "instrumentNoteOctaveOverride": preset.instrument_note_octave_override,
                 "sampleStatus": sample_status,
                 "requiresSamplePack": requires_sample_pack(&sample_status),
                 "scope": if preset.scope == PresetScope::Track { "track" } else { "instrument" },
@@ -1792,6 +1795,7 @@ pub fn list_presets_json_filtered(
                 "source": "embedded",
                 "instrument": preset.instrument,
                 "instrumentSfz": preset.instrument_sfz,
+                "instrumentNoteOctaveOverride": preset.instrument_note_octave_override,
                 "sampleStatus": sample_status,
                 "requiresSamplePack": requires_sample_pack(&sample_status),
                 "scope": if preset.scope == PresetScope::Track { "track" } else { "instrument" },
@@ -2311,15 +2315,17 @@ pub fn build_apply_ops(
                         param_index,
                         ..
                     } => {
-                        let shifted_slot = if replaces_internal_instrument {
-                            if slot_index == 0 {
-                                0
+                        let internal_count = preset
+                            .devices
+                            .iter()
+                            .filter(|d| d.kind == DeviceKind::InternalInstrument)
+                            .count();
+                        let shifted_slot =
+                            if replaces_internal_instrument && slot_index < internal_count {
+                                slot_index
                             } else {
                                 slot_index + kept_user_devices
-                            }
-                        } else {
-                            slot_index + kept_user_devices
-                        };
+                            };
                         if shifted_slot >= final_device_count {
                             if is_subset_without_chain {
                                 sends_skipped.push(format!(
@@ -2516,7 +2522,7 @@ pub fn build_apply_ops(
         .find(|device| device.kind == DeviceKind::InternalInstrument);
     if categories.contains(&"instrument") && !preset.instrument_sfz.is_empty() {
         let new_sampler = Some(yeban_model::SamplerBinding {
-            note_octave_override: None,
+            note_octave_override: preset.instrument_note_octave_override,
             path: preset.instrument_sfz.clone(),
         });
         if track.sampler != new_sampler {
@@ -2866,6 +2872,116 @@ pub fn nest_effect(kind: &str, pairs: &[(String, f32)]) -> Value {
     Value::Object(map)
 }
 
+/// 另存时把宏的 DeviceParam 槽位从**原轨绝对下标**重基为**预制链相对下标**
+/// （与 `build_apply_ops` 的插入序一致：内置乐器链首 → 捕获的非乐器设备 →
+/// Channel Strip → Saturation/Reverb/Convolution/Delay）。原样保存绝对下标
+/// 会在 apply 时被 kept 偏移二次错位甚至越界（如 synth 轨绑自定义 SFZ 后
+/// 另存乐器预制，宏指向的 Reverb/Delay 槽位）。宏指向未被本预制捕获的
+/// 设备（instrument scope 下的手工效果器等）无法移植：响亮拒绝并给出
+/// 替代路径，不静默丢宏或存一份 apply 必坏的预制。
+fn rebase_saved_macros(track: &TrackV3, preset: &Preset) -> Result<Vec<MacroParameter>, Fault> {
+    let replaces_internal = preset.instrument_sfz.is_empty()
+        && preset
+            .devices
+            .iter()
+            .any(|d| d.kind == DeviceKind::InternalInstrument);
+    let internal_count = if replaces_internal {
+        preset
+            .devices
+            .iter()
+            .filter(|d| d.kind == DeviceKind::InternalInstrument)
+            .count()
+    } else {
+        0
+    };
+    let captured_non_internal: Vec<&DeviceDefinition> = preset
+        .devices
+        .iter()
+        .filter(|d| d.kind != DeviceKind::InternalInstrument)
+        .collect();
+    // 预制链中各段的相对位置（段不存在则 None）。
+    let mut next = internal_count + captured_non_internal.len();
+    let mut section_slot = |present: bool| {
+        let slot = present.then_some(next);
+        if present {
+            next += 1;
+        }
+        slot
+    };
+    let strip_slot = section_slot(!strip_param_pairs(&preset.strip).is_empty());
+    let saturation_slot = section_slot(
+        preset
+            .saturation
+            .as_ref()
+            .is_some_and(|v| !effect_param_pairs("saturation", v).is_empty()),
+    );
+    let reverb_slot = section_slot(preset.reverb.is_some_and(|r| !r.param_pairs().is_empty()));
+    let convolution_slot = section_slot(
+        preset
+            .convolution
+            .is_some_and(|c| !c.param_pairs().is_empty()),
+    );
+    let delay_slot = section_slot(
+        preset
+            .delay
+            .as_ref()
+            .is_some_and(|v| !effect_param_pairs("delay", v).is_empty()),
+    );
+
+    let mut macros = track.macros.clone();
+    for macro_parameter in &mut macros {
+        for mapping in &mut macro_parameter.mappings {
+            let AutomationTarget::DeviceParam {
+                slot_index,
+                param_index,
+                ..
+            } = mapping.target
+            else {
+                continue;
+            };
+            let device = track.devices.get(slot_index).ok_or_else(|| {
+                preset_fault(format!(
+                    "宏 `{}` 指向不存在的设备槽 {slot_index}，无法另存为可移植预制；先修复或删除该宏映射，或整轨快照用 `scope: \"track\"`",
+                    macro_parameter.name
+                ))
+            })?;
+            let rebased = if device.kind == DeviceKind::InternalInstrument && replaces_internal {
+                preset
+                    .devices
+                    .iter()
+                    .filter(|d| d.kind == DeviceKind::InternalInstrument)
+                    .position(|d| d.id == device.id)
+            } else if let Some(label) = device.name.strip_prefix(PRESET_DEVICE_PREFIX) {
+                match label {
+                    "Channel Strip" => strip_slot,
+                    "Saturation" => saturation_slot,
+                    "Reverb" => reverb_slot,
+                    "Convolution" => convolution_slot,
+                    "Delay" => delay_slot,
+                    _ => None,
+                }
+            } else {
+                captured_non_internal
+                    .iter()
+                    .position(|d| d.id == device.id)
+                    .map(|index| internal_count + index)
+            };
+            let Some(rebased) = rebased else {
+                return Err(preset_fault(format!(
+                    "宏 `{}` 指向设备 `{}`（槽 {slot_index}），该设备未被这份预制捕获，预制无法移植该宏；删除该宏映射后重试（instrument scope 下也可改用 `scope: \"track\"` 连设备链一起保存）",
+                    macro_parameter.name, device.name
+                )));
+            };
+            mapping.target = AutomationTarget::DeviceParam {
+                track_id: track.id,
+                slot_index: rebased,
+                param_index,
+            };
+        }
+    }
+    Ok(macros)
+}
+
 /// 从当前轨状态另存一份用户预制（**纯构造，不写盘**：写盘是 `apply` 的事，
 pub fn build_save_preset(
     project: &YebanProjectV1,
@@ -2880,60 +2996,81 @@ pub fn build_save_preset(
     if name.trim().is_empty() {
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
-    let (instrument_slug, instrument_sfz) = match (&track.sampler, scope) {
-        (Some(sampler), _) => match slug_for_sfz_path(&sampler.path) {
-            Some(slug) => (
-                slug.to_owned(),
-                instrument_sfz_path(slug).unwrap_or("").to_owned(),
-            ),
-            None => {
-                if scope == PresetScope::Track {
-                    ("internal".to_owned(), String::new())
-                } else {
-                    return Err(preset_fault(format!(
-                        "音轨 {track_id} 绑定的采样器 `{}` 不在工厂乐器登记里，无法另存为乐器预制",
-                        sampler.path
-                    )));
-                }
-            }
-        },
-        (None, PresetScope::Track) => ("internal".to_owned(), String::new()),
-        (None, PresetScope::Instrument) => {
-            let internal_slug = track
-                .devices
-                .iter()
-                .find(|d| d.kind == DeviceKind::InternalInstrument)
-                .and_then(|d| {
-                    let lower = d.name.to_ascii_lowercase();
-                    if lower.contains("modal")
-                        || d.params.iter().any(|p| p.name.starts_with("modal_"))
-                    {
-                        Some("yeban-modal")
-                    } else if lower.contains("drum")
-                        || d.params.iter().any(|p| p.name == "kick_note")
-                    {
-                        Some("yeban-drums")
-                    } else if lower.contains("synth")
-                        || d.params.iter().any(|p| p.name.starts_with("synth_"))
-                    {
-                        Some("yeban-synth")
-                    } else {
-                        None
-                    }
-                });
-            if let Some(slug) = internal_slug {
-                (slug.to_owned(), String::new())
-            } else {
-                let reason = match track.kind {
-                    yeban_model::TrackKind::Audio => {
-                        "音频轨没有乐器（音频素材不是乐器），无法另存为乐器预制"
-                    }
-                    _ => "音轨未绑定采样器（内置合成器轨不登记为可移植的乐器），无法另存为乐器预制",
-                };
+    // T-FIX-2020337：instrument scope 认用户实际能弹的两种乐器——采样器
+    // 绑定（工厂 slug 或自定义 SFZ 原样路径 + 八度覆盖）与 InternalInstrument
+    // 设备链（设备克隆进 `devices`，apply 原样插回）。slug 只是分组标识，
+    // 声音由路径/设备参数决定，故分类嗅探不到也以 `internal` 保存整链，
+    // 不再把 synth 轨（如 Hollow Lead：名无 synth、参数无 synth_ 前缀）拒之门外。
+    let (instrument_slug, instrument_sfz, instrument_note_octave_override) = match (
+        &track.sampler,
+        scope,
+    ) {
+        (Some(sampler), _) => {
+            if sampler.path.trim().is_empty() {
                 return Err(preset_fault(format!(
-                    "音轨 {track_id} {reason}；整轨快照请用 `scope: \"track\"`"
+                    "音轨 {track_id} 的采样器绑定路径为空，没有可保存的乐器；先用 setTrackSampler 绑定一个 SFZ，或整轨快照用 `scope: \"track\"`"
                 )));
             }
+            match slug_for_sfz_path(&sampler.path) {
+                Some(slug) => (
+                    slug.to_owned(),
+                    instrument_sfz_path(slug).unwrap_or("").to_owned(),
+                    sampler.note_octave_override,
+                ),
+                // 自定义 SFZ：存原样路径（不内嵌样本，理由见模型字段注释）。
+                None => (
+                    CUSTOM_SFZ_INSTRUMENT_SLUG.to_owned(),
+                    sampler.path.clone(),
+                    sampler.note_octave_override,
+                ),
+            }
+        }
+        (None, PresetScope::Track) => ("internal".to_owned(), String::new(), None),
+        (None, PresetScope::Instrument) => {
+            let internal: Vec<&DeviceDefinition> = track
+                .devices
+                .iter()
+                .filter(|d| d.kind == DeviceKind::InternalInstrument)
+                .collect();
+            if internal.is_empty() {
+                let reason = match track.kind {
+                    yeban_model::TrackKind::Audio => "是音频轨，音频素材不是乐器，没有可另存的乐器",
+                    yeban_model::TrackKind::AuxReturn | yeban_model::TrackKind::Master => {
+                        "是总线轨，没有自己的乐器"
+                    }
+                    _ => "没有乐器（未绑定采样器、设备链里也没有 InternalInstrument 设备）",
+                };
+                return Err(preset_fault(format!(
+                    "音轨 {track_id} {reason}，无法另存为乐器预制；先 apply 一个乐器预制或用 setTrackSampler 绑定 SFZ 再存，或整轨快照用 `scope: \"track\"`"
+                )));
+            }
+            let has_param = |pred: &dyn Fn(&str) -> bool| {
+                internal
+                    .iter()
+                    .any(|d| d.params.iter().any(|param| pred(&param.name)))
+            };
+            let name_has = |needle: &str| {
+                internal.iter().any(|d| {
+                    d.name.to_ascii_lowercase().contains(needle) || d.name.contains(needle)
+                })
+            };
+            let slug =
+                if has_param(&|n| n.starts_with("modal_")) || name_has("modal") || name_has("模态")
+                {
+                    "yeban-modal"
+                } else if has_param(&|n| n == "kick_note") || name_has("drum") {
+                    "yeban-drums"
+                } else if has_param(&yeban_model::builtin_instrument::is_synth_source_param)
+                    || has_param(&|n| n.starts_with("synth_"))
+                    || name_has("synth")
+                    || name_has("合成器")
+                {
+                    "yeban-synth"
+                } else {
+                    // 未知内置乐器链：整链克隆保存，slug 只作分组，不拒存。
+                    "internal"
+                };
+            (slug.to_owned(), String::new(), None)
         }
     };
     let (existing, _) = user_library_presets();
@@ -2968,6 +3105,7 @@ pub fn build_save_preset(
         name: name.to_owned(),
         instrument: instrument_slug,
         instrument_sfz,
+        instrument_note_octave_override,
         scope,
         author: String::new(),
         version: "1.0.0".to_owned(),
@@ -3037,6 +3175,11 @@ pub fn build_save_preset(
                 .map_err(|detail| preset_fault(format!("预制卷积段不合法：{detail}")))?,
         );
     }
+    preset.macros = rebase_saved_macros(track, &preset)?;
+    // 写前自校验：保存的文件必须能被自家 reader/list/apply 读回。
+    preset
+        .validate()
+        .map_err(|error| preset_fault(format!("另存的预制未通过校验，拒绝保存：{error}")))?;
     let bytes = serde_json::to_string_pretty(&preset)
         .map_err(|error| preset_fault(format!("预制序列化失败：{error}")))?;
     if bytes.len() > PRESET_MAX_BYTES {
@@ -3331,6 +3474,7 @@ mod tests {
             name: name.to_owned(),
             instrument: instrument.to_owned(),
             instrument_sfz: String::new(),
+            instrument_note_octave_override: None,
             scope,
             author: String::new(),
             version: "1.0.0".to_owned(),

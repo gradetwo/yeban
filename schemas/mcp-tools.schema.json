@@ -2946,7 +2946,7 @@
         "yeban_save_preset": {
           "title": "yeban_save_preset",
           "type": "object",
-          "description": "把当前轨状态另存为一份用户预制：从轨上的 Preset: 设备收通道条与四件、从 SendToAux 边收发送、取轨宏数组，写进用户预制库（~/Music/Audio Music Apps/Patches/<ulid>.json，抄 Logic），标识 user:<ulid>。不改工程、不动提交图谱；要进工程包须保存工程（导出缺省带出用户预制）。名重复报 CONFLICT（overwrite: true 才覆盖同一标识的文件）。单份超 64 KiB 拒绝保存。scope: track 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），不捕获轨道颜色、自动化泳道、片段摆放与文件夹归属，回执 notCaptured 会逐项披露。轨未绑定已知乐器报 INVALID_PARAMETER_RANGE。",
+          "description": "把当前轨状态另存为一份用户预制：从轨上的 Preset: 设备收通道条与四件、从 SendToAux 边收发送、取轨宏数组，写进用户预制库（~/Music/Audio Music Apps/Patches/<ulid>.json，抄 Logic），标识 user:<ulid>。不改工程、不动提交图谱；要进工程包须保存工程（导出缺省带出用户预制）。名重复报 CONFLICT（overwrite: true 才覆盖同一标识的文件）。单份超 64 KiB 拒绝保存。scope: track 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），不捕获轨道颜色、自动化泳道、片段摆放与文件夹归属，回执 notCaptured 会逐项披露。instrument scope 认内置 synth/modal/drums 设备链、工厂 SFZ 与自定义 SFZ（存原样路径+八度覆盖）；无乐器轨报 INVALID_PARAMETER_RANGE 并说明替代路径。",
           "properties": {
             "trackId": {
               "type": "string",

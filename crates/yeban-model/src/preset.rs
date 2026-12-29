@@ -345,10 +345,20 @@ pub struct Preset {
     pub id: String,
     /// 显示名（可改，标识不变；凭名引用只认标识）。
     pub name: String,
-    /// 适用乐器 slug（须与 `assets/samples/manifest.json` 的条目一致）。
+    /// 适用乐器 slug（工厂 SFZ 与 `assets/samples/manifest.json` 条目一致；
+    /// 内置音源为 `yeban-synth`/`yeban-modal`/`yeban-drums`/`internal`，
+    /// 自定义 SFZ 为 `CUSTOM_SFZ_INSTRUMENT_SLUG`）。
     pub instrument: String,
     /// 乐器 SFZ 路径（库根相对形式，复用 `setTrackSampler` 的改写规则）。
+    /// 自定义 SFZ 乐器预制（`instrument == CUSTOM_SFZ_INSTRUMENT_SLUG`）存
+    /// `setTrackSampler` 绑定的原样路径（不内嵌样本：路径即乐器身份，文件
+    /// 消失时 apply 响亮报 `presetSamplesMissing`，不静默回干声）。
     pub instrument_sfz: String,
+    /// 采样器手动八度覆盖（半音，合法档见 `SamplerBinding::OCTAVE_OVERRIDE_STEPS`）：
+    /// 自定义 SFZ 另存时与路径一起捕获，apply 时原样还原，否则同一 SFZ 会
+    /// 差一个八度发声。工厂/内置预制无此字段（缺省 `None`，旧文件兼容）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument_note_octave_override: Option<i32>,
     /// 作用域：`instrument`（乐器调优）或 `track`（整轨快照）。
     #[serde(default)]
     pub scope: PresetScope,
@@ -480,6 +490,20 @@ impl Preset {
                 field: "instrument_sfz",
                 detail: "乐器 SFZ 路径不得为空".to_owned(),
             });
+        }
+        if let Some(override_steps) = self.instrument_note_octave_override {
+            if self.instrument_sfz.trim().is_empty() {
+                return Err(PresetError::InvalidField {
+                    field: "instrument_note_octave_override",
+                    detail: "八度覆盖只对 SFZ 乐器有意义，instrument_sfz 为空时不得出现".to_owned(),
+                });
+            }
+            if !crate::SamplerBinding::OCTAVE_OVERRIDE_STEPS.contains(&override_steps) {
+                return Err(PresetError::InvalidField {
+                    field: "instrument_note_octave_override",
+                    detail: format!("八度覆盖 {override_steps} 不是合法八度档（-24/-12/0/12/24）"),
+                });
+            }
         }
         validate_initial_cc(&self.cc)?;
         validate_strip_object(&self.strip)?;
@@ -815,6 +839,10 @@ pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
         Err(PresetError::InvalidId { id: id.to_owned() })
     }
 }
+
+/// 自定义 SFZ 乐器预制的 instrument slug（T-FIX-2020337）：不在工厂登记里
+/// 的用户 SFZ 以此 slug + `instrument_sfz` 原样路径保存/列出/应用。
+pub const CUSTOM_SFZ_INSTRUMENT_SLUG: &str = "custom-sfz";
 
 /// 判断乐器 slug 是否为内置非采样器音源（无外部 SFZ 依赖，开箱即用）。
 #[must_use]
