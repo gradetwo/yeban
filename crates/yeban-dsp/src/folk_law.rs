@@ -660,6 +660,8 @@ pub struct FolkVoice {
     erhu_dwg_active: bool,
     plucked_dwg: crate::plucked_dwg::PluckedDwgVoice,
     plucked_dwg_active: bool,
+    wind_dwg: crate::wind_dwg::WindDwgVoice,
+    wind_dwg_active: bool,
 }
 
 impl FolkVoice {
@@ -768,6 +770,8 @@ impl FolkVoice {
             erhu_dwg_active: false,
             plucked_dwg: crate::plucked_dwg::PluckedDwgVoice::new(),
             plucked_dwg_active: false,
+            wind_dwg: crate::wind_dwg::WindDwgVoice::new(),
+            wind_dwg_active: false,
         }
     }
 
@@ -882,6 +886,19 @@ impl FolkVoice {
         } else {
             None
         };
+        let wind_profile = if law.kind == FolkKind::BambooWind {
+            if law.dimo_amount > 0.15 {
+                Some(crate::wind_dwg::WindProfile::Dizi)
+            } else if law.harmonic_rolloff >= 2.2 {
+                Some(crate::wind_dwg::WindProfile::Xun)
+            } else if law.cavity_hp_hz >= 150.0 {
+                Some(crate::wind_dwg::WindProfile::Dongxiao)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         if is_pipa_ymr {
             self.gq_dwg_active = false;
             self.gq_dwg.reset();
@@ -889,6 +906,8 @@ impl FolkVoice {
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
             self.plucked_dwg.reset();
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
             self.mr_active = self.mr_voice.trigger(
                 crate::modal_residual::PIPA_YMR1,
                 self.sr,
@@ -909,6 +928,8 @@ impl FolkVoice {
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
             self.plucked_dwg.reset();
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
             self.gq_dwg.note_on_hz(
                 self.sr,
                 f0,
@@ -931,6 +952,8 @@ impl FolkVoice {
             self.gq_dwg.reset();
             self.plucked_dwg_active = false;
             self.plucked_dwg.reset();
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
             self.erhu_dwg.set_profile(b_prof);
             self.erhu_dwg.note_on(
                 self.sr,
@@ -968,7 +991,34 @@ impl FolkVoice {
                 law.vib_depth_cents,
                 law.vib_delay_ms,
             );
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
             self.plucked_dwg_active = true;
+            self.active = true;
+            self.gate = true;
+            self.env = self.vel_norm;
+            return;
+        } else if let Some(w_prof) = wind_profile {
+            self.mr_active = false;
+            self.mr_voice.reset();
+            self.gq_dwg_active = false;
+            self.gq_dwg.reset();
+            self.erhu_dwg_active = false;
+            self.erhu_dwg.reset();
+            self.plucked_dwg_active = false;
+            self.plucked_dwg.reset();
+            self.wind_dwg.set_profile(w_prof);
+            self.wind_dwg.note_on_hz(
+                self.sr,
+                f0,
+                self.vel_norm,
+                legato && self.wind_dwg_active,
+                law.portamento_ms,
+                law.vib_rate_hz,
+                law.vib_depth_cents,
+                law.vib_delay_ms,
+            );
+            self.wind_dwg_active = true;
             self.active = true;
             self.gate = true;
             self.env = self.vel_norm;
@@ -982,6 +1032,8 @@ impl FolkVoice {
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
             self.plucked_dwg.reset();
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
         }
         let prev_f0 = self.last_f0_hz;
         self.last_f0_hz = f0;
@@ -1393,6 +1445,7 @@ impl FolkVoice {
         self.gq_dwg.set_next_grace_slide(g_s, g_ms);
         self.mr_voice.set_next_grace_slide(g_s, g_ms);
         self.plucked_dwg.set_next_grace_slide(g_s, g_ms);
+        self.wind_dwg.set_next_grace_slide(g_s, g_ms);
     }
 
     /// 清除尚未触发的预置滑音装饰（供 Keyswitch `C0` 或 CC20 复位使用）。
@@ -1400,6 +1453,7 @@ impl FolkVoice {
     pub fn clear_pending_ornament(&mut self) {
         self.pending_grace = None;
         self.plucked_dwg.clear_pending_ornament();
+        self.wind_dwg.clear_pending_ornament();
     }
 
     /// 在当前发声长音/余韵中触发一次左手打音 / 掐起 / 带起（覆盖全部拉弦与弹拨乐器）。
@@ -1411,6 +1465,8 @@ impl FolkVoice {
             self.gq_dwg.trigger_finger_tap(semis, dur_ms);
         } else if self.plucked_dwg_active {
             self.plucked_dwg.trigger_finger_tap(semis, dur_ms);
+        } else if self.wind_dwg_active {
+            self.wind_dwg.trigger_finger_tap(semis, dur_ms);
         } else if self.mr_active {
             self.mr_voice.trigger_finger_tap(semis, dur_ms);
         } else if self.active {
@@ -1430,6 +1486,8 @@ impl FolkVoice {
             self.gq_dwg.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.plucked_dwg_active {
             self.plucked_dwg.trigger_tail_turn(dip_semis, dur_ms);
+        } else if self.wind_dwg_active {
+            self.wind_dwg.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.mr_active {
             self.mr_voice.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.active {
@@ -1464,6 +1522,7 @@ impl FolkVoice {
                 self.gq_dwg.set_vibrato_scale(scale);
                 self.mr_voice.set_vibrato_scale(scale);
                 self.plucked_dwg.set_vibrato_scale(scale);
+                self.wind_dwg.set_vibrato_scale(scale);
             }
             5 => {
                 let scale = if v <= 64.0 {
@@ -1476,6 +1535,7 @@ impl FolkVoice {
                 self.gq_dwg.set_portamento_scale(scale);
                 self.mr_voice.set_portamento_scale(scale);
                 self.plucked_dwg.set_portamento_scale(scale);
+                self.wind_dwg.set_portamento_scale(scale);
             }
             11 => {
                 let scale = (0.20 + (v / 100.0) * 0.80).clamp(0.20, 1.22);
@@ -1484,6 +1544,7 @@ impl FolkVoice {
                 self.gq_dwg.set_expression(scale);
                 self.mr_voice.set_expression(scale);
                 self.plucked_dwg.set_expression(scale);
+                self.wind_dwg.set_expression(scale);
             }
             20 => {
                 let zone = value / 32;
@@ -1538,6 +1599,9 @@ impl FolkVoice {
         if self.plucked_dwg_active {
             self.plucked_dwg.note_off();
         }
+        if self.wind_dwg_active {
+            self.wind_dwg.note_off();
+        }
     }
 
     /// 当前声部是否仍在发声或余韵衰减中。
@@ -1567,6 +1631,14 @@ impl FolkVoice {
             let out = self.plucked_dwg.process_stereo();
             if !self.plucked_dwg.is_active() {
                 self.plucked_dwg_active = false;
+                self.active = false;
+            }
+            return out;
+        }
+        if self.wind_dwg_active {
+            let out = self.wind_dwg.process_stereo();
+            if !self.wind_dwg.is_active() {
+                self.wind_dwg_active = false;
                 self.active = false;
             }
             return out;

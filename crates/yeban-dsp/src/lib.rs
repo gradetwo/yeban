@@ -74,6 +74,7 @@ pub mod vocal_rider;
 pub mod vocal_shifter;
 pub mod vocal_timemap;
 pub mod voice_filter;
+pub mod wind_dwg;
 
 /// 采样率的合法性下限（Hz）。所有需要采样率的构造/配置入口都用它做钳制，
 pub const MIN_SAMPLE_RATE: f32 = 1_000.0;
