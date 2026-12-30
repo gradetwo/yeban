@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-IMPORT-AUDIO` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-把会话资产池里的哈希或磁盘音频文件登记成 clip_pool 音频条目, 并在**同一个 Op::Batch** 里用 Op::SetAsset 声明工程 assets 索引 (许可/原路径/字节数, 由 yeban-decode 的 asset_index 产出); 给了 trackId 就在同一次调用里摆放 (Op::AddClipPlacement)
+把会话资产池里的哈希或磁盘音频文件登记成 clip_pool 音频条目, 并在**同一个 Op::Batch** 里用 Op::SetAsset 声明工程 assets 索引 (许可/原路径/字节数, 由 yeban-decode 的 asset_index 产出); 给了 trackId 就在同一次调用里摆放 (Op::AddClipPlacement)。缺失资产原位重链: 给 relinkMissingAssetHash (缺失哈希) + path (原文件新位置), 服务端校验文件 SHA-256 相等后补池并更新索引 originalPath, 不新增 clip, name/license 可省略; 哈希不符响亮拒绝 (relinkHashMismatch, stateChanged:false)。普通池内导入的文件若与缺失资产同哈希, 自动走同一重链 (data.relink.mode=implicitSameHash) 而非新增重复 clip; 导入后仍有缺失时响应带 missingAssetsRemain 警告与 missingAudioAssets 清单
 
 ## 参数
 
@@ -15,6 +15,7 @@
 | `assetHash` | `string` | 否 | —（说明未给） | 已在会话 CAS 池 (assets/{sha256}) 里的资产哈希; 与 `path` 恰好给一个 |
 | `path` | `string` | 否 | —（说明未给） | 磁盘音频文件路径 (WAV/FLAC/OGG); 与 `assetHash` 恰好给一个；约束：≤1024 |
 | `license` | `string` | 是 | —（说明未给） | 资产许可标识 (非空, 逐条可查); 必须在白名单里 (现读 assets/samples/manifest.json 的 licence_whitelist)， 否则结构化拒绝 (licenseNotAllowed); 清单读不到也拒绝 (licenseWhitelistUnavailable, ⛔ 绝不放行)；约束：≥1 |
+| `relinkMissingAssetHash` | `string` | 否 | —（说明未给） | 缺失资产重链: 工程缺失音频资产的 SHA-256 (取自打开/保存响应的 missingAudioAssets[].asset); 必须与 `path` 同给且文件字节哈希须与之相等, 相等则原位补池重链 (不新增 clip, missing 归零可保存), 不符响亮拒绝且不改状态。重链形态下 `name`/`license` 可省略 (保留既有 clip 名与索引许可), 且不得给 assetHash/trackId/clipId/gainDb/摆放参数 |
 | `gainDb` | `number` | 否 | `0.0`（摘自说明） | 片段增益 (dB); 默认 0.0 |
 | `clipId` | `string` | 否 | `由`（摘自说明） | 片段的显式 EntityId; 缺省由 (来源, 名字, 增益) 确定性派生 |
 | `trackId` | `string` | 否 | —（说明未给） | 目标音轨 EntityId (26 字符 ULID); 给了就摆放, 不给就只登记 (片段在母带里不会出现) |

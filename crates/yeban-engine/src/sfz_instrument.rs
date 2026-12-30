@@ -1617,6 +1617,48 @@ impl PreparedRegion {
             && self.vel_mask[v / 64] & (1u64 << (v % 64)) != 0
     }
 
+    /// 该区域接受的 `(lovel, hivel)` 速度界限（供按力度层独立推进 round-robin）。
+    #[must_use]
+    pub const fn velocity_bounds(&self) -> (u8, u8) {
+        let mask = self.vel_mask;
+        let lo = if mask[0] != 0 {
+            mask[0].trailing_zeros() as u8
+        } else if mask[1] != 0 {
+            64 + mask[1].trailing_zeros() as u8
+        } else {
+            0
+        };
+        let hi = if mask[1] != 0 {
+            127 - mask[1].leading_zeros() as u8
+        } else if mask[0] != 0 {
+            63 - mask[0].leading_zeros() as u8
+        } else {
+            127
+        };
+        (lo, hi)
+    }
+
+    /// 释放族接受的 `(lovel, hivel)` 速度界限。
+    #[must_use]
+    pub const fn release_velocity_bounds(&self) -> (u8, u8) {
+        let mask = self.release_vel_mask;
+        let lo = if mask[0] != 0 {
+            mask[0].trailing_zeros() as u8
+        } else if mask[1] != 0 {
+            64 + mask[1].trailing_zeros() as u8
+        } else {
+            0
+        };
+        let hi = if mask[1] != 0 {
+            127 - mask[1].leading_zeros() as u8
+        } else if mask[0] != 0 {
+            63 - mask[0].leading_zeros() as u8
+        } else {
+            127
+        };
+        (lo, hi)
+    }
+
     /// ⭐ **释放族**是否接受 `(note, velocity)`（本片；纯位测试）。
     #[must_use]
     pub fn release_accepts(&self, note: u8, velocity: u8) -> bool {

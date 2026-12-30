@@ -458,6 +458,7 @@ impl EngineTrackSource {
             1,
             0,
         ));
+        engine.enable_offline_sfz_overflow();
         engine.arm_track_from_snapshot(&snapshot, track)?;
         let has_sfz = snapshot.sfz().contains_key(&track);
         Ok(Self {

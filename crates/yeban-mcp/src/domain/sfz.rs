@@ -3972,7 +3972,7 @@ pub fn render(
             .responds_to(TriggerEvent::NoteOff { pedal_down: false })
     });
     let mut cache = SampleCache::with_limits(limits);
-    let context = note_trigger_context(notes);
+    let context = note_trigger_context_for_instrument(notes, instrument);
     let cuts = voice_end_frames(instrument, notes, &context, initial_cc, engine_hz);
     for (index, note) in notes.iter().enumerate() {
         let (occurrence, held) = context[index];
@@ -4958,13 +4958,31 @@ pub(super) fn select_regions(
 }
 
 /// 每个音符的触发上下文：`(occurrence, held_notes)`。
-pub(super) fn note_trigger_context(notes: &[SfzNote]) -> Vec<(u64, u32)> {
-    let mut counters: BTreeMap<u8, u64> = BTreeMap::new();
+/// 按命中的 round-robin 力度层 `(lovel, hivel)` 独立递增 `occurrence`，避免多力度组
+/// 交错触发时锁相只播固定 rr 槽位（ISS-MY54UBPL-5306AA）。
+pub(super) fn note_trigger_context_for_instrument(
+    notes: &[SfzNote],
+    instrument: &Instrument<'_>,
+) -> Vec<(u64, u32)> {
+    let mut counters: BTreeMap<(u8, u8, u8), u64> = BTreeMap::new();
     notes
         .iter()
         .enumerate()
         .map(|(index, note)| {
-            let slot = counters.entry(note.pitch).or_insert(0);
+            let layer_key = instrument
+                .regions()
+                .iter()
+                .find(|r| {
+                    r.seq_length > 1
+                        && i32::from(note.pitch) >= r.lokey
+                        && i32::from(note.pitch) <= r.hikey
+                        && note.velocity >= r.lovel
+                        && note.velocity <= r.hivel
+                })
+                .map_or((0, 127), |r| (r.lovel, r.hivel));
+            let slot = counters
+                .entry((note.pitch, layer_key.0, layer_key.1))
+                .or_insert(0);
             let occurrence = *slot;
             *slot = slot.saturating_add(1);
             let held = u32::try_from(

@@ -1940,6 +1940,14 @@ impl SynthEngine {
             .fold(0u64, |total, slot| total.saturating_add(slot.sfz.stolen()))
     }
 
+    /// Enable unlimited offline SFZ polyphony overflow on all track slots
+    /// (zero effect on real-time audio callback paths; ISS-MY6XTCI6-65645A).
+    pub fn enable_offline_sfz_overflow(&mut self) {
+        for slot in &mut self.slots {
+            slot.sfz.set_offline_overflow(true);
+        }
+    }
+
     /// ⭐ 某轨 SFZ 声部的**瞬时**占用（**量规**：可升可降）；`None` = 引擎里没有这条轨的槽。
     #[must_use]
     pub fn sfz_active_voices(&self, track: EntityId) -> Option<usize> {

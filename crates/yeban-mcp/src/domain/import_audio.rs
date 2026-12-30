@@ -806,7 +806,7 @@ fn plan_relink(
         None => None,
         Some(raw) => Some(
             raw.as_str()
-                .ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?,
+                .ok_or_else(|| Fault::invalid_param_msg("`name` must be a string"))?,
         ),
     };
     let license = match arguments.get("license") {
@@ -907,10 +907,9 @@ fn finish_relink(
         missing_before,
     } = request;
     let clips = referencing_clips(project, &target);
-    let clip = clips
-        .first()
-        .map(|clip| (*clip).clone())
-        .ok_or_else(|| Fault::conflict_msg("重链目标没有引用 clip (内部不变量被破坏)"))?;
+    let clip = clips.first().map(|clip| (*clip).clone()).ok_or_else(|| {
+        Fault::conflict_msg("relink target has no referencing clip (internal invariant broken)")
+    })?;
     let clip_ids: Vec<EntityId> = clips.iter().map(|clip| clip.id).collect();
     let existing_index = project.assets.get(&target);
     let new_index = match existing_index {
@@ -987,11 +986,11 @@ fn finish_relink(
         let mut simulated = project.clone();
         for op in &ops {
             op.apply(&mut simulated)
-                .map_err(|error| error::from_model("资产重链模拟", &error))?;
+                .map_err(|error| error::from_model("asset relink simulation", &error))?;
         }
         simulated
             .validate()
-            .map_err(|error| error::from_model("资产重链校验", &error))?;
+            .map_err(|error| error::from_model("asset relink validation", &error))?;
         let missing_after = super::store::missing_audio_assets_where(&simulated, |hash| {
             assets.asset(hash).is_some() || (hash == &target && bytes.is_some())
         })

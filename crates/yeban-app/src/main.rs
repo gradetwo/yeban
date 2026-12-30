@@ -614,10 +614,7 @@ fn run_gui(
         yeban_engine::device::EngineConfig,
         yeban_app::engine_host::PendingDeviceCommit,
         std::sync::mpsc::Receiver<
-            Result<
-                yeban_engine::device::OutputStreamHandle,
-                yeban_app::engine_host::EngineHostError,
-            >,
+            Result<yeban_app::engine_host::OpenedDevice, yeban_app::engine_host::EngineHostError>,
         >,
     );
     let report_startup_device_open_error =

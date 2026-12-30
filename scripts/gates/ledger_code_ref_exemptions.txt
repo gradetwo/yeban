@@ -415,7 +415,6 @@ docs/ledger/op-origin-mcp-notes.md automation.rs:1322
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/src/domain/extension_audit.rs:525
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1293
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1299
-docs/ledger/op-origin-mcp-notes.md domain/import_audio.rs:1067
 docs/ledger/op-origin-mcp-notes.md domain/import_musicxml.rs:633
 docs/ledger/op-origin-mcp-notes.md extension_audit.rs:727
 docs/ledger/op-origin-mcp-notes.md extension_tools.rs:1620
@@ -866,9 +865,6 @@ docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3011
 docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3017
 docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3033
 docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3049
-
-# docs/ledger/track-tune-notes.md
-docs/ledger/track-tune-notes.md domain/notes.rs:15991
 
 # docs/ledger/transport-engine-notes.md
 docs/ledger/transport-engine-notes.md crates/yeban-engine/src/synth.rs:4325

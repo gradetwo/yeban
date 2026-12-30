@@ -23,6 +23,9 @@ use super::{
 /// 每轨的 **SFZ 声部数上限**（定长池）。
 pub const SFZ_VOICES_PER_TRACK: usize = 16;
 
+/// 每个音高独立维护的 round-robin 力度层上限（零堆分配，ISS-MY54UBPL-5306AA）。
+const RR_VEL_LAYERS: usize = 8;
+
 /// ✂️ **实时侧的一个 SFZ 声部**：定长、`Copy`、无指针 [ARCH-RT-001]。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SfzVoice {
@@ -244,6 +247,13 @@ pub struct SfzVoicePool {
     seq_occurrence: [u32; 128],
     /// ⭐ **释放族的每音高触发计数**（本片；与 [`Self::seq_occurrence`] **分开**）。
     release_occurrence: [u32; 128],
+    /// 按 `(lovel, hivel)` 力度层独立计数的 round-robin 状态（零堆分配，ISS-MY54UBPL-5306AA）。
+    seq_layer_bounds: [[(u8, u8); RR_VEL_LAYERS]; 128],
+    seq_layer_len: [u8; 128],
+    seq_layer_occ: [[u32; RR_VEL_LAYERS]; 128],
+    release_layer_bounds: [[(u8, u8); RR_VEL_LAYERS]; 128],
+    release_layer_len: [u8; 128],
+    release_layer_occ: [[u32; RR_VEL_LAYERS]; 128],
     /// ⭐ **每个键最近一次 note-on 的绝对帧**（本片；`rt_decay` 的按住时长起点）。
     key_on_frame: [u64; 128],
     /// ⭐ **每个键最近一次 note-on 的力度**（本片；释放声部的力度来源）。
@@ -315,6 +325,10 @@ pub struct SfzVoicePool {
     dfd_streamer: Option<Arc<crate::dfd::DfdStreamer>>,
     /// 立体声左声道渲染期间暂缓释放 DFD 流槽，待右声道渲染完毕后再释放。
     defer_dfd_release: bool,
+    /// 离线渲染无限复音溢出池开关（实时音频回调恒 `false`，`extra_pools` 恒空，零堆分配）。
+    allow_overflow: bool,
+    /// 离线 >16 层叠加溢出子池（实时模式恒空；ISS-MY6XTCI6-65645A）。
+    extra_pools: Vec<Box<SfzVoicePool>>,
 }
 
 /// ⭐ **立体声双跑的槽状态快照**（立体声样本通路片）。
@@ -349,6 +363,17 @@ impl SfzVoicePool {
     /// ⭐ **设实时弯音轮值**（7 位；`None` ＝ 不清/未收到）。本单新增。
     pub fn set_pitch_wheel(&mut self, wheel: Option<u8>) {
         self.pitch_wheel = wheel;
+        for extra in &mut self.extra_pools {
+            extra.set_pitch_wheel(wheel);
+        }
+    }
+
+    /// 启用/关闭离线 SFZ >16 层复音溢出池（仅离线渲染使用，实时回调恒保持 `false`）。
+    pub fn set_offline_overflow(&mut self, enabled: bool) {
+        self.allow_overflow = enabled;
+        if !enabled {
+            self.extra_pools.clear();
+        }
     }
 
     /// ⭐ 控制线程**预热**总线（构造 `Vec` 与 `Reverb`；⛔ 不在音频回调里发生）。
@@ -615,6 +640,12 @@ impl SfzVoicePool {
             bus_builds: 0,
             seq_occurrence: [0; 128],
             release_occurrence: [0; 128],
+            seq_layer_bounds: [[(u8::MAX, 0); RR_VEL_LAYERS]; 128],
+            seq_layer_len: [0; 128],
+            seq_layer_occ: [[0; RR_VEL_LAYERS]; 128],
+            release_layer_bounds: [[(u8::MAX, 0); RR_VEL_LAYERS]; 128],
+            release_layer_len: [0; 128],
+            release_layer_occ: [[0; RR_VEL_LAYERS]; 128],
             key_on_frame: [0; 128],
             key_velocity: [0; 128],
             sample_rate,
@@ -650,11 +681,16 @@ impl SfzVoicePool {
             dirty: false,
             dfd_streamer: None,
             defer_dfd_release: false,
+            allow_overflow: false,
+            extra_pools: Vec::new(),
         }
     }
 
     /// 注入自定义 DFD 流式读取器（用于测试隔离或自定义流槽容量）。
     pub fn set_dfd_streamer(&mut self, streamer: Arc<crate::dfd::DfdStreamer>) {
+        for extra in &mut self.extra_pools {
+            extra.set_dfd_streamer(Arc::clone(&streamer));
+        }
         self.dfd_streamer = Some(streamer);
     }
 
@@ -681,6 +717,9 @@ impl SfzVoicePool {
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
         self.steal_fade_frames = steal_fade_frames_for(sample_rate);
         self.sample_rate = sample_rate;
+        for extra in &mut self.extra_pools {
+            extra.set_sample_rate(sample_rate);
+        }
     }
 
     /// 覆盖窃取淡出帧数（**判据/注入用**；`0` ＝ 硬窃取）。
@@ -855,10 +894,11 @@ impl SfzVoicePool {
             }
         }
         let (occurrence, rr_fallback) = if plan.has_round_robin() || plan.has_rand() {
+            let layer_bounds = self.rr_velocity_layer_key(plan, note, velocity, is_note_on);
             let occurrence = if is_note_on {
-                self.next_occurrence(note)
+                self.next_occurrence_for_layer(note, layer_bounds)
             } else {
-                self.next_release_occurrence(note)
+                self.next_release_occurrence_for_layer(note, layer_bounds)
             };
             let fallback = if plan.has_round_robin() {
                 self.round_robin_fallback(plan, note, velocity, occurrence, cc, event, start_sample)
@@ -992,37 +1032,34 @@ impl SfzVoicePool {
             self.enforce_polyphony(plan, region.group(), region.polyphony(), active_before);
             match self.voices.iter().position(|voice| !voice.active) {
                 Some(index) => {
-                    self.order_counter = self.order_counter.wrapping_add(1);
-                    self.order[index] = self.order_counter;
-                    self.voices[index] = voice;
-                    self.ampeg_shapes[index] = AmpegShape::EMPTY;
-                    self.pitch_shape[index] = pitch_shape;
-                    self.note_start[index] = start_sample;
-                    self.delay_frames[index] = delay_frames;
-                    self.pending_delay_frames[index] = 0;
-                    self.pending_pitch_shape[index] = NO_PITCH_SHAPE;
-                    self.pending_active[index] = false;
-                    self.loop_wraps[index] = 0;
-                    self.pending_loop_wraps[index] = 0;
-                    self.count_plays[index] = 0;
-                    self.pending_count_plays[index] = 0;
-                    self.count_restart[index] = self.voices[index].position;
-                    self.pending_count_restart[index] = 0.0;
-                    self.fade[index] = FadeRamp::NONE;
-                    self.filters[index] = region.voice_filter(plan.engine_hz(), note, velocity);
-                    self.filters2[index] = region.voice_filter2(plan.engine_hz(), note, velocity);
-                    self.filters_r[index] = self.filters[index];
-                    self.filters2_r[index] = self.filters2[index];
-                    self.eq.reset(index);
-                    self.eg_states[index] = (EgVoiceState::INERT, EgVoiceState::INERT);
-                    self.lfo_states[index] = LfoVoiceState::INERT;
-                    if region.pitch_eg(plan).is_some_and(|eg| !eg.is_transparent()) {
-                        self.porta_slot = index as u8;
-                        self.porta_delta =
-                            key_delta.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8;
-                        self.porta_frame = 0;
-                    }
+                    self.install_voice_in_slot(
+                        index,
+                        plan,
+                        region,
+                        voice,
+                        pitch_shape,
+                        start_sample,
+                        delay_frames,
+                        note,
+                        velocity,
+                        key_delta,
+                    );
                     created += 1;
+                }
+                None if self.allow_overflow => {
+                    if self.install_voice_in_overflow(
+                        plan,
+                        region,
+                        voice,
+                        pitch_shape,
+                        start_sample,
+                        delay_frames,
+                        note,
+                        velocity,
+                        key_delta,
+                    ) {
+                        created += 1;
+                    }
                 }
                 None => self.steal(plan, voice, pitch_shape, start_sample, delay_frames),
             }
@@ -1064,6 +1101,11 @@ impl SfzVoicePool {
 
     /// SFZ `group`/`off_by` choke: stop active voices whose `off_by == group` (including `one_shot`).
     fn stop_off_by_victims(&mut self, plan: &PreparedSfz, group: u32, active_before: u16) {
+        if !self.extra_pools.is_empty() {
+            for extra in &mut self.extra_pools {
+                extra.stop_off_by_victims(plan, group, u16::MAX);
+            }
+        }
         for index in 0..SFZ_VOICES_PER_TRACK {
             if active_before & (1u16 << index) == 0 || !self.voices[index].is_active() {
                 continue;
@@ -1421,6 +1463,11 @@ impl SfzVoicePool {
             bank.apply(out);
             self.buses = Some(bank);
         }
+        if !self.extra_pools.is_empty() {
+            for extra in &mut self.extra_pools {
+                extra.render_into_with_probes(plan, position, out, cc, pitch);
+            }
+        }
         self.prev_pitch_wheel = self.pitch_wheel;
     }
 
@@ -1537,6 +1584,26 @@ impl SfzVoicePool {
             bank.apply_stereo(&mut left[..frames], &mut right[..frames]);
         }
         self.buses = bank;
+        if !self.extra_pools.is_empty() {
+            let mut extra_l = vec![0.0f32; frames];
+            let mut extra_r = vec![0.0f32; frames];
+            for extra in &mut self.extra_pools {
+                if extra.has_active_voices() {
+                    extra.render_into_stereo_with_probes(
+                        plan,
+                        position,
+                        &mut extra_l,
+                        &mut extra_r,
+                        cc,
+                        pitch,
+                    );
+                    for i in 0..frames {
+                        left[i] += extra_l[i];
+                        right[i] += extra_r[i];
+                    }
+                }
+            }
+        }
         self.prev_pitch_wheel = self.pitch_wheel;
     }
 
@@ -2094,8 +2161,17 @@ impl SfzVoicePool {
         for index in 0..SFZ_VOICES_PER_TRACK {
             self.silence_slot(index);
         }
+        for extra in &mut self.extra_pools {
+            extra.silence();
+        }
         self.seq_occurrence = [0; 128];
         self.release_occurrence = [0; 128];
+        self.seq_layer_bounds = [[(u8::MAX, 0); RR_VEL_LAYERS]; 128];
+        self.seq_layer_len = [0; 128];
+        self.seq_layer_occ = [[0; RR_VEL_LAYERS]; 128];
+        self.release_layer_bounds = [[(u8::MAX, 0); RR_VEL_LAYERS]; 128];
+        self.release_layer_len = [0; 128];
+        self.release_layer_occ = [[0; RR_VEL_LAYERS]; 128];
         self.key_on_frame = [0; 128];
         self.key_velocity = [0; 128];
         self.sustained = [false; 128];
@@ -2105,6 +2181,193 @@ impl SfzVoicePool {
         self.keys_down = [0; 2];
         self.keys_down_until = [0; 128];
         self.dirty = false;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn install_voice_in_slot(
+        &mut self,
+        index: usize,
+        plan: &PreparedSfz,
+        region: &PreparedRegion,
+        voice: SfzVoice,
+        pitch_shape: u16,
+        start_sample: u64,
+        delay_frames: u32,
+        note: u8,
+        velocity: u8,
+        key_delta: i32,
+    ) {
+        self.order_counter = self.order_counter.wrapping_add(1);
+        self.order[index] = self.order_counter;
+        self.voices[index] = voice;
+        self.ampeg_shapes[index] = AmpegShape::EMPTY;
+        self.pitch_shape[index] = pitch_shape;
+        self.note_start[index] = start_sample;
+        self.delay_frames[index] = delay_frames;
+        self.pending_delay_frames[index] = 0;
+        self.pending_pitch_shape[index] = NO_PITCH_SHAPE;
+        self.pending_active[index] = false;
+        self.loop_wraps[index] = 0;
+        self.pending_loop_wraps[index] = 0;
+        self.count_plays[index] = 0;
+        self.pending_count_plays[index] = 0;
+        self.count_restart[index] = self.voices[index].position;
+        self.pending_count_restart[index] = 0.0;
+        self.fade[index] = FadeRamp::NONE;
+        self.filters[index] = region.voice_filter(plan.engine_hz(), note, velocity);
+        self.filters2[index] = region.voice_filter2(plan.engine_hz(), note, velocity);
+        self.filters_r[index] = self.filters[index];
+        self.filters2_r[index] = self.filters2[index];
+        self.eq.reset(index);
+        self.eg_states[index] = (EgVoiceState::INERT, EgVoiceState::INERT);
+        self.lfo_states[index] = LfoVoiceState::INERT;
+        if region.pitch_eg(plan).is_some_and(|eg| !eg.is_transparent()) {
+            self.porta_slot = index as u8;
+            self.porta_delta = key_delta.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8;
+            self.porta_frame = 0;
+        }
+        self.dirty = true;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn install_voice_in_overflow(
+        &mut self,
+        plan: &PreparedSfz,
+        region: &PreparedRegion,
+        voice: SfzVoice,
+        pitch_shape: u16,
+        start_sample: u64,
+        delay_frames: u32,
+        note: u8,
+        velocity: u8,
+        key_delta: i32,
+    ) -> bool {
+        for extra in &mut self.extra_pools {
+            if let Some(index) = extra.voices.iter().position(|v| !v.active) {
+                extra.install_voice_in_slot(
+                    index,
+                    plan,
+                    region,
+                    voice,
+                    pitch_shape,
+                    start_sample,
+                    delay_frames,
+                    note,
+                    velocity,
+                    key_delta,
+                );
+                return true;
+            }
+        }
+        let mut extra = Box::new(Self::new(self.sample_rate));
+        extra.steal_fade_frames = self.steal_fade_frames;
+        extra.pitch_wheel = self.pitch_wheel;
+        extra.prev_pitch_wheel = self.prev_pitch_wheel;
+        if let Some(ref streamer) = self.dfd_streamer {
+            extra.set_dfd_streamer(Arc::clone(streamer));
+        }
+        extra.install_voice_in_slot(
+            0,
+            plan,
+            region,
+            voice,
+            pitch_shape,
+            start_sample,
+            delay_frames,
+            note,
+            velocity,
+            key_delta,
+        );
+        self.extra_pools.push(extra);
+        true
+    }
+
+    fn rr_velocity_layer_key(
+        &self,
+        plan: &PreparedSfz,
+        note: u8,
+        velocity: u8,
+        is_note_on: bool,
+    ) -> Option<(u8, u8)> {
+        let regions = plan.regions();
+        let indices = if is_note_on {
+            plan.note_on_region_indices(note)
+        } else {
+            plan.release_region_indices(note)
+        };
+        for &raw in indices {
+            let region = &regions[usize::from(raw)];
+            if region.seq_length() <= 1 {
+                continue;
+            }
+            let accepted = if is_note_on {
+                region.accepts(note, velocity)
+            } else {
+                region.release_accepts(note, velocity)
+            };
+            if accepted {
+                return Some(if is_note_on {
+                    region.velocity_bounds()
+                } else {
+                    region.release_velocity_bounds()
+                });
+            }
+        }
+        None
+    }
+
+    fn next_occurrence_for_layer(&mut self, note: u8, layer: Option<(u8, u8)>) -> u32 {
+        let Some(bounds) = layer else {
+            return self.next_occurrence(note);
+        };
+        let n = note as usize;
+        let len = self.seq_layer_len[n] as usize;
+        if let Some(slot) = self.seq_layer_bounds[n][..len]
+            .iter()
+            .position(|&b| b == bounds)
+        {
+            let occ = self.seq_layer_occ[n][slot];
+            self.seq_layer_occ[n][slot] = occ.wrapping_add(1);
+            return occ;
+        }
+        let slot = if len < RR_VEL_LAYERS {
+            self.seq_layer_bounds[n][len] = bounds;
+            self.seq_layer_occ[n][len] = 0;
+            self.seq_layer_len[n] = (len + 1) as u8;
+            len
+        } else {
+            0
+        };
+        let occ = self.seq_layer_occ[n][slot];
+        self.seq_layer_occ[n][slot] = occ.wrapping_add(1);
+        occ
+    }
+
+    fn next_release_occurrence_for_layer(&mut self, note: u8, layer: Option<(u8, u8)>) -> u32 {
+        let Some(bounds) = layer else {
+            return self.next_release_occurrence(note);
+        };
+        let n = note as usize;
+        let len = self.release_layer_len[n] as usize;
+        if let Some(slot) = self.release_layer_bounds[n][..len]
+            .iter()
+            .position(|&b| b == bounds)
+        {
+            let occ = self.release_layer_occ[n][slot];
+            self.release_layer_occ[n][slot] = occ.wrapping_add(1);
+            return occ;
+        }
+        let slot = if len < RR_VEL_LAYERS {
+            self.release_layer_bounds[n][len] = bounds;
+            self.release_layer_occ[n][len] = 0;
+            self.release_layer_len[n] = (len + 1) as u8;
+            len
+        } else {
+            0
+        };
+        let occ = self.release_layer_occ[n][slot];
+        self.release_layer_occ[n][slot] = occ.wrapping_add(1);
+        occ
     }
 
     /// ⭐ 某音高的**下一个**轮替序号（0-based；读后**自增**）。
@@ -2172,12 +2435,22 @@ impl SfzVoicePool {
     #[must_use]
     pub fn active_count(&self) -> usize {
         self.voices.iter().filter(|voice| voice.active).count()
+            + self
+                .extra_pools
+                .iter()
+                .map(|extra| extra.active_count())
+                .sum::<usize>()
     }
 
     /// 挂起声部数（**量规**：某个槽正在淡出、新声部等接管时的占用数）。
     #[must_use]
     pub fn pending_count(&self) -> usize {
         self.pending_active.iter().filter(|active| **active).count()
+            + self
+                .extra_pools
+                .iter()
+                .map(|extra| extra.pending_count())
+                .sum::<usize>()
     }
 
     /// 因池满被丢弃的声部数（**累计**，单调递增）。
@@ -2215,6 +2488,10 @@ impl SfzVoicePool {
     pub fn has_active_voices(&self) -> bool {
         (0..SFZ_VOICES_PER_TRACK)
             .any(|i| self.voices[i].active || self.pending_active[i] || self.fade[i].fading)
+            || self
+                .extra_pools
+                .iter()
+                .any(|extra| extra.has_active_voices())
     }
 
     /// 实时 `NoteOff`：把仍在发声（含软窃取挂起）且匹配 `note` 的声部推进到释放点 `note_off_frame`。
@@ -2285,6 +2562,97 @@ impl SfzVoicePool {
                 released = true;
             }
         }
+        for extra in &mut self.extra_pools {
+            released |= extra.release_note(plan, note, note_off_frame);
+        }
         released
+    }
+}
+
+#[cfg(test)]
+mod wave_j_tests {
+    use super::*;
+    use crate::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument};
+    use yeban_sfz::parser::ParseLimits;
+
+    #[test]
+    fn multi_velocity_layer_round_robin_triggers_all_regions() {
+        let mut sfz = String::new();
+        let layers = [(1, 31), (32, 63), (64, 95), (96, 127)];
+        for (li, (lo, hi)) in layers.iter().enumerate() {
+            for pos in 1..=4 {
+                sfz.push_str(&format!(
+                    "<region> sample=l{li}_r{pos}.wav key=60 lovel={lo} hivel={hi} seq_length=4 seq_position={pos}\n"
+                ));
+            }
+        }
+        let inst = SfzInstrument::load(sfz, &ParseLimits::default()).expect("parse");
+        let sample = InMemorySample::sine(440.0, 48_000.0, 2048);
+        let prepared = PreparedSfz::prepare(&inst, &sample, 48_000.0).expect("prepare");
+        let mut pool = SfzVoicePool::new(48_000.0);
+        pool.set_offline_overflow(true);
+
+        // Interleave across the 4 velocity layers × 4 rounds = 16 distinct regions.
+        // Do NOT call pool.silence() between triggers (that resets RR counters).
+        let vels = [16u8, 48, 80, 112];
+        let mut seen = std::collections::BTreeSet::new();
+        for round in 0..4u64 {
+            for (vi, &vel) in vels.iter().enumerate() {
+                let start = round * 4000 + vi as u64 * 1000;
+                let created = pool.trigger_note(&prepared, 60, vel, start, 1.0, None);
+                assert_eq!(created, 1);
+                for v in pool.voices() {
+                    if v.is_active() {
+                        seen.insert(v.region_index());
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            seen.len(),
+            16,
+            "all 4×4 velocity×round-robin regions must trigger without phase locking: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn offline_overflow_renders_more_than_16_layers_while_rt_caps_at_16() {
+        let mut sfz = String::new();
+        for layer in 0..20 {
+            sfz.push_str(&format!(
+                "<region> sample=l{layer}.wav key=60 lovel=0 hivel=127\n"
+            ));
+        }
+        let inst = SfzInstrument::load(sfz, &ParseLimits::default()).expect("parse");
+        let sample = InMemorySample::sine(440.0, 48_000.0, 2048);
+        let prepared = PreparedSfz::prepare(&inst, &sample, 48_000.0).expect("prepare");
+
+        let mut rt_pool = SfzVoicePool::new(48_000.0);
+        rt_pool.trigger_note(&prepared, 60, 100, 2048, 0.05, None);
+        assert_eq!(
+            rt_pool.active_count(),
+            SFZ_VOICES_PER_TRACK,
+            "RT pool must stay capped at 16 voices"
+        );
+
+        let mut offline_pool = SfzVoicePool::new(48_000.0);
+        offline_pool.set_offline_overflow(true);
+        offline_pool.trigger_note(&prepared, 60, 100, 2048, 0.05, None);
+        assert_eq!(
+            offline_pool.active_count(),
+            20,
+            "offline overflow must preserve all 20 layered regions"
+        );
+
+        let mut rt_out = vec![0.0f32; 256];
+        let mut off_out = vec![0.0f32; 256];
+        rt_pool.render_into_with_cc(&prepared, 0, &mut rt_out, None);
+        offline_pool.render_into_with_cc(&prepared, 0, &mut off_out, None);
+        let rt_energy: f32 = rt_out.iter().map(|s| s * s).sum();
+        let off_energy: f32 = off_out.iter().map(|s| s * s).sum();
+        assert!(
+            off_energy > rt_energy * 1.4,
+            "20-layer offline sum should exceed 16-layer RT sum (off={off_energy}, rt={rt_energy})"
+        );
     }
 }

@@ -283,6 +283,140 @@ pub mod compact_ops {
         Ok(vals)
     }
 
+    fn encode_bools(values: &[bool]) -> Value {
+        let bits: Vec<u8> = values.iter().map(|&v| u8::from(v)).collect();
+        json!(bits)
+    }
+
+    fn decode_bools(value: &Value, expected: usize) -> Result<Vec<bool>, serde_json::Error> {
+        let bits: Vec<u8> = serde_json::from_value(value.clone())?;
+        if bits.len() != expected {
+            return Err(serde_json::Error::io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "compact op bool column length mismatch",
+            )));
+        }
+        bits.into_iter()
+            .map(|b| match b {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact op bool value must be 0 or 1",
+                ))),
+            })
+            .collect()
+    }
+
+    fn encode_opt_f32(values: &[Option<f32>]) -> Value {
+        let mut positions: BTreeMap<Option<u32>, usize> = BTreeMap::new();
+        let mut dict: Vec<Option<f32>> = Vec::new();
+        let mut idx = Vec::with_capacity(values.len());
+        for &v in values {
+            let key = v.map(f32::to_bits);
+            let next = dict.len();
+            let position = *positions.entry(key).or_insert_with(|| {
+                dict.push(v);
+                next
+            });
+            idx.push(position);
+        }
+        if dict.len() * 2 < idx.len() {
+            json!({"dict": dict, "idx": idx})
+        } else {
+            json!(values)
+        }
+    }
+
+    fn decode_opt_f32(
+        value: &Value,
+        expected: usize,
+    ) -> Result<Vec<Option<f32>>, serde_json::Error> {
+        if value.get("idx").is_some() {
+            let dict: Vec<Option<f32>> = serde_json::from_value(value["dict"].clone())?;
+            let idx: Vec<usize> = serde_json::from_value(value["idx"].clone())?;
+            if idx.len() != expected {
+                return Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact op opt float index length mismatch",
+                )));
+            }
+            return idx
+                .into_iter()
+                .map(|i| {
+                    dict.get(i).copied().ok_or_else(|| {
+                        serde_json::Error::io(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "compact op opt float index out of range",
+                        ))
+                    })
+                })
+                .collect();
+        }
+        let vals: Vec<Option<f32>> = serde_json::from_value(value.clone())?;
+        if vals.len() != expected {
+            return Err(serde_json::Error::io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "compact op opt float column length mismatch",
+            )));
+        }
+        Ok(vals)
+    }
+
+    fn encode_opt_strings(values: &[Option<String>]) -> Value {
+        let mut positions: BTreeMap<Option<&str>, usize> = BTreeMap::new();
+        let mut dict: Vec<Option<String>> = Vec::new();
+        let mut idx = Vec::with_capacity(values.len());
+        for v in values {
+            let next = dict.len();
+            let position = *positions.entry(v.as_deref()).or_insert_with(|| {
+                dict.push(v.clone());
+                next
+            });
+            idx.push(position);
+        }
+        if dict.len() * 2 < idx.len() {
+            json!({"dict": dict, "idx": idx})
+        } else {
+            json!(values)
+        }
+    }
+
+    fn decode_opt_strings(
+        value: &Value,
+        expected: usize,
+    ) -> Result<Vec<Option<String>>, serde_json::Error> {
+        if value.get("idx").is_some() {
+            let dict: Vec<Option<String>> = serde_json::from_value(value["dict"].clone())?;
+            let idx: Vec<usize> = serde_json::from_value(value["idx"].clone())?;
+            if idx.len() != expected {
+                return Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact op opt string index length mismatch",
+                )));
+            }
+            return idx
+                .into_iter()
+                .map(|i| {
+                    dict.get(i).cloned().ok_or_else(|| {
+                        serde_json::Error::io(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "compact op opt string index out of range",
+                        ))
+                    })
+                })
+                .collect();
+        }
+        let vals: Vec<Option<String>> = serde_json::from_value(value.clone())?;
+        if vals.len() != expected {
+            return Err(serde_json::Error::io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "compact op opt string column length mismatch",
+            )));
+        }
+        Ok(vals)
+    }
+
     fn encode_columns(ops: &[&Op]) -> Option<(&'static str, Value)> {
         if ops.len() < 8 {
             return None;
@@ -353,6 +487,292 @@ pub mod compact_ops {
                     "newFadeOutTicks": encode_opt_u64(&new_out),
                 }),
             ));
+        }
+        if ops.iter().all(|op| matches!(op, Op::SetTrackMute { .. })) {
+            let mut track_ids = Vec::with_capacity(ops.len());
+            let mut old_mute = Vec::with_capacity(ops.len());
+            let mut new_mute = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetTrackMute {
+                    track_id,
+                    old_mute: old_m,
+                    new_mute: new_m,
+                } = op
+                else {
+                    unreachable!()
+                };
+                track_ids.push(track_id.to_canonical_string());
+                old_mute.push(*old_m);
+                new_mute.push(*new_m);
+            }
+            return Some((
+                "SetTrackMute",
+                json!({
+                    "trackIds": encode_ids(track_ids),
+                    "oldMute": encode_bools(&old_mute),
+                    "newMute": encode_bools(&new_mute),
+                }),
+            ));
+        }
+        if ops.iter().all(|op| matches!(op, Op::SetTrackSolo { .. })) {
+            let mut track_ids = Vec::with_capacity(ops.len());
+            let mut old_solo = Vec::with_capacity(ops.len());
+            let mut new_solo = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetTrackSolo {
+                    track_id,
+                    old_solo: old_s,
+                    new_solo: new_s,
+                } = op
+                else {
+                    unreachable!()
+                };
+                track_ids.push(track_id.to_canonical_string());
+                old_solo.push(*old_s);
+                new_solo.push(*new_s);
+            }
+            return Some((
+                "SetTrackSolo",
+                json!({
+                    "trackIds": encode_ids(track_ids),
+                    "oldSolo": encode_bools(&old_solo),
+                    "newSolo": encode_bools(&new_solo),
+                }),
+            ));
+        }
+        if ops.iter().all(|op| matches!(op, Op::SetTrackColor { .. })) {
+            let mut track_ids = Vec::with_capacity(ops.len());
+            let mut old_color = Vec::with_capacity(ops.len());
+            let mut new_color = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetTrackColor {
+                    track_id,
+                    old_color: old_c,
+                    new_color: new_c,
+                } = op
+                else {
+                    unreachable!()
+                };
+                track_ids.push(track_id.to_canonical_string());
+                old_color.push(old_c.clone());
+                new_color.push(new_c.clone());
+            }
+            return Some((
+                "SetTrackColor",
+                json!({
+                    "trackIds": encode_ids(track_ids),
+                    "oldColor": encode_opt_strings(&old_color),
+                    "newColor": encode_opt_strings(&new_color),
+                }),
+            ));
+        }
+        if ops
+            .iter()
+            .all(|op| matches!(op, Op::SetDeviceBypassed { .. }))
+        {
+            let mut track_ids = Vec::with_capacity(ops.len());
+            let mut device_ids = Vec::with_capacity(ops.len());
+            let mut old_bypassed = Vec::with_capacity(ops.len());
+            let mut new_bypassed = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetDeviceBypassed {
+                    track_id,
+                    device_id,
+                    old_bypassed: old_b,
+                    new_bypassed: new_b,
+                } = op
+                else {
+                    unreachable!()
+                };
+                track_ids.push(track_id.to_canonical_string());
+                device_ids.push(device_id.to_canonical_string());
+                old_bypassed.push(*old_b);
+                new_bypassed.push(*new_b);
+            }
+            return Some((
+                "SetDeviceBypassed",
+                json!({
+                    "trackIds": encode_ids(track_ids),
+                    "deviceIds": encode_ids(device_ids),
+                    "oldBypassed": encode_bools(&old_bypassed),
+                    "newBypassed": encode_bools(&new_bypassed),
+                }),
+            ));
+        }
+        if ops
+            .iter()
+            .all(|op| matches!(op, Op::SetClipPlacementMuted { .. }))
+        {
+            let mut track_ids = Vec::with_capacity(ops.len());
+            let mut placement_ids = Vec::with_capacity(ops.len());
+            let mut old_muted = Vec::with_capacity(ops.len());
+            let mut new_muted = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetClipPlacementMuted {
+                    track_id,
+                    placement_id,
+                    old_muted: old_m,
+                    new_muted: new_m,
+                } = op
+                else {
+                    unreachable!()
+                };
+                track_ids.push(track_id.to_canonical_string());
+                placement_ids.push(placement_id.to_canonical_string());
+                old_muted.push(*old_m);
+                new_muted.push(*new_m);
+            }
+            return Some((
+                "SetClipPlacementMuted",
+                json!({
+                    "trackIds": encode_ids(track_ids),
+                    "placementIds": encode_ids(placement_ids),
+                    "oldMuted": encode_bools(&old_muted),
+                    "newMuted": encode_bools(&new_muted),
+                }),
+            ));
+        }
+        if ops.iter().all(|op| matches!(op, Op::SetRoutingGain { .. })) {
+            let mut edge_ids = Vec::with_capacity(ops.len());
+            let mut old_gain = Vec::with_capacity(ops.len());
+            let mut new_gain = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetRoutingGain {
+                    edge_id,
+                    old_gain_db,
+                    new_gain_db,
+                } = op
+                else {
+                    unreachable!()
+                };
+                edge_ids.push(edge_id.to_canonical_string());
+                old_gain.push(*old_gain_db);
+                new_gain.push(*new_gain_db);
+            }
+            return Some((
+                "SetRoutingGain",
+                json!({
+                    "edgeIds": encode_ids(edge_ids),
+                    "oldGainDb": encode_opt_f32(&old_gain),
+                    "newGainDb": encode_opt_f32(&new_gain),
+                }),
+            ));
+        }
+        if ops.iter().all(|op| matches!(op, Op::SetParam { .. })) {
+            use crate::project::AutomationTarget;
+            if ops.iter().all(|op| {
+                matches!(
+                    op,
+                    Op::SetParam {
+                        target: AutomationTarget::DeviceParam { .. },
+                        ..
+                    }
+                )
+            }) {
+                let mut track_ids = Vec::with_capacity(ops.len());
+                let mut slots = Vec::with_capacity(ops.len());
+                let mut params = Vec::with_capacity(ops.len());
+                let mut old_vals = Vec::with_capacity(ops.len());
+                let mut new_vals = Vec::with_capacity(ops.len());
+                for op in ops {
+                    let Op::SetParam {
+                        target:
+                            AutomationTarget::DeviceParam {
+                                track_id,
+                                slot_index,
+                                param_index,
+                            },
+                        old_val,
+                        new_val,
+                    } = op
+                    else {
+                        unreachable!()
+                    };
+                    track_ids.push(track_id.to_canonical_string());
+                    slots.push(*slot_index);
+                    params.push(*param_index);
+                    old_vals.push(*old_val);
+                    new_vals.push(*new_val);
+                }
+                return Some((
+                    "SetParam.DeviceParam",
+                    json!({
+                        "trackIds": encode_ids(track_ids),
+                        "slotIndexes": slots,
+                        "paramIndexes": params,
+                        "oldVal": encode_f32(old_vals),
+                        "newVal": encode_f32(new_vals),
+                    }),
+                ));
+            }
+            if ops.iter().all(|op| {
+                matches!(
+                    op,
+                    Op::SetParam {
+                        target: AutomationTarget::TrackVolume { .. },
+                        ..
+                    }
+                )
+            }) {
+                let mut track_ids = Vec::with_capacity(ops.len());
+                let mut old_vals = Vec::with_capacity(ops.len());
+                let mut new_vals = Vec::with_capacity(ops.len());
+                for op in ops {
+                    let Op::SetParam {
+                        target: AutomationTarget::TrackVolume { track_id },
+                        old_val,
+                        new_val,
+                    } = op
+                    else {
+                        unreachable!()
+                    };
+                    track_ids.push(track_id.to_canonical_string());
+                    old_vals.push(*old_val);
+                    new_vals.push(*new_val);
+                }
+                return Some((
+                    "SetParam.TrackVolume",
+                    json!({
+                        "trackIds": encode_ids(track_ids),
+                        "oldVal": encode_f32(old_vals),
+                        "newVal": encode_f32(new_vals),
+                    }),
+                ));
+            }
+            if ops.iter().all(|op| {
+                matches!(
+                    op,
+                    Op::SetParam {
+                        target: AutomationTarget::TrackPan { .. },
+                        ..
+                    }
+                )
+            }) {
+                let mut track_ids = Vec::with_capacity(ops.len());
+                let mut old_vals = Vec::with_capacity(ops.len());
+                let mut new_vals = Vec::with_capacity(ops.len());
+                for op in ops {
+                    let Op::SetParam {
+                        target: AutomationTarget::TrackPan { track_id },
+                        old_val,
+                        new_val,
+                    } = op
+                    else {
+                        unreachable!()
+                    };
+                    track_ids.push(track_id.to_canonical_string());
+                    old_vals.push(*old_val);
+                    new_vals.push(*new_val);
+                }
+                return Some((
+                    "SetParam.TrackPan",
+                    json!({
+                        "trackIds": encode_ids(track_ids),
+                        "oldVal": encode_f32(old_vals),
+                        "newVal": encode_f32(new_vals),
+                    }),
+                ));
+            }
         }
         None
     }
@@ -445,6 +865,146 @@ pub mod compact_ops {
                     old_fade_out_ticks: old_out[i],
                     new_fade_in_ticks: new_in[i],
                     new_fade_out_ticks: new_out[i],
+                });
+            }
+        } else if compact.kind == "SetTrackMute" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let n = tracks.len();
+            let old_m = decode_bools(&cols["oldMute"], n)?;
+            let new_m = decode_bools(&cols["newMute"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetTrackMute {
+                    track_id: parse_id(&tracks[i])?,
+                    old_mute: old_m[i],
+                    new_mute: new_m[i],
+                });
+            }
+        } else if compact.kind == "SetTrackSolo" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let n = tracks.len();
+            let old_s = decode_bools(&cols["oldSolo"], n)?;
+            let new_s = decode_bools(&cols["newSolo"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetTrackSolo {
+                    track_id: parse_id(&tracks[i])?,
+                    old_solo: old_s[i],
+                    new_solo: new_s[i],
+                });
+            }
+        } else if compact.kind == "SetTrackColor" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let n = tracks.len();
+            let old_c = decode_opt_strings(&cols["oldColor"], n)?;
+            let new_c = decode_opt_strings(&cols["newColor"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetTrackColor {
+                    track_id: parse_id(&tracks[i])?,
+                    old_color: old_c[i].clone(),
+                    new_color: new_c[i].clone(),
+                });
+            }
+        } else if compact.kind == "SetDeviceBypassed" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let devices = decode_ids(&cols["deviceIds"])?;
+            let n = tracks.len();
+            if devices.len() != n {
+                return Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact device bypass column length mismatch",
+                )));
+            }
+            let old_b = decode_bools(&cols["oldBypassed"], n)?;
+            let new_b = decode_bools(&cols["newBypassed"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetDeviceBypassed {
+                    track_id: parse_id(&tracks[i])?,
+                    device_id: parse_id(&devices[i])?,
+                    old_bypassed: old_b[i],
+                    new_bypassed: new_b[i],
+                });
+            }
+        } else if compact.kind == "SetClipPlacementMuted" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let placements = decode_ids(&cols["placementIds"])?;
+            let n = tracks.len();
+            if placements.len() != n {
+                return Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact placement mute column length mismatch",
+                )));
+            }
+            let old_m = decode_bools(&cols["oldMuted"], n)?;
+            let new_m = decode_bools(&cols["newMuted"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetClipPlacementMuted {
+                    track_id: parse_id(&tracks[i])?,
+                    placement_id: parse_id(&placements[i])?,
+                    old_muted: old_m[i],
+                    new_muted: new_m[i],
+                });
+            }
+        } else if compact.kind == "SetRoutingGain" {
+            let edges = decode_ids(&cols["edgeIds"])?;
+            let n = edges.len();
+            let old_g = decode_opt_f32(&cols["oldGainDb"], n)?;
+            let new_g = decode_opt_f32(&cols["newGainDb"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetRoutingGain {
+                    edge_id: parse_id(&edges[i])?,
+                    old_gain_db: old_g[i],
+                    new_gain_db: new_g[i],
+                });
+            }
+        } else if compact.kind == "SetParam.DeviceParam" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let n = tracks.len();
+            let slots: Vec<usize> = serde_json::from_value(cols["slotIndexes"].clone())?;
+            let params: Vec<usize> = serde_json::from_value(cols["paramIndexes"].clone())?;
+            if slots.len() != n || params.len() != n {
+                return Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact SetParam.DeviceParam column length mismatch",
+                )));
+            }
+            let old_v = decode_f32(&cols["oldVal"], n)?;
+            let new_v = decode_f32(&cols["newVal"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetParam {
+                    target: crate::project::AutomationTarget::DeviceParam {
+                        track_id: parse_id(&tracks[i])?,
+                        slot_index: slots[i],
+                        param_index: params[i],
+                    },
+                    old_val: old_v[i],
+                    new_val: new_v[i],
+                });
+            }
+        } else if compact.kind == "SetParam.TrackVolume" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let n = tracks.len();
+            let old_v = decode_f32(&cols["oldVal"], n)?;
+            let new_v = decode_f32(&cols["newVal"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetParam {
+                    target: crate::project::AutomationTarget::TrackVolume {
+                        track_id: parse_id(&tracks[i])?,
+                    },
+                    old_val: old_v[i],
+                    new_val: new_v[i],
+                });
+            }
+        } else if compact.kind == "SetParam.TrackPan" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let n = tracks.len();
+            let old_v = decode_f32(&cols["oldVal"], n)?;
+            let new_v = decode_f32(&cols["newVal"], n)?;
+            for i in 0..n {
+                inner.push(Op::SetParam {
+                    target: crate::project::AutomationTarget::TrackPan {
+                        track_id: parse_id(&tracks[i])?,
+                    },
+                    old_val: old_v[i],
+                    new_val: new_v[i],
                 });
             }
         } else {
@@ -7212,6 +7772,170 @@ mod compact_ops_tests {
             let from_legacy: Wrapper =
                 serde_json::from_value(legacy_wrapper).expect("decode legacy");
             assert_eq!(from_legacy.ops, ops);
+        }
+    }
+
+    #[test]
+    fn compact_batch_ops_roundtrip_and_compress() {
+        use crate::project::AutomationTarget;
+        let origin = OpOrigin::McpEdit {
+            agent_name: "compact-test".to_owned(),
+        };
+        let wrap = |ops: Vec<Op>| -> Vec<StampedOp> {
+            vec![StampedOp {
+                origin: origin.clone(),
+                timestamp: 42,
+                op: Op::Batch {
+                    ops,
+                    description: "batch".to_owned(),
+                },
+            }]
+        };
+        let n = 32_usize;
+        let cases: Vec<(&str, Vec<StampedOp>)> = vec![
+            (
+                "SetTrackMute",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetTrackMute {
+                            track_id: id(100 + i),
+                            old_mute: i % 2 == 0,
+                            new_mute: i % 2 != 0,
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetTrackSolo",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetTrackSolo {
+                            track_id: id(200 + i),
+                            old_solo: false,
+                            new_solo: i % 3 == 0,
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetTrackColor",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetTrackColor {
+                            track_id: id(300 + i),
+                            old_color: None,
+                            new_color: Some(if i % 2 == 0 {
+                                "#2C3A63".to_owned()
+                            } else {
+                                "#A34521".to_owned()
+                            }),
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetDeviceBypassed",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetDeviceBypassed {
+                            track_id: id(400 + i),
+                            device_id: id(500 + i),
+                            old_bypassed: false,
+                            new_bypassed: true,
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetClipPlacementMuted",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetClipPlacementMuted {
+                            track_id: id(1),
+                            placement_id: id(600 + i),
+                            old_muted: false,
+                            new_muted: true,
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetRoutingGain",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetRoutingGain {
+                            edge_id: id(700 + i),
+                            old_gain_db: None,
+                            new_gain_db: Some(-6.0),
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetParam.DeviceParam",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetParam {
+                            target: AutomationTarget::DeviceParam {
+                                track_id: id(800 + i),
+                                slot_index: 0,
+                                param_index: i % 4,
+                            },
+                            old_val: 0.25,
+                            new_val: 0.75,
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetParam.TrackVolume",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetParam {
+                            target: AutomationTarget::TrackVolume {
+                                track_id: id(900 + i),
+                            },
+                            old_val: 0.0,
+                            new_val: -3.0,
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "SetParam.TrackPan",
+                wrap(
+                    (0..n)
+                        .map(|i| Op::SetParam {
+                            target: AutomationTarget::TrackPan {
+                                track_id: id(1000 + i),
+                            },
+                            old_val: 0.0,
+                            new_val: 0.5,
+                        })
+                        .collect(),
+                ),
+            ),
+        ];
+
+        for (expected_kind, ops) in cases {
+            let legacy = serde_json::to_vec(&ops).expect("legacy");
+            let wrapper = Wrapper { ops: ops.clone() };
+            let compact = serde_json::to_vec(&wrapper).expect("compact");
+            let value: serde_json::Value = serde_json::from_slice(&compact).expect("json");
+            assert_eq!(value["ops"]["$compactOps"], 1, "{expected_kind}: {value}");
+            assert_eq!(value["ops"]["kind"], expected_kind);
+            assert!(
+                compact.len() * 3 < legacy.len(),
+                "{expected_kind} should compress >= 3x: compact={} legacy={}",
+                compact.len(),
+                legacy.len()
+            );
+            let decoded: Wrapper = serde_json::from_slice(&compact).expect("decode compact");
+            assert_eq!(decoded.ops, wrapper.ops, "{expected_kind} roundtrip");
+            let legacy_wrapper = serde_json::json!({"ops": ops});
+            let from_legacy: Wrapper =
+                serde_json::from_value(legacy_wrapper).expect("decode legacy");
+            assert_eq!(from_legacy.ops, ops, "{expected_kind} legacy decode");
         }
     }
 }

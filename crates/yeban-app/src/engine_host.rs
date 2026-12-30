@@ -1630,30 +1630,9 @@ pub struct SfzPrewarmSpec {
     pub octave_override: Option<i32>,
 }
 
-/// 阶段 2（后台线程执行）的声卡打开任务（`Send`）。
-pub struct DeviceOpenTask {
-    config: EngineConfig,
-    runtime: Box<EngineRuntime>,
-    device_name: Option<String>,
-}
-
-impl DeviceOpenTask {
-    /// 在后台线程执行阻塞的 `cpal` 声卡流打开与 `play()`，避免 UI 线程卡死。
-    pub fn execute(self) -> Result<OutputStreamHandle, EngineHostError> {
-        let handle = yeban_engine::device::open_output_boxed_named(
-            &self.config,
-            self.runtime,
-            self.device_name.as_deref(),
-        )
-        .map_err(EngineHostError::Device)?;
-        handle.play().map_err(EngineHostError::Device)?;
-        Ok(handle)
-    }
-}
-
-/// 留在 UI 线程、等待 [`DeviceOpenTask`] 完成后由 [`EngineHost::commit_opened_device`] 提交的宿主状态。
-pub struct PendingDeviceCommit {
-    config: EngineConfig,
+/// 后台线程打开声卡并完成运行时初始化与交接后的完整产物。
+pub struct OpenedDevice {
+    handle: OutputStreamHandle,
     new_slot: std::sync::Arc<SnapshotSlot>,
     retire: RetireQueue,
     events: EventSender,
@@ -1661,8 +1640,111 @@ pub struct PendingDeviceCommit {
     stats_mirror: std::sync::Arc<EngineStatsMirror>,
     collector: MeterCollector,
     clip_branch: audition::AuditionBranch,
+    monitor_controls: std::sync::Arc<yeban_engine::mixer::MonitorControls>,
     carryover_quanta: u64,
     before: TransportReading,
+}
+
+impl OpenedDevice {
+    /// 协商完成的流配置（只读；供调试与日志）。
+    #[must_use]
+    pub fn negotiated(&self) -> &yeban_engine::device::NegotiatedConfig {
+        self.handle.negotiated()
+    }
+}
+
+/// 阶段 2（后台线程执行）的声卡打开任务（`Send`）。
+pub struct DeviceOpenTask {
+    config: EngineConfig,
+    device_name: Option<String>,
+    current_snapshot: std::sync::Arc<EngineSnapshot>,
+    before: TransportReading,
+    control_change: ControlChangeState,
+    desired_band_solo: Option<u8>,
+    monitor_controls_src: std::sync::Arc<yeban_engine::mixer::MonitorControls>,
+    input_monitor_controls: std::sync::Arc<InputMonitorControls>,
+    input_monitor_handover: Option<(InputMonitorHandoverConsumer, InputMonitorRetireProducer)>,
+}
+
+impl DeviceOpenTask {
+    /// 在后台线程完成新 `EngineRuntime` 构建、交接预跑以及阻塞的 `cpal` 声卡流打开与 `play()`，
+    /// 确保 UI 主线程在会话解锁/设备重建时零阻塞（ISS-MY1QDJ0R-00CE27 / ISS-MY1QDGT5-D3DBDA）。
+    pub fn execute(self) -> Result<OpenedDevice, EngineHostError> {
+        let channels = self.current_snapshot.channels().max(1);
+        let clip_main_snapshot = std::sync::Arc::clone(&self.current_snapshot);
+        let track_count = self.current_snapshot.tracks().len();
+        let new_slot = SnapshotSlot::from_arc(self.current_snapshot);
+        let FreshRuntime {
+            mut runtime,
+            retire,
+            mut events,
+            mirror,
+            stats_mirror,
+            collector,
+        } = fresh_runtime(&new_slot, track_count);
+        runtime.restore_control_change_state(self.control_change);
+
+        let mut scratch = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];
+        let carryover = [
+            EngineEvent::Transport {
+                command: TransportCommand::Stop,
+            },
+            EngineEvent::Transport {
+                command: TransportCommand::SeekTicks(self.before.position_ticks),
+            },
+        ];
+        let written = events.publish(&carryover);
+        debug_assert_eq!(written, carryover.len(), "交接命令必须全部被通道接受");
+        runtime.process_quantum(&mut scratch, channels);
+        let carryover_stats = runtime.stats();
+        if self.before.state.is_running() {
+            let resume = [EngineEvent::Transport {
+                command: TransportCommand::Play,
+            }];
+            let written = events.publish(&resume);
+            debug_assert_eq!(written, 1, "交接的 Play 必须被通道接受");
+        }
+
+        let monitor_controls = std::sync::Arc::clone(runtime.monitor_controls());
+        monitor_controls.copy_from(&self.monitor_controls_src);
+        runtime.attach_input_monitor_controls(self.input_monitor_controls);
+        if let Some((consumer, retire_prod)) = self.input_monitor_handover {
+            runtime.attach_input_monitor_handover(consumer, retire_prod);
+        }
+        runtime.set_band_solo(self.desired_band_solo);
+
+        let (clip_branch, clip_retire) = audition::branch_from_snapshots(
+            std::sync::Arc::clone(&clip_main_snapshot),
+            clip_main_snapshot,
+        );
+        runtime.attach_audition_branch(&clip_branch.proposal_slot, clip_retire);
+
+        let handle = yeban_engine::device::open_output_boxed_named(
+            &self.config,
+            runtime,
+            self.device_name.as_deref(),
+        )
+        .map_err(EngineHostError::Device)?;
+        handle.play().map_err(EngineHostError::Device)?;
+        Ok(OpenedDevice {
+            handle,
+            new_slot,
+            retire,
+            events,
+            mirror,
+            stats_mirror,
+            collector,
+            clip_branch,
+            monitor_controls,
+            carryover_quanta: carryover_stats.quanta,
+            before: self.before,
+        })
+    }
+}
+
+/// 留在 UI 线程、等待 [`DeviceOpenTask`] 完成后由 [`EngineHost::commit_opened_device`] 提交的轻量令牌。
+pub struct PendingDeviceCommit {
+    config: EngineConfig,
 }
 
 impl PendingDeviceCommit {
@@ -2842,8 +2924,9 @@ impl EngineHost {
         self.open_device_on(config, None)
     }
 
-    /// ⭐ **阶段 1（UI 线程快速准备）**：准备新 `EngineRuntime` 与交接状态，返回可交给后台线程打开声卡的
-    /// [`DeviceOpenTask`] 和留在 UI 线程等待提交的 [`PendingDeviceCommit`]。
+    /// ⭐ **阶段 1（UI 线程 O(1) 捕获）**：只捕获快照 `Arc` 与原子控制句柄，把
+    /// `fresh_runtime`、交接 `process_quantum` 和声卡流打开全部下沉到 [`DeviceOpenTask::execute`]
+    /// 后台线程（ISS-MY1QDJ0R-00CE27 / ISS-MY1QDGT5-D3DBDA）。
     pub fn prepare_device_open(
         &mut self,
         config: EngineConfig,
@@ -2853,81 +2936,36 @@ impl EngineHost {
             self.slot.as_ref().map(|slot| slot.current()),
             Err(EngineHostError::NoEngine)
         );
-        let channels = current_snapshot.channels().max(1);
-        let clip_main_snapshot = std::sync::Arc::clone(&current_snapshot);
-        let track_count = current_snapshot.tracks().len();
-        let new_slot = SnapshotSlot::from_arc(current_snapshot);
         let before = self.transport();
-        let FreshRuntime {
-            mut runtime,
-            retire,
-            mut events,
-            mirror,
-            stats_mirror,
-            collector,
-        } = fresh_runtime(&new_slot, track_count);
-        runtime.restore_control_change_state(self.control_change);
-
-        let mut scratch = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];
-        let carryover = [
-            EngineEvent::Transport {
-                command: TransportCommand::Stop,
-            },
-            EngineEvent::Transport {
-                command: TransportCommand::SeekTicks(before.position_ticks),
-            },
-        ];
-        let written = events.publish(&carryover);
-        debug_assert_eq!(written, carryover.len(), "交接命令必须全部被通道接受");
-        runtime.process_quantum(&mut scratch, channels);
-        let carryover_stats = runtime.stats();
-        if before.state.is_running() {
-            let resume = [EngineEvent::Transport {
-                command: TransportCommand::Play,
-            }];
-            let written = events.publish(&resume);
-            debug_assert_eq!(written, 1, "交接的 Play 必须被通道接受");
+        let input_monitor_handover = self.take_input_monitor_handover_pair();
+        if let Some(tap) = self.input_monitor_tap.as_ref() {
+            tap.set_controls(std::sync::Arc::clone(&self.input_monitor_controls));
         }
-
-        self.sync_monitor_controls(&runtime);
-        self.sync_input_monitor_controls(&mut runtime);
-        self.carry_input_monitor_handover(&mut runtime);
-        self.restore_band_solo(&mut runtime);
-
-        let (clip_branch, clip_retire) = audition::branch_from_snapshots(
-            std::sync::Arc::clone(&clip_main_snapshot),
-            clip_main_snapshot,
-        );
-        runtime.attach_audition_branch(&clip_branch.proposal_slot, clip_retire);
 
         Ok((
             DeviceOpenTask {
                 config,
-                runtime,
                 device_name,
-            },
-            PendingDeviceCommit {
-                config,
-                new_slot,
-                retire,
-                events,
-                mirror,
-                stats_mirror,
-                collector,
-                clip_branch,
-                carryover_quanta: carryover_stats.quanta,
+                current_snapshot,
                 before,
+                control_change: self.control_change,
+                desired_band_solo: self.desired_band_solo,
+                monitor_controls_src: std::sync::Arc::clone(&self.monitor_controls),
+                input_monitor_controls: std::sync::Arc::clone(&self.input_monitor_controls),
+                input_monitor_handover,
             },
+            PendingDeviceCommit { config },
         ))
     }
 
-    /// ⭐ **阶段 3（UI 线程快速提交）**：把后台线程打开并启动的 [`OutputStreamHandle`] 接管到宿主，
+    /// ⭐ **阶段 3（UI 线程快速提交）**：把后台线程打开并完成运行时交接的 [`OpenedDevice`] 接管到宿主，
     /// 并将旧声卡流的析构移到后台线程，避免切换音频设备时旧流 teardown 阻塞 UI。
     pub fn commit_opened_device(
         &mut self,
         pending: PendingDeviceCommit,
-        handle: OutputStreamHandle,
+        opened: OpenedDevice,
     ) -> (DeviceOpening, MeterCollector) {
+        let handle = opened.handle;
         let negotiated = *handle.negotiated();
         let device_name = handle.device_name().to_owned();
         let negotiation_trace = handle.negotiation_trace().to_vec();
@@ -2943,14 +2981,16 @@ impl EngineHost {
                 });
         }
 
-        self.audition_branch = Some(pending.clip_branch);
+        opened.monitor_controls.copy_from(&self.monitor_controls);
+        self.monitor_controls = opened.monitor_controls;
+        self.audition_branch = Some(opened.clip_branch);
         self.runtime = None;
-        self.slot = Some(pending.new_slot);
-        self.events = Some(pending.events);
-        self.transport_mirror = Some(pending.mirror);
+        self.slot = Some(opened.new_slot);
+        self.events = Some(opened.events);
+        self.transport_mirror = Some(opened.mirror);
         self.pending_expectation = None;
-        self.stats_mirror = Some(pending.stats_mirror);
-        self.retire = Some(pending.retire);
+        self.stats_mirror = Some(opened.stats_mirror);
+        self.retire = Some(opened.retire);
         self.last_retire_drain_quanta = None;
         self.retire_drained_observed = 0;
         let endpoint_probe = handle.endpoint_probe();
@@ -2969,12 +3009,12 @@ impl EngineHost {
                 share_mode: negotiated.share_mode,
                 fixed_block_accepted: negotiated.fixed_block_accepted,
                 block_frames: pending.config.block_frames,
-                carryover_quanta: pending.carryover_quanta,
-                carryover_position_ticks: pending.before.position_ticks,
-                carryover_state: pending.before.state,
+                carryover_quanta: opened.carryover_quanta,
+                carryover_position_ticks: opened.before.position_ticks,
+                carryover_state: opened.before.state,
                 negotiation_trace,
             },
-            pending.collector,
+            opened.collector,
         )
     }
 
@@ -4582,7 +4622,9 @@ impl EngineHost {
     }
 
     /// 把输入监听交接面装进新一代运行时（T-FIX-2005449）。
-    fn carry_input_monitor_handover(&mut self, runtime: &mut EngineRuntime) {
+    fn take_input_monitor_handover_pair(
+        &mut self,
+    ) -> Option<(InputMonitorHandoverConsumer, InputMonitorRetireProducer)> {
         let (mut handover, installed) = match self.runtime.as_mut() {
             Some(old) => (
                 old.take_input_monitor_handover(),
@@ -4607,13 +4649,13 @@ impl EngineHost {
             );
             drop(pending);
         }
-        let (consumer, retire) = match handover {
-            Some(carry) => (Some(carry.consumer), Some(carry.retire)),
+        match handover {
+            Some(carry) => Some((carry.consumer, carry.retire)),
             None => match (
                 self.input_monitor_handover_consumer.take(),
                 self.input_monitor_retire_producer.take(),
             ) {
-                (Some(c), Some(r)) => (Some(c), Some(r)),
+                (Some(c), Some(r)) => Some((c, r)),
                 _ => {
                     let (new_prod, new_cons) =
                         input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
@@ -4623,11 +4665,14 @@ impl EngineHost {
                         tap.rebind_handover(new_prod);
                     }
                     self.input_monitor_retire_queue = Some(new_retire_queue);
-                    (Some(new_cons), Some(new_retire_prod))
+                    Some((new_cons, new_retire_prod))
                 }
             },
-        };
-        if let (Some(consumer), Some(retire)) = (consumer, retire) {
+        }
+    }
+
+    fn carry_input_monitor_handover(&mut self, runtime: &mut EngineRuntime) {
+        if let Some((consumer, retire)) = self.take_input_monitor_handover_pair() {
             runtime.attach_input_monitor_handover(consumer, retire);
         }
     }

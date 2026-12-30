@@ -3940,9 +3940,7 @@ pub struct ProductionLoop {
     /// 后台进行中的音频设备自动重连任务（避免 60Hz 心跳阻塞 UI 线程）。
     pub(super) pending_reopen: Option<(
         crate::engine_host::PendingDeviceCommit,
-        std::sync::mpsc::Receiver<
-            Result<yeban_engine::device::OutputStreamHandle, EngineHostError>,
-        >,
+        std::sync::mpsc::Receiver<Result<crate::engine_host::OpenedDevice, EngineHostError>>,
     )>,
 }
 
@@ -4229,7 +4227,7 @@ impl ProductionLoop {
     pub fn commit_opened_device(
         &mut self,
         pending: crate::engine_host::PendingDeviceCommit,
-        handle: yeban_engine::device::OutputStreamHandle,
+        handle: crate::engine_host::OpenedDevice,
     ) -> DeviceOpening {
         let config = pending.config();
         let (opening, collector) = self
