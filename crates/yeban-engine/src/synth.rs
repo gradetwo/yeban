@@ -13,6 +13,10 @@ use yeban_dsp::polysynth::{
     LfoTarget, NoteEvent, PolySynth, PolySynthParams, PolySynthTables, phase_increment,
     steal_fade_frames_for,
 };
+use yeban_dsp::timbre_law::{
+    MODAL_TIMBRE_LIBRARY, ModalInstrumentVoice, ModalTimbreLaw, SYNTH_GENOME_LIBRARY,
+    SynthTimbreGenome, SynthTimbreStage,
+};
 use yeban_model::{CurveType, DeviceDefinition, DeviceKind, EntityId, PPQ};
 use yeban_sfz::modulation::tune_ratio_from_cents;
 
@@ -180,21 +184,89 @@ fn wave_index(value: Option<f32>) -> u8 {
     }
 }
 
-/// 模态乐器（`yeban-dsp` 的 [`ModalVoice`]）的引擎侧投影。
+/// 模态乐器（`yeban-dsp` 的 [`ModalVoice`] / [`ModalInstrumentVoice`]）的引擎侧投影。
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ModalTone {
     model: ModalModel,
     excitation: ModalExcitation,
     params: ModalParams,
+    /// 非空 ⇒ 启用 72 字节紧凑参数律引擎（[`ModalInstrumentVoice`] 原生立体声）。
+    law: Option<ModalTimbreLaw>,
+}
+
+fn resolve_modal_law_by_index(index: f32) -> Option<ModalTimbreLaw> {
+    if !index.is_finite() || MODAL_TIMBRE_LIBRARY.is_empty() {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let idx = (index
+        .round()
+        .clamp(0.0, (MODAL_TIMBRE_LIBRARY.len() - 1) as f32)) as usize;
+    ModalTimbreLaw::decode_ascii(MODAL_TIMBRE_LIBRARY[idx].1).ok()
+}
+
+fn resolve_synth_genome_by_index(index: f32) -> Option<SynthTimbreGenome> {
+    if !index.is_finite() || SYNTH_GENOME_LIBRARY.is_empty() {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let idx = (index
+        .round()
+        .clamp(0.0, (SYNTH_GENOME_LIBRARY.len() - 1) as f32)) as usize;
+    SynthTimbreGenome::decode_ascii(SYNTH_GENOME_LIBRARY[idx].1).ok()
 }
 
 impl ModalTone {
     fn from_projection(tone: DeviceTone) -> Self {
+        if let Some(preset_val) = tone.modal_preset
+            && let Some(mut law) = resolve_modal_law_by_index(preset_val)
+        {
+            if let Some(target_val) = tone.modal_morph_target
+                && let Some(morph_amt) = tone.modal_morph.filter(|v| v.is_finite())
+            {
+                let t = morph_amt.clamp(0.0, 1.0);
+                if t > 1e-4
+                    && let Some(other) = resolve_modal_law_by_index(target_val)
+                {
+                    law = ModalTimbreLaw::morph(&law, &other, t);
+                }
+            }
+            let b = tone
+                .timbre_brightness
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+                .clamp(-1.0, 1.0);
+            let w = tone
+                .timbre_warmth
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+                .clamp(-1.0, 1.0);
+            let h = tone
+                .timbre_hardness
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+                .clamp(-1.0, 1.0);
+            let d = tone
+                .timbre_decay
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+                .clamp(-1.0, 1.0);
+            if b.abs() > 1e-4 || w.abs() > 1e-4 || h.abs() > 1e-4 || d.abs() > 1e-4 {
+                law = law.adapt_macros(b, w, h, d);
+            }
+            return Self {
+                model: law.model,
+                excitation: law.exciter,
+                params: ModalParams::default(),
+                law: Some(law),
+            };
+        }
         let params = ModalParams::default();
         let mut modal = Self {
             model: modal_model(tone.modal_model),
             excitation: modal_excitation(tone.modal_excitation),
             params,
+            law: None,
         };
         if let Some(value) = tone.modal_damping.filter(|value| value.is_finite()) {
             modal.params.damping = value.clamp(0.000_1, 1.0);
@@ -298,6 +370,20 @@ struct DeviceTone {
     modal_pickup_y: Option<f32>,
     modal_coupling: Option<f32>,
     modal_coupling_ratio: Option<f32>,
+    /// 紧凑物理建模参数律（72 字节 `MODAL_TIMBRE_LIBRARY` 下标 + Morph + 4 宏）。
+    modal_preset: Option<f32>,
+    modal_morph_target: Option<f32>,
+    modal_morph: Option<f32>,
+    /// 紧凑立体声合成器基因组（66 字节 `SYNTH_GENOME_LIBRARY` 下标 + Morph + 4 宏）。
+    synth_preset: Option<f32>,
+    synth_morph_target: Option<f32>,
+    synth_morph: Option<f32>,
+    timbre_brightness: Option<f32>,
+    timbre_warmth: Option<f32>,
+    timbre_hardness: Option<f32>,
+    timbre_decay: Option<f32>,
+    timbre_punch: Option<f32>,
+    timbre_motion: Option<f32>,
 }
 
 impl DeviceTone {
@@ -331,6 +417,8 @@ impl DeviceTone {
             || self.vel_to_cutoff.is_some()
             || self.key_track.is_some()
             || self.modal_model.is_some()
+            || self.modal_preset.is_some()
+            || self.synth_preset.is_some()
     }
 }
 
@@ -367,6 +455,8 @@ pub struct ToneParams {
     key_track: f32,
     /// 模态乐器：`Some` ⇒ 本轨由 [`ModalVoicePool`] 发声，PolySynth 只保留其
     modal: Option<ModalTone>,
+    /// 合成器立体声母带级整形链（`Some` ⇒ 启用 [`SynthTimbreStage`] 模拟暖饱和 + BBD 合唱 + 微空间）。
+    synth_stage: Option<SynthTimbreGenome>,
 }
 
 impl ToneParams {
@@ -403,6 +493,7 @@ impl ToneParams {
             vel_to_cutoff: 0.0,
             key_track: 0.0,
             modal: None,
+            synth_stage: None,
         }
     }
 
@@ -451,6 +542,7 @@ impl ToneParams {
             vel_to_cutoff: 0.0,
             key_track: 0.0,
             modal: None,
+            synth_stage: None,
         }
     }
 
@@ -608,12 +700,62 @@ impl ToneParams {
                     "modal_pickup_y" => tone.modal_pickup_y = Some(param.value),
                     "modal_coupling" => tone.modal_coupling = Some(param.value),
                     "modal_coupling_ratio" => tone.modal_coupling_ratio = Some(param.value),
+                    "modal_preset" => tone.modal_preset = Some(param.value),
+                    "modal_morph_target" => tone.modal_morph_target = Some(param.value),
+                    "modal_morph" => tone.modal_morph = Some(param.value),
+                    "synth_preset" => tone.synth_preset = Some(param.value),
+                    "synth_morph_target" => tone.synth_morph_target = Some(param.value),
+                    "synth_morph" => tone.synth_morph = Some(param.value),
+                    "timbre_brightness" => tone.timbre_brightness = Some(param.value),
+                    "timbre_warmth" => tone.timbre_warmth = Some(param.value),
+                    "timbre_hardness" => tone.timbre_hardness = Some(param.value),
+                    "timbre_decay" => tone.timbre_decay = Some(param.value),
+                    "timbre_punch" => tone.timbre_punch = Some(param.value),
+                    "timbre_motion" => tone.timbre_motion = Some(param.value),
                     _ => {}
                 }
             }
             if tone.is_source() {
-                if tone.modal_model.is_some() {
+                if tone.modal_preset.is_some() || tone.modal_model.is_some() {
                     return Self::bypass().with_modal(ModalTone::from_projection(tone));
+                }
+                if let Some(preset_val) = tone.synth_preset
+                    && let Some(mut genome) = resolve_synth_genome_by_index(preset_val)
+                {
+                    if let Some(target_val) = tone.synth_morph_target
+                        && let Some(morph_amt) = tone.synth_morph.filter(|v| v.is_finite())
+                    {
+                        let t = morph_amt.clamp(0.0, 1.0);
+                        if t > 1e-4
+                            && let Some(other) = resolve_synth_genome_by_index(target_val)
+                        {
+                            genome = SynthTimbreGenome::morph(&genome, &other, t);
+                        }
+                    }
+                    let b = tone
+                        .timbre_brightness
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(0.0)
+                        .clamp(-1.0, 1.0);
+                    let w = tone
+                        .timbre_warmth
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(0.0)
+                        .clamp(-1.0, 1.0);
+                    let pu = tone
+                        .timbre_punch
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(0.0)
+                        .clamp(-1.0, 1.0);
+                    let mo = tone
+                        .timbre_motion
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(0.0)
+                        .clamp(-1.0, 1.0);
+                    if b.abs() > 1e-4 || w.abs() > 1e-4 || pu.abs() > 1e-4 || mo.abs() > 1e-4 {
+                        genome = genome.adapt_macros(b, w, pu, mo);
+                    }
+                    return Self::from_synth_genome(genome);
                 }
                 return Self::from_projection(tone);
             }
@@ -695,6 +837,55 @@ impl ToneParams {
             tone.vel_to_cutoff.unwrap_or(0.0),
             tone.key_track.unwrap_or(0.0),
         )
+    }
+
+    /// 由 66 字节合成器音色基因组构造完整引擎音色投影（含立体声 [`SynthTimbreStage`]）。
+    #[must_use]
+    fn from_synth_genome(genome: SynthTimbreGenome) -> Self {
+        let max_tbl = ENGINE_WAVE_RECIPES.len().saturating_sub(1) as u8;
+        let base = if genome.filter_bypass {
+            Self::bypass()
+        } else {
+            Self::new(genome.cutoff_hz, genome.resonance, genome.drive)
+        };
+        let mut out = base
+            .with_oscillators(
+                genome.osc1_table.min(max_tbl),
+                genome.osc2_table.min(max_tbl),
+                genome.osc2_level,
+                genome.osc2_detune_cents,
+            )
+            .with_osc1(genome.osc1_level, 0.0)
+            .with_envelope(
+                genome.attack_s,
+                genome.decay_s,
+                genome.sustain,
+                genome.release_s,
+            )
+            .with_lfo(
+                genome.lfo_wave,
+                genome.lfo_rate_hz,
+                genome.lfo_depth_norm,
+                genome.lfo_target,
+            )
+            .with_filter_env(
+                genome.filter_env_attack_s,
+                genome.filter_env_decay_s,
+                genome.filter_env_sustain,
+                genome.filter_env_release_s,
+                genome.filter_env_depth,
+            )
+            .with_glide(genome.glide_s)
+            .with_fm(genome.fm_amount, genome.fm_ratio)
+            .with_filter_tracking(genome.vel_to_cutoff, genome.key_track);
+        out.synth_stage = Some(genome);
+        out
+    }
+
+    /// 本轨的立体声合成器母带级整形链基因组（`None` ⇒ 直出单声道 PolySynth）。
+    #[must_use]
+    const fn synth_stage(&self) -> Option<SynthTimbreGenome> {
+        self.synth_stage
     }
 
     /// 挂上模态乐器投影（构造期；`modal_model` 是识别键 ⇒ PolySynth 旁通）。
@@ -1428,18 +1619,20 @@ impl NoteSchedule {
 #[derive(Clone, Debug)]
 struct ModalVoiceSlot {
     voice: ModalVoice,
+    law_voice: ModalInstrumentVoice,
+    using_law: bool,
     active: bool,
     /// `u64::MAX` = 实时按键（由 `note_off` 收 gate）；有限值 = 时间轴音符终点。
     gate_end: u64,
     /// gate 是否已经被松键/踏板**明确关闭**（实时松键时走带可能停着，`now` 不再
     gate_closed: bool,
     pitch: u8,
-    /// 输出增益（**不含力度**；力度已在 `ModalVoice` 内部定激励强度）。
+    /// 输出增益（**不含力度**；力度已在 `ModalVoice` / `ModalInstrumentVoice` 内部定激励强度）。
     gain: f32,
     quiet_frames: u32,
 }
 
-/// 每轨的模态声部池（`[ModalVoice; 4]`，定长 ⇒ 实时路径零分配）。
+/// 每轨的模态声部池（定长 ⇒ 实时路径零分配；同时支持原始 `ModalVoice` 与 72 字节 `ModalInstrumentVoice` 立体声）。
 #[derive(Clone, Debug)]
 struct ModalVoicePool {
     voices: [ModalVoiceSlot; MODAL_VOICES_PER_TRACK],
@@ -1450,6 +1643,8 @@ struct ModalVoicePool {
     quiet_limit: u32,
     /// 偷音时退出的旧共振体（128 采样平滑淡出，零分配防咔哒）。
     retiring: Option<(ModalVoice, f32, u16)>,
+    /// 偷音时退出的旧 72 字节立体声共振体（128 采样平滑淡出，零分配防咔哒）。
+    retiring_law: Option<(ModalInstrumentVoice, f32, u16)>,
     dirty: bool,
 }
 
@@ -1460,6 +1655,8 @@ impl ModalVoicePool {
         Self {
             voices: std::array::from_fn(|_| ModalVoiceSlot {
                 voice: ModalVoice::idle(excitation),
+                law_voice: ModalInstrumentVoice::new(),
+                using_law: false,
                 active: false,
                 gate_end: u64::MAX,
                 gate_closed: false,
@@ -1474,6 +1671,7 @@ impl ModalVoicePool {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             quiet_limit: (sample_rate * 0.05).max(64.0) as u32,
             retiring: None,
+            retiring_law: None,
             dirty: false,
         }
     }
@@ -1496,7 +1694,11 @@ impl ModalVoicePool {
 
     fn set_params(&mut self, tone: Option<ModalTone>) {
         let shape_changed = match (self.tone, tone) {
-            (Some(old), Some(new)) => old.model != new.model || old.excitation != new.excitation,
+            (Some(old), Some(new)) => {
+                old.model != new.model
+                    || old.excitation != new.excitation
+                    || old.law.is_some() != new.law.is_some()
+            }
             (None, Some(_)) | (Some(_), None) => true,
             (None, None) => false,
         };
@@ -1518,11 +1720,14 @@ impl ModalVoicePool {
             slot.quiet_frames = 0;
         }
         self.retiring = None;
+        self.retiring_law = None;
         self.dirty = false;
     }
 
     fn has_active(&self) -> bool {
-        self.voices.iter().any(|slot| slot.active) || self.retiring.is_some()
+        self.voices.iter().any(|slot| slot.active)
+            || self.retiring.is_some()
+            || self.retiring_law.is_some()
     }
 
     fn has_live(&self) -> bool {
@@ -1586,23 +1791,38 @@ impl ModalVoicePool {
                 index
             });
         if stole && self.voices[index].active && self.voices[index].gain != 0.0 {
-            self.retiring = Some((
-                self.voices[index].voice.clone(),
-                self.voices[index].gain,
-                128,
-            ));
+            if self.voices[index].using_law {
+                self.retiring_law = Some((
+                    self.voices[index].law_voice.clone(),
+                    self.voices[index].gain,
+                    128,
+                ));
+            } else {
+                self.retiring = Some((
+                    self.voices[index].voice.clone(),
+                    self.voices[index].gain,
+                    128,
+                ));
+            }
         }
         let slot = &mut self.voices[index];
-        if slot.voice.excitation() != tone.excitation {
-            slot.voice = ModalVoice::idle(tone.excitation);
+        if let Some(law) = tone.law {
+            slot.law_voice
+                .note_on(self.sample_rate, &law, pitch, velocity);
+            slot.using_law = true;
+        } else {
+            if slot.voice.excitation() != tone.excitation {
+                slot.voice = ModalVoice::idle(tone.excitation);
+            }
+            slot.voice.note_on_hz(
+                self.sample_rate,
+                tone.model,
+                freq_hz,
+                velocity,
+                &tone.params,
+            );
+            slot.using_law = false;
         }
-        slot.voice.note_on_hz(
-            self.sample_rate,
-            tone.model,
-            freq_hz,
-            velocity,
-            &tone.params,
-        );
         slot.active = true;
         self.dirty = true;
         slot.gate_end = gate_end;
@@ -1613,7 +1833,7 @@ impl ModalVoicePool {
         stole
     }
 
-    /// 把本池的活动声部**累加**进 `out`（不清零；声部外置 + 块级处理，避免每样本扫描空槽位）。
+    /// 把本池的活动声部**累加**进单声道 `out`（不清零）。
     fn render(&mut self, position: u64, out: &mut [f32]) {
         let len = out.len();
         if len == 0 {
@@ -1630,12 +1850,23 @@ impl ModalVoicePool {
                 self.retiring = Some((voice, gain, rem));
             }
         }
+        if let Some((mut voice, gain, mut rem)) = self.retiring_law.take() {
+            let fade_n = usize::from(rem).min(len);
+            for sample in &mut out[..fade_n] {
+                let w = f32::from(rem) / 128.0;
+                let (l, r) = voice.process_stereo();
+                *sample += 0.5 * (l + r) * gain * w;
+                rem = rem.saturating_sub(1);
+            }
+            if rem > 0 {
+                self.retiring_law = Some((voice, gain, rem));
+            }
+        }
         let block_end = position.saturating_add(len as u64);
         for slot in &mut self.voices {
             if !slot.active {
                 continue;
             }
-            // If gate closes mid-block, split into [held, released] so note_off fires at exact frame.
             let split = if slot.gate_closed || position >= slot.gate_end {
                 0
             } else if block_end > slot.gate_end {
@@ -1643,21 +1874,150 @@ impl ModalVoicePool {
             } else {
                 len
             };
-            if split > 0 {
-                slot.voice.process_block_add(&mut out[..split], slot.gain);
-            }
-            if split < len {
-                slot.voice.note_off();
-                let tail_max = slot.voice.process_block_add(&mut out[split..], slot.gain);
-                let tail_frames = (len - split) as u32;
-                if tail_max < 1e-6 {
-                    slot.quiet_frames = slot.quiet_frames.saturating_add(tail_frames);
-                    if slot.quiet_frames >= self.quiet_limit {
-                        slot.active = false;
-                        slot.gain = 0.0;
+            if slot.using_law {
+                for sample in &mut out[..split] {
+                    let (l, r) = slot.law_voice.process_stereo();
+                    *sample += 0.5 * (l + r) * slot.gain;
+                }
+                if split < len {
+                    slot.law_voice.note_off();
+                    let mut tail_max = 0.0_f32;
+                    for sample in &mut out[split..] {
+                        let (l, r) = slot.law_voice.process_stereo();
+                        let m = 0.5 * (l + r) * slot.gain;
+                        tail_max = tail_max.max(m.abs());
+                        *sample += m;
                     }
-                } else {
-                    slot.quiet_frames = 0;
+                    let tail_frames = (len - split) as u32;
+                    if tail_max < 1e-6 {
+                        slot.quiet_frames = slot.quiet_frames.saturating_add(tail_frames);
+                        if slot.quiet_frames >= self.quiet_limit {
+                            slot.active = false;
+                            slot.gain = 0.0;
+                        }
+                    } else {
+                        slot.quiet_frames = 0;
+                    }
+                }
+            } else {
+                if split > 0 {
+                    slot.voice.process_block_add(&mut out[..split], slot.gain);
+                }
+                if split < len {
+                    slot.voice.note_off();
+                    let tail_max = slot.voice.process_block_add(&mut out[split..], slot.gain);
+                    let tail_frames = (len - split) as u32;
+                    if tail_max < 1e-6 {
+                        slot.quiet_frames = slot.quiet_frames.saturating_add(tail_frames);
+                        if slot.quiet_frames >= self.quiet_limit {
+                            slot.active = false;
+                            slot.gain = 0.0;
+                        }
+                    } else {
+                        slot.quiet_frames = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    /// 原生立体声渲染（`ModalInstrumentVoice` 输出独立左右腔体与微合唱，`ModalVoice` 镜像到双声道）。
+    fn render_stereo(&mut self, position: u64, out_l: &mut [f32], out_r: &mut [f32]) {
+        let len = out_l.len().min(out_r.len());
+        if len == 0 {
+            return;
+        }
+        if let Some((mut voice, gain, mut rem)) = self.retiring.take() {
+            let fade_n = usize::from(rem).min(len);
+            for i in 0..fade_n {
+                let w = f32::from(rem) / 128.0;
+                let s = voice.process() * gain * w;
+                out_l[i] += s;
+                out_r[i] += s;
+                rem = rem.saturating_sub(1);
+            }
+            if rem > 0 {
+                self.retiring = Some((voice, gain, rem));
+            }
+        }
+        if let Some((mut voice, gain, mut rem)) = self.retiring_law.take() {
+            let fade_n = usize::from(rem).min(len);
+            for i in 0..fade_n {
+                let w = f32::from(rem) / 128.0;
+                let (l, r) = voice.process_stereo();
+                out_l[i] += l * gain * w;
+                out_r[i] += r * gain * w;
+                rem = rem.saturating_sub(1);
+            }
+            if rem > 0 {
+                self.retiring_law = Some((voice, gain, rem));
+            }
+        }
+        let block_end = position.saturating_add(len as u64);
+        for slot in &mut self.voices {
+            if !slot.active {
+                continue;
+            }
+            let split = if slot.gate_closed || position >= slot.gate_end {
+                0
+            } else if block_end > slot.gate_end {
+                (slot.gate_end - position) as usize
+            } else {
+                len
+            };
+            if slot.using_law {
+                for i in 0..split {
+                    let (l, r) = slot.law_voice.process_stereo();
+                    out_l[i] += l * slot.gain;
+                    out_r[i] += r * slot.gain;
+                }
+                if split < len {
+                    slot.law_voice.note_off();
+                    let mut tail_max = 0.0_f32;
+                    for i in split..len {
+                        let (l, r) = slot.law_voice.process_stereo();
+                        let sl = l * slot.gain;
+                        let sr = r * slot.gain;
+                        tail_max = tail_max.max(sl.abs()).max(sr.abs());
+                        out_l[i] += sl;
+                        out_r[i] += sr;
+                    }
+                    let tail_frames = (len - split) as u32;
+                    if tail_max < 1e-6 {
+                        slot.quiet_frames = slot.quiet_frames.saturating_add(tail_frames);
+                        if slot.quiet_frames >= self.quiet_limit {
+                            slot.active = false;
+                            slot.gain = 0.0;
+                        }
+                    } else {
+                        slot.quiet_frames = 0;
+                    }
+                }
+            } else {
+                for i in 0..split {
+                    let s = slot.voice.process() * slot.gain;
+                    out_l[i] += s;
+                    out_r[i] += s;
+                }
+                if split < len {
+                    slot.voice.note_off();
+                    let mut tail_max = 0.0_f32;
+                    for i in split..len {
+                        let s = slot.voice.process() * slot.gain;
+                        tail_max = tail_max.max(s.abs());
+                        out_l[i] += s;
+                        out_r[i] += s;
+                    }
+                    let tail_frames = (len - split) as u32;
+                    if tail_max < 1e-6 {
+                        slot.quiet_frames = slot.quiet_frames.saturating_add(tail_frames);
+                        if slot.quiet_frames >= self.quiet_limit {
+                            slot.active = false;
+                            slot.gain = 0.0;
+                        }
+                    } else {
+                        slot.quiet_frames = 0;
+                    }
                 }
             }
         }
@@ -1689,8 +2049,10 @@ struct TrackSlot {
     tone: ToneParams,
     /// 本轨的合成器器件：定长声部池 + 本轨音色（**实时侧唯一的状态拥有者**）。
     synth: PolySynth<VOICES_PER_TRACK>,
-    /// 模态乐器声部池（`modal_model` 为识别键的音源；优先级在鼓机/SFZ 之后、复音之前）。
+    /// 模态乐器声部池（`modal_model` / `modal_preset` 为识别键的音源；优先级在鼓机/SFZ 之后、复音之前）。
     modal: ModalVoicePool,
+    /// 合成器立体声母带级整形链（仅在 `tone.synth_stage()` 为 `Some` 时启用，零分配）。
+    synth_stage: SynthTimbreStage,
     /// ⭐ **与力度无关**的增益门（可闻门 × 推子）⇒ 活音符的
     gain_scale: f32,
     /// ⭐ **本轨的 SFZ 声部池**（`[SfzVoice; 16]`，定长全 `Copy`）。
@@ -1722,6 +2084,7 @@ impl TrackSlot {
             tone: ToneParams::bypass(),
             synth: PolySynth::new(sample_rate),
             modal: ModalVoicePool::new(sanitise_sample_rate(sample_rate)),
+            synth_stage: SynthTimbreStage::new(),
             gain_scale: 0.0,
             sfz: SfzVoicePool::new(sanitise_sample_rate(sample_rate)),
             live_position: 0,
@@ -3050,9 +3413,18 @@ impl SynthEngine {
                 slot.modal.set_sample_rate(sample_rate);
             }
             if sample_rate_changed || tone != slot.tone {
+                let stage_changed =
+                    sample_rate_changed || tone.synth_stage() != slot.tone.synth_stage();
                 slot.tone = tone;
                 slot.synth.set_params(tone.poly_synth_params(), tables);
                 slot.modal.set_params(tone.modal());
+                if stage_changed {
+                    if let Some(genome) = tone.synth_stage() {
+                        slot.synth_stage.configure(sample_rate, &genome);
+                    } else {
+                        slot.synth_stage.reset();
+                    }
+                }
             }
         }
 
@@ -3199,8 +3571,18 @@ impl SynthEngine {
                 slot.sfz.set_steal_fade_frames(steal_fade_frames);
             }
             if sample_rate_changed || tone != slot.tone {
+                let stage_changed =
+                    sample_rate_changed || tone.synth_stage() != slot.tone.synth_stage();
                 slot.tone = tone;
                 slot.synth.set_params(tone.poly_synth_params(), tables);
+                slot.modal.set_params(tone.modal());
+                if stage_changed {
+                    if let Some(genome) = tone.synth_stage() {
+                        slot.synth_stage.configure(sample_rate, &genome);
+                    } else {
+                        slot.synth_stage.reset();
+                    }
+                }
             }
         }
 
@@ -3987,7 +4369,13 @@ fn render_slot_core(
             }
             None if slot.modal.armed() => {
                 slot.sfz.silence();
-                slot.modal.render(position, out);
+                match out_r.as_deref_mut() {
+                    Some(right) => {
+                        slot.modal.render_stereo(position, out, right);
+                        drum_stereo_written = true;
+                    }
+                    None => slot.modal.render(position, out),
+                }
             }
             None => {
                 slot.sfz.silence();
@@ -4002,6 +4390,25 @@ fn render_slot_core(
                         );
                     }
                     _ => slot.synth.render(tables, position, out),
+                }
+                if slot.tone.synth_stage().is_some() {
+                    match out_r.as_deref_mut() {
+                        Some(right) => {
+                            let n = out.len().min(right.len());
+                            for i in 0..n {
+                                let (l, r) = slot.synth_stage.process_mono_to_stereo(out[i]);
+                                out[i] = l;
+                                right[i] = r;
+                            }
+                            drum_stereo_written = true;
+                        }
+                        None => {
+                            for sample in out.iter_mut() {
+                                let (l, r) = slot.synth_stage.process_mono_to_stereo(*sample);
+                                *sample = 0.5 * (l + r);
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -4145,7 +4552,7 @@ pub fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool)
 }
 
 /// ⭐ G5（审计 2026-10-27）：[`ToneParams::from_devices`] **真的消费**的
-pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 43] = [
+pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 55] = [
     "cutoff_hz",
     "cutoff",
     "resonance",
@@ -4189,6 +4596,18 @@ pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 43] = [
     "modal_pickup_y",
     "modal_coupling",
     "modal_coupling_ratio",
+    "modal_preset",
+    "modal_morph_target",
+    "modal_morph",
+    "synth_preset",
+    "synth_morph_target",
+    "synth_morph",
+    "timbre_brightness",
+    "timbre_warmth",
+    "timbre_hardness",
+    "timbre_decay",
+    "timbre_punch",
+    "timbre_motion",
 ];
 
 /// [`CONSUMED_INSTRUMENT_PARAMS`] 的成员判定 **∪** 鼓机键位/旋钮名
@@ -4270,5 +4689,169 @@ mod dynamic_track_slot_tests {
         assert_eq!(track_slots_for_track_count(2016), MAX_TRACK_SLOTS);
         assert_eq!(track_slots_for_track_count(2048), MAX_TRACK_SLOTS);
         assert_eq!(track_slots_for_track_count(usize::MAX), MAX_TRACK_SLOTS);
+    }
+}
+
+#[cfg(test)]
+mod timbre_law_engine_tests {
+    use super::*;
+    use yeban_model::builtin_instrument::{
+        MODAL_PRESET_NAMES, SYNTH_PRESET_NAMES, builtin_modal_law_device,
+        builtin_synth_genome_device,
+    };
+
+    fn render_single_note_stereo(device: DeviceDefinition) -> (Vec<f32>, Vec<f32>) {
+        let track_id = EntityId::new();
+        let tone = ToneParams::from_devices(&[device]);
+        let mut engine = SynthEngine::with_track_slots(48_000, 8);
+        engine.begin_snapshot(
+            48_000,
+            std::iter::once(&track_id),
+            std::iter::once((&track_id, &tone)),
+            std::iter::empty(),
+        );
+        let freq_hz = 261.625_55_f32;
+        let note = ScheduledNote {
+            start_sample: 0,
+            end_sample: 12_000,
+            pitch: 60,
+            velocity: 108,
+            freq_hz,
+            phase_inc: phase_increment(freq_hz, 48_000.0),
+            gain: 0.85,
+            pitch_shape: NO_PITCH_SHAPE,
+            held_before: 0,
+        };
+        let sched = NoteSchedule {
+            notes: Some(std::sync::Arc::from(vec![note])),
+            pitch_shapes: None,
+            track_gain: 1.0,
+            tune_cents: 0.0,
+        };
+        let total = 9_600_usize;
+        let mut out_l = vec![0.0_f32; total];
+        let mut out_r = vec![0.0_f32; total];
+        let block = 512_usize;
+        let mut off = 0_usize;
+        while off < total {
+            let take = (total - off).min(block);
+            engine.render_track_stereo_with_cc(
+                track_id,
+                Some(&sched),
+                None,
+                &mut out_l[off..off + take],
+                &mut out_r[off..off + take],
+                None,
+            );
+            engine.advance(take);
+            off += take;
+        }
+        (out_l, out_r)
+    }
+
+    #[test]
+    fn all_modal_law_presets_render_true_stereo_and_respond_to_macros_and_morph() {
+        for (idx, name) in MODAL_PRESET_NAMES.iter().enumerate() {
+            let dev = builtin_modal_law_device(EntityId::new(), idx);
+            let (l, r) = render_single_note_stereo(dev);
+            let energy: f64 = l
+                .iter()
+                .zip(r.iter())
+                .map(|(&a, &b)| {
+                    assert!(
+                        a.is_finite() && b.is_finite(),
+                        "non-finite modal sample for {name}"
+                    );
+                    f64::from(a * a + b * b)
+                })
+                .sum();
+            let stereo_diff: f64 = l
+                .iter()
+                .zip(r.iter())
+                .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+                .sum();
+            assert!(energy > 1e-2, "modal preset {name} silent");
+            assert!(
+                stereo_diff > 1e-4,
+                "modal preset {name} should render true stereo"
+            );
+        }
+
+        // Verify 4-macro adaptation & morph change output measurably.
+        let base_dev = builtin_modal_law_device(EntityId::new(), 0);
+        let (base_l, _) = render_single_note_stereo(base_dev);
+
+        let mut morph_dev = builtin_modal_law_device(EntityId::new(), 0);
+        for param in &mut morph_dev.params {
+            match param.name.as_str() {
+                "modal_morph_target" => param.value = 2.0,
+                "modal_morph" => param.value = 0.65,
+                "timbre_brightness" => param.value = 0.6,
+                _ => {}
+            }
+        }
+        let (morph_l, _) = render_single_note_stereo(morph_dev);
+        let diff: f64 = base_l
+            .iter()
+            .zip(morph_l.iter())
+            .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+            .sum();
+        assert!(
+            diff > 1e-2,
+            "modal morph + macro should audibly change rendered waveform"
+        );
+    }
+
+    #[test]
+    fn all_synth_genome_presets_render_true_stereo_and_respond_to_macros_and_morph() {
+        for (idx, name) in SYNTH_PRESET_NAMES.iter().enumerate() {
+            let dev = builtin_synth_genome_device(EntityId::new(), idx);
+            let (l, r) = render_single_note_stereo(dev);
+            let energy: f64 = l
+                .iter()
+                .zip(r.iter())
+                .map(|(&a, &b)| {
+                    assert!(
+                        a.is_finite() && b.is_finite(),
+                        "non-finite synth sample for {name}"
+                    );
+                    f64::from(a * a + b * b)
+                })
+                .sum();
+            let stereo_diff: f64 = l
+                .iter()
+                .zip(r.iter())
+                .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+                .sum();
+            assert!(energy > 1e-2, "synth preset {name} silent");
+            assert!(
+                stereo_diff > 1e-4,
+                "synth preset {name} should render true stereo"
+            );
+        }
+
+        let base_dev = builtin_synth_genome_device(EntityId::new(), 0);
+        let (base_l, _) = render_single_note_stereo(base_dev);
+
+        let mut morph_dev = builtin_synth_genome_device(EntityId::new(), 0);
+        for param in &mut morph_dev.params {
+            match param.name.as_str() {
+                "synth_morph_target" => param.value = 7.0,
+                "synth_morph" => param.value = 0.6,
+                "timbre_brightness" => param.value = 0.5,
+                "timbre_motion" => param.value = 0.6,
+                _ => {}
+            }
+        }
+        let (morph_l, _) = render_single_note_stereo(morph_dev);
+        let diff: f64 = base_l
+            .iter()
+            .zip(morph_l.iter())
+            .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+            .sum();
+        assert!(
+            diff > 1e-2,
+            "synth morph + macro should audibly change rendered waveform"
+        );
     }
 }

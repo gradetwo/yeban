@@ -1511,35 +1511,35 @@ impl Default for SynthTimbreStage {
 pub const MODAL_TIMBRE_LIBRARY: &[(&str, &str)] = &[
     (
         "concert_grand",
-        "M2SMSGbEQ5VsBXvXccjjDhQMZIJkf4RDVbLqQAkpneGNkDfHrDeufjf8dwoJfB0xeIkhlwCu",
+        "M2SMHRXMBoAARNP2ccjjBu1PSAOt__GtVbMATrh2cUF4ljMcpCeuqOlbaqYCsm__OVbWSoeJ",
     ),
     (
         "nylon_guitar",
-        "M2SNW7mpSPFBOjnZccjjklX6hbWFN4ZzqqSIV9jfdqO0pqcUPTa4o_omtlsKU1sGUcdNmCgz",
+        "M2SNGZeYIlIbtNk1ccjjLLsVuRs6u0uRqqCF2EurG5FMRtUDQOa4olgyqUwdg6MpVdrAjxKY",
     ),
     (
         "guzheng_silk",
-        "M2SNR0YanxIhBXD5ccjjVajhVMWwetgkVfpJLcpapSWRmI3vwNjMuXj6Yq5fmozIU3nm5TFL",
+        "M2SNCZMhkYJjDpEsccjjd3PGWJ7P1Dj1VfvpX1sTsyPzk73kwejM1_1DPS6MlS__lwN9tmO4",
     ),
     (
         "rosewood_marimba",
-        "M2BMhEuJKl850uw_ccjjdmpJccQjE-KTqqcKR78FWcKUq7YsbCYUsQc0iof1Qhj_P7aCIdcm",
+        "M2BMnNy7BCyc____ccjjXpMwc282AA__qqbbGG7DdyJRzwPaREYU3_ZbtHLboEAVpY8GBQzL",
     ),
     (
         "rhodes_tine",
-        "M2BMKclAnsCijM1kccjjhZo2cyBVmQVdquZeA_e8njUwkOVMonlHooWclu3FqlJ_eHxIpGcv",
+        "M2BMCjq8q5Ep__--ccjjgO2Ne9C9WlAAquW7KScrlDSVs9Tqx5lHjoXGRi2119AAsqlIWtZY",
     ),
     (
         "chamber_cello",
-        "M2SBfAfOI7JLD-QJccjjLDn4b0mDDSAiVdLkiD01hVOA5MdjYTcz3qakCBurYiZPmoh36m3X",
+        "M2SBi2gPK0aFJyHgccjjDH4AfkjwF9JTVdQViovRiXII4HVhepczudhPW1xsaoQ7ke-7_87p",
     ),
     (
         "bronze_bell",
-        "M2PMDnU0AAiYKcc9YLtgXS9eSzyaXNcOhxl_chrtulMduW33phrheqY8Xdx3AA0Frvtywu8V",
+        "M2PMBVe3OQssrOPqYLtg4Q__Zd7TB5__hxuLa0gw7oMqiQmxhIrhakdaAww2Xx7S2E7NwdZY",
     ),
     (
         "concert_timpani",
-        "M2MMlepjuCAAToxAd3pPqs9Llh8hcHHFhzF5I2rjHGF2uxW4PJZmpdsfv3Ggag11MQKXnDg_",
+        "M2MMkLuXkCMCFx04d3pPu54rfZ3jqLAAhzIaMvnOCkEDlRIPSJZmjstMr_JXTBlnEcVJ0h4g",
     ),
 ];
 

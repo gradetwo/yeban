@@ -20,7 +20,7 @@ pub const BUILTIN_INSTRUMENT_PARAMS: [(&str, f32, Option<&str>); 9] = [
 ];
 
 /// `DeviceTone::is_source`（`crates/yeban-engine/src/synth.rs:476`）认下的
-pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 8] = [
+pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 9] = [
     "cutoff_hz",
     "cutoff",
     "osc1_wave",
@@ -29,10 +29,11 @@ pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 8] = [
     "osc1_detune_cents",
     "osc2_level",
     "osc2_detune_cents",
+    "synth_preset",
 ];
 
 /// 引擎合成器路径**真实求值**的参数名（镜像 `yeban-engine::synth` 的
-pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 30] = [
+pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 37] = [
     "cutoff_hz",
     "cutoff",
     "resonance",
@@ -63,6 +64,13 @@ pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 30] = [
     "fm_ratio",
     "vel_to_cutoff",
     "key_track",
+    "synth_preset",
+    "synth_morph_target",
+    "synth_morph",
+    "timbre_brightness",
+    "timbre_warmth",
+    "timbre_punch",
+    "timbre_motion",
 ];
 
 /// 模态乐器（`ModalVoice`）的设备名。
@@ -86,10 +94,10 @@ pub const BUILTIN_MODAL_PARAMS: [(&str, f32, Option<&str>); 13] = [
 ];
 
 /// 模态乐器的音源识别键（只有它能让设备成为模态音源）。
-pub const MODAL_SOURCE_PARAM_NAMES: [&str; 1] = ["modal_model"];
+pub const MODAL_SOURCE_PARAM_NAMES: [&str; 2] = ["modal_model", "modal_preset"];
 
 /// 模态路径**真实求值**的参数名（镜像 `yeban-engine::synth::CONSUMED_INSTRUMENT_PARAMS`
-pub const CONSUMED_MODAL_PARAM_NAMES: [&str; 13] = [
+pub const CONSUMED_MODAL_PARAM_NAMES: [&str; 20] = [
     "modal_model",
     "modal_excitation",
     "modal_damping",
@@ -103,6 +111,13 @@ pub const CONSUMED_MODAL_PARAM_NAMES: [&str; 13] = [
     "modal_pickup_y",
     "modal_coupling",
     "modal_coupling_ratio",
+    "modal_preset",
+    "modal_morph_target",
+    "modal_morph",
+    "timbre_brightness",
+    "timbre_warmth",
+    "timbre_hardness",
+    "timbre_decay",
 ];
 
 /// 参数名是否被模态乐器路径求值。
@@ -213,4 +228,94 @@ pub fn default_synth_slot(track: &crate::project::TrackV3) -> Option<usize> {
         return None;
     }
     is_default_instrument_device(&track.devices[0]).then_some(0)
+}
+
+/// 8 套内置物理建模参数律乐器名称（与 `yeban_dsp::timbre_law::MODAL_TIMBRE_LIBRARY` 下标严格对齐）。
+pub const MODAL_PRESET_NAMES: [&str; 8] = [
+    "concert_grand",
+    "nylon_guitar",
+    "guzheng_silk",
+    "rosewood_marimba",
+    "rhodes_tine",
+    "chamber_cello",
+    "bronze_bell",
+    "concert_timpani",
+];
+
+/// 8 套内置合成器音色基因组名称（与 `yeban_dsp::timbre_law::SYNTH_GENOME_LIBRARY` 下标严格对齐）。
+pub const SYNTH_PRESET_NAMES: [&str; 8] = [
+    "warm_analog_brass",
+    "glass_fm_pluck",
+    "velvet_sub_bass",
+    "cinematic_choir_pad",
+    "neo_soul_keys",
+    "liquid_acid_lead",
+    "dream_tape_arp",
+    "crystal_shimmer_pad",
+];
+
+/// 构造一台加载内置 72 字节物理建模参数律（含 4 宏与 Morph 旋钮）的乐器设备。
+#[must_use]
+pub fn builtin_modal_law_device(id: EntityId, preset_index: usize) -> DeviceDefinition {
+    let idx = preset_index.min(MODAL_PRESET_NAMES.len() - 1);
+    let params = [
+        ("modal_preset", idx as f32),
+        ("modal_morph_target", idx as f32),
+        ("modal_morph", 0.0),
+        ("timbre_brightness", 0.0),
+        ("timbre_warmth", 0.0),
+        ("timbre_hardness", 0.0),
+        ("timbre_decay", 0.0),
+    ];
+    DeviceDefinition {
+        id,
+        name: format!("{} ({})", BUILTIN_MODAL_NAME, MODAL_PRESET_NAMES[idx]),
+        kind: DeviceKind::InternalInstrument,
+        bypassed: false,
+        params: params
+            .iter()
+            .map(|(name, value)| ParameterValue {
+                name: (*name).to_owned(),
+                value: *value,
+                unit: None,
+                param_id: None,
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+        ir_asset: None,
+    }
+}
+
+/// 构造一台加载内置 66 字节立体声合成器音色基因组（含 4 宏与 Morph 旋钮）的乐器设备。
+#[must_use]
+pub fn builtin_synth_genome_device(id: EntityId, preset_index: usize) -> DeviceDefinition {
+    let idx = preset_index.min(SYNTH_PRESET_NAMES.len() - 1);
+    let params = [
+        ("synth_preset", idx as f32),
+        ("synth_morph_target", idx as f32),
+        ("synth_morph", 0.0),
+        ("timbre_brightness", 0.0),
+        ("timbre_warmth", 0.0),
+        ("timbre_punch", 0.0),
+        ("timbre_motion", 0.0),
+    ];
+    DeviceDefinition {
+        id,
+        name: format!("{} ({})", BUILTIN_INSTRUMENT_NAME, SYNTH_PRESET_NAMES[idx]),
+        kind: DeviceKind::InternalInstrument,
+        bypassed: false,
+        params: params
+            .iter()
+            .map(|(name, value)| ParameterValue {
+                name: (*name).to_owned(),
+                value: *value,
+                unit: None,
+                param_id: None,
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+        ir_asset: None,
+    }
 }
