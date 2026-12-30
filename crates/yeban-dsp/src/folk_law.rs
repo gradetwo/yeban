@@ -712,7 +712,7 @@ impl FolkVoice {
         self.vib_delay_samples = (law.vib_delay_ms * 0.001 * sr).max(32.0) as u32;
         // 收紧过宽的带通 Q（如二胡 0.40、马头琴 0.64、竹笛 0.58），防止摩擦声退化成全频白噪“沙沙”声
         let eff_friction_q = match law.kind {
-            FolkKind::Bowed => law.friction_q.max(1.25),
+            FolkKind::Bowed => law.friction_q.max(2.20),
             FolkKind::BambooWind | FolkKind::FreeReed => law.friction_q.max(1.10),
             FolkKind::Plucked | FolkKind::Metallophone => law.friction_q,
         };
@@ -722,15 +722,24 @@ impl FolkVoice {
         self.dimo_post_bp
             .set_bandpass(sr, (law.dimo_hz * 1.12).min(sr * 0.42), 1.25);
 
+        let is_erhu = law.kind == FolkKind::Bowed && law.cavity_hp_hz >= 190.0;
         self.cavity_hp.set_highpass(sr, law.cavity_hp_hz, 0.78);
-        self.body_f1
-            .set_peaking(sr, law.body_f1_hz, law.body_q1, law.body_g1_db);
-        self.body_f2
-            .set_peaking(sr, law.body_f2_hz, law.body_q2, law.body_g2_db);
-        self.body_f3
-            .set_peaking(sr, law.body_f3_hz, 2.1, law.body_g3_db);
-        self.high_shelf
-            .set_high_shelf(sr, law.high_shelf_hz, law.high_shelf_db);
+        if is_erhu {
+            // 二胡蟒皮六角琴筒固定共振峰：木腔底色(~520 Hz) + 歌唱喉音(~1280 Hz) + 琴码泛音(~2450 Hz)
+            self.body_f1.set_peaking(sr, 520.0, 2.8, 6.5);
+            self.body_f2.set_peaking(sr, 1280.0, 3.2, 8.5);
+            self.body_f3.set_peaking(sr, 2450.0, 2.6, 4.0);
+            self.high_shelf.set_high_shelf(sr, 3400.0, -6.5);
+        } else {
+            self.body_f1
+                .set_peaking(sr, law.body_f1_hz, law.body_q1, law.body_g1_db);
+            self.body_f2
+                .set_peaking(sr, law.body_f2_hz, law.body_q2, law.body_g2_db);
+            self.body_f3
+                .set_peaking(sr, law.body_f3_hz, 2.1, law.body_g3_db);
+            self.high_shelf
+                .set_high_shelf(sr, law.high_shelf_hz, law.high_shelf_db);
+        }
 
         self.room_taps = [
             ((293.0 * sr_scale) as usize).clamp(32, FOLK_ROOM_RING_LEN - 4),
@@ -1299,14 +1308,14 @@ impl FolkVoice {
 
                 // 音高追踪弦阻尼 + 木箱/蟒皮辐射上限三极点低通（-18 dB/oct 丝滑滚降）
                 let bright =
-                    (0.32 + pressure * (0.48 + self.law.vel_to_bright * 0.50)).clamp(0.2, 1.85);
-                // 对标真实二胡蟒皮与马头琴尼龙/马尾弦辐射上限：收拢 3-4.2kHz 锯齿毛刺，保留温润歌唱泛音
+                    (0.36 + pressure * (0.50 + self.law.vel_to_bright * 0.48)).clamp(0.22, 1.85);
+                // 二胡保留 1.3kHz 歌唱喉音与 2.4–3.6kHz 琴码亮度；马头琴低音区维持温润上限
                 let body_ceiling =
-                    (self.law.high_shelf_hz * (0.64 - 0.16 * low_warm)).clamp(1050.0, 2750.0);
+                    (self.law.high_shelf_hz * (0.86 - 0.30 * low_warm)).clamp(1150.0, 3600.0);
                 let cutoff_hz = (f_inst
-                    * (1.55
-                        + (4.2 - 1.8 * low_warm) * bright / self.law.harmonic_rolloff.max(0.5)))
-                .clamp(f_inst * 1.25, body_ceiling);
+                    * (1.80
+                        + (5.2 - 2.6 * low_warm) * bright / self.law.harmonic_rolloff.max(0.5)))
+                .clamp(f_inst * 1.35, body_ceiling);
                 let lp_a = (1.0 - libm::expf(-core::f32::consts::TAU * cutoff_hz / self.sr))
                     .clamp(0.015, 0.92);
                 self.string_lp1 =
@@ -1316,22 +1325,19 @@ impl FolkVoice {
                 self.string_lp3 =
                     flush_denormal(self.string_lp3 + (self.string_lp2 - self.string_lp3) * lp_a);
 
-                let bowed = self.string_lp3 * pressure * 1.18;
+                let bowed = self.string_lp3 * pressure * 1.22;
 
-                // 马尾松香颗粒摩擦（收紧增益避免持续“沙沙”白噪，保留细微擦弦质感）
-                let rosin_mod = 0.58 + 0.42 * self.string_lp3.abs().min(1.0);
-                let rosin = n_friction * self.law.friction_mix * pressure * rosin_mod * 0.28;
-                // 起音咬弦瞬态
+                // 松香咬弦质感严格限制在起音/换弓瞬态（彻底消除延音持续白噪“沙沙”声）
                 let bite =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 0.45;
-                // 可选桥码丝弦光泽（轻柔无毛刺）
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 0.32;
+                // 可选桥码丝弦光泽（轻柔突出歌唱性泛音）
                 let bridge_shimmer = if self.law.dimo_amount > 0.01 {
                     let m = self.dimo_bp.process(bowed);
-                    fast_tanh_pade76(m * (1.05 + 0.75 * pressure)) * self.law.dimo_amount * 0.06
+                    fast_tanh_pade76(m * (1.10 + 0.70 * pressure)) * self.law.dimo_amount * 0.08
                 } else {
                     0.0
                 };
-                bowed + rosin + bite + bridge_shimmer
+                bowed + bite + bridge_shimmer
             }
             FolkKind::BambooWind => {
                 // 竹管气鸣驻波（基频 + 气压非线性耦合 2~5 次谐波，零混叠）
