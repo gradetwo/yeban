@@ -1149,6 +1149,12 @@ pub enum Op {
         old_lines: Vec<crate::lyrics::LyricLine>,
         /// 修改后的歌词时间轴（整表）。
         new_lines: Vec<crate::lyrics::LyricLine>,
+        /// `new_lines` 由 LRC 文本（墙钟秒）换算而来时的原文；tick 形态为
+        /// `None`。提案合并 rebase 据此按合并时速度图重算 tick，保持歌词
+        /// 绝对时间，而不是把提案时速度换算的 tick 冻结落下（T-83）。
+        /// 旧存档无此字段 ⇒ `None`（按 tick 形态原样施加）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lrc_text: Option<String>,
     },
     /// 设置**工程拍号**（顶层 `time_signature`，`[MODEL-AST-002]`）。
     SetTimeSignature {
@@ -3314,8 +3320,21 @@ impl Op {
             Self::SetLyrics {
                 old_lines,
                 new_lines,
+                lrc_text,
             } => {
                 crate::lyrics::validate_lyrics(new_lines)?;
+                // LRC 形态的 tick 必须与当前文档速度图换算一致：提案在
+                // 主线改速后未经 rebase 重算就施加 ⇒ 响亮拒绝，绝不静默
+                // 把歌词落到错误绝对时间（T-83）。
+                if let Some(text) = lrc_text {
+                    let resolved = crate::lyrics::parse_lrc(
+                        text,
+                        &doc.tempo(),
+                        doc.audio_config.sample_rate.hz(),
+                    )
+                    .map_err(|_| ModelError::OpStateMismatch { op: self.name() })?;
+                    self.reject_if(resolved != *new_lines)?;
+                }
                 self.reject_if(doc.lyrics != *old_lines)?;
                 Ok(())
             }
@@ -4491,9 +4510,13 @@ impl Op {
             Self::SetLyrics {
                 old_lines,
                 new_lines,
+                ..
             } => Self::SetLyrics {
                 old_lines: new_lines.clone(),
                 new_lines: old_lines.clone(),
+                // 逆操作的新值是旧时间轴（tick 形态）：不携带 LRC 原文，
+                // 否则撤销会被误当墙钟意图按当前速度重算。
+                lrc_text: None,
             },
             Self::SetTimeSignature {
                 old_time_signature,

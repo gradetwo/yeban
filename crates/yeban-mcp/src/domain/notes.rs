@@ -11884,6 +11884,9 @@ fn compile_inner_tracked(
                 Op::SetLyrics {
                     old_lines: project.lyrics.clone(),
                     new_lines: resolved,
+                    // LRC 原文随 op 走：提案合并时按合并速度图重算 tick，
+                    // 保持墙钟绝对时间（T-83）；lines 形态为 None。
+                    lrc_text: lrc_text.clone(),
                 }
             }
             NoteOp::SetTimeSignature {

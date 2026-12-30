@@ -2098,6 +2098,7 @@ pub fn wire_chord_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 yeban_model::Op::SetLyrics {
                     old_lines,
                     new_lines,
+                    lrc_text: None,
                 }
             });
             if let Some(op) = op_opt
@@ -2142,6 +2143,7 @@ pub fn wire_chord_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 Some(yeban_model::Op::SetLyrics {
                     old_lines,
                     new_lines,
+                    lrc_text: None,
                 })
             });
             if let Some(Some(op)) = op_opt
@@ -2166,6 +2168,7 @@ pub fn wire_chord_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 Some(yeban_model::Op::SetLyrics {
                     old_lines: project.lyrics.clone(),
                     new_lines: Vec::new(),
+                    lrc_text: None,
                 })
             });
             if let Some(Some(op)) = op_opt

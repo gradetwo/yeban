@@ -1408,7 +1408,7 @@ pub fn ops_items() -> Value {
                     },
                     "lrcText": {
                         "type": "string",
-                        "description": "LRC 文本形态：走模型既有 `parse_lrc`（按工程速度映射换算 tick），产物与 `lines` 形态一致。`[offset:毫秒]` 按整首文件全局生效（含文件后部声明）；带时间戳但无正文的行、增强 LRC 逐字时间戳 `<mm:ss.xx>` 与畸形时间戳均响亮拒绝（`lyricsParseFailed`），不静默丢弃。与 `lines` 恰好二选一",
+                        "description": "LRC 文本形态：走模型既有 `parse_lrc`（按工程速度映射换算 tick），产物与 `lines` 形态一致。`[offset:毫秒]` 按整首文件全局生效（含文件后部声明）；带时间戳但无正文的行、增强 LRC 逐字时间戳 `<mm:ss.xx>` 与畸形时间戳均响亮拒绝（`lyricsParseFailed`），不静默丢弃。提案（autoMerge:false）合并时按合并时速度图重算 tick 保持墙钟绝对时间，主线改速后重算会在合并回执以 `proposalLyricsRetimed` 警告披露；`lines` 形态则按 tick 冻结。与 `lines` 恰好二选一",
                     },
                 }),
                 true,

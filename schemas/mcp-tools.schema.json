@@ -18,6 +18,7 @@
         "dcOffsetDetected",
         "defaultProjectionWindowed",
         "deviceOnSilentTrack",
+        "deviceSlotDrift",
         "drumNotesUnmapped",
         "duplicatePointTicks",
         "effectParamShadowed",
@@ -71,6 +72,7 @@
         "proposalAlreadyApplied",
         "proposalHeadCommitMissing",
         "proposalInsertDeviceAppended",
+        "proposalLyricsRetimed",
         "proposalNotInUndoStack",
         "proposalRemoveTargetChanged",
         "renderRangeClampedToContentEnd",
@@ -6583,7 +6585,7 @@
                         "type": "array"
                       },
                       "lrcText": {
-                        "description": "LRC 文本形态：走模型既有 `parse_lrc`（按工程速度映射换算 tick），产物与 `lines` 形态一致。与 `lines` 恰好二选一",
+                        "description": "LRC 文本形态：走模型既有 `parse_lrc`（按工程速度映射换算 tick），产物与 `lines` 形态一致。提案合并时按合并时速度图重算 tick 保持墙钟绝对时间，主线改速后重算以 `proposalLyricsRetimed` 警告披露；`lines` 形态按 tick 冻结。与 `lines` 恰好二选一",
                         "type": "string"
                       }
                     },

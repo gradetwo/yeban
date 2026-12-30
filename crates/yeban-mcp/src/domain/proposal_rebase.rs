@@ -1741,6 +1741,75 @@ fn rebase_op(
                 new_key_signature,
             })
         }
+        Op::SetLyrics {
+            old_lines,
+            new_lines,
+            lrc_text,
+        } => {
+            // LRC 形态是墙钟意图：按合并时（sim 当前）速度图重算 tick，
+            // 保持歌词绝对时间；lines 形态是 tick 意图，原样落下（T-83）。
+            // 重算失败（极端速度下 tick 溢出/不升序）不静默冻结：原样
+            // 保留为冲突，模型层一致性校验会响亮拒绝合并。
+            let retimed = match &lrc_text {
+                Some(text) => match yeban_model::lyrics::parse_lrc(
+                    text,
+                    &sim.tempo(),
+                    sim.audio_config.sample_rate.hz(),
+                ) {
+                    Ok(lines) if yeban_model::lyrics::validate_lyrics(&lines).is_ok() => lines,
+                    _ => {
+                        return Rebased::Conflict(Op::SetLyrics {
+                            old_lines,
+                            new_lines,
+                            lrc_text,
+                        });
+                    }
+                },
+                None => new_lines.clone(),
+            };
+            let current = sim.lyrics.clone();
+            if current == retimed && current != old_lines {
+                // 主线已同值达成（含按新速度重算后的同值）。
+                let op = Op::SetLyrics {
+                    old_lines: current,
+                    new_lines: retimed,
+                    lrc_text,
+                };
+                warnings.push(already_applied_warning(&op, "歌词时间轴目标"));
+                return Rebased::Apply(op);
+            }
+            if current != old_lines && current != retimed {
+                // 主线把歌词改到第三值：真冲突，原样保留响亮拒绝。
+                return Rebased::Conflict(Op::SetLyrics {
+                    old_lines,
+                    new_lines,
+                    lrc_text,
+                });
+            }
+            if retimed != new_lines {
+                let ticks = |lines: &[yeban_model::lyrics::LyricLine]| {
+                    lines
+                        .iter()
+                        .take(16)
+                        .map(|line| line.start_tick)
+                        .collect::<Vec<_>>()
+                };
+                warnings.push(serde_json::json!({
+                    "code": "proposalLyricsRetimed",
+                    "op": "SetLyrics",
+                    "lineCount": retimed.len(),
+                    "proposalTicks": ticks(&new_lines),
+                    "appliedTicks": ticks(&retimed),
+                    "ticksTruncated": retimed.len() > 16,
+                    "hint": "提案的 lrcText 歌词按墙钟秒保持绝对时间：主线速度已变更，合并已按当前速度图重算歌词 tick（proposalTicks → appliedTicks），不是按提案时速度冻结落下；若本意是固定 tick 请改用 lines 形态重提",
+                }));
+            }
+            Rebased::Apply(Op::SetLyrics {
+                old_lines: current,
+                new_lines: retimed,
+                lrc_text,
+            })
+        }
         other => Rebased::Apply(other),
     }
 }
@@ -1855,6 +1924,11 @@ fn is_noop(op: &Op) -> bool {
             new_preset,
             ..
         } => old_preset == new_preset,
+        Op::SetLyrics {
+            old_lines,
+            new_lines,
+            ..
+        } => old_lines == new_lines,
         _ => false,
     }
 }
