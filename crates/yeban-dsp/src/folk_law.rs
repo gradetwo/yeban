@@ -818,7 +818,7 @@ impl FolkVoice {
             };
             let base_slow_tau = (law.release_ms * 0.0072).clamp(0.28, 3.0);
             let base_fast_tau = if is_guqin {
-                0.16_f32
+                0.26_f32
             } else {
                 (0.09 + 0.09 * ((law.release_ms - 80.0) / 360.0).clamp(0.0, 1.0)).clamp(0.08, 0.19)
             };
@@ -829,8 +829,8 @@ impl FolkVoice {
                 let fk = f0 * ratio;
                 self.pluck_ratio[m] = ratio;
                 self.pluck_beat_hz[m] = if is_guqin {
-                    // 古琴实测各泛音双极化慢拍频（0.45–1.65 Hz），让尾音产生真实呼吸式震荡消散
-                    0.42 + 0.18 * (k % 5.0) + 0.08 * k
+                    // 异步极慢微拍频（0.20–0.90 Hz），让余音如丝弦空气般轻盈流动而非周期抽动
+                    0.18 + 0.09 * (k % 5.0) + 0.04 * k
                 } else {
                     0.28 + 0.14 * k
                 };
@@ -884,9 +884,14 @@ impl FolkVoice {
                 let vel_f = libm::powf(vel.max(0.05), 1.02 + vel_exp * 0.8 * k);
                 let prompt_extra = 0.06 / (1.0 + libm::powf(fk / 2200.0, 1.8));
                 let scale = 0.58_f32;
-                self.pluck_amp_slow[m] = pluck_w * body_w * vel_s * scale * 0.62;
+                let (slow_gain, fast_gain) = if is_guqin {
+                    (0.82_f32, 0.26_f32)
+                } else {
+                    (0.62_f32, 0.52_f32)
+                };
+                self.pluck_amp_slow[m] = pluck_w * body_w * vel_s * scale * slow_gain;
                 self.pluck_amp_fast[m] =
-                    pluck_w * (body_w * 0.65 + prompt_extra) * vel_f * scale * 0.52;
+                    pluck_w * (body_w * 0.65 + prompt_extra) * vel_f * scale * fast_gain;
 
                 let tau_f = if is_guqin {
                     (base_fast_tau / (1.0 + 0.52 * (k - 1.0))).clamp(0.009, 0.24)
@@ -902,9 +907,9 @@ impl FolkVoice {
                     } else {
                         9.6
                     };
-                    let t60 = (base_t60 / (1.0 + 0.17 * libm::powf((k - 1.0).max(0.0), 1.02)))
-                        .clamp(0.75, 16.0);
-                    (t60 / 6.9078).clamp(0.08, 2.4)
+                    let t60 = (base_t60 / (1.0 + 0.13 * libm::powf((k - 1.0).max(0.0), 0.98)))
+                        .clamp(1.2, 16.0);
+                    (t60 / 6.9078).clamp(0.14, 2.8)
                 } else {
                     (base_slow_tau
                         / (1.0 + (0.16 + 0.07 * roll) * libm::powf((k - 1.0).max(0.0), 1.15)))
@@ -1444,11 +1449,11 @@ impl FolkVoice {
                     let (w1, w2) = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
                         // 30 个零污染单音拟合：基频稳健，随音区/阶数渐变出自然双极化拍频起伏
                         if m == 0 {
-                            (0.86_f32, 0.14_f32)
+                            (0.90_f32, 0.10_f32)
                         } else if m <= 4 {
-                            (0.68_f32, 0.32_f32)
+                            (0.84_f32, 0.16_f32)
                         } else {
-                            (0.62_f32, 0.38_f32)
+                            (0.76_f32, 0.24_f32)
                         }
                     } else {
                         (0.70_f32, 0.30_f32)
@@ -1595,7 +1600,11 @@ impl FolkVoice {
         self.room_lp[2] = flush_denormal(self.room_lp[2] * 0.70 + t2 * 0.30);
         self.room_lp[3] = flush_denormal(self.room_lp[3] * 0.76 + t3 * 0.24);
 
-        let fb = (self.room_lp[0] - self.room_lp[1] + self.room_lp[2] - self.room_lp[3]) * 0.215;
+        let is_guqin_room = self.law.kind == FolkKind::Plucked
+            && self.law.release_ms >= 350.0
+            && self.law.dimo_amount <= 0.12;
+        let room_fb = if is_guqin_room { 0.235 } else { 0.215 };
+        let fb = (self.room_lp[0] - self.room_lp[1] + self.room_lp[2] - self.room_lp[3]) * room_fb;
         self.room_ring[self.room_pos] = flush_denormal(mono + fb);
         self.room_pos = (self.room_pos + 1) & mask;
 
