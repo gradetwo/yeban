@@ -517,7 +517,11 @@ export component PianoRoll inherits Rectangle {
             background: Tokens.bg-panel-alt;
             clip: true;
 
-            for bar_i in root.bar-count : Rectangle {
+            // T-FIX-2020386：30min 全曲视图下 bar-px 仅 ~2px，仍按 bar-count 实例化
+            // 数百组「小节线+文本+拍线」会在每次横滚时重算/重绘整棵子树。
+            // 极端缩放下小节线与 8px 栅格线重叠且文字被裁成 1px，这里按密度整段剔除；
+            // 拍线/文字子项也改为条件计数，避免创建隐藏节点。
+            for bar_i in (root.bar-px < 8px ? 0 : root.bar-count) : Rectangle {
                 property <int> bar-label-stride: root.bar-px < 24px ? 4 : (root.bar-px < 44px ? 2 : 1);
                 property <int> bar-number: root.bar-start-index + bar_i + 1;
                 x: bar_i * root.bar-px - root.bar-phase;
@@ -535,7 +539,7 @@ export component PianoRoll inherits Rectangle {
                     height: parent.height;
                     background: Tokens.grid-bar;
                 }
-                UiMonoText {
+                if root.bar-px >= 12px : UiMonoText {
                     visible: Math.mod(bar_i, bar-label-stride) == 0;
                     x: 3px;
                     y: 0;
@@ -547,8 +551,8 @@ export component PianoRoll inherits Rectangle {
                     vertical-alignment: center;
                     overflow: elide;
                 }
-                for beat_i in root.beats-per-bar : Rectangle {
-                    visible: beat_i > 0 && root.bar-px >= 28px;
+                for beat_i in (root.bar-px >= 28px ? root.beats-per-bar : 0) : Rectangle {
+                    visible: beat_i > 0;
                     x: beat_i * root.beat-px;
                     y: 11px;
                     width: 1px;

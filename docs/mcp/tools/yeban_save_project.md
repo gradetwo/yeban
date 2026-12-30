@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-002` · 作用域：`app:save` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-将内存权威状态与 CAS 资产原子刷盘 stdio 活跃工程每进程独立; 新会话先 yeban_open_project
+将内存权威状态与 CAS 资产原子刷盘; 有未完成异步 render 时回执带 `pendingRenders` 与 `warnings[kind=pendingRenders]`：render 不随工程落盘，done 前结束会话将放弃任务且新会话无法恢复旧 renderId，须先等待或取消排队任务 stdio 活跃工程每进程独立; 新会话先 yeban_open_project
 
 ## 参数
 

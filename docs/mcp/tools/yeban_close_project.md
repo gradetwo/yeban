@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-003` · 作用域：`app:save` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-释放当前工程与 `.yeban.lock`；saveFirst:true（缺省）时先保存，saveFirst:false 时不保存并丢弃未保存编辑（回执会响亮警告）
+释放当前工程与 `.yeban.lock`；saveFirst:true（缺省）时先保存，saveFirst:false 时不保存并丢弃未保存编辑（回执会响亮警告）；回执恒带 `pendingRenders`：关闭不等待/取消/持久化未完成异步 render，有 pending 时另带 warnings，结束会话将放弃任务且新会话无法恢复旧 renderId
 
 ## 参数
 

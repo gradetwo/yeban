@@ -1552,7 +1552,15 @@ fn plan_sections(
     let mut details = Vec::new();
     for (index, (tick, events)) in groups.iter().enumerate() {
         let winner = events.last().expect("分组非空");
-        let next_tick = groups.get(index + 1).map_or(end_tick, |(next, _)| *next);
+        // ISS-MY9ZEBHA-066F0C: a final marker at/after the file end (e.g.
+        // the only marker, Late@1920 with notes ending at 1920) used to
+        // collapse to a zero-length section and vanish. Extend it by one
+        // 4/4 bar so the section survives, like a last section in a DAW.
+        let next_tick = match groups.get(index + 1) {
+            Some((next, _)) => *next,
+            None if end_tick <= *tick => tick.saturating_add(u64::from(ppq) * 4),
+            None => end_tick,
+        };
         let start = scale_ticks(*tick, ppq);
         let end = scale_ticks(next_tick, ppq);
         if events.len() > 1 {
@@ -6004,18 +6012,39 @@ pub mod metadata_adoption_tests {
         parsed.end_tick = 960;
         let plan =
             plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
-        assert_eq!(section_rows(&plan), vec![("A".to_owned(), 0, 960)]);
+        // ISS-MY9ZEBHA-066F0C: final marker at the file end extends by
+        // one 4/4 bar (960 + 4*960) instead of vanishing zero-length.
+        assert_eq!(
+            section_rows(&plan),
+            vec![("A".to_owned(), 0, 960), ("B".to_owned(), 960, 4800)]
+        );
         assert_eq!(
             plan.losses.aux_events[&MidiAuxEventKind::Marker],
             MidiLossCount {
                 read: 2,
-                dropped: 1,
+                dropped: 0,
             }
         );
-        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Marker];
-        assert!(
-            reason.contains("zero-length") && reason.contains("B"),
-            "零长度必须点名 tick 与名字: {reason}"
+
+        // The reported repro: the only marker is not at tick 0 and sits
+        // exactly at the content end; its section must still be created.
+        let mut parsed = two_notes(960);
+        parsed = recording(parsed, MidiAuxEventKind::Marker, 1);
+        parsed.markers = vec![marker(1920, Some("Late"))];
+        parsed.end_tick = 1920;
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
+        assert_eq!(
+            section_rows(&plan),
+            vec![("Late".to_owned(), 1920, 5760)],
+            "首 marker 非 tick0 且在曲尾时仍须生成 section"
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::Marker],
+            MidiLossCount {
+                read: 1,
+                dropped: 0,
+            }
         );
 
         let mut parsed = two_notes(960);

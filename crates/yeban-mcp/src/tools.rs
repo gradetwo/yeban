@@ -1145,7 +1145,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_open_project",
         category: ToolCategory::Edit,
         summary: concat!(
-            "校验排他锁并打开指定 `.yeban` 工程; `sample` 可打开内置样本的可写副本; `create:true` 时从零建一个可渲染的工程 (主总线在路由图里)",
+            "校验排他锁并打开指定 `.yeban` 工程; `sample` 可打开内置样本的可写副本; `create:true` 时从零建一个可渲染的工程 (主总线在路由图里); 回执恒带 `pendingRenders`：异步 render 是会话内状态不随工程持久化，重开不恢复上一会话未完成 render、旧 renderId 在新会话不可查，本会话 pending 任务逐条披露",
             " stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppAdmin,
@@ -1229,7 +1229,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_save_project",
         category: ToolCategory::Edit,
         summary: concat!(
-            "将内存权威状态与 CAS 资产原子刷盘",
+            "将内存权威状态与 CAS 资产原子刷盘; 有未完成异步 render 时回执带 `pendingRenders` 与 `warnings[kind=pendingRenders]`：render 不随工程落盘，done 前结束会话将放弃任务且新会话无法恢复旧 renderId，须先等待或取消排队任务",
             " stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppSave,
@@ -1258,7 +1258,9 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_close_project",
         category: ToolCategory::Edit,
         summary: "释放当前工程与 `.yeban.lock`；saveFirst:true（缺省）时先保存，\
-                  saveFirst:false 时不保存并丢弃未保存编辑（回执会响亮警告）",
+                  saveFirst:false 时不保存并丢弃未保存编辑（回执会响亮警告）；\
+                  回执恒带 `pendingRenders`：关闭不等待/取消/持久化未完成异步 render，\
+                  有 pending 时另带 warnings，结束会话将放弃任务且新会话无法恢复旧 renderId",
         scope: Scope::AppSave,
         side_effect: SideEffect::ProjectState,
         params: &[param("saveFirst", "boolean", false, "关闭前先保存").with_default(ParamDefault::Bool(true))],
