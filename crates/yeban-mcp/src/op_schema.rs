@@ -148,7 +148,9 @@ fn track_flag_op(
                 json!({
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "Batch target track IDs (mutually exclusive with `trackId`).",
+                    "minItems": 1,
+                    "maxItems": crate::domain::notes::MAX_BATCH_IDS,
+                    "description": "Batch target track IDs (mutually exclusive with `trackId`); over 1024 entries is loudly rejected, split into chunks.",
                 }),
             );
     }
@@ -1145,6 +1147,7 @@ pub fn ops_items() -> Value {
                         "type": ["array", "null"],
                         "items": {"type": "string"},
                         "minItems": 1,
+                        "maxItems": crate::domain::notes::MAX_BATCH_IDS,
                         "description": "可选目标音轨 id（26 字符 ULID）集合；省略或 null = 全部轨；空数组/重复/未知 id 响亮拒绝",
                     },
                 }),
@@ -1194,7 +1197,9 @@ pub fn ops_items() -> Value {
                     "placementIds": {
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "Batch placement IDs (mutually exclusive with `placementId`).",
+                        "minItems": 1,
+                        "maxItems": crate::domain::notes::MAX_BATCH_IDS,
+                        "description": "Batch placement IDs (mutually exclusive with `placementId`); over 1024 entries is loudly rejected, split into chunks.",
                     },
                     "fadeInTicks": {
                         "type": ["integer", "null"],
@@ -1245,7 +1250,9 @@ pub fn ops_items() -> Value {
                     "placementIds": {
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "Batch placement IDs (mutually exclusive with `placementId`).",
+                        "minItems": 1,
+                        "maxItems": crate::domain::notes::MAX_BATCH_IDS,
+                        "description": "Batch placement IDs (mutually exclusive with `placementId`); over 1024 entries is loudly rejected, split into chunks.",
                     },
                     "muted": { "type": "boolean" },
                 }),
@@ -1262,7 +1269,9 @@ pub fn ops_items() -> Value {
                     "placementIds": {
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "Batch placement IDs (mutually exclusive with `placementId`).",
+                        "minItems": 1,
+                        "maxItems": crate::domain::notes::MAX_BATCH_IDS,
+                        "description": "Batch placement IDs (mutually exclusive with `placementId`); over 1024 entries is loudly rejected, split into chunks.",
                     },
                     "solo": { "type": "boolean" },
                 }),
@@ -1803,8 +1812,9 @@ fn placement_field_schema(field: &str) -> Value {
         PLACEMENT_IDS_FIELD => json!({
             "type": "array",
             "minItems": 1,
+            "maxItems": crate::domain::notes::MAX_BATCH_IDS,
             "items": id("摆放身份（全工程唯一 ULID；与 `placementId` 互斥）"),
-            "description": "批量 move 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名）",
+            "description": "批量 move 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名；超过 1024 项响亮拒绝，请分批）",
         }),
         PLACEMENT_DELTA_TICK_FIELD => json!({
             "type": "integer",

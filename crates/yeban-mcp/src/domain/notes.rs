@@ -313,6 +313,12 @@ pub const PLACEMENT_MOVE_FIELDS: &[&str] = &[
 /// 批量 placement move 的身份列表（与 `placementId` 互斥）。
 pub const PLACEMENT_IDS_FIELD: &str = "placementIds";
 
+/// 多选批量 id 列表（`trackIds`/`placementIds`）上限
+/// （ISS-MY9ZCNQX-A87716）：无上限时数万条 id 的展开/校验/错误合并
+/// 是二次复杂度，单次调用可楔死 MCP 会话数分钟且无取消面。超限
+/// 响亮拒绝并提示分批；schema `maxItems` 与此同值。
+pub const MAX_BATCH_IDS: usize = 1024;
+
 /// 批量 placement move 的相对位移（tick，可为负；所有 `placementIds` 共用）。
 pub const PLACEMENT_DELTA_TICK_FIELD: &str = "deltaTick";
 
@@ -4337,12 +4343,18 @@ fn annotate_parse_failure(fault: &mut Fault, item: &Value, batch_key: Option<&'s
     if let Some(batch_key) = batch_key
         && let Fault::Domain { message, data, .. } = fault
         && let Some(Value::Object(map)) = data.as_mut()
-        && let Some(Value::Array(supported)) = map.get_mut("supportedFields")
-        && !supported.iter().any(|key| key.as_str() == Some(batch_key))
     {
-        supported.push(Value::from(batch_key));
-        if let Some(close) = message.rfind(']') {
-            message.insert_str(close, &format!(", \"{batch_key}\""));
+        // T-FIX-2020545 / ISS-MY9VVMPH-EF2034：轨开关 op 的支持集键名是
+        // `supportedFlagFields`，与 `supportedFields` 同样必须点名批量键。
+        for supported_key in ["supportedFields", "supportedFlagFields"] {
+            if let Some(Value::Array(supported)) = map.get_mut(supported_key)
+                && !supported.iter().any(|key| key.as_str() == Some(batch_key))
+            {
+                supported.push(Value::from(batch_key));
+                if let Some(close) = message.rfind(']') {
+                    message.insert_str(close, &format!(", \"{batch_key}\""));
+                }
+            }
         }
     }
     let Some(object) = item.as_object() else {
@@ -4400,6 +4412,12 @@ fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<ExpandedNoteOp
     if ids.is_empty() {
         return Err(Fault::invalid_param_msg(format!(
             "`ops[{index}].{batch_key}` must not be empty"
+        )));
+    }
+    if ids.len() > MAX_BATCH_IDS {
+        return Err(Fault::invalid_param_msg(format!(
+            "`ops[{index}].{batch_key}` has {} entries, over the batch limit of {MAX_BATCH_IDS}; split the selection into chunks of at most {MAX_BATCH_IDS} ids and retry (nothing was applied)",
+            ids.len()
         )));
     }
     let mut seen = BTreeSet::new();
@@ -6175,6 +6193,15 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             let track_ids = match object.get("trackIds") {
                 None | Some(Value::Null) => None,
                 Some(Value::Array(items)) => {
+                    if items.len() > MAX_BATCH_IDS {
+                        return Err(fault_json!(invalid_param,
+                            format!("`deleteRange.trackIds` 有 {} 项，超过批量上限 {MAX_BATCH_IDS}；请分批处理（本次未执行）", items.len()),
+                            "field": "trackIds",
+                            "reason": "batchTooLarge",
+                            "affectedIdCount": items.len(),
+                            "maxBatchIds": MAX_BATCH_IDS,
+                            "hint": "省略 trackIds 或传 null 表示全部轨；只处理部分轨时每批至多给 1024 条音轨 ULID"));
+                    }
                     if items.is_empty() {
                         return Err(fault_json!(invalid_param,
                             "`deleteRange.trackIds` 不得为空数组；要处理全部轨请省略 trackIds 或传 null",
@@ -14746,6 +14773,19 @@ fn resolve_batch_move(
                 "movedPlacementCount": 0_usize,
                 "stateChanged": false,));
     }
+    if items.len() > MAX_BATCH_IDS {
+        return Err(fault_json!(invalid_param, format!(
+                "批量 move 的 `placementIds` 有 {} 项，超过批量上限 {MAX_BATCH_IDS}；请分批移动（整批全部未移动）",
+                items.len()
+            ), "reason": "batchTooLarge",
+                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                "affectedIdCount": items.len(),
+                "maxBatchIds": MAX_BATCH_IDS,
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": "把选区拆成每批至多 1024 条 placementIds 分别调用"));
+    }
     let total = items.len();
     let mut seen: BTreeMap<EntityId, usize> = BTreeMap::new();
     let mut moves = Vec::with_capacity(total);
@@ -16758,5 +16798,135 @@ mod name_guard_tests {
         )
         .expect("compile leaf mute");
         assert_eq!(single_ops.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod batch_ids_limit_tests {
+    use super::{MAX_BATCH_IDS, parse_ops, resolve_batch_move};
+    use crate::domain::error::Fault;
+    use serde_json::json;
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    const VALID_ULID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
+    /// ISS-MY9ZCNQX-A87716：多选 id 列表超上限必须响亮拒绝（不再
+    /// 无界展开楔死会话）；恰在上限内仍可解析。
+    #[test]
+    fn batch_id_lists_over_limit_are_rejected_loudly() {
+        let over = vec![VALID_ULID; MAX_BATCH_IDS + 1];
+        for ops in [
+            json!([{ "kind": "setTrackMute", "trackIds": over, "value": true }]),
+            json!([{ "kind": "setTrackSolo", "trackIds": over, "value": true }]),
+            json!([{
+                "kind": "setClipPlacementFade",
+                "trackId": VALID_ULID,
+                "placementIds": over,
+                "fadeInTicks": 10
+            }]),
+            json!([{
+                "kind": "deleteRange",
+                "startTick": 0,
+                "endTick": 960,
+                "trackIds": over
+            }]),
+        ] {
+            let fault = parse_ops(&ops).expect_err("超上限批量 id 必须拒绝");
+            let text = format!("{fault:?}");
+            assert!(text.contains("1024"), "拒绝必须点名上限 1024: {text:.300}");
+        }
+        // 恰在上限内（重复 id 去重为一条）仍可解析。
+        let at_limit = vec![VALID_ULID; MAX_BATCH_IDS];
+        parse_ops(&json!([{ "kind": "setTrackMute", "trackIds": at_limit, "value": true }]))
+            .expect("上限内批量 id 必须可解析");
+        // 批量 placement move 同上限。
+        let object = json!({
+            "kind": "move",
+            "placementIds": vec![VALID_ULID; MAX_BATCH_IDS + 1],
+            "deltaTick": 480
+        });
+        let fault = resolve_batch_move(
+            &YebanProjectV1::default(),
+            object.as_object().expect("object"),
+            &EntityId::default(),
+            &EntityId::default(),
+            480,
+        )
+        .expect_err("批量 move 超上限必须拒绝");
+        assert!(
+            format!("{fault:?}").contains("batchTooLarge"),
+            "批量 move 拒绝必须点名 batchTooLarge: {fault:?}"
+        );
+    }
+
+    /// ISS-MY9VVMPH-EF2034：5 个多选 op 的 unknown-field 错误，
+    /// supportedFields 必须包含实际可用的复数字段。
+    #[test]
+    fn batch_unknown_field_supported_fields_include_batch_key() {
+        let cases = [
+            (
+                json!([{
+                    "kind": "setClipPlacementFade",
+                    "trackId": VALID_ULID,
+                    "placementIds": [VALID_ULID],
+                    "fadeInTicks": 10,
+                    "bogus": 1
+                }]),
+                "placementIds",
+            ),
+            (
+                json!([{
+                    "kind": "setClipPlacementMuted",
+                    "trackId": VALID_ULID,
+                    "placementIds": [VALID_ULID],
+                    "muted": true,
+                    "bogus": 1
+                }]),
+                "placementIds",
+            ),
+            (
+                json!([{
+                    "kind": "setClipPlacementSolo",
+                    "trackId": VALID_ULID,
+                    "placementIds": [VALID_ULID],
+                    "solo": true,
+                    "bogus": 1
+                }]),
+                "placementIds",
+            ),
+            (
+                json!([{ "kind": "setTrackMute", "trackIds": [VALID_ULID], "value": true, "bogus": 1 }]),
+                "trackIds",
+            ),
+            (
+                json!([{ "kind": "setTrackSolo", "trackIds": [VALID_ULID], "value": true, "bogus": 1 }]),
+                "trackIds",
+            ),
+        ];
+        for (ops, batch_key) in cases {
+            let fault = parse_ops(&ops).expect_err("bogus 字段必须拒绝");
+            let Fault::Domain { data, .. } = &fault else {
+                panic!("必须是领域失败: {fault:?}");
+            };
+            let supported = data
+                .as_ref()
+                .and_then(|data| {
+                    data.get("supportedFields")
+                        .or_else(|| data.get("supportedFlagFields"))
+                        .or_else(|| {
+                            data.get("errors")
+                                .and_then(|errors| errors.get(0))
+                                .and_then(|first| first.get("supportedFields"))
+                        })
+                })
+                .and_then(|fields| fields.as_array())
+                .unwrap_or_else(|| panic!("错误必须带 supportedFields: {fault:?}"));
+            assert!(
+                supported
+                    .iter()
+                    .any(|field| field.as_str() == Some(batch_key)),
+                "supportedFields 必须包含 {batch_key}: {supported:?}"
+            );
+        }
     }
 }
