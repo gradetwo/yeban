@@ -1329,6 +1329,63 @@ fn cc_gate_census_with_probe(
     census
 }
 
+/// 一条**播放区间为空**的区域（`offset` 越过样本末尾，或 `end` 在 `offset` 之前）：
+/// 样本文件读到了、区域也命中，但实际播放零帧（ISS-MYA2C0WK-658F61）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EmptySampleSpan {
+    /// 区域下标（文件里的顺序）。
+    pub region_index: usize,
+    /// `sample=` 的原始取值。
+    pub sample: String,
+    /// 声明的 `offset`（采样点）。
+    pub offset: u32,
+    /// 声明的 `end`（含端点；`None` ＝ 未声明，播到样本末尾）。
+    pub end: Option<u32>,
+    /// 样本帧数（未解码时为 `None`，此时只有 `end < offset` 可判定）。
+    pub sample_frames: Option<u64>,
+}
+
+impl EmptySampleSpan {
+    fn to_value(&self) -> serde_json::Value {
+        serde_json::json!({
+            "region": self.region_index,
+            "sample": self.sample,
+            "offset": self.offset,
+            "end": self.end,
+            "sampleFrames": self.sample_frames,
+        })
+    }
+}
+
+/// 区域的播放区间是否为空（装载报告的唯一判定）。
+/// `end=-1`（[`SampleEnd::Silent`]）与内建静音是**有意**静音，不算空区间缺陷。
+fn empty_sample_span(
+    region_index: usize,
+    region: &Region<'_>,
+    sample_frames: Option<u64>,
+) -> Option<EmptySampleSpan> {
+    if region.is_builtin_silence() || matches!(region.end, SampleEnd::Silent) {
+        return None;
+    }
+    let empty = match region.playback_span() {
+        None => true,
+        Some(span) => match sample_frames {
+            Some(frames) => span.end.unwrap_or(frames).min(frames) <= span.start,
+            None => false,
+        },
+    };
+    empty.then(|| EmptySampleSpan {
+        region_index,
+        sample: region.sample.as_ref().to_owned(),
+        offset: region.offset,
+        end: match region.end {
+            SampleEnd::Inclusive(end) => Some(end),
+            _ => None,
+        },
+        sample_frames,
+    })
+}
+
 /// 一次 SFZ 装载的**已解析**产物（`plan` 的产物；`apply` 把它放进会话 registry）。
 #[derive(Clone, Debug)]
 pub struct SfzLoad {
@@ -1356,6 +1413,9 @@ pub struct SfzLoad {
     pub silent_regions: usize,
     /// ⭐ 内建静音（`sample=*silence`）的**子集**（任务单 `#218`）。
     pub builtin_silent_regions: usize,
+    /// ⭐ 播放区间为空的区域（[`empty_sample_span`]；已解码者同时计入
+    /// [`Self::silent_regions`]，按需跳过解码者只在此登记并告警）。
+    pub empty_span_regions: Vec<EmptySampleSpan>,
     /// ⭐ P1 按需装载：本次渲染因判定为不会发声而跳过解码的区域数。
     pub skipped_regions: usize,
     /// 是否复用了已装载的同一份内容（内容寻址 ⇒ 同文本同一个 instrumentId）。
@@ -1599,6 +1659,28 @@ impl SfzLoad {
         }))
     }
 
+    /// ⭐ 播放区间为空（零帧）时的**非阻塞警告**（与 [`Self::samples_warning`] 同型）。
+    #[must_use]
+    pub fn empty_span_warning(&self) -> Option<serde_json::Value> {
+        if self.empty_span_regions.is_empty() {
+            return None;
+        }
+        Some(serde_json::json!({
+            "code": "sfzEmptySampleSpan",
+            "severity": "warning",
+            "blocking": false,
+            "count": self.empty_span_regions.len(),
+            "regions": self.empty_span_regions.iter().take(5).map(EmptySampleSpan::to_value).collect::<Vec<_>>(),
+            "hint": format!(
+                "该乐器有 {} 个区域的播放区间为空（offset 越过样本末尾，或 end 在 offset 之前）\
+                 ：样本读到了、区域也命中，但实际播放零帧，渲染出来是静音。\
+                 按 regions 里的 offset/end/sampleFrames 修正 SFZ 后重新装载。\
+                 ⛔ 这不是装载失败：解析与注册已成功，本警告不阻断任何操作。",
+                self.empty_span_regions.len(),
+            ),
+        }))
+    }
+
     /// 解析器逐条降级 / 钳位告警的 JSON 形态（`sfzParserWarning`）。
     #[must_use]
     pub fn parser_warnings_value(&self) -> Vec<serde_json::Value> {
@@ -1628,6 +1710,9 @@ impl SfzLoad {
             warnings.push(warning);
         }
         if let Some(warning) = self.cc_gate_warning() {
+            warnings.push(warning);
+        }
+        if let Some(warning) = self.empty_span_warning() {
             warnings.push(warning);
         }
         warnings
@@ -1674,6 +1759,7 @@ impl SfzLoad {
             "regions": self.regions.len(),
             "silentRegionCount": self.silent_regions,
             "builtinSilentRegionCount": self.builtin_silent_regions,
+            "emptySpanRegionCount": self.empty_span_regions.len(),
             "regionDetails": self.regions.iter().map(RegionSummary::to_value).collect::<Vec<_>>(),
             "includeIssues": self.include_issues_value(),
             "includeIssueCount": self.include_issues.len(),
@@ -1717,6 +1803,7 @@ impl SfzLoad {
             "regions": self.regions.len(),
             "silentRegionCount": self.silent_regions,
             "builtinSilentRegionCount": self.builtin_silent_regions,
+            "emptySpanRegionCount": self.empty_span_regions.len(),
             "regionDetails": self.regions.iter().map(RegionSummary::to_value).collect::<Vec<_>>(),
             "includeIssues": self.include_issues_value(),
             "includeIssueCount": self.include_issues.len(),
@@ -2620,6 +2707,7 @@ fn load_with_resolved(
         regions,
         silent_regions,
         builtin_silent_regions,
+        empty_span_regions,
         skipped_regions,
         sample_sources,
         sample_failures,
@@ -2679,6 +2767,7 @@ fn load_with_resolved(
         let mut rejected_sample_failures: Vec<String> = Vec::new();
         let mut silent_regions = 0usize;
         let mut builtin_silent_regions = 0usize;
+        let mut empty_span_regions: Vec<EmptySampleSpan> = Vec::new();
         let mut skipped_regions = 0usize;
         let mut budget_silent_regions = 0usize;
         for (index, region) in instrument.regions().iter().enumerate() {
@@ -2686,6 +2775,9 @@ fn load_with_resolved(
             if let Some(filter) = wanted
                 && !filter.wants(region)
             {
+                if let Some(empty) = empty_sample_span(index, region, None) {
+                    empty_span_regions.push(empty);
+                }
                 summary.sample_file_state = "skippedDemandLoad".to_owned();
                 skipped_regions += 1;
                 if !summary.builtin_silence {
@@ -2743,7 +2835,13 @@ fn load_with_resolved(
                                         raw_path.clone(),
                                         SampleDisposition::Loaded,
                                     );
-                                    false
+                                    match empty_sample_span(index, region, Some(reading.frames)) {
+                                        Some(empty) => {
+                                            empty_span_regions.push(empty);
+                                            true
+                                        }
+                                        None => false,
+                                    }
                                 }
                                 Err(reason) => {
                                     if classify_sample_failure(&reason).is_some() {
@@ -2790,6 +2888,7 @@ fn load_with_resolved(
             regions,
             silent_regions,
             builtin_silent_regions,
+            empty_span_regions,
             skipped_regions,
             sample_sources,
             sample_failures,
@@ -2821,6 +2920,7 @@ fn load_with_resolved(
             regions,
             silent_regions,
             builtin_silent_regions,
+            empty_span_regions,
             skipped_regions,
             reused,
             sample_hz,
@@ -3414,6 +3514,8 @@ pub struct SfzWavArtifact {
     pub notes_using_builtin_silence: u64,
     /// 用**文件样本**发声的音符数。
     pub notes_using_file_sample: u64,
+    /// 命中区域播放区间为空（零帧）的音符数（ISS-MYA2C0WK-658F61）。
+    pub notes_using_empty_span: u64,
     /// 回退到**内存正弦**的音符数。
     pub notes_using_sine_fallback: u64,
     /// 真的读到的样本文件来源（升序去重）。
@@ -3516,6 +3618,7 @@ impl SfzWavArtifact {
             "sampleTruncation": self.sample_truncation.to_value(self.limits),
             "sampleFramesLoaded": self.sample_frames_loaded,
             "notesUsingFileSample": self.notes_using_file_sample,
+            "notesUsingEmptySpan": self.notes_using_empty_span,
             "notesUsingBuiltinSilence": self.notes_using_builtin_silence,
             "notesUsingSineFallback": self.notes_using_sine_fallback,
             "notesScheduled": self.notes_scheduled,
@@ -3569,6 +3672,7 @@ impl SfzWavArtifact {
             "sampleTruncation": self.sample_truncation.to_value(self.limits),
             "sampleFramesLoaded": self.sample_frames_loaded,
             "notesUsingFileSample": self.notes_using_file_sample,
+            "notesUsingEmptySpan": self.notes_using_empty_span,
             "notesUsingBuiltinSilence": self.notes_using_builtin_silence,
             "notesUsingSineFallback": self.notes_using_sine_fallback,
             "dither": "TPDF (ARCH-FMT-001)",
@@ -3607,12 +3711,19 @@ impl SfzWavArtifact {
             && self.notes_using_sine_fallback == 0
         {
             let all_builtin_silence = self.notes_using_builtin_silence == self.notes_scheduled;
+            let all_empty_span = self.notes_using_empty_span == self.notes_scheduled;
             let silent_reason = if all_builtin_silence {
                 "allNotesBuiltinSilence"
+            } else if all_empty_span {
+                "allNotesEmptySampleSpan"
             } else {
                 "allNotesSilent"
             };
-            let hint = if all_builtin_silence {
+            let hint = if all_empty_span {
+                "全部排程音符命中的区域播放区间都为空（offset 越过样本末尾，或 end 在 \
+                 offset 之前）：样本读到了但播放零帧，输出是合法的全静音 WAV（peak 0.0）。\
+                 要出声请按装载报告的 sfzEmptySampleSpan 警告修正 offset/end 后重新装载。"
+            } else if all_builtin_silence {
                 "全部排程音符都落在 sample=*silence 区域上：输出是合法的全静音 WAV（peak 0.0）。\
                  要出声请改用带文件样本的区域，或把音符移到有样本的音高上。"
             } else if self.notes_unmatched == self.notes_scheduled {
@@ -3630,6 +3741,7 @@ impl SfzWavArtifact {
                         "notesScheduled": self.notes_scheduled,
                         "notesInWindow": self.notes_in_window,
                         "notesUsingBuiltinSilence": self.notes_using_builtin_silence,
+                        "notesUsingEmptySpan": self.notes_using_empty_span,
                         "notesUnmatched": self.notes_unmatched,
                         "notesSilenced": self.notes_silenced,
                         "noteFilter": self.request.note,
@@ -3638,24 +3750,35 @@ impl SfzWavArtifact {
                 );
             }
         }
-        if !self.preview_unapplied_opcodes.is_empty()
-            && let Some(obj) = data.as_object_mut()
-        {
-            let warning = serde_json::json!({
+        let mut warnings: Vec<serde_json::Value> = Vec::new();
+        if self.notes_using_empty_span > 0 {
+            warnings.push(serde_json::json!({
+                "code": "sfzEmptySampleSpan",
+                "severity": "warning",
+                "blocking": false,
+                "count": self.notes_using_empty_span,
+                "hint": format!(
+                    "{} 个排程音符命中的区域播放区间为空（offset 越过样本末尾，或 end 在 \
+                     offset 之前），播放零帧、未计入 notesUsingFileSample。\
+                     按装载报告的 sfzEmptySampleSpan 警告修正 offset/end 后重新装载。",
+                    self.notes_using_empty_span,
+                ),
+            }));
+        }
+        if !self.preview_unapplied_opcodes.is_empty() {
+            warnings.push(serde_json::json!({
                 "code": "sfzPreviewUnappliedOpcodes",
                 "opcodes": self.preview_unapplied_opcodes,
                 "message": format!(
                     "Standalone SFZ preview did not apply these opcodes on matched regions (full project render applies them): {}",
                     self.preview_unapplied_opcodes.join(", ")
                 ),
-            });
-            if let Some(arr) = obj
-                .entry("warnings".to_string())
-                .or_insert_with(|| serde_json::json!([]))
-                .as_array_mut()
-            {
-                arr.push(warning);
-            }
+            }));
+        }
+        if !warnings.is_empty()
+            && let Some(obj) = data.as_object_mut()
+        {
+            obj.insert("warnings".to_string(), serde_json::Value::Array(warnings));
         }
         data
     }
@@ -3877,6 +4000,8 @@ pub struct SfzRenderOutcome {
     pub notes_using_builtin_silence: u64,
     /// 用**文件样本**发声的音符数。
     pub notes_using_file_sample: u64,
+    /// 命中区域播放区间为空（零帧）的音符数（ISS-MYA2C0WK-658F61）。
+    pub notes_using_empty_span: u64,
     /// 回退到**内存正弦**的音符数（何时非 0 见
     pub notes_using_sine_fallback: u64,
     /// 本次渲染**真的读到**的样本文件来源（升序去重）。
@@ -3978,6 +4103,7 @@ pub fn render(
     let mut notes_looping = 0u64;
     let mut notes_using_builtin_silence = 0u64;
     let mut notes_using_file_sample = 0u64;
+    let mut notes_using_empty_span = 0u64;
     let mut notes_using_sine_fallback = 0u64;
     let mut notes_with_amplitude = 0u64;
     let mut notes_with_tune_cc = 0u64;
@@ -4094,6 +4220,9 @@ pub fn render(
             NoteSampleKind::FileSample => {
                 notes_using_file_sample = notes_using_file_sample.saturating_add(1);
             }
+            NoteSampleKind::EmptySpan => {
+                notes_using_empty_span = notes_using_empty_span.saturating_add(1);
+            }
             NoteSampleKind::SineFallback => {
                 notes_using_sine_fallback = notes_using_sine_fallback.saturating_add(1);
             }
@@ -4182,6 +4311,7 @@ pub fn render(
         notes_looping,
         notes_using_builtin_silence,
         notes_using_file_sample,
+        notes_using_empty_span,
         notes_using_sine_fallback,
         sample_sources: {
             let mut sources: Vec<String> = cache
@@ -4233,6 +4363,8 @@ pub(super) enum NoteSampleKind {
     BuiltinSilence,
     /// 真的读到了文件样本并用它发声。
     FileSample,
+    /// 读到了文件样本，但播放区间为空 ⇒ 零帧（ISS-MYA2C0WK-658F61）。
+    EmptySpan,
     /// 读不到文件 ⇒ 回退到内存正弦（如实记账）。
     SineFallback,
 }
@@ -4471,6 +4603,7 @@ pub(super) fn note_wave_at_with_cuts(
     let mut looping = false;
     let mut amplitude_unresolved = 0usize;
     let mut saw_file_sample = false;
+    let mut saw_empty_span = false;
     let mut saw_sine_fallback = false;
     let mut saw_silence = false;
 
@@ -4538,7 +4671,20 @@ pub(super) fn note_wave_at_with_cuts(
             saw_silence = true;
             (span, NoteSampleKind::BuiltinSilence)
         } else if let Some(reading) = &file_sample {
-            saw_file_sample = true;
+            // 空区间（offset 越界 / end<offset）播放零帧：不得记作文件样本发声；
+            // end=-1 是有意静音，归内建静音口径。
+            let (span_from, span_to) = sample_span_bounds(
+                region,
+                usize::try_from(reading.frames).unwrap_or(usize::MAX),
+                rand,
+            );
+            if matches!(region.end, SampleEnd::Silent) {
+                saw_silence = true;
+            } else if span_from >= span_to {
+                saw_empty_span = true;
+            } else {
+                saw_file_sample = true;
+            }
             let file_rate = region
                 .playback_rate(note.pitch, RenderRates::new(reading.sample_hz, engine_hz))
                 * tune_ratio;
@@ -4729,6 +4875,8 @@ pub(super) fn note_wave_at_with_cuts(
         NoteSampleKind::FileSample
     } else if saw_sine_fallback {
         NoteSampleKind::SineFallback
+    } else if saw_empty_span {
+        NoteSampleKind::EmptySpan
     } else {
         debug_assert!(saw_silence);
         NoteSampleKind::BuiltinSilence
@@ -5522,5 +5670,146 @@ mod keyswitch_reachability_tests {
             wants(&[(60, 100), (62, 100), (64, 100)]),
             vec![true, false, false, true]
         );
+    }
+}
+
+#[cfg(test)]
+mod empty_sample_span_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const SAMPLE_FRAMES: u32 = 100;
+
+    fn fixture(tag: &str, region_opcodes: &str) -> (PathBuf, PathBuf) {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-sfz-empty-span-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        // Mono 16-bit PCM WAV, SAMPLE_FRAMES frames at half scale.
+        let data_len = SAMPLE_FRAMES * 2;
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&44_100u32.to_le_bytes());
+        wav.extend_from_slice(&88_200u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        for _ in 0..SAMPLE_FRAMES {
+            wav.extend_from_slice(&16_384i16.to_le_bytes());
+        }
+        std::fs::write(dir.join("tone.wav"), wav).expect("写样本");
+        let root = dir.join("test.sfz");
+        std::fs::write(
+            &root,
+            format!(
+                "<region> sample=tone.wav lokey=0 hikey=127 pitch_keycenter=60 {region_opcodes}\n"
+            ),
+        )
+        .expect("写 SFZ");
+        (dir, root)
+    }
+
+    fn load_data(tag: &str, opcodes: &str) -> serde_json::Value {
+        let (dir, root) = fixture(tag, opcodes);
+        let loaded = load(
+            &root,
+            44_100.0,
+            1,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect("装载应成功（带警告，而非拒绝）");
+        let data = loaded.response_data();
+        let _ = std::fs::remove_dir_all(&dir);
+        data
+    }
+
+    fn assert_empty_span_disclosed(data: &serde_json::Value) {
+        assert_eq!(data["silentRegionCount"], 1, "{data}");
+        assert_eq!(data["emptySpanRegionCount"], 1, "{data}");
+        let warnings = data["warnings"].to_string();
+        assert!(warnings.contains("sfzEmptySampleSpan"), "{warnings}");
+    }
+
+    #[test]
+    fn offset_beyond_sample_length_load_warns_and_counts_silent() {
+        assert_empty_span_disclosed(&load_data("beyond", "offset=999999999"));
+    }
+
+    #[test]
+    fn offset_at_sample_length_load_warns_and_counts_silent() {
+        assert_empty_span_disclosed(&load_data("at-eof", &format!("offset={SAMPLE_FRAMES}")));
+    }
+
+    #[test]
+    fn end_before_offset_load_warns_and_counts_silent() {
+        assert_empty_span_disclosed(&load_data("end-before", "offset=80 end=50"));
+    }
+
+    #[test]
+    fn valid_offset_and_end_stay_audible_without_empty_span_warning() {
+        let data = load_data("valid", "offset=10 end=90");
+        assert_eq!(data["silentRegionCount"], 0, "{data}");
+        assert!(
+            !data["warnings"].to_string().contains("sfzEmptySampleSpan"),
+            "{data}"
+        );
+    }
+
+    #[test]
+    fn no_offset_stays_audible_without_empty_span_warning() {
+        let data = load_data("plain", "");
+        assert_eq!(data["silentRegionCount"], 0, "{data}");
+        assert!(
+            !data["warnings"].to_string().contains("sfzEmptySampleSpan"),
+            "{data}"
+        );
+    }
+
+    #[test]
+    fn render_of_empty_span_does_not_claim_file_sample_usage() {
+        let (dir, root) = fixture("render", "offset=999999999");
+        let text = std::fs::read_to_string(&root).expect("读 SFZ");
+        let instrument = parse(&text).expect("解析 SFZ");
+        let notes = [SfzNote {
+            start_frame: 0,
+            frames: 4_410,
+            pitch: 60,
+            velocity: 100,
+            gain_l: 1.0,
+            gain_r: 1.0,
+        }];
+        let outcome = render(
+            &instrument,
+            &notes,
+            440.0,
+            4_410,
+            44_100,
+            Some(&root),
+            &BTreeMap::new(),
+            SampleLimits::default(),
+        )
+        .expect("渲染应成功但如实记账");
+        assert_eq!(outcome.peak, 0.0, "空区间只能产出静音");
+        assert_eq!(
+            outcome.notes_using_file_sample, 0,
+            "空区间不得声称用了文件样本发声"
+        );
+        assert_eq!(outcome.notes_using_empty_span, 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
