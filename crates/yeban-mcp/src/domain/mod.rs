@@ -3372,6 +3372,30 @@ fn proposal_conflict_fault(
     )
 }
 
+/// slot 寻址目标已消失/身份未知的合并冲突（ISS-MYA9E3OO-1DBE37）：
+/// 响亮拒绝，绝不把提案编辑落到现在占据该 slot 的另一台设备。
+fn proposal_slot_conflict_fault(proposal_id: EntityId, base_moved: bool, detail: &Value) -> Fault {
+    let reason = detail
+        .get("code")
+        .and_then(Value::as_str)
+        .unwrap_or("proposalSlotTargetGone")
+        .to_owned();
+    fault_json!(
+        conflict,
+        "提案 slot 寻址的原设备已不在当前设备链上（或身份未知），拒绝静默改指合并".to_owned(),
+        "proposalId": proposal_id.to_canonical_string(),
+        "baseCommitMoved": base_moved,
+        "reason": reason,
+        "slotConflict": detail.clone(),
+        "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案并按当前设备链重新提案（setParam 优先用 deviceId 稳定寻址）；或先撤销造成设备链变化的主线编辑后重试合并",
+        "nextStep": {
+            "tool": "yeban_list_proposals",
+            "arguments": {},
+            "action": "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并按当前设备链重新提案，不要原样重试 merge",
+        },
+    )
+}
+
 /// 合并的**差异预览**本体（克隆体上跑 `Op::apply`，⛔ 不碰真实状态）。
 fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanProjectV1>, Fault> {
     if snapshot.status == ProposalStatus::Merged {
@@ -3379,7 +3403,15 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     }
     let current = domain.active_project().ok_or_else(no_active_project)?;
     let base_moved = proposal_base_moved(domain, snapshot);
-    let (ops, _) = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
+    let outcome = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
+    if let Some(detail) = &outcome.conflict {
+        return Err(proposal_slot_conflict_fault(
+            snapshot.id,
+            base_moved,
+            detail,
+        ));
+    }
+    let ops = outcome.ops;
     if ops.is_empty() {
         return Ok(None);
     }
@@ -9212,8 +9244,11 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("proposal".to_owned(), summary);
     if let Some(current_project) = domain.active_project().cloned() {
         let base_moved = proposal_base_moved(domain, record);
-        let (ops, mut proposal_ws) =
-            proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
+        let outcome = proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
+        let (ops, mut proposal_ws) = (outcome.ops, outcome.warnings);
+        if let Some(detail) = outcome.conflict {
+            proposal_ws.push(detail);
+        }
         if let Some(warning) = mainline_warning {
             proposal_ws.push(warning);
         }
@@ -9374,11 +9409,13 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             let base_commit_moved = proposal_base_moved(domain, record);
             // 与 merge 同口径：先三方 rebase 再探针，正交/已达成不算冲突。
             let conflict = current_project.as_ref().is_some_and(|project| {
-                let (ops, _) =
-                    proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
+                let outcome = proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
+                if outcome.conflict.is_some() {
+                    return true;
+                }
                 let mut probe = project.clone();
                 Op::Batch {
-                    ops,
+                    ops: outcome.ops,
                     description: "conflict check".to_owned(),
                 }
                 .apply(&mut probe)
@@ -13081,10 +13118,13 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
         .map(|record| {
             let base_moved = proposal_base_moved(domain, record);
             let conflict = current_project.is_some_and(|project| {
-                let (ops, _) = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+                let outcome = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+                if outcome.conflict.is_some() {
+                    return true;
+                }
                 let mut probe = project.clone();
                 Op::Batch {
-                    ops,
+                    ops: outcome.ops,
                     description: "conflict check".to_owned(),
                 }
                 .apply(&mut probe)
@@ -14215,6 +14255,10 @@ pub(crate) fn apply_propose(
         created_at: now_ms,
         resolved_at: None,
         resolution: None,
+        base_device_chains: domain
+            .active_project()
+            .map(proposal::capture_device_chains)
+            .unwrap_or_default(),
     };
     let wire_projection = if include_ops {
         record.detail()
@@ -16425,6 +16469,10 @@ fn commit_fast_proposal(
         created_at: now_ms,
         resolved_at: None,
         resolution: None,
+        base_device_chains: domain
+            .active_project()
+            .map(proposal::capture_device_chains)
+            .unwrap_or_default(),
     };
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
@@ -16810,8 +16858,15 @@ fn apply_merge(
     let base_moved = proposal_base_moved(domain, snapshot);
     let (ops, mut merge_warnings, structural_fast) = {
         let current_project = domain.active_project().ok_or_else(no_active_project)?;
-        let (ops, mut merge_warnings) =
-            proposal_rebase::rebase_merge_ops(current_project, snapshot, base_moved);
+        let outcome = proposal_rebase::rebase_merge_ops(current_project, snapshot, base_moved);
+        if let Some(detail) = &outcome.conflict {
+            return Err(proposal_slot_conflict_fault(
+                proposal_id,
+                base_moved,
+                detail,
+            ));
+        }
+        let (ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
         let structural_fast = ops_precheckable_without_clone(&ops);
         if domain.graph().commit(&snapshot.head_commit).is_err() {
             merge_warnings.push(serde_json::json!({
@@ -17565,6 +17620,7 @@ fn execute_gesture(
                     created_at: now_ms,
                     resolved_at: Some(now_ms),
                     resolution: Some(message),
+                    base_device_chains: BTreeMap::new(),
                 },
             );
             domain.restore_active_branch();
@@ -17891,8 +17947,10 @@ mod tests {
             created_at: 0,
             resolved_at: None,
             resolution: None,
+            base_device_chains: BTreeMap::new(),
         };
-        let (ops, rebase_warnings) = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
+        let outcome = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
+        let (ops, rebase_warnings) = (outcome.ops, outcome.warnings);
         match &ops[0] {
             Op::InsertDevice { slot_index, .. } => {
                 assert_eq!(*slot_index, base.tracks[&lead_id].devices.len());

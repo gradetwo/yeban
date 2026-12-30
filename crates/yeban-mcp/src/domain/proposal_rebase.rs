@@ -10,13 +10,17 @@
 //! 删除类 op 按实体 id 刷新撤销快照为现值并披露目标已变更；目标已被
 //! 主线删除的视为已达成并丢弃该 op（披露）。`RemoveAutomationLane` /
 //! `RemoveAutomationPoint` 例外：主线新点/改值后删除会销毁新内容，
-//! 维持真冲突，只处理「已被删除」的已达成情形。
+//! 维持真冲突，只处理「已被删除」的已达成情形。slot 寻址 op
+//! （`SetParam` DeviceParam / 自动化泳道与点 / `MoveDevice` /
+//! `SetDeviceParams`）按提案创建时捕获的设备链身份改指回原设备并
+//! 披露；原设备已被主线移除或身份未知时记真冲突，绝不静默落到
+//! 现在占据该 slot 的另一台设备（ISS-MYA9E3OO-1DBE37）。
 
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use yeban_model::{ClipContent, EntityId, MidiNote, Op, YebanProjectV1};
+use yeban_model::{AutomationTarget, ClipContent, EntityId, MidiNote, Op, YebanProjectV1};
 
 use super::proposal::Proposal;
 
@@ -85,20 +89,31 @@ struct NotePair {
     conflict: bool,
 }
 
+/// 一次 rebase 的结果：施加的 op、披露警告，以及 slot 寻址目标
+/// 已消失/身份未知时的真冲突详情（`Some` 时调用方不得施加 ops）。
+pub(super) struct RebaseOutcome {
+    pub ops: Vec<Op>,
+    pub warnings: Vec<Value>,
+    pub conflict: Option<Value>,
+}
+
 /// 把提案 op 重放到**当前**主线基线（`base_moved` 时）。
-/// 返回（施加的 op 列表, 披露警告）。
 pub(super) fn rebase_merge_ops(
     current: &YebanProjectV1,
     snapshot: &Proposal,
     base_moved: bool,
-) -> (Vec<Op>, Vec<Value>) {
+) -> RebaseOutcome {
     let raw: Vec<Op> = snapshot
         .ops
         .iter()
         .map(|stamped| stamped.op.clone())
         .collect();
     if !base_moved {
-        return (raw, Vec::new());
+        return RebaseOutcome {
+            ops: raw,
+            warnings: Vec::new(),
+            conflict: None,
+        };
     }
     // invertClip 的 Delete+Add 对预扫描（顶层相邻展开）。
     let mut pairs: BTreeMap<(EntityId, EntityId), NotePair> = BTreeMap::new();
@@ -127,8 +142,119 @@ pub(super) fn rebase_merge_ops(
     }
     let mut sim = current.clone();
     let mut warnings = Vec::new();
-    let ops = rebase_list(&mut sim, raw, &mut pairs, &mut warnings);
-    (ops, warnings)
+    // 作者时设备链：随提案 op 顺序推进，slot 寻址按身份解析回原设备。
+    let mut chains = snapshot.base_device_chains.clone();
+    let mut conflict = None;
+    let ops = rebase_list(
+        &mut sim,
+        raw,
+        &mut pairs,
+        &mut warnings,
+        &mut chains,
+        &mut conflict,
+    );
+    RebaseOutcome {
+        ops,
+        warnings,
+        conflict,
+    }
+}
+
+/// 记录首个 slot 真冲突（后续同类冲突不再重复点名）。
+fn note_slot_conflict(conflict: &mut Option<Value>, detail: Value) {
+    if conflict.is_none() {
+        *conflict = Some(detail);
+    }
+}
+
+/// 把作者时 slot 解析为当前模拟文档里原设备所在的 slot。
+/// 设备已不在链上、或作者时身份未知（旧存档提案）时记真冲突并原样
+/// 返回旧 slot——调用方据 `conflict` 响亮拒绝合并，绝不静默改指到
+/// 现在占据该 slot 的另一台设备（ISS-MYA9E3OO-1DBE37）。
+fn resolve_slot(
+    sim: &YebanProjectV1,
+    chains: &BTreeMap<EntityId, Vec<EntityId>>,
+    warnings: &mut Vec<Value>,
+    conflict: &mut Option<Value>,
+    op_name: &str,
+    track_id: EntityId,
+    slot: usize,
+) -> usize {
+    let Some(device_id) = chains.get(&track_id).and_then(|chain| chain.get(slot)) else {
+        note_slot_conflict(
+            conflict,
+            serde_json::json!({
+                "code": "proposalSlotIdentityUnknown",
+                "op": op_name,
+                "trackId": track_id.to_canonical_string(),
+                "proposalSlot": slot,
+                "hint": "提案创建时的设备链身份未知（旧存档恢复的提案），主线已移动时无法证明该 slot 仍指向原设备：拒绝合并，请拒绝该提案后按当前设备链重新提案（setParam 优先用 deviceId 稳定寻址）",
+            }),
+        );
+        return slot;
+    };
+    let device_id = *device_id;
+    let found = sim.tracks.get(&track_id).and_then(|track| {
+        track
+            .devices
+            .iter()
+            .position(|device| device.id == device_id)
+    });
+    match found {
+        Some(applied) => {
+            if applied != slot {
+                warnings.push(serde_json::json!({
+                    "code": "proposalSlotRetargeted",
+                    "op": op_name,
+                    "trackId": track_id.to_canonical_string(),
+                    "deviceId": device_id.to_canonical_string(),
+                    "proposalSlot": slot,
+                    "appliedSlot": applied,
+                    "hint": "提案创建后主线插入/移动了设备：该 slot 寻址已按设备身份改指回原设备当前所在的 slot，不是按旧下标落到另一台设备上",
+                }));
+            }
+            applied
+        }
+        None => {
+            note_slot_conflict(
+                conflict,
+                serde_json::json!({
+                    "code": "proposalSlotTargetGone",
+                    "op": op_name,
+                    "trackId": track_id.to_canonical_string(),
+                    "deviceId": device_id.to_canonical_string(),
+                    "proposalSlot": slot,
+                    "hint": "提案 slot 寻址的原设备已被主线移除：拒绝把编辑落到现在占据该 slot 的另一台设备上，请拒绝该提案后按当前设备链重新提案",
+                }),
+            );
+            slot
+        }
+    }
+}
+
+/// `DeviceParam` 目标的 slot 按身份改指；其余目标原样返回。
+fn resolve_target(
+    sim: &YebanProjectV1,
+    chains: &BTreeMap<EntityId, Vec<EntityId>>,
+    warnings: &mut Vec<Value>,
+    conflict: &mut Option<Value>,
+    op_name: &str,
+    target: AutomationTarget,
+) -> AutomationTarget {
+    match target {
+        AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        } => AutomationTarget::DeviceParam {
+            track_id,
+            slot_index: resolve_slot(
+                sim, chains, warnings, conflict, op_name, track_id, slot_index,
+            ),
+            param_index,
+        },
+        other => other,
+    }
 }
 
 /// 顺序 rebase 一列 op：每条对模拟文档判定并施加，后续 op 看到前序结果。
@@ -138,6 +264,8 @@ fn rebase_list(
     raw: Vec<Op>,
     pairs: &mut BTreeMap<(EntityId, EntityId), NotePair>,
     warnings: &mut Vec<Value>,
+    chains: &mut BTreeMap<EntityId, Vec<EntityId>>,
+    conflict: &mut Option<Value>,
 ) -> Vec<Op> {
     let mut out = Vec::with_capacity(raw.len());
     let mut simulating = true;
@@ -146,13 +274,13 @@ fn rebase_list(
             out.push(op);
             continue;
         }
-        match rebase_op(sim, op, pairs, warnings) {
+        match rebase_op(sim, op, pairs, warnings, chains, conflict) {
             Rebased::Drop => {}
             // 已达成改写成的 no-op（旧值 == 新值）直接丢弃：留在合并
             // 提交里会让 undo/redo 游标推导误判（cursorProjectMismatch）。
             Rebased::Apply(rebased) if is_noop(&rebased) => {}
             Rebased::Apply(rebased) | Rebased::Conflict(rebased) => {
-                if rebased.apply(sim).is_err() {
+                if rebased.apply(sim).is_err() || conflict.is_some() {
                     simulating = false;
                 }
                 out.push(rebased);
@@ -197,12 +325,47 @@ fn merge_note(current: &MidiNote, previous: &MidiNote, added: &MidiNote) -> Opti
     })
 }
 
+/// 既有泳道随原设备迁移：文档里的泳道仍键在作者时 slot（主线插入/
+/// 移动不挪泳道键），合并把合并后的泳道搬到原设备当前 slot 并删旧键，
+/// 避免泳道继续驱动现在占据旧 slot 的另一台设备。目标键已有别的
+/// 泳道时不覆盖，维持真冲突。
+fn relocate_lane(
+    authored: AutomationTarget,
+    resolved: AutomationTarget,
+    current_authored: yeban_model::AutomationLane,
+    merged: yeban_model::AutomationLane,
+) -> Rebased {
+    if authored == resolved {
+        return Rebased::Apply(Op::SetAutomationLane {
+            target: resolved,
+            old_lane: Some(current_authored),
+            new_lane: merged,
+        });
+    }
+    Rebased::Apply(Op::Batch {
+        ops: vec![
+            Op::RemoveAutomationLane {
+                target: authored,
+                previous_lane: current_authored,
+            },
+            Op::SetAutomationLane {
+                target: resolved,
+                old_lane: None,
+                new_lane: merged,
+            },
+        ],
+        description: "relocate automation lane to authored device".to_owned(),
+    })
+}
+
 #[allow(clippy::too_many_lines)]
 fn rebase_op(
     sim: &mut YebanProjectV1,
     op: Op,
     pairs: &mut BTreeMap<(EntityId, EntityId), NotePair>,
     warnings: &mut Vec<Value>,
+    chains: &mut BTreeMap<EntityId, Vec<EntityId>>,
+    conflict: &mut Option<Value>,
 ) -> Rebased {
     match op {
         Op::Batch { ops, description } => {
@@ -210,7 +373,7 @@ fn rebase_op(
             // 还会把重组后的 Batch 施加一次，故先快照、判定后还原，
             // 由外层统一推进，避免重复施加。
             let snapshot = sim.clone();
-            let inner = rebase_list(sim, ops, pairs, warnings);
+            let inner = rebase_list(sim, ops, pairs, warnings, chains, conflict);
             *sim = snapshot;
             if inner.is_empty() {
                 Rebased::Drop
@@ -330,18 +493,32 @@ fn rebase_op(
             }
         }
         Op::SetAutomationLane {
-            target,
+            target: authored,
             old_lane,
-            new_lane,
+            mut new_lane,
         } => {
-            let current = sim.automation_lane(&target).cloned();
-            match (old_lane, current) {
-                (None, None) => Rebased::Apply(Op::SetAutomationLane {
+            let target = resolve_target(
+                sim,
+                chains,
+                warnings,
+                conflict,
+                "SetAutomationLane",
+                authored,
+            );
+            new_lane.target = target;
+            let current_authored = sim.automation_lane(&authored).cloned();
+            let current_resolved = if target == authored {
+                current_authored.clone()
+            } else {
+                sim.automation_lane(&target).cloned()
+            };
+            match (old_lane, current_authored, current_resolved) {
+                (None, _, None) => Rebased::Apply(Op::SetAutomationLane {
                     target,
                     old_lane: None,
                     new_lane,
                 }),
-                (None, Some(current)) if current == new_lane => {
+                (None, _, Some(current)) if current == new_lane => {
                     let op = Op::SetAutomationLane {
                         target,
                         old_lane: Some(current.clone()),
@@ -350,7 +527,9 @@ fn rebase_op(
                     warnings.push(already_applied_warning(&op, "自动化泳道目标"));
                     Rebased::Apply(op)
                 }
-                (Some(old), Some(current)) => {
+                (Some(old), Some(current), resolved_lane)
+                    if target == authored || resolved_lane.is_none() =>
+                {
                     let merged = (|| {
                         Some(yeban_model::AutomationLane {
                             target,
@@ -370,27 +549,37 @@ fn rebase_op(
                     })();
                     match merged {
                         Some(merged) => {
-                            let op = Op::SetAutomationLane {
-                                target,
-                                old_lane: Some(current.clone()),
-                                new_lane: merged.clone(),
-                            };
-                            if merged == current && new_lane != old {
-                                warnings.push(already_applied_warning(&op, "自动化泳道目标"));
+                            if target == authored && merged == current && new_lane != old {
+                                warnings.push(already_applied_warning(
+                                    &Op::SetAutomationLane {
+                                        target,
+                                        old_lane: Some(current.clone()),
+                                        new_lane: merged.clone(),
+                                    },
+                                    "自动化泳道目标",
+                                ));
                             }
-                            Rebased::Apply(op)
+                            relocate_lane(authored, target, current, merged)
                         }
                         None => Rebased::Conflict(Op::SetAutomationLane {
-                            target,
+                            target: authored,
                             old_lane: Some(old),
-                            new_lane,
+                            new_lane: {
+                                let mut lane = new_lane;
+                                lane.target = authored;
+                                lane
+                            },
                         }),
                     }
                 }
-                (old_lane, _) => Rebased::Conflict(Op::SetAutomationLane {
-                    target,
+                (old_lane, _, _) => Rebased::Conflict(Op::SetAutomationLane {
+                    target: authored,
                     old_lane,
-                    new_lane,
+                    new_lane: {
+                        let mut lane = new_lane;
+                        lane.target = authored;
+                        lane
+                    },
                 }),
             }
         }
@@ -517,23 +706,37 @@ fn rebase_op(
             }
         }
         Op::SetAutomationPoint {
-            target,
+            target: authored,
             point_id,
             old_point,
             new_point,
         } => {
-            let current = sim
-                .automation_lane(&target)
+            let target = resolve_target(
+                sim,
+                chains,
+                warnings,
+                conflict,
+                "SetAutomationPoint",
+                authored,
+            );
+            let lane_authored = sim.automation_lane(&authored).cloned();
+            let lane_resolved = if target == authored {
+                lane_authored.clone()
+            } else {
+                sim.automation_lane(&target).cloned()
+            };
+            let current = lane_authored
+                .as_ref()
                 .and_then(|lane| lane.points.get(&point_id))
                 .cloned();
             match (old_point, current) {
-                (None, None) => Rebased::Apply(Op::SetAutomationPoint {
+                (None, None) if lane_authored.is_none() => Rebased::Apply(Op::SetAutomationPoint {
                     target,
                     point_id,
                     old_point: None,
                     new_point,
                 }),
-                (None, Some(current)) if current == new_point => {
+                (None, Some(current)) if current == new_point && target == authored => {
                     let op = Op::SetAutomationPoint {
                         target,
                         point_id,
@@ -543,36 +746,37 @@ fn rebase_op(
                     warnings.push(already_applied_warning(&op, "自动化点目标"));
                     Rebased::Apply(op)
                 }
-                (Some(old), Some(current)) => {
-                    let merged = (|| {
-                        Some(yeban_model::AutomationPoint {
-                            id: point_id,
-                            tick: three_way(&current.tick, &old.tick, &new_point.tick)?,
-                            value: three_way(&current.value, &old.value, &new_point.value)?,
-                            curve: three_way(&current.curve, &old.curve, &new_point.curve)?,
-                        })
-                    })();
-                    match merged {
-                        Some(merged) => Rebased::Apply(Op::SetAutomationPoint {
-                            target,
+                (old_point, current) => {
+                    let merged_point = match (&old_point, &current) {
+                        (Some(old), Some(current)) => (|| {
+                            Some(yeban_model::AutomationPoint {
+                                id: point_id,
+                                tick: three_way(&current.tick, &old.tick, &new_point.tick)?,
+                                value: three_way(&current.value, &old.value, &new_point.value)?,
+                                curve: three_way(&current.curve, &old.curve, &new_point.curve)?,
+                            })
+                        })(),
+                        (None, None) => Some(new_point),
+                        (None, Some(current)) if *current == new_point => Some(new_point),
+                        _ => None,
+                    };
+                    match (merged_point, lane_authored) {
+                        (Some(merged_point), Some(mut lane))
+                            if target == authored || lane_resolved.is_none() =>
+                        {
+                            let current_lane = lane.clone();
+                            lane.target = target;
+                            lane.points.insert(point_id, merged_point);
+                            relocate_lane(authored, target, current_lane, lane)
+                        }
+                        _ => Rebased::Conflict(Op::SetAutomationPoint {
+                            target: authored,
                             point_id,
-                            old_point: Some(current),
-                            new_point: merged,
-                        }),
-                        None => Rebased::Conflict(Op::SetAutomationPoint {
-                            target,
-                            point_id,
-                            old_point: Some(old),
+                            old_point,
                             new_point,
                         }),
                     }
                 }
-                (old_point, _) => Rebased::Conflict(Op::SetAutomationPoint {
-                    target,
-                    point_id,
-                    old_point,
-                    new_point,
-                }),
             }
         }
         // ---- 删除类：按 id 刷新快照 / 已删则已达成 ----
@@ -584,54 +788,60 @@ fn rebase_op(
             previous_routing_edges,
             previous_child_track_ids,
             previous_cues,
-        } => match sim.tracks.get(&track_id).cloned() {
-            None => {
-                warnings.push(already_applied_warning(
-                    &Op::RemoveTrack {
-                        track_id,
-                        previous_track: previous_track.clone(),
-                        previous_index,
-                        previous_routing_node,
-                        previous_routing_edges: previous_routing_edges.clone(),
-                        previous_child_track_ids: previous_child_track_ids.clone(),
-                        previous_cues: previous_cues.clone(),
-                    },
-                    "删除音轨目标",
-                ));
-                Rebased::Drop
-            }
-            Some(current) => {
-                let index = sim
-                    .display_track_ids()
-                    .iter()
-                    .position(|id| *id == track_id);
-                let (routing_node, routing_edges) = sim.routing_removal_snapshot(&track_id);
-                let child_ids = sim.child_track_ids(&track_id);
-                let cues = sim.placement_cues_on_track(&track_id);
-                let op = Op::RemoveTrack {
-                    track_id,
-                    previous_track: current.clone(),
-                    previous_index: index,
-                    previous_routing_node: routing_node,
-                    previous_routing_edges: routing_edges.clone(),
-                    previous_child_track_ids: child_ids.clone(),
-                    previous_cues: cues.clone(),
-                };
-                if current != previous_track
-                    || routing_edges != previous_routing_edges
-                    || child_ids != previous_child_track_ids
-                    || cues != previous_cues
-                {
-                    warnings.push(remove_target_changed_warning(&op, "音轨"));
+        } => {
+            chains.remove(&track_id);
+            match sim.tracks.get(&track_id).cloned() {
+                None => {
+                    warnings.push(already_applied_warning(
+                        &Op::RemoveTrack {
+                            track_id,
+                            previous_track: previous_track.clone(),
+                            previous_index,
+                            previous_routing_node,
+                            previous_routing_edges: previous_routing_edges.clone(),
+                            previous_child_track_ids: previous_child_track_ids.clone(),
+                            previous_cues: previous_cues.clone(),
+                        },
+                        "删除音轨目标",
+                    ));
+                    Rebased::Drop
                 }
-                Rebased::Apply(op)
+                Some(current) => {
+                    let index = sim
+                        .display_track_ids()
+                        .iter()
+                        .position(|id| *id == track_id);
+                    let (routing_node, routing_edges) = sim.routing_removal_snapshot(&track_id);
+                    let child_ids = sim.child_track_ids(&track_id);
+                    let cues = sim.placement_cues_on_track(&track_id);
+                    let op = Op::RemoveTrack {
+                        track_id,
+                        previous_track: current.clone(),
+                        previous_index: index,
+                        previous_routing_node: routing_node,
+                        previous_routing_edges: routing_edges.clone(),
+                        previous_child_track_ids: child_ids.clone(),
+                        previous_cues: cues.clone(),
+                    };
+                    if current != previous_track
+                        || routing_edges != previous_routing_edges
+                        || child_ids != previous_child_track_ids
+                        || cues != previous_cues
+                    {
+                        warnings.push(remove_target_changed_warning(&op, "音轨"));
+                    }
+                    Rebased::Apply(op)
+                }
             }
-        },
+        }
         Op::RemoveDevice {
             track_id,
             slot_index,
             previous_device,
         } => {
+            if let Some(chain) = chains.get_mut(&track_id) {
+                chain.retain(|id| *id != previous_device.id);
+            }
             let found = sim.tracks.get(&track_id).and_then(|track| {
                 track
                     .devices
@@ -875,9 +1085,25 @@ fn rebase_op(
         },
         // 删除泳道/点：主线新内容后删除维持真冲突，仅已删算已达成。
         Op::RemoveAutomationLane {
-            target,
-            previous_lane,
+            target: authored,
+            mut previous_lane,
         } => {
+            // 删除认作者时泳道键（主线插入/移动不挪泳道键）；同提案前序
+            // op 已迁移泳道时改认迁移后的键。
+            let resolved = resolve_target(
+                sim,
+                chains,
+                warnings,
+                conflict,
+                "RemoveAutomationLane",
+                authored,
+            );
+            let target = if sim.automation_lane(&authored).is_some() {
+                authored
+            } else {
+                resolved
+            };
+            previous_lane.target = target;
             if sim.automation_lane(&target).is_none() {
                 warnings.push(already_applied_warning(
                     &Op::RemoveAutomationLane {
@@ -895,10 +1121,23 @@ fn rebase_op(
             }
         }
         Op::RemoveAutomationPoint {
-            target,
+            target: authored,
             point_id,
             previous_point,
         } => {
+            let resolved = resolve_target(
+                sim,
+                chains,
+                warnings,
+                conflict,
+                "RemoveAutomationPoint",
+                authored,
+            );
+            let target = if sim.automation_lane(&authored).is_some() {
+                authored
+            } else {
+                resolved
+            };
             let exists = sim
                 .automation_lane(&target)
                 .is_some_and(|lane| lane.points.contains_key(&point_id));
@@ -1023,6 +1262,12 @@ fn rebase_op(
             slot_index,
             device,
         } => {
+            // 作者链按提案原 slot 推进（合并施加可能追加链尾，两者分开记）。
+            let chain = chains.entry(track_id).or_default();
+            if !chain.contains(&device.id) {
+                let at = slot_index.min(chain.len());
+                chain.insert(at, device.id);
+            }
             let track = sim.tracks.get(&track_id);
             let existing = track.and_then(|track| {
                 track
@@ -1819,6 +2064,129 @@ fn rebase_op(
                 lrc_text,
             })
         }
+        // ---- slot 寻址：按作者时设备身份改指（ISS-MYA9E3OO-1DBE37） ----
+        Op::SetParam {
+            target,
+            mut old_val,
+            new_val,
+        } => {
+            let target = resolve_target(sim, chains, warnings, conflict, "SetParam", target);
+            if let AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            } = target
+            {
+                let current = sim
+                    .tracks
+                    .get(&track_id)
+                    .and_then(|track| track.devices.get(slot_index))
+                    .and_then(|device| device.params.get(param_index))
+                    .map(|param| param.value);
+                if let Some(current) = current
+                    && achieved(&current, &mut old_val, &new_val)
+                {
+                    warnings.push(already_applied_warning(
+                        &Op::SetParam {
+                            target,
+                            old_val,
+                            new_val,
+                        },
+                        "设备参数目标",
+                    ));
+                }
+            }
+            Rebased::Apply(Op::SetParam {
+                target,
+                old_val,
+                new_val,
+            })
+        }
+        Op::MoveDevice {
+            track_id,
+            from_slot,
+            to_slot,
+        } => {
+            let applied_from = resolve_slot(
+                sim,
+                chains,
+                warnings,
+                conflict,
+                "MoveDevice",
+                track_id,
+                from_slot,
+            );
+            if let Some(chain) = chains.get_mut(&track_id)
+                && from_slot < chain.len()
+                && to_slot < chain.len()
+            {
+                let moved = chain.remove(from_slot);
+                chain.insert(to_slot, moved);
+            }
+            Rebased::Apply(Op::MoveDevice {
+                track_id,
+                from_slot: applied_from,
+                to_slot,
+            })
+        }
+        Op::SetDeviceParams {
+            track_id,
+            slot_index,
+            device_id,
+            old_params,
+            new_params,
+        } => {
+            let found = sim.tracks.get(&track_id).and_then(|track| {
+                track
+                    .devices
+                    .iter()
+                    .position(|device| device.id == device_id)
+            });
+            let applied_slot = match found {
+                Some(applied) => {
+                    if applied != slot_index {
+                        warnings.push(serde_json::json!({
+                            "code": "proposalSlotRetargeted",
+                            "op": "SetDeviceParams",
+                            "trackId": track_id.to_canonical_string(),
+                            "deviceId": device_id.to_canonical_string(),
+                            "proposalSlot": slot_index,
+                            "appliedSlot": applied,
+                            "hint": "提案创建后主线插入/移动了设备：该 slot 寻址已按设备身份改指回原设备当前所在的 slot，不是按旧下标落到另一台设备上",
+                        }));
+                    }
+                    applied
+                }
+                None => {
+                    note_slot_conflict(
+                        conflict,
+                        serde_json::json!({
+                            "code": "proposalSlotTargetGone",
+                            "op": "SetDeviceParams",
+                            "trackId": track_id.to_canonical_string(),
+                            "deviceId": device_id.to_canonical_string(),
+                            "proposalSlot": slot_index,
+                            "hint": "提案 slot 寻址的原设备已被主线移除：拒绝把编辑落到现在占据该 slot 的另一台设备上，请拒绝该提案后按当前设备链重新提案",
+                        }),
+                    );
+                    slot_index
+                }
+            };
+            Rebased::Apply(Op::SetDeviceParams {
+                track_id,
+                slot_index: applied_slot,
+                device_id,
+                old_params,
+                new_params,
+            })
+        }
+        Op::AddTrack { track, index } => {
+            chains.insert(
+                track.id,
+                track.devices.iter().map(|device| device.id).collect(),
+            );
+            Rebased::Apply(Op::AddTrack { track, index })
+        }
         other => Rebased::Apply(other),
     }
 }
@@ -1938,6 +2306,9 @@ pub(crate) fn is_noop(op: &Op) -> bool {
             new_lines,
             ..
         } => old_lines == new_lines,
+        Op::SetParam {
+            old_val, new_val, ..
+        } => old_val == new_val,
         _ => false,
     }
 }
