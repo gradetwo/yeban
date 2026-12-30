@@ -2325,7 +2325,7 @@ pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 17] = [
     ),
     (
         "guqin_silk",
-        "F2P0AA7_v-l6dUKbCe_kFICJL0SChRCBCMTpVcUHCkCDBFgTSDaGFSSDbkByexcdnYtSAO1w",
+        "F2P0AA7_v-l6dUKbCe_kFICJL0SChRCBCMdpVcUHCkCDBFgTSDXYFSSDZ2AArEDd2pbklz6V",
     ),
     (
         "pipa_lute",
