@@ -392,7 +392,6 @@ docs/ledger/mcp-tools-expansion-notes.md extension_tools.rs:118
 docs/ledger/mcp-tools-expansion-notes.md extension_tools.rs:36
 
 # docs/ledger/mixer-horizontal-scroll-notes.md
-docs/ledger/mixer-horizontal-scroll-notes.md crates/yeban-app/ui/app.slint:5524
 
 # docs/ledger/model-automation-notes.md
 docs/ledger/model-automation-notes.md crates/yeban-app/tests/live_ui_mcp.rs:2050
