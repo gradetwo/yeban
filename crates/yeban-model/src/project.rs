@@ -2136,7 +2136,15 @@ pub struct RoutingEdge {
 impl RoutingEdge {
     /// 校验边的数值有限性。
     pub fn validate(&self) -> Result<(), ModelError> {
-        if self.kind == RoutingKind::Sidechain && self.source_node == self.destination_node {
+        let same_lane_or_node = matches!(
+            (self.source_lane, self.dest_lane),
+            (Some(s), Some(d)) if s == d
+        ) || self.source_lane.is_none()
+            || self.dest_lane.is_none();
+        if self.kind == RoutingKind::Sidechain
+            && self.source_node == self.destination_node
+            && same_lane_or_node
+        {
             return Err(ModelError::SidechainSelfLoop {
                 edge: self.id,
                 node: self.source_node,

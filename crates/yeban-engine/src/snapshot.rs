@@ -1802,7 +1802,7 @@ impl EngineSnapshot {
         let sample_rate_f32 = self.sample_rate as f32;
         for track_id in dirty_tracks {
             let track = next.tracks.get(&track_id)?;
-            let audible = !track.mute;
+            let audible = !next.track_effective_mute(track_id);
             let (schedule, dropped) = project_single_track_schedule(
                 next,
                 track,
@@ -2445,7 +2445,7 @@ fn project_schedules(
         // Keep unmuted tracks' scheduled notes at their fader level so switching
         // monitor solo mode (SIP <-> PFL <-> AFL) at runtime works without rebuild.
         // SIP gating is enforced per-block in `rt::render` via `is_track_audible`.
-        let audible = !track.mute;
+        let audible = !project.track_effective_mute(*id);
         let _ = audible_map.get(id);
         let (schedule, track_dropped) = project_single_track_schedule(
             project,
@@ -3753,5 +3753,57 @@ mod sustain_pedal_tests {
         damp_pedal_retriggers(&mut overlapping, &[false, false]);
         assert_eq!(overlapping[0].end_sample(), 4000);
         assert_eq!(overlapping[1].end_sample(), 2000);
+    }
+
+    #[test]
+    fn folder_muted_midi_track_has_zero_schedule_gain() {
+        let mut project = yeban_model::samples::default_project();
+        let folder_id = EntityId::new();
+        let child_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let mut notes = BTreeMap::new();
+        let note = yeban_model::MidiNote::new(EntityId::new(), 0, 60, 960);
+        notes.insert(note.id, note);
+        project.clip_pool.insert(
+            clip_id,
+            yeban_model::ClipPoolEntry {
+                id: clip_id,
+                name: "Folder Child".to_owned(),
+                content: yeban_model::ClipContent::Midi { notes },
+            },
+        );
+        project.tracks.insert(
+            folder_id,
+            yeban_model::TrackV3 {
+                id: folder_id,
+                name: "Folder".to_owned(),
+                kind: TrackKind::AuxReturn,
+                mute: true,
+                ..yeban_model::TrackV3::default()
+            },
+        );
+        let mut child = yeban_model::TrackV3 {
+            id: child_id,
+            name: "Child".to_owned(),
+            kind: TrackKind::Midi,
+            folder_id: Some(folder_id),
+            ..yeban_model::TrackV3::default()
+        };
+        let p = yeban_model::ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 960,
+            ..yeban_model::ClipPlacement::default()
+        };
+        child.clips.insert(p.id, p);
+        project.tracks.insert(child_id, child);
+
+        let snapshot = EngineSnapshot::from_project(&project, 1).expect("snapshot");
+        let schedule = snapshot.schedules().get(&child_id).expect("child schedule");
+        assert!(
+            schedule.notes().iter().all(|n| n.gain() == 0.0),
+            "folder-muted MIDI track must have zero scheduled note gain"
+        );
     }
 }

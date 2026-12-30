@@ -667,6 +667,7 @@ impl CommitGraph {
                 },
             );
             graph.active_branch = Some(registered);
+            graph.saved_undone = None;
         });
         Ok((branch_name, id))
     }
@@ -1404,6 +1405,32 @@ mod snapshot_payload_tests {
                     .with_ops(vec![StampedOp::new(OpOrigin::UserUi, 1, op)]),
             )
             .expect("append");
+        assert_eq!(graph.saved_undone, None);
+    }
+
+    #[test]
+    fn fork_anonymous_clears_stale_saved_undone() {
+        let project = YebanProjectV1::default();
+        let mut graph = CommitGraph::new();
+        let root_id = EntityId::new();
+        graph
+            .genesis(CommitDraft::new(root_id, "main", "tester", "root"))
+            .expect("genesis");
+        graph.saved_undone = Some(3);
+
+        let op = Op::SetTempo {
+            old_bpm: project.bpm,
+            new_bpm: 128.0,
+        };
+        let next_id = EntityId::new();
+        graph
+            .fork_anonymous(
+                &root_id,
+                CommitDraft::new(next_id, "main", "tester", "anon edit")
+                    .with_ops(vec![StampedOp::new(OpOrigin::UserUi, 1, op)]),
+                &[],
+            )
+            .expect("fork_anonymous");
         assert_eq!(graph.saved_undone, None);
     }
 }

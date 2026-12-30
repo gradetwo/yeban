@@ -1205,7 +1205,9 @@ export component PianoRoll inherits Rectangle {
             }
         }
         double-clicked => {
-            root.double-clicked(self.mouse-x, self.mouse-y);
+            if (self.mouse-y < root.velocity-lane-top) {
+                root.double-clicked(self.mouse-x, self.mouse-y);
+            }
         }
     }
 

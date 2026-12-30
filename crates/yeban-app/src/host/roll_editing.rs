@@ -1931,7 +1931,10 @@ pub(super) fn install_roll_click(
                         && hit.is_none()
                         && let Some(port) = port.as_ref()
                     {
-                        commit_roll_auto_draw(&ui, port, x, y, width, scroll);
+                        let lane_top = ui.get_roll_velocity_lane_top();
+                        if !(lane_top > 0.0 && y >= lane_top) {
+                            commit_roll_auto_draw(&ui, port, x, y, width, scroll);
+                        }
                     }
                 }
                 crate::input::ToolClick::DrawNote => {

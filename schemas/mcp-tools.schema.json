@@ -1404,6 +1404,11 @@
       "required": [
         "status"
       ],
+      "not": {
+        "required": [
+          "replayed"
+        ]
+      },
       "properties": {
         "status": {
           "type": "string",

@@ -347,7 +347,7 @@ default = ["in-process-mcp", "midi-input", "midi-output"]
 # T-FIX-2005101 implements the default-on follow-up in ADR-0006 D5.
 # Physical MIDI input is available through --midi-in and Settings.
 # The optional dependency can still be omitted with --no-default-features.
-midi-input = ["dep:yeban-midi-io", "yeban-midi-io/midi-input"]
+midi-input = ["dep:yeban-midi-io", "yeban-midi-io/midi-input", "yeban-mcp?/midi-input"]
 
 # Physical MIDI output is available through Settings (T-FIX-2012328).
 # The optional dependency can still be omitted with --no-default-features.

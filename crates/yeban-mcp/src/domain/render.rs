@@ -6270,6 +6270,7 @@ fn build_pre_lossy_master_render(
     let sidechain_lane_edges_evaluated = plan.lane_key_evaluated_edge_ids().len();
     let sidechain_edges_declared_without_key_input =
         sidechain_edges_in_routing_graph - plan.key_evaluated_edge_ids().len();
+    let solo_audible = yeban_render::resolve_project_solo_audibility(project);
     for &node in &nodes {
         if node == project.master_bus_track_id {
             continue;
@@ -6283,7 +6284,11 @@ fn build_pre_lossy_master_render(
         };
         let mut stage = OutputStage::new();
         if !is_source {
-            let bus_gain = if project.track_is_audible(track.id) {
+            let is_audible = solo_audible
+                .get(&track.id)
+                .copied()
+                .unwrap_or_else(|| project.track_is_audible(track.id));
+            let bus_gain = if is_audible {
                 db_to_linear(track.volume_db)
             } else {
                 0.0
@@ -10285,5 +10290,104 @@ mod pitch_bandlimit_render_tests {
         let post = LoudnessTarget::measure(sr as u32, 1, &attenuated, Some(lufs));
         assert_eq!(post.verdict, VERDICT_FAIL);
         assert!(post.delta_lu.expect("delta") < -5.0);
+    }
+
+    #[test]
+    fn offline_render_soloed_source_passes_through_unsoloed_aux_bus() {
+        let mut project = yeban_model::samples::default_project();
+        let src_id = EntityId::new();
+        let bus_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let mut notes = BTreeMap::new();
+        let note = yeban_model::MidiNote::new(EntityId::new(), 0, 60, 1_920);
+        notes.insert(note.id, note);
+        project.clip_pool.insert(
+            clip_id,
+            yeban_model::ClipPoolEntry {
+                id: clip_id,
+                name: "Solo Lead".to_owned(),
+                content: yeban_model::ClipContent::Midi { notes },
+            },
+        );
+        let mut src = TrackV3 {
+            id: src_id,
+            name: "Lead".to_owned(),
+            kind: TrackKind::Midi,
+            solo: true,
+            devices: vec![yeban_model::DeviceDefinition {
+                id: EntityId::new(),
+                name: "Synth".to_owned(),
+                kind: yeban_model::DeviceKind::InternalInstrument,
+                bypassed: false,
+                params: Vec::new(),
+                latency_samples: 0,
+                plugin: None,
+                ir_asset: None,
+            }],
+            ..TrackV3::default()
+        };
+        let placement = yeban_model::ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 1_920,
+            ..yeban_model::ClipPlacement::default()
+        };
+        src.clips.insert(placement.id, placement);
+        let bus = TrackV3 {
+            id: bus_id,
+            name: "Bus".to_owned(),
+            kind: TrackKind::AuxReturn,
+            ..TrackV3::default()
+        };
+        let master_id = project.master_bus_track_id;
+        project.tracks.insert(src_id, src);
+        project.tracks.insert(bus_id, bus);
+        for node in [src_id, bus_id, master_id] {
+            if !project.routing_graph.nodes.contains(&node) {
+                project.routing_graph.nodes.push(node);
+            }
+        }
+        project.routing_graph.sort_nodes();
+        let edge1 = EntityId::new();
+        project.routing_graph.edges.insert(
+            edge1,
+            RoutingEdge {
+                id: edge1,
+                source_node: src_id,
+                destination_node: bus_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: Some(0.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        let edge2 = EntityId::new();
+        project.routing_graph.edges.insert(
+            edge2,
+            RoutingEdge {
+                id: edge2,
+                source_node: bus_id,
+                destination_node: master_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: Some(0.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        let assets: BTreeMap<AssetHash, Vec<u8>> = BTreeMap::new();
+        let artifact = build(
+            &project,
+            Path::new("/tmp/solo-bus.yeban"),
+            &request(2_048),
+            0,
+            &assets,
+        )
+        .expect("render succeeds");
+        assert!(
+            artifact.peak_after > 1e-4,
+            "soloed source routed via un-soloed AuxReturn bus must be audible, got peak={}",
+            artifact.peak_after
+        );
     }
 }

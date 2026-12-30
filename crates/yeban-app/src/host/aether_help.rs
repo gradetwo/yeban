@@ -1900,11 +1900,29 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "export-midi" => ui.invoke_export_midi(),
         "export-als" => ui.invoke_export_als(),
         "export-logic" => ui.invoke_export_logic(),
-        "import-midi" => ui.invoke_import_midi(),
-        "import-beats" => ui.invoke_import_beats(),
-        "import-musicxml" => ui.invoke_import_musicxml(),
-        "import-audio" => ui.invoke_import_audio(),
-        "load-sfz" => ui.invoke_load_sfz(),
+        "import-midi" | "import-beats" | "import-musicxml" | "import-audio" | "load-sfz" => {
+            // Defer native file dialogs via zero-delay timer (matching file-save-as) so the
+            // Slint menu popup finishes dismissing/repainting before blocking on OS rfd.
+            let weak = slint::ComponentHandle::as_weak(ui);
+            let cmd = cmd.to_owned();
+            let invoke = move || {
+                if let Some(ui) = weak.upgrade() {
+                    match cmd.as_str() {
+                        "import-midi" => ui.invoke_import_midi(),
+                        "import-beats" => ui.invoke_import_beats(),
+                        "import-musicxml" => ui.invoke_import_musicxml(),
+                        "import-audio" => ui.invoke_import_audio(),
+                        "load-sfz" => ui.invoke_load_sfz(),
+                        _ => {}
+                    }
+                }
+            };
+            if cfg!(test) {
+                invoke();
+            } else {
+                slint::Timer::single_shot(std::time::Duration::ZERO, invoke);
+            }
+        }
         "record-wav" => ui.invoke_record_wav(),
         "undo-step" => ui.invoke_undo_step(),
         "redo-step" => ui.invoke_redo_step(),

@@ -11087,7 +11087,13 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
         // 会被渲染成“没做成”。草稿清理失败（draft=cleanup-error）仍走失败态。
         // `transport` 仍刻意不进映射：它的成功回执高频触发，改文案会让状态栏
         // 每分钟翻一次。
-        "startup-chooser" => "启动选择器",
+        "startup-chooser" => {
+            if field("demo-sound-download").as_deref() == Some("cancelled") {
+                "演示工程下载"
+            } else {
+                "启动选择器"
+            }
+        }
         "new-project" => "新建工程",
         "autosave" => "自动保存",
         "autosave-recovery" => "草稿恢复",
@@ -12018,7 +12024,7 @@ pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &
 
 #[cfg(test)]
 mod export_range_label_i18n_tests {
-    use super::ExportRangeMode;
+    use super::{ExportRangeMode, humanize_module_receipt, module_receipt};
     use crate::cli::Language;
 
     /// T-FIX-2017660：三档范围标签在九语下走词表 —— 中文原样，
@@ -12203,5 +12209,26 @@ mod export_range_label_i18n_tests {
             "另存为不作废显式标题"
         );
         assert_eq!(window_title_for(false, None, "Untitled"), "Untitled");
+    }
+
+    #[test]
+    fn demo_sound_cancel_receipt_names_demo_download_not_startup_chooser() {
+        let download_cancelled = module_receipt(
+            "startup-chooser",
+            &[
+                "outcome=cancelled".to_owned(),
+                "demo-sound-download=cancelled".to_owned(),
+            ],
+        );
+        assert_eq!(
+            humanize_module_receipt(&download_cancelled),
+            "演示工程下载 已取消（未做改动）"
+        );
+        let chooser_cancelled =
+            module_receipt("startup-chooser", &["outcome=cancelled".to_owned()]);
+        assert_eq!(
+            humanize_module_receipt(&chooser_cancelled),
+            "启动选择器 已取消（未做改动）"
+        );
     }
 }

@@ -58,6 +58,7 @@ pub mod dither;
 pub mod mastering;
 pub use yeban_midi::midi;
 pub mod engine_source;
+pub use yeban_engine::routing::resolve_project_solo_audibility;
 pub mod flac;
 pub mod inserts;
 pub mod lossy;
