@@ -1138,57 +1138,113 @@ impl FolkVoice {
                     + (0.09 * p_bright / libm::powf(7.0, roll * 0.72)) * s7)
                     * 0.66;
 
-                // 2) 锥管双簧脉冲核（唢呐高亢鼻音与亮泽铜碗泛音）
-                let mut ph2 = self.phase + 0.31;
-                if ph2 >= 1.0 {
-                    ph2 -= 1.0;
-                }
-                let double_reed =
-                    (blep_saw(self.phase, dt) - 0.38 * blep_saw(ph2, dt)) * 0.56 + s1 * 0.22;
+                // 唢呐专用高亢锥管双簧路径（conical > 0.70 激活；葫芦丝/巴乌/芦笙 <= 0.62 完全不受影响）
+                let suona_blend = ((conical - 0.68) / 0.18).clamp(0.0, 1.0);
+                if suona_blend > 0.99 {
+                    // 1) 真实唢呐哨片窄脉冲激励：双 PolyBLEP 锯齿相减构成 17%~25% 占空比陡峭闭簧脉冲，
+                    //    天然弱化基频、强化 2~9 次密集谐波（锥管双簧核心频谱结构）
+                    let pw = (0.24 - 0.08 * p_lin.clamp(0.0, 1.2)).clamp(0.15, 0.26);
+                    let mut ph_pw = self.phase + pw;
+                    if ph_pw >= 1.0 {
+                        ph_pw -= 1.0;
+                    }
+                    let narrow_pulse = blep_saw(self.phase, dt) - blep_saw(ph_pw, dt);
+                    // 哨片周期微颤（模拟苇哨在强气压下 45~80 Hz 的沙哑颗粒抖动）
+                    let reed_flutter = 1.0 + self.drift_lp * 0.22 + n_friction * 0.055;
+                    // 非对称双簧咬合非线性：强化鼻腔 2/3/4 次谐波与强吹“炸响”感
+                    let drv = 1.45 + self.law.pressure_drive * (1.25 + 1.65 * p_lin);
+                    let bite_wave = narrow_pulse * 0.78
+                        + 0.28 * libm::sinf(2.0 * ph)
+                        + 0.22 * libm::sinf(3.0 * ph);
+                    let reed_nl =
+                        fast_tanh_pade76((bite_wave + 0.32 * bite_wave * bite_wave.abs()) * drv)
+                            / (0.62 + 0.42 * drv);
 
-                // 协鸣副管（芦笙五度/八度竹管铜簧合唱，带 +3.5 音分自然手工调律微差，并汇入同一木腔低通）
-                self.symp_phase += dt * 1.501_34;
-                if self.symp_phase >= 1.0 {
-                    self.symp_phase -= 1.0;
-                }
-                let symp_exc = if self.law.dimo_amount > 0.01 {
-                    let sp = self.symp_phase * core::f32::consts::TAU;
-                    let fifth_reed = (libm::sinf(sp)
-                        + 0.22 * libm::sinf(2.0 * sp)
-                        + 0.26 * libm::sinf(3.0 * sp))
-                        * 0.24;
-                    let oct_reed = (libm::sinf(2.0 * ph) + 0.18 * libm::sinf(4.0 * ph)) * 0.12;
-                    (fifth_reed + oct_reed) * self.law.dimo_amount * 0.48
+                    // 2) 单极点温和空气吸收低通（保留 1.2~6.5 kHz 全部高次泛音进入铜碗共振峰，不再被三极点闷死）
+                    let air_cut = (f_inst * (7.5 + 4.5 * p_bright / roll))
+                        .clamp(3800.0, self.law.high_shelf_hz.clamp(4800.0, 9200.0));
+                    let lp_a = (1.0 - libm::expf(-core::f32::consts::TAU * air_cut / self.sr))
+                        .clamp(0.08, 0.94);
+                    self.string_lp1 =
+                        flush_denormal(self.string_lp1 + (reed_nl - self.string_lp1) * lp_a);
+
+                    // 3) 并联铜碗鼻音共振支路（随气压非线性增强，模拟真唢呐强吹铜碗啸鸣）
+                    let bell_res = if self.law.dimo_amount > 0.01 {
+                        let bp = self.dimo_bp.process(self.string_lp1);
+                        let bell_nl = fast_tanh_pade76(bp * (1.8 + 2.4 * p_lin));
+                        self.dimo_post_bp.process(bell_nl) * self.law.dimo_amount * 0.85
+                    } else {
+                        0.0
+                    };
+
+                    // 起音哨片爆音/咬哨瞬态 + 强吹苇哨擦气噪声
+                    let reed_snap = n_friction
+                        * self.law.attack_transient
+                        * self.trans_env
+                        * self.vel_norm
+                        * 1.45;
+                    let reed_sizzle = n_friction * self.law.friction_mix * p_lin * 0.85;
+                    (self.string_lp1 * 1.15 + bell_res) * p_lin * reed_flutter
+                        + reed_snap
+                        + reed_sizzle
                 } else {
-                    0.0
-                };
+                    // 2) 常规自由簧与轻锥管混合核（葫芦丝/巴乌/芦笙）
+                    let mut ph2 = self.phase + 0.31;
+                    if ph2 >= 1.0 {
+                        ph2 -= 1.0;
+                    }
+                    let double_reed =
+                        (blep_saw(self.phase, dt) - 0.38 * blep_saw(ph2, dt)) * 0.56 + s1 * 0.22;
 
-                let reed_raw = lerp(odd_core, double_reed, conical) + symp_exc;
-                let drive = 1.0 + self.law.pressure_drive * (0.78 + 1.15 * p_lin);
-                let asym = reed_raw + 0.16 * conical * reed_raw * reed_raw.abs();
-                let reed_sat = fast_tanh_pade76(asym * drive) / (0.68 + 0.52 * drive);
+                    // 协鸣副管（芦笙五度/八度竹管铜簧合唱，带 +3.5 音分自然手工调律微差，并汇入同一木腔低通）
+                    self.symp_phase += dt * 1.501_34;
+                    if self.symp_phase >= 1.0 {
+                        self.symp_phase -= 1.0;
+                    }
+                    let symp_exc = if self.law.dimo_amount > 0.01 {
+                        let sp = self.symp_phase * core::f32::consts::TAU;
+                        let fifth_reed = (libm::sinf(sp)
+                            + 0.22 * libm::sinf(2.0 * sp)
+                            + 0.26 * libm::sinf(3.0 * sp))
+                            * 0.24;
+                        let oct_reed = (libm::sinf(2.0 * ph) + 0.18 * libm::sinf(4.0 * ph)) * 0.12;
+                        (fifth_reed + oct_reed) * self.law.dimo_amount * 0.48
+                    } else {
+                        0.0
+                    };
 
-                // 三极点音高追踪低通消除锯齿刺耳感
-                let body_ceiling = self.law.high_shelf_hz.clamp(1600.0, 6200.0);
-                let cutoff_hz = (f_inst * (2.1 + (7.6 * conical + 3.2) * p_bright / roll))
-                    .clamp(f_inst * 1.55, body_ceiling);
-                let lp_a = (1.0 - libm::expf(-core::f32::consts::TAU * cutoff_hz / self.sr))
-                    .clamp(0.02, 0.94);
-                self.string_lp1 =
-                    flush_denormal(self.string_lp1 + (reed_sat - self.string_lp1) * lp_a);
-                self.string_lp2 =
-                    flush_denormal(self.string_lp2 + (self.string_lp1 - self.string_lp2) * lp_a);
-                self.string_lp3 =
-                    flush_denormal(self.string_lp3 + (self.string_lp2 - self.string_lp3) * lp_a);
+                    let reed_raw = lerp(odd_core, double_reed, conical) + symp_exc;
+                    let drive = 1.0 + self.law.pressure_drive * (0.78 + 1.15 * p_lin);
+                    let asym = reed_raw + 0.16 * conical * reed_raw * reed_raw.abs();
+                    let reed_sat = fast_tanh_pade76(asym * drive) / (0.68 + 0.52 * drive);
 
-                let main_reed = self.string_lp3 * p_lin * 1.28;
-                let reed_air = n_friction * self.law.friction_mix * p_lin * 1.05;
-                let breath_warm = self.breath_low_bp.process(n_white)
-                    * self.law.friction_mix
-                    * (0.28 * p_lin + 0.72 * self.trans_env * self.vel_norm);
-                let chuff =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.18;
-                main_reed + reed_air + breath_warm + chuff
+                    // 三极点音高追踪低通消除锯齿刺耳感
+                    let body_ceiling = self.law.high_shelf_hz.clamp(1600.0, 6200.0);
+                    let cutoff_hz = (f_inst * (2.1 + (7.6 * conical + 3.2) * p_bright / roll))
+                        .clamp(f_inst * 1.55, body_ceiling);
+                    let lp_a = (1.0 - libm::expf(-core::f32::consts::TAU * cutoff_hz / self.sr))
+                        .clamp(0.02, 0.94);
+                    self.string_lp1 =
+                        flush_denormal(self.string_lp1 + (reed_sat - self.string_lp1) * lp_a);
+                    self.string_lp2 = flush_denormal(
+                        self.string_lp2 + (self.string_lp1 - self.string_lp2) * lp_a,
+                    );
+                    self.string_lp3 = flush_denormal(
+                        self.string_lp3 + (self.string_lp2 - self.string_lp3) * lp_a,
+                    );
+
+                    let main_reed = self.string_lp3 * p_lin * 1.28;
+                    let reed_air = n_friction * self.law.friction_mix * p_lin * 1.05;
+                    let breath_warm = self.breath_low_bp.process(n_white)
+                        * self.law.friction_mix
+                        * (0.28 * p_lin + 0.72 * self.trans_env * self.vel_norm);
+                    let chuff = n_friction
+                        * self.law.attack_transient
+                        * self.trans_env
+                        * self.vel_norm
+                        * 1.18;
+                    main_reed + reed_air + breath_warm + chuff
+                }
             }
             FolkKind::Plucked => {
                 // Karplus-Strong 分数延迟波导弦（支持古琴走手滑音、古筝按音颤音、琵琶/中阮/三弦推拉音与真实木板/蟒皮共振）
@@ -1634,43 +1690,43 @@ pub fn default_pipa_law() -> FolkTimbreLaw {
     }
 }
 
-/// 唢呐声学先验（高亢锥管双簧哨片 + 铜碗穿透性鼻音共振峰 + 浓郁戏曲滑音与气颤）。
+/// 唢呐声学先验（高亢锥管双簧窄脉冲哨片 + 410 Hz 弱基频高通 + 高 Q 鼻腔/铜碗双峰 + 戏曲压滑气颤）。
 #[must_use]
 pub fn default_suona_law() -> FolkTimbreLaw {
     FolkTimbreLaw {
         kind: FolkKind::FreeReed,
-        attack_ms: 24.0,
-        release_ms: 85.0,
-        portamento_ms: 36.0,
-        scoop_cents: -52.0,
-        scoop_ms: 58.0,
-        vib_rate_hz: 6.1,
-        vib_depth_cents: 26.0,
-        vib_delay_ms: 95.0,
-        vib_asym: 0.25,
-        vib_amp_mod: 0.20,
-        bow_or_jet_pos: 0.42,
-        harmonic_rolloff: 0.78,
-        vel_to_bright: 1.15,
-        pressure_drive: 0.78,
-        friction_mix: 0.08,
-        friction_hz: 3400.0,
-        friction_q: 1.6,
-        attack_transient: 0.30,
-        dimo_amount: 0.0,
-        dimo_hz: 2800.0,
-        cavity_hp_hz: 280.0,
+        attack_ms: 14.0,
+        release_ms: 56.0,
+        portamento_ms: 28.0,
+        scoop_cents: -78.0,
+        scoop_ms: 46.0,
+        vib_rate_hz: 6.3,
+        vib_depth_cents: 36.0,
+        vib_delay_ms: 72.0,
+        vib_asym: 0.32,
+        vib_amp_mod: 0.28,
+        bow_or_jet_pos: 0.44,
+        harmonic_rolloff: 0.58,
+        vel_to_bright: 1.25,
+        pressure_drive: 0.86,
+        friction_mix: 0.11,
+        friction_hz: 4400.0,
+        friction_q: 1.8,
+        attack_transient: 0.38,
+        dimo_amount: 0.68,
+        dimo_hz: 2450.0,
+        cavity_hp_hz: 410.0,
         body_f1_hz: 940.0,
-        body_q1: 2.6,
-        body_g1_db: 9.5,
-        body_f2_hz: 2150.0,
-        body_q2: 2.4,
-        body_g2_db: 8.8,
-        body_f3_hz: 3650.0,
-        body_g3_db: 5.5,
-        high_shelf_hz: 5200.0,
-        high_shelf_db: -3.5,
-        room_air_mix: 0.30,
+        body_q1: 4.6,
+        body_g1_db: 13.5,
+        body_f2_hz: 1980.0,
+        body_q2: 4.2,
+        body_g2_db: 12.2,
+        body_f3_hz: 3950.0,
+        body_g3_db: 7.2,
+        high_shelf_hz: 6800.0,
+        high_shelf_db: -4.5,
+        room_air_mix: 0.24,
     }
 }
 
@@ -2066,7 +2122,7 @@ pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 17] = [
     ),
     (
         "suona_shawm",
-        "F2R0Q0YndCVwcarKZmfKQAccxOKdiWu4igrxQlaeAAoYx__kq2tp6qfO1NtZ7Yfok5dFPmvI",
+        "F2R0GdOwYMNcWOuIjcXrUen0-WFP1V2kOjxmnxivrhgm_M_o1D512Dys2pz_vQs3hOXo5k_o",
     ),
     (
         "zhongruan_lute",
