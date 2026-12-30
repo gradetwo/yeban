@@ -110,13 +110,19 @@ fn log_lerp(a: f32, b: f32, t: f32) -> f32 {
     a * libm::powf(b / a, t.clamp(0.0, 1.0))
 }
 
-/// 民族乐器连续激发物理族类。
+/// 民族乐器连续/弹拨/金石激发物理族类（五族统一编码进 72 字节 `F2<kind>0...`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolkKind {
     /// 连续拉弦族（二胡、马头琴）：Helmholtz 弓位梳状弦 + 粘滑非线性 + 松香擦弦 + 共鸣腔体。
     Bowed,
-    /// 竹管气鸣族（中国竹笛、洞箫）：气压耦合竹管驻波 + 边棱气声 + 阈值非线性笛膜共振。
+    /// 竹管与陶腔气鸣族（中国竹笛、洞箫、陶埙、苗族大筒箫）：气压耦合驻波 + 边棱气声 + 笛膜共振。
     BambooWind,
+    /// 自由簧与双簧管族（唢呐、芦笙、葫芦丝、巴乌）：非对称簧片非线性激励 + 葫芦/竹管/铜碗共振峰。
+    FreeReed,
+    /// 民族弹拨丝弦族（古琴、琵琶、中阮、三弦）：Karplus-Strong 分数延迟波导弦 + 拨位梳状 + 走手滑音 + 蟒皮/木腔共振。
+    Plucked,
+    /// 金石钟磬模态族（编钟、编磬）：8 模态非谐振青铜钟/玉石磬振子组 + 击槌瞬态 + 双模拍频余韵。
+    Metallophone,
 }
 
 /// 72 字节民族乐器参数律。
@@ -200,6 +206,9 @@ impl FolkTimbreLaw {
         out[2] = match self.kind {
             FolkKind::Bowed => b'B',
             FolkKind::BambooWind => b'W',
+            FolkKind::FreeReed => b'R',
+            FolkKind::Plucked => b'P',
+            FolkKind::Metallophone => b'M',
         };
         out[3] = b'0';
 
@@ -273,6 +282,9 @@ impl FolkTimbreLaw {
         let kind = match b[2] {
             b'B' => FolkKind::Bowed,
             b'W' => FolkKind::BambooWind,
+            b'R' => FolkKind::FreeReed,
+            b'P' => FolkKind::Plucked,
+            b'M' => FolkKind::Metallophone,
             other => return Err(TimbreLawError::InvalidTag(other)),
         };
 
@@ -515,6 +527,12 @@ fn blep_saw(phase: f32, dt: f32) -> f32 {
 /// 腔体与厅堂早期反射环形缓冲长度（2048 样本，48 kHz 下 ~42.6 ms）。
 const FOLK_ROOM_RING_LEN: usize = 2048;
 
+/// 弹拨波导弦定长环形延迟线（1536 样本，48 kHz 下覆盖低至 ~31 Hz，96 kHz 下覆盖古琴一弦 C2）。
+const FOLK_PLUCK_RING_LEN: usize = 1536;
+
+/// 金石钟磬模态振子数量（定长零分配）。
+const FOLK_METAL_MODES: usize = 8;
+
 /// 民族拉弦与竹管吹奏连续物理建模声部（零堆分配、无锁、纯 `libm`）。
 #[derive(Debug, Clone)]
 pub struct FolkVoice {
@@ -563,6 +581,20 @@ pub struct FolkVoice {
     room_pos: usize,
     room_taps: [usize; 3],
     room_lp: [f32; 3],
+    // 弹拨波导弦（Karplus-Strong 零分配定长状态）
+    pluck_ring: [f32; FOLK_PLUCK_RING_LEN],
+    pluck_pos: usize,
+    pluck_lp: f32,
+    pluck_dc_x: f32,
+    pluck_dc_y: f32,
+    pluck_energy: f32,
+    // 金石钟磬 8 模态非谐振振子组
+    metal_phase: [f32; FOLK_METAL_MODES],
+    metal_amp: [f32; FOLK_METAL_MODES],
+    metal_decay: [f32; FOLK_METAL_MODES],
+    metal_ratio: [f32; FOLK_METAL_MODES],
+    // 自由簧协鸣附加相位（芦笙五度/八度和声簧管）
+    symp_phase: f32,
 }
 
 impl FolkVoice {
@@ -609,6 +641,17 @@ impl FolkVoice {
             room_pos: 0,
             room_taps: [173, 419, 887],
             room_lp: [0.0; 3],
+            pluck_ring: [0.0; FOLK_PLUCK_RING_LEN],
+            pluck_pos: 0,
+            pluck_lp: 0.0,
+            pluck_dc_x: 0.0,
+            pluck_dc_y: 0.0,
+            pluck_energy: 0.0,
+            metal_phase: [0.0; FOLK_METAL_MODES],
+            metal_amp: [0.0; FOLK_METAL_MODES],
+            metal_decay: [0.999; FOLK_METAL_MODES],
+            metal_ratio: [1.0; FOLK_METAL_MODES],
+            symp_phase: 0.0,
         }
     }
 
@@ -693,11 +736,15 @@ impl FolkVoice {
             let trans_ms = match law.kind {
                 FolkKind::Bowed => 22.0,
                 FolkKind::BambooWind => 16.0,
+                FolkKind::FreeReed => 14.0,
+                FolkKind::Plucked => 9.0,
+                FolkKind::Metallophone => 6.0,
             };
-            self.trans_decay = libm::expf(-1.0 / (trans_ms * 0.001 * self.sr).max(16.0));
+            self.trans_decay = libm::expf(-1.0 / (trans_ms * 0.001 * self.sr).max(12.0));
             if !self.active {
                 self.phase = 0.0;
                 self.vib_phase = 0.0;
+                self.symp_phase = 0.0;
                 self.string_lp1 = 0.0;
                 self.string_lp2 = 0.0;
                 self.string_lp3 = 0.0;
@@ -723,6 +770,105 @@ impl FolkVoice {
             self.vib_elapsed = self.vib_delay_samples / 2;
             self.vib_env *= 0.35;
             self.trans_env = 0.20;
+        }
+
+        // 弹拨波导弦：非连奏时注入拨位梳状激励；连奏时保留弦能量实现古琴走手音/琵琶推拉音
+        if law.kind == FolkKind::Plucked && (!legato || !self.active || self.pluck_energy < 1e-3) {
+            let period = (self.sr / f0).clamp(16.0, (FOLK_PLUCK_RING_LEN - 4) as f32) as usize;
+            let beta = law.bow_or_jet_pos.clamp(0.06, 0.45);
+            let comb_off =
+                ((period as f32 * beta) as usize).clamp(1, period.saturating_sub(1).max(1));
+            self.pluck_ring.fill(0.0);
+            self.pluck_pos = period % FOLK_PLUCK_RING_LEN;
+            self.pluck_lp = 0.0;
+            self.pluck_dc_x = 0.0;
+            self.pluck_dc_y = 0.0;
+            let mut raw_buf = [0.0_f32; FOLK_PLUCK_RING_LEN];
+            let mut lp = 0.0_f32;
+            let bright_a = (0.16
+                + (1.0 - (law.harmonic_rolloff - 0.4) / 2.2).clamp(0.0, 1.0) * 0.72
+                + self.vel_norm * 0.14 * law.vel_to_bright)
+                .clamp(0.14, 0.94);
+            let mut mean = 0.0_f32;
+            for item in raw_buf.iter_mut().take(period) {
+                let wn = self.next_noise();
+                lp += (wn - lp) * bright_a;
+                *item = lp;
+                mean += lp;
+            }
+            mean /= period.max(1) as f32;
+            let amp = 0.55 + 0.55 * self.vel_norm;
+            let fund_seed =
+                (0.16 + 0.24 * ((law.harmonic_rolloff - 0.8) / 1.8).clamp(0.0, 1.0)) * amp;
+            for i in 0..period {
+                let delayed = raw_buf[(i + period - comb_off) % period] - mean;
+                let comb = (raw_buf[i] - mean) - 0.72 * delayed;
+                let sin_seed =
+                    libm::sinf(core::f32::consts::TAU * i as f32 / period as f32) * fund_seed;
+                self.pluck_ring[i] = (comb * 0.72 * amp + sin_seed).clamp(-1.4, 1.4);
+            }
+            self.pluck_energy = amp;
+        }
+
+        // 金石钟磬：非谐振 8 模态敲击激发（编钟 vs 编磬）
+        if law.kind == FolkKind::Metallophone {
+            let is_bell = law.bow_or_jet_pos >= 0.22;
+            let ratios: [f32; FOLK_METAL_MODES] = if is_bell {
+                // 曾侯乙青铜编钟椭圆钟体双模与高次泛音比
+                [1.0, 1.0024, 2.004, 2.42, 3.01, 4.18, 5.42, 6.75]
+            } else {
+                // 玉石/石灰岩编磬 L 形石板洁净基频与稀疏高 Q 石质泛音比
+                [1.0, 1.0012, 2.756, 2.762, 5.404, 4.12, 6.85, 8.93]
+            };
+            let base_amps: [f32; FOLK_METAL_MODES] = if is_bell {
+                [
+                    1.00,
+                    0.52 * law.dimo_amount.max(0.18),
+                    0.56,
+                    0.34,
+                    0.26,
+                    0.16,
+                    0.10,
+                    0.06,
+                ]
+            } else {
+                [
+                    1.00,
+                    0.26 * law.dimo_amount.max(0.10),
+                    0.28,
+                    0.12,
+                    0.11,
+                    0.06,
+                    0.04,
+                    0.025,
+                ]
+            };
+            let roll = law.harmonic_rolloff.max(0.5);
+            let t60_base = (law.release_ms * 0.0085).clamp(0.45, 4.2);
+            let vel_bright = 0.55 + 0.55 * self.vel_norm * (0.6 + 0.4 * law.vel_to_bright);
+            for m in 0..FOLK_METAL_MODES {
+                self.metal_ratio[m] = ratios[m];
+                let freq_m = f0 * ratios[m];
+                if freq_m >= self.sr * 0.43 {
+                    self.metal_amp[m] = 0.0;
+                    self.metal_decay[m] = 0.99;
+                    continue;
+                }
+                let hi_scale = if m <= 1 {
+                    1.0
+                } else {
+                    vel_bright / libm::powf(ratios[m], roll * 0.48)
+                };
+                self.metal_amp[m] = base_amps[m] * hi_scale * self.vel_norm * 0.52;
+                let mode_t60 = (t60_base
+                    / libm::powf(ratios[m], if is_bell { 0.72 } else { 0.95 }))
+                .clamp(0.06, 4.5);
+                self.metal_decay[m] = libm::expf(-6.9078 / (mode_t60 * self.sr));
+                if !legato || !self.active {
+                    self.metal_phase[m] = 0.0;
+                }
+            }
+            self.env = self.vel_norm;
         }
 
         self.active = true;
@@ -798,7 +944,8 @@ impl FolkVoice {
         // 管乐吹力微升音高（真笛/箫强吹时偏高 ~6–10 音分）
         let breath_pitch_semis = match self.law.kind {
             FolkKind::BambooWind => (self.env - 0.5) * 0.07,
-            FolkKind::Bowed => 0.0,
+            FolkKind::FreeReed => (self.env - 0.5) * 0.09,
+            FolkKind::Bowed | FolkKind::Plucked | FolkKind::Metallophone => 0.0,
         };
         let total_semis = self.scoop_semis * self.scoop_env
             + vib_semis
@@ -935,6 +1082,149 @@ impl FolkVoice {
 
                 bore_sat + dimo_sig + breath_hi + breath_lo + tongue
             }
+            FolkKind::FreeReed => {
+                // 自由簧（葫芦丝/巴乌/芦笙）与锥管双簧（唢呐）连续非线性激发器
+                let ph = self.phase * core::f32::consts::TAU;
+                let p_lin = pressure.clamp(0.0, 1.35);
+                let conical = ((self.law.bow_or_jet_pos - 0.06) / 0.39).clamp(0.0, 1.0);
+                let roll = self.law.harmonic_rolloff.max(0.45);
+                let p_bright =
+                    libm::powf(p_lin.max(1e-4), 1.15) * (0.62 + self.law.vel_to_bright * 0.50);
+
+                // 1) 奇次主导自由簧核（葫芦丝/巴乌丝滑单簧质感）
+                let s1 = libm::sinf(ph);
+                let s2 = libm::sinf(2.0 * ph);
+                let s3 = libm::sinf(3.0 * ph);
+                let s5 = libm::sinf(5.0 * ph);
+                let s7 = libm::sinf(7.0 * ph);
+                let odd_core = (s1
+                    + (0.06 + 0.24 * conical) * p_bright * s2 / libm::powf(2.0, roll * 0.40)
+                    + (0.34 * p_bright / libm::powf(3.0, roll * 0.45)) * s3
+                    + (0.18 * p_bright / libm::powf(5.0, roll * 0.58)) * s5
+                    + (0.09 * p_bright / libm::powf(7.0, roll * 0.72)) * s7)
+                    * 0.66;
+
+                // 2) 锥管双簧脉冲核（唢呐高亢鼻音与亮泽铜碗泛音）
+                let mut ph2 = self.phase + 0.31;
+                if ph2 >= 1.0 {
+                    ph2 -= 1.0;
+                }
+                let double_reed =
+                    (blep_saw(self.phase, dt) - 0.38 * blep_saw(ph2, dt)) * 0.56 + s1 * 0.22;
+
+                let reed_raw = lerp(odd_core, double_reed, conical);
+                let drive = 1.0 + self.law.pressure_drive * (0.85 + 1.35 * p_lin);
+                let asym = reed_raw + 0.22 * conical * reed_raw * reed_raw.abs();
+                let reed_sat = fast_tanh_pade76(asym * drive) / (0.65 + 0.55 * drive);
+
+                // 三极点音高追踪低通消除锯齿刺耳感
+                let body_ceiling = self.law.high_shelf_hz.clamp(1600.0, 6800.0);
+                let cutoff_hz = (f_inst * (2.2 + (8.5 * conical + 3.4) * p_bright / roll))
+                    .clamp(f_inst * 1.6, body_ceiling);
+                let lp_a = (1.0 - libm::expf(-core::f32::consts::TAU * cutoff_hz / self.sr))
+                    .clamp(0.02, 0.94);
+                self.string_lp1 =
+                    flush_denormal(self.string_lp1 + (reed_sat - self.string_lp1) * lp_a);
+                self.string_lp2 =
+                    flush_denormal(self.string_lp2 + (self.string_lp1 - self.string_lp2) * lp_a);
+                self.string_lp3 =
+                    flush_denormal(self.string_lp3 + (self.string_lp2 - self.string_lp3) * lp_a);
+
+                let main_reed = self.string_lp3 * p_lin * 1.28;
+
+                // 协鸣副管（芦笙五度/八度和声竹管、葫芦丝微弱附管和声泛音）
+                self.symp_phase += dt * 1.498_307; // 纯五度 2^(7/12)
+                if self.symp_phase >= 1.0 {
+                    self.symp_phase -= 1.0;
+                }
+                let symp_sig = if self.law.dimo_amount > 0.01 {
+                    let sp = self.symp_phase * core::f32::consts::TAU;
+                    let fifth_tube = (libm::sinf(sp) + 0.28 * libm::sinf(3.0 * sp)) * 0.28;
+                    let oct_tube = libm::sinf(2.0 * ph) * 0.14;
+                    (fifth_tube + oct_tube) * self.law.dimo_amount * p_lin * 0.72
+                } else {
+                    0.0
+                };
+
+                let reed_air = n_friction * self.law.friction_mix * p_lin * 1.15;
+                let chuff =
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.35;
+                main_reed + symp_sig + reed_air + chuff
+            }
+            FolkKind::Plucked => {
+                // Karplus-Strong 分数延迟波导弦（支持古琴走手滑音、琵琶/三弦推拉音与蟒皮/木腔共振）
+                // 弦阻尼低通：rolloff 越大越温润（古琴/中阮），越小越清脆（琵琶/三弦）
+                let damp = (0.07
+                    + 0.36 * ((self.law.harmonic_rolloff - 0.4) / 2.2).clamp(0.0, 1.0))
+                .clamp(0.06, 0.46);
+                let lp_delay = damp / (1.0 - damp);
+                let delay =
+                    (self.sr / f_inst - lp_delay).clamp(4.0, (FOLK_PLUCK_RING_LEN - 4) as f32);
+                let d_int = delay as usize;
+                let d_frac = delay - d_int as f32;
+                let idx0 = (self.pluck_pos + FOLK_PLUCK_RING_LEN - d_int) % FOLK_PLUCK_RING_LEN;
+                let idx1 = (self.pluck_pos + FOLK_PLUCK_RING_LEN - d_int - 1) % FOLK_PLUCK_RING_LEN;
+                let delayed =
+                    self.pluck_ring[idx0] * (1.0 - d_frac) + self.pluck_ring[idx1] * d_frac;
+                self.pluck_lp =
+                    flush_denormal(self.pluck_lp + (delayed - self.pluck_lp) * (1.0 - damp));
+
+                // 自然余韵 T60（release_ms 映射到 0.28s..=4.6s）；松键后适度加快止音
+                let t60 = (self.law.release_ms * 0.0095).clamp(0.28, 4.6);
+                let gate_mult = if self.gate { 1.0 } else { 2.4 };
+                let loop_gain =
+                    libm::expf(-6.9078 * gate_mult / (t60 * f_inst.max(45.0))).clamp(0.92, 0.9994);
+                let next_sample = flush_denormal(self.pluck_lp * loop_gain);
+                self.pluck_ring[self.pluck_pos] = next_sample;
+                self.pluck_pos = (self.pluck_pos + 1) % FOLK_PLUCK_RING_LEN;
+
+                // DC 阻塞器防止波导漂移
+                let dc_out = next_sample - self.pluck_dc_x + 0.996 * self.pluck_dc_y;
+                self.pluck_dc_x = next_sample;
+                self.pluck_dc_y = flush_denormal(dc_out);
+                self.pluck_energy =
+                    flush_denormal(self.pluck_energy * 0.9985 + dc_out.abs() * 0.0015);
+
+                // 拨片/指甲/指肉触弦瞬态 + 三弦蟒皮/琵琶面板非线性弹脆层
+                let pick =
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.15;
+                let skin_twang = if self.law.dimo_amount > 0.01 {
+                    let bp = self.dimo_bp.process(dc_out);
+                    fast_tanh_pade76(bp * (1.6 + 2.4 * self.law.pressure_drive))
+                        * self.law.dimo_amount
+                        * 0.34
+                } else {
+                    0.0
+                };
+                dc_out * 1.18 + pick + skin_twang
+            }
+            FolkKind::Metallophone => {
+                // 8 模态非谐振青铜编钟 / 玉石编磬合成器
+                let rel_damp = if self.gate { 1.0 } else { 0.99935 };
+                let mut sum = 0.0_f32;
+                let mut max_amp = 0.0_f32;
+                for m in 0..FOLK_METAL_MODES {
+                    let a = self.metal_amp[m];
+                    if a < 1e-6 {
+                        continue;
+                    }
+                    let dph = core::f32::consts::TAU * (f_inst * self.metal_ratio[m]) / self.sr;
+                    self.metal_phase[m] += dph;
+                    if self.metal_phase[m] >= core::f32::consts::TAU {
+                        self.metal_phase[m] -= core::f32::consts::TAU;
+                    }
+                    sum += libm::sinf(self.metal_phase[m]) * a;
+                    let next_a = flush_denormal(a * self.metal_decay[m] * rel_damp);
+                    self.metal_amp[m] = next_a;
+                    if next_a > max_amp {
+                        max_amp = next_a;
+                    }
+                }
+                self.pluck_energy = max_amp;
+                let mallet =
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.05;
+                sum * 1.25 + mallet
+            }
         };
 
         // 4. 固定频率共鸣腔体（蟒皮琴筒 / 马头琴梯形木箱 / 竹笛管腔 / 洞箫竹筒）
@@ -965,7 +1255,11 @@ impl FolkVoice {
         let out_l = fast_tanh_pade76((mono + er_l) * 0.92);
         let out_r = fast_tanh_pade76((mono + er_r) * 0.92);
 
-        if !self.gate && self.env < 1e-4 && out_l.abs() < 1e-5 && out_r.abs() < 1e-5 {
+        let tail_silent = match self.law.kind {
+            FolkKind::Plucked | FolkKind::Metallophone => self.pluck_energy < 2e-5,
+            _ => self.env < 1e-4,
+        };
+        if !self.gate && tail_silent && out_l.abs() < 1e-5 && out_r.abs() < 1e-5 {
             self.active = false;
         }
         (out_l, out_r)
@@ -1138,8 +1432,488 @@ pub fn default_xiao_law() -> FolkTimbreLaw {
     }
 }
 
-/// 4 套内置民族乐器 72 字节参数律库（多帧 MFCC + 24 频带 Log-Mel 启发式精炼）。
-pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 4] = [
+/// 陶埙声学先验（亥姆霍兹闭口陶腔纯净基频 + 柔润陶壁气声 + 古朴苍茫低中频共振）。
+#[must_use]
+pub fn default_taoxun_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::BambooWind,
+        attack_ms: 82.0,
+        release_ms: 190.0,
+        portamento_ms: 52.0,
+        scoop_cents: -26.0,
+        scoop_ms: 88.0,
+        vib_rate_hz: 4.5,
+        vib_depth_cents: 12.0,
+        vib_delay_ms: 175.0,
+        vib_asym: 0.0,
+        vib_amp_mod: 0.14,
+        bow_or_jet_pos: 0.07,
+        harmonic_rolloff: 2.45,
+        vel_to_bright: 0.32,
+        pressure_drive: 0.12,
+        friction_mix: 0.13,
+        friction_hz: 1650.0,
+        friction_q: 0.85,
+        attack_transient: 0.12,
+        dimo_amount: 0.0,
+        dimo_hz: 2200.0,
+        cavity_hp_hz: 160.0,
+        body_f1_hz: 430.0,
+        body_q1: 2.2,
+        body_g1_db: 7.2,
+        body_f2_hz: 890.0,
+        body_q2: 1.8,
+        body_g2_db: 2.2,
+        body_f3_hz: 1850.0,
+        body_g3_db: -6.5,
+        high_shelf_hz: 3200.0,
+        high_shelf_db: -12.5,
+        room_air_mix: 0.42,
+    }
+}
+
+/// 古琴声学先验（丝弦/钢尼龙弦柔和指肉拨弦 + 漫长古木槽腹共鸣 + 走手滑音）。
+#[must_use]
+pub fn default_guqin_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Plucked,
+        attack_ms: 14.0,
+        release_ms: 390.0,
+        portamento_ms: 85.0,
+        scoop_cents: -18.0,
+        scoop_ms: 95.0,
+        vib_rate_hz: 4.2,
+        vib_depth_cents: 9.0,
+        vib_delay_ms: 210.0,
+        vib_asym: 0.15,
+        vib_amp_mod: 0.04,
+        bow_or_jet_pos: 0.28,
+        harmonic_rolloff: 1.82,
+        vel_to_bright: 0.65,
+        pressure_drive: 0.18,
+        friction_mix: 0.04,
+        friction_hz: 1400.0,
+        friction_q: 1.2,
+        attack_transient: 0.14,
+        dimo_amount: 0.08,
+        dimo_hz: 1650.0,
+        cavity_hp_hz: 72.0,
+        body_f1_hz: 195.0,
+        body_q1: 2.0,
+        body_g1_db: 6.5,
+        body_f2_hz: 520.0,
+        body_q2: 1.7,
+        body_g2_db: 4.2,
+        body_f3_hz: 1380.0,
+        body_g3_db: 1.5,
+        high_shelf_hz: 4200.0,
+        high_shelf_db: -5.5,
+        room_air_mix: 0.38,
+    }
+}
+
+/// 琵琶声学先验（假指甲/拨片清脆靠码弹拨 + 梨木音箱明亮中高音 + 干脆利落颗粒感）。
+#[must_use]
+pub fn default_pipa_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Plucked,
+        attack_ms: 10.0,
+        release_ms: 145.0,
+        portamento_ms: 26.0,
+        scoop_cents: -14.0,
+        scoop_ms: 42.0,
+        vib_rate_hz: 5.4,
+        vib_depth_cents: 8.0,
+        vib_delay_ms: 140.0,
+        vib_asym: 0.30,
+        vib_amp_mod: 0.05,
+        bow_or_jet_pos: 0.12,
+        harmonic_rolloff: 0.92,
+        vel_to_bright: 1.05,
+        pressure_drive: 0.35,
+        friction_mix: 0.06,
+        friction_hz: 3600.0,
+        friction_q: 1.5,
+        attack_transient: 0.44,
+        dimo_amount: 0.24,
+        dimo_hz: 2650.0,
+        cavity_hp_hz: 155.0,
+        body_f1_hz: 360.0,
+        body_q1: 2.1,
+        body_g1_db: 4.5,
+        body_f2_hz: 1280.0,
+        body_q2: 2.2,
+        body_g2_db: 6.2,
+        body_f3_hz: 2850.0,
+        body_g3_db: 4.2,
+        high_shelf_hz: 5800.0,
+        high_shelf_db: 1.5,
+        room_air_mix: 0.28,
+    }
+}
+
+/// 唢呐声学先验（高亢锥管双簧哨片 + 铜碗穿透性鼻音共振峰 + 浓郁戏曲滑音与气颤）。
+#[must_use]
+pub fn default_suona_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::FreeReed,
+        attack_ms: 24.0,
+        release_ms: 85.0,
+        portamento_ms: 36.0,
+        scoop_cents: -52.0,
+        scoop_ms: 58.0,
+        vib_rate_hz: 6.1,
+        vib_depth_cents: 26.0,
+        vib_delay_ms: 95.0,
+        vib_asym: 0.25,
+        vib_amp_mod: 0.20,
+        bow_or_jet_pos: 0.42,
+        harmonic_rolloff: 0.78,
+        vel_to_bright: 1.15,
+        pressure_drive: 0.78,
+        friction_mix: 0.08,
+        friction_hz: 3400.0,
+        friction_q: 1.6,
+        attack_transient: 0.30,
+        dimo_amount: 0.0,
+        dimo_hz: 2800.0,
+        cavity_hp_hz: 280.0,
+        body_f1_hz: 940.0,
+        body_q1: 2.6,
+        body_g1_db: 9.5,
+        body_f2_hz: 2150.0,
+        body_q2: 2.4,
+        body_g2_db: 8.8,
+        body_f3_hz: 3650.0,
+        body_g3_db: 5.5,
+        high_shelf_hz: 5200.0,
+        high_shelf_db: -3.5,
+        room_air_mix: 0.30,
+    }
+}
+
+/// 中阮声学先验（圆形满月木腔丰润温厚中音 + 柔和拨片颗粒 + 似大提琴与古典吉他般歌唱余韵）。
+#[must_use]
+pub fn default_zhongruan_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Plucked,
+        attack_ms: 12.0,
+        release_ms: 265.0,
+        portamento_ms: 34.0,
+        scoop_cents: -10.0,
+        scoop_ms: 48.0,
+        vib_rate_hz: 4.8,
+        vib_depth_cents: 8.0,
+        vib_delay_ms: 160.0,
+        vib_asym: 0.15,
+        vib_amp_mod: 0.04,
+        bow_or_jet_pos: 0.23,
+        harmonic_rolloff: 1.48,
+        vel_to_bright: 0.78,
+        pressure_drive: 0.22,
+        friction_mix: 0.05,
+        friction_hz: 2200.0,
+        friction_q: 1.3,
+        attack_transient: 0.24,
+        dimo_amount: 0.10,
+        dimo_hz: 1850.0,
+        cavity_hp_hz: 95.0,
+        body_f1_hz: 245.0,
+        body_q1: 2.1,
+        body_g1_db: 7.2,
+        body_f2_hz: 720.0,
+        body_q2: 1.9,
+        body_g2_db: 4.8,
+        body_f3_hz: 1850.0,
+        body_g3_db: 1.2,
+        high_shelf_hz: 4500.0,
+        high_shelf_db: -4.2,
+        room_air_mix: 0.32,
+    }
+}
+
+/// 三弦声学先验（无品蟒皮鼓箱干脆弹性震音 + 鲜明中高频鼻腔韵味 + 灵动滑音）。
+#[must_use]
+pub fn default_sanxian_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Plucked,
+        attack_ms: 10.0,
+        release_ms: 118.0,
+        portamento_ms: 38.0,
+        scoop_cents: -28.0,
+        scoop_ms: 46.0,
+        vib_rate_hz: 5.2,
+        vib_depth_cents: 12.0,
+        vib_delay_ms: 120.0,
+        vib_asym: 0.25,
+        vib_amp_mod: 0.06,
+        bow_or_jet_pos: 0.14,
+        harmonic_rolloff: 1.05,
+        vel_to_bright: 0.95,
+        pressure_drive: 0.48,
+        friction_mix: 0.07,
+        friction_hz: 2900.0,
+        friction_q: 1.7,
+        attack_transient: 0.48,
+        dimo_amount: 0.56,
+        dimo_hz: 1950.0,
+        cavity_hp_hz: 125.0,
+        body_f1_hz: 540.0,
+        body_q1: 2.4,
+        body_g1_db: 6.8,
+        body_f2_hz: 1420.0,
+        body_q2: 2.3,
+        body_g2_db: 6.5,
+        body_f3_hz: 2850.0,
+        body_g3_db: 2.5,
+        high_shelf_hz: 5200.0,
+        high_shelf_db: -2.5,
+        room_air_mix: 0.24,
+    }
+}
+
+/// 苗族大筒箫声学先验（粗径巨竹筒低沉浑厚竹腔 + 浓郁低中频山野气息湍流 + 温暖中空奇次泛音）。
+#[must_use]
+pub fn default_miao_datongxiao_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::BambooWind,
+        attack_ms: 78.0,
+        release_ms: 195.0,
+        portamento_ms: 48.0,
+        scoop_cents: -24.0,
+        scoop_ms: 82.0,
+        vib_rate_hz: 4.4,
+        vib_depth_cents: 15.0,
+        vib_delay_ms: 165.0,
+        vib_asym: 0.0,
+        vib_amp_mod: 0.18,
+        bow_or_jet_pos: 0.16,
+        harmonic_rolloff: 1.78,
+        vel_to_bright: 0.58,
+        pressure_drive: 0.22,
+        friction_mix: 0.22,
+        friction_hz: 1450.0,
+        friction_q: 0.80,
+        attack_transient: 0.24,
+        dimo_amount: 0.0,
+        dimo_hz: 2200.0,
+        cavity_hp_hz: 110.0,
+        body_f1_hz: 270.0,
+        body_q1: 2.1,
+        body_g1_db: 7.4,
+        body_f2_hz: 840.0,
+        body_q2: 1.9,
+        body_g2_db: 4.2,
+        body_f3_hz: 1950.0,
+        body_g3_db: -3.5,
+        high_shelf_hz: 3800.0,
+        high_shelf_db: -8.8,
+        room_air_mix: 0.40,
+    }
+}
+
+/// 芦笙声学先验（苗族自由铜簧竹管口琴 + 清亮五度/八度和声共鸣管 + 欢快干脆吐音）。
+#[must_use]
+pub fn default_lusheng_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::FreeReed,
+        attack_ms: 20.0,
+        release_ms: 75.0,
+        portamento_ms: 14.0,
+        scoop_cents: -8.0,
+        scoop_ms: 28.0,
+        vib_rate_hz: 5.0,
+        vib_depth_cents: 4.0,
+        vib_delay_ms: 180.0,
+        vib_asym: 0.0,
+        vib_amp_mod: 0.10,
+        bow_or_jet_pos: 0.24,
+        harmonic_rolloff: 1.12,
+        vel_to_bright: 0.72,
+        pressure_drive: 0.44,
+        friction_mix: 0.07,
+        friction_hz: 2600.0,
+        friction_q: 1.3,
+        attack_transient: 0.22,
+        dimo_amount: 0.46,
+        dimo_hz: 2400.0,
+        cavity_hp_hz: 175.0,
+        body_f1_hz: 620.0,
+        body_q1: 2.1,
+        body_g1_db: 6.2,
+        body_f2_hz: 1580.0,
+        body_q2: 2.2,
+        body_g2_db: 5.8,
+        body_f3_hz: 3100.0,
+        body_g3_db: 2.2,
+        high_shelf_hz: 5200.0,
+        high_shelf_db: -2.0,
+        room_air_mix: 0.32,
+    }
+}
+
+/// 葫芦丝声学先验（云南傣族温润甜美单簧自由簧 + 葫芦腔甜糯中频 + 丝滑歌唱气震音与轻柔副管）。
+#[must_use]
+pub fn default_hulusi_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::FreeReed,
+        attack_ms: 48.0,
+        release_ms: 135.0,
+        portamento_ms: 38.0,
+        scoop_cents: -22.0,
+        scoop_ms: 68.0,
+        vib_rate_hz: 5.3,
+        vib_depth_cents: 18.0,
+        vib_delay_ms: 130.0,
+        vib_asym: 0.0,
+        vib_amp_mod: 0.16,
+        bow_or_jet_pos: 0.09,
+        harmonic_rolloff: 1.88,
+        vel_to_bright: 0.48,
+        pressure_drive: 0.26,
+        friction_mix: 0.05,
+        friction_hz: 1850.0,
+        friction_q: 1.1,
+        attack_transient: 0.12,
+        dimo_amount: 0.12,
+        dimo_hz: 1600.0,
+        cavity_hp_hz: 195.0,
+        body_f1_hz: 540.0,
+        body_q1: 2.2,
+        body_g1_db: 7.5,
+        body_f2_hz: 1180.0,
+        body_q2: 2.0,
+        body_g2_db: 4.5,
+        body_f3_hz: 2450.0,
+        body_g3_db: -3.8,
+        high_shelf_hz: 3800.0,
+        high_shelf_db: -9.0,
+        room_air_mix: 0.34,
+    }
+}
+
+/// 巴乌声学先验（横吹竹管自由簧 + 比葫芦丝更深沉醇厚木质低中频 + 悠扬缠绵颤音）。
+#[must_use]
+pub fn default_bawu_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::FreeReed,
+        attack_ms: 54.0,
+        release_ms: 150.0,
+        portamento_ms: 44.0,
+        scoop_cents: -28.0,
+        scoop_ms: 74.0,
+        vib_rate_hz: 5.0,
+        vib_depth_cents: 21.0,
+        vib_delay_ms: 140.0,
+        vib_asym: 0.05,
+        vib_amp_mod: 0.18,
+        bow_or_jet_pos: 0.11,
+        harmonic_rolloff: 2.08,
+        vel_to_bright: 0.45,
+        pressure_drive: 0.28,
+        friction_mix: 0.06,
+        friction_hz: 1550.0,
+        friction_q: 1.0,
+        attack_transient: 0.14,
+        dimo_amount: 0.0,
+        dimo_hz: 1600.0,
+        cavity_hp_hz: 145.0,
+        body_f1_hz: 380.0,
+        body_q1: 2.2,
+        body_g1_db: 8.2,
+        body_f2_hz: 960.0,
+        body_q2: 2.0,
+        body_g2_db: 4.2,
+        body_f3_hz: 2150.0,
+        body_g3_db: -5.2,
+        high_shelf_hz: 3400.0,
+        high_shelf_db: -10.5,
+        room_air_mix: 0.36,
+    }
+}
+
+/// 编钟声学先验（曾侯乙青铜椭圆钟体非谐振泛音列 + 双模拍频辉光 + 庄严宏大余韵）。
+#[must_use]
+pub fn default_bianzhong_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Metallophone,
+        attack_ms: 10.0,
+        release_ms: 360.0,
+        portamento_ms: 10.0,
+        scoop_cents: 0.0,
+        scoop_ms: 20.0,
+        vib_rate_hz: 3.5,
+        vib_depth_cents: 0.0,
+        vib_delay_ms: 300.0,
+        vib_asym: 0.0,
+        vib_amp_mod: 0.0,
+        bow_or_jet_pos: 0.32,
+        harmonic_rolloff: 1.15,
+        vel_to_bright: 0.95,
+        pressure_drive: 0.25,
+        friction_mix: 0.04,
+        friction_hz: 2400.0,
+        friction_q: 1.8,
+        attack_transient: 0.36,
+        dimo_amount: 0.62,
+        dimo_hz: 2400.0,
+        cavity_hp_hz: 85.0,
+        body_f1_hz: 320.0,
+        body_q1: 1.6,
+        body_g1_db: 4.8,
+        body_f2_hz: 1180.0,
+        body_q2: 1.8,
+        body_g2_db: 4.2,
+        body_f3_hz: 2950.0,
+        body_g3_db: 2.8,
+        high_shelf_hz: 6200.0,
+        high_shelf_db: -1.5,
+        room_air_mix: 0.48,
+    }
+}
+
+/// 编磬声学先验（玉石/青石 L 形特磬澄澈晶莹基频 + 稀疏高 Q 石质泛音 + 清越礼乐余韵）。
+#[must_use]
+pub fn default_bianqing_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Metallophone,
+        attack_ms: 10.0,
+        release_ms: 255.0,
+        portamento_ms: 10.0,
+        scoop_cents: 0.0,
+        scoop_ms: 20.0,
+        vib_rate_hz: 3.5,
+        vib_depth_cents: 0.0,
+        vib_delay_ms: 300.0,
+        vib_asym: 0.0,
+        vib_amp_mod: 0.0,
+        bow_or_jet_pos: 0.12,
+        harmonic_rolloff: 1.55,
+        vel_to_bright: 0.85,
+        pressure_drive: 0.15,
+        friction_mix: 0.03,
+        friction_hz: 4200.0,
+        friction_q: 2.4,
+        attack_transient: 0.34,
+        dimo_amount: 0.25,
+        dimo_hz: 3400.0,
+        cavity_hp_hz: 180.0,
+        body_f1_hz: 520.0,
+        body_q1: 1.5,
+        body_g1_db: 2.8,
+        body_f2_hz: 1650.0,
+        body_q2: 1.8,
+        body_g2_db: 4.5,
+        body_f3_hz: 3800.0,
+        body_g3_db: 3.2,
+        high_shelf_hz: 7500.0,
+        high_shelf_db: 1.0,
+        room_air_mix: 0.44,
+    }
+}
+
+/// 16 套内置民族乐器 72 字节参数律库（多帧 MFCC + 24 频带 Log-Mel 启发式精炼）。
+pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 16] = [
     (
         "erhu_concert",
         "F2B0l6lOpUY9lqf_ZmmlnrWwCps2nwhLbGgBAARjKEjc3CrxxfrdqstZzQj3w5mZcdgiD5od",
@@ -1156,6 +1930,54 @@ pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 4] = [
         "xiao_bamboo",
         "F2W0rPrnmQeFmnVlPwvrAAZmNUjCU6Q5mwYxXvRBAAOpn3xYdandq2WRyuYtfJhAL4lSc_0V",
     ),
+    (
+        "taoxun_vessel",
+        "F2W0oarnkJeFniTWL0vrAAT6E33kS6IaSceYq1JzAAaVhLgcg1zbd9YxmjWbPlbWB6qtIk1C",
+    ),
+    (
+        "guqin_silk",
+        "F2P0Gd8ntogoplO4I30mJmFsk2hdX9ChEDAAc4MzJ2AAHICZEaakBrkRdOCcZMce2fla-8PJ",
+    ),
+    (
+        "pipa_lute",
+        "F2P0AAlOWwh6TzgvH4ppTNHHLiJUr3TQMJsldzexQEhEgEgLnSjstGWskUih13bM__hO69fU",
+    ),
+    (
+        "suona_shawm",
+        "F2R0Q0YndCVwcarKZmfKQAcczwEX2NukZWrVfci-AAoY1V_qyAuD4sqH56wWqkmjziXDNp8X",
+    ),
+    (
+        "zhongruan_lute",
+        "F2P0Dgzeb8jMXXX0H4tQJmFsneYuhSZZF0fLMyUcFuT3HnXJkeiaVAk9egNiYvWT4Qex_Gmb",
+    ),
+    (
+        "sanxian_lute",
+        "F2P0AAgXeFdcWOdxL0leQAIiSmJUqScFA9kgfHvXdySxMHuOhwrLougdhWiRjkkS99VkHLSI",
+    ),
+    (
+        "miao_datongxiao",
+        "F2W0ncsOimeulqR3OxuFAAZmW8p0bPIQryUvTHTzAAaVg7AAkvlQkrnjkPQOo-ixJ_o7ZVH-",
+    ),
+    (
+        "lusheng_reedpipe",
+        "F2R0NUVqKzj1I_ayD8wcAAOOnYUdjtQeVum1L5TOjgcCn22UqApVyme52tmYsQnslQb6mCqS",
+    ),
+    (
+        "hulusi_gourd",
+        "F2R0eIjieFfXgqfQRunpAAWwJ1omZGPCWSXuM-AAKeAFkE34VDr6krAXuGj1UudeUfZDvMM6",
+    ),
+    (
+        "bawu_reedpipe",
+        "F2R0gYmCg6dci6ayUrppDNZmGPswWoNEWdWtetMsAAHykhqCoFq_aGYch3VooOWLRyo2zVkR",
+    ),
+    (
+        "bianzhong_bell",
+        "F2M0AA6uEUmZAAEeAA-PAAAAxcOMsxXuJAg1mUoLsidBJfc8AA6aUGl4pElwe_nBtk10fGGw",
+    ),
+    (
+        "bianqing_chime",
+        "F2M0AAykEUmZAAEeAA-PAAAAEbYutPPfAAwzmVeGVdxLjNtOX3nQ0MWkl5ux_1tL9xzLlZrg",
+    ),
 ];
 
 /// 按名称查找内置民族乐器 72 字节参数律（若尚未嵌入精炼串则回退到声学先验）。
@@ -1171,11 +1993,23 @@ pub fn lookup_folk_law(name: &str) -> Option<FolkTimbreLaw> {
         "morin_khuur" => Some(default_morin_khuur_law()),
         "dizi_qudi" => Some(default_dizi_law()),
         "xiao_bamboo" => Some(default_xiao_law()),
+        "taoxun_vessel" => Some(default_taoxun_law()),
+        "guqin_silk" => Some(default_guqin_law()),
+        "pipa_lute" => Some(default_pipa_law()),
+        "suona_shawm" => Some(default_suona_law()),
+        "zhongruan_lute" => Some(default_zhongruan_law()),
+        "sanxian_lute" => Some(default_sanxian_law()),
+        "miao_datongxiao" => Some(default_miao_datongxiao_law()),
+        "lusheng_reedpipe" => Some(default_lusheng_law()),
+        "hulusi_gourd" => Some(default_hulusi_law()),
+        "bawu_reedpipe" => Some(default_bawu_law()),
+        "bianzhong_bell" => Some(default_bianzhong_law()),
+        "bianqing_chime" => Some(default_bianqing_law()),
         _ => None,
     }
 }
 
-/// 按序号（`0..4`）查找内置民族乐器参数律。
+/// 按序号（`0..16`）查找内置民族乐器参数律。
 #[must_use]
 pub fn folk_law_by_index(index: usize) -> Option<FolkTimbreLaw> {
     let &(name, _) = FOLK_TIMBRE_LIBRARY.get(index)?;
@@ -1218,6 +2052,18 @@ mod tests {
             ("morin_khuur", 46u8, 53u8),
             ("dizi_qudi", 74u8, 79u8),
             ("xiao_bamboo", 62u8, 67u8),
+            ("taoxun_vessel", 60u8, 67u8),
+            ("guqin_silk", 43u8, 50u8),
+            ("pipa_lute", 57u8, 64u8),
+            ("suona_shawm", 67u8, 74u8),
+            ("zhongruan_lute", 50u8, 57u8),
+            ("sanxian_lute", 50u8, 57u8),
+            ("miao_datongxiao", 55u8, 62u8),
+            ("lusheng_reedpipe", 62u8, 69u8),
+            ("hulusi_gourd", 62u8, 67u8),
+            ("bawu_reedpipe", 55u8, 60u8),
+            ("bianzhong_bell", 55u8, 60u8),
+            ("bianqing_chime", 67u8, 72u8),
         ];
         for (name, n1, n2) in presets {
             let law = lookup_folk_law(name).expect("preset");

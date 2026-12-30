@@ -273,9 +273,25 @@ pub const MODAL_PRESET_NAMES: [&str; 8] = [
     "concert_timpani",
 ];
 
-/// 4 套内置民族拉弦/竹管参数律乐器名称（与 `yeban_dsp::folk_law::FOLK_TIMBRE_LIBRARY` 下标严格对齐）。
-pub const FOLK_PRESET_NAMES: [&str; 4] =
-    ["erhu_concert", "morin_khuur", "dizi_qudi", "xiao_bamboo"];
+/// 16 套内置民族乐器参数律名称（与 `yeban_dsp::folk_law::FOLK_TIMBRE_LIBRARY` 下标严格对齐）。
+pub const FOLK_PRESET_NAMES: [&str; 16] = [
+    "erhu_concert",
+    "morin_khuur",
+    "dizi_qudi",
+    "xiao_bamboo",
+    "taoxun_vessel",
+    "guqin_silk",
+    "pipa_lute",
+    "suona_shawm",
+    "zhongruan_lute",
+    "sanxian_lute",
+    "miao_datongxiao",
+    "lusheng_reedpipe",
+    "hulusi_gourd",
+    "bawu_reedpipe",
+    "bianzhong_bell",
+    "bianqing_chime",
+];
 
 /// 8 套内置合成器音色基因组名称（与 `yeban_dsp::timbre_law::SYNTH_GENOME_LIBRARY` 下标严格对齐）。
 pub const SYNTH_PRESET_NAMES: [&str; 8] = [

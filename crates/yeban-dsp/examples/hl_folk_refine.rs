@@ -10,8 +10,10 @@ use std::io::Read;
 use std::path::Path;
 
 use yeban_dsp::folk_law::{
-    FolkTimbreLaw, FolkVoice, default_dizi_law, default_erhu_law, default_morin_khuur_law,
-    default_xiao_law,
+    FolkTimbreLaw, FolkVoice, default_bawu_law, default_bianqing_law, default_bianzhong_law,
+    default_dizi_law, default_erhu_law, default_guqin_law, default_hulusi_law, default_lusheng_law,
+    default_miao_datongxiao_law, default_morin_khuur_law, default_pipa_law, default_sanxian_law,
+    default_suona_law, default_taoxun_law, default_xiao_law, default_zhongruan_law,
 };
 
 const SR: f32 = 48_000.0;
@@ -304,7 +306,7 @@ fn evaluate(bank: &MelBank, law: &FolkTimbreLaw, target: &ReferenceSpec) -> (f32
     // 防止过度削波或静音退化
     let rms = (sig.iter().map(|&x| x * x).sum::<f32>() / sig.len() as f32).sqrt();
     let pen = if rms < 0.03 { 15.0 } else { 0.0 };
-    let score = (100.0 - 7.5 * mfcc_dist - 8.0 * mel_dist - pen).max(0.0);
+    let score = 100.0 - 7.5 * mfcc_dist - 8.0 * mel_dist - pen;
     (score, mfcc_dist)
 }
 
@@ -332,30 +334,44 @@ fn mutate(base: &FolkTimbreLaw, name: &str, rng: &mut Rng, temp: f32) -> FolkTim
         }
     };
     let is_morin = name == "morin_khuur";
-    c.bow_or_jet_pos = jit(
-        c.bow_or_jet_pos,
-        0.08,
-        if is_morin { 0.18 } else { 0.06 },
-        0.45,
-    );
-    c.harmonic_rolloff = jit(
-        c.harmonic_rolloff,
-        0.45,
-        if is_morin { 1.75 } else { 0.4 },
-        2.6,
-    );
+    let (pos_lo, pos_hi) = match name {
+        "morin_khuur" => (0.18, 0.45),
+        "taoxun_vessel" => (0.06, 0.11),
+        "hulusi_gourd" | "bawu_reedpipe" => (0.06, 0.14),
+        "lusheng_reedpipe" => (0.20, 0.30),
+        "suona_shawm" => (0.36, 0.45),
+        "bianzhong_bell" => (0.26, 0.42),
+        "bianqing_chime" => (0.06, 0.17),
+        "guqin_silk" | "zhongruan_lute" => (0.19, 0.34),
+        "pipa_lute" | "sanxian_lute" => (0.09, 0.18),
+        _ => (0.06, 0.45),
+    };
+    let (roll_lo, roll_hi) = match name {
+        "morin_khuur" => (1.75, 2.6),
+        "taoxun_vessel" => (2.10, 2.6),
+        "hulusi_gourd" | "bawu_reedpipe" => (1.60, 2.45),
+        "miao_datongxiao" => (1.50, 2.35),
+        "guqin_silk" => (1.55, 2.35),
+        "zhongruan_lute" => (1.25, 2.05),
+        "pipa_lute" | "sanxian_lute" => (0.72, 1.35),
+        "suona_shawm" => (0.55, 1.10),
+        "bianqing_chime" => (1.25, 2.10),
+        _ => (0.4, 2.6),
+    };
+    let drive_hi = match name {
+        "morin_khuur" | "hulusi_gourd" | "bawu_reedpipe" => 0.34,
+        "taoxun_vessel" => 0.22,
+        _ => 1.0,
+    };
+    c.bow_or_jet_pos = jit(c.bow_or_jet_pos, 0.08, pos_lo, pos_hi);
+    c.harmonic_rolloff = jit(c.harmonic_rolloff, 0.45, roll_lo, roll_hi);
     c.vel_to_bright = jit(
         c.vel_to_bright,
         0.35,
         0.0,
         if is_morin { 0.95 } else { 1.5 },
     );
-    c.pressure_drive = jit(
-        c.pressure_drive,
-        0.22,
-        0.05,
-        if is_morin { 0.34 } else { 1.0 },
-    );
+    c.pressure_drive = jit(c.pressure_drive, 0.22, 0.05, drive_hi);
     c.friction_mix = jit(
         c.friction_mix,
         0.08,
@@ -391,6 +407,7 @@ fn mutate(base: &FolkTimbreLaw, name: &str, rng: &mut Rng, temp: f32) -> FolkTim
 
 fn main() {
     let mut ref_wavs: HashMap<String, String> = HashMap::new();
+    let mut only_filter: Option<Vec<String>> = None;
     let args: Vec<String> = env::args().skip(1).collect();
     let mut i = 0;
     while i < args.len() {
@@ -398,6 +415,9 @@ fn main() {
             if let Some((k, v)) = args[i + 1].split_once('=') {
                 ref_wavs.insert(k.to_owned(), v.to_owned());
             }
+            i += 2;
+        } else if args[i] == "--only" && i + 1 < args.len() {
+            only_filter = Some(args[i + 1].split(',').map(str::to_owned).collect());
             i += 2;
         } else {
             i += 1;
@@ -551,6 +571,351 @@ fn main() {
                 23.0,
             ),
         },
+        // 陶埙：亥姆霍兹闭口陶腔，纯润基频 + 430 Hz 陶腹峰，高频陡降
+        ReferenceSpec {
+            name: "taoxun_vessel",
+            midi_notes: [60, 62, 67], // C4, D4, G4
+            mel_attack: build_acoustic_mel(
+                &[(430.0, 0.60, 13.5), (900.0, 0.65, 3.5), (1650.0, 0.75, 0.5)],
+                180.0,
+                2800.0,
+                24.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[(430.0, 0.58, 14.0), (880.0, 0.62, 3.0)],
+                180.0,
+                2600.0,
+                26.0,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(420.0, 0.58, 14.0), (860.0, 0.62, 2.5)],
+                180.0,
+                2400.0,
+                27.0,
+            ),
+        },
+        // 古琴（参考自得琴社）：深沉温润古木槽腹 195/520/1380 Hz，衰减自然柔和
+        ReferenceSpec {
+            name: "guqin_silk",
+            midi_notes: [43, 50, 57], // G2, D3, A3
+            mel_attack: build_acoustic_mel(
+                &[(195.0, 0.62, 12.0), (520.0, 0.58, 8.5), (1380.0, 0.62, 4.5)],
+                80.0,
+                4200.0,
+                16.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[(195.0, 0.58, 13.0), (510.0, 0.58, 8.0), (1300.0, 0.65, 2.5)],
+                80.0,
+                3600.0,
+                18.0,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(190.0, 0.58, 13.5), (490.0, 0.60, 7.0)],
+                80.0,
+                3000.0,
+                20.0,
+            ),
+        },
+        // 琵琶（参考自得琴社《虚籁》）：清脆指甲靠码弹拨 + 360/1280/2850 Hz 梨木明朗共鸣
+        ReferenceSpec {
+            name: "pipa_lute",
+            midi_notes: [57, 62, 69], // A3, D4, A4
+            mel_attack: build_acoustic_mel(
+                &[
+                    (360.0, 0.58, 8.0),
+                    (1280.0, 0.52, 10.5),
+                    (2850.0, 0.55, 8.5),
+                    (4600.0, 0.65, 3.5),
+                ],
+                160.0,
+                6800.0,
+                12.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[
+                    (360.0, 0.58, 9.0),
+                    (1260.0, 0.55, 10.0),
+                    (2700.0, 0.58, 6.5),
+                ],
+                160.0,
+                5600.0,
+                14.0,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(350.0, 0.60, 9.5), (1220.0, 0.58, 8.5), (2500.0, 0.62, 4.0)],
+                160.0,
+                4600.0,
+                16.0,
+            ),
+        },
+        // 唢呐（参考《百鸟朝凤》）：高亢双簧铜碗 940/2150/3650 Hz 穿透鼻音共振峰
+        ReferenceSpec {
+            name: "suona_shawm",
+            midi_notes: [67, 74, 79], // G4, D5, G5
+            mel_attack: build_acoustic_mel(
+                &[
+                    (940.0, 0.52, 11.5),
+                    (2150.0, 0.48, 12.0),
+                    (3650.0, 0.52, 8.5),
+                ],
+                320.0,
+                6600.0,
+                12.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[
+                    (940.0, 0.50, 12.0),
+                    (2150.0, 0.48, 12.5),
+                    (3600.0, 0.52, 8.0),
+                ],
+                320.0,
+                6400.0,
+                12.5,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[
+                    (920.0, 0.52, 11.5),
+                    (2100.0, 0.50, 11.5),
+                    (3500.0, 0.55, 7.0),
+                ],
+                320.0,
+                6000.0,
+                13.5,
+            ),
+        },
+        // 中阮（参考自得琴社《游泰山》）：丰润圆满木腔 245/720/1850 Hz
+        ReferenceSpec {
+            name: "zhongruan_lute",
+            midi_notes: [50, 55, 62], // D3, G3, D4
+            mel_attack: build_acoustic_mel(
+                &[(245.0, 0.58, 11.5), (720.0, 0.55, 9.0), (1850.0, 0.60, 5.0)],
+                100.0,
+                4800.0,
+                15.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[(245.0, 0.56, 12.5), (710.0, 0.56, 8.5), (1780.0, 0.62, 3.5)],
+                100.0,
+                4200.0,
+                16.5,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(240.0, 0.58, 12.5), (690.0, 0.58, 7.5), (1650.0, 0.65, 2.0)],
+                100.0,
+                3600.0,
+                18.0,
+            ),
+        },
+        // 三弦：干脆蟒皮鼓箱 540/1420/2850 Hz 弹性震音与鼻腔颗粒感
+        ReferenceSpec {
+            name: "sanxian_lute",
+            midi_notes: [50, 57, 62], // D3, A3, D4
+            mel_attack: build_acoustic_mel(
+                &[
+                    (540.0, 0.55, 10.5),
+                    (1420.0, 0.50, 11.0),
+                    (2850.0, 0.55, 6.5),
+                ],
+                130.0,
+                5800.0,
+                13.5,
+            ),
+            mel_body: build_acoustic_mel(
+                &[
+                    (540.0, 0.54, 11.0),
+                    (1400.0, 0.52, 10.5),
+                    (2750.0, 0.58, 5.0),
+                ],
+                130.0,
+                5200.0,
+                15.0,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[
+                    (520.0, 0.56, 10.5),
+                    (1360.0, 0.55, 9.0),
+                    (2600.0, 0.60, 3.5),
+                ],
+                130.0,
+                4400.0,
+                16.5,
+            ),
+        },
+        // 苗族大筒箫：粗径巨竹筒深沉低中频 270/840 Hz + 浓郁山野气声湍流
+        ReferenceSpec {
+            name: "miao_datongxiao",
+            midi_notes: [55, 60, 62], // G3, C4, D4
+            mel_attack: build_acoustic_mel(
+                &[(270.0, 0.62, 12.0), (840.0, 0.60, 7.0), (1650.0, 0.68, 3.0)],
+                120.0,
+                3800.0,
+                17.5,
+            ),
+            mel_body: build_acoustic_mel(
+                &[(270.0, 0.58, 13.0), (820.0, 0.58, 6.5), (1580.0, 0.68, 2.0)],
+                120.0,
+                3500.0,
+                19.0,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(265.0, 0.58, 13.0), (800.0, 0.60, 6.0), (1500.0, 0.70, 1.5)],
+                120.0,
+                3200.0,
+                20.0,
+            ),
+        },
+        // 芦笙：苗族清亮自由簧 + 五度/八度协鸣管 620/1580/3100 Hz
+        ReferenceSpec {
+            name: "lusheng_reedpipe",
+            midi_notes: [62, 67, 69], // D4, G4, A4
+            mel_attack: build_acoustic_mel(
+                &[
+                    (620.0, 0.55, 10.0),
+                    (1580.0, 0.52, 9.5),
+                    (3100.0, 0.55, 5.5),
+                ],
+                200.0,
+                5800.0,
+                14.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[
+                    (620.0, 0.54, 10.5),
+                    (1560.0, 0.52, 9.5),
+                    (3050.0, 0.56, 5.0),
+                ],
+                200.0,
+                5600.0,
+                14.5,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[
+                    (610.0, 0.55, 10.5),
+                    (1540.0, 0.54, 9.0),
+                    (2950.0, 0.58, 4.5),
+                ],
+                200.0,
+                5200.0,
+                15.0,
+            ),
+        },
+        // 葫芦丝：云南甜美温润奇次自由簧 540/1180 Hz，高频丝滑滚降
+        ReferenceSpec {
+            name: "hulusi_gourd",
+            midi_notes: [62, 67, 69], // D4, G4, A4
+            mel_attack: build_acoustic_mel(
+                &[
+                    (540.0, 0.58, 12.5),
+                    (1180.0, 0.58, 7.5),
+                    (2200.0, 0.65, 1.5),
+                ],
+                200.0,
+                3800.0,
+                19.5,
+            ),
+            mel_body: build_acoustic_mel(
+                &[
+                    (540.0, 0.56, 13.0),
+                    (1160.0, 0.56, 7.0),
+                    (2100.0, 0.65, 1.0),
+                ],
+                200.0,
+                3600.0,
+                21.0,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(535.0, 0.56, 13.0), (1140.0, 0.58, 6.5)],
+                200.0,
+                3400.0,
+                22.0,
+            ),
+        },
+        // 巴乌（参考哏德全独奏）：比葫芦丝更深沉醇厚木质自由簧 380/960 Hz
+        ReferenceSpec {
+            name: "bawu_reedpipe",
+            midi_notes: [55, 60, 62], // G3, C4, D4
+            mel_attack: build_acoustic_mel(
+                &[(380.0, 0.58, 13.0), (960.0, 0.58, 7.0), (1950.0, 0.65, 1.0)],
+                150.0,
+                3500.0,
+                20.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[(380.0, 0.56, 13.5), (940.0, 0.56, 6.5)],
+                150.0,
+                3300.0,
+                21.5,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(375.0, 0.56, 13.5), (920.0, 0.58, 6.0)],
+                150.0,
+                3100.0,
+                22.5,
+            ),
+        },
+        // 编钟（参考曾侯乙编钟）：庄严青铜非谐振泛音 320/1180/2950 Hz
+        ReferenceSpec {
+            name: "bianzhong_bell",
+            midi_notes: [55, 60, 64], // G3, C4, E4
+            mel_attack: build_acoustic_mel(
+                &[
+                    (320.0, 0.58, 10.5),
+                    (1180.0, 0.55, 9.5),
+                    (2950.0, 0.58, 7.0),
+                ],
+                100.0,
+                6800.0,
+                13.0,
+            ),
+            mel_body: build_acoustic_mel(
+                &[
+                    (320.0, 0.56, 11.5),
+                    (1150.0, 0.56, 8.5),
+                    (2800.0, 0.60, 5.0),
+                ],
+                100.0,
+                5600.0,
+                15.0,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(315.0, 0.56, 12.5), (1120.0, 0.58, 6.5)],
+                100.0,
+                4200.0,
+                17.5,
+            ),
+        },
+        // 编磬（参考石磬独奏）：澄澈晶莹石质基频 + 高 Q 清越泛音 520/1650/3800 Hz
+        ReferenceSpec {
+            name: "bianqing_chime",
+            midi_notes: [67, 72, 76], // G4, C5, E5
+            mel_attack: build_acoustic_mel(
+                &[
+                    (520.0, 0.58, 10.0),
+                    (1650.0, 0.55, 9.5),
+                    (3800.0, 0.58, 7.5),
+                ],
+                220.0,
+                7800.0,
+                13.5,
+            ),
+            mel_body: build_acoustic_mel(
+                &[
+                    (520.0, 0.56, 11.0),
+                    (1620.0, 0.56, 8.5),
+                    (3650.0, 0.60, 5.5),
+                ],
+                220.0,
+                6600.0,
+                15.5,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(520.0, 0.56, 12.0), (1580.0, 0.58, 6.5)],
+                220.0,
+                5200.0,
+                18.0,
+            ),
+        },
     ];
 
     for t in &mut targets {
@@ -573,10 +938,27 @@ fn main() {
         default_morin_khuur_law(),
         default_dizi_law(),
         default_xiao_law(),
+        default_taoxun_law(),
+        default_guqin_law(),
+        default_pipa_law(),
+        default_suona_law(),
+        default_zhongruan_law(),
+        default_sanxian_law(),
+        default_miao_datongxiao_law(),
+        default_lusheng_law(),
+        default_hulusi_law(),
+        default_bawu_law(),
+        default_bianzhong_law(),
+        default_bianqing_law(),
     ];
 
     let mut rng = Rng(0x2026_1230_F01C_CAFE);
     for (idx, target) in targets.iter().enumerate() {
+        if let Some(ref only) = only_filter
+            && !only.iter().any(|n| n == target.name)
+        {
+            continue;
+        }
         let mut best = seeds[idx];
         let (init_score, init_mfcc) = evaluate(&bank, &best, target);
         let mut best_score = init_score;
@@ -603,7 +985,12 @@ fn main() {
         let code = best.encode_string();
         println!(
             "{:14} | Score {:5.1} -> {:5.1} | MFCC {:5.2} -> {:5.2} | {}",
-            target.name, init_score, best_score, init_mfcc, best_mfcc, code
+            target.name,
+            init_score.max(0.0),
+            best_score.max(0.0),
+            init_mfcc,
+            best_mfcc,
+            code
         );
     }
 }
