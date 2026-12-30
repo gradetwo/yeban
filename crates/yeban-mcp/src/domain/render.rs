@@ -2051,6 +2051,75 @@ fn sidechain_missing_consumer_warnings(project: &YebanProjectV1) -> Vec<Value> {
     out
 }
 
+/// 静音的 sidechain key 轨预警（T-FIX-2020449）：key 抽头在插入链之后、
+/// 输出级之前，但静音门烘焙在源头（音频片段按可闻性门控、MIDI 排程增益
+/// 静音时为 0），所以静音 key 轨的自身内容不再驱动闪避。逐条被静音的
+/// key 轨点名它喂的 sidechain 边数与目的轨，编辑回执与渲染回执共用。
+/// `only` 给定时只报这些轨（编辑回执只报本次被静音或被接为 key 的轨，
+/// 不重复刷既有静音 key）；渲染时传 `None` 报全部。lane 边（源与目的
+/// 同轨）不计：整轨静音时该轨本就无声，不是闪避被单独停掉。
+pub(super) fn muted_sidechain_key_warnings(
+    project: &YebanProjectV1,
+    only: Option<&BTreeSet<EntityId>>,
+) -> Vec<Value> {
+    let mut by_source: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+    for edge in project.routing_graph.edges.values() {
+        if edge.kind != RoutingKind::Sidechain
+            || edge.source_node == edge.destination_node
+            || only.is_some_and(|set| !set.contains(&edge.source_node))
+        {
+            continue;
+        }
+        let Some(source) = project.tracks.get(&edge.source_node) else {
+            continue;
+        };
+        if source.mute {
+            by_source
+                .entry(edge.source_node)
+                .or_default()
+                .push(edge.destination_node);
+        }
+    }
+    by_source
+        .into_iter()
+        .map(|(source_id, destinations)| {
+            let source_name = project
+                .tracks
+                .get(&source_id)
+                .map_or("", |track| track.name.as_str());
+            let destination_names: Vec<Value> = destinations
+                .iter()
+                .map(|dest| {
+                    let name = project
+                        .tracks
+                        .get(dest)
+                        .map_or("", |track| track.name.as_str());
+                    serde_json::json!({
+                        "trackId": dest.to_canonical_string(),
+                        "name": name,
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "code": "mutedSidechainKey",
+                "severity": "warning",
+                "blocking": false,
+                "trackId": source_id.to_canonical_string(),
+                "track": source_name,
+                "sidechainCount": destinations.len(),
+                "destinations": destination_names,
+                "hint": format!(
+                    "轨 [{source_name}] 是 {} 条 sidechain 的 key 且已被静音：静音门在源头，\
+                     该轨自身内容不再驱动闪避（ducking 会停），渲染不会报错。\
+                     要只听闪避不要静音 key 轨——把 key 轨到主总线的边增益拉低，\
+                     或解除静音；⛔ 本工具不自动改工程状态。",
+                    destinations.len()
+                ),
+            })
+        })
+        .collect()
+}
+
 /// 自动化未落地预警：有可求值点但离线渲染器不消费的泳道，必须进 warnings。
 fn automation_unsupported_warning(report: &AutomationReport) -> Option<Value> {
     if report.unsupported == 0 {
@@ -6266,6 +6335,7 @@ fn finish_single_pass_after_lossy(
     .chain(master_mute_warning(project))
     .chain(master_solo_warning(project))
     .chain(sidechain_missing_consumer_warnings(project))
+    .chain(muted_sidechain_key_warnings(project, None))
     .chain(sidechain_skips_warning(&sidechain_skips))
     .chain(export_end_warning)
     .chain(silent_tail_warning)

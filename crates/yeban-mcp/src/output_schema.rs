@@ -345,10 +345,11 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 10] = [
+const PROPOSAL_WARNING_CODES: [&str; 11] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "effectParamShadowed",
+    "mutedSidechainKey",
     "orphanClipCreated",
     "pitchExceedsNyquist",
     "sameNameClipExists",
@@ -360,7 +361,7 @@ const PROPOSAL_WARNING_CODES: [&str; 10] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 25] = [
+const RENDER_WARNING_CODES: [&str; 26] = [
     "dcOffsetDetected",
     "drumNotesUnmapped",
     "exportClipping",
@@ -374,6 +375,7 @@ const RENDER_WARNING_CODES: [&str; 25] = [
     "masterFaderAboveUnity",
     "monoStereoMetricsPreDownmix",
     "missingAudioAssets",
+    "mutedSidechainKey",
     "normalizeTruePeakUnverified",
     "parameterClamped",
     "pitchExceedsNyquist",
@@ -412,6 +414,8 @@ fn proposal_warning_items() -> Value {
             "severity": {"type": "string"},
             "blocking": {"type": "boolean"},
             "count": {"type": "integer"},
+            "sidechainCount": {"type": "integer"},
+            "destinations": {"type": "array", "items": {"type": "object"}},
             "surface": {"type": "string"},
             "pitchShiftCents": {"type": "number"},
             "pitchRatio": {"type": "number"},

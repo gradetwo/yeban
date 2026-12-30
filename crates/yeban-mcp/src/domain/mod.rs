@@ -14223,7 +14223,32 @@ fn proposal_warnings(
     warnings.extend(macro_automation_shadow_warnings(base_project, project, ops));
     warnings.extend(sampler_internal_instrument_warnings(project, ops));
     warnings.extend(device_slot_drift_warnings(base_project, ops));
+    warnings.extend(muted_sidechain_key_proposal_warnings(project, ops));
     warnings
+}
+
+/// 本次提案把 sidechain key 轨静音、或把已静音的轨接为 sidechain key 时
+/// 响亮披露（T-FIX-2020449）：静音门在源头，静音后该轨不再驱动闪避。
+/// 只报本次提案触及的轨；既有静音 key 在渲染回执里报，不在此重复刷。
+fn muted_sidechain_key_proposal_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched: BTreeSet<EntityId> = BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::SetTrackMute {
+            track_id,
+            new_mute: true,
+            ..
+        } => {
+            touched.insert(*track_id);
+        }
+        Op::ConnectRouting { edge } if edge.kind == yeban_model::RoutingKind::Sidechain => {
+            touched.insert(edge.source_node);
+        }
+        _ => {}
+    });
+    if touched.is_empty() {
+        return Vec::new();
+    }
+    render::muted_sidechain_key_warnings(project, Some(&touched))
 }
 
 /// 宏 × 自动化接缝的静默失效披露（ISS-MY7PSSF3-EE497B / ISS-MY7PSTAO-344B77）：
