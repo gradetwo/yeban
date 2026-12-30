@@ -1043,13 +1043,13 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "tailSeconds",
         "number",
         false,
-        "额外尾音延展时长 (秒, 0..=30)。加在主渲染时长之后，避免截断混响/延迟/释放尾音 [P0-3]。非零值与 startTick/endTick 部分渲染区间同给 ⇒ InvalidParameterRange（不能静默越过 endTick；要留尾请把 endTick 后移）",
+        "额外尾音延展时长 (秒, 0..=30)。加在主渲染时长之后，避免截断混响/延迟/释放尾音 [P0-3]。单次渲染帧上限按主渲染帧数加尾巴帧数的输出总帧数计（上限 172800000 帧），总帧数超限响亮拒绝并在错误里给出 frames/baseFrames/tailFrames/maxFrames。非零值与 startTick/endTick 部分渲染区间同给 ⇒ InvalidParameterRange（不能静默越过 endTick；要留尾请把 endTick 后移）",
     ).with_default(ParamDefault::Float(0.0)),
     param(
         "preRollSeconds",
         "number",
         false,
-        "区间渲染静默预滚时长 (秒, 0..=10)。仅 `startTick > 0` 时生效，预热有状态效果器（缺省 2.0 s；传 0 关闭）[P0-3]",
+        "区间渲染内部预滚时长 (秒, 0..=10)。仅 `startTick > 0` 时在区间起点前内部预热有状态效果器（缺省 2.0 s；传 0 关闭）[P0-3]。预滚样本不写入输出、不增加输出帧数或时长，输出首帧即区间起点，不是前置静音；响应 `data.preRoll` 披露 mode=internalWarmUpDiscarded、effectiveSeconds、实际 appliedFrames（钳到起点帧）与 outputFramesAdded=0，全程渲染显式给该参数时 appliedFrames=0 并同样披露",
     ).with_default(ParamDefault::Float(2.0)),
     param(
         "contributions",

@@ -2855,15 +2855,14 @@ pub fn validate_with_sample_rate(
             Some(frames)
         }
     };
-    if let Some(frames) = frames {
-        if frames == 0 {
-            return Err(Fault::invalid_param_msg(format!(
-                "`durationSeconds` = {} 按 {} Hz 换算后是 0 帧; 需要至少 1 帧",
-                duration_seconds_bits.map_or(0.0, f64::from_bits),
-                sample_rate.hz()
-            )));
-        }
-        frame_ceiling(frames)?;
+    if let Some(frames) = frames
+        && frames == 0
+    {
+        return Err(Fault::invalid_param_msg(format!(
+            "`durationSeconds` = {} 按 {} Hz 换算后是 0 帧; 需要至少 1 帧",
+            duration_seconds_bits.map_or(0.0, f64::from_bits),
+            sample_rate.hz()
+        )));
     }
     let start_tick = parse_tick_argument(arguments, "startTick")?;
     let end_tick = parse_tick_argument(arguments, "endTick")?;
@@ -3058,6 +3057,9 @@ pub fn validate_with_sample_rate(
         }
     };
     validate_tail_vs_range(tail_seconds_bits, start_tick, end_tick, None)?;
+    if let Some(frames) = frames {
+        frame_ceiling(frames, tail_frames_for(tail_seconds_bits, sample_rate.hz()))?;
+    }
     let pre_roll_seconds_bits = match arguments.get("preRollSeconds") {
         None | Some(Value::Null) => None,
         Some(Value::Number(n)) => {
@@ -4204,6 +4206,9 @@ impl RenderArtifact {
         if let Some(range) = &self.render_range {
             map.insert("renderRange".to_owned(), range.to_value());
         }
+        if let Some(pre_roll) = self.pre_roll_value() {
+            map.insert("preRoll".to_owned(), pre_roll);
+        }
         map.insert("atomic".to_owned(), Value::from(true));
         map.insert(
             "strategy".to_owned(),
@@ -4441,6 +4446,33 @@ impl RenderArtifact {
         Value::Object(map)
     }
 
+    /// `preRollSeconds` 的实际处置披露：区间渲染或显式给了该参数时恒带。
+    /// 预滚只是区间起点前的内部预热，样本不落盘、不增加输出帧数；回执必须
+    /// 明说实际预滚帧数，不得只回显请求值让调用方误以为输出带前置静音。
+    fn pre_roll_value(&self) -> Option<Value> {
+        if self.render_range.is_none() && self.request.pre_roll_seconds_bits.is_none() {
+            return None;
+        }
+        let requested = self.request.pre_roll_seconds_bits.map(f64::from_bits);
+        let applied_frames = self.render_range.map_or(0, |range| {
+            yeban_model::render_range::pre_roll_frames(
+                range.start_frame,
+                self.sample_rate,
+                requested,
+            )
+            .min(range.start_frame)
+        });
+        Some(serde_json::json!({
+            "mode": "internalWarmUpDiscarded",
+            "requestedSeconds": requested,
+            "effectiveSeconds": requested
+                .unwrap_or(yeban_model::render_range::DEFAULT_PRE_ROLL_SECONDS),
+            "appliedFrames": applied_frames,
+            "outputFramesAdded": 0,
+            "note": "preRollSeconds 只在区间起点前内部预热有状态效果器，预滚样本不写入输出、不增加输出帧数或时长，输出首帧即区间起点（不是前置静音）；appliedFrames 为本次实际预滚帧数（钳到起点帧），全程渲染、起点为 0 或 preRollSeconds=0 时为 0",
+        }))
+    }
+
     /// 批量 `outputs[]` 的逐项成功回执（只带关键字段 + 非阻断 warnings/renderRange，
     /// 不带 sources/audio/automation 等逐轨全量，避免 N 项回包膨胀）。
     #[must_use]
@@ -4468,6 +4500,9 @@ impl RenderArtifact {
         });
         if let Some(range) = &self.render_range {
             entry["renderRange"] = range.to_value();
+        }
+        if let Some(pre_roll) = self.pre_roll_value() {
+            entry["preRoll"] = pre_roll;
         }
         entry
     }
@@ -4989,13 +5024,10 @@ pub fn plan_basis(
             }),
         ));
     }
-    frame_ceiling(frames)?;
+    let extra_tail = tail_frames_for(request.tail_seconds_bits, sample_rate);
+    frame_ceiling(frames, extra_tail)?;
     // 与 build() 的区间预检共用同一份 resolve_render_range：async start 调 plan_basis 时即可在提交点拒绝越界区间。
     let _ = resolve_render_range(request, &tempo, sample_rate, frames)?;
-    let extra_tail = request
-        .tail_seconds_bits
-        .map(f64::from_bits)
-        .map_or(0, |secs| (secs * f64::from(sample_rate)).round() as u64);
     Ok(RenderBasisPlan {
         frames: frames.saturating_add(extra_tail),
         source_nodes,
@@ -5910,7 +5942,8 @@ fn build_pre_lossy_master_render(
             }),
         ));
     }
-    frame_ceiling(frames)?;
+    let tail_frames = tail_frames_for(request.tail_seconds_bits, sample_rate);
+    frame_ceiling(frames, tail_frames)?;
     let mut peak_taps: BTreeMap<EntityId, Arc<AtomicU32>> = BTreeMap::new();
     for (node, mut source, effects) in pending {
         source.clamp_to(frames);
@@ -5972,10 +6005,6 @@ fn build_pre_lossy_master_render(
     } else {
         None
     };
-    let tail_frames = request
-        .tail_seconds_bits
-        .map(f64::from_bits)
-        .map_or(0, |secs| (secs * f64::from(sample_rate)).round() as u64);
     let pre_roll_frames = render_range.map_or(0, |range| {
         yeban_model::render_range::pre_roll_frames(
             range.start_frame,
@@ -9263,12 +9292,27 @@ fn restore_binding_state(
     })
 }
 
+/// `tailSeconds` 换算成尾巴帧数（唯一换算点：校验、预检与真渲染共用）。
+fn tail_frames_for(tail_seconds_bits: Option<u64>, sample_rate: u32) -> u64 {
+    tail_seconds_bits
+        .map(f64::from_bits)
+        .map_or(0, |secs| (secs * f64::from(sample_rate)).round() as u64)
+}
+
 /// 单次渲染的帧数上限闸门（⭐ `#252`：**显式帧数**与**工程末端推导**共用这一处）。
-fn frame_ceiling(frames: u64) -> Result<(), Fault> {
+/// 上限按**输出总帧数**计：主渲染帧数 + `tailSeconds` 尾巴帧数，尾巴不得绕过上限。
+fn frame_ceiling(base_frames: u64, tail_frames: u64) -> Result<(), Fault> {
+    let frames = base_frames.saturating_add(tail_frames);
     if frames > MAX_RENDER_FRAMES {
         return Err(render_failed(
             "渲染帧数超出单次上限 (1 小时 @ 48 kHz)",
-            serde_json::json!({ "frames": frames, "maxFrames": MAX_RENDER_FRAMES }),
+            serde_json::json!({
+                "frames": frames,
+                "baseFrames": base_frames,
+                "tailFrames": tail_frames,
+                "maxFrames": MAX_RENDER_FRAMES,
+                "hint": "上限按主渲染帧数加 tailSeconds 尾巴帧数的输出总帧数计；请缩短 frames/durationSeconds 或减小 tailSeconds，使总帧数不超过 maxFrames",
+            }),
         ));
     }
     Ok(())

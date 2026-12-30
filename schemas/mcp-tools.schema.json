@@ -3612,13 +3612,13 @@
               "type": "integer"
             },
             "tailSeconds": {
-              "description": "Extra tail extension in seconds (0..=30) appended after the render window so reverb/delay/release tails ring out.",
+              "description": "Extra tail extension in seconds (0..=30) appended after the render window so reverb/delay/release tails ring out. The single-render frame ceiling (172800000 frames) applies to total output frames including this tail; overruns are rejected with frames/baseFrames/tailFrames/maxFrames.",
               "type": "number",
               "minimum": 0,
               "maximum": 30
             },
             "preRollSeconds": {
-              "description": "Silent pre-roll duration in seconds (0..=10) for range renders with startTick > 0 (defaults to 2.0; 0 disables).",
+              "description": "Internal pre-roll warm-up in seconds (0..=10) for range renders with startTick > 0 (defaults to 2.0; 0 disables). Pre-roll samples are discarded: they are not written to the output, add no output frames or duration, and are not leading silence. The response data.preRoll discloses mode=internalWarmUpDiscarded, effectiveSeconds, appliedFrames and outputFramesAdded=0.",
               "type": "number",
               "minimum": 0,
               "maximum": 10
@@ -7873,13 +7873,13 @@
               "type": "integer"
             },
             "tailSeconds": {
-              "description": "Extra tail extension in seconds (0..=30) appended after the render window so reverb/delay/release tails ring out.",
+              "description": "Extra tail extension in seconds (0..=30) appended after the render window so reverb/delay/release tails ring out. The single-render frame ceiling (172800000 frames) applies to total output frames including this tail; overruns are rejected with frames/baseFrames/tailFrames/maxFrames.",
               "type": "number",
               "minimum": 0,
               "maximum": 30
             },
             "preRollSeconds": {
-              "description": "Silent pre-roll duration in seconds (0..=10) for range renders with startTick > 0 (defaults to 2.0; 0 disables).",
+              "description": "Internal pre-roll warm-up in seconds (0..=10) for range renders with startTick > 0 (defaults to 2.0; 0 disables). Pre-roll samples are discarded: they are not written to the output, add no output frames or duration, and are not leading silence. The response data.preRoll discloses mode=internalWarmUpDiscarded, effectiveSeconds, appliedFrames and outputFramesAdded=0.",
               "type": "number",
               "minimum": 0,
               "maximum": 10
