@@ -3822,6 +3822,22 @@ pub fn follow_scroll(
     None
 }
 
+/// Pure viewport width selection for playhead follow (ISS-MY5N658A-0608EA).
+pub(crate) fn follow_viewport_px(
+    arrangement_px: f32,
+    piano_roll_px: f32,
+    console_maximized: bool,
+    dock_open_pianoroll: bool,
+) -> f32 {
+    if console_maximized || arrangement_px <= 1.0 {
+        piano_roll_px.max(arrangement_px)
+    } else if dock_open_pianoroll && piano_roll_px > 1.0 {
+        arrangement_px.min(piano_roll_px)
+    } else {
+        arrangement_px
+    }
+}
+
 /// Centered playhead-follow scroll target, when following is engaged.
 pub fn follow_scroll_centered(
     playhead_px: f32,
@@ -4871,7 +4887,12 @@ impl ProductionLoop {
         if self.follow.observe(running, current) {
             let centered = self.follow.centered;
             let playhead = ui.get_playhead_px();
-            let viewport = ui.get_arrangement_timeline_px();
+            let viewport = follow_viewport_px(
+                ui.get_arrangement_timeline_px(),
+                ui.get_piano_roll_grid_width(),
+                ui.get_console_maximized(),
+                ui.get_show_lower_dock() && ui.get_console_tab() == 0,
+            );
             let next = if centered {
                 follow_scroll_centered(playhead, current, viewport, running, true)
             } else {
@@ -10972,6 +10993,20 @@ mod active_tempo_display_tests {
         let mut bad = project.clone();
         bad.bpm = f64::NAN;
         assert_eq!(active_tempo_bpm(&bad, 0), yeban_model::project::DEFAULT_BPM);
+    }
+}
+
+#[cfg(test)]
+mod follow_viewport_tests {
+    use super::follow_viewport_px;
+
+    #[test]
+    fn selects_viewport_width_for_split_and_maximized_piano_roll() {
+        assert_eq!(follow_viewport_px(800.0, 1200.0, false, false), 800.0);
+        assert_eq!(follow_viewport_px(800.0, 1200.0, false, true), 800.0);
+        assert_eq!(follow_viewport_px(1200.0, 900.0, false, true), 900.0);
+        assert_eq!(follow_viewport_px(0.0, 1112.0, false, true), 1112.0);
+        assert_eq!(follow_viewport_px(800.0, 1280.0, true, true), 1280.0);
     }
 }
 

@@ -994,7 +994,8 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
                     Box::new(
                         EngineTrackSource::new(std::sync::Arc::clone(snapshot), track_id)?
                             .with_pan(pan)
-                            .with_cc(project),
+                            .with_cc(project)
+                            .with_instrument_automation(project),
                     ),
                 );
             } else {
@@ -1008,7 +1009,8 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
                             project.bpm,
                         )?
                         .with_pan(pan)
-                        .with_cc(project),
+                        .with_cc(project)
+                        .with_instrument_automation(project),
                     ),
                 );
             }

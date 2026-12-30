@@ -440,6 +440,8 @@ pub struct EngineTrackSource {
     pan: (f32, f32),
     /// ⭐ `#341`：本轨的 **MIDI CC 探针**（`MidiCc` 泳道 ⇒ 逐块 `[u8; 128]`）。
     cc: Option<CcProbe>,
+    /// 本轨的内置乐器 `DeviceParam` 逐块求值器（`cutoff_hz`/`resonance`/`drive`）。
+    instrument_auto: Option<crate::automation::InstrumentParamProbe>,
     /// ⭐ T-FIX-2006224：上一块的 128 项 CC 表，用于检出**跨入** `on_loccN`/`on_hiccN`
     prev_cc: Option<[u8; 128]>,
     /// ⭐ `#274`：**声部窃取**读数（引擎 SFZ 声部池 16 槽，池满 ⇒ 窃取最老的声部）。
@@ -469,6 +471,7 @@ impl EngineTrackSource {
             mono: vec![0.0; L1_BLOCK_SIZE],
             pan: (1.0, 1.0),
             cc: None,
+            instrument_auto: None,
             prev_cc: Some([0u8; 128]),
             steals: Arc::new(AtomicU64::new(0)),
             chase_from: None,
@@ -492,6 +495,18 @@ impl EngineTrackSource {
             probe = probe.with_seeds(*plan.prepared().cc_seeds());
         }
         self.cc = (!probe.is_empty()).then_some(probe);
+        self
+    }
+
+    /// 把本轨的内置乐器 `DeviceParam` 泳道（`cutoff_hz`/`resonance`/`drive`）接成逐块求值器。
+    #[must_use]
+    pub fn with_instrument_automation(mut self, project: &YebanProjectV1) -> Self {
+        let probe = crate::automation::InstrumentParamProbe::new(
+            project,
+            self.track,
+            self.snapshot.sample_rate(),
+        );
+        self.instrument_auto = (!probe.is_empty()).then_some(probe);
         self
     }
 
@@ -555,6 +570,9 @@ impl AudioSource for EngineTrackSource {
     /// ⭐ 定位语义（第五份报告 B-1 的冷启动定位 + 本次修复的跨点追补）。
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
         self.prev_cc = Some([0u8; 128]);
+        if let Some(auto) = self.instrument_auto.as_mut() {
+            auto.reset_cache();
+        }
         let chase_from = self.schedule.as_ref().and_then(|schedule| {
             schedule
                 .notes()
@@ -637,6 +655,13 @@ impl AudioSource for EngineTrackSource {
         } else {
             None
         };
+        if let Some(auto) = self.instrument_auto.as_mut() {
+            let track = self.track;
+            let engine = &mut self.engine;
+            auto.apply_changes_at(context.first_frame, |name, value| {
+                engine.set_track_tone_param(track, name, value);
+            });
+        }
         let cc_table = self
             .cc
             .as_mut()
@@ -989,6 +1014,14 @@ impl LaneGroup {
             ..self
         }
     }
+
+    /// 把内置乐器 `DeviceParam` 自动化探针接到本组源上。
+    fn with_instrument_automation(self, project: &YebanProjectV1) -> Self {
+        Self {
+            source: self.source.with_instrument_automation(project),
+            ..self
+        }
+    }
 }
 
 /// ⭐ **逐件（逐 lane）分组源**（逐件处理线期 3，离线发声落点）。
@@ -1131,6 +1164,20 @@ impl LaneSplitSource {
                 .map(|group| group.with_cc(project))
                 .collect(),
             remainder: self.remainder.with_cc(project),
+            ..self
+        }
+    }
+
+    /// 把本轨的内置乐器 `DeviceParam` 自动化探针接到全部子源上。
+    #[must_use]
+    pub fn with_instrument_automation(self, project: &YebanProjectV1) -> Self {
+        Self {
+            groups: self
+                .groups
+                .into_iter()
+                .map(|group| group.with_instrument_automation(project))
+                .collect(),
+            remainder: self.remainder.with_instrument_automation(project),
             ..self
         }
     }
@@ -1539,5 +1586,167 @@ impl AudioSource for LaneSplitSource {
             + self.remainder_steals.load(Ordering::Relaxed);
         self.steals.store(total, Ordering::Relaxed);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod instrument_automation_tests {
+    use super::*;
+    use crate::automation::{device_param_lane_is_applicable, unsupported_lane_reason};
+    use yeban_model::{
+        AutomationLane, AutomationPoint, AutomationTarget, ClipContent, ClipPlacement,
+        ClipPoolEntry, CurveType, DeviceDefinition, DeviceKind, MidiNote, ParameterValue,
+        TrackKind, TrackV3,
+    };
+
+    #[test]
+    fn internal_instrument_cutoff_hz_automation_is_applicable_and_changes_render() {
+        let mut project = yeban_model::samples::default_project();
+        let master_id = project.master_bus_track_id;
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        let target = AutomationTarget::DeviceParam {
+            track_id,
+            slot_index: 0,
+            param_index: 0,
+        };
+        let mut lane = AutomationLane::implicit(target);
+        lane.read_enabled = true;
+        let p0 = EntityId::new();
+        lane.points.insert(
+            p0,
+            AutomationPoint {
+                id: p0,
+                tick: 0,
+                value: 200.0,
+                curve: CurveType::Step,
+            },
+        );
+        let p1 = EntityId::new();
+        lane.points.insert(
+            p1,
+            AutomationPoint {
+                id: p1,
+                tick: 960,
+                value: 8000.0,
+                curve: CurveType::Step,
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Pad Synth".to_owned(),
+            kind: TrackKind::Midi,
+            devices: vec![DeviceDefinition {
+                id: EntityId::new(),
+                name: "Pad Synth".to_owned(),
+                kind: DeviceKind::InternalInstrument,
+                bypassed: false,
+                params: vec![
+                    ParameterValue {
+                        name: "cutoff_hz".to_owned(),
+                        value: 200.0,
+                        unit: Some("Hz".to_owned()),
+                        param_id: None,
+                    },
+                    ParameterValue {
+                        name: "osc1_wave".to_owned(),
+                        value: 1.0,
+                        unit: None,
+                        param_id: None,
+                    },
+                ],
+                latency_samples: 0,
+                plugin: None,
+                ir_asset: None,
+            }],
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 3840,
+                ..ClipPlacement::default()
+            },
+        );
+        track.automation_lanes.insert(target, lane);
+        project.tracks.insert(track_id, track);
+        let mut notes = std::collections::BTreeMap::new();
+        let note_id = EntityId::new();
+        let mut note = MidiNote::new(note_id, 0, 48, 3840);
+        note.velocity = 110;
+        notes.insert(note_id, note);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "Chord".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        for node in [track_id, master_id] {
+            if !project.routing_graph.nodes.contains(&node) {
+                project.routing_graph.nodes.push(node);
+            }
+        }
+        project.routing_graph.sort_nodes();
+        let edge_id = EntityId::new();
+        project.routing_graph.edges.insert(
+            edge_id,
+            yeban_model::project::RoutingEdge {
+                id: edge_id,
+                source_node: track_id,
+                destination_node: master_id,
+                kind: yeban_model::project::RoutingKind::TrackToBus,
+                gain_db: Some(0.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+
+        assert!(device_param_lane_is_applicable(&project, &target));
+        assert_eq!(
+            unsupported_lane_reason(&project, &target, &[track_id], &[], &[track_id]),
+            None
+        );
+
+        let sr = project.audio_config.sample_rate.hz();
+        let timbre = EngineTimbre::from_project(&project).expect("timbre");
+        let mut src_auto = timbre
+            .track_source(track_id)
+            .expect("source")
+            .with_instrument_automation(&project);
+        let mut src_static = timbre.track_source(track_id).expect("source");
+
+        let mut auto_pcm = Vec::new();
+        let mut static_pcm = Vec::new();
+        let total_blocks = (sr as usize) / L1_BLOCK_SIZE; // ~1 second (tick 960 = 0.5s at 120 BPM)
+        let mut buf_a = vec![0.0_f32; L1_BLOCK_SIZE * 2];
+        let mut buf_s = vec![0.0_f32; L1_BLOCK_SIZE * 2];
+        for i in 0..total_blocks {
+            let ctx = BlockContext {
+                block_index: i as u64,
+                first_frame: (i * L1_BLOCK_SIZE) as u64,
+                frames: L1_BLOCK_SIZE,
+                channels: 2,
+                sample_rate: sr,
+                seed: 0,
+                bpm: project.bpm,
+            };
+            src_auto.render_block(ctx, &mut buf_a).expect("auto");
+            src_static.render_block(ctx, &mut buf_s).expect("static");
+            auto_pcm.extend_from_slice(&buf_a);
+            static_pcm.extend_from_slice(&buf_s);
+        }
+        let half = auto_pcm.len() / 2;
+        let energy_auto: f32 = auto_pcm[half..].iter().map(|s| s * s).sum();
+        let energy_static: f32 = static_pcm[half..].iter().map(|s| s * s).sum();
+        assert!(
+            energy_auto > energy_static * 1.1,
+            "automated cutoff 200->8000 Hz should brighten/energize second half (auto={energy_auto}, static={energy_static})"
+        );
     }
 }

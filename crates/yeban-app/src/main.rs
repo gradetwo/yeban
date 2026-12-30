@@ -985,7 +985,18 @@ fn run_gui(
                     .borrow()
                     .as_ref()
                     .is_some_and(|state| state.note_lane_pending() > 0);
-                let needs_view_refresh = last_view_mark.get() != Some(mark);
+                let live_zoom = u64::try_from(ui_tick.get_roll_ticks_per_pixel())
+                    .unwrap_or(1)
+                    .max(1);
+                let live_selected = ui_tick.get_selected_track_id();
+                let view_zoom_or_track_drifted = {
+                    let vt = view_tick.borrow();
+                    vt.ticks_per_pixel != live_zoom
+                        || (!live_selected.is_empty()
+                            && vt.selected_track.as_deref() != Some(live_selected.as_str()))
+                };
+                let needs_view_refresh =
+                    last_view_mark.get() != Some(mark) || view_zoom_or_track_drifted;
                 if !ui_tick.get_playing()
                     && !mcp_busy
                     && !live_notes_busy
@@ -1019,6 +1030,7 @@ fn run_gui(
                             let project = std::sync::Arc::new(project);
                             let mut view_refreshed = false;
                             if needs_view_refresh
+                                && !view_zoom_or_track_drifted
                                 && scalar_mixer_hint.is_some()
                                 && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(
                                     tick_started,

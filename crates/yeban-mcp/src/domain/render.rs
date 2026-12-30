@@ -1802,6 +1802,45 @@ fn stereo_balance_hard_pan_warning(
     }))
 }
 
+/// Emit a loud warning when one or more non-bypassed insert devices have no
+/// offline DSP implementation (e.g. unrecognized params or Denoise Gate without
+/// `gate_*` parameters).
+fn device_chain_dsp_skipped_warning(
+    project: &YebanProjectV1,
+    counts: &BTreeMap<&'static str, u64>,
+) -> Option<Value> {
+    let skipped_tracks = counts.get("deviceChainDsp").copied().unwrap_or(0);
+    if skipped_tracks == 0 {
+        return None;
+    }
+    let mut sample_devices: Vec<Value> = Vec::new();
+    for track in project.tracks.values() {
+        for device_name in yeban_render::inserts::track_unhandled_dsp_device_names(track) {
+            sample_devices.push(serde_json::json!({
+                "trackId": track.id.to_canonical_string(),
+                "trackName": track.name,
+                "deviceName": device_name,
+            }));
+            if sample_devices.len() >= 8 {
+                break;
+            }
+        }
+        if sample_devices.len() >= 8 {
+            break;
+        }
+    }
+    Some(serde_json::json!({
+        "code": "deviceChainDspSkipped",
+        "severity": "warning",
+        "blocking": false,
+        "skippedTrackCount": skipped_tracks,
+        "sampleDevices": sample_devices,
+        "message": format!(
+            "offline render skipped unhandled device-chain DSP on {skipped_tracks} track(s); verify device parameter names (e.g. gate_* for Noise Gate)"
+        ),
+    }))
+}
+
 /// 未在离线渲染执行的外部插件预警（与冻结路径同一披露口径）。
 fn plugins_not_executed_warning(labels: &[String]) -> Option<Value> {
     if labels.is_empty() {
@@ -6530,6 +6569,16 @@ fn build_pre_lossy_master_render(
         .filter_map(|track_id| timbre.armed_sfz(*track_id))
         .map(|summary| summary.veltrack_default_applied_regions)
         .sum();
+    for &node in &nodes {
+        if source_nodes.contains(&node) || bus_source_nodes.contains(&node) {
+            continue;
+        }
+        if let Some(track) = project.tracks.get(&node)
+            && (track_has_unhandled_dsp_for_chain(track) || lane_chain_has_unhandled_dsp(track))
+        {
+            note_unsupported(&mut unsupported, &mut counts, "deviceChainDsp");
+        }
+    }
     let pitch_bandlimit_findings =
         render_pitch_bandlimit_findings(project, sample_rate, &asset_cache, &timbre);
     Ok(PreLossyMasterRender {
@@ -6768,6 +6817,7 @@ fn finish_single_pass_after_lossy(
     ))
     .chain(drum_untriggered_notes_warning(project, &source_nodes))
     .chain(plugins_not_executed_warning(&plugins_not_executed))
+    .chain(device_chain_dsp_skipped_warning(project, &counts))
     .chain(solo_state_warning(project))
     .chain(unrouted_warning)
     .chain(master_fader_warning(project))
@@ -9175,14 +9225,16 @@ fn build_source(
                     .track_source(track.id)
                     .map_err(engine_failed)?
                     .with_pan((engine_l, engine_r))
-                    .with_cc(project),
+                    .with_cc(project)
+                    .with_instrument_automation(project),
             )))
         } else {
             let lane = timbre
                 .lane_track_source(track.id, &track.lane_chains, project.bpm)
                 .map_err(engine_failed)?
                 .with_pan((engine_l, engine_r))
-                .with_cc(project);
+                .with_cc(project)
+                .with_instrument_automation(project);
             lane_applied = track.lane_chains.len();
             Some(MidiSource::Lane(Box::new(lane)))
         }
@@ -10100,5 +10152,44 @@ mod pitch_bandlimit_render_tests {
             sfz_warning(1_000.0, &[72]).is_none(),
             "normal low-frequency SFZ sample must not warn"
         );
+    }
+
+    #[test]
+    fn unhandled_denoise_gate_emits_device_chain_dsp_skipped_warning() {
+        let mut project = yeban_model::samples::default_project();
+        let track_id = EntityId::new();
+        let track = TrackV3 {
+            id: track_id,
+            name: "Vocal".to_owned(),
+            kind: TrackKind::Audio,
+            devices: vec![yeban_model::DeviceDefinition {
+                id: EntityId::new(),
+                name: "Denoise Gate".to_owned(),
+                kind: yeban_model::DeviceKind::InternalEffect,
+                bypassed: false,
+                params: Vec::new(),
+                latency_samples: 0,
+                plugin: None,
+                ir_asset: None,
+            }],
+            ..TrackV3::default()
+        };
+        project.tracks.insert(track_id, track);
+        add_track_route(&mut project, track_id);
+        let assets: BTreeMap<AssetHash, Vec<u8>> = BTreeMap::new();
+        let artifact = build(
+            &project,
+            Path::new("/tmp/denoise-gate.yeban"),
+            &request(2_048),
+            0,
+            &assets,
+        )
+        .expect("render succeeds");
+        let warning = artifact
+            .warnings
+            .iter()
+            .find(|w| w["code"] == "deviceChainDspSkipped")
+            .expect("must emit deviceChainDspSkipped warning");
+        assert!(warning["skippedTrackCount"].as_u64().unwrap_or(0) >= 1);
     }
 }

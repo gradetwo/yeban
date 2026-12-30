@@ -838,6 +838,21 @@ pub fn track_has_unhandled_dsp_for_chain(track: &TrackV3) -> bool {
         .any(|(index, device)| device_has_unhandled_dsp(device, Some(index), (plugin, &effects)))
 }
 
+/// 返回指定轨道上未被离线 DSP 消费的非旁通设备名称列表（供 `deviceChainDspSkipped` 告警采样）。
+#[must_use]
+pub fn track_unhandled_dsp_device_names(track: &TrackV3) -> Vec<String> {
+    let (plugin, effects) = hosted_external_device_indices_for_chain(track);
+    track
+        .devices
+        .iter()
+        .enumerate()
+        .filter(|(index, device)| {
+            device_has_unhandled_dsp(device, Some(*index), (plugin, &effects))
+        })
+        .map(|(_, device)| device.name.clone())
+        .collect()
+}
+
 /// 本次装配**真的宿主并消费**的外部设备槽位（ADR-0069 的 first-source 口径）：
 #[must_use]
 pub fn hosted_external_device_indices(track: &TrackV3) -> (Option<usize>, Option<usize>) {

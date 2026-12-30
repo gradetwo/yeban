@@ -579,6 +579,7 @@ export component ArrangementViewport inherits Rectangle {
 
         Rectangle {
             height: (root.section-names.length > 0 ? 18px : 0px) + 24px
+                + (root.marker-list.length > 0 ? 16px : 0px)
                 + (root.show-chord-track ? 30px : 0px) + 2px;
             background: Theme.persona-bg-panel;
             border-width: 1px;
@@ -765,6 +766,11 @@ export component ArrangementViewport inherits Rectangle {
                                 }
 
                             }
+                        }
+
+                        if root.marker-list.length > 0 : Rectangle {
+                            height: 16px;
+                            background: transparent;
                         }
 
                         if root.show-chord-track : Rectangle {
@@ -1009,74 +1015,11 @@ export component ArrangementViewport inherits Rectangle {
                             for marker in root.marker-list : Rectangle {
                                 property <length> marker-x: (marker.tick / Math.max(1, root.ticks-per-pixel)) * 1px - root.scroll-x;
                                 visible: self.marker-x >= -20px && self.marker-x <= parent.width + 20px;
-                                x: self.marker-x + marker-touch.drag-dx;
+                                x: self.marker-x;
                                 y: 0px;
                                 width: 1px;
                                 height: parent.height;
                                 background: Tokens.gold;
-
-                                marker-flag := Rectangle {
-                                    x: 0px;
-                                    y: 0px;
-                                    width: Math.max(18px, Math.min(72px, marker-lbl.preferred-width + 8px));
-                                    height: 13px;
-                                    border-radius: 2px;
-                                    background: marker-touch.pressed || marker-touch.has-hover
-                                        ? Tokens.gold : Tokens.gold-deep;
-
-                                    marker-lbl := Text {
-                                        x: 4px;
-                                        width: parent.width - 6px;
-                                        height: parent.height;
-                                        text: marker.label != "" ? marker.label : "M";
-                                        color: Tokens.bg-shell;
-                                        font-family: Tokens.font-ui;
-                                        font-size: 9px;
-                                        font-weight: 700;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-
-                                    marker-touch := TouchArea {
-                                        width: parent.width;
-                                        height: parent.height;
-                                        mouse-cursor: MouseCursor.ew-resize;
-                                        property <bool> dragging: false;
-                                        property <bool> moved-far: false;
-                                        property <length> press-abs-x: 0px;
-                                        property <length> drag-dx: 0px;
-                                        pointer-event(event) => {
-                                            if event.kind == PointerEventKind.down
-                                                && event.button == PointerEventButton.left {
-                                                self.dragging = true;
-                                                self.moved-far = false;
-                                                self.press-abs-x = self.absolute-position.x + self.mouse-x;
-                                            } else if event.kind == PointerEventKind.move && self.dragging {
-                                                let dx = (self.absolute-position.x + self.mouse-x) - self.press-abs-x;
-                                                self.drag-dx = dx;
-                                                if Math.abs(dx) > 3px {
-                                                    self.moved-far = true;
-                                                }
-                                            } else if event.kind == PointerEventKind.up && self.dragging {
-                                                let dx = (self.absolute-position.x + self.mouse-x) - self.press-abs-x;
-                                                let did-move = self.moved-far || Math.abs(dx) > 3px;
-                                                self.drag-dx = 0px;
-                                                self.dragging = false;
-                                                self.moved-far = false;
-                                                if did-move {
-                                                    let new-tick = Math.max(0, marker.tick + Math.round((dx / 1px) * Math.max(1, root.ticks-per-pixel)));
-                                                    root.marker-moved(marker.id, new-tick);
-                                                } else {
-                                                    root.marker-jump-to(marker.id);
-                                                }
-                                            } else if event.kind == PointerEventKind.cancel {
-                                                self.drag-dx = 0px;
-                                                self.dragging = false;
-                                                self.moved-far = false;
-                                            }
-                                        }
-                                    }
-                                }
                             }
 
                             Rectangle {
@@ -1435,6 +1378,77 @@ export component ArrangementViewport inherits Rectangle {
                                         color: Tokens.ink-2;
                                         vertical-alignment: center;
                                         horizontal-alignment: right;
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: root.marker-list.length > 0 ? 16px : 0px;
+                            background: Tokens.bg-shell;
+                            clip: true;
+
+                            for marker in root.marker-list : Rectangle {
+                                property <length> marker-x: (marker.tick / Math.max(1, root.ticks-per-pixel)) * 1px - root.scroll-x;
+                                visible: self.marker-x >= -20px && self.marker-x <= parent.width + 20px;
+                                x: self.marker-x + marker-chip-touch.drag-dx;
+                                y: 1px;
+                                width: Math.max(18px, Math.min(72px, marker-chip-lbl.preferred-width + 8px));
+                                height: 14px;
+                                border-radius: 2px;
+                                background: marker-chip-touch.pressed || marker-chip-touch.has-hover
+                                    ? Tokens.gold : Tokens.gold-deep;
+
+                                marker-chip-lbl := Text {
+                                    x: 4px;
+                                    width: parent.width - 6px;
+                                    height: parent.height;
+                                    text: marker.label != "" ? marker.label : "M";
+                                    color: Tokens.bg-shell;
+                                    font-family: Tokens.font-ui;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                marker-chip-touch := TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: MouseCursor.ew-resize;
+                                    property <bool> dragging: false;
+                                    property <bool> moved-far: false;
+                                    property <length> press-abs-x: 0px;
+                                    property <length> drag-dx: 0px;
+                                    pointer-event(event) => {
+                                        if event.kind == PointerEventKind.down
+                                            && event.button == PointerEventButton.left {
+                                            self.dragging = true;
+                                            self.moved-far = false;
+                                            self.press-abs-x = self.absolute-position.x + self.mouse-x;
+                                        } else if event.kind == PointerEventKind.move && self.dragging {
+                                            let dx = (self.absolute-position.x + self.mouse-x) - self.press-abs-x;
+                                            self.drag-dx = dx;
+                                            if Math.abs(dx) > 3px {
+                                                self.moved-far = true;
+                                            }
+                                        } else if event.kind == PointerEventKind.up && self.dragging {
+                                            let dx = (self.absolute-position.x + self.mouse-x) - self.press-abs-x;
+                                            let did-move = self.moved-far || Math.abs(dx) > 3px;
+                                            self.drag-dx = 0px;
+                                            self.dragging = false;
+                                            self.moved-far = false;
+                                            if did-move {
+                                                let new-tick = Math.max(0, marker.tick + Math.round((dx / 1px) * Math.max(1, root.ticks-per-pixel)));
+                                                root.marker-moved(marker.id, new-tick);
+                                            } else {
+                                                root.marker-jump-to(marker.id);
+                                            }
+                                        } else if event.kind == PointerEventKind.cancel {
+                                            self.drag-dx = 0px;
+                                            self.dragging = false;
+                                            self.moved-far = false;
+                                        }
                                     }
                                 }
                             }

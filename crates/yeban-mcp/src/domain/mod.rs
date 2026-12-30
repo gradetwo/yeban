@@ -228,6 +228,8 @@ pub struct Domain {
     proposals: BTreeMap<EntityId, Proposal>,
     /// 撤销会话态（游标 + 活跃分支）[`crate::undo_session`]。
     undo: undo_session::UndoState,
+    /// 当前会话自打开工程以来已提交（且未被撤销）的提交步数（用于检测 `yeban_undo` 越界回退既有历史）。
+    session_commits_depth: usize,
     /// **第 2 层：会话运行态**（`MODEL-ISO-001`）—— 走带位置 / 播放状态 / 长任务进度 /
     session: SessionRuntimeState,
     /// 宿主注入的**引擎读数镜像**（只读快照；见 [`engine_state`] 的模块文档）。
@@ -312,6 +314,7 @@ impl Domain {
             graph: undo_session::UndoGraph::default(),
             proposals: BTreeMap::new(),
             undo: undo_session::UndoState::new(AGENT_NAME),
+            session_commits_depth: 0,
             session: SessionRuntimeState::new(),
             engine: None,
             readings_revision: 0,
@@ -1103,6 +1106,7 @@ impl Domain {
             engine.lane_pdc_clamped_frames = None;
         }
         self.undo = undo_session::UndoState::new(AGENT_NAME);
+        self.session_commits_depth = 0;
         if let Some(history) = seed.history {
             let mut history = history;
             undo_session::repair_active_branch(&mut history);
@@ -1168,6 +1172,7 @@ impl Domain {
         self.proposals.clear();
         self.graph = undo_session::UndoGraph::default();
         self.undo = undo_session::UndoState::new(AGENT_NAME);
+        self.session_commits_depth = 0;
         self.pending_scene_launches.clear();
         self.scene_launches_applied = None;
         self.pdc = None;
@@ -6287,16 +6292,25 @@ fn plan_order_transition(working: &mut Vec<EntityId>, target: &[EntityId], ops: 
             .iter()
             .position(|id| *id == target_id)
             .expect("validated permutation");
-        if old_index == target_index {
-            continue;
-        }
         let moved = working.remove(old_index);
-        working.insert(target_index, moved);
-        ops.push(Op::MoveTrack {
-            track_id: target_id,
-            old_index,
-            new_index: target_index,
-        });
+        let new_index = if target_index == 0 {
+            0
+        } else {
+            let prev_id = target[target_index - 1];
+            working
+                .iter()
+                .position(|id| *id == prev_id)
+                .expect("validated permutation")
+                + 1
+        };
+        working.insert(new_index, moved);
+        if old_index != new_index {
+            ops.push(Op::MoveTrack {
+                track_id: target_id,
+                old_index,
+                new_index,
+            });
+        }
     }
     debug_assert_eq!(working.as_slice(), target);
 }
@@ -8006,6 +8020,26 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "faderChanged": plan.fader_changed.map(|(o, n)| serde_json::json!({ "oldDb": o, "newDb": n })),
             "panChanged": plan.pan_changed.map(|(o, n)| serde_json::json!({ "oldPan": o, "newPan": n })),
             "message": format!("track-scope preset `{preset_id}` overwrote mix settings ({})", details.join(", ")),
+        }));
+    }
+    if plan.kept_user_devices > 0
+        && plan.appended_preset_devices > 0
+        && let Plan::Propose { warnings, .. } = &mut drafted
+    {
+        let resulting = plan.kept_user_devices + plan.appended_preset_devices;
+        warnings.push(serde_json::json!({
+            "code": "presetStackedExistingDevices",
+            "severity": "warning",
+            "blocking": false,
+            "trackId": track_id.to_canonical_string(),
+            "presetId": preset_id,
+            "keptUserDevices": plan.kept_user_devices,
+            "appendedPresetDevices": plan.appended_preset_devices,
+            "resultingDeviceCount": resulting,
+            "message": format!(
+                "preset `{preset_id}` kept {} existing user device(s) and appended {} preset device(s) ({} -> {resulting})",
+                plan.kept_user_devices, plan.appended_preset_devices, plan.kept_user_devices
+            ),
         }));
     }
     if !plan.warnings.is_empty()
@@ -11232,6 +11266,7 @@ fn apply_host_commit(
             active,
             graph,
             undo,
+            session_commits_depth,
             ..
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
@@ -11250,6 +11285,7 @@ fn apply_host_commit(
             },
         )
         .map_err(undo_refusal_to_fault)?;
+        *session_commits_depth = session_commits_depth.saturating_add(1);
         if now_ms > 0 {
             active.project.metadata.modified_at_unix_ms = now_ms;
         }
@@ -11876,11 +11912,29 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         "after": undo_display_value(&display_after),
     });
     attach_op_kinds(&mut data, &outcome.op_kinds);
+    let session_before = domain.session_commits_depth;
+    let preexisting_undone = outcome.steps.saturating_sub(session_before);
+    domain.session_commits_depth = session_before.saturating_sub(outcome.steps);
     let mut warnings = proposal_not_in_undo_stack_warnings(
         domain,
         &[display_before.head, display_after.head],
         "撤销",
     );
+    if preexisting_undone > 0 {
+        data["preexistingCommitsUndone"] = serde_json::Value::from(preexisting_undone);
+        warnings.push(serde_json::json!({
+            "code": "undoCrossedSessionBoundary",
+            "severity": "warning",
+            "blocking": false,
+            "sessionCommitsBefore": session_before,
+            "appliedSteps": outcome.steps,
+            "preexistingCommitsUndone": preexisting_undone,
+            "message": format!(
+                "yeban_undo rolled back {} commit(s), exceeding the {} commit(s) applied in this session ({preexisting_undone} earlier history commit(s) were also undone)",
+                outcome.steps, session_before
+            ),
+        }));
+    }
     if steps != outcome.steps {
         data["clamped"] = serde_json::Value::from(true);
         warnings.push(serde_json::json!({
@@ -11913,6 +11967,7 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         undo_session::redo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
+    domain.session_commits_depth = domain.session_commits_depth.saturating_add(outcome.steps);
     cleanup_assets::reconcile_retired(domain);
     let display_after = domain.undo_display();
     let digest = domain.project_digest().map_or(Value::Null, Value::from);
@@ -16062,6 +16117,7 @@ fn commit_fast_proposal(
         }
         merge_commit
     };
+    domain.session_commits_depth = domain.session_commits_depth.saturating_add(1);
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {
         record.status = ProposalStatus::Merged;
         record.merge_commit = Some(merge_commit);
@@ -16486,6 +16542,7 @@ fn apply_merge(
         }
         merge_commit
     };
+    domain.session_commits_depth = domain.session_commits_depth.saturating_add(1);
 
     let commit_record = domain
         .graph()
@@ -17135,6 +17192,7 @@ fn execute_gesture(
                 }
                 merge_commit
             };
+            domain.session_commits_depth = domain.session_commits_depth.saturating_add(1);
             domain.proposals.insert(
                 proposal_id,
                 Proposal {
@@ -18751,5 +18809,42 @@ mod move_tree_regression_tests {
             "{resp}"
         );
         assert_eq!(order(&f), before);
+    }
+
+    #[test]
+    fn undo_crossing_session_boundary_warns_with_preexisting_count() {
+        let mut f = fixture("undo-boundary", "valid");
+        let r1 = execute(
+            &mut f.domain,
+            &call(json!({"trackId": f.parent, "newIndex": 2, "autoMerge": true})),
+        )
+        .expect("move 1");
+        assert_eq!(r1["status"], json!("success"), "{r1}");
+        // Simulate reopening a project that already has commit history:
+        f.domain.session_commits_depth = 0;
+        let r2 = execute(
+            &mut f.domain,
+            &call(json!({"trackId": f.parent, "newIndex": 0, "autoMerge": true})),
+        )
+        .expect("move 2");
+        assert_eq!(r2["status"], json!("success"), "{r2}");
+        assert_eq!(f.domain.session_commits_depth, 1);
+
+        let undo_call = ToolCall {
+            tool: crate::tools::tool("yeban_undo").expect("undo tool"),
+            arguments: json!({"steps": 2}).as_object().cloned().unwrap_or_default(),
+        };
+        let undo_resp = execute(&mut f.domain, &undo_call).expect("undo 2");
+        assert_eq!(undo_resp["status"], json!("success"), "{undo_resp}");
+        assert_eq!(undo_resp["data"]["preexistingCommitsUndone"], json!(1));
+        let warnings = undo_resp["data"]["warnings"]
+            .as_array()
+            .expect("warnings array");
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w["code"] == "undoCrossedSessionBoundary"),
+            "expected undoCrossedSessionBoundary warning, got {warnings:?}"
+        );
     }
 }

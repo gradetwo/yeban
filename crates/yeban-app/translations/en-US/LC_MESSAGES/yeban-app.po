@@ -7963,3 +7963,6 @@ msgstr "This project is already open in this window"
 
 msgid "请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"
 msgstr "Please choose Restore or Discard in the recovery prompt before closing the window."
+
+msgid "正在录音，{}的录音准备不能中途更改（当前 take 的轨道已在起录时锁定）；停录后再改"
+msgstr "Cannot change record arm for {} while recording (track is locked for the current take); stop recording first"

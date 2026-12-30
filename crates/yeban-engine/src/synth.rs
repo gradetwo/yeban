@@ -2708,6 +2708,52 @@ impl SynthEngine {
         self.slot_index(track).map(|index| self.slots[index].tone)
     }
 
+    /// 判断内置乐器参数名是否支持离线逐块自动化（大小写不敏感）。
+    #[must_use]
+    pub fn is_automatable_instrument_param(name: &str) -> bool {
+        let normalized = name.trim();
+        normalized.eq_ignore_ascii_case("cutoff_hz")
+            || normalized.eq_ignore_ascii_case("resonance")
+            || normalized.eq_ignore_ascii_case("drive")
+    }
+
+    /// 逐块更新指定轨道槽的内置乐器滤波参数（零分配，保留在响声部滤波器状态）。
+    /// 参数值合法且目标槽位存在时返回 `true`。
+    pub fn set_track_tone_param(&mut self, track: EntityId, param_name: &str, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        let Some(index) = self.slot_index(track) else {
+            return false;
+        };
+        let slot = &mut self.slots[index];
+        let normalized = param_name.trim();
+        if normalized.eq_ignore_ascii_case("cutoff_hz") {
+            let clamped = value.clamp(20.0, TONE_BYPASS_CUTOFF_HZ);
+            slot.tone.cutoff_hz = clamped;
+            if clamped < TONE_BYPASS_CUTOFF_HZ {
+                slot.tone.bypass = false;
+            }
+        } else if normalized.eq_ignore_ascii_case("resonance") {
+            let clamped = value.clamp(0.0, 1.0);
+            slot.tone.resonance = clamped;
+            if clamped > 0.0 {
+                slot.tone.bypass = false;
+            }
+        } else if normalized.eq_ignore_ascii_case("drive") {
+            let clamped = value.clamp(0.0, 1.0);
+            slot.tone.drive = clamped;
+            if clamped > 0.0 {
+                slot.tone.bypass = false;
+            }
+        } else {
+            return false;
+        }
+        slot.synth
+            .set_filter_live(slot.tone.cutoff_hz, slot.tone.resonance, slot.tone.drive);
+        true
+    }
+
     /// ⭐ **实时踏板的读数**（T-FIX-274）：`(踏板是否踩下, 被踏板挂起的键数)`。
     #[must_use]
     pub fn debug_pedal_state(&self, track: EntityId) -> Option<(bool, usize)> {

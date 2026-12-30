@@ -1679,6 +1679,31 @@ fn applicable_device_param(
     Some((resolved.param_name, resolved.device_id, field, static_value))
 }
 
+/// 判定一条 `InternalInstrument` 的 `DeviceParam` 泳道是否可由离线合成器逐块应用。
+#[must_use]
+pub fn applicable_instrument_device_param(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    slot_index: usize,
+    param_index: usize,
+) -> Option<(String, EntityId, f32)> {
+    let resolved = resolve_device_param(project, track_id, slot_index, param_index).ok()?;
+    if !yeban_engine::synth::SynthEngine::is_automatable_instrument_param(&resolved.param_name) {
+        return None;
+    }
+    let track = project.tracks.get(&track_id)?;
+    let device = track.devices.get(slot_index)?;
+    if device.bypassed || device.kind != yeban_model::DeviceKind::InternalInstrument {
+        return None;
+    }
+    let static_value = device.params.get(param_index)?.value;
+    Some((
+        resolved.param_name.trim().to_ascii_lowercase(),
+        resolved.device_id,
+        static_value,
+    ))
+}
+
 /// 一条 `DeviceParam` 泳道是否**会被**接上（MCP 的 `AutomationReport` 用）。
 #[must_use]
 pub fn device_param_lane_is_applicable(
@@ -1690,7 +1715,11 @@ pub fn device_param_lane_is_applicable(
             track_id,
             slot_index,
             param_index,
-        } => applicable_device_param(project, *track_id, *slot_index, *param_index).is_some(),
+        } => {
+            applicable_device_param(project, *track_id, *slot_index, *param_index).is_some()
+                || applicable_instrument_device_param(project, *track_id, *slot_index, *param_index)
+                    .is_some()
+        }
         _ => false,
     }
 }
@@ -2512,6 +2541,98 @@ fn automation_ratio(automation_db: f32, static_gain: f32) -> f32 {
     let clamped_db = automation_db.clamp(-96.0, yeban_model::NOMINAL_GAIN_MAX_DB);
     let ratio = db_to_linear(clamped_db) / static_gain;
     if ratio.is_finite() { ratio } else { 1.0 }
+}
+
+/// 一条轨的内置乐器 `DeviceParam` 逐块求值器（离线渲染用：`cutoff_hz`/`resonance`/`drive`）。
+#[derive(Clone, Debug)]
+pub struct InstrumentParamProbe {
+    lanes: Vec<InstrumentParamLane>,
+    tempo: TempoMap,
+    sample_rate: u32,
+}
+
+#[derive(Clone, Debug)]
+struct InstrumentParamLane {
+    param_name: String,
+    lane: CompiledAutomationLane,
+    last_value: Option<f32>,
+}
+
+impl InstrumentParamProbe {
+    /// 扫描指定轨道上所有可由内置合成器逐块消费的 `DeviceParam` 自动化泳道。
+    #[must_use]
+    pub fn new(project: &YebanProjectV1, track_id: EntityId, sample_rate: u32) -> Self {
+        let mut lanes = Vec::new();
+        if let Some(track) = project.tracks.get(&track_id) {
+            for (target, lane) in &track.automation_lanes {
+                let AutomationTarget::DeviceParam {
+                    track_id: tid,
+                    slot_index,
+                    param_index,
+                } = *target
+                else {
+                    continue;
+                };
+                if tid != track_id || !lane.read_enabled || lane.points.is_empty() {
+                    continue;
+                }
+                let Some((param_name, _device_id, _static_value)) =
+                    applicable_instrument_device_param(project, tid, slot_index, param_index)
+                else {
+                    continue;
+                };
+                lanes.push(InstrumentParamLane {
+                    param_name,
+                    lane: CompiledAutomationLane::from_lane(lane),
+                    last_value: None,
+                });
+            }
+        }
+        Self {
+            lanes,
+            tempo: project.tempo(),
+            sample_rate,
+        }
+    }
+
+    /// 是否不存在任何可应用的内置乐器参数泳道。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.lanes.is_empty()
+    }
+
+    /// 在 `first_frame` 处求值并向回调推送发生变化的 `(param_name, value)`。
+    pub fn apply_changes_at(&mut self, first_frame: u64, mut apply: impl FnMut(&str, f32)) {
+        if self.lanes.is_empty() {
+            return;
+        }
+        let tick = self
+            .tempo
+            .ticks_at_frame(first_frame, PPQ, self.sample_rate)
+            .unwrap_or(0);
+        for lane in &mut self.lanes {
+            let Some(value) = lane.lane.value_at(tick) else {
+                continue;
+            };
+            if !value.is_finite() {
+                continue;
+            }
+            if lane
+                .last_value
+                .is_none_or(|prev| prev.to_bits() != value.to_bits())
+            {
+                lane.last_value = Some(value);
+                apply(&lane.param_name, value);
+            }
+        }
+    }
+
+    /// 重置上次下发值缓存（用于 `seek_to` 后强制重算）。
+    pub fn reset_cache(&mut self) {
+        for lane in &mut self.lanes {
+            lane.last_value = None;
+        }
+    }
 }
 
 /// 一条轨的 **MIDI CC 求值器**：把 `MidiCc` 泳道折算成**逐块**的 `[u8; 128]` 表。

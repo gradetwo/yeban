@@ -2714,8 +2714,39 @@ export component UnifiedLowerDock inherits Rectangle {
                     padding: 6px;
                     spacing: 6px;
 
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        spacing: 2px;
+
+                        mixer_strips_scroll := Flickable {
+                            vertical-stretch: 1;
+                            interactive: false;
+                            content-width: Math.max(self.width, root.tracks.length * 88px + 6px);
+                            content-height: self.height;
+
+                            TouchArea {
+                                x: -parent.content-x;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                scroll-event(ev) => {
+                                    let delta = Math.abs(ev.delta-x) > Math.abs(ev.delta-y) ? ev.delta-x : ev.delta-y;
+                                    let max_s = Math.max(0px, mixer_strips_scroll.content-width - mixer_strips_scroll.width);
+                                    mixer_strips_scroll.content-x = Math.max(-max_s, Math.min(0px, mixer_strips_scroll.content-x + delta));
+                                    accept
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                padding: 0px;
+                                spacing: 6px;
+
                     for trk[tidx] in root.tracks : Rectangle {
-                        property <bool> shown: trk.visible && (mixer_panel.width <= 0px || (6px + tidx * 88px) < mixer_panel.width);
+                        property <bool> shown: trk.visible && (mixer_strips_scroll.width <= 0px
+                            || ((6px + tidx * 88px + 82px) >= -mixer_strips_scroll.content-x - 88px
+                                && (6px + tidx * 88px) <= -mixer_strips_scroll.content-x + mixer_strips_scroll.width + 88px));
                         visible: self.shown;
                         width: 82px;
                         vertical-stretch: 1;
@@ -2731,7 +2762,15 @@ export component UnifiedLowerDock inherits Rectangle {
                         border-color: trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.85) : Tokens.skin-chip;
                         clip: true;
 
-                        TouchArea { clicked => { root.select-track(trk.id); } }
+                        TouchArea {
+                            clicked => { root.select-track(trk.id); }
+                            scroll-event(ev) => {
+                                let delta = Math.abs(ev.delta-x) > Math.abs(ev.delta-y) ? ev.delta-x : ev.delta-y;
+                                let max_s = Math.max(0px, mixer_strips_scroll.content-width - mixer_strips_scroll.width);
+                                mixer_strips_scroll.content-x = Math.max(-max_s, Math.min(0px, mixer_strips_scroll.content-x + delta));
+                                accept
+                            }
+                        }
 
                         VerticalLayout {
                             padding: 5px;
@@ -3544,6 +3583,68 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                         }
                     }
+                    }
+                            }
+                        }
+
+                        mixer_scrollbar := Rectangle {
+                            property <length> max-scroll: max(0px, mixer_strips_scroll.content-width - mixer_strips_scroll.width);
+                            property <float> visible-frac: mixer_strips_scroll.content-width > 0px
+                                ? min(1.0, mixer_strips_scroll.width / mixer_strips_scroll.content-width) : 1.0;
+                            property <float> scroll-frac: self.max-scroll > 0px
+                                ? min(1.0, max(0.0, (-mixer_strips_scroll.content-x) / mixer_strips_scroll.content-width)) : 0.0;
+                            property <bool> thumb-dragging: false;
+                            property <length> drag-start-x: 0px;
+                            property <length> drag-start-content-x: 0px;
+                            height: self.max-scroll > 0px ? 14px : 0px;
+                            visible: self.max-scroll > 0px;
+                            background: Tokens.skin-inset;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+
+                            Rectangle {
+                                x: mixer_scrollbar.scroll-frac * parent.width;
+                                y: 1px;
+                                width: max(24px, mixer_scrollbar.visible-frac * parent.width);
+                                height: max(0px, parent.height - 2px);
+                                border-radius: 2px;
+                                background: mixer_scrollbar.thumb-dragging || mixer_scroll_touch.has-hover
+                                    ? Tokens.accent : Tokens.line-strong;
+                            }
+
+                            mixer_scroll_touch := TouchArea {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                mouse-cursor: MouseCursor.pointer;
+                                pointer-event(event) => {
+                                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                        mixer_scrollbar.drag-start-x = self.mouse-x;
+                                        mixer_scrollbar.drag-start-content-x = mixer_strips_scroll.content-x;
+                                        let thumb-left = mixer_scrollbar.scroll-frac * parent.width;
+                                        let thumb-width = max(24px, mixer_scrollbar.visible-frac * parent.width);
+                                        if (self.mouse-x >= thumb-left && self.mouse-x <= thumb-left + thumb-width) {
+                                            mixer_scrollbar.thumb-dragging = true;
+                                        } else if (self.mouse-x < thumb-left) {
+                                            mixer_strips_scroll.content-x = min(0px, mixer_strips_scroll.content-x + mixer_strips_scroll.width);
+                                        } else {
+                                            mixer_strips_scroll.content-x = max(-mixer_scrollbar.max-scroll, mixer_strips_scroll.content-x - mixer_strips_scroll.width);
+                                        }
+                                    } else if (event.kind == PointerEventKind.move && mixer_scrollbar.thumb-dragging) {
+                                        let thumb-width = max(24px, mixer_scrollbar.visible-frac * parent.width);
+                                        mixer_strips_scroll.content-x = max(-mixer_scrollbar.max-scroll, min(0px,
+                                            mixer_scrollbar.drag-start-content-x
+                                            - (self.mouse-x - mixer_scrollbar.drag-start-x)
+                                                / max(1px, parent.width - thumb-width)
+                                                * mixer_scrollbar.max-scroll));
+                                    } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                        mixer_scrollbar.thumb-dragging = false;
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     if root.active-tab == "mixer" : Rectangle {

@@ -3467,6 +3467,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         let sends_skipped = plan.sends_skipped;
                         let fader_changed = plan.fader_changed;
                         let pan_changed = plan.pan_changed;
+                        let kept_user_devices = plan.kept_user_devices;
+                        let appended_preset_devices = plan.appended_preset_devices;
                         if let Err(refusal) = port.commit_ops(
                             now_ms(),
                             &format!("apply preset {} to {track_id}", resolved.name),
@@ -3486,6 +3488,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             );
                         }
                         let mut message = crate::trf!("已应用「{}」到 {}", resolved.name, track_id);
+                        if kept_user_devices > 0 && appended_preset_devices > 0 {
+                            message.push_str(&format!(
+                                " (kept {kept_user_devices} existing device(s), appended {appended_preset_devices}; total {})",
+                                kept_user_devices + appended_preset_devices
+                            ));
+                        }
                         if !sends_skipped.is_empty() {
                             message
                                 .push_str(&crate::trf!("；跳过发送：{}", sends_skipped.join(", ")));

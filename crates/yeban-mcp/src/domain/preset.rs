@@ -1939,6 +1939,10 @@ pub struct ApplyPlan {
     pub pan_changed: Option<(f32, f32)>,
     /// 非阻断警告（如同一预制重复应用，ISS-MY9POCJK-5510FE）。
     pub warnings: Vec<String>,
+    /// 应用预制时保留的原有非预制设备数量（用于检测叠置警告 ISS-MY5LTLR8-84BA9E）。
+    pub kept_user_devices: usize,
+    /// 本次应用预制新插入的设备数量。
+    pub appended_preset_devices: usize,
 }
 
 /// 给一条轨拍一张**应用前**快照：处理参数（通道条 / 四件 / 发送 / 宏）＋
@@ -2602,6 +2606,10 @@ pub fn build_apply_ops(
             applied_categories,
         }),
     });
+    let appended_preset_devices = ops
+        .iter()
+        .filter(|op| matches!(op, Op::InsertDevice { .. }))
+        .count();
     Ok(ApplyPlan {
         ops,
         sends_skipped,
@@ -2609,6 +2617,8 @@ pub fn build_apply_ops(
         fader_changed,
         pan_changed,
         warnings,
+        kept_user_devices,
+        appended_preset_devices,
     })
 }
 
@@ -4599,5 +4609,74 @@ mod snapshot_omissions_tests {
             ]
         );
         assert!(preset_snapshot_omissions(PresetScope::Instrument).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod stacked_devices_tests {
+    use super::*;
+    use yeban_model::preset::PresetScope;
+
+    #[test]
+    fn apply_preset_reports_kept_and_appended_devices_when_stacking() {
+        let mut project = yeban_model::samples::default_project();
+        let track_id = EntityId::new();
+        let mut user_devices = Vec::new();
+        for i in 0..3 {
+            user_devices.push(DeviceDefinition {
+                id: EntityId::new(),
+                name: format!("User FX {i}"),
+                kind: DeviceKind::InternalEffect,
+                bypassed: false,
+                params: Vec::new(),
+                latency_samples: 0,
+                plugin: None,
+                ir_asset: None,
+            });
+        }
+        let track = yeban_model::TrackV3 {
+            id: track_id,
+            name: "Synth".to_owned(),
+            kind: yeban_model::TrackKind::Midi,
+            devices: user_devices,
+            ..yeban_model::TrackV3::default()
+        };
+        project.tracks.insert(track_id, track);
+
+        let preset = Preset {
+            format: 1,
+            id: "user:stack-test".to_owned(),
+            name: "Stack Test".to_owned(),
+            instrument: "internal".to_owned(),
+            instrument_sfz: String::new(),
+            instrument_note_octave_override: None,
+            scope: PresetScope::Track,
+            author: String::new(),
+            version: "1.0.0".to_owned(),
+            draft: false,
+            strip: serde_json::json!({}),
+            saturation: None,
+            reverb: None,
+            convolution: None,
+            delay: None,
+            sends: Vec::new(),
+            mix: None,
+            macros: Vec::new(),
+            cc: BTreeMap::new(),
+            devices: vec![DeviceDefinition {
+                id: EntityId::new(),
+                name: "Preset Comp".to_owned(),
+                kind: DeviceKind::InternalEffect,
+                bypassed: false,
+                params: Vec::new(),
+                latency_samples: 0,
+                plugin: None,
+                ir_asset: None,
+            }],
+        };
+        let plan = build_apply_ops(&project, &track_id, &preset, &["effects"])
+            .expect("apply plan succeeds");
+        assert_eq!(plan.kept_user_devices, 3);
+        assert_eq!(plan.appended_preset_devices, 1);
     }
 }

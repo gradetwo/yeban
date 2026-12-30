@@ -613,7 +613,11 @@ where
                 pan_gains(pan, PanLaw::from_model(project.audio_config.pan_law))
             });
             base = Some(Box::new(
-                timbre.track_source(node)?.with_pan(pan).with_cc(project),
+                timbre
+                    .track_source(node)?
+                    .with_pan(pan)
+                    .with_cc(project)
+                    .with_instrument_automation(project),
             ));
             base_is_real = true;
         } else {
@@ -975,7 +979,8 @@ where
                             timbre
                                 .track_source(node)?
                                 .with_pan(pan)
-                                .with_cc(&base_project),
+                                .with_cc(&base_project)
+                                .with_instrument_automation(&base_project),
                         ));
                         base_is_real = true;
                     } else if is_muted_other {

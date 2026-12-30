@@ -7962,3 +7962,6 @@ msgstr "Este projeto já está aberto nesta janela"
 
 msgid "请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"
 msgstr "Escolha Restaurar ou Descartar na caixa de recuperação antes de fechar a janela."
+
+msgid "正在录音，{}的录音准备不能中途更改（当前 take 的轨道已在起录时锁定）；停录后再改"
+msgstr "Não é possível alterar o armado de gravação de {} durante a gravação (faixa bloqueada para o take atual); pare a gravação primeiro"

@@ -1463,6 +1463,33 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         self.filter_template = configure_filter(&params, self.sample_rate);
     }
 
+    /// 实时/逐块更新低通滤波器系数（零分配，保留在响声部的积分器状态以防爆音）。
+    pub fn set_filter_live(&mut self, cutoff_hz: f32, resonance: f32, drive: f32) {
+        let cutoff = if cutoff_hz.is_finite() {
+            cutoff_hz.clamp(20.0, TONE_BYPASS_CUTOFF_HZ)
+        } else {
+            self.params.cutoff_hz
+        };
+        let res = if resonance.is_finite() {
+            resonance.clamp(0.0, 1.0)
+        } else {
+            self.params.resonance
+        };
+        let drv = if drive.is_finite() {
+            drive.clamp(0.0, 1.0)
+        } else {
+            self.params.drive
+        };
+        let bypass = cutoff >= 19_999.0 && res <= 0.0 && drv <= 0.0;
+        self.params = self.params.with_filter(cutoff, res, drv, bypass);
+        self.filter_template = configure_filter(&self.params, self.sample_rate);
+        for voice in &mut self.voices {
+            if voice.active {
+                voice.filter.copy_coeffs_from(&self.filter_template);
+            }
+        }
+    }
+
     /// 释放全部声部（走带 seek 的接入点）。不重算参数、不改采样率。
     pub fn reset(&mut self) {
         self.voices = [PolyVoice::IDLE; VOICES];
