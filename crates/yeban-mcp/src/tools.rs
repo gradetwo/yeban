@@ -333,11 +333,58 @@ pub struct ParamSpec {
     pub extra_schema: Option<fn() -> Value>,
     /// 可接受的**兼容别名**（JSON 属性名）；空 = 无别名。
     pub aliases: &'static [&'static str],
+    /// 缺省值（JSON Schema `default` 广播）；`None` = 无常数缺省
+    /// （缺席即无此语义、或缺省随工程/流派/环境移动，⛔ 不写假常数）。
+    pub default: Option<ParamDefault>,
     /// 规范语义。
     pub doc: &'static str,
 }
 
+/// 参数缺省值的常数形态（注册表是 `const`，故不用 `serde_json::Value`）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ParamDefault {
+    /// 布尔缺省。
+    Bool(bool),
+    /// 整数缺省。
+    Int(i64),
+    /// 浮点缺省。
+    Float(f64),
+    /// 字符串缺省。
+    Str(&'static str),
+    /// 字符串数组缺省。
+    StrList(&'static [&'static str]),
+    /// 空数组缺省（缺席与显式 `[]` 同义时才用）。
+    EmptyList,
+    /// 空对象缺省（缺席与显式 `{}` 同义时才用）。
+    EmptyObject,
+}
+
+impl ParamDefault {
+    /// 广播进 `tools/list` 的 JSON 形态。
+    #[must_use]
+    pub fn to_value(self) -> Value {
+        match self {
+            Self::Bool(value) => Value::from(value),
+            Self::Int(value) => Value::from(value),
+            Self::Float(value) => Value::from(value),
+            Self::Str(value) => Value::from(value),
+            Self::StrList(values) => {
+                Value::Array(values.iter().map(|value| Value::from(*value)).collect())
+            }
+            Self::EmptyList => Value::Array(Vec::new()),
+            Self::EmptyObject => Value::Object(Map::new()),
+        }
+    }
+}
+
 impl ParamSpec {
+    /// 标注缺省值（广播为 JSON Schema `default`）。
+    #[must_use]
+    pub const fn with_default(mut self, default: ParamDefault) -> Self {
+        self.default = Some(default);
+        self
+    }
+
     /// 该 JSON 值是否符合本参数声明的类型。
     #[must_use]
     pub fn accepts(&self, value: &Value) -> bool {
@@ -366,6 +413,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         enum_values: None,
         extra_schema: None,
         aliases: &[],
+        default: Some(ParamDefault::Bool(false)),
         doc: "只读模拟：只校验参数/领域合法性，不改状态",
     },
     ParamSpec {
@@ -378,6 +426,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         enum_values: None,
         extra_schema: None,
         aliases: &[],
+        default: None,
         doc: "幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
     },
 ];
@@ -503,6 +552,7 @@ const fn param(
         enum_values: None,
         extra_schema: None,
         aliases: &[],
+        default: None,
         doc,
     }
 }
@@ -526,6 +576,7 @@ const fn bounded_param(
         enum_values: None,
         extra_schema: None,
         aliases: &[],
+        default: None,
         doc,
     }
 }
@@ -547,6 +598,7 @@ const fn array_param(
         enum_values: None,
         extra_schema: None,
         aliases: &[],
+        default: None,
         doc,
     }
 }
@@ -569,6 +621,7 @@ const fn array_param_extra(
         enum_values: None,
         extra_schema: Some(extra_schema),
         aliases: &[],
+        default: None,
         doc,
     }
 }
@@ -597,6 +650,7 @@ const fn enum_param(
         enum_values: Some(enum_values),
         extra_schema: None,
         aliases: &[],
+        default: None,
         doc,
     }
 }
@@ -620,6 +674,7 @@ const fn enum_bounded_param(
         enum_values: Some(enum_values),
         extra_schema: None,
         aliases: &[],
+        default: None,
         doc,
     }
 }
@@ -642,6 +697,7 @@ const fn schema_param(
         enum_values: None,
         extra_schema: Some(extra_schema),
         aliases: &[],
+        default: None,
         doc,
     }
 }
@@ -664,6 +720,7 @@ const fn aliased_typed_param(
         enum_values: None,
         extra_schema: None,
         aliases,
+        default: None,
         doc,
     }
 }
@@ -888,7 +945,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "boolean",
         false,
         "是否做峰值归一化 (目标满量程)",
-    ),
+    ).with_default(ParamDefault::Bool(false)),
     param(
         "targetLufs",
         "number",
@@ -906,7 +963,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "integer",
         false,
         "交付声道数: `2` = 立体声 (缺省, 与旧行为逐字节一致); `1` = `(L+R)/2` 下混单声道导出 (帧数不变, 容器 fmt 声道数=1)。其它值 ⇒ `INVALID_PARAMETER_RANGE` 并给出 accepted [1, 2]",
-    ),
+    ).with_default(ParamDefault::Int(2)),
     param(
         "masteringClipper",
         "object",
@@ -938,7 +995,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "integer",
         false,
         "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或起点已越过内容末端 ⇒ `RENDER_FAILED`; 终点越过内容末端则钳位到内容边界渲染, `data.warnings[]` 报 `code:\"renderRangeClampedToContentEnd\"` (含原区间/钳位后区间/`clampedFrames`), `data.renderRange` 另带 `requestedEndFrame`/`clampedFrames`",
-    ),
+    ).with_default(ParamDefault::Int(0)),
     param(
         "endTick",
         "integer",
@@ -950,25 +1007,25 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "number",
         false,
         "额外尾音延展时长 (秒, 0..=30)。加在主渲染时长之后，避免截断混响/延迟/释放尾音 [P0-3]。非零值与 startTick/endTick 部分渲染区间同给 ⇒ InvalidParameterRange（不能静默越过 endTick；要留尾请把 endTick 后移）",
-    ),
+    ).with_default(ParamDefault::Float(0.0)),
     param(
         "preRollSeconds",
         "number",
         false,
         "区间渲染静默预滚时长 (秒, 0..=10)。仅 `startTick > 0` 时生效，预热有状态效果器（缺省 2.0 s；传 0 关闭）[P0-3]",
-    ),
+    ).with_default(ParamDefault::Float(2.0)),
     param(
         "contributions",
         "boolean",
         false,
         "逐轨贡献读数: 缺省 false = 不额外渲染 (`data.contributions` 不出现, 写盘字节不变)。true = 对每条非 master 轨各渲染一次\"只静音该轨\", 在 `data.contributions[]` 报 `{trackId, name, alreadyMuted, deltaRmsDbfs, deltaPeakDbfs}` (两次未归一化母带逐样本差的 RMS/峰值; 无差异或渲染前已静音 ⇒ null)。成本 = 1 + 未静音轨数次额外渲染。与 `startTick`/`endTick` 同给 ⇒ `INVALID_PARAMETER_RANGE`",
-    ),
+    ).with_default(ParamDefault::Bool(false)),
     enum_param(
         "automationDetail",
         false,
         "`data.automation.tracks` 的返回粒度：缺省 `summary` = 折叠已成功应用的逐轨逐 lane 详情，只保留未成功应用的 lanes（`evaluable && !applied`）与顶层计数；响应内 `data.automation.tracksOmitted` / `tracksOmittedLanes` / `detailHint` 会响亮标明被省略的数量及如何取回。`full` = 返回全量逐轨逐 lane 详情（旧行为）。两者均不改变音频、peak、loudness 等实测结果",
         render_master_automation_detail_modes,
-    ),
+    ).with_default(ParamDefault::Str("summary")),
     param(
         "threads",
         "integer",
@@ -980,13 +1037,13 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "integer",
         false,
         "每条采样器轨最多读多少个**不同**样本文件 (去重后); 缺省 1024, `0` = 不限。与 `yeban_load_sfz` 的同名上限同一份解析实现与缺省值。逐轨记账 (已解码 PCM 跨轨共享)。截断如实进 `data.sources[].sampler` 的记账字段, 预算在 `data.request.sampleLimits` 回显",
-    ),
+    ).with_default(ParamDefault::Int(1024)),
     param(
         "maxSampleFrames",
         "integer",
         false,
         "每条采样器轨最多读入多少帧 (合计, 按解码后规模算); 缺省 134217728, `0` = 不限。缺省取 2^27: 过单文件字节门的文件必过本门, 本门只约束同轨多文件合计。采样器轨没有正弦回退: 被本门截断的音区就是数字静音, 截断如实记账在 `data.sources[].sampler`。逐轨记账; 已解码 PCM 由一次渲染内的共享池复用",
-    ),
+    ).with_default(ParamDefault::Int(134217728)),
     param(
         "adm",
         "object",
@@ -998,19 +1055,19 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "number",
         false,
         "多轮母带目标真峰值上限（dBTP，−12.0..=0.0，缺省 −1.0）。与 `targetLufs` 同给时启用母带前级多轮自动对齐，并在 `data.masterAlignment` 返回每轮 `{pass, lufs, peak, truePeakDbtp, deltaDb, preGainDb}` 与 `converged`/`reason`/`advice`",
-    ),
+    ).with_default(ParamDefault::Float(-1.0)),
     param(
         "toleranceLu",
         "number",
         false,
         "多轮母带目标响度容差（LU，0.01..=2.0，缺省 0.5，与单轮判定同口径）。与 `targetLufs` 同给时启用母带前级多轮自动对齐",
-    ),
+    ).with_default(ParamDefault::Float(0.5)),
     param(
         "maxPasses",
         "integer",
         false,
         "多轮母带响度自动对齐最大迭代轮数（1..=8，多轮模式缺省 3）。与 `targetLufs` 同给时启用母带前级多轮自动对齐；达到上限或限幅/真峰值饱和仍未收敛时响亮返回 `RENDER_FAILED`（`outputWritten = false`，不落盘），`error.data.masterAlignment.converged = false` 并带明确 `reason`/`advice`",
-    ),
+    ).with_default(ParamDefault::Int(3)),
     param(
         "autoHeadroomPeakDb",
         "number",
@@ -1022,19 +1079,19 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "boolean",
         false,
         "REQ-14：是否旁通全部标注为补偿/校声角色的设备（默认 false）。为 true 时渲染与手工删除这些补偿设备逐采样一致，用于 A/B 对照",
-    ),
+    ).with_default(ParamDefault::Bool(false)),
     param(
         "autoLimiter",
         "boolean",
         false,
         "Optional hot-mix limiter matching GUI default policy (default false: explicit-only). When true and targetLufs is unset, peaks above -0.1 dBTP are transparently limited to -0.1 dBTP before encoding; receipts report limiterPolicy.",
-    ),
+    ).with_default(ParamDefault::Bool(false)),
     param(
         "overwrite",
         "boolean",
         false,
         "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-    ),
+    ).with_default(ParamDefault::Bool(false)),
 ];
 
 /// [`TOOL_COUNT`] 个工具，**规范顺序**（`MCP-TOOL-001..010` 在前，D45/D46 及后续的扩展在后）。
@@ -1063,19 +1120,19 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "以只读方式打开 (取共享读锁 SharedRead，不取排他写锁；与存活的排他写者互斥，冲突返回 PROJECT_LOCKED); 与 `sample` 同给 ⇒ `INVALID_PARAMETER_RANGE` (样本总是打开为可写副本)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMigrate",
                 "boolean",
                 false,
                 "打开含旧版 `Aux -> Aux` 路由边的工程时，在内存中自动迁移为合法 `Bus -> Bus` / 目标路由边后再校验打开（默认 false；不自动改盘，需显式保存）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "migrationDryRun",
                 "boolean",
                 false,
                 "只读预览旧版 `Aux -> Aux` 路由边的迁移计划（`steps[]`），不打开工程也不改盘",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "sample",
                 "string",
@@ -1087,7 +1144,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "从零新建工程 (默认 false = 打开已存在的容器)。缺省创建主总线、MIDI 轨 `Track 1`（−12 dB）和一小节的四音 `Motif`。创建回执的 `data.seed.seedTracks[]` 与 `data.seed.seedClips[]` 列出实际创建的轨道与片段。目标路径已存在 ⇒ `CONFLICT`, 绝不静默覆盖; 与 `readOnly:true` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 不给它时再给 `title`/`bpm`/`timeSignature`/`seed` 里任何一个 ⇒ `INVALID_PARAMETER_RANGE` (`createOnlyParameter`, 绝不静默丢弃)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "title",
                 "string",
@@ -1095,20 +1152,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "`create:true` 时的工程标题 (缺省 `Untitled`)",
                 None,
                 Some(200),
-            ),
+            ).with_default(ParamDefault::Str("Untitled")),
             param(
                 "bpm",
                 "number",
                 false,
                 "`create:true` 时的速度 (BPM, 模型区间 20..=999; 缺省 120)",
-            ),
+            ).with_default(ParamDefault::Float(120.0)),
             schema_param(
                 "timeSignature",
                 "string|object",
                 false,
                 "`create:true` 时的拍号; **写侧接受两种等价形状**: \"N/D\" 文本 (例 \"3/4\"、\"6/8\") 或对象 {\"numerator\":3,\"denominator\":4} (即 `yeban_query_project` 的回读形状, 可原样写回); 缺省 4/4。**读侧**恒为对象 {\"numerator\":N,\"denominator\":D}。取值由模型层 `TimeSignature::validate` 判决: 分子 1..=32, 分母 ∈ {1,2,4,8,16,32}; 形状错误 (含对象缺键/未知键/非整数) ⇒ `INVALID_PARAMETER_RANGE` 并给可照抄示例; 取值越界 ⇒ `OUT_OF_RANGE`。不给 `create` 时给它 ⇒ `INVALID_PARAMETER_RANGE` (`createOnlyParameter`)",
                 ToolSpec::time_signature_schema,
-            ),
+            ).with_default(ParamDefault::Str("4/4")),
             param(
                 "seed",
                 "object",
@@ -1134,7 +1191,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppSave,
         side_effect: SideEffect::Disk,
         params: &[
-            param("force", "boolean", false, "忽略未保存标记强制落盘"),
+            param("force", "boolean", false, "忽略未保存标记强制落盘").with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "path",
                 "string",
@@ -1148,7 +1205,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "导出时是否带出用户预制（设计稿 §5；缺省 true = 物化进包，条目名 `presets/user/<id>.json`，一律 stored；false = 不内嵌，接收方打开缺用户预制会响亮报错）。收据 `embeddedPresets` 如实报内嵌预制数、字节数与本取值",
-            ),
+            ).with_default(ParamDefault::Bool(true)),
         ],
         errors: &[ErrorCode::IoError, ErrorCode::DiskFull],
     },
@@ -1160,7 +1217,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                   saveFirst:false 时不保存并丢弃未保存编辑（回执会响亮警告）",
         scope: Scope::AppSave,
         side_effect: SideEffect::ProjectState,
-        params: &[param("saveFirst", "boolean", false, "关闭前先保存")],
+        params: &[param("saveFirst", "boolean", false, "关闭前先保存").with_default(ParamDefault::Bool(true))],
         errors: &[
             ErrorCode::NoActiveProject,
             ErrorCode::IoError,
@@ -1186,13 +1243,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "分页大小（entities 与 fields 选中的 tracks 映射共用；缺省 100，上限 1000）",
-            ),
+            ).with_default(ParamDefault::Int(100)),
             param(
                 "offset",
                 "integer",
                 false,
                 "分页偏移（entities 与 fields 选中的 tracks 映射共用；缺省 0）",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "clipId",
                 "string",
@@ -1210,19 +1267,19 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "Note offset per clip in clip_pool.full (pagination, default 0).",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "compact",
                 "boolean",
                 false,
                 "When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] (or 4-tuples when omitNoteIds is true) to minimize payload size.",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "clipOffset",
                 "integer",
                 false,
                 "Clip offset for clip_pool/clip_pool.name/clip_pool.usage summaries and clip_pool.full pagination (default 0).",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "clipLimit",
                 "integer",
@@ -1234,7 +1291,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "When true with compact:true, omits note ULIDs to emit 4-tuples [start_tick, duration_ticks, pitch, velocity].",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "noteAfterId",
                 "string",
@@ -1258,7 +1315,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "string",
                 false,
                 "entities[] 排序: `default`（缺省组序 tracks→sections→scenes→clips）| `name` | `nameDesc` | `kind` | `created`（ULID 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`。tracks/clip_pool 是 id 键映射, 顺序面即 entities[]（配 entityKind 可得单类有序列表）",
-            ),
+            ).with_default(ParamDefault::Str("default")),
             bounded_param(
                 "nameQuery",
                 "string",
@@ -1290,7 +1347,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 有界稀疏顶层视图（tracks 按 `limit`/`offset` 窗口化并在顶层 `tracksPage` 报告分页；`clip_pool` 摘要按 `clipLimit`/`clipOffset` 窗口化且缺省最多 50 条并在顶层 `clipsPage` 报告分页；音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读；超大 routing_graph/assets/embedded_samples 省略并列入 `project.omittedFields`；全量音符需显式 `clip_pool.full`）。显式 `tracks`/`tracks.*` 映射同样受 `limit`/`offset` 约束；轻量 `clip_pool`/`clip_pool.name`/`clip_pool.usage` 同样受 `clipLimit`/`clipOffset` 约束。`placements.loop` 是 loop 状态 slim selector：只回每条摆放的 `placementId` + `loop{enabled,startTick,endTick}`，按 `limit`/`offset` 分页（嵌套 `project.placements.page` 报 total/returned/hasMore/nextOffset），避免为查 loop 倾倒整棵 `tracks` 树",
                 crate::domain::view::selector_items,
-            ),
+            ).with_default(ParamDefault::EmptyList),
         ],
         errors: &[
             ErrorCode::InvalidFieldSelector,
@@ -1334,7 +1391,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "string",
                 false,
                 "材料来源 [ADR-0016]: \"project\" (缺省) = 从 `clip_pool` 的可用 MIDI 材料装配; \"theory\" = 由 `yeban-theory` 的走向展开 + 声部连接生成 3/4 声部骨架 (空 `clip_pool` 也可用; 给了它就不再读片段池)。其余取值 ⇒ `INVALID_PARAMETER_RANGE`",
-            ),
+            ).with_default(ParamDefault::Str("project")),
             param(
                 "progression",
                 "string",
@@ -1346,25 +1403,25 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否追加鼓组声部 [ADR-0017]: 缺省 false。true = 在段落末尾追加 `\"{sectionName} · Drums\"` 音轨: 鼓点由流派 `GenreRule` 生成, 映射 GM 打击乐键 (底鼓 36 / 军鼓 38 / 踩镲 42 / 吊镲 51), 时值固定 120 tick, 重音取 `velocityMax` 其余取 `velocityMin`, 并直连主总线。两条材料源都支持 (`'project'` 源上 `swingPermille`/`drumBackbeat`/`drumStyle`/`beatGrouping`/`onsetsPerBar`/`drumDensity`/`velocityMin`/`velocityMax` 同样被消费)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "includeMelody",
                 "boolean",
                 false,
                 "是否追加旋律声部 [ADR-0017]: 缺省 false。true = 在段落末尾追加 `\"{sectionName} · Melody\"` 音轨: 旋律由 `melody_over_chords` 在当前段落展开的 `ChordSpan` 与流派节奏网格上生成, 音域缺省 `48..=84` (`melodyLower`/`melodyUpper` [ADR-0038]), 跳进上界缺省 12 半音 (`melodyMaxLeap` [ADR-0039]), 取音种子缺省由段落 `EntityId` 派生 (`melodySeed` [ADR-0045]), 和弦音取 `velocityMax` 其余取 `velocityMin`, 并直连主总线。`'project'` 源上和声跨度逐小节从材料判出 (判不出 ⇒ `INVALID_PARAMETER_RANGE` 带 `bar`+`hint`), 且要求 `scale` 显式指名",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "drumDensity",
                 "string",
                 false,
                 "鼓点密度档位 [ADR-0028]: 缺省 \"normal\"。\"sparse\" = 只保留流派鼓型里登记为重音 (`accent`) 的击点; 该流派没有登记重音时 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`)。只允许与 `includeDrums:true` 同给, 否则同码 (带 `hint`); 其余取值同码 (带 `accepted`)",
-            ),
+            ).with_default(ParamDefault::Str("normal")),
             param(
                 "voiceSubdivision",
                 "integer",
                 false,
                 "和声声部的节奏切分 [ADR-0033]: 单位 = **每个和弦跨度切成几条** (⛔ 不是每小节击点数, 勿与 `onsetsPerBar` 混同)。取值 1..=16, 缺省 1。N>1 时每个 `ChordSpan` 均匀切成 N 条同音高音符 (力度取 `velocityMin` 档), 最后一条吸收余数 ⇒ 总时值守恒。本参数是**整数**; 若要按声部名分别给切分, 请用相邻的 `voiceSubdivisions` (**对象**, 例 `{\"Bass\": 8}`), 勿把对象写进本键。只作用于 `materialSource:\"theory\"` 的和声声部, 只允许与它同给; 否则或越界/非整数 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`/`range`)",
-            ),
+            ).with_default(ParamDefault::Int(1)),
             param(
                 "voiceSubdivisions",
                 "object",
@@ -1382,31 +1439,31 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "生成音符的力度**下档** [ADR-0037]: 单位 = MIDI velocity。取值 0..=127, 缺省 96。消费点: 和声声部全部音符 + 鼓的非重音 + 旋律的非和弦音。支持条件: `materialSource:\"theory\"` 在场, 或鼓/旋律任一在场 (外部素材自身的力度不被覆盖); 既不走 theory 也无鼓/旋律生成时给键 ⇒ `INVALID_PARAMETER_RANGE`; 越界 ⇒ `INVALID_PARAMETER_RANGE`。与 `velocityMax` 的相对界 (`min <= max`) 同在此判定 (⛔ 不支持反重音)。⛔ 不改音符身份: 音符 id 与不传时逐条对齐",
-            ),
+            ).with_default(ParamDefault::Int(96)),
             param(
                 "velocityMax",
                 "integer",
                 false,
                 "生成音符的力度**上档** (重音档) [ADR-0037]: 单位 = MIDI velocity。取值 0..=127, 缺省 112 = 逐字节维持既有输出。消费点: 鼓 `hit.accent==true` 与旋律 `chord_tone==true` (即既有\"重音 112 其余 96\"里的那个 112)。约束与拒绝形状同 `velocityMin` (含 `min <= max`); 与 `velocityMin` 相等 ⇒ 全曲单档 (合法, 不视作错误)",
-            ),
+            ).with_default(ParamDefault::Int(112)),
             param(
                 "melodyLower",
                 "integer",
                 false,
                 "旋律声部音高窗口的**下端** [ADR-0038]: 单位 = **MIDI 音高值** (⛔ 不是八度号、⛔ 不是半音偏移)。取值 0..=127, 缺省 48。消费点: 仅旋律生成路径 (`melody_over_chords`); 要求与 `includeMelody:true` 同给, 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`)。越界同码; 相对界 (`melodyLower <= melodyUpper`) 同在此判定。窗口内没有该调式的音 ⇒ 由 `yeban-theory` 判定并原样转发 (带 `theoryStep:\"melody_over_chords\"`)。⛔ 不筛点、⛔ 不改时值: 只有音高变。跳进上界是另一个键 `melodyMaxLeap` [ADR-0039]",
-            ),
+            ).with_default(ParamDefault::Int(48)),
             param(
                 "melodyUpper",
                 "integer",
                 false,
                 "旋律声部音高窗口的**上端** [ADR-0038]: 单位 = MIDI 音高值。取值 0..=127, 缺省 84 (= theory 的 `MELODY_UPPER_BOUND`) ⇒ 逐字节维持既有输出。约束与拒绝形状同 `melodyLower` (含 `melodyLower <= melodyUpper`); 与 `melodyLower` 相等 = 单音音域 (合法: theory 实测把整条旋律压成那一个音高, onset 数不变)",
-            ),
+            ).with_default(ParamDefault::Int(84)),
             param(
                 "melodyMaxLeap",
                 "integer",
                 false,
                 "旋律**相邻两音的跳进上界** [ADR-0039]: 单位 = **半音距离** (⛔ 不是 MIDI 音高值、⛔ 不是八度号)。取值 0..=127, 缺省 12。`0` 合法 = 只允许同音反复。消费点与 `melodyLower`/`melodyUpper` 同一个 (只被 `melody_over_chords` 读取), 要求与 `includeMelody:true` 同给, 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`); 越界同码。⛔ 不筛点、⛔ 不改时值: 只有音高变; 窗口里没有满足上界的音阶音时由 `yeban-theory` 判定并原样转发 (带 `theoryStep`)",
-            ),
+            ).with_default(ParamDefault::Int(12)),
             param(
                 "melodySeed",
                 "integer",
@@ -1424,7 +1481,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "和声声部相邻和弦间的跳进上界 [ADR-0040]：单位 = 半音距离（同声部前后音高差）。取值 0..=127; 缺省不给 = 不覆盖 theory 出厂值 (3/4 声部同为 12)。消费点: 仅和声生成路径 (`voice_leading::realize`, 3 与 4 声部都接线), 只要求与 `materialSource:\"theory\"` 同给。越界 ⇒ `INVALID_PARAMETER_RANGE` (带 `field`+`value`+`range`)。`0` 合法 (和弦不动); 某上界在该进行里可不可行随进行移动, 由 `yeban-theory` 判定并原样转发 (带 `theoryStep`), ⛔ 静默放宽。⛔ 不筛和弦、⛔ 不改时值: 只有和声声部音高变。与 `melodyMaxLeap` 是两个键 (那个管旋律线相邻两音)",
-            ),
+            ).with_default(ParamDefault::Int(12)),
             param(
                 "swingPermille",
                 "integer",
@@ -1467,7 +1524,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -1476,13 +1533,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 None,
                 Some(2000),
             ),
-            param("dryRun", "boolean", false, "只读模拟校验"),
+            param("dryRun", "boolean", false, "只读模拟校验").with_default(ParamDefault::Bool(false)),
             param(
                 INCLUDE_OPS_PARAM,
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[ErrorCode::StyleNotFound, ErrorCode::CycleDetected],
     },
@@ -1517,7 +1574,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "新建 MIDI 片段池条目（`clipId` 可省，省略时确定性派生；缺省 false = 编辑已有片段）。`create:true` 时 `ops` 允许 `add`/`addNotes`/`addChord` (批量加音展开为 per-note add；空批拒绝)、纯音轨元数据 `setTrackName`/`setTrackColor` 与不依赖片段内容的音轨级 `setParam` (`TrackVolume`/`TrackPan`；`DeviceParam` ⇒ 拒绝) —— 与 `Op::AddClip` 同批原子施加；身份已存在 ⇒ `CONFLICT`，其他 kind ⇒ `INVALID_PARAMETER_RANGE`；指向不存在的轨 ⇒ 整批拒绝。可与 `placement` 同给。示例: `ops:[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]` —— 音符必须包在 `{kind:\"add\", note:{...}}` 里; 裸音符对象会被拒绝（`bareNoteNeedsAddWrapper`）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "clipName",
                 "string",
@@ -1566,13 +1623,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -1653,13 +1710,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -1748,7 +1805,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             "integer",
             false,
             "撤销步数 (默认 1; 一次提交算一步)",
-        )],
+        ).with_default(ParamDefault::Int(1))],
         errors: &[
             ErrorCode::IndexOutOfBounds,
             ErrorCode::NoActiveProject,
@@ -1763,7 +1820,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "重做最近 N 步被撤销的领域操作 (默认 1; 与 UI 的 Cmd+Shift+Z 同一实现)",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
-        params: &[param("steps", "integer", false, "重做步数 (默认 1)")],
+        params: &[param("steps", "integer", false, "重做步数 (默认 1)").with_default(ParamDefault::Int(1))],
         errors: &[
             ErrorCode::IndexOutOfBounds,
             ErrorCode::NoActiveProject,
@@ -1823,13 +1880,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "DeviceParam: 设备链插槽下标 (默认 0)",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "paramIndex",
                 "integer",
                 false,
                 "DeviceParam: 参数下标 (默认 0)",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             bounded_param(
                 "paramName",
                 "string",
@@ -1838,7 +1895,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 None,
                 Some(200),
             ),
-            param("macroIndex", "integer", false, "Macro: 宏下标 (默认 0)"),
+            param("macroIndex", "integer", false, "Macro: 宏下标 (默认 0)").with_default(ParamDefault::Int(0)),
             schema_param(
                 "ticks",
                 "array",
@@ -1884,13 +1941,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "响应 lane.points / writtenPoints 分页起点（缺省 0；与 pointsLimit 配合可全量枚举 >64 点）",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "pointsLimit",
                 "integer",
                 false,
                 "响应 lane.points / writtenPoints 分页窗口大小（缺省 64，范围 1..=10000；截断时 warnings 给 nextPointsOffset）",
-            ),
+            ).with_default(ParamDefault::Int(64)),
             param(
                 "pointId",
                 "string",
@@ -1947,7 +2004,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "只查走带/播放头 (session 走带子集 + engine.readingsRevision + stateRevision, 百字符级), 播放头高频轮询用; 不能与 trackId/trackName/trackIndex 同给; 与 since 同给时回 delta 并标 transportOnly",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[ErrorCode::NoActiveProject, ErrorCode::TrackNotFound],
     },
@@ -1992,7 +2049,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 Some(1),
                 None,
             ),
-            param("gainDb", "number", false, "片段增益 (dB); 默认 0.0"),
+            param("gainDb", "number", false, "片段增益 (dB); 默认 0.0").with_default(ParamDefault::Float(0.0)),
             param(
                 "clipId",
                 "string",
@@ -2010,7 +2067,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "摆放起点 (tick); 默认 0 (只在给了 trackId 时有效)",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "durationTicks",
                 "integer",
@@ -2028,7 +2085,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "摆放是否静音; 默认 false (只在给了 trackId 时有效)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2062,13 +2119,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "显式 opt-in: 是否把工程文档放进 project/ (默认 false, 隐私决定); 显式 true 但当前没有活跃工程 ⇒ 响亮拒绝且不写包",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "preflight",
                 "boolean",
                 false,
                 "REQ-09：非渲染工程预检模式（默认 false）。为 true 时不写 zip 包，直接返回分级结构 `{ok, errors, warnings, info}`（检查路由/schema、采样与外置 IR 可达性、参数越界、侧链缺失 key）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "analyzeAudioPath",
                 "string",
@@ -2098,7 +2155,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "REQ-10：母带 A/B 对照时是否生成保守 PEQ 建议及模拟预测误差（默认 true）",
-            ),
+            ).with_default(ParamDefault::Bool(true)),
             bounded_param(
                 "matchReferenceDir",
                 "string",
@@ -2112,7 +2169,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "REQ-10 / REQ-12：`matchReferenceDir` / `wetDryTargets` 模式下是否仅返回对照表而不修改工程（默认 true；false 时写入内存工程并标脏）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "referenceTrackMap",
                 "object",
@@ -2177,7 +2234,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2215,7 +2272,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2257,7 +2314,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "可选的目标行为：是否将多轨 SMF 中的后续音符轨道拆分到新轨道，缺省为 true",
-            ),
+            ).with_default(ParamDefault::Bool(true)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2302,7 +2359,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Whether to split multi-part MusicXML scores into separate MIDI tracks (default true).",
-            ),
+            ).with_default(ParamDefault::Bool(true)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2335,31 +2392,31 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "样本侧采样率 (Hz); 只进报告 (响应里的 `sampleHz` 回显, dryRun 预览同样回显), 本仓不读采样文件、也不计算播放速率比; 缺省 48000。同一份内容已登记 ⇒ 复用登记项, 本次的取值不生效 (回报登记时的值)",
-            ),
+            ).with_default(ParamDefault::Float(48000.0)),
             param(
                 "maxSampleFiles",
                 "integer",
                 false,
                 "本次装载最多读多少个**不同**样本文件 (去重后); 缺省 1024, `0` = 不限。真实大库一件乐器就有上百份不同样本, 缺省太小会把音区/力度层砍掉 —— 采样器轨没有正弦回退, 砍掉的音区就是数字静音。截断响亮报告 (`sampleTruncation` 记账 + `sfzSampleBudgetTruncated` 警告 + 逐条 `sampleFailures`), 预算在响应 `sampleLimits` 回显",
-            ),
+            ).with_default(ParamDefault::Int(1024)),
             param(
                 "maxSampleFrames",
                 "integer",
                 false,
                 "本次装载最多读入多少帧 (所有文件合计, 按**解码后**规模算); 缺省 134217728, `0` = 不限。旧缺省 8000000 帧只够 181 s 单声道, 而 VSCO-2-CE 的 FHornSus 一件就要 1266 万帧 ⇒ 读数 `regions=29 samples=17 silent=12`。缺省于 2026-11-18 升到 2^27 (= 256 MiB 单文件门以 16-bit 单声道计的帧数), 任何过单文件门的文件必过本门, 本门只约束同轨多文件合计",
-            ),
+            ).with_default(ParamDefault::Int(134217728)),
             param(
                 "initialCc",
                 "object",
                 false,
                 "用户初始 CC (控制器号 → 值, 如 `{\"1\": 64}`): 与文件 `<control> set_ccN` 并入同一张 CC 种子表 (用户值覆盖文件值), 装载时播种。控制器号与值合法域均为 0..=127, 越界响亮拒绝、⛔ 不钳位。给了它时 `data.ccGateCensus` 按生效种子算, 响应回显 `data.initialCc`",
-            ),
+            ).with_default(ParamDefault::EmptyObject),
             param(
                 "lazy",
                 "boolean",
                 false,
                 "When true, parse SFZ and validate metadata/CC census without eagerly decoding sample PCM frames (default false).",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange],
     },
@@ -2394,13 +2451,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "输出采样率 (Hz): 8000..=192000 的整数; 缺省 48000；越界/非整数 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"sampleRateOutOfRange\"`)",
-            ),
+            ).with_default(ParamDefault::Int(48000)),
             param(
                 "toneHz",
                 "number",
                 false,
                 "内存正弦样本的频率 (Hz); 缺省 440。样本数据来自它（仅当区域没有可用采样文件时才走这条内存正弦回退；调用方给了 samples 时按 SFZ 的 sample= 读文件）",
-            ),
+            ).with_default(ParamDefault::Float(440.0)),
             bounded_param(
                 "path",
                 "string",
@@ -2420,7 +2477,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2450,20 +2507,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "录制秒数 (> 0; 上限 3600 秒, 且 seconds × sampleRate ≤ 11520000 帧); 缺省 2.0。实际写出帧数由环与抽干决定, 响应分列 `requestedFrames` / `framesWritten` / `dropped`",
-            ),
+            ).with_default(ParamDefault::Float(2.0)),
             schema_param(
                 "sampleRate",
                 "integer",
                 false,
                 "采样率 (Hz): 只接受工程支持的 44100 / 48000 / 88200 / 96000 / 192000; 缺省 48000。其它值 ⇒ `INVALID_PARAMETER_RANGE`",
                 sample_rate_enum_schema,
-            ),
+            ).with_default(ParamDefault::Int(48000)),
             param(
                 "channels",
                 "integer",
                 false,
                 "声道数: 只接受 1 (单声道) 或 2 (立体声); 缺省 2",
-            ),
+            ).with_default(ParamDefault::Int(2)),
             param(
                 "capacityFrames",
                 "integer",
@@ -2475,19 +2532,19 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "抽取批大小 (帧/次 `pump`, > 0, ≤ 1920000); 缺省 4096。生产与消费按它**交错**",
-            ),
+            ).with_default(ParamDefault::Int(4096)),
             param(
                 "toneHz",
                 "number",
                 false,
                 "内存测试音的频率 (Hz, > 0); 缺省 440。⛔ 不是声卡输入",
-            ),
+            ).with_default(ParamDefault::Float(440.0)),
             param(
                 "overwrite",
                 "boolean",
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::InvalidParameterRange,
@@ -2517,7 +2574,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "收取窗口秒数 (0 < seconds <= 60); 缺省 3。本工具在请求线程上**真的等**这段窗口",
-            ),
+            ).with_default(ParamDefault::Float(3.0)),
         ],
         errors: &[ErrorCode::Conflict, ErrorCode::InvalidParameterRange],
     },
@@ -2555,7 +2612,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "试听片段秒数（0 < seconds <= 30）；缺省 10。走渲染器的 durationSeconds，从 0 tick 起算",
-            ),
+            ).with_default(ParamDefault::Float(10.0)),
             bounded_param(
                 "outputPath",
                 "string",
@@ -2569,7 +2626,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "When outputPath is given, whether to overwrite an existing file (default false).",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2630,13 +2687,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "可选: `true` 时把 AuxReturn 总线也当成一等分轨导出（逐轨隔离渲染、取其在主总线上的实际贡献）；缺省 `false`：AuxReturn 总线不占序号、不出文件，在 `data.skippedTracks[]` 以 `auxReturnBus` 点名",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "includeMuted",
                 "boolean",
                 false,
                 "Whether to export muted tracks (default false: skip with SkipReason::MutedTrack in skippedTracks[]).",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "sampleRate",
                 "integer",
@@ -2648,7 +2705,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Whether to overwrite existing stem files and manifest (default false: refuse with CONFLICT)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2680,7 +2737,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "可选: true 时在同一次会话模式响应里返回引擎认的**全部效果器参数**（`data.effectParams[]`: 规范名 / canonicalName / aliases / unit / min / max / default / doc / group / consumed）与分组表 `data.effectGroups[]`（与 insertDevice 校验同一份词表）。consumed:true = 引擎真的消费；未列出的名字只存储不生效（由 insertDevice 的 warnings 点名）。与 directory 同给 ⇒ INVALID_PARAMETER_RANGE",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "effectGroup",
                 "string",
@@ -2710,13 +2767,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "可选（仅目录模式）: 跳过的命中数（缺省 0，上限 100000）。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE",
                 Some(0),
                 Some(100_000),
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "refresh",
                 "boolean",
                 false,
                 "可选（仅目录模式）: true 时绕过目录扫描缓存强制重解析；缺省 false，目录树指纹未变时复用缓存条目（响应 cacheHit 点名）。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[ErrorCode::InvalidParameterRange, ErrorCode::IoError],
     },
@@ -2770,13 +2827,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "string",
                 false,
                 "插件种类：`instrument`（缺省，挂 ExternalInstrument）或 `effect`（挂 ExternalEffect）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
-            ),
+            ).with_default(ParamDefault::Str("instrument")),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案；true = 同一次调用内背靠背执行既有的合并实现（与 `yeban_edit_notes` 同一条纪律）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -2830,20 +2887,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "片段速度（BPM）；缺省 120；须为有限正数（> 0）",
                 positive_number_extra_schema,
-            ),
+            ).with_default(ParamDefault::Float(120.0)),
             schema_param(
                 "loopIterations",
                 "integer",
                 false,
                 "循环迭代数；缺省 1；须 ≥ 1 且 ≤ 4096（上限与宿主 MAX_LOOP_ITERATIONS 同源）",
                 ara_loop_iterations_extra_schema,
-            ),
+            ).with_default(ParamDefault::Int(1)),
             param(
                 "muted",
                 "boolean",
                 false,
                 "静音摆放；缺省 false；静音时不建 playback region",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[ErrorCode::InvalidParameterRange, ErrorCode::IoError],
     },
@@ -2893,13 +2950,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "渲染块大小；缺省 1024；须在 1..=4096 内",
-            ),
+            ).with_default(ParamDefault::Int(1024)),
             param(
                 "overwrite",
                 "boolean",
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[ErrorCode::InvalidParameterRange, ErrorCode::IoError],
     },
@@ -2962,7 +3019,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "string",
                 false,
                 "`status` | `audio` | `receipt`，缺省 `status`",
-            ),
+            ).with_default(ParamDefault::Str("status")),
             bounded_param(
                 "part",
                 "string",
@@ -2988,7 +3045,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "落轨时乐谱起点 tick（缺省 0；只在给了 `trackId` 时有效；SoulX 按此贴轨，VocalRender 在此基础上按实测首音节移位）",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             bounded_param(
                 "license",
                 "string",
@@ -3002,7 +3059,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "落轨时片段增益（dB，缺省 0.0；只在给了 `trackId` 时有效）",
-            ),
+            ).with_default(ParamDefault::Float(0.0)),
             param(
                 "service_url",
                 "string",
@@ -3032,7 +3089,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "string",
                 false,
                 "`system` | `user` | `all`（缺省 `all`）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
-            ),
+            ).with_default(ParamDefault::Str("all")),
             bounded_param(
                 "instrument",
                 "string",
@@ -3046,7 +3103,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Return compact rows omitting sends/macros/sampleStatus (default false)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "query",
                 "string",
@@ -3070,13 +3127,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "Number of matched presets to skip (default 0)",
                 Some(0),
                 Some(100_000),
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "sort",
                 "string",
                 false,
                 "排序: `default`（缺省发行表序）| `name` | `nameDesc` | `kind` | `created`（id 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`; 非缺省时响应回读 `sort`",
-            ),
+            ).with_default(ParamDefault::Str("default")),
         ],
         errors: &[ErrorCode::InvalidParameterRange],
     },
@@ -3119,19 +3176,19 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "应用类别（缺省 = 全部六类）：`instrument` / `strip` / `effects` / `sends` / `macros` / `mix`；未知类名 ⇒ `INVALID_PARAMETER_RANGE`",
                 crate::tools::string_items,
-            ),
+            ).with_default(ParamDefault::StrList(&["instrument", "strip", "effects", "sends", "macros", "mix"])),
             param(
                 INCLUDE_OPS_PARAM,
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -3191,13 +3248,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "string",
                 false,
                 "`instrument`（乐器调优，缺省）| `track`（整轨处理/混音快照：设备链、发送、推子、声像、静音/独奏、宏；不含轨道颜色、自动化、片段、文件夹）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
-            ),
+            ).with_default(ParamDefault::Str("instrument")),
             param(
                 "overwrite",
                 "boolean",
                 false,
                 "同名已存在时是否覆盖同一标识的文件（缺省 false = 响亮拒绝，不静默覆盖）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::TrackNotFound,
@@ -3246,13 +3303,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -3283,37 +3340,37 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "时间分辨率：\"bar\"（缺省，一小节一行）或 \"beat\"（一拍一行）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
                 song_overview_resolutions,
-            ),
+            ).with_default(ParamDefault::Str("bar")),
             enum_param(
                 "profile",
                 false,
                 "曲风预设档: 缺省 `default` (均衡流行摇滚); `orchestral` (管弦/原声叙事: 音区与和声权重调高); `electronic` (电子/律动: 响度与密度权重调高)。方差自适应: 某特征全曲标准差 σ ≤ 0.05 时该权重衰减 50% 并按比例重分配。其它值 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"unknownProfile\"`, `accepted:[\"default\",\"orchestral\",\"electronic\"]`)",
                 song_overview_profiles,
-            ),
+            ).with_default(ParamDefault::Str("default")),
             param(
                 "expected_levels",
                 "object",
                 false,
                 "段落期望张力等级表: 对象, 键 = 段落名 (如 `Chorus`), 值 = 期望张力等级 1–5 的整数 (例 `{\"Chorus\": 5}`)。实际张力偏离期望带过远的小节进 `envelope_deviation` 异常。空对象 `{}` 合法 = 无标注。非对象 ⇒ 协议层拒绝; 对象内非整数值/越界等级 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"invalidExpectedLevels\"`)。等级只活在本次分析请求里, 不写工程",
-            ),
+            ).with_default(ParamDefault::EmptyObject),
             param(
                 "include_png_path",
                 "boolean",
                 false,
                 "是否返回 PNG 路径（缺省 false）。Phase 1 只接受参数、不产 PNG：给 true 时响应带 `pngPath: null` + 一句 Phase 2 说明（设计稿 §8.1）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             enum_param(
                 "format",
                 false,
                 "响应形态: `\"json\"` (缺省) 或 `\"html\"` (单文件自包含 HTML 报告字符串, 与 JSON 同一份数); 其它值 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"unknownFormat\"`); 与 `include_png_path:true` 同给 ⇒ 同码 (`reason:\"includePngPathRequiresJson\"`)",
                 song_overview_formats,
-            ),
+            ).with_default(ParamDefault::Str("json")),
             param(
                 "scoreOnly",
                 "boolean",
                 false,
                 "只算谱面总览 (缺省 true, 与 app CLI 的 `--overview-score-only` 同一模式): true 时跳过整曲渲染与音频面分析, 只由谱面算出同构总览 —— 不要求宿主注入 provider；传 `scoreOnly:false` 执行完整真实音频渲染与分析。响应带 `scoreOnly:true` 与 `audioUnavailable:true`，并**省略**音频派生字段 `bar_series[].lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu` (⛔ 哨兵值不冒充测量值；谱面派生字段照常完整)。谱面投影 >65,536 音符事件时（含 `scoreOnly:false`）返回 `partial:true` + `partialReason:\"noteProjectionCap\"` + `projection{projectedNotes,materializedNotes,cap,truncated,causes,hint,...}`，音频分析跳过；无循环启用时 `causes` 只含 `placementTiling`（不归咎循环）。HTML 模式顶部带「本次没有做音频分析」声明。`cacheHit` 恒 `false` (对外契约；内部复用缓存)。`profile`/`expected_levels` 本模式下不参与计算 (仍被校验, 非法值照样响亮拒绝); 给了非缺省 `profile` 或非空 `expected_levels` 时响应 `warnings[]` 点名 `scoreOnlyParamsIgnored` + `ignoredParams` 并提示传 `scoreOnly:false` (HTML 顶部同款声明), ⛔ 不静默吞参",
-            ),
+            ).with_default(ParamDefault::Bool(true)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -3355,26 +3412,26 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "校正模式：`snapNotes`（缺省，v1 只执行它）；`regenerate` / `notesOnly` 须先探针验证，给了即 `INVALID_PARAMETER_RANGE`",
                 correct_pitch_modes,
-            ),
-            param("tuningHz", "number", false, "A4 频率 Hz（缺省 440）"),
+            ).with_default(ParamDefault::Str("snapNotes")),
+            param("tuningHz", "number", false, "A4 频率 Hz（缺省 440）").with_default(ParamDefault::Float(440.0)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "交付时是否立即合并提案（缺省 false：只出提案；true 时当场合并，像 `yeban_load_plugin`）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "predictOnly",
                 "boolean",
                 false,
                 "只预测不交付（缺省 false）：真跑一遍导入→F0→调音→读谱，只返回预测音符表，不导出、不交付；与通用 `dryRun` 不同（`dryRun` 只校验参数、不提交）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "noteOps",
                 "array",
                 false,
                 "`content.editNotes` 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测）",
-            ),
+            ).with_default(ParamDefault::EmptyList),
         ],
         errors: &[
             ErrorCode::InvalidParameterRange,
@@ -3493,13 +3550,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -3564,19 +3621,19 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "最大搜索延时（毫秒，缺省 50；须 > 0 且折算 ≤ 4800 采样；越界 ⇒ `INVALID_PARAMETER_RANGE` + `maxLagOutOfRange`）",
-            ),
+            ).with_default(ParamDefault::Float(50.0)),
             param(
                 "apply",
                 "boolean",
                 false,
                 "缺省 true = 有补偿时建提案；false = 只测量、不建提案（响应仍带完整测量字段，`applied: false`）",
-            ),
+            ).with_default(ParamDefault::Bool(true)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]：缺省 false = 只建提案；true = 同一次调用内背靠背执行既有的合并实现（与 `yeban_edit_notes` 同一条纪律）",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -3590,7 +3647,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -3624,7 +3681,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                         .map(|role| role.as_str().to_owned())
                         .collect()
                 },
-            ),
+            ).with_default(ParamDefault::Str("main_a")),
             param(
                 "trackId",
                 "string",
@@ -3650,13 +3707,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "复杂度 0..=100（缺省 50）：<34 只出核心层、34..=66 加标准层、>=67 全层 + 军鼓鬼音（种子驱动）；越界 ⇒ INVALID_PARAMETER_RANGE",
-            ),
+            ).with_default(ParamDefault::Int(50)),
             param(
                 "intensity",
                 "integer",
                 false,
                 "强度 0..=100（缺省 80）：力度缩放（100 = 预置原力度，0 = 压到 55%）；越界 ⇒ INVALID_PARAMETER_RANGE",
-            ),
+            ).with_default(ParamDefault::Int(80)),
             param(
                 "swingPermille",
                 "integer",
@@ -3668,32 +3725,32 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "生成种子（缺省 0）：同种子 + 同参数 ⇒ 片段逐字节一致；驱动鬼音层",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "bars",
                 "integer",
                 false,
                 "生成小节数 1..=16（缺省 4；预置 pattern 循环取用）；越界 ⇒ INVALID_PARAMETER_RANGE",
-            ),
+            ).with_default(ParamDefault::Int(4)),
             param(
                 "fill",
                 "boolean",
                 false,
                 "缺省 true = 在结尾使用过门乐句；选择 fill_phrase 时直接生成过门乐句；false = 全程主 pattern",
-            ),
-            param("startTick", "integer", false, "摆放起始 tick（缺省 0）"),
+            ).with_default(ParamDefault::Bool(true)),
+            param("startTick", "integer", false, "摆放起始 tick（缺省 0）").with_default(ParamDefault::Int(0)),
             param(
                 INCLUDE_OPS_PARAM,
                 "boolean",
                 false,
                 "是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006]",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "[ADR-0029]: 缺省 false = 逐字节不变 (只建提案, `pendingMerge:true`)。true = 同一次调用内背靠背执行既有的 `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -3732,7 +3789,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Whether to overwrite existing files inside the target .logicx bundle (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -3763,7 +3820,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -3858,13 +3915,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷（审查用途），缺省 false",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "缺省 false = 只建提案；true = 同次调用合并落工程",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -3913,13 +3970,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷（审查用途），缺省 false",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "缺省 false = 只建提案；true = 同次调用合并落工程",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -3947,7 +4004,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             "boolean",
             false,
             "显式确认清理；缺省 false 只列清单",
-        )],
+        ).with_default(ParamDefault::Bool(false))],
         errors: &[ErrorCode::NoActiveProject, ErrorCode::Conflict],
     },
     ToolSpec {
@@ -3971,13 +4028,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "是否回传完整 op 载荷（审查用途），缺省 false",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             param(
                 "autoMerge",
                 "boolean",
                 false,
                 "缺省 false = 只建提案；true = 同次调用合并落工程",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "mergeCommitMessage",
                 "string",
@@ -4026,13 +4083,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "变形规格（缺省 none）：none | tape:<0.25..=4> 变速变调 | shift:<-1200..=1200> 移调音分 | stretch:<0.25..=4> 拉伸；与 CLI --slice-transform 同词表，非法规格响亮拒绝",
                 None,
                 Some(64),
-            ),
+            ).with_default(ParamDefault::Str("none")),
             param(
                 "baseKey",
                 "integer",
                 false,
                 "第 0 片根音（MIDI 0..=127，缺省 60 = C4，逐片 +1；根音+片数超 127 响亮拒绝）",
-            ),
+            ).with_default(ParamDefault::Int(60)),
             array_param(
                 "cuts",
                 false,
@@ -4044,13 +4101,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与）",
-            ),
+            ).with_default(ParamDefault::Float(80.0)),
             param(
                 "thresholdDb",
                 "number",
                 false,
                 "onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与）",
-            ),
+            ).with_default(ParamDefault::Float(-50.0)),
             bounded_param(
                 "mode",
                 "string",
@@ -4058,19 +4115,19 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "onsets | stripSilence | trimSilence (default onsets)",
                 None,
                 Some(32),
-            ),
+            ).with_default(ParamDefault::Str("onsets")),
             param(
                 "minSilenceMs",
                 "number",
                 false,
                 "Min silence ms for strip/trim (default 120)",
-            ),
+            ).with_default(ParamDefault::Float(120.0)),
             param(
                 "overwrite",
                 "boolean",
                 false,
                 "Whether to overwrite existing slice WAV/SFZ files (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::FileNotFound,
@@ -4107,7 +4164,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "噪声门开门阈值（dBFS，-80..=0，缺省 -40；其余门参数取器件缺省）",
-            ),
+            ).with_default(ParamDefault::Float(-40.0)),
             param(
                 "denoiseStrength",
                 "number",
@@ -4119,25 +4176,25 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ）",
                 breath_gap_items,
-            ),
+            ).with_default(ParamDefault::EmptyList),
             array_param(
                 "notes",
                 false,
                 "逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空）",
                 refined_note_items,
-            ),
+            ).with_default(ParamDefault::EmptyList),
             array_param(
                 "noteEqBands",
                 false,
                 "逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空）",
                 note_eq_band_items,
-            ),
+            ).with_default(ParamDefault::EmptyList),
             param(
                 "overwrite",
                 "boolean",
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
-            ),
+            ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[
             ErrorCode::FileNotFound,
@@ -4166,7 +4223,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "量化速度（BPM，须有限且 > 0，缺省 120；tick = 秒 * bpm/60 * 960）",
-            ),
+            ).with_default(ParamDefault::Float(120.0)),
             array_param(
                 "onsets",
                 true,
@@ -4188,7 +4245,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
-            param("action", "string", false, "`list`（缺省）或 `apply`"),
+            param("action", "string", false, "`list`（缺省）或 `apply`").with_default(ParamDefault::Str("list")),
             bounded_param(
                 "recipeId",
                 "string",
@@ -4875,6 +4932,9 @@ impl ToolSpec {
             {
                 property.extend(map);
             }
+            if let Some(default) = spec.default {
+                property.insert("default".to_owned(), default.to_value());
+            }
             let canonical_property = Value::Object(property);
             properties.insert(spec.name.to_owned(), canonical_property);
             for alias in spec.aliases {
@@ -4884,6 +4944,9 @@ impl ToolSpec {
                     "description".to_owned(),
                     Value::from(format!("Alias of `{}`.", spec.name)),
                 );
+                if let Some(default) = spec.default {
+                    alias_property.insert("default".to_owned(), default.to_value());
+                }
                 properties.insert((*alias).to_owned(), Value::Object(alias_property));
             }
             if spec.required {
