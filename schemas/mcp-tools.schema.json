@@ -31,6 +31,8 @@
         "importPoolOnly",
         "incompleteDrumNoteMap",
         "inertMidiCcLanes",
+        "internalEffectNoArmingParams",
+        "internalInstrumentOnNonMidiTrack",
         "instrumentParamAutomationUnsupported",
         "irFallbackSynthesized",
         "lossyHeadroomAttenuated",
@@ -5663,7 +5665,7 @@
                             "type": "string"
                           },
                           "params": {
-                            "description": "效果器参数。每个元素 {name, value, unit?}（0 个元素 = 不武装）。本 schema 不逐条枚举参数、也不带数值：已识别拼写、单位、值域与缺省值的唯一事实源是 `crates/yeban-mcp/src/effect_params.rs`，经 `yeban_list_instruments` 的 `includeEffectParams:true` 以 `data.effectParams[]`（及 `data.effectGroups[]`）动态返回。⚠ 拼错的 `name` 在写入时被拒（编辑距离 ≤ 2，带最近邻）；其余的未知名字被存储但不生效、并在 `warnings[]` / `unrecognisedParams` 里可见",
+                            "description": "效果器参数。每个元素 {name, value, unit?}（0 个元素 = 不武装，InternalEffect 零已识别参数时回执报 internalEffectNoArmingParams；上限 512 条，超限 deviceParamsTooMany 整批拒绝；InternalInstrument 落非 MIDI 轨报 internalInstrumentOnNonMidiTrack）。本 schema 不逐条枚举参数、也不带数值：已识别拼写、单位、值域与缺省值的唯一事实源是 `crates/yeban-mcp/src/effect_params.rs`，经 `yeban_list_instruments` 的 `includeEffectParams:true` 以 `data.effectParams[]`（及 `data.effectGroups[]`）动态返回。⚠ 拼错的 `name` 在写入时被拒（编辑距离 ≤ 2，带最近邻）；其余的未知名字被存储但不生效、并在 `warnings[]` / `unrecognisedParams` 里可见",
                             "items": {
                               "additionalProperties": false,
                               "description": "单个效果器参数 {name, value, unit?}；`name` 的已识别拼写与 `value` 的值域/缺省见 `effectParams[]` 动态返回对应条目，本 schema 不枚举",
@@ -5691,6 +5693,7 @@
                               ],
                               "type": "object"
                             },
+                            "maxItems": 512,
                             "type": "array"
                           }
                         },

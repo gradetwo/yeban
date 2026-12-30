@@ -12,13 +12,13 @@ use crate::domain::extension_pure::{CURVE_NAMES, LANE_NAMES};
 use crate::domain::notes::{
     ADD_CHORD_KIND, ADD_NOTES_KIND, DEVICE_KINDS, FADE_IN_TICKS_FIELD, FADE_OUT_TICKS_FIELD,
     LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD,
-    MAX_DISPLAY_NAME_CHARS, OP_KINDS, PLACEMENT_ADD_FIELDS, PLACEMENT_DELTA_TICK_FIELD,
-    PLACEMENT_IDS_FIELD, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
-    PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KIND_SWAP,
-    PLACEMENT_KINDS, PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
-    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_SWAP_FIELDS, PLACEMENT_TARGET_TRACK_FIELD,
-    SELECTION_END_TICK_FIELD, SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD,
-    SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
+    MAX_DEVICE_PARAMS, MAX_DISPLAY_NAME_CHARS, OP_KINDS, PLACEMENT_ADD_FIELDS,
+    PLACEMENT_DELTA_TICK_FIELD, PLACEMENT_IDS_FIELD, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD,
+    PLACEMENT_KIND_MOVE, PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START,
+    PLACEMENT_KIND_SWAP, PLACEMENT_KINDS, PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS,
+    PLACEMENT_RESIZE_FIELDS, PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_SWAP_FIELDS,
+    PLACEMENT_TARGET_TRACK_FIELD, SELECTION_END_TICK_FIELD, SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD, SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
 };
 use crate::tools::ToolSpec;
 
@@ -377,7 +377,8 @@ fn device_object() -> Value {
             },
             "params": {
                 "type": "array",
-                "description": "Effect/instrument params (defaults to []); use yeban_list_instruments(includeEffectParams: true) for valid names.",
+                "maxItems": MAX_DEVICE_PARAMS,
+                "description": "Effect/instrument params (defaults to [], at most 512 entries; more rejects with deviceParamsTooMany); use yeban_list_instruments(includeEffectParams: true) for valid names. An InternalEffect with zero recognised params is inert and warns internalEffectNoArmingParams; an InternalInstrument on a non-Midi track warns internalInstrumentOnNonMidiTrack.",
                 "items": device_param_compact_item(),
             },
         },

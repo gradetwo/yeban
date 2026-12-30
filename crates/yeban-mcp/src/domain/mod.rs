@@ -14180,7 +14180,11 @@ fn effect_param_shadow_warnings(ops: &[Op]) -> Vec<Value> {
 
 /// T-FIX-746：乐器设备里**引擎不认**的参数名。
 fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
+    // 与 effect_param_warnings 同口径有界展开（ISS-MYA0TR9C-140570）：
+    // 未知乐器参数再多也只逐条报 32 条，其余一条汇总带 count。
+    const MAX_EXPANDED_WARNINGS: usize = 32;
     let mut warnings = Vec::new();
+    let mut omitted = 0_u64;
     walk_ops(ops, &mut |op| {
         let Op::InsertDevice { device, .. } = op else {
             return;
@@ -14201,6 +14205,10 @@ fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
             .into_iter()
             .filter(|name| !consumed(name))
         {
+            if warnings.len() >= MAX_EXPANDED_WARNINGS {
+                omitted = omitted.saturating_add(1);
+                continue;
+            }
             warnings.push(serde_json::json!({
                 "code": "unrecognisedInstrumentParam",
                 "deviceName": device.name,
@@ -14208,6 +14216,86 @@ fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
                 "hint": "引擎不认这个乐器参数: 会被存储但不生效; 合法拼写见 drum_preset.rs 与 yeban-model/src/drums.rs",
             }));
         }
+    });
+    if omitted > 0 {
+        warnings.push(serde_json::json!({
+            "code": "unrecognisedInstrumentParam",
+            "count": omitted,
+            "hint": format!(
+                "另有 {omitted} 个未识别的乐器参数未逐条展开（响应体积有上限）；它们仍会被存储但不生效，请修正拼写后重试"
+            ),
+        }));
+    }
+    warnings
+}
+
+/// 静默 inert 设备的响亮披露（ISS-MYA1Z1IE-8D6F4C / ISS-MYA0TQPC-14A41B）：
+/// - `InternalEffect` 没有任何引擎认的参数时只是直通（名字是自由标签，
+///   参数才武装效果器），命名 Reverb 也不会有混响；
+/// - `InternalInstrument` 只在 MIDI 轨发声，落在 Audio/AuxReturn/Master
+///   轨上插入与后续 `setParam` 都不会改变声音。
+///
+/// 旁通设备是调用方显式关闭，不报。
+fn inert_device_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    fn instrument_on_non_midi(
+        track: &yeban_model::TrackV3,
+        device: &yeban_model::DeviceDefinition,
+    ) -> Value {
+        serde_json::json!({
+            "code": "internalInstrumentOnNonMidiTrack",
+            "trackId": track.id.to_canonical_string(),
+            "track": track.name,
+            "trackKind": format!("{:?}", track.kind),
+            "deviceId": device.id.to_canonical_string(),
+            "deviceName": device.name,
+            "hint": "InternalInstrument 只在 MIDI 轨发声：这台乐器落在非 MIDI 轨上不会产生声音，改它的参数也不会；请把它插到 MIDI 轨，或改用 setTrackSampler 绑 MIDI 轨",
+        })
+    }
+    walk_ops(ops, &mut |op| match op {
+        Op::InsertDevice {
+            track_id, device, ..
+        } if !device.bypassed => {
+            if device.kind == DeviceKind::InternalEffect
+                && !device
+                    .params
+                    .iter()
+                    .any(|param| crate::effect_params::recognise(&param.name).is_some())
+            {
+                warnings.push(serde_json::json!({
+                    "code": "internalEffectNoArmingParams",
+                    "trackId": track_id.to_canonical_string(),
+                    "deviceId": device.id.to_canonical_string(),
+                    "deviceName": device.name,
+                    "hint": "InternalEffect 没有任何引擎认的参数：名字只是标签、参数才武装效果器，这台设备当前是直通、不会改变声音；请在 device.params 里写 eq_*/reverb_*/conv_* 等已识别参数名（见 yeban_list_instruments 的 effectParams）",
+                }));
+            }
+            if device.kind == DeviceKind::InternalInstrument
+                && let Some(track) = project.tracks.get(track_id)
+                && track.kind != yeban_model::TrackKind::Midi
+            {
+                warnings.push(instrument_on_non_midi(track, device));
+            }
+        }
+        Op::SetParam {
+            target:
+                yeban_model::AutomationTarget::DeviceParam {
+                    track_id,
+                    slot_index,
+                    ..
+                },
+            ..
+        } => {
+            if let Some(track) = project.tracks.get(track_id)
+                && track.kind != yeban_model::TrackKind::Midi
+                && let Some(device) = track.devices.get(*slot_index)
+                && !device.bypassed
+                && device.kind == DeviceKind::InternalInstrument
+            {
+                warnings.push(instrument_on_non_midi(track, device));
+            }
+        }
+        _ => {}
     });
     warnings
 }
@@ -14620,6 +14708,7 @@ fn proposal_warnings(
     warnings.extend(effect_param_shadow_warnings_for_project(project, ops));
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
+    warnings.extend(inert_device_warnings(project, ops));
     warnings.extend(external_device_binding_warnings(project, ops));
     warnings.extend(orphan_created_clip_warnings(ops));
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));

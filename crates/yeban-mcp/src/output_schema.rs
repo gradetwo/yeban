@@ -351,10 +351,12 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 11] = [
+const PROPOSAL_WARNING_CODES: [&str; 13] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "effectParamShadowed",
+    "internalEffectNoArmingParams",
+    "internalInstrumentOnNonMidiTrack",
     "mutedSidechainKey",
     "orphanClipCreated",
     "pitchExceedsNyquist",
@@ -408,6 +410,7 @@ fn proposal_warning_items() -> Value {
             "clipId": {"type": "string"},
             "sameNameClipIds": {"type": "array", "items": {"type": "string"}},
             "deviceName": {"type": "string"},
+            "trackKind": {"type": "string"},
             "paramName": {"type": "string"},
             "knownParams": {"type": "array", "items": {"type": "string"}},
             "trackId": {"type": "string"},

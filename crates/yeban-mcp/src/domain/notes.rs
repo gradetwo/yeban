@@ -2828,6 +2828,12 @@ pub const DEVICE_KINDS: [&str; 4] = [
     "ExternalEffect",
 ];
 
+/// `insertDevice` 单台设备 `device.params[]` 的条数上限
+/// （ISS-MYA0TR9C-140570）：无上限时 3000 个未知参数会被逐条存储并
+/// 逐条告警，回执膨胀到近 1MB。合法设备参数远低于此（效果器整组
+/// 补齐与乐器消费名都在百量级内），超限整批响亮拒绝、不做部分施加。
+pub const MAX_DEVICE_PARAMS: usize = 512;
+
 /// [`TrackKind`] 在任何 `kind` 位置接受的**全部**字面量。
 pub const TRACK_KINDS: [&str; 4] = ["Midi", "Audio", "AuxReturn", "Master"];
 
@@ -7052,6 +7058,19 @@ fn parse_device(
                     "example": serde_json::json!([{"name": "eq_low_gain", "value": 3.0}]),
                 )
             })?;
+            if items.len() > MAX_DEVICE_PARAMS {
+                return Err(fault_json!(
+                    out_of_range,
+                    format!(
+                        "`device.params` 条数 {} 超过上限 {MAX_DEVICE_PARAMS}：整批拒绝、未做任何修改；请只写引擎消费的参数名（见 yeban_list_instruments 的 effectParams）",
+                        items.len()
+                    ),
+                    "field": "device.params",
+                    "reason": "deviceParamsTooMany",
+                    "count": items.len(),
+                    "maxParams": MAX_DEVICE_PARAMS,
+                ));
+            }
             let mut parsed = Vec::with_capacity(items.len());
             for item in items {
                 parsed.push(parse_device_param(item)?);
