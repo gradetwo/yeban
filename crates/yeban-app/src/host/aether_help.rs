@@ -5750,6 +5750,7 @@ pub(super) fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
                 folder_collapsed: trk.folder_collapsed,
                 visible: trk.visible,
                 armed: trk.armed,
+                frozen: trk.frozen,
                 input_routing: SharedString::from(trk.input_routing_label.as_str()),
                 insert1: trk
                     .devices

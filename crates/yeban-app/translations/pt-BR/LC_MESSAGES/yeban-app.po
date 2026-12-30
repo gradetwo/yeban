@@ -4272,6 +4272,18 @@ msgstr "O tempo “{}” não é um número; o novo projeto não foi criado (o p
 msgid "冻结/解冻当前轨"
 msgstr "Congelar / descongelar faixa atual"
 
+msgid "冻结当前轨"
+msgstr "Congelar faixa atual"
+
+msgid "解冻当前轨"
+msgstr "Descongelar faixa atual"
+
+msgid "冻结"
+msgstr "Congelada"
+
+msgid "轨道 {} 已冻结"
+msgstr "A faixa {} está congelada"
+
 msgid "{}"
 msgstr "{}"
 

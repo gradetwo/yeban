@@ -4272,6 +4272,18 @@ msgstr "템포 “{}”이(가) 숫자가 아니어서 새 프로젝트를 만�
 msgid "冻结/解冻当前轨"
 msgstr "현재 트랙 고정 / 해제"
 
+msgid "冻结当前轨"
+msgstr "현재 트랙 프리즈"
+
+msgid "解冻当前轨"
+msgstr "현재 트랙 프리즈 해제"
+
+msgid "冻结"
+msgstr "프리즈됨"
+
+msgid "轨道 {} 已冻结"
+msgstr "트랙 {} 프리즈됨"
+
 msgid "{}"
 msgstr "{}"
 

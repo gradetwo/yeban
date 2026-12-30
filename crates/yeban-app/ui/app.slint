@@ -1878,7 +1878,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV/BW64/FLAC/MP3/OGG)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
-            MenuItem { title: @tr("冻结/解冻当前轨"); activated => { root.command-execute("freeze-track"); } }
+            MenuItem { title: (root.tracks.length > 0 && root.tracks[root.safe-selected-idx].frozen) ? @tr("解冻当前轨") : @tr("冻结当前轨"); activated => { root.command-execute("freeze-track"); } }
             MenuItem { title: @tr("人声去噪（噪声门）"); activated => { root.command-execute("audio:vocal-polish"); } }
             MenuItem { title: @tr("频谱降噪（选中音频片段）"); activated => { root.command-execute("audio:spectral-denoise"); } }
             MenuItem { title: @tr("静音剪切（拆分有效片段）"); activated => { root.command-execute("audio:strip-silence"); } }
@@ -2501,6 +2501,7 @@ export component MainWindow inherits Window {
                 export-midi() => { root.command-execute("export-midi"); }
                 export-stems() => { root.command-execute("export-stems"); }
                 freeze-track() => { root.command-execute("freeze-track"); }
+                current-track-frozen: root.tracks.length > 0 && root.tracks[root.safe-selected-idx].frozen;
                 export-stems-exporting: root.export-stems-exporting;
                 export-stems-cancelling: root.export-stems-cancelling;
                 cancel-stems-export() => { root.command-execute("cancel-stems-export"); }

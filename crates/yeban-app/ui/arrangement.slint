@@ -2275,6 +2275,26 @@ export component ArrangementViewport inherits Rectangle {
                                         min-width: 72px;
                                         horizontal-stretch: 1;
                                     }
+                                    if trk.frozen : Rectangle {
+                                        // T-FIX-2020518：冻结轨可见标识（ISS-MY9YTXAI-986E1C）。
+                                        background: Tokens.accent;
+                                        border-radius: 2px;
+                                        accessible-role: text;
+                                        accessible-id: "track-" + idx + "-frozen-badge";
+                                        accessible-label: @tr("轨道 {} 已冻结", trk.name);
+                                        HorizontalLayout {
+                                            padding-left: 4px;
+                                            padding-right: 4px;
+                                            Text {
+                                                text: @tr("冻结");
+                                                font-family: Tokens.font-ui;
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                                color: Tokens.bg-lane2;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
                                     Rectangle {
                                         background: badge-left-touch.has-hover ? Tokens.line : Tokens.skin-scrim;
                                         border-radius: 2px;
@@ -3805,6 +3825,26 @@ export component ArrangementViewport inherits Rectangle {
                                         vertical-alignment: center;
                                         min-width: 72px;
                                         horizontal-stretch: 1;
+                                    }
+                                    if trk.frozen : Rectangle {
+                                        // T-FIX-2020518：冻结轨可见标识（ISS-MY9YTXAI-986E1C）。
+                                        background: Tokens.accent;
+                                        border-radius: 2px;
+                                        accessible-role: text;
+                                        accessible-id: "track-" + idx + "-frozen-badge";
+                                        accessible-label: @tr("轨道 {} 已冻结", trk.name);
+                                        HorizontalLayout {
+                                            padding-left: 4px;
+                                            padding-right: 4px;
+                                            Text {
+                                                text: @tr("冻结");
+                                                font-family: Tokens.font-ui;
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                                color: Tokens.bg-lane2;
+                                                vertical-alignment: center;
+                                            }
+                                        }
                                     }
                                     Rectangle {
                                         background: badge-right-touch.has-hover ? Tokens.line : Tokens.skin-scrim;

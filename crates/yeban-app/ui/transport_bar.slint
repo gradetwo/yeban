@@ -769,6 +769,8 @@ export component TransportHeaderBar inherits Rectangle {
     callback freeze-track();
     callback cancel-stems-export();
     in-out property <bool> export-stems-exporting: false;
+    // T-FIX-2020518：当前轨冻结状态，FRZ 按钮/溢出行文案随状态切换。
+    in-out property <bool> current-track-frozen: false;
     // T-FIX-2016184：取消已受理、正在收尾（渲染块内停下前，按钮置灰防重复点）。
     in-out property <bool> export-stems-cancelling: false;
 
@@ -1971,17 +1973,19 @@ export component TransportHeaderBar inherits Rectangle {
             if !root.compact : Rectangle {
                 width: 36px;
                 height: 28px;
-                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                background: root.current-track-frozen ? Tokens.accent : (Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2);
                 border-radius: Theme.radius;
                 border-width: 1px;
-                border-color: Tokens.line;
+                border-color: root.current-track-frozen ? Tokens.accent : Tokens.line;
                 accessible-role: button;
                 accessible-id: "workspace-freeze-track-button";
-                accessible-label: @tr("冻结/解冻当前轨");
+                accessible-label: root.current-track-frozen ? @tr("解冻当前轨") : @tr("冻结当前轨");
+                accessible-checkable: true;
+                accessible-checked: root.current-track-frozen;
                 accessible-action-default => { root.freeze-track(); }
-                Text { text: "FRZ"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "FRZ"; font-family: Tokens.font-mono; font-size: 8px; color: root.current-track-frozen ? Tokens.bg-lane2 : Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
                 freeze_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.freeze-track(); } }
-                TooltipBubble { text: @tr("冻结/解冻当前轨"); is-visible: freeze_touch.has-hover; }
+                TooltipBubble { text: root.current-track-frozen ? @tr("解冻当前轨") : @tr("冻结当前轨"); is-visible: freeze_touch.has-hover; }
             }
             Rectangle {
                 width: Math.max(56px, open_label.preferred-width + 12px);
@@ -2165,7 +2169,7 @@ export component TransportHeaderBar inherits Rectangle {
                             OverflowActionRow { row-id: "transport-overflow-export-wav-row"; label: @tr("导出音频..."); activated => { overflow-popup.close(); root.open-export-wav(); } }
                             OverflowActionRow { row-id: "transport-overflow-export-midi-row"; label: @tr("导出 MIDI 文件..."); activated => { overflow-popup.close(); root.export-midi(); } }
                             OverflowActionRow { row-id: "transport-overflow-export-stems-row"; label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); activated => { overflow-popup.close(); if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
-                            OverflowActionRow { row-id: "transport-overflow-freeze-row"; label: @tr("冻结/解冻当前轨"); activated => { overflow-popup.close(); root.freeze-track(); } }
+                            OverflowActionRow { row-id: "transport-overflow-freeze-row"; label: root.current-track-frozen ? @tr("解冻当前轨") : @tr("冻结当前轨"); activated => { overflow-popup.close(); root.freeze-track(); } }
                             OverflowActionRow { row-id: "transport-overflow-quantization-row"; label: @tr("启动量化") + "：" + root.launch-quantization-label; activated => { root.set-launch-quantization(root.launch-quantization + 1 >= root.quantization-options.length ? 0 : root.launch-quantization + 1); } }
                             OverflowActionRow { row-id: "transport-overflow-count-in-row"; label: root.count-in-bars == 0 ? @tr("预备拍：关") : @tr("预备拍：{} 小节", root.count-in-bars); activated => { root.cycle-count-in(); } }
                             OverflowActionRow { row-id: "transport-overflow-input-monitor-row"; label: @tr("监听"); activated => { root.toggle-input-monitor(); } }
