@@ -14,7 +14,7 @@ use crate::fpu::{self, FtzDazOutcome};
 use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
 use crate::input_monitor::{
     InputMonitorControls, InputMonitorHandoverConsumer, InputMonitorHandoverStats,
-    InputMonitorRetireProducer, discard_input_monitor, drain_input_monitor_smoothed,
+    InputMonitorRetireProducer,
 };
 use crate::insert::{
     AmpCab, BitCrusher, ChannelStrip, Clipper, CombFilter, CombParams, ConvolutionReverb,
@@ -1210,42 +1210,18 @@ impl EngineRuntime {
         let mut offset = 0usize;
         while offset < total_frames {
             let frames = (total_frames - offset).min(DEFAULT_BLOCK_FRAMES);
-            self.render_block(frames);
+            let is_last_chunk = offset + frames >= total_frames;
+            let mut tb_l = [0.0_f32; DEFAULT_BLOCK_FRAMES];
+            let mut tb_r = [0.0_f32; DEFAULT_BLOCK_FRAMES];
+            let have_input_buf = self.render_block(frames, is_last_chunk, &mut tb_l, &mut tb_r);
             let (left, right) = self.block.stereo_mut();
             let n = frames.min(left.len());
             self.band_solo
                 .process_in_place(&mut left[..n], &mut right[..n]);
             if !self.monitor_bypass {
-                let (mon_enabled, mon_armed, mon_gain, mon_lost) = self.input_monitor.snapshot();
                 let (solo_mode, cue_gain, cue_mute, talkback_active, talkback_dim, monitor_level) =
                     self.monitor.snapshot_cue();
                 let cue_on_main = self.monitor.cue_audition_on_main();
-                let mut tb_l = [0.0_f32; DEFAULT_BLOCK_FRAMES];
-                let mut tb_r = [0.0_f32; DEFAULT_BLOCK_FRAMES];
-                let mut have_input_buf = false;
-                if let Some(receiver) = self.input_monitor_receiver.as_mut() {
-                    let want_main = mon_enabled && mon_armed && !mon_lost;
-                    let want_cue_tb = talkback_active && !mon_lost;
-                    if want_main || want_cue_tb {
-                        let smoother = self.monitor_smoothers.input_gain_smoother(mon_gain);
-                        let _ = drain_input_monitor_smoothed(
-                            receiver,
-                            &mut tb_l[..n],
-                            &mut tb_r[..n],
-                            n,
-                            smoother,
-                        );
-                        have_input_buf = true;
-                        if want_main {
-                            for i in 0..n {
-                                left[i] += tb_l[i];
-                                right[i] += tb_r[i];
-                            }
-                        }
-                    } else {
-                        let _ = discard_input_monitor(receiver);
-                    }
-                }
                 let (bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
                 let (dim, mono, side) = self.monitor.snapshot();
                 if channels >= 4 || (channels == 2 && cue_on_main) {
@@ -1361,5 +1337,67 @@ impl EngineRuntime {
             self.ftz = Some(fpu::enable_ftz_daz());
             self.ftz_ready = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod input_monitor_256_tests {
+    use super::*;
+    use crate::input_monitor::input_monitor_channel;
+    use crate::meter::meter_channel;
+    use crate::snapshot::SnapshotSlot;
+
+    #[test]
+    fn input_monitor_256_frame_outputs_both_halves_and_feeds_master_meter() {
+        let project = yeban_model::samples::default_project();
+        let master_id = project.master_bus_track_id;
+        let snapshot = Arc::new(EngineSnapshot::from_project(&project, 1).expect("snapshot"));
+        let slot = SnapshotSlot::from_arc(snapshot);
+        let (events_tx, events_rx) = crate::ring::event_channel(64);
+        drop(events_tx);
+        let (meter_pub, mut meter_col) = meter_channel(1024);
+        let (retire_prod, _retire_q) = crate::snapshot::retire_channel(4);
+        let mut runtime = EngineRuntime::new(&slot, retire_prod, events_rx, meter_pub);
+
+        let controls = Arc::new(InputMonitorControls::new());
+        controls.set_enabled(true);
+        controls.set_armed(true);
+        controls.set_gain(1.0);
+        controls.set_device_lost(false);
+        runtime.attach_input_monitor_controls(Arc::clone(&controls));
+
+        let (mut producer, receiver) = input_monitor_channel(&controls, 1024, 2);
+        let input = vec![0.5_f32; 256 * 2];
+        let _ = producer.push(&input, 2);
+        runtime.input_monitor_receiver = Some(receiver);
+
+        let mut out = vec![0.0_f32; 256 * 2];
+        runtime.process_quantum(&mut out, 2);
+
+        let first_half_peak = out[..128 * 2]
+            .iter()
+            .fold(0.0_f32, |acc, s| acc.max(s.abs()));
+        let second_half_peak = out[128 * 2..]
+            .iter()
+            .fold(0.0_f32, |acc, s| acc.max(s.abs()));
+        assert!(
+            first_half_peak > 0.05,
+            "first 128 frames must contain input monitor audio, got {first_half_peak}"
+        );
+        assert!(
+            second_half_peak > 0.05,
+            "second 128 frames must not be chopped to silence, got {second_half_peak}"
+        );
+
+        let mut scratch = [MeterFrame::measure(EntityId::new(), 0, &[]); 64];
+        let count = meter_col.tick(&mut scratch);
+        let master_peak = scratch[..count]
+            .iter()
+            .filter(|f| f.node == master_id)
+            .fold(0.0_f32, |acc, f| acc.max(f.peak));
+        assert!(
+            master_peak > 0.05,
+            "master meter must reflect summed input monitor audio, got {master_peak}"
+        );
     }
 }

@@ -178,8 +178,8 @@ impl RateConverter {
         self.next_out_i0 + ((RESAMPLER_TAPS / 2) as u64) < self.received
     }
 
-    /// 把已就绪的输出帧排进 `out`（从 `*filled` 帧处起），排到 `out` 满或
-    fn drain_ready(&mut self, out: &mut [f32], filled: &mut usize) -> usize {
+    /// Drain any ready output frames into `out` starting at `*filled` until `out` is full or no more frames are ready.
+    pub fn drain_ready(&mut self, out: &mut [f32], filled: &mut usize) -> usize {
         const HALF_MINUS_ONE: u64 = (RESAMPLER_TAPS / 2 - 1) as u64;
         let channels = self.channels;
         let capacity = out.len() / channels;
@@ -398,6 +398,40 @@ mod tests {
         assert!(
             rej_db < -60.0,
             "96k->48k 28kHz 镜像混叠应低于 -60 dB，实际 {rej_db:.1} dB"
+        );
+    }
+
+    #[test]
+    fn drain_first_callback_loop_prevents_wraparound_at_48k_to_192k_256() {
+        let mut rc = RateConverter::new(48_000, 192_000, 2).unwrap();
+        let mut scratch = vec![0.0_f32; 128 * 2];
+        let mut out = vec![0.0_f32; 256 * 2];
+        let mut src_idx = 0usize;
+        let mut max_unread = 0usize;
+        for _ in 0..100 {
+            let mut filled = 0usize;
+            rc.drain_ready(&mut out, &mut filled);
+            while filled < 256 {
+                for frame in 0..128 {
+                    let s = libm::sin(2.0 * PI * 1000.0 * (src_idx as f64 / 48_000.0)) as f32 * 0.5;
+                    scratch[frame * 2] = s;
+                    scratch[frame * 2 + 1] = s;
+                    src_idx += 1;
+                }
+                for frame in 0..128 {
+                    rc.push_frame(&scratch[frame * 2..(frame + 1) * 2], &mut out, &mut filled);
+                }
+            }
+            let unread = rc.received.saturating_sub(rc.next_out_i0) as usize;
+            max_unread = max_unread.max(unread);
+            assert!(
+                out.iter().all(|s| s.is_finite() && s.abs() <= 0.6),
+                "unexpected wraparound spike in resampled output"
+            );
+        }
+        assert!(
+            max_unread < HISTORY_FRAMES - RESAMPLER_TAPS,
+            "unread history exceeded safe window: {max_unread}"
         );
     }
 }

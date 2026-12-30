@@ -1661,6 +1661,7 @@ pub struct DeviceOpenTask {
     before: TransportReading,
     control_change: ControlChangeState,
     desired_band_solo: Option<u8>,
+    parallel_workers: Option<usize>,
     monitor_controls_src: std::sync::Arc<yeban_engine::mixer::MonitorControls>,
     input_monitor_controls: std::sync::Arc<InputMonitorControls>,
     input_monitor_handover: Option<(InputMonitorHandoverConsumer, InputMonitorRetireProducer)>,
@@ -1673,6 +1674,19 @@ impl DeviceOpenTask {
         let channels = self.current_snapshot.channels().max(1);
         let clip_main_snapshot = std::sync::Arc::clone(&self.current_snapshot);
         let track_count = self.current_snapshot.tracks().len();
+        let sample_rate = self.current_snapshot.sample_rate();
+        let track_ids: Vec<yeban_model::EntityId> =
+            self.current_snapshot.tracks().keys().copied().collect();
+        let sfz_warm: Vec<(yeban_model::EntityId, yeban_engine::sfz_instrument::SfzPlan)> = self
+            .current_snapshot
+            .sfz()
+            .iter()
+            .map(|(track, plan)| (*track, plan.clone()))
+            .collect();
+        if !sfz_warm.is_empty() {
+            // Pre-warm the 64 MiB DFD streamer + I/O thread off-RT before audio starts.
+            let _ = yeban_engine::dfd::DfdStreamer::shared();
+        }
         let new_slot = SnapshotSlot::from_arc(self.current_snapshot);
         let FreshRuntime {
             mut runtime,
@@ -1682,7 +1696,16 @@ impl DeviceOpenTask {
             stats_mirror,
             collector,
         } = fresh_runtime(&new_slot, track_count);
+        if let Some(workers) = self.parallel_workers {
+            runtime.set_parallel_workers(workers);
+        }
         runtime.restore_control_change_state(self.control_change);
+        for track in &track_ids {
+            runtime.reserve_sfx_slot(sample_rate, *track);
+        }
+        for (track, plan) in &sfz_warm {
+            runtime.warm_sfz_buses(*track, plan.prepared(), DEFAULT_BLOCK_FRAMES);
+        }
 
         let mut scratch = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];
         let carryover = [
@@ -2835,6 +2858,9 @@ impl EngineHost {
         for (track, plan) in &sfz_warm {
             runtime.warm_sfz_buses(*track, plan.prepared(), DEFAULT_BLOCK_FRAMES);
         }
+        if !sfz_warm.is_empty() {
+            let _ = yeban_engine::dfd::DfdStreamer::shared();
+        }
 
         let mut output = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];
         for _ in 0..quanta {
@@ -2950,6 +2976,7 @@ impl EngineHost {
                 before,
                 control_change: self.control_change,
                 desired_band_solo: self.desired_band_solo,
+                parallel_workers: self.parallel_workers,
                 monitor_controls_src: std::sync::Arc::clone(&self.monitor_controls),
                 input_monitor_controls: std::sync::Arc::clone(&self.input_monitor_controls),
                 input_monitor_handover,

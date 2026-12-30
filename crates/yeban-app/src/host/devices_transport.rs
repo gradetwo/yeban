@@ -4286,6 +4286,12 @@ impl ProductionLoop {
         self.meters.ui_generation()
     }
 
+    /// 引擎走带当前是否处于运行态（用于防止心跳空闲闸在 UI 播放灯尚未同步时死锁）。
+    #[must_use]
+    pub fn engine_is_running(&self) -> bool {
+        self.engine.borrow().transport().state.is_running()
+    }
+
     /// **端点看护**（T-FIX-225 / `ISS-MWTUUMJU-8BB641`）：每次心跳调一次，
     pub fn watch_device(&mut self, ui: &MainWindow, now: std::time::Instant) {
         self.poll_pending_reopen(ui, now);

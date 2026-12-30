@@ -4,6 +4,7 @@ use yeban_model::EntityId;
 
 use crate::block::DEFAULT_BLOCK_FRAMES;
 use crate::cc_state::TrackControlChangeBank;
+use crate::input_monitor::{discard_input_monitor, drain_input_monitor_smoothed_chunk};
 use crate::insert::{
     BitCrusher, CANONICAL_INSERT_STAGES, ChannelStrip, InsertStage, TransientShaper,
 };
@@ -46,7 +47,13 @@ fn tempo_bpm_at_frame(current: &crate::snapshot::EngineSnapshot, frame: u64) -> 
 
 impl EngineRuntime {
     /// 渲染一个量子（**实时路径**：零分配、零锁、零 I/O）。
-    pub(super) fn render_block(&mut self, frames: usize) {
+    pub(super) fn render_block(
+        &mut self,
+        frames: usize,
+        is_last_chunk: bool,
+        tb_l: &mut [f32],
+        tb_r: &mut [f32],
+    ) -> bool {
         rt_probe::quantum_enter();
         let Self {
             snapshot,
@@ -66,6 +73,12 @@ impl EngineRuntime {
             track_scratch,
             track_scratch_r,
             monitor,
+            monitor_bypass,
+            monitor_smoothers,
+            input_monitor,
+            input_monitor_receiver,
+            armed_quanta_per_second,
+            armed_sample_rate,
             cue_scratch_l,
             cue_scratch_r,
             last_solo_mode,
@@ -883,7 +896,7 @@ impl EngineRuntime {
         *events_applied = events_applied.wrapping_add(applied as u64);
 
         let mut produced = 0usize;
-        if let Some(current) = current_snapshot {
+        let (have_input_buf, master_written) = if let Some(current) = current_snapshot {
             let master = current.master();
 
             if let Some(down) = pedal_transition {
@@ -903,17 +916,24 @@ impl EngineRuntime {
             let revision = current.revision();
             let solo_mode_changed = *last_solo_mode != solo_mode;
             if *armed_revision != Some(revision) {
-                let quanta_per_second = current.sample_rate() as f32 / DEFAULT_BLOCK_FRAMES as f32;
-                bank.set_quanta_per_second(quanta_per_second);
-                bank.set_sample_rate(current.sample_rate() as f32);
-                self.armed_quanta_per_second = Some(quanta_per_second);
-                self.armed_sample_rate = current.sample_rate();
-                *armed_revision = Some(revision);
-                let mod_sr = current.sample_rate() as f32;
-                for smoother in mod_gain_smoothers.iter_mut() {
-                    smoother.set_sample_rate(mod_sr);
+                let sample_rate_changed = armed_quanta_per_second.is_none()
+                    || *armed_sample_rate != current.sample_rate();
+                if sample_rate_changed {
+                    let quanta_per_second =
+                        current.sample_rate() as f32 / DEFAULT_BLOCK_FRAMES as f32;
+                    bank.set_quanta_per_second(quanta_per_second);
+                    bank.set_sample_rate(current.sample_rate() as f32);
+                    *armed_quanta_per_second = Some(quanta_per_second);
+                    *armed_sample_rate = current.sample_rate();
+                    let mod_sr = current.sample_rate() as f32;
+                    for smoother in mod_gain_smoothers.iter_mut() {
+                        smoother.set_sample_rate(mod_sr);
+                    }
+                    mod_master_gain.set_sample_rate(mod_sr);
+                    params.set_sample_rate(current.sample_rate() as f32);
+                    band_solo.set_sample_rate(current.sample_rate() as f32);
                 }
-                mod_master_gain.set_sample_rate(mod_sr);
+                *armed_revision = Some(revision);
                 if current.mod_routes().is_empty() {
                     mod_env_states.fill(0.0);
                 }
@@ -929,8 +949,6 @@ impl EngineRuntime {
                     });
                 }
 
-                params.set_sample_rate(current.sample_rate() as f32);
-                band_solo.set_sample_rate(current.sample_rate() as f32);
                 *armed_master = master;
 
                 if !early_armed {
@@ -2765,6 +2783,36 @@ impl EngineRuntime {
             }
             *limiter_current_reduction = reduction;
 
+            let mut have_input_buf = false;
+            if !*monitor_bypass && let Some(receiver) = input_monitor_receiver.as_mut() {
+                let (mon_enabled, mon_armed, mon_gain, mon_lost) = input_monitor.snapshot();
+                let (_, _, _, talkback_active, _, _) = monitor.snapshot_cue();
+                let want_main = mon_enabled && mon_armed && !mon_lost;
+                let want_cue_tb = talkback_active && !mon_lost;
+                let n = frames.min(block.capacity()).min(tb_l.len()).min(tb_r.len());
+                if want_main || want_cue_tb {
+                    let smoother = monitor_smoothers.input_gain_smoother(mon_gain);
+                    let _ = drain_input_monitor_smoothed_chunk(
+                        receiver,
+                        &mut tb_l[..n],
+                        &mut tb_r[..n],
+                        n,
+                        smoother,
+                        is_last_chunk,
+                    );
+                    have_input_buf = true;
+                    if want_main {
+                        let (left, right) = block.stereo_mut();
+                        for i in 0..n {
+                            left[i] += tb_l[i];
+                            right[i] += tb_r[i];
+                        }
+                    }
+                } else {
+                    let _ = discard_input_monitor(receiver);
+                }
+            }
+            let mut master_written = false;
             if produced < scratch_meters.len() {
                 let mb_gr = track_multiband_gr_db(
                     &armed_multibands[..*armed_multiband_slots],
@@ -2775,10 +2823,12 @@ impl EngineRuntime {
                     .measure_master_bus_stereo(master, quantum, block.left(), block.right())
                     .with_multiband_gr_db(mb_gr);
                 produced += 1;
+                master_written = true;
             } else {
                 *meter_capacity_drops = meter_capacity_drops.wrapping_add(1);
                 rt_probe::note_suppressed(RtDiagEvent::MeterCapacityDrop);
             }
+            (have_input_buf, master_written)
         } else {
             let running = transport.is_playing();
             for &event in &scratch_events[post_seek_start..drained] {
@@ -2799,11 +2849,44 @@ impl EngineRuntime {
             }
             block.silence();
             block.set_frames(frames);
+            let mut have_input_buf = false;
+            if !*monitor_bypass && let Some(receiver) = input_monitor_receiver.as_mut() {
+                let (mon_enabled, mon_armed, mon_gain, mon_lost) = input_monitor.snapshot();
+                let (_, _, _, talkback_active, _, _) = monitor.snapshot_cue();
+                let want_main = mon_enabled && mon_armed && !mon_lost;
+                let want_cue_tb = talkback_active && !mon_lost;
+                let n = frames.min(block.capacity()).min(tb_l.len()).min(tb_r.len());
+                if want_main || want_cue_tb {
+                    let smoother = monitor_smoothers.input_gain_smoother(mon_gain);
+                    let _ = drain_input_monitor_smoothed_chunk(
+                        receiver,
+                        &mut tb_l[..n],
+                        &mut tb_r[..n],
+                        n,
+                        smoother,
+                        is_last_chunk,
+                    );
+                    have_input_buf = true;
+                    if want_main {
+                        let (left, right) = block.stereo_mut();
+                        for i in 0..n {
+                            left[i] += tb_l[i];
+                            right[i] += tb_r[i];
+                        }
+                    }
+                } else {
+                    let _ = discard_input_monitor(receiver);
+                }
+            }
             rt_probe::note_suppressed(RtDiagEvent::NoSnapshot);
-        }
+            (have_input_buf, false)
+        };
         snapshot.end_block();
 
         if produced > 0 {
+            if master_written && produced > 1 {
+                scratch_meters.swap(0, produced - 1);
+            }
             let published = meters.publish(&scratch_meters[..produced]);
             *meter_frames = meter_frames.wrapping_add(published as u64);
             *meter_bulk_publishes = meter_bulk_publishes.wrapping_add(1);
@@ -2811,5 +2894,6 @@ impl EngineRuntime {
 
         transport.publish(transport_mirror.as_ref());
         transport_mirror.store_clip_launch_active(*clip_launch_active && *clip_launch_started);
+        have_input_buf
     }
 }

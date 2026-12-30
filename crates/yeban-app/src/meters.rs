@@ -5,6 +5,19 @@ use yeban_engine::meter::{MeterBoard, MeterCollector, MeterFrame};
 
 use crate::bridge::ViewState;
 
+static UI_RESET_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Notify `MeterRuntime` that UI meter models were externally reset (e.g. silent
+/// snapshot written during `apply_view`), forcing the next `pump_meters` pass
+/// to push live readings even if `ui_gen`/`tracks_len`/`stale` match.
+pub fn notify_ui_meters_reset() {
+    UI_RESET_EPOCH.fetch_add(1, std::sync::atomic::Ordering::Release);
+}
+
+fn ui_reset_epoch() -> u64 {
+    UI_RESET_EPOCH.load(std::sync::atomic::Ordering::Acquire)
+}
+
 /// UI 侧显示下限（dBFS）—— **就是**引擎的 `SILENCE_FLOOR_DBFS`。
 pub const METER_FLOOR_DBFS: f32 = SILENCE_FLOOR_DBFS;
 
@@ -524,6 +537,7 @@ pub struct MeterRuntime {
     ui_gen: u64,
     /// 上一次已写进界面的 `(ui_gen, tracks.len(), stale)` 签名。
     last_applied_sig: Option<(u64, usize, bool)>,
+    last_applied_reset_epoch: u64,
     last_ui_apply_at: Option<std::time::Instant>,
 }
 
@@ -551,6 +565,7 @@ impl MeterRuntime {
             master_true_peak_hold_dbtp: None,
             ui_gen: 1,
             last_applied_sig: None,
+            last_applied_reset_epoch: ui_reset_epoch(),
             last_ui_apply_at: None,
         }
     }
@@ -775,6 +790,9 @@ impl MeterRuntime {
         let Some((prev_gen, prev_len, prev_stale)) = self.last_applied_sig else {
             return true;
         };
+        if self.last_applied_reset_epoch != ui_reset_epoch() {
+            return true;
+        }
         if prev_gen == self.ui_gen && prev_len == tracks_len && prev_stale == stale {
             return false;
         }
@@ -793,6 +811,23 @@ impl MeterRuntime {
     /// 记录本次快照已刷进 Slint UI。
     pub fn mark_ui_applied(&mut self, tracks_len: usize, stale: bool) {
         self.last_applied_sig = Some((self.ui_gen, tracks_len, stale));
+        self.last_applied_reset_epoch = ui_reset_epoch();
         self.last_ui_apply_at = Some(std::time::Instant::now());
+    }
+}
+
+#[cfg(test)]
+mod ui_reset_epoch_tests {
+    use super::*;
+
+    #[test]
+    fn notify_ui_meters_reset_forces_reapply_even_when_sig_unchanged() {
+        let mut rt = MeterRuntime::empty();
+        rt.mark_ui_applied(4, false);
+        assert!(!rt.needs_ui_apply(4, false));
+        notify_ui_meters_reset();
+        assert!(rt.needs_ui_apply(4, false));
+        rt.mark_ui_applied(4, false);
+        assert!(!rt.needs_ui_apply(4, false));
     }
 }

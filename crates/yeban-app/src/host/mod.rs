@@ -2846,6 +2846,7 @@ pub fn apply_view_domains(
         apply_master(ui, view);
         if !ui.get_playing() || ui.get_track_meter_peaks().row_count() != view.tracks.len() {
             apply_meters(ui, &silent_snapshot(view));
+            crate::meters::notify_ui_meters_reset();
         }
         let next_tracks = view_to_tracks(view);
         if !update_model_in_place(&ui.get_tracks(), &next_tracks, |c, v| c == v, Clone::clone) {

@@ -529,6 +529,20 @@ pub fn drain_input_monitor_smoothed(
     frames: usize,
     smoother: &mut yeban_dsp::smoothing::ParamSmoother,
 ) -> InputMonitorDrain {
+    drain_input_monitor_smoothed_chunk(receiver, left, right, frames, smoother, true)
+}
+
+/// 与 [`drain_input_monitor_smoothed`] 相同，但允许仅在缓冲区的最后一块（`flush_excess = true`）
+/// 排空剩余过量帧，避免 >128 帧回调（256/512/1024/2048）的首块把后续子块样本清零。
+#[must_use]
+pub fn drain_input_monitor_smoothed_chunk(
+    receiver: &mut RecordReceiver,
+    left: &mut [f32],
+    right: &mut [f32],
+    frames: usize,
+    smoother: &mut yeban_dsp::smoothing::ParamSmoother,
+    flush_excess: bool,
+) -> InputMonitorDrain {
     let frames = frames.min(left.len()).min(right.len());
     let channels = receiver.channels();
     let mut index = 0usize;
@@ -544,7 +558,11 @@ pub fn drain_input_monitor_smoothed(
         }
         index += 1;
     });
-    let dropped = receiver.drain_frames(usize::MAX, |_| {});
+    let dropped = if flush_excess {
+        receiver.drain_frames(usize::MAX, |_| {})
+    } else {
+        0
+    };
     debug_assert_eq!(mixed, index);
     InputMonitorDrain {
         mixed_frames: mixed,

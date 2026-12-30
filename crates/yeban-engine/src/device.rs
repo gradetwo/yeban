@@ -2165,6 +2165,7 @@ pub fn render_callback_converted(state: &mut ConvertedOutput, data: &mut [f32], 
         let channels = usize::from(channels.max(1));
         let total_frames = out.len() / channels;
         let mut filled = 0usize;
+        converter.drain_ready(out, &mut filled);
         while filled < total_frames {
             runtime.process_quantum(scratch, channels as u16);
             let frames = scratch.len() / channels;

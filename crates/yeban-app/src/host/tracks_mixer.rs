@@ -6993,6 +6993,8 @@ pub(super) struct InputMonitorRuntime {
     pub(super) probe: Option<Box<dyn crate::record_wav::InputSource + Send>>,
     /// 最近一次打开输入设备失败的人话原因；成功即清空。
     pub(super) probe_error: Option<String>,
+    /// 打开当前探针时观测到的 `InputMonitorTap::rebind_epoch()`。
+    pub(super) probe_rebind_epoch: u64,
     pub(super) level: f32,
     pub(super) retry_in_flight: bool,
     pub(super) engine: Option<Rc<RefCell<EngineHost>>>,
@@ -7269,12 +7271,14 @@ pub fn toggle_input_monitor(
     let outcome = if enabled {
         INPUT_MONITOR_PROBE_OPENS.with(|count| count.set(count.get().saturating_add(1)));
         let tap = engine.and_then(|e| e.borrow().input_monitor_tap());
+        let tap_epoch = tap.as_ref().map_or(0, |t| t.rebind_epoch());
         let opened = open_input_monitor_probe(tap);
         let old_probe = {
             let mut state = runtime.borrow_mut();
             match opened {
                 Ok(source) => {
                     state.probe_error = None;
+                    state.probe_rebind_epoch = tap_epoch;
                     state.probe.replace(source)
                 }
                 Err(error) => {
@@ -7330,6 +7334,36 @@ fn start_input_monitor_timer(
                 runtime.borrow().timer.stop();
                 return;
             }
+            if let Some(tap) = engine.as_ref().and_then(|e| e.borrow().input_monitor_tap()) {
+                let current_epoch = tap.rebind_epoch();
+                let needs_reopen = {
+                    let state = runtime.borrow();
+                    state.enabled && state.probe_rebind_epoch != current_epoch
+                };
+                if needs_reopen {
+                    let reopened = open_input_monitor_probe(Some(tap));
+                    let old_probe = {
+                        let mut state = runtime.borrow_mut();
+                        match reopened {
+                            Ok(source) => {
+                                state.probe_error = None;
+                                state.probe_rebind_epoch = current_epoch;
+                                state.probe.replace(source)
+                            }
+                            Err(error) => {
+                                state.probe_error = Some(error);
+                                state.probe_rebind_epoch = current_epoch;
+                                state.probe.take()
+                            }
+                        }
+                    };
+                    if let Some(old_probe) = old_probe {
+                        let _ = std::thread::Builder::new()
+                            .name("yeban-audio-close".to_owned())
+                            .spawn(move || drop(old_probe));
+                    }
+                }
+            }
             refresh_input_monitor_view(&ui, engine.as_ref());
         },
     );
@@ -7346,6 +7380,7 @@ pub fn wire_input_monitor(
         enabled: false,
         probe: None,
         probe_error: None,
+        probe_rebind_epoch: 0,
         level: 0.0,
         retry_in_flight: false,
         engine: engine.clone(),

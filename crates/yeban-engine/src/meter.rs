@@ -30,7 +30,7 @@ fn detector_at(quanta_per_second: f32) -> LevelDetector {
 }
 
 /// 电平队列默认容量（条）。
-pub const DEFAULT_METER_CAPACITY: usize = 8192;
+pub const DEFAULT_METER_CAPACITY: usize = 32768;
 
 /// UI 侧建议的栈上临时缓冲长度。
 pub const SCRATCH_METERS: usize = 256;

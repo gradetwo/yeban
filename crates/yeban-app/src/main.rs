@@ -998,6 +998,7 @@ fn run_gui(
                 let needs_view_refresh =
                     last_view_mark.get() != Some(mark) || view_zoom_or_track_drifted;
                 if !ui_tick.get_playing()
+                    && !production.engine_is_running()
                     && !mcp_busy
                     && !live_notes_busy
                     && !needs_view_refresh

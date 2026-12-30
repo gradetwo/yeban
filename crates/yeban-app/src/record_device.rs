@@ -52,6 +52,8 @@ pub struct InputMonitorTap {
     controls: Mutex<Arc<InputMonitorControls>>,
     /// 交接生产端 ＋ 暂存的接收端（一把锁管两样：重试与投递是同一段临界区）。
     handover: Mutex<InputMonitorHandoverState>,
+    /// 每次 `rebind_handover` 递增，供输入监听定时轮询检出输出流换代并重开采集探针。
+    rebind_epoch: std::sync::atomic::AtomicU64,
 }
 
 /// `InputMonitorTap` 的可变态（锁内）。
@@ -97,7 +99,14 @@ impl InputMonitorTap {
                 producer,
                 pending: None,
             }),
+            rebind_epoch: std::sync::atomic::AtomicU64::new(0),
         })
+    }
+
+    /// 返回交接生产端重绑纪元（每次 `rebind_handover` 单调递增）。
+    #[must_use]
+    pub fn rebind_epoch(&self) -> u64 {
+        self.rebind_epoch.load(std::sync::atomic::Ordering::Acquire)
     }
 
     /// 当前的开关 Arc（建抽头对时用 —— 每次现取，⛔ 不缓存旧 Arc）。
@@ -121,6 +130,8 @@ impl InputMonitorTap {
         {
             state.pending = Some(returned);
         }
+        self.rebind_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
     }
 
     /// 把一份新接收端投递进交接环。
@@ -821,5 +832,24 @@ pub fn default_input_factory_with_tap(tap: Arc<InputMonitorTap>) -> Rc<dyn Input
     match selector.as_deref().map(str::trim) {
         Some("silence") => Rc::new(SilenceFactory),
         _ => Rc::new(DeviceInputFactory::following_stored_selection().with_monitor_tap(tap)),
+    }
+}
+
+#[cfg(test)]
+mod input_monitor_rebind_tests {
+    use super::*;
+    use yeban_engine::input_monitor::{
+        INPUT_MONITOR_HANDOVER_CAPACITY, input_monitor_handover_channel,
+    };
+
+    #[test]
+    fn rebind_handover_bumps_rebind_epoch() {
+        let controls = Arc::new(InputMonitorControls::new());
+        let (prod1, _cons1) = input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
+        let tap = InputMonitorTap::new(controls, prod1);
+        assert_eq!(tap.rebind_epoch(), 0);
+        let (prod2, _cons2) = input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
+        tap.rebind_handover(prod2);
+        assert_eq!(tap.rebind_epoch(), 1);
     }
 }
