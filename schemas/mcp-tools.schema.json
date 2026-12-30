@@ -73,6 +73,7 @@
         "pointTickCollisionExistingPoint",
         "pointValueRoundedToF32",
         "pointsReordered",
+        "presetAlreadyApplied",
         "presetFieldsOmitted",
         "presetMixOverwritten",
         "presetSnapshotSamplerUpdated",

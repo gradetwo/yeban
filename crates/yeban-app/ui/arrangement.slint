@@ -4501,8 +4501,16 @@ export component ArrangementViewport inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     pointer-event(event) => {
                         if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                            arr_hscroll_bar.drag-frac = Math.min(1.0, Math.max(0.0, root.scroll-x / max(1px, arr_hscroll_bar.span)));
-                            arr_hscroll_bar.drag-x = self.mouse-x;
+                            let thumb-x = arr_hscroll_bar.max-x * Math.min(1.0, Math.max(0.0, root.scroll-x / max(1px, arr_hscroll_bar.span)));
+                            if self.mouse-x < thumb-x || self.mouse-x > thumb-x + arr_hscroll_bar.thumb-w {
+                                let jump-frac = Math.min(1.0, Math.max(0.0, (self.mouse-x - arr_hscroll_bar.thumb-w / 2) / max(1px, arr_hscroll_bar.max-x)));
+                                arr_hscroll_bar.drag-frac = jump-frac;
+                                arr_hscroll_bar.drag-x = self.mouse-x;
+                                root.arrangement-scroll-to(jump-frac * arr_hscroll_bar.span);
+                            } else {
+                                arr_hscroll_bar.drag-frac = Math.min(1.0, Math.max(0.0, root.scroll-x / max(1px, arr_hscroll_bar.span)));
+                                arr_hscroll_bar.drag-x = self.mouse-x;
+                            }
                             return EventResult.accept;
                         }
                         EventResult.reject

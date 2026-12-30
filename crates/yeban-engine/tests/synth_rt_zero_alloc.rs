@@ -2425,16 +2425,49 @@ fn judgement_body() -> ExitCode {
              deallocations={rebind_dealloc}（清线是快照边界上的一次 `fill`，不允许分配）"
         ));
     }
-    if rebind_after <= rebind_base {
+    if rebind_after != rebind_base {
         failures.push(format!(
-            "剪枝之后 `pdc_rebindings` 没有增长（{rebind_base} → {rebind_after}）⇒ \
-             本场景对 `rearm` 的清线分支是空转"
+            "剪枝之后幸存支路应原地保留延迟线而不触发重绑（ISS-MY5VZMM9-35119C）：期望 {rebind_base}，实际 {rebind_after}"
         ));
     }
     if rebind_keeper_delay != Some(PDC_REBIND_LATENCY as usize) {
         failures.push(format!(
             "剪枝之后幸存支路的武装延迟必须是 {PDC_REBIND_LATENCY} 帧，实际 \
              {rebind_keeper_delay:?} ⇒ 场景 20 的窗口没有覆盖那条有历史的延迟线"
+        ));
+    }
+    let rebind_readded =
+        EngineSnapshot::from_project(&rebind.project, 3).expect("重入列快照必须能编译");
+    rebind_slot.publish(rebind_readded);
+    let (rebind_add_alloc, rebind_add_dealloc) =
+        measure("pdc slot rebind (new node enters)", || {
+            for _ in 0..REBIND_QUANTA {
+                rebind_runtime.process_quantum(&mut rebind_output, 2);
+            }
+        });
+    let rebind_after_add = rebind_runtime.pdc_rebindings();
+    let rebind_add_keeper_delay = rebind_runtime.armed_pdc_delay(&rebind.keeper);
+    while rebind_queue.drain(8) > 0 {}
+    println!(
+        "[engine-20/J20b] PDC 新节点入列重绑窗口: {REBIND_QUANTA} 量子 allocations={rebind_add_alloc} \
+         deallocations={rebind_add_dealloc} 重绑计数 {rebind_after} → {rebind_after_add} \
+         幸存支路的武装延迟={rebind_add_keeper_delay:?} 帧"
+    );
+    if rebind_add_alloc != 0 || rebind_add_dealloc != 0 {
+        failures.push(format!(
+            "PDC 新节点入列在实时窗口内分配/释放了内存: allocations={rebind_add_alloc} \
+             deallocations={rebind_add_dealloc}"
+        ));
+    }
+    if rebind_after_add <= rebind_after {
+        failures.push(format!(
+            "新节点入列后 `pdc_rebindings` 必须增长（{rebind_after} → {rebind_after_add}）⇒ \
+             本场景未覆盖 `rearm` 的清线/交叉淡化分支"
+        ));
+    }
+    if rebind_add_keeper_delay != Some(PDC_REBIND_LATENCY as usize) {
+        failures.push(format!(
+            "新节点入列后幸存支路的武装延迟必须是 {PDC_REBIND_LATENCY} 帧，实际 {rebind_add_keeper_delay:?}"
         ));
     }
 

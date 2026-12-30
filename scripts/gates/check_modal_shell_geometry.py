@@ -71,7 +71,9 @@ DESIGN = [
     # 会让底部操作栏（顶边 504）盖住结果行 26px；小视口仍由收缩保护，上调上限。
     # Wave 26 (P1-5): result box 64 -> 84px so decoded lossy metrics and deltas fit without
     # clipping; panel height cap 604 -> 624px (collapsed 560 -> 580px), still clamped to viewport.
-    ("dialogs/export_wav_dialog.slint", 560, 624),
+    # Upstream 7f6e3b78a added arbitrary tick range controls to export_wav_dialog.slint,
+    # raising panel height cap 624 -> 678px (collapsed 580 -> 634px), still clamped to viewport.
+    ("dialogs/export_wav_dialog.slint", 560, 678),
     ("dialogs/phase_align_dialog.slint", 560, 330),
     # T-FIX-2005451：此前未登记，裸居中 + 固定 960px 宽在窄工作区被裁；
     # 纳入契约后按同一套收缩 / 夹取公式验收。

@@ -5177,7 +5177,7 @@ export component MainWindow inherits Window {
             x: root.width - 388px;
             y: 52px;
             width: 376px;
-            height: Math.max(220px, root.height - key-handler.absolute-position.y - 92px);
+            height: Math.max(220px, Math.min(root.height - 60px, root.height - key-handler.absolute-position.y - 60px));
             track-label: root.device-track-label;
             macro-names: root.macro-names;
             macro-values: root.macro-values;

@@ -448,6 +448,9 @@ pub struct DelayLine {
     prev_delay: usize,
     /// 交叉淡化进度（`>= DELAY_XFADE_FRAMES` 表示已完成）。
     xfade_pos: usize,
+    /// Freshly-armed buffer write-side fade-in counter so delayed signal emergence
+    /// ramps smoothly from 0.0 instead of hard-stepping at frame `delay` (ISS-MY5VZMM9-35119C).
+    write_fade_in_pos: usize,
     /// 是否已有音频流过本延迟线（首次配置前不做淡化，保持冷启动脉冲精确对齐）。
     has_processed: bool,
 }
@@ -467,6 +470,7 @@ impl DelayLine {
             delay: 0,
             prev_delay: 0,
             xfade_pos: DELAY_XFADE_FRAMES,
+            write_fade_in_pos: DELAY_XFADE_FRAMES,
             has_processed: false,
         }
     }
@@ -500,6 +504,22 @@ impl DelayLine {
         self.delay
     }
 
+    /// Arm a freshly-bound delay line from live passthrough audio, crossfading over
+    /// `DELAY_XFADE_FRAMES` samples from `prev_delay = 0` so mid-playback PDC rearm
+    /// never injects a hard step click (ISS-MY5VZMM9-35119C).
+    pub(crate) fn arm_from_passthrough(&mut self, samples: usize) -> usize {
+        self.buffer.fill(0.0);
+        self.buffer_r.fill(0.0);
+        self.write = 0;
+        let next = samples.min(self.buffer.len() - 1);
+        self.prev_delay = 0;
+        self.delay = next;
+        self.xfade_pos = 0;
+        self.write_fade_in_pos = if next > 0 { 0 } else { DELAY_XFADE_FRAMES };
+        self.has_processed = true;
+        next
+    }
+
     /// 清零缓冲内容并把写头归零（**保留延迟设置**）。
     pub fn reset(&mut self) {
         self.buffer.fill(0.0);
@@ -507,6 +527,7 @@ impl DelayLine {
         self.write = 0;
         self.prev_delay = self.delay;
         self.xfade_pos = DELAY_XFADE_FRAMES;
+        self.write_fade_in_pos = DELAY_XFADE_FRAMES;
         self.has_processed = false;
     }
 
@@ -521,8 +542,55 @@ impl DelayLine {
         if buf.is_empty() {
             return;
         }
+        self.has_processed = true;
         let capacity = self.buffer.len();
         let mut write = self.write;
+        if self.xfade_pos < DELAY_XFADE_FRAMES {
+            let delay = self.delay;
+            let prev_delay = self.prev_delay;
+            let mut xfade = self.xfade_pos;
+            let mut read = (write + capacity - delay) % capacity;
+            let mut prev_read = (write + capacity - prev_delay) % capacity;
+            for sample in buf.iter_mut() {
+                let input = *sample;
+                let new_s = if delay == 0 { input } else { self.buffer[read] };
+                if xfade < DELAY_XFADE_FRAMES {
+                    let old_s = if prev_delay == 0 {
+                        input
+                    } else {
+                        self.buffer[prev_read]
+                    };
+                    let w = (xfade + 1) as f32 / (DELAY_XFADE_FRAMES + 1) as f32;
+                    *sample = old_s * (1.0 - w) + new_s * w;
+                    xfade += 1;
+                } else {
+                    *sample = new_s;
+                }
+                let write_gain = if self.write_fade_in_pos < DELAY_XFADE_FRAMES {
+                    let g = (self.write_fade_in_pos + 1) as f32 / (DELAY_XFADE_FRAMES + 1) as f32;
+                    self.write_fade_in_pos += 1;
+                    g
+                } else {
+                    1.0
+                };
+                self.buffer[write] = input * write_gain;
+                write += 1;
+                if write == capacity {
+                    write = 0;
+                }
+                read += 1;
+                if read == capacity {
+                    read = 0;
+                }
+                prev_read += 1;
+                if prev_read == capacity {
+                    prev_read = 0;
+                }
+            }
+            self.write = write;
+            self.xfade_pos = xfade;
+            return;
+        }
         if self.delay == 0 {
             let mut offset = 0usize;
             while offset < buf.len() {
@@ -653,8 +721,15 @@ impl DelayLine {
                     left[i] = new_l;
                     right[i] = new_r;
                 }
-                self.buffer[write] = in_l;
-                self.buffer_r[write] = in_r;
+                let write_gain = if self.write_fade_in_pos < DELAY_XFADE_FRAMES {
+                    let g = (self.write_fade_in_pos + 1) as f32 / (DELAY_XFADE_FRAMES + 1) as f32;
+                    self.write_fade_in_pos += 1;
+                    g
+                } else {
+                    1.0
+                };
+                self.buffer[write] = in_l * write_gain;
+                self.buffer_r[write] = in_r * write_gain;
                 write += 1;
                 if write == capacity {
                     write = 0;
@@ -783,11 +858,14 @@ impl CompensationBank {
         }
     }
 
-    /// 用一份新计划重新武装（**零分配**：只写节点键、`set_delay` 与"换主人时清线"）。
+    /// 用一份新计划重新武装（**零分配**：原地保留仍在计划内的节点延迟线，仅对新入列
+    /// 节点换绑并从直通平滑交叉淡化，避免播放中批量改延迟引发爆音，ISS-MY5VZMM9-35119C）。
     pub fn rearm(&mut self, plan: &PdcPlan) -> RearmShortfall {
         let mut shortfall = RearmShortfall::default();
         let mut armed = 0usize;
+        let mut scan_end = self.armed;
         let mut rebindings = 0u64;
+        let mid_playback = self.processed_blocks > 0;
         for (node, &wanted) in plan.chain_compensation.iter() {
             if wanted == 0 {
                 continue;
@@ -797,13 +875,48 @@ impl CompensationBank {
                 continue;
             }
             let wanted = wanted as usize;
-            let (slot_node, line) = &mut self.entries[armed];
-            if *slot_node != *node {
-                line.reset();
+            let actual = if let Some(rel) = self
+                .entries
+                .get(armed..scan_end)
+                .and_then(|slice| slice.iter().position(|(candidate, _)| candidate == node))
+            {
+                let pos = armed + rel;
+                if pos != armed {
+                    self.entries.swap(armed, pos);
+                }
+                self.entries[armed].1.set_delay(wanted)
+            } else {
+                let occupant_needed = armed < scan_end
+                    && plan
+                        .chain_compensation
+                        .get(&self.entries[armed].0)
+                        .copied()
+                        .unwrap_or(0)
+                        > 0;
+                if occupant_needed
+                    && let Some(free_idx) = ((armed + 1)..self.entries.len()).find(|&idx| {
+                        idx >= scan_end
+                            || plan
+                                .chain_compensation
+                                .get(&self.entries[idx].0)
+                                .copied()
+                                .unwrap_or(0)
+                                == 0
+                    })
+                {
+                    self.entries.swap(armed, free_idx);
+                    scan_end = scan_end.max(free_idx + 1);
+                }
+                let (slot_node, line) = &mut self.entries[armed];
                 *slot_node = *node;
                 rebindings = rebindings.wrapping_add(1);
-            }
-            let actual = line.set_delay(wanted);
+                if mid_playback {
+                    line.arm_from_passthrough(wanted)
+                } else {
+                    line.reset();
+                    line.set_delay(wanted)
+                }
+            };
             if actual != wanted {
                 shortfall.clamped_frames += (wanted - actual) as u64;
             }
@@ -926,11 +1039,14 @@ impl EdgeBank {
         }
     }
 
-    /// 按计划的逐边表重新武装（零分配：只写键、`set_delay`、换主人时 `reset`）。
+    /// 按计划的逐边表重新武装（零分配：原地保留仍在计划内的边延迟线，仅对新入列
+    /// 边换绑并从直通平滑交叉淡化，ISS-MY5VZMM9-35119C）。
     pub fn rearm(&mut self, plan: &PdcPlan) -> RearmShortfall {
         let mut shortfall = RearmShortfall::default();
         let mut armed = 0usize;
+        let mut scan_end = self.armed;
         let mut rebindings = 0u64;
+        let mid_playback = self.processed_blocks > 0;
         for (edge, &wanted) in plan.edge_compensation.iter() {
             if wanted == 0 {
                 continue;
@@ -940,13 +1056,48 @@ impl EdgeBank {
                 continue;
             }
             let wanted = wanted as usize;
-            let (slot_edge, line) = &mut self.entries[armed];
-            if *slot_edge != *edge {
-                line.reset();
+            let actual = if let Some(rel) = self
+                .entries
+                .get(armed..scan_end)
+                .and_then(|slice| slice.iter().position(|(candidate, _)| candidate == edge))
+            {
+                let pos = armed + rel;
+                if pos != armed {
+                    self.entries.swap(armed, pos);
+                }
+                self.entries[armed].1.set_delay(wanted)
+            } else {
+                let occupant_needed = armed < scan_end
+                    && plan
+                        .edge_compensation
+                        .get(&self.entries[armed].0)
+                        .copied()
+                        .unwrap_or(0)
+                        > 0;
+                if occupant_needed
+                    && let Some(free_idx) = ((armed + 1)..self.entries.len()).find(|&idx| {
+                        idx >= scan_end
+                            || plan
+                                .edge_compensation
+                                .get(&self.entries[idx].0)
+                                .copied()
+                                .unwrap_or(0)
+                                == 0
+                    })
+                {
+                    self.entries.swap(armed, free_idx);
+                    scan_end = scan_end.max(free_idx + 1);
+                }
+                let (slot_edge, line) = &mut self.entries[armed];
                 *slot_edge = *edge;
                 rebindings = rebindings.wrapping_add(1);
-            }
-            let actual = line.set_delay(wanted);
+                if mid_playback {
+                    line.arm_from_passthrough(wanted)
+                } else {
+                    line.reset();
+                    line.set_delay(wanted)
+                }
+            };
             if actual != wanted {
                 shortfall.clamped_frames += (wanted - actual) as u64;
             }
@@ -1287,5 +1438,101 @@ mod zero_compensation_tests {
             .unwrap()
             .0;
         assert_eq!(edges.delay_of(&true_edge.0, &true_edge.1), Some(9));
+    }
+
+    #[test]
+    fn pdc_rearm_preserves_live_lines_and_crossfades_newly_delayed_tracks() {
+        let mut ids: Vec<EntityId> = (0..10).map(|_| EntityId::new()).collect();
+        ids.sort();
+        // Start with 2 live compensated tracks (higher IDs: ids[8], ids[9]).
+        let mut initial_chain = BTreeMap::new();
+        initial_chain.insert(ids[8], 240);
+        initial_chain.insert(ids[9], 360);
+        let initial_plan = PdcPlan {
+            order: Vec::new(),
+            latency: BTreeMap::new(),
+            arrival: BTreeMap::new(),
+            compensation: initial_chain.clone(),
+            downstream: BTreeMap::new(),
+            chain_compensation: initial_chain,
+            edge_compensation: BTreeMap::new(),
+            excluded: Vec::new(),
+            total_latency: 0,
+            output_latency: 0,
+        };
+        let mut bank = CompensationBank::preallocated(16, 1024);
+        let shortfall = bank.rearm(&initial_plan);
+        assert!(shortfall.is_exact());
+        let rebindings_before = bank.rebindings();
+
+        let sr = 48_000.0_f32;
+        let block = 128usize;
+        let mut phase = 0usize;
+        let mut last_l = [0.0_f32; 10];
+        let fill_sine = |buf_l: &mut [f32], buf_r: &mut [f32], start: usize| {
+            for i in 0..buf_l.len() {
+                let s = 0.5 * (core::f32::consts::TAU * 440.0 * (start + i) as f32 / sr).sin();
+                buf_l[i] = s;
+                buf_r[i] = s;
+            }
+        };
+        for _ in 0..8 {
+            for (ti, id) in ids.iter().enumerate() {
+                let mut l = vec![0.0_f32; block];
+                let mut r = vec![0.0_f32; block];
+                fill_sine(&mut l, &mut r, phase);
+                bank.apply_pair(id, &mut l, &mut r);
+                last_l[ti] = l[block - 1];
+            }
+            phase += block;
+        }
+
+        // Mid-playback: insert 8 lower-ID tracks with 120..960 samples delay while keeping ids[8]/ids[9].
+        let mut next_chain = BTreeMap::new();
+        for (i, id) in ids[..8].iter().enumerate() {
+            next_chain.insert(*id, 120 * (i as u32 + 1));
+        }
+        next_chain.insert(ids[8], 240);
+        next_chain.insert(ids[9], 360);
+        let next_plan = PdcPlan {
+            order: Vec::new(),
+            latency: BTreeMap::new(),
+            arrival: BTreeMap::new(),
+            compensation: next_chain.clone(),
+            downstream: BTreeMap::new(),
+            chain_compensation: next_chain,
+            edge_compensation: BTreeMap::new(),
+            excluded: Vec::new(),
+            total_latency: 0,
+            output_latency: 0,
+        };
+        let shortfall = bank.rearm(&next_plan);
+        assert!(shortfall.is_exact());
+        assert_eq!(
+            bank.rebindings() - rebindings_before,
+            8,
+            "existing tracks ids[8]/ids[9] must preserve their live delay lines without rebinding"
+        );
+
+        // Run 10 blocks so every newly-delayed line (120..960 samples) emerges and ramps in.
+        for b in 0..10 {
+            for (ti, id) in ids.iter().enumerate() {
+                let mut l = vec![0.0_f32; block];
+                let mut r = vec![0.0_f32; block];
+                fill_sine(&mut l, &mut r, phase);
+                bank.apply_pair(id, &mut l, &mut r);
+                let mut prev = last_l[ti];
+                for (fi, &s) in l.iter().enumerate() {
+                    let jump = (s - prev).abs();
+                    assert!(
+                        jump < 0.08,
+                        "track {ti} block {b} frame {fi} had hard step jump {jump:.4} (prev={prev:.4}, cur={s:.4})"
+                    );
+                    prev = s;
+                }
+                last_l[ti] = l[block - 1];
+            }
+            phase += block;
+        }
     }
 }

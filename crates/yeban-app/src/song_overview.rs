@@ -1315,6 +1315,28 @@ pub fn relabel_song_overview_meter_gap_status(
     }
 }
 
+/// When seeking from the song overview to a tick outside the visible timeline window,
+/// return the clamped horizontal scroll offset that brings the target into view (ISS-MY846FCZ-7D7219).
+#[must_use]
+pub(crate) fn overview_seek_scroll_target_px(
+    tick: u64,
+    ticks_per_pixel: u64,
+    current_scroll_x: f32,
+    viewport_px: f32,
+    content_px: f32,
+) -> Option<f32> {
+    if !viewport_px.is_finite() || viewport_px <= 0.0 {
+        return None;
+    }
+    let tpp = ticks_per_pixel.max(1) as f32;
+    let target_px = (tick as f32 / tpp).max(0.0);
+    let max_scroll = (content_px.max(target_px + viewport_px * 0.1) - viewport_px).max(0.0);
+    if target_px >= current_scroll_x && target_px <= current_scroll_x + viewport_px * 0.9 {
+        return None;
+    }
+    Some((target_px - viewport_px * 0.35).clamp(0.0, max_scroll))
+}
+
 /// 走带定位的提交口（与 `host::commit_seek` 同一条路，只是那一个函数是私有的）。
 fn commit_overview_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick: u64) {
     let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-seek");
@@ -1325,6 +1347,14 @@ fn commit_overview_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick:
     let reading = engine.seek_nonblocking(tick);
     drop(engine);
     apply_transport(ui, reading);
+    let viewport_px = ui.get_arrangement_timeline_px();
+    let content_px = ui.get_arrangement_content_px();
+    let tpp = u64::try_from(ui.get_roll_ticks_per_pixel().max(1)).unwrap_or(1);
+    if let Some(scroll_target) =
+        overview_seek_scroll_target_px(tick, tpp, ui.get_roll_scroll_x(), viewport_px, content_px)
+    {
+        ui.invoke_arrangement_scroll_to(scroll_target);
+    }
 }
 
 /// 视口缩放的重投影（与 `host::wire_zoom_controls` 的滑块臂同一条路）。
@@ -1818,4 +1848,42 @@ pub fn wire_song_overview_with_hooks(
     });
 
     state
+}
+
+#[cfg(test)]
+mod overview_seek_scroll_tests {
+    use super::overview_seek_scroll_target_px;
+
+    #[test]
+    fn overview_seek_scrolls_late_bar_into_view_and_clamps() {
+        let tpp = 16_u64;
+        let bar_ticks = 3840_u64;
+        let content_px = (1101_u64 * bar_ticks) as f32 / tpp as f32;
+        let viewport_px = 1360.0_f32;
+
+        // Bar 2 is already visible at scroll 0 -> no jump.
+        assert_eq!(
+            overview_seek_scroll_target_px(2 * bar_ticks, tpp, 0.0, viewport_px, content_px),
+            None
+        );
+
+        // Bar 1050 of 1101 -> scroll target places bar 1050 inside the visible viewport and within [0, content - viewport].
+        let target_tick = 1050 * bar_ticks;
+        let target_px = target_tick as f32 / tpp as f32;
+        let scroll = overview_seek_scroll_target_px(target_tick, tpp, 0.0, viewport_px, content_px)
+            .expect("late bar must scroll arrangement view");
+        let max_scroll = content_px - viewport_px;
+        assert!(scroll > 0.0 && scroll <= max_scroll);
+        assert!(
+            target_px >= scroll && target_px <= scroll + viewport_px,
+            "target_px={target_px} must fall inside [{scroll}, {}]",
+            scroll + viewport_px
+        );
+
+        // Bar 1100 clamps cleanly to max_scroll.
+        let end_scroll =
+            overview_seek_scroll_target_px(1100 * bar_ticks, tpp, 0.0, viewport_px, content_px)
+                .expect("end bar must scroll arrangement view");
+        assert!(end_scroll <= max_scroll + 0.5);
+    }
 }

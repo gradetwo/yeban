@@ -7245,9 +7245,26 @@ fn build_clip_x_index(clips: &[ClipView]) -> (Vec<u32>, Vec<f32>, Vec<f32>) {
     (order, block_max_right, block_prefix_max)
 }
 
+/// Monotonic generation tag for view-projection caching; ignored by `PartialEq` so structural
+/// `ViewState` equality checks remain unaffected.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ViewGeneration(pub(crate) u64);
+
+impl PartialEq for ViewGeneration {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+fn next_view_generation() -> ViewGeneration {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    ViewGeneration(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
 /// 一次投影的完整结果：界面侧**唯一**的数据来源。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ViewState {
+    pub(crate) generation: ViewGeneration,
     /// 工程身份规范文本。
     pub project_id: String,
     /// 窗口标题（`YebanProjectV1::title`）。
@@ -7876,6 +7893,7 @@ impl ViewState {
         let chord_rows = project_chord_rows(project);
 
         Ok(Self {
+            generation: next_view_generation(),
             project_id: project.id.to_canonical_string(),
             title: project.title.clone(),
             bpm: project.bpm,
@@ -8213,6 +8231,7 @@ impl ViewState {
                 folded,
             )?;
         }
+        self.generation = next_view_generation();
         Ok(true)
     }
 

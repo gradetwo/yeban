@@ -382,8 +382,90 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     // 256px 网格并左右各 overscan 256px：同一桶内集合恒定，纯平移帧只改
     // note-pan-offset 一个属性；跨桶才整批重写一次。overscan 音符被
     // roll_grid / 力度泳道的 clip 裁掉，命中坐标含偏移（见 drawn_note_hit_at）。
+    let show_lower_dock = ui.get_show_lower_dock();
+    let console_tab = ui.get_console_tab();
+    let grid_height = ui.get_piano_roll_grid_height();
     let cull_left = dense_cull_left(left);
-    let indices = if !ui.get_show_lower_dock() || ui.get_console_tab() != 0 {
+    let labels_key = roll_note_labels_cache_key(view, current_language());
+    let selected_model_ui = ui.get_selected_ulids();
+    let sel_count = selected_model_ui.row_count();
+    let ulids_model = ui.get_note_ulids();
+    let pos_model = ui.get_note_positions();
+    let ulids_ptr = std::ptr::from_ref::<dyn std::any::Any>(slint::Model::as_any(&ulids_model))
+        as *const () as usize;
+    let first_ulid = if ulids_model.row_count() > 0 {
+        ulids_model.row_data(0)
+    } else {
+        None
+    };
+    let first_pos_bits = if pos_model.row_count() > 0 {
+        pos_model.row_data(0).map(f32::to_bits)
+    } else {
+        None
+    };
+    let cache_hit = LAST_ROLL_SCROLL_CACHE.with(|cell| {
+        let guard = cell.borrow();
+        let cached = guard.as_ref()?;
+        if cached.ulids_ptr != ulids_ptr
+            || cached.view_gen != view.generation.0
+            || cached.notes_len != view.notes.len()
+            || cached.show_lower_dock != show_lower_dock
+            || cached.console_tab != console_tab
+            || cached.cull_left_bits != cull_left.to_bits()
+            || cached.roll_viewport_width_bits != roll_viewport_width.to_bits()
+            || cached.pitch_range != pitch_range
+            || cached.roll_base != roll_base
+            || cached.grid_height_bits != grid_height.to_bits()
+            || cached.scope_clip.as_deref() != effective_scope
+            || cached.selected_track.as_deref() != view.selected_track.as_deref()
+            || cached.labels_key != labels_key
+            || cached.selected_ulids.len() != sel_count
+            || cached.row_count != ulids_model.row_count()
+            || cached.first_ulid != first_ulid
+            || cached.first_pos_bits != first_pos_bits
+            || (cached.dense_wanted
+                && ui.get_roll_dense_origin_x().to_bits() != cull_left.to_bits())
+        {
+            return None;
+        }
+        if sel_count > 0
+            && !cached
+                .selected_ulids
+                .iter()
+                .enumerate()
+                .all(|(i, s)| selected_model_ui.row_data(i).as_ref() == Some(s))
+        {
+            return None;
+        }
+        Some((cached.base_left, cached.dense_wanted))
+    });
+    if let Some((cached_base_left, cached_dense)) = cache_hit {
+        let prev_scroll_x = ui.get_roll_scroll_x();
+        set_val_if_changed(prev_scroll_x.to_bits(), scroll_x.to_bits(), |_| {
+            ui.set_roll_scroll_x(scroll_x)
+        });
+        publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
+        let (min_tick, max_tick) = view.visible_tick_range(scroll_x, viewport_width);
+        set_val_if_changed(
+            ui.get_roll_min_tick(),
+            tick_to_i32_saturating(min_tick),
+            |v| ui.set_roll_min_tick(v),
+        );
+        set_val_if_changed(
+            ui.get_roll_max_tick(),
+            tick_to_i32_saturating(max_tick),
+            |v| ui.set_roll_max_tick(v),
+        );
+        let offset = cached_base_left - left;
+        set_val_if_changed(ui.get_note_pan_offset().to_bits(), offset.to_bits(), |_| {
+            ui.set_note_pan_offset(offset)
+        });
+        if cached_dense {
+            sync_roll_dense_pan(ui, left);
+        }
+        return;
+    }
+    let indices = if !show_lower_dock || console_tab != 0 {
         Vec::new()
     } else {
         view.visible_note_indices_scoped_with_base_and_clips_boxed(
@@ -393,7 +475,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             allowed_clips.as_ref(),
             Some(pitch_range),
             roll_base,
-            ui.get_piano_roll_grid_height(),
+            grid_height,
             crate::bridge::NOTE_BLOCK_HEIGHT_PX,
         )
     };
@@ -406,14 +488,10 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         ui.set_roll_dense_bitmap(true);
         ui.set_roll_dense_ghost_visible(false);
     }
-    let single_selected_ulid: Option<slint::SharedString> = {
-        use slint::Model as _;
-        let selected_model = ui.get_selected_ulids();
-        if selected_model.row_count() == 1 {
-            selected_model.row_data(0)
-        } else {
-            None
-        }
+    let single_selected_ulid: Option<slint::SharedString> = if sel_count == 1 {
+        selected_model_ui.row_data(0)
+    } else {
+        None
     };
     let prev_scroll_x = ui.get_roll_scroll_x();
     set_val_if_changed(prev_scroll_x.to_bits(), scroll_x.to_bits(), |_| {
@@ -433,7 +511,50 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         tick_to_i32_saturating(max_tick),
         |v| ui.set_roll_max_tick(v),
     );
-    let labels_key = roll_note_labels_cache_key(view, current_language());
+    let store_scroll_cache = |ui: &MainWindow| {
+        let cur_ulids = ui.get_note_ulids();
+        let cur_pos = ui.get_note_positions();
+        let cur_ptr = std::ptr::from_ref::<dyn std::any::Any>(slint::Model::as_any(&cur_ulids))
+            as *const () as usize;
+        let selected_ulids: Vec<SharedString> = if sel_count > 0 {
+            selected_model_ui.iter().collect()
+        } else {
+            Vec::new()
+        };
+        let row_count = cur_ulids.row_count();
+        let entry = RollScrollCache {
+            ulids_ptr: cur_ptr,
+            view_gen: view.generation.0,
+            notes_len: view.notes.len(),
+            show_lower_dock,
+            console_tab,
+            cull_left_bits: cull_left.to_bits(),
+            roll_viewport_width_bits: roll_viewport_width.to_bits(),
+            pitch_range,
+            roll_base,
+            grid_height_bits: grid_height.to_bits(),
+            scope_clip: effective_scope.map(str::to_owned),
+            selected_track: view.selected_track.clone(),
+            labels_key: labels_key.clone(),
+            selected_ulids,
+            row_count,
+            first_ulid: if row_count > 0 {
+                cur_ulids.row_data(0)
+            } else {
+                None
+            },
+            first_pos_bits: if cur_pos.row_count() > 0 {
+                cur_pos.row_data(0).map(f32::to_bits)
+            } else {
+                None
+            },
+            base_left: left + ui.get_note_pan_offset(),
+            dense_wanted,
+        };
+        LAST_ROLL_SCROLL_CACHE.with(|cell| {
+            *cell.borrow_mut() = Some(entry);
+        });
+    };
     if let Some(row_update) =
         apply_roll_note_rows_incremental(ui, view, &indices, left, roll_base, &labels_key)
     {
@@ -453,9 +574,9 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
                 sync_roll_dense_pan(ui, left);
             }
         }
+        store_scroll_cache(ui);
         return;
     }
-    let ulids_model = ui.get_note_ulids();
     let labels_model = ui.get_note_labels();
     let same_note_set = ulids_model.row_count() == indices.len()
         && labels_model.row_count() == indices.len()
@@ -464,7 +585,6 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
                 .row_data(i)
                 .is_some_and(|cur| cur.as_str() == view.notes[idx].id.as_str())
         });
-    let pos_model = ui.get_note_positions();
     let width_model = ui.get_note_widths();
     let y_model = ui.get_note_ys();
     // 已发布 positions 的基准左沿：pos[i] = notes[i].x - base_left。
@@ -607,6 +727,40 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     if dense_wanted {
         refresh_roll_dense_bitmap(ui);
     }
+    store_scroll_cache(ui);
+}
+
+struct RollScrollCache {
+    ulids_ptr: usize,
+    view_gen: u64,
+    notes_len: usize,
+    show_lower_dock: bool,
+    console_tab: i32,
+    cull_left_bits: u32,
+    roll_viewport_width_bits: u32,
+    pitch_range: (u8, u8),
+    roll_base: u8,
+    grid_height_bits: u32,
+    scope_clip: Option<String>,
+    selected_track: Option<String>,
+    labels_key: String,
+    selected_ulids: Vec<SharedString>,
+    row_count: usize,
+    first_ulid: Option<SharedString>,
+    first_pos_bits: Option<u32>,
+    base_left: f32,
+    dense_wanted: bool,
+}
+
+thread_local! {
+    static LAST_ROLL_SCROLL_CACHE: std::cell::RefCell<Option<RollScrollCache>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn invalidate_roll_scroll_cache() {
+    LAST_ROLL_SCROLL_CACHE.with(|cell| {
+        *cell.borrow_mut() = None;
+    });
 }
 
 /// 卷帘密集总览位图模式的阈值：普通工程继续走虚拟化 repeater（可访问性与
@@ -873,75 +1027,97 @@ fn apply_roll_note_rows_incremental(
     {
         return None;
     }
+    let labels_stale = ui.get_roll_note_labels_cache_key().as_str() != labels_key;
+    let selected_model_ui = ui.get_selected_ulids();
+    let sel_count = selected_model_ui.row_count();
+    // Zero-allocation pure-pan fast path for playback follow (ISS-MY3TF29H-A620E5 / t2020310_follow_fps):
+    // when labels are fresh and the visible note set matches row-for-row, skip all HashMap/String allocations.
+    if !labels_stale && old_len == indices.len() && sel_count <= 16 {
+        let mut small_sel = [const { None }; 16];
+        let mut sel_ok = true;
+        for (si, slot) in small_sel.iter_mut().take(sel_count).enumerate() {
+            if let Some(s) = selected_model_ui.row_data(si) {
+                *slot = Some(s);
+            } else {
+                sel_ok = false;
+                break;
+            }
+        }
+        if sel_ok {
+            let base_left = pos
+                .row_data(0)
+                .map_or(left, |p| view.notes[indices[0]].x - p);
+            let all_match = indices.iter().enumerate().all(|(row, &idx)| {
+                let note = &view.notes[idx];
+                let is_sel = sel_count > 0
+                    && small_sel[..sel_count]
+                        .iter()
+                        .any(|s| s.as_ref().is_some_and(|s| s.as_str() == note.id.as_str()));
+                ulids
+                    .row_data(row)
+                    .is_some_and(|cur| cur.as_str() == note.id.as_str())
+                    && pos
+                        .row_data(row)
+                        .is_some_and(|p| (p - (note.x - base_left)).abs() < 0.01)
+                    && widths
+                        .row_data(row)
+                        .is_some_and(|w| w.to_bits() == note.width.to_bits())
+                    && ys.row_data(row).is_some_and(|y| {
+                        y.to_bits() == view.note_y_with_base(idx, roll_base).to_bits()
+                    })
+                    && vels
+                        .row_data(row)
+                        .is_some_and(|v| v.to_bits() == note.velocity_normalized.to_bits())
+                    && selected_flags.row_data(row) == Some(is_sel)
+                    && micros.row_data(row) == Some(note.has_micro_timing)
+            });
+            if all_match {
+                let offset = base_left - left;
+                if ui.get_note_pan_offset().to_bits() != offset.to_bits() {
+                    ui.set_note_pan_offset(offset);
+                }
+                return Some(RollRowsUpdate {
+                    visual_changed: false,
+                });
+            }
+        }
+    }
     let mut visual_changed = false;
-    let mut new_by_id: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-    for &idx in indices {
-        new_by_id.insert(view.notes[idx].id.as_str(), idx);
+    let mut new_by_id: std::collections::HashMap<&str, usize> =
+        std::collections::HashMap::with_capacity(indices.len());
+    for (pos_in_indices, &idx) in indices.iter().enumerate() {
+        new_by_id.insert(view.notes[idx].id.as_str(), pos_in_indices);
     }
-    let mut current_ids: Vec<String> = (0..old_len)
-        .filter_map(|i| ulids.row_data(i).map(|s| s.to_string()))
-        .collect();
-    if current_ids.len() != old_len {
-        return None;
-    }
-    // 删除：末尾行搬到空洞再 pop，后续行索引不变。
-    let mut row = 0;
-    while row < current_ids.len() {
-        if new_by_id.contains_key(current_ids[row].as_str()) {
-            row += 1;
-            continue;
+    let mut seen = vec![false; indices.len()];
+    let mut survivors: Vec<(usize, usize)> = Vec::with_capacity(old_len);
+    let mut dead_rows: Vec<usize> = Vec::new();
+    for row in 0..old_len {
+        let id = ulids.row_data(row)?;
+        if let Some(&pos_in_indices) = new_by_id.get(id.as_str()) {
+            seen[pos_in_indices] = true;
+            survivors.push((row, indices[pos_in_indices]));
+        } else {
+            dead_rows.push(row);
         }
-        let len = current_ids.len();
-        let last = len - 1;
-        if row != last {
-            let last_ulid = ulids.row_data(last)?;
-            let p = pos.row_data(last)?;
-            let w = widths.row_data(last)?;
-            let y = ys.row_data(last)?;
-            let v = vels.row_data(last)?;
-            let s = selected_flags.row_data(last)?;
-            let m = micros.row_data(last)?;
-            let l = labels.row_data(last)?;
-            ulids.set_row_data(row, last_ulid);
-            pos.set_row_data(row, p);
-            widths.set_row_data(row, w);
-            ys.set_row_data(row, y);
-            vels.set_row_data(row, v);
-            selected_flags.set_row_data(row, s);
-            micros.set_row_data(row, m);
-            labels.set_row_data(row, l);
-            current_ids[row] = current_ids[last].clone();
-        }
-        visual_changed = true;
-        ulids.remove(last);
-        pos.remove(last);
-        widths.remove(last);
-        ys.remove(last);
-        vels.remove(last);
-        selected_flags.remove(last);
-        micros.remove(last);
-        labels.remove(last);
-        current_ids.pop();
     }
-    let selected_ulids: std::collections::BTreeSet<String> = ui
-        .get_selected_ulids()
+    let incoming: Vec<usize> = indices
         .iter()
-        .map(|s| s.to_string())
+        .enumerate()
+        .filter_map(|(pos_in_indices, &idx)| (!seen[pos_in_indices]).then_some(idx))
         .collect();
     // T-FIX-2020310：positions 存基准帧坐标（pos = note.x - base_left），
     // 跟随平移只改 note-pan-offset，不逐行重写 positions。base_left 由首个
     // 存活行反推；该音符若被移动，base 整体平移、全部行重写一次但有效
     // 坐标恒为 note.x - left。
-    let base_left = current_ids
-        .iter()
-        .enumerate()
-        .find_map(|(row, id)| {
-            new_by_id
-                .get(id.as_str())
-                .and_then(|&idx| pos.row_data(row).map(|p| view.notes[idx].x - p))
-        })
+    let base_left = survivors
+        .first()
+        .and_then(|&(row, idx)| pos.row_data(row).map(|p| view.notes[idx].x - p))
         .unwrap_or(left);
-    let labels_stale = ui.get_roll_note_labels_cache_key().as_str() != labels_key;
+    let selected_ulids: std::collections::HashSet<SharedString> = if sel_count > 0 {
+        selected_model_ui.iter().collect()
+    } else {
+        std::collections::HashSet::new()
+    };
     let grid = view.timecode_grid();
     let lang = current_language();
     let make_label = |idx: usize| {
@@ -954,52 +1130,82 @@ fn apply_roll_note_rows_incremental(
             lang,
         ))
     };
-    let make_row = |idx: usize| {
+    // Step A: Update surviving rows in-place while their original row indices are untouched.
+    for &(row, idx) in &survivors {
         let note = &view.notes[idx];
-        (
-            SharedString::from(note.id.as_str()),
-            note.x - base_left,
-            note.width,
-            view.note_y_with_base(idx, roll_base),
-            note.velocity_normalized,
-            selected_ulids.contains(note.id.as_str()),
-            note.has_micro_timing,
-        )
-    };
-    // 新增：追加到末尾，不扰动既有行。
-    let existing: std::collections::BTreeSet<String> = current_ids.iter().cloned().collect();
-    for &idx in indices {
-        if existing.contains(view.notes[idx].id.as_str()) {
-            continue;
-        }
-        let (id, x, w, y, v, s, m) = make_row(idx);
-        let len = ulids.row_count();
-        ulids.insert(len, id);
-        pos.insert(len, x);
-        widths.insert(len, w);
-        ys.insert(len, y);
-        vels.insert(len, v);
-        selected_flags.insert(len, s);
-        micros.insert(len, m);
-        labels.insert(len, make_label(idx));
-        current_ids.push(view.notes[idx].id.as_str().to_owned());
-        visual_changed = true;
-    }
-    // 移动/改力度/改选择：只改写发生变化的行（字段比较后 set_row_data）。
-    // 网格/语言键未变时，既有行的可访问标签保持原值，避免每次投影重算全表标签串。
-    for (row, id) in current_ids.iter().enumerate() {
-        let &idx = new_by_id.get(id.as_str())?;
-        let (_, x, w, y, v, s, m) = make_row(idx);
-        visual_changed |= roll_set_if_changed(pos, row, x);
-        visual_changed |= roll_set_if_changed(widths, row, w);
-        visual_changed |= roll_set_if_changed(ys, row, y);
-        visual_changed |= roll_set_if_changed(vels, row, v);
-        visual_changed |= roll_set_if_changed(selected_flags, row, s);
-        visual_changed |= roll_set_if_changed(micros, row, m);
-        // 标签只随语言/拍号/音符集合变化（labels_key）；跟随帧不重算不重写。
+        let is_selected = sel_count > 0 && selected_ulids.contains(note.id.as_str());
+        visual_changed |= roll_set_if_changed(pos, row, note.x - base_left);
+        visual_changed |= roll_set_if_changed(widths, row, note.width);
+        visual_changed |= roll_set_if_changed(ys, row, view.note_y_with_base(idx, roll_base));
+        visual_changed |= roll_set_if_changed(vels, row, note.velocity_normalized);
+        visual_changed |= roll_set_if_changed(selected_flags, row, is_selected);
+        visual_changed |= roll_set_if_changed(micros, row, note.has_micro_timing);
         if labels_stale {
             visual_changed |= roll_set_if_changed(labels, row, make_label(idx));
         }
+    }
+    // Step B: Recycle dead slots in-place with incoming notes (zero Repeater destroy/create churn).
+    let recycle_count = dead_rows.len().min(incoming.len());
+    for k in 0..recycle_count {
+        let row = dead_rows[k];
+        let idx = incoming[k];
+        let note = &view.notes[idx];
+        let is_selected = sel_count > 0 && selected_ulids.contains(note.id.as_str());
+        ulids.set_row_data(row, SharedString::from(note.id.as_str()));
+        pos.set_row_data(row, note.x - base_left);
+        widths.set_row_data(row, note.width);
+        ys.set_row_data(row, view.note_y_with_base(idx, roll_base));
+        vels.set_row_data(row, note.velocity_normalized);
+        selected_flags.set_row_data(row, is_selected);
+        micros.set_row_data(row, note.has_micro_timing);
+        labels.set_row_data(row, make_label(idx));
+        visual_changed = true;
+    }
+    // Step C: Append any leftover incoming notes past recycled slots.
+    for &idx in &incoming[recycle_count..] {
+        let note = &view.notes[idx];
+        let is_selected = sel_count > 0 && selected_ulids.contains(note.id.as_str());
+        let len = ulids.row_count();
+        ulids.insert(len, SharedString::from(note.id.as_str()));
+        pos.insert(len, note.x - base_left);
+        widths.insert(len, note.width);
+        ys.insert(len, view.note_y_with_base(idx, roll_base));
+        vels.insert(len, note.velocity_normalized);
+        selected_flags.insert(len, is_selected);
+        micros.insert(len, note.has_micro_timing);
+        labels.insert(len, make_label(idx));
+        visual_changed = true;
+    }
+    // Step D: Swap-remove leftover dead rows in descending order so indices stay valid.
+    for &dead_row in dead_rows[recycle_count..].iter().rev() {
+        let last = ulids.row_count() - 1;
+        if dead_row != last {
+            let last_ulid = ulids.row_data(last)?;
+            let p = pos.row_data(last)?;
+            let w = widths.row_data(last)?;
+            let y = ys.row_data(last)?;
+            let v = vels.row_data(last)?;
+            let s = selected_flags.row_data(last)?;
+            let m = micros.row_data(last)?;
+            let l = labels.row_data(last)?;
+            ulids.set_row_data(dead_row, last_ulid);
+            pos.set_row_data(dead_row, p);
+            widths.set_row_data(dead_row, w);
+            ys.set_row_data(dead_row, y);
+            vels.set_row_data(dead_row, v);
+            selected_flags.set_row_data(dead_row, s);
+            micros.set_row_data(dead_row, m);
+            labels.set_row_data(dead_row, l);
+        }
+        ulids.remove(last);
+        pos.remove(last);
+        widths.remove(last);
+        ys.remove(last);
+        vels.remove(last);
+        selected_flags.remove(last);
+        micros.remove(last);
+        labels.remove(last);
+        visual_changed = true;
     }
     let offset = base_left - left;
     if ui.get_note_pan_offset().to_bits() != offset.to_bits() {
@@ -1013,6 +1219,7 @@ fn apply_roll_note_rows_incremental(
 
 fn publish_roll_selection_flags(ui: &MainWindow, view: &ViewState, indices: &[usize]) {
     use slint::Model as _;
+    invalidate_roll_scroll_cache();
     let selected_model = ui.get_selected_ulids();
     let selected_count = selected_model.row_count();
     let cur = ui.get_note_selected();
