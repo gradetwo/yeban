@@ -2480,15 +2480,15 @@ export component TransportHeaderBar inherits Rectangle {
                     // row index from the flickable scroll offset (with 1-row overscan).
                     marker-list-window := Rectangle {
                         x: 0px;
-                        y: 0px;
+                        y: -marker-list-flick.content-y;
                         width: marker-list-flick.width;
-                        height: marker-list-flick.content-height;
+                        height: marker-list-flick.height;
                         background: transparent;
                         property <int> first-index: Math.max(0, Math.floor(Math.max(0px, -marker-list-flick.content-y) / 27px) - 1);
 
                         if root.marker-list.length == 0 : Text {
                             x: 4px;
-                            y: 4px;
+                            y: 4px + marker-list-flick.content-y;
                             width: parent.width - 8px;
                             height: 27px;
                             text: @tr("暂无播放标记");
@@ -2504,7 +2504,7 @@ export component TransportHeaderBar inherits Rectangle {
                             property <bool> item-is-cue: self.valid && root.marker-list[self.item-index].is-cue;
                             visible: self.valid;
                             x: 4px;
-                            y: 4px + self.item-index * 27px;
+                            y: 4px + self.item-index * 27px + marker-list-flick.content-y;
                             width: marker-list-window.width - 4px - (root.marker-list.length > 8 ? 10px : 4px);
                             height: 27px;
                             accessible-role: button;

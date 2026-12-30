@@ -2307,18 +2307,31 @@ pub fn build_apply_ops(
         applied.push("sends".to_owned());
     }
     if categories.contains(&"macros") {
-        let mut final_device_count = track.devices.len();
+        let mut final_device_param_counts: Vec<usize> =
+            track.devices.iter().map(|d| d.params.len()).collect();
         for op in &ops {
             match op {
-                Op::InsertDevice { track_id: tid, .. } if tid == track_id => {
-                    final_device_count += 1
+                Op::RemoveDevice {
+                    track_id: tid,
+                    slot_index,
+                    ..
+                } if tid == track_id => {
+                    if *slot_index < final_device_param_counts.len() {
+                        final_device_param_counts.remove(*slot_index);
+                    }
                 }
-                Op::RemoveDevice { track_id: tid, .. } if tid == track_id => {
-                    final_device_count = final_device_count.saturating_sub(1);
+                Op::InsertDevice {
+                    track_id: tid,
+                    slot_index,
+                    device,
+                } if tid == track_id => {
+                    let insert_at = (*slot_index).min(final_device_param_counts.len());
+                    final_device_param_counts.insert(insert_at, device.params.len());
                 }
                 _ => {}
             }
         }
+        let final_device_count = final_device_param_counts.len();
         let preset_has_chain = !preset.devices.is_empty()
             || preset.strip.as_object().is_some_and(|m| !m.is_empty())
             || preset.saturation.is_some()
@@ -2370,6 +2383,20 @@ pub fn build_apply_ops(
                             }
                             return Err(preset_fault(format!(
                                 "preset `{}` macro `{}` mapping slot_index {shifted_slot} out of bounds (device count {final_device_count})",
+                                preset.id, macro_parameter.name,
+                            )));
+                        }
+                        let param_count = final_device_param_counts[shifted_slot];
+                        if param_index >= param_count {
+                            if is_subset_without_chain {
+                                sends_skipped.push(format!(
+                                    "macro `{}` mapping slot_index {shifted_slot} param_index {param_index} skipped (subset apply, param count {param_count})",
+                                    macro_parameter.name
+                                ));
+                                continue;
+                            }
+                            return Err(preset_fault(format!(
+                                "preset `{}` macro `{}` mapping slot_index {shifted_slot} param_index {param_index} out of bounds (param count {param_count})",
                                 preset.id, macro_parameter.name,
                             )));
                         }
@@ -4678,5 +4705,95 @@ mod stacked_devices_tests {
             .expect("apply plan succeeds");
         assert_eq!(plan.kept_user_devices, 3);
         assert_eq!(plan.appended_preset_devices, 1);
+    }
+
+    /// ISS-MY3V8G9C-B1DB33: macro mappings targeting an out-of-range param_index on
+    /// the post-op device chain must fail cleanly in build_apply_ops instead of
+    /// surfacing later as ParamIndexOutOfRange during apply.
+    #[test]
+    fn macro_mapping_param_index_out_of_range_fails_in_build_apply_ops() {
+        let mut project = yeban_model::samples::default_project();
+        let track_id = EntityId::new();
+        let dev = DeviceDefinition {
+            id: EntityId::new(),
+            name: "TwoParam".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![ParameterValue {
+                name: "mix".to_owned(),
+                value: 0.5,
+                unit: None,
+                param_id: None,
+            }],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        };
+        project.tracks.insert(
+            track_id,
+            yeban_model::TrackV3 {
+                id: track_id,
+                name: "Lead".to_owned(),
+                kind: yeban_model::TrackKind::Midi,
+                devices: vec![dev.clone()],
+                ..yeban_model::TrackV3::default()
+            },
+        );
+        let preset = Preset {
+            format: 1,
+            id: "user:bad-macro-param".to_owned(),
+            name: "Bad Macro Param".to_owned(),
+            instrument: "internal".to_owned(),
+            instrument_sfz: String::new(),
+            instrument_note_octave_override: None,
+            scope: PresetScope::Track,
+            author: String::new(),
+            version: "1.0.0".to_owned(),
+            draft: false,
+            strip: serde_json::json!({}),
+            saturation: None,
+            reverb: None,
+            convolution: None,
+            delay: None,
+            sends: Vec::new(),
+            mix: None,
+            macros: vec![MacroParameter {
+                name: "Macro1".to_owned(),
+                value: 0.25,
+                mappings: vec![MacroMapping {
+                    target: AutomationTarget::DeviceParam {
+                        track_id,
+                        slot_index: 0,
+                        param_index: 3,
+                    },
+                    depth: 1.0,
+                }],
+            }],
+            cc: BTreeMap::new(),
+            devices: vec![dev],
+        };
+        // Subset apply skips the out-of-range param_index cleanly without failing later.
+        let subset = build_apply_ops(&project, &track_id, &preset, &["effects", "macros"])
+            .expect("subset apply skips invalid macro param mapping");
+        assert!(
+            subset
+                .sends_skipped
+                .iter()
+                .any(|s| s.contains("param_index 3 skipped")),
+            "expected skip notice, got {:?}",
+            subset.sends_skipped
+        );
+        // Full apply rejects the out-of-range param_index cleanly in build_apply_ops.
+        let err = build_apply_ops(
+            &project,
+            &track_id,
+            &preset,
+            &["instrument", "strip", "effects", "macros"],
+        )
+        .expect_err("out-of-range macro param_index must be rejected");
+        assert!(
+            format!("{err:?}").contains("param_index 3 out of bounds"),
+            "unexpected error: {err:?}"
+        );
     }
 }

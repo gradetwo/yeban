@@ -1777,7 +1777,20 @@ fn parse_point(
         }
         (Some(nested), None) => parse_pid(nested, "point.pointId")?,
         (None, Some(top)) => parse_pid(top, "pointId")?,
-        (None, None) => deterministic_id(&extension_pure::point_label(target_label, tick)),
+        (None, None) => {
+            let derived = deterministic_id(&extension_pure::point_label(target_label, tick));
+            if let Some(lane) = existing_lane
+                && !lane.points.contains_key(&derived)
+            {
+                let mut at_tick = lane.points.values().filter(|p| p.tick == tick);
+                match (at_tick.next(), at_tick.next()) {
+                    (Some(only), None) => only.id,
+                    _ => derived,
+                }
+            } else {
+                derived
+            }
+        }
     };
     let curve = if object.get("curve").is_some_and(|v| !v.is_null()) {
         parse_curve(object.get("curve"), "point")?
@@ -2144,5 +2157,45 @@ mod device_param_alias_tests {
             "vocal_rider_target_db"
         ));
         assert!(!device_param_name_matches("vocal_rider_mix", "delay_mix"));
+    }
+
+    /// ISS-MY1FFS52-2E1545: omitting pointId updates a unique existing point at the
+    /// same tick (e.g. an imported MidiCc point with a random ULID) instead of
+    /// appending a duplicate point.
+    #[test]
+    fn omitted_point_id_reuses_unique_existing_point_at_same_tick() {
+        use super::{AutomationLane, AutomationPoint, CurveType, EntityId, LaneKind, parse_point};
+        use serde_json::json;
+        let track_id = EntityId::new();
+        let target = yeban_model::AutomationTarget::MidiCc {
+            track_id,
+            controller: 64,
+            channel: Some(0),
+        };
+        let mut lane = AutomationLane::implicit(target);
+        let imported_id = EntityId::new();
+        lane.points.insert(
+            imported_id,
+            AutomationPoint {
+                id: imported_id,
+                tick: 960,
+                value: 127.0,
+                curve: CurveType::Step,
+            },
+        );
+        let (resolved_id, updated) = parse_point(
+            &serde_json::Map::new(),
+            &json!({ "tick": 960, "value": 0.0 }),
+            "midiCc:64",
+            Some((0.0, 127.0)),
+            "cc",
+            LaneKind::MidiCc,
+            Some(&lane),
+        )
+        .expect("parse_point should succeed");
+        assert_eq!(resolved_id, imported_id);
+        assert_eq!(updated.id, imported_id);
+        assert_eq!(updated.value, 0.0);
+        assert_eq!(updated.curve, CurveType::Step);
     }
 }

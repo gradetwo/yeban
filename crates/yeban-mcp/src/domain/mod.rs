@@ -14361,7 +14361,9 @@ pub(crate) fn apply_propose(
     };
     domain.proposals.insert(proposal_id, record);
 
-    let project_digest = domain.project_digest().ok_or_else(no_active_project)?;
+    let project_digest = domain
+        .project_digest_reusing_clip_cache()
+        .ok_or_else(no_active_project)?;
     let unwired = draft_unwired(&wire_projection);
     let inserted_device_ids: Vec<String> = draft
         .ops
@@ -15702,6 +15704,9 @@ fn internal_instrument_automation_warnings(project: &YebanProjectV1, ops: &[Op])
             .get(param_index)
             .map(|param| param.name.clone())
             .unwrap_or_default();
+        if yeban_render::is_automatable_instrument_param(&param_name) {
+            return;
+        }
         warnings.push(serde_json::json!({
             "code": "instrumentParamAutomationUnsupported",
             "reason": "internalInstrumentAutomationNotRendered",
@@ -16445,7 +16450,7 @@ fn merge_persistence_receipt(domain: &Domain) -> (bool, Value) {
     };
     (persisted, next_step)
 }
-/// 可无克隆预检：全部为 transport/loop/section 操作，且同一目标在批内只出现一次
+/// 可无克隆预检：全部为 transport/loop/section/frozen 操作，且同一目标在批内只出现一次
 /// （避免后续 op 的 old_* 前提依赖前序 op 的中间态）。
 fn ops_precheckable_without_clone(ops: &[Op]) -> bool {
     if !yeban_model::ops::ops_are_structural_safe(ops) {
@@ -16459,6 +16464,7 @@ fn ops_precheckable_without_clone(ops: &[Op]) -> bool {
         ops.iter().all(|op| match op {
             Op::Batch { ops, .. } => visit(ops, seen, section_ops),
             Op::SetTransportConfig { .. } => seen.insert("transport".to_owned()),
+            Op::SetTrackFrozen { track_id, .. } => seen.insert(format!("frozen:{track_id}")),
             Op::SetClipPlacementLoop {
                 track_id,
                 placement_id,
@@ -16473,6 +16479,93 @@ fn ops_precheckable_without_clone(ops: &[Op]) -> bool {
         })
     }
     visit(ops, &mut std::collections::BTreeSet::new(), &mut 0usize)
+}
+
+/// Conservative allowlist: returns `false` only for ops known NOT to mutate `clip_pool`
+/// or note contents, so `clip_digest_cache` can be safely reused across merges.
+fn ops_touch_clip_pool(ops: &[Op]) -> bool {
+    ops.iter().any(|op| match op {
+        Op::Batch { ops, .. } => ops_touch_clip_pool(ops),
+        Op::AddClipPlacement { .. }
+        | Op::RemoveClipPlacement { .. }
+        | Op::SetDeviceBypassed { .. }
+        | Op::SetPluginBinding { .. }
+        | Op::SetDeviceIrAsset { .. }
+        | Op::SetDeviceName { .. }
+        | Op::SetClipPlacementDuration { .. }
+        | Op::SetClipPlacementMuted { .. }
+        | Op::SetClipPlacementSolo { .. }
+        | Op::SetClipPlacementOffset { .. }
+        | Op::SetClipPlacementSourceStart { .. }
+        | Op::SetClipPlacementLoop { .. }
+        | Op::SetClipPlacementFade { .. }
+        | Op::SetClipPlacementCue { .. }
+        | Op::MoveClipPlacement { .. }
+        | Op::MoveClipPlacementToTrack { .. }
+        | Op::AddTrack { .. }
+        | Op::RemoveTrack { .. }
+        | Op::MoveTrack { .. }
+        | Op::ConnectRouting { .. }
+        | Op::DisconnectRouting { .. }
+        | Op::AddRoutingNode { .. }
+        | Op::RemoveRoutingNode { .. }
+        | Op::SetRoutingGain { .. }
+        | Op::InsertDevice { .. }
+        | Op::RemoveDevice { .. }
+        | Op::MoveDevice { .. }
+        | Op::SetParam { .. }
+        | Op::SetDeviceParams { .. }
+        | Op::SetTrackMute { .. }
+        | Op::SetTransportConfig { .. }
+        | Op::SetAudioConfig { .. }
+        | Op::SetRngSeed { .. }
+        | Op::SetTempo { .. }
+        | Op::SetAuthor { .. }
+        | Op::SetTitle { .. }
+        | Op::SetDescription { .. }
+        | Op::SetTags { .. }
+        | Op::SetLyrics { .. }
+        | Op::SetTimeSignature { .. }
+        | Op::SetTempoPoint { .. }
+        | Op::SetTimeSignaturePoint { .. }
+        | Op::SetKeySignature { .. }
+        | Op::SetAsset { .. }
+        | Op::RemoveAsset { .. }
+        | Op::SetTrackColor { .. }
+        | Op::SetTrackSampler { .. }
+        | Op::SetTrackLaneChains { .. }
+        | Op::SetTrackPreset { .. }
+        | Op::SetTrackName { .. }
+        | Op::SetTrackSolo { .. }
+        | Op::SetTrackSoloSafe { .. }
+        | Op::SetTrackFolder { .. }
+        | Op::SetTrackCollapsed { .. }
+        | Op::SetTrackArmed { .. }
+        | Op::SetTrackFrozen { .. }
+        | Op::SetTrackDelay { .. }
+        | Op::SetTrackInputRouting { .. }
+        | Op::SetTrackTune { .. }
+        | Op::SetTrackMidiProgram { .. }
+        | Op::SetTrackPolarity { .. }
+        | Op::SetMacro { .. }
+        | Op::SetMacroMappings { .. }
+        | Op::SetTrackMacros { .. }
+        | Op::SetAutomationPoint { .. }
+        | Op::RemoveAutomationPoint { .. }
+        | Op::SetAutomationLane { .. }
+        | Op::RemoveAutomationLane { .. }
+        | Op::SetSection { .. }
+        | Op::RemoveSection { .. }
+        | Op::SetScene { .. }
+        | Op::RemoveScene { .. }
+        | Op::AddPlaybackMarker { .. }
+        | Op::DeletePlaybackMarker { .. }
+        | Op::RenamePlaybackMarker { .. }
+        | Op::SetChords { .. }
+        | Op::SetModRoute { .. }
+        | Op::RemoveModRoute { .. } => false,
+        _ => true,
+    })
 }
 
 fn current_project_path(domain: &Domain) -> &Path {
@@ -17012,6 +17105,7 @@ fn apply_merge(
     };
 
     undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
+    let reuse_clip_cache = structural_fast || !ops_touch_clip_pool(&ops);
     let merge_commit = {
         let Domain {
             active,
@@ -17021,7 +17115,7 @@ fn apply_merge(
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
-        if !structural_fast {
+        if !reuse_clip_cache {
             *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
         }
         *active.entity_id_index.borrow_mut() = None;
@@ -17063,7 +17157,7 @@ fn apply_merge(
         .depth_of(&merge_commit)
         .map_err(|failure| error::from_model("merge commit depth read", &failure))?;
 
-    let new_digest = (if structural_fast {
+    let new_digest = (if reuse_clip_cache {
         domain.project_digest_reusing_clip_cache()
     } else {
         domain.project_digest()
@@ -19515,6 +19609,105 @@ mod move_tree_regression_tests {
             "resolved proposals must stay bounded at {MAX_RESOLVED_PROPOSALS}, got {}",
             f.domain.proposals.len()
         );
+    }
+
+    #[test]
+    fn internal_instrument_warning_skips_supported_params_and_warns_others() {
+        use super::internal_instrument_automation_warnings;
+        use yeban_model::{
+            AutomationLane, AutomationTarget, DeviceDefinition, DeviceKind, Op, ParameterValue,
+            TrackKind, TrackV3,
+        };
+        let mut project = yeban_model::samples::default_project();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Synth".to_owned(),
+                kind: TrackKind::Midi,
+                devices: vec![DeviceDefinition {
+                    id: EntityId::new(),
+                    name: "Internal Synth".to_owned(),
+                    kind: DeviceKind::InternalInstrument,
+                    bypassed: false,
+                    params: vec![
+                        ParameterValue {
+                            name: "cutoff_hz".to_owned(),
+                            value: 1000.0,
+                            unit: None,
+                            param_id: None,
+                        },
+                        ParameterValue {
+                            name: "osc1_detune_cents".to_owned(),
+                            value: 0.0,
+                            unit: None,
+                            param_id: None,
+                        },
+                    ],
+                    latency_samples: 0,
+                    plugin: None,
+                    ir_asset: None,
+                }],
+                ..TrackV3::default()
+            },
+        );
+        let op_for = |param_index: usize| Op::SetAutomationLane {
+            target: AutomationTarget::DeviceParam {
+                track_id,
+                slot_index: 0,
+                param_index,
+            },
+            old_lane: None,
+            new_lane: AutomationLane::implicit(AutomationTarget::DeviceParam {
+                track_id,
+                slot_index: 0,
+                param_index,
+            }),
+        };
+        assert!(
+            internal_instrument_automation_warnings(&project, &[op_for(0)]).is_empty(),
+            "cutoff_hz is automated in offline render and must not emit unsupported warning"
+        );
+        let unsupported = internal_instrument_automation_warnings(&project, &[op_for(1)]);
+        assert_eq!(unsupported.len(), 1);
+        assert_eq!(
+            unsupported[0]["code"],
+            json!("instrumentParamAutomationUnsupported")
+        );
+    }
+
+    #[test]
+    fn ops_touch_clip_pool_and_frozen_precheck_behave_conservatively() {
+        use super::{ops_precheckable_without_clone, ops_touch_clip_pool};
+        use yeban_model::{ClipContent, ClipPoolEntry, Op};
+        let track_id = EntityId::new();
+        let freeze_op = Op::SetTrackFrozen {
+            track_id,
+            old_frozen: false,
+            new_frozen: true,
+        };
+        assert!(!ops_touch_clip_pool(std::slice::from_ref(&freeze_op)));
+        assert!(ops_precheckable_without_clone(std::slice::from_ref(
+            &freeze_op
+        )));
+        let mute_op = Op::SetTrackMute {
+            track_id,
+            old_mute: false,
+            new_mute: true,
+        };
+        assert!(!ops_touch_clip_pool(&[mute_op]));
+        let clip_id = EntityId::new();
+        let add_clip = Op::AddClip {
+            clip: ClipPoolEntry {
+                id: clip_id,
+                name: "Test".to_owned(),
+                content: ClipContent::Midi {
+                    notes: std::collections::BTreeMap::new(),
+                },
+            },
+        };
+        assert!(ops_touch_clip_pool(&[add_clip]));
     }
 
     #[test]

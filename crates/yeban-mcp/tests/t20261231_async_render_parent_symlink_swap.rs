@@ -4,6 +4,8 @@
 //! normal parent and a parent that was already a symlink at start (and did
 //! not change) still render to completion.
 
+#![cfg(unix)]
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 

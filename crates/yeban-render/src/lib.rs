@@ -59,6 +59,12 @@ pub mod mastering;
 pub use yeban_midi::midi;
 pub mod engine_source;
 pub use yeban_engine::routing::resolve_project_solo_audibility;
+
+/// Returns whether an internal instrument parameter supports block-rate offline automation.
+#[must_use]
+pub fn is_automatable_instrument_param(name: &str) -> bool {
+    yeban_engine::synth::SynthEngine::is_automatable_instrument_param(name)
+}
 pub mod flac;
 pub mod inserts;
 pub mod lossy;

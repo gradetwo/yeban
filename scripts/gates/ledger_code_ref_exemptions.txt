@@ -410,7 +410,6 @@ docs/ledger/model-no-compat-notes.md crates/yeban-model/tests/automation.rs:689
 docs/ledger/model-no-compat-notes.md crates/yeban-model/tests/automation.rs:729
 
 # docs/ledger/op-origin-mcp-notes.md
-docs/ledger/op-origin-mcp-notes.md automation.rs:1322
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/src/domain/extension_audit.rs:525
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1293
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1299

@@ -1870,14 +1870,15 @@ export component UnifiedLowerDock inherits Rectangle {
                     accessible-id: "device-rack-scroll";
 
                     device_cards_layer := Rectangle {
-                            width: rack_device_scroll.content-width;
+                            x: self.view-left;
+                            width: rack_device_scroll.width;
                             height: rack_device_scroll.height;
                             property <length> view-left: 0px - rack_device_scroll.content-x;
                             property <length> view-right: self.view-left + rack_device_scroll.width;
 
                             for dev_name[idx] in root.device-names : Rectangle {
                                 property <bool> shown: idx * 248px <= device_cards_layer.view-right + 248px && idx * 248px + 240px >= device_cards_layer.view-left - 248px;
-                                x: idx * 248px;
+                                x: idx * 248px - device_cards_layer.view-left;
                                 y: 0px;
                                 width: 240px;
                                 height: parent.height;
@@ -2487,7 +2488,10 @@ export component UnifiedLowerDock inherits Rectangle {
                         }
 
                         if root.device-names.length >= 0 : Rectangle {
-                            x: root.device-names.length * 248px;
+                            property <length> card-abs-x: root.device-names.length * 248px;
+                            property <bool> shown: self.card-abs-x <= device_cards_layer.view-right + 248px && self.card-abs-x + 108px >= device_cards_layer.view-left - 248px;
+                            visible: self.shown;
+                            x: self.card-abs-x - device_cards_layer.view-left;
                             y: 0px;
                             width: 108px;
                             height: 120px;
@@ -2738,18 +2742,22 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
 
-                            HorizontalLayout {
-                                alignment: start;
-                                padding: 0px;
-                                spacing: 6px;
+                            Rectangle {
+                                x: -mixer_strips_scroll.content-x;
+                                y: 0px;
+                                width: mixer_strips_scroll.width;
+                                height: mixer_strips_scroll.height;
+                                background: transparent;
 
                     for trk[tidx] in root.tracks : Rectangle {
                         property <bool> shown: trk.visible && (mixer_strips_scroll.width <= 0px
-                            || ((6px + tidx * 88px + 82px) >= -mixer_strips_scroll.content-x - 88px
-                                && (6px + tidx * 88px) <= -mixer_strips_scroll.content-x + mixer_strips_scroll.width + 88px));
+                            || ((tidx * 88px + 82px) >= -mixer_strips_scroll.content-x - 88px
+                                && (tidx * 88px) <= -mixer_strips_scroll.content-x + mixer_strips_scroll.width + 88px));
                         visible: self.shown;
+                        x: tidx * 88px + mixer_strips_scroll.content-x;
+                        y: 0px;
                         width: 82px;
-                        vertical-stretch: 1;
+                        height: parent.height;
                         if self.shown : Rectangle {
                             width: 82px;
                             height: parent.height;

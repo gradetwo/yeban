@@ -4732,6 +4732,10 @@ export component MainWindow inherits Window {
             width: root.width;
             height: root.height;
             background: rgba(0, 0, 0, 80%);
+            TouchArea {
+                width: parent.width;
+                height: parent.height;
+            }
             Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;

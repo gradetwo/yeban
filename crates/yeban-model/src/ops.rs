@@ -2193,7 +2193,8 @@ pub fn ops_are_structural_safe(ops: &[Op]) -> bool {
         Op::SetTransportConfig { .. }
         | Op::SetClipPlacementLoop { .. }
         | Op::SetSection { .. }
-        | Op::RemoveSection { .. } => true,
+        | Op::RemoveSection { .. }
+        | Op::SetTrackFrozen { .. } => true,
         _ => false,
     })
 }

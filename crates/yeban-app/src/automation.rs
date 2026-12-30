@@ -1222,8 +1222,9 @@ pub fn project_lanes_with_rows_folded(
 ) -> Result<Vec<AutomationLaneView>, BridgeError> {
     let mut lanes = Vec::new();
     for (track_index, track) in project
-        .tracks
-        .values()
+        .display_track_ids()
+        .into_iter()
+        .filter_map(|id| project.tracks.get(&id))
         .filter(|track| track.id != project.master_bus_track_id)
         .enumerate()
     {
@@ -1277,4 +1278,49 @@ pub fn project_lanes_with_rows_folded(
         }
     }
     Ok(lanes)
+}
+
+#[cfg(test)]
+mod display_order_tests {
+    use super::{AUTOMATION_BAND_INSET_PX, project_lanes_with_rows_folded};
+    use std::collections::HashSet;
+    use yeban_model::{AutomationLane, AutomationTarget, EntityId, TrackKind, TrackV3};
+
+    /// ISS-MY132LY7-B982E5: automation lanes must follow `display_track_ids()`
+    /// rather than `BTreeMap` ULID order so reordered tracks never shift lanes.
+    #[test]
+    fn lanes_align_with_display_track_order_not_ulid_order() {
+        let mut project = yeban_model::samples::default_project();
+        project
+            .tracks
+            .retain(|id, _| *id == project.master_bus_track_id);
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let (low, high) = if a < b { (a, b) } else { (b, a) };
+        for (id, name) in [(low, "Low"), (high, "High")] {
+            let mut track = TrackV3 {
+                id,
+                name: name.to_owned(),
+                kind: TrackKind::Midi,
+                ..TrackV3::default()
+            };
+            let target = AutomationTarget::TrackVolume { track_id: id };
+            track
+                .automation_lanes
+                .insert(target, AutomationLane::implicit(target));
+            project.tracks.insert(id, track);
+        }
+        // Reverse display order relative to ULID order.
+        project.track_order = vec![high, low];
+        let rows = crate::bridge::track_rows(&project);
+        let lanes = project_lanes_with_rows_folded(&project, &rows, 10, 0, &HashSet::new())
+            .expect("lane projection succeeds");
+        assert_eq!(lanes.len(), 2);
+        assert_eq!(lanes[0].track_index, 0);
+        assert_eq!(lanes[0].track_id, high.to_canonical_string());
+        assert_eq!(lanes[0].band_y, rows[0].y + AUTOMATION_BAND_INSET_PX);
+        assert_eq!(lanes[1].track_index, 1);
+        assert_eq!(lanes[1].track_id, low.to_canonical_string());
+        assert_eq!(lanes[1].band_y, rows[1].y + AUTOMATION_BAND_INSET_PX);
+    }
 }

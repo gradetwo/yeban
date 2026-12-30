@@ -9255,62 +9255,68 @@ fn build_source(
             })
         }
     };
-    let plugin = match hosted_plugin_index {
-        Some(index) => {
-            let binding = track.devices[index]
-                .plugin
-                .as_ref()
-                .expect("hosted_plugin_index 只指向带绑定的设备");
-            yeban_plugin_host::Host::validate_plugin_path(&binding.path).map_err(|error| {
-                render_failed(
-                    format!("插件装载失败: {error}"),
-                    serde_json::json!({
-                        "reason": "pluginLoad",
-                        "pluginPath": binding.path,
-                        "pluginId": binding.class,
-                    }),
-                )
-            })?;
-            let mut instance =
-                yeban_plugin_host::Host::load(&binding.path, binding.class.as_deref()).map_err(
-                    |error| {
-                        render_failed(
-                            format!("插件装载失败: {error}"),
-                            serde_json::json!({
-                                "reason": "pluginLoad",
-                                "pluginPath": binding.path,
-                                "pluginId": binding.class,
-                            }),
-                        )
-                    },
-                )?;
-            restore_binding_state(instance.as_mut(), binding, "pluginState")?;
-            let (engine_l, engine_r) = centered_pan_gains(source_pan, pan_gains);
-            Some(
-                PluginTrackSource::new(
-                    instance,
-                    track.id,
-                    timbre.schedule(track.id),
-                    f64::from(sample_rate),
-                    8192,
-                    (engine_l, engine_r),
-                )
-                .map_err(|error| {
+    let plugin = if !audible {
+        None
+    } else {
+        match hosted_plugin_index {
+            Some(index) => {
+                let binding = track.devices[index]
+                    .plugin
+                    .as_ref()
+                    .expect("hosted_plugin_index 只指向带绑定的设备");
+                yeban_plugin_host::Host::validate_plugin_path(&binding.path).map_err(|error| {
                     render_failed(
-                        format!("插件激活失败: {error}"),
+                        format!("插件装载失败: {error}"),
                         serde_json::json!({
-                            "reason": "pluginActivate",
+                            "reason": "pluginLoad",
                             "pluginPath": binding.path,
                             "pluginId": binding.class,
                         }),
                     )
-                })?,
-            )
+                })?;
+                let mut instance =
+                    yeban_plugin_host::Host::load(&binding.path, binding.class.as_deref())
+                        .map_err(|error| {
+                            render_failed(
+                                format!("插件装载失败: {error}"),
+                                serde_json::json!({
+                                    "reason": "pluginLoad",
+                                    "pluginPath": binding.path,
+                                    "pluginId": binding.class,
+                                }),
+                            )
+                        })?;
+                restore_binding_state(instance.as_mut(), binding, "pluginState")?;
+                let (engine_l, engine_r) = centered_pan_gains(source_pan, pan_gains);
+                Some(
+                    PluginTrackSource::new(
+                        instance,
+                        track.id,
+                        timbre.schedule(track.id),
+                        f64::from(sample_rate),
+                        8192,
+                        (engine_l, engine_r),
+                    )
+                    .map_err(|error| {
+                        render_failed(
+                            format!("插件激活失败: {error}"),
+                            serde_json::json!({
+                                "reason": "pluginActivate",
+                                "pluginPath": binding.path,
+                                "pluginId": binding.class,
+                            }),
+                        )
+                    })?,
+                )
+            }
+            None => None,
         }
-        None => None,
     };
     let mut lane_applied = 0usize;
-    let midi = if plugin.is_some() || timbre.scheduled_notes(track.id) == 0 {
+    let midi = if (!audible && hosted_plugin_index.is_some())
+        || plugin.is_some()
+        || timbre.scheduled_notes(track.id) == 0
+    {
         None
     } else {
         let (engine_l, engine_r) = centered_pan_gains(source_pan, pan_gains);
