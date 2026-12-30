@@ -1444,6 +1444,18 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert("warningCodes".to_owned(), Value::from(codes.join(",")));
             }
         }
+        if let Some(proposals) = data.get("proposals").and_then(Value::as_array)
+            && !proposals.is_empty()
+        {
+            let ids: Vec<&str> = proposals
+                .iter()
+                .filter_map(|entry| entry.get("proposalId").and_then(Value::as_str))
+                .take(8)
+                .collect();
+            if !ids.is_empty() {
+                facts.insert("proposalIds".to_owned(), Value::from(ids.join(",")));
+            }
+        }
         for (key, item) in data {
             if facts.len() >= MAX_SUMMARY_FACTS {
                 break;
@@ -1491,7 +1503,13 @@ fn fact_text(value: &Value) -> String {
 }
 
 fn carries_full_data(tool_name: &str) -> bool {
-    matches!(tool_name, "yeban_open_project" | "yeban_query_project")
+    matches!(
+        tool_name,
+        "yeban_open_project"
+            | "yeban_query_project"
+            | "yeban_list_proposals"
+            | "yeban_freeze_track"
+    )
 }
 
 fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
@@ -1519,9 +1537,14 @@ fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
     if !is_error {
         // Avoid duplicating huge `data` payloads (e.g. 20k-note clip_pool / full project)
         // inside `structuredContent`; mirror full `data` only when compact (<= 16 KiB).
+        // T-FIX-2020517: the proposals entry array is the payload of
+        // `yeban_list_proposals` and is bounded by the open-proposal cap,
+        // so it mirrors in full; dropping it past a size cap would leave
+        // only counts and no way to learn a pending proposal id.
         let structured = if carries_full_data(tool_name)
             && let Some(data) = value.get("data").filter(|data| data.is_object())
-            && serde_json::to_vec(data).is_ok_and(|bytes| bytes.len() <= 16 * 1024)
+            && (tool_name == "yeban_list_proposals"
+                || serde_json::to_vec(data).is_ok_and(|bytes| bytes.len() <= 16 * 1024))
         {
             data.clone()
         } else {

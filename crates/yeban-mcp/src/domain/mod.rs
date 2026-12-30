@@ -13496,6 +13496,10 @@ pub(crate) fn apply_propose(
         })
         .collect();
     let mut data = serde_json::json!({
+        // T-FIX-2020517: top-level id so scalar-fact surfaces
+        // (structuredContent / content text) name the pending proposal
+        // without digging into `proposal` / `nextStep`.
+        "proposalId": proposal_id.to_canonical_string(),
         "created": true,
         "projectUnchanged": true,
         "pendingMerge": true,
