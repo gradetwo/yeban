@@ -2242,6 +2242,15 @@ pub fn save_theme_async(theme: Theme) {
     });
 }
 
+/// 异步后台串行落盘横向缩放档位（立即更新内存缓存，不阻塞 UI 线程）。
+/// T-FIX-2020394：缩放步进/滑块每击都改档位，同步读-改-写设置文件
+/// （锁 + 读 + 写）压在输入帧上，是连击低帧的固定成本之一。
+pub fn save_roll_ticks_per_pixel_async(value: i32) {
+    enqueue_settings_save(SaveFailureSubject::WindowLayout, move |settings| {
+        settings.roll_ticks_per_pixel = Some(value);
+    });
+}
+
 /// 异步后台串行落盘纹理风格选择（立即更新内存缓存，不阻塞 UI 线程）。
 pub fn save_texture_async(texture: crate::cli::Texture) {
     enqueue_settings_save(SaveFailureSubject::Theme, move |settings| {

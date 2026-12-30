@@ -10552,8 +10552,8 @@ pub(super) fn apply_action(
             ui.set_track_context_menu_serial(ui.get_track_context_menu_serial() + 1);
             true
         }
-        Action::ZoomIn => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), true, None),
-        Action::ZoomOut => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), false, None),
+        Action::ZoomIn => zoom_horizontal_step(ui, undo, true, None),
+        Action::ZoomOut => zoom_horizontal_step(ui, undo, false, None),
         Action::VerticalZoomIn => {
             if ui.get_console_tab() == 0 {
                 step_roll_y_zoom(ui, true);
@@ -10950,15 +10950,85 @@ pub fn vertical_scroll_for_anchor(
 }
 
 /// 横向时间轴单步缩放（放大 / 缩小）。
+/// 缩放步进重投影的帧合并判据（T-FIX-2020394）：已有待发重投影时
+/// 后续步进只推进 tpp/scroll，不再排新定时器，16ms 后一次重投影
+/// 覆盖整串连击（与缩放滑杆、横向滚动的延迟合并同一口径）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoomReproject {
+    /// 本步负责排 16ms 定时器。
+    Schedule,
+    /// 已有待发重投影，本步并入其中。
+    Coalesce,
+}
+
+/// 待发状态 → 本步缩放是否需要新排重投影定时器。
+pub fn zoom_reproject_schedule(pending: bool) -> ZoomReproject {
+    if pending {
+        ZoomReproject::Coalesce
+    } else {
+        ZoomReproject::Schedule
+    }
+}
+
+thread_local! {
+    static ZOOM_STEP_REPROJECT_PENDING: Cell<bool> = const { Cell::new(false) };
+    static ZOOM_STEP_REPROJECT_TIMER: RefCell<Option<slint::Timer>> =
+        const { RefCell::new(None) };
+}
+
+/// 排一次合并后的缩放重投影：全量 `ViewState` 重建 + 域投影只在
+/// 定时器到点时做一次，输入回调本身只改 tpp 与锚定 scroll，
+/// 首帧即可见平移，连击不再逐击同步重建（T-FIX-2020394）。
+fn schedule_zoom_step_reproject(ui: &MainWindow, port: &Rc<UndoPort>) {
+    if zoom_reproject_schedule(ZOOM_STEP_REPROJECT_PENDING.with(Cell::get))
+        == ZoomReproject::Coalesce
+    {
+        return;
+    }
+    ZOOM_STEP_REPROJECT_PENDING.with(|pending| pending.set(true));
+    let timer = slint::Timer::default();
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    timer.start(
+        slint::TimerMode::SingleShot,
+        std::time::Duration::from_millis(16),
+        move || {
+            ZOOM_STEP_REPROJECT_PENDING.with(|pending| pending.set(false));
+            ZOOM_STEP_REPROJECT_TIMER.with(|slot| *slot.borrow_mut() = None);
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let _scope = crate::ui_timing::TimingScope::new("zoom-step-reproject");
+            let view = port
+                .with_project(|project| project_with_view_state(project, &ui).ok())
+                .flatten();
+            if let Some(view) = view {
+                let window_px = slint::ComponentHandle::window(&ui).size().width as f32;
+                // scroll 以属性现值为准：合并窗内后续步进/滚动已推进它，
+                // 不回滚到排定时器那一击的旧值。
+                apply_view_domains(
+                    &ui,
+                    &view,
+                    window_px,
+                    ui.get_roll_scroll_x(),
+                    ProjectionDirtyDomains::SESSION_CLIPS
+                        .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+                );
+            }
+        },
+    );
+    ZOOM_STEP_REPROJECT_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
+}
+
 pub(super) fn zoom_horizontal_step(
     ui: &MainWindow,
-    port: Option<&UndoPort>,
+    port: Option<&Rc<UndoPort>>,
     zoom_in: bool,
     anchor_px: Option<f32>,
 ) -> bool {
     let _input_latency = crate::ui_latency::InputResponseGuard::start("zoom-horizontal");
     let current_tpp = roll_ticks_per_pixel(ui);
-    let max_tpp = zoom_horizontal_max_ticks_per_pixel(ui, port);
+    let max_tpp = zoom_horizontal_max_ticks_per_pixel(ui, port.map(Rc::as_ref));
     refresh_zoom_h_domain(ui, max_tpp);
     let target_clamped = crate::bridge::stepped_ticks_per_pixel(current_tpp, zoom_in, max_tpp);
     if target_clamped == current_tpp {
@@ -10975,14 +11045,34 @@ pub(super) fn zoom_horizontal_step(
     if !set_roll_ticks_per_pixel(ui, target_clamped) {
         return false;
     }
-    let window_px = slint::ComponentHandle::window(ui).size().width as f32;
     let anchor_viewport_px = zoom_anchor_viewport_px(ui);
-    let projected_next = port
-        .and_then(|p| p.with_project(|project| project_with_view_state(project, ui).ok()))
-        .flatten();
-    let content_px = projected_next
-        .as_ref()
-        .and_then(|view| crate::bridge::tick_to_px(view.content_end_tick(), target_clamped).ok())
+    // 内容末端只为锚定 scroll 的上界钳制服务：直接扫摆放/段落末端
+    // （O(片段数)），不再为此先全量重建一份 ViewState（T-FIX-2020394）。
+    let content_end_tick = port
+        .and_then(|p| {
+            p.with_project(|project| {
+                let clips_end = project
+                    .tracks
+                    .values()
+                    .flat_map(|track| track.clips.values())
+                    .map(|placement| {
+                        placement
+                            .start_tick
+                            .saturating_add(placement.duration_ticks)
+                    })
+                    .max()
+                    .unwrap_or(0);
+                let sections_end = project
+                    .sections
+                    .values()
+                    .map(|section| section.end_tick)
+                    .max()
+                    .unwrap_or(0);
+                clips_end.max(sections_end)
+            })
+        })
+        .unwrap_or(0);
+    let content_px = crate::bridge::tick_to_px(content_end_tick, target_clamped)
         .map_or(f32::MAX, |px| px as f32);
     let scroll_x = if let Some(anchor_px) = anchor_px {
         let anchor_tick = tick_at_content_px(anchor_px, current_tpp);
@@ -11003,15 +11093,11 @@ pub(super) fn zoom_horizontal_step(
             anchor_viewport_px,
         )
     };
-    if let Some(next) = projected_next {
-        apply_view_domains(
-            ui,
-            &next,
-            window_px,
-            scroll_x,
-            ProjectionDirtyDomains::SESSION_CLIPS
-                .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
-        );
+    // 立即落 scroll：首帧平移既有窗口，且下一击锚定以新值为准；
+    // 几何重投影帧合并后一次完成（见 schedule_zoom_step_reproject）。
+    ui.set_roll_scroll_x(scroll_x.max(0.0));
+    if let Some(port) = port {
+        schedule_zoom_step_reproject(ui, port);
     }
     true
 }

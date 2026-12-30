@@ -3210,6 +3210,7 @@ pub use exports_library::zoom_v_fraction;
 pub use exports_library::zoom_v_percent;
 #[allow(unused_imports)]
 use exports_library::*;
+pub use exports_library::{ZoomReproject, zoom_reproject_schedule};
 mod roll_editing;
 pub use roll_editing::CLIP_FADE_STEP_TICKS;
 pub use roll_editing::ClipEditRefusal;

@@ -350,9 +350,7 @@ pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
     }
     ui.set_roll_ticks_per_pixel(value);
     ui.set_zoom_h_fraction(zoom_h_fraction(clamped, zoom_h_max_ticks_per_pixel(ui)));
-    let _ = crate::settings::update(|settings| {
-        settings.roll_ticks_per_pixel = Some(value);
-    });
+    crate::settings::save_roll_ticks_per_pixel_async(value);
     true
 }
 
@@ -815,7 +813,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     on_ui!(ui, on_zoom_h_step, weak, port, move |zoom_in| {
         let ui = upgrade_ui!(weak);
-        zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+        zoom_horizontal_step(&ui, Some(&port), zoom_in, None);
     });
     let weak = ui.as_weak();
     on_ui!(ui, on_zoom_v_step, weak, port, move |zoom_in| {
@@ -907,7 +905,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_roll_zoom_step, weak, port, move |axis, zoom_in| {
         let ui = upgrade_ui!(weak);
         if axis == 0 {
-            zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+            zoom_horizontal_step(&ui, Some(&port), zoom_in, None);
             return;
         }
         step_roll_y_zoom(&ui, zoom_in);
@@ -1259,7 +1257,7 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ui = upgrade_ui!(weak);
             if shift && alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
-                zoom_horizontal_step(&ui, Some(port.as_ref()), delta > 0.0, Some(anchor_px));
+                zoom_horizontal_step(&ui, Some(&port), delta > 0.0, Some(anchor_px));
             } else if alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
                 zoom_vertical_step(

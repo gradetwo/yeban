@@ -1086,8 +1086,8 @@ mod timeline_window_tests {
 #[cfg(test)]
 mod navigation_anchor_tests {
     use super::{
-        horizontal_scroll_for_anchor, row_anchor, vertical_scroll_for_anchor,
-        vertical_zoom_target_percent,
+        ZoomReproject, horizontal_scroll_for_anchor, row_anchor, vertical_scroll_for_anchor,
+        vertical_zoom_target_percent, zoom_reproject_schedule,
     };
     use crate::bridge::{
         DEFAULT_TRACK_HEIGHT_PX, MAX_TRACK_HEIGHT_PX, MIN_TRACK_HEIGHT_PX,
@@ -1148,6 +1148,14 @@ mod navigation_anchor_tests {
             horizontal_scroll_for_anchor(3000, 500.0, 8, 6000.0, 1000.0),
             0.0
         );
+    }
+
+    #[test]
+    fn zoom_step_reproject_coalesces_burst_into_one() {
+        // T-FIX-2020394：连击/滚轮步进只排一次帧合并重投影，
+        // 待发期间的后续步进并入同一次，不逐击同步全量重建。
+        assert_eq!(zoom_reproject_schedule(false), ZoomReproject::Schedule);
+        assert_eq!(zoom_reproject_schedule(true), ZoomReproject::Coalesce);
     }
 
     #[test]

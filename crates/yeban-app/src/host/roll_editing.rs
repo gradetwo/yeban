@@ -9021,7 +9021,7 @@ pub(super) fn install_roll_scroll(
             let ui = upgrade_ui!(weak);
             if alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
-                zoom_horizontal_step(&ui, port.as_deref(), delta > 0.0, None);
+                zoom_horizontal_step(&ui, port.as_ref(), delta > 0.0, None);
                 return;
             }
             let horiz_delta = if shift && delta_y != 0.0 {
