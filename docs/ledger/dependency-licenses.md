@@ -3,8 +3,8 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `0f55b7f459eeb528`
-- 外部依赖包数: **747**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
+- `Cargo.lock` SHA-256（前 16 位）: `c1556e4ff4595cf7`
+- 外部依赖包数: **748**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
@@ -27,6 +27,7 @@
 | `Unlicense OR MIT` | 5 |
 | `ISC` | 4 |
 | `Zlib` | 4 |
+| `(MIT OR Apache-2.0) AND Unicode-3.0` | 2 |
 | `BSD-2-Clause OR Apache-2.0 OR MIT` | 2 |
 | `BSD-2-Clause OR MIT OR Apache-2.0` | 2 |
 | `BSD-3-Clause OR Apache-2.0` | 2 |
@@ -35,7 +36,6 @@
 | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | 2 |
 | `MIT OR Zlib OR Apache-2.0` | 2 |
 | `Unlicense/MIT` | 2 |
-| `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
 | `0BSD OR Apache-2.0` | 1 |
 | `0BSD OR MIT OR Apache-2.0` | 1 |
 | `Apache-2.0 / MIT` | 1 |
@@ -651,6 +651,7 @@
 | `unicode-bidi` | `0.3.18` | `MIT OR Apache-2.0` | 传递 | — |
 | `unicode-ident` | `1.0.26` | `(MIT OR Apache-2.0) AND Unicode-3.0` | 传递 | — |
 | `unicode-linebreak` | `0.1.5` | `Apache-2.0` | 传递 | — |
+| `unicode-normalization` | `0.1.26` | `(MIT OR Apache-2.0) AND Unicode-3.0` | 直接 | `yeban-model` |
 | `unicode-script` | `0.5.8` | `MIT OR Apache-2.0` | 传递 | — |
 | `unicode-segmentation` | `1.13.3` | `MIT OR Apache-2.0` | 传递 | — |
 | `unicode-truncate` | `2.0.1` | `MIT OR Apache-2.0` | 传递 | — |
