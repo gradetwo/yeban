@@ -618,6 +618,9 @@ pub struct FolkVoice {
     // 古琴数字波导物理建模声部（无品滑音 + 动态丝弦摩擦 + 通透琴体滤波）
     gq_dwg: crate::guqin_dwg::GuqinDwgVoice,
     gq_dwg_active: bool,
+    // 二胡双段弓弦粘滑数字波导 + 六角蟒皮多模态共振声部
+    erhu_dwg: crate::erhu_dwg::ErhuDwgVoice,
+    erhu_dwg_active: bool,
 }
 
 impl FolkVoice {
@@ -692,6 +695,8 @@ impl FolkVoice {
             mr_active: false,
             gq_dwg: crate::guqin_dwg::GuqinDwgVoice::new(),
             gq_dwg_active: false,
+            erhu_dwg: crate::erhu_dwg::ErhuDwgVoice::new(),
+            erhu_dwg_active: false,
         }
     }
 
@@ -785,9 +790,12 @@ impl FolkVoice {
             && law.cavity_hp_hz >= 140.0
             && law.body_f2_hz >= 1150.0
             && law.body_f2_hz <= 1400.0;
+        let is_erhu_dwg = law.kind == FolkKind::Bowed && law.cavity_hp_hz >= 190.0;
         if is_pipa_ymr {
             self.gq_dwg_active = false;
             self.gq_dwg.reset();
+            self.erhu_dwg_active = false;
+            self.erhu_dwg.reset();
             self.mr_active = self.mr_voice.trigger(
                 crate::modal_residual::PIPA_YMR1,
                 self.sr,
@@ -804,6 +812,8 @@ impl FolkVoice {
         } else if is_guqin_ymr {
             self.mr_active = false;
             self.mr_voice.reset();
+            self.erhu_dwg_active = false;
+            self.erhu_dwg.reset();
             self.gq_dwg.note_on_hz(
                 self.sr,
                 f0,
@@ -819,11 +829,36 @@ impl FolkVoice {
             self.gate = true;
             self.env = self.vel_norm;
             return;
+        } else if is_erhu_dwg {
+            self.mr_active = false;
+            self.mr_voice.reset();
+            self.gq_dwg_active = false;
+            self.gq_dwg.reset();
+            self.erhu_dwg.note_on(
+                self.sr,
+                f0,
+                velocity,
+                legato && self.erhu_dwg_active,
+                law.attack_ms,
+                law.release_ms,
+                law.portamento_ms,
+                law.bow_or_jet_pos,
+                law.vib_rate_hz,
+                law.vib_depth_cents,
+                law.vib_delay_ms,
+            );
+            self.erhu_dwg_active = true;
+            self.active = true;
+            self.gate = true;
+            self.env = self.vel_norm;
+            return;
         } else {
             self.mr_active = false;
             self.mr_voice.reset();
             self.gq_dwg_active = false;
             self.gq_dwg.reset();
+            self.erhu_dwg_active = false;
+            self.erhu_dwg.reset();
         }
         self.target_f0 = f0;
         self.breath_low_bp
@@ -1159,6 +1194,9 @@ impl FolkVoice {
         if self.gq_dwg_active {
             self.gq_dwg.note_off();
         }
+        if self.erhu_dwg_active {
+            self.erhu_dwg.note_off();
+        }
     }
 
     /// 当前声部是否仍在发声或余韵衰减中。
@@ -1184,8 +1222,15 @@ impl FolkVoice {
         if !self.active {
             return (0.0, 0.0);
         }
-        if self.mr_active || self.gq_dwg_active {
-            let s = if self.gq_dwg_active {
+        if self.mr_active || self.gq_dwg_active || self.erhu_dwg_active {
+            let s = if self.erhu_dwg_active {
+                let out = self.erhu_dwg.process_sample();
+                if !self.erhu_dwg.is_active() {
+                    self.erhu_dwg_active = false;
+                    self.active = false;
+                }
+                out
+            } else if self.gq_dwg_active {
                 let out = self.gq_dwg.next_sample();
                 if !self.gq_dwg.is_active() {
                     self.gq_dwg_active = false;

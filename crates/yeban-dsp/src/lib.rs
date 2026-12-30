@@ -18,12 +18,13 @@ pub mod denoise;
 pub mod device_param;
 pub mod drums;
 pub mod envelope;
+/// 古琴数字波导物理建模声部（3 阶 Lagrange 时变延迟 + 拨弦梳状 + 动态丝弦摩擦声 + 通透琴体共振）。
+pub mod erhu_dwg;
 pub mod exciter;
 pub mod filter;
 /// 民族拉弦与竹管吹奏乐器 72 字节参数律物理建模（二胡、马头琴、竹笛、洞箫）。
 pub mod folk_law;
 pub mod gate;
-/// 古琴数字波导物理建模声部（3 阶 Lagrange 时变延迟 + 拨弦梳状 + 动态丝弦摩擦声 + 通透琴体共振）。
 pub mod guqin_dwg;
 /// 工作区统一默认采样率（Hz，与 `yeban_model::DEFAULT_SAMPLE_RATE_HZ` 对齐）。
 pub const DEFAULT_SAMPLE_RATE_HZ: u32 = 48_000;
