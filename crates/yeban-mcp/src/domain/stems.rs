@@ -732,6 +732,9 @@ pub struct StemBatch {
     pub headroom_disclosure: Value,
     /// 区间渲染的已解析区间（与 `render_master` 同一 `RenderRange`；无区间 = `None`）。
     pub render_range: Option<yeban_model::render_range::RenderRange>,
+    /// 未合并提案披露（`{pendingProposals, warnings}`，由领域层在落盘前
+    /// 注入；分轨只含主分支，响应与 manifest 同带一份，无提案为 `None`）。
+    pub pending_disclosure: Option<Value>,
 }
 
 impl StemBatch {
@@ -817,6 +820,7 @@ impl StemBatch {
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
+        insert_pending_disclosure(&mut value, &self.pending_disclosure);
         if self.cancelled {
             value["cancelled"] = json!(true);
         }
@@ -883,6 +887,7 @@ impl StemBatch {
         let mut value = Value::Object(map);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
+        insert_pending_disclosure(&mut value, &self.pending_disclosure);
         value
     }
 
@@ -962,6 +967,7 @@ impl StemBatch {
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
+        insert_pending_disclosure(&mut value, &self.pending_disclosure);
         if self.cancelled {
             value["cancelled"] = json!(true);
             value["partial"] = json!(true);
@@ -1016,6 +1022,31 @@ fn push_durability_warning(warnings: &mut Vec<String>, warning: &str) {
 }
 
 /// 批次级持久化警告槽位（T-FIX-691）的**唯一**拼装点。
+/// 未合并提案披露并入响应/manifest：`pendingProposals` 原样带出，
+/// 警告追加进既有 `warnings`（不覆盖 strip/durability 警告），
+/// `warningCount` 在场时同步为明细长度。
+pub(crate) fn insert_pending_disclosure(value: &mut Value, pending: &Option<Value>) {
+    let Some(pending) = pending else { return };
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    if let Some(disclosure) = pending.get("pendingProposals") {
+        map.insert("pendingProposals".to_owned(), disclosure.clone());
+    }
+    if let Some(extra) = pending.get("warnings").and_then(Value::as_array) {
+        let warnings = map
+            .entry("warnings".to_owned())
+            .or_insert_with(|| Value::Array(Vec::new()));
+        if let Value::Array(warnings) = warnings {
+            warnings.extend(extra.iter().cloned());
+            let total = warnings.len();
+            if map.contains_key("warningCount") {
+                map.insert("warningCount".to_owned(), Value::from(total));
+            }
+        }
+    }
+}
+
 fn insert_durability_warnings(value: &mut Value, warnings: &[String]) {
     if warnings.is_empty() {
         return;
@@ -1477,6 +1508,7 @@ fn cancelled_batch(
         plugins_not_executed: Vec::new(),
         headroom_disclosure: headroom_disclosure(project, None),
         render_range: preview_render_range(project, request).ok().flatten(),
+        pending_disclosure: None,
     }
 }
 
@@ -2356,6 +2388,7 @@ fn export_with_sink(
         plugins_not_executed: plugins_not_executed.into_iter().collect(),
         headroom_disclosure: headroom_disclosure(project, basis.headroom_calibration.as_ref()),
         render_range: resolved_range,
+        pending_disclosure: None,
     })
 }
 

@@ -11565,7 +11565,12 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             block_frames,
         } => apply_ara_render(domain, &session_id, &out_path, block_frames),
         Plan::AraUnbind { session_id } => apply_ara_unbind(domain, &session_id),
-        Plan::ExportStems { batch } => stems::write(&batch).map(ToolResponse::success),
+        Plan::ExportStems { mut batch } => {
+            // 分轨只含主分支：落盘前注入未合并提案披露，响应与
+            // manifest 同带一份（无提案时为 None，不误报）。
+            batch.pending_disclosure = export_pending_attachment(domain);
+            stems::write(&batch).map(ToolResponse::success)
+        }
         Plan::RecordWav {
             artifact,
             overwrite,
@@ -11808,25 +11813,7 @@ fn apply_render(
     overwrite: bool,
 ) -> Result<ToolResponse, Fault> {
     let mut data = artifact.response_data();
-    if let Some(pending) = pending
-        && let Value::Object(map) = &mut data
-    {
-        let warning = pending["warning"].clone();
-        let blocking = warning["blocking"].as_bool().unwrap_or(false);
-        map.insert(
-            "pendingProposals".to_owned(),
-            pending["pendingProposals"].clone(),
-        );
-        if blocking || pending["nextStep"].is_object() {
-            map.insert("nextStep".to_owned(), pending["nextStep"].clone());
-        }
-        let warnings = map
-            .entry("warnings")
-            .or_insert_with(|| Value::Array(Vec::new()));
-        if let Value::Array(warnings) = warnings {
-            warnings.push(warning);
-        }
-    }
+    attach_render_pending_disclosure(&mut data, &pending);
     if !overwrite {
         store::ensure_export_target_absent(&artifact.path)?;
     }
@@ -11858,12 +11845,16 @@ fn apply_render_start(
     let track_mult = 1.0 + (project.tracks.len() as f64 / 32.0);
     let est_wall_ms = (est_audio_secs * extra_mult * track_mult / 20.0) * 1000.0;
     let initial_poll_ms = ((est_wall_ms * 0.6).round() as u64).clamp(50, 1000);
-    let state = render_task::TaskState::new_with_poll(
+    // 启动时捕获未合并提案披露：本次渲染只含主分支，start/status/result
+    // 全程带同一份（与同步 render 同口径，不随提案后续合并而消失）。
+    let pending = render_pending_attachment(domain);
+    let mut state = render_task::TaskState::new_with_poll(
         render_id.clone(),
         now_ms,
         contributions,
         initial_poll_ms,
     );
+    state.set_pending_attachment(pending.clone());
     let task = domain.render_tasks.insert(state);
     // 有界队列：先登记票据（响应带深度/位置），工作线程等放行才渲染，
     // 避免无界渲染线程饿死 MCP 主线程的 start/status 簿记。
@@ -11910,7 +11901,7 @@ fn apply_render_start(
             render_task::spawn_failure_reason(&error.to_string()),
         ));
     }
-    Ok(ToolResponse::success(serde_json::json!({
+    let mut data = serde_json::json!({
         "renderId": render_id,
         "outputPath": output_path.display().to_string(),
         "state": "rendering",
@@ -11932,7 +11923,9 @@ fn apply_render_start(
                  is 1 (FIFO): one render already uses all available cores, so queued starts return \
                  immediately and batch wall time matches serial sync renders. A task still in \
                  phase=queued can be cancelled with yeban_render_master_cancel (no file is written).",
-    })))
+    });
+    attach_render_pending_disclosure(&mut data, &pending);
+    Ok(ToolResponse::success(data))
 }
 
 /// 后台线程的一次完整渲染（与同步 `yeban_render_master` 同一实现）。
@@ -11945,6 +11938,8 @@ fn perform_render_task(
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
     overwrite: bool,
 ) -> Result<Value, Fault> {
+    // 启动时捕获的未合并提案披露随任务登记，result 与 start/status 同带。
+    let pending = render_task::lock(task).pending_attachment();
     let cancel_token = {
         let mut guard = render_task::lock(task);
         guard.set_phase(render_task::Phase::Master);
@@ -11982,7 +11977,7 @@ fn perform_render_task(
         )?);
     }
     render_task::lock(task).set_phase(render_task::Phase::Writing);
-    match apply_render(artifact, None, overwrite)?.with_commit_model("none") {
+    match apply_render(artifact, pending, overwrite)?.with_commit_model("none") {
         ToolResponse::Success { data } => Ok(data),
         ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
     }
@@ -12003,7 +11998,11 @@ fn apply_render_status(
         .render_tasks
         .get(render_id)
         .ok_or_else(|| render_not_found(domain, render_id))?;
-    let mut snapshot = render_task::lock(&task).snapshot();
+    let (mut snapshot, pending) = {
+        let state = render_task::lock(&task);
+        (state.snapshot(), state.pending_attachment())
+    };
+    attach_render_pending_disclosure(&mut snapshot, &pending);
     if let Value::Object(map) = &mut snapshot {
         map.insert(
             "queue".to_owned(),
@@ -12435,22 +12434,20 @@ fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
     }))
 }
 
-/// 导出（MIDI / MusicXML）回执的未合并提案附件：主分支导出不含未合并提案。
-fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
-    let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) else {
-        return;
-    };
+/// 导出回执的未合并提案附件（`{pendingProposals, warnings}`）：主分支
+/// 导出不含未合并提案。无提案 ⇒ `None`（不误报）。
+fn export_pending_attachment(domain: &Domain) -> Option<Value> {
+    let pending = pending_proposals_value(domain, PendingDisclosure::NoSave)?;
     let count = pending["count"].clone();
-    let ids = pending["proposalIds"].clone();
-    let first = ids
+    let first = pending["proposalIds"]
         .as_array()
         .and_then(|items| items.first())
         .cloned()
         .unwrap_or(Value::Null);
-    if let Some(map) = data.as_object_mut() {
-        map.insert("pendingProposals".to_owned(), pending);
-        // T-85：ids 已在同回执的 pendingProposals 里披露一份，警告不再重复。
-        let warning = serde_json::json!({
+    // T-85：ids 已在同回执的 pendingProposals 里披露一份，警告不再重复。
+    Some(serde_json::json!({
+        "pendingProposals": pending,
+        "warnings": [{
             "code": "pendingProposals",
             "kind": "pendingProposals",
             "count": count,
@@ -12460,20 +12457,14 @@ fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
                 "tool": "yeban_merge_proposal",
                 "arguments": { "proposalId": first },
             },
-        });
-        let warnings = map
-            .entry("warnings".to_owned())
-            .or_insert_with(|| Value::Array(Vec::new()))
-            .as_array_mut()
-            .expect("warnings 必须是数组");
-        warnings.push(warning);
-        let total = warnings.len();
-        // warningCount 必须与 warnings 明细长度一致（T-FIX-2020435）：
-        // 导出回执自带 warningCount 时同步更新，不留陈旧计数。
-        if map.contains_key("warningCount") {
-            map.insert("warningCount".to_owned(), Value::from(total));
-        }
-    }
+        }],
+    }))
+}
+
+/// 导出（MIDI / MusicXML / cue sheet / 分轨预览）回执的未合并提案附件。
+fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
+    let attachment = export_pending_attachment(domain);
+    stems::insert_pending_disclosure(data, &attachment);
 }
 
 /// 渲染回执的未合并提案附件：明确说明本次只含主分支，并给出合并入口。
@@ -12519,6 +12510,32 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
             "arguments": {"proposalId": first_id},
         },
     }))
+}
+
+/// 把渲染未合并提案附件并入回执顶层（同步 result / 异步 start /
+/// status 共用同一拼装点）：`pendingProposals` + `warnings` + 合并入口。
+fn attach_render_pending_disclosure(data: &mut Value, pending: &Option<Value>) {
+    let Some(pending) = pending else { return };
+    let Value::Object(map) = data else { return };
+    let warning = pending["warning"].clone();
+    let blocking = warning["blocking"].as_bool().unwrap_or(false);
+    map.insert(
+        "pendingProposals".to_owned(),
+        pending["pendingProposals"].clone(),
+    );
+    if blocking || pending["nextStep"].is_object() {
+        map.insert("nextStep".to_owned(), pending["nextStep"].clone());
+    }
+    let warnings = map
+        .entry("warnings".to_owned())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if let Value::Array(warnings) = warnings {
+        warnings.push(warning);
+        let total = warnings.len();
+        if map.contains_key("warningCount") {
+            map.insert("warningCount".to_owned(), Value::from(total));
+        }
+    }
 }
 
 /// 渲染失败回执同样带未合并提案读数（T-FIX-1150 的缺口）。
@@ -16850,6 +16867,7 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
             preview["warnings"] = serde_json::json!([warning]);
         }
     }
+    attach_export_pending_disclosure(domain, &mut preview);
     Ok(preview)
 }
 

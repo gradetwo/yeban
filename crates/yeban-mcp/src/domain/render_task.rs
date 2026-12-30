@@ -154,6 +154,9 @@ pub struct TaskState {
     phase_history: Vec<PhaseStep>,
     result: Option<Value>,
     reason: Option<Value>,
+    /// 启动时捕获的未合并提案披露附件（与同步 render 同形）；渲染只含
+    /// 主分支，status 全程带同一份，不随提案后续合并而消失。
+    pending_attachment: Option<Value>,
 }
 
 impl TaskState {
@@ -192,6 +195,7 @@ impl TaskState {
             }],
             result: None,
             reason: None,
+            pending_attachment: None,
         }
     }
 
@@ -347,6 +351,17 @@ impl TaskState {
             "correctiveHint": "已取消的 renderId 不会落盘；需要结果请重新调用 yeban_render_master_start。",
         }));
         self.set_phase(Phase::Cancelled);
+    }
+
+    /// 登记启动时捕获的未合并提案披露附件（无提案时为 `None`）。
+    pub fn set_pending_attachment(&mut self, attachment: Option<Value>) {
+        self.pending_attachment = attachment;
+    }
+
+    /// 启动时捕获的未合并提案披露附件（status 顶层披露用）。
+    #[must_use]
+    pub fn pending_attachment(&self) -> Option<Value> {
+        self.pending_attachment.clone()
     }
 
     /// 对外快照。
