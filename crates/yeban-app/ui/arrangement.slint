@@ -66,6 +66,12 @@ export component ArrangementViewport inherits Rectangle {
     in-out property <[length]> bar-positions: [];
     in-out property <int> bar-start-index: 0;
     in-out property <int> bar-count: 0;
+    // T-FIX-2020386: Slint 只实例化当前可见的标签/网格倍数，避免 30min fit 下
+    // 按 bar-count 生成上千个隐藏节点，拖平移时全部参与失效重算与遍历。
+    in-out property <int> ruler-label-first-bar: 0;
+    in-out property <int> ruler-label-count: 0;
+    in-out property <int> lane-grid-first-bar: 0;
+    in-out property <int> lane-grid-count: 0;
     in-out property <length> bar-width-px: 128px;
     in property <[RulerTick]> ruler-ticks: [];
     in property <[string]> section-names: [];
@@ -278,6 +284,8 @@ export component ArrangementViewport inherits Rectangle {
     callback zoom-h-slider(float);
     callback zoom-v-slider(float);
     callback arrangement-scroll-to(length);
+    // T-FIX-2020386: 滚动条拖动走每帧合并入口；marquee 自动滚动仍走上面的即时入口。
+    callback arrangement-hscroll-drag-to(length);
 
     // T-FIX-2017683：纵向滚动通知宿主重发布片段窗口（纵向裁剪后新露出的行需要补块）。
     callback scroll-y-changed(length);
@@ -938,14 +946,14 @@ export component ArrangementViewport inherits Rectangle {
                             accessible-action-decrement => { root.ruler-step(-1); }
                             accessible-action-set-value(v) => { root.ruler-seek-bar(v); }
 
-                            for i in root.bar-count : Text {
-                                visible: (root.bar-start-index + i).mod(max(1, root.grid-label-stride)) == 0;
-                                x: ((root.bar-start-index + i) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + i] : (root.bar-start-index + i) * root.bar-width-px) - root.scroll-x;
+                            for i in root.ruler-label-count : Text {
+                                property <int> bar-abs: root.ruler-label-first-bar + i * max(1, root.grid-label-stride);
+                                x: (self.bar-abs < root.bar-positions.length ? root.bar-positions[self.bar-abs] : self.bar-abs * root.bar-width-px) - root.scroll-x;
                                 y: 0px;
                                 width: root.bar-width-px;
                                 height: 9px;
                                 horizontal-alignment: left;
-                                text: "" + (root.bar-start-index + i + 1);
+                                text: "" + (self.bar-abs + 1);
                                 font-family: Tokens.font-mono;
                                 font-size: 9px;
                                 font-weight: 600;
@@ -1955,16 +1963,16 @@ export component ArrangementViewport inherits Rectangle {
                             background: Tokens.grid-row;
                         }
 
-                        for _bar in root.bar-count : Rectangle {
-                            visible: (root.bar-start-index + _bar).mod(max(1, root.grid-line-unit)) == 0;
-                            x: ((root.bar-start-index + _bar) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + _bar] : (root.bar-start-index + _bar) * root.bar-width-px) - root.scroll-x;
+                        for i in root.lane-grid-count : Rectangle {
+                            property <int> bar-abs: root.lane-grid-first-bar + i * max(1, root.grid-line-unit);
+                            x: (self.bar-abs < root.bar-positions.length ? root.bar-positions[self.bar-abs] : self.bar-abs * root.bar-width-px) - root.scroll-x;
                             y: arr_lane_bg.grid-visible-y;
                             width: 1px;
                             height: arr_lane_bg.grid-visible-height;
                             background: Tokens.grid-bar;
                         }
 
-                        for _beat_bar in root.bar-count : Rectangle {
+                        for _beat_bar in (root.grid-show-lane-beats ? root.bar-count : 0) : Rectangle {
                             x: ((root.bar-start-index + _beat_bar) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + _beat_bar] : (root.bar-start-index + _beat_bar) * root.bar-width-px) - root.scroll-x;
                             y: arr_lane_bg.grid-visible-y;
                             width: root.bar-width-px;
@@ -1972,7 +1980,7 @@ export component ArrangementViewport inherits Rectangle {
                             background: transparent;
 
                             for beat in root.beats-per-bar : Rectangle {
-                                visible: beat > 0 && root.grid-show-lane-beats;
+                                visible: beat > 0;
                                 x: beat * (root.bar-width-px / max(1, root.beats-per-bar));
                                 y: 0px;
                                 width: 1px;
@@ -4572,7 +4580,7 @@ export component ArrangementViewport inherits Rectangle {
                     moved => {
                         if self.pressed {
                             let fraction = Math.min(1.0, Math.max(0.0, arr_hscroll_bar.drag-frac + (self.mouse-x - arr_hscroll_bar.drag-x) / max(1px, arr_hscroll_bar.max-x)));
-                            root.arrangement-scroll-to(fraction * arr_hscroll_bar.span);
+                            root.arrangement-hscroll-drag-to(fraction * arr_hscroll_bar.span);
                         }
                     }
                 }

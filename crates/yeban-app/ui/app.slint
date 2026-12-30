@@ -694,6 +694,11 @@ export component MainWindow inherits Window {
     in-out property <[length]> bar-positions: [];
     in-out property <int> bar-start-index: 0;
     in-out property <int> bar-count: 0;
+    // T-FIX-2020386: bounded windows of visible label/grid multiples.
+    in-out property <int> ruler-label-first-bar: 0;
+    in-out property <int> ruler-label-count: 0;
+    in-out property <int> lane-grid-first-bar: 0;
+    in-out property <int> lane-grid-count: 0;
     in-out property <length> bar-width-px: 0px;
     in-out property <int> roll-grid-line-count: 240;
     in-out property <[RulerTick]> ruler-ticks: [];
@@ -1434,6 +1439,7 @@ export component MainWindow inherits Window {
     callback apply-quantize();
     callback apply-clear-micro();
     callback arrangement-scroll-to(length);
+    callback arrangement-hscroll-drag-to(length);
     callback arrangement-scroll-y-changed(length);
     callback arrangement-wheel(length, length, bool, bool, length, length, length);
     callback automation-lane-add-point(length, length);
@@ -2786,6 +2792,10 @@ export component MainWindow inherits Window {
                     bar-positions: root.bar-positions;
                     bar-start-index: root.bar-start-index;
                     bar-count: root.bar-count;
+                    ruler-label-first-bar: root.ruler-label-first-bar;
+                    ruler-label-count: root.ruler-label-count;
+                    lane-grid-first-bar: root.lane-grid-first-bar;
+                    lane-grid-count: root.lane-grid-count;
                     bar-width-px: root.bar-width-px;
                     ruler-ticks: root.ruler-ticks;
                     section-names: root.section-names;
@@ -2910,6 +2920,7 @@ export component MainWindow inherits Window {
                     zoom-h-slider(fraction) => { root.zoom-h-slider(fraction); }
                     zoom-v-slider(fraction) => { root.zoom-v-slider(fraction); }
                     arrangement-scroll-to(target) => { root.arrangement-scroll-to(target); }
+                    arrangement-hscroll-drag-to(target) => { root.arrangement-hscroll-drag-to(target); }
                     scroll-y-changed(y) => { root.arrangement-scroll-y-changed(y); }
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }
                     clip-select-toggle(clip-ulid) => { root.clip-select-toggle(clip-ulid); }

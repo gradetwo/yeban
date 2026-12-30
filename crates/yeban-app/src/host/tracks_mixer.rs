@@ -1065,6 +1065,12 @@ pub(super) fn scroll_commit(cache_hit: bool) -> ScrollCommit {
     }
 }
 
+fn arrangement_hscroll_target(ui: &MainWindow, target_px: f32) -> f32 {
+    let content_px = ui.get_arrangement_content_px();
+    let viewport = arrangement_scroll_viewport_px(ui);
+    clamp_hscroll_target(target_px, content_px, viewport)
+}
+
 /// T-FIX-2016823：滚动投影缓存的命中判定（纯函数，可判据）。
 /// 修订键（保存代际 + 头节点）、窗口宽、横向缩放任一变化即未命中——
 /// 这正是冷首帧的来源：打开工程 / 编辑 / 保存 / 缩放 / 改窗宽后的
@@ -1132,10 +1138,14 @@ fn cached_scroll_projection(
     SCROLL_PROJECTION_CACHE.with(|cache| {
         let borrow = cache.borrow();
         let cached = borrow.as_ref()?;
-        let same_window = cached
-            .window
-            .upgrade()
-            .is_some_and(|window| std::ptr::eq(&window, ui));
+        // T-FIX-2020386：upgrade() 返回新的 MainWindow 包装句柄，比较包装器
+        // 栈地址永远不等，导致缓存恒未命中；应比较两者指向的 Slint Window。
+        let same_window = cached.window.upgrade().is_some_and(|window| {
+            std::ptr::eq(
+                slint::ComponentHandle::window(&window),
+                slint::ComponentHandle::window(ui),
+            )
+        });
         if same_window
             && scroll_cache_matches(&cached.key, cached.width, cached.zoom, key, width, zoom)
         {
@@ -1328,16 +1338,49 @@ pub fn wire_arrangement_scroll_y(ui: &MainWindow, port: &Rc<UndoPort>) {
 
 /// 把编曲视图底部的横向滚动条接到宿主（2026-11-07 ③：按钮路）。
 pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
+    thread_local! {
+        static DRAG_PENDING: RefCell<HScrollDragCoalescer> =
+            const { RefCell::new(HScrollDragCoalescer { pending: None }) };
+        static DRAG_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+    }
     let weak = ui.as_weak();
     ui.on_arrangement_scroll_to({
         let weak = weak.clone();
         let port = Rc::clone(port);
         move |target_px| {
             let ui = upgrade_ui!(weak);
-            let content_px = ui.get_arrangement_content_px();
-            let viewport = arrangement_scroll_viewport_px(&ui);
-            let next = clamp_hscroll_target(target_px, content_px, viewport);
+            let next = arrangement_hscroll_target(&ui, target_px);
             scroll_arrangement_fast(&ui, &port, next);
+        }
+    });
+    ui.on_arrangement_hscroll_drag_to({
+        let weak = ui.as_weak();
+        let port = Rc::clone(port);
+        move |target_px| {
+            let ui = upgrade_ui!(weak);
+            let next = arrangement_hscroll_target(&ui, target_px);
+            if !DRAG_PENDING.with(|pending| pending.borrow_mut().push(next)) {
+                return;
+            }
+            let timer = slint::Timer::default();
+            let weak_timer = ui.as_weak();
+            let port = Rc::clone(&port);
+            timer.start(
+                slint::TimerMode::SingleShot,
+                std::time::Duration::from_millis(16),
+                move || {
+                    DRAG_TIMER.with(|slot| *slot.borrow_mut() = None);
+                    let Some(next) = DRAG_PENDING.with(|pending| pending.borrow_mut().take())
+                    else {
+                        return;
+                    };
+                    if let Some(ui) = weak_timer.upgrade() {
+                        let _scope = crate::ui_timing::TimingScope::new("arrangement-hscroll-drag");
+                        scroll_arrangement_fast(&ui, &port, next);
+                    }
+                },
+            );
+            DRAG_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
         }
     });
 }

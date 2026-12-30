@@ -259,6 +259,22 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         |_| ui.set_bar_width_px(bar_width_px),
     );
     let density = grid_density(bar_width_px, i32::from(view.time_signature_numerator));
+    let (ruler_label_first, ruler_label_count) =
+        visible_bar_multiple_window(bar_start, bar_count, density.label_stride_bars);
+    set_val_if_changed(ui.get_ruler_label_first_bar(), ruler_label_first, |v| {
+        ui.set_ruler_label_first_bar(v)
+    });
+    set_val_if_changed(ui.get_ruler_label_count(), ruler_label_count, |v| {
+        ui.set_ruler_label_count(v)
+    });
+    let (lane_grid_first, lane_grid_count) =
+        visible_bar_multiple_window(bar_start, bar_count, density.line_unit_bars);
+    set_val_if_changed(ui.get_lane_grid_first_bar(), lane_grid_first, |v| {
+        ui.set_lane_grid_first_bar(v)
+    });
+    set_val_if_changed(ui.get_lane_grid_count(), lane_grid_count, |v| {
+        ui.set_lane_grid_count(v)
+    });
     let ruler_ticks = arrangement_ruler_ticks(
         &view.bar_positions,
         bar_start,
@@ -3034,6 +3050,8 @@ pub(crate) fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
 // 子模块拆分（T2-2：保持 crate::host::* 全部公共与 crate 级接口 100% 兼容）
 // ============================================================================
 
+mod scroll_window;
+use scroll_window::{HScrollDragCoalescer, visible_bar_multiple_window};
 mod tracks_mixer;
 pub use tracks_mixer::AudioDeviceChoices;
 pub use tracks_mixer::AudioEnumeration;
