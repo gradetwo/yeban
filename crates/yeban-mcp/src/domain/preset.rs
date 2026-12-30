@@ -1937,6 +1937,8 @@ pub struct ApplyPlan {
     pub fader_changed: Option<(f32, f32)>,
     /// 声像被预设改写前后的 `(old_pan, new_pan)`。
     pub pan_changed: Option<(f32, f32)>,
+    /// 非阻断警告（如同一预制重复应用，ISS-MY9POCJK-5510FE）。
+    pub warnings: Vec<String>,
 }
 
 /// 给一条轨拍一张**应用前**快照：处理参数（通道条 / 四件 / 发送 / 宏）＋
@@ -2100,8 +2102,36 @@ pub fn build_apply_ops(
             track.kind, preset.id,
         )));
     }
-    let snapshot = snapshot_track(project, track_id)?;
     let old_state = track.preset.as_deref().cloned();
+    // ISS-MY9POCJK-5510FE：同一预制已应用（未旁通）时重复 apply，
+    // 当前轨状态就是预制自身，绝不能拿它覆盖原始 previous 快照，
+    // 否则随后 bypass 会假成功 no-op（设备/macro 全保留）。
+    let already_applied = old_state.as_ref().is_some_and(|state| {
+        state.preset_id.as_deref() == Some(preset.id.as_str()) && !state.bypassed
+    });
+    let mut warnings: Vec<String> = Vec::new();
+    let snapshot = match old_state
+        .as_ref()
+        .filter(|_| already_applied)
+        .and_then(|state| state.previous.clone())
+    {
+        Some(previous) => {
+            warnings.push(format!(
+                "preset `{}` already applied to track {track_id}; re-applying preserves the original pre-preset snapshot for bypass",
+                preset.id
+            ));
+            previous
+        }
+        None => {
+            if already_applied {
+                warnings.push(format!(
+                    "preset `{}` already applied to track {track_id} but its pre-preset snapshot is missing; recapturing the current track state as the bypass snapshot",
+                    preset.id
+                ));
+            }
+            snapshot_track(project, track_id)?
+        }
+    };
     let mut ops: Vec<Op> = Vec::new();
     let mut sends_skipped: Vec<String> = Vec::new();
     let mut applied: Vec<String> = Vec::new();
@@ -2547,7 +2577,20 @@ pub fn build_apply_ops(
         applied.push("instrument".to_owned());
     }
     let auto_load = old_state.as_ref().is_none_or(|state| state.auto_load);
-    let applied_categories: Vec<String> = categories.iter().map(|c| (*c).to_owned()).collect();
+    // 同一预制分次应用不同类别时并集记录，否则 bypass 后 unbypass 会丢先前类别。
+    let mut applied_categories: Vec<String> = if already_applied {
+        old_state
+            .as_ref()
+            .map(|state| state.applied_categories.clone())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    for category in categories {
+        if !applied_categories.iter().any(|c| c == category) {
+            applied_categories.push((*category).to_owned());
+        }
+    }
     ops.push(Op::SetTrackPreset {
         track_id: *track_id,
         old_preset: old_state,
@@ -2565,6 +2608,7 @@ pub fn build_apply_ops(
         categories: applied,
         fader_changed,
         pan_changed,
+        warnings,
     })
 }
 
@@ -2583,6 +2627,26 @@ pub fn build_bypass_ops(
         .as_deref()
         .cloned()
         .ok_or_else(|| preset_fault(format!("音轨 {track_id} 没有预制状态，旁通无从谈起")))?;
+    // ISS-MY9POCJK-5510FE：冗余切换响亮报错。未旁通时 unbypass 会重走
+    // apply 并冲掉 pre-preset 快照；已旁通时再 bypass 会拿旧快照覆盖旁通后编辑。
+    if state.bypassed == bypassed {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "音轨 {track_id} 的预制{}，不能重复{}",
+                if bypassed { "已旁通" } else { "未旁通" },
+                if bypassed { "旁通" } else { "取消旁通" }
+            ),
+            "reason": if bypassed { "presetAlreadyBypassed" } else { "presetNotBypassed" },
+            "trackId": track_id.to_canonical_string(),
+            "presetId": state.preset_id.clone(),
+            "hint": if bypassed {
+                "preset is already bypassed; call yeban_preset_bypass with bypassed:false to restore it"
+            } else {
+                "preset is not bypassed; call yeban_preset_bypass with bypassed:true first, or yeban_apply_preset to re-apply"
+            }
+        ));
+    }
     if !bypassed {
         let id = some_or_return!(
             &state.preset_id,
@@ -3698,6 +3762,75 @@ mod tests {
             track.preset.as_ref().is_some_and(|state| state.bypassed),
             "旁通后预制状态必须标记 bypassed"
         );
+    }
+
+    /// ISS-MY9POCJK-5510FE：同一预制重复 apply 不得覆盖原始 previous 快照，
+    /// 否则随后 bypass 假成功 no-op（预制设备/macro 全保留）；重复 bypass /
+    /// 未 bypass 时 unbypass 必须响亮报错，不得静默冲掉快照。
+    #[test]
+    fn repeat_apply_preserves_previous_and_bypass_removes_preset_2020561() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+        let mut preset = preset(
+            "user:test-repeat-apply",
+            "Repeat Apply",
+            "internal",
+            PresetScope::Instrument,
+            vec![hand_device("Warm Analog Pad", &[("cutoff", 800.0)])],
+        );
+        preset.macros = vec![MacroParameter {
+            name: "Warmth".to_owned(),
+            value: 0.0,
+            mappings: Vec::new(),
+        }];
+        let embedded: BTreeMap<String, Preset> =
+            [(preset.id.clone(), preset.clone())].into_iter().collect();
+        let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &plan.ops);
+        assert_eq!(project.track(&track_id).unwrap().devices.len(), 1);
+        // 未 bypass 时 unbypass：响亮报错且不改状态。
+        assert!(
+            build_bypass_ops(&project, &track_id, false, &embedded).is_err(),
+            "未 bypass 时重复 unbypass 必须报错"
+        );
+        // 重复 apply 同一预制：previous 仍是原始空轨快照。
+        let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
+        assert!(
+            plan.warnings.iter().any(|w| w.contains("already")),
+            "重复 apply 必须带 already-applied 警告：{:?}",
+            plan.warnings
+        );
+        apply_all(&mut project, &plan.ops);
+        let previous = project
+            .track(&track_id)
+            .unwrap()
+            .preset
+            .as_ref()
+            .and_then(|state| state.previous.clone())
+            .expect("previous 快照必须存在");
+        assert!(
+            previous.devices.is_empty() && previous.macros.is_empty(),
+            "重复 apply 不得把预制自身写进 previous：{previous:?}"
+        );
+        // bypass 必须真的移除预制设备与 macro。
+        let (ops, _) = build_bypass_ops(&project, &track_id, true, &embedded).unwrap();
+        apply_all(&mut project, &ops);
+        let track = project.track(&track_id).unwrap();
+        assert!(track.devices.is_empty(), "bypass 后设备必须清空：{track:?}");
+        assert!(track.macros.is_empty(), "bypass 后 macro 必须清空");
+        // 已 bypass 时再 bypass：响亮报错。
+        assert!(
+            build_bypass_ops(&project, &track_id, true, &embedded).is_err(),
+            "已 bypass 时重复 bypass 必须报错"
+        );
+        // unbypass 恢复预制，再 unbypass 报错且快照不丢，随后 bypass 仍可清空。
+        let (ops, _) = build_bypass_ops(&project, &track_id, false, &embedded).unwrap();
+        apply_all(&mut project, &ops);
+        assert_eq!(project.track(&track_id).unwrap().devices.len(), 1);
+        assert!(build_bypass_ops(&project, &track_id, false, &embedded).is_err());
+        let (ops, _) = build_bypass_ops(&project, &track_id, true, &embedded).unwrap();
+        apply_all(&mut project, &ops);
+        assert!(project.track(&track_id).unwrap().devices.is_empty());
     }
 
     /// T-FIX-2016152（安全网）：工厂乐器预制 `devices` 为空，应用时不得动轨上原有链——

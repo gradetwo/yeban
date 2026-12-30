@@ -7983,6 +7983,20 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "message": format!("track-scope preset `{preset_id}` overwrote mix settings ({})", details.join(", ")),
         }));
     }
+    if !plan.warnings.is_empty()
+        && let Plan::Propose { warnings, .. } = &mut drafted
+    {
+        for message in &plan.warnings {
+            warnings.push(serde_json::json!({
+                "code": "presetAlreadyApplied",
+                "severity": "warning",
+                "blocking": false,
+                "trackId": track_id.to_canonical_string(),
+                "presetId": preset_id,
+                "message": message,
+            }));
+        }
+    }
     if let Plan::Propose { sfz_load, .. } = &mut drafted {
         *sfz_load = seed_load;
     }
