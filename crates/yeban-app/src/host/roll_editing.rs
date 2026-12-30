@@ -4106,6 +4106,7 @@ pub fn clip_delete_ops_for(
         track_id,
         placement_id,
         previous_placement: *placement,
+        previous_cue: project.placement_cues.get(&placement_id).cloned(),
     }]
 }
 
@@ -4552,6 +4553,7 @@ pub fn merge_clip_ops_for(
                 track_id: *tid,
                 placement_id: *pid,
                 previous_placement: *placement,
+                previous_cue: project.placement_cues.get(pid).cloned(),
             });
         }
         ops.push(yeban_model::ops::Op::SetClipPlacementDuration {
@@ -4618,15 +4620,25 @@ pub fn merge_clip_ops_for(
         source_start_samples: None,
     };
     let new_id = new_placement.id.to_string();
-    let old_placements = selected
+    let old_placements: Vec<yeban_model::project::ClipPlacement> = selected
         .iter()
         .map(|(_, _, placement)| *placement)
+        .collect();
+    let previous_cues = old_placements
+        .iter()
+        .filter_map(|placement| {
+            project
+                .placement_cues
+                .get(&placement.id)
+                .map(|cue| (placement.id, cue.clone()))
+        })
         .collect();
     let ops = vec![yeban_model::ops::Op::MergeClipPlacements {
         track_id,
         old_placements,
         new_placement,
         new_clip,
+        previous_cues,
     }];
     Some((ops, new_id))
 }

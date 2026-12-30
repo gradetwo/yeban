@@ -5548,15 +5548,26 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }) => {
             let mut updated = *previous_placement;
             updated.source_start_samples = Some(*source_start_samples);
+            let previous_cue = project.placement_cues.get(placement_id).cloned();
             compiled.push(Op::RemoveClipPlacement {
                 track_id,
                 placement_id: *placement_id,
                 previous_placement: *previous_placement,
+                previous_cue: previous_cue.clone(),
             });
             compiled.push(Op::AddClipPlacement {
                 track_id,
                 placement: updated,
             });
+            // 同 id 摆放重建后 cue 身份必须原样挂回，不随素材起点编辑丢失。
+            if let Some(cue) = previous_cue {
+                compiled.push(Op::SetClipPlacementCue {
+                    track_id,
+                    placement_id: *placement_id,
+                    old_cue: None,
+                    new_cue: Some(cue),
+                });
+            }
             format!("改素材内起点: {placement_id} → 第 {source_start_samples} 帧")
         }
         Some(notes::PlacementEdit::Remove {
@@ -5567,6 +5578,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 track_id,
                 placement_id: *placement_id,
                 previous_placement: *previous_placement,
+                previous_cue: project.placement_cues.get(placement_id).cloned(),
             });
             format!("取走摆放: {placement_id}")
         }
@@ -12230,6 +12242,7 @@ fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
         map.insert("pendingProposals".to_owned(), pending);
         // T-85：ids 已在同回执的 pendingProposals 里披露一份，警告不再重复。
         let warning = serde_json::json!({
+            "code": "pendingProposals",
             "kind": "pendingProposals",
             "count": count,
             "blocking": false,
@@ -12239,11 +12252,18 @@ fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
                 "arguments": { "proposalId": first },
             },
         });
-        map.entry("warnings".to_owned())
+        let warnings = map
+            .entry("warnings".to_owned())
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
-            .expect("warnings 必须是数组")
-            .push(warning);
+            .expect("warnings 必须是数组");
+        warnings.push(warning);
+        let total = warnings.len();
+        // warningCount 必须与 warnings 明细长度一致（T-FIX-2020435）：
+        // 导出回执自带 warningCount 时同步更新，不留陈旧计数。
+        if map.contains_key("warningCount") {
+            map.insert("warningCount".to_owned(), Value::from(total));
+        }
     }
 }
 

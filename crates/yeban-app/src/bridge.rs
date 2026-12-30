@@ -3393,6 +3393,7 @@ pub fn track_delete_ops_on(
         previous_routing_node,
         previous_routing_edges,
         previous_child_track_ids: project.child_track_ids(&track.id),
+        previous_cues: project.placement_cues_on_track(&track.id),
     }])
 }
 
@@ -5412,6 +5413,7 @@ pub fn drum_gen_draft_cleanup_ops(
                     track_id: target_tid,
                     placement_id: *placement_id,
                     previous_placement: *placement,
+                    previous_cue: project.placement_cues.get(placement_id).cloned(),
                 });
             }
         }
@@ -5429,6 +5431,7 @@ pub fn drum_gen_draft_cleanup_ops(
                 track_id: *track_id,
                 placement_id: *placement_id,
                 previous_placement: *placement,
+                previous_cue: project.placement_cues.get(placement_id).cloned(),
             });
         }
         let mut previous_track = track.clone();
@@ -5504,6 +5507,7 @@ pub fn drum_gen_draft_cleanup_ops(
                 .into_iter()
                 .filter(|child_id| !draft_id_set.contains(child_id))
                 .collect(),
+            previous_cues: project.placement_cues_on_track(&track.id),
         });
     }
     Ok(ops)

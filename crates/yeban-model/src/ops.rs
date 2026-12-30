@@ -1,6 +1,6 @@
 //! 强类型可逆领域操作日志 [ARCH-OPS-001, ROAD-M1-003]。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -716,6 +716,10 @@ pub enum Op {
         placement_id: EntityId,
         /// 移除前的摆放。
         previous_placement: ClipPlacement,
+        /// 移除前该摆放的 cue 身份（`None` = 原先没有）：删除同事务清理
+        /// `placement_cues` 对应条目，撤销凭此还原（T-FIX-2020435）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous_cue: Option<PlacementCue>,
     },
     /// 合并同一轨上**相邻、无重叠**的 MIDI 摆放（自带完整撤销载荷）。
     MergeClipPlacements {
@@ -727,6 +731,10 @@ pub enum Op {
         new_placement: ClipPlacement,
         /// 合并后的新片段池条目（MIDI）。
         new_clip: ClipPoolEntry,
+        /// 被合并旧摆放的 cue 身份（摆放 id ⇒ cue）：合并同事务清理，
+        /// 撤销凭此还原（T-FIX-2020435）。
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        previous_cues: BTreeMap<EntityId, PlacementCue>,
     },
     /// 把片段放进片段池。
     AddClip {
@@ -1001,6 +1009,10 @@ pub enum Op {
         /// 465 M-1）：删除时子轨改挂被删轨的父级，撤销时凭此清单同批挂回。
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         previous_child_track_ids: Vec<EntityId>,
+        /// 删除前该轨全部摆放的 cue 身份（摆放 id ⇒ cue）：删轨同事务
+        /// 清理，撤销凭此还原（T-FIX-2020435）。
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        previous_cues: BTreeMap<EntityId, PlacementCue>,
     },
     /// 移动音轨在显示顺序里的位置（2026-11-07 夜半 UI 轨道交互修复线）。
     MoveTrack {
@@ -2129,6 +2141,7 @@ impl Op {
                 track_id,
                 placement_id,
                 previous_placement,
+                previous_cue,
             } => {
                 let track = doc.track(track_id)?;
                 let current = track
@@ -2136,6 +2149,9 @@ impl Op {
                     .get(placement_id)
                     .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 self.reject_if(current != previous_placement)?;
+                // cue 载荷必须与活文档一致：漏报 cue 的删除会让撤销丢 cue，
+                // 响亮拒绝而不是静默清理（T-FIX-2020435）。
+                self.reject_if(doc.placement_cues.get(placement_id) != previous_cue.as_ref())?;
                 if doc.take_groups.contains_key(placement_id) {
                     return Err(ModelError::TakeGroupBlocksRemoval {
                         placement: *placement_id,
@@ -2148,9 +2164,19 @@ impl Op {
                 old_placements,
                 new_placement,
                 new_clip,
+                previous_cues,
             } => {
                 let (merged_start, merged_duration) =
                     Self::validate_merge_placements(doc, *track_id, old_placements)?;
+                let live_cues: BTreeMap<EntityId, PlacementCue> = old_placements
+                    .iter()
+                    .filter_map(|placement| {
+                        doc.placement_cues
+                            .get(&placement.id)
+                            .map(|cue| (placement.id, cue.clone()))
+                    })
+                    .collect();
+                self.reject_if(live_cues != *previous_cues)?;
                 new_placement.validate()?;
                 new_clip.content.validate()?;
                 let track = doc.track(track_id)?;
@@ -2538,6 +2564,7 @@ impl Op {
                 previous_track,
                 previous_index,
                 previous_child_track_ids,
+                previous_cues,
                 ..
             } => {
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
@@ -2550,6 +2577,7 @@ impl Op {
                 let mut claimed = previous_child_track_ids.clone();
                 claimed.sort();
                 self.reject_if(claimed != doc.child_track_ids(track_id))?;
+                self.reject_if(doc.placement_cues_on_track(track_id) != *previous_cues)?;
                 if let Some(expected_index) = previous_index {
                     let current_index =
                         doc.display_track_ids().iter().position(|id| id == track_id);
@@ -4059,18 +4087,21 @@ impl Op {
                 track_id: *track_id,
                 placement_id: placement.id,
                 previous_placement: *placement,
+                previous_cue: None,
             },
             Self::MergeClipPlacements {
                 track_id,
                 old_placements,
                 new_placement,
                 new_clip,
+                previous_cues,
             } => {
                 let mut ops = vec![
                     Self::RemoveClipPlacement {
                         track_id: *track_id,
                         placement_id: new_placement.id,
                         previous_placement: *new_placement,
+                        previous_cue: None,
                     },
                     Self::RemoveClip {
                         clip_id: new_clip.id,
@@ -4085,6 +4116,14 @@ impl Op {
                             placement: *placement,
                         }),
                 );
+                ops.extend(previous_cues.iter().map(|(placement_id, cue)| {
+                    Self::SetClipPlacementCue {
+                        track_id: *track_id,
+                        placement_id: *placement_id,
+                        old_cue: None,
+                        new_cue: Some(cue.clone()),
+                    }
+                }));
                 Self::Batch {
                     ops,
                     description: "undo clip placement merge".to_owned(),
@@ -4092,12 +4131,30 @@ impl Op {
             }
             Self::RemoveClipPlacement {
                 track_id,
+                placement_id,
                 previous_placement,
-                ..
-            } => Self::AddClipPlacement {
-                track_id: *track_id,
-                placement: *previous_placement,
-            },
+                previous_cue,
+            } => {
+                let add = Self::AddClipPlacement {
+                    track_id: *track_id,
+                    placement: *previous_placement,
+                };
+                match previous_cue {
+                    Some(cue) => Self::Batch {
+                        ops: vec![
+                            add,
+                            Self::SetClipPlacementCue {
+                                track_id: *track_id,
+                                placement_id: *placement_id,
+                                old_cue: None,
+                                new_cue: Some(cue.clone()),
+                            },
+                        ],
+                        description: "restore removed placement and cue".to_owned(),
+                    },
+                    None => add,
+                }
+            }
             Self::SetClipPlacementDuration {
                 track_id,
                 placement_id,
@@ -4236,6 +4293,7 @@ impl Op {
                 previous_routing_node: false,
                 previous_routing_edges: Vec::new(),
                 previous_child_track_ids: Vec::new(),
+                previous_cues: BTreeMap::new(),
             },
             Self::RemoveTrack {
                 previous_track,
@@ -4243,6 +4301,7 @@ impl Op {
                 previous_routing_node,
                 previous_routing_edges,
                 previous_child_track_ids,
+                previous_cues,
                 ..
             } => {
                 let add = Self::AddTrack {
@@ -4252,6 +4311,7 @@ impl Op {
                 if !*previous_routing_node
                     && previous_routing_edges.is_empty()
                     && previous_child_track_ids.is_empty()
+                    && previous_cues.is_empty()
                 {
                     add
                 } else {
@@ -4272,6 +4332,14 @@ impl Op {
                             track_id: *child_id,
                             old_folder: previous_track.folder_id,
                             new_folder: Some(previous_track.id),
+                        }
+                    }));
+                    ops.extend(previous_cues.iter().map(|(placement_id, cue)| {
+                        Self::SetClipPlacementCue {
+                            track_id: previous_track.id,
+                            placement_id: *placement_id,
+                            old_cue: None,
+                            new_cue: Some(cue.clone()),
                         }
                     }));
                     Self::Batch {
@@ -5143,6 +5211,7 @@ impl Op {
                 old_placements,
                 new_placement,
                 new_clip,
+                ..
             } => {
                 {
                     let track = doc.track_mut(track_id)?;
@@ -5150,6 +5219,9 @@ impl Op {
                         track.clips.remove(&placement.id);
                     }
                     track.clips.insert(new_placement.id, *new_placement);
+                }
+                for placement in old_placements {
+                    doc.placement_cues.remove(&placement.id);
                 }
                 doc.clip_pool.insert(new_clip.id, new_clip.clone());
                 Ok(())
@@ -5160,6 +5232,7 @@ impl Op {
                 ..
             } => {
                 doc.track_mut(track_id)?.clips.remove(placement_id);
+                doc.placement_cues.remove(placement_id);
                 for scene in doc.scenes.values_mut() {
                     if scene.slots.get(track_id) == Some(placement_id) {
                         scene.slots.remove(track_id);
@@ -5318,7 +5391,16 @@ impl Op {
                 Ok(())
             }
             Self::AddTrack { track, index } => doc.insert_track_at(track.clone(), *index),
-            Self::RemoveTrack { track_id, .. } => doc.remove_track(track_id).map(|_removed| ()),
+            Self::RemoveTrack {
+                track_id,
+                previous_track,
+                ..
+            } => {
+                for placement_id in previous_track.clips.keys() {
+                    doc.placement_cues.remove(placement_id);
+                }
+                doc.remove_track(track_id).map(|_removed| ())
+            }
             Self::MoveTrack {
                 track_id,
                 new_index,

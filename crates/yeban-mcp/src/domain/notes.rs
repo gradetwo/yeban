@@ -9922,6 +9922,7 @@ fn compile_delete_range(
                     track_id: *track_id,
                     placement_id: placement.id,
                     previous_placement: placement,
+                    previous_cue: project.placement_cues.get(&placement.id).cloned(),
                 });
             } else if p_start < start_tick && p_end <= end_tick {
                 let new_duration = start_tick - p_start;
@@ -12669,6 +12670,7 @@ fn compile_inner_tracked(
                     previous_routing_edges,
                     // T-FIX-2017657：子轨改挂祖父级，清单随载荷供撤销还原。
                     previous_child_track_ids: project.child_track_ids(target),
+                    previous_cues: project.placement_cues_on_track(target),
                 }
             }
             NoteOp::InsertDevice {

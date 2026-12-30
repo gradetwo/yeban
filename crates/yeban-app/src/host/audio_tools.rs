@@ -266,6 +266,7 @@ pub fn plan_silence_clip_ops(
         track_id,
         placement_id,
         previous_placement: *placement,
+        previous_cue: project.placement_cues.get(&placement_id).cloned(),
     }];
     for region in regions {
         if region.end <= region.start {

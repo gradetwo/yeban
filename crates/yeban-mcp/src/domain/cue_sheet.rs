@@ -61,6 +61,9 @@ pub struct CueSheetArtifact {
     pub sha256: String,
     /// 可选落盘目标。
     pub land_path: Option<PathBuf>,
+    /// 导出警告明细（孤儿 cue 等）：`warningCount` 与本数组长度一致，
+    /// 每条带 code 与有界 id 披露，成因可区分（T-FIX-2020435）。
+    pub warnings: Vec<Value>,
 }
 
 impl CueSheetArtifact {
@@ -76,6 +79,13 @@ impl CueSheetArtifact {
             "content": self.content,
             "sha256": self.sha256,
             "readOnly": self.land_path.is_none(),
+            // gain 列实为音轨电平（track.volume_db），不是 cue/clip 增益：
+            // 列名已由 gainDb 改为 trackGainDb，来源与旧名在此明示，
+            // 不静默改义（T-FIX-2020435）。
+            "gainSource": "track.volume_db",
+            "gainColumnRenamedFrom": "gainDb",
+            "warningCount": self.warnings.len(),
+            "warnings": self.warnings,
         });
         if let Some(path) = &self.land_path {
             data["path"] = Value::from(path.display().to_string());
@@ -169,7 +179,7 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
 
     let mut out = String::new();
     if format == CueSheetFormat::Csv {
-        out.push_str("kind,section,sectionStartTick,sectionEndTick,cueNumber,cueName,notes,standby,track,clipName,startTick,startSeconds,fadeInTicks,fadeOutTicks,gainDb\n");
+        out.push_str("kind,section,sectionStartTick,sectionEndTick,cueNumber,cueName,notes,standby,track,clipName,startTick,startSeconds,fadeInTicks,fadeOutTicks,trackGainDb\n");
         for section in &sections {
             let fields = [
                 "section".to_owned(),
@@ -248,7 +258,7 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
                 row.cue_name.as_str()
             };
             out.push_str(&format!(
-                "  {}. #{} | {} | clip={} | track={} | placement={} | section={} | startTick={} start={:.3}s | fadeIn={} fadeOut={} | gain={:.1}dB | standby={}",
+                "  {}. #{} | {} | clip={} | track={} | placement={} | section={} | startTick={} start={:.3}s | fadeIn={} fadeOut={} | trackGain={:.1}dB | standby={}",
                 index + 1,
                 number,
                 text_escape(name),
@@ -270,6 +280,25 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         }
     }
 
+    // 孤儿 cue 不进 cue 行，但绝不静默排除：明细点名 code、计数与有界
+    // id 样本，与未合并提案警告可区分（T-FIX-2020435）。
+    let orphan_cues = project.orphan_placement_cue_ids();
+    let warnings = if orphan_cues.is_empty() {
+        Vec::new()
+    } else {
+        vec![json!({
+            "code": "orphanPlacementCue",
+            "count": orphan_cues.len(),
+            "placementIds": orphan_cues
+                .iter()
+                .take(8)
+                .map(EntityId::to_canonical_string)
+                .collect::<Vec<_>>(),
+            "placementIdsTruncated": orphan_cues.len() > 8,
+            "omittedPlacementIdCount": orphan_cues.len().saturating_sub(8),
+            "message": "placement_cues 含指向已删摆放的孤儿 cue，已排除在 cue 表外；重新打开工程会在装载时披露并清理，保存后落盘。",
+        })]
+    };
     let sha256 = AssetHash::of_bytes(out.as_bytes()).as_str().to_owned();
     CueSheetArtifact {
         sections: sections.len() as u64,
@@ -278,5 +307,6 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         format,
         sha256,
         land_path: None,
+        warnings,
     }
 }

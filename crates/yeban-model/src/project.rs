@@ -3633,6 +3633,41 @@ impl YebanProjectV1 {
             .collect()
     }
 
+    /// 一条音轨上全部摆放的 cue 身份（摆放 id ⇒ cue），供删除类 op 存进
+    /// 撤销载荷：删摆放/删轨/合并摆放时同事务清理 cue，撤销时凭此还原，
+    /// 绝不留下指向已删摆放的孤儿 cue（T-FIX-2020435）。
+    #[must_use]
+    pub fn placement_cues_on_track(&self, track_id: &EntityId) -> BTreeMap<EntityId, PlacementCue> {
+        let Some(track) = self.tracks.get(track_id) else {
+            return BTreeMap::new();
+        };
+        track
+            .clips
+            .keys()
+            .filter_map(|placement_id| {
+                self.placement_cues
+                    .get(placement_id)
+                    .map(|cue| (*placement_id, cue.clone()))
+            })
+            .collect()
+    }
+
+    /// 指向不存在摆放的孤儿 cue 身份（升序）：旧工程或绕过删除 op 的路径
+    /// 留下的死条目。装载时响亮披露并清理，导出时进 warnings 明细。
+    #[must_use]
+    pub fn orphan_placement_cue_ids(&self) -> Vec<EntityId> {
+        self.placement_cues
+            .keys()
+            .filter(|placement_id| {
+                !self
+                    .tracks
+                    .values()
+                    .any(|track| track.clips.contains_key(placement_id))
+            })
+            .copied()
+            .collect()
+    }
+
     /// 移除音轨并返回它（撤销需要 `previous_track` 与可选 `previous_index` 载荷）。
     ///
     /// T-FIX-2017657（审计 465 M-1）：被删轨若是文件夹父轨，其直接子轨改挂
