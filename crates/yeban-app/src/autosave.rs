@@ -587,11 +587,21 @@ pub fn discard_draft(project_path: &Path) -> Result<(), String> {
     }
 }
 
+/// 退出时是否应自动清理 `.autosave` / 恢复副本（ISS-MY5IYHTZ）：
+/// 恢复提示对话框仍开着，或已恢复草稿尚未经显式保存/放弃时，绝不删除草稿。
+#[must_use]
+pub const fn should_cleanup_on_exit(recovery_prompt_open: bool, has_recovered_draft: bool) -> bool {
+    !recovery_prompt_open && !has_recovered_draft
+}
+
 /// 正常退出清理（T-FIX-2017405）：先等在途草稿写完成，再删草稿与恢复副本各一次。
 /// 等待超时则不删除（删后在途写会重建草稿），把失败响亮返回给调用方合并成单条消息。
 pub fn cleanup_on_exit(project_path: &Path, wait: std::time::Duration) -> Vec<String> {
     if !crate::autosave_worker::wait_until_idle(wait) {
         return vec!["自动保存写盘仍在途，未删除草稿".to_owned()];
+    }
+    if current_recovered_draft().is_some() {
+        return Vec::new();
     }
     let mut errors = Vec::new();
     if let Err(message) = discard_draft(project_path) {
@@ -824,6 +834,15 @@ mod exit_cleanup_tests {
         assert!(!draft.exists(), "draft must be removed");
         assert!(!sidecar.exists(), "sidecar must be removed");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ISS-MY5IYHTZ: 恢复弹窗打开或存在已恢复草稿时，退出不得自动删除草稿。
+    #[test]
+    fn should_cleanup_on_exit_blocks_when_recovery_active() {
+        assert!(should_cleanup_on_exit(false, false));
+        assert!(!should_cleanup_on_exit(true, false));
+        assert!(!should_cleanup_on_exit(false, true));
+        assert!(!should_cleanup_on_exit(true, true));
     }
 
     /// T-FIX-2017405: 单条退出清理失败消息在八份词表各恰好一条且非空译。

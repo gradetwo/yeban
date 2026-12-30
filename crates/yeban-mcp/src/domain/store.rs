@@ -523,10 +523,7 @@ pub fn load_project_with_limits(
     limits: &ContainerLimits,
 ) -> Result<LoadedProject, Fault> {
     if !path.is_file() {
-        return Err(Fault::domain(
-            ErrorCode::FileNotFound,
-            format!("工程文件不存在或不是普通文件: {}", path.display()),
-        ));
+        return Err(missing_project_fault(path));
     }
     let max_file = max_container_file_bytes(limits);
     let declared = fs::metadata(path)
@@ -539,7 +536,7 @@ pub fn load_project_with_limits(
     // 一份 Vec 后与资产拷贝双份驻留（92MB 工程峰值约减半）。
     let mut file = fs::File::open(path)
         .map_err(|error| from_io(&format!("读取 {}", path.display()), &error))?;
-    load_container(path, &mut file, declared, limits)
+    load_container(path, &mut file, declared, limits).map_err(|e| attach_backups_if_any(path, e))
 }
 
 /// 旧工程迁移加载模式（REQ-01）。
@@ -567,6 +564,46 @@ pub enum LoadMigrationOutcome {
     DryRunPlan(yeban_model::AuxChainMigrationPlan),
 }
 
+fn missing_project_fault(path: &Path) -> Fault {
+    let fault = Fault::domain(
+        ErrorCode::FileNotFound,
+        format!("工程文件不存在或不是普通文件: {}", path.display()),
+    );
+    attach_backups_if_any(path, fault)
+}
+
+fn attach_backups_if_any(path: &Path, mut fault: Fault) -> Fault {
+    let backups = yeban_model::container::backup::list_project_backups(path, 5);
+    if backups.is_empty() {
+        return fault;
+    }
+    let list: Vec<serde_json::Value> = backups
+        .iter()
+        .map(|entry| {
+            let bytes = fs::metadata(entry).map(|m| m.len()).unwrap_or(0);
+            serde_json::json!({
+                "path": entry.display().to_string(),
+                "bytes": bytes,
+            })
+        })
+        .collect();
+    if let Fault::Domain { data, .. } = &mut fault {
+        match data {
+            Some(serde_json::Value::Object(map)) => {
+                map.insert(
+                    "availableBackups".to_owned(),
+                    serde_json::Value::Array(list),
+                );
+            }
+            None => {
+                *data = Some(serde_json::json!({ "availableBackups": list }));
+            }
+            _ => {}
+        }
+    }
+    fault
+}
+
 /// 带旧工程迁移支持的加载入口（REQ-01）。
 pub fn load_project_with_migration(
     path: &Path,
@@ -574,10 +611,7 @@ pub fn load_project_with_migration(
     mode: LoadMigrationMode,
 ) -> Result<LoadMigrationOutcome, Fault> {
     if !path.is_file() {
-        return Err(Fault::domain(
-            ErrorCode::FileNotFound,
-            format!("工程文件不存在或不是普通文件: {}", path.display()),
-        ));
+        return Err(missing_project_fault(path));
     }
     let max_file = max_container_file_bytes(limits);
     let declared = fs::metadata(path)
@@ -589,6 +623,7 @@ pub fn load_project_with_migration(
     let mut file = fs::File::open(path)
         .map_err(|error| from_io(&format!("读取 {}", path.display()), &error))?;
     load_container_with_migration(path, &mut file, declared, limits, mode)
+        .map_err(|e| attach_backups_if_any(path, e))
 }
 
 /// 容器形态的加载 —— **唯一**的加载路径（`ARCH-SEC-003`）。

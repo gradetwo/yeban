@@ -3107,6 +3107,12 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
     }
     crate::autosave::clear_recovered_draft_tracking();
     crate::autosave::set_current_target(Some(path.to_path_buf()));
+    if let Err(lock_err) = crate::project_lock::acquire_session_lock(path) {
+        eprintln!(
+            "warning: failed to hold session lock for {}: {lock_err}",
+            path.display()
+        );
+    }
     clear_autosave_pause_status(ui);
     spawn_recovery_scan(ui, path, true);
 }

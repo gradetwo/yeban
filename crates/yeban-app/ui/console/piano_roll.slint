@@ -794,12 +794,20 @@ export component PianoRoll inherits Rectangle {
         }
 
         for note_ulid[note_index] in root.note-ulids : Rectangle {
-            x: Tokens.space-5 + root.note-positions[note_index]
+            property <length> raw-x: Tokens.space-5 + root.note-positions[note_index]
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dx * 1px : 0px);
-            y: root.note-ys[note_index] * Math.max(1.0, Math.min(2.0, root.v-zoom))
+            property <length> raw-y: root.note-ys[note_index] * Math.max(1.0, Math.min(2.0, root.v-zoom))
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dy * Math.max(1.0, Math.min(2.0, root.v-zoom)) * 1px : 0px);
-            width: root.note-widths[note_index];
-            height: 10px * Math.max(1.0, Math.min(2.0, root.v-zoom));
+            property <length> raw-w: Math.max(1px, root.note-widths[note_index]);
+            property <length> raw-h: 10px * Math.max(1.0, Math.min(2.0, root.v-zoom));
+            property <length> vis-x: Math.max(raw-x, 0px);
+            property <length> vis-r: Math.min(raw-x + raw-w, parent.width);
+            property <bool> in-view: self.vis-r > self.vis-x && self.raw-y + self.raw-h >= 0px && self.raw-y <= parent.height;
+            visible: self.in-view;
+            x: self.in-view ? self.vis-x : 0px;
+            y: self.in-view ? self.raw-y : 0px;
+            width: self.in-view ? Math.max(1px, self.vis-r - self.vis-x) : 0px;
+            height: self.in-view ? self.raw-h : 0px;
             background: root.velocities[note_index] < 0.35 ? Tokens.note-vel-low
                 : (root.velocities[note_index] < 0.7 ? Tokens.note-vel-mid : Tokens.note-vel-high);
             border-radius: Tokens.radius-sm;
@@ -908,9 +916,12 @@ export component PianoRoll inherits Rectangle {
                 note_ulid == root.note-drag-ulid
                     ? root.note-drag-preview-velocity
                     : root.velocities[velocity_index];
-            x: 56px + Tokens.space-5 + root.note-positions[velocity_index] + 30px;
+            property <length> raw-x: 56px + Tokens.space-5 + root.note-positions[velocity_index] + 30px;
+            property <bool> in-view: self.raw-x >= -8px && self.raw-x <= parent.width + 8px;
+            visible: self.in-view;
+            x: self.in-view ? self.raw-x : 0px;
             y: parent.height - 4px - 28px * velocity_reading;
-            width: 6px;
+            width: self.in-view ? 6px : 0px;
             height: 28px * velocity_reading;
             background: Tokens.gold-deep;
             border-width: root.note-selected[velocity_index] ? 2px : 0px;

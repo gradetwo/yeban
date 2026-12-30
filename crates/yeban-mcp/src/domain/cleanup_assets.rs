@@ -51,8 +51,15 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if domain.active.is_none() {
         return Err(no_active_project());
     }
+    let confirm = arg_bool(call, "confirm", false);
+    let dry_run = arg_bool(call, "dryRun", false);
+    if confirm && dry_run {
+        return Err(Fault::invalid_param_msg(
+            "`confirm: true` and `dryRun: true` conflict; pass only one",
+        ));
+    }
     Ok(Plan::CleanupUnusedAssets {
-        confirm: arg_bool(call, "confirm", false),
+        confirm,
         items: readout(domain),
     })
 }
@@ -118,6 +125,7 @@ pub fn apply(
         for item in items {
             match Arc::make_mut(&mut active.assets).remove(&item.hash) {
                 Some(bytes) => {
+                    active.assets_dirty = true;
                     active.verified_asset_hashes.remove(&item.hash);
                     active.retired_hashes.insert(item.hash.clone());
                     active.retired_assets.insert(item.hash.clone(), bytes);
@@ -163,6 +171,7 @@ pub fn reconcile_retired(domain: &mut Domain) {
         .collect();
     for hash in restore {
         if let Some(bytes) = active.retired_assets.remove(&hash) {
+            active.assets_dirty = true;
             active.verified_asset_hashes.insert(hash.clone());
             Arc::make_mut(&mut active.assets).insert(hash, bytes);
         }
@@ -181,6 +190,7 @@ pub fn reconcile_retired(domain: &mut Domain) {
         .collect();
     for hash in re_retire {
         if let Some(bytes) = Arc::make_mut(&mut active.assets).remove(&hash) {
+            active.assets_dirty = true;
             active.verified_asset_hashes.remove(&hash);
             active.retired_assets.insert(hash, bytes);
         }
@@ -196,6 +206,7 @@ pub fn retire_removed_assets(domain: &mut Domain, ops: &[Op]) {
         if let Op::RemoveAsset { asset_hash, .. } = op
             && let Some(bytes) = Arc::make_mut(&mut active.assets).remove(asset_hash)
         {
+            active.assets_dirty = true;
             active.verified_asset_hashes.remove(asset_hash);
             active.retired_hashes.insert(asset_hash.clone());
             active.retired_assets.insert(asset_hash.clone(), bytes);
@@ -358,6 +369,81 @@ mod tests {
         assert_eq!(saved, vec![used.clone()]);
         assert!(archive.project.assets.contains_key(&used));
         assert!(!archive.project.assets.contains_key(&unused));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
+    }
+
+    #[test]
+    fn confirm_and_dry_run_conflict_is_rejected() {
+        let mut domain = Domain::new();
+        let path = std::env::temp_dir().join(format!(
+            "yeban-cleanup-conflict-{}.yeban",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
+        execute(
+            &mut domain,
+            &call(
+                "yeban_open_project",
+                serde_json::json!({"path": path, "create": true, "title": "conflict"}),
+            ),
+        )
+        .expect("create");
+        let resp = execute(
+            &mut domain,
+            &call(
+                "yeban_cleanup_unused_assets",
+                serde_json::json!({"confirm": true, "dryRun": true}),
+            ),
+        )
+        .expect("domain error envelope");
+        assert_eq!(resp["status"], "error", "{resp}");
+        assert_eq!(resp["error"]["code"], "INVALID_PARAMETER_RANGE", "{resp}");
+        assert!(
+            resp["error"]["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("conflict")),
+            "{resp}"
+        );
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
+    }
+
+    #[test]
+    fn put_asset_marks_assets_dirty_and_forces_save_write() {
+        let mut domain = Domain::new();
+        let path = std::env::temp_dir().join(format!(
+            "yeban-cleanup-assets-dirty-{}.yeban",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
+        execute(
+            &mut domain,
+            &call(
+                "yeban_open_project",
+                serde_json::json!({"path": path, "create": true, "title": "dirty"}),
+            ),
+        )
+        .expect("create");
+        let extra = domain.put_asset(b"new-audio-bytes".to_vec()).expect("put");
+        assert!(domain.is_dirty(), "put_asset must mark session dirty");
+        assert!(domain.unsaved_document_edits());
+        let saved = execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({})),
+        )
+        .expect("save");
+        assert_eq!(saved["data"]["skipped"], false, "{saved}");
+        assert!(!domain.is_dirty(), "save must clear assets_dirty");
+        let bytes = std::fs::read(&path).expect("read saved");
+        let archive = yeban_model::container::read_project_container(
+            &bytes,
+            &yeban_model::container::ContainerLimits::default(),
+        )
+        .expect("read container");
+        assert!(archive.assets.iter().any(|(h, _)| h == &extra));
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
     }

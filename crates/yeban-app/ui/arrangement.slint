@@ -1900,20 +1900,18 @@ export component ArrangementViewport inherits Rectangle {
 
                     arr_lane_bg := Rectangle {
                         x: Theme.track-headers-on-right ? 0px : root.headers-width;
-                        y: 0px;
-                        width: parent.width - root.headers-width;
-                        height: parent.height;
+                        y: Math.max(0px, -arr_tracks_flickable.content-y);
+                        width: Math.max(0px, parent.width - root.headers-width);
+                        height: Math.max(0px, arr_tracks_flickable.height);
                         background: transparent;
                         clip: true;
 
-                        // Only the on-screen slice of full-height grid lines is drawn.
-                        // See the content-sized layer comment above: oversize opaque
-                        // rectangles overflow the software renderer's i16 geometry.
-                        property <length> grid-visible-y: Math.max(0px, -arr_tracks_flickable.content-y);
-                        property <length> grid-visible-height: Math.max(
-                            0px,
-                            Math.min(parent.height - self.grid-visible-y, arr_tracks_flickable.height)
-                        );
+                        // Keep arr_lane_bg viewport-sized and draw children in viewport-local
+                        // coordinates so 600+ tracks / 200% DPI never exceed i-slint-renderer-software's
+                        // i16 physical pixel geometry (euclid size.rs:335 / point.rs:597).
+                        property <length> view-top: self.y;
+                        property <length> grid-visible-y: 0px;
+                        property <length> grid-visible-height: self.height;
 
                         property <length> lane-bottom: root.track-heights.length > 0
                             ? root.track-ys[root.track-heights.length - 1] + root.track-heights[root.track-heights.length - 1]
@@ -1921,19 +1919,23 @@ export component ArrangementViewport inherits Rectangle {
                         property <length> ghost-pitch: root.track-heights.length > 0
                             ? max(24px, root.track-heights[root.track-heights.length - 1])
                             : 32px;
-                        property <int> ghost-rows: Math.max(0, Math.floor((parent.height - self.lane-bottom) / self.ghost-pitch));
+                        property <int> ghost-rows: Math.min(128, Math.max(0, Math.floor((arr_lane_bg.view-top + arr_lane_bg.height - self.lane-bottom) / self.ghost-pitch)));
 
                         for _row[idx] in root.tracks : Rectangle {
+                            property <length> local-y: root.track-ys[idx] + root.track-heights[idx] - 1px - arr_lane_bg.view-top;
+                            visible: self.local-y >= -4px && self.local-y <= arr_lane_bg.height + 4px;
                             x: 0px;
-                            y: root.track-ys[idx] + root.track-heights[idx] - 1px;
+                            y: self.visible ? self.local-y : 0px;
                             width: parent.width;
                             height: 1px;
                             background: Tokens.grid-row;
                         }
 
                         for _ghost in arr_lane_bg.ghost-rows : Rectangle {
+                            property <length> local-y: arr_lane_bg.lane-bottom + _ghost * arr_lane_bg.ghost-pitch + arr_lane_bg.ghost-pitch - 1px - arr_lane_bg.view-top;
+                            visible: self.local-y >= -4px && self.local-y <= arr_lane_bg.height + 4px;
                             x: 0px;
-                            y: arr_lane_bg.lane-bottom + _ghost * arr_lane_bg.ghost-pitch + arr_lane_bg.ghost-pitch - 1px;
+                            y: self.visible ? self.local-y : 0px;
                             width: parent.width;
                             height: 1px;
                             background: Tokens.grid-row;
@@ -1975,19 +1977,22 @@ export component ArrangementViewport inherits Rectangle {
                         }
 
                         if root.selected-track-id > 0 && root.selected-track-id - 1 < root.track-ys.length && root.selected-track-id - 1 < root.track-heights.length : Rectangle {
+                            property <length> local-y: root.track-ys[root.selected-track-id - 1] - arr_lane_bg.view-top;
+                            property <length> row-h: root.track-heights[root.selected-track-id - 1];
+                            visible: self.local-y + self.row-h >= -4px && self.local-y <= arr_lane_bg.height + 4px;
                             x: 0px;
-                            y: root.track-ys[root.selected-track-id - 1];
+                            y: self.visible ? self.local-y : 0px;
                             width: parent.width;
-                            height: root.track-heights[root.selected-track-id - 1];
+                            height: self.visible ? self.row-h : 0px;
                             background: Tokens.accent.with-alpha(0.06);
                         }
                     }
                 }
                 TouchArea {
                     x: 0px;
-                    y: 0px;
+                    y: Math.max(0px, -arr_tracks_flickable.content-y);
                     width: parent.width;
-                    height: arr_tracks_flickable.content-height;
+                    height: Math.max(0px, arr_tracks_flickable.height);
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down
                             && root.rename-track-index >= 0 {
@@ -2085,10 +2090,12 @@ export component ArrangementViewport inherits Rectangle {
                 }
 
                 for trk[idx] in root.tracks : Rectangle {
-                    y: root.track-ys[idx];
-                    height: root.track-heights[idx];
+                    property <bool> in-viewport: (root.track-ys[idx] + root.track-heights[idx]) >= (root.scroll-y - 200px)
+                        && root.track-ys[idx] <= (root.scroll-y + arr_tracks_flickable.height + 200px);
+                    y: self.in-viewport ? root.track-ys[idx] : root.scroll-y;
+                    height: self.in-viewport ? root.track-heights[idx] : 0px;
                     width: parent.width;
-                    visible: trk.visible;
+                    visible: trk.visible && self.in-viewport;
                     background: transparent;
                     border-width: 0px;
                     HorizontalLayout {
@@ -2947,8 +2954,9 @@ export component ArrangementViewport inherits Rectangle {
                                     accessible-action-default => { root.clip-select(blk.clip_ulid); }
 
                                     VerticalLayout {
-                                        x: blk-raw-x - blk-vis-x;
-                                        width: blk-draw-width;
+                                        property <bool> spans-viewport: blk-draw-width > root.width + 200px;
+                                        x: self.spans-viewport ? 0px : (blk-raw-x - blk-vis-x);
+                                        width: self.spans-viewport ? Math.max(2px, blk-vis-r - blk-vis-x) : blk-draw-width;
                                         padding: 4px;
                                         spacing: 2px;
                                         alignment: space-between;
@@ -4163,9 +4171,11 @@ export component ArrangementViewport inherits Rectangle {
                 }
 
                 Rectangle {
-                    y: root.sheet-height + 42px;
+                    property <bool> footer-visible: (root.sheet-height + 42px) <= (root.scroll-y + arr_tracks_flickable.height + 200px);
+                    visible: self.footer-visible;
+                    y: self.footer-visible ? (root.sheet-height + 42px) : root.scroll-y;
                     vertical-stretch: 0;
-                    height: 38px;
+                    height: self.footer-visible ? 38px : 0px;
                     background: transparent;
 
                     HorizontalLayout {

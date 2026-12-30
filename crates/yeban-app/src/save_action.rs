@@ -7,7 +7,9 @@ use yeban_model::project::YebanProjectV1;
 
 #[cfg(feature = "in-process-mcp")]
 use crate::save::save_cancelled;
-use crate::save::{SAVE_CANCELLED_ACTION, SaveError, save_archive_parts_file_cancellable};
+use crate::save::{
+    SAVE_CANCELLED_ACTION, SaveError, save_archive_parts_file_cancellable_with_lock,
+};
 #[cfg(feature = "in-process-mcp")]
 use crate::save::{SAVE_DONE_PERCENT, SAVE_PACK_START_PERCENT, report_save_progress};
 
@@ -343,16 +345,19 @@ fn dispatch_save_impl(
         };
     }
     let outcome = request.with_project_borrowed(|project| {
-        save_archive_parts_file_cancellable(
-            project,
-            &request.history_dag,
-            &request.assets,
-            request.proposals.as_deref(),
-            &request.embedded_presets,
-            target,
-            progress,
-            cancel,
-        )
+        crate::project_lock::with_session_lock_for(target, |held_lock| {
+            save_archive_parts_file_cancellable_with_lock(
+                project,
+                &request.history_dag,
+                &request.assets,
+                request.proposals.as_deref(),
+                &request.embedded_presets,
+                target,
+                held_lock,
+                progress,
+                cancel,
+            )
+        })
     });
     match outcome {
         Ok(report) => SaveOutcome::Saved {

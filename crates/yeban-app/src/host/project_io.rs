@@ -470,6 +470,12 @@ pub fn wire_save_with_engine(
                         let _ = crate::recovery::discard(&previous_target);
                     }
                     crate::autosave::set_current_target(Some(path.clone()));
+                    if let Err(lock_err) = crate::project_lock::acquire_session_lock(path) {
+                        eprintln!(
+                            "warning: failed to hold session lock after save {}: {lock_err}",
+                            path.display()
+                        );
+                    }
                     if let Some(snapshot) = saved_snapshot {
                         remember_saved_project(snapshot);
                     }
@@ -1141,6 +1147,18 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
                 ui.set_save_status(format!("已打开：{}", path.display()).into());
                 ui.set_save_succeeded(true);
                 crate::autosave::set_current_target(Some(path.to_path_buf()));
+                if let Err(lock_err) = crate::project_lock::acquire_session_lock(path) {
+                    let msg = match lock_err {
+                        crate::project_lock::lock::LockError::WouldBlock { snapshot } => {
+                            format!(
+                                "警告：工程已被其他进程占用（{}），保存前请先确认避免覆盖",
+                                snapshot.holder_text()
+                            )
+                        }
+                        other => format!("警告：未能取得工程文件会话锁（{other}）"),
+                    };
+                    report_notice(ui, &msg, true);
+                }
             }
             // T-FIX-2019868：打开路径同样走唯一规则（显式标记刚作废 ⇒
             // 正式落点取 stem；草稿回落当前标题、等投影写工程标题）。
@@ -1151,6 +1169,7 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
         None => {
             super::tracks_mixer::cancel_pending_recovery_scan(ui);
             crate::autosave::set_current_target(None);
+            crate::project_lock::release_session_lock();
             ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
             ui.set_save_succeeded(false);
         }
@@ -3545,6 +3564,27 @@ pub(super) fn begin_open_project_path(
     begin_open_project_path_at(ui, open_state, save_first, path, std::time::Instant::now());
 }
 
+fn same_project_as_active(path: &std::path::Path) -> bool {
+    if crate::autosave::current_recovered_draft().is_some() {
+        return false;
+    }
+    let Some(active) = crate::autosave::current_target() else {
+        return false;
+    };
+    if active == path {
+        return true;
+    }
+    match (std::fs::canonicalize(&active), std::fs::canonicalize(path)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+fn focus_active_project_notice(ui: &MainWindow) {
+    let _ = ui.window().show();
+    report_notice(ui, &crate::tr!("该工程已在当前窗口打开"), false);
+}
+
 fn begin_open_project_path_at(
     ui: &MainWindow,
     open_state: &OpenProjectLoadState,
@@ -3552,6 +3592,10 @@ fn begin_open_project_path_at(
     path: std::path::PathBuf,
     started: std::time::Instant,
 ) {
+    if !save_first && same_project_as_active(&path) {
+        focus_active_project_notice(ui);
+        return;
+    }
     if open_state.is_in_flight() {
         let receipt = module_receipt(
             "open-project",
@@ -7737,6 +7781,10 @@ fn drop_open_runtime() -> Option<std::rc::Rc<dyn OpenProjectRuntime>> {
 /// 拖入工程的**唯一**打开入口：Slint 拖入落点与 macOS 原生桥接共用它，
 /// 成功/失败回执只在这里定义一次。返回是否成功（macOS 原生回调据此答 AppKit）。
 pub fn open_dropped_project(ui: &MainWindow, path: &std::path::Path) -> bool {
+    if same_project_as_active(path) {
+        focus_active_project_notice(ui);
+        return true;
+    }
     let Some(runtime) = drop_open_runtime() else {
         report_notice(
             ui,

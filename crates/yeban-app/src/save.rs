@@ -494,6 +494,32 @@ pub(crate) fn save_archive_parts_file_cancellable<B: AssetBytes>(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn save_archive_parts_file_cancellable_with_lock<B: AssetBytes>(
+    project: &YebanProjectV1,
+    history_dag: &[u8],
+    assets: &[(AssetHash, B)],
+    proposals: Option<&[u8]>,
+    embedded_presets: &[(String, Vec<u8>)],
+    path: impl AsRef<Path>,
+    held_lock: Option<&project_lock::lock::LockGuard>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<SaveReport, SaveError> {
+    save_archive_parts_file_with(
+        project,
+        history_dag,
+        assets,
+        proposals,
+        embedded_presets,
+        path.as_ref(),
+        true,
+        held_lock,
+        progress,
+        cancel,
+    )
+}
+
 pub(crate) fn save_new_archive_parts_file<B: AssetBytes>(
     project: &YebanProjectV1,
     history_dag: &[u8],
@@ -532,8 +558,17 @@ fn save_archive_file_with(
     overwrite: bool,
     held_lock: Option<&project_lock::lock::LockGuard>,
 ) -> Result<SaveReport, SaveError> {
+    let same_target = if let Some(guard) = held_lock {
+        guard.project_path() == path
+            || matches!(
+                (std::fs::canonicalize(guard.project_path()), std::fs::canonicalize(path)),
+                (Ok(l), Ok(r)) if l == r
+            )
+    } else {
+        true
+    };
     if let Some(guard) = held_lock
-        && (guard.project_path() != path || !guard.mode().is_exclusive())
+        && (!same_target || !guard.mode().is_exclusive())
     {
         return Err(SaveError::io(
             path.to_path_buf(),

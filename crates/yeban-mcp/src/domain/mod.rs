@@ -133,6 +133,9 @@ struct Active {
     retired_hashes: std::collections::BTreeSet<AssetHash>,
     /// 本会话已通过 SHA-256 校验的不可变资产哈希集合（增量保存免重复哈希）。
     verified_asset_hashes: std::collections::BTreeSet<AssetHash>,
+    /// 会话 CAS 资产池相对最近一次落盘是否发生新增/删除（原地修复缺失媒体时即使
+    /// `project.json` 摘要不变，也必须让 `save_project` 真写盘而不是 skipped）。
+    assets_dirty: bool,
     /// 最近一次落盘写出的容器字节数（未变更快速跳过保存时直接回显）。
     last_saved_bytes: Option<usize>,
     /// 打开或最近一次成功落盘时的磁盘指纹 `(len, modified_at)`，用于检测外部并发改写/删除。
@@ -818,8 +821,10 @@ impl Domain {
     #[must_use]
     pub fn unsaved_document_edits(&self) -> bool {
         let active = some_or_return!(self.active.as_ref(), false);
-        self.project_digest()
-            .is_none_or(|digest| digest != active.saved_digest)
+        active.assets_dirty
+            || self
+                .project_digest()
+                .is_none_or(|digest| digest != active.saved_digest)
     }
 
     /// 当前未合并提案集的**容器提案段**字节（T-FIX-43；序列化口径的唯一
@@ -889,6 +894,9 @@ impl Domain {
     pub fn put_asset(&mut self, bytes: Vec<u8>) -> Result<AssetHash, Fault> {
         let hash = AssetHash::of_bytes(&bytes);
         let active = self.active.as_mut().ok_or_else(no_active_project)?;
+        if !active.assets.contains_key(&hash) {
+            active.assets_dirty = true;
+        }
         Arc::make_mut(&mut active.assets).insert(hash.clone(), bytes);
         Ok(hash)
     }
@@ -925,7 +933,7 @@ impl Domain {
     #[must_use]
     pub fn is_dirty(&self) -> bool {
         let active = some_or_return!(self.active.as_ref(), false);
-        if self.proposals_segment_digest() != active.saved_proposals_digest {
+        if active.assets_dirty || self.proposals_segment_digest() != active.saved_proposals_digest {
             return true;
         }
         self.project_digest()
@@ -1085,6 +1093,7 @@ impl Domain {
             saved_proposals_digest: self.proposals_segment_digest(),
             saved_open_proposal_ids: self.open_proposal_id_set(),
             verified_asset_hashes: seed.assets.keys().cloned().collect(),
+            assets_dirty: false,
             last_saved_bytes,
             disk_fingerprint: saved_fingerprint,
             assets: Arc::new(seed.assets),
@@ -4056,7 +4065,8 @@ fn save_material(
         .added
         .keys()
         .any(|h| !active.assets.contains_key(h));
-    let changed = digest != active.saved_digest
+    let changed = active.assets_dirty
+        || digest != active.saved_digest
         || proposals_digest != active.saved_proposals_digest
         || has_new_embedded
         || !collected.pruned.is_empty();
@@ -10517,6 +10527,7 @@ pub fn host_save_project(
         active.saved_digest.clone_from(&digest);
         active.saved_proposals_digest.clone_from(&proposals_digest);
         active.saved_open_proposal_ids = saved_open_proposal_ids;
+        active.assets_dirty = false;
         active.project.embedded_samples = embedded.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());
@@ -12446,6 +12457,7 @@ fn apply_save(
             .saved_proposals_digest
             .clone_from(&embeds.proposals_digest);
         active.saved_open_proposal_ids = saved_open_proposal_ids;
+        active.assets_dirty = false;
         active.project.embedded_samples = embeds.samples.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());

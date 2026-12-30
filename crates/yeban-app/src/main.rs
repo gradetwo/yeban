@@ -1491,7 +1491,12 @@ fn run_gui(
             yeban_app::settings::flush_settings_saves();
             host::save_window_layout(&ui);
             // T-FIX-2017405: 等在途写完成后再清理，失败合并为单条词表消息。
-            if let Some(path) = yeban_app::autosave::current_target() {
+            // ISS-MY5IYHTZ: 恢复草稿尚未保存/显式放弃时，退出绝不删 `.autosave`。
+            if yeban_app::autosave::should_cleanup_on_exit(
+                ui.get_recovery_prompt_open(),
+                yeban_app::autosave::current_recovered_draft().is_some(),
+            ) && let Some(path) = yeban_app::autosave::current_target()
+            {
                 let errors =
                     yeban_app::autosave::cleanup_on_exit(&path, std::time::Duration::from_secs(30));
                 if !errors.is_empty() {
@@ -1501,6 +1506,7 @@ fn run_gui(
                     )]);
                 }
             }
+            yeban_app::project_lock::release_session_lock();
             Ok(Vec::new())
         }
         Err(error) => Err(cli::CliError::Ui {

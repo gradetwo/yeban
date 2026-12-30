@@ -792,6 +792,19 @@ const OPEN_DRAFT_AVAILABLE_IN: [&str; 9] = [
     "Daneben liegt ein vollständiger Autosave-Entwurf: {1}. Er steht im Wiederherstellungsfeld und kann dort wiederhergestellt werden.",
 ];
 
+/// 打开失败 · 同目录有轮换 `.bak` 备份时点名（`{1}` = 最新备份路径；Wave D）。
+const OPEN_BACKUP_AVAILABLE_IN: [&str; 9] = [
+    "同目录发现可用备份 {1}（共 {2} 份）；可通过「文件 → 从备份恢复」检查并恢复，不会静默覆盖原文件。",
+    "Found backup {1} ({2} total) beside this project. You can inspect and restore it via File -> Restore from Backup; the original file is never overwritten silently.",
+    "Sauvegarde {1} trouvée ({2} au total) à côté de ce projet. Vous pouvez l’inspecter et la restaurer via Fichier -> Restaurer depuis une sauvegarde ; le fichier d’origine n’est jamais écrasé silencieusement.",
+    "Se encontró la copia de seguridad {1} ({2} en total) junto a este proyecto. Puede revisarla y restaurarla desde Archivo -> Restaurar desde copia de seguridad; el archivo original nunca se sobrescribe en silencio.",
+    "Backup {1} encontrado ({2} no total) ao lado deste projeto. Você pode inspecioná-lo e restaurá-lo em Arquivo -> Restaurar backup; o arquivo original nunca é sobrescrito silenciosamente.",
+    "同じフォルダにバックアップ {1}（全 {2} 件）が見つかりました。「ファイル → バックアップから復元」から確認・復元できます（元ファイルを無断で上書きしません）。",
+    "같은 폴더에서 백업 {1}(총 {2}개)을(를) 찾았습니다. 「파일 → 백업에서 복원」에서 확인 및 복원할 수 있으며 원본 파일은 조용히 덮어쓰지 않습니다.",
+    "Рядом найдена резервная копия {1} (всего {2}). Её можно проверить и восстановить через «Файл → Восстановить из резервной копии»; исходный файл не перезаписывается молча.",
+    "Neben diesem Projekt wurde die Sicherung {1} ({2} insgesamt) gefunden. Sie können sie über Datei -> Aus Sicherung wiederherstellen prüfen und laden; die Originaldatei wird nie still überschrieben.",
+];
+
 /// 打开失败 · 旧 Aux 路由边需迁移（T-FIX-2020126 F4）：GUI/TUI/CLI 无迁移
 /// 入口，响亮指向 MCP `yeban_open_project` 的迁移参数，不装损坏。
 const OPEN_AUX_MIGRATION_IN: [&str; 9] = [
@@ -872,7 +885,8 @@ pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -
     // T-FIX-2020117 F1：容器损坏且同目录有完好草稿时点名草稿——救援
     // 副本就在旁边，不许只说「换一份备份」指向不存在的东西。恢复面板
     // 由宿主在打开失败时触发扫描列出（见 host 侧 open-failure 扫描）。
-    let detail = if matches!(error, OpenError::Container(_))
+    let detail = if (matches!(error, OpenError::Container(_))
+        || matches!(error, OpenError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound))
         && error.version_too_new().is_none()
         && !matches!(
             error,
@@ -882,16 +896,21 @@ pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -
                     | ContainerError::ArchiveTooLarge { .. }
             )
         ) {
-        match crate::autosave::recoverable_draft_for(path) {
-            Some(draft) => format!(
-                "{detail}{}",
-                fill(
-                    OPEN_DRAFT_AVAILABLE_IN[index],
-                    &[&draft.display().to_string()]
-                )
-            ),
-            None => detail,
+        let mut with_hints = detail;
+        if let Some(draft) = crate::autosave::recoverable_draft_for(path) {
+            with_hints.push_str(&fill(
+                OPEN_DRAFT_AVAILABLE_IN[index],
+                &[&draft.display().to_string()],
+            ));
         }
+        let backups = yeban_model::container::backup::list_project_backups(path, 5);
+        if let Some(latest) = backups.first() {
+            with_hints.push_str(&fill(
+                OPEN_BACKUP_AVAILABLE_IN[index],
+                &[&latest.display().to_string(), &backups.len().to_string()],
+            ));
+        }
+        with_hints
     } else {
         detail
     };

@@ -8610,17 +8610,27 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
             // 窗口已不存在时无可保留，按 clean 真退出处理。
             let action = match w.upgrade() {
                 Some(ui) => {
-                    let recording_finished = finish_recording_before_exit(&ui);
-                    let dirty = if recording_finished {
-                        crate::dirty_guard::set_current_fingerprint(p.fingerprint());
-                        crate::dirty_guard::current_is_dirty(p.display().head)
+                    if ui.get_recovery_prompt_open() {
+                        crate::toast::notify(
+                            &ui,
+                            crate::tr!("请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"),
+                            true,
+                        );
+                        ui.set_show_floating_toast(true);
+                        CloseRequestAction::KeepShown
                     } else {
-                        false
-                    };
-                    if dirty {
-                        ui.set_quit_confirm_open(true);
+                        let recording_finished = finish_recording_before_exit(&ui);
+                        let dirty = if recording_finished {
+                            crate::dirty_guard::set_current_fingerprint(p.fingerprint());
+                            crate::dirty_guard::current_is_dirty(p.display().head)
+                        } else {
+                            false
+                        };
+                        if dirty {
+                            ui.set_quit_confirm_open(true);
+                        }
+                        close_request_action(recording_finished, dirty)
                     }
-                    close_request_action(recording_finished, dirty)
                 }
                 None => CloseRequestAction::QuitAndHide,
             };

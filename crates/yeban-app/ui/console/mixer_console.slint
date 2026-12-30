@@ -110,7 +110,7 @@ export component MixerConsole inherits Rectangle {
     accessible-id: "mixer-console";
     accessible-label: @tr("混音控制台");
 
-    Flickable {
+    mixer_flick := Flickable {
         x: 0;
         y: 0;
         width: parent.width - 112px;
@@ -125,10 +125,25 @@ export component MixerConsole inherits Rectangle {
         mouse-drag-pan-enabled: false;
         interactive: self.content-width > self.width;
 
+        // Keep every child inside a viewport-sized container using viewport-local
+        // x coordinates so 600+ tracks / 200% DPI never exceed software renderer
+        // i16 geometry (euclid size.rs / point.rs overflow).
+        mixer_viewport := Rectangle {
+            property <length> view-left: self.x;
+            x: Math.max(0px, -mixer_flick.content-x);
+            y: 0px;
+            width: Math.max(0px, mixer_flick.width);
+            height: parent.height;
+            background: transparent;
+            clip: true;
+
         Rectangle {
-            x: Tokens.space-4 + 104px * root.track-names.length;
+            property <length> local-x: Tokens.space-4 + 104px * root.track-names.length - mixer_viewport.view-left;
+            property <bool> in-view: self.local-x + 216px >= -64px && self.local-x <= mixer_viewport.width + 64px;
+            visible: self.in-view;
+            x: self.in-view ? self.local-x : 0px;
             y: Tokens.space-4;
-            width: 216px;
+            width: self.in-view ? 216px : 0px;
             height: 76px;
             background: Tokens.bg-panel;
             border-radius: Tokens.radius-md;
@@ -168,11 +183,14 @@ export component MixerConsole inherits Rectangle {
         }
 
         Rectangle {
-            x: root.narrow
+            property <length> local-x: (root.narrow
                 ? Tokens.space-4 + 104px * root.track-names.length
-                : Tokens.space-4 + 104px * root.track-names.length + 216px + Tokens.space-3;
+                : Tokens.space-4 + 104px * root.track-names.length + 216px + Tokens.space-3) - mixer_viewport.view-left;
+            property <bool> in-view: self.local-x + 216px >= -64px && self.local-x <= mixer_viewport.width + 64px;
+            visible: self.in-view;
+            x: self.in-view ? self.local-x : 0px;
             y: root.narrow ? Tokens.space-4 + 76px + Tokens.space-3 : Tokens.space-4;
-            width: 216px;
+            width: self.in-view ? 216px : 0px;
             height: 104px;
             background: Tokens.bg-panel;
             border-radius: Tokens.radius-md;
@@ -290,13 +308,16 @@ export component MixerConsole inherits Rectangle {
         }
 
         AssetPoolPanel {
-            x: root.narrow
+            property <length> local-x: (root.narrow
                 ? Tokens.space-4 + 104px * root.track-names.length
-                : Tokens.space-4 + 104px * root.track-names.length + 216px + Tokens.space-3;
+                : Tokens.space-4 + 104px * root.track-names.length + 216px + Tokens.space-3) - mixer_viewport.view-left;
+            property <bool> in-view: self.local-x + 216px >= -64px && self.local-x <= mixer_viewport.width + 64px;
+            visible: self.in-view;
+            x: self.in-view ? self.local-x : 0px;
             y: root.narrow
                 ? Tokens.space-4 + 76px + Tokens.space-3 + 104px
                 : Tokens.space-4 + 104px + Tokens.space-3;
-            width: 216px;
+            width: self.in-view ? 216px : 0px;
             height: root.narrow ? root.height - 194px : root.height - 128px;
             asset-pool-names: root.asset-pool-names;
             asset-pool-kinds: root.asset-pool-kinds;
@@ -309,9 +330,12 @@ export component MixerConsole inherits Rectangle {
         }
 
         for track_name[track_index] in root.track-names : Rectangle {
-            x: Tokens.space-4 + 104px * track_index;
+            property <length> local-x: Tokens.space-4 + 104px * track_index - mixer_viewport.view-left;
+            property <bool> in-view: self.local-x + 96px >= -120px && self.local-x <= mixer_viewport.width + 120px;
+            visible: self.in-view;
+            x: self.in-view ? self.local-x : 0px;
             y: Tokens.space-4;
-            width: 96px;
+            width: self.in-view ? 96px : 0px;
             height: parent.height - 16px;
             background: Tokens.panel-brush;
             border-radius: Tokens.radius-md;
@@ -820,6 +844,7 @@ export component MixerConsole inherits Rectangle {
                     }
                 }
             }
+        }
         }
     }
 
