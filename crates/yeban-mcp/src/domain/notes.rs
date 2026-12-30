@@ -11,6 +11,9 @@ use yeban_model::clip_ops::{
     ChordStaggerParams, StaggerDirection, VelocityShapeParams, quantize_micro_timing,
     quantize_tick_with_swing, shape_velocities, stagger_micro_offsets,
 };
+use yeban_model::display_name::{
+    has_visible_base, is_invisible_or_control, normalize_display_name,
+};
 use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_CHANNEL_MAX, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX,
     PITCH_BEND_CENTS_MAX_ABS, PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
@@ -5032,6 +5035,14 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     "duplicateClipNameMustBeNonEmptyString",
                 )?),
             };
+            let name = match name {
+                Some(name) => Some(validate_display_name(
+                    name,
+                    DUPLICATE_CLIP_NAME_FIELD,
+                    "clip name",
+                )?),
+                None => None,
+            };
             if let Some(name) = &name {
                 reject_name_too_long(name, DUPLICATE_CLIP_NAME_FIELD, "clip name")?;
             }
@@ -5659,7 +5670,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::SetAuthor {
                 old_author: String::new(),
-                new_author: read_required_string(object, SET_AUTHOR_AUTHOR_FIELD)?,
+                new_author: validate_title_like(
+                    read_required_string(object, SET_AUTHOR_AUTHOR_FIELD)?,
+                    SET_AUTHOR_AUTHOR_FIELD,
+                    "author",
+                )?,
             })
         }
         SET_TITLE_KIND => {
@@ -5671,7 +5686,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::SetTitle {
                 old_title: String::new(),
-                new_title: read_required_string(object, SET_TITLE_TITLE_FIELD)?,
+                new_title: validate_title_like(
+                    read_required_string(object, SET_TITLE_TITLE_FIELD)?,
+                    SET_TITLE_TITLE_FIELD,
+                    "title",
+                )?,
             })
         }
         SET_LYRICS_KIND => {
@@ -6724,39 +6743,36 @@ fn read_optional_finite_f32(
     Ok(Some(narrowed))
 }
 
-/// 是否为控制字符或零宽/双向不可见格式字符。
-fn is_invisible_or_control(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-}
-
-/// 校验显示名：非空、非纯空白、不含控制字符或零宽不可见格式字符。
-/// 创建与改名共用同一守卫（T-66）：clip/device/preset 的创建名与
-/// `setClipName`/`setDeviceName`/`setTrackName` 同口径，不许创建路径绕过。
+/// 校验显示名：非空、非纯空白、不含控制字符或零宽不可见格式字符，
+/// 且须有可见基字（纯组合标记如 U+0301 单独出现渲染不可见，
+/// T-FIX-2020681）。创建与改名共用同一守卫（T-66）：clip/device/preset
+/// 的创建名与 `setClipName`/`setDeviceName`/`setTrackName` 同口径，
+/// 不许创建路径绕过。字符口径只定义在 `yeban_model::display_name`
+/// 一处；通过后返回 NFC 规范形，视觉相同名（NFC/NFD）收敛为同一
+/// 字符串，既有重名守卫随之响亮拒绝。
 pub(crate) fn validate_display_name(
     text: String,
     field: &str,
     label: &str,
 ) -> Result<String, Fault> {
-    if text.trim().is_empty()
-        || text.chars().all(is_invisible_or_control)
-        || text.chars().any(is_invisible_or_control)
-    {
+    if !has_visible_base(&text) || text.chars().any(is_invisible_or_control) {
         return Err(fault_json!(
             invalid_param,
-            format!("{label} must not be empty, whitespace-only, or contain control/zero-width characters"),
+            format!("{label} must not be empty, whitespace-only, contain control/zero-width characters, or consist only of combining marks without a visible base character"),
             "reason": "parameterMustBeNonEmpty",
             "field": field,
         ));
     }
-    Ok(text)
+    Ok(normalize_display_name(&text))
+}
+
+/// 标题/作者类字段：可为空（缺省语义不变），非空时与显示名同守卫
+/// （含无基字拒绝与 NFC 规范化，T-FIX-2020681）。
+fn validate_title_like(text: String, field: &str, label: &str) -> Result<String, Fault> {
+    if text.is_empty() {
+        return Ok(text);
+    }
+    validate_display_name(text, field, label)
 }
 
 /// 统一显示名长度上限校验（Unicode 码点，错误点名上限与实际长度，不截断）。
@@ -6839,7 +6855,11 @@ fn parse_new_track(
 ) -> Result<(TrackV3, Option<usize>), Fault> {
     reject_add_track_fields(object)?;
     let track_id = read_optional_add_track_id(object, batch_index)?;
-    let name = read_required_non_empty_string(object, ADD_TRACK_NAME_FIELD)?;
+    let name = validate_display_name(
+        read_required_non_empty_string(object, ADD_TRACK_NAME_FIELD)?,
+        ADD_TRACK_NAME_FIELD,
+        "track name",
+    )?;
     reject_name_too_long(&name, ADD_TRACK_NAME_FIELD, "track name")?;
     let kind = read_required_track_kind(object, ADD_TRACK_KIND_FIELD)?;
     let derived_id_from_batch = track_id.is_none().then_some(batch_index);
@@ -7650,6 +7670,11 @@ fn parse_section_patch(payload: &Map<String, Value>) -> Result<SectionPatch, Fau
                 SECTION_NAME_FIELD,
                 "sectionNameMustBeNonEmptyString",
             )?;
+            let name = validate_display_name(
+                name,
+                &format!("{SECTION_PAYLOAD_FIELD}.{SECTION_NAME_FIELD}"),
+                "section name",
+            )?;
             reject_name_too_long(
                 &name,
                 &format!("{SECTION_PAYLOAD_FIELD}.{SECTION_NAME_FIELD}"),
@@ -7717,6 +7742,11 @@ fn parse_scene_patch(payload: &Map<String, Value>) -> Result<ScenePatch, Fault> 
                 value,
                 SCENE_NAME_FIELD,
                 "sceneNameMustBeNonEmptyString",
+            )?;
+            let name = validate_display_name(
+                name,
+                &format!("{SCENE_PAYLOAD_FIELD}.{SCENE_NAME_FIELD}"),
+                "scene name",
             )?;
             reject_name_too_long(
                 &name,
@@ -13655,10 +13685,13 @@ fn reject_final_duplicate_names<'a>(
     introduced: &BTreeMap<BatchNameKey, (usize, &'a str)>,
     make_fault: impl Fn(&str, BatchNameKey, BatchNameKey, usize) -> Fault,
 ) -> Result<(), Fault> {
-    let mut seen: BTreeMap<&str, BatchNameKey> = BTreeMap::new();
+    // 键取 NFC 规范形：存量 NFD 名与本批 NFC 名视觉相同也算撞名
+    // （T-FIX-2020681），不许两条不可区分的同名实体共存。
+    let mut seen: BTreeMap<String, BatchNameKey> = BTreeMap::new();
     for (&key, &name) in final_names {
-        let Some(&existing) = seen.get(name.trim()) else {
-            seen.insert(name.trim(), key);
+        let normalized = normalize_display_name(name.trim());
+        let Some(&existing) = seen.get(&normalized) else {
+            seen.insert(normalized, key);
             continue;
         };
         match (introduced.get(&existing), introduced.get(&key)) {

@@ -65,6 +65,7 @@ pub mod clip_ops;
 pub mod color;
 pub mod commit;
 pub mod container;
+pub mod display_name;
 pub mod drums;
 pub mod effect_defaults;
 pub mod error;

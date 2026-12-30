@@ -3,6 +3,7 @@
 use std::str::FromStr as _;
 
 use serde_json::{Map, Value};
+use yeban_model::display_name::normalize_display_name;
 use yeban_model::{EntityId, YebanProjectV1};
 
 use super::error::Fault;
@@ -26,6 +27,13 @@ impl ResolvedRef {
         }
         Value::Object(map)
     }
+}
+
+/// 名字相等按 NFC 规范形判（T-FIX-2020681）：存量 NFD 名与 NFC 查询
+/// 视觉相同即同一名字；两条视觉相同实体并存时按名查找命中两条，
+/// 由各解析器响亮报 ambiguous，不再各自精确形式静默命中一条。
+fn name_matches(stored: &str, query_normalized: &str) -> bool {
+    normalize_display_name(stored) == query_normalized
 }
 
 /// 解析一条音轨引用：`trackId` / `trackName` / `trackIndex`。
@@ -69,7 +77,10 @@ pub fn resolve_clip(
         None => None,
         Some(name) => {
             if let Some(clip_id) = by_id
-                && !project.clip_pool.values().any(|entry| entry.name == name)
+                && !project
+                    .clip_pool
+                    .values()
+                    .any(|entry| name_matches(&entry.name, &normalize_display_name(&name)))
             {
                 // 给了合法 clipId 时 clipName 只能是对同一片段的名称别名；
                 // 新名字是 `create: true` 的标签，不是现有片段寻址。旧实现
@@ -91,10 +102,11 @@ pub fn resolve_clip(
 
 /// 按名解析一条段落：`sectionName`（只在 `removeSection` op 里用）。
 pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId, Fault> {
+    let query = normalize_display_name(name);
     let matches: Vec<_> = project
         .sections
         .values()
-        .filter(|section| section.name == name)
+        .filter(|section| name_matches(&section.name, &query))
         .collect();
     match matches.len() {
         0 => Err(
@@ -236,10 +248,11 @@ fn read_index(args: &Map<String, Value>, name: &str) -> Result<Option<usize>, Fa
 
 /// 按名解析音轨：精确匹配；零命中 ⇒ `TRACK_NOT_FOUND`；多命中 ⇒ 候选报错。
 fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId, Fault> {
+    let query = normalize_display_name(name);
     let matches: Vec<_> = project
         .tracks
         .values()
-        .filter(|track| track.name == name)
+        .filter(|track| name_matches(&track.name, &query))
         .collect();
     match matches.len() {
         0 => Err(
@@ -281,10 +294,11 @@ fn resolve_track_by_index(project: &YebanProjectV1, index: usize) -> Result<Enti
 
 /// 按名解析片段：精确匹配；零命中 ⇒ `CLIP_NOT_FOUND`；多命中 ⇒ 候选报错。
 fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId, Fault> {
+    let query = normalize_display_name(name);
     let matches: Vec<_> = project
         .clip_pool
         .values()
-        .filter(|entry| entry.name == name)
+        .filter(|entry| name_matches(&entry.name, &query))
         .collect();
     match matches.len() {
         0 => Err(
