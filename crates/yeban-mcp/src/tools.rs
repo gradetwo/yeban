@@ -420,14 +420,16 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         name: IDEMPOTENCY_KEY_PARAM,
         json_type: "string",
         required: false,
-        min_len: None,
+        // T-FIX-2020680 (ISS-MYA8IQV5-D7E691)：空串曾被静默当作未传，
+        // 调用方以为重试被去重/冲突检查，实际完全没有。空键必须响亮拒绝。
+        min_len: Some(1),
         max_len: Some(256),
         items: None,
         enum_values: None,
         extra_schema: None,
         aliases: &[],
         default: None,
-        doc: "幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
+        doc: "幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
     },
 ];
 
@@ -1038,6 +1040,18 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "integer",
         false,
         "部分渲染区间终点 (tick, ≥ 0, 右开)。语义与校验见 `startTick`; 缺省 = 本次全程渲染的末端",
+    ),
+    param(
+        "sectionId",
+        "string",
+        false,
+        "可选：按 section 身份（ULID）渲染该段落区间（等价 startTick/endTick=section 区间），回执回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+    ),
+    param(
+        "sectionName",
+        "string",
+        false,
+        "可选：按 section 名精确渲染该段落区间（同名多个响亮拒绝并给候选）；回执回显 section 身份",
     ),
     param(
         "tailSeconds",
@@ -1660,8 +1674,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "idempotencyKey",
                 "string",
                 false,
-                "幂等重放键: 同键第二次调用返回 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)",
-                None,
+                "幂等重放键: 同键同参第二次调用返回 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)，中间有其它编辑也不作废、不重复执行；空串响亮拒绝",
+                Some(1),
                 Some(256),
             ),
             param(
@@ -2287,6 +2301,30 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
             ).with_default(ParamDefault::Bool(false)),
+            param(
+                "startTick",
+                "integer",
+                false,
+                "可选区间起点 tick（960 PPQ，左闭右开）：只导出 [startTick, endTick) 内容并平移到 tick 0；与 sectionId/sectionName 混给响亮拒绝",
+            ).with_default(ParamDefault::Int(0)),
+            param(
+                "endTick",
+                "integer",
+                false,
+                "可选区间终点 tick（右开，须大于 startTick）；缺省到内容末端",
+            ),
+            param(
+                "sectionId",
+                "string",
+                false,
+                "可选：按 section 身份（ULID）导出该段落区间，回执 range 回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+            ),
+            param(
+                "sectionName",
+                "string",
+                false,
+                "可选：按 section 名精确导出该段落区间（同名多个响亮拒绝并给候选，改用 sectionId）；回执 range 回显 section 身份",
+            ),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2325,6 +2363,30 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
             ).with_default(ParamDefault::Bool(false)),
+            param(
+                "startTick",
+                "integer",
+                false,
+                "可选区间起点 tick（960 PPQ，左闭右开）：只导出 [startTick, endTick) 内容并平移到 tick 0；与 sectionId/sectionName 混给响亮拒绝",
+            ).with_default(ParamDefault::Int(0)),
+            param(
+                "endTick",
+                "integer",
+                false,
+                "可选区间终点 tick（右开，须大于 startTick）；缺省到内容末端",
+            ),
+            param(
+                "sectionId",
+                "string",
+                false,
+                "可选：按 section 身份（ULID）导出该段落区间，回执 range 回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+            ),
+            param(
+                "sectionName",
+                "string",
+                false,
+                "可选：按 section 名精确导出该段落区间（同名多个响亮拒绝并给候选，改用 sectionId）；回执 range 回显 section 身份",
+            ),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2763,12 +2825,24 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默）；已解析区间写入 manifest 的 `renderRange` 与响应。",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "endTick",
                 "integer",
                 false,
                 "可选：分轨区间终点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `endTick` 同一语义与校验）。缺省 = 全工程内容末端；越过内容末端钳位并给 warning；区间内每条分轨帧数一致（共用同一 `renderRange`）。",
+            ),
+            param(
+                "sectionId",
+                "string",
+                false,
+                "可选：按 section 身份（ULID）导出该段落区间（等价 startTick/endTick=section 区间），回执回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+            ),
+            param(
+                "sectionName",
+                "string",
+                false,
+                "可选：按 section 名精确导出该段落区间（同名多个响亮拒绝并给候选）；回执回显 section 身份",
             ),
         ],
         errors: &[
@@ -4060,7 +4134,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-CLEANUP-UNUSED-ASSETS",
         name: "yeban_cleanup_unused_assets",
         category: ToolCategory::Edit,
-        summary: "未引用资产读数与清理（2016847）：池里有字节、但工程与可解析历史都不引用的资产清单（count/totalBytes/items[{hash,name,bytes,indexed}]，与 yeban_query_project 的 unreferencedAssets 同口径）。confirm 缺省 false 只列清单不删；confirm:true 提交 Op::RemoveAsset 移除索引并把池字节移出会话池（保存不再写出，引用资产不动），字节进会话 retired 暂存，撤销清理可恢复索引与字节。无未引用资产时 confirm:true 也是空操作 applied:false。",
+        summary: "未引用资产读数与清理（2016847）：池里有字节、但工程与可解析历史都不引用的资产清单（count/totalBytes/items[{hash,name,bytes,indexed}]，与 yeban_query_project 的 unreferencedAssets 同口径）。confirm 缺省 false 只列清单不删；confirm:true 提交 Op::RemoveAsset 移除索引并把池字节移出会话池（保存不再写出，引用资产不动），字节进会话 retired 暂存，撤销清理可恢复索引与字节。无未引用资产时 confirm:true 也是空操作 applied:false。applied:true 时回执 dirty:true，删除靠保存写容器持久化，未保存前仅会话内生效。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[param(
@@ -5196,7 +5270,8 @@ impl ToolCall {
             .unwrap_or(false)
     }
 
-    /// 幂等键（空字符串按"未提供"处理，理由见 [`crate::dispatch`]）。
+    /// 幂等键。空字符串在参数校验层已被 `minLength: 1` 响亮拒绝
+    /// （T-FIX-2020680），这里的过滤只是防御性兜底，不得再被当作语义。
     #[must_use]
     pub fn idempotency_key(&self) -> Option<&str> {
         self.arguments

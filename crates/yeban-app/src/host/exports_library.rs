@@ -6687,6 +6687,12 @@ fn schedule_export_preflight(
     if wav_options.frames == 0 || wav_options.channels > 2 {
         return;
     }
+    // T-FIX-2020537：超帧上限不启动预检渲染，并响亮披露（与 MCP 同口径）。
+    if let Err(reason) = crate::export_wav::validate_export_frames(wav_options.frames) {
+        ui.set_export_wav_measurement("".into());
+        ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+        return;
+    }
     let assets_shared = port.assets_for_save_shared();
     let sfz = loaded_sfz
         .borrow()
@@ -7338,6 +7344,36 @@ pub fn wire_module_actions_with_shared(
             );
             wav_options.limiter = limiter_requested;
             wav_options.channels = channels.unwrap_or(2);
+            // T-FIX-2020537：导出帧数上限与 MCP 同口径，启动前响亮拒绝，
+            // 不得静默导出超 1 小时 @ 48 kHz 的无界大文件。
+            if let Err(message) = crate::export_wav::validate_export_frames(wav_options.frames) {
+                let receipt = module_receipt(
+                    "export-wav",
+                    &module_error_fields_with_next(
+                        "invalid-options",
+                        &message,
+                        "缩短导出时长，使总帧数不超过上限后重试。",
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                ui.set_export_wav_measurement(
+                    export_failure_measurement(
+                        &message,
+                        "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。",
+                    )
+                    .into(),
+                );
+                ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
+                ui.set_export_wav_result(
+                    format!(
+                        "导出失败：{message} · 下一步：缩短导出时长后重试。"
+                    )
+                    .into(),
+                );
+                ui.set_export_wav_has_output(false);
+                module_trace("export-wav", started, &receipt);
+                return;
+            }
             let format_text = ui.get_export_wav_format();
             let use_bw64 = match export_format_requires_bw64(
                 &format_text,
@@ -9688,6 +9724,11 @@ pub fn sync_transport_range_views(
     }
 }
 
+/// T-FIX-2020535: placement cue 行在 marker-list 中的 id 前缀。cue 不是
+/// PlaybackMarker：位置由 placement 决定、不可拖动，跳转目标是 placement
+/// start_tick；前缀让 jump/moved 回调能区分两类行。
+pub(super) const PLACEMENT_CUE_LIST_ID_PREFIX: &str = "cue:";
+
 /// T-FIX-2006457: project markers -> jump-list rows (pure function, unit-tested).
 pub(super) fn markers_to_list_items(
     markers: &[yeban_model::PlaybackMarker],
@@ -9706,9 +9747,138 @@ pub(super) fn markers_to_list_items(
                 label: marker.label.clone().into(),
                 tick: tick_to_i32_saturating(marker.tick),
                 display: display.into(),
+                is_cue: false,
             }
         })
         .collect()
+}
+
+/// T-FIX-2020535: placement cue -> jump-list rows。孤儿 cue（placement 已删）
+/// 无 tick 可跳，与 cue-sheet 排除口径一致，不入列。
+pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+    let mut rows: Vec<(u64, String, MarkerListItem)> = Vec::new();
+    for (placement_id, cue) in &project.placement_cues {
+        let Some((track, placement)) = project.tracks.values().find_map(|track| {
+            track
+                .clips
+                .get(placement_id)
+                .map(|placement| (track, placement))
+        }) else {
+            continue;
+        };
+        let number = cue.number.trim();
+        let name = cue.name.trim();
+        let title = match (number.is_empty(), name.is_empty()) {
+            (false, false) => format!("{number} {name}"),
+            (false, true) => number.to_owned(),
+            (true, false) => name.to_owned(),
+            (true, true) => String::new(),
+        };
+        let display = if title.is_empty() {
+            format!("Cue · {} · {} tick", track.name, placement.start_tick)
+        } else {
+            format!(
+                "Cue {title} · {} · {} tick",
+                track.name, placement.start_tick
+            )
+        };
+        let chip_label = if !number.is_empty() {
+            number.to_owned()
+        } else if !name.is_empty() {
+            name.to_owned()
+        } else {
+            "Cue".to_owned()
+        };
+        rows.push((
+            placement.start_tick,
+            display.clone(),
+            MarkerListItem {
+                id: format!(
+                    "{PLACEMENT_CUE_LIST_ID_PREFIX}{}",
+                    placement_id.to_canonical_string()
+                )
+                .into(),
+                label: chip_label.into(),
+                tick: tick_to_i32_saturating(placement.start_tick),
+                display: display.into(),
+                is_cue: true,
+            },
+        ));
+    }
+    rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    rows.into_iter().map(|(_, _, item)| item).collect()
+}
+
+/// T-FIX-2020535: Marker list / 时间线数据源：playback marker 与 placement
+/// cue 合并按 tick 排序（同 tick 时 marker 在前），GUI 不再静默隐藏 cue。
+pub(super) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+    let mut items = markers_to_list_items(&project.markers);
+    items.extend(placement_cues_to_list_items(project));
+    items.sort_by(|a, b| {
+        a.tick
+            .cmp(&b.tick)
+            .then_with(|| a.is_cue.cmp(&b.is_cue))
+            .then_with(|| a.display.as_str().cmp(b.display.as_str()))
+    });
+    items
+}
+
+/// T-FIX-2020535: cue 行 id -> placement start_tick（跳转目标）。
+pub(super) fn placement_cue_jump_tick(project: &YebanProjectV1, list_id: &str) -> Option<u64> {
+    let placement_id = list_id
+        .strip_prefix(PLACEMENT_CUE_LIST_ID_PREFIX)?
+        .parse::<EntityId>()
+        .ok()?;
+    if !project.placement_cues.contains_key(&placement_id) {
+        return None;
+    }
+    project
+        .tracks
+        .values()
+        .find_map(|track| track.clips.get(&placement_id))
+        .map(|placement| placement.start_tick)
+}
+
+/// T-FIX-2020535: 上一个/下一个跳转目标：playback marker 与 placement cue
+/// 的 tick 一并参与，与 Marker list 所见一致。
+pub(super) fn marker_or_cue_jump_tick(
+    project: &YebanProjectV1,
+    from_tick: u64,
+    forward: bool,
+) -> Option<u64> {
+    let marker_tick = if forward {
+        project.marker_after(from_tick).map(|marker| marker.tick)
+    } else {
+        project.marker_before(from_tick).map(|marker| marker.tick)
+    };
+    let cue_tick = project
+        .placement_cues
+        .keys()
+        .filter_map(|placement_id| {
+            project
+                .tracks
+                .values()
+                .find_map(|track| track.clips.get(placement_id))
+                .map(|placement| placement.start_tick)
+        })
+        .filter(|tick| {
+            if forward {
+                *tick > from_tick
+            } else {
+                *tick < from_tick
+            }
+        })
+        .min_by(|a, b| if forward { a.cmp(b) } else { b.cmp(a) });
+    match (marker_tick, cue_tick) {
+        (Some(marker), Some(cue)) => Some(if forward {
+            marker.min(cue)
+        } else {
+            marker.max(cue)
+        }),
+        (Some(marker), None) => Some(marker),
+        (None, Some(cue)) => Some(cue),
+        (None, None) => None,
+    }
 }
 
 /// T-FIX-2006665: 删除目标只认播放头 tick **精确相等**的标记。
@@ -9728,7 +9898,7 @@ pub(super) fn write_marker_list(ui: &MainWindow, next: &[MarkerListItem]) {
 
 pub(super) fn refresh_marker_list(ui: &MainWindow, port: &UndoPort) {
     let next: Vec<MarkerListItem> = port
-        .with_project(|project| markers_to_list_items(&project.markers))
+        .with_project(marker_list_items_for_project)
         .unwrap_or_default();
     write_marker_list(ui, &next);
 }

@@ -15,6 +15,7 @@ pub mod export_als;
 pub mod export_logic;
 pub mod export_midi;
 pub mod export_musicxml;
+pub mod export_range;
 pub mod extension_audit;
 pub mod extension_pure;
 pub mod humanize;
@@ -2927,6 +2928,11 @@ impl Plan {
             }
             Self::CleanupUnusedAssets { confirm, items } => {
                 preview.insert("confirm".to_owned(), Value::from(*confirm));
+                // 只列清单 / 空池 confirm 都是空操作：dryRun 预览不得
+                // 报 wouldChangeState:true（ISS-MYABIZF2-F25B8C 附带项）。
+                let would_apply = *confirm && !items.is_empty();
+                preview.insert("wouldApply".to_owned(), Value::from(would_apply));
+                preview.insert("readOnly".to_owned(), Value::from(!would_apply));
                 preview.insert(
                     "unreferencedAssets".to_owned(),
                     cleanup_assets::readout_value(items),
@@ -3367,6 +3373,30 @@ fn proposal_conflict_fault(
     )
 }
 
+/// slot 寻址目标已消失/身份未知的合并冲突（ISS-MYA9E3OO-1DBE37）：
+/// 响亮拒绝，绝不把提案编辑落到现在占据该 slot 的另一台设备。
+fn proposal_slot_conflict_fault(proposal_id: EntityId, base_moved: bool, detail: &Value) -> Fault {
+    let reason = detail
+        .get("code")
+        .and_then(Value::as_str)
+        .unwrap_or("proposalSlotTargetGone")
+        .to_owned();
+    fault_json!(
+        conflict,
+        "提案 slot 寻址的原设备已不在当前设备链上（或身份未知），拒绝静默改指合并".to_owned(),
+        "proposalId": proposal_id.to_canonical_string(),
+        "baseCommitMoved": base_moved,
+        "reason": reason,
+        "slotConflict": detail.clone(),
+        "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案并按当前设备链重新提案（setParam 优先用 deviceId 稳定寻址）；或先撤销造成设备链变化的主线编辑后重试合并",
+        "nextStep": {
+            "tool": "yeban_list_proposals",
+            "arguments": {},
+            "action": "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并按当前设备链重新提案，不要原样重试 merge",
+        },
+    )
+}
+
 /// 合并的**差异预览**本体（克隆体上跑 `Op::apply`，⛔ 不碰真实状态）。
 fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanProjectV1>, Fault> {
     if snapshot.status == ProposalStatus::Merged {
@@ -3374,7 +3404,15 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     }
     let current = domain.active_project().ok_or_else(no_active_project)?;
     let base_moved = proposal_base_moved(domain, snapshot);
-    let (ops, _) = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
+    let outcome = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
+    if let Some(detail) = &outcome.conflict {
+        return Err(proposal_slot_conflict_fault(
+            snapshot.id,
+            base_moved,
+            detail,
+        ));
+    }
+    let ops = outcome.ops;
     if ops.is_empty() {
         return Ok(None);
     }
@@ -5236,7 +5274,25 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let placement_track = notes::placement_target_track(envelope_track.as_ref(), &call.arguments)?;
     let (track_id, clip_id) = if self_addressed_only {
-        (EntityId::default(), EntityId::default())
+        // T-FIX-2020697: 自带目标音轨不等于自带源片段 —— `duplicateClip`
+        // 摆放形态的源仍读顶层 `clipId`/`clipName`。此前快捷分支把 clip
+        // 一并置零，copy-and-place 恒以全零 id 报 CLIP_NOT_FOUND，顶层
+        // 给的源被静默忽略。批内有形态读顶层 clip 时必须照常解析（缺失
+        // 则响亮拒绝），只有音轨寻址可以省。
+        let clip_id = if needs_clip && !creating {
+            match name_refs::resolve_clip(project, &call.arguments)? {
+                Some(clip_ref) => {
+                    if let Some((key, value)) = &clip_ref.echo {
+                        resolved_ids.insert(key.clone(), value.clone());
+                    }
+                    clip_ref.id
+                }
+                None => require_envelope_clip(call, &note_ops, placement_raw.is_some(), creating)?,
+            }
+        } else {
+            EntityId::default()
+        };
+        (EntityId::default(), clip_id)
     } else {
         if call.arguments.get("trackId").is_none()
             && envelope_track.is_none()
@@ -5555,6 +5611,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::clip_placement_fade_clear_warnings(
             project, &note_ops,
         ));
+        transform_warnings.extend(notes::lane_domain_warnings(project, &track_id, &note_ops));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         transform_warnings.extend(notes::quantize_collision_warnings(
             project, &clip_id, &note_ops,
@@ -8475,7 +8532,11 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     if let Some(outputs) = render::parse_outputs(&call.arguments)? {
         if let Some(field) = ["path", "startTick", "endTick"]
@@ -8594,7 +8655,11 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     if call.arguments.contains_key("outputs") {
         return Err(fault_json!(
             invalid_param,
@@ -9189,8 +9254,11 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("proposal".to_owned(), summary);
     if let Some(current_project) = domain.active_project().cloned() {
         let base_moved = proposal_base_moved(domain, record);
-        let (ops, mut proposal_ws) =
-            proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
+        let outcome = proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
+        let (ops, mut proposal_ws) = (outcome.ops, outcome.warnings);
+        if let Some(detail) = outcome.conflict {
+            proposal_ws.push(detail);
+        }
         if let Some(warning) = mainline_warning {
             proposal_ws.push(warning);
         }
@@ -9351,11 +9419,13 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             let base_commit_moved = proposal_base_moved(domain, record);
             // 与 merge 同口径：先三方 rebase 再探针，正交/已达成不算冲突。
             let conflict = current_project.as_ref().is_some_and(|project| {
-                let (ops, _) =
-                    proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
+                let outcome = proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
+                if outcome.conflict.is_some() {
+                    return true;
+                }
                 let mut probe = project.clone();
                 Op::Batch {
-                    ops,
+                    ops: outcome.ops,
                     description: "conflict check".to_owned(),
                 }
                 .apply(&mut probe)
@@ -10283,6 +10353,16 @@ fn plan_list_instruments_directory(
             walk.symlinked_dirs.len()
         ));
     }
+    // 文件 symlink 与目录 symlink 同一跟随策略，同样披露
+    // （T-FIX-2020694）；口径为本次命中集，与 parseFailureCount 一致。
+    let symlinked_files: Vec<PathBuf> = matched
+        .iter()
+        .filter(|path| entries[*path]["symlink"].as_bool() == Some(true))
+        .cloned()
+        .collect();
+    if !symlinked_files.is_empty() {
+        disclosures.push(format!("symlink 文件 {} 个已跟随", symlinked_files.len()));
+    }
     let skipped_symlink_dirs = walk
         .skipped_dirs
         .iter()
@@ -10345,6 +10425,8 @@ fn plan_list_instruments_directory(
             "hiddenSkippedExamples": path_examples(&walk.hidden_skipped),
             "symlinkedDirCount": walk.symlinked_dirs.len(),
             "symlinkedDirExamples": path_examples(&walk.symlinked_dirs),
+            "symlinkedFileCount": symlinked_files.len(),
+            "symlinkedFileExamples": path_examples(&symlinked_files),
             "skippedSymlinkDirCount": skipped_symlink_dirs,
             "skippedDirCount": walk.skipped_dirs.len(),
             "skippedDirExamples": walk.skipped_dirs.iter().take(5).map(|(path, via_symlink, reason)| serde_json::json!({
@@ -10690,9 +10772,45 @@ fn apply_ara_render(
 }
 
 /// `yeban_export_midi`：把活跃工程交给 `yeban-midi` 的**共享**映射层编字节。
+/// section 寻址 → tick 区间注入（stems/render 共用）：解析后把
+/// `sectionId`/`sectionName` 换成 `startTick`/`endTick` 再走既有校验，
+/// section 身份由调用方写回请求回显（ISS-MY9ZPVUY-F1C0BF）。
+fn resolve_range_arguments(
+    project: &YebanProjectV1,
+    arguments: &Map<String, Value>,
+) -> Result<(Map<String, Value>, Option<export_range::ExportRange>), Fault> {
+    let range = export_range::resolve(project, arguments)?;
+    let mut arguments = arguments.clone();
+    if let Some(range) = &range
+        && range.section.is_some()
+    {
+        arguments.remove("sectionId");
+        arguments.remove("sectionName");
+        arguments.insert("startTick".to_owned(), Value::from(range.start_tick));
+        if let Some(end_tick) = range.end_tick {
+            arguments.insert("endTick".to_owned(), Value::from(end_tick));
+        }
+    }
+    Ok((arguments, range))
+}
+
 fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    let range = export_range::resolve(project, &call.arguments)?;
+    let sliced;
+    let (project, slice_stats) = match &range {
+        Some(range) => {
+            let (project, stats) = export_range::slice_project(project, range);
+            sliced = project;
+            (&sliced, Some(stats))
+        }
+        None => (project, None),
+    };
     let mut export = export_midi::plan(project)?;
+    if let Some(range) = &range {
+        export.range = Some(range.clone());
+        export.slice_stats = slice_stats;
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
         Some(raw) if raw.trim().is_empty() => {
@@ -10734,6 +10852,16 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         Musicxml(Box<export_musicxml::MusicXmlExportArtifact>),
         CueSheet(Box<cue_sheet::CueSheetArtifact>),
     }
+    let range = export_range::resolve(project, &call.arguments)?;
+    let sliced;
+    let (project, slice_stats) = match &range {
+        Some(range) => {
+            let (project, stats) = export_range::slice_project(project, range);
+            sliced = project;
+            (&sliced, Some(stats))
+        }
+        None => (project, None),
+    };
     let (mut choice, extension) = if format_raw == "musicxml" {
         (
             Choice::Musicxml(Box::new(export_musicxml::plan(project)?)),
@@ -10752,11 +10880,30 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                 "supported": ["musicxml", "cueSheetText", "cueSheetCsv"],
             ));
         };
-        (
-            Choice::CueSheet(Box::new(cue_sheet::plan(project, format))),
-            format.extension(),
-        )
+        let artifact = cue_sheet::plan(project, format);
+        // ISS-MY9WYRAM-C54773: 空工程 cue sheet 不得静默假成功落空表。
+        if artifact.cues == 0 && artifact.sections == 0 {
+            return Err(fault_json!(
+                invalid_param,
+                "工程没有可导出的 cue 或 section（空工程），拒绝生成空 cue sheet".to_owned(),
+                "reason": "emptyCueSheet",
+                "cues": 0,
+                "sections": 0,
+                "hint": "先添加摆放/section，或检查区间选择器是否覆盖内容",
+            ));
+        }
+        (Choice::CueSheet(Box::new(artifact)), format.extension())
     };
+    match &mut choice {
+        Choice::Musicxml(export) => {
+            export.range = range.clone();
+            export.slice_stats = slice_stats;
+        }
+        Choice::CueSheet(export) => {
+            export.range = range.clone();
+            export.slice_stats = slice_stats;
+        }
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
         Some(raw) if raw.trim().is_empty() => {
@@ -12390,6 +12537,9 @@ fn apply_render_start(
         .ok_or_else(no_active_project)?
         .to_path_buf();
     let output_path = request.output_path(&project_path)?;
+    // ISS-MYABJ09P-EE3D5B：启动时捕获父目录解析后落点，最终写入前复检，
+    // 渲染期间父目录被换成符号链接改道时响亮失败而不是静默写去别处。
+    let expected_parent = store::resolved_output_parent(&output_path)?;
     let sandbox_project_path = domain.export_sandbox_project_path().map(Path::to_path_buf);
     let now_ms = domain.now_ms();
     let assets = domain.asset_snapshot();
@@ -12441,6 +12591,7 @@ fn apply_render_start(
                         &assets,
                         &worker_task,
                         overwrite,
+                        &expected_parent,
                     )
                 })
             }));
@@ -12490,6 +12641,7 @@ fn apply_render_start(
 }
 
 /// 后台线程的一次完整渲染（与同步 `yeban_render_master` 同一实现）。
+#[allow(clippy::too_many_arguments)]
 fn perform_render_task(
     project: &YebanProjectV1,
     project_path: &std::path::Path,
@@ -12498,6 +12650,7 @@ fn perform_render_task(
     assets: &Arc<std::collections::BTreeMap<AssetHash, Vec<u8>>>,
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
     overwrite: bool,
+    expected_parent: &std::path::Path,
 ) -> Result<Value, Fault> {
     // 启动时捕获的未合并提案披露随任务登记，result 与 start/status 同带。
     let cancel_token = {
@@ -12558,6 +12711,7 @@ fn perform_render_task(
         }
         guard.set_phase(render_task::Phase::Writing);
     }
+    store::ensure_output_parent_unchanged(&artifact.path, expected_parent)?;
     match apply_render_cancellable(artifact, pending, overwrite, task)?.with_commit_model("none") {
         ToolResponse::Success { data } => Ok(data),
         ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
@@ -13039,10 +13193,13 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
         .map(|record| {
             let base_moved = proposal_base_moved(domain, record);
             let conflict = current_project.is_some_and(|project| {
-                let (ops, _) = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+                let outcome = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+                if outcome.conflict.is_some() {
+                    return true;
+                }
                 let mut probe = project.clone();
                 Op::Batch {
-                    ops,
+                    ops: outcome.ops,
                     description: "conflict check".to_owned(),
                 }
                 .apply(&mut probe)
@@ -13312,7 +13469,11 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let request = stems::validate(domain.locale(), &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = stems::validate(domain.locale(), &arguments)?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     let sandbox_path = domain.export_sandbox_project_path();
     Ok(Plan::ExportStems {
@@ -14173,6 +14334,10 @@ pub(crate) fn apply_propose(
         created_at: now_ms,
         resolved_at: None,
         resolution: None,
+        base_device_chains: domain
+            .active_project()
+            .map(proposal::capture_device_chains)
+            .unwrap_or_default(),
     };
     let wire_projection = if include_ops {
         record.detail()
@@ -16383,6 +16548,10 @@ fn commit_fast_proposal(
         created_at: now_ms,
         resolved_at: None,
         resolution: None,
+        base_device_chains: domain
+            .active_project()
+            .map(proposal::capture_device_chains)
+            .unwrap_or_default(),
     };
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
@@ -16768,8 +16937,15 @@ fn apply_merge(
     let base_moved = proposal_base_moved(domain, snapshot);
     let (ops, mut merge_warnings, structural_fast) = {
         let current_project = domain.active_project().ok_or_else(no_active_project)?;
-        let (ops, mut merge_warnings) =
-            proposal_rebase::rebase_merge_ops(current_project, snapshot, base_moved);
+        let outcome = proposal_rebase::rebase_merge_ops(current_project, snapshot, base_moved);
+        if let Some(detail) = &outcome.conflict {
+            return Err(proposal_slot_conflict_fault(
+                proposal_id,
+                base_moved,
+                detail,
+            ));
+        }
+        let (ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
         let structural_fast = ops_precheckable_without_clone(&ops);
         if domain.graph().commit(&snapshot.head_commit).is_err() {
             merge_warnings.push(serde_json::json!({
@@ -17523,6 +17699,7 @@ fn execute_gesture(
                     created_at: now_ms,
                     resolved_at: Some(now_ms),
                     resolution: Some(message),
+                    base_device_chains: BTreeMap::new(),
                 },
             );
             domain.restore_active_branch();
@@ -17591,7 +17768,11 @@ pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
 /// Fast non-rendering `dryRun` preview for `yeban_export_stems` (avoids N+1 PCM renders).
 fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     let project = require_active(domain)?;
-    let request = stems::validate(domain.locale(), &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = stems::validate(domain.locale(), &arguments)?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     let project_path = domain.active.as_ref().map(|active| active.path.as_path());
     ensure_render_audio_assets_present(domain, project)?;
     store::guard_directory_output(&request.out_dir, project_path)?;
@@ -17619,6 +17800,16 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         .get("overwrite")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    // ISS-MY9VL1O6-1ABD4C: dryRun 必须与真实执行同口径拒绝目录目标
+    // （stem 或 manifest 落点是目录），不得预览假成功。
+    for path in &paths {
+        store::guard_file_output(path, project_path, "wav")?;
+    }
+    store::guard_file_output(
+        &request.out_dir.join(stems::STEMS_MANIFEST_FILE_NAME),
+        project_path,
+        "json",
+    )?;
     if !overwrite {
         for path in &paths {
             if path.exists() {
@@ -17660,6 +17851,18 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         if let Some(warning) = range.clamp_warning_value() {
             preview["warnings"] = serde_json::json!([warning]);
         }
+    }
+    if planned_stems.is_empty() {
+        match preview.get_mut("warnings") {
+            Some(Value::Array(existing)) => existing.push(stems::zero_stem_warning()),
+            _ => {
+                preview["warnings"] = serde_json::json!([stems::zero_stem_warning()]);
+            }
+        }
+    }
+    if let Some((section_id, section_name)) = &request.section {
+        preview["sectionId"] = Value::from(section_id.to_canonical_string());
+        preview["sectionName"] = Value::from(section_name.clone());
     }
     attach_export_pending_disclosure(domain, &mut preview);
     Ok(preview)
@@ -17849,8 +18052,10 @@ mod tests {
             created_at: 0,
             resolved_at: None,
             resolution: None,
+            base_device_chains: BTreeMap::new(),
         };
-        let (ops, rebase_warnings) = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
+        let outcome = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
+        let (ops, rebase_warnings) = (outcome.ops, outcome.warnings);
         match &ops[0] {
             Op::InsertDevice { slot_index, .. } => {
                 assert_eq!(*slot_index, base.tracks[&lead_id].devices.len());
@@ -18236,6 +18441,121 @@ mod tests {
         assert_eq!(warm["cacheHit"].as_bool(), Some(true), "{warm}");
         assert_eq!(warm["totalCount"].as_u64(), Some(5), "{warm}");
         assert_eq!(warm["hiddenSkippedCount"].as_u64(), Some(3), "{warm}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T-FIX-2020694（ISS-MYACKNCX-C5D6A0）：指向扫描根外的文件 symlink
+    /// 与目录 symlink 同一策略——跟随并披露。旧实现把合法外部 SFZ 误报
+    /// 为 `#include` 沙箱逃逸解析失败，且 note 不提文件 symlink。
+    /// `#include` 真逃逸仍须拒绝（沙箱不放松）。
+    #[cfg(unix)]
+    #[test]
+    fn t2020694_directory_file_symlink_outside_root_followed_and_disclosed() {
+        let base = std::env::temp_dir().join(format!(
+            "yeban-t2020694-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let outside = base.join("outside6");
+        let root_file = base.join("symroot_file");
+        let root_dir = base.join("symroot_dir");
+        let root_escape = base.join("symroot_escape");
+        for dir in [&outside, &root_file, &root_dir, &root_escape] {
+            std::fs::create_dir_all(dir).expect("建夹具目录");
+        }
+        let out_sfz = "<region> sample=tone.wav key=60 lokey=60 hikey=60 pitch_keycenter=60\n";
+        std::fs::write(outside.join("out.sfz"), out_sfz).expect("写外部 SFZ");
+        std::fs::write(outside.join("tone.wav"), b"RIFF").expect("写外部样本");
+        for root in [&root_file, &root_dir] {
+            std::fs::write(root.join("local.sfz"), out_sfz).expect("写本地 SFZ");
+            std::fs::write(root.join("tone.wav"), b"RIFF").expect("写本地样本");
+        }
+        std::os::unix::fs::symlink(outside.join("out.sfz"), root_file.join("link_out_file.sfz"))
+            .expect("建文件链接");
+        std::os::unix::fs::symlink(&outside, root_dir.join("link_out_dir")).expect("建目录链接");
+        std::fs::write(
+            root_escape.join("escape.sfz"),
+            "#include \"../outside6/out.sfz\"\n",
+        )
+        .expect("写逃逸 SFZ");
+        let data_of = |plan: Plan| match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+        let scan = |root: &PathBuf| {
+            data_of(
+                plan_list_instruments_directory(&root.to_string_lossy(), None, None, 0, false)
+                    .expect("目录扫"),
+            )
+        };
+        // 文件 symlink 路：跟随、有效、不计解析失败、note 披露。
+        let file_data = scan(&root_file);
+        assert_eq!(
+            file_data["parseFailureCount"].as_u64(),
+            Some(0),
+            "{file_data}"
+        );
+        assert_eq!(
+            file_data["symlinkedFileCount"].as_u64(),
+            Some(1),
+            "{file_data}"
+        );
+        let linked = file_data["instruments"]
+            .as_array()
+            .expect("instruments 数组")
+            .iter()
+            .find(|row| {
+                row["path"]
+                    .as_str()
+                    .is_some_and(|p| p.ends_with("link_out_file.sfz"))
+            })
+            .expect("文件链接行保留");
+        assert_eq!(linked["valid"].as_bool(), Some(true), "{linked}");
+        assert_eq!(linked["symlink"].as_bool(), Some(true), "{linked}");
+        assert_eq!(linked["regions"].as_u64(), Some(1), "{linked}");
+        assert_eq!(linked["presentSampleCount"].as_u64(), Some(1), "{linked}");
+        assert!(linked["parseError"].is_null(), "{linked}");
+        assert!(
+            file_data["note"]
+                .as_str()
+                .is_some_and(|note| note.contains("symlink 文件 1 个已跟随")),
+            "note 必须披露文件 symlink 处理: {file_data}"
+        );
+        // 目录 symlink 对照组不回归。
+        let dir_data = scan(&root_dir);
+        assert_eq!(
+            dir_data["parseFailureCount"].as_u64(),
+            Some(0),
+            "{dir_data}"
+        );
+        assert_eq!(
+            dir_data["symlinkedDirCount"].as_u64(),
+            Some(1),
+            "{dir_data}"
+        );
+        assert!(
+            dir_data["instruments"]
+                .as_array()
+                .expect("instruments 数组")
+                .iter()
+                .any(|row| {
+                    row["path"]
+                        .as_str()
+                        .is_some_and(|p| p.ends_with("link_out_dir/out.sfz"))
+                        && row["valid"].as_bool() == Some(true)
+                }),
+            "目录链接目标必须有效: {dir_data}"
+        );
+        // 真 #include 逃逸仍拒绝并计解析失败。
+        let escape_data = scan(&root_escape);
+        assert_eq!(
+            escape_data["parseFailureCount"].as_u64(),
+            Some(1),
+            "{escape_data}"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }
@@ -19412,5 +19732,112 @@ mod move_tree_regression_tests {
         assert!(edit_c.applied_in_offline_render, "contrast applied");
         assert_eq!(edit_c.values_before[0].source, "automation");
         assert_eq!(edit_c.values_before[0].effective_value, -6.0);
+    }
+}
+
+#[cfg(test)]
+mod export_range_regression_tests {
+    use std::collections::BTreeMap;
+
+    use super::{Domain, SessionSeed, execute, preview};
+    use crate::tools::ToolCall;
+
+    fn call(name: &str, args: serde_json::Value) -> ToolCall {
+        ToolCall {
+            tool: crate::tools::tool(name).expect("registered tool"),
+            arguments: args.as_object().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn seeded(tag: &str, project: yeban_model::YebanProjectV1) -> Domain {
+        let mut domain = Domain::new();
+        domain
+            .reset_history(SessionSeed {
+                path: std::env::temp_dir().join(format!(
+                    "yeban-range-test-{tag}-{}.yeban",
+                    std::process::id()
+                )),
+                path_is_save_target: true,
+                read_only: false,
+                project,
+                digest: "test".to_owned(),
+                lock: None,
+                history: None,
+                assets: yeban_model::samples::filled_project_assets()
+                    .into_iter()
+                    .collect(),
+                proposals: BTreeMap::new(),
+                ephemeral_sample_copy: false,
+                load_notes: Vec::new(),
+            })
+            .expect("seed session");
+        domain
+    }
+
+    /// ISS-MY9WYRAM-C54773: empty-project cue sheet rejects loudly.
+    #[test]
+    fn empty_project_cue_sheet_rejects() {
+        let mut domain = seeded("empty-cue", yeban_model::YebanProjectV1::default());
+        let result = execute(
+            &mut domain,
+            &call(
+                "yeban_export_musicxml",
+                serde_json::json!({ "format": "cueSheetText" }),
+            ),
+        )
+        .expect("error envelope");
+        assert_eq!(
+            result["status"], "error",
+            "empty cue sheet must fail: {result}"
+        );
+        assert!(
+            result.to_string().contains("emptyCueSheet"),
+            "reason must name emptyCueSheet: {result}"
+        );
+    }
+
+    /// ISS-MY9ZPVUY-F1C0BF: tick range export echoes range + slice stats.
+    #[test]
+    fn export_midi_range_echoes_selector() {
+        let mut domain = seeded("midi-range", yeban_model::samples::filled_project());
+        let result = execute(
+            &mut domain,
+            &call(
+                "yeban_export_midi",
+                serde_json::json!({ "startTick": 0, "endTick": 960 }),
+            ),
+        )
+        .expect("midi range export");
+        assert_eq!(result["status"], "success", "{result}");
+        let data = &result["data"];
+        assert_eq!(data["range"]["startTick"], 0);
+        assert_eq!(data["range"]["endTick"], 960);
+        assert!(data["slice"]["placementsKept"].is_number(), "{data}");
+    }
+
+    /// ISS-MY9VL1O6-1ABD4C: stems dryRun rejects directory manifest target.
+    #[test]
+    fn stems_preview_rejects_directory_manifest() {
+        let domain = seeded("stems-dir", yeban_model::samples::filled_project());
+        let out_dir =
+            std::env::temp_dir().join(format!("yeban-range-stems-{}", std::process::id()));
+        let manifest_dir = out_dir.join("stems-manifest.json");
+        std::fs::create_dir_all(&manifest_dir).expect("manifest dir");
+        let result = preview(
+            &domain,
+            &call(
+                "yeban_export_stems",
+                serde_json::json!({
+                    "outDir": out_dir.display().to_string(),
+                    "overwrite": true,
+                }),
+            ),
+        );
+        let _ = std::fs::remove_dir_all(&out_dir);
+        let fault = result.expect_err("directory manifest must reject in dryRun");
+        assert!(
+            format!("{fault:?}").contains("outputPathIsDirectory"),
+            "fault must name outputPathIsDirectory: {fault:?}"
+        );
     }
 }

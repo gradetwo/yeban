@@ -7965,3 +7965,21 @@ msgstr "Elija Restaurar o Descartar en el aviso de recuperación antes de cerrar
 
 msgid "正在录音，{}的录音准备不能中途更改（当前 take 的轨道已在起录时锁定）；停录后再改"
 msgstr "No se puede cambiar el armado de grabación de {} mientras se graba (pista bloqueada para la toma actual); detén la grabación primero"
+
+msgid "批量删除轨道没有生效：没有可删除的选中轨道。"
+msgstr "La eliminación en lote de pistas no tuvo efecto: ninguna pista seleccionada se puede eliminar."
+
+msgid "批量删除轨道被拒绝：{}"
+msgstr "La eliminación en lote de pistas fue rechazada: {}"
+
+msgid "批量删除轨道没有生效：当前没有打开工程。"
+msgstr "La eliminación en lote de pistas no tuvo efecto: no hay ningún proyecto abierto."
+
+msgid "删除选中轨道没有生效：没有可删除的选中轨道。"
+msgstr "Eliminar las pistas seleccionadas no tuvo efecto: ninguna pista seleccionada se puede eliminar."
+
+msgid "删除选中轨道被拒绝：{}"
+msgstr "Eliminar las pistas seleccionadas fue rechazado: {}"
+
+msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
+msgstr "Se eliminaron {} pistas seleccionadas (Ctrl+Z para deshacer)"

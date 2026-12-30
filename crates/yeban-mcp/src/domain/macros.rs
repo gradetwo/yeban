@@ -229,6 +229,37 @@ fn plan_inner(
         new_val: value,
     }];
 
+    if rebind {
+        // Cascade point ids are keyed by mapping index, not by target, so a
+        // retargeted mapping reuses the same ids in the new lane. The stale
+        // points in the old lane must be removed before the new points are
+        // set, otherwise the model rejects the insert as a duplicate entity
+        // id while the old lane still holds them (T-FIX-2020692).
+        for (mapping_index, old_mapping) in macro_parameter.mappings.iter().enumerate() {
+            let reused = mappings
+                .get(mapping_index)
+                .is_some_and(|mapping| mapping.target == old_mapping.target);
+            if reused {
+                continue;
+            }
+            let old_target_track = project.tracks.get(&old_mapping.target.track_id());
+            for step in [0_usize, 1] {
+                let point_id = macro_cascade_point_id(*track_id, macro_index, mapping_index, step);
+                let previous_point = old_target_track
+                    .and_then(|t| t.automation_lanes.get(&old_mapping.target))
+                    .and_then(|lane| lane.points.get(&point_id))
+                    .copied();
+                if let Some(previous_point) = previous_point {
+                    ops.push(Op::RemoveAutomationPoint {
+                        target: old_mapping.target,
+                        point_id,
+                        previous_point,
+                    });
+                }
+            }
+        }
+    }
+
     let mut cascade_points = Vec::with_capacity(mappings.len() * 2);
     let cascade_ticks = super::section_build::ticks_per_bar(project);
     let knob_moved = old_value.to_bits() != value.to_bits();
@@ -383,32 +414,6 @@ fn plan_inner(
         }
     }
 
-    if rebind {
-        for (mapping_index, old_mapping) in macro_parameter.mappings.iter().enumerate() {
-            let reused = mappings
-                .get(mapping_index)
-                .is_some_and(|mapping| mapping.target == old_mapping.target);
-            if reused {
-                continue;
-            }
-            let old_target_track = project.tracks.get(&old_mapping.target.track_id());
-            for step in [0_usize, 1] {
-                let point_id = macro_cascade_point_id(*track_id, macro_index, mapping_index, step);
-                let previous_point = old_target_track
-                    .and_then(|t| t.automation_lanes.get(&old_mapping.target))
-                    .and_then(|lane| lane.points.get(&point_id))
-                    .copied();
-                if let Some(previous_point) = previous_point {
-                    ops.push(Op::RemoveAutomationPoint {
-                        target: old_mapping.target,
-                        point_id,
-                        previous_point,
-                    });
-                }
-            }
-        }
-    }
-
     let mut simulated = project.clone();
     Op::Batch {
         ops: ops.clone(),
@@ -498,5 +503,119 @@ mod tests {
             target_lane.points[&point_id].value, baseline_volume,
             "源回到 0 时下游泳道点也必须回到基线"
         );
+    }
+
+    /// T-FIX-2020692 fixture: macro 0 mapped to TrackPan, optionally swept
+    /// once so the cascade points materialize in the pan lane.
+    fn pan_mapped_project(swept: bool) -> (YebanProjectV1, EntityId) {
+        let mut project = yeban_model::samples::filled_project();
+        let track_id = *project
+            .tracks
+            .keys()
+            .find(|id| **id != project.master_bus_track_id)
+            .expect("non-master track");
+        project.tracks.get_mut(&track_id).expect("track").macros = vec![MacroParameter {
+            name: "source".to_owned(),
+            value: 0.0,
+            mappings: vec![MacroMapping {
+                target: AutomationTarget::TrackPan { track_id },
+                depth: 0.5,
+            }],
+        }];
+        if swept {
+            let sweep = plan(&project, &track_id, 0, 0.5).expect("initial sweep");
+            apply(&sweep, &mut project);
+        }
+        (project, track_id)
+    }
+
+    /// Mirror `plan_set_macro` with `mappings`: cascade plan plus the
+    /// trailing `SetMacroMappings`, applied as one batch.
+    fn rebind(
+        project: &mut YebanProjectV1,
+        track_id: &EntityId,
+        value: f32,
+        new_mappings: Vec<MacroMapping>,
+    ) -> Result<(), Fault> {
+        let mapping_ops = plan_set_macro_mappings(project, track_id, 0, new_mappings.clone())?;
+        let mut ops = plan_with_mappings(project, track_id, 0, value, &new_mappings)?.ops;
+        ops.extend(mapping_ops);
+        Op::Batch {
+            ops,
+            description: "test rebind".to_owned(),
+        }
+        .apply(project)
+        .map_err(|error| from_model("test rebind", &error))
+    }
+
+    fn volume_mapping(track_id: EntityId) -> Vec<MacroMapping> {
+        vec![MacroMapping {
+            target: AutomationTarget::TrackVolume { track_id },
+            depth: 10.0,
+        }]
+    }
+
+    #[test]
+    fn t2020692_replace_mappings_after_sweep_succeeds() {
+        let (mut project, track_id) = pan_mapped_project(true);
+        rebind(&mut project, &track_id, 0.5, volume_mapping(track_id))
+            .expect("mappings replacement after a cascade sweep must succeed");
+        assert_eq!(
+            project.tracks[&track_id].macros[0].mappings,
+            volume_mapping(track_id)
+        );
+        let point_id = macro_cascade_point_id(track_id, 0, 0, 1);
+        assert!(
+            project.tracks[&track_id]
+                .automation_lanes
+                .get(&AutomationTarget::TrackVolume { track_id })
+                .is_some_and(|lane| lane.points.contains_key(&point_id)),
+            "cascade point must land in the new target lane"
+        );
+        assert!(
+            project.tracks[&track_id]
+                .automation_lanes
+                .get(&AutomationTarget::TrackPan { track_id })
+                .is_none_or(|lane| !lane.points.contains_key(&point_id)),
+            "stale cascade point must leave the old target lane"
+        );
+        project.validate().expect("project stays valid");
+    }
+
+    #[test]
+    fn t2020692_replace_mappings_with_value_change_after_sweep_succeeds() {
+        let (mut project, track_id) = pan_mapped_project(true);
+        rebind(&mut project, &track_id, 0.6, volume_mapping(track_id))
+            .expect("value change plus mappings replacement after sweep must succeed");
+        assert_eq!(project.tracks[&track_id].macros[0].value, 0.6);
+        project.validate().expect("project stays valid");
+    }
+
+    #[test]
+    fn t2020692_identical_mappings_replace_after_sweep_still_succeeds() {
+        let (mut project, track_id) = pan_mapped_project(true);
+        let same = vec![MacroMapping {
+            target: AutomationTarget::TrackPan { track_id },
+            depth: 0.5,
+        }];
+        rebind(&mut project, &track_id, 0.5, same).expect("identical replacement contrast");
+        project.validate().expect("project stays valid");
+    }
+
+    #[test]
+    fn t2020692_clear_then_set_after_sweep_still_succeeds() {
+        let (mut project, track_id) = pan_mapped_project(true);
+        rebind(&mut project, &track_id, 0.5, Vec::new()).expect("clear contrast");
+        rebind(&mut project, &track_id, 0.5, volume_mapping(track_id))
+            .expect("set after clear contrast");
+        project.validate().expect("project stays valid");
+    }
+
+    #[test]
+    fn t2020692_replace_mappings_before_sweep_still_succeeds() {
+        let (mut project, track_id) = pan_mapped_project(false);
+        rebind(&mut project, &track_id, 0.5, volume_mapping(track_id))
+            .expect("replacement before any sweep contrast");
+        project.validate().expect("project stays valid");
     }
 }

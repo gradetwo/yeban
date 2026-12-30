@@ -413,6 +413,8 @@ pub struct RenderRequest {
     pub start_tick: Option<u64>,
     /// ⭐ 部分渲染区间终点（tick，不含；`None` = 本次全程渲染的末端）。
     pub end_tick: Option<u64>,
+    /// section 寻址时的 `(id, name)` 回显（ISS-MY9ZPVUY-F1C0BF）。
+    pub section: Option<(yeban_model::EntityId, String)>,
     /// ⭐ BW64 ADM 元数据块（`axml` / `bxml` / `sxml` / `chna`）。
     pub adm: AdmMetadata,
     /// REQ-08：目标真峰值上限（dBTP，f32 位型；与 `targetLufs` 同给时启用多轮前级对齐）。
@@ -3140,6 +3142,7 @@ pub fn validate_with_sample_rate(
         sample_limits,
         start_tick,
         end_tick,
+        section: None,
         adm,
         target_true_peak_db_bits,
         tolerance_lu_bits,
@@ -4249,6 +4252,13 @@ impl RenderArtifact {
         map.insert("rms".to_owned(), self.rms.to_value());
         if let Some(range) = &self.render_range {
             map.insert("renderRange".to_owned(), range.to_value());
+        }
+        if let Some((section_id, section_name)) = &self.request.section {
+            map.insert(
+                "sectionId".to_owned(),
+                Value::from(section_id.to_canonical_string()),
+            );
+            map.insert("sectionName".to_owned(), Value::from(section_name.clone()));
         }
         if let Some(pre_roll) = self.pre_roll_value() {
             map.insert("preRoll".to_owned(), pre_roll);
@@ -7154,6 +7164,7 @@ pub fn track_contributions_with_progress_cancellable(
         sample_limits: request.sample_limits,
         start_tick: None,
         end_tick: None,
+        section: None,
         adm: AdmMetadata::empty(),
         target_true_peak_db_bits: None,
         tolerance_lu_bits: None,
@@ -9895,6 +9906,7 @@ mod render_range_clamp_tests {
             sample_limits: SampleLimits::default(),
             start_tick: Some(start_tick),
             end_tick: Some(end_tick),
+            section: None,
             adm: AdmMetadata::empty(),
             target_true_peak_db_bits: None,
             tolerance_lu_bits: None,
@@ -10003,6 +10015,7 @@ mod pitch_bandlimit_render_tests {
             sample_limits: SampleLimits::default(),
             start_tick: None,
             end_tick: None,
+            section: None,
             adm: AdmMetadata::empty(),
             target_true_peak_db_bits: None,
             tolerance_lu_bits: None,

@@ -1328,6 +1328,21 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "setPlacementCue",
+                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
+                &["kind", "trackId", "placementId"],
+                json!({
+                    "kind": kind("setPlacementCue"),
+                    "trackId": id("摆放所在音轨身份"),
+                    "placementId": id("目标摆放身份"),
+                    "name": { "type": ["string", "null"], "maxLength": 200, "description": "cue 显示名（≤200 码点；null 清除，省略保留）" },
+                    "number": { "type": ["string", "null"], "maxLength": 64, "description": "舞台 cue 号如 Q12（≤64 码点；null 清除，省略保留）" },
+                    "notes": { "type": ["string", "null"], "maxLength": 2000, "description": "cue 备注（≤2000 码点；null 清除，省略保留）" },
+                    "standby": { "type": "boolean", "description": "待机提示开关（省略保留）" },
+                }),
+                true,
+            ),
+            op(
                 "setClipGain",
                 "改音频片段的增益（目标 `clipId` 在操作对象里，⛔ 不读顶层 `clipId`；MIDI 片段会被拒）",
                 &["kind", "clipId", "gainDb"],
@@ -1910,6 +1925,31 @@ pub fn placement_schema() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ISS-MY9WYCAD-039CB7: setPlacementCue must have a oneOf branch.
+    #[test]
+    fn set_placement_cue_branch_registered() {
+        let items = ops_items();
+        let branches = items["oneOf"].as_array().expect("oneOf branches");
+        let branch = branches
+            .iter()
+            .find(|branch| branch["properties"]["kind"]["const"] == "setPlacementCue")
+            .expect("missing setPlacementCue branch");
+        assert_eq!(branch["additionalProperties"], false);
+        for field in [
+            "trackId",
+            "placementId",
+            "name",
+            "number",
+            "notes",
+            "standby",
+        ] {
+            assert!(
+                branch["properties"].get(field).is_some(),
+                "setPlacementCue branch missing {field}"
+            );
+        }
+    }
 
     /// T-FIX-2019888 F5: both time-signature ops register the object form the
     /// parser accepts, not string only; the point op also keeps `null`.

@@ -6686,7 +6686,7 @@ define_key_rejectors! { full
         "supportedRemoveDeviceFields",
         Some(
             "本形态只认 `kind` / `trackId` / `deviceId`; 设备身份取自 \
-                     `yeban_query_engine_state` 的 `tracks[].devices[].deviceId`, \
+                     `yeban_query_project` 的 `project.tracks.<trackId>.devices[].id`, \
                      撤销载荷 `previousDevice` 由服务端从当前文档读 (不接受调用方声明)",
         ));
     (reject_move_device_fields, &MOVE_DEVICE_FIELDS,
@@ -6695,7 +6695,7 @@ define_key_rejectors! { full
         "supportedMoveDeviceFields",
         Some(
             "本形态只认 `kind` / `trackId` / `fromSlot` / `toSlot`; 槽位来自 \
-                     `yeban_query_engine_state` 的 `tracks[].devices[].slotIndex`",
+                     `yeban_query_project` 的 `project.tracks.<trackId>.devices[]` 数组下标",
         ));
     (reject_set_scene_op_fields, &SET_SCENE_OP_FIELDS,
         SET_SCENE_KIND,
@@ -8104,7 +8104,7 @@ fn resolve_set_param_device(
                         "reason": "deviceNotFound",
                         "deviceId": id.to_canonical_string(),
                         "trackId": track_text,
-                        "hint": "`yeban_query_engine_state` 的 `tracks[].devices[]` 逐槽报出 `deviceId` 与 `slotIndex`",));
+                        "hint": "`yeban_query_project` 的 `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",));
             };
             if let Some(given_slot) = slot
                 && given_slot != found_slot
@@ -12171,8 +12171,8 @@ fn compile_inner_tracked(
                         fault_json!(entity_not_found, format!("音轨 {track_id} 的设备链里没有身份 {device_id} 的设备"), "trackId": track_id.to_canonical_string(),
                                 "deviceId": device_id.to_canonical_string(),
                                 "reason": "deviceNotFound",
-                                "hint": "`yeban_query_engine_state` 的 \
-                                         `tracks[].devices[]` 逐槽报出 `deviceId`",)
+                                "hint": "`yeban_query_project` 的 \
+                                         `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",)
                     })?;
                 Op::SetDeviceBypassed {
                     track_id: *track_id,
@@ -12201,8 +12201,8 @@ fn compile_inner_tracked(
                         fault_json!(entity_not_found, format!("音轨 {track_id} 的设备链里没有身份 {device_id} 的设备"), "trackId": track_id.to_canonical_string(),
                                 "deviceId": device_id.to_canonical_string(),
                                 "reason": "deviceNotFound",
-                                "hint": "`yeban_query_engine_state` 的 \
-                                         `tracks[].devices[]` 逐槽报出 `deviceId`",)
+                                "hint": "`yeban_query_project` 的 \
+                                         `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",)
                     })?;
                 Op::SetDeviceName {
                     track_id: *track_id,
@@ -12486,7 +12486,7 @@ fn compile_inner_tracked(
                         Op::SetAutomationLane {
                             target,
                             old_lane,
-                            new_lane: patch.apply_to(&base),
+                            new_lane: disclosed_lane_patch(&base, patch, edit.spec.kind.as_str()).0,
                         }
                     }
                 }
@@ -13153,8 +13153,8 @@ fn compile_inner_tracked(
                         fault_json!(entity_not_found, format!("音轨 {target} 的设备链里没有身份 {device_id} 的设备"), "trackId": target.to_canonical_string(),
                                 "deviceId": device_id.to_canonical_string(),
                                 "reason": "deviceNotFound",
-                                "hint": "`yeban_query_engine_state` 的 \
-                                         `tracks[].devices[]` 逐槽报出 `deviceId`",)
+                                "hint": "`yeban_query_project` 的 \
+                                         `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",)
                     })?;
                 Op::RemoveDevice {
                     track_id: target,
@@ -13537,6 +13537,108 @@ pub fn clip_placement_fade_clear_warnings(project: &YebanProjectV1, ops: &[NoteO
             placements, fade_in_cleared, fade_out_cleared
         ),
     })]
+}
+
+/// 把泳道属性覆盖施加到基础泳道，并披露一切钳位（ISS-MYA8UYJY-D86577）：
+/// 请求域越过目标固有域时按固有域钳位落盘（不再静默），且存量点若落在
+/// 新有效域之外，一并钳到域内，使生效值与可写范围一致。编译与
+/// warnings 共用这一份定义，口径不漂移。未提 `domain` 键时原样施加。
+fn disclosed_lane_patch(
+    base: &AutomationLane,
+    patch: LanePatch,
+    lane_name: &str,
+) -> (AutomationLane, Vec<Value>) {
+    let mut lane = patch.apply_to(base);
+    let Some(requested) = patch.domain else {
+        return (lane, Vec::new());
+    };
+    let mut warnings = Vec::new();
+    let domain_json = |domain: AutomationValueDomain| serde_json::json!({ "min": domain.min(), "max": domain.max() });
+    if let Some(requested) = requested {
+        let effective = lane.effective_domain().expect("显式域必有有效域");
+        if effective != requested {
+            warnings.push(serde_json::json!({
+                "code": "laneDomainClampedToNominal",
+                "severity": "warning",
+                "blocking": false,
+                "lane": lane_name,
+                "requestedDomain": domain_json(requested),
+                "effectiveDomain": domain_json(effective),
+                "nominalDomain": lane.target.nominal_domain().map(domain_json),
+                "message": format!(
+                    "setAutomationLane 请求的 domain [{}, {}] 超出 {lane_name} 固有域，\
+                     已钳位为 [{}, {}] 落盘",
+                    requested.min(), requested.max(), effective.min(), effective.max()
+                ),
+            }));
+            lane.domain = Some(effective);
+        }
+    }
+    if let Some(effective) = lane.effective_domain() {
+        let mut clamped: Vec<Value> = Vec::new();
+        let mut clamped_count = 0usize;
+        for point in lane.points.values_mut() {
+            if point.value < effective.min() || point.value > effective.max() {
+                clamped_count += 1;
+                let old_value = point.value;
+                point.value = point.value.clamp(effective.min(), effective.max());
+                clamped.push(serde_json::json!({
+                    "pointId": point.id.to_canonical_string(),
+                    "tick": point.tick,
+                    "oldValue": old_value,
+                    "newValue": point.value,
+                }));
+            }
+        }
+        clamped.sort_by_key(|sample| sample["tick"].as_u64().unwrap_or(u64::MAX));
+        clamped.truncate(16);
+        if clamped_count > 0 {
+            warnings.push(serde_json::json!({
+                "code": "laneDomainClampedExistingPoints",
+                "severity": "warning",
+                "blocking": false,
+                "lane": lane_name,
+                "domain": domain_json(effective),
+                "clampedCount": clamped_count,
+                "clampedPoints": clamped,
+                "message": format!(
+                    "setAutomationLane 新 domain [{}, {}] 使 {clamped_count} 个存量点越界，\
+                     已钳到域内（生效值与可写范围一致）",
+                    effective.min(), effective.max()
+                ),
+            }));
+        }
+    }
+    (lane, warnings)
+}
+
+/// `setAutomationLane` 的域钳位披露（ISS-MYA8UYJY-D86577）：请求域被固有域
+/// 钳位、或新域使存量点越界被钳时各报一条 warning，不再静默。
+pub fn lane_domain_warnings(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    ops: &[NoteOp],
+) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for op in ops {
+        let NoteOp::SetLane { edit } = op else {
+            continue;
+        };
+        let LaneChange::Set(patch) = edit.change else {
+            continue;
+        };
+        if patch.domain.is_none() {
+            continue;
+        }
+        let target = edit.spec.target(*track_id);
+        let base = project
+            .track(track_id)
+            .ok()
+            .and_then(|track| track.automation_lanes.get(&target).cloned())
+            .unwrap_or_else(|| AutomationLane::implicit(target));
+        warnings.extend(disclosed_lane_patch(&base, patch, edit.spec.kind.as_str()).1);
+    }
+    warnings
 }
 
 /// 拒绝**同一次调用里同一个场景被写两次**（`setScene`）。
@@ -16263,6 +16365,151 @@ mod clip_placement_fade_partial_tests {
             format!("{fault:?}").contains("clipPlacementFadeNoFields"),
             "错误原因必须点名 clipPlacementFadeNoFields: {fault:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod lane_domain_disclosure_tests {
+    use super::{compile, lane_domain_warnings, parse_ops};
+    use serde_json::json;
+    use yeban_model::{
+        AutomationLane, AutomationPoint, AutomationTarget, CurveType, EntityId, Op, TrackV3,
+        YebanProjectV1,
+    };
+
+    fn project_with_volume_points() -> (YebanProjectV1, EntityId) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            ..TrackV3::default()
+        };
+        let target = AutomationTarget::TrackVolume { track_id };
+        let mut lane = AutomationLane::implicit(target);
+        for (tick, value) in [(0, -20.0), (960, 10.0)] {
+            let id = EntityId::new();
+            lane.points.insert(
+                id,
+                AutomationPoint {
+                    id,
+                    tick,
+                    value,
+                    curve: CurveType::default(),
+                },
+            );
+        }
+        track.automation_lanes.insert(target, lane);
+        project.tracks.insert(track_id, track);
+        (project, track_id)
+    }
+
+    fn set_lane(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        lane: serde_json::Value,
+    ) -> (AutomationLane, Vec<serde_json::Value>) {
+        let parsed = parse_ops(&json!([{ "kind": "setAutomationLane", "lane": lane }]))
+            .expect("setAutomationLane 可解析");
+        let warnings = lane_domain_warnings(project, &track_id, &parsed);
+        let compiled = compile(project, &track_id, &EntityId::default(), &parsed)
+            .expect("setAutomationLane 可编译");
+        let new_lane = compiled
+            .iter()
+            .find_map(|op| match op {
+                Op::SetAutomationLane { new_lane, .. } => Some(new_lane.clone()),
+                _ => None,
+            })
+            .expect("必须编译出 SetAutomationLane");
+        (new_lane, warnings)
+    }
+
+    #[test]
+    fn wide_volume_domain_clamp_is_disclosed_and_stored_clamped() {
+        let (project, track_id) = project_with_volume_points();
+        let (lane, warnings) = set_lane(
+            &project,
+            track_id,
+            json!({ "lane": "TrackVolume", "domain": { "min": -1000, "max": 1000 } }),
+        );
+        let domain = lane.domain.expect("显式域落盘");
+        assert_eq!((domain.min(), domain.max()), (-60.0, 24.0));
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0]["code"], json!("laneDomainClampedToNominal"));
+        assert_eq!(warnings[0]["requestedDomain"]["min"], json!(-1000.0));
+        assert_eq!(warnings[0]["effectiveDomain"]["max"], json!(24.0));
+    }
+
+    #[test]
+    fn wide_pan_domain_clamp_is_disclosed() {
+        let (project, track_id) = project_with_volume_points();
+        let (lane, warnings) = set_lane(
+            &project,
+            track_id,
+            json!({ "lane": "TrackPan", "domain": { "min": 0, "max": 2 } }),
+        );
+        let domain = lane.domain.expect("显式域落盘");
+        assert_eq!((domain.min(), domain.max()), (0.0, 1.0));
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0]["code"], json!("laneDomainClampedToNominal"));
+        assert_eq!(warnings[0]["lane"], json!("TrackPan"));
+    }
+
+    #[test]
+    fn narrow_in_range_domain_is_honored_without_warning() {
+        let (project, track_id) = project_with_volume_points();
+        let (lane, warnings) = set_lane(
+            &project,
+            track_id,
+            json!({ "lane": "TrackVolume", "domain": { "min": -30, "max": 12 } }),
+        );
+        let domain = lane.domain.expect("显式域落盘");
+        assert_eq!((domain.min(), domain.max()), (-30.0, 12.0));
+        assert!(
+            warnings.is_empty(),
+            "域内窄化且存量点在域内不得报警告: {warnings:?}"
+        );
+        let values: Vec<f32> = lane
+            .points_in_tick_order()
+            .iter()
+            .map(|p| p.value)
+            .collect();
+        assert_eq!(values, vec![-20.0, 10.0]);
+    }
+
+    #[test]
+    fn narrowing_domain_clamps_stock_points_and_discloses() {
+        let (project, track_id) = project_with_volume_points();
+        let (lane, warnings) = set_lane(
+            &project,
+            track_id,
+            json!({ "lane": "TrackVolume", "domain": { "min": -10, "max": 0 } }),
+        );
+        let values: Vec<f32> = lane
+            .points_in_tick_order()
+            .iter()
+            .map(|p| p.value)
+            .collect();
+        assert_eq!(values, vec![-10.0, 0.0], "存量点须钳到新域内");
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(
+            warnings[0]["code"],
+            json!("laneDomainClampedExistingPoints")
+        );
+        assert_eq!(warnings[0]["clampedCount"], json!(2));
+        assert_eq!(warnings[0]["clampedPoints"][0]["oldValue"], json!(-20.0));
+        assert_eq!(warnings[0]["clampedPoints"][0]["newValue"], json!(-10.0));
+        assert_eq!(warnings[0]["clampedPoints"][1]["oldValue"], json!(10.0));
+        assert_eq!(warnings[0]["clampedPoints"][1]["newValue"], json!(0.0));
+    }
+
+    #[test]
+    fn inverted_domain_is_still_rejected_loudly() {
+        let fault = parse_ops(&json!([{
+            "kind": "setAutomationLane",
+            "lane": { "lane": "TrackVolume", "domain": { "min": 10, "max": -10 } }
+        }]))
+        .expect_err("倒置域必须拒绝");
+        assert!(format!("{fault:?}").contains("domainMinGreaterThanMax"));
     }
 }
 

@@ -7965,3 +7965,21 @@ msgstr "Escolha Restaurar ou Descartar na caixa de recuperação antes de fechar
 
 msgid "正在录音，{}的录音准备不能中途更改（当前 take 的轨道已在起录时锁定）；停录后再改"
 msgstr "Não é possível alterar o armado de gravação de {} durante a gravação (faixa bloqueada para o take atual); pare a gravação primeiro"
+
+msgid "批量删除轨道没有生效：没有可删除的选中轨道。"
+msgstr "A exclusão em lote de faixas não teve efeito: nenhuma faixa selecionada pode ser excluída."
+
+msgid "批量删除轨道被拒绝：{}"
+msgstr "A exclusão em lote de faixas foi rejeitada: {}"
+
+msgid "批量删除轨道没有生效：当前没有打开工程。"
+msgstr "A exclusão em lote de faixas não teve efeito: nenhum projeto está aberto."
+
+msgid "删除选中轨道没有生效：没有可删除的选中轨道。"
+msgstr "Excluir as faixas selecionadas não teve efeito: nenhuma faixa selecionada pode ser excluída."
+
+msgid "删除选中轨道被拒绝：{}"
+msgstr "Excluir as faixas selecionadas foi rejeitado: {}"
+
+msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
+msgstr "{} faixas selecionadas excluídas (Ctrl+Z para desfazer)"

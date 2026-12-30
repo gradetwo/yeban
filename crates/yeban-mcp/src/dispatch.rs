@@ -92,7 +92,9 @@ pub struct CachedOutcome {
     pub result: Option<Value>,
     /// 失败对象。
     pub error: Option<ErrorObject>,
-    /// 执行完成后的会话状态修订号（用于检测 undo/unfreeze/edit/open/close 后重放失效）。
+    /// 执行完成后的会话状态修订号。重放时与当前修订号比较，只用于披露
+    /// 「首次执行后工程已变化」（`stateChangedSinceFirstExecution`），
+    /// 不得用作缓存失效条件（T-FIX-2020680）。
     state_revision: u64,
     /// 执行完成后的活跃工程路径（防止跨工程重放）。
     active_path: Option<PathBuf>,
@@ -1002,41 +1004,32 @@ impl Dispatcher {
         if let Some(key) = idempotency_key.clone() {
             // Hydrate from disk-backed sidecar journal on in-memory miss so retries
             // survive dispatcher/process restarts for on-disk projects.
+            // T-FIX-2020680 (ISS-MYA8IP1Z-3D7A17)：无条件水合。旧实现要求
+            // 当前工程 digest 与首次执行前后一致才水合，任意中间编辑后同键
+            // 同参重放便静默重新执行（重复建轨/覆盖新改名）。同键只绑定同一
+            // 组实参：同参回缓存、异参走下方冲突，与中间状态无关。
             if !self.idempotency.contains_key(&key)
                 && let Some(active_path) = self.domain.active_path().map(Path::to_path_buf)
                 && active_path.is_file()
                 && let Some(persisted) = self.load_idempotency_entry_cached(&active_path, &key)
             {
-                let current_digest = self.domain.project_digest();
-                let current_file_fp = self.cached_file_fingerprint(&active_path);
-                let digest_matches = current_digest.as_deref().is_some_and(|d| {
-                    d == persisted.project_digest_after
-                        || d == persisted.project_digest_before
-                        || d == persisted.project_digest
-                }) || (!persisted.file_fingerprint.is_empty()
-                    && current_file_fp.as_deref() == Some(persisted.file_fingerprint.as_str()));
-                if persisted.args_fingerprint != args_fingerprint
-                    || digest_matches
-                    || audition_proposal_terminal(call, &self.domain)
-                {
-                    let fake_response = Response::success(request.response_id(), persisted.result);
-                    let hydrated = CachedOutcome::from_response(
-                        persisted.http_status,
-                        &fake_response,
-                        persisted.seq,
-                        key.len(),
-                        self.domain.state_revision(),
-                        Some(active_path),
-                        persisted.args_fingerprint,
-                        persisted.output_paths,
-                    );
-                    self.insert_idempotent_with_limits(
-                        key.clone(),
-                        hydrated,
-                        MAX_IDEMPOTENCY_ENTRIES,
-                        MAX_IDEMPOTENCY_BYTES,
-                    );
-                }
+                let fake_response = Response::success(request.response_id(), persisted.result);
+                let hydrated = CachedOutcome::from_response(
+                    persisted.http_status,
+                    &fake_response,
+                    persisted.seq,
+                    key.len(),
+                    self.domain.state_revision(),
+                    Some(active_path),
+                    persisted.args_fingerprint,
+                    persisted.output_paths,
+                );
+                self.insert_idempotent_with_limits(
+                    key.clone(),
+                    hydrated,
+                    MAX_IDEMPOTENCY_ENTRIES,
+                    MAX_IDEMPOTENCY_BYTES,
+                );
             }
             if let Some(cached) = self.idempotency.get(&key)
                 && cached.args_fingerprint != args_fingerprint
@@ -1069,16 +1062,14 @@ impl Dispatcher {
                 let enriched = crate::recovery::enrich_tool_value(value, call, &self.domain);
                 return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
             }
-            // T-FIX-2020331: merge/reject bump `state_revision`, but a
-            // same-key audition replay after the proposal reached a terminal
-            // state must still return the cached first result (the proposal
-            // can no longer be auditioned, so re-executing would only report
-            // `proposalNotOpen`). While the proposal is still open the usual
-            // revision check applies, so a changed project re-renders.
-            let revision_ok = audition_proposal_terminal(call, &self.domain);
+            // T-FIX-2020680 (ISS-MYA8IP1Z-3D7A17)：同键同参永远回首次缓存，
+            // 与中间状态无关。旧实现要求 `state_revision` 未变，任意中间
+            // 编辑（另一条轨 mute、改名、merge/reject）都会让缓存失效并
+            // 静默重新执行——重复建轨、覆盖新改名，且回执无 replay 披露。
+            // 要执行新操作必须换新 key（异参已在上方响亮冲突）。仍保留的
+            // 失效条件只有跨工程（active_path 不同）与产物文件已被删除。
             let valid_hit = self.idempotency.get(&key).is_some_and(|cached| {
                 cached.args_fingerprint == args_fingerprint
-                    && (revision_ok || cached.state_revision == self.domain.state_revision())
                     && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
                     && if call.tool.name == "yeban_render_master_start" {
                         render_start_replay_output_valid(cached, &self.domain)
@@ -1094,7 +1085,8 @@ impl Dispatcher {
                     self.replayed += 1;
                     let id = request.response_id();
                     let status = cached.http_status;
-                    let replay = replay_value(cached, id);
+                    let state_changed = cached.state_revision != self.domain.state_revision();
+                    let replay = replay_value(cached, id, state_changed);
                     self.touch_idempotent(&key);
                     return (status, Ok(replay));
                 }
@@ -1218,17 +1210,6 @@ fn project_idempotency_scope(domain: &Domain) -> String {
 fn scoped_idempotency_key(call: &ToolCall, project_scope: &str) -> Option<String> {
     call.idempotency_key()
         .map(|key| format!("{}:{project_scope}:{key}", call.tool.name))
-}
-
-/// audition 的提案是否已进终态（merged/rejected/不存在）：终态后同键重放
-/// 回缓存，不再按 `state_revision` 判 stale（T-FIX-2020331）。
-fn audition_proposal_terminal(call: &ToolCall, domain: &Domain) -> bool {
-    call.tool.name == "yeban_audition_proposal"
-        && call
-            .arguments
-            .get("proposalId")
-            .and_then(Value::as_str)
-            .is_some_and(|proposal_id| !domain.proposal_is_open(proposal_id))
 }
 
 /// 是否为只读调用（只读工具永不进幂等缓存，避免状态变更后返回陈旧快照）。
@@ -1400,7 +1381,7 @@ fn output_result_file_matches(result: &Value) -> bool {
 /// 顶层 `status`/`data` 全缺（`isError:false` 也被丢），丢首回执的
 /// 客户端拿到文本成功却无 `proposalId`/`nextStep`，无法 merge/reject/
 /// audition 自己的提案。重放必须与首次同形，只多两个标记字段。
-fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
+fn replay_value(cached: &CachedOutcome, id: Id, state_changed: bool) -> Value {
     let replayed = cached.to_response(id);
     let mut map = Map::new();
     if let Some(Value::Object(result)) = cached.result.as_ref() {
@@ -1409,6 +1390,14 @@ fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
         }
     }
     map.insert("replayed".to_owned(), Value::from(true));
+    if state_changed {
+        // T-FIX-2020680：首次执行后工程又被改过，本回执是首次结果的缓存，
+        // 不是对当前状态的重新执行——明示披露，不让调用方误读为新编辑。
+        map.insert(
+            "stateChangedSinceFirstExecution".to_owned(),
+            Value::from(true),
+        );
+    }
     map.insert("response".to_owned(), replayed.to_value());
     Value::Object(map)
 }

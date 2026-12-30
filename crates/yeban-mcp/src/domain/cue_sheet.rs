@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 use yeban_model::{AssetHash, EntityId, YebanProjectV1};
 
+use super::export_range::{ExportRange, SliceStats};
+
 /// 支持的 cue-sheet 导出格式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CueSheetFormat {
@@ -64,6 +66,10 @@ pub struct CueSheetArtifact {
     /// 导出警告明细（孤儿 cue 等）：`warningCount` 与本数组长度一致，
     /// 每条带 code 与有界 id 披露，成因可区分（T-FIX-2020435）。
     pub warnings: Vec<Value>,
+    /// 区间选择器（ISS-MY9ZPVUY-F1C0BF）；`None` = 全工程。
+    pub range: Option<ExportRange>,
+    /// 切片统计（区间外排除/裁剪计数）。
+    pub slice_stats: Option<SliceStats>,
 }
 
 impl CueSheetArtifact {
@@ -87,6 +93,12 @@ impl CueSheetArtifact {
             "warningCount": self.warnings.len(),
             "warnings": self.warnings,
         });
+        if let Some(range) = &self.range {
+            data["range"] = range.to_value();
+        }
+        if let Some(stats) = &self.slice_stats {
+            data["slice"] = stats.to_value();
+        }
         if let Some(path) = &self.land_path {
             data["path"] = Value::from(path.display().to_string());
             data["inline"] = Value::from(false);
@@ -325,6 +337,8 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         sha256,
         land_path: None,
         warnings,
+        range: None,
+        slice_stats: None,
     }
 }
 

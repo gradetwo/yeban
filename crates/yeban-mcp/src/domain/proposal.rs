@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use yeban_model::{AutomationTarget, EntityId, Op, StampedOp};
+use yeban_model::{AutomationTarget, EntityId, Op, StampedOp, YebanProjectV1};
 
 use super::section::ops_to_value;
 
@@ -82,6 +82,27 @@ pub struct Proposal {
     pub resolved_at: Option<u64>,
     /// 决议说明（合并信息或拒绝原因）。
     pub resolution: Option<String>,
+    /// 提案创建时各轨的设备链身份序（track → device id 序）。
+    /// slot 寻址 op（`SetParam` DeviceParam / 自动化泳道 / `MoveDevice`）
+    /// 只带下标，合并时靠这份作者时链把下标解析回原设备身份，防止主线
+    /// 插入/移动设备后静默改指（ISS-MYA9E3OO-1DBE37）。旧存档恢复的
+    /// 提案无此记录（空表），合并时按身份未知处理。
+    pub base_device_chains: BTreeMap<EntityId, Vec<EntityId>>,
+}
+
+/// 捕获工程当前各轨的设备链身份序（提案创建时调用）。
+#[must_use]
+pub fn capture_device_chains(project: &YebanProjectV1) -> BTreeMap<EntityId, Vec<EntityId>> {
+    project
+        .tracks
+        .iter()
+        .map(|(track_id, track)| {
+            (
+                *track_id,
+                track.devices.iter().map(|device| device.id).collect(),
+            )
+        })
+        .collect()
 }
 
 impl Proposal {
@@ -553,6 +574,9 @@ struct PersistedProposal {
     ops: Vec<StampedOp>,
     /// 创建时间（Unix 毫秒）。
     created_at: u64,
+    /// 创建时各轨设备链身份序（旧段无此键时读作空表）。
+    #[serde(default)]
+    base_device_chains: Vec<(EntityId, Vec<EntityId>)>,
 }
 
 /// 提案段信封：`{version, proposals}`。
@@ -583,6 +607,11 @@ pub fn proposals_segment(
             head_commit: record.head_commit,
             ops: record.ops.clone(),
             created_at: record.created_at,
+            base_device_chains: record
+                .base_device_chains
+                .iter()
+                .map(|(track_id, chain)| (*track_id, chain.clone()))
+                .collect(),
         })
         .collect();
     if open.is_empty() {
@@ -675,6 +704,7 @@ pub fn restore_proposals(
             created_at: record.created_at,
             resolved_at: None,
             resolution: None,
+            base_device_chains: record.base_device_chains.into_iter().collect(),
         };
         if restored.insert(proposal.id, proposal).is_some() {
             return Err(RestoreProposalsError::DuplicateId { id: record.id });

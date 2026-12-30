@@ -251,6 +251,23 @@ impl WavDurationSource {
 /// 工程末端推导的一小时上限（与 GUI 播种 / MCP `MAX_RENDER_FRAMES` 同档）。
 pub const MAX_PROJECT_END_SECONDS: f64 = 3600.0;
 
+/// 单次导出帧数上限（T-FIX-2020537）：与 MCP `MAX_RENDER_FRAMES`
+/// 同值同口径——上限按**输出总帧数**计（1 小时 @ 48 kHz），
+/// 显式时长、区间帧数与工程末端推导共用这一处闸门，超限响亮拒绝，
+/// 不得静默导出无界大文件。
+pub const MAX_EXPORT_FRAMES: u64 = (48_000.0 * yeban_model::MAX_MASTER_SECONDS) as u64;
+
+/// 导出帧数上限校验：`frames > MAX_EXPORT_FRAMES` 时返回带
+/// 实际帧数与上限的人话拒绝原因（GUI 导出启动 / 预检共用）。
+pub fn validate_export_frames(frames: u64) -> Result<(), String> {
+    if frames > MAX_EXPORT_FRAMES {
+        return Err(format!(
+            "导出帧数 {frames} 超出单次上限 {MAX_EXPORT_FRAMES} 帧（1 小时 @ 48 kHz，即 3600 秒 @ 48 kHz）；请缩短导出时长后重试"
+        ));
+    }
+    Ok(())
+}
+
 /// 工程**可闻末端**的秒数（`None` = 空工程 / 换算失败；零分配 O(片段数)）。
 #[must_use]
 pub fn project_audible_end_seconds(project: &YebanProjectV1) -> Option<f64> {
@@ -3459,5 +3476,19 @@ mod tests {
             second.auto_limiter_would_engage
         );
         clear_gui_pcm_cache();
+    }
+
+    /// T-FIX-2020537：导出帧数上限与 MCP `MAX_RENDER_FRAMES` 同值；
+    /// 边界帧数放行、超 1 帧响亮拒绝且原因带实际帧数与上限
+    /// （3601 秒 @ 48 kHz = 172848000 帧为 issue 复现值）。
+    #[test]
+    fn export_frames_cap_matches_mcp_and_rejects_over() {
+        use super::{MAX_EXPORT_FRAMES, validate_export_frames};
+        assert_eq!(MAX_EXPORT_FRAMES, 172_800_000);
+        assert!(validate_export_frames(MAX_EXPORT_FRAMES).is_ok());
+        let err = validate_export_frames(172_848_000).expect_err("3601s @48k must reject");
+        assert!(err.contains("172848000"), "{err}");
+        assert!(err.contains("172800000"), "{err}");
+        assert!(validate_export_frames(MAX_EXPORT_FRAMES + 1).is_err());
     }
 }

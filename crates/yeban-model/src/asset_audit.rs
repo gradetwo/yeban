@@ -24,41 +24,95 @@ pub struct UnreferencedAsset {
     pub indexed: bool,
 }
 
-/// 收集工程与历史里所有**必须能从资产池取到字节**的引用（哈希 → 引用位置标签）。
-#[must_use]
-pub fn referenced_asset_hashes(
-    project: &YebanProjectV1,
-    history: Option<&CommitGraph>,
-) -> BTreeMap<AssetHash, BTreeSet<String>> {
-    let mut refs: BTreeMap<AssetHash, BTreeSet<String>> = BTreeMap::new();
-    let mut add = |hash: &AssetHash, label: String| {
-        refs.entry(hash.clone()).or_default().insert(label);
-    };
+/// 一处资产引用的位置（标签构造与哈希集合共用同一遍历，单一定义）。
+enum RefSite<'a> {
+    Clip(crate::ids::EntityId),
+    Placement {
+        track: crate::ids::EntityId,
+        placement: crate::ids::EntityId,
+        clip: crate::ids::EntityId,
+    },
+    Embedded(&'a str),
+    Ir {
+        track: crate::ids::EntityId,
+        device: crate::ids::EntityId,
+    },
+    SnapshotClip(crate::ids::EntityId),
+    History {
+        commit: crate::ids::EntityId,
+        index: usize,
+        kind: &'static str,
+    },
+}
 
-    for (clip_id, clip) in &project.clip_pool {
-        if let ClipContent::Audio { asset, .. } = &clip.content {
-            add(asset, format!("clip:{clip_id}"));
+impl RefSite<'_> {
+    fn label(&self) -> String {
+        match self {
+            Self::Clip(clip_id) => format!("clip:{clip_id}"),
+            Self::Placement {
+                track,
+                placement,
+                clip,
+            } => format!("track:{track}/placement:{placement}/clip:{clip}"),
+            Self::Embedded(path) => format!("embedded_samples:{path}"),
+            Self::Ir { track, device } => format!("track:{track}/device:{device}/irAsset"),
+            Self::SnapshotClip(clip_id) => format!("history:snapshot/clip:{clip_id}"),
+            Self::History {
+                commit,
+                index,
+                kind,
+            } => format!("history:{commit}/op{index}/{kind}"),
         }
     }
-    for (track_id, track) in &project.tracks {
-        for (placement_id, placement) in &track.clips {
-            let Some(clip) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
-            if let ClipContent::Audio { asset, .. } = &clip.content {
-                add(
-                    asset,
-                    format!(
-                        "track:{track_id}/placement:{placement_id}/clip:{}",
-                        placement.clip_id
-                    ),
-                );
+}
+
+fn clip_asset(clip: &crate::project::ClipPoolEntry) -> Option<&AssetHash> {
+    match &clip.content {
+        ClipContent::Audio { asset, .. } => Some(asset),
+        _ => None,
+    }
+}
+
+/// 遍历一份工程文档内的全部资产引用（片段池、摆放、内嵌采样、设备 IR）。
+fn walk_project_refs(
+    project: &YebanProjectV1,
+    snapshot: bool,
+    add: &mut impl FnMut(AssetHash, RefSite<'_>),
+) {
+    for (clip_id, clip) in &project.clip_pool {
+        if let Some(asset) = clip_asset(clip) {
+            add(
+                asset.clone(),
+                if snapshot {
+                    RefSite::SnapshotClip(*clip_id)
+                } else {
+                    RefSite::Clip(*clip_id)
+                },
+            );
+        }
+    }
+    if !snapshot {
+        for (track_id, track) in &project.tracks {
+            for (placement_id, placement) in &track.clips {
+                let Some(clip) = project.clip_pool.get(&placement.clip_id) else {
+                    continue;
+                };
+                if let Some(asset) = clip_asset(clip) {
+                    add(
+                        asset.clone(),
+                        RefSite::Placement {
+                            track: *track_id,
+                            placement: *placement_id,
+                            clip: placement.clip_id,
+                        },
+                    );
+                }
             }
         }
     }
     for (path, hash) in &project.embedded_samples {
         if let Ok(hash) = AssetHash::parse(hash.clone()) {
-            add(&hash, format!("embedded_samples:{path}"));
+            add(hash, RefSite::Embedded(path));
         }
     }
     for (track_id, track) in &project.tracks {
@@ -69,65 +123,113 @@ pub fn referenced_asset_hashes(
                 .and_then(|raw| AssetHash::parse(raw).ok())
             {
                 add(
-                    &hash,
-                    format!("track:{track_id}/device:{}/irAsset", device.id),
+                    hash,
+                    RefSite::Ir {
+                        track: *track_id,
+                        device: device.id,
+                    },
                 );
             }
         }
     }
+}
 
-    if let Some(graph) = history {
-        for (commit_id, commit) in &graph.commits {
-            for (index, stamped) in commit.ops.iter().enumerate() {
-                match &stamped.op {
-                    Op::AddClip { clip } => {
-                        if let ClipContent::Audio { asset, .. } = &clip.content {
-                            add(asset, format!("history:{commit_id}/op{index}/AddClip"));
-                        }
-                    }
-                    Op::SetClipAsset {
-                        old_asset,
-                        new_asset,
-                        ..
-                    } => {
-                        add(
-                            old_asset,
-                            format!("history:{commit_id}/op{index}/SetClipAsset.old"),
-                        );
-                        add(
-                            new_asset,
-                            format!("history:{commit_id}/op{index}/SetClipAsset.new"),
-                        );
-                    }
-                    Op::SetAsset { asset_hash, .. } => {
-                        add(
-                            asset_hash,
-                            format!("history:{commit_id}/op{index}/SetAsset"),
-                        );
-                    }
-                    Op::SetDeviceIrAsset {
-                        old_ir_asset,
-                        new_ir_asset,
-                        ..
-                    } => {
-                        for (slot, value) in [("old", old_ir_asset), ("new", new_ir_asset)] {
-                            if let Some(hash) =
-                                value.as_deref().and_then(|raw| AssetHash::parse(raw).ok())
-                            {
-                                add(
-                                    &hash,
-                                    format!(
-                                        "history:{commit_id}/op{index}/SetDeviceIrAsset.{slot}"
-                                    ),
-                                );
-                            }
-                        }
-                    }
-                    _ => {}
+/// 遍历一条历史 op 内的全部资产引用。提交图谱里一条提交恰好一条 op，
+/// 多 op 事务以 `Op::Batch` 包装（导入音频即如此）：必须递归进 Batch，
+/// 否则撤销导入后 redo 栈引用的资产会被误判未引用并被清理删除
+/// （ISS-MYABIYN8-A876E1）。`RemoveAsset` 本身不算引用——它正是清理
+/// 的产物，算引用会让撤销清理后永远无法再次清理。
+fn walk_op_refs(
+    op: &Op,
+    commit: crate::ids::EntityId,
+    index: usize,
+    add: &mut impl FnMut(AssetHash, RefSite<'_>),
+) {
+    let site = |kind: &'static str| RefSite::History {
+        commit,
+        index,
+        kind,
+    };
+    match op {
+        Op::Batch { ops, .. } => {
+            for inner in ops {
+                walk_op_refs(inner, commit, index, add);
+            }
+        }
+        Op::AddClip { clip } => {
+            if let Some(asset) = clip_asset(clip) {
+                add(asset.clone(), site("AddClip"));
+            }
+        }
+        Op::RemoveClip { previous_clip, .. } => {
+            if let Some(asset) = clip_asset(previous_clip) {
+                add(asset.clone(), site("RemoveClip"));
+            }
+        }
+        Op::MergeClipPlacements { new_clip, .. } => {
+            if let Some(asset) = clip_asset(new_clip) {
+                add(asset.clone(), site("MergeClipPlacements"));
+            }
+        }
+        Op::SetClipAsset {
+            old_asset,
+            new_asset,
+            ..
+        } => {
+            add(old_asset.clone(), site("SetClipAsset.old"));
+            add(new_asset.clone(), site("SetClipAsset.new"));
+        }
+        Op::SetAsset { asset_hash, .. } => {
+            add(asset_hash.clone(), site("SetAsset"));
+        }
+        Op::SetDeviceIrAsset {
+            old_ir_asset,
+            new_ir_asset,
+            ..
+        } => {
+            for (kind, value) in [
+                ("SetDeviceIrAsset.old", old_ir_asset),
+                ("SetDeviceIrAsset.new", new_ir_asset),
+            ] {
+                if let Some(hash) = value.as_deref().and_then(|raw| AssetHash::parse(raw).ok()) {
+                    add(hash, site(kind));
                 }
             }
         }
+        _ => {}
     }
+}
+
+/// 工程 + 可解析历史（提交 op 含 Batch 内层、快照工程）的全部资产引用，
+/// 单一遍历定义，标签版与哈希集合版共用。
+fn walk_refs(
+    project: &YebanProjectV1,
+    history: Option<&CommitGraph>,
+    add: &mut impl FnMut(AssetHash, RefSite<'_>),
+) {
+    walk_project_refs(project, false, add);
+    if let Some(graph) = history {
+        for snapshot in graph.snapshots.values() {
+            walk_project_refs(snapshot, true, add);
+        }
+        for (commit_id, commit) in &graph.commits {
+            for (index, stamped) in commit.ops.iter().enumerate() {
+                walk_op_refs(&stamped.op, *commit_id, index, add);
+            }
+        }
+    }
+}
+
+/// 收集工程与历史里所有**必须能从资产池取到字节**的引用（哈希 → 引用位置标签）。
+#[must_use]
+pub fn referenced_asset_hashes(
+    project: &YebanProjectV1,
+    history: Option<&CommitGraph>,
+) -> BTreeMap<AssetHash, BTreeSet<String>> {
+    let mut refs: BTreeMap<AssetHash, BTreeSet<String>> = BTreeMap::new();
+    walk_refs(project, history, &mut |hash, site| {
+        refs.entry(hash).or_default().insert(site.label());
+    });
     refs
 }
 
@@ -137,65 +239,9 @@ fn referenced_asset_hash_set(
     history: Option<&CommitGraph>,
 ) -> BTreeSet<AssetHash> {
     let mut refs = BTreeSet::new();
-    for clip in project.clip_pool.values() {
-        if let ClipContent::Audio { asset, .. } = &clip.content {
-            refs.insert(asset.clone());
-        }
-    }
-    for hash in project.embedded_samples.values() {
-        if let Ok(hash) = AssetHash::parse(hash.clone()) {
-            refs.insert(hash);
-        }
-    }
-    for track in project.tracks.values() {
-        for device in &track.devices {
-            if let Some(hash) = device
-                .ir_asset
-                .as_deref()
-                .and_then(|raw| AssetHash::parse(raw).ok())
-            {
-                refs.insert(hash);
-            }
-        }
-    }
-    if let Some(graph) = history {
-        for commit in graph.commits.values() {
-            for stamped in &commit.ops {
-                match &stamped.op {
-                    Op::AddClip { clip } => {
-                        if let ClipContent::Audio { asset, .. } = &clip.content {
-                            refs.insert(asset.clone());
-                        }
-                    }
-                    Op::SetClipAsset {
-                        old_asset,
-                        new_asset,
-                        ..
-                    } => {
-                        refs.insert(old_asset.clone());
-                        refs.insert(new_asset.clone());
-                    }
-                    Op::SetAsset { asset_hash, .. } => {
-                        refs.insert(asset_hash.clone());
-                    }
-                    Op::SetDeviceIrAsset {
-                        old_ir_asset,
-                        new_ir_asset,
-                        ..
-                    } => {
-                        for value in [old_ir_asset, new_ir_asset] {
-                            if let Some(hash) =
-                                value.as_deref().and_then(|raw| AssetHash::parse(raw).ok())
-                            {
-                                refs.insert(hash);
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
+    walk_refs(project, history, &mut |hash, _site| {
+        refs.insert(hash);
+    });
     refs
 }
 

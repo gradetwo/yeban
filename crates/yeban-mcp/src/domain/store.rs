@@ -1485,6 +1485,36 @@ pub(crate) fn ensure_export_target_absent(output: &Path) -> Result<(), Fault> {
     Ok(())
 }
 
+/// ISS-MYABJ09P-EE3D5B：异步渲染启动时捕获输出父目录的解析后落点。
+///
+/// 父目录在启动时已是符号链接是合法目的地（解析结果即校验过的落点）；
+/// 危险的是渲染期间父目录被换成指向别处的符号链接，最终写入会静默改道。
+pub(crate) fn resolved_output_parent(output: &Path) -> Result<PathBuf, Fault> {
+    resolve_target(&parent_dir(output))
+}
+
+/// 最终写入前复检：父目录解析后落点与启动捕获不一致 ⇒ 响亮拒绝、不落盘。
+pub(crate) fn ensure_output_parent_unchanged(output: &Path, expected: &Path) -> Result<(), Fault> {
+    let actual = resolved_output_parent(output)?;
+    if actual != expected {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "输出父目录在渲染期间被更换（启动时解析为 {}，写入前解析为 {}），拒绝改道写入：{}",
+                expected.display(),
+                actual.display(),
+                output.display()
+            ),
+            "reason": "outputParentChanged",
+            "path": output.display().to_string(),
+            "expectedParent": expected.display().to_string(),
+            "actualParent": actual.display().to_string(),
+            "hint": "父目录可能在渲染期间被替换为符号链接；确认目标目录后重新启动渲染",
+        ));
+    }
+    Ok(())
+}
+
 /// 生成 bundle 内部文件：拒绝目录/受保护目标，但不按用户文件名校验扩展名。
 #[cfg(feature = "experimental-logic-export")]
 pub(crate) fn guard_generated_file_output(
@@ -1941,10 +1971,32 @@ fn io_fault(path: &Path, reason: &str) -> Fault {
 }
 
 fn same_file(left: &Path, right: &Path) -> Result<bool, Fault> {
-    match same_file::is_same_file(left, right) {
-        Ok(same) => Ok(same),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(io_fault(left, &format!("读取文件身份失败: {error}"))),
+    // ISS-MY9X3IGR-FC5F01: identity must come from metadata, never from
+    // opening the file — an existing export target that is not readable
+    // by this process (mode/owner) otherwise fails the guard with EACCES
+    // before the overwrite decision, breaking `overwrite:true` and
+    // masking the clear target-exists error.
+    fn identity(path: &Path) -> Result<Option<(u64, u64)>, Fault> {
+        match fs::metadata(path) {
+            Ok(meta) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    Ok(Some((meta.dev(), meta.ino())))
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = meta;
+                    Ok(None)
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(io_fault(path, &format!("读取文件身份失败: {error}"))),
+        }
+    }
+    match (identity(left)?, identity(right)?) {
+        (Some(a), Some(b)) => Ok(a == b),
+        _ => Ok(false),
     }
 }
 
@@ -2058,6 +2110,25 @@ mod writer_version_stamp_tests {
             archive.project.writer_version, DEFAULT_WRITER_VERSION,
             "MCP 保存必须盖本次构建 writer_version"
         );
+    }
+
+    /// ISS-MY9X3IGR-FC5F01: an existing but unreadable export target must
+    /// not fail the guard with EACCES (identity from metadata, no open).
+    #[cfg(unix)]
+    #[test]
+    fn guard_accepts_unreadable_existing_target() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir =
+            std::env::temp_dir().join(format!("yeban-store-unreadable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let target = dir.join("cue.txt");
+        std::fs::write(&target, b"old").expect("write");
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o000))
+            .expect("chmod 000");
+        let result = guard_file_output(&target, None, "txt");
+        let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600));
+        let _ = std::fs::remove_dir_all(&dir);
+        result.expect("unreadable existing target must pass guard for overwrite");
     }
 
     #[test]
