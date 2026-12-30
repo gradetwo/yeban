@@ -320,6 +320,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::RoutingLaneEndpointsOnNonSidechain { .. }
         | ModelError::SidechainSourceIsBus { .. }
         | ModelError::SidechainDestinationIsMaster { .. }
+        | ModelError::SidechainSelfLoop { .. }
         | ModelError::SendSourceIsBus { .. }
         | ModelError::RoutingEdgeKindMismatch { .. }
         | ModelError::RoutingEdgePhantomEndpoint { .. }
@@ -377,6 +378,22 @@ pub fn from_model(context: &str, error: &ModelError) -> Fault {
                 "received": 0,
                 "min": 1,
                 "expected": { "min": 1 },
+            }),
+        );
+    }
+    if let ModelError::SidechainSelfLoop { edge, node } = error {
+        let node_id = node.to_canonical_string();
+        return Fault::domain_with_data(
+            code_for_model(error),
+            format!("{context}: {error}"),
+            serde_json::json!({
+                "model": format!("{error:?}"),
+                "reason": "sidechainSelfLoop",
+                "edgeId": edge.to_canonical_string(),
+                "sourceNode": node_id,
+                "destinationNode": node_id,
+                "hint": "sidechain 边的 sourceNode 与 destinationNode 不能是同一节点；请改成不同的键源轨与目标轨",
+                "stateChanged": false,
             }),
         );
     }
