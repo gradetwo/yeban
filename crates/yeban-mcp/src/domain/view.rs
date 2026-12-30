@@ -8,10 +8,11 @@ use super::error::Fault;
 use crate::tools::ErrorCode;
 
 /// 允许的字段选择器（白名单；`snake_case` 与 `schemas/project.schema.json` 一致）。
-pub const SELECTORS: [&str; 46] = [
+pub const SELECTORS: [&str; 47] = [
     "dirty",
     "activePath",
     "pendingProposals",
+    "unreferencedAssets",
     "id",
     "title",
     "author",
@@ -1652,7 +1653,7 @@ fn project_view_sparse_direct(
     let mut out = Map::with_capacity(fields.len());
     for selector in fields {
         match selector.as_str() {
-            "dirty" | "activePath" | "pendingProposals" => {
+            "dirty" | "activePath" | "pendingProposals" | "unreferencedAssets" => {
                 // 会话态由 plan_query 统一插入（这里不读 project）。
             }
             "id" => {

@@ -2927,6 +2927,11 @@ impl Plan {
             }
             Self::CleanupUnusedAssets { confirm, items } => {
                 preview.insert("confirm".to_owned(), Value::from(*confirm));
+                // 只列清单 / 空池 confirm 都是空操作：dryRun 预览不得
+                // 报 wouldChangeState:true（ISS-MYABIZF2-F25B8C 附带项）。
+                let would_apply = *confirm && !items.is_empty();
+                preview.insert("wouldApply".to_owned(), Value::from(would_apply));
+                preview.insert("readOnly".to_owned(), Value::from(!would_apply));
                 preview.insert(
                     "unreferencedAssets".to_owned(),
                     cleanup_assets::readout_value(items),

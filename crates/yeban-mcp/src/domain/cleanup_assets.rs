@@ -154,6 +154,9 @@ pub fn apply(
     if let Value::Object(map) = &mut data {
         map.insert("applied".to_owned(), Value::from(applied));
         map.insert("confirm".to_owned(), Value::from(confirm));
+        // ISS-MYABIZF2-F25B8C：applied 删除靠 assets_dirty 标脏、保存时
+        // 写容器才持久化；回执如实披露 dirty，调用方不必猜是否已落盘。
+        map.insert("dirty".to_owned(), Value::from(domain.is_dirty()));
         map.insert("commitCount".to_owned(), Value::from(domain.commit_count()));
     }
     Ok(ToolResponse::success(data))
@@ -383,6 +386,75 @@ mod tests {
         assert_eq!(saved, vec![used.clone()]);
         assert!(archive.project.assets.contains_key(&used));
         assert!(!archive.project.assets.contains_key(&unused));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
+    }
+
+    #[test]
+    fn cleanup_on_clean_project_marks_dirty_and_persists_after_save() {
+        // ISS-MYABIZF2-F25B8C: an applied deletion on a clean project must
+        // mark the session dirty so the next save writes the container
+        // instead of skipping as unchanged (asset resurrecting on reopen).
+        let orphan = AssetHash::of_bytes(b"clean-orphan");
+        let mut assets = BTreeMap::new();
+        assets.insert(orphan.clone(), b"clean-orphan".to_vec());
+        let path = std::env::temp_dir().join(format!(
+            "yeban-cleanup-clean-persist-{}.yeban",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
+        let mut domain = Domain::new();
+        domain
+            .reset_history(SessionSeed {
+                path: path.clone(),
+                path_is_save_target: true,
+                read_only: false,
+                project: YebanProjectV1::default(),
+                digest: "test".to_owned(),
+                lock: None,
+                history: None,
+                assets,
+                proposals: BTreeMap::new(),
+                ephemeral_sample_copy: false,
+                load_notes: Vec::new(),
+            })
+            .expect("seed session");
+        execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({})),
+        )
+        .expect("initial save");
+        assert!(!domain.is_dirty(), "project must be clean before cleanup");
+
+        let cleaned = execute(
+            &mut domain,
+            &call(
+                "yeban_cleanup_unused_assets",
+                serde_json::json!({"confirm": true}),
+            ),
+        )
+        .expect("cleanup");
+        assert_eq!(cleaned["data"]["applied"], true, "{cleaned}");
+        assert_eq!(cleaned["data"]["dirty"], true, "{cleaned}");
+        assert!(domain.is_dirty(), "applied cleanup must mark dirty");
+
+        let saved = execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({})),
+        )
+        .expect("save after cleanup");
+        assert_eq!(saved["data"]["skipped"], false, "{saved}");
+        let bytes = std::fs::read(&path).expect("saved file");
+        let archive = yeban_model::container::read_project_container(
+            &bytes,
+            &yeban_model::container::ContainerLimits::default(),
+        )
+        .expect("reopen container");
+        assert!(
+            archive.assets.iter().all(|(hash, _)| hash != &orphan),
+            "deleted asset resurrected in container"
+        );
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("yeban.lock"));
     }
