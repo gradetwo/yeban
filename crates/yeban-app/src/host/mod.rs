@@ -382,8 +382,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     // 256px 网格并左右各 overscan 256px：同一桶内集合恒定，纯平移帧只改
     // note-pan-offset 一个属性；跨桶才整批重写一次。overscan 音符被
     // roll_grid / 力度泳道的 clip 裁掉，命中坐标含偏移（见 drawn_note_hit_at）。
-    const ROLL_OVERSCAN_PX: f32 = 256.0;
-    let cull_left = ((left - ROLL_OVERSCAN_PX) / ROLL_OVERSCAN_PX).floor() * ROLL_OVERSCAN_PX;
+    let cull_left = dense_cull_left(left);
     let indices = if !ui.get_show_lower_dock() || ui.get_console_tab() != 0 {
         Vec::new()
     } else {
@@ -398,6 +397,15 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             crate::bridge::NOTE_BLOCK_HEIGHT_PX,
         )
     };
+    // 10k 音符全曲总览：数千 repeater 子项会在每次框选/拖动/撤销时同步重绑与
+    // 整卷帘软件光栅化。超过阈值时切换为单张位图层（选中边框也烘进位图），
+    // Slint 只保留网格 + 位图 + 拖动幽灵矩形；逻辑模型/命中测试仍完整。
+    let dense_wanted = indices.len() > ROLL_DENSE_BITMAP_ROW_THRESHOLD;
+    let dense_before = ui.get_roll_dense_bitmap();
+    if dense_wanted && !dense_before {
+        ui.set_roll_dense_bitmap(true);
+        ui.set_roll_dense_ghost_visible(false);
+    }
     let single_selected_ulid: Option<slint::SharedString> = {
         use slint::Model as _;
         let selected_model = ui.get_selected_ulids();
@@ -426,10 +434,24 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         |v| ui.set_roll_max_tick(v),
     );
     let labels_key = roll_note_labels_cache_key(view, current_language());
-    if apply_roll_note_rows_incremental(ui, view, &indices, left, roll_base, &labels_key) {
+    if let Some(row_update) =
+        apply_roll_note_rows_incremental(ui, view, &indices, left, roll_base, &labels_key)
+    {
         let text = selected_velocity_number_text(view, &indices, single_selected_ulid.as_deref());
         if ui.get_velocity_number_text().as_str() != text {
             ui.set_velocity_number_text(text.into());
+        }
+        if !dense_wanted && dense_before {
+            ui.set_roll_dense_bitmap(false);
+        }
+        if dense_wanted {
+            let origin_changed =
+                ui.get_roll_dense_origin_x().to_bits() != dense_cull_left(left).to_bits();
+            if !dense_before || row_update.visual_changed || origin_changed {
+                refresh_roll_dense_bitmap(ui);
+            } else {
+                sync_roll_dense_pan(ui, left);
+            }
         }
         return;
     }
@@ -579,6 +601,215 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         ui.set_roll_note_labels_cache_key(labels_key.into());
     }
     publish_roll_selection_flags(ui, view, &indices);
+    if !dense_wanted && dense_before {
+        ui.set_roll_dense_bitmap(false);
+    }
+    if dense_wanted {
+        refresh_roll_dense_bitmap(ui);
+    }
+}
+
+/// 卷帘密集总览位图模式的阈值：普通工程继续走虚拟化 repeater（可访问性与
+/// 逐音符控件完整）；仅当当前视口同时绘制超过该数量时启用位图层。
+pub(super) const ROLL_DENSE_BITMAP_ROW_THRESHOLD: usize = 1024;
+
+/// T-FIX-2020310 的横向剔除 overscan（px）。密集位图按同一 256px 桶烘焙
+/// 并额外覆盖左右 2×overscan 宽度，桶内纯平移只改图片 x 偏移，不重建位图。
+pub(super) const ROLL_OVERSCAN_PX: f32 = 256.0;
+
+#[inline]
+fn dense_cull_left(left: f32) -> f32 {
+    ((left - ROLL_OVERSCAN_PX) / ROLL_OVERSCAN_PX).floor() * ROLL_OVERSCAN_PX
+}
+
+#[inline]
+fn sync_roll_dense_pan(ui: &MainWindow, left: f32) {
+    let left = left.max(0.0);
+    let offset = dense_cull_left(left) - left;
+    set_val_if_changed(
+        ui.get_roll_dense_offset_x().to_bits(),
+        offset.to_bits(),
+        |_| ui.set_roll_dense_offset_x(offset),
+    );
+}
+
+static ROLL_DENSE_BITMAP_BUILDS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+static ROLL_DENSE_BITMAP_ROWS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// 密集位图重建次数与累计烘焙行数（测试用可测计数，避免只靠墙钟）。
+pub fn roll_dense_bitmap_builds() -> usize {
+    ROLL_DENSE_BITMAP_BUILDS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// 密集位图累计烘焙音符行数（测试用）。
+pub fn roll_dense_bitmap_rows_total() -> usize {
+    ROLL_DENSE_BITMAP_ROWS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// 重置密集位图测试计数。
+pub fn reset_roll_dense_bitmap_stats() {
+    ROLL_DENSE_BITMAP_BUILDS.store(0, std::sync::atomic::Ordering::Relaxed);
+    ROLL_DENSE_BITMAP_ROWS.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dense_fill_rect(
+    buf: &mut [slint::Rgba8Pixel],
+    stride: usize,
+    width: usize,
+    height: usize,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    color: slint::Rgba8Pixel,
+) {
+    if !(x0.is_finite()
+        && y0.is_finite()
+        && x1.is_finite()
+        && y1.is_finite()
+        && width > 0
+        && height > 0)
+    {
+        return;
+    }
+    let xa = x0.floor().max(0.0).min(width as f32) as usize;
+    let ya = y0.floor().max(0.0).min(height as f32) as usize;
+    let xb = x1.ceil().max(0.0).min(width as f32) as usize;
+    let yb = y1.ceil().max(0.0).min(height as f32) as usize;
+    if xa >= xb || ya >= yb {
+        return;
+    }
+    for y in ya..yb {
+        let row = &mut buf[y * stride + xa..y * stride + xb];
+        row.fill(color);
+    }
+}
+
+fn dense_px(r: u8, g: u8, b: u8) -> slint::Rgba8Pixel {
+    slint::Rgba8Pixel { r, g, b, a: 255 }
+}
+
+/// 把当前完整音符/力度模型烘成两张位图（音符网格 + 力度泳道）。仅在密集
+/// 总览模式调用；每次只需一次图片属性写入，避免数千子项同步重排/重绘。
+pub(super) fn refresh_roll_dense_bitmap(ui: &MainWindow) {
+    use slint::Model as _;
+    if !ui.get_roll_dense_bitmap() {
+        return;
+    }
+    let grid_w = ui.get_piano_roll_grid_width();
+    let grid_h = ui.get_piano_roll_grid_height();
+    if !(grid_w.is_finite() && grid_h.is_finite() && grid_w >= 1.0 && grid_h >= 1.0) {
+        return;
+    }
+    let scale = slint::ComponentHandle::window(ui)
+        .scale_factor()
+        .clamp(1.0, 2.0);
+    let left = ui.get_roll_scroll_x().max(0.0);
+    let cull_left = dense_cull_left(left);
+    let shift = left - cull_left;
+    let pan = ui.get_note_pan_offset();
+    let overflow = 2.0 * ROLL_OVERSCAN_PX;
+    let pw = ((grid_w + overflow) * scale).ceil().max(1.0) as u32;
+    let ph = (grid_h * scale).ceil().max(1.0) as u32;
+    let (wu, hu) = (pw as usize, ph as usize);
+    let mut notes_buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(pw, ph);
+    let z = ui.get_roll_y_zoom().clamp(1.0, 2.0);
+    let ulids = ui.get_note_ulids();
+    let positions = ui.get_note_positions();
+    let widths = ui.get_note_widths();
+    let ys = ui.get_note_ys();
+    let velocities = ui.get_note_velocities();
+    let selected = ui.get_note_selected();
+    let row_count = ulids
+        .row_count()
+        .min(positions.row_count())
+        .min(widths.row_count())
+        .min(ys.row_count())
+        .min(velocities.row_count())
+        .min(selected.row_count());
+    let low = dense_px(69, 96, 127);
+    let mid = dense_px(201, 162, 75);
+    let high = dense_px(158, 196, 228);
+    let sel = dense_px(127, 160, 201);
+    {
+        let pixels = notes_buf.make_mut_slice();
+        for i in 0..row_count {
+            let Some(pos) = positions.row_data(i) else {
+                continue;
+            };
+            let Some(w) = widths.row_data(i) else {
+                continue;
+            };
+            let Some(y) = ys.row_data(i) else {
+                continue;
+            };
+            if w <= 0.0 || !pos.is_finite() || !y.is_finite() || !w.is_finite() {
+                continue;
+            }
+            let x0 = (12.0 + pos + pan + shift) * scale;
+            let y0 = y * z * scale;
+            let x1 = x0 + w * scale;
+            let y1 = y0 + 10.0 * z * scale;
+            let v = velocities.row_data(i).unwrap_or(0.7);
+            let color = if v < 0.35 {
+                low
+            } else if v < 0.7 {
+                mid
+            } else {
+                high
+            };
+            dense_fill_rect(pixels, wu, wu, hu, x0, y0, x1, y1, color);
+            if selected.row_data(i).unwrap_or(false) {
+                let b = 2.0 * scale;
+                dense_fill_rect(pixels, wu, wu, hu, x0, y0, x1, y0 + b, sel);
+                dense_fill_rect(pixels, wu, wu, hu, x0, y1 - b, x1, y1, sel);
+                dense_fill_rect(pixels, wu, wu, hu, x0, y0, x0 + b, y1, sel);
+                dense_fill_rect(pixels, wu, wu, hu, x1 - b, y0, x1, y1, sel);
+            }
+        }
+    }
+    ui.set_roll_dense_notes_image(slint::Image::from_rgba8(notes_buf));
+
+    let root_w = grid_w + 56.0;
+    let vh = 44.0;
+    let vw_u = (((root_w + overflow) * scale).ceil().max(1.0)) as u32;
+    let vh_u = ((vh * scale).ceil().max(1.0)) as u32;
+    let (vwu, vhu) = (vw_u as usize, vh_u as usize);
+    let mut vel_buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(vw_u, vh_u);
+    let gold = dense_px(176, 138, 54);
+    {
+        let pixels = vel_buf.make_mut_slice();
+        for i in 0..row_count {
+            let Some(pos) = positions.row_data(i) else {
+                continue;
+            };
+            let v = velocities.row_data(i).unwrap_or(0.0).clamp(0.0, 1.0);
+            let x0 = (56.0 + 12.0 + pos + pan + shift + 30.0) * scale;
+            let x1 = x0 + 6.0 * scale;
+            let y0 = (vh - 4.0 - 28.0 * v) * scale;
+            let y1 = (vh - 4.0) * scale;
+            dense_fill_rect(pixels, vwu, vwu, vhu, x0, y0, x1, y1, gold);
+            if selected.row_data(i).unwrap_or(false) {
+                let b = 2.0 * scale;
+                dense_fill_rect(pixels, vwu, vwu, vhu, x0, y0, x1, y0 + b, sel);
+                dense_fill_rect(pixels, vwu, vwu, vhu, x0, y1 - b, x1, y1, sel);
+                dense_fill_rect(pixels, vwu, vwu, vhu, x0, y0, x0 + b, y1, sel);
+                dense_fill_rect(pixels, vwu, vwu, vhu, x1 - b, y0, x1, y1, sel);
+            }
+        }
+    }
+    ui.set_roll_dense_velocity_image(slint::Image::from_rgba8(vel_buf));
+    if ui.get_roll_dense_offset_x().to_bits() != (-shift).to_bits() {
+        ui.set_roll_dense_offset_x(-shift);
+    }
+    if ui.get_roll_dense_origin_x().to_bits() != cull_left.to_bits() {
+        ui.set_roll_dense_origin_x(cull_left);
+    }
+    ROLL_DENSE_BITMAP_BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    ROLL_DENSE_BITMAP_ROWS.fetch_add(row_count, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn roll_model_of<T: Clone + 'static>(model: &ModelRc<T>) -> Option<&VecModel<T>> {
@@ -597,6 +828,12 @@ fn roll_set_if_changed<T: PartialEq + Clone + 'static>(
     true
 }
 
+#[derive(Clone, Copy)]
+struct RollRowsUpdate {
+    /// 除 note-pan-offset 外，是否有任一可见行字段/选区/集合发生变化。
+    visual_changed: bool,
+}
+
 /// 按 noteId 增量更新卷帘音符模型：保留既有行索引，新增追加到末尾，
 /// 删除用末尾行交换填补后 pop，移动只改写该行字段；避免整片段重建导致
 /// 1000 音符 repeater 全部失效与整卷帘重绘（T-FIX-2020304）。
@@ -607,7 +844,7 @@ fn apply_roll_note_rows_incremental(
     left: f32,
     roll_base: u8,
     labels_key: &str,
-) -> bool {
+) -> Option<RollRowsUpdate> {
     let ulids_model = ui.get_note_ulids();
     let pos_model = ui.get_note_positions();
     let width_model = ui.get_note_widths();
@@ -616,30 +853,14 @@ fn apply_roll_note_rows_incremental(
     let selected_model = ui.get_note_selected();
     let micro_model = ui.get_note_has_micro_timing();
     let labels_model = ui.get_note_labels();
-    let Some(ulids) = roll_model_of(&ulids_model) else {
-        return false;
-    };
-    let Some(pos) = roll_model_of(&pos_model) else {
-        return false;
-    };
-    let Some(widths) = roll_model_of(&width_model) else {
-        return false;
-    };
-    let Some(ys) = roll_model_of(&y_model) else {
-        return false;
-    };
-    let Some(vels) = roll_model_of(&vel_model) else {
-        return false;
-    };
-    let Some(selected_flags) = roll_model_of(&selected_model) else {
-        return false;
-    };
-    let Some(micros) = roll_model_of(&micro_model) else {
-        return false;
-    };
-    let Some(labels) = roll_model_of(&labels_model) else {
-        return false;
-    };
+    let ulids = roll_model_of(&ulids_model)?;
+    let pos = roll_model_of(&pos_model)?;
+    let widths = roll_model_of(&width_model)?;
+    let ys = roll_model_of(&y_model)?;
+    let vels = roll_model_of(&vel_model)?;
+    let selected_flags = roll_model_of(&selected_model)?;
+    let micros = roll_model_of(&micro_model)?;
+    let labels = roll_model_of(&labels_model)?;
     let old_len = ulids.row_count();
     if old_len == 0
         || pos.row_count() != old_len
@@ -650,8 +871,9 @@ fn apply_roll_note_rows_incremental(
         || micros.row_count() != old_len
         || labels.row_count() != old_len
     {
-        return false;
+        return None;
     }
+    let mut visual_changed = false;
     let mut new_by_id: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for &idx in indices {
         new_by_id.insert(view.notes[idx].id.as_str(), idx);
@@ -660,7 +882,7 @@ fn apply_roll_note_rows_incremental(
         .filter_map(|i| ulids.row_data(i).map(|s| s.to_string()))
         .collect();
     if current_ids.len() != old_len {
-        return false;
+        return None;
     }
     // 删除：末尾行搬到空洞再 pop，后续行索引不变。
     let mut row = 0;
@@ -672,30 +894,14 @@ fn apply_roll_note_rows_incremental(
         let len = current_ids.len();
         let last = len - 1;
         if row != last {
-            let Some(last_ulid) = ulids.row_data(last) else {
-                return false;
-            };
-            let Some(p) = pos.row_data(last) else {
-                return false;
-            };
-            let Some(w) = widths.row_data(last) else {
-                return false;
-            };
-            let Some(y) = ys.row_data(last) else {
-                return false;
-            };
-            let Some(v) = vels.row_data(last) else {
-                return false;
-            };
-            let Some(s) = selected_flags.row_data(last) else {
-                return false;
-            };
-            let Some(m) = micros.row_data(last) else {
-                return false;
-            };
-            let Some(l) = labels.row_data(last) else {
-                return false;
-            };
+            let last_ulid = ulids.row_data(last)?;
+            let p = pos.row_data(last)?;
+            let w = widths.row_data(last)?;
+            let y = ys.row_data(last)?;
+            let v = vels.row_data(last)?;
+            let s = selected_flags.row_data(last)?;
+            let m = micros.row_data(last)?;
+            let l = labels.row_data(last)?;
             ulids.set_row_data(row, last_ulid);
             pos.set_row_data(row, p);
             widths.set_row_data(row, w);
@@ -706,6 +912,7 @@ fn apply_roll_note_rows_incremental(
             labels.set_row_data(row, l);
             current_ids[row] = current_ids[last].clone();
         }
+        visual_changed = true;
         ulids.remove(last);
         pos.remove(last);
         widths.remove(last);
@@ -737,6 +944,16 @@ fn apply_roll_note_rows_incremental(
     let labels_stale = ui.get_roll_note_labels_cache_key().as_str() != labels_key;
     let grid = view.timecode_grid();
     let lang = current_language();
+    let make_label = |idx: usize| {
+        let note = &view.notes[idx];
+        SharedString::from(crate::bridge::note_accessible_label_in(
+            note.pitch,
+            note.start_tick,
+            note.duration_ticks,
+            grid,
+            lang,
+        ))
+    };
     let make_row = |idx: usize| {
         let note = &view.notes[idx];
         (
@@ -749,16 +966,6 @@ fn apply_roll_note_rows_incremental(
             note.has_micro_timing,
         )
     };
-    let make_label = |idx: usize| {
-        let note = &view.notes[idx];
-        SharedString::from(crate::bridge::note_accessible_label_in(
-            note.pitch,
-            note.start_tick,
-            note.duration_ticks,
-            grid,
-            lang,
-        ))
-    };
     // 新增：追加到末尾，不扰动既有行。
     let existing: std::collections::BTreeSet<String> = current_ids.iter().cloned().collect();
     for &idx in indices {
@@ -766,7 +973,6 @@ fn apply_roll_note_rows_incremental(
             continue;
         }
         let (id, x, w, y, v, s, m) = make_row(idx);
-        let l = make_label(idx);
         let len = ulids.row_count();
         ulids.insert(len, id);
         pos.insert(len, x);
@@ -775,24 +981,24 @@ fn apply_roll_note_rows_incremental(
         vels.insert(len, v);
         selected_flags.insert(len, s);
         micros.insert(len, m);
-        labels.insert(len, l);
+        labels.insert(len, make_label(idx));
         current_ids.push(view.notes[idx].id.as_str().to_owned());
+        visual_changed = true;
     }
     // 移动/改力度/改选择：只改写发生变化的行（字段比较后 set_row_data）。
+    // 网格/语言键未变时，既有行的可访问标签保持原值，避免每次投影重算全表标签串。
     for (row, id) in current_ids.iter().enumerate() {
-        let Some(&idx) = new_by_id.get(id.as_str()) else {
-            return false;
-        };
+        let &idx = new_by_id.get(id.as_str())?;
         let (_, x, w, y, v, s, m) = make_row(idx);
-        roll_set_if_changed(pos, row, x);
-        roll_set_if_changed(widths, row, w);
-        roll_set_if_changed(ys, row, y);
-        roll_set_if_changed(vels, row, v);
-        roll_set_if_changed(selected_flags, row, s);
-        roll_set_if_changed(micros, row, m);
+        visual_changed |= roll_set_if_changed(pos, row, x);
+        visual_changed |= roll_set_if_changed(widths, row, w);
+        visual_changed |= roll_set_if_changed(ys, row, y);
+        visual_changed |= roll_set_if_changed(vels, row, v);
+        visual_changed |= roll_set_if_changed(selected_flags, row, s);
+        visual_changed |= roll_set_if_changed(micros, row, m);
         // 标签只随语言/拍号/音符集合变化（labels_key）；跟随帧不重算不重写。
         if labels_stale {
-            roll_set_if_changed(labels, row, make_label(idx));
+            visual_changed |= roll_set_if_changed(labels, row, make_label(idx));
         }
     }
     let offset = base_left - left;
@@ -802,7 +1008,7 @@ fn apply_roll_note_rows_incremental(
     if ui.get_roll_note_labels_cache_key().as_str() != labels_key {
         ui.set_roll_note_labels_cache_key(labels_key.into());
     }
-    true
+    Some(RollRowsUpdate { visual_changed })
 }
 
 fn publish_roll_selection_flags(ui: &MainWindow, view: &ViewState, indices: &[usize]) {

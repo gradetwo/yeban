@@ -13,6 +13,7 @@ use yeban_render::inserts::{ignored_strip_slots, strip_param_names, strip_source
 
 use super::error::Fault;
 use super::{render, store};
+use crate::locale::{Locale, Msg};
 use crate::tools::ErrorCode;
 
 /// 分轨文件的扩展名（⛔ 不提供 `format` 实参：分轨的下游是二次混音，容器只有 WAV 一种口径）。
@@ -304,7 +305,7 @@ fn parse_tick_argument(
 }
 
 /// 校验 `yeban_export_stems` 的实参（**纯函数**，不读盘、不碰工程）。
-pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
+pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     let out_dir = match arguments.get("outDir") {
         Some(Value::String(text)) if !text.trim().is_empty() => PathBuf::from(text),
         Some(other) => {
@@ -351,7 +352,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
         None | Some(Value::Null) => None,
         Some(Value::Array(items)) if items.is_empty() => {
             return Err(Fault::invalid_param(
-                "`trackIds` 不能为空数组: 省略它 (或给 null) 才是导出全部轨",
+                locale.render(Msg::TrackIdsEmpty, &[]),
                 json!({ "field": "trackIds", "received": [] }),
             ));
         }
@@ -360,13 +361,13 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             for item in items {
                 let text = item.as_str().ok_or_else(|| {
                     Fault::invalid_param(
-                        "`trackIds` 的每一项必须是 26 字符 ULID 字符串",
+                        locale.render(Msg::TrackIdsItemNotUlid, &[]),
                         json!({ "received": item }),
                     )
                 })?;
                 let id = EntityId::from_str(text).map_err(|error| {
                     Fault::invalid_param(
-                        format!("`trackIds` 里有一项不是合法 ULID: {error}"),
+                        locale.render(Msg::TrackIdsItemInvalidUlid, &[&error.to_string()]),
                         json!({ "received": text }),
                     )
                 })?;
@@ -378,7 +379,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
         }
         Some(other) => {
             return Err(Fault::invalid_param(
-                "`trackIds` 必须是字符串数组",
+                locale.render(Msg::TrackIdsNotArray, &[]),
                 json!({ "field": "trackIds", "received": other }),
             ));
         }

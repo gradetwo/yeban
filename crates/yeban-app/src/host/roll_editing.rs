@@ -1888,6 +1888,7 @@ pub(super) fn install_roll_click(
             if !update_bool_model_in_place(&ui.get_note_selected(), &note_flags) {
                 ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(note_flags)));
             }
+            super::refresh_roll_dense_bitmap(&ui);
             publish_status_bar(&ui, view);
             let channel_status = if selected_count == 1 {
                 use slint::Model as _;
@@ -2207,6 +2208,7 @@ pub(super) fn install_roll_click(
             if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
                 ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
             }
+            super::refresh_roll_dense_bitmap(&ui);
             publish_status_bar(&ui, &view);
         });
     }
@@ -2651,6 +2653,7 @@ pub fn velocity_restore_default_ops_for(
 /// 移动手势的**草稿清零**（松手提交之后 / `Escape` / 指针离开窗口三条路径共用）。
 pub(super) fn clear_note_drag(ui: &MainWindow) {
     ui.set_note_drag_active(false);
+    ui.set_roll_dense_ghost_visible(false);
     ui.set_note_drag_resize(false);
     ui.set_note_drag_ulid("".into());
     ui.set_note_drag_origin_x(0.0);
@@ -2687,6 +2690,42 @@ pub(super) fn drawn_note_hit_at(ui: &MainWindow, x: f32, y: f32) -> Option<(usiz
     Some((hit, ulids.row_data(hit)?.to_string()))
 }
 
+/// 密集总览位图模式下的轻量拖动幽灵：仅一个矩形覆盖层，不改基础位图/模型。
+fn sync_roll_dense_ghost(ui: &MainWindow) {
+    use slint::Model as _;
+    if !ui.get_roll_dense_bitmap()
+        || !ui.get_note_drag_active()
+        || ui.get_note_drag_ulid().is_empty()
+    {
+        ui.set_roll_dense_ghost_visible(false);
+        return;
+    }
+    let id = ui.get_note_drag_ulid().to_string();
+    let ulids = ui.get_note_ulids();
+    let mut found = None;
+    for i in 0..ulids.row_count() {
+        if ulids.row_data(i).is_some_and(|u| u.as_str() == id.as_str()) {
+            let pos = ui.get_note_positions().row_data(i).unwrap_or(0.0);
+            let width = ui.get_note_widths().row_data(i).unwrap_or(0.0);
+            let y = ui.get_note_ys().row_data(i).unwrap_or(0.0);
+            found = Some((pos, width, y));
+            break;
+        }
+    }
+    let Some((pos, width, y)) = found else {
+        ui.set_roll_dense_ghost_visible(false);
+        return;
+    };
+    let z = roll_y_zoom(ui);
+    let x = 12.0 + pos + ui.get_note_pan_offset() + ui.get_note_drag_preview_dx();
+    let gy = y * z + ui.get_note_drag_preview_dy() * z;
+    ui.set_roll_dense_ghost_x(x);
+    ui.set_roll_dense_ghost_y(gy);
+    ui.set_roll_dense_ghost_width(width);
+    ui.set_roll_dense_ghost_height(10.0 * z);
+    ui.set_roll_dense_ghost_visible(true);
+}
+
 /// 指针按下：判断这一按**是不是**移动音符（工具门 + 已绘制命中），是则**接管**并记下起点。
 pub(super) fn begin_note_drag(ui: &MainWindow, x: f32, y: f32) -> bool {
     let tool = some_or_return!(
@@ -2718,6 +2757,7 @@ pub(super) fn begin_note_drag(ui: &MainWindow, x: f32, y: f32) -> bool {
     ui.set_note_drag_preview_dx(0.0);
     ui.set_note_drag_preview_dy(0.0);
     ui.set_note_drag_active(true);
+    sync_roll_dense_ghost(ui);
     true
 }
 
@@ -2753,6 +2793,7 @@ pub(super) fn preview_note_drag(ui: &MainWindow, fallback_view: &ViewState, x: f
     let prev_delta_pitch = (-prev_dy / crate::bridge::PITCH_LANE_HEIGHT_PX).round() as i32;
     ui.set_note_drag_preview_dx(dx);
     ui.set_note_drag_preview_dy(dy);
+    sync_roll_dense_ghost(ui);
     if !is_resize && i32::from(delta_pitch) != prev_delta_pitch {
         let note_ulid = ui.get_note_drag_ulid().to_string();
         if let Some(note) = fallback_view.notes.iter().find(|n| n.id == note_ulid) {
@@ -3278,6 +3319,7 @@ pub(super) fn clear_note_selection(ui: &MainWindow) {
     ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(
         Vec::<bool>::new(),
     )));
+    super::refresh_roll_dense_bitmap(ui);
 }
 
 /// 剪刀/橡皮拖拽松手：**至多一次**批提交。

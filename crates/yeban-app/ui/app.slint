@@ -1085,6 +1085,17 @@ export component MainWindow inherits Window {
     in-out property <[length]> note-widths: [];
     in-out property <[length]> note-ys: [];
     in-out property <[bool]> note-has-micro-timing: [];
+    in-out property <bool> roll-dense-bitmap: false;
+    in-out property <image> roll-dense-notes-image;
+    in-out property <image> roll-dense-velocity-image;
+    in-out property <bool> roll-dense-ghost-visible: false;
+    in-out property <length> roll-dense-ghost-x: 0px;
+    in-out property <length> roll-dense-ghost-y: 0px;
+    in-out property <length> roll-dense-ghost-width: 0px;
+    in-out property <length> roll-dense-ghost-height: 0px;
+    // T-FIX-2020310 × dense：位图按剔除桶烘焙，平移只改图片 x 偏移。
+    in-out property <length> roll-dense-offset-x: 0px;
+    in-out property <float> roll-dense-origin-x: -1000000.0;
     in-out property <int> playhead-ticks: 0;
     in-out property <int> punch-in-ticks: -1;
     in-out property <int> punch-out-ticks: -1;
@@ -3192,6 +3203,15 @@ export component MainWindow inherits Window {
                 note-ys: root.note-ys;
                 note-selected: root.note-selected;
                 note-has-micro-timing: root.note-has-micro-timing;
+                dense-bitmap: root.roll-dense-bitmap;
+                dense-notes-image: root.roll-dense-notes-image;
+                dense-velocity-image: root.roll-dense-velocity-image;
+                dense-ghost-visible: root.roll-dense-ghost-visible;
+                dense-ghost-x: root.roll-dense-ghost-x;
+                dense-ghost-y: root.roll-dense-ghost-y;
+                dense-ghost-width: root.roll-dense-ghost-width;
+                dense-ghost-height: root.roll-dense-ghost-height;
+                dense-offset-x: root.roll-dense-offset-x;
                 playhead-ticks: root.playhead-ticks;
                 ticks-per-pixel: root.roll-ticks-per-pixel;
                 bar-start-index: root.bar-start-index;

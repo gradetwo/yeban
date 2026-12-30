@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 pub const VALIDATES: &str = "result.data";
 
 /// 已经声明 `outputSchema` 的主力工具（`#176` 的五工具面 ＋ 提案类三工具 ＋
-pub const COVERED_TOOLS: [&str; 14] = [
+pub const COVERED_TOOLS: [&str; 16] = [
     "yeban_propose_section",
     "yeban_edit_notes",
     "yeban_set_macro",
@@ -21,6 +21,8 @@ pub const COVERED_TOOLS: [&str; 14] = [
     "yeban_save_project",
     "yeban_close_project",
     "yeban_query_project",
+    "yeban_list_proposals",
+    "yeban_freeze_track",
 ];
 
 /// 按工具名取成功响应的 `data` schema；未声明时为 `None`。
@@ -44,6 +46,8 @@ pub fn for_tool(name: &str) -> Option<Value> {
             ("yeban_save_project", save_project()),
             ("yeban_close_project", close_project()),
             ("yeban_query_project", query_project()),
+            ("yeban_list_proposals", list_proposals()),
+            ("yeban_freeze_track", freeze_track()),
         ])
     });
     table.get(name).cloned()
@@ -299,7 +303,9 @@ fn proposal_summary_schema() -> Value {
             "resolvedAt": {"type": ["integer", "null"]},
             "resolution": {"type": ["string", "null"]},
             "opCount": {"type": "integer"},
-            "opKinds": {"type": "array", "items": {"type": "string"}}
+            "opKinds": {"type": "array", "items": {"type": "string"}},
+            "opSummary": {"type": "array", "items": {"type": "object"}},
+            "opSummaryTruncated": {"type": "boolean"}
         }
     })
 }
@@ -1629,6 +1635,89 @@ fn reject_proposal() -> Value {
             "reason": {"type": "string"},
             "remainingPendingProposals": {"type": "object"},
             "proposal": proposal_detail_schema()
+        }),
+    ))
+}
+
+/// `yeban_list_proposals` 的成功响应 `data`（T-FIX-2020517）：条目数组
+/// `proposals` 是载荷本体，每条是提案摘要加 `index` / `baseCommitMoved` /
+/// `conflict` 三个清单读数；计数口径见工具摘要。无活跃工程时同形，
+/// `proposals` 为空且 `activeProject:false`。
+fn list_proposals() -> Value {
+    let mut entry = proposal_summary_schema();
+    if let Value::Object(map) = &mut entry {
+        if let Some(Value::Array(required)) = map.get_mut("required") {
+            for name in ["index", "baseCommitMoved", "conflict"] {
+                required.push(Value::from(name));
+            }
+        }
+        if let Some(Value::Object(properties)) = map.get_mut("properties") {
+            properties.insert("index".to_owned(), json!({"type": "integer"}));
+            properties.insert("baseCommitMoved".to_owned(), json!({"type": "boolean"}));
+            properties.insert("conflict".to_owned(), json!({"type": "boolean"}));
+        }
+    }
+    with_commit_model(finish(
+        envelope(
+            "yeban_list_proposals 成功响应的 data",
+            "`proposals` 条目数组恒在（无未合并提案或无活跃工程时为空数组），每条带 `proposalId` / `kind` / `title` / `status` 等摘要字段与 `index` / `baseCommitMoved` / `conflict`。`openCount` 恒为全部未合并数，`filteredCount` 为本次返回条数，`kindFilter` 回显过滤（无过滤为 null），`totalCount` 为全部提案记录数。",
+        ),
+        &[
+            "proposals",
+            "openCount",
+            "filteredCount",
+            "kindFilter",
+            "totalCount",
+            "activeProject",
+            "mergeTool",
+            "note",
+        ],
+        json!({
+            "proposals": {"type": "array", "items": entry},
+            "openCount": {"type": "integer"},
+            "filteredCount": {"type": "integer"},
+            "kindFilter": {"type": ["string", "null"]},
+            "totalCount": {"type": "integer"},
+            "activeProject": {"type": "boolean"},
+            "mergeTool": {"type": "string"},
+            "note": {"type": "string"}
+        }),
+    ))
+}
+
+/// `yeban_freeze_track` 的成功响应 `data`（T-FIX-2020517）：提案回执形状，
+/// 顶层 `proposalId` 与 `proposal.proposalId` 同值；`autoMerge:false` 时
+/// `pendingMerge:true` 且工程未改，`autoMerge:true` 时另带 `autoMerged`
+/// 与 `merge`。`commitModel` 区分两种。
+fn freeze_track() -> Value {
+    with_commit_model(finish(
+        envelope(
+            "yeban_freeze_track 成功响应的 data",
+            "顶层 `proposalId` 是新建冻结提案的 id（与 `proposal.proposalId` 同值）；`pendingMerge:true` 表示提案未合并、工程未改，合并入口见 `nextStep`。`autoMerge:true` 时 `pendingMerge:false` 并带 `autoMerged:true` 与 `merge` 明细。",
+        ),
+        &[
+            "proposalId",
+            "proposal",
+            "created",
+            "pendingMerge",
+            "projectUnchanged",
+            "mergeTool",
+            "warnings",
+            "nextStep",
+            "pendingProposals",
+        ],
+        json!({
+            "proposalId": {"type": "string"},
+            "proposal": proposal_summary_schema(),
+            "created": {"type": "boolean", "const": true},
+            "pendingMerge": {"type": "boolean"},
+            "projectUnchanged": {"type": "boolean"},
+            "mergeTool": {"type": "string"},
+            "warnings": {"type": "array", "items": {"type": "object"}},
+            "nextStep": {"type": "object"},
+            "pendingProposals": {"type": "object"},
+            "autoMerged": {"type": "boolean"},
+            "merge": {"type": "object"}
         }),
     ))
 }

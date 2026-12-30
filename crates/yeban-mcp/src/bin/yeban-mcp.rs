@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use yeban_mcp::dispatch::Dispatcher;
 use yeban_mcp::dispatch_timing::ledger_line;
+use yeban_mcp::locale::Locale;
 use yeban_mcp::security::{BearerToken, RunMode, ScopeSet, TokenFile};
 use yeban_mcp::transport::{self, HttpStartup};
 
@@ -21,6 +22,9 @@ const USAGE: &str = "\
   --test-mode            打开测试模式 (只有这个模式允许 ui:inject)
   --enable-mcp-http      请求启动环回 HTTP 传输 (需要 --features mcp-http)
   -h, --help             打印本帮助
+
+环境:
+  YEBAN_LOCALE           会话语言: zh-CN (默认) / en-US / fr-FR / es-ES / pt-BR / ja-JP / ko-KR / ru-RU / de-DE (别名 zh/en/fr/es/pt/ja/ko/ru/de); 无效值启动即拒绝并列支持集合
 
 安全默认 [ARCH-SEC-002 / MUST-GATE-009]:
   * HTTP 传输默认关闭, 且只在 127.0.0.1 上以系统动态端口监听;
@@ -224,6 +228,8 @@ fn execute(config: &Config) -> Result<(), Failure> {
         return Ok(());
     }
 
+    // T-FIX-2020447: 无效 YEBAN_LOCALE 启动即响亮拒绝 (列支持集合), 不静默忽略。
+    Locale::from_env().map_err(Failure::usage)?;
     let startup = transport::plan_http_startup(config.enable_http)
         .map_err(|error| Failure::usage(error.to_string()))?;
     let token = match startup {
