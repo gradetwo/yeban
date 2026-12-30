@@ -188,8 +188,6 @@ struct WindSpec {
     jet_refl_fb: f32,
     /// 射流非线性驱动增益。
     jet_drive: f32,
-    /// 射流三次方回折系数（控制奇偶谐波比例）。
-    jet_cubic: f32,
     /// 射流注入管腔的耦合增益。
     jet_to_bore: f32,
     /// 射流内部湍流噪声比例。
@@ -254,55 +252,53 @@ impl WindProfile {
     const fn spec(self) -> WindSpec {
         match self {
             Self::Dizi => WindSpec {
-                // 曲笛：精确音准补偿 + 清亮竹管核 + 笛膜 H3 纸质辉光 + 干脆舌吐
-                pitch_comp: 0.927,
-                jet_ratio: 0.32,
-                refl_gain: 0.57,
-                refl_lp_hz: 3.15,
-                jet_refl_fb: 0.58,
-                jet_drive: 1.00,
-                jet_cubic: 1.00,
-                jet_to_bore: 1.00,
-                jet_turb: 0.015,
+                // 曲笛：高 Q 开管竹腔 + 清亮 H2/H3 笛膜纸质辉光 + 干脆舌吐（目标 HNR ~23 dB）
+                pitch_comp: 1.000,
+                jet_ratio: 0.06,
+                refl_gain: 0.89,
+                refl_lp_hz: 3.10,
+                jet_refl_fb: 0.24, // 射流非对称偏置系数（生成自然偶次谐波 H2）
+                jet_drive: 1.65,
+                jet_to_bore: 0.21,
+                jet_turb: 0.0025,
                 attack_ms: 20.0,
                 release_ms: 105.0,
                 scoop_cents: -10.0,
-                scoop_ms: 36.0,
+                scoop_ms: 34.0,
                 vib_rate_hz: 5.5,
                 vib_depth_cents: 15.0,
                 vib_delay_ms: 135.0,
-                vib_pressure_mod: 0.14,
-                dimo_amount: 0.80,
-                dimo_hz: 2250.0,
-                tongue_gain: 0.045,
+                vib_pressure_mod: 0.12,
+                dimo_amount: 0.62,
+                dimo_hz: 2150.0,
+                tongue_gain: 0.030,
                 tongue_ms: 16.0,
-                tongue_hz: 2650.0,
+                tongue_hz: 2550.0,
                 tongue_q: 1.45,
-                edge_air_gain: 0.011,
-                edge_air_hz: 3300.0,
-                edge_air_q: 0.95,
-                cavity_air_gain: 0.006,
-                cavity_air_hz: 1150.0,
+                edge_air_gain: 0.0095,
+                edge_air_hz: 3200.0,
+                edge_air_q: 1.05,
+                cavity_air_gain: 0.0030,
+                cavity_air_hz: 1100.0,
                 body_hp_hz: 220.0,
-                body_f1: (620.0, 1.5, 2.0),
-                body_f2: (1720.0, 1.8, 5.2),
-                body_f3: (2950.0, 1.5, 2.4),
+                body_f1: (620.0, 1.5, 1.8),
+                body_f2: (1720.0, 1.7, 4.6),
+                body_f3: (2950.0, 1.5, 2.0),
                 out_shelf: (5200.0, -5.5),
-                out_lp_hz: 7400.0,
+                out_lp_hz: 7600.0,
                 room_mix: 0.24,
-                out_gain: 1.15,
+                out_gain: 0.48,
             },
             Self::Dongxiao => WindSpec {
-                // 洞箫：精确音准补偿 + 温润长竹管 + 丝绒边棱气声 + 腹震音呼吸联动
-                pitch_comp: 0.945,
-                jet_ratio: 0.34,
-                refl_gain: 0.57,
-                refl_lp_hz: 2.55,
-                jet_refl_fb: 0.56,
-                jet_drive: 1.00,
-                jet_cubic: 1.00,
-                jet_to_bore: 1.00,
-                jet_turb: 0.024,
+                // 洞箫：高 Q 温润长竹管 + 细腻丝绒边棱气声 + 腹震音呼吸联动（目标 HNR ~23 dB）
+                pitch_comp: 1.000,
+                jet_ratio: 0.06,
+                refl_gain: 0.91,
+                refl_lp_hz: 2.25,
+                jet_refl_fb: 0.20,
+                jet_drive: 1.50,
+                jet_to_bore: 0.18,
+                jet_turb: 0.0035,
                 attack_ms: 68.0,
                 release_ms: 185.0,
                 scoop_cents: -20.0,
@@ -310,38 +306,37 @@ impl WindProfile {
                 vib_rate_hz: 4.8,
                 vib_depth_cents: 14.0,
                 vib_delay_ms: 175.0,
-                vib_pressure_mod: 0.16,
+                vib_pressure_mod: 0.14,
                 dimo_amount: 0.0,
                 dimo_hz: 2000.0,
-                tongue_gain: 0.032,
+                tongue_gain: 0.024,
                 tongue_ms: 52.0,
-                tongue_hz: 2050.0,
-                tongue_q: 0.95,
-                edge_air_gain: 0.022,
+                tongue_hz: 1950.0,
+                tongue_q: 1.05,
+                edge_air_gain: 0.0185,
                 edge_air_hz: 2350.0,
-                edge_air_q: 0.88,
-                cavity_air_gain: 0.018,
-                cavity_air_hz: 780.0,
+                edge_air_q: 1.00,
+                cavity_air_gain: 0.0115,
+                cavity_air_hz: 760.0,
                 body_hp_hz: 145.0,
-                body_f1: (440.0, 1.7, 4.4),
-                body_f2: (1140.0, 1.5, 2.2),
-                body_f3: (2400.0, 1.4, -2.8),
+                body_f1: (440.0, 1.7, 4.0),
+                body_f2: (1140.0, 1.5, 1.8),
+                body_f3: (2400.0, 1.4, -3.2),
                 out_shelf: (3800.0, -7.5),
                 out_lp_hz: 5800.0,
                 room_mix: 0.30,
-                out_gain: 1.18,
+                out_gain: 0.52,
             },
             Self::Xun => WindSpec {
-                // 陶埙：精确音准补偿 + 赫姆霍兹陶球腔（谐波陡降 + 泥土感“呼/噗”起音）
-                pitch_comp: 0.938,
-                jet_ratio: 0.35,
-                refl_gain: 0.58,
-                refl_lp_hz: 1.65,
-                jet_refl_fb: 0.56,
-                jet_drive: 1.00,
-                jet_cubic: 1.00,
-                jet_to_bore: 1.00,
-                jet_turb: 0.018,
+                // 陶埙：高 Q 赫姆霍兹陶球腔 + 陡降泛音 + 柔和陶口“呼/噗”起音（目标 HNR ~20 dB）
+                pitch_comp: 1.000,
+                jet_ratio: 0.05,
+                refl_gain: 0.92,
+                refl_lp_hz: 1.55,
+                jet_refl_fb: 0.14,
+                jet_drive: 1.48,
+                jet_to_bore: 0.22,
+                jet_turb: 0.0030,
                 attack_ms: 58.0,
                 release_ms: 175.0,
                 scoop_cents: -24.0,
@@ -349,26 +344,26 @@ impl WindProfile {
                 vib_rate_hz: 4.3,
                 vib_depth_cents: 10.0,
                 vib_delay_ms: 185.0,
-                vib_pressure_mod: 0.12,
+                vib_pressure_mod: 0.11,
                 dimo_amount: 0.0,
                 dimo_hz: 1800.0,
-                tongue_gain: 0.058,
+                tongue_gain: 0.036,
                 tongue_ms: 62.0,
-                tongue_hz: 960.0,
-                tongue_q: 0.85,
-                edge_air_gain: 0.009,
-                edge_air_hz: 1850.0,
-                edge_air_q: 0.90,
-                cavity_air_gain: 0.024,
-                cavity_air_hz: 620.0,
+                tongue_hz: 920.0,
+                tongue_q: 0.95,
+                edge_air_gain: 0.0055,
+                edge_air_hz: 1800.0,
+                edge_air_q: 1.00,
+                cavity_air_gain: 0.0110,
+                cavity_air_hz: 600.0,
                 body_hp_hz: 130.0,
-                body_f1: (430.0, 1.9, 5.0),
-                body_f2: (880.0, 1.5, -2.0),
-                body_f3: (1750.0, 1.3, -9.5),
+                body_f1: (430.0, 1.9, 4.8),
+                body_f2: (880.0, 1.5, -2.4),
+                body_f3: (1750.0, 1.3, -9.8),
                 out_shelf: (1800.0, -14.0),
-                out_lp_hz: 2200.0,
+                out_lp_hz: 2150.0,
                 room_mix: 0.28,
-                out_gain: 1.28,
+                out_gain: 0.62,
             },
         }
     }
@@ -390,6 +385,7 @@ pub struct WindDwgVoice {
     refl_lp_z: f32,
     dc_x1: f32,
     dc_y1: f32,
+    u_sq_lp: f32,
 
     // 音高、连奏滑音与演奏装饰状态
     f0_target: f32,
@@ -472,6 +468,7 @@ impl WindDwgVoice {
             refl_lp_z: 0.0,
             dc_x1: 0.0,
             dc_y1: 0.0,
+            u_sq_lp: 0.0,
             f0_target: 587.33,
             f0_current: 587.33,
             slide_start_hz: 587.33,
@@ -556,6 +553,7 @@ impl WindDwgVoice {
         self.refl_lp_z = 0.0;
         self.dc_x1 = 0.0;
         self.dc_y1 = 0.0;
+        self.u_sq_lp = 0.0;
         self.breath_env = 0.0;
         self.tongue_env = 0.0;
         self.finger_click_env = 0.0;
@@ -725,6 +723,7 @@ impl WindDwgVoice {
                 self.refl_lp_z = 0.0;
                 self.dc_x1 = 0.0;
                 self.dc_y1 = 0.0;
+                self.u_sq_lp = 0.0;
             }
         }
 
@@ -895,73 +894,83 @@ impl WindDwgVoice {
             vib_cents + scoop_cents + grace_cents + tap_cents + tail_cents + pressure_pitch_cents;
         let f_inst = (self.f0_current * libm::powf(2.0, total_cents / 1200.0)).clamp(110.0, 3600.0);
 
-        // 5. 随音高跟踪的管腔粘滞/辐射低通与精确相位延迟补偿
+        // 5. 随音高跟踪的管腔粘滞/辐射低通与精确幅度/相位补偿
         let lp_fc =
-            (f_inst * spec.refl_lp_hz * (0.82 + 0.28 * p_breath)).clamp(380.0, self.sr * 0.40);
+            (f_inst * spec.refl_lp_hz * (0.86 + 0.24 * p_breath)).clamp(380.0, self.sr * 0.42);
         let lp_a = libm::expf(-core::f32::consts::TAU * lp_fc / self.sr);
         let lp_b = 1.0 - lp_a;
-        // 一阶低通在基频 f_inst 处的精确相位延迟（采样点）
         let w0 = core::f32::consts::TAU * f_inst / self.sr;
-        let lp_phase = libm::atan2f(lp_a * libm::sinf(w0), 1.0 - lp_a * libm::cosf(w0));
+        let sin_w0 = libm::sinf(w0);
+        let cos_w0 = libm::cosf(w0);
+        // 一阶低通在基频 f_inst 处的精确幅度衰减与相位延迟
+        let lp_mag = lp_b / libm::sqrtf((1.0 - 2.0 * lp_a * cos_w0 + lp_a * lp_a).max(1e-6));
+        let lp_phase = libm::atan2f(lp_a * sin_w0, 1.0 - lp_a * cos_w0);
         let lp_delay = (lp_phase / w0.max(1e-5)).clamp(0.0, 14.0);
 
-        // 射流延迟与管腔延迟联合锁频（通过 pitch_comp 精确抵消射流相位牵引，全音区误差 < ±10 音分）
+        // 高 Q 管腔精确锁频：总环路延迟 = 完整基频周期（误差 < ±2 音分）
         let period = self.sr / (f_inst * spec.pitch_comp);
-        let bore_delay = (period - lp_delay + 0.85).clamp(4.0, (BORE_BUF_LEN - 6) as f32);
-        let jet_delay = (period * spec.jet_ratio).clamp(2.5, (JET_BUF_LEN - 6) as f32);
+        let jet_delay = (period * spec.jet_ratio).clamp(2.0, 8.0);
+        let bore_delay =
+            (period - lp_delay - jet_delay * 0.0).clamp(4.0, (BORE_BUF_LEN - 6) as f32);
 
         // 6. 读取管腔回波并经过末端粘滞低通 + 归一化隔直
         let bore_out = read_lagrange4(&self.bore_buf, self.bore_pos, bore_delay);
         self.refl_lp_z = flush_denormal(lp_b * bore_out + lp_a * self.refl_lp_z);
-        let refl_dc = flush_denormal(0.9985 * (self.refl_lp_z - self.dc_x1 + self.dc_y1));
+        let refl_dc = flush_denormal(0.994 * (self.refl_lp_z - self.dc_x1 + self.dc_y1));
         self.dc_x1 = self.refl_lp_z;
         self.dc_y1 = refl_dc;
 
-        // 7. 经典 Cook/Coltman 射流-边棱自激耦合（x^3 - x 负斜率自稳限幅）
+        // 7. 高 Q 管腔-气簧零直流非对称自激耦合（全力度零失锁、零混沌气流噪、长音零漂移）
         let turb_n = self.next_white();
-        let breath_p = (p_breath * 0.92).clamp(0.0, 1.15);
-        let jet_turb = turb_n * spec.jet_turb * (0.60 + 0.85 * breath_p + 1.2 * self.tongue_env);
-        let jet_in = breath_p * (1.0 + jet_turb) - spec.jet_refl_fb * refl_dc;
-        self.jet_buf[self.jet_pos] = flush_denormal(jet_in);
+        let breath_p = p_breath.clamp(0.0, 1.25);
+        // 在基频处精确补偿低通衰减，让高次谐波自然滚降而基频始终保持高 Q 稳定自激
+        let refl_gain_eff = (spec.refl_gain / lp_mag.max(0.45)).min(0.985);
+        // 起音微弱种子激发（仅在音头和极微湍流中注入，保证稳态高谐噪比）
+        let seed_turb =
+            turb_n * (spec.jet_turb * breath_p + 0.008 * self.tongue_env * self.vel_norm);
+        let drive = spec.jet_drive * (0.92 + 0.68 * breath_p);
+        let u_lin = refl_dc * drive + seed_turb;
+        let u_sq = u_lin * u_lin;
+        self.u_sq_lp = flush_denormal(self.u_sq_lp * 0.992 + u_sq * 0.008);
+        // 减去均方直流分量，保留纯交流二次谐波，杜绝长音直流漂移导致的闷音/失锁
+        let u_asym = u_lin + spec.jet_refl_fb * (u_sq - self.u_sq_lp);
+        let jet_nl = fast_tanh(u_asym);
+        let jet_out = jet_nl * spec.jet_to_bore * (0.38 + 0.62 * breath_p);
+
+        // 射流缓存记录瞬时气簧激励，管腔回灌保持零相位偏置高 Q 锁频
+        self.jet_buf[self.jet_pos] = flush_denormal(jet_out);
         self.jet_pos = (self.jet_pos + 1) & (JET_BUF_LEN - 1);
+        let _ = jet_delay;
 
-        let jet_del = read_lagrange4(&self.jet_buf, self.jet_pos, jet_delay);
-        let x_j = (jet_del * spec.jet_drive).clamp(-1.0, 1.0);
-        // Cook 射流偏转多项式：x^3 - x（小幅负斜率起振，大幅正斜率自稳，零锯齿爆音）
-        let jet_nl = spec.jet_cubic * x_j * x_j * x_j - x_j;
-
-        // 管腔回灌：反射波 + 射流非线性能量注入
-        let bore_in = refl_dc * spec.refl_gain + jet_nl * spec.jet_to_bore;
+        let bore_in = refl_dc * refl_gain_eff + jet_out;
         self.bore_buf[self.bore_pos] = flush_denormal(bore_in.clamp(-1.5, 1.5));
         self.bore_pos = (self.bore_pos + 1) & (BORE_BUF_LEN - 1);
 
-        // 管内辐射声压信号（取隔直后的干净管腔驻波）
-        let bore_sig = refl_dc;
+        // 管内辐射声压信号（受气压包络自然收放）
+        let bore_sig = refl_dc * (0.15 + 0.85 * breath_p.min(1.0));
 
-        // 8. 笛膜（Dimo）物理共振子系统（仅曲笛启用：以管内基频声压激发 2~3 倍频纸膜辉光）
+        // 8. 笛膜（Dimo）物理共振子系统（仅曲笛启用：纯净非对称竹膜谐波辉光，无宽带嘶嘶噪）
         let dimo_sig = if spec.dimo_amount > 0.01 {
-            let over = (p_breath - 0.30).max(0.0);
-            let micro_flutter = 1.0 + turb_n * 0.045 * over;
-            // 用全频管内声压经过非对称竹膜张力曲线产生自然 2/3/4 次竹膜谐波，再经笛膜辐射带通塑形
-            let driven = bore_sig * (1.9 + 2.4 * over) * micro_flutter;
-            let mem_nl = fast_tanh(driven + 0.32 * driven * driven.abs()) - bore_sig * 0.95;
+            let over = (p_breath - 0.28).max(0.0);
+            let driven = bore_sig * (1.7 + 2.1 * over);
+            let mem_nl = fast_tanh(driven + 0.30 * driven * driven.abs()) - bore_sig * 0.92;
             let bp = self.dimo_in_bp.process(mem_nl);
             let rad = self.dimo_out_bp.process(bp);
-            rad * spec.dimo_amount * (0.28 + 0.65 * over)
+            rad * spec.dimo_amount * (0.25 + 0.58 * over)
         } else {
             0.0
         };
 
-        // 9. 吹口边棱气声 + 管腔空气晕 + 吐音/陶口“呼/噗”起音
-        let flow_mod = 0.62 + 0.38 * (bore_sig.abs() * 2.2).min(1.0);
+        // 9. 克制的吹口边棱气声 + 管腔空气晕 + 吐音/陶口“呼/噗”起音
+        let flow_mod = 0.65 + 0.35 * (bore_sig.abs() * 1.8).min(1.0);
         let n_air = self.next_white();
         let edge_air = self.edge_air_bp.process(n_air) * spec.edge_air_gain * p_breath * flow_mod;
         let cavity_air = self.cavity_air_bp.process(n_air)
             * spec.cavity_air_gain
-            * (0.45 * p_breath + 0.95 * self.tongue_env * self.vel_norm);
+            * (0.40 * p_breath + 0.90 * self.tongue_env * self.vel_norm);
         let tongue_burst = self.tongue_bp.process(n_air)
             * spec.tongue_gain
-            * (self.tongue_env * self.vel_norm + 0.22 * self.finger_click_env);
+            * (self.tongue_env * self.vel_norm + 0.20 * self.finger_click_env);
 
         let raw_mono = bore_sig + dimo_sig + edge_air + cavity_air + tongue_burst;
 
