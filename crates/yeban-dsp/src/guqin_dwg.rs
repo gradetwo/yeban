@@ -238,23 +238,24 @@ impl GuqinDwgVoice {
     }
 
     fn configure_body(&mut self, sr: f32) {
-        // 48 Hz 超轻柔高通仅去直流与超低隆隆，完整保留古琴 C2/D2 松沉基频
-        self.dc_hp.set_highpass(sr, 60.0, 0.60);
-        self.slide_bp.set_bandpass(sr, 2600.0, 0.85);
-        // 宽频低 Q 桐木槽腹染色：避开 180-250 Hz 闷浊区，轻柔托起 380-620 Hz 通透歌唱核心
+        // 56 Hz 轻柔高通去直流，保留纯净弦基频而不叠加低频鼓腔共振
+        self.dc_hp.set_highpass(sr, 56.0, 0.62);
+        // 摩擦噪声中心下移至 1900 Hz，去掉尖锐沙沙感
+        self.slide_bp.set_bandpass(sr, 1900.0, 0.90);
+        // 轻量宽频桐木染色：移除贴近 D2 基频的 78 Hz 共振峰，避免低音皮鼓咚咚感
         let specs: [(f32, f32, f32); BODY_MODES] = [
-            (78.0, 1.6, 0.38),
-            (205.0, 1.9, 0.06),
-            (360.0, 1.7, 0.85),
-            (520.0, 1.6, 1.45),
-            (980.0, 1.4, 0.72),
+            (290.0, 1.2, 0.30),
+            (470.0, 1.2, 0.88),
+            (740.0, 1.1, 0.72),
+            (1180.0, 1.0, 0.46),
+            (1950.0, 0.9, 0.22),
         ];
         for (i, &(hz, q, g)) in specs.iter().enumerate() {
             self.body_bp[i].set_bandpass(sr, hz, q);
             self.body_gain[i] = g;
         }
-        // 60% 真实波导弦 + 40% 宽频木腔染色，兼顾真实弦感与桐木共鸣而不像皮鼓
-        self.body_mix = 0.40;
+        // 78% 纯净波导干弦 + 22% 极轻木质染色，彻底告别低音皮鼓感
+        self.body_mix = 0.22;
     }
 
     fn build_excitation(&mut self, f0: f32, vel: f32, pos: f32, bright: f32) {
@@ -276,10 +277,10 @@ impl GuqinDwgVoice {
         }
         mean /= n as f32;
 
-        // 三角初始位移 + 丝弦微噪（110 Hz 轻柔高通收束超低隆隆，保留松沉 D2 基频）
-        let noise_amt = 0.022 * (0.7 + 0.6 * vel);
+        // 纯净三角初始位移 + 极微弱低通平滑噪声（消除波导环内循环的“沙沙”白噪）
+        let noise_amt = 0.0018 * (0.7 + 0.6 * vel);
         let mut exc_hp = DwgBiquad::identity();
-        exc_hp.set_highpass(self.sr, 110.0, 0.60);
+        exc_hp.set_highpass(self.sr, 100.0, 0.58);
         for i in 0..n {
             let nz = self.next_noise() * noise_amt;
             self.exc_buf[i] = exc_hp.process((self.exc_buf[i] - mean) + nz);
@@ -478,12 +479,16 @@ impl GuqinDwgVoice {
         self.buf[self.write_pos & DWG_BUF_MASK] = string_out;
         self.write_pos = (self.write_pos + 1) & DWG_BUF_MASK;
 
-        // 6. 滑音/揉弦动态丝弦摩擦噪声（900-4500 Hz）
-        let target_slide = (slide_speed / 8.0).min(1.0);
-        self.slide_env_lp += (target_slide - self.slide_env_lp) * 0.008;
-        let friction = if self.slide_env_lp > 0.01 {
+        // 6. 仅在真实明显滑音（>2.5 半音/秒）时注入轻柔摩擦声，杜绝散音/微揉弦沙沙底噪
+        let target_slide = if slide_speed > 2.5 {
+            ((slide_speed - 2.5) / 10.0).min(1.0)
+        } else {
+            0.0
+        };
+        self.slide_env_lp += (target_slide - self.slide_env_lp) * 0.006;
+        let friction = if self.slide_env_lp > 0.02 {
             let nz = self.next_noise();
-            self.slide_bp.process(nz) * self.slide_env_lp * 0.032 * self.vel
+            self.slide_bp.process(nz) * self.slide_env_lp * 0.012 * self.vel
         } else {
             0.0
         };
@@ -494,8 +499,8 @@ impl GuqinDwgVoice {
         for i in 0..BODY_MODES {
             body += self.body_bp[i].process(dry) * self.body_gain[i];
         }
-        let mixed = dry * (1.0 - self.body_mix) + body * self.body_mix * 1.15;
-        let mut out = self.dc_hp.process(mixed) * 0.68;
+        let mixed = dry * (1.0 - self.body_mix) + body * self.body_mix * 0.90;
+        let mut out = self.dc_hp.process(mixed) * 0.78;
 
         if !self.gate {
             self.rel_env *= self.rel_coeff;
