@@ -274,6 +274,9 @@ pub struct Domain {
     apply_revision: u64,
     /// **会话状态修订号**：工程/提案/历史/会话资源每次变更或重开都 +1（幂等缓存失效用）。
     state_revision: u64,
+    /// 资产池代数：只在会话 CAS/资产池内容变化时递增（工程编辑推进 state_revision
+    /// 不再触发宿主整池拷贝，ISS-MY7ONQ4P-4E1EB5）。
+    asset_generation: u64,
     /// 进行中的拖拽手势（T-FIX-2020313）：预览已施加、尚未记账的 op 缓冲。
     gesture: Option<GestureBuffer>,
     /// 会话语言（T-FIX-2020447）：`YEBAN_LOCALE` 解析结果，默认 zh-CN。
@@ -340,6 +343,7 @@ impl Domain {
             ara_next_id: 1,
             apply_revision: 0,
             state_revision: 0,
+            asset_generation: 0,
             gesture: None,
             locale: Locale::default(),
         }
@@ -944,14 +948,27 @@ impl Domain {
         &self.render_tasks
     }
 
+    /// 当前资产池代数（只在资产池内容变化时递增；工程内容编辑不变）。
+    #[must_use]
+    pub const fn asset_generation(&self) -> u64 {
+        self.asset_generation
+    }
+
+    /// 标记资产池内容已变化（调用方必须真的动过 `active.assets` 或活跃工程）。
+    pub(crate) const fn mark_assets_changed(&mut self) {
+        self.asset_generation = self.asset_generation.saturating_add(1);
+    }
+
     /// 把一份资产放进**会话 CAS 池**（`ARCH-SEC-003` 的 `assets/{sha256}`）。
     pub fn put_asset(&mut self, bytes: Vec<u8>) -> Result<AssetHash, Fault> {
         let hash = AssetHash::of_bytes(&bytes);
         let active = self.active.as_mut().ok_or_else(no_active_project)?;
-        if !active.assets.contains_key(&hash) {
-            active.assets_dirty = true;
-        }
+        let is_new = !active.assets.contains_key(&hash);
         Arc::make_mut(&mut active.assets).insert(hash.clone(), bytes);
+        if is_new {
+            active.assets_dirty = true;
+            self.mark_assets_changed();
+        }
         Ok(hash)
     }
 
@@ -1082,6 +1099,7 @@ impl Domain {
     /// 重建会话历史（打开工程 = 恢复 `history.dag`，或新会话的根提交）。
     fn reset_history(&mut self, seed: SessionSeed) -> Result<(), Fault> {
         self.state_revision = self.state_revision.saturating_add(1);
+        self.asset_generation = self.asset_generation.saturating_add(1);
         self.graph = undo_session::UndoGraph::default();
         self.proposals = seed.proposals;
         self.sfz_instruments.clear();
@@ -1166,6 +1184,7 @@ impl Domain {
     /// 释放当前工程（`yeban_close_project` 的落点）：返回 `(工程路径, 是否持有并释放了排他锁)`。
     fn release(&mut self) -> Option<(PathBuf, bool)> {
         let active = self.active.take()?;
+        self.asset_generation = self.asset_generation.saturating_add(1);
         // 提案随工程容器落盘、打开时由 seed 恢复；关闭后内存清单必须清掉，
         // 否则 list_proposals 会返回已关闭工程的陈旧提案并误导 merge/reject
         //（T-FIX-2020332）。未保存就关闭 = 丢弃，与 dirty 丢弃同口径。
@@ -5523,6 +5542,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let mut param_echoes: Vec<Value> = Vec::new();
     let mut transform_warnings: Vec<Value> = Vec::new();
+    let mut no_op_count = 0usize;
     let (mut compiled, mut simulated) = if note_ops.is_empty() {
         (Vec::new(), None)
     } else {
@@ -5538,7 +5558,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
-        let (compiled, echoes, sim) = notes::compile_with_param_echoes_and_sim(
+        let (compiled, echoes, sim, skipped_no_op) = notes::compile_with_param_echoes_and_sim(
             project,
             &track_id,
             &clip_id,
@@ -5550,6 +5570,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             },
         )?;
         param_echoes = echoes.iter().map(notes::ParamEcho::to_value).collect();
+        no_op_count = skipped_no_op;
         (compiled, sim)
     };
     let pre_placement_len = compiled.len();
@@ -5810,19 +5831,33 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         project.audio_config.sample_rate.hz(),
     ));
     if compiled.is_empty() && !note_ops.is_empty() && placement.is_none() {
+        let message = if no_op_count > 0 {
+            format!("{no_op_count} 条操作与当前工程状态相同，已全部跳过（no-op）；未创建历史提交")
+        } else {
+            "所有操作都与当前工程状态相同，未创建历史提交".to_owned()
+        };
         let data = serde_json::json!({
             "applied": false,
             "unchanged": true,
             "opCount": 0,
+            "noOpCount": no_op_count,
             "affectedNoteCount": 0,
             "warnings": [{
                 "code": "noOp",
-                "message": "所有操作都与当前工程状态相同，未创建历史提交"
+                "count": no_op_count,
+                "message": message,
             }],
             "commitCount": domain.commit_count(),
             "resolvedIds": Value::Object(resolved_ids),
         });
         return Ok(Plan::Query { data });
+    }
+    if no_op_count > 0 {
+        transform_warnings.push(serde_json::json!({
+            "code": "noOp",
+            "count": no_op_count,
+            "message": format!("{no_op_count} 条操作与当前工程状态相同，已跳过（no-op）"),
+        }));
     }
     let added_notes = added_note_receipts(&compiled);
     let note_mutation = note_mutation_summary(project, simulated.as_ref(), &compiled);
@@ -11187,13 +11222,20 @@ pub fn host_save_project(
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());
         active.disk_fingerprint = disk_fingerprint(target);
+        let mut assets_changed = false;
         for (hash, data) in embedded.added {
             active.verified_asset_hashes.insert(hash.clone());
             Arc::make_mut(&mut active.assets).insert(hash, data);
+            assets_changed = true;
         }
         for hash in embedded.pruned {
             active.verified_asset_hashes.remove(&hash);
-            Arc::make_mut(&mut active.assets).remove(&hash);
+            if Arc::make_mut(&mut active.assets).remove(&hash).is_some() {
+                assets_changed = true;
+            }
+        }
+        if assets_changed {
+            domain.asset_generation = domain.asset_generation.saturating_add(1);
         }
     }
     domain.state_revision = domain.state_revision.saturating_add(1);
@@ -13501,13 +13543,20 @@ fn apply_save(
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());
         active.disk_fingerprint = disk_fingerprint(path);
+        let mut assets_changed = false;
         for (hash, data) in embeds.samples.added {
             active.verified_asset_hashes.insert(hash.clone());
             Arc::make_mut(&mut active.assets).insert(hash, data);
+            assets_changed = true;
         }
         for hash in embeds.samples.pruned {
             active.verified_asset_hashes.remove(&hash);
-            Arc::make_mut(&mut active.assets).remove(&hash);
+            if Arc::make_mut(&mut active.assets).remove(&hash).is_some() {
+                assets_changed = true;
+            }
+        }
+        if assets_changed {
+            domain.asset_generation = domain.asset_generation.saturating_add(1);
         }
     }
     let mut data = serde_json::json!({

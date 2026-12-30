@@ -17,7 +17,8 @@ use yeban_model::{
 use yeban_sfz::modulation::tune_ratio_from_cents;
 
 use crate::audio_clip::{
-    AudioClipError, AudioClipSchedule, AudioPcm, project_audio_clips_with_tempo,
+    AudioClipError, AudioClipSchedule, AudioClipTransformKey, AudioPcm,
+    project_audio_clips_with_tempo,
 };
 use crate::drums::DrumsParams;
 use crate::graph::{LatencyTable, PdcError, PdcPlan};
@@ -1532,6 +1533,18 @@ impl EngineSnapshot {
         asset: &AssetHash,
         pcm: AudioPcm,
     ) -> Result<(), AudioClipError> {
+        let mut cache = BTreeMap::new();
+        self.attach_audio_asset_with_transforms(asset, pcm, &mut cache)
+    }
+
+    /// 同 [`Self::attach_audio_asset`]，跨轨共享外部弹性变换缓存（后台预渲染命中时
+    /// 主线程不再跑 DSP；ISS-MY7ONQ4P-4E1EB5）。
+    pub fn attach_audio_asset_with_transforms(
+        &mut self,
+        asset: &AssetHash,
+        pcm: AudioPcm,
+        cache: &mut BTreeMap<AudioClipTransformKey, Arc<AudioPcm>>,
+    ) -> Result<(), AudioClipError> {
         if pcm.sample_rate() != self.sample_rate {
             return Err(AudioClipError::SampleRateMismatch {
                 pcm_rate: pcm.sample_rate(),
@@ -1540,9 +1553,19 @@ impl EngineSnapshot {
         }
         let pcm = Arc::new(pcm);
         for schedule in self.audio_clips.values_mut() {
-            schedule.attach_pcm_transformed(asset, &pcm)?;
+            schedule.attach_pcm_transformed_with_cache(asset, &pcm, cache)?;
         }
         Ok(())
+    }
+
+    /// 本快照全部轨道所需的非恒等弹性变换键（后台预渲染与缓存剪枝共用）。
+    #[must_use]
+    pub fn audio_transform_keys(&self, sample_rate: u32) -> BTreeSet<AudioClipTransformKey> {
+        let mut keys = BTreeSet::new();
+        for schedule in self.audio_clips.values() {
+            schedule.collect_transform_keys(sample_rate, &mut keys);
+        }
+        keys
     }
 
     /// ⭐ **按素材哈希注入 PCM**（任务单 `#135`；控制线程，允许分配）。

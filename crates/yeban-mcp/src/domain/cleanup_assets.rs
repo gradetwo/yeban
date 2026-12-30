@@ -137,6 +137,9 @@ pub fn apply(
                 })),
             }
         }
+        if !removed.is_empty() {
+            domain.mark_assets_changed();
+        }
         if let Value::Object(map) = &mut data {
             map.insert("removed".to_owned(), Value::from(removed));
             map.insert("failures".to_owned(), Value::from(failures));
@@ -161,6 +164,7 @@ pub fn reconcile_retired(domain: &mut Domain) {
     let Some(active) = domain.active.as_mut() else {
         return;
     };
+    let mut changed = false;
     let restore: Vec<_> = active
         .retired_assets
         .keys()
@@ -174,6 +178,7 @@ pub fn reconcile_retired(domain: &mut Domain) {
             active.assets_dirty = true;
             active.verified_asset_hashes.insert(hash.clone());
             Arc::make_mut(&mut active.assets).insert(hash, bytes);
+            changed = true;
         }
     }
     active
@@ -193,7 +198,11 @@ pub fn reconcile_retired(domain: &mut Domain) {
             active.assets_dirty = true;
             active.verified_asset_hashes.remove(&hash);
             active.retired_assets.insert(hash, bytes);
+            changed = true;
         }
+    }
+    if changed {
+        domain.mark_assets_changed();
     }
 }
 
@@ -202,6 +211,7 @@ pub fn retire_removed_assets(domain: &mut Domain, ops: &[Op]) {
     let Some(active) = domain.active.as_mut() else {
         return;
     };
+    let mut changed = false;
     for op in ops {
         if let Op::RemoveAsset { asset_hash, .. } = op
             && let Some(bytes) = Arc::make_mut(&mut active.assets).remove(asset_hash)
@@ -210,7 +220,11 @@ pub fn retire_removed_assets(domain: &mut Domain, ops: &[Op]) {
             active.verified_asset_hashes.remove(asset_hash);
             active.retired_hashes.insert(asset_hash.clone());
             active.retired_assets.insert(asset_hash.clone(), bytes);
+            changed = true;
         }
+    }
+    if changed {
+        domain.mark_assets_changed();
     }
 }
 

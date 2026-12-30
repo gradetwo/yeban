@@ -119,7 +119,7 @@ fn tick_frame(tick: u64, tempo: &TempoMap, sample_rate: u32) -> i64 {
 }
 
 /// 按拉伸比缩放帧数，四舍五入且至少 1 帧；恒等比直返（旧工程逐位不变）。
-fn scale_clip_frames(frames: i64, stretch_ratio: f32) -> i64 {
+pub(crate) fn scale_clip_frames(frames: i64, stretch_ratio: f32) -> i64 {
     if stretch_ratio == 1.0 {
         return frames;
     }

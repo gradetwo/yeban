@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::audition::{self, AuditionBranch};
 use crate::record_device::InputMonitorTap;
+use yeban_engine::audio_clip::{AudioClipTransformKey, AudioPcm};
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::cc_state::ControlChangeState;
 use yeban_engine::device::{
@@ -98,6 +99,8 @@ pub enum EngineHostError {
     Sfz(SfzLoadError),
     /// ⭐ T-FIX-2005304：GUI CLAP 插件装载/激活失败（坏插件**可见**报错）。
     ExternalPlugin(String),
+    /// 音频片段弹性变换后台渲染失败（ISS-MY7ONQ4P-4E1EB5；响亮报错，不静默吞）。
+    AudioTransform(String),
 }
 
 impl core::fmt::Display for EngineHostError {
@@ -108,6 +111,7 @@ impl core::fmt::Display for EngineHostError {
             Self::Device(error) => write!(formatter, "音频设备打开失败: {error}"),
             Self::Sfz(error) => write!(formatter, "SFZ 摊平失败: {error}"),
             Self::ExternalPlugin(error) => write!(formatter, "插件实时装载失败: {error}"),
+            Self::AudioTransform(error) => write!(formatter, "音频片段弹性变换失败: {error}"),
         }
     }
 }
@@ -120,6 +124,7 @@ impl core::error::Error for EngineHostError {
             Self::Device(error) => Some(error),
             Self::Sfz(error) => Some(error),
             Self::ExternalPlugin(_) => None,
+            Self::AudioTransform(_) => None,
         }
     }
 }
@@ -1976,6 +1981,10 @@ pub struct EngineHost {
     sfz_arm_failures: BTreeMap<(EntityId, String, u32), SfzLoadError>,
     /// ⭐ **音频后台解码的已就绪结果**（P0-7）：`(素材, 目标率) ⇒ 结果`。
     audio_arm_outcomes: AudioOutcomeMap,
+    /// ⭐ **音频弹性变换缓存**（ISS-MY7ONQ4P-4E1EB5）：精确键 ⇒ 已渲染 PCM，跨轨/跨修订复用。
+    audio_transform_cache: BTreeMap<AudioClipTransformKey, std::sync::Arc<AudioPcm>>,
+    /// 弹性变换后台渲染失败记录（响亮报错，避免主线程死循环重试）。
+    audio_transform_failures: BTreeMap<AudioClipTransformKey, String>,
     /// ⭐ **CLAP 后台装载失败记录**：`(轨, 缓存键, 采样率) ⇒ 错误`。
     clap_arm_failures: BTreeMap<(EntityId, String, u32), String>,
     /// ⭐ **VST3 后台装载失败记录**：`(轨, 缓存键, 采样率) ⇒ 错误`。
@@ -2592,7 +2601,11 @@ impl EngineHost {
                     let source_frames = lookup.source_frames;
                     let resampled = lookup.resampled;
                     let from_cache = lookup.from_cache;
-                    match snapshot.attach_audio_asset(asset, lookup.pcm) {
+                    match snapshot.attach_audio_asset_with_transforms(
+                        asset,
+                        lookup.pcm,
+                        &mut self.audio_transform_cache,
+                    ) {
                         Ok(()) => {
                             let attached =
                                 snapshot.audio_pcm_spans().saturating_sub(attached_before);
@@ -2625,6 +2638,11 @@ impl EngineHost {
                 }),
             }
         }
+        let required_transforms = snapshot.audio_transform_keys(target_rate);
+        self.audio_transform_cache
+            .retain(|key, _| required_transforms.contains(key));
+        self.audio_transform_failures
+            .retain(|key, _| required_transforms.contains(key));
         report.cache = self.audio_cache.readings();
         if !report.is_empty() && !self.quiet_diagnostics {
             eprintln!("[yeban-app] {}", report.summary());
@@ -3322,6 +3340,16 @@ impl EngineHost {
                 } => {
                     self.audio_arm_outcomes.insert((hash, target_rate), outcome);
                 }
+                ArmOutcome::AudioTransform { key, result } => match result {
+                    Ok(pcm) => {
+                        self.audio_transform_failures.remove(&key);
+                        self.audio_transform_cache.insert(key, pcm);
+                    }
+                    Err(reason) => {
+                        self.audio_transform_cache.remove(&key);
+                        self.audio_transform_failures.insert(key, reason);
+                    }
+                },
                 #[cfg(feature = "in-process-mcp")]
                 ArmOutcome::FreezeBake {
                     track,
@@ -3571,6 +3599,57 @@ impl EngineHost {
                 });
                 blocked = true;
             }
+        }
+        // 弹性变换同样离开 UI 线程：按精确键预渲染（源 PCM 就绪后才派发），
+        // 全部命中缓存才放行发布（ISS-MY7ONQ4P-4E1EB5）。
+        let required_transforms = snapshot.audio_transform_keys(target_rate);
+        self.audio_transform_cache
+            .retain(|key, _| required_transforms.contains(key));
+        self.audio_transform_failures
+            .retain(|key, _| required_transforms.contains(key));
+        for key in &required_transforms {
+            if self.audio_transform_cache.contains_key(key) {
+                continue;
+            }
+            if let Some(reason) = self.audio_transform_failures.get(key) {
+                return Err(EngineHostError::AudioTransform(format!(
+                    "asset {}: {reason}",
+                    key.asset()
+                )));
+            }
+            let asset = key.asset().clone();
+            let pcm = if let Some(pcm) = self.audio_cache.ready_pcm(&asset, target_rate) {
+                Some(pcm)
+            } else if self
+                .audio_arm_outcomes
+                .contains_key(&(asset.clone(), target_rate))
+            {
+                match self.audio_cache.lookup_or_outcome(
+                    &asset,
+                    None,
+                    target_rate,
+                    &mut self.audio_arm_outcomes,
+                ) {
+                    Ok(lookup) => Some(lookup.pcm),
+                    Err(_) => None,
+                }
+            } else {
+                blocked = true;
+                continue;
+            };
+            let Some(pcm) = pcm else {
+                continue;
+            };
+            let job_key = ArmJobKey::AudioTransform { key: key.clone() };
+            if self.arm_worker.in_flight(&job_key) {
+                blocked = true;
+                continue;
+            }
+            self.arm_worker.dispatch(ArmJob::AudioTransform {
+                key: key.clone(),
+                pcm,
+            });
+            blocked = true;
         }
         #[cfg(feature = "in-process-mcp")]
         {
@@ -5832,6 +5911,189 @@ mod frozen_zero_copy_tests {
                 .expect("rollback publish"),
             PublishOutcome::Deferred,
             "回退旧 key 后应重新派发烘焙（Deferred），不得命中陈旧失败永不重试"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t20380_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+    use yeban_model::samples::{filled_project, filled_project_assets};
+    use yeban_model::{
+        AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, TrackKind,
+    };
+
+    fn id(n: usize) -> EntityId {
+        format!("{n:032}").parse().expect("entity id")
+    }
+
+    fn mark(tag: u128) -> EditMark {
+        EditMark {
+            head: Some(format!("{tag:032}").parse().expect("head id")),
+            undone: 0,
+        }
+    }
+
+    fn wait_published(
+        host: &mut EngineHost,
+        project: &yeban_model::YebanProjectV1,
+        mark: EditMark,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            match host.publish_project(project, mark).expect("publish") {
+                PublishOutcome::Published(_) => return,
+                PublishOutcome::Deferred => {
+                    assert!(Instant::now() < deadline, "等待音频异步发布超时");
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            }
+        }
+    }
+
+    /// T-FIX-2020380：批量改 stretch/pitch 后首次发布必须毫秒级 Deferred（后台按精确
+    /// 键预渲染，不再在 UI 线程同步跑 DSP），后台完成后命中缓存发布并接上全部 PCM。
+    #[test]
+    fn batch_stretch_pitch_publish_is_async_then_cached() {
+        let mut initial = filled_project();
+        let assets = filled_project_assets();
+        let (asset, bytes) = assets.first().expect("filled asset").clone();
+        let audio_track = initial
+            .tracks
+            .values()
+            .find(|track| track.kind == TrackKind::Audio)
+            .expect("audio track")
+            .id;
+        let mut clip_ids = Vec::with_capacity(82);
+        initial
+            .tracks
+            .get_mut(&audio_track)
+            .expect("track")
+            .clips
+            .clear();
+        initial
+            .clip_pool
+            .retain(|_, entry| !matches!(entry.content, ClipContent::Audio { .. }));
+        for index in 0..82usize {
+            let clip_id = id(50_000 + index);
+            clip_ids.push(clip_id);
+            initial.clip_pool.insert(
+                clip_id,
+                ClipPoolEntry {
+                    id: clip_id,
+                    name: format!("StretchClip{index}"),
+                    content: ClipContent::Audio {
+                        asset: asset.clone(),
+                        gain_db: 0.0,
+                        stretch_ratio: 1.0,
+                        pitch_shift_cents: 0.0,
+                        reverse: false,
+                        pan: 0.0,
+                        send_db: -60.0,
+                    },
+                },
+            );
+            initial
+                .tracks
+                .get_mut(&audio_track)
+                .expect("track")
+                .clips
+                .insert(
+                    id(60_000 + index),
+                    ClipPlacement {
+                        id: id(60_000 + index),
+                        clip_id,
+                        start_tick: (index as u64) * 480,
+                        duration_ticks: 480,
+                        loop_config: LoopConfig::default(),
+                        muted: false,
+                        solo: false,
+                        offset_samples: None,
+                        fade_in_ticks: None,
+                        fade_out_ticks: None,
+                        source_start_samples: None,
+                    },
+                );
+        }
+
+        let mut host = EngineHost::new();
+        host.set_quiet_diagnostics(true);
+        let source_asset: AssetHash = asset.clone();
+        host.set_audio_asset_source(Box::new(move |hash| {
+            (hash == &source_asset).then(|| bytes.clone())
+        }));
+        host.reload(&initial, 1).expect("reload");
+        wait_published(&mut host, &initial, mark(1));
+
+        let mut changed = initial.clone();
+        for (index, clip_id) in clip_ids.iter().enumerate() {
+            let stretch = 1.02_f32 + 0.045_f32 * (index % 5) as f32;
+            let pitch = 25.0_f32 * (index % 5) as f32;
+            let entry = changed.clip_pool.get_mut(clip_id).expect("clip");
+            if let ClipContent::Audio {
+                stretch_ratio,
+                pitch_shift_cents,
+                ..
+            } = &mut entry.content
+            {
+                *stretch_ratio = stretch;
+                *pitch_shift_cents = pitch;
+            }
+        }
+        let changed_mark = mark(2);
+        let started = Instant::now();
+        let outcome = host
+            .publish_project(&changed, changed_mark)
+            .expect("changed publish");
+        let deferred_ms = started.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(
+            outcome,
+            PublishOutcome::Deferred,
+            "变换未就绪时必须 Deferred（后台预渲染）"
+        );
+        assert!(
+            deferred_ms < 250.0,
+            "首次发布不得在 UI 线程同步跑 DSP，实测 {deferred_ms:.2} ms"
+        );
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if host.should_publish_now(changed_mark) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "等待后台弹性变换完成超时");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let total_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let published_started = Instant::now();
+        let outcome = host
+            .publish_project(&changed, changed_mark)
+            .expect("cached publish");
+        let published_ms = published_started.elapsed().as_secs_f64() * 1000.0;
+        assert!(
+            matches!(outcome, PublishOutcome::Published(_)),
+            "后台完成后发布必须成功: {outcome:?}"
+        );
+        assert!(
+            published_ms < 250.0,
+            "命中缓存后的发布不得重跑 DSP，实测 {published_ms:.2} ms"
+        );
+        let snapshot = host.current_snapshot().expect("snapshot");
+        let mut spans = 0usize;
+        let mut attached = 0usize;
+        for schedule in snapshot.audio_clips().values() {
+            for span in schedule.spans() {
+                spans += 1;
+                if span.has_pcm() {
+                    attached += 1;
+                }
+            }
+        }
+        assert_eq!(spans, 82, "应发布 82 个音频 span");
+        assert_eq!(attached, 82, "全部 span 必须接上变换后的 PCM");
+        eprintln!(
+            "T-FIX-2020380 deferred={deferred_ms:.2}ms total_async={total_ms:.2}ms cached_publish={published_ms:.2}ms spans={spans} attached={attached}"
         );
     }
 }

@@ -1466,16 +1466,16 @@ fn run_gui(
     let _authority_asset_sync = in_process_mcp.as_ref().map(|mount| {
         let authority = mount.project_authority();
         let port = Rc::clone(&undo_port);
-        let last_revision = std::cell::Cell::new(authority.apply_revision());
+        let last_asset_generation = std::cell::Cell::new(authority.asset_generation());
         let timer = Rc::new(yeban_app::ui_scheduler::UiTimer::default());
         timer.start(
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(150),
             move || {
-                let revision = authority.apply_revision();
-                if revision != last_revision.get() {
+                let generation = authority.asset_generation();
+                if generation != last_asset_generation.get() {
                     port.replace_assets(authority.asset_pool_snapshot());
-                    last_revision.set(revision);
+                    last_asset_generation.set(generation);
                 }
             },
         );

@@ -5784,19 +5784,27 @@ pub(super) fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
         return Vec::new();
     }
     let hash = some_or_return!(clip.asset_hash.as_deref(), Vec::new());
-    crate::waveform_cache::peaks_for_span(
+    crate::waveform_cache::peaks_for_clip(
         hash,
         waveform_bins_for_width(clip.width),
         clip.source_start_samples,
         clip.source_frames,
+        clip.audio_stretch_ratio,
+        clip.audio_pitch_shift_cents,
+        clip.audio_reverse,
     )
 }
 
-type WaveformModelKey = (u64, String, usize, u64, u64);
+type WaveformModelKey = (u64, String, usize, u64, u64, u32, u32, bool);
 
 thread_local! {
     static WAVEFORM_MODEL_CACHE: std::cell::RefCell<std::collections::HashMap<WaveformModelKey, ModelRc<f32>>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static WAVEFORM_MODEL_PROJECTIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 fn waveform_peak_model_for(clip: &crate::bridge::ClipView) -> ModelRc<f32> {
@@ -5811,21 +5819,29 @@ fn waveform_peak_model_for(clip: &crate::bridge::ClipView) -> ModelRc<f32> {
         bins,
         clip.source_start_samples,
         clip.source_frames,
+        clip.audio_stretch_ratio.to_bits(),
+        clip.audio_pitch_shift_cents.to_bits(),
+        clip.audio_reverse,
     );
     if let Some(hit) = WAVEFORM_MODEL_CACHE.with(|cache| cache.borrow().get(&key).cloned()) {
         return hit;
     }
-    let peaks = crate::waveform_cache::peaks_for_span(
+    let peaks = crate::waveform_cache::peaks_for_clip(
         hash,
         bins,
         clip.source_start_samples,
         clip.source_frames,
+        clip.audio_stretch_ratio,
+        clip.audio_pitch_shift_cents,
+        clip.audio_reverse,
     );
     if peaks.is_empty() {
         // 分析未完成/失败时绝不缓存空模型：后台批次完成后重投影必须重新取峰值，
         // 否则「波形待分析」占位会永久卡住（ISS-MY85BFEL-A0684B 等）。
         return ModelRc::default();
     }
+    #[cfg(test)]
+    WAVEFORM_MODEL_PROJECTIONS.with(|count| count.set(count.get().saturating_add(1)));
     let model = ModelRc::new(VecModel::from(peaks));
     WAVEFORM_MODEL_CACHE.with(|cache| {
         let mut map = cache.borrow_mut();
@@ -8897,6 +8913,9 @@ mod waveform_peak_model_tests {
         clip.width = 128.0;
         clip.source_start_samples = 0;
         clip.source_frames = 8_000;
+        clip.audio_stretch_ratio = 1.0;
+        clip.audio_pitch_shift_cents = 0.0;
+        clip.audio_reverse = false;
         clip
     }
 
@@ -8941,5 +8960,77 @@ mod waveform_peak_model_tests {
         crate::waveform_cache::clear();
         assert!(crate::waveform_cache::revision() > before);
         assert_eq!(waveform_peak_model_for(&clip).row_count(), 0);
+    }
+    /// T-FIX-2020380：改 stretch 只重算受影响片段模型并产出新峰值；
+    /// 同值重取命中缓存，无关片段不重算（投影计数不增）。
+    #[test]
+    fn stretch_edit_reprojects_only_affected_clip() {
+        use slint::Model as _;
+        let hash_a = "d1".repeat(32);
+        let hash_b = "d2".repeat(32);
+        crate::waveform_cache::clear();
+        WAVEFORM_MODEL_CACHE.with(|cache| cache.borrow_mut().clear());
+        WAVEFORM_MODEL_PROJECTIONS.with(|count| count.set(0));
+        crate::waveform_cache::test_install_two_band_envelope(&hash_a, 0.2, 0.8, 16_384);
+        crate::waveform_cache::test_install_envelope_frames(&hash_b, 0.5, 16_384);
+        let mut clip_a = audio_clip(&hash_a);
+        clip_a.width = 128.0;
+        clip_a.source_frames = 10_000;
+        let mut clip_b = audio_clip(&hash_b);
+        clip_b.width = 128.0;
+        clip_b.source_frames = 10_000;
+        let before_a = waveform_peak_model_for(&clip_a);
+        let before_b = waveform_peak_model_for(&clip_b);
+        assert!(before_a.row_count() > 0 && before_b.row_count() > 0);
+        assert_eq!(
+            WAVEFORM_MODEL_PROJECTIONS.with(std::cell::Cell::get),
+            2,
+            "首轮两个片段各投影一次"
+        );
+        let _same = waveform_peak_model_for(&clip_a);
+        let _same_b = waveform_peak_model_for(&clip_b);
+        assert_eq!(
+            WAVEFORM_MODEL_PROJECTIONS.with(std::cell::Cell::get),
+            2,
+            "同参数重取必须命中缓存（不再投影）"
+        );
+        clip_a.audio_stretch_ratio = 1.2;
+        let after_a = waveform_peak_model_for(&clip_a);
+        assert_eq!(
+            WAVEFORM_MODEL_PROJECTIONS.with(std::cell::Cell::get),
+            3,
+            "改 stretch 后仅受影响片段重建模型"
+        );
+        let before_data: Vec<f32> = (0..before_a.row_count())
+            .filter_map(|i| before_a.row_data(i))
+            .collect();
+        let after_data: Vec<f32> = (0..after_a.row_count())
+            .filter_map(|i| after_a.row_data(i))
+            .collect();
+        assert_ne!(before_data, after_data, "拉伸后波形峰值必须可见变化");
+        let _unrelated = waveform_peak_model_for(&clip_b);
+        assert_eq!(
+            WAVEFORM_MODEL_PROJECTIONS.with(std::cell::Cell::get),
+            3,
+            "无关片段必须命中旧缓存、不得重算"
+        );
+        clip_a.audio_reverse = true;
+        let reversed_a = waveform_peak_model_for(&clip_a);
+        assert_eq!(
+            WAVEFORM_MODEL_PROJECTIONS.with(std::cell::Cell::get),
+            4,
+            "改 reverse 同样只重建受影响片段模型"
+        );
+        let reversed_data: Vec<f32> = (0..reversed_a.row_count())
+            .filter_map(|i| reversed_a.row_data(i))
+            .collect();
+        assert_ne!(after_data, reversed_data, "reverse 后波形峰值必须可见变化");
+        let _same_b_again = waveform_peak_model_for(&clip_b);
+        assert_eq!(
+            WAVEFORM_MODEL_PROJECTIONS.with(std::cell::Cell::get),
+            4,
+            "reverse 更新无关片段仍不重算"
+        );
+        crate::waveform_cache::clear();
     }
 }

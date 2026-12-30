@@ -10,6 +10,29 @@ use yeban_model::{AssetHash, AudioClipTransform, ClipContent, EntityId, YebanPro
 
 use crate::synth::{TickTimebase, track_gain};
 
+/// 弹性变换缓存的精确键（素材 + 源区间 + 目标帧数 + 变换参数）。
+///
+/// 键只依赖工程与快照口径（不依赖解码后的 PCM），因此 UI 线程可在解码完成后
+/// 提前派发给后台线程渲染，下一次发布直接命中缓存（ISS-MY7ONQ4P-4E1EB5）。
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AudioClipTransformKey {
+    asset: AssetHash,
+    raw_start: u64,
+    out_frames: u64,
+    sample_rate: u32,
+    stretch_ratio_bits: u32,
+    pitch_shift_cents_bits: u32,
+    reverse: bool,
+}
+
+impl AudioClipTransformKey {
+    /// 这份变换对应的素材哈希。
+    #[must_use]
+    pub const fn asset(&self) -> &AssetHash {
+        &self.asset
+    }
+}
+
 /// 实时音频片段的**注入/形状**错误（全部发生在**控制线程**的构造期）。
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum AudioClipError {
@@ -311,22 +334,26 @@ impl AudioClipSchedule {
     ///
     /// **区间变换**（P0）：只对每条 span 实际引用的源区间
     /// `[source_start_raw, source_start_raw + raw_len)` 做一次弹性变换，而不是对
-    /// 整段素材变换。这使「同一长素材被切成 N 段、每段不同 stretch」的开销从
-    /// `N × 整段` 降为 `Σ 各段`，从根本上避免长素材多片段时的内存/时间爆炸。
-    /// 变换结果从区间头开始读，故 `pcm_read_offset = 0`；`source_offset` 仍保留
-    /// 变换后时间轴口径，供投影/排序/外部读取使用。
+    /// 整段素材变换。既有调用沿用局部缓存；宿主发布路径用
+    /// [`Self::attach_pcm_transformed_with_cache`] 跨轨、跨修订复用全局缓存。
     pub fn attach_pcm_transformed(
         &mut self,
         asset: &AssetHash,
         pcm: &Arc<AudioPcm>,
     ) -> Result<usize, AudioClipError> {
-        // 缓存 key 含源起点与源长度 ⇒ 区间不同也各算一次，但相同区间+变换共享。
-        // 同一 schedule 内共享；重复区间（如同一素材同一段被多轨引用）由各 schedule
-        // 各自命中一次，仍远优于整段变换。
-        let mut cache: BTreeMap<(u64, u64, u32, u32, bool), Arc<AudioPcm>> = BTreeMap::new();
-        let channels = usize::from(pcm.channels());
-        let pcm_frames = pcm.frames();
+        let mut cache = BTreeMap::new();
+        self.attach_pcm_transformed_with_cache(asset, pcm, &mut cache)
+    }
+
+    /// 同 [`Self::attach_pcm_transformed`]，使用外部共享变换缓存（未命中时才同步渲染）。
+    pub fn attach_pcm_transformed_with_cache(
+        &mut self,
+        asset: &AssetHash,
+        pcm: &Arc<AudioPcm>,
+        cache: &mut BTreeMap<AudioClipTransformKey, Arc<AudioPcm>>,
+    ) -> Result<usize, AudioClipError> {
         let mut attached = 0usize;
+        let sample_rate = pcm.sample_rate();
         for span in &mut self.spans {
             if span.asset != *asset {
                 continue;
@@ -338,52 +365,11 @@ impl AudioClipSchedule {
                 attached = attached.saturating_add(1);
                 continue;
             }
-            // 变换后的播放帧数 = end - start；反推原始源帧数（向上取整，保证覆盖）。
-            let out_frames = span.end.saturating_sub(span.start);
-            let raw_len = if transform.stretch_ratio == 1.0 {
-                out_frames
-            } else {
-                let needed = (out_frames as f64 / f64::from(transform.stretch_ratio)).ceil();
-                if !needed.is_finite() || needed <= 0.0 {
-                    1
-                } else if needed >= pcm_frames as f64 {
-                    pcm_frames
-                } else {
-                    needed as u64
-                }
-            }
-            .max(1)
-            .min(pcm_frames.saturating_sub(span.source_start_raw).max(1));
-            let raw_start = span.source_start_raw.min(pcm_frames);
-            let key = (
-                raw_start,
-                raw_len,
-                transform.stretch_ratio.to_bits(),
-                transform.pitch_shift_cents.to_bits(),
-                transform.reverse,
-            );
+            let key = span_transform_key(span, sample_rate);
             let selected = if let Some(cached) = cache.get(&key) {
                 Arc::clone(cached)
             } else {
-                let start_sample = (raw_start as usize).saturating_mul(channels);
-                let end_sample = (raw_start.saturating_add(raw_len) as usize)
-                    .min(pcm.samples().len())
-                    .max(start_sample);
-                let slice = &pcm.samples()[start_sample..end_sample];
-                let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm_ex(
-                    slice,
-                    pcm.channels(),
-                    pcm.sample_rate(),
-                    transform.stretch_ratio,
-                    transform.pitch_shift_cents,
-                    transform.reverse,
-                )
-                .map_err(|error| AudioClipError::AudioTransform(error.to_string()))?;
-                let transformed = Arc::new(AudioPcm::from_vec(
-                    samples,
-                    pcm.channels(),
-                    pcm.sample_rate(),
-                )?);
+                let transformed = render_transformed_for_key(pcm, &key)?;
                 cache.insert(key, Arc::clone(&transformed));
                 transformed
             };
@@ -399,6 +385,76 @@ impl AudioClipSchedule {
             .count();
         Ok(attached)
     }
+
+    /// 本 schedule 所需的非恒等弹性变换键（去重）；后台预渲染与缓存剪枝共用。
+    pub fn collect_transform_keys(
+        &self,
+        sample_rate: u32,
+        out: &mut std::collections::BTreeSet<AudioClipTransformKey>,
+    ) {
+        for span in &self.spans {
+            if !span.transform.is_identity() {
+                out.insert(span_transform_key(span, sample_rate));
+            }
+        }
+    }
+}
+
+fn span_transform_key(span: &AudioClipSpan, sample_rate: u32) -> AudioClipTransformKey {
+    AudioClipTransformKey {
+        asset: span.asset.clone(),
+        raw_start: span.source_start_raw,
+        out_frames: span.end.saturating_sub(span.start),
+        sample_rate,
+        stretch_ratio_bits: span.transform.stretch_ratio.to_bits(),
+        pitch_shift_cents_bits: span.transform.pitch_shift_cents.to_bits(),
+        reverse: span.transform.reverse,
+    }
+}
+
+/// 按精确键渲染一段弹性变换 PCM（控制线程同步回退与后台 worker 共用唯一实现）。
+pub fn render_transformed_for_key(
+    pcm: &AudioPcm,
+    key: &AudioClipTransformKey,
+) -> Result<Arc<AudioPcm>, AudioClipError> {
+    let channels = usize::from(pcm.channels());
+    let pcm_frames = pcm.frames();
+    let stretch_ratio = f32::from_bits(key.stretch_ratio_bits);
+    let pitch_shift_cents = f32::from_bits(key.pitch_shift_cents_bits);
+    let raw_len = if stretch_ratio == 1.0 {
+        key.out_frames
+    } else {
+        let needed = (key.out_frames as f64 / f64::from(stretch_ratio)).ceil();
+        if !needed.is_finite() || needed <= 0.0 {
+            1
+        } else if needed >= pcm_frames as f64 {
+            pcm_frames
+        } else {
+            needed as u64
+        }
+    }
+    .max(1)
+    .min(pcm_frames.saturating_sub(key.raw_start).max(1));
+    let raw_start = key.raw_start.min(pcm_frames);
+    let start_sample = (raw_start as usize).saturating_mul(channels);
+    let end_sample = (raw_start.saturating_add(raw_len) as usize)
+        .min(pcm.samples().len())
+        .max(start_sample);
+    let slice = &pcm.samples()[start_sample..end_sample];
+    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm_ex(
+        slice,
+        pcm.channels(),
+        pcm.sample_rate(),
+        stretch_ratio,
+        pitch_shift_cents,
+        key.reverse,
+    )
+    .map_err(|error| AudioClipError::AudioTransform(error.to_string()))?;
+    Ok(Arc::new(AudioPcm::from_vec(
+        samples,
+        pcm.channels(),
+        pcm.sample_rate(),
+    )?))
 }
 
 /// 把工程的 `ClipContent::Audio` 摆放投影成"每轨一份绝对帧区间表"（**控制线程**）。
@@ -1090,6 +1146,33 @@ mod p0_interval_transform_tests {
         assert!(
             ea > 0.0 && eb > ea * 3.0,
             "第二段（源值更大）能量应显著高于第一段: ea={ea} eb={eb}"
+        );
+    }
+
+    #[test]
+    fn external_transform_cache_is_reused_across_schedules() {
+        let asset = AssetHash::of_bytes(b"p0-fixture");
+        let p = pcm(4000);
+        let t = AudioClipTransform {
+            stretch_ratio: 1.25,
+            pitch_shift_cents: 30.0,
+            reverse: false,
+        };
+        let mut cache = BTreeMap::new();
+        let mut first = schedule(vec![span(200, 300, t)]);
+        let mut second = schedule(vec![span(200, 300, t)]);
+        first
+            .attach_pcm_transformed_with_cache(&asset, &p, &mut cache)
+            .unwrap();
+        second
+            .attach_pcm_transformed_with_cache(&asset, &p, &mut cache)
+            .unwrap();
+        assert_eq!(cache.len(), 1, "相同精确键跨 schedule 只渲染一次");
+        let a = first.spans()[0].pcm().unwrap();
+        let b = second.spans()[0].pcm().unwrap();
+        assert!(
+            std::ptr::eq(a.samples().as_ptr(), b.samples().as_ptr()),
+            "相同精确键必须共享同一份 Arc PCM"
         );
     }
 }

@@ -8,6 +8,7 @@ use std::sync::{
     mpsc::{Receiver, Sender, channel},
 };
 
+use yeban_engine::audio_clip::{AudioClipTransformKey, AudioPcm};
 use yeban_engine::sfz_instrument::SfzPlan;
 use yeban_model::{AssetHash, EntityId};
 
@@ -35,6 +36,11 @@ pub enum ArmJobKey {
         hash: AssetHash,
         /// 目标采样率（快照率）。
         target_rate: u32,
+    },
+    /// 音频片段弹性变换：精确的素材/源区间/参数键（后台预渲染，主线程不再同步跑 DSP）。
+    AudioTransform {
+        /// 精确变换键。
+        key: AudioClipTransformKey,
     },
     /// 冻结轨离线烘焙：轨＋逐轨缓存键（避免 60Hz 心跳主线程阻塞离线渲染）。
     #[cfg(feature = "in-process-mcp")]
@@ -112,6 +118,13 @@ pub enum ArmJob {
         /// 素材字节。
         bytes: Vec<u8>,
     },
+    /// 按精确键渲染一段弹性变换 PCM（源 PCM 已由后台解码并缓存）。
+    AudioTransform {
+        /// 精确变换键。
+        key: AudioClipTransformKey,
+        /// 源素材 PCM（`Arc` 样本共享，克隆开销常数）。
+        pcm: AudioPcm,
+    },
     /// 冻结轨离线烘焙（后台工作线程运行，消除主线程数秒假死）。
     #[cfg(feature = "in-process-mcp")]
     FreezeBake {
@@ -179,6 +192,7 @@ impl ArmJob {
                 hash: hash.clone(),
                 target_rate: *target_rate,
             },
+            Self::AudioTransform { key, .. } => ArmJobKey::AudioTransform { key: key.clone() },
             #[cfg(feature = "in-process-mcp")]
             Self::FreezeBake {
                 track, cache_key, ..
@@ -231,6 +245,13 @@ pub enum ArmOutcome {
         target_rate: u32,
         /// 解码结果。
         outcome: DecodeOutcome,
+    },
+    /// 音频片段弹性变换结果（成功 = 可直接注入的快照 PCM）。
+    AudioTransform {
+        /// 精确变换键。
+        key: AudioClipTransformKey,
+        /// 渲染结果或逐字错误。
+        result: Result<Arc<AudioPcm>, String>,
     },
     /// 冻结轨离线烘焙结果。
     #[cfg(feature = "in-process-mcp")]
@@ -313,6 +334,10 @@ fn failure_outcome(job: &ArmJob) -> ArmOutcome {
                 "后台解码线程内部失败（panic 已被拦下并转为本错误）".to_owned(),
             ),
         },
+        ArmJob::AudioTransform { key, .. } => ArmOutcome::AudioTransform {
+            key: key.clone(),
+            result: Err("后台弹性变换线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+        },
         #[cfg(feature = "in-process-mcp")]
         ArmJob::FreezeBake {
             track, cache_key, ..
@@ -381,6 +406,12 @@ fn unavailable_outcome(job: &ArmJob) -> ArmOutcome {
             target_rate: *target_rate,
             outcome: DecodeOutcome::Failed(
                 "后台装载线程不可用，音频解码未执行（工作线程启动失败或已退出）".to_owned(),
+            ),
+        },
+        ArmJob::AudioTransform { key, .. } => ArmOutcome::AudioTransform {
+            key: key.clone(),
+            result: Err(
+                "后台装载线程不可用，音频弹性变换未执行（工作线程启动失败或已退出）".to_owned(),
             ),
         },
         #[cfg(feature = "in-process-mcp")]
@@ -476,6 +507,11 @@ fn run_job(job: ArmJob) -> ArmOutcome {
             hash: hash.clone(),
             target_rate,
             outcome: crate::audio_inject::decode_and_shape(&hash, &bytes, target_rate),
+        },
+        ArmJob::AudioTransform { key, pcm } => ArmOutcome::AudioTransform {
+            key: key.clone(),
+            result: yeban_engine::audio_clip::render_transformed_for_key(&pcm, &key)
+                .map_err(|error| error.to_string()),
         },
         #[cfg(feature = "in-process-mcp")]
         ArmJob::FreezeBake {
@@ -760,6 +796,7 @@ fn outcome_key(outcome: &ArmOutcome) -> ArmJobKey {
             hash: hash.clone(),
             target_rate: *target_rate,
         },
+        ArmOutcome::AudioTransform { key, .. } => ArmJobKey::AudioTransform { key: key.clone() },
         #[cfg(feature = "in-process-mcp")]
         ArmOutcome::FreezeBake {
             track, cache_key, ..

@@ -455,6 +455,23 @@ impl AudioPcmCache {
         }
     }
 
+    /// 取一份已经就绪的原始 PCM（只读；供后台弹性变换预渲染取源样本）。
+    #[must_use]
+    pub(crate) fn ready_pcm(&self, hash: &AssetHash, target_rate: u32) -> Option<AudioPcm> {
+        if let Some(ready) = self.warped.get(hash)
+            && ready.pcm.sample_rate() == target_rate
+        {
+            return Some(ready.pcm.clone());
+        }
+        let entry = self.entries.get(hash)?;
+        match &entry.value {
+            CachedAudio::Ready(ready) if ready.pcm.sample_rate() == target_rate => {
+                Some(ready.pcm.clone())
+            }
+            _ => None,
+        }
+    }
+
     /// ⭐ **吸收一份已解码的结果**（P0-7：后台线程解码 ⇒ 主线程入缓存）。
     pub(crate) fn absorb(
         &mut self,

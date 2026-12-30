@@ -1723,6 +1723,12 @@ pub struct ClipView {
     pub source_start_samples: u64,
     /// 这次摆放消费的素材帧数（`duration_ticks` 由 `ticks_to_frames` 换算）。
     pub source_frames: u64,
+    /// 音频片段弹性拉伸比（`ClipContent::Audio::stretch_ratio`；非音频为 1.0）。
+    pub audio_stretch_ratio: f32,
+    /// 音频片段音高移动音分数（`ClipContent::Audio::pitch_shift_cents`；非音频为 0.0）。
+    pub audio_pitch_shift_cents: f32,
+    /// 音频片段是否反转（`ClipContent::Audio::reverse`）。
+    pub audio_reverse: bool,
     /// 循环是否启用（`ClipPlacement::loop_config.enabled`）。
     pub loop_enabled: bool,
     /// 循环起点 tick（未启用时仍如实带出配置值）。
@@ -10033,13 +10039,27 @@ fn clip_view(
     let x_end = x_end + dx;
     let entry = project.clip_pool.get(&placement.clip_id);
     let clip_name = entry.map_or_else(String::new, |entry| entry.name.clone());
-    let (content, asset_hash, gain_db, note_count) = match entry.map(|entry| &entry.content) {
-        Some(ClipContent::Midi { notes }) => ("midi", None, None, notes.len()),
-        Some(ClipContent::Audio { asset, gain_db, .. }) => {
-            ("audio", Some(asset.to_string()), Some(*gain_db), 0)
-        }
-        None => ("unknown", None, None, 0),
-    };
+    let (content, asset_hash, gain_db, note_count, audio_stretch, audio_pitch, audio_reverse) =
+        match entry.map(|entry| &entry.content) {
+            Some(ClipContent::Midi { notes }) => ("midi", None, None, notes.len(), 1.0, 0.0, false),
+            Some(ClipContent::Audio {
+                asset,
+                gain_db,
+                stretch_ratio,
+                pitch_shift_cents,
+                reverse,
+                ..
+            }) => (
+                "audio",
+                Some(asset.to_string()),
+                Some(*gain_db),
+                0,
+                *stretch_ratio,
+                *pitch_shift_cents,
+                *reverse,
+            ),
+            None => ("unknown", None, None, 0, 1.0, 0.0, false),
+        };
     let label = if clip_name.is_empty() {
         "未命名片段".to_owned()
     } else {
@@ -10092,6 +10112,9 @@ fn clip_view(
         gain_db,
         source_start_samples,
         source_frames,
+        audio_stretch_ratio: audio_stretch,
+        audio_pitch_shift_cents: audio_pitch,
+        audio_reverse,
         loop_enabled,
         loop_start_tick,
         loop_end_tick,

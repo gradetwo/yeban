@@ -118,6 +118,54 @@ pub fn peaks_for_span(asset: &str, bins: usize, start_frame: u64, frame_count: u
     project_span(&envelope, bins, start, end)
 }
 
+/// 音频片段在弹性拉伸 / 反转后的可见窗峰值（ISS-MY7ONQ4P-4E1EB5）。
+///
+/// 与引擎同一时间轴口径：`start_frame` 是源素材起点，`frame_count` 是编排区
+/// 可见宽度对应的输出帧数；`stretch_ratio` 拉长后的可见段只消费前
+/// `frame_count / stretch_ratio` 源帧，`reverse` 反转该源切片。改动
+/// stretch/反转会即时改变受影响片段的峰值；`pitch_shift_cents` 不改变幅度包络
+/// 时间轴，但调用方模型缓存键仍包含它。
+#[must_use]
+pub fn peaks_for_clip(
+    asset: &str,
+    bins: usize,
+    start_frame: u64,
+    frame_count: u64,
+    stretch_ratio: f32,
+    _pitch_shift_cents: f32,
+    reverse: bool,
+) -> Vec<f32> {
+    if asset.is_empty() || bins == 0 {
+        return Vec::new();
+    }
+    let envelope = some_or_return!(store().envelopes.get(asset).cloned(), Vec::new());
+    if envelope.frames == 0 || envelope.levels.is_empty() {
+        return Vec::new();
+    }
+    if stretch_ratio == 1.0 && !reverse {
+        return if frame_count == 0 {
+            let frames = envelope.frames;
+            project_span(&envelope, bins, 0, frames)
+        } else {
+            let total_frames = envelope.frames;
+            let start = start_frame.min(total_frames);
+            let end = start_frame.saturating_add(frame_count).min(total_frames);
+            if end <= start {
+                return Vec::new();
+            }
+            project_span(&envelope, bins, start, end)
+        };
+    }
+    project_transformed_span(
+        &envelope,
+        bins,
+        start_frame,
+        frame_count,
+        stretch_ratio,
+        reverse,
+    )
+}
+
 /// 资产在 `[start_frame, start_frame + frame_count)` 这一段的峰值幅度。
 ///
 /// 与波形绘制同源（[`peaks_for_span`]）：裁切片段只看**摆放窗口内**的峰值，
@@ -141,12 +189,30 @@ fn project_span(envelope: &Envelope, bins: usize, start: u64, end: u64) -> Vec<f
     let span = end - start;
     #[allow(clippy::cast_precision_loss)]
     let frames_per_node = span as f64 / bins as f64;
-    let level = &envelope.levels[envelope.level_index_for(frames_per_node)];
-    let mut out = Vec::with_capacity(bins);
-    for index in 0..bins {
+    project_bins(envelope, bins, frames_per_node, |index| {
         let from = start + span * index as u64 / bins as u64;
         let to = (start + span * (index as u64 + 1) / bins as u64).max(from + 1);
-        let bucket = level.bucket as u64;
+        (from, to)
+    })
+}
+
+/// 逐节点把源帧区间压成峰值（常规与弹性拉伸共用同一份金字塔求和）。
+fn project_bins(
+    envelope: &Envelope,
+    bins: usize,
+    frames_per_node: f64,
+    mut node_range: impl FnMut(usize) -> (u64, u64),
+) -> Vec<f32> {
+    let level = &envelope.levels[envelope.level_index_for(frames_per_node)];
+    let bucket = level.bucket as u64;
+    let mut out = Vec::with_capacity(bins);
+    for index in 0..bins {
+        let (from, to) = node_range(index);
+        if to <= from || from >= envelope.frames {
+            out.push(0.0);
+            continue;
+        }
+        let to = to.min(envelope.frames);
         let first = usize::try_from(from / bucket).unwrap_or(usize::MAX);
         let last = usize::try_from((to - 1) / bucket).unwrap_or(usize::MAX);
         let lo = first.min(level.mins.len().saturating_sub(1));
@@ -164,6 +230,87 @@ fn project_span(envelope: &Envelope, bins: usize, start: u64, end: u64) -> Vec<f
         out.push(min.abs().max(max.abs()).clamp(0.0, 1.0));
     }
     out
+}
+
+/// 把 `stretch`/`reverse` 后的可见窗映射回源素材帧区间再压峰值。
+///
+/// 与引擎同口径：摆放时长 `frame_count` 是编排区可见宽度对应的输出帧数；
+/// 引擎把 `[raw_start, raw_start + raw_len)` 按 `stretch_ratio` 拉长为
+/// `scale(frame_count, stretch_ratio)` 帧（因此可见宽度内只消费前
+/// `frame_count / stretch_ratio` 的源帧，拉伸越大波形越「压缩」、所见不同）。
+/// `reverse` 反转的是这段源切片（不是整条素材），故按切片尾端镜像。
+fn project_transformed_span(
+    envelope: &Envelope,
+    bins: usize,
+    start_frame: u64,
+    frame_count: u64,
+    stretch_ratio: f32,
+    reverse: bool,
+) -> Vec<f32> {
+    let bins = bins.clamp(1, MAX_PEAK_NODES);
+    if envelope.levels.is_empty() {
+        return Vec::new();
+    }
+    let ratio = if stretch_ratio.is_finite() && stretch_ratio > 0.0 {
+        f64::from(stretch_ratio)
+    } else {
+        1.0
+    };
+    let total_frames = envelope.frames;
+    let raw_start = start_frame.min(total_frames);
+    let base_frames = if frame_count == 0 {
+        total_frames.saturating_sub(raw_start)
+    } else {
+        frame_count
+    };
+    if base_frames == 0 || total_frames == 0 {
+        return Vec::new();
+    }
+    let out_total = u64::try_from(crate::audio_clip::scale_clip_frames(
+        i64::try_from(base_frames).unwrap_or(i64::MAX),
+        stretch_ratio,
+    ))
+    .unwrap_or(u64::MAX)
+    .max(1);
+    let raw_len = if stretch_ratio == 1.0 {
+        out_total
+    } else {
+        let needed = (out_total as f64 / ratio).ceil();
+        if !needed.is_finite() || needed <= 0.0 {
+            1
+        } else if needed >= (total_frames - raw_start) as f64 {
+            total_frames - raw_start
+        } else {
+            needed as u64
+        }
+    }
+    .max(1)
+    .min(total_frames.saturating_sub(raw_start).max(1));
+    let visible_out = base_frames.min(out_total).max(1);
+    #[allow(clippy::cast_precision_loss)]
+    let frames_per_node = (visible_out as f64 / bins as f64 / ratio).max(1.0);
+    project_bins(envelope, bins, frames_per_node, |index| {
+        let from = visible_out * index as u64 / bins as u64;
+        let to = (visible_out * (index as u64 + 1) / bins as u64).max(from + 1);
+        let offset_from = ((from as f64) / ratio).floor().max(0.0) as u64;
+        let offset_to = (((to as f64) / ratio).ceil().max(0.0) as u64)
+            .max(offset_from + 1)
+            .min(raw_len);
+        let offset_from = offset_from.min(raw_len.saturating_sub(1));
+        if reverse {
+            let mirrored_from = raw_start.saturating_add(raw_len.saturating_sub(offset_to));
+            let mirrored_to = raw_start
+                .saturating_add(raw_len.saturating_sub(offset_from))
+                .max(mirrored_from + 1)
+                .min(total_frames);
+            (mirrored_from, mirrored_to)
+        } else {
+            (
+                raw_start.saturating_add(offset_from).min(total_frames),
+                raw_start.saturating_add(offset_to).min(total_frames),
+            )
+        }
+    })
 }
 
 impl Envelope {
@@ -951,6 +1098,29 @@ fn build_envelope_from_interleaved(samples: &[f32], channels: usize) -> Option<E
     Some(finish_envelope_pyramid(frames, bucket, mins, maxs))
 }
 
+/// 测试夹具：前一半桶低幅、后一半桶高幅的两段式包络（用于验证波形随参数可见变化）。
+#[cfg(test)]
+pub(crate) fn test_install_two_band_envelope(asset: &str, low: f32, high: f32, frames: u64) {
+    let bucket = BASE_BUCKET_FRAMES;
+    let buckets = usize::try_from(frames.div_ceil(bucket as u64))
+        .unwrap_or(1)
+        .max(2);
+    let half = buckets / 2;
+    let mut maxs = vec![high; buckets];
+    for slot in &mut maxs[..half] {
+        *slot = low;
+    }
+    let envelope = Envelope {
+        levels: vec![Level {
+            bucket,
+            mins: maxs.iter().map(|v| -v).collect(),
+            maxs,
+        }],
+        frames,
+    };
+    insert_envelope(asset.to_owned(), envelope);
+}
+
 #[cfg(test)]
 pub(crate) fn test_install_envelope(asset: &str, amplitude: f32) {
     test_install_envelope_frames(asset, amplitude, 48_000);
@@ -971,7 +1141,10 @@ pub(crate) fn test_install_envelope_frames(asset: &str, amplitude: f32, frames: 
 
 #[cfg(test)]
 mod span_peak_tests {
-    use super::{Envelope, Level, REVISION, peaks, span_peak, store};
+    use super::{
+        Envelope, Level, REVISION, peaks, peaks_for_clip, peaks_for_span, span_peak, store,
+        test_install_two_band_envelope,
+    };
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
 
@@ -1027,6 +1200,34 @@ mod span_peak_tests {
 
         assert_eq!(span_peak(asset, 2560, 256), None, "区间越界为空");
         assert_eq!(span_peak("t2017877-missing", 0, 256), None, "未分析为空");
+        store().envelopes.remove(asset);
+        REVISION.fetch_add(1, Ordering::Release);
+    }
+    /// T-FIX-2020380：stretch / reverse 必须改变可见窗峰值（此前波形只看原始
+    /// 帧窗，改 stretch/pitch 后像素 0 变化）；恒等 / 纯 pitch 保持原窗。
+    #[test]
+    fn clip_peaks_reflect_stretch_and_reverse() {
+        let asset = "t20380-waveform-stretch";
+        test_install_two_band_envelope(asset, 0.2, 0.8, 16_384);
+        let identity = peaks_for_clip(asset, 16, 0, 10_000, 1.0, 0.0, false);
+        assert_eq!(
+            identity,
+            peaks_for_span(asset, 16, 0, 10_000),
+            "恒等变换必须与既有可见窗投影逐位一致"
+        );
+        let stretched = peaks_for_clip(asset, 16, 0, 10_000, 1.2, 0.0, false);
+        let doubled = peaks_for_clip(asset, 16, 0, 10_000, 2.0, 0.0, false);
+        let pitch_only = peaks_for_clip(asset, 16, 0, 10_000, 1.0, 1200.0, false);
+        let reversed = peaks_for_clip(asset, 16, 0, 10_000, 1.0, 0.0, true);
+        assert_eq!(identity.len(), 16);
+        assert_eq!(identity, pitch_only, "纯 pitch 不改变幅度包络时间轴");
+        assert_ne!(identity, stretched, "stretch 后可见窗源区间必须改变波形");
+        assert_ne!(stretched, doubled, "更强 stretch 必须改变投影源区间");
+        assert_ne!(identity, reversed, "reverse 必须镜像可见窗波形");
+        assert!(
+            reversed[0] > reversed[15],
+            "反转后应从源切片尾部（高幅段）开始：{reversed:?}"
+        );
         store().envelopes.remove(asset);
         REVISION.fetch_add(1, Ordering::Release);
     }

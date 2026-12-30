@@ -9707,7 +9707,7 @@ pub fn compile_with_param_echoes(
     ops: &[NoteOp],
 ) -> Result<(Vec<Op>, Vec<ParamEcho>), Fault> {
     let mut echoes = Vec::new();
-    let (compiled, _) = compile_inner(
+    let (compiled, _, _) = compile_inner(
         project,
         track_id,
         clip_id,
@@ -9726,7 +9726,7 @@ pub fn compile_with_param_echoes_and_deleted(
     ops: &[NoteOp],
     deleted_notes: &BTreeSet<(EntityId, EntityId)>,
 ) -> Result<(Vec<Op>, Vec<ParamEcho>), Fault> {
-    let (compiled, echoes, _) =
+    let (compiled, echoes, _, _) =
         compile_with_param_echoes_and_sim(project, track_id, clip_id, ops, |clip, note| {
             deleted_notes.contains(&(*clip, *note))
         })?;
@@ -9734,7 +9734,7 @@ pub fn compile_with_param_echoes_and_deleted(
 }
 
 /// 带参数回显与预模拟工程副本的编译结果（避免重复整库深拷贝与重放）。
-pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>);
+pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>, usize);
 
 /// 波纹移位后的段落写回 op（`insertTime` 与 `deleteRange` 共用）：
 /// 只改起止 tick，其余字段（名/色等）原样保留。
@@ -9759,7 +9759,7 @@ pub(crate) fn compile_with_param_echoes_and_sim(
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
 ) -> Result<CompiledWithSim, Fault> {
     let mut echoes = Vec::new();
-    let (compiled, simulated) = compile_inner(
+    let (compiled, simulated, no_op_count) = compile_inner(
         project,
         track_id,
         clip_id,
@@ -9767,7 +9767,7 @@ pub(crate) fn compile_with_param_echoes_and_sim(
         Some(&mut echoes),
         is_deleted_in_history,
     )?;
-    Ok((compiled, echoes, simulated))
+    Ok((compiled, echoes, simulated, no_op_count))
 }
 
 /// 把一批 [`NoteOp`] 编译成模型 `Op`（错误表见 [`compile_inner`]）。
@@ -9777,7 +9777,7 @@ pub fn compile(
     clip_id: &EntityId,
     ops: &[NoteOp],
 ) -> Result<Vec<Op>, Fault> {
-    let (compiled, _) = compile_inner(project, track_id, clip_id, ops, None, |_, _| false)?;
+    let (compiled, _, _) = compile_inner(project, track_id, clip_id, ops, None, |_, _| false)?;
     Ok(compiled)
 }
 
@@ -10330,12 +10330,92 @@ fn compile_set_param(
     ))
 }
 
+/// 同值写入判据（唯一口径）：写入值与当前值完全相同 ⇒ 不产生历史提交、
+/// 不推进 revision、不触发下游缓存失效（ISS-MY7ONQ4P-4E1EB5）。
+fn op_is_same_value(op: &Op) -> bool {
+    match op {
+        Op::SetTempo { old_bpm, new_bpm } => old_bpm == new_bpm,
+        Op::SetTimeSignature {
+            old_time_signature,
+            new_time_signature,
+        } => old_time_signature == new_time_signature,
+        Op::SetKeySignature {
+            old_key_signature,
+            new_key_signature,
+        } => old_key_signature == new_key_signature,
+        Op::SetTempoPoint {
+            old_bpm, new_bpm, ..
+        } => old_bpm == new_bpm,
+        Op::SetTimeSignaturePoint {
+            old_time_signature,
+            new_time_signature,
+            ..
+        } => old_time_signature == new_time_signature,
+        Op::SetClipAudioTransform {
+            old_stretch_ratio,
+            old_pitch_shift_cents,
+            new_stretch_ratio,
+            new_pitch_shift_cents,
+            ..
+        } => {
+            old_stretch_ratio == new_stretch_ratio && old_pitch_shift_cents == new_pitch_shift_cents
+        }
+        Op::SetClipAudioExtras {
+            old_reverse,
+            old_pan,
+            old_send_db,
+            new_reverse,
+            new_pan,
+            new_send_db,
+            ..
+        } => old_reverse == new_reverse && old_pan == new_pan && old_send_db == new_send_db,
+        _ => false,
+    }
+}
+
+/// 过滤 `Op::Batch` 里的同值子 op；单 op 同值直接返回 `None`。
+/// 返回值计数为“被整体跳过的编译项数”（一个 batch 至多计 1）。
+fn filter_same_value_ops(op: Op, no_op_count: &mut usize) -> Option<Op> {
+    if let Op::Batch { ops, description } = op {
+        let before = ops.len();
+        let mut kept: Vec<Op> = ops
+            .into_iter()
+            .filter(|child| !op_is_same_value(child))
+            .collect();
+        if kept.len() == before {
+            return Some(Op::Batch {
+                ops: kept,
+                description,
+            });
+        }
+        return match kept.len() {
+            0 => {
+                // 整批子 op 全同值 ⇒ 这一条用户操作完全 no-op；部分同值只是内部
+                // 分解出的子 op 无需写入，不计入 noOpCount（操作本身已生效）。
+                *no_op_count = no_op_count.saturating_add(1);
+                None
+            }
+            1 => kept.pop(),
+            _ => Some(Op::Batch {
+                ops: kept,
+                description,
+            }),
+        };
+    }
+    if op_is_same_value(&op) {
+        *no_op_count = no_op_count.saturating_add(1);
+        return None;
+    }
+    Some(op)
+}
+
 /// Per-batch compile bookkeeping: the op currently being compiled (for
 /// `opIndex` attribution) and collected `setParam` failures.
 #[derive(Default)]
 struct CompileTracking {
     current_op_index: usize,
     set_param_failures: Vec<(usize, Fault)>,
+    no_op_count: usize,
 }
 
 /// `compile` 的实现本体（错误表见此）。
@@ -10346,7 +10426,7 @@ fn compile_inner(
     ops: &[NoteOp],
     param_echoes: Option<&mut Vec<ParamEcho>>,
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
-) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
+) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
     // T-FIX-2020349: `setParam` failures are collected across the whole
     // batch instead of aborting at the first bad op, so one round trip
     // reports every bad op (atomically rejected either way).
@@ -10800,7 +10880,7 @@ fn compile_inner_tracked(
     mut param_echoes: Option<&mut Vec<ParamEcho>>,
     mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
     tracking: &mut CompileTracking,
-) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
+) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
     if ops
         .iter()
         .any(|op| matches!(op, NoteOp::DeleteRange { .. }))
@@ -10821,7 +10901,7 @@ fn compile_inner_tracked(
         {
             let compiled =
                 compile_delete_range(project, *start_tick, *end_tick, track_ids.as_deref())?;
-            return Ok((compiled, None));
+            return Ok((compiled, None, 0));
         }
     }
     let self_addressed_only = NoteOp::all_ops_address_their_own_track(ops);
@@ -10919,7 +10999,7 @@ fn compile_inner_tracked(
                 _ => unreachable!("已确认仅含音轨元数据形态"),
             }
         }
-        return Ok((compiled, None));
+        return Ok((compiled, None, 0));
     }
     let mut compiled = Vec::with_capacity(ops.len());
     let structural_fast = ops.iter().all(|op| {
@@ -12905,6 +12985,10 @@ fn compile_inner_tracked(
             // 已在循环顶部展开为一组原子 op 并 `continue`，不会落到单 op 编译。
             NoteOp::InsertTime { .. } => unreachable!("insertTime handled as a multi-op batch"),
         };
+        let Some(compiled_op) = filter_same_value_ops(compiled_op, &mut tracking.no_op_count)
+        else {
+            continue;
+        };
         // Cascade-remove orphan automation lanes referencing a removed device slot or
         // disconnected routing edge in the same atomic batch so re-inserting at slot 0 or
         // reconnecting the edge never silently resurrects stale automation.
@@ -13057,35 +13141,12 @@ fn compile_inner_tracked(
             }
             compiled.push(cascade);
         }
-        // 同值写入（setTempo/setTimeSignature/setTempoPoint/setTimeSignaturePoint）
-        // 不产生历史提交、不消耗撤销步（ISS-MXW29MR9-CB8852）。
-        let unchanged = matches!(
-            &compiled_op,
-            Op::SetTempo { old_bpm, new_bpm } if old_bpm == new_bpm
-        ) || matches!(
-            &compiled_op,
-            Op::SetTimeSignature { old_time_signature, new_time_signature }
-                if old_time_signature == new_time_signature
-        ) || matches!(
-            &compiled_op,
-            Op::SetKeySignature { old_key_signature, new_key_signature }
-                if old_key_signature == new_key_signature
-        ) || matches!(
-            &compiled_op,
-            Op::SetTempoPoint { old_bpm, new_bpm, .. } if old_bpm == new_bpm
-        ) || matches!(
-            &compiled_op,
-            Op::SetTimeSignaturePoint { old_time_signature, new_time_signature, .. }
-                if old_time_signature == new_time_signature
-        );
-        if !unchanged {
-            if compiled_op.apply(&mut project).is_err() {
-                sim_ok = false;
-            }
-            compiled.push(compiled_op);
+        if compiled_op.apply(&mut project).is_err() {
+            sim_ok = false;
         }
+        compiled.push(compiled_op);
     }
-    Ok((compiled, sim_ok.then_some(project)))
+    Ok((compiled, sim_ok.then_some(project), tracking.no_op_count))
 }
 
 /// 文档里**恰好一个**落在 `tick` 上的点，返回它的身份（[`PointAddress::Tick`] 的解析）。

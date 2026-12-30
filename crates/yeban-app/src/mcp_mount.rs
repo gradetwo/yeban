@@ -383,6 +383,12 @@ impl ProjectAuthorityHandle {
         self.server.host_domain(Domain::apply_revision)
     }
 
+    /// 权威**资产池代数**：只在 CAS/资产池内容变化时递增（工程编辑不推进）。
+    #[must_use]
+    pub fn asset_generation(&self) -> u64 {
+        self.server.host_domain(Domain::asset_generation)
+    }
+
     /// 权威的**撤销显示态**（`CommitGraph` + `UndoCursor` 的模型读数）。
     #[must_use]
     pub fn undo_display(&self) -> UndoDisplay {
