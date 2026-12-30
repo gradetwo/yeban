@@ -100,6 +100,11 @@ pub struct MidiImportOptions {
     pub clip_id: Option<EntityId>,
     /// 是否拆分（默认 true）。多 MTrk 文件按文件轨拆；单 MTrk 且音符跨多个
     pub split_tracks: bool,
+    /// 是否把源文件首轨 `FF 03` 采纳为目标轨名（默认 false）。
+    /// 只有目标轨是本次导入**新建**的占位轨时才应为 true；既有轨
+    /// （尤其显式 `track_id` 指定的用户轨）不得被静默改名
+    /// （ISS-MY9ZE9RF-018D65），未采纳的名字计入 losses 并说明原因。
+    pub adopt_track_name: bool,
 }
 
 impl Default for MidiImportOptions {
@@ -108,6 +113,7 @@ impl Default for MidiImportOptions {
             track_id: None,
             clip_id: None,
             split_tracks: true,
+            adopt_track_name: false,
         }
     }
 }
@@ -1145,7 +1151,44 @@ fn track_name_adoption_op(
     source_track: usize,
     landed_elsewhere: &[(usize, String)],
     title_name: Option<&str>,
+    adopt: bool,
 ) -> ScalarAdoption {
+    if !adopt {
+        // ISS-MY9ZE9RF-018D65: an existing destination track keeps its
+        // name. Events that landed on split-created tracks or as the
+        // project title are stored, not lost (T-FIX-2020594 accounting).
+        let is_landed = |event: &ParsedTrackName| {
+            event.text.as_deref().is_some_and(|text| {
+                !text.is_empty()
+                    && (landed_elsewhere
+                        .iter()
+                        .any(|(track, name)| *track == event.track && name == text)
+                        || (event.track == 0 && title_name == Some(text)))
+            })
+        };
+        let dropped = parsed
+            .track_names
+            .iter()
+            .filter(|event| !is_landed(event))
+            .count();
+        let candidate = parsed
+            .track_names
+            .iter()
+            .filter(|event| event.track == source_track && !is_landed(event))
+            .filter_map(|event| event.text.as_deref())
+            .find(|text| !text.is_empty());
+        return ScalarAdoption {
+            op: None,
+            ops: Vec::new(),
+            dropped,
+            reason: candidate.map(|name| {
+                format!(
+                    "track-name-not-adopted: source track name `{name}` was not written to the \
+                     existing destination track (import never renames an existing track)"
+                )
+            }),
+        };
+    }
     adopt_track_name_for_track(
         parsed,
         project,
@@ -2537,8 +2580,9 @@ pub fn plan_midi_import(
         first_track,
         &split_track_names_landed,
         adopted_title_name,
+        options.adopt_track_name,
     );
-    if split_by_channel {
+    if split_by_channel && options.adopt_track_name {
         let channel = first_partition
             .channel
             .expect("按通道拆分时首分区必有通道号");
@@ -2714,6 +2758,20 @@ pub fn destination(
             })?,
     };
     Ok((track_id, clip_id))
+}
+
+/// 默认落点片段里已有的音符数（落点不存在 / 非 MIDI 片段为 `None`）。
+/// 调用方用它拒绝把导入静默混入既有非空 clip（ISS-MY9ZE8AY-0A20F0）。
+#[must_use]
+pub fn destination_existing_notes(
+    project: &YebanProjectV1,
+    options: &MidiImportOptions,
+) -> Option<usize> {
+    let (_, clip_id) = destination(project, options).ok()?;
+    match project.clip_pool.get(&clip_id).map(|entry| &entry.content) {
+        Some(yeban_model::ClipContent::Midi { notes }) => Some(notes.len()),
+        _ => None,
+    }
 }
 
 /// 片段池里的这一条是不是 MIDI 内容（音频 / 未知类型一律不是）。
@@ -4025,8 +4083,16 @@ pub mod tests {
         parsed.markers = vec![marker(0, Some("Intro")), marker(960, None)];
         parsed.end_tick = 1440;
 
-        let plan =
-            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("必须有目标");
+        // adopt_track_name: 本用例核的是采纳路径的 losses 配对（新建轨语义）。
+        let plan = plan_midi_import(
+            &project,
+            &parsed,
+            &MidiImportOptions {
+                adopt_track_name: true,
+                ..Default::default()
+            },
+        )
+        .expect("必须有目标");
         let losses = &plan.losses;
         assert_eq!(losses.format, MidiFormat::Parallel);
         assert_eq!(losses.file_tracks, 3);
@@ -4729,10 +4795,14 @@ pub mod tests {
         let mut ch0_b = note(64, 80, 480, 960);
         ch0_b.channel = 0;
         let project = yeban_model::samples::filled_project();
+        // adopt_track_name: 首通道改名是新建轨语义，显式 opt-in。
         let plan = plan_midi_import(
             &project,
             &parsed(960, vec![ch0_a, ch1, ch0_b]),
-            &MidiImportOptions::default(),
+            &MidiImportOptions {
+                adopt_track_name: true,
+                ..Default::default()
+            },
         )
         .expect("单 MTrk 多通道必须能导入");
 
@@ -6030,6 +6100,7 @@ pub mod metadata_adoption_tests {
         let options = MidiImportOptions {
             track_id: Some(track_id),
             clip_id: None,
+            adopt_track_name: true,
             ..Default::default()
         };
 
@@ -6115,6 +6186,50 @@ pub mod metadata_adoption_tests {
                 && reason.contains("other tracks"),
             "原因必须分别点名空名、非 UTF-8 与其它轨: {reason}"
         );
+    }
+
+    /// ISS-MY9ZE9RF-018D65: without `adopt_track_name` (the default), an
+    /// existing destination track keeps its name; the source FF 03 is a
+    /// loud loss, not a silent rename.
+    #[test]
+    fn existing_track_is_not_renamed_by_default() {
+        let mut project = yeban_model::samples::filled_project();
+        let track_id = *project
+            .tracks
+            .keys()
+            .find(|id| **id != project.master_bus_track_id)
+            .expect("有一条非 master 音轨");
+        project.tracks.get_mut(&track_id).expect("目标音轨").name = "主音".to_owned();
+        let options = MidiImportOptions {
+            track_id: Some(track_id),
+            clip_id: None,
+            ..Default::default()
+        };
+        let mut parsed = two_notes(960);
+        parsed = recording(parsed, MidiAuxEventKind::TrackName, 1);
+        parsed.track_names = vec![track_name(0, 0, Some("F0"))];
+        let plan = plan_midi_import(&project, &parsed, &options).expect("有目标");
+        assert!(
+            !plan
+                .ops
+                .iter()
+                .any(|op| matches!(op, Op::SetTrackName { .. })),
+            "既有轨不得被静默改名: {:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::TrackName],
+            MidiLossCount {
+                read: 1,
+                dropped: 1
+            }
+        );
+        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TrackName];
+        assert!(
+            reason.contains("F0") && reason.contains("not-adopted"),
+            "{reason}"
+        );
+        assert!(plan.losses.is_consistent());
     }
 
     #[test]
@@ -7191,8 +7306,16 @@ pub mod metadata_adoption_tests {
         ];
         let parsed = recording(parsed, MidiAuxEventKind::TrackName, 3);
         let project = content_free_project();
-        let plan =
-            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
+        // adopt_track_name: 首轨名进目标轨是新建轨语义，显式 opt-in。
+        let plan = plan_midi_import(
+            &project,
+            &parsed,
+            &MidiImportOptions {
+                adopt_track_name: true,
+                ..Default::default()
+            },
+        )
+        .expect("计划");
         let new_names: Vec<&str> = plan
             .ops
             .iter()

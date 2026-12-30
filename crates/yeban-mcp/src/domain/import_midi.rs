@@ -188,6 +188,36 @@ where
                 "trackId": track_id.to_canonical_string(),
             ));
         }
+        // ISS-MY9ZE7EV-865F64: an explicit target track that already carries
+        // notes must not silently stack a second overlapping placement/clip
+        // at tick 0 (repeat import). Reject loudly; the caller can pick an
+        // empty track/clip or omit trackId to get a fresh track.
+        if clip_id_opt.is_none() {
+            let existing_notes: usize = track
+                .clips
+                .values()
+                .filter_map(|placement| project.clip_pool.get(&placement.clip_id))
+                .map(|entry| match &entry.content {
+                    ClipContent::Midi { notes } => notes.len(),
+                    ClipContent::Audio { .. } => 0,
+                })
+                .sum();
+            if existing_notes > 0 {
+                return Err(Fault::conflict(
+                    format!(
+                        "destination track '{track_id}' already contains {existing_notes} notes; \
+                         importing onto it would silently stack an overlapping placement at tick 0"
+                    ),
+                    json!({
+                        "reason": "destinationTrackNotEmpty",
+                        "field": "trackId",
+                        "trackId": track_id.to_canonical_string(),
+                        "existingNotes": existing_notes,
+                        "next": "import into an empty track, specify an empty clipId, or omit trackId to create a fresh track",
+                    }),
+                ));
+            }
+        }
     }
 
     let resolved_track = match track_id_opt {
@@ -222,6 +252,9 @@ where
     let mut auto_placement: Option<(EntityId, EntityId, EntityId)> = None;
     let mut auto_clip_id: Option<EntityId> = None;
     let mut auto_track: Option<EntityId> = None;
+    // Only a track created by this import may adopt the source FF 03 name;
+    // an existing track keeps its name (ISS-MY9ZE9RF-018D65).
+    let mut created_track = false;
     if clip_id_opt.is_none() {
         let target_track = if let Some(track) = resolved_track
             && project
@@ -237,6 +270,7 @@ where
                     track_id: track_id_opt,
                     clip_id: None,
                     split_tracks,
+                    adopt_track_name: false,
                 },
             )
             .ok()
@@ -317,6 +351,7 @@ where
             });
             auto_ops.push(Op::ConnectRouting { edge });
             patched = Some(project_clone);
+            created_track = true;
             Some(new_track_id)
         } else {
             None
@@ -371,6 +406,7 @@ where
             track_id: track_id_opt.or(auto_track),
             clip_id: clip_id_opt.or(auto_clip_id),
             split_tracks,
+            adopt_track_name: false,
         },
     )
     .map_err(|err| map_import_error_for(cfg.format_label, err))?;
@@ -474,6 +510,7 @@ where
             track_id: Some(track_id),
             clip_id: Some(clip_id),
             split_tracks,
+            adopt_track_name: created_track,
         },
     )
     .map_err(|err| map_import_error_for(cfg.format_label, err))?;

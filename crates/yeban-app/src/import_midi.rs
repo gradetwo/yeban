@@ -105,12 +105,36 @@ pub fn import_midi_parsed(
 ) -> Result<MidiImportReport, MidiImportError> {
     let plan = port
         .with_project(|project| -> Result<_, MidiImportError> {
-            match plan_midi_import(project, parsed, options) {
+            // ISS-MY9ZE8AY-0A20F0 / ISS-MY9ZE7EV-865F64: never silently merge
+            // into (or stack onto) an existing non-empty destination clip.
+            // No explicit track -> fall through to the auto-destination path
+            // (empty track or a fresh track, like MCP); explicit track ->
+            // refuse loudly.
+            let dest_existing = if options.clip_id.is_none() {
+                destination_existing_notes(project, options).unwrap_or(0)
+            } else {
+                0
+            };
+            let initial = if dest_existing > 0 && options.track_id.is_some() {
+                Err(MidiImportError::Refused(format!(
+                    "destination track already contains {dest_existing} notes; \
+                     importing onto it would silently merge/stack at tick 0 \
+                     (pick an empty track or import without a target track)"
+                )))
+            } else if dest_existing > 0 {
+                Err(MidiImportError::NoDestination(format!(
+                    "default destination clip already contains {dest_existing} notes"
+                )))
+            } else {
+                plan_midi_import(project, parsed, options)
+            };
+            match initial {
                 Ok(plan) => Ok(plan),
                 Err(MidiImportError::NoDestination(no_destination))
                     if options.clip_id.is_none() =>
                 {
                     let existing_track = auto_track_for_empty_destination(project, options);
+                    let adopt_track_name = existing_track.is_none();
                     let (auto_track, mut created_ops) = match existing_track {
                         Some(track) => (track, Vec::new()),
                         None if options.track_id.is_none() => {
@@ -193,7 +217,7 @@ pub fn import_midi_parsed(
                         .entry(auto_track)
                         .or_insert_with(|| yeban_model::TrackV3 {
                             id: auto_track,
-                            name: "MIDI 1".to_owned(),
+                            name: format!("MIDI {}", project.tracks.len()),
                             kind: yeban_model::TrackKind::Midi,
                             solo_safe: true,
                             ..yeban_model::TrackV3::default()
@@ -214,6 +238,7 @@ pub fn import_midi_parsed(
                         track_id: Some(auto_track),
                         clip_id: Some(clip_id),
                         split_tracks: options.split_tracks,
+                        adopt_track_name,
                     };
                     let mut auto_plan = plan_midi_import(&patched, parsed, &auto_options)?;
                     auto_plan.ops.splice(0..0, auto_ops);
@@ -252,13 +277,19 @@ fn auto_track_for_empty_destination(
         return project
             .tracks
             .get(&track_id)
-            .filter(|track| track.clips.is_empty())
+            .filter(|track| {
+                track.clips.is_empty()
+                    && track.kind == yeban_model::TrackKind::Midi
+                    && track_id != project.master_bus_track_id
+            })
             .map(|_| track_id);
     }
     project
         .tracks
         .iter()
-        .filter(|(id, _)| **id != project.master_bus_track_id)
+        .filter(|(id, track)| {
+            **id != project.master_bus_track_id && track.kind == yeban_model::TrackKind::Midi
+        })
         .find(|(_, track)| track.clips.is_empty())
         .map(|(id, _)| *id)
 }
@@ -274,4 +305,82 @@ pub fn import_midi_file(
     let mut report = import_midi_parsed(port, &parsed, options, now_ms)?;
     report.path = Some(path.to_path_buf());
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::undo::UndoSession;
+
+    /// ISS-MY9ZE8AY-0A20F0: GUI import into a project whose default
+    /// destination clip already has notes must create a fresh track/clip,
+    /// leaving the existing clip and track name untouched.
+    #[test]
+    fn gui_import_does_not_merge_into_existing_nonempty_clip() {
+        let project = yeban_model::samples::filled_project();
+        let (dest_track, dest_clip) =
+            destination(&project, &MidiImportOptions::default()).expect("destination");
+        let dest_name = project.tracks[&dest_track].name.clone();
+        let dest_notes_before = match &project.clip_pool[&dest_clip].content {
+            yeban_model::ClipContent::Midi { notes } => notes.len(),
+            _ => panic!("midi clip"),
+        };
+        assert!(
+            dest_notes_before > 0,
+            "fixture destination must be non-empty"
+        );
+        let track_count_before = project.tracks.len();
+
+        // Format-0 SMF with FF 03 "Piano" and one note.
+        let mut track: Vec<u8> = Vec::new();
+        track.extend_from_slice(&[0x00, 0xFF, 0x03, 0x05]);
+        track.extend_from_slice(b"Piano");
+        track.extend_from_slice(&[0x00, 0x90, 0x3C, 0x64]);
+        track.extend_from_slice(&[0x83, 0x60, 0x80, 0x3C, 0x00]);
+        track.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]);
+        let mut smf = Vec::new();
+        smf.extend_from_slice(b"MThd");
+        smf.extend_from_slice(&6u32.to_be_bytes());
+        smf.extend_from_slice(&0u16.to_be_bytes());
+        smf.extend_from_slice(&1u16.to_be_bytes());
+        smf.extend_from_slice(&480u16.to_be_bytes());
+        smf.extend_from_slice(b"MTrk");
+        smf.extend_from_slice(&(track.len() as u32).to_be_bytes());
+        smf.extend_from_slice(&track);
+
+        let port = UndoPort::new(
+            UndoSession::open("t2020523 fixture", "test", project, 1).expect("session"),
+        );
+        let report = import_midi_bytes(&port, &smf, &MidiImportOptions::default(), 2)
+            .expect("import succeeds on a fresh track");
+        assert_ne!(
+            report.track_id, dest_track,
+            "must not reuse the populated track"
+        );
+        assert_ne!(
+            report.clip_id, dest_clip,
+            "must not merge into the existing clip"
+        );
+
+        port.with_project(|after| {
+            assert_eq!(after.tracks.len(), track_count_before + 1);
+            assert_eq!(
+                after.tracks[&dest_track].name, dest_name,
+                "existing track renamed"
+            );
+            let dest_notes_after = match &after.clip_pool[&dest_clip].content {
+                yeban_model::ClipContent::Midi { notes } => notes.len(),
+                _ => panic!("midi clip"),
+            };
+            assert_eq!(
+                dest_notes_after, dest_notes_before,
+                "existing clip was merged into"
+            );
+            assert_eq!(
+                after.tracks[&report.track_id].name, "Piano",
+                "fresh track adopts the source name"
+            );
+        })
+        .expect("project");
+    }
 }

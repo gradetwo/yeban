@@ -4,7 +4,7 @@ use std::path::Path;
 
 use yeban_midi::import::{
     MODEL_PPQ, MidiImportError, MidiImportLosses, MidiImportOptions, MidiImportPlan,
-    MidiLyricCounts, plan_midi_import,
+    MidiLyricCounts, destination_existing_notes, plan_midi_import,
 };
 use yeban_midi::midi::ParsedMidi;
 use yeban_midi::musicxml::{MusicXmlImportReport as MusicXmlSkips, MusicXmlScore};
@@ -212,15 +212,35 @@ pub fn import_musicxml_score_with_options_and_skips(
         return Err(MidiImportError::Empty("MusicXML 乐谱里没有音符".to_owned()).into());
     }
     let plan = port
-        .with_project(
-            |project| match plan_midi_import(project, &parsed, options) {
+        .with_project(|project| {
+            // Same non-empty-destination guard as MIDI import
+            // (ISS-MY9ZE8AY-0A20F0): never silently merge into an existing
+            // non-empty clip; explicit track refuses, otherwise auto-create.
+            let dest_existing = if options.clip_id.is_none() {
+                destination_existing_notes(project, options).unwrap_or(0)
+            } else {
+                0
+            };
+            let initial = if dest_existing > 0 && options.track_id.is_some() {
+                Err(MidiImportError::Refused(format!(
+                    "destination track already contains {dest_existing} notes; \
+                     importing onto it would silently merge/stack at tick 0"
+                )))
+            } else if dest_existing > 0 {
+                Err(MidiImportError::NoDestination(format!(
+                    "default destination clip already contains {dest_existing} notes"
+                )))
+            } else {
+                plan_midi_import(project, &parsed, options)
+            };
+            match initial {
                 Ok(plan) => Ok(plan),
                 Err(MidiImportError::NoDestination(no_destination)) => {
                     plan_with_auto_destination(project, &parsed, options, no_destination)
                 }
                 Err(error) => Err(error),
-            },
-        )
+            }
+        })
         .ok_or_else(|| MidiImportError::Refused("撤销端口此刻没有活跃工程".to_owned()))??;
     let commit = port
         .commit_ops_with_origin(now_ms, OpOrigin::Import, "import musicxml", plan.ops)
@@ -273,6 +293,7 @@ fn plan_with_auto_destination(
     no_destination: String,
 ) -> Result<MidiImportPlan, MidiImportError> {
     let existing_track = auto_track_for_empty_destination(project, options);
+    let adopt_track_name = existing_track.is_none();
     let (auto_track, mut created_ops) = match existing_track {
         Some(track) => (track, Vec::new()),
         None if options.track_id.is_none() => {
@@ -350,7 +371,7 @@ fn plan_with_auto_destination(
     patched.clip_pool.insert(clip_id, entry.clone());
     patched.tracks.entry(auto_track).or_insert_with(|| TrackV3 {
         id: auto_track,
-        name: "MIDI 1".to_owned(),
+        name: format!("MIDI {}", project.tracks.len()),
         kind: TrackKind::Midi,
         solo_safe: true,
         ..TrackV3::default()
@@ -370,6 +391,7 @@ fn plan_with_auto_destination(
         track_id: Some(auto_track),
         clip_id: Some(clip_id),
         split_tracks: options.split_tracks,
+        adopt_track_name,
     };
     let mut auto_plan = plan_midi_import(&patched, parsed, &auto_options)?;
     auto_plan.ops.splice(0..0, created_ops);
@@ -385,13 +407,19 @@ fn auto_track_for_empty_destination(
         return project
             .tracks
             .get(&track_id)
-            .filter(|track| track.clips.is_empty())
+            .filter(|track| {
+                track.clips.is_empty()
+                    && track.kind == yeban_model::TrackKind::Midi
+                    && track_id != project.master_bus_track_id
+            })
             .map(|_| track_id);
     }
     project
         .tracks
         .iter()
-        .filter(|(id, _)| **id != project.master_bus_track_id)
+        .filter(|(id, track)| {
+            **id != project.master_bus_track_id && track.kind == yeban_model::TrackKind::Midi
+        })
         .find(|(_, track)| track.clips.is_empty())
         .map(|(id, _)| *id)
 }
