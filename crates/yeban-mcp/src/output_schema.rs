@@ -1814,7 +1814,7 @@ fn open_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_open_project 成功响应的 data",
-            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：引用了不在工程索引里的音频资产，逐条给 `asset` 与 `message`。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 原样带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等），`code=projectLoadNote`。`project` 是稀疏工程摘要。",
+            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：引用了不在工程索引里的音频资产，逐条给 `asset` 与 `message`。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 原样带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等），`code=projectLoadNote`。`project` 是稀疏工程摘要。`dirty` 与 `pendingProposals{count,proposalIds,persisted,note}` 恒披露当前未保存状态与未合并提案（新打开为落盘真值，alreadyOpen 为会话当前真值），与 query/save 同口径。",
         ),
         &[
             "opened",
@@ -1835,6 +1835,8 @@ fn open_project() -> Value {
             "missingAudioAssetCount",
             "projectDigest",
             "project",
+            "dirty",
+            "pendingProposals",
         ],
         json!({
             "opened": {"type": "boolean", "const": true},
@@ -1880,6 +1882,8 @@ fn open_project() -> Value {
             },
             "projectDigest": {"type": "string"},
             "project": {"type": ["object", "null"]},
+            "dirty": {"type": "boolean"},
+            "pendingProposals": {"type": "object"},
             "seed": {"type": ["object", "null"]},
             "sample": {"type": "string"},
             "ephemeralSampleCopy": {"type": "boolean"},
@@ -1952,7 +1956,7 @@ fn close_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_close_project 成功响应的 data",
-            "关闭成功即 `closed:true`。`releasedLock` 表示本次确实释放了独占写锁（只读工程为 `false`）；`releasedLockFile` 给出锁文件路径或 `null`。sample-only 临时副本分支额外给 `ephemeralSampleCopy` / `tempCopyRemoved` / `tempCopyCleanupError`。`saveFirst:false` 关闭脏工程会带 `discardedUnsavedEdits:true` 与 `warning`，⛔ 不静默丢弃。",
+            "关闭成功即 `closed:true`。`releasedLock` 表示本次确实释放了独占写锁（只读工程为 `false`）；`releasedLockFile` 给出锁文件路径或 `null`。sample-only 临时副本分支额外给 `ephemeralSampleCopy` / `tempCopyRemoved` / `tempCopyCleanupError`。`dirty` 是关闭前的未保存状态，`pendingProposals{count,proposalIds,persisted,note}` 是关闭前的未合并提案真值。`saveFirst:false` 恒带 `discardedPendingCount` / `discardedProposalIds` / `preservedPendingCount`（已落盘、重开恢复）/ `restoredPendingCount`（保存后合并/拒绝、重开会重新出现）；关闭脏工程另带 `discardedUnsavedEdits:true` 与按实际丢弃内容措辞的 `warning`，⛔ 不静默丢弃。",
         ),
         &[
             "closed",
@@ -1963,6 +1967,8 @@ fn close_project() -> Value {
             "releasedLockFile",
             "commitCount",
             "historyReleased",
+            "dirty",
+            "pendingProposals",
         ],
         json!({
             "closed": {"type": "boolean", "const": true},
@@ -1977,7 +1983,14 @@ fn close_project() -> Value {
             "tempCopyRemoved": {"type": "boolean"},
             "tempCopyCleanupError": {"type": "string"},
             "discardedUnsavedEdits": {"type": "boolean"},
-            "warning": {"type": "string"}
+            "warning": {"type": "string"},
+            "dirty": {"type": "boolean"},
+            "pendingProposals": {"type": "object"},
+            "discardedPendingCount": {"type": "integer"},
+            "discardedProposalIds": {"type": "array", "items": {"type": "string"}},
+            "discardedProposalIdsTruncated": {"type": "boolean"},
+            "preservedPendingCount": {"type": "integer"},
+            "restoredPendingCount": {"type": "integer"}
         }),
     ))
 }

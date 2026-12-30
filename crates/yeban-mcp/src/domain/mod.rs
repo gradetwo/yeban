@@ -112,6 +112,10 @@ struct Active {
     saved_digest: String,
     /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
     saved_proposals_digest: String,
+    /// 最近一次落盘（或打开）时提案段里的未合并提案 id 集（T-78）：
+    /// `saveFirst:false` 关闭时据此逐条区分丢弃 / 保留 / 重开恢复，
+    /// 段摘要只能判整段变没变，给不出条数。
+    saved_open_proposal_ids: std::collections::BTreeSet<EntityId>,
     /// 会话 CAS 资产池（`assets/{sha256}` 的**字节**，`BTreeMap` 保证键序确定）。
     /// Arc COW：异步渲染启动只增引用计数做快照，不复制整池字节；后续资产改动才克隆。
     assets: Arc<BTreeMap<AssetHash, Vec<u8>>>,
@@ -769,6 +773,30 @@ impl Domain {
         open
     }
 
+    /// 当前未合并提案的 id 集（确定性键序）。
+    #[must_use]
+    pub fn open_proposal_id_set(&self) -> std::collections::BTreeSet<EntityId> {
+        self.open_proposals()
+            .into_iter()
+            .map(|proposal| proposal.id)
+            .collect()
+    }
+
+    /// 当前未合并提案条数（生命周期回执披露用，不构造整段披露值）。
+    #[must_use]
+    pub fn open_proposal_count(&self) -> usize {
+        self.open_proposals().len()
+    }
+
+    /// 工程**文档**本身是否有未保存改动（不含提案段；[`Self::is_dirty`]
+    /// 是两者合并口径，关闭丢弃警告须分开说清丢的是哪一半）。
+    #[must_use]
+    pub fn unsaved_document_edits(&self) -> bool {
+        let active = some_or_return!(self.active.as_ref(), false);
+        self.project_digest()
+            .is_none_or(|digest| digest != active.saved_digest)
+    }
+
     /// 当前未合并提案集的**容器提案段**字节（T-FIX-43；序列化口径的唯一
     pub fn proposals_segment(&self) -> Result<Option<Vec<u8>>, serde_json::Error> {
         proposal::proposals_segment(&self.proposals)
@@ -972,6 +1000,7 @@ impl Domain {
             cached_digest: std::cell::RefCell::new(Some(seed.digest.clone())),
             saved_digest: seed.digest,
             saved_proposals_digest: self.proposals_segment_digest(),
+            saved_open_proposal_ids: self.open_proposal_id_set(),
             verified_asset_hashes: seed.assets.keys().cloned().collect(),
             last_saved_bytes,
             disk_fingerprint: saved_fingerprint,
@@ -2138,13 +2167,29 @@ impl Plan {
                     "willDiscardUnsavedEdits".to_owned(),
                     Value::from(*discarded_dirty),
                 );
+                preview.insert(
+                    "pendingCount".to_owned(),
+                    Value::from(domain.open_proposal_count()),
+                );
+                if !save_first {
+                    let facts = close_discard_facts(domain);
+                    preview.insert(
+                        "discardedPendingCount".to_owned(),
+                        Value::from(facts.discarded_ids.len()),
+                    );
+                    preview.insert(
+                        "preservedPendingCount".to_owned(),
+                        Value::from(facts.preserved_count),
+                    );
+                    preview.insert(
+                        "restoredPendingCount".to_owned(),
+                        Value::from(facts.restored_count),
+                    );
+                }
                 if *discarded_dirty {
                     preview.insert(
                         "warning".to_owned(),
-                        Value::from(
-                            "saveFirst:false 将丢弃未保存编辑（工程文档与/或未合并提案）；\
-                             如需保留请先以 saveFirst:true 关闭，或先调用 yeban_save_project。",
-                        ),
+                        Value::from(discard_warning_text(domain, true)),
                     );
                 }
             }
@@ -3384,6 +3429,29 @@ fn plan_sample(
     })))
 }
 
+/// 已有另一个活跃工程时的冲突错误（T-78）：披露活跃工程的 dirty 与
+/// 未合并提案条数，`nextStep` 显式写 `saveFirst:true` 并说明照做会落盘、
+/// 想丢弃须改传 `saveFirst:false`——⛔ 不让照 nextStep 字面执行变成静默保存。
+fn another_project_active_fault(domain: &Domain, retry_hint: &str) -> Fault {
+    fault_json!(conflict, format!(
+        "已有另一个活跃工程 `{}`, 请先关闭它",
+        domain
+            .active_path()
+            .map_or_else(String::new, |open| open.display().to_string())
+    ), "reason": "anotherProjectActive",
+        "activePath": domain.active_path().map(|open| open.display().to_string()),
+        "activeDirty": domain.is_dirty(),
+        "activePendingCount": domain.open_proposal_count(),
+        "hint": format!("先调用 yeban_close_project 关闭当前活跃工程，{retry_hint}"),
+        "nextStep": {
+            "tool": "yeban_close_project",
+            "arguments": {"saveFirst": true},
+            "action": "先关闭当前活跃工程：saveFirst:true 会把未保存编辑与未合并提案全部落盘；\
+                       若想丢弃未保存改动，改传 saveFirst:false（回执会逐条披露丢弃/保留的提案）。\
+                       关闭后再重试 yeban_open_project"
+        })
+}
+
 /// `yeban_open_project`。
 fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let path_arg = arg_optional_string(call, "path")?.map(PathBuf::from);
@@ -3457,19 +3525,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .active_path()
         .is_some_and(|open| !store::paths_refer_to_same_target(open, &path));
     if conflict_open {
-        return Err(fault_json!(conflict, format!(
-            "已有另一个活跃工程 `{}`, 请先关闭它",
-            domain
-                .active_path()
-                .map_or_else(String::new, |open| open.display().to_string())
-        ), "reason": "anotherProjectActive",
-            "activePath": domain.active_path().map(|open| open.display().to_string()),
-            "hint": "先调用 yeban_close_project 关闭当前活跃工程，再打开目标工程",
-            "nextStep": {
-                "tool": "yeban_close_project",
-                "arguments": {},
-                "action": "先关闭当前活跃工程；关闭后再用同一 path 重试 yeban_open_project"
-            }));
+        return Err(another_project_active_fault(domain, "再打开目标工程"));
     }
     if already_open && read_only != domain.is_read_only() {
         return Err(store::locked_fault(&path));
@@ -3528,19 +3584,7 @@ fn plan_create(
         .active_path()
         .is_some_and(|open| !store::paths_refer_to_same_target(open, &path))
     {
-        return Err(fault_json!(conflict, format!(
-            "已有另一个活跃工程 `{}`, 请先关闭它",
-            domain
-                .active_path()
-                .map_or_else(String::new, |open| open.display().to_string())
-        ), "reason": "anotherProjectActive",
-            "activePath": domain.active_path().map(|open| open.display().to_string()),
-            "hint": "先调用 yeban_close_project 关闭当前活跃工程，再新建/打开目标工程",
-            "nextStep": {
-                "tool": "yeban_close_project",
-                "arguments": {},
-                "action": "先关闭当前活跃工程，再重试 yeban_open_project"
-            }));
+        return Err(another_project_active_fault(domain, "再新建/打开目标工程"));
     }
     let seed = call.arguments.get("seed");
     if let Some(seed) = seed
@@ -10261,6 +10305,7 @@ pub fn host_save_project(
         None
     };
     let durability = store::write_project_atomic_with_durability(target, &bytes)?;
+    let saved_open_proposal_ids = domain.open_proposal_id_set();
     if let Some(active) = domain.active.as_mut()
         && (save_as || session_path.as_path() == target)
     {
@@ -10274,6 +10319,7 @@ pub fn host_save_project(
         }
         active.saved_digest.clone_from(&digest);
         active.saved_proposals_digest.clone_from(&proposals_digest);
+        active.saved_open_proposal_ids = saved_open_proposal_ids;
         active.project.embedded_samples = embedded.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());
@@ -11382,6 +11428,72 @@ fn proposals_persisted(domain: &Domain) -> bool {
         .is_some_and(|active| domain.proposals_segment_digest() == active.saved_proposals_digest)
 }
 
+/// `saveFirst:false` 关闭时未合并提案的去向真值（T-78）：重开工程恢复的是
+/// 磁盘上的提案段，所以当前集减已落盘集 = 丢弃，交集 = 保留，
+/// 已落盘集减当前集（保存后被合并/拒绝的）= 重开后恢复出现。
+struct CloseDiscardFacts {
+    discarded_ids: Vec<EntityId>,
+    preserved_count: usize,
+    restored_count: usize,
+}
+
+fn close_discard_facts(domain: &Domain) -> CloseDiscardFacts {
+    let current = domain.open_proposal_id_set();
+    let saved = domain
+        .active
+        .as_ref()
+        .map_or_else(std::collections::BTreeSet::new, |active| {
+            active.saved_open_proposal_ids.clone()
+        });
+    CloseDiscardFacts {
+        discarded_ids: current.difference(&saved).copied().collect(),
+        preserved_count: current.intersection(&saved).count(),
+        restored_count: saved.difference(&current).count(),
+    }
+}
+
+/// `saveFirst:false` 关闭脏工程的警告文案：按实际丢弃的是文档、提案还是
+/// 两者分别措辞（⛔ 不再用「工程文档与/或未合并提案」把保留与丢失写成同一句），
+/// 并点明已落盘提案保留条数。`preview` 为 dryRun 预览语气（将丢弃）。
+fn discard_warning_text(domain: &Domain, preview: bool) -> String {
+    let facts = close_discard_facts(domain);
+    let verb = if preview { "将丢弃" } else { "丢弃了" };
+    let mut parts: Vec<String> = Vec::new();
+    if domain.unsaved_document_edits() {
+        parts.push(format!("{verb}未保存的工程文档编辑"));
+    }
+    if !facts.discarded_ids.is_empty() {
+        parts.push(format!(
+            "{verb} {} 条未保存的未合并提案（见 discardedProposalIds）",
+            facts.discarded_ids.len()
+        ));
+    }
+    // parts 为空 = is_dirty 只剩提案段摘要差异（如保存后合并/拒绝使段变化）：
+    // 没有条目被丢弃，但重开会回到磁盘段，必须说清（restored 句在下）。
+    let mut text = if parts.is_empty() {
+        "saveFirst:false 未丢弃未保存的工程文档编辑，也未丢弃未保存的未合并提案。".to_owned()
+    } else {
+        format!(
+            "saveFirst:false {}；这些改动无法从本次会话恢复。",
+            parts.join("，")
+        )
+    };
+    if facts.preserved_count > 0 {
+        text.push_str(&format!(
+            "{} 条已落盘的未合并提案保留，重开工程后恢复。",
+            facts.preserved_count
+        ));
+    }
+    if facts.restored_count > 0 {
+        text.push_str(&format!(
+            "{} 条保存后已合并/拒绝的提案未落盘该状态，重开工程后会重新出现为未合并。",
+            facts.restored_count
+        ));
+    }
+    text.push_str("如需保留请改用 saveFirst:true 或先调用 yeban_save_project。");
+    text
+}
+
 /// 未合并提案披露的语境：`note` 必须与实际发生的动作一致，
 /// 只读查询 / 导出 / 跳过写盘的保存不得宣称"本次保存已持久化"。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -11834,6 +11946,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             "missingAudioAssetCount": missing_audio_assets_count,
             "projectDigest": digest,
             "project": summary,
+            "dirty": domain.is_dirty(),
+            "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
             "warnings": load_warning_values(&load_notes),
         });
         if let Some(sample) = sample {
@@ -11899,6 +12013,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             summary
         }),
         "seed": seed_summary.unwrap_or(Value::Null),
+        "dirty": domain.is_dirty(),
+        "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
         "warnings": load_warning_values(&load_notes),
     });
     if let Some(sample) = sample {
@@ -12053,6 +12169,7 @@ fn apply_save(
         None
     };
     let durability = store::write_project_atomic_with_durability(path, bytes)?;
+    let saved_open_proposal_ids = domain.open_proposal_id_set();
     let mut retired_temp_copy = None;
     if let Some(active) = domain.active.as_mut() {
         if save_as {
@@ -12068,6 +12185,7 @@ fn apply_save(
         active
             .saved_proposals_digest
             .clone_from(&embeds.proposals_digest);
+        active.saved_open_proposal_ids = saved_open_proposal_ids;
         active.project.embedded_samples = embeds.samples.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());
@@ -12210,6 +12328,9 @@ fn apply_close(
     path: PathBuf,
     discarded_dirty: bool,
 ) -> Result<ToolResponse, Fault> {
+    // T-78：dirty 是关闭**开始时**的真值（saveFirst 保存后恒为 false，
+    // 那样回执就分不清「本来干净」与「脏但已落盘」）。
+    let dirty_before_close = domain.is_dirty();
     let mut saved = false;
     let mut save_skipped = false;
     if let Some(Plan::Save {
@@ -12253,6 +12374,37 @@ fn apply_close(
             save_skipped = true;
         }
     }
+    // T-78：释放会话前捕获 pending 真值——关闭回执必须能区分
+    // 「pending 已落盘保留」与「pending 未保存丢失」，释放后就无从得知。
+    let pending_context = if saved {
+        PendingDisclosure::Saved
+    } else if save_skipped {
+        PendingDisclosure::SaveSkipped
+    } else {
+        PendingDisclosure::NoSave
+    };
+    let mut pending = pending_disclosure_value(domain, pending_context);
+    let discard_facts = if save_first {
+        None
+    } else {
+        Some(close_discard_facts(domain))
+    };
+    if let Some(facts) = &discard_facts {
+        pending["note"] = Value::from(if facts.discarded_ids.is_empty() {
+            format!(
+                "saveFirst:false 关闭未丢弃未合并提案：{} 条已落盘提案保留，重开工程后恢复。",
+                facts.preserved_count
+            )
+        } else {
+            format!(
+                "saveFirst:false 关闭丢弃了 {} 条未保存的未合并提案（见 discardedProposalIds）；\
+                 {} 条已落盘提案保留，重开工程后恢复。",
+                facts.discarded_ids.len(),
+                facts.preserved_count
+            )
+        });
+    }
+    let discard_warning = discarded_dirty.then(|| discard_warning_text(domain, false));
     let ephemeral_sample_copy = domain.is_ephemeral_sample_copy();
     let was_read_only = domain.is_read_only();
     let lock_file = domain.lock_path().map(|lock| lock.display().to_string());
@@ -12283,7 +12435,23 @@ fn apply_close(
         "historyReleased": released,
         "frozenTrackCount": frozen_tracks.len(),
         "frozenTracks": frozen_tracks,
+        "dirty": dirty_before_close,
+        "pendingProposals": pending,
     });
+    if let Some(facts) = &discard_facts {
+        let discarded_ids: Vec<Value> = facts
+            .discarded_ids
+            .iter()
+            .take(MAX_DISCLOSED_PROPOSALS)
+            .map(|id| Value::from(id.to_canonical_string()))
+            .collect();
+        data["discardedPendingCount"] = Value::from(facts.discarded_ids.len());
+        data["discardedProposalIds"] = Value::Array(discarded_ids);
+        data["discardedProposalIdsTruncated"] =
+            Value::from(facts.discarded_ids.len() > MAX_DISCLOSED_PROPOSALS);
+        data["preservedPendingCount"] = Value::from(facts.preserved_count);
+        data["restoredPendingCount"] = Value::from(facts.restored_count);
+    }
     if ephemeral_sample_copy {
         data["ephemeralSampleCopy"] = Value::from(true);
         data["tempCopyRemoved"] = Value::from(temp_copy_removed);
@@ -12293,10 +12461,8 @@ fn apply_close(
     }
     if discarded_dirty {
         data["discardedUnsavedEdits"] = Value::from(true);
-        data["warning"] = Value::from(
-            "已关闭未保存的脏工程：saveFirst:false 丢弃了未保存编辑（工程文档与/或未合并提案）；\
-             这些改动无法从本次会话恢复。如需保留请改用 saveFirst:true 或先调用 yeban_save_project。",
-        );
+        data["warning"] =
+            Value::from(discard_warning.expect("discarded_dirty 时已在释放前生成警告文案"));
     }
     Ok(ToolResponse::success(data))
 }
