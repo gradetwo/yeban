@@ -856,7 +856,7 @@ impl FolkVoice {
                 let comb = lerp(comb_raw, 0.55 + 0.45 * comb_raw, notch_fill);
                 let slope = if is_guqin {
                     // 30 个零污染孤立真琴单音拟合：低音区(62–130Hz)基频主导且陡降，中/高音区由下方槽腹木腔曲线自然托出 H2–H4
-                    if f0 < 125.0 { 1.25 } else { 0.92 }
+                    if f0 < 125.0 { 0.88 } else { 0.92 }
                 } else {
                     (0.48 + 0.32 * roll).clamp(0.52, 1.22)
                 };
@@ -864,16 +864,16 @@ impl FolkVoice {
 
                 // 槽腹多模态木腔加权（30 个零污染孤立真琴单音拟合：统一木腔共振令中音区 H3/H4 与高音区 H2 自然突出）
                 let body_w = if is_guqin {
-                    // 差分进化启发式寻优结果（直接对标 6 频段 + 20-bin Log-Mel + 谱质心）
+                    // 听感校准：释放低音 D2 的 250–1000Hz 空灵木腔，收柔 1.8kHz 钢弦感，回归丝弦温润通透
                     let g_lo =
-                        0.36 * libm::expf(-0.5 * ((fk - 79.5) / 36.0) * ((fk - 79.5) / 36.0));
+                        0.24 * libm::expf(-0.5 * ((fk - 76.0) / 34.0) * ((fk - 76.0) / 34.0));
                     let g_cav =
-                        0.83 * libm::expf(-0.5 * ((fk - 446.5) / 120.0) * ((fk - 446.5) / 120.0));
+                        1.04 * libm::expf(-0.5 * ((fk - 370.0) / 155.0) * ((fk - 370.0) / 155.0));
                     let g_air =
-                        1.85 * libm::expf(-0.5 * ((fk - 1000.4) / 220.0) * ((fk - 1000.4) / 220.0));
+                        0.78 * libm::expf(-0.5 * ((fk - 840.0) / 240.0) * ((fk - 840.0) / 240.0));
                     let g_shimmer =
-                        0.11 * libm::expf(-0.5 * ((fk - 1900.0) / 260.0) * ((fk - 1900.0) / 260.0));
-                    let floor = 0.50 / (1.0 + libm::powf(fk / 2932.0, 1.6));
+                        0.26 * libm::expf(-0.5 * ((fk - 1800.0) / 520.0) * ((fk - 1800.0) / 520.0));
+                    let floor = 0.38 / (1.0 + libm::powf(fk / 3600.0, 1.45));
                     g_lo + g_cav + g_air + g_shimmer + floor
                 } else {
                     0.34 / (1.0 + libm::powf(fk / law.high_shelf_hz.clamp(2200.0, 7500.0), 1.6))
@@ -888,7 +888,11 @@ impl FolkVoice {
                 self.pluck_amp_fast[m] =
                     pluck_w * (body_w * 0.65 + prompt_extra) * vel_f * scale * 0.52;
 
-                let tau_f = (base_fast_tau / (1.0 + 0.28 * (k - 1.0))).clamp(0.014, 0.35);
+                let tau_f = if is_guqin {
+                    (base_fast_tau / (1.0 + 0.52 * (k - 1.0))).clamp(0.009, 0.24)
+                } else {
+                    (base_fast_tau / (1.0 + 0.28 * (k - 1.0))).clamp(0.014, 0.35)
+                };
                 let tau_s = if is_guqin {
                     // 30 个零污染孤立真琴单音拟合：低音弦 T60 长（基频可达 12–16s），中高音区随泛音阶数平滑缩短
                     let base_t60 = if f0 < 125.0 {
@@ -910,15 +914,15 @@ impl FolkVoice {
                 self.pluck_dec_slow[m] = libm::expf(-1.0 / (tau_s * self.sr));
 
                 let atk_s = if is_guqin {
-                    // 30 个零污染单音实测：低音区慢绽放(~45ms)，中音区温润(~20ms)，高音区清透(~13ms)
+                    // 拉开高低阶泛音起音斜率：基频温润绽放，3 阶以上丝弦泛音利落破出，消除皮鼓软包络
                     let base_atk = if f0 < 125.0 {
-                        0.032
+                        0.018
                     } else if f0 < 220.0 {
-                        0.012
+                        0.0085
                     } else {
-                        0.0137
+                        0.006
                     };
-                    (base_atk / (1.0 + 0.14 * (k - 1.0))).clamp(0.006, 0.052)
+                    (base_atk / (1.0 + 0.55 * (k - 1.0))).clamp(0.0012, 0.022)
                 } else {
                     (0.008 / (1.0 + 0.30 * (k - 1.0))).clamp(0.0015, 0.012)
                 };
@@ -959,7 +963,7 @@ impl FolkVoice {
             } else {
                 [110.00, 146.832, 164.814, 220.00]
             };
-            let symp_couple = if is_guqin { 0.011 } else { 0.012 };
+            let symp_couple = if is_guqin { 0.0065 } else { 0.012 };
             for s in 0..FOLK_SYMP_STRINGS {
                 let sf = open_freqs[s];
                 self.symp_res_freq[s] = sf;
@@ -1440,9 +1444,9 @@ impl FolkVoice {
                     let (w1, w2) = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
                         // 30 个零污染单音拟合：基频稳健，随音区/阶数渐变出自然双极化拍频起伏
                         if m == 0 {
-                            (0.92_f32, 0.08_f32)
+                            (0.86_f32, 0.14_f32)
                         } else if m <= 4 {
-                            (0.74_f32, 0.26_f32)
+                            (0.68_f32, 0.32_f32)
                         } else {
                             (0.62_f32, 0.38_f32)
                         }
@@ -1452,7 +1456,11 @@ impl FolkVoice {
                     let wave = w1 * libm::sinf(self.pluck_phase1[m])
                         + w2 * libm::sinf(self.pluck_phase2[m]);
                     let fast_atk = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
-                        0.12 + 0.88 * atk
+                        if m >= 2 {
+                            0.26 + 0.74 * atk
+                        } else {
+                            0.16 + 0.84 * atk
+                        }
                     } else {
                         0.45 + 0.55 * atk
                     };
@@ -1493,8 +1501,13 @@ impl FolkVoice {
 
                 // 塑形触弦起音瞬态：古琴走轻柔指腹丝弦触感，琵琶/中阮/三弦保留清脆拨片/指甲击弦
                 let is_guqin_rt = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12;
-                let nail_env = self.trans_env * (1.0 - self.trans_env * 0.28);
-                let pick_scale = if is_guqin_rt { 0.04 } else { 0.36 };
+                let nail_env = if is_guqin_rt {
+                    // 三次方极短包络(~3ms)：还原真琴实测 0-3ms 指甲/丝弦离弦清透微闪，避免砂纸拖尾
+                    self.trans_env * self.trans_env * self.trans_env
+                } else {
+                    self.trans_env * (1.0 - self.trans_env * 0.28)
+                };
+                let pick_scale = if is_guqin_rt { 0.22 } else { 0.36 };
                 let wood_scale = if is_guqin_rt { 0.0 } else { 0.09 };
                 let pick = n_friction
                     * self.law.attack_transient
@@ -1591,7 +1604,7 @@ impl FolkVoice {
             && self.law.release_ms >= 350.0
             && self.law.dimo_amount <= 0.12
         {
-            base_mix * 0.50
+            base_mix * 0.96
         } else {
             base_mix
         };
