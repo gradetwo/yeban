@@ -205,7 +205,19 @@ fn load_and_compile(project: &YebanProjectV1, path: &Path) -> Result<CompiledBat
         }
     }
     let (track_id, clip_id) = if NoteOp::all_ops_address_their_own_track(&note_ops) {
-        (EntityId::default(), EntityId::default())
+        // T-FIX-2020697: 自带目标音轨的形态（如 `duplicateClip` 摆放）
+        // 源片段仍读顶层 `clipId`，不能随音轨一起置零。
+        let clip_id = if NoteOp::envelope_clip_required(&note_ops) {
+            read_optional_id(object, "clipId")?.ok_or_else(|| {
+                fault(
+                    ErrorCode::InvalidParameterRange,
+                    "缺少 `clipId`：这批里有形态需要顶层 clipId（目标片段）".to_owned(),
+                )
+            })?
+        } else {
+            EntityId::default()
+        };
+        (EntityId::default(), clip_id)
     } else {
         let track_id = read_optional_id(object, "trackId")?.ok_or_else(|| {
             fault(

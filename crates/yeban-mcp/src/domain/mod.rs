@@ -5241,7 +5241,25 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let placement_track = notes::placement_target_track(envelope_track.as_ref(), &call.arguments)?;
     let (track_id, clip_id) = if self_addressed_only {
-        (EntityId::default(), EntityId::default())
+        // T-FIX-2020697: 自带目标音轨不等于自带源片段 —— `duplicateClip`
+        // 摆放形态的源仍读顶层 `clipId`/`clipName`。此前快捷分支把 clip
+        // 一并置零，copy-and-place 恒以全零 id 报 CLIP_NOT_FOUND，顶层
+        // 给的源被静默忽略。批内有形态读顶层 clip 时必须照常解析（缺失
+        // 则响亮拒绝），只有音轨寻址可以省。
+        let clip_id = if needs_clip && !creating {
+            match name_refs::resolve_clip(project, &call.arguments)? {
+                Some(clip_ref) => {
+                    if let Some((key, value)) = &clip_ref.echo {
+                        resolved_ids.insert(key.clone(), value.clone());
+                    }
+                    clip_ref.id
+                }
+                None => require_envelope_clip(call, &note_ops, placement_raw.is_some(), creating)?,
+            }
+        } else {
+            EntityId::default()
+        };
+        (EntityId::default(), clip_id)
     } else {
         if call.arguments.get("trackId").is_none()
             && envelope_track.is_none()
