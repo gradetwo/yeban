@@ -811,6 +811,13 @@ pub(super) fn apply_with_payload(
         map.insert("commit".to_owned(), super::commit_summary(&record));
         map.insert("applied".to_owned(), Value::Bool(true));
         map.insert("commitCount".to_owned(), Value::from(domain.commit_count()));
+        // 直接导入落 main 会移动基线（速度/拍号/音符），回执必须与
+        // propose/merge/save 同口径披露未合并提案集合（有界 id），
+        // 不能让既有提案被静默搁浅成不可合并/不可试听。
+        map.insert(
+            "pendingProposals".to_owned(),
+            super::pending_disclosure_value(domain, super::PendingDisclosure::NoSave),
+        );
     }
     Ok(ToolResponse::success(payload))
 }
