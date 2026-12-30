@@ -76,6 +76,21 @@ impl fmt::Display for EntityId {
     }
 }
 
+/// 错误回显的输入截断上限（字符数）：畸形 id/哈希是不可信输入，
+/// detail 不得随输入线性放大（T-FIX-2020538）。
+const MAX_ECHO_CHARS: usize = 64;
+
+/// 把不可信输入收成有界回显：≤64 字符原样保留（既有错误文案不变），
+/// 更长只留前 64 字符并标注总长度。
+fn bounded_echo(value: &str) -> String {
+    let total = value.chars().count();
+    if total <= MAX_ECHO_CHARS {
+        return value.to_owned();
+    }
+    let head: String = value.chars().take(MAX_ECHO_CHARS).collect();
+    format!("{head}…({total} chars total)")
+}
+
 impl FromStr for EntityId {
     type Err = ModelError;
 
@@ -89,7 +104,7 @@ impl FromStr for EntityId {
             return Ok(Self(parsed));
         }
         Err(ModelError::InvalidEntityId {
-            value: s.to_owned(),
+            value: bounded_echo(s),
         })
     }
 }
@@ -141,7 +156,9 @@ impl AssetHash {
         if is_lower_hex_256(&value) {
             Ok(Self(value))
         } else {
-            Err(ModelError::InvalidHash { value })
+            Err(ModelError::InvalidHash {
+                value: bounded_echo(&value),
+            })
         }
     }
 
@@ -277,7 +294,9 @@ impl ContentHash {
         if is_lower_hex_256(&value) {
             Ok(Self(value))
         } else {
-            Err(ModelError::InvalidHash { value })
+            Err(ModelError::InvalidHash {
+                value: bounded_echo(&value),
+            })
         }
     }
 
@@ -328,7 +347,7 @@ fn is_lower_hex_256(value: &str) -> bool {
 
 #[cfg(test)]
 mod entity_id_overflow_tests {
-    use super::EntityId;
+    use super::{AssetHash, EntityId};
 
     #[test]
     fn rejects_ulid_text_that_would_overflow_u128_and_alias_another_id() {
@@ -358,6 +377,26 @@ mod entity_id_overflow_tests {
                 .expect("lowercase ULID")
                 .to_canonical_string(),
             "01J8ZQ00000000000000000001"
+        );
+    }
+
+    #[test]
+    fn invalid_id_and_hash_errors_echo_input_bounded() {
+        // T-FIX-2020538: 畸形输入是不可信的，错误 detail 不得全量回显。
+        let huge = "0".repeat(200_000);
+        let err = huge.parse::<EntityId>().unwrap_err().to_string();
+        assert!(err.chars().count() < 200, "bounded echo: {err}");
+        assert!(
+            err.contains("200000 chars total"),
+            "length disclosed: {err}"
+        );
+        let err = AssetHash::parse(huge).unwrap_err().to_string();
+        assert!(err.chars().count() < 200, "bounded echo: {err}");
+        // 短输入保持原样回显，既有文案不变。
+        let err = "not-a-ulid".parse::<EntityId>().unwrap_err().to_string();
+        assert_eq!(
+            err,
+            "`not-a-ulid` is not a valid 26-char Crockford Base32 ULID"
         );
     }
 }

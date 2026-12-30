@@ -6686,7 +6686,7 @@ define_key_rejectors! { full
         "supportedRemoveDeviceFields",
         Some(
             "本形态只认 `kind` / `trackId` / `deviceId`; 设备身份取自 \
-                     `yeban_query_engine_state` 的 `tracks[].devices[].deviceId`, \
+                     `yeban_query_project` 的 `project.tracks.<trackId>.devices[].id`, \
                      撤销载荷 `previousDevice` 由服务端从当前文档读 (不接受调用方声明)",
         ));
     (reject_move_device_fields, &MOVE_DEVICE_FIELDS,
@@ -6695,7 +6695,7 @@ define_key_rejectors! { full
         "supportedMoveDeviceFields",
         Some(
             "本形态只认 `kind` / `trackId` / `fromSlot` / `toSlot`; 槽位来自 \
-                     `yeban_query_engine_state` 的 `tracks[].devices[].slotIndex`",
+                     `yeban_query_project` 的 `project.tracks.<trackId>.devices[]` 数组下标",
         ));
     (reject_set_scene_op_fields, &SET_SCENE_OP_FIELDS,
         SET_SCENE_KIND,
@@ -8104,7 +8104,7 @@ fn resolve_set_param_device(
                         "reason": "deviceNotFound",
                         "deviceId": id.to_canonical_string(),
                         "trackId": track_text,
-                        "hint": "`yeban_query_engine_state` 的 `tracks[].devices[]` 逐槽报出 `deviceId` 与 `slotIndex`",));
+                        "hint": "`yeban_query_project` 的 `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",));
             };
             if let Some(given_slot) = slot
                 && given_slot != found_slot
@@ -12171,8 +12171,8 @@ fn compile_inner_tracked(
                         fault_json!(entity_not_found, format!("音轨 {track_id} 的设备链里没有身份 {device_id} 的设备"), "trackId": track_id.to_canonical_string(),
                                 "deviceId": device_id.to_canonical_string(),
                                 "reason": "deviceNotFound",
-                                "hint": "`yeban_query_engine_state` 的 \
-                                         `tracks[].devices[]` 逐槽报出 `deviceId`",)
+                                "hint": "`yeban_query_project` 的 \
+                                         `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",)
                     })?;
                 Op::SetDeviceBypassed {
                     track_id: *track_id,
@@ -12201,8 +12201,8 @@ fn compile_inner_tracked(
                         fault_json!(entity_not_found, format!("音轨 {track_id} 的设备链里没有身份 {device_id} 的设备"), "trackId": track_id.to_canonical_string(),
                                 "deviceId": device_id.to_canonical_string(),
                                 "reason": "deviceNotFound",
-                                "hint": "`yeban_query_engine_state` 的 \
-                                         `tracks[].devices[]` 逐槽报出 `deviceId`",)
+                                "hint": "`yeban_query_project` 的 \
+                                         `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",)
                     })?;
                 Op::SetDeviceName {
                     track_id: *track_id,
@@ -13153,8 +13153,8 @@ fn compile_inner_tracked(
                         fault_json!(entity_not_found, format!("音轨 {target} 的设备链里没有身份 {device_id} 的设备"), "trackId": target.to_canonical_string(),
                                 "deviceId": device_id.to_canonical_string(),
                                 "reason": "deviceNotFound",
-                                "hint": "`yeban_query_engine_state` 的 \
-                                         `tracks[].devices[]` 逐槽报出 `deviceId`",)
+                                "hint": "`yeban_query_project` 的 \
+                                         `project.tracks.<trackId>.devices[].id` 逐槽报出设备身份，数组下标即槽位",)
                     })?;
                 Op::RemoveDevice {
                     track_id: target,
