@@ -1426,20 +1426,26 @@ impl OpenProjectRuntime for PortOpenProject {
         ui: &MainWindow,
         path: &std::path::Path,
     ) -> Result<OpenArchiveFacts, String> {
-        let document = crate::open::open_project_document_file(
-            path,
-            &crate::open::ProjectOpenOptions {
-                strict_missing_assets: true,
-                strict_preset_references: true,
-                ..Default::default()
-            },
-        )
-        .map_err(|error| {
-            super::tracks_mixer::spawn_recovery_scan_after_open_failure(ui, path);
-            crate::open::open_failure_message_in(path, &error, current_language())
-        })?;
+        let document =
+            crate::open::open_project_document_file(path, &crate::open::gui_open_options())
+                .map_err(|error| {
+                    super::tracks_mixer::spawn_recovery_scan_after_open_failure(ui, path);
+                    crate::open::open_failure_message_in(path, &error, current_language())
+                })?;
         let label = path.display().to_string();
-        self.open_archive_runtime(ui, &label, document.archive, path.parent(), Some(path))
+        let missing_notice =
+            crate::open::missing_assets_notice(&document.asset_audit.missing, current_language());
+        let result =
+            self.open_archive_runtime(ui, &label, document.archive, path.parent(), Some(path));
+        if result.is_ok()
+            && let Some(notice) = missing_notice
+        {
+            // T-FIX-2020526：缺失项披露进日志与可见提示，不再通用错误收场。
+            eprintln!("[yeban-app] open-project missing-assets path={label} {notice}");
+            crate::toast::notify(ui, notice, true);
+            ui.set_show_floating_toast(true);
+        }
+        result
     }
 
     fn prepare_archive_switch(
@@ -2719,6 +2725,19 @@ pub(super) fn stage_open_switch(
                 &document.archive.load_notes,
                 current_language(),
             );
+            // T-FIX-2020526：缺失资产披露与装载提示同出口（toast），
+            // 明细同时进日志，不再只给通用 open-project 错误。
+            let missing_notice = crate::open::missing_assets_notice(
+                &document.asset_audit.missing,
+                current_language(),
+            );
+            if let Some(notice) = &missing_notice {
+                eprintln!("[yeban-app] open-project missing-assets path={label} {notice}");
+            }
+            let compatibility_notice = match (compatibility_notice, missing_notice) {
+                (Some(base), Some(missing)) => Some(format!("{base} {missing}")),
+                (base, missing) => base.or(missing),
+            };
             // T-FIX-2019646 拍一：prepare（投影）。失败 = 当前工程不动。
             let prepare_started = std::time::Instant::now();
             let prepared = match stage_runtime.prepare_archive_switch(
@@ -3020,11 +3039,7 @@ pub(super) fn begin_startup_open(
     );
     let worker_state = state.clone();
     let worker_weak = ui.as_weak();
-    let options = crate::open::ProjectOpenOptions {
-        strict_missing_assets: true,
-        strict_preset_references: true,
-        ..Default::default()
-    };
+    let options = crate::open::gui_open_options();
     let handle = std::thread::spawn(move || {
         let mut on_phase =
             |phase: crate::open::OpenLoadPhase, fraction: f32, file_bytes: Option<u64>| {
@@ -3149,6 +3164,11 @@ pub(super) fn apply_startup_open_result(
     let prewarmed = state.take_prewarmed();
     match outcome {
         OpenProjectLoadOutcome::Loaded(document) => {
+            let missing_notice = crate::open::missing_assets_notice(
+                &document.asset_audit.missing,
+                current_language(),
+            );
+            let missing_count = document.asset_audit.missing.len();
             let archive = document.archive;
             let label = display.clone();
             let result = match request.via {
@@ -3202,6 +3222,15 @@ pub(super) fn apply_startup_open_result(
                         );
                     }
                     close_startup_chooser(ui);
+                    if let Some(notice) = &missing_notice {
+                        // T-FIX-2020526：启动器/`--open` 打开缺失资产工程
+                        // 须披露缺失项并给重定位入口，明细进日志。
+                        eprintln!(
+                            "[yeban-app] startup-chooser missing-assets path={display} {notice}"
+                        );
+                        crate::toast::notify(ui, notice.clone(), true);
+                        ui.set_show_floating_toast(true);
+                    }
                     let receipt = emit_module_receipt(
                         ui,
                         "startup-chooser",
@@ -3210,6 +3239,7 @@ pub(super) fn apply_startup_open_result(
                             format!("via={}", request.via.label()),
                             format!("path={display}"),
                             format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+                            format!("missingAssets={missing_count}"),
                         ],
                         true,
                     );
@@ -3665,11 +3695,7 @@ fn spawn_open_project_worker(
     );
     let worker_state = open_state.clone();
     let worker_weak = ui.as_weak();
-    let options = crate::open::ProjectOpenOptions {
-        strict_missing_assets: true,
-        strict_preset_references: true,
-        ..Default::default()
-    };
+    let options = crate::open::gui_open_options();
     let handle = std::thread::spawn(move || {
         let mut on_phase =
             |phase: crate::open::OpenLoadPhase, fraction: f32, file_bytes: Option<u64>| {
@@ -4347,29 +4373,30 @@ pub fn wire_project_templates(
                         None,
                         &|| TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id,
                     );
-                    Ok((archive, prewarmed, true))
+                    let missing_notice = crate::open::missing_assets_notice(
+                        &crate::open::audit_project_assets(&archive).missing,
+                        lang,
+                    );
+                    Ok((archive, prewarmed, true, missing_notice))
                 } else {
-                    crate::open::open_project_document_file(
-                        &path,
-                        &crate::open::ProjectOpenOptions {
-                            strict_missing_assets: true,
-                            strict_preset_references: true,
-                            ..Default::default()
-                        },
-                    )
-                    .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang))
-                    .map(|document| {
-                        let prewarmed = EngineHost::prewarm_project_assets(
-                            &document.archive.project,
-                            &document.archive.assets,
-                            path.parent(),
-                            &|| {
-                                TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst)
-                                    != gen_id
-                            },
-                        );
-                        (document.archive, prewarmed, false)
-                    })
+                    crate::open::open_project_document_file(&path, &crate::open::gui_open_options())
+                        .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang))
+                        .map(|document| {
+                            let prewarmed = EngineHost::prewarm_project_assets(
+                                &document.archive.project,
+                                &document.archive.assets,
+                                path.parent(),
+                                &|| {
+                                    TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst)
+                                        != gen_id
+                                },
+                            );
+                            let missing_notice = crate::open::missing_assets_notice(
+                                &document.asset_audit.missing,
+                                lang,
+                            );
+                            (document.archive, prewarmed, false, missing_notice)
+                        })
                 };
                 let _ = weak_done.upgrade_in_event_loop(move |ui| {
                     if TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
@@ -4381,8 +4408,10 @@ pub fn wire_project_templates(
                         return;
                     };
                     let label = path.display().to_string();
+                    let mut missing_notice = None;
                     let open_result = match loaded {
-                        Ok((archive, prewarmed, is_builtin)) => {
+                        Ok((archive, prewarmed, is_builtin, notice)) => {
+                            missing_notice = notice;
                             runtime.install_prewarmed_assets(prewarmed);
                             let base_dir = if is_builtin { None } else { path.parent() };
                             runtime.open_archive(
@@ -4432,6 +4461,14 @@ pub fn wire_project_templates(
                     };
                     if ok {
                         close_startup_chooser(&ui);
+                        if let Some(notice) = &missing_notice {
+                            eprintln!(
+                                "[yeban-app] new-from-template missing-assets path={} {notice}",
+                                path.display()
+                            );
+                            crate::toast::notify(&ui, notice.clone(), true);
+                            ui.set_show_floating_toast(true);
+                        }
                     }
                     apply_module_receipt(&ui, &receipt, ok);
                     module_trace("new-from-template", started, &receipt);
@@ -7430,6 +7467,18 @@ pub(super) fn audio_import_outcome_receipt(
                 finish_module_receipt(ui, &receipt, false, "import-audio", started);
                 return;
             }
+            // T-FIX-2020526：导入前先算缺失集——导入文件哈希命中缺失项
+            // 即重定位（原位重链），不自动摆放重复片段。
+            let missing_before: std::collections::BTreeSet<yeban_model::AssetHash> = port
+                .with_project(|project| {
+                    let pool: std::collections::BTreeSet<yeban_model::AssetHash> = port
+                        .assets_for_save_shared()
+                        .into_iter()
+                        .map(|(hash, _)| hash)
+                        .collect();
+                    missing_audio_asset_hashes(project, &pool)
+                })
+                .unwrap_or_default();
             let report = match crate::import_audio::commit_audio_plan(port, path, plan, now_ms()) {
                 Ok(report) => report,
                 Err(error) => {
@@ -7456,21 +7505,31 @@ pub(super) fn audio_import_outcome_receipt(
                     return;
                 }
             };
+            let relinked = missing_before.contains(&report.asset);
+            let missing_remaining = missing_before
+                .iter()
+                .filter(|hash| *hash != &report.asset)
+                .count();
             // Place before publishing the final receipt so a refused placement
             // (e.g. frozen track) is reported honestly instead of claiming success.
+            // T-FIX-2020526：重链不摆放——原片段已在工程里，补字节即恢复。
             ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
             ui.set_module_audio_placement_available(true);
             let tracks_before_clips: usize = port
                 .with_project(|p| p.tracks.values().map(|t| t.clips.len()).sum())
                 .unwrap_or(0);
-            place_imported_audio_clip(ui, port, AudioPlacementMode::Auto);
+            if !relinked {
+                place_imported_audio_clip(ui, port, AudioPlacementMode::Auto);
+            }
             let tracks_after_clips: usize = port
                 .with_project(|p| p.tracks.values().map(|t| t.clips.len()).sum())
                 .unwrap_or(0);
             let placed_on_track = tracks_after_clips > tracks_before_clips;
             let import_message = format!(
-                "{}：{}（{}）{}",
-                if placed_on_track {
+                "{}：{}（{}）{}{}",
+                if relinked {
+                    "已重定位缺失音频资产（原位重链，未新增片段）"
+                } else if placed_on_track {
                     "已导入并摆放到轨道"
                 } else {
                     "已导入素材池（未自动摆放到轨道，请检查目标轨道状态）"
@@ -7481,6 +7540,14 @@ pub(super) fn audio_import_outcome_receipt(
                     "；容器标题/艺术家/循环点元数据未导入（工程模型不保存这些标签）"
                 } else {
                     ""
+                },
+                // T-FIX-2020526：选错文件不消除缺失——仍缺个数响亮披露。
+                if missing_remaining > 0 {
+                    format!(
+                        "；工程仍有 {missing_remaining} 个音频资产缺失，请用「导入音频」选择原文件重定位"
+                    )
+                } else {
+                    String::new()
                 }
             );
             let fields = vec![
@@ -7505,6 +7572,8 @@ pub(super) fn audio_import_outcome_receipt(
                         .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string())
                 ),
                 format!("asset_registered={asset_registered}"),
+                format!("relinked={relinked}"),
+                format!("missingRemaining={missing_remaining}"),
                 format!("message=\"{import_message}\""),
             ];
             refresh_undo_window(ui, port, true);
@@ -7576,6 +7645,57 @@ pub fn import_audio_paths_queued(
     });
     if let Some(first) = start_now {
         import_audio_path(ui, port, &first);
+    }
+}
+
+/// 当前工程里被音频片段引用、但会话资产池里没有字节的资产哈希
+/// （T-FIX-2020526 重定位判定：导入同哈希文件即原位重链）。
+pub(super) fn missing_audio_asset_hashes(
+    project: &yeban_model::project::YebanProjectV1,
+    pool: &std::collections::BTreeSet<yeban_model::AssetHash>,
+) -> std::collections::BTreeSet<yeban_model::AssetHash> {
+    project
+        .clip_pool
+        .values()
+        .filter_map(|entry| match &entry.content {
+            yeban_model::project::ClipContent::Audio { asset, .. } => Some(asset.clone()),
+            _ => None,
+        })
+        .filter(|asset| !pool.contains(asset))
+        .collect()
+}
+
+#[cfg(test)]
+mod missing_audio_relink_tests {
+    use super::missing_audio_asset_hashes;
+    use std::collections::BTreeSet;
+
+    /// T-FIX-2020526：重定位判定——被片段引用但池里无字节的资产才算缺失；
+    /// 池里已有字节的不算（导入同文件不误报重链）。
+    #[test]
+    fn missing_hashes_are_referenced_but_not_in_pool() {
+        let missing = yeban_model::AssetHash::of_bytes(b"gone");
+        let present = yeban_model::AssetHash::of_bytes(b"here");
+        let mut project = yeban_model::project::YebanProjectV1::default();
+        for asset in [missing.clone(), present.clone()] {
+            let clip = yeban_model::project::ClipPoolEntry {
+                id: yeban_model::EntityId::new(),
+                name: "clip".to_owned(),
+                content: yeban_model::project::ClipContent::Audio {
+                    asset,
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            };
+            project.clip_pool.insert(clip.id, clip);
+        }
+        let pool: BTreeSet<_> = [present].into_iter().collect();
+        let found = missing_audio_asset_hashes(&project, &pool);
+        assert_eq!(found, [missing].into_iter().collect());
     }
 }
 

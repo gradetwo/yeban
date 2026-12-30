@@ -3490,11 +3490,7 @@ pub fn wire_autosave_and_recovery_with_runtime(
         std::thread::spawn(move || {
             let loaded = crate::open::open_project_document_file(
                 &path,
-                &crate::open::ProjectOpenOptions {
-                    strict_missing_assets: true,
-                    strict_preset_references: true,
-                    ..Default::default()
-                },
+                &crate::open::gui_open_options(),
             )
             .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang));
             let _ = weak_done.upgrade_in_event_loop(move |ui| {
@@ -3536,6 +3532,11 @@ pub fn wire_autosave_and_recovery_with_runtime(
                     after: Rc::new(|_, _, _| Ok(())),
                 };
                 let label = path.display().to_string();
+                let missing_notice = crate::open::missing_assets_notice(
+                    &document.asset_audit.missing,
+                    current_language(),
+                );
+                let missing_count = document.asset_audit.missing.len();
                 let facts = OpenArchiveFacts {
                     history_restored: Some(!document.archive.history_dag.is_empty()),
                     assets_included: Some(!document.archive.assets.is_empty()),
@@ -3582,6 +3583,11 @@ pub fn wire_autosave_and_recovery_with_runtime(
                         return;
                     }
                 };
+                if let Some(notice) = &missing_notice {
+                    eprintln!("[yeban-app] autosave-recovery missing-assets path={label} {notice}");
+                    crate::toast::notify(&ui, notice.clone(), true);
+                    ui.set_show_floating_toast(true);
+                }
                 RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
                 let remaining = recovery_paths_snapshot();
                 publish_recovery_paths(&ui, &remaining);
@@ -3616,6 +3622,7 @@ pub fn wire_autosave_and_recovery_with_runtime(
                                 format!("path={}", path.display()),
                                 history_status,
                                 assets_status,
+                                format!("missingAssets={missing_count}"),
                                 "draft=retained-until-save".to_owned(),
                             ],
                         );

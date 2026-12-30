@@ -48,6 +48,21 @@ impl Default for ProjectOpenOptions {
     }
 }
 
+/// GUI 打开工程的统一口径（T-FIX-2020526 / ISS-MY9ZR4Y1-4BC943）：
+/// 缺失音频资产**不**升级为打开失败——与 MCP `yeban_open_project` 同口径，
+/// 工程照常打开，缺失项经 [`missing_assets_notice`] 披露并给重定位入口；
+/// 保存侧已有缺失资产拒绝守卫，不会把缺口静默写回文件。预制引用仍严格。
+/// 所有 GUI 打开路径（运行期 / 启动器 / 模板 / 草稿恢复）共用这一份，
+/// 不许各路径再手写 `strict_missing_assets: true` 漂移。
+#[must_use]
+pub fn gui_open_options() -> ProjectOpenOptions {
+    ProjectOpenOptions {
+        strict_missing_assets: false,
+        strict_preset_references: true,
+        ..ProjectOpenOptions::default()
+    }
+}
+
 /// 打开 `.yeban` 失败的原因。
 #[derive(Debug)]
 pub enum OpenError {
@@ -927,6 +942,48 @@ pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -
     fill(OPEN_FAILED_WRAPPER_IN[index], &[&path, &detail])
 }
 
+/// 缺失资产披露文案（T-FIX-2020526）：`{1}` = 缺失个数，`{2}` = 逐项清单
+/// （哈希 + 引用方）。九语与 [`Language::ALL`] 同序。
+const MISSING_ASSETS_NOTICE_IN: [&str; 9] = [
+    "工程已打开，但有 {1} 个音频资产缺失（引用它们的片段暂时无声）：{2}。重定位入口：用「导入音频」选择原文件，内容哈希一致即原位重链、不新增片段；选错文件不会消除缺失。补齐前保存会被拒绝，工程文件未被改写。",
+    "Project opened, but {1} audio asset(s) are missing (clips referencing them are silent for now): {2}. To relocate: use Import Audio and pick the original file; a matching content hash relinks it in place without adding a clip, and picking a wrong file will not clear the missing item. Saving is refused until they are restored; the project file was not modified.",
+    "Projet ouvert, mais {1} ressource(s) audio manquante(s) (les clips qui les référencent sont muets pour le moment) : {2}. Pour relocaliser : utilisez Importer l'audio et choisissez le fichier d'origine ; un hachage de contenu identique le relie sur place sans ajouter de clip, et un mauvais fichier n'effacera pas l'élément manquant. L'enregistrement est refusé tant qu'elles ne sont pas restaurées ; le fichier du projet n'a pas été modifié.",
+    "Proyecto abierto, pero faltan {1} recurso(s) de audio (los clips que los referencian están en silencio por ahora): {2}. Para reubicar: usa Importar audio y elige el archivo original; un hash de contenido coincidente lo revincula en su sitio sin añadir un clip, y elegir un archivo incorrecto no eliminará el elemento faltante. Guardar se rechaza hasta restaurarlos; el archivo del proyecto no se modificó.",
+    "Projeto aberto, mas {1} recurso(s) de áudio estão faltando (os clipes que os referenciam estão silenciosos por enquanto): {2}. Para relocalizar: use Importar áudio e escolha o arquivo original; um hash de conteúdo coincidente o revincula no lugar sem adicionar um clipe, e escolher um arquivo errado não limpará o item faltante. Salvar é recusado até restaurá-los; o arquivo do projeto não foi modificado.",
+    "プロジェクトを開きましたが、オーディオアセットが {1} 件不足しています（参照するクリップは当面無音です）：{2}。再配置の入口：「オーディオをインポート」で元のファイルを選んでください。内容ハッシュが一致すればクリップを追加せずその場で再リンクされ、違うファイルを選んでも不足は解消しません。補うまで保存は拒否されます。プロジェクトファイルは変更されていません。",
+    "프로젝트를 열었지만 오디오 자산 {1}개가 없습니다(참조하는 클립은 당분간 무음입니다): {2}. 재배치 입구: '오디오 가져오기'로 원본 파일을 선택하세요. 내용 해시가 일치하면 클립을 추가하지 않고 제자리에서 다시 연결되며, 잘못된 파일을 선택해도 누락은 사라지지 않습니다. 복원하기 전에는 저장이 거부됩니다. 프로젝트 파일은 수정되지 않았습니다.",
+    "Проект открыт, но отсутствует аудиоматериалов: {1} (клипы, ссылающиеся на них, пока без звука): {2}. Как перепривязать: используйте «Импорт аудио» и выберите исходный файл; совпадающий хэш содержимого перепривяжет его на месте без добавления клипа, а неверный файл не уберёт отсутствующий элемент. Сохранение отклоняется, пока они не восстановлены; файл проекта не изменён.",
+    "Projekt geöffnet, aber {1} Audio-Asset(s) fehlen (Clips, die darauf verweisen, sind vorerst stumm): {2}. Zum Neuzuordnen: Nutzen Sie Audio importieren und wählen Sie die Originaldatei; ein übereinstimmender Inhalts-Hash verknüpft sie an Ort und Stelle neu, ohne einen Clip hinzuzufügen, und eine falsche Datei beseitigt den fehlenden Eintrag nicht. Speichern wird abgelehnt, bis sie wiederhergestellt sind; die Projektdatei wurde nicht verändert.",
+];
+
+/// 打开后**必须可见**的缺失资产披露（T-FIX-2020526）：个数 + 逐项哈希与
+/// 引用方 + 重定位入口说明。无缺失返回 `None`。清单至多列 8 项，超出以
+/// `…` 收尾（总数仍在文案里明示）。
+#[must_use]
+pub fn missing_assets_notice(missing: &[MissingAssetReference], lang: Language) -> Option<String> {
+    if missing.is_empty() {
+        return None;
+    }
+    let mut items: Vec<String> = missing
+        .iter()
+        .take(8)
+        .map(|item| {
+            format!(
+                "`{}`（{}）",
+                item.hash.as_str(),
+                item.referenced_by.join(", ")
+            )
+        })
+        .collect();
+    if missing.len() > items.len() {
+        items.push("…".to_owned());
+    }
+    Some(fill(
+        MISSING_ASSETS_NOTICE_IN[language_index(lang)],
+        &[&missing.len().to_string(), &items.join("；")],
+    ))
+}
+
 /// 打开工程时**必须可见**的装载说明：写入方差异与逐条装载处理（T-FIX-2003921）。
 #[must_use]
 pub fn open_compatibility_notice(
@@ -979,5 +1036,35 @@ mod tests {
         assert!(!notice.contains("旧版"), "{notice}");
         assert!(notice.contains("文件未被改写"), "{notice}");
         assert!(open_compatibility_notice(&project, &[], Language::ZhCn).is_none());
+    }
+
+    /// T-FIX-2020526：GUI 打开口径不得把缺失资产升级为打开失败
+    /// （ISS-MY9ZR4Y1-4BC943），预制引用仍严格。
+    #[test]
+    fn gui_open_options_tolerate_missing_assets() {
+        let options = gui_open_options();
+        assert!(!options.strict_missing_assets);
+        assert!(options.strict_preset_references);
+    }
+
+    /// T-FIX-2020526：缺失披露须含个数、哈希、引用方与重定位入口，
+    /// 中英两语都成立；无缺失不披露。
+    #[test]
+    fn missing_assets_notice_discloses_items_and_relocate_entry() {
+        let hash = yeban_model::AssetHash::of_bytes(b"missing-audio");
+        let missing = vec![MissingAssetReference {
+            hash: hash.clone(),
+            referenced_by: vec!["clip_pool:abc".to_owned()],
+        }];
+        let zh = missing_assets_notice(&missing, Language::ZhCn).expect("zh notice");
+        assert!(zh.contains("1 个音频资产缺失"), "{zh}");
+        assert!(zh.contains(hash.as_str()), "{zh}");
+        assert!(zh.contains("clip_pool:abc"), "{zh}");
+        assert!(zh.contains("导入音频"), "{zh}");
+        let en = missing_assets_notice(&missing, Language::EnUs).expect("en notice");
+        assert!(en.contains("1 audio asset(s) are missing"), "{en}");
+        assert!(en.contains(hash.as_str()), "{en}");
+        assert!(en.contains("Import Audio"), "{en}");
+        assert!(missing_assets_notice(&[], Language::EnUs).is_none());
     }
 }
