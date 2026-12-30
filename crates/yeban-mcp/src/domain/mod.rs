@@ -59,6 +59,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Map, Value};
 
 use yeban_model::container::ContainerLimits;
+// 字符口径只定义在 `yeban_model::display_name` 一处（T-FIX-2020681）。
+use yeban_model::display_name::{
+    has_visible_base, is_invisible_or_control, normalize_display_name,
+};
 use yeban_model::preset::Preset;
 use yeban_model::{
     AssetHash, AutomationTarget, ClipContent, CommitDraft, CommitGraph, DeviceDefinition,
@@ -3073,20 +3077,6 @@ fn arg_str<'a>(call: &'a ToolCall, name: &str) -> Option<&'a str> {
     call.arguments.get(name).and_then(Value::as_str)
 }
 
-/// 是否为控制字符或零宽/双向不可见格式字符（与 `yeban-model` ops 及
-/// notes 显示名守卫同一字符类，⛔ 不另发明一套）。
-fn is_invisible_or_control(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-}
-
 /// 提交信息类字段（`commitMessage` / `mergeCommitMessage` / 拒绝 `reason`）
 /// 的**唯一**校验口径（T-68）：给了就必须是非空单行文本——空串/纯空白、
 /// 或含控制字符（含 `\n`/`\t`/`\r`/DEL）与零宽/双向不可见格式字符，一律
@@ -3100,10 +3090,10 @@ pub(crate) fn validate_commit_message(
     let Some(value) = value else {
         return Ok(());
     };
-    if value.trim().is_empty() {
+    if !has_visible_base(value) {
         return Err(fault_json!(
             invalid_param,
-            format!("`{field}` 必须是非空字符串（空串或纯空白都不允许）"),
+            format!("`{field}` 必须是非空字符串（空串、纯空白或纯组合标记等无可见基字文本都不允许）"),
             "reason": "parameterMustBeNonEmpty",
             "parameter": field,
             "field": field,
@@ -5029,12 +5019,13 @@ fn propose_draft_with_sound_sources(
 fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let section_name = arg_str(call, "sectionName")
         .ok_or_else(|| Fault::invalid_param_msg("`sectionName` 必须是字符串"))?;
-    if section_name.trim().is_empty() {
+    if !has_visible_base(section_name) || section_name.chars().any(is_invisible_or_control) {
         return Err(
-            fault_json!(invalid_param, "`sectionName` 必须是非空字符串（空串或纯空白都不允许）", "parameter": "sectionName",
-                "expected": "non-empty string",),
+            fault_json!(invalid_param, "`sectionName` 必须是非空字符串（空串、纯空白、纯组合标记等无可见基字文本或含控制/零宽字符都不允许）", "parameter": "sectionName",
+                "expected": "non-empty string with a visible base character",),
         );
     }
+    let section_name = &normalize_display_name(section_name);
     let style_preset = arg_str(call, "stylePreset")
         .ok_or_else(|| Fault::invalid_param_msg("`stylePreset` 必须是字符串"))?;
     if yeban_theory::genre::GenreLibrary::get(style_preset).is_err() {
@@ -5326,10 +5317,16 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         } else if let Some(track_id) = explicit_track.or(placement_edit_track) {
             track_id
         } else if let Some(owner) = project.tracks.iter().find_map(|(id, track)| {
+            // retrogradeClip 批量形态不读顶层 clipId：按首个目标片段的摆放轨推导。
+            let anchor_clip = if needs_clip {
+                clip_id
+            } else {
+                notes::NoteOp::first_retrograde_batch_clip(&note_ops).unwrap_or(clip_id)
+            };
             track
                 .clips
                 .values()
-                .any(|placement| placement.clip_id == clip_id)
+                .any(|placement| placement.clip_id == anchor_clip)
                 .then_some(*id)
         }) {
             owner

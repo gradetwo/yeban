@@ -17,31 +17,23 @@ use crate::project::{
     TimeSignature, TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
 };
 
-/// 是否为控制字符或零宽/双向不可见格式字符。
-fn is_invisible_or_control(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-}
+use crate::display_name::{has_visible_base, is_invisible_or_control};
 
-/// 显示名不得为空、纯空白或含控制/零宽字符（与 MCP 工具面同一口径）。
+/// 显示名不得为空、纯空白、含控制/零宽字符，或无可见基字（纯组合标记
+/// 渲染不可见，T-FIX-2020681；与 MCP 工具面同一口径，口径定义在
+/// [`crate::display_name`] 一处）。
 fn validate_display_name(field: &'static str, text: &str) -> Result<(), ModelError> {
-    if text.trim().is_empty() || text.chars().any(is_invisible_or_control) {
+    if !has_visible_base(text) || text.chars().any(is_invisible_or_control) {
         return Err(ModelError::InvalidDisplayName { field });
     }
     Ok(())
 }
 
-/// 标题/作者可为空（作者缺省为空、标题缺省 `Untitled`），但不得含控制/零宽字符
-/// （T-FIX-2020284：创建工程与 setTitle/setAuthor 此前接受控制字符并落盘）。
+/// 标题/作者可为空（作者缺省为空、标题缺省 `Untitled`），但非空时不得
+/// 含控制/零宽字符、也不得无可见基字（T-FIX-2020284、T-FIX-2020681：
+/// 创建工程与 setTitle/setAuthor 此前接受控制字符/纯组合标记并落盘）。
 fn validate_no_control_chars(field: &'static str, text: &str) -> Result<(), ModelError> {
-    if text.chars().any(is_invisible_or_control) {
+    if text.chars().any(is_invisible_or_control) || (!text.is_empty() && !has_visible_base(text)) {
         return Err(ModelError::InvalidDisplayName { field });
     }
     Ok(())

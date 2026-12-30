@@ -11,6 +11,9 @@ use yeban_model::clip_ops::{
     ChordStaggerParams, StaggerDirection, VelocityShapeParams, quantize_micro_timing,
     quantize_tick_with_swing, shape_velocities, stagger_micro_offsets,
 };
+use yeban_model::display_name::{
+    has_visible_base, is_invisible_or_control, normalize_display_name,
+};
 use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_CHANNEL_MAX, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX,
     PITCH_BEND_CENTS_MAX_ABS, PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
@@ -2465,12 +2468,14 @@ pub const INVERT_CLIP_FIELDS: [&str; 5] = [
 pub const RETROGRADE_CLIP_KIND: &str = "retrogradeClip";
 /// `move` 允许出现的全部键（判别键 + 音符身份 + 两个增量）；片段与音轨寻址只在工具顶层。
 pub const MOVE_FIELDS: [&str; 4] = ["kind", "noteId", "deltaTick", "deltaPitch"];
-/// `retrogradeClip` 允许出现的全部键（判别键 + 可选选区）。
-pub const RETROGRADE_CLIP_FIELDS: [&str; 4] = [
+/// `retrogradeClip` 允许出现的全部键（判别键 + 可选选区 + 可选跨片段批量
+/// `clipIds`，T-FIX-2020597）。
+pub const RETROGRADE_CLIP_FIELDS: [&str; 5] = [
     "kind",
     SELECTION_NOTE_IDS_FIELD,
     SELECTION_START_TICK_FIELD,
     SELECTION_END_TICK_FIELD,
+    TRANSFORM_CLIP_IDS_FIELD,
 ];
 
 /// `ops[].kind` 的**整片段人性化**形态名（确定性抖动：微时值 + 力度；
@@ -3217,8 +3222,11 @@ pub enum NoteOp {
     },
     /// **整片段逆行**：音符起点在 [minStart, maxEnd] 区间内首尾镜像
     RetrogradeClip {
-        /// Optional selection filter (empty = whole clip).
+        /// Optional selection filter (empty = whole clip; applied per clip).
         selection: NoteSelectionFilter,
+        /// 可选跨片段批量目标（T-FIX-2020597）；`None` = 顶层 `clipId`。
+        /// 给了时顶层 `clipId` 不再必需，一次调用原子逆行全部目标片段。
+        clip_ids: Option<Vec<EntityId>>,
     },
     /// Split a single MIDI note at `split_tick` (lyrics stay on left half; bends partition).
     SplitNote {
@@ -4035,6 +4043,9 @@ impl NoteOp {
         if let Self::Delete { clip_id, .. } = self {
             return clip_id.is_none();
         }
+        if let Self::RetrogradeClip { clip_ids, .. } = self {
+            return clip_ids.is_none();
+        }
         matches!(
             self,
             Self::Add { .. }
@@ -4062,6 +4073,19 @@ impl NoteOp {
                 | Self::DuplicateClip { .. }
                 | Self::RemoveClip
         )
+    }
+
+    /// 批内第一条带 `clipIds` 的 `retrogradeClip` 的首个目标片段
+    /// （顶层 `trackId`/`clipId` 都省略时按其摆放轨推导信封音轨）。
+    #[must_use]
+    pub fn first_retrograde_batch_clip(ops: &[Self]) -> Option<EntityId> {
+        ops.iter().find_map(|op| match op {
+            Self::RetrogradeClip {
+                clip_ids: Some(targets),
+                ..
+            } => targets.first().copied(),
+            _ => None,
+        })
     }
 
     /// 批内**有没有**形态读顶层 `clipId`。
@@ -4755,6 +4779,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::RetrogradeClip {
                 selection: parse_selection_filter(object)?,
+                clip_ids: parse_clip_ids(object)?,
             })
         }
         "splitNote" => {
@@ -5009,6 +5034,14 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     DUPLICATE_CLIP_NAME_FIELD,
                     "duplicateClipNameMustBeNonEmptyString",
                 )?),
+            };
+            let name = match name {
+                Some(name) => Some(validate_display_name(
+                    name,
+                    DUPLICATE_CLIP_NAME_FIELD,
+                    "clip name",
+                )?),
+                None => None,
             };
             if let Some(name) = &name {
                 reject_name_too_long(name, DUPLICATE_CLIP_NAME_FIELD, "clip name")?;
@@ -5637,7 +5670,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::SetAuthor {
                 old_author: String::new(),
-                new_author: read_required_string(object, SET_AUTHOR_AUTHOR_FIELD)?,
+                new_author: validate_title_like(
+                    read_required_string(object, SET_AUTHOR_AUTHOR_FIELD)?,
+                    SET_AUTHOR_AUTHOR_FIELD,
+                    "author",
+                )?,
             })
         }
         SET_TITLE_KIND => {
@@ -5649,7 +5686,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::SetTitle {
                 old_title: String::new(),
-                new_title: read_required_string(object, SET_TITLE_TITLE_FIELD)?,
+                new_title: validate_title_like(
+                    read_required_string(object, SET_TITLE_TITLE_FIELD)?,
+                    SET_TITLE_TITLE_FIELD,
+                    "title",
+                )?,
             })
         }
         SET_LYRICS_KIND => {
@@ -6702,39 +6743,36 @@ fn read_optional_finite_f32(
     Ok(Some(narrowed))
 }
 
-/// 是否为控制字符或零宽/双向不可见格式字符。
-fn is_invisible_or_control(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-}
-
-/// 校验显示名：非空、非纯空白、不含控制字符或零宽不可见格式字符。
-/// 创建与改名共用同一守卫（T-66）：clip/device/preset 的创建名与
-/// `setClipName`/`setDeviceName`/`setTrackName` 同口径，不许创建路径绕过。
+/// 校验显示名：非空、非纯空白、不含控制字符或零宽不可见格式字符，
+/// 且须有可见基字（纯组合标记如 U+0301 单独出现渲染不可见，
+/// T-FIX-2020681）。创建与改名共用同一守卫（T-66）：clip/device/preset
+/// 的创建名与 `setClipName`/`setDeviceName`/`setTrackName` 同口径，
+/// 不许创建路径绕过。字符口径只定义在 `yeban_model::display_name`
+/// 一处；通过后返回 NFC 规范形，视觉相同名（NFC/NFD）收敛为同一
+/// 字符串，既有重名守卫随之响亮拒绝。
 pub(crate) fn validate_display_name(
     text: String,
     field: &str,
     label: &str,
 ) -> Result<String, Fault> {
-    if text.trim().is_empty()
-        || text.chars().all(is_invisible_or_control)
-        || text.chars().any(is_invisible_or_control)
-    {
+    if !has_visible_base(&text) || text.chars().any(is_invisible_or_control) {
         return Err(fault_json!(
             invalid_param,
-            format!("{label} must not be empty, whitespace-only, or contain control/zero-width characters"),
+            format!("{label} must not be empty, whitespace-only, contain control/zero-width characters, or consist only of combining marks without a visible base character"),
             "reason": "parameterMustBeNonEmpty",
             "field": field,
         ));
     }
-    Ok(text)
+    Ok(normalize_display_name(&text))
+}
+
+/// 标题/作者类字段：可为空（缺省语义不变），非空时与显示名同守卫
+/// （含无基字拒绝与 NFC 规范化，T-FIX-2020681）。
+fn validate_title_like(text: String, field: &str, label: &str) -> Result<String, Fault> {
+    if text.is_empty() {
+        return Ok(text);
+    }
+    validate_display_name(text, field, label)
 }
 
 /// 统一显示名长度上限校验（Unicode 码点，错误点名上限与实际长度，不截断）。
@@ -6817,7 +6855,11 @@ fn parse_new_track(
 ) -> Result<(TrackV3, Option<usize>), Fault> {
     reject_add_track_fields(object)?;
     let track_id = read_optional_add_track_id(object, batch_index)?;
-    let name = read_required_non_empty_string(object, ADD_TRACK_NAME_FIELD)?;
+    let name = validate_display_name(
+        read_required_non_empty_string(object, ADD_TRACK_NAME_FIELD)?,
+        ADD_TRACK_NAME_FIELD,
+        "track name",
+    )?;
     reject_name_too_long(&name, ADD_TRACK_NAME_FIELD, "track name")?;
     let kind = read_required_track_kind(object, ADD_TRACK_KIND_FIELD)?;
     let derived_id_from_batch = track_id.is_none().then_some(batch_index);
@@ -7628,6 +7670,11 @@ fn parse_section_patch(payload: &Map<String, Value>) -> Result<SectionPatch, Fau
                 SECTION_NAME_FIELD,
                 "sectionNameMustBeNonEmptyString",
             )?;
+            let name = validate_display_name(
+                name,
+                &format!("{SECTION_PAYLOAD_FIELD}.{SECTION_NAME_FIELD}"),
+                "section name",
+            )?;
             reject_name_too_long(
                 &name,
                 &format!("{SECTION_PAYLOAD_FIELD}.{SECTION_NAME_FIELD}"),
@@ -7695,6 +7742,11 @@ fn parse_scene_patch(payload: &Map<String, Value>) -> Result<ScenePatch, Fault> 
                 value,
                 SCENE_NAME_FIELD,
                 "sceneNameMustBeNonEmptyString",
+            )?;
+            let name = validate_display_name(
+                name,
+                &format!("{SCENE_PAYLOAD_FIELD}.{SCENE_NAME_FIELD}"),
+                "scene name",
             )?;
             reject_name_too_long(
                 &name,
@@ -9392,7 +9444,7 @@ fn expand_clip_level_op(
             }
             pairs
         }
-        NoteOp::RetrogradeClip { selection } => {
+        NoteOp::RetrogradeClip { selection, .. } => {
             let scoped = filtered_clip_notes(notes, selection);
             let span_start = scoped.values().map(|note| note.start_tick).min();
             let span_end = scoped
@@ -11018,10 +11070,19 @@ fn compile_inner_tracked(
     };
     let mut sim_ok = true;
     let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
-    let mut stack: Vec<(usize, NoteOp)> = ops.iter().cloned().enumerate().rev().collect();
+    // 栈元素第三项 = 该 op 的目标片段覆盖（`None` = 顶层 `clipId`）；
+    // `retrogradeClip` 的 `clipIds` 批量在此扇出为逐片段子 op 并带上覆盖，
+    // 展开出的音符级子 op 继承同一覆盖（T-FIX-2020597）。
+    let mut stack: Vec<(usize, NoteOp, Option<EntityId>)> = ops
+        .iter()
+        .cloned()
+        .enumerate()
+        .rev()
+        .map(|(index, op)| (index, op, None))
+        .collect();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
-    while let Some((parent_idx, current_op)) = stack.pop() {
+    while let Some((parent_idx, current_op, clip_override)) = stack.pop() {
         tracking.current_op_index = parent_idx;
         // T-FIX-2020318：insertTime 一次调用编译成一批 placements/sections/automation
         // 的现有模型 op，由 Op::Batch 单条历史提交 / 单步撤销原子施加。
@@ -11101,8 +11162,53 @@ fn compile_inner_tracked(
             }
             continue;
         }
-        if let Some(expanded) = expand_clip_level_op(&project, track_id, clip_id, &current_op)? {
-            stack.extend(expanded.into_iter().rev().map(|child| (parent_idx, child)));
+        if let NoteOp::RetrogradeClip {
+            selection,
+            clip_ids: Some(targets),
+        } = &current_op
+        {
+            // 先逐个核目标存在且为 MIDI 片段：未知/非 MIDI 响亮拒绝且整批
+            // 原子不施加（重复 id 已在解析期由 `parse_clip_ids` 拒绝）。
+            for target in targets {
+                let entry = project.clip_pool.get(target).ok_or_else(|| {
+                    fault_json!(
+                        entity_not_found,
+                        format!("片段 {target} 不存在，无法执行 retrogradeClip"),
+                        "reason": "retrogradeClipNotFound",
+                        "clipId": target.to_canonical_string(),
+                        "hint": "`clipIds` 必须列出现存 MIDI 片段 id（省略则用顶层 clipId）",
+                    )
+                })?;
+                if entry.content.notes().is_none() {
+                    return Err(Fault::clip_not_midi(
+                        target.to_canonical_string(),
+                        format!("片段 {target} 不是 MIDI 片段，无法执行 retrogradeClip"),
+                        NOTE_OP_NEEDS_MIDI_HINT,
+                    ));
+                }
+            }
+            stack.extend(targets.iter().rev().map(|target| {
+                (
+                    parent_idx,
+                    NoteOp::RetrogradeClip {
+                        selection: selection.clone(),
+                        clip_ids: None,
+                    },
+                    Some(*target),
+                )
+            }));
+            continue;
+        }
+        let effective_clip = clip_override.unwrap_or(*clip_id);
+        if let Some(expanded) =
+            expand_clip_level_op(&project, track_id, &effective_clip, &current_op)?
+        {
+            stack.extend(
+                expanded
+                    .into_iter()
+                    .rev()
+                    .map(|child| (parent_idx, child, clip_override)),
+            );
             continue;
         }
         let op = &current_op;
@@ -11115,7 +11221,7 @@ fn compile_inner_tracked(
                 }
                 Op::AddNote {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: effective_clip,
                     note: (**note).clone(),
                 }
             }
@@ -11123,7 +11229,7 @@ fn compile_inner_tracked(
                 note_id,
                 clip_id: op_clip_id,
             } => {
-                let target_clip = op_clip_id.unwrap_or(*clip_id);
+                let target_clip = op_clip_id.unwrap_or(effective_clip);
                 let previous_note = match project.note(&target_clip, note_id) {
                     Ok(note) => note.clone(),
                     Err(yeban_model::ModelError::NoteNotFound { .. })
@@ -11159,7 +11265,7 @@ fn compile_inner_tracked(
                 delta_pitch,
                 clip_id: move_clip_id,
             } => {
-                let target_clip = move_clip_id.unwrap_or(*clip_id);
+                let target_clip = move_clip_id.unwrap_or(effective_clip);
                 let current = project
                     .note(&target_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
@@ -11385,11 +11491,11 @@ fn compile_inner_tracked(
                 duration_ticks,
             } => {
                 let current = project
-                    .note(clip_id, note_id)
+                    .note(&effective_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
                 Op::SetNoteTiming {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: effective_clip,
                     note_id: *note_id,
                     old_start_tick: current.start_tick,
                     old_duration_ticks: current.duration_ticks,
@@ -11404,11 +11510,11 @@ fn compile_inner_tracked(
                 new_micro_timing_ticks,
             } => {
                 let current = project
-                    .note(clip_id, note_id)
+                    .note(&effective_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
                 Op::SetNoteExpression {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: effective_clip,
                     note_id: *note_id,
                     old_probability: current.probability,
                     old_ratchet: current.ratchet,
@@ -13579,10 +13685,13 @@ fn reject_final_duplicate_names<'a>(
     introduced: &BTreeMap<BatchNameKey, (usize, &'a str)>,
     make_fault: impl Fn(&str, BatchNameKey, BatchNameKey, usize) -> Fault,
 ) -> Result<(), Fault> {
-    let mut seen: BTreeMap<&str, BatchNameKey> = BTreeMap::new();
+    // 键取 NFC 规范形：存量 NFD 名与本批 NFC 名视觉相同也算撞名
+    // （T-FIX-2020681），不许两条不可区分的同名实体共存。
+    let mut seen: BTreeMap<String, BatchNameKey> = BTreeMap::new();
     for (&key, &name) in final_names {
-        let Some(&existing) = seen.get(name.trim()) else {
-            seen.insert(name.trim(), key);
+        let normalized = normalize_display_name(name.trim());
+        let Some(&existing) = seen.get(&normalized) else {
+            seen.insert(normalized, key);
             continue;
         };
         match (introduced.get(&existing), introduced.get(&key)) {

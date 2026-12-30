@@ -110,6 +110,9 @@ hound = { version = "3.5.1", default-features = false }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "all-widgets"] }
 crossterm = { version = "0.29.0" }
 unicode-width = { version = "0.2.0" }
+# 显示名 NFC 规范化（T-FIX-2020681）：视觉相同名（NFC/NFD）收敛为同一字符串，
+# 供 yeban-model display_name 单点使用。MIT OR Apache-2.0，在 deny 白名单内。
+unicode-normalization = { version = "0.1.25", default-features = false }
 midly = { version = "0.5.3", default-features = false }
 # ADR-0006 (Accepted 2026-10-11): hardware MIDI input. Version pinned exactly to 0.11.1;
 # licence MIT => already inside deny.toml allow. The `jack` feature is deliberately NOT

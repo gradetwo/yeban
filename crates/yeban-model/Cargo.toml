@@ -30,6 +30,7 @@ keyring-core.workspace = true
 # T-FIX-2013522: `SecretMaterial` uses `Zeroizing<Vec<u8>>` for Drop-time zeroization.
 zeroize.workspace = true
 flate2 = { workspace = true, features = ["rust_backend"] }
+unicode-normalization.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store.workspace = true
