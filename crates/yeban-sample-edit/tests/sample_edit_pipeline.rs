@@ -124,8 +124,21 @@ fn polish_vocal_mono_handles_empty_and_active_signal() {
     let signal = synth_sine_burst(sr, 261.63, 0.2, 0.4);
     let (out, report) = polish_vocal_mono(&signal, sr, NoiseGateParams::DEFAULT, &[], &[], &[]);
     assert_eq!(out.len(), signal.len());
-    assert_eq!(report.gated_samples, signal.len());
+    // Loud 0.4 (-8 dBFS) sine burst opens the gate after its short fade-in and closes on its fade-out.
+    assert!(
+        report.gated_samples > 0 && report.gated_samples < signal.len(),
+        "expected partial gating on fade-in/out of loud burst, got {}/{}",
+        report.gated_samples,
+        signal.len()
+    );
     assert!(out.iter().all(|v| v.is_finite()));
+
+    let quiet = synth_sine_burst(sr, 261.63, 0.2, 0.0005);
+    let (quiet_out, quiet_report) =
+        polish_vocal_mono(&quiet, sr, NoiseGateParams::DEFAULT, &[], &[], &[]);
+    assert_eq!(quiet_out.len(), quiet.len());
+    assert_eq!(quiet_report.gated_samples, quiet.len());
+    assert!(quiet_out.iter().all(|v| v.is_finite()));
 }
 
 #[test]

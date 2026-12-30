@@ -7944,3 +7944,9 @@ msgstr "Seleccionar rango de sección (Izquierda/Derecha para cambiar)"
 
 msgid "无章节"
 msgstr "Sin secciones"
+
+msgid "该工程已在当前窗口打开"
+msgstr "Este proyecto ya está abierto en esta ventana"
+
+msgid "请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"
+msgstr "Elija Restaurar o Descartar en el aviso de recuperación antes de cerrar la ventana."

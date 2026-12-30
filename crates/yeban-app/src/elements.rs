@@ -2667,6 +2667,15 @@ impl ElementRegistry {
             ("export-wav-range-all", "导出范围：全曲"),
             ("export-wav-range-cycle", "导出范围：当前循环区间"),
             ("export-wav-range-selection", "导出范围：当前选中片段"),
+            ("export-wav-range-section", "导出范围：按章节区段"),
+            ("export-wav-range-custom", "导出范围：自定义起止"),
+            ("export-wav-section-button", "导出范围章节选择按钮"),
+            ("export-wav-custom-start-input", "自定义导出起点输入框"),
+            ("export-wav-custom-end-input", "自定义导出终点输入框"),
+            ("browser-tag-all", "浏览器筛选：全部"),
+            ("browser-tag-instrument", "浏览器筛选：乐器"),
+            ("browser-tag-effect", "浏览器筛选：效果器"),
+            ("browser-tag-sample", "浏览器筛选：采样"),
         ] {
             registry.add(
                 id,
@@ -3847,7 +3856,7 @@ mod t2019390_tests {
     /// "{}" 是 row-id 转发属性本身 (调用点字面量另行对账);
     /// "{}piano-roll-velocity-number" / "{}velocity-{}-bar" 的前缀
     /// 是 velocity-a11y-prefix (活实例为空串, legacy- 只在死实例化)。
-    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 39] = [
+    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 44] = [
         "{}",
         "{}piano-roll-velocity-number",
         "{}velocity-{}-bar",
@@ -3859,6 +3868,11 @@ mod t2019390_tests {
         "dock-insert-option-{}",
         "drum-pattern-step-number-{}",
         "drum-step-{}-{}",
+        "browser-item-{}",
+        "browser-sample-place-{}",
+        "device-{}-extra-param-{}-knob",
+        "device-{}-params-button",
+        "device-{}-switch-button",
         "marker-list-row-{}",
         "midi-input-port-{}",
         "midi-learn-binding-{}",
@@ -3993,13 +4007,26 @@ mod t2019390_tests {
                         .trim();
                     let location = format!("{file}:{}", index + 1);
                     if expr.contains('?') {
-                        // 三元表达式: 每个字面分支都是一个静态 id。
-                        for part in expr.split('"').skip(1).step_by(2) {
-                            if !part.is_empty() {
-                                ids.statics
-                                    .entry(part.to_string())
-                                    .or_default()
-                                    .push(location.clone());
+                        // 三元表达式: 按 '?' / ':' 拆开每个分支，走与普通表达式相同的 parse_id_expr
+                        // （避免把 `"device-" + idx + "-switch-button"` 误拆成静态碎片）。
+                        for branch in expr
+                            .split(['?', ':'])
+                            .skip(1)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                        {
+                            if let Some(parsed) = parse_id_expr(branch) {
+                                if parsed.contains("{}") {
+                                    ids.templates
+                                        .entry(parsed)
+                                        .or_default()
+                                        .push(location.clone());
+                                } else {
+                                    ids.statics
+                                        .entry(parsed)
+                                        .or_default()
+                                        .push(location.clone());
+                                }
                             }
                         }
                     } else if let Some(parsed) = parse_id_expr(expr) {

@@ -7944,3 +7944,9 @@ msgstr "Abschnittsbereich wählen (Links/Rechts zum Umschalten)"
 
 msgid "无章节"
 msgstr "Keine Abschnitte"
+
+msgid "该工程已在当前窗口打开"
+msgstr "Dieses Projekt ist bereits in diesem Fenster geöffnet"
+
+msgid "请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"
+msgstr "Bitte wählen Sie im Wiederherstellungsdialog zuerst „Wiederherstellen“ oder „Entwurf verwerfen“, bevor Sie das Fenster schließen."

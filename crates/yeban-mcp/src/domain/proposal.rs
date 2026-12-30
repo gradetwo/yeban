@@ -138,7 +138,7 @@ impl Proposal {
             "opKinds".to_owned(),
             Value::Array(unique_kinds.into_iter().map(Value::from).collect()),
         );
-        const MAX_OP_SUMMARY: usize = 64;
+        const MAX_OP_SUMMARY: usize = 16;
         if self.ops.len() > MAX_OP_SUMMARY {
             map.insert("opSummaryTruncated".to_owned(), Value::Bool(true));
         }

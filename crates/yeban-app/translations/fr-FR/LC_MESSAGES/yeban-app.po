@@ -7944,3 +7944,9 @@ msgstr "Sélectionner une plage de section (flèches gauche/droite pour changer)
 
 msgid "无章节"
 msgstr "Aucune section"
+
+msgid "该工程已在当前窗口打开"
+msgstr "Ce projet est déjà ouvert dans cette fenêtre"
+
+msgid "请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"
+msgstr "Veuillez choisir Restaurer ou Abandonner dans la fenêtre de récupération avant de fermer."

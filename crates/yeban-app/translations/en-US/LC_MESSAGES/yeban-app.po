@@ -7945,3 +7945,9 @@ msgstr "Select section range (Left/Right to switch)"
 
 msgid "无章节"
 msgstr "No sections"
+
+msgid "该工程已在当前窗口打开"
+msgstr "This project is already open in this window"
+
+msgid "请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"
+msgstr "Please choose Restore or Discard in the recovery prompt before closing the window."

@@ -334,6 +334,15 @@ fn open_capped_file(path: &Path, max_file_bytes: u64) -> Result<std::fs::File, O
             max: max_file_bytes,
         });
     }
+    if path.is_dir() {
+        return Err(OpenError::Io {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::IsADirectory,
+                "path is a directory, not a file",
+            ),
+        });
+    }
     std::fs::File::open(path).map_err(|source| OpenError::Io {
         path: path.to_path_buf(),
         source,

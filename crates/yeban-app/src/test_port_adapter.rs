@@ -825,9 +825,14 @@ fn a_synthetic_click_selects_the_note_under_it_and_clears_on_empty_space() {
             "标志必须与注入数组同长"
         );
         let hit_index = flags.iter().position(|f| *f).expect("恰有一个");
-        let visible_now = view.visible_notes(scroll, width);
+        let ui_ulids: Vec<String> = ui.get_note_ulids().iter().map(|s| s.to_string()).collect();
         assert_eq!(
-            visible_now.ulids[hit_index], clicked_ulid,
+            ui_ulids.len(),
+            flags.len(),
+            "note_ulids 与 note_selected 必须等长"
+        );
+        assert_eq!(
+            ui_ulids[hit_index], clicked_ulid,
             "true 的位置必须是被点击的那个音符"
         );
     }

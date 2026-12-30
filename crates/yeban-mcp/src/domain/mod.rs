@@ -15815,7 +15815,6 @@ fn apply_fast_edit(
         "proposal": proposal,
         "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
         "resolvedIds": resolved_ids,
-        "resolvedParams": param_echoes,
         "insertedDeviceIds": [],
         "createdTrackIds": created_track_ids,
         "samplerWarnings": [],
@@ -15823,6 +15822,7 @@ fn apply_fast_edit(
         "nextStep": next_step_after_landed(),
     });
     if let Some(object) = data.as_object_mut() {
+        insert_bounded_resolved_params(object, param_echoes);
         if let Some(receipt) = clip_receipt.as_object() {
             for (key, value) in receipt {
                 object.insert(key.clone(), value.clone());
