@@ -81,7 +81,7 @@ use crate::undo_session::{self, CommitRequest, UndoRefusal};
 use error::Fault;
 use proposal::{
     PROPOSAL_KINDS, Proposal, ProposalDraft, ProposalRow, ProposalStatus, canonical_kind,
-    draft_ops_value, kinds,
+    creation_order, draft_ops_value, kinds,
 };
 use store::AcquiredLock;
 
@@ -851,21 +851,31 @@ impl Domain {
         self.proposals.keys().copied().collect()
     }
 
-    /// **未合并**（`status == Open`）的提案记录，按 `(created_at, id)` 升序。
+    /// **未合并**（`status == Open`）的提案记录，按创建序升序
+    /// （[`creation_order`]：单调 `created_seq` 为准，同毫秒创建也不
+    /// 退到 ULID 随机尾乱序，ISS-MYAE5XKX-177A1B）。清单 `index` 与
+    /// `pendingProposals.proposalIds` 都源于此序。
     #[must_use]
     pub fn open_proposals(&self) -> Vec<&Proposal> {
         let mut open: Vec<&Proposal> = self
-            .proposal_ids()
-            .into_iter()
-            .filter_map(|id| self.proposal(&id))
+            .proposals
+            .values()
             .filter(|record| record.status == ProposalStatus::Open)
             .collect();
-        open.sort_by(|left, right| {
-            left.created_at
-                .cmp(&right.created_at)
-                .then_with(|| left.id.cmp(&right.id))
-        });
+        open.sort_by(|left, right| creation_order(left, right));
         open
+    }
+
+    /// 下一条新提案的创建序号：现存提案 `created_seq` 最大值 + 1
+    /// （提案集有界——未合并有上限、已决议有裁剪——线性扫描足够；
+    /// 恢复的旧存档提案序号为 0，新提案自然排在其后）。
+    fn next_proposal_created_seq(&self) -> u64 {
+        self.proposals
+            .values()
+            .map(|record| record.created_seq)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
     }
 
     /// 当前未合并提案的 id 集（确定性键序）。
@@ -8810,17 +8820,7 @@ fn proposal_for_host(domain: &Domain, proposal_id: &str) -> Result<(EntityId, Pr
 
 /// `PROPOSAL_NOT_FOUND` 的载荷（带上已知提案，便于调用方自纠）。
 fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
-    let mut open: Vec<&Proposal> = domain
-        .proposal_ids()
-        .into_iter()
-        .filter_map(|known| domain.proposal(&known))
-        .filter(|record| record.status == ProposalStatus::Open)
-        .collect();
-    open.sort_by(|left, right| {
-        left.created_at
-            .cmp(&right.created_at)
-            .then_with(|| left.id.cmp(&right.id))
-    });
+    let open = domain.open_proposals();
     let known: Vec<Value> = open.iter().map(|record| record.summary()).collect();
     let known_count = known.len();
     fault_json!(domain_with_data, ErrorCode::ProposalNotFound, format!(
@@ -12069,7 +12069,7 @@ fn proposal_not_in_undo_stack_warnings(
                     .any(|head| *head == proposal.base_commit)
         })
         .collect();
-    related.sort_by_key(|proposal| (proposal.created_at, proposal.id.to_canonical_string()));
+    related.sort_by(|left, right| creation_order(left, right));
     related
         .into_iter()
         .map(|proposal| {
@@ -14348,6 +14348,7 @@ pub(crate) fn apply_propose(
         merge_commit: None,
         ops: stamped,
         created_at: now_ms,
+        created_seq: domain.next_proposal_created_seq(),
         resolved_at: None,
         resolution: None,
         base_device_chains: domain
@@ -16655,6 +16656,7 @@ fn commit_fast_proposal(
         merge_commit: None,
         ops: stamped,
         created_at: now_ms,
+        created_seq: domain.next_proposal_created_seq(),
         resolved_at: None,
         resolution: None,
         base_device_chains: domain
@@ -17807,6 +17809,7 @@ fn execute_gesture(
                     merge_commit: Some(merge_commit),
                     ops: stamped,
                     created_at: now_ms,
+                    created_seq: domain.next_proposal_created_seq(),
                     resolved_at: Some(now_ms),
                     resolution: Some(message),
                     base_device_chains: BTreeMap::new(),
@@ -18160,6 +18163,7 @@ mod tests {
                 ),
             ],
             created_at: 0,
+            created_seq: 0,
             resolved_at: None,
             resolution: None,
             base_device_chains: BTreeMap::new(),

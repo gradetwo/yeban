@@ -286,7 +286,8 @@ fn proposal_summary_schema() -> Value {
         "type": "object",
         "required": [
             "proposalId", "branch", "kind", "title", "description", "status", "baseCommit",
-            "headCommit", "mergeCommit", "createdAt", "resolvedAt", "resolution", "opCount",
+            "headCommit", "mergeCommit", "createdAt", "createdSeq", "resolvedAt", "resolution",
+            "opCount",
             "opKinds"
         ],
         "properties": {
@@ -300,6 +301,7 @@ fn proposal_summary_schema() -> Value {
             "headCommit": {"type": "string"},
             "mergeCommit": {"type": ["string", "null"]},
             "createdAt": {"type": "integer"},
+            "createdSeq": {"type": "integer"},
             "resolvedAt": {"type": ["integer", "null"]},
             "resolution": {"type": ["string", "null"]},
             "opCount": {"type": "integer"},

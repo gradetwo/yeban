@@ -78,6 +78,12 @@ pub struct Proposal {
     pub ops: Vec<StampedOp>,
     /// 创建时间 (Unix 毫秒，由注入的时钟提供)。
     pub created_at: u64,
+    /// 本工程提案集内的单调创建序号（创建时取现存最大值 + 1，随提案段
+    /// 落盘）。`created_at` 只有毫秒分辨率，同毫秒创建的提案靠它分不出
+    /// 先后，旧排序退到 ULID 随机尾，清单即哈希乱序（ISS-MYAE5XKX-177A1B）；
+    /// 序号才是创建序的权威。旧存档恢复的提案无此记录（0，排在有序号
+    /// 者之前，彼此按 `created_at` 再按身份定序）。
+    pub created_seq: u64,
     /// 决议时间。
     pub resolved_at: Option<u64>,
     /// 决议说明（合并信息或拒绝原因）。
@@ -88,6 +94,17 @@ pub struct Proposal {
     /// 插入/移动设备后静默改指（ISS-MYA9E3OO-1DBE37）。旧存档恢复的
     /// 提案无此记录（空表），合并时按身份未知处理。
     pub base_device_chains: BTreeMap<EntityId, Vec<EntityId>>,
+}
+
+/// 提案的**创建序**比较（清单 / 披露 / 落盘段共用同一口径）：
+/// 先 `created_seq`（单调创建序号），再 `created_at`，最后身份兜底
+/// 保证确定性。旧存档提案 `created_seq = 0`，恒排在有序号者之前。
+#[must_use]
+pub fn creation_order(left: &Proposal, right: &Proposal) -> std::cmp::Ordering {
+    left.created_seq
+        .cmp(&right.created_seq)
+        .then_with(|| left.created_at.cmp(&right.created_at))
+        .then_with(|| left.id.cmp(&right.id))
 }
 
 /// 捕获工程当前各轨的设备链身份序（提案创建时调用）。
@@ -136,6 +153,7 @@ impl Proposal {
                 .map_or(Value::Null, |id| Value::from(id.to_canonical_string())),
         );
         map.insert("createdAt".to_owned(), Value::from(self.created_at));
+        map.insert("createdSeq".to_owned(), Value::from(self.created_seq));
         map.insert(
             "resolvedAt".to_owned(),
             self.resolved_at.map_or(Value::Null, Value::from),
@@ -574,6 +592,9 @@ struct PersistedProposal {
     ops: Vec<StampedOp>,
     /// 创建时间（Unix 毫秒）。
     created_at: u64,
+    /// 单调创建序号（旧段无此键时读作 0）。
+    #[serde(default)]
+    created_seq: u64,
     /// 创建时各轨设备链身份序（旧段无此键时读作空表）。
     #[serde(default)]
     base_device_chains: Vec<(EntityId, Vec<EntityId>)>,
@@ -584,7 +605,7 @@ struct PersistedProposal {
 struct PersistedProposals {
     /// 模式版本（[`PROPOSALS_SEGMENT_VERSION`]）。
     version: u32,
-    /// 未合并提案（身份升序）。
+    /// 未合并提案（创建序，见 [`creation_order`]）。
     proposals: Vec<PersistedProposal>,
 }
 
@@ -592,9 +613,13 @@ struct PersistedProposals {
 pub fn proposals_segment(
     proposals: &BTreeMap<EntityId, Proposal>,
 ) -> Result<Option<Vec<u8>>, serde_json::Error> {
-    let open: Vec<PersistedProposal> = proposals
+    let mut open_records: Vec<&Proposal> = proposals
         .values()
         .filter(|record| record.status == ProposalStatus::Open)
+        .collect();
+    open_records.sort_by(|left, right| creation_order(left, right));
+    let open: Vec<PersistedProposal> = open_records
+        .into_iter()
         .map(|record| PersistedProposal {
             id: record.id,
             branch: record.branch.clone(),
@@ -607,6 +632,7 @@ pub fn proposals_segment(
             head_commit: record.head_commit,
             ops: record.ops.clone(),
             created_at: record.created_at,
+            created_seq: record.created_seq,
             base_device_chains: record
                 .base_device_chains
                 .iter()
@@ -702,6 +728,7 @@ pub fn restore_proposals(
             merge_commit: None,
             ops: record.ops,
             created_at: record.created_at,
+            created_seq: record.created_seq,
             resolved_at: None,
             resolution: None,
             base_device_chains: record.base_device_chains.into_iter().collect(),
