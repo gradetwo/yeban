@@ -6231,6 +6231,72 @@ fn reject_set_clip_placement_fade_on_non_audio(clip_id: &EntityId) -> Fault {
             "hint": "MIDI 片段没有可淡的音频包络；要淡入淡出就把音频片段摆上来，或改用音频片段",)
 }
 
+/// Compile one `setClipPlacementFade` against the current project state.
+/// Extracted so the batch compiler can collect fade failures across the
+/// whole batch (like `setParam`) instead of aborting at the first bad
+/// member: a valid-but-MIDI placement ahead of a bogus id must not mask
+/// the nonexistent placement (ISS-MYA8IRL7-C31220).
+fn compile_set_clip_placement_fade(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    placement_id: &EntityId,
+    new_fade_in_ticks: Option<Option<u64>>,
+    new_fade_out_ticks: Option<Option<u64>>,
+) -> Result<Op, Fault> {
+    let track = require_track(
+        project,
+        track_id,
+        "placementTrackNotFound",
+        "没有摆放可以改淡入淡出",
+    )?;
+    let placement = track.clips.get(placement_id).ok_or_else(|| {
+        fault_json!(clip_not_found, format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"), "trackId": track_id.to_canonical_string(),
+                "placementId": placement_id.to_canonical_string(),
+                "reason": "clipPlacementNotFound",
+                "hint": clip_placement_not_found_hint(track, placement_id),)
+    })?;
+    let entry = project.clip_pool.get(&placement.clip_id).ok_or_else(|| {
+        fault_json!(clip_not_found, format!(
+                "摆放 {placement_id} 引用的片段 {} 不在片段池里, 不能改淡入淡出",
+                placement.clip_id
+            ), "reason": "placementClipNotFound",
+                "placementId": placement_id.to_canonical_string(),
+                "clipId": placement.clip_id.to_canonical_string(),)
+    })?;
+    if !matches!(entry.content, ClipContent::Audio { .. }) {
+        return Err(reject_set_clip_placement_fade_on_non_audio(
+            &placement.clip_id,
+        ));
+    }
+    // 三态解析（T-FIX-2020352）：省略保留该摆放现值，显式 null 清除。
+    let resolved_fade_in = new_fade_in_ticks.unwrap_or(placement.fade_in_ticks);
+    let resolved_fade_out = new_fade_out_ticks.unwrap_or(placement.fade_out_ticks);
+    let fade_in = resolved_fade_in.unwrap_or(0);
+    let fade_out = resolved_fade_out.unwrap_or(0);
+    if resolved_fade_in == Some(0)
+        || resolved_fade_out == Some(0)
+        || fade_in
+            .checked_add(fade_out)
+            .is_none_or(|total| total > placement.duration_ticks)
+    {
+        return Err(fault_json!(out_of_range, format!(
+                "摆放淡入淡出越界: fadeIn={fade_in}, fadeOut={fade_out}，摆放长度={} (每端必须 > 0 且两端之和 <= 长度)",
+                placement.duration_ticks
+            ), "reason": "clipFadeOutOfRange",
+                "fadeInTicks": fade_in,
+                "fadeOutTicks": fade_out,
+                "durationTicks": placement.duration_ticks,));
+    }
+    Ok(Op::SetClipPlacementFade {
+        track_id: *track_id,
+        placement_id: *placement_id,
+        old_fade_in_ticks: placement.fade_in_ticks,
+        old_fade_out_ticks: placement.fade_out_ticks,
+        new_fade_in_ticks: resolved_fade_in,
+        new_fade_out_ticks: resolved_fade_out,
+    })
+}
+
 /// 解析 `addChord` / `addNotes` 的 `notes` 数组（T-FIX-831）。
 fn parse_note_batch(
     object: &Map<String, Value>,
@@ -10462,11 +10528,11 @@ fn filter_same_value_ops(op: Op, no_op_count: &mut usize) -> Option<Op> {
 }
 
 /// Per-batch compile bookkeeping: the op currently being compiled (for
-/// `opIndex` attribution) and collected `setParam` failures.
+/// `opIndex` attribution) and collected `setParam` / `setClipPlacementFade` failures.
 #[derive(Default)]
 struct CompileTracking {
     current_op_index: usize,
-    set_param_failures: Vec<(usize, Fault)>,
+    collected_failures: Vec<(usize, Fault)>,
     no_op_count: usize,
 }
 
@@ -10482,6 +10548,9 @@ fn compile_inner(
     // T-FIX-2020349: `setParam` failures are collected across the whole
     // batch instead of aborting at the first bad op, so one round trip
     // reports every bad op (atomically rejected either way).
+    // `setClipPlacementFade` failures collect the same way
+    // (ISS-MYA8IRL7-C31220): otherwise a MIDI placement listed before a
+    // bogus placement id masks the nonexistent member entirely.
     let mut tracking = CompileTracking::default();
     let result = compile_inner_tracked(
         project,
@@ -10492,12 +10561,12 @@ fn compile_inner(
         is_deleted_in_history,
         &mut tracking,
     );
-    if tracking.set_param_failures.is_empty() {
+    if tracking.collected_failures.is_empty() {
         result.map_err(|fault| attach_op_index(fault, tracking.current_op_index))
     } else {
-        // A collected setParam failure precedes any later hard error in
+        // A collected failure precedes any later hard error in
         // batch order, so the aggregate is the reported failure.
-        Err(batch_failures_fault(tracking.set_param_failures))
+        Err(batch_failures_fault(tracking.collected_failures))
     }
 }
 
@@ -11583,7 +11652,7 @@ fn compile_inner_tracked(
                     compiled
                 }
                 Err(fault) => {
-                    tracking.set_param_failures.push((parent_idx, fault));
+                    tracking.collected_failures.push((parent_idx, fault));
                     continue;
                 }
             },
@@ -11866,60 +11935,19 @@ fn compile_inner_tracked(
                 new_fade_in_ticks,
                 new_fade_out_ticks,
                 ..
-            } => {
-                let track = require_track(
-                    &project,
-                    track_id,
-                    "placementTrackNotFound",
-                    "没有摆放可以改淡入淡出",
-                )?;
-                let placement = track.clips.get(placement_id).ok_or_else(|| {
-                    fault_json!(clip_not_found, format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"), "trackId": track_id.to_canonical_string(),
-                            "placementId": placement_id.to_canonical_string(),
-                            "reason": "clipPlacementNotFound",
-                            "hint": clip_placement_not_found_hint(track, placement_id),)
-                })?;
-                let entry = project.clip_pool.get(&placement.clip_id).ok_or_else(|| {
-                    fault_json!(clip_not_found, format!(
-                            "摆放 {placement_id} 引用的片段 {} 不在片段池里, 不能改淡入淡出",
-                            placement.clip_id
-                        ), "reason": "placementClipNotFound",
-                            "placementId": placement_id.to_canonical_string(),
-                            "clipId": placement.clip_id.to_canonical_string(),)
-                })?;
-                if !matches!(entry.content, ClipContent::Audio { .. }) {
-                    return Err(reject_set_clip_placement_fade_on_non_audio(
-                        &placement.clip_id,
-                    ));
+            } => match compile_set_clip_placement_fade(
+                &project,
+                track_id,
+                placement_id,
+                *new_fade_in_ticks,
+                *new_fade_out_ticks,
+            ) {
+                Ok(compiled) => compiled,
+                Err(fault) => {
+                    tracking.collected_failures.push((parent_idx, fault));
+                    continue;
                 }
-                // 三态解析（T-FIX-2020352）：省略保留该摆放现值，显式 null 清除。
-                let resolved_fade_in = new_fade_in_ticks.unwrap_or(placement.fade_in_ticks);
-                let resolved_fade_out = new_fade_out_ticks.unwrap_or(placement.fade_out_ticks);
-                let fade_in = resolved_fade_in.unwrap_or(0);
-                let fade_out = resolved_fade_out.unwrap_or(0);
-                if resolved_fade_in == Some(0)
-                    || resolved_fade_out == Some(0)
-                    || fade_in
-                        .checked_add(fade_out)
-                        .is_none_or(|total| total > placement.duration_ticks)
-                {
-                    return Err(fault_json!(out_of_range, format!(
-                            "摆放淡入淡出越界: fadeIn={fade_in}, fadeOut={fade_out}，摆放长度={} (每端必须 > 0 且两端之和 <= 长度)",
-                            placement.duration_ticks
-                        ), "reason": "clipFadeOutOfRange",
-                            "fadeInTicks": fade_in,
-                            "fadeOutTicks": fade_out,
-                            "durationTicks": placement.duration_ticks,));
-                }
-                Op::SetClipPlacementFade {
-                    track_id: *track_id,
-                    placement_id: *placement_id,
-                    old_fade_in_ticks: placement.fade_in_ticks,
-                    old_fade_out_ticks: placement.fade_out_ticks,
-                    new_fade_in_ticks: resolved_fade_in,
-                    new_fade_out_ticks: resolved_fade_out,
-                }
-            }
+            },
             NoteOp::SetTrackSampler {
                 track_id: op_track_id,
                 new_sampler,
