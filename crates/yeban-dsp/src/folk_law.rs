@@ -1300,11 +1300,13 @@ impl FolkVoice {
                 // 音高追踪弦阻尼 + 木箱/蟒皮辐射上限三极点低通（-18 dB/oct 丝滑滚降）
                 let bright =
                     (0.32 + pressure * (0.48 + self.law.vel_to_bright * 0.50)).clamp(0.2, 1.85);
+                // 对标真实二胡蟒皮与马头琴尼龙/马尾弦辐射上限：收拢 3-4.2kHz 锯齿毛刺，保留温润歌唱泛音
                 let body_ceiling =
-                    (self.law.high_shelf_hz * (0.72 - 0.18 * low_warm)).clamp(1150.0, 4200.0);
+                    (self.law.high_shelf_hz * (0.64 - 0.16 * low_warm)).clamp(1050.0, 2750.0);
                 let cutoff_hz = (f_inst
-                    * (1.7 + (5.8 - 2.2 * low_warm) * bright / self.law.harmonic_rolloff.max(0.5)))
-                .clamp(f_inst * 1.30, body_ceiling);
+                    * (1.55
+                        + (4.2 - 1.8 * low_warm) * bright / self.law.harmonic_rolloff.max(0.5)))
+                .clamp(f_inst * 1.25, body_ceiling);
                 let lp_a = (1.0 - libm::expf(-core::f32::consts::TAU * cutoff_hz / self.sr))
                     .clamp(0.015, 0.92);
                 self.string_lp1 =
@@ -1325,7 +1327,7 @@ impl FolkVoice {
                 // 可选桥码丝弦光泽（轻柔无毛刺）
                 let bridge_shimmer = if self.law.dimo_amount > 0.01 {
                     let m = self.dimo_bp.process(bowed);
-                    fast_tanh_pade76(m * (1.2 + 1.1 * pressure)) * self.law.dimo_amount * 0.14
+                    fast_tanh_pade76(m * (1.05 + 0.75 * pressure)) * self.law.dimo_amount * 0.06
                 } else {
                     0.0
                 };
@@ -1360,19 +1362,20 @@ impl FolkVoice {
                     / (1.0 + self.law.pressure_drive * 0.85);
 
                 // 笛膜（Dimo）阈值非线性振动层：弱吹清甜、中强吹与气震音峰值触发丝滑清脆竹膜辉光
+                // 对标真实曲笛清甜竹膜辉光：温和驱动防止笛膜削波成尖锐哨音
                 let dimo_sig = if self.law.dimo_amount > 0.01 {
-                    let over_thresh = (p_lin - 0.18).max(0.0);
-                    let drive = 1.7 + 4.4 * over_thresh * self.law.dimo_amount;
+                    let over_thresh = (p_lin - 0.20).max(0.0);
+                    let drive = 1.2 + 2.4 * over_thresh * self.law.dimo_amount;
                     let mem_in =
-                        bore_sat + (0.24 * s3 + 0.16 * s4 + 0.10 * s5) * over_thresh * p_lin;
+                        bore_sat + (0.18 * s3 + 0.12 * s4 + 0.08 * s5) * over_thresh * p_lin;
                     let mem_bp = self.dimo_bp.process(mem_in);
                     let buzz =
-                        fast_tanh_pade76(mem_bp * drive + 0.34 * drive * mem_bp * mem_bp.abs())
-                            - mem_bp * 0.26;
+                        fast_tanh_pade76(mem_bp * drive + 0.18 * drive * mem_bp * mem_bp.abs())
+                            - mem_bp * 0.22;
                     let hi_tame = 1.0 / (1.0 + (f_inst - 740.0).max(0.0) / 1350.0);
                     self.dimo_post_bp.process(buzz)
                         * self.law.dimo_amount
-                        * (0.32 + 0.92 * over_thresh)
+                        * (0.18 + 0.48 * over_thresh)
                         * 1.18
                         * hi_tame
                 } else {
