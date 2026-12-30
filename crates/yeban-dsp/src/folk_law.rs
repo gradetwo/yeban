@@ -865,19 +865,22 @@ impl FolkVoice {
                 // 槽腹多模态木腔加权（30 个零污染孤立真琴单音拟合：统一木腔共振令中音区 H3/H4 与高音区 H2 自然突出）
                 let body_w = if is_guqin {
                     let g_lo =
-                        0.72 * libm::expf(-0.5 * ((fk - 76.0) / 34.0) * ((fk - 76.0) / 34.0));
+                        0.76 * libm::expf(-0.5 * ((fk - 76.0) / 36.0) * ((fk - 76.0) / 36.0));
                     let g_cav =
-                        0.92 * libm::expf(-0.5 * ((fk - 515.0) / 120.0) * ((fk - 515.0) / 120.0));
+                        0.84 * libm::expf(-0.5 * ((fk - 525.0) / 125.0) * ((fk - 525.0) / 125.0));
                     let g_air =
-                        0.42 * libm::expf(-0.5 * ((fk - 920.0) / 185.0) * ((fk - 920.0) / 185.0));
-                    let floor = 0.12 / (1.0 + libm::powf(fk / 1250.0, 2.0));
-                    g_lo + g_cav + g_air + floor
+                        0.98 * libm::expf(-0.5 * ((fk - 1020.0) / 230.0) * ((fk - 1020.0) / 230.0));
+                    let g_shimmer =
+                        0.34 * libm::expf(-0.5 * ((fk - 1420.0) / 240.0) * ((fk - 1420.0) / 240.0));
+                    let floor = 0.16 / (1.0 + libm::powf(fk / 1650.0, 1.7));
+                    g_lo + g_cav + g_air + g_shimmer + floor
                 } else {
                     0.34 / (1.0 + libm::powf(fk / law.high_shelf_hz.clamp(2200.0, 7500.0), 1.6))
                 };
 
-                let vel_s = libm::powf(vel.max(0.05), 1.0 + 0.06 * k);
-                let vel_f = libm::powf(vel.max(0.05), 1.05 + 0.04 * k);
+                let vel_exp = if is_guqin { 0.025 } else { 0.06 };
+                let vel_s = libm::powf(vel.max(0.05), 1.0 + vel_exp * k);
+                let vel_f = libm::powf(vel.max(0.05), 1.02 + vel_exp * 0.8 * k);
                 let prompt_extra = 0.06 / (1.0 + libm::powf(fk / 2200.0, 1.8));
                 let scale = 0.58_f32;
                 self.pluck_amp_slow[m] = pluck_w * body_w * vel_s * scale * 0.62;
@@ -894,8 +897,8 @@ impl FolkVoice {
                     } else {
                         9.6
                     };
-                    let t60 = (base_t60 / (1.0 + 0.24 * libm::powf((k - 1.0).max(0.0), 1.08)))
-                        .clamp(0.55, 16.0);
+                    let t60 = (base_t60 / (1.0 + 0.17 * libm::powf((k - 1.0).max(0.0), 1.02)))
+                        .clamp(0.75, 16.0);
                     (t60 / 6.9078).clamp(0.08, 2.4)
                 } else {
                     (base_slow_tau
@@ -908,11 +911,11 @@ impl FolkVoice {
                 let atk_s = if is_guqin {
                     // 30 个零污染单音实测：低音区慢绽放(~45ms)，中音区温润(~20ms)，高音区清透(~13ms)
                     let base_atk = if f0 < 125.0 {
-                        0.046
+                        0.036
                     } else if f0 < 220.0 {
-                        0.020
+                        0.010
                     } else {
-                        0.013
+                        0.007
                     };
                     (base_atk / (1.0 + 0.14 * (k - 1.0))).clamp(0.006, 0.052)
                 } else {
