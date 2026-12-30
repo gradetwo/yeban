@@ -257,7 +257,12 @@ impl TaskState {
             return;
         }
         self.phase = phase;
-        self.updated_at_ms = self.updated_at_ms.saturating_add(1);
+        let elapsed_ms =
+            u64::try_from(self.started_instant.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.updated_at_ms = self
+            .started_at_ms
+            .saturating_add(elapsed_ms)
+            .max(self.updated_at_ms);
         self.phase_history.push(PhaseStep {
             phase: phase.as_str(),
             at_ms: self.updated_at_ms,
@@ -275,7 +280,12 @@ impl TaskState {
             extra_renders_completed.min(self.contributions.extra_renders);
         self.tracks_completed = tracks_completed.min(self.contributions.tracks_total);
         self.current_track = Some(current_track.to_owned());
-        self.updated_at_ms = self.updated_at_ms.saturating_add(1);
+        let elapsed_ms =
+            u64::try_from(self.started_instant.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.updated_at_ms = self
+            .started_at_ms
+            .saturating_add(elapsed_ms)
+            .max(self.updated_at_ms);
     }
 
     /// 逐块渲染进度（真实已渲染帧数 / 总帧数）。

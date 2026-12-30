@@ -2119,7 +2119,7 @@ pub fn build_apply_ops(
             }
         }
     }
-    if categories.contains(&"strip") {
+    if categories.contains(&"strip") || categories.contains(&"effects") {
         // T-FIX-2016152：除上轮捕获链外，预制快照捕获的原链设备（与
         // `preset.devices` 同身份）必须一并移除——否则对同一轨道应用其自身
         // 整轨预制时，原设备留在链首、捕获副本追加到链尾：参数看似未恢复，
@@ -2185,7 +2185,7 @@ pub fn build_apply_ops(
             device_len += 1;
         }
     }
-    if categories.contains(&"strip") {
+    if categories.contains(&"strip") || categories.contains(&"effects") {
         for (index, device) in preset.devices.iter().enumerate() {
             if device.kind == DeviceKind::InternalInstrument {
                 continue;

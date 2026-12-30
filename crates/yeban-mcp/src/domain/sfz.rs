@@ -1251,6 +1251,9 @@ fn collect_preview_unapplied_opcodes(
     if !region.var_mods.is_empty() {
         out.insert("varNN_*");
     }
+    if region.loop_crossfade > 0.0 {
+        out.insert("loop_crossfade");
+    }
 }
 
 /// ⭐ **带用户初始 CC 的门控普查**：探针 = 生效种子值（用户初始值 ?? 文件缺省）。

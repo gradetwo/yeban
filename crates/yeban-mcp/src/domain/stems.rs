@@ -1881,7 +1881,13 @@ fn export_with_sink(
             .routing_graph
             .edges
             .values()
-            .filter(|e| e.kind == RoutingKind::Sidechain)
+            .filter(|e| {
+                e.kind == RoutingKind::Sidechain
+                    && match kind {
+                        StemKind::Source => e.destination_node == track_id,
+                        StemKind::Bus { ancestors, .. } => ancestors.contains(&e.destination_node),
+                    }
+            })
             .map(|e| e.source_node)
             .collect();
         let relevant_tracks = stem_relevant_track_ids(project, track_id, kind, &sidechain_sources);
@@ -1891,11 +1897,20 @@ fn export_with_sink(
                     if node == track_id {
                         continue;
                     }
+                    if sidechain_sources.contains(&node) {
+                        // Ghost sidechain key source: keep audible for detector tap,
+                        // strip its outgoing non-sidechain edges so it never leaks into the stem.
+                        if let Some(track) = stem_project.tracks.get_mut(&node) {
+                            track.mute = false;
+                        }
+                        stem_project.routing_graph.edges.retain(|_, e| {
+                            e.source_node != node || e.kind == RoutingKind::Sidechain
+                        });
+                        continue;
+                    }
                     if let Some(track) = stem_project.tracks.get_mut(&node) {
                         track.mute = true;
-                        if !sidechain_sources.contains(&node) {
-                            track.sampler = None;
-                        }
+                        track.sampler = None;
                     }
                 }
             }
@@ -1907,15 +1922,19 @@ fn export_with_sink(
                     if ancestors.contains(&node) {
                         continue;
                     }
+                    if sidechain_sources.contains(&node) {
+                        if let Some(track) = stem_project.tracks.get_mut(&node) {
+                            track.mute = false;
+                        }
+                        continue;
+                    }
                     if let Some(track) = stem_project.tracks.get_mut(&node) {
                         track.mute = true;
-                        if !sidechain_sources.contains(&node) {
-                            track.sampler = None;
-                        }
+                        track.sampler = None;
                     }
                 }
                 for &node in &content_bus_nodes {
-                    if ancestors.contains(&node) {
+                    if ancestors.contains(&node) || sidechain_sources.contains(&node) {
                         continue;
                     }
                     if let Some(track) = stem_project.tracks.get_mut(&node) {
@@ -1926,7 +1945,12 @@ fn export_with_sink(
                 let flow: BTreeSet<EntityId> = ancestors.union(descendants).copied().collect();
                 stem_project.routing_graph.edges.retain(|_, edge| {
                     if edge.kind == RoutingKind::Sidechain {
-                        return true;
+                        return ancestors.contains(&edge.destination_node);
+                    }
+                    if sidechain_sources.contains(&edge.source_node)
+                        && !ancestors.contains(&edge.source_node)
+                    {
+                        return false;
                     }
                     let (source, destination) = (edge.source_node, edge.destination_node);
                     if !flow.contains(&source) || !flow.contains(&destination) {

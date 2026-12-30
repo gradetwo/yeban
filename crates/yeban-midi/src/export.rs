@@ -711,7 +711,9 @@ pub fn control_change_skips(
             );
             continue;
         }
-        if !track_has_audible_notes(project, track.id, &track.clips, any_clip_solo)? {
+        if !track_has_audible_notes(project, track.id, &track.clips, any_clip_solo)?
+            && !track_has_midi_cc_lanes(track)
+        {
             summary.add(
                 ControlChangeSkipReason::NoAudibleNotes,
                 cc_able_point_count(track),

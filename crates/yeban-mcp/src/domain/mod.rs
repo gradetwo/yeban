@@ -367,6 +367,21 @@ impl Domain {
             .find(|instrument| instrument.digest == digest)
     }
 
+    /// 按 `(digest, initial_cc, sample_hz)` 精确匹配已装载的 SFZ，避免同一文件不同 CC/采样率时误撞首条。
+    #[must_use]
+    fn sfz_instrument_by_key(
+        &self,
+        digest: &str,
+        initial_cc: &std::collections::BTreeMap<u8, u8>,
+        sample_hz: f32,
+    ) -> Option<&sfz::SfzLoad> {
+        self.sfz_instruments.values().find(|instrument| {
+            instrument.digest == digest
+                && instrument.initial_cc == *initial_cc
+                && instrument.sample_hz.to_bits() == sample_hz.to_bits()
+        })
+    }
+
     /// 下一个 `instrumentId`（`yeban_load_sfz` 的 `plan` 用它给出**确定性**身份）。
     #[must_use]
     pub const fn sfz_next_id(&self) -> u64 {
@@ -8285,6 +8300,66 @@ fn plan_launch_scene(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_list_proposals` `[#176]`（**只读**）。
+/// Compare `current` and `after` clip pools & placements to find the earliest
+/// tick that differs so `yeban_audition_proposal` can center its preview window
+/// on edits past the default opening seconds.
+fn earliest_changed_tick(current: &YebanProjectV1, after: &YebanProjectV1) -> Option<u64> {
+    let mut best: Option<u64> = None;
+    let mut consider = |tick: u64| {
+        best = Some(best.map_or(tick, |prev| prev.min(tick)));
+    };
+    let mut changed_clips = std::collections::BTreeSet::new();
+    for (clip_id, entry) in &after.clip_pool {
+        if current.clip_pool.get(clip_id) != Some(entry) {
+            changed_clips.insert(*clip_id);
+        }
+    }
+    for (clip_id, entry) in &current.clip_pool {
+        if after.clip_pool.get(clip_id) != Some(entry) {
+            changed_clips.insert(*clip_id);
+        }
+    }
+    for (track_id, track) in &after.tracks {
+        let old_track = current.tracks.get(track_id);
+        for (pid, p) in &track.clips {
+            let old_p = old_track.and_then(|t| t.clips.get(pid));
+            if old_p != Some(p) {
+                consider(p.start_tick);
+            } else if changed_clips.contains(&p.clip_id) {
+                if let (Some(old_c), Some(new_c)) = (
+                    current.clip_pool.get(&p.clip_id),
+                    after.clip_pool.get(&p.clip_id),
+                ) && let (
+                    yeban_model::ClipContent::Midi { notes: old_n, .. },
+                    yeban_model::ClipContent::Midi { notes: new_n, .. },
+                ) = (&old_c.content, &new_c.content)
+                {
+                    for (nid, note) in new_n {
+                        if old_n.get(nid) != Some(note) {
+                            consider(p.start_tick.saturating_add(note.start_tick));
+                        }
+                    }
+                    for (nid, note) in old_n {
+                        if !new_n.contains_key(nid) {
+                            consider(p.start_tick.saturating_add(note.start_tick));
+                        }
+                    }
+                } else {
+                    consider(p.start_tick);
+                }
+            }
+        }
+        if let Some(old_t) = old_track {
+            for (pid, p) in &old_t.clips {
+                if !track.clips.contains_key(pid) {
+                    consider(p.start_tick);
+                }
+            }
+        }
+    }
+    best
+}
+
 fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     require_active(domain)?;
     let proposal_id = arg_str(call, "proposalId").ok_or_else(|| {
@@ -8372,7 +8447,34 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     })?;
     let mut arguments = serde_json::Map::new();
     arguments.insert("format".to_owned(), Value::from("wav"));
-    arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
+    let auto_window = domain
+        .active_project()
+        .and_then(|current| earliest_changed_tick(current, &after))
+        .and_then(|change_tick| {
+            let tempo = after.tempo();
+            let window_secs = seconds;
+            let sample_rate = after.sample_rate().hz();
+            let change_frames =
+                tempo.frames_at_tick(change_tick, yeban_model::ids::PPQ, sample_rate)?;
+            let window_frames = (window_secs * f64::from(sample_rate)).round().max(1.0) as u64;
+            if change_frames < (window_frames * 4) / 5 {
+                return None;
+            }
+            let start_frame = change_frames.saturating_sub(window_frames / 4);
+            let end_frame = start_frame.saturating_add(window_frames);
+            let start_tick =
+                tempo.ticks_at_frame(start_frame, yeban_model::ids::PPQ, sample_rate)?;
+            let end_tick = tempo
+                .ticks_at_frame(end_frame, yeban_model::ids::PPQ, sample_rate)?
+                .max(start_tick.saturating_add(1));
+            Some((start_tick, end_tick))
+        });
+    if let Some((start_tick, end_tick)) = auto_window {
+        arguments.insert("startTick".to_owned(), Value::from(start_tick));
+        arguments.insert("endTick".to_owned(), Value::from(end_tick));
+    } else {
+        arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
+    }
     let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
     let now_ms = domain.now_ms();
     let artifact = store::with_sandbox_project_path(sandbox_path, || {
@@ -10140,14 +10242,17 @@ fn plan_sfz_registration(
                 "ioError": error.kind().to_string(),)
     })?;
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
-    let existing = domain.sfz_instrument_by_digest(&digest);
+    let existing = domain
+        .sfz_instrument_by_key(&digest, initial_cc, sample_hz)
+        .or_else(|| domain.sfz_instrument_by_digest(&digest));
     let lazy = arguments
         .get("lazy")
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let load = match existing {
         Some(instrument)
-            if instrument.initial_cc == *initial_cc && instrument.sample_hz == sample_hz =>
+            if instrument.initial_cc == *initial_cc
+                && instrument.sample_hz.to_bits() == sample_hz.to_bits() =>
         {
             let mut record = instrument.clone();
             record.reused = true;
@@ -12067,9 +12172,9 @@ fn with_durability_warning(mut data: Value, durability: store::Durability) -> Va
 
 /// 把一份已解析的装载登记进会话 registry（`yeban_load_sfz` 与预制应用的
 fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
-    if let Some(existing) = domain.sfz_instrument_by_digest(&load.digest)
-        && existing.initial_cc == load.initial_cc
-        && existing.sample_hz == load.sample_hz
+    if domain
+        .sfz_instrument_by_key(&load.digest, &load.initial_cc, load.sample_hz)
+        .is_some()
     {
         return false;
     }
@@ -12081,10 +12186,8 @@ fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
 
 /// `yeban_load_sfz` 的施加：把**已经解析好**的装载产物登记进会话 registry。
 fn apply_load_sfz(domain: &mut Domain, load: sfz::SfzLoad) -> Result<ToolResponse, Fault> {
-    let digest = load.digest.clone();
-    if let Some(existing) = domain.sfz_instrument_by_digest(&digest)
-        && existing.initial_cc == load.initial_cc
-        && existing.sample_hz == load.sample_hz
+    if let Some(existing) =
+        domain.sfz_instrument_by_key(&load.digest, &load.initial_cc, load.sample_hz)
     {
         let mut response = existing.response_data();
         if let Value::Object(map) = &mut response

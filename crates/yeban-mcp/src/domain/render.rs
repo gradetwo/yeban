@@ -947,8 +947,18 @@ impl LoudnessTarget {
                 ),
             },
         };
+        let warning = serde_json::json!({
+            "code": "loudnessTargetMissed",
+            "message": message,
+            "reasonKind": kind,
+            "targetLufs": target,
+            "achievedIntegratedLufs": json_f32(self.measured_lufs),
+        });
         fault_json!(render_failed, message, "reason": "loudnessTargetMissed",
                 "reasonKind": kind,
+                "outputWritten": false,
+                "loudness": self.to_value(),
+                "warnings": [warning],
                 "measuredIntegratedLufs": json_f32(self.before_gain_lufs),
                 "targetLufs": target,
                 "appliedGainDb": json_f32(self.applied_gain_db),
@@ -4936,6 +4946,8 @@ fn build_master_aligned_multi_pass(
         } else {
             VERDICT_FAIL
         };
+    } else {
+        final_artifact.loudness.verdict = VERDICT_UNMEASURABLE;
     }
     final_artifact.master_alignment = Some(serde_json::json!({
         "targetLufs": target_lufs,
@@ -5588,6 +5600,11 @@ fn build_pre_lossy_master_render(
         registry.insert(node, boxed);
     }
     let render_range = resolve_render_range(request, &project.tempo(), sample_rate, frames)?;
+    let duration_source = if render_range.is_some() {
+        "request.range"
+    } else {
+        duration_source
+    };
     // T-FIX-2020340: explicit duration far beyond content end pads a silent
     // tail; name it in warnings instead of padding silently. Partial-range
     // renders are delimited by startTick/endTick, so they are excluded.
