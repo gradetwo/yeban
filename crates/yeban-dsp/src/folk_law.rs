@@ -843,8 +843,11 @@ impl FolkVoice {
                 // 拨位梳状包络：弱拨保留清晰节点凹陷，重拨部分填平梳状陷波（借鉴实测拨弦力度规律）
                 let raw_sin = libm::sinf(k * core::f32::consts::PI * beta);
                 let comb_raw = raw_sin.abs().max(0.08);
-                let notch_fill =
-                    (0.38 * vel * vel * (0.55 + 0.45 * law.vel_to_bright)).clamp(0.0, 0.55);
+                let notch_fill = if is_guqin {
+                    (0.08 * vel * vel * (0.45 + 0.55 * law.vel_to_bright)).clamp(0.0, 0.14)
+                } else {
+                    (0.38 * vel * vel * (0.55 + 0.45 * law.vel_to_bright)).clamp(0.0, 0.55)
+                };
                 let comb = lerp(comb_raw, 0.55 + 0.45 * comb_raw, notch_fill);
                 let slope = if is_guqin {
                     0.64
@@ -888,24 +891,38 @@ impl FolkVoice {
                 self.pluck_dec_fast[m] = libm::expf(-1.0 / (tau_f * self.sr));
                 self.pluck_dec_slow[m] = libm::expf(-1.0 / (tau_s * self.sr));
 
-                let atk_s = (0.008 / (1.0 + 0.30 * (k - 1.0))).clamp(0.0015, 0.012);
+                let atk_s = if is_guqin {
+                    // 古琴丝弦指腹入弦较温润，槽腹基频/中频需 18-36ms 自然绽放，避免琵琶式尖锐拨片冲击
+                    (0.032 / (1.0 + 0.14 * (k - 1.0))).clamp(0.010, 0.036)
+                } else {
+                    (0.008 / (1.0 + 0.30 * (k - 1.0))).clamp(0.0015, 0.012)
+                };
                 self.pluck_atk_coeff[m] = 1.0 - libm::expf(-1.0 / (atk_s * self.sr));
                 self.pluck_atk_env[m] = 0.0;
 
-                // 物理拨弦边界相干初相（sin(kπβ) 符号定相位 + 极小色散），避免随机初相干涉导致起音发胀
+                // 物理拨弦边界初相：琵琶/钢弦保持高相干 0/π 击弦；古琴丝弦加入适度色散消除拨片脆击感
                 let base_ph = if raw_sin >= 0.0 {
                     0.0_f32
                 } else {
                     core::f32::consts::PI
                 };
-                let disp = (0.14 + 0.015 * k).min(0.42);
+                let disp = if is_guqin {
+                    (0.58 + 0.09 * k).min(1.85)
+                } else {
+                    (0.14 + 0.015 * k).min(0.42)
+                };
                 self.pluck_phase1[m] = base_ph + self.next_noise() * disp;
-                self.pluck_phase2[m] = base_ph + self.next_noise() * (disp * 1.45) + 0.18;
+                self.pluck_phase2[m] = base_ph + self.next_noise() * (disp * 1.45) + 0.24;
             }
 
-            // 力度张力调制音高上拉：重拨约 12-16 cents 起音微涨，随张力松弛指数回落
-            self.pluck_pitch_env = 0.0085 * vel * vel * (0.60 + 0.50 * law.vel_to_bright);
-            self.pluck_pitch_decay = libm::expf(-1.0 / (0.052 * self.sr));
+            // 力度张力调制音高上拉：琵琶重拨约 12-16 cents，古琴厚弦仅微涨 3-4 cents 且缓慢松弛
+            if is_guqin {
+                self.pluck_pitch_env = 0.0022 * vel * vel * (0.60 + 0.40 * law.vel_to_bright);
+                self.pluck_pitch_decay = libm::expf(-1.0 / (0.085 * self.sr));
+            } else {
+                self.pluck_pitch_env = 0.0085 * vel * vel * (0.60 + 0.50 * law.vel_to_bright);
+                self.pluck_pitch_decay = libm::expf(-1.0 / (0.052 * self.sr));
+            }
             self.pluck_energy = vel;
             self.pluck_bloom_env = 1.0;
             self.pluck_bloom_decay = libm::expf(-1.0 / (0.15 * self.sr));
@@ -916,7 +933,7 @@ impl FolkVoice {
             } else {
                 [110.00, 146.832, 164.814, 220.00]
             };
-            let symp_couple = if is_guqin { 0.0145 } else { 0.012 };
+            let symp_couple = if is_guqin { 0.011 } else { 0.012 };
             for s in 0..FOLK_SYMP_STRINGS {
                 let sf = open_freqs[s];
                 self.symp_res_freq[s] = sf;
@@ -1389,7 +1406,12 @@ impl FolkVoice {
 
                     let wave = 0.70 * libm::sinf(self.pluck_phase1[m])
                         + 0.30 * libm::sinf(self.pluck_phase2[m]);
-                    let partial = (af * (0.45 + 0.55 * atk) + a_s * atk) * wave;
+                    let fast_atk = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
+                        0.12 + 0.88 * atk
+                    } else {
+                        0.45 + 0.55 * atk
+                    };
+                    let partial = (af * fast_atk + a_s * atk) * wave;
                     sum += partial;
 
                     let next_af = flush_denormal(af * self.pluck_dec_fast[m] * rel_damp);
@@ -1422,16 +1444,21 @@ impl FolkVoice {
                 }
                 self.pluck_energy = max_amp;
 
-                // 塑形触弦起音瞬态（严格经带通与琴腔低频塑形，避免未滤波白噪声产生“撒沙子”感）
+                // 塑形触弦起音瞬态：古琴走轻柔指腹丝弦触感，琵琶/中阮/三弦保留清脆拨片/指甲击弦
+                let is_guqin_rt = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12;
                 let nail_env = self.trans_env * (1.0 - self.trans_env * 0.28);
+                let pick_scale = if is_guqin_rt { 0.09 } else { 0.36 };
+                let wood_scale = if is_guqin_rt { 0.035 } else { 0.09 };
                 let pick = n_friction
                     * self.law.attack_transient
                     * nail_env
                     * self.vel_norm
                     * self.vel_norm
-                    * 0.36;
-                let wood_tap =
-                    self.breath_low_bp.process(n_white) * self.trans_env * self.vel_norm * 0.09;
+                    * pick_scale;
+                let wood_tap = self.breath_low_bp.process(n_white)
+                    * self.trans_env
+                    * self.vel_norm
+                    * wood_scale;
 
                 // 可选面板/蟒皮弹性耦合层（三弦/琵琶）
                 let plate_layer = if self.law.dimo_amount > 0.08 {
