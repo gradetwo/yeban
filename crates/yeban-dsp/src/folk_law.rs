@@ -826,7 +826,7 @@ impl FolkVoice {
                 let disp = (tri * 2.0 - 1.0) * 0.48;
                 let wn = self.next_noise();
                 n_lp += (wn - n_lp) * 0.24;
-                *cell = vel_step * 0.66 + disp + n_lp * noise_amt * 0.72;
+                *cell = vel_step * 0.84 + disp * 0.45 + n_lp * noise_amt * 0.65;
             }
             let smooth_passes = if law.harmonic_rolloff >= 1.35 {
                 2usize
@@ -1344,8 +1344,8 @@ impl FolkVoice {
                     n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 0.88;
                 let wood_thump = self
                     .breath_low_bp
-                    .process(dc_out * 1.15 + n_white * self.trans_env * 0.26)
-                    * (0.18 + 0.34 * self.pluck_bloom_env);
+                    .process(dc_out * 0.85 + n_white * self.trans_env * 0.30)
+                    * (0.04 + 0.24 * self.trans_env);
                 // 面板/琴码泛音耦合层（随垂直极化自然绽放并收柔；三弦蟒皮保留温润弹性饱和）
                 let plate_layer = if self.law.dimo_amount > 0.01 {
                     let bp = self.dimo_bp.process(dc_out);
@@ -1661,37 +1661,37 @@ pub fn default_guqin_law() -> FolkTimbreLaw {
     FolkTimbreLaw {
         kind: FolkKind::Plucked,
         attack_ms: 10.0,
-        release_ms: 445.0,
+        release_ms: 448.0,
         portamento_ms: 96.0,
-        scoop_cents: -12.0,
-        scoop_ms: 90.0,
-        vib_rate_hz: 4.0,
-        vib_depth_cents: 7.5,
-        vib_delay_ms: 230.0,
-        vib_asym: 0.12,
-        vib_amp_mod: 0.03,
-        bow_or_jet_pos: 0.24,
-        harmonic_rolloff: 1.45,
-        vel_to_bright: 0.72,
-        pressure_drive: 0.14,
-        friction_mix: 0.035,
-        friction_hz: 1550.0,
-        friction_q: 1.2,
+        scoop_cents: -3.5,
+        scoop_ms: 70.0,
+        vib_rate_hz: 3.9,
+        vib_depth_cents: 4.0,
+        vib_delay_ms: 310.0,
+        vib_asym: 0.10,
+        vib_amp_mod: 0.02,
+        bow_or_jet_pos: 0.125,
+        harmonic_rolloff: 0.96,
+        vel_to_bright: 0.76,
+        pressure_drive: 0.12,
+        friction_mix: 0.028,
+        friction_hz: 1300.0,
+        friction_q: 1.3,
         attack_transient: 0.14,
-        dimo_amount: 0.14,
-        dimo_hz: 1620.0,
-        cavity_hp_hz: 78.0,
+        dimo_amount: 0.08,
+        dimo_hz: 1450.0,
+        cavity_hp_hz: 98.0,
         body_f1_hz: 265.0,
-        body_q1: 2.2,
-        body_g1_db: 4.8,
-        body_f2_hz: 640.0,
-        body_q2: 1.8,
-        body_g2_db: 3.6,
-        body_f3_hz: 1650.0,
-        body_g3_db: 2.4,
-        high_shelf_hz: 4200.0,
-        high_shelf_db: -3.8,
-        room_air_mix: 0.40,
+        body_q1: 1.6,
+        body_g1_db: -7.0,
+        body_f2_hz: 510.0,
+        body_q2: 1.9,
+        body_g2_db: 12.0,
+        body_f3_hz: 1200.0,
+        body_g3_db: 6.5,
+        high_shelf_hz: 2350.0,
+        high_shelf_db: -12.0,
+        room_air_mix: 0.44,
     }
 }
 
@@ -2159,7 +2159,7 @@ pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 17] = [
     ),
     (
         "guqin_silk",
-        "F2P0AA_uv-ijoJL6HZ3EHrERdieieuGEDpVddDMzI9IgIoVVh2kbM2cnheN5jcZti9nYAtNc",
+        "F2P0AA_4v-lRhbKbD8_IGaC2KrQSgbEuCoQtfKMzFICDQIVVZjHZEkeB2JAAtiCoOxrU2YXw",
     ),
     (
         "pipa_lute",
