@@ -6597,7 +6597,7 @@ define_key_rejectors! { full
         "unknownMoveField",
         "supportedFields",
         Some(
-            "`move` 只接受 `kind`/`noteId`/`deltaTick`/`deltaPitch`；片段与音轨寻址请放在工具顶层 `clipId`/`trackId`，不接受 per-op `clipId`/`trackId`（跨片段请按顶层 `clipId` 分批调用）",
+            "`move` 只接受 `kind`/`noteId`/`deltaTick`/`deltaPitch`；片段与音轨寻址请放在工具顶层 `clipId`/`trackId`，不接受 per-op `clipId`/`trackId`（跨片段请按顶层 `clipId` 分批调用）；如需移动音频或 MIDI 片段摆放，请改用顶层 `placement: { kind: \"move\", placementId, startTick }`（或批量 `moves`）",
         ));
     (reject_routing_gain_fields, &SET_ROUTING_GAIN_FIELDS,
         SET_ROUTING_GAIN_KIND,

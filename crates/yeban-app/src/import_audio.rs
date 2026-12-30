@@ -559,6 +559,15 @@ fn decode_audio_facts(path: &Path, bytes: &[u8]) -> Result<AudioImportFacts, Aud
                 });
             }
             let d = decoded.facts();
+            if !(1..=2).contains(&d.channels) {
+                return Err(AudioImportError::Decode {
+                    path: path.to_path_buf(),
+                    reason: format!(
+                        "unsupported channel layout: {} channels (only mono/stereo 1..=2 supported)",
+                        d.channels
+                    ),
+                });
+            }
             let bits_per_sample = d
                 .declared_bit_depth
                 .unwrap_or_else(|| d.pcm_format.bit_depth());
@@ -581,6 +590,15 @@ fn decode_audio_facts(path: &Path, bytes: &[u8]) -> Result<AudioImportFacts, Aud
             };
             if allow_wav_fallback && let Ok((format, buffer)) = read_plain_wav(path) {
                 let channels = format.channels.max(1);
+                if !(1..=2).contains(&format.channels) {
+                    return Err(AudioImportError::Decode {
+                        path: path.to_path_buf(),
+                        reason: format!(
+                            "unsupported channel layout: {} channels (only mono/stereo 1..=2 supported)",
+                            format.channels
+                        ),
+                    });
+                }
                 let frames = (buffer.len() as u64) / u64::from(channels);
                 if frames == 0 {
                     return Err(AudioImportError::Decode {
@@ -991,5 +1009,43 @@ mod tests {
                 "常量里的 {extension} 没有进文案清单：{formats}"
             );
         }
+    }
+
+    #[test]
+    fn gui_import_rejects_six_channel_wav() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-six-ch-import-{}",
+            EntityId::new().to_canonical_string()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let wav = dir.join("six_ch.wav");
+        let channels: u16 = 6;
+        let sample_rate: u32 = 48_000;
+        let frames: u32 = 64;
+        let block_align = channels * 2;
+        let data_len = frames * u32::from(block_align);
+        let mut bytes = Vec::with_capacity(44 + data_len as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVE");
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&channels.to_le_bytes());
+        bytes.extend_from_slice(&sample_rate.to_le_bytes());
+        bytes.extend_from_slice(&(sample_rate * u32::from(block_align)).to_le_bytes());
+        bytes.extend_from_slice(&block_align.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        bytes.resize(44 + data_len as usize, 0);
+        std::fs::write(&wav, &bytes).expect("write wav");
+
+        let err = decode_audio_facts(&wav, &bytes).expect_err("6-channel WAV must be rejected");
+        assert!(
+            matches!(err, AudioImportError::Decode { ref reason, .. } if reason.contains("unsupported channel layout")),
+            "expected unsupported channel layout error, got {err:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

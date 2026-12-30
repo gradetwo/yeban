@@ -141,7 +141,7 @@ impl VocalRiderParams {
             crate::DEFAULT_SAMPLE_RATE_F32
         };
         let p = self.sanitised();
-        if !p.enabled {
+        if !p.is_active() {
             return 0;
         }
         libm::roundf(sr * (p.lookahead_ms * 0.001)).max(0.0) as u32
@@ -814,5 +814,26 @@ mod tests {
             boundary_jump < 0.05,
             "live mix/output_db step should be smoothed without click: jump={boundary_jump:.5}"
         );
+    }
+
+    #[test]
+    fn latency_frames_matches_is_active_for_zero_mix() {
+        let inactive_mix = VocalRiderParams {
+            enabled: true,
+            mix: 0.0,
+            lookahead_ms: 10.0,
+            ..VocalRiderParams::DEFAULT
+        };
+        assert!(!inactive_mix.is_active());
+        assert_eq!(inactive_mix.latency_frames(48_000), 0);
+
+        let active = VocalRiderParams {
+            enabled: true,
+            mix: 1.0,
+            lookahead_ms: 10.0,
+            ..VocalRiderParams::DEFAULT
+        };
+        assert!(active.is_active());
+        assert_eq!(active.latency_frames(48_000), 480);
     }
 }

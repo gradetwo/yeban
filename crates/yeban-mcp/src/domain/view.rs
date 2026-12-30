@@ -1892,6 +1892,10 @@ fn project_view_sparse_direct(
                         Value::from(f64::from(track.volume_db)),
                     );
                     record.insert("pan".to_owned(), Value::from(f64::from(track.pan)));
+                    record.insert(
+                        "invert_polarity".to_owned(),
+                        Value::from(track.invert_polarity.unwrap_or(false)),
+                    );
                     record.insert("frozen".to_owned(), Value::from(track.is_frozen()));
                     record.insert("armed".to_owned(), Value::from(track.is_armed()));
                     record.insert("inputChannels".to_owned(), to_val(&track.input_channels)?);
@@ -2691,5 +2695,38 @@ mod selector_tests {
                 "must reject {args}"
             );
         }
+    }
+
+    #[test]
+    fn tracks_mix_exposes_invert_polarity() {
+        let mut project = yeban_model::YebanProjectV1::default();
+        let t_default = yeban_model::EntityId::new();
+        let t_inv = yeban_model::EntityId::new();
+        project.tracks.insert(
+            t_default,
+            yeban_model::TrackV3 {
+                id: t_default,
+                name: "Normal".to_owned(),
+                ..yeban_model::TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            t_inv,
+            yeban_model::TrackV3 {
+                id: t_inv,
+                name: "Inverted".to_owned(),
+                invert_polarity: Some(true),
+                ..yeban_model::TrackV3::default()
+            },
+        );
+        let val = project_view(&project, &["tracks.mix".to_owned()]).expect("project_view");
+        assert_eq!(
+            val["tracks"][t_default.to_canonical_string()]["invert_polarity"],
+            false
+        );
+        assert_eq!(
+            val["tracks"][t_inv.to_canonical_string()]["invert_polarity"],
+            true
+        );
     }
 }

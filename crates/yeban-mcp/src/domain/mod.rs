@@ -388,24 +388,26 @@ impl Domain {
         self.sfz_instruments.keys().copied().collect()
     }
 
-    /// 按**内容摘要**找一份已装载的 SFZ（内容寻址：同一份文本只登记一次）。
+    /// 按 `(digest, base_dir)` 找一份已装载的 SFZ（避免同文本异目录样本库被误复用，ISS-MY49H4K6-BEE3A6）。
     #[must_use]
-    fn sfz_instrument_by_digest(&self, digest: &str) -> Option<&sfz::SfzLoad> {
-        self.sfz_instruments
-            .values()
-            .find(|instrument| instrument.digest == digest)
+    fn sfz_instrument_by_digest(&self, digest: &str, base_dir: &Path) -> Option<&sfz::SfzLoad> {
+        self.sfz_instruments.values().find(|instrument| {
+            instrument.digest == digest && sfz_base_dir(&instrument.path) == base_dir
+        })
     }
 
-    /// 按 `(digest, initial_cc, sample_hz)` 精确匹配已装载的 SFZ，避免同一文件不同 CC/采样率时误撞首条。
+    /// 按 `(digest, base_dir, initial_cc, sample_hz)` 精确匹配已装载的 SFZ，避免同文本异目录或不同 CC/采样率时误撞首条。
     #[must_use]
     fn sfz_instrument_by_key(
         &self,
         digest: &str,
+        base_dir: &Path,
         initial_cc: &std::collections::BTreeMap<u8, u8>,
         sample_hz: f32,
     ) -> Option<&sfz::SfzLoad> {
         self.sfz_instruments.values().find(|instrument| {
             instrument.digest == digest
+                && sfz_base_dir(&instrument.path) == base_dir
                 && instrument.initial_cc == *initial_cc
                 && instrument.sample_hz.to_bits() == sample_hz.to_bits()
         })
@@ -8137,7 +8139,8 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             && let Ok(bytes) = store::read_bounded(&resolved, 16 * 1024 * 1024, "SFZ 文件")
         {
             let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
-            if let Some(load) = domain.sfz_instrument_by_digest(&digest)
+            let base_dir = sfz_base_dir(&resolved);
+            if let Some(load) = domain.sfz_instrument_by_digest(&digest, &base_dir)
                 && !load.initial_cc.is_empty()
             {
                 preset.cc = load.initial_cc.clone();
@@ -8920,6 +8923,73 @@ fn earliest_changed_tick(current: &YebanProjectV1, after: &YebanProjectV1) -> Op
                     consider(p.start_tick);
                 }
             }
+            for (target, lane) in &track.automation_lanes {
+                match old_t.automation_lanes.get(target) {
+                    None => {
+                        for pt in lane.points.values() {
+                            consider(pt.tick);
+                        }
+                    }
+                    Some(old_lane) if old_lane != lane => {
+                        for (pt_id, pt) in &lane.points {
+                            if old_lane.points.get(pt_id) != Some(pt) {
+                                consider(pt.tick);
+                            }
+                        }
+                        for (pt_id, pt) in &old_lane.points {
+                            if !lane.points.contains_key(pt_id) {
+                                consider(pt.tick);
+                            }
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
+            for (target, old_lane) in &old_t.automation_lanes {
+                if !track.automation_lanes.contains_key(target) {
+                    for pt in old_lane.points.values() {
+                        consider(pt.tick);
+                    }
+                }
+            }
+        } else {
+            for lane in track.automation_lanes.values() {
+                for pt in lane.points.values() {
+                    consider(pt.tick);
+                }
+            }
+        }
+    }
+    for (track_id, old_track) in &current.tracks {
+        if !after.tracks.contains_key(track_id) {
+            for p in old_track.clips.values() {
+                consider(p.start_tick);
+            }
+            for lane in old_track.automation_lanes.values() {
+                for pt in lane.points.values() {
+                    consider(pt.tick);
+                }
+            }
+        }
+    }
+    for (tick, bpm) in &after.tempo_map {
+        if current.tempo_map.get(tick) != Some(bpm) {
+            consider(*tick);
+        }
+    }
+    for tick in current.tempo_map.keys() {
+        if !after.tempo_map.contains_key(tick) {
+            consider(*tick);
+        }
+    }
+    for (tick, ts) in &after.time_signature_map {
+        if current.time_signature_map.get(tick) != Some(ts) {
+            consider(*tick);
+        }
+    }
+    for tick in current.time_signature_map.keys() {
+        if !after.time_signature_map.contains_key(tick) {
+            consider(*tick);
         }
     }
     best
@@ -10807,9 +10877,10 @@ fn plan_sfz_registration(
                 "ioError": error.kind().to_string(),)
     })?;
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
+    let base_dir = sfz_base_dir(&path);
     let existing = domain
-        .sfz_instrument_by_key(&digest, initial_cc, sample_hz)
-        .or_else(|| domain.sfz_instrument_by_digest(&digest));
+        .sfz_instrument_by_key(&digest, &base_dir, initial_cc, sample_hz)
+        .or_else(|| domain.sfz_instrument_by_digest(&digest, &base_dir));
     let lazy = arguments
         .get("lazy")
         .and_then(Value::as_bool)
@@ -11789,7 +11860,9 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             // 分轨只含主分支：落盘前注入未合并提案披露，响应与
             // manifest 同带一份（无提案时为 None，不误报）。
             batch.pending_disclosure = export_pending_attachment(domain);
-            stems::write(&batch).map(ToolResponse::success)
+            let sandbox_path = domain.export_sandbox_project_path();
+            store::with_sandbox_project_path(sandbox_path, || stems::write(&batch))
+                .map(ToolResponse::success)
         }
         Plan::RecordWav {
             artifact,
@@ -13114,10 +13187,16 @@ fn with_durability_warning(mut data: Value, durability: store::Durability) -> Va
     data
 }
 
+fn sfz_base_dir(path: &Path) -> PathBuf {
+    let parent = path.parent().unwrap_or_else(|| Path::new(""));
+    std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf())
+}
+
 /// 把一份已解析的装载登记进会话 registry（`yeban_load_sfz` 与预制应用的
 fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
+    let base_dir = sfz_base_dir(&load.path);
     if domain
-        .sfz_instrument_by_key(&load.digest, &load.initial_cc, load.sample_hz)
+        .sfz_instrument_by_key(&load.digest, &base_dir, &load.initial_cc, load.sample_hz)
         .is_some()
     {
         return false;
@@ -13130,8 +13209,9 @@ fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
 
 /// `yeban_load_sfz` 的施加：把**已经解析好**的装载产物登记进会话 registry。
 fn apply_load_sfz(domain: &mut Domain, load: sfz::SfzLoad) -> Result<ToolResponse, Fault> {
+    let base_dir = sfz_base_dir(&load.path);
     if let Some(existing) =
-        domain.sfz_instrument_by_key(&load.digest, &load.initial_cc, load.sample_hz)
+        domain.sfz_instrument_by_key(&load.digest, &base_dir, &load.initial_cc, load.sample_hz)
     {
         let mut response = existing.response_data();
         if let Value::Object(map) = &mut response
@@ -14184,8 +14264,9 @@ pub(crate) fn apply_propose(
     }
     if let Some(load) = sfz_load {
         let digest = load.digest.clone();
+        let base_dir = sfz_base_dir(&load.path);
         register_sfz_load(domain, load);
-        if let Some(registered) = domain.sfz_instrument_by_digest(&digest)
+        if let Some(registered) = domain.sfz_instrument_by_digest(&digest, &base_dir)
             && let Some(object) = data.as_object_mut()
         {
             object.insert(
@@ -19003,5 +19084,98 @@ mod move_tree_regression_tests {
             "resolved proposals must stay bounded at {MAX_RESOLVED_PROPOSALS}, got {}",
             f.domain.proposals.len()
         );
+    }
+
+    #[test]
+    fn earliest_changed_tick_detects_automation_and_removed_track() {
+        use super::earliest_changed_tick;
+        let mut base = yeban_model::YebanProjectV1::default();
+        let keep_id = EntityId::new();
+        let rm_id = EntityId::new();
+        let target = yeban_model::project::AutomationTarget::TrackVolume { track_id: keep_id };
+        let keep_track = yeban_model::TrackV3 {
+            id: keep_id,
+            name: "Keep".to_owned(),
+            ..yeban_model::TrackV3::default()
+        };
+        let mut rm_track = yeban_model::TrackV3 {
+            id: rm_id,
+            name: "Removed".to_owned(),
+            ..yeban_model::TrackV3::default()
+        };
+        let rm_clip = yeban_model::ClipPlacement {
+            id: EntityId::new(),
+            clip_id: EntityId::new(),
+            start_tick: 9_600,
+            duration_ticks: 960,
+            ..yeban_model::ClipPlacement::default()
+        };
+        rm_track.clips.insert(rm_clip.id, rm_clip);
+        base.tracks.insert(keep_id, keep_track);
+        base.tracks.insert(rm_id, rm_track);
+
+        let mut auto_edited = base.clone();
+        let pt_id = EntityId::new();
+        let mut lane = yeban_model::project::AutomationLane::implicit(target);
+        lane.points.insert(
+            pt_id,
+            yeban_model::project::AutomationPoint {
+                id: pt_id,
+                tick: 19_200,
+                value: -3.0,
+                curve: yeban_model::CurveType::Linear,
+            },
+        );
+        auto_edited
+            .tracks
+            .get_mut(&keep_id)
+            .expect("keep")
+            .automation_lanes
+            .insert(target, lane);
+        assert_eq!(earliest_changed_tick(&base, &auto_edited), Some(19_200));
+
+        let mut track_removed = base.clone();
+        track_removed.tracks.remove(&rm_id);
+        assert_eq!(earliest_changed_tick(&base, &track_removed), Some(9_600));
+    }
+
+    #[test]
+    fn sfz_cache_keys_include_canonical_base_dir() {
+        use super::{sfz, sfz_base_dir};
+        let dir_a = std::env::temp_dir().join(format!("yeban-sfz-a-{}", EntityId::new()));
+        let dir_b = std::env::temp_dir().join(format!("yeban-sfz-b-{}", EntityId::new()));
+        std::fs::create_dir_all(&dir_a).expect("dir a");
+        std::fs::create_dir_all(&dir_b).expect("dir b");
+        let path_a = dir_a.join("inst.sfz");
+        let path_b = dir_b.join("inst.sfz");
+        let sfz_text = "<region> sample=tone.wav\n";
+        std::fs::write(&path_a, sfz_text).expect("write a");
+        std::fs::write(&path_b, sfz_text).expect("write b");
+
+        let mut f = fixture("sfz-dir", "valid");
+        let digest = yeban_model::AssetHash::of_bytes(sfz_text.as_bytes())
+            .as_str()
+            .to_owned();
+        let cc = std::collections::BTreeMap::new();
+        let limits = sfz::parse_sample_limits(&serde_json::Map::new()).expect("limits");
+        let load_a = sfz::load_lazy(&path_a, 48_000.0, 1, false, limits, &cc).expect("load_lazy");
+        f.domain.sfz_instruments.insert(load_a.id, load_a);
+        assert!(
+            f.domain
+                .sfz_instrument_by_key(&digest, &sfz_base_dir(&path_a), &cc, 48_000.0)
+                .is_some()
+        );
+        assert!(
+            f.domain
+                .sfz_instrument_by_key(&digest, &sfz_base_dir(&path_b), &cc, 48_000.0)
+                .is_none()
+        );
+        assert!(
+            f.domain
+                .sfz_instrument_by_digest(&digest, &sfz_base_dir(&path_b))
+                .is_none()
+        );
+        let _ = std::fs::remove_dir_all(&dir_a);
+        let _ = std::fs::remove_dir_all(&dir_b);
     }
 }
