@@ -299,7 +299,7 @@ fn stems_range_frames_match_manifest_when_notes_overhang_short_clip() {
     let range_frames = data["renderRange"]["frames"]
         .as_u64()
         .expect("range frames");
-    assert_eq!(range_frames, 80_000, "{data}");
+    assert_eq!(range_frames, 75_000, "{data}");
     for row in stem_rows(&data) {
         assert_eq!(
             row["frames"].as_u64(),

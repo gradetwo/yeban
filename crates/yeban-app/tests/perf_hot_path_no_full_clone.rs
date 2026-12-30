@@ -61,7 +61,8 @@ fn arm_audio_clips_does_not_clone_snapshot_per_asset() {
     }
     let body = &src[start..end];
     assert!(
-        body.contains("attach_audio_asset("),
+        body.contains("attach_audio_asset(")
+            || body.contains("attach_audio_asset_with_transforms("),
         "arm_audio_clips_into_snapshot should attach PCM in place via attach_audio_asset"
     );
     assert!(

@@ -47,7 +47,10 @@ fn file_names(stems: &Value) -> Vec<String> {
         .iter()
         .map(|row| {
             let path = row["path"].as_str().expect("stem path");
-            path.rsplit('/').next().expect("file name").to_owned()
+            path.rsplit(['/', '\\'])
+                .next()
+                .expect("file name")
+                .to_owned()
         })
         .collect()
 }

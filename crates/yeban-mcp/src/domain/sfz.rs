@@ -1268,9 +1268,6 @@ fn collect_preview_unapplied_opcodes(
     if !region.var_mods.is_empty() {
         out.insert("varNN_*");
     }
-    if region.loop_crossfade > 0.0 {
-        out.insert("loop_crossfade");
-    }
 }
 
 /// ⭐ **带用户初始 CC 的门控普查**：探针 = 生效种子值（用户初始值 ?? 文件缺省）。
@@ -4691,12 +4688,20 @@ pub(super) fn note_wave_at_with_cuts(
             let prepare_channel = |pcm: &[f32]| -> Vec<f32> {
                 let (from, to) = sample_span_bounds(region, pcm.len(), rand);
                 let source: Vec<f32> = if spec.loops() {
+                    let cf_frames = if region.loop_crossfade > 0.0 {
+                        (f64::from(region.loop_crossfade) * f64::from(reading.sample_hz))
+                            .round()
+                            .max(0.0) as usize
+                    } else {
+                        0
+                    };
                     loop_expanded_pcm(
                         &pcm[from..to],
                         spec.loop_window,
                         from as u64,
                         span,
                         file_rate,
+                        cf_frames,
                     )
                 } else {
                     pcm[from..to].to_vec()
@@ -4903,6 +4908,7 @@ fn loop_expanded_pcm(
     from: u64,
     span: usize,
     rate: f32,
+    crossfade_frames: usize,
 ) -> Vec<f32> {
     // Match yeban-engine's reduce_loop_window(): when loop_end == 0 (window == None),
     // loop across the whole sample slice rather than silently skipping loop expansion [P1-12].
@@ -4922,8 +4928,23 @@ fn loop_expanded_pcm(
     let mut out = Vec::with_capacity(need);
     out.extend_from_slice(&slice[..body_start]);
     let body = &slice[body_start..body_end];
+    let cf = crossfade_frames.min(body.len());
     while out.len() < need {
+        let base = out.len();
         out.extend_from_slice(body);
+        if cf > 0 {
+            let inv_cf = 1.0 / (cf as f32);
+            let tail_start = base + body.len() - cf;
+            for i in 0..cf {
+                let t = (i as f32) * inv_cf;
+                let head = if body_start >= cf {
+                    slice[body_start - cf + i]
+                } else {
+                    body[i]
+                };
+                out[tail_start + i] = out[tail_start + i] * (1.0 - t) + head * t;
+            }
+        }
     }
     out
 }
@@ -5811,5 +5832,29 @@ mod empty_sample_span_tests {
         );
         assert_eq!(outcome.notes_using_empty_span, 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ISS-MY4XEULX-321CBD: loop_expanded_pcm must crossfade the loop seam when
+    /// crossfade_frames > 0, and collect_preview_unapplied_opcodes must no longer
+    /// list `loop_crossfade`.
+    #[test]
+    fn loop_expanded_pcm_applies_crossfade_and_opcode_is_not_unapplied() {
+        let slice = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let win = Some(super::LoopWindow { start: 4, end: 8 });
+        let hard = super::loop_expanded_pcm(&slice, win, 0, 16, 1.0, 0);
+        let xf = super::loop_expanded_pcm(&slice, win, 0, 16, 1.0, 4);
+        assert_eq!(hard[7], 1.0);
+        assert!(
+            xf[7] < hard[7],
+            "expected crossfade ramp down toward pre-loop 0.0 at seam, got {}",
+            xf[7]
+        );
+        let inst = parse("<region> sample=*sine loop_mode=loop_continuous loop_start=4 loop_end=8 loop_crossfade=0.01").expect("parse");
+        let mut unapplied = std::collections::BTreeSet::new();
+        super::collect_preview_unapplied_opcodes(&inst.regions()[0], &mut unapplied);
+        assert!(
+            !unapplied.contains("loop_crossfade"),
+            "loop_crossfade is now applied in preview: {unapplied:?}"
+        );
     }
 }

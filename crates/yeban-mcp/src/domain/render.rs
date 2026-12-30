@@ -8932,7 +8932,8 @@ fn build_source(
                                 v as i64
                             }
                         }
-                        .max(1);
+                        .max(1)
+                        .min(prepared.frames.saturating_sub(seg_source_offset).max(1));
                         let key = (
                             seg_asset.clone(),
                             transform.stretch_ratio.to_bits(),
@@ -9069,7 +9070,8 @@ fn build_source(
                             v as i64
                         }
                     }
-                    .max(1);
+                    .max(1)
+                    .min(prepared.frames.saturating_sub(source_start_raw).max(1));
                     (source_start_raw, needed)
                 };
                 let key = (

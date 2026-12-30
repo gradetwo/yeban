@@ -32,14 +32,17 @@ fn call_raw(dispatcher: &mut Dispatcher, id: &str, tool: &str, arguments: Value)
 }
 
 fn open_project(dispatcher: &mut Dispatcher) -> String {
-    let path = std::env::temp_dir().join(format!(
-        "yeban-batch-gain-fade-{}-{}.yeban",
+    let dir = std::env::temp_dir().join(format!(
+        "yeban-batch-gain-fade-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    let path = dir.join("project.yeban");
     let opened = call_raw(
         dispatcher,
         "open",

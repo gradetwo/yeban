@@ -174,7 +174,11 @@ fn stems_disclose_loudness_measurement_and_scale_invariant_reading_is_gain_linea
         fx.set_gain(*gain);
         let data = fx.export(&format!("stem-{index}"));
         let stem = &data["stems"][0];
-        assert_eq!(stem["frames"], json!(288_000), "rendered project is 6 s");
+        assert_eq!(
+            stem["frames"],
+            json!(192_000),
+            "rendered project is 4 s (no implicit 2 s tail)"
+        );
         let gated_lufs = f64_value(stem, "integratedLufs");
         let scale_lufs = f64_value(stem, "scaleInvariantIntegratedLufs");
         gated.push(gated_lufs);

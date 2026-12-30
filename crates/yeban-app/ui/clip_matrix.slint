@@ -129,18 +129,32 @@ export component HybridClipMatrixDrawer inherits Rectangle {
             }
         }
 
-        VerticalLayout {
-            spacing: 0px;
+        clip_matrix_scroll := Flickable {
             vertical-stretch: 1;
+            interactive: true;
+            content-width: self.width;
+            content-height: root.tracks.length * 64px + 38px;
 
-            for trk in root.tracks : Rectangle {
-                vertical-stretch: 1;
-                min-height: 64px;
-                max-height: 160px;
+            Rectangle {
+                x: 0px;
+                y: -clip_matrix_scroll.content-y;
+                width: clip_matrix_scroll.width;
+                height: clip_matrix_scroll.height;
+                background: transparent;
+
+            for trk[tidx] in root.tracks : Rectangle {
+                property <length> row-abs-y: tidx * 64px;
+                property <bool> shown: (self.row-abs-y + 64px) >= -clip_matrix_scroll.content-y - 64px
+                    && self.row-abs-y <= -clip_matrix_scroll.content-y + clip_matrix_scroll.height + 64px;
+                visible: self.shown;
+                x: 0px;
+                y: self.row-abs-y + clip_matrix_scroll.content-y;
+                width: parent.width;
+                height: 64px;
                 background: trk.id == root.selected-track-id ? Theme.bg-surface : transparent;
                 border-color: Tokens.line;
 
-                HorizontalLayout {
+                if self.shown : HorizontalLayout {
                     padding: 5px;
                     spacing: 4px;
 
@@ -289,11 +303,6 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                     }
                 }
             }
-
-            Rectangle {
-                vertical-stretch: 0;
-                height: 38px;
-                background: transparent;
             }
         }
     }

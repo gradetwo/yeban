@@ -1103,6 +1103,10 @@ impl InputContext {
             }
         }
 
+        if !modifiers.command() && crate::file_picker::native_dialog_suppresses_shortcuts() {
+            return Resolution::PassThrough;
+        }
+
         // T-FIX-2016150：`F5`/`F6` 必须站在 TextInput 焦点门之后。此前它
         // 们在门之前直接返回 `ShowView`，输入框聚焦时也会穿透切换主视图，
         // 打断打字。门后位置与原来完全等价（画布聚焦时任何修饰组合都命中
@@ -1820,6 +1824,29 @@ mod command_platform_exclusive_tests {
         assert_eq!(
             ctx.resolve_logical(LogicalKey::Character('v'), Modifiers::command_key()),
             Resolution::PassThrough
+        );
+    }
+
+    /// ISS-MXYPOW4Z-024A58: single-key shortcuts like `r` must not fire while a native
+    /// OS file dialog is open or inside its post-close cooldown.
+    #[test]
+    fn native_dialog_guard_suppresses_single_key_record_shortcut() {
+        let ctx = InputContext::new();
+        {
+            let _guard = crate::file_picker::NativeDialogGuard::enter();
+            assert_eq!(
+                ctx.resolve_logical(LogicalKey::Character('r'), Modifiers::default()),
+                Resolution::PassThrough
+            );
+        }
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::Character('r'), Modifiers::default()),
+            Resolution::PassThrough
+        );
+        crate::file_picker::clear_native_dialog_cooldown_for_test();
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::Character('r'), Modifiers::default()),
+            Resolution::Action(Action::ToggleRecord)
         );
     }
 }

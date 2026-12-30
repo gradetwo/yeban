@@ -1,6 +1,60 @@
 //! **原生文件对话框的唯一能力面**（任务单 `#86` **乙**）。
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// Active native file/message dialog count (suppresses leaked global single-key shortcuts).
+static ACTIVE_NATIVE_DIALOGS: AtomicUsize = AtomicUsize::new(0);
+/// Brief cooldown deadline after a native dialog closes so trailing OS key-up/key-repeat
+/// events cannot trigger single-key shortcuts like `r` (record).
+static NATIVE_DIALOG_COOLDOWN_UNTIL: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+const NATIVE_DIALOG_COOLDOWN: Duration = Duration::from_millis(200);
+
+fn cooldown_slot() -> &'static Mutex<Option<Instant>> {
+    NATIVE_DIALOG_COOLDOWN_UNTIL.get_or_init(|| Mutex::new(None))
+}
+
+/// RAII guard held for the lifetime of a blocking native dialog call.
+pub(crate) struct NativeDialogGuard;
+
+impl NativeDialogGuard {
+    pub(crate) fn enter() -> Self {
+        ACTIVE_NATIVE_DIALOGS.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for NativeDialogGuard {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = cooldown_slot().lock() {
+            *slot = Some(Instant::now() + NATIVE_DIALOG_COOLDOWN);
+        }
+        ACTIVE_NATIVE_DIALOGS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Returns `true` while a native OS file dialog is open or within its post-close cooldown.
+#[must_use]
+pub(crate) fn native_dialog_suppresses_shortcuts() -> bool {
+    if ACTIVE_NATIVE_DIALOGS.load(Ordering::Acquire) > 0 {
+        return true;
+    }
+    if let Ok(slot) = cooldown_slot().lock()
+        && let Some(until) = *slot
+    {
+        return Instant::now() < until;
+    }
+    false
+}
+
+#[cfg(test)]
+pub(crate) fn clear_native_dialog_cooldown_for_test() {
+    if let Ok(mut slot) = cooldown_slot().lock() {
+        *slot = None;
+    }
+}
 
 /// 一次"挑路径"的**请求** —— 调用方表达它要什么，本模块负责把它翻成对话框。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,16 +213,19 @@ pub struct NativeFilePicker;
 /// 这是唯一包裹点：四个原生入口都走它，调用点不得再各扣一份。
 impl FilePicker for NativeFilePicker {
     fn choose_open(&self, request: &PickerRequest) -> Option<PathBuf> {
+        let _dialog_guard = NativeDialogGuard::enter();
         crate::ui_timing::exclude_user_wait(|| build(request).pick_file())
     }
 
     /// ⭐ T-FIX-2005214：原生文件夹选择器（`rfd::FileDialog::pick_folder()`）。
     fn choose_folder(&self, request: &PickerRequest) -> Option<PathBuf> {
+        let _dialog_guard = NativeDialogGuard::enter();
         crate::ui_timing::exclude_user_wait(|| build(request).pick_folder())
     }
 
     /// ⭐ 原生覆盖确认（T-FIX-308）：`Ok` 才允许覆盖；`Cancel` / 关窗都是"不覆盖"。
     fn confirm_overwrite(&self, target: OverwriteTarget, path: &Path) -> bool {
+        let _dialog_guard = NativeDialogGuard::enter();
         crate::ui_timing::exclude_user_wait(|| {
             rfd::MessageDialog::new()
                 .set_title(target.title())
@@ -181,6 +238,7 @@ impl FilePicker for NativeFilePicker {
     }
 
     fn choose_save(&self, request: &PickerRequest) -> Option<PathBuf> {
+        let _dialog_guard = NativeDialogGuard::enter();
         crate::ui_timing::exclude_user_wait(|| {
             #[cfg(windows)]
             {

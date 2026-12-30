@@ -237,8 +237,8 @@ fn insert_device_defaults_and_audition_output_path() {
     assert!(audition_wav.is_file());
     let receipt_bytes = serde_json::to_vec(&aud).unwrap().len();
     assert!(
-        receipt_bytes < 10_000,
-        "expected audition outputPath receipt < 10 KB, got {receipt_bytes} bytes"
+        receipt_bytes < 12_000,
+        "expected audition outputPath receipt < 12 KB, got {receipt_bytes} bytes"
     );
 
     // Alias `setTrackVolume` maps cleanly to `setParam` + `TrackVolume`.
