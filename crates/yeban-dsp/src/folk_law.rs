@@ -855,8 +855,8 @@ impl FolkVoice {
                 };
                 let comb = lerp(comb_raw, 0.55 + 0.45 * comb_raw, notch_fill);
                 let slope = if is_guqin {
-                    // 30 个零污染孤立真琴单音拟合：低音区(62–130Hz)基频主导且陡降，中/高音区由下方槽腹木腔曲线自然托出 H2–H4
-                    if f0 < 125.0 { 0.88 } else { 0.92 }
+                    // 托起 H4–H7 醇厚泛音平台，避免 4 阶以上急跌导致音色发单薄
+                    if f0 < 125.0 { 0.74 } else { 0.76 }
                 } else {
                     (0.48 + 0.32 * roll).clamp(0.52, 1.22)
                 };
@@ -864,17 +864,23 @@ impl FolkVoice {
 
                 // 槽腹多模态木腔加权（30 个零污染孤立真琴单音拟合：统一木腔共振令中音区 H3/H4 与高音区 H2 自然突出）
                 let body_w = if is_guqin {
-                    // 听感校准：释放低音 D2 的 250–1000Hz 空灵木腔，收柔 1.8kHz 钢弦感，回归丝弦温润通透
+                    // 饱满厚实木腔权重：巩固基频底盘与 340–660Hz 槽腹胸腔厚度，平滑衔接中高泛音
                     let g_lo =
-                        0.24 * libm::expf(-0.5 * ((fk - 76.0) / 34.0) * ((fk - 76.0) / 34.0));
+                        0.62 * libm::expf(-0.5 * ((fk - 74.0) / 28.0) * ((fk - 74.0) / 28.0));
                     let g_cav =
-                        1.04 * libm::expf(-0.5 * ((fk - 370.0) / 155.0) * ((fk - 370.0) / 155.0));
+                        0.96 * libm::expf(-0.5 * ((fk - 385.0) / 130.0) * ((fk - 385.0) / 130.0));
                     let g_air =
-                        0.78 * libm::expf(-0.5 * ((fk - 840.0) / 240.0) * ((fk - 840.0) / 240.0));
+                        1.26 * libm::expf(-0.5 * ((fk - 600.0) / 210.0) * ((fk - 600.0) / 210.0));
                     let g_shimmer =
-                        0.26 * libm::expf(-0.5 * ((fk - 1800.0) / 520.0) * ((fk - 1800.0) / 520.0));
-                    let floor = 0.38 / (1.0 + libm::powf(fk / 3600.0, 1.45));
-                    g_lo + g_cav + g_air + g_shimmer + floor
+                        0.76 * libm::expf(-0.5 * ((fk - 940.0) / 280.0) * ((fk - 940.0) / 280.0));
+                    let floor = 0.28 / (1.0 + libm::powf(fk / 3200.0, 1.55));
+                    // 桥码对基频纵向耦合补偿：抵消靠岳山拨弦(beta≈0.095)在梳状因子上对 H1 的过度削弱，夯实中高音厚实底盘
+                    let f0_anchor = if m == 0 {
+                        if f0 >= 120.0 { 2.05 } else { 1.10 }
+                    } else {
+                        1.0
+                    };
+                    (g_lo + g_cav + g_air + g_shimmer + floor) * f0_anchor
                 } else {
                     0.34 / (1.0 + libm::powf(fk / law.high_shelf_hz.clamp(2200.0, 7500.0), 1.6))
                 };
@@ -1538,7 +1544,14 @@ impl FolkVoice {
                 } else {
                     0.0
                 };
-                sum + symp_sum + pick + wood_tap + plate_layer
+                if is_guqin_rt {
+                    // 面板木质温润微饱和：把分散的模态泛音粘合为一体化的厚实木腔质感
+                    let driven = (sum + symp_sum) * 1.12;
+                    let wood_glue = fast_tanh_pade76(driven) * 0.90 + 0.025 * driven * driven;
+                    wood_glue + pick + wood_tap + plate_layer
+                } else {
+                    sum + symp_sum + pick + wood_tap + plate_layer
+                }
             }
             FolkKind::Metallophone => {
                 // 8 模态非谐振青铜编钟 / 玉石编磬合成器（含青铜撞击音高微涨与木槌/钟体冲击温润层）
@@ -1861,7 +1874,7 @@ pub fn default_guqin_law() -> FolkTimbreLaw {
         vib_delay_ms: 315.0,
         vib_asym: 0.08,
         vib_amp_mod: 0.015,
-        bow_or_jet_pos: 0.132,
+        bow_or_jet_pos: 0.095,
         harmonic_rolloff: 1.02,
         vel_to_bright: 0.78,
         pressure_drive: 0.08,
@@ -1871,15 +1884,15 @@ pub fn default_guqin_law() -> FolkTimbreLaw {
         attack_transient: 0.22,
         dimo_amount: 0.04,
         dimo_hz: 1450.0,
-        cavity_hp_hz: 62.0,
-        body_f1_hz: 368.0,
-        body_q1: 1.2,
-        body_g1_db: 0.6,
-        body_f2_hz: 520.0,
-        body_q2: 1.2,
-        body_g2_db: 1.2,
-        body_f3_hz: 1250.0,
-        body_g3_db: 0.5,
+        cavity_hp_hz: 42.0,
+        body_f1_hz: 315.0,
+        body_q1: 0.95,
+        body_g1_db: 2.0,
+        body_f2_hz: 560.0,
+        body_q2: 0.90,
+        body_g2_db: 3.4,
+        body_f3_hz: 1050.0,
+        body_g3_db: 1.2,
         high_shelf_hz: 4500.0,
         high_shelf_db: -2.0,
         room_air_mix: 0.46,
