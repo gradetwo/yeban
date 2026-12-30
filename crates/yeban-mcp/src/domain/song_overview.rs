@@ -24,7 +24,9 @@ use crate::output_schema::{
 use crate::tools::ToolCall;
 
 use super::error::Fault;
-use super::{Domain, arg_bool, arg_str, require_active};
+use super::{
+    Domain, PendingDisclosure, arg_bool, arg_str, pending_proposals_value, require_active,
+};
 
 /// 宿主没有注入 provider 时的 `data.reason`（与 `engineUnavailable` 同款命名）。
 pub const PROVIDER_UNAVAILABLE_REASON: &str = "providerUnavailable";
@@ -661,6 +663,40 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         } else {
             overview_html_report_with_title(&overview, &project.title)
         };
+        // ISS-MY7VJDTQ-D6E3D5: HTML 与 JSON 同口径披露未合并提案，
+        // 否则报告数值会被误读为已含提案。
+        if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) {
+            let ids = pending["proposalIds"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .unwrap_or_default();
+            let notice = format!(
+                "<div class=\"pending-proposals-note\" style=\"padding:10px 12px;margin-bottom:12px;\
+                 border:1px solid #c8a24a;background:#2a2418;color:#f0e2c0\">\
+                pendingProposals: {} 个未合并提案未计入本报告（主分支数值）；\
+                 proposalIds: {}{}。{}</div>",
+                pending["count"],
+                ids,
+                if pending["proposalIdsTruncated"].as_bool() == Some(true) {
+                    format!("（另有 {} 个未列出）", pending["omittedProposalIdCount"])
+                } else {
+                    String::new()
+                },
+                pending["note"].as_str().unwrap_or_default()
+            );
+            let anchor = "<div class=\"wrap\">";
+            if let Some(pos) = html.find(anchor) {
+                html.insert_str(pos + anchor.len(), &notice);
+            } else {
+                html.insert_str(0, &notice);
+            }
+        }
         if projection_truncated {
             let causes = projection.causes();
             let notice = format!(
@@ -777,6 +813,12 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         );
     }
     object.insert("cacheHit".to_owned(), Value::from(cache_hit));
+    // ISS-MY7VJDTQ-D6E3D5: 与 query/export/save 同口径——有未合并提案
+    // 才披露 pendingProposals（count/有界 ids/落盘真话），无则缺席。
+    // 披露在缓存之外逐次附加，提案不失效总览缓存也不丢披露。
+    if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) {
+        object.insert("pendingProposals".to_owned(), pending);
+    }
     if include_png_path {
         object.insert("pngPath".to_owned(), Value::Null);
         object.insert(

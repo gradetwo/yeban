@@ -2082,6 +2082,21 @@ fn query_engine_state() -> Value {
         json!({
             "dirty": {"type": "boolean"},
             "activePath": {"type": ["string", "null"]},
+            "pendingProposals": {
+                "type": "object",
+                "description": "未合并提案披露（与 query/export/save 同口径）：仅当 count > 0 时出现（含 delta/transportOnly 瘦身形态），无未合并提案时缺席；主分支状态未被提案改变",
+                "required": ["count", "proposalIds", "proposalIdsTruncated", "persisted", "note"],
+                "properties": {
+                    "count": {"type": "integer"},
+                    "limit": {"type": "integer"},
+                    "proposalIds": {"type": "array", "items": {"type": "string"}},
+                    "proposalIdsTruncated": {"type": "boolean"},
+                    "omittedProposalIdCount": {"type": "integer"},
+                    "persisted": {"type": "boolean"},
+                    "mainBranchContentChangedBySave": {"type": "boolean"},
+                    "note": {"type": "string"}
+                }
+            },
             "session": {
                 "type": "object",
                 "required": [

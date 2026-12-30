@@ -9,8 +9,8 @@ use crate::output_schema::{
 };
 use crate::tools::ToolCall;
 
-use super::Plan;
 use super::error::Fault;
+use super::{Domain, PendingDisclosure, Plan, pending_proposals_value};
 
 /// 快照形状非法时的 `data.reason`（缺字段、类型错、行键重复、小节号为 0）。
 pub const INVALID_SNAPSHOT_REASON: &str = "invalidSnapshot";
@@ -354,13 +354,53 @@ pub fn compare_snapshots(a: &SongOverview, b: &SongOverview) -> Result<SongOverv
     Ok(diff_overviews(a, b))
 }
 
+/// 快照自带的 `pendingProposals` 披露（`get_song_overview` 附加）：
+/// 只认 count > 0 的对象形状，其余视为无披露。
+fn snapshot_pending(call: &ToolCall, name: &str) -> Option<serde_json::Value> {
+    let pending = call.arguments.get(name)?.get("pendingProposals")?;
+    let count = pending.get("count")?.as_u64()?;
+    (count > 0).then(|| pending.clone())
+}
+
 /// `compare_song_snapshots` 的只读规划（不要求活跃工程、不调 provider）。
-pub fn plan_compare_song_snapshots(call: &ToolCall) -> Result<Plan, Fault> {
+/// ISS-MY7VJDTQ-D6E3D5: Diff 只比主分支快照，未合并提案不在数值里——
+/// 快照自带披露与当前会话未合并提案任一存在时，顶层附
+/// `pendingProposals {snapshotA?, snapshotB?, current?, note}`，无则缺席
+/// （与 query/export/save 的「有才披露」同口径）。
+pub fn plan_compare_song_snapshots(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let a = arg_snapshot(call, "snapshot_a")?;
     let b = arg_snapshot(call, "snapshot_b")?;
     let diff = compare_snapshots(&a, &b)?;
-    let data = serde_json::to_value(diff).map_err(|error| {
+    let mut data = serde_json::to_value(diff).map_err(|error| {
         Fault::io_msg(format!("Diff 序列化失败（实现级状况，不应发生）: {error}"))
     })?;
+    let snapshot_a = snapshot_pending(call, "snapshot_a");
+    let snapshot_b = snapshot_pending(call, "snapshot_b");
+    let current = pending_proposals_value(domain, PendingDisclosure::NoSave);
+    if snapshot_a.is_some() || snapshot_b.is_some() || current.is_some() {
+        let mut pending = serde_json::Map::new();
+        if let Some(value) = snapshot_a {
+            pending.insert("snapshotA".to_owned(), value);
+        }
+        if let Some(value) = snapshot_b {
+            pending.insert("snapshotB".to_owned(), value);
+        }
+        if let Some(value) = current {
+            pending.insert("current".to_owned(), value);
+        }
+        pending.insert(
+            "note".to_owned(),
+            serde_json::Value::from(
+                "本 Diff 只比两份主分支快照，未合并提案未计入数值；\
+                 snapshotA/snapshotB 为采集快照时的披露，current 为当前会话未合并提案。",
+            ),
+        );
+        if let Some(map) = data.as_object_mut() {
+            map.insert(
+                "pendingProposals".to_owned(),
+                serde_json::Value::Object(pending),
+            );
+        }
+    }
     Ok(Plan::CompareSongSnapshots { data })
 }

@@ -3284,7 +3284,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_correct_pitch_notes" => otcp::plan_correct_pitch_notes(domain, call),
         "yeban_move_track" => plan_move_track(domain, call),
         "yeban_generate_drum_pattern" => plan_generate_drum_pattern(domain, call),
-        "compare_song_snapshots" => compare_snapshots::plan_compare_song_snapshots(call),
+        "compare_song_snapshots" => compare_snapshots::plan_compare_song_snapshots(domain, call),
         "yeban_freeze_track" => plan_freeze_track(domain, call),
         "yeban_unfreeze_track" => plan_unfreeze_track(domain, call),
         "yeban_cleanup_unused_assets" => cleanup_assets::plan(domain, call),
@@ -8202,6 +8202,12 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
                 .save_target_path()
                 .map_or(Value::Null, |path| Value::from(path.display().to_string())),
         );
+        // ISS-MY7VJDTQ-D6E3D5: 与 query/export/save 同口径披露未合并
+        // 提案（有才出现）；delta/transportOnly 瘦身形态同样披露，
+        // 否则走带轮询会把主分支状态误读为已含提案。
+        if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) {
+            map.insert("pendingProposals".to_owned(), pending);
+        }
     }
     Ok(Plan::EngineState { data })
 }
