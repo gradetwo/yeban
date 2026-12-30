@@ -440,8 +440,12 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
     let frames_written = drain.frames_written();
     let sink = drain.into_inner();
     let peak = math::peak_of(&sink.samples);
-    let (bytes, header_bytes, payload_bytes) =
-        render::encode_container_without_bext(&sink.samples, request.sample_rate, DITHER_SEED)?;
+    let (bytes, header_bytes, payload_bytes) = render::encode_container_without_bext(
+        &sink.samples,
+        request.sample_rate,
+        request.channels,
+        DITHER_SEED,
+    )?;
     Ok(RecordArtifact {
         request: *request,
         path: PathBuf::new(),
@@ -464,4 +468,45 @@ fn io_fault(error: &std::io::Error) -> Fault {
 /// 旧入口：录音产物固定 WAV，直接转给 T-FIX-1023 的统一门。
 pub fn guard_output_path(output: &Path, project_path: &Path) -> Result<(), Fault> {
     store::guard_file_output(output, Some(project_path), "wav")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mono_and_stereo_wav_headers_match_requested_channels() {
+        for (channels, expected_block_align) in [(1u16, 3u16), (2u16, 6u16)] {
+            let req = RecordRequest {
+                sample_rate: 48_000,
+                seconds: 0.25,
+                tone_hz: 440.0,
+                channels,
+                capacity_frames: 4096,
+                drain_batch: 256,
+            };
+            let artifact = record(&req).expect("record should succeed");
+            assert_eq!(artifact.bytes.get(0..4), Some(b"RIFF".as_slice()));
+            let fmt_channels = u16::from_le_bytes([artifact.bytes[22], artifact.bytes[23]]);
+            let byte_rate = u32::from_le_bytes([
+                artifact.bytes[28],
+                artifact.bytes[29],
+                artifact.bytes[30],
+                artifact.bytes[31],
+            ]);
+            let block_align = u16::from_le_bytes([artifact.bytes[32], artifact.bytes[33]]);
+            assert_eq!(fmt_channels, channels, "channels header mismatch");
+            assert_eq!(block_align, expected_block_align, "blockAlign mismatch");
+            assert_eq!(
+                byte_rate,
+                48_000 * u32::from(expected_block_align),
+                "byteRate mismatch"
+            );
+            assert_eq!(artifact.frames_written, 12_000);
+            assert_eq!(
+                artifact.payload_bytes,
+                12_000 * usize::from(expected_block_align)
+            );
+        }
+    }
 }

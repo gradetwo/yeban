@@ -696,8 +696,12 @@ fn load_container_with_migration(
             }
             Err(error) => return Err(container_fault(path, &error)),
         };
-    let graph = decode_history_dag(path, &archive.history_dag)?;
+    let (graph, history_note) = decode_history_dag(path, &archive.history_dag)?;
     let proposals = decode_proposals(path, archive.proposals.as_deref())?;
+    let mut load_notes = archive.load_notes;
+    if let Some(note) = history_note {
+        load_notes.push(note);
+    }
     Ok(LoadMigrationOutcome::Loaded {
         loaded: Box::new(LoadedProject {
             project: archive.project,
@@ -706,7 +710,7 @@ fn load_container_with_migration(
             assets: archive.assets.into_iter().collect(),
             embedded_presets: archive.embedded_presets,
             proposals,
-            load_notes: archive.load_notes,
+            load_notes,
         }),
         migration,
     })
@@ -724,30 +728,42 @@ pub(super) fn decode_proposals(
 }
 
 /// `history.dag` 的读取口径（`ARCH-OPS-002`）。
-fn decode_history_dag(path: &Path, raw: &[u8]) -> Result<Option<CommitGraph>, Fault> {
+/// 若 `history.dag` 损坏或缺少 `main` 分支，但 `project.json` 已通过全部校验，
+/// 按救援模式重建空提交图谱并把告警写入 `load_notes`，避免完好工程永久打不开。
+fn decode_history_dag(
+    path: &Path,
+    raw: &[u8],
+) -> Result<(Option<CommitGraph>, Option<String>), Fault> {
     if raw.is_empty() {
-        return Ok(None);
+        return Ok((None, None));
     }
-    let graph: CommitGraph = serde_json::from_slice(raw).map_err(|error| {
-        fault_json!(io_error, format!(
-                "`history.dag` 不是合法的 CommitGraph JSON ({}): {error}",
-                path.display()
-            ), "specId": "ARCH-OPS-002",
-                "containerEntry": yeban_model::container::HISTORY_DAG_NAME,)
-    })?;
+    let graph: CommitGraph = match serde_json::from_slice(raw) {
+        Ok(graph) => graph,
+        Err(error) => {
+            return Ok((
+                None,
+                Some(format!(
+                    "historyCorruptReset: `history.dag` 不是合法的 CommitGraph JSON ({}): {error}；已按完好的 project.json 重建空提交图谱（原文件未被改写）",
+                    path.display()
+                )),
+            ));
+        }
+    };
     if graph.commits.is_empty() {
-        return Ok(None);
+        return Ok((None, None));
     }
     if !graph.branches.contains_key(MAIN_BRANCH) {
-        return Err(fault_json!(io_error, format!(
-                "`history.dag` 有 {} 条提交但没有 `{MAIN_BRANCH}` 分支 ({})",
+        let branches: Vec<_> = graph.branches.keys().collect();
+        return Ok((
+            None,
+            Some(format!(
+                "historyCorruptReset: `history.dag` 有 {} 条提交但没有 `{MAIN_BRANCH}` 分支 ({}; branches={branches:?})；已按完好的 project.json 重建空提交图谱（原文件未被改写）",
                 graph.commits.len(),
                 path.display()
-            ), "specId": "ARCH-OPS-002",
-                "containerEntry": yeban_model::container::HISTORY_DAG_NAME,
-                "branches": graph.branches.keys().collect::<Vec<_>>(),));
+            )),
+        ));
     }
-    Ok(Some(graph))
+    Ok((Some(graph), None))
 }
 
 /// 把工程序列化成**规范化文本**（美化 JSON + 结尾换行）。
@@ -1336,6 +1352,29 @@ fn guard_export_root_with(
     Ok(())
 }
 
+thread_local! {
+    /// 当 GUI 通过原生文件夹选择对话框显式挑选了输出目录时，放行默认导出沙箱根校验
+    /// （显式设置了 `YEBAN_MCP_EXPORT_ROOT` 时仍以该环境变量为准；保护活跃工程、
+    /// `.yeban.lock`、符号链接、扩展名及 `stemFileEscapedOutDir` 均保持不变）。
+    static ALLOW_USER_PICKED_OUTSIDE_SANDBOX: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+/// 在作用域内放行 GUI 用户显式选定的输出目录（不影响 MCP 工具默认沙箱）。
+pub(crate) fn with_user_picked_output_dir<R>(f: impl FnOnce() -> R) -> R {
+    ALLOW_USER_PICKED_OUTSIDE_SANDBOX.with(|flag| {
+        let prev = flag.replace(true);
+        struct Reset<'a>(&'a std::cell::Cell<bool>, bool);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                self.0.set(self.1);
+            }
+        }
+        let _reset = Reset(flag, prev);
+        f()
+    })
+}
+
 fn guard_export_root(
     resolved: &Path,
     output: &Path,
@@ -1346,6 +1385,9 @@ fn guard_export_root(
         .map(PathBuf::from);
     if let Some(ref root) = explicit_root {
         return guard_export_root_with(resolved, output, Some(root));
+    }
+    if ALLOW_USER_PICKED_OUTSIDE_SANDBOX.with(std::cell::Cell::get) {
+        return Ok(());
     }
     let lexical = absolute_lexical(output)?;
     let raw_temp = std::env::temp_dir();

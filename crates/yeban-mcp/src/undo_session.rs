@@ -677,6 +677,44 @@ fn op_applied_state_is_indeterminate(op: &Op) -> bool {
         Op::SetTrackSolo {
             old_solo, new_solo, ..
         } => old_solo == new_solo,
+        Op::SetTrackDelay {
+            old_delay_samples,
+            new_delay_samples,
+            ..
+        } => old_delay_samples == new_delay_samples,
+        Op::SetTrackPolarity {
+            old_invert,
+            new_invert,
+            ..
+        } => old_invert == new_invert,
+        Op::SetTrackTune {
+            old_tune_cents,
+            new_tune_cents,
+            ..
+        } => old_tune_cents.to_bits() == new_tune_cents.to_bits(),
+        Op::SetClipPlacementMuted {
+            old_muted,
+            new_muted,
+            ..
+        } => old_muted == new_muted,
+        Op::SetClipPlacementDuration {
+            old_duration_ticks,
+            new_duration_ticks,
+            ..
+        } => old_duration_ticks == new_duration_ticks,
+        Op::SetClipPlacementOffset {
+            old_offset_samples,
+            new_offset_samples,
+            ..
+        } => old_offset_samples == new_offset_samples,
+        Op::SetRoutingGain {
+            old_gain_db,
+            new_gain_db,
+            ..
+        } => old_gain_db.map(f32::to_bits) == new_gain_db.map(f32::to_bits),
+        Op::SetTempo {
+            old_bpm, new_bpm, ..
+        } => old_bpm == new_bpm,
         Op::SetDeviceBypassed {
             old_bypassed,
             new_bypassed,

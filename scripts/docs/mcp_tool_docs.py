@@ -39,10 +39,13 @@ HELPERS = {
     "param": ["name", "type", "required", "doc"],
     "bounded_param": ["name", "type", "required", "doc", "min", "max"],
     "array_param": ["name", "required", "doc"],
+    "array_param_extra": ["name", "required", "doc"],
     "enum_param": ["name", "required", "doc"],
     "enum_bounded_param": ["name", "required", "doc", "enum", "min", "max"],
     "schema_param": ["name", "type", "required", "doc"],
+    "aliased_typed_param": ["name", "type", "required", "doc", "aliases"],
     "aliased_param": ["name", "required", "doc", "aliases"],
+    "aliased_integer_param": ["name", "required", "doc", "aliases"],
 }
 
 SCOPE = {
@@ -231,7 +234,7 @@ def parse_params(body: str) -> list[dict]:
             params.append(parse_param_literal(body[i:end]))
             i = end
             continue
-        m = re.compile(r"(\w+)\s*\(").match(body, i)
+        m = re.compile(r"\b(\w+)\s*\(").match(body, i)
         if not m or m.group(1) not in HELPERS:
             i += 1
             continue
@@ -265,10 +268,12 @@ def parse_params(body: str) -> list[dict]:
                 spec["maxLength"] = value
             elif role == "aliases":
                 spec["aliases"] = value
-        if name == "array_param":
+        if name in ("array_param", "array_param_extra"):
             spec["type"] = "array"
         if name in ("enum_param", "enum_bounded_param", "aliased_param"):
             spec["type"] = "string"
+        if name == "aliased_integer_param":
+            spec["type"] = "integer"
         params.append(spec)
         i = end
     return params

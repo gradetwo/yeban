@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-LIST-PROPOSALS` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-列出当前**未合并**的提案（只读）：每条给 `proposalId` / `branch` / `kind` / `title` / `status` / `opCount` / `opKinds` 等（键全集见 outputSchema）。没有未合并的提案 ⇒ `proposals: []` + 一句 `note`（⛔ 不报错）。未合并提案随工程容器落盘：保存后重开工程（或进程重启后重新打开）会恢复它们，`proposalId` 不变、可继续 merge / reject。
+列出当前**未合并**的提案（只读）：每条给 `proposalId` / `branch` / `kind` / `title` / `status` / `opCount` / `opKinds` 等。计数口径：`openCount` 恒为**全部**未合并提案数（不随 `kind` 过滤变化）、`filteredCount` 为本次返回条数、`kindFilter` 回显过滤条件（无过滤为 `null`）、`totalCount` 为全部提案记录数（含已合并/已拒绝）——带 `kind` 时看 `filteredCount` 判断本类条数、看 `openCount` 判断是否还有其他类别待处理。没有未合并的提案 ⇒ `proposals: []` + 一句 `note`（⛔ 不报错）。没有活跃工程（未打开 / 已关闭）⇒ 同样空清单 + `activeProject:false` + note 明示无活跃工程，⛔ 不返回已关闭工程的陈旧提案、不引导 merge/reject；重开工程后其已保存提案恢复。未合并提案随工程容器落盘：保存后重开工程（或进程重启后重新打开）会恢复它们，`proposalId` 不变、可继续 merge / reject。
 
 ## 参数
 
@@ -11,7 +11,7 @@
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
-| `kind` | `string` | 否 | —（说明未给） | 只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct / freeze / beat_import); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部) |
+| `kind` | `string` | 否 | —（说明未给） | 只看某一类提案 (过滤只影响 `proposals`/`filteredCount`; `openCount` 恒为全部未合并数、`totalCount` 恒为全部提案记录数, 回执 `kindFilter` 回显本过滤); 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct / freeze / beat_import); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部) |
 
 ## 错误码
 

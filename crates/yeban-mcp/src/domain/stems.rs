@@ -1303,6 +1303,12 @@ pub fn export_streaming_with_progress(
     )
 }
 
+/// 在作用域内放行 GUI 用户显式选定的分轨输出目录（仍保留锁文件、活跃工程、
+/// 符号链接、扩展名及目录逃逸检查；显式 `YEBAN_MCP_EXPORT_ROOT` 依然生效）。
+pub fn with_user_picked_output_dir<R>(f: impl FnOnce() -> R) -> R {
+    store::with_user_picked_output_dir(f)
+}
+
 /// T-FIX-2003176：带**取消令牌**的流式落盘。
 /// T-FIX-2016182/2017111：`confirmed_overwrite_targets` 为用户已确认可覆盖的
 /// 既有目标文件集（仅 GUI 可取消入口传 `Some`）；`None` = 不允许覆盖，

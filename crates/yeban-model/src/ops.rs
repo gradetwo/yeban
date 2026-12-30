@@ -91,7 +91,7 @@ pub struct StampedOp {
 /// `SetClipPlacementFade` 共享列名、实体 ID 前缀与重复数值字典，避免每个
 /// placement 重复写整段 JSON 键名。读端兼容旧数组格式；内存仍展开为原始 op。
 pub mod compact_ops {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::fmt;
 
     use serde::de::{MapAccess, SeqAccess, Visitor};
@@ -132,7 +132,7 @@ pub mod compact_ops {
     }
 
     fn encode_ids(values: Vec<String>) -> Value {
-        let mut positions: HashMap<&str, usize> = HashMap::new();
+        let mut positions: BTreeMap<&str, usize> = BTreeMap::new();
         let mut dict: Vec<String> = Vec::new();
         let mut idx = Vec::with_capacity(values.len());
         for v in &values {
@@ -201,7 +201,7 @@ pub mod compact_ops {
     }
 
     fn encode_opt_u64(values: &[Option<u64>]) -> Value {
-        let mut positions: HashMap<Option<u64>, usize> = HashMap::new();
+        let mut positions: BTreeMap<Option<u64>, usize> = BTreeMap::new();
         let mut dict: Vec<Option<u64>> = Vec::new();
         let mut idx = Vec::with_capacity(values.len());
         for &v in values {
@@ -239,7 +239,7 @@ pub mod compact_ops {
     }
 
     fn encode_f32(values: Vec<f32>) -> Value {
-        let mut positions: HashMap<u32, usize> = HashMap::new();
+        let mut positions: BTreeMap<u32, usize> = BTreeMap::new();
         let mut dict: Vec<f32> = Vec::new();
         let mut idx = Vec::with_capacity(values.len());
         for v in values {

@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-EXPORT-STEMS` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-将活跃工程每条能出信号的轨（源节点轨 + 有内容的总线/分组/Aux 轨）分别弹成 32-bit float WAV 分轨（N+1 次渲染，无抖动不重定响度，保轨间电平），并在 `outDir` 写 `stems-manifest.json`。mute/solo 不参与选取；目标文件已存在 ⇒ 整批拒绝 (`CONFLICT`)；主总线及无通路/无内容轨记入 `skippedTracks[]`；AuxReturn 总线缺省不导（`includeBuses:true` 才导）；`trackIds` 传空数组 ⇒ `INVALID_PARAMETER_RANGE`（省略为全部）；`dryRun` 只测不写。
+将活跃工程每条能出信号的轨（源节点轨 + 有内容的总线/分组/Aux 轨）分别弹成 32-bit float WAV 分轨（N+1 次渲染，无抖动不重定响度，保轨间电平），并在 `outDir` 写 `stems-manifest.json`。mute/solo 不参与选取；目标文件已存在 ⇒ 整批拒绝 (`CONFLICT`)；主总线及无通路/无内容轨记入 `skippedTracks[]`；AuxReturn 总线缺省不导（`includeBuses:true` 才导）；`trackIds` 传空数组 ⇒ `INVALID_PARAMETER_RANGE`（省略为全部）；`dryRun` 只测不写。响度口径：每轨 `integratedLufs` 保留 ITU-R BS.1770-4 标准门限积分（400 ms 块/100 ms 跳，绝对门限 -70 LUFS + 相对门限 -10 LU；整段渲染窗口扫描，零能量静音填充块不参与平均）；短音效在绝对门限跨阈时该标准值会跳变，另提供 `scaleInvariantIntegratedLufs`（非标准线性参考：无绝对门限，块入围线为距最响块不超过 60 LU，再过 -10 LU 相对门限，随增益严格平移），对齐目标 LUFS 时用 `targetLufs - scaleInvariantIntegratedLufs` 一遍算增益；`loudnessMeasurement` 在响应、manifest 与 dryRun 预览中披露两套门限/块长/静音填充口径。
 
 ## 参数
 

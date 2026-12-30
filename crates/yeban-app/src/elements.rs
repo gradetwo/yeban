@@ -3048,6 +3048,10 @@ impl ElementRegistry {
                 "编曲片段右键菜单：合并相邻片段",
             ),
             (
+                "arrangement-clip-context-takes",
+                "编曲片段右键菜单：多录音条与编排选段",
+            ),
+            (
                 "arrangement-clip-context-trim-start",
                 "编曲片段右键菜单：修剪起点至播放头",
             ),

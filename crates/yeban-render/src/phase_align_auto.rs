@@ -47,13 +47,31 @@ pub struct MeasuredStemDelay {
     pub sample_rate_hz: u32,
 }
 
-/// 交错立体声混成单声道：`(L + R) / 2`（与总线求和同一口径；测量只关心
+/// 交错立体声混成单声道：`(L + R) / 2`（与总线求和同一口径）；
+/// 若反相立体声导致求和抵消为静音，回退到 `(L - R) / 2` 以免误判静音。
 fn mono_mixdown(interleaved_stereo: &[f32]) -> Vec<f32> {
+    let mut sum_energy = 0.0_f64;
+    let mid: Vec<f32> = interleaved_stereo
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            let m = (pair[0] + pair[1]) * 0.5;
+            sum_energy += f64::from(m) * f64::from(m);
+            m
+        })
+        .collect();
+    if mid.is_empty()
+        || (sum_energy / mid.len() as f64).sqrt()
+            >= f64::from(yeban_dsp::phase_align_auto::SILENCE_RMS)
+    {
+        return mid;
+    }
     interleaved_stereo
         .as_chunks::<2>()
         .0
         .iter()
-        .map(|pair| (pair[0] + pair[1]) * 0.5)
+        .map(|pair| (pair[0] - pair[1]) * 0.5)
         .collect()
 }
 

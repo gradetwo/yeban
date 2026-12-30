@@ -110,29 +110,46 @@ pub struct DelayMeasurement {
     pub window_frames: usize,
 }
 
-/// 找最响的窗口：按 4096 帧一块扫能量，窗口以最响块为中心。
+/// 找最响的窗口：按 4096 帧一块扫能量，优先选两条轨同时有信号且能量乘积最大的块；
+/// 若整曲无重叠块，再回退到能量和最大的块。窗口以选定块为中心。
 fn loudest_window(reference: &[f32], target: &[f32]) -> (usize, usize) {
     const BLOCK: usize = 4_096;
     let len = reference.len().min(target.len());
     if len <= ANALYSIS_WINDOW_FRAMES {
         return (0, len);
     }
-    let mut best_block = 0;
-    let mut best_energy = f64::NEG_INFINITY;
+    let mut best_joint_block = 0;
+    let mut best_joint_score = 0.0_f64;
+    let mut best_sum_block = 0;
+    let mut best_sum_energy = f64::NEG_INFINITY;
     let mut start = 0;
     while start < len {
         let end = (start + BLOCK).min(len);
-        let mut energy = 0.0_f64;
+        let mut ref_energy = 0.0_f64;
+        let mut tgt_energy = 0.0_f64;
         for index in start..end {
-            energy += f64::from(reference[index]) * f64::from(reference[index])
-                + f64::from(target[index]) * f64::from(target[index]);
+            let r = f64::from(reference[index]);
+            let t = f64::from(target[index]);
+            ref_energy += r * r;
+            tgt_energy += t * t;
         }
-        if energy > best_energy {
-            best_energy = energy;
-            best_block = start;
+        let joint = ref_energy * tgt_energy;
+        if joint > best_joint_score {
+            best_joint_score = joint;
+            best_joint_block = start;
+        }
+        let sum = ref_energy + tgt_energy;
+        if sum > best_sum_energy {
+            best_sum_energy = sum;
+            best_sum_block = start;
         }
         start = end;
     }
+    let best_block = if best_joint_score > 0.0 {
+        best_joint_block
+    } else {
+        best_sum_block
+    };
     let half = (ANALYSIS_WINDOW_FRAMES - BLOCK) / 2;
     let window_start = best_block
         .saturating_sub(half)
@@ -640,5 +657,35 @@ mod tests {
         assert_eq!(measurement.lag_samples_rounded, 0);
         assert!(measurement.correlation > 0.999);
         assert!(!measurement.polarity_inverted);
+    }
+
+    #[test]
+    fn window_prefers_overlapping_signal_over_solo_loud_burst() {
+        let mut reference = vec![0.0_f32; 48_000 * 30];
+        let mut target = vec![0.0_f32; 48_000 * 30];
+        // Solo loud burst in target at t=2..6s (reference silent here)
+        let loud = noise(0x1111_2222_3333_4444, 48_000 * 4);
+        for (slot, s) in target[48_000 * 2..48_000 * 6].iter_mut().zip(loud.iter()) {
+            *slot = *s * 0.9;
+        }
+        // Quieter overlapping region at t=20..26s with delay 120 samples
+        let shared = noise(0x5555_6666_7777_8888, 48_000 * 6);
+        for (slot, s) in reference[48_000 * 20..48_000 * 26]
+            .iter_mut()
+            .zip(shared.iter())
+        {
+            *slot = *s * 0.2;
+        }
+        let delayed_shared = delayed(&shared, 120);
+        for (slot, s) in target[48_000 * 20..48_000 * 26]
+            .iter_mut()
+            .zip(delayed_shared.iter())
+        {
+            *slot = *s * 0.2;
+        }
+        let measurement =
+            measure_delay(&reference, &target, 2_400).expect("应选中重叠窗口而非单轨响段");
+        assert_eq!(measurement.lag_samples_rounded, 120);
+        assert!(measurement.correlation > 0.9);
     }
 }

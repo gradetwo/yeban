@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-SONG-OVERVIEW` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-只读返回整曲总览列式 JSON（或 `format:"html"` 单文件报告）与异常诊断摘要，字段见 outputSchema。`resolution` 缺省 `"bar"`（可选 `"beat"`），同会话同参数走缓存；`scoreOnly` 缺省 `true`（仅分析谱面、不要求 provider），传 `scoreOnly:false` 跑完整真实音频渲染与分析（未注入 provider ⇒ `CONFLICT` + `providerUnavailable`）。工具名不带 `yeban_` 前缀。
+只读返回整曲总览列式 JSON（或 `format:"html"` 单文件报告）与异常诊断摘要，字段见 outputSchema。数值全精度、不做十进制量化（与 query/render 同口径）：`song_meta.base_bpm` 与工程 `bpm` 逐位相等，`bar_series` 等派生指标原样透传分析值。`resolution` 缺省 `"bar"`（可选 `"beat"`），同会话同参数走缓存；`scoreOnly` 缺省 `true`（仅分析谱面、不要求 provider），传 `scoreOnly:false` 跑完整真实音频渲染与分析（未注入 provider ⇒ `CONFLICT` + `providerUnavailable`）。有未合并提案时 JSON 顶层附 `pendingProposals {count, proposalIds(有界), persisted, note}`、HTML 顶部带同口径提示（无提案时缺席；数值恒为主分支，未含提案）。谱面投影超过 65,536 个音符事件时仍返回显式 partial overview（`data.partial=true`、`data.projection` 报真实 `projectedNotes`/`cap`/`causes`/`hint`；未启用循环时原因点名 `placementTiling`，不误报循环展开；音频分析跳过并标 `audioUnavailable:true`）。工具名不带 `yeban_` 前缀。
 
 ## 参数
 
@@ -16,7 +16,7 @@
 | `expected_levels` | `object` | 否 | —（说明未给） | 段落期望张力等级表: 对象, 键 = 段落名 (如 `Chorus`), 值 = 期望张力等级 1–5 的整数 (例 `{"Chorus": 5}`)。实际张力偏离期望带过远的小节进 `envelope_deviation` 异常。空对象 `{}` 合法 = 无标注。非对象 ⇒ 协议层拒绝; 对象内非整数值/越界等级 ⇒ `INVALID_PARAMETER_RANGE` (`reason:"invalidExpectedLevels"`)。等级只活在本次分析请求里, 不写工程 |
 | `include_png_path` | `boolean` | 否 | `false`（摘自说明） | 是否返回 PNG 路径（缺省 false）。Phase 1 只接受参数、不产 PNG：给 true 时响应带 `pngPath: null` + 一句 Phase 2 说明（设计稿 §8.1） |
 | `format` | `string` | 否 | —（说明未给） | 响应形态: `"json"` (缺省) 或 `"html"` (单文件自包含 HTML 报告字符串, 与 JSON 同一份数); 其它值 ⇒ `INVALID_PARAMETER_RANGE` (`reason:"unknownFormat"`); 与 `include_png_path:true` 同给 ⇒ 同码 (`reason:"includePngPathRequiresJson"`) |
-| `scoreOnly` | `boolean` | 否 | `true,`（摘自说明） | 只算谱面总览 (缺省 true, 与 app CLI 的 `--overview-score-only` 同一模式): true 时跳过整曲渲染与音频面分析, 只由谱面算出同构总览 —— 不要求宿主注入 provider；传 `scoreOnly:false` 执行完整真实音频渲染与分析。响应带 `scoreOnly:true` 与 `audioUnavailable:true`，并**省略**音频派生字段 `bar_series[].lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu` (⛔ 哨兵值不冒充测量值；谱面派生字段照常完整)。HTML 模式顶部带「本次没有做音频分析」声明。`cacheHit` 恒 `false` (对外契约；内部复用缓存)。`profile`/`expected_levels` 本模式下不参与计算 (仍被校验, 非法值照样响亮拒绝); 给了非缺省 `profile` 或非空 `expected_levels` 时响应 `warnings[]` 点名 `scoreOnlyParamsIgnored` + `ignoredParams` 并提示传 `scoreOnly:false` (HTML 顶部同款声明), ⛔ 不静默吞参 |
+| `scoreOnly` | `boolean` | 否 | `true,`（摘自说明） | 只算谱面总览 (缺省 true, 与 app CLI 的 `--overview-score-only` 同一模式): true 时跳过整曲渲染与音频面分析, 只由谱面算出同构总览 —— 不要求宿主注入 provider；传 `scoreOnly:false` 执行完整真实音频渲染与分析。响应带 `scoreOnly:true` 与 `audioUnavailable:true`，并**省略**音频派生字段 `bar_series[].lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu` (⛔ 哨兵值不冒充测量值；谱面派生字段照常完整)。谱面投影 >65,536 音符事件时（含 `scoreOnly:false`）返回 `partial:true` + `partialReason:"noteProjectionCap"` + `projection{projectedNotes,materializedNotes,cap,truncated,causes,hint,...}`，音频分析跳过；无循环启用时 `causes` 只含 `placementTiling`（不归咎循环）。HTML 模式顶部带「本次没有做音频分析」声明。`cacheHit` 恒 `false` (对外契约；内部复用缓存)。`profile`/`expected_levels` 本模式下不参与计算 (仍被校验, 非法值照样响亮拒绝); 给了非缺省 `profile` 或非空 `expected_levels` 时响应 `warnings[]` 点名 `scoreOnlyParamsIgnored` + `ignoredParams` 并提示传 `scoreOnly:false` (HTML 顶部同款声明), ⛔ 不静默吞参 |
 
 ## 错误码
 

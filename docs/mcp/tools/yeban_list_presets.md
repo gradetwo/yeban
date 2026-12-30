@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-LIST-PRESETS` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-列出可用的预制: 系统预制 (发行表) + 用户预制库。只读, 不要求活跃工程; `kind` 缺省 `all`; `instrument` 按乐器 slug 过滤。响应 `presets[]` 每条给 `id` / `name` / `kind` / `instrument` / `scope` / `default` (该乐器的默认预制) 等; 坏文件逐条进 `skipped`, 不拦整个列表
+列出可用的预制: 系统预制 (发行表) + 用户预制库。只读, 不要求活跃工程; `kind` 缺省 `all`; `instrument` 按乐器 slug 过滤; `query` 按 id/name/instrument 子串过滤; `sort` 排序 (default/name/nameDesc/kind/created)。响应 `presets[]` 每条给 `id` / `name` / `kind` / `instrument` / `scope` / `default` (该乐器的默认预制) 等; 坏文件逐条进 `skipped`, 不拦整个列表
 
 ## 参数
 
@@ -17,6 +17,7 @@
 | `query` | `string` | 否 | —（说明未给） | Case-insensitive substring filter on id, name, or instrument；约束：≤200 |
 | `limit` | `integer` | 否 | —（说明未给） | Maximum number of presets to return (1..=500)；约束：≤500；≥1 |
 | `offset` | `integer` | 否 | —（说明未给） | Number of matched presets to skip (default 0)；约束：≤Some(100_000) |
+| `sort` | `string` | 否 | `发行表序`（摘自说明） | 排序: `default`（缺省发行表序）\| `name` \| `nameDesc` \| `kind` \| `created`（id 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`; 非缺省时响应回读 `sort` |
 
 ## 错误码
 

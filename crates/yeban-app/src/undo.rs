@@ -228,9 +228,15 @@ pub fn session_from_archive(
     history_dag: &[u8],
     now_ms: u64,
 ) -> Result<UndoSession, String> {
-    let graph = yeban_model::decode_history_dag(history_dag).map_err(|error| {
-        format!("`{source}` 的 `history.dag` 无法恢复（{error}）—— 拒绝猜一个空历史")
-    })?;
+    let graph = match yeban_model::decode_history_dag(history_dag) {
+        Ok(graph) => graph,
+        Err(error) => {
+            eprintln!(
+                "[yeban-app] historyCorruptReset: `{source}` 的 `history.dag` 无法恢复（{error}），已按完好的工程重建空撤销栈"
+            );
+            None
+        }
+    };
     match graph {
         Some(graph) => {
             let legacy_no_cursor = graph.saved_undone.is_none();

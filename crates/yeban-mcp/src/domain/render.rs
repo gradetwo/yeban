@@ -6970,10 +6970,11 @@ fn encode_interleaved_container(
     Ok((bytes, container_plan.kind, header_bytes, payload_bytes))
 }
 
-/// **无 `bext`** 的交织 `f32` ⇒ 24-bit 容器字节（录音工具用）。
+/// **无 `bext`** 的交织 `f32` ⇒ 24-bit 容器字节（录音工具用；支持单声道/立体声）。
 pub(super) fn encode_container_without_bext(
     samples: &[f32],
     sample_rate: u32,
+    channels: u16,
     dither_seed: u32,
 ) -> Result<(Vec<u8>, usize, usize), Fault> {
     let mut rng = DeterministicDitherRng::new(dither_seed);
@@ -6987,7 +6988,7 @@ pub(super) fn encode_container_without_bext(
         None,
         SampleFormat::Pcm24,
         &AdmMetadata::empty(),
-        MASTER_CHANNELS,
+        channels.into(),
     )?;
     Ok((bytes, header_bytes, payload_bytes))
 }

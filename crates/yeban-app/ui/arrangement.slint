@@ -959,10 +959,12 @@ export component ArrangementViewport inherits Rectangle {
                                 background: tick.kind == 0 ? Tokens.ruler-tick-bar : (tick.kind == 1 ? Tokens.ruler-tick-beat : Tokens.ruler-tick-sub);
                             }
 
-                            if root.is-looping && root.cycle-end-px > root.cycle-start-px : cycle-range-band := Rectangle {
-                                x: root.cycle-start-px - root.scroll-x;
+                            if root.is-looping && root.cycle-end-px > root.cycle-start-px
+                                && (root.cycle-end-px - root.scroll-x) > 0px
+                                && (root.cycle-start-px - root.scroll-x) < parent.width : cycle-range-band := Rectangle {
+                                x: Math.max(0px, root.cycle-start-px - root.scroll-x);
                                 y: 0px;
-                                width: root.cycle-end-px - root.cycle-start-px;
+                                width: Math.max(0px, Math.min(parent.width, root.cycle-end-px - root.scroll-x) - Math.max(0px, root.cycle-start-px - root.scroll-x));
                                 height: 3px;
                                 background: Tokens.accent;
                                 border-radius: 1.5px;
@@ -1097,13 +1099,18 @@ export component ArrangementViewport inherits Rectangle {
                                             self.dragging = true;
                                             root.cycle-range-grab("start", self.absolute-position.x + self.mouse-x);
                                         } else if event.kind == PointerEventKind.move && self.dragging {
-                                            root.cycle-range-move(self.absolute-position.x + self.mouse-x);
+                                            if !self.pressed {
+                                                self.dragging = false;
+                                                root.cycle-range-release(self.absolute-position.x + self.mouse-x);
+                                            } else {
+                                                root.cycle-range-move(self.absolute-position.x + self.mouse-x);
+                                            }
                                         } else if event.kind == PointerEventKind.up {
                                             if self.dragging {
                                                 root.cycle-range-release(self.absolute-position.x + self.mouse-x);
                                             }
                                             self.dragging = false;
-                                        } else {
+                                        } else if event.kind == PointerEventKind.cancel {
                                             if self.dragging { root.cycle-range-cancel(); }
                                             self.dragging = false;
                                         }
@@ -1130,13 +1137,18 @@ export component ArrangementViewport inherits Rectangle {
                                             self.dragging = true;
                                             root.cycle-range-grab("end", self.absolute-position.x + self.mouse-x);
                                         } else if event.kind == PointerEventKind.move && self.dragging {
-                                            root.cycle-range-move(self.absolute-position.x + self.mouse-x);
+                                            if !self.pressed {
+                                                self.dragging = false;
+                                                root.cycle-range-release(self.absolute-position.x + self.mouse-x);
+                                            } else {
+                                                root.cycle-range-move(self.absolute-position.x + self.mouse-x);
+                                            }
                                         } else if event.kind == PointerEventKind.up {
                                             if self.dragging {
                                                 root.cycle-range-release(self.absolute-position.x + self.mouse-x);
                                             }
                                             self.dragging = false;
-                                        } else {
+                                        } else if event.kind == PointerEventKind.cancel {
                                             if self.dragging { root.cycle-range-cancel(); }
                                             self.dragging = false;
                                         }
@@ -2497,8 +2509,13 @@ export component ArrangementViewport inherits Rectangle {
                                                         self.dragging = true;
                                                         root.mixer-pan-grab(trk.id - 1, self.mouse-x);
                                                     } else if event.kind == PointerEventKind.move && self.dragging {
-                                                        root.mixer-pan-drag(trk.id - 1, self.mouse-x);
-                                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                                        if !self.pressed {
+                                                            self.dragging = false;
+                                                            root.mixer-pan-release(trk.id - 1);
+                                                        } else {
+                                                            root.mixer-pan-drag(trk.id - 1, self.mouse-x);
+                                                        }
+                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                                         if self.dragging {
                                                             self.dragging = false;
                                                             root.mixer-pan-release(trk.id - 1);
@@ -4019,8 +4036,13 @@ export component ArrangementViewport inherits Rectangle {
                                                         self.dragging = true;
                                                         root.mixer-pan-grab(trk.id - 1, self.mouse-x);
                                                     } else if event.kind == PointerEventKind.move && self.dragging {
-                                                        root.mixer-pan-drag(trk.id - 1, self.mouse-x);
-                                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                                        if !self.pressed {
+                                                            self.dragging = false;
+                                                            root.mixer-pan-release(trk.id - 1);
+                                                        } else {
+                                                            root.mixer-pan-drag(trk.id - 1, self.mouse-x);
+                                                        }
+                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                                         if self.dragging {
                                                             self.dragging = false;
                                                             root.mixer-pan-release(trk.id - 1);
@@ -4774,6 +4796,11 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-clip-context-merge";
                     label: @tr("合并相邻片段");
                     activate => { root.close-clip-context-menu(); root.execute-action("merge-clips"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-takes";
+                    label: @tr("多录音条与编排选段...");
+                    activate => { root.close-clip-context-menu(); root.execute-action("open-takes-panel"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-trim-start";

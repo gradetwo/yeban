@@ -806,8 +806,13 @@ export component MixerConsole inherits Rectangle {
                         root.track-select(track_index);
                         root.mixer-pan-grab(track_index, self.mouse-x);
                     } else if event.kind == PointerEventKind.move && self.dragging {
-                        root.mixer-pan-drag(track_index, self.mouse-x);
-                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                        if !self.pressed {
+                            self.dragging = false;
+                            root.mixer-pan-release(track_index);
+                        } else {
+                            root.mixer-pan-drag(track_index, self.mouse-x);
+                        }
+                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                         if self.dragging {
                             self.dragging = false;
                             root.mixer-pan-release(track_index);
@@ -995,8 +1000,13 @@ export component MixerConsole inherits Rectangle {
                     self.dragging = true;
                     root.mixer-master-pan-grab(self.mouse-x);
                 } else if event.kind == PointerEventKind.move && self.dragging {
-                    root.mixer-master-pan-drag(self.mouse-x);
-                } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                    if !self.pressed {
+                        self.dragging = false;
+                        root.mixer-master-pan-release();
+                    } else {
+                        root.mixer-master-pan-drag(self.mouse-x);
+                    }
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                     if self.dragging {
                         self.dragging = false;
                         root.mixer-master-pan-release();

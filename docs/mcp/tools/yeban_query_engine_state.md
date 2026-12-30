@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-ENGINE-STATE` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-查询某轨的设备链与引擎/会话读数 (采样率/缓冲/走带位置/是否播放 + 宿主注入的响度读数)。形态 A 的宿主每跳把引擎 `TransportReading` 的 `isPlaying`/`playheadTicks` 注入同一个会话 ⇒ `session` 段是**现行走带**；暂停 = `isPlaying=false` 且**位置保留**（模型/UI 没有独立 `paused` 档，⛔ 不编造）。形态 B（独立 stdio 进程）无宿主引擎: 引擎读数如实回 `null`, `bufferSource`/`pdcSource`/`sceneLaunchesAppliedSource` 等来源标记回 `"unavailable"`, `session` 只反映该进程自己的内存会话（冷启动 `stopped`/`0`） (⛔ 不静默编造读数)
+查询某轨的设备链与引擎/会话读数 (采样率/缓冲/走带位置/是否播放 + 宿主注入的响度读数)。形态 A 的宿主每跳把引擎 `TransportReading` 的 `isPlaying`/`playheadTicks` 注入同一个会话 ⇒ `session` 段是**现行走带**；暂停 = `isPlaying=false` 且**位置保留**（模型/UI 没有独立 `paused` 档，⛔ 不编造）。有未合并提案时顶层附 `pendingProposals {count, proposalIds(有界), persisted, note}`（含 delta/transportOnly 瘦身形态；无提案时缺席，主分支状态未被提案改变）。形态 B（独立 stdio 进程）无宿主引擎: 引擎读数如实回 `null`, `bufferSource`/`pdcSource`/`sceneLaunchesAppliedSource` 等来源标记回 `"unavailable"`, `session` 只反映该进程自己的内存会话（冷启动 `stopped`/`0`） (⛔ 不静默编造读数)
 
 ## 参数
 
@@ -14,7 +14,8 @@
 | `trackId` | `string` | 否 | `只报引擎与会话读数`（摘自说明） | 要展开设备链的音轨 EntityId; 缺省只报引擎与会话读数 |
 | `trackName` | `string` | 否 | —（说明未给） | Target track name (alternative to trackId / trackIndex)；约束：≤200 |
 | `trackIndex` | `integer` | 否 | —（说明未给） | Target track 0-based index (alternative to trackId / trackName) |
-| `since` | `integer` | 否 | `=`（摘自说明） | 读数游标: 只回传修订号大于它的引擎读数 (缺省 = 不带增量段; 取上一次响应的 engine.readingsRevision) |
+| `since` | `integer` | 否 | `=`（摘自说明） | 读数游标 (取上一次响应的 engine.readingsRevision): 给了就回瘦身 delta (走带子集 + 修订号大于它的新读数, 无变化回 unchanged:true, 百字符级, 不带 gainStaging 等工程侧段; 工程侧段是否变了看 stateRevision 与上次全量比对); 未来游标或游标超出保留窗口时回全量快照并标 agedOut/cursorReset + hint, 不静默冒充增量; 缺省 = 全量快照 |
+| `transportOnly` | `boolean` | 否 | —（说明未给） | 只查走带/播放头 (session 走带子集 + engine.readingsRevision + stateRevision, 百字符级), 播放头高频轮询用; 不能与 trackId/trackName/trackIndex 同给; 与 since 同给时回 delta 并标 transportOnly |
 
 ## 错误码
 

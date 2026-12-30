@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-RENDER-MASTER-STATUS` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed`，`phase` = `queued` / `master` / `contributions` / `writing` / `done` / `failed`，并带 `queue{limit,running,queued,position}` 队列深度信号（position 为 null 表示不在队），并带 `phaseHistory` 与真实 `progress`（`doneFrames` / `totalFrames` / `ratio` / `percent`）。`done` 时 `result` 与同步 `yeban_render_master` 的 `data` 同形（含 `path` / `sha256` / `masterDigest`）；`failed` 时 `reason` 带 `code` / `message` / `data` / `correctiveHint`。`contributions.enabled:true` 时带 `mode:"perTrackRerender"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:"renderNotFound"` + `knownRenderIds`，⛔ 不静默等待。
+按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed` / `cancelled`，`phase` = `queued` / `master` / `contributions` / `writing` / `done` / `failed` / `cancelled`，带 `queue{limit,running,queued,position}` 队列深度（position=null 表示不在队）、`phaseHistory` 与真实 `progress`（`doneFrames`/`totalFrames`/`ratio`/`percent`）。`done` 时 `result` 缺省为**瘦身摘要**（保留 `path`/`format`/`sampleRate`/`channels`/`frames`/`durationSeconds`/`bytes`/`sha256`/`masterDigest`/`rendered`/`renderedAtUnixMs`，并显式带 `resultSlim:true`、`resultCharsFull` 与 `resultHint`，不静默丢信息）；传 `includeResult:true` 返回与同步 `yeban_render_master` 同形的完整 `result`（含 `sources`/`audio`/`automation` 等）。`failed` 时 `reason` 带 `code`/`message`/`data`/`correctiveHint`；`cancelled` 表示排队中被 `yeban_render_master_cancel` 取消且未落盘。`contributions.enabled:true` 时带 `mode:"perTrackRerender"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:"renderNotFound"` + `knownRenderIds`，⛔ 不静默等待。
 
 ## 参数
 
@@ -12,6 +12,7 @@
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
 | `renderId` | `string` | 是 | —（说明未给） | `yeban_render_master_start` 返回的任务身份（ULID 字符串）；未知 id 响亮失败 |
+| `includeResult` | `boolean` | 否 | —（说明未给） | 仅 `done` 态生效：false（缺省）返回瘦身 result 摘要以降低轮询成本；true 返回完整 result（与同步 yeban_render_master 的 data 同形） |
 
 ## 错误码
 

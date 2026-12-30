@@ -109,33 +109,46 @@ impl ExternalEffect for Vst3LiveEffect {
         if self.faulted {
             return Ok(());
         }
-        self.in_l[..frames].copy_from_slice(&left[..frames]);
-        self.in_r[..frames].copy_from_slice(&right[..frames]);
-        match self.host.process_audio(
-            &self.in_l[..frames],
-            &self.in_r[..frames],
-            &mut self.out_l[..frames],
-            &mut self.out_r[..frames],
-        ) {
-            RealtimeBlock::Ok => {
-                left[..frames].copy_from_slice(&self.out_l[..frames]);
-                right[..frames].copy_from_slice(&self.out_r[..frames]);
+        let total = frames.min(left.len()).min(right.len());
+        if total == 0 || self.in_l.is_empty() {
+            return Ok(());
+        }
+        let max_chunk = DEFAULT_BLOCK_FRAMES.min(self.in_l.len());
+        let mut offset = 0;
+        while offset < total {
+            let chunk = (total - offset).min(max_chunk);
+            self.in_l[..chunk].copy_from_slice(&left[offset..offset + chunk]);
+            self.in_r[..chunk].copy_from_slice(&right[offset..offset + chunk]);
+            match self.host.process_audio(
+                &self.in_l[..chunk],
+                &self.in_r[..chunk],
+                &mut self.out_l[..chunk],
+                &mut self.out_r[..chunk],
+            ) {
+                RealtimeBlock::Ok => {
+                    left[offset..offset + chunk].copy_from_slice(&self.out_l[..chunk]);
+                    right[offset..offset + chunk].copy_from_slice(&self.out_r[..chunk]);
+                }
+                RealtimeBlock::Underrun => {
+                    left[offset..offset + chunk].fill(0.0);
+                    right[offset..offset + chunk].fill(0.0);
+                }
+                RealtimeBlock::Fault(fault) => {
+                    self.faulted = true;
+                    let status = match fault {
+                        yeban_plugin_host::realtime::RealtimeFault::Crashed => {
+                            Vst3LiveStatus::Crashed
+                        }
+                        yeban_plugin_host::realtime::RealtimeFault::TimedOut => {
+                            Vst3LiveStatus::TimedOut
+                        }
+                        _ => Vst3LiveStatus::WorkerError,
+                    };
+                    self.monitor.code.store(status.code(), Ordering::Release);
+                    return Ok(());
+                }
             }
-            RealtimeBlock::Underrun => {
-                left[..frames].fill(0.0);
-                right[..frames].fill(0.0);
-            }
-            RealtimeBlock::Fault(fault) => {
-                self.faulted = true;
-                let status = match fault {
-                    yeban_plugin_host::realtime::RealtimeFault::Crashed => Vst3LiveStatus::Crashed,
-                    yeban_plugin_host::realtime::RealtimeFault::TimedOut => {
-                        Vst3LiveStatus::TimedOut
-                    }
-                    _ => Vst3LiveStatus::WorkerError,
-                };
-                self.monitor.code.store(status.code(), Ordering::Release);
-            }
+            offset += chunk;
         }
         Ok(())
     }
@@ -665,66 +678,78 @@ impl yeban_engine::external::ExternalInstrument for Vst3LiveInstrument {
         left: &mut [f32],
         right: &mut [f32],
     ) -> Result<(), ExternalEffectError> {
-        let frames = frames
-            .min(DEFAULT_BLOCK_FRAMES)
-            .min(left.len())
-            .min(right.len());
-        if frames == 0 {
+        let total = frames.min(left.len()).min(right.len());
+        if total == 0 {
             return Ok(());
         }
-        self.midi_buf.clear();
         let limit = self.midi_buf.capacity();
-        for ev in events.iter().take(limit) {
-            let kind = match ev.kind {
-                yeban_engine::external::ExternalMidiKind::NoteOn => {
-                    yeban_plugin_host::MidiEventKind::NoteOn {
-                        channel: ev.channel,
-                        pitch: ev.pitch,
-                        velocity: ev.velocity,
-                        note_id: -1,
-                    }
+        let mut offset = 0;
+        while offset < total {
+            let chunk = (total - offset).min(DEFAULT_BLOCK_FRAMES);
+            let offset_u32 = offset as u32;
+            let end_u32 = (offset + chunk) as u32;
+            self.midi_buf.clear();
+            for ev in events.iter() {
+                let sample_offset = ev.sample_offset;
+                if sample_offset < offset_u32 || sample_offset >= end_u32 {
+                    continue;
                 }
-                yeban_engine::external::ExternalMidiKind::NoteOff => {
-                    yeban_plugin_host::MidiEventKind::NoteOff {
-                        channel: ev.channel,
-                        pitch: ev.pitch,
-                        velocity: ev.velocity,
-                        note_id: -1,
-                    }
+                if self.midi_buf.len() >= limit {
+                    break;
                 }
-                yeban_engine::external::ExternalMidiKind::ControlChange => {
-                    yeban_plugin_host::MidiEventKind::ControlChange {
-                        channel: ev.channel,
-                        controller: ev.pitch & 0x7F,
-                        value: (ev.velocity.clamp(0.0, 1.0) * 127.0).round() as u8,
+                let kind = match ev.kind {
+                    yeban_engine::external::ExternalMidiKind::NoteOn => {
+                        yeban_plugin_host::MidiEventKind::NoteOn {
+                            channel: ev.channel,
+                            pitch: ev.pitch,
+                            velocity: ev.velocity,
+                            note_id: -1,
+                        }
                     }
-                }
-                yeban_engine::external::ExternalMidiKind::PitchBend => {
-                    yeban_plugin_host::MidiEventKind::PitchBend {
-                        channel: ev.channel,
-                        value: f64::from(ev.velocity.clamp(0.0, 1.0)),
+                    yeban_engine::external::ExternalMidiKind::NoteOff => {
+                        yeban_plugin_host::MidiEventKind::NoteOff {
+                            channel: ev.channel,
+                            pitch: ev.pitch,
+                            velocity: ev.velocity,
+                            note_id: -1,
+                        }
                     }
-                }
-            };
-            self.midi_buf.push(yeban_plugin_host::MidiEvent {
-                sample_offset: ev.sample_offset,
-                kind,
-            });
-        }
-        self.instance
-            .process(
-                &self.midi_buf,
-                frames,
-                &mut left[..frames],
-                &mut right[..frames],
-            )
-            .map_err(|error| {
-                ExternalEffectError::from_display(
-                    yeban_engine::external::EXTERNAL_EFFECT_PROCESS_FAILED,
-                    "VST3 实时乐器处理失败",
-                    &error,
+                    yeban_engine::external::ExternalMidiKind::ControlChange => {
+                        yeban_plugin_host::MidiEventKind::ControlChange {
+                            channel: ev.channel,
+                            controller: ev.pitch & 0x7F,
+                            value: (ev.velocity.clamp(0.0, 1.0) * 127.0).round() as u8,
+                        }
+                    }
+                    yeban_engine::external::ExternalMidiKind::PitchBend => {
+                        yeban_plugin_host::MidiEventKind::PitchBend {
+                            channel: ev.channel,
+                            value: f64::from(ev.velocity.clamp(0.0, 1.0)),
+                        }
+                    }
+                };
+                self.midi_buf.push(yeban_plugin_host::MidiEvent {
+                    sample_offset: sample_offset - offset_u32,
+                    kind,
+                });
+            }
+            self.instance
+                .process(
+                    &self.midi_buf,
+                    chunk,
+                    &mut left[offset..offset + chunk],
+                    &mut right[offset..offset + chunk],
                 )
-            })
+                .map_err(|error| {
+                    ExternalEffectError::from_display(
+                        yeban_engine::external::EXTERNAL_EFFECT_PROCESS_FAILED,
+                        "VST3 实时乐器处理失败",
+                        &error,
+                    )
+                })?;
+            offset += chunk;
+        }
+        Ok(())
     }
 }
 

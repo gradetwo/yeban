@@ -3257,8 +3257,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 self.dragging = true;
                                                 root.mixer-pan-grab(trk.id - 1, self.mouse-x);
                                             } else if (event.kind == PointerEventKind.move && self.dragging) {
-                                                root.mixer-pan-drag(trk.id - 1, self.mouse-x);
-                                            } else if ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel) {
+                                                if (!self.pressed) {
+                                                    self.dragging = false;
+                                                    root.mixer-pan-release(trk.id - 1);
+                                                } else {
+                                                    root.mixer-pan-drag(trk.id - 1, self.mouse-x);
+                                                }
+                                            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                                                 if (self.dragging) {
                                                     self.dragging = false;
                                                     root.mixer-pan-release(trk.id - 1);

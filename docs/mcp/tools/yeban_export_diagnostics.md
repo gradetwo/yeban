@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-DIAGNOSTICS` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-把调试信息与相关文件采集并导出成 zip 诊断包 (人工触发, 供复现排查)
+导出诊断包；setProjectConfig 工程配置：exportEnd 三档 lastNote/marker/fixedDuration（marker 用 endMarkerName 匹配播放标记/段落名，fixedDuration 用 endDurationSeconds）
 
 ## 参数
 
@@ -25,7 +25,7 @@
 | `trackFilter` | `array` | 否 | —（说明未给） | REQ-10：可选仅参与参考匹配的轨道名称或 trackId 白名单数组 |
 | `alignMasterToReference` | `string` | 否 | —（说明未给） | REQ-10：可选整曲参考 WAV 路径；在分轨对照后按该参考 LUFS 调用 REQ-08 多轮母带对齐并返回 trace；约束：≤1024 |
 | `wetDryTargets` | `object` | 否 | —（说明未给） | REQ-12：卷积混响目标实测湿/干能量比（dB）映射 `{ deviceId 或 轨名+设备名: targetDb }`；结合 `dryRun` 测算或写回 `conv_wet_trim_db`（钳制 -24..+24）并重渲验证 |
-| `setProjectConfig` | `object` | 否 | —（说明未给） | REQ-03 / REQ-04 / REQ-11：写入工程级配置 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项；非法值返回结构化 InvalidParameterRange 错误且不改工程） |
+| `setProjectConfig` | `object` | 否 | —（说明未给） | exportEnd marker endMarkerName 工程级配置（REQ-03 / REQ-04 / REQ-11）：写入 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项）。`exportEnd` 支持三档 `endMode`: `lastNote` / `marker` / `fixedDuration`，配套字段 `endMarkerName`（marker 档：匹配播放标记 label/id 或曲式段落名/id，段落取末端 endTick；设置时校验名称存在，查 marker 可用 yeban_query_project 的 `fields:["markers"]`）、`endDurationSeconds`（fixedDuration 必填正数）、`endPaddingSeconds`（尾部填充秒数）。`masterAutoHeadroomPeakDb` 合法域与 render 参数 `autoHeadroomPeakDb` 一致为 -24..=12 dBFS。非法值返回结构化 InvalidParameterRange 错误且不改工程 |
 
 ## 错误码
 

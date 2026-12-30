@@ -259,12 +259,12 @@ enum BakeKind {
 }
 
 /// ⭐ T-FIX-2005472 F-04：烘焙产物的 WAV 落点。
+/// 放进按进程隔离的临时子目录（`yeban-frozen-bake-{pid}`），避免在共享 `/tmp` 上
+/// 与先前由其它用户或 root 留下的只读目录撞名而 `Permission denied (os error 13)`。
 #[must_use]
 pub fn bake_output_path(track_id: EntityId) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "yeban-frozen-bake-{}.wav",
-        track_id.to_canonical_string()
-    ))
+    let dir = std::env::temp_dir().join(format!("yeban-frozen-bake-{}", std::process::id()));
+    dir.join(format!("{}.wav", track_id.to_canonical_string()))
 }
 
 /// 把工程里的**试听状态**复位成“全部可闻”，并摘掉**母带链上的插入**

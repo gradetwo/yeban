@@ -38,11 +38,11 @@ const EMBEDDED_PRESET_PREFIX: &str = "presets/user/";
 /// 内嵌用户预制条目的后缀。
 const EMBEDDED_PRESET_SUFFIX: &str = ".json";
 
-/// 单条目解压后体积上限的默认值：256 MiB（调用方可通过 `ContainerLimits` 显式放宽）。
-const DEFAULT_MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+/// 单条目解压后体积上限的默认值：2 GiB（与规范 §5.3 一致，允许 30 分钟以上 48kHz/立体声 WAV 内嵌落盘）。
+const DEFAULT_MAX_ENTRY_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-/// 全归档解压后总体积上限的默认值：1 GiB（防止默认配置下恶意归档耗尽内存）。
-const DEFAULT_MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+/// 全归档解压后总体积上限的默认值：8 GiB（配合 100:1 膨胀比上限防止炸弹归档）。
+const DEFAULT_MAX_TOTAL_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 
 /// 整体压缩膨胀比率的默认上限：`100:1`（规范 §5.3 原文）。
 pub const DEFAULT_MAX_RATIO: u64 = 100;
@@ -1402,9 +1402,19 @@ fn read_project_container_inner(
             },
         })?;
     }
+    let history_dag = match history_dag {
+        Some(raw) => raw,
+        None => {
+            load_notes.push(
+                "history.dag 缺失：已按完好的 project.json 重建空提交图谱（原文件未被改写；下次保存将补写 history.dag）。"
+                    .to_owned(),
+            );
+            Vec::new()
+        }
+    };
     Ok(ProjectArchive {
         project,
-        history_dag: history_dag.ok_or(ContainerError::MissingHistoryDag)?,
+        history_dag,
         proposals,
         assets,
         embedded_presets,
@@ -1598,7 +1608,7 @@ mod write_limit_tests {
     #[test]
     fn write_side_rejects_total_over_reader_limit() {
         let limits = ContainerLimits::default();
-        // 每条都低于单条上限（256 MiB），5 条合计越过总量上限（1 GiB）。
+        // 每条都低于单条上限（2 GiB），5 条合计越过总量上限（8 GiB）。
         let per_entry = (limits.max_total_bytes / 5) + 1;
         assert!(per_entry < limits.max_entry_bytes, "夹具必须只咬总量这一道");
         let err = check_container_limits(5, std::iter::repeat_n(per_entry, 5), &limits)

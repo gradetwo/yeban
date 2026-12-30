@@ -538,16 +538,31 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
             .map(|(hash, bytes)| (hash.clone(), bytes.as_ref()))
             .collect(),
     );
-    let batch: StemBatch = stems::export_streaming_with_progress_cancellable(
-        project,
-        project_path,
-        &request,
-        crate::host::now_ms(),
-        &pool,
-        cancel.as_deref(),
-        progress,
-        confirmed_overwrite_targets,
-    )?;
+    let batch: StemBatch = if confirmed_overwrite_targets.is_some() {
+        stems::with_user_picked_output_dir(|| {
+            stems::export_streaming_with_progress_cancellable(
+                project,
+                project_path,
+                &request,
+                crate::host::now_ms(),
+                &pool,
+                cancel.as_deref(),
+                progress,
+                confirmed_overwrite_targets,
+            )
+        })?
+    } else {
+        stems::export_streaming_with_progress_cancellable(
+            project,
+            project_path,
+            &request,
+            crate::host::now_ms(),
+            &pool,
+            cancel.as_deref(),
+            progress,
+            confirmed_overwrite_targets,
+        )?
+    };
     let mut durability_warnings = batch.durability_warnings.clone();
     let (manifest_path, manifest_warning) =
         stems::write_manifest_with_durability(&batch, &durability_warnings)?;

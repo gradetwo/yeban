@@ -96,6 +96,9 @@ pub trait ExternalEffect: Send {
 pub struct ExternalEffectSlot {
     track: yeban_model::EntityId,
     effect: UnsafeCell<Box<dyn ExternalEffect>>,
+    /// RT-safe reentrancy guard preventing overlapping audio streams during
+    /// device/buffer handover from concurrently calling `&mut ExternalEffect`.
+    in_use: std::sync::atomic::AtomicBool,
     bypassed: std::sync::atomic::AtomicBool,
     failed: std::sync::atomic::AtomicBool,
     /// 原子错误码（0 = 未失败；首次失败时由音频线程写入，控制面可读）。
@@ -124,6 +127,7 @@ impl ExternalEffectSlot {
         Self {
             track,
             effect: UnsafeCell::new(effect),
+            in_use: std::sync::atomic::AtomicBool::new(false),
             bypassed: std::sync::atomic::AtomicBool::new(bypassed),
             failed: std::sync::atomic::AtomicBool::new(false),
             error_code: std::sync::atomic::AtomicU32::new(0),
@@ -188,8 +192,28 @@ impl ExternalEffectSlot {
         if self.failed.load(std::sync::atomic::Ordering::Relaxed) {
             return false;
         }
-        // SAFETY: 模块文档的单一音频消费者契约 —— 只有实时渲染线程在本槽上取 `&mut`，
-        // 控制面只读 `failed`/`error_code`/`error`/`name`，不触碰 `effect`。
+        // Guard against overlapping old/new audio streams during device/buffer switches.
+        if self
+            .in_use
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::Acquire,
+                std::sync::atomic::Ordering::Relaxed,
+            )
+            .is_err()
+        {
+            return false;
+        }
+        struct InUseGuard<'a>(&'a std::sync::atomic::AtomicBool);
+        impl Drop for InUseGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, std::sync::atomic::Ordering::Release);
+            }
+        }
+        let _in_use = InUseGuard(&self.in_use);
+        // SAFETY: `in_use` CAS guarantees exclusive `&mut` access to `effect` even if
+        // two audio streams momentarily overlap during buffer-size or device handover.
         let effect = unsafe { &mut *self.effect.get() };
         match effect.process(frames, left, right) {
             Ok(()) => true,
@@ -279,6 +303,9 @@ pub trait ExternalInstrument: Send {
 pub struct ExternalInstrumentSlot {
     track: yeban_model::EntityId,
     instrument: UnsafeCell<Box<dyn ExternalInstrument>>,
+    /// RT-safe reentrancy guard preventing overlapping audio streams during
+    /// device/buffer handover from concurrently calling non-reentrant VST3/CLAP C++.
+    in_use: std::sync::atomic::AtomicBool,
     bypassed: std::sync::atomic::AtomicBool,
     /// 设备在轨设备链中的下标（首台非旁通口径的排序键；武装时回写，
     /// 缓存复用后重排也随之更新。缺省 `usize::MAX` = 未登记，排最后）。
@@ -305,6 +332,7 @@ impl ExternalInstrumentSlot {
         Self {
             track,
             instrument: UnsafeCell::new(instrument),
+            in_use: std::sync::atomic::AtomicBool::new(false),
             bypassed: std::sync::atomic::AtomicBool::new(bypassed),
             device_order: std::sync::atomic::AtomicUsize::new(usize::MAX),
             failed: std::sync::atomic::AtomicBool::new(false),
@@ -390,7 +418,33 @@ impl ExternalInstrumentSlot {
         {
             return;
         }
-        // SAFETY: 实时音频线程唯一持有并调用本槽位的 `process`。
+        // Guard against overlapping old/new audio streams during device/buffer switches
+        // (prevents 0xC0000005 / heap corruption in non-reentrant VST3 plugins like Dexed).
+        if self
+            .in_use
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::Acquire,
+                std::sync::atomic::Ordering::Relaxed,
+            )
+            .is_err()
+        {
+            let n_l = frames.min(left.len());
+            let n_r = frames.min(right.len());
+            left[..n_l].fill(0.0);
+            right[..n_r].fill(0.0);
+            return;
+        }
+        struct InUseGuard<'a>(&'a std::sync::atomic::AtomicBool);
+        impl Drop for InUseGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, std::sync::atomic::Ordering::Release);
+            }
+        }
+        let _in_use = InUseGuard(&self.in_use);
+        // SAFETY: `in_use` CAS guarantees exclusive `&mut` access to `instrument` even if
+        // two audio streams momentarily overlap during buffer-size or device handover.
         let result =
             unsafe { (*self.instrument.get()).process_instrument(frames, events, left, right) };
         if let Err(err) = result {
@@ -431,5 +485,72 @@ impl PartialEq for ExternalInstrumentSlot {
         self.track == other.track
             && self.name == other.name
             && self.is_bypassed() == other.is_bypassed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    struct OverlapDetectorInstrument {
+        inside: Arc<AtomicUsize>,
+        overlap_detected: Arc<AtomicBool>,
+    }
+
+    impl ExternalInstrument for OverlapDetectorInstrument {
+        fn name(&self) -> &str {
+            "overlap-detector"
+        }
+
+        #[allow(clippy::result_large_err)]
+        fn process_instrument(
+            &mut self,
+            _frames: usize,
+            _events: &[ExternalMidiEvent],
+            left: &mut [f32],
+            right: &mut [f32],
+        ) -> Result<(), ExternalEffectError> {
+            let prev = self.inside.fetch_add(1, Ordering::SeqCst);
+            if prev > 0 {
+                self.overlap_detected.store(true, Ordering::SeqCst);
+            }
+            std::thread::yield_now();
+            left.fill(0.5);
+            right.fill(0.5);
+            self.inside.fetch_sub(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn concurrent_instrument_process_never_overlaps() {
+        let inside = Arc::new(AtomicUsize::new(0));
+        let overlap_detected = Arc::new(AtomicBool::new(false));
+        let slot = Arc::new(ExternalInstrumentSlot::new(
+            yeban_model::EntityId::new(),
+            Box::new(OverlapDetectorInstrument {
+                inside,
+                overlap_detected: Arc::clone(&overlap_detected),
+            }),
+            false,
+        ));
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                let slot = Arc::clone(&slot);
+                s.spawn(move || {
+                    let mut l = [0.0_f32; 64];
+                    let mut r = [0.0_f32; 64];
+                    for _ in 0..500 {
+                        slot.process(64, &[], &mut l, &mut r);
+                    }
+                });
+            }
+        });
+        assert!(
+            !overlap_detected.load(Ordering::SeqCst),
+            "in_use guard must prevent overlapping concurrent calls"
+        );
     }
 }

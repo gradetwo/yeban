@@ -753,6 +753,19 @@ const OPEN_NOT_CONTAINER_IN: [&str; 9] = [
     "Dies ist keine Yeban-Projektdatei (.yeban) und kann daher nicht geöffnet werden. Stellen Sie sicher, dass Sie die richtige Datei gewählt haben, oder öffnen Sie ein .yeban-Projekt über das Menü „Datei“. Einzelheiten wurden ins Protokoll geschrieben.",
 ];
 
+/// 打开失败 · 工程条目或总体积超出安全上限（`{1}` = 实际大小，`{2}` = 上限；T-FIX-20261230）。
+const OPEN_CONTAINER_TOO_LARGE_IN: [&str; 9] = [
+    "这个工程文件超出单条目或总解压体积上限（实际 {1} 字节，上限 {2} 字节），并非文件损坏，当前工程未被改动。请将超大外部素材改用外链/精简格式，或使用支持更大上限的构建打开。详细原因已写入日志。",
+    "This project file exceeds the single-entry or total uncompressed size limit ({1} bytes actual, {2} bytes limit). The file is not corrupted, and the current project was not changed. Consider referencing very large media externally or using a more compact format. Details were written to the log.",
+    "Ce fichier de projet dépasse la limite de taille décompressée (réel {1} octets, limite {2} octets). Le fichier n’est pas corrompu et le projet actuel n’a pas été modifié. Envisagez de référencer les médias très volumineux en externe. Les détails ont été écrits dans le journal.",
+    "Este archivo de proyecto supera el límite de tamaño descomprimido ({1} bytes reales, límite {2} bytes). El archivo no está dañado y el proyecto actual no se ha modificado. Considere referenciar los archivos muy grandes externamente. Los detalles se escribieron en el registro.",
+    "Este arquivo de projeto excede o limite de tamanho descompactado ({1} bytes reais, limite {2} bytes). O arquivo não está corrompido e o projeto atual não foi alterado. Considere referenciar mídias muito grandes externamente. Os detalhes foram gravados no registro.",
+    "このプロジェクトファイルは展開後サイズの上限を超えています（実際 {1} バイト、上限 {2} バイト）。ファイルは破損しておらず、現在のプロジェクトは変更されていません。非常に大きい素材は外部参照や軽量形式の利用をご検討ください。詳細はログに書き込まれました。",
+    "이 프로젝트 파일은 압축 해제 크기 한도를 초과했습니다(실제 {1}바이트, 한도 {2}바이트). 파일은 손상되지 않았으며 현재 프로젝트는 변경되지 않았습니다. 매우 큰 미디어는 외부 참조 또는 압축 형식 사용을 검토하세요. 자세한 내용은 로그에 기록되었습니다.",
+    "Этот файл проекта превышает предел распакованного размера ({1} байт фактически, предел {2} байт). Файл не повреждён, текущий проект не изменён. Рассмотрите внешнюю ссылку на очень крупные медиафайлы. Подробности записаны в журнал.",
+    "Diese Projektdatei überschreitet das Limit der entpackten Größe ({1} Bytes tatsächlich, Limit {2} Bytes). Die Datei ist nicht beschädigt und das aktuelle Projekt wurde nicht verändert. Erwägen Sie externe Referenzen für sehr große Medien. Einzelheiten wurden ins Protokoll geschrieben.",
+];
+
 /// 打开失败 · 工程文件损坏/不完整（容器裁决细节只进诊断日志，T-FIX-2019583）。
 const OPEN_CONTAINER_REJECTED_IN: [&str; 9] = [
     "这个工程文件损坏或不完整，无法打开。系统不会自动生成备份；若同目录有完好的自动保存草稿，恢复面板会列出它。从「文件」菜单打开其他工程也可以。详细原因已写入日志。",
@@ -814,6 +827,20 @@ pub fn describe_open_error_in(error: &OpenError, lang: Language) -> String {
         OpenError::Container(ContainerError::AuxMigrationRequired { .. }) => {
             return OPEN_AUX_MIGRATION_IN[index].to_owned();
         }
+        OpenError::Container(ContainerError::EntryTooLarge { declared, max }) => {
+            eprintln!("open rejected by entry size limit: declared={declared} max={max}");
+            return fill(
+                OPEN_CONTAINER_TOO_LARGE_IN[index],
+                &[&declared.to_string(), &max.to_string()],
+            );
+        }
+        OpenError::Container(ContainerError::ArchiveTooLarge { actual, max }) => {
+            eprintln!("open rejected by archive size limit: actual={actual} max={max}");
+            return fill(
+                OPEN_CONTAINER_TOO_LARGE_IN[index],
+                &[&actual.to_string(), &max.to_string()],
+            );
+        }
         OpenError::Container(container) if error.version_too_new().is_none() => {
             eprintln!("open rejected by container check: {container}");
             return OPEN_CONTAINER_REJECTED_IN[index].to_owned();
@@ -849,7 +876,11 @@ pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -
         && error.version_too_new().is_none()
         && !matches!(
             error,
-            OpenError::Container(ContainerError::AuxMigrationRequired { .. })
+            OpenError::Container(
+                ContainerError::AuxMigrationRequired { .. }
+                    | ContainerError::EntryTooLarge { .. }
+                    | ContainerError::ArchiveTooLarge { .. }
+            )
         ) {
         match crate::autosave::recoverable_draft_for(path) {
             Some(draft) => format!(

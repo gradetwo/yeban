@@ -255,9 +255,18 @@ export component Knob inherits Rectangle {
                 root.drag-start-y = self.mouse-y;
                 root.drag-start-value = root.value;
             } else if (event.kind == PointerEventKind.move && root.dragging) {
-                root.drag-moved = true;
-                root.set-value(root.drag-start-value
-                    + (root.drag-start-y - self.mouse-y) / 120px * (root.maximum - root.minimum));
+                if (!self.pressed) {
+                    root.dragging = false;
+                    let moved = root.drag-moved;
+                    root.drag-moved = false;
+                    if (moved) {
+                        root.committed(root.value);
+                    }
+                } else {
+                    root.drag-moved = true;
+                    root.set-value(root.drag-start-value
+                        + (root.drag-start-y - self.mouse-y) / 120px * (root.maximum - root.minimum));
+                }
             } else if (event.kind == PointerEventKind.up) {
                 if (root.dragging && root.drag-moved) {
                     root.dragging = false;

@@ -228,11 +228,12 @@ pub fn spectral_denoise_mono_with_stats(
     // Stationary noise floor should sit well below average speech energy. When the
     // quietest frames are almost as loud as the average (continuous speech), the
     // "noise profile" is actually speech: confidence approaches zero.
-    let floor_db = 10.0 * (noise_power.max(1e-20) / (n as f32)).log10();
-    let mean_db = 10.0 * (mean_interior_power.max(1e-20) / (n as f32)).log10();
+    let floor_db = 10.0 * libm::log10f(noise_power.max(1e-20) / (n as f32));
+    let mean_db = 10.0 * libm::log10f(mean_interior_power.max(1e-20) / (n as f32));
     let separation_db = (mean_db - floor_db).max(0.0);
     let noise_confidence = ((separation_db - 3.0) / 17.0).clamp(0.0, 1.0);
-    let noise_floor_dbfs = 10.0 * (noise_power.max(1e-20) / ((n as f32) * (bins as f32))).log10();
+    let noise_floor_dbfs =
+        10.0 * libm::log10f(noise_power.max(1e-20) / ((n as f32) * (bins as f32)));
 
     // Ephraim-Malah Decision-Directed a priori SNR + Wiener gain + 3-bin frequency smoothing
     // to suppress musical-noise "birdies" while preserving vocal clarity and transients.
