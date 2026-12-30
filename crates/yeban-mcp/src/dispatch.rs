@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::dispatch_timing::{DispatchTiming, TimingPersistError, ToolTimingRow, args_summary};
 use crate::domain::{self, Domain};
 use crate::jsonrpc::{self, ErrorObject, Id, Request, Response};
+use crate::locale::{LOCALE_ENV, Locale, Msg};
 use crate::security::{
     AuthContext, BearerToken, Channel, Denial, RunMode, ScopeSet, authenticate, authorize,
 };
@@ -188,6 +189,11 @@ pub struct Dispatcher {
     file_fp_cache: Option<((PathBuf, u64, u128), String)>,
     /// 持久化幂等日志内存缓存：`(journal_path, len, mtime_nanos, PersistedJournal)`。
     journal_cache: Option<(PathBuf, u64, u128, PersistedJournal)>,
+    /// 无效 `YEBAN_LOCALE` 的拒绝信息（T-FIX-2020447）：`Some` 时
+    /// initialize/tools/list/tools/call 响亮拒绝，绝不静默忽略。
+    locale_error: Option<String>,
+    /// 生效语言来源：`YEBAN_LOCALE` / `default` / `host`（宿主注入）。
+    locale_source: &'static str,
     domain: Domain,
 }
 
@@ -195,6 +201,19 @@ impl Dispatcher {
     /// 构造（领域会话为空：没有活跃工程）。
     #[must_use]
     pub fn new(expected_token: BearerToken, granted: ScopeSet, mode: RunMode) -> Self {
+        let mut domain = Domain::new();
+        let (locale_error, locale_source) = match Locale::from_env() {
+            Ok(locale) => {
+                domain.set_locale(locale);
+                let source = if std::env::var_os(LOCALE_ENV).is_some() {
+                    LOCALE_ENV
+                } else {
+                    "default"
+                };
+                (None, source)
+            }
+            Err(message) => (Some(message), LOCALE_ENV),
+        };
         Self {
             expected_token,
             granted,
@@ -211,8 +230,60 @@ impl Dispatcher {
             dispatch_max: Duration::ZERO,
             file_fp_cache: None,
             journal_cache: None,
-            domain: Domain::new(),
+            locale_error,
+            locale_source,
+            domain,
         }
+    }
+
+    /// 生效语言（T-FIX-2020447）。
+    #[must_use]
+    pub const fn locale(&self) -> Locale {
+        self.domain.locale()
+    }
+
+    /// 无效 `YEBAN_LOCALE` 的拒绝信息（有效或未设时为 `None`）。
+    #[must_use]
+    pub fn locale_error(&self) -> Option<&str> {
+        self.locale_error.as_deref()
+    }
+
+    /// 宿主注入语言（形态 A 内嵌与判据用）：覆盖环境解析结果并清除拒绝态。
+    pub fn set_locale(&mut self, locale: Locale) {
+        self.domain.set_locale(locale);
+        self.locale_error = None;
+        self.locale_source = "host";
+    }
+
+    /// 按环境变量原始值重新解析语言（`None` = 未设 ⇒ 默认 zh-CN）；
+    /// 无效值进入响亮拒绝态。构造与判据共用同一逻辑。
+    pub fn apply_locale_env(&mut self, value: Option<&str>) {
+        match Locale::from_env_value(value) {
+            Ok(locale) => {
+                self.domain.set_locale(locale);
+                self.locale_error = None;
+                self.locale_source = if value.is_some() {
+                    LOCALE_ENV
+                } else {
+                    "default"
+                };
+            }
+            Err(message) => {
+                self.locale_error = Some(message);
+                self.locale_source = LOCALE_ENV;
+            }
+        }
+    }
+
+    /// 无效 locale 时的响亮拒绝（列支持集合）；有效时 `None`。
+    fn locale_rejection(&self) -> Option<ErrorObject> {
+        self.locale_error.as_ref().map(|message| {
+            ErrorObject::invalid_params(message.clone()).with_data(serde_json::json!({
+                "reason": "invalidLocale",
+                "envVar": LOCALE_ENV,
+                "supportedLocales": Locale::supported_codes(),
+            }))
+        })
     }
 
     /// 领域会话状态（只读）。
@@ -737,7 +808,7 @@ impl Dispatcher {
     }
 
     /// `[ROAD-M4-002]` MCP 握手响应：协议版本 + 能力 + 服务器自述。
-    fn initialize_result(request: &Request) -> Value {
+    fn initialize_result(&self, request: &Request) -> Value {
         let requested = request
             .params
             .as_ref()
@@ -757,7 +828,7 @@ impl Dispatcher {
         }
         serde_json::json!({
             "protocolVersion": negotiated,
-            "instructions": "Yeban DAW MCP server. 先调 yeban_open_project 打开工程（首次体验可传 sample=\"demo\" 创建示例工程；示例临时副本关闭即删，持久化请调 yeban_save_project(path=...) 另存为正式 .yeban 文件），再用 yeban_query_project 查看轨道/片段/设备；改动经 yeban_edit_notes / yeban_edit_automation 等生成提案，合并前可用 yeban_list_proposals 审阅。所有落盘/导出类工具在 overwrite 缺省时拒绝覆盖已存在目标。",
+            "instructions": self.locale().render(Msg::InitializeInstructions, &[]),
             "capabilities": {
                 "tools": { "listChanged": false },
                 "resources": { "subscribe": false, "listChanged": false },
@@ -769,6 +840,10 @@ impl Dispatcher {
                     "supportedProtocolVersions": SUPPORTED_PROTOCOL_VERSIONS,
                     "requestedProtocolVersion": requested,
                     "protocolVersionSupported": supported,
+                    "locale": self.locale().code(),
+                    "localeSource": self.locale_source,
+                    "supportedLocales": Locale::supported_codes(),
+                    "toolsListDescriptionLanguage": "fixed-as-authored",
                 },
             },
         })
@@ -787,6 +862,9 @@ impl Dispatcher {
                 {
                     return denied(&denial);
                 }
+                if let Some(error) = self.locale_rejection() {
+                    return (http_status_for(&error), Err(error));
+                }
                 match tools::tools_list(request.params.as_ref()) {
                     Ok(result) => (200, Ok(result)),
                     Err(detail) => {
@@ -802,7 +880,10 @@ impl Dispatcher {
                 {
                     return denied(&denial);
                 }
-                (200, Ok(Self::initialize_result(request)))
+                if let Some(error) = self.locale_rejection() {
+                    return (http_status_for(&error), Err(error));
+                }
+                (200, Ok(self.initialize_result(request)))
             }
             METHOD_PING => {
                 if let Err(denial) =
@@ -862,6 +943,9 @@ impl Dispatcher {
         if let Err(denial) = authenticate(&self.expected_token, context.credential, context.channel)
         {
             return denied(&denial);
+        }
+        if let Some(error) = self.locale_rejection() {
+            return (http_status_for(&error), Err(error));
         }
         let call = match ToolCall::from_params(request.params.as_ref()) {
             Ok(call) => call,

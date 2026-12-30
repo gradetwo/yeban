@@ -400,12 +400,14 @@ fn p2_3_parallel_stems_determinism_and_monotonic_progress() {
     let project_path = dir1.join("demo.yeban");
     let seen = Mutex::new(Vec::<(usize, u64)>::new());
     let req1 = stems::validate(
+        yeban_mcp::Locale::default(),
         json!({ "outDir": dir1.to_string_lossy() })
             .as_object()
             .unwrap(),
     )
     .expect("validate req1");
     let req2 = stems::validate(
+        yeban_mcp::Locale::default(),
         json!({ "outDir": dir2.to_string_lossy() })
             .as_object()
             .unwrap(),
