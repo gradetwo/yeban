@@ -420,14 +420,16 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         name: IDEMPOTENCY_KEY_PARAM,
         json_type: "string",
         required: false,
-        min_len: None,
+        // T-FIX-2020680 (ISS-MYA8IQV5-D7E691)：空串曾被静默当作未传，
+        // 调用方以为重试被去重/冲突检查，实际完全没有。空键必须响亮拒绝。
+        min_len: Some(1),
         max_len: Some(256),
         items: None,
         enum_values: None,
         extra_schema: None,
         aliases: &[],
         default: None,
-        doc: "幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
+        doc: "幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
     },
 ];
 
@@ -1660,8 +1662,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "idempotencyKey",
                 "string",
                 false,
-                "幂等重放键: 同键第二次调用返回 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)",
-                None,
+                "幂等重放键: 同键同参第二次调用返回 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)，中间有其它编辑也不作废、不重复执行；空串响亮拒绝",
+                Some(1),
                 Some(256),
             ),
             param(
@@ -5196,7 +5198,8 @@ impl ToolCall {
             .unwrap_or(false)
     }
 
-    /// 幂等键（空字符串按"未提供"处理，理由见 [`crate::dispatch`]）。
+    /// 幂等键。空字符串在参数校验层已被 `minLength: 1` 响亮拒绝
+    /// （T-FIX-2020680），这里的过滤只是防御性兜底，不得再被当作语义。
     #[must_use]
     pub fn idempotency_key(&self) -> Option<&str> {
         self.arguments
