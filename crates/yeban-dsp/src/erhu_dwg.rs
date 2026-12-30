@@ -7,8 +7,9 @@
 //! 3. **实测 64 阶最小相位琴筒脉冲响应（FIR IR）**：由 28 段真实专业二胡干声反卷积拟合的最小相位脉冲响应，
 //!    还原六角木筒与蟒皮的真实频谱起伏（`440–650 Hz` 蟒皮暖区、`1050 Hz` 空腔谷、`1550–1850 Hz` 歌唱喉音主峰、
 //!    `2.6–5.0 kHz` 柔和滚降），零并联带通相位干涉；
-//! 4. **拟人化运弓、压揉与极微弱弓毛触感**：橄榄型运弓呼吸、连奏换音弓压微降、S 型延迟渐入变速压揉，
-//!    以及与实测 `-28 dB` 弓毛残差对齐的琴筒滤波极微弱松香丝绒触感（绝无沙沙白噪）。
+//! 4. **拟人化运弓、压揉与双槽无缝换弓**：橄榄型运弓呼吸、连奏换音弓压微降、S 型延迟渐入变速压揉、
+//!    对齐实测 `-28 dB` 弓毛残差的琴筒滤波丝绒触感，以及双物理波导槽乒乓换弓（非连奏换弓时旧音继续自然余振渐隐、
+//!    新音从零平滑入弓，彻底消除换弓“啪”声与斜率折角）。
 //!
 //! 全程零堆分配、纯 `libm`、无 `unsafe`。
 
@@ -196,10 +197,11 @@ fn soft_clip(x: f32) -> f32 {
     libm::tanhf(x)
 }
 
-/// 二胡双段数字波导 + 实测 64 阶最小相位蟒皮琴筒 IR + 拟人化运弓/压揉声部。
+/// 单槽二胡物理波导与琴筒共鸣核心（由 `ErhuDwgVoice` 双槽乒乓调度以实现零“啪”声换弓）。
 #[derive(Debug, Clone)]
-pub struct ErhuDwgVoice {
+struct ErhuCore {
     sr: f32,
+    filters_configured: bool,
     active: bool,
     gate: bool,
     nut_delay: FracDelay,
@@ -245,24 +247,14 @@ pub struct ErhuDwgVoice {
     trans_decay: f32,
     drift_lp: f32,
     bow_breath_lp: f32,
-    last_out: f32,
-    declick_val: f32,
-    declick_decay: f32,
     rng: u32,
 }
 
-impl Default for ErhuDwgVoice {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl ErhuDwgVoice {
-    /// 创建零堆分配的二胡物理建模声部。
-    #[must_use]
-    pub const fn new() -> Self {
+impl ErhuCore {
+    const fn new(seed: u32) -> Self {
         Self {
             sr: 48_000.0,
+            filters_configured: false,
             active: false,
             gate: false,
             nut_delay: FracDelay::new(),
@@ -302,10 +294,7 @@ impl ErhuDwgVoice {
             trans_decay: 0.997,
             drift_lp: 0.0,
             bow_breath_lp: 0.0,
-            last_out: 0.0,
-            declick_val: 0.0,
-            declick_decay: 0.992,
-            rng: 0x5EED_E4C7,
+            rng: seed,
         }
     }
 
@@ -324,8 +313,12 @@ impl ErhuDwgVoice {
         } else {
             48_000.0
         };
+        if self.filters_configured && (self.sr - sr).abs() < 1e-3 {
+            return;
+        }
         self.sr = sr;
-        // 395 Hz 二阶高通：配合琴码加速度微分与 64 阶实测 IR，自然还原小琴筒低频滚降
+        self.filters_configured = true;
+        // 415 Hz 二阶高通：配合琴码加速度微分与 64 阶实测 IR，自然还原小琴筒低频滚降
         self.body_hp.set_highpass(sr, 415.0, 0.72);
         // 补偿波导高频自然滚降，凸显 1740 Hz 真二胡歌唱喉音
         self.singer_eq.set_peaking(sr, 1740.0, 1.95, 5.8);
@@ -335,9 +328,8 @@ impl ErhuDwgVoice {
         self.out_lp.set_lowpass(sr, 5300.0, 0.68);
     }
 
-    /// 触发音符（`legato = true` 时保持波导连贯，并注入自然的换指微降弓压）。
     #[allow(clippy::too_many_arguments)]
-    pub fn note_on(
+    fn note_on(
         &mut self,
         sample_rate: f32,
         f0_hz: f32,
@@ -377,29 +369,19 @@ impl ErhuDwgVoice {
         self.gate = true;
         self.note_age_sec = 0.0;
 
-        let dc_s = (0.012 * self.sr).max(64.0);
-        self.declick_decay = libm::expf(-3.5 / dc_s);
-
-        if !legato {
-            // 若前一个音仍在余振，记录瞬时输出做 12 ms 无缝桥接，彻底消除换弓“啪”声
-            if self.active && self.last_out.abs() > 1e-5 {
-                self.declick_val = (self.declick_val + self.last_out).clamp(-0.9, 0.9);
-            }
+        if !legato || !self.active {
             self.current_f0 = f0;
             self.nut_delay.reset();
             self.bridge_delay.reset();
             self.bridge_lp = 0.0;
             self.nut_lp = 0.0;
             self.prev_bridge_lp = 0.0;
-            // 不硬清零琴筒 IR/滤波器余振，仅在首次发声时清零，保持真实换弓时的琴腔自然连贯
-            if !self.active {
-                self.ir_buf = [0.0; ERHU_IR_LEN];
-                self.ir_pos = 0;
-                self.body_hp.reset();
-                self.singer_eq.reset();
-                self.hair_bp.reset();
-                self.out_lp.reset();
-            }
+            self.ir_buf = [0.0; ERHU_IR_LEN];
+            self.ir_pos = 0;
+            self.body_hp.reset();
+            self.singer_eq.reset();
+            self.hair_bp.reset();
+            self.out_lp.reset();
             self.env = 0.0;
             self.vib_env = 0.0;
             self.vib_phase = 0.0;
@@ -410,16 +392,24 @@ impl ErhuDwgVoice {
             let seed = 0.008 * self.vel_norm;
             self.nut_delay.push(seed);
         } else {
-            self.scoop_env = 0.0;
+            // 连奏换音：绝不硬跳变 vib_env 或 scoop_env，由平滑包络自然衰减，杜绝 1 样本相位跳变
             self.trans_env = 0.12;
             self.legato_dip = 0.14;
-            self.vib_env *= 0.25;
         }
         self.active = true;
     }
 
-    /// 重置声部状态。
-    pub fn reset(&mut self) {
+    /// 换弓时对旧槽触发约 52 ms 顺滑抬弓余振渐隐（保持原弦继续自然振动，零斜率折角）。
+    fn release_for_bow_change(&mut self) {
+        self.gate = false;
+        let rel_s = (0.052 * self.sr).max(160.0);
+        let bow_rel = 1.0 - libm::expf(-3.5 / rel_s);
+        if bow_rel > self.release_coeff {
+            self.release_coeff = bow_rel;
+        }
+    }
+
+    fn reset(&mut self) {
         self.active = false;
         self.gate = false;
         self.env = 0.0;
@@ -430,24 +420,18 @@ impl ErhuDwgVoice {
         self.prev_bridge_lp = 0.0;
         self.ir_buf = [0.0; ERHU_IR_LEN];
         self.ir_pos = 0;
-        self.last_out = 0.0;
-        self.declick_val = 0.0;
+        self.body_hp.reset();
+        self.singer_eq.reset();
+        self.hair_bp.reset();
+        self.out_lp.reset();
     }
 
-    /// 抬弓释放。
-    pub fn note_off(&mut self) {
+    fn note_off(&mut self) {
         self.gate = false;
     }
 
-    /// 声部是否仍在发声。
-    #[must_use]
-    pub const fn is_active(&self) -> bool {
-        self.active
-    }
-
-    /// 逐样本渲染单声道二胡物理建模输出。
     #[inline]
-    pub fn process_sample(&mut self) -> f32 {
+    fn process_sample(&mut self) -> f32 {
         if !self.active {
             return 0.0;
         }
@@ -572,14 +556,118 @@ impl ErhuDwgVoice {
         // 拟人化揉弦伴随微幅振幅呼吸 + 慢弓压呼吸
         let vib_am = 1.0 + 0.055 * self.vib_env * vib_sin + self.bow_breath_lp * 0.04;
         let amp = (self.env * vib_am).clamp(0.0, 1.25);
-        self.declick_val = flush_denormal(self.declick_val * self.declick_decay);
-        let out = soft_clip(y * amp * 0.56 + self.declick_val);
-        self.last_out = out;
+        let out = y * amp * 0.56;
 
-        if !self.gate && self.env < 1e-4 && out.abs() < 1e-5 && self.declick_val.abs() < 1e-5 {
+        if !self.gate && self.env < 1e-4 && out.abs() < 1e-5 {
             self.active = false;
         }
         out
+    }
+}
+
+/// 二胡双槽乒乓物理建模声部（非连奏换弓无缝交叠余振，连奏单弦平滑滑音）。
+#[derive(Debug, Clone)]
+pub struct ErhuDwgVoice {
+    cores: [ErhuCore; 2],
+    active_idx: usize,
+}
+
+impl Default for ErhuDwgVoice {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ErhuDwgVoice {
+    /// 创建零堆分配的二胡物理建模声部。
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            cores: [ErhuCore::new(0x5EED_E4C7), ErhuCore::new(0x9E37_79B9)],
+            active_idx: 0,
+        }
+    }
+
+    /// 触发音符（`legato = true` 保持单弦连贯滑音；`legato = false` 触发双槽乒乓无缝换弓）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn note_on(
+        &mut self,
+        sample_rate: f32,
+        f0_hz: f32,
+        velocity: u8,
+        legato: bool,
+        attack_ms: f32,
+        release_ms: f32,
+        portamento_ms: f32,
+        bow_pos: f32,
+        vib_rate_hz: f32,
+        vib_depth_cents: f32,
+        vib_delay_ms: f32,
+    ) {
+        if !legato {
+            if self.cores[self.active_idx].active {
+                self.cores[self.active_idx].release_for_bow_change();
+                self.active_idx ^= 1;
+            }
+            self.cores[self.active_idx].note_on(
+                sample_rate,
+                f0_hz,
+                velocity,
+                false,
+                attack_ms,
+                release_ms,
+                portamento_ms,
+                bow_pos,
+                vib_rate_hz,
+                vib_depth_cents,
+                vib_delay_ms,
+            );
+        } else {
+            let use_legato = self.cores[self.active_idx].active;
+            self.cores[self.active_idx].note_on(
+                sample_rate,
+                f0_hz,
+                velocity,
+                use_legato,
+                attack_ms,
+                release_ms,
+                portamento_ms,
+                bow_pos,
+                vib_rate_hz,
+                vib_depth_cents,
+                vib_delay_ms,
+            );
+        }
+    }
+
+    /// 重置声部状态。
+    pub fn reset(&mut self) {
+        self.cores[0].reset();
+        self.cores[1].reset();
+        self.active_idx = 0;
+    }
+
+    /// 抬弓释放。
+    pub fn note_off(&mut self) {
+        self.cores[0].note_off();
+        self.cores[1].note_off();
+    }
+
+    /// 声部是否仍在发声。
+    #[must_use]
+    pub const fn is_active(&self) -> bool {
+        self.cores[0].active || self.cores[1].active
+    }
+
+    /// 逐样本渲染单声道二胡物理建模输出。
+    #[inline]
+    pub fn process_sample(&mut self) -> f32 {
+        let a = self.cores[0].process_sample();
+        let b = self.cores[1].process_sample();
+        if a == 0.0 && b == 0.0 {
+            return 0.0;
+        }
+        soft_clip(a + b)
     }
 }
 
@@ -619,5 +707,43 @@ mod tests {
             let _ = v.process_sample();
         }
         assert!(!v.is_active(), "voice should deactivate after release");
+    }
+
+    #[test]
+    fn erhu_dwg_non_legato_bow_change_is_click_free() {
+        let mut v = ErhuDwgVoice::new();
+        let sr = 48_000.0;
+        let freqs = [293.66_f32, 392.0, 587.33, 293.66];
+        let mut buf = [0.0_f32; 48_000];
+        let triggers = [0_usize, 12_000, 24_000, 36_000];
+
+        for (i, slot) in buf.iter_mut().enumerate() {
+            for (idx, &t) in triggers.iter().enumerate() {
+                if i == t {
+                    v.note_on(
+                        sr, freqs[idx], 95, false, 60.0, 130.0, 60.0, 0.125, 5.2, 22.0, 180.0,
+                    );
+                }
+            }
+            *slot = v.process_sample();
+        }
+
+        // 检查每次非连奏换弓边界附近（±20 样本）的 3 阶差分相对稳态基线无异常抬升（杜绝斜率折角“啪”声）
+        for &t in &triggers[1..] {
+            let mut base_d3 = 0.0_f32;
+            for i in (t - 3000)..(t - 600) {
+                let d3 = (buf[i + 2] - 3.0 * buf[i + 1] + 3.0 * buf[i] - buf[i - 1]).abs();
+                base_d3 = base_d3.max(d3);
+            }
+            let mut max_d3 = 0.0_f32;
+            for i in (t - 20)..(t + 20) {
+                let d3 = (buf[i + 2] - 3.0 * buf[i + 1] + 3.0 * buf[i] - buf[i - 1]).abs();
+                max_d3 = max_d3.max(d3);
+            }
+            assert!(
+                max_d3 < 0.015 && max_d3 <= base_d3 * 1.35 + 1e-4,
+                "click detected near bow change at sample {t}: max_d3={max_d3}, base_d3={base_d3}"
+            );
+        }
     }
 }
