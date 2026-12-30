@@ -1485,6 +1485,36 @@ pub(crate) fn ensure_export_target_absent(output: &Path) -> Result<(), Fault> {
     Ok(())
 }
 
+/// ISS-MYABJ09P-EE3D5B：异步渲染启动时捕获输出父目录的解析后落点。
+///
+/// 父目录在启动时已是符号链接是合法目的地（解析结果即校验过的落点）；
+/// 危险的是渲染期间父目录被换成指向别处的符号链接，最终写入会静默改道。
+pub(crate) fn resolved_output_parent(output: &Path) -> Result<PathBuf, Fault> {
+    resolve_target(&parent_dir(output))
+}
+
+/// 最终写入前复检：父目录解析后落点与启动捕获不一致 ⇒ 响亮拒绝、不落盘。
+pub(crate) fn ensure_output_parent_unchanged(output: &Path, expected: &Path) -> Result<(), Fault> {
+    let actual = resolved_output_parent(output)?;
+    if actual != expected {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "输出父目录在渲染期间被更换（启动时解析为 {}，写入前解析为 {}），拒绝改道写入：{}",
+                expected.display(),
+                actual.display(),
+                output.display()
+            ),
+            "reason": "outputParentChanged",
+            "path": output.display().to_string(),
+            "expectedParent": expected.display().to_string(),
+            "actualParent": actual.display().to_string(),
+            "hint": "父目录可能在渲染期间被替换为符号链接；确认目标目录后重新启动渲染",
+        ));
+    }
+    Ok(())
+}
+
 /// 生成 bundle 内部文件：拒绝目录/受保护目标，但不按用户文件名校验扩展名。
 #[cfg(feature = "experimental-logic-export")]
 pub(crate) fn guard_generated_file_output(

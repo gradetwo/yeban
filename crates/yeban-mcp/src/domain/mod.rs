@@ -12390,6 +12390,9 @@ fn apply_render_start(
         .ok_or_else(no_active_project)?
         .to_path_buf();
     let output_path = request.output_path(&project_path)?;
+    // ISS-MYABJ09P-EE3D5B：启动时捕获父目录解析后落点，最终写入前复检，
+    // 渲染期间父目录被换成符号链接改道时响亮失败而不是静默写去别处。
+    let expected_parent = store::resolved_output_parent(&output_path)?;
     let sandbox_project_path = domain.export_sandbox_project_path().map(Path::to_path_buf);
     let now_ms = domain.now_ms();
     let assets = domain.asset_snapshot();
@@ -12441,6 +12444,7 @@ fn apply_render_start(
                         &assets,
                         &worker_task,
                         overwrite,
+                        &expected_parent,
                     )
                 })
             }));
@@ -12490,6 +12494,7 @@ fn apply_render_start(
 }
 
 /// 后台线程的一次完整渲染（与同步 `yeban_render_master` 同一实现）。
+#[allow(clippy::too_many_arguments)]
 fn perform_render_task(
     project: &YebanProjectV1,
     project_path: &std::path::Path,
@@ -12498,6 +12503,7 @@ fn perform_render_task(
     assets: &Arc<std::collections::BTreeMap<AssetHash, Vec<u8>>>,
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
     overwrite: bool,
+    expected_parent: &std::path::Path,
 ) -> Result<Value, Fault> {
     // 启动时捕获的未合并提案披露随任务登记，result 与 start/status 同带。
     let cancel_token = {
@@ -12558,6 +12564,7 @@ fn perform_render_task(
         }
         guard.set_phase(render_task::Phase::Writing);
     }
+    store::ensure_output_parent_unchanged(&artifact.path, expected_parent)?;
     match apply_render_cancellable(artifact, pending, overwrite, task)?.with_commit_model("none") {
         ToolResponse::Success { data } => Ok(data),
         ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
