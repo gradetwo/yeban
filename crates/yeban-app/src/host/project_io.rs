@@ -1132,10 +1132,17 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
                     // T-FIX-2020264：恢复会话绑定回原工程落点，恢复后 Ctrl+S
                     // 直写原文件；草稿在成功保存前继续保留。
                     crate::autosave::set_current_target(Some(original.clone()));
+                    if let Err(lock_err) = crate::project_lock::acquire_session_lock(original) {
+                        eprintln!(
+                            "[yeban-app] session lock warning for recovered target {}: {lock_err}",
+                            original.display()
+                        );
+                    }
                     ui.set_save_status(crate::tr!("已恢复未保存草稿（请立即保存）").into());
                 } else {
                     // 无原路径可还原时才退回另存，并给出响亮提示。
                     crate::autosave::set_current_target(None);
+                    crate::project_lock::release_session_lock();
                     ui.set_save_status(
                         crate::tr!(
                             "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
@@ -1144,6 +1151,7 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
                     );
                 }
             } else {
+                record_failed_open_path(None);
                 ui.set_save_status(format!("已打开：{}", path.display()).into());
                 ui.set_save_succeeded(true);
                 crate::autosave::set_current_target(Some(path.to_path_buf()));
@@ -7927,7 +7935,21 @@ fn drop_open_runtime() -> Option<std::rc::Rc<dyn OpenProjectRuntime>> {
 /// 拖入工程的**唯一**打开入口：Slint 拖入落点与 macOS 原生桥接共用它，
 /// 成功/失败回执只在这里定义一次。返回是否成功（macOS 原生回调据此答 AppKit）。
 pub fn open_dropped_project(ui: &MainWindow, path: &std::path::Path) -> bool {
-    if same_project_as_active(path) {
+    open_dropped_project_inner(ui, path, false)
+}
+
+/// Reloads a project from disk even when `path` matches the active project
+/// (used by `.bak` backup restore after writing the backup over `path`).
+pub fn reload_project_from_disk(ui: &MainWindow, path: &std::path::Path) -> bool {
+    open_dropped_project_inner(ui, path, true)
+}
+
+fn open_dropped_project_inner(
+    ui: &MainWindow,
+    path: &std::path::Path,
+    allow_reload_active: bool,
+) -> bool {
+    if !allow_reload_active && same_project_as_active(path) {
         focus_active_project_notice(ui);
         return true;
     }

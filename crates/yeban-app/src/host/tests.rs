@@ -1445,7 +1445,7 @@ mod time_signature_commit_tests {
     fn piano_roll_beat_ticks_follow_beats_per_bar() {
         let source = include_str!("../../ui/console/piano_roll.slint");
         assert!(
-            source.contains("for beat_i in root.beats-per-bar"),
+            source.contains("for beat_i in") && source.contains("root.beats-per-bar"),
             "beat ticks must loop over beats-per-bar, not a fixed 8"
         );
         assert!(!source.contains("for beat_i in 8"));

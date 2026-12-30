@@ -1793,7 +1793,9 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "file-new-from-template" => ui.invoke_new_from_template(),
         "file-open" => ui.invoke_open_project(),
         "file-restore-backup" => {
-            let current = crate::autosave::current_target()
+            let current = super::project_io::last_failed_open_path()
+                .filter(|p| !yeban_model::container::backup::list_project_backups(p, 5).is_empty())
+                .or_else(crate::autosave::current_target)
                 .or_else(super::project_io::last_failed_open_path)
                 .or_else(|| {
                     if std::env::var_os("YEBAN_HEADLESS").is_some() || cfg!(test) {

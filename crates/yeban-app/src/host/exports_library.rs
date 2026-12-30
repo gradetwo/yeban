@@ -1226,6 +1226,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.invoke_close_humanize();
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             reproject_roll(&ui, port, width, ui.get_roll_scroll_x());
+            refresh_undo_window(&ui, port, true);
         });
     }
 }

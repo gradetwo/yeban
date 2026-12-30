@@ -2715,7 +2715,7 @@ pub fn wire_backup_restore(ui: &MainWindow) {
             );
             return;
         }
-        if !super::project_io::open_dropped_project(&ui, &target_path) {
+        if !super::project_io::reload_project_from_disk(&ui, &target_path) {
             update_toast(
                 &ui,
                 crate::trf!("从备份恢复失败：{}", target_path.display()),

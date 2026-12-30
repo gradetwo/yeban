@@ -1370,7 +1370,7 @@ pub fn recent_rows_matching(
             entry_index: Some(index),
             enabled: entry.exists,
             backup_available: !entry.exists
-                && crate::save::project_backup_path(&entry.path).is_file(),
+                && !yeban_model::container::backup::list_project_backups(&entry.path, 5).is_empty(),
             cover: None,
             cover_error: None,
             download: None,

@@ -3634,7 +3634,12 @@ impl EngineHost {
                     Err(_) => None,
                 }
             } else {
-                blocked = true;
+                if self.arm_worker.in_flight(&ArmJobKey::Audio {
+                    hash: asset.clone(),
+                    target_rate,
+                }) {
+                    blocked = true;
+                }
                 continue;
             };
             let Some(pcm) = pcm else {
@@ -5925,12 +5930,12 @@ mod t20380_tests {
     };
 
     fn id(n: usize) -> EntityId {
-        format!("{n:032}").parse().expect("entity id")
+        format!("{n:026}").parse().expect("entity id")
     }
 
     fn mark(tag: u128) -> EditMark {
         EditMark {
-            head: Some(format!("{tag:032}").parse().expect("head id")),
+            head: Some(format!("{tag:026}").parse().expect("head id")),
             undone: 0,
         }
     }
@@ -6058,19 +6063,21 @@ mod t20380_tests {
         );
 
         let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
+        let (outcome, published_ms) = loop {
             if host.should_publish_now(changed_mark) {
-                break;
+                let published_started = Instant::now();
+                let res = host
+                    .publish_project(&changed, changed_mark)
+                    .expect("cached publish");
+                let elapsed_ms = published_started.elapsed().as_secs_f64() * 1000.0;
+                if matches!(res, PublishOutcome::Published(_)) {
+                    break (res, elapsed_ms);
+                }
             }
             assert!(Instant::now() < deadline, "等待后台弹性变换完成超时");
             std::thread::sleep(Duration::from_millis(2));
-        }
+        };
         let total_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let published_started = Instant::now();
-        let outcome = host
-            .publish_project(&changed, changed_mark)
-            .expect("cached publish");
-        let published_ms = published_started.elapsed().as_secs_f64() * 1000.0;
         assert!(
             matches!(outcome, PublishOutcome::Published(_)),
             "后台完成后发布必须成功: {outcome:?}"

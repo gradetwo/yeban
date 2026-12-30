@@ -438,6 +438,7 @@ pub fn render_transformed_for_key(
     let raw_start = key.raw_start.min(pcm_frames);
     let start_sample = (raw_start as usize).saturating_mul(channels);
     let end_sample = (raw_start.saturating_add(raw_len) as usize)
+        .saturating_mul(channels)
         .min(pcm.samples().len())
         .max(start_sample);
     let slice = &pcm.samples()[start_sample..end_sample];

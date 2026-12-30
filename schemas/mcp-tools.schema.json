@@ -89,6 +89,7 @@
         "proposalLyricsRetimed",
         "proposalNotInUndoStack",
         "proposalRemoveTargetChanged",
+        "quantizeCollisionDropped",
         "redoStepsClamped",
         "renderRangeClampedToContentEnd",
         "roomToneRemovedToDigitalSilence",

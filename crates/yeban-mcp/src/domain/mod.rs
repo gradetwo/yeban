@@ -5554,6 +5554,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             project, &note_ops,
         ));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
+        transform_warnings.extend(notes::quantize_collision_warnings(
+            project, &clip_id, &note_ops,
+        ));
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim, skipped_no_op) = notes::compile_with_param_echoes_and_sim(
             project,
@@ -16258,6 +16261,7 @@ fn commit_fast_proposal(
     }
     domain.restore_active_branch();
     domain.graph.make_mut().remove_branch(&branch);
+    prune_resolved_proposals(domain, proposal_id);
     Ok(FastCommitResult {
         proposal_id,
         merge_commit,
@@ -18973,6 +18977,31 @@ mod move_tree_regression_tests {
                 .iter()
                 .any(|w| w["code"] == "undoCrossedSessionBoundary"),
             "expected undoCrossedSessionBoundary warning, got {warnings:?}"
+        );
+    }
+
+    #[test]
+    fn commit_fast_proposal_prunes_resolved_proposals() {
+        use super::{MAX_RESOLVED_PROPOSALS, ProposalDraft, commit_fast_proposal};
+        let mut f = fixture("fast-prune", "valid");
+        let base_commit = f.domain.active_head().expect("head");
+        for step in 0..(MAX_RESOLVED_PROPOSALS + 20) {
+            let draft = ProposalDraft {
+                kind: "notes",
+                title: format!("fast step {step}"),
+                description: format!("step {step}"),
+                base_commit,
+                base_undone: 0,
+                base_digest: String::new(),
+                ops: Vec::new(),
+            };
+            let _ = commit_fast_proposal(&mut f.domain, &draft, Some(format!("merge {step}")))
+                .expect("fast commit");
+        }
+        assert!(
+            f.domain.proposals.len() <= MAX_RESOLVED_PROPOSALS,
+            "resolved proposals must stay bounded at {MAX_RESOLVED_PROPOSALS}, got {}",
+            f.domain.proposals.len()
         );
     }
 }

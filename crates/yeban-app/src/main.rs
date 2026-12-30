@@ -1167,6 +1167,14 @@ fn run_gui(
         .save_target()
         .as_deref()
         .and_then(|path| host::save_target_after_open(false, path));
+    if let Some(ref target) = initial_save_target
+        && let Err(lock_err) = yeban_app::project_lock::acquire_session_lock(target)
+    {
+        eprintln!(
+            "[yeban-app] session lock warning for {}: {lock_err}",
+            target.display()
+        );
+    }
     host::wire_save_with_engine(
         &ui,
         host::SaveStatus {

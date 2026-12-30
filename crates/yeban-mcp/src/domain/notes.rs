@@ -10846,6 +10846,61 @@ fn compile_insert_time_ops(
     Ok(ops)
 }
 
+/// Discloses same-pitch notes dropped by deterministic deduplication during
+/// `quantizeClip` (`ISS-MY1X0361-718F41`).
+pub(crate) fn quantize_collision_warnings(
+    project: &YebanProjectV1,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+) -> Vec<Value> {
+    let Some(notes) = project
+        .clip_pool
+        .get(clip_id)
+        .and_then(|entry| entry.content.notes())
+    else {
+        return Vec::new();
+    };
+    let mut warnings = Vec::new();
+    for op in ops {
+        let NoteOp::QuantizeClip {
+            grid_ticks,
+            strength_permille,
+            swing_permille,
+            selection,
+        } = op
+        else {
+            continue;
+        };
+        let scoped = filtered_clip_notes(notes, selection);
+        let mut seen: BTreeSet<(u8, u64)> = BTreeSet::new();
+        let mut dropped = 0usize;
+        let mut kept = 0usize;
+        for note in scoped.values() {
+            let snapped = quantize_tick_with_swing(
+                note.start_tick,
+                *grid_ticks,
+                *strength_permille,
+                *swing_permille,
+            );
+            if seen.insert((note.pitch, snapped)) {
+                kept += 1;
+            } else {
+                dropped += 1;
+            }
+        }
+        if dropped > 0 {
+            warnings.push(serde_json::json!({
+                "code": "quantizeCollisionDropped",
+                "clipId": clip_id.to_canonical_string(),
+                "droppedCount": dropped,
+                "keptCount": kept,
+                "message": "quantizeClip merged colliding same-pitch notes at identical snapped ticks and dropped duplicate notes",
+            }));
+        }
+    }
+    warnings
+}
+
 /// 预先收集 `insertTime` 的可见警告：跨界段落延长/缩短、跨起点摆放保持不动。
 /// 按批内顺序在模拟副本上推进，确保多条纹波 op 的警告与真实终态一致。
 pub fn insert_time_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Value> {
@@ -16227,5 +16282,52 @@ mod name_guard_tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn quantize_collision_warnings_discloses_dropped_same_pitch_duplicates() {
+        use super::{MidiNote, NoteOp, quantize_collision_warnings};
+        use std::collections::BTreeMap;
+        let mut project = YebanProjectV1::default();
+        let clip_id = EntityId::new();
+        let n1 = MidiNote::new(EntityId::new(), 10, 60, 120);
+        let n2 = MidiNote::new(EntityId::new(), 25, 60, 120);
+        let n3 = MidiNote::new(EntityId::new(), 10, 64, 120);
+        let mut notes = BTreeMap::new();
+        notes.insert(n1.id, n1);
+        notes.insert(n2.id, n2);
+        notes.insert(n3.id, n3);
+        project.clip_pool.insert(
+            clip_id,
+            yeban_model::ClipPoolEntry {
+                id: clip_id,
+                name: "Collision".to_owned(),
+                content: yeban_model::ClipContent::Midi { notes },
+            },
+        );
+        let empty_sel = super::NoteSelectionFilter {
+            note_ids: None,
+            start_tick: None,
+            end_tick: None,
+        };
+        let colliding = [NoteOp::QuantizeClip {
+            grid_ticks: 240,
+            strength_permille: 1000,
+            swing_permille: 0,
+            selection: empty_sel.clone(),
+        }];
+        let warnings = quantize_collision_warnings(&project, &clip_id, &colliding);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0]["code"], "quantizeCollisionDropped");
+        assert_eq!(warnings[0]["droppedCount"], 1);
+        assert_eq!(warnings[0]["keptCount"], 2);
+
+        let no_collision = [NoteOp::QuantizeClip {
+            grid_ticks: 10,
+            strength_permille: 1000,
+            swing_permille: 0,
+            selection: empty_sel,
+        }];
+        assert!(quantize_collision_warnings(&project, &clip_id, &no_collision).is_empty());
     }
 }
