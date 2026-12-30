@@ -4251,9 +4251,18 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }),
         );
         // ISS-MXVQ9Z8G-F7A447：主状态视图必须能看见未合并提案；否则提案改名在主视图不可见。
-        if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) {
+        // T-85：未显式请求 pendingProposals 时只附 count 级摘要（ids 截到
+        // MAX_SUMMARY_PROPOSAL_IDS），稀疏查询不被 pending 块撑爆；显式
+        // 请求时给完整有界披露（MAX_DISCLOSED_PROPOSALS）。
+        let pending_requested = query.fields.iter().any(|field| field == "pendingProposals");
+        let pending = if pending_requested {
+            pending_proposals_value(domain, PendingDisclosure::NoSave)
+        } else {
+            pending_summary_value(domain)
+        };
+        if let Some(pending) = pending {
             map.insert("pendingProposals".to_owned(), pending);
-        } else if query.fields.iter().any(|field| field == "pendingProposals") {
+        } else if pending_requested {
             map.insert(
                 "pendingProposals".to_owned(),
                 serde_json::json!({
@@ -11615,6 +11624,13 @@ pub const MAX_OPEN_PROPOSALS: usize = 64;
 /// 截断时 `proposalIdsTruncated` / `proposalsTruncated` 明示）。
 pub const MAX_DISCLOSED_PROPOSALS: usize = 32;
 
+/// 未显式请求 `pendingProposals` 的稀疏查询里附带的提案 id 上限
+/// （T-85）：稀疏字段的目的是防响应撑爆上下文，未点名的 pending 块
+/// 只给 count 级摘要 + 少量可寻址 id，全量走 `fields=["pendingProposals"]`
+/// 或 `yeban_list_proposals`；截断以 `proposalIdsTruncated` /
+/// `omittedProposalIdCount` 明示，不静默丢弃。
+pub const MAX_SUMMARY_PROPOSAL_IDS: usize = 8;
+
 /// `resolvedParams` 回显上限（T-FIX-2020347）：512 实例批量调节时逐条回显
 /// 会让响应无界增长；只披露前若干条，总数与截断以
 /// `resolvedParamsCount` / `resolvedParamsTruncated` 明示，不静默丢弃。
@@ -11735,17 +11751,38 @@ fn pending_proposals_value(domain: &Domain, context: PendingDisclosure) -> Optio
     Some(pending_disclosure_value(domain, context))
 }
 
+/// 稀疏查询未点名 `pendingProposals` 时的 count 级摘要（T-85）：
+/// 形状与完整披露一致，只是 id 截到 [`MAX_SUMMARY_PROPOSAL_IDS`]。
+fn pending_summary_value(domain: &Domain) -> Option<Value> {
+    if domain.open_proposals().is_empty() {
+        return None;
+    }
+    Some(pending_disclosure_value_capped(
+        domain,
+        PendingDisclosure::NoSave,
+        MAX_SUMMARY_PROPOSAL_IDS,
+    ))
+}
+
 /// 同 [`pending_proposals_value`]，但无未合并提案时也给 `count: 0` 形状
 /// （创建 / 合并 / 拒绝回执恒披露 pending 集合，不留零披露）。
 fn pending_disclosure_value(domain: &Domain, context: PendingDisclosure) -> Value {
+    pending_disclosure_value_capped(domain, context, MAX_DISCLOSED_PROPOSALS)
+}
+
+fn pending_disclosure_value_capped(
+    domain: &Domain,
+    context: PendingDisclosure,
+    id_cap: usize,
+) -> Value {
     let proposals = domain.open_proposals();
     let persisted = proposals_persisted(domain);
     let proposal_ids: Vec<Value> = proposals
         .iter()
-        .take(MAX_DISCLOSED_PROPOSALS)
+        .take(id_cap)
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
-    let truncated = proposals.len() > MAX_DISCLOSED_PROPOSALS;
+    let truncated = proposals.len() > id_cap;
     let note = match context {
         PendingDisclosure::Saved => {
             "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
@@ -11765,7 +11802,7 @@ fn pending_disclosure_value(domain: &Domain, context: PendingDisclosure) -> Valu
         "limit": MAX_OPEN_PROPOSALS,
         "proposalIds": proposal_ids,
         "proposalIdsTruncated": truncated,
-        "omittedProposalIdCount": proposals.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),
+        "omittedProposalIdCount": proposals.len().saturating_sub(id_cap),
         "persisted": persisted,
         "mainBranchContentChangedBySave": false,
         "note": note,
@@ -11862,10 +11899,10 @@ fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
         .unwrap_or(Value::Null);
     if let Some(map) = data.as_object_mut() {
         map.insert("pendingProposals".to_owned(), pending);
+        // T-85：ids 已在同回执的 pendingProposals 里披露一份，警告不再重复。
         let warning = serde_json::json!({
             "kind": "pendingProposals",
             "count": count,
-            "proposalIds": ids,
             "blocking": false,
             "message": "本次导出只含主分支内容，未包含未合并提案；合并提案后需重新导出。",
             "nextStep": {
@@ -11907,12 +11944,14 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
             "limit": MAX_OPEN_PROPOSALS,
             "proposalIds": proposal_ids,
             "proposalIdsTruncated": proposals.len() > MAX_DISCLOSED_PROPOSALS,
+            "omittedProposalIdCount": proposals.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),
             "mainBranchContent": content,
         },
+        // T-85：警告不再重复 ids（此前此处是全量无界清单，与上方有界
+        // pendingProposals.proposalIds 重复且绕过截断上限）。
         "warning": {
             "kind": "pendingProposals",
             "count": proposals.len(),
-            "proposalIds": proposals.iter().map(|proposal| Value::from(proposal.id.to_canonical_string())).collect::<Vec<_>>(),
             "blocking": blocking,
             "message": message,
         },
