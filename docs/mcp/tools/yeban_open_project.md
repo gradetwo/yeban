@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-001` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-校验排他锁并打开指定 `.yeban` 工程; `sample` 可打开内置样本的可写副本; `create:true` 时从零建一个可渲染的工程 (主总线在路由图里) stdio 活跃工程每进程独立; 新会话先 yeban_open_project
+校验排他锁并打开指定 `.yeban` 工程; `sample` 可打开内置样本的可写副本; `create:true` 时从零建一个可渲染的工程 (主总线在路由图里); 回执恒带 `pendingRenders`：异步 render 是会话内状态不随工程持久化，重开不恢复上一会话未完成 render、旧 renderId 在新会话不可查，本会话 pending 任务逐条披露 stdio 活跃工程每进程独立; 新会话先 yeban_open_project
 
 ## 参数
 

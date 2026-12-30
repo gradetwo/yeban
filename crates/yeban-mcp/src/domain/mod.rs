@@ -12255,6 +12255,10 @@ fn apply_render_start(
         initial_poll_ms,
     );
     state.set_pending_attachment(pending.clone());
+    state.set_paths(
+        project_path.display().to_string(),
+        output_path.display().to_string(),
+    );
     let task = domain.render_tasks.insert(state);
     // 有界队列：先登记票据（响应带深度/位置），工作线程等放行才渲染，
     // 避免无界渲染线程饿死 MCP 主线程的 start/status 簿记。
@@ -12663,6 +12667,83 @@ fn discard_warning_text(domain: &Domain, preview: bool) -> String {
     }
     text.push_str("如需保留请改用 saveFirst:true 或先调用 yeban_save_project。");
     text
+}
+
+/// 异步母带 render 的 pending 披露语境（T-FIX-2020534）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RenderDisclosure {
+    Save,
+    Close,
+    Open,
+}
+
+/// 未完成异步 render 披露值：任务是**会话内**状态，不随工程文件持久化；
+/// 会话/进程在 `done` 前结束即放弃该任务，输出文件可能不生成，新会话
+/// 重开工程也无法恢复旧 renderId（只能重新启动）。同会话内关闭/重开
+/// 工程不取消任务，仍可用旧 renderId 查询/取消排队任务。
+fn pending_renders_value(domain: &Domain, context: RenderDisclosure) -> Value {
+    let renders = domain.render_tasks.pending_entries();
+    let render_ids: Vec<Value> = renders
+        .iter()
+        .filter_map(|entry| entry.get("renderId").cloned())
+        .collect();
+    let note = match context {
+        RenderDisclosure::Save => {
+            "未完成异步 render 不随工程保存落盘；保存工程不会等待或取消它。\
+             在它 done 前结束会话/进程将放弃该任务、输出文件可能不生成，\
+             新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
+             等待完成，或用 yeban_render_master_cancel 取消仍在排队的任务。"
+        }
+        RenderDisclosure::Close => {
+            "关闭工程不会等待、取消或持久化未完成异步 render；同会话内仍可用\
+             旧 renderId 查询，但结束会话/进程将放弃该任务、输出文件可能不生成，\
+             新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
+             等待完成，或用 yeban_render_master_cancel 取消仍在排队的任务。"
+        }
+        RenderDisclosure::Open => {
+            "异步 render 是会话内状态，不随工程文件持久化：重开工程不会恢复\
+             上一会话未完成的 render，旧 renderId 在新会话不可查询/不可取消，\
+             需要结果请重新启动渲染。本会话内仍 pending 的任务列在 renders，\
+             可用 yeban_render_master_status 继续查询。"
+        }
+    };
+    serde_json::json!({
+        "count": renders.len(),
+        "renderIds": render_ids,
+        "renders": renders,
+        "persisted": false,
+        "recoverableAfterRestart": false,
+        "note": note,
+    })
+}
+
+/// 把 pending render 披露挂到回执：`always` 时无 pending 也给 count 0
+/// 形状（open/close，与 pendingProposals 同口径）；有 pending 时另进
+/// `warnings[kind=pendingRenders]` 响亮警告。
+fn attach_pending_renders(
+    data: &mut Value,
+    domain: &Domain,
+    context: RenderDisclosure,
+    always: bool,
+) {
+    let pending = pending_renders_value(domain, context);
+    let count = pending["count"].as_u64().unwrap_or(0);
+    if count == 0 && !always {
+        return;
+    }
+    if count > 0 {
+        let warning = serde_json::json!({
+            "kind": "pendingRenders",
+            "count": count,
+            "renderIds": pending["renderIds"].clone(),
+            "message": pending["note"].clone(),
+        });
+        match data.get_mut("warnings").and_then(Value::as_array_mut) {
+            Some(warnings) => warnings.push(warning),
+            None => data["warnings"] = Value::Array(vec![warning]),
+        }
+    }
+    data["pendingRenders"] = pending;
 }
 
 /// 未合并提案披露的语境：`note` 必须与实际发生的动作一致，
@@ -13177,6 +13258,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         if let Some(sample) = sample {
             data["sample"] = Value::from(sample);
         }
+        attach_pending_renders(&mut data, domain, RenderDisclosure::Open, true);
         return Ok(ToolResponse::success(data));
     }
     if created.is_some() && path.exists() {
@@ -13294,6 +13376,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             "note": "已在内存中完成 Aux->Aux 路由边迁移；如需持久化请调用 yeban_save_project",
         });
     }
+    attach_pending_renders(&mut data, domain, RenderDisclosure::Open, true);
     Ok(ToolResponse::success(data))
 }
 
@@ -13377,6 +13460,7 @@ fn apply_save(
         if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::SaveSkipped) {
             data["pendingProposals"] = pending;
         }
+        attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
         return Ok(ToolResponse::success(data));
     }
     if save_as {
@@ -13446,6 +13530,7 @@ fn apply_save(
     if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::Saved) {
         data["pendingProposals"] = pending;
     }
+    attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
     if save_as {
         data["saveAs"] = Value::from(true);
         data["readOnly"] = Value::from(domain.is_read_only());
@@ -13691,6 +13776,7 @@ fn apply_close(
         data["warning"] =
             Value::from(discard_warning.expect("discarded_dirty 时已在释放前生成警告文案"));
     }
+    attach_pending_renders(&mut data, domain, RenderDisclosure::Close, true);
     Ok(ToolResponse::success(data))
 }
 

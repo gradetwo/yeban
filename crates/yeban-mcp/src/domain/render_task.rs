@@ -157,6 +157,10 @@ pub struct TaskState {
     /// 启动时捕获的未合并提案披露附件（与同步 render 同形）；渲染只含
     /// 主分支，status 全程带同一份，不随提案后续合并而消失。
     pending_attachment: Option<Value>,
+    /// 启动时的工程路径与输出路径（保存/关闭/重开披露 pending 时点名，
+    /// 避免只报 renderId 却不知道哪个文件不会生成）。
+    project_path: Option<String>,
+    output_path: Option<String>,
 }
 
 impl TaskState {
@@ -196,6 +200,8 @@ impl TaskState {
             result: None,
             reason: None,
             pending_attachment: None,
+            project_path: None,
+            output_path: None,
         }
     }
 
@@ -362,6 +368,30 @@ impl TaskState {
     #[must_use]
     pub fn pending_attachment(&self) -> Option<Value> {
         self.pending_attachment.clone()
+    }
+
+    /// 登记启动时的工程/输出路径（pending 披露用）。
+    pub fn set_paths(&mut self, project_path: String, output_path: String) {
+        self.project_path = Some(project_path);
+        self.output_path = Some(output_path);
+    }
+
+    /// pending（仍在 rendering）时的披露条目；终态返回 `None`。
+    #[must_use]
+    pub fn pending_entry(&self) -> Option<Value> {
+        if !self.is_rendering() {
+            return None;
+        }
+        Some(json!({
+            "renderId": self.render_id,
+            "state": self.state,
+            "phase": self.phase.as_str(),
+            "projectPath": self.project_path,
+            "outputPath": self.output_path,
+            "startedAtMs": self.started_at_ms,
+            "statusTool": "yeban_render_master_status",
+            "cancelTool": "yeban_render_master_cancel",
+        }))
     }
 
     /// 对外快照。
@@ -622,6 +652,15 @@ impl TaskRegistry {
     #[must_use]
     pub fn gate(&self) -> Arc<RenderGate> {
         Arc::clone(&self.gate)
+    }
+
+    /// 全部仍在 rendering 的任务披露条目（renderId 升序）。
+    #[must_use]
+    pub fn pending_entries(&self) -> Vec<Value> {
+        self.tasks
+            .values()
+            .filter_map(|task| lock(task).pending_entry())
+            .collect()
     }
 
     /// 任务数。
