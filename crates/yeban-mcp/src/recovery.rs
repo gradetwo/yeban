@@ -2521,3 +2521,42 @@ mod open_project_next_step_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod bounded_batch_echo_tests {
+    use super::normalize_error_data;
+    use serde_json::{Map, Value, json};
+
+    /// ISS-MY9V0SHP-D1DCC0：批量 placementIds 错误的
+    /// `nextStep.arguments` 不得原样回显整批 id（5000 项曾膨胀到
+    /// 302KB）；超限参数换披露摘要，响应有界。
+    #[test]
+    fn next_step_arguments_do_not_echo_whole_batch() {
+        let ids: Vec<Value> = (0..5000)
+            .map(|_| Value::from("118QNF23PK7M2QDKESZ90C75W0"))
+            .collect();
+        let mut data = Map::new();
+        data.insert(
+            "nextStep".to_owned(),
+            json!({
+                "action": "修正后重试",
+                "tool": "yeban_edit_notes",
+                "arguments": {
+                    "ops": [],
+                    "placement": { "kind": "move", "placementIds": ids, "deltaTick": 480 },
+                    "autoMerge": true
+                }
+            }),
+        );
+        normalize_error_data(&mut data);
+        let serialized = Value::Object(data.clone()).to_string();
+        assert!(
+            serialized.len() < 4096,
+            "错误响应必须有界，实际 {} 字符",
+            serialized.len()
+        );
+        let placement = &data["nextStep"]["arguments"]["placement"];
+        assert_eq!(placement["truncated"], json!(true));
+        assert_eq!(data["nextStep"]["needsReplacement"], json!(true));
+    }
+}

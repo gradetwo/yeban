@@ -5146,6 +5146,24 @@ pub fn clipboard_copy_from_context(ui: &MainWindow, project: &yeban_model::Yeban
         report_clipboard(ui, ClipboardVerb::Copy, true);
         return true;
     }
+    // T-FIX-2020545 / ISS-MY9V42IZ-921960：选集非空但全部已不在工程里
+    // （如复制后撤销）时响亮拒绝并清空选集，绝不静默改复制自动化。
+    let stale_selection = selected_clip_ulids_or_primary(ui);
+    if !stale_selection.is_empty()
+        && stale_selection
+            .iter()
+            .all(|ulid| clip_placement_for(project, ulid).is_none())
+    {
+        ui.set_selected_clip_ulids(strings(&[]));
+        ui.set_selected_clip_ulid("".into());
+        refresh_timeline_block_selected(ui);
+        report_rejected_with_reason(
+            ui,
+            "复制片段",
+            "选中的片段已不在工程里（可能已被撤销），选集已清空，未复制任何内容",
+        );
+        return false;
+    }
     // 无音符/片段选区时回落自动化：复制选中轨的全部泳道点集（T-FIX-2016159）。
     // 选中轨无自动化点时 `clipboard_copy_automation` 返回 0，仍走片段失败回执。
     if clipboard_copy_automation(ui, project) > 0 {
@@ -8074,89 +8092,6 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
     }
 }
 
-/// 选中片段 → `clip_pool` 里的音频增益、资产哈希与摆放窗口
-/// （素材内起始帧 + 窗口帧数，与波形绘制 `waveform_peaks_for` 同口径；
-/// 非音频 / 无摆放 ⇒ 带原因的拒绝）。
-pub(super) fn selected_audio_clip(
-    project: &YebanProjectV1,
-    ui: &MainWindow,
-) -> Result<(EntityId, f32, String, u64, u64), String> {
-    let selected = selected_clip_ulids_or_primary(ui);
-    let primary = some_or_return!(
-        selected.first(),
-        Err("[编曲] 先选中一个音频片段".to_owned())
-    );
-    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, primary) else {
-        return Err("[编曲] 选中的片段已不在工程里".to_owned());
-    };
-    let entry = some_or_return!(
-        project.clip_pool.get(&placement.clip_id),
-        Err("[编曲] 片段内容已不在内容池里".to_owned())
-    );
-    match &entry.content {
-        yeban_model::project::ClipContent::Audio { asset, gain_db, .. } => {
-            // T-FIX-2017877 B1：窗口帧数与 bridge::clip_view 的 source_frames
-            // 同一换算（duration_ticks × 基准 BPM × 采样率），保证归一化取峰
-            // 区间与波形绘制区间一致。
-            let source_frames = yeban_model::time_math::ticks_to_frames(
-                placement.duration_ticks,
-                project.bpm,
-                yeban_model::ids::PPQ,
-                project.audio_config.sample_rate.hz(),
-            )
-            .unwrap_or(0);
-            Ok((
-                placement.clip_id,
-                *gain_db,
-                asset.0.clone(),
-                placement.source_start_samples.unwrap_or(0),
-                source_frames,
-            ))
-        }
-        yeban_model::project::ClipContent::Midi { .. } => {
-            Err("[编曲] 该片段是 MIDI，峰值归一化与增益调整只对音频片段有效".to_owned())
-        }
-    }
-}
-
-/// 片段增益的唯一 GUI 写路径（归一化与数值调整共用）：`Op::SetClipGain`。
-pub(super) fn commit_clip_gain(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    clip_id: EntityId,
-    old: f32,
-    new: f32,
-    action: &str,
-) -> bool {
-    if !new.is_finite() {
-        super::project_io::refuse_module_action(
-            ui,
-            "clip-gain",
-            "clip-gain-not-finite",
-            &format!("[编曲] {action}失败：目标增益不是有限数值"),
-        );
-        return false;
-    }
-    let op = yeban_model::ops::Op::SetClipGain {
-        clip_id,
-        old_gain_db: old,
-        new_gain_db: new,
-    };
-    // T-FIX-2019783 F3：提交失败（片段身份在菜单打开后被重绘/替换、模型拒收）
-    // 必须把模型原样原因写进提示与底部回执，⛔ 不再退化成「没做成」。
-    if let Err(error) = port.commit_ops(now_ms(), "set clip gain", vec![op]) {
-        super::project_io::refuse_module_action(
-            ui,
-            "clip-gain",
-            "clip-gain-apply",
-            &format!("[编曲] {action}失败：{error}"),
-        );
-        return false;
-    }
-    refresh_undo_window(ui, port, true);
-    true
-}
-
 /// 「峰值归一化（-1 dB）」：按片段峰值把增益调到 -1.0 dBFS，不改音频本体。
 pub(super) fn clip_menu_toggle_reverse(ui: &MainWindow, port: &Rc<UndoPort>) {
     let resolved = port.with_project(|project| {
@@ -8232,8 +8167,74 @@ pub(super) fn clip_menu_toggle_reverse(ui: &MainWindow, port: &Rc<UndoPort>) {
     );
 }
 
+/// Normalize 规划条目：(clip_id, 现增益, 资产哈希, 素材内起点帧, 窗口帧数)。
+pub(super) type NormalizePlanEntry = (EntityId, f32, String, u64, u64);
+
+/// T-FIX-2020545：多选 Normalize 规划（纯函数）：逐选中摆放解析音频
+/// 条目（同 clip 去重），无法归一的逐项点名；峰值测量留给调用方。
+pub(super) fn normalize_plan_for_selection(
+    project: &yeban_model::YebanProjectV1,
+    selected: &[String],
+) -> (Vec<NormalizePlanEntry>, Vec<String>) {
+    let mut plan: Vec<NormalizePlanEntry> = Vec::new();
+    let mut failures: Vec<String> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for ulid in selected {
+        let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, ulid) else {
+            failures.push(format!("片段 `{ulid}` 已不在工程里"));
+            continue;
+        };
+        if !seen.insert(placement.clip_id) {
+            continue;
+        }
+        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+            failures.push(format!("片段 `{ulid}` 的内容已不在内容池里"));
+            continue;
+        };
+        match &entry.content {
+            yeban_model::project::ClipContent::Audio { asset, gain_db, .. } => {
+                // T-FIX-2017877 B1：按摆放窗口取峰（与波形绘制同源）。
+                let source_frames = yeban_model::time_math::ticks_to_frames(
+                    placement.duration_ticks,
+                    project.bpm,
+                    yeban_model::ids::PPQ,
+                    project.audio_config.sample_rate.hz(),
+                )
+                .unwrap_or(0);
+                plan.push((
+                    placement.clip_id,
+                    *gain_db,
+                    asset.0.clone(),
+                    placement.source_start_samples.unwrap_or(0),
+                    source_frames,
+                ));
+            }
+            yeban_model::project::ClipContent::Midi { .. } => {
+                failures.push(format!("片段 `{ulid}` 是 MIDI，峰值归一化只对音频片段有效"));
+            }
+        }
+    }
+    (plan, failures)
+}
+
 pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
-    let Some(selected_res) = port.with_project(|project| selected_audio_clip(project, ui)) else {
+    // T-FIX-2020545 / ISS-MY9V0QQ1-98BBC3：多选后右键 Normalize 必须
+    // 作用于全部选中音频片段（与批量 fade/gain 同口径），一次原子
+    // 提交；逐片段峰值各自归一到 -1.0 dBFS，无法归一的（MIDI/静默/
+    // 未测峰/已不在工程）逐项点名披露，不静默忽略其余选中片段。
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        super::project_io::refuse_module_action(
+            ui,
+            "normalize-peak",
+            "clip-target-unusable",
+            "[编曲] 峰值归一化失败：先选中一个音频片段",
+        );
+        return;
+    }
+    let Some(planned) =
+        port.with_project(|project| normalize_plan_for_selection(project, &selected))
+    else {
         super::project_io::refuse_module_action(
             ui,
             "normalize-peak",
@@ -8242,54 +8243,68 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
         );
         return;
     };
-    let (clip_id, old_gain_db, asset, source_start_samples, source_frames) = match selected_res {
-        Ok(values) => values,
-        Err(message) => {
-            super::project_io::refuse_module_action(
-                ui,
-                "normalize-peak",
-                "clip-target-unusable",
-                &message,
-            );
-            return;
+    let (plan, mut failures) = planned;
+    let mut ops = Vec::new();
+    let mut applied = 0_usize;
+    for (clip_id, old_gain_db, asset, source_start_samples, source_frames) in plan {
+        let Some(peak) =
+            crate::waveform_cache::span_peak(&asset, source_start_samples, source_frames)
+        else {
+            failures.push(format!(
+                "片段 `{clip_id}` 的波形尚未测出（资产缺失或未分析）"
+            ));
+            continue;
+        };
+        if !peak.is_finite() || peak <= 0.0 {
+            failures.push(format!("片段 `{clip_id}` 是静默源（峰值 0）"));
+            continue;
         }
-    };
-    // T-FIX-2017877 B1：按摆放窗口取峰（与波形绘制同源），不再取整条资产
-    // 峰值——裁切片段窗口外更响的瞬态不参与，窗口峰值才能落到 -1.0 dBFS。
-    let Some(peak) = crate::waveform_cache::span_peak(&asset, source_start_samples, source_frames)
-    else {
+        let Some(new_gain_db) = normalized_gain_db_for_peak(peak) else {
+            failures.push(format!("片段 `{clip_id}` 峰值不是有限正数"));
+            continue;
+        };
+        if new_gain_db != old_gain_db {
+            ops.push(yeban_model::ops::Op::SetClipGain {
+                clip_id,
+                old_gain_db,
+                new_gain_db,
+            });
+        }
+        applied += 1;
+    }
+    if applied == 0 {
         super::project_io::refuse_module_action(
             ui,
             "normalize-peak",
-            "peak-unmeasured",
-            "[编曲] 峰值归一化失败：该片段的波形尚未测出（资产缺失或未分析）",
-        );
-        return;
-    };
-    if !peak.is_finite() || peak <= 0.0 {
-        // 静默源（峰值 0）是**响亮拒收**：GUI 必须能走到这里（导入后即有片段）。
-        super::project_io::refuse_module_action(
-            ui,
-            "normalize-peak",
-            "silent-source",
-            "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）",
+            "clip-target-unusable",
+            &format!("[编曲] 峰值归一化失败：{}", failures.join("；")),
         );
         return;
     }
-    let Some(new_gain_db) = normalized_gain_db_for_peak(peak) else {
-        super::project_io::refuse_module_action(
+    if !ops.is_empty() {
+        if let Err(error) = port.commit_ops(now_ms(), "峰值归一化", ops) {
+            super::project_io::refuse_module_action(
+                ui,
+                "normalize-peak",
+                "clip-gain-apply",
+                &format!("[编曲] 峰值归一化失败：{error}"),
+            );
+            return;
+        }
+        refresh_undo_window(ui, port, true);
+    }
+    if failures.is_empty() {
+        update_toast(
             ui,
-            "normalize-peak",
-            "peak-not-finite",
-            "[编曲] 峰值归一化失败：峰值不是有限正数",
+            format!("[编曲] 已将 {applied} 个选中片段按峰值归一化到 -1.0 dBFS"),
         );
-        return;
-    };
-    if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "峰值归一化") {
+    } else {
         update_toast(
             ui,
             format!(
-                "[编曲] 已按峰值归一化到 -1.0 dBFS（峰值 {peak:.4}，增益 {old_gain_db:+.2} → {new_gain_db:+.2} dB）"
+                "[编曲] 已归一化 {applied} 个选中片段到 -1.0 dBFS；{} 个未处理：{}",
+                failures.len(),
+                failures.join("；")
             ),
         );
     }
@@ -8628,6 +8643,28 @@ pub(super) fn commit_clip_drag(
             ));
         }
     }
+    // T-FIX-2020545 / ISS-MY9V0RML-B6A16B：混选冻结轨整批拖动被拒时
+    // 必须点名冻结轨与解除方式，不能只给通用「片段未移动」。
+    let frozen_track_names: Vec<String> = port
+        .with_project(|project| frozen_track_names_for_moves(project, &moves))
+        .unwrap_or_default();
+    if !frozen_track_names.is_empty() {
+        let reason = format!(
+            "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
+            frozen_track_names.join("、")
+        );
+        ui.set_module_status(reason.into());
+        ui.set_module_status_text(
+            if group.is_empty() {
+                crate::tr!("片段未移动")
+            } else {
+                crate::tr!("整组未移动")
+            }
+            .into(),
+        );
+        ui.set_module_status_succeeded(false);
+        return;
+    }
     let ops: Vec<yeban_model::ops::Op> = moves
         .into_iter()
         .map(
@@ -8662,6 +8699,32 @@ pub(super) fn commit_clip_drag(
         return;
     }
     defer_clip_drag_reproject(ui, port);
+}
+
+/// T-FIX-2020545 / ISS-MY9V0RML-B6A16B：一次拖动涉及的冻结轨名
+/// （源轨与目标轨，去重保序；纯函数）。
+pub(super) fn frozen_track_names_for_moves(
+    project: &yeban_model::YebanProjectV1,
+    moves: &[(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        u64,
+        u64,
+    )],
+) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (from_track, to_track, _, _, _) in moves {
+        for track_id in [from_track, to_track] {
+            if let Some(track) = project.tracks.get(track_id)
+                && track.is_frozen()
+                && !names.contains(&track.name)
+            {
+                names.push(track.name.clone());
+            }
+        }
+    }
+    names
 }
 
 /// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**草稿（⛔ 不提交）。
@@ -9547,7 +9610,38 @@ pub(super) struct UndoRefreshSnapshot {
     pub(super) region_loop: RegionLoopView,
     pub(super) region_transform: RegionAudioTransformView,
     pub(super) kept_selected: Option<Vec<slint::SharedString>>,
+    /// T-FIX-2020545 / ISS-MY9V42IZ-921960：与工程对账后的片段选集
+    /// （保留集 + 有效主选中）；`None` = 原选集全部仍存在、无需写回。
+    pub(super) kept_clip_selected: Option<(Vec<String>, String)>,
     pub(super) view: Result<ViewState, crate::bridge::BridgeError>,
+}
+
+/// T-FIX-2020545 / ISS-MY9V42IZ-921960：片段选集与工程对账（纯函数）。
+/// 复制/粘贴后撤销会删掉副本，选集若仍指向已删 id，后续 Delete/Ctrl+D
+/// 静默失效、Ctrl+C 还会改复制自动化。保留仍存在的摆放，主选中失效时
+/// 落到保留集首个（无保留则清空）；全部仍存在返回 `None`（不写回）。
+pub(super) fn reconcile_clip_selection(
+    project: &yeban_model::YebanProjectV1,
+    selected: &[String],
+    primary: &str,
+) -> Option<(Vec<String>, String)> {
+    let placement_exists = |ulid: &str| {
+        ulid.parse::<yeban_model::EntityId>()
+            .ok()
+            .is_some_and(|id| project.tracks.values().any(|t| t.clips.contains_key(&id)))
+    };
+    let kept: Vec<String> = selected
+        .iter()
+        .filter(|ulid| placement_exists(ulid))
+        .cloned()
+        .collect();
+    let effective_primary = if placement_exists(primary) {
+        primary.to_owned()
+    } else {
+        kept.first().cloned().unwrap_or_default()
+    };
+    (kept.len() != selected.len() || effective_primary != primary)
+        .then_some((kept, effective_primary))
 }
 
 pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
@@ -9572,6 +9666,13 @@ pub(super) fn refresh_undo_window_domains(
     };
     let full = domains == ProjectionDirtyDomains::ALL;
     let placement_ulid = ui.get_selected_clip_ulid().to_string();
+    let clip_selected_ulids: Vec<String> = {
+        use slint::Model as _;
+        ui.get_selected_clip_ulids()
+            .iter()
+            .map(|id| id.to_string())
+            .collect()
+    };
     let selected_ulids: Vec<slint::SharedString> = {
         use slint::Model as _;
         let model = ui.get_selected_ulids();
@@ -9581,51 +9682,59 @@ pub(super) fn refresh_undo_window_domains(
             Vec::new()
         }
     };
-    let Some(snapshot) = port.with_project(|project| UndoRefreshSnapshot {
-        transport: project.transport,
-        markers: marker_list_items_for_project(project),
-        region_text: region_card_text(project, &placement_ulid),
-        region_fade: region_fade_view(project, &placement_ulid),
-        region_loop: region_loop_view(project, &placement_ulid),
-        region_transform: region_audio_transform_view(project, &placement_ulid),
-        kept_selected: (!selected_ulids.is_empty()).then(|| {
-            let primary_notes = placement_ulid
-                .parse::<yeban_model::EntityId>()
-                .ok()
-                .and_then(|pid| project.tracks.values().find_map(|t| t.clips.get(&pid)))
-                .and_then(|placement| project.clip_pool.get(&placement.clip_id))
-                .and_then(|entry| entry.content.notes());
-            let mut last_hit_notes = primary_notes.filter(|_| false);
-            selected_ulids
-                .iter()
-                .filter(|ulid| {
-                    ulid.as_str()
-                        .parse::<yeban_model::EntityId>()
-                        .ok()
-                        .is_some_and(|id| {
-                            if primary_notes.is_some_and(|notes| notes.contains_key(&id)) {
-                                return true;
-                            }
-                            if last_hit_notes.is_some_and(|notes| notes.contains_key(&id)) {
-                                return true;
-                            }
-                            if let Some(hit) = project
-                                .clip_pool
-                                .values()
-                                .filter_map(|entry| entry.content.notes())
-                                .find(|notes| notes.contains_key(&id))
-                            {
-                                last_hit_notes = Some(hit);
-                                true
-                            } else {
-                                false
-                            }
-                        })
-                })
-                .cloned()
-                .collect()
-        }),
-        view: project_with_view_state(project, ui),
+    let Some(snapshot) = port.with_project(|project| {
+        let kept_clip_selected =
+            reconcile_clip_selection(project, &clip_selected_ulids, &placement_ulid);
+        let effective_primary = kept_clip_selected
+            .as_ref()
+            .map_or_else(|| placement_ulid.clone(), |(_, primary)| primary.clone());
+        UndoRefreshSnapshot {
+            transport: project.transport,
+            markers: marker_list_items_for_project(project),
+            region_text: region_card_text(project, &effective_primary),
+            region_fade: region_fade_view(project, &effective_primary),
+            region_loop: region_loop_view(project, &effective_primary),
+            region_transform: region_audio_transform_view(project, &effective_primary),
+            kept_clip_selected,
+            kept_selected: (!selected_ulids.is_empty()).then(|| {
+                let primary_notes = placement_ulid
+                    .parse::<yeban_model::EntityId>()
+                    .ok()
+                    .and_then(|pid| project.tracks.values().find_map(|t| t.clips.get(&pid)))
+                    .and_then(|placement| project.clip_pool.get(&placement.clip_id))
+                    .and_then(|entry| entry.content.notes());
+                let mut last_hit_notes = primary_notes.filter(|_| false);
+                selected_ulids
+                    .iter()
+                    .filter(|ulid| {
+                        ulid.as_str()
+                            .parse::<yeban_model::EntityId>()
+                            .ok()
+                            .is_some_and(|id| {
+                                if primary_notes.is_some_and(|notes| notes.contains_key(&id)) {
+                                    return true;
+                                }
+                                if last_hit_notes.is_some_and(|notes| notes.contains_key(&id)) {
+                                    return true;
+                                }
+                                if let Some(hit) = project
+                                    .clip_pool
+                                    .values()
+                                    .filter_map(|entry| entry.content.notes())
+                                    .find(|notes| notes.contains_key(&id))
+                                {
+                                    last_hit_notes = Some(hit);
+                                    true
+                                } else {
+                                    false
+                                }
+                            })
+                    })
+                    .cloned()
+                    .collect()
+            }),
+            view: project_with_view_state(project, ui),
+        }
     }) else {
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
@@ -9647,6 +9756,11 @@ pub(super) fn refresh_undo_window_domains(
     {
         ui.set_selected_note_count(i32::try_from(kept.len()).unwrap_or(i32::MAX));
         set_selected_ulids_in_place(ui, kept);
+    }
+    if let Some((kept_clip, primary)) = snapshot.kept_clip_selected {
+        ui.set_selected_clip_ulids(strings(&kept_clip));
+        ui.set_selected_clip_ulid(primary.into());
+        refresh_timeline_block_selected(ui);
     }
     match snapshot.view {
         Ok(view) => {
@@ -12062,5 +12176,121 @@ mod wave_n_roll_tests {
             !text.contains("input_gain_db"),
             "refusal text must not display destination param label: {text}"
         );
+    }
+}
+
+#[cfg(test)]
+mod t_fix_2020545_multiselect_tests {
+    use super::{
+        frozen_track_names_for_moves, normalize_plan_for_selection, reconcile_clip_selection,
+    };
+    use yeban_model::{
+        AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, TrackV3, YebanProjectV1,
+    };
+
+    fn project_with_clips() -> (YebanProjectV1, EntityId, Vec<EntityId>, Vec<EntityId>) {
+        let mut project = YebanProjectV1::default();
+        let mut track_ids = Vec::new();
+        let mut placement_ids = Vec::new();
+        for name in ["Bass", "Keys"] {
+            let track_id = EntityId::new();
+            let clip_id = EntityId::new();
+            project.clip_pool.insert(
+                clip_id,
+                ClipPoolEntry {
+                    id: clip_id,
+                    name: name.to_owned(),
+                    content: ClipContent::Audio {
+                        asset: AssetHash::parse("b".repeat(64)).expect("asset hash"),
+                        gain_db: 0.0,
+                        stretch_ratio: 1.0,
+                        pitch_shift_cents: 0.0,
+                        reverse: false,
+                        pan: 0.0,
+                        send_db: -60.0,
+                    },
+                },
+            );
+            let placement_id = EntityId::new();
+            let mut track = TrackV3 {
+                id: track_id,
+                name: name.to_owned(),
+                ..TrackV3::default()
+            };
+            track.clips.insert(
+                placement_id,
+                ClipPlacement {
+                    id: placement_id,
+                    clip_id,
+                    duration_ticks: 960,
+                    ..ClipPlacement::default()
+                },
+            );
+            project.tracks.insert(track_id, track);
+            track_ids.push(track_id);
+            placement_ids.push(placement_id);
+        }
+        (project, track_ids[0], track_ids, placement_ids)
+    }
+
+    /// ISS-MY9V42IZ-921960：undo 删掉副本后选集对账——已删 id 剔除、
+    /// 主选中失效落保留集首个、全删清空、全部存在不写回。
+    #[test]
+    fn clip_selection_reconciles_after_undo() {
+        let (project, _, _, placements) = project_with_clips();
+        let alive = placements[0].to_canonical_string();
+        let deleted = EntityId::new().to_canonical_string();
+        let selected = vec![deleted.clone(), alive.clone()];
+        let (kept, primary) =
+            reconcile_clip_selection(&project, &selected, &deleted).expect("必须对账");
+        assert_eq!(kept, vec![alive.clone()]);
+        assert_eq!(primary, alive);
+        let (kept, primary) =
+            reconcile_clip_selection(&project, &[deleted.clone()], &deleted).expect("必须对账");
+        assert!(kept.is_empty());
+        assert!(primary.is_empty());
+        assert!(
+            reconcile_clip_selection(&project, std::slice::from_ref(&alive), &alive).is_none(),
+            "选集全部存在时不写回"
+        );
+    }
+
+    /// ISS-MY9V0RML-B6A16B：混选冻结轨拖动必须能点名冻结轨。
+    #[test]
+    fn frozen_track_names_are_disclosed_for_mixed_drag() {
+        let (mut project, _, tracks, placements) = project_with_clips();
+        project
+            .tracks
+            .get_mut(&tracks[1])
+            .expect("Keys track")
+            .frozen = Some(true);
+        let moves = vec![
+            (tracks[0], tracks[0], placements[0], 0, 480),
+            (tracks[1], tracks[1], placements[1], 0, 480),
+        ];
+        assert_eq!(
+            frozen_track_names_for_moves(&project, &moves),
+            vec!["Keys".to_owned()]
+        );
+        assert!(
+            frozen_track_names_for_moves(&project, &moves[..1]).is_empty(),
+            "未冻结轨拖动不报冻结"
+        );
+    }
+
+    /// ISS-MY9V0QQ1-98BBC3：多选 Normalize 规划覆盖全部选中音频
+    /// 片段，已删/MIDI 逐项点名而非静默忽略。
+    #[test]
+    fn normalize_plan_covers_whole_selection() {
+        let (project, _, _, placements) = project_with_clips();
+        let selected: Vec<String> = placements
+            .iter()
+            .map(|id| id.to_canonical_string())
+            .chain([EntityId::new().to_canonical_string()])
+            .collect();
+        let (plan, failures) = normalize_plan_for_selection(&project, &selected);
+        assert_eq!(plan.len(), 2, "两个选中音频片段都必须进规划");
+        assert_eq!(failures.len(), 1, "已删片段必须点名");
+        assert!(failures[0].contains("已不在工程里"));
     }
 }
