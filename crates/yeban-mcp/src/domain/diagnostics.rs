@@ -122,12 +122,36 @@ pub fn apply(
         Vec::new()
     };
 
+    // 缺失音频资产披露恒随包（与 preflight 同一 `missingAudioAssets` 形状），
+    // 不受 includeProject 隐私开关影响；无活跃工程时如实为空清单 + 计数 0。
+    let missing_audio_assets: Vec<Value> = match require_active(domain) {
+        Ok(project) => {
+            let assets = domain.asset_snapshot();
+            let missing: Vec<_> = store::missing_audio_assets(project, &assets)
+                .into_iter()
+                .collect();
+            store::missing_audio_assets_json(project, &missing)
+        }
+        Err(_) => Vec::new(),
+    };
+    let disclosure = serde_json::to_vec(&json!({
+        "missingAudioAssets": missing_audio_assets,
+        "missingAudioAssetCount": missing_audio_assets.len(),
+    }))
+    .map_err(|e| {
+        Fault::io_msg(format!(
+            "缺失资产披露序列化失败（{e}）；本次未写出任何诊断包"
+        ))
+    })?;
+    let disclosures = vec![("missing-audio-assets.json".to_owned(), disclosure)];
+
     let inputs = yeban_diagnostics::BundleInputs {
         state_json: state_json.as_deref(),
         config_json: Some(&collected.config_json),
         logs: &collected.logs,
         crashes: &collected.crashes,
         project: &project_files,
+        disclosures: &disclosures,
     };
     let report = yeban_diagnostics::export_diagnostics(&out_dir, inputs)
         .map_err(|e| Fault::io_msg(format!("导出诊断包失败: {e}")))?;
@@ -195,5 +219,7 @@ pub fn apply(
         "entries": entries,
         "projectIncluded": project_included,
         "pluginsNotExecuted": plugins_not_executed,
+        "missingAudioAssets": missing_audio_assets,
+        "missingAudioAssetCount": missing_audio_assets.len(),
     })))
 }

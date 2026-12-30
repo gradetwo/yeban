@@ -4272,6 +4272,18 @@ msgstr "The tempo “{}” is not a number; the new project was not created (the
 msgid "冻结/解冻当前轨"
 msgstr "Freeze / unfreeze current track"
 
+msgid "冻结当前轨"
+msgstr "Freeze current track"
+
+msgid "解冻当前轨"
+msgstr "Unfreeze current track"
+
+msgid "冻结"
+msgstr "Frozen"
+
+msgid "轨道 {} 已冻结"
+msgstr "Track {} is frozen"
+
 msgid "{}"
 msgstr "{}"
 

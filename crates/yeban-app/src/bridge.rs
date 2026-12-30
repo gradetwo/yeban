@@ -1447,6 +1447,9 @@ pub struct TrackView {
     pub visible: bool,
     /// 录音就绪（`TrackV3::is_armed()`，T-FIX-2005076）。
     pub armed: bool,
+    /// 冻结（`TrackV3::is_frozen()`，T-FIX-2020518）：轨道头 frozen 徽标与
+    /// freeze/unfreeze 菜单状态文案的数据来源，GUI 不得再对冻结轨无披露。
+    pub frozen: bool,
     /// 硬件输入通道路由显示文本（`TrackV3::input_channels`）。
     pub input_routing_label: String,
     /// ⭐ SFZ 采样器绑定的**路径原文**（`TrackV3::sampler`，`#76` 的模型字段）。
@@ -9804,6 +9807,7 @@ fn track_view(
         folder_collapsed: track.folder_collapsed.unwrap_or(false),
         visible: !track_hidden_by_folder(project, track),
         armed: track.is_armed(),
+        frozen: track.is_frozen(),
         input_routing_label: format_track_input_routing(track.input_channels),
         sampler_path: track.sampler.as_ref().map(|binding| binding.path.clone()),
         sampler_octave_override: track

@@ -179,6 +179,7 @@ fn export_lists_every_entry_and_matches_the_manifest() {
             logs: &logs,
             crashes: &crashes,
             project: &project,
+            ..BundleInputs::default()
         },
     )
     .expect("正常采集必须成功");
@@ -279,6 +280,38 @@ fn collect_reads_settings_and_never_leaves_logs_or_crashes_empty() {
         blank.config_json.contains("settings file is empty"),
         "空 settings 必须显式说明: {}",
         blank.config_json
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 判据 8b（T-FIX-2020532）：无日志时 unavailable 原因如实区分情形，
+/// 不用一句笼统的「没找到」冒充全部。
+#[test]
+fn logs_unavailable_reason_names_the_actual_cause() {
+    let root = scratch("logs-reason");
+
+    let no_dir = collect_bundle_from(None, None, None, Vec::new(), Vec::new());
+    let body = String::from_utf8_lossy(&no_dir.logs[0].1).into_owned();
+    assert!(
+        body.contains("no log directory is configured"),
+        "未配置日志目录必须如实说明: {body}"
+    );
+
+    let absent_dir = root.join("no-such-logs");
+    let absent = collect_bundle_from(None, Some(&absent_dir), None, Vec::new(), Vec::new());
+    let body = String::from_utf8_lossy(&absent.logs[0].1).into_owned();
+    assert!(
+        body.contains("log directory does not exist"),
+        "日志目录不存在必须如实说明: {body}"
+    );
+
+    let empty_dir = root.join("empty-logs");
+    std::fs::create_dir_all(&empty_dir).expect("建空日志目录");
+    let empty = collect_bundle_from(None, Some(&empty_dir), None, Vec::new(), Vec::new());
+    let body = String::from_utf8_lossy(&empty.logs[0].1).into_owned();
+    assert!(
+        body.contains("contains no .log or .txt files"),
+        "日志目录为空必须如实说明: {body}"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

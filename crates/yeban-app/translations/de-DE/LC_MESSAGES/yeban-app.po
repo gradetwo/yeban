@@ -4272,6 +4272,18 @@ msgstr "Das Tempo „{}“ ist keine Zahl; das neue Projekt wurde nicht erstellt
 msgid "冻结/解冻当前轨"
 msgstr "Aktuellen Track einfrieren / auftauen"
 
+msgid "冻结当前轨"
+msgstr "Aktuelle Spur einfrieren"
+
+msgid "解冻当前轨"
+msgstr "Aktuelle Spur auftauen"
+
+msgid "冻结"
+msgstr "Eingefroren"
+
+msgid "轨道 {} 已冻结"
+msgstr "Spur {} ist eingefroren"
+
 msgid "{}"
 msgstr "{}"
 

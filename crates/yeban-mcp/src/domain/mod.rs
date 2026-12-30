@@ -1442,10 +1442,16 @@ pub enum Plan {
         /// 预览用的记录快照。
         snapshot: Box<Proposal>,
     },
-    /// `yeban_render_master`：**已经渲染好**的产物（只差落盘）
+    /// `yeban_render_master`：**已经渲染好**的产物（只差落盘）。
+    /// 旧单输出走 `artifact: Some(..)`（逐位兼容）；`outputs[]` 批量走
+    /// `artifact: None` + `outputs` 逐项规划结果。
     RenderMaster {
-        /// 已编码的容器字节 + 全部实测数字。
-        artifact: Box<render::RenderArtifact>,
+        /// 单输出已编码的容器字节 + 全部实测数字；批量调用为 `None`。
+        artifact: Option<Box<render::RenderArtifact>>,
+        /// 批量 `outputs[]` 逐项规划结果（空 = 旧单输出路径）。
+        outputs: Vec<render::PreparedRenderOutput>,
+        /// 批量调用的全局请求回显（单输出为 `None`，由 artifact.request 自含）。
+        request: Option<Box<render::RenderRequest>>,
         /// 是否允许覆盖已有目标文件（缺省 `false`）。
         overwrite: bool,
     },
@@ -2523,9 +2529,28 @@ impl Plan {
                     preview.extend(details);
                 }
             }
-            Self::RenderMaster { artifact, .. } => {
-                if let Value::Object(details) = artifact.preview() {
-                    preview.extend(details);
+            Self::RenderMaster {
+                artifact,
+                outputs,
+                request,
+                ..
+            } => {
+                if let Some(artifact) = artifact {
+                    if let Value::Object(details) = artifact.preview() {
+                        preview.extend(details);
+                    }
+                } else {
+                    preview.insert("batch".to_owned(), Value::from(true));
+                    preview.insert("dryRun".to_owned(), Value::from(true));
+                    let entries = render_batch_preview_entries(outputs.iter());
+                    let summary = render_batch_summary(&entries);
+                    preview.insert("ok".to_owned(), summary["ok"].clone());
+                    preview.insert(
+                        "request".to_owned(),
+                        request.as_ref().map_or(Value::Null, |req| req.to_value()),
+                    );
+                    preview.insert("batchSummary".to_owned(), summary);
+                    preview.insert("outputs".to_owned(), Value::Array(entries));
                 }
             }
             Self::RenderMasterStart {
@@ -8380,6 +8405,83 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
     let overwrite = arg_bool(call, "overwrite", false);
+    if let Some(outputs) = render::parse_outputs(&call.arguments)? {
+        if let Some(field) = ["path", "startTick", "endTick"]
+            .iter()
+            .find(|field| call.arguments.contains_key(**field))
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`outputs` 批量导出不能与顶层 `{field}` 同时给出：每个输出项的 path/startTick/endTick 逐项写进 `outputs[]`，避免语义歧义"
+                ),
+                "field": field,
+                "reason": "renderOutputsWithScalarSelector",
+                "scalarSelectorFields": ["path", "startTick", "endTick"],
+                "maxOutputs": render::MAX_RENDER_OUTPUTS,
+                "hint": "删掉顶层 path/startTick/endTick，把各自取值移到 outputs[i] 对应字段"
+            ));
+        }
+        if request.contributions {
+            return Err(fault_json!(
+                invalid_param,
+                "`outputs` 批量导出与 `contributions:true` 不能同时给：逐轨贡献每项都要额外整曲重渲（1 + N 轨×项数），批量逐项结果只承载交付摘要，不支持静默跳过贡献",
+                "field": "contributions",
+                "reason": "renderOutputsContributionsUnsupported",
+                "maxOutputs": render::MAX_RENDER_OUTPUTS,
+                "hint": "需要逐轨贡献请用单输出调用 `yeban_render_master`（不带 outputs）"
+            ));
+        }
+        // 先一次性校完所有项（tailSeconds 与区间互斥等），保证结构/参数错误零渲染。
+        let item_requests: Vec<render::RenderRequest> = outputs
+            .iter()
+            .enumerate()
+            .map(|(index, spec)| request.with_output(spec, index))
+            .collect::<Result<_, _>>()?;
+        let sandbox_path = domain.export_sandbox_project_path();
+        let mut prepared = Vec::with_capacity(outputs.len());
+        for (spec, item_request) in outputs.into_iter().zip(item_requests) {
+            let started = std::time::Instant::now();
+            // 覆盖先拒绝：每项在渲染前先查目标路径（含占位/沙箱/符号链接/
+            // 已存在目标）；该项失败只记录本项，不吞其余项结果、不静默覆盖。
+            let outcome = (|| -> Result<Box<render::RenderArtifact>, Fault> {
+                let item_path = item_request.output_path(project_path)?;
+                store::guard_file_output(&item_path, Some(project_path), item_request.format())?;
+                if !overwrite {
+                    store::ensure_export_target_absent(&item_path)?;
+                }
+                store::with_sandbox_project_path(sandbox_path, || {
+                    render::build(
+                        project,
+                        project_path,
+                        &item_request,
+                        domain.now_ms(),
+                        domain,
+                    )
+                })
+                .map(Box::new)
+            })();
+            let duration_ms = render::elapsed_ms(started);
+            prepared.push(match outcome {
+                Ok(artifact) => render::PreparedRenderOutput::Ready {
+                    spec,
+                    artifact,
+                    duration_ms,
+                },
+                Err(fault) => render::PreparedRenderOutput::Failed {
+                    spec,
+                    fault,
+                    duration_ms,
+                },
+            });
+        }
+        return Ok(Plan::RenderMaster {
+            artifact: None,
+            outputs: prepared,
+            request: Some(Box::new(request)),
+            overwrite,
+        });
+    }
     let out_path = request.output_path(project_path)?;
     // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)
     // synchronously before spawning the background render worker, even when overwrite=true.
@@ -8408,7 +8510,9 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         );
     }
     Ok(Plan::RenderMaster {
-        artifact: Box::new(artifact),
+        artifact: Some(Box::new(artifact)),
+        outputs: Vec::new(),
+        request: None,
         overwrite,
     })
 }
@@ -8419,6 +8523,16 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    if call.arguments.contains_key("outputs") {
+        return Err(fault_json!(
+            invalid_param,
+            "`outputs` 批量导出只支持同步 `yeban_render_master`；`yeban_render_master_start` 异步任务只接受单输出参数（避免把异步任务状态/取消语义与 N 项队列混在一起，⛔ 不静默忽略 outputs）",
+            "field": "outputs",
+            "reason": "renderOutputsAsyncUnsupported",
+            "maxOutputs": render::MAX_RENDER_OUTPUTS,
+            "hint": "同步批量导出请调用 `yeban_render_master` + `outputs`；异步渲染请去掉 outputs 并使用顶层 path/startTick/endTick"
+        ));
+    }
     // ISS-MY7YY2H2-E3D0E0：异步 start 与同步 build 共用 plan_basis 的时长/区间预检
     // （工程终点、frames/durationSeconds 冲突），提交即拒绝，不再先返回 rendering 等 poll 失败。
     let _ = render::plan_basis(project, &request)?;
@@ -11368,8 +11482,22 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         } => apply_reject(domain, proposal_id, &reason, &snapshot),
         Plan::RenderMaster {
             artifact,
+            outputs,
+            request,
             overwrite,
-        } => apply_render(*artifact, render_pending_attachment(domain), overwrite),
+        } => {
+            if let Some(artifact) = artifact {
+                apply_render(*artifact, render_pending_attachment(domain), overwrite)
+            } else {
+                apply_render_outputs(
+                    domain,
+                    &outputs,
+                    request.as_deref(),
+                    render_pending_attachment(domain),
+                    overwrite,
+                )
+            }
+        }
         Plan::RenderMasterStart {
             request,
             contributions,
@@ -11820,6 +11948,106 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
     Ok(ToolResponse::success(data))
 }
 
+fn render_fault_parts(fault: &Fault) -> (ErrorCode, String, Value) {
+    match fault {
+        Fault::Domain {
+            code,
+            message,
+            data,
+        } => (*code, message.clone(), data.clone().unwrap_or(Value::Null)),
+        Fault::Impl { error } => (
+            ErrorCode::RenderFailed,
+            format!("implementation error: {error:?}"),
+            Value::Null,
+        ),
+    }
+}
+
+fn render_output_failure_entry(
+    spec: &render::RenderOutputSpec,
+    index: usize,
+    fault: &Fault,
+    duration_ms: f64,
+) -> Value {
+    let (code, message, fault_data) = render_fault_parts(fault);
+    let reason = fault_data
+        .get("reason")
+        .and_then(Value::as_str)
+        .map_or_else(|| code.as_str().to_owned(), str::to_owned);
+    let message_json = Value::from(message);
+    serde_json::json!({
+        "index": index,
+        "path": spec.path.display().to_string(),
+        "startTick": spec.start_tick,
+        "endTick": spec.end_tick,
+        "success": false,
+        "rendered": false,
+        "fileWritten": false,
+        "bytes": 0,
+        "durationMs": duration_ms,
+        "reason": reason,
+        "message": message_json.clone(),
+        "error": {
+            "code": code.as_str(),
+            "message": message_json,
+            "data": fault_data,
+        },
+    })
+}
+
+fn render_batch_summary(entries: &[Value]) -> Value {
+    let mut succeeded = 0_u64;
+    let mut failed = 0_u64;
+    let mut total_bytes = 0_u64;
+    let mut total_duration_ms = 0.0_f64;
+    for entry in entries {
+        if entry.get("success").and_then(Value::as_bool) == Some(true) {
+            succeeded = succeeded.saturating_add(1);
+        } else {
+            failed = failed.saturating_add(1);
+        }
+        total_bytes =
+            total_bytes.saturating_add(entry.get("bytes").and_then(Value::as_u64).unwrap_or(0));
+        total_duration_ms += entry
+            .get("durationMs")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+    }
+    serde_json::json!({
+        "requested": entries.len(),
+        "succeeded": succeeded,
+        "failed": failed,
+        "ok": failed == 0,
+        "totalBytes": total_bytes,
+        "totalDurationMs": (total_duration_ms * 1000.0).round() / 1000.0,
+    })
+}
+
+fn render_batch_preview_entries<'a>(
+    outputs: impl Iterator<Item = &'a render::PreparedRenderOutput>,
+) -> Vec<Value> {
+    outputs
+        .enumerate()
+        .map(|(index, output)| match output {
+            render::PreparedRenderOutput::Ready {
+                spec,
+                artifact,
+                duration_ms,
+            } => {
+                let mut entry = artifact.batch_entry(spec, index, *duration_ms);
+                entry["fileWritten"] = Value::from(false);
+                entry["wouldWrite"] = Value::from(true);
+                entry
+            }
+            render::PreparedRenderOutput::Failed {
+                spec,
+                fault,
+                duration_ms,
+            } => render_output_failure_entry(spec, index, fault, *duration_ms),
+        })
+        .collect()
+}
+
 /// `yeban_render_master` 的施加：把**已经渲染好**的容器字节原子落盘。
 fn apply_render(
     artifact: render::RenderArtifact,
@@ -11832,6 +12060,109 @@ fn apply_render(
         store::ensure_export_target_absent(&artifact.path)?;
     }
     apply_export_artifact(&artifact.path, &artifact.bytes, data)
+}
+
+/// `yeban_render_master.outputs[]` 的施加：按 `outputs[]` 原顺序逐项落盘并
+/// 生成逐项结果；一项失败不吞其余项，任何失败都让整体返回 error（不假成功）。
+fn apply_render_outputs(
+    _domain: &Domain,
+    outputs: &[render::PreparedRenderOutput],
+    request: Option<&render::RenderRequest>,
+    pending: Option<Value>,
+    overwrite: bool,
+) -> Result<ToolResponse, Fault> {
+    let mut entries = Vec::with_capacity(outputs.len());
+    let mut first_failure: Option<(ErrorCode, String, usize)> = None;
+    for (index, output) in outputs.iter().enumerate() {
+        match output {
+            render::PreparedRenderOutput::Ready {
+                spec,
+                artifact,
+                duration_ms,
+            } => {
+                let started = std::time::Instant::now();
+                let write_result = (|| -> Result<store::Durability, Fault> {
+                    if !overwrite {
+                        store::ensure_export_target_absent(&artifact.path)?;
+                    }
+                    store::write_project_atomic_with_durability(&artifact.path, &artifact.bytes)
+                })();
+                let total_duration_ms = duration_ms + render::elapsed_ms(started);
+                match write_result {
+                    Ok(durability) => {
+                        let entry = artifact.batch_entry(spec, index, total_duration_ms);
+                        entries.push(with_durability_warning(entry, durability));
+                    }
+                    Err(fault) => {
+                        let (code, message, _) = render_fault_parts(&fault);
+                        if first_failure.is_none() {
+                            first_failure = Some((code, message, index));
+                        }
+                        entries.push(render_output_failure_entry(
+                            spec,
+                            index,
+                            &fault,
+                            total_duration_ms,
+                        ));
+                    }
+                }
+            }
+            render::PreparedRenderOutput::Failed {
+                spec,
+                fault,
+                duration_ms,
+            } => {
+                let (code, message, _) = render_fault_parts(fault);
+                if first_failure.is_none() {
+                    first_failure = Some((code, message, index));
+                }
+                entries.push(render_output_failure_entry(
+                    spec,
+                    index,
+                    fault,
+                    *duration_ms,
+                ));
+            }
+        }
+    }
+    let summary = render_batch_summary(&entries);
+    let succeeded = summary["succeeded"].as_u64().unwrap_or(0);
+    let failed = summary["failed"].as_u64().unwrap_or(0);
+    let partial = succeeded > 0 && failed > 0;
+    let mut data = serde_json::json!({
+        "batch": true,
+        "ok": first_failure.is_none(),
+        "rendered": first_failure.is_none(),
+        "partial": partial,
+        "request": request.map_or(Value::Null, |req| req.to_value()),
+        "outputs": entries,
+        "batchSummary": summary,
+    });
+    if let Some((_code, _message, _)) = &first_failure {
+        let failed_indexes: Vec<Value> = data["outputs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|entry| entry["success"].as_bool() != Some(true))
+            .filter_map(|entry| entry["index"].as_u64())
+            .map(Value::from)
+            .collect();
+        data["reason"] = Value::from("renderOutputsFailed");
+        data["failedIndexes"] = Value::Array(failed_indexes);
+    }
+    attach_render_pending_disclosure(&mut data, &pending);
+    if let Some((code, first_message, first_index)) = first_failure {
+        let message = format!(
+            "批量渲染 {} 项：{} 项成功落盘，{} 项失败（首个失败第 {} 项：{}）；逐项结果见 data.outputs[]",
+            outputs.len(),
+            succeeded,
+            failed,
+            first_index,
+            first_message
+        );
+        return Err(Fault::domain_with_data(code, message, data));
+    }
+    Ok(ToolResponse::success(data))
 }
 
 /// `yeban_render_master_start` 的施加：生成任务身份并启动后台线程，**立即返回**。
@@ -12750,15 +13081,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     };
     let asset_count = assets.len();
     let embedded_count = embedded_presets.len();
-    let missing_audio_assets_json = missing_audio_assets
-        .iter()
-        .map(|hash| {
-            serde_json::json!({
-                "asset": hash.as_str(),
-                "message": "音频片段引用了不在工程索引/容器资产池里的资产",
-            })
-        })
-        .collect::<Vec<_>>();
+    let missing_audio_assets_json =
+        store::missing_audio_assets_json(&project, &missing_audio_assets);
     let missing_audio_assets_count = missing_audio_assets.len();
     let history_commits = history.as_ref().map_or(0, |graph| graph.commit_count());
     if already_open {

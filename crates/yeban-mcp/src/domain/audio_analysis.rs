@@ -679,25 +679,22 @@ pub fn run_preflight(
     if let Some(warn_arr) = asset_report["warnings"].as_array() {
         warnings.extend(warn_arr.iter().cloned());
     }
-    let missing_clips = super::store::missing_audio_assets(project, assets);
-    for hash in missing_clips {
-        let track_id = project
-            .tracks
-            .values()
-            .find(|t| {
-                t.clips.values().any(|p| {
-                    project.clip_pool.get(&p.clip_id).is_some_and(|c| {
-                        matches!(&c.content, yeban_model::ClipContent::Audio { asset, .. } if asset == &hash)
-                    })
-                })
-            })
-            .map(|t| t.id.to_canonical_string());
+    let missing_clips: Vec<_> = super::store::missing_audio_assets(project, assets)
+        .into_iter()
+        .collect();
+    let missing_audio_assets = super::store::missing_audio_assets_json(project, &missing_clips);
+    for item in &missing_audio_assets {
+        let hash = item["hash"].as_str().unwrap_or_default();
+        let track_id = item["clips"][0]["trackId"].clone();
         errors.push(json!({
             "code": "missingAsset",
             "kind": "audioClip",
             "trackId": track_id,
-            "path": hash.as_str(),
-            "message": format!("audio clip references missing asset hash `{}`", hash.as_str()),
+            "hash": hash,
+            "originalPath": item["originalPath"],
+            "clips": item["clips"],
+            "path": hash,
+            "message": format!("audio clip references missing asset hash `{hash}`"),
             "fix": "relink or re-import the missing audio asset before rendering",
         }));
     }
@@ -774,6 +771,8 @@ pub fn run_preflight(
         "ok": errors.is_empty(),
         "errors": errors,
         "warnings": warnings,
+        "missingAudioAssets": missing_audio_assets,
+        "missingAudioAssetCount": missing_clips.len(),
         "info": {
             "notLoadedSampleCount": 0,
             "notLoadedSamplesSample": [],
