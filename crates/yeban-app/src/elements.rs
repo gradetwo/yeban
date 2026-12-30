@@ -2976,6 +2976,10 @@ impl ElementRegistry {
                 "编曲轨道头右键菜单：重命名当前选中轨道",
             ),
             (
+                "arrangement-track-context-color",
+                "编曲轨道头右键菜单：更换轨道颜色",
+            ),
+            (
                 "arrangement-track-context-folder-create",
                 "编曲轨道头右键菜单：新建文件夹轨并收纳当前轨",
             ),

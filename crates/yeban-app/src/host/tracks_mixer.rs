@@ -1902,8 +1902,14 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     let port = Rc::clone(port);
     ui.on_track_rename(move |index: i32, new_name: slint::SharedString| {
         let ui = try_upgrade_ui!(weak);
-        let track_id = some_or_return!(track_id_at(&ui, index));
-        let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+        let Some(track_id) = track_id_at(&ui, index) else {
+            ui.invoke_focus_shortcut_layer();
+            return;
+        };
+        let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
+            ui.invoke_focus_shortcut_layer();
+            return;
+        };
         let Some(Some(old_name)) =
             port.with_project(|project| project.tracks.get(&id).map(|track| track.name.clone()))
         else {
@@ -8761,8 +8767,14 @@ pub(super) fn wire_mixer_switch(
     let port = Rc::clone(port);
     let handler = move |index: i32| {
         let ui = upgrade_ui!(weak);
-        let track_id = some_or_return!(track_id_at(&ui, index));
-        let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+        let Some(track_id) = track_id_at(&ui, index) else {
+            ui.invoke_focus_shortcut_layer();
+            return;
+        };
+        let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
+            ui.invoke_focus_shortcut_layer();
+            return;
+        };
         // 若目标轨为带子轨的文件夹，混音台/底栏 M/S 与编曲头文件夹开关保持一致：
         // 一并作用于文件夹自身及全部后代轨。
         let is_folder_with_children = port

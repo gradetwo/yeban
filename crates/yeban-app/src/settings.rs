@@ -98,6 +98,7 @@ const SETTINGS_KNOWN_KEYS: &[&str] = &[
     "version",
     "language",
     "theme",
+    "texture",
     "layout",
     "recent_projects",
     "help",
@@ -467,6 +468,8 @@ pub struct Settings {
     pub language: Option<Language>,
     /// 用户显式选过的主题；`None` = 从未存过（启动用 `Theme::default()`）。
     pub theme: Option<Theme>,
+    /// 用户显式选过的纹理风格；`None` = 从未存过（启动用默认纹理）。
+    pub texture: Option<crate::cli::Texture>,
     /// 已存的窗口布局；`None` = 从未存过（启动时不恢复，界面保持
     pub layout: Option<WindowLayout>,
     /// 最近打开过的工程（最近的在最前，上限
@@ -982,6 +985,10 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .get("theme")
             .and_then(|name| name.as_str())
             .and_then(Theme::from_name),
+        texture: value
+            .get("texture")
+            .and_then(|name| name.as_str())
+            .and_then(crate::cli::Texture::from_name),
         layout: parse_layout(&value),
         recent_projects: parse_recent_projects(&value),
         help: parse_help_state(&value),
@@ -1885,6 +1892,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
             serde_json::Value::String(theme.name().to_owned()),
         );
     }
+    if let Some(texture) = settings.texture {
+        object.insert(
+            "texture".to_owned(),
+            serde_json::Value::String(texture.name().to_owned()),
+        );
+    }
     if let Some(layout) = &settings.layout {
         object.insert("layout".to_owned(), layout_to_json(layout));
     }
@@ -2226,6 +2239,13 @@ pub fn save_theme(theme: Theme) {
 pub fn save_theme_async(theme: Theme) {
     enqueue_settings_save(SaveFailureSubject::Theme, move |settings| {
         settings.theme = Some(theme);
+    });
+}
+
+/// 异步后台串行落盘纹理风格选择（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_texture_async(texture: crate::cli::Texture) {
+    enqueue_settings_save(SaveFailureSubject::Theme, move |settings| {
+        settings.texture = Some(texture);
     });
 }
 

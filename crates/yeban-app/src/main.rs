@@ -461,7 +461,12 @@ fn run_gui(
         stored_theme,
     );
     host::apply_theme(&ui, startup_theme);
-    host::apply_texture(&ui, options.texture);
+    let startup_texture = if options.texture != yeban_app::cli::Texture::default() {
+        options.texture
+    } else {
+        stored_settings.texture.unwrap_or(options.texture)
+    };
+    host::apply_texture(&ui, startup_texture);
     host::apply_platform_labels(&ui);
 
     host::apply_language(&ui, startup_lang);

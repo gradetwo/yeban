@@ -3281,7 +3281,7 @@ export component ArrangementViewport inherits Rectangle {
                                     }
 
                                     Rectangle {
-                                        x: blk-raw-x - blk-vis-x;
+                                        x: blk-raw-x - blk-vis-x + 5px;
                                         y: 26px;
                                         width: 8px;
                                         height: Math.max(22px, parent.height - 30px);
@@ -3325,7 +3325,7 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     }
                                     Rectangle {
-                                        x: blk-raw-x + blk-draw-width - blk-vis-x - 8px;
+                                        x: blk-raw-x + blk-draw-width - blk-vis-x - 13px;
                                         y: 26px;
                                         width: 8px;
                                         height: Math.max(22px, parent.height - 30px);
@@ -4971,7 +4971,7 @@ export component ArrangementViewport inherits Rectangle {
                         activate => { root.activate-track-context-item("rename", ""); }
                     }
                     TrackContextMenuItem {
-                        a11y-id: "";
+                        a11y-id: "arrangement-track-context-color";
                         label: @tr("更换轨道颜色");
                         activate => { root.activate-track-context-item("action", "track-color-cycle"); }
                     }

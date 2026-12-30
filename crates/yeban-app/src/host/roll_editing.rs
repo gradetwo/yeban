@@ -10490,6 +10490,7 @@ pub fn build_main_window_with_console_tab(
             let ui = try_upgrade_ui!(weak);
             let texture = some_or_return!(crate::cli::Texture::from_name(code.as_str()));
             apply_texture(&ui, texture);
+            crate::settings::save_texture_async(texture);
         }
     });
     ui.on_select_theme({

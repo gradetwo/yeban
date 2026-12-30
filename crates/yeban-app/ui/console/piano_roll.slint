@@ -1092,6 +1092,7 @@ export component PianoRoll inherits Rectangle {
                         if root.drag-moved {
                             root.note-drag-release(self.mouse-x, self.mouse-y);
                         } else {
+                            root.note-drag-cancel();
                             root.clicked(self.mouse-x, self.mouse-y, root.pointer-additive);
                         }
                     } else if !root.drag-moved {

@@ -552,6 +552,12 @@ fn decode_audio_facts(path: &Path, bytes: &[u8]) -> Result<AudioImportFacts, Aud
     };
     match yeban_decode::decode_bytes(bytes, &options) {
         Ok(decoded) => {
+            if decoded.frame_count() == 0 {
+                return Err(AudioImportError::Decode {
+                    path: path.to_path_buf(),
+                    reason: "音频文件不包含任何有效采样帧（0 帧）".to_owned(),
+                });
+            }
             let d = decoded.facts();
             let bits_per_sample = d
                 .declared_bit_depth
@@ -576,6 +582,12 @@ fn decode_audio_facts(path: &Path, bytes: &[u8]) -> Result<AudioImportFacts, Aud
             if allow_wav_fallback && let Ok((format, buffer)) = read_plain_wav(path) {
                 let channels = format.channels.max(1);
                 let frames = (buffer.len() as u64) / u64::from(channels);
+                if frames == 0 {
+                    return Err(AudioImportError::Decode {
+                        path: path.to_path_buf(),
+                        reason: "音频文件不包含任何有效采样帧（0 帧）".to_owned(),
+                    });
+                }
                 return Ok(AudioImportFacts {
                     frames,
                     sample_rate: format.sample_rate,

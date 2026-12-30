@@ -1177,6 +1177,7 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_humanize_error("".into());
             report_notice(&ui, &format!("已量化 {affected} 颗音符"), false);
             ui.invoke_close_humanize();
+            refresh_undo_window(&ui, port, true);
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             reproject_roll(&ui, port, width, ui.get_roll_scroll_x());
         });

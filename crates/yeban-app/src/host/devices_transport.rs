@@ -1227,8 +1227,16 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
             return;
         };
         let ops = unwrap_ops_or_reject!(ops_res, &ui, &port, "新建片段");
+        let created_clip_ulid = ops.iter().find_map(|op| match op {
+            yeban_model::Op::AddClipPlacement { placement, .. } => {
+                Some(placement.clip_id.to_canonical_string())
+            }
+            yeban_model::Op::AddClip { clip, .. } => Some(clip.id.to_canonical_string()),
+            _ => None,
+        });
         if port.commit_ops(now_ms(), "create midi clip", ops).is_err() {
             report_rejected(&ui, "新建片段");
+            return;
         }
         // T-FIX-2016820：建空片段只改片段/时间轴面，只刷这两域（与
         // `reproject_roll` 同口径）；全量刷新在弱机上拖慢首帧。
@@ -1240,6 +1248,12 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
                     .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
             ),
         );
+        if let Some(ulid) = created_clip_ulid {
+            ui.set_selected_clip_ulid(ulid.clone().into());
+            ui.set_selected_clip_ulids(strings(&[ulid]));
+            ui.set_show_lower_dock(true);
+            ui.invoke_apply_dock_tab("pianoroll".into());
+        }
     });
 }
 
@@ -9317,11 +9331,19 @@ pub fn wire_marker_actions(
                     .cloned()
                     .or_else(|| project.marker_before(from + 1).cloned())
             }) else {
+                report_notice(&ui, "当前播放头位置及之前没有可重命名的标记", true);
+                ui.invoke_focus_shortcut_layer();
                 return;
             };
             let old_label = marker.label.clone();
             let new_label = new_name.to_string();
-            if old_label == new_label || new_label.is_empty() {
+            if new_label.trim().is_empty() {
+                report_notice(&ui, "标记名称不能为空", true);
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            if old_label == new_label {
+                ui.invoke_focus_shortcut_layer();
                 return;
             }
             let op = yeban_model::Op::RenamePlaybackMarker {

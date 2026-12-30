@@ -373,6 +373,14 @@ impl EngineRuntime {
         let modulation_pool = modulation_pool.into_boxed_slice();
         let params = ParamTable::with_slots(armed_reverb_sample_rate as f32, track_slots);
         let armed_master = slot.current().master();
+        let armed_bpm = {
+            let bpm = slot.current().bpm();
+            if bpm.is_finite() && bpm > 0.0 {
+                bpm
+            } else {
+                yeban_model::project::DEFAULT_BPM
+            }
+        };
         macro_rules! write_fields {
             (@drained $($drained:ident),*; $( put!($field:ident, $value:expr); )*) => {{
                 $(
@@ -503,7 +511,7 @@ impl EngineRuntime {
             put!(synth, SynthEngine::with_track_slots(yeban_model::DEFAULT_SAMPLE_RATE_HZ, track_slots));
             put!(
                 transport,
-                Transport::free_running(yeban_model::DEFAULT_SAMPLE_RATE_HZ, yeban_model::project::DEFAULT_BPM)
+                Transport::free_running(yeban_model::DEFAULT_SAMPLE_RATE_HZ, armed_bpm)
             );
             put!(transport_mirror, Arc::new(TransportMirror::new()));
             put!(stats_mirror, Arc::new(EngineStatsMirror::new()));
