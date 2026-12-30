@@ -106,6 +106,52 @@ pub struct RecordedClip {
     pub committed: bool,
     /// 提交身份（`None` = 没有提交，即幂等命中）。
     pub commit: Option<EntityId>,
+    /// ⭐ T-FIX-2020511：多轨落轨时逐轨被拒的清单（空 = 全部落轨）。
+    /// 合法轨照常落，被拒轨在此逐项披露，⛔ 不整批连坐、⛔ 不静默丢。
+    pub rejected: Vec<RejectedTrackLanding>,
+}
+
+/// ⭐ T-FIX-2020511：多轨录音中一条轨未落轨的逐项披露。
+#[derive(Clone, Debug, PartialEq)]
+pub struct RejectedTrackLanding {
+    /// 被拒的目标轨。
+    pub track_id: EntityId,
+    /// 目标轨显示名（工程里查不到时为轨身份字符串）。
+    pub track_name: String,
+    /// 该轨已落盘的 WAV（未进工程，文件仍在磁盘）。
+    pub path: PathBuf,
+    /// 拒绝原因（对应 [`RecordLandingError`] 的可读文案）。
+    pub reason: String,
+}
+
+impl RejectedTrackLanding {
+    /// 一行逐轨披露：轨名 + 原因 + WAV 路径。
+    #[must_use]
+    pub fn disclosure(&self) -> String {
+        format!(
+            "轨「{}」未落轨：{}（WAV 已落盘：{}）",
+            self.track_name,
+            self.reason,
+            self.path.display()
+        )
+    }
+}
+
+/// 逐轨披露拼成一段（GUI 回执与全拒错误共用）。
+#[must_use]
+pub fn rejected_disclosure(rejected: &[RejectedTrackLanding]) -> String {
+    rejected
+        .iter()
+        .map(RejectedTrackLanding::disclosure)
+        .collect::<Vec<_>>()
+        .join("；")
+}
+
+fn track_name_of(project: &YebanProjectV1, track_id: EntityId) -> String {
+    project.tracks.get(&track_id).map_or_else(
+        || track_id.to_canonical_string(),
+        |track| track.name.clone(),
+    )
 }
 
 impl RecordedClip {
@@ -234,6 +280,12 @@ pub enum RecordLandingError {
         tracks: Vec<EntityId>,
     },
     /// ⭐ T-FIX-2005294：要挂 take 的摆放不在工程里（主 take 没落地／已被撤销）。
+    /// ⭐ T-FIX-2020511：多轨录音全部轨都被拒 ⇒ 逐轨列明，不给单数泛化提示。
+    AllTracksRejected {
+        /// 逐轨拒绝清单。
+        rejected: Vec<RejectedTrackLanding>,
+    },
+    /// 目标摆放不在工程里（take 无处可挂）。
     PlacementNotFound {
         /// 目标音轨。
         track: EntityId,
@@ -330,6 +382,12 @@ impl std::fmt::Display for RecordLandingError {
                     .map(EntityId::to_canonical_string)
                     .collect::<Vec<_>>()
                     .join(", ")
+            ),
+            Self::AllTracksRejected { rejected } => write!(
+                f,
+                "录音已落盘但没有进工程（{} 条待录轨全部被拒）：{}",
+                rejected.len(),
+                rejected_disclosure(rejected)
             ),
             Self::PlacementNotFound { track, placement } => write!(
                 f,
@@ -669,29 +727,49 @@ pub fn land_recording_plan_at(
         return Err(RecordLandingError::NoAudioTrack);
     }
     let punch_active = project.transport.punch_out_tick.is_some();
-    let mut placements = if punch_active {
-        plan_placements_without_overlap_check(&project, &plan, start_tick, target)?
-    } else {
-        plan_placements(&project, &plan, start_tick, target)?
-    };
-    // T-FIX-2020121（审计 R1883-3 F3）：冻结落点预检——一条冻结待录轨
-    // 不再拖垮整批时只剩模型 FrozenTrack 一句，预检点名全部冻结轨。
-    let frozen: Vec<EntityId> = placements
-        .iter()
-        .map(|placed| placed.track_id)
-        .filter(|id| {
-            project
-                .tracks
-                .get(id)
-                .is_some_and(|track| track.is_frozen())
-        })
-        .collect();
-    if !frozen.is_empty() {
-        return Err(RecordLandingError::FrozenTargetTracks { tracks: frozen });
-    }
+    let planned = plan_placements_without_overlap_check(&project, &plan, start_tick, target)?;
+    // ⭐ T-FIX-2020511：多轨逐轨判定——一轨冲突/冻结只拒该轨并逐项披露，
+    // 合法轨照常落；单轨保持原有整单错误语义。
+    let multi = planned.len() > 1;
+    let mut placements: Vec<PlacedRecording> = Vec::new();
+    let mut rejected: Vec<RejectedTrackLanding> = Vec::new();
     let mut punch_removals = Vec::new();
-    for placed in &mut placements {
-        punch_removals.extend(apply_punch_interval(&project, &plan, placed)?);
+    for mut placed in planned {
+        let track_id = placed.track_id;
+        let frozen = project
+            .tracks
+            .get(&track_id)
+            .is_some_and(|track| track.is_frozen());
+        let verdict: Result<Vec<Op>, RecordLandingError> = if frozen {
+            Err(RecordLandingError::FrozenTargetTracks {
+                tracks: vec![track_id],
+            })
+        } else if punch_active {
+            apply_punch_interval(&project, &plan, &mut placed)
+        } else {
+            ensure_no_overlap(
+                &project,
+                std::slice::from_ref(&placed),
+                &std::collections::BTreeSet::new(),
+            )
+            .map(|()| Vec::new())
+        };
+        match verdict {
+            Ok(removals) => {
+                punch_removals.extend(removals);
+                placements.push(placed);
+            }
+            Err(error) if multi => rejected.push(RejectedTrackLanding {
+                track_id,
+                track_name: track_name_of(&project, track_id),
+                path: plan.path.clone(),
+                reason: error.to_string(),
+            }),
+            Err(error) => return Err(error),
+        }
+    }
+    if placements.is_empty() {
+        return Err(RecordLandingError::AllTracksRejected { rejected });
     }
     let removed: std::collections::BTreeSet<EntityId> = punch_removals
         .iter()
@@ -756,6 +834,7 @@ pub fn land_recording_plan_at(
         placements,
         committed: commit.is_some(),
         commit,
+        rejected,
     })
 }
 
@@ -773,26 +852,6 @@ pub fn land_multitrack_recording_plans_at(
     if track_plans.is_empty() {
         return Err(RecordLandingError::NoAudioTrack);
     }
-    let mut frozen = Vec::new();
-    for (track_id, plan) in &track_plans {
-        if plan.facts.frames == 0 {
-            return Err(RecordLandingError::EmptyRecording {
-                path: plan.path.clone(),
-            });
-        }
-        let Some(track) = project.tracks.get(track_id) else {
-            return Err(RecordLandingError::TargetTrack { track: *track_id });
-        };
-        if track.kind != TrackKind::Audio || *track_id == project.master_bus_track_id {
-            return Err(RecordLandingError::TargetTrack { track: *track_id });
-        }
-        if track.is_frozen() {
-            frozen.push(*track_id);
-        }
-    }
-    if !frozen.is_empty() {
-        return Err(RecordLandingError::FrozenTargetTracks { tracks: frozen });
-    }
     let punch_active = project.transport.punch_out_tick.is_some();
     let mut ops: Vec<Op> = Vec::new();
     let mut punch_removals: Vec<Op> = Vec::new();
@@ -808,21 +867,57 @@ pub fn land_multitrack_recording_plans_at(
         AudioImportFacts,
     )> = None;
 
+    // ⭐ T-FIX-2020511：逐轨判定——一轨冲突/冻结/空录只拒该轨并逐项披露，
+    // 合法轨照常落，⛔ 不整批连坐。
+    let mut rejected: Vec<RejectedTrackLanding> = Vec::new();
     for (track_id, plan) in track_plans {
-        let mut single_placements = if punch_active {
-            plan_placements_without_overlap_check(
-                &project,
-                &plan,
-                start_tick,
-                RecordTarget::Track(track_id),
-            )?
-        } else {
-            plan_placements(&project, &plan, start_tick, RecordTarget::Track(track_id))?
+        let verdict = (|| -> Result<(PlacedRecording, Vec<Op>), RecordLandingError> {
+            if plan.facts.frames == 0 {
+                return Err(RecordLandingError::EmptyRecording {
+                    path: plan.path.clone(),
+                });
+            }
+            let track = project
+                .tracks
+                .get(&track_id)
+                .filter(|track| {
+                    track.kind == TrackKind::Audio && track_id != project.master_bus_track_id
+                })
+                .ok_or(RecordLandingError::TargetTrack { track: track_id })?;
+            if track.is_frozen() {
+                return Err(RecordLandingError::FrozenTargetTracks {
+                    tracks: vec![track_id],
+                });
+            }
+            let mut single = if punch_active {
+                plan_placements_without_overlap_check(
+                    &project,
+                    &plan,
+                    start_tick,
+                    RecordTarget::Track(track_id),
+                )?
+            } else {
+                plan_placements(&project, &plan, start_tick, RecordTarget::Track(track_id))?
+            };
+            let Some(mut placed) = single.pop() else {
+                return Err(RecordLandingError::NoAudioTrack);
+            };
+            let removals = apply_punch_interval(&project, &plan, &mut placed)?;
+            Ok((placed, removals))
+        })();
+        let (mut placed, removals) = match verdict {
+            Ok(pair) => pair,
+            Err(error) => {
+                rejected.push(RejectedTrackLanding {
+                    track_id,
+                    track_name: track_name_of(&project, track_id),
+                    path: plan.path.clone(),
+                    reason: error.to_string(),
+                });
+                continue;
+            }
         };
-        let Some(mut placed) = single_placements.pop() else {
-            continue;
-        };
-        punch_removals.extend(apply_punch_interval(&project, &plan, &mut placed)?);
+        punch_removals.extend(removals);
         if seen_assets.insert(plan.asset.clone()) {
             let mut plan_ops = plan.ops.clone();
             ensure_recording_asset_op(
@@ -893,8 +988,9 @@ pub fn land_multitrack_recording_plans_at(
     for (hash, bytes) in assets_to_insert {
         port.insert_asset(hash, bytes);
     }
-    let (path, asset, asset_bytes, clip_id, clip_name, facts) =
-        first_meta.ok_or(RecordLandingError::NoAudioTrack)?;
+    let Some((path, asset, asset_bytes, clip_id, clip_name, facts)) = first_meta else {
+        return Err(RecordLandingError::AllTracksRejected { rejected });
+    };
     let placement = placements.first().cloned();
     Ok(RecordedClip {
         path,
@@ -907,6 +1003,7 @@ pub fn land_multitrack_recording_plans_at(
         placements,
         committed: commit.is_some(),
         commit,
+        rejected,
     })
 }
 
@@ -984,6 +1081,7 @@ pub fn land_recording_plan_as_take(
             placements: vec![placed],
             committed: false,
             commit: None,
+            rejected: Vec::new(),
         });
     }
     let mut takes: Vec<EntityId> = old_group
@@ -1030,6 +1128,7 @@ pub fn land_recording_plan_as_take(
         placements: vec![placed],
         committed: commit.is_some(),
         commit,
+        rejected: Vec::new(),
     })
 }
 

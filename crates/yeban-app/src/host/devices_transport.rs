@@ -7344,6 +7344,13 @@ impl RecordControl {
                         landed_start_tick,
                         latency_note
                     ));
+                    // ⭐ T-FIX-2020511：被拒轨逐项披露，不与成功文案互相吞没。
+                    if !landed.rejected.is_empty() {
+                        landing_report = Some(format!(
+                            "部分轨未落轨：{}",
+                            crate::record_landing::rejected_disclosure(&landed.rejected)
+                        ));
+                    }
                 }
                 Err(error) => {
                     landing_report = Some(error.to_string());
@@ -7354,10 +7361,9 @@ impl RecordControl {
             refresh_undo_window(ui, port, true);
         }
         let combined_warning = record_landing_warning(landing_report, base_warning);
-        if let Some(warning) = combined_warning {
-            self.outcome.report(ui, Some(warning));
-        } else if let Some(success) = landing_success {
-            self.outcome.report(ui, None);
+        // ⭐ T-FIX-2020511：部分落轨时成功与被拒披露同时可见，不互相吞没。
+        self.outcome.report(ui, combined_warning);
+        if let Some(success) = landing_success {
             report_notice(ui, &success, false);
         }
     }
@@ -7434,6 +7440,12 @@ impl RecordControl {
                         landed_start_tick,
                         latency_note
                     ));
+                    if !landed.rejected.is_empty() {
+                        landing_report = Some(format!(
+                            "部分轨未落轨：{}",
+                            crate::record_landing::rejected_disclosure(&landed.rejected)
+                        ));
+                    }
                     landed_in_project = true;
                     if landed.placements.is_empty() {
                         if !extra_plans.is_empty() {
@@ -7652,6 +7664,25 @@ impl RecordControl {
                 rows.set_row_data(index, row);
             }
             report_rejected_with_reason(ui, "录音准备", "仅音频轨支持录音准备");
+            return;
+        }
+        // ⭐ T-FIX-2020511：录音进行中 arm 集合已在起录时锁定——中途 arm
+        // 不进当前 take、中途 disarm 也不停采集，静默改模型只会让 UI 与
+        // 实际采集不一致。响亮拒绝并恢复行状态，停录后再改。
+        if recording_in_progress() {
+            let rows = ui.get_tracks();
+            if let Some(mut row) = rows.row_data(index) {
+                row.armed = was_armed;
+                rows.set_row_data(index, row);
+            }
+            report_rejected_with_reason(
+                ui,
+                "录音准备",
+                &crate::trf!(
+                    "正在录音，{}的录音准备不能中途更改（当前 take 的轨道已在起录时锁定）；停录后再改",
+                    name
+                ),
+            );
             return;
         }
         if let Some(port) = self.undo.as_ref() {
