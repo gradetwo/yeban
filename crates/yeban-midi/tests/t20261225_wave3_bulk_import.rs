@@ -110,6 +110,7 @@ fn split_track_midi_import_packs_10k_notes_into_add_clip() {
             track_id: Some(t0),
             clip_id: Some(c0),
             split_tracks: true,
+            adopt_track_name: false,
         },
     )
     .expect("plan_midi_import");

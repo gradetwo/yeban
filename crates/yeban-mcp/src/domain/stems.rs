@@ -198,8 +198,9 @@ pub struct StemQueueEntry {
 /// ⛔ 不得在调用方复制第二份编号逻辑。
 ///
 /// 规则：按工程轨序遍历；主总线（`master_bus_track_id`）跳过且不占号；
-/// `include_buses=false` 时 AuxReturn 跳过且**不占号**；其余轨依次占号，
-/// 被 `track_ids` 过滤掉的轨仍占号（序号不随选轨重排）。返回
+/// 其余每条非 master 轨先占号再判跳过——AuxReturn 缺省跳过、静音跳过、
+/// 被 `track_ids` 过滤掉的轨都保留自己的序号（与 `STEM_INDEX_RULE_NOTE`
+/// 一致：跳过不重排，文件名序号可能不连续）。返回
 /// `(排队轨, 跳过轨)`，跳过轨带工程轨序供后续合并排序。
 #[must_use]
 pub fn stem_queue(
@@ -226,6 +227,12 @@ pub fn stem_queue(
             ));
             continue;
         }
+        // T-FIX-2020594 (ISS-MYA0TSS5-FC55E8): every non-master track takes
+        // its index slot before any skip decision, so muted / AuxReturn /
+        // empty / filtered tracks leave a gap instead of renumbering the
+        // stems after them (the rule stemIndexRuleNote already promises).
+        let index = next_index;
+        next_index = next_index.saturating_add(1);
         if !request.include_buses && track.kind == TrackKind::AuxReturn {
             skipped.push((
                 order,
@@ -250,8 +257,6 @@ pub fn stem_queue(
             ));
             continue;
         }
-        let index = next_index;
-        next_index = next_index.saturating_add(1);
         if selected
             .as_ref()
             .is_some_and(|set| !set.contains(&track_id))
@@ -483,7 +488,7 @@ pub struct SkippedTrack {
 
 impl SkippedTrack {
     #[must_use]
-    fn to_value(&self) -> Value {
+    pub(crate) fn to_value(&self) -> Value {
         let track_id = self.track_id.to_canonical_string();
         let mut value = match self.reason {
             SkipReason::MasterBusTrack => json!({
@@ -1246,6 +1251,125 @@ fn bus_source_nodes(project: &YebanProjectV1) -> BTreeSet<EntityId> {
         .collect()
 }
 
+/// 把排队轨分成「真出 stem」与「跳过」两堆的**唯一**定义
+/// （T-FIX-2020594，ISS-MYA0TSS5-FC55E8）：真实导出与 `dryRun` 预览共用，
+/// ⛔ 预览不得只看排队结果——空轨 / 非源轨必须同样进 `skippedTracks`，
+/// 否则预览会承诺永不落盘的幻影 stem。`source_nodes` 来自基线渲染
+/// （真实导出）或同口径的轻量 `plan_basis`（预览）。
+fn classify_stem_plan(
+    project: &YebanProjectV1,
+    queue: Vec<StemQueueEntry>,
+    mut skipped: Vec<(usize, SkippedTrack)>,
+    source_nodes: &BTreeSet<EntityId>,
+) -> (Vec<(StemQueueEntry, StemKind)>, Vec<SkippedTrack>) {
+    let mut planned = Vec::with_capacity(queue.len());
+    for entry in queue {
+        let kind = if source_nodes.contains(&entry.track_id) {
+            Some(StemKind::Source)
+        } else {
+            bus_stem_kind(project, entry.track_id)
+        };
+        let Some(kind) = kind else {
+            let track = project
+                .tracks
+                .get(&entry.track_id)
+                .expect("轨来自同一份 tracks 遍历");
+            let has_renderable_clip = track.clips.values().any(|placement| {
+                if !project.placement_is_audible(placement) {
+                    return false;
+                }
+                project
+                    .clip_pool
+                    .get(&placement.clip_id)
+                    .is_some_and(|entry| match &entry.content {
+                        yeban_model::ClipContent::Midi { notes } => !notes.is_empty(),
+                        yeban_model::ClipContent::Audio { .. } => true,
+                    })
+            });
+            if track.sampler.is_none() && !has_renderable_clip {
+                let hint = (!track.clips.is_empty()).then(|| {
+                    "这条轨的摆放全部静音，或引用的片段没有音符/音频事件（空片段），\
+                     不产生任何可渲染源；先给片段写入内容或解除静音后再导出"
+                        .to_owned()
+                });
+                skipped.push((
+                    entry.order,
+                    SkippedTrack {
+                        track_id: entry.track_id,
+                        name: entry.name.clone(),
+                        reason: SkipReason::EmptyTrack,
+                        hint,
+                    },
+                ));
+                continue;
+            }
+            let hint = if project.routing_graph.nodes.contains(&entry.track_id) {
+                "这条轨在 routing_graph.nodes 里，但没有通往主总线的可用边（无边或边已断开），\
+                 因此不是渲染源节点。修法：用 yeban_edit_notes 的 connectRouting 建一条到主总线\
+                 的边（普通音轨 edgeKind 用 TrackToBus，AuxReturn 用 BusToMaster）。"
+                    .to_owned()
+            } else {
+                "这条轨不在 routing_graph.nodes 里，因此不是渲染源节点。修法：先用 \
+                 yeban_edit_notes 的 addRoutingNode 把它加进路由图，再用 connectRouting 建一条\
+                 到主总线的边（普通音轨 edgeKind 用 TrackToBus，AuxReturn 用 BusToMaster）。\
+                 经 addTrack 新建的轨已自动接线，本情形针对未入图的存量轨。"
+                    .to_owned()
+            };
+            skipped.push((
+                entry.order,
+                SkippedTrack {
+                    track_id: entry.track_id,
+                    name: entry.name.clone(),
+                    reason: SkipReason::NotASourceNode,
+                    hint: Some(hint),
+                },
+            ));
+            continue;
+        };
+        planned.push((entry, kind));
+    }
+    skipped.sort_by_key(|(order, _)| *order);
+    (planned, skipped.into_iter().map(|(_, row)| row).collect())
+}
+
+/// `dryRun` 预览计划：`(计划 stem 及落点, 跳过轨)`。
+pub type StemPreviewPlan = (Vec<(StemQueueEntry, PathBuf)>, Vec<SkippedTrack>);
+
+/// `dryRun` 预览的真实计划（T-FIX-2020594）：与真实导出同一基线工程、
+/// 同一排队/编号、同一空轨/非源轨分类，只是用轻量 `plan_basis` 取
+/// `source_nodes` 而不渲染 PCM。
+pub fn preview_plan(
+    project: &YebanProjectV1,
+    request: &StemRequest,
+) -> Result<StemPreviewPlan, Fault> {
+    let basis_project = project_without_audition(project);
+    let basis_request = stem_render_request(
+        &basis_project,
+        None,
+        None,
+        request.effective_sample_rate(project),
+        None,
+        request.start_tick,
+        request.end_tick,
+    );
+    let basis = render::plan_basis(&basis_project, &basis_request)?;
+    let source_nodes = basis.source_nodes.iter().copied().collect::<BTreeSet<_>>();
+    let (queue, skipped) = stem_queue(project, request);
+    let (planned, skipped) = classify_stem_plan(project, queue, skipped, &source_nodes);
+    let planned = planned
+        .into_iter()
+        .map(|(entry, _kind)| {
+            let path = request.out_dir.join(stem_file_name(
+                entry.index,
+                project.tracks.len(),
+                &entry.name,
+            ));
+            (entry, path)
+        })
+        .collect();
+    Ok((planned, skipped))
+}
+
 /// 分轨字节的去向：`None` = 全留内存；`Some(f)` = 每渲完一条立刻 `f(path, bytes)`。
 type StemWriter<'a> = Option<&'a mut dyn FnMut(&Path, &[u8]) -> Result<store::Durability, Fault>>;
 
@@ -1638,7 +1762,7 @@ fn export_with_sink(
             ));
         }
     }
-    let (queue, mut skipped) = stem_queue(project, request);
+    let (queue, skipped) = stem_queue(project, request);
     let total_hint = queue.len();
     // T-FIX-2016751：渲染线程要上报轨内帧数；`FnMut` 回调用互斥量串行化，
     // 避免并行波次同时重入调用方回调。基线预渲染也走同一写点，前 2 秒不再
@@ -1710,82 +1834,16 @@ fn export_with_sink(
     let resolved_range = basis.render_range;
     let source_nodes = basis.source_nodes.iter().copied().collect::<BTreeSet<_>>();
     let content_bus_nodes = bus_source_nodes(project);
-    let mut planned: Vec<(EntityId, String, String, PathBuf, StemKind)> =
-        Vec::with_capacity(queue.len());
-    for StemQueueEntry {
-        order,
-        index,
-        track_id,
-        name,
-    } in queue
-    {
-        let kind = if source_nodes.contains(&track_id) {
-            Some(StemKind::Source)
-        } else {
-            bus_stem_kind(project, track_id)
-        };
-        let Some(kind) = kind else {
-            let track = project
-                .tracks
-                .get(&track_id)
-                .expect("轨来自同一份 tracks 遍历");
-            let has_renderable_clip = track.clips.values().any(|placement| {
-                if !project.placement_is_audible(placement) {
-                    return false;
-                }
-                project
-                    .clip_pool
-                    .get(&placement.clip_id)
-                    .is_some_and(|entry| match &entry.content {
-                        yeban_model::ClipContent::Midi { notes } => !notes.is_empty(),
-                        yeban_model::ClipContent::Audio { .. } => true,
-                    })
-            });
-            if track.sampler.is_none() && !has_renderable_clip {
-                let hint = (!track.clips.is_empty()).then(|| {
-                    "这条轨的摆放全部静音，或引用的片段没有音符/音频事件（空片段），\
-                     不产生任何可渲染源；先给片段写入内容或解除静音后再导出"
-                        .to_owned()
-                });
-                skipped.push((
-                    order,
-                    SkippedTrack {
-                        track_id,
-                        name: name.to_owned(),
-                        reason: SkipReason::EmptyTrack,
-                        hint,
-                    },
-                ));
-                continue;
-            }
-            let hint = if project.routing_graph.nodes.contains(&track_id) {
-                "这条轨在 routing_graph.nodes 里，但没有通往主总线的可用边（无边或边已断开），\
-                 因此不是渲染源节点。修法：用 yeban_edit_notes 的 connectRouting 建一条到主总线\
-                 的边（普通音轨 edgeKind 用 TrackToBus，AuxReturn 用 BusToMaster）。"
-                    .to_owned()
-            } else {
-                "这条轨不在 routing_graph.nodes 里，因此不是渲染源节点。修法：先用 \
-                 yeban_edit_notes 的 addRoutingNode 把它加进路由图，再用 connectRouting 建一条\
-                 到主总线的边（普通音轨 edgeKind 用 TrackToBus，AuxReturn 用 BusToMaster）。\
-                 经 addTrack 新建的轨已自动接线，本情形针对未入图的存量轨。"
-                    .to_owned()
-            };
-            skipped.push((
-                order,
-                SkippedTrack {
-                    track_id,
-                    name: name.to_owned(),
-                    reason: SkipReason::NotASourceNode,
-                    hint: Some(hint),
-                },
-            ));
-            continue;
-        };
-        let file_name = stem_file_name(index, project.tracks.len(), &name);
-        planned.push((track_id, name.to_owned(), file_name, PathBuf::new(), kind));
-    }
-    skipped.sort_by_key(|(order, _)| *order);
-    let skipped: Vec<SkippedTrack> = skipped.into_iter().map(|(_, row)| row).collect();
+    // T-FIX-2020594: classification is shared with the dryRun preview
+    // (classify_stem_plan) so the preview is the real plan.
+    let (classified, skipped) = classify_stem_plan(project, queue, skipped, &source_nodes);
+    let mut planned: Vec<(EntityId, String, String, PathBuf, StemKind)> = classified
+        .into_iter()
+        .map(|(entry, kind)| {
+            let file_name = stem_file_name(entry.index, project.tracks.len(), &entry.name);
+            (entry.track_id, entry.name, file_name, PathBuf::new(), kind)
+        })
+        .collect();
     let mut stem_targets = Vec::with_capacity(planned.len());
     for (_, _, file_name, path, _) in &mut planned {
         *path = request.out_dir.join(&file_name);

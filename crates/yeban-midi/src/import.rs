@@ -100,6 +100,11 @@ pub struct MidiImportOptions {
     pub clip_id: Option<EntityId>,
     /// 是否拆分（默认 true）。多 MTrk 文件按文件轨拆；单 MTrk 且音符跨多个
     pub split_tracks: bool,
+    /// 是否把源文件首轨 `FF 03` 采纳为目标轨名（默认 false）。
+    /// 只有目标轨是本次导入**新建**的占位轨时才应为 true；既有轨
+    /// （尤其显式 `track_id` 指定的用户轨）不得被静默改名
+    /// （ISS-MY9ZE9RF-018D65），未采纳的名字计入 losses 并说明原因。
+    pub adopt_track_name: bool,
 }
 
 impl Default for MidiImportOptions {
@@ -108,6 +113,7 @@ impl Default for MidiImportOptions {
             track_id: None,
             clip_id: None,
             split_tracks: true,
+            adopt_track_name: false,
         }
     }
 }
@@ -1143,8 +1149,54 @@ fn track_name_adoption_op(
     project: &YebanProjectV1,
     track_id: EntityId,
     source_track: usize,
+    landed_elsewhere: &[(usize, String)],
+    title_name: Option<&str>,
+    adopt: bool,
 ) -> ScalarAdoption {
-    adopt_track_name_for_track(parsed, project, track_id, source_track)
+    if !adopt {
+        // ISS-MY9ZE9RF-018D65: an existing destination track keeps its
+        // name. Events that landed on split-created tracks or as the
+        // project title are stored, not lost (T-FIX-2020594 accounting).
+        let is_landed = |event: &ParsedTrackName| {
+            event.text.as_deref().is_some_and(|text| {
+                !text.is_empty()
+                    && (landed_elsewhere
+                        .iter()
+                        .any(|(track, name)| *track == event.track && name == text)
+                        || (event.track == 0 && title_name == Some(text)))
+            })
+        };
+        let dropped = parsed
+            .track_names
+            .iter()
+            .filter(|event| !is_landed(event))
+            .count();
+        let candidate = parsed
+            .track_names
+            .iter()
+            .filter(|event| event.track == source_track && !is_landed(event))
+            .filter_map(|event| event.text.as_deref())
+            .find(|text| !text.is_empty());
+        return ScalarAdoption {
+            op: None,
+            ops: Vec::new(),
+            dropped,
+            reason: candidate.map(|name| {
+                format!(
+                    "track-name-not-adopted: source track name `{name}` was not written to the \
+                     existing destination track (import never renames an existing track)"
+                )
+            }),
+        };
+    }
+    adopt_track_name_for_track(
+        parsed,
+        project,
+        track_id,
+        source_track,
+        landed_elsewhere,
+        title_name,
+    )
 }
 
 /// `FF 03` 轨名 → `TrackV3::name`（导入的**唯一**落点音轨）。
@@ -1159,39 +1211,42 @@ pub fn adopt_track_name(
         .map(|event| event.track)
         .min()
         .unwrap_or(0);
-    adopt_track_name_for_track(parsed, project, track_id, source_track)
+    adopt_track_name_for_track(parsed, project, track_id, source_track, &[], None)
 }
 
 /// ⭐ T-FIX-2005325：只采纳**首轨**（`source_track`）的 `FF 03`。
+///
+/// T-FIX-2020594 (ISS-MYA1CBTD-64D32B): `landed_elsewhere` lists
+/// `(source track, adopted name)` pairs that split-mode import already
+/// landed on newly created tracks, and `title_name` is the name adopted
+/// as `project.title` (the conductor name). Those events are stored, not
+/// lost: the dropped count and the reason must only cover name events
+/// that truly landed nowhere, and must not claim a single project track
+/// when split created the other tracks.
 pub fn adopt_track_name_for_track(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
     track_id: EntityId,
     source_track: usize,
+    landed_elsewhere: &[(usize, String)],
+    title_name: Option<&str>,
 ) -> ScalarAdoption {
     let all_events: &[ParsedTrackName] = &parsed.track_names;
+    // An event landed when its text became a split track's name, the
+    // adopted project title (conductor track only), or — handled by the
+    // caller-visible target name below — the target track's name.
+    let landed_elsewhere = |event: &ParsedTrackName| {
+        event.text.as_deref().is_some_and(|text| {
+            !text.is_empty()
+                && (landed_elsewhere
+                    .iter()
+                    .any(|(track, name)| *track == event.track && name == text)
+                    || (event.track == 0 && title_name == Some(text)))
+        })
+    };
     let events: Vec<&ParsedTrackName> = all_events
         .iter()
         .filter(|event| event.track == source_track)
-        .collect();
-    if events.is_empty() {
-        return ScalarAdoption {
-            op: None,
-            ops: Vec::new(),
-            dropped: all_events.len(),
-            reason: (!all_events.is_empty()).then(|| {
-                format!(
-                    "track-name-not-adopted: source track {source_track} has no FF 03; \
-                     {} name event(s) on other tracks were not applied to the single target track",
-                    all_events.len()
-                )
-            }),
-        };
-    }
-    let distinct: BTreeSet<&str> = events
-        .iter()
-        .filter_map(|event| event.text.as_deref())
-        .filter(|text| !text.is_empty())
         .collect();
     let empty = all_events
         .iter()
@@ -1201,13 +1256,65 @@ pub fn adopt_track_name_for_track(
         .iter()
         .filter(|event| event.text.is_none())
         .count();
+    // Reason fragment naming the truly-dropped other-track names.
+    let dropped_other_part = |is_landed: &dyn Fn(&ParsedTrackName) -> bool| -> Option<String> {
+        let dropped_other: Vec<&ParsedTrackName> = all_events
+            .iter()
+            .filter(|event| event.track != source_track && !is_landed(event))
+            .collect();
+        if dropped_other.is_empty() {
+            return None;
+        }
+        let names: BTreeSet<&str> = dropped_other
+            .iter()
+            .filter_map(|event| event.text.as_deref())
+            .filter(|text| !text.is_empty())
+            .collect();
+        let names = if names.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " [{}]",
+                names
+                    .iter()
+                    .map(|other| format!("`{other}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        };
+        Some(format!(
+            "{} name event(s) on other tracks{names} (not the target track)",
+            dropped_other.len()
+        ))
+    };
+    if events.is_empty() {
+        let dropped = all_events
+            .iter()
+            .filter(|event| !landed_elsewhere(event))
+            .count();
+        return ScalarAdoption {
+            op: None,
+            ops: Vec::new(),
+            dropped,
+            reason: (dropped > 0).then(|| {
+                format!(
+                    "track-name-not-adopted: source track {source_track} has no FF 03; \
+                     {dropped} name event(s) landed on no created or target track"
+                )
+            }),
+        };
+    }
+    let distinct: BTreeSet<&str> = events
+        .iter()
+        .filter_map(|event| event.text.as_deref())
+        .filter(|text| !text.is_empty())
+        .collect();
     if let (1, Some(name)) = (distinct.len(), distinct.iter().next()) {
         let name = *name;
-        let landed = all_events
-            .iter()
-            .filter(|event| event.text.as_deref() == Some(name))
-            .count();
-        let dropped = all_events.len() - landed;
+        let is_landed = |event: &ParsedTrackName| {
+            event.text.as_deref() == Some(name) || landed_elsewhere(event)
+        };
+        let dropped = all_events.iter().filter(|event| !is_landed(event)).count();
         let reason = if dropped == 0 {
             None
         } else {
@@ -1218,32 +1325,11 @@ pub fn adopt_track_name_for_track(
             if non_utf8 > 0 {
                 parts.push(format!("{non_utf8} non-UTF-8 track-name event(s)"));
             }
-            let other_events = all_events.len() - events.len();
-            let other_names: BTreeSet<&str> = all_events
-                .iter()
-                .filter(|event| event.track != source_track)
-                .filter_map(|event| event.text.as_deref())
-                .filter(|text| !text.is_empty() && *text != name)
-                .collect();
-            if other_events > 0 {
-                let names = if other_names.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        " [{}]",
-                        other_names
-                            .iter()
-                            .map(|other| format!("`{other}`"))
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )
-                };
-                parts.push(format!(
-                    "{other_events} name event(s) on other tracks{names} (not the target track)"
-                ));
+            if let Some(part) = dropped_other_part(&is_landed) {
+                parts.push(part);
             }
             Some(format!(
-                "track-name-not-representable: {}; the single project track keeps the name \
+                "track-name-not-representable: {}; the target track keeps the name \
                  `{name}` (empty / non-UTF-8 names are never adopted)",
                 parts.join(" + ")
             ))
@@ -1269,6 +1355,10 @@ pub fn adopt_track_name_for_track(
             reason,
         };
     }
+    let dropped = all_events
+        .iter()
+        .filter(|event| !landed_elsewhere(event))
+        .count();
     let mut parts = Vec::new();
     if !distinct.is_empty() {
         parts.push(format!(
@@ -1290,11 +1380,13 @@ pub fn adopt_track_name_for_track(
     ScalarAdoption {
         op: None,
         ops: Vec::new(),
-        dropped: all_events.len(),
-        reason: Some(format!(
-            "track-name-not-representable: source track {source_track}: {}; one TrackV3::name cannot carry them all",
-            parts.join(" + ")
-        )),
+        dropped,
+        reason: (dropped > 0).then(|| {
+            format!(
+                "track-name-not-representable: source track {source_track}: {}; one TrackV3::name cannot carry them all",
+                parts.join(" + ")
+            )
+        }),
     }
 }
 
@@ -1895,7 +1987,6 @@ fn count_losses(
     cc_attached: usize,
     instrument_names_attached: usize,
     program_names_attached: usize,
-    track_names_attached: usize,
     program_changes_attached: usize,
     distinct_channels: usize,
 ) -> MidiImportLosses {
@@ -1930,10 +2021,9 @@ fn count_losses(
                 title.reason.clone(),
             )
         } else if kind == MidiAuxEventKind::TrackName {
-            (
-                track_name.dropped.saturating_sub(track_names_attached),
-                track_name.reason.clone(),
-            )
+            // track_name.dropped already excludes names split mode landed
+            // on created tracks and the conductor name adopted as title.
+            (track_name.dropped, track_name.reason.clone())
         } else if let Some((_, adoption)) = stored.iter().find(|(stored, _)| *stored == kind) {
             (adoption.dropped, adoption.reason.clone())
         } else {
@@ -2213,7 +2303,9 @@ pub fn plan_midi_import(
 
     let mut instrument_names_attached = 0usize;
     let mut program_names_attached = 0usize;
-    let mut track_names_attached = 0usize;
+    // T-FIX-2020594: (source track, adopted name) pairs split mode landed
+    // on created tracks, for truthful track-name loss accounting.
+    let mut split_track_names_landed: Vec<(usize, String)> = Vec::new();
 
     if options.split_tracks {
         if note_partitions.len() > 1
@@ -2244,8 +2336,7 @@ pub fn plan_midi_import(
             );
             match adopted_kind {
                 Some(MidiAuxEventKind::TrackName) => {
-                    track_names_attached +=
-                        adopted_name_events(&parsed.track_names, track_index, &base_name);
+                    split_track_names_landed.push((track_index, base_name.clone()));
                 }
                 Some(MidiAuxEventKind::InstrumentName) => {
                     instrument_names_attached +=
@@ -2475,8 +2566,23 @@ pub fn plan_midi_import(
     let target_empty = import_target_is_empty(project);
     let mut tempo = tempo_adoption_op(parsed, project, target_empty);
     let mut time_signature = time_signature_adoption_op(parsed, project, target_empty);
-    let mut track_name = track_name_adoption_op(parsed, project, dest_track_id, first_track);
-    if split_by_channel {
+    let mut title = adopt_title(parsed, project, target_empty);
+    // T-FIX-2020594: names split mode landed on created tracks and the
+    // conductor name adopted as title are stored, not track-name losses.
+    let adopted_title_name = match title.op.as_ref() {
+        Some(Op::SetTitle { new_title, .. }) => Some(new_title.as_str()),
+        _ => None,
+    };
+    let mut track_name = track_name_adoption_op(
+        parsed,
+        project,
+        dest_track_id,
+        first_track,
+        &split_track_names_landed,
+        adopted_title_name,
+        options.adopt_track_name,
+    );
+    if split_by_channel && options.adopt_track_name {
         let channel = first_partition
             .channel
             .expect("按通道拆分时首分区必有通道号");
@@ -2497,7 +2603,6 @@ pub fn plan_midi_import(
         });
     }
     let mut key_signature = key_signature_adoption_op(parsed, project, target_empty);
-    let mut title = adopt_title(parsed, project, target_empty);
     let mut copyright = adopt_copyright(parsed, project, target_empty);
     let (sections, marker_dropped, marker_reason) =
         plan_sections(&parsed.markers, parsed.end_tick, parsed.ppq);
@@ -2547,7 +2652,6 @@ pub fn plan_midi_import(
         cc_attached,
         instrument_names_attached,
         program_names_attached,
-        track_names_attached,
         program_changes_attached,
         distinct_channels,
     );
@@ -2654,6 +2758,20 @@ pub fn destination(
             })?,
     };
     Ok((track_id, clip_id))
+}
+
+/// 默认落点片段里已有的音符数（落点不存在 / 非 MIDI 片段为 `None`）。
+/// 调用方用它拒绝把导入静默混入既有非空 clip（ISS-MY9ZE8AY-0A20F0）。
+#[must_use]
+pub fn destination_existing_notes(
+    project: &YebanProjectV1,
+    options: &MidiImportOptions,
+) -> Option<usize> {
+    let (_, clip_id) = destination(project, options).ok()?;
+    match project.clip_pool.get(&clip_id).map(|entry| &entry.content) {
+        Some(yeban_model::ClipContent::Midi { notes }) => Some(notes.len()),
+        _ => None,
+    }
 }
 
 /// 片段池里的这一条是不是 MIDI 内容（音频 / 未知类型一律不是）。
@@ -3965,8 +4083,16 @@ pub mod tests {
         parsed.markers = vec![marker(0, Some("Intro")), marker(960, None)];
         parsed.end_tick = 1440;
 
-        let plan =
-            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("必须有目标");
+        // adopt_track_name: 本用例核的是采纳路径的 losses 配对（新建轨语义）。
+        let plan = plan_midi_import(
+            &project,
+            &parsed,
+            &MidiImportOptions {
+                adopt_track_name: true,
+                ..Default::default()
+            },
+        )
+        .expect("必须有目标");
         let losses = &plan.losses;
         assert_eq!(losses.format, MidiFormat::Parallel);
         assert_eq!(losses.file_tracks, 3);
@@ -4669,10 +4795,14 @@ pub mod tests {
         let mut ch0_b = note(64, 80, 480, 960);
         ch0_b.channel = 0;
         let project = yeban_model::samples::filled_project();
+        // adopt_track_name: 首通道改名是新建轨语义，显式 opt-in。
         let plan = plan_midi_import(
             &project,
             &parsed(960, vec![ch0_a, ch1, ch0_b]),
-            &MidiImportOptions::default(),
+            &MidiImportOptions {
+                adopt_track_name: true,
+                ..Default::default()
+            },
         )
         .expect("单 MTrk 多通道必须能导入");
 
@@ -5970,6 +6100,7 @@ pub mod metadata_adoption_tests {
         let options = MidiImportOptions {
             track_id: Some(track_id),
             clip_id: None,
+            adopt_track_name: true,
             ..Default::default()
         };
 
@@ -6055,6 +6186,50 @@ pub mod metadata_adoption_tests {
                 && reason.contains("other tracks"),
             "原因必须分别点名空名、非 UTF-8 与其它轨: {reason}"
         );
+    }
+
+    /// ISS-MY9ZE9RF-018D65: without `adopt_track_name` (the default), an
+    /// existing destination track keeps its name; the source FF 03 is a
+    /// loud loss, not a silent rename.
+    #[test]
+    fn existing_track_is_not_renamed_by_default() {
+        let mut project = yeban_model::samples::filled_project();
+        let track_id = *project
+            .tracks
+            .keys()
+            .find(|id| **id != project.master_bus_track_id)
+            .expect("有一条非 master 音轨");
+        project.tracks.get_mut(&track_id).expect("目标音轨").name = "主音".to_owned();
+        let options = MidiImportOptions {
+            track_id: Some(track_id),
+            clip_id: None,
+            ..Default::default()
+        };
+        let mut parsed = two_notes(960);
+        parsed = recording(parsed, MidiAuxEventKind::TrackName, 1);
+        parsed.track_names = vec![track_name(0, 0, Some("F0"))];
+        let plan = plan_midi_import(&project, &parsed, &options).expect("有目标");
+        assert!(
+            !plan
+                .ops
+                .iter()
+                .any(|op| matches!(op, Op::SetTrackName { .. })),
+            "既有轨不得被静默改名: {:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::TrackName],
+            MidiLossCount {
+                read: 1,
+                dropped: 1
+            }
+        );
+        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TrackName];
+        assert!(
+            reason.contains("F0") && reason.contains("not-adopted"),
+            "{reason}"
+        );
+        assert!(plan.losses.is_consistent());
     }
 
     #[test]
@@ -7131,8 +7306,16 @@ pub mod metadata_adoption_tests {
         ];
         let parsed = recording(parsed, MidiAuxEventKind::TrackName, 3);
         let project = content_free_project();
-        let plan =
-            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
+        // adopt_track_name: 首轨名进目标轨是新建轨语义，显式 opt-in。
+        let plan = plan_midi_import(
+            &project,
+            &parsed,
+            &MidiImportOptions {
+                adopt_track_name: true,
+                ..Default::default()
+            },
+        )
+        .expect("计划");
         let new_names: Vec<&str> = plan
             .ops
             .iter()
