@@ -1,0 +1,535 @@
+//! # 古琴数字波导物理建模声部（Digital Waveguide）
+//!
+//! 参考 Penttinen et al. (2006) 与开源 `pluck.py` 的核心架构：
+//! - 3 阶 Lagrange 分数延迟线（支持无品连续滑音、吟猱揉弦，实时相位延迟补偿）；
+//! - 单极点频率相关阻尼损耗滤波器（`t60 ≈ 7 s` 丝弦长余韵，高音自然缩短）；
+//! - 一阶全通刚性色散滤波器（模拟丝弦/钢尼龙弦真实非谐性）；
+//! - 拨弦位置梳状滤波器 + 频谱整形三角形位移激励（软硬随力度与亮度平滑变化）；
+//! - 滑音/揉弦速度驱动的动态丝弦摩擦噪声（`900–4500 Hz`）；
+//! - 平行二阶带通琴体共振滤波器组（低频松沉 + 中频通透歌唱，避免闷声与皮鼓感）。
+//!
+//! 全程零堆分配、纯 `libm`、无 `unsafe`。
+
+/// 2 的幂次波导延迟环长度（48 kHz 下最低支持约 24 Hz）。
+const DWG_BUF_LEN: usize = 2048;
+/// 环缓冲索引掩码。
+const DWG_BUF_MASK: usize = DWG_BUF_LEN - 1;
+/// 激励缓冲最大长度（涵盖 48 kHz 下最低约 42 Hz 的完整周期）。
+const EXC_MAX_LEN: usize = 1280;
+/// 琴体共振带通滤波器数量。
+const BODY_MODES: usize = 5;
+
+/// 轻量化双二阶滤波器（Direct Form II Transposed）。
+#[derive(Debug, Clone, Copy)]
+struct DwgBiquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+
+impl DwgBiquad {
+    const fn identity() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    #[inline]
+    fn reset(&mut self) {
+        self.z1 = 0.0;
+        self.z2 = 0.0;
+    }
+
+    fn set_lowpass(&mut self, sr: f32, freq_hz: f32, q: f32) {
+        let fc = freq_hz.clamp(20.0, sr * 0.46);
+        let w0 = core::f32::consts::TAU * fc / sr;
+        let cos_w = libm::cosf(w0);
+        let alpha = libm::sinf(w0) / (2.0 * q.max(0.1));
+        let a0_inv = 1.0 / (1.0 + alpha);
+        self.b0 = ((1.0 - cos_w) * 0.5) * a0_inv;
+        self.b1 = (1.0 - cos_w) * a0_inv;
+        self.b2 = self.b0;
+        self.a1 = (-2.0 * cos_w) * a0_inv;
+        self.a2 = (1.0 - alpha) * a0_inv;
+    }
+
+    fn set_highpass(&mut self, sr: f32, freq_hz: f32, q: f32) {
+        let fc = freq_hz.clamp(15.0, sr * 0.45);
+        let w0 = core::f32::consts::TAU * fc / sr;
+        let cos_w = libm::cosf(w0);
+        let alpha = libm::sinf(w0) / (2.0 * q.max(0.1));
+        let a0_inv = 1.0 / (1.0 + alpha);
+        self.b0 = ((1.0 + cos_w) * 0.5) * a0_inv;
+        self.b1 = (-(1.0 + cos_w)) * a0_inv;
+        self.b2 = self.b0;
+        self.a1 = (-2.0 * cos_w) * a0_inv;
+        self.a2 = (1.0 - alpha) * a0_inv;
+    }
+
+    fn set_bandpass(&mut self, sr: f32, freq_hz: f32, q: f32) {
+        let fc = freq_hz.clamp(25.0, sr * 0.46);
+        let w0 = core::f32::consts::TAU * fc / sr;
+        let cos_w = libm::cosf(w0);
+        let alpha = libm::sinf(w0) / (2.0 * q.max(0.1));
+        let a0_inv = 1.0 / (1.0 + alpha);
+        self.b0 = alpha * a0_inv;
+        self.b1 = 0.0;
+        self.b2 = -alpha * a0_inv;
+        self.a1 = (-2.0 * cos_w) * a0_inv;
+        self.a2 = (1.0 - alpha) * a0_inv;
+    }
+
+    #[inline]
+    fn process(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1;
+        let z1 = self.b1 * x - self.a1 * y + self.z2;
+        let z2 = self.b2 * x - self.a2 * y;
+        self.z1 = if z1.abs() < 1e-24 { 0.0 } else { z1 };
+        self.z2 = if z2.abs() < 1e-24 { 0.0 } else { z2 };
+        y
+    }
+}
+
+/// 一阶全通滤波器相位延迟（样本数），`H(z) = (a + z^-1) / (1 + a*z^-1)`。
+#[inline]
+fn allpass_phase_delay(a: f32, freq_hz: f32, sr: f32) -> f32 {
+    let w = core::f32::consts::TAU * freq_hz.max(10.0) / sr;
+    let cw = libm::cosf(w);
+    let sw = libm::sinf(w);
+    // num = (a + cw) - j*sw, den = (1 + a*cw) - j*(a*sw)
+    let nr = a + cw;
+    let ni = -sw;
+    let dr = 1.0 + a * cw;
+    let di = -a * sw;
+    let re = nr * dr + ni * di;
+    let im = ni * dr - nr * di;
+    let mut ph = libm::atan2f(im, re);
+    if ph > 0.0 {
+        ph -= core::f32::consts::TAU;
+    }
+    (-ph / w).max(0.0)
+}
+
+/// 单极点低通滤波器相位延迟（样本数），`H(z) = (1 - p) / (1 - p*z^-1)`。
+#[inline]
+fn onepole_phase_delay(p: f32, freq_hz: f32, sr: f32) -> f32 {
+    let w = core::f32::consts::TAU * freq_hz.max(10.0) / sr;
+    let cw = libm::cosf(w);
+    let sw = libm::sinf(w);
+    let dr = 1.0 - p * cw;
+    let di = p * sw;
+    let ph = -libm::atan2f(di, dr);
+    (-ph / w).max(0.0)
+}
+
+/// 古琴数字波导单声部（支持连续滑音、吟猱揉弦、丝弦摩擦噪声与通透琴体共鸣）。
+#[derive(Debug, Clone)]
+pub struct GuqinDwgVoice {
+    sr: f32,
+    active: bool,
+    gate: bool,
+    buf: [f32; DWG_BUF_LEN],
+    write_pos: usize,
+    lp_state: f32,
+    ap_x1: f32,
+    ap_y1: f32,
+    ap_coeff: f32,
+    damp_p: f32,
+    loop_gain: f32,
+    current_midi: f32,
+    target_midi: f32,
+    last_midi: f32,
+    porta_coeff: f32,
+    vib_phase: f32,
+    vib_rate_hz: f32,
+    vib_depth_semi: f32,
+    vib_delay_samples: u32,
+    elapsed_samples: u32,
+    scoop_env: f32,
+    scoop_decay: f32,
+    vel: f32,
+    t60_sec: f32,
+    exc_buf: [f32; EXC_MAX_LEN],
+    exc_len: usize,
+    exc_pos: usize,
+    rel_env: f32,
+    rel_coeff: f32,
+    // 丝弦滑动摩擦噪声与输出高通、琴体滤波器组
+    rng: u32,
+    slide_bp: DwgBiquad,
+    slide_env_lp: f32,
+    dc_hp: DwgBiquad,
+    body_bp: [DwgBiquad; BODY_MODES],
+    body_gain: [f32; BODY_MODES],
+    body_mix: f32,
+    // 柔和能量估计（用于滑音防突变与尾音自动停机）
+    out_rms_lp: f32,
+}
+
+impl Default for GuqinDwgVoice {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GuqinDwgVoice {
+    /// 构造空闲古琴数字波导声部。
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            sr: 48_000.0,
+            active: false,
+            gate: false,
+            buf: [0.0; DWG_BUF_LEN],
+            write_pos: 0,
+            lp_state: 0.0,
+            ap_x1: 0.0,
+            ap_y1: 0.0,
+            ap_coeff: -0.05,
+            damp_p: 0.30,
+            loop_gain: 0.999,
+            current_midi: 38.0,
+            target_midi: 38.0,
+            last_midi: 38.0,
+            porta_coeff: 0.001,
+            vib_phase: 0.0,
+            vib_rate_hz: 3.8,
+            vib_depth_semi: 0.08,
+            vib_delay_samples: 18_000,
+            elapsed_samples: 0,
+            scoop_env: 0.0,
+            scoop_decay: 0.998,
+            vel: 0.8,
+            t60_sec: 7.0,
+            exc_buf: [0.0; EXC_MAX_LEN],
+            exc_len: 0,
+            exc_pos: 0,
+            rel_env: 1.0,
+            rel_coeff: 0.9995,
+            rng: 0x5A17_9C3B,
+            slide_bp: DwgBiquad::identity(),
+            slide_env_lp: 0.0,
+            dc_hp: DwgBiquad::identity(),
+            body_bp: [DwgBiquad::identity(); BODY_MODES],
+            body_gain: [0.0; BODY_MODES],
+            body_mix: 0.42,
+            out_rms_lp: 0.0,
+        }
+    }
+
+    #[inline]
+    fn next_noise(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng = x;
+        ((x >> 8) as f32) * (1.0 / 8_388_608.0) - 1.0
+    }
+
+    fn configure_body(&mut self, sr: f32) {
+        // 68 Hz 高通去直流并收紧多余次低频，保留古琴 D2 松沉底色而不发闷
+        self.dc_hp.set_highpass(sr, 68.0, 0.65);
+        self.slide_bp.set_bandpass(sr, 2600.0, 0.90);
+        // 对齐实测古琴频谱的槽腹共振峰：保留松沉基频，托起 420-680 Hz 通透歌唱核心与空灵高次泛音
+        let specs: [(f32, f32, f32); BODY_MODES] = [
+            (78.0, 3.4, 0.68),
+            (185.0, 4.2, 0.16),
+            (370.0, 3.3, 1.12),
+            (525.0, 3.0, 2.25),
+            (920.0, 2.6, 1.38),
+        ];
+        for (i, &(hz, q, g)) in specs.iter().enumerate() {
+            self.body_bp[i].set_bandpass(sr, hz, q);
+            self.body_gain[i] = g;
+        }
+        self.body_mix = 0.82;
+    }
+
+    fn build_excitation(&mut self, f0: f32, vel: f32, pos: f32, bright: f32) {
+        let period = (self.sr / f0.max(40.0)).round() as usize;
+        let n = period.clamp(16, EXC_MAX_LEN);
+        self.exc_len = n;
+        self.exc_pos = 0;
+
+        let k = ((pos * n as f32).round() as usize).clamp(1, n - 1);
+        let mut mean = 0.0_f32;
+        for (i, slot) in self.exc_buf.iter_mut().enumerate().take(n) {
+            let tri = if i < k {
+                i as f32 / k as f32
+            } else {
+                1.0 - (i - k) as f32 / (n - k).max(1) as f32
+            };
+            *slot = tri;
+            mean += tri;
+        }
+        mean /= n as f32;
+
+        // 三角初始位移 + 轻柔丝弦触感噪声（决定起音软硬，无皮鼓低频锤击）
+        let noise_amt = 0.022 * (0.8 + 0.7 * vel);
+        for i in 0..n {
+            let nz = self.next_noise() * noise_amt;
+            self.exc_buf[i] = (self.exc_buf[i] - mean) + nz;
+        }
+
+        // 力度/亮度驱动的二阶低通频谱整形
+        let fc = (950.0 + 13_500.0 * bright * libm::powf(vel, 1.15)).clamp(650.0, self.sr * 0.42);
+        let mut lp = DwgBiquad::identity();
+        lp.set_lowpass(self.sr, fc, 0.72);
+        for slot in self.exc_buf.iter_mut().take(n) {
+            *slot = lp.process(*slot);
+        }
+
+        // 拨弦位置梳状滤波（模拟靠岳山/远岳山的自然谐波凹陷）
+        let d = k;
+        let mut max_abs = 1e-6_f32;
+        let mut temp = [0.0_f32; EXC_MAX_LEN];
+        for i in 0..n {
+            let mut v = self.exc_buf[i];
+            if i >= d {
+                v -= self.exc_buf[i - d] * 0.52;
+            }
+            temp[i] = v;
+            max_abs = max_abs.max(v.abs());
+        }
+        let inv = 0.58 * vel / max_abs;
+        for i in 0..n {
+            self.exc_buf[i] = temp[i] * inv;
+        }
+    }
+
+    /// 触发古琴音符；`legato = true` 时保留弦能量并平滑滑音（触发动态丝弦摩擦声）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn note_on_hz(
+        &mut self,
+        sample_rate: f32,
+        f0_hz: f32,
+        velocity_norm: f32,
+        legato: bool,
+        portamento_ms: f32,
+        vib_rate_hz: f32,
+        vib_depth_cents: f32,
+        vib_delay_ms: f32,
+    ) {
+        let sr = sample_rate.max(crate::MIN_SAMPLE_RATE);
+        let sr_changed = (self.sr - sr).abs() > 0.5;
+        self.sr = sr;
+        if sr_changed || self.body_gain[0] == 0.0 {
+            self.configure_body(sr);
+        }
+
+        let f0 = f0_hz.clamp(48.0, sr * 0.25);
+        let vel = velocity_norm.clamp(0.05, 1.0);
+        let midi = 69.0 + 12.0 * libm::log2f(f0 / 440.0);
+        self.vel = vel;
+        self.target_midi = midi;
+
+        let porta_s = (portamento_ms.max(8.0) * 0.001) * sr;
+        self.porta_coeff = 1.0 - libm::expf(-1.0 / porta_s);
+        self.vib_rate_hz = vib_rate_hz.clamp(1.0, 8.0);
+        self.vib_depth_semi = (vib_depth_cents / 100.0).clamp(0.0, 0.45);
+        self.vib_delay_samples = (vib_delay_ms.max(80.0) * 0.001 * sr) as u32;
+
+        // 参考 pluck.py 古琴参数：t60=7.0s 随音高自然缩短，阻尼 p=0.28（更通透不发闷）
+        let t60 = 6.8 * libm::powf(220.0 / f0.max(48.0), 0.34);
+        self.t60_sec = t60.clamp(1.6, 8.5);
+        self.damp_p = (0.18 + 0.06 * (1.0 - vel)).clamp(0.12, 0.30);
+        self.ap_coeff = -0.055;
+        self.loop_gain = libm::powf(10.0, -3.0 / (self.t60_sec * f0)).clamp(0.95, 0.9997);
+        self.rel_coeff = libm::expf(-6.9 / (0.34 * sr));
+
+        if !legato || !self.active {
+            self.buf.fill(0.0);
+            self.write_pos = 0;
+            self.lp_state = 0.0;
+            self.ap_x1 = 0.0;
+            self.ap_y1 = 0.0;
+            self.slide_env_lp = 0.0;
+            self.dc_hp.reset();
+            self.slide_bp.reset();
+            for b in &mut self.body_bp {
+                b.reset();
+            }
+            self.current_midi = midi;
+            self.last_midi = midi;
+            self.vib_phase = 0.0;
+            self.elapsed_samples = 0;
+            self.scoop_env = 1.0;
+            self.scoop_decay = libm::expf(-1.0 / (0.045 * sr));
+            self.rel_env = 1.0;
+            self.out_rms_lp = 0.1;
+            self.rng = (f0.to_bits() ^ ((vel * 1000.0) as u32) | 1).wrapping_mul(0x9E37_79B9) | 1;
+            // 拨弦位置约 0.13，亮度 0.48（通透明亮而保留丝弦温润）
+            self.build_excitation(f0, vel, 0.095, 0.66);
+        } else {
+            // 连奏滑音：保持波导延迟环能量，只更新目标音高与轻量拨动补偿
+            self.scoop_env = 0.0;
+            self.rel_env = 1.0;
+        }
+
+        self.gate = true;
+        self.active = true;
+    }
+
+    /// 触发平滑止音释放。
+    #[inline]
+    pub fn note_off(&mut self) {
+        self.gate = false;
+    }
+
+    /// 立即清空声部状态。
+    #[inline]
+    pub fn reset(&mut self) {
+        self.active = false;
+        self.gate = false;
+    }
+
+    /// 当前声部是否仍在发声。
+    #[inline]
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
+    /// 逐样本生成单声道物理建模输出（零分配）。
+    #[inline]
+    pub fn next_sample(&mut self) -> f32 {
+        if !self.active {
+            return 0.0;
+        }
+
+        // 1. 连续音高曲线：无品滑音 + 起音微滑 + 延迟渐入吟猱揉弦
+        self.current_midi += (self.target_midi - self.current_midi) * self.porta_coeff;
+        self.scoop_env *= self.scoop_decay;
+        self.elapsed_samples = self.elapsed_samples.saturating_add(1);
+        let vib_ramp = if self.elapsed_samples > self.vib_delay_samples {
+            ((self.elapsed_samples - self.vib_delay_samples) as f32 / (0.45 * self.sr)).min(1.0)
+        } else {
+            0.0
+        };
+        self.vib_phase += core::f32::consts::TAU * self.vib_rate_hz / self.sr;
+        if self.vib_phase > core::f32::consts::TAU {
+            self.vib_phase -= core::f32::consts::TAU;
+        }
+        let midi_now = self.current_midi - 0.06 * self.scoop_env
+            + self.vib_depth_semi * vib_ramp * libm::sinf(self.vib_phase);
+        let f_now = 440.0 * libm::powf(2.0, (midi_now - 69.0) / 12.0);
+        let slide_speed = (midi_now - self.last_midi).abs() * self.sr;
+        self.last_midi = midi_now;
+
+        // 2. 相位延迟补偿后的总分数延迟长度
+        let comp = onepole_phase_delay(self.damp_p, f_now, self.sr)
+            + allpass_phase_delay(self.ap_coeff, f_now, self.sr);
+        let delay = (self.sr / f_now.max(40.0) - comp).clamp(4.0, (DWG_BUF_LEN - 6) as f32);
+
+        // 3. 3 阶 Lagrange 分数延迟读取
+        let r = self.write_pos as f32 - delay;
+        let ri = libm::floorf(r) as isize;
+        let fr = r - ri as f32;
+        let x0 = self.buf[(ri - 1).rem_euclid(DWG_BUF_LEN as isize) as usize];
+        let x1 = self.buf[ri.rem_euclid(DWG_BUF_LEN as isize) as usize];
+        let x2 = self.buf[(ri + 1).rem_euclid(DWG_BUF_LEN as isize) as usize];
+        let x3 = self.buf[(ri + 2).rem_euclid(DWG_BUF_LEN as isize) as usize];
+        let c0 = -fr * (fr - 1.0) * (fr - 2.0) * (1.0 / 6.0);
+        let c1 = (fr + 1.0) * (fr - 1.0) * (fr - 2.0) * 0.5;
+        let c2 = -(fr + 1.0) * fr * (fr - 2.0) * 0.5;
+        let c3 = (fr + 1.0) * fr * (fr - 1.0) * (1.0 / 6.0);
+        let v = c0 * x0 + c1 * x1 + c2 * x2 + c3 * x3;
+
+        // 4. 损耗低通 + 一阶全通刚性色散
+        self.lp_state = (1.0 - self.damp_p) * v + self.damp_p * self.lp_state;
+        if self.lp_state.abs() < 1e-24 {
+            self.lp_state = 0.0;
+        }
+        let s_in = self.lp_state * self.loop_gain;
+        let ap_out = self.ap_coeff * s_in + self.ap_x1 - self.ap_coeff * self.ap_y1;
+        self.ap_x1 = s_in;
+        self.ap_y1 = if ap_out.abs() < 1e-24 { 0.0 } else { ap_out };
+
+        // 5. 注入频谱整形激励脉冲
+        let exc = if self.exc_pos < self.exc_len {
+            let e = self.exc_buf[self.exc_pos];
+            self.exc_pos += 1;
+            e
+        } else {
+            0.0
+        };
+        let mut string_out = exc + self.ap_y1;
+        // 安全防发散钳位
+        string_out = string_out.clamp(-2.5, 2.5);
+        self.buf[self.write_pos & DWG_BUF_MASK] = string_out;
+        self.write_pos = (self.write_pos + 1) & DWG_BUF_MASK;
+
+        // 6. 滑音/揉弦动态丝弦摩擦噪声（900-4500 Hz）
+        let target_slide = (slide_speed / 8.0).min(1.0);
+        self.slide_env_lp += (target_slide - self.slide_env_lp) * 0.008;
+        let friction = if self.slide_env_lp > 0.01 {
+            let nz = self.next_noise();
+            self.slide_bp.process(nz) * self.slide_env_lp * 0.032 * self.vel
+        } else {
+            0.0
+        };
+
+        // 7. 平行二阶带通琴体共振滤波器组 + 干净高通去直流/去闷
+        let dry = string_out + friction;
+        let mut body = 0.0_f32;
+        for i in 0..BODY_MODES {
+            body += self.body_bp[i].process(dry) * self.body_gain[i];
+        }
+        let mixed = dry * (1.0 - self.body_mix) + body * self.body_mix * 1.85;
+        let mut out = self.dc_hp.process(mixed) * 0.48;
+
+        if !self.gate {
+            self.rel_env *= self.rel_coeff;
+            out *= self.rel_env;
+        }
+        let rms_cur = out.abs();
+        self.out_rms_lp += (rms_cur - self.out_rms_lp) * 0.002;
+        if (!self.gate && self.rel_env < 1e-4)
+            || (self.exc_pos >= self.exc_len && self.out_rms_lp < 1e-5)
+        {
+            self.active = false;
+        }
+        out.clamp(-0.98, 0.98)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guqin_dwg_renders_clean_decay_and_slides() {
+        let mut v = GuqinDwgVoice::new();
+        v.note_on_hz(48_000.0, 146.83, 0.85, false, 80.0, 3.8, 8.0, 280.0);
+        let mut peak = 0.0_f32;
+        for i in 0..24_000 {
+            if i == 12_000 {
+                // Smooth fretless slide up a major second
+                v.note_on_hz(48_000.0, 164.81, 0.85, true, 90.0, 3.8, 8.0, 280.0);
+            }
+            let s = v.next_sample();
+            assert!(s.is_finite());
+            peak = peak.max(s.abs());
+        }
+        assert!(peak > 0.08, "guqin dwg peak too low: {peak}");
+        v.note_off();
+        for _ in 0..96_000 {
+            let _ = v.next_sample();
+            if !v.is_active() {
+                break;
+            }
+        }
+        assert!(!v.is_active());
+    }
+}

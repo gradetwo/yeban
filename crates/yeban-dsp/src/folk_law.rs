@@ -615,6 +615,9 @@ pub struct FolkVoice {
     // 实测模态 + 音高对齐残差混合声部（琵琶/古琴 YMR1）
     mr_voice: crate::modal_residual::ModalResidualVoice,
     mr_active: bool,
+    // 古琴数字波导物理建模声部（无品滑音 + 动态丝弦摩擦 + 通透琴体滤波）
+    gq_dwg: crate::guqin_dwg::GuqinDwgVoice,
+    gq_dwg_active: bool,
 }
 
 impl FolkVoice {
@@ -687,6 +690,8 @@ impl FolkVoice {
             symp_phase: 0.0,
             mr_voice: crate::modal_residual::ModalResidualVoice::new(),
             mr_active: false,
+            gq_dwg: crate::guqin_dwg::GuqinDwgVoice::new(),
+            gq_dwg_active: false,
         }
     }
 
@@ -758,7 +763,7 @@ impl FolkVoice {
         let is_guqin_ymr = law.kind == FolkKind::Plucked
             && law.release_ms >= 350.0
             && law.dimo_amount <= 0.16
-            && law.cavity_hp_hz <= 60.0;
+            && law.cavity_hp_hz <= 72.0;
         let is_pipa_ymr = law.kind == FolkKind::Plucked
             && law.release_ms >= 130.0
             && law.release_ms <= 165.0
@@ -766,6 +771,8 @@ impl FolkVoice {
             && law.body_f2_hz >= 1150.0
             && law.body_f2_hz <= 1400.0;
         if is_pipa_ymr {
+            self.gq_dwg_active = false;
+            self.gq_dwg.reset();
             self.mr_active = self.mr_voice.trigger(
                 crate::modal_residual::PIPA_YMR1,
                 self.sr,
@@ -780,22 +787,28 @@ impl FolkVoice {
                 return;
             }
         } else if is_guqin_ymr {
-            self.mr_active = self.mr_voice.trigger(
-                crate::modal_residual::GUQIN_YMR1,
+            self.mr_active = false;
+            self.mr_voice.reset();
+            self.gq_dwg.note_on_hz(
                 self.sr,
                 f0,
                 self.vel_norm,
-                0.22,
+                legato && self.gq_dwg_active,
+                law.portamento_ms,
+                law.vib_rate_hz,
+                law.vib_depth_cents,
+                law.vib_delay_ms,
             );
-            if self.mr_active {
-                self.active = true;
-                self.gate = true;
-                self.env = self.vel_norm;
-                return;
-            }
+            self.gq_dwg_active = true;
+            self.active = true;
+            self.gate = true;
+            self.env = self.vel_norm;
+            return;
         } else {
             self.mr_active = false;
             self.mr_voice.reset();
+            self.gq_dwg_active = false;
+            self.gq_dwg.reset();
         }
         self.target_f0 = f0;
         self.breath_low_bp
@@ -1128,6 +1141,9 @@ impl FolkVoice {
         if self.mr_active {
             self.mr_voice.note_off();
         }
+        if self.gq_dwg_active {
+            self.gq_dwg.note_off();
+        }
     }
 
     /// 当前声部是否仍在发声或余韵衰减中。
@@ -1153,12 +1169,22 @@ impl FolkVoice {
         if !self.active {
             return (0.0, 0.0);
         }
-        if self.mr_active {
-            let s = self.mr_voice.next_sample();
-            if !self.mr_voice.is_active() {
-                self.mr_active = false;
-                self.active = false;
-            }
+        if self.mr_active || self.gq_dwg_active {
+            let s = if self.gq_dwg_active {
+                let out = self.gq_dwg.next_sample();
+                if !self.gq_dwg.is_active() {
+                    self.gq_dwg_active = false;
+                    self.active = false;
+                }
+                out
+            } else {
+                let out = self.mr_voice.next_sample();
+                if !self.mr_voice.is_active() {
+                    self.mr_active = false;
+                    self.active = false;
+                }
+                out
+            };
             // 轻柔木腔/厅堂早反射立体声展宽（保持 YMR1 起音颗粒与残差清晰度）
             let p = self.room_pos;
             let tap = |offset: usize, pos: usize| -> usize {
