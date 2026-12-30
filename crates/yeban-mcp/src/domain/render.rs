@@ -56,6 +56,69 @@ use super::store;
 /// 允许的输出容器/编码。
 pub const FORMATS: [&str; 6] = ["wav", "rf64", "bw64", "mp3", "ogg", "flac"];
 
+/// `render_master.outputs[]` 单次批量导出的最大项数：同步调用逐项排队渲染，
+/// 有界上限避免无界输入把一次 MCP 请求变成不可预算的长任务。
+pub const MAX_RENDER_OUTPUTS: usize = 64;
+
+/// 单个输出路径（`render_master.path` / `outputs[].path`）的最大 Unicode 码点数；
+/// 与顶层 `path` 参数 schema 的 `maxLength` 同值。
+pub const MAX_OUTPUT_PATH_CHARS: usize = 1024;
+
+/// 批量导出的一项：输出路径 + 可选的 `[startTick, endTick)` 区间。
+/// 字段名与顶层单输出参数一致，校验复用同一套 [`parse_tick_argument`] /
+/// [`validate_tick_range`] / [`validate_tail_vs_range`]。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenderOutputSpec {
+    /// 目标输出路径（必填、非空）。
+    pub path: PathBuf,
+    /// 区间起点 tick（`None` = 工程起点 0）。
+    pub start_tick: Option<u64>,
+    /// 区间终点 tick（右开；`None` = 本次全程渲染末端）。
+    pub end_tick: Option<u64>,
+}
+
+impl RenderOutputSpec {
+    /// 逐项回执里的请求回显。
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        serde_json::json!({
+            "path": self.path.display().to_string(),
+            "startTick": self.start_tick,
+            "endTick": self.end_tick,
+        })
+    }
+}
+
+/// 批量 `render_master` 的一项规划结果：成功已编码但尚未落盘，或预检/渲染失败。
+#[derive(Debug)]
+pub enum PreparedRenderOutput {
+    /// 已渲染并编码完成，等待 `apply` 原子落盘。
+    Ready {
+        /// 该项的请求（路径 + 区间）。
+        spec: RenderOutputSpec,
+        /// 已编码容器字节与实测数字。
+        artifact: Box<RenderArtifact>,
+        /// 规划/渲染阶段耗时（毫秒，apply 还会累加写盘耗时）。
+        duration_ms: f64,
+    },
+    /// 预检或渲染失败（逐项保留，不吞其他项结果）。
+    Failed {
+        /// 该项的请求（路径 + 区间）。
+        spec: RenderOutputSpec,
+        /// 失败原因（结构化的 Fault）。
+        fault: Fault,
+        /// 失败前耗时（毫秒）。
+        duration_ms: f64,
+    },
+}
+
+/// 毫秒耗时（微秒级小数，便于区分 27–42ms 量级的单次渲染）。
+#[must_use]
+pub fn elapsed_ms(started: std::time::Instant) -> f64 {
+    let ms = started.elapsed().as_secs_f64() * 1000.0;
+    (ms * 1000.0).round() / 1000.0
+}
+
 /// 交付容器的规范名字：WAV 家族三种来自 [`ContainerKind`]，两种有损编码各占一个
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContainerName {
@@ -527,6 +590,34 @@ impl RenderRequest {
             .unwrap_or(DEFAULT_STEM);
         Ok(store::parent_dir(project_path)
             .join(math::default_output_file_name(stem, self.format())))
+    }
+
+    /// 批量 `outputs[index]` 的逐项请求：复用同一份 RenderRequest 全局参数，
+    /// 只覆盖 `path` / `startTick` / `endTick`，并复用区间与 `tailSeconds` 互斥校验。
+    pub fn with_output(&self, output: &RenderOutputSpec, index: usize) -> Result<Self, Fault> {
+        if output.path.as_os_str().is_empty() {
+            return Err(Fault::invalid_param(
+                format!("`outputs[{index}].path` 不能是空字符串"),
+                serde_json::json!({
+                    "field": format!("outputs[{index}].path"),
+                    "index": index,
+                    "reason": "renderOutputsInvalidPath",
+                    "maxOutputs": MAX_RENDER_OUTPUTS,
+                }),
+            ));
+        }
+        validate_tick_range(output.start_tick, output.end_tick, Some(index))?;
+        validate_tail_vs_range(
+            self.tail_seconds_bits,
+            output.start_tick,
+            output.end_tick,
+            Some(index),
+        )?;
+        let mut request = self.clone();
+        request.path = Some(output.path.clone());
+        request.start_tick = output.start_tick;
+        request.end_tick = output.end_tick;
+        Ok(request)
     }
 }
 
@@ -2164,22 +2255,260 @@ fn master_solo_warning(project: &YebanProjectV1) -> Option<Value> {
     }))
 }
 
+/// 区间合法性的唯一实现（顶层单输出与 `outputs[]` 逐项共用）。
+fn validate_tick_range(
+    start_tick: Option<u64>,
+    end_tick: Option<u64>,
+    output_index: Option<usize>,
+) -> Result<(), Fault> {
+    if let (Some(start), Some(end)) = (start_tick, end_tick)
+        && start >= end
+    {
+        let mut data = serde_json::json!({
+            "startTick": start,
+            "endTick": end,
+        });
+        if let Some(index) = output_index {
+            data["index"] = Value::from(index);
+            data["reason"] = Value::from("renderOutputsInvalidRange");
+            data["maxOutputs"] = Value::from(MAX_RENDER_OUTPUTS);
+        }
+        return Err(Fault::invalid_param(
+            format!(
+                "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
+            ),
+            data,
+        ));
+    }
+    Ok(())
+}
+
+/// `tailSeconds` 非零只能用于全程渲染；顶层与 `outputs[]` 逐项共用。
+fn validate_tail_vs_range(
+    tail_seconds_bits: Option<u64>,
+    start_tick: Option<u64>,
+    end_tick: Option<u64>,
+    output_index: Option<usize>,
+) -> Result<(), Fault> {
+    let Some(bits) = tail_seconds_bits else {
+        return Ok(());
+    };
+    let tail = f64::from_bits(bits);
+    if tail <= 0.0 || (start_tick.is_none() && end_tick.is_none()) {
+        return Ok(());
+    }
+    let mut data = serde_json::json!({
+        "field": "tailSeconds",
+        "tailSeconds": tail,
+        "startTick": start_tick,
+        "endTick": end_tick,
+        "hint": "要保留尾巴请把 endTick 后移到目标终点后再单独导出；非零 tailSeconds 只能用于无 startTick/endTick 的全程渲染",
+    });
+    if let Some(index) = output_index {
+        data["index"] = Value::from(index);
+        data["reason"] = Value::from("renderOutputsRangeTailConflict");
+        data["maxOutputs"] = Value::from(MAX_RENDER_OUTPUTS);
+    }
+    Err(Fault::invalid_param(
+        format!(
+            "`tailSeconds` = {tail} 与 `startTick` / `endTick` 不能同时给: 部分渲染区间的终点已由 `endTick` 精确限定, 不能静默越过 endTick 追加尾巴"
+        ),
+        data,
+    ))
+}
+
+fn parse_tick_labeled(value: Option<&Value>, label: &str) -> Result<Option<u64>, Fault> {
+    match value {
+        None => Ok(None),
+        Some(Value::Number(number)) => number.as_u64().map(Some).ok_or_else(|| {
+            Fault::invalid_param_msg(format!(
+                "`{label}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"
+            ))
+        }),
+        Some(other) => Err(Fault::invalid_param_msg(format!(
+            "`{label}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"
+        ))),
+    }
+}
+
 /// # Errors
 fn parse_tick_argument(
     arguments: &Map<String, Value>,
     name: &'static str,
 ) -> Result<Option<u64>, Fault> {
-    match arguments.get(name) {
-        None => Ok(None),
-        Some(Value::Number(number)) => number.as_u64().map(Some).ok_or_else(|| {
-            Fault::invalid_param_msg(format!(
-                "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"
-            ))
-        }),
-        Some(other) => Err(Fault::invalid_param_msg(format!(
-            "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"
-        ))),
+    parse_tick_labeled(arguments.get(name), name)
+}
+
+fn parse_output_item_path(value: Option<&Value>, index: usize) -> Result<PathBuf, Fault> {
+    let field = format!("outputs[{index}].path");
+    let Some(value) = value else {
+        return Err(Fault::invalid_param(
+            format!("缺少 `{field}`：`outputs[{index}]` 必须给非空输出路径"),
+            serde_json::json!({
+                "field": field,
+                "index": index,
+                "reason": "renderOutputsMissingPath",
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+            }),
+        ));
+    };
+    let Value::String(text) = value else {
+        return Err(Fault::invalid_param(
+            format!("`{field}` 必须是非空字符串, 实际收到 {value}"),
+            serde_json::json!({
+                "field": field,
+                "index": index,
+                "reason": "renderOutputsInvalidPath",
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+            }),
+        ));
+    };
+    if text.trim().is_empty() {
+        return Err(Fault::invalid_param(
+            format!("`{field}` 必须是非空字符串, 实际收到 {value}"),
+            serde_json::json!({
+                "field": field,
+                "index": index,
+                "reason": "renderOutputsInvalidPath",
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+            }),
+        ));
     }
+    let chars = text.chars().count();
+    if chars > MAX_OUTPUT_PATH_CHARS {
+        return Err(Fault::invalid_param(
+            format!("`{field}` 过长：{chars} 个 Unicode 码点，超过上限 {MAX_OUTPUT_PATH_CHARS}"),
+            serde_json::json!({
+                "field": field,
+                "index": index,
+                "reason": "renderOutputsPathTooLong",
+                "pathChars": chars,
+                "maxPathChars": MAX_OUTPUT_PATH_CHARS,
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+            }),
+        ));
+    }
+    Ok(PathBuf::from(text))
+}
+
+/// 解析 `yeban_render_master.outputs[]`。缺席 ⇒ `None`（旧单输出路径逐位不变）；
+/// 出现即严格校验：非空数组、有界条数、每项仅 `path`/`startTick`/`endTick`、
+/// tick 与顶层同规则、禁止重复目标（含相对路径/符号链接指向同一目标）。
+pub fn parse_outputs(
+    arguments: &Map<String, Value>,
+) -> Result<Option<Vec<RenderOutputSpec>>, Fault> {
+    let Some(value) = arguments.get("outputs") else {
+        return Ok(None);
+    };
+    let Value::Array(items) = value else {
+        return Err(Fault::invalid_param(
+            format!("`outputs` 必须是对象数组, 实际收到 {value}"),
+            serde_json::json!({
+                "field": "outputs",
+                "reason": "renderOutputsMustBeArray",
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+                "hint": "每项形如 {\"path\": \"<输出文件>\", \"startTick\": <整数≥0, 可选>, \"endTick\": <整数≥0, 可选>}",
+            }),
+        ));
+    };
+    if items.is_empty() {
+        return Err(Fault::invalid_param(
+            "`outputs` 不能是空数组：至少给 1 项（上限 64 项）",
+            serde_json::json!({
+                "field": "outputs",
+                "reason": "renderOutputsEmpty",
+                "minOutputs": 1,
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+                "hint": "给至少 1 项 `{path, startTick?, endTick?}`；不批量导出时不要传 `outputs`",
+            }),
+        ));
+    }
+    if items.len() > MAX_RENDER_OUTPUTS {
+        return Err(Fault::invalid_param(
+            format!(
+                "`outputs` 数量 {} 超过上限 {MAX_RENDER_OUTPUTS}（同步逐项排队渲染必须有界，避免无界长任务）",
+                items.len()
+            ),
+            serde_json::json!({
+                "field": "outputs",
+                "reason": "renderOutputsLimitExceeded",
+                "requestedOutputs": items.len(),
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+                "hint": format!("拆成多次调用，每次最多 {MAX_RENDER_OUTPUTS} 项"),
+            }),
+        ));
+    }
+    let mut specs: Vec<RenderOutputSpec> = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        let Value::Object(map) = item else {
+            return Err(Fault::invalid_param(
+                format!("`outputs[{index}]` 必须是对象, 实际收到 {item}"),
+                serde_json::json!({
+                    "field": format!("outputs[{index}]"),
+                    "index": index,
+                    "reason": "renderOutputItemMustBeObject",
+                    "maxOutputs": MAX_RENDER_OUTPUTS,
+                }),
+            ));
+        };
+        if let Some(field) = map
+            .keys()
+            .find(|key| !matches!(key.as_str(), "path" | "startTick" | "endTick"))
+        {
+            let mut data = serde_json::json!({
+                "field": field,
+                "index": index,
+                "reason": "renderOutputsUnknownField",
+                "allowedFields": ["path", "startTick", "endTick"],
+                "maxOutputs": MAX_RENDER_OUTPUTS,
+            });
+            if field == "outputs" {
+                data["hint"] =
+                    Value::from("不支持嵌套 `outputs`；批量项只接受 path/startTick/endTick");
+            }
+            return Err(Fault::invalid_param(
+                format!(
+                    "`outputs[{index}]` 含未知字段 `{field}`；只允许 path / startTick / endTick"
+                ),
+                data,
+            ));
+        }
+        let path = parse_output_item_path(map.get("path"), index)?;
+        let start_tick =
+            parse_tick_labeled(map.get("startTick"), &format!("outputs[{index}].startTick"))?;
+        let end_tick =
+            parse_tick_labeled(map.get("endTick"), &format!("outputs[{index}].endTick"))?;
+        validate_tick_range(start_tick, end_tick, Some(index))?;
+        specs.push(RenderOutputSpec {
+            path,
+            start_tick,
+            end_tick,
+        });
+    }
+    for duplicate_index in 1..specs.len() {
+        for first_index in 0..duplicate_index {
+            let duplicate = &specs[duplicate_index].path;
+            let first = &specs[first_index].path;
+            if duplicate == first || store::paths_refer_to_same_target(duplicate, first) {
+                return Err(Fault::invalid_param(
+                    format!(
+                        "`outputs[{duplicate_index}].path` 与 `outputs[{first_index}].path` 指向同一目标 {}，拒绝重复 path（会互相覆盖）",
+                        duplicate.display()
+                    ),
+                    serde_json::json!({
+                        "field": "outputs",
+                        "reason": "renderOutputsDuplicatePath",
+                        "firstIndex": first_index,
+                        "duplicateIndex": duplicate_index,
+                        "duplicatePath": duplicate.display().to_string(),
+                        "maxOutputs": MAX_RENDER_OUTPUTS,
+                        "hint": "每个 output 给互不相同的目标文件路径",
+                    }),
+                ));
+            }
+        }
+    }
+    Ok(Some(specs))
 }
 
 /// 校验渲染参数。
@@ -2538,13 +2867,7 @@ pub fn validate_with_sample_rate(
     }
     let start_tick = parse_tick_argument(arguments, "startTick")?;
     let end_tick = parse_tick_argument(arguments, "endTick")?;
-    if let (Some(start), Some(end)) = (start_tick, end_tick)
-        && start >= end
-    {
-        return Err(fault_json!(invalid_param, format!(
-                "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
-            ), "startTick": start, "endTick": end));
-    }
+    validate_tick_range(start_tick, end_tick, None)?;
     let contributions = match arguments.get("contributions") {
         None => false,
         Some(Value::Bool(flag)) => *flag,
@@ -2734,19 +3057,7 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
-    if let Some(bits) = tail_seconds_bits
-        && f64::from_bits(bits) > 0.0
-        && (start_tick.is_some() || end_tick.is_some())
-    {
-        let tail = f64::from_bits(bits);
-        return Err(fault_json!(invalid_param,
-            format!("`tailSeconds` = {tail} 与 `startTick` / `endTick` 不能同时给: 部分渲染区间的终点已由 `endTick` 精确限定, 不能静默越过 endTick 追加尾巴"),
-            "field": "tailSeconds",
-            "tailSeconds": tail,
-            "startTick": start_tick,
-            "endTick": end_tick,
-            "hint": "要保留尾巴请把 endTick 后移到目标终点后再单独导出；非零 tailSeconds 只能用于无 startTick/endTick 的全程渲染",));
-    }
+    validate_tail_vs_range(tail_seconds_bits, start_tick, end_tick, None)?;
     let pre_roll_seconds_bits = match arguments.get("preRollSeconds") {
         None | Some(Value::Null) => None,
         Some(Value::Number(n)) => {
@@ -4128,6 +4439,37 @@ impl RenderArtifact {
         map.insert("rendered".to_owned(), Value::from(true));
         map.insert("request".to_owned(), self.request.to_value());
         Value::Object(map)
+    }
+
+    /// 批量 `outputs[]` 的逐项成功回执（只带关键字段 + 非阻断 warnings/renderRange，
+    /// 不带 sources/audio/automation 等逐轨全量，避免 N 项回包膨胀）。
+    #[must_use]
+    pub fn batch_entry(&self, spec: &RenderOutputSpec, index: usize, duration_ms: f64) -> Value {
+        let mut entry = serde_json::json!({
+            "index": index,
+            "path": spec.path.display().to_string(),
+            "startTick": spec.start_tick,
+            "endTick": spec.end_tick,
+            "success": true,
+            "rendered": true,
+            "fileWritten": true,
+            "format": self.request.format(),
+            "container": self.container_name(),
+            "sampleRate": self.sample_rate,
+            "channels": self.channels,
+            "bitDepth": self.bit_depth,
+            "frames": self.frames,
+            "durationSeconds": self.frames as f64 / f64::from(self.sample_rate),
+            "bytes": self.bytes.len(),
+            "durationMs": duration_ms,
+            "sha256": self.sha256.clone(),
+            "masterDigest": self.master_digest.clone(),
+            "warnings": Value::Array(self.warnings.clone()),
+        });
+        if let Some(range) = &self.render_range {
+            entry["renderRange"] = range.to_value();
+        }
+        entry
     }
 }
 

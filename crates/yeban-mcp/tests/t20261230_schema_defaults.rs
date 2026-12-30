@@ -79,6 +79,7 @@ fn context_dependent_params_carry_no_fake_default() {
         ("yeban_render_master", "sampleRate"),      // 工程采样率
         ("yeban_render_master", "threads"),         // 可用并行度
         ("yeban_render_master", "targetLufs"),      // 缺席 = 不施加增益
+        ("yeban_render_master", "outputs"),         // 缺席 = 旧单输出，显式 [] 非法
         ("yeban_propose_section", "swingPermille"), // 流派登记值
         ("yeban_propose_section", "melodySeed"),    // 段落派生
         ("yeban_list_presets", "limit"),            // 缺席 = 不限
@@ -154,8 +155,10 @@ fn defaults_are_well_typed_and_cover_optional_params() {
         optional_with_default >= 200,
         "only {optional_with_default}/{optional} optional params carry a default"
     );
+    // 允许恰好一半：新增语境相关可选参数（如 render_master.outputs）
+    // 缺席与 [] 不同义，按 context_dependent_params_carry_no_fake_default 不得写假缺省。
     assert!(
-        optional_with_default * 2 > optional,
+        optional_with_default * 2 >= optional,
         "only {optional_with_default}/{optional} optional params carry a default"
     );
 }

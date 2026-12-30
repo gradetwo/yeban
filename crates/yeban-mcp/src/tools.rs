@@ -848,6 +848,35 @@ pub fn beat_grouping_items() -> Value {
     serde_json::json!({ "type": "integer", "minimum": 1 })
 }
 
+/// `yeban_render_master.outputs[]` 的 item schema：字段名与顶层单输出参数
+/// `path` / `startTick` / `endTick` 对齐。
+#[must_use]
+pub fn render_output_items() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": false,
+        "properties": {
+            "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": crate::domain::render::MAX_OUTPUT_PATH_CHARS,
+            },
+            "startTick": { "type": "integer", "minimum": 0 },
+            "endTick": { "type": "integer", "minimum": 0 },
+        },
+    })
+}
+
+/// `yeban_render_master.outputs[]` 的数组级约束（上限与域层常量同源）。
+#[must_use]
+pub fn render_outputs_extra_schema() -> Value {
+    serde_json::json!({
+        "minItems": 1,
+        "maxItems": crate::domain::render::MAX_RENDER_OUTPUTS,
+    })
+}
+
 /// `yeban_ara_bind.loopIterations` 的 JSON Schema 范围（与宿主常量同源）。
 #[must_use]
 pub fn ara_loop_iterations_extra_schema() -> Value {
@@ -1094,6 +1123,13 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         false,
         "Optional hot-mix limiter matching GUI default policy (default false: explicit-only). When true and targetLufs is unset, peaks above -0.1 dBTP are transparently limited to -0.1 dBTP before encoding; receipts report limiterPolicy.",
     ).with_default(ParamDefault::Bool(false)),
+    array_param_extra(
+        "outputs",
+        false,
+        "批量多集导出（仅同步 `yeban_render_master`；异步 start 给 outputs 响亮拒 `renderOutputsAsyncUnsupported`）。每项 `{path, startTick?, endTick?}` 字段名/校验与顶层单输出参数一致，按数组顺序逐项排队渲染并逐项返回 `{index, path, startTick, endTick, success, rendered, fileWritten, bytes, durationMs, sha256, ...}`；一项失败不吞其余项结果（失败项带 `reason`/`message`/`error`，其余项仍落盘并在 `data.outputs[]` 列出），任一失败整体返回 error（`data.ok=false`, `data.partial`, `data.batchSummary` 如实计数，⛔ 不假成功）。空数组 `renderOutputsEmpty`、超过上限 `renderOutputsLimitExceeded`（maxOutputs=64）、重复 path `renderOutputsDuplicatePath`、越界/反向区间 `renderOutputsInvalidRange`、与顶层 path/startTick/endTick 混给 `renderOutputsWithScalarSelector`、与 contributions 或非零 tailSeconds+区间混给均响亮拒绝；目标文件已存在且 overwrite=false 按单输出口径 `CONFLICT/exportTargetExists` 逐项拒绝覆盖并披露，⛔ 静默覆盖。不传 outputs 时旧单输出调用与响应逐位兼容。",
+        crate::tools::render_output_items,
+        crate::tools::render_outputs_extra_schema,
+    ),
     param(
         "overwrite",
         "boolean",
@@ -1740,7 +1776,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-008",
         name: "yeban_render_master",
         category: ToolCategory::Edit,
-        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbtp`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, ⛔ 不自动修且渲染前以 IO_ERROR/missingAudioAssetsBlocked 拒绝写出部分母带); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 被渲染跳过的侧链边由一条 `code:\"sidechainEdgeSkipped\"` 逐条点名 (`edges[]` 含 `edge`/`source`/`dest`/`reason`, ⛔ 只报告不改渲染); 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`data.automation.tracks` 缺省按 `automationDetail:\"summary\"` 仅保留未成功应用的 lanes 并折叠已应用逐轨详情（`detailHint` 写明如何以 `automationDetail:\"full\"` 取全量）。`sampleRate` 缺省 = 工程采样率",
+        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbtp`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, ⛔ 不自动修且渲染前以 IO_ERROR/missingAudioAssetsBlocked 拒绝写出部分母带); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 被渲染跳过的侧链边由一条 `code:\"sidechainEdgeSkipped\"` 逐条点名 (`edges[]` 含 `edge`/`source`/`dest`/`reason`, ⛔ 只报告不改渲染); 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`outputs:[{path,startTick?,endTick?}]` 批量多集导出（最多 64 项）：按序逐项排队渲染并逐项给 `{index,path,bytes,durationMs,success,reason?}` 结果，一项失败不吞其余项、整体如实失败；空/超限/重复 path/越界区间响亮拒绝；已存在目标默认拒绝覆盖并逐项披露。`data.automation.tracks` 缺省按 `automationDetail:\"summary\"` 仅保留未成功应用的 lanes 并折叠已应用逐轨详情（`detailHint` 写明如何以 `automationDetail:\"full\"` 取全量）。`sampleRate` 缺省 = 工程采样率",
 
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
@@ -3860,7 +3896,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-RENDER-MASTER-START",
         name: "yeban_render_master_start",
         category: ToolCategory::LongTask,
-        summary: "启动**异步**母带渲染并立即返回 `renderId`；入队即返（主线程只做 O(1) 登记＋资产快照 Arc 引用计数，不复制资产字节、不等待渲染/队列）。默认渲染并发=1（FIFO，串行等价）：单条渲染内部已用满可用并行度，多条并发互相争核只会让批量总墙钟劣于串行；响应带 `queue{limit,running,queued,position}`（默认 limit=1，position 0=下一个放行），排队时 `phase=queued`，排队中可用 `yeban_render_master_cancel` 取消且不落盘。参数与 `yeban_render_master` 完全一致；后台执行同一份 `render::build` ＋ 原子落盘，`done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。",
+        summary: "启动**异步**母带渲染并立即返回 `renderId`；入队即返（主线程只做 O(1) 登记＋资产快照 Arc 引用计数，不复制资产字节、不等待渲染/队列）。默认渲染并发=1（FIFO，串行等价）：单条渲染内部已用满可用并行度，多条并发互相争核只会让批量总墙钟劣于串行；响应带 `queue{limit,running,queued,position}`（默认 limit=1，position 0=下一个放行），排队时 `phase=queued`，排队中可用 `yeban_render_master_cancel` 取消且不落盘。参数与 `yeban_render_master` 一致，但**不支持 `outputs[]` 批量导出**：异步 start 传 outputs 响亮拒 `INVALID_PARAMETER_RANGE` / `renderOutputsAsyncUnsupported`（批量走同步 `yeban_render_master`，⛔ 不静默忽略）；后台执行同一份 `render::build` ＋ 原子落盘，`done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: RENDER_MASTER_PARAMS,

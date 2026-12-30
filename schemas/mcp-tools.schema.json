@@ -3689,6 +3689,34 @@
               "type": "boolean",
               "default": false,
               "description": "Optional hot-mix limiter matching GUI default policy (default false: explicit-only). When true and targetLufs is unset, peaks above -0.1 dBTP are transparently limited to -0.1 dBTP before encoding; receipts report limiterPolicy."
+            },
+            "outputs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "startTick": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "endTick": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "description": "批量多集导出（仅同步 `yeban_render_master`；异步 start 给 outputs 响亮拒 `INVALID_PARAMETER_RANGE` / `renderOutputsAsyncUnsupported`）。每项 `{path, startTick?, endTick?}` 字段名与顶层单输出一致、复用同一校验；按数组顺序逐项排队渲染，逐项回执含 `{index,path,startTick,endTick,success,rendered,fileWritten,bytes,durationMs,sha256,...}`，失败项含 `reason/message/error`。一项失败不吞其余项结果，任一项失败整体返回 error（`data.ok=false`、`data.partial`、`data.batchSummary` 如实计数）。上限 64 项：空数组 ⇒ `renderOutputsEmpty`，超限 ⇒ `renderOutputsLimitExceeded`，重复目标 ⇒ `renderOutputsDuplicatePath`，区间反向/越界语法 ⇒ `renderOutputsInvalidRange`，与顶层 path/startTick/endTick 或 contributions 混给 ⇒ `renderOutputsWithScalarSelector` / `renderOutputsContributionsUnsupported`；目标已存在且 `overwrite:false` 按单输出口径 `CONFLICT/exportTargetExists` 逐项拒绝覆盖并披露。不传 outputs 时旧单输出请求/响应逐位相同。"
             }
           },
           "required": [
@@ -7919,6 +7947,34 @@
             "threads": {
               "description": "⭐ 审评 2026-10-31（P1-1）: 显式渲染线程数（正整数）。缺省 = 多线程默认路径（可用并行度；Nightfall v1）。给了就透传给渲染器；输出与单线程逐字节相同（固定顺序汇聚，与线程数无关）。0 / 负数 / 非整数 ⇒ INVALID_PARAMETER_RANGE。`data.request.threads` 回显请求值（缺省为 null）",
               "type": "integer"
+            },
+            "outputs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "startTick": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "endTick": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "description": "批量多集导出（仅同步 `yeban_render_master`；异步 start 给 outputs 响亮拒 `INVALID_PARAMETER_RANGE` / `renderOutputsAsyncUnsupported`）。每项 `{path, startTick?, endTick?}` 字段名与顶层单输出一致、复用同一校验；按数组顺序逐项排队渲染，逐项回执含 `{index,path,startTick,endTick,success,rendered,fileWritten,bytes,durationMs,sha256,...}`，失败项含 `reason/message/error`。一项失败不吞其余项结果，任一项失败整体返回 error（`data.ok=false`、`data.partial`、`data.batchSummary` 如实计数）。上限 64 项：空数组 ⇒ `renderOutputsEmpty`，超限 ⇒ `renderOutputsLimitExceeded`，重复目标 ⇒ `renderOutputsDuplicatePath`，区间反向/越界语法 ⇒ `renderOutputsInvalidRange`，与顶层 path/startTick/endTick 或 contributions 混给 ⇒ `renderOutputsWithScalarSelector` / `renderOutputsContributionsUnsupported`；目标已存在且 `overwrite:false` 按单输出口径 `CONFLICT/exportTargetExists` 逐项拒绝覆盖并披露。不传 outputs 时旧单输出请求/响应逐位相同。"
             }
           },
           "required": [
