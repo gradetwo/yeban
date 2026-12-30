@@ -1553,6 +1553,13 @@ impl ElementRegistry {
                 false,
             );
             registry.add(
+                &format!("track-{track_index}-frozen-badge"),
+                ElementKind::Text,
+                "arrangement.slint",
+                &format!("轨道 {} 已冻结", track.name),
+                false,
+            );
+            registry.add(
                 &format!("track-{track_index}-mute-button"),
                 ElementKind::Button,
                 "arrangement.slint",
@@ -3819,7 +3826,7 @@ mod t2019390_tests {
     ///   arrangement.slint 左/右轨头互斥 (同上)。
     /// - startup-row{} 族 / template-row-{}: 同一 rows 列表的互斥
     ///   分类视图与行形态 (category / 搜索态互斥), 永不同屏。
-    const TEMPLATE_DUPLICATE_EXEMPT: [&str; 27] = [
+    const TEMPLATE_DUPLICATE_EXEMPT: [&str; 28] = [
         "{}",
         "device-{}-bypass-switch",
         "device-{}-card",
@@ -3843,6 +3850,7 @@ mod t2019390_tests {
         "track-{}-solo-button",
         "track-{}-arm-button",
         "track-{}-folder-toggle",
+        "track-{}-frozen-badge",
         "startup-row-{}",
         "startup-row-details-{}",
         "startup-row-details-panel-{}",

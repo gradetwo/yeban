@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `7587dad74587d47b`
+- `Cargo.lock` SHA-256（前 16 位）: `0f55b7f459eeb528`
 - 外部依赖包数: **747**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -777,11 +777,11 @@
 | `yeslogic-fontconfig-sys` | `6.0.1` | `MIT` | 传递 | — |
 | `yoke` | `0.8.3` | `Unicode-3.0` | 传递 | — |
 | `yoke-derive` | `0.8.4` | `Unicode-3.0` | 传递 | — |
-| `zbus` | `5.19.0` | `MIT` | 传递 | — |
+| `zbus` | `5.19.2` | `MIT` | 传递 | — |
 | `zbus-lockstep` | `0.5.2` | `MIT` | 传递 | — |
 | `zbus-lockstep-macros` | `0.5.2` | `MIT` | 传递 | — |
 | `zbus-secret-service-keyring-store` | `1.0.1` | `MIT OR Apache-2.0` | 直接 | `yeban-model` |
-| `zbus_macros` | `5.19.0` | `MIT` | 传递 | — |
+| `zbus_macros` | `5.19.2` | `MIT` | 传递 | — |
 | `zbus_names` | `4.3.4` | `MIT` | 传递 | — |
 | `zbus_xml` | `5.2.1` | `MIT` | 传递 | — |
 | `zcheapstr` | `1.1.0` | `MIT` | 传递 | — |
@@ -801,9 +801,9 @@
 | `zopfli` | `0.8.4` | `Apache-2.0` | 传递 | — |
 | `zune-core` | `0.5.3` | `MIT OR Apache-2.0 OR Zlib` | 传递 | — |
 | `zune-jpeg` | `0.5.15` | `MIT OR Apache-2.0 OR Zlib` | 传递 | — |
-| `zvariant` | `5.15.0` | `MIT` | 传递 | — |
+| `zvariant` | `5.15.2` | `MIT` | 传递 | — |
 | `zvariant_derive` | `5.15.0` | `MIT` | 传递 | — |
-| `zvariant_utils` | `4.2.0` | `MIT` | 传递 | — |
+| `zvariant_utils` | `4.2.1` | `MIT` | 传递 | — |
 
 ## 源码级移植（不由 cargo 依赖图覆盖）
 

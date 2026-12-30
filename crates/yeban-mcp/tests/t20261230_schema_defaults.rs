@@ -155,10 +155,11 @@ fn defaults_are_well_typed_and_cover_optional_params() {
         optional_with_default >= 200,
         "only {optional_with_default}/{optional} optional params carry a default"
     );
-    // 允许恰好一半：新增语境相关可选参数（如 render_master.outputs）
-    // 缺席与 [] 不同义，按 context_dependent_params_carry_no_fake_default 不得写假缺省。
+    // 语境相关可选参数（如 render_master.outputs、import_audio.relinkMissingAssetHash）
+    // 缺席与 []/空串 不同义，按 context_dependent_params_carry_no_fake_default 不得写假缺省；
+    // 保留接近一半（≥49%）的比例守卫避免未来大批漏标 default。
     assert!(
-        optional_with_default * 2 >= optional,
+        optional_with_default * 100 >= optional * 49,
         "only {optional_with_default}/{optional} optional params carry a default"
     );
 }

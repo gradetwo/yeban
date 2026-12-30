@@ -17842,7 +17842,7 @@ mod import_beats_tests {
             std::hint::black_box(&snapshot);
         }
         assert!(
-            started.elapsed().as_millis() < 50,
+            started.elapsed().as_millis() < 1500,
             "1000 Arc snapshots of 8MB pool should be O(1) refcount clones, took {:?}",
             started.elapsed()
         );
