@@ -6687,6 +6687,12 @@ fn schedule_export_preflight(
     if wav_options.frames == 0 || wav_options.channels > 2 {
         return;
     }
+    // T-FIX-2020537：超帧上限不启动预检渲染，并响亮披露（与 MCP 同口径）。
+    if let Err(reason) = crate::export_wav::validate_export_frames(wav_options.frames) {
+        ui.set_export_wav_measurement("".into());
+        ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+        return;
+    }
     let assets_shared = port.assets_for_save_shared();
     let sfz = loaded_sfz
         .borrow()
@@ -7338,6 +7344,36 @@ pub fn wire_module_actions_with_shared(
             );
             wav_options.limiter = limiter_requested;
             wav_options.channels = channels.unwrap_or(2);
+            // T-FIX-2020537：导出帧数上限与 MCP 同口径，启动前响亮拒绝，
+            // 不得静默导出超 1 小时 @ 48 kHz 的无界大文件。
+            if let Err(message) = crate::export_wav::validate_export_frames(wav_options.frames) {
+                let receipt = module_receipt(
+                    "export-wav",
+                    &module_error_fields_with_next(
+                        "invalid-options",
+                        &message,
+                        "缩短导出时长，使总帧数不超过上限后重试。",
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                ui.set_export_wav_measurement(
+                    export_failure_measurement(
+                        &message,
+                        "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。",
+                    )
+                    .into(),
+                );
+                ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
+                ui.set_export_wav_result(
+                    format!(
+                        "导出失败：{message} · 下一步：缩短导出时长后重试。"
+                    )
+                    .into(),
+                );
+                ui.set_export_wav_has_output(false);
+                module_trace("export-wav", started, &receipt);
+                return;
+            }
             let format_text = ui.get_export_wav_format();
             let use_bw64 = match export_format_requires_bw64(
                 &format_text,
