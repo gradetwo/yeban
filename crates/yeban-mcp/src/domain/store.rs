@@ -76,10 +76,21 @@ pub(crate) fn missing_audio_assets(
     project: &YebanProjectV1,
     assets: &BTreeMap<AssetHash, Vec<u8>>,
 ) -> BTreeSet<AssetHash> {
+    missing_audio_assets_where(project, |asset| assets.contains_key(asset))
+}
+
+/// [`missing_audio_assets`] 的谓词版（同一判据、唯一定义）：CAS 在场性由调用方
+/// 的存储形态决定（会话池映射 / `AssetStore` 投影 / 规划中的登记），判据本身
+/// 不复制第二份。
+#[must_use]
+pub(crate) fn missing_audio_assets_where(
+    project: &YebanProjectV1,
+    bytes_present: impl Fn(&AssetHash) -> bool,
+) -> BTreeSet<AssetHash> {
     let mut missing = BTreeSet::new();
     for entry in project.clip_pool.values() {
         if let ClipContent::Audio { asset, .. } = &entry.content
-            && (!project.assets.contains_key(asset) || !assets.contains_key(asset))
+            && (!project.assets.contains_key(asset) || !bytes_present(asset))
         {
             missing.insert(asset.clone());
         }

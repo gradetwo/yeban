@@ -1884,7 +1884,7 @@ impl Plan {
             Self::Open(..) | Self::Close { .. } | Self::Merge { .. } => true,
             Self::Undo { .. } | Self::Redo { .. } => true,
             Self::EditAutomation { edit } => !edit.writes.is_empty(),
-            Self::ImportAudio { import } => !import.ops.is_empty(),
+            Self::ImportAudio { import } => import.state_changed(),
             Self::SvsAudio { import, .. } => {
                 import.as_ref().is_some_and(|import| !import.ops.is_empty())
             }
@@ -1958,7 +1958,7 @@ impl Plan {
             | Self::OtcpDeliver { .. } => true,
             Self::PhaseAlignAuto { draft, .. } => draft.is_some(),
             Self::EditAutomation { edit } => !edit.writes.is_empty(),
-            Self::ImportAudio { import } => !import.ops.is_empty(),
+            Self::ImportAudio { import } => import.state_changed(),
             Self::SvsAudio { import, .. } => {
                 import.as_ref().is_some_and(|import| !import.ops.is_empty())
             }
@@ -2681,7 +2681,7 @@ impl Plan {
                 if let Value::Object(fields) = data {
                     preview.extend(fields);
                 }
-                preview.insert("wouldApply".to_owned(), Value::from(!import.ops.is_empty()));
+                preview.insert("wouldApply".to_owned(), Value::from(import.state_changed()));
             }
             Self::MidiInputProbe { report } => {
                 if let Value::Object(fields) = report.data() {

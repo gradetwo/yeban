@@ -505,6 +505,14 @@ impl ToolSpec {
                     if spec.name == "trackId" && placement_carries_its_own_track(arguments) {
                         continue;
                     }
+                    // 重链形态只认缺失 hash + path：既有 clip 名与索引许可
+                    // 原样保留，name/license 条件免填（给了仍校验）。
+                    if self.name == "yeban_import_audio"
+                        && matches!(spec.name, "name" | "license")
+                        && arguments.contains_key("relinkMissingAssetHash")
+                    {
+                        continue;
+                    }
                     return Err(ToolCallError::MissingParam {
                         name: spec.name.to_owned(),
                     });
@@ -2012,7 +2020,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-IMPORT-AUDIO",
         name: "yeban_import_audio",
         category: ToolCategory::Edit,
-        summary: "把会话资产池里的哈希或磁盘音频文件登记成 clip_pool 音频条目, 并在**同一个 Op::Batch** 里用 Op::SetAsset 声明工程 assets 索引 (许可/原路径/字节数, 由 yeban-decode 的 asset_index 产出); 给了 trackId 就在同一次调用里摆放 (Op::AddClipPlacement)",
+        summary: "把会话资产池里的哈希或磁盘音频文件登记成 clip_pool 音频条目, 并在**同一个 Op::Batch** 里用 Op::SetAsset 声明工程 assets 索引 (许可/原路径/字节数, 由 yeban-decode 的 asset_index 产出); 给了 trackId 就在同一次调用里摆放 (Op::AddClipPlacement)。缺失资产原位重链: 给 relinkMissingAssetHash (缺失哈希) + path (原文件新位置), 服务端校验文件 SHA-256 相等后补池并更新索引 originalPath, 不新增 clip, name/license 可省略; 哈希不符响亮拒绝 (relinkHashMismatch, stateChanged:false)。普通池内导入的文件若与缺失资产同哈希, 自动走同一重链 (data.relink.mode=implicitSameHash) 而非新增重复 clip; 导入后仍有缺失时响应带 missingAssetsRemain 警告与 missingAudioAssets 清单",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -2048,6 +2056,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                  (licenseWhitelistUnavailable, ⛔ 绝不放行)",
                 Some(1),
                 None,
+            ),
+            param(
+                "relinkMissingAssetHash",
+                "string",
+                false,
+                "缺失资产重链: 工程缺失音频资产的 SHA-256 (取自打开/保存响应的 missingAudioAssets[].asset); 必须与 `path` 同给且文件字节哈希须与之相等, 相等则原位补池重链 (不新增 clip, missing 归零可保存), 不符响亮拒绝且不改状态。重链形态下 `name`/`license` 可省略 (保留既有 clip 名与索引许可), 且不得给 assetHash/trackId/clipId/gainDb/摆放参数",
             ),
             param("gainDb", "number", false, "片段增益 (dB); 默认 0.0").with_default(ParamDefault::Float(0.0)),
             param(

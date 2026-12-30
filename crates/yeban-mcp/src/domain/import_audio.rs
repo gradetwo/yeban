@@ -45,6 +45,32 @@ pub struct AudioImport {
     pub digest_before: String,
     /// 写入后的工程内容摘要（只读规划在克隆体上算出来的预测；幂等命中时为 `None`）。
     pub digest_after: Option<String>,
+    /// 本次是否会向会话 CAS 池**新登记**字节（池里已有同一哈希时为 `false`）。
+    /// 字节登记不进 Op 批次，但它是真实状态变更（缺失资产靠它归零），
+    /// `applied` / `unchanged` 必须把它算进去。
+    pub registers_new_bytes: bool,
+    /// 写入前工程的缺失音频资产（clip 引用但索引或 CAS 字节缺席）。
+    pub missing_before: Vec<AssetHash>,
+    /// 写入后（按规划模拟）仍缺失的音频资产。
+    pub missing_after: Vec<AssetHash>,
+    /// 本次是缺失资产原位重链时为 `Some`（显式 `relinkMissingAssetHash`
+    /// 或同哈希池内导入的隐式重链）；普通新素材导入为 `None`。
+    pub relink: Option<RelinkInfo>,
+}
+
+/// 一次缺失资产原位重链的披露（响应 `data.relink`）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct RelinkInfo {
+    /// `true` = 调用方显式给 `relinkMissingAssetHash`；`false` = 普通
+    /// 池内导入的文件与缺失资产同哈希，自动走重链而非新增重复 clip。
+    pub explicit: bool,
+    /// 被重链的缺失资产哈希（= 文件字节的实测 SHA-256，已校验相等）。
+    pub missing_hash: AssetHash,
+    /// 引用该资产的既有 clip（全部保留，不新增、不改名）。
+    pub clip_ids: Vec<EntityId>,
+    /// 调用方给了 `name` 但与既有 clip 名不同 ⇒ 未采用的名字（响亮披露，
+    /// ⛔ 不静默忽略）；相同或未给时为 `None`。
+    pub ignored_name: Option<String>,
 }
 
 /// 一份资产的**实测**解码事实（响应 `data.decoded`）。
@@ -151,17 +177,62 @@ impl AudioImport {
             .any(|op| matches!(op, Op::AddClipPlacement { .. }))
     }
 
-    /// 本次是否一位都不改（片段与摆放都已逐字段存在）。
+    /// 本次是否改变任何状态：领域 Op，或向 CAS 池新登记字节（重链缺失
+    /// 资产时可能只有后者——工程文档一位不变，但缺失归零、可保存）。
+    #[must_use]
+    pub fn state_changed(&self) -> bool {
+        !self.ops.is_empty() || self.registers_new_bytes
+    }
+
+    /// 本次是否一位都不改（片段与摆放都已逐字段存在且字节已在池里）。
     #[must_use]
     pub fn unchanged(&self) -> bool {
-        self.ops.is_empty()
+        !self.state_changed()
     }
 
     /// 响应的 `data`（`dryRun` 预览与真做**共用这一个函数**）。
     pub fn data(&self) -> Result<Value, Fault> {
         let (asset, gain_db) = self.asset_ref()?;
         let mut warnings = Vec::new();
-        if self.placement.is_none() {
+        if let Some(relink) = &self.relink {
+            warnings.push(serde_json::json!({
+                "code": "missingAssetRelinked",
+                "severity": "info",
+                "blocking": false,
+                "clipId": self.clip.id.to_canonical_string(),
+                "missingAssetHash": relink.missing_hash.as_str(),
+                "message": if relink.explicit {
+                    "missing audio asset relinked in place from the given file; existing clips kept, no duplicate clip created"
+                } else {
+                    "imported file has the same hash as a missing audio asset, so it relinked that asset in place instead of creating a duplicate clip; give an explicit clipId or trackId to force a new clip"
+                },
+            }));
+        } else if self
+            .missing_before
+            .iter()
+            .any(|hash| hash.as_str() == asset)
+        {
+            // 显式摆放/clipId 的同哈希导入：缺失被顺带补齐，但新增了 clip，
+            // 必须响亮说明而不是让调用方以为只是重链。
+            warnings.push(serde_json::json!({
+                "code": "missingAssetRelinked",
+                "severity": "warning",
+                "blocking": false,
+                "clipId": self.clip.id.to_canonical_string(),
+                "missingAssetHash": asset.clone(),
+                "message": "imported file has the same hash as a missing audio asset and resolved it, but a new clip was created because placement or clipId was explicit; omit trackId and clipId, or use relinkMissingAssetHash, for in-place relink without a duplicate clip",
+            }));
+        }
+        if !self.missing_after.is_empty() {
+            warnings.push(serde_json::json!({
+                "code": "missingAssetsRemain",
+                "severity": "warning",
+                "blocking": false,
+                "missingAssets": hash_texts(&self.missing_after),
+                "message": "project still has missing audio assets after this import; relink each with relinkMissingAssetHash plus path pointing at the original file",
+            }));
+        }
+        if self.placement.is_none() && self.relink.is_none() {
             warnings.push(serde_json::json!({
                 "code": "importPoolOnly",
                 "severity": "warning",
@@ -216,14 +287,38 @@ impl AudioImport {
             "decoded": self.facts.to_value(),
             "budget": budget_value(),
             "declaredInIndex": self.declared_in_index,
+            "relink": self.relink_value(),
+            "missingAudioAssets": self.missing_after.iter().map(|hash| serde_json::json!({
+                "asset": hash.as_str(),
+                "message": "音频片段引用了不在工程索引/容器资产池里的资产",
+            })).collect::<Vec<_>>(),
+            "missingAudioAssetCount": self.missing_after.len(),
             "projectDigestBefore": self.digest_before.clone(),
             "projectDigestAfter": self.digest_after.clone().map_or(Value::Null, Value::from),
             "notes": notes(
                 self.bytes.is_some(),
                 self.placement.as_ref().map(|_| self.placement_created()),
                 &self.facts,
+                self.relink.is_some(),
             ),
         }))
+    }
+
+    /// `data.relink`：非重链导入为 `null`。
+    fn relink_value(&self) -> Value {
+        let Some(relink) = &self.relink else {
+            return Value::Null;
+        };
+        serde_json::json!({
+            "mode": if relink.explicit { "explicit" } else { "implicitSameHash" },
+            "missingAssetHash": relink.missing_hash.as_str(),
+            "clipIds": relink.clip_ids.iter().map(EntityId::to_canonical_string).collect::<Vec<_>>(),
+            "createdClip": false,
+            "ignoredName": relink.ignored_name.clone().map_or(Value::Null, Value::from),
+            "missingBefore": hash_texts(&self.missing_before),
+            "missingAfter": hash_texts(&self.missing_after),
+            "missingCountAfter": self.missing_after.len(),
+        })
     }
 
     /// `data.placement`：没要求摆放时是 `null`（**不是**一个"全零摆放"）。
@@ -247,6 +342,11 @@ impl AudioImport {
     }
 }
 
+/// 哈希列表的文本形态（响应里缺失清单的统一形状）。
+fn hash_texts(hashes: &[AssetHash]) -> Vec<&str> {
+    hashes.iter().map(AssetHash::as_str).collect()
+}
+
 /// 生效的 `PcmBudget`（**唯一**来源：`yeban_decode::DecodeOptions::default()`）。
 #[must_use]
 pub fn budget_value() -> Value {
@@ -267,6 +367,7 @@ fn notes(
     registered_bytes: bool,
     placement_created: Option<bool>,
     facts: &DecodeFactsValue,
+    relink: bool,
 ) -> Vec<&'static str> {
     let mut notes = vec![
         "CAS 池的字节不是 Op 的载荷 (模型 Op 全集没有资产变体) ⇒ 撤销 clip_pool 条目不会回收池里的字节 (needs-2)",
@@ -283,6 +384,9 @@ fn notes(
              只有 clip_pool 条目的片段在母带里一帧都不会出现)",
         ),
         Some(false) => notes.push("摆放已逐字段存在 ⇒ 未重复提交 Op::AddClipPlacement (幂等命中)"),
+        None if relink => {
+            notes.push("本次是缺失资产原位重链 ⇒ 既有 clip 与摆放原样保留, 未新增 clip 或摆放")
+        }
         None => {
             notes.push("本次没有要求摆放 (未给 trackId) ⇒ 片段只在 clip_pool 里, 渲染不会遍历到它")
         }
@@ -304,6 +408,12 @@ pub fn plan(
     assets: &dyn AssetStore,
     arguments: &Map<String, Value>,
 ) -> Result<AudioImport, Fault> {
+    // 显式重链是独立形态（缺失 hash + 新文件路径，不建 clip/摆放），
+    // 在普通导入的 name/license/trackId 校验之前分流。
+    if arguments.contains_key("relinkMissingAssetHash") {
+        return plan_relink(project, assets, arguments);
+    }
+    let missing_before = missing_hashes(project, assets);
     // 目标轨校验前置到入口、读盘/解码之前：坏文件指向非内容轨时报
     // 目标原因而非解码错误（ISS-MY8NW9UV-FC7FBB）；dryRun 共用 plan()
     // 故同口径。拒绝时尚未读盘、未登记任何资产/片段（原子无副作用）。
@@ -317,10 +427,12 @@ pub fn plan(
     let source = extension_pure::select_import_source(asset_hash_arg, path_arg).map_err(
         |error| match error {
             extension_pure::SourceSelectionError::Neither => {
-                fault_json!(invalid_param, error.message(), "reason": "sourceMissing")
+                fault_json!(invalid_param, error.message(), "reason": "sourceMissing",
+                    "hint": "新素材给 `path` 或 `assetHash` 恰好一个; 修复缺失资产给 `relinkMissingAssetHash` (缺失哈希) + `path` (原文件新位置)")
             }
             extension_pure::SourceSelectionError::Both => {
-                fault_json!(invalid_param, error.message(), "reason": "sourceAmbiguous")
+                fault_json!(invalid_param, error.message(), "reason": "sourceAmbiguous",
+                    "hint": "`assetHash` 与 `path` 只能给一个; 若意图是把缺失资产重链到磁盘文件, 改用 `relinkMissingAssetHash` + `path` 并去掉 `assetHash`/`name`/`license`")
             }
         },
     )?;
@@ -361,7 +473,7 @@ pub fn plan(
                         hash.as_str()
                     ), "reason": "assetNotInPool",
                         "asset": hash.as_str(),
-                        "hint": "`assetHash` 只接受**已经在**会话 CAS 池里的资产",))
+                        "hint": "`assetHash` 只接受**已经在**会话 CAS 池里的资产; 若这是工程的缺失资产, 改用 `relinkMissingAssetHash` (该哈希) + `path` (原文件新位置) 原位重链",))
             );
             let facts = decode_and_measure(existing, &format!("资产 {}", hash.as_str()))?;
             let mut index = asset_index(existing, &format!("asset:{}", hash.as_str()), license);
@@ -373,22 +485,7 @@ pub fn plan(
         }
         ImportSource::DiskPath => {
             let text = path_arg.unwrap_or_default();
-            if std::path::Path::new(text)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"))
-            {
-                return Err(fault_json!(
-                    invalid_param,
-                    format!("`path` 指向夜半工程容器而非音频文件：{text}；拒绝从 .yeban 容器里静默抽取内嵌 WAV"),
-                    "reason": "projectContainerNotAudio",
-                    "field": "path",
-                    "path": text,
-                    "hint": "先用 yeban_open_project 打开工程，再从资产池用 assetHash 导入；或给真正的 WAV/FLAC/OGG/MP3 文件",
-                ));
-            }
-            let bytes =
-                super::store::read_bounded(std::path::Path::new(text), 512 * 1024 * 1024, text)?;
-            let facts = decode_and_measure(&bytes, &format!("文件 {text}"))?;
+            let (bytes, facts) = read_and_measure_disk(text)?;
             let mut index = asset_index(&bytes, text, license);
             index.frames = Some(facts.frames);
             index.sample_rate = Some(facts.sample_rate);
@@ -404,6 +501,38 @@ pub fn plan(
             )
         }
     };
+
+    require_supported_channels(&facts)?;
+
+    // 同哈希池内导入 = 隐式重链：文件正是缺失资产的原字节时，原位补池
+    // 而不是静默新增重复 clip（ISS-MY9ZR5WL-D8C825）。显式 trackId /
+    // clipId 表示调用方确实要新 clip/摆放，走普通导入并在响应里响亮
+    // 说明缺失被顺带补齐（见 data() 的 missingAssetRelinked 警告）。
+    if placement_track.is_none()
+        && !arguments.contains_key("clipId")
+        && missing_before.contains(&asset)
+    {
+        let ignored_name = referencing_clips(project, &asset)
+            .first()
+            .filter(|clip| clip.name != name)
+            .map(|_| name.to_owned());
+        return finish_relink(
+            project,
+            assets,
+            RelinkRequest {
+                explicit: false,
+                target: asset,
+                bytes,
+                facts,
+                source,
+                source_ref,
+                original_path: index.original_path.clone(),
+                license: Some(license),
+                ignored_name,
+                missing_before,
+            },
+        );
+    }
 
     let clip_id = match arguments.get("clipId") {
         Some(raw) => {
@@ -427,15 +556,6 @@ pub fn plan(
             send_db: -60.0,
         },
     };
-
-    if facts.channels > 2 {
-        return Err(fault_json!(invalid_param, format!(
-                "素材是 {} 声道，渲染层只支持 1–2 声道（导入即拒，工程未改动）",
-                facts.channels
-            ), "reason": "unsupportedChannelLayout",
-                "channels": facts.channels,
-                "supported": [1, 2],));
-    }
 
     let placement = plan_placement(project, arguments, clip_id, &facts, placement_track)?;
 
@@ -517,9 +637,17 @@ pub fn plan(
             .map_err(|error| error::from_model("placement target track", &error))?;
         Ok(track.clips.len())
     };
+    // 写入后缺失集：在模拟工程上按同一判据数，CAS 在场性含本次将登记的字节。
+    let missing_after_for = |simulated: &YebanProjectV1| -> Vec<AssetHash> {
+        super::store::missing_audio_assets_where(simulated, |hash| {
+            assets.asset(hash).is_some() || (hash == &asset && bytes.is_some())
+        })
+        .into_iter()
+        .collect()
+    };
     let mut digest_after = None;
-    let placement_count = if ops.is_empty() {
-        placement_count_for(project)?
+    let (placement_count, missing_after) = if ops.is_empty() {
+        (placement_count_for(project)?, missing_after_for(project))
     } else {
         let mut simulated = project.clone();
         for op in &ops {
@@ -531,9 +659,11 @@ pub fn plan(
             .map_err(|error| error::from_model("音频片段登记校验", &error))?;
         let count = placement_count_for(&simulated)?;
         digest_after = Some(digest_of(&simulated)?);
-        count
+        let missing_after = missing_after_for(&simulated);
+        (count, missing_after)
     };
 
+    let registers_new_bytes = bytes.is_some() && assets.asset(&asset).is_none();
     Ok(AudioImport {
         clip,
         ops,
@@ -551,6 +681,349 @@ pub fn plan(
         facts,
         digest_before: digest_of(project)?,
         digest_after,
+        registers_new_bytes,
+        missing_before: missing_before.into_iter().collect(),
+        missing_after,
+        relink: None,
+    })
+}
+
+/// 工程当前缺失的音频资产哈希集（与保存守卫同一判据，见
+/// `store::missing_audio_assets_where`）。
+fn missing_hashes(
+    project: &YebanProjectV1,
+    assets: &dyn AssetStore,
+) -> std::collections::BTreeSet<AssetHash> {
+    super::store::missing_audio_assets_where(project, |hash| assets.asset(hash).is_some())
+}
+
+/// 引用某资产哈希的全部既有 clip（`clip_pool` 键序，确定性）。
+fn referencing_clips<'a>(
+    project: &'a YebanProjectV1,
+    target: &AssetHash,
+) -> Vec<&'a ClipPoolEntry> {
+    project
+        .clip_pool
+        .values()
+        .filter(|clip| matches!(&clip.content, ClipContent::Audio { asset, .. } if asset == target))
+        .collect()
+}
+
+/// 读磁盘音频文件并实测解码（普通导入与重链共用：`.yeban` 容器拒绝、
+/// 有界读、解码预算都在这一处）。
+fn read_and_measure_disk(text: &str) -> Result<(Vec<u8>, DecodeFactsValue), Fault> {
+    if std::path::Path::new(text)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"))
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("`path` 指向夜半工程容器而非音频文件：{text}；拒绝从 .yeban 容器里静默抽取内嵌 WAV"),
+            "reason": "projectContainerNotAudio",
+            "field": "path",
+            "path": text,
+            "hint": "先用 yeban_open_project 打开工程，再从资产池用 assetHash 导入；或给真正的 WAV/FLAC/OGG/MP3 文件",
+        ));
+    }
+    let bytes = super::store::read_bounded(std::path::Path::new(text), 512 * 1024 * 1024, text)?;
+    let facts = decode_and_measure(&bytes, &format!("文件 {text}"))?;
+    Ok((bytes, facts))
+}
+
+/// 声道布局守卫（渲染层只支持 1–2 声道；导入与重链同口径）。
+fn require_supported_channels(facts: &DecodeFactsValue) -> Result<(), Fault> {
+    if facts.channels > 2 {
+        return Err(fault_json!(invalid_param, format!(
+                "素材是 {} 声道，渲染层只支持 1–2 声道（导入即拒，工程未改动）",
+                facts.channels
+            ), "reason": "unsupportedChannelLayout",
+                "channels": facts.channels,
+                "supported": [1, 2],
+                "stateChanged": false,));
+    }
+    Ok(())
+}
+
+/// 规划一次**显式**缺失资产重链：`relinkMissingAssetHash`（缺失哈希）+
+/// `path`（原文件的新位置）。校验文件字节的 SHA-256 与缺失哈希逐字相等
+/// 后原位补池：登记 CAS 字节、更新资产索引 `originalPath`，既有 clip 与
+/// 摆放原样保留，⛔ 不新增 clip。哈希不符响亮拒绝且零状态变更。
+/// `name` / `license` 可省略（既有 clip 名与索引许可原样保留）；给了则
+/// 校验后披露未采用的名字 / 拒绝与索引不一致的许可，⛔ 不静默忽略。
+fn plan_relink(
+    project: &YebanProjectV1,
+    assets: &dyn AssetStore,
+    arguments: &Map<String, Value>,
+) -> Result<AudioImport, Fault> {
+    for field in [
+        "assetHash",
+        "trackId",
+        "startTick",
+        "durationTicks",
+        "placementId",
+        "muted",
+        "clipId",
+        "gainDb",
+    ] {
+        if arguments.contains_key(field) {
+            return Err(fault_json!(invalid_param, format!(
+                    "重链形态不接受 `{field}` —— 重链只把缺失资产补回原位, 不建 clip/摆放; \
+                     只给 `relinkMissingAssetHash` + `path`"
+                ), "reason": "relinkParamNotApplicable",
+                    "field": field,
+                    "stateChanged": false,
+                    "hint": format!("去掉 `{field}`; 要新 clip/摆放请走普通导入 (不给 `relinkMissingAssetHash`)"),));
+        }
+    }
+    let target_text = arguments
+        .get("relinkMissingAssetHash")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            fault_json!(invalid_param, "`relinkMissingAssetHash` 必须是缺失资产的 SHA-256 字符串",
+                "reason": "relinkHashInvalid",
+                "field": "relinkMissingAssetHash",
+                "stateChanged": false,
+                "hint": "哈希取自打开/保存响应的 missingAudioAssets[].asset")
+        })?;
+    let target = AssetHash::parse(target_text).map_err(|error| {
+        fault_json!(invalid_param, format!("`relinkMissingAssetHash` 不是合法 SHA-256: {error}"),
+            "reason": "relinkHashInvalid",
+            "field": "relinkMissingAssetHash",
+            "stateChanged": false,
+            "hint": "哈希取自打开/保存响应的 missingAudioAssets[].asset")
+    })?;
+    let path = arguments
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            fault_json!(invalid_param, "重链必须给 `path` (缺失资产原文件的新位置)",
+            "reason": "relinkRequiresPath",
+            "field": "path",
+            "stateChanged": false,
+            "hint": "给原文件的磁盘路径; 服务端会校验其 SHA-256 与 relinkMissingAssetHash 相等")
+        })?;
+    let name = match arguments.get("name") {
+        None => None,
+        Some(raw) => Some(
+            raw.as_str()
+                .ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?,
+        ),
+    };
+    let license = match arguments.get("license") {
+        None => None,
+        Some(raw) => Some(raw.as_str().ok_or_else(|| {
+            fault_json!(invalid_param, "`license` 必须是字符串 (资产许可标识, MUST-GATE-014 要求逐条可查)", "field": "license",
+                    "reason": "licenseRequired",
+                    "stateChanged": false,
+                    "hint": "重链可省略 `license` (保留索引原许可); 给了就必须与索引一致",)
+        })?),
+    };
+    if let Some(license) = license {
+        require_allowed_licence(license)?;
+    }
+    let missing_before = missing_hashes(project, assets);
+    let clips = referencing_clips(project, &target);
+    if clips.is_empty() {
+        let missing: Vec<&str> = missing_before.iter().map(AssetHash::as_str).collect();
+        return Err(fault_json!(entity_not_found, format!(
+                "工程里没有 clip 引用资产 {} —— 无从重链 (工程未改动)",
+                target.as_str()
+            ), "reason": "relinkTargetNotReferenced",
+                "missingAssetHash": target.as_str(),
+                "missingAssets": missing,
+                "stateChanged": false,
+                "hint": "从 missingAssets 里选一个缺失哈希作 relinkMissingAssetHash; 普通新素材导入不要给该参数",));
+    }
+    let (bytes, facts) = read_and_measure_disk(path)?;
+    require_supported_channels(&facts)?;
+    let actual = AssetHash::of_bytes(&bytes);
+    if actual != target {
+        let hint = "path 指向的不是缺失资产的原文件; 找到与 missingAssetHash 同哈希的原文件再重链, \
+                    或去掉 relinkMissingAssetHash 把它当普通新素材导入";
+        return Err(fault_json!(conflict, format!(
+                "重链文件哈希不符: 期望缺失资产 {}, 文件 {path} 实测 {} —— 拒绝, 工程未改动、不新增素材",
+                target.as_str(),
+                actual.as_str()
+            ), "reason": "relinkHashMismatch",
+                "missingAssetHash": target.as_str(),
+                "actualHash": actual.as_str(),
+                "path": path,
+                "stateChanged": false,
+                "hint": hint,
+                "nextStep": { "action": hint },));
+    }
+    let ignored_name = name
+        .filter(|given| clips.first().is_some_and(|clip| clip.name != *given))
+        .map(str::to_owned);
+    finish_relink(
+        project,
+        assets,
+        RelinkRequest {
+            explicit: true,
+            target,
+            bytes: Some(bytes),
+            facts,
+            source: ImportSource::DiskPath,
+            source_ref: format!("disk:{path}"),
+            original_path: path.to_owned(),
+            license,
+            ignored_name,
+            missing_before,
+        },
+    )
+}
+
+/// 一次已校验重链的输入（显式与隐式共用收尾，逻辑只定义一次）。
+struct RelinkRequest<'a> {
+    explicit: bool,
+    target: AssetHash,
+    bytes: Option<Vec<u8>>,
+    facts: DecodeFactsValue,
+    source: ImportSource,
+    source_ref: String,
+    original_path: String,
+    license: Option<&'a str>,
+    ignored_name: Option<String>,
+    missing_before: std::collections::BTreeSet<AssetHash>,
+}
+
+/// 重链收尾：只动资产索引（`originalPath` 更新到新位置，许可留痕保留）
+/// 与 CAS 字节登记；clip/摆放零改动。索引缺席时才需要 `license` 建索引。
+fn finish_relink(
+    project: &YebanProjectV1,
+    assets: &dyn AssetStore,
+    request: RelinkRequest<'_>,
+) -> Result<AudioImport, Fault> {
+    let RelinkRequest {
+        explicit,
+        target,
+        bytes,
+        facts,
+        source,
+        source_ref,
+        original_path,
+        license,
+        ignored_name,
+        missing_before,
+    } = request;
+    let clips = referencing_clips(project, &target);
+    let clip = clips
+        .first()
+        .map(|clip| (*clip).clone())
+        .ok_or_else(|| Fault::conflict_msg("重链目标没有引用 clip (内部不变量被破坏)"))?;
+    let clip_ids: Vec<EntityId> = clips.iter().map(|clip| clip.id).collect();
+    let existing_index = project.assets.get(&target);
+    let new_index = match existing_index {
+        Some(existing) => {
+            if let Some(license) = license
+                && license != existing.license
+            {
+                return Err(fault_json!(conflict, format!(
+                        "重链给的许可 `{license}` 与资产 {} 索引许可 `{}` 不同 —— 拒绝顺手改许可留痕 (工程未改动)",
+                        target.as_str(),
+                        existing.license
+                    ), "reason": "relinkLicenseMismatch",
+                        "missingAssetHash": target.as_str(),
+                        "stateChanged": false,
+                        "hint": "去掉 `license` 重链即可保留索引原许可; 要改许可请显式改索引",));
+            }
+            if let Some(bytes) = &bytes
+                && existing.byte_len != u64::try_from(bytes.len()).unwrap_or(u64::MAX)
+            {
+                return Err(fault_json!(conflict, format!(
+                        "资产 {} 索引字节数 {} 与重链文件字节数 {} 不一致 (索引已损坏, 工程未改动)",
+                        target.as_str(),
+                        existing.byte_len,
+                        bytes.len()
+                    ), "reason": "relinkIndexInconsistent",
+                        "missingAssetHash": target.as_str(),
+                        "stateChanged": false,
+                        "hint": "哈希相同而字节数不同说明索引留痕损坏; 先核对工程文件来源",));
+            }
+            let mut index = existing.clone();
+            index.original_path = original_path;
+            index.frames = Some(facts.frames);
+            index.sample_rate = Some(facts.sample_rate);
+            index
+        }
+        None => {
+            let license = license.ok_or_else(|| {
+                fault_json!(invalid_param, "该缺失资产尚无索引项, 重链建索引需要 `license` (MUST-GATE-014 逐条可查)",
+                    "field": "license",
+                    "reason": "licenseRequired",
+                    "stateChanged": false,
+                    "hint": "给这条资产的许可标识 (例如 `CC0-1.0`); 索引已存在的重链可省略",)
+            })?;
+            let index_bytes = bytes
+                .as_deref()
+                .or_else(|| assets.asset(&target))
+                .ok_or_else(|| {
+                    Fault::conflict_msg("重链既无文件字节也无池内字节 (内部不变量被破坏)")
+                })?;
+            let mut index = asset_index(index_bytes, &original_path, license);
+            index.frames = Some(facts.frames);
+            index.sample_rate = Some(facts.sample_rate);
+            index
+        }
+    };
+    let ops = if existing_index == Some(&new_index) {
+        Vec::new()
+    } else {
+        vec![Op::SetAsset {
+            asset_hash: target.clone(),
+            old_asset: existing_index.cloned(),
+            new_asset: new_index,
+        }]
+    };
+    let digest_before = digest_of(project)?;
+    let (digest_after, missing_after) = if ops.is_empty() {
+        let missing_after = super::store::missing_audio_assets_where(project, |hash| {
+            assets.asset(hash).is_some() || (hash == &target && bytes.is_some())
+        })
+        .into_iter()
+        .collect();
+        (Some(digest_before.clone()), missing_after)
+    } else {
+        let mut simulated = project.clone();
+        for op in &ops {
+            op.apply(&mut simulated)
+                .map_err(|error| error::from_model("资产重链模拟", &error))?;
+        }
+        simulated
+            .validate()
+            .map_err(|error| error::from_model("资产重链校验", &error))?;
+        let missing_after = super::store::missing_audio_assets_where(&simulated, |hash| {
+            assets.asset(hash).is_some() || (hash == &target && bytes.is_some())
+        })
+        .into_iter()
+        .collect();
+        (Some(digest_of(&simulated)?), missing_after)
+    };
+    let registers_new_bytes = bytes.is_some() && assets.asset(&target).is_none();
+    Ok(AudioImport {
+        clip,
+        ops,
+        placement: None,
+        placement_track: None,
+        placement_duration_derived: false,
+        placement_count: 0,
+        source,
+        source_ref,
+        asset: target.clone(),
+        bytes,
+        declared_in_index: existing_index.is_some(),
+        facts,
+        digest_before,
+        digest_after,
+        registers_new_bytes,
+        missing_before: missing_before.into_iter().collect(),
+        missing_after,
+        relink: Some(RelinkInfo {
+            explicit,
+            missing_hash: target,
+            clip_ids,
+            ignored_name,
+        }),
     })
 }
 
@@ -948,7 +1421,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
     }
     let mut data = import.data()?;
     if let Value::Object(map) = &mut data {
-        map.insert("applied".to_owned(), Value::from(!import.ops.is_empty()));
+        map.insert("applied".to_owned(), Value::from(import.state_changed()));
         map.insert(
             "assetPoolSize".to_owned(),
             Value::from(domain.asset_count()),

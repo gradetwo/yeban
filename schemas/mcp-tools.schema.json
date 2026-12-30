@@ -43,6 +43,8 @@
         "masterBusSoloIgnored",
         "masterFaderAboveUnity",
         "missingAsset",
+        "missingAssetRelinked",
+        "missingAssetsRemain",
         "missingAudioAssets",
         "monoDownmix",
         "monoStereoMetricsPreDownmix",
@@ -2059,7 +2061,7 @@
         "yeban_import_audio": {
           "title": "yeban_import_audio",
           "type": "object",
-          "description": "把会话资产池里的哈希或磁盘音频文件登记成 clip_pool 音频条目 (走既有 yeban-decode + Op::AddClip; PcmBudget 全程生效)。assetHash 与 path 恰好给一个。给了 trackId 就在同一次提交里用 Op::AddClipPlacement 摆放片段 (渲染只遍历 track.clips, 只有 clip_pool 条目的片段在母带里一帧都不会出现); 不给 trackId 就只登记, 且此时其余四个摆放实参 (startTick / durationTicks / placementId / muted) 一律被拒绝。",
+          "description": "把会话资产池里的哈希或磁盘音频文件登记成 clip_pool 音频条目 (走既有 yeban-decode + Op::AddClip; PcmBudget 全程生效)。assetHash 与 path 恰好给一个。给了 trackId 就在同一次提交里用 Op::AddClipPlacement 摆放片段 (渲染只遍历 track.clips, 只有 clip_pool 条目的片段在母带里一帧都不会出现); 不给 trackId 就只登记, 且此时其余四个摆放实参 (startTick / durationTicks / placementId / muted) 一律被拒绝。缺失资产原位重链: 给 relinkMissingAssetHash + path (此时 name/license 条件免填, 不得给 assetHash/trackId/clipId/gainDb/摆放参数), 服务端校验文件 SHA-256 与缺失哈希相等后补池并更新索引 originalPath, 不新增 clip; 哈希不符以 relinkHashMismatch 响亮拒绝且 stateChanged:false。普通池内导入与缺失同哈希时自动隐式重链 (data.relink), 导入后仍缺失时带 missingAssetsRemain 警告。",
           "properties": {
             "name": {
               "type": "string",
@@ -2079,6 +2081,10 @@
               "maxLength": 1024,
               "type": "string",
               "description": "磁盘音频文件路径 (WAV/FLAC/OGG); 与 assetHash 恰好给一个"
+            },
+            "relinkMissingAssetHash": {
+              "type": "string",
+              "description": "缺失资产重链: 工程缺失音频资产的 SHA-256 (取自打开/保存响应的 missingAudioAssets[].asset); 必须与 path 同给, 文件字节哈希须与之相等, 相等则原位补池重链 (不新增 clip), 不符响亮拒绝 (relinkHashMismatch) 且不改状态。重链形态下 name/license 可省略。"
             },
             "gainDb": {
               "type": "number",
