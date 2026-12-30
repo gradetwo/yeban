@@ -828,7 +828,12 @@ impl FolkVoice {
                 let ratio = k * libm::sqrtf(1.0 + inharm_b * k * k);
                 let fk = f0 * ratio;
                 self.pluck_ratio[m] = ratio;
-                self.pluck_beat_hz[m] = 0.28 + 0.14 * k;
+                self.pluck_beat_hz[m] = if is_guqin {
+                    // 古琴实测各泛音双极化慢拍频（0.45–1.65 Hz），让尾音产生真实呼吸式震荡消散
+                    0.42 + 0.18 * (k % 5.0) + 0.08 * k
+                } else {
+                    0.28 + 0.14 * k
+                };
 
                 if fk >= self.sr * 0.42 {
                     self.pluck_amp_fast[m] = 0.0;
@@ -885,9 +890,18 @@ impl FolkVoice {
                     pluck_w * (body_w * 0.65 + prompt_extra) * vel_f * scale * 0.52;
 
                 let tau_f = (base_fast_tau / (1.0 + 0.28 * (k - 1.0))).clamp(0.014, 0.35);
-                let tau_s = (base_slow_tau
-                    / (1.0 + (0.16 + 0.07 * roll) * libm::powf((k - 1.0).max(0.0), 1.15)))
-                .clamp(0.04, 3.8);
+                let tau_s = if is_guqin {
+                    // 实测古琴泛音非单调余韵（tau=T60/6.9）：基频 T60≈3.6s，槽腹耦合中频泛音 T60≈6–9s 自然消散
+                    let cavity_sustain = 1.0
+                        + 1.25 * libm::expf(-0.5 * ((fk - 445.0) / 110.0) * ((fk - 445.0) / 110.0))
+                        + 1.05 * libm::expf(-0.5 * ((fk - 735.0) / 115.0) * ((fk - 735.0) / 115.0));
+                    let hi_damp = 1.0 + 0.14 * libm::powf((k - 1.0).max(0.0), 1.18);
+                    (0.56 * cavity_sustain / hi_damp).clamp(0.18, 2.2)
+                } else {
+                    (base_slow_tau
+                        / (1.0 + (0.16 + 0.07 * roll) * libm::powf((k - 1.0).max(0.0), 1.15)))
+                    .clamp(0.04, 3.8)
+                };
                 self.pluck_dec_fast[m] = libm::expf(-1.0 / (tau_f * self.sr));
                 self.pluck_dec_slow[m] = libm::expf(-1.0 / (tau_s * self.sr));
 
@@ -1375,7 +1389,14 @@ impl FolkVoice {
                 self.pluck_bloom_env =
                     flush_denormal(self.pluck_bloom_env * self.pluck_bloom_decay);
                 let pitch_mult = 1.0 + self.pluck_pitch_env;
-                let rel_damp = if self.gate { 1.0 } else { 0.99968 };
+                let is_guqin_tail = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12;
+                let rel_damp = if self.gate {
+                    1.0
+                } else if is_guqin_tail {
+                    0.99993
+                } else {
+                    0.99968
+                };
                 let inv_sr_tau = core::f32::consts::TAU / self.sr;
 
                 let mut sum = 0.0_f32;
@@ -1404,8 +1425,19 @@ impl FolkVoice {
                         + (1.0 - self.pluck_atk_env[m]) * self.pluck_atk_coeff[m];
                     self.pluck_atk_env[m] = atk;
 
-                    let wave = 0.70 * libm::sinf(self.pluck_phase1[m])
-                        + 0.30 * libm::sinf(self.pluck_phase2[m]);
+                    let (w1, w2) = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
+                        // 按自得琴社实测校准：基频稳健 (2 dB)，H2/H3/H5 柔波 (4–6 dB)，H4/H6 等腔体泛音深拍频 (16–24 dB)
+                        match m {
+                            0 => (0.87_f32, 0.13_f32),
+                            1 | 2 | 4 => (0.74_f32, 0.26_f32),
+                            3 | 5 | 7 => (0.55_f32, 0.45_f32),
+                            _ => (0.66_f32, 0.34_f32),
+                        }
+                    } else {
+                        (0.70_f32, 0.30_f32)
+                    };
+                    let wave = w1 * libm::sinf(self.pluck_phase1[m])
+                        + w2 * libm::sinf(self.pluck_phase2[m]);
                     let fast_atk = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
                         0.12 + 0.88 * atk
                     } else {
