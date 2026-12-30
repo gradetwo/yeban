@@ -1393,22 +1393,19 @@ fn output_result_file_matches(result: &Value) -> bool {
     hasher.finalize().as_str() == expected
 }
 
-/// 幂等重放的返回值：恢复契约 `ReplayedToolResponse` 信封，并保留 MCP 顶层 `content`/`structuredContent`。
+/// 幂等重放的返回值：契约 `ReplayedToolResponse` 信封（`replayed` +
+/// `response`）之上，顶层原样镜像首次结果的全部字段
+/// （`status`/`isError`/`data`/`content`/`structuredContent`）。
+/// T-FIX-2020698：旧实现只留 `content`/`structuredContent`，成功重放
+/// 顶层 `status`/`data` 全缺（`isError:false` 也被丢），丢首回执的
+/// 客户端拿到文本成功却无 `proposalId`/`nextStep`，无法 merge/reject/
+/// audition 自己的提案。重放必须与首次同形，只多两个标记字段。
 fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
     let replayed = cached.to_response(id);
     let mut map = Map::new();
-    if let Some(result) = cached.result.as_ref() {
-        if let Some(content) = result.get("content") {
-            map.insert("content".to_owned(), content.clone());
-        }
-        if let Some(sc) = result.get("structuredContent") {
-            map.insert("structuredContent".to_owned(), sc.clone());
-        }
-        if result.get("isError").and_then(Value::as_bool) == Some(true) {
-            map.insert("isError".to_owned(), Value::from(true));
-        }
-        if result.get("status").and_then(Value::as_str) == Some("error") {
-            map.insert("status".to_owned(), Value::from("error"));
+    if let Some(Value::Object(result)) = cached.result.as_ref() {
+        for (key, item) in result {
+            map.insert(key.clone(), item.clone());
         }
     }
     map.insert("replayed".to_owned(), Value::from(true));

@@ -371,6 +371,19 @@ pub fn check_replayed_response_instance(
     if let Some(result) = response.get("result") {
         let inner = format!("{file}#response.result");
         check_tool_response_instance(&inner, result)?;
+        // T-FIX-2020698: the envelope top level must mirror the first
+        // result's structured receipt, so a client that lost the first
+        // response can read status/data (proposalId, nextStep) directly
+        // instead of digging into `response.result`.
+        for key in ["status", "isError", "data"] {
+            if let Some(expected) = result.get(key)
+                && object.get(key) != Some(expected)
+            {
+                return Err(invalid(format!(
+                    "顶层 `{key}` 必须镜像 `response.result.{key}` (重放结构化回执)"
+                )));
+            }
+        }
     }
     if let Some(error) = response.get("error") {
         if !error.get("code").is_some_and(Value::is_i64) {
