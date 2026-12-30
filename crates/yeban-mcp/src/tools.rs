@@ -1440,7 +1440,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "progression",
                 "string",
                 false,
-                "自定义走向 (例 \"i-VI-III-VII\"), 只被 `materialSource:\"theory\"` 消费; 缺省 = 该流派登记的首选走向, 无登记时兜底 \"I-V-vi-IV\"。接受两种文本: 罗马数字级数 (在目标调式上展开) 与绝对和弦符号 (例 \"Dm7-G7-Cmaj7\", 符号自带根音/性质、不依赖调式); 整体先罗马、失败再试符号, 混合写法 (\"I-Dm7\") 两边都拒。都失败 ⇒ `INVALID_PARAMETER_RANGE` (带 `romanError`/`symbolError`); 声部连接无可行解 ⇒ 同码 (带 `theoryStep`)",
+                "自定义走向 (例 \"i-VI-III-VII\"), 只被 `materialSource:\"theory\"` 消费, 在缺省 project 模式显式给它 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`), ⛔ 静默忽略; 缺省 = 该流派登记的首选走向, 无登记时兜底 \"I-V-vi-IV\"。接受两种文本: 罗马数字级数 (在目标调式上展开) 与绝对和弦符号 (例 \"Dm7-G7-Cmaj7\", 符号自带根音/性质、不依赖调式); 整体先罗马、失败再试符号, 混合写法 (\"I-Dm7\") 两边都拒。都失败 ⇒ `INVALID_PARAMETER_RANGE` (带 `romanError`/`symbolError`); 声部连接无可行解 ⇒ 同码 (带 `theoryStep`)",
             ),
             param(
                 "includeDrums",
@@ -1518,7 +1518,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "harmonySeed",
                 "integer",
                 false,
-                "**和声编排种子** [审计 N3]: 单位 = `u64` 整数。缺省不给 = 走向取流派首选、音阶取 `primary_scale`。给了 = `scale` 缺席时音阶改由种子抽取、走向改由种子抽取 (与 `melodySeed` 同一支\"换个数再来一版\"语义, 消费点不同)。要求 `materialSource:\"theory\"` 同给, 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`); `progression` 与 `scale` 都显式给了时无槽位可消费, 同码。本键不兼作鼓种子 (theory 的鼓生成没有种子入参)",
+                "**和声编排种子** [审计 N3]: 单位 = `u64` 整数。缺省不给 = 走向取流派首选、音阶取 `primary_scale`。给了 = `scale` 缺席时音阶改由种子抽取、走向改由种子抽取 (与 `melodySeed` 同一支\"换个数再来一版\"语义, 消费点不同)。要求 `materialSource:\"theory\"` 同给, 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`); `progression` 显式给了时种子抽的走向无槽位可消费, 同码 (要固定走向就去掉种子, 要换一版就去掉走向)。本键不兼作鼓种子 (theory 的鼓生成没有种子入参)",
             ),
             param(
                 "harmonyMaxVoiceJump",

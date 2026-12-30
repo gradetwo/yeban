@@ -908,7 +908,7 @@ impl DrumDensity {
 pub struct PlanOptions<'a> {
     /// 材料来源：`None` / `Some("project")` = 工程材料池；`Some("theory")` = 乐理生成。
     pub material_source: Option<&'a str>,
-    /// 自定义罗马数字走向；**只**被 `'theory'` 消费（`'project'` 路径忽略它，D2）。
+    /// 自定义罗马数字走向；**只**被 `'theory'` 消费（`'project'` 路径显式给它 ⇒ 响亮拒）。
     pub progression: Option<&'a str>,
     /// 追加鼓组声部（`ADR-0017` D1）；只允许与 `material_source: Some("theory")` 同给。
     pub include_drums: Option<bool>,
@@ -2158,11 +2158,18 @@ pub fn plan_with_options(
             json!({ "hint": "请指定 materialSource: \"theory\"（种子换的是已登记的走向/音阶条目）" }),
         ));
     }
-    if options.harmony_seed.is_some() && options.progression.is_some() && scale.is_some() {
+    if options.progression.is_some() && material_source != MaterialSource::Theory {
         return Err(BuildFault::domain_with_data(
             BuildCode::InvalidParameterRange,
-            "`harmonySeed` 没有可消费的槽位 (progression 与 scale 都已显式指名)",
-            json!({ "hint": "去掉 harmonySeed, 或留一个槽位（progression / scale 二缺其一）让种子抽取" }),
+            "`progression` 仅在 materialSource: 'theory' 时支持",
+            json!({ "hint": "请指定 materialSource: \"theory\"（走向只被乐理生成消费），或去掉 progression（工程材料池装配不读走向）" }),
+        ));
+    }
+    if options.harmony_seed.is_some() && options.progression.is_some() {
+        return Err(BuildFault::domain_with_data(
+            BuildCode::InvalidParameterRange,
+            "`harmonySeed` 没有可消费的槽位 (progression 已显式指名，种子抽的走向无处落)",
+            json!({ "hint": "去掉 harmonySeed, 或去掉 progression 让种子抽取走向（scale 缺席时音阶也由种子抽取）" }),
         ));
     }
     if options.material_clip_ids.is_some() && material_source != MaterialSource::Project {
