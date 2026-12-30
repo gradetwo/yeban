@@ -10056,6 +10056,19 @@ pub(super) fn apply_action(
         }
         Action::SelectAllNotes => {
             let port = some_or_return!(undo, false);
+            // T-FIX-2020361：编曲面 Ctrl+A 全选当前工程全部片段；卷帘面（含
+            // 打开钢琴卷帘次坞且尚未选片段）保持选全部音符。
+            let clip_selection_active = ui.get_selected_clip_ulid() != "" || {
+                use slint::Model as _;
+                ui.get_selected_clip_ulids().row_count() > 0
+            };
+            let roll_context = ui.get_last_edit_surface().as_str() == "roll"
+                || (!clip_selection_active
+                    && ui.get_show_lower_dock()
+                    && ui.get_console_tab() == 0);
+            if ui.get_last_edit_surface().as_str() == "arrangement" && !roll_context {
+                return select_all_clips_in_arrangement(ui, Some(port));
+            }
             // T-FIX-2016005：全选只取**当前实际绘制**的音符（`note-ulids`），与
             // `apply_view` / 框选同一口径。旧路径用默认缩放的 `ViewState` + 窗口宽
             // 重算可见集，与卷帘实际绘制集（当前缩放、卷帘视口宽、网格盒过滤）

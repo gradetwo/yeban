@@ -8063,42 +8063,88 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
     }
 }
 
+/// 编曲区 Ctrl+A：全选当前工程全部片段（与 `ui.get_clip_ulids()` 同源，
+/// 与框选/加选共用 `apply_clip_selection_with_region` 唯一写者）。
+pub(super) fn select_all_clips_in_arrangement(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+) -> bool {
+    use slint::Model as _;
+    let all: Vec<String> = ui
+        .get_clip_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+    if all.is_empty() {
+        update_toast(ui, "[编曲] 没有可选中的片段");
+        return false;
+    }
+    let primary = all[0].clone();
+    ui.set_last_edit_surface("arrangement".into());
+    let apply = |project: Option<&yeban_model::YebanProjectV1>| {
+        apply_clip_selection_with_region(ui, &all, &primary, project);
+    };
+    if let Some(port) = port {
+        if port.with_project(|project| apply(Some(project))).is_none() {
+            apply(None);
+        }
+    } else {
+        apply(None);
+    }
+    true
+}
+
+/// 多选片段批量增益的唯一规划函数：按摆放解析 clip_pool 条目、去重同一条目，
+/// 一次返回全部 `SetClipGain`（单次 commit_ops = 单步撤销）。
+pub(super) fn clip_gain_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    new_gain_db: f32,
+) -> Result<(Vec<yeban_model::ops::Op>, Vec<EntityId>), String> {
+    if ulids.is_empty() {
+        return Err("没有选中片段".to_owned());
+    }
+    if !new_gain_db.is_finite() {
+        return Err("目标增益不是有限数值".to_owned());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut ops = Vec::new();
+    let mut changed = Vec::new();
+    for ulid in ulids {
+        let (track_id, placement_id, placement) = clip_placement_for(project, ulid)
+            .ok_or_else(|| format!("片段 `{ulid}` 已不在工程里"))?;
+        if !seen.insert(placement.clip_id) {
+            continue;
+        }
+        let entry = project
+            .clip_pool
+            .get(&placement.clip_id)
+            .ok_or_else(|| format!("片段 `{ulid}` 的内容已不在内容池里"))?;
+        let yeban_model::project::ClipContent::Audio { gain_db, .. } = &entry.content else {
+            return Err(format!(
+                "片段 `{ulid}`（轨 `{track_id}` / 摆放 `{placement_id}`）是 MIDI 片段，增益只对音频片段有效"
+            ));
+        };
+        if *gain_db != new_gain_db {
+            ops.push(yeban_model::ops::Op::SetClipGain {
+                clip_id: placement.clip_id,
+                old_gain_db: *gain_db,
+                new_gain_db,
+            });
+            changed.push(placement.clip_id);
+        }
+    }
+    Ok((ops, changed))
+}
+
 /// 片段右键「片段增益（dB）」的提交：文本必须解析成**有限** `f32`，否则响亮拒绝。
+/// 多选后右键作用全部选中片段，一次原子提交、一步撤销。
 pub(super) fn clip_menu_set_gain(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
     clip_ulid: &str,
     gain_text: &str,
 ) {
-    let Some(resolved) = port.with_project(|project| {
-        let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, clip_ulid)
-        else {
-            return Err("[编曲] 设置增益失败：目标片段已不在工程里");
-        };
-        let entry = some_or_return!(
-            project.clip_pool.get(&placement.clip_id),
-            Err("[编曲] 设置增益失败：片段内容已不在内容池里")
-        );
-        let yeban_model::project::ClipContent::Audio { gain_db, .. } = &entry.content else {
-            return Err("[编曲] 设置增益失败：该片段不是音频片段");
-        };
-        Ok((placement.clip_id, *gain_db))
-    }) else {
-        super::project_io::refuse_module_action(
-            ui,
-            "clip-gain",
-            "no-active-project",
-            "[编曲] 设置增益失败：没有打开的工程",
-        );
-        return;
-    };
-    let (clip_id, old_gain_db) = match resolved {
-        Ok(v) => v,
-        Err(msg) => {
-            super::project_io::refuse_module_action(ui, "clip-gain", "clip-target-unusable", msg);
-            return;
-        }
-    };
     let Some(new_gain_db) = parse_clip_gain_db(gain_text) else {
         super::project_io::refuse_module_action(
             ui,
@@ -8108,53 +8154,114 @@ pub(super) fn clip_menu_set_gain(
         );
         return;
     };
-    if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "设置增益") {
-        let headroom_warn = port
-            .with_project(|project| {
-                project.tracks.iter().find_map(|(tid, track)| {
-                    if *tid == project.master_bus_track_id
-                        || !track
-                            .clips
-                            .values()
-                            .any(|pl| !pl.muted && pl.clip_id == clip_id)
-                    {
-                        return None;
-                    }
-                    let auto_max = track
-                        .automation_lanes
-                        .get(&yeban_model::AutomationTarget::TrackVolume { track_id: *tid })
-                        .filter(|l| l.read_enabled)
-                        .and_then(|l| {
-                            l.points
-                                .values()
-                                .map(|p| p.value)
-                                .filter(|v| v.is_finite())
-                                .reduce(f32::max)
-                        });
-                    let total = track
-                        .volume_db
-                        .max(auto_max.unwrap_or(track.volume_db))
-                        .max(0.0)
-                        + new_gain_db.max(0.0);
-                    (total > 6.0).then_some(total)
-                })
-            })
-            .flatten();
-        if let Some(total) = headroom_warn {
-            update_toast(
+    let mut selected = selected_clip_ulids_or_primary(ui);
+    if !selected.iter().any(|id| id == clip_ulid) {
+        selected = vec![clip_ulid.to_owned()];
+    }
+    let planned =
+        port.with_project(|project| clip_gain_ops_for_many(project, &selected, new_gain_db));
+    let Some(planned) = planned else {
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "no-active-project",
+            "[编曲] 设置增益失败：没有打开的工程",
+        );
+        return;
+    };
+    let (ops, changed_clip_ids) = match planned {
+        Ok(v) => v,
+        Err(msg) => {
+            let message = format!("[编曲] 设置增益失败：{msg}");
+            super::project_io::refuse_module_action(
                 ui,
-                crate::trf!(
-                    "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）",
-                    format!("{new_gain_db:+.2}"),
-                    format!("{total:.1}")
-                ),
+                "clip-gain",
+                "clip-target-unusable",
+                &message,
             );
-        } else {
-            update_toast(
-                ui,
-                format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
-            );
+            return;
         }
+    };
+    if ops.is_empty() {
+        update_toast(ui, "[编曲] 片段增益未变");
+        return;
+    }
+    let count = selected.len();
+    let single_old_gain = (count == 1)
+        .then(|| {
+            ops.iter().find_map(|op| match op {
+                yeban_model::ops::Op::SetClipGain { old_gain_db, .. } => Some(*old_gain_db),
+                _ => None,
+            })
+        })
+        .flatten();
+    if port.commit_ops(now_ms(), "设置增益", ops).is_err() {
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "clip-gain-apply",
+            "[编曲] 设置增益失败：片段身份已变化或模型拒收（工程未变）",
+        );
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+    let changed: std::collections::HashSet<EntityId> = changed_clip_ids.into_iter().collect();
+    let headroom_warn = port
+        .with_project(|project| {
+            project.tracks.iter().find_map(|(tid, track)| {
+                if *tid == project.master_bus_track_id
+                    || !track
+                        .clips
+                        .values()
+                        .any(|pl| !pl.muted && changed.contains(&pl.clip_id))
+                {
+                    return None;
+                }
+                let auto_max = track
+                    .automation_lanes
+                    .get(&yeban_model::AutomationTarget::TrackVolume { track_id: *tid })
+                    .filter(|l| l.read_enabled)
+                    .and_then(|l| {
+                        l.points
+                            .values()
+                            .map(|p| p.value)
+                            .filter(|v| v.is_finite())
+                            .reduce(f32::max)
+                    });
+                let total = track
+                    .volume_db
+                    .max(auto_max.unwrap_or(track.volume_db))
+                    .max(0.0)
+                    + new_gain_db.max(0.0);
+                (total > 6.0).then_some(total)
+            })
+        })
+        .flatten();
+    if let Some(total) = headroom_warn {
+        update_toast(
+            ui,
+            crate::trf!(
+                "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）",
+                count,
+                format!("{new_gain_db:+.2}"),
+                format!("{total:.1}")
+            ),
+        );
+    } else if count > 1 {
+        update_toast(
+            ui,
+            format!(
+                "[编曲] 已将 {count} 个选中片段增益设为 {:+.2} dB",
+                new_gain_db
+            ),
+        );
+    } else if let Some(old_gain_db) = single_old_gain {
+        update_toast(
+            ui,
+            format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
+        );
+    } else {
+        update_toast(ui, format!("[编曲] 片段增益已设为 {:+.2} dB", new_gain_db));
     }
 }
 

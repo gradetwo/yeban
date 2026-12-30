@@ -433,15 +433,19 @@ export component ArrangementViewport inherits Rectangle {
     property <length> clip-context-menu-x: 0px;
     property <length> clip-context-menu-y: 0px;
     in-out property <bool> clip-context-open: false;
+    private property <bool> clip-modifier-click: false;
+    private property <bool> clip-modifier-double-click: false;
 
-    function open-clip-context-menu(clip-ulid: string, clip-label: string, clip-gain-db: float, local-x: length, local-y: length) {
+    function open-clip-context-menu(clip-ulid: string, clip-label: string, clip-gain-db: float, local-x: length, local-y: length, already-selected: bool) {
         // #6：打开片段编辑菜单前清掉残留拖拽态，避免取消/右击后悬停触发误拖拽。
         if root.clip-dragging || root.clip-drag-moved {
             root.clip-dragging = false;
             root.clip-drag-moved = false;
             root.clip-drag-cancel();
         }
-        if root.selected-clip-ulid != clip-ulid {
+        // T-FIX-2020361: 右击多选集合内的任一成员必须保留整个多选集合，
+        // 否则批量增益/淡入淡出会被右键前的单选回退吞掉。
+        if !already-selected {
             root.clip-select(clip-ulid);
         }
         root.clip-context-clip-ulid = clip-ulid;
@@ -2745,6 +2749,11 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.gesture-mode = 4;
                                                 self.gesture-pressed = true;
                                                 self.gesture-active = false;
+                                            } else if hit != "" && (event.modifiers.shift || event.modifiers.control || event.modifiers.meta) {
+                                                root.clip-select-toggle(hit);
+                                                self.gesture-mode = 0;
+                                                self.gesture-pressed = false;
+                                                self.gesture-active = false;
                                             } else if hit != "" && root.clip-drag-grab(hit, self.mouse-x + root.timeline-origin-x, row-y) {
                                                 self.drag-clip-ulid = hit;
                                                 self.gesture-mode = 2;
@@ -3096,6 +3105,7 @@ export component ArrangementViewport inherits Rectangle {
                                     
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                                                    root.clip-modifier-click = false;
                                                     root.clip-dragging = false;
                                                     root.clip-drag-moved = false;
                                                     root.open-clip-context-menu(
@@ -3104,18 +3114,33 @@ export component ArrangementViewport inherits Rectangle {
                                                         blk.gain_db,
                                                         root.timeline-origin-x + blk-vis-x + self.mouse-x,
                                                         arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
+                                                        root.block-is-selected(blk.clip_ulid, idx),
                                                     );
                                                 } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                     root.request-focus-shortcut-layer();
                                                     let covered_x = blk-vis-x + self.mouse-x;
                                                     let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
-                                                    if event.modifiers.alt
+                                                    if event.modifiers.shift || event.modifiers.control || event.modifiers.meta {
+                                                        // T-FIX-2020361: 修饰键单击在 down 走共享 toggle 回调，
+                                                        // 不进入 drag-grab 的单选重置与拖拽判定。
+                                                        root.clip-dragging = false;
+                                                        root.clip-drag-moved = false;
+                                                        root.clip-drag-cancel();
+                                                        self.covered-point-drag = false;
+                                                        root.clip-modifier-click = true;
+                                                        root.clip-modifier-double-click = true;
+                                                        root.clip-select-toggle(blk.clip_ulid);
+                                                    } else if event.modifiers.alt
                                                         && root.automation-visible
                                                         && root.automation-lane-drag-hit(covered_x, covered_y) {
+                                                        root.clip-modifier-click = false;
                                                         self.covered-point-drag = true;
                                                         self.covered-grab-x = covered_x;
                                                         self.covered-grab-y = covered_y;
                                                     } else {
+                                                        root.clip-modifier-click = false;
+                                                        root.clip-modifier-double-click = false;
+                                                        self.covered-point-drag = false;
                                                         root.hover-lane-x = blk-vis-x + self.mouse-x;
                                                         root.hover-lane-active = true;
                                                         root.clip-drag-origin-x = self.mouse-x;
@@ -3124,7 +3149,10 @@ export component ArrangementViewport inherits Rectangle {
                                                         root.clip-dragging = root.clip-drag-grab(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
                                                     }
                                                 } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
-                                                    if self.covered-point-drag {
+                                                    if root.clip-modifier-click {
+                                                        root.clip-modifier-click = false;
+                                                        root.ruler-seek(blk-vis-x + self.mouse-x);
+                                                    } else if self.covered-point-drag {
                                                         let covered_x = blk-vis-x + self.mouse-x;
                                                         let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
                                                         // 覆盖区仅 Alt+单击删除 / Alt+拖动调整既有点（T-FIX-2016160）；
@@ -3202,6 +3230,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 } else {
                                                     root.clip-dragging = false;
                                                     root.clip-drag-moved = false;
+                                                    root.clip-modifier-click = false;
                                                     self.covered-point-drag = false;
                                                     self.covered-grab-x = 0px;
                                                     self.covered-grab-y = 0px;
@@ -3209,7 +3238,11 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                     
-                                            double-clicked => { root.clip-double-click(blk.clip_ulid); }
+                                            double-clicked => {
+                                                if !root.clip-modifier-double-click {
+                                                    root.clip-double-click(blk.clip_ulid);
+                                                }
+                                            }
                                     
                                             scroll-event(event) => {
                                                 root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
