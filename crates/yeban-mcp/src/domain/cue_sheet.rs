@@ -137,6 +137,10 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
     sections.sort_by_key(|section| (section.start_tick, section.id));
     let section_names: Vec<&str> = sections.iter().map(|s| s.name.as_str()).collect();
 
+    // Cue start seconds integrate the tempo map (ISS-MY9ZEAM6-2E6B0C):
+    // a fixed-bpm conversion reports tick 3840 as 2.000s when a
+    // 120->60 BPM change at tick 1920 makes it 3.000s.
+    let tempo = project.tempo();
     let mut rows = Vec::new();
     for (track_index, track_id) in project.display_track_ids().into_iter().enumerate() {
         let Some(track) = project.tracks.get(&track_id) else {
@@ -164,8 +168,13 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
                 placement_id: placement.id,
                 clip_name,
                 start_tick: placement.start_tick,
-                start_seconds: placement.start_tick as f64 / yeban_model::PPQ as f64 * 60.0
-                    / project.bpm.max(f64::EPSILON),
+                start_seconds: tempo
+                    .micros_at_tick(placement.start_tick, yeban_model::PPQ)
+                    .map(|micros| micros as f64 / 1_000_000.0)
+                    .unwrap_or_else(|| {
+                        placement.start_tick as f64 / yeban_model::PPQ as f64 * 60.0
+                            / project.bpm.max(f64::EPSILON)
+                    }),
                 fade_in_ticks: placement.fade_in_ticks.unwrap_or(0),
                 fade_out_ticks: placement.fade_out_ticks.unwrap_or(0),
                 cue_number: cue.number,
@@ -234,6 +243,14 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         out.push_str("Yeban Cue Sheet\n");
         out.push_str(&format!("Title: {}\n", project.title));
         out.push_str(&format!("BPM: {:.3}\n", project.bpm));
+        if !project.tempo_map.is_empty() {
+            let points: Vec<String> = project
+                .tempo_map
+                .iter()
+                .map(|(tick, bpm)| format!("{tick}={bpm:.3}"))
+                .collect();
+            out.push_str(&format!("TempoMap: {}\n", points.join(", ")));
+        }
         out.push_str(&format!("Sections: {}\n", sections.len()));
         for section in &sections {
             out.push_str(&format!(
@@ -308,5 +325,40 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         sha256,
         land_path: None,
         warnings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cue_start_seconds_integrate_the_tempo_map() {
+        let mut project = yeban_model::samples::filled_project();
+        project.bpm = 120.0;
+        project.tempo_map.insert(1920, 60.0);
+        for track in project.tracks.values_mut() {
+            for placement in track.clips.values_mut() {
+                placement.start_tick = 3840;
+            }
+        }
+        // 0..1920 at 120 BPM = 1.000s; 1920..3840 at 60 BPM = 2.000s.
+        let text = plan(&project, CueSheetFormat::Text);
+        assert!(
+            text.content.contains("startTick=3840 start=3.000s"),
+            "cue seconds must integrate tempo_map: {}",
+            text.content
+        );
+        assert!(
+            text.content.contains("TempoMap: 1920=60.000"),
+            "header must disclose the tempo map: {}",
+            text.content
+        );
+        let csv = plan(&project, CueSheetFormat::Csv);
+        assert!(
+            csv.content.contains(",3840,3.000,"),
+            "csv startSeconds must integrate tempo_map: {}",
+            csv.content
+        );
     }
 }
