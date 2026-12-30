@@ -808,7 +808,7 @@ impl FolkVoice {
             let beta = law.bow_or_jet_pos.clamp(0.06, 0.45);
             let roll = law.harmonic_rolloff.clamp(0.4, 2.6);
             let vel = self.vel_norm;
-            let is_guqin = law.release_ms >= 350.0 && law.dimo_amount <= 0.12;
+            let is_guqin = law.release_ms >= 350.0 && law.dimo_amount <= 0.16;
             let inharm_b = if f0 < 120.0 {
                 0.00024_f32
             } else if is_guqin {
@@ -849,7 +849,7 @@ impl FolkVoice {
                 let raw_sin = libm::sinf(k * core::f32::consts::PI * beta);
                 let comb_raw = raw_sin.abs().max(0.08);
                 let notch_fill = if is_guqin {
-                    (0.08 * vel * vel * (0.45 + 0.55 * law.vel_to_bright)).clamp(0.0, 0.14)
+                    (0.22 * vel * vel * (0.50 + 0.50 * law.vel_to_bright)).clamp(0.0, 0.32)
                 } else {
                     (0.38 * vel * vel * (0.55 + 0.45 * law.vel_to_bright)).clamp(0.0, 0.55)
                 };
@@ -866,11 +866,11 @@ impl FolkVoice {
                 let body_w = if is_guqin {
                     // 饱满厚实木腔权重：巩固基频底盘与 340–660Hz 槽腹胸腔厚度，平滑衔接中高泛音
                     let g_lo =
-                        0.62 * libm::expf(-0.5 * ((fk - 74.0) / 28.0) * ((fk - 74.0) / 28.0));
+                        0.98 * libm::expf(-0.5 * ((fk - 74.0) / 28.0) * ((fk - 74.0) / 28.0));
                     let g_cav =
-                        0.96 * libm::expf(-0.5 * ((fk - 385.0) / 130.0) * ((fk - 385.0) / 130.0));
+                        0.56 * libm::expf(-0.5 * ((fk - 365.0) / 115.0) * ((fk - 365.0) / 115.0));
                     let g_air =
-                        1.26 * libm::expf(-0.5 * ((fk - 600.0) / 210.0) * ((fk - 600.0) / 210.0));
+                        1.48 * libm::expf(-0.5 * ((fk - 560.0) / 195.0) * ((fk - 560.0) / 195.0));
                     let g_shimmer =
                         0.76 * libm::expf(-0.5 * ((fk - 940.0) / 280.0) * ((fk - 940.0) / 280.0));
                     let floor = 0.28 / (1.0 + libm::powf(fk / 3200.0, 1.55));
@@ -891,7 +891,7 @@ impl FolkVoice {
                 let prompt_extra = 0.06 / (1.0 + libm::powf(fk / 2200.0, 1.8));
                 let scale = 0.58_f32;
                 let (slow_gain, fast_gain) = if is_guqin {
-                    (0.82_f32, 0.26_f32)
+                    (0.76_f32, 0.46_f32)
                 } else {
                     (0.62_f32, 0.52_f32)
                 };
@@ -925,15 +925,15 @@ impl FolkVoice {
                 self.pluck_dec_slow[m] = libm::expf(-1.0 / (tau_s * self.sr));
 
                 let atk_s = if is_guqin {
-                    // 拉开高低阶泛音起音斜率：基频温润绽放，3 阶以上丝弦泛音利落破出，消除皮鼓软包络
+                    // 借鉴 ElectricPipa 相干短起振：基频温润绽放同时保留干脆的拨弦弹性与颗粒感
                     let base_atk = if f0 < 125.0 {
-                        0.018
+                        0.0080
                     } else if f0 < 220.0 {
-                        0.0085
+                        0.0050
                     } else {
-                        0.006
+                        0.0038
                     };
-                    (base_atk / (1.0 + 0.55 * (k - 1.0))).clamp(0.0012, 0.022)
+                    (base_atk / (1.0 + 0.42 * (k - 1.0))).clamp(0.0010, 0.0090)
                 } else {
                     (0.008 / (1.0 + 0.30 * (k - 1.0))).clamp(0.0015, 0.012)
                 };
@@ -947,7 +947,8 @@ impl FolkVoice {
                     core::f32::consts::PI
                 };
                 let disp = if is_guqin {
-                    (0.58 + 0.09 * k).min(1.85)
+                    // 高相干 0/π 击弦初相（借鉴 ElectricPipa 与琵琶听感）：消除模糊感，保留真实拨弦轮廓
+                    (0.16 + 0.020 * k).min(0.48)
                 } else {
                     (0.14 + 0.015 * k).min(0.42)
                 };
@@ -957,9 +958,9 @@ impl FolkVoice {
 
             // 力度张力调制音高上拉：琵琶重拨约 12-16 cents，古琴厚弦仅微涨 3-4 cents 且缓慢松弛
             if is_guqin {
-                // 去除古琴起音“皮鼓式”音高下坠感（压到 <1 cent，保留丝弦纯净稳态音准）
-                self.pluck_pitch_env = 0.0005 * vel * vel * (0.60 + 0.40 * law.vel_to_bright);
-                self.pluck_pitch_decay = libm::expf(-1.0 / (0.095 * self.sr));
+                // 适度丝弦张力弹性（约 3-4 cents 轻盈回落）：既有真弦弹性又不产生皮鼓感
+                self.pluck_pitch_env = 0.0020 * vel * vel * (0.60 + 0.40 * law.vel_to_bright);
+                self.pluck_pitch_decay = libm::expf(-1.0 / (0.065 * self.sr));
             } else {
                 self.pluck_pitch_env = 0.0085 * vel * vel * (0.60 + 0.50 * law.vel_to_bright);
                 self.pluck_pitch_decay = libm::expf(-1.0 / (0.052 * self.sr));
@@ -1416,7 +1417,7 @@ impl FolkVoice {
                 self.pluck_bloom_env =
                     flush_denormal(self.pluck_bloom_env * self.pluck_bloom_decay);
                 let pitch_mult = 1.0 + self.pluck_pitch_env;
-                let is_guqin_tail = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12;
+                let is_guqin_tail = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.16;
                 let rel_damp = if self.gate {
                     1.0
                 } else if is_guqin_tail {
@@ -1452,25 +1453,25 @@ impl FolkVoice {
                         + (1.0 - self.pluck_atk_env[m]) * self.pluck_atk_coeff[m];
                     self.pluck_atk_env[m] = atk;
 
-                    let (w1, w2) = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
+                    let (w1, w2) = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.16 {
                         // 30 个零污染单音拟合：基频稳健，随音区/阶数渐变出自然双极化拍频起伏
                         if m == 0 {
-                            (0.90_f32, 0.10_f32)
+                            (0.82_f32, 0.18_f32)
                         } else if m <= 4 {
-                            (0.84_f32, 0.16_f32)
+                            (0.74_f32, 0.26_f32)
                         } else {
-                            (0.76_f32, 0.24_f32)
+                            (0.70_f32, 0.30_f32)
                         }
                     } else {
                         (0.70_f32, 0.30_f32)
                     };
                     let wave = w1 * libm::sinf(self.pluck_phase1[m])
                         + w2 * libm::sinf(self.pluck_phase2[m]);
-                    let fast_atk = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12 {
+                    let fast_atk = if self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.16 {
                         if m >= 2 {
-                            0.26 + 0.74 * atk
+                            0.44 + 0.56 * atk
                         } else {
-                            0.16 + 0.84 * atk
+                            0.36 + 0.64 * atk
                         }
                     } else {
                         0.45 + 0.55 * atk
@@ -1511,15 +1512,15 @@ impl FolkVoice {
                 self.pluck_energy = max_amp;
 
                 // 塑形触弦起音瞬态：古琴走轻柔指腹丝弦触感，琵琶/中阮/三弦保留清脆拨片/指甲击弦
-                let is_guqin_rt = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12;
+                let is_guqin_rt = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.16;
                 let nail_env = if is_guqin_rt {
-                    // 三次方极短包络(~3ms)：还原真琴实测 0-3ms 指甲/丝弦离弦清透微闪，避免砂纸拖尾
-                    self.trans_env * self.trans_env * self.trans_env
+                    // 保留自然触弦瞬态包络（借鉴 ElectricPipa 宽带触弦层与琵琶起振质感）
+                    self.trans_env * (1.0 - self.trans_env * 0.32)
                 } else {
                     self.trans_env * (1.0 - self.trans_env * 0.28)
                 };
-                let pick_scale = if is_guqin_rt { 0.22 } else { 0.36 };
-                let wood_scale = if is_guqin_rt { 0.0 } else { 0.09 };
+                let pick_scale = if is_guqin_rt { 0.26 } else { 0.36 };
+                let wood_scale = if is_guqin_rt { 0.042 } else { 0.09 };
                 let pick = n_friction
                     * self.law.attack_transient
                     * nail_env
@@ -1545,9 +1546,9 @@ impl FolkVoice {
                     0.0
                 };
                 if is_guqin_rt {
-                    // 面板木质温润微饱和：把分散的模态泛音粘合为一体化的厚实木腔质感
-                    let driven = (sum + symp_sum) * 1.12;
-                    let wood_glue = fast_tanh_pade76(driven) * 0.90 + 0.025 * driven * driven;
+                    // 轻量面板木质柔限幅：去除二次项浑浊感，保留相干拨弦动态与木腔呼吸
+                    let driven = (sum + symp_sum) * 1.04;
+                    let wood_glue = fast_tanh_pade76(driven) * 0.96;
                     wood_glue + pick + wood_tap + plate_layer
                 } else {
                     sum + symp_sum + pick + wood_tap + plate_layer
@@ -1615,7 +1616,7 @@ impl FolkVoice {
 
         let is_guqin_room = self.law.kind == FolkKind::Plucked
             && self.law.release_ms >= 350.0
-            && self.law.dimo_amount <= 0.12;
+            && self.law.dimo_amount <= 0.16;
         let room_fb = if is_guqin_room { 0.235 } else { 0.215 };
         let fb = (self.room_lp[0] - self.room_lp[1] + self.room_lp[2] - self.room_lp[3]) * room_fb;
         self.room_ring[self.room_pos] = flush_denormal(mono + fb);
@@ -1624,7 +1625,7 @@ impl FolkVoice {
         let base_mix = self.law.room_air_mix.clamp(0.0, 0.65);
         let mix = if self.law.kind == FolkKind::Plucked
             && self.law.release_ms >= 350.0
-            && self.law.dimo_amount <= 0.12
+            && self.law.dimo_amount <= 0.16
         {
             base_mix * 0.96
         } else {
@@ -1864,7 +1865,7 @@ pub fn default_taoxun_law() -> FolkTimbreLaw {
 pub fn default_guqin_law() -> FolkTimbreLaw {
     FolkTimbreLaw {
         kind: FolkKind::Plucked,
-        attack_ms: 10.0,
+        attack_ms: 6.0,
         release_ms: 380.0,
         portamento_ms: 96.0,
         scoop_cents: -1.5,
@@ -1875,27 +1876,27 @@ pub fn default_guqin_law() -> FolkTimbreLaw {
         vib_asym: 0.08,
         vib_amp_mod: 0.015,
         bow_or_jet_pos: 0.095,
-        harmonic_rolloff: 1.02,
-        vel_to_bright: 0.78,
-        pressure_drive: 0.08,
-        friction_mix: 0.025,
-        friction_hz: 1450.0,
-        friction_q: 0.9,
-        attack_transient: 0.22,
-        dimo_amount: 0.04,
-        dimo_hz: 1450.0,
-        cavity_hp_hz: 42.0,
-        body_f1_hz: 315.0,
-        body_q1: 0.95,
-        body_g1_db: 2.0,
-        body_f2_hz: 560.0,
-        body_q2: 0.90,
-        body_g2_db: 3.4,
-        body_f3_hz: 1050.0,
-        body_g3_db: 1.2,
-        high_shelf_hz: 4500.0,
-        high_shelf_db: -2.0,
-        room_air_mix: 0.46,
+        harmonic_rolloff: 0.98,
+        vel_to_bright: 0.88,
+        pressure_drive: 0.12,
+        friction_mix: 0.040,
+        friction_hz: 2200.0,
+        friction_q: 1.1,
+        attack_transient: 0.30,
+        dimo_amount: 0.13,
+        dimo_hz: 2100.0,
+        cavity_hp_hz: 38.0,
+        body_f1_hz: 520.0,
+        body_q1: 1.05,
+        body_g1_db: 3.4,
+        body_f2_hz: 860.0,
+        body_q2: 1.15,
+        body_g2_db: 2.8,
+        body_f3_hz: 1680.0,
+        body_g3_db: 2.4,
+        high_shelf_hz: 5200.0,
+        high_shelf_db: 0.2,
+        room_air_mix: 0.38,
     }
 }
 
