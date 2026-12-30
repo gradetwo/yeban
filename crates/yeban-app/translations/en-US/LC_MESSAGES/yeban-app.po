@@ -7966,3 +7966,21 @@ msgstr "Please choose Restore or Discard in the recovery prompt before closing t
 
 msgid "正在录音，{}的录音准备不能中途更改（当前 take 的轨道已在起录时锁定）；停录后再改"
 msgstr "Cannot change record arm for {} while recording (track is locked for the current take); stop recording first"
+
+msgid "批量删除轨道没有生效：没有可删除的选中轨道。"
+msgstr "Batch track delete had no effect: no selected track can be deleted."
+
+msgid "批量删除轨道被拒绝：{}"
+msgstr "Batch track delete was rejected: {}"
+
+msgid "批量删除轨道没有生效：当前没有打开工程。"
+msgstr "Batch track delete had no effect: no project is open."
+
+msgid "删除选中轨道没有生效：没有可删除的选中轨道。"
+msgstr "Deleting the selected tracks had no effect: no selected track can be deleted."
+
+msgid "删除选中轨道被拒绝：{}"
+msgstr "Deleting the selected tracks was rejected: {}"
+
+msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
+msgstr "Deleted {} selected tracks (Ctrl+Z to undo)"

@@ -3406,6 +3406,29 @@ pub fn track_delete_ops_on(
     }])
 }
 
+/// T-FIX-2020528：多选轨道批量删除的 ops 批次。`RemoveTrack` 前置校验要求
+/// `previous_index` 与活文档一致，逐条按原工程构造会因先删轨的索引漂移
+/// 整批被拒（旧批量删除按钮静默无效果的根源）；这里在克隆工程上逐条
+/// 构造并 apply，后一条的索引/子轨/路由快照都以中间态为准。任一目标
+/// 不可删（主总线/不存在）整组响亮拒绝，不产出半成品批次。
+pub fn track_delete_ops_for_many(
+    project: &YebanProjectV1,
+    track_ids: &[EntityId],
+) -> Result<Vec<Op>, String> {
+    let mut sim = project.clone();
+    let mut ops = Vec::new();
+    for track_id in track_ids {
+        let track_ops = track_delete_ops_on(&sim, sim.tracks.get(track_id))
+            .map_err(|reason| reason.to_owned())?;
+        for op in &track_ops {
+            op.apply(&mut sim)
+                .map_err(|error| format!("批量删除轨道被拒绝：{error}"))?;
+        }
+        ops.extend(track_ops);
+    }
+    Ok(ops)
+}
+
 /// 复制轨道的**完整** `Op` 批次（T-FIX-2019626 F1）：新轨插在源轨正下方，
 /// 片段（含 take 组）深拷贝为独立片段池条目，设备/逐件链换新身份，自动化与
 /// 宏映射的目标重映射到新轨（发送增益泳道随复制的出边一起重映射），源轨的

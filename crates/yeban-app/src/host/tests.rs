@@ -153,12 +153,26 @@ pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort
     }
     let playhead = playhead_tick(ui);
     let built = port.with_project(|project| {
-        clipboard_paste_ops_for_entries(&entries, &project.assets, track_id, playhead)
+        clipboard_paste_ops_for_entries(
+            &entries,
+            &project.assets,
+            &project.display_track_ids(),
+            track_id,
+            playhead,
+        )
     });
     let (ops, new_ids) = match built {
         Some(Ok(built)) => built,
-        Some(Err(missing)) => {
+        Some(Err(ClipboardPasteError::MissingAsset(missing))) => {
             report_clipboard_paste_missing_asset(ui, &missing);
+            return false;
+        }
+        Some(Err(ClipboardPasteError::TrackOutOfRange)) => {
+            report_rejected_with_reason(
+                ui,
+                "粘贴片段",
+                "相对轨偏移超出轨道范围，请先选中更靠上的轨道再粘贴",
+            );
             return false;
         }
         None => return false,

@@ -174,10 +174,11 @@ fn clipboard_roundtrip_structured_bytes_and_cut() {
     let (track_id, placement_id, clip_id) = first_audio_placement(&project);
     let entry = project.clip_pool[&clip_id].clone();
     let placement = project.tracks[&track_id].clips[&placement_id];
-    let entries = vec![(entry.clone(), placement)];
+    let entries = vec![(entry.clone(), placement, track_id)];
     let (ops, new_ids) = clipboard_paste_ops_for_entries(
         &entries,
         &project.assets,
+        &project.display_track_ids(),
         track_id,
         placement.start_tick + 7_680,
     )

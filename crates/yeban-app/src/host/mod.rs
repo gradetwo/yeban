@@ -3445,6 +3445,7 @@ pub use roll_editing::ClipFadeMenu;
 pub use roll_editing::ClipFadeSide;
 pub use roll_editing::ClipLoopEdit;
 pub use roll_editing::ClipTrimEdge;
+pub use roll_editing::ClipboardPasteError;
 pub use roll_editing::ClipboardVerb;
 pub use roll_editing::McpStatusView;
 pub use roll_editing::NoteClipboardVerb;

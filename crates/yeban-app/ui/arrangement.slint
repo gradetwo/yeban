@@ -3181,7 +3181,7 @@ export component ArrangementViewport inherits Rectangle {
                                                         blk.gain_db,
                                                         root.timeline-origin-x + blk-vis-x + self.mouse-x,
                                                         arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
-                                                        root.block-is-selected(blk.clip_ulid, idx),
+                                                        root.block-is-selected(blk.clip_ulid, blk.index),
                                                     );
                                                 } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                     root.request-focus-shortcut-layer();

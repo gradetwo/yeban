@@ -1492,7 +1492,7 @@ thread_local! {
         const { RefCell::new(std::collections::BTreeSet::new()) };
 }
 
-fn set_multi_selected_tracks(ui: &MainWindow, indices: &[i32]) {
+pub(super) fn set_multi_selected_tracks(ui: &MainWindow, indices: &[i32]) {
     let track_count = slint::Model::row_count(&ui.get_tracks());
     let mut set = std::collections::BTreeSet::new();
     for &idx in indices {
@@ -1509,7 +1509,7 @@ fn set_multi_selected_tracks(ui: &MainWindow, indices: &[i32]) {
     ui.set_multi_selected_track_count(count);
 }
 
-fn multi_selected_track_ids(ui: &MainWindow) -> Vec<yeban_model::EntityId> {
+pub(super) fn multi_selected_track_ids(ui: &MainWindow) -> Vec<yeban_model::EntityId> {
     let indices: Vec<i32> =
         MULTI_SELECTED_TRACKS.with(|slot| slot.borrow().iter().copied().collect());
     indices
@@ -1626,29 +1626,41 @@ fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
         if ids.is_empty() {
             return;
         }
-        let ops_opt = port.with_project(|project| {
-            let mut ops = Vec::new();
-            for id in &ids {
-                if *id == project.master_bus_track_id {
-                    continue;
-                }
-                if let Ok(track_ops) =
-                    crate::bridge::track_delete_ops_on(project, project.tracks.get(id))
-                {
-                    ops.extend(track_ops);
-                }
+        // T-FIX-2020528：顺序构造 ops（索引漂移不再整批被拒），失败响亮报告。
+        let planned =
+            port.with_project(|project| crate::bridge::track_delete_ops_for_many(project, &ids));
+        let ops = match planned {
+            Some(Ok(ops)) if !ops.is_empty() => ops,
+            Some(Ok(_)) => {
+                report_notice(
+                    &ui,
+                    &crate::tr!("批量删除轨道没有生效：没有可删除的选中轨道。"),
+                    true,
+                );
+                return;
             }
-            ops
-        });
-        if let Some(ops) = ops_opt
-            && !ops.is_empty()
-            && port
-                .commit_ops(now_ms(), "batch delete selected tracks", ops)
-                .is_ok()
+            Some(Err(reason)) => {
+                report_notice(&ui, &crate::trf!("批量删除轨道被拒绝：{}", reason), true);
+                return;
+            }
+            None => {
+                report_notice(
+                    &ui,
+                    &crate::tr!("批量删除轨道没有生效：当前没有打开工程。"),
+                    true,
+                );
+                return;
+            }
+        };
+        if port
+            .commit_ops(now_ms(), "batch delete selected tracks", ops)
+            .is_err()
         {
-            set_multi_selected_tracks(&ui, &[]);
-            refresh_undo_window(&ui, &port, true);
+            report_rejected(&ui, "批量删除轨道");
+            return;
         }
+        set_multi_selected_tracks(&ui, &[]);
+        refresh_undo_window(&ui, &port, true);
     });
 }
 
