@@ -12750,15 +12750,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     };
     let asset_count = assets.len();
     let embedded_count = embedded_presets.len();
-    let missing_audio_assets_json = missing_audio_assets
-        .iter()
-        .map(|hash| {
-            serde_json::json!({
-                "asset": hash.as_str(),
-                "message": "音频片段引用了不在工程索引/容器资产池里的资产",
-            })
-        })
-        .collect::<Vec<_>>();
+    let missing_audio_assets_json =
+        store::missing_audio_assets_json(&project, &missing_audio_assets);
     let missing_audio_assets_count = missing_audio_assets.len();
     let history_commits = history.as_ref().map_or(0, |graph| graph.commit_count());
     if already_open {

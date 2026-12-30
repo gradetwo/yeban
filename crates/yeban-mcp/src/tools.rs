@@ -2116,7 +2116,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-DIAGNOSTICS",
         name: "yeban_export_diagnostics",
         category: ToolCategory::Edit,
-        summary: "导出诊断包；setProjectConfig 工程配置：exportEnd 三档 lastNote/marker/fixedDuration（marker 用 endMarkerName 匹配播放标记/段落名，fixedDuration 用 endDurationSeconds）",
+        summary: "导出诊断包（包内恒含 missing-audio-assets.json 缺失资产披露与可用日志，响应带 missingAudioAssets/missingAudioAssetCount）；setProjectConfig 工程配置：exportEnd 三档 lastNote/marker/fixedDuration（marker 用 endMarkerName 匹配播放标记/段落名，fixedDuration 用 endDurationSeconds）",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
@@ -2138,7 +2138,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "preflight",
                 "boolean",
                 false,
-                "REQ-09：非渲染工程预检模式（默认 false）。为 true 时不写 zip 包，直接返回分级结构 `{ok, errors, warnings, info}`（检查路由/schema、采样与外置 IR 可达性、参数越界、侧链缺失 key）",
+                "REQ-09：非渲染工程预检模式（默认 false）。为 true 时不写 zip 包，直接返回分级结构 `{ok, errors, warnings, info, missingAudioAssets, missingAudioAssetCount}`（检查路由/schema、采样与外置 IR 可达性、参数越界、侧链缺失 key；缺失音频资产逐条给 hash/originalPath/关联 clips）",
             ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "analyzeAudioPath",

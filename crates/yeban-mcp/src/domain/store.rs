@@ -98,6 +98,61 @@ pub(crate) fn missing_audio_assets_where(
     missing
 }
 
+/// 缺失音频资产披露的**唯一** JSON 形状（`missingAudioAssets[]`）：打开/保存、
+/// preflight 与诊断包共用同一构建器，逐条给哈希、索引里的 `originalPath`
+/// （未登记索引时为 `null`，不编造路径）与引用它的全部 clip（含未摆放的
+/// clip_pool 条目，此时 `trackId`/`placementId` 为 `null`）。
+#[must_use]
+pub(crate) fn missing_audio_assets_json(
+    project: &YebanProjectV1,
+    missing: &[AssetHash],
+) -> Vec<serde_json::Value> {
+    missing
+        .iter()
+        .map(|hash| {
+            let mut clips = Vec::new();
+            for entry in project.clip_pool.values() {
+                if !matches!(&entry.content, ClipContent::Audio { asset, .. } if asset == hash) {
+                    continue;
+                }
+                let mut placed = false;
+                for track in project.tracks.values() {
+                    for placement in track.clips.values() {
+                        if placement.clip_id == entry.id {
+                            placed = true;
+                            clips.push(serde_json::json!({
+                                "clipId": entry.id.to_canonical_string(),
+                                "clipName": entry.name,
+                                "trackId": track.id.to_canonical_string(),
+                                "placementId": placement.id.to_canonical_string(),
+                            }));
+                        }
+                    }
+                }
+                if !placed {
+                    clips.push(serde_json::json!({
+                        "clipId": entry.id.to_canonical_string(),
+                        "clipName": entry.name,
+                        "trackId": serde_json::Value::Null,
+                        "placementId": serde_json::Value::Null,
+                    }));
+                }
+            }
+            serde_json::json!({
+                "asset": hash.as_str(),
+                "hash": hash.as_str(),
+                "originalPath": project
+                    .assets
+                    .get(hash)
+                    .map(|meta| serde_json::Value::from(meta.original_path.clone()))
+                    .unwrap_or(serde_json::Value::Null),
+                "clips": clips,
+                "message": "音频片段引用了不在工程索引/容器资产池里的资产",
+            })
+        })
+        .collect()
+}
+
 /// T-FIX-500：缺件保存的响亮拒绝。错误码只用既有 `IO_ERROR`；`data.reason`
 pub(crate) fn missing_audio_assets_fault(missing: &BTreeSet<AssetHash>) -> Fault {
     let hashes: Vec<String> = missing

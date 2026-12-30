@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-DIAGNOSTICS` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-导出诊断包；setProjectConfig 工程配置：exportEnd 三档 lastNote/marker/fixedDuration（marker 用 endMarkerName 匹配播放标记/段落名，fixedDuration 用 endDurationSeconds）
+导出诊断包（包内恒含 missing-audio-assets.json 缺失资产披露与可用日志，响应带 missingAudioAssets/missingAudioAssetCount）；setProjectConfig 工程配置：exportEnd 三档 lastNote/marker/fixedDuration（marker 用 endMarkerName 匹配播放标记/段落名，fixedDuration 用 endDurationSeconds）
 
 ## 参数
 
@@ -13,7 +13,7 @@
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
 | `outDir` | `string` | 否 | `为系统临时目录`（摘自说明） | 输出目录; 缺省为系统临时目录 (响应里给出完整路径)；约束：≤1024 |
 | `includeProject` | `boolean` | 否 | `false,`（摘自说明） | 显式 opt-in: 是否把工程文档放进 project/ (默认 false, 隐私决定); 显式 true 但当前没有活跃工程 ⇒ 响亮拒绝且不写包 |
-| `preflight` | `boolean` | 否 | `false`（摘自说明） | REQ-09：非渲染工程预检模式（默认 false）。为 true 时不写 zip 包，直接返回分级结构 `{ok, errors, warnings, info}`（检查路由/schema、采样与外置 IR 可达性、参数越界、侧链缺失 key） |
+| `preflight` | `boolean` | 否 | `false`（摘自说明） | REQ-09：非渲染工程预检模式（默认 false）。为 true 时不写 zip 包，直接返回分级结构 `{ok, errors, warnings, info, missingAudioAssets, missingAudioAssetCount}`（检查路由/schema、采样与外置 IR 可达性、参数越界、侧链缺失 key；缺失音频资产逐条给 hash/originalPath/关联 clips） |
 | `analyzeAudioPath` | `string` | 否 | —（说明未给） | REQ-10：分析单个音频文件（WAV/FLAC/OGG/AIFF），返回 durationSec/lufs/rmsDb/activeRmsDb/samplePeakDb/truePeakDb/crestDb 与 6 段频谱占比；约束：≤1024 |
 | `compareMasterPath` | `string` | 否 | —（说明未给） | REQ-10：母带 A/B 对照目标音频路径（需与 `referenceAudioPath` 同给），输出 6 段频段差、LUFS/峰值差及可选保守 PEQ 建议；约束：≤1024 |
 | `referenceAudioPath` | `string` | 否 | —（说明未给） | REQ-10：母带 A/B 对照参考音频路径（与 `compareMasterPath` 同给）；约束：≤1024 |

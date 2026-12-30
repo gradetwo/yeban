@@ -17,6 +17,9 @@ pub struct BundleInputs<'a> {
     pub crashes: &'a [(String, Vec<u8>)],
     /// `project/`：**仅在用户显式勾选时**才非空（默认空 ⇒ 不含工程，这是隐私决定）。
     pub project: &'a [(String, Vec<u8>)],
+    /// 顶层披露条目（如 `missing-audio-assets.json`）：调用方已知的工程健康
+    /// 事实，恒随包披露，不受 `project/` 隐私开关影响（不含工程文档本身）。
+    pub disclosures: &'a [(String, Vec<u8>)],
 }
 
 /// 包内一个条目。
@@ -224,6 +227,10 @@ pub fn export_diagnostics(
     for (name, bytes) in inputs.project {
         let safe = sanitize_bundle_entry_name(name)?;
         items.push((format!("project/{safe}"), bytes.clone()));
+    }
+    for (name, bytes) in inputs.disclosures {
+        let safe = sanitize_bundle_entry_name(name)?;
+        items.push((safe.to_owned(), bytes.clone()));
     }
     let items: Vec<(String, Vec<u8>)> = items.into_iter().map(|(n, b)| (n, redact(&b))).collect();
 
@@ -458,6 +465,46 @@ fn collect_recent_files_from_dir(
     out
 }
 
+/// 无日志可采集时的**如实**原因：区分未配置日志目录、目录不存在、目录里
+/// 没有日志文件、文件存在却读不到，不用一句笼统的「没找到」冒充全部情形。
+fn logs_unavailable_reason(log_dir: Option<&Path>) -> String {
+    let Some(dir) = log_dir else {
+        return "no session log buffer was provided and no log directory is configured on this host"
+            .to_owned();
+    };
+    if !dir.exists() {
+        return format!(
+            "no session log buffer was provided and the log directory does not exist: {}",
+            dir.display()
+        );
+    }
+    if !dir.is_dir() {
+        return format!(
+            "no session log buffer was provided and the log path is not a directory: {}",
+            dir.display()
+        );
+    }
+    let has_log_file = std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry.path().is_file()
+                && entry.path().extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("log") || ext.eq_ignore_ascii_case("txt")
+                })
+        })
+    });
+    if has_log_file {
+        format!(
+            "log files exist but none could be read from: {}",
+            dir.display()
+        )
+    } else {
+        format!(
+            "no session log buffer was provided and the log directory contains no .log or .txt files: {}",
+            dir.display()
+        )
+    }
+}
+
 /// 从指定路径采集配置、近期日志与崩溃/异常退出标记（纯路径版，供单测/集成测试隔离调用）。
 #[must_use]
 pub fn collect_bundle_from(
@@ -502,9 +549,7 @@ pub fn collect_bundle_from(
         }
     }
     if logs.is_empty() {
-        logs.push(unavailable_logs_entry(
-            "no recent session logs or log files found",
-        ));
+        logs.push(unavailable_logs_entry(&logs_unavailable_reason(log_dir)));
     }
 
     let mut crashes: Vec<(String, Vec<u8>)> = Vec::new();
