@@ -1459,7 +1459,7 @@
     },
     "ReplayedToolResponse": {
       "title": "ReplayedToolResponse",
-      "description": "幂等重放的响应形状。`tools/call` 的 `arguments.idempotencyKey` 命中幂等缓存时, `result` 不是裸 `ToolResponse`, 而是本信封: `replayed` 恒 `true`; `response` 是拿**当前请求 id** 重新组装的一份完整 JSON-RPC 响应, 其 `result` 才是**首次执行**产出的 `ToolResponse`(逐字节相同, 只有 `id` 换成当前请求的)。构造点 = `crates/yeban-mcp/src/dispatch.rs` 的 `replay_value`; 真实管线样本 = `mcp-tools.response.replayed.json`。",
+      "description": "幂等重放的响应形状。`tools/call` 的 `arguments.idempotencyKey` 命中幂等缓存时, `result` 是本信封: `replayed` 恒 `true`; `response` 是拿**当前请求 id** 重新组装的一份完整 JSON-RPC 响应, 其 `result` 是**首次执行**产出的 `ToolResponse`(逐字节相同, 只有 `id` 换成当前请求的)。顶层同时原样镜像首次结果的全部字段 (`status`/`isError`/`data`/`content`/`structuredContent`, 与 `response.result` 同值), 使丢首回执的客户端能直接读 `data.proposal.proposalId`/`data.nextStep` 继续 merge/reject/audition, 不必钻信封 (T-FIX-2020698)。构造点 = `crates/yeban-mcp/src/dispatch.rs` 的 `replay_value`; 真实管线样本 = `mcp-tools.response.replayed.json`。",
       "type": "object",
       "required": [
         "replayed",
@@ -1471,6 +1471,30 @@
         },
         "response": {
           "$ref": "#/definitions/JsonRpcResponse"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "success",
+            "error"
+          ],
+          "description": "镜像首次结果的 `status` (与 `response.result.status` 同值)。"
+        },
+        "isError": {
+          "type": "boolean",
+          "description": "镜像首次结果的 `isError`, 成功时为 `false` 也在场。"
+        },
+        "data": {
+          "type": "object",
+          "description": "镜像首次结果的 `data` 结构化回执 (与 `response.result.data` 同值), 含提案的 `proposal.proposalId` 与 `nextStep`。"
+        },
+        "content": {
+          "type": "array",
+          "description": "镜像首次结果的 MCP `content` 文本摘要。"
+        },
+        "structuredContent": {
+          "type": "object",
+          "description": "镜像首次结果的 MCP `structuredContent`。"
         }
       }
     },

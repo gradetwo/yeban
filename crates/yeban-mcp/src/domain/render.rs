@@ -2936,9 +2936,12 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
-    if contributions && yeban_render::lossy::is_lossy(FORMATS[format_index]) {
+    // 逐轨差值按 PCM 负载解回样本: 只有 wav / rf64 / bw64 的负载是裸 PCM。
+    // mp3 / ogg 是有损编码, flac 虽无损但负载是压缩帧, 同样解不回 PCM
+    // 样本 (ISS-MYAC8749-11E733: flac 曾漏过此守卫, 后段报内部算术错误)。
+    if contributions && !matches!(FORMATS[format_index], "wav" | "rf64" | "bw64") {
         return Err(fault_json!(invalid_param, format!(
-                "`contributions` 只支持无损 PCM 容器 (wav / rf64 / bw64); 当前 format = `{}` 是有损编码, 无法解回样本做逐轨差值",
+                "`contributions` 只支持无损 PCM 容器 (wav / rf64 / bw64); 当前 format = `{}` 的负载不是裸 PCM, 无法解回样本做逐轨差值",
                 FORMATS[format_index]
             ), "field": "contributions",
                 "reason": "contributionsRequiresPcmContainer",
