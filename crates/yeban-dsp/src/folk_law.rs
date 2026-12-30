@@ -710,8 +710,14 @@ impl FolkVoice {
         self.porta_coeff = 1.0 - libm::expf(-3.0 / porta_samples);
 
         self.vib_delay_samples = (law.vib_delay_ms * 0.001 * sr).max(32.0) as u32;
+        // 收紧过宽的带通 Q（如二胡 0.40、马头琴 0.64、竹笛 0.58），防止摩擦声退化成全频白噪“沙沙”声
+        let eff_friction_q = match law.kind {
+            FolkKind::Bowed => law.friction_q.max(1.25),
+            FolkKind::BambooWind | FolkKind::FreeReed => law.friction_q.max(1.10),
+            FolkKind::Plucked | FolkKind::Metallophone => law.friction_q,
+        };
         self.friction_bp
-            .set_bandpass(sr, law.friction_hz, law.friction_q);
+            .set_bandpass(sr, law.friction_hz, eff_friction_q);
         self.dimo_bp.set_bandpass(sr, law.dimo_hz, 2.1);
         self.dimo_post_bp
             .set_bandpass(sr, (law.dimo_hz * 1.12).min(sr * 0.42), 1.25);
@@ -1310,12 +1316,12 @@ impl FolkVoice {
 
                 let bowed = self.string_lp3 * pressure * 1.18;
 
-                // 马尾松香颗粒摩擦（置于低通之后，独立模拟真实弓毛在琴码处的空气擦弦质感）
+                // 马尾松香颗粒摩擦（收紧增益避免持续“沙沙”白噪，保留细微擦弦质感）
                 let rosin_mod = 0.58 + 0.42 * self.string_lp3.abs().min(1.0);
-                let rosin = n_friction * self.law.friction_mix * pressure * rosin_mod * 1.35;
+                let rosin = n_friction * self.law.friction_mix * pressure * rosin_mod * 0.28;
                 // 起音咬弦瞬态
                 let bite =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.05;
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 0.45;
                 // 可选桥码丝弦光泽（轻柔无毛刺）
                 let bridge_shimmer = if self.law.dimo_amount > 0.01 {
                     let m = self.dimo_bp.process(bowed);
@@ -1375,13 +1381,13 @@ impl FolkVoice {
 
                 // 吹口边棱气声湍流与起音管腔气晕（洞箫温润呼吸感，竹笛紧致吐音与清亮空气感）
                 let jet_mod = 0.74 + 0.26 * s1.abs();
-                let breath_hi =
-                    n_friction * self.law.friction_mix * (0.26 + 0.74 * p_lin) * jet_mod * 1.25;
+                // 气声严格随气压 p_lin 衰减（消除松键后 0.26 常数沙沙尾噪），并收紧整体倍率
+                let breath_hi = n_friction * self.law.friction_mix * p_lin * jet_mod * 0.36;
                 let breath_lo = self.breath_low_bp.process(n_white)
                     * self.law.friction_mix
-                    * (0.48 * p_lin + 1.15 * self.trans_env * self.vel_norm);
+                    * (0.18 * p_lin + 0.55 * self.trans_env * self.vel_norm);
                 let tongue =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.45;
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 0.65;
 
                 bore_sat + dimo_sig + breath_hi + breath_lo + tongue
             }
@@ -1445,13 +1451,13 @@ impl FolkVoice {
                     };
 
                     // 苇哨微颤 + 吐音起音瞬态；合理增益分级（0.34）防止后级三段共振峰把末级 tanh 顶成方波失真
-                    let reed_flutter = 1.0 + self.drift_lp * 0.13 + n_friction * 0.032;
+                    let reed_flutter = 1.0 + self.drift_lp * 0.13 + n_friction * 0.010;
                     let reed_snap = n_friction
                         * self.law.attack_transient
                         * self.trans_env
                         * self.vel_norm
-                        * 0.55;
-                    let reed_sizzle = n_friction * self.law.friction_mix * p_lin * 0.28;
+                        * 0.35;
+                    let reed_sizzle = n_friction * self.law.friction_mix * p_lin * 0.12;
                     ((bell_rad * 0.96 + nasal_res) * p_lin * reed_flutter) * 0.38
                         + reed_snap
                         + reed_sizzle
@@ -1502,10 +1508,10 @@ impl FolkVoice {
                     );
 
                     let main_reed = self.string_lp3 * p_lin * 1.28;
-                    let reed_air = n_friction * self.law.friction_mix * p_lin * 1.05;
+                    let reed_air = n_friction * self.law.friction_mix * p_lin * 0.22;
                     let breath_warm = self.breath_low_bp.process(n_white)
                         * self.law.friction_mix
-                        * (0.28 * p_lin + 0.72 * self.trans_env * self.vel_norm);
+                        * (0.12 * p_lin + 0.38 * self.trans_env * self.vel_norm);
                     let chuff = n_friction
                         * self.law.attack_transient
                         * self.trans_env
