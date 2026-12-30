@@ -4344,6 +4344,8 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // T-85：未显式请求 pendingProposals 时只附 count 级摘要（ids 截到
         // MAX_SUMMARY_PROPOSAL_IDS），稀疏查询不被 pending 块撑爆；显式
         // 请求时给完整有界披露（MAX_DISCLOSED_PROPOSALS）。
+        // T-FIX-2020444：count=0 时两种查询同形——都附下面的 count=0 块，
+        // 稀疏查询不再让字段整个缺席，调用方只处理一种形状。
         let pending_requested = query.fields.iter().any(|field| field == "pendingProposals");
         let pending = if pending_requested {
             pending_proposals_value(domain, PendingDisclosure::NoSave)
@@ -4352,7 +4354,7 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
         if let Some(pending) = pending {
             map.insert("pendingProposals".to_owned(), pending);
-        } else if pending_requested {
+        } else {
             map.insert(
                 "pendingProposals".to_owned(),
                 serde_json::json!({

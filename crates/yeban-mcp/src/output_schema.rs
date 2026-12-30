@@ -2000,7 +2000,7 @@ fn query_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_query_project 成功响应的 data",
-            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读））；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。",
+            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读））；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。`pendingProposals` 恒披露未合并提案（count=0 时稀疏与显式 `fields=[\"pendingProposals\"]` 查询同键集的 count=0 块，不缺席；未显式请求时 ids 截到 8，显式请求时截到 32，截断以 `proposalIdsTruncated`/`omittedProposalIdCount` 明示）。",
         ),
         &[
             "project",
@@ -2009,10 +2009,26 @@ fn query_project() -> Value {
             "historyCommits",
             "dirty",
             "activePath",
+            "pendingProposals",
         ],
         json!({
             "dirty": {"type": "boolean"},
             "activePath": {"type": ["string", "null"]},
+            "pendingProposals": {
+                "type": "object",
+                "description": "未合并提案披露：恒出现，count=0 时为同键集的 count=0 块（稀疏与显式查询一致）；主分支内容未被提案改变",
+                "required": ["count", "limit", "proposalIds", "proposalIdsTruncated", "omittedProposalIdCount", "persisted", "mainBranchContentChangedBySave", "note"],
+                "properties": {
+                    "count": {"type": "integer"},
+                    "limit": {"type": "integer"},
+                    "proposalIds": {"type": "array", "items": {"type": "string"}},
+                    "proposalIdsTruncated": {"type": "boolean"},
+                    "omittedProposalIdCount": {"type": "integer"},
+                    "persisted": {"type": "boolean"},
+                    "mainBranchContentChangedBySave": {"type": "boolean"},
+                    "note": {"type": "string"}
+                }
+            },
             "project": {"type": "object"},
             "entities": {
                 "type": "array",

@@ -255,3 +255,74 @@ fn open_proposals_are_bounded_and_id_disclosure_is_capped() {
     assert_eq!(listed["openCount"], json!(64), "{listed}");
     let _ = std::fs::remove_dir_all(&fx.dir);
 }
+
+#[test]
+fn query_pending_proposals_zero_shape_is_same_sparse_and_explicit() {
+    // T-FIX-2020444: count=0 must not change shape with the request style.
+    // A sparse query (pendingProposals not named) and an explicit
+    // fields=["pendingProposals"] query both carry the same count-level
+    // block; with proposals open the T-85 summary/full disclosure stays.
+    let mut fx = fixture("zero-shape");
+    let sparse = run_tool(
+        &mut fx.domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 10 }),
+    );
+    let explicit = run_tool(
+        &mut fx.domain,
+        "yeban_query_project",
+        json!({ "fields": ["pendingProposals"], "limit": 10 }),
+    );
+    let sparse_pending = sparse
+        .get("pendingProposals")
+        .unwrap_or_else(|| panic!("sparse query must carry pendingProposals: {sparse}"));
+    let explicit_pending = explicit
+        .get("pendingProposals")
+        .unwrap_or_else(|| panic!("explicit query must carry pendingProposals: {explicit}"));
+    assert_eq!(sparse_pending["count"], json!(0), "{sparse}");
+    assert_eq!(explicit_pending["count"], json!(0), "{explicit}");
+    let sparse_keys: Vec<&String> = sparse_pending
+        .as_object()
+        .expect("sparse pending object")
+        .keys()
+        .collect();
+    let explicit_keys: Vec<&String> = explicit_pending
+        .as_object()
+        .expect("explicit pending object")
+        .keys()
+        .collect();
+    assert_eq!(sparse_keys, explicit_keys, "{sparse} vs {explicit}");
+    assert_eq!(sparse_pending["proposalIds"], json!([]), "{sparse}");
+    assert_eq!(
+        sparse_pending["proposalIdsTruncated"],
+        json!(false),
+        "{sparse}"
+    );
+    assert_eq!(
+        sparse_pending["omittedProposalIdCount"],
+        json!(0),
+        "{sparse}"
+    );
+
+    // T-85 with proposals open: sparse summary and explicit full block both
+    // disclose the same count and id, with the same key set.
+    let proposal_id = Fixture::proposal_id(&fx.propose_rename("PendingName"));
+    let sparse = run_tool(
+        &mut fx.domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 10 }),
+    );
+    let explicit = run_tool(
+        &mut fx.domain,
+        "yeban_query_project",
+        json!({ "fields": ["pendingProposals"], "limit": 10 }),
+    );
+    for query in [&sparse, &explicit] {
+        let pending = &query["pendingProposals"];
+        assert_eq!(pending["count"], json!(1), "{query}");
+        assert_eq!(pending["proposalIds"], json!([proposal_id]), "{query}");
+        assert_eq!(pending["proposalIdsTruncated"], json!(false), "{query}");
+        assert_eq!(pending["omittedProposalIdCount"], json!(0), "{query}");
+    }
+    let _ = std::fs::remove_dir_all(&fx.dir);
+}
