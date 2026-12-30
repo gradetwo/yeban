@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-RENDER-MASTER-START` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：长任务类 · 幂等：是 · dryRun：支持
 
-启动**异步**母带渲染并立即返回 `renderId`；入队即返（主线程只做 O(1) 登记＋资产快照 Arc 引用计数，不复制资产字节、不等待渲染/队列）。默认渲染并发=1（FIFO，串行等价）：单条渲染内部已用满可用并行度，多条并发互相争核只会让批量总墙钟劣于串行；响应带 `queue{limit,running,queued,position}`（默认 limit=1，position 0=下一个放行），排队时 `phase=queued`，排队中可用 `yeban_render_master_cancel` 取消且不落盘。参数与 `yeban_render_master` 一致，但**不支持 `outputs[]` 批量导出**：异步 start 传 outputs 响亮拒 `INVALID_PARAMETER_RANGE` / `renderOutputsAsyncUnsupported`（批量走同步 `yeban_render_master`，⛔ 不静默忽略）；后台执行同一份 `render::build` ＋ 原子落盘，`done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。
+启动**异步**母带渲染并立即返回 `renderId`；入队即返（主线程只做 O(1) 登记＋资产快照 Arc 引用计数，不复制资产字节、不等待渲染/队列）。默认渲染并发=1（FIFO，串行等价）：单条渲染内部已用满可用并行度，多条并发互相争核只会让批量总墙钟劣于串行；响应带 `queue{limit,running,queued,position}`（默认 limit=1，position 0=下一个放行），排队时 `phase=queued`；排队中或运行中（`master`/`contributions`/`writing`）均可用 `yeban_render_master_cancel` 取消，取消后不落盘。参数与 `yeban_render_master` 一致，但**不支持 `outputs[]` 批量导出**：异步 start 传 outputs 响亮拒 `INVALID_PARAMETER_RANGE` / `renderOutputsAsyncUnsupported`（批量走同步 `yeban_render_master`，⛔ 不静默忽略）；后台执行同一份 `render::build` ＋ 原子落盘，`done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。
 
 ## 参数
 

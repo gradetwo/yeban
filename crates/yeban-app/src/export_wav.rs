@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use yeban_engine::level::dbfs;
 use yeban_model::project::SampleRate;
 use yeban_model::{EntityId, PPQ, YebanProjectV1};
-use yeban_render::dither::{BitDepth, PcmBuffer, quantize};
+use yeban_render::dither::{BitDepth, PcmBuffer, quantize_i16, quantize_i24};
 use yeban_render::lossy::LossySettings;
 use yeban_render::mastering::{
     ClipperParams, ExportPreset, GainBound, LOUDNESS_TARGET_TOLERANCE_LU, NormalizeOutcome,
@@ -1064,6 +1064,7 @@ impl core::error::Error for WavExportError {}
 fn map_wav_publish_error(error: WavPublishError) -> WavExportError {
     match error {
         WavPublishError::TargetExists { path } => WavExportError::TargetExists { path },
+        WavPublishError::Write(WavError::Cancelled) => WavExportError::Cancelled,
         WavPublishError::Write(WavError::PathTooLong {
             target,
             temporary,
@@ -2830,6 +2831,58 @@ fn write_interleaved_wav_to_target_with_adm(
     )
 }
 
+/// 与 [`yeban_render::dither::quantize`] 相同的平直 TPDF 抖动量化，但按块检查
+/// `cancel` 令牌：导出大缓冲量化期间点击「取消导出」立即返回 `Cancelled`，
+/// 不会先整份量化完再处理取消。`None` 时与旧实现逐样本一致。
+fn quantize_cancellable(
+    input: &[f32],
+    depth: BitDepth,
+    rng: &mut impl yeban_render::dither::DitherRng,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<PcmBuffer, WavExportError> {
+    const CHUNK_SAMPLES: usize = 65_536;
+    let cancelled = || cancel.is_some_and(|token| token.load(std::sync::atomic::Ordering::Acquire));
+    if cancelled() {
+        return Err(WavExportError::Cancelled);
+    }
+    match depth {
+        BitDepth::Int16 => {
+            let mut out = Vec::with_capacity(input.len());
+            for chunk in input.chunks(CHUNK_SAMPLES) {
+                if cancelled() {
+                    return Err(WavExportError::Cancelled);
+                }
+                out.extend(chunk.iter().map(|&sample| quantize_i16(sample, rng)));
+            }
+            Ok(PcmBuffer::Int16(out))
+        }
+        BitDepth::Int24 => {
+            let mut out = Vec::with_capacity(input.len());
+            for chunk in input.chunks(CHUNK_SAMPLES) {
+                if cancelled() {
+                    return Err(WavExportError::Cancelled);
+                }
+                out.extend(chunk.iter().map(|&sample| quantize_i24(sample, rng)));
+            }
+            Ok(PcmBuffer::Int24(out))
+        }
+        BitDepth::Float32 => {
+            let mut out = Vec::with_capacity(input.len());
+            for chunk in input.chunks(CHUNK_SAMPLES) {
+                if cancelled() {
+                    return Err(WavExportError::Cancelled);
+                }
+                out.extend(
+                    chunk
+                        .iter()
+                        .map(|&sample| if sample.is_finite() { sample } else { 0.0 }),
+                );
+            }
+            Ok(PcmBuffer::Float32(out))
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn write_interleaved_wav_to_target_with_adm_cancellable(
     target: WavWriteTarget<'_>,
@@ -2967,16 +3020,18 @@ fn write_interleaved_wav_to_target_with_adm_cancellable(
         ExportContainer::Wav | ExportContainer::Bw64 => {
             let mut rng =
                 DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
-            let buffer = quantize(samples, bit_depth, &mut rng);
+            let buffer = quantize_cancellable(samples, bit_depth, &mut rng, cancel)?;
             if is_cancelled() {
                 return Err(WavExportError::Cancelled);
             }
             let format = format_of(&buffer, channels.max(1), sample_rate);
             let (durability, sha256) = match container {
-                ExportContainer::Wav => yeban_render::wav::write_plain_wav_to_target_with_sha256(
-                    target, &format, &buffer,
-                )
-                .map_err(map_wav_publish_error)?,
+                ExportContainer::Wav => {
+                    yeban_render::wav::write_plain_wav_to_target_with_sha256_cancellable(
+                        target, &format, &buffer, cancel,
+                    )
+                    .map_err(map_wav_publish_error)?
+                }
                 ExportContainer::Bw64 => (
                     write_bw64_to_target(
                         target,

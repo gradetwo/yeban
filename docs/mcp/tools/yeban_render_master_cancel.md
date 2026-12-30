@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-RENDER-MASTER-CANCEL` · 作用域：`app:admin` · 副作用：`session-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-取消仍在排队（`state=rendering` 且 `phase=queued`、尚未取得渲染运行位）的异步母带渲染任务：从 FIFO 队列撤销票据并进入 `state=cancelled` / `phase=cancelled` 终态，保证不开始渲染、不创建/覆盖输出文件（`fileWritten:false`），`yeban_render_master_status` 可继续查询该终态。运行中的任务（已放行进入 `master`/`contributions`/`writing`）响亮拒绝：`CONFLICT` + `reason:"renderCancelOnlyQueued"`（避免半成品文件/状态歧义）；已完成/失败/已取消的终态同样 `CONFLICT` + `reason:"renderAlreadyTerminal"`；未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:"renderNotFound"`。
+取消排队中或运行中的异步母带渲染任务：排队中（`phase=queued`）从 FIFO 队列撤销票据；运行中（`phase=master`/`contributions`/`writing`）置协作取消令牌、停止后台渲染并清理临时文件；两者都进入 `state=cancelled` / `phase=cancelled` 终态，保证不创建/覆盖输出文件（`fileWritten:false`），`yeban_render_master_status` 可继续查询该终态（`wasQueued`/`wasRunning`/`phaseBefore` 区分取消时阶段）。已完成/失败/已取消的终态返回 `CONFLICT` + `reason:"renderAlreadyTerminal"`；已进入最终原子发布窗口返回 `CONFLICT` + `reason:"renderAlreadyCommitting"`；未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:"renderNotFound"`。
 
 ## 参数
 

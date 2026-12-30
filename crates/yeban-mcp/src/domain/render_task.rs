@@ -24,7 +24,7 @@ pub enum Phase {
     Done,
     /// 已失败。
     Failed,
-    /// 排队中被取消（未开始渲染、未落盘）。
+    /// 已取消（排队中或运行中；未发布输出文件）。
     Cancelled,
 }
 
@@ -151,6 +151,9 @@ pub struct TaskState {
     started_instant: std::time::Instant,
     estimated_poll_ms: u64,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// 后台 worker 已通过发布前守卫、正在执行最终原子发布（轮转备份 + rename）；
+    /// 这个极短窗口内不再受理取消（避免「已报 cancelled 却已落盘」）。
+    committing: bool,
     phase_history: Vec<PhaseStep>,
     result: Option<Value>,
     reason: Option<Value>,
@@ -193,6 +196,7 @@ impl TaskState {
             started_instant: std::time::Instant::now(),
             estimated_poll_ms: estimated_poll_ms.clamp(50, 1000),
             cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            committing: false,
             phase_history: vec![PhaseStep {
                 phase: Phase::Queued.as_str(),
                 at_ms: now_ms,
@@ -235,6 +239,28 @@ impl TaskState {
             .store(true, std::sync::atomic::Ordering::Release);
     }
 
+    /// 取消令牌是否已置位。
+    #[must_use]
+    pub fn cancel_requested(&self) -> bool {
+        self.cancel.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// 后台 worker 在最终发布前调用：仍在 `rendering`、未取消、未进入发布时才放行。
+    /// 成功后 `committing=true`，后续取消请求会被响亮拒绝而不是假称已取消。
+    pub fn begin_commit(&mut self) -> bool {
+        if self.state != "rendering" || self.committing || self.cancel_requested() {
+            return false;
+        }
+        self.committing = true;
+        true
+    }
+
+    /// 是否已进入最终发布窗口。
+    #[must_use]
+    pub const fn is_committing(&self) -> bool {
+        self.committing
+    }
+
     /// 自适应轮询间隔（ms）：短渲染 / 接近完成返回 50 ms，长渲染按 ETA 收敛到 50..=1000 ms。
     #[must_use]
     pub fn adaptive_poll_after_ms(&self) -> u64 {
@@ -264,6 +290,10 @@ impl TaskState {
     /// 切换到新阶段（同阶段重复调用不追加历史）。
     pub fn set_phase(&mut self, phase: Phase) {
         if self.phase == phase {
+            return;
+        }
+        // 取消终态不可被迟到 worker 的阶段切换覆盖（Cancelled 自身除外）。
+        if self.state == "cancelled" && phase != Phase::Cancelled {
             return;
         }
         self.phase = phase;
@@ -340,20 +370,34 @@ impl TaskState {
         self.set_phase(Phase::Failed);
     }
 
-    /// 标记排队中取消（仅由 `yeban_render_master_cancel` 在票据仍排队时调用）。
+    /// 标记取消（排队中或运行中，由 `yeban_render_master_cancel` 调用）。
     ///
-    /// 进入 `cancelled` 终态：没有开始渲染、没有落盘；后续 worker 即使被唤醒也
-    /// 不会覆盖这个终态（`mark_done`/`mark_failed` 对 cancelled 是 no-op）。
+    /// 进入 `cancelled` 终态：不发布输出文件（运行中的 worker 收到协作取消令牌后
+    /// 停止并清理临时文件）；后续 worker 即使返回也不会覆盖这个终态
+    /// （`mark_done`/`mark_failed` 对 cancelled 是 no-op）。
     pub fn mark_cancelled(&mut self) {
         if self.state != "rendering" {
             return;
         }
+        let phase_before = self.phase.as_str();
+        let was_queued = self.phase == Phase::Queued;
+        self.request_cancel();
         self.state = "cancelled";
         self.current_track = None;
+        let message = if was_queued {
+            "渲染任务在排队阶段被取消；未开始渲染、未创建或覆盖输出文件"
+        } else {
+            "渲染任务在运行中被取消；已停止渲染、未创建或覆盖输出文件"
+        };
         self.reason = Some(json!({
             "code": "RENDER_FAILED",
-            "message": "渲染任务在排队阶段被取消；未开始渲染、未创建或覆盖输出文件",
-            "data": {"reason": "renderCancelled", "phaseBefore": self.phase.as_str(), "fileWritten": false},
+            "message": message,
+            "data": {
+                "reason": "renderCancelled",
+                "phaseBefore": phase_before,
+                "fileWritten": false,
+                "wasQueued": was_queued,
+            },
             "correctiveHint": "已取消的 renderId 不会落盘；需要结果请重新调用 yeban_render_master_start。",
         }));
         self.set_phase(Phase::Cancelled);
@@ -774,6 +818,55 @@ mod tests {
         state.mark_failed(json!({"code": "RENDER_FAILED"}));
         assert_eq!(state.snapshot()["state"], "cancelled");
         assert!(state.snapshot().get("result").is_none());
+    }
+
+    #[test]
+    fn running_cancel_sets_token_and_late_worker_cannot_revive_or_commit() {
+        let plan = ContributionsPlan {
+            enabled: false,
+            extra_renders: 0,
+            tracks_total: 0,
+        };
+        let mut state = TaskState::new("r-running-cancel".to_owned(), 10, plan);
+        state.set_phase(Phase::Master);
+        assert!(state.is_rendering());
+        state.mark_cancelled();
+        assert!(state.cancel_requested());
+        assert_eq!(state.state_label(), "cancelled");
+        assert_eq!(state.phase_label(), "cancelled");
+        let snap = state.snapshot();
+        assert_eq!(snap["reason"]["data"]["wasQueued"], false);
+        assert_eq!(snap["reason"]["data"]["phaseBefore"], "master");
+        assert_eq!(snap["reason"]["data"]["fileWritten"], false);
+        // 迟到 worker 的阶段切换/发布守卫/终态回调都不能把 cancelled 翻回去。
+        state.set_phase(Phase::Writing);
+        assert_eq!(state.phase_label(), "cancelled");
+        assert!(!state.begin_commit());
+        assert!(!state.is_committing());
+        state.mark_done(json!({"path": "/must/not/appear"}));
+        state.mark_failed(json!({"code": "RENDER_FAILED"}));
+        assert_eq!(state.snapshot()["state"], "cancelled");
+        assert!(state.snapshot().get("result").is_none());
+    }
+
+    #[test]
+    fn begin_commit_is_exclusive_and_refused_after_cancel_request() {
+        let plan = ContributionsPlan {
+            enabled: false,
+            extra_renders: 0,
+            tracks_total: 0,
+        };
+        let mut state = TaskState::new("r-commit-guard".to_owned(), 10, plan.clone());
+        state.set_phase(Phase::Writing);
+        assert!(state.begin_commit());
+        assert!(state.is_committing());
+        assert!(!state.begin_commit(), "second commit entry must be refused");
+
+        let mut cancelled = TaskState::new("r-commit-cancel".to_owned(), 10, plan.clone());
+        cancelled.set_phase(Phase::Writing);
+        cancelled.request_cancel();
+        assert!(!cancelled.begin_commit());
+        assert!(!cancelled.is_committing());
     }
 
     #[test]

@@ -12232,6 +12232,48 @@ fn apply_render(
     apply_export_artifact(&artifact.path, &artifact.bytes, data)
 }
 
+/// 异步母带渲染的落盘：分块写临时文件时可协作取消，并在发布（轮转备份/rename）
+/// 前经 `begin_commit` 守卫与 `yeban_render_master_cancel` 串行化——要么取消成功
+/// 且不落盘，要么已进入发布窗口后取消被响亮拒绝，绝不出现「已报 cancelled 却落盘」。
+fn apply_render_cancellable(
+    artifact: render::RenderArtifact,
+    pending: Option<Value>,
+    overwrite: bool,
+    task: &Arc<std::sync::Mutex<render_task::TaskState>>,
+) -> Result<ToolResponse, Fault> {
+    let mut data = artifact.response_data();
+    attach_render_pending_disclosure(&mut data, &pending);
+    if !overwrite {
+        store::ensure_export_target_absent(&artifact.path)?;
+    }
+    let cancel = render_task::lock(task).cancel_token();
+    if cancel.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(Fault::render_cancelled());
+    }
+    let commit_task = Arc::clone(task);
+    let mut before_commit = move || render_task::lock(&commit_task).begin_commit();
+    let outcome = store::write_project_atomic_with_durability_cancellable(
+        &artifact.path,
+        &artifact.bytes,
+        Some(&cancel),
+        Some(&mut before_commit),
+    );
+    match outcome {
+        Ok(durability) => Ok(ToolResponse::success(with_durability_warning(
+            data, durability,
+        ))),
+        Err(fault) => {
+            let state = render_task::lock(task);
+            if !state.is_rendering() || cancel.load(std::sync::atomic::Ordering::Acquire) {
+                Err(Fault::render_cancelled())
+            } else {
+                drop(state);
+                Err(fault)
+            }
+        }
+    }
+}
+
 /// `yeban_render_master.outputs[]` 的施加：按 `outputs[]` 原顺序逐项落盘并
 /// 生成逐项结果；一项失败不吞其余项，任何失败都让整体返回 error（不假成功）。
 fn apply_render_outputs(
@@ -12458,12 +12500,16 @@ fn perform_render_task(
     overwrite: bool,
 ) -> Result<Value, Fault> {
     // 启动时捕获的未合并提案披露随任务登记，result 与 start/status 同带。
-    let pending = render_task::lock(task).pending_attachment();
     let cancel_token = {
         let mut guard = render_task::lock(task);
+        if !guard.is_rendering() {
+            return Err(Fault::render_cancelled());
+        }
+        let pending = guard.pending_attachment();
         guard.set_phase(render_task::Phase::Master);
-        guard.cancel_token()
+        (guard.cancel_token(), pending)
     };
+    let (cancel_token, pending) = cancel_token;
     let progress_task = Arc::clone(task);
     let on_progress = move |done_frames: u64, total_frames: u64| {
         render_task::lock(&progress_task).set_progress(done_frames, total_frames);
@@ -12477,9 +12523,18 @@ fn perform_render_task(
         Some(&cancel_token),
         Some(&on_progress),
     )?;
+    if cancel_token.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(Fault::render_cancelled());
+    }
     if request.contributions {
-        render_task::lock(task).set_phase(render_task::Phase::Contributions);
-        artifact.contributions = Some(render::track_contributions_with_progress(
+        {
+            let mut guard = render_task::lock(task);
+            if !guard.is_rendering() || guard.cancel_requested() {
+                return Err(Fault::render_cancelled());
+            }
+            guard.set_phase(render_task::Phase::Contributions);
+        }
+        artifact.contributions = Some(render::track_contributions_with_progress_cancellable(
             project,
             project_path,
             &artifact,
@@ -12493,10 +12548,17 @@ fn perform_render_task(
                     current_track,
                 );
             },
+            Some(cancel_token.as_ref()),
         )?);
     }
-    render_task::lock(task).set_phase(render_task::Phase::Writing);
-    match apply_render(artifact, pending, overwrite)?.with_commit_model("none") {
+    {
+        let mut guard = render_task::lock(task);
+        if !guard.is_rendering() || guard.cancel_requested() {
+            return Err(Fault::render_cancelled());
+        }
+        guard.set_phase(render_task::Phase::Writing);
+    }
+    match apply_render_cancellable(artifact, pending, overwrite, task)?.with_commit_model("none") {
         ToolResponse::Success { data } => Ok(data),
         ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
     }
@@ -12584,7 +12646,8 @@ fn slim_done_result(snapshot: &mut Value) {
     );
 }
 
-/// `yeban_render_master_cancel` 的施加：仅允许取消仍在排队的任务（不落盘保证）。
+/// `yeban_render_master_cancel` 的施加：排队中从 FIFO 队列撤票；运行中（master /
+/// contributions / writing）置协作取消令牌并进入 `cancelled` 终态，保证不发布输出文件。
 fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolResponse, Fault> {
     let task = domain
         .render_tasks
@@ -12603,31 +12666,39 @@ fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolRe
             "phase": terminal_phase,
             "correctiveHint": "终态任务无需取消；需要新结果请用 yeban_render_master_start 启动新任务。"));
     }
-    let was_queued = gate.cancel_ticket(render_id);
-    if !was_queued {
+    if state.is_committing() {
         let current_phase = state.phase_label();
         return Err(fault_json!(conflict, format!(
-            "renderId `{render_id}` 正在渲染（phase={current_phase}），取消只支持仍在 phase=queued 的排队任务"
-        ), "reason": "renderCancelOnlyQueued",
+            "renderId `{render_id}` 正在完成最终落盘（phase={current_phase}），已过取消点"
+        ), "reason": "renderAlreadyCommitting",
             "renderId": render_id,
             "state": "rendering",
             "phase": current_phase,
-            "hint": "运行中的渲染不受理取消（避免半成品文件/状态歧义）；等待它完成，或只取消尚未放行的排队任务。" ));
+            "hint": "输出已进入最终原子发布窗口，不再受理取消；稍后用 yeban_render_master_status 查询终态。"));
     }
+    let phase_before = state.phase_label();
+    let was_queued = gate.cancel_ticket(render_id);
     state.mark_cancelled();
     let snapshot = state.snapshot();
     drop(state);
+    let note = if was_queued {
+        "任务在排队阶段（尚未取得运行位）被取消：不会开始渲染、不会创建或覆盖输出路径；可用 yeban_render_master_status 查询 cancelled 终态。"
+    } else {
+        "任务在运行中被取消：已停止后台渲染、未创建或覆盖输出路径（临时文件清理）；可用 yeban_render_master_status 查询 cancelled 终态。"
+    };
     Ok(ToolResponse::success(serde_json::json!({
         "renderId": render_id,
         "state": "cancelled",
         "phase": "cancelled",
         "cancelled": true,
-        "wasQueued": true,
+        "wasQueued": was_queued,
+        "wasRunning": !was_queued,
+        "phaseBefore": phase_before,
         "fileWritten": false,
         "queue": gate.info_for(render_id).to_value(),
         "statusTool": "yeban_render_master_status",
         "cancelledSnapshot": snapshot,
-        "note": "任务在排队阶段（尚未取得运行位）被取消：不会开始渲染、不会创建或覆盖输出路径；可用 yeban_render_master_status 查询 cancelled 终态。",
+        "note": note,
     })))
 }
 
@@ -15693,7 +15764,8 @@ fn routing_parallel_path_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<V
 }
 
 /// ISS-MXXZN7CB：`setParam` 目标上存在启用的自动化泳道时静态值会被遮蔽，
-/// 渲染以泳道为准；旧实现 warnings=[]。逐条响亮告警。
+/// 渲染以泳道为准；旧实现 warnings=[]。逐条响亮告警。泳道未在离线渲染
+/// 生效时改报 static-wins（ISS-MYAC8608-DC03DE），不误报遮蔽。
 fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
     let mut seen: Vec<(
@@ -15718,13 +15790,37 @@ fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value>
                 continue;
             }
             seen.push((track_id.to_owned(), target.to_owned()));
-            warnings.push(serde_json::json!({
-                "code": "parameterShadowedByAutomation",
-                "trackId": track_id.to_canonical_string(),
-                "laneTarget": format!("{target:?}"),
-                "staticValue": new_val,
-                "hint": "该参数存在启用的自动化泳道：渲染以泳道值为准，静态 setParam 值会被遮蔽；请改写自动化点、清空泳道或关闭 readEnabled",
-            }));
+            // 只有泳道真在离线渲染生效时静态值才被遮蔽；未生效时渲染以
+            // 静态值为准（static wins），不得误报 shadow，须点名真实原因
+            // （如设备旁路 bypass）（ISS-MYAC8608-DC03DE）。
+            let status = render::offline_lane_status(project, target);
+            if status.supported {
+                warnings.push(serde_json::json!({
+                    "code": "parameterShadowedByAutomation",
+                    "trackId": track_id.to_canonical_string(),
+                    "laneTarget": format!("{target:?}"),
+                    "staticValue": new_val,
+                    "hint": "该参数存在启用的自动化泳道：渲染以泳道值为准，静态 setParam 值会被遮蔽；请改写自动化点、清空泳道或关闭 readEnabled",
+                }));
+            } else {
+                let reason = status
+                    .residual
+                    .map_or("notApplied", yeban_render::automation::LaneResidual::as_str);
+                let bypassed =
+                    status.residual == Some(yeban_render::automation::LaneResidual::DeviceBypassed);
+                warnings.push(serde_json::json!({
+                    "code": "automationLaneNotAppliedStaticWins",
+                    "trackId": track_id.to_canonical_string(),
+                    "laneTarget": format!("{target:?}"),
+                    "staticValue": new_val,
+                    "reason": reason,
+                    "hint": if bypassed {
+                        "该设备已被旁路 (bypassed)：自动化泳道未在离线渲染生效，渲染以静态 setParam 值为准 (static wins)，泳道值不会遮蔽它；请先取消旁路 (un-bypass) 泳道才会生效"
+                    } else {
+                        "自动化泳道未在离线渲染生效：渲染以静态 setParam 值为准 (static wins)，泳道值不会遮蔽它；请改用可在离线渲染落点的目标"
+                    },
+                }));
+            }
         }
     });
     warnings
@@ -19177,5 +19273,144 @@ mod move_tree_regression_tests {
         );
         let _ = std::fs::remove_dir_all(&dir_a);
         let _ = std::fs::remove_dir_all(&dir_b);
+    }
+
+    /// ISS-MYAC8608-DC03DE: lane not applied in offline render must not claim
+    /// effectiveValue/source=automation nor false shadow warning; bypass named.
+    #[test]
+    fn unapplied_automation_disclosure_static_wins_and_bypass_named() {
+        use super::*;
+        use yeban_model::{AutomationLane, AutomationPoint, CurveType, DeviceKind};
+        let mut project = yeban_model::samples::filled_project();
+        let lead_id = *project
+            .tracks
+            .iter()
+            .find(|(_, t)| !t.devices.is_empty())
+            .map(|(id, _)| id)
+            .expect("lead");
+        let target = AutomationTarget::DeviceParam {
+            track_id: lead_id,
+            slot_index: 0,
+            param_index: 0,
+        };
+        // Repro A: instrument param lane (cutoff) not applied; static 1200 wins.
+        let mut args = Map::new();
+        args.insert("lane".to_owned(), Value::from("DeviceParam"));
+        args.insert("slotIndex".to_owned(), Value::from(0_u64));
+        args.insert("paramIndex".to_owned(), Value::from(0_u64));
+        args.insert("ticks".to_owned(), serde_json::json!([0]));
+        args.insert(
+            "point".to_owned(),
+            serde_json::json!({"tick": 0, "value": 20000.0}),
+        );
+        let edit = automation::plan(&project, &args, lead_id).expect("plan A");
+        assert!(!edit.applied_in_offline_render, "A lane must be unapplied");
+        let after = edit.values_after.as_ref().expect("valuesAfter")[0];
+        assert_eq!(after.automation_value, Some(20000.0));
+        assert_eq!(after.effective_value, 1200.0, "static wins: {after:?}");
+        assert_eq!(after.source, "static");
+        let data = edit.data().expect("data A");
+        assert_eq!(data["valuesAfter"][0]["source"], "static");
+        assert!(
+            data["warnings"]
+                .as_array()
+                .expect("warnings")
+                .iter()
+                .any(|w| {
+                    w["code"] == "automationLanesNotApplied"
+                        && w["message"].as_str().is_some_and(|m| m.contains("static"))
+                }),
+            "warning must name static-wins: {data}"
+        );
+        // Shadow: enabled unapplied lane + setParam => no false shadow.
+        {
+            let track = project.tracks.get_mut(&lead_id).expect("lead");
+            let mut lane = AutomationLane::implicit(target);
+            lane.points.insert(
+                lead_id,
+                AutomationPoint {
+                    id: lead_id,
+                    tick: 0,
+                    value: 20000.0,
+                    curve: CurveType::Linear,
+                },
+            );
+            track.automation_lanes.insert(target, lane);
+        }
+        let set_param = [Op::SetParam {
+            target,
+            old_val: 1200.0,
+            new_val: 500.0,
+        }];
+        let warnings = parameter_shadow_warnings(&project, &set_param);
+        assert!(
+            !warnings
+                .iter()
+                .any(|w| w["code"] == "parameterShadowedByAutomation"),
+            "false shadow A: {warnings:?}"
+        );
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w["code"] == "automationLaneNotAppliedStaticWins"),
+            "static-wins disclosure A: {warnings:?}"
+        );
+        // Repro B: bypassed channel-strip effect input_gain_db.
+        {
+            let track = project.tracks.get_mut(&lead_id).expect("lead");
+            track.devices[0].kind = DeviceKind::InternalEffect;
+            track.devices[0].bypassed = true;
+            track.devices[0].params[0].name = "input_gain_db".to_owned();
+            track.devices[0].params[0].value = 0.0;
+        }
+        let mut args_b = args.clone();
+        args_b.insert(
+            "point".to_owned(),
+            serde_json::json!({"tick": 0, "value": 6.0}),
+        );
+        let edit_b = automation::plan(&project, &args_b, lead_id).expect("plan B");
+        assert!(!edit_b.applied_in_offline_render);
+        let data_b = edit_b.data().expect("data B");
+        assert_eq!(data_b["residualReason"], "deviceBypassed", "{data_b}");
+        assert_eq!(data_b["valuesAfter"][0]["source"], "static");
+        assert_eq!(data_b["valuesAfter"][0]["effectiveValue"], 0.0);
+        let warnings_b = parameter_shadow_warnings(&project, &set_param);
+        assert!(
+            !warnings_b
+                .iter()
+                .any(|w| w["code"] == "parameterShadowedByAutomation"),
+            "false shadow B: {warnings_b:?}"
+        );
+        assert!(
+            warnings_b.iter().any(|w| {
+                w["code"] == "automationLaneNotAppliedStaticWins"
+                    && w["reason"] == "deviceBypassed"
+                    && w["hint"].as_str().is_some_and(|h| h.contains("bypass"))
+            }),
+            "bypass disclosure B: {warnings_b:?}"
+        );
+        // Contrast: applied TrackVolume lane still shadows + effective=automation.
+        let vol = AutomationTarget::TrackVolume { track_id: lead_id };
+        let warnings_c = parameter_shadow_warnings(
+            &project,
+            &[Op::SetParam {
+                target: vol,
+                old_val: -3.0,
+                new_val: 0.0,
+            }],
+        );
+        assert!(
+            warnings_c
+                .iter()
+                .any(|w| w["code"] == "parameterShadowedByAutomation"),
+            "applied lane still shadows: {warnings_c:?}"
+        );
+        let mut args_c = Map::new();
+        args_c.insert("lane".to_owned(), Value::from("TrackVolume"));
+        args_c.insert("ticks".to_owned(), serde_json::json!([0]));
+        let edit_c = automation::plan(&project, &args_c, lead_id).expect("plan C");
+        assert!(edit_c.applied_in_offline_render, "contrast applied");
+        assert_eq!(edit_c.values_before[0].source, "automation");
+        assert_eq!(edit_c.values_before[0].effective_value, -6.0);
     }
 }

@@ -7106,6 +7106,32 @@ pub fn track_contributions_with_progress(
     assets: &dyn AssetStore,
     progress: &mut dyn FnMut(usize, usize, usize, &str),
 ) -> Result<Vec<TrackContribution>, Fault> {
+    track_contributions_with_progress_cancellable(
+        project,
+        project_path,
+        master,
+        request,
+        now_ms,
+        assets,
+        progress,
+        None,
+    )
+}
+
+/// 与 [`track_contributions_with_progress`] 相同，另在基线/每条轨的整曲渲染前后
+/// 传播协作取消令牌；置位时返回 [`Fault::render_cancelled`]，不产出半份 contribution。
+#[allow(clippy::too_many_arguments)]
+pub fn track_contributions_with_progress_cancellable(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    master: &RenderArtifact,
+    request: &RenderRequest,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+    progress: &mut dyn FnMut(usize, usize, usize, &str),
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<TrackContribution>, Fault> {
+    let cancelled = || cancel.is_some_and(|token| token.load(Ordering::Relaxed));
     let basis = RenderRequest {
         format_index: request.format_index,
         sample_rate: request.sample_rate,
@@ -7152,7 +7178,20 @@ pub fn track_contributions_with_progress(
     } else {
         project
     };
-    let baseline = build(contribution_project, project_path, &basis, now_ms, assets)?;
+    if cancelled() {
+        return Err(Fault::render_cancelled());
+    }
+    let baseline = build_cancellable(
+        contribution_project,
+        project_path,
+        &basis,
+        now_ms,
+        assets,
+        cancel,
+    )?;
+    if cancelled() {
+        return Err(Fault::render_cancelled());
+    }
     let reference = decode_master_payload(&baseline)?;
     let mut rows = Vec::with_capacity(project.tracks.len());
     let total_tracks = project.tracks.len().saturating_sub(1);
@@ -7161,6 +7200,9 @@ pub fn track_contributions_with_progress(
     for (&track_id, track) in &project.tracks {
         if track_id == project.master_bus_track_id {
             continue;
+        }
+        if cancelled() {
+            return Err(Fault::render_cancelled());
         }
         progress(
             tracks_processed,
@@ -7187,7 +7229,11 @@ pub fn track_contributions_with_progress(
             .get_mut(&track_id)
             .expect("轨来自同一份 tracks 遍历")
             .mute = true;
-        let muted = build(&muted_project, project_path, &basis, now_ms, assets)?;
+        let muted =
+            build_cancellable(&muted_project, project_path, &basis, now_ms, assets, cancel)?;
+        if cancelled() {
+            return Err(Fault::render_cancelled());
+        }
         let muted_samples = decode_master_payload(&muted)?;
         let (delta_rms_dbfs, delta_peak_dbfs) = delta_levels(&reference, &muted_samples)?;
         let reason = if delta_rms_dbfs.is_none() && delta_peak_dbfs.is_none() {
@@ -7212,6 +7258,9 @@ pub fn track_contributions_with_progress(
         });
         tracks_processed = tracks_processed.saturating_add(1);
         extra_renders_completed = extra_renders_completed.saturating_add(1);
+    }
+    if cancelled() {
+        return Err(Fault::render_cancelled());
     }
     Ok(rows)
 }

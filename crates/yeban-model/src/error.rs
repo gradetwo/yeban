@@ -445,6 +445,18 @@ pub enum ModelError {
         bus: EntityId,
     },
 
+    /// 侧链键输入自环（T-FIX-2020530）：源与目的是同一节点时检波器会
+    /// 把自己的输出当键，边语义无定义，连接阶段必须响亮拒绝。
+    #[error(
+        "sidechain edge `{edge}` is a self-loop on `{node}`; sidechain source and destination must be different nodes"
+    )]
+    SidechainSelfLoop {
+        /// 出问题那条边的身份。
+        edge: EntityId,
+        /// 同时作为源与目的的节点身份。
+        node: EntityId,
+    },
+
     /// 侧链目的是主总线（T-FIX-2017251，裁决 4581 B2）：键输入只能喂音轨 /
     /// 辅助返回的检波器，喂 Master 没有求值落点，必须响亮拒绝。
     #[error(
