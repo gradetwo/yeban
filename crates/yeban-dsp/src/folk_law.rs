@@ -1184,6 +1184,28 @@ impl FolkVoice {
         self.gate = true;
     }
 
+    /// 为下一次二胡起音预置前倚音或垫指滑音（`grace_semis` 为半音偏移，`grace_ms` 为滑行时长）。
+    #[inline]
+    pub fn set_erhu_grace_slide(&mut self, grace_semis: f32, grace_ms: f32) {
+        self.erhu_dwg.set_next_grace_slide(grace_semis, grace_ms);
+    }
+
+    /// 在当前发声的二胡长音中触发一次左手打音（不换弓，清脆上邻音轻击回落）。
+    #[inline]
+    pub fn trigger_erhu_finger_tap(&mut self, semis: f32, dur_ms: f32) {
+        if self.erhu_dwg_active {
+            self.erhu_dwg.trigger_finger_tap(semis, dur_ms);
+        }
+    }
+
+    /// 在当前二胡乐句尾音触发一次克制悠扬的回滑音（配合弓压缓收）。
+    #[inline]
+    pub fn trigger_erhu_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
+        if self.erhu_dwg_active {
+            self.erhu_dwg.trigger_tail_turn(dip_semis, dur_ms);
+        }
+    }
+
     /// 释放音符，平滑收弓/收气进入余韵。
     #[inline]
     pub fn note_off(&mut self) {

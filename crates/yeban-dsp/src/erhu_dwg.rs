@@ -1,6 +1,6 @@
 //! # 二胡弓弦粘滑数字波导 + 实测最小相位蟒皮琴筒脉冲响应（IR）声部
 //!
-//! 融合四层真实声学建模：
+//! 融合五层真实声学与演奏法建模：
 //! 1. **无指板指肉阻尼物理波导**：双段 3 阶 Lagrange 分数延迟线 + 稳态 Helmholtz 粘滑弓表；
 //!    模拟真实二胡无指板、左手指肉凌空按弦的物理特性——低把位保留丰富歌唱泛音，高把位随有效弦长缩短
 //!    自然增强指肉高频吸收，呈现真二胡高音区清透、圆润、如人声轻吟般的悠扬甜润；
@@ -9,8 +9,9 @@
 //!    `1150 Hz (-8.5 dB)` 实测琴腔去鼻音深谷、`1660 Hz (+3.6 dB)` 细腻歌唱喉音，配合随弓压开合的动态明暗滤波
 //!    与共享木腔空灵余韵（`RT60 ≈ 0.34 s`）；
 //! 4. **依音势而变的有机运弓（非机械过山车）与双槽无缝换弓**：根据每个音的力度、音区、上下行音程与连奏关系
-//!    自动匹配运弓形态——上行强音果断推起并饱满延续，下行弱音温润叹息渐收，连奏经过音气断意连、顺势流淌；
-//!    双物理波导槽乒乓换弓彻底消除换弓“啪”声。
+//!    自动匹配运弓形态，双物理波导槽乒乓换弓彻底消除换弓“啪”声；
+//! 5. **真实二胡演奏技法引擎**：对数音高 S 型加减速滑音（滑音中自动柔化弓压并暂停揉弦，落音后绽放）、
+//!    每周期有机微抖动压揉（告别电风扇式机械颤音）、前倚音/垫指滑音、打音与句尾克制回滑音。
 //!
 //! 全程零堆分配、纯 `libm`、无 `unsafe`。
 
@@ -275,6 +276,12 @@ fn soft_clip(x: f32) -> f32 {
     libm::tanhf(x)
 }
 
+#[inline]
+fn smoothstep(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
 /// 单槽二胡物理波导与琴筒共鸣核心（由 `ErhuDwgVoice` 双槽乒乓调度以实现零“啪”声换弓）。
 #[derive(Debug, Clone)]
 struct ErhuCore {
@@ -298,13 +305,26 @@ struct ErhuCore {
     hair_bp: ErhuBiquad,
     out_lp: ErhuBiquad,
     expr_lp: f32,
-    // 音高与滑音状态
+    // S 型加减速滑音引擎（替代机械一阶指数滑音）
     current_f0: f32,
     target_f0: f32,
-    porta_coeff: f32,
+    slide_start_f0: f32,
+    slide_elapsed_sec: f32,
+    slide_dur_sec: f32,
+    slide_hold_frac: f32,
+    slide_active: bool,
     scoop_semis: f32,
     scoop_env: f32,
     scoop_decay: f32,
+    // 装饰音技法：打音（finger tap）与句尾回滑音（tail turn）
+    tap_active: bool,
+    tap_semis: f32,
+    tap_elapsed_sec: f32,
+    tap_dur_sec: f32,
+    turn_active: bool,
+    turn_dip_semis: f32,
+    turn_elapsed_sec: f32,
+    turn_dur_sec: f32,
     // 依音势而变的运弓形态参数（0.0 = 柔和叹息渐收，1.0 = 上行强音果断推满）
     note_drive: f32,
     is_legato_note: bool,
@@ -314,12 +334,13 @@ struct ErhuCore {
     release_coeff: f32,
     vel_norm: f32,
     note_age_sec: f32,
+    post_slide_age_sec: f32,
     release_age_sec: f32,
     legato_dip: f32,
     legato_dip_decay: f32,
     bow_pos: f32,
     bow_offset: f32,
-    // 拟人化压揉曲线
+    // 拟人化压揉曲线（每周期独立微抖动幅度与周期，消除机械电风扇感）
     vib_phase: f32,
     vib_rate_hz: f32,
     vib_depth_cents: f32,
@@ -327,6 +348,10 @@ struct ErhuCore {
     vib_delay_sec: f32,
     vib_env: f32,
     vib_rate_drift: f32,
+    vib_cycle_depth_mul: f32,
+    vib_cycle_rate_mul: f32,
+    vib_depth_smooth: f32,
+    vib_rate_smooth: f32,
     // 瞬态与非周期慢漂移
     trans_env: f32,
     trans_decay: f32,
@@ -358,10 +383,22 @@ impl ErhuCore {
             expr_lp: 0.0,
             current_f0: 293.66,
             target_f0: 293.66,
-            porta_coeff: 0.002,
+            slide_start_f0: 293.66,
+            slide_elapsed_sec: 0.0,
+            slide_dur_sec: 0.07,
+            slide_hold_frac: 0.0,
+            slide_active: false,
             scoop_semis: -0.28,
             scoop_env: 0.0,
             scoop_decay: 0.9994,
+            tap_active: false,
+            tap_semis: 2.0,
+            tap_elapsed_sec: 0.0,
+            tap_dur_sec: 0.045,
+            turn_active: false,
+            turn_dip_semis: -1.6,
+            turn_elapsed_sec: 0.0,
+            turn_dur_sec: 0.19,
             note_drive: 0.5,
             is_legato_note: false,
             env: 0.0,
@@ -369,6 +406,7 @@ impl ErhuCore {
             release_coeff: 0.0005,
             vel_norm: 0.8,
             note_age_sec: 0.0,
+            post_slide_age_sec: 0.0,
             release_age_sec: 0.0,
             legato_dip: 0.0,
             legato_dip_decay: 0.998,
@@ -381,6 +419,10 @@ impl ErhuCore {
             vib_delay_sec: 0.16,
             vib_env: 0.0,
             vib_rate_drift: 0.0,
+            vib_cycle_depth_mul: 1.0,
+            vib_cycle_rate_mul: 1.0,
+            vib_depth_smooth: 1.0,
+            vib_rate_smooth: 1.0,
             trans_env: 0.0,
             trans_decay: 0.997,
             drift_lp: 0.0,
@@ -438,14 +480,14 @@ impl ErhuCore {
         vib_rate_hz: f32,
         vib_depth_cents: f32,
         vib_delay_ms: f32,
+        grace_slide: Option<(f32, f32)>,
     ) {
         self.configure_filters(sample_rate);
         let f0 = f0_hz.clamp(120.0, self.sr * 0.14);
         self.vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.12, 1.0);
         self.bow_pos = bow_pos.clamp(0.10, 0.16);
         self.vib_rate_hz = vib_rate_hz.clamp(3.8, 6.6);
-        self.vib_depth_cents = (vib_depth_cents * 1.12).clamp(0.0, 36.0);
-        self.vib_delay_sec = (vib_delay_ms.max(65.0) * 0.00075).clamp(0.06, 0.36);
+        self.vib_depth_cents = vib_depth_cents.clamp(0.0, 32.0);
 
         // 根据本音的力度、音区、上下行音程动态决定运弓性格（0.0 = 柔叹渐收，1.0 = 上行强音果断推满）
         let pitch_step = if prev_f0_hz > 60.0 {
@@ -458,12 +500,19 @@ impl ErhuCore {
         self.note_drive =
             ((self.vel_norm - 0.50) * 1.45 + step_bias + 0.18 * high_reg).clamp(0.0, 1.0);
 
+        // 经过音/弱音推迟揉弦起效，让短音干脆清澈，长音/强音自然绽放压揉
+        let base_vib_delay = (vib_delay_ms.max(65.0) * 0.00080).clamp(0.07, 0.38);
+        let pass_note_pad = if legato && self.note_drive < 0.55 {
+            0.065
+        } else {
+            0.0
+        };
+        self.vib_delay_sec = (base_vib_delay + pass_note_pad).clamp(0.07, 0.44);
+
         let atk_s = (attack_ms.max(28.0) * 0.001 * self.sr).max(120.0);
         let rel_s = (release_ms.max(65.0) * 0.001 * self.sr).max(240.0);
-        let porta_s = (portamento_ms.max(24.0) * 0.001 * self.sr).max(96.0);
         self.attack_coeff = 1.0 - libm::expf(-2.2 / atk_s);
         self.release_coeff = 1.0 - libm::expf(-3.0 / rel_s);
-        self.porta_coeff = 1.0 - libm::expf(-3.0 / porta_s);
 
         let tr_s = (0.018 * self.sr).max(64.0);
         self.trans_decay = libm::expf(-3.2 / tr_s);
@@ -475,11 +524,19 @@ impl ErhuCore {
         self.target_f0 = f0;
         self.gate = true;
         self.release_age_sec = 0.0;
+        self.tap_active = false;
+        self.turn_active = false;
+
+        // 每次新音初始化一轮自然的揉弦微抖动倍率
+        let r1 = self.next_noise();
+        let r2 = self.next_noise();
+        self.vib_cycle_depth_mul = (1.0 + 0.18 * r1).clamp(0.78, 1.22);
+        self.vib_cycle_rate_mul = (1.0 + 0.10 * r2).clamp(0.88, 1.12);
 
         if !legato || !self.active {
             self.is_legato_note = false;
             self.note_age_sec = 0.0;
-            self.current_f0 = f0;
+            self.post_slide_age_sec = 0.0;
             self.nut_delay.reset();
             self.bridge_delay.reset();
             self.bridge_lp = 0.0;
@@ -497,21 +554,108 @@ impl ErhuCore {
             self.env = 0.0;
             self.vib_env = 0.0;
             self.vib_phase = 0.0;
-            // 仅在非连奏起弓时按音势轻挑入音（下行落音仅微挑 -18c，上行/强音挑 -34c）
-            self.scoop_semis = if pitch_step < -1.0 { -0.18 } else { -0.34 };
-            self.scoop_env = 1.0;
+            self.vib_depth_smooth = self.vib_cycle_depth_mul;
+            self.vib_rate_smooth = self.vib_cycle_rate_mul;
             self.trans_env = 1.0;
             self.legato_dip = 0.0;
+
+            if let Some((g_semis, g_ms)) = grace_slide {
+                // 显式前倚音 / 垫指滑音：从倚音起振，短暂驻留后以 S 型曲线滑向本音
+                let g_semis = g_semis.clamp(-7.0, 7.0);
+                let start_f0 = (f0 * libm::powf(2.0, g_semis / 12.0)).clamp(110.0, self.sr * 0.14);
+                self.current_f0 = start_f0;
+                self.slide_start_f0 = start_f0;
+                self.slide_elapsed_sec = 0.0;
+                self.slide_dur_sec = (g_ms * 0.001).clamp(0.035, 0.24);
+                self.slide_hold_frac = if g_semis.abs() >= 1.5 { 0.13 } else { 0.05 };
+                self.slide_active = true;
+                self.scoop_semis = 0.0;
+                self.scoop_env = 0.0;
+            } else if pitch_step >= 4.0 && self.vel_norm >= 0.65 {
+                // 上行强跳进自动触发细腻垫指上滑音（-1.4 半音 S 型柔和推上）
+                let auto_semis = (-1.2 - 0.08 * (pitch_step - 4.0).min(5.0)).clamp(-1.8, -1.2);
+                let start_f0 =
+                    (f0 * libm::powf(2.0, auto_semis / 12.0)).clamp(110.0, self.sr * 0.14);
+                self.current_f0 = start_f0;
+                self.slide_start_f0 = start_f0;
+                self.slide_elapsed_sec = 0.0;
+                self.slide_dur_sec =
+                    (0.072 + 0.006 * (pitch_step - 4.0).min(6.0)).clamp(0.06, 0.12);
+                self.slide_hold_frac = 0.06;
+                self.slide_active = true;
+                self.scoop_semis = 0.0;
+                self.scoop_env = 0.0;
+            } else {
+                self.current_f0 = f0;
+                self.slide_start_f0 = f0;
+                self.slide_active = false;
+                // 独立起弓微挑入音（下行落音仅微挑 -18c，上行/强音挑 -32c）
+                self.scoop_semis = if pitch_step < -1.0 { -0.18 } else { -0.32 };
+                self.scoop_env = 1.0;
+            }
+
             let seed = 0.008 * self.vel_norm;
             self.nut_delay.push(seed);
         } else {
-            // 连奏换音：顺势流淌，仅做轻微换指微韵（14% 轻触，不硬挖深坑、不强造过山车）
+            // 连奏换音：启用对数音高 S 型加减速滑音（距离越远滑行越舒展）
             self.is_legato_note = true;
             self.note_age_sec = 0.0;
-            self.trans_env = 0.08;
-            self.legato_dip = 0.14;
+            self.post_slide_age_sec = 0.0;
+            self.trans_env = 0.06;
+            self.legato_dip = 0.10;
+            self.scoop_env = 0.0;
+
+            if let Some((g_semis, g_ms)) = grace_slide {
+                let g_semis = g_semis.clamp(-7.0, 7.0);
+                let start_f0 = (f0 * libm::powf(2.0, g_semis / 12.0)).clamp(110.0, self.sr * 0.14);
+                self.slide_start_f0 = start_f0;
+                self.current_f0 = start_f0;
+                self.slide_elapsed_sec = 0.0;
+                self.slide_dur_sec = (g_ms * 0.001).clamp(0.035, 0.24);
+                self.slide_hold_frac = if g_semis.abs() >= 1.5 { 0.16 } else { 0.04 };
+                self.slide_active = true;
+            } else {
+                let interval = (12.0 * libm::log2f(f0 / self.current_f0.max(60.0))).abs();
+                if interval >= 0.05 {
+                    self.slide_start_f0 = self.current_f0;
+                    self.slide_elapsed_sec = 0.0;
+                    let base_sec = (portamento_ms.max(24.0) * 0.001).clamp(0.030, 0.22);
+                    let dist_scale = (0.78 + 0.11 * interval).clamp(0.80, 1.55);
+                    self.slide_dur_sec = (base_sec * dist_scale).clamp(0.035, 0.26);
+                    self.slide_hold_frac = 0.0;
+                    self.slide_active = true;
+                } else {
+                    self.slide_active = false;
+                }
+            }
         }
         self.active = true;
+    }
+
+    /// 在当前发声长音中触发一次真实左手“打音”（不换弓，清脆上邻音轻击回落）。
+    fn trigger_finger_tap(&mut self, semis: f32, dur_ms: f32) {
+        if !self.active || !self.gate {
+            return;
+        }
+        self.tap_semis = semis.clamp(0.5, 5.0);
+        self.tap_dur_sec = (dur_ms * 0.001).clamp(0.025, 0.095);
+        self.tap_elapsed_sec = 0.0;
+        self.tap_active = true;
+    }
+
+    /// 在乐句尾段触发一次克制悠扬的“回滑音”（轻柔下叹后微托回升，伴随弓压缓收）。
+    fn trigger_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
+        if !self.active || !self.gate {
+            return;
+        }
+        self.turn_dip_semis = if dip_semis.abs() < 0.2 {
+            -1.6
+        } else {
+            dip_semis.clamp(-4.0, 4.0)
+        };
+        self.turn_dur_sec = (dur_ms * 0.001).clamp(0.090, 0.360);
+        self.turn_elapsed_sec = 0.0;
+        self.turn_active = true;
     }
 
     /// 换弓时对旧槽触发约 58 ms 顺滑抬弓余振渐隐（保持原弦继续自然振动，零斜率折角）。
@@ -527,6 +671,9 @@ impl ErhuCore {
     fn reset(&mut self) {
         self.active = false;
         self.gate = false;
+        self.slide_active = false;
+        self.tap_active = false;
+        self.turn_active = false;
         self.env = 0.0;
         self.nut_delay.reset();
         self.bridge_delay.reset();
@@ -557,8 +704,75 @@ impl ErhuCore {
         let inv_sr = 1.0 / self.sr;
         self.note_age_sec += inv_sr;
 
-        // 1. 滑音与起音微上挑轨迹
-        self.current_f0 += (self.target_f0 - self.current_f0) * self.porta_coeff;
+        // 1. S 型加减速滑音引擎（滑行中自动柔化弓压并暂停揉弦，落音后再自然绽放）
+        let mut slide_vel_env = 0.0_f32;
+        if self.slide_active {
+            self.slide_elapsed_sec += inv_sr;
+            let raw_u = (self.slide_elapsed_sec / self.slide_dur_sec.max(0.01)).clamp(0.0, 1.0);
+            let hold = self.slide_hold_frac.clamp(0.0, 0.35);
+            let glide_u = if raw_u <= hold {
+                0.0
+            } else {
+                ((raw_u - hold) / (1.0 - hold)).clamp(0.0, 1.0)
+            };
+            let s = smoothstep(glide_u);
+            let ratio = (self.target_f0 / self.slide_start_f0.max(60.0)).clamp(0.25, 4.0);
+            self.current_f0 = self.slide_start_f0 * libm::powf(ratio, s);
+            slide_vel_env = 4.0 * glide_u * (1.0 - glide_u);
+            if raw_u >= 0.82 {
+                self.post_slide_age_sec += inv_sr;
+            }
+            if raw_u >= 1.0 {
+                self.current_f0 = self.target_f0;
+                self.slide_active = false;
+            }
+        } else {
+            self.current_f0 = self.target_f0;
+            self.post_slide_age_sec += inv_sr;
+        }
+
+        // 打音（finger tap）包络：快速轻击上邻音并清脆回落
+        let mut tap_offset_semis = 0.0_f32;
+        let mut tap_env_bump = 0.0_f32;
+        let mut ornament_vib_duck = 1.0_f32;
+        if self.tap_active {
+            self.tap_elapsed_sec += inv_sr;
+            let u = (self.tap_elapsed_sec / self.tap_dur_sec.max(0.015)).clamp(0.0, 1.0);
+            let shape = if u < 0.22 {
+                smoothstep(u / 0.22)
+            } else if u < 0.48 {
+                1.0
+            } else {
+                1.0 - smoothstep((u - 0.48) / 0.52)
+            };
+            tap_offset_semis = self.tap_semis * shape;
+            tap_env_bump = 0.10 * shape;
+            ornament_vib_duck *= 1.0 - 0.85 * shape;
+            if u >= 1.0 {
+                self.tap_active = false;
+            }
+        }
+
+        // 句尾回滑音（tail turn）：前 55% 柔和下叹，后 45% 轻托微回，伴随弓压缓收
+        let mut turn_offset_semis = 0.0_f32;
+        let mut turn_bow_taper = 1.0_f32;
+        if self.turn_active {
+            self.turn_elapsed_sec += inv_sr;
+            let u = (self.turn_elapsed_sec / self.turn_dur_sec.max(0.06)).clamp(0.0, 1.0);
+            let shape = if u < 0.55 {
+                smoothstep(u / 0.55)
+            } else {
+                let back = smoothstep((u - 0.55) / 0.45);
+                1.0 - 0.42 * back
+            };
+            turn_offset_semis = self.turn_dip_semis * shape;
+            turn_bow_taper = 1.0 - 0.48 * smoothstep(u);
+            ornament_vib_duck *= 1.0 - 0.78 * smoothstep(u);
+            if u >= 1.0 {
+                self.turn_active = false;
+            }
+        }
+
         self.scoop_env = flush_denormal(self.scoop_env * self.scoop_decay);
         self.legato_dip = flush_denormal(self.legato_dip * self.legato_dip_decay);
 
@@ -570,31 +784,23 @@ impl ErhuCore {
         self.vib_rate_drift =
             flush_denormal(self.vib_rate_drift + (n_white - self.vib_rate_drift) * 0.00012);
 
-        // 2. 依音势而变的自然运弓曲线（杜绝千篇一律的机械过山车）：
-        //    - 高驱动音（上行大跳 / 强力度高潮）：果断推起并饱满延续渐强（crescendo），久唱不塌；
-        //    - 低驱动音（弱起 / 下行落音 / 句尾）：柔和入弦后自然渐收叹息（decrescendo）；
-        //    - 连奏经过音：顺势衔接，绝不每个音都重新掉底再爬坡。
+        // 2. 依音势而变的自然运弓曲线（叠加滑音自动松弓压与回滑渐收）
         if self.gate {
             let t = self.note_age_sec;
             let d = self.note_drive;
             let swell = if self.is_legato_note {
-                // 连奏音：从当前力度顺势微推或缓落，一气呵成
                 let base = 0.88 + 0.18 * d;
                 let long_drift = if d > 0.55 {
-                    // 高潮长连音（如 D5）：后段越唱越饱满舒展
                     1.0 + 0.12 * (1.0 - libm::expf(-t / 0.65))
                 } else {
-                    // 下行柔连音（如 B4 / E4 / D4）：后段温柔收敛
                     0.68 + 0.32 * libm::expf(-(t - 0.35).max(0.0) / 0.95)
                 };
                 base * long_drift
             } else {
-                // 独立起弓音：根据 note_drive 在“柔叹收束”与“稳健推满”间连续变化
                 let start_lvl = 0.34 + 0.24 * d;
                 let rise_tau = 0.32 - 0.16 * d;
                 let rise = 1.0 - libm::expf(-t / rise_tau);
                 let peak_lvl = 0.86 + 0.26 * d;
-                // 弱音/下行音从 0.55s 后柔和渐弱叹息；强音/上行音稳健托住，1.1s 后才微收
                 let hold_end = 0.52 + 0.58 * d;
                 let tail_floor = 0.36 + 0.44 * d;
                 let tail_tau = 0.95 + 0.80 * d;
@@ -602,24 +808,30 @@ impl ErhuCore {
                     + (1.0 - tail_floor) * libm::expf(-(t - hold_end).max(0.0) / tail_tau);
                 (start_lvl + (peak_lvl - start_lvl) * rise) * taper
             };
-            let organic_swell = swell * (1.0 + self.bow_breath_lp * 0.14);
+            // 滑音过程中自动轻卸约 16% 弓压，使滑音丝滑不刮擦
+            let slide_bow_soften = 1.0 - 0.16 * slide_vel_env;
+            let organic_swell = swell
+                * (1.0 + self.bow_breath_lp * 0.14 + tap_env_bump)
+                * slide_bow_soften
+                * turn_bow_taper;
             let target_env =
-                (self.vel_norm * organic_swell * (1.0 - self.legato_dip)).clamp(0.05, 1.22);
+                (self.vel_norm * organic_swell * (1.0 - self.legato_dip)).clamp(0.05, 1.24);
             self.env += (target_env - self.env) * self.attack_coeff;
 
-            if t >= self.vib_delay_sec {
-                let u = ((t - self.vib_delay_sec) / 0.30).clamp(0.0, 1.0);
-                let s_curve = u * u * (3.0 - 2.0 * u);
-                // 强音揉弦稳步深化，弱音尾段轻柔平息
+            let vib_slide_gate = (1.0 - 0.92 * slide_vel_env) * ornament_vib_duck;
+            let t_vib = self.post_slide_age_sec;
+            if t_vib >= self.vib_delay_sec {
+                let u = ((t_vib - self.vib_delay_sec) / 0.30).clamp(0.0, 1.0);
+                let s_curve = smoothstep(u);
                 let tail_mod = if d > 0.55 {
                     0.85 + 0.15 * (1.0 - libm::expf(-t / 0.70))
                 } else {
                     0.50 + 0.50 * libm::expf(-(t - 0.80).max(0.0) / 1.10)
                 };
-                let target_vib = s_curve * tail_mod;
-                self.vib_env += (target_vib - self.vib_env) * (6.2 * inv_sr);
+                let target_vib = s_curve * tail_mod * vib_slide_gate;
+                self.vib_env += (target_vib - self.vib_env) * (6.8 * inv_sr);
             } else {
-                self.vib_env = flush_denormal(self.vib_env * (1.0 - 5.5 * inv_sr));
+                self.vib_env = flush_denormal(self.vib_env * (1.0 - 7.5 * inv_sr));
             }
         } else {
             self.release_age_sec += inv_sr;
@@ -627,27 +839,44 @@ impl ErhuCore {
             self.vib_env = flush_denormal(self.vib_env * (1.0 - 5.0 * inv_sr));
         }
 
-        // 3. 拟人化揉弦与尾音微叹坠音（仅在弱收音与抬弓释放时轻叹，强音保持饱满音准）
-        let rate_progress = (self.note_age_sec / 0.90).clamp(0.0, 1.0);
-        let inst_vib_rate = (self.vib_rate_hz * (0.86 + 0.18 * rate_progress)
-            + self.vib_rate_drift * 0.55)
-            .clamp(3.4, 6.8);
+        // 3. 每周期有机微抖动压揉（每过零点重新微调下一周期的深度与速度，告别电风扇感）
+        let vib_smooth_k = (14.0 * inv_sr).clamp(0.0001, 0.05);
+        self.vib_depth_smooth += (self.vib_cycle_depth_mul - self.vib_depth_smooth) * vib_smooth_k;
+        self.vib_rate_smooth += (self.vib_cycle_rate_mul - self.vib_rate_smooth) * vib_smooth_k;
+
+        let rate_progress = (self.post_slide_age_sec / 0.90).clamp(0.0, 1.0);
+        let inst_vib_rate =
+            (self.vib_rate_hz * (0.86 + 0.18 * rate_progress) * self.vib_rate_smooth
+                + self.vib_rate_drift * 0.45)
+                .clamp(3.3, 6.9);
         self.vib_phase += core::f32::consts::TAU * inst_vib_rate * inv_sr;
         if self.vib_phase >= core::f32::consts::TAU {
             self.vib_phase -= core::f32::consts::TAU;
+            let rd = self.next_noise();
+            let rr = self.next_noise();
+            self.vib_cycle_depth_mul = (1.0 + 0.18 * rd).clamp(0.80, 1.18);
+            self.vib_cycle_rate_mul = (1.0 + 0.13 * rr).clamp(0.87, 1.14);
         }
         let vib_sin = libm::sinf(self.vib_phase);
         let vib_shaped = vib_sin + self.vib_asym * (0.5 * (1.0 + vib_sin) - 0.5);
         let vib_dyn = (0.62 + 0.45 * self.env).clamp(0.50, 1.12);
-        let vib_semis = (self.vib_depth_cents / 100.0) * self.vib_env * vib_dyn * vib_shaped;
+        let vib_semis = (self.vib_depth_cents / 100.0)
+            * self.vib_env
+            * vib_dyn
+            * self.vib_depth_smooth
+            * vib_shaped;
 
         let sigh_weight = (1.0 - self.note_drive).clamp(0.15, 1.0);
         let tail_sigh =
             -0.06 * sigh_weight * ((self.note_age_sec - 0.95).max(0.0) / 1.1).clamp(0.0, 1.0)
                 - 0.04 * (self.release_age_sec / 0.16).clamp(0.0, 1.0);
 
-        let total_semis =
-            self.scoop_semis * self.scoop_env + vib_semis + tail_sigh + self.drift_lp * 0.028;
+        let total_semis = self.scoop_semis * self.scoop_env
+            + vib_semis
+            + tap_offset_semis
+            + turn_offset_semis
+            + tail_sigh
+            + self.drift_lp * 0.028;
         let f_inst =
             (self.current_f0 * libm::powf(2.0, total_semis / 12.0)).clamp(110.0, self.sr * 0.14);
 
@@ -720,7 +949,9 @@ impl ErhuCore {
         let expr_alpha = 0.24 + 0.70 * dyn_norm;
         self.expr_lp = flush_denormal(self.expr_lp + (y_base - self.expr_lp) * expr_alpha);
 
-        let vib_am = 1.0 + 0.075 * self.vib_env * vib_sin + self.bow_breath_lp * 0.05;
+        let vib_am = 1.0
+            + 0.075 * self.vib_env * self.vib_depth_smooth * vib_sin
+            + self.bow_breath_lp * 0.05;
         let amp = (self.env * vib_am).clamp(0.0, 1.32);
         let out = self.expr_lp * amp * 0.34;
 
@@ -731,12 +962,13 @@ impl ErhuCore {
     }
 }
 
-/// 二胡双槽乒乓物理建模声部（非连奏换弓无缝交叠余振，连奏单弦平滑滑音，共享木筒空灵余韵）。
+/// 二胡双槽乒乓物理建模声部（非连奏换弓无缝交叠余振，连奏单弦 S 型滑音，支持前倚音/垫指滑音、打音与回滑音）。
 #[derive(Debug, Clone)]
 pub struct ErhuDwgVoice {
     cores: [ErhuCore; 2],
     active_idx: usize,
     last_f0_hz: f32,
+    pending_grace: Option<(f32, f32)>,
     air: ErhuAirResonator,
 }
 
@@ -754,11 +986,27 @@ impl ErhuDwgVoice {
             cores: [ErhuCore::new(0x5EED_E4C7), ErhuCore::new(0x9E37_79B9)],
             active_idx: 0,
             last_f0_hz: 0.0,
+            pending_grace: None,
             air: ErhuAirResonator::new(),
         }
     }
 
-    /// 触发音符（`legato = true` 保持单弦连贯滑音；`legato = false` 触发双槽乒乓无缝换弓）。
+    /// 为下一次 `note_on` 预置前倚音或垫指滑音（`grace_semis` 为相对本音的起始半音偏移，`grace_ms` 为滑行时长）。
+    pub fn set_next_grace_slide(&mut self, grace_semis: f32, grace_ms: f32) {
+        self.pending_grace = Some((grace_semis.clamp(-7.0, 7.0), grace_ms.clamp(35.0, 240.0)));
+    }
+
+    /// 在当前发声长音中触发一次左手“打音”（不换弓，清脆上邻音轻击回落，如 `+2.0` 半音、`45 ms`）。
+    pub fn trigger_finger_tap(&mut self, semis: f32, dur_ms: f32) {
+        self.cores[self.active_idx].trigger_finger_tap(semis, dur_ms);
+    }
+
+    /// 在当前乐句尾音触发一次克制悠扬的“回滑音”（如 `-1.8` 半音、`190 ms`，自动配合弓压缓收）。
+    pub fn trigger_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
+        self.cores[self.active_idx].trigger_tail_turn(dip_semis, dur_ms);
+    }
+
+    /// 触发音符（`legato = true` 保持单弦 S 型连贯滑音；`legato = false` 触发双槽乒乓无缝换弓）。
     #[allow(clippy::too_many_arguments)]
     pub fn note_on(
         &mut self,
@@ -782,6 +1030,7 @@ impl ErhuDwgVoice {
         self.air.configure(sr);
         let prev_f0 = self.last_f0_hz;
         self.last_f0_hz = f0_hz;
+        let grace = self.pending_grace.take();
 
         if !legato {
             if self.cores[self.active_idx].active {
@@ -801,6 +1050,7 @@ impl ErhuDwgVoice {
                 vib_rate_hz,
                 vib_depth_cents,
                 vib_delay_ms,
+                grace,
             );
         } else {
             let use_legato = self.cores[self.active_idx].active;
@@ -817,6 +1067,7 @@ impl ErhuDwgVoice {
                 vib_rate_hz,
                 vib_depth_cents,
                 vib_delay_ms,
+                grace,
             );
         }
     }
@@ -827,6 +1078,7 @@ impl ErhuDwgVoice {
         self.cores[1].reset();
         self.active_idx = 0;
         self.last_f0_hz = 0.0;
+        self.pending_grace = None;
         self.air.reset();
     }
 
@@ -927,6 +1179,50 @@ mod tests {
             assert!(
                 max_d3 < 0.015 && max_d3 <= base_d3 * 1.35 + 1e-4,
                 "click detected near bow change at sample {t}: max_d3={max_d3}, base_d3={base_d3}"
+            );
+        }
+    }
+
+    #[test]
+    fn erhu_dwg_ornaments_and_s_curve_slide_are_finite_and_click_free() {
+        let mut v = ErhuDwgVoice::new();
+        let sr = 48_000.0;
+        let mut buf = [0.0_f32; 48_000];
+
+        // 前倚音/垫指滑音入音
+        v.set_next_grace_slide(-2.0, 85.0);
+        v.note_on(
+            sr, 440.0, 96, false, 60.0, 140.0, 75.0, 0.125, 5.2, 24.0, 160.0,
+        );
+
+        for (i, slot) in buf.iter_mut().enumerate() {
+            if i == 16_000 {
+                // 长音中触发左手打音
+                v.trigger_finger_tap(2.0, 48.0);
+            } else if i == 26_000 {
+                // S 型连奏上行滑音
+                v.note_on(
+                    sr, 587.33, 100, true, 60.0, 140.0, 85.0, 0.125, 5.3, 25.0, 160.0,
+                );
+            } else if i == 38_000 {
+                // 句尾克制回滑音
+                v.trigger_tail_turn(-1.8, 180.0);
+            }
+            let s = v.process_sample();
+            assert!(s.is_finite());
+            *slot = s;
+        }
+
+        // 检查打音、S 型滑音与回滑音触发点均无突变啪声
+        for &t in &[16_000_usize, 26_000, 38_000] {
+            let mut max_d3 = 0.0_f32;
+            for i in (t - 16)..(t + 16) {
+                let d3 = (buf[i + 2] - 3.0 * buf[i + 1] + 3.0 * buf[i] - buf[i - 1]).abs();
+                max_d3 = max_d3.max(d3);
+            }
+            assert!(
+                max_d3 < 0.02,
+                "click detected near ornament at sample {t}: max_d3={max_d3}"
             );
         }
     }
