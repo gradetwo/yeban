@@ -1363,7 +1363,8 @@ pub enum Plan {
     },
     /// `yeban_list_proposals`（**只读**）：当前**未合并**的提案清单 `[#176]`。
     ListProposals {
-        /// 已经组装好的清单（`proposals` / `openCount` / `totalCount` / `mergeTool` / `note`）。
+        /// 已经组装好的清单（`proposals` / `openCount`（全部未合并）/ `filteredCount`
+        /// （本次返回）/ `kindFilter` / `totalCount`（全部记录）/ `mergeTool` / `note`）。
         data: Value,
     },
     /// `yeban_audition_proposal`：对未合并提案做 dryRun 试听渲染（可选落盘，免 base64 膨胀）。
@@ -8390,6 +8391,8 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             data: serde_json::json!({
                 "proposals": [],
                 "openCount": 0,
+                "filteredCount": 0,
+                "kindFilter": wanted,
                 "totalCount": 0,
                 "activeProject": false,
                 "mergeTool": "yeban_merge_proposal",
@@ -8397,8 +8400,14 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             }),
         });
     }
-    let open: Vec<&Proposal> = domain
-        .open_proposals()
+    // 计数口径（T-80 / ISS-MY7NDWJF-923A78）：`openCount` 恒为全部未合并
+    // 提案数（不随 kind 过滤变化），`filteredCount` = 本次返回条数，
+    // `kindFilter` 回显过滤条件（无过滤为 null），`totalCount` = 全部提案
+    // 记录数（含已合并/已拒绝）。此前 kind 过滤时 openCount 静默变过滤
+    // 计数而 totalCount 未过滤，只读 openCount 会误判无未合并提案。
+    let all_open = domain.open_proposals();
+    let open_count = all_open.len();
+    let open: Vec<&Proposal> = all_open
         .into_iter()
         .filter(|record| wanted.is_none_or(|kind| record.kind == kind))
         .collect();
@@ -8429,22 +8438,29 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             entry
         })
         .collect();
-    let note = if proposals.is_empty() {
-        match wanted {
-            Some(kind) => format!("当前没有未合并的 `{kind}` 类提案。"),
-            None => "当前没有未合并的提案。".to_owned(),
-        }
-    } else {
-        format!(
-            "共 {} 个未合并的提案; 用 `yeban_merge_proposal` 合并 (需要 proposalId), \
-             或 `yeban_reject_proposal` 拒绝。",
-            proposals.len()
-        )
+    let filtered_count = proposals.len();
+    let note = match (wanted, filtered_count) {
+        (Some(kind), 0) if open_count > 0 => format!(
+            "当前没有未合并的 `{kind}` 类提案; 但其他类别仍有 {open_count} 个未合并提案 \
+             (openCount 为全部未合并数, 不带 kind 再列可看全量)。"
+        ),
+        (Some(kind), 0) => format!("当前没有未合并的 `{kind}` 类提案。"),
+        (None, 0) => "当前没有未合并的提案。".to_owned(),
+        (Some(kind), n) => format!(
+            "kind=`{kind}` 过滤后 {n} 个, 全部未合并 {open_count} 个 (openCount); \
+             用 `yeban_merge_proposal` 合并 (需要 proposalId), 或 `yeban_reject_proposal` 拒绝。"
+        ),
+        (None, n) => format!(
+            "共 {n} 个未合并的提案; 用 `yeban_merge_proposal` 合并 (需要 proposalId), \
+             或 `yeban_reject_proposal` 拒绝。"
+        ),
     };
     Ok(Plan::ListProposals {
         data: serde_json::json!({
             "proposals": proposals,
-            "openCount": proposals.len(),
+            "openCount": open_count,
+            "filteredCount": filtered_count,
+            "kindFilter": wanted,
             "totalCount": domain.proposal_count(),
             "activeProject": true,
             "mergeTool": "yeban_merge_proposal",
