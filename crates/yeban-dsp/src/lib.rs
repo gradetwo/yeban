@@ -55,6 +55,8 @@ pub mod song_overview;
 pub mod song_overview_report;
 pub mod stem_sep;
 pub mod tape;
+/// 几百字节参数律音色建模（60 字节物理建模乐器律 + 54 字节合成器基因组）。
+pub mod timbre_law;
 pub mod vocal_chunk;
 pub mod vocal_per_note_eq;
 pub mod vocal_pitch_shift;

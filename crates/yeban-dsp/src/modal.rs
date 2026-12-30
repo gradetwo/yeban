@@ -249,7 +249,26 @@ impl ModalResonator {
         model: ModalModel,
         params: &ModalParams,
     ) -> Self {
+        Self::configure_with_tilt(sample_rate, f0_hz, model, params, 0.5)
+    }
+
+    /// 按模型、基频与泛音频谱倾斜指数 `spectral_tilt` 配置全部模态（⛔ 配置期调用）。
+    ///
+    /// `spectral_tilt = 0.5` 与 [`Self::configure`] 完全等价（`ratio^-0.5`）；
+    /// 更大的值压低高频泛音（木琴/尼龙弦/温润钢琴），更小的值提亮金属/拨弦泛音。
+    pub fn configure_with_tilt(
+        sample_rate: f32,
+        f0_hz: f32,
+        model: ModalModel,
+        params: &ModalParams,
+        spectral_tilt: f32,
+    ) -> Self {
         let sr = crate::math::sanitise_sample_rate(sample_rate);
+        let tilt = if spectral_tilt.is_finite() {
+            spectral_tilt.clamp(0.0, 3.0)
+        } else {
+            0.5
+        };
         let mut me = Self::idle();
         let ceiling = if model == ModalModel::Membrane {
             64.0
@@ -279,7 +298,11 @@ impl ModalResonator {
             // Physical impulse scaling: decouple modal excitation amplitude from tiny
             // sin(w0) * zeta numerator so low-frequency / low-damping resonant modes
             // ring audibly instead of collapsing ~55 dB behind the attack transient.
-            let modal_b0 = 0.035 / libm::sqrtf(ratio.max(1.0));
+            let modal_b0 = if (tilt - 0.5).abs() < 1.0e-6 {
+                0.035 / libm::sqrtf(ratio.max(1.0))
+            } else {
+                0.035 * libm::powf(ratio.max(1.0), -tilt)
+            };
             me.b0[slot] = modal_b0;
             me.b2[slot] = -modal_b0;
             me.a1[slot] = f.a1;
@@ -564,6 +587,16 @@ impl NoiseBurst {
         }
     }
 
+    /// 重新配置 burst 长度与衰减系数（零分配，note-on 前调用）。
+    pub fn reconfigure(&mut self, frames: usize, decay: f32) {
+        self.total = frames.max(1);
+        self.decay = if decay.is_finite() {
+            decay.clamp(0.0, 0.9999)
+        } else {
+            0.995
+        };
+    }
+
     /// note-on 语义：重置播放游标（PRNG 状态保留）。
     pub fn restart(&mut self) {
         self.remaining = self.total;
@@ -607,6 +640,16 @@ impl MalletExciter {
             total,
             hardness: hardness.clamp(0.0, 1.0),
         }
+    }
+
+    /// 重新配置槌击脉宽与硬度（零分配，note-on 前调用）。
+    pub fn reconfigure(&mut self, frames: usize, hardness: f32) {
+        self.total = frames.max(1);
+        self.hardness = if hardness.is_finite() {
+            hardness.clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
     }
 
     /// note-on 语义：清掉低通状态并重新播放短脉冲。
@@ -792,10 +835,25 @@ impl ModalVoice {
         }
     }
 
-    /// 本声部当前使用的激励类型（换激励必须重建声部）。
+    /// 本声部当前使用的激励类型。
     #[must_use]
     pub const fn excitation(&self) -> ModalExcitation {
         self.excitation
+    }
+
+    /// 切换声部激励类型（零分配，需配合下一次 note-on 生效）。
+    pub fn set_excitation(&mut self, excitation: ModalExcitation) {
+        self.excitation = excitation;
+    }
+
+    /// 配置噪声激励器的脉宽与衰减（零分配，note-on 前调用）。
+    pub fn set_noise_shape(&mut self, frames: usize, decay: f32) {
+        self.noise.reconfigure(frames, decay);
+    }
+
+    /// 配置槌击激励器的脉宽与硬度（零分配，note-on 前调用）。
+    pub fn set_mallet_shape(&mut self, frames: usize, hardness: f32) {
+        self.mallet.reconfigure(frames, hardness);
     }
 
     /// note-on：按 MIDI 音高 / velocity 配置两只共振器与激励（⛔ 不是逐样本路径）。
@@ -829,6 +887,19 @@ impl ModalVoice {
         velocity: u8,
         params: &ModalParams,
     ) {
+        self.note_on_hz_tilted(sample_rate, model, f0_hz, velocity, params, 0.5);
+    }
+
+    /// note-on：直接给基频与泛音频谱倾斜指数 `spectral_tilt`。
+    pub fn note_on_hz_tilted(
+        &mut self,
+        sample_rate: f32,
+        model: ModalModel,
+        f0_hz: f32,
+        velocity: u8,
+        params: &ModalParams,
+        spectral_tilt: f32,
+    ) {
         let f0 = if f0_hz.is_finite() && f0_hz > 0.0 {
             f0_hz
         } else {
@@ -843,14 +914,21 @@ impl ModalVoice {
         } else {
             coupled_eigenfrequencies(f0, f0 * ratio, self.coupling)
         };
-        self.resonator = ModalResonator::configure(sample_rate, f_plus, model, params);
+        self.resonator =
+            ModalResonator::configure_with_tilt(sample_rate, f_plus, model, params, spectral_tilt);
         let v = f32::from(velocity.clamp(1, 127)) / 127.0;
         self.resonator.set_excitation_gain(v);
         self.resonator.reset();
         if self.coupling == 0.0 {
             self.resonator_b = ModalResonator::idle();
         } else {
-            self.resonator_b = ModalResonator::configure(sample_rate, f_minus, model, params);
+            self.resonator_b = ModalResonator::configure_with_tilt(
+                sample_rate,
+                f_minus,
+                model,
+                params,
+                spectral_tilt,
+            );
             self.resonator_b.set_excitation_gain(v * self.coupling);
             self.resonator_b.reset();
         }
