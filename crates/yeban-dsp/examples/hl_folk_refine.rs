@@ -11,9 +11,10 @@ use std::path::Path;
 
 use yeban_dsp::folk_law::{
     FolkTimbreLaw, FolkVoice, default_bawu_law, default_bianqing_law, default_bianzhong_law,
-    default_dizi_law, default_erhu_law, default_guqin_law, default_hulusi_law, default_lusheng_law,
-    default_miao_datongxiao_law, default_morin_khuur_law, default_pipa_law, default_sanxian_law,
-    default_suona_law, default_taoxun_law, default_xiao_law, default_zhongruan_law,
+    default_dizi_law, default_erhu_law, default_guqin_law, default_guzheng_law, default_hulusi_law,
+    default_lusheng_law, default_miao_datongxiao_law, default_morin_khuur_law, default_pipa_law,
+    default_sanxian_law, default_suona_law, default_taoxun_law, default_xiao_law,
+    default_zhongruan_law,
 };
 
 const SR: f32 = 48_000.0;
@@ -344,6 +345,7 @@ fn mutate(base: &FolkTimbreLaw, name: &str, rng: &mut Rng, temp: f32) -> FolkTim
         "bianqing_chime" => (0.06, 0.17),
         "guqin_silk" | "zhongruan_lute" => (0.19, 0.34),
         "pipa_lute" | "sanxian_lute" => (0.09, 0.18),
+        "guzheng_silk" => (0.12, 0.24),
         _ => (0.06, 0.45),
     };
     let (roll_lo, roll_hi) = match name {
@@ -353,6 +355,7 @@ fn mutate(base: &FolkTimbreLaw, name: &str, rng: &mut Rng, temp: f32) -> FolkTim
         "miao_datongxiao" => (1.50, 2.35),
         "guqin_silk" => (1.55, 2.35),
         "zhongruan_lute" => (1.25, 2.05),
+        "guzheng_silk" => (0.85, 1.45),
         "pipa_lute" | "sanxian_lute" => (0.72, 1.35),
         "suona_shawm" => (0.55, 1.10),
         "bianqing_chime" => (1.25, 2.10),
@@ -382,7 +385,11 @@ fn mutate(base: &FolkTimbreLaw, name: &str, rng: &mut Rng, temp: f32) -> FolkTim
     c.friction_q = jit(c.friction_q, 0.8, 0.4, 4.5);
     c.attack_transient = jit(c.attack_transient, 0.16, 0.0, 0.70);
     if base.dimo_amount > 0.01 {
-        c.dimo_amount = jit(c.dimo_amount, 0.22, 0.05, 1.0);
+        let dimo_hi = match name {
+            "guqin_silk" | "zhongruan_lute" | "guzheng_silk" | "pipa_lute" => 0.30,
+            _ => 1.0,
+        };
+        c.dimo_amount = jit(c.dimo_amount, 0.22, 0.05, dimo_hi);
         c.dimo_hz = jit(c.dimo_hz, 500.0, 1400.0, 4200.0);
     }
     c.cavity_hp_hz = jit(c.cavity_hp_hz, 55.0, 60.0, 420.0);
@@ -916,6 +923,29 @@ fn main() {
                 18.0,
             ),
         },
+        // 古筝（参考自得琴社古筝篇）：桐木共鸣箱 260/820/2350 Hz + 明亮义甲起音 + 温润歌唱余韵
+        ReferenceSpec {
+            name: "guzheng_silk",
+            midi_notes: [57, 62, 69], // A3, D4, A4
+            mel_attack: build_acoustic_mel(
+                &[(260.0, 0.58, 10.5), (820.0, 0.56, 9.5), (2350.0, 0.58, 7.5)],
+                95.0,
+                6400.0,
+                13.5,
+            ),
+            mel_body: build_acoustic_mel(
+                &[(260.0, 0.56, 11.5), (800.0, 0.56, 8.5), (2200.0, 0.60, 5.5)],
+                95.0,
+                5200.0,
+                15.5,
+            ),
+            mel_sustain: build_acoustic_mel(
+                &[(255.0, 0.56, 12.5), (780.0, 0.58, 6.5)],
+                95.0,
+                3900.0,
+                18.0,
+            ),
+        },
     ];
 
     for t in &mut targets {
@@ -950,6 +980,7 @@ fn main() {
         default_bawu_law(),
         default_bianzhong_law(),
         default_bianqing_law(),
+        default_guzheng_law(),
     ];
 
     let mut rng = Rng(0x2026_1230_F01C_CAFE);

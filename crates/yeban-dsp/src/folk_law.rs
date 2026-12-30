@@ -524,8 +524,8 @@ fn blep_saw(phase: f32, dt: f32) -> f32 {
     s
 }
 
-/// 腔体与厅堂早期反射环形缓冲长度（2048 样本，48 kHz 下 ~42.6 ms）。
-const FOLK_ROOM_RING_LEN: usize = 2048;
+/// 腔体与厅堂立体声扩散环形缓冲长度（4096 样本，48 kHz 下 ~85.3 ms）。
+const FOLK_ROOM_RING_LEN: usize = 4096;
 
 /// 弹拨波导弦定长环形延迟线（1536 样本，48 kHz 下覆盖低至 ~31 Hz，96 kHz 下覆盖古琴一弦 C2）。
 const FOLK_PLUCK_RING_LEN: usize = 1536;
@@ -576,11 +576,11 @@ pub struct FolkVoice {
     body_f2: FolkBiquad,
     body_f3: FolkBiquad,
     high_shelf: FolkBiquad,
-    // 三抽头立体声木腔/厅堂早期反射
+    // 四抽头立体声木腔/厅堂扩散网络
     room_ring: [f32; FOLK_ROOM_RING_LEN],
     room_pos: usize,
-    room_taps: [usize; 3],
-    room_lp: [f32; 3],
+    room_taps: [usize; 4],
+    room_lp: [f32; 4],
     // 弹拨波导弦（Karplus-Strong 零分配定长状态）
     pluck_ring: [f32; FOLK_PLUCK_RING_LEN],
     pluck_pos: usize,
@@ -588,6 +588,8 @@ pub struct FolkVoice {
     pluck_dc_x: f32,
     pluck_dc_y: f32,
     pluck_energy: f32,
+    pluck_bloom_env: f32,
+    pluck_bloom_decay: f32,
     // 金石钟磬 8 模态非谐振振子组
     metal_phase: [f32; FOLK_METAL_MODES],
     metal_amp: [f32; FOLK_METAL_MODES],
@@ -639,14 +641,16 @@ impl FolkVoice {
             high_shelf: FolkBiquad::identity(),
             room_ring: [0.0; FOLK_ROOM_RING_LEN],
             room_pos: 0,
-            room_taps: [173, 419, 887],
-            room_lp: [0.0; 3],
+            room_taps: [293, 739, 1481, 2677],
+            room_lp: [0.0; 4],
             pluck_ring: [0.0; FOLK_PLUCK_RING_LEN],
             pluck_pos: 0,
             pluck_lp: 0.0,
             pluck_dc_x: 0.0,
             pluck_dc_y: 0.0,
             pluck_energy: 0.0,
+            pluck_bloom_env: 0.0,
+            pluck_bloom_decay: 0.999,
             metal_phase: [0.0; FOLK_METAL_MODES],
             metal_amp: [0.0; FOLK_METAL_MODES],
             metal_decay: [0.999; FOLK_METAL_MODES],
@@ -672,9 +676,9 @@ impl FolkVoice {
         self.vib_delay_samples = (law.vib_delay_ms * 0.001 * sr).max(32.0) as u32;
         self.friction_bp
             .set_bandpass(sr, law.friction_hz, law.friction_q);
-        self.dimo_bp.set_bandpass(sr, law.dimo_hz, 2.2);
+        self.dimo_bp.set_bandpass(sr, law.dimo_hz, 2.1);
         self.dimo_post_bp
-            .set_bandpass(sr, (law.dimo_hz * 1.18).min(sr * 0.42), 1.05);
+            .set_bandpass(sr, (law.dimo_hz * 1.12).min(sr * 0.42), 1.25);
 
         self.cavity_hp.set_highpass(sr, law.cavity_hp_hz, 0.78);
         self.body_f1
@@ -687,9 +691,10 @@ impl FolkVoice {
             .set_high_shelf(sr, law.high_shelf_hz, law.high_shelf_db);
 
         self.room_taps = [
-            ((173.0 * sr_scale) as usize).clamp(32, FOLK_ROOM_RING_LEN - 4),
-            ((419.0 * sr_scale) as usize).clamp(64, FOLK_ROOM_RING_LEN - 4),
-            ((887.0 * sr_scale) as usize).clamp(128, FOLK_ROOM_RING_LEN - 4),
+            ((293.0 * sr_scale) as usize).clamp(32, FOLK_ROOM_RING_LEN - 4),
+            ((739.0 * sr_scale) as usize).clamp(64, FOLK_ROOM_RING_LEN - 4),
+            ((1481.0 * sr_scale) as usize).clamp(128, FOLK_ROOM_RING_LEN - 4),
+            ((2677.0 * sr_scale) as usize).clamp(256, FOLK_ROOM_RING_LEN - 4),
         ];
     }
 
@@ -759,7 +764,7 @@ impl FolkVoice {
                 self.body_f3.reset();
                 self.high_shelf.reset();
                 self.room_ring.fill(0.0);
-                self.room_lp = [0.0; 3];
+                self.room_lp = [0.0; 4];
                 self.rng = ((f0.to_bits() ^ (u32::from(velocity) << 16)) | 1)
                     .wrapping_mul(0x9E37_79B9)
                     | 1;
@@ -772,42 +777,71 @@ impl FolkVoice {
             self.trans_env = 0.20;
         }
 
-        // 弹拨波导弦：非连奏时注入拨位梳状激励；连奏时保留弦能量实现古琴走手音/琵琶推拉音
+        // 弹拨波导弦：非连奏时注入真实三角拨弦位移波 + 柔化指肉/指甲微纹理（零白噪毛刺）
         if law.kind == FolkKind::Plucked && (!legato || !self.active || self.pluck_energy < 1e-3) {
             let period = (self.sr / f0).clamp(16.0, (FOLK_PLUCK_RING_LEN - 4) as f32) as usize;
             let beta = law.bow_or_jet_pos.clamp(0.06, 0.45);
-            let comb_off =
-                ((period as f32 * beta) as usize).clamp(1, period.saturating_sub(1).max(1));
+            let peak_idx =
+                ((period as f32 * beta) as usize).clamp(1, period.saturating_sub(2).max(1));
             self.pluck_ring.fill(0.0);
             self.pluck_pos = period % FOLK_PLUCK_RING_LEN;
             self.pluck_lp = 0.0;
             self.pluck_dc_x = 0.0;
             self.pluck_dc_y = 0.0;
-            let mut raw_buf = [0.0_f32; FOLK_PLUCK_RING_LEN];
-            let mut lp = 0.0_f32;
-            let bright_a = (0.16
-                + (1.0 - (law.harmonic_rolloff - 0.4) / 2.2).clamp(0.0, 1.0) * 0.72
-                + self.vel_norm * 0.14 * law.vel_to_bright)
-                .clamp(0.14, 0.94);
-            let mut mean = 0.0_f32;
-            for item in raw_buf.iter_mut().take(period) {
+
+            let mut wave = [0.0_f32; FOLK_PLUCK_RING_LEN];
+            let amp = 0.58 + 0.52 * self.vel_norm;
+            let noise_amt = (0.04 + 0.10 * law.attack_transient).clamp(0.04, 0.14);
+            let mut n_lp = 0.0_f32;
+            for (i, cell) in wave.iter_mut().enumerate().take(period) {
+                // 真实拨弦几何位移：在拨位 beta 处形成平滑折角，精准复现 sin(k π β)/k² 谐波包络
+                let tri = if i <= peak_idx {
+                    (i as f32) / (peak_idx as f32)
+                } else {
+                    ((period - i) as f32) / ((period - peak_idx) as f32)
+                };
                 let wn = self.next_noise();
-                lp += (wn - lp) * bright_a;
-                *item = lp;
-                mean += lp;
+                n_lp += (wn - n_lp) * 0.28;
+                let ph_i = core::f32::consts::TAU * (i as f32) / (period as f32);
+                let wood_warm = 0.16 * libm::sinf(ph_i) + 0.07 * libm::sinf(2.0 * ph_i);
+                *cell = (tri * 2.0 - 1.0) * 0.88 + wood_warm + n_lp * noise_amt;
+            }
+            // 按 harmonic_rolloff 与力度执行 1~3 次零相位圆周平滑，模拟指肉（古琴/中阮）vs 指甲/拨片（琵琶/古筝/三弦）
+            let smooth_passes = if law.harmonic_rolloff >= 1.55 {
+                3usize
+            } else if law.harmonic_rolloff >= 1.15 {
+                2usize
+            } else {
+                1usize
+            };
+            let soft_w = (0.14 + 0.28 * ((law.harmonic_rolloff - 0.5) / 2.0).clamp(0.0, 1.0)
+                - 0.08 * self.vel_norm * law.vel_to_bright.min(1.2))
+            .clamp(0.08, 0.42);
+            let mut tmp = [0.0_f32; FOLK_PLUCK_RING_LEN];
+            for _ in 0..smooth_passes {
+                for i in 0..period {
+                    let prev = wave[(i + period - 1) % period];
+                    let curr = wave[i];
+                    let next = wave[(i + 1) % period];
+                    tmp[i] = curr * (1.0 - 2.0 * soft_w) + (prev + next) * soft_w;
+                }
+                wave[..period].copy_from_slice(&tmp[..period]);
+            }
+            let mut mean = 0.0_f32;
+            for &v in wave.iter().take(period) {
+                mean += v;
             }
             mean /= period.max(1) as f32;
-            let amp = 0.55 + 0.55 * self.vel_norm;
-            let fund_seed =
-                (0.16 + 0.24 * ((law.harmonic_rolloff - 0.8) / 1.8).clamp(0.0, 1.0)) * amp;
             for i in 0..period {
-                let delayed = raw_buf[(i + period - comb_off) % period] - mean;
-                let comb = (raw_buf[i] - mean) - 0.72 * delayed;
-                let sin_seed =
-                    libm::sinf(core::f32::consts::TAU * i as f32 / period as f32) * fund_seed;
-                self.pluck_ring[i] = (comb * 0.72 * amp + sin_seed).clamp(-1.4, 1.4);
+                self.pluck_ring[i] = ((wave[i] - mean) * amp * 1.15).clamp(-1.35, 1.35);
             }
             self.pluck_energy = amp;
+            self.pluck_bloom_env = 1.0;
+            let bloom_ms = (110.0
+                + 75.0 * (1.0 - ((law.harmonic_rolloff - 0.5) / 1.6).clamp(0.0, 1.0)))
+            .clamp(95.0, 195.0);
+            self.pluck_bloom_decay = libm::expf(-1.0 / (bloom_ms * 0.001 * self.sr).max(32.0));
+            self.string_lp1 = 0.0;
         }
 
         // 金石钟磬：非谐振 8 模态敲击激发（编钟 vs 编磬）
@@ -1050,35 +1084,35 @@ impl FolkVoice {
                 let bore_sat = fast_tanh_pade76(bore * (1.0 + self.law.pressure_drive * 1.1))
                     / (1.0 + self.law.pressure_drive * 0.85);
 
-                // 笛膜（Dimo）阈值非线性振动层：弱吹清甜、中强吹与气震音峰值触发脆亮竹膜共振
+                // 笛膜（Dimo）阈值非线性振动层：弱吹清甜、中强吹与气震音峰值触发丝滑清脆竹膜辉光
                 let dimo_sig = if self.law.dimo_amount > 0.01 {
-                    let over_thresh = (p_lin - 0.16).max(0.0);
-                    let drive = 2.0 + 6.5 * over_thresh * self.law.dimo_amount;
-                    // 将竹管声压与高阶微谐波注入膜孔共振器
+                    let over_thresh = (p_lin - 0.18).max(0.0);
+                    let drive = 1.7 + 4.4 * over_thresh * self.law.dimo_amount;
                     let mem_in =
-                        bore_sat + (0.28 * s3 + 0.20 * s4 + 0.14 * s5) * over_thresh * p_lin;
+                        bore_sat + (0.24 * s3 + 0.16 * s4 + 0.10 * s5) * over_thresh * p_lin;
                     let mem_bp = self.dimo_bp.process(mem_in);
                     let buzz =
-                        fast_tanh_pade76(mem_bp * drive + 0.65 * drive * mem_bp * mem_bp.abs())
-                            - mem_bp * 0.30;
-                    let hi_tame = 1.0 / (1.0 + (f_inst - 720.0).max(0.0) / 1450.0);
+                        fast_tanh_pade76(mem_bp * drive + 0.34 * drive * mem_bp * mem_bp.abs())
+                            - mem_bp * 0.26;
+                    let hi_tame = 1.0 / (1.0 + (f_inst - 740.0).max(0.0) / 1350.0);
                     self.dimo_post_bp.process(buzz)
                         * self.law.dimo_amount
-                        * (0.35 + 1.10 * over_thresh)
-                        * 1.32
+                        * (0.32 + 0.92 * over_thresh)
+                        * 1.18
                         * hi_tame
                 } else {
                     0.0
                 };
 
-                // 吹口边棱气声湍流（洞箫凸显温润气声，竹笛凸显紧致吐音与高频空气感）
-                let jet_mod = 0.72 + 0.28 * s1.abs();
+                // 吹口边棱气声湍流与起音管腔气晕（洞箫温润呼吸感，竹笛紧致吐音与清亮空气感）
+                let jet_mod = 0.74 + 0.26 * s1.abs();
                 let breath_hi =
-                    n_friction * self.law.friction_mix * (0.30 + 0.70 * p_lin) * jet_mod * 1.40;
-                let breath_lo =
-                    self.breath_low_bp.process(n_white) * self.law.friction_mix * p_lin * 0.55;
+                    n_friction * self.law.friction_mix * (0.26 + 0.74 * p_lin) * jet_mod * 1.25;
+                let breath_lo = self.breath_low_bp.process(n_white)
+                    * self.law.friction_mix
+                    * (0.48 * p_lin + 1.15 * self.trans_env * self.vel_norm);
                 let tongue =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.65;
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.45;
 
                 bore_sat + dimo_sig + breath_hi + breath_lo + tongue
             }
@@ -1112,15 +1146,32 @@ impl FolkVoice {
                 let double_reed =
                     (blep_saw(self.phase, dt) - 0.38 * blep_saw(ph2, dt)) * 0.56 + s1 * 0.22;
 
-                let reed_raw = lerp(odd_core, double_reed, conical);
-                let drive = 1.0 + self.law.pressure_drive * (0.85 + 1.35 * p_lin);
-                let asym = reed_raw + 0.22 * conical * reed_raw * reed_raw.abs();
-                let reed_sat = fast_tanh_pade76(asym * drive) / (0.65 + 0.55 * drive);
+                // 协鸣副管（芦笙五度/八度竹管铜簧合唱，带 +3.5 音分自然手工调律微差，并汇入同一木腔低通）
+                self.symp_phase += dt * 1.501_34;
+                if self.symp_phase >= 1.0 {
+                    self.symp_phase -= 1.0;
+                }
+                let symp_exc = if self.law.dimo_amount > 0.01 {
+                    let sp = self.symp_phase * core::f32::consts::TAU;
+                    let fifth_reed = (libm::sinf(sp)
+                        + 0.22 * libm::sinf(2.0 * sp)
+                        + 0.26 * libm::sinf(3.0 * sp))
+                        * 0.24;
+                    let oct_reed = (libm::sinf(2.0 * ph) + 0.18 * libm::sinf(4.0 * ph)) * 0.12;
+                    (fifth_reed + oct_reed) * self.law.dimo_amount * 0.48
+                } else {
+                    0.0
+                };
+
+                let reed_raw = lerp(odd_core, double_reed, conical) + symp_exc;
+                let drive = 1.0 + self.law.pressure_drive * (0.78 + 1.15 * p_lin);
+                let asym = reed_raw + 0.16 * conical * reed_raw * reed_raw.abs();
+                let reed_sat = fast_tanh_pade76(asym * drive) / (0.68 + 0.52 * drive);
 
                 // 三极点音高追踪低通消除锯齿刺耳感
-                let body_ceiling = self.law.high_shelf_hz.clamp(1600.0, 6800.0);
-                let cutoff_hz = (f_inst * (2.2 + (8.5 * conical + 3.4) * p_bright / roll))
-                    .clamp(f_inst * 1.6, body_ceiling);
+                let body_ceiling = self.law.high_shelf_hz.clamp(1600.0, 6200.0);
+                let cutoff_hz = (f_inst * (2.1 + (7.6 * conical + 3.2) * p_bright / roll))
+                    .clamp(f_inst * 1.55, body_ceiling);
                 let lp_a = (1.0 - libm::expf(-core::f32::consts::TAU * cutoff_hz / self.sr))
                     .clamp(0.02, 0.94);
                 self.string_lp1 =
@@ -1131,32 +1182,22 @@ impl FolkVoice {
                     flush_denormal(self.string_lp3 + (self.string_lp2 - self.string_lp3) * lp_a);
 
                 let main_reed = self.string_lp3 * p_lin * 1.28;
-
-                // 协鸣副管（芦笙五度/八度和声竹管、葫芦丝微弱附管和声泛音）
-                self.symp_phase += dt * 1.498_307; // 纯五度 2^(7/12)
-                if self.symp_phase >= 1.0 {
-                    self.symp_phase -= 1.0;
-                }
-                let symp_sig = if self.law.dimo_amount > 0.01 {
-                    let sp = self.symp_phase * core::f32::consts::TAU;
-                    let fifth_tube = (libm::sinf(sp) + 0.28 * libm::sinf(3.0 * sp)) * 0.28;
-                    let oct_tube = libm::sinf(2.0 * ph) * 0.14;
-                    (fifth_tube + oct_tube) * self.law.dimo_amount * p_lin * 0.72
-                } else {
-                    0.0
-                };
-
-                let reed_air = n_friction * self.law.friction_mix * p_lin * 1.15;
+                let reed_air = n_friction * self.law.friction_mix * p_lin * 1.05;
+                let breath_warm = self.breath_low_bp.process(n_white)
+                    * self.law.friction_mix
+                    * (0.28 * p_lin + 0.72 * self.trans_env * self.vel_norm);
                 let chuff =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.35;
-                main_reed + symp_sig + reed_air + chuff
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.18;
+                main_reed + reed_air + breath_warm + chuff
             }
             FolkKind::Plucked => {
-                // Karplus-Strong 分数延迟波导弦（支持古琴走手滑音、琵琶/三弦推拉音与蟒皮/木腔共振）
-                // 弦阻尼低通：rolloff 越大越温润（古琴/中阮），越小越清脆（琵琶/三弦）
-                let damp = (0.07
-                    + 0.36 * ((self.law.harmonic_rolloff - 0.4) / 2.2).clamp(0.0, 1.0))
-                .clamp(0.06, 0.46);
+                // Karplus-Strong 分数延迟波导弦（支持古琴走手滑音、古筝按音颤音、琵琶/中阮/三弦推拉音与真实木板/蟒皮共振）
+                // 自然随衰减变暖的频率相关阻尼：高次泛音快于基频消退，还原丝弦/钢弦真实歌唱余韵
+                let base_damp = (0.06
+                    + 0.30 * ((self.law.harmonic_rolloff - 0.4) / 2.2).clamp(0.0, 1.0))
+                .clamp(0.05, 0.42);
+                let damp =
+                    (base_damp + (1.0 - self.pluck_energy.min(1.0)) * 0.09).clamp(0.05, 0.50);
                 let lp_delay = damp / (1.0 - damp);
                 let delay =
                     (self.sr / f_inst - lp_delay).clamp(4.0, (FOLK_PLUCK_RING_LEN - 4) as f32);
@@ -1169,11 +1210,11 @@ impl FolkVoice {
                 self.pluck_lp =
                     flush_denormal(self.pluck_lp + (delayed - self.pluck_lp) * (1.0 - damp));
 
-                // 自然余韵 T60（release_ms 映射到 0.28s..=4.6s）；松键后适度加快止音
-                let t60 = (self.law.release_ms * 0.0095).clamp(0.28, 4.6);
-                let gate_mult = if self.gate { 1.0 } else { 2.4 };
+                // 自然余韵 T60（release_ms 映射到 0.32s..=4.8s）；松键后适度加快止音
+                let t60 = (self.law.release_ms * 0.0102).clamp(0.32, 4.8);
+                let gate_mult = if self.gate { 1.0 } else { 2.2 };
                 let loop_gain =
-                    libm::expf(-6.9078 * gate_mult / (t60 * f_inst.max(45.0))).clamp(0.92, 0.9994);
+                    libm::expf(-6.9078 * gate_mult / (t60 * f_inst.max(45.0))).clamp(0.92, 0.9995);
                 let next_sample = flush_denormal(self.pluck_lp * loop_gain);
                 self.pluck_ring[self.pluck_pos] = next_sample;
                 self.pluck_pos = (self.pluck_pos + 1) % FOLK_PLUCK_RING_LEN;
@@ -1184,23 +1225,50 @@ impl FolkVoice {
                 self.pluck_dc_y = flush_denormal(dc_out);
                 self.pluck_energy =
                     flush_denormal(self.pluck_energy * 0.9985 + dc_out.abs() * 0.0015);
+                self.pluck_bloom_env =
+                    flush_denormal(self.pluck_bloom_env * self.pluck_bloom_decay);
 
-                // 拨片/指甲/指肉触弦瞬态 + 三弦蟒皮/琵琶面板非线性弹脆层
+                // 双极化耦合衰减：垂直极化快速辐射面板清亮起音（~110-190ms），水平极化转入温润纯净长余韵
+                let sustain_hz = (f_inst * (2.6 + 1.6 * self.pluck_bloom_env))
+                    .clamp(f_inst * 1.8, self.law.high_shelf_hz.clamp(1600.0, 5400.0));
+                let warm_a = (1.0 - libm::expf(-core::f32::consts::TAU * sustain_hz / self.sr))
+                    .clamp(0.02, 0.92);
+                self.string_lp1 =
+                    flush_denormal(self.string_lp1 + (dc_out - self.string_lp1) * warm_a);
+                let string_core = self.string_lp1 * (0.64 + 0.24 * (1.0 - self.pluck_bloom_env))
+                    + dc_out * (0.36 + 0.44 * self.pluck_bloom_env);
+
+                // 触弦瞬态 + 面板低中频木腔冲击（古琴槽腹/中阮满月/古筝桐木面板的温润弹性）
                 let pick =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.15;
-                let skin_twang = if self.law.dimo_amount > 0.01 {
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 0.88;
+                let wood_thump = self
+                    .breath_low_bp
+                    .process(dc_out * 1.15 + n_white * self.trans_env * 0.26)
+                    * (0.18 + 0.34 * self.pluck_bloom_env);
+                // 面板/琴码泛音耦合层（随垂直极化自然绽放并收柔；三弦蟒皮保留温润弹性饱和）
+                let plate_layer = if self.law.dimo_amount > 0.01 {
                     let bp = self.dimo_bp.process(dc_out);
-                    fast_tanh_pade76(bp * (1.6 + 2.4 * self.law.pressure_drive))
-                        * self.law.dimo_amount
-                        * 0.34
+                    if self.law.dimo_amount > 0.35 {
+                        fast_tanh_pade76(bp * (1.2 + 1.1 * self.law.pressure_drive))
+                            * self.law.dimo_amount
+                            * (0.18 + 0.20 * self.pluck_bloom_env)
+                    } else {
+                        bp * self.law.dimo_amount * (0.16 + 0.26 * self.pluck_bloom_env)
+                    }
                 } else {
                     0.0
                 };
-                dc_out * 1.18 + pick + skin_twang
+                string_core * 1.16 + wood_thump + pick + plate_layer
             }
             FolkKind::Metallophone => {
-                // 8 模态非谐振青铜编钟 / 玉石编磬合成器
-                let rel_damp = if self.gate { 1.0 } else { 0.99935 };
+                // 8 模态非谐振青铜编钟 / 玉石编磬合成器（含青铜撞击音高微涨与木槌/钟体冲击温润层）
+                let is_bell = self.law.bow_or_jet_pos >= 0.22;
+                let strike_pitch = if is_bell {
+                    1.0 + 0.004 * self.trans_env * self.vel_norm
+                } else {
+                    1.0
+                };
+                let rel_damp = if self.gate { 1.0 } else { 0.99945 };
                 let mut sum = 0.0_f32;
                 let mut max_amp = 0.0_f32;
                 for m in 0..FOLK_METAL_MODES {
@@ -1208,7 +1276,9 @@ impl FolkVoice {
                     if a < 1e-6 {
                         continue;
                     }
-                    let dph = core::f32::consts::TAU * (f_inst * self.metal_ratio[m]) / self.sr;
+                    let dph = core::f32::consts::TAU
+                        * (f_inst * strike_pitch * self.metal_ratio[m])
+                        / self.sr;
                     self.metal_phase[m] += dph;
                     if self.metal_phase[m] >= core::f32::consts::TAU {
                         self.metal_phase[m] -= core::f32::consts::TAU;
@@ -1222,8 +1292,13 @@ impl FolkVoice {
                 }
                 self.pluck_energy = max_amp;
                 let mallet =
-                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 1.05;
-                sum * 1.25 + mallet
+                    n_friction * self.law.attack_transient * self.trans_env * self.vel_norm * 0.92;
+                let body_thud = if is_bell {
+                    self.breath_low_bp.process(n_white) * self.trans_env * self.vel_norm * 0.58
+                } else {
+                    self.breath_low_bp.process(n_white) * self.trans_env * self.vel_norm * 0.22
+                };
+                sum * 1.24 + mallet + body_thud
             }
         };
 
@@ -1234,23 +1309,30 @@ impl FolkVoice {
         let x = self.body_f3.process(x);
         let mono = self.high_shelf.process(x);
 
-        // 5. 三抽头立体声木腔/厅堂早期反射
+        // 5. 四抽头立体声木腔/音乐厅自然扩散混响（类自得琴社温润棚录空间）
         let mask = FOLK_ROOM_RING_LEN - 1;
         let t0 = self.room_ring[(self.room_pos + FOLK_ROOM_RING_LEN - self.room_taps[0]) & mask];
         let t1 = self.room_ring[(self.room_pos + FOLK_ROOM_RING_LEN - self.room_taps[1]) & mask];
         let t2 = self.room_ring[(self.room_pos + FOLK_ROOM_RING_LEN - self.room_taps[2]) & mask];
-        self.room_lp[0] = flush_denormal(self.room_lp[0] * 0.52 + t0 * 0.48);
-        self.room_lp[1] = flush_denormal(self.room_lp[1] * 0.58 + t1 * 0.42);
-        self.room_lp[2] = flush_denormal(self.room_lp[2] * 0.64 + t2 * 0.36);
+        let t3 = self.room_ring[(self.room_pos + FOLK_ROOM_RING_LEN - self.room_taps[3]) & mask];
+        self.room_lp[0] = flush_denormal(self.room_lp[0] * 0.54 + t0 * 0.46);
+        self.room_lp[1] = flush_denormal(self.room_lp[1] * 0.62 + t1 * 0.38);
+        self.room_lp[2] = flush_denormal(self.room_lp[2] * 0.70 + t2 * 0.30);
+        self.room_lp[3] = flush_denormal(self.room_lp[3] * 0.76 + t3 * 0.24);
 
-        let fb = (self.room_lp[0] - self.room_lp[1] + self.room_lp[2]) * 0.24;
+        let fb = (self.room_lp[0] - self.room_lp[1] + self.room_lp[2] - self.room_lp[3]) * 0.215;
         self.room_ring[self.room_pos] = flush_denormal(mono + fb);
         self.room_pos = (self.room_pos + 1) & mask;
 
         let mix = self.law.room_air_mix.clamp(0.0, 0.65);
-        let er_l = (self.room_lp[0] * 0.58 - self.room_lp[1] * 0.36 + self.room_lp[2] * 0.44) * mix;
-        let er_r =
-            (-self.room_lp[0] * 0.42 + self.room_lp[1] * 0.56 + self.room_lp[2] * 0.40) * mix;
+        let er_l = (self.room_lp[0] * 0.44 - self.room_lp[1] * 0.30 + self.room_lp[2] * 0.36
+            - self.room_lp[3] * 0.28)
+            * mix;
+        let er_r = (-self.room_lp[0] * 0.32
+            + self.room_lp[1] * 0.44
+            + self.room_lp[2] * 0.28
+            + self.room_lp[3] * 0.36)
+            * mix;
 
         let out_l = fast_tanh_pade76((mono + er_l) * 0.92);
         let out_r = fast_tanh_pade76((mono + er_r) * 0.92);
@@ -1375,8 +1457,8 @@ pub fn default_dizi_law() -> FolkTimbreLaw {
         friction_hz: 3600.0,
         friction_q: 1.35,
         attack_transient: 0.36,
-        dimo_amount: 0.72,
-        dimo_hz: 2550.0,
+        dimo_amount: 0.64,
+        dimo_hz: 2720.0,
         cavity_hp_hz: 310.0,
         body_f1_hz: 620.0,
         body_q1: 1.8,
@@ -1388,7 +1470,7 @@ pub fn default_dizi_law() -> FolkTimbreLaw {
         body_g3_db: 6.2,
         high_shelf_hz: 6800.0,
         high_shelf_db: -2.0,
-        room_air_mix: 0.30,
+        room_air_mix: 0.38,
     }
 }
 
@@ -1411,10 +1493,10 @@ pub fn default_xiao_law() -> FolkTimbreLaw {
         harmonic_rolloff: 1.85,
         vel_to_bright: 0.62,
         pressure_drive: 0.22,
-        friction_mix: 0.24,
-        friction_hz: 1850.0,
-        friction_q: 0.92,
-        attack_transient: 0.26,
+        friction_mix: 0.20,
+        friction_hz: 1720.0,
+        friction_q: 0.95,
+        attack_transient: 0.22,
         dimo_amount: 0.0,
         dimo_hz: 1800.0,
         cavity_hp_hz: 180.0,
@@ -1428,7 +1510,7 @@ pub fn default_xiao_law() -> FolkTimbreLaw {
         body_g3_db: -2.5,
         high_shelf_hz: 4200.0,
         high_shelf_db: -8.5,
-        room_air_mix: 0.36,
+        room_air_mix: 0.44,
     }
 }
 
@@ -1912,8 +1994,48 @@ pub fn default_bianqing_law() -> FolkTimbreLaw {
     }
 }
 
-/// 16 套内置民族乐器 72 字节参数律库（多帧 MFCC + 24 频带 Log-Mel 启发式精炼）。
-pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 16] = [
+/// 古筝声学先验（参考自得琴社：桐木共鸣箱澄澈温润泛音 + 清亮义甲拨弦 + 悠扬左手按音颤音）。
+#[must_use]
+pub fn default_guzheng_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Plucked,
+        attack_ms: 10.0,
+        release_ms: 365.0,
+        portamento_ms: 34.0,
+        scoop_cents: -12.0,
+        scoop_ms: 48.0,
+        vib_rate_hz: 5.0,
+        vib_depth_cents: 15.0,
+        vib_delay_ms: 125.0,
+        vib_asym: 0.48,
+        vib_amp_mod: 0.05,
+        bow_or_jet_pos: 0.16,
+        harmonic_rolloff: 1.08,
+        vel_to_bright: 0.96,
+        pressure_drive: 0.22,
+        friction_mix: 0.04,
+        friction_hz: 3200.0,
+        friction_q: 1.4,
+        attack_transient: 0.28,
+        dimo_amount: 0.22,
+        dimo_hz: 2450.0,
+        cavity_hp_hz: 82.0,
+        body_f1_hz: 260.0,
+        body_q1: 2.0,
+        body_g1_db: 6.2,
+        body_f2_hz: 820.0,
+        body_q2: 1.9,
+        body_g2_db: 5.4,
+        body_f3_hz: 2350.0,
+        body_g3_db: 3.6,
+        high_shelf_hz: 5600.0,
+        high_shelf_db: -1.2,
+        room_air_mix: 0.40,
+    }
+}
+
+/// 17 套内置民族乐器 72 字节参数律库（多帧 MFCC + 24 频带 Log-Mel 启发式精炼）。
+pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 17] = [
     (
         "erhu_concert",
         "F2B0l6lOpUY9lqf_ZmmlnrWwCps2nwhLbGgBAARjKEjc3CrxxfrdqstZzQj3w5mZcdgiD5od",
@@ -1924,59 +2046,63 @@ pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 16] = [
     ),
     (
         "dizi_qudi",
-        "F2W0YmfwaxhRXXkdVqjIDNiIbTRemsSQYer3f0bo-6m-vLyWBokIpffJrjzM3bxUg6W_KhMO",
+        "F2W0YmfwaxhRXXkdVqjIDNiItnN2xsl4bGiAJwkqvUjG7nzXe8iswoKsxrlp2twEg_pG_L9t",
     ),
     (
         "xiao_bamboo",
-        "F2W0rPrnmQeFmnVlPwvrAAZmNUjCU6Q5mwYxXvRBAAOpn3xYdandq2WRyuYtfJhAL4lSc_0V",
+        "F2W0rPrnmQeFmnVlPwvrAAZmAAvrmIKvmubyjjVBAAOpkIxHdwfin6suiuVmqJkMOCmgUQYv",
     ),
     (
         "taoxun_vessel",
-        "F2W0oarnkJeFniTWL0vrAAT6E33kS6IaSceYq1JzAAaVhLgcg1zbd9YxmjWbPlbWB6qtIk1C",
+        "F2W0oarnkJeFniTWL0vrAAT6Cb4UL_E7PPWtdBUEAAaVh7hcVe__cfYLeHKKMlc2AAsYw_Gv",
     ),
     (
         "guqin_silk",
-        "F2P0Gd8ntogoplO4I30mJmFsk2hdX9ChEDAAc4MzJ2AAHICZEaakBrkRdOCcZMce2fla-8PJ",
+        "F2P0Gd8ntogoplO4I30mJmFstLhde1EnEDAApaMzGSAACYTFLMa3GDkaWECcl-eQ0XlacmfJ",
     ),
     (
         "pipa_lute",
-        "F2P0AAlOWwh6TzgvH4ppTNHHLiJUr3TQMJsldzexQEhEgEgLnSjstGWskUih13bM__hO69fU",
+        "F2P0AAlOWwh6TzgvH4ppTNHHFFJU1nTHNJoOguheKsnCV0f1mtahmmrKifmpnCSy__bt-WGC",
     ),
     (
         "suona_shawm",
-        "F2R0Q0YndCVwcarKZmfKQAcczwEX2NukZWrVfci-AAoY1V_qyAuD4sqH56wWqkmjziXDNp8X",
+        "F2R0Q0YndCVwcarKZmfKQAccxOKdiWu4igrxQlaeAAoYx__kq2tp6qfO1NtZ7Yfok5dFPmvI",
     ),
     (
         "zhongruan_lute",
-        "F2P0Dgzeb8jMXXX0H4tQJmFsneYuhSZZF0fLMyUcFuT3HnXJkeiaVAk9egNiYvWT4Qex_Gmb",
+        "F2P0Dgzeb8jMXXX0H4tQJmFsi7ZClqW9DsZhUWX7D7UVETOfovjTXglUg-P8awNg4ygCYfvk",
     ),
     (
         "sanxian_lute",
-        "F2P0AAgXeFdcWOdxL0leQAIiSmJUqScFA9kgfHvXdySxMHuOhwrLougdhWiRjkkS99VkHLSI",
+        "F2P0AAgXeFdcWOdxL0leQAIiTsJUeQejGkmAqNtpjKRhOusMoStSqviOopeOsDZG_-YqHsnl",
     ),
     (
         "miao_datongxiao",
-        "F2W0ncsOimeulqR3OxuFAAZmW8p0bPIQryUvTHTzAAaVg7AAkvlQkrnjkPQOo-ixJ_o7ZVH-",
+        "F2W0ncsOimeulqR3OxuFAAZmAAsoqsOhosY1Zla1AAaVbVAAirrresUYv4Ejc-hZP1pJiQoL",
     ),
     (
         "lusheng_reedpipe",
-        "F2R0NUVqKzj1I_ayD8wcAAOOnYUdjtQeVum1L5TOjgcCn22UqApVyme52tmYsQnslQb6mCqS",
+        "F2R0NUVqKzj1I_ayD8wcAAOOnYFjq7J7ZenTsEMPc_pkhLx0aiaSsDtFlixzl9Ykv8oIzaa_",
     ),
     (
         "hulusi_gourd",
-        "F2R0eIjieFfXgqfQRunpAAWwJ1omZGPCWSXuM-AAKeAFkE34VDr6krAXuGj1UudeUfZDvMM6",
+        "F2R0eIjieFfXgqfQRunpAAWwJbrHdzSobgZWYAAAQZbByg1OlFx-k0Utomb2XLhGQenAtv_v",
     ),
     (
         "bawu_reedpipe",
-        "F2R0gYmCg6dci6ayUrppDNZmGPswWoNEWdWtetMsAAHykhqCoFq_aGYch3VooOWLRyo2zVkR",
+        "F2R0gYmCg6dci6ayUrppDNZmNIxmUqIlXRcLgPK-AAHyjylDayzVrKAAtsXPaPYiNCitsCBm",
     ),
     (
         "bianzhong_bell",
-        "F2M0AA6uEUmZAAEeAA-PAAAAxcOMsxXuJAg1mUoLsidBJfc8AA6aUGl4pElwe_nBtk10fGGw",
+        "F2M0AA6uEUmZAAEeAA-PAAAAthfgjVIqAAqICxsPosi0aablQroXnFXjexn4j9uW_C2Jtqd5",
     ),
     (
         "bianqing_chime",
-        "F2M0AAykEUmZAAEeAA-PAAAAEbYutPPfAAwzmVeGVdxLjNtOX3nQ0MWkl5ux_1tL9xzLlZrg",
+        "F2M0AAykEUmZAAEeAA-PAAAAC7YupfFdLLynr_xhR4v0mDqwgpWcuvhugs391Fvq8kwU8KSN",
+    ),
+    (
+        "guzheng_silk",
+        "F2P0AA7Cb8ijXXayOxmleuHHJ2RElySqE0lPoNkFPyS_RlhHAAx6PWAA0IAAsFpUzLhS8MsV",
     ),
 ];
 
@@ -2005,11 +2131,12 @@ pub fn lookup_folk_law(name: &str) -> Option<FolkTimbreLaw> {
         "bawu_reedpipe" => Some(default_bawu_law()),
         "bianzhong_bell" => Some(default_bianzhong_law()),
         "bianqing_chime" => Some(default_bianqing_law()),
+        "guzheng_silk" => Some(default_guzheng_law()),
         _ => None,
     }
 }
 
-/// 按序号（`0..16`）查找内置民族乐器参数律。
+/// 按序号（`0..17`）查找内置民族乐器参数律。
 #[must_use]
 pub fn folk_law_by_index(index: usize) -> Option<FolkTimbreLaw> {
     let &(name, _) = FOLK_TIMBRE_LIBRARY.get(index)?;
@@ -2064,6 +2191,7 @@ mod tests {
             ("bawu_reedpipe", 55u8, 60u8),
             ("bianzhong_bell", 55u8, 60u8),
             ("bianqing_chime", 67u8, 72u8),
+            ("guzheng_silk", 62u8, 69u8),
         ];
         for (name, n1, n2) in presets {
             let law = lookup_folk_law(name).expect("preset");

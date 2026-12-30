@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 
-use yeban_dsp::folk_law::{FolkTimbreLaw, FolkVoice, lookup_folk_law};
+use yeban_dsp::folk_law::{FolkKind, FolkTimbreLaw, FolkVoice, lookup_folk_law};
 
 const SR: f32 = 48_000.0;
 
@@ -19,23 +19,66 @@ struct NoteStep {
 }
 
 fn render_phrase(law: &FolkTimbreLaw, notes: &[NoteStep], tail_s: f32) -> Vec<(f32, f32)> {
-    let mut voice = FolkVoice::new();
+    let polyphonic = matches!(law.kind, FolkKind::Plucked | FolkKind::Metallophone);
     let mut out = Vec::new();
-    for (idx, step) in notes.iter().enumerate() {
-        let total_n = (step.dur_s * SR) as usize;
-        let hold_n = ((total_n as f32) * step.hold_ratio).clamp(64.0, total_n as f32) as usize;
-        voice.note_on(SR, law, step.midi, step.vel, step.legato && idx > 0);
-        for i in 0..total_n {
-            if i == hold_n && !step.legato {
-                voice.note_off();
+    if !polyphonic {
+        let mut voice = FolkVoice::new();
+        for (idx, step) in notes.iter().enumerate() {
+            let total_n = (step.dur_s * SR) as usize;
+            let hold_n = ((total_n as f32) * step.hold_ratio).clamp(64.0, total_n as f32) as usize;
+            voice.note_on(SR, law, step.midi, step.vel, step.legato && idx > 0);
+            for i in 0..total_n {
+                if i == hold_n && !step.legato {
+                    voice.note_off();
+                }
+                out.push(voice.process_stereo());
             }
+        }
+        voice.note_off();
+        let tail_n = (tail_s * SR) as usize;
+        for _ in 0..tail_n {
             out.push(voice.process_stereo());
         }
-    }
-    voice.note_off();
-    let tail_n = (tail_s * SR) as usize;
-    for _ in 0..tail_n {
-        out.push(voice.process_stereo());
+    } else {
+        // 弹拨与金石乐器使用 4 声部自然余韵叠响（古筝琶音、古琴散音、编钟/编磬自然交融，连奏滑音仍复用当前声部）
+        let mut voices = [
+            FolkVoice::new(),
+            FolkVoice::new(),
+            FolkVoice::new(),
+            FolkVoice::new(),
+        ];
+        let mut cur_v = 0usize;
+        for (idx, step) in notes.iter().enumerate() {
+            let total_n = (step.dur_s * SR) as usize;
+            if idx > 0 && !step.legato {
+                cur_v = (cur_v + 1) % voices.len();
+            }
+            voices[cur_v].note_on(SR, law, step.midi, step.vel, step.legato && idx > 0);
+            for _ in 0..total_n {
+                let mut l = 0.0_f32;
+                let mut r = 0.0_f32;
+                for v in &mut voices {
+                    let (vl, vr) = v.process_stereo();
+                    l += vl;
+                    r += vr;
+                }
+                out.push((l * 0.72, r * 0.72));
+            }
+        }
+        for v in &mut voices {
+            v.note_off();
+        }
+        let tail_n = ((tail_s + 0.35) * SR) as usize;
+        for _ in 0..tail_n {
+            let mut l = 0.0_f32;
+            let mut r = 0.0_f32;
+            for v in &mut voices {
+                let (vl, vr) = v.process_stereo();
+                l += vl;
+                r += vr;
+            }
+            out.push((l * 0.72, r * 0.72));
+        }
     }
     normalize_rms(&mut out, 0.145);
     out
@@ -93,7 +136,7 @@ fn main() {
         .nth(1)
         .unwrap_or_else(|| "/tmp/yeban_folk_12_instruments_showcase.wav".to_owned());
 
-    let phrases: [(&str, &[NoteStep], f32); 12] = [
+    let phrases: [(&str, &[NoteStep], f32); 15] = [
         // 1. 陶埙（楚歌苍茫意境，连奏慢吹）
         (
             "taoxun_vessel",
@@ -660,6 +703,160 @@ fn main() {
                 },
             ],
             0.70,
+        ),
+        // 13. 中国竹笛（自得琴社升级版：清亮空气感与丝滑笛膜辉光）
+        (
+            "dizi_qudi",
+            &[
+                NoteStep {
+                    midi: 74,
+                    vel: 96,
+                    dur_s: 0.42,
+                    legato: false,
+                    hold_ratio: 0.92,
+                },
+                NoteStep {
+                    midi: 76,
+                    vel: 102,
+                    dur_s: 0.36,
+                    legato: true,
+                    hold_ratio: 0.92,
+                },
+                NoteStep {
+                    midi: 79,
+                    vel: 110,
+                    dur_s: 0.62,
+                    legato: true,
+                    hold_ratio: 0.92,
+                },
+                NoteStep {
+                    midi: 81,
+                    vel: 114,
+                    dur_s: 0.48,
+                    legato: true,
+                    hold_ratio: 0.90,
+                },
+                NoteStep {
+                    midi: 79,
+                    vel: 104,
+                    dur_s: 0.42,
+                    legato: true,
+                    hold_ratio: 0.90,
+                },
+                NoteStep {
+                    midi: 74,
+                    vel: 98,
+                    dur_s: 0.95,
+                    legato: true,
+                    hold_ratio: 0.88,
+                },
+            ],
+            0.45,
+        ),
+        // 14. 洞箫（自得琴社《良宵引》升级版：温润竹腔与细腻边棱气晕）
+        (
+            "xiao_bamboo",
+            &[
+                NoteStep {
+                    midi: 62,
+                    vel: 88,
+                    dur_s: 0.72,
+                    legato: false,
+                    hold_ratio: 0.94,
+                },
+                NoteStep {
+                    midi: 64,
+                    vel: 94,
+                    dur_s: 0.54,
+                    legato: true,
+                    hold_ratio: 0.94,
+                },
+                NoteStep {
+                    midi: 67,
+                    vel: 100,
+                    dur_s: 0.85,
+                    legato: true,
+                    hold_ratio: 0.94,
+                },
+                NoteStep {
+                    midi: 69,
+                    vel: 102,
+                    dur_s: 0.64,
+                    legato: true,
+                    hold_ratio: 0.92,
+                },
+                NoteStep {
+                    midi: 64,
+                    vel: 92,
+                    dur_s: 0.58,
+                    legato: true,
+                    hold_ratio: 0.92,
+                },
+                NoteStep {
+                    midi: 62,
+                    vel: 86,
+                    dur_s: 1.10,
+                    legato: true,
+                    hold_ratio: 0.88,
+                },
+            ],
+            0.55,
+        ),
+        // 15. 古筝（自得琴社升级版：清亮义甲拨弦 + 桐木共鸣箱 + 按音颤音）
+        (
+            "guzheng_silk",
+            &[
+                NoteStep {
+                    midi: 57,
+                    vel: 102,
+                    dur_s: 0.22,
+                    legato: false,
+                    hold_ratio: 0.95,
+                },
+                NoteStep {
+                    midi: 60,
+                    vel: 104,
+                    dur_s: 0.22,
+                    legato: false,
+                    hold_ratio: 0.95,
+                },
+                NoteStep {
+                    midi: 62,
+                    vel: 108,
+                    dur_s: 0.24,
+                    legato: false,
+                    hold_ratio: 0.95,
+                },
+                NoteStep {
+                    midi: 64,
+                    vel: 110,
+                    dur_s: 0.26,
+                    legato: false,
+                    hold_ratio: 0.95,
+                },
+                NoteStep {
+                    midi: 67,
+                    vel: 114,
+                    dur_s: 0.52,
+                    legato: false,
+                    hold_ratio: 0.95,
+                },
+                NoteStep {
+                    midi: 69,
+                    vel: 116,
+                    dur_s: 0.82,
+                    legato: false,
+                    hold_ratio: 0.95,
+                },
+                NoteStep {
+                    midi: 62,
+                    vel: 106,
+                    dur_s: 1.15,
+                    legato: false,
+                    hold_ratio: 0.95,
+                },
+            ],
+            0.75,
         ),
     ];
 
