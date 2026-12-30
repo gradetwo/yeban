@@ -2465,12 +2465,14 @@ pub const INVERT_CLIP_FIELDS: [&str; 5] = [
 pub const RETROGRADE_CLIP_KIND: &str = "retrogradeClip";
 /// `move` 允许出现的全部键（判别键 + 音符身份 + 两个增量）；片段与音轨寻址只在工具顶层。
 pub const MOVE_FIELDS: [&str; 4] = ["kind", "noteId", "deltaTick", "deltaPitch"];
-/// `retrogradeClip` 允许出现的全部键（判别键 + 可选选区）。
-pub const RETROGRADE_CLIP_FIELDS: [&str; 4] = [
+/// `retrogradeClip` 允许出现的全部键（判别键 + 可选选区 + 可选跨片段批量
+/// `clipIds`，T-FIX-2020597）。
+pub const RETROGRADE_CLIP_FIELDS: [&str; 5] = [
     "kind",
     SELECTION_NOTE_IDS_FIELD,
     SELECTION_START_TICK_FIELD,
     SELECTION_END_TICK_FIELD,
+    TRANSFORM_CLIP_IDS_FIELD,
 ];
 
 /// `ops[].kind` 的**整片段人性化**形态名（确定性抖动：微时值 + 力度；
@@ -3217,8 +3219,11 @@ pub enum NoteOp {
     },
     /// **整片段逆行**：音符起点在 [minStart, maxEnd] 区间内首尾镜像
     RetrogradeClip {
-        /// Optional selection filter (empty = whole clip).
+        /// Optional selection filter (empty = whole clip; applied per clip).
         selection: NoteSelectionFilter,
+        /// 可选跨片段批量目标（T-FIX-2020597）；`None` = 顶层 `clipId`。
+        /// 给了时顶层 `clipId` 不再必需，一次调用原子逆行全部目标片段。
+        clip_ids: Option<Vec<EntityId>>,
     },
     /// Split a single MIDI note at `split_tick` (lyrics stay on left half; bends partition).
     SplitNote {
@@ -4035,6 +4040,9 @@ impl NoteOp {
         if let Self::Delete { clip_id, .. } = self {
             return clip_id.is_none();
         }
+        if let Self::RetrogradeClip { clip_ids, .. } = self {
+            return clip_ids.is_none();
+        }
         matches!(
             self,
             Self::Add { .. }
@@ -4062,6 +4070,19 @@ impl NoteOp {
                 | Self::DuplicateClip { .. }
                 | Self::RemoveClip
         )
+    }
+
+    /// 批内第一条带 `clipIds` 的 `retrogradeClip` 的首个目标片段
+    /// （顶层 `trackId`/`clipId` 都省略时按其摆放轨推导信封音轨）。
+    #[must_use]
+    pub fn first_retrograde_batch_clip(ops: &[Self]) -> Option<EntityId> {
+        ops.iter().find_map(|op| match op {
+            Self::RetrogradeClip {
+                clip_ids: Some(targets),
+                ..
+            } => targets.first().copied(),
+            _ => None,
+        })
     }
 
     /// 批内**有没有**形态读顶层 `clipId`。
@@ -4755,6 +4776,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::RetrogradeClip {
                 selection: parse_selection_filter(object)?,
+                clip_ids: parse_clip_ids(object)?,
             })
         }
         "splitNote" => {
@@ -9392,7 +9414,7 @@ fn expand_clip_level_op(
             }
             pairs
         }
-        NoteOp::RetrogradeClip { selection } => {
+        NoteOp::RetrogradeClip { selection, .. } => {
             let scoped = filtered_clip_notes(notes, selection);
             let span_start = scoped.values().map(|note| note.start_tick).min();
             let span_end = scoped
@@ -11018,10 +11040,19 @@ fn compile_inner_tracked(
     };
     let mut sim_ok = true;
     let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
-    let mut stack: Vec<(usize, NoteOp)> = ops.iter().cloned().enumerate().rev().collect();
+    // 栈元素第三项 = 该 op 的目标片段覆盖（`None` = 顶层 `clipId`）；
+    // `retrogradeClip` 的 `clipIds` 批量在此扇出为逐片段子 op 并带上覆盖，
+    // 展开出的音符级子 op 继承同一覆盖（T-FIX-2020597）。
+    let mut stack: Vec<(usize, NoteOp, Option<EntityId>)> = ops
+        .iter()
+        .cloned()
+        .enumerate()
+        .rev()
+        .map(|(index, op)| (index, op, None))
+        .collect();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
-    while let Some((parent_idx, current_op)) = stack.pop() {
+    while let Some((parent_idx, current_op, clip_override)) = stack.pop() {
         tracking.current_op_index = parent_idx;
         // T-FIX-2020318：insertTime 一次调用编译成一批 placements/sections/automation
         // 的现有模型 op，由 Op::Batch 单条历史提交 / 单步撤销原子施加。
@@ -11101,8 +11132,53 @@ fn compile_inner_tracked(
             }
             continue;
         }
-        if let Some(expanded) = expand_clip_level_op(&project, track_id, clip_id, &current_op)? {
-            stack.extend(expanded.into_iter().rev().map(|child| (parent_idx, child)));
+        if let NoteOp::RetrogradeClip {
+            selection,
+            clip_ids: Some(targets),
+        } = &current_op
+        {
+            // 先逐个核目标存在且为 MIDI 片段：未知/非 MIDI 响亮拒绝且整批
+            // 原子不施加（重复 id 已在解析期由 `parse_clip_ids` 拒绝）。
+            for target in targets {
+                let entry = project.clip_pool.get(target).ok_or_else(|| {
+                    fault_json!(
+                        entity_not_found,
+                        format!("片段 {target} 不存在，无法执行 retrogradeClip"),
+                        "reason": "retrogradeClipNotFound",
+                        "clipId": target.to_canonical_string(),
+                        "hint": "`clipIds` 必须列出现存 MIDI 片段 id（省略则用顶层 clipId）",
+                    )
+                })?;
+                if entry.content.notes().is_none() {
+                    return Err(Fault::clip_not_midi(
+                        target.to_canonical_string(),
+                        format!("片段 {target} 不是 MIDI 片段，无法执行 retrogradeClip"),
+                        NOTE_OP_NEEDS_MIDI_HINT,
+                    ));
+                }
+            }
+            stack.extend(targets.iter().rev().map(|target| {
+                (
+                    parent_idx,
+                    NoteOp::RetrogradeClip {
+                        selection: selection.clone(),
+                        clip_ids: None,
+                    },
+                    Some(*target),
+                )
+            }));
+            continue;
+        }
+        let effective_clip = clip_override.unwrap_or(*clip_id);
+        if let Some(expanded) =
+            expand_clip_level_op(&project, track_id, &effective_clip, &current_op)?
+        {
+            stack.extend(
+                expanded
+                    .into_iter()
+                    .rev()
+                    .map(|child| (parent_idx, child, clip_override)),
+            );
             continue;
         }
         let op = &current_op;
@@ -11115,7 +11191,7 @@ fn compile_inner_tracked(
                 }
                 Op::AddNote {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: effective_clip,
                     note: (**note).clone(),
                 }
             }
@@ -11123,7 +11199,7 @@ fn compile_inner_tracked(
                 note_id,
                 clip_id: op_clip_id,
             } => {
-                let target_clip = op_clip_id.unwrap_or(*clip_id);
+                let target_clip = op_clip_id.unwrap_or(effective_clip);
                 let previous_note = match project.note(&target_clip, note_id) {
                     Ok(note) => note.clone(),
                     Err(yeban_model::ModelError::NoteNotFound { .. })
@@ -11159,7 +11235,7 @@ fn compile_inner_tracked(
                 delta_pitch,
                 clip_id: move_clip_id,
             } => {
-                let target_clip = move_clip_id.unwrap_or(*clip_id);
+                let target_clip = move_clip_id.unwrap_or(effective_clip);
                 let current = project
                     .note(&target_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
@@ -11385,11 +11461,11 @@ fn compile_inner_tracked(
                 duration_ticks,
             } => {
                 let current = project
-                    .note(clip_id, note_id)
+                    .note(&effective_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
                 Op::SetNoteTiming {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: effective_clip,
                     note_id: *note_id,
                     old_start_tick: current.start_tick,
                     old_duration_ticks: current.duration_ticks,
@@ -11404,11 +11480,11 @@ fn compile_inner_tracked(
                 new_micro_timing_ticks,
             } => {
                 let current = project
-                    .note(clip_id, note_id)
+                    .note(&effective_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
                 Op::SetNoteExpression {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: effective_clip,
                     note_id: *note_id,
                     old_probability: current.probability,
                     old_ratchet: current.ratchet,

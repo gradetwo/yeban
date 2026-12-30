@@ -807,10 +807,11 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "retrogradeClip",
-                "整片段逆行：把顶层 `clipId` 那条 MIDI 片段的音符排布在其占用区间内**整体镜像**（最早开始的音符变成最后结束，时值不变，一步撤销）；可选 `noteIds` / `startTick` / `endTick` 选区只处理命中音符，未知 `noteIds` 响亮拒绝（`selectionNoteIdsNotFound`），响应始终回执 `affectedNoteCount`",
+                "整片段逆行：把顶层 `clipId` 那条 MIDI 片段的音符排布在其占用区间内**整体镜像**（最早开始的音符变成最后结束，时值不变，一步撤销）；可选 `noteIds` / `startTick` / `endTick` 选区只处理命中音符，未知 `noteIds` 响亮拒绝（`selectionNoteIdsNotFound`），响应始终回执 `affectedNoteCount`。多片段批量：给 `clipIds` 数组则一次调用原子逆行全部目标片段（选区逐片段施加），顶层 `clipId` 不再必需；未知 id ⇒ `retrogradeClipNotFound`、重复 id ⇒ `duplicateClipIds`、空数组 ⇒ `emptyClipIds`，整批拒绝不施加",
                 &["kind"],
                 with_selection_filter(json!({
                     "kind": kind("retrogradeClip"),
+                    "clipIds": {"type": "array", "items": {"type": "string"}, "description": "可选跨片段批量目标；省略=顶层 clipId；给了则顶层 clipId 不再必需"},
                 })),
                 true,
             ),

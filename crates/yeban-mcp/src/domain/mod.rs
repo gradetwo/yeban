@@ -5326,10 +5326,16 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         } else if let Some(track_id) = explicit_track.or(placement_edit_track) {
             track_id
         } else if let Some(owner) = project.tracks.iter().find_map(|(id, track)| {
+            // retrogradeClip 批量形态不读顶层 clipId：按首个目标片段的摆放轨推导。
+            let anchor_clip = if needs_clip {
+                clip_id
+            } else {
+                notes::NoteOp::first_retrograde_batch_clip(&note_ops).unwrap_or(clip_id)
+            };
             track
                 .clips
                 .values()
-                .any(|placement| placement.clip_id == clip_id)
+                .any(|placement| placement.clip_id == anchor_clip)
                 .then_some(*id)
         }) {
             owner
