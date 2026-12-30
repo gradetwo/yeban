@@ -521,27 +521,66 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
                 Value::from("按 error.data 的 reason/field/received/expected 修正后重试"),
             );
         }
-        if let Some(args) = next.get_mut("arguments").and_then(Value::as_object_mut) {
-            args.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
-            // T-FIX-2020349/2020350: never echo a whole large batch back
-            // in nextStep; replace oversized `ops` with the placeholder
-            // and disclose how many ops were omitted. A single op can
-            // still be oversized (512 `placementIds` in one op), so the
-            // bound is on serialized size alone, not op count.
-            let omitted = args.get("ops").and_then(Value::as_array).and_then(|ops| {
-                (ops.iter().map(|op| op.to_string().len()).sum::<usize>() > MAX_NEXT_STEP_OPS_CHARS)
-                    .then_some(ops.len())
-            });
-            if let Some(omitted) = omitted {
-                args.insert("ops".to_owned(), placeholder_ops_argument());
-                next.insert("needsReplacement".to_owned(), Value::Bool(true));
-                next.insert("opsOmitted".to_owned(), Value::from(omitted));
-                if let Some(action) = next.get("action").and_then(Value::as_str) {
-                    let action = format!(
-                        "{action}（nextStep 未回显整批 {omitted} 条 ops；按 error.data 的 opIndex/errors[] 修正原批后重试，禁止原样重放占位 ops）"
-                    );
-                    next.insert("action".to_owned(), Value::from(action));
+        // T-FIX-2020349/2020350/2020344: never echo a whole large batch
+        // back in nextStep (`ops`, or any other oversized argument such
+        // as a 745-entry `trackOrder`). Replace with a placeholder /
+        // disclosed summary and say how much was omitted; the bound is
+        // on serialized size alone, not item count.
+        let (ops_omitted, oversized) =
+            match next.get_mut("arguments").and_then(Value::as_object_mut) {
+                Some(args) => {
+                    args.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
+                    let ops_omitted = args.get("ops").and_then(Value::as_array).and_then(|ops| {
+                        (ops.iter().map(|op| op.to_string().len()).sum::<usize>()
+                            > MAX_NEXT_STEP_OPS_CHARS)
+                            .then_some(ops.len())
+                    });
+                    if ops_omitted.is_some() {
+                        args.insert("ops".to_owned(), placeholder_ops_argument());
+                    }
+                    let oversized: Vec<(String, usize, usize)> = args
+                        .iter()
+                        .filter(|(key, _)| key.as_str() != "ops")
+                        .filter_map(|(key, value)| {
+                            let chars = value.to_string().len();
+                            (chars > MAX_NEXT_STEP_OPS_CHARS).then(|| {
+                                let items = value.as_array().map_or(0, Vec::len);
+                                (key.clone(), items, chars)
+                            })
+                        })
+                        .collect();
+                    for (key, items, chars) in &oversized {
+                        args.insert(
+                            key.clone(),
+                            json!({
+                                "truncated": true,
+                                "itemCount": items,
+                                "receivedChars": chars,
+                            }),
+                        );
+                    }
+                    (ops_omitted, oversized)
                 }
+                None => (None, Vec::new()),
+            };
+        if let Some(omitted) = ops_omitted {
+            next.insert("needsReplacement".to_owned(), Value::Bool(true));
+            next.insert("opsOmitted".to_owned(), Value::from(omitted));
+            if let Some(action) = next.get("action").and_then(Value::as_str) {
+                let action = format!(
+                    "{action}（nextStep 未回显整批 {omitted} 条 ops；按 error.data 的 opIndex/errors[] 修正原批后重试，禁止原样重放占位 ops）"
+                );
+                next.insert("action".to_owned(), Value::from(action));
+            }
+        }
+        for (key, items, _) in &oversized {
+            next.insert("needsReplacement".to_owned(), Value::Bool(true));
+            next.insert(format!("{key}Omitted"), Value::from(*items));
+            if let Some(action) = next.get("action").and_then(Value::as_str) {
+                let action = format!(
+                    "{action}（nextStep 未回显整份 {key}（{items} 项）；按 error.data 的 field/reason 修正原参数后重试，禁止原样重放占位值）"
+                );
+                next.insert("action".to_owned(), Value::from(action));
             }
         }
     }

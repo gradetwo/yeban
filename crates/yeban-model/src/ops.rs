@@ -6128,6 +6128,39 @@ fn op_is_note_with_clip_check(op: &Op) -> Option<(EntityId, EntityId)> {
 /// 批处理快速执行：缓存冻结片段集合与已存在实体 ID 表（G01 合规：纯 `Vec` + `BTreeSet`），
 /// 将 `O(K · (T + P + E))` 降至 `O(E log E + K log E)`，且错误载荷与回滚语义完全一致。
 fn apply_batch_fast(ops: &[Op], doc: &mut YebanProjectV1) -> Result<(), ModelError> {
+    // Pure MoveTrack batches (trackOrder/moves proposals) validate
+    // against one working order and land once, instead of recomputing
+    // display order + normalizing per op (quadratic at 512 tracks,
+    // T-FIX-2020344). Error semantics mirror the per-op precondition;
+    // the document is untouched unless every op validates.
+    if !ops.is_empty() && ops.iter().all(|op| matches!(op, Op::MoveTrack { .. })) {
+        let mut order = doc.display_track_ids();
+        for op in ops {
+            let Op::MoveTrack {
+                track_id,
+                old_index,
+                new_index,
+            } = op
+            else {
+                unreachable!("checked above");
+            };
+            op.reject_if(*track_id == doc.master_bus_track_id && !track_id.is_nil())?;
+            doc.track(track_id)?;
+            let current = order
+                .iter()
+                .position(|id| id == track_id)
+                .ok_or(ModelError::track_not_found(*track_id))?;
+            op.reject_if(current != *old_index)?;
+            op.reject_if(*new_index >= order.len())?;
+            if *new_index == *old_index {
+                return Err(ModelError::op_state_mismatch(op.name()));
+            }
+            let moved = order.remove(current);
+            order.insert(*new_index, moved);
+        }
+        doc.set_track_order(order);
+        return Ok(());
+    }
     let new_auto_points = ops
         .iter()
         .filter(|op| {

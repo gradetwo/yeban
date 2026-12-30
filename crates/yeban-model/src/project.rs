@@ -3672,15 +3672,36 @@ impl YebanProjectV1 {
                 .map(|track| track.id)
                 .collect();
         }
+        // Sort-merge instead of BTreeSet + per-id map lookups: this runs
+        // once per MoveTrack precondition, so a 512-op reorder batch was
+        // quadratic in BTree operations (T-FIX-2020344). Semantics are
+        // unchanged: explicit order first (master/unknown/duplicate ids
+        // dropped), then any missing tracks in identity order.
+        let mut sorted = self.track_order.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let mut valid: Vec<EntityId> = Vec::with_capacity(sorted.len());
+        let mut keys = self.tracks.keys().peekable();
+        for id in sorted {
+            while keys.peek().is_some_and(|key| **key < id) {
+                keys.next();
+            }
+            if keys.peek().is_some_and(|key| **key == id) && id != self.master_bus_track_id {
+                valid.push(id);
+            }
+        }
+        let mut emitted = vec![false; valid.len()];
         let mut ordered: Vec<EntityId> = Vec::with_capacity(self.tracks.len());
-        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
         for &id in &self.track_order {
-            if id != self.master_bus_track_id && self.tracks.contains_key(&id) && seen.insert(id) {
+            if let Ok(slot) = valid.binary_search(&id)
+                && !emitted[slot]
+            {
+                emitted[slot] = true;
                 ordered.push(id);
             }
         }
         for &id in self.tracks.keys() {
-            if id != self.master_bus_track_id && seen.insert(id) {
+            if id != self.master_bus_track_id && valid.binary_search(&id).is_err() {
                 ordered.push(id);
             }
         }
@@ -3701,17 +3722,26 @@ impl YebanProjectV1 {
     }
 
     /// 规范化 `track_order`：若显式顺序与默认身份升序逐位相同（或为空），清回空表。
+    /// Sets the explicit display order and normalizes it (batch move
+    /// fast path in ops.rs).
+    pub(crate) fn set_track_order(&mut self, order: Vec<EntityId>) {
+        self.track_order = order;
+        self.normalize_track_order();
+    }
+
     fn normalize_track_order(&mut self) {
         if self.track_order.is_empty() {
             return;
         }
-        let default: Vec<EntityId> = self
+        // Iterator comparison with early exit, no allocation: runs once
+        // per move_track (T-FIX-2020344).
+        let is_default = self
             .tracks
             .values()
             .filter(|track| track.id != self.master_bus_track_id)
             .map(|track| track.id)
-            .collect();
-        if self.track_order == default {
+            .eq(self.track_order.iter().copied());
+        if is_default {
             self.track_order.clear();
         }
     }
