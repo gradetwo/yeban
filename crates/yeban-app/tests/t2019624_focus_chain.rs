@@ -176,7 +176,7 @@ fn export_segmented_groups_are_tab_stops_with_arrow_switching() {
         "范围组右方向键必须切到循环区间"
     );
 
-    for expected in [8, 9, 10, 13] {
+    for expected in [8, 9, 10, 11, 12, 13, 16] {
         tab(&mut port);
         assert_eq!(port.ui().get_export_wav_focused_control(), expected);
     }

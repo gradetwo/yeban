@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Map, Value, json};
 use yeban_model::path_limits::{WindowsPathLength, windows_path_limit_violation};
+use yeban_model::render_range::RenderRange;
 use yeban_model::{EntityId, RoutingKind, TrackKind, YebanProjectV1};
 use yeban_render::inserts::{ignored_strip_slots, strip_param_names, strip_source_slot};
 
@@ -139,6 +140,10 @@ pub struct StemRequest {
     pub include_muted: bool,
     /// 可选输出采样率；`None` = 工程采样率（`RenderRequest.sampleRate` 会重采样素材）。
     pub sample_rate: Option<yeban_model::SampleRate>,
+    /// 可选区间起点 tick（与 `yeban_render_master` 的 `startTick` 同一语义/校验，左闭右开）。
+    pub start_tick: Option<u64>,
+    /// 可选区间终点 tick（与 `yeban_render_master` 的 `endTick` 同一语义/校验）。
+    pub end_tick: Option<u64>,
 }
 
 impl StemRequest {
@@ -157,7 +162,15 @@ impl StemRequest {
             "includeBuses": self.include_buses,
             "includeMuted": self.include_muted,
             "sampleRate": self.sample_rate.map_or(Value::Null, |rate| Value::from(rate.hz())),
+            "startTick": self.start_tick,
+            "endTick": self.end_tick,
         })
+    }
+
+    /// 是否带 `startTick`/`endTick` 区间（两者都缺省 = 全工程区间）。
+    #[must_use]
+    pub fn has_render_range(&self) -> bool {
+        self.start_tick.is_some() || self.end_tick.is_some()
     }
 
     /// 本次导出实际使用的采样率。
@@ -270,6 +283,24 @@ pub fn stem_target_paths(project: &YebanProjectV1, request: &StemRequest) -> Vec
             ))
         })
         .collect()
+}
+
+/// 解析 `startTick`/`endTick`：必须 ≥ 0 整数 tick（与 `yeban_render_master` 同文案/口径）。
+fn parse_tick_argument(
+    arguments: &Map<String, Value>,
+    name: &'static str,
+) -> Result<Option<u64>, Fault> {
+    match arguments.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(number)) => number.as_u64().map(Some).ok_or_else(|| {
+            Fault::invalid_param_msg(format!(
+                "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"
+            ))
+        }),
+        Some(other) => Err(Fault::invalid_param_msg(format!(
+            "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"
+        ))),
+    }
 }
 
 /// 校验 `yeban_export_stems` 的实参（**纯函数**，不读盘、不碰工程）。
@@ -401,12 +432,23 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             ));
         }
     };
+    let start_tick = parse_tick_argument(arguments, "startTick")?;
+    let end_tick = parse_tick_argument(arguments, "endTick")?;
+    if let (Some(start), Some(end)) = (start_tick, end_tick)
+        && !yeban_model::render_range::tick_range_ordered(start_tick, end_tick)
+    {
+        return Err(fault_json!(invalid_param, format!(
+                "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
+            ), "startTick": start, "endTick": end));
+    }
     Ok(StemRequest {
         out_dir,
         track_ids,
         include_buses,
         include_muted,
         sample_rate,
+        start_tick,
+        end_tick,
     })
 }
 
@@ -687,6 +729,8 @@ pub struct StemBatch {
     pub plugins_not_executed: Vec<String>,
     /// 本批实际施加的 headroom / trim 披露（`ISS-MY7YT7CD-EA0DE4`）。
     pub headroom_disclosure: Value,
+    /// 区间渲染的已解析区间（与 `render_master` 同一 `RenderRange`；无区间 = `None`）。
+    pub render_range: Option<yeban_model::render_range::RenderRange>,
 }
 
 impl StemBatch {
@@ -771,6 +815,7 @@ impl StemBatch {
         value["headroomCalibration"] = self.headroom_disclosure.clone();
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
+        insert_render_range(&mut value, self.render_range);
         if self.cancelled {
             value["cancelled"] = json!(true);
         }
@@ -836,6 +881,7 @@ impl StemBatch {
         );
         let mut value = Value::Object(map);
         insert_strip_warnings(&mut value, &self.strip_warnings);
+        insert_render_range(&mut value, self.render_range);
         value
     }
 
@@ -914,6 +960,7 @@ impl StemBatch {
         let mut value = Value::Object(map);
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
+        insert_render_range(&mut value, self.render_range);
         if self.cancelled {
             value["cancelled"] = json!(true);
             value["partial"] = json!(true);
@@ -1009,6 +1056,25 @@ fn insert_strip_warnings(value: &mut Value, warnings: &[StripWarning]) {
     );
     object.insert("stripWarningCount".to_owned(), json!(track_count));
     object.insert("ignoredStripCount".to_owned(), json!(ignored_count));
+}
+
+/// 区间披露 + 钳位警告（manifest / 响应 / 预览共用唯一拼装点）。
+fn insert_render_range(value: &mut Value, range: Option<yeban_model::render_range::RenderRange>) {
+    let Some(range) = range else {
+        return;
+    };
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    object.insert("renderRange".to_owned(), range.to_value());
+    if let Some(warning) = range.clamp_warning_value() {
+        match object.get_mut("warnings") {
+            Some(Value::Array(existing)) => existing.push(warning),
+            _ => {
+                object.insert("warnings".to_owned(), Value::Array(vec![warning]));
+            }
+        }
+    }
 }
 
 /// 计划导出轨的通道条忽略警告（T-FIX-2016253）：只算计划轨；被跳过的轨与主总线轨
@@ -1403,6 +1469,7 @@ fn cancelled_batch(
         plugins_executed: Vec::new(),
         plugins_not_executed: Vec::new(),
         headroom_disclosure: headroom_disclosure(project, None),
+        render_range: preview_render_range(project, request).ok().flatten(),
     }
 }
 
@@ -1557,6 +1624,8 @@ fn export_with_sink(
         None,
         request.effective_sample_rate(project),
         None,
+        request.start_tick,
+        request.end_tick,
     );
     let baseline_progress = |track_done: u64, track_total: u64| {
         emit_progress(&StemProgress {
@@ -1595,6 +1664,11 @@ fn export_with_sink(
         }
         Err(fault) => return Err(fault),
     };
+    // The basis render itself resolves and validates the tick range against the
+    // real render window (same shared resolver as `render_master`), so its
+    // `render_range` is the single authoritative disclosure for every stem and
+    // the manifest (no second `plan_basis` guess that can drift on note tails).
+    let resolved_range = basis.render_range;
     let source_nodes = basis.source_nodes.iter().copied().collect::<BTreeSet<_>>();
     let content_bus_nodes = bus_source_nodes(project);
     let mut planned: Vec<(EntityId, String, String, PathBuf, StemKind)> =
@@ -1938,12 +2012,27 @@ fn export_with_sink(
                 track.devices.clear();
             }
         }
+        // Pin the per-stem total window to the resolved range end so a short
+        // stem (or a clamped tail) cannot silently shrink or shift the range.
+        let (stem_frames, stem_end_tick) = match resolved_range {
+            Some(range) => (
+                Some(range.end_frame),
+                if range.clamped_frames() > 0 {
+                    None
+                } else {
+                    request.end_tick
+                },
+            ),
+            None => (Some(basis.frames), None),
+        };
         let stem_request = stem_render_request(
             &stem_project,
-            Some(basis.frames),
+            stem_frames,
             Some(path),
             request.effective_sample_rate(project),
             inner_threads,
+            request.start_tick,
+            stem_end_tick,
         );
         let track_name = name;
         let track_progress = move |track_done: u64, track_total: u64| {
@@ -2235,6 +2324,7 @@ fn export_with_sink(
         plugins_executed: plugins_executed.into_iter().collect(),
         plugins_not_executed: plugins_not_executed.into_iter().collect(),
         headroom_disclosure: headroom_disclosure(project, basis.headroom_calibration.as_ref()),
+        render_range: resolved_range,
     })
 }
 
@@ -2679,13 +2769,57 @@ fn stem_relevant_track_ids(
     relevant
 }
 
+/// 全工程自然时长帧数（区间验界的参照系；走与 `render_master` 相同的 `plan_basis`）。
+fn stems_full_frames(project: &YebanProjectV1, request: &StemRequest) -> Result<u64, Fault> {
+    let full_request = stem_render_request(
+        project,
+        None,
+        None,
+        request.effective_sample_rate(project),
+        None,
+        None,
+        None,
+    );
+    Ok(render::plan_basis(project, &full_request)?.frames)
+}
+
+/// 解析本次分轨请求的区间（唯一实现 [`yeban_model::render_range::resolve_render_range`]）。
+pub fn preview_render_range(
+    project: &YebanProjectV1,
+    request: &StemRequest,
+) -> Result<Option<RenderRange>, Fault> {
+    if !request.has_render_range() {
+        return Ok(None);
+    }
+    let sample_rate = request.effective_sample_rate(project);
+    let full_frames = stems_full_frames(project, request)?;
+    let range_request = stem_render_request(
+        project,
+        None,
+        None,
+        sample_rate,
+        None,
+        request.start_tick,
+        request.end_tick,
+    );
+    render::resolve_render_range(
+        &range_request,
+        &project.tempo(),
+        sample_rate.hz(),
+        full_frames,
+    )
+}
+
 /// 构造一次分轨渲染请求：32-bit Float、**不归一化**、帧数钉死、逐轨不同落点。
+/// 带区间时 `frames` 留空（自然时长）+ `start_tick/end_tick`，与 `render_master` 同口径。
 fn stem_render_request(
     project: &YebanProjectV1,
     frames: Option<u64>,
     path: Option<PathBuf>,
     sample_rate: yeban_model::SampleRate,
     threads: Option<usize>,
+    start_tick: Option<u64>,
+    end_tick: Option<u64>,
 ) -> render::RenderRequest {
     let _ = project;
     render::RenderRequest {
@@ -2703,8 +2837,8 @@ fn stem_render_request(
         threads,
         sample_format: render::SampleFormat::Float32,
         sample_limits: render::SampleLimits::default(),
-        start_tick: None,
-        end_tick: None,
+        start_tick,
+        end_tick,
         adm: render::AdmMetadata::empty(),
         target_true_peak_db_bits: None,
         tolerance_lu_bits: None,

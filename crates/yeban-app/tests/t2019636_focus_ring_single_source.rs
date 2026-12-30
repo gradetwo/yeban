@@ -80,14 +80,14 @@ fn conditional_export_buttons_join_the_tab_chain() {
             "{button} 的 accessible-id 口径不变"
         );
     }
-    // 槽位：0..10 原样，11=取消导出，12=打开输出目录，13=关闭（原 11 后移）。
+    // 槽位：新增起止/章节三个站后，14=取消导出，15=打开输出目录，16=关闭。
     for (expr, note) in [
-        ("export-wav-cancel-focus.has-focus ? 11", "取消导出"),
+        ("export-wav-cancel-focus.has-focus ? 14", "取消导出"),
         (
-            "export-wav-open-folder-focus.has-focus ? 12",
+            "export-wav-open-folder-focus.has-focus ? 15",
             "打开输出目录",
         ),
-        ("export-wav-close-focus.has-focus ? 13", "关闭"),
+        ("export-wav-close-focus.has-focus ? 16", "关闭"),
     ] {
         assert_eq!(
             dialog.matches(expr).count(),
@@ -111,34 +111,34 @@ fn hidden_slots_are_skipped_in_both_directions() {
         "ADM 目录随高级组收起时必须跳过"
     );
     assert!(
-        dialog.contains("if (index == 11) { return root.exporting; }"),
+        dialog.contains("if (index == 14) { return root.exporting; }"),
         "取消导出只在导出中可达"
     );
     assert!(
-        dialog.contains("if (index == 12) { return root.has-output; }"),
+        dialog.contains("if (index == 15) { return root.has-output; }"),
         "打开输出目录只在有产物时可达"
     );
     assert!(
-        dialog.contains("Math.mod(root.focus-scan-target + step + 14, 14)"),
+        dialog.contains("Math.mod(root.focus-scan-target + step + 17, 17)"),
         "跳过不可达槽位时要两向取模（step=+1 / -1 同一处实现）"
     );
     assert!(
-        dialog.contains("Math.mod(Math.max(root.focused-control, -1) + 1, 14)"),
+        dialog.contains("Math.mod(Math.max(root.focused-control, -1) + 1, 17)"),
         "前进从当前槽位 +1 起算并 wrap"
     );
     assert!(
-        dialog.contains("(root.focused-control <= 0 ? 14 : root.focused-control) - 1"),
+        dialog.contains("(root.focused-control <= 0 ? 17 : root.focused-control) - 1"),
         "后退从当前槽位 -1 起算并 wrap"
     );
     assert_eq!(
         dialog.matches("root.focus-advance(1);").count(),
-        13,
-        "最多跳过 13 个不可达槽位（14 槽位减自身）"
+        16,
+        "最多跳过 16 个不可达槽位（17 槽位减自身）"
     );
     assert_eq!(
         dialog.matches("root.focus-advance(-1);").count(),
-        13,
-        "后退同样 13 步"
+        16,
+        "后退同样 16 步"
     );
     assert!(
         dialog.contains("public function focus-next-control()")

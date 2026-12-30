@@ -3355,65 +3355,7 @@ impl TrackContribution {
     }
 }
 
-/// ⭐ 部分渲染的**已解析区间**（回执 `data.renderRange` 的形状）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RenderRange {
-    /// 请求的起点 tick（`None` = 缺省 0）。
-    pub start_tick: Option<u64>,
-    /// 请求的终点 tick（`None` = 缺省本次全程渲染的末端帧）。
-    pub end_tick: Option<u64>,
-    /// 实际渲染的起始帧（含）。
-    pub start_frame: u64,
-    /// 实际渲染的结束帧（不含；请求终点越过内容末端时已钳位到全程末端）。
-    pub end_frame: u64,
-    /// 请求的结束帧（不含，钳位前；等于 `end_frame` 表示未钳位）。
-    pub requested_end_frame: u64,
-    /// 本次全程渲染的总帧数（区间的参照系）。
-    pub full_frames: u64,
-}
-
-impl RenderRange {
-    /// 区间帧数。
-    #[must_use]
-    pub fn frames(&self) -> u64 {
-        self.end_frame - self.start_frame
-    }
-
-    /// 钳位掉的帧数（0 = 请求区间本就在内容之内）。
-    #[must_use]
-    pub fn clamped_frames(&self) -> u64 {
-        self.requested_end_frame.saturating_sub(self.end_frame)
-    }
-
-    /// 响应里的形状（拼装点唯一：[`RenderArtifact::details`]）。
-    #[must_use]
-    pub fn to_value(&self) -> Value {
-        let mut value = serde_json::json!({
-            "startTick": self.start_tick,
-            "endTick": self.end_tick,
-            "startFrame": self.start_frame,
-            "endFrame": self.end_frame,
-            "frames": self.frames(),
-            "fullFrames": self.full_frames,
-            "method": "真区间渲染: 计划只按区间帧数编译, 音源先 seek 到 startFrame 再从该帧起渲, 输出缓冲只按区间长度分配 (成本 ≈ 一次区间渲染, ⛔ 不是先渲全程再切)",
-            "statsScope": "peak / clippedSamples / truePeakDbtp / loudness 与 targetLufs 施加全部只算区间内的样本",
-            "coldStart": "起点语义: 跨过区间起点的音符由内置引擎音源预滚追补 (从该音符起点内部渲染到区间起点再正式起渲), 声部状态与全程渲染在起点处一致, 区间产物与全程同段一致; 起点前已结束音符的释放尾与效果尾音不带入、图内延迟线与平滑器在起点冷启动; 宿主插件音源不追补 (其内部状态无预滚通路); 音频片段按绝对帧寻址, 跨起点的片段出它在区间内的部分; 自动化按绝对帧读曲线",
-            "ditherPhase": "TPDF 抖动与全程渲染同相位 (跳过区间之前的抽样); 区间样本与全程产物同区间切片在「内容全部源于区间内」时逐字节相同; 跨起点的音符经引擎音源预滚追补后在源层与全程一致, 但起点前已结束内容的尾音与图内效果的冷启动状态不带入, 含这类内容时与全程切片不同",
-        });
-        if self.clamped_frames() > 0 {
-            let map = value.as_object_mut().expect("renderRange 是对象");
-            map.insert(
-                "requestedEndFrame".to_owned(),
-                Value::from(self.requested_end_frame),
-            );
-            map.insert(
-                "clampedFrames".to_owned(),
-                Value::from(self.clamped_frames()),
-            );
-        }
-        value
-    }
-}
+pub use yeban_model::render_range::RenderRange;
 
 /// 渲染产物：**已经编码好的容器字节** + 全部实测数字。
 pub struct RenderArtifact {
@@ -4101,7 +4043,9 @@ type SourceAssembly = (
 );
 
 /// ⭐ 把请求的 tick 区间解析成帧区间，并对着**本次全程渲染**的帧数验界。
-fn resolve_render_range(
+/// 解析/验界唯一实现是 [`yeban_model::render_range::resolve_render_range`]；
+/// 这里只把错误映射成 MCP `Fault`。
+pub(crate) fn resolve_render_range(
     request: &RenderRequest,
     tempo: &yeban_model::time_math::TempoMap,
     sample_rate: u32,
@@ -4110,94 +4054,73 @@ fn resolve_render_range(
     if !request.has_render_range() {
         return Ok(None);
     }
-    let start_frame = request.start_tick.map_or(0, |tick| {
-        math::frames_at_tick(tick, PPQ, tempo, sample_rate)
-    });
-    let requested_end_frame = request.end_tick.map_or(full_frames, |tick| {
-        math::frames_at_tick(tick, PPQ, tempo, sample_rate)
-    });
-    // T-FIX-2020279: frames/durationSeconds 显式定长与 tick 区间终点越过
-    // 该长度互相冲突，仍响亮拒绝（同步/异步一致）；下面的钳位只适用于
-    // 自然时长（内容末端）情形。
-    if request.frames.is_some() && requested_end_frame > full_frames {
-        return Err(render_failed(
+    match yeban_model::render_range::resolve_render_range(
+        request.start_tick,
+        request.end_tick,
+        tempo,
+        sample_rate,
+        full_frames,
+        request.frames.is_some(),
+    ) {
+        Ok(range) => Ok(range),
+        Err(yeban_model::render_range::RenderRangeError::TickOrder {
+            start_tick,
+            end_tick,
+        }) => Err(fault_json!(invalid_param, format!(
+                    "`startTick` = {start_tick} 必须小于 `endTick` = {end_tick} (区间是左闭右开的 [startTick, endTick))"
+                ), "startTick": start_tick, "endTick": end_tick)),
+        Err(yeban_model::render_range::RenderRangeError::ExplicitFramesOverrun {
+            start_tick,
+            end_tick,
+            start_frame,
+            requested_end_frame,
+            full_frames,
+        }) => Err(render_failed(
             format!(
                 "frames 显式定长 {full_frames} 帧与渲染区间终点帧 {requested_end_frame} 冲突: 区间终点越过显式长度, 请只给其一或把 endTick 改到显式长度以内"
             ),
             serde_json::json!({
-                "startTick": request.start_tick,
-                "endTick": request.end_tick,
+                "startTick": start_tick,
+                "endTick": end_tick,
                 "startFrame": start_frame,
                 "requestedEndFrame": requested_end_frame,
                 "fullFrames": full_frames,
             }),
-        ));
+        )),
+        Err(yeban_model::render_range::RenderRangeError::Empty {
+            start_tick,
+            end_tick,
+            start_frame,
+            requested_end_frame,
+            end_frame,
+            full_frames,
+        }) => {
+            let start_label =
+                start_tick.map_or_else(|| "缺省(0)".to_owned(), |tick| tick.to_string());
+            let end_label =
+                end_tick.map_or_else(|| "缺省(全程末端)".to_owned(), |tick| tick.to_string());
+            Err(render_failed(
+                format!(
+                    "渲染区间 [startTick = {start_label}, endTick = {end_label}) 换算为帧区间 \
+                     [{start_frame}, {requested_end_frame}), 起点已越过本次全程渲染的 {full_frames} 帧末端 (或换算后为空; 终点越界本可钳位, 起点越界无内容可渲)"
+                ),
+                serde_json::json!({
+                    "startTick": start_tick,
+                    "endTick": end_tick,
+                    "startFrame": start_frame,
+                    "endFrame": end_frame,
+                    "requestedEndFrame": requested_end_frame,
+                    "fullFrames": full_frames,
+                }),
+            ))
+        }
     }
-    // T-FIX-2020335: section 按整取 authored、内容提前结束是常态，请求终点
-    // 越过内容末端时钳位到全程末端（warning 明示，见
-    // render_range_clamp_warning），不再整段拒绝；起点已越界或钳位后为空
-    // 仍响亮拒绝。
-    let end_frame = requested_end_frame.min(full_frames);
-    if start_frame >= end_frame {
-        let start_label = request
-            .start_tick
-            .map_or_else(|| "缺省(0)".to_owned(), |tick| tick.to_string());
-        let end_label = request
-            .end_tick
-            .map_or_else(|| "缺省(全程末端)".to_owned(), |tick| tick.to_string());
-        return Err(render_failed(
-            format!(
-                "渲染区间 [startTick = {start_label}, endTick = {end_label}) 换算为帧区间 \
-                 [{start_frame}, {requested_end_frame}), 起点已越过本次全程渲染的 {full_frames} 帧末端 (或换算后为空; 终点越界本可钳位, 起点越界无内容可渲)"
-            ),
-            serde_json::json!({
-                "startTick": request.start_tick,
-                "endTick": request.end_tick,
-                "startFrame": start_frame,
-                "endFrame": end_frame,
-                "requestedEndFrame": requested_end_frame,
-                "fullFrames": full_frames,
-            }),
-        ));
-    }
-    Ok(Some(RenderRange {
-        start_tick: request.start_tick,
-        end_tick: request.end_tick,
-        start_frame,
-        end_frame,
-        requested_end_frame,
-        full_frames,
-    }))
 }
 
 /// 请求区间终点越过内容末端、已钳位时的非阻断预警（`data.warnings[]`）：
 /// 明示原区间与钳位后区间及钳位量，钳位不得静默。
 fn render_range_clamp_warning(range: RenderRange) -> Option<Value> {
-    let clamped = range.clamped_frames();
-    if clamped == 0 {
-        return None;
-    }
-    Some(serde_json::json!({
-        "code": "renderRangeClampedToContentEnd",
-        "severity": "warning",
-        "blocking": false,
-        "startTick": range.start_tick,
-        "endTick": range.end_tick,
-        "startFrame": range.start_frame,
-        "requestedEndFrame": range.requested_end_frame,
-        "endFrame": range.end_frame,
-        "fullFrames": range.full_frames,
-        "clampedFrames": clamped,
-        "hint": format!(
-            "请求的渲染区间帧 [{}, {}) 越过内容末端 {} 帧，已钳位为 [{}, {})，钳位 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
-            range.start_frame,
-            range.requested_end_frame,
-            range.full_frames,
-            range.start_frame,
-            range.end_frame,
-            clamped,
-        ),
-    }))
+    range.clamp_warning_value()
 }
 
 /// 从工程构造一份**已编码**的母带产物（只读、不落盘）。
@@ -5605,13 +5528,13 @@ fn build_pre_lossy_master_render(
         .tail_seconds_bits
         .map(f64::from_bits)
         .map_or(0, |secs| (secs * f64::from(sample_rate)).round() as u64);
-    let pre_roll_frames = match render_range {
-        Some(range) if range.start_frame > 0 => {
-            let secs = request.pre_roll_seconds_bits.map_or(2.0, f64::from_bits);
-            (secs * f64::from(sample_rate)).round() as u64
-        }
-        _ => 0,
-    };
+    let pre_roll_frames = render_range.map_or(0, |range| {
+        yeban_model::render_range::pre_roll_frames(
+            range.start_frame,
+            sample_rate,
+            request.pre_roll_seconds_bits.map(f64::from_bits),
+        )
+    });
     let options = RenderOptions {
         tail_frames,
         pre_roll_frames,

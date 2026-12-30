@@ -7914,3 +7914,33 @@ msgstr "[yeban-app] Fade-Schritt: kein Clip ausgewählt"
 
 msgid "[yeban-app] fade 清除：没有选中片段"
 msgstr "[yeban-app] Fade löschen: kein Clip ausgewählt"
+
+msgid "自定义起止"
+msgstr "Eigener Start/Ende"
+
+msgid "章节区段"
+msgstr "Abschnittsbereich"
+
+msgid "导出范围（循环 / 片段 / 章节 / 自定义起止自动带出时长）"
+msgstr "Exportbereich (Loop / Auswahl / Abschnitt / eigener Start-Ende füllt die Dauer)"
+
+msgid "导出范围：自定义起止"
+msgstr "Exportbereich: eigener Start/Ende"
+
+msgid "导出范围：章节区段"
+msgstr "Exportbereich: Abschnitt"
+
+msgid "自定义起止（秒 24.53 或 tick 47097t；空 = 缺省边界）"
+msgstr "Eigener Start/Ende (Sekunden 24.53 oder Tick 47097t; leer = Standardgrenze)"
+
+msgid "自定义导出起点（秒或 tick）"
+msgstr "Eigener Exportstart (Sekunden oder Ticks)"
+
+msgid "自定义导出终点（秒或 tick）"
+msgstr "Eigenes Exportende (Sekunden oder Ticks)"
+
+msgid "选择章节区段（左右键切换）"
+msgstr "Abschnittsbereich wählen (Links/Rechts zum Umschalten)"
+
+msgid "无章节"
+msgstr "Keine Abschnitte"

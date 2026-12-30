@@ -81,6 +81,7 @@ pub mod ops;
 pub mod path_limits;
 pub mod preset;
 pub mod project;
+pub mod render_range;
 pub mod sample_pak;
 pub mod sampler_path;
 pub mod samples;

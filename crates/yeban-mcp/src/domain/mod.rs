@@ -16532,6 +16532,7 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
             }
         }
     }
+    let render_range = stems::preview_render_range(project, &request)?;
     let (queue, skipped) = stems::stem_queue(project, &request);
     let paths = stems::stem_target_paths(project, &request);
     let overwrite = call
@@ -16573,7 +16574,7 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
             })
         })
         .collect();
-    Ok(serde_json::json!({
+    let mut preview = serde_json::json!({
         "dryRun": true,
         "tool": call.tool.name,
         "outDir": request.out_dir.display().to_string(),
@@ -16581,7 +16582,14 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         "stems": planned_stems,
         "skippedTracks": skipped_tracks,
         "renderSkipped": true,
-    }))
+    });
+    if let Some(range) = render_range {
+        preview["renderRange"] = range.to_value();
+        if let Some(warning) = range.clamp_warning_value() {
+            preview["warnings"] = serde_json::json!([warning]);
+        }
+    }
+    Ok(preview)
 }
 
 impl render::AssetStore for Domain {

@@ -2706,6 +2706,18 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "Whether to overwrite existing stem files and manifest (default false: refuse with CONFLICT)",
             ).with_default(ParamDefault::Bool(false)),
+            param(
+                "startTick",
+                "integer",
+                false,
+                "可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默）；已解析区间写入 manifest 的 `renderRange` 与响应。",
+            ),
+            param(
+                "endTick",
+                "integer",
+                false,
+                "可选：分轨区间终点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `endTick` 同一语义与校验）。缺省 = 全工程内容末端；越过内容末端钳位并给 warning；区间内每条分轨帧数一致（共用同一 `renderRange`）。",
+            ),
         ],
         errors: &[
             ErrorCode::NoActiveProject,

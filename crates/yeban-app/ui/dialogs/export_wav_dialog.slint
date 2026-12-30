@@ -26,7 +26,9 @@ export component ExportWavDialog inherits Rectangle {
     property <length> below-row-shift: root.advanced-open ? 44px : 0px;
     // Keep measurement/preflight/result rows cleanly below seconds input (y308..332)
     // and limiter switch (y296..320) in both collapsed and expanded modes.
-    property <length> measurement-row-shift: root.below-row-shift;
+    property <length> range-extra-shift: 54px;
+    property <length> content-row-shift: root.below-row-shift + root.range-extra-shift;
+    property <length> measurement-row-shift: root.content-row-shift;
     in-out property <bool> exporting: false;
     in-out property <int> progress: -1;
     property <bool> close-prompt: false;
@@ -54,6 +56,10 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <string> range-mode: "full";
     in-out property <bool> cycle-range-available: false;
     in-out property <bool> selection-range-available: false;
+    in-out property <string> custom-start: "0s";
+    in-out property <string> custom-end: "";
+    in-out property <int> section-index: 0;
+    in-out property <[string]> section-options: [];
     in-out property <string> range-readout: "";
     in-out property <string> preflight: "";
     in-out property <string> result: "";
@@ -63,6 +69,8 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <bool> bit-depth-auto: true;
 
     callback select-range(string);
+    callback custom-range-edited();
+    callback section-step(int);
     callback select-channels(string);
     callback open-output-directory();
     callback browse-path();
@@ -114,7 +122,7 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 624px : 580px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 678px : 634px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -225,7 +233,7 @@ export component ExportWavDialog inherits Rectangle {
                 width: parent.width;
                 height: Math.max(0px, parent.height - 102px);
                 content-width: self.width;
-                content-height: root.advanced-open ? 536px : 492px;
+                content-height: root.advanced-open ? 590px : 546px;
 
             UiText {
                 x: Tokens.space-6;
@@ -815,7 +823,7 @@ export component ExportWavDialog inherits Rectangle {
                 y: 204px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
-                text: @tr("导出范围（选循环 / 选中片段可自动带出时长）");
+                text: @tr("导出范围（循环 / 片段 / 章节 / 自定义起止自动带出时长）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 overflow: elide;
@@ -824,7 +832,7 @@ export component ExportWavDialog inherits Rectangle {
             Rectangle {
                 x: Tokens.space-6;
                 y: 224px + root.below-row-shift;
-                width: 108px;
+                width: 76px;
                 height: 24px;
                 background: root.range-mode == "full"
                     ? Tokens.gold-deep
@@ -860,9 +868,9 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 116px;
+                x: Tokens.space-6 + 84px;
                 y: 224px + root.below-row-shift;
-                width: 108px;
+                width: 76px;
                 height: 24px;
                 background: root.range-mode == "cycle"
                     ? Tokens.gold-deep
@@ -904,9 +912,9 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 232px;
+                x: Tokens.space-6 + 168px;
                 y: 224px + root.below-row-shift;
-                width: 140px;
+                width: 88px;
                 height: 24px;
                 background: root.range-mode == "selection"
                     ? Tokens.gold-deep
@@ -948,11 +956,89 @@ export component ExportWavDialog inherits Rectangle {
             }
 
 
+            Rectangle {
+                x: Tokens.space-6 + 264px;
+                y: 224px + root.below-row-shift;
+                width: 100px;
+                height: 24px;
+                background: root.range-mode == "custom"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.range-mode == "custom" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-range-custom";
+                accessible-label: @tr("导出范围：自定义起止");
+                accessible-action-default => { root.select-range("custom"); }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("自定义起止");
+                    color: root.range-mode == "custom" ? Tokens.gold-bright : Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.select-range("custom"); }
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6 + 372px;
+                y: 224px + root.below-row-shift;
+                width: 140px;
+                height: 24px;
+                background: root.range-mode == "section"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.range-mode == "section" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-range-section";
+                accessible-label: @tr("导出范围：章节区段");
+                accessible-action-default => {
+                    if (root.section-options.length > 0) {
+                        root.select-range("section");
+                    }
+                }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("章节区段");
+                    color: root.section-options.length > 0
+                        ? (root.range-mode == "section" ? Tokens.gold-bright : Tokens.ink-1)
+                        : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: root.section-options.length > 0 ? MouseCursor.pointer : MouseCursor.default;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (root.section-options.length > 0) {
+                            root.select-range("section");
+                        }
+                    }
+                }
+            }
+
             // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
             Rectangle {
                 x: Tokens.space-6;
                 y: 224px + root.below-row-shift;
-                width: 372px;
+                width: parent.width - 48px;
                 height: 24px;
                 background: transparent;
                 export-wav-range-focus := FocusScope {
@@ -1002,6 +1088,160 @@ export component ExportWavDialog inherits Rectangle {
             UiText {
                 x: Tokens.space-6;
                 y: 272px + root.below-row-shift;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("自定义起止（秒 24.53 或 tick 47097t；空 = 缺省边界）");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            export-wav-custom-start-input := ImeAwareTextInput {
+                x: Tokens.space-6;
+                y: 292px + root.below-row-shift;
+                width: 150px;
+                height: 24px;
+                text <=> root.custom-start;
+                changed text => {
+                    if (self.has-focus) {
+                        root.custom-range-edited();
+                    }
+                }
+                edited => { root.custom-range-edited(); }
+                single-line: true;
+                font-family: Tokens.font-mono;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-id: "export-wav-custom-start-input";
+                accessible-label: @tr("自定义导出起点（秒或 tick）");
+                accessible-value: root.custom-start;
+                accessible-read-only: false;
+            }
+            FocusRing {
+                x: Tokens.space-6;
+                y: 292px + root.below-row-shift;
+                width: 150px;
+                height: 24px;
+                active: export-wav-custom-start-input.has-focus;
+            }
+
+            UiText {
+                x: Tokens.space-6 + 154px;
+                y: 292px + root.below-row-shift;
+                width: 16px;
+                height: 24px;
+                text: "→";
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            export-wav-custom-end-input := ImeAwareTextInput {
+                x: Tokens.space-6 + 174px;
+                y: 292px + root.below-row-shift;
+                width: 150px;
+                height: 24px;
+                text <=> root.custom-end;
+                changed text => {
+                    if (self.has-focus) {
+                        root.custom-range-edited();
+                    }
+                }
+                edited => { root.custom-range-edited(); }
+                single-line: true;
+                font-family: Tokens.font-mono;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-id: "export-wav-custom-end-input";
+                accessible-label: @tr("自定义导出终点（秒或 tick）");
+                accessible-value: root.custom-end;
+                accessible-read-only: false;
+            }
+            FocusRing {
+                x: Tokens.space-6 + 174px;
+                y: 292px + root.below-row-shift;
+                width: 150px;
+                height: 24px;
+                active: export-wav-custom-end-input.has-focus;
+            }
+
+            Rectangle {
+                x: Tokens.space-6 + 332px;
+                y: 292px + root.below-row-shift;
+                width: parent.width - 48px - 332px;
+                height: 24px;
+                background: root.range-mode == "section"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.range-mode == "section" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-section-button";
+                accessible-label: @tr("选择章节区段（左右键切换）");
+                accessible-action-default => {
+                    if (root.section-options.length > 0) {
+                        root.section-step(1);
+                    }
+                }
+                export-wav-section-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (root.section-options.length == 0) {
+                            reject
+                        } else if (event.text == Key.LeftArrow) {
+                            root.section-step(-1);
+                            accept
+                        } else if (event.text == Key.RightArrow
+                            || event.text == Key.Return || event.text == Key.Space) {
+                            root.section-step(1);
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+                FocusRing { active: export-wav-section-focus.has-focus; }
+                UiText {
+                    x: 4px;
+                    y: 0;
+                    width: parent.width - 8px;
+                    height: parent.height;
+                    text: root.section-options.length == 0
+                        ? @tr("无章节")
+                        : root.section-options[Math.min(Math.max(root.section-index, 0), root.section-options.length - 1)];
+                    color: root.section-options.length > 0
+                        ? (root.range-mode == "section" ? Tokens.gold-bright : Tokens.ink-1)
+                        : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TouchArea {
+                    mouse-cursor: root.section-options.length > 0 ? MouseCursor.pointer : MouseCursor.default;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (root.section-options.length > 0) {
+                            root.section-step(1);
+                        }
+                    }
+                }
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 272px + root.content-row-shift;
                 width: 200px;
                 height: 36px;
                 text: @tr("导出时长（秒，留空按所选范围自动计算）");
@@ -1012,7 +1252,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-seconds-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 308px + root.below-row-shift;
+                y: 308px + root.content-row-shift;
                 width: 200px;
                 height: 24px;
                 text <=> root.seconds;
@@ -1038,7 +1278,7 @@ export component ExportWavDialog inherits Rectangle {
 
             FocusRing {
                 x: Tokens.space-6;
-                y: 308px + root.below-row-shift;
+                y: 308px + root.content-row-shift;
                 width: 200px;
                 height: 24px;
                 active: export-wav-seconds-input.has-focus;
@@ -1046,7 +1286,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 276px + root.below-row-shift;
+                y: 276px + root.content-row-shift;
                 width: parent.width - 48px - 216px;
                 height: 20px;
                 text: @tr("主总线限制器（仅本次导出）");
@@ -1057,7 +1297,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-limiter-switch := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 296px + root.below-row-shift;
+                y: 296px + root.content-row-shift;
                 width: 200px;
                 height: 24px;
                 background: root.limiter ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -1877,21 +2117,24 @@ export component ExportWavDialog inherits Rectangle {
         : export-wav-bit-depth-focus.has-focus ? 5
         : export-wav-channels-focus.has-focus ? 6
         : export-wav-range-focus.has-focus ? 7
-        : export-wav-seconds-input.has-focus ? 8
-        : export-wav-limiter-focus.has-focus ? 9
-        : export-wav-run-focus.has-focus ? 10
-        : export-wav-cancel-focus.has-focus ? 11
-        : export-wav-open-folder-focus.has-focus ? 12
-        : export-wav-close-focus.has-focus ? 13
+        : export-wav-custom-start-input.has-focus ? 8
+        : export-wav-custom-end-input.has-focus ? 9
+        : export-wav-section-focus.has-focus ? 10
+        : export-wav-seconds-input.has-focus ? 11
+        : export-wav-limiter-focus.has-focus ? 12
+        : export-wav-run-focus.has-focus ? 13
+        : export-wav-cancel-focus.has-focus ? 14
+        : export-wav-open-folder-focus.has-focus ? 15
+        : export-wav-close-focus.has-focus ? 16
         : -1;
 
-    /// T-FIX-2019636：Tab 链的 14 个槽位里，哪些当前真正可达。
+    /// T-FIX-2019636：Tab 链的 17 个槽位里，哪些当前真正可达。
     /// ADM 目录随高级组收起、取消导出只在导出中、打开输出目录只在有产物时出现；
     /// 不可达的槽位在前进/后退时被跳过，不留「按 Tab 卡住动不了」的死站。
     pure function control-reachable(index: int) -> bool {
         if (index == 3) { return root.advanced-open; }
-        if (index == 11) { return root.exporting; }
-        if (index == 12) { return root.has-output; }
+        if (index == 14) { return root.exporting; }
+        if (index == 15) { return root.has-output; }
         return true;
     }
 
@@ -1925,17 +2168,53 @@ export component ExportWavDialog inherits Rectangle {
 
     public function cycle-range(step: int) {
         if (step > 0) {
-            if (root.range-mode == "full" && root.cycle-range-available) {
-                root.select-range("cycle");
-            } else if (root.range-mode != "selection" && root.selection-range-available) {
-                root.select-range("selection");
+            if (root.range-mode == "full") {
+                if (root.cycle-range-available) {
+                    root.select-range("cycle");
+                } else if (root.selection-range-available) {
+                    root.select-range("selection");
+                } else {
+                    root.select-range("custom");
+                }
+            } else if (root.range-mode == "cycle") {
+                if (root.selection-range-available) {
+                    root.select-range("selection");
+                } else {
+                    root.select-range("custom");
+                }
+            } else if (root.range-mode == "selection") {
+                root.select-range("custom");
+            } else if (root.range-mode == "custom") {
+                if (root.section-options.length > 0) {
+                    root.select-range("section");
+                } else {
+                    root.select-range("full");
+                }
             } else {
                 root.select-range("full");
             }
-        } else if (root.range-mode == "selection" && root.cycle-range-available) {
-            root.select-range("cycle");
-        } else if (root.range-mode == "full" && root.selection-range-available) {
-            root.select-range("selection");
+        } else if (root.range-mode == "full") {
+            if (root.section-options.length > 0) {
+                root.select-range("section");
+            } else {
+                root.select-range("custom");
+            }
+        } else if (root.range-mode == "section") {
+            root.select-range("custom");
+        } else if (root.range-mode == "custom") {
+            if (root.selection-range-available) {
+                root.select-range("selection");
+            } else if (root.cycle-range-available) {
+                root.select-range("cycle");
+            } else {
+                root.select-range("full");
+            }
+        } else if (root.range-mode == "selection") {
+            if (root.cycle-range-available) {
+                root.select-range("cycle");
+            } else {
+                root.select-range("full");
+            }
         } else {
             root.select-range("full");
         }
@@ -1978,43 +2257,49 @@ export component ExportWavDialog inherits Rectangle {
         } else if (index == 7) {
             export-wav-range-focus.focus();
         } else if (index == 8) {
-            export-wav-seconds-input.focus();
+            export-wav-custom-start-input.focus();
         } else if (index == 9) {
-            export-wav-limiter-focus.focus();
+            export-wav-custom-end-input.focus();
         } else if (index == 10) {
-            export-wav-run-focus.focus();
+            export-wav-section-focus.focus();
         } else if (index == 11) {
-            export-wav-cancel-focus.focus();
+            export-wav-seconds-input.focus();
         } else if (index == 12) {
-            export-wav-open-folder-focus.focus();
+            export-wav-limiter-focus.focus();
         } else if (index == 13) {
+            export-wav-run-focus.focus();
+        } else if (index == 14) {
+            export-wav-cancel-focus.focus();
+        } else if (index == 15) {
+            export-wav-open-folder-focus.focus();
+        } else if (index == 16) {
             export-wav-close-focus.focus();
         }
     }
 
     function focus-advance(step: int) {
         if !root.control-reachable(root.focus-scan-target) {
-            root.focus-scan-target = Math.mod(root.focus-scan-target + step + 14, 14);
+            root.focus-scan-target = Math.mod(root.focus-scan-target + step + 17, 17);
         }
     }
 
-    // Slint 函数里没有循环语句，这里用「单步跳过 + 重复 13 次」覆盖最坏情况
-    // （当前槽位之后全是不可达槽位）；每步只做一次 Math.mod，两向各 14 个槽位。
+    // Slint 函数里没有循环语句，这里用「单步跳过 + 重复 16 次」覆盖最坏情况
+    // （当前槽位之后全是不可达槽位）；每步只做一次 Math.mod，两向各 17 个槽位。
     public function focus-next-control() {
-        root.focus-scan-target = Math.mod(Math.max(root.focused-control, -1) + 1, 14);
+        root.focus-scan-target = Math.mod(Math.max(root.focused-control, -1) + 1, 17);
         root.focus-advance(1); root.focus-advance(1); root.focus-advance(1); root.focus-advance(1);
         root.focus-advance(1); root.focus-advance(1); root.focus-advance(1); root.focus-advance(1);
         root.focus-advance(1); root.focus-advance(1); root.focus-advance(1); root.focus-advance(1);
-        root.focus-advance(1);
+        root.focus-advance(1); root.focus-advance(1); root.focus-advance(1); root.focus-advance(1);
         root.focus-control(root.focus-scan-target);
     }
 
     public function focus-previous-control() {
-        root.focus-scan-target = (root.focused-control <= 0 ? 14 : root.focused-control) - 1;
+        root.focus-scan-target = (root.focused-control <= 0 ? 17 : root.focused-control) - 1;
         root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1);
         root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1);
         root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1);
-        root.focus-advance(-1);
+        root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1);
         root.focus-control(root.focus-scan-target);
     }
 }

@@ -7914,3 +7914,33 @@ msgstr "[yeban-app] incrément de fondu : aucun extrait sélectionné"
 
 msgid "[yeban-app] fade 清除：没有选中片段"
 msgstr "[yeban-app] effacement du fondu : aucun extrait sélectionné"
+
+msgid "自定义起止"
+msgstr "Début/fin personnalisés"
+
+msgid "章节区段"
+msgstr "Plage de section"
+
+msgid "导出范围（循环 / 片段 / 章节 / 自定义起止自动带出时长）"
+msgstr "Plage d'export (boucle / sélection / section / début-fin personnalisés remplit la durée)"
+
+msgid "导出范围：自定义起止"
+msgstr "Plage d'export : début/fin personnalisés"
+
+msgid "导出范围：章节区段"
+msgstr "Plage d'export : section"
+
+msgid "自定义起止（秒 24.53 或 tick 47097t；空 = 缺省边界）"
+msgstr "Début/fin personnalisés (secondes 24.53 ou tick 47097t ; vide = bord par défaut)"
+
+msgid "自定义导出起点（秒或 tick）"
+msgstr "Début d'export personnalisé (secondes ou ticks)"
+
+msgid "自定义导出终点（秒或 tick）"
+msgstr "Fin d'export personnalisée (secondes ou ticks)"
+
+msgid "选择章节区段（左右键切换）"
+msgstr "Sélectionner une plage de section (flèches gauche/droite pour changer)"
+
+msgid "无章节"
+msgstr "Aucune section"

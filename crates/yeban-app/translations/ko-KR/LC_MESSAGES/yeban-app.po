@@ -7914,3 +7914,33 @@ msgstr "[yeban-app] 페이드 단계: 선택된 클립이 없습니다"
 
 msgid "[yeban-app] fade 清除：没有选中片段"
 msgstr "[yeban-app] 페이드 지우기: 선택된 클립이 없습니다"
+
+msgid "自定义起止"
+msgstr "사용자 지정 시작/끝"
+
+msgid "章节区段"
+msgstr "섹션 구간"
+
+msgid "导出范围（循环 / 片段 / 章节 / 自定义起止自动带出时长）"
+msgstr "내보내기 범위(루프/선택/섹션/사용자 지정 시작·끝은 길이 자동 입력)"
+
+msgid "导出范围：自定义起止"
+msgstr "내보내기 범위: 사용자 지정 시작/끝"
+
+msgid "导出范围：章节区段"
+msgstr "내보내기 범위: 섹션"
+
+msgid "自定义起止（秒 24.53 或 tick 47097t；空 = 缺省边界）"
+msgstr "사용자 지정 시작/끝(초 24.53 또는 tick 47097t, 비움 = 기본 경계)"
+
+msgid "自定义导出起点（秒或 tick）"
+msgstr "사용자 지정 내보내기 시작(초 또는 tick)"
+
+msgid "自定义导出终点（秒或 tick）"
+msgstr "사용자 지정 내보내기 끝(초 또는 tick)"
+
+msgid "选择章节区段（左右键切换）"
+msgstr "섹션 구간 선택(좌우 키로 전환)"
+
+msgid "无章节"
+msgstr "섹션 없음"

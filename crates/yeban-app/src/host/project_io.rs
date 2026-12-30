@@ -8955,12 +8955,14 @@ pub fn export_wav_default_target_for_current(
     export_wav_default_target(base, title)
 }
 
-/// 导出范围三选一（与 `export_wav_range_mode` 的字符串一一对应）。
+/// 导出范围五选一（与 `export_wav_range_mode` 的字符串一一对应）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ExportRangeMode {
     Full,
     Cycle,
     Selection,
+    Custom,
+    Section,
 }
 
 impl ExportRangeMode {
@@ -8969,6 +8971,8 @@ impl ExportRangeMode {
             Self::Full => "full",
             Self::Cycle => "cycle",
             Self::Selection => "selection",
+            Self::Custom => "custom",
+            Self::Section => "section",
         }
     }
 
@@ -8979,6 +8983,8 @@ impl ExportRangeMode {
             Self::Full => crate::i18n::tr_in(lang, "全曲"),
             Self::Cycle => crate::i18n::tr_in(lang, "循环"),
             Self::Selection => crate::i18n::tr_in(lang, "选中片段"),
+            Self::Custom => crate::i18n::tr_in(lang, "自定义起止"),
+            Self::Section => crate::i18n::tr_in(lang, "章节区段"),
         }
     }
 
@@ -8991,6 +8997,8 @@ impl ExportRangeMode {
             "full" => Some(Self::Full),
             "cycle" => Some(Self::Cycle),
             "selection" => Some(Self::Selection),
+            "custom" => Some(Self::Custom),
+            "section" => Some(Self::Section),
             _ => None,
         }
     }
@@ -9064,36 +9072,185 @@ pub(super) fn range_label(
     )
 }
 
+/// 全工程自然时长帧数（与全曲导出同一口径：可闻尾 + 自动导出尾）。
+pub(super) fn export_full_frames(project: &YebanProjectV1, sample_rate_hz: u32) -> u64 {
+    crate::export_wav::project_audible_end_seconds(project).map_or(0, |seconds| {
+        (seconds * f64::from(sample_rate_hz)).round() as u64
+    })
+}
+
+/// 把共享区间解析错误翻成界面上的响亮原因（与 `render_master` 的判定边界同源）。
+pub(super) fn format_render_range_error(
+    error: yeban_model::render_range::RenderRangeError,
+) -> String {
+    use yeban_model::render_range::RenderRangeError;
+    match error {
+        RenderRangeError::TickOrder {
+            start_tick,
+            end_tick,
+        } => format!(
+            "区间起点 tick {start_tick} 必须小于终点 tick {end_tick}（[startTick, endTick) 空区间被拒绝）"
+        ),
+        RenderRangeError::ExplicitFramesOverrun {
+            requested_end_frame,
+            full_frames,
+            ..
+        } => format!(
+            "显式定长 {full_frames} 帧与区间终点帧 {requested_end_frame} 冲突：终点越过显式长度"
+        ),
+        RenderRangeError::Empty {
+            start_tick,
+            end_tick,
+            start_frame,
+            requested_end_frame,
+            full_frames,
+            ..
+        } => {
+            let start_label =
+                start_tick.map_or_else(|| "缺省(0)".to_owned(), |tick| tick.to_string());
+            let end_label =
+                end_tick.map_or_else(|| "缺省(全程末端)".to_owned(), |tick| tick.to_string());
+            format!(
+                "区间 [startTick = {start_label}, endTick = {end_label}) 换算为帧 [{start_frame}, {requested_end_frame}) 为空，或起点已越过内容末端（全程 {full_frames} 帧）；起点越界无内容可渲，已拒绝"
+            )
+        }
+    }
+}
+
+/// 从已解析的共享区间生成导出范围选择（循环/选区/章节/自定义的唯一拼装点）。
+fn selection_from_range(
+    mode: ExportRangeMode,
+    label_prefix: &str,
+    range: yeban_model::render_range::RenderRange,
+    sample_rate_hz: u32,
+) -> ExportRangeSelection {
+    let start_frame = range.start_frame;
+    let frames = range.frames();
+    let mut label = range_label(label_prefix, start_frame, frames, sample_rate_hz);
+    if let Some(warning) = range.clamp_warning_value()
+        && let Some(hint) = warning.get("hint").and_then(serde_json::Value::as_str)
+    {
+        label = format!("{label}；警告：{hint}");
+    }
+    ExportRangeSelection {
+        mode,
+        start_frame,
+        frames,
+        start_seconds: start_frame as f64 / f64::from(sample_rate_hz),
+        duration_seconds: frames as f64 / f64::from(sample_rate_hz),
+        label,
+    }
+}
+
+/// 从 tick 区间解析并成导出范围选择（唯一入口；循环/选区/章节/自定义都走这里）。
+fn selection_from_ticks(
+    mode: ExportRangeMode,
+    label_prefix: &str,
+    start_tick: u64,
+    end_tick: u64,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<ExportRangeSelection, String> {
+    let range = yeban_model::render_range::resolve_render_range(
+        Some(start_tick),
+        Some(end_tick),
+        &project.tempo(),
+        sample_rate_hz,
+        export_full_frames(project, sample_rate_hz),
+        false,
+    )
+    .map_err(format_render_range_error)?
+    .ok_or_else(|| "导出区间为空（未给出起点或终点）".to_owned())?;
+    Ok(selection_from_range(
+        mode,
+        label_prefix,
+        range,
+        sample_rate_hz,
+    ))
+}
+
 pub(super) fn range_from_ticks(
     mode: ExportRangeMode,
     span: (u64, u64),
     project: &YebanProjectV1,
     sample_rate_hz: u32,
 ) -> Result<ExportRangeSelection, String> {
-    let (start_tick, end_tick) = span;
-    let start_frame = project
-        .tempo()
-        .frames_at_tick(start_tick, yeban_model::PPQ, sample_rate_hz)
-        .ok_or_else(|| "范围的起点 tick 无法换算成采样帧（请检查速度/采样率）".to_owned())?;
-    let end_frame = project
-        .tempo()
-        .frames_at_tick(end_tick, yeban_model::PPQ, sample_rate_hz)
-        .ok_or_else(|| "范围的终点 tick 无法换算成采样帧（请检查速度/采样率）".to_owned())?;
-    if end_frame <= start_frame {
-        return Err(format!(
-            "范围换算后只有 {} 帧（必须先有可导出的非零区间）",
-            end_frame.saturating_sub(start_frame)
-        ));
+    selection_from_ticks(mode, &mode.label(), span.0, span.1, project, sample_rate_hz)
+}
+
+/// 工程曲式章节（按起点 tick、终点 tick、名称排序，确定序）。
+pub(super) fn section_spans(project: &YebanProjectV1) -> Vec<(u64, u64, String)> {
+    let mut sections: Vec<(u64, u64, String, String)> = project
+        .sections
+        .values()
+        .map(|section| {
+            (
+                section.start_tick,
+                section.end_tick,
+                section.name.clone(),
+                section.id.to_canonical_string(),
+            )
+        })
+        .collect();
+    sections.sort();
+    sections
+        .into_iter()
+        .map(|(start, end, name, _)| (start, end, name))
+        .collect()
+}
+
+/// 解析用户输入的起止端点（空 = 缺省；`秒` 或 `123t`/`123tick` tick；裸数字按秒）。
+pub(super) fn parse_range_endpoint(
+    text: &str,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<Option<u64>, String> {
+    let raw = text.trim();
+    if raw.is_empty() {
+        return Ok(None);
     }
-    let frames = end_frame - start_frame;
-    Ok(ExportRangeSelection {
-        mode,
-        start_frame,
-        frames,
-        start_seconds: start_frame as f64 / f64::from(sample_rate_hz),
-        duration_seconds: frames as f64 / f64::from(sample_rate_hz),
-        label: range_label(&mode.label(), start_frame, frames, sample_rate_hz),
-    })
+    let lower = raw.to_ascii_lowercase();
+    let tick_suffix = if lower.ends_with("ticks") {
+        Some("ticks")
+    } else if lower.ends_with("tick") {
+        Some("tick")
+    } else if lower.ends_with('t') {
+        Some("t")
+    } else {
+        None
+    };
+    if let Some(suffix) = tick_suffix {
+        let number = raw[..raw.len() - suffix.len()].trim();
+        if number.is_empty() {
+            return Err(format!("起止值 `{raw}` 缺少 tick 数字"));
+        }
+        let tick = number
+            .parse::<u64>()
+            .map_err(|_| format!("起止值 `{raw}` 不是 ≥ 0 的整数 tick"))?;
+        return Ok(Some(tick));
+    }
+    let seconds_text = raw
+        .strip_suffix('s')
+        .or_else(|| raw.strip_suffix('S'))
+        .unwrap_or(raw)
+        .trim();
+    let seconds = seconds_text.parse::<f64>().map_err(|_| {
+        format!("起止值 `{raw}` 不是合法的秒数或 tick（例如 24.53、24.53s、47097t）")
+    })?;
+    if !seconds.is_finite() || seconds < 0.0 {
+        return Err(format!("起止值 `{raw}` 必须是 ≥ 0 的有限秒数"));
+    }
+    let frames_f = (seconds * f64::from(sample_rate_hz)).round();
+    if !frames_f.is_finite() || frames_f < 0.0 || frames_f > u64::MAX as f64 {
+        return Err(format!("起止值 `{raw}` 换算成采样帧溢出"));
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let frames = frames_f as u64;
+    project
+        .tempo()
+        .ticks_at_frame(frames, yeban_model::PPQ, sample_rate_hz)
+        .map(Some)
+        .ok_or_else(|| format!("起止值 `{raw}` 无法换算成 tick（请检查速度/采样率）"))
 }
 
 pub(super) fn full_range_readout(ui: &MainWindow, project: &YebanProjectV1) -> String {
@@ -9147,6 +9304,52 @@ pub(super) fn mode_range(
                 .ok_or_else(|| "当前没有选中片段：先在编曲区选中片段，或改选全曲。".to_owned())?;
             range_from_ticks(mode, span, project, sample_rate_hz)
         }
+        ExportRangeMode::Custom => {
+            let start_text = ui.get_export_wav_custom_start();
+            let end_text = ui.get_export_wav_custom_end();
+            let start_tick = parse_range_endpoint(&start_text, project, sample_rate_hz)?;
+            let end_tick = parse_range_endpoint(&end_text, project, sample_rate_hz)?;
+            if start_tick.is_none() && end_tick.is_none() {
+                return Err(
+                    "自定义起止至少填写起点或终点（秒如 24.53，或 tick 如 47097t）".to_owned(),
+                );
+            }
+            let range = yeban_model::render_range::resolve_render_range(
+                start_tick,
+                end_tick,
+                &project.tempo(),
+                sample_rate_hz,
+                export_full_frames(project, sample_rate_hz),
+                false,
+            )
+            .map_err(format_render_range_error)?
+            .ok_or_else(|| "导出区间为空（未给出起点或终点）".to_owned())?;
+            Ok(selection_from_range(
+                mode,
+                &mode.label(),
+                range,
+                sample_rate_hz,
+            ))
+        }
+        ExportRangeMode::Section => {
+            let sections = section_spans(project);
+            if sections.is_empty() {
+                return Err("当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。".to_owned());
+            }
+            let index = usize::try_from(ui.get_export_wav_section_index())
+                .ok()
+                .filter(|index| *index < sections.len())
+                .unwrap_or(0);
+            let (start_tick, end_tick, name) = &sections[index];
+            selection_from_ticks(
+                mode,
+                &format!("{} · {}", mode.label(), name),
+                *start_tick,
+                *end_tick,
+                project,
+                sample_rate_hz,
+            )
+        }
     }
 }
 
@@ -9154,7 +9357,7 @@ pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, Str
     let text = ui.get_export_wav_range_mode();
     ExportRangeMode::from_text(text.trim()).ok_or_else(|| {
         format!(
-            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段，不静默回落全曲。",
+            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段，不静默回落全曲。",
             text.trim()
         )
     })
@@ -9184,7 +9387,93 @@ pub(super) fn readout_for_mode(
         ExportRangeMode::Selection => mode_range(mode, ui, project, sample_rate_hz)
             .map(|range| range.label)
             .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Selection.label())),
+        ExportRangeMode::Custom => mode_range(mode, ui, project, sample_rate_hz)
+            .map(|range| range.label)
+            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Custom.label())),
+        ExportRangeMode::Section => mode_range(mode, ui, project, sample_rate_hz)
+            .map(|range| range.label)
+            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Section.label())),
     }
+}
+
+/// 把工程章节列表同步到弹窗选择器；章节数变化时把选中序号钳在合法范围内。
+pub(super) fn refresh_section_controls(ui: &MainWindow, project: &YebanProjectV1) {
+    let sections = section_spans(project);
+    let hz = project_sample_rate_hz(ui, project);
+    let options: Vec<slint::SharedString> = sections
+        .iter()
+        .enumerate()
+        .map(|(index, (start_tick, end_tick, name))| {
+            let start_seconds = project
+                .tempo()
+                .frames_at_tick(*start_tick, yeban_model::PPQ, hz)
+                .map_or(0.0, |frames| frames as f64 / f64::from(hz));
+            let end_seconds = project
+                .tempo()
+                .frames_at_tick(*end_tick, yeban_model::PPQ, hz)
+                .map_or(0.0, |frames| frames as f64 / f64::from(hz));
+            let label = if name.trim().is_empty() {
+                format!(
+                    "{}/{} ({:.3}–{:.3} 秒)",
+                    index + 1,
+                    sections.len(),
+                    start_seconds,
+                    end_seconds
+                )
+            } else {
+                format!(
+                    "{}/{} {} ({:.3}–{:.3} 秒)",
+                    index + 1,
+                    sections.len(),
+                    name,
+                    start_seconds,
+                    end_seconds
+                )
+            };
+            slint::SharedString::from(label)
+        })
+        .collect();
+    ui.set_export_wav_section_options(slint::ModelRc::new(slint::VecModel::from(options)));
+    let current = ui.get_export_wav_section_index();
+    let max_index = sections.len().saturating_sub(1) as i32;
+    if sections.is_empty() {
+        if current != 0 {
+            ui.set_export_wav_section_index(0);
+        }
+    } else if current < 0 || current > max_index {
+        ui.set_export_wav_section_index(current.clamp(0, max_index));
+    }
+}
+
+/// 打开弹窗时初始化起止/章节控件（不覆盖运行中的章节进度之外的旧输入）。
+pub(super) fn init_export_range_inputs(ui: &MainWindow, project: &YebanProjectV1) {
+    ui.set_export_wav_section_index(0);
+    refresh_section_controls(ui, project);
+    let end_seconds = crate::export_wav::project_audible_end_seconds(project).unwrap_or(0.0);
+    ui.set_export_wav_custom_start("0s".into());
+    ui.set_export_wav_custom_end(format!("{end_seconds:.3}s").into());
+}
+
+/// 跳到上一/下一章节并切到章节范围；无章节时响亮拒绝。
+pub(super) fn cycle_export_section(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    step: i32,
+) -> Result<(), String> {
+    let sections = section_spans(project);
+    if sections.is_empty() {
+        return Err("当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。".to_owned());
+    }
+    let len = sections.len() as i32;
+    let current = ui.get_export_wav_section_index();
+    let base = if (0..len).contains(&current) {
+        current
+    } else {
+        0
+    };
+    let next = (base + step).rem_euclid(len);
+    ui.set_export_wav_section_index(next);
+    choose_export_range(ui, project, "section")
 }
 
 pub(super) fn project_sample_rate_hz(ui: &MainWindow, project: &YebanProjectV1) -> u32 {
@@ -9197,6 +9486,7 @@ pub(super) fn project_sample_rate_hz(ui: &MainWindow, project: &YebanProjectV1) 
 
 /// 打开弹窗 / 范围变化后刷新三格按钮可用性与读数。
 pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProjectV1) {
+    refresh_section_controls(ui, project);
     let cycle_available = cycle_tick_span(ui).is_some();
     let selection_available = selection_tick_span(ui, project).is_some();
     ui.set_export_wav_cycle_range_available(cycle_available);
@@ -9251,8 +9541,18 @@ pub(super) fn choose_export_range(
     project: &YebanProjectV1,
     requested: &str,
 ) -> Result<(), String> {
-    let mode = ExportRangeMode::from_text(requested)
-        .ok_or_else(|| format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段。"))?;
+    let mode = ExportRangeMode::from_text(requested).ok_or_else(|| {
+        format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段。")
+    })?;
+    if mode == ExportRangeMode::Custom
+        && ui.get_export_wav_custom_start().trim().is_empty()
+        && ui.get_export_wav_custom_end().trim().is_empty()
+    {
+        let end_seconds = crate::export_wav::project_audible_end_seconds(project).unwrap_or(0.0);
+        ui.set_export_wav_custom_start("0s".into());
+        ui.set_export_wav_custom_end(format!("{end_seconds:.3}s").into());
+    }
+    refresh_section_controls(ui, project);
     let hz = project_sample_rate_hz(ui, project);
     let range = mode_range(mode, ui, project, hz)?;
     ui.set_export_wav_range_mode(mode.as_str().into());
