@@ -250,11 +250,108 @@ impl Proposal {
             }
             Op::RemoveTrack { track_id, .. }
             | Op::SetTrackName { track_id, .. }
-            | Op::SetTrackMute { track_id, .. }
             | Op::SetTrackSolo { track_id, .. } => {
                 map.insert(
                     "track_id".to_owned(),
                     Value::from(track_id.to_canonical_string()),
+                );
+            }
+            Op::SetTrackMute {
+                track_id,
+                old_mute,
+                new_mute,
+            } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+                map.insert("oldMute".to_owned(), Value::from(*old_mute));
+                map.insert("newMute".to_owned(), Value::from(*new_mute));
+            }
+            Op::SetClipPlacementMuted {
+                track_id,
+                placement_id,
+                old_muted,
+                new_muted,
+            } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+                map.insert(
+                    "placement_id".to_owned(),
+                    Value::from(placement_id.to_canonical_string()),
+                );
+                map.insert("oldMuted".to_owned(), Value::from(*old_muted));
+                map.insert("newMuted".to_owned(), Value::from(*new_muted));
+            }
+            Op::SetSection {
+                section_id,
+                old_section,
+                new_section,
+            } => {
+                map.insert(
+                    "section_id".to_owned(),
+                    Value::from(section_id.to_canonical_string()),
+                );
+                map.insert("created".to_owned(), Value::from(old_section.is_none()));
+                insert_bounded_text(&mut map, "name", &new_section.name);
+                map.insert("startTick".to_owned(), Value::from(new_section.start_tick));
+                map.insert("endTick".to_owned(), Value::from(new_section.end_tick));
+                if let Some(old) = old_section {
+                    insert_bounded_text(&mut map, "oldName", &old.name);
+                    map.insert("oldStartTick".to_owned(), Value::from(old.start_tick));
+                    map.insert("oldEndTick".to_owned(), Value::from(old.end_tick));
+                }
+            }
+            Op::SetScene {
+                scene_id,
+                old_scene,
+                new_scene,
+            } => {
+                map.insert(
+                    "scene_id".to_owned(),
+                    Value::from(scene_id.to_canonical_string()),
+                );
+                map.insert("created".to_owned(), Value::from(old_scene.is_none()));
+                insert_bounded_text(&mut map, "name", &new_scene.name);
+                map.insert(
+                    "tempo".to_owned(),
+                    new_scene.tempo.map_or(Value::Null, Value::from),
+                );
+                if let Some(old) = old_scene {
+                    insert_bounded_text(&mut map, "oldName", &old.name);
+                    map.insert(
+                        "oldTempo".to_owned(),
+                        old.tempo.map_or(Value::Null, Value::from),
+                    );
+                }
+            }
+            Op::SetLyrics {
+                old_lines,
+                new_lines,
+                ..
+            } => {
+                const MAX_SUMMARY_LYRIC_LINES: usize = 8;
+                map.insert("lineCount".to_owned(), Value::from(new_lines.len()));
+                map.insert("oldLineCount".to_owned(), Value::from(old_lines.len()));
+                if new_lines.len() > MAX_SUMMARY_LYRIC_LINES {
+                    map.insert("linesTruncated".to_owned(), Value::Bool(true));
+                }
+                map.insert(
+                    "lines".to_owned(),
+                    Value::Array(
+                        new_lines
+                            .iter()
+                            .take(MAX_SUMMARY_LYRIC_LINES)
+                            .map(|line| {
+                                let mut entry = Map::new();
+                                entry.insert("startTick".to_owned(), Value::from(line.start_tick));
+                                insert_bounded_text(&mut entry, "text", &line.text);
+                                Value::Object(entry)
+                            })
+                            .collect(),
+                    ),
                 );
             }
             Op::InsertDevice {
@@ -321,6 +418,17 @@ impl Proposal {
         );
         Value::Object(map)
     }
+}
+
+/// Insert summary text bounded to a compact preview length, flagging
+/// truncation as `<key>Truncated` so a shortened value is never silent.
+fn insert_bounded_text(map: &mut Map<String, Value>, key: &str, text: &str) {
+    const MAX_SUMMARY_TEXT_CHARS: usize = 80;
+    let bounded: String = text.chars().take(MAX_SUMMARY_TEXT_CHARS).collect();
+    if bounded.chars().count() < text.chars().count() {
+        map.insert(format!("{key}Truncated"), Value::Bool(true));
+    }
+    map.insert(key.to_owned(), Value::from(bounded));
 }
 
 /// 自动化目标的泳道名（与 `yeban_edit_automation` 词表同字；提案摘要与
