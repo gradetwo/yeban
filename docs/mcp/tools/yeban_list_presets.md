@@ -9,15 +9,15 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
-| `kind` | `string` | 否 | ``all``（摘自说明） | `system` \| `user` \| `all`（缺省 `all`）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
+| `kind` | `string` | 否 | `"all"` | `system` \| `user` \| `all`（缺省 `all`）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
 | `instrument` | `string` | 否 | —（说明未给） | 乐器 slug 过滤（如 `salamander-grand`）；不给则不过滤；约束：≤200 |
-| `compact` | `boolean` | 否 | —（说明未给） | Return compact rows omitting sends/macros/sampleStatus (default false) |
+| `compact` | `boolean` | 否 | `false` | Return compact rows omitting sends/macros/sampleStatus (default false) |
 | `query` | `string` | 否 | —（说明未给） | Case-insensitive substring filter on id, name, or instrument；约束：≤200 |
 | `limit` | `integer` | 否 | —（说明未给） | Maximum number of presets to return (1..=500)；约束：≤500；≥1 |
-| `offset` | `integer` | 否 | —（说明未给） | Number of matched presets to skip (default 0)；约束：≤Some(100_000) |
-| `sort` | `string` | 否 | `发行表序`（摘自说明） | 排序: `default`（缺省发行表序）\| `name` \| `nameDesc` \| `kind` \| `created`（id 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`; 非缺省时响应回读 `sort` |
+| `offset` | `integer` | 否 | `0` | Number of matched presets to skip (default 0)；约束：≤Some(100_000) |
+| `sort` | `string` | 否 | `"default"` | 排序: `default`（缺省发行表序）\| `name` \| `nameDesc` \| `kind` \| `created`（id 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`; 非缺省时响应回读 `sort` |
 
 ## 错误码
 

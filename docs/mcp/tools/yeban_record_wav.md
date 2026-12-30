@@ -9,16 +9,16 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `path` | `string` | 是 | —（说明未给） | 输出 WAV 路径 (空串/撞工程文件/撞 .yeban.lock ⇒ `INVALID_PARAMETER_RANGE`; 长度界与其他工具的 path 一致 = 无界)；约束：≤1024 |
-| `seconds` | `number` | 否 | `2.0`（摘自说明） | 录制秒数 (> 0; 上限 3600 秒, 且 seconds × sampleRate ≤ 11520000 帧); 缺省 2.0。实际写出帧数由环与抽干决定, 响应分列 `requestedFrames` / `framesWritten` / `dropped` |
-| `sampleRate` | `integer` | 否 | `48000`（摘自说明） | 采样率 (Hz): 只接受工程支持的 44100 / 48000 / 88200 / 96000 / 192000; 缺省 48000。其它值 ⇒ `INVALID_PARAMETER_RANGE` |
-| `channels` | `integer` | 否 | `2`（摘自说明） | 声道数: 只接受 1 (单声道) 或 2 (立体声); 缺省 2 |
-| `capacityFrames` | `integer` | 否 | `=`（摘自说明） | 无锁环容量 (帧, > 0, ≤ 1920000 = 192 kHz 下 10 秒); 缺省 = 采样率 × 1000ms / 1000 (即 1 秒的环)。故意给小的值可观测到 `dropped` |
-| `drainBatch` | `integer` | 否 | `4096`（摘自说明） | 抽取批大小 (帧/次 `pump`, > 0, ≤ 1920000); 缺省 4096。生产与消费按它**交错** |
-| `toneHz` | `number` | 否 | `440`（摘自说明） | 内存测试音的频率 (Hz, > 0); 缺省 440。⛔ 不是声卡输入 |
-| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
+| `seconds` | `number` | 否 | `2.0` | 录制秒数 (> 0; 上限 3600 秒, 且 seconds × sampleRate ≤ 11520000 帧); 缺省 2.0。实际写出帧数由环与抽干决定, 响应分列 `requestedFrames` / `framesWritten` / `dropped` |
+| `sampleRate` | `integer` | 否 | `48000` | 采样率 (Hz): 只接受工程支持的 44100 / 48000 / 88200 / 96000 / 192000; 缺省 48000。其它值 ⇒ `INVALID_PARAMETER_RANGE` |
+| `channels` | `integer` | 否 | `2` | 声道数: 只接受 1 (单声道) 或 2 (立体声); 缺省 2 |
+| `capacityFrames` | `integer` | 否 | `采样率`（摘自说明） | 无锁环容量 (帧, > 0, ≤ 1920000 = 192 kHz 下 10 秒); 缺省 = 采样率 × 1000ms / 1000 (即 1 秒的环)。故意给小的值可观测到 `dropped` |
+| `drainBatch` | `integer` | 否 | `4096` | 抽取批大小 (帧/次 `pump`, > 0, ≤ 1920000); 缺省 4096。生产与消费按它**交错** |
+| `toneHz` | `number` | 否 | `440.0` | 内存测试音的频率 (Hz, > 0); 缺省 440。⛔ 不是声卡输入 |
+| `overwrite` | `boolean` | 否 | `false` | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

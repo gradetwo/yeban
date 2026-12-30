@@ -9,13 +9,13 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `trackId` | `string` | 否 | `只报引擎与会话读数`（摘自说明） | 要展开设备链的音轨 EntityId; 缺省只报引擎与会话读数 |
 | `trackName` | `string` | 否 | —（说明未给） | Target track name (alternative to trackId / trackIndex)；约束：≤200 |
 | `trackIndex` | `integer` | 否 | —（说明未给） | Target track 0-based index (alternative to trackId / trackName) |
-| `since` | `integer` | 否 | `=`（摘自说明） | 读数游标 (取上一次响应的 engine.readingsRevision): 给了就回瘦身 delta (走带子集 + 修订号大于它的新读数, 无变化回 unchanged:true, 百字符级, 不带 gainStaging 等工程侧段; 工程侧段是否变了看 stateRevision 与上次全量比对); 未来游标或游标超出保留窗口时回全量快照并标 agedOut/cursorReset + hint, 不静默冒充增量; 缺省 = 全量快照 |
-| `transportOnly` | `boolean` | 否 | —（说明未给） | 只查走带/播放头 (session 走带子集 + engine.readingsRevision + stateRevision, 百字符级), 播放头高频轮询用; 不能与 trackId/trackName/trackIndex 同给; 与 since 同给时回 delta 并标 transportOnly |
+| `since` | `integer` | 否 | `全量快照`（摘自说明） | 读数游标 (取上一次响应的 engine.readingsRevision): 给了就回瘦身 delta (走带子集 + 修订号大于它的新读数, 无变化回 unchanged:true, 百字符级, 不带 gainStaging 等工程侧段; 工程侧段是否变了看 stateRevision 与上次全量比对); 未来游标或游标超出保留窗口时回全量快照并标 agedOut/cursorReset + hint, 不静默冒充增量; 缺省 = 全量快照 |
+| `transportOnly` | `boolean` | 否 | `false` | 只查走带/播放头 (session 走带子集 + engine.readingsRevision + stateRevision, 百字符级), 播放头高频轮询用; 不能与 trackId/trackName/trackIndex 同给; 与 since 同给时回 delta 并标 transportOnly |
 
 ## 错误码
 

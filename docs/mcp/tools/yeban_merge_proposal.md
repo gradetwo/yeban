@@ -9,10 +9,10 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `proposalId` | `string` | 是 | —（说明未给） | 提案分支 EntityId（26 字符 ULID）；无活跃工程 ⇒ `NO_ACTIVE_PROJECT`；提案不存在 ⇒ `PROPOSAL_NOT_FOUND` |
-| `commitMessage` | `string` | 否 | `=`（摘自说明） | 合并提交信息; 缺省 = `"merge proposal {proposalId}"` [ADR-0029] (建议显式书写, 但不再必填 —— 代码口径 `plan_merge` 本来就接受缺省)；约束：≤2000 |
+| `commitMessage` | `string` | 否 | `"merge proposal {proposalId}"`（摘自说明） | 合并提交信息; 缺省 = `"merge proposal {proposalId}"` [ADR-0029] (建议显式书写, 但不再必填 —— 代码口径 `plan_merge` 本来就接受缺省)；约束：≤2000 |
 
 ## 错误码
 

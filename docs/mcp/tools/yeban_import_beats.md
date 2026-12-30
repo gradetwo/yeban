@@ -9,11 +9,11 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `path` | `string` | 是 | —（说明未给） | 源 beat 文件磁盘路径（.csv 每行一个秒级时间戳，或 beats.json）；约束：≤1024 |
-| `includeOps` | `boolean` | 否 | `false`（摘自说明） | 是否回传完整 op 载荷（审查用途），缺省 false |
-| `autoMerge` | `boolean` | 否 | `false`（摘自说明） | 缺省 false = 只建提案；true = 同次调用合并落工程 |
+| `includeOps` | `boolean` | 否 | `false` | 是否回传完整 op 载荷（审查用途），缺省 false |
+| `autoMerge` | `boolean` | 否 | `false` | 缺省 false = 只建提案；true = 同次调用合并落工程 |
 | `mergeCommitMessage` | `string` | 否 | —（说明未给） | `autoMerge:true` 时的合并提交信息；约束：≤2000 |
 
 ## 错误码

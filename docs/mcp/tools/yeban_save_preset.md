@@ -9,14 +9,14 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `trackId` | `string` | 否 | —（说明未给） | 来源音轨 EntityId（26 字符 ULID）（与 `trackName` / `trackIndex` 三选一或并存） |
 | `trackName` | `string` | 否 | —（说明未给） | Target track name (alternative to trackId / trackIndex)；约束：≤200 |
 | `trackIndex` | `integer` | 否 | —（说明未给） | Target track 0-based index (alternative to trackId / trackName) |
 | `name` | `string` | 是 | —（说明未给） | 预制显示名（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，空/空白/控制字符 ⇒ `parameterMustBeNonEmpty`、超长 ⇒ `nameTooLong`；用户库内不得重名，除非 `overwrite: true`）；约束：≤Some(crate::domain::notes::MAX_DISPLAY_NAME_CHARS)；≥1 |
-| `scope` | `string` | 否 | —（说明未给） | `instrument`（乐器调优，缺省）\| `track`（整轨处理/混音快照：设备链、发送、推子、声像、静音/独奏、宏；不含轨道颜色、自动化、片段、文件夹）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
-| `overwrite` | `boolean` | 否 | `false`（摘自说明） | 同名已存在时是否覆盖同一标识的文件（缺省 false = 响亮拒绝，不静默覆盖） |
+| `scope` | `string` | 否 | `"instrument"` | `instrument`（乐器调优，缺省）\| `track`（整轨处理/混音快照：设备链、发送、推子、声像、静音/独奏、宏；不含轨道颜色、自动化、片段、文件夹）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
+| `overwrite` | `boolean` | 否 | `false` | 同名已存在时是否覆盖同一标识的文件（缺省 false = 响亮拒绝，不静默覆盖） |
 
 ## 错误码
 

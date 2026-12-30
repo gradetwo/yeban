@@ -13,8 +13,11 @@
     python3 scripts/docs/mcp_tool_docs.py --check    # 漂移守卫（T-FIX-2019710，接 light + CI）
     python3 scripts/docs/mcp_tool_docs.py --self-test
 
-`schema` 没有 JSON Schema 的 `default` 关键字（默认值写在参数说明的散文里），
-默认列据此从说明里摘「缺省/默认 …」片段，表头注明来源；摘不到写 `—（说明未给）`。
+默认列优先读注册表的结构化缺省（`ParamSpec.default` / `.with_default(ParamDefault::…)`,
+与 `tools/list` 广播的 JSON Schema `default` 同源），按 JSON 值渲染；无常数缺省时
+才从说明散文里摘「缺省/默认 …」片段并标『摘自说明』，摘不到写 `—（说明未给）`，
+说明明说无固定缺省的写 `—（无固定缺省）`。散文摘取必须跳过连接词与标点碎片
+（`缺省 = X` 取 X，⛔ 把 `=`/`为`/`⇒` 本身标成默认值，T-FIX-2020544）。
 """
 
 from __future__ import annotations
@@ -32,7 +35,19 @@ TOOLS_DIR = OUT / "tools"
 
 KIND_BRANCHES: dict[str, dict[str, dict]] = {}
 
-DEFAULT_RE = re.compile(r"(?:缺省|默认为?)\s*([^\s，。；;)）]{1,24})")
+#: 散文缺省摘取：连接词（= / 为 / 是 / :）不进捕获组；反引号值整段取，
+#: 其余取到空白或句读为止。捕获后还要过碎片校验（见 `default_of`）。
+DEFAULT_RE = re.compile(
+    r"(?:缺省|默认)(?:值)?\s*(?:时)?\s*(?:=|为|是|:|：)?\s*"
+    r"(`[^`]+`|<[^>]*>(?:\.[^\s，。；;)）]*)?|[^\s，。；;)）,、：:]{1,24})"
+)
+
+#: 摘到这些说明捕获的是连接词/标点碎片或动词短语，不是默认值
+#: （如「缺省由 … 派生」「缺省不给 = …」「缺省读 `ENV`」）。
+DEFAULT_FRAGMENTS = {
+    "为", "是", "=", "⇒", "值", "值:", "值：", ",", "，", "。", "；", ":", "：",
+    "(", "（", "由", "不给", "读", "时为", "不绑", "创建",
+}
 
 #: 构造器实参位置（名称 → 各参数的角色）
 HELPERS = {
@@ -191,6 +206,39 @@ def resolve_str(expr) -> object:
     return expr
 
 
+def parse_param_default(expr: str):
+    """解析 `ParamDefault::…`（可带 `Some(…)` 外壳）为 JSON 值；`None` 返回哨兵。
+
+    返回 `(found, value)`：`found=False` 表示无常数缺省（`None` 或无法识别，
+    后者响亮失败，⛔ 静默把结构化缺省丢成『说明未给』）。
+    """
+    expr = expr.strip().rstrip(",").strip()
+    if expr == "None":
+        return False, None
+    if expr.startswith("Some(") and expr.endswith(")"):
+        expr = expr[len("Some(") : -1].strip()
+    m = re.fullmatch(r"ParamDefault::(\w+)(?:\((.*)\))?", expr, re.DOTALL)
+    if not m:
+        raise SystemExit(f"无法解析 ParamDefault 表达式：{expr[:80]!r}")
+    variant, inner = m.group(1), (m.group(2) or "").strip()
+    if variant == "Bool":
+        return True, inner == "true"
+    if variant == "Int":
+        return True, int(inner)
+    if variant == "Float":
+        return True, float(inner)
+    if variant == "Str":
+        return True, string_at(inner, 0)[0]
+    if variant == "StrList":
+        body = inner[2:-1] if inner.startswith("&[") else inner
+        return True, [string_at(a.strip(), 0)[0] for a in split_args(body)] if body.strip() else []
+    if variant == "EmptyList":
+        return True, []
+    if variant == "EmptyObject":
+        return True, {}
+    raise SystemExit(f"未知 ParamDefault 变体 {variant}：请登记 scripts/docs/mcp_tool_docs.py")
+
+
 def parse_param_literal(block: str) -> dict:
     spec = {
         "name": None,
@@ -213,6 +261,16 @@ def parse_param_literal(block: str) -> dict:
             continue
         value = parse_value(block[m.end():].split(",\n")[0].rstrip(" ,"))
         spec[target] = resolve_str(value)
+    m = re.search(r"\bdefault:\s*", block)
+    if m:
+        rest = block[m.end():]
+        if rest.startswith("Some("):
+            expr = rest[: balanced(rest, 4, "(", ")")]
+        else:
+            expr = rest.split(",")[0]
+        found, value = parse_param_default(expr)
+        if found:
+            spec["default"] = value
     m = re.search(r"\bdoc:\s*", block)
     if m:
         spec["doc"] = string_at(block, m.end())[0]
@@ -285,6 +343,16 @@ def parse_params(body: str) -> list[dict]:
             spec["type"] = "string"
         if name == "aliased_integer_param":
             spec["type"] = "integer"
+        # 链式 `.with_default(ParamDefault::…)`：结构化缺省，与 schema `default` 同源。
+        tail = body[end:]
+        stripped = tail.lstrip()
+        if stripped.startswith(".with_default("):
+            open_at = end + (len(tail) - len(stripped)) + len(".with_default")
+            close = balanced(body, open_at, "(", ")")
+            found, value = parse_param_default(body[open_at + 1 : close - 1])
+            if found:
+                spec["default"] = value
+            end = close
         params.append(spec)
         i = end
     return params
@@ -379,10 +447,21 @@ def parse_tool(block: str, common: list[dict], arrays: dict[str, list[dict]]) ->
 
 
 def default_of(desc: str) -> str:
-    m = DEFAULT_RE.search(desc)
-    if not m:
-        return "—（说明未给）"
-    return f"`{m.group(1)}`（摘自说明）"
+    """无结构化缺省时从说明散文摘默认值；碎片/占位句不标成默认值。"""
+    if "没有固定缺省" in desc or "无固定缺省" in desc:
+        return "—（无固定缺省）"
+    for m in DEFAULT_RE.finditer(desc):
+        token = m.group(1).strip().rstrip(",，、")
+        if token.startswith("`") and token.endswith("`") and len(token) > 2:
+            token = token[1:-1]
+        if "（" in token and "）" not in token:
+            token = token.split("（")[0]  # 截断的括号说明不是默认值的一部分
+        if not token or token in DEFAULT_FRAGMENTS:
+            continue
+        if all(not ch.isalnum() and ord(ch) < 128 for ch in token):
+            continue  # 纯 ASCII 标点（= / ⇒ / , 等）不是默认值
+        return f"`{token}`（摘自说明）"
+    return "—（说明未给）"
 
 
 def table_cell(text: str) -> str:
@@ -501,8 +580,9 @@ def render_page(tool: dict) -> str:
         lines.append("| —（无参数） | — | — | — | — |")
     for pspec in tool["params"]:
         pname = pspec["name"]
-        if pname == "dryRun":
-            default = "`false`（摘自说明）"
+        if "default" in pspec:
+            # 结构化缺省：与 tools/list 广播的 JSON Schema `default` 同源同值。
+            default = f"`{json.dumps(pspec['default'], ensure_ascii=False)}`"
         elif pname == "idempotencyKey":
             default = "空串=未提供"
         else:
@@ -708,6 +788,34 @@ def self_test() -> int:
     assert drift(rendered, extra) == [
         "docs/mcp/tools/yeban_no_such_tool.md（未登记的额外文件）"
     ]
+    # T-FIX-2020544：散文摘取不得把连接词/标点碎片标成默认值。
+    assert default_of("是否拆分，缺省为 true") == "`true`（摘自说明）"
+    assert default_of("输出采样率; 缺省 = 工程采样率") == "`工程采样率`（摘自说明）"
+    assert default_of("四个块都缺省 ⇒ 不写任何 ADM chunk") == "—（说明未给）"
+    assert default_of("⛔ 没有固定缺省值: 不给 = 不覆盖") == "—（无固定缺省）"
+    assert default_of("标题 (缺省 `Untitled`)") == "`Untitled`（摘自说明）"
+    assert default_of("摆放编辑，`kind` 缺省 `add`：`add` 把片段摆上") == "`add`（摘自说明）"
+    assert default_of("关闭前先保存") == "—（说明未给）"
+    assert default_of("片段名 (缺省时为 `Clip`)") == "`Clip`（摘自说明）"
+    assert default_of("显式 EntityId; 缺省由 (来源, 名字) 确定性派生") == "—（说明未给）"
+    assert default_of("种子; 缺省不给 = 取流派首选") == "—（说明未给）"
+    assert default_of("输出路径; 缺省为 <工程文件 stem>.master.<format>") == (
+        "`<工程文件 stem>.master.<format>`（摘自说明）"
+    )
+    # 结构化缺省：链式 with_default 与 ParamSpec 字面量 default 都要读到。
+    chained = parse_params(
+        'param("saveFirst", "boolean", false, "关闭前先保存")'
+        ".with_default(ParamDefault::Bool(true)),"
+        'bounded_param("n", "integer", false, "个数", None, Some(9))'
+        ".with_default(ParamDefault::Int(1024)),"
+        'param("tags", "array", false, "标签").with_default(ParamDefault::EmptyList),'
+    )
+    assert [p.get("default") for p in chained] == [True, 1024, []], chained
+    literal = parse_params(
+        "ParamSpec { name: \"dryRun\", json_type: \"boolean\", required: false,"
+        " default: Some(ParamDefault::Bool(false)), doc: \"只读模拟\" }"
+    )
+    assert literal[0].get("default") is False, literal
     try:
         parse_params('unknown_widget_param("x", true, "doc", &["alias"]);')
     except SystemExit as exc:
