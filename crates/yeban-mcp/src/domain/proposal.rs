@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use yeban_model::{EntityId, Op, StampedOp};
+use yeban_model::{AutomationTarget, EntityId, Op, StampedOp};
 
 use super::section::ops_to_value;
 
@@ -279,6 +279,22 @@ impl Proposal {
             Op::SetTempo { new_bpm, .. } => {
                 map.insert("bpm".to_owned(), Value::from(*new_bpm));
             }
+            Op::SetParam {
+                target,
+                old_val,
+                new_val,
+            } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(target.track_id().to_canonical_string()),
+                );
+                map.insert(
+                    "lane".to_owned(),
+                    Value::from(automation_target_lane_name(*target)),
+                );
+                map.insert("oldValue".to_owned(), Value::from(*old_val));
+                map.insert("newValue".to_owned(), Value::from(*new_val));
+            }
             _ => {}
         }
         Value::Object(map)
@@ -304,6 +320,19 @@ impl Proposal {
             ),
         );
         Value::Object(map)
+    }
+}
+
+/// 自动化目标的泳道名（与 `yeban_edit_automation` 词表同字；提案摘要与
+/// 合并冲突点名共用，ISS-MY7TXBMP-4D376C）。
+pub(super) fn automation_target_lane_name(target: AutomationTarget) -> &'static str {
+    match target {
+        AutomationTarget::TrackVolume { .. } => "TrackVolume",
+        AutomationTarget::TrackPan { .. } => "TrackPan",
+        AutomationTarget::SendGain { .. } => "SendGain",
+        AutomationTarget::DeviceParam { .. } => "DeviceParam",
+        AutomationTarget::Macro { .. } => "Macro",
+        AutomationTarget::MidiCc { .. } => "MidiCc",
     }
 }
 

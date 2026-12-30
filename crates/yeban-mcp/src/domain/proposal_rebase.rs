@@ -583,6 +583,7 @@ fn rebase_op(
             previous_routing_node,
             previous_routing_edges,
             previous_child_track_ids,
+            previous_cues,
         } => match sim.tracks.get(&track_id).cloned() {
             None => {
                 warnings.push(already_applied_warning(
@@ -593,6 +594,7 @@ fn rebase_op(
                         previous_routing_node,
                         previous_routing_edges: previous_routing_edges.clone(),
                         previous_child_track_ids: previous_child_track_ids.clone(),
+                        previous_cues: previous_cues.clone(),
                     },
                     "删除音轨目标",
                 ));
@@ -605,6 +607,7 @@ fn rebase_op(
                     .position(|id| *id == track_id);
                 let (routing_node, routing_edges) = sim.routing_removal_snapshot(&track_id);
                 let child_ids = sim.child_track_ids(&track_id);
+                let cues = sim.placement_cues_on_track(&track_id);
                 let op = Op::RemoveTrack {
                     track_id,
                     previous_track: current.clone(),
@@ -612,10 +615,12 @@ fn rebase_op(
                     previous_routing_node: routing_node,
                     previous_routing_edges: routing_edges.clone(),
                     previous_child_track_ids: child_ids.clone(),
+                    previous_cues: cues.clone(),
                 };
                 if current != previous_track
                     || routing_edges != previous_routing_edges
                     || child_ids != previous_child_track_ids
+                    || cues != previous_cues
                 {
                     warnings.push(remove_target_changed_warning(&op, "音轨"));
                 }
@@ -763,6 +768,7 @@ fn rebase_op(
             track_id,
             placement_id,
             previous_placement,
+            previous_cue,
         } => {
             let current = sim
                 .tracks
@@ -776,18 +782,21 @@ fn rebase_op(
                             track_id,
                             placement_id,
                             previous_placement,
+                            previous_cue: previous_cue.clone(),
                         },
                         "移除摆放目标",
                     ));
                     Rebased::Drop
                 }
                 Some(current) => {
+                    let cue = sim.placement_cues.get(&placement_id).cloned();
                     let op = Op::RemoveClipPlacement {
                         track_id,
                         placement_id,
                         previous_placement: current,
+                        previous_cue: cue.clone(),
                     };
-                    if current != previous_placement {
+                    if current != previous_placement || cue != previous_cue {
                         warnings.push(remove_target_changed_warning(&op, "摆放"));
                     }
                     Rebased::Apply(op)

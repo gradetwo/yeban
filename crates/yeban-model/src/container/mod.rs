@@ -1366,6 +1366,31 @@ fn read_project_container_inner(
              顶层与 metadata 未知字段则原样保留。本条只改内存中的装载结果，文件未被改写"
         )),
     }
+    // 孤儿 cue（指向已删摆放的死条目，旧工程删除摆放时未清理所致）：
+    // 装载时响亮披露并清理，绝不静默保留；文件未被改写，下次保存落盘
+    // 清理结果即回收路径（T-FIX-2020435）。
+    let orphan_cues = project.orphan_placement_cue_ids();
+    if !orphan_cues.is_empty() {
+        let shown = orphan_cues
+            .iter()
+            .take(8)
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let more = if orphan_cues.len() > 8 {
+            format!(" 等共 {} 条", orphan_cues.len())
+        } else {
+            String::new()
+        };
+        for placement_id in &orphan_cues {
+            project.placement_cues.remove(placement_id);
+        }
+        load_notes.push(format!(
+            "工程含 {} 条孤儿 placement cue（摆放已不存在：{shown}{more}），装载时已清理；\
+             本条只改内存中的装载结果，文件未被改写，下次保存时清理结果落盘",
+            orphan_cues.len()
+        ));
+    }
     project.check_readable().map_err(|error| match error {
         ModelError::SchemaVersionTooNew { found, supported } => ContainerError::VersionTooNew {
             kind: VersionTooNewKind::SchemaTooNew,

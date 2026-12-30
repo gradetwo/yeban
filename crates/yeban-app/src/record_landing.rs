@@ -552,6 +552,7 @@ fn apply_punch_interval(
                 track_id: placed.track_id,
                 placement_id: *id,
                 previous_placement: *old,
+                previous_cue: project.placement_cues.get(id).cloned(),
             });
             // 左残段：[old.start_tick, in_tick)
             if old.start_tick < in_tick {

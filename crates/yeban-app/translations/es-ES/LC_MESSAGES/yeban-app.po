@@ -7914,3 +7914,33 @@ msgstr "[yeban-app] paso de fundido: no hay clip seleccionado"
 
 msgid "[yeban-app] fade 清除：没有选中片段"
 msgstr "[yeban-app] borrar fundido: no hay clip seleccionado"
+
+msgid "自定义起止"
+msgstr "Inicio/fin personalizados"
+
+msgid "章节区段"
+msgstr "Rango de sección"
+
+msgid "导出范围（循环 / 片段 / 章节 / 自定义起止自动带出时长）"
+msgstr "Rango de exportación (ciclo / selección / sección / inicio-fin personalizados rellena la duración)"
+
+msgid "导出范围：自定义起止"
+msgstr "Rango de exportación: inicio/fin personalizados"
+
+msgid "导出范围：章节区段"
+msgstr "Rango de exportación: sección"
+
+msgid "自定义起止（秒 24.53 或 tick 47097t；空 = 缺省边界）"
+msgstr "Inicio/fin personalizados (segundos 24.53 o tick 47097t; vacío = borde predeterminado)"
+
+msgid "自定义导出起点（秒或 tick）"
+msgstr "Inicio de exportación personalizado (segundos o ticks)"
+
+msgid "自定义导出终点（秒或 tick）"
+msgstr "Fin de exportación personalizado (segundos o ticks)"
+
+msgid "选择章节区段（左右键切换）"
+msgstr "Seleccionar rango de sección (Izquierda/Derecha para cambiar)"
+
+msgid "无章节"
+msgstr "Sin secciones"

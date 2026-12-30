@@ -178,18 +178,25 @@ fn open_and_track_select_show_roll_notes_immediately() {
     ui.invoke_track_select(0);
     port.window().request_redraw();
     let _ = port.window().capture().expect("lead capture");
+    // 行序非契约：增量行保留（swap-remove/append）会重排，比较集合。
+    let mut back_lead = note_ids(ui);
+    back_lead.sort();
+    let mut lead_sorted = lead_ids.clone();
+    lead_sorted.sort();
     assert_eq!(
-        note_ids(ui),
-        lead_ids,
+        back_lead, lead_sorted,
         "back to Lead must restore Lead note model"
     );
 
     ui.invoke_track_select(1);
     port.window().request_redraw();
     let _ = port.window().capture().expect("harmony again capture");
+    let mut back_harmony = note_ids(ui);
+    back_harmony.sort();
+    let mut harmony_sorted = harmony_ids.clone();
+    harmony_sorted.sort();
     assert_eq!(
-        note_ids(ui),
-        harmony_ids,
+        back_harmony, harmony_sorted,
         "back to Harmony must restore Harmony note model"
     );
 }

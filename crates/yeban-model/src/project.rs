@@ -3633,6 +3633,41 @@ impl YebanProjectV1 {
             .collect()
     }
 
+    /// 一条音轨上全部摆放的 cue 身份（摆放 id ⇒ cue），供删除类 op 存进
+    /// 撤销载荷：删摆放/删轨/合并摆放时同事务清理 cue，撤销时凭此还原，
+    /// 绝不留下指向已删摆放的孤儿 cue（T-FIX-2020435）。
+    #[must_use]
+    pub fn placement_cues_on_track(&self, track_id: &EntityId) -> BTreeMap<EntityId, PlacementCue> {
+        let Some(track) = self.tracks.get(track_id) else {
+            return BTreeMap::new();
+        };
+        track
+            .clips
+            .keys()
+            .filter_map(|placement_id| {
+                self.placement_cues
+                    .get(placement_id)
+                    .map(|cue| (*placement_id, cue.clone()))
+            })
+            .collect()
+    }
+
+    /// 指向不存在摆放的孤儿 cue 身份（升序）：旧工程或绕过删除 op 的路径
+    /// 留下的死条目。装载时响亮披露并清理，导出时进 warnings 明细。
+    #[must_use]
+    pub fn orphan_placement_cue_ids(&self) -> Vec<EntityId> {
+        self.placement_cues
+            .keys()
+            .filter(|placement_id| {
+                !self
+                    .tracks
+                    .values()
+                    .any(|track| track.clips.contains_key(placement_id))
+            })
+            .copied()
+            .collect()
+    }
+
     /// 移除音轨并返回它（撤销需要 `previous_track` 与可选 `previous_index` 载荷）。
     ///
     /// T-FIX-2017657（审计 465 M-1）：被删轨若是文件夹父轨，其直接子轨改挂
@@ -3672,15 +3707,36 @@ impl YebanProjectV1 {
                 .map(|track| track.id)
                 .collect();
         }
+        // Sort-merge instead of BTreeSet + per-id map lookups: this runs
+        // once per MoveTrack precondition, so a 512-op reorder batch was
+        // quadratic in BTree operations (T-FIX-2020344). Semantics are
+        // unchanged: explicit order first (master/unknown/duplicate ids
+        // dropped), then any missing tracks in identity order.
+        let mut sorted = self.track_order.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let mut valid: Vec<EntityId> = Vec::with_capacity(sorted.len());
+        let mut keys = self.tracks.keys().peekable();
+        for id in sorted {
+            while keys.peek().is_some_and(|key| **key < id) {
+                keys.next();
+            }
+            if keys.peek().is_some_and(|key| **key == id) && id != self.master_bus_track_id {
+                valid.push(id);
+            }
+        }
+        let mut emitted = vec![false; valid.len()];
         let mut ordered: Vec<EntityId> = Vec::with_capacity(self.tracks.len());
-        let mut seen: BTreeSet<EntityId> = BTreeSet::new();
         for &id in &self.track_order {
-            if id != self.master_bus_track_id && self.tracks.contains_key(&id) && seen.insert(id) {
+            if let Ok(slot) = valid.binary_search(&id)
+                && !emitted[slot]
+            {
+                emitted[slot] = true;
                 ordered.push(id);
             }
         }
         for &id in self.tracks.keys() {
-            if id != self.master_bus_track_id && seen.insert(id) {
+            if id != self.master_bus_track_id && valid.binary_search(&id).is_err() {
                 ordered.push(id);
             }
         }
@@ -3701,17 +3757,26 @@ impl YebanProjectV1 {
     }
 
     /// 规范化 `track_order`：若显式顺序与默认身份升序逐位相同（或为空），清回空表。
+    /// Sets the explicit display order and normalizes it (batch move
+    /// fast path in ops.rs).
+    pub(crate) fn set_track_order(&mut self, order: Vec<EntityId>) {
+        self.track_order = order;
+        self.normalize_track_order();
+    }
+
     fn normalize_track_order(&mut self) {
         if self.track_order.is_empty() {
             return;
         }
-        let default: Vec<EntityId> = self
+        // Iterator comparison with early exit, no allocation: runs once
+        // per move_track (T-FIX-2020344).
+        let is_default = self
             .tracks
             .values()
             .filter(|track| track.id != self.master_bus_track_id)
             .map(|track| track.id)
-            .collect();
-        if self.track_order == default {
+            .eq(self.track_order.iter().copied());
+        if is_default {
             self.track_order.clear();
         }
     }

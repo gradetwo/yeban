@@ -672,6 +672,12 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     let options_render = RenderOptions {
         frames: render_frames,
         start_frame,
+        // 与 yeban_render_master 同口径：起点 > 0 时先预滚默认 2 秒追补跨起点音符。
+        pre_roll_frames: yeban_model::render_range::pre_roll_frames(
+            start_frame,
+            options.sample_rate,
+            None,
+        ),
         sample_rate: options.sample_rate,
         channels: options.channels,
         seed: options.seed,

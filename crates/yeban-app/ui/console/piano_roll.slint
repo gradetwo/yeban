@@ -5,6 +5,8 @@ export component PianoRoll inherits Rectangle {
     in property <[string]> note-ulids: [];
     in property <[string]> note-labels: [];
     in property <[length]> note-positions: [];
+    // T-FIX-2020310：纯平移帧只改此偏移，不逐行重写 note-positions 模型。
+    in property <float> note-pan-offset: 0.0;
     in property <[bool]> note-selected: [];
     in property <[bool]> note-has-micro-timing: [];
     in property <int> playhead-ticks: 0;
@@ -794,7 +796,7 @@ export component PianoRoll inherits Rectangle {
         }
 
         for note_ulid[note_index] in root.note-ulids : Rectangle {
-            property <length> raw-x: Tokens.space-5 + root.note-positions[note_index]
+            property <length> raw-x: Tokens.space-5 + root.note-positions[note_index] + root.note-pan-offset * 1px
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dx * 1px : 0px);
             property <length> raw-y: root.note-ys[note_index] * Math.max(1.0, Math.min(2.0, root.v-zoom))
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dy * Math.max(1.0, Math.min(2.0, root.v-zoom)) * 1px : 0px);
@@ -847,6 +849,7 @@ export component PianoRoll inherits Rectangle {
         height: root.velocity-lane-height;
         background: Tokens.bg-panel;
         visible: root.show-velocity-lane;
+        clip: true;
         accessible-role: region;
         accessible-id: "piano-roll-velocity-lane";
         accessible-label: @tr("力度泳道");
@@ -916,7 +919,7 @@ export component PianoRoll inherits Rectangle {
                 note_ulid == root.note-drag-ulid
                     ? root.note-drag-preview-velocity
                     : root.velocities[velocity_index];
-            property <length> raw-x: 56px + Tokens.space-5 + root.note-positions[velocity_index] + 30px;
+            property <length> raw-x: 56px + Tokens.space-5 + root.note-positions[velocity_index] + root.note-pan-offset * 1px + 30px;
             property <bool> in-view: self.raw-x >= -8px && self.raw-x <= parent.width + 8px;
             visible: self.in-view;
             x: self.in-view ? self.raw-x : 0px;

@@ -23,7 +23,7 @@ SITE = re.compile(r'"code"\s*:\s*"([A-Za-z][A-Za-z0-9]*)"')
 COND_SITE = re.compile(
     r'"code"\s*:\s*if[^{]*\{\s*"([A-Za-z][A-Za-z0-9]*)"\s*\}\s*else\s*\{\s*"([A-Za-z][A-Za-z0-9]*)"\s*\}'
 )
-LOWER_BOUND = 96
+LOWER_BOUND = 107
 
 
 def fail(msg: str) -> None:
@@ -40,8 +40,12 @@ def main() -> int:
     if not src.is_dir():
         fail(f"实现侧目录不存在: {src}")
 
+    rs_paths = sorted(src.rglob("*.rs"))
+    shared_render_range = root / "crates" / "yeban-model" / "src" / "render_range.rs"
+    if shared_render_range.is_file():
+        rs_paths.append(shared_render_range)
     impl = {}
-    for path in sorted(src.rglob("*.rs")):
+    for path in rs_paths:
         text = path.read_text(encoding="utf-8")
         found = [m.group(1) for m in SITE.finditer(text)]
         for m in COND_SITE.finditer(text):

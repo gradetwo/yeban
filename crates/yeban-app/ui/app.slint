@@ -847,6 +847,10 @@ export component MainWindow inherits Window {
     in-out property <string> export-wav-range-mode: "full";
     in-out property <bool> export-wav-cycle-range-available: false;
     in-out property <bool> export-wav-selection-range-available: false;
+    in-out property <string> export-wav-custom-start: "0s";
+    in-out property <string> export-wav-custom-end: "";
+    in-out property <int> export-wav-section-index: 0;
+    in-out property <[string]> export-wav-section-options: [];
     in-out property <string> export-wav-range-readout: "";
     in-out property <string> export-wav-preflight: "";
     in-out property <string> export-wav-result: "";
@@ -1073,6 +1077,7 @@ export component MainWindow inherits Window {
     in-out property <string> velocity-number-text: "";
     in-out property <string> note-drag-ulid: "";
     in-out property <[length]> note-positions: [];
+    in-out property <float> note-pan-offset: 0.0;
     in-out property <[string]> note-ulids: [];
     in-out property <[string]> note-labels: [];
     in-out property <string> roll-note-labels-cache-key: "";
@@ -1513,6 +1518,8 @@ export component MainWindow inherits Window {
     callback export-logic();
     callback export-wav();
     callback export-wav-seconds-edited();
+    callback export-wav-custom-range-edited();
+    callback export-wav-section-step(int);
     callback export-wav-limiter-toggled();
     callback select-export-range(string);
     callback select-export-channels(string);
@@ -3180,6 +3187,7 @@ export component MainWindow inherits Window {
                 note-labels: root.note-labels;
                 note-velocities: root.note-velocities;
                 note-positions: root.note-positions;
+                note-pan-offset: root.note-pan-offset;
                 note-widths: root.note-widths;
                 note-ys: root.note-ys;
                 note-selected: root.note-selected;
@@ -4130,6 +4138,10 @@ export component MainWindow inherits Window {
             range-mode <=> root.export-wav-range-mode;
             cycle-range-available <=> root.export-wav-cycle-range-available;
             selection-range-available <=> root.export-wav-selection-range-available;
+            custom-start <=> root.export-wav-custom-start;
+            custom-end <=> root.export-wav-custom-end;
+            section-index <=> root.export-wav-section-index;
+            section-options <=> root.export-wav-section-options;
             range-readout <=> root.export-wav-range-readout;
             preflight <=> root.export-wav-preflight;
             result <=> root.export-wav-result;
@@ -4137,6 +4149,8 @@ export component MainWindow inherits Window {
             seconds-auto <=> root.export-wav-seconds-auto;
             run => { root.export-wav(); }
             seconds-edited => { root.export-wav-seconds-edited(); }
+            custom-range-edited => { root.export-wav-custom-range-edited(); }
+            section-step(step) => { root.export-wav-section-step(step); }
             limiter-toggled => { root.export-wav-limiter-toggled(); }
             close => { root.close-export-wav(); }
             cancel => { root.cancel-export-wav(); }

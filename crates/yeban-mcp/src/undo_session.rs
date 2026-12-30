@@ -615,6 +615,16 @@ fn op_is_applied(op: &Op, doc: &YebanProjectV1) -> bool {
         // 这几条的 `invert` 返回 Batch，而 Batch 在 `invert` 里跳过前置条件 ⇒
         // 不能靠 `invert(doc).is_ok()` 判定，否则永远误判为“已应用”并拒绝重做。
         Op::RemoveTrack { track_id, .. } => !doc.tracks.contains_key(track_id),
+        // 带 cue 的 RemoveClipPlacement 逆操作是 Batch（同样跳过前置条件），
+        // 按摆放是否已不在轨上判定已应用。
+        Op::RemoveClipPlacement {
+            track_id,
+            placement_id,
+            ..
+        } => doc
+            .tracks
+            .get(track_id)
+            .is_none_or(|track| !track.clips.contains_key(placement_id)),
         Op::MergeClipPlacements {
             track_id,
             old_placements,
@@ -1645,6 +1655,7 @@ mod tests {
                     previous_routing_node,
                     previous_routing_edges,
                     previous_child_track_ids,
+                    previous_cues: project.placement_cues_on_track(&track_id),
                 }],
             ))
             .expect("commit remove track");

@@ -127,7 +127,7 @@ def split_args(body: str) -> list[str]:
     args, depth, start, i = [], 0, 0, 0
     while i < len(body):
         ch = body[i]
-        if ch == '"':
+        if ch == '"' or (ch == "r" and body[i + 1 : i + 2] in ('"', "#")):
             _, i = string_at(body, i)
             continue
         if ch in "([{":
@@ -229,16 +229,27 @@ def parse_params(body: str) -> list[dict]:
             if i < -1:
                 break
             continue
+        if ch == '"':
+            _, i = string_at(body, i)
+            continue
         if body.startswith("ParamSpec {", i):
             end = balanced(body, body.index("{", i), "{", "}")
             params.append(parse_param_literal(body[i:end]))
             i = end
             continue
         m = re.compile(r"\b(\w+)\s*\(").match(body, i)
-        if not m or m.group(1) not in HELPERS:
+        if not m:
             i += 1
             continue
         name = m.group(1)
+        if name.endswith("_param") and name not in HELPERS:
+            raise SystemExit(
+                f"未知参数构造器 {name}：请登记 scripts/docs/mcp_tool_docs.py HELPERS "
+                "（禁止 *_param 后缀错位解析）"
+            )
+        if name not in HELPERS:
+            i += 1
+            continue
         end = balanced(body, m.end() - 1, "(", ")")
         args = split_args(body[m.end() : end - 1])
         roles = HELPERS[name]
@@ -595,11 +606,31 @@ COMMON: list[dict] = []
 ARRAYS: dict[str, list[dict]] = {}
 
 
+def load_str_consts(source: str) -> dict[str, str]:
+    consts = {}
+    for m in re.finditer(r"pub const (\w+): &str = ", source):
+        consts[m.group(1)] = string_at(source, m.end())[0]
+    for path in sorted((REPO / "crates" / "yeban-mcp" / "src").rglob("*.rs")):
+        rel = path.relative_to(REPO / "crates" / "yeban-mcp" / "src").with_suffix("")
+        parts = list(rel.parts)
+        if parts and parts[-1] == "mod":
+            parts.pop()
+        prefix = "crate::" + "::".join(parts) + "::" if parts else "crate::"
+        text = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"pub const (\w+): &str = ", text):
+            i = m.end()
+            while i < len(text) and text[i] in " \t\r\n":
+                i += 1
+            if i < len(text) and (
+                text[i] == '"' or (text[i] == "r" and text[i + 1 : i + 2] in ('"', "#"))
+            ):
+                consts[prefix + m.group(1)] = string_at(text, i)[0]
+    return consts
+
+
 def load(source: str) -> None:
     global ERROR_CODES, COMMON, ARRAYS, STR_CONST
-    STR_CONST = {}
-    for m in re.finditer(r"pub const (\w+): &str = ", source):
-        STR_CONST[m.group(1)] = string_at(source, m.end())[0]
+    STR_CONST = load_str_consts(source)
     ERROR_CODES = {
         m.group(1): m.group(2)
         for m in re.finditer(r"Self::(\w+) => \"([A-Z_]+)\"", source)
@@ -677,6 +708,12 @@ def self_test() -> int:
     assert drift(rendered, extra) == [
         "docs/mcp/tools/yeban_no_such_tool.md（未登记的额外文件）"
     ]
+    try:
+        parse_params('unknown_widget_param("x", true, "doc", &["alias"]);')
+    except SystemExit as exc:
+        assert "unknown_widget_param" in str(exc), exc
+    else:
+        raise AssertionError("未知 *_param 构造器必须响亮失败，不得后缀错位解析")
     print("[ok] --self-test 红绿对照通过（内容漂移/缺失/额外文件均点名，同步状态绿）")
     return 0
 

@@ -6644,8 +6644,13 @@ fn schedule_export_preflight(
     if export_sample_rate_hz != project_hz {
         return;
     }
-    let Ok(range) = resolve_export_range(ui, &project, export_sample_rate_hz) else {
-        return;
+    let range = match resolve_export_range(ui, &project, export_sample_rate_hz) {
+        Ok(range) => range,
+        Err(reason) => {
+            ui.set_export_wav_measurement("".into());
+            ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+            return;
+        }
     };
     let auto_range_duration =
         range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
@@ -6851,12 +6856,18 @@ pub fn wire_module_actions_with_shared(
             if port_for_seed
                 .as_ref()
                 .and_then(|port| {
-                    port.with_project(|project| refresh_export_range_controls(&ui, project))
+                    port.with_project(|project| {
+                        init_export_range_inputs(&ui, project);
+                        refresh_export_range_controls(&ui, project);
+                    })
                 })
                 .is_none()
             {
                 ui.set_export_wav_cycle_range_available(false);
                 ui.set_export_wav_selection_range_available(false);
+                ui.set_export_wav_section_options(slint::ModelRc::new(
+                    slint::VecModel::<SharedString>::from(Vec::new()),
+                ));
                 ui.set_export_wav_range_readout("全曲".into());
             }
             // T-FIX-2019878 E：同会话重开带回的固定采样率档与工程率不一致时
@@ -7002,6 +7013,44 @@ pub fn wire_module_actions_with_shared(
                 return;
             };
             match range_res {
+                Ok(()) => schedule_export_preflight(&weak, &ui, Some(port), &sfz_for_preflight),
+                Err(reason) => {
+                    ui.set_export_wav_range_readout(reason.as_str().into());
+                    report_notice(&ui, &reason, true);
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        let sfz_for_preflight = Rc::clone(&loaded_sfz);
+        ui.on_export_wav_custom_range_edited(move || {
+            let ui = upgrade_ui!(weak);
+            let Some(port) = port.as_ref() else {
+                return;
+            };
+            port.with_project(|project| refresh_export_range_controls(&ui, project));
+            schedule_export_preflight(&weak, &ui, Some(port), &sfz_for_preflight);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        let sfz_for_preflight = Rc::clone(&loaded_sfz);
+        ui.on_export_wav_section_step(move |step: i32| {
+            let ui = upgrade_ui!(weak);
+            let Some(port) = port.as_ref() else {
+                report_notice(&ui, "没有撤销端口 ⇒ 拿不到当前工程的章节", true);
+                return;
+            };
+            let Some(result) =
+                port.with_project(|project| cycle_export_section(&ui, project, step))
+            else {
+                report_notice(&ui, "当前没有可导出工程 ⇒ 无法选择章节区段", true);
+                return;
+            };
+            match result {
                 Ok(()) => schedule_export_preflight(&weak, &ui, Some(port), &sfz_for_preflight),
                 Err(reason) => {
                     ui.set_export_wav_range_readout(reason.as_str().into());

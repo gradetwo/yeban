@@ -74,3 +74,94 @@ fn placement_cues_are_backward_compatible_and_op_is_reversible() {
         "control characters must be rejected loudly"
     );
 }
+
+/// T-FIX-2020435: deleting a placement (or its track, or merging it away)
+/// clears its cue in the same transaction; undo restores placement and cue;
+/// a removal payload that omits the live cue is rejected loudly; old op
+/// JSON without the cue payload still deserializes.
+#[test]
+fn removing_placement_or_track_clears_cue_and_undo_restores_it() {
+    let mut project = samples::filled_project();
+    let (track_id, placement_id) = project
+        .tracks
+        .iter()
+        .find_map(|(track_id, track)| {
+            track
+                .clips
+                .keys()
+                .next()
+                .map(|placement_id| (*track_id, *placement_id))
+        })
+        .expect("fixture placement");
+    let placement = project.tracks[&track_id].clips[&placement_id];
+    let cue = PlacementCue {
+        name: "Opening".to_owned(),
+        number: "Q1".to_owned(),
+        notes: String::new(),
+        standby: true,
+    };
+    project.placement_cues.insert(placement_id, cue.clone());
+
+    // Payload omitting the live cue must not silently drop it on undo.
+    let stale = Op::RemoveClipPlacement {
+        track_id,
+        placement_id,
+        previous_placement: placement,
+        previous_cue: None,
+    };
+    assert!(stale.apply(&mut project.clone()).is_err());
+
+    let remove = Op::RemoveClipPlacement {
+        track_id,
+        placement_id,
+        previous_placement: placement,
+        previous_cue: Some(cue.clone()),
+    };
+    remove.apply(&mut project).expect("remove placement");
+    assert!(!project.tracks[&track_id].clips.contains_key(&placement_id));
+    assert!(
+        !project.placement_cues.contains_key(&placement_id),
+        "cue cleared with placement"
+    );
+    remove.apply_inverse(&mut project).expect("undo removal");
+    assert!(project.tracks[&track_id].clips.contains_key(&placement_id));
+    assert_eq!(project.placement_cues.get(&placement_id), Some(&cue));
+
+    // Removing the whole track clears its placements' cues too.
+    let track = project.tracks[&track_id].clone();
+    let remove_track = Op::RemoveTrack {
+        track_id,
+        previous_track: track,
+        previous_index: project
+            .display_track_ids()
+            .iter()
+            .position(|id| *id == track_id),
+        previous_routing_node: false,
+        previous_routing_edges: Vec::new(),
+        previous_child_track_ids: project.child_track_ids(&track_id),
+        previous_cues: project.placement_cues_on_track(&track_id),
+    };
+    remove_track.apply(&mut project).expect("remove track");
+    assert!(!project.placement_cues.contains_key(&placement_id));
+    remove_track
+        .apply_inverse(&mut project)
+        .expect("undo track removal");
+    assert_eq!(project.placement_cues.get(&placement_id), Some(&cue));
+
+    // Old serialized ops (no cue payload fields) still load.
+    let old_json = serde_json::json!({
+        "RemoveClipPlacement": {
+            "track_id": track_id,
+            "placement_id": placement_id,
+            "previous_placement": placement,
+        }
+    });
+    let loaded: Op = serde_json::from_value(old_json).expect("old op json loads");
+    assert!(matches!(
+        loaded,
+        Op::RemoveClipPlacement {
+            previous_cue: None,
+            ..
+        }
+    ));
+}

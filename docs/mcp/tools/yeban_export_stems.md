@@ -17,6 +17,8 @@
 | `includeMuted` | `boolean` | 否 | —（说明未给） | Whether to export muted tracks (default false: skip with SkipReason::MutedTrack in skippedTracks[]). |
 | `sampleRate` | `integer` | 否 | `=`（摘自说明） | 可选输出采样率 (Hz): 44100 / 48000 / 88200 / 96000 / 192000；缺省 = 工程采样率。分轨与清单的 stemsBasis.sampleRate 同此口径 |
 | `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite existing stem files and manifest (default false: refuse with CONFLICT) |
+| `startTick` | `integer` | 否 | `=`（摘自说明） | 可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默）；已解析区间写入 manifest 的 `renderRange` 与响应 |
+| `endTick` | `integer` | 否 | `=`（摘自说明） | 可选：分轨区间终点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `endTick` 同一语义与校验）。缺省 = 全工程内容末端；越过内容末端钳位并给 warning；区间内每条分轨帧数一致（共用同一 `renderRange`） |
 
 ## 错误码
 

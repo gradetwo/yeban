@@ -115,6 +115,9 @@ struct Active {
     cached_digest: std::cell::RefCell<Option<String>>,
     /// 片段内容摘要缓存（仅结构类操作保留；其它变更 `cached_digest=None` 后冷建）。
     clip_digest_cache: std::cell::RefCell<store::ClipDigestCache>,
+    /// 全工程实体身份索引（首次跨命名空间查重时懒构建；工程变更时失效，
+    /// 快路径提交按变更集增量维护），避免每次新增摆放重扫 clip pool / 音符。
+    entity_id_index: std::cell::RefCell<Option<std::collections::HashSet<EntityId>>>,
     /// 最近一次落盘（或打开）时的内容摘要，用于"未保存标记"。
     saved_digest: String,
     /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
@@ -639,6 +642,24 @@ impl Domain {
         self.now_ms.unwrap_or_else(wall_clock_ms)
     }
 
+    /// 取全工程实体身份索引的只读借用；首次调用从当前工程懒构建。
+    /// 注意：借用期间不得触发会失效/重建索引的提交或查询。
+    fn ensure_entity_id_index(
+        &self,
+    ) -> Option<std::cell::Ref<'_, std::collections::HashSet<EntityId>>> {
+        let active = self.active.as_ref()?;
+        {
+            let mut slot = active.entity_id_index.borrow_mut();
+            if slot.is_none() {
+                *slot = Some(notes::collect_all_entity_ids(&active.project));
+            }
+        }
+        Some(std::cell::Ref::map(
+            active.entity_id_index.borrow(),
+            |slot| slot.as_ref().expect("索引已在上方填充"),
+        ))
+    }
+
     /// 活跃工程（只读）。
     #[must_use]
     pub fn active_project(&self) -> Option<&YebanProjectV1> {
@@ -1104,6 +1125,7 @@ impl Domain {
             project: seed.project,
             cached_digest: std::cell::RefCell::new(Some(seed.digest.clone())),
             clip_digest_cache: std::cell::RefCell::new(clip_digest_cache),
+            entity_id_index: std::cell::RefCell::new(None),
             saved_digest: seed.digest,
             saved_proposals_digest: self.proposals_segment_digest(),
             saved_open_proposal_ids: self.open_proposal_id_set(),
@@ -1382,6 +1404,10 @@ pub enum Plan {
         /// T-FIX-2020329：纯摆放 move 且 `autoMerge:true` 的固定成本快路径
         /// （跳过全工程克隆/全量校验/全量摘要，回执保持紧凑）。
         fast_placement_move: Option<Box<PlacementMoveFast>>,
+        /// ISS-MY88NOJA-AE5998：单写（摆放新增 / 音轨元数据）`autoMerge:true`
+        /// 的增量化提交路径（只做前置条件与变更集校验，不克隆/不重扫整个
+        /// clip pool、不重算全工程摘要）。
+        fast_edit: Option<Box<FastEdit>>,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -2100,11 +2126,11 @@ impl Plan {
                     Ok(None)
                 }
             },
-            Self::Propose {
-                draft,
-                auto_merge: true,
-                ..
-            } => {
+            // Preview simulates the proposal's effect whether or not it
+            // auto-merges: projectDigestAfter/projectChanges describe what
+            // merging would do (pendingMerge/wouldAutoMerge disclose that
+            // it has not landed yet). T-FIX-2020344.
+            Self::Propose { draft, .. } => {
                 let current = domain.active_project().ok_or_else(no_active_project)?;
                 let mut simulated = current.clone();
                 Op::Batch {
@@ -2120,9 +2146,6 @@ impl Plan {
             | Self::Query { .. }
             | Self::Diagnostics { .. }
             | Self::ApplyProjectMutation { .. }
-            | Self::Propose {
-                auto_merge: false, ..
-            }
             | Self::OtcpDeliver { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
@@ -3200,6 +3223,64 @@ fn proposal_base_moved(domain: &Domain, record: &Proposal) -> bool {
         || domain.undo_display().undone != record.base_undone
 }
 
+/// 合并冲突点名上限（整批 64 条时只列前几条 + 总数，不膨胀错误回执）。
+const MAX_CONFLICTING_OPS_DETAIL: usize = 8;
+
+/// 逐条重放提案 op 找出真冲突条目（ISS-MY7TXBMP-4D376C）：整批原子冲突
+/// 只报 op 名时调用方要逐轨 diff 才能定位。冲突 op 跳过不施加、继续查
+/// 其余独立 op；`SetParam` 点名 track/lane/提案值/当前值，其余 op 至少
+/// 给 opIndex + op 名 + 模型错误。返回（前 [`MAX_CONFLICTING_OPS_DETAIL`]
+/// 条详情， 冲突总数）。
+fn conflicting_ops_detail(current: &YebanProjectV1, ops: &[Op]) -> (Vec<Value>, usize) {
+    fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => flatten(ops, out),
+                other => out.push(other),
+            }
+        }
+    }
+    let mut flat = Vec::new();
+    flatten(ops, &mut flat);
+    let mut sim = current.clone();
+    let mut detail = Vec::new();
+    let mut count = 0usize;
+    for (index, op) in flat.iter().enumerate() {
+        if let Err(failure) = op.apply(&mut sim) {
+            count += 1;
+            if detail.len() >= MAX_CONFLICTING_OPS_DETAIL {
+                continue;
+            }
+            let mut entry = serde_json::json!({
+                "opIndex": index,
+                "op": op.name(),
+                "error": failure.to_string(),
+            });
+            if let Op::SetParam {
+                target,
+                old_val,
+                new_val,
+            } = op
+            {
+                let track_id = target.track_id();
+                entry["trackId"] = Value::from(track_id.to_canonical_string());
+                entry["trackName"] = current
+                    .tracks
+                    .get(&track_id)
+                    .map_or(Value::Null, |track| Value::from(track.name.clone()));
+                entry["lane"] = Value::from(proposal::automation_target_lane_name(*target));
+                entry["proposalOldValue"] = Value::from(*old_val);
+                entry["proposalNewValue"] = Value::from(*new_val);
+                entry["currentValue"] = target
+                    .static_value(current)
+                    .map_or(Value::Null, Value::from);
+            }
+            detail.push(entry);
+        }
+    }
+    (detail, count)
+}
+
 /// 提案真冲突的故障：自带终态引导。原样重放 merge/audition 只会再次
 /// 冲突，nextStep 必须指向查状态 + 拒绝重提，绝不回指同一提案重试
 /// （T-FIX-2020273 的 nextStep 重放成环）。
@@ -3207,7 +3288,10 @@ fn proposal_conflict_fault(
     proposal_id: EntityId,
     base_moved: bool,
     failure: &yeban_model::ModelError,
+    current: &YebanProjectV1,
+    ops: &[Op],
 ) -> Fault {
+    let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops);
     fault_json!(
         conflict,
         format!("提案无法合并到当前工程: {failure}"),
@@ -3215,6 +3299,9 @@ fn proposal_conflict_fault(
         "baseCommitMoved": base_moved,
         "model": format!("{failure:?}"),
         "reason": "proposalConflict",
+        "conflictingOps": conflicting_ops,
+        "conflictingOpCount": conflicting_op_count,
+        "conflictingOpsTruncated": conflicting_op_count > MAX_CONFLICTING_OPS_DETAIL,
         "hint": "主线已把提案目标改到与提案不同的值（真冲突）：原样重放 merge/audition 只会再次冲突。先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案并按当前工程状态重新提案；或先撤销造成冲突的主线编辑后重试合并",
         "nextStep": {
             "tool": "yeban_list_proposals",
@@ -3237,11 +3324,11 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     }
     let mut simulated = current.clone();
     Op::Batch {
-        ops,
+        ops: ops.clone(),
         description: "dryRun".to_owned(),
     }
     .apply(&mut simulated)
-    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure))?;
+    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure, current, &ops))?;
     Ok(Some(simulated))
 }
 
@@ -4291,6 +4378,8 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // T-85：未显式请求 pendingProposals 时只附 count 级摘要（ids 截到
         // MAX_SUMMARY_PROPOSAL_IDS），稀疏查询不被 pending 块撑爆；显式
         // 请求时给完整有界披露（MAX_DISCLOSED_PROPOSALS）。
+        // T-FIX-2020444：count=0 时两种查询同形——都附下面的 count=0 块，
+        // 稀疏查询不再让字段整个缺席，调用方只处理一种形状。
         let pending_requested = query.fields.iter().any(|field| field == "pendingProposals");
         let pending = if pending_requested {
             pending_proposals_value(domain, PendingDisclosure::NoSave)
@@ -4299,7 +4388,7 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
         if let Some(pending) = pending {
             map.insert("pendingProposals".to_owned(), pending);
-        } else if pending_requested {
+        } else {
             map.insert(
                 "pendingProposals".to_owned(),
                 serde_json::json!({
@@ -4374,6 +4463,15 @@ pub struct PlacementMoveFast {
     resolved_ids: Value,
     /// 单条绝对 move 的片段回执身份（批量/delta 形态无顶层 clipId，保持 None）。
     receipt_clip_id: Option<EntityId>,
+}
+
+/// ISS-MY88NOJA-AE5998：单写 `edit_notes` 自动合并快路径的载荷。
+/// `receipt` 在提交成功后从活跃工程读取派生读数；`merge_warnings` 是合并回执
+/// 的 proposal_warnings（顶层 `warnings` 另含 placement/note 级告警）。
+#[derive(Clone, Debug)]
+pub struct FastEdit {
+    receipt: ReceiptRequest,
+    merge_warnings: Vec<Value>,
 }
 
 /// 三个提案类工具共用的收尾：先模拟，再打包成 [`Plan::Propose`]。
@@ -4695,14 +4793,14 @@ fn propose_draft_impl(
                 description: description.clone(),
             }
             .apply(&mut sim)
-            .map_err(|failure| error::from_model("提案模拟", &failure))?;
+            .map_err(|failure| error::from_model("proposal simulation", &failure))?;
             (sim, false)
         }
     };
     if !already_validated {
         simulated
             .validate_for_ops(&ops)
-            .map_err(|failure| error::from_model("提案结果校验", &failure))?;
+            .map_err(|failure| error::from_model("proposal result validation", &failure))?;
     }
     let warnings = proposal_warnings(
         project,
@@ -4750,6 +4848,7 @@ fn propose_draft_impl(
         sound_sources,
         resolved_ids: Value::Object(Default::default()),
         fast_placement_move: None,
+        fast_edit: None,
     })
 }
 
@@ -5275,7 +5374,16 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         _ => None,
     };
     notes::reject_remove_track_conflicts(&note_ops, placement_raw.is_some())?;
-    let placement = notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments)?;
+    let placement = {
+        let known_ids = domain.ensure_entity_id_index();
+        notes::parse_placement_edit(
+            project,
+            &track_id,
+            &clip_id,
+            &call.arguments,
+            known_ids.as_deref(),
+        )?
+    };
     let mut placement_updates: Vec<(EntityId, yeban_model::ClipPlacement)> = Vec::new();
     match &placement {
         Some(notes::PlacementEdit::Add(placement)) => {
@@ -5484,15 +5592,26 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }) => {
             let mut updated = *previous_placement;
             updated.source_start_samples = Some(*source_start_samples);
+            let previous_cue = project.placement_cues.get(placement_id).cloned();
             compiled.push(Op::RemoveClipPlacement {
                 track_id,
                 placement_id: *placement_id,
                 previous_placement: *previous_placement,
+                previous_cue: previous_cue.clone(),
             });
             compiled.push(Op::AddClipPlacement {
                 track_id,
                 placement: updated,
             });
+            // 同 id 摆放重建后 cue 身份必须原样挂回，不随素材起点编辑丢失。
+            if let Some(cue) = previous_cue {
+                compiled.push(Op::SetClipPlacementCue {
+                    track_id,
+                    placement_id: *placement_id,
+                    old_cue: None,
+                    new_cue: Some(cue),
+                });
+            }
             format!("改素材内起点: {placement_id} → 第 {source_start_samples} 帧")
         }
         Some(notes::PlacementEdit::Remove {
@@ -5503,6 +5622,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 track_id,
                 placement_id: *placement_id,
                 previous_placement: *previous_placement,
+                previous_cue: project.placement_cues.get(placement_id).cloned(),
             });
             format!("取走摆放: {placement_id}")
         }
@@ -5759,6 +5879,78 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 resolved_ids: resolved_ids_value,
                 receipt_clip_id: needs_clip.then_some(clip_id),
             })),
+            fast_edit: None,
+        });
+    }
+    // ISS-MY88NOJA-AE5998：单写（摆放新增 / 音轨元数据）且 autoMerge:true 时
+    // 走增量校验 + 直接提交：不克隆整工程、不重扫整个 clip pool 做全量
+    // validate()/digest，也不走提案→合并的两次模拟；校验语义与误写拒绝仍
+    // 逐条经 Op::precheck，非法载荷照常响亮报错。
+    let fast_edit_eligible = !arg_bool(call, "dryRun", false)
+        && arg_bool(call, "autoMerge", false)
+        && !include_ops(call)
+        && auto_loaded.is_empty()
+        && !creating
+        && ((note_ops.is_empty()
+            && matches!(&placement, Some(notes::PlacementEdit::Add(_)))
+            && matches!(compiled.as_slice(), [Op::AddClipPlacement { .. }]))
+            || (placement.is_none()
+                && !note_ops.is_empty()
+                && compiled
+                    .iter()
+                    .all(|op| matches!(op, Op::SetTrackName { .. } | Op::SetTrackColor { .. }))));
+    if fast_edit_eligible {
+        validate_fast_edit(project, &compiled)?;
+        let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
+        if merge_commit_message
+            .as_deref()
+            .is_some_and(|value| value.trim().is_empty())
+        {
+            return Err(fault_json!(
+                invalid_param,
+                "`mergeCommitMessage` 必须是非空字符串",
+                "field": "mergeCommitMessage",
+                "reason": "parameterMustBeNonEmpty",
+            ));
+        }
+        let base_commit = domain
+            .active_head()
+            .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
+        let merge_warnings = proposal_warnings(
+            project,
+            project,
+            &compiled,
+            domain.active.as_ref().map(|active| active.path.as_path()),
+        );
+        let mut warnings = merge_warnings.clone();
+        warnings.extend(transform_warnings);
+        warnings.extend(mutation_warnings);
+        warnings.extend(placement_warnings);
+        return Ok(Plan::Propose {
+            draft: Box::new(ProposalDraft {
+                kind: "notes",
+                title: format!("edit_notes {title_target}"),
+                description,
+                ops: compiled,
+                base_commit,
+                base_undone: domain.undo_state().undone(),
+                base_digest: String::new(),
+            }),
+            include_ops: false,
+            warnings,
+            auto_merge: true,
+            merge_commit_message,
+            sfz_load: None,
+            sampler_warnings: Vec::new(),
+            param_echoes,
+            clip_receipt: None,
+            sound_sources: None,
+            resolved_ids: Value::Object(resolved_ids),
+            fast_placement_move: None,
+            fast_edit: Some(Box::new(FastEdit {
+                receipt,
+                merge_warnings,
+            })),
         });
     }
     let mut plan = propose_draft_with_receipt_and_sim(
@@ -5909,108 +6101,134 @@ fn move_unknown_key_fault(location: String, key: &str) -> Fault {
 }
 
 fn subtree_ids(project: &YebanProjectV1, root: EntityId, order: &[EntityId]) -> Vec<EntityId> {
+    // Children index built once: O(n log n) instead of rescanning the whole
+    // order for every descendant (T-FIX-2020344).
+    let mut children: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+    for &candidate in order {
+        if let Some(parent) = project
+            .tracks
+            .get(&candidate)
+            .and_then(|track| track.folder_id)
+        {
+            children.entry(parent).or_default().push(candidate);
+        }
+    }
     fn visit(
-        project: &YebanProjectV1,
+        children: &BTreeMap<EntityId, Vec<EntityId>>,
         parent: EntityId,
-        order: &[EntityId],
         out: &mut Vec<EntityId>,
     ) {
-        for &candidate in order {
-            if project
-                .tracks
-                .get(&candidate)
-                .is_some_and(|track| track.folder_id == Some(parent))
-            {
-                out.push(candidate);
-                visit(project, candidate, order, out);
+        if let Some(direct) = children.get(&parent) {
+            for &child in direct {
+                out.push(child);
+                visit(children, child, out);
             }
         }
     }
     let mut out = vec![root];
-    visit(project, root, order, &mut out);
+    visit(&children, root, &mut out);
     out
 }
 
 fn validate_tree_order(project: &YebanProjectV1, order: &[EntityId]) -> Result<(), Fault> {
+    // Single stack scan (T-FIX-2020344): parent-before-descendant plus
+    // subtree contiguity is exactly "each track's parent is the nearest
+    // enclosing open folder". O(n log n) for the position index, O(n) scan,
+    // replacing the per-root subtree rescans.
     let mut position = BTreeMap::new();
     for (idx, id) in order.iter().enumerate() {
         position.insert(*id, idx);
     }
+    let mut stack: Vec<EntityId> = Vec::new();
     for (idx, id) in order.iter().enumerate() {
         let Some(track) = project.tracks.get(id) else {
             return Err(Fault::invalid_param_msg(format!(
                 "trackOrder 包含不存在的轨道 {id}"
             )));
         };
-        let Some(parent) = track.folder_id else {
-            continue;
-        };
-        let Some(&parent_idx) = position.get(&parent) else {
-            return Err(move_tree_order_fault(
-                format!("轨道 {id} 的文件夹父轨 {parent} 不在 trackOrder 中"),
-                serde_json::json!({"trackId": id.to_canonical_string(), "parentId": parent.to_canonical_string(), "index": idx}),
-            ));
-        };
-        if parent_idx >= idx {
-            return Err(move_tree_order_fault(
-                format!(
-                    "轨道 {id} 排在其文件夹父轨 {parent} 之前（位置 {idx} < 父轨 {parent_idx}）"
-                ),
-                serde_json::json!({"trackId": id.to_canonical_string(), "parentId": parent.to_canonical_string(), "index": idx, "parentIndex": parent_idx}),
-            ));
-        }
-    }
-    for (idx, id) in order.iter().enumerate() {
-        let Some(track) = project.tracks.get(id) else {
-            continue;
-        };
-        if track.folder_id.is_some() {
-            continue;
-        }
-        let block = subtree_ids(project, *id, order);
-        if block.len() <= 1 {
-            continue;
-        }
-        let mut min = usize::MAX;
-        let mut max = 0usize;
-        for child in &block {
-            let Some(&at) = position.get(child) else {
+        let parent = track.folder_id;
+        if let Some(parent_id) = parent {
+            let Some(&parent_idx) = position.get(&parent_id) else {
                 return Err(move_tree_order_fault(
-                    format!("文件夹 {id} 的后代 {child} 不在 trackOrder 中"),
-                    serde_json::json!({"folderId": id.to_canonical_string(), "childId": child.to_canonical_string()}),
+                    format!("轨道 {id} 的文件夹父轨 {parent_id} 不在 trackOrder 中"),
+                    serde_json::json!({"trackId": id.to_canonical_string(), "parentId": parent_id.to_canonical_string(), "index": idx}),
                 ));
             };
-            min = min.min(at);
-            max = max.max(at);
+            if parent_idx >= idx {
+                return Err(move_tree_order_fault(
+                    format!(
+                        "轨道 {id} 排在其文件夹父轨 {parent_id} 之前（位置 {idx} < 父轨 {parent_idx}）"
+                    ),
+                    serde_json::json!({"trackId": id.to_canonical_string(), "parentId": parent_id.to_canonical_string(), "index": idx, "parentIndex": parent_idx}),
+                ));
+            }
         }
-        if min != idx || max - min + 1 != block.len() {
+        while stack.last().is_some_and(|top| Some(*top) != parent) {
+            stack.pop();
+        }
+        if let Some(parent_id) = parent
+            && stack.last() != Some(&parent_id)
+        {
             return Err(move_tree_order_fault(
-                format!(
-                    "文件夹 {id} 的子树不连续（占位 {min}..={max}，子树 {} 轨）",
-                    block.len()
-                ),
+                format!("文件夹 {parent_id} 的子树不连续（轨道 {id} 在位置 {idx} 脱离父轨块）"),
                 serde_json::json!({
-                    "folderId": id.to_canonical_string(),
-                    "folderIndex": idx,
-                    "spanMin": min,
-                    "spanMax": max,
-                    "subtreeSize": block.len(),
+                    "folderId": parent_id.to_canonical_string(),
+                    "trackId": id.to_canonical_string(),
+                    "index": idx,
                 }),
             ));
         }
+        stack.push(*id);
     }
     Ok(())
 }
 
 fn plan_order_transition(working: &mut Vec<EntityId>, target: &[EntityId], ops: &mut Vec<Op>) {
+    // Minimal move set (T-FIX-2020344): keep a longest subsequence of the
+    // target that already appears in the same relative order in `working`
+    // (LIS over working positions), move only the rest. A rotate-one is
+    // one op instead of n-1 shifted ops; each emitted op carries the
+    // sequential old_index at emission time.
+    let position: BTreeMap<EntityId, usize> = working
+        .iter()
+        .enumerate()
+        .map(|(idx, id)| (*id, idx))
+        .collect();
+    let seq: Vec<usize> = target
+        .iter()
+        .map(|id| *position.get(id).expect("validated permutation"))
+        .collect();
+    // Patience LIS with parent pointers, O(n log n).
+    let mut tails: Vec<usize> = Vec::new(); // indices into seq
+    let mut parent: Vec<Option<usize>> = vec![None; seq.len()];
+    for (i, &value) in seq.iter().enumerate() {
+        let slot = tails.partition_point(|&t| seq[t] < value);
+        if slot > 0 {
+            parent[i] = Some(tails[slot - 1]);
+        }
+        if slot == tails.len() {
+            tails.push(i);
+        } else {
+            tails[slot] = i;
+        }
+    }
+    let mut kept = vec![false; seq.len()];
+    let mut cursor = tails.last().copied();
+    while let Some(i) = cursor {
+        kept[i] = true;
+        cursor = parent[i];
+    }
     for (target_index, &target_id) in target.iter().enumerate() {
-        if working[target_index] == target_id {
+        if kept[target_index] {
             continue;
         }
         let old_index = working
             .iter()
             .position(|id| *id == target_id)
             .expect("validated permutation");
+        if old_index == target_index {
+            continue;
+        }
         let moved = working.remove(old_index);
         working.insert(target_index, moved);
         ops.push(Op::MoveTrack {
@@ -6019,24 +6237,49 @@ fn plan_order_transition(working: &mut Vec<EntityId>, target: &[EntityId], ops: 
             new_index: target_index,
         });
     }
+    debug_assert_eq!(working.as_slice(), target);
 }
 
+/// Applies one sequential move to `working`, emitting its op(s) directly:
+/// a leaf move is exactly one `Op::MoveTrack` (never a shifted-op fan-out);
+/// a folder block goes through the minimal transition. `has_folders`
+/// lets folder-free projects skip tree validation entirely.
 fn apply_move_request(
     project: &YebanProjectV1,
     working: &mut Vec<EntityId>,
     track_id: EntityId,
     new_index: usize,
     label: &str,
+    has_folders: bool,
+    ops: &mut Vec<Op>,
 ) -> Result<bool, Fault> {
     let Some(old_index) = working.iter().position(|id| *id == track_id) else {
+        // Not in display order: only the master bus itself earns the
+        // master-bus reason; an id that does not exist is trackNotFound
+        // (T-FIX-2020344, matching the single form).
+        if track_id == project.master_bus_track_id {
+            return Err(fault_json!(
+                conflict,
+                format!("track {track_id} is the master bus and cannot be moved"),
+                "trackId": track_id.to_canonical_string(),
+                "reason": "masterBusTrackCannotBeMoved",
+                "field": format!("{label}.trackId"),
+            ));
+        }
         return Err(fault_json!(
-            conflict,
-            format!("track {track_id} is the master bus and cannot be moved"),
+            track_not_found,
+            format!("track {track_id} does not exist"),
             "trackId": track_id.to_canonical_string(),
-            "reason": "masterBusTrackCannotBeMoved",
+            "reason": "trackNotFound",
+            "field": format!("{label}.trackId"),
+            "hint": "用 yeban_query_project 列出音轨 id，或给 trackName/trackIndex 精确指名",
         ));
     };
-    let block = subtree_ids(project, track_id, working);
+    let block = if has_folders {
+        subtree_ids(project, track_id, working)
+    } else {
+        vec![track_id]
+    };
     if block.len() > 1 {
         let max_start = working.len().saturating_sub(block.len());
         if new_index > max_start {
@@ -6065,6 +6308,8 @@ fn apply_move_request(
             target.insert(insert_at + offset, *id);
         }
         validate_tree_order(project, &target)?;
+        let mut before = working.clone();
+        plan_order_transition(&mut before, &target, ops);
         *working = target;
         return Ok(false);
     }
@@ -6079,33 +6324,43 @@ fn apply_move_request(
     if new_index == old_index {
         return Ok(true);
     }
-    let mut target = working.clone();
-    let moved = target.remove(old_index);
-    target.insert(new_index, moved);
-    validate_tree_order(project, &target).map_err(|fault| {
-        if let Fault::Domain {
-            data: Some(Value::Object(mut map)),
-            ..
-        } = fault
-        {
-            map.insert("moveLabel".to_owned(), Value::from(label));
-            map.insert(
-                "trackId".to_owned(),
-                Value::from(track_id.to_canonical_string()),
-            );
-            map.insert("oldIndex".to_owned(), Value::from(old_index));
-            map.insert("newIndex".to_owned(), Value::from(new_index));
-            Fault::invalid_param(
-                format!(
-                    "移动 {track_id} 到 {new_index} 会破坏文件夹树顺序（父必须先于后代且子树连续）"
-                ),
-                Value::Object(map),
-            )
-        } else {
-            fault
-        }
-    })?;
-    *working = target;
+    if has_folders {
+        let mut target = working.clone();
+        let moved = target.remove(old_index);
+        target.insert(new_index, moved);
+        validate_tree_order(project, &target).map_err(|fault| {
+            if let Fault::Domain {
+                data: Some(Value::Object(mut map)),
+                ..
+            } = fault
+            {
+                map.insert("moveLabel".to_owned(), Value::from(label));
+                map.insert(
+                    "trackId".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+                map.insert("oldIndex".to_owned(), Value::from(old_index));
+                map.insert("newIndex".to_owned(), Value::from(new_index));
+                Fault::invalid_param(
+                    format!(
+                        "移动 {track_id} 到 {new_index} 会破坏文件夹树顺序（父必须先于后代且子树连续）"
+                    ),
+                    Value::Object(map),
+                )
+            } else {
+                fault
+            }
+        })?;
+        *working = target;
+    } else {
+        let moved = working.remove(old_index);
+        working.insert(new_index, moved);
+    }
+    ops.push(Op::MoveTrack {
+        track_id,
+        old_index,
+        new_index,
+    });
     Ok(false)
 }
 
@@ -6118,6 +6373,10 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         || call.arguments.contains_key("trackIndex")
         || call.arguments.contains_key("newIndex");
 
+    let has_folders = project
+        .tracks
+        .values()
+        .any(|track| track.folder_id.is_some());
     if usize::from(has_moves) + usize::from(has_order) + usize::from(has_single) > 1
         && (has_moves || has_order)
     {
@@ -6154,8 +6413,44 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     ));
                 }
             }
-            let track_ref = name_refs::resolve_track_required(project, obj)?;
-            let track_id = track_ref.id;
+            // Sequential semantics (schema: "Batch sequential moves"):
+            // trackIndex resolves against the working order left by the
+            // previous moves, not the pre-batch snapshot (T-FIX-2020344).
+            let track_id = match obj.get("trackIndex") {
+                Some(value) if !value.is_null() => {
+                    let index = value.as_u64().ok_or_else(|| {
+                        Fault::invalid_param_msg(format!(
+                            "`moves[{idx}].trackIndex` must be a non-negative integer"
+                        ))
+                    })?;
+                    let index = usize::try_from(index).map_err(|_| {
+                        Fault::invalid_param_msg(format!("`moves[{idx}].trackIndex` exceeds usize"))
+                    })?;
+                    let resolved = working.get(index).copied().ok_or_else(|| {
+                        fault_json!(index_out_of_bounds, format!("moves[{idx}].trackIndex {index} 越界：显示顺序只有 {} 条轨", working.len()), "reason": "trackIndexOutOfBounds",
+                            "field": format!("moves[{idx}].trackIndex"),
+                            "trackIndex": index,
+                            "trackCount": working.len(),
+                            "hint": "trackIndex 按 moves 顺序逐项解析（后项看到前项结果），位置不含主总线",)
+                    })?;
+                    if obj.contains_key("trackId") || obj.contains_key("trackName") {
+                        let mut rest = obj.clone();
+                        rest.remove("trackIndex");
+                        let other = name_refs::resolve_track_required(project, &rest)?;
+                        if other.id != resolved {
+                            return Err(fault_json!(invalid_param, format!(
+                                "moves[{idx}] 并存的 track 引用指向不同实体（不猜）：{} / {}",
+                                other.id, resolved
+                            ), "reason": "trackRefConflict",
+                                "field": format!("moves[{idx}]"),
+                                "candidates": [other.id.to_canonical_string(), resolved.to_canonical_string()],
+                                "hint": "trackId / trackName / trackIndex 只给一个，或确认它们指向同一实体（trackIndex 按顺序解析）",));
+                        }
+                    }
+                    resolved
+                }
+                _ => name_refs::resolve_track_required(project, obj)?.id,
+            };
             let new_index = match obj.get("newIndex").and_then(Value::as_u64) {
                 Some(n) => usize::try_from(n).map_err(|_| {
                     Fault::invalid_param_msg(format!("`moves[{idx}].newIndex` exceeds usize"))
@@ -6166,22 +6461,18 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     )));
                 }
             };
-            let before = working.clone();
             let noop = apply_move_request(
                 project,
                 &mut working,
                 track_id,
                 new_index,
                 &format!("moves[{idx}]"),
+                has_folders,
+                &mut ops,
             )?;
             if noop {
                 continue;
             }
-            let mut step_ops = Vec::new();
-            plan_order_transition(&mut before.clone(), &working, &mut step_ops);
-            // Preserve sequential old_index values by replaying each emitted op against a
-            // running order; plan_order_transition already produces valid sequential ops.
-            ops.extend(step_ops);
         }
         if ops.is_empty() {
             return Err(Fault::invalid_param_msg(
@@ -6227,18 +6518,34 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 single_args.insert("trackName".to_owned(), Value::from(text));
             }
             let track_ref = name_refs::resolve_track_required(project, &single_args)?;
-            if !working.contains(&track_ref.id) {
+            if track_ref.id == project.master_bus_track_id {
                 return Err(fault_json!(
                     conflict,
                     format!("track {} is the master bus and cannot be reordered", track_ref.id),
                     "trackId": track_ref.id.to_canonical_string(),
                     "reason": "masterBusTrackCannotBeMoved",
+                    "field": format!("trackOrder[{idx}]"),
+                ));
+            }
+            if !project.tracks.contains_key(&track_ref.id) {
+                return Err(fault_json!(
+                    track_not_found,
+                    format!("track {} does not exist", track_ref.id),
+                    "trackId": track_ref.id.to_canonical_string(),
+                    "reason": "trackNotFound",
+                    "field": format!("trackOrder[{idx}]"),
+                    "hint": "用 yeban_query_project 列出音轨 id；trackOrder 必须是现有非主总线轨的精确排列",
                 ));
             }
             if !seen.insert(track_ref.id) {
-                return Err(Fault::invalid_param_msg(format!(
-                    "duplicate track `{text}` in `trackOrder`"
-                )));
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("duplicate track `{text}` in `trackOrder`"),
+                    "trackId": track_ref.id.to_canonical_string(),
+                    "reason": "duplicateTrackInOrder",
+                    "field": format!("trackOrder[{idx}]"),
+                    "hint": "trackOrder 中每条轨只能出现一次；删掉重复项并补齐缺失轨",
+                ));
             }
             target_order.push(track_ref.id);
         }
@@ -6294,7 +6601,16 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "reason": "alreadyAtTargetIndex",),
         );
     }
-    let noop = apply_move_request(project, &mut working, track_id, new_index, "single")?;
+    let mut ops = Vec::new();
+    let noop = apply_move_request(
+        project,
+        &mut working,
+        track_id,
+        new_index,
+        "single",
+        has_folders,
+        &mut ops,
+    )?;
     if noop {
         return Err(
             fault_json!(invalid_param, format!("音轨 {track_id} 已在位置 {old_index}，没有可移动的位置"), "trackId": track_id.to_canonical_string(),
@@ -6303,9 +6619,6 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "reason": "alreadyAtTargetIndex",),
         );
     }
-    let mut ops = Vec::new();
-    let mut replay = project.display_track_ids();
-    plan_order_transition(&mut replay, &working, &mut ops);
     let mut plan = propose_draft(
         domain,
         project,
@@ -10741,6 +11054,7 @@ fn apply_host_commit(
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
         *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+        *active.entity_id_index.borrow_mut() = None;
         let id = undo_session::commit(
             graph.make_mut(),
             &mut active.project,
@@ -10942,8 +11256,19 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             sound_sources,
             resolved_ids,
             fast_placement_move,
+            fast_edit,
         } => {
-            if let Some(fast) = fast_placement_move {
+            if let Some(fast) = fast_edit {
+                apply_fast_edit(
+                    domain,
+                    *draft,
+                    *fast,
+                    merge_commit_message,
+                    warnings,
+                    &param_echoes,
+                    &resolved_ids,
+                )
+            } else if let Some(fast) = fast_placement_move {
                 apply_placement_move_fast(domain, *draft, *fast, merge_commit_message, warnings)
             } else {
                 apply_propose(
@@ -11090,6 +11415,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                 }
                 *active.cached_digest.borrow_mut() = None;
                 *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                *active.entity_id_index.borrow_mut() = None;
             }
             Ok(ToolResponse::success(data))
         }
@@ -11329,6 +11655,7 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
         *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+        *active.entity_id_index.borrow_mut() = None;
         undo_session::undo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
@@ -11380,6 +11707,7 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
         *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+        *active.entity_id_index.borrow_mut() = None;
         undo_session::redo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
@@ -11969,6 +12297,19 @@ fn pending_disclosure_value_capped(
 /// 返回 `(披露值, 已披露条目中冲突的提案 id 清单)`。
 fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
     let open = domain.open_proposals();
+    if open.is_empty() {
+        return (
+            serde_json::json!({
+                "count": 0,
+                "limit": MAX_OPEN_PROPOSALS,
+                "proposals": [],
+                "proposalsTruncated": false,
+                "persisted": proposals_persisted(domain),
+                "note": "当前没有未合并提案。",
+            }),
+            Vec::new(),
+        );
+    }
     let current_project = domain.active_project();
     let mut conflicted: Vec<String> = Vec::new();
     let entries: Vec<Value> = open
@@ -12055,6 +12396,7 @@ fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
         map.insert("pendingProposals".to_owned(), pending);
         // T-85：ids 已在同回执的 pendingProposals 里披露一份，警告不再重复。
         let warning = serde_json::json!({
+            "code": "pendingProposals",
             "kind": "pendingProposals",
             "count": count,
             "blocking": false,
@@ -12064,11 +12406,18 @@ fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
                 "arguments": { "proposalId": first },
             },
         });
-        map.entry("warnings".to_owned())
+        let warnings = map
+            .entry("warnings".to_owned())
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
-            .expect("warnings 必须是数组")
-            .push(warning);
+            .expect("warnings 必须是数组");
+        warnings.push(warning);
+        let total = warnings.len();
+        // warningCount 必须与 warnings 明细长度一致（T-FIX-2020435）：
+        // 导出回执自带 warningCount 时同步更新，不留陈旧计数。
+        if map.contains_key("warningCount") {
+            map.insert("warningCount".to_owned(), Value::from(total));
+        }
     }
 }
 
@@ -15058,22 +15407,20 @@ fn current_project_path(domain: &Domain) -> &Path {
         .map_or(Path::new(""), |active| active.path.as_path())
 }
 
-/// `yeban_merge_proposal` 的施加。
-/// T-FIX-2020329：纯 placement move + autoMerge 的固定成本落盘路径。
-///
-/// 与 [`apply_propose`] + [`apply_merge`] 使用同一套提交/撤销/裁剪原语，但跳过
-/// 全工程克隆、全量 `validate()`、全量摘要与完整提案/合并回执（回执只含固定大小
-/// 摘要字段，大小不随工程 placement 总数或选中条数膨胀）。
-fn apply_placement_move_fast(
+/// 提案快路径共享的提交骨架：建提案分支/记录、一次合并提交、回收提案分支。
+/// 与 [`apply_propose`] + [`apply_merge`] 使用同一套提交/撤销/裁剪原语，
+/// 但不克隆工程做合并探针；调用方须在进入前完成与变更集等价的校验。
+struct FastCommitResult {
+    proposal_id: EntityId,
+    merge_commit: EntityId,
+    message: String,
+}
+
+fn commit_fast_proposal(
     domain: &mut Domain,
-    draft: ProposalDraft,
-    fast: PlacementMoveFast,
+    draft: &ProposalDraft,
     merge_commit_message: Option<String>,
-    warnings: Vec<Value>,
-) -> Result<ToolResponse, Fault> {
-    if domain.active_project().is_none() {
-        return Err(no_active_project());
-    }
+) -> Result<FastCommitResult, Fault> {
     let open_count = domain.open_proposals().len();
     if open_count >= MAX_OPEN_PROPOSALS {
         return Err(fault_json!(
@@ -15146,6 +15493,14 @@ fn apply_placement_move_fast(
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
     let ops = draft.ops.clone();
     undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
+    let added_ids: Vec<EntityId> = draft
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::AddClipPlacement { placement, .. } => Some(placement.id),
+            _ => None,
+        })
+        .collect();
     let merge_commit = {
         let Domain {
             active,
@@ -15155,6 +15510,9 @@ fn apply_placement_move_fast(
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
+        if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
+            index.extend(added_ids);
+        }
         let merge_commit = undo_session::commit_merge(
             graph.make_mut(),
             &mut active.project,
@@ -15180,10 +15538,89 @@ fn apply_placement_move_fast(
         record.status = ProposalStatus::Merged;
         record.merge_commit = Some(merge_commit);
         record.resolved_at = Some(now_ms);
-        record.resolution = Some(message);
+        record.resolution = Some(message.clone());
     }
     domain.restore_active_branch();
     domain.graph.make_mut().remove_branch(&branch);
+    Ok(FastCommitResult {
+        proposal_id,
+        merge_commit,
+        message,
+    })
+}
+
+/// 单写快路径的**变更集校验**（ISS-MY88NOJA-AE5998）：
+/// 复刻全量 `YebanProjectV1::validate()` 中会被这些 op 影响的约束，
+/// 但不遍历 clip pool / 全工程实体身份表。非法载荷仍响亮拒绝。
+fn validate_fast_edit(project: &YebanProjectV1, ops: &[Op]) -> Result<(), Fault> {
+    for op in ops {
+        match op {
+            Op::AddClipPlacement { placement, .. } => {
+                op.precheck(project)
+                    .map_err(|failure| error::from_model("proposal simulation", &failure))?;
+                if project
+                    .tracks
+                    .values()
+                    .any(|track| track.clips.contains_key(&placement.id))
+                {
+                    return Err(error::from_model(
+                        "proposal result validation",
+                        &yeban_model::ModelError::DuplicateEntityId { id: placement.id },
+                    ));
+                }
+                let entry = project.clip_pool.get(&placement.clip_id).ok_or_else(|| {
+                    error::from_model(
+                        "proposal result validation",
+                        &yeban_model::ModelError::ClipNotFound {
+                            id: placement.clip_id,
+                        },
+                    )
+                })?;
+                if matches!(entry.content, ClipContent::Midi { .. })
+                    && (placement.fade_in_ticks.is_some() || placement.fade_out_ticks.is_some())
+                {
+                    return Err(error::from_model(
+                        "proposal result validation",
+                        &yeban_model::ModelError::ClipFadeOnMidiPlacement {
+                            placement: placement.id,
+                        },
+                    ));
+                }
+            }
+            Op::SetTrackName { .. } | Op::SetTrackColor { .. } => {
+                op.precheck(project)
+                    .map_err(|failure| error::from_model("proposal simulation", &failure))?;
+            }
+            _ => {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("单写快路径不支持的操作: {}", op.name()),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `yeban_merge_proposal` 的施加。
+/// T-FIX-2020329：纯 placement move + autoMerge 的固定成本落盘路径。
+///
+/// 与 [`apply_propose`] + [`apply_merge`] 使用同一套提交/撤销/裁剪原语，但跳过
+/// 全工程克隆、全量 `validate()`、全量摘要与完整提案/合并回执（回执只含固定大小
+/// 摘要字段，大小不随工程 placement 总数或选中条数膨胀）。
+fn apply_placement_move_fast(
+    domain: &mut Domain,
+    draft: ProposalDraft,
+    fast: PlacementMoveFast,
+    merge_commit_message: Option<String>,
+    warnings: Vec<Value>,
+) -> Result<ToolResponse, Fault> {
+    if domain.active_project().is_none() {
+        return Err(no_active_project());
+    }
+    let committed = commit_fast_proposal(domain, &draft, merge_commit_message)?;
+    let proposal_id = committed.proposal_id;
+    let merge_commit = committed.merge_commit;
     let moved_count = fast.moves.len();
     let placement_receipt = if moved_count == 1 {
         fast.moves.first().and_then(|item| {
@@ -15272,6 +15709,132 @@ fn prune_resolved_proposals(domain: &mut Domain, keep_id: EntityId) {
     }
 }
 
+/// ISS-MY88NOJA-AE5998：单写 `edit_notes` + `autoMerge:true` 的增量化落盘。
+/// 与正常 autoMerge 回执保持同一组可追溯字段（proposal/merge/commit/warnings/
+/// 派生读数），但省略需要整工程规范化 JSON 重算的 `projectDigest`，并以
+/// `projectDigestOmitted: true` 显式披露该省略（与
+/// [`apply_placement_move_fast`] 的紧凑回执同口径），避免每次单写按 clip pool
+/// 大小线性付费。
+fn apply_fast_edit(
+    domain: &mut Domain,
+    draft: ProposalDraft,
+    fast: FastEdit,
+    merge_commit_message: Option<String>,
+    warnings: Vec<Value>,
+    param_echoes: &[Value],
+    resolved_ids: &Value,
+) -> Result<ToolResponse, Fault> {
+    if domain.active_project().is_none() {
+        return Err(no_active_project());
+    }
+    let will_create = section_build::summarize_ops(&draft.ops);
+    let created_track_ids: Vec<Value> = draft
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::AddTrack { track, .. } => Some(Value::String(track.id.to_canonical_string())),
+            _ => None,
+        })
+        .collect();
+    let auto_merged_placement_id = {
+        let mut ids = draft.ops.iter().filter_map(|op| match op {
+            Op::AddClipPlacement { placement, .. } => Some(placement.id.to_canonical_string()),
+            _ => None,
+        });
+        let first = ids.next();
+        if ids.next().is_some() { None } else { first }
+    };
+    let committed = commit_fast_proposal(domain, &draft, merge_commit_message)?;
+    let proposal_id = committed.proposal_id;
+    let merge_commit = committed.merge_commit;
+    let proposal = domain
+        .proposal(&proposal_id)
+        .map(Proposal::summary)
+        .unwrap_or(Value::Null);
+    let commit_record = domain
+        .graph()
+        .commit(&merge_commit)
+        .map_err(|failure| error::from_model("merge commit read", &failure))?;
+    let commit_parents: Vec<Value> = commit_record
+        .parents
+        .iter()
+        .map(|parent| Value::from(parent.to_canonical_string()))
+        .collect();
+    let commit_is_merge = commit_record.is_merge();
+    let commit_depth = domain
+        .graph()
+        .depth_of(&merge_commit)
+        .map_err(|failure| error::from_model("merge commit depth read", &failure))?;
+    let (remaining, _) = remaining_pending_value(domain);
+    let next_step = serde_json::json!({
+        "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
+        "tool": "yeban_save_project",
+        "arguments": {},
+    });
+    let merged_data = serde_json::json!({
+        "merged": true,
+        "alreadyMerged": false,
+        "appliedOps": draft.ops.len(),
+        "baseCommitMoved": false,
+        "persisted": false,
+        "nextStep": next_step,
+        "warnings": fast.merge_warnings,
+        "remainingPendingProposals": remaining,
+        "commit": {
+            "id": merge_commit.to_canonical_string(),
+            "branch": domain.active_branch(),
+            "message": committed.message,
+            "atomicBatch": true,
+            "parents": commit_parents,
+            "parentCount": commit_parents.len(),
+            "isMerge": commit_is_merge,
+            "depth": commit_depth,
+        },
+        "proposal": proposal,
+    });
+    let active_project = domain.active_project().ok_or_else(no_active_project)?;
+    let clip_receipt = build_clip_receipt(active_project, fast.receipt);
+    let mut data = serde_json::json!({
+        "created": true,
+        "projectUnchanged": false,
+        "pendingMerge": false,
+        "mergeTool": "applied-in-process:autoMerge",
+        "autoMerged": true,
+        "proposalMerged": true,
+        "persisted": false,
+        "stateChanged": true,
+        "projectDigestOmitted": true,
+        "appliedOps": draft.ops.len(),
+        "proposalId": proposal_id.to_canonical_string(),
+        "mergeCommit": merge_commit.to_canonical_string(),
+        "commitCount": domain.commit_count(),
+        "historyCommits": domain.commit_count(),
+        "unwired": [],
+        "willCreate": will_create,
+        "warnings": warnings,
+        "proposal": proposal,
+        "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
+        "resolvedIds": resolved_ids,
+        "resolvedParams": param_echoes,
+        "insertedDeviceIds": [],
+        "createdTrackIds": created_track_ids,
+        "samplerWarnings": [],
+        "merge": merged_data,
+        "nextStep": next_step_after_landed(),
+    });
+    if let Some(object) = data.as_object_mut() {
+        if let Some(receipt) = clip_receipt.as_object() {
+            for (key, value) in receipt {
+                object.insert(key.clone(), value.clone());
+            }
+        }
+        if let Some(placement_id) = auto_merged_placement_id {
+            object.insert("createdPlacementId".to_owned(), Value::from(placement_id));
+        }
+    }
+    Ok(ToolResponse::success(data))
+}
+
 fn apply_merge(
     domain: &mut Domain,
     proposal_id: EntityId,
@@ -15321,7 +15884,13 @@ fn apply_merge(
         if structural_fast {
             for op in &ops {
                 op.precheck(current_project).map_err(|failure| {
-                    proposal_conflict_fault(proposal_id, base_moved, &failure)
+                    proposal_conflict_fault(
+                        proposal_id,
+                        base_moved,
+                        &failure,
+                        current_project,
+                        &ops,
+                    )
                 })?;
             }
             merge_warnings.extend(proposal_warnings(
@@ -15338,7 +15907,9 @@ fn apply_merge(
                 description: commit_message.to_owned(),
             }
             .apply(&mut probe)
-            .map_err(|failure| proposal_conflict_fault(proposal_id, base_moved, &failure))?;
+            .map_err(|failure| {
+                proposal_conflict_fault(proposal_id, base_moved, &failure, current_project, &ops)
+            })?;
             probe
                 .validate_for_ops(&ops)
                 .map_err(|failure| error::from_model("merged result validation", &failure))?;
@@ -15365,6 +15936,7 @@ fn apply_merge(
         if !structural_fast {
             *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
         }
+        *active.entity_id_index.borrow_mut() = None;
         let merge_commit = undo_session::commit_merge(
             graph.make_mut(),
             &mut active.project,
@@ -15390,7 +15962,7 @@ fn apply_merge(
     let commit_record = domain
         .graph()
         .commit(&merge_commit)
-        .map_err(|failure| error::from_model("合并提交读取", &failure))?;
+        .map_err(|failure| error::from_model("merge commit read", &failure))?;
     let commit_parents: Vec<Value> = commit_record
         .parents
         .iter()
@@ -15400,7 +15972,7 @@ fn apply_merge(
     let commit_depth = domain
         .graph()
         .depth_of(&merge_commit)
-        .map_err(|failure| error::from_model("合并提交深度读取", &failure))?;
+        .map_err(|failure| error::from_model("merge commit depth read", &failure))?;
 
     let new_digest = (if structural_fast {
         domain.project_digest_reusing_clip_cache()
@@ -15676,6 +16248,7 @@ fn apply_gesture_ops(domain: &mut Domain, ops: &[Op]) -> Result<(), Fault> {
     let active = domain.active.as_mut().ok_or_else(no_active_project)?;
     *active.cached_digest.borrow_mut() = None;
     *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+    *active.entity_id_index.borrow_mut() = None;
     let batch = Op::Batch {
         ops: ops.to_vec(),
         description: "gesture preview".to_owned(),
@@ -15740,7 +16313,7 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
             (track_id, clip_id)
         };
         let Some(edit) =
-            notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments)?
+            notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments, None)?
         else {
             return Err(fault_json!(invalid_param,
                 "手势步的 `placement` 未解析出摆放移动",
@@ -15883,6 +16456,7 @@ fn execute_gesture(
             let active = domain.active.as_mut().ok_or_else(no_active_project)?;
             *active.cached_digest.borrow_mut() = None;
             *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+            *active.entity_id_index.borrow_mut() = None;
             for op in gesture.ops.iter().rev() {
                 op.apply_inverse(&mut active.project)
                     .map_err(|failure| error::from_model("gesture cancel rollback", &failure))?;
@@ -16011,6 +16585,7 @@ fn execute_gesture(
                 let active = active.as_mut().ok_or_else(no_active_project)?;
                 *active.cached_digest.borrow_mut() = None;
                 *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                *active.entity_id_index.borrow_mut() = None;
                 let merge_commit = undo_session::commit_merge_recorded(
                     graph.make_mut(),
                     &mut active.project,
@@ -16134,6 +16709,7 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
             }
         }
     }
+    let render_range = stems::preview_render_range(project, &request)?;
     let (queue, skipped) = stems::stem_queue(project, &request);
     let paths = stems::stem_target_paths(project, &request);
     let overwrite = call
@@ -16175,7 +16751,7 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
             })
         })
         .collect();
-    Ok(serde_json::json!({
+    let mut preview = serde_json::json!({
         "dryRun": true,
         "tool": call.tool.name,
         "outDir": request.out_dir.display().to_string(),
@@ -16183,7 +16759,14 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         "stems": planned_stems,
         "skippedTracks": skipped_tracks,
         "renderSkipped": true,
-    }))
+    });
+    if let Some(range) = render_range {
+        preview["renderRange"] = range.to_value();
+        if let Some(warning) = range.clamp_warning_value() {
+            preview["warnings"] = serde_json::json!([warning]);
+        }
+    }
+    Ok(preview)
 }
 
 impl render::AssetStore for Domain {
