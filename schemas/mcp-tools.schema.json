@@ -42,6 +42,7 @@
         "masterBusMuted",
         "masterBusSoloIgnored",
         "masterFaderAboveUnity",
+        "midiImportLosses",
         "missingAsset",
         "missingAssetRelinked",
         "missingAssetsRemain",
