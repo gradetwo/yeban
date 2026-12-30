@@ -495,13 +495,30 @@ fn classify_failed_read(resolved: &Path, reason: &str) -> SampleDisposition {
     SampleDisposition::Other
 }
 
+/// SFZ 入口文件本身是 symlink 时的有效路径（T-FIX-2020694）：与目录
+/// symlink 同一策略——跟随到目标，`#include` 沙箱与 `sample=` 相对
+/// 解析都以目标所在目录为基准。旧实现以链接所在目录为沙箱，指向
+/// 目录外的合法 SFZ 被误报为 `#include` 逃逸解析失败；经目录
+/// symlink 到达同一目标却有效，两路自相矛盾。沙箱本身不放松：
+/// 目标文本里的 `#include` 逃出目标目录仍拒绝。非 symlink 或
+/// canonicalize 失败（断链）时原样返回，错误仍由后续读取响亮报。
+fn effective_sfz_path(sfz_path: &Path) -> PathBuf {
+    if std::fs::symlink_metadata(sfz_path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        && let Ok(canonical) = std::fs::canonicalize(sfz_path)
+    {
+        return canonical;
+    }
+    sfz_path.to_path_buf()
+}
+
 /// `sample=` 的路径解析：先做词法沙箱检查，再相对 SFZ 文件所在目录解析，最后
 pub fn resolve_sample_path(sfz_path: &Path, sample: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
-    let base = sfz_path
+    let effective = effective_sfz_path(sfz_path);
+    let base = effective
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let root = yeban_sfz::instrument::library_root_for_sfz(sfz_path);
+    let root = yeban_sfz::instrument::library_root_for_sfz(&effective);
     let normalized = normalize_sample_path(sample);
     yeban_sfz::instrument::resolve_sample_under_roots(base, &root, normalized.as_ref())
 }
@@ -1894,12 +1911,16 @@ fn resolve_include_sources(
     text: &str,
     path: &Path,
 ) -> Result<Option<ResolvedIncludeSources>, Fault> {
-    let base_dir = match path.parent() {
+    // 入口是文件 symlink 时以目标目录为沙箱（T-FIX-2020694，见
+    // effective_sfz_path）；否则入口 canonical 在沙箱外会被误报逃逸。
+    let effective = effective_sfz_path(path);
+    let base_dir = match effective.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
     };
     let entry = some_or_return!(
-        path.file_name()
+        effective
+            .file_name()
             .and_then(|name| name.to_str())
             .filter(|entry| !entry.is_empty()),
         Ok(None)

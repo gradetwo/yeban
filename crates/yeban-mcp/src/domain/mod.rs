@@ -10306,6 +10306,16 @@ fn plan_list_instruments_directory(
             walk.symlinked_dirs.len()
         ));
     }
+    // 文件 symlink 与目录 symlink 同一跟随策略，同样披露
+    // （T-FIX-2020694）；口径为本次命中集，与 parseFailureCount 一致。
+    let symlinked_files: Vec<PathBuf> = matched
+        .iter()
+        .filter(|path| entries[*path]["symlink"].as_bool() == Some(true))
+        .cloned()
+        .collect();
+    if !symlinked_files.is_empty() {
+        disclosures.push(format!("symlink 文件 {} 个已跟随", symlinked_files.len()));
+    }
     let skipped_symlink_dirs = walk
         .skipped_dirs
         .iter()
@@ -10368,6 +10378,8 @@ fn plan_list_instruments_directory(
             "hiddenSkippedExamples": path_examples(&walk.hidden_skipped),
             "symlinkedDirCount": walk.symlinked_dirs.len(),
             "symlinkedDirExamples": path_examples(&walk.symlinked_dirs),
+            "symlinkedFileCount": symlinked_files.len(),
+            "symlinkedFileExamples": path_examples(&symlinked_files),
             "skippedSymlinkDirCount": skipped_symlink_dirs,
             "skippedDirCount": walk.skipped_dirs.len(),
             "skippedDirExamples": walk.skipped_dirs.iter().take(5).map(|(path, via_symlink, reason)| serde_json::json!({
@@ -18266,6 +18278,121 @@ mod tests {
         assert_eq!(warm["cacheHit"].as_bool(), Some(true), "{warm}");
         assert_eq!(warm["totalCount"].as_u64(), Some(5), "{warm}");
         assert_eq!(warm["hiddenSkippedCount"].as_u64(), Some(3), "{warm}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T-FIX-2020694（ISS-MYACKNCX-C5D6A0）：指向扫描根外的文件 symlink
+    /// 与目录 symlink 同一策略——跟随并披露。旧实现把合法外部 SFZ 误报
+    /// 为 `#include` 沙箱逃逸解析失败，且 note 不提文件 symlink。
+    /// `#include` 真逃逸仍须拒绝（沙箱不放松）。
+    #[cfg(unix)]
+    #[test]
+    fn t2020694_directory_file_symlink_outside_root_followed_and_disclosed() {
+        let base = std::env::temp_dir().join(format!(
+            "yeban-t2020694-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let outside = base.join("outside6");
+        let root_file = base.join("symroot_file");
+        let root_dir = base.join("symroot_dir");
+        let root_escape = base.join("symroot_escape");
+        for dir in [&outside, &root_file, &root_dir, &root_escape] {
+            std::fs::create_dir_all(dir).expect("建夹具目录");
+        }
+        let out_sfz = "<region> sample=tone.wav key=60 lokey=60 hikey=60 pitch_keycenter=60\n";
+        std::fs::write(outside.join("out.sfz"), out_sfz).expect("写外部 SFZ");
+        std::fs::write(outside.join("tone.wav"), b"RIFF").expect("写外部样本");
+        for root in [&root_file, &root_dir] {
+            std::fs::write(root.join("local.sfz"), out_sfz).expect("写本地 SFZ");
+            std::fs::write(root.join("tone.wav"), b"RIFF").expect("写本地样本");
+        }
+        std::os::unix::fs::symlink(outside.join("out.sfz"), root_file.join("link_out_file.sfz"))
+            .expect("建文件链接");
+        std::os::unix::fs::symlink(&outside, root_dir.join("link_out_dir")).expect("建目录链接");
+        std::fs::write(
+            root_escape.join("escape.sfz"),
+            "#include \"../outside6/out.sfz\"\n",
+        )
+        .expect("写逃逸 SFZ");
+        let data_of = |plan: Plan| match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+        let scan = |root: &PathBuf| {
+            data_of(
+                plan_list_instruments_directory(&root.to_string_lossy(), None, None, 0, false)
+                    .expect("目录扫"),
+            )
+        };
+        // 文件 symlink 路：跟随、有效、不计解析失败、note 披露。
+        let file_data = scan(&root_file);
+        assert_eq!(
+            file_data["parseFailureCount"].as_u64(),
+            Some(0),
+            "{file_data}"
+        );
+        assert_eq!(
+            file_data["symlinkedFileCount"].as_u64(),
+            Some(1),
+            "{file_data}"
+        );
+        let linked = file_data["instruments"]
+            .as_array()
+            .expect("instruments 数组")
+            .iter()
+            .find(|row| {
+                row["path"]
+                    .as_str()
+                    .is_some_and(|p| p.ends_with("link_out_file.sfz"))
+            })
+            .expect("文件链接行保留");
+        assert_eq!(linked["valid"].as_bool(), Some(true), "{linked}");
+        assert_eq!(linked["symlink"].as_bool(), Some(true), "{linked}");
+        assert_eq!(linked["regions"].as_u64(), Some(1), "{linked}");
+        assert_eq!(linked["presentSampleCount"].as_u64(), Some(1), "{linked}");
+        assert!(linked["parseError"].is_null(), "{linked}");
+        assert!(
+            file_data["note"]
+                .as_str()
+                .is_some_and(|note| note.contains("symlink 文件 1 个已跟随")),
+            "note 必须披露文件 symlink 处理: {file_data}"
+        );
+        // 目录 symlink 对照组不回归。
+        let dir_data = scan(&root_dir);
+        assert_eq!(
+            dir_data["parseFailureCount"].as_u64(),
+            Some(0),
+            "{dir_data}"
+        );
+        assert_eq!(
+            dir_data["symlinkedDirCount"].as_u64(),
+            Some(1),
+            "{dir_data}"
+        );
+        assert!(
+            dir_data["instruments"]
+                .as_array()
+                .expect("instruments 数组")
+                .iter()
+                .any(|row| {
+                    row["path"]
+                        .as_str()
+                        .is_some_and(|p| p.ends_with("link_out_dir/out.sfz"))
+                        && row["valid"].as_bool() == Some(true)
+                }),
+            "目录链接目标必须有效: {dir_data}"
+        );
+        // 真 #include 逃逸仍拒绝并计解析失败。
+        let escape_data = scan(&root_escape);
+        assert_eq!(
+            escape_data["parseFailureCount"].as_u64(),
+            Some(1),
+            "{escape_data}"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }
