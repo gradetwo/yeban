@@ -50,6 +50,8 @@ pub mod oscillator;
 pub mod oversample;
 pub mod phase_align_auto;
 pub mod pitch_bandlimit;
+/// 民族弹拨乐器双极化数字波导物理建模声部（古筝、中阮、三弦）。
+pub mod plucked_dwg;
 pub mod polysynth;
 pub mod reverb;
 pub mod sample_delay;

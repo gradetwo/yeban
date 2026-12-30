@@ -28,6 +28,15 @@ const ERHU_AIR_LEN: usize = 2048;
 /// 共享木筒余韵环缓冲掩码。
 const ERHU_AIR_MASK: usize = ERHU_AIR_LEN - 1;
 
+/// 拉弦波导乐器声学档案（二胡蟒皮六角筒 vs 马头琴梯形木箱粗马尾弦）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BowedProfile {
+    /// 二胡（实测 64 阶蟒皮琴筒 IR + 高把位指肉阻尼）。
+    Erhu,
+    /// 马头琴（低音区粗马尾弦 + 沙哑松香弓毛触感 + 梯形云杉木箱共鸣）。
+    MorinKhuur,
+}
+
 /// 基于 28 段真实专业二胡干声统计包络经实倒谱转换的 64 阶最小相位琴筒脉冲响应（48 kHz）。
 const ERHU_BODY_IR: [f32; ERHU_IR_LEN] = [
     0.225_958, 0.162_504, 0.192_143, 0.205_073, 0.201_191, 0.184_685, 0.162_044, 0.139_295,
@@ -286,6 +295,7 @@ fn smoothstep(u: f32) -> f32 {
 #[derive(Debug, Clone)]
 struct ErhuCore {
     sr: f32,
+    profile: BowedProfile,
     filters_configured: bool,
     active: bool,
     gate: bool,
@@ -370,6 +380,7 @@ impl ErhuCore {
     const fn new(seed: u32) -> Self {
         Self {
             sr: 48_000.0,
+            profile: BowedProfile::Erhu,
             filters_configured: false,
             active: false,
             gate: false,
@@ -462,18 +473,36 @@ impl ErhuCore {
         }
         self.sr = sr;
         self.filters_configured = true;
-        // 480 Hz 二阶高通：对齐实测 D4 H1 (-13~-18 dB)，彻底收紧浑浊低频
-        self.body_hp.set_highpass(sr, 480.0, 0.72);
-        // 640 Hz 温润蟒皮主唱区：让 G4 H2 与高把位 B4/D5 基音如丝绸人声般清甜圆润
-        self.skin_warm_eq.set_peaking(sr, 640.0, 1.05, 7.5);
-        // 1150 Hz 实测琴腔深谷（对齐真二胡 -18~-23 dB 凹谷），彻底褪去双簧管/鼻音/号角硬感
-        self.nasal_notch.set_peaking(sr, 1150.0, 1.45, -8.5);
-        // 1660 Hz 细腻歌唱喉音（克制甜美，突出低把位 H5/H6 歌唱感而绝不尖锐刺耳）
-        self.singer_eq.set_peaking(sr, 1660.0, 1.75, 3.6);
-        // 极微弱弓毛-松香丝绒呼吸带通
-        self.hair_bp.set_bandpass(sr, 1850.0, 2.2);
-        // 3600 Hz 顺滑低通：对齐真二胡 2.2 kHz 以上陡峭柔和滚降，消除锯齿毛刺
-        self.out_lp.set_lowpass(sr, 3600.0, 0.65);
+        match self.profile {
+            BowedProfile::Erhu => {
+                // 480 Hz 二阶高通：对齐实测 D4 H1 (-13~-18 dB)，彻底收紧浑浊低频
+                self.body_hp.set_highpass(sr, 480.0, 0.72);
+                // 640 Hz 温润蟒皮主唱区：让 G4 H2 与高把位 B4/D5 基音如丝绸人声般清甜圆润
+                self.skin_warm_eq.set_peaking(sr, 640.0, 1.05, 7.5);
+                // 1150 Hz 实测琴腔深谷（对齐真二胡 -18~-23 dB 凹谷），彻底褪去双簧管/鼻音/号角硬感
+                self.nasal_notch.set_peaking(sr, 1150.0, 1.45, -8.5);
+                // 1660 Hz 细腻歌唱喉音（克制甜美，突出低把位 H5/H6 歌唱感而绝不尖锐刺耳）
+                self.singer_eq.set_peaking(sr, 1660.0, 1.75, 3.6);
+                // 极微弱弓毛-松香丝绒呼吸带通
+                self.hair_bp.set_bandpass(sr, 1850.0, 2.2);
+                // 3600 Hz 顺滑低通：对齐真二胡 2.2 kHz 以上陡峭柔和滚降，消除锯齿毛刺
+                self.out_lp.set_lowpass(sr, 3600.0, 0.65);
+            }
+            BowedProfile::MorinKhuur => {
+                // 72 Hz 高通：完整保留马头琴浑厚低频基音（F2/Bb2）
+                self.body_hp.set_highpass(sr, 72.0, 0.72);
+                // 245 Hz 梯形云杉木箱主共鸣（苍凉浑厚胸腔感）
+                self.skin_warm_eq.set_peaking(sr, 245.0, 1.20, 6.8);
+                // 760 Hz 木箱去鼻音凹谷（消除闷盒感）
+                self.nasal_notch.set_peaking(sr, 760.0, 1.35, -4.2);
+                // 1320 Hz 开阔草原木质喉音歌唱区
+                self.singer_eq.set_peaking(sr, 1320.0, 1.45, 4.2);
+                // 1950 Hz 粗马尾弦-马尾弓松香沙哑呼吸质感
+                self.hair_bp.set_bandpass(sr, 1950.0, 1.40);
+                // 3250 Hz 顺滑木腔低通滚降（保留马尾空气感同时绝无锯齿）
+                self.out_lp.set_lowpass(sr, 3250.0, 0.65);
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -494,9 +523,16 @@ impl ErhuCore {
         grace_slide: Option<(f32, f32)>,
     ) {
         self.configure_filters(sample_rate);
-        let f0 = f0_hz.clamp(120.0, self.sr * 0.14);
+        let min_f0 = match self.profile {
+            BowedProfile::Erhu => 120.0,
+            BowedProfile::MorinKhuur => 62.0,
+        };
+        let f0 = f0_hz.clamp(min_f0, self.sr * 0.14);
         self.vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.12, 1.0);
-        self.bow_pos = bow_pos.clamp(0.10, 0.16);
+        self.bow_pos = match self.profile {
+            BowedProfile::Erhu => bow_pos.clamp(0.10, 0.16),
+            BowedProfile::MorinKhuur => bow_pos.clamp(0.13, 0.19),
+        };
         self.vib_rate_hz = vib_rate_hz.clamp(3.8, 6.6);
         self.vib_depth_cents = vib_depth_cents.clamp(0.0, 32.0);
 
@@ -573,7 +609,7 @@ impl ErhuCore {
             if let Some((g_semis, g_ms)) = grace_slide {
                 // 显式前倚音 / 垫指滑音：从倚音起振，短暂驻留后以 S 型曲线滑向本音
                 let g_semis = g_semis.clamp(-7.0, 7.0);
-                let start_f0 = (f0 * libm::powf(2.0, g_semis / 12.0)).clamp(110.0, self.sr * 0.14);
+                let start_f0 = (f0 * libm::powf(2.0, g_semis / 12.0)).clamp(min_f0, self.sr * 0.14);
                 self.current_f0 = start_f0;
                 self.slide_start_f0 = start_f0;
                 self.slide_elapsed_sec = 0.0;
@@ -586,7 +622,7 @@ impl ErhuCore {
                 // 上行强跳进自动触发细腻垫指上滑音（-1.4 半音 S 型柔和推上）
                 let auto_semis = (-1.2 - 0.08 * (pitch_step - 4.0).min(5.0)).clamp(-1.8, -1.2);
                 let start_f0 =
-                    (f0 * libm::powf(2.0, auto_semis / 12.0)).clamp(110.0, self.sr * 0.14);
+                    (f0 * libm::powf(2.0, auto_semis / 12.0)).clamp(min_f0, self.sr * 0.14);
                 self.current_f0 = start_f0;
                 self.slide_start_f0 = start_f0;
                 self.slide_elapsed_sec = 0.0;
@@ -618,7 +654,7 @@ impl ErhuCore {
 
             if let Some((g_semis, g_ms)) = grace_slide {
                 let g_semis = g_semis.clamp(-7.0, 7.0);
-                let start_f0 = (f0 * libm::powf(2.0, g_semis / 12.0)).clamp(110.0, self.sr * 0.14);
+                let start_f0 = (f0 * libm::powf(2.0, g_semis / 12.0)).clamp(min_f0, self.sr * 0.14);
                 self.slide_start_f0 = start_f0;
                 self.current_f0 = start_f0;
                 self.slide_elapsed_sec = 0.0;
@@ -894,12 +930,24 @@ impl ErhuCore {
             + turn_offset_semis
             + tail_sigh
             + self.drift_lp * 0.028;
+        let min_f0 = match self.profile {
+            BowedProfile::Erhu => 110.0,
+            BowedProfile::MorinKhuur => 60.0,
+        };
         let f_inst =
-            (self.current_f0 * libm::powf(2.0, total_semis / 12.0)).clamp(110.0, self.sr * 0.14);
+            (self.current_f0 * libm::powf(2.0, total_semis / 12.0)).clamp(min_f0, self.sr * 0.14);
 
-        // 无指板指肉阻尼物理：高把位（A4–E5+）有效弦长缩短，指肉对高次谐波吸收更强，音色清甜圆润
-        let high_pos = ((f_inst - 380.0) / 260.0).clamp(0.0, 1.0);
-        let eff_bow_pos = (self.bow_pos * (1.00 + 0.14 * high_pos)).clamp(0.11, 0.165);
+        // 无指板指肉阻尼物理：二胡高把位清甜圆润，马头琴粗马尾弦整体更温厚深沉
+        let (high_pos, eff_bow_pos) = match self.profile {
+            BowedProfile::Erhu => {
+                let hp = ((f_inst - 380.0) / 260.0).clamp(0.0, 1.0);
+                (hp, (self.bow_pos * (1.00 + 0.14 * hp)).clamp(0.11, 0.165))
+            }
+            BowedProfile::MorinKhuur => {
+                let hp = ((f_inst - 220.0) / 220.0).clamp(0.0, 1.0);
+                (hp, (self.bow_pos * (1.00 + 0.10 * hp)).clamp(0.135, 0.195))
+            }
+        };
 
         // 4. 双段延迟线长度（扣除 Lagrange 1.0 样本与反射滤波相位延迟）
         let base_period = (self.sr / f_inst - 1.32).clamp(24.0, (ERHU_BUF_LEN - 12) as f32);
@@ -912,7 +960,12 @@ impl ErhuCore {
         // 随音高升高自然柔化指肉阻尼，叠加弓压动态明暗联动
         let press_bright =
             (self.env - 0.55).clamp(-0.42, 0.55) * 0.18 + 0.038 * self.vib_env * vib_sin;
-        let damp_alpha = (0.62 - 0.24 * high_pos + press_bright).clamp(0.28, 0.78);
+        let damp_alpha = match self.profile {
+            BowedProfile::Erhu => (0.62 - 0.24 * high_pos + press_bright).clamp(0.28, 0.78),
+            BowedProfile::MorinKhuur => {
+                (0.48 - 0.16 * high_pos + press_bright * 0.85).clamp(0.22, 0.64)
+            }
+        };
         self.nut_lp = flush_denormal(self.nut_lp + (v_nut_in - self.nut_lp) * damp_alpha);
         self.bridge_lp =
             flush_denormal(self.bridge_lp + (v_bridge_in - self.bridge_lp) * (damp_alpha * 0.92));
@@ -939,23 +992,32 @@ impl ErhuCore {
         self.nut_delay.push(to_nut);
         self.bridge_delay.push(to_bridge);
 
-        // 6. 琴码-蟒皮加速度辐射微分（+6 dB/oct，将弦速转为真实琴皮辐射声压）
-        let bridge_accel = self.bridge_lp - 0.72 * self.prev_bridge_lp;
+        // 6. 琴码-面板加速度辐射微分（二胡蟒皮偏向高频加速度，马头琴云杉木箱保留更多基音位移）
+        let (diff_k, hair_gain, accel_gain) = match self.profile {
+            BowedProfile::Erhu => (0.72, 0.0065 + 0.010 * self.trans_env, 3.8),
+            BowedProfile::MorinKhuur => (0.48, 0.022 + 0.032 * self.trans_env, 2.5),
+        };
+        let bridge_accel = self.bridge_lp - diff_k * self.prev_bridge_lp;
         self.prev_bridge_lp = self.bridge_lp;
 
-        // 极微弱弓毛-松香丝绒触感（经同一琴筒 IR 过滤，无白噪嘶声）
-        let hair_tex = self.hair_bp.process(n_white) * (0.0065 + 0.010 * self.trans_env);
-        let body_in = self.body_hp.process(bridge_accel * 3.8 + hair_tex);
+        let hair_tex = self.hair_bp.process(n_white) * hair_gain;
+        let body_in = self.body_hp.process(bridge_accel * accel_gain + hair_tex);
 
-        // 7. 64 阶实测最小相位蟒皮琴筒 FIR 卷积
-        self.ir_buf[self.ir_pos] = flush_denormal(body_in);
-        let mut body_out = 0.0_f32;
-        let mut idx = self.ir_pos;
-        for &tap in &ERHU_BODY_IR {
-            body_out += self.ir_buf[idx] * tap;
-            idx = (idx + ERHU_IR_LEN - 1) & ERHU_IR_MASK;
-        }
-        self.ir_pos = (self.ir_pos + 1) & ERHU_IR_MASK;
+        // 7. 二胡采用 64 阶实测蟒皮琴筒 FIR；马头琴直入梯形云杉木箱多段共振腔
+        let body_out = match self.profile {
+            BowedProfile::Erhu => {
+                self.ir_buf[self.ir_pos] = flush_denormal(body_in);
+                let mut acc = 0.0_f32;
+                let mut idx = self.ir_pos;
+                for &tap in &ERHU_BODY_IR {
+                    acc += self.ir_buf[idx] * tap;
+                    idx = (idx + ERHU_IR_LEN - 1) & ERHU_IR_MASK;
+                }
+                self.ir_pos = (self.ir_pos + 1) & ERHU_IR_MASK;
+                acc
+            }
+            BowedProfile::MorinKhuur => body_in * 0.90,
+        };
 
         let y_warm = self.skin_warm_eq.process(body_out);
         let y_clean = self.nasal_notch.process(y_warm);
@@ -1005,6 +1067,16 @@ impl ErhuDwgVoice {
             last_f0_hz: 0.0,
             pending_grace: None,
             air: ErhuAirResonator::new(),
+        }
+    }
+
+    /// 切换拉弦物理声学档案（二胡 / 马头琴），切换时自动重新配置琴箱共振滤波器。
+    pub fn set_profile(&mut self, profile: BowedProfile) {
+        if self.cores[0].profile != profile {
+            self.cores[0].profile = profile;
+            self.cores[0].filters_configured = false;
+            self.cores[1].profile = profile;
+            self.cores[1].filters_configured = false;
         }
     }
 
