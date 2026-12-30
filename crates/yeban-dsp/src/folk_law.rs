@@ -914,7 +914,7 @@ impl FolkVoice {
                     let base_atk = if f0 < 125.0 {
                         0.032
                     } else if f0 < 220.0 {
-                        0.0052
+                        0.012
                     } else {
                         0.0137
                     };
@@ -942,8 +942,9 @@ impl FolkVoice {
 
             // 力度张力调制音高上拉：琵琶重拨约 12-16 cents，古琴厚弦仅微涨 3-4 cents 且缓慢松弛
             if is_guqin {
-                self.pluck_pitch_env = 0.0022 * vel * vel * (0.60 + 0.40 * law.vel_to_bright);
-                self.pluck_pitch_decay = libm::expf(-1.0 / (0.085 * self.sr));
+                // 去除古琴起音“皮鼓式”音高下坠感（压到 <1 cent，保留丝弦纯净稳态音准）
+                self.pluck_pitch_env = 0.0005 * vel * vel * (0.60 + 0.40 * law.vel_to_bright);
+                self.pluck_pitch_decay = libm::expf(-1.0 / (0.095 * self.sr));
             } else {
                 self.pluck_pitch_env = 0.0085 * vel * vel * (0.60 + 0.50 * law.vel_to_bright);
                 self.pluck_pitch_decay = libm::expf(-1.0 / (0.052 * self.sr));
@@ -1479,7 +1480,9 @@ impl FolkVoice {
                     if self.symp_res_phase[s] >= core::f32::consts::TAU {
                         self.symp_res_phase[s] -= core::f32::consts::TAU;
                     }
-                    symp_sum += libm::sinf(self.symp_res_phase[s]) * sa;
+                    // 桥码传递存在物理建立时间：空弦交感随 (1 - bloom) 渐入，杜绝 t=0 瞬间“咚”声皮鼓感
+                    let symp_in = 1.0 - self.pluck_bloom_env;
+                    symp_sum += libm::sinf(self.symp_res_phase[s]) * sa * symp_in;
                     let next_sa = flush_denormal(sa * self.symp_res_dec[s] * rel_damp);
                     self.symp_res_amp[s] = next_sa;
                     if next_sa > max_amp {
@@ -1491,8 +1494,8 @@ impl FolkVoice {
                 // 塑形触弦起音瞬态：古琴走轻柔指腹丝弦触感，琵琶/中阮/三弦保留清脆拨片/指甲击弦
                 let is_guqin_rt = self.law.release_ms >= 350.0 && self.law.dimo_amount <= 0.12;
                 let nail_env = self.trans_env * (1.0 - self.trans_env * 0.28);
-                let pick_scale = if is_guqin_rt { 0.09 } else { 0.36 };
-                let wood_scale = if is_guqin_rt { 0.035 } else { 0.09 };
+                let pick_scale = if is_guqin_rt { 0.04 } else { 0.36 };
+                let wood_scale = if is_guqin_rt { 0.0 } else { 0.09 };
                 let pick = n_friction
                     * self.law.attack_transient
                     * nail_env
