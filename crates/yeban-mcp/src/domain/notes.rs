@@ -13322,6 +13322,68 @@ fn compile_inner_tracked(
                     }
                 }
             }
+            Op::SetTrackMute {
+                track_id: target_id,
+                new_mute: new_val,
+                ..
+            } if project
+                .tracks
+                .values()
+                .any(|child| child.folder_id == Some(*target_id)) =>
+            {
+                let mut targets = vec![*target_id];
+                let mut cursor = 0;
+                while cursor < targets.len() {
+                    let parent = targets[cursor];
+                    for (child_id, child) in &project.tracks {
+                        if *child_id != project.master_bus_track_id
+                            && child.folder_id == Some(parent)
+                            && !targets.contains(child_id)
+                        {
+                            targets.push(*child_id);
+                        }
+                    }
+                    cursor += 1;
+                }
+                for &desc_id in &targets[1..] {
+                    if let Some(desc) = project.tracks.get(&desc_id)
+                        && desc.mute != *new_val
+                    {
+                        cascade_ops.push(TrackFlag::Mute.compile(desc_id, desc.mute, *new_val));
+                    }
+                }
+            }
+            Op::SetTrackSolo {
+                track_id: target_id,
+                new_solo: new_val,
+                ..
+            } if project
+                .tracks
+                .values()
+                .any(|child| child.folder_id == Some(*target_id)) =>
+            {
+                let mut targets = vec![*target_id];
+                let mut cursor = 0;
+                while cursor < targets.len() {
+                    let parent = targets[cursor];
+                    for (child_id, child) in &project.tracks {
+                        if *child_id != project.master_bus_track_id
+                            && child.folder_id == Some(parent)
+                            && !targets.contains(child_id)
+                        {
+                            targets.push(*child_id);
+                        }
+                    }
+                    cursor += 1;
+                }
+                for &desc_id in &targets[1..] {
+                    if let Some(desc) = project.tracks.get(&desc_id)
+                        && desc.solo != *new_val
+                    {
+                        cascade_ops.push(TrackFlag::Solo.compile(desc_id, desc.solo, *new_val));
+                    }
+                }
+            }
             _ => {}
         }
         for cascade in cascade_ops {
@@ -16357,5 +16419,97 @@ mod name_guard_tests {
             selection: empty_sel,
         }];
         assert!(quantize_collision_warnings(&project, &clip_id, &no_collision).is_empty());
+    }
+
+    #[test]
+    fn folder_track_mute_and_solo_cascade_to_nested_descendants() {
+        use super::{NoteOp, TrackFlag, compile_with_param_echoes_and_sim};
+        let mut project = yeban_model::samples::default_project();
+        let master_id = project.master_bus_track_id;
+        let folder_id = EntityId::new();
+        let sub_folder_id = EntityId::new();
+        let leaf_id = EntityId::new();
+        let sibling_id = EntityId::new();
+        for (id, kind, name, folder) in [
+            (folder_id, yeban_model::TrackKind::AuxReturn, "Drums", None),
+            (
+                sub_folder_id,
+                yeban_model::TrackKind::AuxReturn,
+                "Toms",
+                Some(folder_id),
+            ),
+            (
+                leaf_id,
+                yeban_model::TrackKind::Audio,
+                "Tom 1",
+                Some(sub_folder_id),
+            ),
+            (sibling_id, yeban_model::TrackKind::Audio, "Bass", None),
+        ] {
+            project.tracks.insert(
+                id,
+                yeban_model::TrackV3 {
+                    id,
+                    name: name.to_owned(),
+                    kind,
+                    folder_id: folder,
+                    ..yeban_model::TrackV3::default()
+                },
+            );
+        }
+        let dummy_clip = EntityId::new();
+
+        let (mute_ops, _, sim_mute, _) = compile_with_param_echoes_and_sim(
+            &project,
+            &folder_id,
+            &dummy_clip,
+            &[NoteOp::SetTrackFlag {
+                flag: TrackFlag::Mute,
+                value: true,
+                track_id: Some(folder_id),
+            }],
+            |_, _| false,
+        )
+        .expect("compile folder mute");
+        assert_eq!(mute_ops.len(), 3);
+        let sim_mute = sim_mute.expect("simulated project");
+        assert!(sim_mute.tracks[&folder_id].mute);
+        assert!(sim_mute.tracks[&sub_folder_id].mute);
+        assert!(sim_mute.tracks[&leaf_id].mute);
+        assert!(!sim_mute.tracks[&sibling_id].mute);
+        assert!(!sim_mute.tracks[&master_id].mute);
+
+        let (solo_ops, _, sim_solo, _) = compile_with_param_echoes_and_sim(
+            &project,
+            &folder_id,
+            &dummy_clip,
+            &[NoteOp::SetTrackFlag {
+                flag: TrackFlag::Solo,
+                value: true,
+                track_id: Some(folder_id),
+            }],
+            |_, _| false,
+        )
+        .expect("compile folder solo");
+        assert_eq!(solo_ops.len(), 3);
+        let sim_solo = sim_solo.expect("simulated project");
+        assert!(sim_solo.tracks[&folder_id].solo);
+        assert!(sim_solo.tracks[&sub_folder_id].solo);
+        assert!(sim_solo.tracks[&leaf_id].solo);
+        assert!(!sim_solo.tracks[&sibling_id].solo);
+
+        let (single_ops, _, _, _) = compile_with_param_echoes_and_sim(
+            &project,
+            &sibling_id,
+            &dummy_clip,
+            &[NoteOp::SetTrackFlag {
+                flag: TrackFlag::Mute,
+                value: true,
+                track_id: Some(sibling_id),
+            }],
+            |_, _| false,
+        )
+        .expect("compile leaf mute");
+        assert_eq!(single_ops.len(), 1);
     }
 }

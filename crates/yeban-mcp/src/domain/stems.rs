@@ -2886,6 +2886,7 @@ fn stem_relevant_track_ids(
                     .copied()
                     .filter(|node| *node != project.master_bus_track_id),
             );
+            relevant.extend(sidechain_sources.iter().copied());
         }
     }
     relevant
@@ -3172,5 +3173,40 @@ mod regression_tests {
         assert_eq!(data["reason"], "stemWorkerPanicked");
         assert_eq!(data["trackId"], track_id.to_canonical_string());
         assert_eq!(data["trackName"], "Kick");
+    }
+
+    #[test]
+    fn stem_relevant_track_ids_preserves_sidechain_sources_for_bus_stems() {
+        let mut project = YebanProjectV1::default();
+        let bus_id = EntityId::new();
+        let child_id = EntityId::new();
+        let key_id = EntityId::new();
+        for (id, kind, name) in [
+            (bus_id, TrackKind::AuxReturn, "Drum Bus"),
+            (child_id, TrackKind::Audio, "Kick"),
+            (key_id, TrackKind::Midi, "SC Key"),
+        ] {
+            project.tracks.insert(
+                id,
+                yeban_model::TrackV3 {
+                    id,
+                    name: name.to_owned(),
+                    kind,
+                    ..yeban_model::TrackV3::default()
+                },
+            );
+        }
+        let sidechain_sources = BTreeSet::from([key_id]);
+        let kind = StemKind::Bus {
+            ancestors: BTreeSet::new(),
+            descendants: BTreeSet::from([child_id]),
+        };
+        let relevant = stem_relevant_track_ids(&project, bus_id, &kind, &sidechain_sources);
+        assert!(relevant.contains(&bus_id));
+        assert!(relevant.contains(&child_id));
+        assert!(
+            relevant.contains(&key_id),
+            "Bus stem must keep external sidechain key source in relevant set"
+        );
     }
 }

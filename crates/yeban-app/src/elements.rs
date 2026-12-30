@@ -183,6 +183,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-overflow-marker-next-row", Button, "溢出层下一个标记行"),
                 ("transport-overflow-marker-delete-row", Button, "溢出层删除标记行"),
                 ("transport-overflow-marker-list-row", Button, "溢出层标记列表行"),
+                ("transport-overflow-marker-rename-row", Button, "溢出层标记改名行"),
                 ("transport-overflow-marker-rename-field", TextInput, "溢出层标记新名称"),
                 ("transport-overflow-command-palette-row", Button, "溢出层命令面板行"),
                 ("transport-overflow-hotspots-row", Button, "溢出层架构透视行"),

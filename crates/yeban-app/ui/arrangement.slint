@@ -2974,7 +2974,7 @@ export component ArrangementViewport inherits Rectangle {
                                 property <length> blk-draw-width: Math.max(2px, blk.width_px
                                     - (root.clip-trim-ulid == blk.clip_ulid ? root.clip-trim-preview-px * 1px : 0px));
                                 property <length> blk-vis-x: Math.max(blk-raw-x, 0px);
-                                property <length> blk-vis-r: Math.min(blk-raw-x + blk-draw-width, root.width);
+                                property <length> blk-vis-r: Math.min(blk-raw-x + blk-draw-width, parent.width);
                                 if blk.track_id == trk.id && blk-vis-r > blk-vis-x : Rectangle {
                                     property <bool> blk-is-primary: root.block-is-primary(blk.clip_ulid, blk.index);
                                     property <bool> blk-is-selected: root.block-is-selected(blk.clip_ulid, blk.index);

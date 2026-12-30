@@ -2190,33 +2190,76 @@ export component TransportHeaderBar inherits Rectangle {
                                     padding-left: 10px;
                                     padding-right: 10px;
                                     spacing: 8px;
-                                    Text { text: @tr("改名"); font-size: 11px; color: Tokens.skin-text-body; vertical-alignment: center; }
-                                    ImeAwareTextInput {
-                                        width: 150px;
-                                        horizontal-alignment: left;
-                                        font-family: Tokens.font-mono;
-                                        font-size: 11px;
-                                        single-line: true;
-                                        text <=> root.marker-rename-draft;
-                                        accessible-role: text-input;
-                                        accessible-id: "transport-overflow-marker-rename-field";
-                                        accessible-label: @tr("标记新名称");
-                                        accessible-value: root.marker-rename-draft;
-                                        accepted => {
-                                            if (root.marker-rename-draft != "") { root.marker-rename(root.marker-rename-draft); }
-                                            root.marker-rename-editing = false;
-                                            overflow-popup.close();
-                                            root.request-focus-shortcut-layer();
+                                    alignment: start;
+                                    Rectangle {
+                                        width: 44px;
+                                        height: 24px;
+                                        border-radius: 3px;
+                                        background: overflow-marker-rename-btn.has-hover ? Tokens.bg-raised : transparent;
+                                        Text {
+                                            text: @tr("改名");
+                                            font-size: 11px;
+                                            color: Tokens.skin-text-body;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            width: parent.width;
+                                            height: parent.height;
                                         }
-                                        key-pressed(event) => {
-                                            if (event.text == Key.Escape) {
-                                                root.marker-rename-draft = "";
-                                                root.marker-rename-editing = false;
-                                                overflow-popup.close();
-                                                root.request-focus-shortcut-layer();
-                                                accept;
-                                            } else {
-                                                reject;
+                                        overflow-marker-rename-btn := TouchArea {
+                                            mouse-cursor: pointer;
+                                            accessible-role: button;
+                                            accessible-id: "transport-overflow-marker-rename-row";
+                                            accessible-label: @tr("改名");
+                                            clicked => {
+                                                if (root.marker-rename-draft != "") {
+                                                    root.marker-rename(root.marker-rename-draft);
+                                                    root.marker-rename-editing = false;
+                                                    overflow-popup.close();
+                                                    root.request-focus-shortcut-layer();
+                                                } else {
+                                                    overflow-marker-rename-input.focus();
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 150px;
+                                        height: 24px;
+                                        background: Tokens.bg-lane2;
+                                        border-width: 1px;
+                                        border-color: overflow-marker-rename-input.has-focus ? Tokens.accent : Tokens.line;
+                                        border-radius: 3px;
+                                        HorizontalLayout {
+                                            padding-left: 6px;
+                                            padding-right: 6px;
+                                            overflow-marker-rename-input := ImeAwareTextInput {
+                                                horizontal-alignment: left;
+                                                vertical-alignment: center;
+                                                font-family: Tokens.font-mono;
+                                                font-size: 11px;
+                                                single-line: true;
+                                                text <=> root.marker-rename-draft;
+                                                accessible-role: text-input;
+                                                accessible-id: "transport-overflow-marker-rename-field";
+                                                accessible-label: @tr("标记新名称");
+                                                accessible-value: root.marker-rename-draft;
+                                                accepted => {
+                                                    root.marker-rename(root.marker-rename-draft);
+                                                    root.marker-rename-editing = false;
+                                                    overflow-popup.close();
+                                                    root.request-focus-shortcut-layer();
+                                                }
+                                                key-pressed(event) => {
+                                                    if (event.text == Key.Escape) {
+                                                        root.marker-rename-draft = "";
+                                                        root.marker-rename-editing = false;
+                                                        overflow-popup.close();
+                                                        root.request-focus-shortcut-layer();
+                                                        accept;
+                                                    } else {
+                                                        reject;
+                                                    }
+                                                }
                                             }
                                         }
                                     }
