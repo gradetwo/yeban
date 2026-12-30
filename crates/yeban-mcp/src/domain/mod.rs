@@ -397,7 +397,7 @@ impl Domain {
         })
     }
 
-    /// 按 `(digest, base_dir, initial_cc, sample_hz)` 精确匹配已装载的 SFZ，避免同文本异目录或不同 CC/采样率时误撞首条。
+    /// 按 `(digest, base_dir, initial_cc, sample_hz, limits)` 精确匹配已装载的 SFZ，避免同文本异目录、不同 CC/采样率或不同样本预算时误撞首条（预算不同 ⇒ 样本处置不同，不得复用，ISS-MYA8UZ8A-755162）。
     #[must_use]
     fn sfz_instrument_by_key(
         &self,
@@ -405,12 +405,14 @@ impl Domain {
         base_dir: &Path,
         initial_cc: &std::collections::BTreeMap<u8, u8>,
         sample_hz: f32,
+        limits: sfz::SampleLimits,
     ) -> Option<&sfz::SfzLoad> {
         self.sfz_instruments.values().find(|instrument| {
             instrument.digest == digest
                 && sfz_base_dir(&instrument.path) == base_dir
                 && instrument.initial_cc == *initial_cc
                 && instrument.sample_hz.to_bits() == sample_hz.to_bits()
+                && instrument.limits == limits
         })
     }
 
@@ -11026,7 +11028,7 @@ fn plan_sfz_registration(
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
     let base_dir = sfz_base_dir(&path);
     let existing = domain
-        .sfz_instrument_by_key(&digest, &base_dir, initial_cc, sample_hz)
+        .sfz_instrument_by_key(&digest, &base_dir, initial_cc, sample_hz, limits)
         .or_else(|| domain.sfz_instrument_by_digest(&digest, &base_dir));
     let lazy = arguments
         .get("lazy")
@@ -11035,13 +11037,16 @@ fn plan_sfz_registration(
     let load = match existing {
         Some(instrument)
             if instrument.initial_cc == *initial_cc
-                && instrument.sample_hz.to_bits() == sample_hz.to_bits() =>
+                && instrument.sample_hz.to_bits() == sample_hz.to_bits()
+                && instrument.limits == limits =>
         {
             let mut record = instrument.clone();
             record.reused = true;
             record
         }
-        Some(instrument) => {
+        // 克隆只换 CC/采样率元数据，样本处置原样保留 ⇒ 仅当预算相同时才成立；
+        // 预算不同必须按本次预算重新装载，不得静默沿用旧处置与旧回显。
+        Some(instrument) if instrument.limits == limits => {
             let mut record = instrument.clone();
             record.id = domain.sfz_next_id();
             record.sample_hz = sample_hz;
@@ -11052,7 +11057,7 @@ fn plan_sfz_registration(
             record.cc_census = cc_census;
             record
         }
-        None if lazy => sfz::load_lazy(
+        _ if lazy => sfz::load_lazy(
             &path,
             sample_hz,
             domain.sfz_next_id(),
@@ -11060,7 +11065,7 @@ fn plan_sfz_registration(
             limits,
             initial_cc,
         )?,
-        None => sfz::load(
+        _ => sfz::load(
             &path,
             sample_hz,
             domain.sfz_next_id(),
@@ -13424,7 +13429,13 @@ fn sfz_base_dir(path: &Path) -> PathBuf {
 fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
     let base_dir = sfz_base_dir(&load.path);
     if domain
-        .sfz_instrument_by_key(&load.digest, &base_dir, &load.initial_cc, load.sample_hz)
+        .sfz_instrument_by_key(
+            &load.digest,
+            &base_dir,
+            &load.initial_cc,
+            load.sample_hz,
+            load.limits,
+        )
         .is_some()
     {
         return false;
@@ -13438,9 +13449,13 @@ fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
 /// `yeban_load_sfz` 的施加：把**已经解析好**的装载产物登记进会话 registry。
 fn apply_load_sfz(domain: &mut Domain, load: sfz::SfzLoad) -> Result<ToolResponse, Fault> {
     let base_dir = sfz_base_dir(&load.path);
-    if let Some(existing) =
-        domain.sfz_instrument_by_key(&load.digest, &base_dir, &load.initial_cc, load.sample_hz)
-    {
+    if let Some(existing) = domain.sfz_instrument_by_key(
+        &load.digest,
+        &base_dir,
+        &load.initial_cc,
+        load.sample_hz,
+        load.limits,
+    ) {
         let mut response = existing.response_data();
         if let Value::Object(map) = &mut response
             && let Some(Value::Bool(reused)) = map.get_mut("reused")
@@ -19578,12 +19593,12 @@ mod move_tree_regression_tests {
         f.domain.sfz_instruments.insert(load_a.id, load_a);
         assert!(
             f.domain
-                .sfz_instrument_by_key(&digest, &sfz_base_dir(&path_a), &cc, 48_000.0)
+                .sfz_instrument_by_key(&digest, &sfz_base_dir(&path_a), &cc, 48_000.0, limits)
                 .is_some()
         );
         assert!(
             f.domain
-                .sfz_instrument_by_key(&digest, &sfz_base_dir(&path_b), &cc, 48_000.0)
+                .sfz_instrument_by_key(&digest, &sfz_base_dir(&path_b), &cc, 48_000.0, limits)
                 .is_none()
         );
         assert!(

@@ -269,6 +269,7 @@ pub fn validate_export_frames(frames: u64) -> Result<(), String> {
 }
 
 /// 工程**可闻末端**的秒数（`None` = 空工程 / 换算失败；零分配 O(片段数)）。
+/// 无隐式尾音：与 MCP `yeban_render_master` 全程自动口径一致，尾音只由显式时长/`tailSeconds` 控制。
 #[must_use]
 pub fn project_audible_end_seconds(project: &YebanProjectV1) -> Option<f64> {
     let end_tick = crate::bridge::project_audible_end_tick(project);
@@ -278,7 +279,7 @@ pub fn project_audible_end_seconds(project: &YebanProjectV1) -> Option<f64> {
     let hz = project.sample_rate().hz();
     let frames = project.tempo().frames_at_tick(end_tick, PPQ, hz)?;
     #[allow(clippy::cast_precision_loss)]
-    let seconds = frames as f64 / f64::from(hz) + yeban_model::project::AUTO_EXPORT_TAIL_SECONDS;
+    let seconds = frames as f64 / f64::from(hz);
     if !seconds.is_finite() || seconds <= 0.0 {
         return None;
     }

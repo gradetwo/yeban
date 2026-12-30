@@ -6152,12 +6152,26 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             path: path.clone(),
             source,
         })?;
+        let actual_seconds = report.frames as f64 / f64::from(report.sample_rate);
+        let explicit_tail =
+            project_end_seconds.map_or(0.0, |project_end| (actual_seconds - project_end).max(0.0));
+        let (effective_tail_seconds, effective_tail_source) = if matches!(
+            duration_source,
+            crate::export_wav::WavDurationSource::Explicit
+        ) && explicit_tail > 0.000_5
+        {
+            (explicit_tail, "request.explicitDuration")
+        } else {
+            (0.0, "none")
+        };
         lines.push(exported_wav_line(
             &report,
             &loaded,
             &WavDurationInfo {
                 source: duration_source,
                 project_end_seconds,
+                effective_tail_seconds,
+                effective_tail_source,
             },
         ));
         if options.debug || options.log_file.is_some() || crate::debug_out::enabled() {
@@ -6471,6 +6485,8 @@ struct WavDurationInfo {
     source: crate::export_wav::WavDurationSource,
     /// `None` = 工程没有可闻末端（回执里打印 `projectEndSeconds=0`）。
     project_end_seconds: Option<f64>,
+    effective_tail_seconds: f64,
+    effective_tail_source: &'static str,
 }
 
 /// `exported-midi:` 行（说清落点、字节数、**写进 `MThd` 的 PPQ 与格式**、轨道 / 音符数、
@@ -6559,6 +6575,8 @@ fn exported_wav_line(
         .project_end_seconds
         .map_or_else(|| "0".to_owned(), |seconds| format!("{seconds:.3}"));
     let durability = exported_wav_durability_suffix(report.durability_warning.as_deref());
+    let effective_tail = duration.effective_tail_seconds;
+    let effective_tail_source = duration.effective_tail_source;
     // T-FIX-2019828 F-01：响度三项进主行（读数复用报告结构体单一定义；
     // 测不出写明确的 none，⛔ 不造零、不静默省略）。
     let true_peak = report
@@ -6572,7 +6590,7 @@ fn exported_wav_line(
         .map_or_else(|| "none".to_owned(), |value| format!("{value:.2}"));
     format!(
         "exported-wav: path={} bytes={} frames={} sample_rate={} channels={} bits={} digest={} \
-         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={} \
+         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} effectiveTailSeconds={:.3} effectiveTailSource={} overwritten={} from={} \
          true_peak_dbtp={true_peak} integrated_lufs={integrated} lra_lu={lra}{durability}",
         report.path.display(),
         report.bytes,
@@ -6584,6 +6602,8 @@ fn exported_wav_line(
         report.source,
         duration.source.as_str(),
         project_end,
+        effective_tail,
+        effective_tail_source,
         report.overwritten,
         loaded.source.save_origin(),
     )

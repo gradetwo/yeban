@@ -1884,8 +1884,7 @@ fn solo_state_lists(project: &YebanProjectV1) -> (Vec<String>, Vec<String>) {
 /// 远超工程内容终点时的静音尾预警阈值——**唯一定义**，两条请求腿共用。
 ///
 /// 判据（两者同时成立才报）：静音尾 > 5 秒 **且** > 内容时长的 25%。
-/// - 5 秒是系统自身正常尾长 `AUTO_EXPORT_TAIL_SECONDS`（2 秒）的 2.5 倍，
-///   覆盖长混响/延迟尾的正常留白，不误报；
+/// - 5 秒覆盖长混响/延迟尾的正常留白，不误报；
 /// - 25% 比例腿防止长工程（如 60 秒内容 + 6 秒尾）被绝对值误报；
 /// - 反之短工程请求数倍时长（如 15 秒内容请求 60 秒，静音尾 45 秒）必报。
 ///
@@ -3926,6 +3925,10 @@ pub struct RenderArtifact {
     pub effective_duration_seconds: f64,
     /// REQ-03: 渲染时长来源（`request.durationSeconds` / `request.frames` / `project.exportEnd.*` / `auto.lastNote`）。
     pub duration_source: &'static str,
+    /// 实际超出工程内容末端的尾长（秒；无隐式尾，仅 tailSeconds / 显式请求 / exportEnd 造成）。
+    pub effective_tail_seconds: f64,
+    /// 实际尾长来源（`none` / `request.tailSeconds` / `request.*` / `project.exportEnd*`）。
+    pub effective_tail_source: &'static str,
     /// REQ-04: 本次渲染生效的 SFZ 默认 `amp_veltrack`（默认 100.0）。
     pub sfz_default_amp_veltrack: f32,
     /// REQ-04: 工程是否显式配置了 `sfzDefaultAmpVeltrack`。
@@ -4292,6 +4295,14 @@ impl RenderArtifact {
         map.insert(
             "durationSource".to_owned(),
             Value::from(self.duration_source),
+        );
+        map.insert(
+            "effectiveTailSeconds".to_owned(),
+            Value::from(self.effective_tail_seconds),
+        );
+        map.insert(
+            "effectiveTailSource".to_owned(),
+            Value::from(self.effective_tail_source),
         );
         map.insert(
             "sfzDefaults".to_owned(),
@@ -4981,10 +4992,8 @@ fn resolve_export_duration(
             },
         };
     }
-    let tail_frames =
-        (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate)).round() as u64;
     ResolvedExportDuration {
-        frames: natural_last_note_frames.saturating_add(tail_frames),
+        frames: natural_last_note_frames,
         duration_source: "auto.lastNote",
         apply_tail_fade: true,
         warning: None,
@@ -4995,7 +5004,7 @@ fn resolve_export_duration(
 /// without decoding SFZ/audio assets or rendering/discarding PCM.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderBasisPlan {
-    /// Total planned frames (including `export_end_config` / `AUTO_EXPORT_TAIL_SECONDS` / `tail_seconds`).
+    /// Total planned frames (including `export_end_config` / explicit `tail_seconds`; no implicit tail).
     pub frames: u64,
     /// Non-empty source node IDs in deterministic ascending/plan order.
     pub source_nodes: Vec<EntityId>,
@@ -5471,6 +5480,8 @@ struct PreLossyMasterRender {
     plugins_executed: Vec<String>,
     plugins_not_executed: Vec<String>,
     duration_source: &'static str,
+    effective_tail_seconds: f64,
+    effective_tail_source: &'static str,
     export_end_warning: Option<Value>,
     silent_tail_warning: Option<Value>,
     ir_fallback_warnings: Vec<Value>,
@@ -6046,6 +6057,14 @@ fn build_pre_lossy_master_render(
     } else {
         duration_source
     };
+    let (effective_tail_seconds, effective_tail_source) = effective_tail_summary(
+        duration_source,
+        frames,
+        tail_frames,
+        natural_last_note_frames,
+        sample_rate,
+        render_range.is_some(),
+    );
     // T-FIX-2020340: explicit duration far beyond content end pads a silent
     // tail; name it in warnings instead of padding silently. Partial-range
     // renders are delimited by startTick/endTick, so they are excluded.
@@ -6620,6 +6639,8 @@ fn build_pre_lossy_master_render(
         plugins_executed,
         plugins_not_executed,
         duration_source,
+        effective_tail_seconds,
+        effective_tail_source,
         export_end_warning,
         silent_tail_warning,
         ir_fallback_warnings,
@@ -6670,6 +6691,8 @@ fn finish_single_pass_after_lossy(
         plugins_executed,
         plugins_not_executed,
         duration_source,
+        effective_tail_seconds,
+        effective_tail_source,
         export_end_warning,
         silent_tail_warning,
         ir_fallback_warnings,
@@ -7078,6 +7101,8 @@ fn finish_single_pass_after_lossy(
         unsupported_counts: counts,
         effective_duration_seconds: output.frames as f64 / f64::from(sample_rate),
         duration_source,
+        effective_tail_seconds,
+        effective_tail_source,
         sfz_default_amp_veltrack: project.sfz_default_amp_veltrack().unwrap_or(100.0),
         sfz_default_veltrack_configured: project.sfz_default_amp_veltrack().is_some(),
         sfz_default_veltrack_applied_regions,
@@ -9432,6 +9457,46 @@ fn tail_frames_for(tail_seconds_bits: Option<u64>, sample_rate: u32) -> u64 {
     tail_seconds_bits
         .map(f64::from_bits)
         .map_or(0, |secs| (secs * f64::from(sample_rate)).round() as u64)
+}
+
+/// 实际超出工程内容末端的尾长与来源（回执 `effectiveTailSeconds` /
+/// `effectiveTailSource`）：无隐式尾；部分区间渲染由 `renderRange` 表达。
+fn effective_tail_summary(
+    duration_source: &'static str,
+    base_frames: u64,
+    tail_frames: u64,
+    natural_last_note_frames: u64,
+    sample_rate: u32,
+    has_render_range: bool,
+) -> (f64, &'static str) {
+    if has_render_range || sample_rate == 0 {
+        return (0.0, "none");
+    }
+    let extra_frames = base_frames
+        .saturating_add(tail_frames)
+        .saturating_sub(natural_last_note_frames);
+    if extra_frames == 0 {
+        return (0.0, "none");
+    }
+    let base_extra = base_frames.saturating_sub(natural_last_note_frames) > 0;
+    let source = if tail_frames > 0 {
+        if base_extra {
+            if duration_source.starts_with("project.exportEnd") {
+                "project.exportEnd+request.tailSeconds"
+            } else if duration_source.starts_with("request.") {
+                "request.duration+request.tailSeconds"
+            } else {
+                "request.tailSeconds"
+            }
+        } else {
+            "request.tailSeconds"
+        }
+    } else if base_extra {
+        duration_source
+    } else {
+        "none"
+    };
+    (extra_frames as f64 / f64::from(sample_rate), source)
 }
 
 /// 单次渲染的帧数上限闸门（⭐ `#252`：**显式帧数**与**工程末端推导**共用这一处）。
