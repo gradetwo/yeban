@@ -846,6 +846,23 @@ fn render_range_roster() -> Value {
     ])
 }
 
+/// `data.preRoll` —— `preRollSeconds` 的实际处置披露（6 键，条件出现：
+/// 区间渲染或显式给了该参数时）。预滚是内部预热，不落盘、不加输出帧。
+#[must_use]
+fn pre_roll_roster() -> Value {
+    roster(&[
+        (
+            "mode",
+            json!({"type": "string", "const": "internalWarmUpDiscarded"}),
+        ),
+        ("requestedSeconds", json!({"type": ["number", "null"]})),
+        ("effectiveSeconds", json!({"type": "number"})),
+        ("appliedFrames", json!({"type": "integer"})),
+        ("outputFramesAdded", json!({"type": "integer", "const": 0})),
+        ("note", json!({"type": "string"})),
+    ])
+}
+
 /// **空轨点名**（`data.emptySources`，3 键）—— 拼装点唯一
 #[must_use]
 fn empty_sources_roster() -> Value {
@@ -2445,6 +2462,7 @@ fn render_master() -> Value {
             contributions_basis_roster(),
         );
         properties.insert("renderRange".to_owned(), render_range_roster());
+        properties.insert("preRoll".to_owned(), pre_roll_roster());
     }
     with_commit_model(schema)
 }

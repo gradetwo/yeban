@@ -704,16 +704,26 @@ pub fn describe(import: &MidiImport) -> Value {
             inert_ccs.insert(*controller);
         }
     }
-    let warnings: Vec<Value> = if inert_ccs.is_empty() {
-        Vec::new()
-    } else {
+    let mut warnings: Vec<Value> = Vec::new();
+    // T-FIX-2020521 (ISS-MY9ZE91Z-32ED45): dropped meta/aux events must be
+    // disclosed on the receipt itself, not only inside data.losses, so the
+    // content/structuredContent summary cannot report a plain success.
+    let loss_total = import.losses.loss_total();
+    if loss_total > 0 {
+        warnings.push(json!({
+            "code": "midiImportLosses",
+            "lossTotal": loss_total,
+            "message": "some MIDI meta/aux events were not adopted; see data.losses for per-kind counts and reasons",
+        }));
+    }
+    if !inert_ccs.is_empty() {
         let list: Vec<u8> = inert_ccs.into_iter().collect();
-        vec![json!({
+        warnings.push(json!({
             "code": "inertMidiCcLanes",
             "controllers": list,
             "message": "generic MIDI CC automation lanes were preserved for editing and export but are not consumed by DSP rendering",
-        })]
-    };
+        }));
+    }
 
     let mut out = json!({
         "op": "import_midi",

@@ -1431,6 +1431,16 @@ fn scalar_fact(value: &Value) -> Option<Value> {
 fn response_facts(value: &Value) -> Map<String, Value> {
     let mut facts = Map::new();
     if let Some(data) = value.get("data").and_then(Value::as_object) {
+        // T-FIX-2020521: a positive lossTotal is a disclosure fact and must
+        // survive the summary cap (import receipts otherwise fill all
+        // slots with adopted* fields and hide the losses entirely).
+        if let Some(loss_total) = data
+            .get("lossTotal")
+            .and_then(Value::as_u64)
+            .filter(|total| *total > 0)
+        {
+            facts.insert("lossTotal".to_owned(), Value::from(loss_total));
+        }
         if let Some(warnings) = data.get("warnings").and_then(Value::as_array)
             && !warnings.is_empty()
         {
