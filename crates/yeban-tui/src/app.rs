@@ -3895,19 +3895,29 @@ impl App {
         let cursor_tick = u64::try_from(self.cursor_bar)
             .unwrap_or(0)
             .saturating_mul(self.bar_ticks().max(1));
+        let display_track_ids = self.project.display_track_ids();
+        let paste_entries: Vec<_> = entries
+            .into_iter()
+            .map(|(entry, placement)| (entry, placement, track_id))
+            .collect();
         // 跨工程资产校验（裁决 3683 F-01）：与 GUI 共用同一 checked builder，
         // 缺资产整组拒绝、不建片段。
         let (ops, new_ids) = match yeban_app::host::clipboard_paste_ops_for_entries(
-            &entries,
+            &paste_entries,
             &self.project.assets,
+            &display_track_ids,
             track_id,
             cursor_tick,
         ) {
             Ok(built) => built,
-            Err(missing) => {
+            Err(yeban_app::host::ClipboardPasteError::MissingAsset(missing)) => {
                 self.log_line(format!(
                     "粘贴被拒绝：目标工程缺少该音频资产（{missing}），请先在目标工程导入同一音频资产后再粘贴"
                 ));
+                return;
+            }
+            Err(yeban_app::host::ClipboardPasteError::TrackOutOfRange) => {
+                self.log_line("粘贴被拒绝：目标轨道越界".to_owned());
                 return;
             }
         };

@@ -37,6 +37,8 @@
         "internalInstrumentOnNonMidiTrack",
         "instrumentParamAutomationUnsupported",
         "irFallbackSynthesized",
+        "laneDomainClampedExistingPoints",
+        "laneDomainClampedToNominal",
         "lossyHeadroomAttenuated",
         "loudnessTargetMissed",
         "macroAutomationShadowedByBakedLane",
@@ -90,6 +92,9 @@
         "proposalLyricsRetimed",
         "proposalNotInUndoStack",
         "proposalRemoveTargetChanged",
+        "proposalSlotIdentityUnknown",
+        "proposalSlotRetargeted",
+        "proposalSlotTargetGone",
         "quantizeCollisionDropped",
         "redoStepsClamped",
         "renderRangeClampedToContentEnd",
@@ -125,6 +130,7 @@
         "unrecognisedInstrumentParam",
         "unroutedTracks",
         "unusedPaginationParams",
+        "zeroStemsExported",
         "zeroVelocityNote",
         "zeroVelocityRevived"
       ]

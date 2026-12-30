@@ -838,8 +838,6 @@ docs/ledger/schema-ratchet-notes.md crates/yeban-model/tests/schema_ratchet.rs:6
 docs/ledger/session-handoff-notes.md host.rs:3182
 
 # docs/ledger/sfz-core-notes.md
-docs/ledger/sfz-core-notes.md crates/yeban-mcp/src/domain/sfz.rs:5522
-docs/ledger/sfz-core-notes.md domain/sfz.rs:5522
 
 # docs/ledger/sfz-random-start-notes.md
 docs/ledger/sfz-random-start-notes.md sfz_instrument.rs:9597

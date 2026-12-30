@@ -3422,7 +3422,7 @@ pub fn track_delete_ops_for_many(
             .map_err(|reason| reason.to_owned())?;
         for op in &track_ops {
             op.apply(&mut sim)
-                .map_err(|error| format!("批量删除轨道被拒绝：{error}"))?;
+                .map_err(|error| crate::trf!("批量删除轨道被拒绝：{}", error))?;
         }
         ops.extend(track_ops);
     }
