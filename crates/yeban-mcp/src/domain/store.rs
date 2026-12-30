@@ -876,10 +876,8 @@ pub fn digest_of_project_with_cache(
         "min_reader_version".to_owned(),
         serde_json::json!(project.min_reader_version),
     );
-    root.insert(
-        "writer_version".to_owned(),
-        serde_json::json!(project.writer_version),
-    );
+    // Exclude volatile save-stamped `writer_version` and `metadata.modified_at_unix_ms`
+    // so content digests stay identical across open, save, force-save, and reopen.
     root.insert(
         "id".to_owned(),
         serde_json::json!(project.id.to_canonical_string()),
@@ -916,10 +914,12 @@ pub fn digest_of_project_with_cache(
         serde_json::to_value(project.audio_config).map_err(serialization_fault)?,
     );
     root.insert("rng_seed".to_owned(), serde_json::json!(project.rng_seed));
-    root.insert(
-        "metadata".to_owned(),
-        serde_json::to_value(&project.metadata).map_err(serialization_fault)?,
-    );
+    let mut metadata_value =
+        serde_json::to_value(&project.metadata).map_err(serialization_fault)?;
+    if let serde_json::Value::Object(map) = &mut metadata_value {
+        map.remove("modified_at_unix_ms");
+    }
+    root.insert("metadata".to_owned(), metadata_value);
     root.insert(
         "transport".to_owned(),
         serde_json::to_value(project.transport).map_err(serialization_fault)?,
@@ -1905,6 +1905,23 @@ mod writer_version_stamp_tests {
         assert_eq!(
             archive.project.writer_version, DEFAULT_WRITER_VERSION,
             "MCP 保存必须盖本次构建 writer_version"
+        );
+    }
+
+    #[test]
+    fn digest_invariant_across_writer_version_and_modified_at() {
+        let mut project = yeban_model::samples::demo_project();
+        project.writer_version = "yeban-old-build-0.0.0".to_owned();
+        project.metadata.modified_at_unix_ms = 1_000;
+        let before = digest_of_project(&project).expect("digest before");
+
+        let mut stamped = project.clone();
+        stamped.writer_version = DEFAULT_WRITER_VERSION.to_owned();
+        stamped.metadata.modified_at_unix_ms = 9_999_999;
+        let after = digest_of_project(&stamped).expect("digest after");
+        assert_eq!(
+            before, after,
+            "content digest must ignore save-stamped writer_version and modified_at_unix_ms"
         );
     }
 }

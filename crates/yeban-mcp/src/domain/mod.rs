@@ -1749,7 +1749,7 @@ impl Plan {
             }
             Self::Merge { .. } | Self::OtcpDeliver { .. } => 1,
             Self::PhaseAlignAuto { draft, .. } => usize::from(draft.is_some()),
-            Self::EditAutomation { edit } => usize::from(edit.write.is_some()),
+            Self::EditAutomation { edit } => usize::from(!edit.writes.is_empty()),
             Self::ImportAudio { import } => usize::from(!import.ops.is_empty()),
             Self::SvsAudio { import, .. } => import
                 .as_ref()
@@ -1827,7 +1827,7 @@ impl Plan {
         match self {
             Self::Open(..) | Self::Close { .. } | Self::Merge { .. } => true,
             Self::Undo { .. } | Self::Redo { .. } => true,
-            Self::EditAutomation { edit } => edit.write.is_some(),
+            Self::EditAutomation { edit } => !edit.writes.is_empty(),
             Self::ImportAudio { import } => !import.ops.is_empty(),
             Self::SvsAudio { import, .. } => {
                 import.as_ref().is_some_and(|import| !import.ops.is_empty())
@@ -1901,7 +1901,7 @@ impl Plan {
             | Self::ApplyProjectMutation { .. }
             | Self::OtcpDeliver { .. } => true,
             Self::PhaseAlignAuto { draft, .. } => draft.is_some(),
-            Self::EditAutomation { edit } => edit.write.is_some(),
+            Self::EditAutomation { edit } => !edit.writes.is_empty(),
             Self::ImportAudio { import } => !import.ops.is_empty(),
             Self::SvsAudio { import, .. } => {
                 import.as_ref().is_some_and(|import| !import.ops.is_empty())
@@ -2595,7 +2595,10 @@ impl Plan {
                 if let Value::Object(fields) = data {
                     preview.extend(fields);
                 }
-                preview.insert("wouldApply".to_owned(), Value::from(edit.write.is_some()));
+                preview.insert(
+                    "wouldApply".to_owned(),
+                    Value::from(!edit.writes.is_empty()),
+                );
             }
             Self::EngineState { data } => {
                 if let Value::Object(fields) = data.clone() {
@@ -2841,7 +2844,10 @@ impl Plan {
         );
         preview.insert(
             "projectChanges".to_owned(),
-            Value::from(after_digest != before || after.is_some()),
+            Value::from(match (&before, &after_digest) {
+                (Some(b), Some(a)) => a != b,
+                _ => after.is_some(),
+            }),
         );
         preview.insert(
             "commitCountBefore".to_owned(),
@@ -3205,9 +3211,15 @@ fn proposal_conflict_fault(
 
 /// 合并的**差异预览**本体（克隆体上跑 `Op::apply`，⛔ 不碰真实状态）。
 fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanProjectV1>, Fault> {
+    if snapshot.status == ProposalStatus::Merged {
+        return Ok(None);
+    }
     let current = domain.active_project().ok_or_else(no_active_project)?;
     let base_moved = proposal_base_moved(domain, snapshot);
     let (ops, _) = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
+    if ops.is_empty() {
+        return Ok(None);
+    }
     let mut simulated = current.clone();
     Op::Batch {
         ops,
@@ -3824,12 +3836,12 @@ fn plan_create(
         .apply(&mut created.project)
         .map_err(|error| error::from_model("新建工程的预制自动加载", &error))?;
     }
+    // T-FIX-2020126 F1：新建落盘即保存，就地盖本次构建 writer_version
+    // （不整工程 clone；会话工程与盘上同值）。先盖章再算摘要，保持内存与摘要同口径。
+    stamp_writer_version(&mut created.project);
     let digest = store::digest_of_project(&created.project)?;
     let history = serde_json::to_vec(&CommitGraph::new())
         .map_err(|error| Fault::io_msg(format!("空图谱序列化失败: {error}")))?;
-    // T-FIX-2020126 F1：新建落盘即保存，就地盖本次构建 writer_version
-    // （不整工程 clone；会话工程与盘上同值）。
-    stamp_writer_version(&mut created.project);
     let bytes = yeban_model::container::write_project_container(
         &created.project,
         &history,
@@ -5019,7 +5031,14 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         && placement_raw.is_none()
         && !creating;
     let mut resolved_ids = serde_json::Map::new();
-    let track_ref = name_refs::resolve_track(project, &call.arguments)?;
+    let uses_envelope_track_for_sampler = note_ops
+        .iter()
+        .any(|op| matches!(op, notes::NoteOp::SetTrackSampler { track_id: None, .. }));
+    let track_ref = if self_addressed_only && !uses_envelope_track_for_sampler {
+        None
+    } else {
+        name_refs::resolve_track(project, &call.arguments)?
+    };
     if let Some(track_ref) = &track_ref
         && let Some((key, value)) = &track_ref.echo
     {
@@ -7432,6 +7451,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
     if preset.scope == yeban_model::preset::PresetScope::Track
+        && preset.id != "sys:internal:legacy-master-tanh-2x"
         && project
             .tracks
             .get(&track_id)
@@ -10665,7 +10685,6 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
             }
         }
         Plan::Merge { .. }
-        | Plan::EditAutomation { .. }
         | Plan::Undo { .. }
         | Plan::Redo { .. }
         | Plan::ImportAudio { .. }
@@ -10674,6 +10693,13 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::LoadSfz { .. }
         | Plan::AraBind { .. }
         | Plan::AraUnbind { .. } => "direct",
+        Plan::EditAutomation { edit } => {
+            if edit.writes.is_empty() {
+                "none"
+            } else {
+                "direct"
+            }
+        }
         Plan::CleanupUnusedAssets { confirm, items } => {
             if *confirm && items.iter().any(|item| item.indexed) {
                 "direct"
@@ -11216,14 +11242,20 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         "after": undo_display_value(&display_after),
     });
     attach_op_kinds(&mut data, &outcome.op_kinds);
-    if steps != outcome.steps {
-        data["clamped"] = serde_json::Value::from(true);
-    }
-    let warnings = proposal_not_in_undo_stack_warnings(
+    let mut warnings = proposal_not_in_undo_stack_warnings(
         domain,
         &[display_before.head, display_after.head],
         "撤销",
     );
+    if steps != outcome.steps {
+        data["clamped"] = serde_json::Value::from(true);
+        warnings.push(serde_json::json!({
+            "code": "undoStepsClamped",
+            "message": format!("请求撤销 {steps} 步，但可用历史只有 {} 步，已按 {} 步执行", outcome.steps, outcome.steps),
+            "requestedSteps": steps,
+            "appliedSteps": outcome.steps,
+        }));
+    }
     if !warnings.is_empty() {
         data["warnings"] = Value::Array(warnings);
     }
@@ -11261,14 +11293,20 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         "after": undo_display_value(&display_after),
     });
     attach_op_kinds(&mut data, &outcome.op_kinds);
-    if steps != outcome.steps {
-        data["clamped"] = serde_json::Value::from(true);
-    }
-    let warnings = proposal_not_in_undo_stack_warnings(
+    let mut warnings = proposal_not_in_undo_stack_warnings(
         domain,
         &[display_before.head, display_after.head],
         "重做",
     );
+    if steps != outcome.steps {
+        data["clamped"] = serde_json::Value::from(true);
+        warnings.push(serde_json::json!({
+            "code": "redoStepsClamped",
+            "message": format!("请求重做 {steps} 步，但可重做历史只有 {} 步，已按 {} 步执行", outcome.steps, outcome.steps),
+            "requestedSteps": steps,
+            "appliedSteps": outcome.steps,
+        }));
+    }
     if !warnings.is_empty() {
         data["warnings"] = Value::Array(warnings);
     }
@@ -15109,6 +15147,28 @@ fn apply_placement_move_fast(
     Ok(ToolResponse::success(data))
 }
 
+const MAX_RESOLVED_PROPOSALS: usize = 256;
+
+/// Bound resolved proposal history in memory (keeping `keep_id` and the newest
+/// `MAX_RESOLVED_PROPOSALS` entries so long `autoMerge` sessions never leak `Vec<Op>`).
+fn prune_resolved_proposals(domain: &mut Domain, keep_id: EntityId) {
+    let mut resolved: Vec<(u64, EntityId)> = domain
+        .proposals
+        .iter()
+        .filter(|(id, p)| **id != keep_id && p.status != ProposalStatus::Open)
+        .map(|(id, p)| (p.resolved_at.unwrap_or(0), *id))
+        .collect();
+    let keep_others = MAX_RESOLVED_PROPOSALS.saturating_sub(1);
+    if resolved.len() <= keep_others {
+        return;
+    }
+    resolved.sort_unstable();
+    let drop_count = resolved.len() - keep_others;
+    for (_, id) in resolved.into_iter().take(drop_count) {
+        domain.proposals.remove(&id);
+    }
+}
+
 fn apply_merge(
     domain: &mut Domain,
     proposal_id: EntityId,
@@ -15251,6 +15311,7 @@ fn apply_merge(
         record.resolved_at = Some(now_ms);
         record.resolution = Some(commit_message.to_owned());
     }
+    prune_resolved_proposals(domain, proposal_id);
     // Release the resolved proposal branch head so it never pins the entire DAG
     // and defeats CommitGraph::prune_to_limit() past 1024 commits.
     domain.restore_active_branch();
@@ -15325,6 +15386,7 @@ fn apply_reject(
         record.resolved_at = Some(now_ms);
         record.resolution = Some(reason.to_owned());
     }
+    prune_resolved_proposals(domain, proposal_id);
     domain.restore_active_branch();
     domain.graph.make_mut().remove_branch(&snapshot.branch);
     let detail = domain

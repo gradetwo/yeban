@@ -1544,6 +1544,9 @@ fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject
     data.insert("tool".to_owned(), Value::from(call.tool.name));
     data.insert("specId".to_owned(), Value::from(call.tool.spec_id));
     let effective_read_only = preview.get("readOnly").and_then(Value::as_bool) == Some(true);
+    let preview_is_noop = preview.get("wouldApply").and_then(Value::as_bool) == Some(false)
+        || preview.get("wouldSkip").and_then(Value::as_bool) == Some(true)
+        || preview.get("alreadyMerged").and_then(Value::as_bool) == Some(true);
     data.insert(
         "sideEffect".to_owned(),
         Value::from(if effective_read_only {
@@ -1554,7 +1557,9 @@ fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject
     );
     data.insert(
         "wouldChangeState".to_owned(),
-        Value::from(!effective_read_only && call.tool.side_effect.is_side_effecting()),
+        Value::from(
+            !effective_read_only && !preview_is_noop && call.tool.side_effect.is_side_effecting(),
+        ),
     );
     data.insert(
         "requiredScope".to_owned(),

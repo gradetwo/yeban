@@ -656,7 +656,8 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         };
         (overview, provider.name(), cache_hit)
     };
-    let overview = full_precision(overview, project.bpm);
+    let mut overview = full_precision(overview, project.bpm);
+    populate_project_state_summary(&mut overview, project);
     if format == OverviewFormat::Html {
         let mut html = if effective_score_only {
             overview_html_report_score_only_with_title(&overview, &project.title)
@@ -1160,6 +1161,7 @@ impl SongOverviewProvider for StubSongOverviewProvider {
                 duration_sec: 16.0,
                 base_bpm: 120.0,
                 key_signature: "D minor".to_owned(),
+                time_signature: Some("4/4".to_owned()),
                 profile: request.profile.as_str().to_owned(),
             },
             band_definitions_hz: BAND_DEFINITIONS_HZ,
@@ -1180,7 +1182,56 @@ impl SongOverviewProvider for StubSongOverviewProvider {
                 bar_overlaps: Vec::new(),
                 entries: Vec::new(),
             },
+            project_state: None,
             bar_series,
         })
     }
+}
+
+fn populate_project_state_summary(overview: &mut SongOverview, project: &YebanProjectV1) {
+    overview.song_meta.time_signature = Some(format!(
+        "{}/{}",
+        project.time_signature.numerator, project.time_signature.denominator
+    ));
+    let mut placement_fade_count = 0usize;
+    let mut placement_duration_override_count = 0usize;
+    let mut bypassed_device_count = 0usize;
+    let mut clip_gain_non_unity_count = 0usize;
+    let mut automation_lane_count = 0usize;
+    let mut automation_point_count = 0usize;
+    for entry in project.clip_pool.values() {
+        if let yeban_model::ClipContent::Audio { gain_db, .. } = &entry.content
+            && gain_db.abs() > 1e-4
+        {
+            clip_gain_non_unity_count += 1;
+        }
+    }
+    for track in project.tracks.values() {
+        for placement in track.clips.values() {
+            if placement.fade_in_ticks.is_some() || placement.fade_out_ticks.is_some() {
+                placement_fade_count += 1;
+            }
+            if placement.duration_ticks > 0 {
+                placement_duration_override_count += 1;
+            }
+        }
+        bypassed_device_count += track.devices.iter().filter(|d| d.bypassed).count();
+        automation_lane_count += track.automation_lanes.len();
+        automation_point_count += track
+            .automation_lanes
+            .values()
+            .map(|lane| lane.points.len())
+            .sum::<usize>();
+    }
+    overview.project_state = Some(crate::output_schema::ProjectStateSummary {
+        scene_count: project.scenes.len(),
+        cycle_start_tick: project.transport.cycle_start_tick,
+        cycle_end_tick: project.transport.cycle_end_tick,
+        placement_fade_count,
+        placement_duration_override_count,
+        bypassed_device_count,
+        clip_gain_non_unity_count,
+        automation_lane_count,
+        automation_point_count,
+    });
 }

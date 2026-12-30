@@ -1816,7 +1816,7 @@ fn rebase_op(
 
 /// rebase 后旧值 == 新值的 op（目标已被主线达成）：施加与否无区别，
 /// 丢弃以免污染合并提交的撤销游标推导。
-fn is_noop(op: &Op) -> bool {
+pub(crate) fn is_noop(op: &Op) -> bool {
     match op {
         Op::SetTempo { old_bpm, new_bpm } => old_bpm == new_bpm,
         Op::SetTempoPoint {

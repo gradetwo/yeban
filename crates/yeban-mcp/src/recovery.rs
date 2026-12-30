@@ -644,7 +644,13 @@ fn infer_path(code: &str, data: &Map<String, Value>, call: &ToolCall) -> Option<
             "sectionNotFound" => Some("sectionId".to_owned()),
             _ => None,
         },
-        "STYLE_NOT_FOUND" => Some("stylePreset".to_owned()),
+        "STYLE_NOT_FOUND" => {
+            if data.contains_key("style") {
+                Some("style".to_owned())
+            } else {
+                Some("stylePreset".to_owned())
+            }
+        }
         "NO_ACTIVE_PROJECT" => Some("project".to_owned()),
         _ if data.contains_key("supportedFormats") => Some("format".to_owned()),
         _ if data.contains_key("supportedKinds") => Some(unknown_ops_kind(call, data).map_or_else(
@@ -743,6 +749,7 @@ fn accepted_source_values(
         "accepted",
         "allowed",
         "availablePresets",
+        "availableStyles",
         "allowedLicenses",
         "availableSelectors",
         "supportedValues",
@@ -1783,13 +1790,41 @@ fn next_step_for_domain_inner(
             "action": "先打开目标工程；还没有工程时用同一工具的 `create: true` 新建一个，再调用"
         }),
         "STYLE_NOT_FOUND" => {
-            if accepted.is_empty() {
-                json!({"tool": "yeban_query_project", "arguments": {}, "action": "先查工程可用样式"})
-            } else {
-                next_step_with_arguments(
+            let suggested = data
+                .get("suggested")
+                .and_then(Value::as_array)
+                .and_then(|arr| arr.first())
+                .cloned();
+            if let Some(pick) = suggested {
+                let mut step = next_step_with_arguments(
                     call.tool.name,
-                    corrected_with_value(call, path, accepted[0].clone()),
-                )
+                    corrected_with_value(call, path, pick),
+                );
+                if let Value::Object(map) = &mut step {
+                    map.insert(
+                        "action".to_owned(),
+                        Value::from("改用建议的相近样式/预制重试"),
+                    );
+                }
+                step
+            } else if let Some(first) = accepted.first().cloned() {
+                let mut step = next_step_with_arguments(
+                    call.tool.name,
+                    corrected_with_value(call, path, first),
+                );
+                if let Value::Object(map) = &mut step {
+                    map.insert(
+                        "action".to_owned(),
+                        Value::from(
+                            "未找到匹配样式；此处仅填入 availablePresets/availableStyles 中的一个有效示例值，请按需要替换",
+                        ),
+                    );
+                }
+                step
+            } else {
+                json!({
+                    "action": "传入 error.data.availablePresets 或 availableStyles 中的有效样式名重试（无可用样式时请检查内置预制目录）"
+                })
             }
         }
         "INVALID_PARAMETER_RANGE" if !accepted.is_empty() && path.is_some() => with_hint_action(

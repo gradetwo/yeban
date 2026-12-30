@@ -622,7 +622,21 @@ fn every_catalog_kind_reaches_the_domain_implementation_over_stdio() {
         .expect("夹具里必须有一条带音符的 MIDI 片段");
     let edge = project["routing_graph"]["edges"]
         .as_array()
-        .and_then(|list| list.first())
+        .and_then(|list| {
+            list.iter()
+                .find(|value| {
+                    matches!(
+                        value["kind"].as_str(),
+                        Some("SendToAux" | "Sidechain" | "AuxSend")
+                    )
+                })
+                .or_else(|| {
+                    list.iter().find(|value| {
+                        !matches!(value["kind"].as_str(), Some("TrackToBus" | "BusToMaster"))
+                    })
+                })
+                .or_else(|| list.first())
+        })
         .and_then(|value| value["id"].as_str())
         .expect("夹具必须有路由边")
         .to_owned();

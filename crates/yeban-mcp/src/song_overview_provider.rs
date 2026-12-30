@@ -607,6 +607,7 @@ pub fn map_song_overview_with_timing(
             duration_sec: f64::from(overview.song_meta.duration_sec),
             base_bpm: f64::from(overview.song_meta.base_bpm),
             key_signature: overview.song_meta.key_signature.clone(),
+            time_signature: None,
             profile: overview.song_meta.profile.clone(),
         },
         band_definitions_hz: BAND_DEFINITIONS_HZ,
@@ -691,6 +692,7 @@ pub fn map_song_overview_with_timing(
                 })
                 .collect(),
         },
+        project_state: None,
         bar_series,
     }
 }

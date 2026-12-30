@@ -2474,8 +2474,36 @@ pub struct SongOverview {
     pub repetition: RepetitionSummary,
     /// 分轨频率打架摘要（schema 1.2：逐拍逐频段最响两轨的打架清单，按小节聚合）。
     pub frequency_clash: FrequencyClashSummary,
+    /// 工程状态补充摘要（拍号、场景、循环区间、淡入淡出/时长覆盖、旁通设备、非 0dB 片段增益、自动化计数）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_state: Option<ProjectStateSummary>,
     /// 小节级列式数组（`resolution: "bar"` 时一小节一行；`"beat"` 时一拍一行，
     pub bar_series: Vec<BarRow>,
+}
+
+/// 工程状态补充摘要（解决 `get_song_overview` / `compare_song_snapshots` 盲区）。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ProjectStateSummary {
+    /// 场景数。
+    pub scene_count: usize,
+    /// 走带循环区间起点（tick，未设则为 `None`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle_start_tick: Option<u64>,
+    /// 走带循环区间终点（tick，未设则为 `None`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle_end_tick: Option<u64>,
+    /// 配置了淡入或淡出的片段摆放数。
+    pub placement_fade_count: usize,
+    /// 显式覆盖时长的片段摆放数。
+    pub placement_duration_override_count: usize,
+    /// 处于旁通状态的设备数。
+    pub bypassed_device_count: usize,
+    /// 片段增益非 0 dB 的片段摆放数。
+    pub clip_gain_non_unity_count: usize,
+    /// 自动化泳道总数。
+    pub automation_lane_count: usize,
+    /// 自动化控制点总数。
+    pub automation_point_count: usize,
 }
 
 /// `repetition`（设计稿 §8.2 追加，schema 1.1）：段内自相似度摘要。
@@ -2578,6 +2606,9 @@ pub struct SongMeta {
     pub base_bpm: f64,
     /// 调号（如 `"D minor"`）。
     pub key_signature: String,
+    /// 拍号（如 `"4/4"`；旧快照缺省为 `None`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_signature: Option<String>,
     /// 曲风档（Phase 2：`default` / `orchestral` / `electronic`，设计稿 §3.6；
     pub profile: String,
 }
@@ -2676,6 +2707,9 @@ pub struct SongOverviewDiff {
     pub repetition_changes: RepetitionChanges,
     /// 结构摘要的变化（高潮小节移动 + 高潮张力 / 动态范围差值）。
     pub structural_changes: StructuralChanges,
+    /// 工程状态补充摘要变化（两版均含 `project_state` 且不同时出现）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_state_change: Option<Change<Option<ProjectStateSummary>>>,
 }
 
 /// `from` → `to` 的一对值（元数据与高潮小节的变化项共用）。
@@ -2702,6 +2736,9 @@ pub struct MetaChanges {
     /// 调号变了。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_signature: Option<Change<String>>,
+    /// 拍号变了。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_signature: Option<Change<Option<String>>>,
     /// 曲风档变了。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<Change<String>>,

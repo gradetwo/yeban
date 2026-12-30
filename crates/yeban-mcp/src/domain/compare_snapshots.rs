@@ -241,6 +241,10 @@ pub fn diff_overviews(a: &SongOverview, b: &SongOverview) -> SongOverviewDiff {
             a.song_meta.key_signature.clone(),
             b.song_meta.key_signature.clone(),
         ),
+        time_signature: change_if_diff(
+            a.song_meta.time_signature.clone(),
+            b.song_meta.time_signature.clone(),
+        ),
         profile: change_if_diff(a.song_meta.profile.clone(), b.song_meta.profile.clone()),
     };
     let map_a: BTreeMap<u64, &BarRow> = a.bar_series.iter().map(|row| (row.bar, row)).collect();
@@ -342,6 +346,14 @@ pub fn diff_overviews(a: &SongOverview, b: &SongOverview) -> SongOverviewDiff {
                 - a.structural_summary.climax_tension,
             dynamic_range_lu_delta: b.structural_summary.dynamic_range_lu
                 - a.structural_summary.dynamic_range_lu,
+        },
+        project_state_change: if a.project_state != b.project_state {
+            Some(Change {
+                from: a.project_state.clone(),
+                to: b.project_state.clone(),
+            })
+        } else {
+            None
         },
     }
 }
