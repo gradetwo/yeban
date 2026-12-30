@@ -2947,8 +2947,22 @@ pub(super) fn velocity_bar_at(ui: &MainWindow, view: &ViewState, x: f32, y: f32)
     (view.notes[index].velocity > 0).then_some(index)
 }
 
+thread_local! {
+    /// Origin painted Y when a Velocity tool drag starts on a note bar in the grid
+    /// rather than inside the bottom velocity lane (`None` = lane drag).
+    static VELOCITY_DRAG_GRID_ORIGIN_Y: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Computes the adjusted MIDI velocity from a vertical note-grid drag.
+/// Dragging upward (`current_y < origin_y`) increases velocity; clamped to `1..=127`.
+pub(super) fn velocity_from_grid_drag(start_vel: u8, origin_y: f32, current_y: f32) -> u8 {
+    let delta = (origin_y - current_y).round() as i32;
+    (i32::from(start_vel) + delta).clamp(1, i32::from(yeban_model::music::MIDI_VELOCITY_MAX)) as u8
+}
+
 /// 力度手势的**草稿清零**（松手提交之后 / `Escape` / 指针离开窗口三条路径共用）。
 pub(super) fn clear_velocity_drag(ui: &MainWindow) {
+    VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(None));
     ui.set_velocity_drag_active(false);
     ui.set_note_drag_ulid("".into());
     ui.set_note_drag_preview_velocity(0.0);
@@ -2974,11 +2988,48 @@ pub(super) fn begin_velocity_drag(
         return false;
     }
     let view = cached_roll_view(ui, port, fallback_view, roll_cache);
-    let index = some_or_return!(velocity_bar_at(ui, &view, x, y), false);
-    let note = &view.notes[index];
-    ui.set_note_drag_ulid(note.id.as_str().into());
-    ui.set_note_drag_preview_velocity(note.velocity_normalized);
-    ui.set_velocity_drag_origin(i32::from(note.velocity));
+    if let Some(index) = velocity_bar_at(ui, &view, x, y) {
+        let note = &view.notes[index];
+        VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(None));
+        ui.set_note_drag_ulid(note.id.as_str().into());
+        ui.set_note_drag_preview_velocity(note.velocity_normalized);
+        ui.set_velocity_drag_origin(i32::from(note.velocity));
+        ui.set_velocity_drag_active(true);
+        return true;
+    }
+    // Also allow dragging directly on a note in the piano roll grid when Tool 4
+    // (Velocity) is active (ISS-MY4EGIOY-5C7746).
+    let (hx, hy) = roll_painted_to_host(ui, x, y);
+    let Some((_, note_id)) = drawn_note_hit_at(ui, hx, hy) else {
+        return false;
+    };
+    let vel = view
+        .notes
+        .iter()
+        .find(|n| n.id.as_str() == note_id)
+        .map(|n| n.velocity)
+        .or_else(|| {
+            port.and_then(|p| {
+                p.with_project(|proj| {
+                    note_id
+                        .parse()
+                        .ok()
+                        .and_then(|id| note_identity_for(proj, id))
+                        .map(|(_, _, v)| v)
+                })
+                .flatten()
+            })
+        })
+        .unwrap_or(0);
+    if vel == 0 {
+        return false;
+    }
+    VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(Some(y)));
+    ui.set_note_drag_ulid(note_id.into());
+    ui.set_note_drag_preview_velocity(
+        f32::from(vel) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
+    );
+    ui.set_velocity_drag_origin(i32::from(vel));
     ui.set_velocity_drag_active(true);
     true
 }
@@ -2988,10 +3039,19 @@ pub(super) fn preview_velocity_drag(ui: &MainWindow, y: f32) {
     if !ui.get_velocity_drag_active() {
         return;
     }
-    let lane_y = some_or_return!(velocity_lane_y(ui, y));
-    let velocity = some_or_return!(
-        crate::bridge::VelocityLaneGeometry::roll_velocity_lane().velocity_at_lane_y(lane_y)
-    );
+    let velocity = match VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.get()) {
+        Some(origin_y) => {
+            let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
+            velocity_from_grid_drag(start_vel, origin_y, y)
+        }
+        None => {
+            let lane_y = some_or_return!(velocity_lane_y(ui, y));
+            some_or_return!(
+                crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
+                    .velocity_at_lane_y(lane_y)
+            )
+        }
+    };
     ui.set_note_drag_preview_velocity(
         f32::from(velocity) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
     );
@@ -3005,11 +3065,18 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
     let note = ui.get_note_drag_ulid().to_string();
     let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
     let selected = selected_note_ulids(ui);
+    let grid_origin_y = VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.get());
     clear_velocity_drag(ui);
-    let lane_y = some_or_return!(velocity_lane_y(ui, y));
-    let new_vel = some_or_return!(
-        crate::bridge::VelocityLaneGeometry::roll_velocity_lane().velocity_at_lane_y(lane_y)
-    );
+    let new_vel = match grid_origin_y {
+        Some(origin_y) => velocity_from_grid_drag(start_vel, origin_y, y),
+        None => {
+            let lane_y = some_or_return!(velocity_lane_y(ui, y));
+            some_or_return!(
+                crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
+                    .velocity_at_lane_y(lane_y)
+            )
+        }
+    };
     let port = some_or_return!(port);
     if note.is_empty() {
         return;
@@ -5882,7 +5949,15 @@ pub(super) fn automation_refusal_text(
         let labels: Vec<String> = refused
             .iter()
             .filter(|refusal| refusal.kind == kind)
-            .map(|refusal| crate::automation::target_label_in(track, &refusal.target, lang))
+            .map(|refusal| {
+                // Use the source track referenced by the refusal target so DeviceParam
+                // labels match the refused source slot instead of the destination track.
+                let label_track = project
+                    .tracks
+                    .get(&refusal.target.track_id())
+                    .unwrap_or(track);
+                crate::automation::target_label_in(label_track, &refusal.target, lang)
+            })
             .collect();
         if labels.is_empty() {
             continue;
@@ -11746,6 +11821,146 @@ mod t_fix_2020268_split_name_tests {
         assert!(
             total_len <= names.len() * ("Pulse16 (Part 201)".chars().count()),
             "total name length must be linear, got {total_len}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod wave_n_roll_tests {
+    use super::*;
+    use yeban_model::automation_clipboard::{AutomationPasteRefusal, AutomationPasteRefusalKind};
+    use yeban_model::{
+        AutomationTarget, ClipContent, ClipPlacement, ClipPoolEntry, DeviceDefinition, DeviceKind,
+        EntityId, MidiNote, ParameterValue, TrackKind, TrackV3, YebanProjectV1,
+    };
+
+    #[test]
+    fn velocity_from_grid_drag_moves_up_down_and_clamps() {
+        assert_eq!(velocity_from_grid_drag(80, 100.0, 80.0), 100);
+        assert_eq!(velocity_from_grid_drag(80, 100.0, 125.0), 55);
+        assert_eq!(velocity_from_grid_drag(120, 100.0, 10.0), 127);
+        assert_eq!(velocity_from_grid_drag(10, 100.0, 200.0), 1);
+    }
+
+    #[test]
+    fn velocity_drag_ops_apply_delta_to_all_selected_notes() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let mut n1 = MidiNote::new(EntityId::new(), 0, 60, 480);
+        n1.velocity = 64;
+        let id1 = n1.id;
+        let mut n2 = MidiNote::new(EntityId::new(), 480, 64, 480);
+        n2.velocity = 90;
+        let id2 = n2.id;
+        let mut notes = std::collections::BTreeMap::new();
+        notes.insert(id1, n1);
+        notes.insert(id2, n2);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "Test".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Synth".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        let p = ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 960,
+            ..ClipPlacement::default()
+        };
+        track.clips.insert(p.id, p);
+        project.tracks.insert(track_id, track);
+
+        let selected = vec![id1.to_canonical_string(), id2.to_canonical_string()];
+        let ops = velocity_drag_ops_for(&project, &selected[0], &selected, 15);
+        assert_eq!(ops.len(), 2);
+        assert!(ops.iter().any(|op| matches!(
+            op,
+            yeban_model::ops::Op::ModifyNoteVelocity { note_id, new_vel: 79, .. }
+                if *note_id == id1
+        )));
+        assert!(ops.iter().any(|op| matches!(
+            op,
+            yeban_model::ops::Op::ModifyNoteVelocity { note_id, new_vel: 105, .. }
+                if *note_id == id2
+        )));
+    }
+
+    #[test]
+    fn automation_refusal_text_uses_source_track_device_param_label() {
+        let mut project = YebanProjectV1::default();
+        let src_id = EntityId::new();
+        let dst_id = EntityId::new();
+        let src_track = TrackV3 {
+            id: src_id,
+            name: "Source".to_owned(),
+            kind: TrackKind::Audio,
+            devices: vec![DeviceDefinition {
+                id: EntityId::new(),
+                name: "Filter".to_owned(),
+                kind: DeviceKind::InternalEffect,
+                bypassed: false,
+                params: vec![ParameterValue {
+                    name: "cutoff_hz".to_owned(),
+                    value: 1200.0,
+                    unit: None,
+                    param_id: None,
+                }],
+                latency_samples: 0,
+                plugin: None,
+                ir_asset: None,
+            }],
+            ..TrackV3::default()
+        };
+        let dst_track = TrackV3 {
+            id: dst_id,
+            name: "Dest".to_owned(),
+            kind: TrackKind::Audio,
+            devices: vec![DeviceDefinition {
+                id: EntityId::new(),
+                name: "Gain".to_owned(),
+                kind: DeviceKind::InternalEffect,
+                bypassed: false,
+                params: vec![ParameterValue {
+                    name: "input_gain_db".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                    param_id: None,
+                }],
+                latency_samples: 0,
+                plugin: None,
+                ir_asset: None,
+            }],
+            ..TrackV3::default()
+        };
+        project.tracks.insert(src_id, src_track);
+        project.tracks.insert(dst_id, dst_track);
+
+        let refused = vec![AutomationPasteRefusal {
+            target: AutomationTarget::DeviceParam {
+                track_id: src_id,
+                slot_index: 0,
+                param_index: 0,
+            },
+            kind: AutomationPasteRefusalKind::CrossTrackUnsupported,
+        }];
+        let text = automation_refusal_text(&project, &dst_id, &refused);
+        assert!(
+            text.contains("cutoff_hz"),
+            "refusal text must display source param label: {text}"
+        );
+        assert!(
+            !text.contains("input_gain_db"),
+            "refusal text must not display destination param label: {text}"
         );
     }
 }

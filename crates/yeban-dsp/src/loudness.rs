@@ -1022,6 +1022,47 @@ impl GatedLoudness {
         })
     }
 
+    /// Mono equivalent of [`Self::integrated_interleaved_stereo_readings_at`].
+    #[must_use]
+    pub fn integrated_mono_readings_at(
+        sample_rate: f32,
+        samples: &[f32],
+    ) -> Option<IntegratedLoudnessReadings> {
+        coefficients_for(sample_rate)?;
+        let hop = hop_samples(sample_rate);
+        if hop == 0 {
+            return None;
+        }
+        let estimated_blocks = samples
+            .len()
+            .saturating_div(hop)
+            .saturating_sub(GATING_HOPS_PER_BLOCK - 1);
+        let abs_gate_energy = libm::pow(10.0, (ABSOLUTE_GATE_LUFS - LUFS_OFFSET_DB) / 10.0);
+        let mut gated_blocks = Vec::with_capacity(estimated_blocks);
+        let mut all_blocks = Vec::with_capacity(estimated_blocks);
+        let mut gated_sum = 0.0f64;
+        let mut gated_count = 0usize;
+        let mut max_energy = 0.0f64;
+        visit_gating_blocks(sample_rate, samples, None, |z| {
+            if z > max_energy {
+                max_energy = z;
+            }
+            all_blocks.push(z);
+            if z > abs_gate_energy {
+                gated_sum += z;
+                gated_count += 1;
+                gated_blocks.push(z);
+            }
+        });
+        let integrated_lufs = finalize_integrated_blocks(&gated_blocks, gated_sum, gated_count);
+        let scale_invariant_integrated_lufs =
+            finalize_scale_invariant_blocks(&all_blocks, max_energy);
+        Some(IntegratedLoudnessReadings {
+            integrated_lufs,
+            scale_invariant_integrated_lufs,
+        })
+    }
+
     /// 门限积分的公共实现：`right == None` ⇒ 单声道（单通道能量）。
     #[must_use]
     fn integrated_at(sample_rate: f32, left: &[f32], right: Option<&[f32]>) -> Option<f32> {
@@ -1405,5 +1446,22 @@ mod scan_tests {
             GatedLoudness::scan_stereo_with_integrated(sr, &silent, &silent).expect("48 kHz");
         assert_eq!(silent_scan.integrated_lufs, f32::NEG_INFINITY);
         assert_eq!(silent_scan.short_terms.len(), 4);
+    }
+
+    #[test]
+    fn integrated_mono_readings_matches_integrated_mono_at() {
+        let sr = 48_000.0_f32;
+        let samples: Vec<f32> = (0..48_000)
+            .map(|i| 0.25 * libm::sinf(2.0 * core::f32::consts::PI * 1000.0 * i as f32 / sr))
+            .collect();
+        let readings = GatedLoudness::integrated_mono_readings_at(sr, &samples).expect("48 kHz");
+        let expected = GatedLoudness::integrated_mono_at(sr, &samples).expect("48 kHz");
+        assert_eq!(readings.integrated_lufs.to_bits(), expected.to_bits());
+        assert!(readings.scale_invariant_integrated_lufs.is_finite());
+
+        let silent = vec![0.0_f32; 48_000];
+        let silent_readings =
+            GatedLoudness::integrated_mono_readings_at(sr, &silent).expect("48 kHz");
+        assert_eq!(silent_readings.integrated_lufs, f32::NEG_INFINITY);
     }
 }

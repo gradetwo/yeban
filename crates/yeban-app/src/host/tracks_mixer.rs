@@ -3381,7 +3381,7 @@ pub fn autosave_draft_tick(
         Some(None) => return DraftTick::SkippedNoTarget,
         None => return DraftTick::SkippedInFlight,
     };
-    let graph = port.graph_arc();
+    let (display, graph) = port.display_and_graph();
     let assets = port.assets_for_save_shared();
     let job = crate::autosave_worker::DraftJob {
         path: draft_path.clone(),
@@ -3389,6 +3389,7 @@ pub fn autosave_draft_tick(
         payload: crate::autosave_worker::DraftPayload::Deferred {
             project,
             graph,
+            undone: Some(display.undone),
             assets,
         },
         pending_recovery,

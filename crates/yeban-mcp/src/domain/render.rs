@@ -745,25 +745,27 @@ impl LoudnessTarget {
         samples: &[f32],
         target: Option<f32>,
     ) -> Self {
-        let (measured_lufs, scale_invariant_integrated_lufs, measurement_note) =
-            if channels != MASTER_CHANNELS {
-                (None, None, Some(NOTE_UNVERIFIED_SAMPLE_RATE))
-            } else {
-                match GatedLoudness::integrated_interleaved_stereo_readings_at(
+        let (measured_lufs, scale_invariant_integrated_lufs, measurement_note) = {
+            let readings_opt = match channels {
+                1 => GatedLoudness::integrated_mono_readings_at(sample_rate as f32, samples),
+                MASTER_CHANNELS => GatedLoudness::integrated_interleaved_stereo_readings_at(
                     sample_rate as f32,
                     samples,
-                ) {
-                    Some(readings) if readings.integrated_lufs.is_finite() => {
-                        let scale = readings
-                            .scale_invariant_integrated_lufs
-                            .is_finite()
-                            .then_some(readings.scale_invariant_integrated_lufs);
-                        (Some(readings.integrated_lufs), scale, None)
-                    }
-                    Some(_) => (None, None, Some(NOTE_SILENT_MASTER)),
-                    None => (None, None, Some(NOTE_UNVERIFIED_SAMPLE_RATE)),
-                }
+                ),
+                _ => None,
             };
+            match readings_opt {
+                Some(readings) if readings.integrated_lufs.is_finite() => {
+                    let scale = readings
+                        .scale_invariant_integrated_lufs
+                        .is_finite()
+                        .then_some(readings.scale_invariant_integrated_lufs);
+                    (Some(readings.integrated_lufs), scale, None)
+                }
+                Some(_) => (None, None, Some(NOTE_SILENT_MASTER)),
+                None => (None, None, Some(NOTE_UNVERIFIED_SAMPLE_RATE)),
+            }
+        };
         let (delta_lu, verdict) = match (target, measured_lufs) {
             (None, _) => (None, VERDICT_NO_TARGET),
             (Some(_), None) => (None, VERDICT_UNMEASURABLE),
@@ -6848,6 +6850,19 @@ fn finish_single_pass_after_lossy(
         Some(target) => {
             let mut receipt = LoudnessTarget::from_apply(target, loudness_outcome);
             receipt.mastering_clipper = request.mastering_clipper();
+            if lossy_attenuation_db.is_some() || out_channels != MASTER_CHANNELS {
+                let post = LoudnessTarget::measure(
+                    sample_rate,
+                    out_channels,
+                    &output.samples,
+                    Some(target),
+                );
+                receipt.measured_lufs = post.measured_lufs;
+                receipt.scale_invariant_integrated_lufs = post.scale_invariant_integrated_lufs;
+                receipt.delta_lu = post.delta_lu;
+                receipt.verdict = post.verdict;
+                receipt.measurement_note = post.measurement_note;
+            }
             receipt
         }
         None => LoudnessTarget::measure(sample_rate, out_channels, &output.samples, None),
@@ -10191,5 +10206,32 @@ mod pitch_bandlimit_render_tests {
             .find(|w| w["code"] == "deviceChainDspSkipped")
             .expect("must emit deviceChainDspSkipped warning");
         assert!(warning["skippedTrackCount"].as_u64().unwrap_or(0) >= 1);
+    }
+
+    #[test]
+    fn mono_loudness_measure_reports_finite_lufs_and_verdict() {
+        use super::{
+            LoudnessTarget, TARGET_TOLERANCE_LU, VERDICT_FAIL, VERDICT_PASS, VERDICT_UNMEASURABLE,
+        };
+        let sr = 48_000usize;
+        let mono: Vec<f32> = (0..sr)
+            .map(|i| 0.25 * libm::sinf(2.0 * core::f32::consts::PI * 1000.0 * i as f32 / sr as f32))
+            .collect();
+        let measured = LoudnessTarget::measure(sr as u32, 1, &mono, Some(-16.0));
+        assert_ne!(measured.verdict, VERDICT_UNMEASURABLE);
+        let lufs = measured.measured_lufs.expect("mono LUFS must be measured");
+        assert!(lufs.is_finite());
+        let expected_verdict = if (lufs - (-16.0)).abs() <= TARGET_TOLERANCE_LU {
+            VERDICT_PASS
+        } else {
+            VERDICT_FAIL
+        };
+        assert_eq!(measured.verdict, expected_verdict);
+
+        // Post-attenuation re-measurement must flip verdict when signal drops below tolerance.
+        let attenuated: Vec<f32> = mono.iter().map(|s| s * 0.5).collect();
+        let post = LoudnessTarget::measure(sr as u32, 1, &attenuated, Some(lufs));
+        assert_eq!(post.verdict, VERDICT_FAIL);
+        assert!(post.delta_lu.expect("delta") < -5.0);
     }
 }

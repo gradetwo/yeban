@@ -336,7 +336,9 @@ fn failure_outcome(job: &ArmJob) -> ArmOutcome {
         },
         ArmJob::AudioTransform { key, .. } => ArmOutcome::AudioTransform {
             key: key.clone(),
-            result: Err("后台弹性变换线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+            result: Err(
+                "background audio transform worker panicked (converted to error)".to_owned(),
+            ),
         },
         #[cfg(feature = "in-process-mcp")]
         ArmJob::FreezeBake {
@@ -411,7 +413,7 @@ fn unavailable_outcome(job: &ArmJob) -> ArmOutcome {
         ArmJob::AudioTransform { key, .. } => ArmOutcome::AudioTransform {
             key: key.clone(),
             result: Err(
-                "后台装载线程不可用，音频弹性变换未执行（工作线程启动失败或已退出）".to_owned(),
+                "background loader worker unavailable; audio transform was not executed".to_owned(),
             ),
         },
         #[cfg(feature = "in-process-mcp")]

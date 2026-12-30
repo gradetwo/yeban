@@ -662,6 +662,7 @@ fn ensure_recording_asset_op(
     byte_len: usize,
 ) {
     if project.assets.contains_key(asset) {
+        ops.retain(|op| !matches!(op, Op::SetAsset { asset_hash, .. } if asset_hash == asset));
         return;
     }
     for op in ops.iter_mut() {
@@ -1241,4 +1242,88 @@ fn ensure_no_overlap(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod set_asset_dedup_tests {
+    use super::*;
+    use crate::undo::UndoSession;
+    use yeban_model::samples::default_project;
+
+    fn sample_wav_bytes() -> Vec<u8> {
+        let mut out = Vec::with_capacity(44 + 8);
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36u32 + 8).to_le_bytes());
+        out.extend_from_slice(b"WAVE");
+        out.extend_from_slice(b"fmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&48_000u32.to_le_bytes());
+        out.extend_from_slice(&(48_000u32 * 2).to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&8u32.to_le_bytes());
+        out.extend_from_slice(&[0u8; 8]);
+        out
+    }
+
+    #[test]
+    fn land_recording_plan_as_take_strips_stale_set_asset_when_asset_already_exists() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-set-asset-dedup-{}",
+            EntityId::new().to_canonical_string()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let wav1 = dir.join("take1.wav");
+        let wav2 = dir.join("take2.wav");
+        let bytes = sample_wav_bytes();
+        std::fs::write(&wav1, &bytes).expect("write wav1");
+        std::fs::write(&wav2, &bytes).expect("write wav2");
+
+        let mut project = default_project();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            yeban_model::project::TrackV3 {
+                id: track_id,
+                name: "Audio 1".to_owned(),
+                kind: TrackKind::Audio,
+                ..yeban_model::project::TrackV3::default()
+            },
+        );
+
+        // Plan take 2 against the stale pre-landing snapshot (asset not yet present).
+        let stale_plan = plan_recording(&wav2, &project).expect("plan take 2");
+        assert!(
+            stale_plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetAsset { asset_hash, old_asset: None, .. } if asset_hash == &stale_plan.asset
+            )),
+            "stale plan must contain SetAsset with old_asset: None"
+        );
+
+        let session = UndoSession::open("take-test", "tester", project, 1).expect("session");
+        let port = crate::undo::UndoPort::new(session);
+
+        // Land take 1 first so `project.assets` now contains the same asset hash.
+        let take1 = land_recording_at(&port, &wav1, 2, 0, RecordTarget::Track(track_id))
+            .expect("land take 1");
+        let placement_id = take1.placement.expect("take 1 placement").placement.id;
+
+        let mut bytes_slot = Some(stale_plan.bytes.clone());
+        let landed = land_recording_plan_as_take(
+            &port,
+            &stale_plan,
+            &mut bytes_slot,
+            3,
+            track_id,
+            placement_id,
+        )
+        .expect("stale SetAsset must be stripped instead of failing precondition");
+        assert!(landed.committed);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

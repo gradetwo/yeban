@@ -541,6 +541,7 @@ impl CommitGraph {
                 branch.head = id;
             }
             graph.active_branch = Some(branch_name);
+            graph.saved_undone = None;
         });
         Ok(id)
     }
@@ -614,6 +615,7 @@ impl CommitGraph {
                 branch.head = id;
             }
             graph.active_branch = Some(branch_name);
+            graph.saved_undone = None;
         });
         Ok(id)
     }
@@ -1379,5 +1381,29 @@ mod snapshot_payload_tests {
         assert_eq!(restored, project);
         // Depth 260 restores from depth 257 snapshot -> only 3 trailing ops replayed!
         assert_eq!(replayed, 3);
+    }
+
+    #[test]
+    fn append_clears_stale_saved_undone() {
+        let project = YebanProjectV1::default();
+        let mut graph = CommitGraph::new();
+        let root_id = EntityId::new();
+        graph
+            .genesis(CommitDraft::new(root_id, "main", "tester", "root"))
+            .expect("genesis");
+        graph.saved_undone = Some(2);
+
+        let op = Op::SetTempo {
+            old_bpm: project.bpm,
+            new_bpm: 132.0,
+        };
+        let next_id = EntityId::new();
+        graph
+            .append(
+                CommitDraft::new(next_id, "main", "tester", "tempo change")
+                    .with_ops(vec![StampedOp::new(OpOrigin::UserUi, 1, op)]),
+            )
+            .expect("append");
+        assert_eq!(graph.saved_undone, None);
     }
 }

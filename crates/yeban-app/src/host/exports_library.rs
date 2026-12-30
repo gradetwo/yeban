@@ -9598,6 +9598,7 @@ fn clear_cycle_view(ui: &MainWindow) {
     ui.set_cycle_start_ticks(0);
     ui.set_cycle_end_ticks(0);
     ui.set_cycle_enabled(false);
+    ui.set_is_looping(false);
     ui.set_cycle_range_readout("—".into());
     ui.set_cycle_range_readout_width(48.0);
 }
@@ -9608,6 +9609,7 @@ fn show_cycle_span(ui: &MainWindow, start: u64, end: u64, switch: CycleSwitch) {
     ui.set_cycle_end_ticks(tick_to_i32_saturating(end));
     if switch == CycleSwitch::ForceOff {
         ui.set_cycle_enabled(false);
+        ui.set_is_looping(false);
     }
     let readout = format!("{start} - {end}");
     ui.set_cycle_range_readout_width(devices_transport::cycle_range_readout_width(&readout));
@@ -9894,6 +9896,8 @@ pub(super) fn toggle_browser(ui: &MainWindow) -> bool {
 /// T-FIX-2019564 P6：卷帘工具激活的**唯一**落点——数字键、铅笔按钮与
 /// B 切换共用：高亮状态与文字回执同拍更新，激活不再无声无息。
 pub(super) fn activate_roll_tool(ui: &MainWindow, digit: u8) {
+    cancel_note_drag(ui);
+    cancel_velocity_drag(ui);
     ui.set_active_tool(i32::from(digit));
     ui.set_active_tool_name(tool_name_for_digit(digit).into());
     let hint = match digit {

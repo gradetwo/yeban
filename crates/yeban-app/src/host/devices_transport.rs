@@ -7340,6 +7340,7 @@ impl RecordControl {
                         },
                         None => crate::tr!("输入延迟读数缺失（旧路，未补偿）"),
                     };
+                    let mut extra_take_errors: Vec<String> = Vec::new();
                     for placed in &landed.placements {
                         if let Some(extras) = extra_track_plans.remove(&placed.track_id) {
                             for (extra_path, plan_res) in extras {
@@ -7359,6 +7360,8 @@ impl RecordControl {
                                             "[yeban-app] multi-track take attach failed ({}): {err}",
                                             extra_path.display()
                                         );
+                                        extra_take_errors
+                                            .push(format!("{}: {err}", extra_path.display()));
                                     }
                                 }
                             }
@@ -7372,11 +7375,21 @@ impl RecordControl {
                         latency_note
                     ));
                     // ⭐ T-FIX-2020511：被拒轨逐项披露，不与成功文案互相吞没。
+                    let mut report_parts: Vec<String> = Vec::new();
                     if !landed.rejected.is_empty() {
-                        landing_report = Some(format!(
+                        report_parts.push(format!(
                             "部分轨未落轨：{}",
                             crate::record_landing::rejected_disclosure(&landed.rejected)
                         ));
+                    }
+                    if !extra_take_errors.is_empty() {
+                        report_parts.push(format!(
+                            "multi-track take attach failed: {}",
+                            extra_take_errors.join("; ")
+                        ));
+                    }
+                    if !report_parts.is_empty() {
+                        landing_report = Some(report_parts.join(" | "));
                     }
                 }
                 Err(error) => {
