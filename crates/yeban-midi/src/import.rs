@@ -1529,10 +1529,18 @@ struct PlannedSection {
 }
 
 /// `FF 06` marker → `SectionV3` 区间（**纯函数**）。
+///
+/// T-FIX-2020633: a planned section overlapping an existing project
+/// section is skipped as a named not-adopted loss (same caliber as
+/// tempo/key/cue) instead of emitting a `SetSection` op whose
+/// `SectionOverlap` precondition aborts the whole import batch —
+/// notes included — so an own export re-imports into a project that
+/// already has sections.
 fn plan_sections(
     markers: &[ParsedMarker],
     end_tick: u64,
     ppq: u16,
+    existing: &BTreeMap<EntityId, SectionV3>,
 ) -> (Vec<PlannedSection>, usize, Option<String>) {
     if markers.is_empty() {
         return (Vec::new(), 0, None);
@@ -1581,11 +1589,36 @@ fn plan_sections(
             ));
         }
         match (&winner.text, end > start) {
-            (Some(name), true) => sections.push(PlannedSection {
-                name: name.clone(),
-                start_tick: start,
-                end_tick: end,
-            }),
+            (Some(name), true) => {
+                // Deterministic pick when several existing sections
+                // overlap: earliest start, then earliest end, then name.
+                let overlap = existing
+                    .values()
+                    .filter(|section| section.start_tick < end && start < section.end_tick)
+                    .min_by(|a, b| {
+                        (a.start_tick, a.end_tick, &a.name).cmp(&(
+                            b.start_tick,
+                            b.end_tick,
+                            &b.name,
+                        ))
+                    });
+                match overlap {
+                    Some(section) => {
+                        dropped += 1;
+                        details.push(format!(
+                            "marker-not-adopted-overlapping-section: marker `{name}` @{tick} \
+                             (model ticks {start}..{end}) overlaps existing section \
+                             `{}` {}..{}; skipped so the rest of the import still lands",
+                            section.name, section.start_tick, section.end_tick
+                        ));
+                    }
+                    None => sections.push(PlannedSection {
+                        name: name.clone(),
+                        start_tick: start,
+                        end_tick: end,
+                    }),
+                }
+            }
             (Some(name), false) => {
                 dropped += 1;
                 details.push(format!(
@@ -1778,7 +1811,10 @@ fn static_loss_reason(kind: MidiAuxEventKind) -> &'static str {
         MidiAuxEventKind::Tempo => "tempo not adopted into project",
         MidiAuxEventKind::TimeSignature => "time signature not adopted into project",
         MidiAuxEventKind::TrackName => "track names cannot all land in one TrackV3::name",
-        MidiAuxEventKind::Marker => "marker cannot become a SectionV3 (zero-length / non-UTF-8)",
+        MidiAuxEventKind::Marker => {
+            "marker cannot become a SectionV3 (zero-length / non-UTF-8 / \
+             overlapping an existing section)"
+        }
         MidiAuxEventKind::KeySignature => {
             "key-signature map has no home: project.key_signature is a single scalar"
         }
@@ -2612,8 +2648,12 @@ pub fn plan_midi_import(
     }
     let mut key_signature = key_signature_adoption_op(parsed, project, target_empty);
     let mut copyright = adopt_copyright(parsed, project, target_empty);
-    let (sections, marker_dropped, marker_reason) =
-        plan_sections(&parsed.markers, parsed.end_tick, parsed.ppq);
+    let (sections, marker_dropped, marker_reason) = plan_sections(
+        &parsed.markers,
+        parsed.end_tick,
+        parsed.ppq,
+        &project.sections,
+    );
     for adoption in [
         &mut track_name,
         &mut tempo,
@@ -5956,7 +5996,10 @@ pub mod metadata_adoption_tests {
     /// 判据：marker → `SectionV3` 区间，**逐 tick 逐名字**；区间两两不重叠
     #[test]
     fn markers_become_sections_with_exact_ticks_names_and_no_overlap() {
-        let project = yeban_model::samples::filled_project();
+        let mut project = yeban_model::samples::filled_project();
+        // T-FIX-2020633: this test pins marker->section mapping; the
+        // fixture's own sections would now skip overlapping markers.
+        project.sections.clear();
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::Marker, 3);
         parsed.markers = vec![
@@ -6004,7 +6047,10 @@ pub mod metadata_adoption_tests {
     /// 判据：零长度（末尾 marker 与 `end_tick` 重合）与同 tick 顶替都必须**响亮**
     #[test]
     fn zero_length_and_superseded_markers_are_loud_losses() {
-        let project = yeban_model::samples::filled_project();
+        let mut project = yeban_model::samples::filled_project();
+        // T-FIX-2020633: this test pins marker->section mapping; the
+        // fixture's own sections would now skip overlapping markers.
+        project.sections.clear();
 
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::Marker, 2);
@@ -6114,6 +6160,56 @@ pub mod metadata_adoption_tests {
                 .aux_reasons
                 .contains_key(&MidiAuxEventKind::Marker)
         );
+    }
+
+    /// T-FIX-2020633: a marker section overlapping an existing section is
+    /// skipped with a named loss (marker, tick, existing section) instead
+    /// of aborting the whole import; notes and non-overlapping markers
+    /// still land, so an own export re-imports into a sectioned project.
+    #[test]
+    fn overlapping_marker_section_is_skipped_loudly_and_notes_still_import() {
+        // filled_project already has Intro 0..7680 and Drop 7680..15360.
+        let project = yeban_model::samples::filled_project();
+        let mut parsed = two_notes(960);
+        parsed = recording(parsed, MidiAuxEventKind::Marker, 2);
+        parsed.markers = vec![marker(0, Some("Verse")), marker(19200, Some("Far"))];
+        parsed.end_tick = 20160;
+
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
+        assert_eq!(
+            section_rows(&plan),
+            vec![("Far".to_owned(), 19200, 20160)],
+            "only the non-overlapping marker becomes a section"
+        );
+        assert_eq!(plan.notes, 2, "notes are planned despite the overlap");
+        assert!(
+            plan.ops.iter().any(|op| matches!(op, Op::AddNote { .. })),
+            "note ops survive the skipped marker"
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::Marker],
+            MidiLossCount {
+                read: 2,
+                dropped: 1,
+            }
+        );
+        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Marker];
+        assert!(
+            reason.contains("marker-not-adopted-overlapping-section")
+                && reason.contains("Verse")
+                && reason.contains("@0")
+                && reason.contains("Intro")
+                && reason.contains("0..7680"),
+            "loss names marker, tick and existing section: {reason}"
+        );
+        // The whole batch must apply atomically onto the sectioned project.
+        let mut applied = project.clone();
+        for op in &plan.ops {
+            op.apply(&mut applied)
+                .unwrap_or_else(|err| panic!("planned op must apply: {op:?} -> {err:?}"));
+        }
+        assert_eq!(applied.sections.len(), project.sections.len() + 1);
     }
 
     /// 判据（T-FIX-2005325 修订）：**首轨**的 `FF 03` 优先采纳；同名的其它轨
