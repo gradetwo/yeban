@@ -3030,3 +3030,70 @@ fn copy_cut_paste_labels_name_automation() {
         );
     }
 }
+
+/// T-FIX-2020542：CLI 全程自动导出与 MCP 同口径——没有隐式 2 秒尾；
+/// 回执披露 effectiveTailSeconds/effectiveTailSource，显式时长超出部分如实披露。
+#[test]
+fn export_wav_default_project_end_has_no_implicit_tail() {
+    let dir = scratch_dir("no-implicit-tail");
+    let source = write_real_container(&dir, "song.yeban");
+    let wav = dir.join("auto.wav");
+    let run = invoke(&[
+        "--open",
+        &source.display().to_string(),
+        "--export-wav",
+        &wav.display().to_string(),
+    ]);
+    assert_eq!(run.code, 0, "默认导出必须是退出码 0: {run:?}");
+    let line = line_with(&run.stdout, "exported-wav:").expect("必须有 exported-wav 行");
+
+    let demo = yeban_app::bridge::demo_project();
+    let hz = demo.sample_rate().hz();
+    let tick = yeban_app::bridge::project_audible_end_tick(&demo);
+    let raw_frames = demo
+        .tempo()
+        .frames_at_tick(tick, yeban_model::PPQ, hz)
+        .expect("frames_at_tick");
+    let raw_end = raw_frames as f64 / f64::from(hz);
+    let reported_end: f64 = field(line, "projectEndSeconds")
+        .expect("projectEndSeconds")
+        .parse()
+        .expect("projectEndSeconds 必须是数字");
+    assert!(
+        (reported_end - raw_end).abs() < 0.002,
+        "projectEndSeconds 必须是内容末端、不得含隐式 2 秒尾: raw={raw_end}, reported={reported_end}, line={line}"
+    );
+    assert_eq!(
+        field(line, "effectiveTailSeconds").as_deref(),
+        Some("0.000")
+    );
+    assert_eq!(field(line, "effectiveTailSource").as_deref(), Some("none"));
+    let (frames, _, _, _, _) = read_wav_shape(&wav);
+    assert_eq!(frames, raw_frames, "默认导出帧数必须等于内容末端帧数");
+
+    let explicit_end = raw_end + 2.0;
+    let long = dir.join("long.wav");
+    let run_long = invoke(&[
+        "--open",
+        &source.display().to_string(),
+        "--export-wav",
+        &long.display().to_string(),
+        "--wav-seconds",
+        &format!("{explicit_end:.3}"),
+    ]);
+    assert_eq!(run_long.code, 0, "显式时长导出必须是退出码 0: {run_long:?}");
+    let line_long = line_with(&run_long.stdout, "exported-wav:").expect("必须有 exported-wav 行");
+    let tail: f64 = field(line_long, "effectiveTailSeconds")
+        .expect("effectiveTailSeconds")
+        .parse()
+        .expect("effectiveTailSeconds 必须是数字");
+    assert!(
+        (tail - 2.0).abs() < 0.01,
+        "显式加 2 秒必须披露 effectiveTailSeconds≈2.0: line={line_long}"
+    );
+    assert_eq!(
+        field(line_long, "effectiveTailSource").as_deref(),
+        Some("request.explicitDuration")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
