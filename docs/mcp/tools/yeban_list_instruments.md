@@ -9,15 +9,15 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `directory` | `string` | 否 | —（说明未给） | 可选: 目录模式的根目录（磁盘路径）；给出时递归扫描该目录的 SFZ 与 manifest，不查会话 registry；不存在/不是目录 ⇒ `IO_ERROR`；不给 = 会话模式（既有行为）；约束：≤1024 |
-| `includeEffectParams` | `boolean` | 否 | —（说明未给） | 可选: true 时在同一次会话模式响应里返回引擎认的**全部效果器参数**（`data.effectParams[]`: 规范名 / canonicalName / aliases / unit / min / max / default / doc / group / consumed）与分组表 `data.effectGroups[]`（与 insertDevice 校验同一份词表）。consumed:true = 引擎真的消费；未列出的名字只存储不生效（由 insertDevice 的 warnings 点名）。与 directory 同给 ⇒ INVALID_PARAMETER_RANGE |
+| `includeEffectParams` | `boolean` | 否 | `false` | 可选: true 时在同一次会话模式响应里返回引擎认的**全部效果器参数**（`data.effectParams[]`: 规范名 / canonicalName / aliases / unit / min / max / default / doc / group / consumed）与分组表 `data.effectGroups[]`（与 insertDevice 校验同一份词表）。consumed:true = 引擎真的消费；未列出的名字只存储不生效（由 insertDevice 的 warnings 点名）。与 directory 同给 ⇒ INVALID_PARAMETER_RANGE |
 | `effectGroup` | `string` | 否 | —（说明未给） | 可选: 只返回某个器件分组的参数（id 逐字取自 effect_params 模块的 EFFECT_GROUPS 常量，如 reverb / eq / channelStrip）；未知分组 ⇒ INVALID_PARAMETER_RANGE（unknownEffectGroup，带 availableGroups）。给出时隐含 includeEffectParams:true |
 | `query` | `string` | 否 | —（说明未给） | 可选（仅目录模式）: 对 SFZ 路径做大小写不敏感子串过滤；只解析命中的乐器，响应带 matchedCount/totalCount。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE；约束：≤200 |
 | `limit` | `integer` | 否 | —（说明未给） | 可选（仅目录模式）: 窗口大小 1..=1000；不给 = 返回全部命中（兼容旧行为）。响应带 hasMore/nextOffset 供续取。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE；约束：≤1000；≥1 |
-| `offset` | `integer` | 否 | `0`（摘自说明） | 可选（仅目录模式）: 跳过的命中数（缺省 0，上限 100000）。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE；约束：≤Some(100_000) |
-| `refresh` | `boolean` | 否 | `false`（摘自说明） | 可选（仅目录模式）: true 时绕过目录扫描缓存强制重解析；缺省 false，目录树指纹未变时复用缓存条目（响应 cacheHit 点名）。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE |
+| `offset` | `integer` | 否 | `0` | 可选（仅目录模式）: 跳过的命中数（缺省 0，上限 100000）。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE；约束：≤Some(100_000) |
+| `refresh` | `boolean` | 否 | `false` | 可选（仅目录模式）: true 时绕过目录扫描缓存强制重解析；缺省 false，目录树指纹未变时复用缓存条目（响应 cacheHit 点名）。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE |
 
 ## 错误码
 

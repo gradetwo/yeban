@@ -9,18 +9,18 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `path` | `string` | 是 | —（说明未给） | 源 WAV 磁盘路径（256 MiB 门，超限拒绝不截断）；约束：≤1024 |
 | `outDir` | `string` | 是 | —（说明未给） | 切片输出目录（会创建，含父目录）；切片 WAV 与同名 .sfz 落在此处；约束：≤1024 |
-| `transform` | `string` | 否 | `none`（摘自说明） | 变形规格（缺省 none）：none \| tape:<0.25..=4> 变速变调 \| shift:<-1200..=1200> 移调音分 \| stretch:<0.25..=4> 拉伸；与 CLI --slice-transform 同词表，非法规格响亮拒绝；约束：≤64 |
-| `baseKey` | `integer` | 否 | `60`（摘自说明） | 第 0 片根音（MIDI 0..=127，缺省 60 = C4，逐片 +1；根音+片数超 127 响亮拒绝） |
+| `transform` | `string` | 否 | `"none"` | 变形规格（缺省 none）：none \| tape:<0.25..=4> 变速变调 \| shift:<-1200..=1200> 移调音分 \| stretch:<0.25..=4> 拉伸；与 CLI --slice-transform 同词表，非法规格响亮拒绝；约束：≤64 |
+| `baseKey` | `integer` | 否 | `60` | 第 0 片根音（MIDI 0..=127，缺省 60 = C4，逐片 +1；根音+片数超 127 响亮拒绝） |
 | `cuts` | `array` | 否 | —（说明未给） | 显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、>= 0、< 总时长，升序去重后用 |
-| `minGapMs` | `number` | 否 | `80`（摘自说明） | onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与） |
-| `thresholdDb` | `number` | 否 | `-50`（摘自说明） | onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与） |
-| `mode` | `string` | 否 | —（说明未给） | onsets \| stripSilence \| trimSilence (default onsets)；约束：≤32 |
-| `minSilenceMs` | `number` | 否 | —（说明未给） | Min silence ms for strip/trim (default 120) |
-| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite existing slice WAV/SFZ files (default false: refuse with CONFLICT/exportTargetExists) |
+| `minGapMs` | `number` | 否 | `80.0` | onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与） |
+| `thresholdDb` | `number` | 否 | `-50.0` | onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与） |
+| `mode` | `string` | 否 | `"onsets"` | onsets \| stripSilence \| trimSilence (default onsets)；约束：≤32 |
+| `minSilenceMs` | `number` | 否 | `120.0` | Min silence ms for strip/trim (default 120) |
+| `overwrite` | `boolean` | 否 | `false` | Whether to overwrite existing slice WAV/SFZ files (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

@@ -9,17 +9,17 @@
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `trackId` | `string` | 是 | —（说明未给） | 目标音轨 id（26 字符 ULID） |
 | `clipId` | `string` | 是 | —（说明未给） | 目标音频片段 id（26 字符 ULID，`clip_pool` 的键） |
 | `keyRoot` | `integer` | 是 | —（说明未给） | 目标调性根音 0–11（C=0）；越界 ⇒ `INVALID_PARAMETER_RANGE` |
 | `scale` | `string` | 是 | —（说明未给） | 音阶名：`major` \| `minor` \| `chromatic` \| `harmonicMinor` \| `dorian` \| `mixolydian` \| `pentatonicMajor` \| `pentatonicMinor`；其它值 ⇒ `INVALID_PARAMETER_RANGE`；约束：≤200 |
-| `mode` | `string` | 否 | —（说明未给） | 校正模式：`snapNotes`（缺省，v1 只执行它）；`regenerate` / `notesOnly` 须先探针验证，给了即 `INVALID_PARAMETER_RANGE` |
-| `tuningHz` | `number` | 否 | `440`（摘自说明） | A4 频率 Hz（缺省 440） |
-| `autoMerge` | `boolean` | 否 | `false：只出提案`（摘自说明） | 交付时是否立即合并提案（缺省 false：只出提案；true 时当场合并，像 `yeban_load_plugin`） |
-| `predictOnly` | `boolean` | 否 | `false`（摘自说明） | 只预测不交付（缺省 false）：真跑一遍导入→F0→调音→读谱，只返回预测音符表，不导出、不交付；与通用 `dryRun` 不同（`dryRun` 只校验参数、不提交） |
-| `noteOps` | `array` | 否 | —（说明未给） | `content.editNotes` 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测） |
+| `mode` | `string` | 否 | `"snapNotes"` | 校正模式：`snapNotes`（缺省，v1 只执行它）；`regenerate` / `notesOnly` 须先探针验证，给了即 `INVALID_PARAMETER_RANGE` |
+| `tuningHz` | `number` | 否 | `440.0` | A4 频率 Hz（缺省 440） |
+| `autoMerge` | `boolean` | 否 | `false` | 交付时是否立即合并提案（缺省 false：只出提案；true 时当场合并，像 `yeban_load_plugin`） |
+| `predictOnly` | `boolean` | 否 | `false` | 只预测不交付（缺省 false）：真跑一遍导入→F0→调音→读谱，只返回预测音符表，不导出、不交付；与通用 `dryRun` 不同（`dryRun` 只校验参数、不提交） |
+| `noteOps` | `array` | 否 | `[]` | `content.editNotes` 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测） |
 
 ## 错误码
 
