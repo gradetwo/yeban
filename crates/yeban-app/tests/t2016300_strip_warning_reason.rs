@@ -112,6 +112,7 @@ fn strip_warnings_carry_reason_dual_counts_and_visible_summary() {
     // 2. 真导出一次：manifest + CLI 文本回执 + toast + 状态行。
     let project_path = work.join("fixture.yeban");
     let report = yeban_app::export_stems::export_stems(
+        Language::ZhCn,
         &project,
         &project_path,
         &out,

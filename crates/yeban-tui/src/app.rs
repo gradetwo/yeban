@@ -6806,9 +6806,15 @@ impl App {
             .as_ref()
             .map(|archive| archive.assets.clone())
             .unwrap_or_default();
-        let report =
-            yeban_app::export_stems::export_stems(&self.project, &project_path, dir, None, &assets)
-                .map_err(|error| format!("分轨导出失败［{}］：{}", error.code(), error.reason()))?;
+        let report = yeban_app::export_stems::export_stems(
+            yeban_app::cli::Language::ZhCn,
+            &self.project,
+            &project_path,
+            dir,
+            None,
+            &assets,
+        )
+        .map_err(|error| format!("分轨导出失败［{}］：{}", error.code(), error.reason()))?;
         for line in report.lines() {
             self.log_line(line);
         }

@@ -8055,6 +8055,7 @@ pub fn wire_module_actions_with_shared(
                     .map(|(asset, bytes)| (asset.clone(), bytes.as_slice()))
                     .collect();
                 let (receipt, ok, success_line) = match crate::cli::als_bake_sidecars(
+                    current_language(),
                     &project,
                     &bake_assets,
                     &target,

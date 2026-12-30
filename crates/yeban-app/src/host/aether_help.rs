@@ -4451,6 +4451,7 @@ pub fn wire_aether_actions(
                             };
                             let result =
                                 crate::export_stems::export_stems_with_progress_cancellable(
+                                    lang,
                                     &project,
                                     &project_path,
                                     &out_dir,

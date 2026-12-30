@@ -2203,6 +2203,7 @@ fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
         use sha2::{Digest, Sha256};
         let control_dir = dir.join("control-stems");
         let report = yeban_app::export_stems::export_stems(
+            yeban_app::cli::Language::ZhCn,
             &project,
             &dir,
             &control_dir,

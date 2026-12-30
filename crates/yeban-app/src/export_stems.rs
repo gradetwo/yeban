@@ -459,8 +459,26 @@ impl From<Fault> for ExportStemsError {
     }
 }
 
+/// app 界面语言 → MCP Locale（九语同序同码，一处映射多处复用）。
+fn locale_of(lang: crate::cli::Language) -> yeban_mcp::Locale {
+    use crate::cli::Language as L;
+    use yeban_mcp::Locale as M;
+    match lang {
+        L::ZhCn => M::ZhCn,
+        L::EnUs => M::EnUs,
+        L::FrFr => M::FrFr,
+        L::EsEs => M::EsEs,
+        L::PtBr => M::PtBr,
+        L::JaJp => M::JaJp,
+        L::KoKr => M::KoKr,
+        L::RuRu => M::RuRu,
+        L::DeDe => M::DeDe,
+    }
+}
+
 /// 导出全部非 master 源节点轨到已存在的目录，返回实测读数。
 pub fn export_stems(
+    lang: crate::cli::Language,
     project: &YebanProjectV1,
     project_path: &Path,
     out_dir: &Path,
@@ -468,6 +486,7 @@ pub fn export_stems(
     assets: &[(AssetHash, Vec<u8>)],
 ) -> Result<ExportStemsReport, ExportStemsError> {
     export_stems_with_progress(
+        lang,
         project,
         project_path,
         out_dir,
@@ -479,6 +498,7 @@ pub fn export_stems(
 
 /// 带进度的分轨导出（T-FIX-936）。
 pub fn export_stems_with_progress(
+    lang: crate::cli::Language,
     project: &YebanProjectV1,
     project_path: &Path,
     out_dir: &Path,
@@ -487,6 +507,7 @@ pub fn export_stems_with_progress(
     progress: &mut (dyn FnMut(&StemProgress) + Send),
 ) -> Result<ExportStemsReport, ExportStemsError> {
     export_stems_with_progress_cancellable(
+        lang,
         project,
         project_path,
         out_dir,
@@ -513,6 +534,7 @@ impl yeban_mcp::domain::render::AssetStore for BorrowedAssetStore<'_> {
 /// `None`。后端逐一核对，清单外既有目标响亮拒绝。
 #[allow(clippy::too_many_arguments)]
 pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
+    lang: crate::cli::Language,
     project: &YebanProjectV1,
     project_path: &Path,
     out_dir: &Path,
@@ -533,7 +555,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
             Value::Array(ids.iter().map(|id| Value::from(id.clone())).collect()),
         );
     }
-    let request = stems::validate(&arguments)?;
+    let request = stems::validate(locale_of(lang), &arguments)?;
     let pool = BorrowedAssetStore(
         assets
             .iter()
@@ -642,6 +664,7 @@ mod tests {
     ) -> Result<ExportStemsReport, ExportStemsError> {
         let confirmed = super::existing_target_files(project, out_dir);
         super::export_stems_with_progress_cancellable(
+            crate::cli::Language::ZhCn,
             project,
             project_path,
             out_dir,
@@ -660,7 +683,15 @@ mod tests {
         dir: &Path,
     ) -> ExportStemsReport {
         let assets = yeban_model::samples::filled_project_assets();
-        super::export_stems(project, project_path, dir, None, &assets).expect("对照导出应成功")
+        super::export_stems(
+            crate::cli::Language::ZhCn,
+            project,
+            project_path,
+            dir,
+            None,
+            &assets,
+        )
+        .expect("对照导出应成功")
     }
 
     /// 断言目录内无 `.tmp-` 暂存残留。
@@ -893,6 +924,7 @@ mod tests {
         });
         let out_dir = temp.path().join("out");
         let report = super::export_stems(
+            crate::cli::Language::ZhCn,
             &project,
             project_path,
             &out_dir,
@@ -992,6 +1024,7 @@ mod tests {
         // 后端规划集合：对照导出实际写出的文件名（AuxReturn 应被跳过）。
         let control_dir = temp.path().join("control");
         let control = super::export_stems(
+            crate::cli::Language::ZhCn,
             &project,
             project_path,
             &control_dir,
@@ -1041,6 +1074,7 @@ mod tests {
         // 确认清单只含第 1 条，第 2 条既有目标未确认。
         let confirmed = vec![out_dir.join(&control.stems[0].file_name)];
         let result = super::export_stems_with_progress_cancellable(
+            crate::cli::Language::ZhCn,
             &project,
             project_path,
             &out_dir,

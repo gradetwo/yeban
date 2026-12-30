@@ -6216,6 +6216,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             }
         };
         let report = crate::export_stems::export_stems(
+            options.lang,
             &loaded.archive.project,
             &project_path,
             dir,
@@ -6240,6 +6241,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     #[cfg(feature = "experimental-als-export")]
     if let Some(path) = options.export_als.as_ref() {
         let bakes = als_bake_sidecars(
+            options.lang,
             &loaded.archive.project,
             &loaded.archive.assets,
             path,
@@ -6628,6 +6630,7 @@ pub const MAX_ALS_LOSS_LINES: usize = 20;
 /// T-FIX-2005472 F-05：烘焙助手对 CLI 与 GUI 同一份（⛔ 不另造第二条烘焙）。
 #[cfg(feature = "experimental-als-export")]
 pub(crate) fn als_bake_sidecars<B: AsRef<[u8]>>(
+    lang: Language,
     project: &yeban_model::YebanProjectV1,
     assets: &[(yeban_model::AssetHash, B)],
     als_path: &Path,
@@ -6664,6 +6667,7 @@ pub(crate) fn als_bake_sidecars<B: AsRef<[u8]>>(
     }
     let project_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let report = crate::export_stems::export_stems_with_progress_cancellable(
+        lang,
         project,
         &project_path,
         &staging,
