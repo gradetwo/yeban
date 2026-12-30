@@ -5611,6 +5611,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::clip_placement_fade_clear_warnings(
             project, &note_ops,
         ));
+        transform_warnings.extend(notes::lane_domain_warnings(project, &track_id, &note_ops));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         transform_warnings.extend(notes::quantize_collision_warnings(
             project, &clip_id, &note_ops,
