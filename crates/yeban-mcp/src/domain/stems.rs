@@ -145,6 +145,8 @@ pub struct StemRequest {
     pub start_tick: Option<u64>,
     /// 可选区间终点 tick（与 `yeban_render_master` 的 `endTick` 同一语义/校验）。
     pub end_tick: Option<u64>,
+    /// section 寻址时的 `(id, name)` 回显（ISS-MY9ZPVUY-F1C0BF）。
+    pub section: Option<(EntityId, String)>,
 }
 
 impl StemRequest {
@@ -165,6 +167,8 @@ impl StemRequest {
             "sampleRate": self.sample_rate.map_or(Value::Null, |rate| Value::from(rate.hz())),
             "startTick": self.start_tick,
             "endTick": self.end_tick,
+            "sectionId": self.section.as_ref().map(|(id, _)| id.to_canonical_string()),
+            "sectionName": self.section.as_ref().map(|(_, name)| name.clone()),
         })
     }
 
@@ -455,6 +459,7 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
         sample_rate,
         start_tick,
         end_tick,
+        section: None,
     })
 }
 
@@ -826,6 +831,7 @@ impl StemBatch {
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
+        insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
         }
@@ -893,6 +899,7 @@ impl StemBatch {
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
+        insert_zero_stem_warning(&mut value, self.stems.len());
         value
     }
 
@@ -973,6 +980,7 @@ impl StemBatch {
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
+        insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
             value["partial"] = json!(true);
@@ -1093,6 +1101,34 @@ fn insert_strip_warnings(value: &mut Value, warnings: &[StripWarning]) {
     );
     object.insert("stripWarningCount".to_owned(), json!(track_count));
     object.insert("ignoredStripCount".to_owned(), json!(ignored_count));
+}
+
+/// 0-stem 警告（ISS-MY9PODJE-C763DF）：导出成功但一条 stem 都没有时
+/// 必须响亮披露，自动化不得把空导出当完整交付。
+#[must_use]
+pub fn zero_stem_warning() -> Value {
+    json!({
+        "code": "zeroStemsExported",
+        "message": "本次分轨导出 stemCount=0：没有一条轨产生 stem（空轨/静音/无通路见 skippedTracks），outDir 里只有 manifest",
+    })
+}
+
+fn insert_zero_stem_warning(value: &mut Value, stem_count: usize) {
+    if stem_count > 0 {
+        return;
+    }
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    match object.get_mut("warnings") {
+        Some(Value::Array(existing)) => existing.push(zero_stem_warning()),
+        _ => {
+            object.insert(
+                "warnings".to_owned(),
+                Value::Array(vec![zero_stem_warning()]),
+            );
+        }
+    }
 }
 
 /// 区间披露 + 钳位警告（manifest / 响应 / 预览共用唯一拼装点）。
@@ -2962,6 +2998,7 @@ fn stem_render_request(
         sample_limits: render::SampleLimits::default(),
         start_tick,
         end_tick,
+        section: None,
         adm: render::AdmMetadata::empty(),
         target_true_peak_db_bits: None,
         tolerance_lu_bits: None,

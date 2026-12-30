@@ -1971,10 +1971,32 @@ fn io_fault(path: &Path, reason: &str) -> Fault {
 }
 
 fn same_file(left: &Path, right: &Path) -> Result<bool, Fault> {
-    match same_file::is_same_file(left, right) {
-        Ok(same) => Ok(same),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(io_fault(left, &format!("读取文件身份失败: {error}"))),
+    // ISS-MY9X3IGR-FC5F01: identity must come from metadata, never from
+    // opening the file — an existing export target that is not readable
+    // by this process (mode/owner) otherwise fails the guard with EACCES
+    // before the overwrite decision, breaking `overwrite:true` and
+    // masking the clear target-exists error.
+    fn identity(path: &Path) -> Result<Option<(u64, u64)>, Fault> {
+        match fs::metadata(path) {
+            Ok(meta) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    Ok(Some((meta.dev(), meta.ino())))
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = meta;
+                    Ok(None)
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(io_fault(path, &format!("读取文件身份失败: {error}"))),
+        }
+    }
+    match (identity(left)?, identity(right)?) {
+        (Some(a), Some(b)) => Ok(a == b),
+        _ => Ok(false),
     }
 }
 
@@ -2088,6 +2110,25 @@ mod writer_version_stamp_tests {
             archive.project.writer_version, DEFAULT_WRITER_VERSION,
             "MCP 保存必须盖本次构建 writer_version"
         );
+    }
+
+    /// ISS-MY9X3IGR-FC5F01: an existing but unreadable export target must
+    /// not fail the guard with EACCES (identity from metadata, no open).
+    #[cfg(unix)]
+    #[test]
+    fn guard_accepts_unreadable_existing_target() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir =
+            std::env::temp_dir().join(format!("yeban-store-unreadable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let target = dir.join("cue.txt");
+        std::fs::write(&target, b"old").expect("write");
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o000))
+            .expect("chmod 000");
+        let result = guard_file_output(&target, None, "txt");
+        let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600));
+        let _ = std::fs::remove_dir_all(&dir);
+        result.expect("unreadable existing target must pass guard for overwrite");
     }
 
     #[test]

@@ -1042,6 +1042,18 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "部分渲染区间终点 (tick, ≥ 0, 右开)。语义与校验见 `startTick`; 缺省 = 本次全程渲染的末端",
     ),
     param(
+        "sectionId",
+        "string",
+        false,
+        "可选：按 section 身份（ULID）渲染该段落区间（等价 startTick/endTick=section 区间），回执回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+    ),
+    param(
+        "sectionName",
+        "string",
+        false,
+        "可选：按 section 名精确渲染该段落区间（同名多个响亮拒绝并给候选）；回执回显 section 身份",
+    ),
+    param(
         "tailSeconds",
         "number",
         false,
@@ -2289,6 +2301,30 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
             ).with_default(ParamDefault::Bool(false)),
+            param(
+                "startTick",
+                "integer",
+                false,
+                "可选区间起点 tick（960 PPQ，左闭右开）：只导出 [startTick, endTick) 内容并平移到 tick 0；与 sectionId/sectionName 混给响亮拒绝",
+            ).with_default(ParamDefault::Int(0)),
+            param(
+                "endTick",
+                "integer",
+                false,
+                "可选区间终点 tick（右开，须大于 startTick）；缺省到内容末端",
+            ),
+            param(
+                "sectionId",
+                "string",
+                false,
+                "可选：按 section 身份（ULID）导出该段落区间，回执 range 回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+            ),
+            param(
+                "sectionName",
+                "string",
+                false,
+                "可选：按 section 名精确导出该段落区间（同名多个响亮拒绝并给候选，改用 sectionId）；回执 range 回显 section 身份",
+            ),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2327,6 +2363,30 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
             ).with_default(ParamDefault::Bool(false)),
+            param(
+                "startTick",
+                "integer",
+                false,
+                "可选区间起点 tick（960 PPQ，左闭右开）：只导出 [startTick, endTick) 内容并平移到 tick 0；与 sectionId/sectionName 混给响亮拒绝",
+            ).with_default(ParamDefault::Int(0)),
+            param(
+                "endTick",
+                "integer",
+                false,
+                "可选区间终点 tick（右开，须大于 startTick）；缺省到内容末端",
+            ),
+            param(
+                "sectionId",
+                "string",
+                false,
+                "可选：按 section 身份（ULID）导出该段落区间，回执 range 回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+            ),
+            param(
+                "sectionName",
+                "string",
+                false,
+                "可选：按 section 名精确导出该段落区间（同名多个响亮拒绝并给候选，改用 sectionId）；回执 range 回显 section 身份",
+            ),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2765,12 +2825,24 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默）；已解析区间写入 manifest 的 `renderRange` 与响应。",
-            ),
+            ).with_default(ParamDefault::Int(0)),
             param(
                 "endTick",
                 "integer",
                 false,
                 "可选：分轨区间终点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `endTick` 同一语义与校验）。缺省 = 全工程内容末端；越过内容末端钳位并给 warning；区间内每条分轨帧数一致（共用同一 `renderRange`）。",
+            ),
+            param(
+                "sectionId",
+                "string",
+                false,
+                "可选：按 section 身份（ULID）导出该段落区间（等价 startTick/endTick=section 区间），回执回显 sectionId/sectionName；与 startTick/endTick 混给响亮拒绝",
+            ),
+            param(
+                "sectionName",
+                "string",
+                false,
+                "可选：按 section 名精确导出该段落区间（同名多个响亮拒绝并给候选）；回执回显 section 身份",
             ),
         ],
         errors: &[

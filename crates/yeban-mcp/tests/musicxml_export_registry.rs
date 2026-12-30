@@ -130,6 +130,8 @@ fn artifact(land: Option<&str>) -> MusicXmlExportArtifact {
         unsupported: [("loop-not-unrolled".to_owned(), 3u64)].into(),
         sha256: "0".repeat(64),
         land_path: land.map(PathBuf::from),
+        range: None,
+        slice_stats: None,
     }
 }
 

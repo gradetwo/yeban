@@ -304,6 +304,7 @@ fn bake_request(
         sample_limits: render::SampleLimits::default(),
         start_tick: None,
         end_tick: None,
+        section: None,
         adm: AdmMetadata::empty(),
         target_true_peak_db_bits: None,
         tolerance_lu_bits: None,

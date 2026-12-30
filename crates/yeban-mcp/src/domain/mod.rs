@@ -15,6 +15,7 @@ pub mod export_als;
 pub mod export_logic;
 pub mod export_midi;
 pub mod export_musicxml;
+pub mod export_range;
 pub mod extension_audit;
 pub mod extension_pure;
 pub mod humanize;
@@ -8530,7 +8531,11 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     if let Some(outputs) = render::parse_outputs(&call.arguments)? {
         if let Some(field) = ["path", "startTick", "endTick"]
@@ -8649,7 +8654,11 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     if call.arguments.contains_key("outputs") {
         return Err(fault_json!(
             invalid_param,
@@ -10762,9 +10771,45 @@ fn apply_ara_render(
 }
 
 /// `yeban_export_midi`：把活跃工程交给 `yeban-midi` 的**共享**映射层编字节。
+/// section 寻址 → tick 区间注入（stems/render 共用）：解析后把
+/// `sectionId`/`sectionName` 换成 `startTick`/`endTick` 再走既有校验，
+/// section 身份由调用方写回请求回显（ISS-MY9ZPVUY-F1C0BF）。
+fn resolve_range_arguments(
+    project: &YebanProjectV1,
+    arguments: &Map<String, Value>,
+) -> Result<(Map<String, Value>, Option<export_range::ExportRange>), Fault> {
+    let range = export_range::resolve(project, arguments)?;
+    let mut arguments = arguments.clone();
+    if let Some(range) = &range
+        && range.section.is_some()
+    {
+        arguments.remove("sectionId");
+        arguments.remove("sectionName");
+        arguments.insert("startTick".to_owned(), Value::from(range.start_tick));
+        if let Some(end_tick) = range.end_tick {
+            arguments.insert("endTick".to_owned(), Value::from(end_tick));
+        }
+    }
+    Ok((arguments, range))
+}
+
 fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    let range = export_range::resolve(project, &call.arguments)?;
+    let sliced;
+    let (project, slice_stats) = match &range {
+        Some(range) => {
+            let (project, stats) = export_range::slice_project(project, range);
+            sliced = project;
+            (&sliced, Some(stats))
+        }
+        None => (project, None),
+    };
     let mut export = export_midi::plan(project)?;
+    if let Some(range) = &range {
+        export.range = Some(range.clone());
+        export.slice_stats = slice_stats;
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
         Some(raw) if raw.trim().is_empty() => {
@@ -10806,6 +10851,16 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         Musicxml(Box<export_musicxml::MusicXmlExportArtifact>),
         CueSheet(Box<cue_sheet::CueSheetArtifact>),
     }
+    let range = export_range::resolve(project, &call.arguments)?;
+    let sliced;
+    let (project, slice_stats) = match &range {
+        Some(range) => {
+            let (project, stats) = export_range::slice_project(project, range);
+            sliced = project;
+            (&sliced, Some(stats))
+        }
+        None => (project, None),
+    };
     let (mut choice, extension) = if format_raw == "musicxml" {
         (
             Choice::Musicxml(Box::new(export_musicxml::plan(project)?)),
@@ -10824,11 +10879,30 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                 "supported": ["musicxml", "cueSheetText", "cueSheetCsv"],
             ));
         };
-        (
-            Choice::CueSheet(Box::new(cue_sheet::plan(project, format))),
-            format.extension(),
-        )
+        let artifact = cue_sheet::plan(project, format);
+        // ISS-MY9WYRAM-C54773: 空工程 cue sheet 不得静默假成功落空表。
+        if artifact.cues == 0 && artifact.sections == 0 {
+            return Err(fault_json!(
+                invalid_param,
+                "工程没有可导出的 cue 或 section（空工程），拒绝生成空 cue sheet".to_owned(),
+                "reason": "emptyCueSheet",
+                "cues": 0,
+                "sections": 0,
+                "hint": "先添加摆放/section，或检查区间选择器是否覆盖内容",
+            ));
+        }
+        (Choice::CueSheet(Box::new(artifact)), format.extension())
     };
+    match &mut choice {
+        Choice::Musicxml(export) => {
+            export.range = range.clone();
+            export.slice_stats = slice_stats;
+        }
+        Choice::CueSheet(export) => {
+            export.range = range.clone();
+            export.slice_stats = slice_stats;
+        }
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
         Some(raw) if raw.trim().is_empty() => {
@@ -13394,7 +13468,11 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let request = stems::validate(domain.locale(), &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = stems::validate(domain.locale(), &arguments)?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     let overwrite = arg_bool(call, "overwrite", false);
     let sandbox_path = domain.export_sandbox_project_path();
     Ok(Plan::ExportStems {
@@ -17689,7 +17767,11 @@ pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
 /// Fast non-rendering `dryRun` preview for `yeban_export_stems` (avoids N+1 PCM renders).
 fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     let project = require_active(domain)?;
-    let request = stems::validate(domain.locale(), &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let mut request = stems::validate(domain.locale(), &arguments)?;
+    if let Some(range) = &range {
+        request.section = range.section.clone();
+    }
     let project_path = domain.active.as_ref().map(|active| active.path.as_path());
     ensure_render_audio_assets_present(domain, project)?;
     store::guard_directory_output(&request.out_dir, project_path)?;
@@ -17717,6 +17799,16 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         .get("overwrite")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    // ISS-MY9VL1O6-1ABD4C: dryRun 必须与真实执行同口径拒绝目录目标
+    // （stem 或 manifest 落点是目录），不得预览假成功。
+    for path in &paths {
+        store::guard_file_output(path, project_path, "wav")?;
+    }
+    store::guard_file_output(
+        &request.out_dir.join(stems::STEMS_MANIFEST_FILE_NAME),
+        project_path,
+        "json",
+    )?;
     if !overwrite {
         for path in &paths {
             if path.exists() {
@@ -17758,6 +17850,18 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         if let Some(warning) = range.clamp_warning_value() {
             preview["warnings"] = serde_json::json!([warning]);
         }
+    }
+    if planned_stems.is_empty() {
+        match preview.get_mut("warnings") {
+            Some(Value::Array(existing)) => existing.push(stems::zero_stem_warning()),
+            _ => {
+                preview["warnings"] = serde_json::json!([stems::zero_stem_warning()]);
+            }
+        }
+    }
+    if let Some((section_id, section_name)) = &request.section {
+        preview["sectionId"] = Value::from(section_id.to_canonical_string());
+        preview["sectionName"] = Value::from(section_name.clone());
     }
     attach_export_pending_disclosure(domain, &mut preview);
     Ok(preview)
@@ -19627,5 +19731,112 @@ mod move_tree_regression_tests {
         assert!(edit_c.applied_in_offline_render, "contrast applied");
         assert_eq!(edit_c.values_before[0].source, "automation");
         assert_eq!(edit_c.values_before[0].effective_value, -6.0);
+    }
+}
+
+#[cfg(test)]
+mod export_range_regression_tests {
+    use std::collections::BTreeMap;
+
+    use super::{Domain, SessionSeed, execute, preview};
+    use crate::tools::ToolCall;
+
+    fn call(name: &str, args: serde_json::Value) -> ToolCall {
+        ToolCall {
+            tool: crate::tools::tool(name).expect("registered tool"),
+            arguments: args.as_object().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn seeded(tag: &str, project: yeban_model::YebanProjectV1) -> Domain {
+        let mut domain = Domain::new();
+        domain
+            .reset_history(SessionSeed {
+                path: std::env::temp_dir().join(format!(
+                    "yeban-range-test-{tag}-{}.yeban",
+                    std::process::id()
+                )),
+                path_is_save_target: true,
+                read_only: false,
+                project,
+                digest: "test".to_owned(),
+                lock: None,
+                history: None,
+                assets: yeban_model::samples::filled_project_assets()
+                    .into_iter()
+                    .collect(),
+                proposals: BTreeMap::new(),
+                ephemeral_sample_copy: false,
+                load_notes: Vec::new(),
+            })
+            .expect("seed session");
+        domain
+    }
+
+    /// ISS-MY9WYRAM-C54773: empty-project cue sheet rejects loudly.
+    #[test]
+    fn empty_project_cue_sheet_rejects() {
+        let mut domain = seeded("empty-cue", yeban_model::YebanProjectV1::default());
+        let result = execute(
+            &mut domain,
+            &call(
+                "yeban_export_musicxml",
+                serde_json::json!({ "format": "cueSheetText" }),
+            ),
+        )
+        .expect("error envelope");
+        assert_eq!(
+            result["status"], "error",
+            "empty cue sheet must fail: {result}"
+        );
+        assert!(
+            result.to_string().contains("emptyCueSheet"),
+            "reason must name emptyCueSheet: {result}"
+        );
+    }
+
+    /// ISS-MY9ZPVUY-F1C0BF: tick range export echoes range + slice stats.
+    #[test]
+    fn export_midi_range_echoes_selector() {
+        let mut domain = seeded("midi-range", yeban_model::samples::filled_project());
+        let result = execute(
+            &mut domain,
+            &call(
+                "yeban_export_midi",
+                serde_json::json!({ "startTick": 0, "endTick": 960 }),
+            ),
+        )
+        .expect("midi range export");
+        assert_eq!(result["status"], "success", "{result}");
+        let data = &result["data"];
+        assert_eq!(data["range"]["startTick"], 0);
+        assert_eq!(data["range"]["endTick"], 960);
+        assert!(data["slice"]["placementsKept"].is_number(), "{data}");
+    }
+
+    /// ISS-MY9VL1O6-1ABD4C: stems dryRun rejects directory manifest target.
+    #[test]
+    fn stems_preview_rejects_directory_manifest() {
+        let domain = seeded("stems-dir", yeban_model::samples::filled_project());
+        let out_dir =
+            std::env::temp_dir().join(format!("yeban-range-stems-{}", std::process::id()));
+        let manifest_dir = out_dir.join("stems-manifest.json");
+        std::fs::create_dir_all(&manifest_dir).expect("manifest dir");
+        let result = preview(
+            &domain,
+            &call(
+                "yeban_export_stems",
+                serde_json::json!({
+                    "outDir": out_dir.display().to_string(),
+                    "overwrite": true,
+                }),
+            ),
+        );
+        let _ = std::fs::remove_dir_all(&out_dir);
+        let fault = result.expect_err("directory manifest must reject in dryRun");
+        assert!(
+            format!("{fault:?}").contains("outputPathIsDirectory"),
+            "fault must name outputPathIsDirectory: {fault:?}"
+        );
     }
 }

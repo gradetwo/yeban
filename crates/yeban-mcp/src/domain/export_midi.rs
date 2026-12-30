@@ -15,6 +15,7 @@ use yeban_model::project::YebanProjectV1;
 use crate::tools::ErrorCode;
 
 use super::error::Fault;
+use super::export_range::{ExportRange, SliceStats};
 
 /// `data.encoding` 的取值（唯一字面量，判据从它派生）。
 pub const BASE64_ENCODING: &str = "base64";
@@ -92,6 +93,10 @@ pub struct MidiExportArtifact {
     pub sha256: String,
     /// 可选落盘目标（T-FIX-1131）。`None` = 维持只读 base64 契约（字节内联回传）；
     pub land_path: Option<PathBuf>,
+    /// 区间选择器（ISS-MY9ZPVUY-F1C0BF）；`None` = 全工程。
+    pub range: Option<ExportRange>,
+    /// 切片统计（区间外排除/裁剪计数）。
+    pub slice_stats: Option<SliceStats>,
 }
 
 impl MidiExportArtifact {
@@ -230,6 +235,12 @@ impl MidiExportArtifact {
                 "{} 个鼓轨音符原本显式写在非 ch10 通道，已强制为 ch10（SMF 通道 9）",
                 self.drum_channel_overrides
             ));
+        }
+        if let Some(range) = &self.range {
+            data["range"] = range.to_value();
+        }
+        if let Some(stats) = &self.slice_stats {
+            data["slice"] = stats.to_value();
         }
         if let Some(path) = &self.land_path {
             data["path"] = Value::from(path.display().to_string());
@@ -446,6 +457,8 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         sha256: AssetHash::of_bytes(&bytes).as_str().to_owned(),
         bytes,
         land_path: None,
+        range: None,
+        slice_stats: None,
     })
 }
 

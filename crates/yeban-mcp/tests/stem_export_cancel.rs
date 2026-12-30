@@ -31,6 +31,7 @@ fn export(
         sample_rate: None,
         start_tick: None,
         end_tick: None,
+        section: None,
     };
     let started = Instant::now();
     let batch = export_streaming_with_progress_cancellable(
