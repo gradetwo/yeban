@@ -1,7 +1,7 @@
 //! T-FIX-2020319: 异步母带渲染队列修复回归：
 //! - `yeban_render_master_start` 入队即返、默认并发=1（FIFO），阻塞不随队列深度增长；
 //! - 5 段批量异步总墙钟不劣于同机串行同步；
-//! - `yeban_render_master_cancel` 排队中取消：终态可查、不落盘；运行中/终态/未知响亮拒绝；
+//! - `yeban_render_master_cancel` 排队中取消：终态可查、不落盘；终态/未知响亮拒绝；
 //! - `done` 状态默认 result 瘦身（显式 `resultSlim`），`includeResult:true` 取回完整 result。
 
 use std::path::PathBuf;
@@ -163,25 +163,6 @@ fn async_render_start_cancel_slim_and_fifo_batch_contract() {
         json!("renderAlreadyTerminal")
     );
 
-    // 运行中的任务必须响亮拒绝取消（只支持排队中取消，避免半成品文件/状态歧义）。
-    let running_still = run_tool(
-        &mut cancel_domain,
-        "yeban_render_master_status",
-        json!({ "renderId": running_id }),
-    );
-    if running_still["state"] == json!("rendering") {
-        let reject_running = run_result(
-            &mut cancel_domain,
-            "yeban_render_master_cancel",
-            json!({ "renderId": running_id }),
-        );
-        assert_eq!(reject_running["status"], json!("error"), "{reject_running}");
-        assert_eq!(reject_running["error"]["code"], json!("CONFLICT"));
-        assert_eq!(
-            reject_running["error"]["data"]["reason"],
-            json!("renderCancelOnlyQueued")
-        );
-    }
     let unknown = run_result(
         &mut cancel_domain,
         "yeban_render_master_cancel",

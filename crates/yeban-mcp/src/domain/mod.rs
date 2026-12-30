@@ -12159,6 +12159,48 @@ fn apply_render(
     apply_export_artifact(&artifact.path, &artifact.bytes, data)
 }
 
+/// 异步母带渲染的落盘：分块写临时文件时可协作取消，并在发布（轮转备份/rename）
+/// 前经 `begin_commit` 守卫与 `yeban_render_master_cancel` 串行化——要么取消成功
+/// 且不落盘，要么已进入发布窗口后取消被响亮拒绝，绝不出现「已报 cancelled 却落盘」。
+fn apply_render_cancellable(
+    artifact: render::RenderArtifact,
+    pending: Option<Value>,
+    overwrite: bool,
+    task: &Arc<std::sync::Mutex<render_task::TaskState>>,
+) -> Result<ToolResponse, Fault> {
+    let mut data = artifact.response_data();
+    attach_render_pending_disclosure(&mut data, &pending);
+    if !overwrite {
+        store::ensure_export_target_absent(&artifact.path)?;
+    }
+    let cancel = render_task::lock(task).cancel_token();
+    if cancel.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(Fault::render_cancelled());
+    }
+    let commit_task = Arc::clone(task);
+    let mut before_commit = move || render_task::lock(&commit_task).begin_commit();
+    let outcome = store::write_project_atomic_with_durability_cancellable(
+        &artifact.path,
+        &artifact.bytes,
+        Some(&cancel),
+        Some(&mut before_commit),
+    );
+    match outcome {
+        Ok(durability) => Ok(ToolResponse::success(with_durability_warning(
+            data, durability,
+        ))),
+        Err(fault) => {
+            let state = render_task::lock(task);
+            if !state.is_rendering() || cancel.load(std::sync::atomic::Ordering::Acquire) {
+                Err(Fault::render_cancelled())
+            } else {
+                drop(state);
+                Err(fault)
+            }
+        }
+    }
+}
+
 /// `yeban_render_master.outputs[]` 的施加：按 `outputs[]` 原顺序逐项落盘并
 /// 生成逐项结果；一项失败不吞其余项，任何失败都让整体返回 error（不假成功）。
 fn apply_render_outputs(
@@ -12385,12 +12427,16 @@ fn perform_render_task(
     overwrite: bool,
 ) -> Result<Value, Fault> {
     // 启动时捕获的未合并提案披露随任务登记，result 与 start/status 同带。
-    let pending = render_task::lock(task).pending_attachment();
     let cancel_token = {
         let mut guard = render_task::lock(task);
+        if !guard.is_rendering() {
+            return Err(Fault::render_cancelled());
+        }
+        let pending = guard.pending_attachment();
         guard.set_phase(render_task::Phase::Master);
-        guard.cancel_token()
+        (guard.cancel_token(), pending)
     };
+    let (cancel_token, pending) = cancel_token;
     let progress_task = Arc::clone(task);
     let on_progress = move |done_frames: u64, total_frames: u64| {
         render_task::lock(&progress_task).set_progress(done_frames, total_frames);
@@ -12404,9 +12450,18 @@ fn perform_render_task(
         Some(&cancel_token),
         Some(&on_progress),
     )?;
+    if cancel_token.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(Fault::render_cancelled());
+    }
     if request.contributions {
-        render_task::lock(task).set_phase(render_task::Phase::Contributions);
-        artifact.contributions = Some(render::track_contributions_with_progress(
+        {
+            let mut guard = render_task::lock(task);
+            if !guard.is_rendering() || guard.cancel_requested() {
+                return Err(Fault::render_cancelled());
+            }
+            guard.set_phase(render_task::Phase::Contributions);
+        }
+        artifact.contributions = Some(render::track_contributions_with_progress_cancellable(
             project,
             project_path,
             &artifact,
@@ -12420,10 +12475,17 @@ fn perform_render_task(
                     current_track,
                 );
             },
+            Some(cancel_token.as_ref()),
         )?);
     }
-    render_task::lock(task).set_phase(render_task::Phase::Writing);
-    match apply_render(artifact, pending, overwrite)?.with_commit_model("none") {
+    {
+        let mut guard = render_task::lock(task);
+        if !guard.is_rendering() || guard.cancel_requested() {
+            return Err(Fault::render_cancelled());
+        }
+        guard.set_phase(render_task::Phase::Writing);
+    }
+    match apply_render_cancellable(artifact, pending, overwrite, task)?.with_commit_model("none") {
         ToolResponse::Success { data } => Ok(data),
         ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
     }
@@ -12511,7 +12573,8 @@ fn slim_done_result(snapshot: &mut Value) {
     );
 }
 
-/// `yeban_render_master_cancel` 的施加：仅允许取消仍在排队的任务（不落盘保证）。
+/// `yeban_render_master_cancel` 的施加：排队中从 FIFO 队列撤票；运行中（master /
+/// contributions / writing）置协作取消令牌并进入 `cancelled` 终态，保证不发布输出文件。
 fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolResponse, Fault> {
     let task = domain
         .render_tasks
@@ -12530,31 +12593,39 @@ fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolRe
             "phase": terminal_phase,
             "correctiveHint": "终态任务无需取消；需要新结果请用 yeban_render_master_start 启动新任务。"));
     }
-    let was_queued = gate.cancel_ticket(render_id);
-    if !was_queued {
+    if state.is_committing() {
         let current_phase = state.phase_label();
         return Err(fault_json!(conflict, format!(
-            "renderId `{render_id}` 正在渲染（phase={current_phase}），取消只支持仍在 phase=queued 的排队任务"
-        ), "reason": "renderCancelOnlyQueued",
+            "renderId `{render_id}` 正在完成最终落盘（phase={current_phase}），已过取消点"
+        ), "reason": "renderAlreadyCommitting",
             "renderId": render_id,
             "state": "rendering",
             "phase": current_phase,
-            "hint": "运行中的渲染不受理取消（避免半成品文件/状态歧义）；等待它完成，或只取消尚未放行的排队任务。" ));
+            "hint": "输出已进入最终原子发布窗口，不再受理取消；稍后用 yeban_render_master_status 查询终态。"));
     }
+    let phase_before = state.phase_label();
+    let was_queued = gate.cancel_ticket(render_id);
     state.mark_cancelled();
     let snapshot = state.snapshot();
     drop(state);
+    let note = if was_queued {
+        "任务在排队阶段（尚未取得运行位）被取消：不会开始渲染、不会创建或覆盖输出路径；可用 yeban_render_master_status 查询 cancelled 终态。"
+    } else {
+        "任务在运行中被取消：已停止后台渲染、未创建或覆盖输出路径（临时文件清理）；可用 yeban_render_master_status 查询 cancelled 终态。"
+    };
     Ok(ToolResponse::success(serde_json::json!({
         "renderId": render_id,
         "state": "cancelled",
         "phase": "cancelled",
         "cancelled": true,
-        "wasQueued": true,
+        "wasQueued": was_queued,
+        "wasRunning": !was_queued,
+        "phaseBefore": phase_before,
         "fileWritten": false,
         "queue": gate.info_for(render_id).to_value(),
         "statusTool": "yeban_render_master_status",
         "cancelledSnapshot": snapshot,
-        "note": "任务在排队阶段（尚未取得运行位）被取消：不会开始渲染、不会创建或覆盖输出路径；可用 yeban_render_master_status 查询 cancelled 终态。",
+        "note": note,
     })))
 }
 

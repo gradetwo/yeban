@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
@@ -68,6 +68,8 @@ pub enum WavError {
         /// 被拒绝的值或原因（人读）。
         detail: String,
     },
+    /// 写入被调用方取消（临时文件已清理，目标文件未改动）。
+    Cancelled,
 }
 
 impl core::fmt::Display for WavError {
@@ -111,6 +113,7 @@ impl core::fmt::Display for WavError {
                 "WAV 读取分配被拒: 分配器拒绝了 {samples} 个样本的缓冲申请（内存不足，拒绝读取，不截断）"
             ),
             Self::RejectedFormat { field, detail } => write!(f, "格式不可用: {field} = {detail}"),
+            Self::Cancelled => write!(f, "WAV 写入已取消（目标文件未改动）"),
         }
     }
 }
@@ -366,6 +369,22 @@ pub fn write_plain_wav_to_target_with_sha256(
     format: &PcmFormat,
     buffer: &PcmBuffer,
 ) -> Result<(WavDurability, Option<[u8; 32]>), WavPublishError> {
+    write_plain_wav_to_target_with_sha256_cancellable(target, format, buffer, None)
+}
+
+/// 与 [`write_plain_wav_to_target_with_sha256`] 相同，但在分块写样本与最终发布前
+/// 检查 `cancel` 令牌：置位时立即停止、删除同目录临时文件并返回 [`WavError::Cancelled`]，
+/// 目标文件保持原状（创建新文件时不出现残档，替换时不截断旧文件）。
+pub fn write_plain_wav_to_target_with_sha256_cancellable(
+    target: WavWriteTarget<'_>,
+    format: &PcmFormat,
+    buffer: &PcmBuffer,
+    cancel: Option<&AtomicBool>,
+) -> Result<(WavDurability, Option<[u8; 32]>), WavPublishError> {
+    let is_cancelled = || cancel.is_some_and(|token| token.load(Ordering::Acquire));
+    if is_cancelled() {
+        return Err(WavError::Cancelled.into());
+    }
     let temp_path = temporary_sibling(target.path())?;
     check_wav_target_path(target.path(), &temp_path)?;
     check_match(format, buffer)?;
@@ -387,7 +406,8 @@ pub fn write_plain_wav_to_target_with_sha256(
             action: "创建临时 WAV",
             detail: source.to_string(),
         })?;
-    let outcome = write_temporary_then_commit(&temp_path, target, spec, buffer, file, rf64_plan);
+    let outcome =
+        write_temporary_then_commit(&temp_path, target, spec, buffer, file, rf64_plan, cancel);
     if outcome.is_err() {
         let _ = fs::remove_file(&temp_path);
     }
@@ -446,8 +466,10 @@ fn write_temporary_then_commit(
     buffer: &PcmBuffer,
     file: File,
     rf64_plan: Option<ContainerPlan>,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(WavDurability, Option<[u8; 32]>), WavPublishError> {
     let target = destination.path();
+    let is_cancelled = || cancel.is_some_and(|token| token.load(Ordering::Acquire));
     #[cfg(test)]
     let has_injected_fault = WAV_FAIL_AFTER_SAMPLE.with(std::cell::Cell::get).is_some();
     #[cfg(not(test))]
@@ -455,10 +477,16 @@ fn write_temporary_then_commit(
 
     let mut streamed_sha256: Option<[u8; 32]> = None;
     if !has_injected_fault && let Some(plan) = &rf64_plan {
-        write_rf64_temporary(file, target, temp_path, plan, buffer)?;
+        write_rf64_temporary(file, target, temp_path, plan, buffer, cancel)?;
     } else if !has_injected_fault
-        && let Some(result) =
-            try_write_wav_fast(file.try_clone().ok(), target, temp_path, spec, buffer)
+        && let Some(result) = try_write_wav_fast(
+            file.try_clone().ok(),
+            target,
+            temp_path,
+            spec,
+            buffer,
+            cancel,
+        )
     {
         drop(file);
         streamed_sha256 = Some(result?);
@@ -471,7 +499,7 @@ fn write_temporary_then_commit(
                     detail: source.to_string(),
                 }
             })?;
-        write_samples(&mut writer, target, buffer)?;
+        write_samples(&mut writer, target, buffer, cancel)?;
         writer.finalize().map_err(|source| WavError::Io {
             path: target.to_path_buf(),
             action: "写完 WAV 头",
@@ -486,6 +514,9 @@ fn write_temporary_then_commit(
                 action: "刷盘临时 WAV",
                 detail: source.to_string(),
             })?;
+    }
+    if is_cancelled() {
+        return Err(WavError::Cancelled.into());
     }
     let mut warnings = Vec::new();
     match destination {
@@ -611,6 +642,7 @@ fn try_write_wav_fast(
     temp_path: &Path,
     spec: hound::WavSpec,
     buffer: &PcmBuffer,
+    cancel: Option<&AtomicBool>,
 ) -> Option<Result<[u8; 32], WavError>> {
     use sha2::Digest as _;
     use std::io::Write;
@@ -652,19 +684,19 @@ fn try_write_wav_fast(
         }));
     }
 
-    let write_res: std::io::Result<()> = (|| {
-        write_pcm_payload(&mut out, buffer)?;
+    let write_res: Result<(), WavError> = (|| {
+        write_pcm_payload(&mut out, buffer, target, cancel)?;
         if pad == 1 {
-            out.write_all(&[0u8])?;
+            out.write_all(&[0u8]).map_err(|source| WavError::Io {
+                path: target.to_path_buf(),
+                action: "写 WAV 样本",
+                detail: source.to_string(),
+            })?;
         }
         Ok(())
     })();
-    if let Err(source) = write_res {
-        return Some(Err(WavError::Io {
-            path: target.to_path_buf(),
-            action: "写 WAV 样本",
-            detail: source.to_string(),
-        }));
+    if let Err(error) = write_res {
+        return Some(Err(error));
     }
     let sha256: [u8; 32] = out.hasher.finalize().into();
     let file = match out.inner.into_inner() {
@@ -689,9 +721,25 @@ fn try_write_wav_fast(
 
 /// 把 PCM 缓冲按小端交织字节流分块写出（`data` chunk 负载本体，
 /// 与 [`PcmBuffer::to_le_bytes`] 逐字节一致，不整份物化负载）。
-fn write_pcm_payload(out: &mut impl std::io::Write, buffer: &PcmBuffer) -> std::io::Result<()> {
+/// 每写一块前检查 `cancel` 令牌，置位即停止并返回 [`WavError::Cancelled`]。
+fn write_pcm_payload(
+    out: &mut impl std::io::Write,
+    buffer: &PcmBuffer,
+    target: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), WavError> {
     const CHUNK_BYTES: usize = 65_536;
     let mut scratch = [0u8; CHUNK_BYTES];
+    let write_chunk = |out: &mut dyn std::io::Write, bytes: &[u8]| -> Result<(), WavError> {
+        if cancel.is_some_and(|token| token.load(Ordering::Acquire)) {
+            return Err(WavError::Cancelled);
+        }
+        out.write_all(bytes).map_err(|source| WavError::Io {
+            path: target.to_path_buf(),
+            action: "写 WAV 样本",
+            detail: source.to_string(),
+        })
+    };
     match buffer {
         PcmBuffer::Int16(samples) => {
             for chunk in samples.chunks(CHUNK_BYTES / 2) {
@@ -699,7 +747,7 @@ fn write_pcm_payload(out: &mut impl std::io::Write, buffer: &PcmBuffer) -> std::
                 for (dst, &sample) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
                     *dst = sample.to_le_bytes();
                 }
-                out.write_all(bytes)?;
+                write_chunk(out, bytes)?;
             }
         }
         PcmBuffer::Int24(samples) => {
@@ -709,7 +757,7 @@ fn write_pcm_payload(out: &mut impl std::io::Write, buffer: &PcmBuffer) -> std::
                     let raw = sample.to_le_bytes();
                     *dst = [raw[0], raw[1], raw[2]];
                 }
-                out.write_all(bytes)?;
+                write_chunk(out, bytes)?;
             }
         }
         PcmBuffer::Float32(samples) => {
@@ -718,7 +766,7 @@ fn write_pcm_payload(out: &mut impl std::io::Write, buffer: &PcmBuffer) -> std::
                 for (dst, &sample) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(chunk) {
                     *dst = sample.to_le_bytes();
                 }
-                out.write_all(bytes)?;
+                write_chunk(out, bytes)?;
             }
         }
     }
@@ -733,6 +781,7 @@ fn write_rf64_temporary(
     temp_path: &Path,
     plan: &ContainerPlan,
     buffer: &PcmBuffer,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(), WavPublishError> {
     use std::io::Write as _;
     let mut out = BufWriter::with_capacity(256 * 1024, file);
@@ -742,11 +791,7 @@ fn write_rf64_temporary(
             action: "写 RF64 头",
             detail: source.to_string(),
         })?;
-    write_pcm_payload(&mut out, buffer).map_err(|source| WavError::Io {
-        path: target.to_path_buf(),
-        action: "写 WAV 样本",
-        detail: source.to_string(),
-    })?;
+    write_pcm_payload(&mut out, buffer, target, cancel)?;
     if buffer.byte_len() % 2 == 1 {
         out.write_all(&[0u8]).map_err(|source| WavError::Io {
             path: target.to_path_buf(),
@@ -772,14 +817,22 @@ fn write_samples(
     writer: &mut WavWriter<BufWriter<File>>,
     target: &Path,
     buffer: &PcmBuffer,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(), WavError> {
     #[cfg(test)]
     let fail_after = WAV_FAIL_AFTER_SAMPLE.with(std::cell::Cell::get);
     #[cfg(test)]
     let mut index = 0usize;
+    let mut seen = 0usize;
     macro_rules! write_all {
         ($samples:expr) => {
             for &sample in $samples {
+                if seen.is_multiple_of(4096)
+                    && cancel.is_some_and(|token| token.load(Ordering::Acquire))
+                {
+                    return Err(WavError::Cancelled);
+                }
+                seen += 1;
                 #[cfg(test)]
                 if fail_after == Some(index) {
                     return Err(WavError::Io {
@@ -2003,7 +2056,7 @@ mod rf64_upgrade_tests {
             .create_new(true)
             .open(&temp)
             .unwrap();
-        write_rf64_temporary(file, &target, &temp, &plan, &buffer).unwrap();
+        write_rf64_temporary(file, &target, &temp, &plan, &buffer, None).unwrap();
         let bytes = std::fs::read(&temp).unwrap();
         assert_eq!(bytes.len(), 80 + 9 + 1);
         let parsed = parse_container(&bytes).unwrap();
@@ -2011,6 +2064,42 @@ mod rf64_upgrade_tests {
         assert_eq!(parsed.sizes.data_size, 9);
         assert_eq!(parsed.sizes.sample_count, 3);
         assert_eq!(&bytes[parsed.data.clone()], &buffer.to_le_bytes()[..]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 取消令牌已置位时：响亮返回 Cancelled，替换目标不改旧文件、不残留临时文件。
+    #[test]
+    fn cancellable_write_honours_cancel_without_touching_target() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-wav-cancel-{}-{}",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("existing.wav");
+        std::fs::write(&target, b"old-sentinel").unwrap();
+        let format = PcmFormat::integer(2, 48_000, 16);
+        let buffer = PcmBuffer::Int16(vec![1, -2, 3, -4, 5, -6, 7, -8]);
+        let cancel = AtomicBool::new(true);
+        let error = write_plain_wav_to_target_with_sha256_cancellable(
+            WavWriteTarget::Replace(&target),
+            &format,
+            &buffer,
+            Some(&cancel),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(error, WavPublishError::Write(WavError::Cancelled)),
+            "pre-cancel must report Cancelled: {error:?}"
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"old-sentinel");
+        let names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec!["existing.wav".to_owned()]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

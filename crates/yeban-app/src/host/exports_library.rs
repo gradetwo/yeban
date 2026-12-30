@@ -6963,8 +6963,14 @@ pub fn wire_module_actions_with_shared(
     on_ui!(ui, on_cancel_export_wav, as_weak weak, move || {
         let ui = upgrade_ui!(weak);
         if cancel_wav_export() {
-            ui.set_module_status_text(wav_cancel_status_text(current_language()).into());
+            let status = wav_cancel_status_text(current_language());
+            ui.set_module_status_text(status.into());
             ui.set_module_status_succeeded(true);
+            // 模态对话框遮住主窗口状态栏：把「正在取消导出…」同步写进对话框预检行并弹 toast，
+            // 让单击 Cancel Export 在后台 worker 收手的窗口期内有立即可见的反馈。
+            ui.set_export_wav_preflight(status.into());
+            crate::toast::notify(&ui, status, false);
+            ui.set_show_floating_toast(true);
         } else {
             ui.set_export_wav_exporting(false);
             ui.set_export_wav_progress(-1);

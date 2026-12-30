@@ -1334,7 +1334,8 @@ pub fn classify_sample_failure(path: &Path, error: &WavError) -> SampleReadFailu
         | WavError::FormatMismatch { .. }
         | WavError::BudgetExceeded { .. }
         | WavError::AllocationRefused { .. }
-        | WavError::RejectedFormat { .. } => SampleReadFailure::Unreadable,
+        | WavError::RejectedFormat { .. }
+        | WavError::Cancelled => SampleReadFailure::Unreadable,
     }
 }
 

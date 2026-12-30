@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use yeban_model::container::{
@@ -1201,8 +1202,30 @@ pub fn write_project_atomic_with_durability(
     write_project_atomic_with_details(path, bytes).map(|written| written.durability)
 }
 
+/// 与 [`write_project_atomic_with_durability`] 同一个协议，但可在分块写临时文件
+/// 期间通过 `cancel` 中止，并在发布（轮转 `.bak` / rename）前调用 `before_commit`：
+/// 返回 `false` 表示发布前已被取消，临时文件被清理、目标保持原状。
+pub fn write_project_atomic_with_durability_cancellable(
+    path: &Path,
+    bytes: &[u8],
+    cancel: Option<&AtomicBool>,
+    before_commit: Option<&mut dyn FnMut() -> bool>,
+) -> Result<Durability, Fault> {
+    write_project_atomic_with_details_cancellable(path, bytes, cancel, before_commit)
+        .map(|written| written.durability)
+}
+
 /// 与 [`write_project_atomic_with_durability`] 同一个协议，额外把临时文件名带出来。
 pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<AtomicWrite, Fault> {
+    write_project_atomic_with_details_cancellable(path, bytes, None, None)
+}
+
+fn write_project_atomic_with_details_cancellable(
+    path: &Path,
+    bytes: &[u8],
+    cancel: Option<&AtomicBool>,
+    mut before_commit: Option<&mut dyn FnMut() -> bool>,
+) -> Result<AtomicWrite, Fault> {
     let parent = parent_dir(path);
     if !parent.is_dir() {
         return Err(Fault::io_msg(format!(
@@ -1226,13 +1249,29 @@ pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<At
     // Write and sync the new temp file BEFORE rotating backups so a disk-full or I/O
     // failure while writing never shifts away old `.bak` generations or leaves a
     // truncated newest `.bak` (ISS-MY6H2XZ4-E90ECD).
-    let write_outcome = write_temp_synced(&temp, bytes);
+    let write_outcome = write_temp_synced_cancellable(&temp, bytes, cancel);
     if let Err(error) = write_outcome {
         let _ = fs::remove_file(&temp);
         return Err(from_io(
             &format!("原子保存 {} (临时文件 {})", path.display(), temp.display()),
             &error,
         ));
+    }
+    if cancel.is_some_and(|token| token.load(Ordering::Acquire)) {
+        let _ = fs::remove_file(&temp);
+        return Err(Fault::io_msg(format!(
+            "原子写入在发布前已取消: {}",
+            path.display()
+        )));
+    }
+    if let Some(hook) = before_commit.as_mut()
+        && !hook()
+    {
+        let _ = fs::remove_file(&temp);
+        return Err(Fault::io_msg(format!(
+            "原子写入在发布前被拒绝: {}",
+            path.display()
+        )));
     }
     // Rotate `.bak` .. `.bak.(N-1)` via hard-link (zero extra blocks, staged copy fallback)
     // right before atomically renaming `temp` over `path`.
@@ -1296,9 +1335,33 @@ thread_local! {
 }
 
 /// 三阶段写入本体；失败时不留半成品（调用方负责清理临时文件）。
-fn write_temp_synced(temp: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// 给出 `cancel` 时按 1 MiB 分块写，并在每块前与刷盘前检查取消令牌。
+fn write_temp_synced_cancellable(
+    temp: &Path,
+    bytes: &[u8],
+    cancel: Option<&AtomicBool>,
+) -> std::io::Result<()> {
+    const CANCEL_CHUNK_BYTES: usize = 1024 * 1024;
     let mut file = OpenOptions::new().write(true).create_new(true).open(temp)?;
-    file.write_all(bytes)?;
+    if let Some(token) = cancel {
+        for chunk in bytes.chunks(CANCEL_CHUNK_BYTES) {
+            if token.load(Ordering::Acquire) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "atomic write cancelled",
+                ));
+            }
+            file.write_all(chunk)?;
+        }
+        if token.load(Ordering::Acquire) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "atomic write cancelled",
+            ));
+        }
+    } else {
+        file.write_all(bytes)?;
+    }
     file.sync_all()
 }
 
@@ -2152,6 +2215,58 @@ mod musicxml_export_extensions_tests {
 #[cfg(all(test, unix))]
 mod durability_tests {
     use super::*;
+
+    /// T-FIX-2020531：取消令牌置位或在发布前守卫返回 false 时，原子写必须清理
+    /// 临时文件、保持既有目标逐字节不变，不得发布新内容。
+    #[test]
+    fn cancellable_atomic_write_aborts_cleanly_before_commit() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-store-cancel-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+        let target = dir.join("p.wav");
+        fs::write(&target, b"old-sentinel").expect("write old");
+
+        let pre_cancelled = AtomicBool::new(true);
+        let err = write_project_atomic_with_durability_cancellable(
+            &target,
+            b"must-not-land",
+            Some(&pre_cancelled),
+            None,
+        )
+        .expect_err("pre-cancelled atomic write must abort");
+        assert!(format!("{err:?}").contains("原子保存"), "{err:?}");
+        assert_eq!(fs::read(&target).expect("read target"), b"old-sentinel");
+
+        let cancel = AtomicBool::new(false);
+        let mut before_commit = || false;
+        let err = write_project_atomic_with_durability_cancellable(
+            &target,
+            b"must-not-land",
+            Some(&cancel),
+            Some(&mut before_commit),
+        )
+        .expect_err("before_commit=false must abort publication");
+        assert!(
+            format!("{err:?}").contains("原子写入在发布前被拒绝"),
+            "{err:?}"
+        );
+        assert_eq!(fs::read(&target).expect("read target"), b"old-sentinel");
+
+        let names: Vec<String> = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["p.wav".to_owned()],
+            "no temp leftovers: {names:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     /// T-FIX-2019681 判据：`write_project_atomic` 在 rename 之后必须刷父目录，
     /// 刷不动时**明确降级**为 `Durability::Warning`（而不是照样报 Durable）。
