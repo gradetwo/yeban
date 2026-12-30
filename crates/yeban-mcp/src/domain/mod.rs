@@ -15612,7 +15612,8 @@ fn routing_parallel_path_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<V
 }
 
 /// ISS-MXXZN7CB：`setParam` 目标上存在启用的自动化泳道时静态值会被遮蔽，
-/// 渲染以泳道为准；旧实现 warnings=[]。逐条响亮告警。
+/// 渲染以泳道为准；旧实现 warnings=[]。逐条响亮告警。泳道未在离线渲染
+/// 生效时改报 static-wins（ISS-MYAC8608-DC03DE），不误报遮蔽。
 fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
     let mut seen: Vec<(
@@ -15637,13 +15638,37 @@ fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value>
                 continue;
             }
             seen.push((track_id.to_owned(), target.to_owned()));
-            warnings.push(serde_json::json!({
-                "code": "parameterShadowedByAutomation",
-                "trackId": track_id.to_canonical_string(),
-                "laneTarget": format!("{target:?}"),
-                "staticValue": new_val,
-                "hint": "该参数存在启用的自动化泳道：渲染以泳道值为准，静态 setParam 值会被遮蔽；请改写自动化点、清空泳道或关闭 readEnabled",
-            }));
+            // 只有泳道真在离线渲染生效时静态值才被遮蔽；未生效时渲染以
+            // 静态值为准（static wins），不得误报 shadow，须点名真实原因
+            // （如设备旁路 bypass）（ISS-MYAC8608-DC03DE）。
+            let status = render::offline_lane_status(project, target);
+            if status.supported {
+                warnings.push(serde_json::json!({
+                    "code": "parameterShadowedByAutomation",
+                    "trackId": track_id.to_canonical_string(),
+                    "laneTarget": format!("{target:?}"),
+                    "staticValue": new_val,
+                    "hint": "该参数存在启用的自动化泳道：渲染以泳道值为准，静态 setParam 值会被遮蔽；请改写自动化点、清空泳道或关闭 readEnabled",
+                }));
+            } else {
+                let reason = status
+                    .residual
+                    .map_or("notApplied", yeban_render::automation::LaneResidual::as_str);
+                let bypassed =
+                    status.residual == Some(yeban_render::automation::LaneResidual::DeviceBypassed);
+                warnings.push(serde_json::json!({
+                    "code": "automationLaneNotAppliedStaticWins",
+                    "trackId": track_id.to_canonical_string(),
+                    "laneTarget": format!("{target:?}"),
+                    "staticValue": new_val,
+                    "reason": reason,
+                    "hint": if bypassed {
+                        "该设备已被旁路 (bypassed)：自动化泳道未在离线渲染生效，渲染以静态 setParam 值为准 (static wins)，泳道值不会遮蔽它；请先取消旁路 (un-bypass) 泳道才会生效"
+                    } else {
+                        "自动化泳道未在离线渲染生效：渲染以静态 setParam 值为准 (static wins)，泳道值不会遮蔽它；请改用可在离线渲染落点的目标"
+                    },
+                }));
+            }
         }
     });
     warnings
@@ -19003,5 +19028,144 @@ mod move_tree_regression_tests {
             "resolved proposals must stay bounded at {MAX_RESOLVED_PROPOSALS}, got {}",
             f.domain.proposals.len()
         );
+    }
+
+    /// ISS-MYAC8608-DC03DE: lane not applied in offline render must not claim
+    /// effectiveValue/source=automation nor false shadow warning; bypass named.
+    #[test]
+    fn unapplied_automation_disclosure_static_wins_and_bypass_named() {
+        use super::*;
+        use yeban_model::{AutomationLane, AutomationPoint, CurveType, DeviceKind};
+        let mut project = yeban_model::samples::filled_project();
+        let lead_id = *project
+            .tracks
+            .iter()
+            .find(|(_, t)| !t.devices.is_empty())
+            .map(|(id, _)| id)
+            .expect("lead");
+        let target = AutomationTarget::DeviceParam {
+            track_id: lead_id,
+            slot_index: 0,
+            param_index: 0,
+        };
+        // Repro A: instrument param lane (cutoff) not applied; static 1200 wins.
+        let mut args = Map::new();
+        args.insert("lane".to_owned(), Value::from("DeviceParam"));
+        args.insert("slotIndex".to_owned(), Value::from(0_u64));
+        args.insert("paramIndex".to_owned(), Value::from(0_u64));
+        args.insert("ticks".to_owned(), serde_json::json!([0]));
+        args.insert(
+            "point".to_owned(),
+            serde_json::json!({"tick": 0, "value": 20000.0}),
+        );
+        let edit = automation::plan(&project, &args, lead_id).expect("plan A");
+        assert!(!edit.applied_in_offline_render, "A lane must be unapplied");
+        let after = edit.values_after.as_ref().expect("valuesAfter")[0];
+        assert_eq!(after.automation_value, Some(20000.0));
+        assert_eq!(after.effective_value, 1200.0, "static wins: {after:?}");
+        assert_eq!(after.source, "static");
+        let data = edit.data().expect("data A");
+        assert_eq!(data["valuesAfter"][0]["source"], "static");
+        assert!(
+            data["warnings"]
+                .as_array()
+                .expect("warnings")
+                .iter()
+                .any(|w| {
+                    w["code"] == "automationLanesNotApplied"
+                        && w["message"].as_str().is_some_and(|m| m.contains("static"))
+                }),
+            "warning must name static-wins: {data}"
+        );
+        // Shadow: enabled unapplied lane + setParam => no false shadow.
+        {
+            let track = project.tracks.get_mut(&lead_id).expect("lead");
+            let mut lane = AutomationLane::implicit(target);
+            lane.points.insert(
+                lead_id,
+                AutomationPoint {
+                    id: lead_id,
+                    tick: 0,
+                    value: 20000.0,
+                    curve: CurveType::Linear,
+                },
+            );
+            track.automation_lanes.insert(target, lane);
+        }
+        let set_param = [Op::SetParam {
+            target,
+            old_val: 1200.0,
+            new_val: 500.0,
+        }];
+        let warnings = parameter_shadow_warnings(&project, &set_param);
+        assert!(
+            !warnings
+                .iter()
+                .any(|w| w["code"] == "parameterShadowedByAutomation"),
+            "false shadow A: {warnings:?}"
+        );
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w["code"] == "automationLaneNotAppliedStaticWins"),
+            "static-wins disclosure A: {warnings:?}"
+        );
+        // Repro B: bypassed channel-strip effect input_gain_db.
+        {
+            let track = project.tracks.get_mut(&lead_id).expect("lead");
+            track.devices[0].kind = DeviceKind::InternalEffect;
+            track.devices[0].bypassed = true;
+            track.devices[0].params[0].name = "input_gain_db".to_owned();
+            track.devices[0].params[0].value = 0.0;
+        }
+        let mut args_b = args.clone();
+        args_b.insert(
+            "point".to_owned(),
+            serde_json::json!({"tick": 0, "value": 6.0}),
+        );
+        let edit_b = automation::plan(&project, &args_b, lead_id).expect("plan B");
+        assert!(!edit_b.applied_in_offline_render);
+        let data_b = edit_b.data().expect("data B");
+        assert_eq!(data_b["residualReason"], "deviceBypassed", "{data_b}");
+        assert_eq!(data_b["valuesAfter"][0]["source"], "static");
+        assert_eq!(data_b["valuesAfter"][0]["effectiveValue"], 0.0);
+        let warnings_b = parameter_shadow_warnings(&project, &set_param);
+        assert!(
+            !warnings_b
+                .iter()
+                .any(|w| w["code"] == "parameterShadowedByAutomation"),
+            "false shadow B: {warnings_b:?}"
+        );
+        assert!(
+            warnings_b.iter().any(|w| {
+                w["code"] == "automationLaneNotAppliedStaticWins"
+                    && w["reason"] == "deviceBypassed"
+                    && w["hint"].as_str().is_some_and(|h| h.contains("bypass"))
+            }),
+            "bypass disclosure B: {warnings_b:?}"
+        );
+        // Contrast: applied TrackVolume lane still shadows + effective=automation.
+        let vol = AutomationTarget::TrackVolume { track_id: lead_id };
+        let warnings_c = parameter_shadow_warnings(
+            &project,
+            &[Op::SetParam {
+                target: vol,
+                old_val: -3.0,
+                new_val: 0.0,
+            }],
+        );
+        assert!(
+            warnings_c
+                .iter()
+                .any(|w| w["code"] == "parameterShadowedByAutomation"),
+            "applied lane still shadows: {warnings_c:?}"
+        );
+        let mut args_c = Map::new();
+        args_c.insert("lane".to_owned(), Value::from("TrackVolume"));
+        args_c.insert("ticks".to_owned(), serde_json::json!([0]));
+        let edit_c = automation::plan(&project, &args_c, lead_id).expect("plan C");
+        assert!(edit_c.applied_in_offline_render, "contrast applied");
+        assert_eq!(edit_c.values_before[0].source, "automation");
+        assert_eq!(edit_c.values_before[0].effective_value, -6.0);
     }
 }

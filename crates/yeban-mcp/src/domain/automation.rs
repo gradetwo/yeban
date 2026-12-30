@@ -63,6 +63,14 @@ impl AutomationReading {
         Value::Object(map)
     }
 
+    /// 泳道未在离线渲染生效时，生效值回落静态值（static wins）：
+    /// `automationValue` 保留泳道读数，但 `effectiveValue`/`source`
+    /// 不得再声称自动化生效（ISS-MYAC8608-DC03DE）。
+    pub fn disclose_static_wins(&mut self) {
+        self.effective_value = self.static_value;
+        self.source = "static";
+    }
+
     /// 按**唯一求值入口**批量读一组 tick（单次读取静态值与使能位 + 批量 `automation_values_at`）。
     fn read_batch(
         project: &YebanProjectV1,
@@ -380,8 +388,14 @@ impl AutomationEdit {
                     "blocking": false,
                     "reason": reason,
                     "message": format!(
-                        "automation lane `{}` is not applied in offline render (reason: {reason})",
-                        self.target_label
+                        "automation lane `{}` is not applied in offline render (reason: {reason}); \
+                         static value wins in offline render{}",
+                        self.target_label,
+                        if self.residual_reason == Some(LaneResidual::DeviceBypassed) {
+                            " because the device is bypassed (un-bypass it for the lane to apply)"
+                        } else {
+                            ""
+                        }
                     ),
                 }));
             }
@@ -867,7 +881,7 @@ pub(crate) fn plan_with_cached_digest(
     };
 
     let read_ticks = parse_read_ticks(arguments)?;
-    let values_before = AutomationReading::read_batch(project, &target, &read_ticks)?;
+    let mut values_before = AutomationReading::read_batch(project, &target, &read_ticks)?;
 
     let digest_before = match cached_digest {
         Some(digest) => digest,
@@ -1375,6 +1389,16 @@ pub(crate) fn plan_with_cached_digest(
         offline_render_support_with_lane(project, lane, &target)
     };
     let (applied_in_offline_render, residual_reason, offline_render_error) = offline_support;
+    if !applied_in_offline_render {
+        for reading in values_before.iter_mut().chain(
+            values_after
+                .as_mut()
+                .map_or(&mut [][..], Vec::as_mut_slice)
+                .iter_mut(),
+        ) {
+            reading.disclose_static_wins();
+        }
+    }
 
     let response_lane: Option<&AutomationLane> = simulated_lane.as_ref().or(lane);
     let points = response_lane
@@ -1851,8 +1875,13 @@ pub fn apply(
             let project = domain
                 .active_project()
                 .ok_or_else(super::no_active_project)?;
-            let actual_readings =
+            let mut actual_readings =
                 AutomationReading::read_batch(project, &edit.target, &edit.read_ticks)?;
+            if !edit.applied_in_offline_render {
+                for reading in &mut actual_readings {
+                    reading.disclose_static_wins();
+                }
+            }
             if &actual_readings != predicted {
                 return Err(
                     fault_json!(conflict, "自动化写入后的读数与只读规划的预测不一致 (预览会撒谎)", "predicted": predicted.iter().map(|r| r.to_value()).collect::<Vec<_>>(),

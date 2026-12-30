@@ -1735,6 +1735,9 @@ pub enum LaneResidual {
     BusTrack,
     /// `SendGain` 的路由边不在**保留子图**里（被剪枝）。
     PrunedEdge,
+    /// `DeviceParam`：目标设备已被**旁路**（bypassed），泳道不生效的真实原因
+    /// 是旁路而非参数无落点（ISS-MYAC8608-DC03DE）。
+    DeviceBypassed,
 }
 
 impl LaneResidual {
@@ -1746,6 +1749,7 @@ impl LaneResidual {
             Self::DeviceParamNotChannelStrip => "deviceParamNotChannelStrip",
             Self::BusTrack => "busTrack",
             Self::PrunedEdge => "prunedEdge",
+            Self::DeviceBypassed => "deviceBypassed",
         }
     }
 }
@@ -1788,10 +1792,23 @@ pub fn unsupported_lane_reason(
                 Some(LaneResidual::BusTrack)
             }
         }
-        AutomationTarget::DeviceParam { track_id, .. } => {
+        AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            ..
+        } => {
             if rendered_nodes.contains(track_id) && device_param_lane_is_applicable(project, target)
             {
                 None
+            } else if project
+                .tracks
+                .get(track_id)
+                .and_then(|track| track.devices.get(*slot_index))
+                .is_some_and(|device| device.bypassed)
+            {
+                // 旁路的通道条效果器参数本身有落点，真实原因是 bypass，
+                // 不得误报 deviceParamNotChannelStrip。
+                Some(LaneResidual::DeviceBypassed)
             } else {
                 Some(LaneResidual::DeviceParamNotChannelStrip)
             }
