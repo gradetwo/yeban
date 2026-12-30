@@ -617,7 +617,12 @@ pub fn import_target_is_empty(project: &YebanProjectV1) -> bool {
             .clip_pool
             .values()
             .any(|entry| match &entry.content {
-                ClipContent::Midi { notes } => !notes.is_empty(),
+                // T-FIX-2020521: a freshly created project carries only the
+                // default seed Motif clip; that placeholder is not user
+                // content and must not gate meter/key/title adoption off.
+                ClipContent::Midi { notes } => {
+                    !notes.is_empty() && !is_default_seed_motif(entry, notes)
+                }
                 ClipContent::Audio { .. } => true,
             })
         && project.tracks.values().all(|track| {
@@ -626,6 +631,27 @@ pub fn import_target_is_empty(project: &YebanProjectV1) -> bool {
                 .values()
                 .all(|lane| lane.points.is_empty())
         })
+}
+
+/// 是否为新建工程的默认种子 Motif 片段（`Motif` + C4 D4 E4 G4 各 1 拍，
+/// 与 MCP `project_create::DEFAULT_SEED_NOTES` 同形；T-FIX-2020521）。
+fn is_default_seed_motif(
+    entry: &yeban_model::ClipPoolEntry,
+    notes: &std::collections::BTreeMap<EntityId, yeban_model::MidiNote>,
+) -> bool {
+    if entry.name != "Motif" || notes.len() != 4 {
+        return false;
+    }
+    let mut sorted: Vec<&yeban_model::MidiNote> = notes.values().collect();
+    sorted.sort_by_key(|note| note.start_tick);
+    sorted.iter().enumerate().all(|(index, note)| {
+        note.start_tick == index as u64 * MODEL_PPQ
+            && note.duration_ticks == MODEL_PPQ
+            && note.pitch == [60, 62, 64, 67][index]
+            && note.channel.is_none()
+            && note.syllable.is_none()
+            && note.pitch_bend_curve.is_empty()
+    })
 }
 
 /// 测试夹具与基线：一个**没有内容**的工程（演示工程去掉段落 / 音符 / 音频片段 /
@@ -1308,7 +1334,9 @@ pub fn adopt_title(
     let candidate = unique_conductor_text(&parsed.texts, None)
         .or_else(|| unique_conductor_text(&parsed.track_names, Some(DEFAULT_CONDUCTOR_NAME)));
     if let Some(new_title) = candidate {
-        if target_empty && project.title.is_empty() {
+        // T-FIX-2020521: the model default title "Untitled" is a
+        // placeholder, not a user title; it must not block adoption.
+        if target_empty && (project.title.is_empty() || project.title == "Untitled") {
             return ScalarAdoption {
                 op: Some(Op::SetTitle {
                     old_title: project.title.clone(),
@@ -1860,6 +1888,7 @@ fn count_losses(
     track_name: &ScalarAdoption,
     key_signature: &ScalarAdoption,
     copyright: &ScalarAdoption,
+    title: &ScalarAdoption,
     marker: (usize, Option<String>),
     track_partitions_dropped: usize,
     pitch_bends_attached: usize,
@@ -1893,6 +1922,13 @@ fn count_losses(
             (read.saturating_sub(program_names_attached), None)
         } else if kind == MidiAuxEventKind::ProgramChange {
             (read.saturating_sub(program_changes_attached), None)
+        } else if kind == MidiAuxEventKind::Text {
+            // T-FIX-2020521: an FF 01 adopted as project.title is stored,
+            // not lost; only the remaining text events count as dropped.
+            (
+                read.saturating_sub(usize::from(title.op.is_some())),
+                title.reason.clone(),
+            )
         } else if kind == MidiAuxEventKind::TrackName {
             (
                 track_name.dropped.saturating_sub(track_names_attached),
@@ -2504,6 +2540,7 @@ pub fn plan_midi_import(
         &track_name,
         &key_signature,
         &copyright,
+        &title,
         (marker_dropped, marker_reason),
         track_partitions_dropped,
         bends_attached,
