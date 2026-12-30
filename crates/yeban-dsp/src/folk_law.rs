@@ -527,8 +527,11 @@ fn blep_saw(phase: f32, dt: f32) -> f32 {
 /// 腔体与厅堂立体声扩散环形缓冲长度（4096 样本，48 kHz 下 ~85.3 ms）。
 const FOLK_ROOM_RING_LEN: usize = 4096;
 
-/// 弹拨波导弦定长环形延迟线（1536 样本，48 kHz 下覆盖低至 ~31 Hz，96 kHz 下覆盖古琴一弦 C2）。
-const FOLK_PLUCK_MODES: usize = 16;
+/// 弹拨模态双极化耦合弦振子数量（对齐实测拟合平均 24 模态，覆盖完整木腔高频泛音）。
+const FOLK_PLUCK_MODES: usize = 24;
+
+/// 弹拨空弦交感共振器数量（模拟琴码耦合其余空弦产生的尾音非谐波共鸣峰）。
+const FOLK_SYMP_STRINGS: usize = 4;
 
 /// 金石钟磬模态振子数量（定长零分配）。
 const FOLK_METAL_MODES: usize = 8;
@@ -597,6 +600,11 @@ pub struct FolkVoice {
     pluck_energy: f32,
     pluck_bloom_env: f32,
     pluck_bloom_decay: f32,
+    // 空弦交感共振器（桥码耦合，补齐纯模态尾音缺失的非谐波共鸣）
+    symp_res_phase: [f32; FOLK_SYMP_STRINGS],
+    symp_res_freq: [f32; FOLK_SYMP_STRINGS],
+    symp_res_amp: [f32; FOLK_SYMP_STRINGS],
+    symp_res_dec: [f32; FOLK_SYMP_STRINGS],
     // 金石钟磬 8 模态非谐振振子组
     metal_phase: [f32; FOLK_METAL_MODES],
     metal_amp: [f32; FOLK_METAL_MODES],
@@ -665,6 +673,10 @@ impl FolkVoice {
             pluck_energy: 0.0,
             pluck_bloom_env: 0.0,
             pluck_bloom_decay: 0.999,
+            symp_res_phase: [0.0; FOLK_SYMP_STRINGS],
+            symp_res_freq: [110.0, 146.832, 164.814, 220.0],
+            symp_res_amp: [0.0; FOLK_SYMP_STRINGS],
+            symp_res_dec: [0.9995; FOLK_SYMP_STRINGS],
             metal_phase: [0.0; FOLK_METAL_MODES],
             metal_amp: [0.0; FOLK_METAL_MODES],
             metal_decay: [0.999; FOLK_METAL_MODES],
@@ -828,29 +840,35 @@ impl FolkVoice {
                     continue;
                 }
 
-                // 拨位梳状包络 |sin(k π β)| / k^p
-                let comb = libm::sinf(k * core::f32::consts::PI * beta).abs().max(0.08);
+                // 拨位梳状包络：弱拨保留清晰节点凹陷，重拨部分填平梳状陷波（借鉴实测拨弦力度规律）
+                let raw_sin = libm::sinf(k * core::f32::consts::PI * beta);
+                let comb_raw = raw_sin.abs().max(0.08);
+                let notch_fill =
+                    (0.38 * vel * vel * (0.55 + 0.45 * law.vel_to_bright)).clamp(0.0, 0.55);
+                let comb = lerp(comb_raw, 0.55 + 0.45 * comb_raw, notch_fill);
                 let slope = if is_guqin {
-                    0.68
+                    0.64
                 } else {
-                    (0.50 + 0.34 * roll).clamp(0.55, 1.25)
+                    (0.48 + 0.32 * roll).clamp(0.52, 1.22)
                 };
                 let pluck_w = comb / libm::powf(k, slope);
 
-                // 槽腹多模态木腔加权（古琴实测 95/368/515/735/1080 Hz 共振分布；其余弹拨乐由下游固定共振腔体塑形）
+                // 槽腹多模态木腔加权（对标自得琴社实测 28/40/28/3% 频段能量分布与温润木腔峰）
                 let body_w = if is_guqin {
                     let g_lo =
-                        0.24 * libm::expf(-0.5 * ((fk - 95.0) / 55.0) * ((fk - 95.0) / 55.0));
+                        0.28 * libm::expf(-0.5 * ((fk - 95.0) / 52.0) * ((fk - 95.0) / 52.0));
+                    let g_m0 =
+                        0.24 * libm::expf(-0.5 * ((fk - 245.0) / 62.0) * ((fk - 245.0) / 62.0));
                     let g_m1 =
-                        0.30 * libm::expf(-0.5 * ((fk - 368.0) / 42.0) * ((fk - 368.0) / 42.0));
+                        0.46 * libm::expf(-0.5 * ((fk - 372.0) / 58.0) * ((fk - 372.0) / 58.0));
                     let g_m2 =
-                        0.44 * libm::expf(-0.5 * ((fk - 515.0) / 60.0) * ((fk - 515.0) / 60.0));
+                        1.05 * libm::expf(-0.5 * ((fk - 535.0) / 85.0) * ((fk - 535.0) / 85.0));
                     let g_m3 =
-                        0.18 * libm::expf(-0.5 * ((fk - 735.0) / 80.0) * ((fk - 735.0) / 80.0));
+                        0.58 * libm::expf(-0.5 * ((fk - 735.0) / 100.0) * ((fk - 735.0) / 100.0));
                     let g_hi =
-                        0.11 * libm::expf(-0.5 * ((fk - 1080.0) / 170.0) * ((fk - 1080.0) / 170.0));
-                    let floor = 0.055 / (1.0 + libm::powf(fk / 1100.0, 2.0));
-                    g_lo + g_m1 + g_m2 + g_m3 + g_hi + floor
+                        0.32 * libm::expf(-0.5 * ((fk - 1060.0) / 190.0) * ((fk - 1060.0) / 190.0));
+                    let floor = 0.065 / (1.0 + libm::powf(fk / 1200.0, 2.0));
+                    g_lo + g_m0 + g_m1 + g_m2 + g_m3 + g_hi + floor
                 } else {
                     0.34 / (1.0 + libm::powf(fk / law.high_shelf_hz.clamp(2200.0, 7500.0), 1.6))
                 };
@@ -858,7 +876,7 @@ impl FolkVoice {
                 let vel_s = libm::powf(vel.max(0.05), 1.0 + 0.06 * k);
                 let vel_f = libm::powf(vel.max(0.05), 1.05 + 0.04 * k);
                 let prompt_extra = 0.06 / (1.0 + libm::powf(fk / 2200.0, 1.8));
-                let scale = if is_guqin { 0.85 } else { 0.58 };
+                let scale = 0.58_f32;
                 self.pluck_amp_slow[m] = pluck_w * body_w * vel_s * scale * 0.62;
                 self.pluck_amp_fast[m] =
                     pluck_w * (body_w * 0.65 + prompt_extra) * vel_f * scale * 0.52;
@@ -874,16 +892,57 @@ impl FolkVoice {
                 self.pluck_atk_coeff[m] = 1.0 - libm::expf(-1.0 / (atk_s * self.sr));
                 self.pluck_atk_env[m] = 0.0;
 
-                // 确定性非同相随机初相，消除所有泛音在 t=0 齐相叠加造成的合成器点击感
-                self.pluck_phase1[m] = (self.next_noise() * 0.5 + 0.5) * core::f32::consts::TAU;
-                self.pluck_phase2[m] = (self.next_noise() * 0.5 + 0.5) * core::f32::consts::TAU;
+                // 物理拨弦边界相干初相（sin(kπβ) 符号定相位 + 极小色散），避免随机初相干涉导致起音发胀
+                let base_ph = if raw_sin >= 0.0 {
+                    0.0_f32
+                } else {
+                    core::f32::consts::PI
+                };
+                let disp = (0.14 + 0.015 * k).min(0.42);
+                self.pluck_phase1[m] = base_ph + self.next_noise() * disp;
+                self.pluck_phase2[m] = base_ph + self.next_noise() * (disp * 1.45) + 0.18;
             }
 
-            self.pluck_pitch_env = 0.0055 * vel * (0.65 + 0.45 * law.vel_to_bright);
-            self.pluck_pitch_decay = libm::expf(-1.0 / (0.045 * self.sr));
+            // 力度张力调制音高上拉：重拨约 12-16 cents 起音微涨，随张力松弛指数回落
+            self.pluck_pitch_env = 0.0085 * vel * vel * (0.60 + 0.50 * law.vel_to_bright);
+            self.pluck_pitch_decay = libm::expf(-1.0 / (0.052 * self.sr));
             self.pluck_energy = vel;
             self.pluck_bloom_env = 1.0;
-            self.pluck_bloom_decay = libm::expf(-1.0 / (0.14 * self.sr));
+            self.pluck_bloom_decay = libm::expf(-1.0 / (0.15 * self.sr));
+
+            // 桥码耦合 4 路空弦交感共振器：古琴取正调其余空弦 (G2/A2/C3/D3)，其余弹拨取琵琶空弦 (A2/D3/E3/A3)
+            let open_freqs: [f32; FOLK_SYMP_STRINGS] = if is_guqin {
+                [98.00, 110.00, 196.00, 293.66]
+            } else {
+                [110.00, 146.832, 164.814, 220.00]
+            };
+            let symp_couple = if is_guqin { 0.0145 } else { 0.012 };
+            for s in 0..FOLK_SYMP_STRINGS {
+                let sf = open_freqs[s];
+                self.symp_res_freq[s] = sf;
+                // 若激发基频或其低次泛音靠近该空弦，桥码耦合更强
+                let dist_min = {
+                    let mut best = 100.0_f32;
+                    for h in 1..=4 {
+                        let r = (f0 * h as f32) / sf;
+                        let d = (r - 1.0).abs();
+                        if d < best {
+                            best = d;
+                        }
+                    }
+                    best
+                };
+                let near_boost = 1.0 + 1.35 * libm::expf(-dist_min * dist_min * 45.0);
+                // 叠加保留旧余韵，防止连奏/连弹把空弦共振截断
+                self.symp_res_amp[s] =
+                    (self.symp_res_amp[s] * 0.72 + vel * symp_couple * near_boost).min(0.032);
+                let symp_tau = if is_guqin {
+                    2.15 + 0.25 * (3 - s) as f32
+                } else {
+                    1.45 + 0.20 * (3 - s) as f32
+                };
+                self.symp_res_dec[s] = libm::expf(-1.0 / (symp_tau * self.sr));
+            }
             self.breath_low_bp
                 .set_bandpass(self.sr, if is_guqin { 410.0 } else { 320.0 }, 1.2);
             self.string_lp1 = 0.0;
@@ -1343,16 +1402,36 @@ impl FolkVoice {
                 }
                 self.pluck_energy = max_amp;
 
-                // 有机半甲半肉触弦瞬态 + 面板空腔轻敲（纯 8-14ms 短瞬态，无持续杂噪）
-                let nail_env = self.trans_env * (1.0 - self.trans_env * 0.35);
+                // 4 路空弦交感共振（桥码驱动的尾音非谐波共鸣峰，独立长衰减）
+                let mut symp_sum = 0.0_f32;
+                for s in 0..FOLK_SYMP_STRINGS {
+                    let sa = self.symp_res_amp[s];
+                    if sa < 1e-6 {
+                        continue;
+                    }
+                    self.symp_res_phase[s] += self.symp_res_freq[s] * inv_sr_tau;
+                    if self.symp_res_phase[s] >= core::f32::consts::TAU {
+                        self.symp_res_phase[s] -= core::f32::consts::TAU;
+                    }
+                    symp_sum += libm::sinf(self.symp_res_phase[s]) * sa;
+                    let next_sa = flush_denormal(sa * self.symp_res_dec[s] * rel_damp);
+                    self.symp_res_amp[s] = next_sa;
+                    if next_sa > max_amp {
+                        max_amp = next_sa;
+                    }
+                }
+                self.pluck_energy = max_amp;
+
+                // 塑形触弦起音瞬态（严格经带通与琴腔低频塑形，避免未滤波白噪声产生“撒沙子”感）
+                let nail_env = self.trans_env * (1.0 - self.trans_env * 0.28);
                 let pick = n_friction
                     * self.law.attack_transient
                     * nail_env
                     * self.vel_norm
                     * self.vel_norm
-                    * 0.55;
+                    * 0.36;
                 let wood_tap =
-                    self.breath_low_bp.process(n_white) * self.trans_env * self.vel_norm * 0.14;
+                    self.breath_low_bp.process(n_white) * self.trans_env * self.vel_norm * 0.09;
 
                 // 可选面板/蟒皮弹性耦合层（三弦/琵琶）
                 let plate_layer = if self.law.dimo_amount > 0.08 {
@@ -1367,7 +1446,7 @@ impl FolkVoice {
                 } else {
                     0.0
                 };
-                sum + pick + wood_tap + plate_layer
+                sum + symp_sum + pick + wood_tap + plate_layer
             }
             FolkKind::Metallophone => {
                 // 8 模态非谐振青铜编钟 / 玉石编磬合成器（含青铜撞击音高微涨与木槌/钟体冲击温润层）
