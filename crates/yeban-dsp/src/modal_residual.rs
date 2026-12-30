@@ -143,7 +143,13 @@ fn find_nearest_anchor(data: &[u8], header: &YmrHeader, target_hz: f32) -> Optio
     best.map(|(_, span)| span)
 }
 
-/// 零堆分配的实测模态 + 音高对齐残差单声部。
+#[inline]
+fn smoothstep(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// 零堆分配的实测模态 + 音高对齐残差单声部（支持琵琶推拉弦、打音、回滑音与每周期有机揉弦）。
 #[derive(Debug, Clone)]
 pub struct ModalResidualVoice {
     pack: &'static [u8],
@@ -165,12 +171,44 @@ pub struct ModalResidualVoice {
     mode_count: usize,
     osc_x: [f32; MR_MAX_MODES],
     osc_y: [f32; MR_MAX_MODES],
+    base_omega: [f32; MR_MAX_MODES],
     cos_step: [f32; MR_MAX_MODES],
     sin_step: [f32; MR_MAX_MODES],
     pts_off: [usize; MR_MAX_MODES],
     pts_len: [u16; MR_MAX_MODES],
     seg_idx: [u16; MR_MAX_MODES],
     mode_active: [bool; MR_MAX_MODES],
+    // 琵琶推拉弦 / 倚音 / 打音 / 回滑音 / 每周期有机揉弦与 CC 表达
+    pending_grace: Option<(f32, f32)>,
+    grace_active: bool,
+    grace_start_semis: f32,
+    grace_elapsed_sec: f32,
+    grace_dur_sec: f32,
+    grace_hold_frac: f32,
+    tap_active: bool,
+    tap_semis: f32,
+    tap_elapsed_sec: f32,
+    tap_dur_sec: f32,
+    turn_active: bool,
+    turn_dip_semis: f32,
+    turn_elapsed_sec: f32,
+    turn_dur_sec: f32,
+    note_age_sec: f32,
+    vib_phase: f32,
+    vib_rate_hz: f32,
+    vib_depth_semi: f32,
+    vib_cycle_depth_mul: f32,
+    vib_cycle_rate_mul: f32,
+    vib_depth_smooth: f32,
+    vib_rate_smooth: f32,
+    expr_target: f32,
+    expr_smooth: f32,
+    vib_scale_target: f32,
+    vib_scale_smooth: f32,
+    porta_scale: f32,
+    ctrl_countdown: u8,
+    last_pitch_ratio: f32,
+    rng: u32,
 }
 
 impl Default for ModalResidualVoice {
@@ -203,12 +241,43 @@ impl ModalResidualVoice {
             mode_count: 0,
             osc_x: [0.0; MR_MAX_MODES],
             osc_y: [0.0; MR_MAX_MODES],
+            base_omega: [0.0; MR_MAX_MODES],
             cos_step: [1.0; MR_MAX_MODES],
             sin_step: [0.0; MR_MAX_MODES],
             pts_off: [0; MR_MAX_MODES],
             pts_len: [0; MR_MAX_MODES],
             seg_idx: [0; MR_MAX_MODES],
             mode_active: [false; MR_MAX_MODES],
+            pending_grace: None,
+            grace_active: false,
+            grace_start_semis: 0.0,
+            grace_elapsed_sec: 0.0,
+            grace_dur_sec: 0.08,
+            grace_hold_frac: 0.08,
+            tap_active: false,
+            tap_semis: 2.0,
+            tap_elapsed_sec: 0.0,
+            tap_dur_sec: 0.045,
+            turn_active: false,
+            turn_dip_semis: -1.5,
+            turn_elapsed_sec: 0.0,
+            turn_dur_sec: 0.18,
+            note_age_sec: 0.0,
+            vib_phase: 0.0,
+            vib_rate_hz: 5.0,
+            vib_depth_semi: 0.14,
+            vib_cycle_depth_mul: 1.0,
+            vib_cycle_rate_mul: 1.0,
+            vib_depth_smooth: 1.0,
+            vib_rate_smooth: 1.0,
+            expr_target: 1.0,
+            expr_smooth: 1.0,
+            vib_scale_target: 1.0,
+            vib_scale_smooth: 1.0,
+            porta_scale: 1.0,
+            ctrl_countdown: 0,
+            last_pitch_ratio: 1.0,
+            rng: 0x6C8E_9CF5,
         }
     }
 
@@ -285,6 +354,7 @@ impl ModalResidualVoice {
             let ph = f64::from(phase);
             self.osc_x[m] = libm::cos(ph) as f32;
             self.osc_y[m] = libm::sin(ph) as f32;
+            self.base_omega[m] = omega as f32;
             self.cos_step[m] = libm::cos(omega) as f32;
             self.sin_step[m] = libm::sin(omega) as f32;
             self.pts_off[m] = pts_start;
@@ -292,7 +362,90 @@ impl ModalResidualVoice {
             self.seg_idx[m] = 0;
             self.mode_active[m] = true;
         }
+        self.note_age_sec = 0.0;
+        self.vib_phase = 0.0;
+        self.tap_active = false;
+        self.turn_active = false;
+        self.ctrl_countdown = 0;
+        self.last_pitch_ratio = 1.0;
+        let r1 = self.next_noise();
+        let r2 = self.next_noise();
+        self.vib_cycle_depth_mul = (1.0 + 0.18 * r1).clamp(0.80, 1.18);
+        self.vib_cycle_rate_mul = (1.0 + 0.12 * r2).clamp(0.87, 1.14);
+        self.vib_depth_smooth = self.vib_cycle_depth_mul;
+        self.vib_rate_smooth = self.vib_cycle_rate_mul;
+        if let Some((g_semis, g_ms)) = self.pending_grace.take() {
+            self.grace_start_semis = g_semis.clamp(-5.0, 5.0);
+            self.grace_dur_sec = (g_ms * 0.001 * self.porta_scale).clamp(0.035, 0.28);
+            self.grace_hold_frac = if g_semis.abs() >= 1.5 { 0.12 } else { 0.04 };
+            self.grace_elapsed_sec = 0.0;
+            self.grace_active = true;
+        } else {
+            self.grace_active = false;
+        }
         true
+    }
+
+    #[inline]
+    fn next_noise(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng = x;
+        ((x >> 8) as f32) * (1.0 / 8_388_608.0) - 1.0
+    }
+
+    /// 为下一次拨弦预置琵琶推拉弦/前倚音滑音（`grace_semis` 为半音偏移，`grace_ms` 为滑行时长）。
+    #[inline]
+    pub fn set_next_grace_slide(&mut self, grace_semis: f32, grace_ms: f32) {
+        self.pending_grace = Some((grace_semis.clamp(-5.0, 5.0), grace_ms.clamp(35.0, 240.0)));
+    }
+
+    /// 在当前琵琶余韵中触发左手“打音/带起”。
+    #[inline]
+    pub fn trigger_finger_tap(&mut self, semis: f32, dur_ms: f32) {
+        if !self.active {
+            return;
+        }
+        self.tap_semis = semis.clamp(0.5, 4.0);
+        self.tap_dur_sec = (dur_ms * 0.001).clamp(0.025, 0.095);
+        self.tap_elapsed_sec = 0.0;
+        self.tap_active = true;
+    }
+
+    /// 在当前琵琶尾段触发克制回滑音/推拉叹息。
+    #[inline]
+    pub fn trigger_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
+        if !self.active {
+            return;
+        }
+        self.turn_dip_semis = if dip_semis.abs() < 0.2 {
+            -1.4
+        } else {
+            dip_semis.clamp(-3.5, 3.5)
+        };
+        self.turn_dur_sec = (dur_ms * 0.001).clamp(0.09, 0.34);
+        self.turn_elapsed_sec = 0.0;
+        self.turn_active = true;
+    }
+
+    /// 实时调节表达动态倍率（MIDI CC11 映射）。
+    #[inline]
+    pub fn set_expression(&mut self, scale: f32) {
+        self.expr_target = scale.clamp(0.20, 1.30);
+    }
+
+    /// 实时调节琵琶揉弦深度倍率（MIDI CC1 映射）。
+    #[inline]
+    pub fn set_vibrato_scale(&mut self, scale: f32) {
+        self.vib_scale_target = scale.clamp(0.0, 2.0);
+    }
+
+    /// 实时调节推拉滑音时长倍率（MIDI CC5 映射）。
+    #[inline]
+    pub fn set_portamento_scale(&mut self, scale: f32) {
+        self.porta_scale = scale.clamp(0.40, 2.40);
     }
 
     /// 触发平滑止音释放。
@@ -360,6 +513,107 @@ impl ModalResidualVoice {
             return 0.0;
         }
 
+        // 0. 实时琵琶推拉弦 / 打音 / 回滑音 / 每周期有机揉弦与 CC 表达（每 16 样本更新一次模态角频率）
+        let inv_sr = (1.0 / self.sample_rate) as f32;
+        self.note_age_sec += inv_sr;
+        let cc_k = (26.0 * inv_sr).clamp(0.0002, 0.05);
+        self.expr_smooth += (self.expr_target - self.expr_smooth) * cc_k;
+        self.vib_scale_smooth += (self.vib_scale_target - self.vib_scale_smooth) * cc_k;
+
+        let mut mod_semis = 0.0_f32;
+        let mut vib_duck = 1.0_f32;
+        if self.grace_active {
+            self.grace_elapsed_sec += inv_sr;
+            let raw_u = (self.grace_elapsed_sec / self.grace_dur_sec.max(0.01)).clamp(0.0, 1.0);
+            let hold = self.grace_hold_frac.clamp(0.0, 0.30);
+            let glide_u = if raw_u <= hold {
+                0.0
+            } else {
+                ((raw_u - hold) / (1.0 - hold)).clamp(0.0, 1.0)
+            };
+            mod_semis += self.grace_start_semis * (1.0 - smoothstep(glide_u));
+            vib_duck *= 1.0 - 0.90 * (4.0 * glide_u * (1.0 - glide_u));
+            if raw_u >= 1.0 {
+                self.grace_active = false;
+            }
+        }
+        if self.tap_active {
+            self.tap_elapsed_sec += inv_sr;
+            let u = (self.tap_elapsed_sec / self.tap_dur_sec.max(0.015)).clamp(0.0, 1.0);
+            let shape = if u < 0.22 {
+                smoothstep(u / 0.22)
+            } else if u < 0.48 {
+                1.0
+            } else {
+                1.0 - smoothstep((u - 0.48) / 0.52)
+            };
+            mod_semis += self.tap_semis * shape;
+            vib_duck *= 1.0 - 0.85 * shape;
+            if u >= 1.0 {
+                self.tap_active = false;
+            }
+        }
+        if self.turn_active {
+            self.turn_elapsed_sec += inv_sr;
+            let u = (self.turn_elapsed_sec / self.turn_dur_sec.max(0.06)).clamp(0.0, 1.0);
+            let shape = if u < 0.55 {
+                smoothstep(u / 0.55)
+            } else {
+                1.0 - 0.45 * smoothstep((u - 0.55) / 0.45)
+            };
+            mod_semis += self.turn_dip_semis * shape;
+            vib_duck *= 1.0 - 0.78 * smoothstep(u);
+            if u >= 1.0 {
+                self.turn_active = false;
+            }
+        }
+        // 琵琶仅在延音超过 0.18s 且 CC1 激活时施加柔和揉弦（默认 CC1=64 -> 细腻微揉）
+        if self.note_age_sec > 0.18 && self.vib_scale_smooth > 0.02 {
+            let vib_k = (12.0 * inv_sr).clamp(0.0001, 0.05);
+            self.vib_depth_smooth += (self.vib_cycle_depth_mul - self.vib_depth_smooth) * vib_k;
+            self.vib_rate_smooth += (self.vib_cycle_rate_mul - self.vib_rate_smooth) * vib_k;
+            self.vib_phase +=
+                core::f32::consts::TAU * self.vib_rate_hz * self.vib_rate_smooth * inv_sr;
+            if self.vib_phase >= core::f32::consts::TAU {
+                self.vib_phase -= core::f32::consts::TAU;
+                let rd = self.next_noise();
+                let rr = self.next_noise();
+                self.vib_cycle_depth_mul = (1.0 + 0.18 * rd).clamp(0.80, 1.18);
+                self.vib_cycle_rate_mul = (1.0 + 0.12 * rr).clamp(0.87, 1.14);
+            }
+            let ramp = smoothstep(((self.note_age_sec - 0.18) / 0.25).min(1.0));
+            let s = libm::sinf(self.vib_phase);
+            mod_semis += self.vib_depth_semi
+                * ramp
+                * vib_duck
+                * self.vib_depth_smooth
+                * self.vib_scale_smooth
+                * (s + 0.25 * (0.5 * (1.0 + s) - 0.5));
+        }
+
+        if self.ctrl_countdown == 0 {
+            self.ctrl_countdown = 15;
+            let ratio = if mod_semis.abs() > 1e-4 {
+                libm::powf(2.0, mod_semis / 12.0).clamp(0.5, 2.0)
+            } else {
+                1.0
+            };
+            if (ratio - self.last_pitch_ratio).abs() > 1e-4 {
+                self.last_pitch_ratio = ratio;
+                let nyq = (core::f32::consts::PI * 0.92).min(3.0);
+                for m in 0..self.mode_count {
+                    if !self.mode_active[m] {
+                        continue;
+                    }
+                    let w = (self.base_omega[m] * ratio).min(nyq);
+                    self.cos_step[m] = libm::cosf(w);
+                    self.sin_step[m] = libm::sinf(w);
+                }
+            }
+        } else {
+            self.ctrl_countdown -= 1;
+        }
+
         // 1. 模态正交振子组求和（严格复现 ElectricPipa 推进方式）
         let mut modal_sum = 0.0_f32;
         for m in 0..self.mode_count {
@@ -408,7 +662,10 @@ impl ModalResidualVoice {
         }
 
         self.pos += self.pos_step;
-        let out = (modal_sum * self.modal_gain * env_gate + res_sample) * self.vel * self.damp;
+        let out = (modal_sum * self.modal_gain * env_gate + res_sample)
+            * self.vel
+            * self.damp
+            * self.expr_smooth;
         out.clamp(-1.0, 1.0)
     }
 }

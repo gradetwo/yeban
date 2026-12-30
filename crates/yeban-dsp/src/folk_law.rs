@@ -536,17 +536,42 @@ const FOLK_SYMP_STRINGS: usize = 4;
 /// 金石钟磬模态振子数量（定长零分配）。
 const FOLK_METAL_MODES: usize = 8;
 
-/// 民族拉弦与竹管吹奏连续物理建模声部（零堆分配、无锁、纯 `libm`）。
+#[inline]
+fn smoothstep(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// 民族拉弦与竹管吹奏连续物理建模声部（零堆分配、无锁、纯 `libm`，支持 S 型滑音、有机压揉与 MIDI CC/键位技法）。
 #[derive(Debug, Clone)]
 pub struct FolkVoice {
     sr: f32,
     law: FolkTimbreLaw,
     active: bool,
     gate: bool,
-    // 音高、滑音、揉弦
+    // 音高、S 型加减速滑音、每周期有机揉弦与演奏技法
     phase: f32,
     current_f0: f32,
     target_f0: f32,
+    last_f0_hz: f32,
+    slide_start_f0: f32,
+    slide_elapsed_sec: f32,
+    slide_dur_sec: f32,
+    slide_hold_frac: f32,
+    slide_active: bool,
+    pending_grace: Option<(f32, f32)>,
+    tap_active: bool,
+    tap_semis: f32,
+    tap_elapsed_sec: f32,
+    tap_dur_sec: f32,
+    turn_active: bool,
+    turn_dip_semis: f32,
+    turn_elapsed_sec: f32,
+    turn_dur_sec: f32,
+    note_drive: f32,
+    note_age_sec: f32,
+    is_legato_note: bool,
+    bow_breath_lp: f32,
     porta_coeff: f32,
     scoop_env: f32,
     scoop_decay: f32,
@@ -555,6 +580,18 @@ pub struct FolkVoice {
     vib_env: f32,
     vib_delay_samples: u32,
     vib_elapsed: u32,
+    vib_cycle_depth_mul: f32,
+    vib_cycle_rate_mul: f32,
+    vib_depth_smooth: f32,
+    vib_rate_smooth: f32,
+    // 实时 MIDI CC 表达控制状态（CC1/CC5/CC11/CC20/CC68）
+    expr_target: f32,
+    expr_smooth: f32,
+    vib_scale_target: f32,
+    vib_scale_smooth: f32,
+    porta_scale: f32,
+    legato_pedal: bool,
+    last_cc20_zone: u8,
     // 弓压 / 气压包络与瞬态
     env: f32,
     attack_coeff: f32,
@@ -635,6 +672,25 @@ impl FolkVoice {
             phase: 0.0,
             current_f0: 440.0,
             target_f0: 440.0,
+            last_f0_hz: 0.0,
+            slide_start_f0: 440.0,
+            slide_elapsed_sec: 0.0,
+            slide_dur_sec: 0.08,
+            slide_hold_frac: 0.0,
+            slide_active: false,
+            pending_grace: None,
+            tap_active: false,
+            tap_semis: 2.0,
+            tap_elapsed_sec: 0.0,
+            tap_dur_sec: 0.045,
+            turn_active: false,
+            turn_dip_semis: -1.6,
+            turn_elapsed_sec: 0.0,
+            turn_dur_sec: 0.20,
+            note_drive: 0.5,
+            note_age_sec: 0.0,
+            is_legato_note: false,
+            bow_breath_lp: 0.0,
             porta_coeff: 0.01,
             scoop_env: 0.0,
             scoop_decay: 0.999,
@@ -643,6 +699,17 @@ impl FolkVoice {
             vib_env: 0.0,
             vib_delay_samples: 4800,
             vib_elapsed: 0,
+            vib_cycle_depth_mul: 1.0,
+            vib_cycle_rate_mul: 1.0,
+            vib_depth_smooth: 1.0,
+            vib_rate_smooth: 1.0,
+            expr_target: 1.0,
+            expr_smooth: 1.0,
+            vib_scale_target: 1.0,
+            vib_scale_smooth: 1.0,
+            porta_scale: 1.0,
+            legato_pedal: false,
+            last_cc20_zone: 0,
             env: 0.0,
             attack_coeff: 0.002,
             release_coeff: 0.001,
@@ -778,6 +845,7 @@ impl FolkVoice {
         legato: bool,
     ) {
         self.configure(sample_rate, law);
+        let legato = legato || (self.legato_pedal && self.active);
         let f0 = f0_hz.clamp(45.0, self.sr * 0.22);
         self.vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.05, 1.0);
         let is_guqin_ymr = law.kind == FolkKind::Plucked
@@ -860,19 +928,41 @@ impl FolkVoice {
             self.erhu_dwg_active = false;
             self.erhu_dwg.reset();
         }
+        let prev_f0 = self.last_f0_hz;
+        self.last_f0_hz = f0;
+        let grace = self.pending_grace.take();
         self.target_f0 = f0;
+        self.note_age_sec = 0.0;
+        self.tap_active = false;
+        self.turn_active = false;
         self.breath_low_bp
             .set_bandpass(self.sr, (f0 * 1.15).clamp(120.0, 2400.0), 1.4);
+
+        let pitch_step = if prev_f0 > 40.0 {
+            12.0 * libm::log2f(f0 / prev_f0)
+        } else {
+            0.0
+        };
+        let high_reg = ((f0 - 220.0) / 260.0).clamp(0.0, 1.0);
+        let step_bias = (pitch_step / 10.0).clamp(-0.35, 0.35);
+        self.note_drive =
+            ((self.vel_norm - 0.50) * 1.45 + step_bias + 0.16 * high_reg).clamp(0.0, 1.0);
 
         let scoop_tau = (law.scoop_ms * 0.001 * self.sr).max(32.0);
         self.scoop_decay = libm::expf(-1.0 / scoop_tau);
         self.scoop_semis = law.scoop_cents / 100.0;
 
+        let r1 = self.next_noise();
+        let r2 = self.next_noise();
+        self.vib_cycle_depth_mul = (1.0 + 0.18 * r1).clamp(0.80, 1.18);
+        self.vib_cycle_rate_mul = (1.0 + 0.12 * r2).clamp(0.87, 1.14);
+
         if !legato || !self.active || self.env < 0.05 {
-            self.current_f0 = f0;
-            self.scoop_env = 1.0;
+            self.is_legato_note = false;
             self.vib_elapsed = 0;
             self.vib_env = 0.0;
+            self.vib_depth_smooth = self.vib_cycle_depth_mul;
+            self.vib_rate_smooth = self.vib_cycle_rate_mul;
             self.trans_env = 1.0;
             let trans_ms = match law.kind {
                 FolkKind::Bowed => 22.0,
@@ -890,6 +980,7 @@ impl FolkVoice {
                 self.string_lp2 = 0.0;
                 self.string_lp3 = 0.0;
                 self.drift_lp = 0.0;
+                self.bow_breath_lp = 0.0;
                 self.friction_bp.reset();
                 self.breath_low_bp.reset();
                 self.dimo_bp.reset();
@@ -905,12 +996,65 @@ impl FolkVoice {
                     .wrapping_mul(0x9E37_79B9)
                     | 1;
             }
+            if let Some((g_semis, g_ms)) = grace {
+                let start_f0 = (f0 * libm::powf(2.0, g_semis.clamp(-7.0, 7.0) / 12.0))
+                    .clamp(45.0, self.sr * 0.22);
+                self.current_f0 = start_f0;
+                self.slide_start_f0 = start_f0;
+                self.slide_elapsed_sec = 0.0;
+                self.slide_dur_sec = (g_ms * 0.001 * self.porta_scale).clamp(0.035, 0.30);
+                self.slide_hold_frac = if g_semis.abs() >= 1.5 { 0.13 } else { 0.05 };
+                self.slide_active = true;
+                self.scoop_env = 0.0;
+            } else if law.kind == FolkKind::Bowed && pitch_step >= 4.0 && self.vel_norm >= 0.65 {
+                // 马头琴上行强跳进自动触发细腻草原垫指上滑音
+                let auto_semis = (-1.2 - 0.08 * (pitch_step - 4.0).min(5.0)).clamp(-1.8, -1.2);
+                let start_f0 =
+                    (f0 * libm::powf(2.0, auto_semis / 12.0)).clamp(45.0, self.sr * 0.22);
+                self.current_f0 = start_f0;
+                self.slide_start_f0 = start_f0;
+                self.slide_elapsed_sec = 0.0;
+                self.slide_dur_sec = (0.085 * self.porta_scale).clamp(0.05, 0.22);
+                self.slide_hold_frac = 0.06;
+                self.slide_active = true;
+                self.scoop_env = 0.0;
+            } else {
+                self.current_f0 = f0;
+                self.slide_start_f0 = f0;
+                self.slide_active = false;
+                self.scoop_env = 1.0;
+            }
         } else {
-            // 连奏：保留当前基频平滑滑音，轻微回落揉弦后自然重新绽放。
-            self.scoop_env = 0.25;
-            self.vib_elapsed = self.vib_delay_samples / 2;
-            self.vib_env *= 0.35;
-            self.trans_env = 0.20;
+            // 连奏：启用对数音高 S 型加减速滑音，滑行中暂停揉弦、落音后自然绽放
+            self.is_legato_note = true;
+            self.scoop_env = 0.0;
+            self.vib_elapsed = 0;
+            self.vib_env *= 0.30;
+            self.trans_env = 0.14;
+            if let Some((g_semis, g_ms)) = grace {
+                let start_f0 = (f0 * libm::powf(2.0, g_semis.clamp(-7.0, 7.0) / 12.0))
+                    .clamp(45.0, self.sr * 0.22);
+                self.current_f0 = start_f0;
+                self.slide_start_f0 = start_f0;
+                self.slide_elapsed_sec = 0.0;
+                self.slide_dur_sec = (g_ms * 0.001 * self.porta_scale).clamp(0.035, 0.30);
+                self.slide_hold_frac = if g_semis.abs() >= 1.5 { 0.12 } else { 0.04 };
+                self.slide_active = true;
+            } else {
+                let interval = (12.0 * libm::log2f(f0 / self.current_f0.max(40.0))).abs();
+                if interval >= 0.05 {
+                    self.slide_start_f0 = self.current_f0;
+                    self.slide_elapsed_sec = 0.0;
+                    let base_sec =
+                        (law.portamento_ms.max(20.0) * 0.001 * self.porta_scale).clamp(0.024, 0.40);
+                    let dist_scale = (0.78 + 0.11 * interval).clamp(0.80, 1.55);
+                    self.slide_dur_sec = (base_sec * dist_scale).clamp(0.035, 0.42);
+                    self.slide_hold_frac = 0.0;
+                    self.slide_active = true;
+                } else {
+                    self.slide_active = false;
+                }
+            }
         }
 
         // 弹拨 16 模态双极化耦合弦：独立各次泛音衰减、真实弦刚性非谐度与槽腹木腔辐射加权
@@ -1184,26 +1328,134 @@ impl FolkVoice {
         self.gate = true;
     }
 
-    /// 为下一次二胡起音预置前倚音或垫指滑音（`grace_semis` 为半音偏移，`grace_ms` 为滑行时长）。
+    /// 为下一次起音预置前倚音 / 垫指滑音 / 古琴绰注 / 琵琶推拉滑音（覆盖全部拉弦与弹拨乐器）。
     #[inline]
-    pub fn set_erhu_grace_slide(&mut self, grace_semis: f32, grace_ms: f32) {
-        self.erhu_dwg.set_next_grace_slide(grace_semis, grace_ms);
+    pub fn set_grace_slide(&mut self, grace_semis: f32, grace_ms: f32) {
+        let g_s = grace_semis.clamp(-7.0, 7.0);
+        let g_ms = grace_ms.clamp(35.0, 260.0);
+        self.pending_grace = Some((g_s, g_ms));
+        self.erhu_dwg.set_next_grace_slide(g_s, g_ms);
+        self.gq_dwg.set_next_grace_slide(g_s, g_ms);
+        self.mr_voice.set_next_grace_slide(g_s, g_ms);
     }
 
-    /// 在当前发声的二胡长音中触发一次左手打音（不换弓，清脆上邻音轻击回落）。
+    /// 清除尚未触发的预置滑音装饰（供 Keyswitch `C0` 或 CC20 复位使用）。
     #[inline]
-    pub fn trigger_erhu_finger_tap(&mut self, semis: f32, dur_ms: f32) {
+    pub fn clear_pending_ornament(&mut self) {
+        self.pending_grace = None;
+    }
+
+    /// 在当前发声长音/余韵中触发一次左手打音 / 掐起 / 带起（覆盖全部拉弦与弹拨乐器）。
+    #[inline]
+    pub fn trigger_finger_tap(&mut self, semis: f32, dur_ms: f32) {
         if self.erhu_dwg_active {
             self.erhu_dwg.trigger_finger_tap(semis, dur_ms);
+        } else if self.gq_dwg_active {
+            self.gq_dwg.trigger_finger_tap(semis, dur_ms);
+        } else if self.mr_active {
+            self.mr_voice.trigger_finger_tap(semis, dur_ms);
+        } else if self.active {
+            self.tap_semis = semis.clamp(0.5, 5.0);
+            self.tap_dur_sec = (dur_ms * 0.001).clamp(0.025, 0.095);
+            self.tap_elapsed_sec = 0.0;
+            self.tap_active = true;
         }
     }
 
-    /// 在当前二胡乐句尾音触发一次克制悠扬的回滑音（配合弓压缓收）。
+    /// 在当前乐句尾音触发一次克制悠扬的回滑音 / 退复（覆盖全部拉弦与弹拨乐器）。
     #[inline]
-    pub fn trigger_erhu_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
+    pub fn trigger_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
         if self.erhu_dwg_active {
             self.erhu_dwg.trigger_tail_turn(dip_semis, dur_ms);
+        } else if self.gq_dwg_active {
+            self.gq_dwg.trigger_tail_turn(dip_semis, dur_ms);
+        } else if self.mr_active {
+            self.mr_voice.trigger_tail_turn(dip_semis, dur_ms);
+        } else if self.active {
+            self.turn_dip_semis = if dip_semis.abs() < 0.2 {
+                -1.6
+            } else {
+                dip_semis.clamp(-4.0, 4.0)
+            };
+            self.turn_dur_sec = (dur_ms * 0.001).clamp(0.09, 0.36);
+            self.turn_elapsed_sec = 0.0;
+            self.turn_active = true;
         }
+    }
+
+    /// 实时响应标准 MIDI CC 控制（零堆分配）：
+    /// - `CC1`（Mod Wheel）：揉弦深度倍率（`0` = 直音，`64` = `1.0x`，`127` = `1.85x`）
+    /// - `CC5`（Portamento Time）：滑音时长倍率（`0` = `0.45x`，`64` = `1.0x`，`127` = `2.2x`）
+    /// - `CC11`（Expression）：运弓/拨弦动态表达倍率（`0` = `0.20x`，`100` ≈ `1.0x`，`127` = `1.20x`）
+    /// - `CC20`（Articulation Trigger）：`0..=31` 复位，`32..=63` 预置垫指上滑音，`64..=95` 触发打音，`96..=127` 触发句尾回滑音
+    /// - `CC68`（Legato Footswitch）：`>= 64` 强制连奏滑音
+    pub fn set_midi_cc(&mut self, cc: u8, value: u8) {
+        let v = f32::from(value.min(127));
+        match cc & 0x7F {
+            1 => {
+                let scale = if v <= 64.0 {
+                    v / 64.0
+                } else {
+                    1.0 + ((v - 64.0) / 63.0) * 0.85
+                };
+                self.vib_scale_target = scale;
+                self.erhu_dwg.set_vibrato_scale(scale);
+                self.gq_dwg.set_vibrato_scale(scale);
+                self.mr_voice.set_vibrato_scale(scale);
+            }
+            5 => {
+                let scale = if v <= 64.0 {
+                    0.45 + (v / 64.0) * 0.55
+                } else {
+                    1.0 + ((v - 64.0) / 63.0) * 1.20
+                };
+                self.porta_scale = scale;
+                self.erhu_dwg.set_portamento_scale(scale);
+                self.gq_dwg.set_portamento_scale(scale);
+                self.mr_voice.set_portamento_scale(scale);
+            }
+            11 => {
+                let scale = (0.20 + (v / 100.0) * 0.80).clamp(0.20, 1.22);
+                self.expr_target = scale;
+                self.erhu_dwg.set_expression(scale);
+                self.gq_dwg.set_expression(scale);
+                self.mr_voice.set_expression(scale);
+            }
+            20 => {
+                let zone = value / 32;
+                if zone != self.last_cc20_zone {
+                    self.last_cc20_zone = zone;
+                    match zone {
+                        0 => self.clear_pending_ornament(),
+                        1 => self.set_grace_slide(-2.0, 92.0),
+                        2 => self.trigger_finger_tap(2.0, 46.0),
+                        _ => self.trigger_tail_turn(-1.6, 200.0),
+                    }
+                }
+            }
+            68 => {
+                self.legato_pedal = value >= 64;
+            }
+            _ => {}
+        }
+    }
+
+    /// 兼容别名：为下一次二胡起音预置前倚音或垫指滑音。
+    #[inline]
+    pub fn set_erhu_grace_slide(&mut self, grace_semis: f32, grace_ms: f32) {
+        self.set_grace_slide(grace_semis, grace_ms);
+    }
+
+    /// 兼容别名：在当前发声的二胡长音中触发一次左手打音。
+    #[inline]
+    pub fn trigger_erhu_finger_tap(&mut self, semis: f32, dur_ms: f32) {
+        self.trigger_finger_tap(semis, dur_ms);
+    }
+
+    /// 兼容别名：在当前二胡乐句尾音触发一次回滑音。
+    #[inline]
+    pub fn trigger_erhu_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
+        self.trigger_tail_turn(dip_semis, dur_ms);
     }
 
     /// 释放音符，平滑收弓/收气进入余韵。
@@ -1290,8 +1542,114 @@ impl FolkVoice {
             return (out_l, out_r);
         }
 
-        // 1. 弓压 / 气压平滑包络
-        let target_env = if self.gate { self.vel_norm } else { 0.0 };
+        let inv_sr = 1.0 / self.sr;
+        self.note_age_sec += inv_sr;
+        let cc_k = (26.0 * inv_sr).clamp(0.0002, 0.05);
+        self.expr_smooth += (self.expr_target - self.expr_smooth) * cc_k;
+        self.vib_scale_smooth += (self.vib_scale_target - self.vib_scale_smooth) * cc_k;
+
+        let n_white = self.next_noise();
+        self.drift_lp = flush_denormal(self.drift_lp + (n_white - self.drift_lp) * 0.0008);
+        self.bow_breath_lp =
+            flush_denormal(self.bow_breath_lp + (n_white - self.bow_breath_lp) * 0.00009);
+
+        // 1. S 型加减速滑音 + 打音 + 句尾回滑音
+        let mut slide_vel_env = 0.0_f32;
+        if self.slide_active {
+            self.slide_elapsed_sec += inv_sr;
+            let raw_u = (self.slide_elapsed_sec / self.slide_dur_sec.max(0.01)).clamp(0.0, 1.0);
+            let hold = self.slide_hold_frac.clamp(0.0, 0.35);
+            let glide_u = if raw_u <= hold {
+                0.0
+            } else {
+                ((raw_u - hold) / (1.0 - hold)).clamp(0.0, 1.0)
+            };
+            let s = smoothstep(glide_u);
+            let ratio = (self.target_f0 / self.slide_start_f0.max(40.0)).clamp(0.25, 4.0);
+            self.current_f0 = self.slide_start_f0 * libm::powf(ratio, s);
+            slide_vel_env = 4.0 * glide_u * (1.0 - glide_u);
+            if raw_u >= 1.0 {
+                self.current_f0 = self.target_f0;
+                self.slide_active = false;
+            }
+        } else {
+            self.current_f0 = self.target_f0;
+        }
+
+        let mut tap_semis = 0.0_f32;
+        let mut ornament_vib_duck = 1.0_f32;
+        if self.tap_active {
+            self.tap_elapsed_sec += inv_sr;
+            let u = (self.tap_elapsed_sec / self.tap_dur_sec.max(0.015)).clamp(0.0, 1.0);
+            let shape = if u < 0.22 {
+                smoothstep(u / 0.22)
+            } else if u < 0.48 {
+                1.0
+            } else {
+                1.0 - smoothstep((u - 0.48) / 0.52)
+            };
+            tap_semis = self.tap_semis * shape;
+            ornament_vib_duck *= 1.0 - 0.85 * shape;
+            if u >= 1.0 {
+                self.tap_active = false;
+            }
+        }
+
+        let mut turn_semis = 0.0_f32;
+        let mut turn_bow_taper = 1.0_f32;
+        if self.turn_active {
+            self.turn_elapsed_sec += inv_sr;
+            let u = (self.turn_elapsed_sec / self.turn_dur_sec.max(0.06)).clamp(0.0, 1.0);
+            let shape = if u < 0.55 {
+                smoothstep(u / 0.55)
+            } else {
+                1.0 - 0.42 * smoothstep((u - 0.55) / 0.45)
+            };
+            turn_semis = self.turn_dip_semis * shape;
+            turn_bow_taper = 1.0 - 0.45 * smoothstep(u);
+            ornament_vib_duck *= 1.0 - 0.78 * smoothstep(u);
+            if u >= 1.0 {
+                self.turn_active = false;
+            }
+        }
+
+        // 2. 依音势而变的自然运弓/气压包络（拉弦如马头琴具备有机运弓起伏与滑音自动柔化弓压）
+        let target_env = if self.gate {
+            if self.law.kind == FolkKind::Bowed {
+                let t = self.note_age_sec;
+                let d = self.note_drive;
+                let swell = if self.is_legato_note {
+                    let base = 0.90 + 0.16 * d;
+                    if d > 0.55 {
+                        base * (1.0 + 0.10 * (1.0 - libm::expf(-t / 0.70)))
+                    } else {
+                        base * (0.70 + 0.30 * libm::expf(-(t - 0.40).max(0.0) / 1.0))
+                    }
+                } else {
+                    let start_lvl = 0.38 + 0.22 * d;
+                    let rise_tau = 0.30 - 0.14 * d;
+                    let rise = 1.0 - libm::expf(-t / rise_tau);
+                    let peak_lvl = 0.88 + 0.22 * d;
+                    let hold_end = 0.55 + 0.55 * d;
+                    let tail_floor = 0.40 + 0.40 * d;
+                    let taper = tail_floor
+                        + (1.0 - tail_floor) * libm::expf(-(t - hold_end).max(0.0) / 1.15);
+                    (start_lvl + (peak_lvl - start_lvl) * rise) * taper
+                };
+                let slide_soften = 1.0 - 0.15 * slide_vel_env;
+                (self.vel_norm
+                    * swell
+                    * (1.0 + self.bow_breath_lp * 0.12)
+                    * slide_soften
+                    * turn_bow_taper
+                    * self.expr_smooth)
+                    .clamp(0.04, 1.30)
+            } else {
+                (self.vel_norm * self.expr_smooth * turn_bow_taper).clamp(0.04, 1.30)
+            }
+        } else {
+            0.0
+        };
         let coeff = if self.gate {
             self.attack_coeff
         } else {
@@ -1299,32 +1657,47 @@ impl FolkVoice {
         };
         self.env = flush_denormal(self.env + (target_env - self.env) * coeff);
 
-        // 2. 连奏滑音 + 起音微滑音 + 延迟渐入揉弦（含二胡压揉上偏不对称）
-        self.current_f0 += (self.target_f0 - self.current_f0) * self.porta_coeff;
+        // 3. 起音微滑音 + 滑音中自动避让的每周期有机微抖动揉弦
         self.scoop_env = flush_denormal(self.scoop_env * self.scoop_decay);
+        let vib_slide_gate = (1.0 - 0.90 * slide_vel_env) * ornament_vib_duck;
 
         if self.gate {
-            if self.vib_elapsed < self.vib_delay_samples {
-                self.vib_elapsed += 1;
+            if !self.slide_active {
+                if self.vib_elapsed < self.vib_delay_samples {
+                    self.vib_elapsed += 1;
+                } else {
+                    let vib_rise = 1.0 / (0.16 * self.sr).max(64.0);
+                    self.vib_env = (self.vib_env + vib_rise).min(1.0);
+                }
             } else {
-                let vib_rise = 1.0 / (0.14 * self.sr).max(64.0);
-                self.vib_env = (self.vib_env + vib_rise).min(1.0);
+                self.vib_env = flush_denormal(self.vib_env * (1.0 - 6.0 * inv_sr));
             }
         } else {
             self.vib_env = flush_denormal(self.vib_env * 0.9994);
         }
 
-        let n_white = self.next_noise();
-        self.drift_lp = flush_denormal(self.drift_lp + (n_white - self.drift_lp) * 0.0008);
+        let vib_k = (12.0 * inv_sr).clamp(0.0001, 0.05);
+        self.vib_depth_smooth += (self.vib_cycle_depth_mul - self.vib_depth_smooth) * vib_k;
+        self.vib_rate_smooth += (self.vib_cycle_rate_mul - self.vib_rate_smooth) * vib_k;
 
-        self.vib_phase += core::f32::consts::TAU * self.law.vib_rate_hz / self.sr;
+        self.vib_phase +=
+            core::f32::consts::TAU * self.law.vib_rate_hz * self.vib_rate_smooth * inv_sr;
         if self.vib_phase >= core::f32::consts::TAU {
             self.vib_phase -= core::f32::consts::TAU;
+            let rd = self.next_noise();
+            let rr = self.next_noise();
+            self.vib_cycle_depth_mul = (1.0 + 0.18 * rd).clamp(0.80, 1.18);
+            self.vib_cycle_rate_mul = (1.0 + 0.12 * rr).clamp(0.87, 1.14);
         }
         let vib_sin = libm::sinf(self.vib_phase);
         // 压揉不对称：将正弦向正半周偏移（压弦使音高上移）
         let vib_shaped = vib_sin + self.law.vib_asym * (0.5 * (1.0 + vib_sin) - 0.5);
-        let vib_semis = (self.law.vib_depth_cents / 100.0) * self.vib_env * vib_shaped;
+        let vib_semis = (self.law.vib_depth_cents / 100.0)
+            * self.vib_env
+            * vib_slide_gate
+            * self.vib_depth_smooth
+            * self.vib_scale_smooth
+            * vib_shaped;
 
         // 管乐吹力微升音高（真笛/箫强吹时偏高 ~6–10 音分）
         let breath_pitch_semis = match self.law.kind {
@@ -1334,8 +1707,10 @@ impl FolkVoice {
         };
         let total_semis = self.scoop_semis * self.scoop_env
             + vib_semis
+            + tap_semis
+            + turn_semis
             + breath_pitch_semis
-            + self.drift_lp * 0.06;
+            + self.drift_lp * 0.04;
         let f_inst =
             (self.current_f0 * libm::powf(2.0, total_semis / 12.0)).clamp(40.0, self.sr * 0.24);
         let dt = f_inst / self.sr;
@@ -1345,7 +1720,13 @@ impl FolkVoice {
         }
 
         // 同步弓压 / 气压调制（气震音与运弓起伏）
-        let dyn_mod = (1.0 + self.law.vib_amp_mod * self.vib_env * vib_sin).clamp(0.45, 1.55);
+        let dyn_mod = (1.0
+            + self.law.vib_amp_mod
+                * self.vib_env
+                * vib_slide_gate
+                * self.vib_depth_smooth
+                * vib_sin)
+            .clamp(0.45, 1.55);
         let pressure = (self.env * dyn_mod).clamp(0.0, 1.35);
 
         self.trans_env = flush_denormal(self.trans_env * self.trans_decay);

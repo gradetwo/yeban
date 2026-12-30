@@ -2207,6 +2207,34 @@ impl FolkVoiceChannel {
         self.live = false;
     }
 
+    /// 实时响应 MIDI CC（CC1 揉弦 / CC5 滑音时长 / CC11 表达力度 / CC20 技法开关 / CC68 连奏踏板）。
+    fn set_cc(&mut self, cc: u8, value: u8) {
+        self.voice.set_midi_cc(cc, value);
+    }
+
+    /// 处理低八度键位切换（`C0..=F0`，MIDI `12..=17`）：返回 `true` 表示该音符已作为演奏技法键位消费。
+    fn handle_keyswitch(&mut self, pitch: u8, velocity: u8) -> bool {
+        if !(12..=17).contains(&pitch) {
+            return false;
+        }
+        let v_norm = f32::from(velocity.clamp(1, 127)) / 127.0;
+        let grace_ms = (135.0 - 65.0 * v_norm).clamp(62.0, 140.0);
+        match pitch {
+            12 => self.voice.clear_pending_ornament(), // C0: 正常演奏 / 清除预置装饰
+            13 => self.voice.set_grace_slide(-2.0, grace_ms), // C#0: 上垫指滑音 / 绰音
+            14 => self.voice.set_grace_slide(2.0, grace_ms * 0.92), // D0: 下倚音 / 注音
+            15 => self
+                .voice
+                .set_grace_slide(-3.0, (grace_ms * 1.18).min(175.0)), // D#0: 宽垫指滑音 / 宽绰音
+            16 => self
+                .voice
+                .trigger_finger_tap(if velocity >= 100 { 3.0 } else { 2.0 }, 46.0), // E0: 实时打音 / 掐起
+            17 => self.voice.trigger_tail_turn(-1.6, 200.0), // F0: 实时句尾回滑音 / 退复
+            _ => {}
+        }
+        true
+    }
+
     fn note_on(
         &mut self,
         end_sample: u64,
@@ -2219,6 +2247,9 @@ impl FolkVoiceChannel {
             return;
         };
         if velocity == 0 || output_gain <= 0.0 || !freq_hz.is_finite() {
+            return;
+        }
+        if self.handle_keyswitch(pitch, velocity) {
             return;
         }
         let legato = self.voice.is_active();
@@ -3046,6 +3077,9 @@ impl SynthEngine {
             return false;
         };
         self.slots[index].cc_values[cc_idx] = quantized;
+        if self.slots[index].folk.armed() {
+            self.slots[index].folk.set_cc(cc_idx as u8, quantized);
+        }
         if cc_idx == 64 {
             let _ = self.set_sustain_pedal(track, quantized >= 64, sfz);
         }
@@ -3092,8 +3126,13 @@ impl SynthEngine {
             pressure: press,
             slide: sl,
         };
-        self.slots[index].cc_values[74] = (sl * 127.0).round() as u8;
-        self.slots[index].cc_values[11] = (press * 127.0).round() as u8;
+        let cc74 = (sl * 127.0).round() as u8;
+        let cc11 = (press * 127.0).round() as u8;
+        self.slots[index].cc_values[74] = cc74;
+        self.slots[index].cc_values[11] = cc11;
+        if self.slots[index].folk.armed() {
+            self.slots[index].folk.set_cc(11, cc11);
+        }
         self.slots[index]
             .synth
             .set_mpe_channel(channel, bend * 100.0, press, sl);
@@ -5140,6 +5179,64 @@ mod timbre_law_engine_tests {
         let leg_energy: f64 = l2.iter().map(|&x| f64::from(x * x)).sum();
         assert!(leg_energy > 1e-2 && l2.iter().all(|x| x.is_finite()));
         assert!(slot.folk.note_off_live(71));
+    }
+
+    #[test]
+    fn folk_keyswitch_and_midi_cc_control_all_string_engines() {
+        // 覆盖二胡(0)、马头琴(1)、古琴(5)、琵琶(6)、中阮(8)、三弦(9)、古筝(16)
+        for idx in [0usize, 1, 5, 6, 8, 9, 16] {
+            let dev = builtin_folk_law_device(EntityId::new(), idx);
+            let tone = ToneParams::from_devices(&[dev]);
+            let mut ch = FolkVoiceChannel::new(48_000.0);
+            ch.set_params(tone.folk());
+
+            // MIDI CC1(揉弦)、CC5(滑音时长)、CC11(表达力度)、CC68(连奏踏板)
+            ch.set_cc(1, 96);
+            ch.set_cc(5, 84);
+            ch.set_cc(11, 108);
+            ch.set_cc(68, 127);
+
+            // Keyswitch C#0 (13) 预置垫指上滑音/绰音，不直接发声
+            ch.note_on(u64::MAX, 13, 90, 17.32, 1.0);
+            assert!(
+                !ch.has_active(),
+                "keyswitch should not trigger audio directly (idx={idx})"
+            );
+
+            // 主旋律音符 A4 (69)
+            ch.note_on(u64::MAX, 69, 100, 440.0, 1.0);
+            assert!(
+                ch.has_active(),
+                "melody note should activate voice (idx={idx})"
+            );
+
+            let mut l = [0.0f32; 4096];
+            let mut r = [0.0f32; 4096];
+            ch.render_stereo(0, &mut l, &mut r);
+
+            // Keyswitch E0 (16) 实时打音，不应覆盖当前持音 pitch=69
+            ch.note_on(u64::MAX, 16, 104, 20.60, 1.0);
+            assert!(
+                ch.holds(69),
+                "keyswitch E0 must preserve held melody pitch (idx={idx})"
+            );
+            ch.render_stereo(4096, &mut l, &mut r);
+
+            // Keyswitch F0 (17) 实时句尾回滑音
+            ch.note_on(u64::MAX, 17, 92, 21.83, 1.0);
+            assert!(
+                ch.holds(69),
+                "keyswitch F0 must preserve held melody pitch (idx={idx})"
+            );
+            ch.render_stereo(8192, &mut l, &mut r);
+
+            let energy: f32 = l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum();
+            assert!(
+                energy.is_finite() && energy > 1e-4,
+                "string instrument idx={idx} must render finite energy after CC & keyswitches"
+            );
+            assert!(ch.note_off_live(69));
+        }
     }
 
     #[test]

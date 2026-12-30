@@ -352,6 +352,12 @@ struct ErhuCore {
     vib_cycle_rate_mul: f32,
     vib_depth_smooth: f32,
     vib_rate_smooth: f32,
+    // 实时 MIDI CC 表达缩放（平滑无拉链噪）
+    expr_target: f32,
+    expr_smooth: f32,
+    vib_scale_target: f32,
+    vib_scale_smooth: f32,
+    porta_scale: f32,
     // 瞬态与非周期慢漂移
     trans_env: f32,
     trans_decay: f32,
@@ -423,6 +429,11 @@ impl ErhuCore {
             vib_cycle_rate_mul: 1.0,
             vib_depth_smooth: 1.0,
             vib_rate_smooth: 1.0,
+            expr_target: 1.0,
+            expr_smooth: 1.0,
+            vib_scale_target: 1.0,
+            vib_scale_smooth: 1.0,
+            porta_scale: 1.0,
             trans_env: 0.0,
             trans_decay: 0.997,
             drift_lp: 0.0,
@@ -619,7 +630,8 @@ impl ErhuCore {
                 if interval >= 0.05 {
                     self.slide_start_f0 = self.current_f0;
                     self.slide_elapsed_sec = 0.0;
-                    let base_sec = (portamento_ms.max(24.0) * 0.001).clamp(0.030, 0.22);
+                    let base_sec =
+                        (portamento_ms.max(24.0) * 0.001 * self.porta_scale).clamp(0.024, 0.42);
                     let dist_scale = (0.78 + 0.11 * interval).clamp(0.80, 1.55);
                     self.slide_dur_sec = (base_sec * dist_scale).clamp(0.035, 0.26);
                     self.slide_hold_frac = 0.0;
@@ -814,8 +826,12 @@ impl ErhuCore {
                 * (1.0 + self.bow_breath_lp * 0.14 + tap_env_bump)
                 * slide_bow_soften
                 * turn_bow_taper;
+            let cc_k = (28.0 * inv_sr).clamp(0.0002, 0.05);
+            self.expr_smooth += (self.expr_target - self.expr_smooth) * cc_k;
+            self.vib_scale_smooth += (self.vib_scale_target - self.vib_scale_smooth) * cc_k;
             let target_env =
-                (self.vel_norm * organic_swell * (1.0 - self.legato_dip)).clamp(0.05, 1.24);
+                (self.vel_norm * organic_swell * self.expr_smooth * (1.0 - self.legato_dip))
+                    .clamp(0.04, 1.30);
             self.env += (target_env - self.env) * self.attack_coeff;
 
             let vib_slide_gate = (1.0 - 0.92 * slide_vel_env) * ornament_vib_duck;
@@ -864,6 +880,7 @@ impl ErhuCore {
             * self.vib_env
             * vib_dyn
             * self.vib_depth_smooth
+            * self.vib_scale_smooth
             * vib_shaped;
 
         let sigh_weight = (1.0 - self.note_drive).clamp(0.15, 1.0);
@@ -1004,6 +1021,27 @@ impl ErhuDwgVoice {
     /// 在当前乐句尾音触发一次克制悠扬的“回滑音”（如 `-1.8` 半音、`190 ms`，自动配合弓压缓收）。
     pub fn trigger_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
         self.cores[self.active_idx].trigger_tail_turn(dip_semis, dur_ms);
+    }
+
+    /// 实时调节运弓表达力度倍率（MIDI CC11 映射，默认 `1.0`，平滑无拉链噪）。
+    pub fn set_expression(&mut self, scale: f32) {
+        let s = scale.clamp(0.18, 1.30);
+        self.cores[0].expr_target = s;
+        self.cores[1].expr_target = s;
+    }
+
+    /// 实时调节压揉深度倍率（MIDI CC1 映射，默认 `1.0`，`0.0` 为纯直音）。
+    pub fn set_vibrato_scale(&mut self, scale: f32) {
+        let s = scale.clamp(0.0, 2.0);
+        self.cores[0].vib_scale_target = s;
+        self.cores[1].vib_scale_target = s;
+    }
+
+    /// 实时调节滑音时长倍率（MIDI CC5 映射，默认 `1.0`）。
+    pub fn set_portamento_scale(&mut self, scale: f32) {
+        let s = scale.clamp(0.40, 2.40);
+        self.cores[0].porta_scale = s;
+        self.cores[1].porta_scale = s;
     }
 
     /// 触发音符（`legato = true` 保持单弦 S 型连贯滑音；`legato = false` 触发双槽乒乓无缝换弓）。
