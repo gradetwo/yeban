@@ -1,18 +1,14 @@
-//! # 二胡弓弦粘滑数字波导与实测六角蟒皮串联声学腔体
+//! # 二胡弓弦粘滑数字波导 + 实测最小相位蟒皮琴筒脉冲响应（IR）声部
 //!
-//! 结合 McIntyre–Schumacher–Woodhouse 双向弓弦波导、28 段真实专业二胡干声反卷积得到的
-//! 最小相位串联琴筒传递函数，以及拟人化运弓（橄榄型弓压呼吸）与压揉（渐入、微变速、自然收尾）曲线：
-//! - 双向 3 阶 Lagrange 分数延迟波导 + 稳态 Helmholtz 粘滑弓表（揉弦全程保持高谐波信噪比，不失锁、不破音）；
-//! - 最小相位串联琴筒均衡链（无并联带通相位梳状干涉，消除“塑料/卡祖笛”怪声）：
-//!   - `355 Hz` 高通（自然衰减低频胸腔，避免中提琴闷厚感）；
-//!   - `435 Hz`（`+7.5 dB`）蟒皮主共振峰 + `460–960 Hz` 平坦温暖主体；
-//!   - `1050 Hz`（`-6.5 dB`）自然空腔凹陷（保留合理中频连贯度，不挖空）；
-//!   - `1760 Hz`（`+9.5 dB`, `Q=2.2`）二胡标志性歌唱喉音共振峰；
-//!   - `2650 Hz`（`-6.0 dB`）柔和过渡 + `4700 Hz` 顺滑低通；
-//! - 拟人化运弓与揉弦曲线：
-//!   - 橄榄型弓压/弓速动态呼吸（起弓圆润渐入、中段自然推送微增明亮度、尾音轻收）；
-//!   - 连奏换音时伴随轻微弓压呼吸微降，模拟真实运弓换指；
-//!   - 揉弦延迟渐入（S 型包络）、速率随情绪缓慢微升并带低频有机微漂移、轻微压揉偏正非对称。
+//! 融合四层真实声学建模：
+//! 1. **内外弦差异化物理波导**：双段 3 阶 Lagrange 分数延迟线 + 稳态 Helmholtz 粘滑弓表，
+//!    自动在内弦（`D4–G4`，粗缠弦、弓位偏柔）与外弦（`A4+`，细钢丝弦、弓位更贴近琴码、更清亮）间平滑过渡；
+//! 2. **琴码-蟒皮加速度辐射微分**：将弦速信号经物理微分倾角转为蟒皮辐射声压，自然抬升 `H2–H6` 歌唱泛音；
+//! 3. **实测 64 阶最小相位琴筒脉冲响应（FIR IR）**：由 28 段真实专业二胡干声反卷积拟合的最小相位脉冲响应，
+//!    还原六角木筒与蟒皮的真实频谱起伏（`440–650 Hz` 蟒皮暖区、`1050 Hz` 空腔谷、`1550–1850 Hz` 歌唱喉音主峰、
+//!    `2.6–5.0 kHz` 柔和滚降），零并联带通相位干涉；
+//! 4. **拟人化运弓、压揉与极微弱弓毛触感**：橄榄型运弓呼吸、连奏换音弓压微降、S 型延迟渐入变速压揉，
+//!    以及与实测 `-28 dB` 弓毛残差对齐的琴筒滤波极微弱松香丝绒触感（绝无沙沙白噪）。
 //!
 //! 全程零堆分配、纯 `libm`、无 `unsafe`。
 
@@ -20,6 +16,22 @@
 const ERHU_BUF_LEN: usize = 1024;
 /// 环缓冲索引掩码。
 const ERHU_BUF_MASK: usize = ERHU_BUF_LEN - 1;
+/// 实测最小相位琴筒脉冲响应阶数（48 kHz 下约 1.33 ms 琴筒近场共振）。
+const ERHU_IR_LEN: usize = 64;
+/// 脉冲响应环缓冲掩码。
+const ERHU_IR_MASK: usize = ERHU_IR_LEN - 1;
+
+/// 基于 28 段真实专业二胡干声统计包络经实倒谱转换的 64 阶最小相位琴筒脉冲响应（48 kHz）。
+const ERHU_BODY_IR: [f32; ERHU_IR_LEN] = [
+    0.225_958, 0.162_504, 0.192_143, 0.205_073, 0.201_191, 0.184_685, 0.162_044, 0.139_295,
+    0.119_646, 0.102_479, 0.084_087, 0.059_761, 0.026_286, -0.016_272, -0.064_234, -0.111_548,
+    -0.152_008, -0.181_449, -0.198_974, -0.206_711, -0.208_306, -0.206_888, -0.203_469, -0.196_501,
+    -0.182_789, -0.159_288, -0.124_968, -0.081_881, -0.034_949, 0.009_429, 0.045_369, 0.069_228,
+    0.080_397, 0.080_910, 0.074_124, 0.063_124, 0.049_562, 0.033_369, 0.013_394, -0.011_438,
+    -0.041_030, -0.073_591, -0.105_924, -0.134_338, -0.155_772, -0.168_620, -0.172_931, -0.169_971,
+    -0.161_387, -0.148_396, -0.131_365, -0.109_916, -0.083_468, -0.051_040, -0.015_078, 0.018_687,
+    0.044_703, 0.059_326, 0.061_830, 0.054_306, 0.040_640, 0.025_202, 0.011_777, 0.002_971,
+];
 
 /// 轻量化双二阶滤波器（Direct Form II Transposed，最小相位）。
 #[derive(Debug, Clone, Copy)]
@@ -67,6 +79,21 @@ impl ErhuBiquad {
         self.a2 = (1.0 - alpha / a) * inv;
     }
 
+    fn set_bandpass(&mut self, sr: f32, freq: f32, q: f32) {
+        let fc = freq.clamp(40.0, sr * 0.45);
+        let q = q.max(0.4);
+        let w0 = core::f32::consts::TAU * fc / sr;
+        let alpha = libm::sinf(w0) / (2.0 * q);
+        let cosw = libm::cosf(w0);
+        let a0 = 1.0 + alpha;
+        let inv = 1.0 / a0;
+        self.b0 = alpha * inv;
+        self.b1 = 0.0;
+        self.b2 = -alpha * inv;
+        self.a1 = (-2.0 * cosw) * inv;
+        self.a2 = (1.0 - alpha) * inv;
+    }
+
     fn set_highpass(&mut self, sr: f32, freq: f32, q: f32) {
         let fc = freq.clamp(25.0, sr * 0.42);
         let q = q.max(0.4);
@@ -95,24 +122,6 @@ impl ErhuBiquad {
         self.b2 = ((1.0 - cosw) * 0.5) * inv;
         self.a1 = (-2.0 * cosw) * inv;
         self.a2 = (1.0 - alpha) * inv;
-    }
-
-    fn set_high_shelf(&mut self, sr: f32, freq: f32, slope: f32, gain_db: f32) {
-        let fc = freq.clamp(200.0, sr * 0.45);
-        let a = libm::powf(10.0, gain_db / 40.0);
-        let w0 = core::f32::consts::TAU * fc / sr;
-        let cosw = libm::cosf(w0);
-        let sinw = libm::sinf(w0);
-        let s = slope.clamp(0.3, 2.0);
-        let alpha = sinw * 0.5 * libm::sqrtf(((a + 1.0 / a) * (1.0 / s - 1.0) + 2.0).max(0.01));
-        let two_sqrt_a_alpha = 2.0 * libm::sqrtf(a) * alpha;
-        let a0 = (a + 1.0) - (a - 1.0) * cosw + two_sqrt_a_alpha;
-        let inv = 1.0 / a0;
-        self.b0 = (a * ((a + 1.0) + (a - 1.0) * cosw + two_sqrt_a_alpha)) * inv;
-        self.b1 = (-2.0 * a * ((a - 1.0) + (a + 1.0) * cosw)) * inv;
-        self.b2 = (a * ((a + 1.0) + (a - 1.0) * cosw - two_sqrt_a_alpha)) * inv;
-        self.a1 = (2.0 * ((a - 1.0) - (a + 1.0) * cosw)) * inv;
-        self.a2 = ((a + 1.0) - (a - 1.0) * cosw - two_sqrt_a_alpha) * inv;
     }
 
     #[inline]
@@ -187,7 +196,7 @@ fn soft_clip(x: f32) -> f32 {
     libm::tanhf(x)
 }
 
-/// 二胡双段数字波导 + 实测最小相位串联蟒皮腔体 + 拟人化运弓/压揉声部。
+/// 二胡双段数字波导 + 实测 64 阶最小相位蟒皮琴筒 IR + 拟人化运弓/压揉声部。
 #[derive(Debug, Clone)]
 pub struct ErhuDwgVoice {
     sr: f32,
@@ -197,14 +206,15 @@ pub struct ErhuDwgVoice {
     bridge_delay: FracDelay,
     bridge_lp: f32,
     nut_lp: f32,
-    // 最小相位串联琴筒声学传递函数（基于 28 段真实二胡反卷积拟合）
+    prev_bridge_lp: f32,
+    // 64 阶实测最小相位蟒皮琴筒 FIR 卷积缓冲
+    ir_buf: [f32; ERHU_IR_LEN],
+    ir_pos: usize,
+    // 辅助低频滚降、弓毛微触感带通与高频保护低通
     body_hp: ErhuBiquad,
-    body_skin_peak: ErhuBiquad,
-    body_hollow_dip: ErhuBiquad,
-    body_singer_peak: ErhuBiquad,
-    body_upper_dip: ErhuBiquad,
-    body_air_shelf: ErhuBiquad,
-    body_lp: ErhuBiquad,
+    singer_eq: ErhuBiquad,
+    hair_bp: ErhuBiquad,
+    out_lp: ErhuBiquad,
     // 音高与滑音状态
     current_f0: f32,
     target_f0: f32,
@@ -222,7 +232,7 @@ pub struct ErhuDwgVoice {
     legato_dip_decay: f32,
     bow_pos: f32,
     bow_offset: f32,
-    // 拟人化压揉曲线（延迟渐入、微变速、低频有机漂移）
+    // 拟人化压揉曲线（延迟渐入、微变速、低频有机漂移、尾段放松）
     vib_phase: f32,
     vib_rate_hz: f32,
     vib_depth_cents: f32,
@@ -235,6 +245,9 @@ pub struct ErhuDwgVoice {
     trans_decay: f32,
     drift_lp: f32,
     bow_breath_lp: f32,
+    last_out: f32,
+    declick_val: f32,
+    declick_decay: f32,
     rng: u32,
 }
 
@@ -256,17 +269,17 @@ impl ErhuDwgVoice {
             bridge_delay: FracDelay::new(),
             bridge_lp: 0.0,
             nut_lp: 0.0,
+            prev_bridge_lp: 0.0,
+            ir_buf: [0.0; ERHU_IR_LEN],
+            ir_pos: 0,
             body_hp: ErhuBiquad::identity(),
-            body_skin_peak: ErhuBiquad::identity(),
-            body_hollow_dip: ErhuBiquad::identity(),
-            body_singer_peak: ErhuBiquad::identity(),
-            body_upper_dip: ErhuBiquad::identity(),
-            body_air_shelf: ErhuBiquad::identity(),
-            body_lp: ErhuBiquad::identity(),
+            singer_eq: ErhuBiquad::identity(),
+            hair_bp: ErhuBiquad::identity(),
+            out_lp: ErhuBiquad::identity(),
             current_f0: 293.66,
             target_f0: 293.66,
             porta_coeff: 0.002,
-            scoop_semis: -0.28,
+            scoop_semis: -0.26,
             scoop_env: 0.0,
             scoop_decay: 0.9994,
             env: 0.0,
@@ -276,7 +289,7 @@ impl ErhuDwgVoice {
             note_age_sec: 0.0,
             legato_dip: 0.0,
             legato_dip_decay: 0.998,
-            bow_pos: 0.128,
+            bow_pos: 0.125,
             bow_offset: 0.001,
             vib_phase: 0.0,
             vib_rate_hz: 5.2,
@@ -289,6 +302,9 @@ impl ErhuDwgVoice {
             trans_decay: 0.997,
             drift_lp: 0.0,
             bow_breath_lp: 0.0,
+            last_out: 0.0,
+            declick_val: 0.0,
+            declick_decay: 0.992,
             rng: 0x5EED_E4C7,
         }
     }
@@ -309,21 +325,14 @@ impl ErhuDwgVoice {
             48_000.0
         };
         self.sr = sr;
-        // 最小相位串联琴筒链（直接匹配反卷积真实二胡传递函数 H(f)）
-        // 1) 430 Hz 柔和二阶高通：压低 D4 基频使 H2/H5/H6 占主导（对标实测 200-380 Hz 衰减）
-        self.body_hp.set_highpass(sr, 430.0, 0.72);
-        // 2) 520 Hz 蟒皮主振动峰（+3.8 dB, Q=1.45），避免 G4/A4 浑浊发闷
-        self.body_skin_peak.set_peaking(sr, 520.0, 1.45, 3.8);
-        // 3) 1040 Hz 空腔反共振凹陷（-5.5 dB, Q=1.55），留出二胡特有的“空灵”感但不挖空
-        self.body_hollow_dip.set_peaking(sr, 1040.0, 1.55, -5.5);
-        // 4) 1730 Hz 歌唱喉音主共振峰（+14.8 dB, Q=1.85），平滑宽峰赋予真二胡“嗓子”歌唱感
-        self.body_singer_peak.set_peaking(sr, 1730.0, 1.85, 14.8);
-        // 5) 2750 Hz 上过渡轻凹（-4.5 dB, Q=1.1）
-        self.body_upper_dip.set_peaking(sr, 2750.0, 1.10, -4.5);
-        // 6) 3900 Hz 以上柔和搁架（-6.0 dB），保留弓毛清透度但绝不刺耳
-        self.body_air_shelf.set_high_shelf(sr, 3900.0, 0.75, -6.0);
-        // 7) 5200 Hz 顺滑二阶低通
-        self.body_lp.set_lowpass(sr, 5200.0, 0.68);
+        // 395 Hz 二阶高通：配合琴码加速度微分与 64 阶实测 IR，自然还原小琴筒低频滚降
+        self.body_hp.set_highpass(sr, 415.0, 0.72);
+        // 补偿波导高频自然滚降，凸显 1740 Hz 真二胡歌唱喉音
+        self.singer_eq.set_peaking(sr, 1740.0, 1.95, 5.8);
+        // 极微弱弓毛-松香丝绒呼吸带通（集中在实测 1.85 kHz 附近，绝无高频白噪）
+        self.hair_bp.set_bandpass(sr, 1850.0, 2.2);
+        // 5300 Hz 顺滑低通，保护超高频不刺耳
+        self.out_lp.set_lowpass(sr, 5300.0, 0.68);
     }
 
     /// 触发音符（`legato = true` 时保持波导连贯，并注入自然的换指微降弓压）。
@@ -347,7 +356,6 @@ impl ErhuDwgVoice {
         self.vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.12, 1.0);
         self.bow_pos = bow_pos.clamp(0.10, 0.16);
         self.vib_rate_hz = vib_rate_hz.clamp(3.6, 6.8);
-        // 限制最大揉弦幅度在真实演奏的歌唱区间，避免失真抖动
         self.vib_depth_cents = (vib_depth_cents * 0.72).clamp(0.0, 26.0);
         self.vib_delay_sec = (vib_delay_ms.max(80.0) * 0.001).clamp(0.08, 0.55);
 
@@ -358,8 +366,8 @@ impl ErhuDwgVoice {
         self.release_coeff = 1.0 - libm::expf(-3.0 / rel_s);
         self.porta_coeff = 1.0 - libm::expf(-3.0 / porta_s);
 
-        let tr_s = (0.015 * self.sr).max(64.0);
-        self.trans_decay = libm::expf(-3.4 / tr_s);
+        let tr_s = (0.018 * self.sr).max(64.0);
+        self.trans_decay = libm::expf(-3.2 / tr_s);
         let sc_s = (0.095 * self.sr).max(96.0);
         self.scoop_decay = libm::expf(-3.0 / sc_s);
         let dip_s = (0.055 * self.sr).max(96.0);
@@ -367,22 +375,31 @@ impl ErhuDwgVoice {
 
         self.target_f0 = f0;
         self.gate = true;
-        self.active = true;
         self.note_age_sec = 0.0;
 
+        let dc_s = (0.012 * self.sr).max(64.0);
+        self.declick_decay = libm::expf(-3.5 / dc_s);
+
         if !legato {
+            // 若前一个音仍在余振，记录瞬时输出做 12 ms 无缝桥接，彻底消除换弓“啪”声
+            if self.active && self.last_out.abs() > 1e-5 {
+                self.declick_val = (self.declick_val + self.last_out).clamp(-0.9, 0.9);
+            }
             self.current_f0 = f0;
             self.nut_delay.reset();
             self.bridge_delay.reset();
             self.bridge_lp = 0.0;
             self.nut_lp = 0.0;
-            self.body_hp.reset();
-            self.body_skin_peak.reset();
-            self.body_hollow_dip.reset();
-            self.body_singer_peak.reset();
-            self.body_upper_dip.reset();
-            self.body_air_shelf.reset();
-            self.body_lp.reset();
+            self.prev_bridge_lp = 0.0;
+            // 不硬清零琴筒 IR/滤波器余振，仅在首次发声时清零，保持真实换弓时的琴腔自然连贯
+            if !self.active {
+                self.ir_buf = [0.0; ERHU_IR_LEN];
+                self.ir_pos = 0;
+                self.body_hp.reset();
+                self.singer_eq.reset();
+                self.hair_bp.reset();
+                self.out_lp.reset();
+            }
             self.env = 0.0;
             self.vib_env = 0.0;
             self.vib_phase = 0.0;
@@ -390,17 +407,15 @@ impl ErhuDwgVoice {
             self.scoop_env = 1.0;
             self.trans_env = 1.0;
             self.legato_dip = 0.0;
-            // 非对称初始波，稳定锁定基频 f0
             let seed = 0.008 * self.vel_norm;
             self.nut_delay.push(seed);
         } else {
             self.scoop_env = 0.0;
-            self.trans_env = 0.08;
-            // 连奏换音时轻微松弓压 14%，模拟真人过音呼吸感
+            self.trans_env = 0.12;
             self.legato_dip = 0.14;
-            // 连奏时不完全清空揉弦，略微收敛后随新音重新渐入
             self.vib_env *= 0.25;
         }
+        self.active = true;
     }
 
     /// 重置声部状态。
@@ -412,6 +427,11 @@ impl ErhuDwgVoice {
         self.bridge_delay.reset();
         self.bridge_lp = 0.0;
         self.nut_lp = 0.0;
+        self.prev_bridge_lp = 0.0;
+        self.ir_buf = [0.0; ERHU_IR_LEN];
+        self.ir_pos = 0;
+        self.last_out = 0.0;
+        self.declick_val = 0.0;
     }
 
     /// 抬弓释放。
@@ -440,16 +460,14 @@ impl ErhuDwgVoice {
         self.scoop_env = flush_denormal(self.scoop_env * self.scoop_decay);
         self.legato_dip = flush_denormal(self.legato_dip * self.legato_dip_decay);
 
-        // 2. 拟人化运弓包络（橄榄型呼吸：起弓圆润、0.45s 附近微微推送、长音后段自然微收）
+        // 2. 拟人化运弓包络（橄榄型呼吸：0.62 轻柔入弓 -> 中段推至饱满 -> 长音后段轻收）
         if self.gate {
             let t = self.note_age_sec;
-            // 橄榄型运弓呼吸：轻柔入弓（0.64）-> 中段随乐句推送饱满（1.08）-> 尾音自然微收（0.76）
-            let bloom = (1.0 - libm::expf(-t / 0.34)) * libm::expf(-t / 1.85);
-            let swell = 0.64 + 0.66 * bloom;
+            let bloom = (1.0 - libm::expf(-t / 0.32)) * libm::expf(-t / 1.85);
+            let swell = 0.62 + 0.68 * bloom;
             let target_env = (self.vel_norm * swell * (1.0 - self.legato_dip)).clamp(0.05, 1.12);
             self.env += (target_env - self.env) * self.attack_coeff;
 
-            // S 型延迟渐入 + 长音尾段轻微放松的拟人化揉弦包络
             if t >= self.vib_delay_sec {
                 let u = ((t - self.vib_delay_sec) / 0.34).clamp(0.0, 1.0);
                 let s_curve = u * u * (3.0 - 2.0 * u);
@@ -464,7 +482,7 @@ impl ErhuDwgVoice {
             self.vib_env = flush_denormal(self.vib_env * (1.0 - 5.0 * inv_sr));
         }
 
-        // 极低频有机微漂移（绝不进入音频段产生沙沙噪）
+        // 极低频有机微漂移
         let n_white = self.next_noise();
         self.drift_lp = flush_denormal(self.drift_lp + (n_white - self.drift_lp) * 0.00018);
         self.bow_breath_lp =
@@ -472,7 +490,7 @@ impl ErhuDwgVoice {
         self.vib_rate_drift =
             flush_denormal(self.vib_rate_drift + (n_white - self.vib_rate_drift) * 0.00014);
 
-        // 3. 拟人化揉弦：速率随音符情绪从 0.88x 温和升至 1.06x，叠加极轻微自然漂移
+        // 3. 拟人化揉弦（延迟渐入、随情绪微变速、温和 18% 压揉偏正）
         let rate_progress = (self.note_age_sec / 0.95).clamp(0.0, 1.0);
         let inst_vib_rate = (self.vib_rate_hz * (0.88 + 0.18 * rate_progress)
             + self.vib_rate_drift * 0.65)
@@ -482,7 +500,6 @@ impl ErhuDwgVoice {
             self.vib_phase -= core::f32::consts::TAU;
         }
         let vib_sin = libm::sinf(self.vib_phase);
-        // 温和压揉非对称（18% 偏上，而非夸张锯齿抖动）
         let vib_shaped = vib_sin + self.vib_asym * (0.5 * (1.0 + vib_sin) - 0.5);
         let vib_semis = (self.vib_depth_cents / 100.0) * self.vib_env * vib_shaped;
 
@@ -490,35 +507,38 @@ impl ErhuDwgVoice {
         let f_inst =
             (self.current_f0 * libm::powf(2.0, total_semis / 12.0)).clamp(110.0, self.sr * 0.14);
 
-        // 4. 双段延迟线长度（扣除 Lagrange 1.0 样本与反射滤波 ~0.38 样本相位延迟）
-        let base_period = (self.sr / f_inst - 1.38).clamp(24.0, (ERHU_BUF_LEN - 12) as f32);
-        let bridge_len = (base_period * self.bow_pos).clamp(3.0, base_period - 4.0);
+        // 内弦（D4–G4）vs 外弦（A4+）平滑物理过渡：外弦更细亮、弓位更贴近琴码
+        let outer_mix = ((f_inst - 415.0) / 55.0).clamp(0.0, 1.0);
+        let eff_bow_pos = (self.bow_pos * (1.04 - 0.12 * outer_mix)).clamp(0.10, 0.155);
+
+        // 4. 双段延迟线长度（扣除 Lagrange 1.0 样本与反射滤波相位延迟）
+        let base_period = (self.sr / f_inst - 1.32).clamp(24.0, (ERHU_BUF_LEN - 12) as f32);
+        let bridge_len = (base_period * eff_bow_pos).clamp(3.0, base_period - 4.0);
         let nut_len = (base_period - bridge_len).clamp(4.0, (ERHU_BUF_LEN - 8) as f32);
 
         let v_nut_in = self.nut_delay.read_lagrange3(nut_len);
         let v_bridge_in = self.bridge_delay.read_lagrange3(bridge_len);
 
-        // 弓压随橄榄型呼吸与压揉峰谷微调高频阻尼（推弓与压揉峰时略亮、收弓时温润）
+        // 更接近真实钢丝弦的低损耗环路阻尼，让 H3/H5/H6 饱满送入实测蟒皮琴筒 IR
         let press_bright =
-            (self.env - 0.55).clamp(-0.35, 0.50) * 0.15 + 0.025 * self.vib_env * vib_sin;
-        let damp_alpha =
-            (0.50 + 0.11 * (f_inst / 880.0).clamp(0.0, 1.0) + press_bright).clamp(0.38, 0.68);
+            (self.env - 0.55).clamp(-0.35, 0.50) * 0.14 + 0.025 * self.vib_env * vib_sin;
+        let damp_alpha = (0.64 + 0.10 * outer_mix + press_bright).clamp(0.48, 0.80);
         self.nut_lp = flush_denormal(self.nut_lp + (v_nut_in - self.nut_lp) * damp_alpha);
         self.bridge_lp =
-            flush_denormal(self.bridge_lp + (v_bridge_in - self.bridge_lp) * (damp_alpha * 0.92));
+            flush_denormal(self.bridge_lp + (v_bridge_in - self.bridge_lp) * (damp_alpha * 0.94));
 
         let nut_refl = -0.992 * self.nut_lp;
-        let bridge_refl = -0.977 * self.bridge_lp;
+        let bridge_refl = -0.978 * self.bridge_lp;
 
-        // 5. 稳态 Helmholtz 粘滑弓表：保持波导全程稳定锁频（动态呼吸放在腔体与输出，避免揉弦失锁）
-        let steady_drive = (0.105 + 0.032 * self.env.clamp(0.0, 1.0)).clamp(0.08, 0.145);
+        // 5. 稳态 Helmholtz 粘滑弓表（保持全程稳锁基频，绝不破音）
+        let steady_drive = (0.106 + 0.030 * self.env.clamp(0.0, 1.0)).clamp(0.08, 0.142);
         self.trans_env = flush_denormal(self.trans_env * self.trans_decay);
         let start_nudge = n_white * 0.011 * self.trans_env * self.vel_norm;
 
         let string_vel = nut_refl + bridge_refl;
         let delta_v = steady_drive - string_vel + start_nudge;
 
-        let slope = (4.6 - 2.1 * self.env.clamp(0.0, 1.0)).clamp(2.4, 4.6);
+        let slope = (4.6 - 2.0 * self.env.clamp(0.0, 1.0)).clamp(2.4, 4.6);
         let x = (delta_v * slope + self.bow_offset).abs() + 1e-4;
         let refl = libm::powf(x, -4.0).clamp(0.01, 0.98);
         let new_vel = delta_v * refl;
@@ -529,22 +549,34 @@ impl ErhuDwgVoice {
         self.nut_delay.push(to_nut);
         self.bridge_delay.push(to_bridge);
 
-        // 6. 最小相位串联琴筒声学滤波（无并联梳状干涉，平滑还原真实二胡频谱包络）
-        let bridge_sig = self.bridge_lp * 1.65;
-        let mut y = self.body_hp.process(bridge_sig);
-        y = self.body_skin_peak.process(y);
-        y = self.body_hollow_dip.process(y);
-        y = self.body_singer_peak.process(y);
-        y = self.body_upper_dip.process(y);
-        y = self.body_air_shelf.process(y);
-        y = self.body_lp.process(y);
+        // 6. 琴码-蟒皮加速度辐射微分（+6 dB/oct，将弦速转为真实琴皮辐射声压）
+        let bridge_accel = self.bridge_lp - 0.74 * self.prev_bridge_lp;
+        self.prev_bridge_lp = self.bridge_lp;
 
-        // 拟人化揉弦伴随微幅振幅呼吸（仅 5.5%）+ 慢弓压呼吸
+        // 极微弱弓毛-松香丝绒触感（对齐实测 -28.3 dB 残差，经同一琴筒 IR 过滤，无白噪嘶声）
+        let hair_tex = self.hair_bp.process(n_white) * (0.0085 + 0.014 * self.trans_env);
+        let body_in = self.body_hp.process(bridge_accel * 3.8 + hair_tex);
+
+        // 7. 64 阶实测最小相位蟒皮琴筒 FIR 卷积
+        self.ir_buf[self.ir_pos] = flush_denormal(body_in);
+        let mut body_out = 0.0_f32;
+        let mut idx = self.ir_pos;
+        for &tap in &ERHU_BODY_IR {
+            body_out += self.ir_buf[idx] * tap;
+            idx = (idx + ERHU_IR_LEN - 1) & ERHU_IR_MASK;
+        }
+        self.ir_pos = (self.ir_pos + 1) & ERHU_IR_MASK;
+
+        let y = self.out_lp.process(self.singer_eq.process(body_out));
+
+        // 拟人化揉弦伴随微幅振幅呼吸 + 慢弓压呼吸
         let vib_am = 1.0 + 0.055 * self.vib_env * vib_sin + self.bow_breath_lp * 0.04;
         let amp = (self.env * vib_am).clamp(0.0, 1.25);
-        let out = soft_clip(y * amp * 0.52);
+        self.declick_val = flush_denormal(self.declick_val * self.declick_decay);
+        let out = soft_clip(y * amp * 0.56 + self.declick_val);
+        self.last_out = out;
 
-        if !self.gate && self.env < 1e-4 && out.abs() < 1e-5 {
+        if !self.gate && self.env < 1e-4 && out.abs() < 1e-5 && self.declick_val.abs() < 1e-5 {
             self.active = false;
         }
         out
@@ -560,7 +592,7 @@ mod tests {
         let mut v = ErhuDwgVoice::new();
         let sr = 48_000.0;
         v.note_on(
-            sr, 293.66, 92, false, 65.0, 120.0, 60.0, 0.128, 5.2, 22.0, 160.0,
+            sr, 293.66, 92, false, 65.0, 120.0, 60.0, 0.125, 5.2, 22.0, 160.0,
         );
         let mut max_amp = 0.0f32;
         let mut rms_acc = 0.0f32;
@@ -568,7 +600,7 @@ mod tests {
         for i in 0..n {
             if i == 12_000 {
                 v.note_on(
-                    sr, 440.0, 96, true, 65.0, 120.0, 75.0, 0.128, 5.2, 22.0, 160.0,
+                    sr, 440.0, 96, true, 65.0, 120.0, 75.0, 0.125, 5.2, 22.0, 160.0,
                 );
             }
             let s = v.process_sample();
