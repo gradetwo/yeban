@@ -20,6 +20,8 @@ pub mod drums;
 pub mod envelope;
 pub mod exciter;
 pub mod filter;
+/// 民族拉弦与竹管吹奏乐器 72 字节参数律物理建模（二胡、马头琴、竹笛、洞箫）。
+pub mod folk_law;
 pub mod gate;
 /// 工作区统一默认采样率（Hz，与 `yeban_model::DEFAULT_SAMPLE_RATE_HZ` 对齐）。
 pub const DEFAULT_SAMPLE_RATE_HZ: u32 = 48_000;

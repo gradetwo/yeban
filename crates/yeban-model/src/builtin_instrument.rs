@@ -127,10 +127,41 @@ pub fn is_consumed_modal_param(name: &str) -> bool {
     CONSUMED_MODAL_PARAM_NAMES.contains(&lower.as_str())
 }
 
-/// 参数名是不是一台内置乐器（合成器或模态）的音源识别键。
+/// 民族拉弦/竹管乐器（`FolkVoice`）的设备名。
+pub const BUILTIN_FOLK_NAME: &str = "民族拉弦/竹管";
+
+/// 民族拉弦/竹管乐器的音源识别键。
+pub const FOLK_SOURCE_PARAM_NAMES: [&str; 1] = ["folk_preset"];
+
+/// 民族拉弦/竹管路径**真实求值**的参数名（镜像 `yeban-engine::synth::CONSUMED_INSTRUMENT_PARAMS`）。
+pub const CONSUMED_FOLK_PARAM_NAMES: [&str; 7] = [
+    "folk_preset",
+    "folk_morph_target",
+    "folk_morph",
+    "folk_brightness",
+    "folk_warmth",
+    "folk_expressiveness",
+    "folk_air_rosin",
+];
+
+/// 参数名是不是民族拉弦/竹管音源识别键。
+#[must_use]
+pub fn is_folk_source_param(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    FOLK_SOURCE_PARAM_NAMES.contains(&lower.as_str())
+}
+
+/// 参数名是否被民族拉弦/竹管路径求值。
+#[must_use]
+pub fn is_consumed_folk_param(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    CONSUMED_FOLK_PARAM_NAMES.contains(&lower.as_str())
+}
+
+/// 参数名是不是一台内置乐器（合成器、模态或民族拉弦/竹管）的音源识别键。
 #[must_use]
 pub fn is_instrument_source_param(name: &str) -> bool {
-    is_synth_source_param(name) || is_modal_source_param(name)
+    is_synth_source_param(name) || is_modal_source_param(name) || is_folk_source_param(name)
 }
 
 /// 参数名是不是模态音源识别键。
@@ -140,10 +171,10 @@ pub fn is_modal_source_param(name: &str) -> bool {
     MODAL_SOURCE_PARAM_NAMES.contains(&lower.as_str())
 }
 
-/// 参数名是否被**任一**内置乐器路径求值（合成器 ∪ 模态 ∪ 鼓机由调用方另判）。
+/// 参数名是否被**任一**内置乐器路径求值（合成器 ∪ 模态 ∪ 民族拉弦/竹管；鼓机由调用方另判）。
 #[must_use]
 pub fn is_consumed_instrument_param(name: &str) -> bool {
-    is_consumed_synth_param(name) || is_consumed_modal_param(name)
+    is_consumed_synth_param(name) || is_consumed_modal_param(name) || is_consumed_folk_param(name)
 }
 
 /// 一台可以直接发声的模态乐器（参数 = [`BUILTIN_MODAL_PARAMS`]）。
@@ -242,6 +273,10 @@ pub const MODAL_PRESET_NAMES: [&str; 8] = [
     "concert_timpani",
 ];
 
+/// 4 套内置民族拉弦/竹管参数律乐器名称（与 `yeban_dsp::folk_law::FOLK_TIMBRE_LIBRARY` 下标严格对齐）。
+pub const FOLK_PRESET_NAMES: [&str; 4] =
+    ["erhu_concert", "morin_khuur", "dizi_qudi", "xiao_bamboo"];
+
 /// 8 套内置合成器音色基因组名称（与 `yeban_dsp::timbre_law::SYNTH_GENOME_LIBRARY` 下标严格对齐）。
 pub const SYNTH_PRESET_NAMES: [&str; 8] = [
     "warm_analog_brass",
@@ -303,6 +338,39 @@ pub fn builtin_synth_genome_device(id: EntityId, preset_index: usize) -> DeviceD
     DeviceDefinition {
         id,
         name: format!("{} ({})", BUILTIN_INSTRUMENT_NAME, SYNTH_PRESET_NAMES[idx]),
+        kind: DeviceKind::InternalInstrument,
+        bypassed: false,
+        params: params
+            .iter()
+            .map(|(name, value)| ParameterValue {
+                name: (*name).to_owned(),
+                value: *value,
+                unit: None,
+                param_id: None,
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+        ir_asset: None,
+    }
+}
+
+/// 构造一台加载内置 72 字节民族拉弦/竹管物理建模参数律（含 4 宏与 Morph 旋钮）的乐器设备。
+#[must_use]
+pub fn builtin_folk_law_device(id: EntityId, preset_index: usize) -> DeviceDefinition {
+    let idx = preset_index.min(FOLK_PRESET_NAMES.len() - 1);
+    let params = [
+        ("folk_preset", idx as f32),
+        ("folk_morph_target", idx as f32),
+        ("folk_morph", 0.0),
+        ("folk_brightness", 0.0),
+        ("folk_warmth", 0.0),
+        ("folk_expressiveness", 0.0),
+        ("folk_air_rosin", 0.0),
+    ];
+    DeviceDefinition {
+        id,
+        name: format!("{} ({})", BUILTIN_FOLK_NAME, FOLK_PRESET_NAMES[idx]),
         kind: DeviceKind::InternalInstrument,
         bypassed: false,
         params: params

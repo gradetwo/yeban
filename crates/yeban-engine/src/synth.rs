@@ -3,6 +3,7 @@
 #[cfg(debug_assertions)]
 use yeban_dsp::envelope::AdsrStage;
 use yeban_dsp::filter::LadderFilter;
+use yeban_dsp::folk_law::{FOLK_TIMBRE_LIBRARY, FolkTimbreLaw, FolkVoice};
 use yeban_dsp::math::db_to_gain;
 use yeban_dsp::modal::{ModalExcitation, ModalModel, ModalParams, ModalVoice};
 use yeban_dsp::oscillator::{
@@ -216,6 +217,64 @@ fn resolve_synth_genome_by_index(index: f32) -> Option<SynthTimbreGenome> {
     SynthTimbreGenome::decode_ascii(SYNTH_GENOME_LIBRARY[idx].1).ok()
 }
 
+/// 民族拉弦/竹管连续激励物理建模乐器（72 字节 [`FolkTimbreLaw`]）的引擎侧投影。
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FolkTone {
+    law: FolkTimbreLaw,
+}
+
+fn resolve_folk_law_by_index(index: f32) -> Option<FolkTimbreLaw> {
+    if !index.is_finite() || FOLK_TIMBRE_LIBRARY.is_empty() {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let idx = (index
+        .round()
+        .clamp(0.0, (FOLK_TIMBRE_LIBRARY.len() - 1) as f32)) as usize;
+    FolkTimbreLaw::decode_ascii(FOLK_TIMBRE_LIBRARY[idx].1).ok()
+}
+
+impl FolkTone {
+    fn from_projection(tone: DeviceTone) -> Option<Self> {
+        let preset_val = tone.folk_preset?;
+        let mut law = resolve_folk_law_by_index(preset_val)?;
+        if let Some(target_val) = tone.folk_morph_target
+            && let Some(morph_amt) = tone.folk_morph.filter(|v| v.is_finite())
+        {
+            let t = morph_amt.clamp(0.0, 1.0);
+            if t > 1e-4
+                && let Some(other) = resolve_folk_law_by_index(target_val)
+            {
+                law = law.lerp(&other, t);
+            }
+        }
+        let b = tone
+            .folk_brightness
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            .clamp(-1.0, 1.0);
+        let w = tone
+            .folk_warmth
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            .clamp(-1.0, 1.0);
+        let e = tone
+            .folk_expressiveness
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            .clamp(-1.0, 1.0);
+        let a = tone
+            .folk_air_rosin
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            .clamp(-1.0, 1.0);
+        if b.abs() > 1e-4 || w.abs() > 1e-4 || e.abs() > 1e-4 || a.abs() > 1e-4 {
+            law = law.adapt_macros(b, w, e, a);
+        }
+        Some(Self { law })
+    }
+}
+
 impl ModalTone {
     fn from_projection(tone: DeviceTone) -> Self {
         if let Some(preset_val) = tone.modal_preset
@@ -384,6 +443,14 @@ struct DeviceTone {
     timbre_decay: Option<f32>,
     timbre_punch: Option<f32>,
     timbre_motion: Option<f32>,
+    /// 民族拉弦/竹管 72 字节参数律（`FOLK_TIMBRE_LIBRARY` 下标 + Morph + 4 宏）。
+    folk_preset: Option<f32>,
+    folk_morph_target: Option<f32>,
+    folk_morph: Option<f32>,
+    folk_brightness: Option<f32>,
+    folk_warmth: Option<f32>,
+    folk_expressiveness: Option<f32>,
+    folk_air_rosin: Option<f32>,
 }
 
 impl DeviceTone {
@@ -419,6 +486,7 @@ impl DeviceTone {
             || self.modal_model.is_some()
             || self.modal_preset.is_some()
             || self.synth_preset.is_some()
+            || self.folk_preset.is_some()
     }
 }
 
@@ -455,6 +523,8 @@ pub struct ToneParams {
     key_track: f32,
     /// 模态乐器：`Some` ⇒ 本轨由 [`ModalVoicePool`] 发声，PolySynth 只保留其
     modal: Option<ModalTone>,
+    /// 民族拉弦/竹管乐器：`Some` ⇒ 本轨由 [`FolkVoiceChannel`] 原生立体声发声。
+    folk: Option<FolkTone>,
     /// 合成器立体声母带级整形链（`Some` ⇒ 启用 [`SynthTimbreStage`] 模拟暖饱和 + BBD 合唱 + 微空间）。
     synth_stage: Option<SynthTimbreGenome>,
 }
@@ -493,6 +563,7 @@ impl ToneParams {
             vel_to_cutoff: 0.0,
             key_track: 0.0,
             modal: None,
+            folk: None,
             synth_stage: None,
         }
     }
@@ -542,6 +613,7 @@ impl ToneParams {
             vel_to_cutoff: 0.0,
             key_track: 0.0,
             modal: None,
+            folk: None,
             synth_stage: None,
         }
     }
@@ -712,10 +784,22 @@ impl ToneParams {
                     "timbre_decay" => tone.timbre_decay = Some(param.value),
                     "timbre_punch" => tone.timbre_punch = Some(param.value),
                     "timbre_motion" => tone.timbre_motion = Some(param.value),
+                    "folk_preset" => tone.folk_preset = Some(param.value),
+                    "folk_morph_target" => tone.folk_morph_target = Some(param.value),
+                    "folk_morph" => tone.folk_morph = Some(param.value),
+                    "folk_brightness" => tone.folk_brightness = Some(param.value),
+                    "folk_warmth" => tone.folk_warmth = Some(param.value),
+                    "folk_expressiveness" => tone.folk_expressiveness = Some(param.value),
+                    "folk_air_rosin" => tone.folk_air_rosin = Some(param.value),
                     _ => {}
                 }
             }
             if tone.is_source() {
+                if tone.folk_preset.is_some()
+                    && let Some(folk) = FolkTone::from_projection(tone)
+                {
+                    return Self::bypass().with_folk(folk);
+                }
                 if tone.modal_preset.is_some() || tone.modal_model.is_some() {
                     return Self::bypass().with_modal(ModalTone::from_projection(tone));
                 }
@@ -905,6 +989,25 @@ impl ToneParams {
     #[must_use]
     pub const fn is_modal(&self) -> bool {
         self.modal.is_some()
+    }
+
+    /// 挂上民族拉弦/竹管乐器投影（构造期；`folk_preset` 是识别键 ⇒ PolySynth 旁通）。
+    #[must_use]
+    const fn with_folk(mut self, folk: FolkTone) -> Self {
+        self.folk = Some(folk);
+        self
+    }
+
+    /// 本轨的民族拉弦/竹管投影（`None` ⇒ 本轨不是民族乐器音源）。
+    #[must_use]
+    const fn folk(&self) -> Option<FolkTone> {
+        self.folk
+    }
+
+    /// 本轨是否是民族拉弦/竹管音源。
+    #[must_use]
+    pub const fn is_folk(&self) -> bool {
+        self.folk.is_some()
     }
 
     /// 是否旁通。
@@ -2036,6 +2139,144 @@ pub struct MpeChannelState {
     pub slide: f32,
 }
 
+/// 每轨的民族拉弦/竹管单音连奏物理建模通道（定长零分配，原生立体声，支持连奏滑音与定时释音）。
+#[derive(Debug)]
+struct FolkVoiceChannel {
+    sample_rate: f32,
+    tone: Option<FolkTone>,
+    voice: FolkVoice,
+    current_pitch: Option<u8>,
+    end_sample: u64,
+    output_gain: f32,
+    live: bool,
+}
+
+impl FolkVoiceChannel {
+    fn new(sample_rate: f32) -> Self {
+        Self {
+            sample_rate,
+            tone: None,
+            voice: FolkVoice::new(),
+            current_pitch: None,
+            end_sample: 0,
+            output_gain: 1.0,
+            live: false,
+        }
+    }
+
+    fn set_sample_rate(&mut self, sample_rate: f32) {
+        self.sample_rate = sample_rate;
+        if let Some(tone) = self.tone
+            && self.voice.is_active()
+        {
+            self.voice.configure(sample_rate, &tone.law);
+        }
+    }
+
+    fn set_params(&mut self, tone: Option<FolkTone>) {
+        if tone.is_none() {
+            self.silence();
+        } else if let Some(t) = tone
+            && self.voice.is_active()
+        {
+            self.voice.configure(self.sample_rate, &t.law);
+        }
+        self.tone = tone;
+    }
+
+    const fn armed(&self) -> bool {
+        self.tone.is_some()
+    }
+
+    fn has_active(&self) -> bool {
+        self.voice.is_active()
+    }
+
+    fn has_live(&self) -> bool {
+        self.live && self.voice.is_active()
+    }
+
+    fn holds(&self, pitch: u8) -> bool {
+        self.live && self.current_pitch == Some(pitch) && self.voice.is_active()
+    }
+
+    fn silence(&mut self) {
+        self.voice = FolkVoice::new();
+        self.current_pitch = None;
+        self.end_sample = 0;
+        self.live = false;
+    }
+
+    fn note_on(
+        &mut self,
+        end_sample: u64,
+        pitch: u8,
+        velocity: u8,
+        freq_hz: f32,
+        output_gain: f32,
+    ) {
+        let Some(tone) = self.tone else {
+            return;
+        };
+        if velocity == 0 || output_gain <= 0.0 || !freq_hz.is_finite() {
+            return;
+        }
+        let legato = self.voice.is_active();
+        self.voice
+            .note_on_hz(self.sample_rate, &tone.law, freq_hz, velocity, legato);
+        self.current_pitch = Some(pitch);
+        self.end_sample = end_sample;
+        self.output_gain = output_gain;
+        self.live = end_sample == u64::MAX;
+    }
+
+    fn note_off_live(&mut self, pitch: u8) -> bool {
+        if self.live && self.current_pitch == Some(pitch) && self.voice.is_active() {
+            self.voice.note_off();
+            self.live = false;
+            return true;
+        }
+        false
+    }
+
+    fn render_stereo(&mut self, position: u64, out_l: &mut [f32], out_r: &mut [f32]) {
+        let n = out_l.len().min(out_r.len());
+        if !self.voice.is_active() {
+            out_l[..n].fill(0.0);
+            out_r[..n].fill(0.0);
+            return;
+        }
+        for i in 0..n {
+            if !self.live
+                && self.end_sample != u64::MAX
+                && position.saturating_add(i as u64) >= self.end_sample
+            {
+                self.voice.note_off();
+            }
+            let (l, r) = self.voice.process_stereo();
+            out_l[i] = l * self.output_gain;
+            out_r[i] = r * self.output_gain;
+        }
+    }
+
+    fn render(&mut self, position: u64, out: &mut [f32]) {
+        if !self.voice.is_active() {
+            out.fill(0.0);
+            return;
+        }
+        for (i, sample) in out.iter_mut().enumerate() {
+            if !self.live
+                && self.end_sample != u64::MAX
+                && position.saturating_add(i as u64) >= self.end_sample
+            {
+                self.voice.note_off();
+            }
+            let (l, r) = self.voice.process_stereo();
+            *sample = 0.5 * (l + r) * self.output_gain;
+        }
+    }
+}
+
 #[derive(Debug)]
 struct TrackSlot {
     /// 是否已被某条轨道占用（占用后**不释放**：轨道身份与槽位一一绑定，
@@ -2051,6 +2292,8 @@ struct TrackSlot {
     synth: PolySynth<VOICES_PER_TRACK>,
     /// 模态乐器声部池（`modal_model` / `modal_preset` 为识别键的音源；优先级在鼓机/SFZ 之后、复音之前）。
     modal: ModalVoicePool,
+    /// 民族拉弦/竹管连续激励物理建模通道（`folk_preset` 为识别键，原生立体声）。
+    folk: FolkVoiceChannel,
     /// 合成器立体声母带级整形链（仅在 `tone.synth_stage()` 为 `Some` 时启用，零分配）。
     synth_stage: SynthTimbreStage,
     /// ⭐ **与力度无关**的增益门（可闻门 × 推子）⇒ 活音符的
@@ -2084,6 +2327,7 @@ impl TrackSlot {
             tone: ToneParams::bypass(),
             synth: PolySynth::new(sample_rate),
             modal: ModalVoicePool::new(sanitise_sample_rate(sample_rate)),
+            folk: FolkVoiceChannel::new(sanitise_sample_rate(sample_rate)),
             synth_stage: SynthTimbreStage::new(),
             gain_scale: 0.0,
             sfz: SfzVoicePool::new(sanitise_sample_rate(sample_rate)),
@@ -2674,6 +2918,20 @@ impl SynthEngine {
         }
 
         let freq_hz = yeban_dsp::math::note_to_hz(f32::from(pitch));
+        if self.slots[index].folk.armed() {
+            self.slots[index].pedal_pending[usize::from(pitch)] = false;
+            self.slots[index].folk.note_on(
+                u64::MAX,
+                pitch,
+                velocity,
+                freq_hz,
+                self.slots[index].gain_scale,
+            );
+            if velocity > 0 && self.slots[index].gain_scale > 0.0 {
+                self.notes_triggered = self.notes_triggered.saturating_add(1);
+            }
+            return false;
+        }
         if self.slots[index].modal.armed() {
             self.slots[index].pedal_pending[usize::from(pitch)] = false;
             let retriggered = self.slots[index].modal.note_off_live(pitch, self.position);
@@ -2712,11 +2970,15 @@ impl SynthEngine {
         let mut released = false;
         let freq_hz = yeban_dsp::math::note_to_hz(f32::from(pitch));
         if self.slots[index].pedal_down {
-            if self.slots[index].modal.holds(pitch) || self.slots[index].synth.holds(freq_hz) {
+            if self.slots[index].folk.holds(pitch)
+                || self.slots[index].modal.holds(pitch)
+                || self.slots[index].synth.holds(freq_hz)
+            {
                 self.slots[index].pedal_pending[usize::from(pitch)] = true;
                 released = true;
             }
-        } else if self.slots[index].modal.note_off_live(pitch, self.position)
+        } else if self.slots[index].folk.note_off_live(pitch)
+            || self.slots[index].modal.note_off_live(pitch, self.position)
             || self.slots[index].synth.note_off_live(freq_hz) > 0
         {
             released = true;
@@ -3191,6 +3453,7 @@ impl SynthEngine {
             slot.synth.reset();
             slot.sfz.silence();
             slot.modal.silence();
+            slot.folk.silence();
             slot.pedal_down = false;
             slot.pedal_pending = [false; 128];
             slot.live_position = position;
@@ -3210,6 +3473,7 @@ impl SynthEngine {
                 && self.drum_slots[index].is_some()
                 && self.drums[index].active_slots() > 0)
             || self.slots[index].modal.has_live()
+            || self.slots[index].folk.has_live()
     }
 
     /// 判断某轨是否存在由实时 `EngineEvent::NoteOn` 触发的活跃试听声部
@@ -3251,11 +3515,13 @@ impl SynthEngine {
         let position = self.position;
         let has_poly = has_live_poly_voice(&self.slots[index].synth);
         let has_modal = self.slots[index].modal.has_active();
+        let has_folk = self.slots[index].folk.has_active();
         let is_drum = self.slots[index].live_drum && self.drum_slots[index].is_some();
         let is_sfz = self.slots[index].live_sfz && self.slots[index].sfz.has_active_voices();
 
         if is_drum {
             self.slots[index].modal.silence();
+            self.slots[index].folk.silence();
             let live_pos = self.slots[index].live_position;
             self.drums[index].render(live_pos, out);
             self.slots[index].live_position = live_pos.saturating_add(out.len() as u64);
@@ -3269,6 +3535,7 @@ impl SynthEngine {
         }
         if is_sfz {
             self.slots[index].modal.silence();
+            self.slots[index].folk.silence();
             if let Some(plan) = sfz {
                 let live_pos = self.slots[index].live_position;
                 self.slots[index]
@@ -3292,6 +3559,9 @@ impl SynthEngine {
         }
         if has_modal {
             self.slots[index].modal.render(position, out);
+        }
+        if has_folk {
+            self.slots[index].folk.render(position, out);
         }
     }
 
@@ -3411,6 +3681,7 @@ impl SynthEngine {
                 slot.sfz.set_sample_rate(sample_rate);
                 slot.sfz.set_steal_fade_frames(steal_fade_frames);
                 slot.modal.set_sample_rate(sample_rate);
+                slot.folk.set_sample_rate(sample_rate);
             }
             if sample_rate_changed || tone != slot.tone {
                 let stage_changed =
@@ -3418,6 +3689,7 @@ impl SynthEngine {
                 slot.tone = tone;
                 slot.synth.set_params(tone.poly_synth_params(), tables);
                 slot.modal.set_params(tone.modal());
+                slot.folk.set_params(tone.folk());
                 if stage_changed {
                     if let Some(genome) = tone.synth_stage() {
                         slot.synth_stage.configure(sample_rate, &genome);
@@ -3569,6 +3841,8 @@ impl SynthEngine {
                 slot.synth.set_steal_fade_frames(steal_fade_frames);
                 slot.sfz.set_sample_rate(sample_rate);
                 slot.sfz.set_steal_fade_frames(steal_fade_frames);
+                slot.modal.set_sample_rate(sample_rate);
+                slot.folk.set_sample_rate(sample_rate);
             }
             if sample_rate_changed || tone != slot.tone {
                 let stage_changed =
@@ -3576,6 +3850,7 @@ impl SynthEngine {
                 slot.tone = tone;
                 slot.synth.set_params(tone.poly_synth_params(), tables);
                 slot.modal.set_params(tone.modal());
+                slot.folk.set_params(tone.folk());
                 if stage_changed {
                     if let Some(genome) = tone.synth_stage() {
                         slot.synth_stage.configure(sample_rate, &genome);
@@ -4269,6 +4544,24 @@ fn render_slot_core(
                                 notes_triggered = notes_triggered.saturating_add(1);
                             }
                         }
+                        None if slot.folk.armed() => {
+                            let velocity_gain = velocity_gain(note.velocity());
+                            let output_gain = if velocity_gain > 0.0 {
+                                note.gain() / velocity_gain
+                            } else {
+                                0.0
+                            };
+                            slot.folk.note_on(
+                                note.end_sample(),
+                                note.pitch(),
+                                note.velocity(),
+                                note.freq_hz(),
+                                output_gain,
+                            );
+                            if note.velocity() > 0 && output_gain > 0.0 {
+                                notes_triggered = notes_triggered.saturating_add(1);
+                            }
+                        }
                         None if slot.modal.armed() => {
                             let velocity_gain = velocity_gain(note.velocity());
                             let output_gain = if velocity_gain > 0.0 {
@@ -4311,6 +4604,7 @@ fn render_slot_core(
     match drum_map {
         Some(_) => {
             slot.modal.silence();
+            slot.folk.silence();
             if let Some(plan) = sfz {
                 let bend_probe = |shape: u16, local: u64| {
                     schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
@@ -4355,6 +4649,7 @@ fn render_slot_core(
         None => match sfz {
             Some(plan) => {
                 slot.modal.silence();
+                slot.folk.silence();
                 let bend_probe = |shape: u16, local: u64| {
                     schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
                 };
@@ -4367,8 +4662,20 @@ fn render_slot_core(
                 slot.sfz
                     .render_into_with_probes(plan, position, out, cc, pitch_probe);
             }
+            None if slot.folk.armed() => {
+                slot.sfz.silence();
+                slot.modal.silence();
+                match out_r.as_deref_mut() {
+                    Some(right) => {
+                        slot.folk.render_stereo(position, out, right);
+                        drum_stereo_written = true;
+                    }
+                    None => slot.folk.render(position, out),
+                }
+            }
             None if slot.modal.armed() => {
                 slot.sfz.silence();
+                slot.folk.silence();
                 match out_r.as_deref_mut() {
                     Some(right) => {
                         slot.modal.render_stereo(position, out, right);
@@ -4552,7 +4859,7 @@ pub fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool)
 }
 
 /// ⭐ G5（审计 2026-10-27）：[`ToneParams::from_devices`] **真的消费**的
-pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 55] = [
+pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 62] = [
     "cutoff_hz",
     "cutoff",
     "resonance",
@@ -4608,6 +4915,13 @@ pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 55] = [
     "timbre_decay",
     "timbre_punch",
     "timbre_motion",
+    "folk_preset",
+    "folk_morph_target",
+    "folk_morph",
+    "folk_brightness",
+    "folk_warmth",
+    "folk_expressiveness",
+    "folk_air_rosin",
 ];
 
 /// [`CONSUMED_INSTRUMENT_PARAMS`] 的成员判定 **∪** 鼓机键位/旋钮名
@@ -4696,8 +5010,8 @@ mod dynamic_track_slot_tests {
 mod timbre_law_engine_tests {
     use super::*;
     use yeban_model::builtin_instrument::{
-        MODAL_PRESET_NAMES, SYNTH_PRESET_NAMES, builtin_modal_law_device,
-        builtin_synth_genome_device,
+        FOLK_PRESET_NAMES, MODAL_PRESET_NAMES, SYNTH_PRESET_NAMES, builtin_folk_law_device,
+        builtin_modal_law_device, builtin_synth_genome_device,
     };
 
     fn render_single_note_stereo(device: DeviceDefinition) -> (Vec<f32>, Vec<f32>) {
@@ -4747,6 +5061,85 @@ mod timbre_law_engine_tests {
             off += take;
         }
         (out_l, out_r)
+    }
+
+    #[test]
+    fn all_folk_law_presets_render_true_stereo_and_respond_to_macros_morph_and_legato() {
+        for (idx, name) in FOLK_PRESET_NAMES.iter().enumerate() {
+            let dev = builtin_folk_law_device(EntityId::new(), idx);
+            let (l, r) = render_single_note_stereo(dev);
+            let energy: f64 = l
+                .iter()
+                .zip(r.iter())
+                .map(|(&a, &b)| {
+                    assert!(
+                        a.is_finite() && b.is_finite(),
+                        "non-finite folk sample for {name}"
+                    );
+                    f64::from(a * a + b * b)
+                })
+                .sum();
+            let stereo_diff: f64 = l
+                .iter()
+                .zip(r.iter())
+                .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+                .sum();
+            assert!(energy > 1e-2, "folk preset {name} silent");
+            assert!(
+                stereo_diff > 1e-5,
+                "folk preset {name} should render true stereo"
+            );
+        }
+
+        // Verify Xiao -> Dizi morph + 4-macro adaptation change rendered output measurably.
+        let base_dev = builtin_folk_law_device(EntityId::new(), 3);
+        let (base_l, _) = render_single_note_stereo(base_dev);
+
+        let mut morph_dev = builtin_folk_law_device(EntityId::new(), 3);
+        for param in &mut morph_dev.params {
+            match param.name.as_str() {
+                "folk_morph_target" => param.value = 2.0,
+                "folk_morph" => param.value = 0.70,
+                "folk_brightness" => param.value = 0.50,
+                "folk_air_rosin" => param.value = 0.35,
+                _ => {}
+            }
+        }
+        let (morph_l, _) = render_single_note_stereo(morph_dev);
+        let diff: f64 = base_l
+            .iter()
+            .zip(morph_l.iter())
+            .map(|(&a, &b)| f64::from((a - b) * (a - b)))
+            .sum();
+        assert!(
+            diff > 1e-2,
+            "folk morph + macros should audibly change rendered waveform"
+        );
+
+        // Verify live legato transition on Erhu stays finite and continuous.
+        let track_id = EntityId::new();
+        let dev = builtin_folk_law_device(EntityId::new(), 0);
+        let tone = ToneParams::from_devices(&[dev]);
+        assert!(tone.is_folk());
+        let mut slot = TrackSlot::empty(48_000);
+        slot.id = track_id;
+        slot.assigned = true;
+        slot.present = true;
+        slot.gain_scale = 1.0;
+        slot.tone = tone;
+        slot.folk.set_params(tone.folk());
+        slot.folk.note_on(u64::MAX, 69, 108, 440.0, 1.0);
+        let mut l1 = [0.0f32; 2048];
+        let mut r1 = [0.0f32; 2048];
+        slot.folk.render_stereo(0, &mut l1, &mut r1);
+        assert!(slot.folk.has_active());
+        slot.folk.note_on(u64::MAX, 71, 104, 493.88, 1.0);
+        let mut l2 = [0.0f32; 2048];
+        let mut r2 = [0.0f32; 2048];
+        slot.folk.render_stereo(2048, &mut l2, &mut r2);
+        let leg_energy: f64 = l2.iter().map(|&x| f64::from(x * x)).sum();
+        assert!(leg_energy > 1e-2 && l2.iter().all(|x| x.is_finite()));
+        assert!(slot.folk.note_off_live(71));
     }
 
     #[test]
