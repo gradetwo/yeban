@@ -3312,7 +3312,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "scoreOnly",
                 "boolean",
                 false,
-                "只算谱面总览 (缺省 true, 与 app CLI 的 `--overview-score-only` 同一模式): true 时跳过整曲渲染与音频面分析, 只由谱面算出同构总览 —— 不要求宿主注入 provider；传 `scoreOnly:false` 执行完整真实音频渲染与分析。响应带 `scoreOnly:true` 与 `audioUnavailable:true`，并**省略**音频派生字段 `bar_series[].lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu` (⛔ 哨兵值不冒充测量值；谱面派生字段照常完整)。谱面投影 >65,536 音符事件时（含 `scoreOnly:false`）返回 `partial:true` + `partialReason:\"noteProjectionCap\"` + `projection{projectedNotes,materializedNotes,cap,truncated,causes,hint,...}`，音频分析跳过；无循环启用时 `causes` 只含 `placementTiling`（不归咎循环）。HTML 模式顶部带「本次没有做音频分析」声明。`cacheHit` 恒 `false` (对外契约；内部复用缓存)。`profile`/`expected_levels` 本模式下不参与计算 (仍被校验, 非法值照样响亮拒绝)",
+                "只算谱面总览 (缺省 true, 与 app CLI 的 `--overview-score-only` 同一模式): true 时跳过整曲渲染与音频面分析, 只由谱面算出同构总览 —— 不要求宿主注入 provider；传 `scoreOnly:false` 执行完整真实音频渲染与分析。响应带 `scoreOnly:true` 与 `audioUnavailable:true`，并**省略**音频派生字段 `bar_series[].lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu` (⛔ 哨兵值不冒充测量值；谱面派生字段照常完整)。谱面投影 >65,536 音符事件时（含 `scoreOnly:false`）返回 `partial:true` + `partialReason:\"noteProjectionCap\"` + `projection{projectedNotes,materializedNotes,cap,truncated,causes,hint,...}`，音频分析跳过；无循环启用时 `causes` 只含 `placementTiling`（不归咎循环）。HTML 模式顶部带「本次没有做音频分析」声明。`cacheHit` 恒 `false` (对外契约；内部复用缓存)。`profile`/`expected_levels` 本模式下不参与计算 (仍被校验, 非法值照样响亮拒绝); 给了非缺省 `profile` 或非空 `expected_levels` 时响应 `warnings[]` 点名 `scoreOnlyParamsIgnored` + `ignoredParams` 并提示传 `scoreOnly:false` (HTML 顶部同款声明), ⛔ 不静默吞参",
             ),
         ],
         errors: &[

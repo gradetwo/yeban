@@ -570,6 +570,18 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     let projection = yeban_model::song_overview::note_projection_report(project);
     let projection_truncated = projection.truncated();
     let effective_score_only = score_only || projection_truncated;
+    // T-81：谱面模式不跑音频分析，`profile`（非缺省档）与非空
+    // `expected_levels` 不参与计算——回执必须点名披露，⛔ 不得静默吞掉
+    // （否则 anomalies=[] 会被误读成「期望包络无偏离」）。
+    let mut ignored_params: Vec<&str> = Vec::new();
+    if effective_score_only {
+        if profile != Profile::Default {
+            ignored_params.push("profile");
+        }
+        if !expected_levels.is_empty() {
+            ignored_params.push("expected_levels");
+        }
+    }
     let (overview, provider_label, cache_hit) = if effective_score_only {
         let request = SongOverviewRequest {
             resolution,
@@ -667,6 +679,19 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
                 html.insert_str(pos + anchor.len(), &notice);
             }
         }
+        if !ignored_params.is_empty() {
+            let notice = format!(
+                "<div class=\"score-only-note\" style=\"padding:10px 12px;margin-bottom:12px;\
+                 border:1px solid #c8a24a;background:#2a2418;color:#f0e2c0\">\
+                 谱面模式未使用参数 {}：它们只在完整音频分析中参与计算\
+                 （含 envelope_deviation 异常）；需要其效果请传 scoreOnly:false。</div>",
+                ignored_params.join(", ")
+            );
+            let anchor = "<div class=\"wrap\">";
+            if let Some(pos) = html.find(anchor) {
+                html.insert_str(pos + anchor.len(), &notice);
+            }
+        }
         return Ok(super::Plan::SongOverview {
             data: Value::String(html),
         });
@@ -680,6 +705,24 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     if effective_score_only {
         object.insert("scoreOnly".to_owned(), Value::from(true));
         strip_audio_fields_for_score_only(object);
+    }
+    if !ignored_params.is_empty() {
+        let warning = serde_json::json!({
+            "code": "scoreOnlyParamsIgnored",
+            "ignoredParams": ignored_params,
+            "hint": "谱面模式（scoreOnly）不跑音频分析，profile/expected_levels 未参与计算，\
+                     anomalies 不含 envelope_deviation；需要其效果请传 scoreOnly:false 跑完整分析",
+        });
+        match object
+            .entry("warnings".to_owned())
+            .or_insert_with(|| Value::Array(Vec::new()))
+            .as_array_mut()
+        {
+            Some(warnings) => warnings.push(warning),
+            None => {
+                object.insert("warnings".to_owned(), Value::Array(vec![warning]));
+            }
+        }
     }
     if projection_truncated {
         object.insert("partial".to_owned(), Value::from(true));

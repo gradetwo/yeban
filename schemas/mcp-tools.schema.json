@@ -78,6 +78,7 @@
         "routingParallelPathsSum",
         "sameNameClipExists",
         "schemaValidationFailed",
+        "scoreOnlyParamsIgnored",
         "sectionSpanningAtTickExtended",
         "sfzCcGatedSilence",
         "sfzParserWarning",
@@ -3144,7 +3145,7 @@
             "scoreOnly": {
               "type": "boolean",
               "default": true,
-              "description": "只算谱面总览（缺省 true；T-FIX-62 / P2-C，与 app CLI 的 --overview-score-only 同一模式）：true 时跳过整曲渲染与音频面分析、不要求宿主注入 provider，响应带 scoreOnly: true 且 provider 报 score-only；传 scoreOnly: false 执行完整真实音频渲染与分析；profile / expected_levels 本模式下不参与计算（仍被校验）"
+              "description": "只算谱面总览（缺省 true；T-FIX-62 / P2-C，与 app CLI 的 --overview-score-only 同一模式）：true 时跳过整曲渲染与音频面分析、不要求宿主注入 provider，响应带 scoreOnly: true 且 provider 报 score-only；传 scoreOnly: false 执行完整真实音频渲染与分析；profile / expected_levels 本模式下不参与计算（仍被校验）；给了非缺省 profile 或非空 expected_levels 时响应 warnings[] 点名 scoreOnlyParamsIgnored + ignoredParams 并提示传 scoreOnly:false（HTML 顶部同款声明），不静默吞参"
             },
             "dryRun": {
               "type": "boolean",
