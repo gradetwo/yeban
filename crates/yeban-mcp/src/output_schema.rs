@@ -2192,6 +2192,20 @@ fn query_engine_state() -> Value {
                         "type": ["integer", "null"],
                         "description": "逐件（lane）PDC 被单槽容量钳掉的补齐帧数（累计，正常恒为 0）"
                     },
+                    "limiterGainReductions": {"type": ["integer", "null"]},
+                    "limiterMaxReductionDb": {"type": ["number", "null"]},
+                    "insertGainReductions": {"type": ["integer", "null"]},
+                    "insertMaxReductionDb": {"type": ["number", "null"]},
+                    "insertCurrentReductionDb": {"type": ["number", "null"]},
+                    "nextStep": {
+                        "type": ["object", "null"],
+                        "description": "mirrorPresent=false（无头会话）时给出离线 analytic 路径：调 yeban_render_master 后在回执 dynamicsMeters 读每轨 insert 最大/平均增益衰减、loudness 读积分响度与真峰值；有 mirror 时为 null",
+                        "properties": {
+                            "tool": {"type": "string"},
+                            "hint": {"type": "string"},
+                            "readings": {"type": "array", "items": {"type": "string"}}
+                        }
+                    },
                     "pdcSource": {"type": "string"},
                     "mirrorSampleRate": {"type": ["integer", "null"]},
                     "sampleRateMatchesMirror": {"type": ["boolean", "null"]},
@@ -2321,7 +2335,14 @@ fn render_master() -> Value {
             "unsupported": {"type": "array", "items": {"type": "string"}},
             "unsupportedCounts": {"type": "object"},
             "projectDigest": {"type": "string"},
-            "renderedAtUnixMs": {"type": "integer"}
+            "renderedAtUnixMs": {"type": "integer"},
+            "dynamicsMeters": {
+                "type": "array",
+                "description": "每轨动态 insert 的增益衰减摘要（恒带，空数组 = 无动态读数并带 dynamicsMetersNote 说明；最多展开 64 条，超出计入 dynamicsMetersOmitted）。每条含 devices[] 逐 insert 身份（有界 16 台）与各族最大/平均衰减 dB：maxReductionDb/meanReductionDb 为通道条压缩，limiter/gate/deesser/multiband 同名族字段；平均衰减为逐帧衰减的平均（线性增益均值换算 dB，门/多段为逐帧 dB 均值），无计入帧时为 null",
+                "items": {"type": "object"}
+            },
+            "dynamicsMetersOmitted": {"type": "integer"},
+            "dynamicsMetersNote": {"type": "string"}
         }),
     );
     if let Value::Object(map) = &mut schema

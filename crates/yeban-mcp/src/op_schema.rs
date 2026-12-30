@@ -1012,7 +1012,7 @@ pub fn ops_items() -> Value {
                     },
                     "paramName": {
                         "type": "string",
-                        "description": "仅 `lane:\"DeviceParam\"`: 按名寻址的参数名 (大小写不敏感, 按目标设备自己的 `params` 定下标; 与 `paramIndex` 并存时必须指向同一个参数, 不一致 ⇒ `paramNameIndexMismatch`; 名字不存在 ⇒ `paramNameNotFound` 并列出可用名全集; 同名多个 ⇒ `paramNameAmbiguous`)。落盘的模型目标仍是纯下标; 成功响应在 `data.resolvedParams[]` 回显命中的 `resolvedParamName` 与下标",
+                        "description": "仅 `lane:\"DeviceParam\"`: 按名寻址的参数名 (大小写不敏感, 按目标设备自己的 `params` 定下标; 与 `paramIndex` 并存时必须指向同一个参数, 不一致 ⇒ `paramNameIndexMismatch`; 引擎已知但该内部效果设备尚未实例化的参数名会自动补齐整组参数集后写入（存量子集设备可补写，不必删设备重建）; 未知名字 ⇒ `paramNameNotFound` 并列出可用名全集; 同名多个 ⇒ `paramNameAmbiguous`)。落盘的模型目标仍是纯下标; 成功响应在 `data.resolvedParams[]` 回显命中的 `resolvedParamName` 与下标",
                     },
                     "value": {
                         "type": "number",

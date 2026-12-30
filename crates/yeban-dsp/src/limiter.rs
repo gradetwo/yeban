@@ -272,6 +272,9 @@ pub struct Limiter<const W: usize = LOOKAHEAD_SAMPLES> {
     reductions: u64,
     /// Peak gain reduction observed since construction/reset (non-negative dB).
     max_reduction_db: f32,
+    /// 逐帧线性增益和与计入帧数（平均衰减读数，T-FIX-2020453）。
+    gain_sum: f64,
+    meter_frames: u64,
 }
 
 impl Limiter<LOOKAHEAD_SAMPLES> {
@@ -319,6 +322,8 @@ impl<const W: usize> Limiter<W> {
             engaged: false,
             reductions: 0,
             max_reduction_db: 0.0,
+            gain_sum: 0.0,
+            meter_frames: 0,
         }
     }
 
@@ -382,6 +387,8 @@ impl<const W: usize> Limiter<W> {
         self.engaged = false;
         self.reductions = 0;
         self.max_reduction_db = 0.0;
+        self.gain_sum = 0.0;
+        self.meter_frames = 0;
     }
 
     /// 前瞻延迟（帧）。它就是"输出相对输入后移多少帧"。
@@ -434,6 +441,18 @@ impl<const W: usize> Limiter<W> {
     #[must_use]
     pub const fn max_reduction_db(&self) -> f32 {
         self.max_reduction_db
+    }
+
+    /// 平均增益衰减（dB，`≥ 0`）：逐帧线性增益均值换算 dB；
+    /// 未计入帧时 `None`。
+    #[must_use]
+    pub fn mean_reduction_db(&self) -> Option<f32> {
+        if self.meter_frames == 0 {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let mean_gain = (self.gain_sum / self.meter_frames as f64) as f32;
+        Some((-20.0 * libm::log10f(mean_gain.clamp(1.0e-6, 1.0))).max(0.0))
     }
 
     /// 覆盖阈值（**判据/离线对账用**；产物路径不调用）。
@@ -535,6 +554,8 @@ impl<const W: usize> Limiter<W> {
         let mut smooth2_sum = self.smooth2_sum;
         let mut engaged = self.engaged;
         let mut reductions = self.reductions;
+        let mut gain_sum = self.gain_sum;
+        let mut meter_frames = self.meter_frames;
         let mut hist_l = self.history[0];
         let mut hist_r = self.history[1];
         let [ring_l, ring_r] = &mut self.ring;
@@ -626,6 +647,8 @@ impl<const W: usize> Limiter<W> {
                     min_gain = applied_gain;
                 }
             }
+            gain_sum += f64::from(applied_gain.clamp(0.0, 1.0));
+            meter_frames = meter_frames.saturating_add(1);
             *l_slot = soft_knee(sample_l * applied_gain, knee_start, knee_top);
             *r_slot = soft_knee(sample_r * applied_gain, knee_start, knee_top);
 
@@ -747,6 +770,8 @@ impl<const W: usize> Limiter<W> {
         self.smooth2_sum = smooth2_sum;
         self.engaged = engaged;
         self.reductions = reductions;
+        self.gain_sum = gain_sum;
+        self.meter_frames = meter_frames;
         self.history = [hist_l, hist_r];
         if min_gain < 0.9999 {
             let gr_db = (-20.0 * libm::log10f(min_gain.clamp(1.0e-6, 1.0))).max(0.0);

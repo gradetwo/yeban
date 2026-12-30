@@ -203,6 +203,9 @@ pub struct NoiseGate {
     current_gain_db: f32,
     linear_gain: f32,
     max_reduction_db: f32,
+    /// 逐帧衰减 dB 和与计入帧数（平均衰减读数，T-FIX-2020453）。
+    reduction_db_sum: f64,
+    meter_frames: u64,
 
     alpha_attack: f32,
     alpha_release: f32,
@@ -254,6 +257,8 @@ impl NoiseGate {
             current_gain_db: initial_gain_db,
             linear_gain: db_to_gain(initial_gain_db),
             max_reduction_db: 0.0,
+            reduction_db_sum: 0.0,
+            meter_frames: 0,
             alpha_attack: 0.0,
             alpha_release: 0.0,
             alpha_det_peak: 0.0,
@@ -293,6 +298,8 @@ impl NoiseGate {
         };
         self.linear_gain = db_to_gain(self.current_gain_db);
         self.max_reduction_db = 0.0;
+        self.reduction_db_sum = 0.0;
+        self.meter_frames = 0;
     }
 
     /// 更新参数（未变化时直接返回；只重算受影响字段，免掉每次 `set_params` 的 4× `expf` + 4× `powf`）。
@@ -384,6 +391,17 @@ impl NoiseGate {
     #[must_use]
     pub const fn max_reduction_db(&self) -> f32 {
         self.max_reduction_db
+    }
+
+    /// 平均衰减量 (dB，非负数)：逐帧衰减 dB 的算术均值；
+    /// 未处理过帧时 `None`。
+    #[must_use]
+    pub fn mean_reduction_db(&self) -> Option<f32> {
+        if self.meter_frames == 0 {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        Some((self.reduction_db_sum / self.meter_frames as f64) as f32)
     }
 
     /// 当前门是否处于开启态。
@@ -647,6 +665,8 @@ impl NoiseGate {
         if reduction > self.max_reduction_db {
             self.max_reduction_db = reduction;
         }
+        self.reduction_db_sum += f64::from(reduction);
+        self.meter_frames = self.meter_frames.saturating_add(1);
         self.linear_gain
     }
 
@@ -728,6 +748,8 @@ impl NoiseGate {
         let mut current_gain_db = self.current_gain_db;
         let mut linear_gain = self.linear_gain;
         let mut min_gain_db = current_gain_db;
+        let mut reduction_db_sum = self.reduction_db_sum;
+        let mut meter_frames = self.meter_frames;
 
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
             let in_l = finite_or_zero(*l_slot);
@@ -891,6 +913,8 @@ impl NoiseGate {
             if current_gain_db < min_gain_db {
                 min_gain_db = current_gain_db;
             }
+            reduction_db_sum += f64::from((-current_gain_db).max(0.0));
+            meter_frames = meter_frames.saturating_add(1);
             *l_slot = in_l * linear_gain;
             *r_slot = in_r * linear_gain;
         }
@@ -901,6 +925,8 @@ impl NoiseGate {
         self.hold_remaining_samples = hold_remaining_samples;
         self.current_gain_db = current_gain_db;
         self.linear_gain = linear_gain;
+        self.reduction_db_sum = reduction_db_sum;
+        self.meter_frames = meter_frames;
         let block_max_reduction = (-min_gain_db).max(0.0);
         if block_max_reduction > self.max_reduction_db {
             self.max_reduction_db = block_max_reduction;

@@ -447,6 +447,9 @@ pub struct MultibandComp {
     env: [f32; 3],
     band_gr_db: [f32; 3],
     max_band_reduction_db: [f32; 3],
+    /// 三段逐帧衰减 dB 和与计入帧数（平均衰减读数，T-FIX-2020453）。
+    band_reduction_db_sum: [f64; 3],
+    meter_frames: u64,
     sc_hp: Bq2,
     sc_lp: Bq2,
     last_sc_lo_bits: u32,
@@ -479,6 +482,8 @@ impl MultibandComp {
             env: [0.0; 3],
             band_gr_db: [0.0; 3],
             max_band_reduction_db: [0.0; 3],
+            band_reduction_db_sum: [0.0; 3],
+            meter_frames: 0,
             sc_hp: Bq2::identity(),
             sc_lp: Bq2::identity(),
             last_sc_lo_bits: 0,
@@ -591,6 +596,20 @@ impl MultibandComp {
         self.max_band_reduction_db
     }
 
+    /// 三段平均衰减量（dB，非负数）：逐帧衰减 dB 的算术均值；
+    /// 未计入帧时 `None`。
+    #[must_use]
+    pub fn mean_band_reduction_db(&self) -> Option<[f32; 3]> {
+        if self.meter_frames == 0 {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        Some(
+            self.band_reduction_db_sum
+                .map(|sum| (sum / self.meter_frames as f64) as f32),
+        )
+    }
+
     /// 三段中的最大增益衰减量（dB，非负数 `>= 0.0`）[P1-7]。
     #[must_use]
     pub fn max_reduction_db(&self) -> f32 {
@@ -613,6 +632,8 @@ impl MultibandComp {
         self.env = [0.0; 3];
         self.band_gr_db = [0.0; 3];
         self.max_band_reduction_db = [0.0; 3];
+        self.band_reduction_db_sum = [0.0; 3];
+        self.meter_frames = 0;
         self.sc_hp.reset();
         self.sc_lp.reset();
         let solo = self.params.solo_band;
@@ -819,6 +840,8 @@ impl MultibandComp {
         let mut env = self.env;
         let mut band_gr_db = self.band_gr_db;
         let mut max_band_gr = self.max_band_reduction_db;
+        let mut band_reduction_db_sum = self.band_reduction_db_sum;
+        let mut meter_frames = self.meter_frames;
 
         for idx in 0..frames {
             let raw_l = left[idx];
@@ -900,6 +923,7 @@ impl MultibandComp {
                 if gr_pos > max_band_gr[b] {
                     max_band_gr[b] = gr_pos;
                 }
+                band_reduction_db_sum[b] += f64::from(gr_pos);
                 let sg = solo_gain[b];
                 let st = solo_target[b];
                 let sg_next = if sg < st {
@@ -918,6 +942,7 @@ impl MultibandComp {
                     sum_r += br * wg;
                 }
             }
+            meter_frames = meter_frames.saturating_add(1);
             let (cur_mix, cur_dry) = if mix_settled {
                 (mix, dry)
             } else {
@@ -931,6 +956,8 @@ impl MultibandComp {
         self.env = env;
         self.band_gr_db = band_gr_db;
         self.max_band_reduction_db = max_band_gr;
+        self.band_reduction_db_sum = band_reduction_db_sum;
+        self.meter_frames = meter_frames;
         self.solo_gain = solo_gain;
     }
 

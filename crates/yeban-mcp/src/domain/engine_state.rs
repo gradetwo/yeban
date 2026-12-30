@@ -279,6 +279,17 @@ pub fn engine_value(
         "insertMaxReductionDb": mirror.and_then(|readings| readings.insert_max_reduction_db),
         "insertCurrentReductionDb": mirror.and_then(|readings| readings.insert_current_reduction_db),
         "pdcSource": if pdc.is_some() { "hostPerformanceLedger" } else { "unavailable" },
+        // T-FIX-2020453：无头会话无 mirror 时读数全 null，必须给可达的
+        // 离线 analytic 路径，不得只留 null 让调用方无从下手。
+        "nextStep": if mirror.is_none() {
+            serde_json::json!({
+                "tool": "yeban_render_master",
+                "hint": "无头会话没有实时引擎 mirror，integratedLufs/truePeakDbtp/insertGainReductions 在此恒为 null；                         离线渲染一次后在回执 dynamicsMeters 读每轨 insert 的最大/平均增益衰减 dB，                         在 loudness 读积分响度与真峰值",
+                "readings": ["dynamicsMeters", "loudness"],
+            })
+        } else {
+            Value::Null
+        },
         "mirrorSampleRate": mirror_rate,
         "sampleRateMatchesMirror": matches,
     })

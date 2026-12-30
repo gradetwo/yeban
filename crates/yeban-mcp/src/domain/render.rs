@@ -3937,10 +3937,30 @@ impl RenderArtifact {
                 Value::Array(self.ir_sources.clone()),
             );
         }
-        if !self.dynamics_meters.is_empty() {
+        // T-FIX-2020453：GR 摘要恒带（空数组 = 本次渲染无动态 insert
+        // 读数，明说而不是缺席），有界展开超出部分计数披露。
+        const MAX_DYNAMICS_METERS: usize = 64;
+        let omitted = self
+            .dynamics_meters
+            .len()
+            .saturating_sub(MAX_DYNAMICS_METERS);
+        map.insert(
+            "dynamicsMeters".to_owned(),
+            Value::Array(
+                self.dynamics_meters
+                    .iter()
+                    .take(MAX_DYNAMICS_METERS)
+                    .cloned()
+                    .collect(),
+            ),
+        );
+        map.insert("dynamicsMetersOmitted".to_owned(), Value::from(omitted));
+        if self.dynamics_meters.is_empty() {
             map.insert(
-                "dynamicsMeters".to_owned(),
-                Value::Array(self.dynamics_meters.clone()),
+                "dynamicsMetersNote".to_owned(),
+                Value::from(
+                    "本次渲染没有动态处理器读数：工程里没有启用的压缩/门/限制器/齿音/多段 insert，                     或它们未被信号驱动到计入帧；装上动态 insert 后重新渲染即可在本字段读到每轨最大/平均增益衰减",
+                ),
             );
         }
         if !self.sample_delay_devices.is_empty() {
@@ -5941,21 +5961,69 @@ fn build_pre_lossy_master_render(
         .insert_meter_readings()
         .into_iter()
         .map(|m| {
-            let track_name = project.tracks.get(&m.node).map_or("", |t| t.name.as_str());
+            let track = project.tracks.get(&m.node);
+            let track_name = track.map_or("", |t| t.name.as_str());
             let round2 = |v: f32| (v * 100.0).round() / 100.0;
+            let mean = |v: Option<f32>| v.map(round2);
             let mb = m.multiband_max_reduction_db;
+            // T-FIX-2020453：逐 insert 身份有界披露，读数能对到具体设备。
+            let mut devices: Vec<Value> = Vec::new();
+            let mut devices_omitted = 0_usize;
+            if let Some(track) = track {
+                for (slot_index, device) in track.devices.iter().enumerate() {
+                    let mut families: Vec<&str> = Vec::new();
+                    for param in &device.params {
+                        if let Some((group, _)) = crate::effect_params::recognise(&param.name)
+                            && matches!(
+                                group.id,
+                                "dynamics"
+                                    | "channelStrip"
+                                    | "gate"
+                                    | "limiter"
+                                    | "deesser"
+                                    | "multibandComp"
+                            )
+                            && !families.contains(&group.id)
+                        {
+                            families.push(group.id);
+                        }
+                    }
+                    if families.is_empty() {
+                        continue;
+                    }
+                    if devices.len() >= 16 {
+                        devices_omitted += 1;
+                        continue;
+                    }
+                    devices.push(serde_json::json!({
+                        "slotIndex": slot_index,
+                        "deviceId": device.id.to_canonical_string(),
+                        "deviceName": device.name,
+                        "bypassed": device.bypassed,
+                        "families": families,
+                    }));
+                }
+            }
             serde_json::json!({
                 "trackId": m.node.to_canonical_string(),
                 "trackName": track_name,
+                "devices": devices,
+                "devicesOmitted": devices_omitted,
                 "stripFrames": m.strip_frames,
                 "gainReductions": m.gain_reductions,
                 "maxReductionDb": round2(m.max_reduction_db),
+                "meanReductionDb": mean(m.mean_reduction_db),
                 "currentReductionDb": round2(m.current_reduction_db),
                 "detectorLevelDb": round2(m.detector_level_db),
                 "limiterMaxReductionDb": round2(m.limiter_max_reduction_db),
+                "limiterMeanReductionDb": mean(m.limiter_mean_reduction_db),
                 "gateMaxReductionDb": round2(m.gate_max_reduction_db),
+                "gateMeanReductionDb": mean(m.gate_mean_reduction_db),
                 "deesserMaxReductionDb": round2(m.deesser_max_reduction_db),
+                "deesserMeanReductionDb": mean(m.deesser_mean_reduction_db),
                 "multibandMaxReductionDb": [round2(mb[0]), round2(mb[1]), round2(mb[2])],
+                "multibandMeanReductionDb": m.multiband_mean_reduction_db
+                    .map(|v| [round2(v[0]), round2(v[1]), round2(v[2])]),
             })
         })
         .collect();

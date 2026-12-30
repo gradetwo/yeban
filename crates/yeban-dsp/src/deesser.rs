@@ -233,6 +233,9 @@ pub struct DeEsser {
     env: f32,
     gain_smooth: f32,
     max_reduction_db: f32,
+    /// 逐帧线性增益和与计入帧数（平均衰减读数，T-FIX-2020453）。
+    gain_sum: f64,
+    meter_frames: u64,
     atk: f32,
     rel: f32,
     g_coeff: f32,
@@ -259,6 +262,8 @@ impl DeEsser {
             env: 0.0,
             gain_smooth: 1.0,
             max_reduction_db: 0.0,
+            gain_sum: 0.0,
+            meter_frames: 0,
             atk: libm::expf(-1.0 / ((spec::ATTACK_MS_DEFAULT * 0.001) * sr).max(1.0)),
             rel: libm::expf(-1.0 / ((spec::RELEASE_MS_DEFAULT * 0.001) * sr).max(1.0)),
             g_coeff: libm::expf(-1.0 / (0.002 * sr).max(1.0)),
@@ -343,6 +348,18 @@ impl DeEsser {
         self.max_reduction_db
     }
 
+    /// 平均齿音衰减量（dB，非负数）：逐帧线性增益均值换算 dB；
+    /// 未计入帧时 `None`。
+    #[must_use]
+    pub fn mean_reduction_db(&self) -> Option<f32> {
+        if self.meter_frames == 0 {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let mean_gain = (self.gain_sum / self.meter_frames as f64) as f32;
+        Some((-20.0 * libm::log10f(mean_gain.clamp(1.0e-6, 1.0))).max(0.0))
+    }
+
     /// 清空滤波与包络状态。
     pub fn reset(&mut self) {
         self.det_bp.reset();
@@ -350,6 +367,8 @@ impl DeEsser {
         self.env = 0.0;
         self.gain_smooth = 1.0;
         self.max_reduction_db = 0.0;
+        self.gain_sum = 0.0;
+        self.meter_frames = 0;
     }
 
     fn update_filters(&mut self) {
@@ -396,6 +415,8 @@ impl DeEsser {
         let mut env = self.env;
         let mut g_smooth = self.gain_smooth;
         let mut min_g_smooth = 1.0_f32;
+        let mut gain_sum = self.gain_sum;
+        let mut meter_frames = self.meter_frames;
         let g_coeff = self.g_coeff;
 
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
@@ -419,6 +440,8 @@ impl DeEsser {
             if g_smooth < min_g_smooth {
                 min_g_smooth = g_smooth;
             }
+            gain_sum += f64::from(g_smooth.clamp(0.0, 1.0));
+            meter_frames = meter_frames.saturating_add(1);
 
             if split {
                 let (sl, sr_s) = self.split_bp.tick_stereo(l, r);
@@ -432,6 +455,8 @@ impl DeEsser {
         }
         self.env = env;
         self.gain_smooth = g_smooth;
+        self.gain_sum = gain_sum;
+        self.meter_frames = meter_frames;
         if min_g_smooth < 0.9999 {
             let gr_db = (-20.0 * libm::log10f(min_g_smooth.clamp(1.0e-6, 1.0))).max(0.0);
             if gr_db > self.max_reduction_db {

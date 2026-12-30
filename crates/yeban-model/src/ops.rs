@@ -12,9 +12,9 @@ use crate::project::TrackKind;
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ChordMarker, ClipContent,
     ClipPlacement, ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig,
-    MAX_BPM, MIN_BPM, ModRoute, ModSource, PlacementCue, PlaybackMarker, PluginBinding,
-    ProjectAudioConfig, RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature,
-    TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
+    MAX_BPM, MIN_BPM, ModRoute, ModSource, ParameterValue, PlacementCue, PlaybackMarker,
+    PluginBinding, ProjectAudioConfig, RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup,
+    TimeSignature, TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
 };
 
 /// 是否为控制字符或零宽/双向不可见格式字符。
@@ -1090,6 +1090,21 @@ pub enum Op {
         /// 修改后数值。
         new_val: f32,
     },
+    /// 整体替换一台设备的参数表（T-FIX-2020453）：给只存了参数子集的
+    /// 设备补齐整组参数时用，旧表整份留作撤销载荷，逆操作逐字还原
+    /// 子集形态。设备身份与槽位双重对账，链已漂移时响亮拒绝不改指。
+    SetDeviceParams {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 插槽下标。
+        slot_index: usize,
+        /// 设备身份（须与槽位现设备一致）。
+        device_id: EntityId,
+        /// 修改前完整参数表。
+        old_params: Vec<ParameterValue>,
+        /// 修改后完整参数表。
+        new_params: Vec<ParameterValue>,
+    },
     /// 设置音轨**静音**。
     SetTrackMute {
         /// 目标音轨。
@@ -1819,6 +1834,7 @@ impl Op {
             Self::SetPluginBinding { .. } => "SetPluginBinding",
             Self::SetDeviceIrAsset { .. } => "SetDeviceIrAsset",
             Self::SetParam { .. } => "SetParam",
+            Self::SetDeviceParams { .. } => "SetDeviceParams",
             Self::SetTrackMute { .. } => "SetTrackMute",
             Self::SetTrackName { .. } => "SetTrackName",
             Self::SetTrackColor { .. } => "SetTrackColor",
@@ -3053,6 +3069,31 @@ impl Op {
                 self.reject_if(!same_f32(current, *old_val))?;
                 validate_param_value(*target, *new_val)
             }
+            Self::SetDeviceParams {
+                track_id,
+                slot_index,
+                device_id,
+                old_params,
+                new_params,
+            } => {
+                let track = doc.track(track_id)?;
+                let device =
+                    track
+                        .devices
+                        .get(*slot_index)
+                        .ok_or(ModelError::device_slot_out_of_range(
+                            *slot_index,
+                            track.devices.len(),
+                        ))?;
+                self.reject_if(device.id != *device_id || device.params != *old_params)?;
+                if let Some(param) = new_params.iter().find(|param| !param.value.is_finite()) {
+                    return Err(ModelError::non_finite(
+                        "param.value",
+                        f64::from(param.value),
+                    ));
+                }
+                Ok(())
+            }
             Self::SetTrackColor {
                 track_id,
                 old_color,
@@ -3795,6 +3836,7 @@ impl Op {
             | Self::InsertDevice { track_id, .. }
             | Self::RemoveDevice { track_id, .. }
             | Self::MoveDevice { track_id, .. }
+            | Self::SetDeviceParams { track_id, .. }
             | Self::SetTrackSampler { track_id, .. }
             | Self::SetTrackLaneChains { track_id, .. }
             | Self::SetTrackPreset { track_id, .. }
@@ -4518,6 +4560,19 @@ impl Op {
                 target: *target,
                 old_val: *new_val,
                 new_val: *old_val,
+            },
+            Self::SetDeviceParams {
+                track_id,
+                slot_index,
+                device_id,
+                old_params,
+                new_params,
+            } => Self::SetDeviceParams {
+                track_id: *track_id,
+                slot_index: *slot_index,
+                device_id: *device_id,
+                old_params: new_params.clone(),
+                new_params: old_params.clone(),
             },
             Self::SetTransportConfig {
                 old_config,
@@ -5534,6 +5589,15 @@ impl Op {
             Self::SetParam {
                 target, new_val, ..
             } => write_param(doc, *target, *new_val),
+            Self::SetDeviceParams {
+                track_id,
+                slot_index,
+                new_params,
+                ..
+            } => {
+                doc.track_mut(track_id)?.devices[*slot_index].params = new_params.clone();
+                Ok(())
+            }
             Self::SetTrackColor {
                 track_id,
                 new_color,

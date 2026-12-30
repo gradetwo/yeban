@@ -316,6 +316,10 @@ pub struct Compressor {
     max_reduction_db: f32,
     /// 被压过的样本数（`gain_lin < 1` 的样本）。
     reductions: u64,
+    /// 逐帧线性增益和（平均增益衰减读数用，T-FIX-2020453）。
+    gain_lin_sum: f64,
+    /// 计入 `gain_lin_sum` 的帧数（与 `processed` 的声道计数口径无关）。
+    meter_frames: u64,
     /// 已处理样本数（按声道计）。
     processed: u64,
 }
@@ -362,6 +366,8 @@ impl Compressor {
             lookahead_pos: 0,
             max_reduction_db: 0.0,
             reductions: 0,
+            gain_lin_sum: 0.0,
+            meter_frames: 0,
             processed: 0,
         }
     }
@@ -469,6 +475,8 @@ impl Compressor {
         self.lookahead_pos = 0;
         self.max_reduction_db = 0.0;
         self.reductions = 0;
+        self.gain_lin_sum = 0.0;
+        self.meter_frames = 0;
         self.processed = 0;
     }
 
@@ -530,6 +538,18 @@ impl Compressor {
     #[must_use]
     pub const fn max_reduction_db(&self) -> f32 {
         self.max_reduction_db
+    }
+
+    /// 平均增益衰减（dB，`≥ 0`）：逐帧线性增益均值换算 dB
+    /// （恒定衰减时与逐帧 dB 均值相等）；未处理过帧时 `None`。
+    #[must_use]
+    pub fn mean_reduction_db(&self) -> Option<f32> {
+        if self.meter_frames == 0 {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let mean_gain = (self.gain_lin_sum / self.meter_frames as f64) as f32;
+        Some((-crate::math::gain_to_db(mean_gain.clamp(0.0, 1.0))).max(0.0))
     }
 
     /// 被压过的样本数（`gain_db < 0` 的样本）。
@@ -633,6 +653,8 @@ impl Compressor {
         if self.gain_lin < 1.0 {
             self.reductions = self.reductions.saturating_add(1);
         }
+        self.gain_lin_sum += f64::from(self.gain_lin);
+        self.meter_frames = self.meter_frames.saturating_add(1);
         self.processed = self.processed.saturating_add(1);
 
         self.gain_lin * self.makeup_gain
@@ -705,6 +727,8 @@ impl Compressor {
         let mut sc_x1_r = self.sc_hpf_x1_r;
         let mut sc_y1_r = self.sc_hpf_y1_r;
         let mut reductions = self.reductions;
+        let mut gain_lin_sum = self.gain_lin_sum;
+        let mut meter_frames = self.meter_frames;
         let mut processed = self.processed;
 
         let lookahead_frames = self.lookahead_frames;
@@ -727,6 +751,8 @@ impl Compressor {
                 };
             }
             processed = processed.saturating_add(n as u64);
+            gain_lin_sum += n as f64;
+            meter_frames = meter_frames.saturating_add(n as u64);
             if makeup_gain != 1.0 && mix > 0.0 {
                 let eff_gain = _dry_mix + mix * makeup_gain;
                 let (lc, lc_rem) = left[..n].as_chunks_mut::<4>();
@@ -799,6 +825,8 @@ impl Compressor {
                 if gain_lin < 1.0 {
                     reductions = reductions.saturating_add(1);
                 }
+                gain_lin_sum += f64::from(gain_lin);
+                meter_frames = meter_frames.saturating_add(1);
                 processed = processed.saturating_add(1);
                 let gain = _dry_mix + mix * (gain_lin * makeup_gain);
                 if lookahead_frames > 0 {
@@ -830,6 +858,8 @@ impl Compressor {
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
         }
         self.reductions = reductions;
+        self.gain_lin_sum = gain_lin_sum;
+        self.meter_frames = meter_frames;
         self.processed = processed;
     }
 
@@ -866,6 +896,8 @@ impl Compressor {
         let mut sc_x1_r = self.sc_hpf_x1_r;
         let mut sc_y1_r = self.sc_hpf_y1_r;
         let mut reductions = self.reductions;
+        let mut gain_lin_sum = self.gain_lin_sum;
+        let mut meter_frames = self.meter_frames;
         let mut processed = self.processed;
 
         let mut lookahead_pos = self.lookahead_pos;
@@ -927,6 +959,8 @@ impl Compressor {
             if gain_lin < 1.0 {
                 reductions = reductions.saturating_add(1);
             }
+            gain_lin_sum += f64::from(gain_lin);
+            meter_frames = meter_frames.saturating_add(1);
             processed = processed.saturating_add(1);
             let gain = _dry_mix + mix * (gain_lin * makeup_gain);
             if lookahead_frames > 0 {
@@ -957,6 +991,8 @@ impl Compressor {
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
         }
         self.reductions = reductions;
+        self.gain_lin_sum = gain_lin_sum;
+        self.meter_frames = meter_frames;
         self.processed = processed;
     }
 
@@ -978,6 +1014,8 @@ impl Compressor {
             left[..frames].fill(0.0);
             right[..frames].fill(0.0);
             self.processed = self.processed.saturating_add(frames as u64);
+            self.gain_lin_sum += frames as f64;
+            self.meter_frames = self.meter_frames.saturating_add(frames as u64);
             return frames;
         }
         let ratio_active = self.params.ratio > 1.0;
@@ -1002,6 +1040,8 @@ impl Compressor {
         let mut sc_x1_r = self.sc_hpf_x1_r;
         let mut sc_y1_r = self.sc_hpf_y1_r;
         let mut reductions = self.reductions;
+        let mut gain_lin_sum = self.gain_lin_sum;
+        let mut meter_frames = self.meter_frames;
 
         let lookahead_frames = self.lookahead_frames;
         let mut lookahead_pos = self.lookahead_pos;
@@ -1057,6 +1097,8 @@ impl Compressor {
             if gain_lin < 1.0 {
                 reductions = reductions.saturating_add(1);
             }
+            gain_lin_sum += f64::from(gain_lin);
+            meter_frames = meter_frames.saturating_add(1);
             let gain = gain_lin * makeup_gain;
             if lookahead_frames > 0 {
                 let read_pos = lookahead_pos.wrapping_sub(lookahead_frames) & LOOKAHEAD_MASK;
@@ -1086,6 +1128,8 @@ impl Compressor {
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
         }
         self.reductions = reductions;
+        self.gain_lin_sum = gain_lin_sum;
+        self.meter_frames = meter_frames;
         self.processed = self
             .processed
             .saturating_add((frames as u64).saturating_mul(2));
@@ -1103,6 +1147,8 @@ impl Compressor {
         {
             samples.fill(0.0);
             self.processed = self.processed.saturating_add(samples.len() as u64);
+            self.gain_lin_sum += samples.len() as f64;
+            self.meter_frames = self.meter_frames.saturating_add(samples.len() as u64);
             return samples.len();
         }
         let ratio_active = self.params.ratio > 1.0;
@@ -1125,6 +1171,8 @@ impl Compressor {
         let mut sc_x1_l = self.sc_hpf_x1_l;
         let mut sc_y1_l = self.sc_hpf_y1_l;
         let mut reductions = self.reductions;
+        let mut gain_lin_sum = self.gain_lin_sum;
+        let mut meter_frames = self.meter_frames;
 
         let lookahead_frames = self.lookahead_frames;
         let mut lookahead_pos = self.lookahead_pos;
@@ -1178,6 +1226,8 @@ impl Compressor {
             if gain_lin < 1.0 {
                 reductions = reductions.saturating_add(1);
             }
+            gain_lin_sum += f64::from(gain_lin);
+            meter_frames = meter_frames.saturating_add(1);
             let gain = gain_lin * makeup_gain;
             if lookahead_frames > 0 {
                 let read_pos = lookahead_pos.wrapping_sub(lookahead_frames) & LOOKAHEAD_MASK;
@@ -1201,6 +1251,8 @@ impl Compressor {
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
         }
         self.reductions = reductions;
+        self.gain_lin_sum = gain_lin_sum;
+        self.meter_frames = meter_frames;
         self.processed = self.processed.saturating_add(samples.len() as u64);
         samples.len()
     }

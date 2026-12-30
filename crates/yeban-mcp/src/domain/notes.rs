@@ -6896,6 +6896,28 @@ fn derived_device_id(
     ))
 }
 
+/// 给一台内部效果设备的参数表补齐整组参数集（T-FIX-2020453）：已存
+/// 参数所代表的每个器件组，未实例化的参数按契约缺省（引擎回退值）
+/// 追加在表尾，既有下标不动。`extra_group` 是 `setParam` 点名参数的
+/// 所属组（存量子集设备补写时整组补齐）。返回补齐后的完整参数表。
+fn backfilled_device_params(
+    params: &[ParameterValue],
+    extra_group: Option<&'static crate::effect_params::EffectGroup>,
+) -> Vec<ParameterValue> {
+    let existing: Vec<&str> = params.iter().map(|param| param.name.as_str()).collect();
+    let mut out = params.to_vec();
+    for spec in crate::effect_params::missing_group_params(&existing, extra_group) {
+        out.push(ParameterValue {
+            name: spec.name.to_owned(),
+            #[allow(clippy::cast_possible_truncation)]
+            value: spec.default as f32,
+            unit: (!spec.unit.is_empty()).then(|| spec.unit.to_owned()),
+            param_id: None,
+        });
+    }
+    out
+}
+
 fn parse_device(
     payload: &Map<String, Value>,
     track_id: &EntityId,
@@ -7042,6 +7064,14 @@ fn parse_device(
     } else {
         reject_misspelled_effect_params(&name, &params)?;
     }
+    // T-FIX-2020453：内部效果设备插入即带整组参数集（与 GUI 一键插入
+    // 同口径），未写参数按契约缺省补齐，事后 setParam 按名可达；
+    // 外部插件参数表归插件自己，不补。
+    let params = if kind == DeviceKind::InternalEffect {
+        backfilled_device_params(&params, None)
+    } else {
+        params
+    };
     let derive_device_id = explicit_id.is_none();
     let id = explicit_id.unwrap_or_else(|| {
         derived_device_id(
@@ -7904,7 +7934,7 @@ fn resolve_set_param_device(
     device_id: Option<EntityId>,
     param_index: Option<usize>,
     param_name: Option<&str>,
-) -> Result<(StaticLane, String), Fault> {
+) -> Result<(StaticLane, String, Option<Vec<ParameterValue>>), Fault> {
     // T-FIX-2020348：先把 deviceId 稳定身份（或 slotIndex）解析成当前
     // 槽位。insertDevice/moveDevice 后槽位会漂移，排队中的 slotIndex
     // 写入会静默改指；deviceId 形态按身份命中，同给不一致或身份不存在
@@ -7959,6 +7989,39 @@ fn resolve_set_param_device(
             found_slot
         }
     };
+    // T-FIX-2020453：存量子集设备补写。按名点到一个引擎已知、但这台
+    // 内部效果设备尚未实例化的参数时，整组补齐参数集（目标参数随后
+    // 由编译层写值），不再寻址失败逼删设备重建。未知名字仍走下面的
+    // 响亮拒绝并列 availableParamNames；同给 paramIndex 时不补写
+    // （下标与名字必须指向同一已存参数，口径不变）。
+    if param_index.is_none()
+        && let Some(name) = param_name
+        && let Some((group, spec)) = crate::effect_params::recognise(name)
+        && let Ok(track) = project.track(&track_id)
+        && let Some(device) = track.devices.get(slot_index)
+        && device.kind == DeviceKind::InternalEffect
+        && !device.params.iter().any(|param| {
+            crate::effect_params::recognise(&param.name).is_some_and(|(known_group, known)| {
+                known_group.id == group.id && known.name == spec.name
+            })
+        })
+    {
+        let expanded = backfilled_device_params(&device.params, Some(group));
+        let index = expanded
+            .iter()
+            .position(|param| param.name == spec.name)
+            .expect("补齐后的参数表必然含目标参数");
+        return Ok((
+            StaticLane::DeviceParam {
+                slot_index: Some(slot_index),
+                device_id: Some(device.id),
+                param_index: Some(index),
+                param_name: None,
+            },
+            spec.name.to_owned(),
+            Some(expanded),
+        ));
+    }
     let param_index = match (param_index, param_name) {
         (Some(index), None) => index,
         _ => {
@@ -8025,6 +8088,7 @@ fn resolve_set_param_device(
             param_name: None,
         },
         resolved_param_name,
+        None,
     ))
 }
 
@@ -10097,14 +10161,14 @@ fn compile_set_param(
     // through the collected setParam failures; nothing is silently
     // clamped, so per-instance offsets are never flattened by stealth
     // (T-FIX-2020347).
-    let (lane, resolved_param_name) = match lane {
+    let (lane, resolved_param_name, expanded_params) = match lane {
         StaticLane::DeviceParam {
             slot_index,
             device_id,
             param_index,
             param_name,
         } => {
-            let (resolved_lane, name) = resolve_set_param_device(
+            let (resolved_lane, name, expanded) = resolve_set_param_device(
                 project,
                 target_track,
                 *slot_index,
@@ -10112,9 +10176,9 @@ fn compile_set_param(
                 *param_index,
                 param_name.as_deref(),
             )?;
-            (resolved_lane, Some(name))
+            (resolved_lane, Some(name), expanded)
         }
-        other => (other.clone(), None),
+        other => (other.clone(), None, None),
     };
     let device_address = match &lane {
         StaticLane::DeviceParam {
@@ -10130,9 +10194,14 @@ fn compile_set_param(
         _ => None,
     };
     let target = lane.target(target_track);
-    let old_val = target
-        .static_value(project)
-        .map_err(|error| from_model("static value read", &error))?;
+    // 补写路径下目标参数尚未实例化，旧值 = 契约缺省（引擎回退值），
+    // delta 也以它为基数；已存参数照旧读模拟工程现值。
+    let old_val = match (&expanded_params, device_address) {
+        (Some(expanded), Some((_, _, Some(index)))) => expanded[index].value,
+        _ => target
+            .static_value(project)
+            .map_err(|error| from_model("static value read", &error))?,
+    };
     let context = if delta {
         format!("（当前值 {old_val} + delta {value}）")
     } else {
@@ -10210,6 +10279,27 @@ fn compile_set_param(
             ), "reason": "paramValueOutOfRange", "value": value,
                 "currentValue": old_val)
         })?;
+    }
+    if let (Some(mut expanded), Some((slot_index, device_id, Some(index)))) =
+        (expanded_params, device_address)
+    {
+        expanded[index].value = value;
+        let old_params = project
+            .track(&target_track)
+            .map_err(|error| from_model("track lookup", &error))?
+            .devices[slot_index]
+            .params
+            .clone();
+        return Ok((
+            Op::SetDeviceParams {
+                track_id: target_track,
+                slot_index,
+                device_id,
+                old_params,
+                new_params: expanded,
+            },
+            echo,
+        ));
     }
     Ok((
         Op::SetParam {

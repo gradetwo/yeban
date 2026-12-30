@@ -2711,6 +2711,40 @@ pub fn recognise(name: &str) -> Option<(&'static EffectGroup, &'static EffectPar
     })
 }
 
+/// 一台设备已存参数所代表的器件组里**尚未实例化**的全部参数
+/// （T-FIX-2020453）：MCP insert 只写子集时事后 `setParam` 按名寻址
+/// 找不到未写参数，只能删设备重建。补齐口径与 GUI 一键插入同为整组
+/// 参数集，但取值用契约缺省（= 引擎对缺参数的回退值），补写本身不
+/// 改变声音；GUI 的插入种子只在整台新装时播种，不在此覆写。
+/// `extra_group` 是 `setParam` 点名的一个已知参数所属组：该组即使
+/// 设备上尚无同组参数也整组补齐。已存名按规范名去重（别名算已存）。
+#[must_use]
+pub fn missing_group_params(
+    existing_names: &[&str],
+    extra_group: Option<&'static EffectGroup>,
+) -> Vec<&'static EffectParam> {
+    let mut groups: Vec<&'static EffectGroup> = Vec::new();
+    let mut present: Vec<&'static str> = Vec::new();
+    for name in existing_names {
+        if let Some((group, param)) = recognise(name) {
+            present.push(param.name);
+            if !groups.iter().any(|known| known.id == group.id) {
+                groups.push(group);
+            }
+        }
+    }
+    if let Some(group) = extra_group
+        && !groups.iter().any(|known| known.id == group.id)
+    {
+        groups.push(group);
+    }
+    groups
+        .into_iter()
+        .flat_map(|group| group.params.iter())
+        .filter(|param| !present.contains(&param.name))
+        .collect()
+}
+
 /// 全部被认的拼写（规范名在前、别名紧随），用于公告与判据。
 #[must_use]
 pub fn recognised_names() -> Vec<&'static str> {

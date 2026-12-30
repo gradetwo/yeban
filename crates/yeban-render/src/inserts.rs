@@ -1654,6 +1654,16 @@ pub(crate) struct StripMeter {
     pub(crate) deesser_max_reduction_db: f32,
     /// 三段多段压缩最大衰减（dB，`≥ 0`，低/中/高）[P1-7]。
     pub(crate) multiband_max_reduction_db: [f32; 3],
+    /// 通道条压缩平均衰减（dB）；无计入帧时 `None`（T-FIX-2020453）。
+    pub(crate) mean_reduction_db: Option<f32>,
+    /// 独立限制器平均衰减（dB）。
+    pub(crate) limiter_mean_reduction_db: Option<f32>,
+    /// 噪声门平均衰减（dB）。
+    pub(crate) gate_mean_reduction_db: Option<f32>,
+    /// 齿音消除器平均衰减（dB）。
+    pub(crate) deesser_mean_reduction_db: Option<f32>,
+    /// 三段多段压缩平均衰减（dB，低/中/高）。
+    pub(crate) multiband_mean_reduction_db: Option<[f32; 3]>,
 }
 
 /// 单个卷积混响运行态的干/湿能量读数快照（REQ-12，crate 内部传递用）。
@@ -1702,6 +1712,49 @@ impl InsertRuntime {
                 let b = mb.max_band_reduction_db();
                 [acc[0].max(b[0]), acc[1].max(b[1]), acc[2].max(b[2])]
             });
+        // 多台同族设备平均衰减取各台均值的均值（同渲染帧数下即加权均值）。
+        let mean_of = |values: Vec<f32>| -> Option<f32> {
+            if values.is_empty() {
+                None
+            } else {
+                #[allow(clippy::cast_precision_loss)]
+                Some(values.iter().sum::<f32>() / values.len() as f32)
+            }
+        };
+        let limiter_mean_reduction_db = mean_of(
+            self.limiter
+                .iter()
+                .filter_map(|l| l.mean_reduction_db())
+                .collect(),
+        );
+        let gate_mean_reduction_db = mean_of(
+            self.gate
+                .iter()
+                .filter_map(|g| g.mean_reduction_db())
+                .collect(),
+        );
+        let deesser_mean_reduction_db = mean_of(
+            self.deesser
+                .iter()
+                .filter_map(|d| d.mean_reduction_db())
+                .collect(),
+        );
+        let multiband_means: Vec<[f32; 3]> = self
+            .multiband_comp
+            .iter()
+            .filter_map(|mb| mb.mean_band_reduction_db())
+            .collect();
+        let multiband_mean_reduction_db = if multiband_means.is_empty() {
+            None
+        } else {
+            #[allow(clippy::cast_precision_loss)]
+            let count = multiband_means.len() as f32;
+            Some([
+                multiband_means.iter().map(|m| m[0]).sum::<f32>() / count,
+                multiband_means.iter().map(|m| m[1]).sum::<f32>() / count,
+                multiband_means.iter().map(|m| m[2]).sum::<f32>() / count,
+            ])
+        };
         if strip.is_none()
             && self.limiter.is_empty()
             && self.gate.is_empty()
@@ -1720,6 +1773,11 @@ impl InsertRuntime {
             gate_max_reduction_db,
             deesser_max_reduction_db,
             multiband_max_reduction_db,
+            mean_reduction_db: strip.and_then(ChannelStrip::mean_gain_reduction_db),
+            limiter_mean_reduction_db,
+            gate_mean_reduction_db,
+            deesser_mean_reduction_db,
+            multiband_mean_reduction_db,
         })
     }
 

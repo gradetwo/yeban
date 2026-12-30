@@ -354,6 +354,16 @@ pub struct InsertMeterReading {
     pub deesser_max_reduction_db: f32,
     /// 三段多段压缩最大衰减（dB，`≥ 0`，低/中/高）[P1-7]。
     pub multiband_max_reduction_db: [f32; 3],
+    /// 通道条压缩平均衰减（dB，`≥ 0`）；无计入帧时 `None`（T-FIX-2020453）。
+    pub mean_reduction_db: Option<f32>,
+    /// 独立限制器平均衰减（dB，`≥ 0`）。
+    pub limiter_mean_reduction_db: Option<f32>,
+    /// 噪声门平均衰减（dB，`≥ 0`）。
+    pub gate_mean_reduction_db: Option<f32>,
+    /// 齿音消除器平均衰减（dB，`≥ 0`）。
+    pub deesser_mean_reduction_db: Option<f32>,
+    /// 三段多段压缩平均衰减（dB，`≥ 0`，低/中/高）。
+    pub multiband_mean_reduction_db: Option<[f32; 3]>,
 }
 
 /// 一条入边在固定归约顺序里的位置。
@@ -1741,6 +1751,11 @@ impl RenderPlan {
                     gate_max_reduction_db: meter.gate_max_reduction_db,
                     deesser_max_reduction_db: meter.deesser_max_reduction_db,
                     multiband_max_reduction_db: meter.multiband_max_reduction_db,
+                    mean_reduction_db: meter.mean_reduction_db,
+                    limiter_mean_reduction_db: meter.limiter_mean_reduction_db,
+                    gate_mean_reduction_db: meter.gate_mean_reduction_db,
+                    deesser_mean_reduction_db: meter.deesser_mean_reduction_db,
+                    multiband_mean_reduction_db: meter.multiband_mean_reduction_db,
                 })
             })
             .collect()

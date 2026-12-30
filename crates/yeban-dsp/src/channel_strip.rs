@@ -2028,6 +2028,12 @@ impl ChannelStrip {
         self.compressor.max_reduction_db()
     }
 
+    /// 平均增益衰减（dB，`≥ 0`，转自 [`Compressor::mean_reduction_db`]）。
+    #[must_use]
+    pub fn mean_gain_reduction_db(&self) -> Option<f32> {
+        self.compressor.mean_reduction_db()
+    }
+
     /// **当前**增益衰减（dB，`≥ 0`，转自 [`Compressor::gain_db`]）。
     #[must_use]
     pub fn current_gain_reduction_db(&self) -> f32 {
