@@ -10134,6 +10134,7 @@ pub(super) fn apply_action(
             if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
                 ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
             }
+            super::refresh_roll_dense_bitmap(ui);
             port.with_project(|project| publish_selection_status_from_project(ui, project, &drawn))
                 .is_some()
         }

@@ -41,6 +41,15 @@ export component PianoRoll inherits Rectangle {
     in property <float> note-drag-preview-dx: 0.0;
     in property <float> note-drag-preview-dy: 0.0;
     in property <float> note-drag-preview-velocity: 0.0;
+    in property <bool> dense-bitmap: false;
+    in property <image> dense-notes-image;
+    in property <image> dense-velocity-image;
+    in property <bool> dense-ghost-visible: false;
+    in property <length> dense-ghost-x: 0px;
+    in property <length> dense-ghost-y: 0px;
+    in property <length> dense-ghost-width: 0px;
+    in property <length> dense-ghost-height: 0px;
+    in property <length> dense-offset-x: 0px;
     out property <length> velocity-lane-top: velocity-lane.y;
     in-out property <string> velocity-number-text: "";
     in property <string> velocity-a11y-prefix: "";
@@ -795,6 +804,26 @@ export component PianoRoll inherits Rectangle {
                     : Tokens.bg-lane2.with-alpha(0.28));
         }
 
+        if root.dense-bitmap : Image {
+            // 512px = 2 * Rust ROLL_OVERSCAN_PX (256)；按剔除桶烘焙，桶内平移只移位。
+            x: root.dense-offset-x;
+            y: 0;
+            width: parent.width + 512px;
+            height: parent.height;
+            source: root.dense-notes-image;
+        }
+        if root.dense-bitmap && root.dense-ghost-visible : Rectangle {
+            x: root.dense-ghost-x;
+            y: root.dense-ghost-y;
+            width: root.dense-ghost-width;
+            height: root.dense-ghost-height;
+            background: Tokens.note-vel-high.with-alpha(0.55);
+            border-width: 2px;
+            border-color: Tokens.selection;
+            border-radius: Tokens.radius-sm;
+        }
+        if !root.dense-bitmap : Rectangle {
+            x: 0; y: 0; width: parent.width; height: parent.height; background: transparent;
         for note_ulid[note_index] in root.note-ulids : Rectangle {
             property <length> raw-x: Tokens.space-5 + root.note-positions[note_index] + root.note-pan-offset * 1px
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dx * 1px : 0px);
@@ -838,6 +867,7 @@ export component PianoRoll inherits Rectangle {
             accessible-item-count: root.note-ulids.length;
             accessible-item-selectable: true;
             accessible-item-selected: root.note-selected[note_index];
+        }
         }
 
     }
@@ -914,6 +944,15 @@ export component PianoRoll inherits Rectangle {
             }
         }
 
+        if root.dense-bitmap : Image {
+            x: root.dense-offset-x;
+            y: 0;
+            width: root.width + 512px;
+            height: parent.height;
+            source: root.dense-velocity-image;
+        }
+        if !root.dense-bitmap : Rectangle {
+            x: 0; y: 0; width: parent.width; height: parent.height; background: transparent;
         for note_ulid[velocity_index] in root.note-ulids : Rectangle {
             property <float> velocity_reading:
                 note_ulid == root.note-drag-ulid
@@ -940,6 +979,7 @@ export component PianoRoll inherits Rectangle {
             accessible-action-set-value(v) => {
                 root.velocity-set-value-requested(velocity_index, v);
             }
+        }
         }
     }
 

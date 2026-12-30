@@ -3632,6 +3632,12 @@ pub(super) fn update_string_model_in_place(
 }
 
 pub(super) fn set_selected_ulids_in_place(ui: &MainWindow, next: Vec<SharedString>) {
+    // 大选区（如 10k 总览框选 1941 音）逐行 insert/changed 会发出上千次模型通知；
+    // 该模型没有 Slint 绑定消费者，整表替换一次 reset 即可，保留小选区原位更新。
+    if next.len() > 32 {
+        ui.set_selected_ulids(ModelRc::new(VecModel::from(next)));
+        return;
+    }
     if !update_model_in_place(&ui.get_selected_ulids(), &next, |c, v| c == v, Clone::clone) {
         ui.set_selected_ulids(ModelRc::new(VecModel::from(next)));
     }

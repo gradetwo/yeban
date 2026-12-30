@@ -361,6 +361,7 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
             ui.set_note_selected(ModelRc::new(VecModel::from(selected)));
             ui.set_selected_note_count(hits as i32);
             ui.set_selected_ulids(ModelRc::new(VecModel::from(chosen_ulids)));
+            super::refresh_roll_dense_bitmap(&ui);
             ui.set_selected_clip_ulid("".into());
             ui.set_last_edit_surface("roll".into());
         }
