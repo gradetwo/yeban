@@ -106,6 +106,7 @@
         "scoreOnlyParamsIgnored",
         "sectionSpanningAtTickExtended",
         "sfzCcGatedSilence",
+        "sfzEmptySampleSpan",
         "sfzParserWarning",
         "sfzPreviewUnappliedOpcodes",
         "sfzSampleBudgetTruncated",
