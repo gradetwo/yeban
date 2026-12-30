@@ -1041,7 +1041,8 @@ export component ArrangementViewport inherits Rectangle {
                                 y: 0px;
                                 width: 1px;
                                 height: parent.height;
-                                background: Tokens.gold;
+                                // T-FIX-2020535: placement cue 与 playback marker 异色区分。
+                                background: marker.is-cue ? Tokens.accent : Tokens.gold;
                             }
 
                             Rectangle {
@@ -1418,8 +1419,11 @@ export component ArrangementViewport inherits Rectangle {
                                 width: Math.max(18px, Math.min(72px, marker-chip-lbl.preferred-width + 8px));
                                 height: 14px;
                                 border-radius: 2px;
-                                background: marker-chip-touch.pressed || marker-chip-touch.has-hover
-                                    ? Tokens.gold : Tokens.gold-deep;
+                                background: marker.is-cue
+                                    ? (marker-chip-touch.pressed || marker-chip-touch.has-hover
+                                        ? Tokens.accent : Tokens.accent.with-alpha(0.72))
+                                    : (marker-chip-touch.pressed || marker-chip-touch.has-hover
+                                        ? Tokens.gold : Tokens.gold-deep);
 
                                 marker-chip-lbl := Text {
                                     x: 4px;
@@ -1437,7 +1441,8 @@ export component ArrangementViewport inherits Rectangle {
                                 marker-chip-touch := TouchArea {
                                     width: parent.width;
                                     height: parent.height;
-                                    mouse-cursor: MouseCursor.ew-resize;
+                                    // T-FIX-2020535: cue 位置由 placement 决定，只可点击跳转不可拖。
+                                    mouse-cursor: marker.is-cue ? MouseCursor.pointer : MouseCursor.ew-resize;
                                     property <bool> dragging: false;
                                     property <bool> moved-far: false;
                                     property <length> press-abs-x: 0px;
@@ -1448,7 +1453,7 @@ export component ArrangementViewport inherits Rectangle {
                                             self.dragging = true;
                                             self.moved-far = false;
                                             self.press-abs-x = self.absolute-position.x + self.mouse-x;
-                                        } else if event.kind == PointerEventKind.move && self.dragging {
+                                        } else if event.kind == PointerEventKind.move && self.dragging && !marker.is-cue {
                                             let dx = (self.absolute-position.x + self.mouse-x) - self.press-abs-x;
                                             self.drag-dx = dx;
                                             if Math.abs(dx) > 3px {

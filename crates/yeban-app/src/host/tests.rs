@@ -1655,3 +1655,92 @@ mod cancel_dialog_close_tests {
         );
     }
 }
+
+/// T-FIX-2020535: placement cue 必须出现在 GUI marker-list（与 playback
+/// marker 区分）、可解析跳转 tick、参与上一个/下一个；孤儿 cue 不入列。
+#[cfg(test)]
+mod placement_cue_marker_list_tests {
+    use super::{
+        PLACEMENT_CUE_LIST_ID_PREFIX, marker_list_items_for_project, marker_or_cue_jump_tick,
+        placement_cue_jump_tick,
+    };
+
+    #[test]
+    fn placement_cue_is_listed_and_jumpable() {
+        let mut project = yeban_model::samples::filled_project();
+        let (track_name, placement_id, start_tick) = project
+            .tracks
+            .values()
+            .find_map(|track| {
+                track
+                    .clips
+                    .iter()
+                    .next()
+                    .map(|(pid, placement)| (track.name.clone(), *pid, placement.start_tick))
+            })
+            .expect("fixture placement");
+        project.placement_cues.insert(
+            placement_id,
+            yeban_model::PlacementCue {
+                name: "ToDelete".to_owned(),
+                number: "Q7".to_owned(),
+                notes: String::new(),
+                standby: false,
+            },
+        );
+        // 孤儿 cue：placement 不存在，不得入列。
+        project.placement_cues.insert(
+            yeban_model::EntityId::new(),
+            yeban_model::PlacementCue {
+                name: "Orphan".to_owned(),
+                ..Default::default()
+            },
+        );
+        project.markers.push(yeban_model::PlaybackMarker {
+            id: yeban_model::EntityId::new(),
+            tick: start_tick + 960,
+            label: "Marker 1".to_owned(),
+        });
+
+        let items = marker_list_items_for_project(&project);
+        assert_eq!(items.len(), 2, "cue + marker, orphan excluded: {items:?}");
+        let cue = &items[0];
+        assert!(cue.is_cue);
+        assert_eq!(
+            cue.id.as_str(),
+            format!(
+                "{PLACEMENT_CUE_LIST_ID_PREFIX}{}",
+                placement_id.to_canonical_string()
+            )
+        );
+        assert_eq!(cue.label.as_str(), "Q7");
+        assert_eq!(
+            cue.display.as_str(),
+            format!("Cue Q7 ToDelete · {track_name} · {start_tick} tick")
+        );
+        assert!(!items[1].is_cue, "playback marker stays distinct");
+
+        assert_eq!(
+            placement_cue_jump_tick(&project, cue.id.as_str()),
+            Some(start_tick)
+        );
+        assert_eq!(placement_cue_jump_tick(&project, "cue:not-an-id"), None);
+        assert_eq!(
+            marker_or_cue_jump_tick(&project, start_tick + 1, false),
+            Some(start_tick),
+            "prev from just after cue lands on cue"
+        );
+        if start_tick > 0 {
+            assert_eq!(
+                marker_or_cue_jump_tick(&project, 0, true),
+                Some(start_tick),
+                "next from 0 reaches cue before marker"
+            );
+        }
+        assert_eq!(
+            marker_or_cue_jump_tick(&project, start_tick, true),
+            Some(start_tick + 960),
+            "next from cue tick reaches marker"
+        );
+    }
+}

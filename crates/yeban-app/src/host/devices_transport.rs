@@ -9375,25 +9375,44 @@ pub fn wire_marker_actions(
         move |id| {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
-            let Some(tick) =
-                id.as_str()
-                    .parse::<yeban_model::EntityId>()
-                    .ok()
-                    .and_then(|target_id| {
-                        port.with_project(|project| {
-                            project
-                                .markers
-                                .iter()
-                                .find(|marker| marker.id == target_id)
-                                .map(|marker| marker.tick)
-                        })
-                        .flatten()
-                    })
+            // T-FIX-2020535: cue 行跳到 placement start_tick 并从 cue 启动
+            // 播放（舞台 cue 语义）；playback marker 维持只定位。
+            let is_cue = id.as_str().starts_with(PLACEMENT_CUE_LIST_ID_PREFIX);
+            let Some(tick) = port
+                .with_project(|project| {
+                    if is_cue {
+                        placement_cue_jump_tick(project, id.as_str())
+                    } else {
+                        id.as_str()
+                            .parse::<yeban_model::EntityId>()
+                            .ok()
+                            .and_then(|target_id| {
+                                project
+                                    .markers
+                                    .iter()
+                                    .find(|marker| marker.id == target_id)
+                                    .map(|marker| marker.tick)
+                            })
+                    }
+                })
+                .flatten()
             else {
                 eprintln!("[yeban-app] 跳转标记：找不到 id={id} 的标记（工程已变？）");
                 return;
             };
             commit_seek(&ui, &engine, tick, "marker-jump-to");
+            if is_cue
+                && !ui.get_is_recording()
+                && let Ok(mut engine) = engine.try_borrow_mut()
+                && engine.transport_ready()
+                && !engine.gui_transport_frame().reading.state.is_running()
+            {
+                let reading = engine.play_nonblocking();
+                let dispatch = engine.last_transport_dispatch();
+                drop(engine);
+                apply_transport(&ui, reading);
+                report_transport_dispatch(&ui, dispatch);
+            }
         }
     });
     ui.on_marker_jump_next({
@@ -9405,7 +9424,7 @@ pub fn wire_marker_actions(
             let Some(port) = undo.as_ref() else { return };
             let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let target = port
-                .with_project(|p| p.marker_after(from).map(|m| m.tick))
+                .with_project(|p| marker_or_cue_jump_tick(p, from, true))
                 .flatten();
             if let Some(tick) = target {
                 commit_seek(&ui, &engine, tick, "marker-jump-next");
@@ -9421,7 +9440,7 @@ pub fn wire_marker_actions(
             let Some(port) = undo.as_ref() else { return };
             let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let target = port
-                .with_project(|p| p.marker_before(from).map(|m| m.tick))
+                .with_project(|p| marker_or_cue_jump_tick(p, from, false))
                 .flatten();
             if let Some(tick) = target {
                 commit_seek(&ui, &engine, tick, "marker-jump-prev");

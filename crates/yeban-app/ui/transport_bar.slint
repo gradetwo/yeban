@@ -592,6 +592,8 @@ export struct MarkerListItem {
     label: string,
     tick: int,
     display: string,
+    // T-FIX-2020535: placement cue 行与 playback marker 区分（不可拖、异色）。
+    is-cue: bool,
 }
 
 component OverflowActionRow inherits Rectangle {
@@ -2499,6 +2501,7 @@ export component TransportHeaderBar inherits Rectangle {
                             property <bool> valid: self.item-index >= 0 && self.item-index < root.marker-list.length;
                             property <string> item-id: self.valid ? root.marker-list[self.item-index].id : "";
                             property <string> item-display: self.valid ? root.marker-list[self.item-index].display : "";
+                            property <bool> item-is-cue: self.valid && root.marker-list[self.item-index].is-cue;
                             visible: self.valid;
                             x: 4px;
                             y: 4px + self.item-index * 27px;
@@ -2531,7 +2534,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     Text {
                                         text: marker-row-touch.item-display;
                                         font-size: 12px;
-                                        color: Tokens.skin-text-body;
+                                        color: marker-row-touch.item-is-cue ? Tokens.accent : Tokens.skin-text-body;
                                         vertical-alignment: center;
                                         overflow: elide;
                                     }

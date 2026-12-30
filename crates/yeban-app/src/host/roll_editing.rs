@@ -9580,7 +9580,7 @@ pub(super) fn refresh_undo_window_domains(
     };
     let Some(snapshot) = port.with_project(|project| UndoRefreshSnapshot {
         transport: project.transport,
-        markers: markers_to_list_items(&project.markers),
+        markers: marker_list_items_for_project(project),
         region_text: region_card_text(project, &placement_ulid),
         region_fade: region_fade_view(project, &placement_ulid),
         region_loop: region_loop_view(project, &placement_ulid),
