@@ -656,6 +656,22 @@ where
             _ => {}
         }
     }
+    // T-FIX-2020594 (ISS-MYA1CBTD-64D32B): a created track may be renamed by
+    // a later SetTrackName (the auto-created target starts with the file
+    // stem, then adopts the source track name). The receipt must report the
+    // final actual name, not the AddTrack placeholder.
+    for op in &plan.ops {
+        if let Op::SetTrackName {
+            track_id, new_name, ..
+        } = op
+        {
+            for created in created_tracks.iter_mut() {
+                if created.track_id == *track_id {
+                    created.track_name = new_name.clone();
+                }
+            }
+        }
+    }
 
     Ok((
         MidiImport {

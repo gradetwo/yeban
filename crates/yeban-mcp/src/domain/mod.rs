@@ -17238,8 +17238,11 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         }
     }
     let render_range = stems::preview_render_range(project, &request)?;
-    let (queue, skipped) = stems::stem_queue(project, &request);
-    let paths = stems::stem_target_paths(project, &request);
+    // T-FIX-2020594 (ISS-MYA0TSS5-FC55E8): the preview is the real plan —
+    // empty / non-source tracks are skipped here exactly as the real export
+    // skips them, never promised as phantom stems.
+    let (planned, skipped) = stems::preview_plan(project, &request)?;
+    let paths: Vec<std::path::PathBuf> = planned.iter().map(|(_, path)| path.clone()).collect();
     let overwrite = call
         .arguments
         .get("overwrite")
@@ -17257,9 +17260,8 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
             }
         }
     }
-    let planned_stems: Vec<Value> = queue
+    let planned_stems: Vec<Value> = planned
         .iter()
-        .zip(paths.iter())
         .map(|(entry, path)| {
             serde_json::json!({
                 "index": entry.index,
@@ -17269,16 +17271,8 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
             })
         })
         .collect();
-    let skipped_tracks: Vec<Value> = skipped
-        .into_iter()
-        .map(|(_, item)| {
-            serde_json::json!({
-                "trackId": item.track_id.to_canonical_string(),
-                "name": item.name,
-                "reason": format!("{:?}", item.reason),
-            })
-        })
-        .collect();
+    // Same skipped-track shape (camelCase reason, hint) as the real receipt.
+    let skipped_tracks: Vec<Value> = skipped.iter().map(|item| item.to_value()).collect();
     let mut preview = serde_json::json!({
         "dryRun": true,
         "tool": call.tool.name,
@@ -17286,6 +17280,8 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         "stemCount": planned_stems.len(),
         "stems": planned_stems,
         "skippedTracks": skipped_tracks,
+        "stemIndexRule": stems::STEM_INDEX_RULE,
+        "stemIndexRuleNote": stems::STEM_INDEX_RULE_NOTE,
         "renderSkipped": true,
     });
     if let Some(range) = render_range {

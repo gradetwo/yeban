@@ -315,7 +315,7 @@ pub enum ExportStemsError {
 /// 排队/编号/命名复用后端唯一定义 [`stems::stem_target_paths`]，⛔ 不另算一份：
 /// GUI 导出请求只给 `outDir`（不设 `trackIds`/`includeBuses`，见
 /// `export_stems_with_progress_cancellable` 的请求构造），预检请求与之同形，
-/// 故 AuxReturn 不占号、其后轨序号与后端规划逐一相等。
+/// 故预检序号与后端规划逐一相等（跳过轨占号留空，T-FIX-2020594）。
 #[must_use]
 pub fn existing_target_files(
     project: &YebanProjectV1,
@@ -986,9 +986,10 @@ mod tests {
     }
 
     /// T-FIX-2017111 判据（红对照）：含 AuxReturn 的工程里，GUI 覆盖预检集合
-    /// 必须与后端实际规划/写入集合逐一相等。旧实现对全部非 master 轨编号
-    /// （含 AuxReturn），后端 include_buses=false 时 AuxReturn 不占号，
-    /// AuxReturn 之后的轨整体错位一位：预检漏列后端真目标、误列 AuxReturn 名。
+    /// 必须与后端实际规划/写入集合逐一相等。编号唯一定义在后端
+    /// `stem_queue`（非 master 轨先占号再判跳过，T-FIX-2020594），
+    /// 预检复用同一定义，故 AuxReturn 占号留空、其后轨序号不重排，
+    /// 预检不漏列后端真目标、也不误列 AuxReturn 名。
     #[test]
     fn preflight_matches_backend_targets_with_aux_return() {
         use std::str::FromStr as _;
