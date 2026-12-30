@@ -1166,6 +1166,62 @@ fn argument_field_f64(template: &Map<String, Value>, field: &str) -> Option<f64>
     argument_path_get(&root, &steps)?.as_f64()
 }
 
+fn argument_field_value(template: &Map<String, Value>, field: &str) -> Option<Value> {
+    let resolved = resolve_argument_field_path(template, field)?;
+    let steps = parse_argument_path(&resolved)?;
+    let root = Value::Object(template.clone());
+    argument_path_get(&root, &steps).cloned()
+}
+
+/// 数值越界钳位值：按字段现值的类型生成可执行修正值。
+///
+/// ISS-MY9ZFW1Y-BDCE99：`transform:"tape:4.001"` 是字符串规格，
+/// 旧实现取不到 f64 便以 min 为当前值、把 JSON 数字 0.25 写回
+/// 字符串字段——类型错且上越界夹到下界，照模板重试必二次失败。
+/// 现值是 `prefix:number` 字符串时解析数值、夹到最近合法边界、
+/// 写回字符串规格；不可解析字符串返回 `None`（不伪造数字，
+/// 落入既有 placeholder/移除逻辑）；数字现值维持原钳位口径。
+fn clamped_argument_value(
+    template: &Map<String, Value>,
+    field: &str,
+    min: f64,
+    max: f64,
+) -> Option<Value> {
+    match argument_field_value(template, field) {
+        Some(Value::String(text)) if text.contains(':') => {
+            let (prefix, number) = text.rsplit_once(':')?;
+            if prefix.is_empty() {
+                return None;
+            }
+            let current: f64 = number.trim().parse().ok()?;
+            if !current.is_finite() {
+                return None;
+            }
+            let fixed = current.clamp(min, max);
+            let rendered = if fixed.fract() == 0.0 {
+                format!("{}", fixed as i64)
+            } else {
+                format!("{fixed}")
+            };
+            Some(Value::String(format!("{prefix}:{rendered}")))
+        }
+        // 无冒号字符串（如 loopIterations:"many"）是数值字段收到坏
+        // 类型，维持旧口径：数字钳位回填。
+        Some(Value::Number(_)) | Some(Value::String(_)) | None => {
+            let current = argument_field_f64(template, field).unwrap_or(min);
+            let fixed = current.clamp(min, max);
+            Some(
+                if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0 {
+                    json!(fixed as i64)
+                } else {
+                    json!(fixed)
+                },
+            )
+        }
+        Some(_) => None,
+    }
+}
+
 /// 净化 `nextStep.arguments`：绝不把刚被拒的坏值原样回带。
 fn sanitize_next_step_arguments(
     call: &ToolCall,
@@ -1210,20 +1266,13 @@ fn sanitize_next_step_arguments(
                     (Some(min), Some(max)) if min <= max => Some((min, max)),
                     _ => range_from_detail(detail),
                 };
-                if let Some((min, max)) = range {
-                    let current = argument_field_f64(template, field).unwrap_or(min);
-                    let fixed = current.clamp(min, max);
-                    let value = if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0
-                    {
-                        json!(fixed as i64)
-                    } else {
-                        json!(fixed)
-                    };
-                    if set_argument_field(template, field, value.clone()) {
-                        return Some(format!(
-                            "已将 `{field}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
-                        ));
-                    }
+                if let Some((min, max)) = range
+                    && let Some(value) = clamped_argument_value(template, field, min, max)
+                    && set_argument_field(template, field, value.clone())
+                {
+                    return Some(format!(
+                        "已将 `{field}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
+                    ));
                 }
                 // For other parameter rejections, only strip optional fields; never drop required keys.
                 let is_required_top = !field.contains('.')
@@ -1280,14 +1329,7 @@ fn sanitize_next_step_arguments(
                 "invalidParameterRange" => {
                     let key = first_backticked(detail)?;
                     let (min, max) = range_from_detail(detail)?;
-                    let current = argument_field_f64(template, key).unwrap_or(min);
-                    let fixed = current.clamp(min, max);
-                    let value = if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0
-                    {
-                        json!(fixed as i64)
-                    } else {
-                        json!(fixed)
-                    };
+                    let value = clamped_argument_value(template, key, min, max)?;
                     if !set_argument_field(template, key, value.clone()) {
                         return None;
                     }
@@ -2356,6 +2398,71 @@ mod error_data_regression_tests {
                 .is_some_and(|action| action.contains("单独")),
             "{enriched}"
         );
+    }
+
+    /// ISS-MY9ZFW1Y-BDCE99：transform 越界 nextStep 修正值必须是
+    /// 可执行的字符串规格并夹到最近合法边界（tape:4.001→"tape:4"，
+    /// 不是数字 0.25；shift:1201→"shift:1200"，不是数字 -1200）。
+    #[test]
+    fn transform_out_of_range_next_step_clamps_string_spec_to_nearest_bound() {
+        let tool = crate::tools::tool("slice_audio").expect("tool registered");
+        for (spec, detail, expected) in [
+            (
+                "tape:4.001",
+                "tape 的比值 4.001 越界（合法域 0.25..=4）",
+                "tape:4",
+            ),
+            (
+                "tape:0.1",
+                "tape 的比值 0.1 越界（合法域 0.25..=4）",
+                "tape:0.25",
+            ),
+            (
+                "stretch:5",
+                "stretch 的比值 5 越界（合法域 0.25..=4）",
+                "stretch:4",
+            ),
+            (
+                "shift:1201",
+                "shift 的音分 1201 越界（合法域 -1200..=1200）",
+                "shift:1200",
+            ),
+            (
+                "shift:-1201",
+                "shift 的音分 -1201 越界（合法域 -1200..=1200）",
+                "shift:-1200",
+            ),
+        ] {
+            let arguments = json!({
+                "path": "in.wav",
+                "outDir": "slices",
+                "transform": spec,
+                "cuts": [0.5],
+            })
+            .as_object()
+            .cloned()
+            .unwrap();
+            let call = ToolCall { tool, arguments };
+            let value = json!({
+                "status": "error",
+                "error": {
+                    "code": "INVALID_PARAMETER_RANGE",
+                    "message": detail,
+                    "data": {
+                        "reason": "invalidTransform",
+                        "parameter": "transform",
+                        "expected": "none | tape:<0.25..=4> | shift:<-1200..=1200> | stretch:<0.25..=4>",
+                    },
+                },
+            });
+            let enriched = enrich_tool_value(value, &call, &Domain::new());
+            let fixed = &enriched["error"]["data"]["nextStep"]["arguments"]["transform"];
+            assert_eq!(
+                fixed,
+                &json!(expected),
+                "{spec} 的 nextStep 修正值应为字符串 {expected}，实际 {fixed}：{enriched}"
+            );
+        }
     }
 
     #[test]

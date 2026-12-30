@@ -297,19 +297,24 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
     accepted
 }
 
-/// tape 加速（`rate > 1`）带限截止占输入采样率的比例分子：
-/// 截止频率 = `TAPE_BANDLIMIT_CUTOFF / rate × 采样率`
-/// （即输出 Nyquist 的 96%），截止以上内容被抗混叠滤除，
-/// 调用方须在回执里披露（ISS-MY8J5P6U-08230C）。
+/// tape 带限截止占输入采样率的比例分子：加速（`rate > 1`）截止频率
+/// = `TAPE_BANDLIMIT_CUTOFF / rate × 采样率`（即输出 Nyquist 的 96%），
+/// 降速（`rate < 1`）截止 = `TAPE_BANDLIMIT_CUTOFF × 采样率`
+/// （源 Nyquist 的 96%），截止以上内容被抗混叠/抗镜像滤除，
+/// 调用方须在回执里披露（ISS-MY8J5P6U-08230C、ISS-MY9ZFUZF-80AE50）。
 pub const TAPE_BANDLIMIT_CUTOFF: f64 = 0.48;
 
 /// tape 变速变调（`rate` = 输出速率 / 输入速率：`> 1` 变快变高，`< 1` 变慢变低）。
 ///
-/// 加速走 Blackman 窗 sinc 带限重采样（截止
-/// [`TAPE_BANDLIMIT_CUTOFF`] / `rate`）：通带内真频保真，
+/// 加速与降速都走 Blackman 窗 sinc 带限重采样：加速截止
+/// [`TAPE_BANDLIMIT_CUTOFF`] / `rate`，降速截止
+/// [`TAPE_BANDLIMIT_CUTOFF`]（源 Nyquist 的 96%）。通带内真频保真，
 /// 折叠混叠与插值镜像深抑制。旧零相位 Butterworth 预滤波
 /// （截止 0.42/`rate`）+ Catmull-Rom 把 Nyquist 内真频压掉
-/// 24 dB、镜像相对主频仅 −16.8 dB（ISS-MY8J5P6U-08230C）。
+/// 24 dB、镜像相对主频仅 −16.8 dB（ISS-MY8J5P6U-08230C）；
+/// 降速旧 Catmull-Rom 路径真频衰减至 5.3 dB、镜像相对主频
+/// 仅 −1.7 dB（ISS-MY9ZFUZF-80AE50）。`rate == 1` 为恒等，
+/// 不施加截止。
 pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerError> {
     if !rate.is_finite() || rate < TAPE_RATE_MIN || rate > TAPE_RATE_MAX {
         return Err(SlicerError::RateOutOfRange {
@@ -325,7 +330,22 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let out_len = ((samples.len() as f64) / f64::from(rate)).floor() as usize;
     if rate > 1.0 && samples.len() >= 4 {
-        return Ok(bandlimited_varispeed(samples, rate, out_len));
+        let fc = TAPE_BANDLIMIT_CUTOFF / f64::from(rate);
+        #[allow(clippy::cast_possible_truncation)]
+        let half = (64.0 * f64::from(rate)).ceil() as isize;
+        return Ok(bandlimited_varispeed(samples, rate, out_len, fc, half));
+    }
+    if rate < 1.0 && samples.len() >= 4 {
+        // 降速输出 Nyquist 在源域为 0.5/rate > 0.5，不折叠混叠，
+        // 但源离散镜像（fs - f）会按 rate 映射泄漏，须带限 sinc
+        // 压制；截止取源 Nyquist 的 96%，半长 128 个输入采样。
+        return Ok(bandlimited_varispeed(
+            samples,
+            rate,
+            out_len,
+            TAPE_BANDLIMIT_CUTOFF,
+            128,
+        ));
     }
     let src = samples;
     let mut out = Vec::with_capacity(out_len);
@@ -375,13 +395,16 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
     Ok(out)
 }
 
-/// 加速带限重采样：Blackman 窗 sinc 核，半长 `64 × rate` 个输入采样，
-/// 截止 [`TAPE_BANDLIMIT_CUTOFF`] / `rate`（归一化频率）。端点外
-/// 以端值延拓（与旧预滤波的直流预充同义，避免边界振铃）。
-fn bandlimited_varispeed(samples: &[f32], rate: f32, out_len: usize) -> Vec<f32> {
-    let fc = TAPE_BANDLIMIT_CUTOFF / f64::from(rate);
-    #[allow(clippy::cast_possible_truncation)]
-    let half = (64.0 * f64::from(rate)).ceil() as isize;
+/// 带限重采样：Blackman 窗 sinc 核，半长 `half` 个输入采样，
+/// 截止 `fc`（归一化频率）。端点外以端值延拓（与旧预滤波的
+/// 直流预充同义，避免边界振铃）。
+fn bandlimited_varispeed(
+    samples: &[f32],
+    rate: f32,
+    out_len: usize,
+    fc: f64,
+    half: isize,
+) -> Vec<f32> {
     let last = (samples.len() - 1) as isize;
     let mut out = Vec::with_capacity(out_len);
     for index in 0..out_len {
@@ -692,5 +715,60 @@ mod tests {
             alias_db < -60.0,
             "tape:2 折叠 18kHz 残留应 < -60 dB，实际 {alias_db:.1} dB"
         );
+    }
+
+    /// ISS-MY9ZFUZF-80AE50：降速（rate<1）同样须带限 sinc。
+    /// 旧 Catmull-Rom 路径实测：20 kHz tape:0.5 真频 10 kHz 衰减
+    /// 3.23 dB、镜像 14 kHz 相对主频仅 −6.94 dBc；23 kHz tape:0.5
+    /// 镜像相对主频仅 −1.71 dBc。修复后通带真频保真 ≤0.5 dB、
+    /// 镜像相对主频 < −60 dBc。
+    #[test]
+    fn tape_varispeed_downward_preserves_passband_and_suppresses_mirror() {
+        let sr = 48_000.0_f64;
+        let amp_at = |out: &[f32], freq_hz: f64| -> f64 {
+            let seg = &out[2048..out.len() - 2048];
+            let m = seg.len();
+            let (mut re, mut im) = (0.0_f64, 0.0_f64);
+            for (i, &s) in seg.iter().enumerate() {
+                let w = 0.5 * (1.0 - libm::cos(2.0 * core::f64::consts::PI * i as f64 / m as f64));
+                let ph = 2.0 * core::f64::consts::PI * freq_hz * i as f64 / sr;
+                re += f64::from(s) * w * libm::cos(ph);
+                im -= f64::from(s) * w * libm::sin(ph);
+            }
+            4.0 * libm::hypot(re, im) / m as f64
+        };
+        let sine = |freq_hz: f64| -> Vec<f32> {
+            (0..48_000usize)
+                .map(|i| {
+                    (0.5 * libm::sin(2.0 * core::f64::consts::PI * freq_hz * i as f64 / sr)) as f32
+                })
+                .collect()
+        };
+        // (输入频率, rate, 真频, 镜像频率, 是否断言真频保真)
+        for (freq, rate, main_hz, mirror_hz, check_main) in [
+            (20_000.0, 0.5_f32, 10_000.0, 14_000.0, true),
+            (15_000.0, 0.5, 7_500.0, 16_500.0, true),
+            (20_000.0, 0.25, 5_000.0, 7_000.0, true),
+            (20_000.0, 0.75, 15_000.0, 21_000.0, true),
+            // 23 kHz 已在截止（0.48×48k=23.04 kHz）过渡带内，
+            // 只断言镜像深抑制，不断言真频幅度。
+            (23_000.0, 0.5, 11_500.0, 12_500.0, false),
+        ] {
+            let out = tape_varispeed(&sine(freq), rate).expect("downward rate valid");
+            let main = amp_at(&out, main_hz);
+            let mirror = amp_at(&out, mirror_hz);
+            if check_main {
+                let main_db = 20.0 * libm::log10(main / 0.5);
+                assert!(
+                    main_db.abs() <= 0.5,
+                    "tape:{rate} 输入 {freq}Hz 真频 {main_hz}Hz 应保真 ≤0.5 dB，实际 {main_db:.2} dB"
+                );
+            }
+            let mirror_db = 20.0 * libm::log10((mirror / main.max(1e-12)).max(1e-12));
+            assert!(
+                mirror_db < -60.0,
+                "tape:{rate} 输入 {freq}Hz 镜像 {mirror_hz}Hz 相对主频应 < -60 dBc，实际 {mirror_db:.1} dBc"
+            );
+        }
     }
 }

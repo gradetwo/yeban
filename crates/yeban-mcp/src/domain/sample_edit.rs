@@ -171,33 +171,53 @@ fn slice_value(
             "transform": format!("stretch:{rate}"),
             "message": "stretch 会对每片做时域拉伸，可能破坏音高细节与瞬态；回执逐片写出的是变换后的内容，不是原片无损切分",
         }),
-        // ISS-MY8J5P6U-08230C：加速（rate>1）带限重采样会滤除截止
-        // 以上内容防折叠混叠，回执必须披露截止频率，不得只报泛型重采样。
-        SliceTransform::Tape { rate } if rate > 1.0 => {
+        // ISS-MY8J5P6U-08230C / ISS-MY9ZFUZF-80AE50：tape 带限重采样
+        // 会滤除截止以上内容（加速防折叠混叠、降速防镜像泄漏），回执
+        // 必须逐项披露 bandlimited/cutoffHz/sampleRate/nyquistHz，
+        // 不得只报泛型重采样。rate==1 未施加截止，如实披露
+        // bandlimited:false 与 cutoffHz=nyquistHz。
+        SliceTransform::Tape { rate } => {
             let sample_rate = plan.files.first().map_or(0, |file| file.sample_rate);
-            let cutoff_hz =
-                yeban_sample_edit::TAPE_BANDLIMIT_CUTOFF / f64::from(rate) * f64::from(sample_rate);
+            let nyquist_hz = f64::from(sample_rate) * 0.5;
+            let (bandlimited, cutoff_hz, message) = if rate > 1.0 {
+                let cutoff_hz = yeban_sample_edit::TAPE_BANDLIMIT_CUTOFF / f64::from(rate)
+                    * f64::from(sample_rate);
+                (
+                    true,
+                    cutoff_hz,
+                    format!(
+                        "tape 以变速变调方式重采样（音高与时值一起改变）；加速带限截止 {cutoff_hz:.0} Hz，源信号截止以上内容会被滤除以防折叠混叠"
+                    ),
+                )
+            } else if rate < 1.0 {
+                let cutoff_hz = yeban_sample_edit::TAPE_BANDLIMIT_CUTOFF * f64::from(sample_rate);
+                (
+                    true,
+                    cutoff_hz,
+                    format!(
+                        "tape 以变速变调方式重采样（音高与时值一起改变）；降速带限截止 {cutoff_hz:.0} Hz，源信号截止以上内容会被滤除以防镜像泄漏"
+                    ),
+                )
+            } else {
+                (
+                    false,
+                    nyquist_hz,
+                    "tape 以变速变调方式重采样（音高与时值一起改变）；rate=1 未施加带限截止"
+                        .to_owned(),
+                )
+            };
             serde_json::json!({
                 "code": "sliceTransformResample",
                 "severity": "warning",
                 "blocking": false,
                 "transform": format!("tape:{rate}"),
-                "bandlimited": true,
+                "bandlimited": bandlimited,
                 "sampleRate": sample_rate,
                 "cutoffHz": (cutoff_hz * 100.0).round() / 100.0,
-                "nyquistHz": f64::from(sample_rate) * 0.5,
-                "message": format!(
-                    "tape 以变速变调方式重采样（音高与时值一起改变）；加速带限截止 {cutoff_hz:.0} Hz，源信号截止以上内容会被滤除以防折叠混叠"
-                ),
+                "nyquistHz": nyquist_hz,
+                "message": message,
             })
         }
-        SliceTransform::Tape { rate } => serde_json::json!({
-            "code": "sliceTransformResample",
-            "severity": "warning",
-            "blocking": false,
-            "transform": format!("tape:{rate}"),
-            "message": "tape 以变速变调方式重采样（音高与时值一起改变）",
-        }),
         SliceTransform::Shift { cents } => serde_json::json!({
             "code": "sliceTransformPitchShift",
             "severity": "warning",
@@ -1087,6 +1107,32 @@ mod tests {
         assert_eq!(warning["bandlimited"], true, "{sliced}");
         assert_eq!(warning["sampleRate"], 48000, "{sliced}");
         assert_eq!(warning["cutoffHz"], 11520.0, "{sliced}");
+        assert_eq!(warning["nyquistHz"], 24000.0, "{sliced}");
+
+        // ISS-MY9ZFUZF-80AE50：降速 tape:0.5 警告同样须披露四字段
+        // （截止 0.48 × 48000 = 23040 Hz），不得省略。
+        let slowed_dir = dir.join("slowed");
+        let slowed = execute(
+            &mut domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outDir": slowed_dir.to_string_lossy(),
+                    "cuts": [0.25, 0.5],
+                    "transform": "tape:0.5",
+                    "baseKey": 60,
+                }),
+            ),
+        )
+        .expect("slice execute tape:0.5");
+        assert_eq!(slowed["status"], "success", "{slowed}");
+        let warning = &slowed["data"]["warnings"][0];
+        assert_eq!(warning["code"], "sliceTransformResample", "{slowed}");
+        assert_eq!(warning["bandlimited"], true, "{slowed}");
+        assert_eq!(warning["sampleRate"], 48000, "{slowed}");
+        assert_eq!(warning["cutoffHz"], 23040.0, "{slowed}");
+        assert_eq!(warning["nyquistHz"], 24000.0, "{slowed}");
         assert!(out_dir.join("tone.sfz").is_file(), "SFZ 应落盘");
         assert!(out_dir.join("tone_000.wav").is_file(), "切片应落盘");
 
