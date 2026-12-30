@@ -11876,7 +11876,24 @@ pub fn automation_lane_drag_ops(
     if tick == old.tick && (value - old.value).abs() < f32::EPSILON {
         return Vec::new();
     }
-    vec![Op::SetAutomationPoint {
+    let mut ops = Vec::new();
+    // Avoid leaving duplicate same-tick points when dragging one point onto another
+    // point's tick (ISS-MY5N668L-4A4B2D): remove any colliding point first in the same
+    // atomic undo batch.
+    if let Some(track) = project.tracks.get(&target.track_id())
+        && let Some(lane) = track.automation_lanes.get(&target)
+    {
+        for existing in lane.points.values() {
+            if existing.id != old.id && existing.tick == tick {
+                ops.push(Op::RemoveAutomationPoint {
+                    target,
+                    point_id: existing.id,
+                    previous_point: *existing,
+                });
+            }
+        }
+    }
+    ops.push(Op::SetAutomationPoint {
         target,
         point_id: old.id,
         old_point: Some(old),
@@ -11886,7 +11903,8 @@ pub fn automation_lane_drag_ops(
             value,
             curve: old.curve,
         },
-    }]
+    });
+    ops
 }
 
 /// 删除自动化泳道上**一个**既有点（T-FIX-1436 / ISS-MX0GK0ON-A65904）。
@@ -12943,6 +12961,74 @@ mod tests {
         assert!(automation_lane_drop_in_band(height, height));
         assert!(!automation_lane_drop_in_band(height + 0.1, height));
         assert!(!automation_lane_drop_in_band(-0.1, height));
+    }
+
+    #[test]
+    fn automation_lane_drag_onto_existing_tick_removes_colliding_point() {
+        let mut project = demo_project();
+        let (target, min, max) = (0..64)
+            .find_map(|idx| {
+                let (t, lo, hi) = crate::automation::nth_lane_domain(&project, idx)?;
+                ((hi - lo) > 10.0).then_some((t, lo, hi))
+            })
+            .expect("demo project must have a volume automation lane");
+        let lane_idx = (0..64)
+            .find(|&idx| {
+                crate::automation::nth_lane_domain(&project, idx)
+                    .is_some_and(|(t, _, _)| t == target)
+            })
+            .expect("lane index");
+        let track = project
+            .tracks
+            .get_mut(&target.track_id())
+            .expect("track exists");
+        let lane = track
+            .automation_lanes
+            .get_mut(&target)
+            .expect("lane exists");
+        let p_a = AutomationPoint {
+            id: EntityId::new(),
+            tick: 0,
+            value: (min + max) * 0.5,
+            curve: yeban_model::CurveType::Linear,
+        };
+        let p_b = AutomationPoint {
+            id: EntityId::new(),
+            tick: 960,
+            value: max,
+            curve: yeban_model::CurveType::Linear,
+        };
+        let mut points = std::collections::BTreeMap::new();
+        points.insert(p_a.id, p_a);
+        points.insert(p_b.id, p_b);
+        lane.points = points;
+        let height = 40.0;
+        let axis = crate::automation::AutomationAxis::new(min, max, height);
+        let tpp = DEFAULT_TICKS_PER_PIXEL as f32;
+        let ops = automation_lane_drag_ops(
+            &project,
+            lane_idx,
+            (0.0, axis.y_offset(p_a.value)),
+            (960.0 / tpp, axis.y_offset(p_a.value)),
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+            960,
+        );
+        assert!(
+            ops.iter().any(
+                |op| matches!(op, Op::RemoveAutomationPoint { point_id, .. } if *point_id == p_b.id)
+            ),
+            "dragging onto an occupied tick must remove colliding point first: {ops:?}"
+        );
+        assert!(
+            ops.iter().any(|op| matches!(
+                op,
+                Op::SetAutomationPoint { point_id, new_point, .. }
+                    if *point_id == p_a.id && new_point.tick == 960
+            )),
+            "dragging must still move the dragged point to the target tick: {ops:?}"
+        );
     }
 
     /// T-FIX-2016188 判据 1：生成轨名含角色（MainA 不加后缀，与片段名约定一致）。

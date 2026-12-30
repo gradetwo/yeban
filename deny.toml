@@ -20,13 +20,7 @@
 # 直接对应 RSK-35 (nih-plug maintenance mode) —— 引入 nih-plug 时会被此处拦下。
 unmaintained = "workspace"
 yanked = "deny"
-ignore = [
-    # Upstream transitive Linux D-Bus crate `zbus 5.19.0` (pinned to `^5.5` by
-    # `accesskit_unix 0.22.1`, `atspi 0.29.0`, `zbus-secret-service-keyring-store 1.0.1`;
-    # fix is semver-breaking `zbus 6.0` with no 5.x patch available). Yeban is a local
-    # desktop DAW client, not a privileged D-Bus system service. Remove once upstream updates to zbus 6.x.
-    { id = "RUSTSEC-2026-0724", reason = "Transitive zbus 5.19.0 pinned to ^5.5 by accesskit_unix/atspi/keyring-store (fix in zbus 6.0); local desktop DAW client only" },
-]
+ignore = []
 
 [licenses]
 confidence-threshold = 0.8

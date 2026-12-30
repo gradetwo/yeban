@@ -188,9 +188,18 @@ fn ctrl_a(port: &Port) {
 }
 
 fn ctrl_z(port: &Port) {
-    let handled = port
-        .ui()
-        .invoke_key_action("\u{1a}".into(), false, true, false, false);
+    let handled = port.ui().invoke_key_action(
+        if cfg!(target_os = "macos") {
+            "z"
+        } else {
+            "\u{1a}"
+        }
+        .into(),
+        false,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    );
     assert!(handled, "Ctrl+Z must be accepted");
     port.window().request_redraw();
 }

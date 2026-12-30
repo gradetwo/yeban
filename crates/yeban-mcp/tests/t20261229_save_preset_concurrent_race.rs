@@ -40,11 +40,15 @@ fn concurrent_same_name_writes_land_exactly_one_preset() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&scratch).expect("scratch dir");
+    let appdata = scratch.join("appdata");
+    std::fs::create_dir_all(&appdata).expect("appdata dir");
     // SAFETY: this test binary contains a single test; the writer threads
     // below only read the environment after it is set.
     unsafe {
         std::env::set_var("HOME", &scratch);
+        std::env::set_var("USERPROFILE", &scratch);
         std::env::set_var("XDG_DATA_HOME", scratch.join("xdg"));
+        std::env::set_var("APPDATA", &appdata);
     }
 
     // Eight writers race the same name with distinct ids, as eight MCP

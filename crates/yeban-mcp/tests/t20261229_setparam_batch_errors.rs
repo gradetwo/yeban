@@ -28,8 +28,10 @@ fn call_raw(dispatcher: &mut Dispatcher, id: &str, tool: &str, arguments: Value)
 }
 
 fn open_project(dispatcher: &mut Dispatcher) -> String {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "yeban-setparam-batch-{}-{}.yeban",
+        "yeban-setparam-batch-{}-{}-{seq}.yeban",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

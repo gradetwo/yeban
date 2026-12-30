@@ -7346,8 +7346,9 @@ pub(super) struct ActiveAudioImport {
     pub(super) path: std::path::PathBuf,
     pub(super) name: String,
     pub(super) started: std::time::Instant,
-    /// 开工时的工程指纹；完成时不一致 ⇒ 丢弃结果，⛔ 不往新工程里塞旧片段。
-    pub(super) started_fingerprint: Option<String>,
+    /// 开工时的工程实体 ID；只有真正切换到另一份工程时才丢弃结果，
+    /// 同一工程内同时拖入 MIDI+WAV 或并发编辑不会误报「工程已切换」（ISS-MY5AM08B）。
+    pub(super) started_project_id: Option<yeban_model::ids::EntityId>,
     pub(super) timer: crate::ui_scheduler::UiTimer,
 }
 
@@ -7391,7 +7392,7 @@ pub(super) fn audio_import_outcome_receipt(
     port: &Rc<UndoPort>,
     path: &std::path::Path,
     outcome: crate::audio_import_async::AudioImportOutcome,
-    started_fingerprint: Option<&str>,
+    started_project_id: Option<yeban_model::ids::EntityId>,
     started: std::time::Instant,
 ) {
     match outcome {
@@ -7410,12 +7411,13 @@ pub(super) fn audio_import_outcome_receipt(
             );
         }
         crate::audio_import_async::AudioImportOutcome::Failed(error) => {
+            report_notice(ui, &error.user_message(), true);
             let receipt = module_receipt("import-audio", &import_audio_error_fields(&error));
             finish_module_receipt(ui, &receipt, false, "import-audio", started);
         }
         crate::audio_import_async::AudioImportOutcome::Planned(plan) => {
-            let current = port.fingerprint();
-            if current.as_deref() != started_fingerprint {
+            let current_project_id = port.with_project(|p| p.id);
+            if current_project_id != started_project_id {
                 let receipt = module_receipt(
                     "import-audio",
                     &[
@@ -7431,6 +7433,7 @@ pub(super) fn audio_import_outcome_receipt(
             let report = match crate::import_audio::commit_audio_plan(port, path, plan, now_ms()) {
                 Ok(report) => report,
                 Err(error) => {
+                    report_notice(ui, &error.user_message(), true);
                     let receipt =
                         module_receipt("import-audio", &import_audio_error_fields(&error));
                     finish_module_receipt(ui, &receipt, false, "import-audio", started);
@@ -7520,7 +7523,7 @@ pub(super) fn poll_audio_import(
     port: &Rc<UndoPort>,
     state: &Rc<std::cell::RefCell<ActiveAudioImport>>,
 ) {
-    let (label, done, path, started, fingerprint) = {
+    let (label, done, path, started, project_id) = {
         let live = state.borrow();
         let label = crate::audio_import_async::progress_label(&live.name, &live.dispatch.progress);
         let done = live.outcome.lock().ok().and_then(|mut guard| guard.take());
@@ -7529,7 +7532,7 @@ pub(super) fn poll_audio_import(
             done,
             live.path.clone(),
             live.started,
-            live.started_fingerprint.clone(),
+            live.started_project_id,
         )
     };
     let Some(outcome) = done else {
@@ -7546,10 +7549,33 @@ pub(super) fn poll_audio_import(
             *slot.borrow_mut() = None;
         }
     });
-    audio_import_outcome_receipt(ui, port, &path, outcome, fingerprint.as_deref(), started);
+    audio_import_outcome_receipt(ui, port, &path, outcome, project_id, started);
     // 多文件拖入：上一个音频导入完成后再启动下一个，避免并行互相取消。
     if let Some(next) = PENDING_DROP_AUDIO_QUEUE.with(|queue| queue.borrow_mut().pop_front()) {
         import_audio_path(ui, Rc::clone(port), &next);
+    }
+}
+
+/// 批量拖入多个音频文件时按 FIFO 串行排队，避免后续文件取消前一个后台导入（ISS-MXZLIEJ4）。
+pub fn import_audio_paths_queued(
+    ui: &MainWindow,
+    port: Rc<UndoPort>,
+    paths: &[std::path::PathBuf],
+) {
+    let mut start_now = None;
+    let active = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().is_some());
+    PENDING_DROP_AUDIO_QUEUE.with(|queue| {
+        let mut q = queue.borrow_mut();
+        for path in paths {
+            if !active && start_now.is_none() {
+                start_now = Some(path.clone());
+            } else {
+                q.push_back(path.clone());
+            }
+        }
+    });
+    if let Some(first) = start_now {
+        import_audio_path(ui, port, &first);
     }
 }
 
@@ -7578,7 +7604,7 @@ pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::
         finish_module_receipt(ui, &receipt, false, "import-audio", started);
         return;
     };
-    let started_fingerprint = port.fingerprint();
+    let started_project_id = port.with_project(|p| p.id);
     let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
     let outcome_for_worker = std::sync::Arc::clone(&outcome);
     let dispatch = match crate::audio_import_async::spawn_audio_import(
@@ -7608,7 +7634,7 @@ pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::
         path: path.to_path_buf(),
         name,
         started,
-        started_fingerprint,
+        started_project_id,
         timer: crate::ui_scheduler::UiTimer::default(),
     }));
     let tick_weak = ui.as_weak();

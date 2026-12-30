@@ -26,7 +26,27 @@ pub fn list_project_backups(path: &Path, max_generations: usize) -> Vec<PathBuf>
         .collect()
 }
 
+fn staging_backup_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".bak.tmp");
+    PathBuf::from(name)
+}
+
+fn shift_generations(path: &Path, keep: usize) {
+    // Shift oldest -> newest: .bak.(keep-2) -> .bak.(keep-1), ..., .bak -> .bak.1.
+    for generation in (1..keep).rev() {
+        let older = backup_path_for(path, generation);
+        let newer = backup_path_for(path, generation - 1);
+        if newer.is_file() {
+            let _ = std::fs::rename(&newer, &older);
+        }
+    }
+}
+
 /// Rotate existing backup files and copy the current `.yeban` file into `<path>.bak`.
+///
+/// Stages the copy into `<path>.bak.tmp` BEFORE shifting older generations so an I/O
+/// failure (e.g. disk full) never drops the oldest backup or leaves a truncated `.bak`.
 ///
 /// Only acts when `path` is an existing regular file with extension `.yeban` and
 /// `keep > 0`. Returns the path of the newest backup written (or `Ok(None)` if skipped).
@@ -41,22 +61,24 @@ pub fn rotate_project_backups(path: &Path, keep: usize) -> std::io::Result<Optio
     if !is_project || !path.is_file() {
         return Ok(None);
     }
-    // Shift oldest -> newest: .bak.(keep-2) -> .bak.(keep-1), ..., .bak -> .bak.1.
-    for generation in (1..keep).rev() {
-        let older = backup_path_for(path, generation);
-        let newer = backup_path_for(path, generation - 1);
-        if newer.is_file() {
-            let _ = std::fs::rename(&newer, &older);
-        }
+    let staged = staging_backup_path(path);
+    let _ = std::fs::remove_file(&staged);
+    if let Err(err) = std::fs::copy(path, &staged) {
+        let _ = std::fs::remove_file(&staged);
+        return Err(err);
     }
+    shift_generations(path, keep);
     let newest = backup_path_for(path, 0);
-    std::fs::copy(path, &newest)?;
+    if let Err(err) = std::fs::rename(&staged, &newest) {
+        let _ = std::fs::remove_file(&staged);
+        return Err(err);
+    }
     Ok(Some(newest))
 }
 
-/// Rotate existing backup files and link (falling back to copy) the current `.yeban` file
-/// into `<path>.bak`. ONLY safe when the caller replaces `path` atomically via temp-file rename
-/// (never truncating `path` in place).
+/// Rotate existing backup files and link (falling back to staged copy) the current `.yeban`
+/// file into `<path>.bak`. ONLY safe when the caller replaces `path` atomically via temp-file
+/// rename (never truncating `path` in place).
 pub fn rotate_project_backups_for_atomic_replace(
     path: &Path,
     keep: usize,
@@ -71,17 +93,19 @@ pub fn rotate_project_backups_for_atomic_replace(
     if !is_project || !path.is_file() {
         return Ok(None);
     }
-    for generation in (1..keep).rev() {
-        let older = backup_path_for(path, generation);
-        let newer = backup_path_for(path, generation - 1);
-        if newer.is_file() {
-            let _ = std::fs::rename(&newer, &older);
-        }
+    let staged = staging_backup_path(path);
+    let _ = std::fs::remove_file(&staged);
+    if std::fs::hard_link(path, &staged).is_err()
+        && let Err(err) = std::fs::copy(path, &staged)
+    {
+        let _ = std::fs::remove_file(&staged);
+        return Err(err);
     }
+    shift_generations(path, keep);
     let newest = backup_path_for(path, 0);
-    let _ = std::fs::remove_file(&newest);
-    if std::fs::hard_link(path, &newest).is_err() {
-        std::fs::copy(path, &newest)?;
+    if let Err(err) = std::fs::rename(&staged, &newest) {
+        let _ = std::fs::remove_file(&staged);
+        return Err(err);
     }
     Ok(Some(newest))
 }
@@ -90,6 +114,7 @@ pub fn rotate_project_backups_for_atomic_replace(
 mod tests {
     use super::{
         DEFAULT_BACKUP_GENERATIONS, backup_path_for, list_project_backups, rotate_project_backups,
+        rotate_project_backups_for_atomic_replace,
     };
 
     #[test]
@@ -115,6 +140,32 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&backups[0]).unwrap(), "v5");
         assert_eq!(std::fs::read_to_string(&backups[1]).unwrap(), "v4");
         assert_eq!(std::fs::read_to_string(&backups[2]).unwrap(), "v3");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atomic_replace_rotation_preserves_previous_backup_and_cleans_staging() {
+        let dir = std::env::temp_dir().join(format!("yeban-bak-atomic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let project = dir.join("song.yeban");
+        std::fs::write(&project, "v1").expect("write v1");
+        rotate_project_backups_for_atomic_replace(&project, 3).expect("rotate 1");
+        let temp = dir.join("song.yeban.tmp");
+        std::fs::write(&temp, "v2").expect("write v2");
+        std::fs::rename(&temp, &project).expect("rename v2");
+        assert_eq!(
+            std::fs::read_to_string(backup_path_for(&project, 0)).unwrap(),
+            "v1"
+        );
+        rotate_project_backups_for_atomic_replace(&project, 3).expect("rotate 2");
+        std::fs::write(&temp, "v3").expect("write v3");
+        std::fs::rename(&temp, &project).expect("rename v3");
+        let backups = list_project_backups(&project, DEFAULT_BACKUP_GENERATIONS);
+        assert_eq!(backups.len(), 2);
+        assert_eq!(std::fs::read_to_string(&backups[0]).unwrap(), "v2");
+        assert_eq!(std::fs::read_to_string(&backups[1]).unwrap(), "v1");
+        assert!(!dir.join("song.yeban.bak.tmp").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1157,9 +1157,20 @@ pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<At
         |name| name.to_string_lossy().into_owned(),
     );
 
-    // Rotate `.bak` .. `.bak.(N-1)` before overwriting an existing `.yeban` file
-    // so MCP saves keep the same backup history as GUI saves.
-    if let Err(error) = yeban_model::container::backup::rotate_project_backups(
+    // Write and sync the new temp file BEFORE rotating backups so a disk-full or I/O
+    // failure while writing never shifts away old `.bak` generations or leaves a
+    // truncated newest `.bak` (ISS-MY6H2XZ4-E90ECD).
+    let write_outcome = write_temp_synced(&temp, bytes);
+    if let Err(error) = write_outcome {
+        let _ = fs::remove_file(&temp);
+        return Err(from_io(
+            &format!("原子保存 {} (临时文件 {})", path.display(), temp.display()),
+            &error,
+        ));
+    }
+    // Rotate `.bak` .. `.bak.(N-1)` via hard-link (zero extra blocks, staged copy fallback)
+    // right before atomically renaming `temp` over `path`.
+    if let Err(error) = yeban_model::container::backup::rotate_project_backups_for_atomic_replace(
         path,
         yeban_model::container::backup::DEFAULT_BACKUP_GENERATIONS,
     ) {
@@ -1168,7 +1179,7 @@ pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<At
             path.display()
         );
     }
-    let outcome = write_then_replace(&temp, path, bytes);
+    let outcome = fs::rename(&temp, path);
     if outcome.is_err() {
         let _ = fs::remove_file(&temp);
     }
@@ -1219,13 +1230,10 @@ thread_local! {
 }
 
 /// 三阶段写入本体；失败时不留半成品（调用方负责清理临时文件）。
-fn write_then_replace(temp: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(temp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-    }
-    fs::rename(temp, target)
+fn write_temp_synced(temp: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(temp)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 /// 父目录（没有父目录时用 `.`，而不是空 `Path`）。
@@ -1452,6 +1460,21 @@ fn guard_export_root(
             });
         if !same {
             roots.push(cwd);
+        }
+    }
+    // Also allow the user preset library directory when no explicit
+    // YEBAN_MCP_EXPORT_ROOT is configured (on Windows `%APPDATA%\yeban\presets`
+    // often lives on a different drive than the project or workspace cwd).
+    if let Ok(preset_dir) = yeban_model::preset::user_preset_library_dir() {
+        let same =
+            roots.iter().any(
+                |root| match (resolve_target(root), resolve_target(&preset_dir)) {
+                    (Ok(a), Ok(b)) => a == b,
+                    _ => root == &preset_dir,
+                },
+            );
+        if !same {
+            roots.push(preset_dir);
         }
     }
     if roots.is_empty() {

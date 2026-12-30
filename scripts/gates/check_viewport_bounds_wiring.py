@@ -81,6 +81,24 @@ def main() -> int:
         r"(?:\s*\*\s*([^;]+?))?;",
         roll,
     )
+    m_height_raw = None
+    if m_height is None:
+        m_height_raw = re.search(
+            r"property <length> raw-w: Math\.max\(1px,\s*root\.note-widths\[[^\]]+\]\);"
+            r"(?:\s*\n\s*//[^\n]*)*\s*\n\s*property <length> raw-h: (\d+)px"
+            r"(?:\s*\*\s*([^;]+?))?;",
+            roll,
+        )
+        if m_height_raw is not None:
+            if not re.search(
+                r"height:\s*(?:self\.in-view\s*\?\s*self\.raw-h\s*:\s*0px|self\.raw-h)\s*;",
+                roll,
+            ):
+                problems.append(
+                    "piano_roll.slint 定义了 raw-h 但音符矩形的 `height:` 未引用 `self.raw-h`"
+                )
+            else:
+                m_height = m_height_raw
     m_row = re.search(
         r"property <length> row-height: (\d+)px(?:\s*\*\s*([^;]+?))?;",
         roll,

@@ -80,6 +80,7 @@ pub fn handlers(ui: &MainWindow, port: Rc<UndoPort>) -> (DropHandler, DropHandle
     let drop: DropHandler = Rc::new(move |paths: &[PathBuf]| {
         let ui = some_or_return!(weak.upgrade(), false);
         let mut accepted = true;
+        let mut audio_paths: Vec<PathBuf> = Vec::new();
         for path in paths {
             // T-FIX-2019422：Windows 超长 / UNC 路径先补前缀，否则 exists() 假阴性。
             if !crate::path_normalize::probe(path).exists() {
@@ -91,20 +92,16 @@ pub fn handlers(ui: &MainWindow, port: Rc<UndoPort>) -> (DropHandler, DropHandle
                 accepted = false;
                 continue;
             }
-            // T-FIX-2016693：与 accept 同一判定表；音频走与菜单导入相同的
-            // `host::import_audio_path`，MIDI 走既有的空态拖入 MIDI 路径。
+            // T-FIX-2016693：与 accept 同一判定表；多音频文件先收集成批走 FIFO 队列
+            // （ISS-MXZLIEJ4），避免后一个拖入取消前一个；失败提示交由导入回执统一吐出
+            // （ISS-MY5AM16D），不再先弹重复的「已开始后台导入」toast。
             match crate::drop_route::drop_route(path) {
                 crate::drop_route::DropRoute::Project => {
                     // 与 Slint 落点同一入口：回执、九语提示只在 host 定义一次。
                     accepted &= host::open_dropped_project(&ui, path);
                 }
                 crate::drop_route::DropRoute::Audio => {
-                    host::import_audio_path(&ui, Rc::clone(&port), path);
-                    host::report_notice(
-                        &ui,
-                        &format!("已开始后台导入拖入的音频 · {}", path.display()),
-                        false,
-                    );
+                    audio_paths.push(path.clone());
                 }
                 crate::drop_route::DropRoute::Midi => {
                     host::drop_import_path(&ui, &port, path);
@@ -123,6 +120,9 @@ pub fn handlers(ui: &MainWindow, port: Rc<UndoPort>) -> (DropHandler, DropHandle
                     accepted = false;
                 }
             }
+        }
+        if !audio_paths.is_empty() {
+            host::import_audio_paths_queued(&ui, Rc::clone(&port), &audio_paths);
         }
         accepted
     });

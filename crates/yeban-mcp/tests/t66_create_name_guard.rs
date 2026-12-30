@@ -58,11 +58,15 @@ fn create_paths_share_rename_name_guard() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&scratch).expect("scratch dir");
+    let appdata = scratch.join("appdata");
+    std::fs::create_dir_all(&appdata).expect("appdata dir");
     // SAFETY: this test binary contains a single test; no other thread
     // reads the environment concurrently.
     unsafe {
         std::env::set_var("HOME", &scratch);
+        std::env::set_var("USERPROFILE", &scratch);
         std::env::set_var("XDG_DATA_HOME", scratch.join("xdg"));
+        std::env::set_var("APPDATA", &appdata);
     }
 
     let proj = scratch.join("t66.yeban");
