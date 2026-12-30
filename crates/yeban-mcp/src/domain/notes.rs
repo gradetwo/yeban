@@ -2888,6 +2888,7 @@ impl LaneTargetSpec {
                     "note": "只接受 project.json 里的规范变体名 (不接受 trackVolume 这类别名)",)
             )
         );
+        super::automation::reject_inapplicable_lane_fields(kind, lane.keys().map(String::as_str))?;
         let edge_id = if kind.needs_edge_id() {
             let value = lane.get("edgeId").ok_or_else(|| {
                 fault_json!(invalid_param, "`SendGain` 目标必须给定 `edgeId` (路由边身份)", "field": "edgeId", "reason": "edgeIdRequired")
@@ -7458,6 +7459,13 @@ fn reject_instrument_effect_only_params(params: &[ParameterValue]) -> Result<(),
                 "hint": hint,));
     }
     Ok(())
+}
+
+/// DeviceParam 自动化点值的统一校验入口：内置合成器范围/整数约束 + 离散档位约束。
+/// 中间值（如枚举下标 0.5）必须响亮拒绝，不做静默量化。
+pub(crate) fn validate_device_param_value(name: &str, value: f32) -> Result<(), Fault> {
+    validate_builtin_instrument_param(name, value)?;
+    validate_discrete_effect_param(name, value)
 }
 
 fn validate_builtin_instrument_param(name: &str, value: f32) -> Result<(), Fault> {

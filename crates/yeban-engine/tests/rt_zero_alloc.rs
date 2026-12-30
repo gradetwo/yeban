@@ -827,6 +827,7 @@ fn scenario_automation(report: &mut Report) {
         read_enabled: true,
         write_mode: AutomationWriteMode::Off,
         domain: None,
+        bound_device_id: None,
     };
     for (tick, value) in [(0u64, -6.0f32), (2_400, 3.0), (4_800, -12.0)] {
         let id = EntityId::new();
@@ -856,6 +857,7 @@ fn scenario_automation(report: &mut Report) {
         read_enabled: true,
         write_mode: AutomationWriteMode::Off,
         domain: None,
+        bound_device_id: None,
     };
     for (tick, value) in [(0u64, -3.0f32), (2_400, 0.0), (4_800, -9.0)] {
         let id = EntityId::new();

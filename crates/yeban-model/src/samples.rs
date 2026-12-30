@@ -196,6 +196,7 @@ pub fn filled_project() -> YebanProjectV1 {
             read_enabled: true,
             write_mode: AutomationWriteMode::Touch,
             domain: Some(AutomationValueDomain::new(-60.0, 12.0).expect("音量取值域端点必然有限")),
+            bound_device_id: None,
         },
     );
 
@@ -1210,6 +1211,7 @@ pub fn demo_automation_lanes(
                 read_enabled,
                 write_mode,
                 domain: None,
+                bound_device_id: None,
             },
         );
     };

@@ -7642,6 +7642,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                     read_enabled: true,
                     write_mode: yeban_model::AutomationWriteMode::Off,
                     domain: None,
+                    bound_device_id: None,
                 },
             });
             landed.push(format!(

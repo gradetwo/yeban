@@ -1776,6 +1776,7 @@ fn plan_cc_lanes(
             read_enabled: true,
             write_mode: AutomationWriteMode::Off,
             domain: None,
+            bound_device_id: None,
         });
         if !lane.points.is_empty() {
             lane.points.retain(|_, point| {

@@ -250,7 +250,7 @@ fn slide_schema(description: &str) -> Value {
             "curve": {
                 "type": "string",
                 "enum": CURVE_NAMES,
-                "description": "Curve shape (optional, defaults to Linear). Accepts only the 6 canonical names: Linear, Exponential, Logarithmic, SCurve, Hold, Step; aliases and lowercase spellings are rejected.",
+                "description": "Curve shape (optional, defaults to Linear). Accepts only the 6 canonical names: Linear, Exponential, Logarithmic, SCurve, Hold, Step; aliases and lowercase spellings are rejected. Semantics: Hold keeps the start value until the next point (zero-order hold), while Step jumps to the end value immediately at the start of the segment.",
             },
         },
         "additionalProperties": false,

@@ -5309,6 +5309,7 @@ pub fn drum_gen_ops_for_role(
                 read_enabled: true,
                 write_mode: AutomationWriteMode::Off,
                 domain: None,
+                bound_device_id: None,
             },
         });
     }

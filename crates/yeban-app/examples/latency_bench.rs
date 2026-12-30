@@ -435,6 +435,7 @@ fn project_with_64_tracks() -> yeban_model::YebanProjectV1 {
                 read_enabled: true,
                 write_mode: AutomationWriteMode::Touch,
                 domain: AutomationValueDomain::new(-60.0, 12.0).ok(),
+                bound_device_id: None,
             },
         );
 

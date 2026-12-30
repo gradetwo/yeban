@@ -1200,6 +1200,18 @@
                       }
                     }
                   ]
+                },
+                "bound_device_id": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+                      "description": "Device identity a DeviceParam automation lane is bound to (absent = legacy unbound)"
+                    }
+                  ]
                 }
               }
             }

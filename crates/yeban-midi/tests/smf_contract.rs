@@ -1440,6 +1440,7 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
             read_enabled,
             write_mode: AutomationWriteMode::Off,
             domain: None,
+            bound_device_id: None,
         }
     };
     let track = project.tracks.get_mut(&track_id).expect("demo 首轨");

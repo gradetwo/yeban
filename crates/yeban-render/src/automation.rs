@@ -433,6 +433,20 @@ pub fn macro_cascade_offset_at(
     (cascade.offset_at(tick), cascade.has_sources())
 }
 
+/// 该轨是否存在**读取启用且非空**的 `TrackVolume` 泳道（静态推子被完全遮蔽）。
+/// 离线渲染在构造源/输出级前把这类轨的静态 `volume_db` 置 0，使自动化曲线按绝对值
+/// 生效，避免先乘静态值再除/乘比率带来的浮点舍入差异（ISS-MY9T7JG3-5092BA）。
+#[must_use]
+pub fn track_volume_automation_overrides_static(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+) -> bool {
+    project.tracks.contains_key(&track_id)
+        && project
+            .automation_lane(&AutomationTarget::TrackVolume { track_id })
+            .is_some_and(|lane| lane.read_enabled && !lane.points.is_empty())
+}
+
 /// 一条音轨的音量自动化（`TrackVolume`）。
 #[derive(Clone, Debug)]
 pub struct TrackGainAutomation {
@@ -1738,6 +1752,9 @@ pub enum LaneResidual {
     /// `DeviceParam`：目标设备已被**旁路**（bypassed），泳道不生效的真实原因
     /// 是旁路而非参数无落点（ISS-MYAC8608-DC03DE）。
     DeviceBypassed,
+    /// `MidiCc`：目标轨在离线渲染里不消费 CC（仅 SFZ 采样器轨接线 CC 探针；
+    /// 内置合成器/插件/音频轨没有 CC 消费者），不能虚报 applied。
+    MidiCcInert,
 }
 
 impl LaneResidual {
@@ -1750,6 +1767,7 @@ impl LaneResidual {
             Self::BusTrack => "busTrack",
             Self::PrunedEdge => "prunedEdge",
             Self::DeviceBypassed => "deviceBypassed",
+            Self::MidiCcInert => "midiCcInert",
         }
     }
 }
@@ -1786,10 +1804,18 @@ pub fn unsupported_lane_reason(
             }
         }
         AutomationTarget::MidiCc { track_id, .. } => {
-            if source_nodes.contains(track_id) {
+            if !source_nodes.contains(track_id) {
+                Some(LaneResidual::BusTrack)
+            } else if project
+                .tracks
+                .get(track_id)
+                .is_some_and(|track| track.sampler.is_some())
+            {
+                // 仅绑了 SFZ 采样器的轨道在离线引擎里真正消费 CC 探针；
+                // 内置合成器/插件/纯音频轨没有 CC 消费者，不能虚报 applied。
                 None
             } else {
-                Some(LaneResidual::BusTrack)
+                Some(LaneResidual::MidiCcInert)
             }
         }
         AutomationTarget::DeviceParam {
@@ -2873,6 +2899,7 @@ mod macro_cascade_chain_tests {
             AutomationLane {
                 target: m0_target,
                 domain: None,
+                bound_device_id: None,
                 points,
                 read_enabled: true,
                 write_mode: AutomationWriteMode::Off,

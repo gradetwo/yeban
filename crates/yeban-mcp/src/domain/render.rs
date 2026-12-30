@@ -21,6 +21,7 @@ use yeban_render::automation::{
     APPLIED_DEVICE_PARAM_NAMES, LaneResidual, TrackGainAutomation, TrackPanAutomation,
     centered_pan_gains, compressing_nodes_with_lanes, device_param_automations,
     forced_insert_instances, lane_key_layouts, macro_cascade_reaches, send_gain_automations,
+    track_volume_automation_overrides_static,
 };
 use yeban_render::dither::{BitDepth, DitherRng, quantize};
 use yeban_render::engine_source::{
@@ -5792,6 +5793,14 @@ fn build_pre_lossy_master_render(
             track.volume_db = 0.0;
         }
     }
+    // TrackVolume 自动化读取启用且有非空点时静态推子被完全遮蔽：让离线快照/源
+    // 以 0 dB 为基座，自动化比率直接等于曲线绝对值，静态 volumeDb 改动不再改变
+    // 任何 PCM 位（ISS-MY9T7JG3-5092BA）。
+    for (node, track) in timbre_project.tracks.iter_mut() {
+        if track_volume_automation_overrides_static(project, *node) {
+            track.volume_db = 0.0;
+        }
+    }
     if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
         return Err(Fault::render_cancelled());
     }
@@ -5868,7 +5877,7 @@ fn build_pre_lossy_master_render(
             )
         })?;
         let (source, effects, report, lane_applied) = build_source(
-            project,
+            &timbre_project,
             &timbre,
             track,
             sample_rate,
@@ -6317,8 +6326,13 @@ fn build_pre_lossy_master_render(
                 .get(&track.id)
                 .copied()
                 .unwrap_or_else(|| project.track_is_audible(track.id));
+            let static_volume_db = if track_volume_automation_overrides_static(project, node) {
+                0.0
+            } else {
+                track.volume_db
+            };
             let bus_gain = if is_audible {
-                db_to_linear(track.volume_db)
+                db_to_linear(static_volume_db)
             } else {
                 0.0
             };
@@ -6330,7 +6344,7 @@ fn build_pre_lossy_master_render(
                 || macro_cascade_reaches(project, &AutomationTarget::TrackVolume { track_id: node })
             {
                 stage = stage.with_gain_automation(TrackGainAutomation::new(
-                    project,
+                    &timbre_project,
                     node,
                     sample_rate,
                 ));
@@ -6369,12 +6383,17 @@ fn build_pre_lossy_master_render(
         }
     }
     if let Some(master) = project.tracks.get(&project.master_bus_track_id) {
+        let master_static_db = if track_volume_automation_overrides_static(project, master.id) {
+            0.0
+        } else {
+            master.volume_db
+        };
         let master_gain = if master.mute {
             0.0
         } else {
-            db_to_linear(master.volume_db + extra_master_gain_db as f32)
+            db_to_linear(master_static_db + extra_master_gain_db as f32)
         };
-        let automation = TrackGainAutomation::new(project, master.id, sample_rate);
+        let automation = TrackGainAutomation::new(&timbre_project, master.id, sample_rate);
         plan.attach_input_stage(
             master.id,
             InputStage::new()
@@ -8857,7 +8876,13 @@ fn build_source(
                             .unwrap_or(i64::MAX)
                             .max(0);
                     let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
-                    let track_db = if bus_source { 0.0 } else { track.volume_db };
+                    let track_db = if bus_source
+                        || track_volume_automation_overrides_static(project, track.id)
+                    {
+                        0.0
+                    } else {
+                        track.volume_db
+                    };
                     let (left, right) = centered_pan_gains(source_pan, pan_gains);
                     for segment in project.rendered_placement_segments(placement) {
                         let Some(seg_clip) = project.clip_pool.get(&segment.clip_id) else {
@@ -8990,7 +9015,12 @@ fn build_source(
                         }),
                     ));
                 }
-                let track_db = if bus_source { 0.0 } else { track.volume_db };
+                let track_db =
+                    if bus_source || track_volume_automation_overrides_static(project, track.id) {
+                        0.0
+                    } else {
+                        track.volume_db
+                    };
                 let Some(combined_db) = clip_math::combined_gain_db(*gain_db, track_db, audible)
                 else {
                     clips_gated = clips_gated.saturating_add(1);

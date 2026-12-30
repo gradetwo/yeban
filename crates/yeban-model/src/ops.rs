@@ -2199,6 +2199,72 @@ pub fn ops_are_structural_safe(ops: &[Op]) -> bool {
     })
 }
 
+/// DeviceParam 泳道绑定设备后，槽位设备被替换/删除时拒绝继续写入/删除旧泳道，
+/// 避免新设备静默接管旧自动化数据。
+/// 设备链插入/移除/移动后，让已绑定设备身份的 `DeviceParam` 泳道跟随设备到新槽位
+/// （ISS-MY9U1MSO-FC6EF3）：按 `bound_device_id` 找设备当前下标并同步 target/map key。
+fn rebind_device_param_lanes(track: &mut crate::project::TrackV3) {
+    let existing = std::mem::take(&mut track.automation_lanes);
+    for (target, mut lane) in existing {
+        let yeban_model_target = match target {
+            AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            } => Some((track_id, slot_index, param_index)),
+            _ => None,
+        };
+        if let Some((track_id, old_slot, param_index)) = yeban_model_target
+            && let Some(bound) = lane.bound_device_id
+            && let Some(new_slot) = track.devices.iter().position(|device| device.id == bound)
+        {
+            let new_target = AutomationTarget::DeviceParam {
+                track_id,
+                slot_index: new_slot,
+                param_index,
+            };
+            if new_target != target && !track.automation_lanes.contains_key(&new_target) {
+                lane.target = new_target;
+                track.automation_lanes.insert(new_target, lane);
+                continue;
+            }
+            let _ = old_slot;
+        }
+        track.automation_lanes.insert(target, lane);
+    }
+}
+
+fn reject_bound_device_drift(
+    doc: &YebanProjectV1,
+    target: &AutomationTarget,
+) -> Result<(), ModelError> {
+    let AutomationTarget::DeviceParam {
+        track_id,
+        slot_index,
+        ..
+    } = target
+    else {
+        return Ok(());
+    };
+    let Some(bound) = doc
+        .automation_lane(target)
+        .and_then(|lane| lane.bound_device_id)
+    else {
+        return Ok(());
+    };
+    let current = doc
+        .tracks
+        .get(track_id)
+        .and_then(|track| track.devices.get(*slot_index))
+        .map(|device| device.id);
+    if current != Some(bound) {
+        return Err(ModelError::AutomationTargetNotApplicable {
+            detail: "DeviceParam lane is bound to a device that no longer occupies its slot",
+        });
+    }
+    Ok(())
+}
+
 impl Op {
     /// 只读前置校验（含冻结守卫与 precondition）：不克隆也不改动工程。
     pub fn precheck(&self, doc: &YebanProjectV1) -> Result<(), ModelError> {
@@ -4048,6 +4114,7 @@ impl Op {
             } => {
                 self.reject_if(new_point.id != *point_id)?;
                 target.validate_against(doc)?;
+                reject_bound_device_drift(doc, target)?;
                 new_point.validate()?;
                 let current = read_automation_point(doc, target, point_id)?;
                 self.reject_if(current != old_point.as_ref())?;
@@ -4061,6 +4128,8 @@ impl Op {
                 point_id,
                 previous_point,
             } => {
+                target.validate_against(doc)?;
+                reject_bound_device_drift(doc, target)?;
                 let current = read_automation_point(doc, target, point_id)?
                     .ok_or(ModelError::AutomationPointNotFound { id: *point_id })?;
                 self.reject_if(current != previous_point)?;
@@ -6116,9 +6185,9 @@ impl Op {
                 slot_index,
                 device,
             } => {
-                doc.track_mut(track_id)?
-                    .devices
-                    .insert(*slot_index, device.clone());
+                let track = doc.track_mut(track_id)?;
+                track.devices.insert(*slot_index, device.clone());
+                rebind_device_param_lanes(track);
                 Ok(())
             }
             Self::RemoveDevice {
@@ -6126,7 +6195,9 @@ impl Op {
                 slot_index,
                 ..
             } => {
-                doc.track_mut(track_id)?.devices.remove(*slot_index);
+                let track = doc.track_mut(track_id)?;
+                track.devices.remove(*slot_index);
+                rebind_device_param_lanes(track);
                 Ok(())
             }
             Self::MoveDevice {
@@ -6134,9 +6205,11 @@ impl Op {
                 from_slot,
                 to_slot,
             } => {
-                let devices = &mut doc.track_mut(track_id)?.devices;
+                let track = doc.track_mut(track_id)?;
+                let devices = &mut track.devices;
                 let moved = devices.remove(*from_slot);
                 devices.insert(*to_slot, moved);
+                rebind_device_param_lanes(track);
                 Ok(())
             }
             Self::SetParam {
@@ -6419,11 +6492,26 @@ impl Op {
                 new_point,
                 ..
             } => {
+                let bound_device_id = match target {
+                    AutomationTarget::DeviceParam {
+                        track_id,
+                        slot_index,
+                        ..
+                    } => doc
+                        .tracks
+                        .get(track_id)
+                        .and_then(|track| track.devices.get(*slot_index))
+                        .map(|device| device.id),
+                    _ => None,
+                };
                 let track = doc.track_mut(&target.track_id())?;
                 let lane = track
                     .automation_lanes
                     .entry(*target)
                     .or_insert_with(|| AutomationLane::implicit(*target));
+                if lane.bound_device_id.is_none() {
+                    lane.bound_device_id = bound_device_id;
+                }
                 lane.points.insert(*point_id, *new_point);
                 Ok(())
             }

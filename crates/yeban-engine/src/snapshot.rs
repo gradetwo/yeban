@@ -3646,6 +3646,7 @@ mod sustain_pedal_tests {
             read_enabled: true,
             write_mode: AutomationWriteMode::Off,
             domain: None,
+            bound_device_id: None,
         }
     }
 

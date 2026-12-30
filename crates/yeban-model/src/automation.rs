@@ -77,12 +77,18 @@ impl AutomationTarget {
         match self {
             Self::TrackVolume { .. } | Self::TrackPan { .. } => Ok(()),
             Self::MidiCc { .. } => self.validate_intrinsic(),
-            Self::SendGain { edge_id, .. } => {
-                if doc.routing_graph.edges.contains_key(edge_id) {
-                    Ok(())
-                } else {
-                    Err(ModelError::RoutingEdgeNotFound { id: *edge_id })
+            Self::SendGain { edge_id, track_id } => {
+                let edge = doc
+                    .routing_graph
+                    .edges
+                    .get(edge_id)
+                    .ok_or(ModelError::RoutingEdgeNotFound { id: *edge_id })?;
+                if edge.source_node != *track_id {
+                    return Err(ModelError::AutomationTargetNotApplicable {
+                        detail: "SendGain lane trackId must equal the routing edge source_node",
+                    });
                 }
+                Ok(())
             }
             Self::DeviceParam {
                 slot_index,
@@ -515,6 +521,7 @@ mod midi_cc_channel_tests {
             read_enabled: true,
             write_mode: AutomationWriteMode::Off,
             domain: None,
+            bound_device_id: None,
         }
     }
 

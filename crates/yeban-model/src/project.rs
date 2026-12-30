@@ -907,6 +907,10 @@ pub struct AutomationLane {
     /// 该泳道的显式取值域覆盖；`None` 表示取目标的固有值域
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain: Option<AutomationValueDomain>,
+    /// `DeviceParam` 泳道创建时绑定的设备身份（`None` = 旧工程未绑定）。
+    /// 槽位设备被替换/删除后，读取侧据此响亮披露目标漂移，阻止新设备静默接管旧泳道。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound_device_id: Option<EntityId>,
 }
 
 impl AutomationLane {
@@ -919,6 +923,7 @@ impl AutomationLane {
             read_enabled: true,
             write_mode: AutomationWriteMode::Off,
             domain: None,
+            bound_device_id: None,
         }
     }
 

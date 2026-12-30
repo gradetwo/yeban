@@ -90,6 +90,7 @@ fn build_project(path: &PathBuf, track_count: usize, pan_lanes: usize, macro_lan
                 read_enabled: true,
                 write_mode: AutomationWriteMode::Off,
                 domain: None,
+                bound_device_id: None,
             },
         );
 
@@ -116,6 +117,7 @@ fn build_project(path: &PathBuf, track_count: usize, pan_lanes: usize, macro_lan
                     read_enabled: true,
                     write_mode: AutomationWriteMode::Off,
                     domain: None,
+                    bound_device_id: None,
                 },
             );
         }
@@ -146,6 +148,7 @@ fn build_project(path: &PathBuf, track_count: usize, pan_lanes: usize, macro_lan
                     read_enabled: true,
                     write_mode: AutomationWriteMode::Off,
                     domain: None,
+                    bound_device_id: None,
                 },
             );
         }

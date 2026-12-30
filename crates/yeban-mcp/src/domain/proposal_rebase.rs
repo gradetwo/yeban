@@ -545,6 +545,11 @@ fn rebase_op(
                                 &new_lane.write_mode,
                             )?,
                             domain: three_way(&current.domain, &old.domain, &new_lane.domain)?,
+                            bound_device_id: three_way(
+                                &current.bound_device_id,
+                                &old.bound_device_id,
+                                &new_lane.bound_device_id,
+                            )?,
                         })
                     })();
                     match merged {

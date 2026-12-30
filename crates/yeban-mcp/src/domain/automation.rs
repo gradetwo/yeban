@@ -305,7 +305,9 @@ impl AutomationEdit {
             "read": {
                 "ticks": self.read_ticks.clone(),
                 "values": self
-                    .values_before
+                    .values_after
+                    .as_ref()
+                    .unwrap_or(&self.values_before)
                     .iter()
                     .map(|reading| reading.to_value())
                     .collect::<Vec<_>>(),
@@ -474,6 +476,38 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
     })
 }
 
+/// 拒绝当前 `lane` 变体不适用的寻址字段（硬拒绝，不静默吞掉）。
+/// 各目标变体只消费自己的字段：给 `TrackVolume` 塞 `slotIndex`/`controller` 等
+/// 若被静默忽略，调用方会误以为这些维度生效，因此在解析目标前统一响亮拒绝。
+pub(crate) fn reject_inapplicable_lane_fields<'a>(
+    kind: LaneKind,
+    keys: impl Iterator<Item = &'a str>,
+) -> Result<(), Fault> {
+    let mut unsupported: Vec<&'a str> = keys
+        .filter(|key| match *key {
+            "edgeId" => !kind.needs_edge_id(),
+            "slotIndex" | "paramIndex" | PARAM_NAME_FIELD => !kind.needs_device_slot(),
+            "macroIndex" => !kind.needs_macro_index(),
+            "controller" | "channel" => !kind.needs_controller(),
+            _ => false,
+        })
+        .collect();
+    if unsupported.is_empty() {
+        return Ok(());
+    }
+    unsupported.sort_unstable();
+    unsupported.dedup();
+    let lane_name = kind.as_str();
+    Err(fault_json!(invalid_param, format!(
+            "`lane`=`{lane_name}` 不接受本目标不适用的字段: {}              （不会静默忽略；请删掉这些字段或改用对应 lane）",
+            unsupported.join(", ")
+        ), "reason": "laneFieldNotApplicable",
+            "lane": lane_name,
+            "field": unsupported[0],
+            "unsupportedFields": unsupported,
+            "hint": "每个自动化目标只接受自己的寻址键：SendGain→edgeId；DeviceParam→slotIndex/paramIndex/paramName；Macro→macroIndex；MidiCc→controller[可选 channel]；TrackVolume/TrackPan 无额外键"))
+}
+
 /// 由实参构造自动化目标（**唯一**的目标解析入口）。
 pub fn parse_target(
     call_track: EntityId,
@@ -488,6 +522,7 @@ pub fn parse_target(
                 "allowed": extension_pure::LANE_NAMES,
                 "note": "只接受 project.json 里的规范变体名 (不接受 trackVolume 这类别名)",)
     })?;
+    reject_inapplicable_lane_fields(kind, arguments.keys().map(String::as_str))?;
     let edge = if kind.needs_edge_id() {
         let text = arguments
             .get("edgeId")
@@ -849,6 +884,28 @@ pub(crate) fn plan_with_cached_digest(
     let (target, lane_kind, target_label) = parse_target(track_id, arguments)?;
     let (target, target_label) =
         apply_param_name(project, target, lane_kind, target_label, arguments)?;
+    if let AutomationTarget::SendGain { track_id, edge_id } = target
+        && let Some(edge) = project.routing_graph.edges.get(&edge_id)
+        && edge.source_node != track_id
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "`SendGain` 目标的 `trackId` ({}) 与路由边 {} 的源节点 ({}) 不一致；                 把别的轨的 trackId 和该 edgeId 同给会写到错轨泳道并吞掉正确轨的自动化",
+                track_id.to_canonical_string(),
+                edge_id.to_canonical_string(),
+                edge.source_node.to_canonical_string()
+            ),
+            "reason": "sendGainTrackMismatch",
+            "field": "trackId",
+            "lane": "SendGain",
+            "trackId": track_id.to_canonical_string(),
+            "edgeId": edge_id.to_canonical_string(),
+            "edgeSourceNode": edge.source_node.to_canonical_string(),
+            "expectedTrackId": edge.source_node.to_canonical_string(),
+            "hint": "SendGain 泳道必须落在这条路由边的源轨上：把 trackId 改成 edgeSourceNode（或用 yeban_query_project 查看 routing_graph.edges[].sourceNode）",
+        ));
+    }
     target
         .validate_against(project)
         .map_err(|error| error::from_model("自动化目标对账", &error))?;
@@ -862,8 +919,25 @@ pub(crate) fn plan_with_cached_digest(
             .map(|resolved| resolved.param_name),
         _ => None,
     };
+    let current_device_id = match target {
+        AutomationTarget::DeviceParam {
+            track_id: target_track,
+            slot_index,
+            ..
+        } => project
+            .tracks
+            .get(&target_track)
+            .and_then(|track| track.devices.get(slot_index))
+            .map(|device| device.id),
+        _ => None,
+    };
 
     let lane: Option<&AutomationLane> = project.automation_lane(&target);
+    let bound_device_id = lane.and_then(|lane| lane.bound_device_id);
+    let device_drift = match (bound_device_id, current_device_id) {
+        (Some(bound), Some(current)) if bound != current => Some((bound, current)),
+        _ => None,
+    };
     let unit = serde_name(&target.nominal_unit());
     let param_domain = resolved_param_name
         .as_deref()
@@ -897,6 +971,53 @@ pub(crate) fn plan_with_cached_digest(
     let mut plan_warnings: Vec<Value> = Vec::new();
     let has_point = arguments.get("point").is_some();
     let has_points = arguments.get("points").is_some();
+    if let Some((bound, current)) = device_drift {
+        let (target_track, slot_index, param_index) = match target {
+            AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            } => (track_id, slot_index, param_index),
+            _ => (track_id, 0, 0),
+        };
+        plan_warnings.push(serde_json::json!({
+            "code": "deviceParamLaneBoundDeviceChanged",
+            "severity": "warning",
+            "blocking": false,
+            "lane": "DeviceParam",
+            "trackId": target_track.to_canonical_string(),
+            "slotIndex": slot_index,
+            "paramIndex": param_index,
+            "boundDeviceId": bound.to_canonical_string(),
+            "expectedDeviceId": bound.to_canonical_string(),
+            "currentDeviceId": current.to_canonical_string(),
+            "resolvedDeviceId": current.to_canonical_string(),
+            "message": format!(
+                "该 DeviceParam 泳道创建时绑定设备 {}，但当前槽位 {slot_index} 已是设备 {}；                 新设备不会静默接管旧泳道：只读仍可查看，写入/删除旧点会被拒绝，请显式清理或重建泳道",
+                bound.to_canonical_string(),
+                current.to_canonical_string()
+            ),
+            "hint": "用 yeban_edit_automation 对该 lane 写入会被拒绝；请用 setAutomationLane 删除旧泳道后对新设备重新建立泳道，或恢复原设备",
+        }));
+        if has_point || has_points {
+            return Err(fault_json!(
+                conflict,
+                format!(
+                    "DeviceParam 泳道绑定的设备 {} 已不在槽位 {slot_index}（当前设备 {}）；                     拒绝把旧泳道静默接管到新设备，未写入任何点",
+                    bound.to_canonical_string(),
+                    current.to_canonical_string()
+                ),
+                "reason": "deviceParamLaneBoundDeviceChanged",
+                "lane": "DeviceParam",
+                "trackId": target_track.to_canonical_string(),
+                "slotIndex": slot_index,
+                "paramIndex": param_index,
+                "boundDeviceId": bound.to_canonical_string(),
+                "currentDeviceId": current.to_canonical_string(),
+                "hint": "显式清理旧泳道（setAutomationLane remove）后对新设备重建；或恢复原设备再编辑",
+            ));
+        }
+    }
     if has_point && has_points {
         return Err(fault_json!(
             invalid_param,
@@ -984,6 +1105,9 @@ pub(crate) fn plan_with_cached_digest(
         let mut sim_lane = lane
             .cloned()
             .unwrap_or_else(|| AutomationLane::implicit(target));
+        if sim_lane.bound_device_id.is_none() {
+            sim_lane.bound_device_id = current_device_id;
+        }
         let mut lane_exists_in_sim = lane.is_some();
         let mut input_ticks: Vec<u64> = Vec::with_capacity(items.len());
         let mut first_out_of_order: Option<(usize, u64, u64)> = None;
@@ -1014,6 +1138,7 @@ pub(crate) fn plan_with_cached_digest(
                 &unit,
                 lane_kind,
                 current_lane,
+                resolved_param_name.as_deref(),
             )
             .map_err(|err| match err {
                 Fault::Domain {
@@ -1163,17 +1288,6 @@ pub(crate) fn plan_with_cached_digest(
                 op,
             });
         }
-        if let Some((index, previous_tick, tick)) = first_out_of_order {
-            plan_warnings.push(serde_json::json!({
-                "code": "pointsReordered",
-                "severity": "warning",
-                "blocking": false,
-                "firstOutOfOrderIndex": index,
-                "previousTick": previous_tick,
-                "tick": tick,
-                "message": "输入 points 非 tick 升序；writtenPoints 保持输入顺序，lane.points 按 tick 排序",
-            }));
-        }
         let duplicated_ticks: Vec<Value> = tick_occurrences
             .iter()
             .filter(|(_, (_, count))| *count > 1)
@@ -1186,12 +1300,31 @@ pub(crate) fn plan_with_cached_digest(
             })
             .collect();
         if !duplicated_ticks.is_empty() {
+            let first = tick_occurrences.iter().find(|(_, (_, count))| *count > 1);
+            let (first_tick, first_index, first_occurrences) =
+                first.map_or((0, 0, 0), |(tick, (idx, count))| (*tick, *idx, *count));
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "同批 `points` 含重复 tick {first_tick}（共 {first_occurrences} 项，首次出现在 points[{first_index}]）；                     同批重复 tick 会按 last-wins 静默覆盖，整批已拒绝，未写入任何点"
+                ),
+                "reason": "duplicatePointTicksInBatch",
+                "field": format!("points[{first_index}].tick"),
+                "duplicatedTicks": duplicated_ticks,
+                "firstPointIndex": first_index,
+                "occurrences": first_occurrences,
+                "hint": "同一 tick 只能出现一次；若意在覆盖已有稳定点，请先删除/改写该点，或把不同 tick 分开提交",
+            ));
+        }
+        if let Some((index, previous_tick, tick)) = first_out_of_order {
             plan_warnings.push(serde_json::json!({
-                "code": "duplicatePointTicks",
+                "code": "pointsReordered",
                 "severity": "warning",
                 "blocking": false,
-                "duplicatedTicks": duplicated_ticks,
-                "message": "同批含重复 tick，服务端按 last-wins 覆盖前一项（writtenPoints 保留每项 oldValue 链）",
+                "firstOutOfOrderIndex": index,
+                "previousTick": previous_tick,
+                "tick": tick,
+                "message": "输入 points 非 tick 升序；writtenPoints 保持输入顺序，lane.points 按 tick 排序",
             }));
         }
         if !tick_collisions.is_empty() {
@@ -1276,6 +1409,7 @@ pub(crate) fn plan_with_cached_digest(
             &unit,
             lane_kind,
             lane,
+            resolved_param_name.as_deref(),
         )?;
         if let Some(raw_value) = raw_point.get("value").and_then(Value::as_f64) {
             let stored = f64::from(point.value);
@@ -1349,6 +1483,9 @@ pub(crate) fn plan_with_cached_digest(
             let mut sim_lane = lane
                 .cloned()
                 .unwrap_or_else(|| AutomationLane::implicit(target));
+            if sim_lane.bound_device_id.is_none() {
+                sim_lane.bound_device_id = current_device_id;
+            }
             sim_lane.points.insert(point_id, point);
             sim_lane
                 .validate()
@@ -1662,6 +1799,7 @@ fn device_param_value_domain(name: &str) -> Option<(f32, f32)> {
 ///
 /// `existing_lane` 用于 ISS-MXW38XIT-01B623：省略 `curve` 时沿用该点原有曲线，
 /// 不再静默重置成 `Linear`。
+#[allow(clippy::too_many_arguments)]
 fn parse_point(
     arguments: &Map<String, Value>,
     raw: &Value,
@@ -1670,6 +1808,7 @@ fn parse_point(
     unit: &str,
     lane_kind: LaneKind,
     existing_lane: Option<&AutomationLane>,
+    resolved_param_name: Option<&str>,
 ) -> Result<(EntityId, AutomationPoint), Fault> {
     let lane_name = format!("{lane_kind:?}");
     let object = raw.as_object().ok_or_else(|| {
@@ -1723,6 +1862,11 @@ fn parse_point(
             format!("`point.value` must be finite (lane={lane_name}, unit={unit}), got {value}"),
             data,
         ));
+    }
+    if lane_kind == LaneKind::DeviceParam
+        && let Some(param_name) = resolved_param_name
+    {
+        super::notes::validate_device_param_value(param_name, value)?;
     }
     if let Some((min, max)) = domain
         && (value < min || value > max)

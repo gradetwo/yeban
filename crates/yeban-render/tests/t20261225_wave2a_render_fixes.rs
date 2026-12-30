@@ -185,6 +185,7 @@ fn forced_modulation_with_zero_static_mix_activates_under_automation() {
             read_enabled: true,
             write_mode: AutomationWriteMode::Off,
             domain: None,
+            bound_device_id: None,
         },
     );
 

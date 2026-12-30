@@ -558,7 +558,29 @@ fn automation_point_id_warnings_pagination_and_schema() {
         "duplicate explicit pointId must be rejected: {dup_pid}"
     );
 
-    // Reorder + duplicate tick + f32 rounding warnings (always-present warnings array).
+    // Same-batch duplicate tick must be rejected loudly (no last-wins overwrite).
+    let dup_tick = call_tool(
+        &mut d,
+        "yeban_edit_automation",
+        json!({
+            "trackId": track_id,
+            "lane": "TrackVolume",
+            "points": [
+                { "tick": 89500, "value": -6.123456789 },
+                { "tick": 89500, "value": -9.0 }
+            ]
+        }),
+    );
+    let text = error_text(&dup_tick);
+    assert!(
+        text.contains("duplicatePointTicksInBatch")
+            && text.contains("duplicatedTicks")
+            && text.contains("firstPointIndex")
+            && text.contains("occurrences"),
+        "duplicate tick batch must be rejected: {dup_tick}"
+    );
+
+    // Reorder + f32 rounding warnings (always-present warnings array).
     let warn = call_tool(
         &mut d,
         "yeban_edit_automation",
@@ -568,8 +590,7 @@ fn automation_point_id_warnings_pagination_and_schema() {
             "points": [
                 { "tick": 90000, "value": -3.0 },
                 { "tick": 89000, "value": -6.0 },
-                { "tick": 89500, "value": -6.123456789 },
-                { "tick": 89500, "value": -9.0 }
+                { "tick": 89500, "value": -6.123456789 }
             ]
         }),
     );
@@ -580,11 +601,7 @@ fn automation_point_id_warnings_pagination_and_schema() {
         .iter()
         .filter_map(|w| w["code"].as_str().map(str::to_owned))
         .collect();
-    for expected in [
-        "pointsReordered",
-        "duplicatePointTicks",
-        "pointValueRoundedToF32",
-    ] {
+    for expected in ["pointsReordered", "pointValueRoundedToF32"] {
         assert!(
             codes.iter().any(|c| c == expected),
             "missing warning {expected}, got {codes:?} in {warn}"

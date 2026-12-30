@@ -1974,7 +1974,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "points",
                 "array",
                 false,
-                "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit.",
+                "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit. `curve` 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step（Hold 保持起点值到下一节点、Step 在起点立即跳到终点值；省略沿用已有点曲线或按 Linear）。同批重复 tick 会整批拒绝（不做 last-wins 覆盖）。",
                 || {
                     serde_json::json!({
                             "type": "array",
@@ -1989,7 +1989,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                         "type": "number",
                         "description": "dB[-60,24]|Pan[-1,1]|Macro[0,1]|CC[0,127]"
                     },
-                                    "curve": { "type": "string", "enum": ["Linear", "Exponential", "Logarithmic", "SCurve", "Hold", "Step"] },
+                                    "curve": { "type": "string", "description": "曲线语义: Hold 保持起点值到下一节点（零阶保持）；Step 在起点立即跳到终点值；仅接受上述规范名。", "enum": ["Linear", "Exponential", "Logarithmic", "SCurve", "Hold", "Step"] },
                                     "pointId": { "type": "string" }
                                 }
                             }
@@ -4548,7 +4548,7 @@ fn compact_tool_description(text: &str, budget: usize) -> String {
 
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
 fn compact_input_schema(value: &mut Value, depth: usize) {
-    const KEEP: [&str; 7] = [
+    const KEEP: [&str; 9] = [
         "顶层 `clipId`",
         "整片段",
         "每个",
@@ -4556,6 +4556,8 @@ fn compact_input_schema(value: &mut Value, depth: usize) {
         "半音",
         "未合并提案随工程容器落盘",
         "dB[-60,24]",
+        "Hold 保持起点值",
+        "曲线语义",
     ];
     match value {
         Value::Object(map) => {
@@ -4569,7 +4571,10 @@ fn compact_input_schema(value: &mut Value, depth: usize) {
                     map.get("description")
                         .and_then(Value::as_str)
                         .is_some_and(|text| {
-                            text.contains("未合并提案随工程") || text.contains("dB[-60,24]")
+                            text.contains("未合并提案随工程")
+                                || text.contains("dB[-60,24]")
+                                || text.contains("Hold 保持起点值")
+                                || text.contains("曲线语义")
                         });
                 if !keep_desc {
                     map.remove("description");
@@ -4972,6 +4977,7 @@ impl ToolSpec {
                 },
                 "curve": {
                     "type": "string",
+                    "description": "曲线语义: Hold 保持起点值到下一节点（零阶保持）；Step 在起点立即跳到终点值；仅接受上述规范名。",
                     "enum": crate::domain::extension_pure::CURVE_NAMES,
                 },
                 "pointId": {

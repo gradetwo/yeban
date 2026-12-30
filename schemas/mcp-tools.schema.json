@@ -1978,7 +1978,7 @@
             },
             "point": {
               "type": "object",
-              "description": "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step (与模型 CurveType 同一份词汇表, 不接受别名), 省略时按 Linear; 不给 point / points = 只读调用 (一位都不改)",
+              "description": "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step (与模型 CurveType 同一份词汇表, 不接受别名；Hold 保持起点值到下一节点、Step 在起点立即跳到终点值), 省略时按 Linear（已有显式 pointId 时沿用该点原曲线）; 不给 point / points = 只读调用 (一位都不改)",
               "properties": {
                 "tick": {
                   "type": "integer",
@@ -1990,6 +1990,7 @@
                 },
                 "curve": {
                   "type": "string",
+                  "description": "曲线语义: Hold 保持起点值到下一节点（零阶保持）；Step 在起点立即跳到终点值；仅接受上述规范名。",
                   "enum": [
                     "Linear",
                     "Exponential",
@@ -2007,7 +2008,7 @@
             },
             "points": {
               "type": "array",
-              "description": "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit.",
+              "description": "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit. `curve` 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step（Hold 保持起点值到下一节点、Step 在起点立即跳到终点值；省略沿用已有点曲线或按 Linear）。同批重复 tick 会整批拒绝（不做 last-wins 覆盖）。",
               "minItems": 1,
               "maxItems": 10000,
               "items": {
@@ -2026,6 +2027,7 @@
                   },
                   "curve": {
                     "type": "string",
+                    "description": "曲线语义: Hold 保持起点值到下一节点（零阶保持）；Step 在起点立即跳到终点值；仅接受上述规范名。",
                     "enum": [
                       "Linear",
                       "Exponential",

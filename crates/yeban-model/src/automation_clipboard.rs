@@ -593,6 +593,7 @@ mod tests {
             read_enabled: true,
             write_mode: AutomationWriteMode::Touch,
             domain: None,
+            bound_device_id: None,
         };
         lane.points.insert(
             demo_id("S2"),
@@ -678,6 +679,7 @@ mod tests {
                     read_enabled: true,
                     write_mode: AutomationWriteMode::Touch,
                     domain: None,
+                    bound_device_id: None,
                 },
             );
 
