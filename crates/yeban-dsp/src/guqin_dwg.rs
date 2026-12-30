@@ -238,22 +238,23 @@ impl GuqinDwgVoice {
     }
 
     fn configure_body(&mut self, sr: f32) {
-        // 68 Hz 高通去直流并收紧多余次低频，保留古琴 D2 松沉底色而不发闷
-        self.dc_hp.set_highpass(sr, 68.0, 0.65);
-        self.slide_bp.set_bandpass(sr, 2600.0, 0.90);
-        // 对齐实测古琴频谱的槽腹共振峰：保留松沉基频，托起 420-680 Hz 通透歌唱核心与空灵高次泛音
+        // 48 Hz 超轻柔高通仅去直流与超低隆隆，完整保留古琴 C2/D2 松沉基频
+        self.dc_hp.set_highpass(sr, 60.0, 0.60);
+        self.slide_bp.set_bandpass(sr, 2600.0, 0.85);
+        // 宽频低 Q 桐木槽腹染色：避开 180-250 Hz 闷浊区，轻柔托起 380-620 Hz 通透歌唱核心
         let specs: [(f32, f32, f32); BODY_MODES] = [
-            (78.0, 3.4, 0.68),
-            (185.0, 4.2, 0.16),
-            (370.0, 3.3, 1.12),
-            (525.0, 3.0, 2.25),
-            (920.0, 2.6, 1.38),
+            (78.0, 1.6, 0.38),
+            (205.0, 1.9, 0.06),
+            (360.0, 1.7, 0.85),
+            (520.0, 1.6, 1.45),
+            (980.0, 1.4, 0.72),
         ];
         for (i, &(hz, q, g)) in specs.iter().enumerate() {
             self.body_bp[i].set_bandpass(sr, hz, q);
             self.body_gain[i] = g;
         }
-        self.body_mix = 0.82;
+        // 60% 真实波导弦 + 40% 宽频木腔染色，兼顾真实弦感与桐木共鸣而不像皮鼓
+        self.body_mix = 0.40;
     }
 
     fn build_excitation(&mut self, f0: f32, vel: f32, pos: f32, bright: f32) {
@@ -275,34 +276,41 @@ impl GuqinDwgVoice {
         }
         mean /= n as f32;
 
-        // 三角初始位移 + 轻柔丝弦触感噪声（决定起音软硬，无皮鼓低频锤击）
-        let noise_amt = 0.022 * (0.8 + 0.7 * vel);
+        // 三角初始位移 + 丝弦微噪（110 Hz 轻柔高通收束超低隆隆，保留松沉 D2 基频）
+        let noise_amt = 0.022 * (0.7 + 0.6 * vel);
+        let mut exc_hp = DwgBiquad::identity();
+        exc_hp.set_highpass(self.sr, 110.0, 0.60);
         for i in 0..n {
             let nz = self.next_noise() * noise_amt;
-            self.exc_buf[i] = (self.exc_buf[i] - mean) + nz;
+            self.exc_buf[i] = exc_hp.process((self.exc_buf[i] - mean) + nz);
         }
 
-        // 力度/亮度驱动的二阶低通频谱整形
-        let fc = (950.0 + 13_500.0 * bright * libm::powf(vel, 1.15)).clamp(650.0, self.sr * 0.42);
+        // 丝弦温润二阶低通频谱整形（通透歌唱且不刺耳）
+        let fc = (1200.0 + 7_800.0 * bright * libm::powf(vel, 1.08)).clamp(900.0, self.sr * 0.38);
         let mut lp = DwgBiquad::identity();
-        lp.set_lowpass(self.sr, fc, 0.72);
+        lp.set_lowpass(self.sr, fc, 0.70);
         for slot in self.exc_buf.iter_mut().take(n) {
             *slot = lp.process(*slot);
         }
 
-        // 拨弦位置梳状滤波（模拟靠岳山/远岳山的自然谐波凹陷）
+        // 拨弦位置梳状滤波 + 柔和半正弦起音淡入（丝弦渐绽，无锤击爆冲）
         let d = k;
         let mut max_abs = 1e-6_f32;
         let mut temp = [0.0_f32; EXC_MAX_LEN];
+        let fade_in = (n / 3).clamp(16, 120);
         for i in 0..n {
             let mut v = self.exc_buf[i];
             if i >= d {
-                v -= self.exc_buf[i - d] * 0.52;
+                v -= self.exc_buf[i - d] * 0.42;
+            }
+            if i < fade_in {
+                let t = i as f32 / fade_in as f32;
+                v *= 0.5 - 0.5 * libm::cosf(core::f32::consts::PI * t);
             }
             temp[i] = v;
             max_abs = max_abs.max(v.abs());
         }
-        let inv = 0.58 * vel / max_abs;
+        let inv = 0.60 * vel / max_abs;
         for i in 0..n {
             self.exc_buf[i] = temp[i] * inv;
         }
@@ -343,8 +351,8 @@ impl GuqinDwgVoice {
         // 参考 pluck.py 古琴参数：t60=7.0s 随音高自然缩短，阻尼 p=0.28（更通透不发闷）
         let t60 = 6.8 * libm::powf(220.0 / f0.max(48.0), 0.34);
         self.t60_sec = t60.clamp(1.6, 8.5);
-        self.damp_p = (0.18 + 0.06 * (1.0 - vel)).clamp(0.12, 0.30);
-        self.ap_coeff = -0.055;
+        self.damp_p = (0.14 + 0.06 * (1.0 - vel)).clamp(0.10, 0.25);
+        self.ap_coeff = -0.045;
         self.loop_gain = libm::powf(10.0, -3.0 / (self.t60_sec * f0)).clamp(0.95, 0.9997);
         self.rel_coeff = libm::expf(-6.9 / (0.34 * sr));
 
@@ -370,7 +378,7 @@ impl GuqinDwgVoice {
             self.out_rms_lp = 0.1;
             self.rng = (f0.to_bits() ^ ((vel * 1000.0) as u32) | 1).wrapping_mul(0x9E37_79B9) | 1;
             // 拨弦位置约 0.13，亮度 0.48（通透明亮而保留丝弦温润）
-            self.build_excitation(f0, vel, 0.095, 0.66);
+            self.build_excitation(f0, vel, 0.15, 0.62);
         } else {
             // 连奏滑音：保持波导延迟环能量，只更新目标音高与轻量拨动补偿
             self.scoop_env = 0.0;
@@ -486,8 +494,8 @@ impl GuqinDwgVoice {
         for i in 0..BODY_MODES {
             body += self.body_bp[i].process(dry) * self.body_gain[i];
         }
-        let mixed = dry * (1.0 - self.body_mix) + body * self.body_mix * 1.85;
-        let mut out = self.dc_hp.process(mixed) * 0.48;
+        let mixed = dry * (1.0 - self.body_mix) + body * self.body_mix * 1.15;
+        let mut out = self.dc_hp.process(mixed) * 0.68;
 
         if !self.gate {
             self.rel_env *= self.rel_coeff;
