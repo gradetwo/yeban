@@ -3170,6 +3170,64 @@ fn proposal_base_moved(domain: &Domain, record: &Proposal) -> bool {
         || domain.undo_display().undone != record.base_undone
 }
 
+/// 合并冲突点名上限（整批 64 条时只列前几条 + 总数，不膨胀错误回执）。
+const MAX_CONFLICTING_OPS_DETAIL: usize = 8;
+
+/// 逐条重放提案 op 找出真冲突条目（ISS-MY7TXBMP-4D376C）：整批原子冲突
+/// 只报 op 名时调用方要逐轨 diff 才能定位。冲突 op 跳过不施加、继续查
+/// 其余独立 op；`SetParam` 点名 track/lane/提案值/当前值，其余 op 至少
+/// 给 opIndex + op 名 + 模型错误。返回（前 [`MAX_CONFLICTING_OPS_DETAIL`]
+/// 条详情， 冲突总数）。
+fn conflicting_ops_detail(current: &YebanProjectV1, ops: &[Op]) -> (Vec<Value>, usize) {
+    fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => flatten(ops, out),
+                other => out.push(other),
+            }
+        }
+    }
+    let mut flat = Vec::new();
+    flatten(ops, &mut flat);
+    let mut sim = current.clone();
+    let mut detail = Vec::new();
+    let mut count = 0usize;
+    for (index, op) in flat.iter().enumerate() {
+        if let Err(failure) = op.apply(&mut sim) {
+            count += 1;
+            if detail.len() >= MAX_CONFLICTING_OPS_DETAIL {
+                continue;
+            }
+            let mut entry = serde_json::json!({
+                "opIndex": index,
+                "op": op.name(),
+                "error": failure.to_string(),
+            });
+            if let Op::SetParam {
+                target,
+                old_val,
+                new_val,
+            } = op
+            {
+                let track_id = target.track_id();
+                entry["trackId"] = Value::from(track_id.to_canonical_string());
+                entry["trackName"] = current
+                    .tracks
+                    .get(&track_id)
+                    .map_or(Value::Null, |track| Value::from(track.name.clone()));
+                entry["lane"] = Value::from(proposal::automation_target_lane_name(*target));
+                entry["proposalOldValue"] = Value::from(*old_val);
+                entry["proposalNewValue"] = Value::from(*new_val);
+                entry["currentValue"] = target
+                    .static_value(current)
+                    .map_or(Value::Null, Value::from);
+            }
+            detail.push(entry);
+        }
+    }
+    (detail, count)
+}
+
 /// 提案真冲突的故障：自带终态引导。原样重放 merge/audition 只会再次
 /// 冲突，nextStep 必须指向查状态 + 拒绝重提，绝不回指同一提案重试
 /// （T-FIX-2020273 的 nextStep 重放成环）。
@@ -3177,7 +3235,10 @@ fn proposal_conflict_fault(
     proposal_id: EntityId,
     base_moved: bool,
     failure: &yeban_model::ModelError,
+    current: &YebanProjectV1,
+    ops: &[Op],
 ) -> Fault {
+    let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops);
     fault_json!(
         conflict,
         format!("提案无法合并到当前工程: {failure}"),
@@ -3185,6 +3246,9 @@ fn proposal_conflict_fault(
         "baseCommitMoved": base_moved,
         "model": format!("{failure:?}"),
         "reason": "proposalConflict",
+        "conflictingOps": conflicting_ops,
+        "conflictingOpCount": conflicting_op_count,
+        "conflictingOpsTruncated": conflicting_op_count > MAX_CONFLICTING_OPS_DETAIL,
         "hint": "主线已把提案目标改到与提案不同的值（真冲突）：原样重放 merge/audition 只会再次冲突。先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案并按当前工程状态重新提案；或先撤销造成冲突的主线编辑后重试合并",
         "nextStep": {
             "tool": "yeban_list_proposals",
@@ -3201,11 +3265,11 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     let (ops, _) = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
     let mut simulated = current.clone();
     Op::Batch {
-        ops,
+        ops: ops.clone(),
         description: "dryRun".to_owned(),
     }
     .apply(&mut simulated)
-    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure))?;
+    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure, current, &ops))?;
     Ok(Some(simulated))
 }
 
@@ -15146,7 +15210,13 @@ fn apply_merge(
         if structural_fast {
             for op in &ops {
                 op.precheck(current_project).map_err(|failure| {
-                    proposal_conflict_fault(proposal_id, base_moved, &failure)
+                    proposal_conflict_fault(
+                        proposal_id,
+                        base_moved,
+                        &failure,
+                        current_project,
+                        &ops,
+                    )
                 })?;
             }
             merge_warnings.extend(proposal_warnings(
@@ -15163,7 +15233,9 @@ fn apply_merge(
                 description: commit_message.to_owned(),
             }
             .apply(&mut probe)
-            .map_err(|failure| proposal_conflict_fault(proposal_id, base_moved, &failure))?;
+            .map_err(|failure| {
+                proposal_conflict_fault(proposal_id, base_moved, &failure, current_project, &ops)
+            })?;
             probe
                 .validate_for_ops(&ops)
                 .map_err(|failure| error::from_model("merged result validation", &failure))?;
