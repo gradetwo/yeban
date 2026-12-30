@@ -612,6 +612,9 @@ pub struct FolkVoice {
     metal_ratio: [f32; FOLK_METAL_MODES],
     // 自由簧协鸣附加相位（芦笙五度/八度和声簧管）
     symp_phase: f32,
+    // 实测模态 + 音高对齐残差混合声部（琵琶/古琴 YMR1）
+    mr_voice: crate::modal_residual::ModalResidualVoice,
+    mr_active: bool,
 }
 
 impl FolkVoice {
@@ -682,6 +685,8 @@ impl FolkVoice {
             metal_decay: [0.999; FOLK_METAL_MODES],
             metal_ratio: [1.0; FOLK_METAL_MODES],
             symp_phase: 0.0,
+            mr_voice: crate::modal_residual::ModalResidualVoice::new(),
+            mr_active: false,
         }
     }
 
@@ -750,6 +755,48 @@ impl FolkVoice {
         self.configure(sample_rate, law);
         let f0 = f0_hz.clamp(45.0, self.sr * 0.22);
         self.vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.05, 1.0);
+        let is_guqin_ymr = law.kind == FolkKind::Plucked
+            && law.release_ms >= 350.0
+            && law.dimo_amount <= 0.16
+            && law.cavity_hp_hz <= 60.0;
+        let is_pipa_ymr = law.kind == FolkKind::Plucked
+            && law.release_ms >= 130.0
+            && law.release_ms <= 165.0
+            && law.cavity_hp_hz >= 140.0
+            && law.body_f2_hz >= 1150.0
+            && law.body_f2_hz <= 1400.0;
+        if is_pipa_ymr {
+            self.mr_active = self.mr_voice.trigger(
+                crate::modal_residual::PIPA_YMR1,
+                self.sr,
+                f0,
+                self.vel_norm,
+                0.012,
+            );
+            if self.mr_active {
+                self.active = true;
+                self.gate = true;
+                self.env = self.vel_norm;
+                return;
+            }
+        } else if is_guqin_ymr {
+            self.mr_active = self.mr_voice.trigger(
+                crate::modal_residual::GUQIN_YMR1,
+                self.sr,
+                f0,
+                self.vel_norm,
+                0.22,
+            );
+            if self.mr_active {
+                self.active = true;
+                self.gate = true;
+                self.env = self.vel_norm;
+                return;
+            }
+        } else {
+            self.mr_active = false;
+            self.mr_voice.reset();
+        }
         self.target_f0 = f0;
         self.breath_low_bp
             .set_bandpass(self.sr, (f0 * 1.15).clamp(120.0, 2400.0), 1.4);
@@ -1078,6 +1125,9 @@ impl FolkVoice {
     #[inline]
     pub fn note_off(&mut self) {
         self.gate = false;
+        if self.mr_active {
+            self.mr_voice.note_off();
+        }
     }
 
     /// 当前声部是否仍在发声或余韵衰减中。
@@ -1102,6 +1152,34 @@ impl FolkVoice {
     pub fn process_stereo(&mut self) -> (f32, f32) {
         if !self.active {
             return (0.0, 0.0);
+        }
+        if self.mr_active {
+            let s = self.mr_voice.next_sample();
+            if !self.mr_voice.is_active() {
+                self.mr_active = false;
+                self.active = false;
+            }
+            // 轻柔木腔/厅堂早反射立体声展宽（保持 YMR1 起音颗粒与残差清晰度）
+            let p = self.room_pos;
+            let tap = |offset: usize, pos: usize| -> usize {
+                (pos + FOLK_ROOM_RING_LEN - offset) % FOLK_ROOM_RING_LEN
+            };
+            let t0 = self.room_ring[tap(self.room_taps[0], p)];
+            let t1 = self.room_ring[tap(self.room_taps[1], p)];
+            let t2 = self.room_ring[tap(self.room_taps[2], p)];
+            let t3 = self.room_ring[tap(self.room_taps[3], p)];
+            self.room_lp[0] = flush_denormal(self.room_lp[0] + (t0 - self.room_lp[0]) * 0.28);
+            self.room_lp[1] = flush_denormal(self.room_lp[1] + (t1 - self.room_lp[1]) * 0.24);
+            self.room_lp[2] = flush_denormal(self.room_lp[2] + (t2 - self.room_lp[2]) * 0.21);
+            self.room_lp[3] = flush_denormal(self.room_lp[3] + (t3 - self.room_lp[3]) * 0.19);
+            let fb = (self.room_lp[0] + self.room_lp[1] - self.room_lp[2] - self.room_lp[3]) * 0.14;
+            self.room_ring[p] = flush_denormal(s + fb);
+            self.room_pos = (p + 1) % FOLK_ROOM_RING_LEN;
+            let wet_l = (self.room_lp[0] + self.room_lp[2]) * 0.10;
+            let wet_r = (self.room_lp[1] + self.room_lp[3]) * 0.10;
+            let out_l = (s + wet_l).clamp(-0.98, 0.98);
+            let out_r = (s + wet_r).clamp(-0.98, 0.98);
+            return (out_l, out_r);
         }
 
         // 1. 弓压 / 气压平滑包络

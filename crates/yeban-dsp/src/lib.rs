@@ -37,6 +37,8 @@ pub mod math;
 pub mod meter;
 /// 原生模态共振器核心（T-FIX-317）：四模型 + 噪声/mallet 激励 + 单共振器声部。
 pub mod modal;
+/// 实测模态包络 + 音高对齐残差层合成器（YMR1，用于琵琶与古琴）。
+pub mod modal_residual;
 pub mod modulation;
 pub mod multiband_comp;
 pub mod noise;
