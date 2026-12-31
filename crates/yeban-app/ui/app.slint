@@ -467,6 +467,9 @@ export component MainWindow inherits Window {
     callback quit-save-and-exit();
     callback quit-discard-and-exit();
     callback quit-cancel();
+    callback close-busy-wait();
+    callback close-busy-cancel();
+    callback close-busy-abandon();
     callback new-project-save-and-continue();
     callback new-project-discard-and-continue();
     callback new-project-cancel();
@@ -1155,6 +1158,12 @@ export component MainWindow inherits Window {
     in-out property <bool> save-in-flight: false;
     in-out property <bool> save-cancelling: false;
     in-out property <bool> quit-confirm-open: false;
+    in-out property <bool> close-busy-open: false;
+    in-out property <string> close-busy-title: "";
+    in-out property <string> close-busy-detail: "";
+    in-out property <string> close-busy-wait-label: "";
+    in-out property <string> close-busy-cancel-label: "";
+    in-out property <string> close-busy-abandon-label: "";
     in-out property <bool> new-project-confirm-open: false;
     in-out property <bool> open-project-confirm-open: false;
     in-out property <string> open-project-confirm-detail: "";
@@ -4510,6 +4519,58 @@ export component MainWindow inherits Window {
             rename-preset(id, name) => { root.preset-rename(id, name); }
             bypass-toggle(bypassed) => { root.preset-bypass-toggle(bypassed); }
             close => { root.preset-library-open = false; }
+        }
+
+        if root.close-busy-open : Rectangle {
+            z: 9850; // 高于未保存确认（9800）：后台任务未结束时关闭必须先披露三选。
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            background: rgba(0, 0, 0, 78%);
+            Rectangle {
+                x: (parent.width - Math.min(760px, parent.width - 32px)) / 2;
+                y: (parent.height - 216px) / 2;
+                width: Math.min(760px, parent.width - 32px);
+                height: 216px;
+                background: Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                VerticalLayout {
+                    padding: Tokens.space-6;
+                    spacing: Tokens.space-4;
+                    Text {
+                        text: root.close-busy-title;
+                        color: Tokens.ink-0;
+                        font-size: Tokens.font-size-lg;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: root.close-busy-detail;
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-4;
+                        Rectangle { horizontal-stretch: 1; }
+                        ConfirmDialogButton {
+                            text: root.close-busy-wait-label;
+                            primary: true;
+                            activate => { root.close-busy-wait(); }
+                        }
+                        ConfirmDialogButton {
+                            text: root.close-busy-cancel-label;
+                            activate => { root.close-busy-cancel(); }
+                        }
+                        ConfirmDialogButton {
+                            text: root.close-busy-abandon-label;
+                            activate => { root.close-busy-abandon(); }
+                        }
+                    }
+                }
+            }
         }
 
         if root.quit-confirm-open : Rectangle {

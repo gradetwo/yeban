@@ -8304,3 +8304,39 @@ msgstr "`{}` no puede ir por run_batch: esa ruta es un comando de una sola vez (
 
 msgid "`{}` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造, 而 ui/* 的全部内容都长在那棵树上面 ⇒ 正确入口是 crate::ui_mcp_serve::run"
 msgstr "`{}` no puede ir por run_batch: esa ruta no tiene dependencia de Slint y no construye objetos del árbol de widgets, mientras que todo ui/* crece sobre ese árbol ⇒ la entrada correcta es crate::ui_mcp_serve::run"
+
+msgid "正在后台保存工程"
+msgstr "Guardando el proyecto en segundo plano"
+
+msgid "保存尚未完成。关闭窗口前请选择：等待保存完成并退出、取消保存并继续留在应用，或放弃改动并退出。"
+msgstr "El guardado aún no ha terminado. Antes de cerrar la ventana, elige: esperar a que termine el guardado y salir, cancelar el guardado y seguir en la aplicación, o descartar los cambios y salir."
+
+msgid "等待保存完成并退出"
+msgstr "Esperar a que termine el guardado y salir"
+
+msgid "取消保存，继续留在应用"
+msgstr "Cancelar el guardado y seguir en la aplicación"
+
+msgid "放弃改动并退出"
+msgstr "Descartar cambios y salir"
+
+msgid "导出/渲染仍在进行"
+msgstr "Exportación/renderización aún en curso"
+
+msgid "渲染尚未完成，当前输出不完整或尚未产出。关闭窗口前请选择：等待导出完成并退出、取消导出并继续留在应用，或放弃输出并退出。"
+msgstr "La renderización aún no ha terminado; la salida actual está incompleta o aún no se ha producido. Antes de cerrar la ventana, elige: esperar a que termine la exportación y salir, cancelar la exportación y seguir en la aplicación, o abandonar la salida y salir."
+
+msgid "等待导出完成并退出"
+msgstr "Esperar a que termine la exportación y salir"
+
+msgid "取消导出，继续留在应用"
+msgstr "Cancelar la exportación y seguir en la aplicación"
+
+msgid "放弃输出并退出"
+msgstr "Abandonar la salida y salir"
+
+msgid "正在等待当前任务完成，完成后将自动退出"
+msgstr "Esperando a que termine la tarea actual; la aplicación se cerrará automáticamente al completarse"
+
+msgid "已取消导出：输出不完整或不会产出（未写入目标文件或已清理半成品）。"
+msgstr "Exportación cancelada: la salida está incompleta o no se producirá (no se escribió el archivo de destino o se limpiaron los archivos parciales)."

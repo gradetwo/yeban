@@ -8305,3 +8305,39 @@ msgstr "`{}` cannot go through run_batch: that path is a one-shot command (exits
 
 msgid "`{}` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造, 而 ui/* 的全部内容都长在那棵树上面 ⇒ 正确入口是 crate::ui_mcp_serve::run"
 msgstr "`{}` cannot go through run_batch: that path has zero Slint dependency and constructs no widget-tree objects, while everything under ui/* grows on that tree ⇒ the correct entry is crate::ui_mcp_serve::run"
+
+msgid "正在后台保存工程"
+msgstr "Saving project in the background"
+
+msgid "保存尚未完成。关闭窗口前请选择：等待保存完成并退出、取消保存并继续留在应用，或放弃改动并退出。"
+msgstr "Saving is not finished yet. Before closing the window, choose: wait for saving to finish and exit, cancel saving and stay in the app, or discard changes and exit."
+
+msgid "等待保存完成并退出"
+msgstr "Wait for save to finish and exit"
+
+msgid "取消保存，继续留在应用"
+msgstr "Cancel save and stay in app"
+
+msgid "放弃改动并退出"
+msgstr "Discard changes and exit"
+
+msgid "导出/渲染仍在进行"
+msgstr "Export/render still in progress"
+
+msgid "渲染尚未完成，当前输出不完整或尚未产出。关闭窗口前请选择：等待导出完成并退出、取消导出并继续留在应用，或放弃输出并退出。"
+msgstr "Rendering is not finished yet; the current output is incomplete or not produced yet. Before closing the window, choose: wait for export to finish and exit, cancel export and stay in the app, or abandon output and exit."
+
+msgid "等待导出完成并退出"
+msgstr "Wait for export to finish and exit"
+
+msgid "取消导出，继续留在应用"
+msgstr "Cancel export and stay in app"
+
+msgid "放弃输出并退出"
+msgstr "Abandon output and exit"
+
+msgid "正在等待当前任务完成，完成后将自动退出"
+msgstr "Waiting for the current task to finish; the app will exit automatically when it completes"
+
+msgid "已取消导出：输出不完整或不会产出（未写入目标文件或已清理半成品）。"
+msgstr "Export cancelled: output is incomplete or will not be produced (target file was not written, or partial output was cleaned up)."

@@ -7887,6 +7887,8 @@ pub fn wire_module_actions_with_shared(
                         report_export_success(&ui, line);
                     }
                     module_trace("export-wav", started, &receipt);
+                    // T-FIX-2020617：WAV 导出终局后，若有等待中的关闭请求按最新状态续跑。
+                    super::aether_help::notify_close_busy_finished(&ui);
                 });
                 if scheduled.is_err() {
                     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);

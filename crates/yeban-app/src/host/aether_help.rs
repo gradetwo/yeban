@@ -4600,6 +4600,8 @@ pub fn wire_aether_actions(
                                 {
                                     *slot = None;
                                 }
+                                // T-FIX-2020617：分轨导出终局后，若有等待中的关闭请求按最新状态续跑。
+                                notify_close_busy_finished(&ui);
                             });
                             if upgrade.is_err() {
                                 STEMS_EXPORT_IN_FLIGHT
@@ -4646,6 +4648,10 @@ pub fn wire_aether_actions(
                     }
                     "app-quit" => {
                         if !finish_recording_before_exit(&ui) {
+                            return;
+                        }
+                        if let Some(kind) = close_busy_kind_for_ui(&ui) {
+                            show_close_busy_dialog(&ui, kind);
                             return;
                         }
                         let proposals_unsaved = arm_unsaved_guard(&ui, &port);
@@ -8609,18 +8615,151 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
 /// 进程便后台常驻。故 clean 必须先走 `quit_now` 真退出，再返回 `HideWindow`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CloseRequestAction {
-    /// 录音未完成或有未保存改动：保持窗口显示（脏时另开三选确认）。
+    /// 录音未完成：保持窗口显示。
     KeepShown,
+    /// 有未保存改动：保持窗口显示，另开「有未保存的改动」三选确认。
+    ShowUnsavedConfirm,
+    /// 后台保存/导出仍在进行：先响亮披露并给出等待/取消/放弃三选，绝不静默延迟或中止。
+    ShowBusyConfirm(CloseBusyKind),
     /// clean：`quit_now` 真退出后隐藏窗口。
     QuitAndHide,
 }
 
-/// 关闭处置纯判定：录音未收尾或有未保存改动一律保留窗口，clean 才退出。
-fn close_request_action(recording_finished: bool, dirty: bool) -> CloseRequestAction {
-    if recording_finished && !dirty {
-        CloseRequestAction::QuitAndHide
-    } else {
+/// 关闭窗口时仍在后台运行的任务种类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CloseBusyKind {
+    /// 后台保存工程（`save-in-flight`）。
+    Save,
+    /// 后台离线渲染/导出（WAV 或分轨）。
+    Render,
+}
+
+impl CloseBusyKind {
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Save => "正在后台保存工程",
+            Self::Render => "导出/渲染仍在进行",
+        }
+    }
+
+    const fn detail(self) -> &'static str {
+        match self {
+            Self::Save => {
+                "保存尚未完成。关闭窗口前请选择：等待保存完成并退出、取消保存并继续留在应用，或放弃改动并退出。"
+            }
+            Self::Render => {
+                "渲染尚未完成，当前输出不完整或尚未产出。关闭窗口前请选择：等待导出完成并退出、取消导出并继续留在应用，或放弃输出并退出。"
+            }
+        }
+    }
+
+    const fn wait_label(self) -> &'static str {
+        match self {
+            Self::Save => "等待保存完成并退出",
+            Self::Render => "等待导出完成并退出",
+        }
+    }
+
+    const fn cancel_label(self) -> &'static str {
+        match self {
+            Self::Save => "取消保存，继续留在应用",
+            Self::Render => "取消导出，继续留在应用",
+        }
+    }
+
+    const fn abandon_label(self) -> &'static str {
+        match self {
+            Self::Save => "放弃改动并退出",
+            Self::Render => "放弃输出并退出",
+        }
+    }
+}
+
+/// 关闭处置纯判定：录音未收尾保持窗口；后台保存/渲染优先响亮披露；
+/// 否则有未保存改动才弹未保存确认，clean 才退出。
+fn close_request_action(
+    recording_finished: bool,
+    dirty: bool,
+    busy: Option<CloseBusyKind>,
+) -> CloseRequestAction {
+    if !recording_finished {
         CloseRequestAction::KeepShown
+    } else if let Some(kind) = busy {
+        CloseRequestAction::ShowBusyConfirm(kind)
+    } else if dirty {
+        CloseRequestAction::ShowUnsavedConfirm
+    } else {
+        CloseRequestAction::QuitAndHide
+    }
+}
+
+/// 把三个后台在途标志归一为关闭披露种类（保存优先于渲染）。
+#[must_use]
+fn close_busy_kind_from_flags(
+    save_in_flight: bool,
+    wav_export_in_flight: bool,
+    stems_export_in_flight: bool,
+) -> Option<CloseBusyKind> {
+    if save_in_flight {
+        Some(CloseBusyKind::Save)
+    } else if wav_export_in_flight || stems_export_in_flight {
+        Some(CloseBusyKind::Render)
+    } else {
+        None
+    }
+}
+
+/// 当前窗口是否还有后台保存/渲染在途（与关闭判定共用同一口径）。
+#[must_use]
+pub(super) fn close_busy_kind_for_ui(ui: &MainWindow) -> Option<CloseBusyKind> {
+    close_busy_kind_from_flags(
+        ui.get_save_in_flight(),
+        wav_export_in_flight(),
+        stems_export_in_flight(),
+    )
+}
+
+type CloseResumeHook = Rc<dyn Fn(&MainWindow)>;
+
+thread_local! {
+    /// 窗口关闭请求正等待后台任务收尾：完成回调必须按**最新** dirty 重新判定，
+    /// 不得沿用点击关闭那一刻的旧状态弹假未保存警告。
+    static CLOSE_PENDING_BUSY: Cell<bool> = const { Cell::new(false) };
+    static CLOSE_BUSY_KIND_SLOT: Cell<Option<CloseBusyKind>> = const { Cell::new(None) };
+    /// `wire_quit_guard` 装配的收尾续跑钩子（保存/导出完成回调经
+    /// [`notify_close_busy_finished`] 触发）。
+    static CLOSE_RESUME_HOOK: RefCell<Option<CloseResumeHook>> =
+        const { RefCell::new(None) };
+}
+
+/// 弹出后台任务关闭披露三选（文案全部走 i18n 九语词表）。
+pub(super) fn show_close_busy_dialog(ui: &MainWindow, kind: CloseBusyKind) {
+    ui.set_close_busy_title(crate::i18n::tr(kind.title()).into());
+    ui.set_close_busy_detail(crate::i18n::tr(kind.detail()).into());
+    ui.set_close_busy_wait_label(crate::i18n::tr(kind.wait_label()).into());
+    ui.set_close_busy_cancel_label(crate::i18n::tr(kind.cancel_label()).into());
+    ui.set_close_busy_abandon_label(crate::i18n::tr(kind.abandon_label()).into());
+    CLOSE_PENDING_BUSY.with(|slot| slot.set(true));
+    CLOSE_BUSY_KIND_SLOT.with(|slot| slot.set(Some(kind)));
+    ui.set_close_busy_open(true);
+}
+
+/// 保存（`finish_save_entry`）或渲染导出（WAV/分轨完成回调）收尾时调用：
+/// 若窗口关闭正在等待后台任务，按**最新** dirty/占用状态继续关闭流程。
+pub(super) fn notify_close_busy_finished(ui: &MainWindow) {
+    if !CLOSE_PENDING_BUSY.with(Cell::get) {
+        return;
+    }
+    if let Some(kind) = close_busy_kind_for_ui(ui) {
+        // 仍另一个后台任务在跑：若当前模态还开着且任务种类变了，刷新披露文案。
+        if ui.get_close_busy_open() && CLOSE_BUSY_KIND_SLOT.with(Cell::get) != Some(kind) {
+            show_close_busy_dialog(ui, kind);
+        }
+        return;
+    }
+    let hook = CLOSE_RESUME_HOOK.with(|slot| slot.borrow().clone());
+    if let Some(hook) = hook {
+        hook(ui);
     }
 }
 
@@ -8634,7 +8773,7 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
 
     let weak = ui.as_weak();
 
-    let quit_now = move || {
+    let quit_now: Rc<dyn Fn()> = Rc::new(move || {
         wait_for_in_flight_save();
         cancel_and_wait_wav_export(); // ⭐ T-FIX-2003176：三选退出与窗口关闭也必须先取消并 join 分轨 worker；
         let _ = cancel_and_wait_stems_export();
@@ -8643,21 +8782,57 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
             // 同措辞改走日志响亮，绝不静默后台常驻。
             eprintln!("[yeban-app] [退出] 事件循环未退出：{err}");
         }
-    };
+    });
+
+    // 关闭等待后台任务收尾后的续跑：按最新 dirty / 未保存提案重新判定，
+    // 保存成功的 clean 状态直接退出（不弹旧「有未保存的改动」），
+    // 保存失败/取消确实仍脏时才弹真实未保存确认。
+    {
+        let p = Rc::clone(port);
+        let exit = Rc::clone(&quit_now);
+        CLOSE_PENDING_BUSY.with(|slot| slot.set(false));
+        CLOSE_BUSY_KIND_SLOT.with(|slot| slot.set(None));
+        CLOSE_RESUME_HOOK.with(|slot| {
+            *slot.borrow_mut() = Some(Rc::new(move |ui: &MainWindow| {
+                let _ = CLOSE_BUSY_KIND_SLOT.with(|kind| kind.replace(None));
+                if !CLOSE_PENDING_BUSY.with(|pending| pending.replace(false)) {
+                    return;
+                }
+                ui.set_close_busy_open(false);
+                let proposals_unsaved = arm_unsaved_guard(ui, &p);
+                let dirty =
+                    crate::dirty_guard::current_is_dirty(p.display().head) || proposals_unsaved;
+                match close_request_action(true, dirty, None) {
+                    CloseRequestAction::QuitAndHide => {
+                        let _ = ui.window().hide();
+                        exit();
+                    }
+                    CloseRequestAction::ShowUnsavedConfirm => {
+                        ui.set_quit_confirm_open(true);
+                    }
+                    CloseRequestAction::KeepShown => {}
+                    CloseRequestAction::ShowBusyConfirm(kind) => {
+                        show_close_busy_dialog(ui, kind);
+                    }
+                }
+            }));
+        });
+    }
 
     {
         let w = weak.clone();
-        let exit = quit_now;
+        let exit = Rc::clone(&quit_now);
         ui.on_quit_save_and_exit(move || {
             let Some(ui) = w.upgrade() else { return };
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
             reset_save_entry();
+            let exit_for_cb = Rc::clone(&exit);
             register_post_save(move |ui, signal| match signal {
                 SaveEntrySignal::Saved if ui.get_save_succeeded() => {
                     ui.set_quit_confirm_open(false);
                     let _ = ui.window().hide();
-                    exit();
+                    exit_for_cb();
                 }
                 SaveEntrySignal::Cancelled => {
                     ui.set_save_status(
@@ -8677,10 +8852,14 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
 
     {
         let w = weak.clone();
-        let exit = quit_now;
+        let exit = Rc::clone(&quit_now);
         ui.on_quit_discard_and_exit(move || {
             let Some(ui) = w.upgrade() else { return };
             ui.set_quit_confirm_open(false);
+            if let Some(kind) = close_busy_kind_for_ui(&ui) {
+                show_close_busy_dialog(&ui, kind);
+                return;
+            }
             let _ = ui.window().hide();
             exit();
         });
@@ -8695,10 +8874,94 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
         });
     }
 
+    // 后台保存/渲染关闭三选：等待完成自动退出 / 取消任务留在应用 / 放弃并退出。
+    {
+        let w = weak.clone();
+        ui.on_close_busy_wait(move || {
+            let Some(ui) = w.upgrade() else { return };
+            ui.set_close_busy_open(false);
+            crate::toast::notify(
+                &ui,
+                crate::i18n::tr("正在等待当前任务完成，完成后将自动退出"),
+                false,
+            );
+            ui.set_show_floating_toast(true);
+            // 任务若已收尾但收尾回调尚未跑，直接续跑；否则由收尾回调触发。
+            notify_close_busy_finished(&ui);
+        });
+    }
+
+    {
+        let w = weak.clone();
+        ui.on_close_busy_cancel(move || {
+            let Some(ui) = w.upgrade() else { return };
+            let kind = close_busy_kind_for_ui(&ui).or_else(|| CLOSE_BUSY_KIND_SLOT.with(Cell::get));
+            CLOSE_PENDING_BUSY.with(|slot| slot.set(false));
+            CLOSE_BUSY_KIND_SLOT.with(|slot| slot.set(None));
+            ui.set_close_busy_open(false);
+            match kind {
+                Some(CloseBusyKind::Save) => {
+                    ui.invoke_cancel_save_project();
+                    crate::toast::notify(
+                        &ui,
+                        crate::i18n::tr("保存已取消：没有写盘，工程改动仍未保存"),
+                        false,
+                    );
+                }
+                Some(CloseBusyKind::Render) | None => {
+                    if wav_export_in_flight() {
+                        ui.invoke_cancel_export_wav();
+                    }
+                    if stems_export_in_flight() {
+                        ui.invoke_command_execute("cancel-stems-export".into());
+                    }
+                    crate::toast::notify(
+                        &ui,
+                        crate::i18n::tr(
+                            "已取消导出：输出不完整或不会产出（未写入目标文件或已清理半成品）。",
+                        ),
+                        false,
+                    );
+                }
+            }
+            ui.set_show_floating_toast(true);
+        });
+    }
+
+    {
+        let w = weak.clone();
+        let exit = Rc::clone(&quit_now);
+        ui.on_close_busy_abandon(move || {
+            let Some(ui) = w.upgrade() else { return };
+            let kind = close_busy_kind_for_ui(&ui).or_else(|| CLOSE_BUSY_KIND_SLOT.with(Cell::get));
+            CLOSE_PENDING_BUSY.with(|slot| slot.set(false));
+            CLOSE_BUSY_KIND_SLOT.with(|slot| slot.set(None));
+            ui.set_close_busy_open(false);
+            if ui.get_save_in_flight() {
+                ui.invoke_cancel_save_project();
+            }
+            if wav_export_in_flight() {
+                let _ = cancel_wav_export();
+            }
+            if stems_export_in_flight() {
+                let _ = cancel_stems_export();
+            }
+            eprintln!(
+                "[yeban-app] [退出] 用户选择放弃{}并退出：未完成的输出不完整或不会产出",
+                match kind {
+                    Some(CloseBusyKind::Save) => "后台保存",
+                    Some(CloseBusyKind::Render) | None => "后台渲染/导出",
+                }
+            );
+            let _ = ui.window().hide();
+            exit();
+        });
+    }
+
     {
         let w = weak.clone();
         let p = Rc::clone(port);
-        let exit = quit_now;
+        let exit = Rc::clone(&quit_now);
         ui.window().on_close_requested(move || {
             // 窗口已不存在时无可保留，按 clean 真退出处理。
             let action = match w.upgrade() {
@@ -8706,30 +8969,51 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
                     if ui.get_recovery_prompt_open() {
                         crate::toast::notify(
                             &ui,
-                            crate::tr!("请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。"),
+                            crate::i18n::tr(
+                                "请先在恢复草稿对话框中选择恢复或放弃草稿，再关闭窗口。",
+                            ),
                             true,
                         );
                         ui.set_show_floating_toast(true);
                         CloseRequestAction::KeepShown
+                    } else if ui.get_close_busy_open() {
+                        // 关闭披露三选已打开：再次点关闭不叠加/不越权退出。
+                        CloseRequestAction::KeepShown
                     } else {
                         let recording_finished = finish_recording_before_exit(&ui);
-                        let dirty = if recording_finished {
+                        let busy = if recording_finished {
+                            close_busy_kind_for_ui(&ui)
+                        } else {
+                            None
+                        };
+                        let dirty = if recording_finished && busy.is_none() {
                             let proposals_unsaved = arm_unsaved_guard(&ui, &p);
                             crate::dirty_guard::current_is_dirty(p.display().head)
                                 || proposals_unsaved
                         } else {
                             false
                         };
-                        if dirty {
-                            ui.set_quit_confirm_open(true);
+                        let action = close_request_action(recording_finished, dirty, busy);
+                        match action {
+                            CloseRequestAction::ShowUnsavedConfirm => {
+                                ui.set_quit_confirm_open(true);
+                            }
+                            CloseRequestAction::ShowBusyConfirm(kind) => {
+                                show_close_busy_dialog(&ui, kind);
+                            }
+                            CloseRequestAction::KeepShown | CloseRequestAction::QuitAndHide => {}
                         }
-                        close_request_action(recording_finished, dirty)
+                        action
                     }
                 }
                 None => CloseRequestAction::QuitAndHide,
             };
             match action {
-                CloseRequestAction::KeepShown => slint::CloseRequestResponse::KeepWindowShown,
+                CloseRequestAction::KeepShown
+                | CloseRequestAction::ShowUnsavedConfirm
+                | CloseRequestAction::ShowBusyConfirm(_) => {
+                    slint::CloseRequestResponse::KeepWindowShown
+                }
                 CloseRequestAction::QuitAndHide => {
                     exit();
                     slint::CloseRequestResponse::HideWindow
@@ -8920,26 +9204,100 @@ mod close_request_tests {
     #[test]
     fn clean_close_request_quits_and_hides() {
         assert_eq!(
-            close_request_action(true, false),
+            close_request_action(true, false, None),
             CloseRequestAction::QuitAndHide
         );
     }
 
-    /// 录音未完成 / 有未保存改动两分支仍 KeepWindowShown 且不 quit。
+    /// 录音未完成保持窗口；无后台任务且脏才弹真实未保存确认。
     #[test]
     fn unfinished_recording_or_dirty_close_keeps_window_shown() {
         assert_eq!(
-            close_request_action(false, false),
+            close_request_action(false, false, None),
             CloseRequestAction::KeepShown
         );
         assert_eq!(
-            close_request_action(false, true),
+            close_request_action(false, true, None),
             CloseRequestAction::KeepShown
         );
         assert_eq!(
-            close_request_action(true, true),
+            close_request_action(true, true, None),
+            CloseRequestAction::ShowUnsavedConfirm
+        );
+    }
+
+    /// 保存/渲染在途时关闭优先走后台任务披露三选，绝不直接退出或弹旧脏警告。
+    #[test]
+    fn busy_close_requests_disclose_busy_dialog_before_quit_or_dirty_warning() {
+        for dirty in [false, true] {
+            assert_eq!(
+                close_request_action(true, dirty, Some(CloseBusyKind::Save)),
+                CloseRequestAction::ShowBusyConfirm(CloseBusyKind::Save)
+            );
+            assert_eq!(
+                close_request_action(true, dirty, Some(CloseBusyKind::Render)),
+                CloseRequestAction::ShowBusyConfirm(CloseBusyKind::Render)
+            );
+        }
+        // 录音尚未收尾时仍先走录音收尾，不叠加关闭披露。
+        assert_eq!(
+            close_request_action(false, false, Some(CloseBusyKind::Save)),
             CloseRequestAction::KeepShown
         );
+    }
+
+    /// WAV/分轨在途都算后台渲染；保存与渲染同时在途时优先披露保存。
+    #[test]
+    fn busy_kind_detects_save_and_render_flags() {
+        assert_eq!(
+            close_busy_kind_from_flags(true, true, true),
+            Some(CloseBusyKind::Save)
+        );
+        assert_eq!(
+            close_busy_kind_from_flags(false, true, false),
+            Some(CloseBusyKind::Render)
+        );
+        assert_eq!(
+            close_busy_kind_from_flags(false, false, true),
+            Some(CloseBusyKind::Render)
+        );
+        assert_eq!(close_busy_kind_from_flags(false, false, false), None);
+    }
+
+    /// 关闭披露/等待/取消文案必须在八份目标语言词表各有真译文。
+    #[test]
+    fn close_busy_msgids_translated_in_all_catalogs() {
+        const LANGS: [Language; 8] = [
+            Language::DeDe,
+            Language::EnUs,
+            Language::EsEs,
+            Language::FrFr,
+            Language::JaJp,
+            Language::KoKr,
+            Language::PtBr,
+            Language::RuRu,
+        ];
+        const MSGIDS: [&str; 12] = [
+            "正在后台保存工程",
+            "保存尚未完成。关闭窗口前请选择：等待保存完成并退出、取消保存并继续留在应用，或放弃改动并退出。",
+            "等待保存完成并退出",
+            "取消保存，继续留在应用",
+            "放弃改动并退出",
+            "导出/渲染仍在进行",
+            "渲染尚未完成，当前输出不完整或尚未产出。关闭窗口前请选择：等待导出完成并退出、取消导出并继续留在应用，或放弃输出并退出。",
+            "等待导出完成并退出",
+            "取消导出，继续留在应用",
+            "放弃输出并退出",
+            "正在等待当前任务完成，完成后将自动退出",
+            "已取消导出：输出不完整或不会产出（未写入目标文件或已清理半成品）。",
+        ];
+        for lang in LANGS {
+            for msgid in MSGIDS {
+                let text = crate::i18n::tr_in(lang, msgid);
+                assert_ne!(text, msgid, "{lang:?} 缺译：{msgid}");
+                assert!(!text.trim().is_empty(), "{lang:?} 空译：{msgid}");
+            }
+        }
     }
 }
 

@@ -8698,6 +8698,8 @@ pub(super) fn finish_save_entry(ui: &MainWindow, signal: SaveEntrySignal) {
     if let Some(cb) = cb {
         cb(ui, signal);
     }
+    // T-FIX-2020617：若窗口关闭正等待后台保存收尾，此处按最新 dirty 续跑关闭判定。
+    super::aether_help::notify_close_busy_finished(ui);
 }
 
 pub(super) fn take_previous_save_worker() -> Option<std::thread::JoinHandle<()>> {
