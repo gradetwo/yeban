@@ -2070,11 +2070,7 @@ mod rf64_upgrade_tests {
     /// 取消令牌已置位时：响亮返回 Cancelled，替换目标不改旧文件、不残留临时文件。
     #[test]
     fn cancellable_write_honours_cancel_without_touching_target() {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-wav-cancel-{}-{}",
-            std::process::id(),
-            std::thread::current().name().unwrap_or("test")
-        ));
+        let dir = std::env::temp_dir().join(format!("yeban-wav-cancel-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("existing.wav");
