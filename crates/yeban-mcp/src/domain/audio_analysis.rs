@@ -1169,6 +1169,190 @@ fn find_terminal_calibration_device(
     None
 }
 
+/// 参考文件匹配方法（单一策略定义，`match_reference_for_track` 是唯一实现处）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReferenceMatchMethod {
+    /// `referenceTrackMap` 显式指定。
+    ExplicitMap,
+    /// `referenceNamePattern` 模板命中。
+    NamePattern,
+    /// 文件 stem 与轨名精确同名（大小写不敏感）。
+    ExactName,
+    /// 文件 stem 以 `_<轨名>` 结尾。
+    SuffixName,
+    /// 文件 stem 是轨名的子串（模糊回退，须披露且不得静默写盘）。
+    FuzzySubstring,
+}
+
+impl ReferenceMatchMethod {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::ExplicitMap => "explicitMap",
+            Self::NamePattern => "namePattern",
+            Self::ExactName => "exactName",
+            Self::SuffixName => "suffixName",
+            Self::FuzzySubstring => "fuzzySubstring",
+        }
+    }
+
+    fn is_fuzzy(self) -> bool {
+        matches!(self, Self::FuzzySubstring)
+    }
+}
+
+struct ReferenceMatch {
+    path: PathBuf,
+    method: ReferenceMatchMethod,
+    warnings: Vec<String>,
+}
+
+enum ReferenceMatchOutcome {
+    Matched(ReferenceMatch),
+    Unmatched {
+        /// 未命中原因，须进回执披露。
+        reason: String,
+        /// 是否由显式指定（map 目标或 pattern）未命中造成。
+        explicit: bool,
+    },
+}
+
+/// 单一参考匹配策略：显式 map 命中该轨时只认其目标，目标缺失即 unmatched，
+/// 不得回退扫描；给了 pattern 时只认模板命中，未命中即 unmatched；
+/// 无显式指定才扫描，且精确同名优先于后缀、后缀优先于子串模糊。
+/// 任何模糊命中或“精确同名文件被忽略”都产生 warning 随结果披露。
+#[allow(clippy::too_many_arguments)]
+fn match_reference_for_track(
+    ref_dir: &Path,
+    ref_files: &[(String, String, PathBuf)],
+    track_map: Option<&BTreeMap<String, String>>,
+    name_pattern: Option<&str>,
+    tid_str: &str,
+    track_name: &str,
+    idx_str: &str,
+) -> ReferenceMatchOutcome {
+    let tname_lower = track_name.to_ascii_lowercase();
+    let exact_path = ref_files
+        .iter()
+        .find(|(stem, _, _)| *stem == tname_lower)
+        .map(|(_, _, p)| p.clone());
+    let finish = |path: PathBuf, method: ReferenceMatchMethod, mut warnings: Vec<String>| {
+        if let Some(exact) = &exact_path
+            && *exact != path
+        {
+            warnings.push(format!(
+                "轨 `{track_name}` 存在精确同名参考文件 `{}` 但未被使用，实际匹配 `{}`（方法 {}）",
+                exact.display(),
+                path.display(),
+                method.as_str()
+            ));
+        }
+        ReferenceMatchOutcome::Matched(ReferenceMatch {
+            path,
+            method,
+            warnings,
+        })
+    };
+
+    // 1. 显式映射 referenceTrackMap（轨 ID 或轨名）：命中该轨即为唯一依据。
+    if let Some(map) = track_map {
+        let mapped = map
+            .get(tid_str)
+            .or_else(|| map.get(track_name))
+            .or_else(|| {
+                map.iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(track_name))
+                    .map(|(_, v)| v)
+            });
+        if let Some(val) = mapped {
+            let candidate = Path::new(val);
+            let resolved = if candidate.is_absolute() && candidate.is_file() {
+                Some(candidate.to_path_buf())
+            } else {
+                let joined = ref_dir.join(val);
+                if joined.is_file() {
+                    Some(joined)
+                } else {
+                    let val_lower = val.to_ascii_lowercase();
+                    ref_files
+                        .iter()
+                        .find(|(stem, fname, _)| *fname == val_lower || *stem == val_lower)
+                        .map(|(_, _, p)| p.clone())
+                }
+            };
+            return match resolved {
+                Some(p) => finish(p, ReferenceMatchMethod::ExplicitMap, Vec::new()),
+                None => ReferenceMatchOutcome::Unmatched {
+                    reason: format!(
+                        "referenceTrackMap 为轨 `{track_name}` 指定的目标 `{val}` 不存在，未做任何回退替换"
+                    ),
+                    explicit: true,
+                },
+            };
+        }
+    }
+
+    // 2. 命名模板 referenceNamePattern（例如 "p_{key}.wav"）：给了模板即为唯一依据。
+    if let Some(pattern) = name_pattern {
+        let ascii_key = track_ascii_key(track_name);
+        let candidates = [
+            pattern
+                .replace("{key}", &tname_lower)
+                .replace("{name}", &tname_lower)
+                .replace("{trackId}", tid_str)
+                .replace("{index}", idx_str),
+            pattern
+                .replace("{key}", &ascii_key)
+                .replace("{name}", &ascii_key)
+                .replace("{trackId}", tid_str)
+                .replace("{index}", idx_str),
+        ];
+        for cand in &candidates {
+            let c_lower = cand.to_ascii_lowercase();
+            if let Some((_, _, p)) = ref_files
+                .iter()
+                .find(|(stem, fname, _)| *fname == c_lower || *stem == c_lower)
+            {
+                return finish(p.clone(), ReferenceMatchMethod::NamePattern, Vec::new());
+            }
+        }
+        return ReferenceMatchOutcome::Unmatched {
+            reason: format!(
+                "referenceNamePattern `{pattern}` 对轨 `{track_name}` 未命中任何参考文件，未做任何回退替换"
+            ),
+            explicit: true,
+        };
+    }
+
+    // 3. 无显式指定扫描：精确同名 > 后缀 > 子串模糊，模糊须披露。
+    if let Some(p) = exact_path.clone() {
+        return finish(p, ReferenceMatchMethod::ExactName, Vec::new());
+    }
+    if let Some((_, _, p)) = ref_files
+        .iter()
+        .find(|(stem, _, _)| stem.ends_with(&format!("_{tname_lower}")))
+    {
+        return finish(p.clone(), ReferenceMatchMethod::SuffixName, Vec::new());
+    }
+    if let Some((stem, _, p)) = ref_files
+        .iter()
+        .find(|(stem, _, _)| !stem.is_empty() && tname_lower.contains(stem.as_str()))
+    {
+        let warning = format!(
+            "轨 `{track_name}` 仅以模糊子串匹配到参考文件 `{}`（stem `{stem}` 是轨名的子串）；如非预期请用 referenceTrackMap 或 referenceNamePattern 显式指定",
+            p.display()
+        );
+        return finish(
+            p.clone(),
+            ReferenceMatchMethod::FuzzySubstring,
+            vec![warning],
+        );
+    }
+    ReferenceMatchOutcome::Unmatched {
+        reason: format!("参考目录中没有与轨 `{track_name}` 精确同名、后缀同名或子串模糊命中的文件"),
+        explicit: false,
+    }
+}
+
 /// REQ-10 完整分轨参考匹配、真实 solo 渲染对照、幂等写入电平校准与可选母带自动对齐。
 #[allow(clippy::too_many_arguments)]
 pub fn match_reference_directory_v2(
@@ -1217,6 +1401,7 @@ pub fn match_reference_directory_v2(
     let base_req = super::render::validate(&base_args)?;
     let mut used_ref_paths: std::collections::BTreeSet<PathBuf> = std::collections::BTreeSet::new();
     let mut unmatched_tracks: Vec<Value> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     let mut rows: Vec<Value> = Vec::new();
     let mut updated_project = project.clone();
     let mut any_written = false;
@@ -1238,87 +1423,29 @@ pub fn match_reference_directory_v2(
             }
         }
 
-        // 1. 显式映射 referenceTrackMap（轨 ID 或轨名）
-        let mut matched_path: Option<PathBuf> = None;
-        if let Some(map) = track_map {
-            let mapped = map
-                .get(&tid_str)
-                .or_else(|| map.get(&track.name))
-                .or_else(|| {
-                    map.iter()
-                        .find(|(k, _)| k.eq_ignore_ascii_case(&track.name))
-                        .map(|(_, v)| v)
-                });
-            if let Some(val) = mapped {
-                let candidate = Path::new(val);
-                let resolved = if candidate.is_absolute() && candidate.is_file() {
-                    Some(candidate.to_path_buf())
-                } else {
-                    let joined = ref_dir.join(val);
-                    if joined.is_file() {
-                        Some(joined)
-                    } else {
-                        let val_lower = val.to_ascii_lowercase();
-                        ref_files
-                            .iter()
-                            .find(|(stem, fname, _)| *fname == val_lower || *stem == val_lower)
-                            .map(|(_, _, p)| p.clone())
-                    }
-                };
-                if let Some(p) = resolved {
-                    matched_path = Some(p);
+        let (ref_path, match_method, mut match_warnings) = match match_reference_for_track(
+            ref_dir,
+            &ref_files,
+            track_map,
+            name_pattern,
+            &tid_str,
+            &track.name,
+            &idx_str,
+        ) {
+            ReferenceMatchOutcome::Matched(m) => (m.path, m.method, m.warnings),
+            ReferenceMatchOutcome::Unmatched { reason, explicit } => {
+                if explicit {
+                    warnings.push(format!("轨 `{}` 显式参考未命中：{reason}", track.name));
                 }
+                unmatched_tracks.push(json!({
+                    "trackId": tid_str,
+                    "trackName": track.name,
+                    "status": "unmatched",
+                    "explicit": explicit,
+                    "reason": reason,
+                }));
+                continue;
             }
-        }
-
-        // 2. 命名模板 referenceNamePattern（例如 "p_{key}.wav"）
-        if matched_path.is_none()
-            && let Some(pattern) = name_pattern
-        {
-            let ascii_key = track_ascii_key(&track.name);
-            let candidates = [
-                pattern
-                    .replace("{key}", &track.name.to_ascii_lowercase())
-                    .replace("{name}", &track.name.to_ascii_lowercase())
-                    .replace("{trackId}", &tid_str)
-                    .replace("{index}", &idx_str),
-                pattern
-                    .replace("{key}", &ascii_key)
-                    .replace("{name}", &ascii_key)
-                    .replace("{trackId}", &tid_str)
-                    .replace("{index}", &idx_str),
-            ];
-            for cand in &candidates {
-                let c_lower = cand.to_ascii_lowercase();
-                if let Some((_, _, p)) = ref_files
-                    .iter()
-                    .find(|(stem, fname, _)| *fname == c_lower || *stem == c_lower)
-                {
-                    matched_path = Some(p.clone());
-                    break;
-                }
-            }
-        }
-
-        // 3. 兼容旧版按轨名/后缀/包含匹配
-        if matched_path.is_none() {
-            let tname_lower = track.name.to_ascii_lowercase();
-            matched_path = ref_files
-                .iter()
-                .find(|(stem, _, _)| {
-                    *stem == tname_lower
-                        || stem.ends_with(&format!("_{tname_lower}"))
-                        || tname_lower.contains(stem.as_str())
-                })
-                .map(|(_, _, p)| p.clone());
-        }
-
-        let Some(ref_path) = matched_path else {
-            unmatched_tracks.push(json!({
-                "trackId": tid_str,
-                "trackName": track.name,
-            }));
-            continue;
         };
         used_ref_paths.insert(ref_path.clone());
 
@@ -1373,8 +1500,23 @@ pub fn match_reference_directory_v2(
             existing_cal.map(|(_, id, _)| id.to_canonical_string());
         let mut applied_db: Option<f64> = None;
         let mut device_written = false;
+        // 模糊子串匹配不得在 dryRun=false 时静默写入校准：披露并拒绝写盘，
+        // 调用方须显式指定参考文件后重跑。
+        let fuzzy_write_blocked = !dry_run && match_method.is_fuzzy() && delta_db_opt.is_some();
+        let write_blocked_reason = if fuzzy_write_blocked {
+            let reason = format!(
+                "轨 `{}` 为模糊子串匹配，dryRun=false 未写入校准；请用 referenceTrackMap 或 referenceNamePattern 显式指定参考文件后重跑",
+                track.name
+            );
+            match_warnings.push(reason.clone());
+            Some(reason)
+        } else {
+            None
+        };
+        warnings.extend(match_warnings.iter().cloned());
 
         if !dry_run
+            && !match_method.is_fuzzy()
             && delta_db_opt.is_some()
             && let Some(target_track) = updated_project.tracks.get_mut(&track.id)
         {
@@ -1445,9 +1587,15 @@ pub fn match_reference_directory_v2(
                 "silentReference"
             } else if cur_is_silent {
                 "silentTrack"
+            } else if fuzzy_write_blocked {
+                "fuzzyMatchWriteBlocked"
             } else {
                 "ok"
             },
+            "matchMethod": match_method.as_str(),
+            "fuzzyMatch": match_method.is_fuzzy(),
+            "matchWarnings": match_warnings,
+            "writeBlockedReason": write_blocked_reason,
             "referenceSilent": ref_is_silent,
             "currentSilent": cur_is_silent,
             "deltaDb": delta_db_opt.map(round3),
@@ -1528,6 +1676,7 @@ pub fn match_reference_directory_v2(
         "tracks": rows,
         "unmatchedTracks": unmatched_tracks,
         "unusedReferenceFiles": unused_reference_files,
+        "warnings": warnings,
         "masterAlignment": master_alignment_report,
     });
     Ok((
