@@ -12789,6 +12789,28 @@ fn apply_render_start(
         .ok_or_else(no_active_project)?
         .to_path_buf();
     let output_path = request.output_path(&project_path)?;
+    // ISS-MY9ZCRDH-4963DE：同输出路径已有 async 渲染在途时，第二个
+    // start 在启动时响亮拒绝（路径预留），不论 overwrite 真假——
+    // 否则两 job 都 accepted 后竞态落盘，overwrite:false 保证被
+    // 打破且 done 回执 sha 可能与文件不符。
+    if let Some(existing_render_id) = domain
+        .render_tasks
+        .rendering_output_conflict(&output_path.display().to_string())
+    {
+        return Err(Fault::conflict(
+            format!(
+                "输出路径 {} 已有异步渲染任务 {existing_render_id} 在途；                 同路径并发渲染会竞态落盘，已拒绝本次启动",
+                output_path.display()
+            ),
+            serde_json::json!({
+                "reason": "renderOutputPathInUse",
+                "outputPath": output_path.display().to_string(),
+                "existingRenderId": existing_render_id,
+                "overwrite": overwrite,
+                "correctiveHint": "等在途任务 done/failed/cancelled 后再启动，或换一个输出路径；                                   可用 yeban_render_master_status 查询在途任务。",
+            }),
+        ));
+    }
     // ISS-MYABJ09P-EE3D5B：启动时捕获父目录解析后落点，最终写入前复检，
     // 渲染期间父目录被换成符号链接改道时响亮失败而不是静默写去别处。
     let expected_parent = store::resolved_output_parent(&output_path)?;
@@ -12818,6 +12840,9 @@ fn apply_render_start(
         initial_poll_ms,
     );
     state.set_pending_attachment(pending.clone());
+    // ISS-MY9VVLB4-D8F623：捕获启动时工程摘要，status 对比当前摘要
+    // 披露渲染期间工程是否已变更（快照语义本身不变）。
+    state.set_snapshot_project_digest(domain.project_digest());
     state.set_paths(
         project_path.display().to_string(),
         output_path.display().to_string(),
@@ -12878,7 +12903,7 @@ fn apply_render_start(
         } else {
             "queued"
         },
-        "queue": queue_info.to_value(),
+        "queue": queue_info.as_running_receipt().to_value(),
         "contributions": contributions_value,
         "request": request_value,
         "frozenTrackCount": frozen_tracks.len(),
@@ -12992,9 +13017,13 @@ fn apply_render_status(
         .render_tasks
         .get(render_id)
         .ok_or_else(|| render_not_found(domain, render_id))?;
-    let (mut snapshot, pending) = {
+    let (mut snapshot, pending, snapshot_digest) = {
         let state = render_task::lock(&task);
-        (state.snapshot(), state.pending_attachment())
+        (
+            state.snapshot(),
+            state.pending_attachment(),
+            state.snapshot_project_digest(),
+        )
     };
     attach_render_pending_disclosure(&mut snapshot, &pending);
     if let Value::Object(map) = &mut snapshot {
@@ -13005,6 +13034,41 @@ fn apply_render_status(
     }
     if snapshot.get("frozenTracks").is_none() {
         attach_frozen_tracks(&mut snapshot, domain.active_project());
+    }
+    // ISS-MY9VVLB4-D8F623：渲染是启动快照；工程在渲染期间被改过时
+    // status/done 必须明示过期，不得让轮询方以为文件反映当前工程。
+    let current_digest = domain.project_digest();
+    let project_changed = match (&snapshot_digest, &current_digest) {
+        (Some(before), Some(now)) => before != now,
+        (Some(_), None) => true,
+        _ => false,
+    };
+    if let Value::Object(map) = &mut snapshot {
+        map.insert(
+            "projectChangedDuringRender".to_owned(),
+            Value::from(project_changed),
+        );
+        map.insert(
+            "snapshotProjectDigest".to_owned(),
+            snapshot_digest.map_or(Value::Null, Value::from),
+        );
+        map.insert(
+            "currentProjectDigest".to_owned(),
+            current_digest.map_or(Value::Null, Value::from),
+        );
+    }
+    // ISS-MY9VVLZ8-100311：done 是历史 job 记录；输出文件被删/篡改后
+    // status 必须校验存在性/大小/sha 并明示，不得仍报 done+原 sha
+    // 与「文件在且匹配」不可区分。
+    if snapshot.get("state").and_then(Value::as_str) == Some("done")
+        && let Some(result) = snapshot.get("result").cloned()
+    {
+        let check = render_output_file_check(&result);
+        let matches = check["matchesReceipt"].as_bool().unwrap_or(false);
+        if let Value::Object(map) = &mut snapshot {
+            map.insert("outputFile".to_owned(), check);
+            map.insert("outputFileMatchesReceipt".to_owned(), Value::from(matches));
+        }
     }
     if !include_result && snapshot.get("state").and_then(Value::as_str) == Some("done") {
         slim_done_result(&mut snapshot);
@@ -13057,6 +13121,57 @@ fn slim_done_result(snapshot: &mut Value) {
              传 includeResult:true。",
         ),
     );
+}
+
+/// done 回执的输出文件实测校验（ISS-MY9VVLZ8-100311）：存在性、实际
+/// 字节数与回执 `bytes` 对比、大小一致时流式复算 sha256 与回执
+/// `sha256` 对比。任一不符 `matchesReceipt=false` 响亮披露。
+fn render_output_file_check(result: &Value) -> Value {
+    let path = result.get("path").and_then(Value::as_str).unwrap_or("");
+    let receipt_bytes = result.get("bytes").and_then(Value::as_u64);
+    let receipt_sha = result.get("sha256").and_then(Value::as_str);
+    let metadata = std::fs::metadata(path).ok().filter(|m| m.is_file());
+    let exists = metadata.is_some();
+    let actual_bytes = metadata.as_ref().map(std::fs::Metadata::len);
+    let size_matches = match (actual_bytes, receipt_bytes) {
+        (Some(actual), Some(receipt)) => actual == receipt,
+        _ => false,
+    };
+    let sha256_matches = if exists && size_matches {
+        receipt_sha.map(|expected| {
+            let Ok(mut file) = std::fs::File::open(path) else {
+                return false;
+            };
+            use std::io::Read as _;
+            let mut hasher = yeban_model::AssetHasher::new();
+            let mut buffer = [0_u8; 64 * 1024];
+            loop {
+                match file.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(read) => hasher.update(&buffer[..read]),
+                    Err(_) => return false,
+                }
+            }
+            hasher.finalize().as_str() == expected
+        })
+    } else {
+        None
+    };
+    let matches_receipt = exists && size_matches && sha256_matches != Some(false);
+    serde_json::json!({
+        "path": path,
+        "exists": exists,
+        "bytes": actual_bytes,
+        "receiptBytes": receipt_bytes,
+        "sizeMatches": size_matches,
+        "sha256Matches": sha256_matches,
+        "matchesReceipt": matches_receipt,
+        "note": if matches_receipt {
+            "输出文件存在且大小/sha256 与 done 回执一致"
+        } else {
+            "输出文件缺失或已被篡改，与 done 回执不一致；done 只是历史 job 记录，不得按回执 sha 交付该路径"
+        },
+    })
 }
 
 /// `yeban_render_master_cancel` 的施加：排队中从 FIFO 队列撤票；运行中（master /
