@@ -10282,29 +10282,43 @@ fn asset_pool_entries(project: &YebanProjectV1) -> Vec<(&ClipPoolEntry, usize)> 
 /// 同一音频资产的粘贴副本只占一行（T-FIX-2015986：此前一行一副本，1 导入 +
 /// 4 粘贴显示 6 条、5 条同名）；折叠数大于 1 时行内注明引用数。
 fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
-    use std::fmt::Write as _;
+    asset_pool_rows_in(project, crate::host::current_language())
+}
+
+/// [`asset_pool_rows`] 的指定语言版本（T-FIX-2020587）：类型标签 / 字节数 / 音符条数 /
+/// 引用数都按 `lang` 查表，不再把中文写死在行元数据里。
+#[must_use]
+pub fn asset_pool_rows_in(
+    project: &YebanProjectV1,
+    lang: crate::cli::Language,
+) -> Vec<AssetPoolRowView> {
     let mut rows = Vec::with_capacity(project.clip_pool.len());
     for (entry, copies) in asset_pool_entries(project) {
         let (kind, mut detail) = match &entry.content {
             ClipContent::Audio { asset, gain_db, .. } => {
-                let mut detail = String::with_capacity(48);
-                match project.assets.get(asset) {
-                    Some(meta) => {
-                        let _ = write!(detail, "{} 字节 · ", meta.byte_len);
-                    }
-                    None => detail.push_str("字节数未知 · "),
-                }
-                let asset_str = asset.to_string();
-                for ch in asset_str.chars().take(ASSET_PREFIX_CHARS) {
-                    detail.push(ch);
-                }
-                let _ = write!(detail, "… · {gain_db:.1} dB");
-                ("音频".to_owned(), detail)
+                let prefix: String = asset.to_string().chars().take(ASSET_PREFIX_CHARS).collect();
+                let gain = format!("{gain_db:.1}");
+                let detail = match project.assets.get(asset) {
+                    Some(meta) => crate::i18n::trf_in(
+                        lang,
+                        "{} 字节 · {}… · {} dB",
+                        &[meta.byte_len.to_string(), prefix, gain],
+                    ),
+                    None => crate::i18n::trf_in(lang, "字节数未知 · {}… · {} dB", &[prefix, gain]),
+                };
+                (crate::i18n::tr_in(lang, "音频"), detail)
             }
-            ClipContent::Midi { notes } => ("MIDI".to_owned(), format!("音符 {} 条", notes.len())),
+            ClipContent::Midi { notes } => (
+                crate::i18n::tr_in(lang, "MIDI"),
+                crate::i18n::trf_in(lang, "音符 {} 条", &[notes.len().to_string()]),
+            ),
         };
         if copies > 1 {
-            detail.push_str(&crate::trf!(" · 引用 {} 个片段", copies));
+            detail.push_str(&crate::i18n::trf_in(
+                lang,
+                " · 引用 {} 个片段",
+                &[copies.to_string()],
+            ));
         }
         let label = format!("{} · {} · {}", entry.name, kind, detail);
         rows.push(AssetPoolRowView {

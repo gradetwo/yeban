@@ -10340,6 +10340,11 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
         refresh_missing_sounds_language(ui);
         refresh_plugin_panel_language(ui);
         refresh_audio_input_language(ui);
+        // T-FIX-2020587：导出弹窗四行披露 + 章节选项按新语言重渲染（不重测、不重导出）；
+        // 状态栏保存格与素材池未引用计数按新语言重渲染。
+        super::project_io::refresh_export_wav_disclosure_language(ui);
+        super::project_io::refresh_save_status_language(ui);
+        super::project_io::refresh_unreferenced_assets_language(ui);
         true
     } else {
         report_notice(

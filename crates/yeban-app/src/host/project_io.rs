@@ -728,47 +728,134 @@ mod save_picker_tests {
     }
 }
 
-/// 一次保存的**界面回执**：把 [`crate::save_action::SaveOutcome`] 写进状态文本。
-pub(super) fn saved_status_text(
+/// 一次保存的**界面回执**（T-FIX-2020587：按 `lang` 查表，不再写死中文）。
+pub(super) fn saved_status_text_in(
+    lang: Language,
     path: &std::path::Path,
     bytes: usize,
     by_authority: bool,
     missing: &[String],
     warning: Option<&str>,
 ) -> String {
+    let writer = if by_authority {
+        crate::i18n::tr_in(lang, "经控制面会话写盘（唯一写者）")
+    } else {
+        crate::i18n::tr_in(lang, "本地原子写")
+    };
+    let path_text = path.display().to_string();
+    let bytes_text = bytes.to_string();
     if missing.is_empty() {
         if let Some(warning) = warning {
-            return format!(
-                "已保存（持久化警告：{warning}）· {bytes} 字节 → {}（{}）",
-                path.display(),
-                if by_authority {
-                    "经控制面会话写盘（唯一写者）"
-                } else {
-                    "本地原子写"
-                }
+            return crate::i18n::trf_in(
+                lang,
+                "已保存（持久化警告：{}）· {} 字节 → {}（{}）",
+                &[warning.to_owned(), bytes_text, path_text, writer],
             );
         }
-        return format!(
-            "已保存 {bytes} 字节 → {}（{}）",
-            path.display(),
-            if by_authority {
-                "经控制面会话写盘（唯一写者）"
-            } else {
-                "本地原子写"
-            }
+        return crate::i18n::trf_in(
+            lang,
+            "已保存 {} 字节 → {}（{}）",
+            &[bytes_text, path_text, writer],
         );
     }
-    format!(
-        "缺失 {} 件样本，首条原因：{} · 已保存 {bytes} 字节 → {}（{}）",
-        missing.len(),
-        missing[0],
-        path.display(),
-        if by_authority {
-            "经控制面会话写盘（唯一写者）"
-        } else {
-            "本地原子写"
-        }
+    crate::i18n::trf_in(
+        lang,
+        "缺失 {} 件样本，首条原因：{} · 已保存 {} 字节 → {}（{}）",
+        &[
+            missing.len().to_string(),
+            missing.first().cloned().unwrap_or_default(),
+            bytes_text,
+            path_text,
+            writer,
+        ],
     )
+}
+
+/// [`crate::save_action::SaveOutcome`] → 状态栏保存格文本（指定语言）。
+pub(super) fn save_outcome_status_text(
+    lang: Language,
+    outcome: &crate::save_action::SaveOutcome,
+) -> String {
+    match outcome {
+        crate::save_action::SaveOutcome::Saved {
+            path,
+            bytes,
+            by_authority,
+            missing,
+            warning,
+        } => saved_status_text_in(
+            lang,
+            path,
+            *bytes,
+            *by_authority,
+            missing,
+            warning.as_deref(),
+        ),
+        crate::save_action::SaveOutcome::Cancelled { .. } => {
+            crate::i18n::tr_in(lang, "保存已取消：没有写盘，工程改动仍未保存")
+        }
+        crate::save_action::SaveOutcome::Failed { kind, message, .. } => {
+            save_failure_status_text(message, *kind, lang)
+        }
+    }
+}
+
+/// 状态栏保存格的**事实快照**（T-FIX-2020587）：只存事实，渲染时按当前语言查表；
+/// 切换界面语言只重渲染，不改变保存态。
+#[derive(Clone)]
+pub(super) enum SaveStatusFact {
+    Opened { path: String },
+    Saved { path: String },
+    Dirty,
+    Unsaved,
+    RecoveredDraft,
+    RecoveredDraftNoTarget,
+    Outcome(Box<crate::save_action::SaveOutcome>),
+}
+
+impl SaveStatusFact {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        match self {
+            Self::Opened { path } => {
+                crate::i18n::trf_in(lang, "已打开：{}", std::slice::from_ref(path))
+            }
+            Self::Saved { path } => {
+                crate::i18n::trf_in(lang, "已保存：{}", std::slice::from_ref(path))
+            }
+            Self::Dirty => crate::i18n::tr_in(lang, "有未保存改动（尚未写盘）"),
+            Self::Unsaved => crate::i18n::tr_in(lang, "未保存（当前工程尚未保存到磁盘）"),
+            Self::RecoveredDraft => crate::i18n::tr_in(lang, "已恢复未保存草稿（请立即保存）"),
+            Self::RecoveredDraftNoTarget => crate::i18n::tr_in(
+                lang,
+                "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」",
+            ),
+            Self::Outcome(outcome) => save_outcome_status_text(lang, outcome),
+        }
+    }
+}
+
+thread_local! {
+    /// 状态栏保存格最近一次落下的保存态事实（UI 线程读写）。
+    static SAVE_STATUS_FACT: std::cell::RefCell<Option<SaveStatusFact>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 写保存格：落事实快照并按当前语言渲染。
+pub(super) fn set_save_status_fact(ui: &MainWindow, fact: SaveStatusFact, succeeded: bool) {
+    let text = fact.render(current_language());
+    SAVE_STATUS_FACT.with(|slot| *slot.borrow_mut() = Some(fact));
+    ui.set_save_status(text.into());
+    ui.set_save_succeeded(succeeded);
+}
+
+/// 语言切换时按新语言重渲染状态栏保存格。
+pub(super) fn refresh_save_status_language(ui: &MainWindow) {
+    SAVE_STATUS_FACT.with(|slot| {
+        if let Some(fact) = slot.borrow().as_ref() {
+            ui.set_save_status(fact.render(current_language()).into());
+        }
+    });
 }
 
 thread_local! {
@@ -1073,32 +1160,13 @@ mod save_failure_status_tests {
 
 /// 保存结束的**唯一**收尾点（状态栏保存格 + 进度条 + 模块回执行三处）。
 pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOutcome) {
-    let (status, ok) = match outcome {
-        crate::save_action::SaveOutcome::Saved {
-            path,
-            bytes,
-            by_authority,
-            missing,
-            warning,
-        } => (
-            saved_status_text(path, *bytes, *by_authority, missing, warning.as_deref()),
-            true,
-        ),
-        crate::save_action::SaveOutcome::Cancelled { .. } => {
-            (crate::tr!("保存已取消：没有写盘，工程改动仍未保存"), false)
-        }
-        crate::save_action::SaveOutcome::Failed { kind, message, .. } => (
-            save_failure_status_text(message, *kind, current_language()),
-            false,
-        ),
-    };
+    let ok = matches!(outcome, crate::save_action::SaveOutcome::Saved { .. });
     // T-FIX-2019631：保存收尾一律收起取消入口（成功/取消/失败同口径）。
     ui.set_save_in_flight(false);
     ui.set_save_cancelling(false);
-    ui.set_save_status(status.into());
+    set_save_status_fact(ui, SaveStatusFact::Outcome(Box::new(outcome.clone())), ok);
     // T-FIX-2015927：保存结束，清掉保存进行期间的进度条（-1 = 隐藏）。
     ui.set_module_status_progress(-1);
-    ui.set_save_succeeded(ok);
     // T-FIX-2016207：保存开始时那条「正在后台保存工程…」是**这次保存自己**写的，收尾必须
     // 由它自己换掉；内容已不是它（保存期间别的流程写了更新的回执）就原样留着，不覆盖。
     let own = SAVE_IN_PROGRESS_RECEIPT.with(|slot| slot.borrow_mut().take());
@@ -1147,22 +1215,22 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
                             original.display()
                         );
                     }
-                    ui.set_save_status(crate::tr!("已恢复未保存草稿（请立即保存）").into());
+                    set_save_status_fact(ui, SaveStatusFact::RecoveredDraft, false);
                 } else {
                     // 无原路径可还原时才退回另存，并给出响亮提示。
                     crate::autosave::set_current_target(None);
                     crate::project_lock::release_session_lock();
-                    ui.set_save_status(
-                        crate::tr!(
-                            "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
-                        )
-                        .into(),
-                    );
+                    set_save_status_fact(ui, SaveStatusFact::RecoveredDraftNoTarget, false);
                 }
             } else {
                 record_failed_open_path(None);
-                ui.set_save_status(format!("已打开：{}", path.display()).into());
-                ui.set_save_succeeded(true);
+                set_save_status_fact(
+                    ui,
+                    SaveStatusFact::Opened {
+                        path: path.display().to_string(),
+                    },
+                    true,
+                );
                 crate::autosave::set_current_target(Some(path.to_path_buf()));
                 if let Err(lock_err) = crate::project_lock::acquire_session_lock(path) {
                     let msg = match lock_err {
@@ -1187,8 +1255,7 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
             super::tracks_mixer::cancel_pending_recovery_scan(ui);
             crate::autosave::set_current_target(None);
             crate::project_lock::release_session_lock();
-            ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
-            ui.set_save_succeeded(false);
+            set_save_status_fact(ui, SaveStatusFact::Unsaved, false);
         }
     }
 }
@@ -1224,19 +1291,18 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     let effective =
         crate::dirty_guard::effective_undo_position(&graph, display.head, display.undone);
     if crate::dirty_guard::current_is_dirty_effective(effective) {
-        ui.set_save_status("有未保存改动（尚未写盘）".into());
-        ui.set_save_succeeded(false);
+        set_save_status_fact(ui, SaveStatusFact::Dirty, false);
         return;
     }
     match crate::autosave::current_target() {
-        Some(path) => {
-            ui.set_save_status(format!("已保存：{}", path.display()).into());
-            ui.set_save_succeeded(true);
-        }
-        None => {
-            ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
-            ui.set_save_succeeded(false);
-        }
+        Some(path) => set_save_status_fact(
+            ui,
+            SaveStatusFact::Saved {
+                path: path.display().to_string(),
+            },
+            true,
+        ),
+        None => set_save_status_fact(ui, SaveStatusFact::Unsaved, false),
     }
 }
 
@@ -8585,15 +8651,43 @@ pub fn wire_import_audio(
 }
 
 /// 未引用资产读数标签（2016847）：`未引用 N 项 · X 字节`（无则明示）。
+/// 未引用资产计数的**事实**（数量 / 字节数）；渲染时按当前语言查表。
+fn render_unreferenced_assets_label_in(lang: Language, count: usize, total: u64) -> String {
+    if count == 0 {
+        crate::i18n::tr_in(lang, "未引用资产 0 项")
+    } else {
+        crate::i18n::trf_in(
+            lang,
+            "未引用 {} 项 · {} 字节",
+            &[count.to_string(), total.to_string()],
+        )
+    }
+}
+
+thread_local! {
+    /// 素材池面板未引用计数最近一次的事实（数量, 总字节）。
+    static UNREFERENCED_ASSETS_FACT: std::cell::Cell<Option<(usize, u64)>> =
+        const { std::cell::Cell::new(None) };
+}
+
 fn refresh_unreferenced_assets_label(ui: &MainWindow, port: &UndoPort) {
     let items = port.unreferenced_assets();
     let total: u64 = items.iter().map(|item| item.bytes).sum();
-    let label = if items.is_empty() {
-        "未引用资产 0 项".to_owned()
-    } else {
-        format!("未引用 {} 项 · {} 字节", items.len(), total)
-    };
-    ui.set_unreferenced_assets_label(label.into());
+    UNREFERENCED_ASSETS_FACT.with(|slot| slot.set(Some((items.len(), total))));
+    ui.set_unreferenced_assets_label(
+        render_unreferenced_assets_label_in(current_language(), items.len(), total).into(),
+    );
+}
+
+/// 语言切换时按新语言重渲染素材池面板的未引用计数。
+pub(super) fn refresh_unreferenced_assets_language(ui: &MainWindow) {
+    UNREFERENCED_ASSETS_FACT.with(|slot| {
+        if let Some((count, total)) = slot.get() {
+            ui.set_unreferenced_assets_label(
+                render_unreferenced_assets_label_in(current_language(), count, total).into(),
+            );
+        }
+    });
 }
 
 /// 清理未引用资产（2016847）：第一次点击只刷新清单并进入确认态，
@@ -8608,7 +8702,7 @@ fn wire_cleanup_unused_assets(ui: &MainWindow, port: &Rc<UndoPort>) {
         refresh_unreferenced_assets_label(&ui, &port);
         if items.is_empty() {
             ui.set_cleanup_confirm_pending(false);
-            report_notice(&ui, "没有未引用资产，无需清理", false);
+            report_notice(&ui, &crate::tr!("没有未引用资产，无需清理"), false);
             return;
         }
         if !ui.get_cleanup_confirm_pending() {
@@ -8617,16 +8711,13 @@ fn wire_cleanup_unused_assets(ui: &MainWindow, port: &Rc<UndoPort>) {
             let names: Vec<String> = items
                 .iter()
                 .map(|item| {
-                    format!(
-                        "{} ({} 字节)",
-                        item.name.as_deref().unwrap_or("(无索引)"),
-                        item.bytes
-                    )
+                    let name = item.name.clone().unwrap_or_else(|| crate::tr!("(无索引)"));
+                    crate::trf!("{} ({} 字节)", name, item.bytes)
                 })
                 .collect();
             report_notice(
                 &ui,
-                &format!(
+                &crate::trf!(
                     "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。",
                     items.len(),
                     total,
@@ -8642,7 +8733,7 @@ fn wire_cleanup_unused_assets(ui: &MainWindow, port: &Rc<UndoPort>) {
                 let total: u64 = removed.iter().map(|item| item.bytes).sum();
                 report_notice(
                     &ui,
-                    &format!(
+                    &crate::trf!(
                         "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。",
                         removed.len(),
                         total
@@ -8651,7 +8742,7 @@ fn wire_cleanup_unused_assets(ui: &MainWindow, port: &Rc<UndoPort>) {
                 );
             }
             Err(refusal) => {
-                report_notice(&ui, &format!("清理未引用资产失败：{refusal}"), true);
+                report_notice(&ui, &crate::trf!("清理未引用资产失败：{}", refusal), true);
             }
         }
         refresh_unreferenced_assets_label(&ui, &port);
@@ -9262,10 +9353,6 @@ impl ExportRangeMode {
         }
     }
 
-    pub(super) fn label(self) -> String {
-        self.label_in(crate::host::current_language())
-    }
-
     pub(super) fn from_text(text: &str) -> Option<Self> {
         match text {
             "full" => Some(Self::Full),
@@ -9278,7 +9365,9 @@ impl ExportRangeMode {
     }
 }
 
-/// 一次导出范围的**解析结果**：起点 / 帧数 / 标签，全部来自既有的 tick 事实源。
+/// 一次导出范围的**解析结果**：起点 / 帧数 / 段落事实，全部来自既有的 tick 事实源。
+/// T-FIX-2020587：标签不再在解析时按当时语言冻结，改由 [`Self::label_in`] 在渲染时
+/// 按当前语言查表——导出中/完成后切换语言，范围标签随之重渲染。
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ExportRangeSelection {
     pub(super) mode: ExportRangeMode,
@@ -9286,7 +9375,35 @@ pub(super) struct ExportRangeSelection {
     pub(super) frames: u64,
     pub(super) start_seconds: f64,
     pub(super) duration_seconds: f64,
-    pub(super) label: String,
+    /// 章节范围的章节名（`章节区段 · 主歌`）；其余范围 None。
+    pub(super) section: Option<String>,
+    /// 模型钳制范围时的提示（追加「；警告：…」）；无则 None。
+    pub(super) clamp_hint: Option<String>,
+}
+
+impl ExportRangeSelection {
+    /// 指定语言下的范围标签（`{模式} [· 章节名] {起}–{止} 秒（{时长} 秒）[；警告：…]`）。
+    #[must_use]
+    pub(super) fn label_in(&self, lang: crate::cli::Language) -> String {
+        let prefix = match &self.section {
+            Some(name) => format!("{} · {name}", self.mode.label_in(lang)),
+            None => self.mode.label_in(lang),
+        };
+        let mut label = crate::i18n::trf_in(
+            lang,
+            "{} {}–{} 秒（{} 秒）",
+            &[
+                prefix,
+                format!("{:.3}", self.start_seconds),
+                format!("{}", self.start_seconds + self.duration_seconds),
+                format!("{:.3}", self.duration_seconds),
+            ],
+        );
+        if let Some(hint) = &self.clamp_hint {
+            label = crate::i18n::trf_in(lang, "{}；警告：{}", &[label, hint.clone()]);
+        }
+        label
+    }
 }
 
 /// 当前走带栏的循环区间（只要 `start < end` 有效即供导出范围选用，不强制当前处于循环播放开关态）。
@@ -9327,23 +9444,6 @@ pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> 
         }
     }
     span
-}
-
-pub(super) fn range_label(
-    prefix: &str,
-    start_frame: u64,
-    frames: u64,
-    sample_rate_hz: u32,
-) -> String {
-    let start_seconds = start_frame as f64 / f64::from(sample_rate_hz);
-    let duration_seconds = frames as f64 / f64::from(sample_rate_hz);
-    crate::trf!(
-        "{} {}–{} 秒（{} 秒）",
-        prefix,
-        format!("{start_seconds:.3}"),
-        format!("{}", start_seconds + duration_seconds),
-        format!("{duration_seconds:.3}")
-    )
 }
 
 /// 全工程自然时长帧数（与全曲导出同一口径：可闻尾 + 自动导出尾）。
@@ -9394,32 +9494,33 @@ pub(super) fn format_render_range_error(
 /// 从已解析的共享区间生成导出范围选择（循环/选区/章节/自定义的唯一拼装点）。
 fn selection_from_range(
     mode: ExportRangeMode,
-    label_prefix: &str,
+    section: Option<&str>,
     range: yeban_model::render_range::RenderRange,
     sample_rate_hz: u32,
 ) -> ExportRangeSelection {
     let start_frame = range.start_frame;
     let frames = range.frames();
-    let mut label = range_label(label_prefix, start_frame, frames, sample_rate_hz);
-    if let Some(warning) = range.clamp_warning_value()
-        && let Some(hint) = warning.get("hint").and_then(serde_json::Value::as_str)
-    {
-        label = format!("{label}；警告：{hint}");
-    }
+    let clamp_hint = range.clamp_warning_value().and_then(|warning| {
+        warning
+            .get("hint")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    });
     ExportRangeSelection {
         mode,
         start_frame,
         frames,
         start_seconds: start_frame as f64 / f64::from(sample_rate_hz),
         duration_seconds: frames as f64 / f64::from(sample_rate_hz),
-        label,
+        section: section.map(str::to_owned),
+        clamp_hint,
     }
 }
 
 /// 从 tick 区间解析并成导出范围选择（唯一入口；循环/选区/章节/自定义都走这里）。
 fn selection_from_ticks(
     mode: ExportRangeMode,
-    label_prefix: &str,
+    section: Option<&str>,
     start_tick: u64,
     end_tick: u64,
     project: &YebanProjectV1,
@@ -9435,12 +9536,7 @@ fn selection_from_ticks(
     )
     .map_err(format_render_range_error)?
     .ok_or_else(|| "导出区间为空（未给出起点或终点）".to_owned())?;
-    Ok(selection_from_range(
-        mode,
-        label_prefix,
-        range,
-        sample_rate_hz,
-    ))
+    Ok(selection_from_range(mode, section, range, sample_rate_hz))
 }
 
 pub(super) fn range_from_ticks(
@@ -9449,7 +9545,7 @@ pub(super) fn range_from_ticks(
     project: &YebanProjectV1,
     sample_rate_hz: u32,
 ) -> Result<ExportRangeSelection, String> {
-    selection_from_ticks(mode, &mode.label(), span.0, span.1, project, sample_rate_hz)
+    selection_from_ticks(mode, None, span.0, span.1, project, sample_rate_hz)
 }
 
 /// 工程曲式章节（按起点 tick、终点 tick、名称排序，确定序）。
@@ -9527,7 +9623,10 @@ pub(super) fn parse_range_endpoint(
         .ok_or_else(|| format!("起止值 `{raw}` 无法换算成 tick（请检查速度/采样率）"))
 }
 
-pub(super) fn full_range_readout(ui: &MainWindow, project: &YebanProjectV1) -> String {
+pub(super) fn full_range_readout_fact(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+) -> ExportRangeReadout {
     // 全曲读数的时长口径与导出解析保持一致：时长格填了有限正数就按它截取/补静音，
     // 留空才回落到工程可闻尾。否则用户把 32 改成 300 后，读数仍停在 32 秒。
     let entered = ui
@@ -9538,17 +9637,7 @@ pub(super) fn full_range_readout(ui: &MainWindow, project: &YebanProjectV1) -> S
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
         .map(f64::from);
     let seconds = entered.or_else(|| crate::export_wav::project_audible_end_seconds(project));
-    seconds.map_or_else(
-        || crate::tr!("全曲（空工程 / 无可播内容）"),
-        |seconds| {
-            crate::trf!(
-                "{} 0.000–{} 秒（{} 秒）",
-                ExportRangeMode::Full.label(),
-                format!("{seconds:.3}"),
-                format!("{seconds:.3}")
-            )
-        },
-    )
+    ExportRangeReadout::Full { seconds }
 }
 
 pub(super) fn mode_range(
@@ -9564,7 +9653,8 @@ pub(super) fn mode_range(
             frames: 0,
             start_seconds: 0.0,
             duration_seconds: 0.0,
-            label: ExportRangeMode::Full.label(),
+            section: None,
+            clamp_hint: None,
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
@@ -9598,12 +9688,7 @@ pub(super) fn mode_range(
             )
             .map_err(format_render_range_error)?
             .ok_or_else(|| "导出区间为空（未给出起点或终点）".to_owned())?;
-            Ok(selection_from_range(
-                mode,
-                &mode.label(),
-                range,
-                sample_rate_hz,
-            ))
+            Ok(selection_from_range(mode, None, range, sample_rate_hz))
         }
         ExportRangeMode::Section => {
             let sections = section_spans(project);
@@ -9617,7 +9702,7 @@ pub(super) fn mode_range(
             let (start_tick, end_tick, name) = &sections[index];
             selection_from_ticks(
                 mode,
-                &format!("{} · {}", mode.label(), name),
+                Some(name),
                 *start_tick,
                 *end_tick,
                 project,
@@ -9650,13 +9735,15 @@ pub(super) fn resolve_export_range(
 /// T-FIX-2020649: range readouts disclose a silence tail past the audible
 /// end and a near-empty (e.g. reverse-drag-clamped 1-tick) range instead of
 /// letting the export silently produce mostly-silence or a few frames.
+/// T-FIX-2020587 merge: facts are stored on the readout and rendered in
+/// `lang` at display time, so a language switch re-renders the warning.
 pub(super) fn range_disclosure_suffix(
-    range: &ExportRangeSelection,
-    project: &YebanProjectV1,
+    lang: Language,
+    near_empty: bool,
+    silence_tail_seconds: Option<f64>,
 ) -> String {
-    let lang = super::roll_editing::current_language();
     let mut suffix = String::new();
-    if range.duration_seconds > 0.0 && range.duration_seconds < 0.005 {
+    if near_empty {
         suffix.push_str(&crate::l9!(lang;
             "；警告：区间极短（不足 0.005 秒），导出只有数帧，请确认不是反向拖拽钳位".to_string();
             "; warning: range is near-empty (under 0.005s), export holds only a few frames; check it is not a reverse-drag clamp".to_string();
@@ -9668,10 +9755,9 @@ pub(super) fn range_disclosure_suffix(
             "; предупреждение: диапазон почти пуст (менее 0,005 с), экспорт содержит лишь несколько кадров; проверьте, что это не зажим обратного перетаскивания".to_string();
             "; Warnung: Bereich ist nahezu leer (unter 0,005 s), der Export enthält nur wenige Frames; prüfen Sie, ob es kein Rückwärts-Ziehen-Anschlag ist".to_string()));
     }
-    if let Some(audible_end) = crate::export_wav::project_audible_end_seconds(project) {
-        let end = range.start_seconds + range.duration_seconds;
-        if end > audible_end + 0.001 {
-            let tail = format!("{:.3}", end - audible_end);
+    if let Some(tail_seconds) = silence_tail_seconds {
+        {
+            let tail = format!("{tail_seconds:.3}");
             suffix.push_str(&crate::l9!(lang;
                 format!("；警告：区间超出工程可闻末尾 {tail} 秒，超出部分为静音填充");
                 format!("; warning: range extends {tail}s past the audible end; the excess is silence padding");
@@ -9687,23 +9773,34 @@ pub(super) fn range_disclosure_suffix(
     suffix
 }
 
-pub(super) fn readout_for_mode(
+/// 范围读数的事实形态（渲染时再按语言查表，见 [`ExportRangeReadout`]）。
+pub(super) fn readout_fact_for_mode(
     mode: ExportRangeMode,
     ui: &MainWindow,
     project: &YebanProjectV1,
     sample_rate_hz: u32,
-) -> String {
+) -> ExportRangeReadout {
     match mode {
-        ExportRangeMode::Full => full_range_readout(ui, project),
+        ExportRangeMode::Full => full_range_readout_fact(ui, project),
         ExportRangeMode::Cycle
         | ExportRangeMode::Selection
         | ExportRangeMode::Custom
-        | ExportRangeMode::Section => mode_range(mode, ui, project, sample_rate_hz)
-            .map(|range| {
-                let suffix = range_disclosure_suffix(&range, project);
-                format!("{}{suffix}", range.label)
-            })
-            .unwrap_or_else(|reason| format!("{}：{reason}", mode.label())),
+        | ExportRangeMode::Section => match mode_range(mode, ui, project, sample_rate_hz) {
+            Ok(range) => {
+                let near_empty = range.duration_seconds > 0.0 && range.duration_seconds < 0.005;
+                let silence_tail_seconds = crate::export_wav::project_audible_end_seconds(project)
+                    .and_then(|audible_end| {
+                        let end = range.start_seconds + range.duration_seconds;
+                        (end > audible_end + 0.001).then_some(end - audible_end)
+                    });
+                ExportRangeReadout::Selection {
+                    selection: range,
+                    near_empty,
+                    silence_tail_seconds,
+                }
+            }
+            Err(reason) => ExportRangeReadout::Unavailable { mode, reason },
+        },
     }
 }
 
@@ -9711,7 +9808,7 @@ pub(super) fn readout_for_mode(
 pub(super) fn refresh_section_controls(ui: &MainWindow, project: &YebanProjectV1) {
     let sections = section_spans(project);
     let hz = project_sample_rate_hz(ui, project);
-    let options: Vec<slint::SharedString> = sections
+    let facts: Vec<ExportSectionOption> = sections
         .iter()
         .enumerate()
         .map(|(index, (start_tick, end_tick, name))| {
@@ -9723,28 +9820,24 @@ pub(super) fn refresh_section_controls(ui: &MainWindow, project: &YebanProjectV1
                 .tempo()
                 .frames_at_tick(*end_tick, yeban_model::PPQ, hz)
                 .map_or(0.0, |frames| frames as f64 / f64::from(hz));
-            let label = if name.trim().is_empty() {
-                format!(
-                    "{}/{} ({:.3}–{:.3} 秒)",
-                    index + 1,
-                    sections.len(),
-                    start_seconds,
-                    end_seconds
-                )
-            } else {
-                format!(
-                    "{}/{} {} ({:.3}–{:.3} 秒)",
-                    index + 1,
-                    sections.len(),
-                    name,
-                    start_seconds,
-                    end_seconds
-                )
-            };
-            slint::SharedString::from(label)
+            ExportSectionOption {
+                ordinal: format!("{}/{}", index + 1, sections.len()),
+                name: (!name.trim().is_empty()).then(|| name.clone()),
+                start: format!("{start_seconds:.3}"),
+                end: format!("{end_seconds:.3}"),
+            }
         })
         .collect();
-    ui.set_export_wav_section_options(slint::ModelRc::new(slint::VecModel::from(options)));
+    // 记下选项事实并立即按当前语言写进模型（之后切语言可重渲染）。
+    update_export_wav_disclosure(ui, |disclosure| {
+        disclosure.sections = Some(facts);
+        if let Some(options) = &disclosure.sections {
+            ui.set_export_wav_section_options(section_options_model(
+                options,
+                super::current_language(),
+            ));
+        }
+    });
     let current = ui.get_export_wav_section_index();
     let max_index = sections.len().saturating_sub(1) as i32;
     if sections.is_empty() {
@@ -9811,8 +9904,8 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
         (ExportRangeMode::Cycle, false, _) | (ExportRangeMode::Selection, _, false)
     );
     let hz = project_sample_rate_hz(ui, project);
-    let readout = readout_for_mode(mode, ui, project, hz);
-    ui.set_export_wav_range_readout(readout.clone().into());
+    let readout = readout_fact_for_mode(mode, ui, project, hz);
+    super::project_io::set_export_wav_range_readout(ui, readout);
     if unavailable {
         let lang = super::roll_editing::current_language();
         let msg = crate::l9!(lang;
@@ -9868,7 +9961,8 @@ pub(super) fn choose_export_range(
     let range = mode_range(mode, ui, project, hz)?;
     ui.set_export_wav_range_mode(mode.as_str().into());
     seed_seconds_for_range(ui, project, &range);
-    ui.set_export_wav_range_readout(readout_for_mode(mode, ui, project, hz).into());
+    let readout = readout_fact_for_mode(mode, ui, project, hz);
+    super::project_io::set_export_wav_range_readout(ui, readout);
     Ok(())
 }
 
@@ -12036,28 +12130,499 @@ pub(super) fn sfz_export_warning_with_details(
     Some(base)
 }
 
-/// 导出成功后的**实测行**：真峰值 / 积分响度 / 响度范围。
-pub(super) fn export_measurement_line(
+/// 导出弹窗四行动态披露的**事实快照**（T-FIX-2020587）。
+///
+/// 预检行 / 实测行 / 结果行 / 范围读数都只存事实，不存已查表的字符串；
+/// 渲染统一在 [`ExportWavDisclosure::render_into`] 里按当前界面语言查表。
+/// 导出中或完成后切换语言只重渲染同一份快照：不重跑预检、不重导出、进度不回退。
+#[derive(Clone, Default)]
+pub(super) struct ExportWavDisclosure {
+    pub(super) range: ExportRangeReadout,
+    pub(super) preflight: ExportPreflightLine,
+    pub(super) measurement: ExportMeasurementLine,
+    pub(super) result: ExportResultLine,
+    /// 章节下拉选项的事实形态（`None` = 尚未同步过，不碰模型）。
+    pub(super) sections: Option<Vec<ExportSectionOption>>,
+}
+
+/// 章节下拉选项的事实形态：序号 / 章节名 / 起止秒，渲染时按语言查表。
+#[derive(Clone)]
+pub(super) struct ExportSectionOption {
+    pub(super) ordinal: String,
+    pub(super) name: Option<String>,
+    pub(super) start: String,
+    pub(super) end: String,
+}
+
+impl ExportSectionOption {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        match &self.name {
+            Some(name) => crate::i18n::trf_in(
+                lang,
+                "{}/{} {} ({}–{} 秒)",
+                &[
+                    self.ordinal.clone(),
+                    name.clone(),
+                    self.start.clone(),
+                    self.end.clone(),
+                ],
+            ),
+            None => crate::i18n::trf_in(
+                lang,
+                "{}/{} ({}–{} 秒)",
+                &[self.ordinal.clone(), self.start.clone(), self.end.clone()],
+            ),
+        }
+    }
+}
+
+/// 把章节选项事实按 `lang` 组装成 Slint 模型。
+pub(super) fn section_options_model(
+    sections: &[ExportSectionOption],
+    lang: Language,
+) -> slint::ModelRc<slint::SharedString> {
+    let options: Vec<slint::SharedString> = sections
+        .iter()
+        .map(|option| slint::SharedString::from(option.render(lang)))
+        .collect();
+    slint::ModelRc::new(slint::VecModel::from(options))
+}
+
+/// 范围读数的事实形态（`export-wav-range-readout`）。
+#[derive(Clone, Default)]
+pub(super) enum ExportRangeReadout {
+    #[default]
+    Empty,
+    /// 没有可解析的工程时的回退（只显示模式标签）。
+    Mode(ExportRangeMode),
+    /// 全曲；`seconds = None` 表示空工程 / 无可播内容。
+    Full { seconds: Option<f64> },
+    /// 已解析的循环 / 选区 / 自定义起止 / 章节区段；披露事实随读数存，
+    /// 渲染时按当前语言生成警告后缀（T-FIX-2020649 + T-FIX-2020587）。
+    Selection {
+        selection: ExportRangeSelection,
+        near_empty: bool,
+        silence_tail_seconds: Option<f64>,
+    },
+    /// 范围不可用：`{模式}：{原因}`。
+    Unavailable {
+        mode: ExportRangeMode,
+        reason: String,
+    },
+}
+
+impl ExportRangeReadout {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        match self {
+            Self::Empty => String::new(),
+            Self::Mode(mode) => mode.label_in(lang),
+            Self::Full {
+                seconds: Some(seconds),
+            } => crate::i18n::trf_in(
+                lang,
+                "{} 0.000–{} 秒（{} 秒）",
+                &[
+                    ExportRangeMode::Full.label_in(lang),
+                    format!("{seconds:.3}"),
+                    format!("{seconds:.3}"),
+                ],
+            ),
+            Self::Full { seconds: None } => crate::i18n::tr_in(lang, "全曲（空工程 / 无可播内容）"),
+            Self::Selection {
+                selection,
+                near_empty,
+                silence_tail_seconds,
+            } => format!(
+                "{}{}",
+                selection.label_in(lang),
+                range_disclosure_suffix(lang, *near_empty, *silence_tail_seconds)
+            ),
+            Self::Unavailable { mode, reason } => {
+                crate::i18n::trf_in(lang, "{}：{}", &[mode.label_in(lang), reason.clone()])
+            }
+        }
+    }
+}
+
+/// 预检行（`export-wav-preflight`）。
+#[derive(Clone, Default)]
+pub(super) enum ExportPreflightLine {
+    #[default]
+    Empty,
+    /// 打开弹窗时的静态说明：导出前测量本次范围真峰值。
+    Idle,
+    /// 采样率不一致警告。
+    RateMismatch { hz: u32, project_hz: u32 },
+    /// 缺失素材警告。
+    MissingAssets { count: usize },
+    /// 点了导出、正在测量本次范围真峰值。
+    Measuring(ExportRangeSelection),
+    /// 异步预检给出的自动限制器预估（已触发自动限制器）。
+    EstimateAutoLimiter {
+        range: ExportRangeSelection,
+        tp: String,
+        pre_tp: String,
+        lufs: String,
+    },
+    /// 异步预检给出的显式限制器预估。
+    EstimateLimiter {
+        range: ExportRangeSelection,
+        tp: String,
+        pre_tp: String,
+        lufs: String,
+    },
+    /// 异步预检预估（未启用限制器）。
+    Estimate {
+        range: ExportRangeSelection,
+        tp: String,
+        lufs: String,
+    },
+    /// 导出完成：自动限制器已触发，`pre`/`post` 为限制器前/后真峰值（dBTP）。
+    DoneAutoLimiter { pre: Option<f32>, post: Option<f32> },
+    /// 导出完成：未触发自动限制器。
+    DoneNoLimiter { peak: Option<f32> },
+    /// 用户取消。
+    Cancelled,
+    /// 异步预检未完成。
+    Incomplete { reason: String },
+    /// 目标文件已存在，等待覆盖确认。
+    OverwritePrompt,
+    /// 点了取消按钮、worker 尚未收手。
+    CancelPending,
+    /// 还没有成功导出结果：先完成一次导出再打开目录。
+    NoSuccessExport,
+    /// 已在系统文件管理器打开输出目录。
+    OutputDirOpened { directory: String },
+    /// 打开输出目录失败（`reason` 为底层错误原文）。
+    OutputDirFailed { reason: String, directory: String },
+}
+
+impl ExportPreflightLine {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        match self {
+            Self::Empty => String::new(),
+            Self::Idle => crate::i18n::tr_in(
+                lang,
+                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器",
+            ),
+            Self::RateMismatch { hz, project_hz } => crate::i18n::trf_in(
+                lang,
+                "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz",
+                &[
+                    hz.to_string(),
+                    project_hz.to_string(),
+                    project_hz.to_string(),
+                ],
+            ),
+            Self::MissingAssets { count } => crate::i18n::trf_in(
+                lang,
+                "预检 · 警告：检测到 {} 个缺失音频素材（导出将包含静音或失败），请先核查素材池",
+                &[count.to_string()],
+            ),
+            Self::Measuring(range) => crate::i18n::trf_in(
+                lang,
+                "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）",
+                &[range.label_in(lang)],
+            ),
+            Self::EstimateAutoLimiter {
+                range,
+                tp,
+                pre_tp,
+                lufs,
+            } => crate::i18n::trf_in(
+                lang,
+                "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {} · 已按自动限制器预估",
+                &[
+                    range.label_in(lang),
+                    tp.clone(),
+                    pre_tp.clone(),
+                    lufs.clone(),
+                ],
+            ),
+            Self::EstimateLimiter {
+                range,
+                tp,
+                pre_tp,
+                lufs,
+            } => crate::i18n::trf_in(
+                lang,
+                "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {}",
+                &[
+                    range.label_in(lang),
+                    tp.clone(),
+                    pre_tp.clone(),
+                    lufs.clone(),
+                ],
+            ),
+            Self::Estimate { range, tp, lufs } => crate::i18n::trf_in(
+                lang,
+                "预检 · {} · 真峰值 {} · 响度 {}",
+                &[range.label_in(lang), tp.clone(), lufs.clone()],
+            ),
+            Self::DoneAutoLimiter { pre, post } => crate::i18n::trf_in(
+                lang,
+                "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {}",
+                &[
+                    pre.map_or_else(|| unmeasured(lang), |value| format!("{value:+.1} dBTP")),
+                    post.map_or_else(|| unmeasured(lang), |value| format!("{value:+.2} dBTP")),
+                ],
+            ),
+            Self::DoneNoLimiter { peak } => crate::i18n::trf_in(
+                lang,
+                "预检真峰值 {} · 阈值 -0.1 dBTP · 未触发自动限制器",
+                &[peak.map_or_else(|| unmeasured(lang), |value| format!("{value:+.1} dBTP"))],
+            ),
+            Self::Cancelled => crate::i18n::tr_in(lang, "预检已取消 · 未写入目标文件"),
+            Self::Incomplete { reason } => {
+                crate::i18n::trf_in(lang, "预检未完成 · {}", std::slice::from_ref(reason))
+            }
+            Self::OverwritePrompt => crate::i18n::tr_in(lang, "目标文件已存在，请确认是否覆盖"),
+            Self::CancelPending => super::exports_library::wav_cancel_status_text(lang).to_owned(),
+            Self::NoSuccessExport => {
+                crate::i18n::tr_in(lang, "尚无成功导出结果；先完成一次导出再打开目录")
+            }
+            Self::OutputDirOpened { directory } => crate::i18n::trf_in(
+                lang,
+                "已在系统文件管理器打开：{}",
+                std::slice::from_ref(directory),
+            ),
+            Self::OutputDirFailed { reason, directory } => crate::i18n::trf_in(
+                lang,
+                "打开输出目录失败：{}；请在文件管理器手动打开 {}",
+                &[reason.clone(), directory.clone()],
+            ),
+        }
+    }
+}
+
+/// 实测行（`export-wav-measurement`）。
+#[derive(Clone, Default)]
+pub(super) enum ExportMeasurementLine {
+    #[default]
+    Empty,
+    /// 尚未导出占位。
+    NotYet,
+    /// 预检实测。
+    Preflight {
+        tp: String,
+        lufs: String,
+        lra: String,
+        limiter: bool,
+    },
+    /// 导出完成后的实测（含解码后读数）。
+    Done(Box<crate::export_wav::WavExportReport>),
+    Failure {
+        reason: String,
+        next: String,
+    },
+    Cancelled,
+}
+
+impl ExportMeasurementLine {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        match self {
+            Self::Empty => String::new(),
+            Self::NotYet => crate::i18n::tr_in(
+                lang,
+                "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）",
+            ),
+            Self::Preflight {
+                tp,
+                lufs,
+                lra,
+                limiter,
+            } if *limiter => crate::i18n::trf_in(
+                lang,
+                "预检实测（含限制器）· 真峰值 {} · 响度 {} · LRA {}",
+                &[tp.clone(), lufs.clone(), lra.clone()],
+            ),
+            Self::Preflight { tp, lufs, lra, .. } => crate::i18n::trf_in(
+                lang,
+                "预检实测 · 真峰值 {} · 响度 {} · LRA {}",
+                &[tp.clone(), lufs.clone(), lra.clone()],
+            ),
+            Self::Done(report) => measurement_done_line_in(lang, report),
+            Self::Failure { reason, next } => crate::i18n::trf_in(
+                lang,
+                "未测 · 导出失败：{} · 下一步：{}",
+                &[reason.clone(), crate::i18n::tr_in(lang, next)],
+            ),
+            Self::Cancelled => crate::i18n::tr_in(lang, "未测出（导出已取消，未写入目标文件）"),
+        }
+    }
+}
+
+/// 结果区（`export-wav-result`）。
+#[derive(Clone, Default)]
+pub(super) enum ExportResultLine {
+    #[default]
+    Empty,
+    Success {
+        path: std::path::PathBuf,
+        range: ExportRangeSelection,
+        report: Box<crate::export_wav::WavExportReport>,
+    },
+    Failure {
+        code: Option<String>,
+        reason: String,
+        next: String,
+    },
+    Cancelled,
+}
+
+impl ExportResultLine {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        match self {
+            Self::Empty => String::new(),
+            Self::Success {
+                path,
+                range,
+                report,
+            } => export_result_line_in(lang, path, range, report),
+            Self::Failure {
+                code: Some(code),
+                reason,
+                next,
+            } => crate::i18n::trf_in(
+                lang,
+                "导出失败 [{}]：{} · 下一步：{}",
+                &[code.clone(), reason.clone(), crate::i18n::tr_in(lang, next)],
+            ),
+            Self::Failure {
+                code: None,
+                reason,
+                next,
+            } => crate::i18n::trf_in(
+                lang,
+                "导出失败：{} · 下一步：{}",
+                &[reason.clone(), crate::i18n::tr_in(lang, next)],
+            ),
+            Self::Cancelled => crate::i18n::tr_in(lang, "WAV 导出已取消（未写入目标文件）"),
+        }
+    }
+}
+
+impl ExportWavDisclosure {
+    /// 按 `lang` 把四行动态披露写进 UI（唯一渲染口径）。
+    pub(super) fn render_into(&self, ui: &MainWindow, lang: Language) {
+        ui.set_export_wav_range_readout(self.range.render(lang).into());
+        ui.set_export_wav_preflight(self.preflight.render(lang).into());
+        ui.set_export_wav_measurement(self.measurement.render(lang).into());
+        ui.set_export_wav_result(self.result.render(lang).into());
+    }
+}
+
+thread_local! {
+    /// 导出弹窗当前披露事实（只在 UI 线程读写）。
+    static EXPORT_WAV_DISCLOSURE: std::cell::RefCell<ExportWavDisclosure> =
+        std::cell::RefCell::new(ExportWavDisclosure::default());
+}
+
+/// 更新导出披露事实并立即按当前界面语言重渲染四行。
+pub(super) fn update_export_wav_disclosure(
+    ui: &MainWindow,
+    update: impl FnOnce(&mut ExportWavDisclosure),
+) {
+    EXPORT_WAV_DISCLOSURE.with(|slot| {
+        let mut disclosure = slot.borrow_mut();
+        update(&mut disclosure);
+        disclosure.render_into(ui, super::current_language());
+    });
+}
+
+/// 仅更新范围读数（范围控件变动时调用，其余三行保持原事实）。
+pub(super) fn set_export_wav_range_readout(ui: &MainWindow, readout: ExportRangeReadout) {
+    update_export_wav_disclosure(ui, |disclosure| disclosure.range = readout);
+}
+
+/// 语言切换时按新语言重渲染导出披露（不重测、不重导出）。
+pub(super) fn refresh_export_wav_disclosure_language(ui: &MainWindow) {
+    EXPORT_WAV_DISCLOSURE.with(|slot| {
+        let disclosure = slot.borrow();
+        let lang = super::current_language();
+        disclosure.render_into(ui, lang);
+        if let Some(sections) = &disclosure.sections {
+            ui.set_export_wav_section_options(section_options_model(sections, lang));
+        }
+    });
+}
+
+fn unmeasured(lang: Language) -> String {
+    crate::i18n::tr_in(lang, "未测出")
+}
+
+pub(super) fn trf_in_opt_dbtp(lang: Language, value: Option<f32>) -> String {
+    value.map_or_else(|| unmeasured(lang), |v| format!("{v:+.1} dBTP"))
+}
+
+pub(super) fn trf_in_opt_lufs(lang: Language, value: Option<f32>) -> String {
+    value.map_or_else(|| unmeasured(lang), |v| format!("{v:+.1} LUFS"))
+}
+
+pub(super) fn trf_in_opt_lu(lang: Language, value: Option<f32>) -> String {
+    value.map_or_else(|| unmeasured(lang), |v| format!("{v:.1} LU"))
+}
+
+/// 导出成功后的**实测行**（指定语言版本）：真峰值 / 积分响度 / 响度范围。
+pub(super) fn export_measurement_line_in(
+    lang: Language,
     true_peak_dbtp: Option<f32>,
     integrated_lufs: Option<f32>,
     loudness_range_lu: Option<f32>,
 ) -> String {
-    let true_peak = true_peak_dbtp.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} dBTP"));
-    let integrated =
-        integrated_lufs.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} LUFS"));
-    let range = loudness_range_lu.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} LU"));
-    format!("实测 · 真峰值 {true_peak} · 积分响度 {integrated} · LRA {range}")
+    crate::i18n::trf_in(
+        lang,
+        "实测 · 真峰值 {} · 积分响度 {} · LRA {}",
+        &[
+            trf_in_opt_dbtp(lang, true_peak_dbtp),
+            trf_in_opt_lufs(lang, integrated_lufs),
+            trf_in_opt_lu(lang, loudness_range_lu),
+        ],
+    )
 }
 
-/// 导出**失败**后的实测行：必须把上一轮的成功读数替换成“未测 + 原因”，
-pub(super) fn export_failure_measurement(reason: &str, next: &str) -> String {
-    format!("未测 · 导出失败：{reason} · 下一步：{next}")
+/// 实测行含解码后读数（MP3/OGG 等有损容器）：`（解码后 Δ…）` 后缀按语言查表。
+pub(super) fn measurement_done_line_in(
+    lang: Language,
+    report: &crate::export_wav::WavExportReport,
+) -> String {
+    if let Some(decoded) = &report.lossy_decoded {
+        let base = export_measurement_line_in(
+            lang,
+            decoded.true_peak_dbtp.or(report.true_peak_dbtp),
+            decoded.integrated_lufs.or(report.integrated_lufs),
+            decoded.loudness_range_lu.or(report.loudness_range_lu),
+        );
+        let suffix = match (decoded.peak_delta_db, decoded.lufs_delta_lu) {
+            (Some(peak_delta), Some(lufs_delta)) => crate::i18n::trf_in(
+                lang,
+                "（解码后 Δ{} dB / Δ{} LU）",
+                &[format!("{peak_delta:+.2}"), format!("{lufs_delta:+.2}")],
+            ),
+            (Some(peak_delta), None) => {
+                crate::i18n::trf_in(lang, "（解码后 Δ{} dB）", &[format!("{peak_delta:+.2}")])
+            }
+            _ => crate::i18n::tr_in(lang, "（解码实测）"),
+        };
+        format!("{base}{suffix}")
+    } else {
+        export_measurement_line_in(
+            lang,
+            report.true_peak_dbtp,
+            report.integrated_lufs,
+            report.loudness_range_lu,
+        )
+    }
 }
 
-/// `T-FIX-1138`：完成结果区。路径 / 范围 / 真峰值 / LUFS/LRA 一次写全，
-/// 导出成功的首行：容器名取自报告（`ExportContainer::name()` 的唯一副本），
-/// 全量/区间 × 全静音只在括号里拼限定语，四处成功回执共用这一份。
-pub(super) fn export_success_line(
+/// 导出成功行（指定语言）：容器名 / 范围限定语 / 持久化说明 / 落盘位置。
+pub(super) fn export_success_line_in(
+    lang: Language,
     container: &str,
     range: &ExportRangeSelection,
     render_empty: bool,
@@ -12065,45 +12630,81 @@ pub(super) fn export_success_line(
     landed: &str,
 ) -> String {
     let qualifier = match (range.mode == ExportRangeMode::Full, render_empty) {
-        (true, true) => "（全静音）".to_owned(),
+        (true, true) => crate::i18n::tr_in(lang, "（全静音）"),
         (true, false) => String::new(),
-        (false, true) => format!("（{}，全静音）", range.label),
-        (false, false) => format!("（{}）", range.label),
+        (false, true) => crate::i18n::trf_in(lang, "（{}，全静音）", &[range.label_in(lang)]),
+        (false, false) => crate::i18n::trf_in(lang, "（{}）", &[range.label_in(lang)]),
     };
-    format!("导出 {container} 完成{qualifier}{durability_clause} · {landed}")
+    crate::i18n::trf_in(
+        lang,
+        "导出 {} 完成{}{} · {}",
+        &[
+            container.to_owned(),
+            qualifier,
+            durability_clause.to_owned(),
+            landed.to_owned(),
+        ],
+    )
 }
 
-pub(super) fn export_result_line(
+/// `T-FIX-1138`：导出成功的首行（当前语言）。
+pub(super) fn export_success_line(
+    container: &str,
+    range: &ExportRangeSelection,
+    render_empty: bool,
+    durability_clause: &str,
+    landed: &str,
+) -> String {
+    export_success_line_in(
+        super::current_language(),
+        container,
+        range,
+        render_empty,
+        durability_clause,
+        landed,
+    )
+}
+
+/// `T-FIX-1138`：完成结果区（指定语言）。
+pub(super) fn export_result_line_in(
+    lang: Language,
     path: &std::path::Path,
     range: &ExportRangeSelection,
     report: &crate::export_wav::WavExportReport,
 ) -> String {
     let actual_seconds = report.frames as f64 / f64::from(report.sample_rate);
     let range_text = if range.mode == ExportRangeMode::Full {
-        format!("全曲 0.000–{actual_seconds:.3} 秒")
+        crate::i18n::trf_in(lang, "全曲 0.000–{} 秒", &[format!("{actual_seconds:.3}")])
     } else {
-        format!("{} · 实际 {actual_seconds:.3} 秒", range.label)
+        crate::i18n::trf_in(
+            lang,
+            "{} · 实际 {} 秒",
+            &[range.label_in(lang), format!("{actual_seconds:.3}")],
+        )
     };
-    let peak = report
-        .true_peak_dbtp
-        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBTP"));
-    let lufs = report
-        .integrated_lufs
-        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} LUFS"));
-    let lra = report
-        .loudness_range_lu
-        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:.1} LU"));
+    let peak = trf_in_opt_dbtp(lang, report.true_peak_dbtp);
+    let lufs = trf_in_opt_lufs(lang, report.integrated_lufs);
+    let lra = trf_in_opt_lu(lang, report.loudness_range_lu);
     let format_desc = match report.container {
-        "MP3" => "MP3 (有损 CBR 192 kbps)".to_owned(),
-        "OGG" => "OGG Vorbis (有损 q4.0)".to_owned(),
+        "MP3" => crate::i18n::tr_in(lang, "MP3 (有损 CBR 192 kbps)"),
+        "OGG" => crate::i18n::tr_in(lang, "OGG Vorbis (有损 q4.0)"),
         _ => format!("{} bit", report.bits),
     };
-    let mut text = format!(
-        "结果：{}\n范围：{range_text} · 真峰值 {peak} · 积分响度 {lufs} · LRA {lra}\n参数：{} Hz · {format_desc} · {} 声道 · {} 帧（{actual_seconds:.3} 秒）",
-        path.display(),
-        report.sample_rate,
-        report.channels,
-        report.frames,
+    let mut text = crate::i18n::trf_in(
+        lang,
+        "结果：{}\n范围：{} · 真峰值 {} · 积分响度 {} · LRA {}\n参数：{} Hz · {} · {} 声道 · {} 帧（{} 秒）",
+        &[
+            path.display().to_string(),
+            range_text,
+            peak,
+            lufs,
+            lra,
+            report.sample_rate.to_string(),
+            format_desc,
+            report.channels.to_string(),
+            report.frames.to_string(),
+            format!("{actual_seconds:.3}"),
+        ],
     );
     if let Some(lossy_note) = report.lossy_note() {
         text.push('\n');

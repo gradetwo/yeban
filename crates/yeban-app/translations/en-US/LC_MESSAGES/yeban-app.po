@@ -8364,3 +8364,219 @@ msgstr "Group drag refused: overlaps “{}” on the same track at {}–{} tick 
 
 msgid "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。"
 msgstr "[Loop Range] Loop range updated: {} - {} ticks (endpoint crossed the other side; clamped to at least 1 tick)."
+msgid "(无索引)"
+msgstr "(no index)"
+
+msgid "MIDI"
+msgstr "MIDI"
+
+msgid "MP3 (有损 CBR 192 kbps)"
+msgstr "MP3 (lossy CBR 192 kbps)"
+
+msgid "OGG Vorbis (有损 q4.0)"
+msgstr "OGG Vorbis (lossy q4.0)"
+
+msgid "{} ({} 字节)"
+msgstr "{} ({} bytes)"
+
+msgid "{} · 实际 {} 秒"
+msgstr "{} · actual {} s"
+
+msgid "{} 字节 · {}… · {} dB"
+msgstr "{} bytes · {}… · {} dB"
+
+msgid "{}/{} ({}–{} 秒)"
+msgstr "{}/{} ({}–{} s)"
+
+msgid "{}/{} {} ({}–{} 秒)"
+msgstr "{}/{} {} ({}–{} s)"
+
+msgid "{}：{}"
+msgstr "{}: {}"
+
+msgid "{}；警告：{}"
+msgstr "{}; warning: {}"
+
+msgid "全曲 0.000–{} 秒"
+msgstr "Whole song 0.000–{} s"
+
+msgid "字节数未知 · {}… · {} dB"
+msgstr "size unknown · {}… · {} dB"
+
+msgid "实测 · 真峰值 {} · 积分响度 {} · LRA {}"
+msgstr "Measured · True Peak {} · Integrated loudness {} · LRA {}"
+
+msgid "导出 {} 完成{}{} · {}"
+msgstr "Export {} complete{}{} · {}"
+
+msgid "导出失败 [{}]：{} · 下一步：{}"
+msgstr "Export failed [{}]: {} · Next step: {}"
+
+msgid "导出失败：{} · 下一步：{}"
+msgstr "Export failed: {} · Next step: {}"
+
+msgid "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。"
+msgstr "Will delete {} unreferenced assets ({} bytes in total): {}. Click “Confirm cleanup” again to run; undo can restore."
+
+msgid "尚无成功导出结果；先完成一次导出再打开目录"
+msgstr "No successful export yet; complete an export before opening the folder"
+
+msgid "已保存 {} 字节 → {}（{}）"
+msgstr "Saved {} bytes → {} ({})"
+
+msgid "已保存（持久化警告：{}）· {} 字节 → {}（{}）"
+msgstr "Saved (durability warning: {}) · {} bytes → {} ({})"
+
+msgid "已保存：{}"
+msgstr "Saved: {}"
+
+msgid "已在系统文件管理器打开：{}"
+msgstr "Opened in system file manager: {}"
+
+msgid "已打开：{}"
+msgstr "Opened: {}"
+
+msgid "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。"
+msgstr "Cleaned {} unreferenced assets ({} bytes); they will no longer be written on save; undo can restore."
+
+msgid "打开输出目录失败：{}；请在文件管理器手动打开 {}"
+msgstr "Failed to open output folder: {}; please open {} manually in your file manager"
+
+msgid "有未保存改动（尚未写盘）"
+msgstr "Unsaved changes (not written to disk yet)"
+
+msgid "未保存（当前工程尚未保存到磁盘）"
+msgstr "Unsaved (this project has not been saved to disk yet)"
+
+msgid "未引用 {} 项 · {} 字节"
+msgstr "{} unreferenced · {} bytes"
+
+msgid "未引用资产 0 项"
+msgstr "0 unreferenced assets"
+
+msgid "未测 · 导出失败：{} · 下一步：{}"
+msgstr "Not measured · Export failed: {} · Next step: {}"
+
+msgid "未测出"
+msgstr "Not measured"
+
+msgid "未测出（导出已取消，未写入目标文件）"
+msgstr "Not measured (export cancelled, target file not written)"
+
+msgid "本地原子写"
+msgstr "local atomic write"
+
+msgid "没有未引用资产，无需清理"
+msgstr "No unreferenced assets; nothing to clean up"
+
+msgid "清理未引用资产失败：{}"
+msgstr "Failed to clean up unreferenced assets: {}"
+
+msgid "目标文件已存在，请确认是否覆盖"
+msgstr "Target file already exists; confirm whether to overwrite"
+
+msgid "经控制面会话写盘（唯一写者）"
+msgstr "written via control-plane session (sole writer)"
+
+msgid "结果：{}\n范围：{} · 真峰值 {} · 积分响度 {} · LRA {}\n参数：{} Hz · {} · {} 声道 · {} 帧（{} 秒）"
+msgstr "Result: {}\nRange: {} · True Peak {} · Integrated loudness {} · LRA {}\nSettings: {} Hz · {} · {} channels · {} frames ({} s)"
+
+msgid "缺失 {} 件样本，首条原因：{} · 已保存 {} 字节 → {}（{}）"
+msgstr "Missing {} samples; first reason: {} · Saved {} bytes → {} ({})"
+
+msgid "音符 {} 条"
+msgstr "{} notes"
+
+msgid "音频"
+msgstr "Audio"
+
+msgid "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器"
+msgstr "Preflight · Measures this range's true peak before export; auto-enables the limiter above -0.1 dBTP"
+
+msgid "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）"
+msgstr "Preflight · Measuring the true peak of {} (auto-enables the limiter above -0.1 dBTP)"
+
+msgid "预检 · 警告：检测到 {} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
+msgstr "Preflight · Warning: {} missing audio assets detected (export will contain silence or fail); check the asset pool first"
+
+msgid "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz"
+msgstr "Preflight · Sample rate {} Hz does not match the project's {} Hz; export will be refused. Set it back to auto or {} Hz"
+
+msgid "预检已取消 · 未写入目标文件"
+msgstr "Preflight cancelled · target file not written"
+
+msgid "预检未完成 · {}"
+msgstr "Preflight incomplete · {}"
+
+msgid "预检真峰值 {} · 阈值 -0.1 dBTP · 未触发自动限制器"
+msgstr "Preflight true peak {} · threshold -0.1 dBTP · auto limiter not triggered"
+
+msgid "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {}"
+msgstr "Preflight true peak {} (threshold -0.1 dBTP) · auto limiter engaged · measured after limiting {}"
+
+msgid "（{}）"
+msgstr " ({})"
+
+msgid "（{}，全静音）"
+msgstr " ({}, all silent)"
+
+msgid "（全静音）"
+msgstr " (all silent)"
+
+msgid "（解码后 Δ{} dB / Δ{} LU）"
+msgstr " (decoded Δ{} dB / Δ{} LU)"
+
+msgid "（解码后 Δ{} dB）"
+msgstr " (decoded Δ{} dB)"
+
+msgid "（解码实测）"
+msgstr " (decoded measurement)"
+
+msgid "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。"
+msgstr "Fill in auto or an integer Hz for sample rate, 16/24/32f for bit depth, 1 or 2 for channels, and a finite positive number of seconds for duration, then retry."
+
+msgid "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲"
+msgstr "Set a loop range in the transport bar or select a clip in the arrangement first, then retry; or switch to the whole song"
+
+msgid "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。"
+msgstr "Shorten the export duration so the total frames do not exceed 172800000 frames (3600 s @ 48 kHz), then retry."
+
+msgid "缩短导出时长后重试。"
+msgstr "Shorten the export duration and retry."
+
+msgid "在导出对话框选择 WAV 或 BW64；BW64 须给出 ADM 数据目录，WAV 须清空它。"
+msgstr "Choose WAV or BW64 in the export dialog; BW64 requires an ADM data folder, WAV requires it to be cleared."
+
+msgid "检查格式与 ADM 数据目录后重试。"
+msgstr "Check the format and the ADM data folder, then retry."
+
+msgid "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+msgstr "Set the WAV export sample rate to the project sample rate (choose auto in the dialog); for other rates, pick one in the startup chooser when creating a project — the current project's sample rate cannot be changed."
+
+msgid "更换导出文件名或路径后重试。"
+msgstr "Change the export file name or path and retry."
+
+msgid "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。"
+msgstr "Set the bit depth to 16 or 24, or switch the format to WAV / BW64, then retry."
+
+msgid "先在工程里放入可导出的内容，或改选全曲范围后重试。"
+msgstr "Add exportable content to the project first, or switch the range to the whole song and retry."
+
+msgid "检查响度目标与限制器设置，改成有效值后重试。"
+msgstr "Check the loudness target and limiter settings, use valid values and retry."
+
+msgid "检查工程里插件的装载状态，修复或移除失效插件后重试。"
+msgstr "Check the load state of plug-ins in the project; repair or remove broken plug-ins and retry."
+
+msgid "缩短导出目录或文件名后重试。"
+msgstr "Shorten the export folder or file name and retry."
+
+msgid "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。"
+msgstr "Check the project content and instrument load states, then retry; if it still fails, report it with the receipt error code."
+
+msgid "重新打开导出对话框再导出。"
+msgstr "Reopen the export dialog and export again."
+
+msgid "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。"
+msgstr "First fix the sample= relative path and confirm the sample bytes are extracted or downloaded per assets/samples/manifest.json, or unbind the sampler on that track, then export again."
+

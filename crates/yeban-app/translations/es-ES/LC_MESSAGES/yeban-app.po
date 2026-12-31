@@ -8363,3 +8363,219 @@ msgstr "Arrastre del grupo rechazado: se solapa con «{}» en la misma pista en 
 
 msgid "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。"
 msgstr "[Rango de bucle] Rango de bucle actualizado: {} - {} ticks (el extremo cruzó el otro lado; limitado a al menos 1 tick)."
+msgid "(无索引)"
+msgstr "(sin índice)"
+
+msgid "MIDI"
+msgstr "MIDI"
+
+msgid "MP3 (有损 CBR 192 kbps)"
+msgstr "MP3 (con pérdida CBR 192 kbps)"
+
+msgid "OGG Vorbis (有损 q4.0)"
+msgstr "OGG Vorbis (con pérdida q4.0)"
+
+msgid "{} ({} 字节)"
+msgstr "{} ({} bytes)"
+
+msgid "{} · 实际 {} 秒"
+msgstr "{} · real {} s"
+
+msgid "{} 字节 · {}… · {} dB"
+msgstr "{} bytes · {}… · {} dB"
+
+msgid "{}/{} ({}–{} 秒)"
+msgstr "{}/{} ({}–{} s)"
+
+msgid "{}/{} {} ({}–{} 秒)"
+msgstr "{}/{} {} ({}–{} s)"
+
+msgid "{}：{}"
+msgstr "{}: {}"
+
+msgid "{}；警告：{}"
+msgstr "{}; advertencia: {}"
+
+msgid "全曲 0.000–{} 秒"
+msgstr "Canción completa 0.000–{} s"
+
+msgid "字节数未知 · {}… · {} dB"
+msgstr "tamaño desconocido · {}… · {} dB"
+
+msgid "实测 · 真峰值 {} · 积分响度 {} · LRA {}"
+msgstr "Medido · Pico real {} · Sonoridad integrada {} · LRA {}"
+
+msgid "导出 {} 完成{}{} · {}"
+msgstr "Exportación {} completada{}{} · {}"
+
+msgid "导出失败 [{}]：{} · 下一步：{}"
+msgstr "Error de exportación [{}]: {} · Siguiente paso: {}"
+
+msgid "导出失败：{} · 下一步：{}"
+msgstr "Error de exportación: {} · Siguiente paso: {}"
+
+msgid "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。"
+msgstr "Se eliminarán {} recursos sin referencias ({} bytes en total): {}. Pulse «Confirmar limpieza» de nuevo para ejecutar; deshacer puede restaurar."
+
+msgid "尚无成功导出结果；先完成一次导出再打开目录"
+msgstr "Aún no hay una exportación correcta; complete una exportación antes de abrir la carpeta"
+
+msgid "已保存 {} 字节 → {}（{}）"
+msgstr "Guardado {} bytes → {} ({})"
+
+msgid "已保存（持久化警告：{}）· {} 字节 → {}（{}）"
+msgstr "Guardado (advertencia de persistencia: {}) · {} bytes → {} ({})"
+
+msgid "已保存：{}"
+msgstr "Guardado: {}"
+
+msgid "已在系统文件管理器打开：{}"
+msgstr "Abierto en el gestor de archivos del sistema: {}"
+
+msgid "已打开：{}"
+msgstr "Abierto: {}"
+
+msgid "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。"
+msgstr "Se limpiaron {} recursos sin referencias ({} bytes); ya no se escribirán al guardar; deshacer puede restaurar."
+
+msgid "打开输出目录失败：{}；请在文件管理器手动打开 {}"
+msgstr "No se pudo abrir la carpeta de salida: {}; abra {} manualmente en el gestor de archivos"
+
+msgid "有未保存改动（尚未写盘）"
+msgstr "Cambios sin guardar (aún no escritos en el disco)"
+
+msgid "未保存（当前工程尚未保存到磁盘）"
+msgstr "Sin guardar (este proyecto aún no se ha guardado en el disco)"
+
+msgid "未引用 {} 项 · {} 字节"
+msgstr "{} sin referencias · {} bytes"
+
+msgid "未引用资产 0 项"
+msgstr "0 recursos sin referencias"
+
+msgid "未测 · 导出失败：{} · 下一步：{}"
+msgstr "No medido · Error de exportación: {} · Siguiente paso: {}"
+
+msgid "未测出"
+msgstr "No medido"
+
+msgid "未测出（导出已取消，未写入目标文件）"
+msgstr "No medido (exportación cancelada, archivo de destino no escrito)"
+
+msgid "本地原子写"
+msgstr "escritura atómica local"
+
+msgid "没有未引用资产，无需清理"
+msgstr "No hay recursos sin referencias; no hay nada que limpiar"
+
+msgid "清理未引用资产失败：{}"
+msgstr "Error al limpiar recursos sin referencias: {}"
+
+msgid "目标文件已存在，请确认是否覆盖"
+msgstr "El archivo de destino ya existe; confirme si desea sobrescribirlo"
+
+msgid "经控制面会话写盘（唯一写者）"
+msgstr "escrito mediante la sesión del plano de control (único escritor)"
+
+msgid "结果：{}\n范围：{} · 真峰值 {} · 积分响度 {} · LRA {}\n参数：{} Hz · {} · {} 声道 · {} 帧（{} 秒）"
+msgstr "Resultado: {}\nRango: {} · Pico real {} · Sonoridad integrada {} · LRA {}\nAjustes: {} Hz · {} · {} canales · {} tramas ({} s)"
+
+msgid "缺失 {} 件样本，首条原因：{} · 已保存 {} 字节 → {}（{}）"
+msgstr "Faltan {} muestras; primer motivo: {} · Guardado {} bytes → {} ({})"
+
+msgid "音符 {} 条"
+msgstr "{} notas"
+
+msgid "音频"
+msgstr "Audio"
+
+msgid "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器"
+msgstr "Precomprobación · Mide el pico real de este rango antes de exportar; activa automáticamente el limitador por encima de -0,1 dBTP"
+
+msgid "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）"
+msgstr "Precomprobación · Midiendo el pico real de {} (activa automáticamente el limitador por encima de -0,1 dBTP)"
+
+msgid "预检 · 警告：检测到 {} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
+msgstr "Precomprobación · Advertencia: se detectaron {} recursos de audio faltantes (la exportación incluirá silencio o fallará); revise primero el grupo de recursos"
+
+msgid "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz"
+msgstr "Precomprobación · La frecuencia de muestreo {} Hz no coincide con la del proyecto ({} Hz); la exportación se rechazará; vuelva a auto o {} Hz"
+
+msgid "预检已取消 · 未写入目标文件"
+msgstr "Precomprobación cancelada · archivo de destino no escrito"
+
+msgid "预检未完成 · {}"
+msgstr "Precomprobación incompleta · {}"
+
+msgid "预检真峰值 {} · 阈值 -0.1 dBTP · 未触发自动限制器"
+msgstr "Pico real de precomprobación {} · umbral -0,1 dBTP · limitador automático no activado"
+
+msgid "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {}"
+msgstr "Pico real de precomprobación {} (umbral -0,1 dBTP) · limitador automático activado · medido tras limitar {}"
+
+msgid "（{}）"
+msgstr " ({})"
+
+msgid "（{}，全静音）"
+msgstr " ({}, silencio)"
+
+msgid "（全静音）"
+msgstr " (todo silencio)"
+
+msgid "（解码后 Δ{} dB / Δ{} LU）"
+msgstr " (decodificado Δ{} dB / Δ{} LU)"
+
+msgid "（解码后 Δ{} dB）"
+msgstr " (decodificado Δ{} dB)"
+
+msgid "（解码实测）"
+msgstr " (medición decodificada)"
+
+msgid "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。"
+msgstr "Indique auto o un entero en Hz para la frecuencia de muestreo, 16/24/32f para la profundidad de bits, 1 o 2 para los canales y un número de segundos positivo finito para la duración, y vuelva a intentarlo."
+
+msgid "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲"
+msgstr "Primero defina un rango de bucle en la barra de transporte o seleccione un clip en la disposición y vuelva a intentarlo; también puede elegir la canción completa"
+
+msgid "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。"
+msgstr "Acorte la duración de la exportación para que el total de tramas no supere 172800000 tramas (3600 s a 48 kHz) y vuelva a intentarlo."
+
+msgid "缩短导出时长后重试。"
+msgstr "Acorte la duración de la exportación y vuelva a intentarlo."
+
+msgid "在导出对话框选择 WAV 或 BW64；BW64 须给出 ADM 数据目录，WAV 须清空它。"
+msgstr "Elija WAV o BW64 en el diálogo de exportación; BW64 requiere una carpeta de datos ADM y WAV requiere vaciarla."
+
+msgid "检查格式与 ADM 数据目录后重试。"
+msgstr "Revise el formato y la carpeta de datos ADM y vuelva a intentarlo."
+
+msgid "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+msgstr "Ajuste la frecuencia de muestreo de la exportación WAV a la del proyecto (elija auto en el diálogo); para otras frecuencias, elíjala en el selector de inicio al crear un proyecto: la del proyecto actual no se puede cambiar."
+
+msgid "更换导出文件名或路径后重试。"
+msgstr "Cambie el nombre o la ruta del archivo de exportación y vuelva a intentarlo."
+
+msgid "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。"
+msgstr "Cambie la profundidad de bits a 16 o 24, o cambie el formato a WAV / BW64 y vuelva a intentarlo."
+
+msgid "先在工程里放入可导出的内容，或改选全曲范围后重试。"
+msgstr "Primero añada contenido exportable al proyecto o cambie el rango a canción completa y vuelva a intentarlo."
+
+msgid "检查响度目标与限制器设置，改成有效值后重试。"
+msgstr "Revise el objetivo de sonoridad y los ajustes del limitador, use valores válidos y vuelva a intentarlo."
+
+msgid "检查工程里插件的装载状态，修复或移除失效插件后重试。"
+msgstr "Revise el estado de carga de los complementos del proyecto; repare o quite los complementos fallidos y vuelva a intentarlo."
+
+msgid "缩短导出目录或文件名后重试。"
+msgstr "Acorte la carpeta o el nombre del archivo de exportación y vuelva a intentarlo."
+
+msgid "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。"
+msgstr "Revise el contenido del proyecto y el estado de carga de los instrumentos y vuelva a intentarlo; si sigue fallando, repórtelo con el código de error del recibo."
+
+msgid "重新打开导出对话框再导出。"
+msgstr "Vuelva a abrir el diálogo de exportación y exporte de nuevo."
+
+msgid "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。"
+msgstr "Primero corrija la ruta relativa sample= y compruebe que los bytes de las muestras se extrajeron o descargaron según assets/samples/manifest.json, o desvincule el sampler de esa pista y exporte de nuevo."
+

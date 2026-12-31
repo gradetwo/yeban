@@ -612,7 +612,10 @@ export component ArrangementViewport inherits Rectangle {
         spacing: 0px;
 
         Rectangle {
-            height: (root.section-names.length > 0 ? 18px : 0px) + 24px
+            // T-FIX-2020587：工具栏拆两行（menu/snap/grid 一行，和弦展开 + 添加轨道另一行），
+            // 24px -> 44px（+18px 第二行 + 2px 行距），避免 fr「Développer les accords」/
+            // en「Expand Chords」在 248px 默认列宽下被挤成「E...」。轨道区在下方自动顺延。
+            height: (root.section-names.length > 0 ? 18px : 0px) + 44px
                 + (root.marker-list.length > 0 ? 16px : 0px)
                 + (root.show-chord-track ? 30px : 0px) + 2px;
             background: Theme.persona-bg-panel;
@@ -633,10 +636,12 @@ export component ArrangementViewport inherits Rectangle {
                         padding-bottom: 4px;
                         alignment: space-between;
 
-                        HorizontalLayout {
-                            alignment: space-between;
-                            Rectangle {
-                                width: Math.min(96px, Math.max(72px, menu-label.preferred-width + 10px));
+                        VerticalLayout {
+                            spacing: 2px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Rectangle {
+                                    width: Math.min(96px, Math.max(48px, menu-label.preferred-width + 10px));
                                 height: 18px;
                                 background: root.active-local-menu == "tracks" ? Tokens.accent : (arr-menu-touch.has-hover ? Tokens.bg-panel-alt : Tokens.bg-panel-alt);
                                 border-radius: 3px;
@@ -722,7 +727,9 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                                 TooltipBubble { text: @tr("编排层网格精度： 点击循环 1/1 ... 1/64（与卷帘同一张音符值表）"); is-visible: arr-grid-touch.has-hover; }
                             }
+                            }
                             HorizontalLayout {
+                                alignment: space-between;
                                 spacing: 4px;
                                 Rectangle {
                                     background: root.show-chord-track ? Tokens.accent.with-alpha(0.25) : (chord-toggle-touch.has-hover ? Tokens.skin-hover : transparent);
@@ -731,6 +738,7 @@ export component ArrangementViewport inherits Rectangle {
                                     border-color: root.show-chord-track ? Tokens.accent : Tokens.skin-hairline;
                                     height: 18px;
                                     accessible-role: button;
+                                    accessible-id: "arrangement-chord-toggle";
                                     accessible-label: root.show-chord-track ? @tr("和弦收起") : @tr("和弦展开");
                                     accessible-checkable: true;
                                     accessible-checked: root.show-chord-track;

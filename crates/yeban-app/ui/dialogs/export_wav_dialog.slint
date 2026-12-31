@@ -122,7 +122,7 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 678px : 634px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 720px : 676px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -233,7 +233,7 @@ export component ExportWavDialog inherits Rectangle {
                 width: parent.width;
                 height: Math.max(0px, parent.height - 102px);
                 content-width: self.width;
-                content-height: root.advanced-open ? 590px : 546px;
+                content-height: root.advanced-open ? 618px : 574px;
 
             UiText {
                 x: Tokens.space-6;
@@ -1386,9 +1386,11 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
 
+            // T-FIX-2020587：说明按可用宽度换行（原单行 16px elide 把 en「24/32f writes
+            // standard extensible WAV (...)」截成半句）；结果区顺延 28px，Flickable 内容高同步 +28。
             Rectangle {
                 x: Tokens.space-6;
-                y: 394px + root.measurement-row-shift;
+                y: 422px + root.measurement-row-shift;
                 width: parent.width - 48px;
                 height: 84px;
                 clip: true;
@@ -1412,7 +1414,7 @@ export component ExportWavDialog inherits Rectangle {
                 x: Tokens.space-6;
                 y: 376px + root.measurement-row-shift;
                 width: parent.width - 48px;
-                height: 16px;
+                height: 40px;
                 clip: true;
 
                 accessible-role: text;
@@ -1427,7 +1429,7 @@ export component ExportWavDialog inherits Rectangle {
                     text: @tr("24/32f 输出标准可扩展 WAV（旧工具如 Python wave 请选 16-bit）；无效参数会如实失败，不写半成品。");
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
-                    overflow: elide;
+                    wrap: word-wrap;
                 }
             }
 

@@ -23,8 +23,8 @@ pub use png::{PngError, REPO_MAX_FILE_BYTES, encode_rgb8, encode_rgb8_limited, e
 pub use port::{KeyCode, Operation, Permission, PointerButton, PortError, UiTestPort, authorize};
 pub use render::{
     DEFAULT_SCALE_FACTOR, GoldenEvidence, LivePort, RenderError, Tier1Window, artifact_dir,
-    compare_with_dynamic_masking, golden_evidence, logical_size_for, report_capability,
-    report_evidence, report_line, write_artifact,
+    compare_with_dynamic_masking, enable_event_loop_proxy, golden_evidence, logical_size_for,
+    pump_event_loop, report_capability, report_evidence, report_line, write_artifact,
 };
 pub use ssim::{SSIM_THRESHOLD, SsimError, Verdict, compare};
 pub use tree::{

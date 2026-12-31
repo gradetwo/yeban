@@ -2725,7 +2725,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         mixer_strips_scroll := Flickable {
                             vertical-stretch: 1;
                             interactive: false;
-                            content-width: Math.max(self.width, root.tracks.length * 88px + 6px);
+                            content-width: Math.max(self.width, root.tracks.length * 110px + 6px);
                             content-height: self.height;
 
                             TouchArea {
@@ -2750,15 +2750,17 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     for trk[tidx] in root.tracks : Rectangle {
                         property <bool> shown: trk.visible && (mixer_strips_scroll.width <= 0px
-                            || ((tidx * 88px + 82px) >= -mixer_strips_scroll.content-x - 88px
-                                && (tidx * 88px) <= -mixer_strips_scroll.content-x + mixer_strips_scroll.width + 88px));
+                            || ((tidx * 110px + 104px) >= -mixer_strips_scroll.content-x - 110px
+                                && (tidx * 110px) <= -mixer_strips_scroll.content-x + mixer_strips_scroll.width + 110px));
                         visible: self.shown;
-                        x: tidx * 88px + mixer_strips_scroll.content-x;
+                        x: tidx * 110px + mixer_strips_scroll.content-x;
                         y: 0px;
-                        width: 82px;
+                        // T-FIX-2020587：通道条 82px -> 104px（步距 88 -> 110），标题行给轨道名
+                        // 68px（原 46px），「OriginalOnly」等不再被截成「Origina...」；悬停给全称。
+                        width: 104px;
                         height: parent.height;
                         if self.shown : Rectangle {
-                            width: 82px;
+                            width: 104px;
                             height: parent.height;
                             accessible-role: groupbox;
                         accessible-id: "track-" + (trk.id - 1) + "-channel-strip";
@@ -2790,12 +2792,23 @@ export component UnifiedLowerDock inherits Rectangle {
                                 border-radius: 2px;
                                 border-width: 1px;
                                 border-color: trk.color.mix(Tokens.bg-shell, 0.60);
+                                strip_title_touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { root.select-track(trk.id); }
+                                }
+                                TooltipBubble {
+                                    text: trk.name;
+                                    is-visible: strip_title_touch.has-hover && strip_name_label.preferred-width > strip_name_label.width;
+                                    tip-offset-y: -22px;
+                                }
                                 HorizontalLayout {
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     spacing: 2px;
                                     alignment: space-between;
-                                    Text {
+                                    strip_name_label := Text {
                                         text: trk.name;
                                         font-family: Tokens.font-ui;
                                         font-size: 9.5px;
@@ -3655,7 +3668,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     if root.active-tab == "mixer" : Rectangle {
-                        width: 82px;
+                        width: 104px;
                         vertical-stretch: 1;
                         background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-shell;
                         border-radius: 4px;

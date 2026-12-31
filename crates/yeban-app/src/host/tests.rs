@@ -609,7 +609,8 @@ mod t2016008_humanize_tests {
             frames: 480_000,
             start_seconds: 0.0,
             duration_seconds: 10.0,
-            label: "全曲".to_owned(),
+            section: None,
+            clamp_hint: None,
         };
         let wav = export_success_line("WAV", &full, false, "", "audio.wav");
         assert_eq!(wav, "导出 WAV 完成 · audio.wav", "actual: {wav}");
@@ -638,11 +639,13 @@ mod t2016008_humanize_tests {
             frames: 480_000,
             start_seconds: 0.0,
             duration_seconds: 10.0,
-            label: "循环 0.0–10.0 秒".to_owned(),
+            section: None,
+            clamp_hint: None,
         };
         let line = export_success_line("FLAC", &range, true, "（持久化警告：慢盘）", "out.flac");
         assert_eq!(
-            line, "导出 FLAC 完成（循环 0.0–10.0 秒，全静音）（持久化警告：慢盘） · out.flac",
+            line,
+            "导出 FLAC 完成（循环 0.000–10 秒（10.000 秒），全静音）（持久化警告：慢盘） · out.flac",
             "actual: {line}"
         );
     }

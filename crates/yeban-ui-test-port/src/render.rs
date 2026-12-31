@@ -1,11 +1,16 @@
 //! Tier-1 软件光栅化截图 —— `[ARCH-SLINT-001]` / `[ROAD-M0-008]` / `[ROAD-M3-007]` / `[MUST-GATE-015]`。
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::platform::{
+    EventLoopProxy, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent,
+};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
 
 use crate::image::{Rgb8Image, Size};
@@ -98,6 +103,68 @@ impl From<TreeError> for RenderError {
     }
 }
 
+/// 是否启用无头事件循环代理（缺省关闭）。
+///
+/// Slint 的 `set_platform` 把 `EventLoopProxy` 存进**进程级** `OnceCell`，
+/// 一旦安装代理，第二个测试线程再装 Tier-1 平台就会报 `AlreadySet`。因此
+/// 只有需要等待异步 UI 回调的单测试进程显式调用
+/// [`enable_event_loop_proxy`]，其余 GUI 测试保持原行为。
+static EVENT_LOOP_PROXY_ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// 打开无头事件循环代理；必须在创建 `LivePort` 之前调用（每进程一次）。
+pub fn enable_event_loop_proxy() {
+    EVENT_LOOP_PROXY_ENABLED.store(true, Ordering::SeqCst);
+}
+
+/// 无头事件循环代理：`slint::invoke_from_event_loop` / `upgrade_in_event_loop`
+/// 投递的回调先入队，由测试线程调用 [`pump_event_loop`] 显式执行。
+///
+/// 没有它时，Tier-1 平台拿不到 `EventLoopProxy`，异步 worker 的 UI 收尾回调
+/// （`upgrade_in_event_loop`）会被 Slint 直接判为 `NoEventLoopProvider` 丢弃。
+#[derive(Default)]
+struct Tier1EventLoopProxy;
+
+static PENDING_EVENT_LOOP_CALLBACKS: Mutex<VecDeque<Box<dyn FnOnce() + Send>>> =
+    Mutex::new(VecDeque::new());
+
+impl EventLoopProxy for Tier1EventLoopProxy {
+    fn quit_event_loop(&self) -> Result<(), slint::EventLoopError> {
+        Ok(())
+    }
+
+    fn invoke_from_event_loop(
+        &self,
+        event: Box<dyn FnOnce() + Send>,
+    ) -> Result<(), slint::EventLoopError> {
+        PENDING_EVENT_LOOP_CALLBACKS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push_back(event);
+        Ok(())
+    }
+}
+
+/// 在测试线程上按入队顺序执行所有待投递的 Slint 事件循环回调，返回执行条数。
+///
+/// 对应真实应用中事件循环对 `invoke_from_event_loop` 的投递；测试里须在
+/// 等待后台 worker 完成后调用，UI 收尾才会上屏。
+pub fn pump_event_loop() -> usize {
+    let mut ran = 0;
+    loop {
+        let next = PENDING_EVENT_LOOP_CALLBACKS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .pop_front();
+        match next {
+            Some(callback) => {
+                callback();
+                ran += 1;
+            }
+            None => return ran,
+        }
+    }
+}
+
 /// 自研 `Platform`：把唯一的窗口适配器交给 [`MinimalSoftwareWindow`]。
 struct Tier1Platform {
     window: Rc<MinimalSoftwareWindow>,
@@ -106,6 +173,14 @@ struct Tier1Platform {
 impl Platform for Tier1Platform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.window.clone())
+    }
+
+    fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
+        if EVENT_LOOP_PROXY_ENABLED.load(Ordering::SeqCst) {
+            Some(Box::new(Tier1EventLoopProxy))
+        } else {
+            None
+        }
     }
 }
 

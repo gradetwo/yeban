@@ -8363,3 +8363,219 @@ msgstr "Gruppenzug abgelehnt: überlappt „{}“ auf derselben Spur bei {}–{}
 
 msgid "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。"
 msgstr "[Loop-Bereich] Loop-Bereich aktualisiert: {} - {} Ticks (Endpunkt hat die Gegenseite überschritten; auf mindestens 1 Tick begrenzt)."
+msgid "(无索引)"
+msgstr "(kein Index)"
+
+msgid "MIDI"
+msgstr "MIDI"
+
+msgid "MP3 (有损 CBR 192 kbps)"
+msgstr "MP3 (verlustbehaftet CBR 192 kbps)"
+
+msgid "OGG Vorbis (有损 q4.0)"
+msgstr "OGG Vorbis (verlustbehaftet q4.0)"
+
+msgid "{} ({} 字节)"
+msgstr "{} ({} Bytes)"
+
+msgid "{} · 实际 {} 秒"
+msgstr "{} · tatsächlich {} s"
+
+msgid "{} 字节 · {}… · {} dB"
+msgstr "{} Bytes · {}… · {} dB"
+
+msgid "{}/{} ({}–{} 秒)"
+msgstr "{}/{} ({}–{} s)"
+
+msgid "{}/{} {} ({}–{} 秒)"
+msgstr "{}/{} {} ({}–{} s)"
+
+msgid "{}：{}"
+msgstr "{}: {}"
+
+msgid "{}；警告：{}"
+msgstr "{}; Warnung: {}"
+
+msgid "全曲 0.000–{} 秒"
+msgstr "Ganzes Stück 0.000–{} s"
+
+msgid "字节数未知 · {}… · {} dB"
+msgstr "Größe unbekannt · {}… · {} dB"
+
+msgid "实测 · 真峰值 {} · 积分响度 {} · LRA {}"
+msgstr "Gemessen · True Peak {} · Integrierte Lautheit {} · LRA {}"
+
+msgid "导出 {} 完成{}{} · {}"
+msgstr "{} Export abgeschlossen{}{} · {}"
+
+msgid "导出失败 [{}]：{} · 下一步：{}"
+msgstr "Export fehlgeschlagen [{}]: {} · Nächster Schritt: {}"
+
+msgid "导出失败：{} · 下一步：{}"
+msgstr "Export fehlgeschlagen: {} · Nächster Schritt: {}"
+
+msgid "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。"
+msgstr "Es werden {} nicht referenzierte Assets ({} Bytes gesamt) gelöscht: {}. Erneut auf „Aufräumen bestätigen“ klicken zum Ausführen; Rückgängig kann wiederherstellen."
+
+msgid "尚无成功导出结果；先完成一次导出再打开目录"
+msgstr "Noch kein erfolgreicher Export; schließen Sie zuerst einen Export ab, bevor Sie den Ordner öffnen"
+
+msgid "已保存 {} 字节 → {}（{}）"
+msgstr "Gespeichert: {} Bytes → {} ({})"
+
+msgid "已保存（持久化警告：{}）· {} 字节 → {}（{}）"
+msgstr "Gespeichert (Persistenzwarnung: {}) · {} Bytes → {} ({})"
+
+msgid "已保存：{}"
+msgstr "Gespeichert: {}"
+
+msgid "已在系统文件管理器打开：{}"
+msgstr "Im System-Dateimanager geöffnet: {}"
+
+msgid "已打开：{}"
+msgstr "Geöffnet: {}"
+
+msgid "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。"
+msgstr "{} nicht referenzierte Assets aufgeräumt ({} Bytes); sie werden beim Speichern nicht mehr geschrieben; Rückgängig kann wiederherstellen."
+
+msgid "打开输出目录失败：{}；请在文件管理器手动打开 {}"
+msgstr "Ausgabeordner konnte nicht geöffnet werden: {}; bitte {} im Dateimanager manuell öffnen"
+
+msgid "有未保存改动（尚未写盘）"
+msgstr "Ungespeicherte Änderungen (noch nicht auf Datenträger geschrieben)"
+
+msgid "未保存（当前工程尚未保存到磁盘）"
+msgstr "Ungespeichert (dieses Projekt wurde noch nicht auf dem Datenträger gespeichert)"
+
+msgid "未引用 {} 项 · {} 字节"
+msgstr "{} nicht referenziert · {} Bytes"
+
+msgid "未引用资产 0 项"
+msgstr "0 nicht referenzierte Assets"
+
+msgid "未测 · 导出失败：{} · 下一步：{}"
+msgstr "Nicht gemessen · Export fehlgeschlagen: {} · Nächster Schritt: {}"
+
+msgid "未测出"
+msgstr "Nicht gemessen"
+
+msgid "未测出（导出已取消，未写入目标文件）"
+msgstr "Nicht gemessen (Export abgebrochen, Zieldatei nicht geschrieben)"
+
+msgid "本地原子写"
+msgstr "lokales atomares Schreiben"
+
+msgid "没有未引用资产，无需清理"
+msgstr "Keine nicht referenzierten Assets; nichts aufzuräumen"
+
+msgid "清理未引用资产失败：{}"
+msgstr "Aufräumen nicht referenzierter Assets fehlgeschlagen: {}"
+
+msgid "目标文件已存在，请确认是否覆盖"
+msgstr "Zieldatei existiert bereits; bitte bestätigen, ob überschrieben werden soll"
+
+msgid "经控制面会话写盘（唯一写者）"
+msgstr "über die Control-Plane-Sitzung geschrieben (einziger Schreiber)"
+
+msgid "结果：{}\n范围：{} · 真峰值 {} · 积分响度 {} · LRA {}\n参数：{} Hz · {} · {} 声道 · {} 帧（{} 秒）"
+msgstr "Ergebnis: {}\nBereich: {} · True Peak {} · Integrierte Lautheit {} · LRA {}\nEinstellungen: {} Hz · {} · {} Kanäle · {} Frames ({} s)"
+
+msgid "缺失 {} 件样本，首条原因：{} · 已保存 {} 字节 → {}（{}）"
+msgstr "{} Samples fehlen; erster Grund: {} · Gespeichert: {} Bytes → {} ({})"
+
+msgid "音符 {} 条"
+msgstr "{} Noten"
+
+msgid "音频"
+msgstr "Audio"
+
+msgid "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器"
+msgstr "Vorprüfung · Misst den True Peak dieses Bereichs vor dem Export; über -0,1 dBTP wird der Limiter automatisch aktiviert"
+
+msgid "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）"
+msgstr "Vorprüfung · True Peak von {} wird gemessen (über -0,1 dBTP wird der Limiter automatisch aktiviert)"
+
+msgid "预检 · 警告：检测到 {} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
+msgstr "Vorprüfung · Warnung: {} fehlende Audio-Assets erkannt (Export enthält Stille oder schlägt fehl); bitte zuerst den Asset-Pool prüfen"
+
+msgid "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz"
+msgstr "Vorprüfung · Abtastrate {} Hz stimmt nicht mit der Projektrate {} Hz überein; der Export wird abgelehnt; bitte auf auto oder {} Hz zurücksetzen"
+
+msgid "预检已取消 · 未写入目标文件"
+msgstr "Vorprüfung abgebrochen · Zieldatei nicht geschrieben"
+
+msgid "预检未完成 · {}"
+msgstr "Vorprüfung unvollständig · {}"
+
+msgid "预检真峰值 {} · 阈值 -0.1 dBTP · 未触发自动限制器"
+msgstr "Vorprüfung True Peak {} · Schwelle -0,1 dBTP · Auto-Limiter nicht ausgelöst"
+
+msgid "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {}"
+msgstr "Vorprüfung True Peak {} (Schwelle -0,1 dBTP) · Auto-Limiter aktiviert · nach Begrenzung gemessen {}"
+
+msgid "（{}）"
+msgstr " ({})"
+
+msgid "（{}，全静音）"
+msgstr " ({}, ganz still)"
+
+msgid "（全静音）"
+msgstr " (ganz still)"
+
+msgid "（解码后 Δ{} dB / Δ{} LU）"
+msgstr " (dekodiert Δ{} dB / Δ{} LU)"
+
+msgid "（解码后 Δ{} dB）"
+msgstr " (dekodiert Δ{} dB)"
+
+msgid "（解码实测）"
+msgstr " (dekodierte Messung)"
+
+msgid "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。"
+msgstr "Geben Sie für die Abtastrate auto oder eine ganze Zahl in Hz, für die Bittiefe 16/24/32f, für die Kanäle 1 oder 2 und für die Dauer eine endliche positive Sekundenzahl ein, und versuchen Sie es erneut."
+
+msgid "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲"
+msgstr "Legen Sie zuerst einen Loop-Bereich in der Transportleiste fest oder wählen Sie einen Clip im Arrangement aus und versuchen Sie es erneut; alternativ können Sie das ganze Stück wählen"
+
+msgid "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。"
+msgstr "Verkürzen Sie die Exportdauer, sodass die Gesamtbildzahl 172800000 Frames (3600 s bei 48 kHz) nicht überschreitet, und versuchen Sie es erneut."
+
+msgid "缩短导出时长后重试。"
+msgstr "Verkürzen Sie die Exportdauer und versuchen Sie es erneut."
+
+msgid "在导出对话框选择 WAV 或 BW64；BW64 须给出 ADM 数据目录，WAV 须清空它。"
+msgstr "Wählen Sie im Exportdialog WAV oder BW64; BW64 erfordert einen ADM-Datenordner, WAV erfordert, ihn zu leeren."
+
+msgid "检查格式与 ADM 数据目录后重试。"
+msgstr "Prüfen Sie Format und ADM-Datenordner und versuchen Sie es erneut."
+
+msgid "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+msgstr "Setzen Sie die WAV-Export-Abtastrate auf die Projekt-Abtastrate (im Dialog auto wählen); für andere Raten wählen Sie sie beim Erstellen eines Projekts im Startdialog — die Abtastrate des aktuellen Projekts ist nicht änderbar."
+
+msgid "更换导出文件名或路径后重试。"
+msgstr "Ändern Sie Dateinamen oder Pfad des Exports und versuchen Sie es erneut."
+
+msgid "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。"
+msgstr "Stellen Sie die Bittiefe auf 16 oder 24 oder wechseln Sie das Format auf WAV / BW64 und versuchen Sie es erneut."
+
+msgid "先在工程里放入可导出的内容，或改选全曲范围后重试。"
+msgstr "Fügen Sie zuerst exportierbare Inhalte zum Projekt hinzu oder wählen Sie den Bereich „Ganzes Stück“ und versuchen Sie es erneut."
+
+msgid "检查响度目标与限制器设置，改成有效值后重试。"
+msgstr "Prüfen Sie Lautheitsziel und Limiter-Einstellungen, verwenden Sie gültige Werte und versuchen Sie es erneut."
+
+msgid "检查工程里插件的装载状态，修复或移除失效插件后重试。"
+msgstr "Prüfen Sie den Ladestatus der Plug-ins im Projekt; reparieren oder entfernen Sie defekte Plug-ins und versuchen Sie es erneut."
+
+msgid "缩短导出目录或文件名后重试。"
+msgstr "Verkürzen Sie Exportordner oder Dateinamen und versuchen Sie es erneut."
+
+msgid "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。"
+msgstr "Prüfen Sie Projektinhalt und Instrument-Ladezustände und versuchen Sie es erneut; bei weiterhin fehlschlagendem Export bitte mit dem Fehlercode der Quittung melden."
+
+msgid "重新打开导出对话框再导出。"
+msgstr "Öffnen Sie den Exportdialog erneut und exportieren Sie noch einmal."
+
+msgid "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。"
+msgstr "Korrigieren Sie zuerst den relativen Pfad sample= und stellen Sie sicher, dass die Sample-Bytes gemäß assets/samples/manifest.json entpackt oder heruntergeladen wurden, oder lösen Sie den Sampler auf dieser Spur und exportieren Sie erneut."
+

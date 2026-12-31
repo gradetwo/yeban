@@ -8363,3 +8363,219 @@ msgstr "Glisser-déposer du groupe refusé : chevauche « {} » sur la même pis
 
 msgid "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。"
 msgstr "[Plage de boucle] Plage de boucle mise à jour : {} - {} ticks (le point de fin a dépassé l'autre côté ; limité à au moins 1 tick)."
+msgid "(无索引)"
+msgstr "(sans index)"
+
+msgid "MIDI"
+msgstr "MIDI"
+
+msgid "MP3 (有损 CBR 192 kbps)"
+msgstr "MP3 (avec perte CBR 192 kbps)"
+
+msgid "OGG Vorbis (有损 q4.0)"
+msgstr "OGG Vorbis (avec perte q4.0)"
+
+msgid "{} ({} 字节)"
+msgstr "{} ({} octets)"
+
+msgid "{} · 实际 {} 秒"
+msgstr "{} · réel {} s"
+
+msgid "{} 字节 · {}… · {} dB"
+msgstr "{} octets · {}… · {} dB"
+
+msgid "{}/{} ({}–{} 秒)"
+msgstr "{}/{} ({}–{} s)"
+
+msgid "{}/{} {} ({}–{} 秒)"
+msgstr "{}/{} {} ({}–{} s)"
+
+msgid "{}：{}"
+msgstr "{} : {}"
+
+msgid "{}；警告：{}"
+msgstr "{} ; avertissement : {}"
+
+msgid "全曲 0.000–{} 秒"
+msgstr "Morceau entier 0.000–{} s"
+
+msgid "字节数未知 · {}… · {} dB"
+msgstr "taille inconnue · {}… · {} dB"
+
+msgid "实测 · 真峰值 {} · 积分响度 {} · LRA {}"
+msgstr "Mesuré · Vrai pic {} · Sonie intégrée {} · LRA {}"
+
+msgid "导出 {} 完成{}{} · {}"
+msgstr "Export {} terminé{}{} · {}"
+
+msgid "导出失败 [{}]：{} · 下一步：{}"
+msgstr "Échec de l’export [{}] : {} · Étape suivante : {}"
+
+msgid "导出失败：{} · 下一步：{}"
+msgstr "Échec de l’export : {} · Étape suivante : {}"
+
+msgid "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。"
+msgstr "Supprimera {} ressources non référencées ({} octets au total) : {}. Cliquez de nouveau sur « Confirmer le nettoyage » pour exécuter ; l’annulation peut restaurer."
+
+msgid "尚无成功导出结果；先完成一次导出再打开目录"
+msgstr "Aucune exportation réussie pour l’instant ; effectuez d’abord une exportation avant d’ouvrir le dossier"
+
+msgid "已保存 {} 字节 → {}（{}）"
+msgstr "Enregistré {} octets → {} ({})"
+
+msgid "已保存（持久化警告：{}）· {} 字节 → {}（{}）"
+msgstr "Enregistré (avertissement de persistance : {}) · {} octets → {} ({})"
+
+msgid "已保存：{}"
+msgstr "Enregistré : {}"
+
+msgid "已在系统文件管理器打开：{}"
+msgstr "Ouvert dans le gestionnaire de fichiers du système : {}"
+
+msgid "已打开：{}"
+msgstr "Ouvert : {}"
+
+msgid "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。"
+msgstr "{} ressources non référencées nettoyées ({} octets) ; elles ne seront plus écrites à l’enregistrement ; l’annulation peut restaurer."
+
+msgid "打开输出目录失败：{}；请在文件管理器手动打开 {}"
+msgstr "Impossible d’ouvrir le dossier de sortie : {} ; ouvrez {} manuellement dans le gestionnaire de fichiers"
+
+msgid "有未保存改动（尚未写盘）"
+msgstr "Modifications non enregistrées (pas encore écrites sur le disque)"
+
+msgid "未保存（当前工程尚未保存到磁盘）"
+msgstr "Non enregistré (ce projet n’a pas encore été enregistré sur le disque)"
+
+msgid "未引用 {} 项 · {} 字节"
+msgstr "{} non référencées · {} octets"
+
+msgid "未引用资产 0 项"
+msgstr "0 ressource non référencée"
+
+msgid "未测 · 导出失败：{} · 下一步：{}"
+msgstr "Non mesuré · Échec de l’export : {} · Étape suivante : {}"
+
+msgid "未测出"
+msgstr "Non mesuré"
+
+msgid "未测出（导出已取消，未写入目标文件）"
+msgstr "Non mesuré (exportation annulée, fichier cible non écrit)"
+
+msgid "本地原子写"
+msgstr "écriture atomique locale"
+
+msgid "没有未引用资产，无需清理"
+msgstr "Aucune ressource non référencée ; rien à nettoyer"
+
+msgid "清理未引用资产失败：{}"
+msgstr "Échec du nettoyage des ressources non référencées : {}"
+
+msgid "目标文件已存在，请确认是否覆盖"
+msgstr "Le fichier cible existe déjà ; confirmez si vous voulez l’écraser"
+
+msgid "经控制面会话写盘（唯一写者）"
+msgstr "écrit via la session du plan de contrôle (unique rédacteur)"
+
+msgid "结果：{}\n范围：{} · 真峰值 {} · 积分响度 {} · LRA {}\n参数：{} Hz · {} · {} 声道 · {} 帧（{} 秒）"
+msgstr "Résultat : {}\nPlage : {} · Vrai pic {} · Sonie intégrée {} · LRA {}\nParamètres : {} Hz · {} · {} canaux · {} images ({} s)"
+
+msgid "缺失 {} 件样本，首条原因：{} · 已保存 {} 字节 → {}（{}）"
+msgstr "{} échantillons manquants ; première raison : {} · Enregistré {} octets → {} ({})"
+
+msgid "音符 {} 条"
+msgstr "{} notes"
+
+msgid "音频"
+msgstr "Audio"
+
+msgid "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器"
+msgstr "Pré-contrôle · Mesure le vrai pic de cette plage avant l’export ; active automatiquement le limiteur au-delà de -0,1 dBTP"
+
+msgid "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）"
+msgstr "Pré-contrôle · Mesure du vrai pic de {} (active automatiquement le limiteur au-delà de -0,1 dBTP)"
+
+msgid "预检 · 警告：检测到 {} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
+msgstr "Pré-contrôle · Avertissement : {} ressources audio manquantes détectées (l’export contiendra du silence ou échouera) ; vérifiez d’abord la banque de ressources"
+
+msgid "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz"
+msgstr "Pré-contrôle · Le taux d’échantillonnage {} Hz ne correspond pas à celui du projet ({}) Hz ; l’export sera refusé ; remettez auto ou {} Hz"
+
+msgid "预检已取消 · 未写入目标文件"
+msgstr "Pré-contrôle annulé · fichier cible non écrit"
+
+msgid "预检未完成 · {}"
+msgstr "Pré-contrôle inachevé · {}"
+
+msgid "预检真峰值 {} · 阈值 -0.1 dBTP · 未触发自动限制器"
+msgstr "Vrai pic pré-contrôle {} · seuil -0,1 dBTP · limiteur automatique non déclenché"
+
+msgid "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {}"
+msgstr "Vrai pic pré-contrôle {} (seuil -0,1 dBTP) · limiteur automatique activé · mesuré après limitation {}"
+
+msgid "（{}）"
+msgstr " ({})"
+
+msgid "（{}，全静音）"
+msgstr " ({}, silencieux)"
+
+msgid "（全静音）"
+msgstr " (tout silencieux)"
+
+msgid "（解码后 Δ{} dB / Δ{} LU）"
+msgstr " (décodé Δ{} dB / Δ{} LU)"
+
+msgid "（解码后 Δ{} dB）"
+msgstr " (décodé Δ{} dB)"
+
+msgid "（解码实测）"
+msgstr " (mesure après décodage)"
+
+msgid "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。"
+msgstr "Indiquez auto ou un entier en Hz pour la fréquence d’échantillonnage, 16/24/32f pour la résolution, 1 ou 2 pour les canaux et un nombre de secondes positif fini pour la durée, puis réessayez."
+
+msgid "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲"
+msgstr "Définissez d’abord une boucle dans la barre de transport ou sélectionnez un clip dans l’arrangement, puis réessayez ; vous pouvez aussi choisir le morceau entier"
+
+msgid "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。"
+msgstr "Réduisez la durée d’export pour que le nombre total d’images ne dépasse pas 172800000 images (3600 s à 48 kHz), puis réessayez."
+
+msgid "缩短导出时长后重试。"
+msgstr "Réduisez la durée d’export et réessayez."
+
+msgid "在导出对话框选择 WAV 或 BW64；BW64 须给出 ADM 数据目录，WAV 须清空它。"
+msgstr "Choisissez WAV ou BW64 dans la boîte d’export ; BW64 nécessite un dossier de données ADM, WAV nécessite de le vider."
+
+msgid "检查格式与 ADM 数据目录后重试。"
+msgstr "Vérifiez le format et le dossier de données ADM, puis réessayez."
+
+msgid "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+msgstr "Réglez la fréquence d’échantillonnage de l’export WAV sur celle du projet (choisissez auto dans la boîte de dialogue) ; pour une autre fréquence, choisissez-la dans le sélecteur de démarrage lors de la création d’un projet — celle du projet en cours n’est pas modifiable."
+
+msgid "更换导出文件名或路径后重试。"
+msgstr "Changez le nom ou le chemin du fichier d’export et réessayez."
+
+msgid "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。"
+msgstr "Réglez la résolution à 16 ou 24, ou passez le format à WAV / BW64, puis réessayez."
+
+msgid "先在工程里放入可导出的内容，或改选全曲范围后重试。"
+msgstr "Ajoutez d’abord du contenu exportable au projet, ou choisissez la plage « morceau entier » et réessayez."
+
+msgid "检查响度目标与限制器设置，改成有效值后重试。"
+msgstr "Vérifiez la cible de sonie et les réglages du limiteur, utilisez des valeurs valides et réessayez."
+
+msgid "检查工程里插件的装载状态，修复或移除失效插件后重试。"
+msgstr "Vérifiez l’état de chargement des greffons du projet ; réparez ou retirez les greffons défaillants et réessayez."
+
+msgid "缩短导出目录或文件名后重试。"
+msgstr "Raccourcissez le dossier ou le nom du fichier d’export et réessayez."
+
+msgid "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。"
+msgstr "Vérifiez le contenu du projet et l’état de chargement des instruments, puis réessayez ; en cas d’échec persistant, signalez-le avec le code d’erreur du reçu."
+
+msgid "重新打开导出对话框再导出。"
+msgstr "Rouvrez la boîte de dialogue d’export et relancez l’export."
+
+msgid "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。"
+msgstr "Corrigez d’abord le chemin relatif sample= et vérifiez que les octets des échantillons ont été extraits ou téléchargés selon assets/samples/manifest.json, ou détachez le sampler de cette piste, puis relancez l’export."
+

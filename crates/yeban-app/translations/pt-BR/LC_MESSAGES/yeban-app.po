@@ -8363,3 +8363,219 @@ msgstr "Arrasto do grupo recusado: sobrepõe-se a “{}” na mesma pista em {}�
 
 msgid "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。"
 msgstr "[Intervalo de loop] Intervalo de loop atualizado: {} - {} ticks (o extremo cruzou o outro lado; limitado a pelo menos 1 tick)."
+msgid "(无索引)"
+msgstr "(sem índice)"
+
+msgid "MIDI"
+msgstr "MIDI"
+
+msgid "MP3 (有损 CBR 192 kbps)"
+msgstr "MP3 (com perdas CBR 192 kbps)"
+
+msgid "OGG Vorbis (有损 q4.0)"
+msgstr "OGG Vorbis (com perdas q4.0)"
+
+msgid "{} ({} 字节)"
+msgstr "{} ({} bytes)"
+
+msgid "{} · 实际 {} 秒"
+msgstr "{} · real {} s"
+
+msgid "{} 字节 · {}… · {} dB"
+msgstr "{} bytes · {}… · {} dB"
+
+msgid "{}/{} ({}–{} 秒)"
+msgstr "{}/{} ({}–{} s)"
+
+msgid "{}/{} {} ({}–{} 秒)"
+msgstr "{}/{} {} ({}–{} s)"
+
+msgid "{}：{}"
+msgstr "{}: {}"
+
+msgid "{}；警告：{}"
+msgstr "{}; aviso: {}"
+
+msgid "全曲 0.000–{} 秒"
+msgstr "Música inteira 0.000–{} s"
+
+msgid "字节数未知 · {}… · {} dB"
+msgstr "tamanho desconhecido · {}… · {} dB"
+
+msgid "实测 · 真峰值 {} · 积分响度 {} · LRA {}"
+msgstr "Medido · Pico real {} · Loudness integrado {} · LRA {}"
+
+msgid "导出 {} 完成{}{} · {}"
+msgstr "Exportação {} concluída{}{} · {}"
+
+msgid "导出失败 [{}]：{} · 下一步：{}"
+msgstr "Falha na exportação [{}]: {} · Próximo passo: {}"
+
+msgid "导出失败：{} · 下一步：{}"
+msgstr "Falha na exportação: {} · Próximo passo: {}"
+
+msgid "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。"
+msgstr "Serão excluídos {} recursos não referenciados ({} bytes no total): {}. Clique em “Confirmar limpeza” novamente para executar; desfazer pode restaurar."
+
+msgid "尚无成功导出结果；先完成一次导出再打开目录"
+msgstr "Ainda não há exportação bem-sucedida; conclua uma exportação antes de abrir a pasta"
+
+msgid "已保存 {} 字节 → {}（{}）"
+msgstr "Salvo {} bytes → {} ({})"
+
+msgid "已保存（持久化警告：{}）· {} 字节 → {}（{}）"
+msgstr "Salvo (aviso de persistência: {}) · {} bytes → {} ({})"
+
+msgid "已保存：{}"
+msgstr "Salvo: {}"
+
+msgid "已在系统文件管理器打开：{}"
+msgstr "Aberto no gerenciador de arquivos do sistema: {}"
+
+msgid "已打开：{}"
+msgstr "Aberto: {}"
+
+msgid "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。"
+msgstr "{} recursos não referenciados limpos ({} bytes); não serão mais gravados ao salvar; desfazer pode restaurar."
+
+msgid "打开输出目录失败：{}；请在文件管理器手动打开 {}"
+msgstr "Falha ao abrir a pasta de saída: {}; abra {} manualmente no gerenciador de arquivos"
+
+msgid "有未保存改动（尚未写盘）"
+msgstr "Alterações não salvas (ainda não gravadas em disco)"
+
+msgid "未保存（当前工程尚未保存到磁盘）"
+msgstr "Não salvo (este projeto ainda não foi salvo em disco)"
+
+msgid "未引用 {} 项 · {} 字节"
+msgstr "{} não referenciados · {} bytes"
+
+msgid "未引用资产 0 项"
+msgstr "0 recursos não referenciados"
+
+msgid "未测 · 导出失败：{} · 下一步：{}"
+msgstr "Não medido · Falha na exportação: {} · Próximo passo: {}"
+
+msgid "未测出"
+msgstr "Não medido"
+
+msgid "未测出（导出已取消，未写入目标文件）"
+msgstr "Não medido (exportação cancelada, arquivo de destino não gravado)"
+
+msgid "本地原子写"
+msgstr "gravação atômica local"
+
+msgid "没有未引用资产，无需清理"
+msgstr "Não há recursos não referenciados; nada a limpar"
+
+msgid "清理未引用资产失败：{}"
+msgstr "Falha ao limpar recursos não referenciados: {}"
+
+msgid "目标文件已存在，请确认是否覆盖"
+msgstr "O arquivo de destino já existe; confirme se deseja sobrescrever"
+
+msgid "经控制面会话写盘（唯一写者）"
+msgstr "gravado via sessão do plano de controle (único escritor)"
+
+msgid "结果：{}\n范围：{} · 真峰值 {} · 积分响度 {} · LRA {}\n参数：{} Hz · {} · {} 声道 · {} 帧（{} 秒）"
+msgstr "Resultado: {}\nIntervalo: {} · Pico real {} · Loudness integrado {} · LRA {}\nParâmetros: {} Hz · {} · {} canais · {} quadros ({} s)"
+
+msgid "缺失 {} 件样本，首条原因：{} · 已保存 {} 字节 → {}（{}）"
+msgstr "Faltam {} amostras; primeiro motivo: {} · Salvo {} bytes → {} ({})"
+
+msgid "音符 {} 条"
+msgstr "{} notas"
+
+msgid "音频"
+msgstr "Áudio"
+
+msgid "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器"
+msgstr "Pré-verificação · Mede o pico real deste intervalo antes de exportar; ativa o limitador automaticamente acima de -0,1 dBTP"
+
+msgid "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）"
+msgstr "Pré-verificação · Medindo o pico real de {} (ativa o limitador automaticamente acima de -0,1 dBTP)"
+
+msgid "预检 · 警告：检测到 {} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
+msgstr "Pré-verificação · Aviso: {} recursos de áudio ausentes detectados (a exportação conterá silêncio ou falhará); verifique primeiro o pool de recursos"
+
+msgid "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz"
+msgstr "Pré-verificação · A taxa de amostragem {} Hz não corresponde à do projeto ({} Hz); a exportação será recusada; volte para auto ou {} Hz"
+
+msgid "预检已取消 · 未写入目标文件"
+msgstr "Pré-verificação cancelada · arquivo de destino não gravado"
+
+msgid "预检未完成 · {}"
+msgstr "Pré-verificação incompleta · {}"
+
+msgid "预检真峰值 {} · 阈值 -0.1 dBTP · 未触发自动限制器"
+msgstr "Pico real da pré-verificação {} · limite -0,1 dBTP · limitador automático não acionado"
+
+msgid "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {}"
+msgstr "Pico real da pré-verificação {} (limite -0,1 dBTP) · limitador automático ativado · medido após limitar {}"
+
+msgid "（{}）"
+msgstr " ({})"
+
+msgid "（{}，全静音）"
+msgstr " ({}, silêncio)"
+
+msgid "（全静音）"
+msgstr " (tudo silencioso)"
+
+msgid "（解码后 Δ{} dB / Δ{} LU）"
+msgstr " (decodificado Δ{} dB / Δ{} LU)"
+
+msgid "（解码后 Δ{} dB）"
+msgstr " (decodificado Δ{} dB)"
+
+msgid "（解码实测）"
+msgstr " (medição decodificada)"
+
+msgid "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。"
+msgstr "Informe auto ou um inteiro em Hz para a taxa de amostragem, 16/24/32f para a profundidade de bits, 1 ou 2 para canais e um número finito e positivo de segundos para a duração, e tente novamente."
+
+msgid "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲"
+msgstr "Primeiro defina um intervalo de repetição na barra de transporte ou selecione um clipe no arranjo e tente novamente; você também pode escolher a música inteira"
+
+msgid "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。"
+msgstr "Encurte a duração da exportação para que o total de quadros não passe de 172800000 quadros (3600 s a 48 kHz) e tente novamente."
+
+msgid "缩短导出时长后重试。"
+msgstr "Encurte a duração da exportação e tente novamente."
+
+msgid "在导出对话框选择 WAV 或 BW64；BW64 须给出 ADM 数据目录，WAV 须清空它。"
+msgstr "Escolha WAV ou BW64 na caixa de exportação; BW64 exige uma pasta de dados ADM e WAV exige limpá-la."
+
+msgid "检查格式与 ADM 数据目录后重试。"
+msgstr "Verifique o formato e a pasta de dados ADM e tente novamente."
+
+msgid "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+msgstr "Defina a taxa de amostragem da exportação WAV igual à do projeto (escolha auto na caixa de diálogo); para outras taxas, escolha-as no seletor de inicialização ao criar um projeto — a do projeto atual não pode ser alterada."
+
+msgid "更换导出文件名或路径后重试。"
+msgstr "Altere o nome ou o caminho do arquivo de exportação e tente novamente."
+
+msgid "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。"
+msgstr "Altere a profundidade de bits para 16 ou 24, ou mude o formato para WAV / BW64 e tente novamente."
+
+msgid "先在工程里放入可导出的内容，或改选全曲范围后重试。"
+msgstr "Primeiro adicione conteúdo exportável ao projeto ou mude o intervalo para música inteira e tente novamente."
+
+msgid "检查响度目标与限制器设置，改成有效值后重试。"
+msgstr "Verifique a meta de loudness e as configurações do limitador, use valores válidos e tente novamente."
+
+msgid "检查工程里插件的装载状态，修复或移除失效插件后重试。"
+msgstr "Verifique o estado de carregamento dos plugins do projeto; corrija ou remova plugins com falha e tente novamente."
+
+msgid "缩短导出目录或文件名后重试。"
+msgstr "Encurte a pasta ou o nome do arquivo de exportação e tente novamente."
+
+msgid "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。"
+msgstr "Verifique o conteúdo do projeto e o estado de carregamento dos instrumentos e tente novamente; se ainda falhar, reporte com o código de erro do recibo."
+
+msgid "重新打开导出对话框再导出。"
+msgstr "Reabra a caixa de diálogo de exportação e exporte novamente."
+
+msgid "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。"
+msgstr "Primeiro corrija o caminho relativo sample= e confirme que os bytes das amostras foram extraídos ou baixados conforme assets/samples/manifest.json, ou desvincule o sampler dessa trilha e exporte novamente."
+

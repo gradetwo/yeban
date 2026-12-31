@@ -1,5 +1,5 @@
 
-import { Tokens, UiText } from "../tokens.slint";
+import { Tokens, TooltipBubble, UiText } from "../tokens.slint";
 
 export component AssetPoolPanel inherits Rectangle {
     in property <[string]> asset-pool-names: [];
@@ -23,10 +23,16 @@ export component AssetPoolPanel inherits Rectangle {
     accessible-label: @tr("素材池");
 
 
+    // T-FIX-2020587：素材池顶栏按当前语言译文自适应宽度——导入按钮不再写死 56px
+    // （en「Import Audio」/ fr「Importer de l'audio」/ ja「オーディオを読み込み」原本
+    // 被 elide 成「Import A...」「オーディオ...」）；计数标签让出右侧按钮实际宽度。
+    in property <length> pool-import-button-width: Math.min(root.width - Tokens.space-3 - 12px, Math.max(56px, pool-import-label.preferred-width + 16px));
+    in property <length> pool-cleanup-button-width: Math.min(root.width - Tokens.space-3 - 12px, Math.max(66px, pool-cleanup-label.preferred-width + 18px));
+
     Rectangle {
         x: Tokens.space-3;
         y: 22px;
-        width: parent.width - 12px - 64px;
+        width: Math.max(0px, parent.width - Tokens.space-3 - 12px - root.pool-import-button-width - 6px);
         height: 16px;
         accessible-role: text;
         accessible-id: "asset-pool-count";
@@ -40,13 +46,14 @@ export component AssetPoolPanel inherits Rectangle {
             text: @tr("素材 {} 条", root.asset-pool-names.length);
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
+            overflow: elide;
         }
     }
 
     Rectangle {
-        x: parent.width - 12px - 56px;
+        x: parent.width - 12px - root.pool-import-button-width;
         y: 20px;
-        width: 56px;
+        width: root.pool-import-button-width;
         height: 20px;
         background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
         border-radius: Tokens.radius-sm;
@@ -55,7 +62,7 @@ export component AssetPoolPanel inherits Rectangle {
         accessible-label: @tr("导入音频（用文件对话框挑一个 WAV 并作为片段导入）");
         accessible-action-default => { root.import-audio(); }
 
-        UiText {
+        pool-import-label := UiText {
             x: 2px;
             y: 0;
             width: parent.width - 4px;
@@ -78,7 +85,7 @@ export component AssetPoolPanel inherits Rectangle {
     Rectangle {
         x: Tokens.space-3;
         y: 42px;
-        width: Math.max(0px, parent.width - 12px - 74px);
+        width: Math.max(0px, parent.width - Tokens.space-3 - 12px);
         height: 16px;
         accessible-role: text;
         accessible-id: "asset-pool-unreferenced";
@@ -96,10 +103,13 @@ export component AssetPoolPanel inherits Rectangle {
         }
     }
 
+    // 清理按钮独占一行（右对齐、按译文加宽）：fr「Nettoyer l'inutilisé」/ en「Clean up unused」
+    // 原与未引用读数共挤一行、66px 写死宽度会被截成「Clean up u...」。按钮文案中间省略、
+    // 悬停 tooltip 给全称。
     Rectangle {
-        x: parent.width - 12px - 66px;
-        y: 40px;
-        width: 66px;
+        x: parent.width - 12px - root.pool-cleanup-button-width;
+        y: 60px;
+        width: root.pool-cleanup-button-width;
         height: 20px;
         background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
         border-radius: Tokens.radius-sm;
@@ -108,7 +118,7 @@ export component AssetPoolPanel inherits Rectangle {
         accessible-label: @tr("清理未引用资产（先列清单，再确认删除）");
         accessible-action-default => { root.cleanup-unused-assets(); }
 
-        UiText {
+        pool-cleanup-label := UiText {
             x: 2px;
             y: 0;
             width: parent.width - 4px;
@@ -120,17 +130,23 @@ export component AssetPoolPanel inherits Rectangle {
             overflow: elide;
         }
 
-        TouchArea {
+        pool-cleanup-touch := TouchArea {
             mouse-cursor: MouseCursor.pointer;
             width: parent.width;
             height: parent.height;
             clicked => { root.cleanup-unused-assets(); }
         }
+
+        TooltipBubble {
+            text: root.cleanup-confirm-pending ? @tr("确认清理") : @tr("清理未引用资产（先列清单，再确认删除）");
+            is-visible: pool-cleanup-touch.has-hover;
+            tip-offset-y: 22px;
+        }
     }
 
     Rectangle {
         x: Tokens.space-3;
-        y: 66px;
+        y: 86px;
         width: parent.width - 12px;
         height: 18px;
         visible: root.asset-pool-names.length == 0;
@@ -152,9 +168,9 @@ export component AssetPoolPanel inherits Rectangle {
     // #24：用 Flickable 承载素材行并把每行增高至 36px（双行 y=2px/19px 彻底无重叠）
     Flickable {
         x: Tokens.space-3;
-        y: 66px;
+        y: 86px;
         width: parent.width - 12px;
-        height: Math.max(40px, parent.height - 70px);
+        height: Math.max(40px, parent.height - 90px);
         content-width: parent.width - 12px;
         content-height: root.asset-pool-names.length * 38px;
         visible: root.asset-pool-names.length > 0;

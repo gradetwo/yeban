@@ -6878,6 +6878,32 @@ fn resolve_score_import_target(
     }
 }
 
+/// 导出启动期失败的统一披露：实测行 / 预检行 / 结果行一次性落同一份事实，
+/// 渲染时按当前界面语言查表（`next` 为中文 msgid，查不到则原样显示）。
+fn disclose_export_wav_failure(
+    ui: &MainWindow,
+    code: Option<&str>,
+    reason: &str,
+    measurement_next: &str,
+    result_next: &str,
+) {
+    update_export_wav_disclosure(ui, |disclosure| {
+        disclosure.measurement = ExportMeasurementLine::Failure {
+            reason: reason.to_owned(),
+            next: measurement_next.to_owned(),
+        };
+        disclosure.preflight = ExportPreflightLine::Incomplete {
+            reason: reason.to_owned(),
+        };
+        disclosure.result = ExportResultLine::Failure {
+            code: code.map(str::to_owned),
+            reason: reason.to_owned(),
+            next: result_next.to_owned(),
+        };
+    });
+    ui.set_export_wav_has_output(false);
+}
+
 fn schedule_export_preflight(
     weak: &slint::Weak<MainWindow>,
     ui: &MainWindow,
@@ -6904,8 +6930,10 @@ fn schedule_export_preflight(
     let range = match resolve_export_range(ui, &project, export_sample_rate_hz) {
         Ok(range) => range,
         Err(reason) => {
-            ui.set_export_wav_measurement("".into());
-            ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+            update_export_wav_disclosure(ui, |disclosure| {
+                disclosure.measurement = ExportMeasurementLine::Empty;
+                disclosure.preflight = ExportPreflightLine::Incomplete { reason };
+            });
             return;
         }
     };
@@ -6936,8 +6964,10 @@ fn schedule_export_preflight(
     }
     // T-FIX-2020537：超帧上限不启动预检渲染，并响亮披露（与 MCP 同口径）。
     if let Err(reason) = crate::export_wav::validate_export_frames(wav_options.frames) {
-        ui.set_export_wav_measurement("".into());
-        ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+        update_export_wav_disclosure(ui, |disclosure| {
+            disclosure.measurement = ExportMeasurementLine::Empty;
+            disclosure.preflight = ExportPreflightLine::Incomplete { reason };
+        });
         return;
     }
     let assets_shared = port.assets_for_save_shared();
@@ -6947,7 +6977,6 @@ fn schedule_export_preflight(
         .map(|(instrument, path)| (instrument, Some(path)));
     let (generation, cancel) = begin_export_preflight();
     let weak_pf = weak.clone();
-    let range_label = range.label;
     std::thread::spawn(move || {
         let assets_refs: Vec<_> = assets_shared
             .iter()
@@ -6981,53 +7010,44 @@ fn schedule_export_preflight(
             let lufs_text = metrics
                 .integrated_lufs
                 .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LUFS"));
+            let (tp_text2, lufs_text2) = (tp_text.clone(), lufs_text.clone());
             let lra_text = metrics
                 .loudness_range_lu
                 .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LU"));
-            let preflight_line = if metrics.auto_limiter_would_engage
-                && !limiter_explicit_off
-                && !limiter_requested
-            {
-                crate::trf!(
-                    "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {} · 已按自动限制器预估",
-                    range_label,
-                    tp_text,
-                    pre_tp_text,
-                    lufs_text
-                )
-            } else if metrics.limiter_engaged {
-                crate::trf!(
-                    "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {}",
-                    range_label,
-                    tp_text,
-                    pre_tp_text,
-                    lufs_text
-                )
-            } else {
-                crate::trf!(
-                    "预检 · {} · 真峰值 {} · 响度 {}",
-                    range_label,
-                    tp_text,
-                    lufs_text
-                )
+            // 只落事实快照：之后无论何时切换界面语言，四行披露都按当前语言重渲染。
+            let preflight =
+                if metrics.auto_limiter_would_engage && !limiter_explicit_off && !limiter_requested
+                {
+                    ExportPreflightLine::EstimateAutoLimiter {
+                        range: range.clone(),
+                        tp: tp_text,
+                        pre_tp: pre_tp_text,
+                        lufs: lufs_text,
+                    }
+                } else if metrics.limiter_engaged {
+                    ExportPreflightLine::EstimateLimiter {
+                        range: range.clone(),
+                        tp: tp_text,
+                        pre_tp: pre_tp_text,
+                        lufs: lufs_text,
+                    }
+                } else {
+                    ExportPreflightLine::Estimate {
+                        range: range.clone(),
+                        tp: tp_text,
+                        lufs: lufs_text,
+                    }
+                };
+            let measurement = ExportMeasurementLine::Preflight {
+                tp: tp_text2,
+                lufs: lufs_text2,
+                lra: lra_text,
+                limiter: metrics.limiter_engaged,
             };
-            let meas_line = if metrics.limiter_engaged {
-                crate::trf!(
-                    "预检实测（含限制器）· 真峰值 {} · 响度 {} · LRA {}",
-                    tp_text,
-                    lufs_text,
-                    lra_text
-                )
-            } else {
-                crate::trf!(
-                    "预检实测 · 真峰值 {} · 响度 {} · LRA {}",
-                    tp_text,
-                    lufs_text,
-                    lra_text
-                )
-            };
-            ui.set_export_wav_preflight(preflight_line.into());
-            ui.set_export_wav_measurement(meas_line.into());
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.preflight = preflight;
+                disclosure.measurement = measurement;
+            });
         });
     });
 }
@@ -7069,9 +7089,9 @@ pub fn wire_module_actions_with_shared(
                 .chain(project_meta.as_ref().map(|(_, _, hz)| hz.to_string()))
                 .map(Into::into)
                 .collect();
-            ui.set_export_wav_sample_rate_options(slint::ModelRc::new(
-                slint::VecModel::from(sample_rate_options),
-            ));
+            ui.set_export_wav_sample_rate_options(slint::ModelRc::new(slint::VecModel::from(
+                sample_rate_options,
+            )));
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
                 export_wav_default_target_for_current(
@@ -7128,10 +7148,12 @@ pub fn wire_module_actions_with_shared(
             {
                 ui.set_export_wav_cycle_range_available(false);
                 ui.set_export_wav_selection_range_available(false);
-                ui.set_export_wav_section_options(slint::ModelRc::new(
-                    slint::VecModel::<SharedString>::from(Vec::new()),
-                ));
-                ui.set_export_wav_range_readout("全曲".into());
+                ui.set_export_wav_section_options(slint::ModelRc::new(slint::VecModel::<
+                    SharedString,
+                >::from(
+                    Vec::new()
+                )));
+                set_export_wav_range_readout(&ui, ExportRangeReadout::Mode(ExportRangeMode::Full));
             }
             // T-FIX-2019878 E：同会话重开带回的固定采样率档与工程率不一致时
             // 打开即内联告警，不等点导出才报错（值本身保留，用户可改回 auto）。
@@ -7142,9 +7164,7 @@ pub fn wire_module_actions_with_shared(
                     return None;
                 }
                 match text.parse::<u32>() {
-                    Ok(hz) if hz != *project_hz => Some(format!(
-                        "预检 · 采样率 {hz} Hz 与工程采样率 {project_hz} Hz 不一致，导出会被拒绝；请改回 auto 或 {project_hz} Hz"
-                    )),
+                    Ok(hz) if hz != *project_hz => Some((hz, *project_hz)),
                     _ => None,
                 }
             });
@@ -7172,21 +7192,21 @@ pub fn wire_module_actions_with_shared(
                     .unwrap_or(0)
                 })
                 .unwrap_or(0);
-            let preflight_msg = if let Some(msg) = rate_warning.as_deref() {
-                msg.to_owned()
+            let preflight = if let Some((hz, project_hz)) = rate_warning {
+                ExportPreflightLine::RateMismatch { hz, project_hz }
             } else if missing_assets > 0 {
-                format!(
-                    "预检 · 警告：检测到 {missing_assets} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
-                )
+                ExportPreflightLine::MissingAssets {
+                    count: missing_assets,
+                }
             } else {
-                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器".to_owned()
+                ExportPreflightLine::Idle
             };
-            ui.set_export_wav_preflight(preflight_msg.into());
-            ui.set_export_wav_result("".into());
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.preflight = preflight;
+                disclosure.measurement = ExportMeasurementLine::NotYet;
+                disclosure.result = ExportResultLine::Empty;
+            });
             ui.set_export_wav_has_output(false);
-            ui.set_export_wav_measurement(
-                "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）".into(),
-            );
             ui.set_export_wav_exporting(wav_export_in_flight());
             if ui.get_onboarding_open() {
                 ui.set_onboarding_open(false);
@@ -7221,7 +7241,9 @@ pub fn wire_module_actions_with_shared(
             ui.set_module_status_succeeded(true);
             // 模态对话框遮住主窗口状态栏：把「正在取消导出…」同步写进对话框预检行并弹 toast，
             // 让单击 Cancel Export 在后台 worker 收手的窗口期内有立即可见的反馈。
-            ui.set_export_wav_preflight(status.into());
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.preflight = ExportPreflightLine::CancelPending;
+            });
             crate::toast::notify(&ui, status, false);
             ui.set_show_floating_toast(true);
         } else {
@@ -7259,8 +7281,10 @@ pub fn wire_module_actions_with_shared(
                 true,
             );
             report_export_success(&ui, &crate::tr!("WAV 导出已取消（未写入目标文件）"));
-            ui.set_export_wav_result("".into());
-            ui.set_export_wav_preflight("".into());
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.result = ExportResultLine::Empty;
+                disclosure.preflight = ExportPreflightLine::Empty;
+            });
             module_trace("export-wav", started, &receipt);
         });
     }
@@ -7284,7 +7308,15 @@ pub fn wire_module_actions_with_shared(
             match range_res {
                 Ok(()) => schedule_export_preflight(&weak, &ui, Some(port), &sfz_for_preflight),
                 Err(reason) => {
-                    ui.set_export_wav_range_readout(reason.as_str().into());
+                    let mode = ExportRangeMode::from_text(requested.as_str())
+                        .unwrap_or(ExportRangeMode::Full);
+                    set_export_wav_range_readout(
+                        &ui,
+                        ExportRangeReadout::Unavailable {
+                            mode,
+                            reason: reason.clone(),
+                        },
+                    );
                     report_notice(&ui, &reason, true);
                 }
             }
@@ -7322,7 +7354,13 @@ pub fn wire_module_actions_with_shared(
             match result {
                 Ok(()) => schedule_export_preflight(&weak, &ui, Some(port), &sfz_for_preflight),
                 Err(reason) => {
-                    ui.set_export_wav_range_readout(reason.as_str().into());
+                    set_export_wav_range_readout(
+                        &ui,
+                        ExportRangeReadout::Unavailable {
+                            mode: ExportRangeMode::Section,
+                            reason: reason.clone(),
+                        },
+                    );
                     report_notice(&ui, &reason, true);
                 }
             }
@@ -7375,7 +7413,9 @@ pub fn wire_module_actions_with_shared(
         ui.on_open_export_output_directory(move || {
             let ui = upgrade_ui!(weak);
             let Some(path) = last_output.lock().ok().and_then(|guard| guard.clone()) else {
-                ui.set_export_wav_preflight("尚无成功导出结果；先完成一次导出再打开目录".into());
+                update_export_wav_disclosure(&ui, |disclosure| {
+                    disclosure.preflight = ExportPreflightLine::NoSuccessExport;
+                });
                 return;
             };
             let directory = path
@@ -7384,16 +7424,23 @@ pub fn wire_module_actions_with_shared(
                 .map_or_else(|| path.clone(), std::path::Path::to_path_buf);
             match open_output_directory(&directory) {
                 Ok(()) => {
-                    ui.set_export_wav_preflight(
-                        format!("已在系统文件管理器打开：{}", directory.display()).into(),
-                    );
+                    update_export_wav_disclosure(&ui, |disclosure| {
+                        disclosure.preflight = ExportPreflightLine::OutputDirOpened {
+                            directory: directory.display().to_string(),
+                        };
+                    });
                 }
                 Err(error) => {
                     let reason = format!(
                         "打开输出目录失败：{error}；请在文件管理器手动打开 {}",
                         directory.display()
                     );
-                    ui.set_export_wav_preflight(reason.as_str().into());
+                    update_export_wav_disclosure(&ui, |disclosure| {
+                        disclosure.preflight = ExportPreflightLine::OutputDirFailed {
+                            reason: error.to_string(),
+                            directory: directory.display().to_string(),
+                        };
+                    });
                     report_notice(&ui, &reason, true);
                 }
             }
@@ -7459,17 +7506,13 @@ pub fn wire_module_actions_with_shared(
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
-                ui.set_export_wav_measurement(export_failure_measurement(
+                disclose_export_wav_failure(
+                    &ui,
+                    None,
                     reason,
                     "先打开或新建一个工程，再导出音频。",
-                )
-                .into());
-                ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
-                ui.set_export_wav_result(
-                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出音频。")
-                        .into(),
+                    "先打开或新建一个工程，再导出音频。",
                 );
-                ui.set_export_wav_has_output(false);
                 module_trace("export-wav", started, &receipt);
                 return;
             };
@@ -7484,17 +7527,13 @@ pub fn wire_module_actions_with_shared(
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
-                ui.set_export_wav_measurement(export_failure_measurement(
+                disclose_export_wav_failure(
+                    &ui,
+                    None,
                     reason,
                     "先打开或新建一个工程，再导出音频。",
-                )
-                .into());
-                ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
-                ui.set_export_wav_result(
-                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出音频。")
-                        .into(),
+                    "先打开或新建一个工程，再导出音频。",
                 );
-                ui.set_export_wav_has_output(false);
                 module_trace("export-wav", started, &receipt);
                 return;
             };
@@ -7529,21 +7568,13 @@ pub fn wire_module_actions_with_shared(
                         ),
                     );
                     apply_module_receipt(&ui, &receipt, false);
-                    ui.set_export_wav_measurement(
-                        export_failure_measurement(
-                            &message,
-                            "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。",
-                        )
-                        .into(),
+                    disclose_export_wav_failure(
+                        &ui,
+                        None,
+                        &message,
+                        "采样率填 auto 或整数 Hz，位深填 16/24/32f，声道填 1 或 2，时长填有限正数秒后重试。",
+                        "检查采样率、位深、声道和时长，改成有效值后再导出。",
                     );
-                    ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
-                    ui.set_export_wav_result(
-                        format!(
-                            "导出失败：{message} · 下一步：检查采样率、位深、声道和时长，改成有效值后再导出。"
-                        )
-                        .into(),
-                    );
-                    ui.set_export_wav_has_output(false);
                     module_trace("export-wav", started, &receipt);
                     return;
                 }
@@ -7564,10 +7595,7 @@ pub fn wire_module_actions_with_shared(
                         &module_error_fields_with_next("range-unavailable", &reason, next),
                     );
                     apply_module_receipt(&ui, &receipt, false);
-                    ui.set_export_wav_measurement(export_failure_measurement(&reason, next).into());
-                    ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
-                    ui.set_export_wav_result(format!("导出失败：{reason} · 下一步：{next}").into());
-                    ui.set_export_wav_has_output(false);
+                    disclose_export_wav_failure(&ui, None, &reason, next, next);
                     module_trace("export-wav", started, &receipt);
                     return;
                 }
@@ -7603,21 +7631,13 @@ pub fn wire_module_actions_with_shared(
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
-                ui.set_export_wav_measurement(
-                    export_failure_measurement(
-                        &message,
-                        "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。",
-                    )
-                    .into(),
+                disclose_export_wav_failure(
+                    &ui,
+                    None,
+                    &message,
+                    "缩短导出时长，使总帧数不超过 172800000 帧（3600 秒 @ 48 kHz）后重试。",
+                    "缩短导出时长后重试。",
                 );
-                ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
-                ui.set_export_wav_result(
-                    format!(
-                        "导出失败：{message} · 下一步：缩短导出时长后重试。"
-                    )
-                    .into(),
-                );
-                ui.set_export_wav_has_output(false);
                 module_trace("export-wav", started, &receipt);
                 return;
             }
@@ -7637,12 +7657,13 @@ pub fn wire_module_actions_with_shared(
                         ),
                     );
                     apply_module_receipt(&ui, &receipt, false);
-                    ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
-                    ui.set_export_wav_result(
-                        format!("导出失败：{message} · 下一步：检查格式与 ADM 数据目录后重试。")
-                            .into(),
+                    disclose_export_wav_failure(
+                        &ui,
+                        None,
+                        &message,
+                        "检查格式与 ADM 数据目录后重试。",
+                        "检查格式与 ADM 数据目录后重试。",
                     );
-                    ui.set_export_wav_has_output(false);
                     module_trace("export-wav", started, &receipt);
                     return;
                 }
@@ -7674,12 +7695,7 @@ pub fn wire_module_actions_with_shared(
                     &module_error_fields_with_next("container-suffix-mismatch", &message, &next),
                 );
                 apply_module_receipt(&ui, &receipt, false);
-                ui.set_export_wav_measurement(
-                    export_failure_measurement(&message, &next).into(),
-                );
-                ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
-                ui.set_export_wav_result(format!("导出失败：{message} · 下一步：{next}").into());
-                ui.set_export_wav_has_output(false);
+                disclose_export_wav_failure(&ui, None, &message, &next, &next);
                 module_trace("export-wav", started, &receipt);
                 return;
             }
@@ -7705,12 +7721,13 @@ pub fn wire_module_actions_with_shared(
                     &export_error_fields_with_next("export-wav", error.code(), &reason, &next),
                 );
                 apply_module_receipt(&ui, &receipt, false);
-                ui.set_export_wav_measurement(export_failure_measurement(&reason, &next).into());
-                ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
-                ui.set_export_wav_result(
-                    format!("导出失败 [{}]：{reason} · 下一步：{next}", error.code()).into(),
+                disclose_export_wav_failure(
+                    &ui,
+                    Some(error.code()),
+                    &reason,
+                    &next,
+                    &next,
                 );
-                ui.set_export_wav_has_output(false);
                 module_trace("export-wav", started, &receipt);
                 return;
             }
@@ -7726,7 +7743,9 @@ pub fn wire_module_actions_with_shared(
                 ui.set_export_wav_overwrite_target(target.display().to_string().into());
                 ui.set_export_wav_overwrite_prompt(true);
                 ui.set_export_wav_open(true);
-                ui.set_export_wav_preflight("目标文件已存在，请确认是否覆盖".into());
+                update_export_wav_disclosure(&ui, |disclosure| {
+                    disclosure.preflight = ExportPreflightLine::OverwritePrompt;
+                });
                 return;
             }
             let weak2 = weak.clone();
@@ -7766,14 +7785,10 @@ pub fn wire_module_actions_with_shared(
             // 单击就必然能命中在途 worker，不会落在令牌尚未装入的空窗里。
             ui.set_export_wav_exporting(true);
             let worker_cancel = std::sync::Arc::clone(&cancel);
-            ui.set_export_wav_preflight(
-                format!(
-                    "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）",
-                    range.label
-                )
-                .into(),
-            );
-            ui.set_export_wav_result("".into());
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.preflight = ExportPreflightLine::Measuring(range.clone());
+                disclosure.result = ExportResultLine::Empty;
+            });
             ui.set_export_wav_has_output(false);
             let worker = std::thread::spawn(move || {
                 let progress_stop = std::sync::Arc::new(ProgressStop::default());
@@ -7824,9 +7839,7 @@ pub fn wire_module_actions_with_shared(
                         ok,
                         clipping_warning,
                         success_line,
-                        measurement,
-                        result_line,
-                        preflight_line,
+                        disclosure,
                     ) = match result {
                         Ok(execution) => {
                             let crate::export_wav::WavExportExecution {
@@ -8011,8 +8024,10 @@ pub fn wire_module_actions_with_shared(
                             let warning = warnings.join(" ");
                             let durability_clause = report.durability_warning.as_deref().map_or_else(
                                 String::new,
-                                |value| format!("（持久化警告：{value}）"),
+                                |value| crate::trf!("（持久化警告：{}）", value),
                             );
+                            // toast 文本按完成当刻语言生成一次；对话框四行则只落事实快照，
+                            // 之后切换语言由 refresh_export_wav_disclosure_language 重渲染。
                             let success_line = export_success_line(
                                 report.container,
                                 &range_for_result,
@@ -8020,58 +8035,41 @@ pub fn wire_module_actions_with_shared(
                                 &durability_clause,
                                 &landed,
                             );
-                            let measurement = if let Some(decoded) = report.lossy_decoded {
-                                let base = export_measurement_line(
-                                    decoded.true_peak_dbtp.or(report.true_peak_dbtp),
-                                    decoded.integrated_lufs.or(report.integrated_lufs),
-                                    decoded.loudness_range_lu.or(report.loudness_range_lu),
-                                );
-                                match (decoded.peak_delta_db, decoded.lufs_delta_lu) {
-                                    (Some(dp), Some(dl)) => {
-                                        format!("{base}（解码后 Δ{dp:+.2} dB / Δ{dl:+.2} LU）")
-                                    }
-                                    (Some(dp), None) => format!("{base}（解码后 Δ{dp:+.2} dB）"),
-                                    _ => format!("{base}（解码实测）"),
+                            let report_path_for_last_output = report.path.clone();
+                            let preflight_fact = if auto_limiter_engaged {
+                                ExportPreflightLine::DoneAutoLimiter {
+                                    pre: preflight_true_peak_dbtp,
+                                    post: report.true_peak_dbtp,
                                 }
                             } else {
-                                export_measurement_line(
-                                    report.true_peak_dbtp,
-                                    report.integrated_lufs,
-                                    report.loudness_range_lu,
-                                )
+                                ExportPreflightLine::DoneNoLimiter {
+                                    peak: preflight_true_peak_dbtp,
+                                }
                             };
-                            let result_line =
-                                export_result_line(&target_for_result, &range_for_result, &report);
-                            let preflight_line = if auto_limiter_engaged {
-                                let pre = preflight_true_peak_dbtp.map_or_else(
-                                    || "未测出".to_owned(),
-                                    |value| format!("{value:+.1} dBTP"),
-                                );
-                                let post = report.true_peak_dbtp.map_or_else(
-                                    || "未测出".to_owned(),
-                                    |value| format!("{value:+.2} dBTP"),
-                                );
-                                format!(
-                                    "预检真峰值 {pre}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {post}"
-                                )
-                            } else {
-                                let peak = preflight_true_peak_dbtp.map_or_else(
-                                    || "未测出".to_owned(),
-                                    |value| format!("{value:+.1} dBTP"),
-                                );
-                                format!("预检真峰值 {peak} · 阈值 -0.1 dBTP · 未触发自动限制器")
-                            };
+                            let report_for_measurement = report.clone();
+                            let report_for_result = report;
+                            let target_for_disclosure = target_for_result;
+                            let range_for_disclosure = range_for_result;
+                            let disclosure: Box<dyn FnOnce(&mut ExportWavDisclosure)> =
+                                Box::new(move |slot| {
+                                    slot.preflight = preflight_fact;
+                                    slot.measurement =
+                                        ExportMeasurementLine::Done(Box::new(report_for_measurement));
+                                    slot.result = ExportResultLine::Success {
+                                        path: target_for_disclosure,
+                                        range: range_for_disclosure,
+                                        report: Box::new(report_for_result),
+                                    };
+                                });
                             if let Ok(mut slot) = last_output_for_worker.lock() {
-                                *slot = Some(report.path.clone());
+                                *slot = Some(report_path_for_last_output.clone());
                             }
                             (
                                 module_receipt("export-wav", &fields),
                                 true,
                                 warning,
                                 Some(success_line),
-                                measurement,
-                                result_line,
-                                preflight_line,
+                                disclosure,
                             )
                         }
                         Err(crate::export_wav::WavExportError::Cancelled) => {
@@ -8082,42 +8080,47 @@ pub fn wire_module_actions_with_shared(
                                     format!("path={}", target.display()),
                                 ],
                             );
-                            (
-                                receipt,
-                                true,
-                                String::new(),
-                                None,
-                                "未测出（导出已取消，未写入目标文件）".to_owned(),
-                                "WAV 导出已取消（未写入目标文件）".to_owned(),
-                                "预检已取消 · 未写入目标文件".to_owned(),
-                            )
+                            let disclosure: Box<dyn FnOnce(&mut ExportWavDisclosure)> =
+                                Box::new(|slot| {
+                                    slot.preflight = ExportPreflightLine::Cancelled;
+                                    slot.measurement = ExportMeasurementLine::Cancelled;
+                                    slot.result = ExportResultLine::Cancelled;
+                                });
+                            (receipt, true, String::new(), None, disclosure)
                         }
                         Err(error) => {
                             let reason = error.to_string();
                             let next = export_wav_failure_next(&error);
-                            (
-                                module_receipt(
+                            // T-FIX-2019878 D：结果行带稳定错误码，可与回执核对。
+                            let code = error.code().to_owned();
+                            let receipt = module_receipt(
+                                "export-wav",
+                                &export_error_fields_with_next(
                                     "export-wav",
-                                    &export_error_fields_with_next(
-                                        "export-wav",
-                                        error.code(),
-                                        &reason,
-                                        &next,
-                                    ),
+                                    error.code(),
+                                    &reason,
+                                    &next,
                                 ),
-                                false,
-                                String::new(),
-                                None,
-                                export_failure_measurement(&reason, &next),
-                                // T-FIX-2019878 D：结果行带稳定错误码，可与回执核对。
-                                format!("导出失败 [{}]：{reason} · 下一步：{next}", error.code()),
-                                format!("预检未完成 · {reason}"),
-                            )
+                            );
+                            let disclosure: Box<dyn FnOnce(&mut ExportWavDisclosure)> =
+                                Box::new(move |slot| {
+                                    slot.preflight = ExportPreflightLine::Incomplete {
+                                        reason: reason.clone(),
+                                    };
+                                    slot.measurement = ExportMeasurementLine::Failure {
+                                        reason: reason.clone(),
+                                        next: next.clone(),
+                                    };
+                                    slot.result = ExportResultLine::Failure {
+                                        code: Some(code),
+                                        reason,
+                                        next,
+                                    };
+                                });
+                            (receipt, false, String::new(), None, disclosure)
                         }
                     };
-                    ui.set_export_wav_measurement(measurement.into());
-                    ui.set_export_wav_result(result_line.into());
-                    ui.set_export_wav_preflight(preflight_line.into());
+                    update_export_wav_disclosure(&ui, |slot| disclosure(slot));
                     ui.set_export_wav_has_output(has_output);
                     apply_module_receipt_with_clipping_warning(
                         &ui,
@@ -11725,7 +11728,7 @@ pub(super) fn undo_tree_projection(
 ///
 /// 九语译文取自 user-guide ch08「取消提示」段落括号内的既有译文（zh 保持原文），
 /// 中文态与旧硬编码逐字相同。
-fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str {
+pub(super) fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
         ZhCn => "正在取消导出…",
