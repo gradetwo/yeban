@@ -5330,7 +5330,31 @@ fn bake_one_frozen_track(
             });
         }
     };
-    neutralize(&mut clone, track_id, false);
+    let is_bus_source = edges.iter().any(|&(_, dest)| dest == track_id);
+    let device_automations = device_param_automations(project, request.sample_rate.hz());
+    let is_compressing =
+        compressing_nodes_with_lanes(&project.tracks, &device_automations).contains(&track_id);
+    let pan_auto_active =
+        !TrackPanAutomation::new(project, track_id, request.sample_rate.hz()).is_identity();
+    let vol_auto_active = track_volume_automation_overrides_static(project, track_id);
+    if let Some(track) = clone.tracks.get_mut(&track_id) {
+        if is_bus_source || vol_auto_active {
+            track.volume_db = 0.0;
+        }
+        if is_bus_source || is_compressing || pan_auto_active {
+            track.pan = 0.0;
+        }
+        track.delay_samples = None;
+        track.invert_polarity = None;
+        track.automation_lanes.retain(|target, _| {
+            !matches!(
+                target,
+                yeban_model::AutomationTarget::TrackVolume { track_id: t }
+                | yeban_model::AutomationTarget::TrackPan { track_id: t }
+                if *t == track_id
+            )
+        });
+    }
     neutralize(&mut clone, master, false);
     if let Some(track) = clone.tracks.get_mut(&master) {
         track.devices.clear();
@@ -5953,9 +5977,11 @@ fn master_pcm_cache_key(
     let project_digest = store::digest_of_project(project).ok()?;
     let mut key = String::with_capacity(512);
     use std::fmt::Write as _;
+    let fb = FROZEN_BAKE_IN_PROGRESS.with(std::cell::Cell::get);
+    let hasfb = FROZEN_BAKE_PCM.with(|slot| slot.borrow().as_ref().is_some_and(|m| !m.is_empty()));
     let _ = write!(
         key,
-        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}",
+        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
         request.sample_rate.hz(),
         request.frames,
         request.duration_seconds_bits,
@@ -6202,6 +6228,7 @@ fn build_pre_lossy_master_render(
     let mut plugins_not_executed: Vec<String> = Vec::new();
     let mut plugin_instrument_executed_nodes: BTreeSet<EntityId> = BTreeSet::new();
     let mut sampler_steals: BTreeMap<EntityId, Arc<AtomicU64>> = BTreeMap::new();
+    let mut frozen_baked_nodes: BTreeSet<EntityId> = BTreeSet::new();
     let mut end_tick = 0u64;
     for (node, bus_source) in source_nodes
         .iter()
@@ -6243,11 +6270,14 @@ fn build_pre_lossy_master_render(
         });
         if let Some(pcm) = frozen_pcm {
             source.frozen_pcm = Some(pcm);
+            source.frozen_gain = if report.audible { 1.0 } else { 0.0 };
+            source.frozen_pan = (1.0, 1.0);
             source.midi = None;
             source.plugin = None;
             source.clips.clear();
             effects.clear();
             report.kind = FROZEN_SOURCE_KIND;
+            frozen_baked_nodes.insert(node);
         }
         end_tick = end_tick.max(report.end_tick);
         if report.kind == "plugin-instrument"
@@ -6626,13 +6656,16 @@ fn build_pre_lossy_master_render(
         }
         yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir)
     };
-    let inserts = project_inserts_with_forced_instances_and_ir(
+    let mut inserts = project_inserts_with_forced_instances_and_ir(
         &project.tracks,
         sample_rate,
         project.bpm,
         &forced,
         &ir_resolver,
     );
+    if !frozen_baked_nodes.is_empty() {
+        inserts.retain(|node, _| !frozen_baked_nodes.contains(node));
+    }
     let tempo = project.tempo();
     let mut tempo_points = vec![(0_u64, tempo.base_bpm())];
     if !tempo.is_constant() {
@@ -6776,8 +6809,9 @@ fn build_pre_lossy_master_render(
             pan_gains,
         );
     }
-    // REQ-03: 导出终点/截断尾帧淡出（与 CLI 共用同一实现）。
-    if apply_tail_fade_flag {
+    // REQ-03: 导出终点/截断尾帧淡出（与 CLI 共用同一实现）；内部冻结烘焙不提前淡出，
+    // 否则外层主渲染会再次淡出导致轨道尾帧双重衰减。
+    if apply_tail_fade_flag && !FROZEN_BAKE_IN_PROGRESS.with(std::cell::Cell::get) {
         apply_tail_fade(&mut output.samples, MASTER_CHANNELS, sample_rate);
     }
     output.digest = RenderOutput::digest_of(&output.samples);
@@ -8214,6 +8248,10 @@ impl AudioSource for MidiSource {
 struct TrackSource {
     /// T-FIX-2020556：冻结烘焙 PCM（交错立体声）；`Some` 时替代全部内容源。
     frozen_pcm: Option<Arc<[f32]>>,
+    /// 冻结轨的实时推子/可闻增益（`!audible` 或静音时为 `0.0`）。
+    frozen_gain: f32,
+    /// 冻结轨的实时静态声相增益（总线/压缩目标/声相自动化接管时为单位 `(1.0, 1.0)`）。
+    frozen_pan: (f32, f32),
     midi: Option<MidiSource>,
     /// ⭐ ADR-0069：本轨的宿主插件音源（`Some` ⇒ `midi` 为空，插件胜出；
     plugin: Option<PluginTrackSource>,
@@ -8290,20 +8328,36 @@ impl AudioSource for TrackSource {
 
     fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
         if let Some(pcm) = &self.frozen_pcm {
-            // 烘焙 PCM 为交错立体声；按绝对帧定位，越界静音。
-            for frame in 0..context.frames {
-                let src = (context.first_frame as usize + frame) * 2;
-                let (left, right) = (
-                    pcm.get(src).copied().unwrap_or(0.0),
-                    pcm.get(src + 1).copied().unwrap_or(0.0),
-                );
-                let dst = frame * context.channels;
-                if context.channels == 1 {
-                    out[dst] += (left + right) * 0.5;
-                } else {
-                    out[dst] += left;
-                    if context.channels > 1 {
-                        out[dst + 1] += right;
+            // 烘焙 PCM 为交错立体声；按绝对帧定位，越界静音，实时施加轨可闻门/增益/声相。
+            let gain = self.frozen_gain;
+            if gain != 0.0 {
+                let (pan_l, pan_r) = self.frozen_pan;
+                let unity = gain == 1.0 && pan_l == 1.0 && pan_r == 1.0;
+                let gl = gain * pan_l;
+                let gr = gain * pan_r;
+                for frame in 0..context.frames {
+                    let src = (context.first_frame as usize + frame) * 2;
+                    let (left, right) = (
+                        pcm.get(src).copied().unwrap_or(0.0),
+                        pcm.get(src + 1).copied().unwrap_or(0.0),
+                    );
+                    let dst = frame * context.channels;
+                    if unity {
+                        if context.channels == 1 {
+                            out[dst] += (left + right) * 0.5;
+                        } else {
+                            out[dst] += left;
+                            if context.channels > 1 {
+                                out[dst + 1] += right;
+                            }
+                        }
+                    } else if context.channels == 1 {
+                        out[dst] += (left * gl + right * gr) * 0.5;
+                    } else {
+                        out[dst] += left * gl;
+                        if context.channels > 1 {
+                            out[dst + 1] += right * gr;
+                        }
                     }
                 }
             }
@@ -9773,6 +9827,8 @@ fn build_source(
     let automation = TrackGainAutomation::new(project, track.id, sample_rate);
     let source = TrackSource {
         frozen_pcm: None,
+        frozen_gain: 1.0,
+        frozen_pan: (1.0, 1.0),
         midi,
         plugin,
         sampler_bound,
