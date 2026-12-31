@@ -2994,6 +2994,7 @@ fn stem_render_request(
         path,
         contributions: false,
         threads,
+        threads_requested: None,
         sample_format: render::SampleFormat::Float32,
         sample_limits: render::SampleLimits::default(),
         start_tick,

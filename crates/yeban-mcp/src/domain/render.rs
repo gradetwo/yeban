@@ -307,6 +307,10 @@ fn gain_bound_name(bound: mastering::GainBound) -> &'static str {
 /// 单次渲染的帧数上限：1 小时 @ 48 kHz。
 pub const MAX_RENDER_FRAMES: u64 = (48_000.0 * yeban_model::MAX_MASTER_SECONDS) as u64;
 
+/// 单次渲染显式 `threads` 上限（与 GUI 并行核数设置 0..=64 同口径）；
+/// 超限钳位并产出 `threadsClamped` warning，绝不原样透传/回显。
+pub const MAX_RENDER_THREADS: usize = 64;
+
 /// 源节点没有可识别名字时的文件名 stem。
 pub const DEFAULT_STEM: &str = "master";
 
@@ -404,8 +408,11 @@ pub struct RenderRequest {
     pub path: Option<PathBuf>,
     /// ⭐ `ADR-0020`：是否额外报**逐轨贡献**（默认 `false`）。
     pub contributions: bool,
-    /// ⭐ 审评 2026-10-31（P1-1）：调用方显式请求的渲染线程数（`None` = 缺省路径）。
+    /// ⭐ 审评 2026-10-31（P1-1）：实际生效的渲染线程数（已钳到 [`MAX_RENDER_THREADS`]；
+    /// `None` = 缺省路径）。
     pub threads: Option<usize>,
+    /// 调用方原样请求的 `threads`（用于钳位披露；`None` = 未给）。
+    pub threads_requested: Option<u64>,
     /// ⭐ `ADR-0030` D2：容器**样本格式**（母带 = [`SampleFormat::Pcm24`]，分轨 = `Float32`）。
     pub sample_format: SampleFormat,
     /// ⭐ 本次渲染的**样本读取预算**（`yeban_render_master.maxSampleFiles` /
@@ -568,6 +575,7 @@ impl RenderRequest {
             "contributions": self.contributions,
             "automationDetail": self.automation_detail.as_str(),
             "threads": self.threads,
+            "threadsRequested": self.threads_requested,
             "sampleLimits": self.sample_limits.to_value(),
             "autoLimiter": self.auto_limiter,
             "limiterPolicy": if self.auto_limiter {
@@ -2973,12 +2981,10 @@ pub fn validate_with_sample_rate(
                 "endTick": end_tick,),
         );
     }
-    let threads = match arguments.get("threads") {
+    let threads_requested = match arguments.get("threads") {
         None => None,
         Some(Value::Number(n)) => match n.as_u64() {
-            Some(t) if t >= 1 => Some(usize::try_from(t).map_err(|_| {
-                Fault::invalid_param_msg(format!("`threads` 超出本机可表示范围, 实际收到 {n}"))
-            })?),
+            Some(t) if t >= 1 => Some(t),
             _ => {
                 return Err(Fault::invalid_param_msg(format!(
                     "`threads` 必须是正整数, 实际收到 {n}"
@@ -2991,6 +2997,9 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let threads = threads_requested.map(|requested| {
+        usize::try_from(requested.min(MAX_RENDER_THREADS as u64)).unwrap_or(MAX_RENDER_THREADS)
+    });
     let target_true_peak_db_bits = match arguments.get("targetTruePeakDb") {
         None | Some(Value::Null) => None,
         Some(Value::Number(number)) => {
@@ -3153,6 +3162,7 @@ pub fn validate_with_sample_rate(
         path,
         contributions,
         threads,
+        threads_requested,
         sample_format: SampleFormat::Pcm24,
         sample_limits,
         start_tick,
@@ -4674,10 +4684,59 @@ pub(crate) fn resolve_render_range(
     }
 }
 
+/// 解析渲染区间并按**实际输出帧数**执行单次渲染上限（`plan_basis` 与 `build` 共用唯一口径）：
+/// 有 `startTick`/`endTick` 时按区间帧数 + tail 计，无区间时按本次全长帧数 + tail 计；
+/// 工程远端 placement 拉长的整曲末端不再误伤小间区渲染。
+fn resolve_render_budget(
+    request: &RenderRequest,
+    tempo: &yeban_model::time_math::TempoMap,
+    sample_rate: u32,
+    full_frames: u64,
+    tail_frames: u64,
+) -> Result<(u64, Option<RenderRange>), Fault> {
+    let render_range = resolve_render_range(request, tempo, sample_rate, full_frames)?;
+    let base_frames = render_range.map_or(full_frames, |range| range.frames());
+    frame_ceiling(base_frames, tail_frames)?;
+    Ok((base_frames, render_range))
+}
+
 /// 请求区间终点越过内容末端、已钳位时的非阻断预警（`data.warnings[]`）：
 /// 明示原区间与钳位后区间及钳位量，钳位不得静默。
 fn render_range_clamp_warning(range: RenderRange) -> Option<Value> {
     range.clamp_warning_value()
+}
+
+/// 显式 `threads` 超上限被钳位时的非阻断预警（同步/异步/预览同一拼装点）：
+/// 同时披露调用方原始请求值与实际生效值，不得原样回显不可能达到的线程数。
+pub(crate) fn threads_clamped_warning(request: &RenderRequest) -> Option<Value> {
+    let requested = request.threads_requested?;
+    let effective = request.threads?;
+    if requested <= effective as u64 {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "threadsClamped",
+        "severity": "warning",
+        "blocking": false,
+        "field": "threads",
+        "requestedThreads": requested,
+        "effectiveThreads": effective,
+        "maxThreads": MAX_RENDER_THREADS,
+        "hint": format!(
+            "`threads` = {requested} 超过单次渲染线程上限 {MAX_RENDER_THREADS}，已钳位为 {effective}；实际并行线程数还受可用并行度与并行轨宽上限约束。"
+        ),
+    }))
+}
+
+/// 把一条非阻断 warning 并入回执顶层 `warnings[]`（缺失则创建）。
+pub(crate) fn append_render_warning(data: &mut Value, warning: Value) {
+    let Value::Object(map) = data else { return };
+    let warnings = map
+        .entry("warnings".to_owned())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if let Value::Array(warnings) = warnings {
+        warnings.push(warning);
+    }
 }
 
 /// 从工程构造一份**已编码**的母带产物（只读、不落盘）。
@@ -5020,7 +5079,8 @@ fn resolve_export_duration(
 /// without decoding SFZ/audio assets or rendering/discarding PCM.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderBasisPlan {
-    /// Total planned frames (including `export_end_config` / explicit `tail_seconds`; no implicit tail).
+    /// Total planned output frames (range length when `startTick`/`endTick` is given;
+    /// includes `export_end_config` / explicit `tail_seconds`; no implicit tail).
     pub frames: u64,
     /// Non-empty source node IDs in deterministic ascending/plan order.
     pub source_nodes: Vec<EntityId>,
@@ -5104,11 +5164,11 @@ pub fn plan_basis(
         ));
     }
     let extra_tail = tail_frames_for(request.tail_seconds_bits, sample_rate);
-    frame_ceiling(frames, extra_tail)?;
-    // 与 build() 的区间预检共用同一份 resolve_render_range：async start 调 plan_basis 时即可在提交点拒绝越界区间。
-    let _ = resolve_render_range(request, &tempo, sample_rate, frames)?;
+    // 与 build() 共用同一份 resolve_render_range + 帧上限口径：async start 调 plan_basis
+    // 时即可在提交点拒绝越界区间/超限输出，且小间区不被远端 placement 的整曲末端误伤。
+    let (base_frames, _) = resolve_render_budget(request, &tempo, sample_rate, frames, extra_tail)?;
     Ok(RenderBasisPlan {
-        frames: frames.saturating_add(extra_tail),
+        frames: base_frames.saturating_add(extra_tail),
         source_nodes,
     })
 }
@@ -6032,7 +6092,8 @@ fn build_pre_lossy_master_render(
         ));
     }
     let tail_frames = tail_frames_for(request.tail_seconds_bits, sample_rate);
-    frame_ceiling(frames, tail_frames)?;
+    let (_, render_range) =
+        resolve_render_budget(request, &project.tempo(), sample_rate, frames, tail_frames)?;
     let mut peak_taps: BTreeMap<EntityId, Arc<AtomicU32>> = BTreeMap::new();
     for (node, mut source, effects) in pending {
         source.clamp_to(frames);
@@ -6075,7 +6136,6 @@ fn build_pre_lossy_master_render(
         let boxed: Box<dyn AudioSource> = Box::new(PeakTap::new(boxed, peak_bits));
         registry.insert(node, boxed);
     }
-    let render_range = resolve_render_range(request, &project.tempo(), sample_rate, frames)?;
     let duration_source = if render_range.is_some() {
         "request.range"
     } else {
@@ -6906,6 +6966,7 @@ fn finish_single_pass_after_lossy(
     .chain(export_end_warning)
     .chain(silent_tail_warning)
     .chain(render_range.and_then(render_range_clamp_warning))
+    .chain(threads_clamped_warning(request))
     .chain(ir_fallback_warnings)
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
@@ -7219,6 +7280,7 @@ pub fn track_contributions_with_progress_cancellable(
         path: None,
         contributions: false,
         threads: request.threads,
+        threads_requested: request.threads_requested,
         sample_format: request.sample_format,
         sample_limits: request.sample_limits,
         start_tick: None,
@@ -9564,7 +9626,7 @@ fn frame_ceiling(base_frames: u64, tail_frames: u64) -> Result<(), Fault> {
                 "baseFrames": base_frames,
                 "tailFrames": tail_frames,
                 "maxFrames": MAX_RENDER_FRAMES,
-                "hint": "上限按主渲染帧数加 tailSeconds 尾巴帧数的输出总帧数计；请缩短 frames/durationSeconds 或减小 tailSeconds，使总帧数不超过 maxFrames",
+                "hint": "上限按实际输出总帧数计：区间渲染按 startTick/endTick 的区间帧数加 tailSeconds，全程渲染按主渲染帧数加 tailSeconds。若工程末端被远端 placement 拉长，可用 startTick/endTick 只渲染目标区间，或用显式 frames/durationSeconds 限定长度，或减小 tailSeconds，使总帧数不超过 maxFrames",
             }),
         ));
     }
@@ -10020,6 +10082,7 @@ mod render_range_clamp_tests {
             path: None,
             contributions: false,
             threads: None,
+            threads_requested: None,
             sample_format: SampleFormat::Pcm24,
             sample_limits: SampleLimits::default(),
             start_tick: Some(start_tick),
@@ -10129,6 +10192,7 @@ mod pitch_bandlimit_render_tests {
             path: None,
             contributions: false,
             threads: None,
+            threads_requested: None,
             sample_format: SampleFormat::Pcm24,
             sample_limits: SampleLimits::default(),
             start_tick: None,

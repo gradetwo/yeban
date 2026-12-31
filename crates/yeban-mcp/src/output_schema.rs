@@ -373,7 +373,7 @@ const PROPOSAL_WARNING_CODES: [&str; 15] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 26] = [
+const RENDER_WARNING_CODES: [&str; 27] = [
     "dcOffsetDetected",
     "drumNotesUnmapped",
     "exportClipping",
@@ -399,6 +399,7 @@ const RENDER_WARNING_CODES: [&str; 26] = [
     "silentTailPadding",
     "soloStateActive",
     "stereoPhaseCancellation",
+    "threadsClamped",
     "unroutedTracks",
 ];
 
@@ -837,7 +838,7 @@ fn source_items() -> Value {
     ])
 }
 
-/// s31：`data.request` —— 本次请求的回显（19 键，全部**恒发**）。
+/// s31：`data.request` —— 本次请求的回显（21 键，全部**恒发**）。
 #[must_use]
 fn render_request_roster() -> Value {
     roster(&[
@@ -863,7 +864,18 @@ fn render_request_roster() -> Value {
             "automationDetail",
             json!({"type": "string", "enum": ["summary", "full"]}),
         ),
-        ("threads", json!({"type": ["integer", "null"]})),
+        (
+            "threads",
+            json!({
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "maximum": crate::domain::render::MAX_RENDER_THREADS,
+            }),
+        ),
+        (
+            "threadsRequested",
+            json!({"type": ["integer", "null"], "minimum": 1}),
+        ),
     ])
 }
 
