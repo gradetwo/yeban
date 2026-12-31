@@ -6414,7 +6414,7 @@ fn read_sampler_binding(value: &Value) -> Result<Option<SamplerBinding>, Fault> 
                         "非空字符串（对象形 sampler 必须给 path）",
                     ));
                 }
-                Some(path_value) => read_non_empty_string(
+                Some(path_value) => read_sampler_path_string(
                     SET_TRACK_SAMPLER_SAMPLER_FIELD,
                     path_value,
                     SET_TRACK_SAMPLER_PATH_FIELD,
@@ -6428,7 +6428,7 @@ fn read_sampler_binding(value: &Value) -> Result<Option<SamplerBinding>, Fault> 
         }
         _ => Ok(Some(SamplerBinding {
             note_octave_override: None,
-            path: read_non_empty_string(
+            path: read_sampler_path_string(
                 SET_TRACK_SAMPLER_KIND,
                 value,
                 SET_TRACK_SAMPLER_SAMPLER_FIELD,
@@ -8082,6 +8082,65 @@ fn read_non_empty_string(
         );
     }
     Ok(text.to_owned())
+}
+
+/// 采样器路径上限（Unicode 码点）：足够容纳合法的绝对/相对 SFZ 路径，
+/// 同时拒绝 5000 字符这类无界输入。
+const MAX_SAMPLER_PATH_CHARS: usize = 1024;
+
+/// 采样器路径统一格式守卫（`seed.sampler` 与 `setTrackSampler` 共用）：
+/// 非空、有可见基字、无控制/零宽字符、长度有界、不含 `..` 路径穿越分量。
+pub(crate) fn validate_sampler_path(
+    field: &str,
+    text: &str,
+    reason: &str,
+) -> Result<String, Fault> {
+    if !has_visible_base(text) || text.chars().any(is_invisible_or_control) {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "`{field}` 不得为空串、纯空白、含控制/零宽字符，或只含无可渲染基字的组合标记"
+            ),
+            "field": field,
+            "reason": reason,
+        ));
+    }
+    let actual_length = text.chars().count();
+    if actual_length > MAX_SAMPLER_PATH_CHARS {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "`{field}` 过长：{actual_length} 个 Unicode 码点，超过上限 {MAX_SAMPLER_PATH_CHARS}"
+            ),
+            "field": field,
+            "reason": "samplerPathTooLong",
+            "maxLength": MAX_SAMPLER_PATH_CHARS,
+            "actualLength": actual_length,
+        ));
+    }
+    if text.split(['/', '\\']).any(|segment| segment == "..")
+        || std::path::Path::new(text)
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{field}` 不得包含 `..` 路径穿越分量"),
+            "field": field,
+            "reason": "samplerPathTraversal",
+        ));
+    }
+    Ok(text.to_owned())
+}
+
+fn read_sampler_path_string(
+    payload_field: &str,
+    value: &Value,
+    field: &str,
+    reason: &str,
+) -> Result<String, Fault> {
+    let text = read_non_empty_string(payload_field, value, field, reason)?;
+    validate_sampler_path(&format!("{payload_field}.{field}"), &text, reason)
 }
 
 /// 读一个**可选**布尔键（`None` = 缺省；给出 `null` / 数字 / 字符串一律响亮失败）。

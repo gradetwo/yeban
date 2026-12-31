@@ -237,12 +237,14 @@ pub fn parse_config(
         config.track_count = count;
     }
     if let Some(value) = sampler {
-        config.sampler = Some(
-            value
-                .as_str()
-                .ok_or_else(|| invalid("`seed.sampler` 必须是字符串"))?
-                .to_owned(),
-        );
+        let text = value
+            .as_str()
+            .ok_or_else(|| invalid("`seed.sampler` 必须是字符串"))?;
+        config.sampler = Some(super::notes::validate_sampler_path(
+            "seed.sampler",
+            text,
+            "trackSamplerMustBeNonEmptyString",
+        )?);
     }
     if let Some(value) = notes {
         let array = value
@@ -502,7 +504,7 @@ pub fn build_with_clock(
 }
 
 /// 建工程响应的 `data.seed` 载荷（**从文档里数出来的**读数，不是回抄参数）。
-pub fn seed_summary(created: &CreatedProject) -> Result<Value, Fault> {
+pub fn seed_summary(created: &CreatedProject, preflight_ok: bool) -> Result<Value, Fault> {
     let notes = created
         .project
         .clip_pool
@@ -599,7 +601,7 @@ pub fn seed_summary(created: &CreatedProject) -> Result<Value, Fault> {
         },
         "ticksPerBar": section_build::ticks_per_bar(&created.project),
         "opKinds": created.ops.iter().map(Op::name).collect::<Vec<_>>(),
-        "renderReady": notes > 0,
+        "renderReady": notes > 0 && preflight_ok,
         "specId": SPEC_ID,
     }))
 }

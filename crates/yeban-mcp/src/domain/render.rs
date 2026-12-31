@@ -326,6 +326,9 @@ pub const MIXED_SOURCE_KIND: &str = "engine-instrument+audio-clip";
 /// 音频源种类：既没有音符也没有可渲染的音频片段（静音源）。
 pub const SILENT_SOURCE_KIND: &str = "silent";
 
+/// 音频源种类：冻结轨的烘焙 PCM（T-FIX-2020556，内容已烘焙、混音仍实时）。
+pub const FROZEN_SOURCE_KIND: &str = "frozen-bake";
+
 /// 音频源种类：⭐ `TrackV3.sampler` 绑定的**采样器音源**（`#221`）。
 pub const SAMPLER_SOURCE_KIND: &str = "sfz-sampler";
 
@@ -3857,6 +3860,8 @@ pub struct RenderArtifact {
     pub solo_clip_ids: Vec<String>,
     /// 冻结轨披露：工程里处于冻结状态的轨身份/名称。
     pub frozen_tracks: Vec<Value>,
+    /// 本次渲染真的烘焙并替代轨源的冻结轨（trackId/digest/frames）。
+    pub frozen_bakes: Vec<Value>,
     /// 母带**样本**的位级 SHA-256（对每个 `f32` 的 IEEE-754 位型）。
     pub master_digest: String,
     /// 最长延迟关键路径（帧）[ARCH-PDC-001]。
@@ -4419,6 +4424,10 @@ impl RenderArtifact {
             "frozenTrackCount".to_owned(),
             Value::from(self.frozen_tracks.len() as u64),
         );
+        map.insert(
+            "frozenBakes".to_owned(),
+            Value::Array(self.frozen_bakes.clone()),
+        );
         map.insert("warnings".to_owned(), Value::Array(self.warnings.clone()));
         map.insert(
             "summary".to_owned(),
@@ -4611,7 +4620,12 @@ type SourceAssembly = (
 
 /// ⭐ 把请求的 tick 区间解析成帧区间，并对着**本次全程渲染**的帧数验界。
 /// 解析/验界唯一实现是 [`yeban_model::render_range::resolve_render_range`]；
-/// 这里只把错误映射成 MCP `Fault`。
+/// 这里只把错误映射成 MCP `Fault`，并执行单次渲染帧上限对**请求区间**
+/// （钳位前）的校验：`render_master` / `render_master_start` /
+/// `export_stems`（含各自 dryRun）都经此一处，请求区间换算帧数超过
+/// [`MAX_RENDER_FRAMES`] 时响亮拒绝、不落盘，不得先钳位到内容末端再
+/// 按钳位后帧数放行（ISS-MYAIGAPR-8FEA79）。上限内的区间终点越过
+/// 内容末端仍按原语义钳位并 warning。
 pub(crate) fn resolve_render_range(
     request: &RenderRequest,
     tempo: &yeban_model::time_math::TempoMap,
@@ -4629,7 +4643,38 @@ pub(crate) fn resolve_render_range(
         full_frames,
         request.frames.is_some(),
     ) {
-        Ok(range) => Ok(range),
+        Ok(range) => match range {
+            Some(range)
+                if range.requested_end_frame.saturating_sub(range.start_frame)
+                    > MAX_RENDER_FRAMES =>
+            {
+                let requested_frames = range.requested_end_frame.saturating_sub(range.start_frame);
+                Err(render_failed(
+                    format!(
+                        "请求的渲染区间换算为 {requested_frames} 帧，超出单次上限 \
+                         {MAX_RENDER_FRAMES} 帧 (1 小时 @ 48 kHz)；区间超限不钳位到内容末端放行，\
+                         请缩短 startTick/endTick 区间后重试"
+                    ),
+                    serde_json::json!({
+                        "reason": "tickRangeExceedsFrameCap",
+                        "startTick": range.start_tick,
+                        "endTick": range.end_tick,
+                        "startFrame": range.start_frame,
+                        "requestedEndFrame": range.requested_end_frame,
+                        "requestedFrames": requested_frames,
+                        "frames": requested_frames,
+                        "baseFrames": requested_frames,
+                        "tailFrames": 0,
+                        "maxFrames": MAX_RENDER_FRAMES,
+                        "fullFrames": range.full_frames,
+                        "clampedFrames": range.clamped_frames(),
+                        "stateChanged": false,
+                        "hint": "上限按请求区间换算帧数计（钳位前），与显式 frames/durationSeconds 同口径；把 endTick 改到使区间帧数不超过 maxFrames 后重试",
+                    }),
+                ))
+            }
+            range => Ok(range),
+        },
         Err(yeban_model::render_range::RenderRangeError::TickOrder {
             start_tick,
             end_tick,
@@ -5173,8 +5218,226 @@ pub fn plan_basis(
     })
 }
 
+thread_local! {
+    /// 本次渲染的冻结烘焙 PCM（轨 → 交错立体声），主渲染装配轨源时消费。
+    static FROZEN_BAKE_PCM: std::cell::RefCell<Option<BTreeMap<EntityId, Arc<[f32]>>>> =
+        const { std::cell::RefCell::new(None) };
+    /// 烘焙隔离渲染进行中（防递归烘焙）。
+    static FROZEN_BAKE_IN_PROGRESS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+/// 烘焙工程里全部冻结轨（除主总线）：逐轨隔离克隆渲染成 PCM。
+/// 返回（PCM 表， 回执披露， 失败警告）；单轨失败不阻断整渲染，
+/// 但以 `frozenBakeFailed` 警告响亮披露并回退实时渲染。
+type FrozenBakeOutcome = (BTreeMap<EntityId, Arc<[f32]>>, Vec<Value>, Vec<Value>);
+
+fn bake_frozen_tracks(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+) -> FrozenBakeOutcome {
+    let mut pcm_map = BTreeMap::new();
+    let mut disclosures = Vec::new();
+    let mut warnings = Vec::new();
+    let frozen: Vec<EntityId> = project
+        .tracks
+        .values()
+        .filter(|track| track.id != project.master_bus_track_id && track.is_frozen())
+        .map(|track| track.id)
+        .collect();
+    if frozen.is_empty() {
+        return (pcm_map, disclosures, warnings);
+    }
+    // 基线帧数与主渲染同口径，烘焙 PCM 覆盖整条时间轴（含尾巴）。
+    let basis_frames = plan_basis(project, request).ok().map(|basis| basis.frames);
+    for track_id in frozen {
+        match bake_one_frozen_track(
+            project,
+            track_id,
+            project_path,
+            request,
+            basis_frames,
+            now_ms,
+            assets,
+        ) {
+            Ok((pcm, digest, frames)) => {
+                disclosures.push(serde_json::json!({
+                    "trackId": track_id.to_canonical_string(),
+                    "track": project.tracks.get(&track_id).map(|t| t.name.clone()),
+                    "digest": digest,
+                    "frames": frames,
+                    "sampleRate": request.sample_rate.hz(),
+                }));
+                pcm_map.insert(track_id, pcm);
+            }
+            Err(detail) => {
+                warnings.push(serde_json::json!({
+                    "code": "frozenBakeFailed",
+                    "trackId": track_id.to_canonical_string(),
+                    "track": project.tracks.get(&track_id).map(|t| t.name.clone()),
+                    "detail": detail,
+                    "hint": "冻结烘焙失败，本次渲染该轨回退实时渲染（内容未锁定）；修复后重新渲染",
+                }));
+            }
+        }
+    }
+    (pcm_map, disclosures, warnings)
+}
+
+fn bake_one_frozen_track(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    project_path: &Path,
+    request: &RenderRequest,
+    basis_frames: Option<u64>,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+) -> Result<(Arc<[f32]>, String, u64), String> {
+    let mut clone = project.clone();
+    let master = clone.master_bus_track_id;
+    let edges = clone.routing_graph.audio_edges();
+    let ancestors = yeban_model::RoutingGraph::reachable_reverse(&edges, track_id);
+    let downstream = yeban_model::RoutingGraph::reachable_forward(&edges, track_id);
+    for track in clone.tracks.values_mut() {
+        // 试听状态复位；只留冻结轨与其喂入祖先可闻。
+        track.solo = false;
+        track.solo_safe = false;
+        track.mute = track.id != master && !ancestors.contains(&track.id);
+    }
+    // 中和冻结轨与主总线的混音（烘焙只锁内容，混音在主渲染实时施加），
+    // 下游节点清空内容与器件，避免重复处理。
+    let neutralize = |clone: &mut YebanProjectV1, id: EntityId, clear_content: bool| {
+        if let Some(track) = clone.tracks.get_mut(&id) {
+            track.volume_db = 0.0;
+            track.pan = 0.0;
+            track.delay_samples = None;
+            track.invert_polarity = None;
+            if clear_content {
+                track.devices.clear();
+                track.clips.clear();
+                track.sampler = None;
+            }
+            track.automation_lanes.retain(|target, _| {
+                !matches!(
+                    target,
+                    yeban_model::AutomationTarget::TrackVolume { track_id: t }
+                    | yeban_model::AutomationTarget::TrackPan { track_id: t }
+                    if *t == id
+                )
+            });
+        }
+    };
+    neutralize(&mut clone, track_id, false);
+    neutralize(&mut clone, master, false);
+    if let Some(track) = clone.tracks.get_mut(&master) {
+        track.devices.clear();
+    }
+    for node in downstream {
+        if node != track_id && node != master {
+            neutralize(&mut clone, node, true);
+        }
+    }
+    // 发送边实时现算，不烘进 PCM。
+    clone.routing_graph.edges.retain(|_, edge| {
+        edge.kind != yeban_model::RoutingKind::SendToAux || edge.source_node != track_id
+    });
+    let mut bake_request = request.clone();
+    bake_request.format_index = 0;
+    bake_request.normalize = false;
+    bake_request.frames = basis_frames;
+    bake_request.duration_seconds_bits = None;
+    bake_request.target_lufs_bits = None;
+    bake_request.target_rms_db_bits = None;
+    bake_request.target_true_peak_db_bits = None;
+    bake_request.channels = 2;
+    bake_request.contributions = false;
+    bake_request.sample_format = SampleFormat::Float32;
+    bake_request.start_tick = None;
+    bake_request.end_tick = None;
+    bake_request.section = None;
+    bake_request.path = None;
+    FROZEN_BAKE_IN_PROGRESS.with(|flag| flag.set(true));
+    let artifact = build(&clone, project_path, &bake_request, now_ms, assets);
+    FROZEN_BAKE_IN_PROGRESS.with(|flag| flag.set(false));
+    let artifact = artifact.map_err(|fault| format!("烘焙渲染失败：{fault:?}"))?;
+    if artifact.channels != 2 {
+        return Err(format!("烘焙产物不是立体声（{} 声道）", artifact.channels));
+    }
+    let end = artifact
+        .header_bytes
+        .checked_add(artifact.payload_bytes)
+        .ok_or_else(|| "烘焙产物头 + 负载溢出".to_owned())?;
+    let payload = artifact
+        .bytes
+        .get(artifact.header_bytes..end)
+        .ok_or_else(|| "烘焙产物负载越界".to_owned())?;
+    if !payload.len().is_multiple_of(4) {
+        return Err("烘焙产物负载不是 f32 对齐".to_owned());
+    }
+    let samples: Vec<f32> = payload
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|chunk| f32::from_le_bytes(*chunk))
+        .collect();
+    if samples.len() != artifact.frames as usize * 2 {
+        return Err("烘焙产物帧数与负载不符".to_owned());
+    }
+    Ok((
+        Arc::from(samples.into_boxed_slice()),
+        artifact.master_digest.clone(),
+        artifact.frames,
+    ))
+}
+
 /// 执行可取消、带进度回调的主渲染流程（支持 REQ-08/11/12/14）。
 pub fn build_cancellable_with_progress(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+    cancel: Option<&AtomicBool>,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+) -> Result<RenderArtifact, Fault> {
+    // T-FIX-2020556：冻结轨真烘焙。渲染前把每条冻结轨隔离烘焙成 PCM，
+    // 主渲染以烘焙 PCM 替代轨源（内容锁定，推子/声相/自动化混音仍实时）；
+    // 烘焙失败响亮警告并回退实时渲染，绝不静默。烘焙自身的隔离渲染由
+    // FROZEN_BAKE_IN_PROGRESS 守卫防递归。
+    if FROZEN_BAKE_IN_PROGRESS.with(|flag| flag.get()) {
+        return build_cancellable_with_progress_inner(
+            project,
+            project_path,
+            request,
+            now_ms,
+            assets,
+            cancel,
+            progress,
+        );
+    }
+    let (pcm, disclosures, bake_warnings) =
+        bake_frozen_tracks(project, project_path, request, now_ms, assets);
+    let previous = FROZEN_BAKE_PCM.with(|slot| slot.borrow_mut().replace(pcm));
+    let result = build_cancellable_with_progress_inner(
+        project,
+        project_path,
+        request,
+        now_ms,
+        assets,
+        cancel,
+        progress,
+    );
+    FROZEN_BAKE_PCM.with(|slot| *slot.borrow_mut() = previous);
+    let mut artifact = result?;
+    artifact.frozen_bakes = disclosures;
+    artifact.warnings.extend(bake_warnings);
+    Ok(artifact)
+}
+
+fn build_cancellable_with_progress_inner(
     project: &YebanProjectV1,
     project_path: &Path,
     request: &RenderRequest,
@@ -5951,7 +6214,7 @@ fn build_pre_lossy_master_render(
                 serde_json::json!({ "node": node.to_canonical_string() }),
             )
         })?;
-        let (source, effects, report, lane_applied) = build_source(
+        let (mut source, mut effects, mut report, lane_applied) = build_source(
             &timbre_project,
             &timbre,
             track,
@@ -5968,6 +6231,21 @@ fn build_pre_lossy_master_render(
             bus_source,
         )?;
         lane_chains_applied_total += lane_applied;
+        // T-FIX-2020556：冻结轨以烘焙 PCM 替代轨源（器件链已烘进 PCM，
+        // 宿主效果器不再重复执行）；推子/声相自动化仍在 TrackSource 内实时。
+        let frozen_pcm = FROZEN_BAKE_PCM.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .and_then(|map| map.get(&node).cloned())
+        });
+        if let Some(pcm) = frozen_pcm {
+            source.frozen_pcm = Some(pcm);
+            source.midi = None;
+            source.plugin = None;
+            source.clips.clear();
+            effects.clear();
+            report.kind = FROZEN_SOURCE_KIND;
+        }
         end_tick = end_tick.max(report.end_tick);
         if report.kind == "plugin-instrument"
             && let Some(index) = yeban_render::plugin_hosting::hosted_instrument_index(track)
@@ -7140,6 +7418,7 @@ fn finish_single_pass_after_lossy(
         solo_track_ids: solo_state_lists(project).0,
         solo_clip_ids: solo_state_lists(project).1,
         frozen_tracks: super::frozen_tracks_value(project),
+        frozen_bakes: Vec::new(),
         master_digest: hex(&output.digest),
         longest_path_frames: output.longest_path_frames,
         bytes,
@@ -7930,6 +8209,8 @@ impl AudioSource for MidiSource {
 }
 
 struct TrackSource {
+    /// T-FIX-2020556：冻结烘焙 PCM（交错立体声）；`Some` 时替代全部内容源。
+    frozen_pcm: Option<Arc<[f32]>>,
     midi: Option<MidiSource>,
     /// ⭐ ADR-0069：本轨的宿主插件音源（`Some` ⇒ `midi` 为空，插件胜出；
     plugin: Option<PluginTrackSource>,
@@ -7955,6 +8236,9 @@ impl TrackSource {
 
     /// 源种类（响应 `sources[].kind`）。
     fn kind(&self) -> &'static str {
+        if self.frozen_pcm.is_some() {
+            return FROZEN_SOURCE_KIND;
+        }
         let has_plugin = self
             .plugin
             .as_ref()
@@ -8002,7 +8286,25 @@ impl AudioSource for TrackSource {
     }
 
     fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
-        if let Some(midi) = &mut self.midi {
+        if let Some(pcm) = &self.frozen_pcm {
+            // 烘焙 PCM 为交错立体声；按绝对帧定位，越界静音。
+            for frame in 0..context.frames {
+                let src = (context.first_frame as usize + frame) * 2;
+                let (left, right) = (
+                    pcm.get(src).copied().unwrap_or(0.0),
+                    pcm.get(src + 1).copied().unwrap_or(0.0),
+                );
+                let dst = frame * context.channels;
+                if context.channels == 1 {
+                    out[dst] += (left + right) * 0.5;
+                } else {
+                    out[dst] += left;
+                    if context.channels > 1 {
+                        out[dst + 1] += right;
+                    }
+                }
+            }
+        } else if let Some(midi) = &mut self.midi {
             midi.render_block(context, out)?;
         }
         if let Some(plugin) = &mut self.plugin {
@@ -9467,6 +9769,7 @@ fn build_source(
     }
     let automation = TrackGainAutomation::new(project, track.id, sample_rate);
     let source = TrackSource {
+        frozen_pcm: None,
         midi,
         plugin,
         sampler_bound,

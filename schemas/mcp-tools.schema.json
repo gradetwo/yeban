@@ -31,6 +31,8 @@
         "exportEndMarkerNotFound",
         "exportTruePeak",
         "externalDeviceUnbound",
+        "frozenBakeFailed",
+        "frozenTrackMixEdit",
         "highGainHeadroomRisk",
         "importPoolOnly",
         "incompleteDrumNoteMap",

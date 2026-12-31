@@ -2748,7 +2748,7 @@ impl Plan {
                 preview.insert("result".to_owned(), data.clone());
             }
             Self::ImportAudio { import } => {
-                let data = import.data()?;
+                let data = import.data(true)?;
                 if let Value::Object(fields) = data {
                     preview.extend(fields);
                 }
@@ -2904,7 +2904,7 @@ impl Plan {
                     preview.extend(fields);
                 }
                 if let Some(import) = import {
-                    let data = import.data()?;
+                    let data = import.data(true)?;
                     if let Value::Object(fields) = data {
                         preview.extend(fields);
                     }
@@ -4059,7 +4059,12 @@ fn plan_create(
         &BTreeMap::new(),
     )
     .map_err(|error| Fault::io_msg(format!("新建工程的容器写出被拒: {error}")))?;
-    let summary = project_create::seed_summary(&created)?;
+    let preflight = embed_samples::preflight_assets(&created.project, &path, &BTreeMap::new());
+    let preflight_ok = preflight
+        .get("ok")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let summary = project_create::seed_summary(&created, preflight_ok)?;
     let byte_count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     Ok(Plan::Open(Box::new(OpenRequest {
         path,
@@ -8347,7 +8352,8 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         project,
         kinds::FREEZE,
         format!("冻结音轨 {track_id}"),
-        "冻结走既有烘焙渲染旁路；解冻恢复实时渲染".to_owned(),
+        "冻结后渲染以烘焙 PCM 替代轨源（内容锁定）；推子/声相/发送等混音仍实时，解冻恢复实时渲染"
+            .to_owned(),
         vec![Op::SetTrackFrozen {
             track_id,
             old_frozen,
@@ -11256,6 +11262,65 @@ fn read_only_project_fault(domain: &Domain, action: &str) -> Fault {
     )
 }
 
+/// T-FIX-2020765：undo 后新编辑/合并按 ARCH-OPS-002 派生匿名分支保全被撤销
+/// 历史，活跃分支随之离开原分支——这一步**必须响亮披露**，不得静默切换。
+/// 把新分支名与原因写进回执顶层 `warnings`（dispatch 文本摘要由此带上
+/// warning code）与 `branchFork` / `activeBranch` 结构化字段；保存重开后
+/// 仍停留在该匿名分支，与披露一致。`data` 非对象时无处披露，原样返回。
+fn disclose_anonymous_branch_fork(
+    data: &mut Value,
+    previous_branch: &str,
+    undone_steps: usize,
+    branch: &str,
+) {
+    let Some(object) = data.as_object_mut() else {
+        return;
+    };
+    let fork = serde_json::json!({
+        "code": "undoForkedAnonymousBranch",
+        "previousBranch": previous_branch,
+        "branch": branch,
+        "undoneSteps": undone_steps,
+        "reason": "editAfterUndo",
+        "hint": format!(
+            "撤销后提交新编辑：活跃分支已从 `{previous_branch}` 切到匿名分支 `{branch}`（ARCH-OPS-002 分叉保全被撤销的 {undone_steps} 步历史，原分支头不变）；后续编辑与保存重开都停留在 `{branch}`，undo/redo 沿该分支进行"
+        ),
+    });
+    object.insert("branchFork".to_owned(), fork.clone());
+    object.insert("activeBranch".to_owned(), Value::from(branch));
+    object.insert("previousBranch".to_owned(), Value::from(previous_branch));
+    match object.get_mut("warnings") {
+        Some(Value::Array(warnings)) => warnings.push(fork),
+        Some(_) => {}
+        None => {
+            object.insert("warnings".to_owned(), Value::Array(vec![fork]));
+        }
+    }
+}
+
+/// 本次施加是否把活跃分支从原分支切到了匿名 fork 分支；是则披露进回执。
+fn disclose_branch_fork_if_any(
+    domain: &Domain,
+    previous_branch: &str,
+    undone_steps: usize,
+    response: ToolResponse,
+) -> ToolResponse {
+    let branch = domain.active_branch();
+    if undone_steps == 0
+        || branch == previous_branch
+        || !branch.starts_with(yeban_model::ANONYMOUS_BRANCH_PREFIX)
+    {
+        return response;
+    }
+    match response {
+        ToolResponse::Success { mut data } => {
+            disclose_anonymous_branch_fork(&mut data, previous_branch, undone_steps, branch);
+            ToolResponse::Success { data }
+        }
+        failure => failure,
+    }
+}
+
 /// 施加一个计划。**这是唯一会改变状态的入口。**
 pub fn apply(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
     if domain.is_read_only() && plan.mutates_project_state() {
@@ -11263,7 +11328,19 @@ pub fn apply(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
     }
     let mutates = plan.mutates_project();
     let mutates_session = plan.mutates_session_state();
-    let outcome = apply_inner(domain, plan);
+    // 打开/关闭是恢复既有活跃分支，不是 undo 后分叉，不披露。
+    let fork_watch = (!matches!(plan, Plan::Open(..) | Plan::Close { .. })).then(|| {
+        (
+            domain.active_branch().to_owned(),
+            domain.undo_state().undone(),
+        )
+    });
+    let outcome = apply_inner(domain, plan).map(|response| match &fork_watch {
+        Some((previous_branch, undone_steps)) => {
+            disclose_branch_fork_if_any(domain, previous_branch, *undone_steps, response)
+        }
+        None => response,
+    });
     if outcome.is_ok() {
         if mutates {
             domain.apply_revision = domain.apply_revision.saturating_add(1);
@@ -13626,6 +13703,70 @@ fn load_warning_values(notes: &[String]) -> Vec<Value> {
         .collect()
 }
 
+/// 把 preflight 的缺失项合并进 open 回执的 `missingAudioAssets` 与顶层 `warnings`：
+/// 音频 CAS 资产沿用原有细目，采样器/采样/IR 缺失补成同形状条目并计数，
+/// 保证 `missingAudioAssetCount`、`warnings` 与 `preflight.ok=false` 同口径披露。
+fn open_missing_disclosures(
+    preflight: &Value,
+    audio_missing: Vec<Value>,
+) -> (Vec<Value>, Vec<Value>) {
+    let mut missing = audio_missing;
+    let mut warnings = Vec::new();
+    for item in preflight
+        .get("missing")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("asset");
+        let reason = item
+            .get("reason")
+            .and_then(Value::as_str)
+            .unwrap_or("missing");
+        let detail = item
+            .get("detail")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .or_else(|| item.get("message").and_then(Value::as_str))
+            .unwrap_or("");
+        let binding = item.get("binding").and_then(Value::as_str);
+        let sample = item.get("sample").and_then(Value::as_str);
+        let asset = item
+            .get("asset")
+            .and_then(Value::as_str)
+            .or(binding)
+            .or(sample)
+            .or_else(|| item.get("key").and_then(Value::as_str))
+            .unwrap_or(kind);
+        let message = if detail.is_empty() {
+            format!("preflight 缺失 {kind}（{reason}）：{asset}")
+        } else {
+            format!("preflight 缺失 {kind}（{reason}）：{asset} — {detail}")
+        };
+        warnings.push(serde_json::json!({
+            "code": "projectLoadNote",
+            "message": message,
+        }));
+        if kind != "audioAsset" {
+            let mut entry = serde_json::json!({
+                "asset": asset,
+                "message": message,
+                "kind": kind,
+                "reason": reason,
+            });
+            if let Some(object) = entry.as_object_mut() {
+                for key in ["trackId", "binding", "sample", "detail", "key", "sha256"] {
+                    if let Some(value) = item.get(key) {
+                        object.insert(key.to_owned(), value.clone());
+                    }
+                }
+            }
+            missing.push(entry);
+        }
+    }
+    (missing, warnings)
+}
+
 /// `yeban_open_project` 的施加。
 fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse, Fault> {
     let OpenRequest {
@@ -13653,15 +13794,26 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     };
     let asset_count = assets.len();
     let embedded_count = embedded_presets.len();
-    let missing_audio_assets_json =
-        store::missing_audio_assets_json(&project, &missing_audio_assets);
-    let missing_audio_assets_count = missing_audio_assets.len();
     let history_commits = history.as_ref().map_or(0, |graph| graph.commit_count());
     if already_open {
         let load_notes = domain
             .active
             .as_ref()
             .map_or_else(Vec::new, |active| active.load_notes.clone());
+        let preflight = domain.active.as_ref().map_or(Value::Null, |active| {
+            embed_samples::preflight_assets(&active.project, &path, &active.assets)
+        });
+        let audio_missing_json = domain.active.as_ref().map_or_else(Vec::new, |active| {
+            let missing: Vec<_> = store::missing_audio_assets(&active.project, &active.assets)
+                .into_iter()
+                .collect();
+            store::missing_audio_assets_json(&active.project, &missing)
+        });
+        let (missing_audio_assets_json, preflight_warnings) =
+            open_missing_disclosures(&preflight, audio_missing_json);
+        let missing_audio_assets_count = missing_audio_assets_json.len();
+        let mut warnings = load_warning_values(&load_notes);
+        warnings.extend(preflight_warnings);
         let mut summary = domain.active_project().map_or(Value::Null, project_summary);
         if let Some(obj) = summary.as_object_mut()
             && let Some(non_master) = obj.get("nonMasterTrackCount").cloned()
@@ -13689,7 +13841,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             "project": summary,
             "dirty": domain.is_dirty(),
             "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
-            "warnings": load_warning_values(&load_notes),
+            "warnings": warnings,
+            "preflight": preflight,
         });
         if let Some(sample) = sample {
             data["sample"] = Value::from(sample);
@@ -13738,6 +13891,17 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     }
     domain.set_embedded_presets(&embedded_presets)?;
     let seed_summary = created.as_ref().map(|seed| seed.summary.clone());
+    let preflight = domain.active.as_ref().map_or(Value::Null, |active| {
+        embed_samples::preflight_assets(&active.project, &path, &active.assets)
+    });
+    let audio_missing_json = domain.active.as_ref().map_or_else(Vec::new, |active| {
+        store::missing_audio_assets_json(&active.project, &missing_audio_assets)
+    });
+    let (missing_audio_assets_json, preflight_warnings) =
+        open_missing_disclosures(&preflight, audio_missing_json);
+    let missing_audio_assets_count = missing_audio_assets_json.len();
+    let mut warnings = load_warning_values(&load_notes);
+    warnings.extend(preflight_warnings);
     let mut data = serde_json::json!({
         "opened": true,
         "alreadyOpen": false,
@@ -13768,7 +13932,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         "seed": seed_summary.unwrap_or(Value::Null),
         "dirty": domain.is_dirty(),
         "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
-        "warnings": load_warning_values(&load_notes),
+        "warnings": warnings,
+        "preflight": preflight,
     });
     if let Some(sample) = sample {
         data["sample"] = Value::from(sample);
@@ -13790,7 +13955,6 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     if let Some(active) = domain.active.as_ref() {
         // T-FIX-2020297：preflight 只读借用资产池，不再克隆整个 CAS 池
         // （92MB 工程打开时这份克隆与池本体双份驻留，峰值翻倍）。
-        data["preflight"] = embed_samples::preflight_assets(&active.project, &path, &active.assets);
         let correction_devices: Vec<Value> = active
             .project
             .tracks
@@ -15502,6 +15666,47 @@ fn inaudible_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     warnings
 }
 
+/// T-FIX-2020556：冻结轨的混音编辑（推子/声相/发送自动化与参数）仍被接受
+/// 且会改变渲染结果——必须响亮披露，不得让调用方误以为冻结后渲染不变。
+fn frozen_mix_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched: BTreeSet<EntityId> = BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::SetParam { target, .. }
+        | Op::SetAutomationPoint { target, .. }
+        | Op::SetAutomationLane { target, .. }
+        | Op::RemoveAutomationPoint { target, .. }
+        | Op::RemoveAutomationLane { target, .. }
+            if matches!(
+                target,
+                yeban_model::AutomationTarget::TrackVolume { .. }
+                    | yeban_model::AutomationTarget::TrackPan { .. }
+                    | yeban_model::AutomationTarget::SendGain { .. }
+            ) =>
+        {
+            touched.insert(target.track_id());
+        }
+        Op::SetTrackMute { track_id, .. } | Op::SetTrackSolo { track_id, .. } => {
+            touched.insert(*track_id);
+        }
+        _ => {}
+    });
+    touched
+        .into_iter()
+        .filter_map(|track_id| {
+            let track = project.tracks.get(&track_id)?;
+            if !track.is_frozen() {
+                return None;
+            }
+            Some(serde_json::json!({
+                "code": "frozenTrackMixEdit",
+                "trackId": track_id.to_canonical_string(),
+                "track": track.name,
+                "hint": "该轨已冻结（内容已烘焙锁定），本次混音编辑仍会改变渲染/播放结果；内容编辑须先解冻",
+            }))
+        })
+        .collect()
+}
+
 fn proposal_warnings(
     base_project: &YebanProjectV1,
     project: &YebanProjectV1,
@@ -15534,6 +15739,7 @@ fn proposal_warnings(
     warnings.extend(sidechain_connect_missing_consumer_warnings(project, ops));
     warnings.extend(muted_sidechain_key_proposal_warnings(project, ops));
     warnings.extend(inaudible_edit_warnings(project, ops));
+    warnings.extend(frozen_mix_edit_warnings(project, ops));
     warnings
 }
 
@@ -18066,6 +18272,7 @@ fn execute_gesture(
                 }))
                 .to_value());
             }
+            let branch_before_gesture = domain.active_branch().to_owned();
             // 一次记账：提案分支提交（合成 op）+ 合并提交（同 op，
             // 已施加只记账），与普通 autoMerge 的历史形态一致。
             let now_ms = domain.now_ms();
@@ -18169,20 +18376,26 @@ fn execute_gesture(
             domain.apply_revision = domain.apply_revision.saturating_add(1);
             domain.state_revision = domain.state_revision.saturating_add(1);
             domain.sync_session();
-            Ok(ToolResponse::success(serde_json::json!({
-                "gesture": {
-                    "id": gesture_id,
-                    "phase": "end",
-                    "steps": steps,
-                    "committed": true,
-                    "composedOps": composed.len(),
-                },
-                "proposalId": proposal_id.to_canonical_string(),
-                "mergeCommit": merge_commit.to_canonical_string(),
-                "historyCommits": domain.commit_count(),
-                "commitModel": "proposalAutoMerged",
-            }))
-            .to_value())
+            // 手势 end 绕过 `apply` 记账，undo 后分叉同样必须披露（T-FIX-2020765）。
+            let response = disclose_branch_fork_if_any(
+                domain,
+                &branch_before_gesture,
+                buffer.base_undone,
+                ToolResponse::success(serde_json::json!({
+                    "gesture": {
+                        "id": gesture_id,
+                        "phase": "end",
+                        "steps": steps,
+                        "committed": true,
+                        "composedOps": composed.len(),
+                    },
+                    "proposalId": proposal_id.to_canonical_string(),
+                    "mergeCommit": merge_commit.to_canonical_string(),
+                    "historyCommits": domain.commit_count(),
+                    "commitModel": "proposalAutoMerged",
+                })),
+            );
+            Ok(response.to_value())
         }
     }
 }

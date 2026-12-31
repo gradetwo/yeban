@@ -190,8 +190,8 @@ impl AudioImport {
         !self.state_changed()
     }
 
-    /// 响应的 `data`（`dryRun` 预览与真做**共用这一个函数**）。
-    pub fn data(&self) -> Result<Value, Fault> {
+    /// 响应的 `data`（`dryRun` 预览与真做共用这一个函数；`dry_run` 让 notes 如实区分是否已登记字节）。
+    pub fn data(&self, dry_run: bool) -> Result<Value, Fault> {
         let (asset, gain_db) = self.asset_ref()?;
         let mut warnings = Vec::new();
         if let Some(relink) = &self.relink {
@@ -296,7 +296,9 @@ impl AudioImport {
             "projectDigestBefore": self.digest_before.clone(),
             "projectDigestAfter": self.digest_after.clone().map_or(Value::Null, Value::from),
             "notes": notes(
+                dry_run,
                 self.bytes.is_some(),
+                self.registers_new_bytes,
                 self.placement.as_ref().map(|_| self.placement_created()),
                 &self.facts,
                 self.relink.is_some(),
@@ -364,7 +366,9 @@ pub fn budget_value() -> Value {
 
 /// 如实登记的边界（不藏在错误码后面）。
 fn notes(
+    dry_run: bool,
     registered_bytes: bool,
+    registers_new_bytes: bool,
     placement_created: Option<bool>,
     facts: &DecodeFactsValue,
     relink: bool,
@@ -373,7 +377,9 @@ fn notes(
         "CAS 池的字节不是 Op 的载荷 (模型 Op 全集没有资产变体) ⇒ 撤销 clip_pool 条目不会回收池里的字节 (needs-2)",
         "工程 assets 索引 (许可/原路径/字节数) 由本工具在同一批里声明 (Op::SetAsset, old_asset=None = 创建) ⇒ 许可留痕 (MUST-GATE-014) 与片段一起落地、一起撤销; 撤销**不**回收 CAS 池里的字节 (needs-2 仍开着)",
     ];
-    if registered_bytes {
+    if dry_run && registers_new_bytes {
+        notes.push("dryRun 预览：尚未向会话 CAS 池登记容器字节；真正执行时才会登记 (内容寻址: 同一份字节不会重复登记)");
+    } else if registered_bytes && registers_new_bytes {
         notes.push("本次真的向会话 CAS 池登记了容器字节 (内容寻址: 同一份字节不会重复登记)");
     } else {
         notes.push("字节已在会话 CAS 池里 (按哈希引用, 未重复登记)");
@@ -476,7 +482,13 @@ pub fn plan(
                         "hint": "`assetHash` 只接受**已经在**会话 CAS 池里的资产; 若这是工程的缺失资产, 改用 `relinkMissingAssetHash` (该哈希) + `path` (原文件新位置) 原位重链",))
             );
             let facts = decode_and_measure(existing, &format!("资产 {}", hash.as_str()))?;
-            let mut index = asset_index(existing, &format!("asset:{}", hash.as_str()), license);
+            // 按哈希重导入已索引资产时没有新的磁盘路径：沿用既有索引留痕的
+            // original_path，避免把合法重导入误报成 assetDeclaredDifferently。
+            let original_path = project.assets.get(&hash).map_or_else(
+                || format!("asset:{}", hash.as_str()),
+                |entry| entry.original_path.clone(),
+            );
+            let mut index = asset_index(existing, &original_path, license);
             index.frames = Some(facts.frames);
             index.sample_rate = Some(facts.sample_rate);
             let declared = project.assets.contains_key(&hash);
@@ -623,8 +635,14 @@ pub fn plan(
                         "reason": "assetDeclaredDifferently",
                         "existing": serde_json::to_value(existing).unwrap_or(Value::Null),
                         "requested": serde_json::to_value(&index).unwrap_or(Value::Null),
-                        "hint": "同一个哈希的索引用途是**许可留痕**; 要改许可请显式改, \
-                                 ⛔ 不要让一次导入顺手改掉它",));
+                        "hint": if matches!(source, ImportSource::AssetPool) {
+                            "同一个哈希的索引用途是**许可留痕**; 按 assetHash 重导入沿用原 original_path, \
+                             不会覆盖许可/元数据; 若确需改许可或原路径留痕, 请按磁盘 path 重新导入原文件, \
+                             或显式修改工程资产索引"
+                        } else {
+                            "同一个哈希的索引用途是**许可留痕**; 要改许可请显式改, \
+                             ⛔ 不要让一次导入顺手改掉它"
+                        },));
         }
     }
 
@@ -1418,7 +1436,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
                 "actual": track.clips.len()));
         }
     }
-    let mut data = import.data()?;
+    let mut data = import.data(false)?;
     if let Value::Object(map) = &mut data {
         map.insert("applied".to_owned(), Value::from(import.state_changed()));
         map.insert(

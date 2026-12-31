@@ -1011,6 +1011,12 @@ pub fn digest_of_project_with_cache(
         "take_groups".to_owned(),
         serde_json::to_value(&project.take_groups).map_err(serialization_fault)?,
     );
+    // ISS-MYAIR849-C004AA: placement_cues 是持久化字段，必须进摘要；
+    // 漏掉时 setPlacementCue 改名不置 dirty、默认保存跳过写盘静默丢失。
+    root.insert(
+        "placement_cues".to_owned(),
+        serde_json::to_value(&project.placement_cues).map_err(serialization_fault)?,
+    );
     root.insert(
         "master_bus_track_id".to_owned(),
         serde_json::json!(project.master_bus_track_id.to_canonical_string()),

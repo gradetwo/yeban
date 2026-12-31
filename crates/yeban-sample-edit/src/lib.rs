@@ -1362,7 +1362,8 @@ fn explicit_boundaries(
     sample_rate: u32,
 ) -> Result<Vec<usize>, AudioSlicerError> {
     let duration_s = frames as f64 / sample_rate as f64;
-    let mut points: Vec<usize> = Vec::new();
+    let mut points: Vec<usize> = Vec::with_capacity(cuts.len());
+    let mut previous_seconds: Option<f64> = None;
     for &seconds in cuts {
         if !seconds.is_finite() {
             return Err(AudioSlicerError::InvalidCut {
@@ -1370,10 +1371,10 @@ fn explicit_boundaries(
                 reason: "不是有限数",
             });
         }
-        if seconds < 0.0 {
+        if seconds <= 0.0 {
             return Err(AudioSlicerError::InvalidCut {
                 seconds,
-                reason: "须 >= 0（0 秒 = 文件起点）",
+                reason: "须 > 0（0 秒已是首片起点，显式切点 0 会退化成空操作）",
             });
         }
         if seconds >= duration_s {
@@ -1382,21 +1383,45 @@ fn explicit_boundaries(
                 reason: "须 < 总时长（总时长处即文件终点，不是切点）",
             });
         }
+        if let Some(previous) = previous_seconds
+            && seconds <= previous
+        {
+            return Err(AudioSlicerError::InvalidCut {
+                seconds,
+                reason: if seconds == previous {
+                    "重复切点（cuts 必须严格递增，不做静默去重）"
+                } else {
+                    "乱序切点（cuts 必须严格递增，不做静默排序）"
+                },
+            });
+        }
+        previous_seconds = Some(seconds);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let at = (seconds * sample_rate as f64).round() as usize;
+        if at == 0 {
+            return Err(AudioSlicerError::InvalidCut {
+                seconds,
+                reason: "换算后落在文件起点（退化切点，会产生零长片段）",
+            });
+        }
         if at >= frames {
             return Err(AudioSlicerError::InvalidCut {
                 seconds,
                 reason: "换算后落在文件终点",
             });
         }
-        if at > 0 {
-            points.push(at);
+        if let Some(&previous_at) = points.last()
+            && at <= previous_at
+        {
+            return Err(AudioSlicerError::InvalidCut {
+                seconds,
+                reason: "换算到采样帧后与前一/相邻切点重合（会产生空片，不做静默去重）",
+            });
         }
+        points.push(at);
     }
-    points.sort_unstable();
-    points.dedup();
-    let mut boundaries = vec![0];
+    let mut boundaries = Vec::with_capacity(points.len() + 2);
+    boundaries.push(0);
     boundaries.extend(points);
     boundaries.push(frames);
     Ok(boundaries)

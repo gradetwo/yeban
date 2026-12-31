@@ -1042,7 +1042,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "startTick",
         "integer",
         false,
-        "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或起点已越过内容末端 ⇒ `RENDER_FAILED`; 终点越过内容末端则钳位到内容边界渲染, `data.warnings[]` 报 `code:\"renderRangeClampedToContentEnd\"` (含原区间/钳位后区间/`clampedFrames`), `data.renderRange` 另带 `requestedEndFrame`/`clampedFrames`",
+        "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或起点已越过内容末端 ⇒ `RENDER_FAILED`; 终点越过内容末端则钳位到内容边界渲染, `data.warnings[]` 报 `code:\"renderRangeClampedToContentEnd\"` (含原区间/钳位后区间/`clampedFrames`), `data.renderRange` 另带 `requestedEndFrame`/`clampedFrames`; 但请求区间换算帧数超过单次上限 172800000 帧 (1 小时 @48kHz) ⇒ `RENDER_FAILED` 响亮拒绝、不落盘 (detail 含 `requestedFrames`/`maxFrames`, `stateChanged:false`), 不钳位放行, 钳位只适用于上限内区间",
     ).with_default(ParamDefault::Int(0)),
     param(
         "endTick",
@@ -1238,7 +1238,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "seed",
                 "object",
                 false,
-                "`create:true` 种子内容对象: `{trackCount?: 0..=8, clipName?: string, notes?: [{pitch: 0..=127, durationTicks: >=1, startTick?: >=0, velocity?: 1..=127}], sampler?: string, muted?: boolean, enabled?: boolean}`；未知子键/未知音符键一律拒绝（`unknownSeedField` / `unknownSeedNoteField`）。`trackCount: 0` 只建 Master 轨与路由节点（空工程；不建种子轨、Motif 片段与摆放；`renderReady=false`）；`trackCount: 0` 时给 `sampler` 响亮拒绝（无种子轨可绑）。`trackCount: N` 给每条新建 MIDI 轨各配独立种子片段+摆放（显式 `notes: []` 时只建轨道，`data.seed.seedClips` 为空数组）；`muted: true` 静音种子轨，`enabled: false` 关闭种子片段/轨；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = MIDI 轨 `Track 1`（−12 dB）+ 四音 `Motif` + 一小节摆放（立即可渲染）。计数：`trackCount` 只数非 Master 轨；query 的 `project` 保留原始 `tracks` 并另给 `nonMasterTrackCount`",
+                "`create:true` 种子内容对象: `{trackCount?: 0..=8, clipName?: string, notes?: [{pitch: 0..=127, durationTicks: >=1, startTick?: >=0, velocity?: 1..=127}], sampler?: string, muted?: boolean, enabled?: boolean}`；未知子键/未知音符键一律拒绝（`unknownSeedField` / `unknownSeedNoteField`）。`trackCount: 0` 只建 Master 轨与路由节点（空工程；不建种子轨、Motif 片段与摆放；`renderReady=false`）；`trackCount: 0` 时给 `sampler` 响亮拒绝（无种子轨可绑）。`trackCount: N` 给每条新建 MIDI 轨各配独立种子片段+摆放（显式 `notes: []` 时只建轨道，`data.seed.seedClips` 为空数组）；`muted: true` 静音种子轨，`enabled: false` 关闭种子片段/轨；`sampler` 是 SFZ 路径，受与 `setTrackSampler` 同一格式守卫（非空、含可见基字、无控制/零宽字符、≤1024 码点、不含 `..` 路径穿越分量），**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑；路径不存在等 preflight 缺失会令 `seed.renderReady=false` 并同步披露到顶层 `warnings`、`missingAudioAssets` 与 `missingAudioAssetCount`。缺省 = MIDI 轨 `Track 1`（−12 dB）+ 四音 `Motif` + 一小节摆放（立即可渲染）。计数：`trackCount` 只数非 Master 轨；query 的 `project` 保留原始 `tracks` 并另给 `nonMasterTrackCount`",
             ),
         ],
         errors: &[
@@ -2834,7 +2834,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "startTick",
                 "integer",
                 false,
-                "可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默）；已解析区间写入 manifest 的 `renderRange` 与响应。",
+                "可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默）；但请求区间换算帧数超过单次上限 172800000 帧 ⇒ `RENDER_FAILED` 响亮拒绝、不落盘（detail 含 `requestedFrames`/`maxFrames`），不钳位放行；已解析区间写入 manifest 的 `renderRange` 与响应。",
             ).with_default(ParamDefault::Int(0)),
             param(
                 "endTick",
@@ -4241,20 +4241,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "cuts",
                 false,
-                "显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、>= 0、< 总时长，升序去重后用",
+                "显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、> 0、< 总时长且严格递增（换算到采样帧不得重合）；乱序/重复/退化切点响亮拒绝（不静默排序或去重）；不可与 mode/thresholdDb/minGapMs/minSilenceMs 同时给",
                 number_items,
             ),
             param(
                 "minGapMs",
                 "number",
                 false,
-                "onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与）",
+                "onset 检测最小切点间隔（毫秒，缺省 80；仅 onsets 模式，与 cuts 或非 onsets 模式同给会响亮拒绝）",
             ).with_default(ParamDefault::Float(80.0)),
             param(
                 "thresholdDb",
                 "number",
                 false,
-                "onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与）",
+                "onset 检测绝对底线（dBFS，缺省 -50；与 cuts 同给会响亮拒绝）",
             ).with_default(ParamDefault::Float(-50.0)),
             bounded_param(
                 "mode",
@@ -4268,7 +4268,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "minSilenceMs",
                 "number",
                 false,
-                "Min silence ms for strip/trim (default 120)",
+                "Min silence ms for strip/trim (default 120; 仅 stripSilence/trimSilence 生效，与 cuts 同给会响亮拒绝)",
             ).with_default(ParamDefault::Float(120.0)),
             param(
                 "overwrite",

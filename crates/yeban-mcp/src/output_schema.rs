@@ -353,12 +353,13 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 19] = [
+const PROPOSAL_WARNING_CODES: [&str; 20] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "duplicateOperationTarget",
     "editOnInaudibleTrack",
     "effectParamShadowed",
+    "frozenTrackMixEdit",
     "internalEffectNoArmingParams",
     "internalInstrumentOnNonMidiTrack",
     "mutedSidechainKey",
@@ -377,12 +378,13 @@ const PROPOSAL_WARNING_CODES: [&str; 19] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 27] = [
+const RENDER_WARNING_CODES: [&str; 28] = [
     "dcOffsetDetected",
     "drumNotesUnmapped",
     "exportClipping",
     "exportEndMarkerNotFound",
     "exportTruePeak",
+    "frozenBakeFailed",
     "incompleteDrumNoteMap",
     "irFallbackSynthesized",
     "masterAlignmentNotConverged",
@@ -1990,7 +1992,7 @@ fn open_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_open_project 成功响应的 data",
-            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：引用了不在工程索引里的音频资产，逐条给 `asset` 与 `message`。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 原样带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等），`code=projectLoadNote`。`project` 是稀疏工程摘要。`dirty` 与 `pendingProposals{count,proposalIds,persisted,note}` 恒披露当前未保存状态与未合并提案（新打开为落盘真值，alreadyOpen 为会话当前真值），与 query/save 同口径。",
+            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：逐条披露 preflight 缺失的音频 CAS 资产、采样器/采样/IR，`asset` 给出哈希或绑定/样本键；`missingAudioAssetCount` 与 `missingAudioAssets[]`、`preflight.missing` 同口径计数。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等）以及每条 preflight 缺失，`code=projectLoadNote`。`project` 是稀疏工程摘要。`dirty` 与 `pendingProposals{count,proposalIds,persisted,note}` 恒披露当前未保存状态与未合并提案（新打开为落盘真值，alreadyOpen 为会话当前真值），与 query/save 同口径。",
         ),
         &[
             "opened",
