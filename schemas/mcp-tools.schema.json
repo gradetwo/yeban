@@ -24,6 +24,7 @@
         "deviceParamLaneBoundDeviceChanged",
         "deviceSlotDrift",
         "drumNotesUnmapped",
+        "duplicateOperationTarget",
         "editOnInaudibleTrack",
         "effectParamShadowed",
         "exportClipping",
