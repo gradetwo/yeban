@@ -9,6 +9,11 @@ fn read_arrangement() -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
+fn read_app() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint");
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
 fn flatten(src: &str) -> String {
     src.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -53,9 +58,9 @@ fn declares_close_clip_context_menu_is_shared_focus_restore_path() {
     let flat = flatten(&src);
     assert!(
         flat.contains(
-            "function close-clip-context-menu() { root.clip-context-open = false; root.request-focus-shortcut-layer(); }"
+            "function close-clip-context-menu() { root.clip-context-open = false; clip-context-popup.close(); root.request-focus-shortcut-layer(); }"
         ),
-        "close-clip-context-menu 必须统一关闭菜单并归还快捷键层焦点"
+        "close-clip-context-menu 必须统一关闭 PopupWindow 并归还快捷键层焦点"
     );
     assert_eq!(
         src.matches("root.clip-context-open = false").count(),
@@ -63,8 +68,6 @@ fn declares_close_clip_context_menu_is_shared_focus_restore_path() {
         "片段菜单关闭只能走 close-clip-context-menu 这一处，禁止旁路直接置 false"
     );
     for path in [
-        "if event.text == Key.Escape { root.close-clip-context-menu(); return accept; }",
-        "if event.kind == PointerEventKind.down { root.close-clip-context-menu(); }",
         "accepted => { root.close-clip-context-menu(); root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft); }",
         "activate => { root.close-clip-context-menu(); root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft); }",
         "activate => { root.close-clip-context-menu(); root.execute-action(\"clip-fade-in-bar\"); }",
@@ -74,11 +77,36 @@ fn declares_close_clip_context_menu_is_shared_focus_restore_path() {
             "片段菜单关闭路径必须复用 close-clip-context-menu: {path}"
         );
     }
+    for marker in [
+        "clip-context-popup := PopupWindow {",
+        "track-context-popup := PopupWindow {",
+        "close-policy: close-on-click-outside;",
+        "property <bool> clip-popup-open: clip-context-popup.is-open;",
+        "if !root.clip-popup-open && root.clip-context-open { root.close-clip-context-menu(); }",
+        "changed clip-context-open => { if !root.clip-context-open { clip-context-popup.close(); } }",
+    ] {
+        assert!(
+            flat.contains(marker),
+            "PopupWindow 点外/Esc 自动关闭后必须同步回收状态并走 close-clip-context-menu: {marker}"
+        );
+    }
     assert!(
         !flat.contains(
             "root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft); root.request-focus-shortcut-layer();"
         ),
         "增益输入 accepted 不得重复调用焦点归还，应由共用 close-clip-context-menu 承担"
+    );
+    // T-FIX-2020994：close-on-click-outside 已覆盖点外不穿透/焦点恢复，不新增 app 级全窗 overlay。
+    let app = read_app();
+    assert!(
+        !app.contains("close-arrangement-context-menus"),
+        "PopupWindow 已覆盖点外关闭，不应再引入冗余的 App 级全窗关闭遮罩"
+    );
+    assert!(
+        flatten(&app).contains(
+            "if (root.arrangement-clip-context-open) { root.arrangement-clip-context-open = false; root.focus-shortcut-layer(); return accept; }"
+        ),
+        "App Esc 仍须关闭片段菜单状态并归还快捷键焦点"
     );
 }
 

@@ -389,6 +389,16 @@ export component ArrangementViewport inherits Rectangle {
         return Math.max(0px, Math.min(click, viewport-size - menu-size));
     }
 
+    // T-FIX-2020994：菜单内容高过 lanes 视口时按整行（30px 项 + 1px 行距 = 31px 槽）封顶，
+    // 视口高 = 行数*31 + 顶部 4px + 底部贴行边界的 3px；首末行完整可见，底边不落在行中。
+    // clip 与 track 菜单共用这一处纯函数；T-FIX-2020618 已负责视口取 lanes 高与滚动条指示。
+    pure function menu-viewport-height(content-height: length, viewport-height: length) -> length {
+        let row-slot: length = 31px;
+        let rows: float = Math.max(1.0, Math.floor((viewport-height - 3px) / row-slot));
+        let fitted: length = rows * row-slot + 3px;
+        return Math.min(content-height, Math.min(viewport-height, fitted));
+    }
+
     function open-track-context-menu(track-id: int, track-index: int, armed: bool, local-x: length, local-y: length) {
         if root.selected-track-id != track-id {
             root.select-track(track-id);
@@ -486,6 +496,14 @@ export component ArrangementViewport inherits Rectangle {
         root.clip-context-open = false;
         clip-context-popup.close();
         root.request-focus-shortcut-layer();
+    }
+    // T-FIX-2020994：Esc/点外关闭 PopupWindow 后同步回收 root 状态并归还快捷键焦点；
+    // 点外不穿透与焦点恢复由 PopupWindow close-on-click-outside 自身承担，不另加全窗 overlay。
+    property <bool> clip-popup-open: clip-context-popup.is-open;
+    changed clip-popup-open => {
+        if !root.clip-popup-open && root.clip-context-open {
+            root.close-clip-context-menu();
+        }
     }
     // 宿主侧 Esc 直接清 clip-context-open 时同步关弹窗（ISS-MYA3XOZ3-469554：
     // 片段菜单改 PopupWindow 后点外任意位置关闭，与轨道菜单同口径）。
@@ -4855,8 +4873,8 @@ export component ArrangementViewport inherits Rectangle {
         x: root.clamp-menu-origin(root.clip-context-menu-x, self.width, root.width);
         y: arr_lanes_container.y + root.clamp-menu-origin(root.clip-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);
         width: Math.min(250px, root.width);
-        // 高度按实际内容（动态项数）取，封顶 lanes 画布高；超高 Flickable 滚动。
-        height: Math.min(clip_ctx_col.preferred-height, arr_lanes_container.height);
+        // 高度按实际内容取并按整行封顶 lanes 画布高；超高 Flickable 滚动，首/末行完整可见。
+        height: root.menu-viewport-height(clip_ctx_col.preferred-height, arr_lanes_container.height);
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -4875,7 +4893,7 @@ export component ArrangementViewport inherits Rectangle {
                 clip_ctx_col := VerticalLayout {
                     width: parent.width;
                     padding: 4px;
-                    spacing: 0px;
+                    spacing: 1px;
 
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-rename";
@@ -4963,11 +4981,12 @@ export component ArrangementViewport inherits Rectangle {
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-normalize-peak"); }
                 }
                 Rectangle {
-                    height: 48px;
+                    height: 61px;
                     Text {
                         x: 8px;
                         width: parent.width - 16px;
                         height: 16px;
+                        y: 4px;
                         text: @tr("片段增益（dB）");
                         font-family: Tokens.font-ui;
                         font-size: Tokens.font-size-xs;
@@ -4981,12 +5000,11 @@ export component ArrangementViewport inherits Rectangle {
                         accessible-value: root.clip-gain-draft;
                         accessible-read-only: false;
                         x: 8px;
-                        y: 16px;
+                        y: 24px;
                         width: parent.width - 16px;
                         height: 30px;
                         text <=> root.clip-gain-draft;
                         font-size: Tokens.font-size-xs;
-                        init => { self.focus(); self.select-all(); }
                         accepted => {
                             root.close-clip-context-menu();
                             root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft);
@@ -5053,8 +5071,8 @@ export component ArrangementViewport inherits Rectangle {
         x: root.clamp-menu-origin(root.track-context-menu-x, self.width, root.width);
         y: arr_lanes_container.y + root.clamp-menu-origin(root.track-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);
         width: Math.min(root.width, Math.max(250px, popup_menu_col.preferred-width + 12px));
-        // 高度按实际内容取，封顶 lanes 画布高；超高 Flickable 滚动，首项初始可见。
-        height: Math.min(popup_menu_col.preferred-height, arr_lanes_container.height);
+        // 高度按实际内容取并按整行封顶 lanes 画布高；超高 Flickable 滚动，首/末行完整可见。
+        height: root.menu-viewport-height(popup_menu_col.preferred-height, arr_lanes_container.height);
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -5073,7 +5091,7 @@ export component ArrangementViewport inherits Rectangle {
                 popup_menu_col := VerticalLayout {
                     width: parent.width;
                     padding: 4px;
-                    spacing: 0px;
+                    spacing: 1px;
 
                     TrackContextMenuItem {
                         a11y-id: "arrangement-track-context-arm";

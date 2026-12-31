@@ -52,8 +52,10 @@ fn menus_clamp_inside_lanes_not_root() {
     for binding in [
         "y: arr_lanes_container.y + root.clamp-menu-origin(root.clip-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);",
         "y: arr_lanes_container.y + root.clamp-menu-origin(root.track-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);",
-        "height: Math.min(clip_ctx_col.preferred-height, arr_lanes_container.height);",
-        "height: Math.min(popup_menu_col.preferred-height, arr_lanes_container.height);",
+        "height: root.menu-viewport-height(clip_ctx_col.preferred-height, arr_lanes_container.height);",
+        "height: root.menu-viewport-height(popup_menu_col.preferred-height, arr_lanes_container.height);",
+        "spacing: 1px;",
+        "height: 61px;",
         // 超高滚动指示两处。
         "if clip_ctx_col.preferred-height > parent.height : Rectangle {",
         "if popup_menu_col.preferred-height > parent.height : Rectangle {",
@@ -66,10 +68,12 @@ fn menus_clamp_inside_lanes_not_root() {
     );
 }
 
-/// 与 Slint 侧 lanes 钳位对应的算术模型（issue 实测几何，逻辑 px：
+/// 与 Slint 侧 lanes 钳位 + 整行视口模型对应的算术模型（issue 实测几何，逻辑 px：
 /// lanes 高 292、clip 内容约 686、track 内容约 300，150% 缩放）。
 fn menu_y(click_y: f32, lanes_y: f32, lanes_h: f32, content_h: f32) -> (f32, f32) {
-    let height = content_h.min(lanes_h);
+    let rows = ((lanes_h - 3.0) / 31.0).floor().max(1.0);
+    let fitted = rows * 31.0 + 3.0;
+    let height = content_h.min(lanes_h.min(fitted));
     let y = lanes_y + 0.0f32.max((click_y - lanes_y).min(lanes_h - height));
     (y, height)
 }
@@ -89,12 +93,19 @@ fn first_item_visible_and_last_reachable_in_issue_geometry() {
             y + height <= lanes_y + lanes_h + f32::EPSILON,
             "菜单底不得超出 lanes: y={y} height={height}"
         );
+        // 整行槽边界：滚动视口高 = rows*31+3，不切半行。
+        if height < content {
+            assert!(
+                ((height - 3.0) % 31.0).abs() < 0.01,
+                "整行视口高必须落在行槽边界: height={height}"
+            );
+        }
         // 首项（padding 4 + 项高 30）初始完整可见。
         assert!(y + 4.0 + 30.0 <= lanes_y + lanes_h, "首项必须完整可见");
-        // 末项滚动到底后完整落在菜单内。
+        // 末项滚动到底后完整落在菜单内（内容底扣 4px bottom padding）。
         let max_scroll = (content - height).max(0.0);
         assert!(
-            y + content - max_scroll <= lanes_y + lanes_h + f32::EPSILON,
+            y + content - 4.0 - max_scroll <= lanes_y + lanes_h + f32::EPSILON,
             "末项滚动后必须完整可见"
         );
     }
