@@ -17817,6 +17817,68 @@ fn apply_fast_edit(
     Ok(ToolResponse::success(data))
 }
 
+/// T-FIX-2020564 (ISS-MY9ZPWP8-B2262A)：合并的 op 若删除设备，而当前主线
+/// 上有绑定该设备的 DeviceParam 泳道（提案基线之后才建），删除后泳道会
+/// 悬空（渲染恒报 automationLanesNotApplied、edit_automation 读不回）。
+/// 生成随合并同批施加的泳道删除 op（自带撤销载荷）并逐条警告披露，
+/// 与直接 removeDevice 清理悬空泳道的口径一致，绝不静默留死泳道。
+fn dangling_device_param_lane_cleanup(
+    current: &YebanProjectV1,
+    ops: &[Op],
+) -> (Vec<Op>, Vec<Value>) {
+    fn collect_removed(ops: &[Op], out: &mut BTreeSet<EntityId>) {
+        for op in ops {
+            match op {
+                Op::RemoveDevice {
+                    previous_device, ..
+                } => {
+                    out.insert(previous_device.id);
+                }
+                Op::Batch { ops, .. } => collect_removed(ops, out),
+                _ => {}
+            }
+        }
+    }
+    let mut removed = BTreeSet::new();
+    collect_removed(ops, &mut removed);
+    if removed.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let mut cleanup = Vec::new();
+    let mut warnings = Vec::new();
+    for track in current.tracks.values() {
+        for (target, lane) in &track.automation_lanes {
+            let AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            } = target
+            else {
+                continue;
+            };
+            let Some(bound) = lane.bound_device_id else {
+                continue;
+            };
+            if !removed.contains(&bound) {
+                continue;
+            }
+            cleanup.push(Op::RemoveAutomationLane {
+                target: *target,
+                previous_lane: lane.clone(),
+            });
+            warnings.push(serde_json::json!({
+                "code": "danglingDeviceParamLaneRemoved",
+                "trackId": track_id.to_canonical_string(),
+                "deviceId": bound.to_canonical_string(),
+                "slotIndex": slot_index,
+                "paramIndex": param_index,
+                "hint": "合并删除了该泳道绑定的设备，悬空 DeviceParam 泳道已随合并一并删除（撤销合并可恢复）；如需保留自动化，请在新设备上重建泳道",
+            }));
+        }
+    }
+    (cleanup, warnings)
+}
+
 fn apply_merge(
     domain: &mut Domain,
     proposal_id: EntityId,
@@ -17861,7 +17923,11 @@ fn apply_merge(
                 detail,
             ));
         }
-        let (ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
+        let (mut ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
+        let (cleanup_ops, cleanup_warnings) =
+            dangling_device_param_lane_cleanup(current_project, &ops);
+        ops.extend(cleanup_ops);
+        merge_warnings.extend(cleanup_warnings);
         let structural_fast = ops_precheckable_without_clone(&ops);
         if domain.graph().commit(&snapshot.head_commit).is_err() {
             merge_warnings.push(serde_json::json!({
@@ -18029,9 +18095,12 @@ fn apply_reject(
 ) -> Result<ToolResponse, Fault> {
     if snapshot.status == ProposalStatus::Rejected {
         let (remaining, _) = remaining_pending_value(domain);
+        let (persisted, next_step) = merge_persistence_receipt(domain);
         return Ok(ToolResponse::success(serde_json::json!({
             "rejected": true,
             "alreadyRejected": true,
+            "persisted": persisted,
+            "nextStep": next_step,
             "remainingPendingProposals": remaining,
             "proposal": snapshot.summary(),
         })));
@@ -18060,11 +18129,16 @@ fn apply_reject(
         .map(Proposal::summary)
         .unwrap_or(Value::Null);
     let (remaining, _) = remaining_pending_value(domain);
+    // T-FIX-2020564 (ISS-MY9ZCQL0-BEF58A): reject 只改内存记录，与 merge
+    // 同口径披露 persisted/nextStep，否则 discard-close 后提案复活无提示。
+    let (persisted, next_step) = merge_persistence_receipt(domain);
     Ok(ToolResponse::success(serde_json::json!({
         "rejected": true,
         "alreadyRejected": false,
         "archived": true,
         "reason": reason,
+        "persisted": persisted,
+        "nextStep": next_step,
         "remainingPendingProposals": remaining,
         "proposal": detail,
     })))

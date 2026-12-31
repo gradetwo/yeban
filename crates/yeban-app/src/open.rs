@@ -984,6 +984,53 @@ pub fn missing_assets_notice(missing: &[MissingAssetReference], lang: Language) 
     ))
 }
 
+/// 未合并提案披露文案（T-FIX-2020564）：`{1}` = 未合并提案个数。
+/// 九语与 [`Language::ALL`] 同序。
+const PENDING_PROPOSALS_NOTICE_IN: [&str; 9] = [
+    "工程已打开，但有 {1} 个未合并的待确认提案尚未生效（界面显示的是主分支）。请到提案抽屉逐条「采纳」或「放弃」；未处置前保存会原样保留这些提案，不会丢失，也不会自动合并。",
+    "Project opened, but {1} unmerged proposal(s) are still pending and not in effect (you are viewing the main branch). Review each one in the proposals drawer and accept or reject it; saving before you decide preserves the proposals as-is, without losing or auto-merging them.",
+    "Projet ouvert, mais {1} proposition(s) non fusionnée(s) sont encore en attente et sans effet (vous voyez la branche principale). Examinez chacune dans le tiroir des propositions et acceptez-la ou rejetez-la ; enregistrer avant de décider conserve les propositions telles quelles, sans les perdre ni les fusionner automatiquement.",
+    "Proyecto abierto, pero {1} propuesta(s) sin fusionar siguen pendientes y sin efecto (estás viendo la rama principal). Revisa cada una en el cajón de propuestas y acéptala o recházala; guardar antes de decidir conserva las propuestas tal cual, sin perderlas ni fusionarlas automáticamente.",
+    "Projeto aberto, mas {1} proposta(s) não mesclada(s) ainda estão pendentes e sem efeito (você está vendo a branch principal). Revise cada uma na gaveta de propostas e aceite ou rejeite; salvar antes de decidir preserva as propostas como estão, sem perdê-las nem mesclá-las automaticamente.",
+    "プロジェクトを開きましたが、未マージの提案が {1} 件保留中で、まだ反映されていません（表示はメインブランチです）。提案ドロワーで1件ずつ確認し、「採用」または「破棄」してください。決める前に保存しても提案はそのまま保持され、失われたり自動マージされたりしません。",
+    "프로젝트를 열었지만 병합되지 않은 제안 {1}개가 아직 보류 중이며 적용되지 않았습니다(메인 브랜치를 보고 있습니다). 제안 서랍에서 하나씩 확인해 '채택' 또는 '포기'하세요. 결정 전에 저장해도 제안은 그대로 보존되며 사라지거나 자동 병합되지 않습니다.",
+    "Проект открыт, но {1} неслитых предложений всё ещё ожидают решения и не вступили в силу (вы видите главную ветку). Рассмотрите каждое в панели предложений и примите или отклоните; сохранение до решения сохранит предложения как есть, без потери и автоматического слияния.",
+    "Projekt geöffnet, aber {1} nicht zusammengeführte Vorschläge sind noch ausstehend und nicht wirksam (Sie sehen den Hauptzweig). Prüfen Sie jeden in der Vorschlags-Schublade und nehmen Sie ihn an oder lehnen Sie ihn ab; Speichern vor der Entscheidung bewahrt die Vorschläge unverändert, ohne sie zu verlieren oder automatisch zusammenzuführen.",
+];
+
+/// 容器提案段里的未合并提案个数（段内只存 open 记录，见 yeban-mcp
+/// `proposals_segment` 口径）。无段 / 空段 / 解析失败返回 0——解析失败
+/// 的段在权威装载时另有响亮拒绝，这里只做披露计数，不猜测内容。
+#[must_use]
+pub fn pending_proposal_count(proposals: Option<&[u8]>) -> usize {
+    let Some(bytes) = proposals else {
+        return 0;
+    };
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("proposals")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len)
+        })
+        .unwrap_or(0)
+}
+
+/// 打开后**必须可见**的未合并提案披露（T-FIX-2020564 / ISS-MY9WKISS-CA22C5）：
+/// 个数 + 未生效说明 + 提案抽屉采纳/放弃入口。无未合并提案返回 `None`。
+#[must_use]
+pub fn pending_proposals_notice(proposals: Option<&[u8]>, lang: Language) -> Option<String> {
+    let count = pending_proposal_count(proposals);
+    if count == 0 {
+        return None;
+    }
+    Some(fill(
+        PENDING_PROPOSALS_NOTICE_IN[language_index(lang)],
+        &[&count.to_string()],
+    ))
+}
+
 /// 打开工程时**必须可见**的装载说明：写入方差异与逐条装载处理（T-FIX-2003921）。
 #[must_use]
 pub fn open_compatibility_notice(
@@ -1066,5 +1113,25 @@ mod tests {
         assert!(en.contains(hash.as_str()), "{en}");
         assert!(en.contains("Import Audio"), "{en}");
         assert!(missing_assets_notice(&[], Language::EnUs).is_none());
+    }
+
+    /// T-FIX-2020564：含 pending 提案段的工程重开须披露个数与处置入口；
+    /// 无段 / 空段 / 坏段不披露（坏段由权威装载响亮拒绝）。
+    #[test]
+    fn pending_proposals_notice_discloses_count_and_entry() {
+        let segment = br#"{"version":1,"proposals":[{"id":"a"},{"id":"b"}]}"#;
+        assert_eq!(pending_proposal_count(Some(segment)), 2);
+        let zh = pending_proposals_notice(Some(segment), Language::ZhCn).expect("zh notice");
+        assert!(zh.contains("2 个未合并"), "{zh}");
+        assert!(zh.contains("提案抽屉"), "{zh}");
+        let en = pending_proposals_notice(Some(segment), Language::EnUs).expect("en notice");
+        assert!(en.contains("2 unmerged proposal(s)"), "{en}");
+        assert!(en.contains("proposals drawer"), "{en}");
+        assert!(pending_proposals_notice(None, Language::EnUs).is_none());
+        assert!(
+            pending_proposals_notice(Some(br#"{"version":1,"proposals":[]}"#), Language::EnUs)
+                .is_none()
+        );
+        assert!(pending_proposals_notice(Some(b"{"), Language::EnUs).is_none());
     }
 }

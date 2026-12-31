@@ -612,6 +612,7 @@ impl UndoPort {
         project: YebanProjectV1,
         assets: Vec<(AssetHash, Vec<u8>)>,
         history_dag: &[u8],
+        proposals: Option<&[u8]>,
         now_ms: u64,
     ) -> Result<(), String> {
         let label = label.into();
@@ -619,7 +620,13 @@ impl UndoPort {
         {
             let backend = self.session.borrow();
             if let UndoBackend::Authority(authority) = &*backend {
-                authority.replace_session(&label, save_target, project, assets.clone(), None)?;
+                authority.replace_session(
+                    &label,
+                    save_target,
+                    project,
+                    assets.clone(),
+                    proposals,
+                )?;
                 drop(backend);
                 self.clear_actions();
                 *self.last_origin.borrow_mut() = None;

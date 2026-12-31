@@ -122,6 +122,7 @@
         "sfzSampleBudgetTruncated",
         "sfzSamplesUnreadable",
         "siblingProposalConflict",
+        "danglingDeviceParamLaneRemoved",
         "sidechainEdgeCascadeRemoved",
         "sidechainEdgeSkipped",
         "sidechainMissingKeyConsumer",
