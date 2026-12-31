@@ -13772,18 +13772,24 @@ fn pending_disclosure_value_capped(
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let truncated = proposals.len() > id_cap;
-    let note = match context {
-        PendingDisclosure::Saved => {
-            "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
-        }
-        PendingDisclosure::SaveSkipped => {
-            "本次保存未写盘（内存与磁盘一致）；磁盘上已含同一未合并提案段。主分支文档内容未被提案改变，合并后才进主分支。"
-        }
-        PendingDisclosure::NoSave if persisted => {
-            "未合并提案已随上次保存落盘；主分支文档内容未被提案改变，合并后才进主分支。"
-        }
-        PendingDisclosure::NoSave => {
-            "未合并提案尚未落盘；保存工程时随提案段持久化。主分支文档内容未被提案改变，合并后才进主分支。"
+    // T-FIX-2020714: zero open proposals must not claim a proposal segment
+    // was persisted by any save; match the query_project empty shape.
+    let note = if proposals.is_empty() {
+        "当前没有未合并提案。"
+    } else {
+        match context {
+            PendingDisclosure::Saved => {
+                "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
+            }
+            PendingDisclosure::SaveSkipped => {
+                "本次保存未写盘（内存与磁盘一致）；磁盘上已含同一未合并提案段。主分支文档内容未被提案改变，合并后才进主分支。"
+            }
+            PendingDisclosure::NoSave if persisted => {
+                "未合并提案已随上次保存落盘；主分支文档内容未被提案改变，合并后才进主分支。"
+            }
+            PendingDisclosure::NoSave => {
+                "未合并提案尚未落盘；保存工程时随提案段持久化。主分支文档内容未被提案改变，合并后才进主分支。"
+            }
         }
     };
     serde_json::json!({
