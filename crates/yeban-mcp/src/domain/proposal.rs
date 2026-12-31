@@ -195,7 +195,14 @@ impl Proposal {
         Value::Object(map)
     }
 
-    /// Direct compact op summary without full `serde_json::to_value(op)` serialization.
+    /// Compact op summary: every entry names its target entity ids
+    /// (snake_case, as before) and the proposed value (camelCase value
+    /// keys, as before), never a bare op kind, so a pending proposal can
+    /// be reviewed before merging (ISS-MYBOITYB-0C6DCD). The match is
+    /// exhaustive on purpose: a new `Op` variant must disclose its target
+    /// and value here before it compiles. Text is bounded through
+    /// `insert_bounded_text`; large payloads disclose counts and identity
+    /// fields instead of the full payload (the `detail` view carries it).
     fn summarize_op(op: &Op) -> Value {
         let mut map = Map::new();
         map.insert("op".to_owned(), Value::from(op.name()));
@@ -205,112 +212,302 @@ impl Proposal {
                 clip_id,
                 note,
             } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track_id.to_canonical_string()),
-                );
-                map.insert(
-                    "clip_id".to_owned(),
-                    Value::from(clip_id.to_canonical_string()),
-                );
-                map.insert(
-                    "note_id".to_owned(),
-                    Value::from(note.id.to_canonical_string()),
-                );
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", &note.id);
+                insert_value(&mut map, "startTick", note.start_tick);
+                insert_value(&mut map, "durationTicks", note.duration_ticks);
+                insert_value(&mut map, "pitch", note.pitch);
+                insert_value(&mut map, "velocity", note.velocity);
             }
             Op::DeleteNote {
-                clip_id, note_id, ..
+                track_id,
+                clip_id,
+                note_id,
+                previous_note,
             } => {
-                map.insert(
-                    "clip_id".to_owned(),
-                    Value::from(clip_id.to_canonical_string()),
-                );
-                map.insert(
-                    "note_id".to_owned(),
-                    Value::from(note_id.to_canonical_string()),
-                );
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_value(&mut map, "startTick", previous_note.start_tick);
+                insert_value(&mut map, "pitch", previous_note.pitch);
+                insert_value(&mut map, "velocity", previous_note.velocity);
+            }
+            Op::MoveNote {
+                track_id,
+                clip_id,
+                note_id,
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_value(&mut map, "deltaTick", *delta_tick);
+                insert_value(&mut map, "deltaPitch", *delta_pitch);
+            }
+            Op::ShiftClipNotes {
+                track_id,
+                clip_id,
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_value(&mut map, "deltaTick", *delta_tick);
+                insert_value(&mut map, "deltaPitch", *delta_pitch);
+            }
+            Op::ModifyNoteVelocity {
+                track_id,
+                clip_id,
+                note_id,
+                old_vel,
+                new_vel,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_value(&mut map, "oldVelocity", *old_vel);
+                insert_value(&mut map, "newVelocity", *new_vel);
             }
             Op::SetNoteTiming {
-                clip_id, note_id, ..
-            }
-            | Op::SetNoteExpression {
-                clip_id, note_id, ..
+                track_id,
+                clip_id,
+                note_id,
+                old_start_tick,
+                old_duration_ticks,
+                new_start_tick,
+                new_duration_ticks,
             } => {
-                map.insert(
-                    "clip_id".to_owned(),
-                    Value::from(clip_id.to_canonical_string()),
-                );
-                map.insert(
-                    "note_id".to_owned(),
-                    Value::from(note_id.to_canonical_string()),
-                );
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_value(&mut map, "oldStartTick", *old_start_tick);
+                insert_value(&mut map, "oldDurationTicks", *old_duration_ticks);
+                insert_value(&mut map, "newStartTick", *new_start_tick);
+                insert_value(&mut map, "newDurationTicks", *new_duration_ticks);
             }
-            Op::AddClip { clip } => {
-                map.insert(
-                    "clip_id".to_owned(),
-                    Value::from(clip.id.to_canonical_string()),
-                );
-                map.insert(
-                    "note_count".to_owned(),
-                    Value::from(clip.content.notes().map_or(0, |notes| notes.len())),
-                );
+            Op::SetNoteExpression {
+                track_id,
+                clip_id,
+                note_id,
+                old_probability,
+                old_ratchet,
+                old_micro_timing_ticks,
+                new_probability,
+                new_ratchet,
+                new_micro_timing_ticks,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_opt_value(&mut map, "oldProbability", *old_probability);
+                insert_opt_value(&mut map, "newProbability", *new_probability);
+                insert_opt_value(&mut map, "oldRatchet", *old_ratchet);
+                insert_opt_value(&mut map, "newRatchet", *new_ratchet);
+                insert_opt_value(&mut map, "oldMicroTimingTicks", *old_micro_timing_ticks);
+                insert_opt_value(&mut map, "newMicroTimingTicks", *new_micro_timing_ticks);
+            }
+            Op::SetNotePitchShape {
+                track_id,
+                clip_id,
+                note_id,
+                old_bend,
+                old_slide,
+                new_bend,
+                new_slide,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_value(&mut map, "oldBendPointCount", old_bend.len());
+                insert_value(&mut map, "newBendPointCount", new_bend.len());
+                insert_slide(&mut map, "oldSlide", old_slide.as_ref());
+                insert_slide(&mut map, "newSlide", new_slide.as_ref());
+            }
+            Op::SetNotePitchBendPoint {
+                track_id,
+                clip_id,
+                note_id,
+                tick,
+                old_cents,
+                new_cents,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_id(&mut map, "note_id", note_id);
+                insert_value(&mut map, "tick", *tick);
+                insert_opt_value(&mut map, "oldCents", *old_cents);
+                insert_opt_value(&mut map, "newCents", *new_cents);
             }
             Op::AddClipPlacement {
                 track_id,
                 placement,
             } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track_id.to_canonical_string()),
-                );
-                map.insert(
-                    "clip_id".to_owned(),
-                    Value::from(placement.clip_id.to_canonical_string()),
-                );
-                map.insert(
-                    "placement_id".to_owned(),
-                    Value::from(placement.id.to_canonical_string()),
-                );
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "clip_id", &placement.clip_id);
+                insert_id(&mut map, "placement_id", &placement.id);
+                insert_value(&mut map, "startTick", placement.start_tick);
+                insert_value(&mut map, "durationTicks", placement.duration_ticks);
             }
             Op::RemoveClipPlacement {
                 track_id,
                 placement_id,
+                previous_placement,
                 ..
             } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track_id.to_canonical_string()),
-                );
-                map.insert(
-                    "placement_id".to_owned(),
-                    Value::from(placement_id.to_canonical_string()),
-                );
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_id(&mut map, "clip_id", &previous_placement.clip_id);
+                insert_value(&mut map, "startTick", previous_placement.start_tick);
+                insert_value(&mut map, "durationTicks", previous_placement.duration_ticks);
             }
-            Op::AddTrack { track, .. } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track.id.to_canonical_string()),
-                );
-            }
-            Op::RemoveTrack { track_id, .. }
-            | Op::SetTrackName { track_id, .. }
-            | Op::SetTrackSolo { track_id, .. } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track_id.to_canonical_string()),
-                );
-            }
-            Op::SetTrackMute {
+            Op::MergeClipPlacements {
                 track_id,
-                old_mute,
-                new_mute,
+                old_placements,
+                new_placement,
+                new_clip,
+                ..
             } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldPlacementCount", old_placements.len());
+                insert_id(&mut map, "placement_id", &new_placement.id);
+                insert_id(&mut map, "clip_id", &new_clip.id);
+                insert_value(&mut map, "startTick", new_placement.start_tick);
+                insert_value(&mut map, "durationTicks", new_placement.duration_ticks);
+            }
+            Op::AddClip { clip } => {
+                insert_id(&mut map, "clip_id", &clip.id);
+                insert_bounded_text(&mut map, "name", &clip.name);
                 map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track_id.to_canonical_string()),
+                    "note_count".to_owned(),
+                    Value::from(clip.content.notes().map_or(0, |notes| notes.len())),
                 );
-                map.insert("oldMute".to_owned(), Value::from(*old_mute));
-                map.insert("newMute".to_owned(), Value::from(*new_mute));
+            }
+            Op::RemoveClip {
+                clip_id,
+                previous_clip,
+            } => {
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_bounded_text(&mut map, "name", &previous_clip.name);
+                map.insert(
+                    "note_count".to_owned(),
+                    Value::from(previous_clip.content.notes().map_or(0, |notes| notes.len())),
+                );
+            }
+            Op::SetClipName {
+                clip_id,
+                old_name,
+                new_name,
+            } => {
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_bounded_text(&mut map, "oldName", old_name);
+                insert_bounded_text(&mut map, "name", new_name);
+            }
+            Op::SetClipGain {
+                clip_id,
+                old_gain_db,
+                new_gain_db,
+            } => {
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_value(&mut map, "oldGainDb", *old_gain_db);
+                insert_value(&mut map, "newGainDb", *new_gain_db);
+            }
+            Op::SetClipAudioTransform {
+                clip_id,
+                old_stretch_ratio,
+                old_pitch_shift_cents,
+                new_stretch_ratio,
+                new_pitch_shift_cents,
+            } => {
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_value(&mut map, "oldStretchRatio", *old_stretch_ratio);
+                insert_value(&mut map, "newStretchRatio", *new_stretch_ratio);
+                insert_value(&mut map, "oldPitchShiftCents", *old_pitch_shift_cents);
+                insert_value(&mut map, "newPitchShiftCents", *new_pitch_shift_cents);
+            }
+            Op::SetClipAudioExtras {
+                clip_id,
+                old_reverse,
+                old_pan,
+                old_send_db,
+                new_reverse,
+                new_pan,
+                new_send_db,
+            } => {
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_value(&mut map, "oldReverse", *old_reverse);
+                insert_value(&mut map, "newReverse", *new_reverse);
+                insert_value(&mut map, "oldPan", *old_pan);
+                insert_value(&mut map, "newPan", *new_pan);
+                insert_value(&mut map, "oldSendDb", *old_send_db);
+                insert_value(&mut map, "newSendDb", *new_send_db);
+            }
+            Op::SetClipAsset {
+                clip_id,
+                old_asset,
+                new_asset,
+            } => {
+                insert_id(&mut map, "clip_id", clip_id);
+                insert_bounded_text(&mut map, "oldAssetHash", &old_asset.to_string());
+                insert_bounded_text(&mut map, "newAssetHash", &new_asset.to_string());
+            }
+            Op::SetDeviceBypassed {
+                track_id,
+                device_id,
+                old_bypassed,
+                new_bypassed,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "device_id", device_id);
+                insert_value(&mut map, "oldBypassed", *old_bypassed);
+                insert_value(&mut map, "newBypassed", *new_bypassed);
+            }
+            Op::SetPluginBinding {
+                track_id,
+                device_id,
+                old_binding,
+                new_binding,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "device_id", device_id);
+                insert_plugin_binding(&mut map, "oldPlugin", old_binding.as_ref());
+                insert_plugin_binding(&mut map, "newPlugin", new_binding.as_ref());
+            }
+            Op::SetDeviceIrAsset {
+                track_id,
+                device_id,
+                old_ir_asset,
+                new_ir_asset,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "device_id", device_id);
+                insert_opt_text(&mut map, "oldIrAsset", old_ir_asset.as_deref());
+                insert_opt_text(&mut map, "newIrAsset", new_ir_asset.as_deref());
+            }
+            Op::SetDeviceName {
+                track_id,
+                device_id,
+                old_name,
+                new_name,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "device_id", device_id);
+                insert_bounded_text(&mut map, "oldName", old_name);
+                insert_bounded_text(&mut map, "name", new_name);
+            }
+            Op::SetClipPlacementDuration {
+                track_id,
+                placement_id,
+                old_duration_ticks,
+                new_duration_ticks,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_value(&mut map, "oldDurationTicks", *old_duration_ticks);
+                insert_value(&mut map, "newDurationTicks", *new_duration_ticks);
             }
             Op::SetClipPlacementMuted {
                 track_id,
@@ -318,58 +515,301 @@ impl Proposal {
                 old_muted,
                 new_muted,
             } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track_id.to_canonical_string()),
-                );
-                map.insert(
-                    "placement_id".to_owned(),
-                    Value::from(placement_id.to_canonical_string()),
-                );
-                map.insert("oldMuted".to_owned(), Value::from(*old_muted));
-                map.insert("newMuted".to_owned(), Value::from(*new_muted));
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_value(&mut map, "oldMuted", *old_muted);
+                insert_value(&mut map, "newMuted", *new_muted);
             }
-            Op::SetSection {
-                section_id,
-                old_section,
-                new_section,
+            Op::SetClipPlacementSolo {
+                track_id,
+                placement_id,
+                old_solo,
+                new_solo,
             } => {
-                map.insert(
-                    "section_id".to_owned(),
-                    Value::from(section_id.to_canonical_string()),
-                );
-                map.insert("created".to_owned(), Value::from(old_section.is_none()));
-                insert_bounded_text(&mut map, "name", &new_section.name);
-                map.insert("startTick".to_owned(), Value::from(new_section.start_tick));
-                map.insert("endTick".to_owned(), Value::from(new_section.end_tick));
-                if let Some(old) = old_section {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_value(&mut map, "oldSolo", *old_solo);
+                insert_value(&mut map, "newSolo", *new_solo);
+            }
+            Op::SetClipPlacementOffset {
+                track_id,
+                placement_id,
+                old_offset_samples,
+                new_offset_samples,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_value(&mut map, "oldOffsetSamples", *old_offset_samples);
+                insert_value(&mut map, "newOffsetSamples", *new_offset_samples);
+            }
+            Op::SetClipPlacementSourceStart {
+                track_id,
+                placement_id,
+                old_source_start_samples,
+                new_source_start_samples,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_opt_value(&mut map, "oldSourceStartSamples", *old_source_start_samples);
+                insert_opt_value(&mut map, "newSourceStartSamples", *new_source_start_samples);
+            }
+            Op::SetClipPlacementLoop {
+                track_id,
+                placement_id,
+                old_loop_config,
+                new_loop_config,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_loop_config(&mut map, "oldLoop", old_loop_config);
+                insert_loop_config(&mut map, "newLoop", new_loop_config);
+            }
+            Op::SetClipPlacementFade {
+                track_id,
+                placement_id,
+                old_fade_in_ticks,
+                old_fade_out_ticks,
+                new_fade_in_ticks,
+                new_fade_out_ticks,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_opt_value(&mut map, "oldFadeInTicks", *old_fade_in_ticks);
+                insert_opt_value(&mut map, "newFadeInTicks", *new_fade_in_ticks);
+                insert_opt_value(&mut map, "oldFadeOutTicks", *old_fade_out_ticks);
+                insert_opt_value(&mut map, "newFadeOutTicks", *new_fade_out_ticks);
+            }
+            Op::SetClipPlacementCue {
+                track_id,
+                placement_id,
+                old_cue,
+                new_cue,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                match new_cue {
+                    Some(cue) => {
+                        insert_bounded_text(&mut map, "name", &cue.name);
+                        insert_bounded_text(&mut map, "number", &cue.number);
+                        insert_bounded_text(&mut map, "notes", &cue.notes);
+                        insert_value(&mut map, "standby", cue.standby);
+                    }
+                    None => {
+                        insert_value(&mut map, "cueCleared", true);
+                    }
+                }
+                if let Some(old) = old_cue {
                     insert_bounded_text(&mut map, "oldName", &old.name);
-                    map.insert("oldStartTick".to_owned(), Value::from(old.start_tick));
-                    map.insert("oldEndTick".to_owned(), Value::from(old.end_tick));
+                    insert_bounded_text(&mut map, "oldNumber", &old.number);
+                    insert_bounded_text(&mut map, "oldNotes", &old.notes);
+                    insert_value(&mut map, "oldStandby", old.standby);
                 }
             }
-            Op::SetScene {
-                scene_id,
-                old_scene,
-                new_scene,
+            Op::SetClipTakes {
+                track_id,
+                placement_id,
+                old_clip_id,
+                new_clip_id,
+                old_group,
+                new_group,
             } => {
-                map.insert(
-                    "scene_id".to_owned(),
-                    Value::from(scene_id.to_canonical_string()),
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_id(&mut map, "old_clip_id", old_clip_id);
+                insert_id(&mut map, "clip_id", new_clip_id);
+                insert_value(
+                    &mut map,
+                    "oldTakeCount",
+                    old_group.as_ref().map_or(0, |group| group.takes.len()),
                 );
-                map.insert("created".to_owned(), Value::from(old_scene.is_none()));
-                insert_bounded_text(&mut map, "name", &new_scene.name);
-                map.insert(
-                    "tempo".to_owned(),
-                    new_scene.tempo.map_or(Value::Null, Value::from),
+                insert_value(
+                    &mut map,
+                    "newTakeCount",
+                    new_group.as_ref().map_or(0, |group| group.takes.len()),
                 );
-                if let Some(old) = old_scene {
-                    insert_bounded_text(&mut map, "oldName", &old.name);
-                    map.insert(
-                        "oldTempo".to_owned(),
-                        old.tempo.map_or(Value::Null, Value::from),
-                    );
+            }
+            Op::MoveClipPlacement {
+                track_id,
+                placement_id,
+                old_start_tick,
+                new_start_tick,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_value(&mut map, "oldStartTick", *old_start_tick);
+                insert_value(&mut map, "newStartTick", *new_start_tick);
+            }
+            Op::MoveClipPlacementToTrack {
+                from_track,
+                to_track,
+                placement_id,
+                old_start_tick,
+                new_start_tick,
+            } => {
+                insert_id(&mut map, "from_track_id", from_track);
+                insert_id(&mut map, "track_id", to_track);
+                insert_id(&mut map, "placement_id", placement_id);
+                insert_value(&mut map, "oldStartTick", *old_start_tick);
+                insert_value(&mut map, "newStartTick", *new_start_tick);
+            }
+            Op::AddTrack { track, index } => {
+                insert_id(&mut map, "track_id", &track.id);
+                insert_bounded_text(&mut map, "name", &track.name);
+                insert_opt_value(&mut map, "index", *index);
+            }
+            Op::RemoveTrack {
+                track_id,
+                previous_track,
+                ..
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_bounded_text(&mut map, "name", &previous_track.name);
+            }
+            Op::MoveTrack {
+                track_id,
+                old_index,
+                new_index,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldIndex", *old_index);
+                insert_value(&mut map, "newIndex", *new_index);
+            }
+            Op::ConnectRouting { edge } => {
+                for (key, value) in removed_routing_edge_fields(edge) {
+                    map.insert(key.to_owned(), value);
                 }
+            }
+            Op::DisconnectRouting { previous_edge, .. } => {
+                // T-FIX-2020975: a destructive disconnect must name the
+                // removed edge in opSummary, not a bare op name.
+                for (key, value) in removed_routing_edge_fields(previous_edge) {
+                    map.insert(key.to_owned(), value);
+                }
+            }
+            Op::AddRoutingNode { node } | Op::RemoveRoutingNode { node } => {
+                insert_id(&mut map, "node_id", node);
+            }
+            Op::SetRoutingGain {
+                edge_id,
+                old_gain_db,
+                new_gain_db,
+            } => {
+                insert_id(&mut map, "edge_id", edge_id);
+                insert_opt_value(&mut map, "oldGainDb", *old_gain_db);
+                insert_opt_value(&mut map, "newGainDb", *new_gain_db);
+            }
+            Op::InsertDevice {
+                track_id,
+                slot_index,
+                device,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "device_id", &device.id);
+                insert_value(&mut map, "slotIndex", *slot_index);
+                insert_bounded_text(&mut map, "name", &device.name);
+                insert_value(&mut map, "deviceKind", format!("{:?}", device.kind));
+            }
+            Op::RemoveDevice {
+                track_id,
+                slot_index,
+                previous_device,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "device_id", &previous_device.id);
+                insert_value(&mut map, "slotIndex", *slot_index);
+                insert_bounded_text(&mut map, "name", &previous_device.name);
+                insert_value(
+                    &mut map,
+                    "deviceKind",
+                    format!("{:?}", previous_device.kind),
+                );
+            }
+            Op::MoveDevice {
+                track_id,
+                from_slot,
+                to_slot,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "fromSlot", *from_slot);
+                insert_value(&mut map, "toSlot", *to_slot);
+            }
+            Op::SetParam {
+                target,
+                old_val,
+                new_val,
+            } => {
+                insert_target(&mut map, target);
+                insert_value(&mut map, "oldValue", *old_val);
+                insert_value(&mut map, "newValue", *new_val);
+            }
+            Op::SetDeviceParams {
+                track_id,
+                slot_index,
+                device_id,
+                old_params,
+                new_params,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_id(&mut map, "device_id", device_id);
+                insert_value(&mut map, "slotIndex", *slot_index);
+                insert_value(&mut map, "oldParamCount", old_params.len());
+                insert_params(&mut map, new_params);
+            }
+            Op::SetTrackMute {
+                track_id,
+                old_mute,
+                new_mute,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldMute", *old_mute);
+                insert_value(&mut map, "newMute", *new_mute);
+            }
+            Op::SetTransportConfig {
+                old_config,
+                new_config,
+            } => {
+                insert_serialized(&mut map, "oldConfig", old_config);
+                insert_serialized(&mut map, "newConfig", new_config);
+            }
+            Op::SetAudioConfig {
+                old_config,
+                new_config,
+            } => {
+                insert_serialized(&mut map, "oldConfig", old_config);
+                insert_serialized(&mut map, "newConfig", new_config);
+            }
+            Op::SetRngSeed { old_seed, new_seed } => {
+                insert_value(&mut map, "oldSeed", *old_seed);
+                insert_value(&mut map, "newSeed", *new_seed);
+            }
+            Op::SetTempo { old_bpm, new_bpm } => {
+                insert_value(&mut map, "oldBpm", *old_bpm);
+                insert_value(&mut map, "bpm", *new_bpm);
+            }
+            Op::SetAuthor {
+                old_author,
+                new_author,
+            } => {
+                insert_bounded_text(&mut map, "oldAuthor", old_author);
+                insert_bounded_text(&mut map, "author", new_author);
+            }
+            Op::SetTitle {
+                old_title,
+                new_title,
+            } => {
+                insert_bounded_text(&mut map, "oldTitle", old_title);
+                insert_bounded_text(&mut map, "title", new_title);
+            }
+            Op::SetDescription {
+                old_description,
+                new_description,
+            } => {
+                insert_bounded_text(&mut map, "oldDescription", old_description);
+                insert_bounded_text(&mut map, "description", new_description);
+            }
+            Op::SetTags { old_tags, new_tags } => {
+                insert_value(&mut map, "oldTagCount", old_tags.len());
+                insert_text_list(&mut map, "tags", new_tags);
             }
             Op::SetLyrics {
                 old_lines,
@@ -377,10 +817,10 @@ impl Proposal {
                 ..
             } => {
                 const MAX_SUMMARY_LYRIC_LINES: usize = 8;
-                map.insert("lineCount".to_owned(), Value::from(new_lines.len()));
-                map.insert("oldLineCount".to_owned(), Value::from(old_lines.len()));
+                insert_value(&mut map, "lineCount", new_lines.len());
+                insert_value(&mut map, "oldLineCount", old_lines.len());
                 if new_lines.len() > MAX_SUMMARY_LYRIC_LINES {
-                    map.insert("linesTruncated".to_owned(), Value::Bool(true));
+                    insert_value(&mut map, "linesTruncated", true);
                 }
                 map.insert(
                     "lines".to_owned(),
@@ -390,7 +830,7 @@ impl Proposal {
                             .take(MAX_SUMMARY_LYRIC_LINES)
                             .map(|line| {
                                 let mut entry = Map::new();
-                                entry.insert("startTick".to_owned(), Value::from(line.start_tick));
+                                insert_value(&mut entry, "startTick", line.start_tick);
                                 insert_bounded_text(&mut entry, "text", &line.text);
                                 Value::Object(entry)
                             })
@@ -398,52 +838,425 @@ impl Proposal {
                     ),
                 );
             }
-            Op::InsertDevice {
-                track_id, device, ..
+            Op::SetTimeSignature {
+                old_time_signature,
+                new_time_signature,
             } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(track_id.to_canonical_string()),
-                );
-                map.insert(
-                    "device_id".to_owned(),
-                    Value::from(device.id.to_canonical_string()),
-                );
+                insert_time_signature(&mut map, "oldTimeSignature", old_time_signature);
+                insert_time_signature(&mut map, "timeSignature", new_time_signature);
             }
-            Op::SetAutomationPoint {
-                target, new_point, ..
+            Op::SetTempoPoint {
+                tick,
+                old_bpm,
+                new_bpm,
             } => {
-                map.insert("tick".to_owned(), Value::from(new_point.tick));
-                map.insert("value".to_owned(), Value::from(new_point.value));
-                let _ = target;
+                insert_value(&mut map, "tick", *tick);
+                insert_opt_value(&mut map, "oldBpm", *old_bpm);
+                insert_opt_value(&mut map, "bpm", *new_bpm);
             }
-            Op::SetTempo { new_bpm, .. } => {
-                map.insert("bpm".to_owned(), Value::from(*new_bpm));
+            Op::SetTimeSignaturePoint {
+                tick,
+                old_time_signature,
+                new_time_signature,
+            } => {
+                insert_value(&mut map, "tick", *tick);
+                insert_opt_time_signature(
+                    &mut map,
+                    "oldTimeSignature",
+                    old_time_signature.as_ref(),
+                );
+                insert_opt_time_signature(&mut map, "timeSignature", new_time_signature.as_ref());
             }
-            Op::DisconnectRouting { previous_edge, .. } => {
-                // T-FIX-2020975: a destructive disconnect must name the
-                // removed edge in opSummary, not a bare op name.
-                for (key, value) in removed_routing_edge_fields(previous_edge) {
-                    map.insert(key.to_owned(), value);
-                }
+            Op::SetKeySignature {
+                old_key_signature,
+                new_key_signature,
+            } => {
+                insert_key_signature(&mut map, "oldKeySignature", old_key_signature.as_ref());
+                insert_key_signature(&mut map, "keySignature", new_key_signature.as_ref());
             }
-            Op::SetParam {
-                target,
+            Op::SetAsset {
+                asset_hash,
+                old_asset,
+                new_asset,
+            } => {
+                insert_bounded_text(&mut map, "assetHash", &asset_hash.to_string());
+                insert_value(&mut map, "created", old_asset.is_none());
+                insert_bounded_text(&mut map, "path", &new_asset.original_path);
+                insert_value(&mut map, "byteLen", new_asset.byte_len);
+                insert_value(&mut map, "mediaKind", format!("{:?}", new_asset.media_kind));
+            }
+            Op::RemoveAsset {
+                asset_hash,
+                previous_asset,
+            } => {
+                insert_bounded_text(&mut map, "assetHash", &asset_hash.to_string());
+                insert_bounded_text(&mut map, "path", &previous_asset.original_path);
+                insert_value(&mut map, "byteLen", previous_asset.byte_len);
+            }
+            Op::SetTrackColor {
+                track_id,
+                old_color,
+                new_color,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_opt_text(&mut map, "oldColor", old_color.as_deref());
+                insert_opt_text(&mut map, "color", new_color.as_deref());
+            }
+            Op::SetTrackSampler {
+                track_id,
+                old_sampler,
+                new_sampler,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_sampler(&mut map, "oldSampler", old_sampler.as_ref());
+                insert_sampler(&mut map, "sampler", new_sampler.as_ref());
+            }
+            Op::SetTrackLaneChains {
+                track_id,
+                old_lane_chains,
+                new_lane_chains,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldLaneChainCount", old_lane_chains.len());
+                insert_value(&mut map, "laneChainCount", new_lane_chains.len());
+                insert_text_list(
+                    &mut map,
+                    "laneChainNames",
+                    &new_lane_chains
+                        .iter()
+                        .map(|chain| chain.name.clone())
+                        .collect::<Vec<_>>(),
+                );
+            }
+            Op::SetTrackPreset {
+                track_id,
+                old_preset,
+                new_preset,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_track_preset(&mut map, "oldPreset", old_preset.as_ref());
+                insert_track_preset(&mut map, "preset", new_preset.as_ref());
+            }
+            Op::SetTrackName {
+                track_id,
+                old_name,
+                new_name,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_bounded_text(&mut map, "oldName", old_name);
+                insert_bounded_text(&mut map, "name", new_name);
+            }
+            Op::SetTrackSolo {
+                track_id,
+                old_solo,
+                new_solo,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldSolo", *old_solo);
+                insert_value(&mut map, "newSolo", *new_solo);
+            }
+            Op::SetTrackSoloSafe {
+                track_id,
+                old_solo_safe,
+                new_solo_safe,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldSoloSafe", *old_solo_safe);
+                insert_value(&mut map, "newSoloSafe", *new_solo_safe);
+            }
+            Op::SetTrackFolder {
+                track_id,
+                old_folder,
+                new_folder,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_opt_id(&mut map, "old_folder_id", old_folder.as_ref());
+                insert_opt_id(&mut map, "folder_id", new_folder.as_ref());
+            }
+            Op::SetTrackCollapsed {
+                track_id,
+                old_collapsed,
+                new_collapsed,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldCollapsed", *old_collapsed);
+                insert_value(&mut map, "newCollapsed", *new_collapsed);
+            }
+            Op::SetTrackArmed {
+                track_id,
+                old_armed,
+                new_armed,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldArmed", *old_armed);
+                insert_value(&mut map, "newArmed", *new_armed);
+            }
+            Op::SetTrackFrozen {
+                track_id,
+                old_frozen,
+                new_frozen,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldFrozen", *old_frozen);
+                insert_value(&mut map, "newFrozen", *new_frozen);
+            }
+            Op::SetTrackDelay {
+                track_id,
+                old_delay_samples,
+                new_delay_samples,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldDelaySamples", *old_delay_samples);
+                insert_value(&mut map, "newDelaySamples", *new_delay_samples);
+            }
+            Op::SetTrackInputRouting {
+                track_id,
+                old_input_channels,
+                new_input_channels,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_input_routing(&mut map, "oldInputRouting", old_input_channels.as_ref());
+                insert_input_routing(&mut map, "inputRouting", new_input_channels.as_ref());
+            }
+            Op::SetTrackTune {
+                track_id,
+                old_tune_cents,
+                new_tune_cents,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldTuneCents", *old_tune_cents);
+                insert_value(&mut map, "newTuneCents", *new_tune_cents);
+            }
+            Op::SetTrackMidiProgram {
+                track_id,
+                old_program,
+                new_program,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_opt_value(&mut map, "oldProgram", *old_program);
+                insert_opt_value(&mut map, "program", *new_program);
+            }
+            Op::SetTrackPolarity {
+                track_id,
+                old_invert,
+                new_invert,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldInvertPolarity", *old_invert);
+                insert_value(&mut map, "newInvertPolarity", *new_invert);
+            }
+            Op::SetMacro {
+                track_id,
+                macro_index,
                 old_val,
                 new_val,
             } => {
-                map.insert(
-                    "track_id".to_owned(),
-                    Value::from(target.track_id().to_canonical_string()),
-                );
-                map.insert(
-                    "lane".to_owned(),
-                    Value::from(automation_target_lane_name(*target)),
-                );
-                map.insert("oldValue".to_owned(), Value::from(*old_val));
-                map.insert("newValue".to_owned(), Value::from(*new_val));
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "macroIndex", *macro_index);
+                insert_value(&mut map, "oldValue", *old_val);
+                insert_value(&mut map, "newValue", *new_val);
             }
-            _ => {}
+            Op::SetMacroMappings {
+                track_id,
+                macro_index,
+                old_mappings,
+                new_mappings,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "macroIndex", *macro_index);
+                insert_value(&mut map, "oldMappingCount", old_mappings.len());
+                insert_value(&mut map, "mappingCount", new_mappings.len());
+            }
+            Op::SetTrackMacros {
+                track_id,
+                old_macros,
+                new_macros,
+            } => {
+                insert_id(&mut map, "track_id", track_id);
+                insert_value(&mut map, "oldMacroCount", old_macros.len());
+                insert_value(&mut map, "macroCount", new_macros.len());
+                insert_text_list(
+                    &mut map,
+                    "macroNames",
+                    &new_macros
+                        .iter()
+                        .map(|parameter| parameter.name.clone())
+                        .collect::<Vec<_>>(),
+                );
+            }
+            Op::SetAutomationPoint {
+                target,
+                point_id,
+                old_point,
+                new_point,
+            } => {
+                insert_target(&mut map, target);
+                insert_id(&mut map, "point_id", point_id);
+                insert_value(&mut map, "created", old_point.is_none());
+                insert_value(&mut map, "tick", new_point.tick);
+                insert_value(&mut map, "value", new_point.value);
+                if let Some(old) = old_point {
+                    insert_value(&mut map, "oldTick", old.tick);
+                    insert_value(&mut map, "oldValue", old.value);
+                }
+            }
+            Op::RemoveAutomationPoint {
+                target,
+                point_id,
+                previous_point,
+            } => {
+                insert_target(&mut map, target);
+                insert_id(&mut map, "point_id", point_id);
+                insert_value(&mut map, "tick", previous_point.tick);
+                insert_value(&mut map, "value", previous_point.value);
+            }
+            Op::SetAutomationLane {
+                target,
+                old_lane,
+                new_lane,
+            } => {
+                insert_target(&mut map, target);
+                insert_value(&mut map, "created", old_lane.is_none());
+                insert_value(
+                    &mut map,
+                    "oldPointCount",
+                    old_lane.as_ref().map_or(0, |lane| lane.points.len()),
+                );
+                insert_value(&mut map, "pointCount", new_lane.points.len());
+                insert_value(&mut map, "readEnabled", new_lane.read_enabled);
+            }
+            Op::RemoveAutomationLane {
+                target,
+                previous_lane,
+            } => {
+                insert_target(&mut map, target);
+                insert_value(&mut map, "pointCount", previous_lane.points.len());
+            }
+            Op::SetSection {
+                section_id,
+                old_section,
+                new_section,
+            } => {
+                insert_id(&mut map, "section_id", section_id);
+                insert_value(&mut map, "created", old_section.is_none());
+                insert_bounded_text(&mut map, "name", &new_section.name);
+                insert_value(&mut map, "startTick", new_section.start_tick);
+                insert_value(&mut map, "endTick", new_section.end_tick);
+                if let Some(old) = old_section {
+                    insert_bounded_text(&mut map, "oldName", &old.name);
+                    insert_value(&mut map, "oldStartTick", old.start_tick);
+                    insert_value(&mut map, "oldEndTick", old.end_tick);
+                }
+            }
+            Op::RemoveSection {
+                section_id,
+                previous_section,
+            } => {
+                insert_id(&mut map, "section_id", section_id);
+                insert_bounded_text(&mut map, "name", &previous_section.name);
+                insert_value(&mut map, "startTick", previous_section.start_tick);
+                insert_value(&mut map, "endTick", previous_section.end_tick);
+            }
+            Op::SetScene {
+                scene_id,
+                old_scene,
+                new_scene,
+            } => {
+                insert_id(&mut map, "scene_id", scene_id);
+                insert_value(&mut map, "created", old_scene.is_none());
+                insert_bounded_text(&mut map, "name", &new_scene.name);
+                insert_opt_value(&mut map, "tempo", new_scene.tempo);
+                insert_value(&mut map, "slotCount", new_scene.slots.len());
+                if let Some(old) = old_scene {
+                    insert_bounded_text(&mut map, "oldName", &old.name);
+                    insert_opt_value(&mut map, "oldTempo", old.tempo);
+                }
+            }
+            Op::RemoveScene {
+                scene_id,
+                previous_scene,
+            } => {
+                insert_id(&mut map, "scene_id", scene_id);
+                insert_bounded_text(&mut map, "name", &previous_scene.name);
+                insert_opt_value(&mut map, "tempo", previous_scene.tempo);
+            }
+            Op::AddPlaybackMarker { marker } | Op::DeletePlaybackMarker { marker } => {
+                insert_id(&mut map, "marker_id", &marker.id);
+                insert_value(&mut map, "tick", marker.tick);
+                insert_bounded_text(&mut map, "label", &marker.label);
+            }
+            Op::RenamePlaybackMarker {
+                id,
+                old_label,
+                new_label,
+            } => {
+                insert_id(&mut map, "marker_id", id);
+                insert_bounded_text(&mut map, "oldLabel", old_label);
+                insert_bounded_text(&mut map, "label", new_label);
+            }
+            Op::SetChords {
+                old_chords,
+                new_chords,
+            } => {
+                insert_value(&mut map, "oldChordCount", old_chords.len());
+                insert_value(&mut map, "chordCount", new_chords.len());
+                if new_chords.len() > MAX_SUMMARY_LIST {
+                    insert_value(&mut map, "chordsTruncated", true);
+                }
+                map.insert(
+                    "chords".to_owned(),
+                    Value::Array(
+                        new_chords
+                            .iter()
+                            .take(MAX_SUMMARY_LIST)
+                            .map(|chord| {
+                                let mut entry = Map::new();
+                                insert_id(&mut entry, "chord_id", &chord.id);
+                                insert_value(&mut entry, "tick", chord.tick);
+                                insert_value(&mut entry, "durationTicks", chord.duration_ticks);
+                                insert_bounded_text(&mut entry, "symbol", &chord.symbol);
+                                Value::Object(entry)
+                            })
+                            .collect(),
+                    ),
+                );
+            }
+            Op::SetModRoute {
+                route_id,
+                old_route,
+                new_route,
+            } => {
+                insert_id(&mut map, "route_id", route_id);
+                insert_value(&mut map, "created", old_route.is_none());
+                insert_target(&mut map, &new_route.target);
+                insert_value(&mut map, "depth", new_route.depth);
+                insert_value(&mut map, "enabled", new_route.enabled);
+            }
+            Op::RemoveModRoute {
+                route_id,
+                old_route,
+            } => {
+                insert_id(&mut map, "route_id", route_id);
+                insert_target(&mut map, &old_route.target);
+                insert_value(&mut map, "depth", old_route.depth);
+                insert_value(&mut map, "enabled", old_route.enabled);
+            }
+            Op::Batch { ops, description } => {
+                insert_value(&mut map, "opCount", ops.len());
+                insert_bounded_text(&mut map, "description", description);
+                if ops.len() > MAX_SUMMARY_LIST {
+                    insert_value(&mut map, "opsTruncated", true);
+                }
+                map.insert(
+                    "ops".to_owned(),
+                    Value::Array(
+                        ops.iter()
+                            .take(MAX_SUMMARY_LIST)
+                            .map(Self::summarize_op)
+                            .collect(),
+                    ),
+                );
+            }
         }
         Value::Object(map)
     }
@@ -566,11 +1379,272 @@ pub fn ops_are_pure_routing_disconnect(ops: &[Op]) -> bool {
     !ops.is_empty() && all_disconnect(ops)
 }
 
+/// Cap for list-valued summary fields (chords, tags, names, batch ops);
+/// truncation is flagged beside the list, never silent.
+const MAX_SUMMARY_LIST: usize = 8;
+
+fn insert_id(map: &mut Map<String, Value>, key: &str, id: &EntityId) {
+    map.insert(key.to_owned(), Value::from(id.to_canonical_string()));
+}
+
+fn insert_opt_id(map: &mut Map<String, Value>, key: &str, id: Option<&EntityId>) {
+    map.insert(
+        key.to_owned(),
+        id.map_or(Value::Null, |id| Value::from(id.to_canonical_string())),
+    );
+}
+
+fn insert_value(map: &mut Map<String, Value>, key: &str, value: impl Into<Value>) {
+    map.insert(key.to_owned(), value.into());
+}
+
+fn insert_opt_value<T: Into<Value>>(map: &mut Map<String, Value>, key: &str, value: Option<T>) {
+    map.insert(key.to_owned(), value.map_or(Value::Null, Into::into));
+}
+
+fn insert_opt_text(map: &mut Map<String, Value>, key: &str, text: Option<&str>) {
+    match text {
+        Some(text) => insert_bounded_text(map, key, text),
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
+/// Bounded text list: at most `MAX_SUMMARY_LIST` entries, each bounded,
+/// with a `<key>Truncated` flag when entries were dropped.
+fn insert_text_list(map: &mut Map<String, Value>, key: &str, texts: &[String]) {
+    if texts.len() > MAX_SUMMARY_LIST {
+        map.insert(format!("{key}Truncated"), Value::Bool(true));
+    }
+    if texts
+        .iter()
+        .take(MAX_SUMMARY_LIST)
+        .any(|text| text.chars().count() > MAX_SUMMARY_TEXT_CHARS)
+    {
+        map.insert(format!("{key}TextTruncated"), Value::Bool(true));
+    }
+    map.insert(
+        key.to_owned(),
+        Value::Array(
+            texts
+                .iter()
+                .take(MAX_SUMMARY_LIST)
+                .map(|text| Value::from(bounded_summary_text(text)))
+                .collect(),
+        ),
+    );
+}
+
+/// Fixed-shape config value through its own serde form (single definition;
+/// these configs have no unbounded fields).
+fn insert_serialized<T: serde::Serialize>(map: &mut Map<String, Value>, key: &str, value: &T) {
+    map.insert(
+        key.to_owned(),
+        serde_json::to_value(value).unwrap_or(Value::Null),
+    );
+}
+
+/// Automation target identity: lane name plus the ids and indexes that
+/// pin the exact lane (track alone does not distinguish send, device
+/// parameter, macro or controller lanes).
+fn insert_target(map: &mut Map<String, Value>, target: &AutomationTarget) {
+    insert_id(map, "track_id", &target.track_id());
+    insert_value(map, "lane", automation_target_lane_name(*target));
+    match target {
+        AutomationTarget::TrackVolume { .. } | AutomationTarget::TrackPan { .. } => {}
+        AutomationTarget::SendGain { edge_id, .. } => insert_id(map, "edge_id", edge_id),
+        AutomationTarget::DeviceParam {
+            slot_index,
+            param_index,
+            ..
+        } => {
+            insert_value(map, "slotIndex", *slot_index);
+            insert_value(map, "paramIndex", *param_index);
+        }
+        AutomationTarget::Macro { macro_index, .. } => {
+            insert_value(map, "macroIndex", *macro_index);
+        }
+        AutomationTarget::MidiCc {
+            controller,
+            channel,
+            ..
+        } => {
+            insert_value(map, "controller", *controller);
+            insert_opt_value(map, "channel", *channel);
+        }
+    }
+}
+
+fn insert_slide(map: &mut Map<String, Value>, key: &str, slide: Option<&yeban_model::SlideConfig>) {
+    match slide {
+        Some(slide) => {
+            let mut entry = Map::new();
+            insert_value(&mut entry, "durationTicks", slide.duration_ticks);
+            insert_value(&mut entry, "targetPitch", slide.target_pitch);
+            map.insert(key.to_owned(), Value::Object(entry));
+        }
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
+fn insert_plugin_binding(
+    map: &mut Map<String, Value>,
+    key: &str,
+    binding: Option<&yeban_model::PluginBinding>,
+) {
+    match binding {
+        Some(binding) => {
+            let mut entry = Map::new();
+            insert_bounded_text(&mut entry, "path", &binding.path);
+            insert_opt_text(&mut entry, "class", binding.class.as_deref());
+            insert_value(&mut entry, "stateBytes", binding.state.len());
+            map.insert(key.to_owned(), Value::Object(entry));
+        }
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
+fn insert_loop_config(map: &mut Map<String, Value>, key: &str, config: &yeban_model::LoopConfig) {
+    let mut entry = Map::new();
+    insert_value(&mut entry, "enabled", config.enabled);
+    insert_value(&mut entry, "startTick", config.start_tick);
+    insert_value(&mut entry, "endTick", config.end_tick);
+    map.insert(key.to_owned(), Value::Object(entry));
+}
+
+fn insert_params(map: &mut Map<String, Value>, params: &[yeban_model::ParameterValue]) {
+    insert_value(map, "paramCount", params.len());
+    if params.len() > MAX_SUMMARY_LIST {
+        insert_value(map, "paramsTruncated", true);
+    }
+    map.insert(
+        "params".to_owned(),
+        Value::Array(
+            params
+                .iter()
+                .take(MAX_SUMMARY_LIST)
+                .map(|param| {
+                    let mut entry = Map::new();
+                    insert_bounded_text(&mut entry, "name", &param.name);
+                    insert_value(&mut entry, "value", param.value);
+                    Value::Object(entry)
+                })
+                .collect(),
+        ),
+    );
+}
+
+fn insert_time_signature(
+    map: &mut Map<String, Value>,
+    key: &str,
+    signature: &yeban_model::TimeSignature,
+) {
+    let mut entry = Map::new();
+    insert_value(&mut entry, "numerator", signature.numerator);
+    insert_value(&mut entry, "denominator", signature.denominator);
+    map.insert(key.to_owned(), Value::Object(entry));
+}
+
+fn insert_opt_time_signature(
+    map: &mut Map<String, Value>,
+    key: &str,
+    signature: Option<&yeban_model::TimeSignature>,
+) {
+    match signature {
+        Some(signature) => insert_time_signature(map, key, signature),
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
+fn insert_key_signature(
+    map: &mut Map<String, Value>,
+    key: &str,
+    signature: Option<&yeban_model::KeySignature>,
+) {
+    match signature {
+        Some(signature) => {
+            let mut entry = Map::new();
+            insert_value(&mut entry, "sharpsFlats", signature.sharps_flats);
+            insert_value(&mut entry, "isMinor", signature.is_minor);
+            map.insert(key.to_owned(), Value::Object(entry));
+        }
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
+fn insert_sampler(
+    map: &mut Map<String, Value>,
+    key: &str,
+    sampler: Option<&yeban_model::SamplerBinding>,
+) {
+    match sampler {
+        Some(sampler) => {
+            let mut entry = Map::new();
+            insert_bounded_text(&mut entry, "path", &sampler.path);
+            insert_opt_value(
+                &mut entry,
+                "noteOctaveOverride",
+                sampler.note_octave_override,
+            );
+            map.insert(key.to_owned(), Value::Object(entry));
+        }
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
+fn insert_track_preset(
+    map: &mut Map<String, Value>,
+    key: &str,
+    preset: Option<&yeban_model::TrackPresetState>,
+) {
+    match preset {
+        Some(preset) => {
+            let mut entry = Map::new();
+            insert_opt_text(&mut entry, "presetId", preset.preset_id.as_deref());
+            insert_value(&mut entry, "bypassed", preset.bypassed);
+            insert_value(&mut entry, "autoLoad", preset.auto_load);
+            map.insert(key.to_owned(), Value::Object(entry));
+        }
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
+fn insert_input_routing<T: serde::Serialize>(
+    map: &mut Map<String, Value>,
+    key: &str,
+    routing: Option<&T>,
+) {
+    match routing {
+        Some(routing) => insert_serialized(map, key, routing),
+        None => {
+            map.insert(key.to_owned(), Value::Null);
+        }
+    }
+}
+
 /// Insert summary text bounded to a compact preview length, flagging
 /// truncation as `<key>Truncated` so a shortened value is never silent.
+const MAX_SUMMARY_TEXT_CHARS: usize = 80;
+
+fn bounded_summary_text(text: &str) -> String {
+    text.chars().take(MAX_SUMMARY_TEXT_CHARS).collect()
+}
+
 fn insert_bounded_text(map: &mut Map<String, Value>, key: &str, text: &str) {
-    const MAX_SUMMARY_TEXT_CHARS: usize = 80;
-    let bounded: String = text.chars().take(MAX_SUMMARY_TEXT_CHARS).collect();
+    let bounded = bounded_summary_text(text);
     if bounded.chars().count() < text.chars().count() {
         map.insert(format!("{key}Truncated"), Value::Bool(true));
     }
