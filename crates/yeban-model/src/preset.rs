@@ -16,6 +16,14 @@ pub const PRESET_FORMAT_VERSION: u32 = 1;
 /// 单份预制上限：64 KiB。超了拒绝保存，响亮报错。
 pub const PRESET_MAX_BYTES: usize = 64 * 1024;
 
+/// 预制显示名上限（Unicode 码点，与 MCP save_preset schema 的
+/// maxLength 及轨道/片段改名口径一致，T-FIX-2020553）。
+pub const PRESET_NAME_MAX_CHARS: usize = 200;
+
+/// 预制自身 version 允许的最大 major（工厂现行最高 2.0.0；
+/// 999.0.0 这类明显不支持的版本响亮拒绝，不静默应用）。
+pub const PRESET_VERSION_MAX_MAJOR: u32 = 9;
+
 /// 系统预制在仓库里的目录（只读，随发行）。
 pub const FACTORY_PRESETS_DIR: &str = "assets/presets";
 
@@ -407,6 +415,37 @@ pub struct Preset {
     pub devices: Vec<crate::DeviceDefinition>,
 }
 
+/// 预制自身版本校验：须为点分数字（1–3 段），major 在
+/// 1..=PRESET_VERSION_MAX_MAJOR 内；空串按缺省兼容（旧文件）。
+fn validate_preset_version(version: &str) -> Result<(), PresetError> {
+    let version = version.trim();
+    if version.is_empty() {
+        return Ok(());
+    }
+    let parts: Vec<&str> = version.split(".").collect();
+    let invalid = || PresetError::InvalidField {
+        field: "version",
+        detail: format!(
+            "预制版本 `{}` 不受支持（须为点分数字且 major 在 1..={PRESET_VERSION_MAX_MAJOR} 内），拒绝静默应用",
+            crate::ids::bounded_echo(version)
+        ),
+    };
+    if parts.is_empty() || parts.len() > 3 {
+        return Err(invalid());
+    }
+    let mut numbers = Vec::new();
+    for part in &parts {
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(invalid());
+        }
+        numbers.push(part.parse::<u32>().map_err(|_| invalid())?);
+    }
+    if numbers[0] == 0 || numbers[0] > PRESET_VERSION_MAX_MAJOR {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 /// 一份「用户初始 CC」的域校验（控制器号与值均须落在 MIDI CC 域 `0..=127`）。
 pub fn validate_initial_cc(cc: &BTreeMap<u8, u8>) -> Result<(), PresetError> {
     for (controller, value) in cc {
@@ -480,6 +519,16 @@ impl Preset {
                 detail: "名不得为空".to_owned(),
             });
         }
+        let name_chars = self.name.chars().count();
+        if name_chars > PRESET_NAME_MAX_CHARS {
+            return Err(PresetError::InvalidField {
+                field: "name",
+                detail: format!(
+                    "名过长（{name_chars} 码点，上限 {PRESET_NAME_MAX_CHARS}），拒绝无界名称写入预制库"
+                ),
+            });
+        }
+        validate_preset_version(&self.version)?;
         if self.instrument.trim().is_empty() {
             return Err(PresetError::InvalidField {
                 field: "instrument",
@@ -772,7 +821,23 @@ fn validate_strip_object(strip: &Value) -> Result<(), PresetError> {
                 )?;
             }
             "dyn_eq" => {
-                validate_numeric_subobject("strip", "dyn_eq", v, &ALLOWED_STRIP_DYN_EQ_KEYS)?;
+                // upward 是布尔开关（deq_upward），其余键须为数值。
+                let mut numeric = v.clone();
+                if let Some(map) = numeric.as_object_mut()
+                    && let Some(upward) = map.remove("upward")
+                    && !upward.is_boolean()
+                {
+                    return Err(PresetError::InvalidField {
+                        field: "strip",
+                        detail: "`strip.dyn_eq.upward` 必须是布尔".to_owned(),
+                    });
+                }
+                validate_numeric_subobject(
+                    "strip",
+                    "dyn_eq",
+                    &numeric,
+                    &ALLOWED_STRIP_DYN_EQ_KEYS,
+                )?;
             }
             other => {
                 return Err(PresetError::InvalidField {
@@ -1970,5 +2035,35 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[test]
+    fn preset_name_cap_version_and_dyn_eq_upward_validated() {
+        // T-FIX-2020553: 5000-char name and version 999.0.0 must be
+        // rejected loudly; dyn_eq.upward bool must validate.
+        let long_name = "x".repeat(PRESET_NAME_MAX_CHARS + 1);
+        let bad_name = format!(
+            r#"{{"format":1,"id":"user:long-name","name":"{long_name}","instrument":"internal","instrument_sfz":"","strip":{{}}}}"#
+        );
+        assert!(Preset::parse(bad_name.as_bytes()).is_err());
+        let bad_version = r#"{
+            "format": 1, "id": "user:bad-version", "name": "bad",
+            "instrument": "internal", "instrument_sfz": "",
+            "version": "999.0.0", "strip": {}
+        }"#;
+        assert!(Preset::parse(bad_version.as_bytes()).is_err());
+        let good = r#"{
+            "format": 1, "id": "user:good", "name": "good",
+            "instrument": "internal", "instrument_sfz": "",
+            "version": "2.0.0",
+            "strip": { "dyn_eq": { "freq_hz": 777.0, "max_cut_db": 3.5, "upward": true } }
+        }"#;
+        assert!(Preset::parse(good.as_bytes()).is_ok());
+        let bad_upward = r#"{
+            "format": 1, "id": "user:bad-upward", "name": "bad",
+            "instrument": "internal", "instrument_sfz": "",
+            "strip": { "dyn_eq": { "upward": 1 } }
+        }"#;
+        assert!(Preset::parse(bad_upward.as_bytes()).is_err());
     }
 }

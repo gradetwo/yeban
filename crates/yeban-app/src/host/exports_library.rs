@@ -3477,6 +3477,9 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         ) {
                             return fail(&ui, format!("提交被拒：{refusal}"));
                         }
+                        // T-FIX-2020553：应用后必须刷新主投影（设备栈/轨道头/
+                        // 宏计数），否则界面停留在应用前状态误导用户。
+                        refresh_undo_window(&ui, &port, true);
                         {
                             let all_rows = std::sync::Arc::clone(&all_rows_bg);
                             let search_query = std::sync::Arc::clone(&search_bg);
@@ -3923,6 +3926,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             if let Err(refusal) = port.commit_ops(now_ms(), &message, ops) {
                 return fail(&ui, format!("提交被拒：{refusal}"));
             }
+            refresh_undo_window(&ui, port, true);
             refresh(
                 &ui,
                 Some(port),
