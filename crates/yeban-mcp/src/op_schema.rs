@@ -944,10 +944,11 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "duplicateClip",
-                "克隆顶层 `clipId` 的池条目（MIDI/音频通吃）：`newClipId`/`name` 可选；`trackId`+`startTick` 成对给出 ⇒ 顺便摆一份新摆放（`durationTicks` 缺省 = 源片段内容跨度；`trackId` 必须存在）；新身份撞库 ⇒ `CONFLICT`。一步撤销（内部是一组 `AddClip`[+`AddClipPlacement`])",
+                "克隆源片段的池条目（MIDI/音频通吃）：源由本条 `clipId` 点名，或省略时读顶层 `clipId`/`clipName`（同批多条各带 `clipId` 可复制不同源片段；两处都缺 ⇒ `clipIdRequired` 响亮拒绝）；`newClipId`/`name` 可选；`trackId`+`startTick` 成对给出 ⇒ 顺便摆一份新摆放（`durationTicks` 缺省 = 源片段内容跨度；`trackId` 必须存在）；新身份撞库 ⇒ `CONFLICT`。一步撤销（内部是一组 `AddClip`[+`AddClipPlacement`])",
                 &["kind"],
                 json!({
                     "kind": kind("duplicateClip"),
+                    "clipId": id("源片段身份（可选；给则本条自带源寻址、不读顶层 clipId，省略 = 顶层 clipId/clipName）"),
                     "newClipId": id("新片段身份（可选；缺省 = 从源身份+新名决定论派生）"),
                     "name": bounded_non_empty("新片段名（可选；缺省 = \"{源名} copy\"；上限 200 Unicode 码点，超长 ⇒ nameTooLong）"),
                     "trackId": id("要摆放到的音轨身份（可选；与 `startTick` 必须成对给出）"),
@@ -1656,6 +1657,18 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "duplicateTrack",
+                "整轨复制（与 GUI track-duplicate 同语义）：深拷贝源轨片段池条目/摆放/take 组/设备链/逐件链/自动化泳道/宏映射与全部出边（到总线/发送/侧链键），全部换新身份，新轨插在源轨正下方；录音准备与冻结不随复制，文件夹子轨/场景插槽/指向源轨的入边/摆放 cue 不复制，指向未复制边（如自发送）的发送增益泳道与宏映射丢弃。`trackId` = 源轨（必填，主总线 ⇒ CONFLICT/masterBusTrackCannotBeDuplicated，源不存在 ⇒ ENTITY_NOT_FOUND/trackNotFound）；`newTrackId` 可选（缺省 = 由源身份+新名决定论派生，撞既有 ⇒ CONFLICT/trackAlreadyExists）；`name` 可选（缺省 = \"{源名} copy\"，重名自动加序号；显式名撞既有轨名 ⇒ CONFLICT/duplicateTrackName）。新轨身份经成功回执 `createdTrackIds[]` 点名，`willCreate` 列新片段池条目与路由边。一步撤销",
+                &["kind", "trackId"],
+                json!({
+                    "kind": kind("duplicateTrack"),
+                    "trackId": id("源音轨身份（必填；主总线不可复制）"),
+                    "newTrackId": id("新音轨身份（可选；省略 = 服务端决定论派生，显式重复 ⇒ CONFLICT/trackAlreadyExists）"),
+                    "name": bounded_non_empty("新音轨显示名（可选；缺省 = \"{源名} copy\" 并自动避重名；上限 200 Unicode 码点，超长 ⇒ nameTooLong）"),
+                }),
+                true,
+            ),
+            op(
                 "addRoutingNode",
                 "把一个身份加进 `routing_graph.nodes`（不要求它是一条真实音轨）",
                 &["kind", "nodeId"],
@@ -1777,7 +1790,13 @@ fn publish_envelope_clip(items: &mut Value) {
             }
             map.insert(
                 "x-envelope".to_owned(),
-                json!({ "clipId": if required { "required" } else { "ignored" } }),
+                json!({ "clipId": if kind == "duplicateClip" {
+                    "requiredUnlessOpClipId"
+                } else if required {
+                    "required"
+                } else {
+                    "ignored"
+                } }),
             );
         }
     }
@@ -1793,7 +1812,7 @@ fn publish_envelope_clip(items: &mut Value) {
             "placement": "任何 `placement` 在场（add/remove/resize/sourceStart 与绝对单发 move 要核对引用片段；批量或 delta move 按全工程唯一 placementId 定位，可省略顶层 `clipId`）",
             "create": "`create:true`（顶层 `clipId` 是**将要新建的**片段身份）",
         },
-        "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略",
+        "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略；`duplicateClip` 可用 op 级 `clipId` 逐条点名源片段，此时顶层 `clipId` 可省略",
     });
 }
 

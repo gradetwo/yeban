@@ -538,6 +538,7 @@ pub const OP_KINDS: &[&str] = &[
     REMOVE_ROUTING_NODE_KIND,
     ADD_ROUTING_NODE_KIND,
     ADD_TRACK_KIND,
+    DUPLICATE_TRACK_KIND,
     REMOVE_SECTION_KIND,
     SET_SECTION_KIND,
     INSERT_TIME_KIND,
@@ -2640,14 +2641,35 @@ pub const DUPLICATE_CLIP_TRACK_FIELD: &str = "trackId";
 pub const DUPLICATE_CLIP_START_FIELD: &str = "startTick";
 /// `duplicateClip` 的**摆放时值**字段名（可选；缺省 = 源片段的音符跨度）。
 pub const DUPLICATE_CLIP_DURATION_FIELD: &str = "durationTicks";
+/// `duplicateClip` 的**源片段**字段名（可选；给则本条自带源寻址，不读顶层
+/// `clipId`，同批可复制不同源片段；省略 = 顶层 `clipId`/`clipName`）。
+pub const DUPLICATE_CLIP_SOURCE_FIELD: &str = "clipId";
 /// `duplicateClip` 允许出现的全部键。
-pub const DUPLICATE_CLIP_FIELDS: [&str; 6] = [
+pub const DUPLICATE_CLIP_FIELDS: [&str; 7] = [
     "kind",
+    DUPLICATE_CLIP_SOURCE_FIELD,
     DUPLICATE_CLIP_NEW_ID_FIELD,
     DUPLICATE_CLIP_NAME_FIELD,
     DUPLICATE_CLIP_TRACK_FIELD,
     DUPLICATE_CLIP_START_FIELD,
     DUPLICATE_CLIP_DURATION_FIELD,
+];
+
+/// `ops[].kind` 的**整轨复制**形态名（与 GUI `track-duplicate` 同语义：
+/// 深拷贝片段池条目/摆放/设备链/自动化/宏/出边，全部换新身份）。
+pub const DUPLICATE_TRACK_KIND: &str = "duplicateTrack";
+/// `duplicateTrack` 的**源音轨**字段名（必填）。
+pub const DUPLICATE_TRACK_SOURCE_FIELD: &str = "trackId";
+/// `duplicateTrack` 的**新音轨身份**字段名（可选；缺省 = 由源身份+新名决定论派生）。
+pub const DUPLICATE_TRACK_NEW_ID_FIELD: &str = "newTrackId";
+/// `duplicateTrack` 的**新音轨显示名**字段名（可选；缺省 = "{源名} copy"，重名自动加序号）。
+pub const DUPLICATE_TRACK_NAME_FIELD: &str = "name";
+/// `duplicateTrack` 允许出现的全部键。
+pub const DUPLICATE_TRACK_FIELDS: [&str; 4] = [
+    "kind",
+    DUPLICATE_TRACK_SOURCE_FIELD,
+    DUPLICATE_TRACK_NEW_ID_FIELD,
+    DUPLICATE_TRACK_NAME_FIELD,
 ];
 
 /// `ops[].kind` 的**新增音轨**形态名（写 [`Op::AddTrack`]）。
@@ -3345,8 +3367,10 @@ pub enum NoteOp {
         /// 每音附加抖动幅度 ±n tick（缺省 0）。
         jitter_ticks: u64,
     },
-    /// **整片段复制**：克隆顶层 `clipId` 的池条目（MIDI 与音频片段均可），
+    /// **整片段复制**：克隆源片段的池条目（MIDI 与音频片段均可），
     DuplicateClip {
+        /// 源片段身份；`None` = 读工具顶层 `clipId`/`clipName`。
+        clip_id: Option<EntityId>,
         /// 新片段身份；`None` = `deterministic_id("clip-copy:{src}:{name}")`。
         new_clip_id: Option<EntityId>,
         /// 新片段显示名；`None` = `"{源名} copy"`。
@@ -3722,6 +3746,18 @@ pub enum NoteOp {
         /// T-FIX-1731：`ops[].trackId` 省略时 = 批内序号，编译期据此确定性派生身份；
         derived_id_from_batch: Option<usize>,
     },
+    /// **整轨复制**（与 GUI `track-duplicate` 同语义）：深拷贝源轨的片段池
+    /// 条目/摆放/take 组/设备链/逐件链/自动化/宏映射与全部出边，全部换新
+    /// 身份，新轨插在源轨正下方；录音准备与冻结不随复制，文件夹子轨、场景
+    /// 插槽、指向源轨的入边与摆放 cue 不复制。
+    DuplicateTrack {
+        /// 源音轨身份（本形态自带寻址）。
+        track_id: EntityId,
+        /// 新音轨身份；`None` = `deterministic_id("track-copy:{src}:{name}")`。
+        new_track_id: Option<EntityId>,
+        /// 新音轨显示名；`None` = `"{源名} copy"`（重名自动加序号，不静默撞名）。
+        name: Option<String>,
+    },
     /// 新建**一个路由节点**（[`Op::AddRoutingNode`]，即把这个身份加进
     AddRoutingNode {
         /// 路由节点身份（本形态自带寻址）。
@@ -3905,6 +3941,7 @@ impl NoteOp {
             Self::ConnectRouting { .. } => CONNECT_ROUTING_KIND,
             Self::DisconnectRouting { .. } => DISCONNECT_ROUTING_KIND,
             Self::AddTrack { .. } => ADD_TRACK_KIND,
+            Self::DuplicateTrack { .. } => DUPLICATE_TRACK_KIND,
             Self::AddRoutingNode { .. } => ADD_ROUTING_NODE_KIND,
             Self::RemoveRoutingNode { .. } => REMOVE_ROUTING_NODE_KIND,
             Self::RemoveSection { .. } => REMOVE_SECTION_KIND,
@@ -4000,6 +4037,7 @@ impl NoteOp {
                     | Self::SetClipAudioExtras { .. }
                     | Self::SetClipPlacementCue { .. }
                     | Self::DeleteRange { .. }
+                    | Self::DuplicateTrack { .. }
             )
     }
 
@@ -4093,6 +4131,9 @@ impl NoteOp {
         }
         if let Self::RetrogradeClip { clip_ids, .. } = self {
             return clip_ids.is_none();
+        }
+        if let Self::DuplicateClip { clip_id, .. } = self {
+            return clip_id.is_none();
         }
         matches!(
             self,
@@ -5132,6 +5173,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 DUPLICATE_CLIP_KIND,
                 "unknownDuplicateClipField",
             )?;
+            let clip_id = read_optional_id(object, DUPLICATE_CLIP_SOURCE_FIELD)?;
             let new_clip_id = read_optional_id(object, DUPLICATE_CLIP_NEW_ID_FIELD)?;
             let name = match object.get(DUPLICATE_CLIP_NAME_FIELD) {
                 None | Some(Value::Null) => None,
@@ -5165,6 +5207,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         "startTick": start_tick.is_some(),));
             }
             Ok(NoteOp::DuplicateClip {
+                clip_id,
                 new_clip_id,
                 name,
                 track_id,
@@ -6064,6 +6107,34 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 derived_id_from_batch,
             })
         }
+        DUPLICATE_TRACK_KIND => {
+            reject_duplicate_track_fields(object)?;
+            let name = match object.get(DUPLICATE_TRACK_NAME_FIELD) {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(read_non_empty_string(
+                    DUPLICATE_TRACK_KIND,
+                    value,
+                    DUPLICATE_TRACK_NAME_FIELD,
+                    "duplicateTrackNameMustBeNonEmptyString",
+                )?),
+            };
+            let name = match name {
+                Some(name) => Some(validate_display_name(
+                    name,
+                    DUPLICATE_TRACK_NAME_FIELD,
+                    "track name",
+                )?),
+                None => None,
+            };
+            if let Some(name) = &name {
+                reject_name_too_long(name, DUPLICATE_TRACK_NAME_FIELD, "track name")?;
+            }
+            Ok(NoteOp::DuplicateTrack {
+                track_id: read_id(object, DUPLICATE_TRACK_SOURCE_FIELD)?,
+                new_track_id: read_optional_id(object, DUPLICATE_TRACK_NEW_ID_FIELD)?,
+                name,
+            })
+        }
         ADD_ROUTING_NODE_KIND => {
             reject_add_routing_node_fields(object)?;
             Ok(NoteOp::AddRoutingNode {
@@ -6759,6 +6830,15 @@ define_key_rejectors! { full
             "本形态只收 `kind`/`trackId`/`name`/`trackKind` 四个键; 四个集合 \
                      (devices/macros/automationLanes/clips) 与 folderId/color 以及五个 \
                      混音标量**不在**载荷里 —— 新实体用**空形状** (见本形态的文档)",
+        ));
+    (reject_duplicate_track_fields, &DUPLICATE_TRACK_FIELDS,
+        DUPLICATE_TRACK_KIND,
+        "unknownDuplicateTrackField",
+        "supportedDuplicateTrackFields",
+        Some(
+            "本形态只认 `kind` / `trackId`（源轨，必填）/ `newTrackId` / `name`；\
+                     源轨身份取自 `yeban_query_project` 的 `tracks` 字段，新轨身份经\
+                     成功回执 `createdTrackIds[]` 点名",
         ));
     (reject_add_routing_node_fields, &ADD_ROUTING_NODE_FIELDS,
         ADD_ROUTING_NODE_KIND,
@@ -11988,23 +12068,27 @@ fn compile_inner_tracked(
                 continue;
             }
             NoteOp::DuplicateClip {
+                clip_id: op_clip_id,
                 new_clip_id,
                 name,
                 track_id: target_track_id,
                 start_tick,
                 duration_ticks,
             } => {
+                // ISS-MYA0PDGK-2EACD9：op 自带 `clipId` 时以它为源（同批可
+                // 复制不同源片段），省略才读顶层信封 `clipId`/`clipName`。
+                let source_id = op_clip_id.unwrap_or(*clip_id);
                 let source = project
                     .clip_pool
-                    .get(clip_id)
-                    .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {clip_id}")))?;
+                    .get(&source_id)
+                    .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {source_id}")))?;
                 let resolved_name = name
                     .clone()
                     .unwrap_or_else(|| format!("{} copy", source.name));
                 let new_id = new_clip_id.unwrap_or_else(|| {
                     deterministic_id(&format!(
                         "clip-copy:{}:{resolved_name}",
-                        clip_id.to_canonical_string()
+                        source_id.to_canonical_string()
                     ))
                 });
                 if project.clip_pool.contains_key(&new_id) {
@@ -12071,13 +12155,13 @@ fn compile_inner_tracked(
                     let source_placement = project
                         .tracks
                         .get(target_track)
-                        .and_then(|t| t.clips.values().find(|p| p.clip_id == *clip_id))
+                        .and_then(|t| t.clips.values().find(|p| p.clip_id == source_id))
                         .or_else(|| {
                             project
                                 .tracks
                                 .values()
                                 .flat_map(|t| t.clips.values())
-                                .find(|p| p.clip_id == *clip_id)
+                                .find(|p| p.clip_id == source_id)
                         });
                     let span = duration_ticks.unwrap_or_else(|| {
                         if let Some(src) = source_placement
@@ -12161,7 +12245,7 @@ fn compile_inner_tracked(
                     ops: batch_ops,
                     description: format!(
                         "duplicateClip {} → {}",
-                        clip_id.to_canonical_string(),
+                        source_id.to_canonical_string(),
                         new_id.to_canonical_string()
                     ),
                 }
@@ -13331,6 +13415,17 @@ fn compile_inner_tracked(
                     }
                 }
             }
+            NoteOp::DuplicateTrack {
+                track_id: source_track_id,
+                new_track_id,
+                name,
+            } => compile_duplicate_track(
+                &project,
+                initial_project,
+                *source_track_id,
+                *new_track_id,
+                name.as_deref(),
+            )?,
             NoteOp::AddRoutingNode { node_id } => {
                 if project.routing_graph.nodes.contains(node_id) {
                     let auto_wired = auto_wired_add_track_nodes.contains(node_id);
@@ -14876,10 +14971,14 @@ fn duplicate_section_name_fault(
 /// 编译前按批后终态校验 track/section 名唯一性（见上）。目标不存在、重复
 /// 新建等形态不在此判（编译循环响亮拒绝），终态表只收顺序上可达的写入。
 fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
-    if ops
-        .iter()
-        .any(|op| matches!(op, NoteOp::SetTrackName { .. } | NoteOp::AddTrack { .. }))
-    {
+    if ops.iter().any(|op| {
+        matches!(
+            op,
+            NoteOp::SetTrackName { .. }
+                | NoteOp::AddTrack { .. }
+                | NoteOp::DuplicateTrack { name: Some(_), .. }
+        )
+    }) {
         let mut final_names: BTreeMap<BatchNameKey, &str> = project
             .tracks
             .values()
@@ -14918,6 +15017,22 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
                     let key = BatchNameKey::Id(*track_id);
                     final_names.remove(&key);
                     introduced.remove(&key);
+                }
+                NoteOp::DuplicateTrack {
+                    new_track_id,
+                    name: Some(name),
+                    ..
+                } => {
+                    let key = match new_track_id {
+                        Some(id) => BatchNameKey::Id(*id),
+                        None => BatchNameKey::Added(index),
+                    };
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        final_names.entry(key)
+                    {
+                        entry.insert(name.as_str());
+                        introduced.insert(key, (index, name.as_str()));
+                    }
                 }
                 _ => {}
             }
@@ -14966,6 +15081,355 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
         reject_final_duplicate_names(&final_names, &introduced, duplicate_section_name_fault)?;
     }
     Ok(())
+}
+
+/// `duplicateTrack` 编译（ISS-MYA0PEK2-F29E41）：与 GUI `track-duplicate`
+/// （`yeban-app` 的 `bridge::track_duplicate_ops`）同语义 —— 新轨插在源轨
+/// 正下方，片段池条目/摆放/take 组深拷贝，设备/逐件链/预制前任换新身份，
+/// 自动化与宏映射目标重映射到新轨（发送增益泳道随复制的出边重映射，指向
+/// 未复制边（如自发送）的泳道/映射丢弃），源轨全部出边（到总线/发送/侧链
+/// 键）复制一份；录音准备与冻结不随复制；文件夹子轨、场景插槽、指向源轨
+/// 的入边与摆放 cue 不复制。身份全部决定论派生（种子含新轨身份），
+/// dryRun 与真调用同一结果；显式 `newTrackId`/`name` 撞既有实体响亮拒绝。
+fn compile_duplicate_track(
+    project: &YebanProjectV1,
+    initial_project: &YebanProjectV1,
+    source_id: EntityId,
+    new_track_id: Option<EntityId>,
+    name: Option<&str>,
+) -> Result<Op, Fault> {
+    let source = project.tracks.get(&source_id).ok_or_else(|| {
+        fault_json!(entity_not_found, format!("工程里没有身份 {source_id} 的音轨, 没有音轨可以复制"), "trackId": source_id.to_canonical_string(),
+            "reason": "trackNotFound",
+            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出")
+    })?;
+    if is_master_bus_track(project, source_id, source) {
+        return Err(fault_json!(conflict, format!(
+                "身份 {source_id} 是工程的主总线 (名字 `{}`), 主总线不可复制",
+                source.name
+            ), "trackId": source_id.to_canonical_string(),
+            "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
+            "reason": "masterBusTrackCannotBeDuplicated",
+            "hint": "主总线是唯一的声学出口; 本形态只复制**非**主总线音轨"));
+    }
+    // 显式名撞既有轨名（含同批先建）响亮拒绝，与 setTrackName 同口径；
+    // 缺省名 "{源名} copy" 重名自动加序号，永不静默撞名。
+    let resolved_name = match name {
+        Some(explicit) => {
+            reject_master_name_alias(project, explicit, None)?;
+            if let Some(existing) = project.tracks.values().find(|track| track.name == explicit) {
+                return Err(fault_json!(conflict, format!(
+                        "音轨名 `{explicit}` 已被音轨 {} 使用，重名会造成按名查找歧义",
+                        existing.id
+                    ), "reason": "duplicateTrackName",
+                    "name": explicit,
+                    "existingTrackId": existing.id.to_canonical_string(),
+                    "hint": "换一个未被占用的音轨名，或省略 `name` 让服务端派生 \"{源名} copy\""));
+            }
+            explicit.to_owned()
+        }
+        None => {
+            let base = format!("{} copy", source.name);
+            let mut candidate = base.clone();
+            let mut suffix = 2_u32;
+            while project.tracks.values().any(|track| track.name == candidate) {
+                candidate = format!("{base} {suffix}");
+                suffix += 1;
+            }
+            candidate
+        }
+    };
+    let new_track_id = new_track_id.unwrap_or_else(|| {
+        deterministic_id(&format!(
+            "track-copy:{}:{resolved_name}",
+            source_id.to_canonical_string()
+        ))
+    });
+    reject_cross_namespace_collision(
+        project,
+        Some(initial_project),
+        new_track_id,
+        "newTrackId",
+        "track",
+        None,
+    )?;
+    if project.tracks.contains_key(&new_track_id) {
+        let same_call = holder_created_in_same_call(Some(initial_project), new_track_id);
+        return Err(fault_json!(conflict, if same_call {
+                format!("同一次调用里先前的操作已经创建了身份 {new_track_id} 的音轨, `duplicateTrack` 不覆盖同批刚创建的音轨")
+            } else {
+                format!("工程的 tracks 里已经有身份 {new_track_id} 的音轨, `duplicateTrack` 不覆盖既有音轨")
+            }, "trackId": new_track_id.to_canonical_string(),
+            "reason": "trackAlreadyExists",
+            "holderOrigin": holder_origin_name(same_call),
+            "hint": "省略 `newTrackId` 让服务端决定论派生, 或换一个未被占用的 26 字符 ULID"));
+    }
+
+    // 决定论子身份：种子含新轨身份；与工程既有身份相撞时加盐避开
+    // （同状态重演结果一致，dryRun 与真调用同一身份集）。
+    let mut used: std::collections::HashSet<EntityId> =
+        collect_all_entity_ids(project).into_iter().collect();
+    used.insert(new_track_id);
+    let mut mint = |seed: String| -> EntityId {
+        let mut salt = 0_u64;
+        let mut fresh = deterministic_id(&format!("{seed}:{salt}"));
+        while used.contains(&fresh) {
+            salt = salt.saturating_add(1);
+            fresh = deterministic_id(&format!("{seed}:{salt}"));
+        }
+        used.insert(fresh);
+        fresh
+    };
+    let new_track_key = new_track_id.to_canonical_string();
+
+    // 出边先行：自动化/宏映射的 SendGain 目标要靠这张旧边→新边表重映射。
+    let mut edge_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+    let mut new_edges: Vec<RoutingEdge> = Vec::new();
+    for edge in project.routing_graph.edges.values() {
+        if edge.source_node == source_id && edge.destination_node != source_id {
+            let mut copy = *edge;
+            copy.id = mint(format!(
+                "track-copy-edge:{new_track_key}:{}",
+                edge.id.to_canonical_string()
+            ));
+            copy.source_node = new_track_id;
+            edge_map.insert(edge.id, copy.id);
+            new_edges.push(copy);
+        }
+    }
+    let remap_target = |target: AutomationTarget| -> Option<AutomationTarget> {
+        Some(match target {
+            AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
+                track_id: new_track_id,
+            },
+            AutomationTarget::TrackPan { .. } => AutomationTarget::TrackPan {
+                track_id: new_track_id,
+            },
+            AutomationTarget::SendGain { edge_id, .. } => AutomationTarget::SendGain {
+                track_id: new_track_id,
+                edge_id: *edge_map.get(&edge_id)?,
+            },
+            AutomationTarget::DeviceParam {
+                slot_index,
+                param_index,
+                ..
+            } => AutomationTarget::DeviceParam {
+                track_id: new_track_id,
+                slot_index,
+                param_index,
+            },
+            AutomationTarget::Macro { macro_index, .. } => AutomationTarget::Macro {
+                track_id: new_track_id,
+                macro_index,
+            },
+            AutomationTarget::MidiCc {
+                controller,
+                channel,
+                ..
+            } => AutomationTarget::MidiCc {
+                track_id: new_track_id,
+                controller,
+                channel,
+            },
+        })
+    };
+
+    // 片段池条目深拷贝（同一旧条目被多条摆放/take 引用时只拷一份，
+    // 保留源轨内部的链接结构；与源轨不再共享，改副本不回写源轨）。
+    let mut clip_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+    let mut add_clip_ops: Vec<Op> = Vec::new();
+    let duplicate_entry = |old_id: EntityId,
+                           clip_map: &mut BTreeMap<EntityId, EntityId>,
+                           add_clip_ops: &mut Vec<Op>,
+                           mint: &mut dyn FnMut(String) -> EntityId|
+     -> Result<EntityId, Fault> {
+        if let Some(new_id) = clip_map.get(&old_id) {
+            return Ok(*new_id);
+        }
+        let entry = project.clip_pool.get(&old_id).ok_or_else(|| {
+            fault_json!(entity_not_found, format!(
+                    "源轨片段内容 {old_id} 不在片段池里, 无法复制整轨"
+                ), "clipId": old_id.to_canonical_string(),
+                "reason": "duplicateTrackClipNotInPool",
+                "hint": "工程数据不一致; 先用 `yeban_query_project` 核对 clip_pool 与摆放引用")
+        })?;
+        let mut copy = entry.clone();
+        copy.id = mint(format!(
+            "track-copy-clip:{new_track_key}:{}",
+            old_id.to_canonical_string()
+        ));
+        if let ClipContent::Midi { notes } = &mut copy.content {
+            let old_notes: Vec<_> = notes.values().cloned().collect();
+            notes.clear();
+            for mut note in old_notes {
+                note.id = mint(format!(
+                    "track-copy-note:{}:{}",
+                    copy.id.to_canonical_string(),
+                    note.id.to_canonical_string()
+                ));
+                notes.insert(note.id, note);
+            }
+        }
+        let new_id = copy.id;
+        clip_map.insert(old_id, new_id);
+        add_clip_ops.push(Op::AddClip { clip: copy });
+        Ok(new_id)
+    };
+
+    let mut new_track = source.clone();
+    new_track.id = new_track_id;
+    new_track.name = resolved_name.clone();
+    new_track.armed = None;
+    new_track.frozen = None;
+    for device in &mut new_track.devices {
+        device.id = mint(format!(
+            "track-copy-device:{new_track_key}:{}",
+            device.id.to_canonical_string()
+        ));
+    }
+    for (chain_index, chain) in new_track.lane_chains.iter_mut().enumerate() {
+        for device in &mut chain.devices {
+            device.id = mint(format!(
+                "track-copy-lane-device:{new_track_key}:{chain_index}:{}",
+                device.id.to_canonical_string()
+            ));
+        }
+    }
+    let remap_macros = |macros: &[yeban_model::project::MacroParameter]| {
+        macros
+            .iter()
+            .map(|macro_parameter| {
+                let mut copy = macro_parameter.clone();
+                copy.mappings = macro_parameter
+                    .mappings
+                    .iter()
+                    .filter_map(|mapping| {
+                        remap_target(mapping.target).map(|target| {
+                            yeban_model::project::MacroMapping {
+                                target,
+                                depth: mapping.depth,
+                            }
+                        })
+                    })
+                    .collect();
+                copy
+            })
+            .collect::<Vec<_>>()
+    };
+    new_track.macros = remap_macros(&source.macros);
+    if let Some(preset) = &mut new_track.preset
+        && let Some(previous) = &mut preset.previous
+    {
+        previous.macros = remap_macros(&previous.macros);
+        for device in &mut previous.devices {
+            device.id = mint(format!(
+                "track-copy-preset-device:{new_track_key}:{}",
+                device.id.to_canonical_string()
+            ));
+        }
+    }
+    new_track.automation_lanes = source
+        .automation_lanes
+        .values()
+        .filter_map(|lane| {
+            let target = remap_target(lane.target)?;
+            let mut copy = lane.clone();
+            copy.target = target;
+            copy.points = lane
+                .points
+                .values()
+                .map(|point| {
+                    let mut point = *point;
+                    point.id = mint(format!(
+                        "track-copy-point:{new_track_key}:{}",
+                        point.id.to_canonical_string()
+                    ));
+                    (point.id, point)
+                })
+                .collect();
+            Some((target, copy))
+        })
+        .collect();
+
+    let mut new_clips: BTreeMap<EntityId, ClipPlacement> = BTreeMap::new();
+    let mut take_ops: Vec<Op> = Vec::new();
+    for placement in source.clips.values() {
+        let mut copy = *placement;
+        copy.id = mint(format!(
+            "track-copy-placement:{new_track_key}:{}",
+            placement.id.to_canonical_string()
+        ));
+        copy.clip_id = duplicate_entry(
+            placement.clip_id,
+            &mut clip_map,
+            &mut add_clip_ops,
+            &mut mint,
+        )?;
+        if let Some(group) = project.take_groups.get(&placement.id) {
+            let mut takes = Vec::with_capacity(group.takes.len());
+            for take in &group.takes {
+                takes.push(duplicate_entry(
+                    *take,
+                    &mut clip_map,
+                    &mut add_clip_ops,
+                    &mut mint,
+                )?);
+            }
+            let new_group = yeban_model::project::TakeGroup {
+                id: copy.id,
+                takes,
+                active_take: group.active_take,
+                comp_regions: group.comp_regions.clone(),
+            };
+            take_ops.push(Op::SetClipTakes {
+                track_id: new_track_id,
+                placement_id: copy.id,
+                old_clip_id: copy.clip_id,
+                new_clip_id: copy.clip_id,
+                old_group: None,
+                new_group: Some(new_group),
+            });
+        }
+        new_clips.insert(copy.id, copy);
+    }
+    new_track.clips = new_clips;
+
+    let index = project
+        .display_track_ids()
+        .iter()
+        .position(|id| *id == source_id)
+        .map(|position| position + 1);
+    let mut ops = add_clip_ops;
+    ops.push(Op::AddTrack {
+        track: new_track,
+        index,
+    });
+    ops.push(Op::AddRoutingNode { node: new_track_id });
+    let mut extra_nodes: Vec<EntityId> = Vec::new();
+    for edge in &new_edges {
+        if !project.routing_graph.nodes.contains(&edge.destination_node)
+            && !extra_nodes.contains(&edge.destination_node)
+        {
+            extra_nodes.push(edge.destination_node);
+            ops.push(Op::AddRoutingNode {
+                node: edge.destination_node,
+            });
+        }
+    }
+    ops.extend(
+        new_edges
+            .into_iter()
+            .map(|edge| Op::ConnectRouting { edge }),
+    );
+    ops.extend(take_ops);
+    Ok(Op::Batch {
+        description: format!(
+            "duplicateTrack {} → {}（{resolved_name}）",
+            source_id.to_canonical_string(),
+            new_track_id.to_canonical_string()
+        ),
+        ops,
+    })
 }
 
 fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Option<Op>, Fault> {
@@ -17030,6 +17494,7 @@ mod duplicate_clip_envelope_tests {
     #[test]
     fn duplicate_clip_with_own_track_does_not_require_top_level_track() {
         let op = NoteOp::DuplicateClip {
+            clip_id: None,
             new_clip_id: None,
             name: None,
             track_id: Some(EntityId::new()),
@@ -17041,6 +17506,7 @@ mod duplicate_clip_envelope_tests {
             "自带 ops[].trackId 的 duplicateClip 不应再要求顶层 trackId"
         );
         let pool_only = NoteOp::DuplicateClip {
+            clip_id: None,
             new_clip_id: None,
             name: None,
             track_id: None,
