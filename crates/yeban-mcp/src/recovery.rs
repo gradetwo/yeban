@@ -1779,6 +1779,53 @@ fn next_step_for_domain_inner(
         }
         _ => {}
     }
+    // ISS-MYB1UQBM-CF1B73: conflicting or sole DeviceParam addressing
+    // must never be "repaired" by deleting the rejected field and
+    // keeping its conflicting counterpart (`slotIndex` / `paramIndex`),
+    // which replays successfully onto the wrong device or parameter;
+    // deleting the sole `paramName` likewise falls back to
+    // `paramIndex` 0. A non-numeric or non-finite value must not be
+    // silently substituted with a writable number either. Keep the
+    // original arguments whole, mark the template `needsReplacement`,
+    // and make the caller resolve the conflict explicitly. When the
+    // error carries accepted candidates (e.g. a valid example value),
+    // the generic correction below still applies.
+    let conflict_action = match data.get("reason").and_then(Value::as_str) {
+        Some("deviceIdSlotMismatch") => Some(
+            "`deviceId` 与 `slotIndex` 指向不同设备：模板保留两者原样并标 needsReplacement。\
+             二选一后重试：删 `slotIndex` 只用 `deviceId` 写身份指向的设备，或删 `deviceId` \
+             只用 `slotIndex` 写该槽现设备（先确认槽位现设备就是目标）；不要原样重放，\
+             机械删一留一会静默写到另一台设备",
+        ),
+        Some("paramNameIndexMismatch") => Some(
+            "`paramName` 与 `paramIndex` 指向不同参数：模板保留两者原样并标 needsReplacement。\
+             二选一后重试：删 `paramIndex` 只用 `paramName` 写名字指向的参数，或删 `paramName` \
+             只用 `paramIndex` 写下标指向的参数（先确认下标现参数就是目标）；不要原样重放，\
+             机械删一留一会静默写到另一个参数",
+        ),
+        Some("paramNameNotFound" | "paramNameAmbiguous") => Some(
+            "`paramName` 没有定到唯一参数：模板保留原 `paramName` 并标 needsReplacement。\
+             按 error.data.availableParamNames 改成可用名字，或改用 `paramIndex` 点名下标后重试；\
+             不要删掉 `paramName` 原样重放（会回退到 paramIndex 缺省值写错参数）",
+        ),
+        Some("nonFiniteValue" | "valueMustBeNumber" | "valueMustBeNumberOrNull")
+            if accepted.is_empty() =>
+        {
+            Some(
+                "被拒字段必须是有限数字：模板保留原参数并标 needsReplacement。\
+                 把该字段改成有限数字后重试；不要原样重放，模板不会替你删掉该字段或填入可写数值",
+            )
+        }
+        _ => None,
+    };
+    if let Some(action) = conflict_action {
+        return json!({
+            "tool": call.tool.name,
+            "arguments": Value::Object(minimal_arguments(call.tool, Some(&call.arguments), domain)),
+            "needsReplacement": true,
+            "action": action,
+        });
+    }
     let missing = data
         .get("missingField")
         .and_then(Value::as_str)
