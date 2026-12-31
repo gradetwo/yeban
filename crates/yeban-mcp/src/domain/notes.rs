@@ -10133,21 +10133,32 @@ fn expand_clip_level_op(
             let scoped = filtered_clip_notes(notes, selection);
             let effective_seed = humanize::derive_track_seed(*seed, &seed_track_name);
             let mut pairs = Vec::with_capacity(scoped.len() * 2);
+            // T-FIX-2020803 (ISS-MYAOAWPH-38D298): only emit an op when the
+            // value actually changes. Unchanged-value ops made time-only
+            // humanize proposals unmergeable after any orthogonal velocity
+            // edit (false conflict) and turned zero-jitter humanize into
+            // history pollution instead of a disclosed no-op. A missing
+            // micro (None) already means 0, so writing Some(0) is a change
+            // in representation only and must not be emitted either.
             let push_pair = |pairs: &mut Vec<NoteOp>,
                              note_id: &EntityId,
                              note: &MidiNote,
                              micro: i16,
                              velocity: u8| {
-                pairs.push(NoteOp::SetNoteExpression {
-                    note_id: *note_id,
-                    new_probability: note.probability,
-                    new_ratchet: note.ratchet,
-                    new_micro_timing_ticks: Some(micro),
-                });
-                pairs.push(NoteOp::Velocity {
-                    note_id: *note_id,
-                    velocity,
-                });
+                if micro != note.micro_timing_ticks.unwrap_or(0) {
+                    pairs.push(NoteOp::SetNoteExpression {
+                        note_id: *note_id,
+                        new_probability: note.probability,
+                        new_ratchet: note.ratchet,
+                        new_micro_timing_ticks: Some(micro),
+                    });
+                }
+                if velocity != note.velocity {
+                    pairs.push(NoteOp::Velocity {
+                        note_id: *note_id,
+                        velocity,
+                    });
+                }
             };
             match model {
                 HumanizeModel::Uniform => {
