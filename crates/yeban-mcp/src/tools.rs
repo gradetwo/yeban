@@ -429,7 +429,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         extra_schema: None,
         aliases: &[],
         default: None,
-        doc: "幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
+        doc: "幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。",
     },
 ];
 
@@ -499,6 +499,15 @@ impl ToolSpec {
                                 name: spec.name.to_owned(),
                                 min: spec.min_len,
                                 max: spec.max_len,
+                            });
+                        }
+                        // T-FIX-2020981 (ISS-MYBFHOI6-FE2D23)：纯空白键长度
+                        // 合法却会作字面共享键，任何传空白者互相碰撞；
+                        // 与空串同口径响亮拒绝。全部工具共用 COMMON_PARAMS
+                        // 且校验只在此定义一次，逐工具入口自动覆盖。
+                        if spec.name == IDEMPOTENCY_KEY_PARAM && text.trim().is_empty() {
+                            return Err(ToolCallError::BlankParam {
+                                name: spec.name.to_owned(),
                             });
                         }
                     }
@@ -1684,7 +1693,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "idempotencyKey",
                 "string",
                 false,
-                "幂等重放键: 同键同参第二次调用返回 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)，中间有其它编辑也不作废、不重复执行；空串响亮拒绝",
+                "幂等重放键: 同键同参第二次调用返回 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)，中间有其它编辑也不作废、不重复执行；空串与纯空白响亮拒绝",
                 Some(1),
                 Some(256),
             ),
@@ -5224,6 +5233,14 @@ pub enum ToolCallError {
         /// 契约声明的上界。
         max: Option<usize>,
     },
+    /// 字符串参数**纯空白**（当前仅 `idempotencyKey`，T-FIX-2020981）。
+    #[error(
+        "参数 `{name}` 不得为空或纯空白（空键会静默禁用去重、纯空白键会作字面共享键）；给一个含非空白字符的键，或省略该参数"
+    )]
+    BlankParam {
+        /// 参数名。
+        name: String,
+    },
     /// 兼容别名与规范名同给且值不同。
     #[error(
         "参数 `{alias}` 与规范名 `{name}` 同时出现且值不同；只给一个（`{alias}` 是 `{name}` 的别名）"
@@ -5305,14 +5322,14 @@ impl ToolCall {
             .unwrap_or(false)
     }
 
-    /// 幂等键。空字符串在参数校验层已被 `minLength: 1` 响亮拒绝
-    /// （T-FIX-2020680），这里的过滤只是防御性兜底，不得再被当作语义。
+    /// 幂等键。空串与纯空白在参数校验层已被响亮拒绝（T-FIX-2020680 /
+    /// T-FIX-2020981），这里的过滤只是防御性兜底，不得再被当作语义。
     #[must_use]
     pub fn idempotency_key(&self) -> Option<&str> {
         self.arguments
             .get(IDEMPOTENCY_KEY_PARAM)
             .and_then(Value::as_str)
-            .filter(|key| !key.is_empty())
+            .filter(|key| !key.trim().is_empty())
     }
 
     /// 去掉公共参数后的领域实参（`dryRun` / `idempotencyKey` 不属于领域语义）。

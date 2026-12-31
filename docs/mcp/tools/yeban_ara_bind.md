@@ -10,7 +10,7 @@
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `pluginPath` | `string` | 是 | —（说明未给） | 插件路径：.vst3 包路径或散动态库路径；须位于平台插件标准根或环境变量 `YEBAN_VST3_PATHS`/`YEBAN_CLAP_PATHS` 指定的目录内（根外 ⇒ `pluginPathNotAllowed`）；打不开 ⇒ `IO_ERROR`；约束：≤1024 |
 | `pluginId` | `string` | 否 | —（说明未给） | ARA 类名；不给则取首个 ARA 类；指名类不存在或无同名 Audio Module 类 ⇒ `INVALID_PARAMETER_RANGE`；约束：≤256 |
 | `wavPath` | `string` | 是 | —（说明未给） | 片段 wav 路径；解码失败 ⇒ `IO_ERROR`；约束：≤1024 |

@@ -241,6 +241,27 @@ pub fn tool_call_error(
                 next_step_with_arguments(tool_name.unwrap_or(""), template),
             );
         }
+        ToolCallError::BlankParam { name } => {
+            reason(&mut data, "parameterMustBeNonEmpty");
+            location(&mut data, format!("arguments.{name}"));
+            data.insert(
+                "expected".to_owned(),
+                Value::from("non-empty string with at least one non-whitespace character"),
+            );
+            data.insert(
+                "hint".to_owned(),
+                Value::from(format!(
+                    "`{name}` 不得为空或纯空白：给一个含非空白字符的键，或省略该参数"
+                )),
+            );
+            let mut template =
+                spec.map_or_else(Map::new, |spec| minimal_arguments(spec, arguments, domain));
+            template.remove(name);
+            data.insert(
+                "nextStep".to_owned(),
+                next_step_with_arguments(tool_name.unwrap_or(""), template),
+            );
+        }
         ToolCallError::ConflictingParamAlias { name, alias } => {
             reason(&mut data, "conflictingParamAlias");
             location(&mut data, format!("arguments.{alias}"));

@@ -10,7 +10,7 @@
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `style` | `string` | 是 | —（说明未给） | 风格预置 id（出厂 54 个：trap/drill/phonk/lofi/boombap/afro-house/guofeng-pop/kpop/house/techno/edm/pop/rock/jazz/funk/city-pop/rnb/hiphop/pluggnb/amapiano/melodic-techno/rage/tech-house/speed-garage/bedroom-pop/anison/jersey-club/baile-funk/reggaeton/afrobeats/drum-and-bass/dubstep/future-bass/hyperpop/mandopop-ballad/indie-rock/synthwave/emo-trap/uk-garage/jungle/trance/hard-techno/neo-soul/g-funk/dream-pop/slap-house/nu-disco/bossa-nova/vinahouse/chinese-slow-shake/vocaloid-rock/three-step/march/orchestral-percussion）；不存在 ⇒ STYLE_NOT_FOUND |
 | `loop` | `string` | 否 | `"main_a"` | 乐句角色（缺省 main_a）：intro 引子、main_a 主循环甲、main_b 主循环乙、sparse 简版、busy 繁版、breakdown 间奏、drop 高潮、fill_phrase 过门乐句 |
 | `trackId` | `string` | 否 | `新建一条鼓轨`（摘自说明） | 目标音轨 EntityId（26 字符 ULID）；缺省 = 新建一条鼓轨（含到主总线的路由）；音轨不存在 ⇒ TRACK_NOT_FOUND |

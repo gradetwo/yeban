@@ -1,6 +1,8 @@
 //! T-FIX-2020680 回归判据（ISS-MYA8IQV5-D7E691 + ISS-MYA8IP1Z-3D7A17）：
-//! - `idempotencyKey: ""` 空串不得静默当作未传：响亮拒绝、零执行；
-//!   对照 `" "` 空格键是合法键，同键异参响亮冲突。
+//! - `idempotencyKey: ""` 空串不得静默当作未传：响亮拒绝、零执行。
+//! - T-FIX-2020981 (ISS-MYBFHOI6-FE2D23)：纯空白键（`" "`/`"\t"` 等）
+//!   不得作字面共享键，全部工具入口一律响亮拒绝、零执行；正常键
+//!   同参重放去重、异参冲突不变。
 //! - `yeban_edit_notes` 同键同参重放不得被任意中间编辑作废：中间编辑后
 //!   重放仍回缓存回执（`replayed:true`），不重复建轨、不回退新改名。
 
@@ -85,7 +87,7 @@ fn add_track_op(name: &str) -> Value {
 }
 
 #[test]
-fn empty_idempotency_key_is_rejected_loudly_and_space_key_still_conflicts() {
+fn empty_and_whitespace_idempotency_keys_are_rejected_loudly() {
     let mut d = new_dispatcher();
     let _path = open_scratch(&mut d, "empty");
 
@@ -132,22 +134,100 @@ fn empty_idempotency_key_is_rejected_loudly_and_space_key_still_conflicts() {
         "render rejection must name idempotencyKey: {render}"
     );
 
-    // 对照：空格键是合法键——首次执行成功，同键异参响亮冲突、零执行。
-    let first = edit(&mut d, Some(" "), vec![add_track_op("SpaceKeyTrack")]);
-    assert_eq!(first["status"], "success", "space key first call: {first}");
-    let conflict = edit(&mut d, Some(" "), vec![add_track_op("SpaceKeyOther")]);
+    // 纯空白键（T-FIX-2020981）：不得作字面共享键，响亮拒绝、零执行。
+    for blank in [" ", "   ", "\t", " \t\n "] {
+        let rejected = call_raw(
+            &mut d,
+            "yeban_edit_notes",
+            json!({
+                "autoMerge": true,
+                "idempotencyKey": blank,
+                "ops": [add_track_op("BlankKeyTrack")],
+            }),
+        );
+        assert!(
+            rejected.get("error").is_some_and(|e| !e.is_null())
+                || rejected["result"]["isError"] == json!(true)
+                || rejected["result"]["status"] == json!("error"),
+            "whitespace-only idempotencyKey {blank:?} must be rejected loudly: {rejected}"
+        );
+        assert!(
+            rejected.to_string().contains("idempotencyKey"),
+            "rejection must name idempotencyKey: {rejected}"
+        );
+    }
+    assert!(
+        !track_names(&mut d).iter().any(|n| n == "BlankKeyTrack"),
+        "blank-key calls must execute nothing"
+    );
+
+    // propose_section 同样拒绝纯空白键（issue 原始复现面之一）。
+    let propose = call_raw(
+        &mut d,
+        "yeban_propose_section",
+        json!({ "idempotencyKey": "   " }),
+    );
+    assert!(
+        propose.to_string().contains("idempotencyKey")
+            && (propose.get("error").is_some_and(|e| !e.is_null())
+                || propose["result"]["status"] == json!("error")),
+        "propose_section blank key must be rejected naming the field: {propose}"
+    );
+
+    // 全部接受 idempotencyKey 的工具入口逐一验：注册表每个工具都经
+    // 同一校验拒绝纯空白键（校验在领域执行之前）。
+    for spec in yeban_mcp::TOOLS.iter() {
+        let params = json!({
+            "name": spec.name,
+            "arguments": { "idempotencyKey": " \t" },
+        });
+        let err = yeban_mcp::tools::ToolCall::from_params(Some(&params))
+            .expect_err("blank idempotencyKey must be rejected for every tool");
+        assert!(
+            err.to_string().contains("idempotencyKey"),
+            "{}: rejection must name idempotencyKey: {err}",
+            spec.name
+        );
+    }
+
+    // 回归：正常键同参重放去重、异参响亮冲突、零执行。
+    let first = edit(
+        &mut d,
+        Some("normal-key"),
+        vec![add_track_op("NormalKeyTrack")],
+    );
+    assert_eq!(first["status"], "success", "normal key first call: {first}");
+    let replay = edit(
+        &mut d,
+        Some("normal-key"),
+        vec![add_track_op("NormalKeyTrack")],
+    );
+    assert_eq!(
+        replay["replayed"],
+        json!(true),
+        "normal key same args must replay: {replay}"
+    );
+    let conflict = edit(
+        &mut d,
+        Some("normal-key"),
+        vec![add_track_op("NormalKeyOther")],
+    );
     assert_eq!(
         conflict["error"]["data"]["reason"],
         json!("idempotencyKeyConflict"),
-        "space key with different args must conflict loudly: {conflict}"
+        "normal key with different args must conflict loudly: {conflict}"
     );
     let names = track_names(&mut d);
-    assert!(
-        names.iter().any(|n| n == "SpaceKeyTrack"),
+    assert_eq!(
+        names
+            .iter()
+            .filter(|n| n.as_str() == "NormalKeyTrack")
+            .count(),
+        1,
         "names: {names:?}"
     );
     assert!(
-        !names.iter().any(|n| n == "SpaceKeyOther"),
+        !names.iter().any(|n| n == "NormalKeyOther"),
         "conflicting call must execute nothing: {names:?}"
     );
 }
