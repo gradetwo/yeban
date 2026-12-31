@@ -1717,9 +1717,13 @@ mod placement_cue_marker_list_tests {
             )
         );
         assert_eq!(cue.label.as_str(), "Q7");
+        let cue_position =
+            yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map)
+                .expect("fixture 4/4 grid")
+                .timecode_at(start_tick);
         assert_eq!(
             cue.display.as_str(),
-            format!("Cue Q7 ToDelete · {track_name} · {start_tick} tick")
+            format!("Cue Q7 ToDelete · {track_name} · {cue_position} · {start_tick} tick")
         );
         assert!(!items[1].is_cue, "playback marker stays distinct");
 
@@ -1745,6 +1749,46 @@ mod placement_cue_marker_list_tests {
             Some(start_tick + 960),
             "next from cue tick reaches marker"
         );
+    }
+}
+
+/// T-FIX-2020659: marker-list 行显示用户可读小节.拍位置，原始 tick 仅作次要信息。
+#[cfg(test)]
+mod marker_list_position_tests {
+    use super::marker_list_items_for_project;
+
+    #[test]
+    fn marker_rows_show_musical_position_with_tick_secondary() {
+        let mut project = yeban_model::samples::filled_project();
+        project.time_signature = yeban_model::TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        };
+        project.time_signature_map.clear();
+        project.markers.clear();
+        project.markers.push(yeban_model::PlaybackMarker {
+            id: yeban_model::EntityId::new(),
+            tick: 4_800, // 4/4, PPQ 960 => 002.02.000
+            label: "Verse".to_owned(),
+        });
+        project.markers.push(yeban_model::PlaybackMarker {
+            id: yeban_model::EntityId::new(),
+            tick: 0,
+            label: String::new(),
+        });
+        let items = marker_list_items_for_project(&project);
+        assert_eq!(
+            items[0].display.as_str(),
+            "未命名标记 · 001.01.000 · 0 tick"
+        );
+        assert_eq!(items[1].display.as_str(), "Verse · 002.02.000 · 4800 tick");
+        for item in &items {
+            let display = item.display.as_str();
+            assert!(
+                display.contains('.') && !display.contains("· 未命名标记 · 4800 tick"),
+                "row must include readable musical position, got: {display}"
+            );
+        }
     }
 }
 

@@ -9998,18 +9998,51 @@ pub fn sync_transport_range_views(
 /// start_tick；前缀让 jump/moved 回调能区分两类行。
 pub(super) const PLACEMENT_CUE_LIST_ID_PREFIX: &str = "cue:";
 
+/// T-FIX-2020659: 标记/片段 cue 列表行的用户可读位置（小节.拍.拍内 tick），
+/// 与走带时间码同源；网格每次刷新只构造一次，畸形拍号图才退化为原始 tick。
+struct MarkerPositionFormatter {
+    bar_grid: Option<yeban_model::BarGrid>,
+    timecode_grid: Option<crate::bridge::TimecodeGrid>,
+}
+
+impl MarkerPositionFormatter {
+    fn for_project(project: &YebanProjectV1) -> Self {
+        Self {
+            bar_grid: yeban_model::BarGrid::new(
+                project.time_signature,
+                &project.time_signature_map,
+            ),
+            timecode_grid: crate::bridge::TimecodeGrid::from_time_signature(
+                project.time_signature.numerator,
+                project.time_signature.denominator,
+            ),
+        }
+    }
+
+    fn text(&self, tick: u64) -> String {
+        match (self.timecode_grid, self.bar_grid.as_ref()) {
+            (Some(grid), bar_grid) => grid.timecode_at_with_grid(tick, bar_grid),
+            (None, Some(bar_grid)) => bar_grid.timecode_at(tick),
+            (None, None) => format!("tick {tick}"),
+        }
+    }
+}
+
 /// T-FIX-2006457: project markers -> jump-list rows (pure function, unit-tested).
 pub(super) fn markers_to_list_items(
     markers: &[yeban_model::PlaybackMarker],
+    project: &YebanProjectV1,
 ) -> Vec<MarkerListItem> {
+    let positions = MarkerPositionFormatter::for_project(project);
     markers
         .iter()
         .map(|marker| {
             let label = marker.label.trim();
+            let position = positions.text(marker.tick);
             let display = if label.is_empty() {
-                format!("未命名标记 · {} tick", marker.tick)
+                format!("未命名标记 · {position} · {} tick", marker.tick)
             } else {
-                format!("{label} · {} tick", marker.tick)
+                format!("{label} · {position} · {} tick", marker.tick)
             };
             MarkerListItem {
                 id: marker.id.to_canonical_string().into(),
@@ -10025,6 +10058,7 @@ pub(super) fn markers_to_list_items(
 /// T-FIX-2020535: placement cue -> jump-list rows。孤儿 cue（placement 已删）
 /// 无 tick 可跳，与 cue-sheet 排除口径一致，不入列。
 pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+    let positions = MarkerPositionFormatter::for_project(project);
     let mut rows: Vec<(u64, String, MarkerListItem)> = Vec::new();
     for (placement_id, cue) in &project.placement_cues {
         let Some((track, placement)) = project.tracks.values().find_map(|track| {
@@ -10043,11 +10077,15 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
             (true, false) => name.to_owned(),
             (true, true) => String::new(),
         };
+        let position = positions.text(placement.start_tick);
         let display = if title.is_empty() {
-            format!("Cue · {} · {} tick", track.name, placement.start_tick)
+            format!(
+                "Cue · {} · {position} · {} tick",
+                track.name, placement.start_tick
+            )
         } else {
             format!(
-                "Cue {title} · {} · {} tick",
+                "Cue {title} · {} · {position} · {} tick",
                 track.name, placement.start_tick
             )
         };
@@ -10081,7 +10119,7 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
 /// T-FIX-2020535: Marker list / 时间线数据源：playback marker 与 placement
 /// cue 合并按 tick 排序（同 tick 时 marker 在前），GUI 不再静默隐藏 cue。
 pub(super) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<MarkerListItem> {
-    let mut items = markers_to_list_items(&project.markers);
+    let mut items = markers_to_list_items(&project.markers, project);
     items.extend(placement_cues_to_list_items(project));
     items.sort_by(|a, b| {
         a.tick

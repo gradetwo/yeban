@@ -3902,6 +3902,44 @@ pub fn follow_scroll_centered(
     }
 }
 
+/// T-FIX-2020659: 标记跳转横向显现的最小滚动目标（纯函数）。
+/// 目标已在视口内（含边界）⇒ `None`，不做无谓跳动；屏外时把目标放到
+/// 视口内并保留上下文边距（约 8% 视口宽，夹在 16..64px，且不超过半屏）。
+pub fn marker_reveal_scroll(
+    target_px: f32,
+    scroll_x: f32,
+    viewport_px: f32,
+    content_px: f32,
+) -> Option<f32> {
+    if !target_px.is_finite() || !(viewport_px.is_finite() && viewport_px > 0.0) {
+        return None;
+    }
+    let scroll_x = if scroll_x.is_finite() {
+        scroll_x.max(0.0)
+    } else {
+        0.0
+    };
+    if target_px >= scroll_x && target_px <= scroll_x + viewport_px {
+        return None;
+    }
+    let margin = (viewport_px * 0.08)
+        .clamp(16.0, 64.0)
+        .min(viewport_px / 2.0);
+    let mut target = if target_px < scroll_x {
+        (target_px - margin).max(0.0)
+    } else {
+        (target_px + margin - viewport_px).max(0.0)
+    };
+    if content_px.is_finite() && content_px > viewport_px {
+        target = target.min(content_px - viewport_px);
+    }
+    if (target - scroll_x).abs() <= FOLLOW_SCROLL_EPSILON {
+        None
+    } else {
+        Some(target.max(0.0))
+    }
+}
+
 /// 播放跟进的**状态机**（`ProductionLoop` 的字段）——把"这一跳该不该跟"从 `tick` 里
 #[derive(Debug, Clone, Copy)]
 pub struct ArrangementFollow {
@@ -9402,6 +9440,30 @@ fn report_marker_rejected(ui: &MainWindow, action: String) {
     );
 }
 
+/// T-FIX-2020659: 标记跳转后把目标 tick 横向显现（屏内不动；屏外带边距滚入）。
+fn reveal_marker_tick(ui: &MainWindow, tick: u64) {
+    let viewport_px = arrangement_viewport_px(ui);
+    if !(viewport_px.is_finite() && viewport_px > 0.0) {
+        return;
+    }
+    let tpp = roll_ticks_per_pixel(ui).max(1);
+    let target_px = (tick as f64 / tpp as f64).min(f64::from(f32::MAX)) as f32;
+    if let Some(target) = marker_reveal_scroll(
+        target_px,
+        ui.get_roll_scroll_x(),
+        viewport_px,
+        ui.get_arrangement_content_px(),
+    ) {
+        ui.set_roll_scroll_x(target);
+    }
+}
+
+/// 标记跳转共用提交口：定位走带并把目标滚进视口。
+fn commit_marker_jump(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick: u64, source: &str) {
+    commit_seek(ui, engine, tick, source);
+    reveal_marker_tick(ui, tick);
+}
+
 /// T-FIX-2006665：播放标记动作的接线（添加 / 跳转 / 重命名 / 删除）。
 pub fn wire_marker_actions(
     ui: &MainWindow,
@@ -9479,7 +9541,7 @@ pub fn wire_marker_actions(
                 eprintln!("[yeban-app] 跳转标记：找不到 id={id} 的标记（工程已变？）");
                 return;
             };
-            commit_seek(&ui, &engine, tick, "marker-jump-to");
+            commit_marker_jump(&ui, &engine, tick, "marker-jump-to");
             if is_cue
                 && !ui.get_is_recording()
                 && let Ok(mut engine) = engine.try_borrow_mut()
@@ -9506,7 +9568,7 @@ pub fn wire_marker_actions(
                 .with_project(|p| marker_or_cue_jump_tick(p, from, true))
                 .flatten();
             if let Some(tick) = target {
-                commit_seek(&ui, &engine, tick, "marker-jump-next");
+                commit_marker_jump(&ui, &engine, tick, "marker-jump-next");
             }
         }
     });
@@ -9522,7 +9584,7 @@ pub fn wire_marker_actions(
                 .with_project(|p| marker_or_cue_jump_tick(p, from, false))
                 .flatten();
             if let Some(tick) = target {
-                commit_seek(&ui, &engine, tick, "marker-jump-prev");
+                commit_marker_jump(&ui, &engine, tick, "marker-jump-prev");
             }
         }
     });
@@ -11390,5 +11452,51 @@ mod count_in_transition_tests {
         assert_eq!(*port.ended_priors.borrow(), vec![(false, false)]);
         assert!(!control.record_transport.get());
         assert_eq!(port.transport_ends.get(), 0);
+    }
+}
+
+/// T-FIX-2020659: 标记跳转显现滚动（屏外滚入、屏内不动、内容边界夹紧）。
+#[cfg(test)]
+mod marker_reveal_scroll_tests {
+    use super::marker_reveal_scroll;
+
+    #[test]
+    fn offscreen_target_scrolls_into_viewport_with_context_margin() {
+        let target_px = 8_000.0;
+        let scroll = marker_reveal_scroll(target_px, 1_000.0, 800.0, 10_000.0)
+            .expect("屏外目标必须产生滚动");
+        assert!(
+            target_px >= scroll && target_px <= scroll + 800.0,
+            "target={target_px} must be inside [{scroll}, {}]",
+            scroll + 800.0
+        );
+        assert!(
+            scroll <= target_px - 16.0,
+            "target must retain context margin, scroll={scroll}"
+        );
+    }
+
+    #[test]
+    fn onscreen_target_does_not_scroll() {
+        assert_eq!(
+            marker_reveal_scroll(1_200.0, 1_000.0, 800.0, 10_000.0),
+            None
+        );
+        assert_eq!(
+            marker_reveal_scroll(1_800.0, 1_000.0, 800.0, 10_000.0),
+            None,
+            "视口边界上的目标也不得无谓跳动"
+        );
+    }
+
+    #[test]
+    fn right_offscreen_target_scrolls_left_and_clamps_to_content_end() {
+        let scroll =
+            marker_reveal_scroll(2_000.0, 1_000.0, 800.0, 10_000.0).expect("右侧屏外必须滚动");
+        assert!(2_000.0 >= scroll && 2_000.0 <= scroll + 800.0);
+        let clamped =
+            marker_reveal_scroll(9_990.0, 1_000.0, 800.0, 10_000.0).expect("末尾目标必须滚动");
+        assert_eq!(clamped, 9_200.0);
+        assert!(9_990.0 >= clamped && 9_990.0 <= clamped + 800.0);
     }
 }
