@@ -1339,7 +1339,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setPlacementCue",
-                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
+                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入响亮拒绝；已有 cue 改值默认拒绝，须显式 overwrite:true 并披露旧值→新值；cue 号跨 placement 必须唯一；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
                 &["kind", "trackId", "placementId"],
                 json!({
                     "kind": kind("setPlacementCue"),
@@ -1349,6 +1349,7 @@ pub fn ops_items() -> Value {
                     "number": { "type": ["string", "null"], "maxLength": 64, "description": "舞台 cue 号如 Q12（≤64 码点；null 清除，省略保留）" },
                     "notes": { "type": ["string", "null"], "maxLength": 2000, "description": "cue 备注（≤2000 码点；null 清除，省略保留）" },
                     "standby": { "type": "boolean", "description": "待机提示开关（省略保留）" },
+                    "overwrite": { "type": "boolean", "description": "显式覆盖既有 cue 的开关（默认 false）：同 placement 改值/改号默认响亮拒绝（placementCueOverwrite）；传 true 才允许覆盖，并在回执 warnings 披露 placementCueOverwritten 旧值→新值" },
                 }),
                 true,
             ),
@@ -1986,6 +1987,7 @@ mod tests {
             "number",
             "notes",
             "standby",
+            "overwrite",
         ] {
             assert!(
                 branch["properties"].get(field).is_some(),

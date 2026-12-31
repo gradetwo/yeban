@@ -186,8 +186,8 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": p1, "number": "B1" },
-                { "kind": "setPlacementCue", "placementId": p2, "number": " b1 " }
+                { "kind": "setPlacementCue", "placementId": p1, "number": "B1", "overwrite": true },
+                { "kind": "setPlacementCue", "placementId": p2, "number": " b1 ", "overwrite": true }
             ]
         }),
     );
@@ -228,13 +228,13 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         before_partial
     );
 
-    // Rewriting the same placement's own number (same or case variant) is allowed.
+    // Rewriting the same placement's own value requires explicit overwrite:true.
     let _ = run_tool(
         &mut domain,
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Opening Renamed", "number": "A1" }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Opening Renamed", "number": "A1", "overwrite": true }]
         }),
     );
     let _ = run_tool(
@@ -242,7 +242,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "number": " a1 " }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "number": " a1 ", "overwrite": true }]
         }),
     );
     let cue = &domain.active_project().unwrap().placement_cues
@@ -255,7 +255,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Same Name", "number": "C1" }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Same Name", "number": "C1", "overwrite": true }]
         }),
     );
     let same_name = run_tool(
@@ -263,10 +263,15 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Same Name", "number": "C2" }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Same Name", "number": "C2", "overwrite": true }]
         }),
     );
-    assert_eq!(same_name["warnings"], json!([]), "{same_name}");
+    assert!(
+        same_name["warnings"].as_array().is_some_and(|w| w
+            .iter()
+            .all(|x| x["code"] == json!("placementCueOverwritten"))),
+        "{same_name}"
+    );
 
     // Empty numbers (cleared via null) do not participate in uniqueness.
     let _ = run_tool(
@@ -274,7 +279,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "number": null }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "number": null, "overwrite": true }]
         }),
     );
     let clear_p2 = run_tool(
@@ -282,10 +287,15 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "number": null }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "number": null, "overwrite": true }]
         }),
     );
-    assert_eq!(clear_p2["warnings"], json!([]), "{clear_p2}");
+    assert!(
+        clear_p2["warnings"].as_array().is_some_and(|w| w
+            .iter()
+            .all(|x| x["code"] == json!("placementCueOverwritten"))),
+        "{clear_p2}"
+    );
     let cues = &domain.active_project().unwrap().placement_cues;
     assert_eq!(
         cues[&p1.parse::<yeban_model::EntityId>().unwrap()].number,
@@ -302,7 +312,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Untitled" }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Untitled", "overwrite": true }]
         }),
     );
     let empty_ok = run_tool(
@@ -310,10 +320,15 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Untitled" }]
+            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Untitled", "overwrite": true }]
         }),
     );
-    assert_eq!(empty_ok["warnings"], json!([]), "{empty_ok}");
+    assert!(
+        empty_ok["warnings"].as_array().is_some_and(|w| w
+            .iter()
+            .all(|x| x["code"] == json!("placementCueOverwritten"))),
+        "{empty_ok}"
+    );
 
     let _ = run_tool(&mut domain, "yeban_close_project", json!({}));
     let _ = std::fs::remove_dir_all(&dir);

@@ -1309,6 +1309,25 @@ pub struct PlacementCue {
 }
 
 impl PlacementCue {
+    /// 相对 `previous` 发生变化的字段名（固定顺序），供覆盖披露与错误 detail 复用。
+    #[must_use]
+    pub fn changed_fields_from(&self, previous: &Self) -> Vec<&'static str> {
+        let mut fields = Vec::new();
+        if self.name != previous.name {
+            fields.push("name");
+        }
+        if self.number != previous.number {
+            fields.push("number");
+        }
+        if self.notes != previous.notes {
+            fields.push("notes");
+        }
+        if self.standby != previous.standby {
+            fields.push("standby");
+        }
+        fields
+    }
+
     /// 编号唯一性键：trim 后 ASCII 大小写不敏感；空/纯空白（未编号 cue）返回
     /// `None`，不参与编号唯一性。原字段值不因此改写。
     #[must_use]

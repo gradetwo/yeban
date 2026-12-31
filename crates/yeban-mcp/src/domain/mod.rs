@@ -16267,6 +16267,35 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
                 }));
             }
         }
+        Op::SetClipPlacementCue {
+            placement_id,
+            old_cue: Some(old),
+            new_cue: Some(new),
+            ..
+        } if old != new => {
+            warnings.push(serde_json::json!({
+                "code": "placementCueOverwritten",
+                "placementId": placement_id.to_canonical_string(),
+                "oldCue": {
+                    "name": old.name,
+                    "number": old.number,
+                    "notes": old.notes,
+                    "standby": old.standby,
+                },
+                "newCue": {
+                    "name": new.name,
+                    "number": new.number,
+                    "notes": new.notes,
+                    "standby": new.standby,
+                },
+                "oldName": old.name,
+                "oldNumber": old.number,
+                "newName": new.name,
+                "newNumber": new.number,
+                "changedFields": new.changed_fields_from(old),
+                "hint": "已显式覆盖既有 placement cue（overwrite:true）；旧值→新值见本 warning，撤销本次编辑可恢复旧 cue",
+            }));
+        }
         _ => {}
     });
     warnings

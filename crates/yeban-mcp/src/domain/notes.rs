@@ -1491,8 +1491,10 @@ pub const SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD: &str = "number";
 pub const SET_CLIP_PLACEMENT_CUE_NOTES_FIELD: &str = "notes";
 /// cue standby 字段。
 pub const SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD: &str = "standby";
+/// 显式覆盖既有 cue 的开关（默认 false：同 placement 改值须显式传 true）。
+pub const SET_CLIP_PLACEMENT_CUE_OVERWRITE_FIELD: &str = "overwrite";
 /// 允许的全部键。
-pub const SET_CLIP_PLACEMENT_CUE_FIELDS: [&str; 7] = [
+pub const SET_CLIP_PLACEMENT_CUE_FIELDS: [&str; 8] = [
     "kind",
     SET_CLIP_PLACEMENT_CUE_TRACK_FIELD,
     SET_CLIP_PLACEMENT_CUE_PLACEMENT_FIELD,
@@ -1500,6 +1502,7 @@ pub const SET_CLIP_PLACEMENT_CUE_FIELDS: [&str; 7] = [
     SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD,
     SET_CLIP_PLACEMENT_CUE_NOTES_FIELD,
     SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD,
+    SET_CLIP_PLACEMENT_CUE_OVERWRITE_FIELD,
 ];
 
 /// `ops[].kind` 的**设置摆放偏移**形态名（写 [`Op::SetClipPlacementOffset`]）。
@@ -3692,6 +3695,8 @@ pub enum NoteOp {
         notes: Option<Option<String>>,
         /// standby 值（`None` 保留）。
         standby: Option<bool>,
+        /// 显式覆盖既有 cue：默认 false（改值默认拒绝，须传 true 并在回执披露旧值→新值）。
+        overwrite: bool,
     },
     /// 设置**音轨色标**（[`Op::SetTrackColor`]，寻址到一条音轨）。
     SetTrackColor {
@@ -5538,6 +5543,8 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             let number = parse_text(SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD)?;
             let notes = parse_text(SET_CLIP_PLACEMENT_CUE_NOTES_FIELD)?;
             let standby = read_optional_bool(object, SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD)?;
+            let overwrite = read_optional_bool(object, SET_CLIP_PLACEMENT_CUE_OVERWRITE_FIELD)?
+                .unwrap_or(false);
             if name.is_none() && number.is_none() && notes.is_none() && standby.is_none() {
                 return Err(fault_json!(
                     invalid_param,
@@ -5554,6 +5561,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 number,
                 notes,
                 standby,
+                overwrite,
             })
         }
         SET_TRACK_COLOR_KIND => {
@@ -12788,6 +12796,7 @@ fn compile_inner_tracked(
                 number,
                 notes,
                 standby,
+                overwrite,
             } => {
                 let resolved_track_id = match op_track_id {
                     Some(tid) => {
@@ -12859,10 +12868,64 @@ fn compile_inner_tracked(
                         "numberKey": yeban_model::PlacementCue::number_uniqueness_key(&merged.number),
                         "existingNumber": conflict_cue.number.clone(),
                         "existingName": conflict_cue.name.clone(),
+                        "stateChanged": false,
                         "nextStep": "改用工程内唯一的 cue 编号，或先给占用该编号的摆放改号/清除编号后重试；省略字段保留原值，null 清除",
                     ));
                 }
                 let new_cue = (!merged.is_empty()).then_some(merged);
+                if old_cue == new_cue {
+                    let current = old_cue.as_ref().map_or_else(
+                        || serde_json::json!({"name": "", "number": "", "notes": "", "standby": false}),
+                        |cue| serde_json::json!({
+                            "name": cue.name,
+                            "number": cue.number,
+                            "notes": cue.notes,
+                            "standby": cue.standby,
+                        }),
+                    );
+                    return Err(fault_json!(conflict,
+                        format!(
+                            "placement {placement_id} 的 cue 与当前值完全一致（同值重复写入/空操作）；整批已原子拒绝，工程状态未变"
+                        ),
+                        "reason": "duplicatePlacementCueValue",
+                        "placementId": placement_id.to_canonical_string(),
+                        "cue": current,
+                        "stateChanged": false,
+                        "nextStep": "该 placement 的 cue 已是请求值，无需重复写入；要修改字段请改值并显式传 overwrite:true（回执会披露旧值→新值）",
+                    ));
+                }
+                if let (Some(old), Some(new)) = (old_cue.as_ref(), new_cue.as_ref())
+                    && old != new
+                    && !overwrite
+                {
+                    return Err(fault_json!(conflict,
+                        format!(
+                            "placement {placement_id} 已有 cue（名称 `{}`，编号 `{}`），本次写入将覆盖为（名称 `{}`，编号 `{}`）；覆盖既有 cue 默认拒绝，整批已原子拒绝，工程状态未变",
+                            old.name, old.number, new.name, new.number
+                        ),
+                        "reason": "placementCueOverwrite",
+                        "placementId": placement_id.to_canonical_string(),
+                        "existingCue": {
+                            "name": old.name,
+                            "number": old.number,
+                            "notes": old.notes,
+                            "standby": old.standby,
+                        },
+                        "proposedCue": {
+                            "name": new.name,
+                            "number": new.number,
+                            "notes": new.notes,
+                            "standby": new.standby,
+                        },
+                        "existingName": old.name,
+                        "existingNumber": old.number,
+                        "proposedName": new.name,
+                        "proposedNumber": new.number,
+                        "changedFields": new.changed_fields_from(old),
+                        "stateChanged": false,
+                        "nextStep": "如确认覆盖既有 cue，请显式传 overwrite:true（回执 warnings 将披露旧值→新值）；或先清除原 cue 后重新设置",
+                    ));
+                }
                 Op::SetClipPlacementCue {
                     track_id: resolved_track_id,
                     placement_id: *placement_id,

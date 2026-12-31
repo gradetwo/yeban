@@ -82,6 +82,7 @@
         "pendingProposals",
         "pitchExceedsNyquist",
         "placementCueMoved",
+        "placementCueOverwritten",
         "placementCueRemoved",
         "placementOverlap",
         "placementSpanningAtTickUnchanged",

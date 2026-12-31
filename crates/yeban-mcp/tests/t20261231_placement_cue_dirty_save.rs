@@ -54,7 +54,8 @@ fn cue_op(placement_id: &str, name: &str, number: &str, notes: &str, standby: bo
         "name": name,
         "number": number,
         "notes": notes,
-        "standby": standby
+        "standby": standby,
+        "overwrite": true
     })
 }
 
