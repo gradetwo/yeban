@@ -4858,18 +4858,20 @@ thread_local! {
     pub(super) static METER_OVER_CLEAR_REQUESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// 片段剪贴板单条载荷：片段池条目、来源摆放、来源轨身份与联动 placement cue。
+pub(super) type ClipClipboardEntry = (
+    yeban_model::project::ClipPoolEntry,
+    yeban_model::project::ClipPlacement,
+    // T-FIX-2020528：来源轨身份，粘贴按相对轨偏移落点。
+    yeban_model::EntityId,
+    // T-FIX-2020598：来源摆放的 placement cue，粘贴时联动复制到新摆放。
+    Option<yeban_model::PlacementCue>,
+);
+
 thread_local! {
     /// 进程内片段剪贴板：**一组** `ClipPoolEntry`（含音符）＋ 来源摆放
-    pub(super) static CLIP_CLIPBOARD: std::cell::RefCell<
-        Option<Vec<(
-            yeban_model::project::ClipPoolEntry,
-            yeban_model::project::ClipPlacement,
-                        // T-FIX-2020528：来源轨身份，粘贴按相对轨偏移落点。
-            yeban_model::EntityId,
-            // T-FIX-2020598：来源摆放的 placement cue，粘贴时联动复制到新摆放。
-            Option<yeban_model::PlacementCue>,
-        )>>,
-    > = const { std::cell::RefCell::new(None) };
+    pub(super) static CLIP_CLIPBOARD: std::cell::RefCell<Option<Vec<ClipClipboardEntry>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 thread_local! {
