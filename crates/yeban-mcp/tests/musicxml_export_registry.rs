@@ -133,6 +133,8 @@ fn artifact(land: Option<&str>) -> MusicXmlExportArtifact {
         land_path: land.map(PathBuf::from),
         range: None,
         slice_stats: None,
+        end_tick: 0,
+        duration_seconds: 0.0,
     }
 }
 

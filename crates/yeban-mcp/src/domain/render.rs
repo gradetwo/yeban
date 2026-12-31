@@ -5236,7 +5236,7 @@ fn resolve_export_duration(
     if let Some(cfg) = project.export_end_config() {
         let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
             .round() as u64;
-        return match cfg.end_mode {
+        let mut resolved = match cfg.end_mode {
             yeban_model::ExportEndMode::FixedDuration => {
                 if let Some(secs) = cfg
                     .end_duration_seconds
@@ -5303,6 +5303,25 @@ fn resolve_export_duration(
                 warning: None,
             },
         };
+        // T-FIX-2020754: exportEnd cutting content short must warn on every
+        // surface sharing this resolver (render_master / export_stems /
+        // dryRun preview), never silently truncate. An existing fallback /
+        // min-frame warning already names the anomaly and wins.
+        if resolved.warning.is_none()
+            && natural_last_note_frames > 0
+            && resolved.frames < natural_last_note_frames
+        {
+            resolved.warning = Some(serde_json::json!({
+                "code": "exportEndTruncated",
+                "message": "工程配置的 exportEnd 终点早于内容末端，导出已被截断",
+                "frames": resolved.frames,
+                "naturalFrames": natural_last_note_frames,
+                "truncatedFrames": natural_last_note_frames - resolved.frames,
+                "durationSource": resolved.duration_source,
+                "sampleRate": sample_rate,
+            }));
+        }
+        return resolved;
     }
     ResolvedExportDuration {
         frames: natural_last_note_frames,
@@ -5321,6 +5340,11 @@ pub struct RenderBasisPlan {
     pub frames: u64,
     /// Non-empty source node IDs in deterministic ascending/plan order.
     pub source_nodes: Vec<EntityId>,
+    /// T-FIX-2020754: duration source (request.range for range renders,
+    /// else the resolve_export_duration source), matching build().
+    pub duration_source: &'static str,
+    /// T-FIX-2020754: exportEnd truncation/fallback warning, if any.
+    pub export_end_warning: Option<Value>,
 }
 
 /// Compute `frames` and `source_nodes` without synthesizing audio (50×–1,000× faster than `build()`).
@@ -5379,14 +5403,14 @@ pub fn plan_basis(
     let tempo = project.tempo();
     let natural_last_note_frames = math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate)
         .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
-    let frames = resolve_export_duration(
+    let resolved_duration = resolve_export_duration(
         project,
         request,
         natural_last_note_frames,
         sample_rate,
         &tempo,
-    )
-    .frames;
+    );
+    let frames = resolved_duration.frames;
     if frames == 0 {
         return Err(render_failed(
             "工程里没有可渲染的内容 (0 帧)",
@@ -5403,10 +5427,21 @@ pub fn plan_basis(
     let extra_tail = tail_frames_for(request.tail_seconds_bits, sample_rate);
     // 与 build() 共用同一份 resolve_render_range + 帧上限口径：async start 调 plan_basis
     // 时即可在提交点拒绝越界区间/超限输出，且小间区不被远端 placement 的整曲末端误伤。
-    let (base_frames, _) = resolve_render_budget(request, &tempo, sample_rate, frames, extra_tail)?;
+    let (base_frames, render_range) =
+        resolve_render_budget(request, &tempo, sample_rate, frames, extra_tail)?;
     Ok(RenderBasisPlan {
         frames: base_frames.saturating_add(extra_tail),
         source_nodes,
+        duration_source: if render_range.is_some() {
+            "request.range"
+        } else {
+            resolved_duration.duration_source
+        },
+        export_end_warning: if render_range.is_some() {
+            None
+        } else {
+            resolved_duration.warning
+        },
     })
 }
 

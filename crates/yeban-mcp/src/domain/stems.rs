@@ -747,6 +747,10 @@ pub struct StemBatch {
     /// 未合并提案披露（`{pendingProposals, warnings}`，由领域层在落盘前
     /// 注入；分轨只含主分支，响应与 manifest 同带一份，无提案为 `None`）。
     pub pending_disclosure: Option<Value>,
+    /// T-FIX-2020754: 本批时长来源（与 render_master `durationSource` 同口径）。
+    pub duration_source: &'static str,
+    /// T-FIX-2020754: exportEnd 截断/回退警告（无则 `None`）。
+    pub export_end_warning: Option<Value>,
 }
 
 impl StemBatch {
@@ -782,6 +786,29 @@ impl StemBatch {
     #[must_use]
     pub fn stems_basis(&self) -> Value {
         stems_basis_value(self.renders, self.basis_frames, self.sample_rate)
+    }
+
+    /// T-FIX-2020754: 时长披露（frames/上限/来源 + exportEnd 警告），
+    /// manifest / dryRun 预览 / 响应三面共用，与 render_master 同口径。
+    fn insert_duration_disclosure(&self, value: &mut Value) {
+        let Some(object) = value.as_object_mut() else {
+            return;
+        };
+        object.insert("frames".to_owned(), json!(self.basis_frames));
+        object.insert("maxFrames".to_owned(), json!(render::MAX_RENDER_FRAMES));
+        object.insert(
+            "durationSeconds".to_owned(),
+            json!(self.basis_frames as f64 / f64::from(self.sample_rate.max(1))),
+        );
+        object.insert("durationSource".to_owned(), json!(self.duration_source));
+        if let Some(warning) = &self.export_end_warning {
+            match object.get_mut("warnings") {
+                Some(Value::Array(existing)) => existing.push(warning.clone()),
+                _ => {
+                    object.insert("warnings".to_owned(), Value::Array(vec![warning.clone()]));
+                }
+            }
+        }
     }
 
     /// manifest 的落点（`outDir` + 固定文件名）。
@@ -832,6 +859,7 @@ impl StemBatch {
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
+        self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
@@ -900,6 +928,7 @@ impl StemBatch {
         let mut value = Value::Object(map);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
+        self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_zero_stem_warning(&mut value, self.stems.len());
         value
@@ -981,6 +1010,7 @@ impl StemBatch {
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         insert_render_range(&mut value, self.render_range);
+        self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
@@ -1644,6 +1674,8 @@ fn cancelled_batch(
         headroom_disclosure: headroom_disclosure(project, None),
         render_range: preview_render_range(project, request).ok().flatten(),
         pending_disclosure: None,
+        duration_source: "auto.lastNote",
+        export_end_warning: None,
     }
 }
 
@@ -2458,6 +2490,16 @@ fn export_with_sink(
         headroom_disclosure: headroom_disclosure(project, basis.headroom_calibration.as_ref()),
         render_range: resolved_range,
         pending_disclosure: None,
+        duration_source: basis.duration_source,
+        export_end_warning: basis
+            .warnings
+            .iter()
+            .find(|warning| {
+                warning["code"]
+                    .as_str()
+                    .is_some_and(|code| code.starts_with("exportEnd"))
+            })
+            .cloned(),
     })
 }
 
@@ -2942,6 +2984,26 @@ pub fn preview_render_range(
         sample_rate.hz(),
         full_frames,
     )
+}
+
+/// T-FIX-2020754: `dryRun` 预览的基线计划（不渲染）：与真实导出同一
+/// `plan_basis` 口径，帧上限/区间/exportEnd 在此响亮校验，预览不得
+/// 对超限计划报假成功。返回 `(frames, duration_source, export_end_warning)`。
+pub fn preview_basis(
+    project: &YebanProjectV1,
+    request: &StemRequest,
+) -> Result<(u64, &'static str, Option<Value>), Fault> {
+    let basis_request = stem_render_request(
+        project,
+        None,
+        None,
+        request.effective_sample_rate(project),
+        None,
+        request.start_tick,
+        request.end_tick,
+    );
+    let plan = render::plan_basis(project, &basis_request)?;
+    Ok((plan.frames, plan.duration_source, plan.export_end_warning))
 }
 
 /// 构造一次分轨渲染请求：32-bit Float、**不归一化**、帧数钉死、逐轨不同落点。

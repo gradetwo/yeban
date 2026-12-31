@@ -15,7 +15,7 @@ use yeban_model::project::YebanProjectV1;
 use crate::tools::ErrorCode;
 
 use super::error::Fault;
-use super::export_range::{ExportRange, SliceStats};
+use super::export_range::{ExportRange, SliceStats, content_end_tick_and_seconds};
 
 /// `data.encoding` 的取值（唯一字面量，判据从它派生）。
 pub const BASE64_ENCODING: &str = "base64";
@@ -97,6 +97,10 @@ pub struct MidiExportArtifact {
     pub range: Option<ExportRange>,
     /// 切片统计（区间外排除/裁剪计数）。
     pub slice_stats: Option<SliceStats>,
+    /// T-FIX-2020754: 内容末 tick（与 MusicXML 同名同义）。
+    pub end_tick: u64,
+    /// T-FIX-2020754: endTick 经 tempo map 积分的时长（秒）。
+    pub duration_seconds: f64,
 }
 
 impl MidiExportArtifact {
@@ -127,6 +131,8 @@ impl MidiExportArtifact {
             "source": MAPPING_SOURCE,
             "encoder": ENCODER_SOURCE,
             "readOnly": true,
+            "endTick": self.end_tick,
+            "durationSeconds": self.duration_seconds,
         });
         let mut unsupported: Vec<Value> = Vec::new();
         let mut counts = serde_json::Map::new();
@@ -459,6 +465,8 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         land_path: None,
         range: None,
         slice_stats: None,
+        end_tick: content_end_tick_and_seconds(project).0,
+        duration_seconds: content_end_tick_and_seconds(project).1,
     })
 }
 

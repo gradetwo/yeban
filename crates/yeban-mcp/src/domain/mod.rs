@@ -20066,6 +20066,11 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         }
     }
     let render_range = stems::preview_render_range(project, &request)?;
+    // T-FIX-2020754: preview carries the real basis plan (frames/cap/
+    // durationSource/exportEnd warning) and rejects over-cap plans
+    // exactly like the real export instead of previewing false success.
+    let (basis_frames, duration_source, export_end_warning) =
+        stems::preview_basis(project, &request)?;
     // T-FIX-2020594 (ISS-MYA0TSS5-FC55E8): the preview is the real plan —
     // empty / non-source tracks are skipped here exactly as the real export
     // skips them, never promised as phantom stems.
@@ -20122,10 +20127,30 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         "stemIndexRuleNote": stems::STEM_INDEX_RULE_NOTE,
         "renderSkipped": true,
     });
+    preview["frames"] = serde_json::json!(basis_frames);
+    preview["maxFrames"] = serde_json::json!(render::MAX_RENDER_FRAMES);
+    preview["sampleRate"] = serde_json::json!(request.effective_sample_rate(project).hz());
+    preview["durationSeconds"] = serde_json::json!(
+        basis_frames as f64 / f64::from(request.effective_sample_rate(project).hz().max(1))
+    );
+    preview["durationSource"] = serde_json::json!(duration_source);
+    if let Some(warning) = export_end_warning {
+        match preview.get_mut("warnings") {
+            Some(Value::Array(existing)) => existing.push(warning),
+            _ => {
+                preview["warnings"] = serde_json::json!([warning]);
+            }
+        }
+    }
     if let Some(range) = render_range {
         preview["renderRange"] = range.to_value();
         if let Some(warning) = range.clamp_warning_value() {
-            preview["warnings"] = serde_json::json!([warning]);
+            match preview.get_mut("warnings") {
+                Some(Value::Array(existing)) => existing.push(warning),
+                _ => {
+                    preview["warnings"] = serde_json::json!([warning]);
+                }
+            }
         }
     }
     if planned_stems.is_empty() {

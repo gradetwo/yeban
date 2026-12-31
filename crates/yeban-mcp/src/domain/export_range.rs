@@ -47,6 +47,36 @@ impl ExportRange {
     }
 }
 
+/// T-FIX-2020754: 导出内容末 tick 与时长（midi/musicxml 回执共用同一
+/// 定义）：摆放末与段落末取最大；`durationSeconds` 为 endTick 经 tempo
+/// map 积分（与 render 同口径）。区间导出时入参是切片后工程，口径不变。
+#[must_use]
+pub fn content_end_tick_and_seconds(project: &YebanProjectV1) -> (u64, f64) {
+    let placement_end = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .map(|placement| {
+            placement
+                .start_tick
+                .saturating_add(placement.duration_ticks)
+        })
+        .max()
+        .unwrap_or(0);
+    let section_end = project
+        .sections
+        .values()
+        .map(|section| section.end_tick)
+        .max()
+        .unwrap_or(0);
+    let end_tick = placement_end.max(section_end);
+    let seconds = project
+        .tempo()
+        .micros_at_tick(end_tick, yeban_model::PPQ)
+        .map_or(0.0, |micros| micros as f64 / 1_000_000.0);
+    (end_tick, seconds)
+}
+
 fn parse_tick(arguments: &Map<String, Value>, name: &str) -> Result<Option<u64>, Fault> {
     match arguments.get(name) {
         None | Some(Value::Null) => Ok(None),
