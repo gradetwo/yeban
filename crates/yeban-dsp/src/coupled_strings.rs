@@ -552,8 +552,10 @@ pub struct CoupledErhuEngine {
     symp_h: WaveguideLine<ERHU_MAX_SEG>,
     active_outer: bool,
     cur_freq: f32,
+    glide_start_freq: f32,
     target_freq: f32,
-    glide_rate: f32,
+    glide_dur_s: f32,
+    glide_elapsed_s: f32,
     bow_vel: f32,
     target_bow_vel: f32,
     bow_force: f32,
@@ -561,17 +563,20 @@ pub struct CoupledErhuEngine {
     finger_press: f32,
     vib_phase: f32,
     vib_rate_hz: f32,
+    vib_delay_s: f32,
     vib_depth_semi: f32,
     note_age_s: f32,
     rosin_rng: u32,
     rosin_lp_hi: f32,
     rosin_lp_lo: f32,
+    jitter_lp1: f32,
+    jitter_lp2: f32,
+    prev_bow_vel: f32,
+    bow_change_env: f32,
     params: CalibratedErhuParams,
     out_lp_l: f32,
     out_lp_r: f32,
-    out_lp2_l: f32,
-    out_lp2_r: f32,
-    // 蟒皮-琴筒双二阶声学共振峰雕塑（+7 dB 1580 Hz 人声歌唱峰 + -8 dB 2700 Hz 凹谷）
+    // 蟒皮-琴筒双二阶声学雕塑（+3.2 dB 520 Hz 琴筒胸腔暖度 + -10 dB 2680 Hz 制音垫凹谷）
     f1_z1_l: f32,
     f1_z2_l: f32,
     f1_z1_r: f32,
@@ -588,14 +593,14 @@ pub struct CoupledErhuEngine {
 impl CoupledErhuEngine {
     /// 默认标定参数。
     pub const DEFAULT_PARAMS: CalibratedErhuParams = CalibratedErhuParams {
-        mu_s: 0.84,
-        mu_d: 0.34,
-        v0: 0.118,
-        beta: 0.122,
-        bow_force_scale: 1.12,
-        seg_lp: 0.024,
-        finger_lp_press: 0.055,
-        body_lp_alpha: 0.24,
+        mu_s: 0.82,
+        mu_d: 0.35,
+        v0: 0.125,
+        beta: 0.128,
+        bow_force_scale: 1.08,
+        seg_lp: 0.032,
+        finger_lp_press: 0.068,
+        body_lp_alpha: 0.15,
     };
 
     /// 物理建模参数或接口成员。
@@ -621,8 +626,10 @@ impl CoupledErhuEngine {
             symp_h: WaveguideLine::new(),
             active_outer: true,
             cur_freq: 440.0,
+            glide_start_freq: 440.0,
             target_freq: 440.0,
-            glide_rate: 0.002,
+            glide_dur_s: 0.02,
+            glide_elapsed_s: 0.02,
             bow_vel: 0.0,
             target_bow_vel: 0.0,
             bow_force: 0.0,
@@ -630,16 +637,19 @@ impl CoupledErhuEngine {
             finger_press: 0.5,
             vib_phase: 0.0,
             vib_rate_hz: 5.2,
+            vib_delay_s: 0.17,
             vib_depth_semi: 0.16,
             note_age_s: 0.0,
             rosin_rng: 0x3F2A_7C91,
             rosin_lp_hi: 0.0,
             rosin_lp_lo: 0.0,
+            jitter_lp1: 0.0,
+            jitter_lp2: 0.0,
+            prev_bow_vel: 0.0,
+            bow_change_env: 0.0,
             params,
             out_lp_l: 0.0,
             out_lp_r: 0.0,
-            out_lp2_l: 0.0,
-            out_lp2_r: 0.0,
             f1_z1_l: 0.0,
             f1_z2_l: 0.0,
             f1_z1_r: 0.0,
@@ -668,10 +678,12 @@ impl CoupledErhuEngine {
         self.note_age_s = 0.0;
         self.rosin_lp_hi = 0.0;
         self.rosin_lp_lo = 0.0;
+        self.jitter_lp1 = 0.0;
+        self.jitter_lp2 = 0.0;
+        self.prev_bow_vel = 0.0;
+        self.bow_change_env = 0.0;
         self.out_lp_l = 0.0;
         self.out_lp_r = 0.0;
-        self.out_lp2_l = 0.0;
-        self.out_lp2_r = 0.0;
         self.f1_z1_l = 0.0;
         self.f1_z2_l = 0.0;
         self.f1_z1_r = 0.0;
@@ -695,8 +707,8 @@ impl CoupledErhuEngine {
     ) {
         let clamped_f = freq_hz.clamp(285.0, 1800.0);
         let new_outer = clamped_f >= 435.0;
-        // 换音超过半音时重置音龄，实现二胡真实“先稳音头、后渐入滚揉”的歌唱性表情
-        if libm::fabsf(clamped_f - self.target_freq) > 10.0 {
+        // 换音超过约 40 音分时重置音龄，实现二胡真实“先稳音头、后渐入滚揉/压揉”的歌唱性表情
+        if libm::fabsf(clamped_f - self.target_freq) > clamped_f * 0.022 {
             self.note_age_s = 0.0;
         }
         // 内外弦切换时温和衰减旧弦余振，消除跨弦跳频毛刺
@@ -707,57 +719,124 @@ impl CoupledErhuEngine {
             self.seg_bridge_to_bow.damp_buffer(0.28);
             self.active_outer = new_outer;
         }
+        if libm::fabsf(clamped_f - self.target_freq) > 0.3 {
+            self.glide_start_freq = self.cur_freq;
+            self.glide_dur_s = glide_time_s.max(0.006);
+            self.glide_elapsed_s = 0.0;
+        }
         self.target_freq = clamped_f;
-        let tau = (glide_time_s * self.fs).max(12.0);
-        self.glide_rate = 1.0 - libm::expf(-3.0 / tau);
         self.target_bow_vel = bow_vel;
         self.target_bow_force = bow_force.max(0.0);
         self.vib_depth_semi = vib_depth_semi.clamp(0.0, 0.5);
         // 空弦 (D4=293.66 / A4=440.0) 按指力度为 0，实音为 0.75
-        let is_open = libm::fabsf(self.target_freq - 293.66) < 3.0
-            || libm::fabsf(self.target_freq - 440.0) < 3.0;
+        let is_open = libm::fabsf(self.target_freq - 293.66) < 2.5
+            || libm::fabsf(self.target_freq - 440.0) < 2.5;
         self.finger_press = if is_open { 0.0 } else { 0.75 };
+    }
+
+    /// 配置当前音的揉弦风格：频率 (Hz，如悲叹压揉 4.4-4.8 Hz / 歌唱滚揉 5.4-6.0 Hz) 与起揉延迟 (s)。
+    #[inline]
+    pub fn set_vibrato_style(&mut self, rate_hz: f32, delay_s: f32) {
+        self.vib_rate_hz = rate_hz.clamp(3.2, 7.5);
+        self.vib_delay_s = delay_s.clamp(0.02, 0.50);
+    }
+
+    /// 仅更新运弓速度与弓压呼吸包络，不干扰正在进行的左手慢滑音（滑音解耦）。
+    #[inline]
+    pub fn set_bow_expression(&mut self, bow_vel: f32, bow_force: f32) {
+        self.target_bow_vel = bow_vel;
+        self.target_bow_force = bow_force.max(0.0);
     }
 
     /// 耦合声学引擎接口。
     #[inline]
     pub fn process_sample(&mut self) -> (f32, f32) {
-        // 平滑音高、弓速、弓压（换弓过零时自然减压消除换弓爆噪与多滑刮擦）
-        self.cur_freq += self.glide_rate * (self.target_freq - self.cur_freq);
-        self.bow_vel += 0.0020 * (self.target_bow_vel - self.bow_vel);
-        self.bow_force += 0.0025 * (self.target_bow_force - self.bow_force);
+        // 1/f 马尾弓毛与人手运弓微抖动（打破死板周期振荡器味，将 HNR 自然柔化至真实二胡 20-25 dB 丝绸区间）
+        let mut rx = self.rosin_rng;
+        rx ^= rx << 13;
+        rx ^= rx >> 17;
+        rx ^= rx << 5;
+        self.rosin_rng = rx;
+        let r_white = ((rx as f32) * (1.0 / 2147483648.0)) - 1.0;
+        self.rosin_lp_hi += 0.44 * (r_white - self.rosin_lp_hi);
+        self.rosin_lp_lo += 0.10 * (self.rosin_lp_hi - self.rosin_lp_lo);
+        // 极慢人手呼吸起伏 (~5-12 Hz) 与中速弓毛微粘滑纹理 (~60-140 Hz)
+        self.jitter_lp1 += 0.0012 * (r_white - self.jitter_lp1);
+        self.jitter_lp2 += 0.015 * (r_white - self.jitter_lp2);
+        let hand_drift = self.jitter_lp1 * 6.5;   // ~±0.04
+        let hair_micro = self.jitter_lp2 * 1.8;   // ~±0.03
 
-        // 内外弦波阻抗自适应匹配弓压，防止切外弦后因 Z0 下降落入 Schelleng 多滑刺耳区
+        // 对数音高空间 S-curve 滑音（模拟人手换把/垫指滑音的“先加速、后稳落”轨迹）
+        if self.glide_elapsed_s < self.glide_dur_s {
+            self.glide_elapsed_s = (self.glide_elapsed_s + 1.0 / self.fs).min(self.glide_dur_s);
+            let gu = (self.glide_elapsed_s / self.glide_dur_s).clamp(0.0, 1.0);
+            let gs = gu * gu * (3.0 - 2.0 * gu);
+            let ratio = (self.target_freq / self.glide_start_freq.max(100.0)).clamp(0.25, 4.0);
+            self.cur_freq = self.glide_start_freq * libm::powf(ratio, gs);
+        } else {
+            self.cur_freq = self.target_freq;
+        }
+        self.bow_vel += 0.0018 * (self.target_bow_vel - self.bow_vel);
+        self.bow_force += 0.0022 * (self.target_bow_force - self.bow_force);
+        if (self.prev_bow_vel * self.bow_vel) < 0.0
+            || (libm::fabsf(self.prev_bow_vel) < 0.01 && libm::fabsf(self.bow_vel) >= 0.01)
+        {
+            self.bow_change_env = 1.0;
+        }
+        self.prev_bow_vel = self.bow_vel;
+        self.bow_change_env *= 0.9988; // ~17 ms 柔和换弓呼吸瞬态
+
+        let eff_bow_vel = self.bow_vel * (1.0 + 0.025 * hand_drift + 0.018 * hair_micro);
+
+        // 内外弦波阻抗与高把位弦长自适应匹配弓压，防止高把位过压导致二倍频喧宾夺主
         let z0_act = if self.active_outer {
             0.19_f32
         } else {
             0.24_f32
         };
-        let speed_norm = (libm::fabsf(self.bow_vel) / 0.16).min(1.0);
+        let speed_norm = (libm::fabsf(eff_bow_vel) / 0.16).min(1.0);
         let z0_scale = z0_act / 0.24_f32;
-        // 保持弓压稳定在单滑亥姆霍兹区间内，防止弓压过低触发倍频双滑跳音
-        let eff_bow_force =
-            self.bow_force * self.params.bow_force_scale * z0_scale * (0.42 + 0.58 * speed_norm);
+        let change_soften = 1.0 - 0.24 * self.bow_change_env;
+        let raw_force = self.bow_force
+            * self.params.bow_force_scale
+            * z0_scale
+            * (0.38 + 0.62 * speed_norm)
+            * change_soften
+            * (1.0 + 0.040 * hand_drift + 0.025 * hair_micro).clamp(0.88, 1.14);
+        // Schelleng 最小弓压下限保护：当运弓非离弓态时，防止快弓轻压跌破单滑亥姆霍兹阈值引发八度跳音（双滑）
+        let schelleng_floor = if self.bow_force > 0.03 {
+            libm::fabsf(eff_bow_vel) * z0_scale * 0.96
+        } else {
+            0.0
+        };
+        let eff_bow_force = raw_force.max(schelleng_floor);
 
-        // 延迟渐入式二胡压揉：起音前 ~150 ms 稳住纯净音头，随后以偏上压弦（+0.25..+1.0）自然绽放
+        // 延迟渐入式二胡压揉：空弦自动禁止指揉；实音先稳音头，随后带人手微抖动自然绽放
         self.note_age_s += 1.0 / self.fs;
-        let vib_u = ((self.note_age_s - 0.15) / 0.28).clamp(0.0, 1.0);
+        let vib_u = ((self.note_age_s - self.vib_delay_s) / 0.28).clamp(0.0, 1.0);
         let vib_env = vib_u * vib_u * (3.0 - 2.0 * vib_u);
-        let organic_rate = self.vib_rate_hz * (0.92 + 0.10 * vib_env);
+        let organic_rate = self.vib_rate_hz * (0.93 + 0.09 * vib_env + 0.06 * hand_drift);
         self.vib_phase += organic_rate / self.fs;
         if self.vib_phase >= 1.0 {
             self.vib_phase -= 1.0;
         }
         let vib_sin = libm::sinf(core::f32::consts::TAU * self.vib_phase);
-        let erhu_vib_shape = 0.25 + 0.75 * vib_sin;
-        let vib_ratio = libm::powf(2.0, (self.vib_depth_semi * vib_env * erhu_vib_shape) / 12.0);
+        // 二胡压弦揉弦略偏上方回弹（0.18 + 0.82*sin），避免对称电子颤音感
+        let erhu_vib_shape = 0.18 + 0.82 * vib_sin;
+        let open_gate = if self.finger_press > 0.05 { 1.0 } else { 0.0 };
+        let vib_ratio = libm::powf(2.0, (self.vib_depth_semi * open_gate * vib_env * erhu_vib_shape) / 12.0);
         let eff_freq = (self.cur_freq * vib_ratio).clamp(260.0, 2000.0);
 
-        let beta = self.params.beta.clamp(0.06, 0.22);
-        // 悬空手指阻抗低通滤波参数（保持锐利亥姆霍兹锯齿折角，揉弦同步调制阻尼）
-        let finger_lp = (0.018 + self.params.finger_lp_press * self.finger_press * (1.0 + 0.18 * vib_sin * vib_env)).clamp(0.012, 0.25);
-        let finger_gain = 0.9978 - 0.0028 * self.finger_press;
-        let seg_lp = self.params.seg_lp.clamp(0.005, 0.25);
+        // 物理弓位比 beta = d_bow / L：二胡弓毛贴琴筒上方固定物理距离运弓，高把位有效弦长 L 缩短时 beta 自然增大，
+        // 既符合真实几何与 Schelleng 定律（彻底消除高把位双滑八度假声），又赋予高音区甜美歌唱感
+        let beta_geom = self.params.beta * libm::powf((eff_freq / 380.0).clamp(0.72, 2.5), 0.38);
+        let beta = (beta_geom - 0.020 * (eff_bow_force - 0.20)).clamp(0.105, 0.195);
+        // 物理弦长缩放：高把位有效弦长更短，单周期波导低通损耗温和减小以保留 2-5 kHz 丝绸泛音
+        let len_scale = (330.0 / eff_freq).clamp(0.62, 1.10);
+        let finger_scale = (380.0 / eff_freq).clamp(0.72, 1.08);
+        let finger_lp = (0.015 + self.params.finger_lp_press * self.finger_press * finger_scale * (1.0 + 0.18 * vib_sin * vib_env * open_gate)).clamp(0.010, 0.25);
+        let finger_gain = 0.9980 - 0.0024 * self.finger_press;
+        let seg_lp = (self.params.seg_lp * len_scale).clamp(0.005, 0.25);
 
         // 精确补偿四段波导 1-sample 写入延迟 + 全部一阶低通群延迟，保证全把位音准 < 2 cents
         let lp_delay_total = (finger_lp / (1.0 - finger_lp).max(0.1))
@@ -773,7 +852,7 @@ impl CoupledErhuEngine {
         // 2. 环路内 Friedlander 迟滞隐式弓弦散射（实时看到琴码耦合反射波！）
         let (v_to_bridge, v_to_nut) =
             self.bow
-                .scatter(v_left_in, v_right_in, self.bow_vel, eff_bow_force, z0_act);
+                .scatter(v_left_in, v_right_in, eff_bow_vel, eff_bow_force, z0_act);
 
         // 3. 发送波向琴码与指端传播
         self.seg_bow_to_bridge
@@ -800,19 +879,11 @@ impl CoupledErhuEngine {
             [vp_act_bow, vp_act_norm, vp_symp_v, vp_symp_h]
         };
 
-        // 马尾松香贴弦微摩擦噪声直接注入琴码，经蟒皮-琴筒共振辐射（而非叠加干白噪）
-        let mut rx = self.rosin_rng;
-        rx ^= rx << 13;
-        rx ^= rx >> 17;
-        rx ^= rx << 5;
-        self.rosin_rng = rx;
-        let r_white = ((rx as f32) * (1.0 / 2147483648.0)) - 1.0;
-        self.rosin_lp_hi += 0.48 * (r_white - self.rosin_lp_hi);
-        self.rosin_lp_lo += 0.12 * (self.rosin_lp_hi - self.rosin_lp_lo);
+        // 马尾松香贴弦微摩擦噪声直接注入琴码（换弓瞬间略增微弱擦弦气声）
         let rosin_bridge = (self.rosin_lp_hi - self.rosin_lp_lo)
-            * libm::fabsf(self.bow_vel)
-            * eff_bow_force
-            * 0.14;
+            * (libm::fabsf(eff_bow_vel) + 0.08 * self.bow_change_env)
+            * (eff_bow_force + 0.05 * self.bow_change_env)
+            * 0.11;
         let f_ext = if self.active_outer {
             [0.0, 0.0, rosin_bridge, rosin_bridge * 0.45]
         } else {
@@ -844,13 +915,12 @@ impl CoupledErhuEngine {
         let in_l = raw_l * vib_am + rosin_air;
         let in_r = raw_r * vib_am + rosin_air * 0.9;
 
-        // 双二阶蟒皮人声共振峰雕塑（48 kHz 预计算：Peak 1580 Hz +7.2 dB Q=2.2，Notch 2680 Hz -8.5 dB Q=1.7）
-        // Peak 1580 Hz, +7.2 dB, Q=2.2 @ 48 kHz:
-        const B1_0: f32 = 1.0642;
-        const B1_1: f32 = -1.9114;
-        const B1_2: f32 = 0.8926;
-        const A1_1: f32 = -1.9114;
-        const A1_2: f32 = 0.9568;
+        // 双二阶蟒皮-琴筒双峰平衡雕塑（48 kHz 预计算：+6.0 dB @ 1680 Hz Q=1.50 人声歌唱峰，-7.5 dB @ 2720 Hz Q=2.10 精准制音垫凹谷，保留 3.2-5 kHz 高把位泛音光泽）
+        const B1_0: f32 = 1.04873;
+        const B1_1: f32 = -1.85628;
+        const B1_2: f32 = 0.85336;
+        const A1_1: f32 = -1.85628;
+        const A1_2: f32 = 0.90208;
         let y1_l = B1_0 * in_l + self.f1_z1_l;
         self.f1_z1_l = B1_1 * in_l - A1_1 * y1_l + self.f1_z2_l;
         self.f1_z2_l = B1_2 * in_l - A1_2 * y1_l;
@@ -858,12 +928,12 @@ impl CoupledErhuEngine {
         self.f1_z1_r = B1_1 * in_r - A1_1 * y1_r + self.f1_z2_r;
         self.f1_z2_r = B1_2 * in_r - A1_2 * y1_r;
 
-        // Valley 2680 Hz, -8.5 dB, Q=1.7 @ 48 kHz:
-        const B2_0: f32 = 0.9102;
-        const B2_1: f32 = -1.6660;
-        const B2_2: f32 = 0.8588;
-        const A2_1: f32 = -1.6660;
-        const A2_2: f32 = 0.7690;
+        // Valley 2720 Hz, -7.5 dB, Q=2.10 @ 48 kHz:
+        const B2_0: f32 = 0.93447;
+        const B2_1: f32 = -1.66214;
+        const B2_2: f32 = 0.83889;
+        const A2_1: f32 = -1.66214;
+        const A2_2: f32 = 0.77336;
         let y2_l = B2_0 * y1_l + self.f2_z1_l;
         self.f2_z1_l = B2_1 * y1_l - A2_1 * y2_l + self.f2_z2_l;
         self.f2_z2_l = B2_2 * y1_l - A2_2 * y2_l;

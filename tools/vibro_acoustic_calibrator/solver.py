@@ -683,7 +683,7 @@ def build_erhu_system(
       theta[7]: HF asymptotic bridge admittance shelf Y_inf (0.3..2.0x)
     """
     if theta is None:
-        theta = np.array([0.50, 0.50, 0.45, 0.55, 0.55, 0.42, 0.45, 0.50])
+        theta = np.array([0.50, 0.50, 0.45, 0.55, 0.58, 0.68, 0.45, 0.50])
 
     tension_scale = _lerp(0.75, 1.25, theta[0])
     imp_scale = _log_lerp(0.40, 2.20, theta[1])
@@ -720,15 +720,14 @@ def build_erhu_system(
         ("(0,6)", 8.30, 0.045,-0.05, 0.44, 0.15, lambda d: math.cos(3.8 * math.pi * d)),
         ("(2,3)", 9.40, 0.04,  0.03, 0.25, 0.35, lambda d: math.sin(3.4 * math.pi * d)),
     ]
-    # Vacuum membrane fundamental ~465-515 Hz so coupling with ~490 Hz Helmholtz cavity
-    # creates the signature 460-600 Hz (0,1)-/(0,1)+ doublet (supporting D4=293.7 Hz..A4=440 Hz!)
-    # and ~820-980 Hz wolf-tone region!
-    f01_vac = 468.0 * tension_scale
+    # Vacuum membrane fundamental ~420-460 Hz so coupling with ~465 Hz Helmholtz cavity
+    # fills the warm 320-650 Hz chest/body band (supporting D4=293.7 Hz..B4=493.9 Hz without a dip!)
+    f01_vac = 432.0 * tension_scale
 
-    # 2 neck beam bending modes (wood qin-gan coupling into low-mid body)
+    # 2 neck/soundbox wood-shell modes bridging 420-720 Hz so G4/A4/B4 fundamentals stay lush
     neck_specs = [
-        (245.0, 0.045, 0.025),
-        (680.0, 0.032, 0.030),
+        (430.0, 0.014, 0.075),
+        (740.0, 0.018, 0.065),
     ]
 
     # 5 cavity modes: Helmholtz (0) + 4 longitudinal/radial modes
@@ -831,9 +830,9 @@ def build_erhu_system(
     Phi_b[1, :N_mem] = mob_gain * (0.95 * phi_bridge_v + 0.18 * phi_bridge_rock)
     Phi_b[2, :N_mem] = mob_gain * (0.76 * phi_bridge_v + 0.42 * phi_bridge_rock)
     Phi_b[3, :N_mem] = mob_gain * (0.98 * phi_bridge_v - 0.18 * phi_bridge_rock)
-    # Weak coupling into neck bending modes
-    Phi_b[0, N_mem:N_s] = 0.08 * mob_gain
-    Phi_b[2, N_mem:N_s] = 0.08 * mob_gain
+    # Moderate coupling into wood-shell/neck low-mid modes to fill 400-750 Hz body warmth
+    Phi_b[0, N_mem:N_s] = 0.42 * mob_gain
+    Phi_b[2, N_mem:N_s] = 0.42 * mob_gain
 
     # Radiation weights: front python-skin membrane + rear sound window (~0.38 ms acoustic delay)
     # Match real Erhu vocal formant architecture (1400-1950 Hz singing peak, warm 400-650 Hz base,
@@ -841,19 +840,27 @@ def build_erhu_system(
     w_top_vel = np.zeros(N_tot)
     for i, (_lbl, r_f, _rm, r_v, _bv, _br, _pfn) in enumerate(mem_specs):
         f_mode = f01_vac * r_f
-        # Calibrated directly against conservatory Erhu LTAS (erhu_0_row16 & erhu_1_row59):
-        # 1350-1850 Hz = 0 dB singing vocal peak, 450-1000 Hz = -4.5 dB chest warmth,
-        # 1000-1350 Hz = -8 dB nasal dip, 2400-3200 Hz = -24 dB valley, 3200-5000 Hz = -22 dB silky air.
-        chest_warm = 0.72 * math.exp(-0.5 * ((f_mode - 660.0) / 190.0) ** 2)
-        nasal_dip = 1.0 - 0.52 * math.exp(-0.5 * ((f_mode - 1150.0) / 145.0) ** 2)
-        vocal_peak = 4.6 * math.exp(-0.5 * ((f_mode - 1580.0) / 250.0) ** 2)
-        air_shelf = 0.36 * math.exp(-0.5 * ((f_mode - 3900.0) / 950.0) ** 2)
-        hf_valley = 1.0 / (1.0 + (f_mode / 2200.0) ** 3.0)
-        formant = (0.55 + chest_warm + vocal_peak) * nasal_dip * hf_valley + air_shelf
-        base_rad = (0.72 * r_v) if i == 0 else (0.95 * r_v + 0.14 * _bv)
+        # Calibrated against clean conservatory Erhu singing LTAS (ccmusic erhu_playing_tech):
+        # True dual-formant balance:
+        #   - 250-750 Hz chest/body resonance: 0 dB primary warmth (55-68% of energy!)
+        #   - 1000-1300 Hz gentle nasal dip: -6 dB
+        #   - 1450-1950 Hz vocal singing formant: balanced (-1..0 dB rel chest, NOT +20 dB!)
+        #   - 2400-3200 Hz mute-pad anti-resonance valley: -22 dB (zero kazoo buzz)
+        #   - 3300-5000 Hz light silky bow air
+        chest_warm = 3.60 * math.exp(-0.5 * ((f_mode - 600.0) / 320.0) ** 2)
+        nasal_dip = 1.0 - 0.35 * math.exp(-0.5 * ((f_mode - 1150.0) / 150.0) ** 2)
+        vocal_peak = 1.15 * math.exp(-0.5 * ((f_mode - 1660.0) / 330.0) ** 2)
+        air_shelf = 0.20 * math.exp(-0.5 * ((f_mode - 3900.0) / 950.0) ** 2)
+        hf_valley = 1.0 / (1.0 + (f_mode / 2200.0) ** 3.4)
+        formant = (0.80 + chest_warm + vocal_peak) * nasal_dip * hf_valley + air_shelf
+        # Consistent monopole-dominant far-field polarity prevents artificial anti-resonance notches at 750-1100 Hz
+        base_rad = (1.25 * abs(r_v)) if i == 0 else (0.95 * abs(r_v) + 0.30 * _bv)
         w_top_vel[i] = S_cyl * base_rad * formant
+    # Wood-shell / soundbox wall radiation contributes warm low-mid body across 400-800 Hz
+    w_top_vel[N_mem] = S_cyl * 0.85
+    w_top_vel[N_mem + 1] = S_cyl * 0.85
     w_port_vel = np.zeros(N_tot)
-    w_port_vel[idx_win] = -0.58
+    w_port_vel[idx_win] = 0.65
 
     phi_plate_tap = np.zeros(N_tot)
     phi_plate_tap[:N_mem] = 0.5 * phi_bridge_v

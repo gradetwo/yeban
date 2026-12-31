@@ -160,87 +160,119 @@ fn render_guqin_guanshanyue() -> Vec<(f32, f32)> {
     apply_subtle_room(&out, 0.12)
 }
 
-/// 2. 二胡名曲：《二泉映月》引子与第一乐句（G调 5=D4=293.66 Hz，内外弦歌唱性演绎）
+/// 2. 二胡名曲：《二泉映月》引子与第一乐句（G调 5=D4=293.66 Hz，散板呼吸+垫指滑音+换把+压揉/滚揉+连分弓对比）
 fn render_erhu_erquan() -> Vec<(f32, f32)> {
     let mut erhu = CoupledErhuEngine::new(FS_F);
-    let beat = (FS as f32 * 0.78) as usize; // 深沉慢板 ~77 BPM
-    let total = beat * 20;
-    let mut out = Vec::with_capacity(total);
 
-    // (sample, freq_hz, bow_vel, bow_force, glide_s, vib_semi)
+    struct ErhuNote {
+        dur_s: f32,
+        freq: f32,
+        bv: f32,
+        bf: f32,
+        glide_s: f32,
+        vib_semi: f32,
+        vib_rate: f32,
+        vib_delay: f32,
+        slur_in: bool,
+        slur_out: bool,
+        swell_peak: f32, // 弓腹强弱起伏位置 (0.0..1.0)，模拟“叹息弓法”的渐强渐弱峰值
+    }
+
     // 1=G4(392.00), 6,=E4(329.63), 5,=D4(293.66), 2=A4(440.00), 3=B4(493.88), 5=D5(587.33), 6=E5(659.25)
-    type ErhuSeg = (usize, f32, f32, f32, f32, f32);
-    let segs: &[ErhuSeg] = &[
-        // 标志性悲叹引子：5, -> 1 -> 6, -> 5,
-        (0, 293.66, 0.24, 0.21, 0.03, 0.10),                  // D4 内空弦 长拉弓渐起
-        (beat * 2, 392.00, 0.28, 0.23, 0.16, 0.24),           // G4 慢上滑+深滚揉
-        (beat * 3 + beat / 2, 329.63, -0.25, 0.21, 0.10, 0.20), // E4 推弓回落
-        (beat * 4 + beat / 2, 293.66, -0.22, 0.19, 0.08, 0.12), // D4 叹息收句
-        // 第一乐句：5, 6, 1 2 | 3 - 2 1 | 6, 1 2 3 | 5 - 3 2
-        (beat * 6, 293.66, 0.23, 0.20, 0.04, 0.08),           // D4
-        (beat * 6 + beat / 2, 329.63, 0.26, 0.22, 0.06, 0.18), // E4
-        (beat * 7, 392.00, -0.27, 0.22, 0.07, 0.20),          // G4 推弓
-        (beat * 8, 440.00, 0.28, 0.22, 0.08, 0.16),           // A4 外空弦 拉弓（丝滑过渡！）
-        (beat * 9, 493.88, 0.30, 0.23, 0.12, 0.25),           // B4 慢滑揉弦
-        (beat * 10 + beat / 2, 440.00, -0.26, 0.21, 0.07, 0.16), // A4
-        (beat * 11, 392.00, -0.25, 0.21, 0.08, 0.18),         // G4
-        // 高潮推向 D5-E5 再回落：1 2 3 5 | 6 5 3 2 | 1 6, 5, -
-        (beat * 12, 440.00, 0.27, 0.22, 0.06, 0.15),          // A4
-        (beat * 12 + beat / 2, 493.88, 0.29, 0.23, 0.06, 0.20), // B4
-        (beat * 13, 587.33, 0.31, 0.24, 0.12, 0.26),          // D5 抒情高点
-        (beat * 14 + beat / 2, 659.25, -0.29, 0.23, 0.10, 0.24), // E5 推弓
-        (beat * 15 + beat / 2, 587.33, -0.27, 0.22, 0.08, 0.22), // D5
-        (beat * 16, 493.88, 0.26, 0.21, 0.09, 0.20),          // B4
-        (beat * 16 + beat / 2, 440.00, 0.24, 0.20, 0.08, 0.16), // A4
-        (beat * 17, 392.00, -0.24, 0.20, 0.10, 0.20),         // G4 落定
-        (beat * 18, 329.63, -0.21, 0.18, 0.10, 0.16),         // E4
-        (beat * 18 + beat / 2, 293.66, 0.18, 0.17, 0.08, 0.10), // D4 渐弱长音
-        (beat * 19 + beat / 2, 293.66, 0.00, 0.00, 0.05, 0.00), // 离弓余韵
+    let score: &[ErhuNote] = &[
+        // === 引子（散板叹息）：5, (长气起弓) -> [垫指6,] -> 1 (慢上滑+深压揉) -> 6, -> 5, (尾音微叹收束) ===
+        ErhuNote { dur_s: 1.48, freq: 293.66, bv:  0.22, bf: 0.21, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.25, slur_in: false, slur_out: true,  swell_peak: 0.72 }, // D4 空弦由弱渐强
+        ErhuNote { dur_s: 0.13, freq: 329.63, bv:  0.24, bf: 0.19, glide_s: 0.07, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.20, slur_in: true,  slur_out: true,  swell_peak: 0.50 }, // 垫指经过音 E4
+        ErhuNote { dur_s: 1.38, freq: 392.00, bv:  0.27, bf: 0.21, glide_s: 0.14, vib_semi: 0.25, vib_rate: 4.6, vib_delay: 0.19, slur_in: true,  slur_out: false, swell_peak: 0.38 }, // G4 悲叹主音+慢压揉
+        ErhuNote { dur_s: 0.05, freq: 392.00, bv:  0.00, bf: 0.02, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.6, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 换弓气口
+        ErhuNote { dur_s: 0.06, freq: 440.00, bv: -0.20, bf: 0.17, glide_s: 0.02, vib_semi: 0.00, vib_rate: 5.0, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.50 }, // 上倚音 A4 打音
+        ErhuNote { dur_s: 0.82, freq: 329.63, bv: -0.23, bf: 0.19, glide_s: 0.09, vib_semi: 0.21, vib_rate: 4.8, vib_delay: 0.16, slur_in: true,  slur_out: true,  swell_peak: 0.45 }, // E4 推弓柔落
+        ErhuNote { dur_s: 1.02, freq: 293.66, bv: -0.17, bf: 0.16, glide_s: 0.11, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.25, slur_in: true,  slur_out: false, swell_peak: 0.30 }, // D4 叹息渐弱
+        ErhuNote { dur_s: 0.16, freq: 293.66, bv:  0.00, bf: 0.00, glide_s: 0.03, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 乐句留白呼吸
+
+        // === 第一乐句（叙事展开）：5, 6, (连拉) | 1 (推) | 2 3 (连拉上扬) | 2 1 (推弓回转) ===
+        ErhuNote { dur_s: 0.40, freq: 293.66, bv:  0.21, bf: 0.18, glide_s: 0.02, vib_semi: 0.00, vib_rate: 5.2, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.55 }, // D4
+        ErhuNote { dur_s: 0.44, freq: 329.63, bv:  0.24, bf: 0.20, glide_s: 0.06, vib_semi: 0.16, vib_rate: 5.2, vib_delay: 0.14, slur_in: true,  slur_out: false, swell_peak: 0.60 }, // E4
+        ErhuNote { dur_s: 0.78, freq: 392.00, bv: -0.25, bf: 0.20, glide_s: 0.08, vib_semi: 0.22, vib_rate: 5.3, vib_delay: 0.15, slur_in: false, slur_out: false, swell_peak: 0.45 }, // G4 推弓歌唱
+        ErhuNote { dur_s: 0.56, freq: 440.00, bv:  0.26, bf: 0.20, glide_s: 0.05, vib_semi: 0.00, vib_rate: 5.4, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.65 }, // A4 外空弦拉起
+        ErhuNote { dur_s: 1.24, freq: 493.88, bv:  0.29, bf: 0.21, glide_s: 0.13, vib_semi: 0.26, vib_rate: 5.1, vib_delay: 0.18, slur_in: true,  slur_out: false, swell_peak: 0.42 }, // B4 慢上滑+深揉
+        ErhuNote { dur_s: 0.42, freq: 440.00, bv: -0.24, bf: 0.19, glide_s: 0.06, vib_semi: 0.00, vib_rate: 5.2, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.45 }, // A4 推弓连落
+        ErhuNote { dur_s: 0.74, freq: 392.00, bv: -0.22, bf: 0.18, glide_s: 0.08, vib_semi: 0.19, vib_rate: 4.9, vib_delay: 0.16, slur_in: true,  slur_out: false, swell_peak: 0.35 }, // G4
+        ErhuNote { dur_s: 0.07, freq: 392.00, bv:  0.00, bf: 0.01, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.9, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 换气准备冲高潮
+
+        // === 高潮换把段（激情舒展）：2 3 [换把垫指] -> 5 (高潮长音) -> 6 5 (推弓回荡) -> 3 2 -> 1 6, 5, (渐慢收尾) ===
+        ErhuNote { dur_s: 0.38, freq: 440.00, bv:  0.25, bf: 0.19, glide_s: 0.03, vib_semi: 0.00, vib_rate: 5.5, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.65 }, // A4
+        ErhuNote { dur_s: 0.36, freq: 493.88, bv:  0.29, bf: 0.20, glide_s: 0.06, vib_semi: 0.15, vib_rate: 5.5, vib_delay: 0.14, slur_in: true,  slur_out: true,  swell_peak: 0.75 }, // B4 换把垫指过渡
+        ErhuNote { dur_s: 1.28, freq: 587.33, bv:  0.29, bf: 0.24, glide_s: 0.15, vib_semi: 0.27, vib_rate: 4.8, vib_delay: 0.17, slur_in: true,  slur_out: false, swell_peak: 0.48 }, // D5 高把位换把滑入+快弓轻压深压揉
+        ErhuNote { dur_s: 0.05, freq: 587.33, bv:  0.00, bf: 0.01, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.8, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 换弓气口
+        ErhuNote { dur_s: 0.86, freq: 659.25, bv: -0.28, bf: 0.23, glide_s: 0.12, vib_semi: 0.24, vib_rate: 5.0, vib_delay: 0.16, slur_in: false, slur_out: true,  swell_peak: 0.42 }, // E5 推弓最高音（轻压快弓清亮歌唱）
+        ErhuNote { dur_s: 0.56, freq: 587.33, bv: -0.26, bf: 0.22, glide_s: 0.09, vib_semi: 0.21, vib_rate: 5.0, vib_delay: 0.14, slur_in: true,  slur_out: false, swell_peak: 0.40 }, // D5 顺滑回落
+        ErhuNote { dur_s: 0.46, freq: 493.88, bv:  0.25, bf: 0.19, glide_s: 0.10, vib_semi: 0.18, vib_rate: 5.1, vib_delay: 0.15, slur_in: false, slur_out: true,  swell_peak: 0.45 }, // B4 换把回中把位
+        ErhuNote { dur_s: 0.44, freq: 440.00, bv:  0.22, bf: 0.18, glide_s: 0.07, vib_semi: 0.00, vib_rate: 5.0, vib_delay: 0.20, slur_in: true,  slur_out: false, swell_peak: 0.40 }, // A4
+        ErhuNote { dur_s: 0.86, freq: 392.00, bv: -0.23, bf: 0.19, glide_s: 0.10, vib_semi: 0.21, vib_rate: 4.6, vib_delay: 0.18, slur_in: false, slur_out: true,  swell_peak: 0.35 }, // G4 落定叹息
+        ErhuNote { dur_s: 0.68, freq: 329.63, bv: -0.19, bf: 0.17, glide_s: 0.11, vib_semi: 0.15, vib_rate: 4.5, vib_delay: 0.18, slur_in: true,  slur_out: false, swell_peak: 0.35 }, // E4 渐慢
+        ErhuNote { dur_s: 1.25, freq: 293.66, bv:  0.18, bf: 0.18, glide_s: 0.12, vib_semi: 0.00, vib_rate: 4.4, vib_delay: 0.25, slur_in: false, slur_out: false, swell_peak: 0.25 }, // D4 尾音渐弱消散
+        ErhuNote { dur_s: 0.48, freq: 293.66, bv:  0.00, bf: 0.00, glide_s: 0.05, vib_semi: 0.00, vib_rate: 4.4, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 离弓余韵
     ];
 
-    let mut idx = 0;
-    let mut cur_start = 0usize;
-    let mut cur_end = beat * 2;
-    let mut cur_f = 293.66_f32;
-    let mut cur_bv = 0.24_f32;
-    let mut cur_bf = 0.21_f32;
-    let mut cur_gt = 0.03_f32;
-    let mut cur_vib = 0.10_f32;
+    let total_s: f32 = score.iter().map(|n| n.dur_s).sum();
+    let total = (total_s * FS_F) as usize;
+    let mut out = Vec::with_capacity(total + 64);
 
-    for n in 0..total {
-        let mut changed = false;
-        while idx < segs.len() && segs[idx].0 == n {
-            let (st, f, bv, bf, gt, vib) = segs[idx];
-            cur_start = st;
-            cur_end = if idx + 1 < segs.len() { segs[idx + 1].0 } else { total };
-            cur_f = f;
-            cur_bv = bv;
-            cur_bf = bf;
-            cur_gt = gt;
-            cur_vib = vib;
-            idx += 1;
-            changed = true;
+    for note in score {
+        let seg_len = ((note.dur_s * FS_F) as usize).max(1);
+        erhu.set_vibrato_style(note.vib_rate, note.vib_delay);
+
+        for k in 0..seg_len {
+            if k == 0 || k % 64 == 0 {
+                let u = (k as f32 / seg_len as f32).clamp(0.0, 1.0);
+                let (bv_now, bf_now) = if note.bv.abs() < 1e-4 {
+                    (0.0, note.bf)
+                } else {
+                    // 连弓首尾不截断音量，分弓/句首句尾做真实手腕呼吸渐入渐出
+                    let att = if note.slur_in {
+                        1.0
+                    } else {
+                        let a = (u / 0.16).min(1.0);
+                        0.22 + 0.78 * (a * a * (3.0 - 2.0 * a))
+                    };
+                    let rel = if note.slur_out {
+                        1.0
+                    } else {
+                        let r = ((1.0 - u) / 0.18).min(1.0);
+                        0.24 + 0.76 * (r * r * (3.0 - 2.0 * r))
+                    };
+                    // 倾斜弓腹弧线（叹息弓法：先推高后柔收，或渐强推入下一音）
+                    let peak = note.swell_peak.clamp(0.15, 0.85);
+                    let phase = if u < peak {
+                        0.5 * u / peak
+                    } else {
+                        0.5 + 0.5 * (u - peak) / (1.0 - peak)
+                    };
+                    let belly = 0.74 + 0.34 * (std::f32::consts::PI * phase).sin();
+                    let env = att * rel * belly;
+                    // 换把慢滑音前段微卸弓压，滑到位后稳压发声
+                    let shift_dip = if note.glide_s >= 0.12 && u < 0.18 {
+                        0.93 + 0.07 * (u / 0.18)
+                    } else {
+                        1.0
+                    };
+                    (
+                        note.bv * (0.58 + 0.44 * env),
+                        note.bf * (0.68 + 0.34 * env) * shift_dip,
+                    )
+                };
+
+                if k == 0 {
+                    erhu.set_bow_state(note.freq, bv_now, bf_now, note.glide_s, note.vib_semi);
+                } else {
+                    erhu.set_bow_expression(bv_now, bf_now);
+                }
+            }
+            out.push(erhu.process_sample());
         }
-        // 每 64 采样 (~1.3 ms) 更新真实二胡运弓呼吸弧线：起弓渐强 -> 弓腹歌唱 -> 换弓前柔和气口收束
-        if changed || n % 64 == 0 {
-            let seg_len = (cur_end.saturating_sub(cur_start)).max(1) as f32;
-            let u = ((n.saturating_sub(cur_start)) as f32 / seg_len).clamp(0.0, 1.0);
-            let arch = if cur_bv.abs() < 1e-4 {
-                0.0
-            } else {
-                let attack = (u / 0.12).min(1.0);
-                let attack_s = attack * attack * (3.0 - 2.0 * attack);
-                let release = ((1.0 - u) / 0.14).min(1.0);
-                let release_s = release * release * (3.0 - 2.0 * release);
-                let belly = 0.78 + 0.30 * (std::f32::consts::PI * u).sin();
-                (0.28 + 0.72 * attack_s) * (0.36 + 0.64 * release_s) * belly
-            };
-            let gt_use = if changed { cur_gt } else { 0.015 };
-            erhu.set_bow_state(cur_f, cur_bv * (0.72 + 0.30 * arch), cur_bf * (0.78 + 0.26 * arch), gt_use, cur_vib);
-        }
-        out.push(erhu.process_sample());
     }
-    apply_subtle_room(&out, 0.16)
+    apply_subtle_room(&out, 0.17)
 }
 
 /// 3. 琵琶名曲：《春江花月夜》主题（轮指长音 + 弹挑颗粒 + 扫拂煞音）
