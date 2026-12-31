@@ -1309,11 +1309,23 @@ fn sanitize_next_step_arguments(
                     }
                 }
                 // 数值越界：优先用错误数据里的 min/max 或 domainMin/domainMax（允许单边），
-                // 其次从 detail 解析；durationTicks 这类只报 min 的错误也要能钳位。
+                // 其次 range:[min,max]（propose_section 一族的形状），再从 detail 解析；
+                // durationTicks 这类只报 min 的错误也要能钳位。只带 range 而 detail
+                // 无 a..=b 的错误（如 onsetsPerBar 超格位数）此前钳不了位，
+                // nextStep 原样回带非法值重放死循环（ISS-MYB2JS31-736B4D）。
+                let range_pair = data
+                    .get("range")
+                    .and_then(Value::as_array)
+                    .and_then(|items| match items.as_slice() {
+                        [lo, hi] => Some((lo.as_f64()?, hi.as_f64()?)),
+                        _ => None,
+                    })
+                    .filter(|(lo, hi)| lo <= hi);
                 let max_bound = data
                     .get("max")
                     .or_else(|| data.get("domainMax"))
-                    .and_then(Value::as_f64);
+                    .and_then(Value::as_f64)
+                    .or_else(|| range_pair.map(|(_, hi)| hi));
                 // ISS-MYA1YZSJ-1EFA92: an exclusive lower bound must not
                 // clamp onto the bound itself (audition seconds<=0
                 // "corrected" to seconds:0, looping forever). Step one
@@ -1336,7 +1348,8 @@ fn sanitize_next_step_arguments(
                     None => data
                         .get("min")
                         .or_else(|| data.get("domainMin"))
-                        .and_then(Value::as_f64),
+                        .and_then(Value::as_f64)
+                        .or_else(|| range_pair.map(|(lo, _)| lo)),
                 };
                 let range = match (min_bound, max_bound) {
                     (Some(min), Some(max)) if min <= max => Some((Some(min), Some(max))),

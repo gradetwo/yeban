@@ -468,9 +468,11 @@ fn theory_grid_invalid(
         return BuildFault::domain(
             BuildCode::InvalidParameterRange,
             format!(
-                "每小节音头数 {onsets_per_bar} 超过流派 `{style_preset}`（{meter}）的格位数 {slots}"
+                "`onsetsPerBar` 必须在 1..={slots}, 实际 {onsets_per_bar}（流派 `{style_preset}`（{meter}）一小节的格位数）"
             ),
             json!({
+                "field": "onsetsPerBar",
+                "range": [1, slots],
                 "stylePreset": style_preset,
                 "onsetsPerBar": onsets_per_bar,
                 "maxOnsetsPerBar": slots,
