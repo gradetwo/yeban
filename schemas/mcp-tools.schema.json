@@ -136,6 +136,7 @@
         "targetTrackInaudible",
         "threadsClamped",
         "undoCrossedSessionBoundary",
+        "undoForkedAnonymousBranch",
         "undoStepsClamped",
         "unrecognisedEffectParam",
         "unrecognisedInstrumentParam",

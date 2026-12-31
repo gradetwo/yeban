@@ -15,11 +15,11 @@
 | `outDir` | `string` | 是 | —（说明未给） | 切片输出目录（会创建，含父目录）；切片 WAV 与同名 .sfz 落在此处；约束：≤1024 |
 | `transform` | `string` | 否 | `"none"` | 变形规格（缺省 none）：none \| tape:<0.25..=4> 变速变调 \| shift:<-1200..=1200> 移调音分 \| stretch:<0.25..=4> 拉伸；与 CLI --slice-transform 同词表，非法规格响亮拒绝；约束：≤64 |
 | `baseKey` | `integer` | 否 | `60` | 第 0 片根音（MIDI 0..=127，缺省 60 = C4，逐片 +1；根音+片数超 127 响亮拒绝） |
-| `cuts` | `array` | 否 | —（说明未给） | 显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、>= 0、< 总时长，升序去重后用 |
-| `minGapMs` | `number` | 否 | `80.0` | onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与） |
-| `thresholdDb` | `number` | 否 | `-50.0` | onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与） |
+| `cuts` | `array` | 否 | —（说明未给） | 显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、> 0、< 总时长且严格递增（换算到采样帧不得重合）；乱序/重复/退化切点响亮拒绝（不静默排序或去重）；不可与 mode/thresholdDb/minGapMs/minSilenceMs 同时给 |
+| `minGapMs` | `number` | 否 | `80.0` | onset 检测最小切点间隔（毫秒，缺省 80；仅 onsets 模式，与 cuts 或非 onsets 模式同给会响亮拒绝） |
+| `thresholdDb` | `number` | 否 | `-50.0` | onset 检测绝对底线（dBFS，缺省 -50；与 cuts 同给会响亮拒绝） |
 | `mode` | `string` | 否 | `"onsets"` | onsets \| stripSilence \| trimSilence (default onsets)；约束：≤32 |
-| `minSilenceMs` | `number` | 否 | `120.0` | Min silence ms for strip/trim (default 120) |
+| `minSilenceMs` | `number` | 否 | `120.0` | Min silence ms for strip/trim (default 120; 仅 stripSilence/trimSilence 生效，与 cuts 同给会响亮拒绝) |
 | `overwrite` | `boolean` | 否 | `false` | Whether to overwrite existing slice WAV/SFZ files (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码

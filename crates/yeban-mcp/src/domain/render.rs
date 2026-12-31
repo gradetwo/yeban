@@ -5362,20 +5362,23 @@ fn bake_one_frozen_track(
     FROZEN_BAKE_IN_PROGRESS.with(|flag| flag.set(true));
     let artifact = build(&clone, project_path, &bake_request, now_ms, assets);
     FROZEN_BAKE_IN_PROGRESS.with(|flag| flag.set(false));
-    let artifact = artifact.map_err(|fault| format!("烘焙渲染失败：{fault:?}"))?;
+    let artifact = artifact.map_err(|fault| format!("frozen bake render failed: {fault:?}"))?;
     if artifact.channels != 2 {
-        return Err(format!("烘焙产物不是立体声（{} 声道）", artifact.channels));
+        return Err(format!(
+            "frozen bake artifact is not stereo ({} channels)",
+            artifact.channels
+        ));
     }
     let end = artifact
         .header_bytes
         .checked_add(artifact.payload_bytes)
-        .ok_or_else(|| "烘焙产物头 + 负载溢出".to_owned())?;
+        .ok_or_else(|| "frozen bake artifact header + payload overflow".to_owned())?;
     let payload = artifact
         .bytes
         .get(artifact.header_bytes..end)
-        .ok_or_else(|| "烘焙产物负载越界".to_owned())?;
+        .ok_or_else(|| "frozen bake artifact payload out of bounds".to_owned())?;
     if !payload.len().is_multiple_of(4) {
-        return Err("烘焙产物负载不是 f32 对齐".to_owned());
+        return Err("frozen bake artifact payload is not f32-aligned".to_owned());
     }
     let samples: Vec<f32> = payload
         .as_chunks::<4>()
@@ -5384,7 +5387,7 @@ fn bake_one_frozen_track(
         .map(|chunk| f32::from_le_bytes(*chunk))
         .collect();
     if samples.len() != artifact.frames as usize * 2 {
-        return Err("烘焙产物帧数与负载不符".to_owned());
+        return Err("frozen bake artifact frame count does not match payload".to_owned());
     }
     Ok((
         Arc::from(samples.into_boxed_slice()),
