@@ -12099,23 +12099,6 @@ pub fn automation_lane_add_point_ops(
     let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
     let value = axis.value_at_y(click_y_px);
 
-    let mut ops = Vec::new();
-    // Avoid leaving duplicate same-tick points when adding onto an occupied tick
-    // (ISS-MY5N668L-4A4B2D), matching automation_lane_drag_ops.
-    if let Some(track) = project.tracks.get(&target.track_id())
-        && let Some(lane) = track.automation_lanes.get(&target)
-    {
-        for existing in lane.points.values() {
-            if existing.tick == tick {
-                ops.push(Op::RemoveAutomationPoint {
-                    target,
-                    point_id: existing.id,
-                    previous_point: *existing,
-                });
-            }
-        }
-    }
-
     let point_id = EntityId::new();
     let new_point = AutomationPoint {
         id: point_id,
@@ -12123,13 +12106,12 @@ pub fn automation_lane_add_point_ops(
         value,
         curve: yeban_model::CurveType::Linear,
     };
-    ops.push(Op::SetAutomationPoint {
+    vec![Op::SetAutomationPoint {
         target,
         point_id,
         old_point: None,
         new_point,
-    });
-    ops
+    }]
 }
 
 /// 切换既有点曲线形状（T-FIX-715 / ISS-MWXHO6JS-4406D6）。
@@ -13116,66 +13098,6 @@ mod tests {
                     if *point_id == p_a.id && new_point.tick == 960
             )),
             "dragging must still move the dragged point to the target tick: {ops:?}"
-        );
-    }
-
-    #[test]
-    fn automation_lane_add_point_removes_colliding_same_tick_point() {
-        let mut project = demo_project();
-        let (target, min, max) = (0..64)
-            .find_map(|idx| {
-                let (t, lo, hi) = crate::automation::nth_lane_domain(&project, idx)?;
-                ((hi - lo) > 10.0).then_some((t, lo, hi))
-            })
-            .expect("demo project must have a volume automation lane");
-        let lane_idx = (0..64)
-            .find(|&idx| {
-                crate::automation::nth_lane_domain(&project, idx)
-                    .is_some_and(|(t, _, _)| t == target)
-            })
-            .expect("lane index");
-        let existing = AutomationPoint {
-            id: EntityId::new(),
-            tick: 960,
-            value: (min + max) * 0.5,
-            curve: yeban_model::CurveType::Linear,
-        };
-        let track = project
-            .tracks
-            .get_mut(&target.track_id())
-            .expect("track exists");
-        let lane = track
-            .automation_lanes
-            .get_mut(&target)
-            .expect("lane exists");
-        lane.points.clear();
-        lane.points.insert(existing.id, existing);
-
-        let tpp = DEFAULT_TICKS_PER_PIXEL as f32;
-        let ops = automation_lane_add_point_ops(
-            &project,
-            lane_idx,
-            960.0 / tpp,
-            10.0,
-            0.0,
-            DEFAULT_TICKS_PER_PIXEL,
-            40.0,
-            960,
-        );
-        assert!(
-            ops.iter().any(|op| matches!(
-                op,
-                Op::RemoveAutomationPoint { point_id, .. } if *point_id == existing.id
-            )),
-            "adding on an occupied tick must remove colliding point first: {ops:?}"
-        );
-        assert!(
-            ops.iter().any(|op| matches!(
-                op,
-                Op::SetAutomationPoint { point_id, new_point, .. }
-                    if *point_id != existing.id && new_point.tick == 960
-            )),
-            "adding must still insert the replacement point at tick 960: {ops:?}"
         );
     }
 

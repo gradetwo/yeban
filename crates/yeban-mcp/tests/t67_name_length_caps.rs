@@ -46,8 +46,10 @@ struct Fixture {
 }
 
 fn setup(dispatcher: &mut Dispatcher) -> Fixture {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "yeban-t67-name-caps-{}-{}.yeban",
+        "yeban-t67-name-caps-{}-{}-{seq}.yeban",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

@@ -28,8 +28,10 @@ fn call_json(dispatcher: &mut Dispatcher, id: &str, tool: &str, arguments: Value
 }
 
 fn open_project(dispatcher: &mut Dispatcher) -> String {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "yeban-unknown-kind-{}-{}.yeban",
+        "yeban-unknown-kind-{}-{}-{seq}.yeban",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

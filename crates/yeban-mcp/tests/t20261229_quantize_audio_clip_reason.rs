@@ -51,8 +51,10 @@ fn write_pcm16_mono_wav(path: &std::path::Path, sample_rate: u32, frames: u32) {
 /// Project with one MIDI clip and one (pool-only) audio clip.
 /// Returns (track_id, midi_clip_id, audio_clip_id).
 fn project_with_midi_and_audio_clips(dispatcher: &mut Dispatcher) -> (String, String, String) {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let stamp = format!(
-        "{}-{}",
+        "{}-{}-{seq}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

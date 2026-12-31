@@ -36,8 +36,10 @@ fn call_tool(dispatcher: &mut Dispatcher, tool: &str, arguments: Value) -> Value
 }
 
 fn open_scratch_project(dispatcher: &mut Dispatcher) -> std::path::PathBuf {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "yeban_2020590_{}_{}.yeban",
+        "yeban_2020590_{}_{}_{seq}.yeban",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
