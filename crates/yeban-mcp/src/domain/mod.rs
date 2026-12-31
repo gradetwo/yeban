@@ -4660,6 +4660,10 @@ struct ReceiptRequest {
     placement_batch: Option<(usize, i64, Option<EntityId>)>,
     /// 摆放 remove 的条数回执（单条与批量同口径）。
     placement_removed: Option<usize>,
+    /// ISS-MYAF7961-1F6C85：本次编译 op 的摆放影响汇总（被删摆放/被销毁
+    /// cue/波纹平移/裁剪计数与有界清单），deleteRange 与单删回执不得只报
+    /// 全零音符计数。
+    placement_impact: Option<Value>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
     /// 音符变更的去重统计（ISS-MY7V9EYB-3AC121 / ISS-MY7V9N8B-705A83）。
@@ -4883,6 +4887,13 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
             "removedPlacementCount".to_owned(),
             Value::from(removed_count),
         );
+    }
+    if let Some(impact) = request.placement_impact
+        && let Some(fields) = impact.as_object()
+    {
+        for (key, value) in fields {
+            receipt.insert(key.clone(), value.clone());
+        }
     }
     if let Some((track_id, placement_id)) = request.placement
         && let Some(placement) = placement_brief(project, track_id, placement_id)
@@ -5626,6 +5637,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 placement: placed_placement_id.map(|id| (track_id, id)),
                 placement_batch: None,
                 placement_removed: None,
+                placement_impact: None,
                 added_notes,
                 note_mutation,
             },
@@ -6132,6 +6144,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             Some(notes::PlacementEdit::Remove { removals }) => Some(removals.len()),
             _ => None,
         },
+        placement_impact: placement_impact_receipt(project, &compiled),
         added_notes,
         note_mutation,
     };
@@ -16748,6 +16761,183 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
         _ => {}
     });
     warnings
+}
+
+/// ISS-MYAF7961-1F6C85：从编译后 op 汇总摆放影响进回执——被删摆放、
+/// 被销毁的 placement cue、波纹/批量平移的幸存摆放、被裁剪的摆放。
+/// deleteRange 与单删此前回执只有全零音符计数，调用方无从审计 cue
+/// 损失与平移；计数恒精确，清单有界（每类至多 8 条 + truncated 标记）。
+/// 同 id 删后重建（素材起点编辑）不算删除；合并/删轨的 cue 销毁同样计入。
+fn placement_impact_receipt(project: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
+    const MAX_IMPACT_ENTRIES: usize = 8;
+    let mut added_ids: BTreeSet<EntityId> = BTreeSet::new();
+    walk_ops(ops, &mut |op| {
+        if let Op::AddClipPlacement { placement, .. } = op {
+            added_ids.insert(placement.id);
+        }
+    });
+    let mut removed: Vec<Value> = Vec::new();
+    let mut destroyed_cues: Vec<Value> = Vec::new();
+    let mut shifted: Vec<Value> = Vec::new();
+    let mut resized: Vec<Value> = Vec::new();
+    let mut push_destroyed = |placement_id: EntityId, cue: &yeban_model::PlacementCue| {
+        destroyed_cues.push(serde_json::json!({
+            "placementId": placement_id.to_canonical_string(),
+            "cueNumber": cue.number,
+            "cueName": cue.name,
+        }));
+    };
+    let mut push_removed = |track_id: EntityId,
+                            placement: &yeban_model::ClipPlacement,
+                            cue: Option<&yeban_model::PlacementCue>| {
+        let mut entry = serde_json::json!({
+            "trackId": track_id.to_canonical_string(),
+            "placementId": placement.id.to_canonical_string(),
+            "startTick": placement.start_tick,
+            "durationTicks": placement.duration_ticks,
+        });
+        if let Some(cue) = cue {
+            entry["cueNumber"] = Value::from(cue.number.clone());
+            entry["cueName"] = Value::from(cue.name.clone());
+        }
+        removed.push(entry);
+    };
+    walk_ops(ops, &mut |op| match op {
+        Op::RemoveClipPlacement {
+            track_id,
+            placement_id,
+            previous_placement,
+            previous_cue,
+        } if !added_ids.contains(placement_id) => {
+            push_removed(*track_id, previous_placement, previous_cue.as_ref());
+            if let Some(cue) = previous_cue {
+                push_destroyed(*placement_id, cue);
+            }
+        }
+        Op::RemoveTrack {
+            track_id,
+            previous_track,
+            previous_cues,
+            ..
+        } => {
+            let mut placements: Vec<&yeban_model::ClipPlacement> =
+                previous_track.clips.values().collect();
+            placements.sort_by_key(|placement| (placement.start_tick, placement.id));
+            for placement in placements {
+                push_removed(*track_id, placement, previous_cues.get(&placement.id));
+            }
+            for (placement_id, cue) in previous_cues {
+                push_destroyed(*placement_id, cue);
+            }
+        }
+        Op::MergeClipPlacements { previous_cues, .. } => {
+            for (placement_id, cue) in previous_cues {
+                push_destroyed(*placement_id, cue);
+            }
+        }
+        Op::MoveClipPlacement {
+            track_id,
+            placement_id,
+            old_start_tick,
+            new_start_tick,
+        } if old_start_tick != new_start_tick => {
+            push_shifted(
+                &mut shifted,
+                project,
+                *track_id,
+                *placement_id,
+                *old_start_tick,
+                *new_start_tick,
+            );
+        }
+        Op::MoveClipPlacementToTrack {
+            to_track,
+            placement_id,
+            old_start_tick,
+            new_start_tick,
+            ..
+        } if old_start_tick != new_start_tick => {
+            push_shifted(
+                &mut shifted,
+                project,
+                *to_track,
+                *placement_id,
+                *old_start_tick,
+                *new_start_tick,
+            );
+        }
+        Op::SetClipPlacementDuration {
+            track_id,
+            placement_id,
+            old_duration_ticks,
+            new_duration_ticks,
+        } if old_duration_ticks != new_duration_ticks => {
+            resized.push(serde_json::json!({
+                "trackId": track_id.to_canonical_string(),
+                "placementId": placement_id.to_canonical_string(),
+                "oldDurationTicks": old_duration_ticks,
+                "newDurationTicks": new_duration_ticks,
+            }));
+        }
+        _ => {}
+    });
+    if removed.is_empty() && destroyed_cues.is_empty() && shifted.is_empty() && resized.is_empty() {
+        return None;
+    }
+    fn bounded(entries: Vec<Value>, max: usize) -> (usize, Vec<Value>, bool) {
+        let total = entries.len();
+        let truncated = total > max;
+        (total, entries.into_iter().take(max).collect(), truncated)
+    }
+    let (removed_count, removed_list, removed_truncated) = bounded(removed, MAX_IMPACT_ENTRIES);
+    let (destroyed_count, destroyed_list, destroyed_truncated) =
+        bounded(destroyed_cues, MAX_IMPACT_ENTRIES);
+    let (shifted_count, shifted_list, shifted_truncated) = bounded(shifted, MAX_IMPACT_ENTRIES);
+    let (resized_count, resized_list, resized_truncated) = bounded(resized, MAX_IMPACT_ENTRIES);
+    Some(serde_json::json!({
+        "removedPlacementCount": removed_count,
+        "removedPlacements": removed_list,
+        "removedPlacementsTruncated": removed_truncated,
+        "destroyedCueCount": destroyed_count,
+        "destroyedCues": destroyed_list,
+        "destroyedCuesTruncated": destroyed_truncated,
+        "shiftedPlacementCount": shifted_count,
+        "shiftedPlacements": shifted_list,
+        "shiftedPlacementsTruncated": shifted_truncated,
+        "resizedPlacementCount": resized_count,
+        "resizedPlacements": resized_list,
+        "resizedPlacementsTruncated": resized_truncated,
+    }))
+}
+
+fn push_shifted(
+    shifted: &mut Vec<Value>,
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    placement_id: EntityId,
+    old_start_tick: u64,
+    new_start_tick: u64,
+) {
+    // 同一摆放多次平移只报一条：起点保留首次、终点更新为末次。
+    if let Some(entry) = shifted
+        .iter_mut()
+        .find(|entry| entry["placementId"] == placement_id.to_canonical_string())
+    {
+        entry["newStartTick"] = Value::from(new_start_tick);
+        entry["trackId"] = Value::from(track_id.to_canonical_string());
+        return;
+    }
+    let mut entry = serde_json::json!({
+        "trackId": track_id.to_canonical_string(),
+        "placementId": placement_id.to_canonical_string(),
+        "oldStartTick": old_start_tick,
+        "newStartTick": new_start_tick,
+    });
+    if let Some(cue) = project.placement_cues.get(&placement_id) {
+        entry["cueNumber"] = Value::from(cue.number.clone());
+        entry["cueName"] = Value::from(cue.name.clone());
+    }
+    shifted.push(entry);
 }
 
 /// 本次提案因删除音轨或删除最后一个启用的 key 消费设备而级联移除的

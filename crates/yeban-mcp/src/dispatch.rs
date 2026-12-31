@@ -1502,6 +1502,22 @@ fn response_facts(value: &Value) -> Map<String, Value> {
         {
             facts.insert("lossTotal".to_owned(), Value::from(loss_total));
         }
+        // ISS-MYAF7961-1F6C85: positive placement-impact counts (destroyed
+        // cues / removed / ripple-shifted placements) are disclosure facts
+        // and must survive the summary cap.
+        for key in [
+            "destroyedCueCount",
+            "removedPlacementCount",
+            "shiftedPlacementCount",
+        ] {
+            if let Some(count) = data
+                .get(key)
+                .and_then(Value::as_u64)
+                .filter(|count| *count > 0)
+            {
+                facts.insert(key.to_owned(), Value::from(count));
+            }
+        }
         if let Some(warnings) = data.get("warnings").and_then(Value::as_array)
             && !warnings.is_empty()
         {
