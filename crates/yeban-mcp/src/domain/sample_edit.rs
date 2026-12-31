@@ -469,6 +469,58 @@ fn number_list(call: &ToolCall, name: &str) -> Result<Option<Vec<f64>>, Fault> {
     }
 }
 
+/// 拒绝会被 `slice_audio` 静默忽略的参数组合：显式 `cuts` 与
+/// `mode`/检测阈值/间隔参数互斥；自动检测模式下不属于该 mode 的检测参数也响亮拒绝。
+fn reject_ignored_slice_options(call: &ToolCall, options: &SliceOptions) -> Result<(), Fault> {
+    if options.cuts.is_some() {
+        let fields = ["mode", "thresholdDb", "minGapMs", "minSilenceMs"];
+        if let Some(field) = fields
+            .into_iter()
+            .find(|field| call.arguments.contains_key(*field))
+        {
+            let hint = if field == "mode" {
+                "显式 cuts 即手工切点，mode 不生效；删除 mode 只保留 cuts，或删除 cuts 改用自动检测"
+            } else {
+                "显式 cuts 不使用检测阈值/最小间隔/最小静音参数；删除这些参数，或删除 cuts 改用 mode 自动检测"
+            };
+            return Err(fault_json!(
+                invalid_param,
+                format!("`{field}` 与显式 `cuts` 冲突，继续执行会静默忽略 `{field}`"),
+                "reason": "sliceParameterIgnoredWithCuts",
+                "parameter": field,
+                "conflictWith": "cuts",
+                "hint": hint,
+            ));
+        }
+        return Ok(());
+    }
+    let (ignored, mode_name, hint) = match options.mode {
+        yeban_sample_edit::SliceMode::Onsets if call.arguments.contains_key("minSilenceMs") => (
+            "minSilenceMs",
+            "onsets",
+            "minSilenceMs 只在 stripSilence / trimSilence 下生效；删除它或切换 mode",
+        ),
+        yeban_sample_edit::SliceMode::StripSilence | yeban_sample_edit::SliceMode::TrimSilence
+            if call.arguments.contains_key("minGapMs") =>
+        {
+            (
+                "minGapMs",
+                "stripSilence/trimSilence",
+                "minGapMs 只用于 onsets 合并相邻切点；删除它或切换 mode 为 onsets",
+            )
+        }
+        _ => return Ok(()),
+    };
+    Err(fault_json!(
+        invalid_param,
+        format!("`{ignored}` 在 mode={mode_name} 下不生效，拒绝静默忽略"),
+        "reason": "sliceParameterIgnoredByMode",
+        "parameter": ignored,
+        "mode": mode_name,
+        "hint": hint,
+    ))
+}
+
 /// `slice_audio` 规划：参数与 CLI `--slice-audio` 对齐，只算不写。
 pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
     let input = require_path(call, "path")?;
@@ -524,6 +576,7 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
         }
         options.min_silence_ms = min_silence_ms as f32;
     }
+    reject_ignored_slice_options(call, &options)?;
     let overwrite = super::arg_bool(call, "overwrite", false);
     let preflight = yeban_sample_edit::preflight_slice_audio_targets(&input, &out_dir, &options)
         .map_err(slicer_fault)?;

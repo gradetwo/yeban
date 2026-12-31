@@ -2748,7 +2748,7 @@ impl Plan {
                 preview.insert("result".to_owned(), data.clone());
             }
             Self::ImportAudio { import } => {
-                let data = import.data()?;
+                let data = import.data(true)?;
                 if let Value::Object(fields) = data {
                     preview.extend(fields);
                 }
@@ -2904,7 +2904,7 @@ impl Plan {
                     preview.extend(fields);
                 }
                 if let Some(import) = import {
-                    let data = import.data()?;
+                    let data = import.data(true)?;
                     if let Value::Object(fields) = data {
                         preview.extend(fields);
                     }
@@ -4059,7 +4059,12 @@ fn plan_create(
         &BTreeMap::new(),
     )
     .map_err(|error| Fault::io_msg(format!("新建工程的容器写出被拒: {error}")))?;
-    let summary = project_create::seed_summary(&created)?;
+    let preflight = embed_samples::preflight_assets(&created.project, &path, &BTreeMap::new());
+    let preflight_ok = preflight
+        .get("ok")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let summary = project_create::seed_summary(&created, preflight_ok)?;
     let byte_count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     Ok(Plan::Open(Box::new(OpenRequest {
         path,
@@ -13627,6 +13632,70 @@ fn load_warning_values(notes: &[String]) -> Vec<Value> {
         .collect()
 }
 
+/// 把 preflight 的缺失项合并进 open 回执的 `missingAudioAssets` 与顶层 `warnings`：
+/// 音频 CAS 资产沿用原有细目，采样器/采样/IR 缺失补成同形状条目并计数，
+/// 保证 `missingAudioAssetCount`、`warnings` 与 `preflight.ok=false` 同口径披露。
+fn open_missing_disclosures(
+    preflight: &Value,
+    audio_missing: Vec<Value>,
+) -> (Vec<Value>, Vec<Value>) {
+    let mut missing = audio_missing;
+    let mut warnings = Vec::new();
+    for item in preflight
+        .get("missing")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("asset");
+        let reason = item
+            .get("reason")
+            .and_then(Value::as_str)
+            .unwrap_or("missing");
+        let detail = item
+            .get("detail")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .or_else(|| item.get("message").and_then(Value::as_str))
+            .unwrap_or("");
+        let binding = item.get("binding").and_then(Value::as_str);
+        let sample = item.get("sample").and_then(Value::as_str);
+        let asset = item
+            .get("asset")
+            .and_then(Value::as_str)
+            .or(binding)
+            .or(sample)
+            .or_else(|| item.get("key").and_then(Value::as_str))
+            .unwrap_or(kind);
+        let message = if detail.is_empty() {
+            format!("preflight 缺失 {kind}（{reason}）：{asset}")
+        } else {
+            format!("preflight 缺失 {kind}（{reason}）：{asset} — {detail}")
+        };
+        warnings.push(serde_json::json!({
+            "code": "projectLoadNote",
+            "message": message,
+        }));
+        if kind != "audioAsset" {
+            let mut entry = serde_json::json!({
+                "asset": asset,
+                "message": message,
+                "kind": kind,
+                "reason": reason,
+            });
+            if let Some(object) = entry.as_object_mut() {
+                for key in ["trackId", "binding", "sample", "detail", "key", "sha256"] {
+                    if let Some(value) = item.get(key) {
+                        object.insert(key.to_owned(), value.clone());
+                    }
+                }
+            }
+            missing.push(entry);
+        }
+    }
+    (missing, warnings)
+}
+
 /// `yeban_open_project` 的施加。
 fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse, Fault> {
     let OpenRequest {
@@ -13654,15 +13723,26 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     };
     let asset_count = assets.len();
     let embedded_count = embedded_presets.len();
-    let missing_audio_assets_json =
-        store::missing_audio_assets_json(&project, &missing_audio_assets);
-    let missing_audio_assets_count = missing_audio_assets.len();
     let history_commits = history.as_ref().map_or(0, |graph| graph.commit_count());
     if already_open {
         let load_notes = domain
             .active
             .as_ref()
             .map_or_else(Vec::new, |active| active.load_notes.clone());
+        let preflight = domain.active.as_ref().map_or(Value::Null, |active| {
+            embed_samples::preflight_assets(&active.project, &path, &active.assets)
+        });
+        let audio_missing_json = domain.active.as_ref().map_or_else(Vec::new, |active| {
+            let missing: Vec<_> = store::missing_audio_assets(&active.project, &active.assets)
+                .into_iter()
+                .collect();
+            store::missing_audio_assets_json(&active.project, &missing)
+        });
+        let (missing_audio_assets_json, preflight_warnings) =
+            open_missing_disclosures(&preflight, audio_missing_json);
+        let missing_audio_assets_count = missing_audio_assets_json.len();
+        let mut warnings = load_warning_values(&load_notes);
+        warnings.extend(preflight_warnings);
         let mut summary = domain.active_project().map_or(Value::Null, project_summary);
         if let Some(obj) = summary.as_object_mut()
             && let Some(non_master) = obj.get("nonMasterTrackCount").cloned()
@@ -13690,7 +13770,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             "project": summary,
             "dirty": domain.is_dirty(),
             "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
-            "warnings": load_warning_values(&load_notes),
+            "warnings": warnings,
+            "preflight": preflight,
         });
         if let Some(sample) = sample {
             data["sample"] = Value::from(sample);
@@ -13739,6 +13820,17 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     }
     domain.set_embedded_presets(&embedded_presets)?;
     let seed_summary = created.as_ref().map(|seed| seed.summary.clone());
+    let preflight = domain.active.as_ref().map_or(Value::Null, |active| {
+        embed_samples::preflight_assets(&active.project, &path, &active.assets)
+    });
+    let audio_missing_json = domain.active.as_ref().map_or_else(Vec::new, |active| {
+        store::missing_audio_assets_json(&active.project, &missing_audio_assets)
+    });
+    let (missing_audio_assets_json, preflight_warnings) =
+        open_missing_disclosures(&preflight, audio_missing_json);
+    let missing_audio_assets_count = missing_audio_assets_json.len();
+    let mut warnings = load_warning_values(&load_notes);
+    warnings.extend(preflight_warnings);
     let mut data = serde_json::json!({
         "opened": true,
         "alreadyOpen": false,
@@ -13769,7 +13861,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         "seed": seed_summary.unwrap_or(Value::Null),
         "dirty": domain.is_dirty(),
         "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
-        "warnings": load_warning_values(&load_notes),
+        "warnings": warnings,
+        "preflight": preflight,
     });
     if let Some(sample) = sample {
         data["sample"] = Value::from(sample);
@@ -13791,7 +13884,6 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     if let Some(active) = domain.active.as_ref() {
         // T-FIX-2020297：preflight 只读借用资产池，不再克隆整个 CAS 池
         // （92MB 工程打开时这份克隆与池本体双份驻留，峰值翻倍）。
-        data["preflight"] = embed_samples::preflight_assets(&active.project, &path, &active.assets);
         let correction_devices: Vec<Value> = active
             .project
             .tracks
