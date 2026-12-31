@@ -601,7 +601,8 @@ where
     // T-FIX-2020601: with per-point tempo adoption, a dropped map
     // point no longer voids the base tempo. No SetTempo op plus an
     // adopted map point means the resulting base is the project bpm
-    // (file base already equal, or the 120 default already in place).
+    // (file base already equal, or T-FIX-2020899: the first tempo
+    // point is late and the prevailing base bpm is kept as-is).
     if adopted_tempo_bpm.is_none()
         && plan
             .losses

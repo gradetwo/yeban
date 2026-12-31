@@ -850,15 +850,10 @@ pub fn adopt_tempo(
     let mut op = None;
     let mut ops = Vec::new();
 
-    if adopted.keys().next().is_some_and(|tick| *tick > 0)
-        && (project.bpm - 120.0).abs() > f64::EPSILON
-    {
-        op = Some(Op::SetTempo {
-            old_bpm: project.bpm,
-            new_bpm: 120.0,
-        });
-    }
-
+    // T-FIX-2020899: a first tempo point after tick 0 says nothing
+    // about the base tempo before it. Keep the project's prevailing
+    // bpm there instead of fabricating the SMF default 120 BPM as an
+    // adopted SetTempo op (which silently reset e.g. 90 -> 120).
     for (tick, bpm) in &adopted {
         if *tick == 0 {
             if (project.bpm - bpm).abs() > f64::EPSILON {
