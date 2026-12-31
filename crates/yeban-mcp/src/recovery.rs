@@ -1248,11 +1248,33 @@ fn sanitize_next_step_arguments(
                     .or_else(|| data.get("allowed").and_then(Value::as_array))
                     .and_then(|items| items.first())
                     .cloned()
-                    && set_argument_field(template, field, value.clone())
                 {
-                    return Some(format!(
-                        "已将 `{field}` 替换为合法候选 {value}；按本模板重试"
-                    ));
+                    // `supportedFormats` values belong to `format`, not to
+                    // whatever field was rejected (ISS-MYADJUAA-81C8A9:
+                    // boolean `contributions` received "wav").
+                    if data.contains_key("supportedFormats") {
+                        if field == "sampleRate"
+                            && let Some(rate) = nearest_supported_sample_rate(
+                                data,
+                                argument_field_f64(template, field),
+                            )
+                            && set_argument_field(template, field, rate.clone())
+                        {
+                            return Some(format!(
+                                "已将 `sampleRate` 替换为合法候选 {rate}；按本模板重试"
+                            ));
+                        }
+                        if let Some(format) = value.as_str() {
+                            apply_format_correction(template, format);
+                            return Some(format!(
+                                "已将 `format` 替换为合法候选 {value} 并同步输出路径扩展名；按本模板重试"
+                            ));
+                        }
+                    } else if set_argument_field(template, field, value.clone()) {
+                        return Some(format!(
+                            "已将 `{field}` 替换为合法候选 {value}；按本模板重试"
+                        ));
+                    }
                 }
                 // 数值越界：优先用错误数据里的 min/max 或 domainMin/domainMax，其次从 detail 解析。
                 let range = match (
@@ -1937,7 +1959,7 @@ fn next_step_for_domain_inner(
         "INVALID_PARAMETER_RANGE" if !accepted.is_empty() && path.is_some() => with_hint_action(
             next_step_with_arguments(
                 call.tool.name,
-                corrected_with_value(call, path, accepted[0].clone()),
+                corrected_with_accepted(call, data, path, accepted[0].clone()),
             ),
             data,
         ),
@@ -2055,6 +2077,92 @@ fn corrected_with_value(call: &ToolCall, path: Option<&str>, value: Value) -> Ma
         }
     }
     arguments
+}
+
+/// Write an accepted candidate into the field it actually belongs to.
+///
+/// `supportedFormats` candidates are `format` values even when the
+/// rejected field is something else (ISS-MYADJUAA-81C8A9: boolean
+/// `contributions` received "wav"), and a `sampleRate` rejection that
+/// carries `supportedSampleRates` must be corrected with a rate, not a
+/// format name. Changing `format` also moves the output path extension
+/// with it (ISS-MYAD4A9H-830EE1: format wav with a `.flac` path), so
+/// the resulting arguments replay verbatim.
+fn corrected_with_accepted(
+    call: &ToolCall,
+    data: &Map<String, Value>,
+    path: Option<&str>,
+    value: Value,
+) -> Map<String, Value> {
+    if data.contains_key("supportedFormats") {
+        if path == Some("sampleRate")
+            && let Some(rate) = nearest_supported_sample_rate(
+                data,
+                argument_field_f64(&call.arguments, "sampleRate"),
+            )
+        {
+            return corrected_with_value(call, path, rate);
+        }
+        if let Some(format) = value.as_str() {
+            let mut arguments = corrected_with_value(call, Some("format"), value.clone());
+            sync_output_path_extensions(&mut arguments, format);
+            return arguments;
+        }
+    }
+    corrected_with_value(call, path, value)
+}
+
+/// Set `format` on a template and sync output path extensions to it.
+fn apply_format_correction(template: &mut Map<String, Value>, format: &str) {
+    template.insert("format".to_owned(), Value::from(format));
+    sync_output_path_extensions(template, format);
+}
+
+/// Move `path` (and any `outputs[].path`) extensions to `format`; the
+/// render guard requires the extension to equal the format name.
+fn sync_output_path_extensions(arguments: &mut Map<String, Value>, format: &str) {
+    if let Some(path) = arguments.get("path").and_then(Value::as_str) {
+        let synced = with_format_extension(path, format);
+        arguments.insert("path".to_owned(), Value::from(synced));
+    }
+    if let Some(outputs) = arguments.get_mut("outputs").and_then(Value::as_array_mut) {
+        for output in outputs {
+            if let Some(path) = output.get("path").and_then(Value::as_str) {
+                let synced = with_format_extension(path, format);
+                if let Some(object) = output.as_object_mut() {
+                    object.insert("path".to_owned(), Value::from(synced));
+                }
+            }
+        }
+    }
+}
+
+fn with_format_extension(path: &str, format: &str) -> String {
+    let name_start = path.rfind(['/', '\\']).map_or(0, |index| index + 1);
+    match path[name_start..].rfind('.') {
+        Some(dot) if dot > 0 => format!("{}.{format}", &path[..name_start + dot]),
+        _ => format!("{path}.{format}"),
+    }
+}
+
+/// Nearest entry of `supportedSampleRates` to `current` (first when the
+/// current rate is unknown).
+fn nearest_supported_sample_rate(data: &Map<String, Value>, current: Option<f64>) -> Option<Value> {
+    let rates = data.get("supportedSampleRates")?.as_array()?;
+    let Some(current) = current else {
+        return rates.first().cloned();
+    };
+    rates
+        .iter()
+        .filter_map(|rate| rate.as_f64().map(|hz| (hz, rate)))
+        .min_by(|(left, _), (right, _)| {
+            (left - current)
+                .abs()
+                .total_cmp(&(right - current).abs())
+                .then_with(|| left.total_cmp(right))
+        })
+        .map(|(_, rate)| rate.clone())
+        .or_else(|| rates.first().cloned())
 }
 
 fn corrected_argument(
@@ -2508,6 +2616,76 @@ mod error_data_regression_tests {
         let data = &enriched["error"]["data"];
         assert_eq!(data["field"], "path", "{data}");
         assert_eq!(data["received"], "out.wav", "{data}");
+    }
+
+    /// ISS-MYADJUAA-81C8A9 / ISS-MYAD4A9H-830EE1: `supportedFormats`
+    /// values belong to `format`, never to the boolean `contributions`
+    /// field, and changing `format` must move the `path` extension with
+    /// it so `nextStep.arguments` replays verbatim.
+    #[test]
+    fn render_format_next_step_writes_format_and_syncs_path_extension() {
+        let tool = crate::tools::tool("yeban_render_master").expect("tool registered");
+        for format in ["mp3", "ogg"] {
+            let arguments = json!({
+                "format": format,
+                "path": format!("c.{format}"),
+                "overwrite": true,
+                "frames": 4800,
+                "contributions": true,
+            })
+            .as_object()
+            .cloned()
+            .unwrap();
+            let call = ToolCall { tool, arguments };
+            let value = json!({
+                "status": "error",
+                "error": {
+                    "code": "INVALID_PARAMETER_RANGE",
+                    "message": "contributions only supports PCM containers",
+                    "data": {
+                        "field": "contributions",
+                        "reason": "contributionsRequiresPcmContainer",
+                        "received": format,
+                        "supportedFormats": ["wav", "rf64", "bw64"],
+                    },
+                },
+            });
+            let enriched = enrich_tool_value(value, &call, &Domain::new());
+            let next = &enriched["error"]["data"]["nextStep"]["arguments"];
+            assert_eq!(next["contributions"], json!(true), "{enriched}");
+            assert_eq!(next["format"], json!("wav"), "{enriched}");
+            assert_eq!(next["path"], json!("c.wav"), "{enriched}");
+            assert_eq!(next["frames"], json!(4800), "{enriched}");
+        }
+
+        let arguments = json!({
+            "format": "flac",
+            "path": "out/x.flac",
+            "overwrite": true,
+            "frames": 15,
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let call = ToolCall { tool, arguments };
+        let value = json!({
+            "status": "error",
+            "error": {
+                "code": "INVALID_PARAMETER_RANGE",
+                "message": "flac encode failed",
+                "data": {
+                    "field": "format",
+                    "reason": "losslessEncodeFailed",
+                    "received": "flac",
+                    "supportedFormats": ["wav", "rf64", "bw64", "mp3", "ogg", "flac"],
+                },
+            },
+        });
+        let enriched = enrich_tool_value(value, &call, &Domain::new());
+        let next = &enriched["error"]["data"]["nextStep"]["arguments"];
+        assert_eq!(next["format"], json!("wav"), "{enriched}");
+        assert_eq!(next["path"], json!("out/x.wav"), "{enriched}");
+        assert_eq!(next["frames"], json!(15), "{enriched}");
     }
 }
 
