@@ -2234,6 +2234,44 @@ fn rebind_device_param_lanes(track: &mut crate::project::TrackV3) {
     }
 }
 
+/// 设备链插入/移除/移动后，让宏映射跟随其目标设备到新槽位
+/// （ISS-MYA8UXMO-0F3B8F、ISS-MXW3S1OM-3FF039）：宏映射只存
+/// `DeviceParam` 的 `slot_index`、没有设备身份绑定（不像泳道的
+/// `bound_device_id`），不重映射就会静默改指到换槽后的另一台设备，
+/// `set_macro` 还报成功。`remap` 返回 `None` 表示目标设备已被移除，
+/// 该映射随设备一并删除，绝不改指到顶替槽位的设备。跨轨映射
+/// （目标 `track_id` 与宏所在轨不同）同样跟随，故遍历全工程。
+fn remap_macro_device_slots(
+    doc: &mut YebanProjectV1,
+    track_id: EntityId,
+    remap: impl Fn(usize) -> Option<usize>,
+) {
+    for track in doc.tracks.values_mut() {
+        for macro_parameter in &mut track.macros {
+            macro_parameter.mappings.retain_mut(|mapping| {
+                let AutomationTarget::DeviceParam {
+                    track_id: target_track,
+                    slot_index,
+                    ..
+                } = &mut mapping.target
+                else {
+                    return true;
+                };
+                if *target_track != track_id {
+                    return true;
+                }
+                match remap(*slot_index) {
+                    Some(new_slot) => {
+                        *slot_index = new_slot;
+                        true
+                    }
+                    None => false,
+                }
+            });
+        }
+    }
+}
+
 fn reject_bound_device_drift(
     doc: &YebanProjectV1,
     target: &AutomationTarget,
@@ -6185,9 +6223,15 @@ impl Op {
                 slot_index,
                 device,
             } => {
-                let track = doc.track_mut(track_id)?;
-                track.devices.insert(*slot_index, device.clone());
-                rebind_device_param_lanes(track);
+                {
+                    let track = doc.track_mut(track_id)?;
+                    track.devices.insert(*slot_index, device.clone());
+                    rebind_device_param_lanes(track);
+                }
+                let inserted = *slot_index;
+                remap_macro_device_slots(doc, *track_id, |slot| {
+                    Some(if slot >= inserted { slot + 1 } else { slot })
+                });
                 Ok(())
             }
             Self::RemoveDevice {
@@ -6195,9 +6239,17 @@ impl Op {
                 slot_index,
                 ..
             } => {
-                let track = doc.track_mut(track_id)?;
-                track.devices.remove(*slot_index);
-                rebind_device_param_lanes(track);
+                {
+                    let track = doc.track_mut(track_id)?;
+                    track.devices.remove(*slot_index);
+                    rebind_device_param_lanes(track);
+                }
+                let removed = *slot_index;
+                remap_macro_device_slots(doc, *track_id, |slot| match slot.cmp(&removed) {
+                    std::cmp::Ordering::Less => Some(slot),
+                    std::cmp::Ordering::Equal => None,
+                    std::cmp::Ordering::Greater => Some(slot - 1),
+                });
                 Ok(())
             }
             Self::MoveDevice {
@@ -6205,11 +6257,25 @@ impl Op {
                 from_slot,
                 to_slot,
             } => {
-                let track = doc.track_mut(track_id)?;
-                let devices = &mut track.devices;
-                let moved = devices.remove(*from_slot);
-                devices.insert(*to_slot, moved);
-                rebind_device_param_lanes(track);
+                {
+                    let track = doc.track_mut(track_id)?;
+                    let devices = &mut track.devices;
+                    let moved = devices.remove(*from_slot);
+                    devices.insert(*to_slot, moved);
+                    rebind_device_param_lanes(track);
+                }
+                let (from, to) = (*from_slot, *to_slot);
+                remap_macro_device_slots(doc, *track_id, |slot| {
+                    Some(if slot == from {
+                        to
+                    } else if from < to && slot > from && slot <= to {
+                        slot - 1
+                    } else if to < from && slot >= to && slot < from {
+                        slot + 1
+                    } else {
+                        slot
+                    })
+                });
                 Ok(())
             }
             Self::SetParam {
@@ -8018,5 +8084,163 @@ mod compact_ops_tests {
                 serde_json::from_value(legacy_wrapper).expect("decode legacy");
             assert_eq!(from_legacy.ops, ops, "{expected_kind} legacy decode");
         }
+    }
+}
+
+#[cfg(test)]
+mod macro_slot_remap_tests {
+    use super::*;
+    use crate::project::{MacroMapping, MacroParameter};
+
+    fn device(name: &str) -> DeviceDefinition {
+        DeviceDefinition {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            params: vec![
+                ParameterValue {
+                    name: "p0".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                    param_id: None,
+                },
+                ParameterValue {
+                    name: "p1".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                    param_id: None,
+                },
+                ParameterValue {
+                    name: "reverb_wet".to_owned(),
+                    value: 0.34,
+                    unit: None,
+                    param_id: None,
+                },
+            ],
+            ..DeviceDefinition::default()
+        }
+    }
+
+    /// 四台设备，宏 0 映射到 slot3/param2（ISS-MYA8UXMO-0F3B8F 的形态），
+    /// 宏 1 映射到 slot0/param0 作对照。
+    fn project_with_macros() -> (YebanProjectV1, EntityId, Vec<EntityId>) {
+        let track_id = EntityId::new();
+        let devices: Vec<DeviceDefinition> = ["Inst", "Eq", "Sat", "Reverb"]
+            .iter()
+            .map(|n| device(n))
+            .collect();
+        let device_ids: Vec<EntityId> = devices.iter().map(|d| d.id).collect();
+        let mapping = |slot_index: usize, param_index: usize| MacroMapping {
+            target: AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            },
+            depth: 0.5,
+        };
+        let mut project = YebanProjectV1::default();
+        Op::AddTrack {
+            track: TrackV3 {
+                id: track_id,
+                name: "Track".to_owned(),
+                devices,
+                macros: vec![
+                    MacroParameter {
+                        name: "Wet".to_owned(),
+                        value: 0.0,
+                        mappings: vec![mapping(3, 2)],
+                    },
+                    MacroParameter {
+                        name: "Cutoff".to_owned(),
+                        value: 0.0,
+                        mappings: vec![mapping(0, 0)],
+                    },
+                ],
+                ..TrackV3::default()
+            },
+            index: None,
+        }
+        .apply(&mut project)
+        .expect("add track");
+        (project, track_id, device_ids)
+    }
+
+    fn mapped_slots(project: &YebanProjectV1, track_id: EntityId) -> Vec<Option<usize>> {
+        project.tracks[&track_id]
+            .macros
+            .iter()
+            .map(|macro_parameter| match macro_parameter.mappings.first() {
+                Some(MacroMapping {
+                    target: AutomationTarget::DeviceParam { slot_index, .. },
+                    ..
+                }) => Some(*slot_index),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn insert_device_at_zero_shifts_macro_mappings_with_their_devices() {
+        let (mut project, track_id, device_ids) = project_with_macros();
+        Op::InsertDevice {
+            track_id,
+            slot_index: 0,
+            device: device("Inserted"),
+        }
+        .apply(&mut project)
+        .expect("insert at 0");
+        assert_eq!(mapped_slots(&project, track_id), vec![Some(4), Some(1)]);
+        let track = &project.tracks[&track_id];
+        assert_eq!(
+            track.devices[4].id, device_ids[3],
+            "macro 0 still on Reverb"
+        );
+        assert_eq!(track.devices[1].id, device_ids[0], "macro 1 still on Inst");
+    }
+
+    #[test]
+    fn insert_device_after_macro_targets_leaves_mappings_unchanged() {
+        let (mut project, track_id, _device_ids) = project_with_macros();
+        Op::InsertDevice {
+            track_id,
+            slot_index: 4,
+            device: device("Tail"),
+        }
+        .apply(&mut project)
+        .expect("append device");
+        assert_eq!(mapped_slots(&project, track_id), vec![Some(3), Some(0)]);
+    }
+
+    #[test]
+    fn move_device_remaps_macro_mappings() {
+        let (mut project, track_id, device_ids) = project_with_macros();
+        // Reverb slot3 -> slot0: macro 0 follows to 0, macro 1 (Inst) shifts to 1.
+        Op::MoveDevice {
+            track_id,
+            from_slot: 3,
+            to_slot: 0,
+        }
+        .apply(&mut project)
+        .expect("move device");
+        assert_eq!(mapped_slots(&project, track_id), vec![Some(0), Some(1)]);
+        let track = &project.tracks[&track_id];
+        assert_eq!(track.devices[0].id, device_ids[3]);
+        assert_eq!(track.devices[1].id, device_ids[0]);
+    }
+
+    #[test]
+    fn remove_device_shifts_macro_mappings_and_drops_removed_target() {
+        let (mut project, track_id, device_ids) = project_with_macros();
+        let previous_device = project.tracks[&track_id].devices[0].clone();
+        Op::RemoveDevice {
+            track_id,
+            slot_index: 0,
+            previous_device,
+        }
+        .apply(&mut project)
+        .expect("remove device");
+        // Macro 0 (Reverb) shifts 3 -> 2; macro 1 pointed at the removed
+        // device, so its mapping is dropped instead of miswiring to Eq.
+        assert_eq!(mapped_slots(&project, track_id), vec![Some(2), None]);
+        assert_eq!(project.tracks[&track_id].devices[2].id, device_ids[3]);
     }
 }

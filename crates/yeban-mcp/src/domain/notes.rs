@@ -303,13 +303,15 @@ pub const PLACEMENT_ADD_FIELDS: &[&str] = &[
     SOURCE_START_SAMPLES_FIELD,
 ];
 
-/// `move` 形态允许的键：判别键 + 单条身份/目标起点，或批量身份列表 + 相对位移。
+/// `move` 形态允许的键：判别键 + 单条身份/目标起点，或批量身份列表 + 相对位移；
+/// `trackId` 是跨轨移动的目标轨（单条与批量均可，省略 = 留在原轨）。
 pub const PLACEMENT_MOVE_FIELDS: &[&str] = &[
     PLACEMENT_KIND_FIELD,
     "startTick",
     "placementId",
     PLACEMENT_IDS_FIELD,
     PLACEMENT_DELTA_TICK_FIELD,
+    PLACEMENT_TARGET_TRACK_FIELD,
 ];
 
 /// 批量 placement move 的身份列表（与 `placementId` 互斥）。
@@ -324,11 +326,12 @@ pub const MAX_BATCH_IDS: usize = 1024;
 /// 批量 placement move 的相对位移（tick，可为负；所有 `placementIds` 共用）。
 pub const PLACEMENT_DELTA_TICK_FIELD: &str = "deltaTick";
 
-/// 批量 `move` 形态允许的键：判别键 + 身份列表 + 相对位移。
+/// 批量 `move` 形态允许的键：判别键 + 身份列表 + 相对位移 + 可选目标轨。
 pub const PLACEMENT_BATCH_MOVE_FIELDS: &[&str] = &[
     PLACEMENT_KIND_FIELD,
     PLACEMENT_IDS_FIELD,
     PLACEMENT_DELTA_TICK_FIELD,
+    PLACEMENT_TARGET_TRACK_FIELD,
 ];
 
 /// 单条 `move` 的 delta 形态（`placementId` + `deltaTick`，手势拖动常用）。
@@ -336,14 +339,16 @@ pub const PLACEMENT_SINGLE_DELTA_MOVE_FIELDS: &[&str] = &[
     PLACEMENT_KIND_FIELD,
     "placementId",
     PLACEMENT_DELTA_TICK_FIELD,
+    PLACEMENT_TARGET_TRACK_FIELD,
 ];
 
 /// `swap` 形态允许的键：判别键 + 两条要互换位置的摆放身份。
 pub const PLACEMENT_SWAP_FIELDS: &[&str] =
     &[PLACEMENT_KIND_FIELD, "placementId", "otherPlacementId"];
 
-/// `remove` 形态允许的键：判别键 + 被取走的摆放身份。
-pub const PLACEMENT_REMOVE_FIELDS: &[&str] = &[PLACEMENT_KIND_FIELD, "placementId"];
+/// `remove` 形态允许的键：判别键 + 单条身份，或批量身份列表（与 `placementId` 互斥）。
+pub const PLACEMENT_REMOVE_FIELDS: &[&str] =
+    &[PLACEMENT_KIND_FIELD, "placementId", PLACEMENT_IDS_FIELD];
 
 /// `resize` 形态允许的键（T-FIX-1424）：判别键 + 摆放身份 + 新时长。
 pub const PLACEMENT_RESIZE_FIELDS: &[&str] =
@@ -538,6 +543,7 @@ pub const OP_KINDS: &[&str] = &[
     REMOVE_ROUTING_NODE_KIND,
     ADD_ROUTING_NODE_KIND,
     ADD_TRACK_KIND,
+    DUPLICATE_TRACK_KIND,
     REMOVE_SECTION_KIND,
     SET_SECTION_KIND,
     INSERT_TIME_KIND,
@@ -787,14 +793,51 @@ impl TrackFlag {
 /// 批量 move 里单条已校验的摆放移动。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlacementMove {
-    /// 摆放实际所在音轨。
+    /// 摆放实际所在音轨（原轨）。
     pub track_id: EntityId,
+    /// 移动后所在音轨（无 `placement.trackId` 时 = 原轨）。
+    pub target_track_id: EntityId,
     /// 摆放身份。
     pub placement_id: EntityId,
     /// 文档里的现值（模型 `MoveClipPlacement` 的 `old_start_tick`）。
     pub previous_start_tick: u64,
     /// 目标起点（已校验在时间轴上限内）。
     pub new_start_tick: u64,
+}
+
+impl PlacementMove {
+    /// 编译成模型操作：同轨平移走 `MoveClipPlacement`，跨轨走
+    /// `MoveClipPlacementToTrack`（撤销由模型层精确还原原轨与起点）。
+    #[must_use]
+    pub fn op(&self) -> Op {
+        if self.target_track_id == self.track_id {
+            Op::MoveClipPlacement {
+                track_id: self.track_id,
+                placement_id: self.placement_id,
+                old_start_tick: self.previous_start_tick,
+                new_start_tick: self.new_start_tick,
+            }
+        } else {
+            Op::MoveClipPlacementToTrack {
+                from_track: self.track_id,
+                to_track: self.target_track_id,
+                placement_id: self.placement_id,
+                old_start_tick: self.previous_start_tick,
+                new_start_tick: self.new_start_tick,
+            }
+        }
+    }
+}
+
+/// 批量 remove 里单条已校验的摆放取走。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacementRemoval {
+    /// 摆放实际所在音轨。
+    pub track_id: EntityId,
+    /// 被取走的摆放身份。
+    pub placement_id: EntityId,
+    /// 文档里的现值（模型层的撤销载荷，必须逐字段等于文档现值）。
+    pub previous_placement: ClipPlacement,
 }
 
 /// 一次 `placement` 实参要做的**摆放编辑**（编译结果）。
@@ -810,6 +853,8 @@ pub enum PlacementEdit {
         previous_start_tick: u64,
         /// 目标起点。
         new_start_tick: u64,
+        /// 移动后所在音轨（无 `placement.trackId` 时 = 原轨）。
+        target_track_id: EntityId,
     },
     /// 批量平移一组已有摆放（`placementIds` + `deltaTick`）：整组预检后原子应用。
     MoveBatch {
@@ -831,12 +876,11 @@ pub enum PlacementEdit {
         /// 第二条摆放文档里的当前起点（模型层据此判 `OpStateMismatch`）。
         other_previous_start_tick: u64,
     },
-    /// 把 `placement_id` 这条已有摆放从时间轴上取走。
+    /// 把一组已有摆放从时间轴上取走（单条 `placementId` 或批量
+    /// `placementIds`，整批预检后原子应用、一步 undo 整批恢复）。
     Remove {
-        /// 被取走的摆放身份。
-        placement_id: EntityId,
-        /// 文档里的现值（模型层的撤销载荷，必须逐字段等于文档现值）。
-        previous_placement: ClipPlacement,
+        /// 逐条已解析好的取走（全工程唯一 `placementId` + 实际音轨 + 现值）。
+        removals: Vec<PlacementRemoval>,
     },
     /// 改一条已有**音频**摆放的素材内起点（帧）。摆放身份不变：
     SourceStart {
@@ -2640,14 +2684,35 @@ pub const DUPLICATE_CLIP_TRACK_FIELD: &str = "trackId";
 pub const DUPLICATE_CLIP_START_FIELD: &str = "startTick";
 /// `duplicateClip` 的**摆放时值**字段名（可选；缺省 = 源片段的音符跨度）。
 pub const DUPLICATE_CLIP_DURATION_FIELD: &str = "durationTicks";
+/// `duplicateClip` 的**源片段**字段名（可选；给则本条自带源寻址，不读顶层
+/// `clipId`，同批可复制不同源片段；省略 = 顶层 `clipId`/`clipName`）。
+pub const DUPLICATE_CLIP_SOURCE_FIELD: &str = "clipId";
 /// `duplicateClip` 允许出现的全部键。
-pub const DUPLICATE_CLIP_FIELDS: [&str; 6] = [
+pub const DUPLICATE_CLIP_FIELDS: [&str; 7] = [
     "kind",
+    DUPLICATE_CLIP_SOURCE_FIELD,
     DUPLICATE_CLIP_NEW_ID_FIELD,
     DUPLICATE_CLIP_NAME_FIELD,
     DUPLICATE_CLIP_TRACK_FIELD,
     DUPLICATE_CLIP_START_FIELD,
     DUPLICATE_CLIP_DURATION_FIELD,
+];
+
+/// `ops[].kind` 的**整轨复制**形态名（与 GUI `track-duplicate` 同语义：
+/// 深拷贝片段池条目/摆放/设备链/自动化/宏/出边，全部换新身份）。
+pub const DUPLICATE_TRACK_KIND: &str = "duplicateTrack";
+/// `duplicateTrack` 的**源音轨**字段名（必填）。
+pub const DUPLICATE_TRACK_SOURCE_FIELD: &str = "trackId";
+/// `duplicateTrack` 的**新音轨身份**字段名（可选；缺省 = 由源身份+新名决定论派生）。
+pub const DUPLICATE_TRACK_NEW_ID_FIELD: &str = "newTrackId";
+/// `duplicateTrack` 的**新音轨显示名**字段名（可选；缺省 = "{源名} copy"，重名自动加序号）。
+pub const DUPLICATE_TRACK_NAME_FIELD: &str = "name";
+/// `duplicateTrack` 允许出现的全部键。
+pub const DUPLICATE_TRACK_FIELDS: [&str; 4] = [
+    "kind",
+    DUPLICATE_TRACK_SOURCE_FIELD,
+    DUPLICATE_TRACK_NEW_ID_FIELD,
+    DUPLICATE_TRACK_NAME_FIELD,
 ];
 
 /// `ops[].kind` 的**新增音轨**形态名（写 [`Op::AddTrack`]）。
@@ -3345,8 +3410,10 @@ pub enum NoteOp {
         /// 每音附加抖动幅度 ±n tick（缺省 0）。
         jitter_ticks: u64,
     },
-    /// **整片段复制**：克隆顶层 `clipId` 的池条目（MIDI 与音频片段均可），
+    /// **整片段复制**：克隆源片段的池条目（MIDI 与音频片段均可），
     DuplicateClip {
+        /// 源片段身份；`None` = 读工具顶层 `clipId`/`clipName`。
+        clip_id: Option<EntityId>,
         /// 新片段身份；`None` = `deterministic_id("clip-copy:{src}:{name}")`。
         new_clip_id: Option<EntityId>,
         /// 新片段显示名；`None` = `"{源名} copy"`。
@@ -3722,6 +3789,18 @@ pub enum NoteOp {
         /// T-FIX-1731：`ops[].trackId` 省略时 = 批内序号，编译期据此确定性派生身份；
         derived_id_from_batch: Option<usize>,
     },
+    /// **整轨复制**（与 GUI `track-duplicate` 同语义）：深拷贝源轨的片段池
+    /// 条目/摆放/take 组/设备链/逐件链/自动化/宏映射与全部出边，全部换新
+    /// 身份，新轨插在源轨正下方；录音准备与冻结不随复制，文件夹子轨、场景
+    /// 插槽、指向源轨的入边与摆放 cue 不复制。
+    DuplicateTrack {
+        /// 源音轨身份（本形态自带寻址）。
+        track_id: EntityId,
+        /// 新音轨身份；`None` = `deterministic_id("track-copy:{src}:{name}")`。
+        new_track_id: Option<EntityId>,
+        /// 新音轨显示名；`None` = `"{源名} copy"`（重名自动加序号，不静默撞名）。
+        name: Option<String>,
+    },
     /// 新建**一个路由节点**（[`Op::AddRoutingNode`]，即把这个身份加进
     AddRoutingNode {
         /// 路由节点身份（本形态自带寻址）。
@@ -3905,6 +3984,7 @@ impl NoteOp {
             Self::ConnectRouting { .. } => CONNECT_ROUTING_KIND,
             Self::DisconnectRouting { .. } => DISCONNECT_ROUTING_KIND,
             Self::AddTrack { .. } => ADD_TRACK_KIND,
+            Self::DuplicateTrack { .. } => DUPLICATE_TRACK_KIND,
             Self::AddRoutingNode { .. } => ADD_ROUTING_NODE_KIND,
             Self::RemoveRoutingNode { .. } => REMOVE_ROUTING_NODE_KIND,
             Self::RemoveSection { .. } => REMOVE_SECTION_KIND,
@@ -4000,6 +4080,7 @@ impl NoteOp {
                     | Self::SetClipAudioExtras { .. }
                     | Self::SetClipPlacementCue { .. }
                     | Self::DeleteRange { .. }
+                    | Self::DuplicateTrack { .. }
             )
     }
 
@@ -4093,6 +4174,9 @@ impl NoteOp {
         }
         if let Self::RetrogradeClip { clip_ids, .. } = self {
             return clip_ids.is_none();
+        }
+        if let Self::DuplicateClip { clip_id, .. } = self {
+            return clip_id.is_none();
         }
         matches!(
             self,
@@ -5132,6 +5216,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 DUPLICATE_CLIP_KIND,
                 "unknownDuplicateClipField",
             )?;
+            let clip_id = read_optional_id(object, DUPLICATE_CLIP_SOURCE_FIELD)?;
             let new_clip_id = read_optional_id(object, DUPLICATE_CLIP_NEW_ID_FIELD)?;
             let name = match object.get(DUPLICATE_CLIP_NAME_FIELD) {
                 None | Some(Value::Null) => None,
@@ -5165,6 +5250,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         "startTick": start_tick.is_some(),));
             }
             Ok(NoteOp::DuplicateClip {
+                clip_id,
                 new_clip_id,
                 name,
                 track_id,
@@ -6064,6 +6150,34 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 derived_id_from_batch,
             })
         }
+        DUPLICATE_TRACK_KIND => {
+            reject_duplicate_track_fields(object)?;
+            let name = match object.get(DUPLICATE_TRACK_NAME_FIELD) {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(read_non_empty_string(
+                    DUPLICATE_TRACK_KIND,
+                    value,
+                    DUPLICATE_TRACK_NAME_FIELD,
+                    "duplicateTrackNameMustBeNonEmptyString",
+                )?),
+            };
+            let name = match name {
+                Some(name) => Some(validate_display_name(
+                    name,
+                    DUPLICATE_TRACK_NAME_FIELD,
+                    "track name",
+                )?),
+                None => None,
+            };
+            if let Some(name) = &name {
+                reject_name_too_long(name, DUPLICATE_TRACK_NAME_FIELD, "track name")?;
+            }
+            Ok(NoteOp::DuplicateTrack {
+                track_id: read_id(object, DUPLICATE_TRACK_SOURCE_FIELD)?,
+                new_track_id: read_optional_id(object, DUPLICATE_TRACK_NEW_ID_FIELD)?,
+                name,
+            })
+        }
         ADD_ROUTING_NODE_KIND => {
             reject_add_routing_node_fields(object)?;
             Ok(NoteOp::AddRoutingNode {
@@ -6233,15 +6347,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "setTrackVolume",
                 "unknownSetTrackVolumeField",
             )?;
-            let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            } else if object.contains_key("volumeDb") {
-                read_number(object, "volumeDb")?
-            } else if object.contains_key("gainDb") {
-                read_number(object, "gainDb")?
-            } else {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            };
+            let value = read_aliased_number(
+                object,
+                "setTrackVolume",
+                &[SET_PARAM_VALUE_FIELD, "volumeDb", "gainDb"],
+            )?;
             Ok(NoteOp::SetParam {
                 lane: StaticLane::TrackVolume,
                 value,
@@ -6256,13 +6366,8 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "setTrackPan",
                 "unknownSetTrackPanField",
             )?;
-            let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            } else if object.contains_key("pan") {
-                read_number(object, "pan")?
-            } else {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            };
+            let value =
+                read_aliased_number(object, "setTrackPan", &[SET_PARAM_VALUE_FIELD, "pan"])?;
             Ok(NoteOp::SetParam {
                 lane: StaticLane::TrackPan,
                 value,
@@ -6759,6 +6864,15 @@ define_key_rejectors! { full
             "本形态只收 `kind`/`trackId`/`name`/`trackKind` 四个键; 四个集合 \
                      (devices/macros/automationLanes/clips) 与 folderId/color 以及五个 \
                      混音标量**不在**载荷里 —— 新实体用**空形状** (见本形态的文档)",
+        ));
+    (reject_duplicate_track_fields, &DUPLICATE_TRACK_FIELDS,
+        DUPLICATE_TRACK_KIND,
+        "unknownDuplicateTrackField",
+        "supportedDuplicateTrackFields",
+        Some(
+            "本形态只认 `kind` / `trackId`（源轨，必填）/ `newTrackId` / `name`；\
+                     源轨身份取自 `yeban_query_project` 的 `tracks` 字段，新轨身份经\
+                     成功回执 `createdTrackIds[]` 点名",
         ));
     (reject_add_routing_node_fields, &ADD_ROUTING_NODE_FIELDS,
         ADD_ROUTING_NODE_KIND,
@@ -9072,6 +9186,44 @@ pub fn write_mode_name(mode: AutomationWriteMode) -> String {
 }
 
 /// 读一个**有限**的 JSON 数字（`f64` → `f32`，与 `value` 的模型类型同宽）。
+/// 读一组互为别名的数字字段（如 `value`/`volumeDb`/`gainDb`、`value`/`pan`，
+/// T-FIX-2020872）：同现且值不一致时响亮拒绝（同 `conflictingScaleAliases`
+/// 口径），不再静默按优先级取一；同值别名可接受；全缺时报首选字段缺失。
+fn read_aliased_number(
+    object: &Map<String, Value>,
+    kind: &str,
+    fields: &[&str],
+) -> Result<f32, Fault> {
+    let mut present: Vec<(&str, f32)> = Vec::new();
+    for field in fields {
+        if object.contains_key(*field) {
+            present.push((field, read_number(object, field)?));
+        }
+    }
+    let Some((first_field, first_value)) = present.first().copied() else {
+        return read_number(object, fields[0]);
+    };
+    if let Some((field, _)) = present
+        .iter()
+        .find(|(_, value)| *value != first_value)
+        .copied()
+    {
+        let given: Vec<String> = present
+            .iter()
+            .map(|(name, value)| format!("`{name}` = {value}"))
+            .collect();
+        return Err(fault_json!(invalid_param, format!(
+                "`{kind}` 的别名字段自相矛盾（{}），拒绝静默按优先级取一；只保留一个字段，或让它们同值",
+                given.join("，")
+            ), "reason": "conflictingMixerAliases",
+            "field": field,
+            "conflictingFields": present.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            "values": present.iter().map(|(_, value)| *value).collect::<Vec<_>>(),
+            "hint": format!("`{first_field}` 与 `{field}` 是同一参数的别名，同给须同值"),));
+    }
+    Ok(first_value)
+}
+
 fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
     let number = raw.as_f64().ok_or_else(|| {
@@ -11988,23 +12140,27 @@ fn compile_inner_tracked(
                 continue;
             }
             NoteOp::DuplicateClip {
+                clip_id: op_clip_id,
                 new_clip_id,
                 name,
                 track_id: target_track_id,
                 start_tick,
                 duration_ticks,
             } => {
+                // ISS-MYA0PDGK-2EACD9：op 自带 `clipId` 时以它为源（同批可
+                // 复制不同源片段），省略才读顶层信封 `clipId`/`clipName`。
+                let source_id = op_clip_id.unwrap_or(*clip_id);
                 let source = project
                     .clip_pool
-                    .get(clip_id)
-                    .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {clip_id}")))?;
+                    .get(&source_id)
+                    .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {source_id}")))?;
                 let resolved_name = name
                     .clone()
                     .unwrap_or_else(|| format!("{} copy", source.name));
                 let new_id = new_clip_id.unwrap_or_else(|| {
                     deterministic_id(&format!(
                         "clip-copy:{}:{resolved_name}",
-                        clip_id.to_canonical_string()
+                        source_id.to_canonical_string()
                     ))
                 });
                 if project.clip_pool.contains_key(&new_id) {
@@ -12071,13 +12227,13 @@ fn compile_inner_tracked(
                     let source_placement = project
                         .tracks
                         .get(target_track)
-                        .and_then(|t| t.clips.values().find(|p| p.clip_id == *clip_id))
+                        .and_then(|t| t.clips.values().find(|p| p.clip_id == source_id))
                         .or_else(|| {
                             project
                                 .tracks
                                 .values()
                                 .flat_map(|t| t.clips.values())
-                                .find(|p| p.clip_id == *clip_id)
+                                .find(|p| p.clip_id == source_id)
                         });
                     let span = duration_ticks.unwrap_or_else(|| {
                         if let Some(src) = source_placement
@@ -12161,7 +12317,7 @@ fn compile_inner_tracked(
                     ops: batch_ops,
                     description: format!(
                         "duplicateClip {} → {}",
-                        clip_id.to_canonical_string(),
+                        source_id.to_canonical_string(),
                         new_id.to_canonical_string()
                     ),
                 }
@@ -13331,6 +13487,17 @@ fn compile_inner_tracked(
                     }
                 }
             }
+            NoteOp::DuplicateTrack {
+                track_id: source_track_id,
+                new_track_id,
+                name,
+            } => compile_duplicate_track(
+                &project,
+                initial_project,
+                *source_track_id,
+                *new_track_id,
+                name.as_deref(),
+            )?,
             NoteOp::AddRoutingNode { node_id } => {
                 if project.routing_graph.nodes.contains(node_id) {
                     let auto_wired = auto_wired_add_track_nodes.contains(node_id);
@@ -14876,10 +15043,14 @@ fn duplicate_section_name_fault(
 /// 编译前按批后终态校验 track/section 名唯一性（见上）。目标不存在、重复
 /// 新建等形态不在此判（编译循环响亮拒绝），终态表只收顺序上可达的写入。
 fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
-    if ops
-        .iter()
-        .any(|op| matches!(op, NoteOp::SetTrackName { .. } | NoteOp::AddTrack { .. }))
-    {
+    if ops.iter().any(|op| {
+        matches!(
+            op,
+            NoteOp::SetTrackName { .. }
+                | NoteOp::AddTrack { .. }
+                | NoteOp::DuplicateTrack { name: Some(_), .. }
+        )
+    }) {
         let mut final_names: BTreeMap<BatchNameKey, &str> = project
             .tracks
             .values()
@@ -14918,6 +15089,22 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
                     let key = BatchNameKey::Id(*track_id);
                     final_names.remove(&key);
                     introduced.remove(&key);
+                }
+                NoteOp::DuplicateTrack {
+                    new_track_id,
+                    name: Some(name),
+                    ..
+                } => {
+                    let key = match new_track_id {
+                        Some(id) => BatchNameKey::Id(*id),
+                        None => BatchNameKey::Added(index),
+                    };
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        final_names.entry(key)
+                    {
+                        entry.insert(name.as_str());
+                        introduced.insert(key, (index, name.as_str()));
+                    }
                 }
                 _ => {}
             }
@@ -14966,6 +15153,355 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
         reject_final_duplicate_names(&final_names, &introduced, duplicate_section_name_fault)?;
     }
     Ok(())
+}
+
+/// `duplicateTrack` 编译（ISS-MYA0PEK2-F29E41）：与 GUI `track-duplicate`
+/// （`yeban-app` 的 `bridge::track_duplicate_ops`）同语义 —— 新轨插在源轨
+/// 正下方，片段池条目/摆放/take 组深拷贝，设备/逐件链/预制前任换新身份，
+/// 自动化与宏映射目标重映射到新轨（发送增益泳道随复制的出边重映射，指向
+/// 未复制边（如自发送）的泳道/映射丢弃），源轨全部出边（到总线/发送/侧链
+/// 键）复制一份；录音准备与冻结不随复制；文件夹子轨、场景插槽、指向源轨
+/// 的入边与摆放 cue 不复制。身份全部决定论派生（种子含新轨身份），
+/// dryRun 与真调用同一结果；显式 `newTrackId`/`name` 撞既有实体响亮拒绝。
+fn compile_duplicate_track(
+    project: &YebanProjectV1,
+    initial_project: &YebanProjectV1,
+    source_id: EntityId,
+    new_track_id: Option<EntityId>,
+    name: Option<&str>,
+) -> Result<Op, Fault> {
+    let source = project.tracks.get(&source_id).ok_or_else(|| {
+        fault_json!(entity_not_found, format!("工程里没有身份 {source_id} 的音轨, 没有音轨可以复制"), "trackId": source_id.to_canonical_string(),
+            "reason": "trackNotFound",
+            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出")
+    })?;
+    if is_master_bus_track(project, source_id, source) {
+        return Err(fault_json!(conflict, format!(
+                "身份 {source_id} 是工程的主总线 (名字 `{}`), 主总线不可复制",
+                source.name
+            ), "trackId": source_id.to_canonical_string(),
+            "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
+            "reason": "masterBusTrackCannotBeDuplicated",
+            "hint": "主总线是唯一的声学出口; 本形态只复制**非**主总线音轨"));
+    }
+    // 显式名撞既有轨名（含同批先建）响亮拒绝，与 setTrackName 同口径；
+    // 缺省名 "{源名} copy" 重名自动加序号，永不静默撞名。
+    let resolved_name = match name {
+        Some(explicit) => {
+            reject_master_name_alias(project, explicit, None)?;
+            if let Some(existing) = project.tracks.values().find(|track| track.name == explicit) {
+                return Err(fault_json!(conflict, format!(
+                        "音轨名 `{explicit}` 已被音轨 {} 使用，重名会造成按名查找歧义",
+                        existing.id
+                    ), "reason": "duplicateTrackName",
+                    "name": explicit,
+                    "existingTrackId": existing.id.to_canonical_string(),
+                    "hint": "换一个未被占用的音轨名，或省略 `name` 让服务端派生 \"{源名} copy\""));
+            }
+            explicit.to_owned()
+        }
+        None => {
+            let base = format!("{} copy", source.name);
+            let mut candidate = base.clone();
+            let mut suffix = 2_u32;
+            while project.tracks.values().any(|track| track.name == candidate) {
+                candidate = format!("{base} {suffix}");
+                suffix += 1;
+            }
+            candidate
+        }
+    };
+    let new_track_id = new_track_id.unwrap_or_else(|| {
+        deterministic_id(&format!(
+            "track-copy:{}:{resolved_name}",
+            source_id.to_canonical_string()
+        ))
+    });
+    reject_cross_namespace_collision(
+        project,
+        Some(initial_project),
+        new_track_id,
+        "newTrackId",
+        "track",
+        None,
+    )?;
+    if project.tracks.contains_key(&new_track_id) {
+        let same_call = holder_created_in_same_call(Some(initial_project), new_track_id);
+        return Err(fault_json!(conflict, if same_call {
+                format!("同一次调用里先前的操作已经创建了身份 {new_track_id} 的音轨, `duplicateTrack` 不覆盖同批刚创建的音轨")
+            } else {
+                format!("工程的 tracks 里已经有身份 {new_track_id} 的音轨, `duplicateTrack` 不覆盖既有音轨")
+            }, "trackId": new_track_id.to_canonical_string(),
+            "reason": "trackAlreadyExists",
+            "holderOrigin": holder_origin_name(same_call),
+            "hint": "省略 `newTrackId` 让服务端决定论派生, 或换一个未被占用的 26 字符 ULID"));
+    }
+
+    // 决定论子身份：种子含新轨身份；与工程既有身份相撞时加盐避开
+    // （同状态重演结果一致，dryRun 与真调用同一身份集）。
+    let mut used: std::collections::HashSet<EntityId> =
+        collect_all_entity_ids(project).into_iter().collect();
+    used.insert(new_track_id);
+    let mut mint = |seed: String| -> EntityId {
+        let mut salt = 0_u64;
+        let mut fresh = deterministic_id(&format!("{seed}:{salt}"));
+        while used.contains(&fresh) {
+            salt = salt.saturating_add(1);
+            fresh = deterministic_id(&format!("{seed}:{salt}"));
+        }
+        used.insert(fresh);
+        fresh
+    };
+    let new_track_key = new_track_id.to_canonical_string();
+
+    // 出边先行：自动化/宏映射的 SendGain 目标要靠这张旧边→新边表重映射。
+    let mut edge_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+    let mut new_edges: Vec<RoutingEdge> = Vec::new();
+    for edge in project.routing_graph.edges.values() {
+        if edge.source_node == source_id && edge.destination_node != source_id {
+            let mut copy = *edge;
+            copy.id = mint(format!(
+                "track-copy-edge:{new_track_key}:{}",
+                edge.id.to_canonical_string()
+            ));
+            copy.source_node = new_track_id;
+            edge_map.insert(edge.id, copy.id);
+            new_edges.push(copy);
+        }
+    }
+    let remap_target = |target: AutomationTarget| -> Option<AutomationTarget> {
+        Some(match target {
+            AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
+                track_id: new_track_id,
+            },
+            AutomationTarget::TrackPan { .. } => AutomationTarget::TrackPan {
+                track_id: new_track_id,
+            },
+            AutomationTarget::SendGain { edge_id, .. } => AutomationTarget::SendGain {
+                track_id: new_track_id,
+                edge_id: *edge_map.get(&edge_id)?,
+            },
+            AutomationTarget::DeviceParam {
+                slot_index,
+                param_index,
+                ..
+            } => AutomationTarget::DeviceParam {
+                track_id: new_track_id,
+                slot_index,
+                param_index,
+            },
+            AutomationTarget::Macro { macro_index, .. } => AutomationTarget::Macro {
+                track_id: new_track_id,
+                macro_index,
+            },
+            AutomationTarget::MidiCc {
+                controller,
+                channel,
+                ..
+            } => AutomationTarget::MidiCc {
+                track_id: new_track_id,
+                controller,
+                channel,
+            },
+        })
+    };
+
+    // 片段池条目深拷贝（同一旧条目被多条摆放/take 引用时只拷一份，
+    // 保留源轨内部的链接结构；与源轨不再共享，改副本不回写源轨）。
+    let mut clip_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+    let mut add_clip_ops: Vec<Op> = Vec::new();
+    let duplicate_entry = |old_id: EntityId,
+                           clip_map: &mut BTreeMap<EntityId, EntityId>,
+                           add_clip_ops: &mut Vec<Op>,
+                           mint: &mut dyn FnMut(String) -> EntityId|
+     -> Result<EntityId, Fault> {
+        if let Some(new_id) = clip_map.get(&old_id) {
+            return Ok(*new_id);
+        }
+        let entry = project.clip_pool.get(&old_id).ok_or_else(|| {
+            fault_json!(entity_not_found, format!(
+                    "源轨片段内容 {old_id} 不在片段池里, 无法复制整轨"
+                ), "clipId": old_id.to_canonical_string(),
+                "reason": "duplicateTrackClipNotInPool",
+                "hint": "工程数据不一致; 先用 `yeban_query_project` 核对 clip_pool 与摆放引用")
+        })?;
+        let mut copy = entry.clone();
+        copy.id = mint(format!(
+            "track-copy-clip:{new_track_key}:{}",
+            old_id.to_canonical_string()
+        ));
+        if let ClipContent::Midi { notes } = &mut copy.content {
+            let old_notes: Vec<_> = notes.values().cloned().collect();
+            notes.clear();
+            for mut note in old_notes {
+                note.id = mint(format!(
+                    "track-copy-note:{}:{}",
+                    copy.id.to_canonical_string(),
+                    note.id.to_canonical_string()
+                ));
+                notes.insert(note.id, note);
+            }
+        }
+        let new_id = copy.id;
+        clip_map.insert(old_id, new_id);
+        add_clip_ops.push(Op::AddClip { clip: copy });
+        Ok(new_id)
+    };
+
+    let mut new_track = source.clone();
+    new_track.id = new_track_id;
+    new_track.name = resolved_name.clone();
+    new_track.armed = None;
+    new_track.frozen = None;
+    for device in &mut new_track.devices {
+        device.id = mint(format!(
+            "track-copy-device:{new_track_key}:{}",
+            device.id.to_canonical_string()
+        ));
+    }
+    for (chain_index, chain) in new_track.lane_chains.iter_mut().enumerate() {
+        for device in &mut chain.devices {
+            device.id = mint(format!(
+                "track-copy-lane-device:{new_track_key}:{chain_index}:{}",
+                device.id.to_canonical_string()
+            ));
+        }
+    }
+    let remap_macros = |macros: &[yeban_model::project::MacroParameter]| {
+        macros
+            .iter()
+            .map(|macro_parameter| {
+                let mut copy = macro_parameter.clone();
+                copy.mappings = macro_parameter
+                    .mappings
+                    .iter()
+                    .filter_map(|mapping| {
+                        remap_target(mapping.target).map(|target| {
+                            yeban_model::project::MacroMapping {
+                                target,
+                                depth: mapping.depth,
+                            }
+                        })
+                    })
+                    .collect();
+                copy
+            })
+            .collect::<Vec<_>>()
+    };
+    new_track.macros = remap_macros(&source.macros);
+    if let Some(preset) = &mut new_track.preset
+        && let Some(previous) = &mut preset.previous
+    {
+        previous.macros = remap_macros(&previous.macros);
+        for device in &mut previous.devices {
+            device.id = mint(format!(
+                "track-copy-preset-device:{new_track_key}:{}",
+                device.id.to_canonical_string()
+            ));
+        }
+    }
+    new_track.automation_lanes = source
+        .automation_lanes
+        .values()
+        .filter_map(|lane| {
+            let target = remap_target(lane.target)?;
+            let mut copy = lane.clone();
+            copy.target = target;
+            copy.points = lane
+                .points
+                .values()
+                .map(|point| {
+                    let mut point = *point;
+                    point.id = mint(format!(
+                        "track-copy-point:{new_track_key}:{}",
+                        point.id.to_canonical_string()
+                    ));
+                    (point.id, point)
+                })
+                .collect();
+            Some((target, copy))
+        })
+        .collect();
+
+    let mut new_clips: BTreeMap<EntityId, ClipPlacement> = BTreeMap::new();
+    let mut take_ops: Vec<Op> = Vec::new();
+    for placement in source.clips.values() {
+        let mut copy = *placement;
+        copy.id = mint(format!(
+            "track-copy-placement:{new_track_key}:{}",
+            placement.id.to_canonical_string()
+        ));
+        copy.clip_id = duplicate_entry(
+            placement.clip_id,
+            &mut clip_map,
+            &mut add_clip_ops,
+            &mut mint,
+        )?;
+        if let Some(group) = project.take_groups.get(&placement.id) {
+            let mut takes = Vec::with_capacity(group.takes.len());
+            for take in &group.takes {
+                takes.push(duplicate_entry(
+                    *take,
+                    &mut clip_map,
+                    &mut add_clip_ops,
+                    &mut mint,
+                )?);
+            }
+            let new_group = yeban_model::project::TakeGroup {
+                id: copy.id,
+                takes,
+                active_take: group.active_take,
+                comp_regions: group.comp_regions.clone(),
+            };
+            take_ops.push(Op::SetClipTakes {
+                track_id: new_track_id,
+                placement_id: copy.id,
+                old_clip_id: copy.clip_id,
+                new_clip_id: copy.clip_id,
+                old_group: None,
+                new_group: Some(new_group),
+            });
+        }
+        new_clips.insert(copy.id, copy);
+    }
+    new_track.clips = new_clips;
+
+    let index = project
+        .display_track_ids()
+        .iter()
+        .position(|id| *id == source_id)
+        .map(|position| position + 1);
+    let mut ops = add_clip_ops;
+    ops.push(Op::AddTrack {
+        track: new_track,
+        index,
+    });
+    ops.push(Op::AddRoutingNode { node: new_track_id });
+    let mut extra_nodes: Vec<EntityId> = Vec::new();
+    for edge in &new_edges {
+        if !project.routing_graph.nodes.contains(&edge.destination_node)
+            && !extra_nodes.contains(&edge.destination_node)
+        {
+            extra_nodes.push(edge.destination_node);
+            ops.push(Op::AddRoutingNode {
+                node: edge.destination_node,
+            });
+        }
+    }
+    ops.extend(
+        new_edges
+            .into_iter()
+            .map(|edge| Op::ConnectRouting { edge }),
+    );
+    ops.extend(take_ops);
+    Ok(Op::Batch {
+        description: format!(
+            "duplicateTrack {} → {}（{resolved_name}）",
+            source_id.to_canonical_string(),
+            new_track_id.to_canonical_string()
+        ),
+        ops,
+    })
 }
 
 fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Option<Op>, Fault> {
@@ -15407,6 +15943,20 @@ pub fn parse_placement_edit_with_locale(
         }
         PLACEMENT_KIND_REMOVE => {
             reject_placement_fields(object, PLACEMENT_REMOVE_FIELDS, PLACEMENT_KIND_REMOVE)?;
+            if object.contains_key(PLACEMENT_IDS_FIELD) {
+                if object.contains_key("placementId") {
+                    return Err(fault_json!(invalid_param, format!(
+                            "`{PLACEMENT_FIELD}` 的 `remove` 形态不能同时给 `placementId` 与 `{PLACEMENT_IDS_FIELD}`"
+                        ), "reason": "placementIdAndPlacementIdsConflict",
+                            "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                            "placementKind": PLACEMENT_KIND_REMOVE,
+                            "removedCount": 0_usize,
+                            "stateChanged": false,
+                            "hint": "单条用 `placementId`；批量用 `placementIds`",));
+                }
+                let removals = resolve_batch_remove(project, object, track_id, clip_id, locale)?;
+                return Ok(Some(PlacementEdit::Remove { removals }));
+            }
             let placement_id = require_placement_id(object, PLACEMENT_KIND_REMOVE)?;
             let found = existing_placement(
                 project,
@@ -15416,8 +15966,11 @@ pub fn parse_placement_edit_with_locale(
                 PLACEMENT_KIND_REMOVE,
             )?;
             Ok(Some(PlacementEdit::Remove {
-                placement_id,
-                previous_placement: found,
+                removals: vec![PlacementRemoval {
+                    track_id: *track_id,
+                    placement_id,
+                    previous_placement: found,
+                }],
             }))
         }
         PLACEMENT_KIND_RESIZE => {
@@ -15510,21 +16063,33 @@ pub fn parse_placement_edit_with_locale(
     }
 }
 
-/// 这次 `placement` 是否是 move 的 delta 形态（`placementIds` 或 `deltaTick`）：
-/// 这种形态按全工程唯一 `placementId` 定位，不需要信封 `clipId`。
+/// 这次 `placement` 是否自带寻址（move 的 `placementIds` / `deltaTick` /
+/// 纯跨轨 `trackId` 形态，或 remove 的 `placementIds` 批量形态）：
+/// 这种形态按全工程唯一 `placementId` 定位，不需要信封 `clipId`/`trackId`
+/// （给了仍须命中选中摆放，见批量信封校验）。单条绝对 move
+/// （`placementId` + `startTick`，可带目标 `trackId`）保持旧口径读信封。
 #[must_use]
 pub fn placement_edit_is_delta_move(arguments: &Map<String, Value>) -> bool {
     let Some(object) = arguments.get(PLACEMENT_FIELD).and_then(Value::as_object) else {
         return false;
     };
     let kind = object.get(PLACEMENT_KIND_FIELD).and_then(Value::as_str);
-    kind == Some(PLACEMENT_KIND_MOVE)
-        && (object.contains_key(PLACEMENT_IDS_FIELD)
-            || object.contains_key(PLACEMENT_DELTA_TICK_FIELD))
+    match kind {
+        Some(PLACEMENT_KIND_MOVE) => {
+            object.contains_key(PLACEMENT_IDS_FIELD)
+                || object.contains_key(PLACEMENT_DELTA_TICK_FIELD)
+                || (object.contains_key(PLACEMENT_TARGET_TRACK_FIELD)
+                    && !object.contains_key("startTick"))
+        }
+        Some(PLACEMENT_KIND_REMOVE) => object.contains_key(PLACEMENT_IDS_FIELD),
+        _ => false,
+    }
 }
 
-/// 解析 `placement:{kind:"move", ...}`：单条绝对目标、批量 `placementIds`+`deltaTick`、
-/// 或单条 `placementId`+`deltaTick`。批量/单条 delta 共享同一套逐条校验与错误口径。
+/// 解析 `placement:{kind:"move", ...}`：单条绝对目标、批量 `placementIds`、
+/// 单条 `placementId`+`deltaTick`，以及任一形态带目标 `trackId` 的跨轨移动
+/// （纯跨轨时 `deltaTick`/`startTick` 可省，起点保持不变）。
+/// 批量/单条 delta 共享同一套逐条校验与错误口径。
 fn parse_placement_move(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -15539,11 +16104,24 @@ fn parse_placement_move(
                 ), "reason": "placementIdAndPlacementIdsConflict",
                     "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
                     "placementKind": PLACEMENT_KIND_MOVE,
-                    "hint": "单条用 `placementId` + `startTick`；批量用 `placementIds` + `deltaTick`",));
+                    "movedCount": 0_usize,
+                    "stateChanged": false,
+                    "hint": "单条用 `placementId` + `startTick`；批量用 `placementIds` + `deltaTick`（跨轨再加目标 `trackId`）",));
         }
         reject_placement_fields(object, PLACEMENT_BATCH_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
-        let delta_tick = require_delta_tick(object, PLACEMENT_BATCH_MOVE_FIELDS)?;
-        let moves = resolve_batch_move(project, object, track_id, clip_id, delta_tick, locale)?;
+        let target_track = parse_move_target_track(project, object)?;
+        let delta_tick =
+            read_delta_tick(object, PLACEMENT_BATCH_MOVE_FIELDS, target_track.is_some())?;
+        let moves = resolve_batch_move(
+            project,
+            object,
+            track_id,
+            clip_id,
+            delta_tick,
+            target_track,
+            locale,
+        )?;
+        reject_no_change_moves(&moves, delta_tick)?;
         return Ok(Some(PlacementEdit::MoveBatch { moves, delta_tick }));
     }
     if object.contains_key(PLACEMENT_DELTA_TICK_FIELD) {
@@ -15552,25 +16130,59 @@ fn parse_placement_move(
             PLACEMENT_SINGLE_DELTA_MOVE_FIELDS,
             PLACEMENT_KIND_MOVE,
         )?;
+        let target_track = parse_move_target_track(project, object)?;
         let placement_id = require_placement_id(object, PLACEMENT_KIND_MOVE)?;
-        let delta_tick = require_delta_tick(object, PLACEMENT_SINGLE_DELTA_MOVE_FIELDS)?;
-        let one = resolve_one_move(project, track_id, clip_id, placement_id, delta_tick, None)?;
+        let delta_tick = read_delta_tick(
+            object,
+            PLACEMENT_SINGLE_DELTA_MOVE_FIELDS,
+            target_track.is_some(),
+        )?;
+        let one = resolve_one_move(
+            project,
+            track_id,
+            clip_id,
+            placement_id,
+            delta_tick,
+            target_track,
+            None,
+        )?;
+        reject_no_change_moves(std::slice::from_ref(&one), delta_tick)?;
         return Ok(Some(PlacementEdit::MoveBatch {
             moves: vec![one],
             delta_tick,
         }));
     }
     reject_placement_fields(object, PLACEMENT_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
+    let target_track = parse_move_target_track(project, object)?;
     let placement_id = require_placement_id(object, PLACEMENT_KIND_MOVE)?;
-    let new_start_tick = some_or_return!(
-        read_optional_u64(object, "startTick")?,
-        Err(fault_json!(invalid_param, format!(
-                "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_MOVE}` 形态必须给出 `startTick`（目标起点）\
-                 或 `placementIds` + `{PLACEMENT_DELTA_TICK_FIELD}`（批量相对位移）"
-            ), "reason": "moveRequiresStartTick",
-                "field": format!("{PLACEMENT_FIELD}.startTick"),
-                "placementKind": PLACEMENT_KIND_MOVE,))
-    );
+    let Some(new_start_tick) = read_optional_u64(object, "startTick")? else {
+        // 纯跨轨单条：只有 placementId + 目标 trackId，起点保持不变。
+        let Some(target_track) = target_track else {
+            return Err(fault_json!(invalid_param, format!(
+                    "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_MOVE}` 形态必须给出 `startTick`（目标起点）、\
+                     `{PLACEMENT_DELTA_TICK_FIELD}`（相对位移）或目标 `trackId`（跨轨移动）"
+                ), "reason": "moveRequiresStartTick",
+                    "field": format!("{PLACEMENT_FIELD}.startTick"),
+                    "placementKind": PLACEMENT_KIND_MOVE,
+                    "movedCount": 0_usize,
+                    "stateChanged": false,
+                    "hint": "单条绝对用 `placementId` + `startTick`；批量用 `placementIds` + `deltaTick`；跨轨加目标 `trackId`",));
+        };
+        let one = resolve_one_move(
+            project,
+            track_id,
+            clip_id,
+            placement_id,
+            0,
+            Some(target_track),
+            None,
+        )?;
+        reject_no_change_moves(std::slice::from_ref(&one), 0)?;
+        return Ok(Some(PlacementEdit::MoveBatch {
+            moves: vec![one],
+            delta_tick: 0,
+        }));
+    };
     let found = existing_placement(
         project,
         track_id,
@@ -15578,42 +16190,129 @@ fn parse_placement_move(
         clip_id,
         PLACEMENT_KIND_MOVE,
     )?;
-    if found.start_tick == new_start_tick {
+    let target_track_id = target_track.unwrap_or(*track_id);
+    if found.start_tick == new_start_tick && target_track_id == *track_id {
         return Err(
             fault_json!(conflict, format!("摆放 {placement_id} 的起点已经是 {new_start_tick}, 没有可提交的改动"), "reason": "placementAlreadyAtStartTick",
                 "placementKind": PLACEMENT_KIND_MOVE,
                 "trackId": track_id.to_canonical_string(),
                 "placementId": placement_id.to_canonical_string(),
                 "startTick": new_start_tick,
-                "hint": "幂等重放请用 `idempotencyKey`; 要挪到别处就给不同的 `startTick`",),
+                "movedCount": 0_usize,
+                "stateChanged": false,
+                "hint": "幂等重放请用 `idempotencyKey`; 要挪到别处就给不同的 `startTick` 或目标 `trackId`",),
         );
     }
     Ok(Some(PlacementEdit::Move {
         placement_id,
         previous_start_tick: found.start_tick,
         new_start_tick,
+        target_track_id,
     }))
 }
 
-/// 读 `placement.deltaTick`（必填有符号整数；0 不移动任何摆放，响亮拒绝）。
-fn require_delta_tick(object: &Map<String, Value>, allowed: &[&str]) -> Result<i64, Fault> {
+/// 读 move 的目标 `trackId`（可选）：给了就必须是合法 ULID、工程里存在的
+/// 内容轨；不存在/主总线/AuxReturn 整批响亮拒绝，不部分落盘。
+fn parse_move_target_track(
+    project: &YebanProjectV1,
+    object: &Map<String, Value>,
+) -> Result<Option<EntityId>, Fault> {
+    let Some(value) = object.get(PLACEMENT_TARGET_TRACK_FIELD) else {
+        return Ok(None);
+    };
+    let invalid = |message: String| {
+        fault_json!(invalid_param, message, "reason": "invalidPlacementTrackId",
+            "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_TARGET_TRACK_FIELD}"),
+            "placementKind": PLACEMENT_KIND_MOVE,
+            "movedCount": 0_usize,
+            "movedPlacementCount": 0_usize,
+            "stateChanged": false,
+            "hint": "目标 `trackId` 必须是 `yeban_query_project` 的 `tracks` 报出的音轨 ULID；整批全部未移动",
+            "nextStep": { "action": "目标 `trackId` 必须是 `yeban_query_project` 的 `tracks` 报出的音轨 ULID；整批全部未移动" })
+    };
+    let text = value.as_str().ok_or_else(|| {
+        invalid(format!(
+            "`{PLACEMENT_FIELD}.{PLACEMENT_TARGET_TRACK_FIELD}` 必须是字符串, 实际收到 {value}"
+        ))
+    })?;
+    let target = EntityId::from_str(text).map_err(|error| {
+        invalid(format!(
+            "`{PLACEMENT_FIELD}.{PLACEMENT_TARGET_TRACK_FIELD}` 不是合法 ULID: {error}"
+        ))
+    })?;
+    let Some(track) = project.tracks.get(&target) else {
+        return Err(fault_json!(entity_not_found, format!(
+                "目标音轨 {target} 不存在，跨轨 move 整批全部未移动"
+            ), "reason": "placementTargetTrackNotFound",
+                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_TARGET_TRACK_FIELD}"),
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "trackId": target.to_canonical_string(),
+                "targetTrackId": target.to_canonical_string(),
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": "用 `yeban_query_project` 核对 `tracks` 的实际音轨 id 后重试；整批原子校验，不会只移动其中几条",
+                "nextStep": { "action": "用 `yeban_query_project` 核对 `tracks` 的实际音轨 id 后重试；整批原子校验，不会只移动其中几条" }));
+    };
+    reject_non_content_placement_target(project, target, track)?;
+    Ok(Some(target))
+}
+
+/// 整批无改动（位移 0 且每条目标轨 = 原轨）响亮拒绝，不建空提交。
+fn reject_no_change_moves(moves: &[PlacementMove], delta_tick: i64) -> Result<(), Fault> {
+    if delta_tick == 0
+        && moves
+            .iter()
+            .all(|item| item.target_track_id == item.track_id)
+    {
+        return Err(fault_json!(conflict, format!(
+                "本次 move 不改变任何摆放（deltaTick=0 且目标轨与原轨相同，{} 条），拒绝无改动提交",
+                moves.len()
+            ), "reason": "placementMoveNoChange",
+                "placementKind": PLACEMENT_KIND_MOVE,
+                "deltaTick": 0_i64,
+                "affectedIdCount": moves.len(),
+                "movedCount": 0_usize,
+                "movedPlacementCount": 0_usize,
+                "stateChanged": false,
+                "hint": "给非零 `deltaTick`，或把目标 `trackId` 换成摆放当前不在的音轨"));
+    }
+    Ok(())
+}
+
+/// 读 `placement.deltaTick`（有符号整数）。带目标 `trackId` 时可省（纯跨轨，
+/// 记 0）且 0 合法；不带目标轨时必填且 0 响亮拒绝（不移动任何摆放）。
+fn read_delta_tick(
+    object: &Map<String, Value>,
+    allowed: &[&str],
+    has_target_track: bool,
+) -> Result<i64, Fault> {
     let Some(value) = object.get(PLACEMENT_DELTA_TICK_FIELD) else {
+        if has_target_track {
+            return Ok(0);
+        }
         return Err(fault_json!(invalid_param, format!(
                 "`{PLACEMENT_FIELD}` 的 `move` 批量形态必须给出 `{PLACEMENT_DELTA_TICK_FIELD}` \
-                 (所有摆放共用的相对位移, tick, 可为负)"
+                 (所有摆放共用的相对位移, tick, 可为负)，或目标 `trackId`（纯跨轨移动）"
             ), "reason": "placementDeltaTickRequired",
                 "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}"),
                 "placementKind": PLACEMENT_KIND_MOVE,
-                "supportedPlacementFields": allowed,));
+                "supportedPlacementFields": allowed,
+                "movedCount": 0_usize,
+                "stateChanged": false,
+                "hint": "批量相对位移给 `deltaTick`；只换轨给目标 `trackId`"));
     };
     let Some(delta_tick) = value.as_i64() else {
         return Err(fault_json!(invalid_param, format!(
                 "`{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}` 必须是有符号整数, 实际收到 {value}"
             ), "reason": "invalidPlacementDeltaTick",
                 "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}"),
-                "value": value,));
+                "value": value,
+                "movedCount": 0_usize,
+                "stateChanged": false,
+                "hint": "deltaTick 写整数 tick（可为负）；整批全部未移动"));
     };
-    if delta_tick == 0 {
+    if delta_tick == 0 && !has_target_track {
         return Err(fault_json!(conflict, format!(
                 "`{PLACEMENT_FIELD}.{PLACEMENT_DELTA_TICK_FIELD}` = 0 不会移动任何摆放, 拒绝无改动提交"
             ), "reason": "placementMoveDeltaZero",
@@ -15621,12 +16320,261 @@ fn require_delta_tick(object: &Map<String, Value>, allowed: &[&str]) -> Result<i
                 "deltaTick": 0_i64,
                 "movedCount": 0_usize,
                 "movedPlacementCount": 0_usize,
-                "stateChanged": false,));
+                "stateChanged": false,
+                "hint": "给非零 deltaTick，或加目标 `trackId` 做跨轨移动"));
     }
     Ok(delta_tick)
 }
 
-/// 解析批量 `placementIds`，对整组逐条预检（身份、重复、音轨约束、片段约束、时间轴边界），
+/// 批量形态错误回执的零计数键（move / remove 各自口径，恒带 `stateChanged: false`）。
+fn batch_zero_counts(kind: &str) -> Value {
+    if kind == PLACEMENT_KIND_REMOVE {
+        serde_json::json!({
+            "removedCount": 0_usize,
+            "removedPlacementCount": 0_usize,
+            "stateChanged": false,
+        })
+    } else {
+        serde_json::json!({
+            "movedCount": 0_usize,
+            "movedPlacementCount": 0_usize,
+            "stateChanged": false,
+        })
+    }
+}
+
+/// 把零计数键并入错误 `data`（批量整批拒绝的统一披露）。
+fn with_batch_counts(kind: &str, mut data: Value) -> Value {
+    if let Some(object) = data.as_object_mut() {
+        if let Some(counts) = batch_zero_counts(kind).as_object().cloned() {
+            object.extend(counts);
+        }
+        // detail/nextStep 同文披露：hint 即下一步动作，不让调用方猜恢复路径。
+        if !object.contains_key("nextStep")
+            && let Some(hint) = object
+                .get("hint")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        {
+            object.insert("nextStep".to_owned(), serde_json::json!({ "action": hint }));
+        }
+    }
+    data
+}
+
+/// 解析批量 `placementIds` 身份列表（move / remove 共用）：非数组、空、
+/// 超上限、非 ULID、重复一律整批响亮拒绝并点名，不静默忽略/钳位。
+fn parse_placement_ids(
+    object: &Map<String, Value>,
+    locale: Locale,
+    kind: &str,
+) -> Result<Vec<EntityId>, Fault> {
+    let verb = if kind == PLACEMENT_KIND_REMOVE {
+        "删除"
+    } else {
+        "移动"
+    };
+    let raw_ids = object
+        .get(PLACEMENT_IDS_FIELD)
+        .expect("调用方已确认 placementIds 在场");
+    let Some(items) = raw_ids.as_array() else {
+        let message = if kind == PLACEMENT_KIND_REMOVE {
+            format!(
+                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 必须是字符串数组，实际收到 {raw_ids}"
+            )
+        } else {
+            locale.render(Msg::PlacementIdsNotArray, &[&raw_ids.to_string()])
+        };
+        return Err(Fault::invalid_param(
+            message,
+            with_batch_counts(
+                kind,
+                serde_json::json!({
+                    "reason": "invalidPlacementIds",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                    "placementKind": kind,
+                    "value": raw_ids,
+                    "hint": "placementIds 写摆放 ULID 字符串数组；整批全部未执行",
+                }),
+            ),
+        ));
+    };
+    if items.is_empty() {
+        let message = if kind == PLACEMENT_KIND_REMOVE {
+            format!(
+                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 不能为空数组（批量 remove 至少 1 条）"
+            )
+        } else {
+            locale.render(Msg::PlacementIdsEmpty, &[])
+        };
+        return Err(Fault::invalid_param(
+            message,
+            with_batch_counts(
+                kind,
+                serde_json::json!({
+                    "reason": "emptyPlacementIds",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                    "placementKind": kind,
+                    "hint": "placementIds 至少给一条已有摆放 id；整批全部未执行",
+                }),
+            ),
+        ));
+    }
+    if items.len() > MAX_BATCH_IDS {
+        return Err(Fault::invalid_param(
+            format!(
+                "批量 {kind} 的 `placementIds` 有 {} 项，超过批量上限 {MAX_BATCH_IDS}；请分批{verb}（整批全部未{verb}）",
+                items.len()
+            ),
+            with_batch_counts(
+                kind,
+                serde_json::json!({
+                    "reason": "batchTooLarge",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                    "placementKind": kind,
+                    "affectedIdCount": items.len(),
+                    "maxBatchIds": MAX_BATCH_IDS,
+                    "hint": "把选区拆成每批至多 1024 条 placementIds 分别调用",
+                }),
+            ),
+        ));
+    }
+    let total = items.len();
+    let mut seen: BTreeMap<EntityId, usize> = BTreeMap::new();
+    let mut ids = Vec::with_capacity(total);
+    for (index, item) in items.iter().enumerate() {
+        let text = item.as_str().ok_or_else(|| {
+            Fault::invalid_param(
+                format!(
+                    "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]` 必须是 ULID 字符串, 实际收到 {item}"
+                ),
+                with_batch_counts(
+                    kind,
+                    serde_json::json!({
+                        "reason": "invalidPlacementId",
+                        "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
+                        "placementKind": kind,
+                        "batchIndex": index,
+                        "index": index,
+                        "value": item,
+                        "hint": "placementIds 每项写已有摆放的 ULID 字符串；整批全部未执行",
+                    }),
+                ),
+            )
+        })?;
+        let placement_id = EntityId::from_str(text).map_err(|error| {
+            Fault::invalid_param(
+                format!(
+                    "批量 {kind} 第 {index} 个 placementId `{text}` 不是合法 ULID: {error}；整批 {total} 条全部未{verb}"
+                ),
+                with_batch_counts(
+                    kind,
+                    serde_json::json!({
+                        "reason": "invalidPlacementId",
+                        "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
+                        "placementKind": kind,
+                        "batchIndex": index,
+                        "index": index,
+                        "placementId": text,
+                        "affectedIdCount": total,
+                        "hint": "用 `yeban_query_project` 核对 tracks[].clips 的实际 placementId；整批全部未执行",
+                    }),
+                ),
+            )
+        })?;
+        if let Some(first_index) = seen.insert(placement_id, index) {
+            return Err(Fault::invalid_param(
+                format!(
+                    "批量 {kind} 的 `placementIds` 在第 {first_index} 与第 {index} 项重复引用摆放 {placement_id}；整批 {total} 条全部未{verb}"
+                ),
+                with_batch_counts(
+                    kind,
+                    serde_json::json!({
+                        "reason": "duplicatePlacementIdInBatch",
+                        "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
+                        "placementKind": kind,
+                        "batchIndex": index,
+                        "index": index,
+                        "firstIndex": first_index,
+                        "placementId": placement_id.to_canonical_string(),
+                        "affectedIdCount": total,
+                        "hint": "placementIds 里每条摆放只写一次；整批全部未执行",
+                    }),
+                ),
+            ));
+        }
+        ids.push(placement_id);
+    }
+    Ok(ids)
+}
+
+/// 批量选区的顶层信封校验（move / remove 共用）：顶层 `trackId` / `clipId`
+/// 只是可选信封，选区可跨轨/跨片段；给了就必须至少命中一条选中摆放，
+/// 完全不沾边整批响亮拒绝。`entries` 为逐条 `(placementId, 实际轨, 引用片段)`。
+fn reject_batch_envelope_mismatch(
+    kind: &str,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    entries: &[(EntityId, EntityId, EntityId)],
+    extra: Value,
+) -> Result<(), Fault> {
+    let verb = if kind == PLACEMENT_KIND_REMOVE {
+        "删除"
+    } else {
+        "移动"
+    };
+    let total = entries.len();
+    let first = entries.first().expect("批量至少一条");
+    let single = (total == 1).then_some(first);
+    let merge_extra = |mut data: Value| {
+        if let (Some(object), Some(extra)) = (data.as_object_mut(), extra.as_object()) {
+            object.extend(extra.clone());
+        }
+        with_batch_counts(kind, data)
+    };
+    if !track_id.is_nil() && !entries.iter().any(|(_, track, _)| track == track_id) {
+        return Err(Fault::entity_not_found(
+            format!(
+                "顶层 `trackId` {track_id} 不在选中的 {total} 条摆放所在音轨中（例如摆放 {} 实际位于音轨 {}）；整批全部未{verb}",
+                first.0, first.1
+            ),
+            merge_extra(serde_json::json!({
+                "reason": "placementNotFound",
+                "placementKind": kind,
+                "trackId": track_id.to_canonical_string(),
+                "placementId": single.map(|item| item.0.to_canonical_string()),
+                "actualTrackId": single.map(|item| item.1.to_canonical_string()),
+                "batchIndex": single.map(|_| 0_usize),
+                "index": single.map(|_| 0_usize),
+                "affectedIdCount": total,
+                "hint": format!("批量 {kind} 按全工程唯一 placementId 定位；跨轨选区可省略顶层 `trackId`"),
+            })),
+        ));
+    }
+    if !clip_id.is_nil() && !entries.iter().any(|(_, _, clip)| clip == clip_id) {
+        return Err(Fault::invalid_param(
+            format!(
+                "顶层 `clipId` {clip_id} 不在选中的 {total} 条摆放引用片段中（例如摆放 {} 引用片段 {}）；整批全部未{verb}",
+                first.0, first.2
+            ),
+            merge_extra(serde_json::json!({
+                "reason": "placementClipMismatch",
+                "placementKind": kind,
+                "clipId": clip_id.to_canonical_string(),
+                "placementClipId": single.map(|item| item.2.to_canonical_string()),
+                "placementId": single.map(|item| item.0.to_canonical_string()),
+                "trackId": single.map(|item| item.1.to_canonical_string()),
+                "batchIndex": single.map(|_| 0_usize),
+                "index": single.map(|_| 0_usize),
+                "affectedIdCount": total,
+                "hint": format!("批量 {kind} 按全工程唯一 placementId 定位；跨片段选区可省略顶层 `clipId`"),
+            })),
+        ));
+    }
+    Ok(())
+}
+
+/// 解析批量 move：对整组逐条预检（身份、重复、目标轨、时间轴边界），
 /// 任一失败整批拒绝且点名；不扫描/克隆整个工程。
 fn resolve_batch_move(
     project: &YebanProjectV1,
@@ -15634,158 +16582,88 @@ fn resolve_batch_move(
     track_id: &EntityId,
     clip_id: &EntityId,
     delta_tick: i64,
+    target_track: Option<EntityId>,
     locale: Locale,
 ) -> Result<Vec<PlacementMove>, Fault> {
-    let raw_ids = object
-        .get(PLACEMENT_IDS_FIELD)
-        .expect("placement_edit_is_delta_move 已确认 placementIds 在场");
-    let Some(items) = raw_ids.as_array() else {
-        return Err(fault_json!(invalid_param, locale.render(
-                Msg::PlacementIdsNotArray,
-                &[&raw_ids.to_string()],
-            ), "reason": "invalidPlacementIds",
-                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
-                "value": raw_ids,));
-    };
-    if items.is_empty() {
-        return Err(fault_json!(invalid_param, locale.render(
-                Msg::PlacementIdsEmpty,
-                &[],
-            ), "reason": "emptyPlacementIds",
-                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
-                "movedCount": 0_usize,
-                "movedPlacementCount": 0_usize,
-                "stateChanged": false,));
-    }
-    if items.len() > MAX_BATCH_IDS {
-        return Err(fault_json!(invalid_param, format!(
-                "批量 move 的 `placementIds` 有 {} 项，超过批量上限 {MAX_BATCH_IDS}；请分批移动（整批全部未移动）",
-                items.len()
-            ), "reason": "batchTooLarge",
-                "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
-                "affectedIdCount": items.len(),
-                "maxBatchIds": MAX_BATCH_IDS,
-                "movedCount": 0_usize,
-                "movedPlacementCount": 0_usize,
-                "stateChanged": false,
-                "hint": "把选区拆成每批至多 1024 条 placementIds 分别调用"));
-    }
-    let total = items.len();
-    let mut seen: BTreeMap<EntityId, usize> = BTreeMap::new();
+    let ids = parse_placement_ids(object, locale, PLACEMENT_KIND_MOVE)?;
+    let total = ids.len();
     let mut moves = Vec::with_capacity(total);
-    let mut any_track_match = track_id.is_nil();
-    let mut any_clip_match = clip_id.is_nil();
-    for (index, item) in items.iter().enumerate() {
-        let text = item.as_str().ok_or_else(|| {
-            fault_json!(invalid_param, format!(
-                    "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]` 必须是 ULID 字符串, 实际收到 {item}"
-                ), "reason": "invalidPlacementId",
-                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
-                    "batchIndex": index,
-                    "index": index,
-                    "value": item,
-                    "movedCount": 0_usize,
-                "movedPlacementCount": 0_usize,
-                    "stateChanged": false,)
-        })?;
-        let placement_id = EntityId::from_str(text).map_err(|error| {
-            fault_json!(invalid_param, format!(
-                    "批量 move 第 {index} 个 placementId `{text}` 不是合法 ULID: {error}；整批 {total} 条全部未移动"
-                ), "reason": "invalidPlacementId",
-                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
-                    "batchIndex": index,
-                    "index": index,
-                    "placementId": text,
-                    "affectedIdCount": total,
-                    "movedCount": 0_usize,
-                "movedPlacementCount": 0_usize,
-                    "stateChanged": false,)
-        })?;
-        if let Some(first_index) = seen.insert(placement_id, index) {
-            return Err(fault_json!(invalid_param, format!(
-                    "批量 move 的 `placementIds` 在第 {first_index} 与第 {index} 项重复引用摆放 {placement_id}；整批 {total} 条全部未移动"
-                ), "reason": "duplicatePlacementIdInBatch",
-                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]"),
-                    "batchIndex": index,
-                    "index": index,
-                    "firstIndex": first_index,
-                    "placementId": placement_id.to_canonical_string(),
-                    "affectedIdCount": total,
-                    "movedCount": 0_usize,
-                "movedPlacementCount": 0_usize,
-                    "stateChanged": false,));
-        }
-        // 批量选区的顶层 `trackId` / `clipId` 只是可选信封：选区可跨轨/跨片段，
-        // 下面按"至少命中一条选中摆放"聚合校验，完全不沾边才响亮拒绝。
+    let mut entries = Vec::with_capacity(total);
+    for (index, placement_id) in ids.into_iter().enumerate() {
         let one = resolve_one_move(
             project,
             &EntityId::default(),
             &EntityId::default(),
             placement_id,
             delta_tick,
+            target_track,
             Some((index, total)),
         )?;
-        if !track_id.is_nil() && one.track_id == *track_id {
-            any_track_match = true;
-        }
-        if !clip_id.is_nil()
-            && project
-                .tracks
-                .get(&one.track_id)
-                .and_then(|track| track.clips.get(&one.placement_id))
-                .is_some_and(|placement| placement.clip_id == *clip_id)
-        {
-            any_clip_match = true;
-        }
+        let clip = project
+            .tracks
+            .get(&one.track_id)
+            .and_then(|track| track.clips.get(&one.placement_id))
+            .map_or_else(EntityId::default, |placement| placement.clip_id);
+        entries.push((one.placement_id, one.track_id, clip));
         moves.push(one);
     }
-    let single_envelope = (total == 1).then(|| moves.first()).flatten();
-    if !any_track_match {
-        let first = single_envelope.expect("moves non-empty");
-        return Err(fault_json!(entity_not_found, format!(
-                "顶层 `trackId` {track_id} 不在选中的 {total} 条摆放所在音轨中（例如摆放 {} 实际位于音轨 {}）；整批全部未移动",
-                first.placement_id, first.track_id
-            ), "reason": "placementNotFound",
-                "placementKind": PLACEMENT_KIND_MOVE,
-                "trackId": track_id.to_canonical_string(),
-                "placementId": single_envelope.map(|item| item.placement_id.to_canonical_string()),
-                "actualTrackId": single_envelope.map(|item| item.track_id.to_canonical_string()),
-                "batchIndex": single_envelope.map(|_| 0_usize),
-                "index": single_envelope.map(|_| 0_usize),
-                "affectedIdCount": total,
-                "deltaTick": delta_tick,
-                "movedCount": 0_usize,
-                "movedPlacementCount": 0_usize,
-                "stateChanged": false,
-                "hint": "批量 move 按全工程唯一 placementId 定位；跨轨选区可省略顶层 `trackId`"));
-    }
-    if !any_clip_match {
-        let first = single_envelope.expect("moves non-empty");
-        let actual_clip = project
-            .tracks
-            .get(&first.track_id)
-            .and_then(|track| track.clips.get(&first.placement_id))
-            .map(|placement| placement.clip_id);
-        return Err(fault_json!(invalid_param, format!(
-                "顶层 `clipId` {clip_id} 不在选中的 {total} 条摆放引用片段中（例如摆放 {} 引用片段 {}）；整批全部未移动",
-                first.placement_id,
-                actual_clip.map_or_else(|| "未知".to_owned(), |id| id.to_canonical_string())
-            ), "reason": "placementClipMismatch",
-                "placementKind": PLACEMENT_KIND_MOVE,
-                "clipId": clip_id.to_canonical_string(),
-                "placementClipId": actual_clip.map(|id| id.to_canonical_string()),
-                "placementId": single_envelope.map(|item| item.placement_id.to_canonical_string()),
-                "trackId": single_envelope.map(|item| item.track_id.to_canonical_string()),
-                "batchIndex": single_envelope.map(|_| 0_usize),
-                "index": single_envelope.map(|_| 0_usize),
-                "affectedIdCount": total,
-                "deltaTick": delta_tick,
-                "movedCount": 0_usize,
-                "movedPlacementCount": 0_usize,
-                "stateChanged": false,
-                "hint": "批量 move 按全工程唯一 placementId 定位；跨片段选区可省略顶层 `clipId`"));
-    }
+    reject_batch_envelope_mismatch(
+        PLACEMENT_KIND_MOVE,
+        track_id,
+        clip_id,
+        &entries,
+        serde_json::json!({ "deltaTick": delta_tick }),
+    )?;
     Ok(moves)
+}
+
+/// 解析批量 remove：对整组逐条预检（身份、重复、存在性、信封），
+/// 任一失败整批拒绝且点名，一条都不删。
+fn resolve_batch_remove(
+    project: &YebanProjectV1,
+    object: &Map<String, Value>,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    locale: Locale,
+) -> Result<Vec<PlacementRemoval>, Fault> {
+    let ids = parse_placement_ids(object, locale, PLACEMENT_KIND_REMOVE)?;
+    let total = ids.len();
+    let mut removals = Vec::with_capacity(total);
+    let mut entries = Vec::with_capacity(total);
+    for (index, placement_id) in ids.into_iter().enumerate() {
+        let Some((actual_track_id, found)) = find_placement_any_track(project, &placement_id)?
+        else {
+            return Err(Fault::entity_not_found(
+                format!("找不到摆放 {placement_id}（全工程未找到）；整批 {total} 条全部未删除"),
+                with_batch_counts(
+                    PLACEMENT_KIND_REMOVE,
+                    serde_json::json!({
+                        "reason": "placementNotFound",
+                        "placementKind": PLACEMENT_KIND_REMOVE,
+                        "placementId": placement_id.to_canonical_string(),
+                        "batchIndex": index,
+                        "index": index,
+                        "affectedIdCount": total,
+                        "hint": "用 `yeban_query_project` 核对 tracks[].clips 的实际 placementId；整批原子校验，不会只删除其中几条",
+                    }),
+                ),
+            ));
+        };
+        entries.push((placement_id, actual_track_id, found.clip_id));
+        removals.push(PlacementRemoval {
+            track_id: actual_track_id,
+            placement_id,
+            previous_placement: found,
+        });
+    }
+    reject_batch_envelope_mismatch(
+        PLACEMENT_KIND_REMOVE,
+        track_id,
+        clip_id,
+        &entries,
+        Value::Null,
+    )?;
+    Ok(removals)
 }
 
 /// 逐条定位并校验一个 placement 的 delta 移动；批量调用时失败会带 `batchIndex`/点名 id。
@@ -15795,6 +16673,7 @@ fn resolve_one_move(
     clip_id: &EntityId,
     placement_id: EntityId,
     delta_tick: i64,
+    target_track: Option<EntityId>,
     batch: Option<(usize, usize)>,
 ) -> Result<PlacementMove, Fault> {
     let batch_index = batch.map(|(index, _)| index);
@@ -15876,6 +16755,7 @@ fn resolve_one_move(
     };
     Ok(PlacementMove {
         track_id: actual_track_id,
+        target_track_id: target_track.unwrap_or(actual_track_id),
         placement_id,
         previous_start_tick: found.start_tick,
         new_start_tick,
@@ -16285,7 +17165,9 @@ fn reject_placement_fields(
             "field": unknown,
             "placementKind": kind,
             "supportedPlacementFields": allowed,
-            "hint": "未知键不静默忽略: 去掉它, 或改用 supportedPlacementFields 里的字段",))
+            "stateChanged": false,
+            "hint": "未知键不静默忽略: 去掉它, 或改用 supportedPlacementFields 里的字段",
+            "nextStep": { "action": "未知键不静默忽略: 去掉它, 或改用 supportedPlacementFields 里的字段" },))
 }
 
 /// 读 `placement.placementId`（**必填** ULID；缺失 / 非字符串 / 不是 ULID 都拒绝）。
@@ -16394,6 +17276,7 @@ fn existing_placement(
                     "placementId": placement_id.to_canonical_string(),
                     "placementCount": track.clips.len(),
                     "actualTrackId": actual_track_id.to_canonical_string(),
+                    "stateChanged": false,
                     "hint": format!("摆放按 `placementId` 全工程唯一定位：省略顶层 `trackId` 可自动定位；或把顶层 `trackId` 改为实际所在轨 `{actual_track_id}`；`add` 形态才是新建"),));
         }
         return Err(
@@ -16402,6 +17285,7 @@ fn existing_placement(
                 "trackId": track_id.to_canonical_string(),
                 "placementId": placement_id.to_canonical_string(),
                 "placementCount": track.clips.len(),
+                "stateChanged": false,
                 "hint": "全工程未找到该 placementId；`add` 形态才是新建，`move`/`remove` 只能作用在**已有**摆放上；请用 `yeban_query_project` 核对 tracks[].clips 的实际 id",),
         );
     };
@@ -16414,7 +17298,9 @@ fn existing_placement(
                 "trackId": track_id.to_canonical_string(),
                 "placementId": placement_id.to_canonical_string(),
                 "clipId": clip_id.to_canonical_string(),
-                "placementClipId": found.clip_id.to_canonical_string(),));
+                "placementClipId": found.clip_id.to_canonical_string(),
+                "stateChanged": false,
+                "hint": "顶层 `clipId` 须等于该摆放引用的片段，或省略顶层 `clipId` 按 placementId 定位",));
     }
     Ok(*found)
 }
@@ -17030,6 +17916,7 @@ mod duplicate_clip_envelope_tests {
     #[test]
     fn duplicate_clip_with_own_track_does_not_require_top_level_track() {
         let op = NoteOp::DuplicateClip {
+            clip_id: None,
             new_clip_id: None,
             name: None,
             track_id: Some(EntityId::new()),
@@ -17041,6 +17928,7 @@ mod duplicate_clip_envelope_tests {
             "自带 ops[].trackId 的 duplicateClip 不应再要求顶层 trackId"
         );
         let pool_only = NoteOp::DuplicateClip {
+            clip_id: None,
             new_clip_id: None,
             name: None,
             track_id: None,
@@ -17737,6 +18625,7 @@ mod batch_ids_limit_tests {
             &EntityId::default(),
             &EntityId::default(),
             480,
+            None,
             crate::locale::Locale::default(),
         )
         .expect_err("批量 move 超上限必须拒绝");

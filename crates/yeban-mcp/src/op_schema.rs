@@ -944,10 +944,11 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "duplicateClip",
-                "克隆顶层 `clipId` 的池条目（MIDI/音频通吃）：`newClipId`/`name` 可选；`trackId`+`startTick` 成对给出 ⇒ 顺便摆一份新摆放（`durationTicks` 缺省 = 源片段内容跨度；`trackId` 必须存在）；新身份撞库 ⇒ `CONFLICT`。一步撤销（内部是一组 `AddClip`[+`AddClipPlacement`])",
+                "克隆源片段的池条目（MIDI/音频通吃）：源由本条 `clipId` 点名，或省略时读顶层 `clipId`/`clipName`（同批多条各带 `clipId` 可复制不同源片段；两处都缺 ⇒ `clipIdRequired` 响亮拒绝）；`newClipId`/`name` 可选；`trackId`+`startTick` 成对给出 ⇒ 顺便摆一份新摆放（`durationTicks` 缺省 = 源片段内容跨度；`trackId` 必须存在）；新身份撞库 ⇒ `CONFLICT`。一步撤销（内部是一组 `AddClip`[+`AddClipPlacement`])",
                 &["kind"],
                 json!({
                     "kind": kind("duplicateClip"),
+                    "clipId": id("源片段身份（可选；给则本条自带源寻址、不读顶层 clipId，省略 = 顶层 clipId/clipName）"),
                     "newClipId": id("新片段身份（可选；缺省 = 从源身份+新名决定论派生）"),
                     "name": bounded_non_empty("新片段名（可选；缺省 = \"{源名} copy\"；上限 200 Unicode 码点，超长 ⇒ nameTooLong）"),
                     "trackId": id("要摆放到的音轨身份（可选；与 `startTick` 必须成对给出）"),
@@ -1656,6 +1657,18 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "duplicateTrack",
+                "整轨复制（与 GUI track-duplicate 同语义）：深拷贝源轨片段池条目/摆放/take 组/设备链/逐件链/自动化泳道/宏映射与全部出边（到总线/发送/侧链键），全部换新身份，新轨插在源轨正下方；录音准备与冻结不随复制，文件夹子轨/场景插槽/指向源轨的入边/摆放 cue 不复制，指向未复制边（如自发送）的发送增益泳道与宏映射丢弃。`trackId` = 源轨（必填，主总线 ⇒ CONFLICT/masterBusTrackCannotBeDuplicated，源不存在 ⇒ ENTITY_NOT_FOUND/trackNotFound）；`newTrackId` 可选（缺省 = 由源身份+新名决定论派生，撞既有 ⇒ CONFLICT/trackAlreadyExists）；`name` 可选（缺省 = \"{源名} copy\"，重名自动加序号；显式名撞既有轨名 ⇒ CONFLICT/duplicateTrackName）。新轨身份经成功回执 `createdTrackIds[]` 点名，`willCreate` 列新片段池条目与路由边。一步撤销",
+                &["kind", "trackId"],
+                json!({
+                    "kind": kind("duplicateTrack"),
+                    "trackId": id("源音轨身份（必填；主总线不可复制）"),
+                    "newTrackId": id("新音轨身份（可选；省略 = 服务端决定论派生，显式重复 ⇒ CONFLICT/trackAlreadyExists）"),
+                    "name": bounded_non_empty("新音轨显示名（可选；缺省 = \"{源名} copy\" 并自动避重名；上限 200 Unicode 码点，超长 ⇒ nameTooLong）"),
+                }),
+                true,
+            ),
+            op(
                 "addRoutingNode",
                 "把一个身份加进 `routing_graph.nodes`（不要求它是一条真实音轨）",
                 &["kind", "nodeId"],
@@ -1777,7 +1790,13 @@ fn publish_envelope_clip(items: &mut Value) {
             }
             map.insert(
                 "x-envelope".to_owned(),
-                json!({ "clipId": if required { "required" } else { "ignored" } }),
+                json!({ "clipId": if kind == "duplicateClip" {
+                    "requiredUnlessOpClipId"
+                } else if required {
+                    "required"
+                } else {
+                    "ignored"
+                } }),
             );
         }
     }
@@ -1790,10 +1809,10 @@ fn publish_envelope_clip(items: &mut Value) {
         "clipIdRequiredKinds": ENVELOPE_CLIP_KINDS,
         "clipIdIgnoredKinds": ignored,
         "alsoRequiredWhen": {
-            "placement": "任何 `placement` 在场（add/remove/resize/sourceStart 与绝对单发 move 要核对引用片段；批量或 delta move 按全工程唯一 placementId 定位，可省略顶层 `clipId`）",
+            "placement": "任何 `placement` 在场（add/单条 remove/resize/sourceStart 与绝对单发 move 要核对引用片段；批量 move/remove、delta 或纯跨轨 move 按全工程唯一 placementId 定位，可省略顶层 `clipId`，给了须命中选中摆放）",
             "create": "`create:true`（顶层 `clipId` 是**将要新建的**片段身份）",
         },
-        "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略",
+        "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略；`duplicateClip` 可用 op 级 `clipId` 逐条点名源片段，此时顶层 `clipId` 可省略",
     });
 }
 
@@ -1805,7 +1824,9 @@ fn positive_uint(description: &str) -> Value {
 /// `placement` 单个字段的 schema。字段名与类型**照抄解析器读它的那一行**
 fn placement_field_schema(field: &str) -> Value {
     match field {
-        PLACEMENT_TARGET_TRACK_FIELD => id("摆放的目标音轨（省略 = 用顶层 `trackId`）"),
+        PLACEMENT_TARGET_TRACK_FIELD => id(
+            "摆放的目标音轨（add 省略 = 用顶层 `trackId`；move 给了 = 跨轨移动到该轨，省略 = 留在原轨）",
+        ),
         "placementId" => id(
             "摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生；派生 id 已被占用时自动铸新 id；批量 move 用 `placementIds`）",
         ),
@@ -1814,11 +1835,11 @@ fn placement_field_schema(field: &str) -> Value {
             "minItems": 1,
             "maxItems": crate::domain::notes::MAX_BATCH_IDS,
             "items": id("摆放身份（全工程唯一 ULID；与 `placementId` 互斥）"),
-            "description": "批量 move 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名；超过 1024 项响亮拒绝，请分批）",
+            "description": "批量 move/remove 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名；超过 1024 项响亮拒绝，请分批）",
         }),
         PLACEMENT_DELTA_TICK_FIELD => json!({
             "type": "integer",
-            "description": "批量/相对 move 的位移（tick，可为负；所有 `placementIds` 共用，0 拒绝）",
+            "description": "批量/相对 move 的位移（tick，可为负；所有 `placementIds` 共用；带目标 `trackId` 纯跨轨时可省或为 0，否则 0 拒绝）",
         }),
         "otherPlacementId" => id("要交换的另一条已有摆放身份（全工程唯一；`swap` 形态必填）"),
         "startTick" => uint("摆放起点（tick，缺省 0）"),
@@ -1847,14 +1868,16 @@ fn placement_kind_description(kind_name: &str) -> &'static str {
             "把已在池子里的片段摆到 `trackId` 上（`Op::AddClipPlacement`）；`kind` 缺省即本形态，全部键可选"
         }
         PLACEMENT_KIND_MOVE => {
-            "平移已有摆放（`Op::MoveClipPlacement`）：单条 `{placementId,startTick}` 给绝对目标；\
-             批量 `{placementIds,deltaTick}` 一次调用整组原子校验并合并为一个提交；也接受单条 `placementId+deltaTick`"
+            "平移已有摆放：单条 `{placementId,startTick}` 给绝对目标；批量 `{placementIds,deltaTick}` \
+             一次调用整组原子校验并合并为一个提交；也接受单条 `placementId+deltaTick`。任一形态加 \
+             目标 `trackId` 即跨轨移动（纯跨轨可省 `startTick`/`deltaTick`，起点保持不变）"
         }
         PLACEMENT_KIND_SWAP => {
             "一次交换两条已有摆放的位置（起点 + 所在轨），无需借用临时槽；`otherPlacementId` 必填"
         }
         PLACEMENT_KIND_REMOVE => {
-            "取走一条已有摆放（`Op::RemoveClipPlacement`，撤销载荷从工程读取）"
+            "取走已有摆放（撤销载荷从工程读取）：单条 `{placementId}`，或批量 `{placementIds}` \
+             整批原子校验、一步 undo 整批恢复"
         }
         PLACEMENT_KIND_SOURCE_START => {
             "改一条已有**音频**摆放的素材内起点（帧）；摆放身份与时长都不动"
@@ -1880,10 +1903,7 @@ pub fn placement_schema() -> Value {
                 PLACEMENT_SWAP_FIELDS,
                 &[PLACEMENT_KIND_FIELD, "placementId", "otherPlacementId"],
             ),
-            PLACEMENT_KIND_REMOVE => (
-                PLACEMENT_REMOVE_FIELDS,
-                &[PLACEMENT_KIND_FIELD, "placementId"],
-            ),
+            PLACEMENT_KIND_REMOVE => (PLACEMENT_REMOVE_FIELDS, &[PLACEMENT_KIND_FIELD]),
             PLACEMENT_KIND_SOURCE_START => (
                 &PLACEMENT_SOURCE_START_FIELDS,
                 &[
@@ -1916,6 +1936,17 @@ pub fn placement_schema() -> Value {
             Value::Object(properties),
             true,
         ));
+        if kind_name == PLACEMENT_KIND_REMOVE
+            && let Some(branch) = branches.last_mut().and_then(Value::as_object_mut)
+        {
+            branch.insert(
+                "anyOf".to_owned(),
+                json!([
+                    { "required": ["placementId"] },
+                    { "required": [PLACEMENT_IDS_FIELD] },
+                ]),
+            );
+        }
         if kind_name == PLACEMENT_KIND_MOVE
             && let Some(branch) = branches.last_mut().and_then(Value::as_object_mut)
         {
@@ -1925,6 +1956,8 @@ pub fn placement_schema() -> Value {
                     { "required": ["placementId", "startTick"] },
                     { "required": [PLACEMENT_IDS_FIELD, PLACEMENT_DELTA_TICK_FIELD] },
                     { "required": ["placementId", PLACEMENT_DELTA_TICK_FIELD] },
+                    { "required": ["placementId", PLACEMENT_TARGET_TRACK_FIELD] },
+                    { "required": [PLACEMENT_IDS_FIELD, PLACEMENT_TARGET_TRACK_FIELD] },
                 ]),
             );
         }
