@@ -143,6 +143,7 @@
         "stereoPhaseCancellation",
         "targetTrackInaudible",
         "threadsClamped",
+        "trackIdOverride",
         "undoCrossedSessionBoundary",
         "undoForkedAnonymousBranch",
         "undoStepsClamped",

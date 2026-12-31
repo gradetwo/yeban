@@ -5304,22 +5304,32 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let uses_envelope_track_for_sampler = note_ops
         .iter()
         .any(|op| matches!(op, notes::NoteOp::SetTrackSampler { track_id: None, .. }));
-    let track_ref = if self_addressed_only && !uses_envelope_track_for_sampler {
-        None
-    } else {
-        name_refs::resolve_track(project, &call.arguments)?
-    };
+    // 顶层给了音轨引用就必须解析并核对（哪怕每条 op 都自带 `trackId`）：
+    // 否则顶层 `trackId` 与 `ops[].trackId` 不一致时会被静默忽略/改轨。
+    let has_envelope_track_ref = ["trackId", "trackName", "trackIndex"].iter().any(|key| {
+        call.arguments
+            .get(*key)
+            .is_some_and(|value| !value.is_null())
+    });
+    let track_ref =
+        if self_addressed_only && !uses_envelope_track_for_sampler && !has_envelope_track_ref {
+            None
+        } else {
+            name_refs::resolve_track(project, &call.arguments)?
+        };
     if let Some(track_ref) = &track_ref
         && let Some((key, value)) = &track_ref.echo
     {
         resolved_ids.insert(key.clone(), value.clone());
     }
     let envelope_track = track_ref.map(|resolved| resolved.id);
+    let mut track_override_warnings: Vec<Value> = Vec::new();
     if let Some(env_id) = envelope_track {
         for (expanded_index, op) in note_ops.iter().enumerate() {
             let index = op_origins
                 .get(expanded_index)
                 .map_or(expanded_index, |origin| origin.source_index);
+            // setTrackSampler：顶层与 ops[].trackId 同时出现必须指向同一条音轨。
             if let notes::NoteOp::SetTrackSampler {
                 track_id: Some(op_id),
                 ..
@@ -5333,6 +5343,27 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "opIndex": index,
                     "expected": env_id.to_canonical_string(),
                     "received": op_id.to_canonical_string(),));
+            }
+            // setParam 的逐条 `trackId` 是文档允许的覆盖写法（顶层是缺省），
+            // 但覆盖发生时必须响亮点名实际被改的那条轨（ISS-MYA30JLQ-B246A5：
+            // 旧行为静默改轨且 warnings=[]）。
+            if let notes::NoteOp::SetParam {
+                track_id: Some(op_id),
+                ..
+            } = op
+                && *op_id != env_id
+            {
+                track_override_warnings.push(serde_json::json!({
+                    "code": "trackIdOverride",
+                    "severity": "warning",
+                    "message": format!(
+                        "ops[{index}].trackId ({op_id}) 与顶层 trackId ({env_id}) 不同；本 op 已改到音轨 {op_id}（顶层轨 {env_id} 未被该 op 修改）"
+                    ),
+                    "kind": "setParam",
+                    "opIndex": index,
+                    "envelopeTrackId": env_id.to_canonical_string(),
+                    "appliedTrackId": op_id.to_canonical_string(),
+                }));
             }
         }
     }
@@ -5571,7 +5602,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         [notes::NoteOp::RemoveTrack { track_id: target }] => Some(*target),
         _ => None,
     };
-    notes::reject_remove_track_conflicts(&note_ops, placement_raw.is_some())?;
+    notes::reject_remove_track_conflicts(&note_ops, &op_origins, placement_raw.is_some())?;
     let placement = {
         let known_ids = domain.ensure_entity_id_index();
         notes::parse_placement_edit_with_locale(
@@ -5703,6 +5734,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::quantize_collision_warnings(
             project, &clip_id, &note_ops,
         ));
+        transform_warnings.extend(track_override_warnings);
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim, skipped_no_op) =
             notes::compile_with_param_echoes_and_sim_attributed(

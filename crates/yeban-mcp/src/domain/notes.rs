@@ -2461,6 +2461,23 @@ fn attach_op_index(fault: Fault, op_index: usize) -> Fault {
     }
 }
 
+/// Model-simulation failure in the same shape as a compile fault: model
+/// error mapped through [`from_model`] and attributed to the op being
+/// simulated (`opIndex` = submitted index; multiselect expanded ops name
+/// the batch field/id). Previously these failures escaped only via the
+/// later proposal replay with no `opIndex` at all (ISS-MYA3O63U-C587D7).
+fn sim_failure_fault(
+    error: &yeban_model::ModelError,
+    op_index: usize,
+    origin: Option<&OpOrigin>,
+) -> Fault {
+    let fault = from_model("音符操作模拟", error);
+    match origin {
+        Some(origin) => attribute_fault(fault, origin),
+        None => attach_op_index(fault, op_index),
+    }
+}
+
 /// Rewrite a compile fault's attribution to the op the caller actually
 /// submitted: `opIndex` is the submitted index, and a multiselect member
 /// failure names the batch field and the offending id
@@ -10836,10 +10853,19 @@ fn compile_set_param(
     op_track_id: Option<EntityId>,
 ) -> Result<(Op, Option<ParamEcho>), Fault> {
     let target_track = op_track_id.unwrap_or(*envelope_track_id);
-    if op_track_id.is_some() {
-        project
-            .track(&target_track)
-            .map_err(|error| from_model("track lookup", &error))?;
+    if let Some(op_id) = op_track_id
+        && project.track(&op_id).is_err()
+    {
+        // 归因必须指向调用方实际写错的 `ops[].trackId`（不是顶层有效轨；
+        // ISS-MYA30JLQ-B246A5：旧报文 detail 点名 op 的坏 id，received 却
+        // 被恢复层回填成顶层 `trackId`）。
+        return Err(fault_json!(track_not_found, format!(
+                "工程里没有身份 `{op_id}` 的音轨（来自 ops[].trackId）"
+            ), "reason": "trackNotFound",
+                "field": "trackId",
+                "trackId": op_id.to_canonical_string(),
+                "received": op_id.to_canonical_string(),
+                "hint": "音轨身份由 `yeban_query_project` 的 tracks 报出；省略 ops[].trackId 可回退顶层 trackId",));
     }
     // Resolve the device address first so the effective value (absolute, or
     // current + delta read from the simulated project, which already
@@ -11864,7 +11890,6 @@ fn compile_inner_tracked(
     } else {
         project.clone()
     };
-    let mut sim_ok = true;
     let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
     // 栈元素第三项 = 该 op 的目标片段覆盖（`None` = 顶层 `clipId`）；
     // `retrogradeClip` 的 `clipIds` 批量在此扇出为逐片段子 op 并带上覆盖，
@@ -11896,8 +11921,8 @@ fn compile_inner_tracked(
         {
             let ripple_ops = compile_insert_time_ops(&project, *at_tick, *delta_ticks)?;
             for op in &ripple_ops {
-                if op.apply(&mut project).is_err() {
-                    sim_ok = false;
+                if let Err(error) = op.apply(&mut project) {
+                    return Err(sim_failure_fault(&error, parent_idx, origin.as_ref()));
                 }
             }
             compiled.extend(ripple_ops);
@@ -11958,8 +11983,8 @@ fn compile_inner_tracked(
                     from_min_start_tick: Some(min_start),
                     from_min_pitch: Some(min_pitch),
                 };
-                if compiled_op.apply(&mut project).is_err() {
-                    sim_ok = false;
+                if let Err(error) = compiled_op.apply(&mut project) {
+                    return Err(sim_failure_fault(&error, parent_idx, origin.as_ref()));
                 }
                 compiled.push(compiled_op);
             }
@@ -12435,6 +12460,44 @@ fn compile_inner_tracked(
                     let fault = match &origin {
                         Some(origin) => attribute_fault(fault, origin),
                         None => fault,
+                    };
+                    // 坏 op 级 `trackId`（trackNotFound）的失败归因到
+                    // `ops[i].trackId` 与实参值，避免恢复层按 `field: trackId`
+                    // 把 `received` 回填成顶层有效 id（ISS-MYA30JLQ-B246A5）；
+                    // 其它失败（槽位越界等）保持原有字段，不额外膨胀响应。
+                    let fault = match (op_track_id, fault) {
+                        (
+                            Some(op_id),
+                            Fault::Domain {
+                                code,
+                                message,
+                                data,
+                            },
+                        ) if matches!(
+                            data.as_ref()
+                                .and_then(Value::as_object)
+                                .and_then(|map| map.get("reason"))
+                                .and_then(Value::as_str),
+                            Some("trackNotFound")
+                        ) =>
+                        {
+                            let mut data = match data {
+                                Some(Value::Object(map)) => map,
+                                _ => Map::new(),
+                            };
+                            let path = format!("ops[{parent_idx}].trackId");
+                            let actual = op_id.to_canonical_string();
+                            data.insert("field".to_owned(), Value::from(path.clone()));
+                            data.insert("path".to_owned(), Value::from(path));
+                            data.insert("received".to_owned(), Value::from(actual.clone()));
+                            data.insert("trackId".to_owned(), Value::from(actual));
+                            Fault::Domain {
+                                code,
+                                message,
+                                data: Some(Value::Object(data)),
+                            }
+                        }
+                        (_, fault) => fault,
                     };
                     tracking.collected_failures.push((parent_idx, fault));
                     continue;
@@ -14233,17 +14296,17 @@ fn compile_inner_tracked(
             _ => {}
         }
         for cascade in cascade_ops {
-            if cascade.apply(&mut project).is_err() {
-                sim_ok = false;
+            if let Err(error) = cascade.apply(&mut project) {
+                return Err(sim_failure_fault(&error, parent_idx, origin.as_ref()));
             }
             compiled.push(cascade);
         }
-        if compiled_op.apply(&mut project).is_err() {
-            sim_ok = false;
+        if let Err(error) = compiled_op.apply(&mut project) {
+            return Err(sim_failure_fault(&error, parent_idx, origin.as_ref()));
         }
         compiled.push(compiled_op);
     }
-    Ok((compiled, sim_ok.then_some(project), tracking.no_op_count))
+    Ok((compiled, Some(project), tracking.no_op_count))
 }
 
 /// 断开路由边时连带清理指向该边的 `SendGain` 自动化泳道（同一份规则供显式
@@ -14823,12 +14886,21 @@ pub fn reject_remove_clip_conflicts(ops: &[NoteOp], placement_present: bool) -> 
 
 /// 拒绝**音轨实体级形态**（`removeTrack`）与其它非 `removeTrack` 操作混用；
 /// 允许全部都是 `removeTrack` 的多轨批量删除（重复 `trackId` 响亮拒绝）。
-pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) -> Result<(), Fault> {
-    let removed = ops.iter().find_map(|op| match op {
-        NoteOp::RemoveTrack { track_id } => Some(*track_id),
+pub fn reject_remove_track_conflicts(
+    ops: &[NoteOp],
+    origins: &[OpOrigin],
+    placement_present: bool,
+) -> Result<(), Fault> {
+    let Some((position, track_id)) = ops.iter().enumerate().find_map(|(position, op)| match op {
+        NoteOp::RemoveTrack { track_id } => Some((position, *track_id)),
         _ => None,
-    });
-    let track_id = some_or_return!(removed, Ok(()));
+    }) else {
+        return Ok(());
+    };
+    // 错误归因到调用方提交的 `ops[i]`（多选展开后的下标要折回原下标）。
+    let op_index = origins
+        .get(position)
+        .map_or(position, |origin| origin.source_index);
     let all_remove = ops
         .iter()
         .all(|op| matches!(op, NoteOp::RemoveTrack { .. }));
@@ -14836,6 +14908,7 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
         return Err(
             fault_json!(invalid_param, "`removeTrack` 只能**单独**出现: 同一次调用不能既取走一条音轨、又对它\
              (或对别的东西) 做别的编辑", "reason": "removeTrackTakesNoOtherOps",
+                "opIndex": op_index,
                 "trackId": track_id.to_canonical_string(),
                 "opKinds": ops.iter().map(NoteOp::kind_name).collect::<Vec<_>>(),
                 "hint": "取走音轨请单独一次调用; 要先把这条轨上的摆放/泳道清掉, 也请各自\
@@ -14843,14 +14916,18 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
         );
     }
     let mut seen = std::collections::BTreeSet::new();
-    for op in ops {
+    for (position, op) in ops.iter().enumerate() {
         if let NoteOp::RemoveTrack { track_id: tid } = op
             && !seen.insert(*tid)
         {
+            let op_index = origins
+                .get(position)
+                .map_or(position, |origin| origin.source_index);
             return Err(fault_json!(
                 invalid_param,
                 format!("duplicate `removeTrack` for trackId {}", tid.to_canonical_string()),
                 "reason": "duplicateRemoveTrack",
+                "opIndex": op_index,
                 "trackId": tid.to_canonical_string(),
             ));
         }
@@ -14858,6 +14935,7 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
     if placement_present {
         return Err(
             fault_json!(invalid_param, "`removeTrack` 与 `placement` 不能同给: 前者取走整条音轨, 后者在音轨上动摆放", "reason": "removeTrackIsNotPlacement",
+                "opIndex": op_index,
                 "trackId": track_id.to_canonical_string(),
                 "hint": "先 `placement.kind: \"remove\"` 取走摆放, 再单独一次调用取走音轨",),
         );
