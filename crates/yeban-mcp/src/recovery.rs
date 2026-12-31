@@ -1625,14 +1625,19 @@ fn mark_placeholders(mut next: Value) -> Value {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    obj.insert(
-        "action".to_owned(),
-        Value::from(if action.is_empty() {
-            note
-        } else {
-            format!("{action}；{note}")
-        }),
-    );
+    // Idempotent: several nextStep builders mark placeholders and the
+    // domain wrapper marks again; the warning must be appended once
+    // (ISS-MYANI8UE-F09772 duplicated it verbatim).
+    if !action.contains(&note) {
+        obj.insert(
+            "action".to_owned(),
+            Value::from(if action.is_empty() {
+                note
+            } else {
+                format!("{action}；{note}")
+            }),
+        );
+    }
     next
 }
 
@@ -2516,7 +2521,18 @@ fn minimal_arguments(
             template.insert(param.name.to_owned(), value);
         }
     }
-    if spec.name == "yeban_edit_notes" && ops_is_unfilled(template.get("ops")) {
+    // An explicitly supplied empty ops array is a legal placement-only call:
+    // keep the empty array instead of inventing a placeholder op the
+    // caller never wrote (ISS-MYANI8UE-F09772). Only a missing /
+    // default-filled ops gets the placeholder template.
+    let explicit_empty_ops = matches!(
+        arguments.and_then(|args| args.get("ops")),
+        Some(Value::Array(items)) if items.is_empty()
+    );
+    if spec.name == "yeban_edit_notes"
+        && !explicit_empty_ops
+        && ops_is_unfilled(template.get("ops"))
+    {
         template.insert("ops".to_owned(), placeholder_ops_argument());
     }
     template
