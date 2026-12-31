@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::ids::bounded_echo;
 use crate::project::MacroParameter;
 
 /// 预制格式的现行 major 版本。
@@ -50,7 +51,7 @@ pub enum PresetError {
     /// 标识不符合 `sys:<slug>:<name>` / `user:<ulid>` 规则。
     #[error("预制标识 `{id}` 不合法（须为 sys:<乐器>:<名> 或 user:<ulid>）")]
     InvalidId {
-        /// 被拒绝的标识原文。
+        /// 被拒绝的标识（有界回显，T-FIX-2020737）。
         id: String,
     },
     /// 必填字段缺失或形状不对。
@@ -836,7 +837,9 @@ pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
     if ok {
         Ok(())
     } else {
-        Err(PresetError::InvalidId { id: id.to_owned() })
+        Err(PresetError::InvalidId {
+            id: bounded_echo(id),
+        })
     }
 }
 
