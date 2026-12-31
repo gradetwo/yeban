@@ -79,6 +79,11 @@ pub struct InsertChain {
     /// 实时共振峰移调器参数。
     vocal_shifter: Vec<VocalShifterParams>,
     exciter: Vec<ExciterParams>,
+    /// 内部设备**声明延迟**（帧，按设备链顺序逐台一条）：声明值计入 PDC 账
+    /// （`track_latencies`），但空参数内部效果器本身不延迟信号；离线链必须
+    /// 把声明实现为链尾延迟线，否则 PDC 的 onset trim 会把音乐开头裁掉
+    /// （ISS-MYA8UWM3-45E6AC）。外部设备声明由宿主插件自身实现，不在此列。
+    declared_latency: Vec<u32>,
     /// **编译期强制实例化通道条**（任务单 `#266`）。
     force_strip: bool,
     /// **编译期强制实例化磁带饱和**（`ADR-0062`）。与 [`Self::force_reverb`] 同理：
@@ -151,6 +156,7 @@ impl InsertChain {
             vocal_rider: Vec::new(),
             vocal_shifter: Vec::new(),
             exciter: Vec::new(),
+            declared_latency: Vec::new(),
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -218,6 +224,18 @@ impl InsertChain {
             vocal_rider: p.vocal_rider,
             vocal_shifter: p.vocal_shifter,
             exciter: p.exciter,
+            declared_latency: devices
+                .iter()
+                .filter(|device| {
+                    !device.bypassed
+                        && matches!(
+                            device.kind,
+                            DeviceKind::InternalEffect | DeviceKind::InternalInstrument
+                        )
+                        && device.latency_samples > 0
+                })
+                .map(|device| device.latency_samples)
+                .collect(),
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -549,6 +567,15 @@ impl InsertChain {
             && self.vocal_rider.is_empty()
             && self.vocal_shifter.is_empty()
             && self.exciter.is_empty()
+            && self.declared_latency.is_empty()
+    }
+
+    /// 本链内部设备声明延迟总和（帧；运行态以链尾延迟线实现）。
+    #[must_use]
+    pub fn declared_latency_frames(&self) -> u32 {
+        self.declared_latency
+            .iter()
+            .fold(0u32, |total, frames| total.saturating_add(*frames))
     }
 
     /// 本链的**静态投影**是否会执行**压缩级**（读数用；⛔ 不是生产判据）。
@@ -1628,6 +1655,10 @@ pub(crate) struct InsertRuntime {
     /// 实时共振峰移调器状态。
     vocal_shifter: Vec<VocalShifter>,
     exciter: Vec<Exciter>,
+    /// 内部设备声明延迟线（逐台一条，立体声交错；见 `InsertChain::declared_latency`）。
+    declared_delay: Vec<crate::pdc::DelayLine>,
+    /// 声明延迟线的工作缓冲（`2 × block_size` 交错样本）。
+    declared_scratch: Vec<f32>,
     /// 采样率：只为把限制器的 dB/ms 参数换算成器件域（构造期一次，之后复用）。
     sample_rate: f32,
     /// 左声道去交错缓冲。
@@ -2121,6 +2152,12 @@ impl InsertRuntime {
             vocal_rider,
             vocal_shifter,
             exciter,
+            declared_delay: chain
+                .declared_latency
+                .iter()
+                .map(|&frames| crate::pdc::DelayLine::new(frames as usize, 2))
+                .collect(),
+            declared_scratch: vec![0.0; 2 * block_size],
             sample_rate: sample_rate_f32,
             left: vec![0.0; block_size],
             right: vec![0.0; block_size],
@@ -2196,6 +2233,9 @@ impl InsertRuntime {
         }
         for exc in &mut self.exciter {
             exc.reset();
+        }
+        for line in &mut self.declared_delay {
+            line.reset();
         }
         for gate in &mut self.gate {
             gate.reset();
@@ -2427,6 +2467,8 @@ impl InsertRuntime {
             vocal_rider,
             vocal_shifter,
             exciter,
+            declared_delay,
+            declared_scratch,
             sample_rate,
             left,
             right,
@@ -2661,6 +2703,12 @@ impl InsertRuntime {
         {
             pair[0] = l;
             pair[1] = r;
+        }
+        // 内部设备声明延迟在链尾实现：节点输出整体延迟声明帧数，PDC
+        // 补偿其它通路并 trim onset 后音乐开头完整保留，而不是被裁掉。
+        for line in declared_delay.iter_mut() {
+            line.process(&buffer[..frames * 2], &mut declared_scratch[..frames * 2]);
+            buffer[..frames * 2].copy_from_slice(&declared_scratch[..frames * 2]);
         }
     }
 }
