@@ -8,7 +8,7 @@ use yeban_model::{AssetHash, YebanProjectV1};
 
 use super::error::Fault;
 use super::sample_roots::{library_root, repo_root};
-use super::sfz::{DemandLoadFilter, resolve_sample_path, triggered_sample_keys};
+use super::sfz::{DemandLoadFilter, resolve_sample_path, sample_keys};
 
 /// 保存一次的内嵌产物：新的 `embedded_samples` 表 ＋ 要加进会话 CAS 池的资产
 #[derive(Debug, Default)]
@@ -167,8 +167,8 @@ pub fn collect(
             .as_ref()
             .and_then(yeban_model::SamplerBinding::effective_octave_override)
             .unwrap_or(0);
-        let Some(triggered) =
-            triggered_sample_keys(&text, disk_path.as_deref(), binding, &filter, octave_shift)?
+        let Some((triggered, declared)) =
+            sample_keys(&text, disk_path.as_deref(), binding, &filter, octave_shift)?
         else {
             continue;
         };
@@ -177,29 +177,55 @@ pub fn collect(
         if !assets.contains_key(&sfz_hash) {
             added.insert(sfz_hash, text.as_bytes().to_vec());
         }
-        for (raw, key) in triggered {
+        for (raw, key) in &triggered {
             let Some(bytes) = resolve_sample_bytes(
                 project_path,
                 disk_path.as_deref(),
-                &raw,
-                &key,
+                raw,
+                key,
                 project,
                 assets,
             ) else {
                 missing.push(MissingSample {
                     track_id: track_id.to_canonical_string(),
                     binding: binding.to_owned(),
-                    sample: Some(key),
+                    sample: Some(key.clone()),
                     reason: "sample_missing",
                     detail: format!("谱子触发的样本找不到: `{raw}`"),
                 });
                 continue;
             };
             let hash = AssetHash::of_bytes(&bytes);
-            map.insert(key, hash.as_str().to_owned());
+            map.insert(key.clone(), hash.as_str().to_owned());
             if !assets.contains_key(&hash) {
                 added.insert(hash, bytes);
             }
+        }
+        // T-FIX-2020567：声明全集里未被当前谱子触发、且根本不可得的样本
+        // 同样登记缺失（只披露、不内嵌）：保存 missingSamples 与重开
+        // preflight 不得把部分缺层当完整归档假 ok。文件在、只是未触发的
+        // 不登记（demand-load 剪枝口径不变）。
+        for (raw, key) in &declared {
+            if triggered.contains(&(raw.clone(), key.clone())) || map.contains_key(key) {
+                continue;
+            }
+            if sample_available(
+                project_path,
+                disk_path.as_deref(),
+                raw,
+                key,
+                project,
+                assets,
+            ) {
+                continue;
+            }
+            missing.push(MissingSample {
+                track_id: track_id.to_canonical_string(),
+                binding: binding.to_owned(),
+                sample: Some(key.clone()),
+                reason: "sample_missing",
+                detail: format!("SFZ 声明的样本找不到（未被当前谱子触发，未内嵌）: `{raw}`"),
+            });
         }
     }
     // REQ-02: 卷积混响外置 IR 文件（.wav/.aif/.aiff，<= 16 MiB）随工程内嵌至 CAS
@@ -414,6 +440,32 @@ fn resolve_sample_bytes(
     let hash_text = project.embedded_samples.get(key)?;
     let hash = AssetHash::parse(hash_text).ok()?;
     assets.get(&hash).cloned()
+}
+
+/// 一份声明样本现在可不可得（只探存在、不读字节）：与
+/// [`resolve_sample_bytes`] 同一条解析顺序，旧表复用同样算可得。
+fn sample_available(
+    project_path: &Path,
+    disk_sfz_path: Option<&Path>,
+    raw: &str,
+    key: &str,
+    project: &YebanProjectV1,
+    assets: &BTreeMap<AssetHash, Vec<u8>>,
+) -> bool {
+    if let Some(disk) = disk_sfz_path {
+        if let Ok(candidate) = resolve_sample_path(disk, raw)
+            && candidate.is_file()
+        {
+            return true;
+        }
+    } else if resolve_key_disk(key, project_path).is_some() {
+        return true;
+    }
+    project
+        .embedded_samples
+        .get(key)
+        .and_then(|hash_text| AssetHash::parse(hash_text).ok())
+        .is_some_and(|hash| assets.contains_key(&hash))
 }
 
 /// 键（渲染根相对路径）的四档磁盘候选 —— 与 `resolve_sampler_path` 同一条顺序

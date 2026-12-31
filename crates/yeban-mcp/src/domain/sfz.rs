@@ -705,6 +705,13 @@ pub trait SampleReads {
     fn resolve_sample(&self, sfz_path: &Path, raw: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
         resolve_sample_path(sfz_path, raw)
     }
+    /// 一条声明样本**现在可不可得**（只探存在、不读字节；T-FIX-2020567：
+    /// demand-load 跳过的区域也要分清「没触发但文件在」与「文件根本不在」，
+    /// 后者是缺失、必须披露，不能与未加载混为一谈）。
+    fn sample_available(&self, sfz_path: &Path, raw: &str) -> bool {
+        self.resolve_sample(sfz_path, raw)
+            .is_ok_and(|resolved| resolved.is_file())
+    }
     /// 本次调用已经过的**路径 → 结果**表（装载读数的唯一来源）。
     fn entries(&self) -> &SampleEntries;
     /// 是否命中过任何上界。
@@ -2810,10 +2817,18 @@ fn load_with_resolved(
                 if !summary.builtin_silence {
                     let path = region.sample_path();
                     if !path.trim().is_empty() {
+                        // T-FIX-2020567：未触发 ≠ 未缺失。声明样本根本不可得时
+                        // 记 NotFound（进 missingSamplePaths 与顶层警告），
+                        // 文件在、只是没触发才记 NotLoaded。
+                        let disposition = if cache.sample_available(sfz_path, &path) {
+                            SampleDisposition::NotLoaded
+                        } else {
+                            SampleDisposition::NotFound
+                        };
                         record_sample_disposition(
                             &mut dispositions,
                             path.into_owned(),
-                            SampleDisposition::NotLoaded,
+                            disposition,
                         );
                     }
                 }
@@ -3132,6 +3147,17 @@ impl SampleReads for EmbeddedSampleCache<'_> {
         resolve_embedded_sample_path(sfz_path, raw)
     }
 
+    fn sample_available(&self, sfz_path: &Path, raw: &str) -> bool {
+        let Ok(resolved) = self.resolve_sample(sfz_path, raw) else {
+            return false;
+        };
+        let key = collapse_embedded_path(&resolved.to_string_lossy());
+        self.map
+            .get(&key)
+            .and_then(|hash_text| AssetHash::parse(hash_text).ok())
+            .is_some_and(|hash| self.assets.asset(&hash).is_some())
+    }
+
     fn get(&mut self, path: &Path) -> Result<SampleFileReading, String> {
         let key = collapse_embedded_path(&path.to_string_lossy());
         let key_path = PathBuf::from(&key);
@@ -3244,21 +3270,24 @@ fn embedded_text_has_include(text: &str, file_name: &str) -> Result<bool, Fault>
     outcome
 }
 
-/// 本轨谱子实际触发的 `(sample= 原串, 内嵌键)` 去重排序集。
-pub(crate) fn triggered_sample_keys(
+/// 样本键集：`(sample= 原串, 内嵌映射键)` 去重排序集。
+pub(crate) type SampleKeySet = std::collections::BTreeSet<(String, String)>;
+
+/// 一次解析同时算两份样本键集：`triggered` = 当前谱子逐音实际触发的
+/// （内嵌收集的对象）；`declared` = SFZ 全部区域声明的（T-FIX-2020567：
+/// 保存/预检的缺失披露按声明全集算，未触发的缺层样本不得静默假 ok）。
+pub(crate) fn sample_keys(
     text: &str,
     sfz_disk_path: Option<&Path>,
     binding_path: &str,
     filter: &DemandLoadFilter,
     external_shift: i32,
-) -> Result<Option<BTreeSet<(String, String)>>, Fault> {
+) -> Result<Option<(SampleKeySet, SampleKeySet)>, Fault> {
     let triggered = |instrument: &Instrument<'_>| {
         let filter = filter.with_cc_seeds(instrument.cc_defaults());
-        let mut out: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut triggered: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut declared: BTreeSet<(String, String)> = BTreeSet::new();
         for region in instrument.regions().iter() {
-            if !filter.wants(region) {
-                continue;
-            }
             if region.is_builtin_silence() {
                 continue;
             }
@@ -3266,9 +3295,13 @@ pub(crate) fn triggered_sample_keys(
             if raw.trim().is_empty() {
                 continue;
             }
-            out.insert((raw.clone(), embedded_sample_key(binding_path, &raw)));
+            let entry = (raw.clone(), embedded_sample_key(binding_path, &raw));
+            if filter.wants(region) {
+                triggered.insert(entry.clone());
+            }
+            declared.insert(entry);
         }
-        out
+        (triggered, declared)
     };
     match sfz_disk_path {
         Some(disk) => {
@@ -3810,6 +3843,21 @@ impl SfzWavArtifact {
             }
         }
         let mut warnings: Vec<serde_json::Value> = Vec::new();
+        if !self.sample_failures.is_empty() {
+            // T-FIX-2020567：命中缺层样本的音符渲染成数字静音时，回执必须
+            // 点名读不到的样本，不得 warnings=null 静默假 ok。
+            warnings.push(serde_json::json!({
+                "code": "sfzSamplesUnreadable",
+                "severity": "warning",
+                "blocking": false,
+                "count": self.sample_failures.len(),
+                "examples": self.sample_failures.iter().take(5).cloned().collect::<Vec<_>>(),
+                "hint": format!(
+                    "{} 个声明样本读不到（见 examples）：命中这些样本的音符没有文件样本发声，                     输出对应区间是静音。把样本放到 SFZ sample= 相对路径解析得到的位置后重新装载再渲。",
+                    self.sample_failures.len(),
+                ),
+            }));
+        }
         if self.notes_using_empty_span > 0 {
             warnings.push(serde_json::json!({
                 "code": "sfzEmptySampleSpan",
