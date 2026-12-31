@@ -928,6 +928,10 @@ impl AutomationLane {
     }
 
     /// 是否与隐式泳道**逐位不可区分**（无点 + 全默认属性）。
+    ///
+    /// 显式创建的全默认泳道也是这个形状并会落盘；它与"没有泳道"的
+    /// 等价性由 `Op` 前置条件的归一化视图处理，删点自动回收也以此
+    /// 判据为准。
     #[must_use]
     pub fn is_implicit(&self) -> bool {
         self.points.is_empty()

@@ -18187,8 +18187,8 @@ mod lane_domain_disclosure_tests {
     use super::{compile, lane_domain_warnings, parse_ops};
     use serde_json::json;
     use yeban_model::{
-        AutomationLane, AutomationPoint, AutomationTarget, CurveType, EntityId, Op, TrackV3,
-        YebanProjectV1,
+        AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, CurveType,
+        EntityId, Op, TrackV3, YebanProjectV1,
     };
 
     fn project_with_volume_points() -> (YebanProjectV1, EntityId) {
@@ -18314,6 +18314,140 @@ mod lane_domain_disclosure_tests {
         assert_eq!(warnings[0]["clampedPoints"][0]["newValue"], json!(-10.0));
         assert_eq!(warnings[0]["clampedPoints"][1]["oldValue"], json!(10.0));
         assert_eq!(warnings[0]["clampedPoints"][1]["newValue"], json!(0.0));
+    }
+
+    fn project_with_track() -> (YebanProjectV1, EntityId) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                ..TrackV3::default()
+            },
+        );
+        (project, track_id)
+    }
+
+    fn apply_lane_payload(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        lane: serde_json::Value,
+    ) -> YebanProjectV1 {
+        let parsed = parse_ops(&json!([{ "kind": "setAutomationLane", "lane": lane }]))
+            .expect("setAutomationLane 可解析");
+        let compiled = compile(project, &track_id, &EntityId::default(), &parsed)
+            .expect("setAutomationLane 可编译");
+        let mut simulated = project.clone();
+        for op in &compiled {
+            op.apply(&mut simulated)
+                .expect("proposal simulation 必须接受 setAutomationLane");
+        }
+        simulated
+    }
+
+    #[test]
+    fn all_default_payload_creates_lane_with_default_fields() {
+        // ISS-MYAMCODH-E7C43E: schema 合法的最小/全默认载荷对不存在泳道
+        // 必须与非默认路径一致地建泳道，而不是通用 CONFLICT。
+        for lane in [
+            json!({ "lane": "TrackPan" }),
+            json!({ "lane": "TrackPan", "readEnabled": true }),
+            json!({ "lane": "TrackPan", "writeMode": "Off" }),
+            json!({ "lane": "TrackVolume" }),
+            json!({ "lane": "MidiCc", "controller": 7, "channel": 0 }),
+        ] {
+            let (project, track_id) = project_with_track();
+            let simulated = apply_lane_payload(&project, track_id, lane.clone());
+            let lanes = &simulated.tracks[&track_id].automation_lanes;
+            assert_eq!(lanes.len(), 1, "全默认载荷必须建出泳道: {lane}");
+            let created = lanes.values().next().expect("泳道存在");
+            assert!(created.read_enabled, "readEnabled 须为默认值 true: {lane}");
+            assert_eq!(
+                created.write_mode,
+                AutomationWriteMode::Off,
+                "writeMode 须为默认值 Off: {lane}"
+            );
+            assert!(created.domain.is_none(), "domain 须为默认值 None: {lane}");
+            assert!(created.points.is_empty(), "新泳道无点: {lane}");
+        }
+    }
+
+    #[test]
+    fn empty_lane_read_enabled_false_to_true_applies() {
+        // ISS-MXT09H1O-B6DC0C 同族: 空泳道 readEnabled false→true 的结果
+        // 是全默认形状，同样不得被通用 CONFLICT 拒绝。
+        let (mut project, track_id) = project_with_track();
+        let target = AutomationTarget::TrackPan { track_id };
+        let mut lane = AutomationLane::implicit(target);
+        lane.read_enabled = false;
+        project
+            .tracks
+            .get_mut(&track_id)
+            .expect("track")
+            .automation_lanes
+            .insert(target, lane);
+        let simulated = apply_lane_payload(
+            &project,
+            track_id,
+            json!({ "lane": "TrackPan", "readEnabled": true }),
+        );
+        let updated = simulated.automation_lane(&target).expect("泳道必须仍存在");
+        assert!(updated.read_enabled);
+        assert_eq!(updated.write_mode, AutomationWriteMode::Off);
+        assert!(updated.domain.is_none());
+        assert!(updated.points.is_empty());
+    }
+
+    #[test]
+    fn all_default_lane_removes_and_batch_inverse_is_exact() {
+        let (project, track_id) = project_with_track();
+        let created = apply_lane_payload(&project, track_id, json!({ "lane": "TrackPan" }));
+        let removed = apply_lane_payload(
+            &created,
+            track_id,
+            json!({ "lane": "TrackPan", "remove": true }),
+        );
+        assert!(
+            removed.tracks[&track_id].automation_lanes.is_empty(),
+            "全默认泳道必须可被 remove 取走"
+        );
+
+        // A6 场景: [建全默认泳道, 加点, 删点] 的逆批次必须精确回到原状。
+        let target = AutomationTarget::TrackPan { track_id };
+        let point = AutomationPoint {
+            id: EntityId::new(),
+            tick: 0,
+            value: 0.0,
+            curve: CurveType::default(),
+        };
+        let batch = Op::Batch {
+            ops: vec![
+                Op::SetAutomationLane {
+                    target,
+                    old_lane: None,
+                    new_lane: AutomationLane::implicit(target),
+                },
+                Op::SetAutomationPoint {
+                    target,
+                    point_id: point.id,
+                    old_point: None,
+                    new_point: point,
+                },
+                Op::RemoveAutomationPoint {
+                    target,
+                    point_id: point.id,
+                    previous_point: point,
+                },
+            ],
+            description: "all-default lane batch".to_owned(),
+        };
+        let mut simulated = project.clone();
+        batch.apply(&mut simulated).expect("批次必须可施加");
+        batch
+            .apply_inverse(&mut simulated)
+            .expect("逆批次必须可施加");
+        assert_eq!(simulated, project, "逆批次后须逐位回到原状");
     }
 
     #[test]

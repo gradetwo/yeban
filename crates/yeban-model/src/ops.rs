@@ -4179,24 +4179,28 @@ impl Op {
                 new_lane,
             } => {
                 self.reject_if(new_lane.target != *target)?;
-                self.reject_if(new_lane.is_implicit())?;
+                self.reject_if(old_lane.as_ref().is_some_and(|lane| lane.target != *target))?;
                 doc.track(&target.track_id())?;
                 new_lane.validate()?;
-                self.reject_if(doc.automation_lane(target) != old_lane.as_ref())?;
+                // 全默认（隐式形状）泳道是合法的显式创建结果
+                // (ISS-MYAMCODH-E7C43E)，不再拒绝；前置条件按
+                // `lane_precondition_view` 归一化比较。
+                self.reject_if(
+                    lane_precondition_view(doc.automation_lane(target))
+                        != lane_precondition_view(old_lane.as_ref()),
+                )?;
                 Ok(())
             }
             Self::RemoveAutomationLane {
                 target,
                 previous_lane,
             } => {
+                self.reject_if(previous_lane.target != *target)?;
                 doc.track(&target.track_id())?;
-                if previous_lane.is_implicit() {
-                    return Err(ModelError::op_state_mismatch(self.name()));
-                }
-                let current = doc
-                    .automation_lane(target)
-                    .ok_or(ModelError::op_state_mismatch(self.name()))?;
-                self.reject_if(current != previous_lane)?;
+                self.reject_if(
+                    lane_precondition_view(doc.automation_lane(target))
+                        != lane_precondition_view(Some(previous_lane)),
+                )?;
                 Ok(())
             }
             Self::SetSection {
@@ -6855,6 +6859,17 @@ fn validate_macro_value(value: f32) -> Result<(), ModelError> {
         return Err(ModelError::MacroValueOutOfRange { value });
     }
     Ok(())
+}
+
+/// 泳道前置条件的归一化视图：隐式形状（无点 + 全默认属性）与"没有
+/// 泳道"等价。显式创建的全默认泳道会落盘（回读 `exists=true`），但它
+/// 与不存在逐位不可区分，故 `SetAutomationLane` / `RemoveAutomationLane`
+/// 的前置条件两侧都经此视图比较——这样建/删全默认泳道、空泳道
+/// `read_enabled` false→true、以及 `[建全默认泳道, 加点, 删点]` 的
+/// 逆批次（删点自动回收隐式泳道后，逆序的删泳道面对的是不存在）
+/// 都精确成立，同一逻辑只在此定义一次。
+fn lane_precondition_view(lane: Option<&AutomationLane>) -> Option<&AutomationLane> {
+    lane.filter(|lane| !lane.is_implicit())
 }
 
 /// 读取自动化点（`Ok(None)` 表示该目标/点当前不存在）。
