@@ -110,6 +110,7 @@ pub mod export_failure_code;
 pub mod export_logic;
 pub mod export_midi;
 pub mod export_musicxml;
+pub mod export_temp_cleanup;
 pub mod export_wav;
 pub mod file_picker;
 #[cfg(feature = "in-process-mcp")]

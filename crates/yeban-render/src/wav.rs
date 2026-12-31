@@ -1,6 +1,6 @@
 //! 普通 RIFF WAV 的读写, 走 `hound` 作为**独立第三方实现**。
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -415,10 +415,48 @@ pub fn write_plain_wav_to_target_with_sha256_cancellable(
 }
 
 /// 临时文件名里的固定中缀（与 app 的 `save::TEMP_INFIX` 同形）。
-const WAV_TEMP_INFIX: &str = ".yeban.tmp-";
+pub const WAV_TEMP_INFIX: &str = ".yeban.tmp-";
 
 /// 临时名序号；同进程同纳秒内也不撞名。
 static NEXT_TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// 构造普通 WAV 原子落盘使用的同目录临时文件名：
+/// `<目标文件名>.yeban.tmp-<pid>-<nanos>-<seq>`。
+#[must_use]
+pub fn wav_temp_file_name(file_name: &OsStr, pid: u32, nanos: u128, seq: u64) -> OsString {
+    let mut temp_name = OsString::from(file_name);
+    temp_name.push(WAV_TEMP_INFIX);
+    temp_name.push(format!("{pid}-{nanos}-{seq}"));
+    temp_name
+}
+
+/// 从同目录候选文件名解析 WAV 临时文件的所有者 pid。
+/// 仅当名字严格匹配 [`WAV_TEMP_INFIX`] 后的三段纯数字时返回 `Some`；
+/// 其余名字（含用户文件、缺少字段或多余后缀）一律返回 `None`，不得误删。
+#[must_use]
+pub fn wav_temp_owner_pid(target_file_name: &OsStr, candidate_file_name: &OsStr) -> Option<u32> {
+    let target = target_file_name.to_str()?;
+    let candidate = candidate_file_name.to_str()?;
+    let rest = candidate
+        .strip_prefix(target)?
+        .strip_prefix(WAV_TEMP_INFIX)?;
+    let mut parts = rest.split('-');
+    let pid = parts.next()?;
+    let nanos = parts.next()?;
+    let seq = parts.next()?;
+    if parts.next().is_some()
+        || pid.is_empty()
+        || nanos.is_empty()
+        || seq.is_empty()
+        || !pid.bytes().all(|byte| byte.is_ascii_digit())
+        || !nanos.bytes().all(|byte| byte.is_ascii_digit())
+        || !seq.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let pid = pid.parse::<u32>().ok()?;
+    (pid != 0).then_some(pid)
+}
 
 /// 与目标同目录的临时路径。`create_new` 的排他建文件是最后一道撞名校验。
 fn temporary_sibling(path: &Path) -> Result<PathBuf, WavError> {
@@ -429,16 +467,16 @@ fn temporary_sibling(path: &Path) -> Result<PathBuf, WavError> {
             detail: "目标路径没有文件名，无法构造同目录临时文件".to_owned(),
         });
     };
-    let mut temp_name = OsString::from(file_name);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    temp_name.push(format!(
-        "{WAV_TEMP_INFIX}{}-{nanos}-{}",
+    let temp_name = wav_temp_file_name(
+        file_name,
         std::process::id(),
-        NEXT_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
+        nanos,
+        NEXT_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed),
+    );
     Ok(path.with_file_name(temp_name))
 }
 

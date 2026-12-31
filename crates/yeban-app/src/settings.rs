@@ -124,6 +124,7 @@ const SETTINGS_KNOWN_KEYS: &[&str] = &[
     "control_room_mono",
     "quantize_swing",
     "humanize_strength",
+    "last_export_wav_path",
 ];
 
 /// 一条待展示的设置警告（T-FIX-299；T-FIX-432 改为结构化记账）。
@@ -524,6 +525,9 @@ pub struct Settings {
     pub quantize_swing: Option<String>,
     /// 量化强度文本（0..=100，本机对话框记忆；`None` = 未存过）。
     pub humanize_strength: Option<String>,
+    /// 最近一次启动的 WAV 导出目标路径（本机记忆；下次启动据此清理异常中断残留的
+    /// 同目标 `.yeban.tmp-*` 孤儿临时文件，避免 65MB 级残留跨会话滞留）。
+    pub last_export_wav_path: Option<String>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -1043,6 +1047,12 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         humanize_strength: value
             .get("humanize_strength")
             .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+        last_export_wav_path: value
+            .get("last_export_wav_path")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
             .map(str::to_owned),
     }
 }
@@ -2006,6 +2016,9 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if let Some(strength) = &settings.humanize_strength {
         object.insert("humanize_strength".to_owned(), serde_json::json!(strength));
     }
+    if let Some(path) = &settings.last_export_wav_path {
+        object.insert("last_export_wav_path".to_owned(), serde_json::json!(path));
+    }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings
             .plugin_status
@@ -2747,6 +2760,24 @@ mod tests {
             resolve_startup_language(None, None, Language::DeDe),
             Language::DeDe
         );
+    }
+
+    #[test]
+    fn last_export_wav_path_round_trips_and_blank_is_dropped() {
+        let path = temp_settings_path("last-export-wav-path");
+        let settings = Settings {
+            last_export_wav_path: Some(r"D:\out\export.wav".to_owned()),
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("write settings");
+        let loaded = load_from(&path);
+        assert_eq!(loaded.last_export_wav_path, settings.last_export_wav_path);
+        let _ = std::fs::remove_file(&path);
+
+        let path = temp_settings_path("last-export-wav-path-blank");
+        std::fs::write(&path, r#"{"last_export_wav_path":"   "}"#).expect("write json");
+        assert_eq!(load_from(&path).last_export_wav_path, None);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

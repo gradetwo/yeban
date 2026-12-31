@@ -1850,6 +1850,8 @@ pub struct WavExportExecution {
     pub auto_limiter_engaged: bool,
     /// 预检（限制器改动前）测到的真峰值；`None` = 静音/测不出。
     pub preflight_true_peak_dbtp: Option<f32>,
+    /// 本次导出前对同目录孤儿临时文件的清理结果（正常无遗留时为空）。
+    pub orphan_temp_sweep: crate::export_temp_cleanup::ExportTempSweep,
 }
 
 /// 一次渲染尝试（样本 + 响度读数），供预检与最终落盘共用。
@@ -2422,6 +2424,9 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             project: project_rate,
         });
     }
+    // 写盘前先清理上次异常中断遗留的同目标临时文件；活动进程持有者保留并披露。
+    let orphan_temp_sweep = crate::export_temp_cleanup::sweep_orphan_export_temps(path);
+    crate::export_temp_cleanup::log_sweep(path, &orphan_temp_sweep);
     // Route all stereo/mono non-loudness exports (GUI auto-limiter, manual limiter,
     // auto-limiter-off, and CLI `--export-wav`) through `GUI_PCM_CACHE` so toggling
     // limiter or exporting multiple formats reuses pre-limiter PCM without re-rendering.
@@ -2767,6 +2772,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         effective_limiter,
         auto_limiter_engaged,
         preflight_true_peak_dbtp,
+        orphan_temp_sweep,
     })
 }
 
@@ -3183,13 +3189,7 @@ fn write_lossy_to_target(
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());
-    let temp = path.with_file_name(format!(
-        ".{}.yeban-lossy-tmp-{}-{}",
-        path.file_name()
-            .map_or("export", |name| name.to_str().unwrap_or("export")),
-        std::process::id(),
-        nanos
-    ));
+    let temp = crate::export_temp_cleanup::lossy_temp_sibling(&path, std::process::id(), nanos);
     let mut hasher = sha2::Sha256::new();
     let outcome = (|| -> Result<(), WavExportError> {
         let file = std::fs::OpenOptions::new()
@@ -3284,13 +3284,7 @@ fn write_bw64_to_target(
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());
-    let temp = path.with_file_name(format!(
-        ".{}.yeban-bw64-tmp-{}-{}",
-        path.file_name()
-            .map_or("export", |name| name.to_str().unwrap_or("export")),
-        std::process::id(),
-        nanos
-    ));
+    let temp = crate::export_temp_cleanup::bw64_temp_sibling(&path, std::process::id(), nanos);
     let outcome = (|| -> Result<(), WavExportError> {
         let file = std::fs::OpenOptions::new()
             .write(true)

@@ -7820,6 +7820,10 @@ pub fn wire_module_actions_with_shared(
                 module_trace("export-wav", started, ui.get_module_status().as_str());
                 return;
             }
+            // 记住本次目标，供异常中断后下次启动清理同目标孤儿临时文件。
+            let _ = crate::settings::update(|settings| {
+                settings.last_export_wav_path = Some(target.display().to_string());
+            });
             let assets_shared = port.assets_for_save_shared();
             cancel_export_preflight();
             report_wav_progress(&ui, &target);
@@ -7899,6 +7903,7 @@ pub fn wire_module_actions_with_shared(
                                 effective_limiter,
                                 auto_limiter_engaged,
                                 preflight_true_peak_dbtp,
+                                orphan_temp_sweep,
                             } = execution;
                             let landed = report.path.display().to_string();
                             let sfz_counts = sfz_export_counts(&report.sfz_decoded);
@@ -8016,7 +8021,28 @@ pub fn wire_module_actions_with_shared(
                             if let Some(note) = report.clipping_note() {
                                 fields.push(format!("clipping_note=\"{note}\""));
                             }
+                            if !orphan_temp_sweep.is_empty() {
+                                fields.push(format!(
+                                    "orphan_temp_removed={}",
+                                    orphan_temp_sweep.removed.len()
+                                ));
+                                fields.push(format!(
+                                    "orphan_temp_removed_bytes={}",
+                                    orphan_temp_sweep.removed_bytes()
+                                ));
+                                fields.push(format!(
+                                    "orphan_temp_kept_live={}",
+                                    orphan_temp_sweep.kept_live.len()
+                                ));
+                                fields.push(format!(
+                                    "orphan_temp_failed={}",
+                                    orphan_temp_sweep.failed.len()
+                                ));
+                            }
                             let mut warnings = Vec::new();
+                            if let Some(line) = orphan_temp_sweep.warning_line() {
+                                warnings.push(line);
+                            }
                             if report.render_empty {
                                 warnings.push(
                                     "⚠ 无可渲染内容，导出为静音（请检查素材是否挂在了可渲染轨上）"

@@ -399,6 +399,12 @@ fn run_gui(
     // T-FIX-2016014：先定启动语言并选好词表再建窗，宿主投影串
     // 才能按目标语言生成（此前建窗后才切，勾选 English 界面中文）。
     let stored_settings = yeban_app::settings::load();
+    // 上次 GUI WAV 导出若在写盘中被强杀，启动即按记住的目标清理同目录孤儿临时文件；
+    // 清理/保留/失败都会写入日志（非静默）。
+    let _startup_export_temp_sweep =
+        yeban_app::export_temp_cleanup::sweep_last_export_temp_on_startup(
+            stored_settings.last_export_wav_path.as_deref(),
+        );
     let stored_language = stored_settings.language;
     let detected_language = yeban_app::settings::detect_system_language();
     let startup_lang = yeban_app::settings::resolve_startup_language(
