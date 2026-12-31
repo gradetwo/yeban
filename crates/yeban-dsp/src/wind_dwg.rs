@@ -269,79 +269,79 @@ impl WindProfile {
     const fn spec(self) -> WindSpec {
         match self {
             Self::Dizi => WindSpec {
-                // 竹笛/曲笛：纯净通透高 Q 竹腔 + 光滑无混叠笛膜谐波辉光 + 极低底噪
+                // 竹笛/曲笛：温润竹腔泛音 + 适度笛膜（Dimo）纸膜颤振辉光 + 自然吐音与柔润吹口气晕
                 pitch_comp: 1.000,
                 jet_ratio: 0.06,
-                refl_gain: 0.915,
-                refl_lp_hz: 3.45,
-                jet_refl_fb: 0.20, // 克制自然偶次谐波偏置，避免管内过驱毛刺
-                jet_drive: 1.48,
-                jet_to_bore: 0.20,
-                jet_turb: 0.00003,
-                attack_ms: 15.0,
+                refl_gain: 0.918,
+                refl_lp_hz: 3.95,
+                jet_refl_fb: 0.24,
+                jet_drive: 1.56,
+                jet_to_bore: 0.21,
+                jet_turb: 0.00018,
+                attack_ms: 18.0,
                 release_ms: 95.0,
                 scoop_cents: -8.0,
                 scoop_ms: 28.0,
-                vib_rate_hz: 5.5,
-                vib_depth_cents: 14.0,
-                vib_delay_ms: 135.0,
-                vib_pressure_mod: 0.11,
-                dimo_amount: 0.36,
-                dimo_hz: 2650.0,
-                tongue_gain: 0.0085,
-                tongue_ms: 12.0,
-                tongue_hz: 2450.0,
-                tongue_q: 1.90,
-                edge_air_gain: 0.00035,
-                edge_air_hz: 3200.0,
-                edge_air_q: 2.20,
-                cavity_air_gain: 0.00018,
-                cavity_air_hz: 1150.0,
-                body_hp_hz: 260.0,
-                body_f1: (720.0, 1.4, 1.4),
-                body_f2: (1950.0, 1.5, 2.2),
-                body_f3: (3250.0, 1.5, 1.8),
-                out_shelf: (5600.0, -4.8),
-                out_lp_hz: 8200.0,
-                room_mix: 0.20,
-                out_gain: 0.30,
+                vib_rate_hz: 5.1,
+                vib_depth_cents: 10.0,
+                vib_delay_ms: 185.0,
+                vib_pressure_mod: 0.10,
+                dimo_amount: 0.42,
+                dimo_hz: 2850.0,
+                tongue_gain: 0.046,
+                tongue_ms: 18.0,
+                tongue_hz: 2550.0,
+                tongue_q: 1.35,
+                edge_air_gain: 0.018,
+                edge_air_hz: 3250.0,
+                edge_air_q: 1.25,
+                cavity_air_gain: 0.012,
+                cavity_air_hz: 1180.0,
+                body_hp_hz: 220.0,
+                body_f1: (540.0, 1.25, 2.6),
+                body_f2: (1720.0, 1.35, 2.0),
+                body_f3: (3150.0, 1.4, 1.2),
+                out_shelf: (5600.0, -4.5),
+                out_lp_hz: 8400.0,
+                room_mix: 0.10,
+                out_gain: 0.32,
             },
             Self::Dongxiao => WindSpec {
-                // 洞箫：高 Q 温润长竹管 + 极克制丝绒边棱气声 + 腹震音呼吸联动（目标 HNR > 32 dB）
+                // 洞箫：温润长竹管泛音 + 丝绒 U/V 吹口边棱气声 + 舒缓腹震音呼吸联动
                 pitch_comp: 1.000,
                 jet_ratio: 0.06,
-                refl_gain: 0.915,
-                refl_lp_hz: 2.20,
-                jet_refl_fb: 0.19,
-                jet_drive: 1.50,
-                jet_to_bore: 0.18,
-                jet_turb: 0.00028,
-                attack_ms: 66.0,
+                refl_gain: 0.916,
+                refl_lp_hz: 3.05,
+                jet_refl_fb: 0.25,
+                jet_drive: 1.56,
+                jet_to_bore: 0.20,
+                jet_turb: 0.00042,
+                attack_ms: 68.0,
                 release_ms: 185.0,
-                scoop_cents: -20.0,
+                scoop_cents: -18.0,
                 scoop_ms: 82.0,
-                vib_rate_hz: 4.8,
-                vib_depth_cents: 14.0,
-                vib_delay_ms: 175.0,
-                vib_pressure_mod: 0.14,
+                vib_rate_hz: 4.3,
+                vib_depth_cents: 10.5,
+                vib_delay_ms: 230.0,
+                vib_pressure_mod: 0.13,
                 dimo_amount: 0.0,
                 dimo_hz: 2000.0,
-                tongue_gain: 0.011,
-                tongue_ms: 46.0,
-                tongue_hz: 1850.0,
-                tongue_q: 1.50,
-                edge_air_gain: 0.0040,
-                edge_air_hz: 2150.0,
-                edge_air_q: 1.65,
-                cavity_air_gain: 0.0026,
-                cavity_air_hz: 740.0,
-                body_hp_hz: 145.0,
-                body_f1: (440.0, 1.7, 4.2),
-                body_f2: (1120.0, 1.5, 1.6),
-                body_f3: (2400.0, 1.4, -3.8),
-                out_shelf: (3600.0, -8.5),
-                out_lp_hz: 5200.0,
-                room_mix: 0.28,
+                tongue_gain: 0.052,
+                tongue_ms: 68.0,
+                tongue_hz: 1950.0,
+                tongue_q: 1.20,
+                edge_air_gain: 0.028,
+                edge_air_hz: 2850.0,
+                edge_air_q: 1.20,
+                cavity_air_gain: 0.022,
+                cavity_air_hz: 860.0,
+                body_hp_hz: 118.0,
+                body_f1: (350.0, 1.35, 3.6),
+                body_f2: (1120.0, 1.35, 2.2),
+                body_f3: (2450.0, 1.3, 0.6),
+                out_shelf: (4600.0, -5.0),
+                out_lp_hz: 6600.0,
+                room_mix: 0.12,
                 out_gain: 0.34,
             },
             Self::Xun => WindSpec {
@@ -364,18 +364,18 @@ impl WindProfile {
                 vib_pressure_mod: 0.11,
                 dimo_amount: 0.0,
                 dimo_hz: 1800.0,
-                tongue_gain: 0.014,
-                tongue_ms: 52.0,
-                tongue_hz: 860.0,
-                tongue_q: 1.35,
-                edge_air_gain: 0.0012,
-                edge_air_hz: 1650.0,
-                edge_air_q: 1.65,
-                cavity_air_gain: 0.0024,
-                cavity_air_hz: 580.0,
-                body_hp_hz: 130.0,
-                body_f1: (430.0, 1.9, 5.0),
-                body_f2: (880.0, 1.5, -2.6),
+                tongue_gain: 0.024,
+                tongue_ms: 56.0,
+                tongue_hz: 820.0,
+                tongue_q: 1.25,
+                edge_air_gain: 0.0075,
+                edge_air_hz: 1550.0,
+                edge_air_q: 1.45,
+                cavity_air_gain: 0.0095,
+                cavity_air_hz: 540.0,
+                body_hp_hz: 110.0,
+                body_f1: (360.0, 1.4, 5.4),
+                body_f2: (820.0, 1.4, -1.8),
                 body_f3: (1750.0, 1.3, -10.5),
                 out_shelf: (1750.0, -14.5),
                 out_lp_hz: 2050.0,
@@ -641,7 +641,7 @@ impl WindDwgVoice {
         let s = profile.spec();
         self.dimo_in_bp.set_bandpass(sr, s.dimo_hz, 1.45);
         self.dimo_out_bp
-            .set_lowpass(sr, (s.dimo_hz * 2.15).min(sr * 0.40), 0.72);
+            .set_lowpass(sr, (s.dimo_hz * 2.85).min(sr * 0.42), 0.70);
         self.tongue_bp.set_bandpass(sr, s.tongue_hz, s.tongue_q);
         self.edge_air_bp
             .set_bandpass(sr, s.edge_air_hz, s.edge_air_q);
@@ -1014,13 +1014,14 @@ impl WindDwgVoice {
             let x = (bore_sig * (1.15 + 0.55 * over)).clamp(-1.25, 1.25);
             let x2 = x * x;
             let x3 = x2 * x;
-            // 严格光滑 2/3 次非线性刚度（无 max/abs 折点，仅产生锁定基频的纯净纸膜谐波辉光）
-            let mem_raw = 0.58 * x2 + 0.26 * x3;
+            // 真实芦苇笛膜光滑高阶谐波共振（随吹奏力度绽放清脆纸膜颗粒辉光）
+            let x4 = x2 * x2;
+            let mem_raw = 0.52 * x2 + 0.40 * x3 + 0.22 * x4;
             self.dimo_dc = flush_denormal(self.dimo_dc * 0.994 + mem_raw * 0.006);
             let mem_ac = mem_raw - self.dimo_dc;
             let bp = self.dimo_in_bp.process(mem_ac);
             let rad = self.dimo_out_bp.process(bp);
-            rad * spec.dimo_amount * (0.45 + 0.65 * over)
+            rad * spec.dimo_amount * (0.55 + 0.75 * over)
         } else {
             0.0
         };

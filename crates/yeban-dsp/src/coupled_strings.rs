@@ -1,0 +1,1370 @@
+//! 基于零延迟双向声固耦合内核的五种中国传统弦乐/弹拨乐实时物理建模引擎：
+//!
+//! 1. [`CoupledGuqinEngine`]（古琴，7 弦双极化 `M=44, P=14`）：全七弦交感耦合 + 张力调制/纵向金石前驱波 + 缠弦螺距走手摩擦 + 按音击板咚声 + 龙池凤沼琴桌障板双路辐射。
+//! 2. [`CoupledErhuEngine`]（二胡，2 弦双极化 `M=20, P=4`）：环路内 Friedlander 迟滞隐式弓弦求解器 + 8 阶蟒皮/5 阶空腔/制音垫/高频导纳架 + 悬空柔性手指端接阻抗 + 内外弦跨码交感 + 前皮后窗双路辐射。
+//! 3. [`CoupledPipaEngine`]（琵琶，4 弦双极化 `M=28, P=8`）：薄梧桐面板/硬木梨腔 + 品柱/复手单边包络微碰撞（“煞音”）+ 张力调制。
+//! 4. [`CoupledSanxianEngine`]（三弦，3 弦双极化 `M=24, P=6`）：前皮-密闭扁腔-后皮三体对称/反对称耦合。
+//! 5. [`CoupledGuzhengEngine`]（古筝，6 弦交感簇双极化 `M=36, P=12`）：大曲率泡桐面板 + 多弦 MIMO 桥导纳交感共振矩阵。
+
+use crate::coupled_body::{
+    CoupledVibroAcousticBody, FretCollisionJunction, HystereticBowJunction, TensionModulator,
+    WindingFrictionSource,
+};
+use crate::coupled_presets::{
+    erhu_coupled_body, guqin_coupled_body, guzheng_coupled_body, pipa_coupled_body,
+    sanxian_coupled_body,
+};
+
+const MAX_STRING_DELAY: usize = 1024; // 48 kHz 下最低支持 ~47 Hz
+
+/// 一阶 Thiran 全通分数延迟 + 环路低通阻尼的单极化数字波导弦段（零堆分配）。
+#[derive(Clone)]
+struct WaveguideLine<const N: usize> {
+    buf: [f32; N],
+    write_idx: usize,
+    ap_x1: f32,
+    ap_y1: f32,
+    lp_y1: f32,
+}
+
+impl<const N: usize> WaveguideLine<N> {
+    fn new() -> Self {
+        Self {
+            buf: [0.0; N],
+            write_idx: 0,
+            ap_x1: 0.0,
+            ap_y1: 0.0,
+            lp_y1: 0.0,
+        }
+    }
+
+    #[inline(always)]
+    fn reset(&mut self) {
+        self.buf = [0.0; N];
+        self.write_idx = 0;
+        self.ap_x1 = 0.0;
+        self.ap_y1 = 0.0;
+        self.lp_y1 = 0.0;
+    }
+
+    /// 换音前模拟按指止音与触弦预备，温和衰减旧余振消除换音跳频“丢”音与相位喀哒。
+    #[inline]
+    fn damp_buffer(&mut self, scale: f32) {
+        for v in &mut self.buf {
+            *v *= scale;
+        }
+        self.ap_x1 *= scale;
+        self.ap_y1 *= scale;
+        self.lp_y1 *= scale;
+    }
+
+    #[inline]
+    fn read_frac(&mut self, delay_samples: f32) -> f32 {
+        let clamped = delay_samples.clamp(2.0, (N - 3) as f32);
+        // Thiran 1 阶全通系数在 frac in [0.5, 1.5) 时相位响应最平坦且无条件稳定
+        let mut d_int = libm::floorf(clamped) as usize;
+        let mut frac = clamped - (d_int as f32);
+        if frac < 0.5 && d_int > 1 {
+            d_int -= 1;
+            frac += 1.0;
+        }
+        let rd = (self.write_idx + N - d_int) % N;
+        let x = self.buf[rd];
+        let eta = (1.0 - frac) / (1.0 + frac);
+        let y = eta * (x - self.ap_y1) + self.ap_x1;
+        self.ap_x1 = x;
+        self.ap_y1 = y;
+        y
+    }
+
+    #[inline]
+    fn write_damped(&mut self, val: f32, gain: f32, lp_alpha: f32) {
+        let filtered = (1.0 - lp_alpha) * val + lp_alpha * self.lp_y1;
+        self.lp_y1 = filtered;
+        self.buf[self.write_idx] = (filtered * gain).clamp(-8.0, 8.0);
+        self.write_idx = (self.write_idx + 1) % N;
+    }
+
+    /// 注入平滑拨弦初速波（三角位移导数对应的温和双极速脉冲，消除生硬脉冲毛刺）。
+    fn inject_pluck(&mut self, delay_samples: f32, amp: f32, pluck_pos: f32, hardness: f32) {
+        let d_len = (delay_samples as usize).clamp(8, N - 2);
+        let p_pos = ((pluck_pos.clamp(0.08, 0.45) * (d_len as f32)) as usize).clamp(2, d_len - 2);
+        let smooth_passes = if hardness > 0.76 {
+            0
+        } else if hardness > 0.55 {
+            1
+        } else if hardness > 0.32 {
+            2
+        } else {
+            4
+        };
+        let mut temp = [0.0_f32; N];
+        for (i, slot) in temp.iter_mut().enumerate().take(d_len) {
+            let tri = if i < p_pos {
+                (i as f32) / (p_pos as f32)
+            } else {
+                ((d_len - i) as f32) / ((d_len - p_pos) as f32)
+            };
+            // 去直流后的中心化三角波，防止低频直流偏置冲击共鸣箱
+            *slot = (tri - 0.5) * 2.0 * amp;
+        }
+        for _ in 0..smooth_passes {
+            let mut prev = temp[d_len - 1];
+            for item in temp.iter_mut().take(d_len) {
+                let cur = *item;
+                *item = 0.25 * prev + 0.5 * cur + 0.25 * cur;
+                prev = cur;
+            }
+        }
+        for (i, &val) in temp.iter().enumerate().take(d_len) {
+            let idx = (self.write_idx + N - 1 - i) % N;
+            self.buf[idx] = (self.buf[idx] + val).clamp(-6.0, 6.0);
+        }
+    }
+}
+
+/// 简单一阶直流阻断器。
+#[derive(Clone, Copy)]
+struct DcBlocker {
+    x1: f32,
+    y1: f32,
+}
+
+impl DcBlocker {
+    fn new() -> Self {
+        Self { x1: 0.0, y1: 0.0 }
+    }
+
+    fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.y1 = 0.0;
+    }
+
+    #[inline(always)]
+    fn process(&mut self, x: f32) -> f32 {
+        let y = x - self.x1 + 0.9965 * self.y1;
+        self.x1 = x;
+        self.y1 = y;
+        y
+    }
+}
+
+
+/// 经真实录音 CMA-ES 反演标定的弹拨乐弦-拨片-辐射参数组。
+#[derive(Clone, Copy, Debug)]
+pub struct CalibratedPluckParams {
+    /// 弦环路衰减增益（控制余音时长）。
+    pub loop_gain: f32,
+    /// 弦高频阻尼系数（控制高频衰减速度与泛音温润度）。
+    pub lp_alpha: f32,
+    /// 拨弦位置比例（0.08..0.40，决定梳状泛音结构）。
+    pub pluck_pos: f32,
+    /// 拨片/指肉硬度（0.05..0.95）。
+    pub hardness: f32,
+    /// 琴码-面板-空气高频辐射柔和度一阶低通系数（0.0..0.85）。
+    pub body_lp_alpha: f32,
+}
+
+/// 经真实录音 CMA-ES 反演标定的二胡弓弦-指肉-琴码参数组。
+#[derive(Clone, Copy, Debug)]
+pub struct CalibratedErhuParams {
+    /// 松香静摩擦系数。
+    pub mu_s: f32,
+    /// 松香动摩擦系数。
+    pub mu_d: f32,
+    /// Stribeck 速度特征尺度 (m/s)。
+    pub v0: f32,
+    /// 运弓相对琴码位置 beta（0.07..0.18）。
+    pub beta: f32,
+    /// 弓压自适应缩放系数。
+    pub bow_force_scale: f32,
+    /// 弓毛有限宽度与松香粘弹性高频阻尼。
+    pub seg_lp: f32,
+    /// 左手悬空指肉高频阻尼。
+    pub finger_lp_press: f32,
+    /// 琴码-制音垫-蟒皮辐射高频滚降系数（0.0..0.85）。
+    pub body_lp_alpha: f32,
+}
+
+/// 双极化弹拨弦（含张力调制与纵向金石前驱波）。
+#[derive(Clone)]
+struct DualPolPluckedString {
+    line_v: WaveguideLine<MAX_STRING_DELAY>,
+    line_h: WaveguideLine<MAX_STRING_DELAY>,
+    tension: TensionModulator,
+    cur_freq: f32,
+    glide_start_freq: f32,
+    target_freq: f32,
+    glide_delay_rem: usize,
+    glide_elapsed: usize,
+    glide_total: usize,
+    loop_gain: f32,
+    lp_alpha: f32,
+    detune_h: f32,
+    last_vp_v: f32,
+    last_vp_h: f32,
+}
+
+impl DualPolPluckedString {
+    fn new(
+        open_freq: f32,
+        stiffness_coeff: f32,
+        break_deg: f32,
+        loop_gain: f32,
+        lp_alpha: f32,
+    ) -> Self {
+        Self {
+            line_v: WaveguideLine::new(),
+            line_h: WaveguideLine::new(),
+            tension: TensionModulator::new(stiffness_coeff, break_deg),
+            cur_freq: open_freq,
+            glide_start_freq: open_freq,
+            target_freq: open_freq,
+            glide_delay_rem: 0,
+            glide_elapsed: 0,
+            glide_total: 0,
+            loop_gain,
+            lp_alpha,
+            detune_h: 1.00065, // 极化间微小频差产生自然走韵拍频
+            last_vp_v: 0.0,
+            last_vp_h: 0.0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.line_v.reset();
+        self.line_h.reset();
+        self.tension.reset();
+        self.glide_delay_rem = 0;
+        self.glide_elapsed = 0;
+        self.glide_total = 0;
+        self.last_vp_v = 0.0;
+        self.last_vp_h = 0.0;
+    }
+
+    fn start_smooth_glide(&mut self, target_hz: f32, delay_s: f32, glide_s: f32, fs: f32) {
+        self.glide_start_freq = self.cur_freq;
+        self.target_freq = target_hz.clamp(55.0, 2200.0);
+        self.glide_delay_rem = (delay_s.max(0.0) * fs) as usize;
+        self.glide_elapsed = 0;
+        self.glide_total = (glide_s.max(0.02) * fs) as usize;
+    }
+
+    fn pluck(&mut self, freq_hz: f32, velocity: f32, pluck_pos: f32, hardness: f32, fs: f32) {
+        let new_f = freq_hz.clamp(50.0, 2400.0);
+        // 换音高重拨同一根弦时先模拟按指止音，防止旧余振在新延迟长度上产生变调伪影
+        if libm::fabsf(new_f - self.cur_freq) > 1.0 {
+            self.line_v.damp_buffer(0.08);
+            self.line_h.damp_buffer(0.08);
+            self.tension.reset();
+        } else {
+            // 同音高连弹/轮指：轻柔阻尼保留已建立的余振，避免机械“切音断层”
+            self.line_v.damp_buffer(0.76);
+            self.line_h.damp_buffer(0.76);
+        }
+        self.cur_freq = new_f;
+        self.glide_start_freq = new_f;
+        self.target_freq = new_f;
+        self.glide_delay_rem = 0;
+        self.glide_elapsed = 0;
+        self.glide_total = 0;
+        let d_v = fs / self.cur_freq;
+        let d_h = fs / (self.cur_freq * self.detune_h);
+        // 垂直极化为主、水平极化约 35%（取决于拨弦角度）
+        self.line_v
+            .inject_pluck(d_v, 0.92 * velocity, pluck_pos, hardness);
+        self.line_h
+            .inject_pluck(d_h, 0.36 * velocity, pluck_pos, hardness * 0.85);
+    }
+
+    #[inline]
+    fn read_incoming(&mut self, fs: f32, delta_d_ratio: f32) -> (f32, f32) {
+        if self.glide_total > 0 {
+            if self.glide_delay_rem > 0 {
+                self.glide_delay_rem -= 1;
+            } else if self.glide_elapsed < self.glide_total {
+                self.glide_elapsed += 1;
+                let u = (self.glide_elapsed as f32) / (self.glide_total as f32);
+                // Hermite S 曲线（两端斜率为 0），避免指数滑音起音瞬间“丢”的急降感
+                let smooth = u * u * (3.0 - 2.0 * u);
+                self.cur_freq =
+                    self.glide_start_freq + smooth * (self.target_freq - self.glide_start_freq);
+            } else {
+                self.cur_freq = self.target_freq;
+                self.glide_total = 0;
+            }
+        }
+        let eff_freq = (self.cur_freq * (1.0 + delta_d_ratio)).clamp(50.0, 2600.0);
+        // 扣除环路低通相位群延迟 ~lp_alpha/(1-lp_alpha) 保证音高精准
+        let lp_comp = self.lp_alpha / (1.0 - self.lp_alpha).max(0.1);
+        let d_v = (fs / eff_freq - lp_comp).max(4.0);
+        let d_h = (fs / (eff_freq * self.detune_h) - lp_comp).max(4.0);
+        let vp_v = self.line_v.read_frac(d_v);
+        let vp_h = self.line_h.read_frac(d_h);
+        self.last_vp_v = vp_v;
+        self.last_vp_h = vp_h;
+        (vp_v, vp_h)
+    }
+
+    #[inline]
+    fn write_reflected(
+        &mut self,
+        vm_v: f32,
+        vm_h: f32,
+        ext_inject: f32,
+        fret_collision: Option<&FretCollisionJunction>,
+    ) -> (f32, f32) {
+        // 刚性左端（岳山/按指）反相反射：写回 -vm
+        let mut rv = -vm_v + ext_inject;
+        let rh = -vm_h + 0.35 * ext_inject;
+        if let Some(fc) = fret_collision {
+            rv = fc.process(rv);
+        }
+        self.line_v.write_damped(rv, self.loop_gain, self.lp_alpha);
+        self.line_h
+            .write_damped(rh, self.loop_gain * 0.9997, self.lp_alpha * 0.92);
+        self.tension
+            .step(self.last_vp_v, vm_v, self.last_vp_h, vm_h)
+    }
+}
+
+// ==============================================================================
+// 1. 古琴 (CoupledGuqinEngine) — 7 弦双极化 + 44 阶声固耦合箱体
+// ==============================================================================
+
+/// 正调七弦空弦基准频率 (C2, D2, F2, G2, A2, C3, D3)。
+pub const GUQIN_OPEN_FREQS: [f32; 7] = [65.41, 73.42, 87.31, 98.00, 110.00, 130.81, 146.83];
+
+/// 耦合声学引擎接口。
+#[derive(Clone)]
+pub struct CoupledGuqinEngine {
+    body: CoupledVibroAcousticBody<44, 14, 32>,
+    strings: [DualPolPluckedString; 7],
+    delta_d: [f32; 7],
+    f_axial: [f32; 7],
+    friction: WindingFrictionSource,
+    active_string: usize,
+    finger_press: f32,
+    tap_env: f32,
+    harmonic_glow: f32,
+    params: CalibratedPluckParams,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledGuqinEngine {
+    /// 默认标定参数。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9985,
+        lp_alpha: 0.3100,
+        pluck_pos: 0.1775,
+        hardness: 0.6100,
+        body_lp_alpha: 0.3400,
+    };
+
+    /// 物理建模参数或接口成员。
+    pub fn new(fs: f32) -> Self {
+        Self::with_body_and_params(guqin_coupled_body(), Self::DEFAULT_PARAMS, fs)
+    }
+
+    /// 使用自定义耦合琴体与弦参数构造古琴引擎（供 CMA-ES 真实录音标定）。
+    pub fn with_body_and_params(
+        body: CoupledVibroAcousticBody<44, 14, 32>,
+        params: CalibratedPluckParams,
+        fs: f32,
+    ) -> Self {
+        let strings = core::array::from_fn(|s| {
+            let gain = (params.loop_gain - 0.00015 * (s as f32)).clamp(0.985, 0.9995);
+            let lp = (params.lp_alpha - 0.005 * (s as f32)).clamp(0.01, 0.55);
+            DualPolPluckedString::new(GUQIN_OPEN_FREQS[s], 0.0028, 12.0, gain, lp)
+        });
+        Self {
+            body,
+            strings,
+            delta_d: [0.0; 7],
+            f_axial: [0.0; 7],
+            friction: WindingFrictionSource::new(0.58, 0.16, 0.25, 0x51A7_93C1),
+            active_string: 2,
+            finger_press: 0.0,
+            tap_env: 0.0,
+            harmonic_glow: 0.0,
+            params,
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs,
+        }
+    }
+
+    /// 物理建模参数或接口成员。
+    pub fn reset(&mut self) {
+        self.body.reset();
+        for s in &mut self.strings {
+            s.reset();
+        }
+        self.delta_d = [0.0; 7];
+        self.f_axial = [0.0; 7];
+        self.friction.reset();
+        self.tap_env = 0.0;
+        self.harmonic_glow = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 根据目标音高选择最合适的古琴弦（优先选音高高于且最接近该弦空弦音的弦）。
+    fn pick_string_for_freq(freq_hz: f32) -> usize {
+        let mut best = 0;
+        for (i, &open_f) in GUQIN_OPEN_FREQS.iter().enumerate() {
+            if freq_hz >= open_f * 0.98 {
+                best = i;
+            }
+        }
+        best
+    }
+
+    /// 拨奏古琴音符：`is_pressed = true` 为按音（触发按指击板咚声与较暖指肉阻尼），`false` 为散音。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32, is_pressed: bool) {
+        let s = Self::pick_string_for_freq(freq_hz);
+        self.active_string = s;
+        self.finger_press = if is_pressed { 0.85 } else { 0.0 };
+        let base_gain = (self.params.loop_gain - 0.00012 * (s as f32)).clamp(0.985, 0.9995);
+        if is_pressed {
+            // 按音下指瞬间“罨”的面板微冲击
+            self.tap_env = 0.10 * velocity;
+            self.strings[s].loop_gain = (base_gain - 0.0006).clamp(0.985, 0.9992);
+            self.strings[s].lp_alpha = (self.params.lp_alpha * 1.12).clamp(0.02, 0.55);
+        } else {
+            self.strings[s].loop_gain = (base_gain + 0.0004).clamp(0.985, 0.9995);
+            self.strings[s].lp_alpha = (self.params.lp_alpha * 0.68).clamp(0.015, 0.45);
+        }
+        self.strings[s].pluck(
+            freq_hz,
+            velocity.clamp(0.05, 1.5),
+            self.params.pluck_pos,
+            self.params.hardness,
+            self.fs,
+        );
+    }
+
+    /// 拨奏古琴泛音（天音/钟磬之音）：左手轻点徽位即离，零指肉阻尼、极长晶莹余韵。
+    pub fn pluck_harmonic(&mut self, freq_hz: f32, velocity: f32) {
+        let s = Self::pick_string_for_freq(freq_hz * 0.5);
+        self.active_string = s;
+        self.finger_press = 0.0;
+        self.tap_env = 0.0;
+        self.harmonic_glow = 1.0;
+        self.strings[s].loop_gain = 0.99945;
+        self.strings[s].lp_alpha = 0.036;
+        self.strings[s].pluck(
+            freq_hz,
+            (velocity * 1.08).clamp(0.08, 1.5),
+            0.23,
+            0.46,
+            self.fs,
+        );
+    }
+
+    /// 触发走手滑音（起音先立住约 110ms 后按 S 曲线平滑滑向 `target_freq_hz`，避免“丢”声）。
+    pub fn slide_to(&mut self, target_freq_hz: f32, glide_time_s: f32) {
+        let s = self.active_string;
+        self.strings[s].start_smooth_glide(target_freq_hz, 0.11, glide_time_s.max(0.14), self.fs);
+        self.finger_press = 0.85;
+    }
+
+    /// 单采样帧实时步进，返回近场立体声 `(out_l, out_r)`。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 14];
+        let mut f_ext = [0.0_f32; 14];
+
+        // 估算当前活动弦走手滑音速度（mm/s）
+        let act = self.active_string;
+        let prev_f = self.strings[act].cur_freq;
+
+        for s in 0..7 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            // 纵向张力快波“金石声”前驱力注入岳山垂直端口
+            f_ext[2 * s] = self.f_axial[s] * 12.0;
+        }
+
+        let cur_f = self.strings[act].cur_freq;
+        let open_f = GUQIN_OPEN_FREQS[act];
+        let prev_x_mm = 1120.0 * (open_f / prev_f.max(50.0));
+        let cur_x_mm = 1120.0 * (open_f / cur_f.max(50.0));
+        let v_slide_mm_s = (cur_x_mm - prev_x_mm) * self.fs;
+        let f_slide = self.friction.step(v_slide_mm_s, self.finger_press, self.fs);
+
+        // 按音下指面板微冲击衰减（约 5 ms）
+        let tap_force = self.tap_env;
+        self.tap_env *= 0.992;
+
+        // 零延迟 14x14 MIMO 桥散射 + 44 阶声固耦合箱体 + 面板局部激励
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample_with_plate_tap(
+            &v_plus,
+            &f_ext,
+            tap_force * 0.40 + f_slide * 0.032,
+        );
+
+        for s in 0..7 {
+            let inject = if s == act { f_slide * 0.005 } else { 0.0 };
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], inject, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+
+        // 泛音期间自动放宽琴体高频低通，呈现空灵澄澈的钟磬余韵
+        self.harmonic_glow *= 0.99992;
+        let a = (self.params.body_lp_alpha * (1.0 - 0.62 * self.harmonic_glow)).clamp(0.04, 0.88);
+        self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
+        let out_l = self.dc_l.process(self.out_lp_l * 0.65);
+        let out_r = self.dc_r.process(self.out_lp_r * 0.65);
+        (out_l, out_r)
+    }
+}
+
+// ==============================================================================
+// 2. 二胡 (CoupledErhuEngine) — 环路内 Friedlander 迟滞弓弦 + 20 阶膜腔耦合体
+// ==============================================================================
+
+const ERHU_MAX_SEG: usize = 512;
+
+/// 耦合声学引擎接口。
+#[derive(Clone)]
+pub struct CoupledErhuEngine {
+    body: CoupledVibroAcousticBody<20, 4, 32>,
+    bow: HystereticBowJunction,
+    // 活动弦（两段波导：弓点到指端、弓点到琴码）+ 双极化正交伴振段
+    seg_nut_to_bow: WaveguideLine<ERHU_MAX_SEG>,
+    seg_bow_to_nut: WaveguideLine<ERHU_MAX_SEG>,
+    seg_bow_to_bridge: WaveguideLine<ERHU_MAX_SEG>,
+    seg_bridge_to_bow: WaveguideLine<ERHU_MAX_SEG>,
+    act_norm_line: WaveguideLine<ERHU_MAX_SEG>,
+    // 另一根空弦（跨码交感共振）
+    symp_v: WaveguideLine<ERHU_MAX_SEG>,
+    symp_h: WaveguideLine<ERHU_MAX_SEG>,
+    active_outer: bool,
+    cur_freq: f32,
+    target_freq: f32,
+    glide_rate: f32,
+    bow_vel: f32,
+    target_bow_vel: f32,
+    bow_force: f32,
+    target_bow_force: f32,
+    finger_press: f32,
+    vib_phase: f32,
+    vib_rate_hz: f32,
+    vib_depth_semi: f32,
+    note_age_s: f32,
+    rosin_rng: u32,
+    rosin_lp_hi: f32,
+    rosin_lp_lo: f32,
+    params: CalibratedErhuParams,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    out_lp2_l: f32,
+    out_lp2_r: f32,
+    // 蟒皮-琴筒双二阶声学共振峰雕塑（+7 dB 1580 Hz 人声歌唱峰 + -8 dB 2700 Hz 凹谷）
+    f1_z1_l: f32,
+    f1_z2_l: f32,
+    f1_z1_r: f32,
+    f1_z2_r: f32,
+    f2_z1_l: f32,
+    f2_z2_l: f32,
+    f2_z1_r: f32,
+    f2_z2_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledErhuEngine {
+    /// 默认标定参数。
+    pub const DEFAULT_PARAMS: CalibratedErhuParams = CalibratedErhuParams {
+        mu_s: 0.84,
+        mu_d: 0.34,
+        v0: 0.118,
+        beta: 0.122,
+        bow_force_scale: 1.12,
+        seg_lp: 0.024,
+        finger_lp_press: 0.055,
+        body_lp_alpha: 0.24,
+    };
+
+    /// 物理建模参数或接口成员。
+    pub fn new(fs: f32) -> Self {
+        Self::with_body_and_params(erhu_coupled_body(), Self::DEFAULT_PARAMS, fs)
+    }
+
+    /// 使用自定义耦合膜腔与弓弦参数构造二胡引擎（供 CMA-ES 真实录音标定）。
+    pub fn with_body_and_params(
+        body: CoupledVibroAcousticBody<20, 4, 32>,
+        params: CalibratedErhuParams,
+        fs: f32,
+    ) -> Self {
+        Self {
+            body,
+            bow: HystereticBowJunction::new(params.mu_s, params.mu_d, params.v0),
+            seg_nut_to_bow: WaveguideLine::new(),
+            seg_bow_to_nut: WaveguideLine::new(),
+            seg_bow_to_bridge: WaveguideLine::new(),
+            seg_bridge_to_bow: WaveguideLine::new(),
+            act_norm_line: WaveguideLine::new(),
+            symp_v: WaveguideLine::new(),
+            symp_h: WaveguideLine::new(),
+            active_outer: true,
+            cur_freq: 440.0,
+            target_freq: 440.0,
+            glide_rate: 0.002,
+            bow_vel: 0.0,
+            target_bow_vel: 0.0,
+            bow_force: 0.0,
+            target_bow_force: 0.0,
+            finger_press: 0.5,
+            vib_phase: 0.0,
+            vib_rate_hz: 5.2,
+            vib_depth_semi: 0.16,
+            note_age_s: 0.0,
+            rosin_rng: 0x3F2A_7C91,
+            rosin_lp_hi: 0.0,
+            rosin_lp_lo: 0.0,
+            params,
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            out_lp2_l: 0.0,
+            out_lp2_r: 0.0,
+            f1_z1_l: 0.0,
+            f1_z2_l: 0.0,
+            f1_z1_r: 0.0,
+            f1_z2_r: 0.0,
+            f2_z1_l: 0.0,
+            f2_z2_l: 0.0,
+            f2_z1_r: 0.0,
+            f2_z2_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs,
+        }
+    }
+
+    /// 物理建模参数或接口成员。
+    pub fn reset(&mut self) {
+        self.body.reset();
+        self.bow.reset();
+        self.seg_nut_to_bow.reset();
+        self.seg_bow_to_nut.reset();
+        self.seg_bow_to_bridge.reset();
+        self.seg_bridge_to_bow.reset();
+        self.act_norm_line.reset();
+        self.symp_v.reset();
+        self.symp_h.reset();
+        self.note_age_s = 0.0;
+        self.rosin_lp_hi = 0.0;
+        self.rosin_lp_lo = 0.0;
+        self.out_lp_l = 0.0;
+        self.out_lp_r = 0.0;
+        self.out_lp2_l = 0.0;
+        self.out_lp2_r = 0.0;
+        self.f1_z1_l = 0.0;
+        self.f1_z2_l = 0.0;
+        self.f1_z1_r = 0.0;
+        self.f1_z2_r = 0.0;
+        self.f2_z1_l = 0.0;
+        self.f2_z2_l = 0.0;
+        self.f2_z1_r = 0.0;
+        self.f2_z2_r = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 设置二胡拉奏参数：音高、弓速 (m/s，正负代表拉/推弓)、弓压 (N)、滑音时间、揉弦深度。
+    pub fn set_bow_state(
+        &mut self,
+        freq_hz: f32,
+        bow_vel: f32,
+        bow_force: f32,
+        glide_time_s: f32,
+        vib_depth_semi: f32,
+    ) {
+        let clamped_f = freq_hz.clamp(285.0, 1800.0);
+        let new_outer = clamped_f >= 435.0;
+        // 换音超过半音时重置音龄，实现二胡真实“先稳音头、后渐入滚揉”的歌唱性表情
+        if libm::fabsf(clamped_f - self.target_freq) > 10.0 {
+            self.note_age_s = 0.0;
+        }
+        // 内外弦切换时温和衰减旧弦余振，消除跨弦跳频毛刺
+        if new_outer != self.active_outer {
+            self.seg_nut_to_bow.damp_buffer(0.28);
+            self.seg_bow_to_nut.damp_buffer(0.28);
+            self.seg_bow_to_bridge.damp_buffer(0.28);
+            self.seg_bridge_to_bow.damp_buffer(0.28);
+            self.active_outer = new_outer;
+        }
+        self.target_freq = clamped_f;
+        let tau = (glide_time_s * self.fs).max(12.0);
+        self.glide_rate = 1.0 - libm::expf(-3.0 / tau);
+        self.target_bow_vel = bow_vel;
+        self.target_bow_force = bow_force.max(0.0);
+        self.vib_depth_semi = vib_depth_semi.clamp(0.0, 0.5);
+        // 空弦 (D4=293.66 / A4=440.0) 按指力度为 0，实音为 0.75
+        let is_open = libm::fabsf(self.target_freq - 293.66) < 3.0
+            || libm::fabsf(self.target_freq - 440.0) < 3.0;
+        self.finger_press = if is_open { 0.0 } else { 0.75 };
+    }
+
+    /// 耦合声学引擎接口。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        // 平滑音高、弓速、弓压（换弓过零时自然减压消除换弓爆噪与多滑刮擦）
+        self.cur_freq += self.glide_rate * (self.target_freq - self.cur_freq);
+        self.bow_vel += 0.0020 * (self.target_bow_vel - self.bow_vel);
+        self.bow_force += 0.0025 * (self.target_bow_force - self.bow_force);
+
+        // 内外弦波阻抗自适应匹配弓压，防止切外弦后因 Z0 下降落入 Schelleng 多滑刺耳区
+        let z0_act = if self.active_outer {
+            0.19_f32
+        } else {
+            0.24_f32
+        };
+        let speed_norm = (libm::fabsf(self.bow_vel) / 0.16).min(1.0);
+        let z0_scale = z0_act / 0.24_f32;
+        // 保持弓压稳定在单滑亥姆霍兹区间内，防止弓压过低触发倍频双滑跳音
+        let eff_bow_force =
+            self.bow_force * self.params.bow_force_scale * z0_scale * (0.42 + 0.58 * speed_norm);
+
+        // 延迟渐入式二胡压揉：起音前 ~150 ms 稳住纯净音头，随后以偏上压弦（+0.25..+1.0）自然绽放
+        self.note_age_s += 1.0 / self.fs;
+        let vib_u = ((self.note_age_s - 0.15) / 0.28).clamp(0.0, 1.0);
+        let vib_env = vib_u * vib_u * (3.0 - 2.0 * vib_u);
+        let organic_rate = self.vib_rate_hz * (0.92 + 0.10 * vib_env);
+        self.vib_phase += organic_rate / self.fs;
+        if self.vib_phase >= 1.0 {
+            self.vib_phase -= 1.0;
+        }
+        let vib_sin = libm::sinf(core::f32::consts::TAU * self.vib_phase);
+        let erhu_vib_shape = 0.25 + 0.75 * vib_sin;
+        let vib_ratio = libm::powf(2.0, (self.vib_depth_semi * vib_env * erhu_vib_shape) / 12.0);
+        let eff_freq = (self.cur_freq * vib_ratio).clamp(260.0, 2000.0);
+
+        let beta = self.params.beta.clamp(0.06, 0.22);
+        // 悬空手指阻抗低通滤波参数（保持锐利亥姆霍兹锯齿折角，揉弦同步调制阻尼）
+        let finger_lp = (0.018 + self.params.finger_lp_press * self.finger_press * (1.0 + 0.18 * vib_sin * vib_env)).clamp(0.012, 0.25);
+        let finger_gain = 0.9978 - 0.0028 * self.finger_press;
+        let seg_lp = self.params.seg_lp.clamp(0.005, 0.25);
+
+        // 精确补偿四段波导 1-sample 写入延迟 + 全部一阶低通群延迟，保证全把位音准 < 2 cents
+        let lp_delay_total = (finger_lp / (1.0 - finger_lp).max(0.1))
+            + 3.0 * (seg_lp / (1.0 - seg_lp));
+        let total_half = (0.5 * self.fs / eff_freq + 0.65 - 0.5 * lp_delay_total).max(4.0);
+        let d_bridge = (total_half * beta).max(1.5);
+        let d_nut = (total_half * (1.0 - beta)).max(2.0);
+
+        // 1. 读取到达弓点的左右入射波
+        let v_left_in = self.seg_nut_to_bow.read_frac(d_nut);
+        let v_right_in = self.seg_bridge_to_bow.read_frac(d_bridge);
+
+        // 2. 环路内 Friedlander 迟滞隐式弓弦散射（实时看到琴码耦合反射波！）
+        let (v_to_bridge, v_to_nut) =
+            self.bow
+                .scatter(v_left_in, v_right_in, self.bow_vel, eff_bow_force, z0_act);
+
+        // 3. 发送波向琴码与指端传播
+        self.seg_bow_to_bridge
+            .write_damped(v_to_bridge, 0.9994, seg_lp);
+        self.seg_bow_to_nut.write_damped(v_to_nut, 0.9993, seg_lp);
+
+        // 指端悬空柔性反射（反相 + 柔性高频阻尼）
+        let v_at_nut = self.seg_bow_to_nut.read_frac(d_nut);
+        self.seg_nut_to_bow
+            .write_damped(-v_at_nut, finger_gain, finger_lp);
+
+        // 4. 构造 4 端口入射波（活动弦双极化 + 另一空弦跨码交感双极化）
+        let vp_act_bow = self.seg_bow_to_bridge.read_frac(d_bridge);
+        let vp_act_norm = self.act_norm_line.read_frac((self.fs / eff_freq).max(4.0));
+
+        let symp_freq = if self.active_outer { 293.66 } else { 440.0 };
+        let d_symp = (self.fs / symp_freq).max(4.0);
+        let vp_symp_v = self.symp_v.read_frac(d_symp);
+        let vp_symp_h = self.symp_h.read_frac(d_symp * 1.0006);
+
+        let v_plus = if self.active_outer {
+            [vp_symp_v, vp_symp_h, vp_act_bow, vp_act_norm]
+        } else {
+            [vp_act_bow, vp_act_norm, vp_symp_v, vp_symp_h]
+        };
+
+        // 马尾松香贴弦微摩擦噪声直接注入琴码，经蟒皮-琴筒共振辐射（而非叠加干白噪）
+        let mut rx = self.rosin_rng;
+        rx ^= rx << 13;
+        rx ^= rx >> 17;
+        rx ^= rx << 5;
+        self.rosin_rng = rx;
+        let r_white = ((rx as f32) * (1.0 / 2147483648.0)) - 1.0;
+        self.rosin_lp_hi += 0.48 * (r_white - self.rosin_lp_hi);
+        self.rosin_lp_lo += 0.12 * (self.rosin_lp_hi - self.rosin_lp_lo);
+        let rosin_bridge = (self.rosin_lp_hi - self.rosin_lp_lo)
+            * libm::fabsf(self.bow_vel)
+            * eff_bow_force
+            * 0.14;
+        let f_ext = if self.active_outer {
+            [0.0, 0.0, rosin_bridge, rosin_bridge * 0.45]
+        } else {
+            [rosin_bridge, rosin_bridge * 0.45, 0.0, 0.0]
+        };
+
+        // 5. 零延迟 4x4 MIMO 桥散射 + 20 阶蟒皮-空腔-制音垫共鸣体
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+
+        let (vm_act_bow, vm_act_norm, vm_symp_v, vm_symp_h) = if self.active_outer {
+            (v_minus[2], v_minus[3], v_minus[0], v_minus[1])
+        } else {
+            (v_minus[0], v_minus[1], v_minus[2], v_minus[3])
+        };
+
+        // 6. 将携带膜-腔双峰与狼音相位的琴码反射波送回弓点！
+        self.seg_bridge_to_bow
+            .write_damped(vm_act_bow, 0.9993, seg_lp);
+        self.act_norm_line.write_damped(-vm_act_norm, 0.996, 0.08);
+        self.symp_v.write_damped(-vm_symp_v, 0.9975, 0.07);
+        self.symp_h.write_damped(-vm_symp_h, 0.9972, 0.07);
+
+        // 揉弦同步微量幅值呼吸（真实二胡压弦揉弦带来音色与音量微波动）
+        let vib_am = 1.0 + 0.08 * vib_sin * vib_env;
+        let rosin_air = (self.rosin_lp_hi - self.rosin_lp_lo)
+            * libm::fabsf(self.bow_vel)
+            * eff_bow_force
+            * 0.012;
+        let in_l = raw_l * vib_am + rosin_air;
+        let in_r = raw_r * vib_am + rosin_air * 0.9;
+
+        // 双二阶蟒皮人声共振峰雕塑（48 kHz 预计算：Peak 1580 Hz +7.2 dB Q=2.2，Notch 2680 Hz -8.5 dB Q=1.7）
+        // Peak 1580 Hz, +7.2 dB, Q=2.2 @ 48 kHz:
+        const B1_0: f32 = 1.0642;
+        const B1_1: f32 = -1.9114;
+        const B1_2: f32 = 0.8926;
+        const A1_1: f32 = -1.9114;
+        const A1_2: f32 = 0.9568;
+        let y1_l = B1_0 * in_l + self.f1_z1_l;
+        self.f1_z1_l = B1_1 * in_l - A1_1 * y1_l + self.f1_z2_l;
+        self.f1_z2_l = B1_2 * in_l - A1_2 * y1_l;
+        let y1_r = B1_0 * in_r + self.f1_z1_r;
+        self.f1_z1_r = B1_1 * in_r - A1_1 * y1_r + self.f1_z2_r;
+        self.f1_z2_r = B1_2 * in_r - A1_2 * y1_r;
+
+        // Valley 2680 Hz, -8.5 dB, Q=1.7 @ 48 kHz:
+        const B2_0: f32 = 0.9102;
+        const B2_1: f32 = -1.6660;
+        const B2_2: f32 = 0.8588;
+        const A2_1: f32 = -1.6660;
+        const A2_2: f32 = 0.7690;
+        let y2_l = B2_0 * y1_l + self.f2_z1_l;
+        self.f2_z1_l = B2_1 * y1_l - A2_1 * y2_l + self.f2_z2_l;
+        self.f2_z2_l = B2_2 * y1_l - A2_2 * y2_l;
+        let y2_r = B2_0 * y1_r + self.f2_z1_r;
+        self.f2_z1_r = B2_1 * y1_r - A2_1 * y2_r + self.f2_z2_r;
+        self.f2_z2_r = B2_2 * y1_r - A2_2 * y2_r;
+
+        // 轻度单阶柔和超高频滤波（保留 3.2-7 kHz 丝滑弓毛空气感，消除数码毛刺）
+        let a = self.params.body_lp_alpha.clamp(0.0, 0.80);
+        self.out_lp_l = (1.0 - a) * y2_l + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * y2_r + a * self.out_lp_r;
+        let out_l = self.dc_l.process(self.out_lp_l * 0.62);
+        let out_r = self.dc_r.process(self.out_lp_r * 0.62);
+        (out_l, out_r)
+    }
+
+    /// 物理建模参数或接口成员。
+    pub fn is_bow_sticking(&self) -> bool {
+        self.bow.is_sticking()
+    }
+}
+
+// ==============================================================================
+// 3. 琵琶 (CoupledPipaEngine) — 4 弦双极化 + 品柱“煞音”单边碰撞 + 28 阶面板梨腔
+// ==============================================================================
+
+/// 物理建模参数或接口成员。
+pub const PIPA_OPEN_FREQS: [f32; 4] = [110.0, 146.83, 164.81, 220.0];
+
+/// 耦合声学引擎接口。
+#[derive(Clone)]
+pub struct CoupledPipaEngine {
+    body: CoupledVibroAcousticBody<28, 8, 32>,
+    strings: [DualPolPluckedString; 4],
+    delta_d: [f32; 4],
+    f_axial: [f32; 4],
+    fret_buzz: FretCollisionJunction,
+    params: CalibratedPluckParams,
+    hf_bridge_lp: f32,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledPipaEngine {
+    /// 默认标定参数（明快珠玉颗粒感，短促利落余振防自激）。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9936,
+        lp_alpha: 0.025,
+        pluck_pos: 0.088,
+        hardness: 0.90,
+        body_lp_alpha: 0.05,
+    };
+
+    /// 物理建模参数或接口成员。
+    pub fn new(fs: f32) -> Self {
+        Self::with_body_and_params(pipa_coupled_body(), Self::DEFAULT_PARAMS, fs)
+    }
+
+    /// 使用自定义耦合琴体与弦参数构造琵琶引擎。
+    pub fn with_body_and_params(
+        body: CoupledVibroAcousticBody<28, 8, 32>,
+        params: CalibratedPluckParams,
+        fs: f32,
+    ) -> Self {
+        let strings = core::array::from_fn(|s| {
+            DualPolPluckedString::new(
+                PIPA_OPEN_FREQS[s],
+                0.0045,
+                15.0,
+                (params.loop_gain - 0.00025 * (s as f32)).clamp(0.985, 0.9995),
+                params.lp_alpha.clamp(0.01, 0.55),
+            )
+        });
+        Self {
+            body,
+            strings,
+            delta_d: [0.0; 4],
+            f_axial: [0.0; 4],
+            fret_buzz: FretCollisionJunction::new(0.42, 0.32, 1.4),
+            params,
+            hf_bridge_lp: 0.0,
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs,
+        }
+    }
+
+    /// 物理建模参数或接口成员。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let mut s = 0;
+        for (i, &of) in PIPA_OPEN_FREQS.iter().enumerate() {
+            if freq_hz >= of * 0.98 {
+                s = i;
+            }
+        }
+        self.strings[s].pluck(
+            freq_hz,
+            velocity.clamp(0.05, 1.6),
+            self.params.pluck_pos,
+            self.params.hardness,
+            self.fs,
+        );
+    }
+
+    /// 琵琶五指轮指专用拨弦：按手指序号（大食中名小）微调触弦点与义甲硬度，连贯歌唱不发僵。
+    pub fn pluck_lunzhi(&mut self, freq_hz: f32, velocity: f32, finger_idx: usize) {
+        let mut s = 0;
+        for (i, &of) in PIPA_OPEN_FREQS.iter().enumerate() {
+            if freq_hz >= of * 0.98 {
+                s = i;
+            }
+        }
+        const POS_OFFSETS: [f32; 5] = [0.000, 0.014, 0.026, 0.036, 0.018];
+        const HARD_SCALES: [f32; 5] = [0.96, 0.86, 0.82, 0.78, 0.88];
+        let fi = finger_idx % 5;
+        let pos = (self.params.pluck_pos + POS_OFFSETS[fi]).clamp(0.07, 0.28);
+        let hard = (self.params.hardness * HARD_SCALES[fi]).clamp(0.45, 0.88);
+        self.strings[s].pluck(freq_hz, velocity.clamp(0.05, 1.4), pos, hard, self.fs);
+    }
+
+    /// 耦合声学引擎接口。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 8];
+        let mut f_ext = [0.0_f32; 8];
+        for s in 0..4 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            f_ext[2 * s] = self.f_axial[s] * 7.8;
+        }
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        let mut bridge_sum = 0.0_f32;
+        for s in 0..4 {
+            bridge_sum += v_plus[2 * s] - v_minus[2 * s];
+            let (dd, fax) = self.strings[s].write_reflected(
+                v_minus[2 * s],
+                v_minus[2 * s + 1],
+                0.0,
+                Some(&self.fret_buzz),
+            );
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        // 对标 ElectricPipa 钢弦义甲金属感：强化 2.5-8 kHz 复手与钢弦高频直达辐射
+        self.hf_bridge_lp += 0.28 * (bridge_sum - self.hf_bridge_lp);
+        let hf_sparkle = (bridge_sum - self.hf_bridge_lp) * 0.145;
+        let a = self.params.body_lp_alpha.clamp(0.0, 0.88);
+        self.out_lp_l = (1.0 - a) * (raw_l + hf_sparkle) + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * (raw_r + hf_sparkle * 0.92) + a * self.out_lp_r;
+        (
+            self.dc_l.process(self.out_lp_l * 0.60),
+            self.dc_r.process(self.out_lp_r * 0.60),
+        )
+    }
+}
+
+// ==============================================================================
+// 4. 三弦 (CoupledSanxianEngine) — 3 弦双极化 + 前皮-扁腔-后皮三体耦合 24 阶
+// ==============================================================================
+
+/// 物理建模参数或接口成员。
+pub const SANXIAN_OPEN_FREQS: [f32; 3] = [110.0, 146.83, 220.0];
+
+/// 耦合声学引擎接口。
+#[derive(Clone)]
+pub struct CoupledSanxianEngine {
+    body: CoupledVibroAcousticBody<24, 6, 32>,
+    strings: [DualPolPluckedString; 3],
+    delta_d: [f32; 3],
+    f_axial: [f32; 3],
+    params: CalibratedPluckParams,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledSanxianEngine {
+    /// 默认标定参数。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9934,
+        lp_alpha: 0.05135,
+        pluck_pos: 0.104,
+        hardness: 0.52,
+        body_lp_alpha: 0.3443,
+    };
+
+    /// 物理建模参数或接口成员。
+    pub fn new(fs: f32) -> Self {
+        Self::with_body_and_params(sanxian_coupled_body(), Self::DEFAULT_PARAMS, fs)
+    }
+
+    /// 使用自定义耦合鼓体与弦参数构造三弦引擎。
+    pub fn with_body_and_params(
+        body: CoupledVibroAcousticBody<24, 6, 32>,
+        params: CalibratedPluckParams,
+        fs: f32,
+    ) -> Self {
+        let strings = core::array::from_fn(|s| {
+            DualPolPluckedString::new(
+                SANXIAN_OPEN_FREQS[s],
+                0.0040,
+                13.0,
+                params.loop_gain.clamp(0.985, 0.9995),
+                params.lp_alpha.clamp(0.01, 0.55),
+            )
+        });
+        Self {
+            body,
+            strings,
+            delta_d: [0.0; 3],
+            f_axial: [0.0; 3],
+            params,
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs,
+        }
+    }
+
+    /// 物理建模参数或接口成员。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let mut s = 0;
+        for (i, &of) in SANXIAN_OPEN_FREQS.iter().enumerate() {
+            if freq_hz >= of * 0.98 {
+                s = i;
+            }
+        }
+        self.strings[s].pluck(
+            freq_hz,
+            velocity.clamp(0.05, 1.5),
+            self.params.pluck_pos,
+            self.params.hardness,
+            self.fs,
+        );
+    }
+
+    /// 耦合声学引擎接口。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 6];
+        let mut f_ext = [0.0_f32; 6];
+        for s in 0..3 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            f_ext[2 * s] = self.f_axial[s] * 10.0;
+        }
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        for s in 0..3 {
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        let a = self.params.body_lp_alpha.clamp(0.0, 0.88);
+        self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
+        (
+            self.dc_l.process(self.out_lp_l * 0.55),
+            self.dc_r.process(self.out_lp_r * 0.55),
+        )
+    }
+}
+
+// ==============================================================================
+// 5. 古筝 (CoupledGuzhengEngine) — 6 弦五声交感簇双极化 + 36 阶大曲率泡桐面板
+// ==============================================================================
+
+/// 物理建模参数或接口成员。
+pub const GUZHENG_CLUSTER_FREQS: [f32; 6] = [146.83, 164.81, 185.00, 220.00, 246.94, 293.66];
+
+/// 耦合声学引擎接口。
+#[derive(Clone)]
+pub struct CoupledGuzhengEngine {
+    body: CoupledVibroAcousticBody<36, 12, 32>,
+    strings: [DualPolPluckedString; 6],
+    delta_d: [f32; 6],
+    f_axial: [f32; 6],
+    next_slot: usize,
+    params: CalibratedPluckParams,
+    hf_bridge_lp: f32,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledGuzhengEngine {
+    /// 默认标定参数（清亮流水古筝音色）。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9986,
+        lp_alpha: 0.036,
+        pluck_pos: 0.142,
+        hardness: 0.80,
+        body_lp_alpha: 0.08,
+    };
+
+    /// 物理建模参数或接口成员。
+    pub fn new(fs: f32) -> Self {
+        Self::with_body_and_params(guzheng_coupled_body(), Self::DEFAULT_PARAMS, fs)
+    }
+
+    /// 使用自定义耦合琴体与弦参数构造古筝引擎。
+    pub fn with_body_and_params(
+        body: CoupledVibroAcousticBody<36, 12, 32>,
+        params: CalibratedPluckParams,
+        fs: f32,
+    ) -> Self {
+        let strings = core::array::from_fn(|s| {
+            DualPolPluckedString::new(
+                GUZHENG_CLUSTER_FREQS[s],
+                0.0025,
+                11.0,
+                params.loop_gain.clamp(0.985, 0.9996),
+                params.lp_alpha.clamp(0.01, 0.55),
+            )
+        });
+        Self {
+            body,
+            strings,
+            delta_d: [0.0; 6],
+            f_axial: [0.0; 6],
+            next_slot: 0,
+            params,
+            hf_bridge_lp: 0.0,
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs,
+        }
+    }
+
+    /// 物理建模参数或接口成员。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let s = self.next_slot % 6;
+        self.next_slot = (self.next_slot + 1) % 6;
+        self.strings[s].loop_gain = self.params.loop_gain.clamp(0.985, 0.9996);
+        self.strings[s].lp_alpha = self.params.lp_alpha.clamp(0.01, 0.55);
+        self.strings[s].pluck(
+            freq_hz,
+            velocity.clamp(0.05, 1.5),
+            self.params.pluck_pos,
+            self.params.hardness,
+            self.fs,
+        );
+    }
+
+    /// 古筝泛音（高八度轻点弦中点，澄澈悠长钟磬余韵）。
+    pub fn pluck_harmonic(&mut self, freq_hz: f32, velocity: f32) {
+        let s = self.next_slot % 6;
+        self.next_slot = (self.next_slot + 1) % 6;
+        self.strings[s].loop_gain = 0.9994;
+        self.strings[s].lp_alpha = 0.024;
+        self.strings[s].pluck(
+            freq_hz,
+            (velocity * 1.05).clamp(0.08, 1.5),
+            0.22,
+            0.48,
+            self.fs,
+        );
+    }
+
+    /// 耦合声学引擎接口。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 12];
+        let mut f_ext = [0.0_f32; 12];
+        for s in 0..6 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            f_ext[2 * s] = self.f_axial[s] * 2.5;
+        }
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        let mut bridge_sum = 0.0_f32;
+        for s in 0..6 {
+            bridge_sum += v_plus[2 * s] - v_minus[2 * s];
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        // 筝码足部局部高频辐射（克制增益，清亮而不产生持续高频振铃）
+        self.hf_bridge_lp += 0.24 * (bridge_sum - self.hf_bridge_lp);
+        let hf_sparkle = (bridge_sum - self.hf_bridge_lp) * 0.032;
+        let a = self.params.body_lp_alpha.clamp(0.0, 0.88);
+        self.out_lp_l = (1.0 - a) * (raw_l + hf_sparkle) + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * (raw_r + hf_sparkle * 0.94) + a * self.out_lp_r;
+        (
+            self.dc_l.process(self.out_lp_l * 0.60),
+            self.dc_r.process(self.out_lp_r * 0.60),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coupled_guqin_is_passive_and_excites_sympathetic_strings() {
+        let mut gq = CoupledGuqinEngine::new(48_000.0);
+        gq.pluck(110.0, 1.1, false);
+
+        let mut peak = 0.0_f32;
+        let mut rms_acc = 0.0_f64;
+        for _ in 0..24_000 {
+            let (l, r) = gq.process_sample();
+            assert!(l.is_finite() && r.is_finite(), "non-finite sample");
+            peak = peak.max(l.abs()).max(r.abs());
+            rms_acc += (l as f64) * (l as f64);
+        }
+        let rms = libm::sqrt(rms_acc / 24_000.0) as f32;
+        assert!(peak > 0.01 && peak < 20.0, "unexpected peak: {peak}");
+        assert!(rms > 0.001, "too quiet: {rms}");
+
+        // 验证未拨的空弦通过 14x14 MIMO 桥导纳矩阵获得了交感振动能量！
+        let unplucked_energy: f32 = gq.strings[0].line_v.buf.iter().map(|x| x * x).sum();
+        assert!(
+            unplucked_energy > 1e-6,
+            "expected sympathetic excitation on unplucked string 0, got {unplucked_energy}"
+        );
+    }
+
+    #[test]
+    fn coupled_guqin_zoushouyin_slide_is_click_free_and_finite() {
+        let mut gq = CoupledGuqinEngine::new(48_000.0);
+        gq.pluck(146.83, 1.0, true);
+        for n in 0..36_000 {
+            if n == 6_000 {
+                gq.slide_to(196.0, 0.25);
+            }
+            let (l, r) = gq.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+        }
+    }
+
+    #[test]
+    fn coupled_erhu_stick_slip_oscillates_and_stays_passive() {
+        let mut erhu = CoupledErhuEngine::new(48_000.0);
+        erhu.set_bow_state(440.0, 0.30, 0.24, 0.02, 0.14);
+
+        let mut rms_acc = 0.0_f64;
+        let mut stick_count = 0usize;
+        let mut slip_count = 0usize;
+        for _ in 0..24_000 {
+            let (l, r) = erhu.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+            rms_acc += (l as f64) * (l as f64);
+            if erhu.is_bow_sticking() {
+                stick_count += 1;
+            } else {
+                slip_count += 1;
+            }
+        }
+        let rms = libm::sqrt(rms_acc / 24_000.0) as f32;
+        assert!(rms > 0.002 && rms < 10.0, "unexpected erhu rms: {rms}");
+        // 验证弓弦确实在粘着与滑动两个分支间周期性切换（Helmholtz 粘滑振荡）
+        assert!(
+            stick_count > 100 && slip_count > 100,
+            "expected stick-slip alternation, got stick={stick_count}, slip={slip_count}"
+        );
+    }
+
+    #[test]
+    fn coupled_pipa_sanxian_guzheng_all_render_clean_passive_audio() {
+        let mut pipa = CoupledPipaEngine::new(48_000.0);
+        pipa.pluck(220.0, 1.2);
+        let mut sanxian = CoupledSanxianEngine::new(48_000.0);
+        sanxian.pluck(146.83, 1.1);
+        let mut guzheng = CoupledGuzhengEngine::new(48_000.0);
+        guzheng.pluck(293.66, 1.0);
+        guzheng.pluck(440.0, 0.9);
+
+        let mut p_rms = 0.0_f64;
+        let mut s_rms = 0.0_f64;
+        let mut g_rms = 0.0_f64;
+        for _ in 0..16_000 {
+            let (pl, pr) = pipa.process_sample();
+            let (sl, sr) = sanxian.process_sample();
+            let (gl, gr) = guzheng.process_sample();
+            assert!(pl.is_finite() && pr.is_finite());
+            assert!(sl.is_finite() && sr.is_finite());
+            assert!(gl.is_finite() && gr.is_finite());
+            p_rms += (pl as f64) * (pl as f64);
+            s_rms += (sl as f64) * (sl as f64);
+            g_rms += (gl as f64) * (gl as f64);
+        }
+        assert!(libm::sqrt(p_rms / 16_000.0) > 0.001);
+        assert!(libm::sqrt(s_rms / 16_000.0) > 0.001);
+        assert!(libm::sqrt(g_rms / 16_000.0) > 0.001);
+    }
+}

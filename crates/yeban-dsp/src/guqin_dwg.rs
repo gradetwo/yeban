@@ -196,10 +196,16 @@ pub struct GuqinDwgVoice {
     exc_pos: usize,
     rel_env: f32,
     rel_coeff: f32,
-    // 丝弦滑动摩擦噪声与输出高通、琴体滤波器组
+    // 丝弦滑动摩擦噪声、指/甲拨弦瞬态、桐木拍板瞬态与琴体滤波器组
     rng: u32,
     slide_bp: DwgBiquad,
     slide_env_lp: f32,
+    pluck_click_bp: DwgBiquad,
+    pluck_click_env: f32,
+    pluck_click_decay: f32,
+    wood_tap_bp: DwgBiquad,
+    wood_tap_env: f32,
+    wood_tap_decay: f32,
     dc_hp: DwgBiquad,
     body_bp: [DwgBiquad; BODY_MODES],
     body_gain: [f32; BODY_MODES],
@@ -274,10 +280,16 @@ impl GuqinDwgVoice {
             rng: 0x5A17_9C3B,
             slide_bp: DwgBiquad::identity(),
             slide_env_lp: 0.0,
+            pluck_click_bp: DwgBiquad::identity(),
+            pluck_click_env: 0.0,
+            pluck_click_decay: 0.992,
+            wood_tap_bp: DwgBiquad::identity(),
+            wood_tap_env: 0.0,
+            wood_tap_decay: 0.996,
             dc_hp: DwgBiquad::identity(),
             body_bp: [DwgBiquad::identity(); BODY_MODES],
             body_gain: [0.0; BODY_MODES],
-            body_mix: 0.42,
+            body_mix: 0.34,
             out_rms_lp: 0.0,
         }
     }
@@ -293,24 +305,26 @@ impl GuqinDwgVoice {
     }
 
     fn configure_body(&mut self, sr: f32) {
-        // 56 Hz 轻柔高通去直流，保留纯净弦基频而不叠加低频鼓腔共振
-        self.dc_hp.set_highpass(sr, 56.0, 0.62);
-        // 摩擦噪声中心下移至 1900 Hz，去掉尖锐沙沙感
-        self.slide_bp.set_bandpass(sr, 1900.0, 0.90);
-        // 轻量宽频桐木染色：移除贴近 D2 基频的 78 Hz 共振峰，避免低音皮鼓咚咚感
+        // 52 Hz 轻柔高通去直流，保留散音浑厚木韵与完整基频
+        self.dc_hp.set_highpass(sr, 52.0, 0.62);
+        // 走手丝弦摩擦带通（2150 Hz 温润丝质擦弦感）
+        self.slide_bp.set_bandpass(sr, 2150.0, 0.90);
+        // 温润指肉/轻甲触弦瞬态（2050 Hz 柔润丝弦起音）与桐木面板轻叩共鸣（275 Hz）
+        self.pluck_click_bp.set_bandpass(sr, 2050.0, 1.45);
+        self.wood_tap_bp.set_bandpass(sr, 275.0, 1.35);
+        // 真实仲尼式桐木/梓木大漆琴箱多模态共振（松沉低频气腔 + 温润桐木面板 + 柔润木腹）
         let specs: [(f32, f32, f32); BODY_MODES] = [
-            (290.0, 1.2, 0.30),
-            (470.0, 1.2, 0.88),
-            (740.0, 1.1, 0.72),
-            (1180.0, 1.0, 0.46),
-            (1950.0, 0.9, 0.22),
+            (138.0, 1.4, 0.62),
+            (265.0, 1.35, 0.86),
+            (520.0, 1.3, 0.70),
+            (1140.0, 1.25, 0.42),
+            (2180.0, 1.2, 0.22),
         ];
         for (i, &(hz, q, g)) in specs.iter().enumerate() {
             self.body_bp[i].set_bandpass(sr, hz, q);
             self.body_gain[i] = g;
         }
-        // 78% 纯净波导干弦 + 22% 极轻木质染色，彻底告别低音皮鼓感
-        self.body_mix = 0.22;
+        self.body_mix = 0.38;
     }
 
     fn build_excitation(&mut self, f0: f32, vel: f32, pos: f32, bright: f32) {
@@ -332,32 +346,32 @@ impl GuqinDwgVoice {
         }
         mean /= n as f32;
 
-        // 纯净三角初始位移 + 极微弱低通平滑噪声（消除波导环内循环的“沙沙”白噪）
-        let noise_amt = 0.0018 * (0.7 + 0.6 * vel);
+        // 三角初始位移 + 克制指肉触弦激励噪声（温润古朴，避免金属钢丝刺耳颗粒）
+        let noise_amt = 0.0052 * (0.50 + 0.70 * vel);
         let mut exc_hp = DwgBiquad::identity();
-        exc_hp.set_highpass(self.sr, 100.0, 0.58);
+        exc_hp.set_highpass(self.sr, 80.0, 0.60);
         for i in 0..n {
             let nz = self.next_noise() * noise_amt;
             self.exc_buf[i] = exc_hp.process((self.exc_buf[i] - mean) + nz);
         }
 
-        // 丝弦温润二阶低通频谱整形（通透歌唱且不刺耳）
-        let fc = (1200.0 + 7_800.0 * bright * libm::powf(vel, 1.08)).clamp(900.0, self.sr * 0.38);
+        // 丝弦温润二阶低通频谱整形（保留指肉圆润泛音与适度甲触光泽，杜绝羽管键琴金属感）
+        let fc = (1350.0 + 4_400.0 * bright * libm::powf(vel, 1.15)).clamp(1100.0, self.sr * 0.34);
         let mut lp = DwgBiquad::identity();
-        lp.set_lowpass(self.sr, fc, 0.70);
+        lp.set_lowpass(self.sr, fc, 0.66);
         for slot in self.exc_buf.iter_mut().take(n) {
             *slot = lp.process(*slot);
         }
 
-        // 拨弦位置梳状滤波 + 柔和半正弦起音淡入（丝弦渐绽，无锤击爆冲）
+        // 拨弦位置梳状滤波 + 自然指肉起音淡入（消除金属咔哒瞬态）
         let d = k;
         let mut max_abs = 1e-6_f32;
         let mut temp = [0.0_f32; EXC_MAX_LEN];
-        let fade_in = (n / 3).clamp(16, 120);
+        let fade_in = (n / 6).clamp(6, 26);
         for i in 0..n {
             let mut v = self.exc_buf[i];
             if i >= d {
-                v -= self.exc_buf[i - d] * 0.42;
+                v -= self.exc_buf[i - d] * 0.48;
             }
             if i < fade_in {
                 let t = i as f32 / fade_in as f32;
@@ -366,7 +380,7 @@ impl GuqinDwgVoice {
             temp[i] = v;
             max_abs = max_abs.max(v.abs());
         }
-        let inv = 0.60 * vel / max_abs;
+        let inv = 0.78 * vel / max_abs;
         for i in 0..n {
             self.exc_buf[i] = temp[i] * inv;
         }
@@ -405,11 +419,11 @@ impl GuqinDwgVoice {
         self.tap_active = false;
         self.turn_active = false;
 
-        // 参考 pluck.py 古琴参数：t60=7.0s 随音高自然缩短，阻尼 p=0.28（更通透不发闷）
-        let t60 = 6.8 * libm::powf(220.0 / f0.max(48.0), 0.34);
-        self.t60_sec = t60.clamp(1.6, 8.5);
-        self.damp_p = (0.14 + 0.06 * (1.0 - vel)).clamp(0.10, 0.25);
-        self.ap_coeff = -0.045;
+        // 丝弦古琴自然高频阻尼：起音清透而高频泛音迅速融化为松沉苍古的木腔余韵
+        let t60 = 5.6 * libm::powf(220.0 / f0.max(48.0), 0.38);
+        self.t60_sec = t60.clamp(1.5, 7.2);
+        self.damp_p = (0.148 + 0.088 * (1.0 - vel)).clamp(0.125, 0.275);
+        self.ap_coeff = -0.058;
         self.loop_gain = libm::powf(10.0, -3.0 / (self.t60_sec * f0)).clamp(0.95, 0.9997);
         self.rel_coeff = libm::expf(-6.9 / (0.34 * sr));
 
@@ -427,6 +441,12 @@ impl GuqinDwgVoice {
             self.slide_env_lp = 0.0;
             self.dc_hp.reset();
             self.slide_bp.reset();
+            self.pluck_click_bp.reset();
+            self.wood_tap_bp.reset();
+            self.pluck_click_env = 0.058 * (0.35 + 0.65 * vel * vel);
+            self.pluck_click_decay = libm::expf(-1.0 / (0.0036 * sr));
+            self.wood_tap_env = 0.068 * (0.40 + 0.60 * vel);
+            self.wood_tap_decay = libm::expf(-1.0 / (0.0105 * sr));
             for b in &mut self.body_bp {
                 b.reset();
             }
@@ -451,7 +471,7 @@ impl GuqinDwgVoice {
                 self.slide_hold_frac = if g_semis.abs() >= 1.5 { 0.12 } else { 0.04 };
                 self.slide_active = true;
                 self.scoop_env = 0.0;
-                self.build_excitation(start_f0.clamp(48.0, sr * 0.25), vel, 0.15, 0.62);
+                self.build_excitation(start_f0.clamp(48.0, sr * 0.25), vel, 0.135, 0.80);
             } else {
                 self.current_midi = midi;
                 self.last_midi = midi;
@@ -459,7 +479,7 @@ impl GuqinDwgVoice {
                 self.slide_active = false;
                 self.scoop_env = 1.0;
                 self.scoop_decay = libm::expf(-1.0 / (0.045 * sr));
-                self.build_excitation(f0, vel, 0.15, 0.62);
+                self.build_excitation(f0, vel, 0.135, 0.80);
             }
         } else {
             // 走手连奏滑音：保持波导延迟环能量，启用对数音高 S 型加减速走手滑音
@@ -738,14 +758,27 @@ impl GuqinDwgVoice {
             0.0
         };
 
+        // 6.5 指甲触弦微瞬态 + 桐木面板共鸣轻叩
+        let mut pluck_trans = 0.0_f32;
+        if self.pluck_click_env > 1e-4 {
+            let nz = self.next_noise();
+            pluck_trans += self.pluck_click_bp.process(nz) * self.pluck_click_env;
+            self.pluck_click_env *= self.pluck_click_decay;
+        }
+        if self.wood_tap_env > 1e-4 {
+            let nz = self.next_noise();
+            pluck_trans += self.wood_tap_bp.process(nz) * self.wood_tap_env;
+            self.wood_tap_env *= self.wood_tap_decay;
+        }
+
         // 7. 平行二阶带通琴体共振滤波器组 + 干净高通去直流/去闷
-        let dry = string_out + friction;
+        let dry = string_out + friction + pluck_trans;
         let mut body = 0.0_f32;
         for i in 0..BODY_MODES {
             body += self.body_bp[i].process(dry) * self.body_gain[i];
         }
-        let mixed = dry * (1.0 - self.body_mix) + body * self.body_mix * 0.90;
-        let mut out = self.dc_hp.process(mixed) * 0.78 * self.expr_smooth;
+        let mixed = dry * (1.0 - self.body_mix) + body * self.body_mix * 0.95;
+        let mut out = self.dc_hp.process(mixed) * 1.10 * self.expr_smooth;
 
         if !self.gate {
             self.rel_env *= self.rel_coeff;

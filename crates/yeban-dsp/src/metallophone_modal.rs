@@ -148,78 +148,78 @@ const BIANZHONG_MODES: [ModeDef; 14] = [
         tau_s: 1.05,
         pan: 0.14,
     },
-    // 亮铜核心泛音（~4.488x，对标 CTIS 实测 1486/331 = 4.488x）
+    // 亮铜核心泛音（~4.488x，克制衰减以保持浑厚青铜体鸣、告别 FM 电子铃铛感）
     ModeDef {
         ratio: 4.488,
         detune_hz: 0.0,
-        amp: 0.42,
-        tau_s: 0.84,
-        pan: -0.18,
+        amp: 0.30,
+        tau_s: 0.62,
+        pan: -0.16,
     },
     ModeDef {
         ratio: 4.488,
-        detune_hz: 2.40,
-        amp: 0.22,
-        tau_s: 0.72,
-        pan: 0.18,
+        detune_hz: 2.10,
+        amp: 0.15,
+        tau_s: 0.52,
+        pan: 0.16,
     },
     // 过渡青铜壳体模态
     ModeDef {
         ratio: 6.180,
         detune_hz: 0.0,
-        amp: 0.11,
-        tau_s: 0.48,
+        amp: 0.075,
+        tau_s: 0.34,
         pan: 0.12,
     },
     ModeDef {
         ratio: 7.420,
         detune_hz: 0.0,
-        amp: 0.09,
-        tau_s: 0.36,
-        pan: -0.15,
+        amp: 0.06,
+        tau_s: 0.26,
+        pan: -0.14,
     },
-    // 高频铜辉簇（对标 CTIS 实测 8.47x, 8.98x, 9.50x, 10.37x, 11.09x）
+    // 高频铜辉簇（敲击瞬间闪耀后迅速融于温厚青铜基音）
     ModeDef {
         ratio: 8.472,
         detune_hz: 0.0,
-        amp: 0.16,
-        tau_s: 0.34,
-        pan: -0.22,
+        amp: 0.095,
+        tau_s: 0.22,
+        pan: -0.20,
     },
     ModeDef {
         ratio: 8.984,
         detune_hz: 0.0,
-        amp: 0.19,
-        tau_s: 0.30,
-        pan: 0.20,
+        amp: 0.11,
+        tau_s: 0.19,
+        pan: 0.18,
     },
     ModeDef {
         ratio: 9.496,
         detune_hz: 0.0,
-        amp: 0.20,
-        tau_s: 0.27,
-        pan: -0.18,
+        amp: 0.11,
+        tau_s: 0.17,
+        pan: -0.16,
     },
     ModeDef {
         ratio: 10.366,
         detune_hz: 0.0,
-        amp: 0.16,
-        tau_s: 0.23,
-        pan: 0.22,
+        amp: 0.085,
+        tau_s: 0.14,
+        pan: 0.20,
     },
     ModeDef {
         ratio: 11.089,
         detune_hz: 0.0,
-        amp: 0.12,
-        tau_s: 0.18,
+        amp: 0.065,
+        tau_s: 0.11,
         pan: -0.12,
     },
     ModeDef {
         ratio: 12.640,
         detune_hz: 0.0,
-        amp: 0.05,
-        tau_s: 0.12,
-        pan: 0.16,
+        amp: 0.03,
+        tau_s: 0.08,
+        pan: 0.14,
     },
 ];
 
@@ -484,8 +484,8 @@ impl MetallophoneModalVoice {
                     .set_bandpass(sr, (f0 * 1.45).clamp(240.0, 920.0), 1.4);
                 self.mallet_bp_high
                     .set_bandpass(sr, (f0 * 8.2).clamp(1800.0, 4200.0), 1.8);
-                self.mallet_dec = libm::expf(-4.5 / (0.0075 * sr).max(8.0));
-                self.mallet_gain = 0.24 * vel;
+                self.mallet_dec = libm::expf(-4.5 / (0.0095 * sr).max(8.0));
+                self.mallet_gain = 0.26 * vel;
             }
             MetallophoneProfile::Bianqing => {
                 // 硬木槌清脆敲击青石/玉石磬面：短促清脆石击声
@@ -558,7 +558,7 @@ impl MetallophoneModalVoice {
             let hi = self.mallet_bp_high.process(n);
             let sig = match self.profile {
                 MetallophoneProfile::Bianzhong => {
-                    (0.68 * lo + 0.32 * hi) * self.mallet_env * self.mallet_gain
+                    (0.72 * lo + 0.28 * hi) * self.mallet_env * self.mallet_gain
                 }
                 MetallophoneProfile::Bianqing => {
                     (0.35 * lo + 0.65 * hi) * self.mallet_env * self.mallet_gain
@@ -571,8 +571,8 @@ impl MetallophoneModalVoice {
         };
 
         let out_scale = match self.profile {
-            MetallophoneProfile::Bianzhong => 0.36,
-            MetallophoneProfile::Bianqing => 0.44,
+            MetallophoneProfile::Bianzhong => 0.48,
+            MetallophoneProfile::Bianqing => 0.48,
         };
         let dry_l = (sum_l + mallet) * out_scale;
         let dry_r = (sum_r + mallet) * out_scale;
@@ -597,8 +597,8 @@ impl MetallophoneModalVoice {
         self.hall_lp_r = flush_denormal(self.hall_lp_r + (wet_r - self.hall_lp_r) * lp_c);
 
         let hall_mix = match self.profile {
-            MetallophoneProfile::Bianzhong => 0.30,
-            MetallophoneProfile::Bianqing => 0.26,
+            MetallophoneProfile::Bianzhong => 0.10,
+            MetallophoneProfile::Bianqing => 0.18,
         };
         let out_l = soft_limit(dry_l + self.hall_lp_l * hall_mix);
         let out_r = soft_limit(dry_r + self.hall_lp_r * hall_mix);

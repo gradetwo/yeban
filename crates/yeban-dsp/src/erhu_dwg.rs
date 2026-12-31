@@ -266,7 +266,7 @@ impl ErhuAirResonator {
 
         let wet = 0.52 * self.lp_a + 0.48 * self.lp_b;
         self.energy = flush_denormal(self.energy * 0.9990 + wet.abs() * 0.0010);
-        dry + 0.24 * wet
+        dry + 0.08 * wet
     }
 }
 
@@ -475,18 +475,18 @@ impl ErhuCore {
         self.filters_configured = true;
         match self.profile {
             BowedProfile::Erhu => {
-                // 480 Hz 二阶高通：对齐实测 D4 H1 (-13~-18 dB)，彻底收紧浑浊低频
-                self.body_hp.set_highpass(sr, 480.0, 0.72);
-                // 640 Hz 温润蟒皮主唱区：让 G4 H2 与高把位 B4/D5 基音如丝绸人声般清甜圆润
-                self.skin_warm_eq.set_peaking(sr, 640.0, 1.05, 7.5);
-                // 1150 Hz 实测琴腔深谷（对齐真二胡 -18~-23 dB 凹谷），彻底褪去双簧管/鼻音/号角硬感
-                self.nasal_notch.set_peaking(sr, 1150.0, 1.45, -8.5);
-                // 1660 Hz 细腻歌唱喉音（克制甜美，突出低把位 H5/H6 歌唱感而绝不尖锐刺耳）
-                self.singer_eq.set_peaking(sr, 1660.0, 1.75, 3.6);
-                // 极微弱弓毛-松香丝绒呼吸带通
-                self.hair_bp.set_bandpass(sr, 1850.0, 2.2);
-                // 3600 Hz 顺滑低通：对齐真二胡 2.2 kHz 以上陡峭柔和滚降，消除锯齿毛刺
-                self.out_lp.set_lowpass(sr, 3600.0, 0.65);
+                // 235 Hz 温和二阶高通：保留 D4–A4 基频与紫檀琴筒胸腔厚度
+                self.body_hp.set_highpass(sr, 235.0, 0.70);
+                // 560 Hz 温润蟒皮与红木琴筒主共鸣区
+                self.skin_warm_eq.set_peaking(sr, 560.0, 1.05, 5.6);
+                // 1120 Hz 实测琴腔去鼻音凹谷（彻底消除硬鼻音与合成器感）
+                self.nasal_notch.set_peaking(sr, 1120.0, 1.55, -6.2);
+                // 1820 Hz 真实二胡人声歌唱共振峰（圆润清甜、如人声吟唱而不刺耳）
+                self.singer_eq.set_peaking(sr, 1820.0, 1.40, 3.6);
+                // 2650 Hz 细腻马尾松香擦弦颗粒带通（克制融于弦音，绝无白噪嘶嘶声）
+                self.hair_bp.set_bandpass(sr, 2650.0, 1.35);
+                // 4600 Hz 顺滑自然滚降：柔化数字高频毛刺，保留真实蟒皮丝滑光泽
+                self.out_lp.set_lowpass(sr, 4600.0, 0.62);
             }
             BowedProfile::MorinKhuur => {
                 // 72 Hz 高通：完整保留马头琴浑厚低频基音（F2/Bb2）
@@ -961,7 +961,7 @@ impl ErhuCore {
         let press_bright =
             (self.env - 0.55).clamp(-0.42, 0.55) * 0.18 + 0.038 * self.vib_env * vib_sin;
         let damp_alpha = match self.profile {
-            BowedProfile::Erhu => (0.62 - 0.24 * high_pos + press_bright).clamp(0.28, 0.78),
+            BowedProfile::Erhu => (0.64 - 0.16 * high_pos + press_bright * 0.90).clamp(0.34, 0.80),
             BowedProfile::MorinKhuur => {
                 (0.48 - 0.16 * high_pos + press_bright * 0.85).clamp(0.22, 0.64)
             }
@@ -994,16 +994,19 @@ impl ErhuCore {
 
         // 6. 琴码-面板加速度辐射微分（二胡蟒皮偏向高频加速度，马头琴云杉木箱保留更多基音位移）
         let (diff_k, hair_gain, accel_gain) = match self.profile {
-            BowedProfile::Erhu => (0.72, 0.0065 + 0.010 * self.trans_env, 3.8),
-            BowedProfile::MorinKhuur => (0.48, 0.022 + 0.032 * self.trans_env, 2.5),
+            BowedProfile::Erhu => (0.62, 0.014 + 0.024 * self.trans_env, 3.1),
+            BowedProfile::MorinKhuur => (0.48, 0.022 + 0.030 * self.trans_env, 2.5),
         };
         let bridge_accel = self.bridge_lp - diff_k * self.prev_bridge_lp;
         self.prev_bridge_lp = self.bridge_lp;
 
         let hair_tex = self.hair_bp.process(n_white) * hair_gain;
-        let body_in = self.body_hp.process(bridge_accel * accel_gain + hair_tex);
+        let body_in = match self.profile {
+            BowedProfile::Erhu => self.body_hp.process(bridge_accel * accel_gain),
+            BowedProfile::MorinKhuur => self.body_hp.process(bridge_accel * accel_gain + hair_tex),
+        };
 
-        // 7. 二胡采用 64 阶实测蟒皮琴筒 FIR；马头琴直入梯形云杉木箱多段共振腔
+        // 7. 二胡采用 64 阶实测蟒皮琴筒 FIR + 琴筒外马尾松香直达辐射；马头琴直入梯形云杉木箱多段共振腔
         let body_out = match self.profile {
             BowedProfile::Erhu => {
                 self.ir_buf[self.ir_pos] = flush_denormal(body_in);
@@ -1014,7 +1017,7 @@ impl ErhuCore {
                     idx = (idx + ERHU_IR_LEN - 1) & ERHU_IR_MASK;
                 }
                 self.ir_pos = (self.ir_pos + 1) & ERHU_IR_MASK;
-                acc
+                acc + hair_tex
             }
             BowedProfile::MorinKhuur => body_in * 0.90,
         };
@@ -1023,9 +1026,9 @@ impl ErhuCore {
         let y_clean = self.nasal_notch.process(y_warm);
         let y_base = self.out_lp.process(self.singer_eq.process(y_clean));
 
-        // 8. 弓压动态明暗滤波：弱奏时柔和暗暖，强奏时清甜舒展
+        // 8. 弓压动态明暗滤波：弱奏温润丝滑，强奏明亮通透
         let dyn_norm = ((self.env - 0.18) / 0.76).clamp(0.0, 1.0);
-        let expr_alpha = 0.24 + 0.70 * dyn_norm;
+        let expr_alpha = 0.30 + 0.58 * dyn_norm;
         self.expr_lp = flush_denormal(self.expr_lp + (y_base - self.expr_lp) * expr_alpha);
 
         let vib_am = 1.0
