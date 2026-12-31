@@ -114,6 +114,7 @@
         "sfzSampleBudgetTruncated",
         "sfzSamplesUnreadable",
         "siblingProposalConflict",
+        "sidechainEdgeCascadeRemoved",
         "sidechainEdgeSkipped",
         "sidechainMissingKeyConsumer",
         "silentSources",
