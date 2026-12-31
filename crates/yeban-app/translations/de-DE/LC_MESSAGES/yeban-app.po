@@ -7651,6 +7651,18 @@ msgstr "[Arrangement] Clip-Gain auf {} dB gesetzt (⚠ kumulierter Spur-Gain +{}
 msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
 msgstr "[Arrangement] Gain von {} ausgewählten Clips auf {} dB gesetzt (⚠ kumulierter Spur-Gain +{} dB über +6 dB Risiko)"
 
+msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB"
+msgstr "[Arrangement] Gain von {} ausgewählten Clips auf {} dB gesetzt"
+
+msgid "[编曲] 片段增益已设为 {} dB（原 {} dB）"
+msgstr "[Arrangement] Clip-Gain auf {} dB gesetzt (vorher {} dB)"
+
+msgid "[编曲] 片段增益已设为 {} dB"
+msgstr "[Arrangement] Clip-Gain auf {} dB gesetzt"
+
+msgid "[编曲] 片段增益未变"
+msgstr "[Arrangement] Clip-Gain unverändert"
+
 msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
 msgstr "Öffnen Sie die Offline-Demo (6 Spuren) mit einem Klick oder durchsuchen Sie offizielle Demo-Pakete"
 

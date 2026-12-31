@@ -7651,6 +7651,18 @@ msgstr "[Arreglo] Ganancia del clip en {} dB (⚠ ganancia acumulada de pista +{
 msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
 msgstr "[Arreglo] Ganancia de {} clips seleccionados en {} dB (⚠ ganancia acumulada de pista +{} dB supera +6 dB)"
 
+msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB"
+msgstr "[Arreglo] Ganancia de {} clips seleccionados en {} dB"
+
+msgid "[编曲] 片段增益已设为 {} dB（原 {} dB）"
+msgstr "[Arreglo] Ganancia del clip en {} dB (antes {} dB)"
+
+msgid "[编曲] 片段增益已设为 {} dB"
+msgstr "[Arreglo] Ganancia del clip en {} dB"
+
+msgid "[编曲] 片段增益未变"
+msgstr "[Arreglo] Ganancia del clip sin cambios"
+
 msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
 msgstr "Abre la demo integrada sin conexión (6 pistas) en un clic o explora los paquetes oficiales"
 

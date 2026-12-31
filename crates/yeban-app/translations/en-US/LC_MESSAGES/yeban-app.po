@@ -7652,6 +7652,18 @@ msgstr "[Arrange] Clip gain set to {} dB (⚠ cumulative track gain +{} dB excee
 msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
 msgstr "[Arrange] Gain of {} selected clips set to {} dB (⚠ cumulative track gain +{} dB exceeds +6 dB headroom risk)"
 
+msgid "[编曲] 已将 {} 个选中片段增益设为 {} dB"
+msgstr "[Arrange] Gain of {} selected clips set to {} dB"
+
+msgid "[编曲] 片段增益已设为 {} dB（原 {} dB）"
+msgstr "[Arrange] Clip gain set to {} dB (was {} dB)"
+
+msgid "[编曲] 片段增益已设为 {} dB"
+msgstr "[Arrange] Clip gain set to {} dB"
+
+msgid "[编曲] 片段增益未变"
+msgstr "[Arrange] Clip gain unchanged"
+
 msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
 msgstr "Open the offline built-in demo (6 tracks) in one click, or browse official online demo packs"
 

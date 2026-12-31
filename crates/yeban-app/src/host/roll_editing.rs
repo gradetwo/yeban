@@ -8559,6 +8559,105 @@ fn update_toast_after_success(ui: &MainWindow, message: impl Into<SharedString>)
     super::project_io::report_notice(ui, message.as_str(), false);
 }
 
+/// 片段增益成功 toast 的唯一文案入口（T-FIX-2020948）：全部成功分支
+/// 都按同一语言查词表。此前只有超 +6 dB 分支走 `trf!`、其余分支裸写
+/// 中文，英文界面下 +3 dB 是中文、+24 dB 整条英文，且超限分支对单片段
+/// 也套复数 msgid（"1 selected clips"）。单片段超限改用词表已有的单数
+/// msgid，数量大于一才用复数 msgid。
+#[must_use]
+pub(super) fn clip_gain_success_toast_in(
+    lang: crate::cli::Language,
+    count: usize,
+    new_gain_db: f32,
+    single_old_gain: Option<f32>,
+    headroom_total: Option<f32>,
+) -> String {
+    let new_gain = format!("{new_gain_db:+.2}");
+    if let Some(total) = headroom_total {
+        let total = format!("{total:.1}");
+        if count > 1 {
+            return crate::i18n::trf_in(
+                lang,
+                "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）",
+                &[count.to_string(), new_gain, total],
+            );
+        }
+        return crate::i18n::trf_in(
+            lang,
+            "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）",
+            &[new_gain, total],
+        );
+    }
+    if count > 1 {
+        return crate::i18n::trf_in(
+            lang,
+            "[编曲] 已将 {} 个选中片段增益设为 {} dB",
+            &[count.to_string(), new_gain],
+        );
+    }
+    if let Some(old_gain_db) = single_old_gain {
+        return crate::i18n::trf_in(
+            lang,
+            "[编曲] 片段增益已设为 {} dB（原 {} dB）",
+            &[new_gain, format!("{old_gain_db:+.2}")],
+        );
+    }
+    crate::i18n::trf_in(lang, "[编曲] 片段增益已设为 {} dB", &[new_gain])
+}
+
+#[cfg(test)]
+mod clip_gain_success_toast_tests {
+    use super::clip_gain_success_toast_in;
+    use crate::cli::Language;
+
+    /// T-FIX-2020948：zh/en 两语言、单片段与多片段、超与未超 +6 dB
+    /// 四组合全覆盖；单片段不得出现复数措辞，未超限分支不得残留中文
+    /// 硬编码（英文界面下 +3 dB 与 +24 dB 必须同语言）。
+    #[test]
+    fn clip_gain_toast_localizes_every_branch_with_correct_plural() {
+        // 中文、单片段、超限：与未超限的单片段措辞一致，不说「1 个选中片段」。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::ZhCn, 1, 24.0, Some(-1.5), Some(24.0)),
+            "[编曲] 片段增益已设为 +24.00 dB（⚠ 轨道累计增益 +24.0 dB，超过 +6 dB 削波风险）"
+        );
+        // 中文、多片段、超限。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::ZhCn, 3, 24.0, None, Some(24.0)),
+            "[编曲] 已将 3 个选中片段增益设为 +24.00 dB（⚠ 轨道累计增益 +24.0 dB，超过 +6 dB 削波风险）"
+        );
+        // 中文、单片段、未超限（带原增益）。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::ZhCn, 1, 3.0, Some(-1.5), None),
+            "[编曲] 片段增益已设为 +3.00 dB（原 -1.50 dB）"
+        );
+        // 中文、多片段、未超限。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::ZhCn, 3, 3.0, None, None),
+            "[编曲] 已将 3 个选中片段增益设为 +3.00 dB"
+        );
+        // 英文、单片段、超限：不得出现 "1 selected clips"。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::EnUs, 1, 24.0, Some(-1.5), Some(24.0)),
+            "[Arrange] Clip gain set to +24.00 dB (⚠ cumulative track gain +24.0 dB exceeds +6 dB headroom risk)"
+        );
+        // 英文、多片段、超限。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::EnUs, 3, 24.0, None, Some(24.0)),
+            "[Arrange] Gain of 3 selected clips set to +24.00 dB (⚠ cumulative track gain +24.0 dB exceeds +6 dB headroom risk)"
+        );
+        // 英文、单片段、未超限：此前裸写中文，必须落英文词表。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::EnUs, 1, 3.0, Some(-1.5), None),
+            "[Arrange] Clip gain set to +3.00 dB (was -1.50 dB)"
+        );
+        // 英文、多片段、未超限。
+        assert_eq!(
+            clip_gain_success_toast_in(Language::EnUs, 3, 3.0, None, None),
+            "[Arrange] Gain of 3 selected clips set to +3.00 dB"
+        );
+    }
+}
+
 /// 片段右键「片段增益（dB）」的提交：文本必须解析成**有限** `f32`，否则响亮拒绝。
 /// 多选后右键作用全部选中片段，一次原子提交、一步撤销。
 pub(super) fn clip_menu_set_gain(
@@ -8605,7 +8704,7 @@ pub(super) fn clip_menu_set_gain(
         }
     };
     if ops.is_empty() {
-        update_toast_after_success(ui, "[编曲] 片段增益未变");
+        update_toast_after_success(ui, crate::tr!("[编曲] 片段增益未变"));
         return;
     }
     let count = selected.len();
@@ -8659,32 +8758,16 @@ pub(super) fn clip_menu_set_gain(
             })
         })
         .flatten();
-    if let Some(total) = headroom_warn {
-        update_toast_after_success(
-            ui,
-            crate::trf!(
-                "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）",
-                count,
-                format!("{new_gain_db:+.2}"),
-                format!("{total:.1}")
-            ),
-        );
-    } else if count > 1 {
-        update_toast_after_success(
-            ui,
-            format!(
-                "[编曲] 已将 {count} 个选中片段增益设为 {:+.2} dB",
-                new_gain_db
-            ),
-        );
-    } else if let Some(old_gain_db) = single_old_gain {
-        update_toast_after_success(
-            ui,
-            format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
-        );
-    } else {
-        update_toast_after_success(ui, format!("[编曲] 片段增益已设为 {:+.2} dB", new_gain_db));
-    }
+    update_toast_after_success(
+        ui,
+        clip_gain_success_toast_in(
+            current_language(),
+            count,
+            new_gain_db,
+            single_old_gain,
+            headroom_warn,
+        ),
+    );
 }
 
 /// 拖动落点移动记录：`(源轨, 目标轨, 摆放, 旧起点, 新起点)`。
