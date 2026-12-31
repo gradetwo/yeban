@@ -3920,6 +3920,10 @@ pub struct RenderArtifact {
     pub contributions: Option<Vec<TrackContribution>>,
     /// ⭐ 部分渲染区间；`None` = 全程渲染（响应里没有 `renderRange` 键 ⇒
     pub render_range: Option<RenderRange>,
+    /// 末端尾帧淡出实际施加的帧数（0 = 未施加/尾帧静音无-op；
+    /// ISS-MY9ZCSCW-F5E61E：区间渲染末端 ~5ms 半余弦 fade 必须在
+    /// `renderRange.tailFade` 披露，不得与逐字节相同声明矛盾）。
+    pub tail_fade_frames: u64,
     /// **真的参与渲染**的音频片段摆放数（全部源节点合计）。
     pub audio_clips: u64,
     /// 因为资产字节不在会话池里而**没有**渲染的音频片段摆放数（全部源节点合计）。
@@ -4326,8 +4330,8 @@ impl RenderArtifact {
         map.insert("normalize".to_owned(), normalize);
         map.insert("loudness".to_owned(), self.loudness.to_value());
         map.insert("rms".to_owned(), self.rms.to_value());
-        if let Some(range) = &self.render_range {
-            map.insert("renderRange".to_owned(), range.to_value());
+        if let Some(range_value) = self.render_range_value() {
+            map.insert("renderRange".to_owned(), range_value);
         }
         if let Some((section_id, section_name)) = &self.request.section {
             map.insert(
@@ -4615,6 +4619,28 @@ impl RenderArtifact {
         }))
     }
 
+    /// `renderRange` 回执形状 + 末端尾帧淡出披露（ISS-MY9ZCSCW-F5E61E）：
+    /// 区间末端施加的 ~5ms 半余弦 fade 逐帧改变样本，与全程切片在
+    /// 淡出帧内不同，必须明示帧数/秒数，拼接用户据此重叠处理。
+    #[must_use]
+    pub fn render_range_value(&self) -> Option<Value> {
+        let range = self.render_range.as_ref()?;
+        let mut value = range.to_value();
+        if let Value::Object(map) = &mut value {
+            map.insert(
+                "tailFade".to_owned(),
+                serde_json::json!({
+                    "applied": self.tail_fade_frames > 0,
+                    "frames": self.tail_fade_frames,
+                    "seconds": self.tail_fade_frames as f64 / f64::from(self.sample_rate),
+                    "curve": "halfCosine",
+                    "note": "区间末端尾帧淡出（防截断咔嗒）：applied 时最后 frames 帧按半余弦衰减到 0，                             该段与全程渲染同区间切片不同，逐字节相同声明不含淡出帧；                             按段拼接请预留重叠/交叉淡化。tailSeconds 变体或尾帧静音时 applied=false。",
+                }),
+            );
+        }
+        Some(value)
+    }
+
     /// 批量 `outputs[]` 的逐项成功回执（只带关键字段 + 非阻断 warnings/renderRange，
     /// 不带 sources/audio/automation 等逐轨全量，避免 N 项回包膨胀）。
     #[must_use]
@@ -4640,8 +4666,8 @@ impl RenderArtifact {
             "masterDigest": self.master_digest.clone(),
             "warnings": Value::Array(self.warnings.clone()),
         });
-        if let Some(range) = &self.render_range {
-            entry["renderRange"] = range.to_value();
+        if let Some(range_value) = self.render_range_value() {
+            entry["renderRange"] = range_value;
         }
         if let Some(pre_roll) = self.pre_roll_value() {
             entry["preRoll"] = pre_roll;
@@ -5894,6 +5920,7 @@ struct PreLossyMasterRender {
     silent_tail_warning: Option<Value>,
     ir_fallback_warnings: Vec<Value>,
     render_range: Option<RenderRange>,
+    tail_fade_frames: u64,
     sidechain_skips: Vec<SidechainSkip>,
     dynamics_meters: Vec<Value>,
     ir_sources: Vec<Value>,
@@ -6853,7 +6880,21 @@ fn build_pre_lossy_master_render(
     }
     // REQ-03: 导出终点/截断尾帧淡出（与 CLI 共用同一实现）；内部冻结烘焙不提前淡出，
     // 否则外层主渲染会再次淡出导致轨道尾帧双重衰减。
+    let mut tail_fade_frames = 0_u64;
     if apply_tail_fade_flag && !FROZEN_BAKE_IN_PROGRESS.with(std::cell::Cell::get) {
+        // 与 apply_tail_fade 同口径预判实际淡出帧数（尾帧近静音时
+        // 它是 no-op，披露 frames=0/applied=false）。
+        let total_frames = output.samples.len() / MASTER_CHANNELS;
+        if total_frames > 0 {
+            let last_base = (total_frames - 1) * MASTER_CHANNELS;
+            let tail_mag = output.samples[last_base..last_base + MASTER_CHANNELS]
+                .iter()
+                .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+            if tail_mag > 1.0e-5 {
+                tail_fade_frames = (((f64::from(sample_rate) * 0.005).round() as u64).max(1))
+                    .min(total_frames as u64);
+            }
+        }
         apply_tail_fade(&mut output.samples, MASTER_CHANNELS, sample_rate);
     }
     output.digest = RenderOutput::digest_of(&output.samples);
@@ -7096,6 +7137,7 @@ fn build_pre_lossy_master_render(
         silent_tail_warning,
         ir_fallback_warnings,
         render_range,
+        tail_fade_frames,
         sidechain_skips,
         dynamics_meters,
         ir_sources,
@@ -7148,6 +7190,7 @@ fn finish_single_pass_after_lossy(
         silent_tail_warning,
         ir_fallback_warnings,
         render_range,
+        tail_fade_frames,
         sidechain_skips,
         dynamics_meters,
         ir_sources,
@@ -7508,6 +7551,7 @@ fn finish_single_pass_after_lossy(
         sources: reports,
         contributions: None,
         render_range,
+        tail_fade_frames,
         audio_clips,
         audio_clips_unrendered,
         notes_silenced,

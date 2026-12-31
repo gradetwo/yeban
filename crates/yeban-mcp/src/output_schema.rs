@@ -353,7 +353,7 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 21] = [
+const PROPOSAL_WARNING_CODES: [&str; 23] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "duplicateOperationTarget",
@@ -364,6 +364,8 @@ const PROPOSAL_WARNING_CODES: [&str; 21] = [
     "internalInstrumentOnNonMidiTrack",
     "mutedSidechainKey",
     "orphanClipCreated",
+    "placementCueMoved",
+    "placementCueRemoved",
     "pitchExceedsNyquist",
     "removedOnlyInstrument",
     "sameNameClipExists",
@@ -912,6 +914,8 @@ fn render_range_roster() -> Value {
         ("statsScope", json!({"type": "string"})),
         ("coldStart", json!({"type": "string"})),
         ("ditherPhase", json!({"type": "string"})),
+        // T-FIX-2020566：区间末端尾帧淡出披露（applied/frames/seconds/curve/note）。
+        ("tailFade", json!({"type": "object"})),
     ])
 }
 

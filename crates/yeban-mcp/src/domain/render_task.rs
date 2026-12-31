@@ -160,6 +160,9 @@ pub struct TaskState {
     /// 启动时捕获的未合并提案披露附件（与同步 render 同形）；渲染只含
     /// 主分支，status 全程带同一份，不随提案后续合并而消失。
     pending_attachment: Option<Value>,
+    /// 启动时捕获的工程内容摘要（快照语义披露：渲染期间工程被改时
+    /// status 以此与当前摘要对比，报 `projectChangedDuringRender`）。
+    snapshot_project_digest: Option<String>,
     /// 启动时的工程路径与输出路径（保存/关闭/重开披露 pending 时点名，
     /// 避免只报 renderId 却不知道哪个文件不会生成）。
     project_path: Option<String>,
@@ -204,6 +207,7 @@ impl TaskState {
             result: None,
             reason: None,
             pending_attachment: None,
+            snapshot_project_digest: None,
             project_path: None,
             output_path: None,
         }
@@ -348,6 +352,15 @@ impl TaskState {
         if self.state == "cancelled" {
             return;
         }
+        // 排队后被提升执行的短渲染可能从未收到逐块进度回调
+        // （progress 仍为 0/0）；完成回执的帧数以 result.frames 为准，
+        // 不得报 doneFrames=0/totalFrames=0 与文件事实矛盾
+        // (ISS-MY9X1QCN-1A0AD4)。
+        if self.progress_total_frames == 0
+            && let Some(frames) = result.get("frames").and_then(Value::as_u64)
+        {
+            self.progress_total_frames = frames;
+        }
         self.result = Some(result);
         self.state = "done";
         self.extra_renders_completed = self.contributions.extra_renders;
@@ -390,7 +403,9 @@ impl TaskState {
             "渲染任务在运行中被取消；已停止渲染、未创建或覆盖输出文件"
         };
         self.reason = Some(json!({
-            "code": "RENDER_FAILED",
+            // 用户主动取消不是渲染失败：reason.code 与 state=cancelled
+            // 同口径，监控不得把取消误报为失败 (ISS-MY9X1PK1-4DFF84)。
+            "code": "RENDER_CANCELLED",
             "message": message,
             "data": {
                 "reason": "renderCancelled",
@@ -412,6 +427,17 @@ impl TaskState {
     #[must_use]
     pub fn pending_attachment(&self) -> Option<Value> {
         self.pending_attachment.clone()
+    }
+
+    /// 登记启动时捕获的工程内容摘要。
+    pub fn set_snapshot_project_digest(&mut self, digest: Option<String>) {
+        self.snapshot_project_digest = digest;
+    }
+
+    /// 启动时捕获的工程内容摘要。
+    #[must_use]
+    pub fn snapshot_project_digest(&self) -> Option<String> {
+        self.snapshot_project_digest.clone()
     }
 
     /// 登记启动时的工程/输出路径（pending 披露用）。
@@ -455,10 +481,18 @@ impl TaskState {
                 self.current_track.as_deref(),
             ),
         );
+        // 帧已渲满但仍在 finalize/写盘时不得提前报 100%
+        // (ISS-MY9VRIRY-9624B8)：rendering 期间 ratio 封顶 0.99，
+        // 并以 finalizing 明示剩余阶段；done 才报 1.0。
+        let finalizing = self.state == "rendering"
+            && self.progress_total_frames > 0
+            && self.progress_done_frames >= self.progress_total_frames;
         let progress_ratio = if self.state == "done" {
             1.0
         } else if self.progress_total_frames > 0 {
-            (self.progress_done_frames as f64 / self.progress_total_frames as f64).clamp(0.0, 1.0)
+            let ratio = (self.progress_done_frames as f64 / self.progress_total_frames as f64)
+                .clamp(0.0, 1.0);
+            if finalizing { ratio.min(0.99) } else { ratio }
         } else {
             0.0
         };
@@ -469,6 +503,7 @@ impl TaskState {
                 "totalFrames": self.progress_total_frames,
                 "ratio": progress_ratio,
                 "percent": progress_ratio * 100.0,
+                "finalizing": finalizing,
             }),
         );
         data.insert(
@@ -514,6 +549,24 @@ pub struct QueueInfo {
 }
 
 impl QueueInfo {
+    /// `start` 回执口径：本任务在队首且有空位时回执 phase 已报
+    /// `master`，queue 读数必须同口径（running 计入本任务、queued
+    /// 不含本任务、position=null），不得报 queued=1/running=0 与
+    /// phase 自相矛盾 (ISS-MY9VRJI7-84A508)。
+    #[must_use]
+    pub fn as_running_receipt(self) -> Self {
+        if self.position == Some(0) && self.running < self.limit {
+            Self {
+                limit: self.limit,
+                running: self.running + 1,
+                queued: self.queued.saturating_sub(1),
+                position: None,
+            }
+        } else {
+            self
+        }
+    }
+
     /// 对外 `queue` 对象。
     #[must_use]
     pub fn to_value(self) -> Value {
@@ -696,6 +749,22 @@ impl TaskRegistry {
     #[must_use]
     pub fn gate(&self) -> Arc<RenderGate> {
         Arc::clone(&self.gate)
+    }
+
+    /// 仍在 rendering 且输出路径相同的任务 id（同路径并发 async
+    /// 渲染的预留检查，ISS-MY9ZCRDH-4963DE）：第二个 start 必须在
+    /// 启动时响亮拒绝，不得两 job 都 accepted 后竞态落盘、回执
+    /// sha 与文件不符。终态任务不占路径，可重新渲染同路径。
+    #[must_use]
+    pub fn rendering_output_conflict(&self, output_path: &str) -> Option<String> {
+        self.tasks.values().find_map(|task| {
+            let state = lock(task);
+            if state.is_rendering() && state.output_path.as_deref() == Some(output_path) {
+                Some(state.render_id.clone())
+            } else {
+                None
+            }
+        })
     }
 
     /// 全部仍在 rendering 的任务披露条目（renderId 升序）。
@@ -946,5 +1015,65 @@ mod tests {
         // b 被撤销不占位；a 仍是唯一运行者。
         assert_eq!(gate.info_for("b").running, 1);
         assert_eq!(gate.info_for("b").queued, 0);
+    }
+
+    #[test]
+    fn t2020566_progress_cap_done_frames_and_cancel_code() {
+        // ISS-MY9VRIRY-9624B8: frames complete but still rendering must
+        // not report 100%.
+        let mut state = TaskState::new(
+            "r1".to_owned(),
+            0,
+            ContributionsPlan {
+                enabled: false,
+                extra_renders: 0,
+                tracks_total: 0,
+            },
+        );
+        state.set_phase(Phase::Master);
+        state.set_progress(100, 100);
+        let snap = state.snapshot();
+        assert_eq!(snap["progress"]["finalizing"], json!(true));
+        assert!(
+            snap["progress"]["percent"].as_f64().unwrap() < 100.0,
+            "{snap}"
+        );
+        // ISS-MY9X1QCN-1A0AD4: done without progress callbacks derives
+        // frames from result.
+        let mut state2 = TaskState::new(
+            "r2".to_owned(),
+            0,
+            ContributionsPlan {
+                enabled: false,
+                extra_renders: 0,
+                tracks_total: 0,
+            },
+        );
+        state2.mark_done(json!({"frames": 192000}));
+        let snap2 = state2.snapshot();
+        assert_eq!(snap2["progress"]["doneFrames"], json!(192000));
+        assert_eq!(snap2["progress"]["totalFrames"], json!(192000));
+        assert_eq!(snap2["progress"]["ratio"], json!(1.0));
+        // ISS-MY9X1PK1-4DFF84: cancelled reason code is not RENDER_FAILED.
+        let mut state3 = TaskState::new(
+            "r3".to_owned(),
+            0,
+            ContributionsPlan {
+                enabled: false,
+                extra_renders: 0,
+                tracks_total: 0,
+            },
+        );
+        state3.mark_cancelled();
+        assert_eq!(
+            state3.snapshot()["reason"]["code"],
+            json!("RENDER_CANCELLED")
+        );
+        // ISS-MY9VRJI7-84A508: start queue receipt agrees with master.
+        let gate = RenderGate::new(1);
+        let receipt = gate.enqueue("only").as_running_receipt();
+        assert_eq!(receipt.running, 1);
+        assert_eq!(receipt.queued, 0);
+        assert_eq!(receipt.position, None);
     }
 }

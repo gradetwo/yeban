@@ -149,7 +149,8 @@ fn paste_ops_create_same_asset_copies() {
         fade_out_ticks: None,
         source_start_samples: None,
     };
-    let (ops, _) = yeban_app::host::clipboard_paste_ops_for_entry(&audio, &base, track_id, 960);
+    let (ops, _) =
+        yeban_app::host::clipboard_paste_ops_for_entry(&audio, &base, track_id, 960, None);
     let [Op::AddClip { clip }, Op::AddClipPlacement { .. }] = ops.as_slice() else {
         panic!("粘贴应产出 AddClip + AddClipPlacement 两步，实测 {ops:?}");
     };

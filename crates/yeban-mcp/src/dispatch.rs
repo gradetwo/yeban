@@ -1452,6 +1452,38 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert("proposalIds".to_owned(), Value::from(ids.join(",")));
             }
         }
+        // T-FIX-2020566 (ISS-MY9T57VT-676B4A)：异步 render status 的
+        // 关键事实必须优先占位，不得被 8 标量上限挤掉——只读
+        // structuredContent 的客户端靠 state 判终态、靠 path/sha256/
+        // bytes 交付、靠 reasonCode 区分失败/取消。result/reason 是
+        // 嵌套对象，其关键标量在此提升到顶层事实。
+        for key in [
+            "state",
+            "renderId",
+            "phase",
+            "projectChangedDuringRender",
+            "outputFileMatchesReceipt",
+        ] {
+            if let Some(scalar) = data.get(key).and_then(scalar_fact) {
+                facts.insert(key.to_owned(), scalar);
+            }
+        }
+        if let Some(result) = data.get("result").and_then(Value::as_object) {
+            for key in ["path", "sha256", "bytes"] {
+                if facts.len() >= MAX_SUMMARY_FACTS {
+                    break;
+                }
+                if let Some(scalar) = result.get(key).and_then(scalar_fact) {
+                    facts.entry(key.to_owned()).or_insert(scalar);
+                }
+            }
+        }
+        if let Some(reason) = data.get("reason").and_then(Value::as_object)
+            && facts.len() < MAX_SUMMARY_FACTS
+            && let Some(code) = reason.get("code").and_then(scalar_fact)
+        {
+            facts.entry("reasonCode".to_owned()).or_insert(code);
+        }
         for (key, item) in data {
             if facts.len() >= MAX_SUMMARY_FACTS {
                 break;
@@ -1757,5 +1789,51 @@ mod replay_output_hash_tests {
             "产出被删后不得假报成功"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod t2020566_tests {
+    use super::*;
+
+    #[test]
+    fn render_status_facts_survive_summary_cap() {
+        // ISS-MY9T57VT-676B4A: structuredContent facts for a done async
+        // render must carry state + result path/sha256/bytes.
+        let value = serde_json::json!({
+            "status": "success",
+            "data": {
+                "renderId": "r1",
+                "state": "done",
+                "phase": "done",
+                "startedAtMs": 1,
+                "updatedAtMs": 2,
+                "statusTool": "yeban_render_master_status",
+                "resultSlim": true,
+                "resultCharsFull": 12345,
+                "resultHint": "hint",
+                "projectChangedDuringRender": false,
+                "outputFileMatchesReceipt": true,
+                "result": {"path": "/tmp/a.wav", "sha256": "abc", "bytes": 42}
+            }
+        });
+        let facts = response_facts(&value);
+        assert_eq!(facts["state"], serde_json::json!("done"));
+        assert_eq!(facts["path"], serde_json::json!("/tmp/a.wav"));
+        assert_eq!(facts["sha256"], serde_json::json!("abc"));
+        assert_eq!(facts["bytes"], serde_json::json!(42));
+        // Failed/cancelled: reasonCode must surface.
+        let failed = serde_json::json!({
+            "status": "success",
+            "data": {
+                "renderId": "r2", "state": "cancelled", "phase": "cancelled",
+                "startedAtMs": 1, "updatedAtMs": 2,
+                "statusTool": "yeban_render_master_status",
+                "reason": {"code": "RENDER_CANCELLED", "message": "x"}
+            }
+        });
+        let facts = response_facts(&failed);
+        assert_eq!(facts["state"], serde_json::json!("cancelled"));
+        assert_eq!(facts["reasonCode"], serde_json::json!("RENDER_CANCELLED"));
     }
 }
