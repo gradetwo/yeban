@@ -6708,6 +6708,40 @@ fn apply_move_request(
     Ok(false)
 }
 
+/// `moves` 形状错误（非数组 / 空数组）：`moves` 在工具规格里是可选字段
+/// （与单轨形、`trackOrder` 三选一），若只报一句无结构化 data 的消息，
+/// 恢复层会把被拒的 `moves` 当可选字段删掉，合成
+/// `nextStep.arguments={}` 并称 default applies——字面重放又报缺音轨
+/// 寻址，nextStep 不可执行（ISS-MYB0FG0R-F49651）。故自带结构化
+/// 故障：nextStep 保留调用方的 `autoMerge`/`includeOps`，`moves`
+/// 给一项占位寻址并标 `needsReplacement`，不臆造真实音轨或目标位置。
+fn moves_shape_fault(call: &ToolCall, message: String, reason: &str) -> Fault {
+    let mut arguments = Map::new();
+    for key in ["autoMerge", "includeOps"] {
+        if let Some(value) = call.arguments.get(key) {
+            arguments.insert(key.to_owned(), value.clone());
+        }
+    }
+    arguments.insert(
+        "moves".to_owned(),
+        serde_json::json!([{"trackId": "<replace>", "newIndex": "<replace>"}]),
+    );
+    fault_json!(
+        invalid_param,
+        message,
+        "reason": reason,
+        "field": "moves",
+        "hint": "moves 必须是非空数组，每项带音轨寻址（trackId/trackName/trackIndex 三选一）与 newIndex；先用 yeban_query_project 查真实音轨 id，不要原样重放占位符",
+        "nextStep": {
+            "tool": "yeban_move_track",
+            "arguments": Value::Object(arguments),
+            "needsReplacement": true,
+            "placeholders": ["moves[0].trackId", "moves[0].newIndex"],
+            "action": "把 moves[0].trackId 换成真实音轨 ULID（或改用 trackName/trackIndex 寻址）、moves[0].newIndex 换成目标位置后重试；不要原样重放占位符",
+        },
+    )
+}
+
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let locale = domain.locale();
     let project = require_active(domain)?;
@@ -6732,13 +6766,17 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 
     if has_moves {
         let Some(Value::Array(items)) = call.arguments.get("moves") else {
-            return Err(Fault::invalid_param_msg(
+            return Err(moves_shape_fault(
+                call,
                 locale.render(Msg::MovesNotArray, &[]),
+                "movesNotArray",
             ));
         };
         if items.is_empty() {
-            return Err(Fault::invalid_param_msg(
+            return Err(moves_shape_fault(
+                call,
                 locale.render(Msg::MovesEmpty, &[]),
+                "movesEmpty",
             ));
         }
         let mut working = project.display_track_ids();
@@ -20799,6 +20837,62 @@ mod move_tree_regression_tests {
             "{err:?}"
         );
         assert_eq!(order(&f), before);
+    }
+
+    #[test]
+    fn empty_moves_error_next_step_carries_placeholder_addressing() {
+        let mut f = fixture("empty-moves", "valid");
+        let before = order(&f);
+        let empty_call = call(json!({"moves": [], "autoMerge": true}));
+        let resp = execute(&mut f.domain, &empty_call).expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        assert_eq!(
+            resp["error"]["code"],
+            json!("INVALID_PARAMETER_RANGE"),
+            "{resp}"
+        );
+        let enriched = crate::recovery::enrich_tool_value(resp, &empty_call, &f.domain);
+        let data = &enriched["error"]["data"];
+        assert_eq!(data["reason"], json!("movesEmpty"), "{enriched}");
+        assert_eq!(data["field"], json!("moves"), "{enriched}");
+        let next = &data["nextStep"];
+        assert_eq!(next["tool"], json!("yeban_move_track"), "{enriched}");
+        assert_eq!(next["needsReplacement"], json!(true), "{enriched}");
+        assert_ne!(next["arguments"], json!({}), "{enriched}");
+        assert_eq!(
+            next["arguments"]["moves"][0]["trackId"],
+            json!("<replace>"),
+            "{enriched}"
+        );
+        assert_eq!(
+            next["arguments"]["moves"][0]["newIndex"],
+            json!("<replace>"),
+            "{enriched}"
+        );
+        assert_eq!(next["arguments"]["autoMerge"], json!(true), "{enriched}");
+        assert!(
+            !next["action"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("default applies"),
+            "{enriched}"
+        );
+        assert_eq!(order(&f), before);
+    }
+
+    #[test]
+    fn addressed_moves_still_move_track() {
+        let mut f = fixture("addressed-moves", "valid");
+        let resp = execute(
+            &mut f.domain,
+            &call(json!({
+                "moves": [{"trackId": f.y, "newIndex": 0}],
+                "autoMerge": true
+            })),
+        )
+        .expect("addressed move");
+        assert_eq!(resp["status"], json!("success"), "{resp}");
+        assert_eq!(order(&f)[0], f.y);
     }
 
     #[test]
