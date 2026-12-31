@@ -382,7 +382,7 @@ const PROPOSAL_WARNING_CODES: [&str; 24] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 29] = [
+const RENDER_WARNING_CODES: [&str; 30] = [
     "dcOffsetDetected",
     "drumNotesUnmapped",
     "exportClipping",
@@ -400,6 +400,7 @@ const RENDER_WARNING_CODES: [&str; 29] = [
     "mutedSidechainKey",
     "normalizeSilentMaster",
     "normalizeTruePeakUnverified",
+    "orphanTempFile",
     "parameterClamped",
     "pitchExceedsNyquist",
     "pluginsNotExecuted",
@@ -493,7 +494,29 @@ fn render_warning_items() -> Value {
         "required": ["code", "hint"],
         "properties": {
             "code": {"type": "string", "enum": RENDER_WARNING_CODES.to_vec()},
-            "hint": {"type": "string"}
+            "hint": {"type": "string"},
+            "message": {"type": "string"},
+            "path": {"type": "string"},
+            "bytes": {"type": "integer"},
+            "ageSecs": {"type": "integer"},
+            "removed": {"type": "boolean"}
+        }
+    })
+}
+
+/// `orphanTempFiles[]` 的逐条形状（T-FIX-2020739）：原子落盘临时文件
+/// 残留的路径、字节数、未修改秒数与本次是否已清理。open 与母带渲染
+/// 回执共用同一份，只在发现残留时出现。
+#[must_use]
+fn orphan_temp_items() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path", "bytes", "ageSecs", "removed"],
+        "properties": {
+            "path": {"type": "string"},
+            "bytes": {"type": "integer"},
+            "ageSecs": {"type": "integer"},
+            "removed": {"type": "boolean"}
         }
     })
 }
@@ -2019,7 +2042,7 @@ fn open_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_open_project 成功响应的 data",
-            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：逐条披露 preflight 缺失的音频 CAS 资产、采样器/采样/IR，`asset` 给出哈希或绑定/样本键；`missingAudioAssetCount` 与 `missingAudioAssets[]`、`preflight.missing` 同口径计数。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等）以及每条 preflight 缺失，`code=projectLoadNote`。`project` 是稀疏工程摘要。`dirty` 与 `pendingProposals{count,proposalIds,persisted,note}` 恒披露当前未保存状态与未合并提案（新打开为落盘真值，alreadyOpen 为会话当前真值），与 query/save 同口径。",
+            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：逐条披露 preflight 缺失的音频 CAS 资产、采样器/采样/IR，`asset` 给出哈希或绑定/样本键；`missingAudioAssetCount` 与 `missingAudioAssets[]`、`preflight.missing` 同口径计数。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等）以及每条 preflight 缺失，`code=projectLoadNote`；工程目录下发现原子落盘临时文件残留（先前进程在渲染/保存写盘窗口被杀的遗留）时另带 `code=orphanTempFile` 条目与顶层 `orphanTempFiles[]` 逐条读数，只披露不删除。`project` 是稀疏工程摘要。`dirty` 与 `pendingProposals{count,proposalIds,persisted,note}` 恒披露当前未保存状态与未合并提案（新打开为落盘真值，alreadyOpen 为会话当前真值），与 query/save 同口径。",
         ),
         &[
             "opened",
@@ -2080,11 +2103,17 @@ fn open_project() -> Value {
                     "type": "object",
                     "required": ["code", "message"],
                     "properties": {
-                        "code": {"type": "string", "const": "projectLoadNote"},
-                        "message": {"type": "string"}
+                        "code": {"type": "string", "enum": ["projectLoadNote", "orphanTempFile"]},
+                        "message": {"type": "string"},
+                        "hint": {"type": "string"},
+                        "path": {"type": "string"},
+                        "bytes": {"type": "integer"},
+                        "ageSecs": {"type": "integer"},
+                        "removed": {"type": "boolean"}
                     }
                 }
             },
+            "orphanTempFiles": {"type": "array", "items": orphan_temp_items()},
             "projectDigest": {"type": "string"},
             "project": {"type": ["object", "null"]},
             "dirty": {"type": "boolean"},
@@ -2494,6 +2523,7 @@ fn render_master() -> Value {
             "truePeakDbtp": {"type": ["number", "null"]},
             "headroomDb": {"type": ["number", "null"]},
             "warnings": {"type": "array", "items": render_warning_items()},
+            "orphanTempFiles": {"type": "array", "items": orphan_temp_items()},
             "normalize": normalize_roster(),
             "loudness": loudness_roster(),
             "atomic": {"type": "boolean"},

@@ -73,6 +73,7 @@
         "normalizeTruePeakUnverified",
         "orphanClipCreated",
         "orphanPlacementCue",
+        "orphanTempFile",
         "overlappingNotes",
         "paginationSnapshotChanged",
         "parameterClamped",

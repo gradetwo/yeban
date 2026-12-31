@@ -32,34 +32,136 @@ pub const TEMP_INFIX: &str = yeban_model::container::TEMP_INFIX;
 /// 残留临时文件**变陈旧**的年龄门槛（T-FIX-495）。
 const STALE_TEMP_MAX_AGE: Duration = Duration::from_secs(3600);
 
-/// 清扫 `target` 同目录下属于**同一份工程文件**的陈旧临时文件残留（T-FIX-495）。
-fn sweep_stale_temp_files(target: &Path) -> usize {
-    let file_name = some_or_return!(target.file_name().and_then(|name| name.to_str()), 0);
-    let parent = parent_dir(target);
-    let cutoff = some_or_return!(SystemTime::now().checked_sub(STALE_TEMP_MAX_AGE), 0);
-    let plain_prefix = format!("{file_name}{TEMP_INFIX}");
-    let hidden_prefix = format!(".{file_name}{TEMP_INFIX}");
-    let entries = ok_or_return!(fs::read_dir(&parent), 0);
-    let mut removed = 0;
+/// 一件原子落盘临时文件残留的读数（T-FIX-2020739）：进程在写盘窗口被
+/// SIGKILL 后遗留的隐藏 `.<目标名>.tmp-<ULID>`。`removed` 为真表示本次
+/// 已清理；为假表示仍留在磁盘上（太新、可能属于另一个活进程正在写的
+/// 临时文件，绝不误删），调用方必须响亮披露，不得静默共存。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrphanTempFile {
+    /// 残留临时文件的完整路径。
+    pub path: PathBuf,
+    /// 残留字节数。
+    pub bytes: u64,
+    /// 距最后修改的秒数（未来时间戳按 0 计）。
+    pub age_secs: u64,
+    /// 本次是否已删除（仅陈旧残留会被删除）。
+    pub removed: bool,
+}
+
+impl OrphanTempFile {
+    /// 回执里 `orphanTempFiles[]` 的逐条形状。
+    #[must_use]
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "path": self.path.display().to_string(),
+            "bytes": self.bytes,
+            "ageSecs": self.age_secs,
+            "removed": self.removed,
+        })
+    }
+
+    /// 回执里 `warnings[]` 的逐条形状（`code: "orphanTempFile"`）：同时带
+    /// `message`（open 回执口径）与 `hint`（母带回执口径），两条路径共用
+    /// 同一构建器，不各写一份。
+    #[must_use]
+    pub fn warning_json(&self) -> serde_json::Value {
+        let message = if self.removed {
+            format!(
+                "发现并已清理陈旧的原子落盘临时文件残留（多半是先前进程被杀时遗留）：{}（{} 字节，{} 秒未修改）",
+                self.path.display(),
+                self.bytes,
+                self.age_secs
+            )
+        } else {
+            format!(
+                "发现原子落盘临时文件残留（多半是先前进程被杀时遗留，也可能属于另一个仍在写的进程，故未删除）：{}（{} 字节，{} 秒未修改）；确认没有进程在写它之后可手动删除",
+                self.path.display(),
+                self.bytes,
+                self.age_secs
+            )
+        };
+        serde_json::json!({
+            "code": "orphanTempFile",
+            "message": message,
+            "hint": message,
+            "path": self.path.display().to_string(),
+            "bytes": self.bytes,
+            "ageSecs": self.age_secs,
+            "removed": self.removed,
+        })
+    }
+}
+
+/// 临时文件名指向的目标文件名：`[.]<目标名>.tmp-<ULID>` 才算本实现的
+/// 原子落盘残留；后缀不是规范 ULID 的同名文件（用户自己的
+/// `.tmp-backup` 之类）一律不认、不碰。
+fn temp_file_target(name: &str) -> Option<&str> {
+    let plain = name.strip_prefix('.').unwrap_or(name);
+    let (target, suffix) = plain.rsplit_once(TEMP_INFIX)?;
+    if target.is_empty() || suffix.len() != 26 {
+        return None;
+    }
+    let mut chars = suffix.chars();
+    // ULID 首字符只可能是 0..=7（48 位时间戳的高位），其余为 Crockford
+    // Base32（排除 I、L、O、U）。
+    if !chars
+        .next()
+        .is_some_and(|first| ('0'..='7').contains(&first))
+    {
+        return None;
+    }
+    let crockford = |c: char| c.is_ascii_digit() || c.is_ascii_uppercase() && !"ILOU".contains(c);
+    suffix.chars().all(crockford).then_some(target)
+}
+
+/// 扫描 `parent` 下的原子落盘临时文件残留（T-FIX-2020739，唯一定义）：
+/// `only_target` 给定时只认该目标名的残留；`remove_stale` 为真时删除
+/// 超过 [`STALE_TEMP_MAX_AGE`] 未修改的陈旧残留（T-FIX-495 的清扫口径），
+/// 新残留一律保留——它可能属于另一个活进程正在写的临时文件。无论删没
+/// 删，每件残留都逐条返回，调用方负责响亮披露，绝不静默。
+fn scan_orphan_temp_files(
+    parent: &Path,
+    only_target: Option<&str>,
+    remove_stale: bool,
+) -> Vec<OrphanTempFile> {
+    let now = SystemTime::now();
+    let cutoff = now.checked_sub(STALE_TEMP_MAX_AGE);
+    let entries = ok_or_return!(fs::read_dir(parent), Vec::new());
+    let mut orphans = Vec::new();
     for entry in entries.flatten() {
         let file_type = ok_or_continue!(entry.file_type());
         if !file_type.is_file() {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !(name.starts_with(&plain_prefix) || name.starts_with(&hidden_prefix)) {
+        let Some(target) = temp_file_target(&name) else {
+            continue;
+        };
+        if only_target.is_some_and(|only| only != target) {
             continue;
         }
         let metadata = ok_or_continue!(entry.metadata());
         let modified = ok_or_continue!(metadata.modified());
-        if modified >= cutoff {
-            continue;
-        }
-        if fs::remove_file(entry.path()).is_ok() {
-            removed += 1;
-        }
+        let path = entry.path();
+        let removed = remove_stale
+            && cutoff.is_some_and(|cutoff| modified < cutoff)
+            && fs::remove_file(&path).is_ok();
+        orphans.push(OrphanTempFile {
+            path,
+            bytes: metadata.len(),
+            age_secs: now.duration_since(modified).map_or(0, |age| age.as_secs()),
+            removed,
+        });
     }
-    removed
+    orphans.sort_by(|left, right| left.path.cmp(&right.path));
+    orphans
+}
+
+/// `dir` 下全部原子落盘临时文件残留（只披露、不删除）：打开工程时用，
+/// 让先前进程被杀遗留的渲染/保存临时文件在 open 回执里响亮出现。
+#[must_use]
+pub fn orphan_temp_files_in(dir: &Path) -> Vec<OrphanTempFile> {
+    scan_orphan_temp_files(dir, None, false)
 }
 
 /// `.yeban` 容器的 ZIP 本地文件头签名（`PK\x03\x04`）。
@@ -1237,6 +1339,9 @@ pub struct AtomicWrite {
     pub durability: Durability,
     /// 本次使用的同目录临时文件名。
     pub temp_name: String,
+    /// 同一目标的临时文件残留（T-FIX-2020739）：陈旧的已清理、新鲜的
+    /// 保留待披露；空数组表示同目录无残留。
+    pub orphan_temps: Vec<OrphanTempFile>,
 }
 
 /// **原子**把 `bytes` 落盘到 `path`，返回持久化读数（[`Durability`]）。
@@ -1265,7 +1370,9 @@ pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<At
     write_project_atomic_with_details_cancellable(path, bytes, None, None)
 }
 
-fn write_project_atomic_with_details_cancellable(
+/// 与 [`write_project_atomic_with_durability_cancellable`] 同一个协议，额外
+/// 把临时文件名与同一目标的残留临时文件读数带出来（异步母带渲染回执用）。
+pub fn write_project_atomic_with_details_cancellable(
     path: &Path,
     bytes: &[u8],
     cancel: Option<&AtomicBool>,
@@ -1340,7 +1447,9 @@ fn write_project_atomic_with_details_cancellable(
         )
     })?;
 
-    sweep_stale_temp_files(path);
+    // T-FIX-2020739：同目标残留临时文件——陈旧的清理、新鲜的保留，
+    // 逐条带回回执披露，绝不与新文件静默共存。
+    let orphan_temps = scan_orphan_temp_files(&parent, Some(&stem), true);
 
     #[cfg(unix)]
     if let Err(source) = sync_directory(&parent) {
@@ -1352,12 +1461,14 @@ fn write_project_atomic_with_details_cancellable(
                 ),
             },
             temp_name,
+            orphan_temps,
         });
     }
 
     Ok(AtomicWrite {
         durability: Durability::Durable,
         temp_name,
+        orphan_temps,
     })
 }
 

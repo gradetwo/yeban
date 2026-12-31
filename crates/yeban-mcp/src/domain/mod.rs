@@ -12776,16 +12776,19 @@ fn apply_render_cancellable(
         }
         render_task::lock(&commit_task).begin_commit()
     };
-    let outcome = store::write_project_atomic_with_durability_cancellable(
+    let outcome = store::write_project_atomic_with_details_cancellable(
         &artifact.path,
         &artifact.bytes,
         Some(&cancel),
         Some(&mut before_commit),
     );
     match outcome {
-        Ok(durability) => Ok(ToolResponse::success(with_durability_warning(
-            with_overwritten_disclosure(data, existed_before),
-            durability,
+        Ok(written) => Ok(ToolResponse::success(with_orphan_temp_disclosure(
+            with_durability_warning(
+                with_overwritten_disclosure(data, existed_before),
+                written.durability,
+            ),
+            &written.orphan_temps,
         ))),
         Err(fault) => {
             if let Some(changed) = target_changed
@@ -12826,19 +12829,22 @@ fn apply_render_outputs(
             } => {
                 let started = std::time::Instant::now();
                 let existed_before = target_existed_before(&artifact.path);
-                let write_result = (|| -> Result<store::Durability, Fault> {
+                let write_result = (|| -> Result<store::AtomicWrite, Fault> {
                     if !overwrite {
                         store::ensure_export_target_absent(&artifact.path)?;
                     }
-                    store::write_project_atomic_with_durability(&artifact.path, &artifact.bytes)
+                    store::write_project_atomic_with_details(&artifact.path, &artifact.bytes)
                 })();
                 let total_duration_ms = duration_ms + render::elapsed_ms(started);
                 match write_result {
-                    Ok(durability) => {
+                    Ok(written) => {
                         let entry = artifact.batch_entry(spec, index, total_duration_ms);
-                        entries.push(with_durability_warning(
-                            with_overwritten_disclosure(entry, existed_before),
-                            durability,
+                        entries.push(with_orphan_temp_disclosure(
+                            with_durability_warning(
+                                with_overwritten_disclosure(entry, existed_before),
+                                written.durability,
+                            ),
+                            &written.orphan_temps,
                         ));
                     }
                     Err(fault) => {
@@ -13937,10 +13943,13 @@ fn apply_export_artifact(
     // ISS-MY9UK6E3-0A1671：破坏性覆盖必须在回执留痕——落盘前记录目标先前
     // 存在性，成功回执带 overwritten/targetExistedBefore 供事后审计。
     let existed_before = target_existed_before(path);
-    let durability = store::write_project_atomic_with_durability(path, bytes)?;
-    Ok(ToolResponse::success(with_durability_warning(
-        with_overwritten_disclosure(data, existed_before),
-        durability,
+    let written = store::write_project_atomic_with_details(path, bytes)?;
+    Ok(ToolResponse::success(with_orphan_temp_disclosure(
+        with_durability_warning(
+            with_overwritten_disclosure(data, existed_before),
+            written.durability,
+        ),
+        &written.orphan_temps,
     )))
 }
 
@@ -13976,6 +13985,29 @@ fn with_durability_warning(mut data: Value, durability: store::Durability) -> Va
     let warning = durability.warning().map(Value::from).unwrap_or(Value::Null);
     if let Value::Object(map) = &mut data {
         map.insert("durabilityWarning".to_owned(), warning);
+    }
+    data
+}
+
+/// 把原子落盘临时文件残留并进回执（T-FIX-2020739）：无残留时回执逐字
+/// 不变；有残留时带 `orphanTempFiles[]` 逐条读数，并在 `warnings[]`
+/// 追加 `code: "orphanTempFile"` 条目——陈旧残留已清理、新鲜残留保留
+/// （可能属于另一个活进程），两种都响亮披露，绝不静默共存。
+fn with_orphan_temp_disclosure(mut data: Value, orphans: &[store::OrphanTempFile]) -> Value {
+    if orphans.is_empty() {
+        return data;
+    }
+    if let Value::Object(map) = &mut data {
+        map.insert(
+            "orphanTempFiles".to_owned(),
+            Value::Array(orphans.iter().map(store::OrphanTempFile::to_json).collect()),
+        );
+        let warnings = map
+            .entry("warnings".to_owned())
+            .or_insert_with(|| Value::Array(Vec::new()));
+        if let Value::Array(warnings) = warnings {
+            warnings.extend(orphans.iter().map(store::OrphanTempFile::warning_json));
+        }
     }
     data
 }
@@ -14230,6 +14262,9 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         let missing_audio_assets_count = missing_audio_assets_json.len();
         let mut warnings = load_warning_values(&load_notes);
         warnings.extend(preflight_warnings);
+        // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露。
+        let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
+        warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
         let mut summary = domain.active_project().map_or(Value::Null, project_summary);
         if let Some(obj) = summary.as_object_mut()
             && let Some(non_master) = obj.get("nonMasterTrackCount").cloned()
@@ -14262,6 +14297,14 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         });
         if let Some(sample) = sample {
             data["sample"] = Value::from(sample);
+        }
+        if !orphan_temps.is_empty() {
+            data["orphanTempFiles"] = Value::Array(
+                orphan_temps
+                    .iter()
+                    .map(store::OrphanTempFile::to_json)
+                    .collect(),
+            );
         }
         attach_pending_renders(&mut data, domain, RenderDisclosure::Open, true);
         return Ok(ToolResponse::success(data));
@@ -14318,6 +14361,11 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     let missing_audio_assets_count = missing_audio_assets_json.len();
     let mut warnings = load_warning_values(&load_notes);
     warnings.extend(preflight_warnings);
+    // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露（先前
+    // 进程在渲染/保存写盘窗口被杀的遗留；只披露不删除，新鲜残留可能
+    // 属于另一个活进程）。
+    let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
+    warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
     let mut data = serde_json::json!({
         "opened": true,
         "alreadyOpen": false,
@@ -14401,6 +14449,14 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
             "steps": report.steps,
             "note": "已在内存中完成 Aux->Aux 路由边迁移；如需持久化请调用 yeban_save_project",
         });
+    }
+    if !orphan_temps.is_empty() {
+        data["orphanTempFiles"] = Value::Array(
+            orphan_temps
+                .iter()
+                .map(store::OrphanTempFile::to_json)
+                .collect(),
+        );
     }
     attach_pending_renders(&mut data, domain, RenderDisclosure::Open, true);
     Ok(ToolResponse::success(data))
