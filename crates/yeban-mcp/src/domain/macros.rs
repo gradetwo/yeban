@@ -196,6 +196,35 @@ fn macro_mapping_baseline(
     }
 }
 
+/// 宏级联终点（step 1 = 基线 + 新宏值 × depth）必须过与 insert/setParam/
+/// 自动化点同一道离散守卫：级联不得制造小数枚举/位掩码状态。起点（step 0）
+/// 镜像旧宏位，不在此校验，以免旧状态锁死恢复性扫动；终点不合法时整单
+/// 规划失败、零改动（规划期纯计算，尚未施加任何 op）。
+fn validate_macro_cascade_endpoint(
+    project: &YebanProjectV1,
+    target: AutomationTarget,
+    level: f32,
+) -> Result<(), Fault> {
+    let AutomationTarget::DeviceParam {
+        track_id,
+        slot_index,
+        param_index,
+    } = target
+    else {
+        return Ok(());
+    };
+    let Some(param_name) = project
+        .tracks
+        .get(&track_id)
+        .and_then(|track| track.devices.get(slot_index))
+        .and_then(|device| device.params.get(param_index))
+        .map(|param| param.name.as_str())
+    else {
+        return Ok(());
+    };
+    super::notes::validate_device_param_value(param_name, level)
+}
+
 fn plan_inner(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -291,6 +320,7 @@ fn plan_inner(
         if is_macro_target {
             final_level = final_level.clamp(0.0, 1.0);
         }
+        validate_macro_cascade_endpoint(project, target, final_level)?;
         for (step, tick) in [0_u64, cascade_ticks].into_iter().enumerate() {
             let point_id = macro_cascade_point_id(*track_id, macro_index, mapping_index, step);
             let old_point = target_track
@@ -374,6 +404,7 @@ fn plan_inner(
             if sub_is_macro {
                 sub_final = sub_final.clamp(0.0, 1.0);
             }
+            validate_macro_cascade_endpoint(project, sub_target, sub_final)?;
             for (step, tick) in [0_u64, cascade_ticks].into_iter().enumerate() {
                 let point_id = macro_cascade_point_id(dst_track_id, dst_macro_idx, sub_idx, step);
                 let old_point = sub_track

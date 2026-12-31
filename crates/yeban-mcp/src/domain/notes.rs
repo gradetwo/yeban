@@ -7977,25 +7977,28 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
     let Some((_, spec)) = crate::effect_params::recognise(name) else {
         return Ok(());
     };
-    let invalid = match spec.name {
-        "reverb_kind" => value.fract() != 0.0,
-        "filter_slope" | "strip_width_slope" => !matches!(value, 12.0 | 24.0),
-        "sample_delay_samples" => value.fract() != 0.0,
-        "vocal_shifter_formant_link" => !matches!(value, 0.0 | 1.0),
-        "gate_mode" => !matches!(value, 0.0 | 1.0 | 2.0),
-        "eq_enabled"
-        | "filter_enabled"
-        | "compressor_enabled"
-        | "delay_sync_enabled"
-        | "vocal_rider_enabled"
-        | "rider_enabled" => !matches!(value, 0.0 | 1.0),
-        "delay_sync_dotted" => !matches!(value, 0.0 | 1.0 | 2.0 | 3.0),
-        "delay_sync_num" | "delay_sync_den" => value.fract() != 0.0,
-        "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms" | "eq_high_ms" => {
-            value.fract() != 0.0
-        }
-        _ => false,
-    };
+    let invalid =
+        match spec.name {
+            "reverb_kind" | "amp_cab_model" | "mb_solo_band" | "mb_sc_band_mask"
+            | "exc_oversample" => value.fract() != 0.0,
+            "filter_slope" | "strip_width_slope" => !matches!(value, 12.0 | 24.0),
+            "sample_delay_samples" => value.fract() != 0.0,
+            "vocal_shifter_formant_link" => !matches!(value, 0.0 | 1.0),
+            "gate_mode" => !matches!(value, 0.0 | 1.0 | 2.0),
+            "eq_enabled"
+            | "filter_enabled"
+            | "compressor_enabled"
+            | "delay_sync_enabled"
+            | "vocal_rider_enabled"
+            | "rider_enabled"
+            | "deesser_listen"
+            | "limiter_true_peak" => !matches!(value, 0.0 | 1.0),
+            "delay_sync_dotted" => !matches!(value, 0.0 | 1.0 | 2.0 | 3.0),
+            "delay_sync_num" | "delay_sync_den" => value.fract() != 0.0,
+            "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms"
+            | "eq_high_ms" => value.fract() != 0.0,
+            _ => false,
+        };
     if !invalid {
         return Ok(());
     }
@@ -8011,12 +8014,17 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
         "reason": "deviceParamOutOfRange",
         "hint": match spec.name {
             "reverb_kind" => "reverb_kind 只接受整数档位 0=Room / 1=Plate / 2=Hall / 3=Spring / 4=Fdn / 5=Shimmer",
+            "amp_cab_model" => "amp_cab_model 只接受整数档位 0..=5，不要给小数箱体型号",
+            "mb_solo_band" => "mb_solo_band 只接受整数档位 0..=3，不要给小数频段",
+            "mb_sc_band_mask" => "mb_sc_band_mask 是整数位掩码 0..=7，不要给小数掩码",
+            "exc_oversample" => "exc_oversample 只接受整数档位 0=1x / 1=2x / 2=4x",
             "filter_slope" | "strip_width_slope" => "斜率只接受 12 或 24 (dB/oct)",
             "sample_delay_samples" => "采样延迟必须是整数采样",
             "vocal_shifter_formant_link" => "共振峰联动只接受 0（独立）或 1（随音高联动），不要给中间小数",
             "gate_mode" => "gate_mode 只接受 0=Gate / 1=Expander / 2=Ducker，不要给小数档位",
             "eq_enabled" | "filter_enabled" | "compressor_enabled" | "delay_sync_enabled"
-            | "vocal_rider_enabled" | "rider_enabled" => {
+            | "vocal_rider_enabled" | "rider_enabled" | "deesser_listen"
+            | "limiter_true_peak" => {
                 "布尔开关只接受 0（关）或 1（开），不要给中间小数"
             }
             "delay_sync_dotted" => {
