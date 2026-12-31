@@ -10655,6 +10655,14 @@ fn compile_delete_range(
         }
     };
 
+    // ISS-MYADPHWG-FF89EE: sections are global timeline objects. Only a
+    // global ripple (trackIds omitted/null, or naming every track) may move
+    // them; a proper trackIds subset ripples just the selected tracks and
+    // leaves sections (and unselected tracks) in place, otherwise section
+    // boundaries drift away from unselected placements. The subset case is
+    // disclosed via `deleteRangeSectionsNotRippled` (delete_range_warnings).
+    let global_ripple = track_ids.is_none() || selected.len() == project.tracks.len();
+
     let mut ops: Vec<Op> = Vec::new();
     let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
     let fresh_split_id =
@@ -10834,6 +10842,9 @@ fn compile_delete_range(
     }
 
     for section in project.sections.values() {
+        if !global_ripple {
+            break;
+        }
         let s_start = section.start_tick;
         let s_end = section.end_tick;
         if s_end <= start_tick {
@@ -10868,6 +10879,22 @@ fn compile_delete_range(
             (start_tick, shift(s_end, "section.endTick")?)
         };
         ops.push(shifted_section_op(section, new_start, new_end));
+    }
+    if ops.is_empty() {
+        // ISS-MYADPHWG-FF89EE: a range that hits nothing on the selected
+        // tracks (and, for a subset, no longer rewrites sections either)
+        // must not silently succeed/commit as a no-op.
+        return Err(fault_json!(invalid_param,
+            format!("`deleteRange` 区间 [{start_tick}, {end_tick}) 在所选 {} 条轨上零命中（无摆放/自动化{}被删除或平移），未修改工程",
+                selected.len(),
+                if global_ripple { "/段落" } else { "" }),
+            "field": "trackIds",
+            "reason": "deleteRangeNoEffect",
+            "startTick": start_tick,
+            "endTick": end_tick,
+            "selectedTrackCount": selected.len(),
+            "globalRipple": global_ripple,
+            "hint": "确认区间与 trackIds 覆盖确有内容（yeban_query_project 查 placements/sections）；全局波纹段落须省略 trackIds 或列全全部轨"));
     }
     Ok(ops)
 }
@@ -11826,6 +11853,52 @@ pub fn insert_time_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Val
                 }
             }
         }
+    }
+    warnings
+}
+
+/// ISS-MYADPHWG-FF89EE: a proper-subset `deleteRange` ripples only the
+/// selected tracks; sections stay put. When sections overlap the deleted
+/// range (they would have moved under a global ripple), disclose that so
+/// callers do not mistake the result for a global timeline ripple.
+pub fn delete_range_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for op in ops {
+        let NoteOp::DeleteRange {
+            start_tick,
+            end_tick,
+            track_ids: Some(ids),
+        } = op
+        else {
+            continue;
+        };
+        if ids.len() >= project.tracks.len() {
+            continue;
+        }
+        let affected: Vec<String> = project
+            .sections
+            .values()
+            .filter(|section| section.end_tick > *start_tick)
+            .map(|section| section.id.to_canonical_string())
+            .collect();
+        if affected.is_empty() {
+            continue;
+        }
+        warnings.push(serde_json::json!({
+            "code": "deleteRangeSectionsNotRippled",
+            "message": format!(
+                "deleteRange trackIds 为子集（{} / {} 轨）：仅选中轨内容关缝平移，{} 个段落（sections）保持原位未波纹，未选轨摆放亦不动；如需全局时间波纹请省略 trackIds 或列全全部轨",
+                ids.len(),
+                project.tracks.len(),
+                affected.len()
+            ),
+            "startTick": start_tick,
+            "endTick": end_tick,
+            "selectedTrackCount": ids.len(),
+            "trackCount": project.tracks.len(),
+            "sectionCount": affected.len(),
+            "sectionIds": affected.iter().take(8).collect::<Vec<_>>(),
+        }));
     }
     warnings
 }

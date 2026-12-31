@@ -5740,6 +5740,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
         transform_warnings.extend(notes::lane_domain_warnings(project, &track_id, &note_ops));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
+        transform_warnings.extend(notes::delete_range_warnings(project, &note_ops));
         transform_warnings.extend(notes::set_param_delta_clamp_warnings(
             project, &track_id, &note_ops,
         ));
