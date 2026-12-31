@@ -17,6 +17,11 @@ use super::error::Fault;
 /// 默认 6 段频谱边界（Hz）：0–60, 60–250, 250–1k, 1k–4k, 4k–8k, 8k–16k。
 pub const DEFAULT_BAND_EDGES_HZ: [f64; 7] = [0.0, 60.0, 250.0, 1_000.0, 4_000.0, 8_000.0, 16_000.0];
 
+/// 诊断音频直达输入（analyze / compare / align）在读前预检的字节上限。
+/// 与其它磁盘音频输入入口（导入/OTCP/内嵌样本）保持同一 512 MiB 预算；
+/// 仅管读取阶段，FIFO/设备/目录/套接字在 open 前即拒绝。
+const MAX_DIAGNOSTIC_AUDIO_BYTES: u64 = 512 * 1024 * 1024;
+
 /// 立体声共享系数的二阶 Butterworth 低通滤波器（用于 6 段频谱能量分解）。
 struct StereoBiquadLp {
     b0: f64,
@@ -272,12 +277,7 @@ pub fn analyze_audio_file(
     path: &Path,
     custom_edges: Option<&[f64]>,
 ) -> Result<AudioAnalysis, Fault> {
-    let bytes = std::fs::read(path).map_err(|err| {
-        Fault::io_msg(format!(
-            "failed to read audio file {}: {err}",
-            path.display()
-        ))
-    })?;
+    let bytes = super::store::read_bounded(path, MAX_DIAGNOSTIC_AUDIO_BYTES, "音频输入")?;
     let decoded = decode_bytes(&bytes, &DecodeOptions::default()).map_err(|err| {
         Fault::invalid_param_msg(format!("解码音频文件 {} 失败: {err}", path.display()))
     })?;

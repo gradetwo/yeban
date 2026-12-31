@@ -537,10 +537,8 @@ pub fn load_project(path: &Path) -> Result<LoadedProject, Fault> {
     load_project_with_limits(path, &ContainerLimits::default())
 }
 
-/// 以流式上限读入文件原始字节（保留 [`std::io::ErrorKind`] 供调用方分类错误）。
-pub(crate) fn read_bounded_io(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
-    // Reject FIFOs, device nodes, sockets, and directories before `open()` so
-    // non-regular inputs never block forever on open/read.
+/// 只打开普通文件（symlink 跟随到目标；FIFO / 设备 / 目录 / 套接字在 `open()` 前拒绝）。
+fn open_regular_input(path: &Path) -> std::io::Result<fs::File> {
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() {
         let followed = fs::metadata(path)?;
@@ -556,12 +554,19 @@ pub(crate) fn read_bounded_io(path: &Path, max_bytes: u64) -> std::io::Result<Ve
             format!("input path is not a regular file: {}", path.display()),
         ));
     }
-    let file = fs::File::open(path)?;
-    let reserve = file
-        .metadata()
-        .map(|meta| meta.len().min(max_bytes.saturating_add(1)))
-        .unwrap_or(0);
-    let mut bytes = Vec::with_capacity(usize::try_from(reserve).unwrap_or(0));
+    fs::File::open(path)
+}
+
+/// 对普通文件做读取前大小预检 + 流式上限读取（防止读入过程中文件继续增长）。
+fn read_bounded_file(file: fs::File, max_bytes: u64) -> std::io::Result<Vec<u8>> {
+    let declared = file.metadata()?.len();
+    if declared > max_bytes {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("file exceeds {max_bytes} byte limit"),
+        ));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(declared).unwrap_or(0));
     let mut limited = std::io::Read::take(file, max_bytes.saturating_add(1));
     std::io::Read::read_to_end(&mut limited, &mut bytes)?;
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_bytes {
@@ -573,11 +578,45 @@ pub(crate) fn read_bounded_io(path: &Path, max_bytes: u64) -> std::io::Result<Ve
     Ok(bytes)
 }
 
-/// 以流式上限读入文件（禁止无界 `fs::read` 把恶意大文件一次拽进内存）。
+/// 以流式上限读入文件原始字节（保留 [`std::io::ErrorKind`] 供调用方分类错误）。
+pub(crate) fn read_bounded_io(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
+    let file = open_regular_input(path)?;
+    read_bounded_file(file, max_bytes)
+}
+
+/// 以普通文件预检 + 有界读取读入文件（禁止无界 `fs::read` 把 FIFO/设备/恶意大文件读进内存）。
 pub(crate) fn read_bounded(path: &Path, max_bytes: u64, what: &str) -> Result<Vec<u8>, Fault> {
-    read_bounded_io(path, max_bytes).map_err(|error| {
+    let file = open_regular_input(path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::InvalidInput {
-            Fault::io_msg(format!("`{what}` 体积超过允许上限 {max_bytes} 字节"))
+            Fault::io_error(
+                format!(
+                    "`{what}` 不是普通文件（FIFO/设备/目录/套接字等），拒绝读取: {}",
+                    path.display()
+                ),
+                serde_json::json!({
+                    "reason": "inputNotRegularFile",
+                    "path": path.display().to_string(),
+                    "stateChanged": false,
+                }),
+            )
+        } else {
+            from_io(&format!("读取 {what}"), &error)
+        }
+    })?;
+    read_bounded_file(file, max_bytes).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::InvalidInput {
+            Fault::io_error(
+                format!(
+                    "`{what}` 超过允许上限 {max_bytes} 字节，拒绝读取: {}",
+                    path.display()
+                ),
+                serde_json::json!({
+                    "reason": "inputExceedsByteLimit",
+                    "path": path.display().to_string(),
+                    "maxBytes": max_bytes,
+                    "stateChanged": false,
+                }),
+            )
         } else {
             from_io(&format!("读取 {what}"), &error)
         }
