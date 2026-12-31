@@ -1885,6 +1885,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                 visible: self.shown;
                                 if self.shown : dev_card := Rectangle {
                                     property <bool> is-instrument-device: idx >= root.device-instrument-flags.length || root.device-instrument-flags[idx];
+                                    property <bool> has-primary-param: idx < root.device-params.length && root.device-params[idx].name != "";
+                                    property <int> param-focus-ticket: 0;
+                                    property <int> param-focus-slot: 0;
                                     accessible-role: list-item;
                                     accessible-id: "device-" + idx + "-card";
                                     accessible-label: dev_name;
@@ -1902,6 +1905,22 @@ export component UnifiedLowerDock inherits Rectangle {
                             // app.slint 的分栏拖动同款：down 记锚点，moved 里按
                             // 锚点 + (mouse-x - pressed-x) 定 viewport-x。
                             // 旋钮/按钮等交互子件在上层，先接事件，不受影响。
+                            // 没有可写参数的设备卡：焦点落在这里接收方向键，避免按键落到上一设备的旋钮。
+                            device_focus := FocusScope {
+                                enabled: !dev_card.has-primary-param;
+                                width: parent.width;
+                                height: parent.height;
+                                key-pressed(event) => {
+                                    if event.text == Key.UpArrow || event.text == Key.DownArrow
+                                        || event.text == Key.LeftArrow || event.text == Key.RightArrow
+                                        || event.text == Key.PageUp || event.text == Key.PageDown
+                                        || event.text == Key.Home || event.text == Key.End {
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                            }
+
                             rack_drag_touch := TouchArea {
                                 x: 0;
                                 y: 0;
@@ -1909,17 +1928,37 @@ export component UnifiedLowerDock inherits Rectangle {
                                 height: parent.height;
                                 // 锚点只在 down 记一次；moved 从锚点起算（T-FIX-2019712）。
                                 property <bool> dragging: false;
+                                property <bool> drag-moved: false;
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         self.dragging = true;
+                                        self.drag-moved = false;
                                         root.rack-drag-start-content-x = rack_device_scroll.content-x;
-                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                    } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                                        let was-click = self.dragging && !self.drag-moved;
                                         self.dragging = false;
+                                        self.drag-moved = false;
+                                        // T-FIX-2020645：点标题/参数标签/卡内空白也要把方向键目标
+                                        // 切到本设备的对应旋钮（不拖动时才算点击）。
+                                        if (was-click) {
+                                            if (dev_card.has-primary-param) {
+                                                dev_card.param-focus-slot = 1;
+                                                dev_card.param-focus-ticket = dev_card.param-focus-ticket + 1;
+                                            } else {
+                                                device_focus.focus();
+                                            }
+                                        }
+                                    } else if event.kind == PointerEventKind.cancel {
+                                        self.dragging = false;
+                                        self.drag-moved = false;
                                     }
                                 }
                                 moved => {
                                     if self.dragging {
                                         let delta = self.mouse-x - self.pressed-x;
+                                        if (delta != 0px) {
+                                            self.drag-moved = true;
+                                        }
                                         let nx = root.rack-drag-start-content-x + delta;
                                         let lo = rack_device_scroll.width - rack_device_scroll.content-width;
                                         rack_device_scroll.content-x = nx < lo ? lo : (nx > 0px ? 0px : nx);
@@ -2154,6 +2193,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                         value: root.device-params[idx].value;
                                         minimum: root.device-params[idx].minimum;
                                         maximum: root.device-params[idx].maximum;
+                                        focus-ticket: dev_card.param-focus-ticket;
+                                        focus-slot: 1;
+                                        focus-target: dev_card.param-focus-slot;
                                         a11y-id: "device-" + idx + "-param-knob";
                                         a11y-label: root.device-params[idx].label;
                                         a11y-value: root.device-params[idx].value_text;
@@ -2168,24 +2210,38 @@ export component UnifiedLowerDock inherits Rectangle {
                                             );
                                         }
                                     }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 1px;
+                                    Rectangle {
                                         horizontal-stretch: 1;
-                                        Text {
-                                            text: root.device-params[idx].label;
-                                            font-family: Tokens.font-mono;
-                                            font-size: 9.5px;
-                                            font-weight: 700;
-                                            color: Tokens.skin-text-strong;
-                                            overflow: elide;
+                                        height: 44px;
+                                        background: transparent;
+                                        VerticalLayout {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            alignment: center;
+                                            spacing: 1px;
+                                            Text {
+                                                text: root.device-params[idx].label;
+                                                font-family: Tokens.font-mono;
+                                                font-size: 9.5px;
+                                                font-weight: 700;
+                                                color: Tokens.skin-text-strong;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: root.device-params[idx].value_text;
+                                                font-family: Tokens.font-mono;
+                                                font-size: 9px;
+                                                color: Tokens.skin-text-body;
+                                                overflow: elide;
+                                            }
                                         }
-                                        Text {
-                                            text: root.device-params[idx].value_text;
-                                            font-family: Tokens.font-mono;
-                                            font-size: 9px;
-                                            color: Tokens.skin-text-body;
-                                            overflow: elide;
+                                        TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            clicked => {
+                                                dev_card.param-focus-slot = 1;
+                                                dev_card.param-focus-ticket = dev_card.param-focus-ticket + 1;
+                                            }
                                         }
                                     }
                                     if root.device-params[idx].second_name != "" : Knob {
@@ -2194,6 +2250,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                         value: root.device-params[idx].second_value;
                                         minimum: root.device-params[idx].second_minimum;
                                         maximum: root.device-params[idx].second_maximum;
+                                        focus-ticket: dev_card.param-focus-ticket;
+                                        focus-slot: 2;
+                                        focus-target: dev_card.param-focus-slot;
                                         a11y-id: "device-" + idx + "-param-2-knob";
                                         a11y-label: root.device-params[idx].second_label;
                                         a11y-value: root.device-params[idx].second_value_text;
@@ -2206,24 +2265,38 @@ export component UnifiedLowerDock inherits Rectangle {
                                             );
                                         }
                                     }
-                                    if root.device-params[idx].second_name != "" : VerticalLayout {
-                                        alignment: center;
-                                        spacing: 1px;
+                                    if root.device-params[idx].second_name != "" : Rectangle {
                                         horizontal-stretch: 1;
-                                        Text {
-                                            text: root.device-params[idx].second_label;
-                                            font-family: Tokens.font-mono;
-                                            font-size: 9.5px;
-                                            font-weight: 700;
-                                            color: Tokens.skin-text-strong;
-                                            overflow: elide;
+                                        height: 44px;
+                                        background: transparent;
+                                        VerticalLayout {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            alignment: center;
+                                            spacing: 1px;
+                                            Text {
+                                                text: root.device-params[idx].second_label;
+                                                font-family: Tokens.font-mono;
+                                                font-size: 9.5px;
+                                                font-weight: 700;
+                                                color: Tokens.skin-text-strong;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: root.device-params[idx].second_value_text;
+                                                font-family: Tokens.font-mono;
+                                                font-size: 9px;
+                                                color: Tokens.skin-text-body;
+                                                overflow: elide;
+                                            }
                                         }
-                                        Text {
-                                            text: root.device-params[idx].second_value_text;
-                                            font-family: Tokens.font-mono;
-                                            font-size: 9px;
-                                            color: Tokens.skin-text-body;
-                                            overflow: elide;
+                                        TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            clicked => {
+                                                dev_card.param-focus-slot = 2;
+                                                dev_card.param-focus-ticket = dev_card.param-focus-ticket + 1;
+                                            }
                                         }
                                     }
                                 }
@@ -2483,6 +2556,19 @@ export component UnifiedLowerDock inherits Rectangle {
                                         }
                                     }
                                 }
+                            }
+
+                            Rectangle {
+                                visible: device_focus.has-focus;
+                                x: -1px;
+                                y: -1px;
+                                width: parent.width + 2px;
+                                height: parent.height + 2px;
+                                background: transparent;
+                                border-radius: Theme.radius;
+                                border-width: Tokens.focus-ring-width;
+                                border-color: Tokens.focus-ring;
+                                z: 20;
                             }
                         }
                         }

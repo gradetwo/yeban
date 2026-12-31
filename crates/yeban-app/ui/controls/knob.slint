@@ -10,6 +10,10 @@ export component Knob inherits Rectangle {
     in property <string> a11y-label: "";
     in property <string> a11y-value: "";
     in property <bool> enabled: true;
+    // 外部（设备卡点击标题/标签）通过卡片级递增 ticket 请求聚焦对应槽位的旋钮。
+    in property <int> focus-ticket: 0;
+    in property <int> focus-slot: 0;
+    in property <int> focus-target: 0;
     callback changed(float);
     callback committed(float);
 
@@ -20,6 +24,18 @@ export component Knob inherits Rectangle {
     public function set-value(v: float) {
         root.value = root.clamped(v);
         root.changed(root.value);
+    }
+
+    function focus-knob() {
+        if (root.enabled) {
+            keyboard-scope.focus();
+        }
+    }
+
+    changed focus-ticket => {
+        if (self.focus-ticket > 0 && self.focus-slot == self.focus-target) {
+            root.focus-knob();
+        }
     }
 
     out property <float> step-size: root.maximum > root.minimum
@@ -281,5 +297,19 @@ export component Knob inherits Rectangle {
                 root.drag-moved = false;
             }
         }
+    }
+
+    // 可见焦点反馈：键盘焦点落在旋钮上时画一圈 2px 焦点环。
+    Rectangle {
+        visible: keyboard-scope.has-focus && root.enabled;
+        x: -Tokens.focus-ring-width;
+        y: -Tokens.focus-ring-width;
+        width: parent.width + 2 * Tokens.focus-ring-width;
+        height: parent.height + 2 * Tokens.focus-ring-width;
+        background: transparent;
+        border-radius: self.width / 2;
+        border-width: Tokens.focus-ring-width;
+        border-color: Tokens.focus-ring;
+        z: 10;
     }
 }
