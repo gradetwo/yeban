@@ -45,6 +45,7 @@ component DeviceParamEditorRow inherits HorizontalLayout {
     in property <float> minimum;
     in property <float> maximum;
     callback committed(float);
+    callback preview(float);
     height: 20px;
     spacing: 6px;
     Knob {
@@ -57,6 +58,7 @@ component DeviceParamEditorRow inherits HorizontalLayout {
         a11y-label: root.label;
         a11y-value: root.value-text;
         committed(v) => { root.committed(v); }
+        preview(v) => { root.preview(v); }
     }
     Text {
         text: root.label;
@@ -253,6 +255,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback device-remove(string);
     callback device-open-editor(string);
     callback device-param-commit(string, string, float);
+    // T-FIX-2020683：旋钮拖动中的实时预览（只回读显示，不提交）。
+    callback device-param-preview(string, string, float);
     callback device-move(string, int);
     callback master-device-move(string, int);
     callback send-gain-grab(string, float);
@@ -2209,6 +2213,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 v,
                                             );
                                         }
+                                        preview(v) => {
+                                            root.device-param-preview(
+                                                root.device-params[idx].device_id,
+                                                root.device-params[idx].name,
+                                                v,
+                                            );
+                                        }
                                     }
                                     Rectangle {
                                         horizontal-stretch: 1;
@@ -2259,6 +2270,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                         // 与第一旋钮同理：只接 committed，一次手势恰好提交一次。
                                         committed(v) => {
                                             root.device-param-commit(
+                                                root.device-params[idx].device_id,
+                                                root.device-params[idx].second_name,
+                                                v,
+                                            );
+                                        }
+                                        preview(v) => {
+                                            root.device-param-preview(
                                                 root.device-params[idx].device_id,
                                                 root.device-params[idx].second_name,
                                                 v,
@@ -2422,6 +2440,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                                         a11y-value: ep.value_text;
                                                         committed(v) => {
                                                             root.device-param-commit(ep.device_id, ep.name, v);
+                                                        }
+                                                        preview(v) => {
+                                                            root.device-param-preview(ep.device_id, ep.name, v);
                                                         }
                                                     }
                                                 }
@@ -5300,6 +5321,13 @@ export component UnifiedLowerDock inherits Rectangle {
                             v,
                         );
                     }
+                    preview(v) => {
+                        root.device-param-preview(
+                            root.device-params[root.device-param-editor-slot].device_id,
+                            root.device-params[root.device-param-editor-slot].name,
+                            v,
+                        );
+                    }
                 }
                 if root.device-params[root.device-param-editor-slot].second_name != "" : DeviceParamEditorRow {
                     element-id: "device-" + root.device-param-editor-slot + "-editor-param-1-knob";
@@ -5310,6 +5338,13 @@ export component UnifiedLowerDock inherits Rectangle {
                     maximum: root.device-params[root.device-param-editor-slot].second_maximum;
                     committed(v) => {
                         root.device-param-commit(
+                            root.device-params[root.device-param-editor-slot].device_id,
+                            root.device-params[root.device-param-editor-slot].second_name,
+                            v,
+                        );
+                    }
+                    preview(v) => {
+                        root.device-param-preview(
                             root.device-params[root.device-param-editor-slot].device_id,
                             root.device-params[root.device-param-editor-slot].second_name,
                             v,
@@ -5334,6 +5369,9 @@ export component UnifiedLowerDock inherits Rectangle {
                         maximum: ep.maximum;
                         committed(v) => {
                             root.device-param-commit(ep.device_id, ep.name, v);
+                        }
+                        preview(v) => {
+                            root.device-param-preview(ep.device_id, ep.name, v);
                         }
                     }
                 }

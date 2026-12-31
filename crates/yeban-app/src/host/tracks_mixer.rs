@@ -4116,6 +4116,75 @@ pub(super) fn apply_device_param_mirror(ui: &MainWindow, updates: &[(String, Str
     }
 }
 
+/// 旋钮拖动预览回读（T-FIX-2020683）：只更新设备卡模型的数值与读数
+/// 文本，不提交、不入历史；松手 committed 后投影以权威值覆盖。
+/// 主参数与第 3..N extra 参数同口径，格式化与投影一致。
+pub(super) fn apply_device_param_preview(ui: &MainWindow, device: &str, param: &str, value: f32) {
+    if !value.is_finite() {
+        return;
+    }
+    let params_model = ui.get_device_params();
+    if let Some(params_vec) = params_model
+        .as_any()
+        .downcast_ref::<VecModel<crate::ui::DeviceParamView>>()
+    {
+        for idx in 0..params_vec.row_count() {
+            let Some(mut row) = params_vec.row_data(idx) else {
+                continue;
+            };
+            if row.device_id.as_str() != device {
+                continue;
+            }
+            if row.name.as_str() == param {
+                row.value = value;
+                row.value_text =
+                    crate::bridge::device_param_preview_text(param, value, row.unit.as_str())
+                        .into();
+                params_vec.set_row_data(idx, row);
+            } else if row.second_name.as_str() == param {
+                row.second_value = value;
+                row.second_value_text = crate::bridge::device_param_preview_text(
+                    param,
+                    value,
+                    row.second_unit.as_str(),
+                )
+                .into();
+                params_vec.set_row_data(idx, row);
+            }
+        }
+    }
+    let extra_model = ui.get_device_extra_params();
+    let Some(extra_vec) = extra_model
+        .as_any()
+        .downcast_ref::<VecModel<slint::ModelRc<crate::ui::DeviceExtraParamView>>>()
+    else {
+        return;
+    };
+    for idx in 0..extra_vec.row_count() {
+        let Some(inner) = extra_vec.row_data(idx) else {
+            continue;
+        };
+        let Some(inner_vec) = inner
+            .as_any()
+            .downcast_ref::<VecModel<crate::ui::DeviceExtraParamView>>()
+        else {
+            continue;
+        };
+        for j in 0..inner_vec.row_count() {
+            let Some(mut row) = inner_vec.row_data(j) else {
+                continue;
+            };
+            if row.device_id.as_str() == device && row.name.as_str() == param {
+                row.value = value;
+                row.value_text =
+                    crate::bridge::device_param_preview_text(param, value, row.unit.as_str())
+                        .into();
+                inner_vec.set_row_data(j, row);
+            }
+        }
+    }
+}
+
 /// 播放期的**推子跟随**写入面：把每一轨的当前 dB 一次写进三个消费面
 pub(super) fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
     let volumes_model = ui.get_track_volumes();

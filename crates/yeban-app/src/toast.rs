@@ -105,6 +105,31 @@ pub fn notify(
     decision
 }
 
+/// 保存收尾时 toast 槽的处置（T-FIX-2020683）：保存开始写下的
+/// 「正在后台保存…」是本次保存自己的 pending 提示，收尾必须由它自己
+/// 换掉或清掉，不得在保存已结束后仍滞留/被补显回放。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveOutcomeToast {
+    /// 可见 toast 正是本次保存的进行中提示：换成结果行。
+    ReplaceVisible,
+    /// 进行中提示被错误挡下在待补显槽：清掉待补显，不回放过期提示。
+    ClearPending,
+    /// 槽里已是别的流程的提示：不动。
+    Leave,
+}
+
+/// 唯一判据：可见槽逐字等于本次保存原文 ⇒ 替换；待补显槽逐字等于
+/// 原文 ⇒ 清待补显；其余不动（保存期间别的流程写的新提示优先）。
+pub fn save_outcome_toast(current: &str, pending: &str, own: &str) -> SaveOutcomeToast {
+    if !own.is_empty() && current == own {
+        SaveOutcomeToast::ReplaceVisible
+    } else if !own.is_empty() && pending == own {
+        SaveOutcomeToast::ClearPending
+    } else {
+        SaveOutcomeToast::Leave
+    }
+}
+
 /// 主动关闭 toast（含错误态）：清槽并把期间被挡下的最新一条 info 补显出来。
 pub fn dismiss(ui: impl AsMainWindow) {
     ui.main_window().invoke_dismiss_toast();
@@ -112,7 +137,7 @@ pub fn dismiss(ui: impl AsMainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ToastDecision, decide, pending_after};
+    use super::{SaveOutcomeToast, ToastDecision, decide, pending_after, save_outcome_toast};
 
     #[test]
     fn error_blocks_info() {
@@ -150,6 +175,32 @@ mod tests {
             pending_after(ToastDecision::Show, true, "磁盘已满", "已保存"),
             "已保存"
         );
+    }
+
+    #[test]
+    fn save_outcome_replaces_own_pending_toast() {
+        assert_eq!(
+            save_outcome_toast("正在后台保存工程：a…", "", "正在后台保存工程：a…"),
+            SaveOutcomeToast::ReplaceVisible
+        );
+    }
+
+    #[test]
+    fn save_outcome_clears_deferred_pending_toast() {
+        // 保存提示被错误挡下进待补显槽：保存已结束，不得补显回放。
+        assert_eq!(
+            save_outcome_toast("磁盘已满", "正在后台保存工程：a…", "正在后台保存工程：a…"),
+            SaveOutcomeToast::ClearPending
+        );
+    }
+
+    #[test]
+    fn save_outcome_leaves_other_toast() {
+        assert_eq!(
+            save_outcome_toast("导入完成", "别的提示", "正在后台保存工程：a…"),
+            SaveOutcomeToast::Leave
+        );
+        assert_eq!(save_outcome_toast("", "", ""), SaveOutcomeToast::Leave);
     }
 
     #[test]

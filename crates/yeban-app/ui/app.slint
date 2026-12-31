@@ -486,6 +486,7 @@ export component MainWindow inherits Window {
     callback input-monitor-toggle();
     callback input-monitor-retry();
     callback device-param-changed(string, string, float);
+    callback device-param-preview(string, string, float);
     callback piano-step-toggle(int, int);
     callback piano-note-select(int);
     callback piano-note-create(int, int);
@@ -3319,6 +3320,9 @@ export component MainWindow inherits Window {
                 device-open-editor(id) => { root.device-open-editor(id); }
                 device-param-commit(device, param, value) => {
                     root.device-param-changed(device, param, value);
+                }
+                device-param-preview(device, param, value) => {
+                    root.device-param-preview(device, param, value);
                 }
                 device-move(id, dir) => { root.device-move(id, dir); }
                 master-device-move(id, dir) => { root.master-device-move(id, dir); }

@@ -4686,6 +4686,20 @@ pub fn wire_aether_actions(
         }
     });
 
+    // T-FIX-2020683：旋钮拖动预览只回读显示，不提交（松手才 commit 一次）。
+    ui.on_device_param_preview({
+        let w = weak.clone();
+        move |device, param, value| {
+            let ui = try_upgrade_ui!(w);
+            super::tracks_mixer::apply_device_param_preview(
+                &ui,
+                device.as_str(),
+                param.as_str(),
+                value,
+            );
+        }
+    });
+
     ui.on_piano_note_delete({
         let w = weak.clone();
         let port = Rc::clone(&port);

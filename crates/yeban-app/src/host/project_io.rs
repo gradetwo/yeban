@@ -1170,13 +1170,31 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
     // T-FIX-2016207：保存开始时那条「正在后台保存工程…」是**这次保存自己**写的，收尾必须
     // 由它自己换掉；内容已不是它（保存期间别的流程写了更新的回执）就原样留着，不覆盖。
     let own = SAVE_IN_PROGRESS_RECEIPT.with(|slot| slot.borrow_mut().take());
-    if let Some(own) = own
-        && ui.get_module_status_text() == own
-    {
+    if let Some(own) = own {
         let result_line = save_receipt_result_line(outcome);
-        ui.set_module_status(result_line.clone().into());
-        ui.set_module_status_text(result_line.into());
-        ui.set_module_status_succeeded(ok);
+        if ui.get_module_status_text() == own {
+            ui.set_module_status(result_line.clone().into());
+            ui.set_module_status_text(result_line.clone().into());
+            ui.set_module_status_succeeded(ok);
+        }
+        // T-FIX-2020683：toast 槽同口径收尾——可见的「正在后台保存…」
+        // 换成结果行；被错误挡下在待补显槽的进行中提示直接清掉，
+        // 保存已结束后不得再补显回放过期 pending。别的流程的提示不动。
+        match crate::toast::save_outcome_toast(
+            ui.get_toast_message().as_str(),
+            ui.get_toast_pending_info().as_str(),
+            own.as_str(),
+        ) {
+            crate::toast::SaveOutcomeToast::ReplaceVisible => {
+                let failed = matches!(outcome, crate::save_action::SaveOutcome::Failed { .. });
+                crate::toast::notify(ui, result_line, failed);
+                ui.set_show_floating_toast(true);
+            }
+            crate::toast::SaveOutcomeToast::ClearPending => {
+                ui.set_toast_pending_info(slint::SharedString::default());
+            }
+            crate::toast::SaveOutcomeToast::Leave => {}
+        }
     }
     // T-FIX-2019868：保存成功后标题走唯一规则——未显式重命名 ⇒ 新落点
     // stem；显式重命名 ⇒ 保留工程标题（当前窗口标题即是，投影随后同值）。

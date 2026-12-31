@@ -1849,6 +1849,7 @@ pub fn device_extra_params_for_rows(
                     value: param.value,
                     minimum: param.min,
                     maximum: param.max,
+                    unit: param.unit.as_str().into(),
                     value_text: device_param_value_text(param).into(),
                 })
                 .collect()
@@ -10769,6 +10770,21 @@ fn device_param_value_text(param: &DeviceWritableParamView) -> String {
     } else {
         format!("{num} {}", param.unit)
     }
+}
+
+/// 旋钮拖动预览读数（T-FIX-2020683）：与投影 `value_text` 同一格式化，
+/// 拖动中回读不出现单位/精度跳变。
+#[must_use]
+pub fn device_param_preview_text(name: &str, value: f32, unit: &str) -> String {
+    device_param_value_text(&DeviceWritableParamView {
+        name: name.to_owned(),
+        label: String::new(),
+        value,
+        min: 0.0,
+        max: 0.0,
+        unit: unit.to_owned(),
+        param_index: 0,
+    })
 }
 
 /// 设备机架上 `eq_low_gain` 那一格的**权威寻址**（宿主提交路径用它）。

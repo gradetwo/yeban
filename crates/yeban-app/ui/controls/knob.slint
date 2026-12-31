@@ -16,6 +16,9 @@ export component Knob inherits Rectangle {
     in property <int> focus-target: 0;
     callback changed(float);
     callback committed(float);
+    // T-FIX-2020683：拖动中的实时预览值（不提交、不入历史），
+    // 消费方据此回读数值/曲线；松手仍只发一次 committed。
+    callback preview(float);
 
     function clamped(v: float) -> float {
         return v < root.minimum ? root.minimum : (v > root.maximum ? root.maximum : v);
@@ -42,15 +45,20 @@ export component Knob inherits Rectangle {
         ? (root.maximum - root.minimum) / 100.0
         : 0.0;
 
+    // T-FIX-2020683：拖动中以本地 drag-value 显示指针——value 常被
+    // 模型绑定，投影回写会把拖动中的显示打回旧值（0 更新）。
     property <float> fraction: root.maximum > root.minimum
-        ? (root.clamped(root.value) - root.minimum) / (root.maximum - root.minimum)
+        ? (root.clamped(root.dragging ? root.drag-value : root.value) - root.minimum)
+            / (root.maximum - root.minimum)
         : 0.5;
     property <float> angle: -135 + 270 * root.fraction;
     property <[color]> cap-steps: Tokens.knob-cap-steps;
     property <bool> dragging: false;
     property <bool> drag-moved: false;
+    property <length> drag-start-x: 0px;
     property <length> drag-start-y: 0px;
     property <float> drag-start-value: 0.0;
+    property <float> drag-value: 0.0;
 
     background: transparent;
     accessible-role: slider;
@@ -260,6 +268,16 @@ export component Knob inherits Rectangle {
         clicked => {
             keyboard-scope.focus();
         }
+        // T-FIX-2020683：滚轮调参（上滚增大、下滚减小，一格一步），
+        // 与方向键同口径立即提交；消费方 Flickable 不再吞掉旋钮上的滚轮。
+        scroll-event(event) => {
+            if (!root.enabled || root.step-size <= 0 || event.delta-y == 0) {
+                return reject;
+            }
+            root.set-value(root.value + (event.delta-y > 0 ? root.step-size : -root.step-size));
+            root.committed(root.value);
+            return accept;
+        }
         double-clicked => {
             root.set-value((root.minimum + root.maximum) / 2);
             root.committed(root.value);
@@ -268,8 +286,10 @@ export component Knob inherits Rectangle {
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                 root.dragging = true;
                 root.drag-moved = false;
+                root.drag-start-x = self.mouse-x;
                 root.drag-start-y = self.mouse-y;
                 root.drag-start-value = root.value;
+                root.drag-value = root.value;
             } else if (event.kind == PointerEventKind.move && root.dragging) {
                 if (!self.pressed) {
                     root.dragging = false;
@@ -280,8 +300,14 @@ export component Knob inherits Rectangle {
                     }
                 } else {
                     root.drag-moved = true;
-                    root.set-value(root.drag-start-value
-                        + (root.drag-start-y - self.mouse-y) / 120px * (root.maximum - root.minimum));
+                    // T-FIX-2020683：水平与垂直拖动都调参（右/上增大，
+                    // 两轴位移相加），不再只有垂直方向有响应且无提示。
+                    root.drag-value = root.clamped(root.drag-start-value
+                        + ((self.mouse-x - root.drag-start-x)
+                            + (root.drag-start-y - self.mouse-y))
+                            / 120px * (root.maximum - root.minimum));
+                    root.set-value(root.drag-value);
+                    root.preview(root.drag-value);
                 }
             } else if (event.kind == PointerEventKind.up) {
                 if (root.dragging && root.drag-moved) {
