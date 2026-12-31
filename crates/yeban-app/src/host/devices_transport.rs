@@ -9287,6 +9287,31 @@ fn next_marker_label(existing_labels: &[&str], issued_high_water: u64) -> String
     format!("Marker {next}")
 }
 
+/// T-FIX-2020635：删除标记后，默认名 `Marker N` 按 tick 顺序重编号为
+/// 连续 1..=k（自定义名不动）。返回 (id, old, new) 列表，调用方与删除
+/// 同批提交；升序重命名保证每一步目标名已被删除/前一步腾出，不与模型
+/// 重名校验冲突。返回重编号后的默认名个数（供高水位复位，新增不跳号）。
+fn marker_renumber_plan(
+    markers: &[yeban_model::PlaybackMarker],
+    deleted_id: yeban_model::EntityId,
+) -> (Vec<(yeban_model::EntityId, String, String)>, u64) {
+    let mut defaults: Vec<&yeban_model::PlaybackMarker> = markers
+        .iter()
+        .filter(|m| m.id != deleted_id && marker_label_number(&m.label).is_some())
+        .collect();
+    defaults.sort_by_key(|m| (m.tick, m.id));
+    let count = defaults.len() as u64;
+    let plan = defaults
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, marker)| {
+            let new_label = format!("Marker {}", index + 1);
+            (marker.label != new_label).then(|| (marker.id, marker.label.clone(), new_label))
+        })
+        .collect();
+    (plan, count)
+}
+
 #[cfg(test)]
 mod marker_naming_tests {
     use super::next_marker_label;
@@ -9323,6 +9348,42 @@ mod marker_naming_tests {
         assert_eq!(next_marker_label(&labels, 0), "Marker 3");
         assert_eq!(next_marker_label(&[], 0), "Marker 1");
         assert_eq!(next_marker_label(&["Intro", "Marker x"], 0), "Marker 1");
+    }
+
+    /// T-FIX-2020635：删中间默认名后按 tick 重编号连续，自定义名不动。
+    #[test]
+    fn marker_renumber_after_delete_is_contiguous() {
+        use yeban_model::{EntityId, PlaybackMarker};
+        let mk = |tick: u64, label: &str| PlaybackMarker {
+            id: EntityId::new(),
+            tick,
+            label: label.to_owned(),
+        };
+        let markers = vec![
+            mk(88, "Marker 1"),
+            mk(288, "Marker 2"),
+            mk(400, "Intro"),
+            mk(555, "Marker 3"),
+        ];
+        let (plan, count) = super::marker_renumber_plan(&markers, markers[1].id);
+        assert_eq!(count, 2);
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].0, markers[3].id);
+        assert_eq!(plan[0].1, "Marker 3");
+        assert_eq!(plan[0].2, "Marker 2");
+        // 删第一个：其余依次前移。
+        let (plan, count) = super::marker_renumber_plan(&markers, markers[0].id);
+        assert_eq!(count, 2);
+        assert_eq!(
+            plan.iter()
+                .map(|(_, _, new)| new.as_str())
+                .collect::<Vec<_>>(),
+            ["Marker 1", "Marker 2"]
+        );
+        // 删自定义名：默认名已连续则无重命名。
+        let (plan, count) = super::marker_renumber_plan(&markers, markers[2].id);
+        assert_eq!(count, 3);
+        assert!(plan.is_empty());
     }
 }
 
@@ -9487,7 +9548,41 @@ pub fn wire_marker_actions(
             let old_label = marker.label.clone();
             let new_label = new_name.to_string();
             if new_label.trim().is_empty() {
-                report_notice(&ui, "标记名称不能为空", true);
+                report_notice(&ui, &crate::tr!("标记名称不能为空"), true);
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            // T-FIX-2020635：超长/重名在提交前响亮拒绝并指明上限/冲突
+            // tick（模型层同一校验兜底，见 validate_marker_label）。
+            let new_chars = new_label.chars().count();
+            if new_chars > yeban_model::ops::MARKER_LABEL_MAX_CHARS {
+                report_notice(
+                    &ui,
+                    &crate::trf!(
+                        "标记名称过长（{} 字符，上限 {}），未改名。",
+                        new_chars,
+                        yeban_model::ops::MARKER_LABEL_MAX_CHARS
+                    ),
+                    true,
+                );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            let duplicate_tick = port
+                .with_project(|project| {
+                    project
+                        .markers
+                        .iter()
+                        .find(|m| m.id != marker.id && m.label == new_label)
+                        .map(|m| m.tick)
+                })
+                .flatten();
+            if let Some(tick) = duplicate_tick {
+                report_notice(
+                    &ui,
+                    &crate::trf!("已有同名标记「{}」（tick {}），未改名。", new_label, tick),
+                    true,
+                );
                 ui.invoke_focus_shortcut_layer();
                 return;
             }
@@ -9514,6 +9609,7 @@ pub fn wire_marker_actions(
     ui.on_marker_delete({
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
+        let issued_high_water = Rc::clone(&marker_issued_high_water);
         move || {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
@@ -9531,11 +9627,24 @@ pub fn wire_marker_actions(
                 marker.label.clone()
             };
             let deleted_tick = marker.tick;
-            let op = yeban_model::Op::DeletePlaybackMarker { marker };
+            // T-FIX-2020635：删除与默认名重编号同批提交（一步 undo），
+            // 高水位复位到重编号后个数，新增不跳号。
+            let (renumber_plan, default_count) = port
+                .with_project(|p| marker_renumber_plan(&p.markers, marker.id))
+                .unwrap_or_default();
+            let mut ops = vec![yeban_model::Op::DeletePlaybackMarker { marker }];
+            ops.extend(renumber_plan.into_iter().map(|(id, old_label, new_label)| {
+                yeban_model::Op::RenamePlaybackMarker {
+                    id,
+                    old_label,
+                    new_label,
+                }
+            }));
             if port
-                .commit_ops(now_ms(), "delete playback marker", vec![op])
+                .commit_ops(now_ms(), "delete playback marker", ops)
                 .is_ok()
             {
+                issued_high_water.set(default_count);
                 refresh_undo_window(&ui, port, true);
                 report_notice(
                     &ui,

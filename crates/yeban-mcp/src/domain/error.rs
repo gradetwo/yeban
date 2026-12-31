@@ -389,6 +389,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::SceneSlotTrackMismatch { .. }
         | ModelError::AudioClipTransformOnLoopingPlacement { .. }
         | ModelError::PlaybackMarkerTickOccupied { .. }
+        | ModelError::PlaybackMarkerLabelDuplicate { .. }
+        | ModelError::PlaybackMarkerLabelTooLong { .. }
         | ModelError::SectionOverlap { .. } => ErrorCode::Conflict,
     }
 }

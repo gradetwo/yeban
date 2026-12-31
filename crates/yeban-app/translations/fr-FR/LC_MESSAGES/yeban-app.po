@@ -8340,3 +8340,12 @@ msgstr "En attente de la fin de la tâche en cours ; l'application quittera auto
 
 msgid "已取消导出：输出不完整或不会产出（未写入目标文件或已清理半成品）。"
 msgstr "Export annulé : la sortie est incomplète ou ne sera pas produite (fichier cible non écrit ou sortie partielle nettoyée)."
+
+msgid "标记名称不能为空"
+msgstr "Le nom du marqueur ne peut pas être vide"
+
+msgid "标记名称过长（{} 字符，上限 {}），未改名。"
+msgstr "Nom de marqueur trop long ({} caractères, max. {}) ; non renommé."
+
+msgid "已有同名标记「{}」（tick {}），未改名。"
+msgstr "Un marqueur nommé « {} » existe déjà (tick {}) ; non renommé."

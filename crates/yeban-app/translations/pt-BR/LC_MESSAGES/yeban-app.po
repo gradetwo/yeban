@@ -8340,3 +8340,12 @@ msgstr "Aguardando a tarefa atual terminar; o aplicativo sairá automaticamente 
 
 msgid "已取消导出：输出不完整或不会产出（未写入目标文件或已清理半成品）。"
 msgstr "Exportação cancelada: a saída está incompleta ou não será produzida (arquivo de destino não foi escrito ou a saída parcial foi limpa)."
+
+msgid "标记名称不能为空"
+msgstr "O nome do marcador não pode ficar vazio"
+
+msgid "标记名称过长（{} 字符，上限 {}），未改名。"
+msgstr "Nome do marcador longo demais ({} caracteres, máx. {}); não renomeado."
+
+msgid "已有同名标记「{}」（tick {}），未改名。"
+msgstr "Já existe um marcador chamado “{}” (tick {}); não renomeado."

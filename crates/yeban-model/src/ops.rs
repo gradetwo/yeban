@@ -32,6 +32,39 @@ fn validate_display_name(field: &'static str, text: &str) -> Result<(), ModelErr
 /// 标题/作者可为空（作者缺省为空、标题缺省 `Untitled`），但非空时不得
 /// 含控制/零宽字符、也不得无可见基字（T-FIX-2020284、T-FIX-2020681：
 /// 创建工程与 setTitle/setAuthor 此前接受控制字符/纯组合标记并落盘）。
+/// 播放标记名称上限（字符数，T-FIX-2020635）：与 GUI 标尺/列表的可见
+/// 宽度相称；超长响亮拒绝，不再接受后静默省略截断显示。
+pub const MARKER_LABEL_MAX_CHARS: usize = 64;
+
+/// 播放标记名称校验（T-FIX-2020635）：非空可见名、长度有界、与其它
+/// 标记不重名。`exclude_id` 为重命名时自身 id（改回原名不算重名）。
+/// GUI 与 MCP 共用同一口径，校验在模型层一处。
+fn validate_marker_label(
+    doc: &YebanProjectV1,
+    label: &str,
+    exclude_id: Option<EntityId>,
+) -> Result<(), ModelError> {
+    validate_display_name("marker.label", label)?;
+    let chars = label.chars().count();
+    if chars > MARKER_LABEL_MAX_CHARS {
+        return Err(ModelError::PlaybackMarkerLabelTooLong {
+            chars,
+            max: MARKER_LABEL_MAX_CHARS,
+        });
+    }
+    if let Some(existing) = doc
+        .markers
+        .iter()
+        .find(|m| Some(m.id) != exclude_id && m.label == label)
+    {
+        return Err(ModelError::PlaybackMarkerLabelDuplicate {
+            tick: existing.tick,
+            label: label.chars().take(MARKER_LABEL_MAX_CHARS).collect(),
+        });
+    }
+    Ok(())
+}
+
 fn validate_no_control_chars(field: &'static str, text: &str) -> Result<(), ModelError> {
     if text.chars().any(is_invisible_or_control) || (!text.is_empty() && !has_visible_base(text)) {
         return Err(ModelError::InvalidDisplayName { field });
@@ -4262,6 +4295,7 @@ impl Op {
                 if doc.markers.iter().any(|m| m.tick == marker.tick) {
                     return Err(ModelError::PlaybackMarkerTickOccupied { tick: marker.tick });
                 }
+                validate_marker_label(doc, &marker.label, None)?;
                 Ok(())
             }
             Self::DeletePlaybackMarker { marker } => {
@@ -4272,12 +4306,17 @@ impl Op {
                 self.reject_if(current.tick != marker.tick || current.label != marker.label)?;
                 Ok(())
             }
-            Self::RenamePlaybackMarker { id, old_label, .. } => {
+            Self::RenamePlaybackMarker {
+                id,
+                old_label,
+                new_label,
+            } => {
                 let current = some_or_return!(
                     doc.markers.iter().find(|m| m.id == *id),
                     Err(ModelError::op_state_mismatch(self.name()))
                 );
                 self.reject_if(current.label != *old_label)?;
+                validate_marker_label(doc, new_label, Some(*id))?;
                 Ok(())
             }
             Self::SetChords {
@@ -7434,6 +7473,90 @@ mod playback_marker_tick_tests {
             ModelError::PlaybackMarkerTickOccupied { tick: 960 }
         ));
         assert_eq!(project.markers.len(), 1);
+    }
+
+    /// T-FIX-2020635：重名/超长/空名标记在模型层响亮拒绝（GUI 与 MCP
+    /// 同一口径）；删除后重编号的升序 Rename 序列可顺序 apply。
+    #[test]
+    fn marker_label_duplicate_long_and_empty_are_rejected() {
+        let mut project = YebanProjectV1::default();
+        let first = PlaybackMarker {
+            id: EntityId::new(),
+            tick: 288,
+            label: "Marker 1".to_owned(),
+        };
+        let second = PlaybackMarker {
+            id: EntityId::new(),
+            tick: 421,
+            label: "Marker 2".to_owned(),
+        };
+        for marker in [first.clone(), second.clone()] {
+            Op::AddPlaybackMarker { marker }
+                .apply(&mut project)
+                .expect("seed markers");
+        }
+        // 跨 tick 重名 rename 拒绝并指明冲突 tick，原名不变。
+        let error = Op::RenamePlaybackMarker {
+            id: second.id,
+            old_label: "Marker 2".to_owned(),
+            new_label: "Marker 1".to_owned(),
+        }
+        .apply(&mut project)
+        .expect_err("duplicate label must be rejected");
+        assert!(matches!(
+            error,
+            ModelError::PlaybackMarkerLabelDuplicate { tick: 288, .. }
+        ));
+        assert_eq!(project.markers[1].label, "Marker 2");
+        // 200 字超长拒绝并给上限。
+        let error = Op::RenamePlaybackMarker {
+            id: second.id,
+            old_label: "Marker 2".to_owned(),
+            new_label: "A".repeat(200),
+        }
+        .apply(&mut project)
+        .expect_err("overlong label must be rejected");
+        assert!(matches!(
+            error,
+            ModelError::PlaybackMarkerLabelTooLong {
+                chars: 200,
+                max: MARKER_LABEL_MAX_CHARS
+            }
+        ));
+        // 空名/纯空白拒绝。
+        assert!(
+            Op::RenamePlaybackMarker {
+                id: second.id,
+                old_label: "Marker 2".to_owned(),
+                new_label: "  ".to_owned(),
+            }
+            .apply(&mut project)
+            .is_err()
+        );
+        // 新增重名同样拒绝。
+        assert!(matches!(
+            Op::AddPlaybackMarker {
+                marker: PlaybackMarker {
+                    id: EntityId::new(),
+                    tick: 555,
+                    label: "Marker 1".to_owned(),
+                },
+            }
+            .apply(&mut project),
+            Err(ModelError::PlaybackMarkerLabelDuplicate { tick: 288, .. })
+        ));
+        // 删除 Marker 1 后升序重编号 Marker 2 -> Marker 1 可 apply。
+        Op::DeletePlaybackMarker { marker: first }
+            .apply(&mut project)
+            .expect("delete first");
+        Op::RenamePlaybackMarker {
+            id: second.id,
+            old_label: "Marker 2".to_owned(),
+            new_label: "Marker 1".to_owned(),
+        }
+        .apply(&mut project)
+        .expect("renumber after delete");
+        assert_eq!(project.markers[0].label, "Marker 1");
     }
 }
 

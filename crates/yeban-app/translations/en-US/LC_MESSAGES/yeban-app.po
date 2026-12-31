@@ -8341,3 +8341,12 @@ msgstr "Waiting for the current task to finish; the app will exit automatically 
 
 msgid "已取消导出：输出不完整或不会产出（未写入目标文件或已清理半成品）。"
 msgstr "Export cancelled: output is incomplete or will not be produced (target file was not written, or partial output was cleaned up)."
+
+msgid "标记名称不能为空"
+msgstr "Marker name cannot be empty"
+
+msgid "标记名称过长（{} 字符，上限 {}），未改名。"
+msgstr "Marker name too long ({} chars, max {}); not renamed."
+
+msgid "已有同名标记「{}」（tick {}），未改名。"
+msgstr "A marker named “{}” already exists (tick {}); not renamed."

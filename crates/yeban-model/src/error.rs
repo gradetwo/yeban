@@ -86,6 +86,24 @@ pub enum ModelError {
         tick: u64,
     },
 
+    /// 播放标记名称与另一标记重名（T-FIX-2020635）。
+    #[error("playback marker label already used at tick {tick}: {label}")]
+    PlaybackMarkerLabelDuplicate {
+        /// 冲突的既有标记 tick。
+        tick: u64,
+        /// 重名标签（有界回显，至多 64 字符）。
+        label: String,
+    },
+
+    /// 播放标记名称超长（T-FIX-2020635）。
+    #[error("playback marker label too long: {chars} chars, max {max}")]
+    PlaybackMarkerLabelTooLong {
+        /// 实际字符数。
+        chars: usize,
+        /// 上限字符数。
+        max: usize,
+    },
+
     /// 概率字段越界 (允许 0.0..=1.0，且必须有限)。
     #[error(
         "probability {value} out of range {:?}..={:?}",
