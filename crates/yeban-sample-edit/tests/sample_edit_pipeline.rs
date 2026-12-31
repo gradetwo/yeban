@@ -85,7 +85,7 @@ fn slice_audio_file_explicit_cuts_and_tape_transform() {
     let opts = SliceOptions {
         transform: SliceTransform::Tape { rate: 1.25 },
         base_key: 60,
-        cuts: Some(vec![0.0, 0.25, 0.50]),
+        cuts: Some(vec![0.25, 0.50]),
         ..SliceOptions::default()
     };
     let report = slice_audio_file(&src_wav, &out_dir, &opts).expect("slice audio");
