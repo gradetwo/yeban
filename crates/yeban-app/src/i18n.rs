@@ -137,7 +137,7 @@ fn localize_message_in(lang: Language, code: &str, message: &str, fallback_msgid
     if let Some(hit) = catalog.get(message) {
         return hit.clone();
     }
-    if catalog.values().any(|value| value == message) {
+    if catalog_matches_localized(catalog, message) {
         return message.to_owned();
     }
     if !message.chars().any(is_cjk) {
@@ -149,6 +149,114 @@ fn localize_message_in(lang: Language, code: &str, message: &str, fallback_msgid
     } else {
         render(&fallback, &[code.to_owned()])
     }
+}
+
+/// T-FIX-2020684：导出弹窗的失败详情在 en/fr 等非中文界面不得残留中文。
+/// 已带参数的本地化文本（无 CJK）原样返回；中文静态词条查表；未知中文动态原因
+/// 响亮回退到带错误码的本地化占位（绝不把中文原样冒充已本地化）。
+pub(crate) fn localize_export_reason_in(
+    lang: Language,
+    code: Option<&str>,
+    message: &str,
+) -> String {
+    if lang == Language::ZhCn || message.trim().is_empty() {
+        return message.to_owned();
+    }
+    let catalog = table(lang);
+    if let Some(hit) = catalog.get(message) {
+        return hit.clone();
+    }
+    if catalog_matches_localized(catalog, message) {
+        return message.to_owned();
+    }
+    if !message.chars().any(is_cjk) {
+        return message.to_owned();
+    }
+    render(
+        &tr_in(lang, "导出失败（{}）。详细原因已写入日志。"),
+        &[code.unwrap_or("EXPORT_ERROR").to_owned()],
+    )
+}
+
+/// T-FIX-2020684：导出下一步提示的本地化（静态 msgid 查表，未知中文动态
+/// 提示回退到已有的本地化下一步兜底，不残留中文）。
+pub(crate) fn localize_export_next_in(lang: Language, next: &str) -> String {
+    localize_message_in(lang, "", next, MODULE_ERROR_NEXT_FALLBACK_MSGID)
+}
+
+/// T-FIX-2020684：导出错误详情里来自 yeban-render 的 `WavError` 文本。
+/// 已知「WAV 落盘失败（动作 `路径`）: IO」形态按当前语言重排动作与模板，
+/// 其余含中文的细节响亮回退；纯技术英文（含 OS 错误）原样保留。
+pub(crate) fn localize_export_detail_in(lang: Language, detail: &str) -> String {
+    if lang == Language::ZhCn || detail.trim().is_empty() {
+        return detail.to_owned();
+    }
+    let catalog = table(lang);
+    if let Some(hit) = catalog.get(detail) {
+        return hit.clone();
+    }
+    if catalog_matches_localized(catalog, detail) {
+        return detail.to_owned();
+    }
+    if !detail.chars().any(is_cjk) {
+        return detail.to_owned();
+    }
+    if let Some(rest) = detail.strip_prefix("WAV 落盘失败（")
+        && let Some((action, rest)) = rest.split_once(" `")
+        && let Some((path, io_detail)) = rest.split_once("`）: ")
+    {
+        let action = localize_wav_action_in(lang, action);
+        let io_detail = localize_export_detail_in(lang, io_detail);
+        return trf_in(
+            lang,
+            "WAV 落盘失败（{} `{}`）: {}",
+            &[action, path.to_owned(), io_detail],
+        );
+    }
+    if let Some(rest) = detail.strip_prefix("hound 失败: ") {
+        return trf_in(lang, "hound 失败: {}", &[rest.to_owned()]);
+    }
+    tr_in(lang, "导出错误详情未本地化，已写入日志。")
+}
+
+fn localize_wav_action_in(lang: Language, action: &str) -> String {
+    if action.chars().any(is_cjk) {
+        tr_in(lang, action)
+    } else {
+        action.to_owned()
+    }
+}
+
+/// T-FIX-2020684：判断一段文本是否已经是词表译文（含带 `{}` 占位模板的已填充形态）。
+/// 日语译文本身含汉字，不能只凭“无 CJK”判断是否已本地化。
+fn catalog_matches_localized(catalog: &HashMap<String, String>, message: &str) -> bool {
+    catalog.values().any(|value| {
+        if value == message {
+            return true;
+        }
+        let placeholders = value.matches("{}").count();
+        if placeholders == 0 || value.chars().count() - placeholders * 2 < 4 {
+            return false;
+        }
+        let mut parts = value.split("{}");
+        let Some(first) = parts.next() else {
+            return false;
+        };
+        let Some(mut rest) = message.strip_prefix(first) else {
+            return false;
+        };
+        let parts: Vec<&str> = parts.collect();
+        for (index, part) in parts.iter().enumerate() {
+            if index + 1 == parts.len() {
+                return rest.ends_with(part);
+            }
+            let Some(pos) = rest.find(part) else {
+                return false;
+            };
+            rest = &rest[pos + part.len()..];
+        }
+        true
+    })
 }
 
 pub(crate) fn is_cjk(ch: char) -> bool {
