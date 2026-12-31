@@ -3375,6 +3375,13 @@ pub fn autosave_draft_tick(
     if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &revision) {
         return DraftTick::SkippedUnchanged;
     }
+    if RECOVERY_SCAN_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst) {
+        // Large-project recovery scan has not finished populating
+        // `recovery_paths_snapshot()` yet; defer so autosave cannot overwrite
+        // an existing recoverable `.yeban.autosave` draft (ISS-MXYVP4BD-F5F868).
+        announce_deferred_recovery(ui, &draft_path);
+        return DraftTick::DeferredRecoveryPending;
+    }
     let pending_recovery = recovery_paths_snapshot();
     if pending_recovery
         .iter()
@@ -9330,5 +9337,53 @@ mod normalize_peak_tests {
         assert_eq!(normalized_gain_db_for_peak(-0.5), None);
         assert_eq!(normalized_gain_db_for_peak(f32::NAN), None);
         assert_eq!(normalized_gain_db_for_peak(f32::INFINITY), None);
+    }
+}
+
+#[cfg(test)]
+mod autosave_recovery_race_tests {
+    use super::{DraftTick, RECOVERY_SCAN_IN_FLIGHT, RecoveryScanFlightGuard, autosave_draft_tick};
+    use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
+    use std::rc::Rc;
+    use std::sync::atomic::Ordering;
+    use yeban_ui_test_port::render::LivePort;
+    use yeban_ui_test_port::{Permission, Size};
+
+    struct TargetRestoreGuard(Option<PathBuf>);
+    impl Drop for TargetRestoreGuard {
+        fn drop(&mut self) {
+            crate::autosave::set_current_target(self.0.take());
+        }
+    }
+
+    /// ISS-MXYVP4BD-F5F868：大工程后台恢复扫描仍在进行时，`autosave_draft_tick`
+    /// 必须整跳让路（`DeferredRecoveryPending`），不得提前覆写已有有效草稿。
+    #[test]
+    fn autosave_defers_while_recovery_scan_is_in_flight() {
+        let _target_guard = TargetRestoreGuard(crate::autosave::current_target());
+        let project_path =
+            std::env::temp_dir().join(format!("yeban-iss-mxyvp4bd-{}.yeban", std::process::id()));
+        crate::autosave::set_current_target(Some(project_path));
+
+        let view = crate::bridge::ViewState::demo();
+        let scene = crate::scene::DemoScene::from_view(&view);
+        let live = LivePort::new(Size::new(1600, 1000), Permission::Interactive, None, || {
+            crate::host::build_main_window(&view, &scene)
+        })
+        .expect("Tier-1 platform + main window");
+
+        let shared = crate::undo::SharedProject::new(yeban_model::YebanProjectV1::default());
+        let session =
+            crate::undo::session_from_archive("test", shared, &[], 0).expect("empty undo session");
+        let port = Rc::new(crate::undo::UndoPort::new(session));
+        let last_written = Rc::new(RefCell::new(None));
+        let last_generation = Rc::new(Cell::new(crate::autosave::save_generation()));
+
+        RECOVERY_SCAN_IN_FLIGHT.store(true, Ordering::SeqCst);
+        let _scan_guard = RecoveryScanFlightGuard;
+
+        let tick = autosave_draft_tick(live.ui(), &port, &last_written, &last_generation);
+        assert_eq!(tick, DraftTick::DeferredRecoveryPending);
     }
 }

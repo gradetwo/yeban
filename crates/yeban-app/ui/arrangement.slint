@@ -2131,10 +2131,18 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
 
+                arr_tracks_viewport := Rectangle {
+                    x: 0px;
+                    y: Math.max(0px, -arr_tracks_flickable.content-y);
+                    width: parent.width;
+                    height: Math.max(0px, arr_tracks_flickable.height);
+                    background: transparent;
+                    property <length> view-top: self.y;
+
                 for trk[idx] in root.tracks : Rectangle {
-                    property <bool> in-viewport: (root.track-ys[idx] + root.track-heights[idx]) >= (root.scroll-y - 200px)
-                        && root.track-ys[idx] <= (root.scroll-y + arr_tracks_flickable.height + 200px);
-                    y: self.in-viewport ? root.track-ys[idx] : root.scroll-y;
+                    property <bool> in-viewport: (root.track-ys[idx] + root.track-heights[idx]) >= (arr_tracks_viewport.view-top - 200px)
+                        && root.track-ys[idx] <= (arr_tracks_viewport.view-top + arr_tracks_viewport.height + 200px);
+                    y: self.in-viewport ? (root.track-ys[idx] - arr_tracks_viewport.view-top) : 0px;
                     height: self.in-viewport ? root.track-heights[idx] : 0px;
                     width: parent.width;
                     visible: trk.visible && self.in-viewport;
@@ -4232,7 +4240,7 @@ export component ArrangementViewport inherits Rectangle {
 
                 if root.track-reorder-preview-index >= 0 : Rectangle {
                     x: 0px;
-                    y: root.track-reorder-preview-y * 1px;
+                    y: root.track-reorder-preview-y * 1px - arr_tracks_viewport.view-top;
                     width: parent.width;
                     height: 2px;
                     background: Tokens.gold;
@@ -4243,7 +4251,7 @@ export component ArrangementViewport inherits Rectangle {
 
                 if root.clip-drag-preview-track-index >= 0 : Rectangle {
                     x: 0px;
-                    y: root.clip-drag-preview-track-y * 1px;
+                    y: root.clip-drag-preview-track-y * 1px - arr_tracks_viewport.view-top;
                     width: parent.width;
                     height: 2px;
                     background: Tokens.gold;
@@ -4253,9 +4261,11 @@ export component ArrangementViewport inherits Rectangle {
                 }
 
                 Rectangle {
-                    property <bool> footer-visible: (root.sheet-height + 42px) <= (root.scroll-y + arr_tracks_flickable.height + 200px);
+                    property <bool> footer-visible: (root.sheet-height + 42px) <= (arr_tracks_viewport.view-top + arr_tracks_viewport.height + 200px)
+                        && (root.sheet-height + 42px + 38px) >= (arr_tracks_viewport.view-top - 200px);
                     visible: self.footer-visible;
-                    y: self.footer-visible ? (root.sheet-height + 42px) : root.scroll-y;
+                    y: self.footer-visible ? (root.sheet-height + 42px - arr_tracks_viewport.view-top) : 0px;
+                    width: parent.width;
                     vertical-stretch: 0;
                     height: self.footer-visible ? 38px : 0px;
                     background: transparent;
@@ -4457,7 +4467,7 @@ export component ArrangementViewport inherits Rectangle {
                 Rectangle {
                     visible: root.marquee-active;
                     x: Math.min(root.marquee-x0, root.marquee-x1);
-                    y: Math.min(root.marquee-y0, root.marquee-y1);
+                    y: Math.min(root.marquee-y0, root.marquee-y1) - arr_tracks_viewport.view-top;
                     width: Math.abs(root.marquee-x1 - root.marquee-x0);
                     height: Math.abs(root.marquee-y1 - root.marquee-y0);
                     background: Tokens.selection.with-alpha(0.15);
@@ -4465,6 +4475,7 @@ export component ArrangementViewport inherits Rectangle {
                     border-color: Tokens.selection;
                     accessible-role: region;
                     accessible-id: "arrangement-lane-marquee-area";
+                }
                 }
             }
 

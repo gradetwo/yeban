@@ -11162,19 +11162,21 @@ pub(super) fn current_audio_track<'a>(
     project: &'a yeban_model::YebanProjectV1,
     selected: Option<&str>,
 ) -> Option<&'a yeban_model::TrackV3> {
-    selected
-        .filter(|text| !text.is_empty())
-        .and_then(|text| text.parse::<yeban_model::EntityId>().ok())
-        .and_then(|id| project.tracks.get(&id))
-        .filter(|track| {
-            track.kind == yeban_model::TrackKind::Audio && track.id != project.master_bus_track_id
-        })
-        .or_else(|| {
-            project
-                .tracks
-                .values()
-                .find(|track| track.kind == yeban_model::TrackKind::Audio)
-        })
+    if let Some(text) = selected.filter(|text| !text.is_empty()) {
+        // Explicit selection must NOT silently fall back to an unrelated Audio track
+        // (ISS-MY1M5VBL-36965F).
+        return text
+            .parse::<yeban_model::EntityId>()
+            .ok()
+            .and_then(|id| project.tracks.get(&id))
+            .filter(|track| {
+                track.kind == yeban_model::TrackKind::Audio
+                    && track.id != project.master_bus_track_id
+            });
+    }
+    project.tracks.values().find(|track| {
+        track.kind == yeban_model::TrackKind::Audio && track.id != project.master_bus_track_id
+    })
 }
 
 /// 提交成功后把**新轨 / 落点片段**变成当前编辑对象：轨道头高亮、检查器与卷帘都跟着它。
@@ -11287,7 +11289,17 @@ pub(super) fn place_pool_audio_clip(
         };
         let plan = match resolved_mode {
             AudioPlacementMode::Current => {
-                let target = current_audio_track(project, selected.as_deref());
+                // When the user explicitly selected a non-master non-Audio track, pass it
+                // through so audio_clip_placement_ops_for_clip_on surfaces its explicit
+                // non-Audio rejection instead of "no track" (ISS-MY1M5VBL-36965F).
+                let target = current_audio_track(project, selected.as_deref()).or_else(|| {
+                    selected
+                        .as_deref()
+                        .filter(|text| !text.is_empty())
+                        .and_then(|text| text.parse::<yeban_model::EntityId>().ok())
+                        .and_then(|id| project.tracks.get(&id))
+                        .filter(|track| track.id != project.master_bus_track_id)
+                });
                 crate::bridge::audio_clip_placement_ops_for_clip_on(
                     project,
                     clip_id,
@@ -12246,7 +12258,8 @@ mod t_fix_2020545_multiselect_tests {
         assert_eq!(kept, vec![alive.clone()]);
         assert_eq!(primary, alive);
         let (kept, primary) =
-            reconcile_clip_selection(&project, &[deleted.clone()], &deleted).expect("必须对账");
+            reconcile_clip_selection(&project, std::slice::from_ref(&deleted), &deleted)
+                .expect("必须对账");
         assert!(kept.is_empty());
         assert!(primary.is_empty());
         assert!(
@@ -12292,5 +12305,65 @@ mod t_fix_2020545_multiselect_tests {
         assert_eq!(plan.len(), 2, "两个选中音频片段都必须进规划");
         assert_eq!(failures.len(), 1, "已删片段必须点名");
         assert!(failures[0].contains("已不在工程里"));
+    }
+}
+
+#[cfg(test)]
+mod current_audio_track_tests {
+    use super::current_audio_track;
+    use yeban_model::{EntityId, TrackKind, TrackV3, YebanProjectV1};
+
+    fn project_with_midi_and_audio() -> (YebanProjectV1, EntityId, EntityId) {
+        let mut project = YebanProjectV1::default();
+        let midi_id = EntityId::new();
+        let audio_id = EntityId::new();
+        project.tracks.insert(
+            midi_id,
+            TrackV3 {
+                id: midi_id,
+                name: "Keys".to_owned(),
+                kind: TrackKind::Midi,
+                ..TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            audio_id,
+            TrackV3 {
+                id: audio_id,
+                name: "Bass".to_owned(),
+                kind: TrackKind::Audio,
+                ..TrackV3::default()
+            },
+        );
+        (project, midi_id, audio_id)
+    }
+
+    /// ISS-MY1M5VBL-36965F：显式选中 MIDI 轨时不得静默回退到另一条 Audio 轨。
+    #[test]
+    fn selected_midi_track_does_not_fallback_to_audio() {
+        let (project, midi_id, _) = project_with_midi_and_audio();
+        let selected = midi_id.to_canonical_string();
+        assert!(current_audio_track(&project, Some(&selected)).is_none());
+    }
+
+    #[test]
+    fn selected_audio_track_returns_exact_track() {
+        let (project, _, audio_id) = project_with_midi_and_audio();
+        let selected = audio_id.to_canonical_string();
+        let found = current_audio_track(&project, Some(&selected)).expect("audio track");
+        assert_eq!(found.id, audio_id);
+    }
+
+    #[test]
+    fn empty_or_none_selection_falls_back_to_first_non_master_audio_track() {
+        let (project, _, audio_id) = project_with_midi_and_audio();
+        assert_eq!(
+            current_audio_track(&project, None).map(|t| t.id),
+            Some(audio_id)
+        );
+        assert_eq!(
+            current_audio_track(&project, Some("")).map(|t| t.id),
+            Some(audio_id)
+        );
     }
 }
