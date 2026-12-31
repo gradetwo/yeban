@@ -1744,3 +1744,26 @@ mod placement_cue_marker_list_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod t2020576_receipt_locale_tests {
+    use super::super::{current_language, set_current_language};
+    use super::humanize_module_receipt;
+    use crate::cli::Language;
+
+    /// T-FIX-2020576：非中文界面下回执前缀（动作名 + 没做成）随语言，
+    /// 不再「启动选择器 没做成 · <已本地化正文>」混排。
+    #[test]
+    fn receipt_prefix_follows_ui_language() {
+        let restore = current_language();
+        set_current_language(Language::EnUs);
+        let text = humanize_module_receipt(
+            "module:action=startup-chooser:outcome=error:message=\"Failed to open\"",
+        );
+        set_current_language(restore);
+        assert!(text.contains("Startup chooser"), "actual: {text}");
+        assert!(text.contains("failed"), "actual: {text}");
+        assert!(!text.contains("启动选择器"), "actual: {text}");
+        assert!(!text.contains("没做成"), "actual: {text}");
+    }
+}

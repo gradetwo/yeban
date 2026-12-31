@@ -5755,8 +5755,8 @@ pub(super) fn parse_eq_number(label: &str, text: &str) -> Result<f32, String> {
     if trimmed.is_empty() {
         return Err(crate::trf!("通道 EQ {} 是空的", label));
     }
-    let value = trimmed
-        .parse::<f32>()
+    let value = crate::i18n::parse_number(trimmed)
+        .map(|value| value as f32)
         .map_err(|_| crate::trf!("通道 EQ {} `{}` 不是数字", label, trimmed))?;
     if !value.is_finite() {
         return Err(crate::trf!("通道 EQ {} 不是有限数", label));
@@ -7617,7 +7617,9 @@ pub(super) fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<Audio
 
 /// ⭐ **「设置 → 音频」面板接线**（T-FIX-71）：设备选择（输出/输入）、
 pub(super) fn format_input_latency_text(ms: Option<f32>) -> String {
-    ms.map_or_else(String::new, |ms| format!("{ms:?}"))
+    ms.map_or_else(String::new, |ms| {
+        crate::i18n::localize_decimal_in(current_language(), &format!("{ms:?}"))
+    })
 }
 
 /// ⭐ T-FIX-2005295：解析手填输入延迟（毫秒）。
@@ -7626,8 +7628,8 @@ pub(super) fn parse_input_latency_text(text: &str) -> Result<Option<f32>, String
     if text.is_empty() {
         return Ok(None);
     }
-    let ms = text
-        .parse::<f32>()
+    let ms = crate::i18n::parse_number(text)
+        .map(|value| value as f32)
         .map_err(|_| crate::trf!("输入延迟“{}”不是数字（单位是毫秒）", text))?;
     if !ms.is_finite() || ms < 0.0 || ms > crate::settings::MAX_INPUT_LATENCY_MS {
         return Err(crate::trf!(

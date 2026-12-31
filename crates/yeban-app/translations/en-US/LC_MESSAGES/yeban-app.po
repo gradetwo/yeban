@@ -7993,3 +7993,315 @@ msgstr "No action to undo"
 
 msgid "没有可重做的操作"
 msgstr "No action to redo"
+
+msgid "内置六段塑形均衡器（EQ）"
+msgstr "Built-in 6-band sculpting equalizer (EQ)"
+
+msgid "内置算法混响（Freeverb）"
+msgstr "Built-in algorithmic reverb (Freeverb)"
+
+msgid "内置软膝动态压缩器（Compressor）"
+msgstr "Built-in soft-knee dynamics compressor (Compressor)"
+
+msgid "内置乒乓立体声延迟（Delay）"
+msgstr "Built-in ping-pong stereo delay (Delay)"
+
+msgid "内置卷积混响（Convolution Reverb）"
+msgstr "Built-in convolution reverb (Convolution Reverb)"
+
+msgid "内置采样延迟 / 相位对齐（Sample Delay）"
+msgstr "Built-in sample delay / phase alignment (Sample Delay)"
+
+msgid "内置软/硬削波器（Clipper）"
+msgstr "Built-in soft/hard clipper (Clipper)"
+
+msgid "内置磁带饱和（Tape Saturation）"
+msgstr "Built-in tape saturation (Tape Saturation)"
+
+msgid "内置母带真峰值限制器（Limiter）"
+msgstr "Built-in mastering true-peak limiter (Limiter)"
+
+msgid "内置噪声门 / 侧链闪避器（Noise Gate）"
+msgstr "Built-in noise gate / sidechain ducker (Noise Gate)"
+
+msgid "内置吉他箱头与箱体模拟（Amp & Cab）"
+msgstr "Built-in guitar amp & cabinet simulation (Amp & Cab)"
+
+msgid "内置三段多段压缩器（Multiband Compressor）"
+msgstr "Built-in 3-band multiband compressor (Multiband Compressor)"
+
+msgid "内置齿音消除器（De-Esser）"
+msgstr "Built-in de-esser (De-Esser)"
+
+msgid "内置立体声调制合唱（Chorus）"
+msgstr "Built-in stereo modulated chorus (Chorus)"
+
+msgid "内置梳状调制镶边（Flanger）"
+msgstr "Built-in comb-modulated flanger (Flanger)"
+
+msgid "内置全湿调制颤音（Vibrato）"
+msgstr "Built-in fully-wet modulated vibrato (Vibrato)"
+
+msgid "内置立体声微移调加厚（Micro-Pitch）"
+msgstr "Built-in stereo micro-pitch thickener (Micro-Pitch)"
+
+msgid "内置自动人声电平骑乘（Vocal Rider）"
+msgstr "Built-in automatic vocal level rider (Vocal Rider)"
+
+msgid "内置共振峰移调塑形器（Vocal Shifter）"
+msgstr "Built-in formant pitch shifter (Vocal Shifter)"
+
+msgid "内置梳状滤波共振（Comb Filter）"
+msgstr "Built-in comb filter resonance (Comb Filter)"
+
+msgid "内置瞬态塑形器（Transient Shaper）"
+msgstr "Built-in transient shaper (Transient Shaper)"
+
+msgid "内置位深/采样率碾碎（Bit Crusher）"
+msgstr "Built-in bit-depth/sample-rate crusher (Bit Crusher)"
+
+msgid "内置噪声源（Noise Source）"
+msgstr "Built-in noise source (Noise Source)"
+
+msgid "内置 FX"
+msgstr "Built-in FX"
+
+msgid "欢迎来到夜半"
+msgstr "Welcome to Yeban"
+
+msgid "夜半是一款 AI 原生的编曲工作站：中间排轨道、底部写音符与混音、左边挑音色。这一圈导览带你把五个主要区域认一遍，每一步都会把界面切到正讲的那一区。随时可以跳过；之后想再看，从「帮助 → 新手引导」重开。"
+msgstr "Yeban is an AI-native arranging workstation: tracks in the middle, notes and mixing at the bottom, sounds on the left. This tour walks you through the five main areas, switching the interface to each one as it goes. Skip any time; to see it again later, reopen it from Help → Guided Tour."
+
+msgid "走带栏：播放与速度"
+msgstr "Transport bar: playback and tempo"
+
+msgid "窗口最上方是走带栏：播放 / 暂停（空格键）、停止、回到开头、循环开关都在这里，速度（BPM）的显示与敲入也在这一行。当前打开的是演示工程时，按一下空格即可试听；空工程需要先添加片段或导入音频后才会出声。"
+msgstr "At the very top is the transport bar: play/pause (spacebar), stop, return to start, and the loop switch all live here, along with the tempo (BPM) display and entry. With the demo project open, press space to listen; an empty project needs clips added or audio imported before it makes sound."
+
+msgid "轨道区：一切编排发生的地方"
+msgstr "Track area: where all arranging happens"
+
+msgid "中间是编曲区：一条轨道一行，片段（Clip）摆在时间轴上。拖动片段改位置，拖边缘改长度。工具行上有「吸附」开关与网格精度（1/1 到 1/64 七档，缺省 1/16）：开时拖动按网格取整，关时自由拖动。轨道头工具行的最前面是「轨道菜单」。段落标记与小节标尺在编曲区上方。"
+msgstr "The middle is the arrangement area: one track per row, clips laid out on the timeline. Drag a clip to move it, drag its edges to resize. The toolbar has a Snap switch and grid resolution (seven steps from 1/1 to 1/64, default 1/16): with snap on, drags round to the grid; off, they move freely. The Track Menu sits at the front of the track-header toolbar. Section markers and the bar ruler are above the arrangement."
+
+msgid "钢琴卷帘：写音符的地方"
+msgstr "Piano roll: where notes are written"
+
+msgid "底部的第四个页签是钢琴卷帘（前三个依次是设备堆叠、设备机架、混音控制台；按 P 打开）：横轴是时间、纵轴是音高。数字键 2 是绘制工具，点下去就是一个音符。导览已经帮你切到了这一页——往下看就是它。"
+msgstr "The fourth tab at the bottom is the piano roll (the first three are device stack, device rack, and mixer; press P to open it): time runs horizontally, pitch vertically. Number key 2 is the draw tool — click and a note appears. The tour has already switched you to this tab; look below."
+
+msgid "混音控制台：推子与效果"
+msgstr "Mixer: faders and effects"
+
+msgid "底部的第三个页签是混音控制台（按 X 打开）：每条轨道一个通道条，条顶是轨名行（超长省略；主控条显示 Master），再往下是声像、静音 / 独奏和推子，轨道的效果链也从这里进。导览已经帮你切到了这一页。"
+msgstr "The third tab at the bottom is the mixer (press X to open it): one channel strip per track, with the track name at the top (truncated when long; the master strip shows Master), then pan, mute/solo, and the fader; each track's effect chain is reached from here too. The tour has already switched you to this tab."
+
+msgid "检查器与音色库"
+msgstr "Inspector and sound library"
+
+msgid "左栏是通道检查器（按 I 显隐）：选中哪条轨道，这里就显示它的通道参数；左栏下方是音色库，预置音色与 SFZ 音色从这里挑。导览已经确保检查器是打开的，看左边就是。"
+msgstr "The left column is the channel inspector (press I to show/hide): whichever track is selected, its channel parameters show here; below it is the sound library, where preset and SFZ sounds are picked. The tour has made sure the inspector is open — just look left."
+
+msgid "导览结束"
+msgstr "Tour complete"
+
+msgid "五个区域都认完了。想系统地学，用「帮助 → 教学课程」跟着写出你的第一段旋律；忘了键位看「帮助 → 快捷键速查」；完整说明在「帮助 → 用户手册」里。"
+msgstr "You have seen all five areas. To learn systematically, follow Help → Lessons and write your first melody; if you forget a shortcut, see Help → Shortcut Reference; the full guide is under Help → User Manual."
+
+msgid "导出音频"
+msgstr "Export audio"
+
+msgid "导出分轨"
+msgstr "Export stems"
+
+msgid "导出 Ableton Live Set"
+msgstr "Export Ableton Live Set"
+
+msgid "导出 Logic Pro 工程"
+msgstr "Export Logic Pro project"
+
+msgid "装载音源"
+msgstr "Load sound source"
+
+msgid "撤销"
+msgstr "Undo"
+
+msgid "重做"
+msgstr "Redo"
+
+msgid "生成测试音 WAV（非麦克风）"
+msgstr "Generate test-tone WAV (not a microphone)"
+
+msgid "硬件 MIDI 输入"
+msgstr "Hardware MIDI input"
+
+msgid "演示工程下载"
+msgstr "Demo project download"
+
+msgid "启动选择器"
+msgstr "Startup chooser"
+
+msgid "自动保存"
+msgstr "Autosave"
+
+msgid "草稿恢复"
+msgstr "Draft recovery"
+
+msgid "{} 已取消（未做改动）"
+msgstr "{} cancelled (no changes made)"
+
+msgid "已取消（未做改动）"
+msgstr "Cancelled (no changes made)"
+
+msgid "正在处理…"
+msgstr "Working…"
+
+msgid "{} 加载中…"
+msgstr "{} loading…"
+
+msgid " · 下一步：{}"
+msgstr " · Next step: {}"
+
+msgid "（持久化警告：{}）"
+msgstr " (durability warning: {})"
+
+msgid "（样本未核对：samples_checked=no）"
+msgstr " (samples not checked: samples_checked=no)"
+
+msgid "（缺 {} 个样本，已回退 440 Hz 正弦）"
+msgstr " ({} samples missing, fell back to a 440 Hz sine)"
+
+msgid "（缺 {} 个样本，已回退 440 Hz 正弦：{}）"
+msgstr " ({} samples missing, fell back to a 440 Hz sine: {})"
+
+msgid "（{} 个 #include 被跳过）"
+msgstr " ({} #include directives skipped)"
+
+msgid "（{} 个 #include 被跳过：{}）"
+msgstr " ({} #include directives skipped: {})"
+
+msgid "（主总线已排除）"
+msgstr " (master bus excluded)"
+
+msgid "没做成"
+msgstr "failed"
+
+msgid "已丢弃"
+msgstr "discarded"
+
+msgid "完成"
+msgstr "done"
+
+msgid "上一步操作完成{}{}"
+msgstr "Previous operation done{}{}"
+
+msgid "未知操作"
+msgstr "unknown operation"
+
+msgid "上一步操作没做成 · {}{}"
+msgstr "Previous operation failed · {}{}"
+
+msgid "--midi-in 失败: {}"
+msgstr "--midi-in failed: {}"
+
+msgid "--midi-in 音符路径失败: {}"
+msgstr "--midi-in note path failed: {}"
+
+msgid "打开 `{}` 失败: {}"
+msgstr "Failed to open `{}`: {}"
+
+msgid "工程投影失败 ({}) —— 界面无法由此工程驱动"
+msgstr "Project projection failed ({}) — the interface cannot be driven by this project"
+
+msgid "保存到 `{}` 失败: {}"
+msgstr "Failed to save to `{}`: {}"
+
+msgid "另存为的目标已存在 `{}` ⇒ 拒绝覆盖（与 MCP saveAs 同口径；换一个新路径，或先打开它再保存）"
+msgstr "Save-as target already exists `{}` ⇒ refusing to overwrite (same rule as MCP saveAs; choose a new path, or open it first and then save)"
+
+msgid "保存到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)"
+msgstr "Saved to `{}` and committed, but the directory entry's durability is unconfirmed: {} (committed=true durability=warning)"
+
+msgid "导出到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)"
+msgstr "Exported to `{}` and committed, but the directory entry's durability is unconfirmed: {} (committed=true durability=warning)"
+
+msgid "导出元素清单到 `{}` 失败: {}"
+msgstr "Failed to export the element list to `{}`: {}"
+
+msgid "录音到 `{}` 失败: {}"
+msgstr "Failed to record to `{}`: {}"
+
+msgid "用法错误: {}"
+msgstr "Usage error: {}"
+
+msgid "装载 SFZ `{}` 失败: {}"
+msgstr "Failed to load SFZ `{}`: {}"
+
+msgid "把 `{}` 装到音轨失败: {}"
+msgstr "Failed to load `{}` onto the track: {}"
+
+msgid "从 `{}` 导入 MIDI 失败: {} · 下一步：{}"
+msgstr "Failed to import MIDI from `{}`: {} · Next step: {}"
+
+msgid "从 `{}` 导入 MusicXML 失败: {} · 下一步：{}"
+msgstr "Failed to import MusicXML from `{}`: {} · Next step: {}"
+
+msgid "从 `{}` 导入音频失败: {} · 下一步：{}"
+msgstr "Failed to import audio from `{}`: {} · Next step: {}"
+
+msgid "导出 MIDI 到 `{}` 失败: {}"
+msgstr "Failed to export MIDI to `{}`: {}"
+
+msgid "导出 MusicXML 到 `{}` 失败: {}"
+msgstr "Failed to export MusicXML to `{}`: {}"
+
+msgid "导出 WAV 到 `{}` 失败: {}"
+msgstr "Failed to export WAV to `{}`: {}"
+
+msgid "导出 .als 到 `{}` 失败: {}"
+msgstr "Failed to export .als to `{}`: {}"
+
+msgid "导出 .logicx 到 `{}` 失败: {}"
+msgstr "Failed to export .logicx to `{}`: {}"
+
+msgid "导出总览图到 `{}` 失败 [{}]: {}"
+msgstr "Failed to export the overview image to `{}` [{}]: {}"
+
+msgid "编辑采样 `{}` 失败 [{}]: {}"
+msgstr "Failed to edit sample `{}` [{}]: {}"
+
+msgid "切片 `{}` 失败 [{}]: {}"
+msgstr "Failed to slice `{}` [{}]: {}"
+
+msgid "导出 LRC 到 `{}` 失败: {}"
+msgstr "Failed to export LRC to `{}`: {}"
+
+msgid "只读扫描 demo 目录 `{}` 失败: {}"
+msgstr "Failed to scan the demo directory `{}` read-only: {}"
+
+msgid "`{}` 需要本次构建带 `--features {}` (默认构建里那条导出路径不存在; parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "`{}` requires this build to include `--features {}` (that export path does not exist in the default build; both parse() and run_batch() reject it, never silently ignored)"
+
+msgid "{} 需要本次构建带 `--features {}` (§8.2 的 structs 与取整函数住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{} requires this build to include `--features {}` (the §8.2 structs and rounding functions live in yeban-mcp; that dependency edge does not exist in the default build ⇒ both parse() and run_batch() reject it, never silently ignored)"
+
+msgid "{} 需要本次构建带 `--features {}` (执行管线 `parse_ops` / `compile` / `UndoPort` 提交住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{} requires this build to include `--features {}` (the execution pipeline `parse_ops` / `compile` / `UndoPort` commit lives in yeban-mcp; that dependency edge does not exist in the default build ⇒ both parse() and run_batch() reject it, never silently ignored)"
+
+msgid "{} 需要本次构建带 `--features {}` (渲染与落盘 `stems::export` / `stems::write` 住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{} requires this build to include `--features {}` (rendering and writing `stems::export` / `stems::write` live in yeban-mcp; that dependency edge does not exist in the default build ⇒ both parse() and run_batch() reject it, never silently ignored)"
+
+msgid "批量编辑 `{}` 失败 [{}]: {}"
+msgstr "Batch edit of `{}` failed [{}]: {}"
+
+msgid "导出分轨到 `{}` 失败 [{}]: {}"
+msgstr "Failed to export stems to `{}` [{}]: {}"
+
+msgid "`--headless-idle` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造 ⇒ 读数会假绿; 正确入口是 crate::headless_idle::run"
+msgstr "`--headless-idle` cannot go through run_batch: that path has zero Slint dependency and constructs no widget-tree objects ⇒ readings would be false-green; the correct entry is crate::headless_idle::run"
+
+msgid "`{}` 不能走 run_batch: 那条路径是一次性命令 (跑完就退出), 而控制面要挂在**正在跑的** GUI 进程里 (形态 A) ⇒ 挂上去只会刚绑好就拆掉"
+msgstr "`{}` cannot go through run_batch: that path is a one-shot command (exits when done), while the control plane must hang off the **running** GUI process (form A) ⇒ attaching there would bind and immediately tear down"
+
+msgid "`{}` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造, 而 ui/* 的全部内容都长在那棵树上面 ⇒ 正确入口是 crate::ui_mcp_serve::run"
+msgstr "`{}` cannot go through run_batch: that path has zero Slint dependency and constructs no widget-tree objects, while everything under ui/* grows on that tree ⇒ the correct entry is crate::ui_mcp_serve::run"

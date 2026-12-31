@@ -7992,3 +7992,315 @@ msgstr "실행 취소할 작업이 없습니다"
 
 msgid "没有可重做的操作"
 msgstr "다시 실행할 작업이 없습니다"
+
+msgid "内置六段塑形均衡器（EQ）"
+msgstr "내장 6밴드 스컬프팅 이퀄라이저(EQ)"
+
+msgid "内置算法混响（Freeverb）"
+msgstr "내장 알고리즘 리버브(Freeverb)"
+
+msgid "内置软膝动态压缩器（Compressor）"
+msgstr "내장 소프트 니 다이내믹 컴프레서(Compressor)"
+
+msgid "内置乒乓立体声延迟（Delay）"
+msgstr "내장 핑퐁 스테레오 딜레이(Delay)"
+
+msgid "内置卷积混响（Convolution Reverb）"
+msgstr "내장 컨볼루션 리버브(Convolution Reverb)"
+
+msgid "内置采样延迟 / 相位对齐（Sample Delay）"
+msgstr "내장 샘플 딜레이 / 위상 정렬(Sample Delay)"
+
+msgid "内置软/硬削波器（Clipper）"
+msgstr "내장 소프트/하드 클리퍼(Clipper)"
+
+msgid "内置磁带饱和（Tape Saturation）"
+msgstr "내장 테이프 새츄레이션(Tape Saturation)"
+
+msgid "内置母带真峰值限制器（Limiter）"
+msgstr "내장 마스터링 트루피크 리미터(Limiter)"
+
+msgid "内置噪声门 / 侧链闪避器（Noise Gate）"
+msgstr "내장 노이즈 게이트 / 사이드체인 덕커(Noise Gate)"
+
+msgid "内置吉他箱头与箱体模拟（Amp & Cab）"
+msgstr "내장 기타 앰프 & 캐비닛 시뮬레이션(Amp & Cab)"
+
+msgid "内置三段多段压缩器（Multiband Compressor）"
+msgstr "내장 3밴드 멀티밴드 컴프레서(Multiband Compressor)"
+
+msgid "内置齿音消除器（De-Esser）"
+msgstr "내장 디에서(De-Esser)"
+
+msgid "内置立体声调制合唱（Chorus）"
+msgstr "내장 스테레오 모듈레이션 코러스(Chorus)"
+
+msgid "内置梳状调制镶边（Flanger）"
+msgstr "내장 콤 모듈레이션 플랜저(Flanger)"
+
+msgid "内置全湿调制颤音（Vibrato）"
+msgstr "내장 풀 웻 모듈레이션 비브라토(Vibrato)"
+
+msgid "内置立体声微移调加厚（Micro-Pitch）"
+msgstr "내장 스테레오 마이크로피치 시크너(Micro-Pitch)"
+
+msgid "内置自动人声电平骑乘（Vocal Rider）"
+msgstr "내장 자동 보컬 레벨 라이더(Vocal Rider)"
+
+msgid "内置共振峰移调塑形器（Vocal Shifter）"
+msgstr "내장 포먼트 피치 시프터(Vocal Shifter)"
+
+msgid "内置梳状滤波共振（Comb Filter）"
+msgstr "내장 콤 필터 레조넌스(Comb Filter)"
+
+msgid "内置瞬态塑形器（Transient Shaper）"
+msgstr "내장 트랜지언트 셰이퍼(Transient Shaper)"
+
+msgid "内置位深/采样率碾碎（Bit Crusher）"
+msgstr "내장 비트뎁스/샘플레이트 크러셔(Bit Crusher)"
+
+msgid "内置噪声源（Noise Source）"
+msgstr "내장 노이즈 소스(Noise Source)"
+
+msgid "内置 FX"
+msgstr "내장 FX"
+
+msgid "欢迎来到夜半"
+msgstr "Yeban에 오신 것을 환영합니다"
+
+msgid "夜半是一款 AI 原生的编曲工作站：中间排轨道、底部写音符与混音、左边挑音色。这一圈导览带你把五个主要区域认一遍，每一步都会把界面切到正讲的那一区。随时可以跳过；之后想再看，从「帮助 → 新手引导」重开。"
+msgstr "Yeban은 AI 네이티브 편곡 워크스테이션입니다. 가운데에 트랙, 아래에 노트와 믹싱, 왼쪽에 음색이 있습니다. 이 투어는 다섯 가지 주요 영역을 차례로 보여 주며 화면을 전환합니다. 언제든 건너뛸 수 있고, 나중에 도움말 → 가이드 투어에서 다시 열 수 있습니다."
+
+msgid "走带栏：播放与速度"
+msgstr "트랜스포트 바: 재생과 템포"
+
+msgid "窗口最上方是走带栏：播放 / 暂停（空格键）、停止、回到开头、循环开关都在这里，速度（BPM）的显示与敲入也在这一行。当前打开的是演示工程时，按一下空格即可试听；空工程需要先添加片段或导入音频后才会出声。"
+msgstr "맨 위가 트랜스포트 바입니다. 재생/일시정지(스페이스바), 정지, 처음으로, 루프 스위치와 템포(BPM) 표시·입력이 여기에 있습니다. 데모 프로젝트가 열려 있으면 스페이스로 들어 볼 수 있고, 빈 프로젝트는 클립을 추가하거나 오디오를 가져와야 소리가 납니다."
+
+msgid "轨道区：一切编排发生的地方"
+msgstr "트랙 영역: 모든 편곡이 일어나는 곳"
+
+msgid "中间是编曲区：一条轨道一行，片段（Clip）摆在时间轴上。拖动片段改位置，拖边缘改长度。工具行上有「吸附」开关与网格精度（1/1 到 1/64 七档，缺省 1/16）：开时拖动按网格取整，关时自由拖动。轨道头工具行的最前面是「轨道菜单」。段落标记与小节标尺在编曲区上方。"
+msgstr "가운데가 편곡 영역입니다. 트랙마다 한 줄, 클립이 타임라인에 놓입니다. 클립을 끌어 이동하고 가장자리를 끌어 길이를 바꿉니다. 도구 모음에는 스냅 스위치와 그리드 해상도(1/1부터 1/64까지 7단계, 기본 1/16)가 있어 켜면 그리드에 맞춰지고 끄면 자유롭게 움직입니다. 트랙 헤더 도구 모음 맨 앞이 트랙 메뉴입니다. 섹션 마커와 마디 눈금은 편곡 영역 위에 있습니다."
+
+msgid "钢琴卷帘：写音符的地方"
+msgstr "피아노 롤: 노트를 쓰는 곳"
+
+msgid "底部的第四个页签是钢琴卷帘（前三个依次是设备堆叠、设备机架、混音控制台；按 P 打开）：横轴是时间、纵轴是音高。数字键 2 是绘制工具，点下去就是一个音符。导览已经帮你切到了这一页——往下看就是它。"
+msgstr "아래 네 번째 탭이 피아노 롤입니다(앞의 세 탭은 디바이스 스택, 디바이스 랙, 믹서 콘솔이며 P 키로 엽니다). 가로축은 시간, 세로축은 음높이입니다. 숫자 키 2가 그리기 도구로, 클릭하면 노트가 생깁니다. 투어가 이미 이 탭으로 전환했으니 아래를 보세요."
+
+msgid "混音控制台：推子与效果"
+msgstr "믹서 콘솔: 페이더와 이펙트"
+
+msgid "底部的第三个页签是混音控制台（按 X 打开）：每条轨道一个通道条，条顶是轨名行（超长省略；主控条显示 Master），再往下是声像、静音 / 独奏和推子，轨道的效果链也从这里进。导览已经帮你切到了这一页。"
+msgstr "아래 세 번째 탭이 믹서 콘솔입니다(X 키로 엽니다). 트랙마다 채널 스트립이 하나씩 있고 맨 위에 트랙 이름(길면 생략, 마스터는 Master 표시), 그 아래 팬, 음소거/솔로, 페이더가 있으며 각 트랙의 이펙트 체인도 여기서 들어갑니다. 투어가 이미 이 탭으로 전환했습니다."
+
+msgid "检查器与音色库"
+msgstr "인스펙터와 음색 라이브러리"
+
+msgid "左栏是通道检查器（按 I 显隐）：选中哪条轨道，这里就显示它的通道参数；左栏下方是音色库，预置音色与 SFZ 音色从这里挑。导览已经确保检查器是打开的，看左边就是。"
+msgstr "왼쪽 열이 채널 인스펙터입니다(I 키로 표시/숨기기). 선택한 트랙의 채널 파라미터가 여기에 표시되고, 아래는 음색 라이브러리로 프리셋과 SFZ 음색을 고릅니다. 투어가 인스펙터를 열어 두었으니 왼쪽을 보세요."
+
+msgid "导览结束"
+msgstr "투어 완료"
+
+msgid "五个区域都认完了。想系统地学，用「帮助 → 教学课程」跟着写出你的第一段旋律；忘了键位看「帮助 → 快捷键速查」；完整说明在「帮助 → 用户手册」里。"
+msgstr "다섯 영역을 모두 봤습니다. 체계적으로 배우려면 도움말 → 레슨을 따라 첫 멜로디를 써 보세요. 단축키를 잊으면 도움말 → 단축키 참조, 전체 설명은 도움말 → 사용자 매뉴얼에 있습니다."
+
+msgid "导出音频"
+msgstr "오디오 내보내기"
+
+msgid "导出分轨"
+msgstr "스템 내보내기"
+
+msgid "导出 Ableton Live Set"
+msgstr "Ableton Live 세트 내보내기"
+
+msgid "导出 Logic Pro 工程"
+msgstr "Logic Pro 프로젝트 내보내기"
+
+msgid "装载音源"
+msgstr "음원 불러오기"
+
+msgid "撤销"
+msgstr "실행 취소"
+
+msgid "重做"
+msgstr "다시 실행"
+
+msgid "生成测试音 WAV（非麦克风）"
+msgstr "테스트 톤 WAV 생성(마이크 아님)"
+
+msgid "硬件 MIDI 输入"
+msgstr "하드웨어 MIDI 입력"
+
+msgid "演示工程下载"
+msgstr "데모 프로젝트 다운로드"
+
+msgid "启动选择器"
+msgstr "시작 선택기"
+
+msgid "自动保存"
+msgstr "자동 저장"
+
+msgid "草稿恢复"
+msgstr "초안 복구"
+
+msgid "{} 已取消（未做改动）"
+msgstr "{} 취소됨(변경 없음)"
+
+msgid "已取消（未做改动）"
+msgstr "취소됨(변경 없음)"
+
+msgid "正在处理…"
+msgstr "처리 중…"
+
+msgid "{} 加载中…"
+msgstr "{} 불러오는 중…"
+
+msgid " · 下一步：{}"
+msgstr " · 다음 단계: {}"
+
+msgid "（持久化警告：{}）"
+msgstr "(지속성 경고: {})"
+
+msgid "（样本未核对：samples_checked=no）"
+msgstr "(샘플 미확인: samples_checked=no)"
+
+msgid "（缺 {} 个样本，已回退 440 Hz 正弦）"
+msgstr "(샘플 {}개 누락, 440 Hz 사인파로 대체)"
+
+msgid "（缺 {} 个样本，已回退 440 Hz 正弦：{}）"
+msgstr "(샘플 {}개 누락, 440 Hz 사인파로 대체: {})"
+
+msgid "（{} 个 #include 被跳过）"
+msgstr "(#include {}개 건너뜀)"
+
+msgid "（{} 个 #include 被跳过：{}）"
+msgstr "(#include {}개 건너뜀: {})"
+
+msgid "（主总线已排除）"
+msgstr "(마스터 버스 제외)"
+
+msgid "没做成"
+msgstr "실패"
+
+msgid "已丢弃"
+msgstr "버려짐"
+
+msgid "完成"
+msgstr "완료"
+
+msgid "上一步操作完成{}{}"
+msgstr "이전 작업 완료{}{}"
+
+msgid "未知操作"
+msgstr "알 수 없는 작업"
+
+msgid "上一步操作没做成 · {}{}"
+msgstr "이전 작업 실패 · {}{}"
+
+msgid "--midi-in 失败: {}"
+msgstr "--midi-in 실패: {}"
+
+msgid "--midi-in 音符路径失败: {}"
+msgstr "--midi-in 노트 경로 실패: {}"
+
+msgid "打开 `{}` 失败: {}"
+msgstr "`{}` 열기 실패: {}"
+
+msgid "工程投影失败 ({}) —— 界面无法由此工程驱动"
+msgstr "프로젝트 프로젝션 실패 ({}) — 이 프로젝트로는 인터페이스를 구동할 수 없습니다"
+
+msgid "保存到 `{}` 失败: {}"
+msgstr "`{}`에 저장 실패: {}"
+
+msgid "另存为的目标已存在 `{}` ⇒ 拒绝覆盖（与 MCP saveAs 同口径；换一个新路径，或先打开它再保存）"
+msgstr "다른 이름으로 저장 대상이 이미 있습니다 `{}` ⇒ 덮어쓰기 거부(MCP saveAs와 동일 기준; 새 경로를 선택하거나 먼저 연 뒤 저장하세요)"
+
+msgid "保存到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)"
+msgstr "`{}`에 저장하고 커밋했지만 디렉터리 항목의 지속성이 확인되지 않았습니다: {} (committed=true durability=warning)"
+
+msgid "导出到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)"
+msgstr "`{}`로 내보내고 커밋했지만 디렉터리 항목의 지속성이 확인되지 않았습니다: {} (committed=true durability=warning)"
+
+msgid "导出元素清单到 `{}` 失败: {}"
+msgstr "요소 목록을 `{}`로 내보내기 실패: {}"
+
+msgid "录音到 `{}` 失败: {}"
+msgstr "`{}`에 녹음 실패: {}"
+
+msgid "用法错误: {}"
+msgstr "사용법 오류: {}"
+
+msgid "装载 SFZ `{}` 失败: {}"
+msgstr "SFZ `{}` 불러오기 실패: {}"
+
+msgid "把 `{}` 装到音轨失败: {}"
+msgstr "`{}`을(를) 트랙에 불러오기 실패: {}"
+
+msgid "从 `{}` 导入 MIDI 失败: {} · 下一步：{}"
+msgstr "`{}`에서 MIDI 가져오기 실패: {} · 다음 단계: {}"
+
+msgid "从 `{}` 导入 MusicXML 失败: {} · 下一步：{}"
+msgstr "`{}`에서 MusicXML 가져오기 실패: {} · 다음 단계: {}"
+
+msgid "从 `{}` 导入音频失败: {} · 下一步：{}"
+msgstr "`{}`에서 오디오 가져오기 실패: {} · 다음 단계: {}"
+
+msgid "导出 MIDI 到 `{}` 失败: {}"
+msgstr "MIDI를 `{}`로 내보내기 실패: {}"
+
+msgid "导出 MusicXML 到 `{}` 失败: {}"
+msgstr "MusicXML을 `{}`로 내보내기 실패: {}"
+
+msgid "导出 WAV 到 `{}` 失败: {}"
+msgstr "WAV를 `{}`로 내보내기 실패: {}"
+
+msgid "导出 .als 到 `{}` 失败: {}"
+msgstr ".als를 `{}`로 내보내기 실패: {}"
+
+msgid "导出 .logicx 到 `{}` 失败: {}"
+msgstr ".logicx를 `{}`로 내보내기 실패: {}"
+
+msgid "导出总览图到 `{}` 失败 [{}]: {}"
+msgstr "개요 이미지를 `{}`로 내보내기 실패 [{}]: {}"
+
+msgid "编辑采样 `{}` 失败 [{}]: {}"
+msgstr "샘플 `{}` 편집 실패 [{}]: {}"
+
+msgid "切片 `{}` 失败 [{}]: {}"
+msgstr "`{}` 슬라이스 실패 [{}]: {}"
+
+msgid "导出 LRC 到 `{}` 失败: {}"
+msgstr "LRC를 `{}`로 내보내기 실패: {}"
+
+msgid "只读扫描 demo 目录 `{}` 失败: {}"
+msgstr "데모 디렉터리 `{}` 읽기 전용 스캔 실패: {}"
+
+msgid "`{}` 需要本次构建带 `--features {}` (默认构建里那条导出路径不存在; parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "`{}`에는 이 빌드에 `--features {}`가 필요합니다(기본 빌드에는 해당 내보내기 경로가 없으며 parse()와 run_batch() 모두 거부합니다. 조용히 무시하지 않습니다)"
+
+msgid "{} 需要本次构建带 `--features {}` (§8.2 的 structs 与取整函数住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{}에는 이 빌드에 `--features {}`가 필요합니다(§8.2 structs와 반올림 함수는 yeban-mcp에 있으며 기본 빌드에는 해당 의존성 간선이 없어 parse()와 run_batch() 모두 거부합니다. 조용히 무시하지 않습니다)"
+
+msgid "{} 需要本次构建带 `--features {}` (执行管线 `parse_ops` / `compile` / `UndoPort` 提交住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{}에는 이 빌드에 `--features {}`가 필요합니다(실행 파이프라인 `parse_ops` / `compile` / `UndoPort` 커밋은 yeban-mcp에 있으며 기본 빌드에는 해당 의존성 간선이 없어 parse()와 run_batch() 모두 거부합니다. 조용히 무시하지 않습니다)"
+
+msgid "{} 需要本次构建带 `--features {}` (渲染与落盘 `stems::export` / `stems::write` 住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{}에는 이 빌드에 `--features {}`가 필요합니다(렌더링과 쓰기 `stems::export` / `stems::write`는 yeban-mcp에 있으며 기본 빌드에는 해당 의존성 간선이 없어 parse()와 run_batch() 모두 거부합니다. 조용히 무시하지 않습니다)"
+
+msgid "批量编辑 `{}` 失败 [{}]: {}"
+msgstr "`{}` 일괄 편집 실패 [{}]: {}"
+
+msgid "导出分轨到 `{}` 失败 [{}]: {}"
+msgstr "스템을 `{}`로 내보내기 실패 [{}]: {}"
+
+msgid "`--headless-idle` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造 ⇒ 读数会假绿; 正确入口是 crate::headless_idle::run"
+msgstr "`--headless-idle`는 run_batch를 거칠 수 없습니다. 해당 경로는 Slint 의존성이 없고 위젯 트리 객체를 전혀 만들지 않아 수치가 거짓으로 정상 표시됩니다. 올바른入口은 crate::headless_idle::run입니다"
+
+msgid "`{}` 不能走 run_batch: 那条路径是一次性命令 (跑完就退出), 而控制面要挂在**正在跑的** GUI 进程里 (形态 A) ⇒ 挂上去只会刚绑好就拆掉"
+msgstr "`{}`는 run_batch를 거칠 수 없습니다. 해당 경로는 일회성 명령(끝나면 종료)이고 제어면은 **실행 중인** GUI 프로세스에 붙어야 하므로(형태 A) 거기에 붙이면 바로 해제됩니다"
+
+msgid "`{}` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造, 而 ui/* 的全部内容都长在那棵树上面 ⇒ 正确入口是 crate::ui_mcp_serve::run"
+msgstr "`{}`는 run_batch를 거칠 수 없습니다. 해당 경로는 Slint 의존성이 없고 위젯 트리 객체를 만들지 않으며 ui/*의 모든 내용은 그 트리 위에 있습니다. 올바른入口은 crate::ui_mcp_serve::run입니다"

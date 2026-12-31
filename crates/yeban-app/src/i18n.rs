@@ -67,6 +67,38 @@ pub fn tr_in(lang: Language, msgid: &str) -> String {
         .unwrap_or_else(|| msgid.to_owned())
 }
 
+/// 该语言的小数分隔符（T-FIX-2020576 / ISS-MXVM8MTS-ECB1A6）：
+/// de/fr/es/pt/ru 用逗号，zh/en/ja/ko 用点号。
+#[must_use]
+pub fn decimal_separator(lang: Language) -> char {
+    match lang {
+        Language::FrFr | Language::EsEs | Language::PtBr | Language::RuRu | Language::DeDe => ',',
+        Language::ZhCn | Language::EnUs | Language::JaJp | Language::KoKr => '.',
+    }
+}
+
+/// 把已格式化的点号数字文本换成该语言的小数分隔符（只动小数点本身）。
+#[must_use]
+pub fn localize_decimal_in(lang: Language, text: &str) -> String {
+    if decimal_separator(lang) == ',' {
+        text.replace('.', ",")
+    } else {
+        text.to_owned()
+    }
+}
+
+/// 解析用户敲入的数字：点号与逗号小数都接受（逗号区域用户敲 `132,5`
+/// 不得被判「不是数字」）。恰一个逗号且无点号时逗号作小数分隔符；
+/// 其余形态（千分位、多逗号、点逗混排）原样交给标准解析拒绝。
+pub fn parse_number(text: &str) -> Result<f64, std::num::ParseFloatError> {
+    let trimmed = text.trim();
+    if trimmed.matches(',').count() == 1 && !trimmed.contains('.') {
+        trimmed.replace(',', ".").parse::<f64>()
+    } else {
+        trimmed.parse::<f64>()
+    }
+}
+
 /// 模块错误回执的动态原因兜底 msgid（供覆盖判据按值登记）。
 pub const MODULE_ERROR_FALLBACK_MSGID: &str = "操作失败（错误码：{}）。详细原因已写入日志。";
 /// 模块错误回执的下一步兜底 msgid。
@@ -377,5 +409,51 @@ mod arrangement_folder_lane_catalog_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod t2020576_locale_tests {
+    use super::{decimal_separator, localize_decimal_in, parse_number, tr_in};
+    use crate::cli::Language;
+
+    #[test]
+    fn comma_decimal_input_parses_like_dot() {
+        assert_eq!(parse_number("132,5").unwrap(), 132.5);
+        assert_eq!(parse_number("132.5").unwrap(), 132.5);
+        assert_eq!(parse_number(" 12,5 ").unwrap(), 12.5);
+        assert_eq!(parse_number("-3,25").unwrap(), -3.25);
+        assert!(parse_number("1,2,3").is_err());
+        assert!(parse_number("1.234,5").is_err());
+        assert!(parse_number("abc").is_err());
+    }
+
+    #[test]
+    fn decimal_separator_follows_language() {
+        assert_eq!(decimal_separator(Language::DeDe), ',');
+        assert_eq!(decimal_separator(Language::FrFr), ',');
+        assert_eq!(decimal_separator(Language::EnUs), '.');
+        assert_eq!(decimal_separator(Language::ZhCn), '.');
+        assert_eq!(localize_decimal_in(Language::DeDe, "132.50"), "132,50");
+        assert_eq!(localize_decimal_in(Language::EnUs, "132.50"), "132.50");
+    }
+
+    #[test]
+    fn plugin_desc_tour_and_error_templates_localize() {
+        for lang in [Language::EnUs, Language::DeDe, Language::FrFr] {
+            let desc = tr_in(lang, "内置六段塑形均衡器（EQ）");
+            assert!(!desc.contains("内置"), "{lang:?} desc: {desc}");
+            let tour = tr_in(lang, "欢迎来到夜半");
+            assert!(!tour.contains("欢迎"), "{lang:?} tour: {tour}");
+            let cli = tr_in(lang, "导出 WAV 到 `{}` 失败: {}");
+            assert!(!cli.contains("导出"), "{lang:?} cli: {cli}");
+            let receipt = tr_in(lang, "启动选择器");
+            assert!(!receipt.contains("启动"), "{lang:?} receipt: {receipt}");
+            assert_eq!(tr_in(lang, "夜半 Yeban"), "Yeban");
+        }
+        assert_eq!(
+            tr_in(Language::ZhCn, "内置六段塑形均衡器（EQ）"),
+            "内置六段塑形均衡器（EQ）"
+        );
     }
 }

@@ -7992,3 +7992,315 @@ msgstr "No hay acciones que deshacer"
 
 msgid "没有可重做的操作"
 msgstr "No hay acciones que rehacer"
+
+msgid "内置六段塑形均衡器（EQ）"
+msgstr "Ecualizador de modelado de 6 bandas integrado (EQ)"
+
+msgid "内置算法混响（Freeverb）"
+msgstr "Reverberación algorítmica integrada (Freeverb)"
+
+msgid "内置软膝动态压缩器（Compressor）"
+msgstr "Compresor dinámico de codo suave integrado (Compressor)"
+
+msgid "内置乒乓立体声延迟（Delay）"
+msgstr "Retardo estéreo ping-pong integrado (Delay)"
+
+msgid "内置卷积混响（Convolution Reverb）"
+msgstr "Reverberación por convolución integrada (Convolution Reverb)"
+
+msgid "内置采样延迟 / 相位对齐（Sample Delay）"
+msgstr "Retardo de muestra / alineación de fase integrado (Sample Delay)"
+
+msgid "内置软/硬削波器（Clipper）"
+msgstr "Recortador suave/duro integrado (Clipper)"
+
+msgid "内置磁带饱和（Tape Saturation）"
+msgstr "Saturación de cinta integrada (Tape Saturation)"
+
+msgid "内置母带真峰值限制器（Limiter）"
+msgstr "Limitador true-peak de masterización integrado (Limiter)"
+
+msgid "内置噪声门 / 侧链闪避器（Noise Gate）"
+msgstr "Puerta de ruido / ducker sidechain integrada (Noise Gate)"
+
+msgid "内置吉他箱头与箱体模拟（Amp & Cab）"
+msgstr "Simulación de amplificador y pantalla de guitarra integrada (Amp & Cab)"
+
+msgid "内置三段多段压缩器（Multiband Compressor）"
+msgstr "Compresor multibanda de 3 bandas integrado (Multiband Compressor)"
+
+msgid "内置齿音消除器（De-Esser）"
+msgstr "De-esser integrado (De-Esser)"
+
+msgid "内置立体声调制合唱（Chorus）"
+msgstr "Chorus estéreo modulado integrado (Chorus)"
+
+msgid "内置梳状调制镶边（Flanger）"
+msgstr "Flanger de modulación en peine integrado (Flanger)"
+
+msgid "内置全湿调制颤音（Vibrato）"
+msgstr "Vibrato modulado totalmente wet integrado (Vibrato)"
+
+msgid "内置立体声微移调加厚（Micro-Pitch）"
+msgstr "Engrosador micro-pitch estéreo integrado (Micro-Pitch)"
+
+msgid "内置自动人声电平骑乘（Vocal Rider）"
+msgstr "Rider automático de nivel vocal integrado (Vocal Rider)"
+
+msgid "内置共振峰移调塑形器（Vocal Shifter）"
+msgstr "Pitch shifter formántico integrado (Vocal Shifter)"
+
+msgid "内置梳状滤波共振（Comb Filter）"
+msgstr "Resonancia de filtro en peine integrada (Comb Filter)"
+
+msgid "内置瞬态塑形器（Transient Shaper）"
+msgstr "Transient shaper integrado (Transient Shaper)"
+
+msgid "内置位深/采样率碾碎（Bit Crusher）"
+msgstr "Bit crusher de profundidad/frecuencia integrado (Bit Crusher)"
+
+msgid "内置噪声源（Noise Source）"
+msgstr "Fuente de ruido integrada (Noise Source)"
+
+msgid "内置 FX"
+msgstr "FX integrado"
+
+msgid "欢迎来到夜半"
+msgstr "Bienvenido a Yeban"
+
+msgid "夜半是一款 AI 原生的编曲工作站：中间排轨道、底部写音符与混音、左边挑音色。这一圈导览带你把五个主要区域认一遍，每一步都会把界面切到正讲的那一区。随时可以跳过；之后想再看，从「帮助 → 新手引导」重开。"
+msgstr "Yeban es una estación de arreglos nativa de IA: pistas en el centro, notas y mezcla abajo, sonidos a la izquierda. Este recorrido te muestra las cinco áreas principales, cambiando la interfaz a cada una. Puedes saltarlo cuando quieras; para verlo de nuevo, ábrelo desde Ayuda → Visita guiada."
+
+msgid "走带栏：播放与速度"
+msgstr "Barra de transporte: reproducción y tempo"
+
+msgid "窗口最上方是走带栏：播放 / 暂停（空格键）、停止、回到开头、循环开关都在这里，速度（BPM）的显示与敲入也在这一行。当前打开的是演示工程时，按一下空格即可试听；空工程需要先添加片段或导入音频后才会出声。"
+msgstr "En la parte superior está la barra de transporte: reproducir/pausar (espacio), detener, volver al inicio y el bucle están aquí, junto con la visualización y entrada del tempo (BPM). Con el proyecto de demostración abierto, pulsa espacio para escuchar; un proyecto vacío necesita clips o audio importado para sonar."
+
+msgid "轨道区：一切编排发生的地方"
+msgstr "Área de pistas: donde ocurre todo el arreglo"
+
+msgid "中间是编曲区：一条轨道一行，片段（Clip）摆在时间轴上。拖动片段改位置，拖边缘改长度。工具行上有「吸附」开关与网格精度（1/1 到 1/64 七档，缺省 1/16）：开时拖动按网格取整，关时自由拖动。轨道头工具行的最前面是「轨道菜单」。段落标记与小节标尺在编曲区上方。"
+msgstr "En el centro está el área de arreglo: una pista por fila, clips sobre la línea de tiempo. Arrastra un clip para moverlo y sus bordes para cambiar su longitud. La barra de herramientas tiene un interruptor de ajuste y la resolución de rejilla (siete pasos de 1/1 a 1/64, 1/16 por defecto): activado, el arrastre se redondea a la rejilla; desactivado, es libre. El menú de pista está al frente de la barra de encabezado. Los marcadores de sección y la regla de compases están sobre el arreglo."
+
+msgid "钢琴卷帘：写音符的地方"
+msgstr "Piano roll: donde se escriben las notas"
+
+msgid "底部的第四个页签是钢琴卷帘（前三个依次是设备堆叠、设备机架、混音控制台；按 P 打开）：横轴是时间、纵轴是音高。数字键 2 是绘制工具，点下去就是一个音符。导览已经帮你切到了这一页——往下看就是它。"
+msgstr "La cuarta pestaña inferior es el piano roll (las tres primeras son pila de dispositivos, rack de dispositivos y consola de mezcla; pulsa P para abrirlo): el tiempo es horizontal y el tono vertical. La tecla 2 es la herramienta de dibujo: un clic crea una nota. El recorrido ya te cambió a esta pestaña; mira abajo."
+
+msgid "混音控制台：推子与效果"
+msgstr "Consola de mezcla: faders y efectos"
+
+msgid "底部的第三个页签是混音控制台（按 X 打开）：每条轨道一个通道条，条顶是轨名行（超长省略；主控条显示 Master），再往下是声像、静音 / 独奏和推子，轨道的效果链也从这里进。导览已经帮你切到了这一页。"
+msgstr "La tercera pestaña inferior es la consola de mezcla (pulsa X para abrirla): un canal por pista, con el nombre arriba (truncado si es largo; el canal master muestra Master), luego panorama, silencio/solo y fader; la cadena de efectos de cada pista también se alcanza desde aquí. El recorrido ya te cambió a esta pestaña."
+
+msgid "检查器与音色库"
+msgstr "Inspector y biblioteca de sonidos"
+
+msgid "左栏是通道检查器（按 I 显隐）：选中哪条轨道，这里就显示它的通道参数；左栏下方是音色库，预置音色与 SFZ 音色从这里挑。导览已经确保检查器是打开的，看左边就是。"
+msgstr "La columna izquierda es el inspector de canal (pulsa I para mostrar/ocultar): la pista seleccionada muestra aquí sus parámetros de canal; debajo está la biblioteca de sonidos, donde se eligen presets y sonidos SFZ. El recorrido se aseguró de que el inspector esté abierto: mira a la izquierda."
+
+msgid "导览结束"
+msgstr "Recorrido completo"
+
+msgid "五个区域都认完了。想系统地学，用「帮助 → 教学课程」跟着写出你的第一段旋律；忘了键位看「帮助 → 快捷键速查」；完整说明在「帮助 → 用户手册」里。"
+msgstr "Ya viste las cinco áreas. Para aprender sistemáticamente, sigue Ayuda → Lecciones y escribe tu primera melodía; si olvidas un atajo, consulta Ayuda → Referencia de atajos; la guía completa está en Ayuda → Manual de usuario."
+
+msgid "导出音频"
+msgstr "Exportar audio"
+
+msgid "导出分轨"
+msgstr "Exportar stems"
+
+msgid "导出 Ableton Live Set"
+msgstr "Exportar set de Ableton Live"
+
+msgid "导出 Logic Pro 工程"
+msgstr "Exportar proyecto de Logic Pro"
+
+msgid "装载音源"
+msgstr "Cargar fuente de sonido"
+
+msgid "撤销"
+msgstr "Deshacer"
+
+msgid "重做"
+msgstr "Rehacer"
+
+msgid "生成测试音 WAV（非麦克风）"
+msgstr "Generar WAV de tono de prueba (no es micrófono)"
+
+msgid "硬件 MIDI 输入"
+msgstr "Entrada MIDI de hardware"
+
+msgid "演示工程下载"
+msgstr "Descarga del proyecto de demostración"
+
+msgid "启动选择器"
+msgstr "Selector de inicio"
+
+msgid "自动保存"
+msgstr "Guardado automático"
+
+msgid "草稿恢复"
+msgstr "Recuperación del borrador"
+
+msgid "{} 已取消（未做改动）"
+msgstr "{} cancelado (sin cambios)"
+
+msgid "已取消（未做改动）"
+msgstr "Cancelado (sin cambios)"
+
+msgid "正在处理…"
+msgstr "Procesando…"
+
+msgid "{} 加载中…"
+msgstr "{} cargando…"
+
+msgid " · 下一步：{}"
+msgstr " · Siguiente paso: {}"
+
+msgid "（持久化警告：{}）"
+msgstr " (advertencia de durabilidad: {})"
+
+msgid "（样本未核对：samples_checked=no）"
+msgstr " (muestras no comprobadas: samples_checked=no)"
+
+msgid "（缺 {} 个样本，已回退 440 Hz 正弦）"
+msgstr " (faltan {} muestras, se usó un seno de 440 Hz)"
+
+msgid "（缺 {} 个样本，已回退 440 Hz 正弦：{}）"
+msgstr " (faltan {} muestras, se usó un seno de 440 Hz: {})"
+
+msgid "（{} 个 #include 被跳过）"
+msgstr " ({} directivas #include omitidas)"
+
+msgid "（{} 个 #include 被跳过：{}）"
+msgstr " ({} directivas #include omitidas: {})"
+
+msgid "（主总线已排除）"
+msgstr " (bus master excluido)"
+
+msgid "没做成"
+msgstr "falló"
+
+msgid "已丢弃"
+msgstr "descartado"
+
+msgid "完成"
+msgstr "completado"
+
+msgid "上一步操作完成{}{}"
+msgstr "Operación anterior completada{}{}"
+
+msgid "未知操作"
+msgstr "operación desconocida"
+
+msgid "上一步操作没做成 · {}{}"
+msgstr "La operación anterior falló · {}{}"
+
+msgid "--midi-in 失败: {}"
+msgstr "--midi-in falló: {}"
+
+msgid "--midi-in 音符路径失败: {}"
+msgstr "La ruta de notas --midi-in falló: {}"
+
+msgid "打开 `{}` 失败: {}"
+msgstr "No se pudo abrir `{}`: {}"
+
+msgid "工程投影失败 ({}) —— 界面无法由此工程驱动"
+msgstr "La proyección del proyecto falló ({}) — la interfaz no puede funcionar con este proyecto"
+
+msgid "保存到 `{}` 失败: {}"
+msgstr "No se pudo guardar en `{}`: {}"
+
+msgid "另存为的目标已存在 `{}` ⇒ 拒绝覆盖（与 MCP saveAs 同口径；换一个新路径，或先打开它再保存）"
+msgstr "El destino de guardar como ya existe `{}` ⇒ se rechaza sobrescribir (misma regla que MCP saveAs; elige una ruta nueva o ábrelo primero y luego guarda)"
+
+msgid "保存到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)"
+msgstr "Guardado en `{}` y confirmado, pero la durabilidad de la entrada del directorio no está confirmada: {} (committed=true durability=warning)"
+
+msgid "导出到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)"
+msgstr "Exportado a `{}` y confirmado, pero la durabilidad de la entrada del directorio no está confirmada: {} (committed=true durability=warning)"
+
+msgid "导出元素清单到 `{}` 失败: {}"
+msgstr "No se pudo exportar la lista de elementos a `{}`: {}"
+
+msgid "录音到 `{}` 失败: {}"
+msgstr "No se pudo grabar en `{}`: {}"
+
+msgid "用法错误: {}"
+msgstr "Error de uso: {}"
+
+msgid "装载 SFZ `{}` 失败: {}"
+msgstr "No se pudo cargar el SFZ `{}`: {}"
+
+msgid "把 `{}` 装到音轨失败: {}"
+msgstr "No se pudo cargar `{}` en la pista: {}"
+
+msgid "从 `{}` 导入 MIDI 失败: {} · 下一步：{}"
+msgstr "No se pudo importar MIDI desde `{}`: {} · Siguiente paso: {}"
+
+msgid "从 `{}` 导入 MusicXML 失败: {} · 下一步：{}"
+msgstr "No se pudo importar MusicXML desde `{}`: {} · Siguiente paso: {}"
+
+msgid "从 `{}` 导入音频失败: {} · 下一步：{}"
+msgstr "No se pudo importar audio desde `{}`: {} · Siguiente paso: {}"
+
+msgid "导出 MIDI 到 `{}` 失败: {}"
+msgstr "No se pudo exportar MIDI a `{}`: {}"
+
+msgid "导出 MusicXML 到 `{}` 失败: {}"
+msgstr "No se pudo exportar MusicXML a `{}`: {}"
+
+msgid "导出 WAV 到 `{}` 失败: {}"
+msgstr "No se pudo exportar WAV a `{}`: {}"
+
+msgid "导出 .als 到 `{}` 失败: {}"
+msgstr "No se pudo exportar .als a `{}`: {}"
+
+msgid "导出 .logicx 到 `{}` 失败: {}"
+msgstr "No se pudo exportar .logicx a `{}`: {}"
+
+msgid "导出总览图到 `{}` 失败 [{}]: {}"
+msgstr "No se pudo exportar la imagen general a `{}` [{}]: {}"
+
+msgid "编辑采样 `{}` 失败 [{}]: {}"
+msgstr "No se pudo editar la muestra `{}` [{}]: {}"
+
+msgid "切片 `{}` 失败 [{}]: {}"
+msgstr "No se pudo trocear `{}` [{}]: {}"
+
+msgid "导出 LRC 到 `{}` 失败: {}"
+msgstr "No se pudo exportar LRC a `{}`: {}"
+
+msgid "只读扫描 demo 目录 `{}` 失败: {}"
+msgstr "No se pudo escanear el directorio de demostración `{}` en solo lectura: {}"
+
+msgid "`{}` 需要本次构建带 `--features {}` (默认构建里那条导出路径不存在; parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "`{}` requiere que esta compilación incluya `--features {}` (esa ruta de exportación no existe en la compilación por defecto; parse() y run_batch() la rechazan, nunca se ignora en silencio)"
+
+msgid "{} 需要本次构建带 `--features {}` (§8.2 的 structs 与取整函数住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{} requiere que esta compilación incluya `--features {}` (los structs de §8.2 y las funciones de redondeo viven en yeban-mcp; esa arista de dependencia no existe en la compilación por defecto ⇒ parse() y run_batch() lo rechazan, nunca se ignora en silencio)"
+
+msgid "{} 需要本次构建带 `--features {}` (执行管线 `parse_ops` / `compile` / `UndoPort` 提交住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{} requiere que esta compilación incluya `--features {}` (la canalización de ejecución `parse_ops` / `compile` / commit de `UndoPort` vive en yeban-mcp; esa arista de dependencia no existe en la compilación por defecto ⇒ parse() y run_batch() lo rechazan, nunca se ignora en silencio)"
+
+msgid "{} 需要本次构建带 `--features {}` (渲染与落盘 `stems::export` / `stems::write` 住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+msgstr "{} requiere que esta compilación incluya `--features {}` (la renderización y escritura `stems::export` / `stems::write` viven en yeban-mcp; esa arista de dependencia no existe en la compilación por defecto ⇒ parse() y run_batch() lo rechazan, nunca se ignora en silencio)"
+
+msgid "批量编辑 `{}` 失败 [{}]: {}"
+msgstr "Edición por lotes de `{}` falló [{}]: {}"
+
+msgid "导出分轨到 `{}` 失败 [{}]: {}"
+msgstr "No se pudieron exportar los stems a `{}` [{}]: {}"
+
+msgid "`--headless-idle` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造 ⇒ 读数会假绿; 正确入口是 crate::headless_idle::run"
+msgstr "`--headless-idle` no puede ir por run_batch: esa ruta no tiene dependencia de Slint y no construye objetos del árbol de widgets ⇒ las lecturas serían falsamente verdes; la entrada correcta es crate::headless_idle::run"
+
+msgid "`{}` 不能走 run_batch: 那条路径是一次性命令 (跑完就退出), 而控制面要挂在**正在跑的** GUI 进程里 (形态 A) ⇒ 挂上去只会刚绑好就拆掉"
+msgstr "`{}` no puede ir por run_batch: esa ruta es un comando de una sola vez (sale al terminar), mientras que el plano de control debe colgar del proceso GUI **en ejecución** (forma A) ⇒ adjuntarlo ahí lo vincularía y desmontaría de inmediato"
+
+msgid "`{}` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造, 而 ui/* 的全部内容都长在那棵树上面 ⇒ 正确入口是 crate::ui_mcp_serve::run"
+msgstr "`{}` no puede ir por run_batch: esa ruta no tiene dependencia de Slint y no construye objetos del árbol de widgets, mientras que todo ui/* crece sobre ese árbol ⇒ la entrada correcta es crate::ui_mcp_serve::run"

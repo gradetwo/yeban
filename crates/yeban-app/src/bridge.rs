@@ -6920,15 +6920,19 @@ fn browser_effect_rows(query: &str) -> (Vec<BrowserItemRow>, String, usize) {
                 || needles.iter().all(|needle| {
                     contains_case_insensitive(effect.display_name(), needle)
                         || contains_case_insensitive(effect.browser_desc(), needle)
+                        || contains_case_insensitive(
+                            &crate::i18n::tr(effect.browser_desc()),
+                            needle,
+                        )
                         || contains_case_insensitive(effect.group_id(), needle)
                         || contains_case_insensitive(effect.fx_action_id(), needle)
                 })
         })
         .map(|effect| BrowserItemRow {
             name: effect.display_name().to_owned(),
-            desc: effect.browser_desc().to_owned(),
+            desc: crate::i18n::tr(effect.browser_desc()),
             tag: "effect".to_owned(),
-            format: "内置 FX".to_owned(),
+            format: crate::tr!("内置 FX"),
         })
         .collect();
     let reason = if rows.is_empty() {
@@ -11051,9 +11055,8 @@ pub fn channel_strip_param_ops(
     canonical: &str,
     text: &str,
 ) -> Result<Vec<Op>, String> {
-    let value: f32 = text
-        .trim()
-        .parse()
+    let value = crate::i18n::parse_number(text.trim())
+        .map(|value| value as f32)
         .map_err(|_| crate::trf!("通道条参数 {} 的输入不是数字：{}", canonical, text))?;
     if !value.is_finite() {
         return Err(crate::trf!("通道条参数 {} 不是有限数", canonical));
