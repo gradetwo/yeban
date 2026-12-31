@@ -992,7 +992,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "normalize",
         "boolean",
         false,
-        "是否做峰值归一化 (目标满量程)",
+        "是否做峰值归一化 (目标满量程)。母带全静音 (峰值 0) 时归一化无法施加, 渲染仍成功但 `data.warnings[]` 报 `code:\"normalizeSilentMaster\"` 且 `data.normalize.applied=false`, 不静默假成功",
     ).with_default(ParamDefault::Bool(false)),
     param(
         "targetLufs",

@@ -1350,6 +1350,30 @@ fn mono_stereo_metrics_warning(out_channels: usize) -> Option<Value> {
     })
 }
 
+/// `normalize=true` 落在全静音母带上时的明确告警（ISS-MYACNKIX-3D864F）：
+/// 峰值为 0 时任何增益都够不到目标，归一化只能 no-op；与 `targetLufs`
+/// 静音时响亮报错同口径，不得以 `warnings: []` 静默假成功。仅当
+/// normalize 真正生效（未被 targetLufs / targetRmsDb 覆盖）时才报，
+/// 那两条路径的静音未达标已由各自的响亮失败覆盖。
+fn normalize_silent_master_warning(request: &RenderRequest, peak_before: f32) -> Option<Value> {
+    let normalize_active =
+        request.normalize && request.target_lufs().is_none() && request.target_rms_db().is_none();
+    (normalize_active && peak_before == 0.0).then(|| {
+        serde_json::json!({
+            "code": "normalizeSilentMaster",
+            "severity": "warning",
+            "blocking": false,
+            "field": "normalize",
+            "peakBefore": peak_before,
+            "peakAfter": peak_before,
+            "target": NORMALIZE_TARGET,
+            "applied": false,
+            "message": "normalize=true 未能施加: 母带全静音 (峰值 0), 任何增益都够不到归一化目标, 样本未改动",
+            "hint": "检查轨道静音/独奏、母带静音与音源是否出声; 静音导出本身合法, 但 normalize 目标未达成, 不要把本次成功读作已归一化",
+        })
+    })
+}
+
 fn normalize_ignored_by_target_lufs_warning(request: &RenderRequest) -> Option<Value> {
     (request.normalize && request.target_lufs().is_some()).then(|| {
         serde_json::json!({
@@ -7371,6 +7395,7 @@ fn finish_single_pass_after_lossy(
     .chain(ir_fallback_warnings)
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
+    .chain(normalize_silent_master_warning(request, peak_before))
     .chain(normalize_ignored_by_target_lufs_warning)
     .chain(normalize_ignored_by_target_rms_warning)
     .chain(automation_unsupported_warning(&automation))

@@ -13,7 +13,7 @@
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串响亮拒绝（不得当作未传）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
 | `format` | `string` | 是 | —（说明未给） | **必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac`（`flac` 为 24-bit 无损）；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值 |
 | `sampleRate` | `integer` | 否 | `工程采样率`（摘自说明） | 输出采样率 (Hz); 缺省 = 工程采样率 (`audio_config.sample_rate`), 原样导出不必给、也不重采样; 显式给出且与工程不一致时引擎以该率直接渲染、素材在解码时按目标率重采样 (导入档 rubato sinc, ARCH-DSP-002), 不是对已渲染结果再重采样; 非法值 (非正/非有限/超范围) 仍显式拒绝 |
-| `normalize` | `boolean` | 否 | `false` | 是否做峰值归一化 (目标满量程) |
+| `normalize` | `boolean` | 否 | `false` | 是否做峰值归一化 (目标满量程)。母带全静音 (峰值 0) 时归一化无法施加, 渲染仍成功但 `data.warnings[]` 报 `code:"normalizeSilentMaster"` 且 `data.normalize.applied=false`, 不静默假成功 |
 | `targetLufs` | `number` | 否 | —（说明未给） | 响度目标 (LUFS, ITU-R BS.1770-4 门限积分; 闭区间 [−70, 0])。给了就**施加增益**去够它: 与 CLI `--loudness-target` 同一份伺服 (增益 = 目标 − 实测, 真峰值上限 −1.0 dBTP), 施加后按 ±0.5 LU 容差复测判定; 结果在 `data.loudness`。已达标时增益恒为 0、产物逐字节不变。施加后仍未达标 ⇒ `RENDER_FAILED`。不给则只报实测读数。先降 crest 再补增益见 `masteringClipper` |
 | `targetRmsDb` | `number` | 否 | —（说明未给） | RMS 目标 (dBFS, 闭区间 [−60, 0])。给了就**施加增益**使交付信号 RMS 够它: 口径 = 交付声道布局全样本 RMS (channels=1 时为下混后单声道), 样本峰值上限 −1.0 dBFS 截断, 施加后按 ±0.5 dB 容差复测判定, 结果在 `data.rms`; 截断/静音未达标 ⇒ `RENDER_FAILED`。与 `targetLufs` **互斥** (同给 ⇒ `INVALID_PARAMETER_RANGE`); 与 `normalize` 同给时 normalize 被覆盖并报 warning。不给则只在 `data.rms` 报实测 RMS |
 | `channels` | `integer` | 否 | `2` | 交付声道数: `2` = 立体声 (缺省, 与旧行为逐字节一致); `1` = `(L+R)/2` 下混单声道导出 (帧数不变, 容器 fmt 声道数=1)。其它值 ⇒ `INVALID_PARAMETER_RANGE` 并给出 accepted [1, 2] |
