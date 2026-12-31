@@ -300,6 +300,7 @@ fn bake_request(
         path,
         contributions: false,
         threads: None,
+        threads_requested: None,
         sample_format: SampleFormat::Float32,
         sample_limits: render::SampleLimits::default(),
         start_tick: None,
