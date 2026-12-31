@@ -1312,21 +1312,40 @@ impl PlacementCue {
     }
 
     /// 校验文本字段（不含控制/零宽字符，长度有界）与 standby 无非法值。
+    ///
+    /// 空串是清除该字段的规范形（与 `null` 同义，落盘时整条 cue 规范化
+    /// 为 `None`）；非空但纯空白不是清除，必须响亮拒绝而不是原样持久化
+    /// （ISS-MY9WZ6LI-4E1FD4）。`name`/`number` 是单行标识，tab 等控制
+    /// 字符一律拒绝；`notes` 允许多行文本（`\n`/`\r`/`\t`）。超长单独
+    /// 报实际长度与上限，不复用空/空白/控制字符的文案。
     pub fn validate(&self) -> Result<(), ModelError> {
         const MAX_CUE_NAME: usize = 200;
         const MAX_CUE_NUMBER: usize = 64;
         const MAX_CUE_NOTES: usize = 2000;
-        for (field, text, max) in [
-            ("placementCue.name", self.name.as_str(), MAX_CUE_NAME),
-            ("placementCue.number", self.number.as_str(), MAX_CUE_NUMBER),
-            ("placementCue.notes", self.notes.as_str(), MAX_CUE_NOTES),
+        for (field, text, max, multiline) in [
+            ("placementCue.name", self.name.as_str(), MAX_CUE_NAME, false),
+            (
+                "placementCue.number",
+                self.number.as_str(),
+                MAX_CUE_NUMBER,
+                false,
+            ),
+            (
+                "placementCue.notes",
+                self.notes.as_str(),
+                MAX_CUE_NOTES,
+                true,
+            ),
         ] {
-            if text.chars().count() > max {
+            let len = text.chars().count();
+            if len > max {
+                return Err(ModelError::NoteTextTooLong { field, len, max });
+            }
+            if !text.is_empty() && text.trim().is_empty() {
                 return Err(ModelError::InvalidDisplayName { field });
             }
             if text.chars().any(|c| {
-                c.is_control()
-                    && !matches!(c, '\n' | '\r' | '\t')
+                (c.is_control() && !(multiline && matches!(c, '\n' | '\r' | '\t')))
                     || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
             }) {
                 return Err(ModelError::InvalidDisplayName { field });

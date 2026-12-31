@@ -108,6 +108,7 @@
         "routingGainShadowedByAutomation",
         "routingParallelPathsSum",
         "sameNameClipExists",
+        "sameNameSection",
         "schemaValidationFailed",
         "scoreOnlyParamsIgnored",
         "sectionSpanningAtTickExtended",
@@ -131,6 +132,7 @@
         "sliceTransformDestructive",
         "sliceTransformPitchShift",
         "sliceTransformResample",
+        "snapshotRevisionMismatch",
         "soloStateActive",
         "stereoBalanceHardPan",
         "stereoPhaseCancellation",
@@ -4501,7 +4503,7 @@
               "type": "string"
             },
             "snapshotRevision": {
-              "description": "Expected stateRevision from an earlier page; emits paginationSnapshotChanged if state changed.",
+              "description": "Expected stateRevision from an earlier read; any mismatch emits a warning (paginationSnapshotChanged while paginating, otherwise snapshotRevisionMismatch) with expectedRevision and actualRevision.",
               "minimum": 0,
               "type": "integer"
             }

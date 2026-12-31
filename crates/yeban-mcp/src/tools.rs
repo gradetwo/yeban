@@ -1378,7 +1378,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "snapshotRevision",
                 "integer",
                 false,
-                "Expected stateRevision from an earlier page; emits paginationSnapshotChanged if state changed.",
+                "Expected stateRevision from an earlier read; any mismatch emits a warning (paginationSnapshotChanged while paginating, otherwise snapshotRevisionMismatch) with expectedRevision and actualRevision.",
             ),
             param(
                 "sort",

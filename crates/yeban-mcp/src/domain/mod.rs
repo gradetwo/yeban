@@ -4446,17 +4446,25 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         map.insert("snapshotRevision".to_owned(), Value::from(rev));
         if let Some(expected_rev) = query.snapshot_revision
             && expected_rev != rev
-            && (query.note_offset > 0
+        {
+            // ISS-MY9OUTB3-1BBE23: a caller-supplied expected revision that
+            // does not match must always be disclosed, not only while
+            // paginating; otherwise optimistic-concurrency callers read a
+            // changed snapshot as unchanged.
+            let paginating = query.note_offset > 0
                 || query.clip_offset > 0
                 || query.note_after_id.is_some()
-                || query.clip_after_id.is_some())
-        {
+                || query.clip_after_id.is_some();
             let warn = serde_json::json!({
-                "code": "paginationSnapshotChanged",
+                "code": if paginating {
+                    "paginationSnapshotChanged"
+                } else {
+                    "snapshotRevisionMismatch"
+                },
                 "expectedRevision": expected_rev,
                 "actualRevision": rev,
                 "message": format!(
-                    "Project mutated during pagination (expected snapshotRevision={expected_rev}, actual={rev}); re-read from page 1 or use noteAfterId/clipAfterId cursors"
+                    "Project snapshot revision mismatch (expected snapshotRevision={expected_rev}, actual={rev}); the returned data is from the actual revision, re-read before relying on the expected snapshot"
                 ),
             });
             if let Some(arr) = map
@@ -6161,6 +6169,62 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(plan)
 }
 
+/// `set_macro` 的 `mappings[]` 闭形状校验（ISS-MY9POF9V-649677）：
+/// item 层与 `target` 变体内部的未知键必须响亮拒绝并指名，与顶层参数
+/// 闭形状一致；serde 反序列化会静默丢弃未知键，拼写错误因此假成功。
+fn reject_unknown_macro_mapping_keys(raw: &Value) -> Result<(), Fault> {
+    fn target_fields(variant: &str) -> Option<&'static [&'static str]> {
+        Some(match variant {
+            "TrackVolume" | "TrackPan" => &["track_id"],
+            "SendGain" => &["track_id", "edge_id"],
+            "DeviceParam" => &["track_id", "slot_index", "param_index"],
+            "Macro" => &["track_id", "macro_index"],
+            "MidiCc" => &["track_id", "controller", "channel"],
+            _ => return None,
+        })
+    }
+    let Some(items) = raw.as_array() else {
+        // 非数组形状交给随后的 serde 解析响亮报错。
+        return Ok(());
+    };
+    let mut unknown: Vec<String> = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let Some(object) = item.as_object() else {
+            continue;
+        };
+        for key in object.keys() {
+            if !matches!(key.as_str(), "target" | "depth") {
+                unknown.push(format!("mappings[{index}].{key}"));
+            }
+        }
+        if let Some(target) = object.get("target").and_then(Value::as_object) {
+            for (variant, inner) in target {
+                if let (Some(allowed), Some(inner)) = (target_fields(variant), inner.as_object()) {
+                    for key in inner.keys() {
+                        if !allowed.contains(&key.as_str()) {
+                            unknown.push(format!("mappings[{index}].target.{variant}.{key}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    Err(fault_json!(
+        invalid_param,
+        format!(
+            "`mappings` 含不支持的键: {}; item 只支持 target/depth, target 变体内部只支持该变体的字段",
+            unknown.join(", ")
+        ),
+        "reason": "unknownMacroMappingField",
+        "field": "mappings",
+        "unsupportedFields": unknown,
+        "supportedFields": ["target", "depth"],
+    ))
+}
+
 /// `yeban_set_macro`。
 fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
@@ -6183,6 +6247,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             (macro_plan.ops, macro_plan.simulated.map(|sim| (sim, true)))
         }
         Some(raw) => {
+            reject_unknown_macro_mapping_keys(raw)?;
             let new_mappings: Vec<MacroMapping> =
                 serde_json::from_value(raw.clone()).map_err(|error| {
                     fault_json!(invalid_param, format!("`mappings` 解析失败: {error}"), "detail": error.to_string())
@@ -15787,6 +15852,7 @@ fn proposal_warnings(
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
     warnings.extend(sampler_binding_warnings(project, project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
+    warnings.extend(same_name_section_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
     warnings.extend(routing_parallel_path_warnings(project, ops));
     warnings.extend(parameter_shadow_warnings(project, ops));
@@ -16730,6 +16796,50 @@ fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
             "clipId": clip.id.to_canonical_string(),
             "sameNameClipIds": same,
             "hint": "片段池里已有同名片段, 名字不再能唯一指代它; 用 clipId 寻址, 或改名后再建",
+        }));
+    });
+    warnings
+}
+
+/// 建同名章节的**可区分回执**（ISS-MY9ZPV3F-202752）：本批新建
+/// `SetSection` 的名字在工程里已有另一个章节时披露。`sectionName` 是
+/// 按名寻址的标识（removeSection/setSection），同名使名字寻址歧义，
+/// 与同名片段同一理由，不得只报片段不报章节。
+fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetSection {
+            section_id,
+            old_section,
+            new_section,
+        } = op
+        else {
+            return;
+        };
+        // Only creation or a rename into the collision is new ambiguity;
+        // editing an already-duplicated section under its existing name
+        // does not re-warn on every unrelated change.
+        if old_section
+            .as_ref()
+            .is_some_and(|old| old.name == new_section.name)
+        {
+            return;
+        }
+        let same: Vec<String> = project
+            .sections
+            .values()
+            .filter(|section| section.name == new_section.name && section.id != *section_id)
+            .map(|section| section.id.to_canonical_string())
+            .collect();
+        if same.is_empty() {
+            return;
+        }
+        warnings.push(serde_json::json!({
+            "code": "sameNameSection",
+            "sectionName": new_section.name,
+            "sectionId": section_id.to_canonical_string(),
+            "sameNameSectionIds": same,
+            "hint": "工程里已有同名章节, sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建",
         }));
     });
     warnings
