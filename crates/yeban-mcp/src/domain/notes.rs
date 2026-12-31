@@ -2845,6 +2845,9 @@ pub const DEVICE_KINDS: [&str; 4] = [
 /// 补齐与乐器消费名都在百量级内），超限整批响亮拒绝、不做部分施加。
 pub const MAX_DEVICE_PARAMS: usize = 512;
 
+/// `device.params[].unit` 未识别参数名的单位标签长度上限（ISS-MY9SGEVT-AAE0F6）。
+const MAX_DEVICE_PARAM_UNIT_CHARS: usize = 32;
+
 /// [`TrackKind`] 在任何 `kind` 位置接受的**全部**字面量。
 pub const TRACK_KINDS: [&str; 4] = ["Midi", "Audio", "AuxReturn", "Master"];
 
@@ -7211,6 +7214,28 @@ fn parse_device(
             for item in items {
                 parsed.push(parse_device_param(item)?);
             }
+            // ISS-MY9VVKH9-C2C327: 同一设备内重名参数此前原样存入，之后
+            // 所有按名面（setParam/automation）都硬失败且生效值不披露。
+            // 创建步响亮拒绝（大小写不敏感；别名与规范名同指一参数也算重名）。
+            {
+                let mut seen: std::collections::BTreeMap<String, String> =
+                    std::collections::BTreeMap::new();
+                for param in &parsed {
+                    let key = crate::effect_params::recognise(&param.name)
+                        .map(|(_, spec)| spec.name.to_owned())
+                        .unwrap_or_else(|| param.name.to_ascii_lowercase());
+                    if let Some(first) = seen.get(&key) {
+                        return Err(fault_json!(invalid_param, format!(
+                                "`device.params` 里参数 `{}` 重复出现（先以 `{first}` 写入）:                                  同一设备内参数名必须唯一，否则按名寻址无法定到唯一一个",
+                                param.name
+                            ), "field": "device.params",
+                            "reason": "duplicateDeviceParam",
+                            "paramName": param.name,
+                            "hint": "每个参数名只写一条；要改值就改那一条的 value",));
+                    }
+                    seen.insert(key, param.name.clone());
+                }
+            }
             parsed
         }
     };
@@ -7587,22 +7612,80 @@ pub(crate) fn collect_all_entity_ids(
     ids
 }
 
-fn reject_cross_namespace_collision(
-    project: &YebanProjectV1,
+/// 占用该身份的实体是否由同一次调用先创建（批前工程里不存在、批内模拟
+/// 工程里已存在）。只在错误路径上查批前工程，成功路径零成本。
+/// `initial` 为 `None` 时调用方查的本就是批前工程，占用者必然既存。
+fn holder_created_in_same_call(initial: Option<&YebanProjectV1>, id: EntityId) -> bool {
+    initial.is_some_and(|initial| !entity_id_used_in_any_namespace(initial, id))
+}
+
+fn holder_origin_name(same_call: bool) -> &'static str {
+    if same_call { "sameCall" } else { "preExisting" }
+}
+
+/// 身份碰撞报文：占用者来源必须如实区分——同批先创建的实体不能说成
+/// 「工程里别的实体占用」，否则调用方会去工程里找一个不存在的占用者。
+/// `note_index` 在场时点名 `notes[i]` 元素（`addNotes`/`addChord`）。
+fn entity_id_collision_fault(
     id: EntityId,
     field: &'static str,
     kind: &'static str,
+    same_call: bool,
+    note_index: Option<usize>,
+) -> Fault {
+    let subject = match note_index {
+        Some(index) => format!("`notes[{index}]` 的身份 {id}"),
+        None => format!("身份 {id}"),
+    };
+    let message = if same_call {
+        format!(
+            "{subject} 已在同一次调用里被先前的操作占用（{kind} 必须全工程唯一；\
+             占用者是同批先创建的实体，不是调用前就存在的）"
+        )
+    } else {
+        format!("{subject} 已被工程里别的实体占用（{kind} 必须全工程唯一）")
+    };
+    let mut fault = fault_json!(conflict, message, "reason": "entityIdCollision",
+    "field": field,
+    "entityKind": kind,
+    "entityId": id.to_canonical_string(),
+    "holderOrigin": holder_origin_name(same_call),
+    "hint": if same_call {
+        "同批里这个身份只能用一次：改掉后出现的那一处，或合并两处操作；\
+         不要去工程里找占用者，它是本次调用先创建的"
+    } else {
+        "换一个未被任何轨/片段/音符/设备/摆放/段落/场景/路由边使用的 26 字符 ULID；\
+         省略身份让服务端派生"
+    });
+    if let Some(index) = note_index
+        && let Fault::Domain {
+            data: Some(Value::Object(obj)),
+            ..
+        } = &mut fault
+    {
+        obj.insert("noteIndex".to_owned(), Value::from(index));
+    }
+    fault
+}
+
+fn reject_cross_namespace_collision(
+    project: &YebanProjectV1,
+    initial: Option<&YebanProjectV1>,
+    id: EntityId,
+    field: &'static str,
+    kind: &'static str,
+    note_index: Option<usize>,
 ) -> Result<(), Fault> {
     if !entity_id_used_in_any_namespace(project, id) {
         return Ok(());
     }
-    Err(fault_json!(conflict, format!(
-            "身份 {id} 已被工程里别的实体占用（{kind} 必须全工程唯一）"
-        ), "reason": "entityIdCollision",
-            "field": field,
-            "entityKind": kind,
-            "entityId": id.to_canonical_string(),
-            "hint": "换一个未被任何轨/片段/音符/设备/摆放/段落/场景/路由边使用的 26 字符 ULID；省略身份让服务端派生"))
+    Err(entity_id_collision_fault(
+        id,
+        field,
+        kind,
+        holder_created_in_same_call(initial, id),
+        note_index,
+    ))
 }
 
 fn reject_cross_namespace_collision_with_index(
@@ -7615,13 +7698,7 @@ fn reject_cross_namespace_collision_with_index(
     if !entity_id_used_with_index(project, id, index) {
         return Ok(());
     }
-    Err(fault_json!(conflict, format!(
-            "身份 {id} 已被工程里别的实体占用（{kind} 必须全工程唯一）"
-        ), "reason": "entityIdCollision",
-            "field": field,
-            "entityKind": kind,
-            "entityId": id.to_canonical_string(),
-            "hint": "换一个未被任何轨/片段/音符/设备/摆放/段落/场景/路由边使用的 26 字符 ULID；省略身份让服务端派生"))
+    Err(entity_id_collision_fault(id, field, kind, false, None))
 }
 
 /// 离散档位类效果参数：中间值会被引擎静默量化/取整，写入侧拒绝而不是假装生效。
@@ -7732,6 +7809,37 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
             )));
         }
     };
+    // ISS-MY9SGEVT-AAE0F6: unit 是此前唯一无校验的字符串字段——错单位、
+    // 控制字符、5000 字符原样落盘并跨 save/reload 持久。已识别效果参数
+    // 的 unit 必须与目录规范单位一致（省略/null 放行，读回给规范值）；
+    // 未识别名字限长且拒控制字符。
+    if let Some(unit) = &unit {
+        if let Some((_, spec)) = crate::effect_params::recognise(&name) {
+            if unit != spec.unit {
+                return Err(fault_json!(invalid_param, format!(
+                        "设备参数 `{}` 的 `unit` 与目录规范单位不一致: 实际收到 {unit:?},                          规范单位是 {:?}（省略 `unit` 即用规范单位）",
+                        spec.name, spec.unit
+                    ), "field": "device.params[].unit",
+                    "reason": "deviceParamUnitMismatch",
+                    "paramName": spec.name,
+                    "received": unit,
+                    "expectedUnit": spec.unit,
+                    "hint": "把 `unit` 改成 expectedUnit，或直接省略 `unit` 键",));
+            }
+        } else if unit.chars().count() > MAX_DEVICE_PARAM_UNIT_CHARS
+            || unit.chars().any(char::is_control)
+        {
+            return Err(fault_json!(invalid_param, format!(
+                    "设备参数 `{name}` 的 `unit` 不合法: 最长 {MAX_DEVICE_PARAM_UNIT_CHARS}                      字符且不得含控制字符, 实际收到 {} 字符",
+                    unit.chars().count()
+                ), "field": "device.params[].unit",
+                "reason": "deviceParamUnitInvalid",
+                "paramName": name,
+                "receivedLength": unit.chars().count(),
+                "maxUnitChars": MAX_DEVICE_PARAM_UNIT_CHARS,
+                "hint": "单位是短标签（如 dB / Hz / s）；不需要时省略 `unit` 键",));
+        }
+    }
     Ok(ParameterValue {
         name,
         value,
@@ -9803,7 +9911,7 @@ fn expand_clip_level_op(
 }
 
 /// 把解析过的操作编译成 [`Op`]（**读文档**补齐撤销载荷，但绝不改文档）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ParamEcho {
     /// 目标音轨（逐条 `ops[].trackId` 优先于顶层 `trackId`，与编译口径一致）。
     pub track_id: EntityId,
@@ -9816,19 +9924,28 @@ pub struct ParamEcho {
     pub param_index: usize,
     /// 命中的参数**规范名**（设备定义里存的原文；与母带回执
     pub resolved_param_name: String,
+    /// `delta` 结果越界被钳位时的 (请求值, 实际写入值)；未钳位为 `None`
+    /// （ISS-MY9WD7HN-446BE2：钳位必须披露，不静默压平偏移）。
+    pub clamped: Option<(f32, f32)>,
 }
 
 impl ParamEcho {
     /// 进响应的 JSON 形状（`data.resolvedParams[]` 的一个元素）。
     #[must_use]
     pub fn to_value(&self) -> Value {
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
             "deviceId": self.device_id.to_canonical_string(),
             "slotIndex": self.slot_index,
             "paramIndex": self.param_index,
             "resolvedParamName": self.resolved_param_name,
-        })
+        });
+        if let Some((requested, applied)) = self.clamped {
+            value["clamped"] = Value::from(true);
+            value["requestedValue"] = serde_json::json!(f64::from(requested));
+            value["appliedValue"] = serde_json::json!(f64::from(applied));
+        }
+        value
     }
 }
 
@@ -10329,10 +10446,11 @@ fn compile_set_param(
     // Resolve the device address first so the effective value (absolute, or
     // current + delta read from the simulated project, which already
     // reflects earlier ops in this batch) is what every range check below
-    // validates. Out-of-range results reject the whole batch atomically
-    // through the collected setParam failures; nothing is silently
-    // clamped, so per-instance offsets are never flattened by stealth
-    // (T-FIX-2020347).
+    // validates. Absolute out-of-range values reject the whole batch
+    // atomically through the collected setParam failures. A delta whose
+    // result leaves the range clamps to the boundary instead
+    // (ISS-MY9WD7HN-446BE2) and the clamp is disclosed in the echo /
+    // warnings, so per-instance offsets are never flattened by stealth.
     let (lane, resolved_param_name, expanded_params) = match lane {
         StaticLane::DeviceParam {
             slot_index,
@@ -10387,6 +10505,37 @@ fn compile_set_param(
             "reason": "paramValueOutOfRange",
             "currentValue": old_val,));
     }
+    // ISS-MY9WD7HN-446BE2: delta 结果越界钳位到边界（绝对值越界仍在
+    // 下面的范围校验里整批拒绝）。钳位事实随 echo / warnings 披露。
+    let mut clamped: Option<(f32, f32)> = None;
+    let value = if delta {
+        let range = if device_address.is_some() {
+            let name = resolved_param_name.as_deref().unwrap_or_default();
+            crate::effect_params::recognise(name)
+                .map(|(_, spec)| (spec.min, spec.max))
+                .or_else(|| builtin_instrument_param_range(name).map(|(min, max, _)| (min, max)))
+        } else {
+            match target {
+                yeban_model::AutomationTarget::TrackPan { .. } => Some((-1.0, 1.0)),
+                yeban_model::AutomationTarget::TrackVolume { .. } => Some((
+                    f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
+                    f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
+                )),
+                _ => None,
+            }
+        };
+        match range {
+            Some((min, max)) if !(min..=max).contains(&f64::from(value)) => {
+                #[allow(clippy::cast_possible_truncation)]
+                let applied = f64::from(value).clamp(min, max) as f32;
+                clamped = Some((value, applied));
+                applied
+            }
+            _ => value,
+        }
+    } else {
+        value
+    };
     let mut echo = None;
     if let Some((slot_index, device_id, param_index)) = device_address {
         let resolved_param_name = resolved_param_name
@@ -10440,6 +10589,7 @@ fn compile_set_param(
             slot_index,
             param_index: param_index.expect("解析后的 DeviceParam 下标必然已定"),
             resolved_param_name: resolved_param_name.to_owned(),
+            clamped,
         });
     } else {
         // TrackVolume / TrackPan: validate the effective value at compile
@@ -11005,6 +11155,60 @@ pub(crate) fn quantize_collision_warnings(
     warnings
 }
 
+/// ISS-MY9WD7HN-446BE2: TrackVolume/TrackPan 的 `delta` 越界钳位披露
+/// （设备参数的钳位走 `resolvedParams` echo；音轨级没有 echo，故走
+/// warnings）。按批内顺序推进现值，与编译口径一致。
+pub fn set_param_delta_clamp_warnings(
+    project: &YebanProjectV1,
+    envelope_track_id: &EntityId,
+    ops: &[NoteOp],
+) -> Vec<Value> {
+    let mut current: std::collections::BTreeMap<(EntityId, bool), f32> =
+        std::collections::BTreeMap::new();
+    let mut warnings = Vec::new();
+    for (op_index, op) in ops.iter().enumerate() {
+        let NoteOp::SetParam {
+            lane,
+            value,
+            delta,
+            track_id: op_track_id,
+        } = op
+        else {
+            continue;
+        };
+        let (is_pan, min, max) = match lane {
+            StaticLane::TrackPan => (true, -1.0f32, 1.0f32),
+            StaticLane::TrackVolume => (
+                false,
+                yeban_model::automation::NOMINAL_GAIN_MIN_DB,
+                yeban_model::automation::NOMINAL_GAIN_MAX_DB,
+            ),
+            StaticLane::DeviceParam { .. } => continue,
+        };
+        let target_track = op_track_id.unwrap_or(*envelope_track_id);
+        let entry = current.entry((target_track, is_pan)).or_insert_with(|| {
+            project.track(&target_track).map_or(0.0, |track| {
+                if is_pan { track.pan } else { track.volume_db }
+            })
+        });
+        let requested = if *delta { *entry + *value } else { *value };
+        let applied = requested.clamp(min, max);
+        if *delta && applied != requested {
+            warnings.push(serde_json::json!({
+                "code": "setParamDeltaClamped",
+                "opIndex": op_index,
+                "trackId": target_track.to_canonical_string(),
+                "lane": if is_pan { "TrackPan" } else { "TrackVolume" },
+                "requestedValue": f64::from(requested),
+                "appliedValue": f64::from(applied),
+                "message": "setParam delta result left the legal range and was clamped to the boundary",
+            }));
+        }
+        *entry = applied;
+    }
+    warnings
+}
+
 /// 预先收集 `insertTime` 的可见警告：跨界段落延长/缩短、跨起点摆放保持不动。
 /// 按批内顺序在模拟副本上推进，确保多条纹波 op 的警告与真实终态一致。
 pub fn insert_time_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Value> {
@@ -11222,6 +11426,8 @@ fn compile_inner_tracked(
                 | NoteOp::RemoveSection { .. }
         )
     });
+    // 批前工程留作身份碰撞时判定占用者来源（同批先创建 vs 调用前既存）。
+    let initial_project = project;
     let mut project = if structural_fast {
         project.clone_structural_skeleton()
     } else {
@@ -11232,16 +11438,18 @@ fn compile_inner_tracked(
     // 栈元素第三项 = 该 op 的目标片段覆盖（`None` = 顶层 `clipId`）；
     // `retrogradeClip` 的 `clipIds` 批量在此扇出为逐片段子 op 并带上覆盖，
     // 展开出的音符级子 op 继承同一覆盖（T-FIX-2020597）。
-    let mut stack: Vec<(usize, NoteOp, Option<EntityId>)> = ops
+    // 第四项 = `addNotes`/`addChord` 展开出的音符在 `notes[]` 里的下标
+    // （身份碰撞时点名 `notes[i]`；非批量加音为 `None`）。
+    let mut stack: Vec<(usize, NoteOp, Option<EntityId>, Option<usize>)> = ops
         .iter()
         .cloned()
         .enumerate()
         .rev()
-        .map(|(index, op)| (index, op, None))
+        .map(|(index, op)| (index, op, None, None))
         .collect();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
-    while let Some((parent_idx, current_op, clip_override)) = stack.pop() {
+    while let Some((parent_idx, current_op, clip_override, note_index)) = stack.pop() {
         tracking.current_op_index = parent_idx;
         // T-FIX-2020318：insertTime 一次调用编译成一批 placements/sections/automation
         // 的现有模型 op，由 Op::Batch 单条历史提交 / 单步撤销原子施加。
@@ -11354,6 +11562,7 @@ fn compile_inner_tracked(
                         clip_ids: None,
                     },
                     Some(*target),
+                    None,
                 )
             }));
             continue;
@@ -11362,11 +11571,27 @@ fn compile_inner_tracked(
         if let Some(expanded) =
             expand_clip_level_op(&project, track_id, &effective_clip, &current_op)?
         {
+            let batch_notes = matches!(
+                current_op,
+                NoteOp::AddChord { .. } | NoteOp::AddNotes { .. }
+            );
             stack.extend(
                 expanded
                     .into_iter()
+                    .enumerate()
                     .rev()
-                    .map(|child| (parent_idx, child, clip_override)),
+                    .map(|(child_index, child)| {
+                        (
+                            parent_idx,
+                            child,
+                            clip_override,
+                            if batch_notes {
+                                Some(child_index)
+                            } else {
+                                note_index
+                            },
+                        )
+                    }),
             );
             continue;
         }
@@ -11376,7 +11601,14 @@ fn compile_inner_tracked(
                 // O(1) cached project-wide ID set instead of O(N) full scan per note.
                 let ids = used_ids.get_or_insert_with(|| collect_all_entity_ids(&project));
                 if !ids.insert(note.id) {
-                    reject_cross_namespace_collision(&project, note.id, "noteId", "note")?;
+                    reject_cross_namespace_collision(
+                        &project,
+                        Some(initial_project),
+                        note.id,
+                        "noteId",
+                        "note",
+                        note_index,
+                    )?;
                 }
                 Op::AddNote {
                     track_id: *track_id,
@@ -11490,12 +11722,28 @@ fn compile_inner_tracked(
                     ))
                 });
                 if project.clip_pool.contains_key(&new_id) {
-                    return Err(
-                        fault_json!(conflict, format!("片段池里已经有身份 {new_id}, `duplicateClip` 不覆盖既有片段"), "clipId": new_id.to_canonical_string(),
-                            "reason": "clipAlreadyExists",),
-                    );
+                    let same_call = holder_created_in_same_call(Some(initial_project), new_id);
+                    return Err(fault_json!(conflict, if same_call {
+                            format!(
+                                "同一次调用里先前的操作已经创建了身份 {new_id} 的片段, \
+                                 `duplicateClip` 不覆盖同批刚创建的片段"
+                            )
+                        } else {
+                            format!(
+                                "片段池里已经有身份 {new_id}, `duplicateClip` 不覆盖既有片段"
+                            )
+                        }, "clipId": new_id.to_canonical_string(),
+                            "reason": "clipAlreadyExists",
+                            "holderOrigin": holder_origin_name(same_call),));
                 }
-                reject_cross_namespace_collision(&project, new_id, "clipId", "clip")?;
+                reject_cross_namespace_collision(
+                    &project,
+                    Some(initial_project),
+                    new_id,
+                    "clipId",
+                    "clip",
+                    None,
+                )?;
                 let mut copied_content = source.content.clone();
                 if let ClipContent::Midi { notes } = &mut copied_content {
                     let old_notes = std::mem::take(notes);
@@ -12603,7 +12851,14 @@ fn compile_inner_tracked(
                                          `routing_graph.nodes` 报出",));
                     }
                 }
-                reject_cross_namespace_collision(&project, *edge_id, "edgeId", "routingEdge")?;
+                reject_cross_namespace_collision(
+                    &project,
+                    Some(initial_project),
+                    *edge_id,
+                    "edgeId",
+                    "routingEdge",
+                    None,
+                )?;
                 if project.routing_graph.edges.contains_key(edge_id) {
                     return Err(
                         fault_json!(conflict, format!("工程的 routing_graph.edges 里已经有身份 {edge_id} 的边"), "edgeId": edge_id.to_canonical_string(),
@@ -12678,7 +12933,14 @@ fn compile_inner_tracked(
                         track.id = EntityId::new();
                     }
                 }
-                reject_cross_namespace_collision(&project, track.id, "trackId", "track")?;
+                reject_cross_namespace_collision(
+                    &project,
+                    Some(initial_project),
+                    track.id,
+                    "trackId",
+                    "track",
+                    None,
+                )?;
                 if project.tracks.contains_key(&track.id) {
                     return Err(
                         fault_json!(conflict, format!("工程的 tracks 里已经有身份 {} 的音轨", track.id), "trackId": track.id.to_canonical_string(),
@@ -12895,20 +13157,32 @@ fn compile_inner_tracked(
                 let current = project.sections.get(section_id).cloned();
                 if *create {
                     if current.is_some() {
-                        return Err(fault_json!(conflict, format!(
-                                "工程里已经有身份 {section_id} 的段落, \
-                                 `{SECTION_CREATE_FIELD}: true` 不覆盖既有段落"
-                            ), "sectionId": section_id.to_canonical_string(),
+                        let same_call =
+                            holder_created_in_same_call(Some(initial_project), *section_id);
+                        return Err(fault_json!(conflict, if same_call {
+                                format!(
+                                    "同一次调用里先前的操作已经创建了身份 {section_id} 的段落, \
+                                     `{SECTION_CREATE_FIELD}: true` 不覆盖同批刚创建的段落"
+                                )
+                            } else {
+                                format!(
+                                    "工程里已经有身份 {section_id} 的段落, \
+                                     `{SECTION_CREATE_FIELD}: true` 不覆盖既有段落"
+                                )
+                            }, "sectionId": section_id.to_canonical_string(),
                                 "reason": "sectionAlreadyExists",
+                                "holderOrigin": holder_origin_name(same_call),
                                 "nextStep": {"action": "把该 op 改成不带 `create` 的更新，或换一个未占用的 `sectionId` 后重新提交；本次原样重放仍会被拒", "needsReplacement": true},
                                 "hint": "把 `create` 去掉就是一次普通更新; \
                                          要新建请换一个 `sectionId`",));
                     }
                     reject_cross_namespace_collision(
                         &project,
+                        Some(initial_project),
                         *section_id,
                         "sectionId",
                         "section",
+                        None,
                     )?;
                 } else if current.is_none() {
                     return Err(fault_json!(entity_not_found, format!(
@@ -13024,7 +13298,14 @@ fn compile_inner_tracked(
                                 "nextStep": {"action": "把该 op 改成不带 `create` 的更新，或换一个未占用的 `sceneId` 后重新提交；不要原样重放", "needsReplacement": true},
                                 "hint": "把 `create` 去掉就是一次普通更新; 要新建请换一个 `sceneId`",));
                     }
-                    reject_cross_namespace_collision(&project, *scene_id, "sceneId", "scene")?;
+                    reject_cross_namespace_collision(
+                        &project,
+                        Some(initial_project),
+                        *scene_id,
+                        "sceneId",
+                        "scene",
+                        None,
+                    )?;
                 } else if current.is_none() {
                     return Err(fault_json!(entity_not_found, format!(
                             "工程里没有身份 {scene_id} 的场景, 没有场景可以更新 \
@@ -13142,7 +13423,14 @@ fn compile_inner_tracked(
                         );
                     }
                 }
-                reject_cross_namespace_collision(&project, device.id, "deviceId", "device")?;
+                reject_cross_namespace_collision(
+                    &project,
+                    Some(initial_project),
+                    device.id,
+                    "deviceId",
+                    "device",
+                    None,
+                )?;
                 if let Some(existing) = track.devices.iter().position(|it| it.id == device.id) {
                     return Err(fault_json!(conflict, format!(
                             "音轨 {target} 的第 {existing} 槽已经有身份 {} 的设备",
@@ -13201,11 +13489,41 @@ fn compile_inner_tracked(
                 track_id: target,
                 from_slot,
                 to_slot,
-            } => Op::MoveDevice {
-                track_id: *target,
-                from_slot: *from_slot,
-                to_slot: *to_slot,
-            },
+            } => {
+                // ISS-MY9V9TLX-C4F256: 槽位越界此前落到模型模拟才报，
+                // 文案区间 off-by-one（0..=len）且无结构化修正建议。
+                // 编译层按模拟工程预校验，给真实区间与钳位 nextStep。
+                let track = require_track(
+                    &project,
+                    target,
+                    "deviceTrackNotFound",
+                    "没有设备链可以移动",
+                )?;
+                let len = track.devices.len();
+                for (field, slot) in [("fromSlot", *from_slot), ("toSlot", *to_slot)] {
+                    if slot >= len {
+                        let max = len.saturating_sub(1);
+                        return Err(fault_json!(out_of_range, format!(
+                                "`moveDevice` 的 `{field}` 越界: 音轨 {target} 设备链共 {len} 台,                                  合法槽位 0..={max}, 实际收到 {slot}"
+                            ), "field": field,
+                            "reason": "slotOutOfRange",
+                            "trackId": target.to_canonical_string(),
+                            "received": slot,
+                            "min": 0,
+                            "max": max,
+                            "deviceCount": len,
+                            "nextStep": {"action": format!(
+                                "把 `{field}` 改到 0..={max} 内（如钳到 {max}）后重试；不要原样重放越界槽位"
+                            ), "needsReplacement": true},
+                            "hint": "槽位下标见 `yeban_query_project` 的 `project.tracks.<trackId>.devices[]` 数组顺序",));
+                    }
+                }
+                Op::MoveDevice {
+                    track_id: *target,
+                    from_slot: *from_slot,
+                    to_slot: *to_slot,
+                }
+            }
             // 已在循环顶部展开为一组原子 op 并 `continue`，不会落到单 op 编译。
             NoteOp::InsertTime { .. } => unreachable!("insertTime handled as a multi-op batch"),
         };
@@ -13678,21 +13996,25 @@ pub fn lane_domain_warnings(
 
 /// 拒绝**同一次调用里同一个场景被写两次**（`setScene`）。
 pub fn reject_duplicate_scene_targets(ops: &[NoteOp]) -> Result<(), Fault> {
-    let mut seen: Vec<EntityId> = Vec::new();
-    for op in ops {
+    let mut seen: Vec<(EntityId, usize)> = Vec::new();
+    for (index, op) in ops.iter().enumerate() {
         let NoteOp::SetScene { scene_id, .. } = op else {
             continue;
         };
-        if seen.contains(scene_id) {
+        if let Some((_, first_index)) = seen.iter().find(|(id, _)| id == scene_id) {
             return Err(fault_json!(invalid_param, format!(
                     "同一次调用里同一个场景被写了两次: {scene_id} \
-                     (批内每条的撤销载荷都从调用前的文档读, 第二条必然对不上状态)"
+                     (opIndex {first_index} 与 {index}; 批内每条的撤销载荷都从\
+                     调用前的文档读, 第二条必然对不上状态)"
                 ), "reason": "duplicateSceneTarget",
+                    "field": "sceneId",
                     "sceneId": scene_id.to_canonical_string(),
+                    "firstOpIndex": *first_index,
+                    "opIndex": index,
                     "hint": "同一个场景的多处修改请折成**一条** `setScene` \
                              (三个属性键可以一起给), 而不是两条",));
         }
-        seen.push(*scene_id);
+        seen.push((*scene_id, index));
     }
     Ok(())
 }
@@ -14184,12 +14506,34 @@ pub fn mint_create_clip_id(track_id: &EntityId, ops: &[NoteOp]) -> EntityId {
 }
 
 /// **材料创建**形态的编译（`arguments.create: true`）：把一组 `add` 折成**一条**
-fn insert_new_note(notes: &mut BTreeMap<EntityId, MidiNote>, note: MidiNote) -> Result<(), Fault> {
+fn insert_new_note(
+    notes: &mut BTreeMap<EntityId, MidiNote>,
+    note: MidiNote,
+    op_index: usize,
+    note_index: Option<usize>,
+) -> Result<(), Fault> {
     if notes.insert(note.id, note.clone()).is_some() {
-        return Err(
-            fault_json!(invalid_param, format!("两个 `add` 用了同一个音符身份 {}", note.id), "reason": "duplicateNoteId",
-                "noteId": note.id.to_canonical_string(),),
-        );
+        let message = match note_index {
+            Some(index) => format!(
+                "同一次调用里 `notes[{index}]` 与先前的音符用了同一个音符身份 {}",
+                note.id
+            ),
+            None => format!("同一次调用里两个 `add` 用了同一个音符身份 {}", note.id),
+        };
+        let mut fault = fault_json!(invalid_param, message, "reason": "duplicateNoteId",
+            "field": "noteId",
+            "noteId": note.id.to_canonical_string(),
+            "holderOrigin": holder_origin_name(true),
+            "opIndex": op_index,);
+        if let Some(index) = note_index
+            && let Fault::Domain {
+                data: Some(Value::Object(obj)),
+                ..
+            } = &mut fault
+        {
+            obj.insert("noteIndex".to_owned(), Value::from(index));
+        }
+        return Err(fault);
     }
     Ok(())
 }
@@ -14256,23 +14600,23 @@ pub fn compile_create(
                 "hint": "把 `create` 去掉就是一次普通编辑; 要新建请换一个 `clipId`",),
         );
     }
-    reject_cross_namespace_collision(project, *clip_id, "clipId", "clip")?;
+    reject_cross_namespace_collision(project, None, *clip_id, "clipId", "clip", None)?;
     // T-FIX-2020346：create 批不做逐 op 模拟，setTrackName 同批同新名此前
     // 静默制造重名；与 compile 同口径按批后终态查重（互换合法）。
     validate_batch_final_names(project, ops)?;
     let mut notes: BTreeMap<EntityId, MidiNote> = BTreeMap::new();
     let mut metadata_ops = Vec::new();
-    for op in ops {
+    for (op_index, op) in ops.iter().enumerate() {
         match op {
-            NoteOp::Add { note } => insert_new_note(&mut notes, (**note).clone())?,
+            NoteOp::Add { note } => insert_new_note(&mut notes, (**note).clone(), op_index, None)?,
             NoteOp::AddChord { notes: batch } | NoteOp::AddNotes { notes: batch } => {
                 if batch.is_empty() {
                     return Err(
                         fault_json!(invalid_param, "批量加音的音符数组为空".to_owned(), "reason": "emptyNoteBatch"),
                     );
                 }
-                for note in batch {
-                    insert_new_note(&mut notes, note.clone())?;
+                for (note_index, note) in batch.iter().enumerate() {
+                    insert_new_note(&mut notes, note.clone(), op_index, Some(note_index))?;
                 }
             }
             NoteOp::SetTrackName { .. } | NoteOp::SetTrackColor { .. } => {
@@ -15181,9 +15525,11 @@ pub fn parse_placement_for_create(
     }
     reject_cross_namespace_collision(
         project,
+        None,
         placement.id,
         "placement.placementId",
         "clipPlacement",
+        None,
     )?;
     Ok(placement)
 }

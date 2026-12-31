@@ -935,6 +935,9 @@ pub struct CcGateCensus {
     pub gate_silent_regions: usize,
     /// 其中因有效振幅为 0 而静音的区域数。
     pub amplitude_silent_regions: usize,
+    /// 其中振幅**静态为 0**（`amplitude=0` 且无振幅 CC 调制）的区域数：
+    /// 任何 CC 都救不回来（ISS-MYA406GQ-0CB692），不得归因 CC 门控。
+    pub static_amplitude_silent_regions: usize,
     /// 涉及的 CC 号（升序去重）：静音区域的门控 CC ＋ 振幅调制 CC。
     pub cc_numbers: Vec<u8>,
 }
@@ -947,6 +950,7 @@ impl CcGateCensus {
             "silentAtDefaultCc": self.silent_regions,
             "byGate": self.gate_silent_regions,
             "byAmplitude": self.amplitude_silent_regions,
+            "byStaticAmplitude": self.static_amplitude_silent_regions,
             "ccNumbers": self.cc_numbers,
         })
     }
@@ -1310,6 +1314,14 @@ fn cc_gate_census_with_probe(
         }
         if amplitude_hit {
             census.amplitude_silent_regions += 1;
+            let static_zero = region.amplitude == 0.0
+                && !region
+                    .cc_modulations()
+                    .iter()
+                    .any(|m| m.target == ModTarget::Amplitude && m.delta != 0.0);
+            if static_zero {
+                census.static_amplitude_silent_regions += 1;
+            }
             for m in region
                 .cc_modulations()
                 .iter()
@@ -1635,24 +1647,42 @@ impl SfzLoad {
         if self.cc_census.silent_regions == 0 {
             return None;
         }
+        let census = &self.cc_census;
+        // ISS-MYA406GQ-0CB692：静态 amplitude=0 无 CC 可救，不得报成
+        // CC 门控并指去加 MidiCc 泳道；只有门控 / CC 调制振幅才指 CC。
+        let cc_caused = census.gate_silent_regions > 0
+            || census.amplitude_silent_regions > census.static_amplitude_silent_regions;
+        let mut hint = format!(
+            "该乐器有 {} 个区域在乐器初值下不发声（门控 {} 个、振幅 {} 个，其中静态 amplitude=0 {} 个；涉及 CC {:?}）。",
+            census.silent_regions,
+            census.gate_silent_regions,
+            census.amplitude_silent_regions,
+            census.static_amplitude_silent_regions,
+            census.cc_numbers,
+        );
+        if cc_caused {
+            hint.push_str(
+                "门控 / CC 调制振幅的区域要求控制器离开初值（`<control> set_ccN` 种子，未声明者为 0）才发声：\
+                 需要 CC 校准 —— 给工程加对应的 `MidiCc` 自动化泳道（泳道值覆于种子之上）。",
+            );
+        }
+        if census.static_amplitude_silent_regions > 0 {
+            hint.push_str(
+                "静态 amplitude=0 的区域与 CC 无关、任何控制器都救不回来：\
+                 须改 SFZ 的 `amplitude` 为正值后重新装载。",
+            );
+        }
+        hint.push_str("这不是装载失败：解析与注册已成功，本警告不阻断任何操作。");
         Some(serde_json::json!({
-            "code": "sfzCcGatedSilence",
+            "code": if cc_caused { "sfzCcGatedSilence" } else { "sfzAmplitudeZeroSilence" },
             "severity": "warning",
             "blocking": false,
-            "count": self.cc_census.silent_regions,
-            "byGate": self.cc_census.gate_silent_regions,
-            "byAmplitude": self.cc_census.amplitude_silent_regions,
-            "ccNumbers": self.cc_census.cc_numbers,
-            "hint": format!(
-                "该乐器有 {} 个区域在乐器初值下不发声（门控 {} 个、振幅 {} 个；涉及 CC {:?}）\
-                 ：这些区域要求控制器离开初值（`<control> set_ccN` 种子，未声明者为 0）才发声。\
-                 需要 CC 校准 —— 给工程加对应的 `MidiCc` 自动化泳道（泳道值覆于种子之上）。\
-                 ⛔ 这不是装载失败：解析与注册已成功，本警告不阻断任何操作。",
-                self.cc_census.silent_regions,
-                self.cc_census.gate_silent_regions,
-                self.cc_census.amplitude_silent_regions,
-                self.cc_census.cc_numbers,
-            ),
+            "count": census.silent_regions,
+            "byGate": census.gate_silent_regions,
+            "byAmplitude": census.amplitude_silent_regions,
+            "byStaticAmplitude": census.static_amplitude_silent_regions,
+            "ccNumbers": census.cc_numbers,
+            "hint": hint,
         }))
     }
 
@@ -3515,6 +3545,12 @@ pub struct SfzWavArtifact {
     pub notes_using_empty_span: u64,
     /// 回退到**内存正弦**的音符数。
     pub notes_using_sine_fallback: u64,
+    /// 音高有覆盖但力度在 `[lovel, hivel]` 外的音符数（ISS-MYA406GQ-0CB692）。
+    pub notes_velocity_out_of_range: u64,
+    /// 力度为 0 的排程音符数（ISS-MYA406GQ-0CB692）。
+    pub notes_zero_velocity: u64,
+    /// 命中区域有效振幅为 0 而无声的音符数（ISS-MYA406GQ-0CB692）。
+    pub notes_amplitude_silenced: u64,
     /// 真的读到的样本文件来源（升序去重）。
     pub sample_sources: Vec<String>,
     /// 读失败的样本文件（升序去重）。
@@ -3709,14 +3745,37 @@ impl SfzWavArtifact {
         {
             let all_builtin_silence = self.notes_using_builtin_silence == self.notes_scheduled;
             let all_empty_span = self.notes_using_empty_span == self.notes_scheduled;
-            let silent_reason = if all_builtin_silence {
+            let all_velocity_out_of_range =
+                self.notes_velocity_out_of_range == self.notes_scheduled;
+            let all_zero_velocity = self.notes_zero_velocity == self.notes_scheduled;
+            let all_amplitude_silenced = self.notes_amplitude_silenced == self.notes_scheduled;
+            // ISS-MYA406GQ-0CB692：hint 必须点实际成因（velocity / amplitude），
+            // 不得一律 blame 音高不覆盖或 sample=*silence 区域。
+            let silent_reason = if all_velocity_out_of_range {
+                "allNotesVelocityOutOfRange"
+            } else if all_zero_velocity {
+                "allNotesZeroVelocity"
+            } else if all_amplitude_silenced {
+                "allNotesAmplitudeZero"
+            } else if all_builtin_silence {
                 "allNotesBuiltinSilence"
             } else if all_empty_span {
                 "allNotesEmptySampleSpan"
             } else {
                 "allNotesSilent"
             };
-            let hint = if all_empty_span {
+            let hint = if all_velocity_out_of_range {
+                "全部排程音符的音高都有区域覆盖，但力度（velocity）落在覆盖区域的 \
+                 [lovel, hivel] 之外，故无区域命中、输出是合法的全静音 WAV（peak 0.0）。\
+                 要出声请把 velocity 调进区域的 lovel..hivel，或放宽 SFZ 的 lovel/hivel 后重新装载。"
+            } else if all_zero_velocity {
+                "全部排程音符的 velocity 都是 0：增益恒为 0，输出是合法的全静音 WAV（peak 0.0），\
+                 与样本 / 区域无关。要出声请给音符非零 velocity（或去掉 velocity:0 覆盖）。"
+            } else if all_amplitude_silenced {
+                "全部排程音符命中的区域有效振幅（amplitude）为 0，输出是合法的全静音 WAV（peak 0.0）。\
+                 静态 amplitude=0 与 CC 无关：须改 SFZ 的 amplitude 为正值后重新装载；\
+                 若振幅由 *_oncc 调制到 0，则给对应 CC 非初值。"
+            } else if all_empty_span {
                 "全部排程音符命中的区域播放区间都为空（offset 越过样本末尾，或 end 在 \
                  offset 之前）：样本读到了但播放零帧，输出是合法的全静音 WAV（peak 0.0）。\
                  要出声请按装载报告的 sfzEmptySampleSpan 警告修正 offset/end 后重新装载。"
@@ -3740,6 +3799,9 @@ impl SfzWavArtifact {
                         "notesUsingBuiltinSilence": self.notes_using_builtin_silence,
                         "notesUsingEmptySpan": self.notes_using_empty_span,
                         "notesUnmatched": self.notes_unmatched,
+                        "notesVelocityOutOfRange": self.notes_velocity_out_of_range,
+                        "notesZeroVelocity": self.notes_zero_velocity,
+                        "notesAmplitudeSilenced": self.notes_amplitude_silenced,
                         "notesSilenced": self.notes_silenced,
                         "noteFilter": self.request.note,
                         "hint": hint,
@@ -4001,6 +4063,12 @@ pub struct SfzRenderOutcome {
     pub notes_using_empty_span: u64,
     /// 回退到**内存正弦**的音符数（何时非 0 见
     pub notes_using_sine_fallback: u64,
+    /// 音高有覆盖但力度在 `[lovel, hivel]` 外的音符数（ISS-MYA406GQ-0CB692）。
+    pub notes_velocity_out_of_range: u64,
+    /// 力度为 0 的排程音符数（ISS-MYA406GQ-0CB692）。
+    pub notes_zero_velocity: u64,
+    /// 命中区域有效振幅为 0 而无声的音符数（ISS-MYA406GQ-0CB692）。
+    pub notes_amplitude_silenced: u64,
     /// 本次渲染**真的读到**的样本文件来源（升序去重）。
     pub sample_sources: Vec<String>,
     /// 读失败的样本文件（升序去重）。
@@ -4069,8 +4137,16 @@ pub(crate) fn no_source_render_fault(
             "sampleFilesFailedCount": outcome.sample_failures.len(),
             "loadedSampleFilesFailedCount": loaded_sample_failure_count,
             "sampleFailures": outcome.sample_failures.iter().take(5).collect::<Vec<_>>(),
-            "hint": "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取；\
-                     用 yeban_load_sfz 的 regionDetails.sampleFileState / sampleFailures 核对",),
+            "notesZeroVelocity": outcome.notes_zero_velocity,
+            "hint": if outcome.notes_zero_velocity > 0 {
+                "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取；\
+                 用 yeban_load_sfz 的 regionDetails.sampleFileState / sampleFailures 核对。\
+                 另注意：本次排程含 velocity=0 音符 —— 力度为 0 时增益恒 0、\
+                 即使样本修好这些音符仍无声，须给非零 velocity（或去掉 velocity:0 覆盖）。"
+            } else {
+                "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取；\
+                 用 yeban_load_sfz 的 regionDetails.sampleFileState / sampleFailures 核对"
+            },),
     )
 }
 
@@ -4102,6 +4178,9 @@ pub fn render(
     let mut notes_using_file_sample = 0u64;
     let mut notes_using_empty_span = 0u64;
     let mut notes_using_sine_fallback = 0u64;
+    let mut notes_velocity_out_of_range = 0u64;
+    let mut notes_zero_velocity = 0u64;
+    let mut notes_amplitude_silenced = 0u64;
     let mut notes_with_amplitude = 0u64;
     let mut notes_with_tune_cc = 0u64;
     let mut notes_with_volume_cc = 0u64;
@@ -4145,6 +4224,9 @@ pub fn render(
                 .max(1);
         }
         let cut_fade = cuts[index].fade;
+        if note.velocity == 0 {
+            notes_zero_velocity = notes_zero_velocity.saturating_add(1);
+        }
         let Some(wave) = note_wave_at_with_cuts(
             instrument,
             &note,
@@ -4160,8 +4242,33 @@ pub fn render(
             &cuts[index].layers,
         ) else {
             notes_unmatched = notes_unmatched.saturating_add(1);
+            // ISS-MYA406GQ-0CB692：音高有覆盖但力度在 lovel..hivel 外时，
+            // 静音归因是 velocity，不得报成音高不覆盖。
+            let pitch_covered = instrument
+                .regions()
+                .iter()
+                .any(|region| region.matches_key(note.pitch));
+            let velocity_covered = instrument.regions().iter().any(|region| {
+                region.matches_key(note.pitch) && region.matches_velocity(note.velocity)
+            });
+            if pitch_covered && !velocity_covered {
+                notes_velocity_out_of_range = notes_velocity_out_of_range.saturating_add(1);
+            }
             continue;
         };
+        if wave.kind == NoteSampleKind::BuiltinSilence && note.velocity > 0 {
+            let cc_probe = |cc: u8| initial_cc.get(&cc).copied().unwrap_or(0);
+            let amplitude_zero = !wave.region_indices.is_empty()
+                && wave.region_indices.iter().all(|&ri| {
+                    instrument.regions().get(ri).is_some_and(|region| {
+                        !region.is_builtin_silence()
+                            && instrument.amplitude_value_with_cc(region, &cc_probe).0 == 0.0
+                    })
+                });
+            if amplitude_zero {
+                notes_amplitude_silenced = notes_amplitude_silenced.saturating_add(1);
+            }
+        }
         for &ri in &wave.region_indices {
             regions_used.insert(ri);
         }
@@ -4310,6 +4417,9 @@ pub fn render(
         notes_using_file_sample,
         notes_using_empty_span,
         notes_using_sine_fallback,
+        notes_velocity_out_of_range,
+        notes_zero_velocity,
+        notes_amplitude_silenced,
         sample_sources: {
             let mut sources: Vec<String> = cache
                 .entries_iter()
@@ -4602,7 +4712,6 @@ pub(super) fn note_wave_at_with_cuts(
     let mut saw_file_sample = false;
     let mut saw_empty_span = false;
     let mut saw_sine_fallback = false;
-    let mut saw_silence = false;
 
     let candidates: Vec<(usize, &Region<'_>)> =
         select_regions(instrument, note, initial_cc, occurrence, held_notes, event)
@@ -4665,7 +4774,6 @@ pub(super) fn note_wave_at_with_cuts(
         let mut layer = vec![0.0_f32; span];
         let mut layer_r: Option<Vec<f32>> = None;
         let (mut layer_written, _layer_kind) = if builtin_silence {
-            saw_silence = true;
             (span, NoteSampleKind::BuiltinSilence)
         } else if let Some(reading) = &file_sample {
             // 空区间（offset 越界 / end<offset）播放零帧：不得记作文件样本发声；
@@ -4676,7 +4784,7 @@ pub(super) fn note_wave_at_with_cuts(
                 rand,
             );
             if matches!(region.end, SampleEnd::Silent) {
-                saw_silence = true;
+                // end=-1 intentional silence: falls through to builtin kind.
             } else if span_from >= span_to {
                 saw_empty_span = true;
             } else {
@@ -4883,7 +4991,8 @@ pub(super) fn note_wave_at_with_cuts(
     } else if saw_empty_span {
         NoteSampleKind::EmptySpan
     } else {
-        debug_assert!(saw_silence);
+        // gain=0 layers (velocity=0 / amplitude=0) also land here;
+        // render() attributes those separately (ISS-MYA406GQ-0CB692).
         NoteSampleKind::BuiltinSilence
     };
     Some(NoteWave {
@@ -5856,5 +5965,129 @@ mod empty_sample_span_tests {
             !unapplied.contains("loop_crossfade"),
             "loop_crossfade is now applied in preview: {unapplied:?}"
         );
+    }
+
+    #[cfg(test)]
+    mod sfz_silent_hint_tests {
+        use super::*;
+        use std::path::PathBuf;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        fn temp_sfz(tag: &str, text: &str) -> (PathBuf, PathBuf) {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|delta| delta.as_nanos())
+                .unwrap_or(0);
+            let dir = std::env::temp_dir().join(format!(
+                "yeban-sfz-silent-hint-{tag}-{}-{nanos}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("temp dir");
+            let root = dir.join("test.sfz");
+            std::fs::write(&root, text).expect("write sfz");
+            (dir, root)
+        }
+
+        fn note(pitch: u8, velocity: u8) -> SfzNote {
+            SfzNote {
+                start_frame: 0,
+                frames: 4_410,
+                pitch,
+                velocity,
+                gain_l: 1.0,
+                gain_r: 1.0,
+            }
+        }
+
+        /// ISS-MYA406GQ-0CB692 #2：静态 amplitude=0 的装载警告不得报成
+        /// CC 门控、不得指去加 MidiCc 泳道。
+        #[test]
+        fn amplitude_zero_load_warning_names_amplitude_not_cc_gate() {
+            let (dir, root) = temp_sfz("amp0", "<region> sample=tone.wav key=60 amplitude=0\n");
+            let load = load_lazy(
+                &root,
+                48_000.0,
+                1,
+                false,
+                SampleLimits::default(),
+                &BTreeMap::new(),
+            )
+            .expect("amplitude=0 SFZ loads");
+            let warning = load.cc_gate_warning().expect("silent census warns");
+            assert_eq!(warning["code"], "sfzAmplitudeZeroSilence", "{warning}");
+            assert_eq!(warning["byStaticAmplitude"], 1, "{warning}");
+            let hint = warning["hint"].as_str().unwrap_or_default();
+            assert!(hint.contains("amplitude"), "{hint}");
+            assert!(!hint.contains("MidiCc"), "{hint}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// ISS-MYA406GQ-0CB692 #1：lovel=100 + velocity 50 静音归因是
+        /// velocity（音高有覆盖），不是音高不覆盖。
+        #[test]
+        fn velocity_below_lovel_counts_as_velocity_out_of_range() {
+            let instrument =
+                parse("<region> sample=tone.wav key=60 lovel=100 hivel=127\n").expect("parse");
+            let outcome = render(
+                &instrument,
+                &[note(60, 50)],
+                440.0,
+                4_410,
+                44_100,
+                None,
+                &BTreeMap::new(),
+                SampleLimits::default(),
+            )
+            .expect("silent render succeeds");
+            assert_eq!(outcome.peak, 0.0);
+            assert_eq!(outcome.notes_unmatched, 1);
+            assert_eq!(outcome.notes_velocity_out_of_range, 1);
+            assert_eq!(outcome.notes_zero_velocity, 0);
+        }
+
+        /// ISS-MYA406GQ-0CB692 #2/#3：amplitude=0 记 amplitude 静音；
+        /// 缺样本 + velocity=0 的拒绝 hint 必须点 velocity=0。
+        #[test]
+        fn amplitude_zero_and_missing_sample_velocity_zero_attribution() {
+            let instrument =
+                parse("<region> sample=tone.wav key=60 amplitude=0\n").expect("parse amp0");
+            let outcome = render(
+                &instrument,
+                &[note(60, 100)],
+                440.0,
+                4_410,
+                44_100,
+                None,
+                &BTreeMap::new(),
+                SampleLimits::default(),
+            )
+            .expect("amp0 silent render succeeds");
+            assert_eq!(outcome.peak, 0.0);
+            assert_eq!(outcome.notes_amplitude_silenced, 1);
+
+            let (dir, root) = temp_sfz("missing-vel0", "<region> sample=missing.wav key=60\n");
+            let text = std::fs::read_to_string(&root).expect("read sfz");
+            let instrument = parse(&text).expect("parse missing");
+            let outcome = render(
+                &instrument,
+                &[note(60, 0)],
+                440.0,
+                4_410,
+                44_100,
+                Some(&root),
+                &BTreeMap::new(),
+                SampleLimits::default(),
+            )
+            .expect("render outcome computed");
+            assert_eq!(outcome.notes_zero_velocity, 1);
+            // plan path passes the load-time failure count (1 missing sample).
+            let fault =
+                no_source_render_fault(&outcome, 1).expect("missing sample + vel0 refuses loudly");
+            let rendered = format!("{fault:?}");
+            assert!(rendered.contains("velocity=0"), "{rendered}");
+            assert!(rendered.contains("notesZeroVelocity"), "{rendered}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

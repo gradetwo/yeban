@@ -105,6 +105,7 @@
         "schemaValidationFailed",
         "scoreOnlyParamsIgnored",
         "sectionSpanningAtTickExtended",
+        "sfzAmplitudeZeroSilence",
         "sfzCcGatedSilence",
         "sfzEmptySampleSpan",
         "sfzParserWarning",

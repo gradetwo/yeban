@@ -726,7 +726,7 @@ pub enum ModelError {
     },
 
     /// 设备插槽下标越界。
-    #[error("device slot index {index} out of range (0..={len})")]
+    #[error("device slot index {index} out of range (device chain len {len})")]
     DeviceSlotOutOfRange {
         /// 请求的插槽下标。
         index: usize,

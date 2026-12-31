@@ -5625,6 +5625,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
         transform_warnings.extend(notes::lane_domain_warnings(project, &track_id, &note_ops));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
+        transform_warnings.extend(notes::set_param_delta_clamp_warnings(
+            project, &track_id, &note_ops,
+        ));
         transform_warnings.extend(notes::quantize_collision_warnings(
             project, &clip_id, &note_ops,
         ));
@@ -11200,6 +11203,9 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             notes_using_file_sample: outcome.notes_using_file_sample,
             notes_using_empty_span: outcome.notes_using_empty_span,
             notes_using_sine_fallback: outcome.notes_using_sine_fallback,
+            notes_velocity_out_of_range: outcome.notes_velocity_out_of_range,
+            notes_zero_velocity: outcome.notes_zero_velocity,
+            notes_amplitude_silenced: outcome.notes_amplitude_silenced,
             sample_sources: outcome.sample_sources,
             sample_failures: outcome.sample_failures,
             sample_reads_truncated: outcome.sample_reads_truncated,

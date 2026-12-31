@@ -3,8 +3,9 @@
 //! absolute `value`) so a batch can shift many instances by the same amount
 //! server-side while preserving per-instance offsets, instead of forcing a
 //! full-table read-back or flattening offsets with one absolute value.
-//! Out-of-range results reject the whole batch atomically (never a silent
-//! clamp), and a 512-op batch response stays bounded.
+//! Delta results that leave the range clamp to the boundary with the
+//! clamp disclosed (ISS-MY9WD7HN-446BE2; absolute out-of-range values
+//! still reject), and a 512-op batch response stays bounded.
 
 use serde_json::{Value, json};
 use yeban_mcp::Dispatcher;
@@ -196,7 +197,7 @@ fn delta_and_value_are_mutually_exclusive_and_named() {
 }
 
 #[test]
-fn delta_out_of_range_rejects_whole_batch_atomically() {
+fn delta_out_of_range_clamps_with_disclosure() {
     let mut dispatcher = new_dispatcher();
     let ids = open_three_tracks(&mut dispatcher);
     assert_success(&edit(
@@ -207,8 +208,8 @@ fn delta_out_of_range_rejects_whole_batch_atomically() {
             set_volume(&ids[1], -6.0)
         ]),
     ));
-    // Pan 0.9 + 0.5 would leave -1.0..=1.0: no silent clamp, and the
-    // sibling volume delta in the same batch must not land either.
+    // Pan 0.9 + 0.5 leaves -1.0..=1.0: clamp to 1.0, disclose in
+    // warnings, and the sibling volume delta still lands.
     let response = edit(
         &mut dispatcher,
         "delta-oob",
@@ -217,13 +218,28 @@ fn delta_out_of_range_rejects_whole_batch_atomically() {
             { "kind": "setParam", "trackId": ids[0], "lane": "TrackPan", "delta": 0.5 }
         ]),
     );
-    let data = error_data(&response);
-    assert_eq!(data["opIndex"], 1, "offending op named: {data}");
-    assert_eq!(data["stateChanged"], false, "data: {data}");
-    assert_eq!(
-        volumes(&mut dispatcher, &ids[1..2]),
-        vec![-6.0],
-        "atomic rejection: sibling delta must not be applied"
+    assert_success(&response);
+    let warnings = response["result"]["data"]["warnings"]
+        .as_array()
+        .expect("warnings array");
+    assert!(
+        warnings.iter().any(|w| w["code"] == "setParamDeltaClamped"
+            && w["lane"] == "TrackPan"
+            && w["appliedValue"] == 1.0),
+        "clamp must be disclosed: {warnings:?}"
+    );
+    assert_eq!(volumes(&mut dispatcher, &ids[1..2]), vec![-4.0]);
+    let tracks = query_tracks(&mut dispatcher);
+    assert_eq!(tracks[&ids[0]]["pan"], 1.0, "pan clamped to boundary");
+    // Absolute out-of-range values still reject.
+    let response = edit(
+        &mut dispatcher,
+        "abs-oob",
+        json!([{ "kind": "setParam", "trackId": ids[0], "lane": "TrackPan", "value": 1.5 }]),
+    );
+    assert_ne!(
+        response["result"]["status"], "success",
+        "absolute OOB rejects"
     );
 }
 
