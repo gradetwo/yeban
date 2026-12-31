@@ -23,7 +23,7 @@ use yeban_app::bridge::ViewState;
 use yeban_app::cli::Language;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
-use yeban_mcp::domain::stems::{self, STRIP_WARNING_REASON};
+use yeban_mcp::domain::stems::{self, IgnoredStrip, STRIP_WARNING_REASON, StripWarning};
 use yeban_model::EntityId;
 use yeban_model::project::{DeviceDefinition, DeviceKind, ParameterValue};
 use yeban_model::samples::{demo_id, demo_project, demo_project_assets};
@@ -89,8 +89,65 @@ fn strip_warnings_carry_reason_dual_counts_and_visible_summary() {
     let work = temp_dir("work");
     let out = temp_dir("out");
 
-    // 1. 领域层：1 条轨级警告 / 2 个被忽略设备条目 / 机读 reason。
-    let warnings = stems::strip_warnings_for_project(&project, &[track_id]);
+    // 1. 现行口径（ISS-MY9VA6BQ-58536E）：全部通道条均离线执行，不得报误报警告。
+    assert!(
+        stems::strip_warnings_for_project(&project, &[track_id]).is_empty(),
+        "现行投影逐台执行全部通道条，strip_warnings_for_project 必须返回空"
+    );
+
+    // 2. 真实导出一次：确认生产 manifest 不再写 stripWarning* 误报。
+    let project_path = work.join("fixture.yeban");
+    let mut report = yeban_app::export_stems::export_stems(
+        Language::ZhCn,
+        &project,
+        &project_path,
+        &out,
+        Some(&[track_id.to_canonical_string()]),
+        &demo_project_assets(),
+    )
+    .expect("分轨导出必须成功");
+    assert!(
+        report.strip_warnings.is_empty(),
+        "真实导出不得带 stripWarning 误报"
+    );
+    let manifest = manifest_json(&out);
+    assert!(
+        manifest.get("stripWarning").is_none() && manifest.get("ignoredStripCount").is_none(),
+        "manifest 不得带 stripWarning* 误报: {manifest}"
+    );
+
+    // 3. 兼容面验证（T-FIX-2016300）：用合成 StripWarning 验证机读 reason、双计数、
+    //    文本回执、toast 与「复制详情」按钮口径仍完好。
+    let track_name = project
+        .tracks
+        .get(&track_id)
+        .expect("demo 工程必须有 T1 轨")
+        .name
+        .clone();
+    let synthetic_warning = StripWarning {
+        track_id,
+        name: track_name,
+        source_slot: 0,
+        source_device: "T2016300-first-strip".to_owned(),
+        reason: STRIP_WARNING_REASON,
+        ignored_strips: vec![
+            IgnoredStrip {
+                slot: 1,
+                device: IGNORED_DEVICES[0].to_owned(),
+                params: vec!["eq_low_gain".to_owned(), "threshold_db".to_owned()],
+            },
+            IgnoredStrip {
+                slot: 2,
+                device: IGNORED_DEVICES[1].to_owned(),
+                params: vec![
+                    "eq_high_gain".to_owned(),
+                    "ratio".to_owned(),
+                    "makeup_db".to_owned(),
+                ],
+            },
+        ],
+    };
+    let warnings = vec![synthetic_warning];
     assert_eq!(warnings.len(), 1, "只应有 1 条轨级警告");
     assert_eq!(
         stems::strip_warning_counts(&warnings),
@@ -108,28 +165,7 @@ fn strip_warnings_carry_reason_dual_counts_and_visible_summary() {
         "MCP/manifest 同源字段"
     );
     assert_eq!(value["ignoredStripCount"], 2);
-
-    // 2. 真导出一次：manifest + CLI 文本回执 + toast + 状态行。
-    let project_path = work.join("fixture.yeban");
-    let report = yeban_app::export_stems::export_stems(
-        Language::ZhCn,
-        &project,
-        &project_path,
-        &out,
-        Some(&[track_id.to_canonical_string()]),
-        &demo_project_assets(),
-    )
-    .expect("分轨导出必须成功");
-    assert_eq!(report.strip_warnings.len(), 1, "回执必须带 1 条警告");
-
-    let manifest = manifest_json(&out);
-    assert_eq!(manifest["stripWarningCount"], 1, "manifest 轨级计数");
-    assert_eq!(manifest["ignoredStripCount"], 2, "manifest 设备条目计数");
-    assert_eq!(
-        manifest["stripWarning"][0]["reason"], "noOfflineStripPath",
-        "manifest 必须有机读 reason"
-    );
-    assert_eq!(manifest["stripWarning"][0]["ignoredStripCount"], 2);
+    report.strip_warnings = warnings;
 
     let lines = report.lines();
     let summary = lines

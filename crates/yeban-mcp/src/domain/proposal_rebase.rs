@@ -577,6 +577,58 @@ fn rebase_op(
                         }),
                     }
                 }
+                (Some(old), None, Some(current)) if target != authored => {
+                    let merged = (|| {
+                        Some(yeban_model::AutomationLane {
+                            target,
+                            points: three_way(&current.points, &old.points, &new_lane.points)?,
+                            read_enabled: three_way(
+                                &current.read_enabled,
+                                &old.read_enabled,
+                                &new_lane.read_enabled,
+                            )?,
+                            write_mode: three_way(
+                                &current.write_mode,
+                                &old.write_mode,
+                                &new_lane.write_mode,
+                            )?,
+                            domain: three_way(&current.domain, &old.domain, &new_lane.domain)?,
+                            bound_device_id: three_way(
+                                &current.bound_device_id,
+                                &old.bound_device_id,
+                                &new_lane.bound_device_id,
+                            )?,
+                        })
+                    })();
+                    match merged {
+                        Some(merged) => {
+                            if merged == current && new_lane != old {
+                                warnings.push(already_applied_warning(
+                                    &Op::SetAutomationLane {
+                                        target,
+                                        old_lane: Some(current.clone()),
+                                        new_lane: merged.clone(),
+                                    },
+                                    "自动化泳道目标",
+                                ));
+                            }
+                            Rebased::Apply(Op::SetAutomationLane {
+                                target,
+                                old_lane: Some(current),
+                                new_lane: merged,
+                            })
+                        }
+                        None => Rebased::Conflict(Op::SetAutomationLane {
+                            target: authored,
+                            old_lane: Some(old),
+                            new_lane: {
+                                let mut lane = new_lane;
+                                lane.target = authored;
+                                lane
+                            },
+                        }),
+                    }
+                }
                 (old_lane, _, _) => Rebased::Conflict(Op::SetAutomationLane {
                     target: authored,
                     old_lane,
