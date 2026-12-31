@@ -81,7 +81,8 @@ use crate::undo_session::{self, CommitRequest, UndoRefusal};
 use error::Fault;
 use proposal::{
     PROPOSAL_KINDS, Proposal, ProposalDraft, ProposalRow, ProposalStatus, canonical_kind,
-    creation_order, draft_ops_value, kinds,
+    creation_order, draft_ops_value, insert_removed_routing_edges, kinds,
+    ops_are_pure_routing_disconnect,
 };
 use store::AcquiredLock;
 
@@ -2462,6 +2463,7 @@ impl Plan {
                         preview.insert(key.clone(), value.clone());
                     }
                 }
+                insert_removed_routing_edges(&mut preview, draft.ops.iter());
                 if *include_ops {
                     preview.insert("ops".to_owned(), draft_ops_value(draft));
                 }
@@ -15210,7 +15212,10 @@ pub(crate) fn apply_propose(
         // (structuredContent / content text) name the pending proposal
         // without digging into `proposal` / `nextStep`.
         "proposalId": proposal_id.to_canonical_string(),
-        "created": true,
+        // T-FIX-2020975: a pure disconnectRouting batch creates nothing;
+        // `proposalCreated` carries the proposal-creation fact instead.
+        "created": !ops_are_pure_routing_disconnect(&draft.ops),
+        "proposalCreated": true,
         "projectUnchanged": true,
         "pendingMerge": true,
         "mergeTool": "yeban_merge_proposal",
@@ -15271,6 +15276,7 @@ pub(crate) fn apply_propose(
         if let Some(sources) = sound_sources {
             object.insert("soundSources".to_owned(), sources.clone());
         }
+        insert_removed_routing_edges(object, draft.ops.iter());
     }
 
     if auto_merge {
@@ -18358,7 +18364,9 @@ fn apply_fast_edit(
     let active_project = domain.active_project().ok_or_else(no_active_project)?;
     let clip_receipt = build_clip_receipt(active_project, fast.receipt);
     let mut data = serde_json::json!({
-        "created": true,
+        // T-FIX-2020975: pure disconnect creates nothing (see apply_propose).
+        "created": !ops_are_pure_routing_disconnect(&draft.ops),
+        "proposalCreated": true,
         "projectUnchanged": false,
         "pendingMerge": false,
         "mergeTool": "applied-in-process:autoMerge",
@@ -18394,6 +18402,7 @@ fn apply_fast_edit(
         if let Some(placement_id) = auto_merged_placement_id {
             object.insert("createdPlacementId".to_owned(), Value::from(placement_id));
         }
+        insert_removed_routing_edges(object, draft.ops.iter());
     }
     Ok(ToolResponse::success(data))
 }
@@ -18643,7 +18652,7 @@ fn apply_merge(
             "hint": "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
         }));
     }
-    Ok(ToolResponse::success(serde_json::json!({
+    let mut data = serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
         "appliedOps": ops.len(),
@@ -18664,7 +18673,11 @@ fn apply_merge(
             "depth": commit_depth,
         },
         "proposal": detail,
-    })))
+    });
+    if let Some(object) = data.as_object_mut() {
+        insert_removed_routing_edges(object, ops.iter());
+    }
+    Ok(ToolResponse::success(data))
 }
 
 /// `yeban_reject_proposal` 的施加（只改记录，**绝不**删除）。

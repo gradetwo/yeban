@@ -191,6 +191,7 @@ impl Proposal {
                     .collect(),
             ),
         );
+        insert_removed_routing_edges(&mut map, self.ops.iter().map(|stamped| &stamped.op));
         Value::Object(map)
     }
 
@@ -419,6 +420,13 @@ impl Proposal {
             Op::SetTempo { new_bpm, .. } => {
                 map.insert("bpm".to_owned(), Value::from(*new_bpm));
             }
+            Op::DisconnectRouting { previous_edge, .. } => {
+                // T-FIX-2020975: a destructive disconnect must name the
+                // removed edge in opSummary, not a bare op name.
+                for (key, value) in removed_routing_edge_fields(previous_edge) {
+                    map.insert(key.to_owned(), value);
+                }
+            }
             Op::SetParam {
                 target,
                 old_val,
@@ -461,6 +469,101 @@ impl Proposal {
         );
         Value::Object(map)
     }
+}
+
+/// One removed routing edge as receipt fields (T-FIX-2020975): the single
+/// definition shared by `opSummary` entries and the `removedEdges` list, so
+/// a disconnect receipt always names edgeId, kind, endpoints and gainDb.
+fn removed_routing_edge_fields(edge: &yeban_model::RoutingEdge) -> [(&'static str, Value); 5] {
+    [
+        ("edgeId", Value::from(edge.id.to_canonical_string())),
+        ("edgeKind", Value::from(format!("{:?}", edge.kind))),
+        (
+            "sourceNode",
+            Value::from(edge.source_node.to_canonical_string()),
+        ),
+        (
+            "destinationNode",
+            Value::from(edge.destination_node.to_canonical_string()),
+        ),
+        (
+            "gainDb",
+            edge.gain_db
+                .map_or(Value::Null, |gain| Value::from(f64::from(gain))),
+        ),
+    ]
+}
+
+/// Collect every `DisconnectRouting` edge in `ops` (recursing into batches),
+/// in op order.
+fn collect_removed_routing_edges<'a>(
+    ops: impl IntoIterator<Item = &'a Op>,
+    out: &mut Vec<&'a yeban_model::RoutingEdge>,
+) {
+    for op in ops {
+        match op {
+            Op::DisconnectRouting { previous_edge, .. } => out.push(previous_edge),
+            Op::Batch { ops, .. } => collect_removed_routing_edges(ops.iter(), out),
+            _ => {}
+        }
+    }
+}
+
+/// Disclose removed routing edges on a receipt map (T-FIX-2020975): when the
+/// ops disconnect any edge, insert `removedEdges` (each entry naming edgeId,
+/// edgeKind, sourceNode, destinationNode, gainDb) plus the explicit
+/// `disconnectedRoutingEdgeCount`. The list is capped; truncation is flagged
+/// with `removedEdgesTruncated` and the count always carries the true total,
+/// so a batch deletion is never silently shortened. No disconnect, no keys:
+/// connectRouting and other receipts keep their existing shape.
+pub fn insert_removed_routing_edges<'a>(
+    map: &mut Map<String, Value>,
+    ops: impl IntoIterator<Item = &'a Op>,
+) {
+    const MAX_REMOVED_EDGES: usize = 50;
+    let mut removed = Vec::new();
+    collect_removed_routing_edges(ops, &mut removed);
+    if removed.is_empty() {
+        return;
+    }
+    map.insert(
+        "disconnectedRoutingEdgeCount".to_owned(),
+        Value::from(removed.len()),
+    );
+    if removed.len() > MAX_REMOVED_EDGES {
+        map.insert("removedEdgesTruncated".to_owned(), Value::Bool(true));
+    }
+    map.insert(
+        "removedEdges".to_owned(),
+        Value::Array(
+            removed
+                .into_iter()
+                .take(MAX_REMOVED_EDGES)
+                .map(|edge| {
+                    Value::Object(
+                        removed_routing_edge_fields(edge)
+                            .into_iter()
+                            .map(|(key, value)| (key.to_owned(), value))
+                            .collect(),
+                    )
+                })
+                .collect(),
+        ),
+    );
+}
+
+/// True when every op is a routing disconnect (T-FIX-2020975): such a batch
+/// creates nothing, so its receipt must not report `created: true`.
+#[must_use]
+pub fn ops_are_pure_routing_disconnect(ops: &[Op]) -> bool {
+    fn all_disconnect(ops: &[Op]) -> bool {
+        ops.iter().all(|op| match op {
+            Op::DisconnectRouting { .. } => true,
+            Op::Batch { ops, .. } => !ops.is_empty() && all_disconnect(ops),
+            _ => false,
+        })
+    }
+    !ops.is_empty() && all_disconnect(ops)
 }
 
 /// Insert summary text bounded to a compact preview length, flagging

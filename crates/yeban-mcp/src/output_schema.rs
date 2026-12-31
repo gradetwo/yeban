@@ -280,6 +280,23 @@ fn with_commit_model(mut schema: Value) -> Value {
     schema
 }
 
+/// `removedEdges` 条目形状（T-FIX-2020975）：disconnectRouting 删边回执
+/// 逐边点名，提案摘要与 edit_notes 顶层共用同一声明。
+fn removed_edge_items() -> Value {
+    json!({
+        "type": "object",
+        "required": ["edgeId", "edgeKind", "sourceNode", "destinationNode", "gainDb"],
+        "properties": {
+            "edgeId": {"type": "string"},
+            "edgeKind": {"type": "string"},
+            "sourceNode": {"type": "string"},
+            "destinationNode": {"type": "string"},
+            "gainDb": {"type": ["number", "null"]}
+        },
+        "additionalProperties": false
+    })
+}
+
 /// 提案记录的**摘要**形状（[`crate::domain::proposal::Proposal::summary`]）。
 fn proposal_summary_schema() -> Value {
     json!({
@@ -307,7 +324,10 @@ fn proposal_summary_schema() -> Value {
             "opCount": {"type": "integer"},
             "opKinds": {"type": "array", "items": {"type": "string"}},
             "opSummary": {"type": "array", "items": {"type": "object"}},
-            "opSummaryTruncated": {"type": "boolean"}
+            "opSummaryTruncated": {"type": "boolean"},
+            "removedEdges": {"type": "array", "items": removed_edge_items()},
+            "disconnectedRoutingEdgeCount": {"type": "integer", "minimum": 0},
+            "removedEdgesTruncated": {"type": "boolean"}
         }
     })
 }
@@ -1543,7 +1563,7 @@ fn edit_notes() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_notes 成功响应的 data",
-            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`/`zeroVelocityNote`/`zeroVelocityRevived`，可为空。`resolvedParams` 回显 `setParam` 命中：设备参数逐条带 `previousValue`（写入前）与 `appliedValue`（写入后，钳位后实际值）；`delta` 模式另带请求的 `delta`；发生钳位时再带 `clamped:true`/`requestedValue`。与当前值相同的 `setParam`（含 `delta:0`）不建提交，整批同值时返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。； 只列本次新建的段落， 的 rename/color/move 更新不进该名册。",
+            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`/`zeroVelocityNote`/`zeroVelocityRevived`，可为空。`resolvedParams` 回显 `setParam` 命中：设备参数逐条带 `previousValue`（写入前）与 `appliedValue`（写入后，钳位后实际值）；`delta` 模式另带请求的 `delta`；发生钳位时再带 `clamped:true`/`requestedValue`。与当前值相同的 `setParam`（含 `delta:0`）不建提交，整批同值时返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。`disconnectRouting` 删边时顶层与 `proposal` 带 `removedEdges[]`（逐边 edgeId/edgeKind/sourceNode/destinationNode/gainDb）与 `disconnectedRoutingEdgeCount`（截断时另带 `removedEdgesTruncated:true`，计数恒为总数）；纯删边批次 `created:false`、`proposalCreated:true`。； 只列本次新建的段落， 的 rename/color/move 更新不进该名册。",
         ),
         &[
             "created",
@@ -1578,6 +1598,10 @@ fn edit_notes() -> Value {
             "zeroVelocityRevivedCount": {"type": "integer", "minimum": 0},
             "insertedDeviceIds": {"type": "array", "items": {"type": "string"}},
             "createdTrackIds": {"type": "array", "items": {"type": "string"}},
+            "proposalCreated": {"type": "boolean"},
+            "removedEdges": {"type": "array", "items": removed_edge_items()},
+            "disconnectedRoutingEdgeCount": {"type": "integer", "minimum": 0},
+            "removedEdgesTruncated": {"type": "boolean"},
             "proposal": proposal_detail_schema(),
             "samplerWarnings": {"type": "array", "items": missing_sample_items()},
             "autoMerged": {"type": "boolean"},
@@ -1700,7 +1724,10 @@ fn merge_shape_properties() -> Value {
             "type": "object",
             "description": "合并后仍未合并的兄弟提案披露（count/limit/proposals[] 含 status/baseCommitMoved/conflict；条目有界，proposalsTruncated 明示截断）"
         },
-        "proposal": proposal_detail_schema()
+        "proposal": proposal_detail_schema(),
+        "removedEdges": {"type": "array", "items": removed_edge_items()},
+        "disconnectedRoutingEdgeCount": {"type": "integer", "minimum": 0},
+        "removedEdgesTruncated": {"type": "boolean"}
     })
 }
 
