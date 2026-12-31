@@ -332,12 +332,28 @@ fn decoded_embedded_cache() -> &'static std::sync::RwLock<EmbeddedPcmCache> {
     CACHE.get_or_init(|| std::sync::RwLock::new(EmbeddedPcmCache::new()))
 }
 
+/// 样本路径不是普通文件时的响亮拒绝文案（T-FIX-2020876）。`metadata`
+/// 跟随 symlink 判定目标：FIFO / 设备 / 套接字 / 目录在 `open()` 之前
+/// 拒绝，否则打开 FIFO 会永久阻塞 load/bind/render。目录保留既有文案。
+fn non_regular_sample_reason(path: &Path, metadata: &std::fs::Metadata) -> Option<String> {
+    if metadata.is_dir() {
+        Some(format!("{} 是一个目录", path.display()))
+    } else if !metadata.is_file() {
+        Some(format!(
+            "{} is not a regular file (FIFO/device/socket sample rejected before open)",
+            path.display()
+        ))
+    } else {
+        None
+    }
+}
+
 /// 读一份样本文件（先过**单文件字节上限**，再命中进程内 mtime+size 缓存或交给共享读取器）。
 pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
     let metadata = std::fs::metadata(path)
         .map_err(|error| format!("{} ({})", path.display(), error.kind()))?;
-    if metadata.is_dir() {
-        return Err(format!("{} 是一个目录", path.display()));
+    if let Some(reason) = non_regular_sample_reason(path, &metadata) {
+        return Err(reason);
     }
     if metadata.len() > MAX_SAMPLE_FILE_BYTES {
         return Err(format!(
@@ -463,6 +479,9 @@ fn record_sample_disposition(
 /// 文件头是不是 WAV 家族（`RIFF`/`RF64` ＋ `WAVE`；与 app 的
 fn looks_like_wav_family(path: &Path) -> bool {
     use std::io::Read as _;
+    if !path.is_file() {
+        return false;
+    }
     let mut file = ok_or_return!(std::fs::File::open(path), false);
     let mut head = [0u8; 12];
     if file.read_exact(&mut head).is_err() {
@@ -711,6 +730,16 @@ pub trait SampleReads {
     fn sample_available(&self, sfz_path: &Path, raw: &str) -> bool {
         self.resolve_sample(sfz_path, raw)
             .is_ok_and(|resolved| resolved.is_file())
+    }
+    /// 声明样本存在但不是普通文件（FIFO/设备/目录，symlink 跟随判定）时
+    /// 的拒绝文案；不存在或普通文件为 `None`。demand-load 跳过的区域
+    /// 也要披露它（T-FIX-2020876：lazy 不得 warnings 空假成功）。
+    /// 内嵌腿不读盘，覆写为恒 `None`。
+    fn non_regular_sample(&self, sfz_path: &Path, raw: &str) -> Option<String> {
+        let resolved = self.resolve_sample(sfz_path, raw).ok()?;
+        let metadata = std::fs::metadata(&resolved).ok()?;
+        non_regular_sample_reason(&resolved, &metadata)
+            .map(|reason| format!("unreadable({}): {reason}", resolved.display()))
     }
     /// 本次调用已经过的**路径 → 结果**表（装载读数的唯一来源）。
     fn entries(&self) -> &SampleEntries;
@@ -2363,11 +2392,8 @@ fn probe_sample_header(path: &Path) -> Result<(), (ProbeIssueReason, String)> {
         };
         (reason, error.to_string())
     })?;
-    if metadata.is_dir() {
-        return Err((
-            ProbeIssueReason::Unreadable,
-            "是一个目录, 不是样本文件".to_owned(),
-        ));
+    if let Some(reason) = non_regular_sample_reason(path, &metadata) {
+        return Err((ProbeIssueReason::Unreadable, reason));
     }
     if metadata.len() > MAX_SAMPLE_FILE_BYTES {
         return Err((
@@ -2799,6 +2825,7 @@ fn load_with_resolved(
         let mut provider_seen: BTreeSet<String> = BTreeSet::new();
         let mut dispositions: BTreeMap<String, SampleDisposition> = BTreeMap::new();
         let mut rejected_sample_failures: Vec<String> = Vec::new();
+        let mut skipped_sample_failures: Vec<String> = Vec::new();
         let mut silent_regions = 0usize;
         let mut builtin_silent_regions = 0usize;
         let mut empty_span_regions: Vec<EmptySampleSpan> = Vec::new();
@@ -2820,11 +2847,20 @@ fn load_with_resolved(
                         // T-FIX-2020567：未触发 ≠ 未缺失。声明样本根本不可得时
                         // 记 NotFound（进 missingSamplePaths 与顶层警告），
                         // 文件在、只是没触发才记 NotLoaded。
-                        let disposition = if cache.sample_available(sfz_path, &path) {
-                            SampleDisposition::NotLoaded
-                        } else {
-                            SampleDisposition::NotFound
-                        };
+                        // T-FIX-2020876：存在但不是普通文件（FIFO/设备/目录）
+                        // 不是"缺失"也不是"未触发"——记 Other 并进
+                        // sample_failures，lazy 装载也要警告披露。
+                        let disposition =
+                            if let Some(reason) = cache.non_regular_sample(sfz_path, &path) {
+                                if !skipped_sample_failures.contains(&reason) {
+                                    skipped_sample_failures.push(reason);
+                                }
+                                SampleDisposition::Other
+                            } else if cache.sample_available(sfz_path, &path) {
+                                SampleDisposition::NotLoaded
+                            } else {
+                                SampleDisposition::NotFound
+                            };
                         record_sample_disposition(
                             &mut dispositions,
                             path.into_owned(),
@@ -2925,6 +2961,7 @@ fn load_with_resolved(
             })
             .collect();
         sample_failures.extend(rejected_sample_failures);
+        sample_failures.extend(skipped_sample_failures);
         sample_failures.sort_unstable();
         (
             regions,
@@ -3145,6 +3182,10 @@ impl<'a> EmbeddedSampleCache<'a> {
 impl SampleReads for EmbeddedSampleCache<'_> {
     fn resolve_sample(&self, sfz_path: &Path, raw: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
         resolve_embedded_sample_path(sfz_path, raw)
+    }
+
+    fn non_regular_sample(&self, _sfz_path: &Path, _raw: &str) -> Option<String> {
+        None
     }
 
     fn sample_available(&self, sfz_path: &Path, raw: &str) -> bool {
@@ -5743,6 +5784,69 @@ mod sfz_load_guard_tests {
         assert_eq!(data["regions"], 1, "{data}");
         let warnings = data["warnings"].to_string();
         assert!(!warnings.contains("unknown opcode"), "{warnings}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2020876：sample 指向 FIFO（或 symlink 到 FIFO）时，eager 读、
+    /// bind 探针与 lazy 装载都不得挂死或假成功——regular-file 守卫响亮拒绝，
+    /// lazy 必须带 `sfzSamplesUnreadable` 警告披露。
+    #[cfg(unix)]
+    #[test]
+    fn fifo_sample_is_rejected_loudly_and_lazy_load_warns() {
+        let (dir, root) = temp_sfz("fifo", "<region> sample=fifo.wav key=60\n");
+        let fifo = dir.join("fifo.wav");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo available on unix test hosts");
+        assert!(status.success(), "mkfifo failed: {status}");
+        let link = dir.join("link.wav");
+        std::os::unix::fs::symlink(&fifo, &link).expect("symlink to fifo");
+
+        let lazy = load_lazy(
+            &root,
+            48_000.0,
+            2,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect("lazy load returns, never hangs");
+        let lazy_warnings = serde_json::Value::Array(lazy.all_warnings()).to_string();
+        assert!(
+            lazy_warnings.contains("sfzSamplesUnreadable")
+                && lazy_warnings.contains("not a regular file"),
+            "lazy must not false-succeed with empty warnings: {lazy_warnings}"
+        );
+
+        for path in [&fifo, &link] {
+            let error = read_sample_file(path).expect_err("FIFO sample must be rejected");
+            assert!(error.contains("not a regular file"), "{error}");
+            let (reason, detail) =
+                probe_sample_header(path).expect_err("FIFO probe must be rejected");
+            assert_eq!(reason, ProbeIssueReason::Unreadable);
+            assert!(detail.contains("not a regular file"), "{detail}");
+        }
+
+        let eager = load(
+            &root,
+            48_000.0,
+            1,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect("eager load returns with disclosed failure, never hangs");
+        let eager_warnings = serde_json::Value::Array(eager.all_warnings()).to_string();
+        assert!(
+            eager_warnings.contains("sfzSamplesUnreadable")
+                && eager_warnings.contains("not a regular file"),
+            "{eager_warnings}"
+        );
+
+        let probe = probe_samples(&root).expect("bind probe returns, never hangs");
+        assert_eq!(probe.issues.len(), 1, "{probe:?}");
+        assert!(probe.issues[0].detail.contains("not a regular file"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
