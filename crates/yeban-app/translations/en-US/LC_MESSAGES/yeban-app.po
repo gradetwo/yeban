@@ -8350,3 +8350,14 @@ msgstr "Marker name too long ({} chars, max {}); not renamed."
 
 msgid "已有同名标记「{}」（tick {}），未改名。"
 msgstr "A marker named “{}” already exists (tick {}); not renamed."
+msgid "片段拖动被拒：目标起点早于时间轴起点（已保持原位）"
+msgstr "Clip drag refused: target start is before the timeline start (kept in place)"
+
+msgid "片段拖动被拒：目标轨超出轨道范围（已保持原位）"
+msgstr "Clip drag refused: target track is outside the track range (kept in place)"
+
+msgid "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Clip drag refused: overlaps “{}” on the same track at {}–{} tick (kept in place)"
+
+msgid "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Group drag refused: overlaps “{}” on the same track at {}–{} tick (kept in place)"

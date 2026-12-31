@@ -8349,3 +8349,14 @@ msgstr "Nom de marqueur trop long ({} caractères, max. {}) ; non renommé."
 
 msgid "已有同名标记「{}」（tick {}），未改名。"
 msgstr "Un marqueur nommé « {} » existe déjà (tick {}) ; non renommé."
+msgid "片段拖动被拒：目标起点早于时间轴起点（已保持原位）"
+msgstr "Glisser-déposer du clip refusé : le début cible précède le début de la timeline (conservé à sa place)"
+
+msgid "片段拖动被拒：目标轨超出轨道范围（已保持原位）"
+msgstr "Glisser-déposer du clip refusé : la piste cible est hors de la plage des pistes (conservé à sa place)"
+
+msgid "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Glisser-déposer du clip refusé : chevauche « {} » sur la même piste à {}–{} tick (conservé à sa place)"
+
+msgid "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Glisser-déposer du groupe refusé : chevauche « {} » sur la même piste à {}–{} tick (conservé à sa place)"

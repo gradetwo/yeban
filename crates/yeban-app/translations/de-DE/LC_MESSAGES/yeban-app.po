@@ -8349,3 +8349,14 @@ msgstr "Markierungsname zu lang ({} Zeichen, max. {}); nicht umbenannt."
 
 msgid "已有同名标记「{}」（tick {}），未改名。"
 msgstr "Eine Markierung namens „{}“ existiert bereits (Tick {}); nicht umbenannt."
+msgid "片段拖动被拒：目标起点早于时间轴起点（已保持原位）"
+msgstr "Clip-Zug abgelehnt: Zielstart liegt vor dem Anfang der Zeitachse (an alter Position belassen)"
+
+msgid "片段拖动被拒：目标轨超出轨道范围（已保持原位）"
+msgstr "Clip-Zug abgelehnt: Zielspur liegt außerhalb des Spurenbereichs (an alter Position belassen)"
+
+msgid "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Clip-Zug abgelehnt: überlappt „{}“ auf derselben Spur bei {}–{} Tick (an alter Position belassen)"
+
+msgid "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Gruppenzug abgelehnt: überlappt „{}“ auf derselben Spur bei {}–{} Tick (an alter Position belassen)"

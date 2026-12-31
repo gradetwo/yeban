@@ -3565,6 +3565,36 @@ pub(super) fn install_roll_note_drag(
     });
 }
 
+/// 剪辑拖动的原始像素位移 ⇒ 未钳位 tick 增量（纯函数）。
+#[must_use]
+pub(super) fn clip_drag_raw_delta_ticks(delta_px: f32, ticks_per_pixel: u64) -> i64 {
+    if !delta_px.is_finite() {
+        return 0;
+    }
+    let ticks_per_pixel = ticks_per_pixel.max(1);
+    #[allow(clippy::cast_precision_loss)]
+    let scaled = f64::from(delta_px) * ticks_per_pixel as f64;
+    #[allow(clippy::cast_possible_truncation)]
+    {
+        scaled.round() as i64
+    }
+}
+
+/// 同轨摆放区间重叠的唯一判定（半开区间 `[start, end)`）：选中摆放提示与拖拽落点守卫共用。
+#[must_use]
+pub(super) fn clip_overlap_interval(
+    a_start: u64,
+    a_duration: u64,
+    b_start: u64,
+    b_duration: u64,
+) -> Option<(u64, u64)> {
+    let start = a_start.max(b_start);
+    let end = a_start
+        .saturating_add(a_duration)
+        .min(b_start.saturating_add(b_duration));
+    (start < end).then_some((start, end))
+}
+
 /// 剪辑拖动的**目标起点**（纯函数）：像素位移 ⇒ 按给定网格吸附后的起点 tick。
 #[must_use]
 pub fn clip_drag_target_tick_with_grid(
@@ -3573,14 +3603,10 @@ pub fn clip_drag_target_tick_with_grid(
     ticks_per_pixel: u64,
     grid_ticks: u64,
 ) -> u64 {
-    let ticks_per_pixel = ticks_per_pixel.max(1);
     if !delta_px.is_finite() {
         return start_tick;
     }
-    #[allow(clippy::cast_precision_loss)]
-    let scaled = f64::from(delta_px) * ticks_per_pixel as f64;
-    #[allow(clippy::cast_possible_truncation)]
-    let delta_ticks = scaled.round() as i64;
+    let delta_ticks = clip_drag_raw_delta_ticks(delta_px, ticks_per_pixel);
     let target = (i128::from(start_tick) + i128::from(delta_ticks)).max(0);
     let target = u64::try_from(target).unwrap_or(u64::MAX);
     crate::bridge::snap_tick(target, grid_ticks)
@@ -3792,20 +3818,18 @@ pub(super) fn region_fade_view(
         audible_audio(candidate)
             && (candidate.fade_in_ticks.is_some() || candidate.fade_out_ticks.is_some())
     });
-    let selected_end = placement
-        .start_tick
-        .saturating_add(placement.duration_ticks);
     let overlap = track
         .clips
         .values()
         .filter(|candidate| candidate.id != placement.id && audible_audio(candidate))
         .find_map(|candidate| {
-            let candidate_end = candidate
-                .start_tick
-                .saturating_add(candidate.duration_ticks);
-            let start = placement.start_tick.max(candidate.start_tick);
-            let end = selected_end.min(candidate_end);
-            (start < end).then_some((candidate, start, end))
+            clip_overlap_interval(
+                placement.start_tick,
+                placement.duration_ticks,
+                candidate.start_tick,
+                candidate.duration_ticks,
+            )
+            .map(|(start, end)| (candidate, start, end))
         });
     let (hard_overlap, hint) = match overlap {
         Some((candidate, start, end)) => {
@@ -8663,6 +8687,91 @@ pub(super) fn clip_menu_set_gain(
     }
 }
 
+/// 拖动落点移动记录：`(源轨, 目标轨, 摆放, 旧起点, 新起点)`。
+type ClipDragMove = (
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    u64,
+    u64,
+);
+
+/// 纵向边界判定的抖动容差：首/末轨内的小幅垂直抖动仍视为横向拖动。
+const CLIP_DRAG_BOUNDARY_SLOP_PX: f32 = 4.0;
+
+/// 拖拽纵向边界纯判定：任一成员的新行越出 `[0, track_count)`，或指针在
+/// 首轨继续上推 / 末轨继续下压而实际行增量未能跟随，均为越界尝试。
+pub(super) fn clip_drag_vertical_blocked(
+    origin_rows: &[usize],
+    track_count: usize,
+    pointer_dy: f32,
+    row_delta: i64,
+) -> bool {
+    if origin_rows.is_empty() || track_count == 0 {
+        return false;
+    }
+    if origin_rows.iter().any(|row| {
+        let target = i64::try_from(*row).unwrap_or(0) + row_delta;
+        target < 0 || usize::try_from(target).is_ok_and(|target| target >= track_count)
+    }) {
+        return true;
+    }
+    (pointer_dy < -CLIP_DRAG_BOUNDARY_SLOP_PX && origin_rows.contains(&0))
+        || (pointer_dy > CLIP_DRAG_BOUNDARY_SLOP_PX && origin_rows.contains(&(track_count - 1)))
+}
+
+/// 拖拽落点重叠纯判定：按移动后的目标轨/新起点与同轨未拖动摆放比较，
+/// 复用 [`clip_overlap_interval`] 的同一半开区间口径；返回首个冲突的名称与区间。
+pub(super) fn clip_drag_overlap(
+    project: &yeban_model::YebanProjectV1,
+    moves: &[ClipDragMove],
+    dragged: &std::collections::HashSet<yeban_model::EntityId>,
+) -> Option<(String, u64, u64)> {
+    for (_, to_track, placement_id, _, new_start) in moves {
+        let Some((_, _, placement)) =
+            clip_placement_for(project, &placement_id.to_canonical_string())
+        else {
+            continue;
+        };
+        let Some(track) = project.tracks.get(to_track) else {
+            continue;
+        };
+        for candidate in track.clips.values() {
+            if dragged.contains(&candidate.id) {
+                continue;
+            }
+            if let Some((start, end)) = clip_overlap_interval(
+                *new_start,
+                placement.duration_ticks,
+                candidate.start_tick,
+                candidate.duration_ticks,
+            ) {
+                let name = project
+                    .clip_pool
+                    .get(&candidate.clip_id)
+                    .map(|entry| entry.name.clone())
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| candidate.id.to_canonical_string());
+                return Some((name, start, end));
+            }
+        }
+    }
+    None
+}
+
+fn reject_clip_drag(ui: &MainWindow, is_group: bool, reason: SharedString) {
+    ui.set_module_status(reason);
+    ui.set_module_status_text(
+        if is_group {
+            crate::tr!("整组未移动")
+        } else {
+            crate::tr!("片段未移动")
+        }
+        .into(),
+    );
+    ui.set_module_status_succeeded(false);
+}
+
 /// 松手：**至多一次**原子提交（吸附后起点没变、行也没换 ⇒ 一次都没有）。
 pub(super) fn commit_clip_drag(
     ui: &MainWindow,
@@ -8675,6 +8784,7 @@ pub(super) fn commit_clip_drag(
         return;
     }
     let origin = ui.get_clip_drag_origin_x();
+    let origin_y = ui.get_clip_drag_origin_y();
     let group = CLIP_DRAG_GROUP.with(|cell| cell.borrow().clone());
     clear_clip_drag(ui);
     let port = some_or_return!(port);
@@ -8703,6 +8813,8 @@ pub(super) fn commit_clip_drag(
     else {
         return;
     };
+    let is_group = group.len() > 1 || members.len() > 1;
+    let raw_delta = clip_drag_raw_delta_ticks(x - origin, ticks_per_pixel);
     let new_start_tick =
         clip_drag_target_tick_with_grid(old_start_tick, x - origin, ticks_per_pixel, arr_snap);
     let row_delta: i64 = match (track_row_index(ui, track_id), clip_drag_target_row(ui, y)) {
@@ -8711,25 +8823,69 @@ pub(super) fn commit_clip_drag(
         }
         _ => 0,
     };
-    let delta_ticks = (new_start_tick as i64).saturating_sub(old_start_tick as i64);
     let track_count = read_strings(&ui.get_track_ids()).len();
+    let member_rows: Vec<usize> = if members.is_empty() {
+        track_row_index(ui, track_id).into_iter().collect()
+    } else {
+        members
+            .iter()
+            .filter_map(|(member_track, _, _)| track_row_index(ui, *member_track))
+            .collect()
+    };
+    let all_rows_known = member_rows.len() == if members.is_empty() { 1 } else { members.len() };
+    let min_old = members
+        .iter()
+        .map(|(_, _, tick)| *tick)
+        .min()
+        .unwrap_or(old_start_tick);
+    let left_blocked = i128::from(min_old) + i128::from(raw_delta) < 0;
+    let rows_outside = {
+        use slint::Model as _;
+        let tops: Vec<f32> = ui.get_track_ys().iter().collect();
+        let heights: Vec<f32> = ui.get_track_heights().iter().collect();
+        if !tops.is_empty() && tops.len() == heights.len() {
+            let last = tops.len() - 1;
+            if y < tops[0] {
+                Some(true)
+            } else if y >= tops[last] + heights[last] {
+                Some(false)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+    let vertical_blocked = all_rows_known
+        && (rows_outside.is_some()
+            || clip_drag_vertical_blocked(&member_rows, track_count, y - origin_y, row_delta));
+    if left_blocked || vertical_blocked {
+        let reason: SharedString = if left_blocked {
+            if is_group {
+                crate::tr!("整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）").into()
+            } else {
+                crate::tr!("片段拖动被拒：目标起点早于时间轴起点（已保持原位）").into()
+            }
+        } else if is_group {
+            crate::tr!("整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）").into()
+        } else {
+            crate::tr!("片段拖动被拒：目标轨超出轨道范围（已保持原位）").into()
+        };
+        reject_clip_drag(ui, is_group, reason);
+        return;
+    }
+    let delta_ticks = (new_start_tick as i64).saturating_sub(old_start_tick as i64);
     let effective_delta = if members.is_empty() {
         delta_ticks
     } else {
-        let min_old = members.iter().map(|(_, _, tick)| *tick).min().unwrap_or(0);
         let lower = -i64::try_from(min_old).unwrap_or(i64::MAX);
         delta_ticks.max(lower)
     };
     let effective_row_delta = if members.is_empty() {
         row_delta
     } else {
-        let rows: Vec<usize> = members
-            .iter()
-            .filter_map(|(member_track, _, _)| track_row_index(ui, *member_track))
-            .collect();
-        let all_rows_known = rows.len() == members.len();
         let feasible = all_rows_known
-            && rows.iter().all(|row| {
+            && member_rows.iter().all(|row| {
                 let target = i64::try_from(*row).unwrap_or(0) + row_delta;
                 target >= 0 && usize::try_from(target).is_ok_and(|row| row < track_count)
             });
@@ -8745,9 +8901,7 @@ pub(super) fn commit_clip_drag(
             } else {
                 "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
             };
-            ui.set_module_status(crate::i18n::tr(reason).into());
-            ui.set_module_status_text(crate::tr!("整组未移动").into());
-            ui.set_module_status_succeeded(false);
+            reject_clip_drag(ui, is_group, crate::i18n::tr(reason).into());
         }
         return;
     }
@@ -8804,16 +8958,37 @@ pub(super) fn commit_clip_drag(
             "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
             frozen_track_names.join("、")
         );
-        ui.set_module_status(reason.into());
-        ui.set_module_status_text(
-            if group.is_empty() {
-                crate::tr!("片段未移动")
-            } else {
-                crate::tr!("整组未移动")
-            }
-            .into(),
-        );
-        ui.set_module_status_succeeded(false);
+        reject_clip_drag(ui, is_group, reason.into());
+        return;
+    }
+    let dragged_ids: std::collections::HashSet<yeban_model::EntityId> =
+        std::iter::once(placement_id)
+            .chain(
+                group
+                    .iter()
+                    .map(|(_, member_placement_id, _)| *member_placement_id),
+            )
+            .collect();
+    if let Some((name, start, end)) = port
+        .with_project(|project| clip_drag_overlap(project, &moves, &dragged_ids))
+        .flatten()
+    {
+        let reason = if is_group {
+            crate::trf!(
+                "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）",
+                name,
+                start,
+                end
+            )
+        } else {
+            crate::trf!(
+                "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）",
+                name,
+                start,
+                end
+            )
+        };
+        reject_clip_drag(ui, is_group, reason.into());
         return;
     }
     let ops: Vec<yeban_model::ops::Op> = moves
@@ -11636,7 +11811,7 @@ mod roll_status_line_i18n_tests {
         const LANGS: [&str; 8] = [
             "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
         ];
-        const MSGIDS: [&str; 14] = [
+        const MSGIDS: [&str; 18] = [
             "先选中音符，再改通道",
             "通道已到 0..=15 边界（或音符已不存在）",
             "通道 {}（右键可改）",
@@ -11651,6 +11826,10 @@ mod roll_status_line_i18n_tests {
             "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）",
             "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）",
             "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）",
+            "片段拖动被拒：目标起点早于时间轴起点（已保持原位）",
+            "片段拖动被拒：目标轨超出轨道范围（已保持原位）",
+            "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）",
+            "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）",
         ];
         for lang in LANGS {
             let path = format!(
@@ -11685,6 +11864,130 @@ mod roll_status_line_i18n_tests {
             crate::i18n::tr_in(Language::KoKr, "整组未移动"),
             "그룹이 이동되지 않았습니다"
         );
+        assert_eq!(
+            crate::i18n::trf_in(
+                Language::EnUs,
+                "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）",
+                &["C".to_owned(), "5760".to_owned(), "6840".to_owned()]
+            ),
+            "Clip drag refused: overlaps “C” on the same track at 5760–6840 tick (kept in place)"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t20261231_clip_drag_guard_tests {
+    use super::{
+        ClipDragMove, clip_drag_overlap, clip_drag_raw_delta_ticks, clip_drag_vertical_blocked,
+        clip_overlap_interval,
+    };
+    use std::collections::{BTreeMap, HashSet};
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn midi_entry(name: &str) -> ClipPoolEntry {
+        ClipPoolEntry {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            content: ClipContent::Midi {
+                notes: BTreeMap::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn shared_overlap_interval_covers_partial_exact_containment_and_rejects_touching() {
+        assert_eq!(clip_overlap_interval(0, 1920, 1920, 1920), None);
+        assert_eq!(
+            clip_overlap_interval(3000, 3840, 5760, 3840),
+            Some((5760, 6840))
+        );
+        assert_eq!(
+            clip_overlap_interval(5760, 3840, 5760, 3840),
+            Some((5760, 9600))
+        );
+        assert_eq!(
+            clip_overlap_interval(6000, 1000, 5760, 3840),
+            Some((6000, 7000))
+        );
+    }
+
+    #[test]
+    fn drag_overlap_reports_partial_and_exact_overlap_and_skips_dragged_members() {
+        let mut project = YebanProjectV1::default();
+        let track_a = EntityId::new();
+        let track_b = EntityId::new();
+        let mut ta = TrackV3 {
+            id: track_a,
+            name: "TrackA".to_owned(),
+            ..TrackV3::default()
+        };
+        let mut tb = TrackV3 {
+            id: track_b,
+            name: "TrackB".to_owned(),
+            ..TrackV3::default()
+        };
+        let clip_c = midi_entry("C");
+        let p_c = ClipPlacement {
+            id: EntityId::new(),
+            clip_id: clip_c.id,
+            start_tick: 5760,
+            duration_ticks: 3840,
+            ..ClipPlacement::default()
+        };
+        ta.clips.insert(p_c.id, p_c);
+        project.clip_pool.insert(clip_c.id, clip_c.clone());
+        let clip_a = midi_entry("A");
+        let p_a = ClipPlacement {
+            id: EntityId::new(),
+            clip_id: clip_a.id,
+            start_tick: 0,
+            duration_ticks: 3840,
+            ..ClipPlacement::default()
+        };
+        tb.clips.insert(p_a.id, p_a);
+        project.clip_pool.insert(clip_a.id, clip_a);
+        project.tracks.insert(track_a, ta);
+        project.tracks.insert(track_b, tb);
+
+        let partial: Vec<ClipDragMove> = vec![(track_b, track_a, p_a.id, 0, 3000)];
+        let dragged: HashSet<EntityId> = HashSet::from([p_a.id]);
+        assert_eq!(
+            clip_drag_overlap(&project, &partial, &dragged),
+            Some(("C".to_owned(), 5760, 6840))
+        );
+        let exact: Vec<ClipDragMove> = vec![(track_b, track_a, p_a.id, 0, 5760)];
+        assert_eq!(
+            clip_drag_overlap(&project, &exact, &dragged),
+            Some(("C".to_owned(), 5760, 9600))
+        );
+        // 同组被拖动片段（即使原轨有重叠）不算障碍；目标轨空闲时放行。
+        let dragged_with_c: HashSet<EntityId> = HashSet::from([p_a.id, p_c.id]);
+        assert_eq!(clip_drag_overlap(&project, &exact, &dragged_with_c), None);
+        let cross: Vec<ClipDragMove> = vec![(track_b, track_a, p_a.id, 0, 0)];
+        assert_eq!(
+            clip_drag_overlap(&project, &cross, &HashSet::from([p_a.id])),
+            None
+        );
+    }
+
+    #[test]
+    fn vertical_boundary_blocks_single_and_group_without_false_positives() {
+        assert!(clip_drag_vertical_blocked(&[0], 4, -50.0, 0));
+        assert!(!clip_drag_vertical_blocked(&[0], 4, -2.0, 0));
+        assert!(clip_drag_vertical_blocked(&[3], 4, 50.0, 0));
+        assert!(!clip_drag_vertical_blocked(&[3], 4, 2.0, 0));
+        assert!(!clip_drag_vertical_blocked(&[1], 4, -50.0, -1));
+        assert!(clip_drag_vertical_blocked(&[1, 3], 4, 50.0, 1));
+        assert!(clip_drag_vertical_blocked(&[0, 2], 4, -50.0, -1));
+    }
+
+    #[test]
+    fn left_boundary_detects_negative_raw_tick_before_clamp() {
+        let raw = clip_drag_raw_delta_ticks(-60.0, 1);
+        assert!(raw < 0);
+        assert!(i128::from(0_u64) + i128::from(raw) < 0);
+        assert_eq!(clip_drag_raw_delta_ticks(f32::NAN, 1), 0);
     }
 }
 

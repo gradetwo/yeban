@@ -8349,3 +8349,14 @@ msgstr "Nome do marcador longo demais ({} caracteres, máx. {}); não renomeado.
 
 msgid "已有同名标记「{}」（tick {}），未改名。"
 msgstr "Já existe um marcador chamado “{}” (tick {}); não renomeado."
+msgid "片段拖动被拒：目标起点早于时间轴起点（已保持原位）"
+msgstr "Arrasto do clipe recusado: o início de destino é anterior ao início da linha do tempo (mantido no lugar)"
+
+msgid "片段拖动被拒：目标轨超出轨道范围（已保持原位）"
+msgstr "Arrasto do clipe recusado: a pista de destino está fora do intervalo de pistas (mantido no lugar)"
+
+msgid "片段拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Arrasto do clipe recusado: sobrepõe-se a “{}” na mesma pista em {}–{} tick (mantido no lugar)"
+
+msgid "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
+msgstr "Arrasto do grupo recusado: sobrepõe-se a “{}” na mesma pista em {}–{} tick (mantido no lugar)"
