@@ -28,6 +28,10 @@ pub const POINTS_OFFSET_PARAM: &str = "pointsOffset";
 /// 点回显分页窗口入参名。
 pub const POINTS_LIMIT_PARAM: &str = "pointsLimit";
 
+/// `edit_automation` 点对象（`point` 与 `points[]` 元素）支持的字段集合。
+/// 唯一一份词表：校验与错误回执都引用这里，未知键一律响亮拒绝。
+pub const AUTOMATION_POINT_FIELDS: &[&str] = &["tick", "value", "curve", "pointId"];
+
 /// 一个 tick 上的**三态读数**（自动化值 / 静态值 / 实际生效值）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AutomationReading {
@@ -1183,15 +1187,15 @@ pub(crate) fn plan_with_cached_digest(
                             .or_insert_with(|| Value::from(idx));
                         obj.entry("pointIndex".to_owned())
                             .or_insert_with(|| Value::from(idx));
-                        if obj.get("field").and_then(Value::as_str) == Some("point.value") {
+                        if let Some(rest) = obj
+                            .get("field")
+                            .and_then(Value::as_str)
+                            .and_then(|field| field.strip_prefix("point."))
+                            .map(str::to_owned)
+                        {
                             obj.insert(
                                 "field".to_owned(),
-                                Value::from(format!("points[{idx}].value")),
-                            );
-                        } else if obj.get("field").and_then(Value::as_str) == Some("point.tick") {
-                            obj.insert(
-                                "field".to_owned(),
-                                Value::from(format!("points[{idx}].tick")),
+                                Value::from(format!("points[{idx}].{rest}")),
                             );
                         }
                         if let Some(next_args) = obj
@@ -1824,6 +1828,38 @@ fn device_param_value_domain(name: &str) -> Option<(f32, f32)> {
     super::notes::builtin_instrument_param_range(name).map(|(min, max, _)| (min as f32, max as f32))
 }
 
+/// 拒绝点对象里 [`AUTOMATION_POINT_FIELDS`] 之外的键。
+///
+/// `point`（单点）与 `points[]`（批量元素）共用 [`parse_point`] 这一处解析，
+/// 因此未知键校验也只有这一份：`delta`/`deviceId`/`bogusKey` 等不会被静默吞掉。
+fn reject_unknown_point_fields(object: &Map<String, Value>) -> Result<(), Fault> {
+    let mut unknown: Vec<&str> = object
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !AUTOMATION_POINT_FIELDS.contains(key))
+        .collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    unknown.sort_unstable();
+    let first_field = bounded_echo(&format!("point.{}", unknown[0]));
+    Err(fault_json!(
+        invalid_param,
+        format!(
+            "`point` 里有不支持的键: {} (支持集合: {:?}; 未知键不会被静默忽略, 写入值为绝对值而非增量)",
+            bounded_echo(&unknown.join(", ")),
+            AUTOMATION_POINT_FIELDS
+        ),
+        "reason": "unknownPointField",
+        "field": first_field,
+        "unsupportedFields": bounded_echo_items(&unknown),
+        "unsupportedFieldsTotal": unknown.len(),
+        "unsupportedFieldsTruncated": unknown.len() > MAX_ECHO_LIST_ITEMS,
+        "supportedPointFields": AUTOMATION_POINT_FIELDS,
+        "hint": "点对象只接受 tick / value / curve / pointId；增量语义不在本工具支持范围"
+    ))
+}
+
 /// 解析 `point` 实参 → `(点身份, 模型点)`。
 ///
 /// `existing_lane` 用于 ISS-MXW38XIT-01B623：省略 `curve` 时沿用该点原有曲线，
@@ -1845,6 +1881,7 @@ fn parse_point(
             "`point` 必须是对象, 形如 {\"tick\": 0, \"value\": -6.0, \"curve\": \"Linear\"}",
         )
     })?;
+    reject_unknown_point_fields(object)?;
     let tick = parse_point_tick(arguments, object.get("tick"))?;
     let value = object.get("value").and_then(Value::as_f64).ok_or_else(|| {
         let mut data = serde_json::json!({
