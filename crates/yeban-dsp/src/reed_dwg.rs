@@ -33,8 +33,10 @@ pub enum ReedProfile {
     Bawu,
     /// 芦笙（苗族铜质自由簧，干脆起音 + 明亮金属簧片辉光）。
     Lusheng,
-    /// 唢呐（圆锥双簧 + 铜碗喇叭口，高穿透鼻腔/铜亮共振峰与强烈表现力）。
+    /// 高音唢呐（高音圆锥双簧 + 铜碗喇叭口，高穿透鼻腔/铜亮共振峰，灵巧炽热）。
     Suona,
+    /// 传统唢呐（中大号传统木管双簧 + 铜碗，中低频醇厚饱满，苍凉歌唱感与深沉气震音）。
+    SuonaTraditional,
 }
 
 /// 轻量二阶双二滤波器（零堆分配，纯 `libm`）。
@@ -229,8 +231,16 @@ struct ReedSpec {
     tongue_hz: f32,
     /// 起音瞬态带通 Q 值。
     tongue_q: f32,
+    /// 是否双簧圆锥号角（启用物理非对称双簧脉冲、管壁反共振与有机微扰动）。
+    is_suona: bool,
     /// 管腔/号角高通截止（Hz）。
     body_hp_hz: f32,
+    /// 管壁/音孔反共振谷 (Hz, Q, dB；gain=0 表示直通)。
+    body_notch: (f32, f32, f32),
+    /// 周期同步哨片气噪增益（极微弱，仅赋予真实芦苇哨片颗粒感）。
+    reed_air_gain: f32,
+    /// 周期同步哨片气噪带通中心频率（Hz）。
+    reed_air_hz: f32,
     /// 共振峰 1 (Hz, Q, dB)。
     body_f1: (f32, f32, f32),
     /// 共振峰 2 (Hz, Q, dB)。
@@ -273,7 +283,11 @@ impl ReedProfile {
                 tongue_ms: 14.0,
                 tongue_hz: 1650.0,
                 tongue_q: 2.0,
+                is_suona: false,
                 body_hp_hz: 175.0,
+                body_notch: (1000.0, 1.5, 0.0),
+                reed_air_gain: 0.0,
+                reed_air_hz: 2200.0,
                 body_f1: (560.0, 1.5, 1.5),
                 body_f2: (1420.0, 1.7, 5.4),
                 body_f3: (2130.0, 1.8, 4.8),
@@ -305,7 +319,11 @@ impl ReedProfile {
                 tongue_ms: 12.0,
                 tongue_hz: 1180.0,
                 tongue_q: 1.9,
+                is_suona: false,
                 body_hp_hz: 135.0,
+                body_notch: (1000.0, 1.5, 0.0),
+                reed_air_gain: 0.0,
+                reed_air_hz: 2200.0,
                 body_f1: (380.0, 1.5, 2.0),
                 body_f2: (1070.0, 1.6, 6.2),
                 body_f3: (1780.0, 1.6, 3.4),
@@ -337,7 +355,11 @@ impl ReedProfile {
                 tongue_ms: 9.0,
                 tongue_hz: 1950.0,
                 tongue_q: 2.1,
+                is_suona: false,
                 body_hp_hz: 175.0,
+                body_notch: (1000.0, 1.5, 0.0),
+                reed_air_gain: 0.0,
+                reed_air_hz: 2200.0,
                 body_f1: (680.0, 1.5, 1.8),
                 body_f2: (1390.0, 1.9, 5.2),
                 body_f3: (2380.0, 1.7, 2.8),
@@ -347,37 +369,80 @@ impl ReedProfile {
                 out_gain: 0.26,
             },
             Self::Suona => ReedSpec {
-                // 唢呐：圆锥形木管 + 铜碗喇叭口双簧
-                // 对标 CTIS 真实高音唢呐/传统唢呐录音：圆锥铜碗高通抑制低频基音，
-                // 1.3-3.5kHz 形成强穿透力的鼻腔哨片/铜亮双共振峰群（2.5-4.5kHz 占 ~33%，质心 ~2300-2600Hz）
+                // 高音唢呐：小号圆锥木管 + 铜碗双簧
+                // 对标 CTIS 真实高音唢呐（gaoyin_1 / suona2_1）：
+                // 物理非对称双簧脉冲 + 固定铜碗/圆锥共振峰群（1.60kHz 鼻腔哨片 + 2.65kHz 铜碗穿透 + 3.55kHz 金属辉光），
+                // 质心 ~2400-2600Hz，0.5-1.2kHz ~5%，1.2-2.5kHz ~55%，2.5-4.5kHz ~34%。
                 closed_cylindrical: false,
-                bore_refl: 0.40,
-                bore_lp_mult: 6.2,
+                bore_refl: 0.16,
+                bore_lp_mult: 8.8,
                 harm_weights: [
-                    0.42, 0.72, 1.00, 0.95, 0.86, 0.74, 0.58, 0.45, 0.33, 0.22, 0.13, 0.07,
+                    0.88, 0.84, 0.82, 0.74, 0.64, 0.54, 0.44, 0.35, 0.26, 0.18, 0.12, 0.075,
                 ],
-                pressure_bright: 0.65,
-                reed_drive: 1.48,
-                attack_ms: 9.5,
-                release_ms: 78.0,
-                scoop_cents: -36.0,
-                scoop_ms: 42.0,
-                vib_rate_hz: 6.1,
-                vib_depth_cents: 28.0,
-                vib_delay_ms: 105.0,
-                vib_amp_mod: 0.18,
-                tongue_gain: 0.017,
-                tongue_ms: 8.0,
+                pressure_bright: 0.56,
+                reed_drive: 1.38,
+                attack_ms: 13.0,
+                release_ms: 66.0,
+                scoop_cents: -28.0,
+                scoop_ms: 34.0,
+                vib_rate_hz: 5.7,
+                vib_depth_cents: 18.0,
+                vib_delay_ms: 135.0,
+                vib_amp_mod: 0.16,
+                tongue_gain: 0.024,
+                tongue_ms: 10.5,
                 tongue_hz: 2400.0,
-                tongue_q: 2.2,
-                body_hp_hz: 460.0,
-                body_f1: (1280.0, 1.7, 5.2),
-                body_f2: (2120.0, 1.9, 6.8),
-                body_f3: (3220.0, 2.1, 4.2),
-                out_shelf: (5000.0, -7.0),
-                out_lp_hz: 7400.0,
+                tongue_q: 1.9,
+                is_suona: true,
+                body_hp_hz: 730.0,
+                body_notch: (940.0, 2.1, -6.2),
+                reed_air_gain: 0.011,
+                reed_air_hz: 2700.0,
+                body_f1: (1620.0, 2.0, 5.2),
+                body_f2: (2600.0, 1.9, 6.2),
+                body_f3: (3520.0, 2.0, 3.8),
+                out_shelf: (4750.0, -9.0),
+                out_lp_hz: 6600.0,
+                room_mix: 0.18,
+                out_gain: 0.26,
+            },
+            Self::SuonaTraditional => ReedSpec {
+                // 传统唢呐（中大号传统双簧）：
+                // 对标 CTIS 真实传统唢呐（suona_std_1）：
+                // 更宽厚的中低频木管共鸣（0.5-1.2kHz ~27%，1.2-2.5kHz ~53%，2.5-4.5kHz ~17%，质心 ~1690Hz），
+                // 音色苍凉厚实、富有歌唱性与深沉气息颤音。
+                closed_cylindrical: false,
+                bore_refl: 0.18,
+                bore_lp_mult: 7.8,
+                harm_weights: [
+                    0.92, 0.88, 0.82, 0.70, 0.56, 0.44, 0.34, 0.25, 0.17, 0.11, 0.07, 0.04,
+                ],
+                pressure_bright: 0.48,
+                reed_drive: 1.32,
+                attack_ms: 16.0,
+                release_ms: 82.0,
+                scoop_cents: -40.0,
+                scoop_ms: 46.0,
+                vib_rate_hz: 5.4,
+                vib_depth_cents: 30.0,
+                vib_delay_ms: 120.0,
+                vib_amp_mod: 0.21,
+                tongue_gain: 0.022,
+                tongue_ms: 11.5,
+                tongue_hz: 1850.0,
+                tongue_q: 1.8,
+                is_suona: true,
+                body_hp_hz: 365.0,
+                body_notch: (1320.0, 2.2, -3.8),
+                reed_air_gain: 0.010,
+                reed_air_hz: 2050.0,
+                body_f1: (1060.0, 1.8, 5.2),
+                body_f2: (1860.0, 1.9, 5.2),
+                body_f3: (2860.0, 2.0, 2.6),
+                out_shelf: (3900.0, -9.0),
+                out_lp_hz: 5600.0,
                 room_mix: 0.20,
-                out_gain: 0.185,
+                out_gain: 0.27,
             },
         }
     }
@@ -441,21 +506,32 @@ pub struct ReedDwgVoice {
     flutter_rate_hz: f32,
     flutter_phase: f32,
 
+    // 双簧微扰动与有机气息波动状态
+    jitter_lp: f32,
+    shimmer_lp: f32,
+    reed_dc_x1: f32,
+    reed_dc_y1: f32,
+
     // 瞬态滤波与共鸣腔滤波器组
     rng: u32,
     tongue_bp: ReedBiquad,
+    reed_air_bp: ReedBiquad,
     body_hp: ReedBiquad,
+    body_notch: ReedBiquad,
     body_f1: ReedBiquad,
     body_f2: ReedBiquad,
     body_f3: ReedBiquad,
     out_shelf: ReedBiquad,
     out_lp: ReedBiquad,
 
-    // 近场棚录立体声早期反射
+    // 近场棚录立体声早期反射与全通扩散（唢呐铜碗空间投射）
     room_buf: [f32; ROOM_BUF_LEN],
     room_pos: usize,
     room_lp_l: f32,
     room_lp_r: f32,
+    diff_buf_l: [f32; 256],
+    diff_buf_r: [f32; 256],
+    diff_pos: usize,
     tail_silent_samples: u32,
 }
 
@@ -516,9 +592,15 @@ impl ReedDwgVoice {
             flutter_depth: 0.0,
             flutter_rate_hz: 27.0,
             flutter_phase: 0.0,
+            jitter_lp: 0.0,
+            shimmer_lp: 0.0,
+            reed_dc_x1: 0.0,
+            reed_dc_y1: 0.0,
             rng: 0x3579_BDF1,
             tongue_bp: ReedBiquad::identity(),
+            reed_air_bp: ReedBiquad::identity(),
             body_hp: ReedBiquad::identity(),
+            body_notch: ReedBiquad::identity(),
             body_f1: ReedBiquad::identity(),
             body_f2: ReedBiquad::identity(),
             body_f3: ReedBiquad::identity(),
@@ -528,6 +610,9 @@ impl ReedDwgVoice {
             room_pos: 0,
             room_lp_l: 0.0,
             room_lp_r: 0.0,
+            diff_buf_l: [0.0; 256],
+            diff_buf_r: [0.0; 256],
+            diff_pos: 0,
             tail_silent_samples: 0,
         };
         v.configure_filters(48_000.0, ReedProfile::Hulusi);
@@ -566,8 +651,14 @@ impl ReedDwgVoice {
         self.grace_active = false;
         self.tap_active = false;
         self.turn_active = false;
+        self.jitter_lp = 0.0;
+        self.shimmer_lp = 0.0;
+        self.reed_dc_x1 = 0.0;
+        self.reed_dc_y1 = 0.0;
         self.tongue_bp.reset();
+        self.reed_air_bp.reset();
         self.body_hp.reset();
+        self.body_notch.reset();
         self.body_f1.reset();
         self.body_f2.reset();
         self.body_f3.reset();
@@ -577,6 +668,9 @@ impl ReedDwgVoice {
         self.room_pos = 0;
         self.room_lp_l = 0.0;
         self.room_lp_r = 0.0;
+        self.diff_buf_l.fill(0.0);
+        self.diff_buf_r.fill(0.0);
+        self.diff_pos = 0;
         self.tail_silent_samples = 0;
     }
 
@@ -636,7 +730,18 @@ impl ReedDwgVoice {
         let spec = profile.spec();
         self.tongue_bp
             .set_bandpass(sr, spec.tongue_hz, spec.tongue_q);
-        self.body_hp.set_highpass(sr, spec.body_hp_hz, 0.72);
+        self.reed_air_bp.set_bandpass(sr, spec.reed_air_hz, 1.45);
+        self.body_hp.set_highpass(sr, spec.body_hp_hz, 0.76);
+        if spec.body_notch.2.abs() > 0.05 {
+            self.body_notch.set_peaking(
+                sr,
+                spec.body_notch.0,
+                spec.body_notch.1,
+                spec.body_notch.2,
+            );
+        } else {
+            self.body_notch = ReedBiquad::identity();
+        }
         self.body_f1
             .set_peaking(sr, spec.body_f1.0, spec.body_f1.1, spec.body_f1.2);
         self.body_f2
@@ -822,6 +927,23 @@ impl ReedDwgVoice {
             }
         }
 
+        // 双簧有机微扰动（低通随机游走，仅用于唢呐，零周期机械感）
+        let (jitter_cents, shimmer_mod, vib_rate_drift) = if spec.is_suona {
+            let n1 = self.next_noise();
+            let n2 = self.next_noise();
+            let j_alpha = 1.0 - libm::expf(-core::f32::consts::TAU * 14.0 * inv_sr);
+            let s_alpha = 1.0 - libm::expf(-core::f32::consts::TAU * 7.5 * inv_sr);
+            self.jitter_lp = flush_denormal(self.jitter_lp + (n1 - self.jitter_lp) * j_alpha);
+            self.shimmer_lp = flush_denormal(self.shimmer_lp + (n2 - self.shimmer_lp) * s_alpha);
+            (
+                self.jitter_lp * 18.0,
+                1.0 + self.shimmer_lp * 0.22,
+                1.0 + self.shimmer_lp * 0.35,
+            )
+        } else {
+            (0.0, 1.0, 1.0)
+        };
+
         // 颤音渐入
         let vib_target = if self.gate && self.note_elapsed_s >= self.vib_delay_s {
             1.0
@@ -830,70 +952,133 @@ impl ReedDwgVoice {
         };
         let vib_ramp = 1.0 - libm::expf(-1.0 / (0.14 * self.sr).max(16.0));
         self.vib_env = flush_denormal(self.vib_env + (vib_target - self.vib_env) * vib_ramp);
-        self.vib_phase += core::f32::consts::TAU * self.vib_rate_hz * inv_sr;
+        self.vib_phase +=
+            core::f32::consts::TAU * self.vib_rate_hz * vib_rate_drift.clamp(0.88, 1.12) * inv_sr;
         if self.vib_phase >= core::f32::consts::TAU {
             self.vib_phase -= core::f32::consts::TAU;
         }
         let vib_lfo = libm::sinf(self.vib_phase);
         let vib_cents = vib_lfo * self.vib_depth_cents * self.vib_env * self.vibrato_scale;
 
-        // 花舌（颤舌）气息与微音高调制
-        let (flutter_amp, flutter_cents) = if self.flutter_depth > 0.001 {
-            self.flutter_phase += core::f32::consts::TAU * self.flutter_rate_hz * inv_sr;
+        // 花舌（颤舌）气息与微音高调制（唢呐使用非对称阻气脉冲+速率微抖动，避免电子颤音感）
+        let (flutter_amp, flutter_cents, flutter_bright) = if self.flutter_depth > 0.001 {
+            let fl_jitter = if spec.is_suona {
+                (1.0 + self.jitter_lp * 0.55).clamp(0.84, 1.16)
+            } else {
+                1.0
+            };
+            self.flutter_phase +=
+                core::f32::consts::TAU * self.flutter_rate_hz * fl_jitter * inv_sr;
             if self.flutter_phase >= core::f32::consts::TAU {
                 self.flutter_phase -= core::f32::consts::TAU;
             }
-            let fl = 0.5 + 0.5 * libm::sinf(self.flutter_phase);
-            (
-                1.0 - 0.36 * self.flutter_depth * fl,
-                14.0 * self.flutter_depth * (fl - 0.5),
-            )
+            let raw_fl = 0.5 + 0.5 * libm::sinf(self.flutter_phase);
+            if spec.is_suona {
+                let dip = raw_fl * raw_fl;
+                (
+                    1.0 - 0.52 * self.flutter_depth * dip,
+                    -9.0 * self.flutter_depth * dip,
+                    1.0 - 0.28 * self.flutter_depth * dip,
+                )
+            } else {
+                (
+                    1.0 - 0.36 * self.flutter_depth * raw_fl,
+                    14.0 * self.flutter_depth * (raw_fl - 0.5),
+                    1.0,
+                )
+            }
         } else {
-            (1.0, 0.0)
+            (1.0, 0.0, 1.0)
         };
 
-        let total_cents = scoop_cents + orn_semis * 100.0 + vib_cents + flutter_cents;
+        let total_cents =
+            scoop_cents + orn_semis * 100.0 + vib_cents + flutter_cents + jitter_cents;
         let f_inst =
             (self.f0_current * libm::powf(2.0, total_cents / 1200.0)).clamp(90.0, self.sr * 0.22);
 
-        // 气息幅度与颤音、花舌同步呼吸
-        let p_breath =
-            (self.breath_env * (1.0 + spec.vib_amp_mod * vib_lfo * self.vib_env) * flutter_amp)
-                .max(0.0);
+        // 气息幅度与颤音、花舌同步呼吸（唢呐带自然起音微咬合与气息微起伏）
+        let atk_bite = if spec.is_suona && self.gate {
+            1.0 + 0.14 * libm::expf(-self.note_elapsed_s / 0.022)
+        } else {
+            1.0
+        };
+        let p_breath = (self.breath_env
+            * atk_bite
+            * shimmer_mod.clamp(0.86, 1.14)
+            * (1.0 + spec.vib_amp_mod * vib_lfo * self.vib_env)
+            * flutter_amp)
+            .max(0.0);
 
-        // 4. 带限物理簧片气流激励（无混叠展开 + 平滑簧片饱和）
+        // 4. 带限物理簧片气流激励
         self.phase += core::f32::consts::TAU * f_inst * inv_sr;
         if self.phase >= core::f32::consts::TAU {
             self.phase -= core::f32::consts::TAU;
         }
 
         let nyq_guard = self.sr * 0.42;
-        let bright_mod = (0.65 + spec.pressure_bright * p_breath).clamp(0.45, 1.45);
-        let mut reed_flow = 0.0_f32;
-        let mut h = 1_usize;
-        while h <= 12 {
-            let hf = f_inst * (h as f32);
-            if hf >= nyq_guard {
-                break;
-            }
-            let w = spec.harm_weights[h - 1];
-            if w > 0.0001 {
-                // 高次谐波随气息压强自然起伏，且接近奈奎斯特平滑淡出
-                let nyq_fade = ((nyq_guard - hf) / (0.12 * nyq_guard)).clamp(0.0, 1.0);
-                let dyn_w = if h >= 3 {
-                    w * libm::powf(bright_mod, (h - 2) as f32 * 0.45)
+        let driven = if spec.is_suona {
+            // 唢呐双簧物理脉冲：16 次余弦同相脉冲 + 起音高频滞后绽放 + 非对称哨片闭合压缩
+            let atk_bloom = 0.58 + 0.42 * (1.0 - libm::expf(-self.note_elapsed_s / 0.026));
+            let bright_mod = (0.68 + spec.pressure_bright * p_breath * atk_bloom * flutter_bright)
+                .clamp(0.42, 1.48);
+            let mut reed_pulse = 0.0_f32;
+            let mut h = 1_usize;
+            while h <= 16 {
+                let hf = f_inst * (h as f32);
+                if hf >= nyq_guard {
+                    break;
+                }
+                let base_w = if h <= 12 {
+                    spec.harm_weights[h - 1]
                 } else {
-                    w
+                    spec.harm_weights[11] * libm::powf(0.76, (h - 12) as f32)
                 };
-                // 略微交错相位模拟真实簧片非对称脉冲形态，同时保持纯净零杂音
-                let ph = self.phase * (h as f32) + if h.is_multiple_of(2) { 0.25 } else { 0.0 };
-                reed_flow += dyn_w * nyq_fade * libm::sinf(ph);
+                if base_w > 0.0001 {
+                    let nyq_fade = ((nyq_guard - hf) / (0.14 * nyq_guard)).clamp(0.0, 1.0);
+                    let dyn_w = if h >= 3 {
+                        base_w * libm::powf(bright_mod, (h - 2) as f32 * 0.36)
+                    } else {
+                        base_w
+                    };
+                    // 余弦对齐形成双簧片开启尖峰与闭合平底，叠加微小圆锥管色散相位
+                    let ph = self.phase * (h as f32) + 0.08 * (h as f32);
+                    reed_pulse += dyn_w * nyq_fade * libm::cosf(ph);
+                }
+                h += 1;
             }
-            h += 1;
-        }
-
-        // 平滑簧片非线性饱和（严格光滑奇函数，绝无硬折角）
-        let driven = fast_tanh(reed_flow * spec.reed_drive * (0.55 + 0.45 * p_breath));
+            // 严格单调光滑非对称哨片闭合非线性（零折返失真，真实还原双簧片正负波峰非对称比）
+            let x = reed_pulse * 0.24 * spec.reed_drive * (0.52 + 0.48 * p_breath);
+            let asym = x - 0.26 * x * fast_tanh(x * 1.2);
+            let sat = fast_tanh(asym * 1.15);
+            // 去除非对称二次项引入的直流分量
+            let ac = sat - self.reed_dc_x1 + 0.995 * self.reed_dc_y1;
+            self.reed_dc_x1 = sat;
+            self.reed_dc_y1 = flush_denormal(ac);
+            ac
+        } else {
+            let bright_mod = (0.65 + spec.pressure_bright * p_breath).clamp(0.45, 1.45);
+            let mut reed_flow = 0.0_f32;
+            let mut h = 1_usize;
+            while h <= 12 {
+                let hf = f_inst * (h as f32);
+                if hf >= nyq_guard {
+                    break;
+                }
+                let w = spec.harm_weights[h - 1];
+                if w > 0.0001 {
+                    let nyq_fade = ((nyq_guard - hf) / (0.12 * nyq_guard)).clamp(0.0, 1.0);
+                    let dyn_w = if h >= 3 {
+                        w * libm::powf(bright_mod, (h - 2) as f32 * 0.45)
+                    } else {
+                        w
+                    };
+                    let ph = self.phase * (h as f32) + if h.is_multiple_of(2) { 0.25 } else { 0.0 };
+                    reed_flow += dyn_w * nyq_fade * libm::sinf(ph);
+                }
+                h += 1;
+            }
+            fast_tanh(reed_flow * spec.reed_drive * (0.55 + 0.45 * p_breath))
+        };
 
         // 5. 管腔波导耦合（巴乌闭管半周期反相反射 vs 葫芦丝/芦笙/唢呐全周期同相反射）
         let bore_delay = if spec.closed_cylindrical {
@@ -917,17 +1102,28 @@ impl ReedDwgVoice {
         self.dc_x1 = bore_in;
         self.dc_y1 = flush_denormal(dc_out);
 
-        // 6. 极短自然起音舌吐瞬态（仅持续 9-14ms，持续音期间完全为零）
+        // 6. 极短自然起音舌吐瞬态 + 唢呐周期同步微弱哨片气颗粒
         let tongue = if self.tongue_env > 1.0e-4 {
             let n = self.next_noise();
             self.tongue_bp.process(n) * self.tongue_env * spec.tongue_gain
         } else {
             0.0
         };
+        let reed_air = if spec.reed_air_gain > 0.0 && p_breath > 0.02 {
+            let open_gate = 0.5 + 0.5 * libm::cosf(self.phase);
+            let n = self.next_noise();
+            self.reed_air_bp.process(n)
+                * spec.reed_air_gain
+                * p_breath
+                * (0.30 + 0.70 * open_gate * open_gate)
+        } else {
+            0.0
+        };
 
         // 7. 管腔/葫芦/铜碗共鸣峰与柔化输出链
-        let mut sig = dc_out + tongue;
+        let mut sig = dc_out + tongue + reed_air;
         sig = self.body_hp.process(sig);
+        sig = self.body_notch.process(sig);
         sig = self.body_f1.process(sig);
         sig = self.body_f2.process(sig);
         sig = self.body_f3.process(sig);
@@ -935,7 +1131,7 @@ impl ReedDwgVoice {
         sig = self.out_lp.process(sig);
         let dry = sig * spec.out_gain;
 
-        // 8. 棚录自然早期反射立体声像
+        // 8. 棚录自然早期反射立体声像（唢呐叠加全通扩散，消除窄梳状金属味）
         self.room_buf[self.room_pos] = dry;
         let tap_l1 = self.room_buf[(self.room_pos + ROOM_BUF_LEN - 331) & (ROOM_BUF_LEN - 1)];
         let tap_l2 = self.room_buf[(self.room_pos + ROOM_BUF_LEN - 863) & (ROOM_BUF_LEN - 1)];
@@ -943,10 +1139,27 @@ impl ReedDwgVoice {
         let tap_r2 = self.room_buf[(self.room_pos + ROOM_BUF_LEN - 1031) & (ROOM_BUF_LEN - 1)];
         self.room_pos = (self.room_pos + 1) & (ROOM_BUF_LEN - 1);
 
-        let wet_l = 0.60 * tap_l1 + 0.40 * tap_l2;
-        let wet_r = 0.60 * tap_r1 + 0.40 * tap_r2;
-        self.room_lp_l = flush_denormal(self.room_lp_l + (wet_l - self.room_lp_l) * 0.24);
-        self.room_lp_r = flush_denormal(self.room_lp_r + (wet_r - self.room_lp_r) * 0.24);
+        let (wet_l, wet_r) = if spec.is_suona {
+            let tap_l3 = self.room_buf[(self.room_pos + ROOM_BUF_LEN - 1487) & (ROOM_BUF_LEN - 1)];
+            let tap_r3 = self.room_buf[(self.room_pos + ROOM_BUF_LEN - 1723) & (ROOM_BUF_LEN - 1)];
+            let in_l = 0.48 * tap_l1 + 0.32 * tap_l2 + 0.20 * tap_l3;
+            let in_r = 0.48 * tap_r1 + 0.32 * tap_r2 + 0.20 * tap_r3;
+            // 轻量全通扩散（173 / 211 样本），柔化铜碗早期反射
+            let d_l = self.diff_buf_l[(self.diff_pos + 256 - 173) & 255];
+            let d_r = self.diff_buf_r[(self.diff_pos + 256 - 211) & 255];
+            let g = 0.45_f32;
+            let ap_l = flush_denormal(d_l - g * in_l);
+            let ap_r = flush_denormal(d_r - g * in_r);
+            self.diff_buf_l[self.diff_pos] = flush_denormal(in_l + g * ap_l);
+            self.diff_buf_r[self.diff_pos] = flush_denormal(in_r + g * ap_r);
+            self.diff_pos = (self.diff_pos + 1) & 255;
+            (ap_l, ap_r)
+        } else {
+            (0.60 * tap_l1 + 0.40 * tap_l2, 0.60 * tap_r1 + 0.40 * tap_r2)
+        };
+        let room_lp_coeff = if spec.is_suona { 0.19 } else { 0.24 };
+        self.room_lp_l = flush_denormal(self.room_lp_l + (wet_l - self.room_lp_l) * room_lp_coeff);
+        self.room_lp_r = flush_denormal(self.room_lp_r + (wet_r - self.room_lp_r) * room_lp_coeff);
 
         let out_l = soft_limit(dry + self.room_lp_l * spec.room_mix);
         let out_r = soft_limit(dry + self.room_lp_r * spec.room_mix);
@@ -976,6 +1189,7 @@ mod tests {
             (ReedProfile::Bawu, 349.23, 392.0),
             (ReedProfile::Lusheng, 349.23, 440.0),
             (ReedProfile::Suona, 440.0, 587.33),
+            (ReedProfile::SuonaTraditional, 392.0, 523.25),
         ];
         for (prof, f1, f2) in cases {
             let mut v = ReedDwgVoice::new();
