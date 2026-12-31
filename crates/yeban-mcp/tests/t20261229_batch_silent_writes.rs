@@ -671,7 +671,9 @@ fn automation_point_id_warnings_pagination_and_schema() {
         "missing written truncation warning: {codes:?}"
     );
 
-    // Repeat identical write: writtenPoints empty must be explained (noEffectiveWrites).
+    // Repeat identical write: nothing applied, but the receipt still echoes
+    // the requested points (unchanged) so truncated pages stay recoverable
+    // via pointsOffset replay (T-FIX-2020894).
     let repeat = call_tool(
         &mut d,
         "yeban_edit_automation",
@@ -684,8 +686,20 @@ fn automation_point_id_warnings_pagination_and_schema() {
     );
     assert_eq!(repeat["status"], "success", "repeat write failed: {repeat}");
     assert_eq!(repeat["data"]["writtenCount"].as_u64(), Some(0));
-    assert_eq!(repeat["data"]["writtenPoints"].as_array().unwrap().len(), 0);
-    assert_eq!(repeat["data"]["writtenPointsTruncated"], false);
+    assert_eq!(repeat["data"]["writtenPointsTotal"].as_u64(), Some(100));
+    assert_eq!(
+        repeat["data"]["writtenPoints"].as_array().unwrap().len(),
+        10
+    );
+    assert_eq!(repeat["data"]["writtenPointsTruncated"], true);
+    assert!(
+        repeat["data"]["writtenPoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["unchanged"] == true && p["existed"] == true),
+        "repeat receipt entries must be marked unchanged: {repeat}"
+    );
     let repeat_codes: Vec<String> = repeat["data"]["warnings"]
         .as_array()
         .unwrap()
@@ -694,7 +708,7 @@ fn automation_point_id_warnings_pagination_and_schema() {
         .collect();
     assert!(
         repeat_codes.iter().any(|c| c == "noEffectiveWrites"),
-        "repeat write must explain empty writtenPoints: {repeat_codes:?} in {repeat}"
+        "repeat write must explain no effective writes: {repeat_codes:?} in {repeat}"
     );
 
     let last_offset = expected_total - 10;
@@ -759,4 +773,78 @@ fn automation_point_id_warnings_pagination_and_schema() {
     );
     assert!(out_props.get("writtenPointsTruncated").is_some());
     assert!(out_props.get("writtenPointsTotal").is_some());
+}
+
+/// T-FIX-2020894 (ISS-MYB1EWIL-7EE5C0): a 100-point bulk write truncates
+/// writtenPoints to the default 64-entry window and the truncation warning
+/// promises recovery via pointsOffset=64. Replaying the identical write must
+/// actually return page 2 of the receipt (points 64..100) even though every
+/// point is now unchanged and nothing is applied again.
+#[test]
+fn written_points_receipt_paging_recovery() {
+    let mut d = new_dispatcher();
+    open_demo(&mut d);
+    let (track_id, _clip_id) = first_track_and_clip(&mut d);
+    let points: Vec<Value> = (0..100u64)
+        .map(|i| json!({ "tick": 200000 + i * 8, "value": -20.0 + (i as f64) * 0.1 }))
+        .collect();
+    let write = call_tool(
+        &mut d,
+        "yeban_edit_automation",
+        json!({ "trackId": track_id, "lane": "TrackVolume", "points": points }),
+    );
+    assert_eq!(
+        write["status"], "success",
+        "100-point write failed: {write}"
+    );
+    assert_eq!(write["data"]["writtenCount"].as_u64(), Some(100));
+    assert_eq!(write["data"]["writtenPointsTotal"].as_u64(), Some(100));
+    assert_eq!(write["data"]["writtenPoints"].as_array().unwrap().len(), 64);
+    assert_eq!(write["data"]["writtenPointsTruncated"], true);
+    let warning = write["data"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["code"] == "automationWrittenPointsTruncated")
+        .expect("truncation warning")
+        .clone();
+    assert_eq!(warning["nextPointsOffset"].as_u64(), Some(64));
+    assert_eq!(warning["recovery"]["nextOffset"].as_u64(), Some(64));
+    let first_page_ids: Vec<String> = write["data"]["writtenPoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["pointId"].as_str().unwrap().to_owned())
+        .collect();
+
+    // Follow the warning's recovery guidance exactly: replay the same write
+    // with pointsOffset=64. Nothing changes, but page 2 must come back.
+    let page2 = call_tool(
+        &mut d,
+        "yeban_edit_automation",
+        json!({
+            "trackId": track_id,
+            "lane": "TrackVolume",
+            "points": points,
+            "pointsOffset": 64
+        }),
+    );
+    assert_eq!(page2["status"], "success", "replay failed: {page2}");
+    assert_eq!(page2["data"]["writtenCount"].as_u64(), Some(0));
+    assert_eq!(page2["data"]["writtenPointsTotal"].as_u64(), Some(100));
+    assert_eq!(page2["data"]["writtenPointsOffset"].as_u64(), Some(64));
+    assert_eq!(page2["data"]["writtenPointsTruncated"], false);
+    let page2_points = page2["data"]["writtenPoints"].as_array().unwrap();
+    assert_eq!(page2_points.len(), 36, "page 2 receipt missing: {page2}");
+    for (offset, entry) in page2_points.iter().enumerate() {
+        let i = 64 + offset as u64;
+        assert_eq!(entry["tick"].as_u64(), Some(200000 + i * 8));
+        assert_eq!(entry["existed"], true);
+        assert_eq!(entry["unchanged"], true);
+        let expected = -20.0 + (i as f64) * 0.1;
+        assert!((entry["value"].as_f64().unwrap() - expected).abs() < 0.01);
+        assert!((entry["oldValue"].as_f64().unwrap() - expected).abs() < 0.01);
+        assert!(!entry["pointId"].as_str().unwrap().is_empty());
+        assert!(!first_page_ids.contains(&entry["pointId"].as_str().unwrap().to_owned()));
+    }
 }

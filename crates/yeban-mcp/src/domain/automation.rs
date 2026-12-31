@@ -140,6 +140,8 @@ pub struct AutomationWrite {
     pub existed: bool,
     /// 原先的值（不存在时 `None`）—— 撤销载荷的直接镜像，供调用方核对。
     pub old_value: Option<f32>,
+    /// 该点与现有 lane 状态完全相同、本次未生成 op（仅出现在回执里）。
+    pub unchanged: bool,
     /// 将要提交的领域操作（**唯一**的变更载体）。
     pub op: Op,
 }
@@ -177,6 +179,10 @@ pub struct AutomationEdit {
     pub write: Option<AutomationWrite>,
     /// 本次批量写入的点（单点调用长度 = 1，只读 = 空）。
     pub writes: Vec<AutomationWrite>,
+    /// 本次请求的全部点回执（输入顺序，含未变更点；只读 = 空）。
+    /// `writtenPoints` 窗口在这份回执上分页，因此截断后按
+    /// `pointsOffset` 重放同一写入能取回后续页（T-FIX-2020894）。
+    pub receipt: Vec<AutomationWrite>,
     /// 写入后的读数（只读规划在克隆体上算出来的**预测**）。
     pub values_after: Option<Vec<AutomationReading>>,
     /// 写入前的工程内容摘要。
@@ -273,17 +279,19 @@ impl AutomationEdit {
                 "value": write.value,
                 "curve": curve_name(write.curve),
                 "existed": write.existed,
+                "unchanged": write.unchanged,
                 "oldValue": write.old_value.map_or(Value::Null, Value::from),
                 "op": write.op.name(),
             })
         });
         let written_count = self.writes.len();
-        let written_start = self.written_points_offset.min(written_count);
+        let receipt_count = self.receipt.len();
+        let written_start = self.written_points_offset.min(receipt_count);
         let written_end = written_start
             .saturating_add(self.written_points_limit)
-            .min(written_count);
-        let written_window = &self.writes[written_start..written_end];
-        let writes_truncated = written_end < written_count;
+            .min(receipt_count);
+        let written_window = &self.receipt[written_start..written_end];
+        let writes_truncated = written_end < receipt_count;
         let written_points: Vec<Value> = written_window
             .iter()
             .map(|w| {
@@ -293,6 +301,7 @@ impl AutomationEdit {
                     "value": w.value,
                     "curve": curve_name(w.curve),
                     "existed": w.existed,
+                    "unchanged": w.unchanged,
                     "oldValue": w.old_value.map_or(Value::Null, Value::from),
                     "op": w.op.name(),
                 })
@@ -322,7 +331,7 @@ impl AutomationEdit {
             "written": written.map_or(Value::Null, Value::from),
             "pointsTruncated": points_truncated,
             "writtenCount": written_count,
-            "writtenPointsTotal": written_count,
+            "writtenPointsTotal": receipt_count,
             "writtenPointsOffset": written_start,
             "writtenPointsLimit": self.written_points_limit,
             "writtenPointsReturned": written_window.len(),
@@ -370,13 +379,13 @@ impl AutomationEdit {
                     "code": "automationWrittenPointsTruncated",
                     "severity": "warning",
                     "blocking": false,
-                    "writtenPointsTotal": written_count,
+                    "writtenPointsTotal": receipt_count,
                     "writtenPointsOffset": written_start,
                     "writtenPointsLimit": self.written_points_limit,
                     "writtenPointsReturned": written_window.len(),
                     "nextPointsOffset": written_end,
                     "message": format!(
-                        "writtenPoints 仅回显窗口 [{written_start}..{written_end}) / {written_count} 点；用 pointsOffset={} & pointsLimit 继续分页（最大 {}）",
+                        "writtenPoints 仅回显窗口 [{written_start}..{written_end}) / {receipt_count} 点；重放同一写入并用 pointsOffset={} & pointsLimit 继续分页（最大 {}），未变更点也会回显在回执中",
                         written_end, MAX_POINTS_LIMIT
                     ),
                     "recovery": {
@@ -995,6 +1004,7 @@ pub(crate) fn plan_with_cached_digest(
     let (points_offset, points_limit) = parse_points_window(arguments)?;
     let mut write = None;
     let mut writes: Vec<AutomationWrite> = Vec::new();
+    let mut receipt: Vec<AutomationWrite> = Vec::new();
     let mut values_after = None;
     let mut digest_after = None;
     let mut simulated_lane: Option<AutomationLane> = None;
@@ -1298,6 +1308,21 @@ pub(crate) fn plan_with_cached_digest(
                 }));
             }
             if old_point == Some(point) {
+                receipt.push(AutomationWrite {
+                    point_id,
+                    tick: point.tick,
+                    value: point.value,
+                    curve: point.curve,
+                    existed: true,
+                    old_value: Some(point.value),
+                    unchanged: true,
+                    op: Op::SetAutomationPoint {
+                        target,
+                        point_id,
+                        old_point,
+                        new_point: point,
+                    },
+                });
                 continue;
             }
             point
@@ -1311,15 +1336,18 @@ pub(crate) fn plan_with_cached_digest(
             };
             sim_lane.points.insert(point_id, point);
             lane_exists_in_sim = true;
-            writes.push(AutomationWrite {
+            let entry = AutomationWrite {
                 point_id,
                 tick: point.tick,
                 value: point.value,
                 curve: point.curve,
                 existed: old_point.is_some(),
                 old_value: old_point.map(|old| old.value),
+                unchanged: false,
                 op,
-            });
+            };
+            receipt.push(entry.clone());
+            writes.push(entry);
         }
         let duplicated_ticks: Vec<Value> = tick_occurrences
             .iter()
@@ -1388,7 +1416,7 @@ pub(crate) fn plan_with_cached_digest(
                 "reason": "allPointsUnchanged",
                 "requestedCount": items.len(),
                 "writtenCount": 0,
-                "message": "所有点与现有 lane 状态相同，未生成写入/撤销步，writtenPoints 为空",
+                "message": "所有点与现有 lane 状态相同，未生成写入/撤销步；writtenPoints 回显本次请求回执（unchanged=true），可用 pointsOffset 分页",
             }));
             values_after = Some(values_before.clone());
             digest_after = Some(digest_before.clone());
@@ -1484,6 +1512,21 @@ pub(crate) fn plan_with_cached_digest(
         let old_point = lane.and_then(|lane| lane.points.get(&point_id)).copied();
         if old_point == Some(point) {
             // ISS-MXW38WUG-D88E6A：同值重写不产生变更、不消耗撤销步。
+            receipt.push(AutomationWrite {
+                point_id,
+                tick: point.tick,
+                value: point.value,
+                curve: point.curve,
+                existed: true,
+                old_value: Some(point.value),
+                unchanged: true,
+                op: Op::SetAutomationPoint {
+                    target,
+                    point_id,
+                    old_point,
+                    new_point: point,
+                },
+            });
             plan_warnings.push(serde_json::json!({
                 "code": "noEffectiveWrites",
                 "severity": "info",
@@ -1491,7 +1534,7 @@ pub(crate) fn plan_with_cached_digest(
                 "reason": "pointUnchanged",
                 "requestedCount": 1,
                 "writtenCount": 0,
-                "message": "该点与现有 lane 状态相同，未生成写入/撤销步，writtenPoints 为空",
+                "message": "该点与现有 lane 状态相同，未生成写入/撤销步；writtenPoints 回显本次请求回执（unchanged=true）",
             }));
             values_after = Some(values_before.clone());
             digest_after = Some(digest_before.clone());
@@ -1547,9 +1590,11 @@ pub(crate) fn plan_with_cached_digest(
                 curve: point.curve,
                 existed: old_point.is_some(),
                 old_value: old_point.map(|old| old.value),
+                unchanged: false,
                 op,
             };
             write = Some(w.clone());
+            receipt.push(w.clone());
             writes.push(w);
             let support = offline_render_support_with_lane(project, Some(&sim_lane), &target);
             simulated_lane = Some(sim_lane);
@@ -1598,6 +1643,7 @@ pub(crate) fn plan_with_cached_digest(
         values_before,
         write,
         writes,
+        receipt,
         values_after,
         digest_before,
         digest_after,
