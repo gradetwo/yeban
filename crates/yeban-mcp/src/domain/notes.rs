@@ -14,6 +14,7 @@ use yeban_model::clip_ops::{
 use yeban_model::display_name::{
     has_visible_base, is_invisible_or_control, normalize_display_name,
 };
+use yeban_model::ids::bounded_echo;
 use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_CHANNEL_MAX, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX,
     PITCH_BEND_CENTS_MAX_ABS, PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
@@ -6759,11 +6760,29 @@ define_key_rejectors! { full
         Some("要取走的片段池条目是工具顶层的 `clipId` (这个形态自带空载荷)"));
 }
 
+/// 畸形 JSON 值的有界回显（T-FIX-2020747）：截断逻辑只用
+/// [`bounded_echo`] 一份（T-FIX-2020538），此处只做 JSON 形状适配——
+/// 短输入保持原样 JSON 文本（含字符串转义，既有文案不变），超长字符串
+/// 披露其原始字符数，超长数组/对象披露其 JSON 文本长度。
+fn bounded_value_echo(raw: &Value) -> String {
+    match raw.as_str() {
+        Some(text) => {
+            let echoed = bounded_echo(text);
+            if echoed == text {
+                raw.to_string()
+            } else {
+                format!("\"{echoed}\"")
+            }
+        }
+        None => bounded_echo(&raw.to_string()),
+    }
+}
+
 /// 读一个**必填**的有限 `f64`（必须是 JSON 数字）。
 fn read_required_finite_f64(object: &Map<String, Value>, field: &str) -> Result<f64, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
     let number = raw.as_f64().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是数字, 实际收到 {raw}"), "field": field, "reason": "valueMustBeNumber")
+        fault_json!(invalid_param, format!("`{field}` 必须是数字, 实际收到 {}", bounded_value_echo(raw)), "field": field, "reason": "valueMustBeNumber")
     })?;
     if !number.is_finite() {
         return Err(
@@ -8875,7 +8894,7 @@ pub fn write_mode_name(mode: AutomationWriteMode) -> String {
 fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
     let number = raw.as_f64().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是数字, 实际收到 {raw}"), "field": field, "reason": "valueMustBeNumber")
+        fault_json!(invalid_param, format!("`{field}` 必须是数字, 实际收到 {}", bounded_value_echo(raw)), "field": field, "reason": "valueMustBeNumber")
     })?;
     #[allow(clippy::cast_possible_truncation)]
     let value = number as f32;
@@ -8900,7 +8919,7 @@ fn read_bounded_f32(
 ) -> Result<f32, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
     let number = raw.as_f64().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是数字, 实际收到 {raw}"), "field": field, "reason": "valueMustBeNumber")
+        fault_json!(invalid_param, format!("`{field}` 必须是数字, 实际收到 {}", bounded_value_echo(raw)), "field": field, "reason": "valueMustBeNumber")
     })?;
     if !number.is_finite() {
         return Err(
