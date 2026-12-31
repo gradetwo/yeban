@@ -8994,6 +8994,8 @@ fn parse_transport_config(
             punch_out_tick: None,
             cycle_start_tick: None,
             cycle_end_tick: None,
+            // T-FIX-2020705：占位 false，提交时从当前文档继承（见上）。
+            cycle_enabled: false,
             playhead_ticks: None,
         },
         metronome_volume,
@@ -13409,6 +13411,8 @@ fn compile_inner_tracked(
                     punch_out_tick: project.transport.punch_out_tick,
                     cycle_start_tick: project.transport.cycle_start_tick,
                     cycle_end_tick: project.transport.cycle_end_tick,
+                    // T-FIX-2020705：与区间同口径保留，不被载荷缺省静默关掉。
+                    cycle_enabled: project.transport.cycle_enabled,
                     playhead_ticks: project.transport.playhead_ticks,
                     ..*new_config
                 },

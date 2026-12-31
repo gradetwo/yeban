@@ -400,6 +400,7 @@ pub fn filled_project() -> YebanProjectV1 {
             punch_out_tick: None,
             cycle_start_tick: None,
             cycle_end_tick: None,
+            cycle_enabled: false,
             playhead_ticks: None,
         },
         markers: Vec::new(),

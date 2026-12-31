@@ -32,7 +32,7 @@ fn transport_with_cycle(start: Option<u64>, end: Option<u64>) -> yeban_model::Tr
 }
 
 #[test]
-fn saved_cycle_range_is_restored_with_switch_off() {
+fn saved_cycle_range_without_saved_switch_restores_off() {
     let project = yeban_model::samples::filled_project();
     let port = build_ui(&project);
     let ui = port.ui();
@@ -40,7 +40,7 @@ fn saved_cycle_range_is_restored_with_switch_off() {
     host::sync_transport_range_views(
         ui,
         transport_with_cycle(Some(960), Some(2880)),
-        CycleSwitch::ForceOff,
+        CycleSwitch::RestoreSaved,
     );
 
     assert_eq!(
@@ -52,7 +52,7 @@ fn saved_cycle_range_is_restored_with_switch_off() {
     assert_eq!(ui.get_cycle_range_readout().as_str(), "960 - 2880");
     assert!(
         !ui.get_cycle_enabled(),
-        "打开工程不得自动开循环：开关按现行口径保持关闭"
+        "未保存开关（旧工程）重开保持关闭，不凭区间推断开启"
     );
 }
 
@@ -83,7 +83,7 @@ fn invalid_saved_cycle_range_is_not_restored_and_warns() {
     host::sync_transport_range_views(
         ui,
         transport_with_cycle(Some(2880), Some(960)),
-        CycleSwitch::ForceOff,
+        CycleSwitch::RestoreSaved,
     );
 
     assert_eq!(ui.get_cycle_start_ticks(), 0, "坏区间不得套用");

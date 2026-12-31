@@ -1227,6 +1227,7 @@ fn populate_project_state_summary(overview: &mut SongOverview, project: &YebanPr
         scene_count: project.scenes.len(),
         cycle_start_tick: project.transport.cycle_start_tick,
         cycle_end_tick: project.transport.cycle_end_tick,
+        cycle_enabled: project.transport.cycle_enabled,
         placement_fade_count,
         placement_duration_override_count,
         bypassed_device_count,

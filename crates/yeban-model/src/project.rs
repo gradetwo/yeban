@@ -473,6 +473,11 @@ pub struct TransportConfig {
     /// ⭐ 播放循环（cycle）区间终点（tick）。`None` = 未设区间。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cycle_end_tick: Option<u64>,
+    /// ⭐ 播放循环开关是否开启（T-FIX-2020705）。此前只有区间落盘、开关不落盘，
+    /// 重开只能强制关，而 Loop 导出仍用隐藏区间。缺省 `false` 且关时不序列化：
+    /// 旧工程逐字节不变、重开保持关（不复活 ISS-MXX2M0RK 凭区间推断开启）。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cycle_enabled: bool,
     /// ⭐ 保存的播放头位置（tick）。`None` = 未保存过 ⇒ 打开时恢复到 0。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playhead_ticks: Option<u64>,
@@ -505,6 +510,7 @@ impl Default for TransportConfig {
             punch_out_tick: None,
             cycle_start_tick: None,
             cycle_end_tick: None,
+            cycle_enabled: false,
             playhead_ticks: None,
         }
     }

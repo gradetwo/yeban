@@ -2736,6 +2736,9 @@ pub struct ProjectStateSummary {
     /// 走带循环区间终点（tick，未设则为 `None`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cycle_end_tick: Option<u64>,
+    /// 走带循环开关保存态（T-FIX-2020705；与区间一起披露，不再只有隐藏区间）。
+    #[serde(default)]
+    pub cycle_enabled: bool,
     /// 配置了淡入或淡出的片段摆放数。
     pub placement_fade_count: usize,
     /// 显式覆盖时长的片段摆放数。

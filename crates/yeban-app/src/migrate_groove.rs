@@ -576,6 +576,7 @@ fn migrate_bytes(
             punch_out_tick: None,
             cycle_start_tick: None,
             cycle_end_tick: None,
+            cycle_enabled: false,
             playhead_ticks: None,
         },
         ..YebanProjectV1::default()

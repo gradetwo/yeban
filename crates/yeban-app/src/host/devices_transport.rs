@@ -9182,6 +9182,7 @@ pub(super) fn apply_cycle_ticks(ui: &MainWindow, start: u64, end: u64) {
 }
 
 /// cycle 区间随工程持久化（与界面镜像同源的一次提交）。
+/// T-FIX-2020705：开关与区间同事务落盘，调用点须先把界面开关置到目标态。
 pub(super) fn persist_cycle_range(
     ui: &MainWindow,
     port: Option<&UndoPort>,
@@ -9195,6 +9196,26 @@ pub(super) fn persist_cycle_range(
         let mut new = old;
         new.cycle_start_tick = Some(start);
         new.cycle_end_tick = Some(end);
+        new.cycle_enabled = ui.get_cycle_enabled();
+        if new != old {
+            commit_transport_config(ui, port, source, old, new);
+        }
+    }
+}
+
+/// 只翻循环开关时把开关落盘（T-FIX-2020705；区间不变）。
+pub(super) fn persist_cycle_enabled(
+    ui: &MainWindow,
+    port: Option<&UndoPort>,
+    enabled: bool,
+    source: &str,
+) {
+    if let Some(port) = port
+        && let Some(old) = port.with_project(|project| project.transport)
+        && old.cycle_enabled != enabled
+    {
+        let mut new = old;
+        new.cycle_enabled = enabled;
         commit_transport_config(ui, port, source, old, new);
     }
 }

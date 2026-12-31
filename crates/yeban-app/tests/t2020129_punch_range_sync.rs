@@ -33,7 +33,7 @@ fn valid_punch_range_is_projected() {
     host::sync_transport_range_views(
         ui,
         transport_with_punch(Some(960), Some(2880)),
-        CycleSwitch::ForceOff,
+        CycleSwitch::RestoreSaved,
     );
 
     assert_eq!(ui.get_punch_in_ticks(), 960);
@@ -49,7 +49,7 @@ fn in_only_punch_partial_state_is_projected_without_warning() {
     host::sync_transport_range_views(
         ui,
         transport_with_punch(Some(960), None),
-        CycleSwitch::ForceOff,
+        CycleSwitch::RestoreSaved,
     );
 
     assert_eq!(ui.get_punch_in_ticks(), 960);
@@ -69,7 +69,7 @@ fn invalid_punch_range_is_not_projected_and_warns() {
     host::sync_transport_range_views(
         ui,
         transport_with_punch(Some(2880), Some(960)),
-        CycleSwitch::ForceOff,
+        CycleSwitch::RestoreSaved,
     );
 
     assert_eq!(ui.get_punch_in_ticks(), -1, "坏区间不得投影到界面");
@@ -91,7 +91,7 @@ fn out_only_punch_is_not_projected_and_warns() {
     host::sync_transport_range_views(
         ui,
         transport_with_punch(None, Some(960)),
-        CycleSwitch::ForceOff,
+        CycleSwitch::RestoreSaved,
     );
 
     assert_eq!(ui.get_punch_in_ticks(), -1);

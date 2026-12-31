@@ -9862,11 +9862,12 @@ pub(super) fn commit_transport_config(
     true
 }
 
-/// 换工程时循环开关的落位口径：打开工程**不**自动开循环。
+/// 换工程时循环开关的落位口径。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CycleSwitch {
-    /// 换工程／首次投影：区间照恢复，开关强制关闭。
-    ForceOff,
+    /// 换工程／首次投影：区间与开关都按工程保存值恢复
+    /// （T-FIX-2020705；旧工程无 `cycle_enabled` 字段 ⇒ 缺省关）。
+    RestoreSaved,
     /// 同工程刷新（撤销重放、动作同步）：沿用用户当前开关。
     KeepCurrent,
 }
@@ -9916,12 +9917,18 @@ fn clear_cycle_view(ui: &MainWindow) {
 }
 
 /// 把文档里的循环区间投影到界面（起点/终点/读数/读数宽一次完成）。
-fn show_cycle_span(ui: &MainWindow, start: u64, end: u64, switch: CycleSwitch) {
+fn show_cycle_span(
+    ui: &MainWindow,
+    start: u64,
+    end: u64,
+    switch: CycleSwitch,
+    saved_enabled: bool,
+) {
     ui.set_cycle_start_ticks(tick_to_i32_saturating(start));
     ui.set_cycle_end_ticks(tick_to_i32_saturating(end));
-    if switch == CycleSwitch::ForceOff {
-        ui.set_cycle_enabled(false);
-        ui.set_is_looping(false);
+    if switch == CycleSwitch::RestoreSaved {
+        ui.set_cycle_enabled(saved_enabled);
+        ui.set_is_looping(saved_enabled);
     }
     let readout = format!("{start} - {end}");
     ui.set_cycle_range_readout_width(devices_transport::cycle_range_readout_width(&readout));
@@ -9970,7 +9977,7 @@ pub fn sync_transport_range_views(
         }
     }
     match cycle_span_from_transport(&transport) {
-        Ok(Some((start, end))) => show_cycle_span(ui, start, end, switch),
+        Ok(Some((start, end))) => show_cycle_span(ui, start, end, switch, transport.cycle_enabled),
         Ok(None) => clear_cycle_view(ui),
         Err(notice) => {
             clear_cycle_view(ui);
@@ -11005,6 +11012,13 @@ pub(super) fn apply_action(
             }
             ui.set_cycle_enabled(!current);
             ui.set_is_looping(!current);
+            // T-FIX-2020705：开关翻转随工程落盘，重开恢复同一开关态。
+            devices_transport::persist_cycle_enabled(
+                ui,
+                undo.map(|port| &**port),
+                !current,
+                "toggle cycle",
+            );
             true
         }
         Action::NewProject => {

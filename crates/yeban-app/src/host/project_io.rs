@@ -1762,16 +1762,16 @@ impl PortOpenProject {
         apply_opened_project_save_status(ui, source_path.as_deref());
         reset_plugin_panel_for_project_switch(ui);
         reset_session_view_state_for_project_switch(ui);
-        // 换工程时把**保存的** punch 打点与循环区间一起投影回界面：区间可见、
-        // `current_loop_plan` 可用，但开关按现行口径保持关闭（打开工程不自动开循环）。
+        // 换工程时把**保存的** punch 打点、循环区间与循环开关一起投影回界面
+        // （T-FIX-2020705：开关随工程落盘，开启态保存重开仍开启、可见带与
+        // 走带回绕一致，Loop 导出不再用隐藏区间）。
         let saved_transport = self
             .port
             .with_project(|project| project.transport)
             .unwrap_or_default();
-        sync_transport_range_views(ui, saved_transport, CycleSwitch::ForceOff);
-        // ISS-MXX2M0RK：重新打开工程不自动开循环（与上面注释同一口径）；
-        // 旧实现仅凭保存的循环区间就强行 set_cycle_enabled(true)，导致已关闭的
-        // 循环保存重开被重置为开启。
+        sync_transport_range_views(ui, saved_transport, CycleSwitch::RestoreSaved);
+        // ISS-MXX2M0RK 不复活：旧工程没有 `cycle_enabled` 字段时缺省关，
+        // 绝不凭区间存在推断开启。
         ui.set_roll_framed_scope("".into());
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);

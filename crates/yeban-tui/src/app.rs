@@ -1445,6 +1445,8 @@ impl App {
         };
         host.stop();
         host.mark_applied(EditMark::from_display(&port.display()));
+        // T-FIX-2020705：循环开关按工程保存值恢复（与 GUI 同一口径）。
+        let saved_loop_enabled = project.transport.cycle_enabled;
         let mut app = Self {
             project,
             port,
@@ -1455,7 +1457,7 @@ impl App {
             record_factory: yeban_app::record_device::default_input_factory(),
             record_path: yeban_app::record_wav::default_record_path(),
             record: None,
-            loop_enabled: false,
+            loop_enabled: saved_loop_enabled,
             collector: rebuild.map(|rebuild| rebuild.collector),
             mode: Mode::Normal,
             focus: Pane::Tracks,
@@ -2667,7 +2669,7 @@ impl App {
     }
 
     /// 当前循环计划：开关 = 本地 `loop_enabled`（GUI `cycle_enabled`/`is_looping`
-    /// 的镜像，打开工程默认关，与 GUI ForceOff 同口径），区间 = 工程
+    /// 的镜像，打开工程按保存值恢复，与 GUI RestoreSaved 同口径），区间 = 工程
     /// `transport.cycle_start/end_tick`（与 GUI 文档→界面同步同一事实源）。
     #[must_use]
     pub fn loop_plan(&self) -> LoopPlan {
@@ -2706,6 +2708,22 @@ impl App {
             }
         };
         self.loop_enabled = next;
+        // T-FIX-2020705：开关翻转随工程落盘（与 GUI 同一口径）。
+        {
+            let old_config = self.project.transport;
+            if old_config.cycle_enabled != next {
+                let mut new_config = old_config;
+                new_config.cycle_enabled = next;
+                let op = Op::SetTransportConfig {
+                    old_config,
+                    new_config,
+                };
+                if !self.commit_edit_result("tui: toggle loop", vec![op], "循环开关") {
+                    self.loop_enabled = !next;
+                    return;
+                }
+            }
+        }
         self.sync_loop_plan();
         let plan = self.loop_plan();
         if next && !plan.is_active() {
@@ -2736,6 +2754,8 @@ impl App {
         let mut new_config = old_config;
         new_config.cycle_start_tick = Some(start);
         new_config.cycle_end_tick = Some(end);
+        // T-FIX-2020705：区间与开关同事务落盘（与 GUI 同一口径）。
+        new_config.cycle_enabled = true;
         if new_config != old_config {
             let op = Op::SetTransportConfig {
                 old_config,

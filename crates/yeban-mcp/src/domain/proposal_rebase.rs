@@ -432,6 +432,11 @@ fn rebase_op(
                         &old_config.cycle_end_tick,
                         &new_config.cycle_end_tick,
                     )?,
+                    cycle_enabled: three_way(
+                        &current.cycle_enabled,
+                        &old_config.cycle_enabled,
+                        &new_config.cycle_enabled,
+                    )?,
                     playhead_ticks: three_way(
                         &current.playhead_ticks,
                         &old_config.playhead_ticks,
