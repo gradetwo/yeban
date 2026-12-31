@@ -14567,6 +14567,44 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         request.section = range.section.clone();
     }
     let overwrite = arg_bool(call, "overwrite", false);
+    // ISS-MYAJYFR2-60BDBD：任一 stem/manifest 目标已被在途异步渲染
+    // 声明时响亮拒绝——否则 stems 先报 partial=false 成功，随后被
+    // 在途 render 静默覆盖，manifest 与磁盘失真。与 async-vs-async
+    // 同一路径预留口径（renderOutputPathInUse），不论 overwrite。
+    let mut targets = stems::stem_target_paths(project, &request);
+    targets.push(request.out_dir.join(stems::STEMS_MANIFEST_FILE_NAME));
+    for target in &targets {
+        let target_text = target.display().to_string();
+        let absolute_text = if target.is_absolute() {
+            None
+        } else {
+            std::env::current_dir()
+                .ok()
+                .map(|cwd| cwd.join(target).display().to_string())
+        };
+        let conflict = domain
+            .render_tasks
+            .rendering_output_conflict(&target_text)
+            .or_else(|| {
+                absolute_text
+                    .as_deref()
+                    .and_then(|text| domain.render_tasks.rendering_output_conflict(text))
+            });
+        if let Some(existing_render_id) = conflict {
+            return Err(Fault::conflict(
+                format!(
+                    "分轨目标 {target_text} 已有异步渲染任务 {existing_render_id} 在途；                     先导出会被在途渲染静默覆盖、manifest 失真，已拒绝本次导出"
+                ),
+                serde_json::json!({
+                    "reason": "renderOutputPathInUse",
+                    "outputPath": target_text,
+                    "existingRenderId": existing_render_id,
+                    "overwrite": overwrite,
+                    "correctiveHint": "等在途任务 done/failed/cancelled 后再导出，或换一个 outDir；                                       可用 yeban_render_master_status 查询在途任务。",
+                }),
+            ));
+        }
+    }
     let sandbox_path = domain.export_sandbox_project_path();
     Ok(Plan::ExportStems {
         batch: Box::new(store::with_sandbox_project_path(sandbox_path, || {
