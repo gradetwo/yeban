@@ -9847,7 +9847,8 @@ fn collect_directory_files(root: &Path) -> Result<DirectoryWalk, Fault> {
         broken_symlinks: Vec::new(),
     };
     let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
-    visited.insert(std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()));
+    let root_canonical = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    visited.insert(root_canonical.clone());
     let mut queue: std::collections::VecDeque<PathBuf> = std::collections::VecDeque::new();
     queue.push_back(root.to_path_buf());
     while let Some(dir) = queue.pop_front() {
@@ -9883,13 +9884,32 @@ fn collect_directory_files(root: &Path) -> Result<DirectoryWalk, Fault> {
                 Some(kind) if kind.is_dir() => {
                     enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, false);
                 }
-                Some(kind) if kind.is_symlink() => match std::fs::metadata(&path) {
-                    Ok(metadata) if metadata.is_dir() => {
-                        enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, true);
+                Some(kind) if kind.is_symlink() => {
+                    // 可见名 symlink 指向 root 内隐藏条目不得绕过隐藏排除
+                    // （T-FIX-2020562）：按 canonical 相对 root 的组件判定；
+                    // root 外目标与显式指向隐藏目录的 root 不受影响。
+                    let hidden_target =
+                        std::fs::canonicalize(&path).ok().is_some_and(|canonical| {
+                            canonical
+                                .strip_prefix(&root_canonical)
+                                .is_ok_and(|relative| {
+                                    relative.components().any(|component| {
+                                        component.as_os_str().to_string_lossy().starts_with('.')
+                                    })
+                                })
+                        });
+                    if hidden_target {
+                        walk.hidden_skipped.push(path);
+                        continue;
                     }
-                    Ok(_) => walk.files.push(path),
-                    Err(_) => walk.broken_symlinks.push(path),
-                },
+                    match std::fs::metadata(&path) {
+                        Ok(metadata) if metadata.is_dir() => {
+                            enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, true);
+                        }
+                        Ok(_) => walk.files.push(path),
+                        Err(_) => walk.broken_symlinks.push(path),
+                    }
+                }
                 _ => walk.files.push(path),
             }
         }
@@ -10136,7 +10156,9 @@ fn directory_scan_cache() -> &'static Mutex<BTreeMap<PathBuf, DirectoryScanCache
     CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-/// 目录树指纹：全部文件路径 + SFZ/manifest 的 (len, mtime)。
+/// 目录树指纹：全部文件路径 + SFZ/manifest 的 (len, mtime) 与
+/// unix 下的 (dev, ino, ctime)——同长度改写并还原 mtime（rsync/tar/
+/// 备份还原）仍会变 ctime/ino，不得静默复用旧条目（T-FIX-2020562）。
 fn directory_tree_fingerprint(files: &[PathBuf]) -> String {
     let mut buffer = String::new();
     for path in files {
@@ -10150,10 +10172,24 @@ fn directory_tree_fingerprint(files: &[PathBuf]) -> String {
         if (extension == "sfz" || is_manifest)
             && let Ok(metadata) = std::fs::metadata(path)
         {
+            #[cfg(unix)]
+            let identity = {
+                use std::os::unix::fs::MetadataExt as _;
+                format!(
+                    ":{}:{}:{}:{}",
+                    metadata.dev(),
+                    metadata.ino(),
+                    metadata.ctime(),
+                    metadata.ctime_nsec()
+                )
+            };
+            #[cfg(not(unix))]
+            let identity = String::new();
             buffer.push_str(&format!(
-                "{}:{:?}\n",
+                "{}:{:?}{}\n",
                 metadata.len(),
-                metadata.modified().ok()
+                metadata.modified().ok(),
+                identity
             ));
         }
     }
@@ -10247,6 +10283,23 @@ fn plan_list_instruments_directory(
                 .is_none_or(|needle| path.display().to_string().to_lowercase().contains(needle))
         })
         .cloned()
+        .collect();
+    // duplicatePath 披露与 duplicateContent 同为命中集口径
+    // （T-FIX-2020562）：代表路径在命中集内、且别名路径命中 query
+    //（无 query 时全量）才披露，避免 query 无命中仍报别名、或
+    // query 命中代表路径却报不匹配的别名。
+    let duplicate_paths: Vec<(PathBuf, PathBuf)> = duplicate_paths
+        .into_iter()
+        .filter(|(alias, first)| {
+            matched.contains(first)
+                && needle.as_ref().is_none_or(|needle| {
+                    alias
+                        .display()
+                        .to_string()
+                        .to_lowercase()
+                        .contains(needle.as_str())
+                })
+        })
         .collect();
     let fingerprint = directory_tree_fingerprint(files);
     let cache_key = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
@@ -19325,6 +19378,127 @@ mod tests {
             Some(1),
             "{escape_data}"
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// T-FIX-2020562：缓存指纹不得被同长度同 mtime 改写骗过
+    /// （ISS-MY9WIYMX-786ECA）；duplicatePath 披露随 query 过滤
+    /// （ISS-MY9WIXU3-50E604）；可见 symlink 不得绕过隐藏排除
+    /// （ISS-MY9WIUUU-A3668C）。
+    #[cfg(unix)]
+    #[test]
+    fn t2020562_directory_cache_query_scope_hidden_symlink() {
+        let base = std::env::temp_dir().join(format!(
+            "yeban-t2020562-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let data_of = |plan: Plan| match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+        let scan = |root: &PathBuf, query: Option<&str>| {
+            data_of(
+                plan_list_instruments_directory(&root.to_string_lossy(), query, None, 0, false)
+                    .expect("目录扫"),
+            )
+        };
+
+        // 1) 同长度改写 + 还原 mtime：不得 cacheHit 返回旧 sha256。
+        let cache_root = base.join("cache");
+        std::fs::create_dir_all(&cache_root).expect("建缓存夹具");
+        let one = cache_root.join("One.sfz");
+        let v1 = "<control>\n<group>\n<region> sample=none.wav lokey=60 hikey=72\n";
+        let v2 = "<control>\n<group>\n<region> sample=none.wav lokey=60 hikey=73\n";
+        assert_eq!(v1.len(), v2.len());
+        std::fs::write(&one, v1).expect("写 v1");
+        let reference = base.join("mtime-reference");
+        let copied = std::process::Command::new("cp")
+            .args(["-p"])
+            .arg(&one)
+            .arg(&reference)
+            .status()
+            .expect("cp -p 保存 mtime");
+        assert!(copied.success(), "cp -p 必须成功");
+        let cold = scan(&cache_root, None);
+        let warm = scan(&cache_root, None);
+        assert_eq!(warm["cacheHit"].as_bool(), Some(true), "{warm}");
+        let old_sha = cold["instruments"][0]["sha256"].clone();
+        std::fs::write(&one, v2).expect("同长度改写");
+        let touched = std::process::Command::new("touch")
+            .arg("-r")
+            .arg(&reference)
+            .arg(&one)
+            .status()
+            .expect("touch -r 还原 mtime");
+        assert!(touched.success(), "touch -r 必须成功");
+        let after = scan(&cache_root, None);
+        assert_eq!(
+            after["cacheHit"].as_bool(),
+            Some(false),
+            "同长度同 mtime 改写不得命中缓存: {after}"
+        );
+        assert_ne!(
+            after["instruments"][0]["sha256"], old_sha,
+            "必须返回新内容 sha256: {after}"
+        );
+
+        // 2) duplicatePath 随 query 过滤。
+        let query_root = base.join("query");
+        std::fs::create_dir_all(query_root.join("copy")).expect("建 query 夹具");
+        let piano = "<region> sample=a.wav key=60\n";
+        std::fs::write(query_root.join("Piano.sfz"), piano).expect("写 Piano");
+        std::fs::write(query_root.join("copy/Piano_copy.sfz"), piano).expect("写副本");
+        std::os::unix::fs::symlink(
+            query_root.join("Piano.sfz"),
+            query_root.join("zz_alias.sfz"),
+        )
+        .expect("建别名");
+        let all = scan(&query_root, None);
+        assert_eq!(all["duplicatePathCount"].as_u64(), Some(1), "{all}");
+        let by_piano = scan(&query_root, Some("Piano"));
+        assert_eq!(by_piano["matchedCount"].as_u64(), Some(2), "{by_piano}");
+        assert_eq!(
+            by_piano["duplicatePathCount"].as_u64(),
+            Some(0),
+            "query 不匹配的别名不得披露: {by_piano}"
+        );
+        let by_alias = scan(&query_root, Some("zz_alias"));
+        assert_eq!(by_alias["matchedCount"].as_u64(), Some(0), "{by_alias}");
+        assert_eq!(
+            by_alias["duplicatePathCount"].as_u64(),
+            Some(0),
+            "query 无命中时不得披露别名: {by_alias}"
+        );
+        let by_ext = scan(&query_root, Some("sfz"));
+        assert_eq!(by_ext["duplicatePathCount"].as_u64(), Some(1), "{by_ext}");
+
+        // 3) 可见 symlink 指向隐藏目录：整棵排除，披露不矛盾。
+        let hidden_root = base.join("hidden");
+        std::fs::create_dir_all(hidden_root.join(".hidden")).expect("建隐藏夹具");
+        std::fs::write(hidden_root.join(".hidden/H.sfz"), piano).expect("写隐藏 SFZ");
+        std::os::unix::fs::symlink(
+            hidden_root.join(".hidden/nope.sfz"),
+            hidden_root.join(".hidden/BrokenInside.sfz"),
+        )
+        .expect("建隐藏内断链");
+        std::os::unix::fs::symlink(hidden_root.join(".hidden"), hidden_root.join("hiddenlink"))
+            .expect("建可见名链接");
+        std::fs::write(hidden_root.join("Visible.sfz"), piano).expect("写可见 SFZ");
+        let hidden = scan(&hidden_root, None);
+        let paths: Vec<&str> = hidden["instruments"]
+            .as_array()
+            .expect("instruments 数组")
+            .iter()
+            .filter_map(|row| row["path"].as_str())
+            .collect();
+        assert_eq!(paths.len(), 1, "{hidden}");
+        assert!(paths[0].ends_with("Visible.sfz"), "{paths:?}");
+        assert_eq!(hidden["hiddenSkippedCount"].as_u64(), Some(2), "{hidden}");
+        assert_eq!(hidden["symlinkedDirCount"].as_u64(), Some(0), "{hidden}");
+        assert_eq!(hidden["brokenSymlinkCount"].as_u64(), Some(0), "{hidden}");
         let _ = std::fs::remove_dir_all(&base);
     }
 }
