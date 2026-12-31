@@ -4344,7 +4344,7 @@
               "default": false
             },
             "force": {
-              "description": "忽略未保存标记强制落盘",
+              "description": "忽略未保存标记强制落盘；源文件自打开/上次保存后被外部改写或删除时，保存与另存为默认响亮拒绝（externalFileChanged），force:true 才显式接受以内存快照覆盖/另存",
               "type": "boolean"
             },
             "idempotencyKey": {

@@ -179,7 +179,7 @@ fn check_disk_unchanged(active: &Active, target: &Path) -> Result<(), Fault> {
         return Err(fault_json!(
             conflict,
             format!(
-                "project file changed or disappeared on disk since last open/save: {} (pass force: true to overwrite)",
+                "project file changed or disappeared on disk since last open/save: {} (reopen to pick up the on-disk version, or pass force: true to proceed with the in-memory snapshot anyway)",
                 target.display()
             ),
             "reason": "externalFileChanged",
@@ -4153,8 +4153,14 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let include_user_presets = arg_bool(call, "includeUserPresets", true);
     let force = arg_bool(call, "force", false);
-    if !save_as && !force {
-        check_disk_unchanged(active, &target)?;
+    if !force {
+        // Save-as is guarded against the *source* file too (T-FIX-2020596):
+        // forking a snapshot whose on-disk original was externally replaced
+        // or deleted must refuse loudly instead of silently diverging,
+        // exactly like an in-place writer save. Untitled copies carry no
+        // fingerprint and pass. `force: true` is the explicit opt-in.
+        let source = active.path.clone();
+        check_disk_unchanged(active, &source)?;
     }
     let material = save_material(domain, include_user_presets, !force && !save_as)
         .map_err(|fault| with_unsaved_change_stats(domain, fault))?;
@@ -11612,6 +11618,12 @@ pub fn host_save_project(
                 "path": active.path.display().to_string(),
             ));
         }
+        if !force {
+            // Same external-change guard as the tool save path, save-as
+            // included: never fork or overwrite a stale snapshot silently.
+            let source = active.path.clone();
+            check_disk_unchanged(active, &source)?;
+        }
         let material = save_material(domain, true, !force && !save_as)?;
         let changed = material.changed;
         (material, changed, active.path.clone(), save_as)
@@ -14175,11 +14187,12 @@ fn apply_save(
         .unwrap_or_default();
     let missing_samples = missing_samples_value(&embeds.samples.missing);
     let save_as = embeds.save_as;
-    if !save_as
-        && !force
-        && let Some(active) = domain.active.as_ref()
-    {
-        check_disk_unchanged(active, path)?;
+    if !force && let Some(active) = domain.active.as_ref() {
+        // Re-check at apply time against the source file (still
+        // `active.path` before a save-as switch), closing the plan/apply
+        // window for both in-place saves and save-as forks.
+        let source = active.path.clone();
+        check_disk_unchanged(active, &source)?;
     }
     if !force && !changed && !save_as {
         let mut data = serde_json::json!({
