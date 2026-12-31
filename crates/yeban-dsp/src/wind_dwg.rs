@@ -33,6 +33,8 @@ pub enum WindProfile {
     Dongxiao,
     /// 中国陶埙（赫姆霍兹闭口陶球腔 + 陡降泛音 + 陶口“呼/噗”气团起音）。
     Xun,
+    /// 苗族大筒箫（粗径低音长竹箫，宽厚低频共鸣与极净低沉气晕）。
+    MiaoDatongxiao,
 }
 
 /// 轻量二阶双二滤波器（零堆分配，纯 `libm`）。
@@ -379,6 +381,44 @@ impl WindProfile {
                 out_lp_hz: 2050.0,
                 room_mix: 0.26,
                 out_gain: 0.42,
+            },
+            Self::MiaoDatongxiao => WindSpec {
+                // 苗族大筒箫：粗径低音长竹箫，浑厚低中频竹腔共鸣 + 极纯净柔和气声（目标 HNR > 33 dB）
+                pitch_comp: 1.000,
+                jet_ratio: 0.06,
+                refl_gain: 0.920,
+                refl_lp_hz: 2.38,
+                jet_refl_fb: 0.18,
+                jet_drive: 1.50,
+                jet_to_bore: 0.19,
+                jet_turb: 0.00016,
+                attack_ms: 72.0,
+                release_ms: 205.0,
+                scoop_cents: -22.0,
+                scoop_ms: 90.0,
+                vib_rate_hz: 4.3,
+                vib_depth_cents: 13.0,
+                vib_delay_ms: 190.0,
+                vib_pressure_mod: 0.13,
+                dimo_amount: 0.0,
+                dimo_hz: 1800.0,
+                tongue_gain: 0.0085,
+                tongue_ms: 48.0,
+                tongue_hz: 1350.0,
+                tongue_q: 1.50,
+                edge_air_gain: 0.0022,
+                edge_air_hz: 1850.0,
+                edge_air_q: 1.65,
+                cavity_air_gain: 0.0018,
+                cavity_air_hz: 540.0,
+                body_hp_hz: 95.0,
+                body_f1: (275.0, 1.7, 2.8),
+                body_f2: (840.0, 1.6, 3.4),
+                body_f3: (1900.0, 1.4, -3.2),
+                out_shelf: (2800.0, -8.5),
+                out_lp_hz: 4200.0,
+                room_mix: 0.28,
+                out_gain: 0.25,
             },
         }
     }

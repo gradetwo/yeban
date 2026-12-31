@@ -37,6 +37,8 @@ pub mod limiter;
 pub mod loop_window;
 pub mod loudness;
 pub mod math;
+/// 民族金石体鸣物理建模声部（编钟、编磬）。
+pub mod metallophone_modal;
 pub mod meter;
 /// 原生模态共振器核心（T-FIX-317）：四模型 + 噪声/mallet 激励 + 单共振器声部。
 pub mod modal;
@@ -53,6 +55,8 @@ pub mod pitch_bandlimit;
 /// 民族弹拨乐器双极化数字波导物理建模声部（古筝、中阮、三弦）。
 pub mod plucked_dwg;
 pub mod polysynth;
+/// 民族簧管物理建模声部（葫芦丝、巴乌、芦笙、唢呐）。
+pub mod reed_dwg;
 pub mod reverb;
 pub mod sample_delay;
 pub mod sample_edit;

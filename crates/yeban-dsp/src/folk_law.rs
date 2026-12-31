@@ -662,6 +662,10 @@ pub struct FolkVoice {
     plucked_dwg_active: bool,
     wind_dwg: crate::wind_dwg::WindDwgVoice,
     wind_dwg_active: bool,
+    reed_dwg: crate::reed_dwg::ReedDwgVoice,
+    reed_dwg_active: bool,
+    metal_modal: crate::metallophone_modal::MetallophoneModalVoice,
+    metal_modal_active: bool,
 }
 
 impl FolkVoice {
@@ -772,6 +776,10 @@ impl FolkVoice {
             plucked_dwg_active: false,
             wind_dwg: crate::wind_dwg::WindDwgVoice::new(),
             wind_dwg_active: false,
+            reed_dwg: crate::reed_dwg::ReedDwgVoice::new(),
+            reed_dwg_active: false,
+            metal_modal: crate::metallophone_modal::MetallophoneModalVoice::new(),
+            metal_modal_active: false,
         }
     }
 
@@ -894,7 +902,29 @@ impl FolkVoice {
             } else if law.cavity_hp_hz >= 150.0 {
                 Some(crate::wind_dwg::WindProfile::Dongxiao)
             } else {
-                None
+                Some(crate::wind_dwg::WindProfile::MiaoDatongxiao)
+            }
+        } else {
+            None
+        };
+        let reed_profile = if law.kind == FolkKind::FreeReed {
+            if law.cavity_hp_hz >= 300.0 {
+                Some(crate::reed_dwg::ReedProfile::Suona)
+            } else if law.dimo_amount >= 0.30 {
+                Some(crate::reed_dwg::ReedProfile::Lusheng)
+            } else if law.cavity_hp_hz >= 170.0 {
+                Some(crate::reed_dwg::ReedProfile::Hulusi)
+            } else {
+                Some(crate::reed_dwg::ReedProfile::Bawu)
+            }
+        } else {
+            None
+        };
+        let metal_profile = if law.kind == FolkKind::Metallophone {
+            if law.release_ms >= 300.0 || law.cavity_hp_hz < 130.0 {
+                Some(crate::metallophone_modal::MetallophoneProfile::Bianzhong)
+            } else {
+                Some(crate::metallophone_modal::MetallophoneProfile::Bianqing)
             }
         } else {
             None
@@ -908,6 +938,10 @@ impl FolkVoice {
             self.plucked_dwg.reset();
             self.wind_dwg_active = false;
             self.wind_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
             self.mr_active = self.mr_voice.trigger(
                 crate::modal_residual::PIPA_YMR1,
                 self.sr,
@@ -930,6 +964,10 @@ impl FolkVoice {
             self.plucked_dwg.reset();
             self.wind_dwg_active = false;
             self.wind_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
             self.gq_dwg.note_on_hz(
                 self.sr,
                 f0,
@@ -954,6 +992,10 @@ impl FolkVoice {
             self.plucked_dwg.reset();
             self.wind_dwg_active = false;
             self.wind_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
             self.erhu_dwg.set_profile(b_prof);
             self.erhu_dwg.note_on(
                 self.sr,
@@ -993,6 +1035,10 @@ impl FolkVoice {
             );
             self.wind_dwg_active = false;
             self.wind_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
             self.plucked_dwg_active = true;
             self.active = true;
             self.gate = true;
@@ -1007,6 +1053,10 @@ impl FolkVoice {
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
             self.plucked_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
             self.wind_dwg.set_profile(w_prof);
             self.wind_dwg.note_on_hz(
                 self.sr,
@@ -1023,6 +1073,56 @@ impl FolkVoice {
             self.gate = true;
             self.env = self.vel_norm;
             return;
+        } else if let Some(r_prof) = reed_profile {
+            self.mr_active = false;
+            self.mr_voice.reset();
+            self.gq_dwg_active = false;
+            self.gq_dwg.reset();
+            self.erhu_dwg_active = false;
+            self.erhu_dwg.reset();
+            self.plucked_dwg_active = false;
+            self.plucked_dwg.reset();
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
+            self.reed_dwg.set_profile(r_prof);
+            self.reed_dwg.note_on_hz(
+                self.sr,
+                f0,
+                self.vel_norm,
+                legato && self.reed_dwg_active,
+                law.portamento_ms,
+                law.vib_rate_hz,
+                law.vib_depth_cents,
+                law.vib_delay_ms,
+            );
+            self.reed_dwg_active = true;
+            self.active = true;
+            self.gate = true;
+            self.env = self.vel_norm;
+            return;
+        } else if let Some(m_prof) = metal_profile {
+            self.mr_active = false;
+            self.mr_voice.reset();
+            self.gq_dwg_active = false;
+            self.gq_dwg.reset();
+            self.erhu_dwg_active = false;
+            self.erhu_dwg.reset();
+            self.plucked_dwg_active = false;
+            self.plucked_dwg.reset();
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal.set_profile(m_prof);
+            self.metal_modal
+                .note_on_hz(self.sr, f0, self.vel_norm, law.release_ms);
+            self.metal_modal_active = true;
+            self.active = true;
+            self.gate = true;
+            self.env = self.vel_norm;
+            return;
         } else {
             self.mr_active = false;
             self.mr_voice.reset();
@@ -1034,6 +1134,10 @@ impl FolkVoice {
             self.plucked_dwg.reset();
             self.wind_dwg_active = false;
             self.wind_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
         }
         let prev_f0 = self.last_f0_hz;
         self.last_f0_hz = f0;
@@ -1446,6 +1550,7 @@ impl FolkVoice {
         self.mr_voice.set_next_grace_slide(g_s, g_ms);
         self.plucked_dwg.set_next_grace_slide(g_s, g_ms);
         self.wind_dwg.set_next_grace_slide(g_s, g_ms);
+        self.reed_dwg.set_next_grace_slide(g_s, g_ms);
     }
 
     /// 清除尚未触发的预置滑音装饰（供 Keyswitch `C0` 或 CC20 复位使用）。
@@ -1454,6 +1559,7 @@ impl FolkVoice {
         self.pending_grace = None;
         self.plucked_dwg.clear_pending_ornament();
         self.wind_dwg.clear_pending_ornament();
+        self.reed_dwg.clear_pending_ornament();
     }
 
     /// 在当前发声长音/余韵中触发一次左手打音 / 掐起 / 带起（覆盖全部拉弦与弹拨乐器）。
@@ -1467,6 +1573,8 @@ impl FolkVoice {
             self.plucked_dwg.trigger_finger_tap(semis, dur_ms);
         } else if self.wind_dwg_active {
             self.wind_dwg.trigger_finger_tap(semis, dur_ms);
+        } else if self.reed_dwg_active {
+            self.reed_dwg.trigger_finger_tap(semis, dur_ms);
         } else if self.mr_active {
             self.mr_voice.trigger_finger_tap(semis, dur_ms);
         } else if self.active {
@@ -1488,6 +1596,8 @@ impl FolkVoice {
             self.plucked_dwg.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.wind_dwg_active {
             self.wind_dwg.trigger_tail_turn(dip_semis, dur_ms);
+        } else if self.reed_dwg_active {
+            self.reed_dwg.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.mr_active {
             self.mr_voice.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.active {
@@ -1523,6 +1633,7 @@ impl FolkVoice {
                 self.mr_voice.set_vibrato_scale(scale);
                 self.plucked_dwg.set_vibrato_scale(scale);
                 self.wind_dwg.set_vibrato_scale(scale);
+                self.reed_dwg.set_vibrato_scale(scale);
             }
             5 => {
                 let scale = if v <= 64.0 {
@@ -1536,6 +1647,7 @@ impl FolkVoice {
                 self.mr_voice.set_portamento_scale(scale);
                 self.plucked_dwg.set_portamento_scale(scale);
                 self.wind_dwg.set_portamento_scale(scale);
+                self.reed_dwg.set_portamento_scale(scale);
             }
             11 => {
                 let scale = (0.20 + (v / 100.0) * 0.80).clamp(0.20, 1.22);
@@ -1545,6 +1657,8 @@ impl FolkVoice {
                 self.mr_voice.set_expression(scale);
                 self.plucked_dwg.set_expression(scale);
                 self.wind_dwg.set_expression(scale);
+                self.reed_dwg.set_expression(scale);
+                self.metal_modal.set_expression(scale);
             }
             20 => {
                 let zone = value / 32;
@@ -1602,6 +1716,12 @@ impl FolkVoice {
         if self.wind_dwg_active {
             self.wind_dwg.note_off();
         }
+        if self.reed_dwg_active {
+            self.reed_dwg.note_off();
+        }
+        if self.metal_modal_active {
+            self.metal_modal.note_off();
+        }
     }
 
     /// 当前声部是否仍在发声或余韵衰减中。
@@ -1639,6 +1759,22 @@ impl FolkVoice {
             let out = self.wind_dwg.process_stereo();
             if !self.wind_dwg.is_active() {
                 self.wind_dwg_active = false;
+                self.active = false;
+            }
+            return out;
+        }
+        if self.reed_dwg_active {
+            let out = self.reed_dwg.process_stereo();
+            if !self.reed_dwg.is_active() {
+                self.reed_dwg_active = false;
+                self.active = false;
+            }
+            return out;
+        }
+        if self.metal_modal_active {
+            let out = self.metal_modal.process_stereo();
+            if !self.metal_modal.is_active() {
+                self.metal_modal_active = false;
                 self.active = false;
             }
             return out;
