@@ -4989,6 +4989,7 @@ pub fn wire_aether_actions(
     ui.on_clip_trigger({
         let w = weak.clone();
         let view = Rc::clone(&view);
+        let port = Rc::clone(&port);
         move |track_id, clip_idx| {
             let ui = try_upgrade_ui!(w);
             let Some(track_index) = usize::try_from(track_id)
@@ -5016,10 +5017,60 @@ pub fn wire_aether_actions(
                         )
                     })
             }) else {
-                update_toast(
-                    &ui,
-                    format!("未选中：第 {track_id} 轨第 {} 格没有片段", clip_index + 1),
-                );
+                // ISS-MY3DRXED-9861A3: Empty matrix "+" slot advertises creating
+                // an empty clip; create a bar-aligned empty MIDI clip on MIDI tracks
+                // and disclose frozen / non-MIDI rejections loudly.
+                let entity_id = i32::try_from(track_index)
+                    .ok()
+                    .and_then(|idx| super::tracks_mixer::track_id_at(&ui, idx))
+                    .and_then(|raw| raw.parse::<yeban_model::EntityId>().ok());
+                let Some(entity_id) = entity_id else {
+                    update_toast(
+                        &ui,
+                        format!("未选中：第 {track_id} 轨第 {} 格没有片段", clip_index + 1),
+                    );
+                    return;
+                };
+                let Some(plan) =
+                    port.with_project(|project| empty_clip_matrix_slot_ops(project, entity_id))
+                else {
+                    update_toast(
+                        &ui,
+                        format!("未选中：第 {track_id} 轨第 {} 格没有片段", clip_index + 1),
+                    );
+                    return;
+                };
+                match plan {
+                    Ok((ops, placement_id, created_track_name, created_clip_name)) => {
+                        if port.commit_ops(now_ms(), "create empty clip", ops).is_ok() {
+                            refresh_undo_window(&ui, &port, true);
+                            ui.invoke_clip_select(placement_id.to_canonical_string().into());
+                            update_toast(
+                                &ui,
+                                format!(
+                                    "已创建空白片段：{created_track_name} · {created_clip_name}"
+                                ),
+                            );
+                        } else {
+                            update_toast(
+                                &ui,
+                                format!("未选中：第 {track_id} 轨第 {} 格没有片段", clip_index + 1),
+                            );
+                        }
+                    }
+                    Err(EmptySlotCreateError::FrozenTrack) => {
+                        update_toast(&ui, "未创建：目标轨道已冻结，解冻后再创建片段");
+                    }
+                    Err(EmptySlotCreateError::NonMidiTrack) => {
+                        update_toast(&ui, "未创建：仅 MIDI 轨可创建空白片段，音频轨请导入或录音");
+                    }
+                    Err(_) => {
+                        update_toast(
+                            &ui,
+                            format!("未选中：第 {track_id} 轨第 {} 格没有片段", clip_index + 1),
+                        );
+                    }
+                }
                 return;
             };
             let known = ui.get_clip_ulids();
@@ -8921,9 +8972,72 @@ mod file_association_tests {
     }
 }
 
+/// Typed rejection reason for creating an empty clip from a clip-matrix "+" slot
+/// (ISS-MY3DRXED-9861A3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EmptySlotCreateError {
+    MissingTrack,
+    MasterTrack,
+    FrozenTrack,
+    NonMidiTrack,
+    BadTimeSignature,
+}
+
+/// Plan a bar-aligned 4-bar empty MIDI clip on `track_id` after existing clips.
+pub(super) fn empty_clip_matrix_slot_ops(
+    project: &yeban_model::YebanProjectV1,
+    track_id: yeban_model::EntityId,
+) -> Result<(Vec<yeban_model::Op>, yeban_model::EntityId, String, String), EmptySlotCreateError> {
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or(EmptySlotCreateError::MissingTrack)?;
+    if track_id == project.master_bus_track_id {
+        return Err(EmptySlotCreateError::MasterTrack);
+    }
+    if track.is_frozen() {
+        return Err(EmptySlotCreateError::FrozenTrack);
+    }
+    if track.kind != yeban_model::TrackKind::Midi {
+        return Err(EmptySlotCreateError::NonMidiTrack);
+    }
+    let bar_ticks = crate::bridge::bar_length_ticks(project.time_signature)
+        .map_err(|_| EmptySlotCreateError::BadTimeSignature)?;
+    let max_end = track
+        .clips
+        .values()
+        .map(|p| p.start_tick.saturating_add(p.duration_ticks))
+        .max()
+        .unwrap_or(0);
+    let next_start = if max_end > 0 && bar_ticks > 0 {
+        let bars = max_end.saturating_add(bar_ticks - 1) / bar_ticks;
+        bars.checked_mul(bar_ticks)
+            .ok_or(EmptySlotCreateError::BadTimeSignature)?
+    } else {
+        0
+    };
+    let (mut ops, _clip_id, placement_id) = crate::bridge::empty_midi_clip_ops(project, track_id)
+        .map_err(|_| EmptySlotCreateError::BadTimeSignature)?;
+    let mut clip_name = String::new();
+    for op in &mut ops {
+        match op {
+            yeban_model::Op::AddClip { clip } => {
+                clip_name = clip.name.clone();
+            }
+            yeban_model::Op::AddClipPlacement { placement, .. } => {
+                placement.start_tick = next_start;
+            }
+            _ => {}
+        }
+    }
+    Ok((ops, placement_id, track.name.clone(), clip_name))
+}
+
 #[cfg(test)]
 mod waveform_peak_model_tests {
     use super::*;
+
+    static WAVEFORM_CACHE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn audio_clip(hash: &str) -> crate::bridge::ClipView {
         let mut view = ViewState::demo();
@@ -8941,6 +9055,9 @@ mod waveform_peak_model_tests {
 
     #[test]
     fn pending_placeholder_is_not_cached_and_repaints_after_analysis() {
+        let _guard = WAVEFORM_CACHE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let hash = "a".repeat(64);
         crate::waveform_cache::clear();
         let clip = audio_clip(&hash);
@@ -8954,6 +9071,9 @@ mod waveform_peak_model_tests {
 
     #[test]
     fn deep_region_wrap_clip_repaints_after_analysis() {
+        let _guard = WAVEFORM_CACHE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let hash = "c".repeat(64);
         crate::waveform_cache::clear();
         let mut clip = audio_clip(&hash);
@@ -8971,6 +9091,9 @@ mod waveform_peak_model_tests {
 
     #[test]
     fn clearing_waveform_cache_invalidates_peak_model_cache() {
+        let _guard = WAVEFORM_CACHE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let hash = "b".repeat(64);
         crate::waveform_cache::clear();
         let clip = audio_clip(&hash);
@@ -8986,6 +9109,9 @@ mod waveform_peak_model_tests {
     #[test]
     fn stretch_edit_reprojects_only_affected_clip() {
         use slint::Model as _;
+        let _guard = WAVEFORM_CACHE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let hash_a = "d1".repeat(32);
         let hash_b = "d2".repeat(32);
         crate::waveform_cache::clear();
@@ -9052,5 +9178,114 @@ mod waveform_peak_model_tests {
             "reverse 更新无关片段仍不重算"
         );
         crate::waveform_cache::clear();
+    }
+}
+
+#[cfg(test)]
+mod empty_clip_matrix_slot_tests {
+    use super::{EmptySlotCreateError, empty_clip_matrix_slot_ops};
+    use yeban_model::{ClipPlacement, EntityId, Op, TrackKind, TrackV3, YebanProjectV1};
+
+    #[test]
+    fn empty_midi_track_creates_four_bar_clip_at_tick_zero() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Synth".to_owned(),
+                kind: TrackKind::Midi,
+                ..TrackV3::default()
+            },
+        );
+        let (ops, placement_id, track_name, clip_name) =
+            empty_clip_matrix_slot_ops(&project, track_id).expect("create on empty MIDI track");
+        assert_eq!(track_name, "Synth");
+        assert!(!clip_name.is_empty());
+        let bar_ticks = crate::bridge::bar_length_ticks(project.time_signature).unwrap();
+        let placement = ops
+            .iter()
+            .find_map(|op| match op {
+                Op::AddClipPlacement { placement, .. } => Some(placement),
+                _ => None,
+            })
+            .expect("AddClipPlacement op");
+        assert_eq!(placement.id, placement_id);
+        assert_eq!(placement.start_tick, 0);
+        assert_eq!(placement.duration_ticks, bar_ticks * 4);
+    }
+
+    #[test]
+    fn midi_track_with_existing_clip_aligns_new_clip_to_next_bar() {
+        let mut project = YebanProjectV1::default();
+        let bar_ticks = crate::bridge::bar_length_ticks(project.time_signature).unwrap();
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Keys".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        let existing_id = EntityId::new();
+        track.clips.insert(
+            existing_id,
+            ClipPlacement {
+                id: existing_id,
+                start_tick: 0,
+                duration_ticks: bar_ticks + 120,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        let (ops, _, _, _) =
+            empty_clip_matrix_slot_ops(&project, track_id).expect("bar-aligned clip");
+        let placement = ops
+            .iter()
+            .find_map(|op| match op {
+                Op::AddClipPlacement { placement, .. } => Some(placement),
+                _ => None,
+            })
+            .expect("AddClipPlacement op");
+        assert_eq!(placement.start_tick, bar_ticks * 2);
+    }
+
+    #[test]
+    fn frozen_midi_track_is_rejected() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Pad".to_owned(),
+                kind: TrackKind::Midi,
+                frozen: Some(true),
+                ..TrackV3::default()
+            },
+        );
+        assert_eq!(
+            empty_clip_matrix_slot_ops(&project, track_id),
+            Err(EmptySlotCreateError::FrozenTrack)
+        );
+    }
+
+    #[test]
+    fn audio_track_is_rejected() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Vox".to_owned(),
+                kind: TrackKind::Audio,
+                ..TrackV3::default()
+            },
+        );
+        assert_eq!(
+            empty_clip_matrix_slot_ops(&project, track_id),
+            Err(EmptySlotCreateError::NonMidiTrack)
+        );
     }
 }

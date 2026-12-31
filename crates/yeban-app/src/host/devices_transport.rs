@@ -6990,6 +6990,7 @@ impl RecordControl {
                     deadline,
                 });
                 self.start_count_in_watch();
+                self.publish_record_transport(port.as_ref());
             }
             Err(reason) => {
                 eprintln!(
@@ -7032,8 +7033,25 @@ impl RecordControl {
             }
         };
         if (self.playhead_tick)() >= end_tick || std::time::Instant::now() >= deadline {
-            self.end_count_in_session();
+            self.finish_count_in_into_recording();
         }
+    }
+
+    /// ISS-MY4ZDP0X-71EBAE: When count-in ends while recording is still active,
+    /// restore the temporary metronome override but keep transport rolling for
+    /// the active recording take, transferring transport-stop ownership to
+    /// `self.record_transport` so stop-recording stops it cleanly.
+    pub(super) fn finish_count_in_into_recording(&self) {
+        self.count_in_watch.stop();
+        let session = some_or_return!(self.count_in_session.borrow_mut().take());
+        if !session.prior.was_playing {
+            self.record_transport.set(true);
+        }
+        let port = some_or_return!(self.count_in_engine.as_ref());
+        port.end_count_in(CountInPrior {
+            was_playing: true,
+            metronome_was_on: session.prior.metronome_was_on,
+        });
     }
 
     /// ⭐ T-FIX-748：结束进行中的预备拍会话（停轮询＋恢复起录前走带/节拍器）。幂等：
@@ -11131,5 +11149,127 @@ mod ruler_seek_fine_tests {
         );
         assert_eq!(ruler_seek_tick(f32::NAN, 1, 3840, 3840), None);
         assert_eq!(ruler_seek_tick_on_grid(f32::INFINITY, 1, 3840, &[0]), None);
+    }
+}
+
+#[cfg(test)]
+mod count_in_transition_tests {
+    use super::{
+        CountInEnginePort, CountInPrior, CountInSession, MetronomePlan, RecordControl,
+        TransportReading, UiRecordOutcome,
+    };
+    use std::cell::{Cell, RefCell};
+    use std::rc::{Rc, Weak};
+
+    struct MockCountInPort {
+        ended_priors: RefCell<Vec<(bool, bool)>>,
+        transport_ends: Cell<usize>,
+    }
+
+    impl MockCountInPort {
+        fn new() -> Self {
+            Self {
+                ended_priors: RefCell::new(Vec::new()),
+                transport_ends: Cell::new(0),
+            }
+        }
+    }
+
+    impl CountInEnginePort for MockCountInPort {
+        fn begin_count_in(
+            &self,
+            _plan: MetronomePlan,
+            metronome_already_on: bool,
+        ) -> Result<CountInPrior, String> {
+            Ok(CountInPrior {
+                was_playing: false,
+                metronome_was_on: metronome_already_on,
+            })
+        }
+
+        fn end_count_in(&self, prior: CountInPrior) {
+            self.ended_priors
+                .borrow_mut()
+                .push((prior.was_playing, prior.metronome_was_on));
+        }
+
+        fn begin_record_transport(&self) -> Result<bool, String> {
+            Ok(true)
+        }
+
+        fn end_record_transport(&self) {
+            self.transport_ends.set(self.transport_ends.get() + 1);
+        }
+
+        fn transport_reading(&self) -> Option<TransportReading> {
+            None
+        }
+    }
+
+    fn make_control(port: Rc<MockCountInPort>) -> RecordControl {
+        RecordControl {
+            recorder: Rc::new(RefCell::new(crate::record_wav::Recorder::new())),
+            ui: slint::Weak::default(),
+            project: None,
+            undo: None,
+            plan: crate::record_wav::RecordPlan::production(),
+            unique_per_take: Cell::new(false),
+            last_take_path: RefCell::new(std::path::PathBuf::new()),
+            sample_rate: Cell::new(48_000),
+            factory: Rc::new(crate::record_device::SilenceFactory),
+            outcome: Rc::new(UiRecordOutcome),
+            playhead_tick: Rc::new(|| 0),
+            count_in_engine: Some(port),
+            engine: None,
+            count_in_session: RefCell::new(Some(CountInSession {
+                prior: CountInPrior {
+                    was_playing: false,
+                    metronome_was_on: false,
+                },
+                end_tick: 3840,
+                deadline: std::time::Instant::now() + std::time::Duration::from_secs(10),
+            })),
+            count_in_watch: crate::ui_scheduler::UiTimer::default(),
+            record_transport: Cell::new(false),
+            target_track: Cell::new(None),
+            take_compensation: Cell::new(None),
+            track_arms: RefCell::new(Vec::new()),
+            pending_landing: RefCell::new(std::collections::VecDeque::new()),
+            poll_timer: crate::ui_scheduler::UiTimer::default(),
+            self_weak: RefCell::new(Weak::new()),
+            input_watchdog: RefCell::new(None),
+            live_timer: crate::ui_scheduler::UiTimer::default(),
+            live_ui_active: Cell::new(false),
+            record_starting: Cell::new(false),
+            record_start_timer: crate::ui_scheduler::UiTimer::default(),
+            record_risk_last_xrun: Cell::new(0),
+            record_risk_xrun_muted_at: Cell::new(None),
+            record_risk_last_published: Cell::new(None),
+        }
+    }
+
+    /// ISS-MY4ZDP0X-71EBAE：倒数结束后继续录音不得停住走带，停止责任移交 record_transport。
+    #[test]
+    fn finish_count_in_keeps_transport_running_and_transfers_stop_ownership() {
+        let port = Rc::new(MockCountInPort::new());
+        let control = make_control(Rc::clone(&port));
+        control.finish_count_in_into_recording();
+        assert_eq!(*port.ended_priors.borrow(), vec![(true, false)]);
+        assert!(control.record_transport.get());
+        assert_eq!(port.transport_ends.get(), 0);
+        control.end_record_transport_for_take();
+        assert_eq!(port.transport_ends.get(), 1);
+        assert!(!control.record_transport.get());
+    }
+
+    /// 倒数期间取消录音：仍应按原始 prior（was_playing=false）立即停住走带。
+    #[test]
+    fn abort_count_in_restores_original_stopped_transport() {
+        let port = Rc::new(MockCountInPort::new());
+        let control = make_control(Rc::clone(&port));
+        control.end_count_in_session();
+        assert_eq!(*port.ended_priors.borrow(), vec![(false, false)]);
+        assert!(!control.record_transport.get());
+        assert_eq!(port.transport_ends.get(), 0);
     }
 }
