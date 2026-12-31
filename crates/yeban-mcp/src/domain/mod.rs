@@ -6057,6 +6057,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             warnings: {
                 let mut warnings = transform_warnings;
                 warnings.extend(placement_warnings);
+                warnings.extend(placement_cue_impact_warnings(project, &compiled));
                 warnings
             },
             auto_merge: true,
@@ -15999,6 +16000,50 @@ fn proposal_warnings(
     warnings.extend(muted_sidechain_key_proposal_warnings(project, ops));
     warnings.extend(inaudible_edit_warnings(project, ops));
     warnings.extend(frozen_mix_edit_warnings(project, ops));
+    warnings.extend(placement_cue_impact_warnings(base_project, ops));
+    warnings
+}
+
+/// 本次提案删除或移动带 placement cue 的摆放时逐条披露（T-FIX-2020598）：
+/// 删除（单条 remove、removeTrack、deleteRange 与合并的连带删除）同事务
+/// 清理 cue 条目、不留 orphan，但不得静默——回执点名被删 cue 的编号与
+/// 名称；移动保留 cue 与摆放的关联，同样点名披露受影响 cue。
+fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    let removed_warning = |placement_id: EntityId, cue: &yeban_model::PlacementCue| {
+        serde_json::json!({
+            "code": "placementCueRemoved",
+            "placementId": placement_id.to_canonical_string(),
+            "cueNumber": cue.number,
+            "cueName": cue.name,
+            "hint": "被删除的摆放带有 placement cue，该 cue 已随摆放同事务移除（不留 orphan）；撤销本次编辑可同时恢复摆放与 cue",
+        })
+    };
+    walk_ops(ops, &mut |op| match op {
+        Op::RemoveClipPlacement {
+            placement_id,
+            previous_cue: Some(cue),
+            ..
+        } => warnings.push(removed_warning(*placement_id, cue)),
+        Op::RemoveTrack { previous_cues, .. } | Op::MergeClipPlacements { previous_cues, .. } => {
+            for (placement_id, cue) in previous_cues {
+                warnings.push(removed_warning(*placement_id, cue));
+            }
+        }
+        Op::MoveClipPlacement { placement_id, .. }
+        | Op::MoveClipPlacementToTrack { placement_id, .. } => {
+            if let Some(cue) = base_project.placement_cues.get(placement_id) {
+                warnings.push(serde_json::json!({
+                    "code": "placementCueMoved",
+                    "placementId": placement_id.to_canonical_string(),
+                    "cueNumber": cue.number,
+                    "cueName": cue.name,
+                    "hint": "被移动的摆放带有 placement cue，cue 已随摆放保留关联并随迁到新位置",
+                }));
+            }
+        }
+        _ => {}
+    });
     warnings
 }
 

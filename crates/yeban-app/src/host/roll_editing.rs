@@ -4519,6 +4519,20 @@ pub(super) fn delete_selected_clip_placement(
         return ClipDeleteOutcome::Stale;
     }
     let deleted = ops.len();
+    // T-FIX-2020598：被删摆放带 placement cue 时 toast 披露（cue 随摆放
+    // 同事务移除、不留 orphan，撤销可恢复），不再静默。
+    let removed_cues = ops
+        .iter()
+        .filter(|op| {
+            matches!(
+                op,
+                yeban_model::ops::Op::RemoveClipPlacement {
+                    previous_cue: Some(_),
+                    ..
+                }
+            )
+        })
+        .count();
     if port.commit_ops(now_ms(), "delete clip", ops).is_err() {
         report_rejected(ui, "删除片段");
         return ClipDeleteOutcome::Refused;
@@ -4529,7 +4543,17 @@ pub(super) fn delete_selected_clip_placement(
     apply_clip_selection(ui, &[], "");
     clear_region_card(ui);
     refresh_undo_window(ui, port, true);
-    report_notice(ui, &format!("已删除 {deleted} 个片段"), false);
+    if removed_cues > 0 {
+        report_notice(
+            ui,
+            &format!(
+                "已删除 {deleted} 个片段（含 {removed_cues} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
+            ),
+            false,
+        );
+    } else {
+        report_notice(ui, &format!("已删除 {deleted} 个片段"), false);
+    }
     ClipDeleteOutcome::Deleted
 }
 
@@ -4591,7 +4615,8 @@ pub fn duplicate_clip_placement_ops_for(
         source_start_samples: placement.source_start_samples,
     };
     let new_id = new_placement.id.to_string();
-    let ops = vec![
+    let new_placement_id = new_placement.id;
+    let mut ops = vec![
         yeban_model::ops::Op::AddClip {
             clip: new_clip_entry,
         },
@@ -4600,6 +4625,16 @@ pub fn duplicate_clip_placement_ops_for(
             placement: new_placement,
         },
     ];
+    // T-FIX-2020598：duplicate 同样联动 placement cue（编号与原件相同，
+    // 调用方 toast 披露请按需改号）。
+    if let Some(cue) = project.placement_cues.get(&placement.id) {
+        ops.push(yeban_model::ops::Op::SetClipPlacementCue {
+            track_id,
+            placement_id: new_placement_id,
+            old_cue: None,
+            new_cue: Some(cue.clone()),
+        });
+    }
     Some((ops, new_id))
 }
 
@@ -4829,8 +4864,10 @@ thread_local! {
         Option<Vec<(
             yeban_model::project::ClipPoolEntry,
             yeban_model::project::ClipPlacement,
-            // T-FIX-2020528：来源轨身份，粘贴按相对轨偏移落点。
+                        // T-FIX-2020528：来源轨身份，粘贴按相对轨偏移落点。
             yeban_model::EntityId,
+            // T-FIX-2020598：来源摆放的 placement cue，粘贴时联动复制到新摆放。
+            Option<yeban_model::PlacementCue>,
         )>>,
     > = const { std::cell::RefCell::new(None) };
 }
@@ -4948,12 +4985,17 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
             continue;
         };
         let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
-        copied.push((entry.clone(), *placement, track_id));
+        copied.push((
+            entry.clone(),
+            *placement,
+            track_id,
+            project.placement_cues.get(&placement.id).cloned(),
+        ));
     }
     // T-FIX-2020528：主选中条目排首位，粘贴时以其来源轨为相对轨锚点。
     if let Some(pos) = copied
         .iter()
-        .position(|(_, placement, _)| placement.id.to_string() == primary)
+        .position(|(_, placement, _, _)| placement.id.to_string() == primary)
     {
         let anchor = copied.remove(pos);
         copied.insert(0, anchor);
@@ -4980,6 +5022,7 @@ pub fn clipboard_paste_missing_audio_asset(
         yeban_model::project::ClipPoolEntry,
         yeban_model::project::ClipPlacement,
         yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
     )],
     assets: &std::collections::BTreeMap<
         yeban_model::AssetHash,
@@ -4988,7 +5031,7 @@ pub fn clipboard_paste_missing_audio_asset(
 ) -> Option<yeban_model::AssetHash> {
     entries
         .iter()
-        .find_map(|(entry, _, _)| match &entry.content {
+        .find_map(|(entry, _, _, _)| match &entry.content {
             yeban_model::project::ClipContent::Audio { asset, .. }
                 if !assets.contains_key(asset) =>
             {
@@ -5026,6 +5069,7 @@ pub fn clipboard_paste_ops_for_entries(
         yeban_model::project::ClipPoolEntry,
         yeban_model::project::ClipPlacement,
         yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
     )],
     assets: &std::collections::BTreeMap<
         yeban_model::AssetHash,
@@ -5043,7 +5087,7 @@ pub fn clipboard_paste_ops_for_entries(
     // 全部落到锚点轨（旧行为）。任一落点越界整组拒绝。
     let anchor_source_index = entries
         .first()
-        .and_then(|(_, _, source)| display_track_ids.iter().position(|id| id == source));
+        .and_then(|(_, _, source, _)| display_track_ids.iter().position(|id| id == source));
     let anchor_index = display_track_ids
         .iter()
         .position(|id| *id == anchor_track_id);
@@ -5058,20 +5102,20 @@ pub fn clipboard_paste_ops_for_entries(
             .and_then(|index| display_track_ids.get(index).copied())
     };
     let mut sorted: Vec<_> = entries.iter().collect();
-    sorted.sort_by_key(|(_, placement, _)| placement.start_tick);
+    sorted.sort_by_key(|(_, placement, _, _)| placement.start_tick);
     let first_start = sorted
         .first()
-        .map(|(_, placement, _)| placement.start_tick)
+        .map(|(_, placement, _, _)| placement.start_tick)
         .unwrap_or(0);
     let mut ops = Vec::new();
     let mut new_ids = Vec::new();
-    for (entry, base, source_track_id) in sorted {
+    for (entry, base, source_track_id, cue) in sorted {
         let Some(track_id) = target_track(*source_track_id) else {
             return Err(ClipboardPasteError::TrackOutOfRange);
         };
         let start_tick = anchor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
         let (mut entry_ops, placement_id) =
-            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick, cue.as_ref());
         new_ids.push(placement_id);
         ops.append(&mut entry_ops);
     }
@@ -5263,7 +5307,14 @@ mod clipboard_paste_asset_tests {
         }
     }
 
-    fn audio_entry(asset: AssetHash) -> (ClipPoolEntry, ClipPlacement, EntityId) {
+    fn audio_entry(
+        asset: AssetHash,
+    ) -> (
+        ClipPoolEntry,
+        ClipPlacement,
+        EntityId,
+        Option<yeban_model::PlacementCue>,
+    ) {
         let entry = ClipPoolEntry {
             id: EntityId::new(),
             name: "跨工程音频".to_owned(),
@@ -5278,10 +5329,15 @@ mod clipboard_paste_asset_tests {
             },
         };
         let base = placement(entry.id);
-        (entry, base, EntityId::new())
+        (entry, base, EntityId::new(), None)
     }
 
-    fn midi_entry() -> (ClipPoolEntry, ClipPlacement, EntityId) {
+    fn midi_entry() -> (
+        ClipPoolEntry,
+        ClipPlacement,
+        EntityId,
+        Option<yeban_model::PlacementCue>,
+    ) {
         let entry = ClipPoolEntry {
             id: EntityId::new(),
             name: "MIDI 片段".to_owned(),
@@ -5290,7 +5346,7 @@ mod clipboard_paste_asset_tests {
             },
         };
         let base = placement(entry.id);
-        (entry, base, EntityId::new())
+        (entry, base, EntityId::new(), None)
     }
 
     fn assets_with(hash: &AssetHash) -> BTreeMap<AssetHash, AssetMetadata> {
@@ -5391,6 +5447,45 @@ mod clipboard_paste_asset_tests {
     }
 
     #[test]
+    fn paste_copies_placement_cue_to_new_placement() {
+        // T-FIX-2020598：含 placement cue 的片段粘贴后，新摆放必须带同一
+        // cue（SetClipPlacementCue 指向新摆放 id），不再静默丢失。
+        let mut entry = midi_entry();
+        entry.3 = Some(yeban_model::PlacementCue {
+            name: "Opening".to_owned(),
+            number: "A1".to_owned(),
+            notes: "stage left".to_owned(),
+            standby: true,
+        });
+        let track = entry.2;
+        let entries = vec![entry];
+        let (ops, new_ids) =
+            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), &[track], track, 960)
+                .expect("带 cue 粘贴应成功");
+        assert_eq!(
+            ops.len(),
+            3,
+            "AddClip + AddClipPlacement + SetClipPlacementCue"
+        );
+        let yeban_model::ops::Op::SetClipPlacementCue {
+            placement_id,
+            old_cue,
+            new_cue,
+            ..
+        } = &ops[2]
+        else {
+            panic!("第三步应为 SetClipPlacementCue，实测 {:?}", ops[2]);
+        };
+        assert_eq!(*placement_id, new_ids[0]);
+        assert_eq!(*old_cue, None);
+        let cue = new_cue.as_ref().expect("cue 必须联动复制");
+        assert_eq!(cue.number, "A1");
+        assert_eq!(cue.name, "Opening");
+        assert_eq!(cue.notes, "stage left");
+        assert!(cue.standby);
+    }
+
+    #[test]
     fn mixed_group_with_one_missing_asset_is_rejected_wholly() {
         // 混合组任一音频缺资产即整组拒绝，不部分粘贴 MIDI 条目。
         let hash = AssetHash::of_bytes(b"source-project-audio");
@@ -5434,7 +5529,31 @@ pub fn clipboard_paste_from_context(
                     })
                 });
             if !missing_asset {
-                report_clipboard(ui, ClipboardVerb::Paste, ok);
+                // T-FIX-2020598：粘贴联动复制了 placement cue 时披露条数
+                // 与编号与原件相同这一事实，请按需改号。
+                let pasted_cues = if ok {
+                    CLIP_CLIPBOARD.with(|cell| {
+                        cell.borrow().as_ref().map_or(0, |entries| {
+                            entries
+                                .iter()
+                                .filter(|(_, _, _, cue)| cue.is_some())
+                                .count()
+                        })
+                    })
+                } else {
+                    0
+                };
+                if pasted_cues > 0 {
+                    report_notice(
+                        ui,
+                        &format!(
+                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号）"
+                        ),
+                        false,
+                    );
+                } else {
+                    report_clipboard(ui, ClipboardVerb::Paste, ok);
+                }
             }
             ok
         }
@@ -5472,6 +5591,7 @@ pub fn clipboard_paste_ops_for_entry(
     base: &yeban_model::project::ClipPlacement,
     track_id: yeban_model::EntityId,
     start_tick: u64,
+    cue: Option<&yeban_model::PlacementCue>,
 ) -> (Vec<yeban_model::ops::Op>, yeban_model::EntityId) {
     let new_clip_id = yeban_model::EntityId::new();
     let content = match &entry.content {
@@ -5521,16 +5641,24 @@ pub fn clipboard_paste_ops_for_entry(
         source_start_samples: base.source_start_samples,
     };
     let placement_id = placement.id;
-    (
-        vec![
-            yeban_model::ops::Op::AddClip { clip: new_entry },
-            yeban_model::ops::Op::AddClipPlacement {
-                track_id,
-                placement,
-            },
-        ],
-        placement_id,
-    )
+    let mut ops = vec![
+        yeban_model::ops::Op::AddClip { clip: new_entry },
+        yeban_model::ops::Op::AddClipPlacement {
+            track_id,
+            placement,
+        },
+    ];
+    // T-FIX-2020598：placement cue 随片段联动复制到新摆放（编号与原件
+    // 相同，调用方 toast 披露请按需改号），不再静默丢失。
+    if let Some(cue) = cue {
+        ops.push(yeban_model::ops::Op::SetClipPlacementCue {
+            track_id,
+            placement_id,
+            old_cue: None,
+            new_cue: Some(cue.clone()),
+        });
+    }
+    (ops, placement_id)
 }
 
 /// 剪切 = 复制 + 删除（**一次**撤销同时回滚两者）。
