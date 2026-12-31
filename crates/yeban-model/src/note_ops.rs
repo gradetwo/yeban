@@ -35,6 +35,11 @@ pub fn split_note_ops(
     left.id = EntityId::new();
     left.start_tick = start;
     left.duration_ticks = rel_split;
+    if let Some(slide) = &mut left.slide {
+        // Segment the slide at the split: the left half keeps only the
+        // portion inside its own span instead of a copy that overruns it.
+        slide.duration_ticks = slide.duration_ticks.min(rel_split);
+    }
     left.pitch_bend_curve = note
         .pitch_bend_curve
         .iter()
@@ -48,13 +53,35 @@ pub fn split_note_ops(
     right.duration_ticks = end - split_tick;
     right.syllable = None;
     right.phonemes.clear();
-    right.pitch_bend_curve = note
-        .pitch_bend_curve
-        .iter()
-        .copied()
-        .filter(|(t, _)| *t > rel_split)
-        .map(|(t, cents)| (t - rel_split, cents))
-        .collect();
+    // Micro-timing offsets the onset; copying it would shift the right half
+    // off the split point, so it stays on the left half only.
+    right.micro_timing_ticks = None;
+    // Ratchet subdivides the whole note; copying it would double the hits.
+    right.ratchet = None;
+    right.slide = match &note.slide {
+        // A slide still in progress at the split continues over its remaining
+        // ticks; one that already finished does not restart on the right half.
+        Some(slide) if slide.duration_ticks > rel_split => {
+            let mut rest = *slide;
+            rest.duration_ticks = slide.duration_ticks - rel_split;
+            Some(rest)
+        }
+        _ => None,
+    };
+    let mut right_bend: Vec<(u64, i16)> = Vec::new();
+    if !note.pitch_bend_curve.is_empty() {
+        // Seed the right half with the bend value at the split point (exact
+        // point or linear interpolation) so the boundary value is not lost.
+        right_bend.push((0, bend_value_at(&note.pitch_bend_curve, rel_split)));
+    }
+    right_bend.extend(
+        note.pitch_bend_curve
+            .iter()
+            .copied()
+            .filter(|(t, _)| *t > rel_split)
+            .map(|(t, cents)| (t - rel_split, cents)),
+    );
+    right.pitch_bend_curve = right_bend;
 
     vec![
         Op::DeleteNote {
@@ -74,6 +101,30 @@ pub fn split_note_ops(
             note: right,
         },
     ]
+}
+
+/// Bend value (cents) at relative tick `at`: exact point if present, else
+/// linear interpolation between the surrounding points (clamped to the
+/// nearest endpoint outside the curve span).
+fn bend_value_at(curve: &[(u64, i16)], at: u64) -> i16 {
+    let mut previous: Option<(u64, i16)> = None;
+    for &(tick, cents) in curve {
+        if tick == at {
+            return cents;
+        }
+        if tick > at {
+            return match previous {
+                None => cents,
+                Some((prev_tick, prev_cents)) => {
+                    let span = (tick - prev_tick) as f64;
+                    let frac = (at - prev_tick) as f64 / span;
+                    (f64::from(prev_cents) + frac * f64::from(cents - prev_cents)).round() as i16
+                }
+            };
+        }
+        previous = Some((tick, cents));
+    }
+    previous.map_or(0, |(_, cents)| cents)
 }
 
 /// Merge 2+ same-pitch MIDI notes in the same clip into one spanning note.
@@ -106,6 +157,44 @@ pub fn merge_notes_ops(
         return Err("cannot merge notes with different pitches".to_owned());
     }
     notes.sort_by_key(|n| (n.start_tick, n.id));
+
+    // A gap between consecutive notes would be silently filled with sounding
+    // material; refuse loudly instead of inventing notes over the rest.
+    for pair in notes.windows(2) {
+        let prev_end = pair[0].start_tick.saturating_add(pair[0].duration_ticks);
+        if prev_end < pair[1].start_tick {
+            return Err(format!(
+                "cannot merge non-contiguous notes: gap of {} ticks between end {} and start {}",
+                pair[1].start_tick - prev_end,
+                prev_end,
+                pair[1].start_tick
+            ));
+        }
+    }
+    // The merged note keeps the earliest note expression (velocity is the
+    // documented maximum); differing expression on later notes would be
+    // silently dropped, so refuse and name the field.
+    let first = notes[0];
+    for note in &notes[1..] {
+        let lost = if note.probability != first.probability {
+            Some("probability")
+        } else if note.ratchet != first.ratchet {
+            Some("ratchet")
+        } else if note.micro_timing_ticks != first.micro_timing_ticks {
+            Some("microTimingTicks")
+        } else if note.slide != first.slide {
+            Some("slide")
+        } else if note.channel != first.channel {
+            Some("channel")
+        } else {
+            None
+        };
+        if let Some(field) = lost {
+            return Err(format!(
+                "cannot merge: later note {field} differs from the earliest note and would be lost"
+            ));
+        }
+    }
 
     let min_start = notes.iter().map(|n| n.start_tick).min().unwrap_or(0);
     let max_end = notes
@@ -162,7 +251,7 @@ pub fn merge_notes_ops(
 mod tests {
     use super::{merge_notes_ops, split_note_ops};
     use crate::ids::EntityId;
-    use crate::music::MidiNote;
+    use crate::music::{CurveType, MidiNote, SlideConfig};
     use crate::ops::Op;
     use crate::project::{ClipContent, ClipPlacement, ClipPoolEntry};
     use crate::samples::filled_project;
@@ -241,7 +330,7 @@ mod tests {
         assert_eq!(right.duration_ticks, 480);
         assert!(right.syllable.is_none());
         assert!(right.phonemes.is_empty());
-        assert_eq!(right.pitch_bend_curve, vec![(240, -200)]);
+        assert_eq!(right.pitch_bend_curve, vec![(0, 100), (240, -200)]);
     }
 
     #[test]
@@ -294,5 +383,93 @@ mod tests {
         assert_eq!(merged.velocity, 110);
         assert_eq!(merged.syllable.as_deref(), Some("mi"));
         assert_eq!(merged.pitch_bend_curve, vec![(0, 50), (600, -50)]);
+    }
+
+    fn plain_note(id: EntityId, start_tick: u64, duration_ticks: u64) -> MidiNote {
+        MidiNote {
+            id,
+            start_tick,
+            duration_ticks,
+            pitch: 60,
+            velocity: 100,
+            channel: None,
+            probability: None,
+            ratchet: None,
+            micro_timing_ticks: None,
+            slide: None,
+            pitch_bend_curve: Vec::new(),
+            syllable: None,
+            phonemes: Vec::new(),
+        }
+    }
+
+    fn insert_note(
+        project: &mut crate::project::YebanProjectV1,
+        clip_id: EntityId,
+        note: MidiNote,
+    ) {
+        if let ClipContent::Midi { notes } =
+            &mut project.clip_pool.get_mut(&clip_id).unwrap().content
+        {
+            notes.insert(note.id, note);
+        }
+    }
+
+    #[test]
+    fn split_segments_slide_micro_ratchet_and_bend_boundary() {
+        let note_id = EntityId::new();
+        let mut note = plain_note(note_id, 0, 480);
+        note.probability = Some(0.5);
+        note.ratchet = Some(4);
+        note.micro_timing_ticks = Some(100);
+        note.slide = Some(SlideConfig {
+            duration_ticks: 480,
+            target_pitch: 72,
+            curve: CurveType::Linear,
+        });
+        note.pitch_bend_curve = vec![(0, 100), (240, 200), (479, -100)];
+        let (project, track_id, clip_id) = project_with_note(note);
+        let ops = split_note_ops(&project, track_id, clip_id, note_id, 240);
+        let (Op::AddNote { note: left, .. }, Op::AddNote { note: right, .. }) = (&ops[1], &ops[2])
+        else {
+            panic!("expected AddNote pair");
+        };
+        assert_eq!(left.slide.as_ref().unwrap().duration_ticks, 240);
+        assert_eq!(left.micro_timing_ticks, Some(100));
+        assert_eq!(left.ratchet, Some(4));
+        assert_eq!(left.pitch_bend_curve, vec![(0, 100), (240, 200)]);
+        // Right half: slide continues over remaining ticks, micro/ratchet not
+        // copied, bend seeded with the boundary value at the split.
+        assert_eq!(right.slide.as_ref().unwrap().duration_ticks, 240);
+        assert_eq!(right.micro_timing_ticks, None);
+        assert_eq!(right.ratchet, None);
+        assert_eq!(right.pitch_bend_curve, vec![(0, 200), (239, -100)]);
+    }
+
+    #[test]
+    fn merge_rejects_gap_and_expression_loss() {
+        let id1 = EntityId::new();
+        let id2 = EntityId::new();
+        let mut n1 = plain_note(id1, 3840, 480);
+        n1.velocity = 80;
+        n1.probability = Some(0.5);
+        let mut n2 = plain_note(id2, 4800, 480);
+        n2.velocity = 120;
+        n2.ratchet = Some(4);
+        let (mut project, track_id, clip_id) = project_with_note(n1);
+        insert_note(&mut project, clip_id, n2);
+        let err = merge_notes_ops(&project, track_id, clip_id, &[id1, id2])
+            .expect_err("gap merge refused");
+        assert!(err.contains("gap of 480 ticks"), "{err}");
+
+        // Contiguous but the later ratchet would be silently dropped.
+        let id3 = EntityId::new();
+        let mut n3 = plain_note(id3, 4320, 480);
+        n3.probability = Some(0.5);
+        n3.ratchet = Some(4);
+        insert_note(&mut project, clip_id, n3);
+        let err = merge_notes_ops(&project, track_id, clip_id, &[id1, id3])
+            .expect_err("ratchet loss refused");
+        assert!(err.contains("ratchet"), "{err}");
     }
 }

@@ -200,3 +200,120 @@ fn move_track_and_empty_array_errors_follow_locale() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn remaining_empty_array_errors_follow_locale() {
+    // ISS-MY9ZQ5B1-D2583A remaining empty-array class: edit_notes ops and
+    // ops batch ids, edit_automation points, apply_preset categories,
+    // audio_to_midi onsets, placement move placementIds.
+    let mut d = dispatcher();
+    let path = std::env::temp_dir().join(format!(
+        "yeban-mcp-locale-empty-{}-{}.yeban",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let opened = call_tool(
+        &mut d,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "bpm": 120,
+                "seed": { "trackCount": 2 } }),
+    );
+    assert_eq!(opened["status"], json!("success"), "{opened}");
+    let queried = call_tool(
+        &mut d,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "master_bus_track_id"], "limit": 1000 }),
+    );
+    let project = &queried["data"]["project"];
+    let master = project["master_bus_track_id"]
+        .as_str()
+        .expect("master bus id")
+        .to_owned();
+    let lead = project["tracks"]
+        .as_object()
+        .expect("tracks")
+        .keys()
+        .find(|id| **id != master)
+        .expect("non-master track")
+        .clone();
+
+    // Default zh-CN: the sites that used to answer in English are Chinese.
+    let resp = call_tool(
+        &mut d,
+        "yeban_edit_notes",
+        json!({ "ops": [{ "kind": "setClipPlacementMuted", "placementIds": [], "value": true }] }),
+    );
+    assert!(
+        resp.to_string().contains("`ops[0].placementIds` 不能为空"),
+        "{resp}"
+    );
+    let resp = call_tool(
+        &mut d,
+        "yeban_edit_automation",
+        json!({ "trackId": lead, "lane": "TrackVolume", "points": [] }),
+    );
+    assert!(
+        resp.to_string()
+            .contains("`points` 长度 0 必须在 1..=10000"),
+        "{resp}"
+    );
+
+    // en-US: the sites that used to answer in Chinese are English.
+    d.set_locale(Locale::EnUs);
+    let resp = call_tool(&mut d, "yeban_edit_notes", json!({ "ops": [] }));
+    assert!(
+        resp.to_string()
+            .contains("`ops` must not be an empty array"),
+        "{resp}"
+    );
+    let resp = call_tool(
+        &mut d,
+        "yeban_apply_preset",
+        json!({ "trackId": lead, "presetId": "sys:yeban-synth:hollow-lead",
+                "categories": [] }),
+    );
+    assert!(
+        resp.to_string()
+            .contains("`categories` must not be an empty array"),
+        "{resp}"
+    );
+    let resp = call_tool(
+        &mut d,
+        "audio_to_midi",
+        json!({ "path": "/tmp/yeban-locale-no-such.wav", "onsets": [] }),
+    );
+    assert!(
+        resp.to_string()
+            .contains("`onsets` must not be an empty array"),
+        "{resp}"
+    );
+    let resp = call_tool(
+        &mut d,
+        "yeban_edit_notes",
+        json!({ "trackId": lead, "ops": [],
+                "placement": { "kind": "move", "placementIds": [], "deltaTick": 480 } }),
+    );
+    assert!(
+        resp.to_string()
+            .contains("`placement.placementIds` must not be an empty array"),
+        "{resp}"
+    );
+
+    // fr-FR spot check on the ops batch site.
+    d.set_locale(Locale::FrFr);
+    let resp = call_tool(
+        &mut d,
+        "yeban_edit_notes",
+        json!({ "ops": [{ "kind": "setClipPlacementMuted", "placementIds": [], "value": true }] }),
+    );
+    assert!(
+        resp.to_string()
+            .contains("`ops[0].placementIds` ne doit pas être vide"),
+        "{resp}"
+    );
+
+    let _ = std::fs::remove_file(&path);
+}

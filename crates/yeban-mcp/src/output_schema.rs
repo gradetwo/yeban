@@ -353,7 +353,7 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 20] = [
+const PROPOSAL_WARNING_CODES: [&str; 21] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "duplicateOperationTarget",
@@ -367,6 +367,7 @@ const PROPOSAL_WARNING_CODES: [&str; 20] = [
     "pitchExceedsNyquist",
     "removedOnlyInstrument",
     "sameNameClipExists",
+    "sameNameSection",
     "setParamOnBypassedDevice",
     "sidechainEdgeCascadeRemoved",
     "sidechainMissingKeyConsumer",
@@ -1710,14 +1711,29 @@ fn reject_proposal() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_reject_proposal 成功响应的 data",
-            "只改记录、**绝不**删除。两种形状: 对**已经**被拒绝的提案再拒一次 ⇒ 短形状 (只有 `rejected` / `alreadyRejected` / `proposal` 摘要); 真的拒绝一次 ⇒ 长形状 (多出 `archived` 与 `reason`, 且 `proposal` 换成**完整载荷**, 无条件带 `ops`) ⇒ `archived` / `reason` 不进 `required`。`rejected` 两形状都恒 `true`。已合并的提案走**失败**回执 (`Conflict`)。`commitModel` = `none` (拒绝不产生工程提交)",
+            "只改记录、**绝不**删除。两种形状: 对**已经**被拒绝的提案再拒一次 ⇒ 短形状 (只有 `rejected` / `alreadyRejected` / `persisted` / `nextStep` / `proposal` 摘要); 真的拒绝一次 ⇒ 长形状 (多出 `archived` 与 `reason`, 且 `proposal` 换成**完整载荷**, 无条件带 `ops`) ⇒ `archived` / `reason` 不进 `required`。`rejected` 两形状都恒 `true`。已合并的提案走**失败**回执 (`Conflict`)。`commitModel` = `none` (拒绝不产生工程提交)",
         ),
-        &["rejected", "alreadyRejected", "proposal"],
+        &[
+            "rejected",
+            "alreadyRejected",
+            "persisted",
+            "nextStep",
+            "proposal",
+        ],
         json!({
             "rejected": {"type": "boolean", "const": true},
             "alreadyRejected": {"type": "boolean"},
             "archived": {"type": "boolean", "const": true},
             "reason": {"type": "string"},
+            "persisted": {
+                "type": "boolean",
+                "description": "拒绝后的活跃工程是否已落盘。false 表示只改了内存记录，必须按 nextStep 调 yeban_save_project，否则 discard-close 后提案会复活为 open；true 表示当前没有未保存改动"
+            },
+            "nextStep": nullable_roster(&[
+                ("action", json!({"type": "string"})),
+                ("tool", json!({"type": "string", "const": "yeban_save_project"})),
+                ("arguments", json!({"type": "object"})),
+            ]),
             "remainingPendingProposals": {"type": "object"},
             "proposal": proposal_detail_schema()
         }),

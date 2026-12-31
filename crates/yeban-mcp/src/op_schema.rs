@@ -1426,7 +1426,7 @@ pub fn ops_items() -> Value {
                             "type": "object",
                             "required": ["startTick", "text"],
                             "properties": {
-                                "startTick": { "type": "integer", "minimum": 0, "description": "起始 tick（960 PPQ）" },
+                                "startTick": { "type": "integer", "minimum": 0, "maximum": 100000000, "description": "起始 tick（960 PPQ，0..=100000000，与其它时间线 tick 同上限）" },
                                 "text": { "type": "string", "description": "整行词（非空；值域由模型 `validate_lyrics` 判）" },
                             },
                             "additionalProperties": false,

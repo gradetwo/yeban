@@ -1612,6 +1612,7 @@ impl PortOpenProject {
             project,
             assets,
             &history_dag,
+            proposals.as_deref(),
             now_ms(),
         )?;
         // 冷重开带历史工程时工具栏撤销/重做按钮必须立刻反映新会话读数；
@@ -1619,7 +1620,16 @@ impl PortOpenProject {
         crate::host::apply_undo(ui, &self.port);
         crate::host::sync_audio_buffer_readout(ui, &self.port);
         self.port.replace_embedded_presets(embedded_presets);
+        // T-FIX-2020564 (ISS-MY9WKISS-CA22C5): 重开含 pending 提案的工程
+        // 必须可见披露个数与处置入口，不再让 GUI 用户以为已全部生效。
+        let pending_notice =
+            crate::open::pending_proposals_notice(proposals.as_deref(), current_language());
         self.port.replace_proposals(proposals);
+        if let Some(notice) = pending_notice {
+            eprintln!("[yeban-app] open-project pending-proposals {notice}");
+            crate::toast::notify(ui, notice, true);
+            ui.set_show_floating_toast(true);
+        }
         let is_recovery = source_path
             .as_deref()
             .is_some_and(crate::autosave::is_recovery_session_path);

@@ -179,7 +179,7 @@ fn check_disk_unchanged(active: &Active, target: &Path) -> Result<(), Fault> {
         return Err(fault_json!(
             conflict,
             format!(
-                "project file changed or disappeared on disk since last open/save: {} (pass force: true to overwrite)",
+                "project file changed or disappeared on disk since last open/save: {} (reopen to pick up the on-disk version, or pass force: true to proceed with the in-memory snapshot anyway)",
                 target.display()
             ),
             "reason": "externalFileChanged",
@@ -3523,7 +3523,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_import_beats" => plan_import_beats(domain, call),
         "slice_audio" => sample_edit::plan_slice_audio(call),
         "polish_vocal" => sample_edit::plan_polish_vocal(call),
-        "audio_to_midi" => sample_edit::plan_audio_to_midi(call),
+        "audio_to_midi" => sample_edit::plan_audio_to_midi(call, domain.locale()),
         other => Err(Fault::conflict_msg(format!(
             "未接线到领域实现的工具 `{other}`"
         ))),
@@ -4153,8 +4153,14 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let include_user_presets = arg_bool(call, "includeUserPresets", true);
     let force = arg_bool(call, "force", false);
-    if !save_as && !force {
-        check_disk_unchanged(active, &target)?;
+    if !force {
+        // Save-as is guarded against the *source* file too (T-FIX-2020596):
+        // forking a snapshot whose on-disk original was externally replaced
+        // or deleted must refuse loudly instead of silently diverging,
+        // exactly like an in-place writer save. Untitled copies carry no
+        // fingerprint and pass. `force: true` is the explicit opt-in.
+        let source = active.path.clone();
+        check_disk_unchanged(active, &source)?;
     }
     let material = save_material(domain, include_user_presets, !force && !save_as)
         .map_err(|fault| with_unsaved_change_stats(domain, fault))?;
@@ -4446,17 +4452,25 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         map.insert("snapshotRevision".to_owned(), Value::from(rev));
         if let Some(expected_rev) = query.snapshot_revision
             && expected_rev != rev
-            && (query.note_offset > 0
+        {
+            // ISS-MY9OUTB3-1BBE23: a caller-supplied expected revision that
+            // does not match must always be disclosed, not only while
+            // paginating; otherwise optimistic-concurrency callers read a
+            // changed snapshot as unchanged.
+            let paginating = query.note_offset > 0
                 || query.clip_offset > 0
                 || query.note_after_id.is_some()
-                || query.clip_after_id.is_some())
-        {
+                || query.clip_after_id.is_some();
             let warn = serde_json::json!({
-                "code": "paginationSnapshotChanged",
+                "code": if paginating {
+                    "paginationSnapshotChanged"
+                } else {
+                    "snapshotRevisionMismatch"
+                },
                 "expectedRevision": expected_rev,
                 "actualRevision": rev,
                 "message": format!(
-                    "Project mutated during pagination (expected snapshotRevision={expected_rev}, actual={rev}); re-read from page 1 or use noteAfterId/clipAfterId cursors"
+                    "Project snapshot revision mismatch (expected snapshotRevision={expected_rev}, actual={rev}); the returned data is from the actual revision, re-read before relying on the expected snapshot"
                 ),
             });
             if let Some(arr) = map
@@ -5161,7 +5175,8 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             part_tracks: part_tracks.as_deref(),
         },
     )?;
-    propose_draft_with_sound_sources(
+    let section_warnings = section_plan.warnings;
+    let mut plan = propose_draft_with_sound_sources(
         domain,
         project,
         kinds::SECTION,
@@ -5172,7 +5187,15 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         section_plan.sound_sources,
         section_plan.resolved_params,
         section_plan.simulated.map(|sim| (sim, true)),
-    )
+    )?;
+    if let Plan::Propose {
+        warnings: warnings_slot,
+        ..
+    } = &mut plan
+    {
+        warnings_slot.extend(section_warnings);
+    }
+    Ok(plan)
 }
 
 /// T-FIX-957：当前活跃撤销链上出现过的 `DeleteNote` 身份集合。
@@ -5242,7 +5265,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut note_ops = if empty_ops_allowed {
         Vec::new()
     } else {
-        notes::parse_ops(raw_ops)?
+        notes::parse_ops_with_locale(raw_ops, domain.locale())?
     };
     let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
     let delta_move = notes::placement_edit_is_delta_move(&call.arguments);
@@ -5521,12 +5544,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     notes::reject_remove_track_conflicts(&note_ops, placement_raw.is_some())?;
     let placement = {
         let known_ids = domain.ensure_entity_id_index();
-        notes::parse_placement_edit(
+        notes::parse_placement_edit_with_locale(
             project,
             &track_id,
             &clip_id,
             &call.arguments,
             known_ids.as_deref(),
+            domain.locale(),
         )?
     };
     let mut placement_updates: Vec<(EntityId, yeban_model::ClipPlacement)> = Vec::new();
@@ -6151,6 +6175,62 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(plan)
 }
 
+/// `set_macro` 的 `mappings[]` 闭形状校验（ISS-MY9POF9V-649677）：
+/// item 层与 `target` 变体内部的未知键必须响亮拒绝并指名，与顶层参数
+/// 闭形状一致；serde 反序列化会静默丢弃未知键，拼写错误因此假成功。
+fn reject_unknown_macro_mapping_keys(raw: &Value) -> Result<(), Fault> {
+    fn target_fields(variant: &str) -> Option<&'static [&'static str]> {
+        Some(match variant {
+            "TrackVolume" | "TrackPan" => &["track_id"],
+            "SendGain" => &["track_id", "edge_id"],
+            "DeviceParam" => &["track_id", "slot_index", "param_index"],
+            "Macro" => &["track_id", "macro_index"],
+            "MidiCc" => &["track_id", "controller", "channel"],
+            _ => return None,
+        })
+    }
+    let Some(items) = raw.as_array() else {
+        // 非数组形状交给随后的 serde 解析响亮报错。
+        return Ok(());
+    };
+    let mut unknown: Vec<String> = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let Some(object) = item.as_object() else {
+            continue;
+        };
+        for key in object.keys() {
+            if !matches!(key.as_str(), "target" | "depth") {
+                unknown.push(format!("mappings[{index}].{key}"));
+            }
+        }
+        if let Some(target) = object.get("target").and_then(Value::as_object) {
+            for (variant, inner) in target {
+                if let (Some(allowed), Some(inner)) = (target_fields(variant), inner.as_object()) {
+                    for key in inner.keys() {
+                        if !allowed.contains(&key.as_str()) {
+                            unknown.push(format!("mappings[{index}].target.{variant}.{key}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    Err(fault_json!(
+        invalid_param,
+        format!(
+            "`mappings` 含不支持的键: {}; item 只支持 target/depth, target 变体内部只支持该变体的字段",
+            unknown.join(", ")
+        ),
+        "reason": "unknownMacroMappingField",
+        "field": "mappings",
+        "unsupportedFields": unknown,
+        "supportedFields": ["target", "depth"],
+    ))
+}
+
 /// `yeban_set_macro`。
 fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
@@ -6173,6 +6253,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             (macro_plan.ops, macro_plan.simulated.map(|sim| (sim, true)))
         }
         Some(raw) => {
+            reject_unknown_macro_mapping_keys(raw)?;
             let new_mappings: Vec<MacroMapping> =
                 serde_json::from_value(raw.clone()).map_err(|error| {
                     fault_json!(invalid_param, format!("`mappings` 解析失败: {error}"), "detail": error.to_string())
@@ -7995,7 +8076,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let preset_id = arg_str(call, "presetId")
         .ok_or_else(|| Fault::invalid_param_msg("`presetId` 必须是字符串"))?;
     let preset = preset::resolve_preset(&domain.embedded_presets, preset_id)?;
-    let categories = preset::parse_categories(call.arguments.get("categories"))?;
+    let categories = preset::parse_categories(call.arguments.get("categories"), domain.locale())?;
     let project = require_active(domain)?;
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
@@ -8864,6 +8945,7 @@ fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         &call.arguments,
         track_id,
         domain.project_digest(),
+        domain.locale(),
     )?;
     edit.resolved_ids = track_ref.echo_value();
     Ok(Plan::EditAutomation {
@@ -9836,7 +9918,8 @@ fn collect_directory_files(root: &Path) -> Result<DirectoryWalk, Fault> {
         broken_symlinks: Vec::new(),
     };
     let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
-    visited.insert(std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()));
+    let root_canonical = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    visited.insert(root_canonical.clone());
     let mut queue: std::collections::VecDeque<PathBuf> = std::collections::VecDeque::new();
     queue.push_back(root.to_path_buf());
     while let Some(dir) = queue.pop_front() {
@@ -9872,13 +9955,32 @@ fn collect_directory_files(root: &Path) -> Result<DirectoryWalk, Fault> {
                 Some(kind) if kind.is_dir() => {
                     enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, false);
                 }
-                Some(kind) if kind.is_symlink() => match std::fs::metadata(&path) {
-                    Ok(metadata) if metadata.is_dir() => {
-                        enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, true);
+                Some(kind) if kind.is_symlink() => {
+                    // 可见名 symlink 指向 root 内隐藏条目不得绕过隐藏排除
+                    // （T-FIX-2020562）：按 canonical 相对 root 的组件判定；
+                    // root 外目标与显式指向隐藏目录的 root 不受影响。
+                    let hidden_target =
+                        std::fs::canonicalize(&path).ok().is_some_and(|canonical| {
+                            canonical
+                                .strip_prefix(&root_canonical)
+                                .is_ok_and(|relative| {
+                                    relative.components().any(|component| {
+                                        component.as_os_str().to_string_lossy().starts_with('.')
+                                    })
+                                })
+                        });
+                    if hidden_target {
+                        walk.hidden_skipped.push(path);
+                        continue;
                     }
-                    Ok(_) => walk.files.push(path),
-                    Err(_) => walk.broken_symlinks.push(path),
-                },
+                    match std::fs::metadata(&path) {
+                        Ok(metadata) if metadata.is_dir() => {
+                            enqueue_walk_dir(&mut walk, &mut visited, &mut queue, path, true);
+                        }
+                        Ok(_) => walk.files.push(path),
+                        Err(_) => walk.broken_symlinks.push(path),
+                    }
+                }
                 _ => walk.files.push(path),
             }
         }
@@ -10125,7 +10227,9 @@ fn directory_scan_cache() -> &'static Mutex<BTreeMap<PathBuf, DirectoryScanCache
     CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-/// 目录树指纹：全部文件路径 + SFZ/manifest 的 (len, mtime)。
+/// 目录树指纹：全部文件路径 + SFZ/manifest 的 (len, mtime) 与
+/// unix 下的 (dev, ino, ctime)——同长度改写并还原 mtime（rsync/tar/
+/// 备份还原）仍会变 ctime/ino，不得静默复用旧条目（T-FIX-2020562）。
 fn directory_tree_fingerprint(files: &[PathBuf]) -> String {
     let mut buffer = String::new();
     for path in files {
@@ -10139,10 +10243,24 @@ fn directory_tree_fingerprint(files: &[PathBuf]) -> String {
         if (extension == "sfz" || is_manifest)
             && let Ok(metadata) = std::fs::metadata(path)
         {
+            #[cfg(unix)]
+            let identity = {
+                use std::os::unix::fs::MetadataExt as _;
+                format!(
+                    ":{}:{}:{}:{}",
+                    metadata.dev(),
+                    metadata.ino(),
+                    metadata.ctime(),
+                    metadata.ctime_nsec()
+                )
+            };
+            #[cfg(not(unix))]
+            let identity = String::new();
             buffer.push_str(&format!(
-                "{}:{:?}\n",
+                "{}:{:?}{}\n",
                 metadata.len(),
-                metadata.modified().ok()
+                metadata.modified().ok(),
+                identity
             ));
         }
     }
@@ -10236,6 +10354,23 @@ fn plan_list_instruments_directory(
                 .is_none_or(|needle| path.display().to_string().to_lowercase().contains(needle))
         })
         .cloned()
+        .collect();
+    // duplicatePath 披露与 duplicateContent 同为命中集口径
+    // （T-FIX-2020562）：代表路径在命中集内、且别名路径命中 query
+    //（无 query 时全量）才披露，避免 query 无命中仍报别名、或
+    // query 命中代表路径却报不匹配的别名。
+    let duplicate_paths: Vec<(PathBuf, PathBuf)> = duplicate_paths
+        .into_iter()
+        .filter(|(alias, first)| {
+            matched.contains(first)
+                && needle.as_ref().is_none_or(|needle| {
+                    alias
+                        .display()
+                        .to_string()
+                        .to_lowercase()
+                        .contains(needle.as_str())
+                })
+        })
         .collect();
     let fingerprint = directory_tree_fingerprint(files);
     let cache_key = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
@@ -11482,6 +11617,12 @@ pub fn host_save_project(
                 "reason": "readOnlyProject",
                 "path": active.path.display().to_string(),
             ));
+        }
+        if !force {
+            // Same external-change guard as the tool save path, save-as
+            // included: never fork or overwrite a stale snapshot silently.
+            let source = active.path.clone();
+            check_disk_unchanged(active, &source)?;
         }
         let material = save_material(domain, true, !force && !save_as)?;
         let changed = material.changed;
@@ -14046,11 +14187,12 @@ fn apply_save(
         .unwrap_or_default();
     let missing_samples = missing_samples_value(&embeds.samples.missing);
     let save_as = embeds.save_as;
-    if !save_as
-        && !force
-        && let Some(active) = domain.active.as_ref()
-    {
-        check_disk_unchanged(active, path)?;
+    if !force && let Some(active) = domain.active.as_ref() {
+        // Re-check at apply time against the source file (still
+        // `active.path` before a save-as switch), closing the plan/apply
+        // window for both in-place saves and save-as forks.
+        let source = active.path.clone();
+        check_disk_unchanged(active, &source)?;
     }
     if !force && !changed && !save_as {
         let mut data = serde_json::json!({
@@ -15723,6 +15865,7 @@ fn proposal_warnings(
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
     warnings.extend(sampler_binding_warnings(project, project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
+    warnings.extend(same_name_section_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
     warnings.extend(routing_parallel_path_warnings(project, ops));
     warnings.extend(parameter_shadow_warnings(project, ops));
@@ -16666,6 +16809,50 @@ fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
             "clipId": clip.id.to_canonical_string(),
             "sameNameClipIds": same,
             "hint": "片段池里已有同名片段, 名字不再能唯一指代它; 用 clipId 寻址, 或改名后再建",
+        }));
+    });
+    warnings
+}
+
+/// 建同名章节的**可区分回执**（ISS-MY9ZPV3F-202752）：本批新建
+/// `SetSection` 的名字在工程里已有另一个章节时披露。`sectionName` 是
+/// 按名寻址的标识（removeSection/setSection），同名使名字寻址歧义，
+/// 与同名片段同一理由，不得只报片段不报章节。
+fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetSection {
+            section_id,
+            old_section,
+            new_section,
+        } = op
+        else {
+            return;
+        };
+        // Only creation or a rename into the collision is new ambiguity;
+        // editing an already-duplicated section under its existing name
+        // does not re-warn on every unrelated change.
+        if old_section
+            .as_ref()
+            .is_some_and(|old| old.name == new_section.name)
+        {
+            return;
+        }
+        let same: Vec<String> = project
+            .sections
+            .values()
+            .filter(|section| section.name == new_section.name && section.id != *section_id)
+            .map(|section| section.id.to_canonical_string())
+            .collect();
+        if same.is_empty() {
+            return;
+        }
+        warnings.push(serde_json::json!({
+            "code": "sameNameSection",
+            "sectionName": new_section.name,
+            "sectionId": section_id.to_canonical_string(),
+            "sameNameSectionIds": same,
+            "hint": "工程里已有同名章节, sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建",
         }));
     });
     warnings
@@ -17643,6 +17830,68 @@ fn apply_fast_edit(
     Ok(ToolResponse::success(data))
 }
 
+/// T-FIX-2020564 (ISS-MY9ZPWP8-B2262A)：合并的 op 若删除设备，而当前主线
+/// 上有绑定该设备的 DeviceParam 泳道（提案基线之后才建），删除后泳道会
+/// 悬空（渲染恒报 automationLanesNotApplied、edit_automation 读不回）。
+/// 生成随合并同批施加的泳道删除 op（自带撤销载荷）并逐条警告披露，
+/// 与直接 removeDevice 清理悬空泳道的口径一致，绝不静默留死泳道。
+fn dangling_device_param_lane_cleanup(
+    current: &YebanProjectV1,
+    ops: &[Op],
+) -> (Vec<Op>, Vec<Value>) {
+    fn collect_removed(ops: &[Op], out: &mut BTreeSet<EntityId>) {
+        for op in ops {
+            match op {
+                Op::RemoveDevice {
+                    previous_device, ..
+                } => {
+                    out.insert(previous_device.id);
+                }
+                Op::Batch { ops, .. } => collect_removed(ops, out),
+                _ => {}
+            }
+        }
+    }
+    let mut removed = BTreeSet::new();
+    collect_removed(ops, &mut removed);
+    if removed.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let mut cleanup = Vec::new();
+    let mut warnings = Vec::new();
+    for track in current.tracks.values() {
+        for (target, lane) in &track.automation_lanes {
+            let AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            } = target
+            else {
+                continue;
+            };
+            let Some(bound) = lane.bound_device_id else {
+                continue;
+            };
+            if !removed.contains(&bound) {
+                continue;
+            }
+            cleanup.push(Op::RemoveAutomationLane {
+                target: *target,
+                previous_lane: lane.clone(),
+            });
+            warnings.push(serde_json::json!({
+                "code": "danglingDeviceParamLaneRemoved",
+                "trackId": track_id.to_canonical_string(),
+                "deviceId": bound.to_canonical_string(),
+                "slotIndex": slot_index,
+                "paramIndex": param_index,
+                "hint": "合并删除了该泳道绑定的设备，悬空 DeviceParam 泳道已随合并一并删除（撤销合并可恢复）；如需保留自动化，请在新设备上重建泳道",
+            }));
+        }
+    }
+    (cleanup, warnings)
+}
+
 fn apply_merge(
     domain: &mut Domain,
     proposal_id: EntityId,
@@ -17687,7 +17936,11 @@ fn apply_merge(
                 detail,
             ));
         }
-        let (ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
+        let (mut ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
+        let (cleanup_ops, cleanup_warnings) =
+            dangling_device_param_lane_cleanup(current_project, &ops);
+        ops.extend(cleanup_ops);
+        merge_warnings.extend(cleanup_warnings);
         let structural_fast = ops_precheckable_without_clone(&ops);
         if domain.graph().commit(&snapshot.head_commit).is_err() {
             merge_warnings.push(serde_json::json!({
@@ -17855,9 +18108,12 @@ fn apply_reject(
 ) -> Result<ToolResponse, Fault> {
     if snapshot.status == ProposalStatus::Rejected {
         let (remaining, _) = remaining_pending_value(domain);
+        let (persisted, next_step) = merge_persistence_receipt(domain);
         return Ok(ToolResponse::success(serde_json::json!({
             "rejected": true,
             "alreadyRejected": true,
+            "persisted": persisted,
+            "nextStep": next_step,
             "remainingPendingProposals": remaining,
             "proposal": snapshot.summary(),
         })));
@@ -17886,11 +18142,16 @@ fn apply_reject(
         .map(Proposal::summary)
         .unwrap_or(Value::Null);
     let (remaining, _) = remaining_pending_value(domain);
+    // T-FIX-2020564 (ISS-MY9ZCQL0-BEF58A): reject 只改内存记录，与 merge
+    // 同口径披露 persisted/nextStep，否则 discard-close 后提案复活无提示。
+    let (persisted, next_step) = merge_persistence_receipt(domain);
     Ok(ToolResponse::success(serde_json::json!({
         "rejected": true,
         "alreadyRejected": false,
         "archived": true,
         "reason": reason,
+        "persisted": persisted,
+        "nextStep": next_step,
         "remainingPendingProposals": remaining,
         "proposal": detail,
     })))
@@ -18089,7 +18350,7 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
     let raw_ops = call.arguments.get("ops");
     let note_ops = match (raw_ops, placement_raw.is_some()) {
         (Some(raw), true) if raw.as_array().is_some_and(Vec::is_empty) => Vec::new(),
-        (Some(raw), _) => notes::parse_ops(raw)?,
+        (Some(raw), _) => notes::parse_ops_with_locale(raw, domain.locale())?,
         (None, true) => Vec::new(),
         (None, false) => return Err(Fault::invalid_param_msg("missing `ops`")),
     };
@@ -18129,8 +18390,14 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
                 .unwrap_or_default();
             (track_id, clip_id)
         };
-        let Some(edit) =
-            notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments, None)?
+        let Some(edit) = notes::parse_placement_edit_with_locale(
+            project,
+            &track_id,
+            &clip_id,
+            &call.arguments,
+            None,
+            domain.locale(),
+        )?
         else {
             return Err(fault_json!(invalid_param,
                 "手势步的 `placement` 未解析出摆放移动",
@@ -19308,6 +19575,127 @@ mod tests {
             Some(1),
             "{escape_data}"
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// T-FIX-2020562：缓存指纹不得被同长度同 mtime 改写骗过
+    /// （ISS-MY9WIYMX-786ECA）；duplicatePath 披露随 query 过滤
+    /// （ISS-MY9WIXU3-50E604）；可见 symlink 不得绕过隐藏排除
+    /// （ISS-MY9WIUUU-A3668C）。
+    #[cfg(unix)]
+    #[test]
+    fn t2020562_directory_cache_query_scope_hidden_symlink() {
+        let base = std::env::temp_dir().join(format!(
+            "yeban-t2020562-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let data_of = |plan: Plan| match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+        let scan = |root: &PathBuf, query: Option<&str>| {
+            data_of(
+                plan_list_instruments_directory(&root.to_string_lossy(), query, None, 0, false)
+                    .expect("目录扫"),
+            )
+        };
+
+        // 1) 同长度改写 + 还原 mtime：不得 cacheHit 返回旧 sha256。
+        let cache_root = base.join("cache");
+        std::fs::create_dir_all(&cache_root).expect("建缓存夹具");
+        let one = cache_root.join("One.sfz");
+        let v1 = "<control>\n<group>\n<region> sample=none.wav lokey=60 hikey=72\n";
+        let v2 = "<control>\n<group>\n<region> sample=none.wav lokey=60 hikey=73\n";
+        assert_eq!(v1.len(), v2.len());
+        std::fs::write(&one, v1).expect("写 v1");
+        let reference = base.join("mtime-reference");
+        let copied = std::process::Command::new("cp")
+            .args(["-p"])
+            .arg(&one)
+            .arg(&reference)
+            .status()
+            .expect("cp -p 保存 mtime");
+        assert!(copied.success(), "cp -p 必须成功");
+        let cold = scan(&cache_root, None);
+        let warm = scan(&cache_root, None);
+        assert_eq!(warm["cacheHit"].as_bool(), Some(true), "{warm}");
+        let old_sha = cold["instruments"][0]["sha256"].clone();
+        std::fs::write(&one, v2).expect("同长度改写");
+        let touched = std::process::Command::new("touch")
+            .arg("-r")
+            .arg(&reference)
+            .arg(&one)
+            .status()
+            .expect("touch -r 还原 mtime");
+        assert!(touched.success(), "touch -r 必须成功");
+        let after = scan(&cache_root, None);
+        assert_eq!(
+            after["cacheHit"].as_bool(),
+            Some(false),
+            "同长度同 mtime 改写不得命中缓存: {after}"
+        );
+        assert_ne!(
+            after["instruments"][0]["sha256"], old_sha,
+            "必须返回新内容 sha256: {after}"
+        );
+
+        // 2) duplicatePath 随 query 过滤。
+        let query_root = base.join("query");
+        std::fs::create_dir_all(query_root.join("copy")).expect("建 query 夹具");
+        let piano = "<region> sample=a.wav key=60\n";
+        std::fs::write(query_root.join("Piano.sfz"), piano).expect("写 Piano");
+        std::fs::write(query_root.join("copy/Piano_copy.sfz"), piano).expect("写副本");
+        std::os::unix::fs::symlink(
+            query_root.join("Piano.sfz"),
+            query_root.join("zz_alias.sfz"),
+        )
+        .expect("建别名");
+        let all = scan(&query_root, None);
+        assert_eq!(all["duplicatePathCount"].as_u64(), Some(1), "{all}");
+        let by_piano = scan(&query_root, Some("Piano"));
+        assert_eq!(by_piano["matchedCount"].as_u64(), Some(2), "{by_piano}");
+        assert_eq!(
+            by_piano["duplicatePathCount"].as_u64(),
+            Some(0),
+            "query 不匹配的别名不得披露: {by_piano}"
+        );
+        let by_alias = scan(&query_root, Some("zz_alias"));
+        assert_eq!(by_alias["matchedCount"].as_u64(), Some(0), "{by_alias}");
+        assert_eq!(
+            by_alias["duplicatePathCount"].as_u64(),
+            Some(0),
+            "query 无命中时不得披露别名: {by_alias}"
+        );
+        let by_ext = scan(&query_root, Some("sfz"));
+        assert_eq!(by_ext["duplicatePathCount"].as_u64(), Some(1), "{by_ext}");
+
+        // 3) 可见 symlink 指向隐藏目录：整棵排除，披露不矛盾。
+        let hidden_root = base.join("hidden");
+        std::fs::create_dir_all(hidden_root.join(".hidden")).expect("建隐藏夹具");
+        std::fs::write(hidden_root.join(".hidden/H.sfz"), piano).expect("写隐藏 SFZ");
+        std::os::unix::fs::symlink(
+            hidden_root.join(".hidden/nope.sfz"),
+            hidden_root.join(".hidden/BrokenInside.sfz"),
+        )
+        .expect("建隐藏内断链");
+        std::os::unix::fs::symlink(hidden_root.join(".hidden"), hidden_root.join("hiddenlink"))
+            .expect("建可见名链接");
+        std::fs::write(hidden_root.join("Visible.sfz"), piano).expect("写可见 SFZ");
+        let hidden = scan(&hidden_root, None);
+        let paths: Vec<&str> = hidden["instruments"]
+            .as_array()
+            .expect("instruments 数组")
+            .iter()
+            .filter_map(|row| row["path"].as_str())
+            .collect();
+        assert_eq!(paths.len(), 1, "{hidden}");
+        assert!(paths[0].ends_with("Visible.sfz"), "{paths:?}");
+        assert_eq!(hidden["hiddenSkippedCount"].as_u64(), Some(2), "{hidden}");
+        assert_eq!(hidden["symlinkedDirCount"].as_u64(), Some(0), "{hidden}");
+        assert_eq!(hidden["brokenSymlinkCount"].as_u64(), Some(0), "{hidden}");
         let _ = std::fs::remove_dir_all(&base);
     }
 }

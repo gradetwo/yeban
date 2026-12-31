@@ -21,6 +21,13 @@ pub struct LyricLine {
 pub fn validate_lyrics(lines: &[LyricLine]) -> Result<(), ModelError> {
     let mut previous: Option<u64> = None;
     for line in lines {
+        if line.start_tick > crate::project::MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "lyrics.start_tick",
+                value: line.start_tick,
+                max: crate::project::MAX_TIMELINE_TICK,
+            });
+        }
         if line.text.is_empty() {
             return Err(ModelError::LyricTextEmpty {
                 start_tick: line.start_tick,
@@ -481,5 +488,21 @@ mod tests {
     fn offset_after_lines_no_longer_only_shifts_later_lines() {
         let lines = parse_lrc("[offset:500]\n[00:01.00]only", &tempo(), 48_000).expect("合法 LRC");
         assert_eq!(lines[0].start_tick, 2_880);
+    }
+
+    #[test]
+    fn lyric_start_tick_is_capped_like_other_timeline_ticks() {
+        let cap = crate::project::MAX_TIMELINE_TICK;
+        let at_cap = [LyricLine {
+            start_tick: cap,
+            text: "x".to_owned(),
+        }];
+        validate_lyrics(&at_cap).expect("tick at cap is accepted");
+        let over = [LyricLine {
+            start_tick: 1_000_000_000_000_000,
+            text: "x".to_owned(),
+        }];
+        let error = validate_lyrics(&over).expect_err("1e15 lyric tick must be rejected");
+        assert!(error.to_string().contains("100000000"), "{error}");
     }
 }

@@ -166,6 +166,10 @@ pub struct Query {
     pub fields: Vec<String>,
     /// 调用方给的 `limit` 是否被夹紧。
     pub limit_clamped: bool,
+    /// 调用方给的 `noteLimit` 是否被夹紧到 `MAX_LIMIT`。
+    pub note_limit_clamped: bool,
+    /// 调用方给的 `clipLimit` 是否被夹紧到 `MAX_LIMIT`。
+    pub clip_limit_clamped: bool,
     /// Optional clip filter for `clip_pool.full`.
     pub clip_id: Option<String>,
     /// Optional per-clip note page limit for `clip_pool.full`.
@@ -216,6 +220,8 @@ impl Default for Query {
             offset: 0,
             fields: Vec::new(),
             limit_clamped: false,
+            note_limit_clamped: false,
+            clip_limit_clamped: false,
             clip_id: None,
             note_limit: None,
             note_offset: 0,
@@ -238,13 +244,9 @@ impl Default for Query {
 /// 从工具实参解析查询请求。
 pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     let mut query = Query::default();
-    if let Some(limit) = read_limit(arguments)? {
-        if limit > MAX_LIMIT {
-            query.limit_clamped = true;
-            query.limit = MAX_LIMIT;
-        } else {
-            query.limit = limit;
-        }
+    if let Some((limit, clamped)) = read_positive_limit(arguments, "limit")? {
+        query.limit = limit;
+        query.limit_clamped = clamped;
     }
     if let Some(offset) = read_u64(arguments, "offset")? {
         query.offset = offset;
@@ -281,8 +283,9 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
         }
         query.clip_id = Some(trimmed.to_owned());
     }
-    if let Some(note_limit) = read_u64(arguments, "noteLimit")? {
-        query.note_limit = Some(note_limit.max(1));
+    if let Some((note_limit, clamped)) = read_positive_limit(arguments, "noteLimit")? {
+        query.note_limit = Some(note_limit);
+        query.note_limit_clamped = clamped;
     }
     if let Some(note_offset) = read_u64(arguments, "noteOffset")? {
         query.note_offset = note_offset;
@@ -293,8 +296,9 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     if let Some(clip_offset) = read_u64(arguments, "clipOffset")? {
         query.clip_offset = clip_offset;
     }
-    if let Some(clip_limit) = read_u64(arguments, "clipLimit")? {
-        query.clip_limit = Some(clip_limit.max(1));
+    if let Some((clip_limit, clamped)) = read_positive_limit(arguments, "clipLimit")? {
+        query.clip_limit = Some(clip_limit);
+        query.clip_limit_clamped = clamped;
     }
     if let Some(omit_note_ids) = arguments.get("omitNoteIds").and_then(Value::as_bool) {
         query.omit_note_ids = omit_note_ids;
@@ -372,20 +376,23 @@ fn read_optional_string<'a>(
     }
 }
 
-/// 读 `limit`：下界是 **1**，不是 0。
-fn read_limit(arguments: &Map<String, Value>) -> Result<Option<u64>, Fault> {
-    const NAME: &str = "limit";
-    let Some(value) = arguments.get(NAME) else {
+/// 读分页上限参数（`limit` / `noteLimit` / `clipLimit`）：下界是 **1**，不是 0；
+/// 超过 `MAX_LIMIT` 夹紧到 `MAX_LIMIT` 并返回 `clamped=true`（由调用方回读）。
+fn read_positive_limit(
+    arguments: &Map<String, Value>,
+    name: &str,
+) -> Result<Option<(u64, bool)>, Fault> {
+    let Some(value) = arguments.get(name) else {
         return Ok(None);
     };
     let expected = format!("1..={MAX_LIMIT}");
     match value.as_u64() {
-        Some(number) if number >= 1 => Ok(Some(number)),
+        Some(number) if number >= 1 => Ok(Some((number.min(MAX_LIMIT), number > MAX_LIMIT))),
         Some(number) => Err(fault_json!(invalid_param, format!(
-                "`{NAME}` 必须是 {expected} 的整数（要空结果请用 offset 越界）, 实际收到 {number}"
-            ), "parameter": NAME, "expected": expected, "received": number)),
+                "`{name}` 必须是 {expected} 的整数（要空结果请用 offset 越界）, 实际收到 {number}"
+            ), "parameter": name, "expected": expected, "received": number)),
         None => Err(
-            fault_json!(invalid_param, format!("`{NAME}` 必须是 {expected} 的整数, 实际收到 {value}"), "parameter": NAME, "expected": expected, "received": value),
+            fault_json!(invalid_param, format!("`{name}` 必须是 {expected} 的整数, 实际收到 {value}"), "parameter": name, "expected": expected, "received": value),
         ),
     }
 }
@@ -581,6 +588,7 @@ fn clips_page_light_value(project: &YebanProjectV1, query: &Query) -> Value {
         "truncated": has_more,
         "nextOffset": has_more.then_some(u64::try_from(end).unwrap_or(u64::MAX)),
         "defaultCapApplied": default_cap_applied,
+        "limitClamped": query.clip_limit_clamped,
         "hint": "clip_pool 摘要映射按 clipLimit/clipOffset 窗口化；缺省最多 50 条，用 offset=nextOffset 或 clipOffset 继续分页",
     })
 }
@@ -683,12 +691,14 @@ fn clip_pool_full_filtered(
     let mut returned_notes = 0usize;
     let mut has_more_notes = false;
     let offset = usize::try_from(query.note_offset).unwrap_or(usize::MAX);
-    let default_cap_applied =
-        query.note_limit.is_none() && query.clip_limit.is_none() && query.clip_id.is_none();
-    let limit = query
-        .note_limit
-        .map(|l| usize::try_from(l).unwrap_or(usize::MAX))
-        .or_else(|| default_cap_applied.then_some(DEFAULT_NOTE_LIMIT));
+    // 显式 noteLimit/clipLimit 与缺省上限相互独立：一侧显式分页不应让另一侧变成无界，
+    // 且两页元数据始终回传（客户端不能靠“字段消失”猜是否分页）。
+    let note_limit = query.note_limit.unwrap_or(DEFAULT_NOTE_LIMIT as u64);
+    let note_limit_usize = usize::try_from(note_limit).unwrap_or(usize::MAX);
+    let note_default_cap = query.note_limit.is_none();
+    let clip_limit = query.clip_limit.unwrap_or(DEFAULT_CLIP_LIMIT as u64);
+    let clip_limit_usize = usize::try_from(clip_limit).unwrap_or(usize::MAX);
+    let clip_default_cap = query.clip_limit.is_none();
     let clip_offset = usize::try_from(query.clip_offset).unwrap_or(usize::MAX);
     let clip_filter_id = query
         .clip_id
@@ -701,100 +711,69 @@ fn clip_pool_full_filtered(
             (Some(filter), None) => id.to_canonical_string() == filter,
         }
     };
-    let clip_limit = query
-        .clip_limit
-        .map(|l| usize::try_from(l).unwrap_or(usize::MAX))
-        .or_else(|| default_cap_applied.then_some(DEFAULT_CLIP_LIMIT));
-    let (matching_clips, total_clips, has_more_clips): (Vec<_>, usize, bool) =
-        if let Some(target_id) = clip_filter_id {
-            let found = project
-                .clip_pool
-                .get_key_value(&target_id)
-                .filter(|(id, _)| query.clip_after_id.is_none_or(|after| **id > after));
-            let total = usize::from(project.clip_pool.contains_key(&target_id));
-            let skipped = if query.clip_after_id.is_none() && clip_offset > 0 {
-                None
-            } else {
-                found
-            };
-            match skipped {
-                Some(pair) if clip_limit != Some(0) => (vec![pair], total, false),
-                _ => (Vec::new(), total, false),
-            }
-        } else if let Some(after) = query.clip_after_id {
-            let mut iter = project
-                .clip_pool
-                .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded))
-                .filter(|(id, _)| clip_matches(id));
-            let page: Vec<_> = match clip_limit {
-                Some(l) => iter.by_ref().take(l).collect(),
-                None => iter.by_ref().collect(),
-            };
-            let more = clip_limit.is_some() && iter.next().is_some();
-            let total = if query.clip_id.is_none() {
-                project.clip_pool.len()
-            } else {
-                project
-                    .clip_pool
-                    .iter()
-                    .filter(|(id, _)| clip_matches(id))
-                    .count()
-            };
-            (page, total, more)
-        } else if query.clip_id.is_none() {
-            let total = project.clip_pool.len();
-            let mut iter = project.clip_pool.iter().skip(clip_offset.min(total));
-            let page: Vec<_> = match clip_limit {
-                Some(l) => iter.by_ref().take(l).collect(),
-                None => iter.by_ref().collect(),
-            };
-            let more = clip_limit.is_some() && iter.next().is_some();
-            (page, total, more)
-        } else {
-            let all: Vec<_> = project
-                .clip_pool
-                .iter()
-                .filter(|(id, _)| clip_matches(id))
-                .collect();
-            let total = all.len();
-            let start = clip_offset.min(total);
-            let end = clip_limit.map_or(total, |l| start.saturating_add(l).min(total));
-            (all[start..end].to_vec(), total, end < total)
-        };
-    let clip_start = if query.clip_after_id.is_some() {
-        0
+    let total_clips = if query.clip_id.is_some() {
+        project
+            .clip_pool
+            .keys()
+            .filter(|id| clip_matches(id))
+            .count()
     } else {
-        clip_offset.min(total_clips)
+        project.clip_pool.len()
     };
+    let after = query.clip_after_id;
+    let (matching_clips, has_more_clips): (Vec<_>, bool) = if query.clip_id.is_some() {
+        let mut iter = project
+            .clip_pool
+            .iter()
+            .filter(|(id, _)| clip_matches(id) && after.is_none_or(|a| **id > a))
+            .skip(clip_offset);
+        let page: Vec<_> = iter.by_ref().take(clip_limit_usize).collect();
+        let more = iter.next().is_some();
+        (page, more)
+    } else if let Some(after_id) = after {
+        let mut iter = project
+            .clip_pool
+            .range((
+                std::ops::Bound::Excluded(after_id),
+                std::ops::Bound::Unbounded,
+            ))
+            .skip(clip_offset);
+        let page: Vec<_> = iter.by_ref().take(clip_limit_usize).collect();
+        let more = iter.next().is_some();
+        (page, more)
+    } else {
+        let mut iter = project.clip_pool.iter().skip(clip_offset.min(total_clips));
+        let page: Vec<_> = iter.by_ref().take(clip_limit_usize).collect();
+        let more = iter.next().is_some();
+        (page, more)
+    };
+    let clip_start = clip_offset.min(total_clips);
     let returned_clips = matching_clips.len();
     let next_clip_after_id = (has_more_clips && returned_clips > 0)
         .then(|| matching_clips[returned_clips - 1].0.to_canonical_string());
     let mut next_note_after_id: Option<String> = None;
+    let mut next_note_after_clip_id: Option<String> = None;
     for (id, entry) in &matching_clips {
         let id_str = id.to_canonical_string();
         match &entry.content {
             yeban_model::project::ClipContent::Midi { notes } => {
                 let clip_total = notes.len();
                 total_notes += clip_total;
+                // 游标与 offset 同时出现时两者都生效：先按游标定位，再跳过 offset 条。
                 let (slice_vec, clip_has_more): (Vec<_>, bool) = match query.note_after_id {
                     Some(after) => {
                         let mut iter = notes
-                            .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded));
-                        let page: Vec<_> = match limit {
-                            Some(l) => iter.by_ref().take(l).collect(),
-                            None => iter.by_ref().collect(),
-                        };
-                        let more = limit.is_some() && iter.next().is_some();
+                            .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded))
+                            .skip(offset);
+                        let page: Vec<_> = iter.by_ref().take(note_limit_usize).collect();
+                        let more = iter.next().is_some();
                         (page, more)
                     }
                     None => {
                         let start = offset.min(clip_total);
                         let mut iter = notes.iter().skip(start);
-                        let page: Vec<_> = match limit {
-                            Some(l) => iter.by_ref().take(l).collect(),
-                            None => iter.by_ref().collect(),
-                        };
-                        let more = limit.is_some() && iter.next().is_some();
+                        let page: Vec<_> = iter.by_ref().take(note_limit_usize).collect();
+                        let more = iter.next().is_some();
                         (page, more)
                     }
                 };
@@ -803,6 +782,7 @@ fn clip_pool_full_filtered(
                     has_more_notes = true;
                     if take_len > 0 && next_note_after_id.is_none() {
                         next_note_after_id = Some(slice_vec[take_len - 1].0.to_canonical_string());
+                        next_note_after_clip_id = Some(id_str.clone());
                     }
                 }
                 returned_notes += take_len;
@@ -890,38 +870,30 @@ fn clip_pool_full_filtered(
             }
         }
     }
-    let notes_page = (limit.is_some()
-        || query.note_offset > 0
-        || query.note_after_id.is_some()
-        || query.compact
-        || query.omit_note_ids)
-        .then(|| {
-            serde_json::json!({
-                "total": total_notes,
-                "offset": offset,
-                "limit": limit,
-                "returned": returned_notes,
-                "hasMore": has_more_notes,
-                "compact": query.compact,
-                "omitNoteIds": query.omit_note_ids,
-                "defaultCapApplied": default_cap_applied,
-                "nextNoteAfterId": next_note_after_id,
-            })
-        });
-    let clips_page = (clip_limit.is_some()
-        || query.clip_offset > 0
-        || query.clip_after_id.is_some())
-    .then(|| {
-        serde_json::json!({
-            "total": total_clips,
-            "offset": clip_start,
-            "limit": clip_limit,
-            "returned": returned_clips,
-            "hasMore": has_more_clips,
-            "defaultCapApplied": default_cap_applied,
-            "nextClipAfterId": next_clip_after_id,
-        })
-    });
+    let notes_page = Some(serde_json::json!({
+        "total": total_notes,
+        "offset": offset,
+        "limit": note_limit,
+        "returned": returned_notes,
+        "hasMore": has_more_notes,
+        "perClip": true,
+        "compact": query.compact,
+        "omitNoteIds": query.omit_note_ids,
+        "defaultCapApplied": note_default_cap,
+        "limitClamped": query.note_limit_clamped,
+        "nextNoteAfterId": next_note_after_id,
+        "nextNoteAfterClipId": next_note_after_clip_id,
+    }));
+    let clips_page = Some(serde_json::json!({
+        "total": total_clips,
+        "offset": clip_start,
+        "limit": clip_limit,
+        "returned": returned_clips,
+        "hasMore": has_more_clips,
+        "defaultCapApplied": clip_default_cap,
+        "limitClamped": query.clip_limit_clamped,
+        "nextClipAfterId": next_clip_after_id,
+    }));
     Ok((Value::Object(out), notes_page, clips_page))
 }
 
@@ -1046,7 +1018,12 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
         project_view_with_query(project, &query.fields, Some(query))?
     };
     if filter_clip_pool && let Some(obj) = project_val.as_object_mut() {
-        let (filtered_pool, notes_page, clips_page) = clip_pool_full_filtered(project, query)?;
+        let (mut filtered_pool, notes_page, clips_page) = clip_pool_full_filtered(project, query)?;
+        if query.fields.iter().any(|f| f == "clip_pool.usage")
+            && let Some(existing) = obj.get("clip_pool")
+        {
+            merge_clip_usage_counts(&mut filtered_pool, existing);
+        }
         obj.insert("clip_pool".to_owned(), filtered_pool);
         if let Some(page) = notes_page {
             root.insert("notesPage".to_owned(), page);
@@ -1744,10 +1721,8 @@ fn project_view_sparse_direct(
                 out.insert("attribution".to_owned(), to_val(&project.attribution)?);
             }
             "tracks" => {
-                out.insert(
-                    "tracks".to_owned(),
-                    tracks_value_from_entries(project, track_entries_slice)?,
-                );
+                let incoming = tracks_value_from_entries(project, track_entries_slice)?;
+                merge_nested_records(ensure_object_slot(&mut out, "tracks"), incoming);
             }
             "track_order" => {
                 // ISS-MXVXE74Q：显式 track_order 为空时显示顺序是 track 身份升序
@@ -1783,10 +1758,8 @@ fn project_view_sparse_direct(
                 out.insert("scenes".to_owned(), to_val(&project.scenes)?);
             }
             "clip_pool" => {
-                out.insert(
-                    "clip_pool".to_owned(),
-                    clip_pool_summary_entries(clip_entries_slice),
-                );
+                let incoming = clip_pool_summary_entries(clip_entries_slice);
+                merge_nested_records(ensure_object_slot(&mut out, "clip_pool"), incoming);
             }
             "assets" => {
                 out.insert("assets".to_owned(), to_val(&project.assets)?);
@@ -1804,7 +1777,7 @@ fn project_view_sparse_direct(
             }
             "clip_pool.full" => {
                 let full_pool = serialize_view(&project.clip_pool, ERR_POOL)?;
-                out.insert("clip_pool".to_owned(), full_pool);
+                merge_nested_records(ensure_object_slot(&mut out, "clip_pool"), full_pool);
             }
             "clip_pool.name" => {
                 let merged = ensure_object_slot(&mut out, "clip_pool");
@@ -2013,6 +1986,46 @@ fn ensure_object_slot<'a>(
     map.get_mut(key)
         .and_then(Value::as_object_mut)
         .expect("just ensured Value::Object")
+}
+
+/// 把 `incoming` 的嵌套记录按 key 合并进 `target`（保留已有记录里 incoming 没带的键）。
+/// 供 `tracks`/`clip_pool` 这类父选择器与子选择器组合使用：选择器结果取并集，与书写顺序无关。
+fn merge_nested_records(target: &mut Map<String, Value>, incoming: Value) {
+    let Value::Object(incoming) = incoming else {
+        return;
+    };
+    for (key, value) in incoming {
+        match (target.get_mut(&key), value) {
+            (Some(Value::Object(existing)), Value::Object(extra)) => {
+                for (field, field_value) in extra {
+                    existing.insert(field, field_value);
+                }
+            }
+            (_, value) => {
+                target.insert(key, value);
+            }
+        }
+    }
+}
+
+/// 把 `clip_pool.usage` 写入的摆放计数并回 `clip_pool.full` 的记录（并集，不丢字段）。
+fn merge_clip_usage_counts(target: &mut Value, source: &Value) {
+    let (Some(target), Some(source)) = (target.as_object_mut(), source.as_object()) else {
+        return;
+    };
+    for (id, record) in source {
+        let Some(counts) = record.as_object() else {
+            continue;
+        };
+        let Some(target_record) = target.get_mut(id).and_then(Value::as_object_mut) else {
+            continue;
+        };
+        for field in ["placementCount", "mutedPlacementCount"] {
+            if let Some(value) = counts.get(field) {
+                target_record.insert(field.to_owned(), value.clone());
+            }
+        }
+    }
 }
 
 /// 把查询视图里每条 automation lane 的 `points` 从内部 `EntityId` map 序
@@ -2729,5 +2742,271 @@ mod selector_tests {
             val["tracks"][t_inv.to_canonical_string()]["invert_polarity"],
             true
         );
+    }
+    fn query_fixture_20261231() -> (YebanProjectV1, yeban_model::EntityId, yeban_model::EntityId) {
+        use std::collections::BTreeMap;
+        use yeban_model::music::MidiNote;
+        use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry};
+        use yeban_model::{EntityId, TrackKind, TrackV3};
+        let id = |n: u64| format!("{n:026}").parse::<EntityId>().expect("entity id");
+        let track_id = id(1);
+        let clip_id = id(6);
+        let mut notes = BTreeMap::new();
+        for n in 101_u64..=106 {
+            let note_id = id(n);
+            notes.insert(
+                note_id,
+                MidiNote {
+                    id: note_id,
+                    start_tick: (n - 101) * 120,
+                    duration_ticks: 120,
+                    pitch: 60,
+                    velocity: 100,
+                    channel: None,
+                    probability: None,
+                    ratchet: None,
+                    micro_timing_ticks: None,
+                    slide: None,
+                    pitch_bend_curve: Vec::new(),
+                    syllable: None,
+                    phonemes: Vec::new(),
+                },
+            );
+        }
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Lead".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        let mut placement_a = ClipPlacement {
+            id: id(901),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 480,
+            muted: true,
+            ..ClipPlacement::default()
+        };
+        placement_a.loop_config.enabled = false;
+        let mut placement_b = ClipPlacement {
+            id: id(902),
+            clip_id,
+            start_tick: 480,
+            duration_ticks: 480,
+            ..ClipPlacement::default()
+        };
+        placement_b.loop_config.enabled = false;
+        track.clips.insert(placement_a.id, placement_a);
+        track.clips.insert(placement_b.id, placement_b);
+        let mut project = YebanProjectV1::default();
+        project.tracks.insert(track_id, track);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "Motif".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        for n in [7_u64, 8] {
+            let cid = id(n);
+            project.clip_pool.insert(
+                cid,
+                ClipPoolEntry {
+                    id: cid,
+                    name: format!("Empty-{n}"),
+                    content: ClipContent::Midi {
+                        notes: BTreeMap::new(),
+                    },
+                },
+            );
+        }
+        (project, track_id, clip_id)
+    }
+
+    fn run_query_20261231(project: &YebanProjectV1, args: Value) -> Value {
+        let query = parse(args.as_object().expect("args object")).expect("parse query");
+        data(project, &query).expect("query data")
+    }
+
+    #[test]
+    fn selector_order_independent_union_20261231() {
+        let (project, track_id, clip_id) = query_fixture_20261231();
+        let track_key = track_id.to_canonical_string();
+        let clip_key = clip_id.to_canonical_string();
+
+        for fields in [
+            json!(["tracks.mix", "tracks"]),
+            json!(["tracks", "tracks.mix"]),
+        ] {
+            let out = run_query_20261231(&project, json!({"fields": fields}));
+            let track = &out["project"]["tracks"][&track_key];
+            for key in [
+                "armed",
+                "frozen",
+                "inputChannels",
+                "delay_samples",
+                "tune_offset_cents",
+            ] {
+                assert!(
+                    track.get(key).is_some(),
+                    "tracks+racks.mix {fields} lost {key}: {track}"
+                );
+            }
+        }
+        for fields in [
+            json!(["tracks.sampler", "tracks"]),
+            json!(["tracks", "tracks.sampler"]),
+        ] {
+            let out = run_query_20261231(&project, json!({"fields": fields}));
+            assert!(
+                out["project"]["tracks"][&track_key]
+                    .get("sampler")
+                    .is_some(),
+                "tracks+tracks.sampler {fields} lost sampler"
+            );
+        }
+        for fields in [
+            json!(["clip_pool.usage", "clip_pool"]),
+            json!(["clip_pool", "clip_pool.usage"]),
+        ] {
+            let out = run_query_20261231(&project, json!({"fields": fields}));
+            let clip = &out["project"]["clip_pool"][&clip_key];
+            assert_eq!(clip["name"], "Motif", "summary fields lost: {clip}");
+            assert_eq!(clip["placementCount"], 2, "usage count lost: {clip}");
+            assert_eq!(clip["mutedPlacementCount"], 1, "muted count lost: {clip}");
+        }
+        for fields in [
+            json!(["clip_pool.full", "clip_pool.usage"]),
+            json!(["clip_pool.usage", "clip_pool.full"]),
+        ] {
+            let out = run_query_20261231(&project, json!({"fields": fields}));
+            let clip = &out["project"]["clip_pool"][&clip_key];
+            assert_eq!(clip["placementCount"], 2, "full+usage lost count: {clip}");
+            assert_eq!(
+                clip["mutedPlacementCount"], 1,
+                "full+usage lost muted: {clip}"
+            );
+            assert!(
+                clip["content"]["Midi"]["notes"].is_object(),
+                "full notes lost: {clip}"
+            );
+        }
+        // 单选 clip_pool.full 必须保持稀疏，不得回落顶层默认全量视图。
+        let full = run_query_20261231(&project, json!({"fields": ["clip_pool.full"]}));
+        let keys: Vec<&String> = full["project"]
+            .as_object()
+            .expect("project object")
+            .keys()
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["clip_pool"],
+            "single clip_pool.full leaked fields"
+        );
+        assert!(full["notesPage"].is_object());
+        assert!(full["clipsPage"].is_object());
+    }
+
+    #[test]
+    fn single_clip_pool_full_stays_sparse_20261231() {
+        let (project, _, clip_id) = query_fixture_20261231();
+        let out = run_query_20261231(&project, json!({"fields": ["clip_pool.full"]}));
+        let keys: Vec<&String> = out["project"]
+            .as_object()
+            .expect("project object")
+            .keys()
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["clip_pool"],
+            "single clip_pool.full leaked fields"
+        );
+        let pool = out["project"]["clip_pool"]
+            .as_object()
+            .expect("clip_pool object");
+        assert_eq!(pool.len(), 3);
+        assert!(
+            pool[&clip_id.to_canonical_string()]["content"]["Midi"]["notes"].is_object(),
+            "clip_pool.full must retain full notes"
+        );
+        assert!(out["notesPage"].is_object());
+        assert!(out["clipsPage"].is_object());
+    }
+
+    #[test]
+    fn pagination_limits_and_cursor_offset_20261231() {
+        for args in [
+            json!({"fields": ["clip_pool.full"], "noteLimit": 0}),
+            json!({"fields": ["clip_pool.full"], "clipLimit": 0}),
+            json!({"limit": 0}),
+        ] {
+            assert!(
+                parse(args.as_object().unwrap()).is_err(),
+                "must reject {args}"
+            );
+        }
+        let clamped = parse(
+            json!({"fields": ["clip_pool.full"], "noteLimit": 100000, "clipLimit": 100000})
+                .as_object()
+                .unwrap(),
+        )
+        .expect("clamp parse");
+        let (project, _, _) = query_fixture_20261231();
+        let clamped_out = data(&project, &clamped).expect("clamped data");
+        assert_eq!(clamped_out["notesPage"]["limit"], MAX_LIMIT);
+        assert_eq!(clamped_out["clipsPage"]["limit"], MAX_LIMIT);
+        assert_eq!(clamped_out["notesPage"]["limitClamped"], true);
+        assert_eq!(clamped_out["clipsPage"]["limitClamped"], true);
+        let id = |n: u64| format!("{n:026}");
+        let mut args = json!({
+            "fields": ["clip_pool.full"],
+            "noteAfterId": id(103),
+            "noteOffset": 1,
+            "noteLimit": 2,
+            "clipLimit": 10,
+        });
+        let out = run_query_20261231(&project, args.clone());
+        let clip = &out["project"]["clip_pool"][&id(6)];
+        let note_keys: Vec<&String> = clip["content"]["Midi"]["notes"]
+            .as_object()
+            .expect("notes object")
+            .keys()
+            .collect();
+        assert_eq!(note_keys, vec![&id(105), &id(106)], "cursor+offset notes");
+        assert_eq!(out["notesPage"]["offset"], 1);
+        assert_eq!(out["notesPage"]["returned"], 2);
+        assert_eq!(out["notesPage"]["hasMore"], false);
+
+        args = json!({
+            "fields": ["clip_pool.full"],
+            "clipAfterId": id(6),
+            "clipOffset": 1,
+            "clipLimit": 10,
+            "noteLimit": 1,
+        });
+        let out = run_query_20261231(&project, args);
+        let clip_keys: Vec<&String> = out["project"]["clip_pool"]
+            .as_object()
+            .expect("clip_pool object")
+            .keys()
+            .collect();
+        assert_eq!(clip_keys, vec![&id(8)], "clip cursor+offset window");
+        assert_eq!(out["clipsPage"]["offset"], 1);
+        assert_eq!(out["clipsPage"]["returned"], 1);
+        assert_eq!(out["clipsPage"]["total"], 3);
+
+        // 显式一侧 limit / clipId 过滤时两页元数据都必须存在。
+        for args in [
+            json!({"fields": ["clip_pool.full"], "clipLimit": 1}),
+            json!({"fields": ["clip_pool.full"], "noteLimit": 1}),
+            json!({"fields": ["clip_pool.full"], "clipId": id(6)}),
+        ] {
+            let out = run_query_20261231(&project, args.clone());
+            assert!(out["notesPage"].is_object(), "notesPage missing for {args}");
+            assert!(out["clipsPage"].is_object(), "clipsPage missing for {args}");
+            assert!(out["notesPage"]["total"].is_u64());
+            assert!(out["clipsPage"]["total"].is_u64());
+        }
     }
 }

@@ -7986,3 +7986,9 @@ msgstr "Se eliminaron {} pistas seleccionadas (Ctrl+Z para deshacer)"
 
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Compás en el compás {}: {} (el inicial no cambia)"
+
+msgid "没有可撤销的操作"
+msgstr "No hay acciones que deshacer"
+
+msgid "没有可重做的操作"
+msgstr "No hay acciones que rehacer"

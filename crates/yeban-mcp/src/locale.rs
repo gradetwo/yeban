@@ -162,11 +162,13 @@ pub fn invalid_locale_message(raw: &str) -> String {
     )
 }
 
-/// 本单覆盖的 MCP 文案目录键。覆盖面：`yeban_move_track` 三形
+/// MCP 文案目录键。覆盖面：`yeban_move_track` 三形
 /// （单轨 / `moves` 批量 / `trackOrder`）的错误消息与提示、空数组类
 /// （`moves` 空、`yeban_export_stems` 的 `trackIds` 空及其同参类型
-/// 错误）、`initialize` instructions。其余工具文案与 tools/list
-/// 描述未覆盖，见跟踪 issue。
+/// 错误；T-FIX-2020563 续补 `ops` 与 ops 批量 id、`points`、
+/// `placement.placementIds`、`categories`、`onsets` 的空数组与同参
+/// 类型错误）、`initialize` instructions。其余工具文案与 tools/list
+/// 描述未覆盖，见跟踪 issue ISS-MY9ZQ5B1-D2583A，不得假称全覆盖。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Msg {
     /// initialize instructions 全文。
@@ -257,11 +259,45 @@ pub enum Msg {
     TrackIdsItemInvalidUlid,
     /// `trackIds` 不是字符串数组。
     TrackIdsNotArray,
+    /// `ops` 不是数组。
+    OpsNotArray,
+    /// `ops` 空数组。
+    OpsEmpty,
+    /// ops 批量 id 与单条 id 互斥。
+    OpsBatchMutuallyExclusive,
+    /// ops 批量 id 不是非空数组。
+    OpsBatchNotArray,
+    /// ops 批量 id 空数组。
+    OpsBatchEmpty,
+    /// ops 批量 id 超上限。
+    OpsBatchTooLarge,
+    /// ops 批量 id 项不是字符串。
+    OpsBatchEntryNotString,
+    /// `points` 不是数组。
+    PointsNotArray,
+    /// `points` 长度越界（含空）。
+    PointsCountOutOfRange,
+    /// `placement.placementIds` 不是数组。
+    PlacementIdsNotArray,
+    /// `placement.placementIds` 空数组。
+    PlacementIdsEmpty,
+    /// `categories` 不是字符串数组。
+    CategoriesNotArray,
+    /// `categories` 项不是字符串。
+    CategoriesItemNotString,
+    /// `categories` 含未知类别。
+    CategoriesUnknown,
+    /// `categories` 空数组。
+    CategoriesEmpty,
+    /// `onsets` 缺失。
+    OnsetsRequired,
+    /// `onsets` 空数组。
+    OnsetsEmpty,
 }
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 61] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
         Self::MovesNotArray,
@@ -306,6 +342,23 @@ impl Msg {
         Self::TrackIdsItemNotUlid,
         Self::TrackIdsItemInvalidUlid,
         Self::TrackIdsNotArray,
+        Self::OpsNotArray,
+        Self::OpsEmpty,
+        Self::OpsBatchMutuallyExclusive,
+        Self::OpsBatchNotArray,
+        Self::OpsBatchEmpty,
+        Self::OpsBatchTooLarge,
+        Self::OpsBatchEntryNotString,
+        Self::PointsNotArray,
+        Self::PointsCountOutOfRange,
+        Self::PlacementIdsNotArray,
+        Self::PlacementIdsEmpty,
+        Self::CategoriesNotArray,
+        Self::CategoriesItemNotString,
+        Self::CategoriesUnknown,
+        Self::CategoriesEmpty,
+        Self::OnsetsRequired,
+        Self::OnsetsEmpty,
     ];
 
     /// 九语文案，顺序与 [`Locale::ALL`] 一致；`{}` 为顺序占位。
@@ -786,6 +839,193 @@ impl Msg {
                 "`trackIds`는 문자열 배열이어야 합니다",
                 "`trackIds` должен быть массивом строк",
                 "`trackIds` muss ein Array von Zeichenketten sein",
+            ],
+            Self::OpsNotArray => [
+                "`ops` 必须是数组",
+                "`ops` must be an array",
+                "`ops` doit être un tableau",
+                "`ops` debe ser un arreglo",
+                "`ops` deve ser um array",
+                "`ops` は配列でなければなりません",
+                "`ops`는 배열이어야 합니다",
+                "`ops` должен быть массивом",
+                "`ops` muss ein Array sein",
+            ],
+            Self::OpsEmpty => [
+                "`ops` 不得为空数组（空操作不是一次编辑请求）",
+                "`ops` must not be an empty array (an empty operation list is not an edit request)",
+                "`ops` ne doit pas être un tableau vide (une liste d'opérations vide n'est pas une demande de modification)",
+                "`ops` no debe ser un arreglo vacío (una lista de operaciones vacía no es una solicitud de edición)",
+                "`ops` não deve ser um array vazio (uma lista de operações vazia não é um pedido de edição)",
+                "`ops` は空配列であってはなりません（空の操作リストは編集リクエストではありません）",
+                "`ops`는 빈 배열이어서는 안 됩니다(빈 작업 목록은 편집 요청이 아닙니다)",
+                "`ops` не должен быть пустым массивом (пустой список операций — не запрос на редактирование)",
+                "`ops` darf kein leeres Array sein (eine leere Operationsliste ist keine Bearbeitungsanfrage)",
+            ],
+            Self::OpsBatchMutuallyExclusive => [
+                "`ops[{}]`：`{}` 与 `{}` 互斥，只能给一种",
+                "`ops[{}]`: `{}` and `{}` are mutually exclusive",
+                "`ops[{}]` : `{}` et `{}` sont mutuellement exclusifs",
+                "`ops[{}]`: `{}` y `{}` son mutuamente excluyentes",
+                "`ops[{}]`: `{}` e `{}` são mutuamente exclusivos",
+                "`ops[{}]`：`{}` と `{}` は相互排他的です",
+                "`ops[{}]`: `{}`와 `{}`는 서로 배타적입니다",
+                "`ops[{}]`: `{}` и `{}` взаимоисключающие",
+                "`ops[{}]`: `{}` und `{}` schließen sich gegenseitig aus",
+            ],
+            Self::OpsBatchNotArray => [
+                "`ops[{}].{}` 必须是非空的 ULID 字符串数组",
+                "`ops[{}].{}` must be a non-empty array of ULID strings",
+                "`ops[{}].{}` doit être un tableau non vide de chaînes ULID",
+                "`ops[{}].{}` debe ser un arreglo no vacío de cadenas ULID",
+                "`ops[{}].{}` deve ser um array não vazio de strings ULID",
+                "`ops[{}].{}` は空でない ULID 文字列の配列でなければなりません",
+                "`ops[{}].{}`는 비어 있지 않은 ULID 문자열 배열이어야 합니다",
+                "`ops[{}].{}` должен быть непустым массивом строк ULID",
+                "`ops[{}].{}` muss ein nicht leeres Array von ULID-Zeichenketten sein",
+            ],
+            Self::OpsBatchEmpty => [
+                "`ops[{}].{}` 不能为空",
+                "`ops[{}].{}` must not be empty",
+                "`ops[{}].{}` ne doit pas être vide",
+                "`ops[{}].{}` no debe estar vacío",
+                "`ops[{}].{}` não deve estar vazio",
+                "`ops[{}].{}` は空であってはなりません",
+                "`ops[{}].{}`는 비어 있어서는 안 됩니다",
+                "`ops[{}].{}` не должен быть пустым",
+                "`ops[{}].{}` darf nicht leer sein",
+            ],
+            Self::OpsBatchTooLarge => [
+                "`ops[{}].{}` 有 {} 项，超过批量上限 {}；请把选区分成每批至多 {} 个 id 后重试（什么都没应用）",
+                "`ops[{}].{}` has {} entries, over the batch limit of {}; split the selection into chunks of at most {} ids and retry (nothing was applied)",
+                "`ops[{}].{}` compte {} éléments, au-delà de la limite de lot de {} ; divisez la sélection en groupes d'au plus {} id et réessayez (rien n'a été appliqué)",
+                "`ops[{}].{}` tiene {} elementos, por encima del límite de lote de {}; divide la selección en grupos de como máximo {} id y reintenta (no se aplicó nada)",
+                "`ops[{}].{}` tem {} itens, acima do limite de lote de {}; divida a seleção em grupos de no máximo {} ids e tente novamente (nada foi aplicado)",
+                "`ops[{}].{}` は {} 件で、バッチ上限 {} を超えています。選択を最大 {} 件の id ごとのまとまりに分けて再試行してください（何も適用されていません）",
+                "`ops[{}].{}`에 {}개 항목이 있어 배치 상한 {}개를 초과합니다. 선택을 최대 {}개 id 단위로 나누어 다시 시도하세요(아무것도 적용되지 않았습니다)",
+                "`ops[{}].{}` содержит {} элементов, что превышает лимит пакета {}; разделите выбор на части не более чем по {} id и повторите (ничего не было применено)",
+                "`ops[{}].{}` hat {} Einträge und überschreitet das Batch-Limit von {}; teilen Sie die Auswahl in Gruppen von höchstens {} IDs und versuchen Sie es erneut (es wurde nichts angewendet)",
+            ],
+            Self::OpsBatchEntryNotString => [
+                "`ops[{}].{}` 的每一项必须是字符串",
+                "`ops[{}].{}` entries must be strings",
+                "les éléments de `ops[{}].{}` doivent être des chaînes",
+                "los elementos de `ops[{}].{}` deben ser cadenas",
+                "os itens de `ops[{}].{}` devem ser strings",
+                "`ops[{}].{}` の各項目は文字列でなければなりません",
+                "`ops[{}].{}`의 각 항목은 문자열이어야 합니다",
+                "элементы `ops[{}].{}` должны быть строками",
+                "Einträge in `ops[{}].{}` müssen Zeichenketten sein",
+            ],
+            Self::PointsNotArray => [
+                "`points` 必须是非空数组，元素为 {tick, value, curve?, pointId?}",
+                "`points` must be a non-empty array of {tick, value, curve?, pointId?}",
+                "`points` doit être un tableau non vide d'objets {tick, value, curve?, pointId?}",
+                "`points` debe ser un arreglo no vacío de objetos {tick, value, curve?, pointId?}",
+                "`points` deve ser um array não vazio de objetos {tick, value, curve?, pointId?}",
+                "`points` は {tick, value, curve?, pointId?} の空でない配列でなければなりません",
+                "`points`는 {tick, value, curve?, pointId?}의 비어 있지 않은 배열이어야 합니다",
+                "`points` должен быть непустым массивом объектов {tick, value, curve?, pointId?}",
+                "`points` muss ein nicht leeres Array aus {tick, value, curve?, pointId?} sein",
+            ],
+            Self::PointsCountOutOfRange => [
+                "`points` 长度 {} 必须在 1..=10000",
+                "`points` length {} must be in 1..=10000",
+                "la longueur de `points` ({}) doit être dans 1..=10000",
+                "la longitud de `points` ({}) debe estar en 1..=10000",
+                "o comprimento de `points` ({}) deve estar em 1..=10000",
+                "`points` の長さ {} は 1..=10000 でなければなりません",
+                "`points` 길이 {}는 1..=10000 범위여야 합니다",
+                "длина `points` ({}) должна быть в диапазоне 1..=10000",
+                "die Länge von `points` ({}) muss in 1..=10000 liegen",
+            ],
+            Self::PlacementIdsNotArray => [
+                "`placement.placementIds` 必须是字符串数组，实际收到 {}",
+                "`placement.placementIds` must be an array of strings, got {}",
+                "`placement.placementIds` doit être un tableau de chaînes, reçu {}",
+                "`placement.placementIds` debe ser un arreglo de cadenas, recibido {}",
+                "`placement.placementIds` deve ser um array de strings, recebido {}",
+                "`placement.placementIds` は文字列の配列でなければなりません（受信：{}）",
+                "`placement.placementIds`는 문자열 배열이어야 합니다(받음: {})",
+                "`placement.placementIds` должен быть массивом строк, получено {}",
+                "`placement.placementIds` muss ein Array von Zeichenketten sein, erhalten {}",
+            ],
+            Self::PlacementIdsEmpty => [
+                "`placement.placementIds` 不能为空数组（批量 move 至少 1 条）",
+                "`placement.placementIds` must not be an empty array (a batch move needs at least 1 entry)",
+                "`placement.placementIds` ne doit pas être un tableau vide (un déplacement par lot exige au moins 1 élément)",
+                "`placement.placementIds` no debe ser un arreglo vacío (un movimiento por lote necesita al menos 1 elemento)",
+                "`placement.placementIds` não deve ser um array vazio (um movimento em lote precisa de pelo menos 1 item)",
+                "`placement.placementIds` は空配列であってはなりません（バッチ move には少なくとも 1 件必要です）",
+                "`placement.placementIds`는 빈 배열이어서는 안 됩니다(배치 move에는 최소 1개 항목이 필요합니다)",
+                "`placement.placementIds` не должен быть пустым массивом (пакетное перемещение требует минимум 1 элемент)",
+                "`placement.placementIds` darf kein leeres Array sein (ein Batch-Move braucht mindestens 1 Eintrag)",
+            ],
+            Self::CategoriesNotArray => [
+                "`categories` 必须是字符串数组",
+                "`categories` must be an array of strings",
+                "`categories` doit être un tableau de chaînes",
+                "`categories` debe ser un arreglo de cadenas",
+                "`categories` deve ser um array de strings",
+                "`categories` は文字列の配列でなければなりません",
+                "`categories`는 문자열 배열이어야 합니다",
+                "`categories` должен быть массивом строк",
+                "`categories` muss ein Array von Zeichenketten sein",
+            ],
+            Self::CategoriesItemNotString => [
+                "`categories` 里的每一项必须是字符串",
+                "every entry in `categories` must be a string",
+                "chaque élément de `categories` doit être une chaîne",
+                "cada elemento de `categories` debe ser una cadena",
+                "cada item de `categories` deve ser uma string",
+                "`categories` の各項目は文字列でなければなりません",
+                "`categories`의 각 항목은 문자열이어야 합니다",
+                "каждый элемент `categories` должен быть строкой",
+                "jeder Eintrag in `categories` muss eine Zeichenkette sein",
+            ],
+            Self::CategoriesUnknown => [
+                "`categories` 含未知类别 `{}`（只认 instrument/strip/effects/sends/macros/mix）",
+                "`categories` contains unknown category `{}` (only instrument/strip/effects/sends/macros/mix are recognized)",
+                "`categories` contient une catégorie inconnue `{}` (seules instrument/strip/effects/sends/macros/mix sont reconnues)",
+                "`categories` contiene una categoría desconocida `{}` (solo se reconocen instrument/strip/effects/sends/macros/mix)",
+                "`categories` contém uma categoria desconhecida `{}` (apenas instrument/strip/effects/sends/macros/mix são reconhecidas)",
+                "`categories` に未知のカテゴリ `{}` が含まれています（instrument/strip/effects/sends/macros/mix のみ認識）",
+                "`categories`에 알 수 없는 범주 `{}`가 있습니다(instrument/strip/effects/sends/macros/mix만 인식)",
+                "`categories` содержит неизвестную категорию `{}` (распознаются только instrument/strip/effects/sends/macros/mix)",
+                "`categories` enthält eine unbekannte Kategorie `{}` (erkannt werden nur instrument/strip/effects/sends/macros/mix)",
+            ],
+            Self::CategoriesEmpty => [
+                "`categories` 不能为空数组：至少选一类（instrument/strip/effects/sends/macros/mix）；全部省略 = 六类全选",
+                "`categories` must not be an empty array: pick at least one category (instrument/strip/effects/sends/macros/mix); omit it entirely to select all six",
+                "`categories` ne doit pas être un tableau vide : choisissez au moins une catégorie (instrument/strip/effects/sends/macros/mix) ; omettez-le entièrement pour sélectionner les six",
+                "`categories` no debe ser un arreglo vacío: elige al menos una categoría (instrument/strip/effects/sends/macros/mix); omítelo por completo para seleccionar las seis",
+                "`categories` não deve ser um array vazio: escolha pelo menos uma categoria (instrument/strip/effects/sends/macros/mix); omita-o por completo para selecionar as seis",
+                "`categories` は空配列であってはなりません：少なくとも1つのカテゴリを選んでください（instrument/strip/effects/sends/macros/mix）。全6カテゴリを選ぶには完全に省略してください",
+                "`categories`는 빈 배열이어서는 안 됩니다: 최소 하나의 범주를 선택하세요(instrument/strip/effects/sends/macros/mix). 여섯 범주를 모두 선택하려면 완전히 생략하세요",
+                "`categories` не должен быть пустым массивом: выберите хотя бы одну категорию (instrument/strip/effects/sends/macros/mix); опустите параметр полностью, чтобы выбрать все шесть",
+                "`categories` darf kein leeres Array sein: Wählen Sie mindestens eine Kategorie (instrument/strip/effects/sends/macros/mix); lassen Sie den Parameter ganz weg, um alle sechs zu wählen",
+            ],
+            Self::OnsetsRequired => [
+                "`onsets` 必须是非空的粗 onset 秒数数组",
+                "`onsets` must be a non-empty array of coarse onset times in seconds",
+                "`onsets` doit être un tableau non vide de temps d'onset approximatifs en secondes",
+                "`onsets` debe ser un arreglo no vacío de tiempos de onset aproximados en segundos",
+                "`onsets` deve ser um array não vazio de tempos de onset aproximados em segundos",
+                "`onsets` は粗い onset 秒数の空でない配列でなければなりません",
+                "`onsets`는 대략적인 onset 시간(초)의 비어 있지 않은 배열이어야 합니다",
+                "`onsets` должен быть непустым массивом приблизительных времён онсетов в секундах",
+                "`onsets` muss ein nicht leeres Array grober Onset-Zeiten in Sekunden sein",
+            ],
+            Self::OnsetsEmpty => [
+                "`onsets` 不能为空数组（没有粗 onset 就没有可提取的段）",
+                "`onsets` must not be an empty array (without coarse onsets there are no segments to extract)",
+                "`onsets` ne doit pas être un tableau vide (sans onsets approximatifs, il n'y a aucun segment à extraire)",
+                "`onsets` no debe ser un arreglo vacío (sin onsets aproximados no hay segmentos que extraer)",
+                "`onsets` não deve ser um array vazio (sem onsets aproximados não há segmentos para extrair)",
+                "`onsets` は空配列であってはなりません（粗い onset がなければ抽出できる区間がありません）",
+                "`onsets`는 빈 배열이어서는 안 됩니다(대략적인 onset이 없으면 추출할 구간이 없습니다)",
+                "`onsets` не должен быть пустым массивом (без приблизительных онсетов нет сегментов для извлечения)",
+                "`onsets` darf kein leeres Array sein (ohne grobe Onsets gibt es keine zu extrahierenden Segmente)",
             ],
         }
     }

@@ -1259,7 +1259,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppSave,
         side_effect: SideEffect::Disk,
         params: &[
-            param("force", "boolean", false, "忽略未保存标记强制落盘").with_default(ParamDefault::Bool(false)),
+            param("force", "boolean", false, "忽略未保存标记强制落盘；源文件自打开/上次保存后被外部改写或删除时，保存与另存为默认响亮拒绝（externalFileChanged），force:true 才显式接受以内存快照覆盖/另存").with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "path",
                 "string",
@@ -1378,7 +1378,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "snapshotRevision",
                 "integer",
                 false,
-                "Expected stateRevision from an earlier page; emits paginationSnapshotChanged if state changed.",
+                "Expected stateRevision from an earlier read; any mismatch emits a warning (paginationSnapshotChanged while paginating, otherwise snapshotRevisionMismatch) with expectedRevision and actualRevision.",
             ),
             param(
                 "sort",

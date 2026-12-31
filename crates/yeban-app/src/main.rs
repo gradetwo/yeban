@@ -538,7 +538,18 @@ fn run_gui(
     };
     undo_port.replace_assets(std::mem::take(&mut loaded.archive.assets));
     undo_port.replace_embedded_presets(std::mem::take(&mut loaded.archive.embedded_presets));
+    // T-FIX-2020564 (ISS-MY9WKISS-CA22C5): 启动打开含 pending 提案的
+    // 工程同样可见披露，不只应用内切换路径。
+    let pending_notice = yeban_app::open::pending_proposals_notice(
+        loaded.archive.proposals.as_deref(),
+        cli_language,
+    );
     undo_port.replace_proposals(loaded.archive.proposals.take());
+    if let Some(notice) = pending_notice {
+        eprintln!("[yeban-app] open-project pending-proposals {notice}");
+        yeban_app::toast::notify(&ui, notice, true);
+        ui.set_show_floating_toast(true);
+    }
     host::apply_undo(&ui, &undo_port);
     let audio_asset_port = Rc::clone(&undo_port);
     let project_dir = match &loaded.source {

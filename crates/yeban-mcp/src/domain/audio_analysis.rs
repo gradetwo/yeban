@@ -801,6 +801,40 @@ pub fn apply_project_config_patch(
     project: &YebanProjectV1,
     patch: &serde_json::Map<String, Value>,
 ) -> Result<(YebanProjectV1, Value), Fault> {
+    // ISS-MY9OURRF-404C7D: unknown keys must reject loudly (naming the key
+    // and the supported set) instead of silently succeeding and marking
+    // the project dirty; a misspelled key otherwise reads as written.
+    const SUPPORTED: [&str; 4] = [
+        "exportEnd",
+        "sfzDefaultAmpVeltrack",
+        "masterInputTrimDb",
+        "masterAutoHeadroomPeakDb",
+    ];
+    let unknown: Vec<&str> = patch
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !SUPPORTED.contains(key))
+        .collect();
+    if !unknown.is_empty() || patch.is_empty() {
+        return Err(Fault::invalid_param(
+            format!(
+                "`setProjectConfig` 含不支持的键: {}; 支持的键为 {}",
+                if unknown.is_empty() {
+                    "(空补丁)".to_owned()
+                } else {
+                    unknown.join(", ")
+                },
+                SUPPORTED.join(", ")
+            ),
+            json!({
+                "code": "InvalidParameterRange",
+                "message": "`setProjectConfig` 含不支持的键",
+                "unsupportedFields": unknown,
+                "supportedFields": SUPPORTED,
+                "fix": "只传 supportedFields 中的键; 拼写错误不会被静默忽略",
+            }),
+        ));
+    }
     let mut updated = project.clone();
 
     if let Some(export_val) = patch.get("exportEnd") {
@@ -813,6 +847,33 @@ pub fn apply_project_config_patch(
                     "传入 `{endMode, endDurationSeconds?, endPaddingSeconds?, endMarkerName?}` 或 `null` 清空",
                 )
             })?;
+            const EXPORT_END_SUPPORTED: [&str; 4] = [
+                "endMode",
+                "endDurationSeconds",
+                "endPaddingSeconds",
+                "endMarkerName",
+            ];
+            let unknown: Vec<&str> = obj
+                .keys()
+                .map(String::as_str)
+                .filter(|key| !EXPORT_END_SUPPORTED.contains(key))
+                .collect();
+            if !unknown.is_empty() {
+                return Err(Fault::invalid_param(
+                    format!(
+                        "`exportEnd` 含不支持的键: {}; 支持的键为 {}",
+                        unknown.join(", "),
+                        EXPORT_END_SUPPORTED.join(", ")
+                    ),
+                    json!({
+                        "code": "InvalidParameterRange",
+                        "message": "`exportEnd` 含不支持的键",
+                        "unsupportedFields": unknown,
+                        "supportedFields": EXPORT_END_SUPPORTED,
+                        "fix": "只传 supportedFields 中的键; 拼写错误不会被静默忽略",
+                    }),
+                ));
+            }
             let mode_str = obj.get("endMode").and_then(Value::as_str).ok_or_else(|| {
                 structured_param_fault(
                     "`exportEnd.endMode` 缺失或不是字符串",

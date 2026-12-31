@@ -22,7 +22,7 @@
 | `omitNoteIds` | `boolean` | 否 | `false` | When true with compact:true, omits note ULIDs to emit 4-tuples [start_tick, duration_ticks, pitch, velocity]. |
 | `noteAfterId` | `string` | 否 | —（说明未给） | Keyset cursor ULID for clip_pool.full notes; returns notes strictly after this ID. |
 | `clipAfterId` | `string` | 否 | —（说明未给） | Keyset cursor ULID for clip_pool.full clips; returns clips strictly after this ID. |
-| `snapshotRevision` | `integer` | 否 | —（说明未给） | Expected stateRevision from an earlier page; emits paginationSnapshotChanged if state changed. |
+| `snapshotRevision` | `integer` | 否 | —（说明未给） | Expected stateRevision from an earlier read; any mismatch emits a warning (paginationSnapshotChanged while paginating, otherwise snapshotRevisionMismatch) with expectedRevision and actualRevision. |
 | `sort` | `string` | 否 | `"default"` | entities[] 排序: `default`（缺省组序 tracks→sections→scenes→clips）\| `name` \| `nameDesc` \| `kind` \| `created`（ULID 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`。tracks/clip_pool 是 id 键映射, 顺序面即 entities[]（配 entityKind 可得单类有序列表） |
 | `nameQuery` | `string` | 否 | —（说明未给） | 名称子串过滤（大小写不敏感）: 作用于 entities[] 并修剪 project.tracks/clip_pool 映射; page.total 为过滤后计数；约束：≤200 |
 | `entityKind` | `string` | 否 | —（说明未给） | entities kind 过滤: `track` \| `section` \| `scene` \| `clip`; 其它值 ⇒ `INVALID_PARAMETER_RANGE` |

@@ -17,6 +17,7 @@ use yeban_sample_edit::{
 
 use super::error::Fault;
 use super::{Plan, arg_optional_string, arg_str, arg_u64};
+use crate::locale::{Locale, Msg};
 use crate::tools::{ErrorCode, ToolCall, ToolResponse};
 
 /// 三工具的计划产物（`Plan::SampleEdit` 的载荷）。
@@ -1023,7 +1024,7 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `audio_to_midi` 规划：读 WAV → 按粗 onset 逐段提取音符（只读）。
-pub fn plan_audio_to_midi(call: &ToolCall) -> Result<Plan, Fault> {
+pub fn plan_audio_to_midi(call: &ToolCall, locale: Locale) -> Result<Plan, Fault> {
     let input = require_path(call, "path")?;
     let bpm = optional_number(call, "bpm")?.unwrap_or(120.0);
     if bpm <= 0.0 {
@@ -1035,12 +1036,12 @@ pub fn plan_audio_to_midi(call: &ToolCall) -> Result<Plan, Fault> {
         );
     }
     let onsets = number_list(call, "onsets")?.ok_or_else(|| {
-        fault_json!(invalid_param, "`onsets` 必须是非空的粗 onset 秒数数组", "reason": "parameterRequired",
+        fault_json!(invalid_param, locale.render(Msg::OnsetsRequired, &[]), "reason": "parameterRequired",
             "parameter": "onsets")
     })?;
     if onsets.is_empty() {
         return Err(
-            fault_json!(invalid_param, "`onsets` 不能为空数组（没有粗 onset 就没有可提取的段）", "reason": "parameterMustBeNonEmpty",
+            fault_json!(invalid_param, locale.render(Msg::OnsetsEmpty, &[]), "reason": "parameterMustBeNonEmpty",
                 "parameter": "onsets"),
         );
     }
