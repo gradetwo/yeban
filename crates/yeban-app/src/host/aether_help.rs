@@ -4406,9 +4406,9 @@ pub fn wire_aether_actions(
                         set_export_stems_exporting(&ui, true);
                         // T-FIX-2016184：新一批开始时清掉上一批的取消受理态与进度快照。
                         set_export_stems_cancelling(&ui, false);
-                        if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
-                            *slot = None;
-                        }
+                        // T-FIX-2020651：推进导出代际，同时清掉上一批的进度快照 / 合并闸门 /
+                        // 未排空终局；旧批次迟到的进度 tick 与终局都会因代际不符被丢弃。
+                        let generation = begin_stems_export_generation();
                         let worker = w.clone();
                         let weak_progress = w.clone();
                         let out_for_msg = out_dir.clone();
@@ -4432,42 +4432,54 @@ pub fn wire_aether_actions(
                         // （STEMS_OVERWRITE_GATE）核对过的确切目录+文件集（为空表示
                         // 预检无既有目标）；后端逐一核对实际既有目标，清单外目标
                         // 响亮拒绝，⛔ 不再只回布尔放行整批覆盖。
+                        let generation_terminal = generation;
                         let export_worker = std::thread::spawn(move || {
                             let mut progress = |sample: &yeban_mcp::domain::stems::StemProgress| {
-                                let text = stems_progress_text_with_track(
-                                    lang,
-                                    sample.done,
-                                    sample.total,
-                                    sample.current.as_deref(),
-                                );
-                                let done = sample.done;
-                                let total = sample.total;
-                                let track_percent = sample.track_percent();
-                                let track_done = sample.track_done;
-                                let track_total = sample.track_total;
-                                let track_active = sample.current.is_some();
-                                // T-FIX-2016184：记下最近一次进度——取消受理后状态行
-                                // 保留“n/m · 当前轨”，而不是回落到 0/0。
-                                // T-FIX-2016751：同时记轨内百分比，取消终局能报“已到第几轨”。
+                                // T-FIX-2020651：worker 只写最新快照 + 合并投递一个进度 tick。
+                                // 渲染每 128 帧回调一次（65s 工程 4 次渲染 ≈ 9.7 万次），
+                                // 逐次格式化文案 + 逐次 upgrade_in_event_loop 会把 UI 事件队列
+                                // 灌满：UI 线程淹在过期进度里，终局投递排在数万条之后永远轮不到
+                                // （底栏永久停在在途百分比）。改为同一时刻最多一个 tick 在途，
+                                // 其余采样只覆盖快照，UI 线程排空时读最新快照一次刷新到位。
+                                // T-FIX-2016184/2016751：快照记下 done/total/当前轨/轨内百分比，
+                                // 取消受理与取消终局据此保留“n/m · 当前轨”。
+                                let snapshot = StemsProgressSnapshot {
+                                    done: sample.done,
+                                    total: sample.total,
+                                    current: sample.current.clone(),
+                                    track_percent: sample.track_percent(),
+                                    track_done: sample.track_done,
+                                    track_total: sample.track_total,
+                                };
                                 if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
-                                    *slot = Some((
-                                        done,
-                                        total,
-                                        sample.current.clone(),
-                                        track_percent,
-                                    ));
+                                    *slot = Some(snapshot);
                                 }
-                                let _ = weak_progress.upgrade_in_event_loop(move |ui| {
-                                    report_stems_progress_with_track(
-                                        &ui,
-                                        &text,
-                                        done,
-                                        total,
-                                        track_done,
-                                        track_total,
-                                        track_active,
-                                    );
-                                });
+                                if STEMS_EXPORT_GENERATION
+                                    .load(std::sync::atomic::Ordering::SeqCst)
+                                    != generation
+                                {
+                                    return;
+                                }
+                                if !STEMS_PROGRESS_TICK_IN_FLIGHT
+                                    .swap(true, std::sync::atomic::Ordering::AcqRel)
+                                {
+                                    STEMS_PROGRESS_TICK_POSTS
+                                        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    let weak = weak_progress.clone();
+                                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                                        if STEMS_EXPORT_GENERATION
+                                            .load(std::sync::atomic::Ordering::SeqCst)
+                                            != generation
+                                        {
+                                            return;
+                                        }
+                                        STEMS_PROGRESS_TICK_IN_FLIGHT.store(
+                                            false,
+                                            std::sync::atomic::Ordering::Release,
+                                        );
+                                        let _ = apply_pending_stems_progress(&ui);
+                                    });
+                                }
                             };
                             let result =
                                 crate::export_stems::export_stems_with_progress_cancellable(
@@ -4484,126 +4496,31 @@ pub fn wire_aether_actions(
                                     &mut progress,
                                     Some(&overwrite_targets),
                                 );
-                            let upgrade = worker.upgrade_in_event_loop(move |ui| {
-                                match result {
-                                    Ok(report) => {
-                                        let fields =
-                                            stems_export_receipt_fields(&report, &out_for_msg);
-                                        let receipt = module_receipt("export-stems", &fields);
-                                        apply_module_receipt(&ui, &receipt, true);
-                                        module_trace("export-stems", started, &receipt);
-                                        if report.cancelled {
-                                            let cancelled_line = stems_cancelled_message(
-                                                lang,
-                                                report.stems.len(),
-                                                report.missing_tracks.len(),
-                                                &out_for_msg,
-                                            );
-                                            // T-FIX-2016751：取消终局必须能区分“渲染已开始、
-                                            // 到第几轨”与“尚未开始渲染”，空目录不再两义。
-                                            let (done, total, current, _track_percent) =
-                                                last_stems_progress();
-                                            let cancelled_line = if current.is_some() {
-                                                let reached =
-                                                    done.saturating_add(1).min(total);
-                                                let track = current
-                                                    .as_deref()
-                                                    .map(|name| format!(" · {name}"))
-                                                    .unwrap_or_default();
-                                                format!(
-                                                    "{cancelled_line} · 已到第 {reached}/{total} 轨{track}"
-                                                )
-                                            } else {
-                                                format!(
-                                                    "{cancelled_line} · 尚未开始渲染，未生成文件"
-                                                )
-                                            };
-                                            crate::toast::notify(&ui, cancelled_line.clone(), false);
-                                            // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，
-                                            // 否则仍保留最后一条“Exporting stems n/m”进度文本。
-                                            ui.set_module_status_text(cancelled_line.into());
-                                        } else {
-                                            report_stems_export_success(
-                                                &ui,
-                                                lang,
-                                                &report,
-                                                &out_for_msg,
-                                            );
-                                        }
-                                        ui.set_module_receipt_open_folder_visible(
-                                            !report.cancelled,
-                                        );
-                                    }
-                                    Err(err) => {
-                                        ui.set_module_receipt_open_folder_visible(false);
-                                        if let Some(details) = err.conflict_details() {
-                                            let first = details
-                                                .paths
-                                                .first()
-                                                .map_or("", String::as_str)
-                                                .to_owned();
-                                            let human = stems_conflict_message(
-                                                lang,
-                                                &first,
-                                                details.count,
-                                                &out_for_msg,
-                                            );
-                                            let human_with_paths = if details.count > 1 {
-                                                format!("{human}\n{}", details.paths.join("\n"))
-                                            } else {
-                                                human.clone()
-                                            };
-                                            let fields = stems_conflict_receipt_fields(
-                                                &details,
-                                                &out_for_msg,
-                                                err.code(),
-                                                &human,
-                                            );
-                                            let receipt = module_receipt("export-stems", &fields);
-                                            apply_module_receipt(&ui, &receipt, false);
-                                            ui.set_module_status_text(human_with_paths.into());
-                                            crate::toast::notify(&ui, human.clone(), true);
-                                            ui.set_show_floating_toast(true);
-                                            ui.set_toast_action_visible(true);
-                                            ui.set_toast_action_label(
-                                                stems_open_dir_action_label(lang).into(),
-                                            );
-                                            ui.set_toast_action_opens_stems_dir(true);
-                                            if let Ok(mut slot) = STEMS_CONFLICT_DIR.lock() {
-                                                *slot = Some(out_for_msg.clone());
-                                            }
-                                            eprintln!("[yeban-app] {receipt}\n  {human}");
-                                        } else {
-                                            ui.set_toast_action_opens_stems_dir(false);
-                                            let human = stems_failure_message(lang, &err.reason());
-                                            report_module_failure(
-                                                &ui,
-                                                "export-stems",
-                                                "stems-render-failed",
-                                                &human,
-                                                Some(&err.to_string()),
-                                            );
-                                        }
-                                    }
-                                }
-                                set_export_stems_exporting(&ui, false);
-                                // T-FIX-2016184：终局（成功/取消/失败）一律清掉取消受理态。
-                                set_export_stems_cancelling(&ui, false);
-                                // T-FIX-2015912：终局（成功/取消/失败）一律藏起分轨进度条。
-                                ui.set_module_status_progress(-1);
-                                STEMS_EXPORT_IN_FLIGHT
-                                    .store(false, std::sync::atomic::Ordering::SeqCst);
-                                if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock()
-                                    && slot.as_ref().is_some_and(|token| {
-                                        std::sync::Arc::ptr_eq(token, &cancel_cleanup)
+                            // T-FIX-2020651：终局先落槽，再由 UI 线程排空收口
+                            // （`apply_stems_export_outcome`）。进度投递已合并成至多一个在途
+                            // tick，终局就排在它后面到达，不再被进度洪峰淹没。
+                            let outcome = StemsExportOutcome {
+                                generation: generation_terminal,
+                                lang,
+                                result,
+                                out_dir: out_for_msg,
+                                started,
+                                cancel: cancel_cleanup,
+                            };
+                            let stored = if let Ok(mut slot) = STEMS_EXPORT_OUTCOME.lock() {
+                                *slot = Some(outcome);
+                                true
+                            } else {
+                                false
+                            };
+                            let loop_alive = stored
+                                && worker
+                                    .upgrade_in_event_loop(move |ui| {
+                                        let _ = apply_stems_export_outcome(&ui);
                                     })
-                                {
-                                    *slot = None;
-                                }
-                                // T-FIX-2020617：分轨导出终局后，若有等待中的关闭请求按最新状态续跑。
-                                notify_close_busy_finished(&ui);
-                            });
-                            if upgrade.is_err() {
+                                    .is_ok();
+                            if !loop_alive {
+                                // 事件循环已不在（或终局槽不可用）：兜底清在途标志与令牌。
                                 STEMS_EXPORT_IN_FLIGHT
                                     .store(false, std::sync::atomic::Ordering::SeqCst);
                                 // T-FIX-2016184：事件循环已不在时同样清掉取消受理态。
@@ -4626,7 +4543,9 @@ pub fn wire_aether_actions(
                             // T-FIX-2016184：受理后置灰两个取消按钮；状态行保留
                             // 最近一次进度（n/m · 当前轨），不再回落到 0/0。
                             set_export_stems_cancelling(&ui, true);
-                            let (done, total, current, _track_percent) = last_stems_progress();
+                            let progress = last_stems_progress();
+                            let (done, total) = (progress.done, progress.total);
+                            let current = progress.current.clone();
                             let mut text = if current.is_some() {
                                 stems_cancel_requested_message(lang).to_owned()
                             } else {

@@ -149,13 +149,75 @@ pub fn cancel_and_wait_wav_export() {
 pub(super) static STEMS_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// T-FIX-2016184：最近一次分轨进度快照（done/total/当前轨名），由导出 worker
-/// 的进度回调写；取消受理时状态行据此保留“n/m · 当前轨”而不是回落到 0/0。
+/// T-FIX-2020651：最近一次分轨进度快照（worker 写、UI 线程读）。
+/// 取消受理 / 终局文案要的 `done/total/current/track_percent` 从这里读；
+/// 另带轨内帧计数，UI 线程排空时据此折算整批百分比。
 /// 只在离线导出 worker 线程写、UI 事件循环读，⛔ 不在实时音频回调里用。
-/// 最近一次分轨进度快照：`(已完成数, 总数, 当前轨名, 轨内百分比)`。
-pub(super) type StemsProgressSnapshot = (usize, usize, Option<String>, i32);
+#[derive(Clone, Debug)]
+pub struct StemsProgressSnapshot {
+    /// 已完成并落盘的分轨数。
+    pub done: usize,
+    /// 本批计划导出的分轨总数。
+    pub total: usize,
+    /// 当前正在渲染的轨名（未进入逐轨渲染时为 `None`）。
+    pub current: Option<String>,
+    /// 轨内千分比 0..=1000；无轨内采样时为 -1。
+    pub track_percent: i32,
+    /// 当前轨已完成帧数（未进入逐轨渲染时为 0）。
+    pub track_done: u64,
+    /// 当前轨需渲染的总帧数（未进入逐轨渲染时为 0）。
+    pub track_total: u64,
+}
+
+impl StemsProgressSnapshot {
+    /// 尚无进度采样时的空快照（0/0、无当前轨、轨内百分比 -1）。
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            done: 0,
+            total: 0,
+            current: None,
+            track_percent: -1,
+            track_done: 0,
+            track_total: 0,
+        }
+    }
+}
 
 pub(super) static LAST_STEMS_PROGRESS: std::sync::Mutex<Option<StemsProgressSnapshot>> =
+    std::sync::Mutex::new(None);
+
+/// T-FIX-2020651：分轨导出代际。每受理一批导出 +1；worker 投递到 UI 的
+/// 进度 tick 与终局都带代际，旧批次的迟到投递在 UI 线程被丢弃。
+pub(super) static STEMS_EXPORT_GENERATION: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// T-FIX-2020651：进度 tick 的合并闸门。渲染每 128 帧就回调一次进度
+/// （65s 工程 4 次渲染 ≈ 9.7 万次），worker 逐次投递 `upgrade_in_event_loop`
+/// 会把 UI 事件队列灌满：UI 线程淹在过期进度里，终局投递排在数万条之后永远
+/// 轮不到（底栏永久停在在途百分比）。改为：同一时刻最多一个进度投递在途，
+/// 其它采样只覆盖最新快照；在途投递被排空时读最新快照，一次刷新到位。
+pub(super) static STEMS_PROGRESS_TICK_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// T-FIX-2020651：worker 向 UI 投递进度 tick 的累计次数（判据/观测）。
+/// 合并闸门生效时，长工程（近十万次渲染块回调）也只在每个 UI 排空周期投一条；
+/// 旧实现逐块投递，65s 工程单批约 9.7 万条。
+pub(super) static STEMS_PROGRESS_TICK_POSTS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// T-FIX-2020651：分轨导出终局载荷（worker 写、UI 线程排空）。
+pub(super) struct StemsExportOutcome {
+    pub(super) generation: u64,
+    pub(super) lang: crate::cli::Language,
+    pub(super) result:
+        Result<crate::export_stems::ExportStemsReport, crate::export_stems::ExportStemsError>,
+    pub(super) out_dir: std::path::PathBuf,
+    pub(super) started: std::time::Instant,
+    pub(super) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+pub(super) static STEMS_EXPORT_OUTCOME: std::sync::Mutex<Option<StemsExportOutcome>> =
     std::sync::Mutex::new(None);
 
 /// ⭐ T-FIX-2003176：在途分轨导出的取消令牌。与在途标志分开：
@@ -287,7 +349,187 @@ pub(super) fn last_stems_progress() -> StemsProgressSnapshot {
         .lock()
         .ok()
         .and_then(|slot| slot.clone())
-        .unwrap_or((0, 0, None, -1))
+        .unwrap_or_else(StemsProgressSnapshot::empty)
+}
+
+/// 判据/观测：读最近一次分轨进度快照（没有快照时为 0/0/无当前轨）。
+#[must_use]
+pub fn stems_progress_snapshot() -> StemsProgressSnapshot {
+    last_stems_progress()
+}
+
+/// 判据/观测：worker 向 UI 投递分轨进度 tick 的累计次数（本批）。
+#[must_use]
+pub fn stems_progress_tick_posts() -> usize {
+    STEMS_PROGRESS_TICK_POSTS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// T-FIX-2020651：开始一批分轨导出。推进代际，清掉上一批的进度快照、合并闸门
+/// 与未排空终局，返回本批代际号。调用方已拿到单飞标志之后才可调用。
+pub(super) fn begin_stems_export_generation() -> u64 {
+    let generation = STEMS_EXPORT_GENERATION
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        .wrapping_add(1);
+    STEMS_PROGRESS_TICK_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    STEMS_PROGRESS_TICK_POSTS.store(0, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
+        *slot = None;
+    }
+    if let Ok(mut slot) = STEMS_EXPORT_OUTCOME.lock() {
+        *slot = None;
+    }
+    generation
+}
+
+/// T-FIX-2020651：把合并后的最新进度快照刷到常驻状态行（只在 UI 线程调用）。
+/// 取消已受理（`export-stems-cancelling`）或导出已收口（`export-stems-exporting=false`）
+/// 时**不写**——已排队 / 迟到的进度 tick 不得把「正在取消…」或终局回执回退成在途进度。
+/// 返回 `true` = 本次确实刷新了进度文本。
+pub fn apply_pending_stems_progress(ui: &MainWindow) -> bool {
+    if !ui.get_export_stems_exporting() || ui.get_export_stems_cancelling() {
+        return false;
+    }
+    let snapshot = some_or_return!(last_stems_progress_opt(), false);
+    let text = stems_progress_text_with_track(
+        current_language(),
+        snapshot.done,
+        snapshot.total,
+        snapshot.current.as_deref(),
+    );
+    report_stems_progress_with_track(
+        ui,
+        &text,
+        snapshot.done,
+        snapshot.total,
+        snapshot.track_done,
+        snapshot.track_total,
+        snapshot.current.is_some(),
+    );
+    true
+}
+
+fn last_stems_progress_opt() -> Option<StemsProgressSnapshot> {
+    LAST_STEMS_PROGRESS
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+}
+
+/// T-FIX-2020651：在 UI 线程排空最近一次分轨导出终局（成功 / 取消 / 失败）：
+/// 落回执、toast 与按钮状态，释放单飞标志与取消令牌。幂等：没有待排空终局、
+/// 或旧批次的迟到终局（代际不符）返回 `false` 且不动界面。
+pub fn apply_stems_export_outcome(ui: &MainWindow) -> bool {
+    let Some(outcome) = STEMS_EXPORT_OUTCOME
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take())
+    else {
+        return false;
+    };
+    if outcome.generation != STEMS_EXPORT_GENERATION.load(std::sync::atomic::Ordering::SeqCst) {
+        // 旧批次的迟到终局：单飞标志与界面已被新批次接管，⛔ 不许收口新批次。
+        return false;
+    }
+    let StemsExportOutcome {
+        lang,
+        result,
+        out_dir: out_for_msg,
+        started,
+        cancel: cancel_cleanup,
+        ..
+    } = outcome;
+    match result {
+        Ok(report) => {
+            let fields = stems_export_receipt_fields(&report, &out_for_msg);
+            let receipt = module_receipt("export-stems", &fields);
+            apply_module_receipt(ui, &receipt, true);
+            module_trace("export-stems", started, &receipt);
+            if report.cancelled {
+                let cancelled_line = stems_cancelled_message(
+                    lang,
+                    report.stems.len(),
+                    report.missing_tracks.len(),
+                    &out_for_msg,
+                );
+                // T-FIX-2016751：取消终局必须能区分“渲染已开始、到第几轨”与
+                // “尚未开始渲染”，空目录不再两义。
+                let progress = last_stems_progress();
+                let cancelled_line = if progress.current.is_some() {
+                    let reached = progress.done.saturating_add(1).min(progress.total);
+                    let track = progress
+                        .current
+                        .as_deref()
+                        .map(|name| format!(" · {name}"))
+                        .unwrap_or_default();
+                    format!(
+                        "{cancelled_line} · 已到第 {reached}/{} 轨{track}",
+                        progress.total
+                    )
+                } else {
+                    format!("{cancelled_line} · 尚未开始渲染，未生成文件")
+                };
+                crate::toast::notify(ui, cancelled_line.clone(), false);
+                // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，否则仍保留
+                // 最后一条在途进度文本。
+                ui.set_module_status_text(cancelled_line.into());
+            } else {
+                report_stems_export_success(ui, lang, &report, &out_for_msg);
+            }
+            ui.set_module_receipt_open_folder_visible(!report.cancelled);
+        }
+        Err(err) => {
+            ui.set_module_receipt_open_folder_visible(false);
+            if let Some(details) = err.conflict_details() {
+                let first = details.paths.first().map_or("", String::as_str).to_owned();
+                let human = stems_conflict_message(lang, &first, details.count, &out_for_msg);
+                let human_with_paths = if details.count > 1 {
+                    format!("{human}\n{}", details.paths.join("\n"))
+                } else {
+                    human.clone()
+                };
+                let fields =
+                    stems_conflict_receipt_fields(&details, &out_for_msg, err.code(), &human);
+                let receipt = module_receipt("export-stems", &fields);
+                apply_module_receipt(ui, &receipt, false);
+                ui.set_module_status_text(human_with_paths.into());
+                crate::toast::notify(ui, human.clone(), true);
+                ui.set_show_floating_toast(true);
+                ui.set_toast_action_visible(true);
+                ui.set_toast_action_label(stems_open_dir_action_label(lang).into());
+                ui.set_toast_action_opens_stems_dir(true);
+                if let Ok(mut slot) = STEMS_CONFLICT_DIR.lock() {
+                    *slot = Some(out_for_msg.clone());
+                }
+                eprintln!("[yeban-app] {receipt}\n  {human}");
+            } else {
+                ui.set_toast_action_opens_stems_dir(false);
+                let human = stems_failure_message(lang, &err.reason());
+                report_module_failure(
+                    ui,
+                    "export-stems",
+                    "stems-render-failed",
+                    &human,
+                    Some(&err.to_string()),
+                );
+            }
+        }
+    }
+    set_export_stems_exporting(ui, false);
+    // T-FIX-2016184：终局（成功/取消/失败）一律清掉取消受理态。
+    set_export_stems_cancelling(ui, false);
+    // T-FIX-2015912：终局（成功/取消/失败）一律藏起分轨进度条。
+    ui.set_module_status_progress(-1);
+    STEMS_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock()
+        && slot
+            .as_ref()
+            .is_some_and(|token| std::sync::Arc::ptr_eq(token, &cancel_cleanup))
+    {
+        *slot = None;
+    }
+    // T-FIX-2020617：分轨导出终局后，若有等待中的关闭请求按最新状态续跑。
+    notify_close_busy_finished(ui);
+    true
 }
 
 /// 只置取消令牌，不 join；返回 `true` = 当前确有在途批次受理了取消。
