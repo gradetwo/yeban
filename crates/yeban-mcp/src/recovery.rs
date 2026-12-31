@@ -1289,6 +1289,32 @@ fn sanitize_next_step_arguments(
                         "replaced invalid required `{field}` with a placeholder; fill a valid value before retrying"
                     ));
                 }
+                // ISS-MYAG7HZP-8E6D66: a rejected `deviceId` on a
+                // `setParam` DeviceParam op has no default device to fall
+                // back to; removing it and replaying unaddressed fails
+                // `deviceAddressRequired`. Keep a placeholder in its place
+                // and guide supplying a real address instead.
+                if field == "deviceId"
+                    && template
+                        .get("ops")
+                        .and_then(Value::as_array)
+                        .is_some_and(|ops| {
+                            ops.iter().any(|op| {
+                                op.get("kind").and_then(Value::as_str) == Some("setParam")
+                                    && op.get("lane").and_then(Value::as_str) == Some("DeviceParam")
+                                    && op.get("deviceId").is_some()
+                            })
+                        })
+                    && set_argument_field(template, field, Value::from("<replace>"))
+                {
+                    return Some(
+                        "replaced rejected `deviceId` with a placeholder; DeviceParam has no \
+                         default device, so supply a valid `deviceId` (26-character ULID; list \
+                         devices via `yeban_query_project` or `yeban_query_engine_state`) or \
+                         remove it and give `slotIndex` instead before retrying"
+                            .to_owned(),
+                    );
+                }
                 if !field.contains('.')
                     && !field.contains('[')
                     && remove_argument_field(template, field)

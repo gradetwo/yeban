@@ -1006,17 +1006,17 @@ pub fn ops_items() -> Value {
                     "slotIndex": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "仅 `lane:\"DeviceParam\"`：`track.devices` 的槽位下标（与 `deviceId` 二选一或同给须一致；insertDevice/moveDevice 后槽位会漂移，响应 warnings 以 `deviceSlotDrift` 披露映射；越界 ⇒ `slotOutOfRange`）",
+                        "description": "DeviceParam 寻址（仅 `lane:\"DeviceParam\"`）：`track.devices` 槽位下标，与 `deviceId` 至少给一个（同给须一致 `deviceIdSlotMismatch`）；插入/移动后槽位漂移以 `deviceSlotDrift` 披露，越界 `slotOutOfRange`",
                     },
-                    "deviceId": id("仅 `lane:\"DeviceParam\"`: 设备稳定身份（与 `slotIndex` 二选一或同给须一致；漂移后仍命中同一台设备；不存在 ⇒ `deviceNotFound`，不回退槽位）"),
+                    "deviceId": id("DeviceParam 寻址（仅 `lane:\"DeviceParam\"`）：设备稳定身份，与 `slotIndex` 至少给一个（同给须一致）；漂移后仍命中同一台，不存在 `deviceNotFound` 不回退槽位"),
                     "paramIndex": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "仅 `lane:\"DeviceParam\"`：该设备 `params` 的参数下标（与 `paramName` 至少给一个，越界 ⇒ `paramIndexOutOfRange`）",
+                        "description": "DeviceParam 寻址（仅 `lane:\"DeviceParam\"`）：该设备 `params` 参数下标，与 `paramName` 至少给一个（同给须指向同一参数），越界 `paramIndexOutOfRange`",
                     },
                     "paramName": {
                         "type": "string",
-                        "description": "仅 `lane:\"DeviceParam\"`: 按名寻址的参数名 (大小写不敏感, 按目标设备自己的 `params` 定下标; 与 `paramIndex` 并存时必须指向同一个参数, 不一致 ⇒ `paramNameIndexMismatch`; 引擎已知但该内部效果设备尚未实例化的参数名会自动补齐整组参数集后写入（存量子集设备可补写，不必删设备重建）; 未知名字 ⇒ `paramNameNotFound` 并列出可用名全集; 同名多个 ⇒ `paramNameAmbiguous`)。落盘的模型目标仍是纯下标; 成功响应在 `data.resolvedParams[]` 回显命中的 `resolvedParamName` 与下标",
+                        "description": "DeviceParam 寻址（仅 `lane:\"DeviceParam\"`）：按名寻址（大小写不敏感），与 `paramIndex` 至少给一个（同给不一致 `paramNameIndexMismatch`）；未知 `paramNameNotFound` 列可用名，同名多个 `paramNameAmbiguous`，内部效果未实例化参数自动补齐参数集",
                     },
                     "value": {
                         "type": "number",

@@ -15259,7 +15259,77 @@ fn proposal_warnings(
     warnings.extend(macro_automation_shadow_warnings(base_project, project, ops));
     warnings.extend(sampler_internal_instrument_warnings(project, ops));
     warnings.extend(device_slot_drift_warnings(base_project, ops));
+    warnings.extend(sidechain_edge_cascade_warnings(ops));
+    warnings.extend(sidechain_connect_missing_consumer_warnings(project, ops));
     warnings.extend(muted_sidechain_key_proposal_warnings(project, ops));
+    warnings
+}
+
+/// 本次提案因删除音轨或删除最后一个启用的 key 消费设备而级联移除的
+/// Sidechain 路由边：逐边披露 edgeId / 两端 / 种类与原因（ISS-MY9XCN5Q /
+/// ISS-MY9VI1DT）。不静默丢路由依赖。
+fn sidechain_edge_cascade_warnings(ops: &[Op]) -> Vec<Value> {
+    let mut removed_device_tracks: BTreeSet<EntityId> = BTreeSet::new();
+    walk_ops(ops, &mut |op| {
+        if let Op::RemoveDevice { track_id, .. } = op {
+            removed_device_tracks.insert(*track_id);
+        }
+    });
+    let mut warnings = Vec::new();
+    let mut push_removed =
+        |edge: &yeban_model::RoutingEdge, reason: &str, removed_track_id: Option<EntityId>| {
+            let mut warning = serde_json::json!({
+                "code": "sidechainEdgeCascadeRemoved",
+                "reason": reason,
+                "edgeId": edge.id.to_canonical_string(),
+                "edgeKind": "Sidechain",
+                "sourceNode": edge.source_node.to_canonical_string(),
+                "destinationNode": edge.destination_node.to_canonical_string(),
+                "gainDb": edge.gain_db,
+                "hint": "Sidechain 路由边已被级联移除，不再生效；撤销本次编辑可恢复该边",
+            });
+            if let Some(track_id) = removed_track_id {
+                warning["removedTrackId"] = Value::from(track_id.to_canonical_string());
+            }
+            warnings.push(warning);
+        };
+    walk_ops(ops, &mut |op| match op {
+        Op::RemoveTrack {
+            track_id,
+            previous_routing_edges,
+            ..
+        } => {
+            for edge in previous_routing_edges
+                .iter()
+                .filter(|edge| edge.kind == yeban_model::RoutingKind::Sidechain)
+            {
+                push_removed(edge, "trackRemoved", Some(*track_id));
+            }
+        }
+        Op::DisconnectRouting { previous_edge, .. }
+            if previous_edge.kind == yeban_model::RoutingKind::Sidechain
+                && removed_device_tracks.contains(&previous_edge.destination_node) =>
+        {
+            push_removed(previous_edge, "keyConsumerDeviceRemoved", None);
+        }
+        _ => {}
+    });
+    warnings
+}
+
+/// connectRouting 新建 Sidechain 边时，目标轨若没有启用的 key 消费器件，
+/// 编辑回执立刻告警（与 render 共用 `sidechainMissingKeyConsumer`），
+/// 而不是等到渲染才发现这条边不会改变声音（ISS-MY9VI2IP-3127E7）。
+fn sidechain_connect_missing_consumer_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        if let Op::ConnectRouting { edge } = op
+            && edge.kind == yeban_model::RoutingKind::Sidechain
+            && let Some(warning) = render::sidechain_missing_consumer_warning(project, edge)
+        {
+            warnings.push(warning);
+        }
+    });
     warnings
 }
 

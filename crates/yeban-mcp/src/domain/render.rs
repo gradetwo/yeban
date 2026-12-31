@@ -2158,31 +2158,46 @@ pub(crate) fn device_has_enabled_key_consumer(device: &yeban_model::DeviceDefini
 
 /// 侧链边指向的目标轨若没有启用的 key 消费器件（压缩/门限/多段压/动态 EQ），
 /// 这条侧链不会改变声音：逐边响亮告警（ISS-MXWJ1249-58B720）。
-fn sidechain_missing_consumer_warnings(project: &YebanProjectV1) -> Vec<Value> {
-    let mut out = Vec::new();
-    for edge in project.routing_graph.edges.values() {
-        if edge.kind != yeban_model::project::RoutingKind::Sidechain {
-            continue;
-        }
-        let Some(dest) = project.tracks.get(&edge.destination_node) else {
-            continue;
-        };
-        let has_consumer = dest.devices.iter().any(device_has_enabled_key_consumer);
-        if has_consumer {
-            continue;
-        }
-        out.push(serde_json::json!({
-            "code": "sidechainMissingKeyConsumer",
-            "hint": format!(
-                "侧链边 {}（{} → {}）的目标轨 [{}] 没有启用的 key 消费器件（压缩/门限/多段压/动态 EQ）；DeEsser / Limiter / VocalRider 不消费外部 key，这条侧链不会改变声音",
-                edge.id.to_canonical_string(),
-                edge.source_node.to_canonical_string(),
-                edge.destination_node.to_canonical_string(),
-                dest.name,
-            ),
-        }));
+/// 渲染回执与 connectRouting 编辑回执共用这一条判定，避免两处口径漂移。
+pub(super) fn sidechain_missing_consumer_warning(
+    project: &YebanProjectV1,
+    edge: &yeban_model::RoutingEdge,
+) -> Option<Value> {
+    if edge.kind != yeban_model::project::RoutingKind::Sidechain {
+        return None;
     }
-    out
+    let dest = project.tracks.get(&edge.destination_node)?;
+    let has_consumer = dest.devices.iter().any(device_has_enabled_key_consumer);
+    if has_consumer {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "sidechainMissingKeyConsumer",
+        "edgeId": edge.id.to_canonical_string(),
+        "edgeKind": "Sidechain",
+        "sourceNode": edge.source_node.to_canonical_string(),
+        "destinationNode": edge.destination_node.to_canonical_string(),
+        "destinationName": dest.name,
+        "destinationTrackId": edge.destination_node.to_canonical_string(),
+        "gainDb": edge.gain_db,
+        "consumerConnected": false,
+        "hint": format!(
+            "侧链边 {}（{} → {}）的目标轨 [{}] 没有启用的 key 消费器件（压缩/门限/多段压/动态 EQ）；DeEsser / Limiter / VocalRider 不消费外部 key，这条侧链不会改变声音",
+            edge.id.to_canonical_string(),
+            edge.source_node.to_canonical_string(),
+            edge.destination_node.to_canonical_string(),
+            dest.name,
+        ),
+    }))
+}
+
+fn sidechain_missing_consumer_warnings(project: &YebanProjectV1) -> Vec<Value> {
+    project
+        .routing_graph
+        .edges
+        .values()
+        .filter_map(|edge| sidechain_missing_consumer_warning(project, edge))
+        .collect()
 }
 
 /// 静音的 sidechain key 轨预警（T-FIX-2020449）：key 抽头在插入链之后、

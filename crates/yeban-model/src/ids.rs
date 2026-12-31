@@ -81,8 +81,11 @@ impl fmt::Display for EntityId {
 const MAX_ECHO_CHARS: usize = 64;
 
 /// 把不可信输入收成有界回显：≤64 字符原样保留（既有错误文案不变），
-/// 更长只留前 64 字符并标注总长度。
-fn bounded_echo(value: &str) -> String {
+/// 更长只留前 64 字符并标注总长度。畸形输入回显的唯一实现：
+/// id/哈希（T-FIX-2020538）与 MCP `setParam` 的畸形 `delta`/`value`
+/// （T-FIX-2020747）共用，不得复制第二份截断逻辑。
+#[must_use]
+pub fn bounded_echo(value: &str) -> String {
     let total = value.chars().count();
     if total <= MAX_ECHO_CHARS {
         return value.to_owned();

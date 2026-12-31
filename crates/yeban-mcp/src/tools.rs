@@ -4575,6 +4575,11 @@ fn compact_input_schema(value: &mut Value, depth: usize) {
                                 || text.contains("dB[-60,24]")
                                 || text.contains("Hold 保持起点值")
                                 || text.contains("曲线语义")
+                                // ISS-MYAG7HZP-8E6D66: setParam DeviceParam
+                                // addressing contract must survive compaction;
+                                // without it the one-of constraints are only
+                                // discoverable by trial and error.
+                                || text.contains("DeviceParam 寻址")
                         });
                 if !keep_desc {
                     map.remove("description");
