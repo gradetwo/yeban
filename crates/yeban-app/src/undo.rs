@@ -276,8 +276,35 @@ enum UndoBackend {
 /// 界面动作日志的固定容量。
 pub const ACTION_LOG_CAPACITY: usize = 512;
 
-/// `UndoPort::fingerprint` 的修订缓存键：`(保存代际, 分支, 头节点, 撤销步数)`。
-type FingerprintCacheKey = (u64, String, Option<EntityId>, usize);
+/// `UndoPort::fingerprint` 的修订缓存键：`(保存代际, 分支, 头节点, 撤销步数,
+/// 提案段摘要)`。提案段必须进键（T-FIX-2020616）：新建/处置提案不推进头节点，
+/// 不进键会命中旧指纹，纯 pending 工程被误判干净、关闭静默丢提案。
+type FingerprintCacheKey = (u64, String, Option<EntityId>, usize, String);
+
+/// 提案段摘要：有段为段字节 SHA-256，无段为空字节 SHA-256（与 MCP 领域
+/// `proposals_segment_digest` 同口径）。
+#[must_use]
+pub fn proposals_segment_digest(proposals: Option<&[u8]>) -> String {
+    use sha2::Digest as _;
+    let digest = sha2::Sha256::digest(proposals.unwrap_or(&[]));
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// 文档指纹（T-FIX-2020616）：工程指纹与提案段摘要的合成。未保存保护的
+/// 保存点与当前值都必须用这一口径，纯 pending 改动才会被判脏。
+#[must_use]
+pub fn document_fingerprint(project_fingerprint: &str, proposals: Option<&[u8]>) -> String {
+    use sha2::Digest as _;
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(project_fingerprint.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(proposals_segment_digest(proposals).as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 /// 界面 → 会话的**唯一**入口。
 #[derive(Debug)]
@@ -544,10 +571,26 @@ impl UndoPort {
         *self.proposals.borrow_mut() = proposals;
     }
 
-    /// 当前端口持有的未合并提案段原始字节（保存 / 另存回写用）。
+    /// 当前未合并提案段原始字节（保存 / 另存回写 / 未保存保护用）。
+    ///
+    /// T-FIX-2020616：挂了控制面时读**权威活段**——进程内 MCP 新建的提案
+    /// 只活在权威里，打开时捕获的旧段会让保存回写与判脏都看不见它。
+    /// 无控制面时用打开时换入的段。
     #[must_use]
     pub fn proposals(&self) -> Option<Vec<u8>> {
-        self.proposals.borrow().clone()
+        match &*self.session.borrow() {
+            #[cfg(feature = "in-process-mcp")]
+            UndoBackend::Authority(authority) => authority
+                .proposals_segment()
+                .unwrap_or_else(|_| self.proposals.borrow().clone()),
+            UndoBackend::Local(_) => self.proposals.borrow().clone(),
+        }
+    }
+
+    /// 当前提案段摘要（未保存保护的提案账本用，见 `dirty_guard`）。
+    #[must_use]
+    pub fn proposals_digest(&self) -> String {
+        proposals_segment_digest(self.proposals().as_deref())
     }
 
     /// 池里某个哈希的零拷贝共享引用（UI 线程只读探测 / 交给后台线程分析或导出，避免大音频 `memcpy`）。
@@ -770,28 +813,33 @@ impl UndoPort {
         }
     }
 
-    /// 当前工程指纹（模型容器字节的 SHA-256；按修订游标缓存，未命中时零克隆计算）。
+    /// 当前**文档**指纹（T-FIX-2020616：工程容器 SHA-256 与提案段摘要的
+    /// 合成，见 [`document_fingerprint`]；按修订游标 + 提案摘要缓存）。
+    /// 纯 pending 改动不推进头节点，但会改变本指纹，未保存保护据此判脏。
     #[must_use]
     pub fn fingerprint(&self) -> Option<String> {
         let display = self.display();
+        let proposals = self.proposals();
         let cache_key = (
             crate::autosave::save_generation(),
             display.branch,
             display.head,
             display.undone,
+            proposals_segment_digest(proposals.as_deref()),
         );
         if let Some((cached_key, cached_fp)) = self.fingerprint_cache.borrow().as_ref()
             && *cached_key == cache_key
         {
             return Some(cached_fp.clone());
         }
-        let computed = match &*self.session.borrow() {
+        let project_fp = match &*self.session.borrow() {
             UndoBackend::Local(session) => session.fingerprint().ok(),
             #[cfg(feature = "in-process-mcp")]
             UndoBackend::Authority(authority) => authority
                 .with_project(|project| project_fingerprint(project).ok())
                 .flatten(),
         };
+        let computed = project_fp.map(|fp| document_fingerprint(&fp, proposals.as_deref()));
         if let Some(ref fp) = computed {
             *self.fingerprint_cache.borrow_mut() = Some((cache_key, fp.clone()));
         }
@@ -1199,5 +1247,29 @@ fn refusal_from_fault(fault: Fault) -> UndoRefusal {
         Fault::Impl { error } => UndoRefusal::Model {
             detail: format!("{error:?}"),
         },
+    }
+}
+
+#[cfg(test)]
+mod document_fingerprint_tests {
+    use super::{document_fingerprint, proposals_segment_digest};
+
+    /// T-FIX-2020616：纯 pending 改动（工程指纹不变、提案段变化）必须
+    /// 改变文档指纹；提案段回到保存态则指纹复原。
+    #[test]
+    fn document_fingerprint_tracks_proposals_segment() {
+        let project = "a".repeat(64);
+        let clean = document_fingerprint(&project, None);
+        let pending = document_fingerprint(&project, Some(br#"{"version":1,"proposals":[]}"#));
+        assert_ne!(clean, pending);
+        assert_eq!(clean, document_fingerprint(&project, None));
+        assert_ne!(
+            proposals_segment_digest(None),
+            proposals_segment_digest(Some(b"segment"))
+        );
+        assert_eq!(
+            proposals_segment_digest(None),
+            proposals_segment_digest(Some(&[]))
+        );
     }
 }

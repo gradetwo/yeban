@@ -1031,6 +1031,84 @@ pub fn pending_proposals_notice(proposals: Option<&[u8]>, lang: Language) -> Opt
     ))
 }
 
+/// 未保存确认对话框里的 pending 披露（T-FIX-2020616）：`{1}` = 未合并提案
+/// 个数，`{2}` = 提案 ID 清单（至多 8 个，超出以 `…` 收尾）。九语同序。
+const PENDING_PROPOSALS_GUARD_DETAIL_IN: [&str; 9] = [
+    "另有 {1} 条未合并的待确认提案尚未保存（{2}）：保存会原样保留这些提案；放弃改动将丢失未保存的提案。",
+    "There are also {1} unmerged pending proposal(s) not yet saved ({2}): saving preserves them as-is; discarding changes loses the unsaved proposals.",
+    "Il y a aussi {1} proposition(s) en attente non fusionnée(s) et non enregistrée(s) ({2}) : enregistrer les conserve telles quelles ; ignorer les modifications perd les propositions non enregistrées.",
+    "También hay {1} propuesta(s) pendiente(s) sin fusionar y sin guardar ({2}): guardar las conserva tal cual; descartar los cambios pierde las propuestas sin guardar.",
+    "Também há {1} proposta(s) pendente(s) não mesclada(s) e não salva(s) ({2}): salvar as preserva como estão; descartar as alterações perde as propostas não salvas.",
+    "未マージで未保存の保留中提案があと {1} 件あります（{2}）：保存すればそのまま保持されます。変更を破棄すると未保存の提案は失われます。",
+    "병합되지 않았고 아직 저장되지 않은 보류 중 제안이 {1}개 더 있습니다({2}): 저장하면 그대로 보존되고, 변경을 버리면 저장되지 않은 제안은 사라집니다.",
+    "Есть ещё {1} неслитых ожидающих предложений, которые не сохранены ({2}): сохранение сохранит их как есть; отмена изменений потеряет несохранённые предложения.",
+    "Es gibt außerdem {1} nicht zusammengeführte, noch nicht gespeicherte Vorschläge ({2}): Speichern bewahrt sie unverändert; Verwerfen der Änderungen verliert die ungespeicherten Vorschläge.",
+];
+
+/// 提案处置（采纳/放弃已保存提案）未保存时的确认披露（T-FIX-2020616）：
+/// 此时段内已无 open 提案，个数披露不适用，但处置本身未落盘。九语同序。
+const PROPOSALS_DISPOSITION_UNSAVED_DETAIL_IN: [&str; 9] = [
+    "提案的采纳/放弃处置尚未保存：保存后才落盘，放弃改动将丢失这次处置。",
+    "Proposal accept/reject decisions are not yet saved: they are only written on save; discarding changes loses those decisions.",
+    "Les décisions d'acceptation/rejet des propositions ne sont pas encore enregistrées : elles ne sont écrites qu'à l'enregistrement ; ignorer les modifications les perd.",
+    "Las decisiones de aceptar/rechazar propuestas aún no están guardadas: solo se escriben al guardar; descartar los cambios las pierde.",
+    "As decisões de aceitar/rejeitar propostas ainda não foram salvas: só são gravadas ao salvar; descartar as alterações as perde.",
+    "提案の採用/破棄の判断はまだ保存されていません：保存時にのみ書き込まれ、変更を破棄すると失われます。",
+    "제안 채택/포기 결정이 아직 저장되지 않았습니다: 저장할 때만 기록되며, 변경을 버리면 사라집니다.",
+    "Решения о принятии/отклонении предложений ещё не сохранены: они записываются только при сохранении; отмена изменений их потеряет.",
+    "Entscheidungen zum Annehmen/Ablehnen von Vorschlägen sind noch nicht gespeichert: Sie werden erst beim Speichern geschrieben; Verwerfen der Änderungen verliert sie.",
+];
+
+/// 容器提案段里的未合并提案 ID 清单（段内顺序；无段/坏段返回空）。
+#[must_use]
+pub fn pending_proposal_ids(proposals: Option<&[u8]>) -> Vec<String> {
+    let Some(bytes) = proposals else {
+        return Vec::new();
+    };
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("proposals")
+                .and_then(serde_json::Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| {
+                            item.get("id")
+                                .and_then(serde_json::Value::as_str)
+                                .map(str::to_owned)
+                        })
+                        .collect()
+                })
+        })
+        .unwrap_or_default()
+}
+
+/// 未保存确认对话框必须披露的 pending 个数与 ID（T-FIX-2020616 /
+/// ISS-MYA3RV8Y-FA3DAD）。无未合并提案返回 `None`。
+#[must_use]
+pub fn pending_proposals_guard_detail(proposals: Option<&[u8]>, lang: Language) -> Option<String> {
+    let ids = pending_proposal_ids(proposals);
+    if ids.is_empty() {
+        return None;
+    }
+    let mut shown: Vec<String> = ids.iter().take(8).cloned().collect();
+    if ids.len() > shown.len() {
+        shown.push("…".to_owned());
+    }
+    Some(fill(
+        PENDING_PROPOSALS_GUARD_DETAIL_IN[language_index(lang)],
+        &[&ids.len().to_string(), &shown.join(", ")],
+    ))
+}
+
+/// 提案处置未保存时的确认披露（T-FIX-2020616）。
+#[must_use]
+pub fn proposals_disposition_unsaved_detail(lang: Language) -> String {
+    PROPOSALS_DISPOSITION_UNSAVED_DETAIL_IN[language_index(lang)].to_owned()
+}
+
 /// 打开工程时**必须可见**的装载说明：写入方差异与逐条装载处理（T-FIX-2003921）。
 #[must_use]
 pub fn open_compatibility_notice(
@@ -1133,5 +1211,30 @@ mod tests {
                 .is_none()
         );
         assert!(pending_proposals_notice(Some(b"{"), Language::EnUs).is_none());
+    }
+
+    /// T-FIX-2020616：未保存确认对话框须披露 pending 个数与 ID；
+    /// 无 pending 不披露；处置未保存文案九语非空。
+    #[test]
+    fn pending_proposals_guard_detail_discloses_count_and_ids() {
+        let segment = br#"{"version":1,"proposals":[{"id":"01AAA"},{"id":"01BBB"}]}"#;
+        assert_eq!(pending_proposal_ids(Some(segment)), ["01AAA", "01BBB"]);
+        let zh = pending_proposals_guard_detail(Some(segment), Language::ZhCn).expect("zh detail");
+        assert!(zh.contains("2 条未合并"), "{zh}");
+        assert!(zh.contains("01AAA") && zh.contains("01BBB"), "{zh}");
+        let en = pending_proposals_guard_detail(Some(segment), Language::EnUs).expect("en detail");
+        assert!(en.contains("2 unmerged pending proposal(s)"), "{en}");
+        assert!(en.contains("01AAA"), "{en}");
+        assert!(pending_proposals_guard_detail(None, Language::EnUs).is_none());
+        assert!(
+            pending_proposals_guard_detail(
+                Some(br#"{"version":1,"proposals":[]}"#),
+                Language::EnUs
+            )
+            .is_none()
+        );
+        for lang in Language::ALL {
+            assert!(!proposals_disposition_unsaved_detail(lang).trim().is_empty());
+        }
     }
 }

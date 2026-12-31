@@ -319,7 +319,13 @@ pub fn wire_save_with_engine(
             }
             // T-FIX-2019608：保存点指纹在 worker 里算（改 playhead 之前，
             // 与旧 UI 线程口径同值），完成回执在 UI 线程登记。
-            let fingerprint = crate::undo::project_fingerprint(&worker_project).ok();
+            // T-FIX-2020616：保存点指纹与当前文档指纹同口径（折叠提案段），
+            // 并记账提案摘要；保存后纯 pending 不再误报脏、未保存提案不漏报。
+            let fingerprint = crate::undo::project_fingerprint(&worker_project)
+                .ok()
+                .map(|fp| crate::undo::document_fingerprint(&fp, proposals.as_deref()));
+            let saved_proposals_digest =
+                crate::undo::proposals_segment_digest(proposals.as_deref());
             let audible_end = crate::bridge::project_audible_end_tick(&worker_project);
             worker_project.transport.playhead_ticks = Some(if audible_end > 0 {
                 playhead_ticks.min(audible_end)
@@ -491,6 +497,9 @@ pub fn wire_save_with_engine(
                     };
                     crate::dirty_guard::mark_saved_at(saved_head, saved_eff);
                     crate::dirty_guard::mark_saved_fingerprint(fingerprint);
+                    crate::dirty_guard::mark_saved_proposals_digest(Some(
+                        saved_proposals_digest,
+                    ));
                     if let Some(live) = synced_live.as_ref() {
                         refresh_undo_window(&ui, live, true);
                     }
@@ -1231,6 +1240,25 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     }
 }
 
+/// 未保存守卫装配（T-FIX-2020616）：判定前现读文档指纹与提案段摘要，
+/// 并把 pending 披露写进确认对话框。返回提案段是否有未保存改动——
+/// 纯 pending 关闭/切换必须据此提示，不得静默丢失提案。
+pub fn arm_unsaved_guard(ui: &MainWindow, port: &UndoPort) -> bool {
+    crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+    crate::dirty_guard::set_current_proposals_digest(Some(port.proposals_digest()));
+    let proposals_unsaved = crate::dirty_guard::current_proposals_unsaved();
+    let detail = if proposals_unsaved {
+        crate::open::pending_proposals_guard_detail(port.proposals().as_deref(), current_language())
+            .unwrap_or_else(
+                || crate::open::proposals_disposition_unsaved_detail(current_language()),
+            )
+    } else {
+        String::new()
+    };
+    ui.set_unsaved_pending_detail(detail.into());
+    proposals_unsaved
+}
+
 /// ⭐ **「打开一个已经挑好的路径」的能力面**（[`wire_open_project`] 的装配输入）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpenArchiveFacts {
@@ -1645,6 +1673,7 @@ impl PortOpenProject {
                 remember_saved_project(snapshot);
             }
             crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
+            crate::dirty_guard::mark_saved_proposals_digest(Some(self.port.proposals_digest()));
         }
         apply_opened_project_save_status(ui, source_path.as_deref());
         reset_plugin_panel_for_project_switch(ui);
@@ -3429,8 +3458,8 @@ pub fn wire_open_project(
         let port = port.map(Rc::clone);
         install_forwarded_open_handler(Rc::new(move |ui, path| {
             if let Some(port) = &port {
-                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
-                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                let proposals_unsaved = arm_unsaved_guard(ui, port);
+                if crate::dirty_guard::current_is_dirty(port.display().head) || proposals_unsaved {
                     FORWARDED_OPEN_PATH.with(|slot| *slot.borrow_mut() = Some(path.clone()));
                     ui.set_open_project_confirm_detail(
                         crate::l9!(crate::host::current_language();
@@ -3485,9 +3514,10 @@ pub fn wire_open_project(
                     display.head,
                     display.undone,
                 );
-                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
-                if crate::dirty_guard::current_is_dirty_effective(effective)
-                    && crate::dirty_guard::current_is_dirty(display.head)
+                let proposals_unsaved = arm_unsaved_guard(&ui, port);
+                if (crate::dirty_guard::current_is_dirty_effective(effective)
+                    && crate::dirty_guard::current_is_dirty(display.head))
+                    || proposals_unsaved
                 {
                     ui.set_open_project_confirm_open(true);
                     return;
@@ -4070,8 +4100,8 @@ pub fn wire_new_project(
         ui.on_new_project(move || {
             let ui = upgrade_ui!(weak);
             if let Some(port) = &port {
-                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
-                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                let proposals_unsaved = arm_unsaved_guard(&ui, port);
+                if crate::dirty_guard::current_is_dirty(port.display().head) || proposals_unsaved {
                     ui.set_new_project_confirm_open(true);
                     return;
                 }
@@ -4251,8 +4281,8 @@ pub fn wire_project_templates(
         ui.on_new_from_template(move || {
             let ui = upgrade_ui!(weak);
             if let Some(port) = &port {
-                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
-                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                let proposals_unsaved = arm_unsaved_guard(&ui, port);
+                if crate::dirty_guard::current_is_dirty(port.display().head) || proposals_unsaved {
                     ui.set_new_from_template_confirm_open(true);
                     return;
                 }

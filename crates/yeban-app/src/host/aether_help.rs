@@ -4648,8 +4648,10 @@ pub fn wire_aether_actions(
                         if !finish_recording_before_exit(&ui) {
                             return;
                         }
-                        crate::dirty_guard::set_current_fingerprint(port.fingerprint());
-                        if crate::dirty_guard::current_is_dirty(port.display().head) {
+                        let proposals_unsaved = arm_unsaved_guard(&ui, &port);
+                        if crate::dirty_guard::current_is_dirty(port.display().head)
+                            || proposals_unsaved
+                        {
                             ui.set_quit_confirm_open(true);
                         } else {
                             cancel_and_wait_wav_export(); // ⭐ T-FIX-2003176：退出前先取消并 join 分轨 worker，
@@ -8627,6 +8629,7 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
     let saved = Rc::new(crate::dirty_guard::SavedHead::new());
     saved.mark_saved(port.display().head);
     saved.mark_saved_fingerprint(port.fingerprint());
+    saved.mark_saved_proposals_digest(Some(port.proposals_digest()));
     crate::dirty_guard::install(Rc::clone(&saved));
 
     let weak = ui.as_weak();
@@ -8711,8 +8714,9 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
                     } else {
                         let recording_finished = finish_recording_before_exit(&ui);
                         let dirty = if recording_finished {
-                            crate::dirty_guard::set_current_fingerprint(p.fingerprint());
+                            let proposals_unsaved = arm_unsaved_guard(&ui, &p);
                             crate::dirty_guard::current_is_dirty(p.display().head)
+                                || proposals_unsaved
                         } else {
                             false
                         };

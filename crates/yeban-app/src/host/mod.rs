@@ -3264,6 +3264,7 @@ pub use project_io::apply_opened_project_save_status;
 pub use project_io::apply_pending_open_project;
 pub use project_io::apply_pending_plugin_load;
 pub use project_io::apply_save_outcome;
+pub use project_io::arm_unsaved_guard;
 pub use project_io::audio_clip_skip_notice;
 pub use project_io::autosave_archive;
 pub use project_io::cancel_active_audio_import;
