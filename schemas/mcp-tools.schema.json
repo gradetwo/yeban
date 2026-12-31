@@ -8118,6 +8118,7 @@
             },
             "proposalId": {
               "description": "提案分支 EntityId (26 字符 ULID); 提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
+              "maxLength": 26,
               "type": "string"
             }
           },
@@ -8142,6 +8143,7 @@
             },
             "proposalId": {
               "description": "提案分支 EntityId (26 字符 ULID); 提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
+              "maxLength": 26,
               "type": "string"
             },
             "reason": {
