@@ -140,25 +140,56 @@ impl Locale {
     }
 }
 
+/// 回显上限（字符数）：超长原值只回显前这么多字符并加省略标记，
+/// 避免无界原值两次灌满 stderr（T-FIX-2020939）。
+const ECHO_MAX_CHARS: usize = 64;
+
+/// 把用户给的无效原值净化成可安全回显到 stderr 的形式：截断到
+/// [`ECHO_MAX_CHARS`] 字符（超出加 `…`），控制字符（含 ANSI 转义的
+/// ESC、换行、回车）、双向/零宽格式字符与反引号一律转义为可见的
+/// `\u{...}` / `\n` 等字面形式，不让原值着色终端或伪造日志行。
+/// 双语两处回显共用这一次净化的结果，不各写一份。
+fn sanitized_echo(raw: &str) -> String {
+    let mut out = String::new();
+    let mut chars = raw.chars();
+    for ch in chars.by_ref().take(ECHO_MAX_CHARS) {
+        if ch == '`' {
+            out.push_str("\\`");
+        } else if ch.is_control()
+            || matches!(
+                ch,
+                '\u{200b}'..='\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2060}'..='\u{2064}'
+                    | '\u{feff}'
+            )
+        {
+            out.extend(ch.escape_debug());
+        } else {
+            out.push(ch);
+        }
+    }
+    if chars.next().is_some() {
+        out.push('…');
+    }
+    out
+}
+
 /// 无效 locale 的拒绝信息（语言未知，故中英双语；列全部支持集合）。
+/// 原值经 [`sanitized_echo`] 净化后在双语两处回显同一份结果。
 #[must_use]
 pub fn invalid_locale_message(raw: &str) -> String {
+    let echo = sanitized_echo(raw);
+    let codes = Locale::supported_codes().join(", ");
+    let aliases = Locale::ALL
+        .iter()
+        .map(|locale| locale.alias())
+        .collect::<Vec<_>>()
+        .join(", ");
     format!(
-        "invalid {LOCALE_ENV} `{raw}`: supported locales are {} (aliases {}); \
+        "invalid {LOCALE_ENV} `{echo}`: supported locales are {codes} (aliases {aliases}); \
          unset {LOCALE_ENV} for the default zh-CN. \
-         无效的 {LOCALE_ENV} `{raw}`：支持的语言为 {}（别名 {}）；不设 {LOCALE_ENV} 时默认 zh-CN。",
-        Locale::supported_codes().join(", "),
-        Locale::ALL
-            .iter()
-            .map(|locale| locale.alias())
-            .collect::<Vec<_>>()
-            .join(", "),
-        Locale::supported_codes().join(", "),
-        Locale::ALL
-            .iter()
-            .map(|locale| locale.alias())
-            .collect::<Vec<_>>()
-            .join(", "),
+         无效的 {LOCALE_ENV} `{echo}`：支持的语言为 {codes}（别名 {aliases}）；不设 {LOCALE_ENV} 时默认 zh-CN。"
     )
 }
 
@@ -1063,6 +1094,55 @@ mod tests {
             assert!(err.contains(code), "rejection lists {code}: {err}");
         }
         assert!(Locale::from_env_value(Some("")).is_err());
+    }
+
+    #[test]
+    fn invalid_echo_is_truncated_and_escaped_in_both_languages() {
+        // 超长：5000 个 x 只回显前 64 字符 + 省略标记，双语两处一致，
+        // 整条信息有界且支持集合仍完整列出。
+        let long = "x".repeat(5000);
+        let err = Locale::from_env_value(Some(&long)).expect_err("overlong rejected");
+        assert!(
+            !err.contains(&"x".repeat(ECHO_MAX_CHARS + 1)),
+            "echo must be truncated: {} bytes",
+            err.len()
+        );
+        assert_eq!(
+            err.matches(&format!("`{}…`", "x".repeat(ECHO_MAX_CHARS)))
+                .count(),
+            2,
+            "both language sites echo the same truncated value: {err}"
+        );
+        assert!(
+            err.len() < 1024,
+            "message stays bounded: {} bytes",
+            err.len()
+        );
+        for code in Locale::supported_codes() {
+            assert!(err.contains(code), "rejection lists {code}: {err}");
+        }
+
+        // ANSI/控制字符：ESC 不得原样进信息，转义为可见字面形式。
+        let ansi = "\u{1b}[31mred\u{1b}[0m";
+        let err = Locale::from_env_value(Some(ansi)).expect_err("ansi rejected");
+        assert!(
+            !err.contains('\u{1b}'),
+            "raw ESC must not pass through: {err:?}"
+        );
+        assert_eq!(err.matches("\\u{1b}[31mred\\u{1b}[0m").count(), 2, "{err}");
+
+        // 换行/回车：不得伪造日志行，转义为 \n / \r 字面形式，
+        // 整条信息保持单行。
+        let err = Locale::from_env_value(Some("a\nb\r\nc")).expect_err("newline rejected");
+        assert!(
+            !err.contains('\n') && !err.contains('\r'),
+            "single line: {err:?}"
+        );
+        assert_eq!(err.matches("`a\\nb\\r\\nc`").count(), 2, "{err}");
+
+        // 正常无效值：原样回显两次（不截断、不转义），仍列支持集合。
+        let err = Locale::from_env_value(Some("xx")).expect_err("invalid rejected");
+        assert_eq!(err.matches("`xx`").count(), 2, "{err}");
     }
 
     #[test]
