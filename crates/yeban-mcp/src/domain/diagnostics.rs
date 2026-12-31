@@ -12,6 +12,8 @@ pub struct DiagnosticsExport {
     pub out_dir: Option<std::path::PathBuf>,
     /// `includeProject`：默认 `false`（隐私决定）。`true` 时才把工程文档放进 `project/`。
     pub include_project: bool,
+    /// 是否允许覆盖已存在的同名诊断包（默认 `false`：响亮拒绝 exportTargetExists）。
+    pub overwrite: bool,
 }
 
 /// 读一个可选布尔入参（缺省 `false`；给了非布尔值就带内拒绝，不猜）。
@@ -48,9 +50,11 @@ pub fn plan(
         store::guard_directory_output_with_sandbox(out_dir, active_path, sandbox_project_path)?;
     }
     let include_project = bool_arg(arguments, "includeProject")?;
+    let overwrite = bool_arg(arguments, "overwrite")?;
     Ok(DiagnosticsExport {
         out_dir,
         include_project,
+        overwrite,
     })
 }
 
@@ -153,8 +157,22 @@ pub fn apply(
         project: &project_files,
         disclosures: &disclosures,
     };
-    let report = yeban_diagnostics::export_diagnostics(&out_dir, inputs)
-        .map_err(|e| Fault::io_msg(format!("导出诊断包失败: {e}")))?;
+    let policy = yeban_diagnostics::ExportPolicy {
+        overwrite: planned.overwrite,
+    };
+    let report =
+        yeban_diagnostics::export_diagnostics(&out_dir, inputs, policy).map_err(|e| match e {
+            yeban_diagnostics::DiagError::TargetExists(path) => Fault::conflict(
+                format!("同名诊断包已存在，拒绝覆盖：{}", path.display()),
+                serde_json::json!({
+                    "reason": "exportTargetExists",
+                    "path": path.display().to_string(),
+                    "overwrite": planned.overwrite,
+                    "hint": "确认要替换该诊断包后传入 overwrite=true；或换一个输出目录。",
+                }),
+            ),
+            other => Fault::io_msg(format!("导出诊断包失败: {other}")),
+        })?;
 
     let entries: Vec<Value> = report
         .entries
@@ -221,5 +239,6 @@ pub fn apply(
         "pluginsNotExecuted": plugins_not_executed,
         "missingAudioAssets": missing_audio_assets,
         "missingAudioAssetCount": missing_audio_assets.len(),
+        "overwritten": report.overwritten,
     })))
 }

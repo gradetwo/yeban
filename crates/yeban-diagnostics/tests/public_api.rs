@@ -15,7 +15,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use yeban_diagnostics::{
-    BundleInputs, DiagError, collect_bundle_from, export_diagnostics, redact,
+    BundleInputs, DiagError, ExportPolicy, collect_bundle_from, export_diagnostics, redact,
     unavailable_config_json, unavailable_config_json_with_reason, unavailable_crashes_entry,
     unavailable_logs_entry,
 };
@@ -121,7 +121,8 @@ fn unavailable_entries_are_explicit_placeholders() {
 #[test]
 fn missing_out_dir_is_refused() {
     let dir = scratch("missing").join("does-not-exist");
-    let error = export_diagnostics(&dir, BundleInputs::default()).expect_err("不得静默成功");
+    let error = export_diagnostics(&dir, BundleInputs::default(), ExportPolicy::default())
+        .expect_err("不得静默成功");
     match error {
         DiagError::MissingOutDir(path) => assert_eq!(path, dir),
         other => panic!("必须是 MissingOutDir，实际: {other}"),
@@ -148,6 +149,7 @@ fn illegal_entry_names_are_refused() {
                 logs: &logs,
                 ..BundleInputs::default()
             },
+            ExportPolicy::default(),
         );
         let error = result.expect_err(&format!("非法条目名 {bad:?} 必须被拒绝"));
         assert!(
@@ -181,6 +183,7 @@ fn export_lists_every_entry_and_matches_the_manifest() {
             project: &project,
             ..BundleInputs::default()
         },
+        ExportPolicy::default(),
     )
     .expect("正常采集必须成功");
 
@@ -408,5 +411,90 @@ fn diag_error_messages_name_the_failure_class() {
             text.contains("诊断包") || text.contains("输出目录"),
             "文案必须点明失败类别: {text}"
         );
+    }
+}
+
+/// 判据 12（T-FIX-2020626 / ISS-MYA403VT-7FCC91）：同名诊断包已存在时，
+/// 默认（`overwrite=false`）响亮拒绝且不改动预置/用户文件；授权覆盖才替换，
+/// 并在回执 `overwritten` 披露。
+#[test]
+fn existing_bundle_is_refused_by_default_and_disclosed_when_overwritten() {
+    let out = scratch("overwrite");
+    let logs = [("session.log".to_owned(), b"line=1\n".to_vec())];
+    let inputs = || BundleInputs {
+        state_json: Some(r#"{"engine":"idle"}"#),
+        logs: &logs,
+        ..BundleInputs::default()
+    };
+
+    // 包名内嵌 epoch 秒戳（`yeban-diagnostics-<sec>-<sha7>.zip`），同名碰撞只在
+    // 两次导出的同一秒内发生：对齐到秒起点再跑，跨秒则重试整段场景。
+    let mut verified = false;
+    for attempt in 0..5 {
+        align_to_second_start();
+        let first =
+            export_diagnostics(&out, inputs(), ExportPolicy::default()).expect("首次导出必须成功");
+        assert!(!first.overwritten, "首次导出不存在旧包: {first:?}");
+
+        // 预置/用户文件被篡改：模拟已存在的同名包。
+        std::fs::write(&first.path, b"TAMPER-SENTINEL").expect("写入预置包");
+
+        // 默认策略：拒绝覆盖，哨兵原样保留。
+        match export_diagnostics(&out, inputs(), ExportPolicy::default()) {
+            Err(DiagError::TargetExists(path)) => {
+                assert_eq!(path, first.path);
+                assert_eq!(
+                    std::fs::read(&first.path).expect("读预置包"),
+                    b"TAMPER-SENTINEL",
+                    "拒绝后预置包不得被改动"
+                );
+            }
+            Ok(other) => {
+                // 跨秒：第二次导出拿到了新名字，哨兵未被顶掉 → 重试。
+                assert_ne!(
+                    other.path, first.path,
+                    "attempt {attempt}: 静默覆盖了预置包"
+                );
+                assert_eq!(
+                    std::fs::read(&first.path).expect("读预置包"),
+                    b"TAMPER-SENTINEL",
+                    "attempt {attempt}: 预置包被改动"
+                );
+                continue;
+            }
+            Err(other) => panic!("同名包必须 TargetExists，实际: {other:?}"),
+        }
+
+        // 显式授权覆盖：替换旧包并披露 overwritten。
+        match export_diagnostics(&out, inputs(), ExportPolicy { overwrite: true }) {
+            Ok(replaced) if replaced.path == first.path => {
+                assert!(
+                    replaced.overwritten,
+                    "覆盖了已存在旧包必须披露: {replaced:?}"
+                );
+                assert_ne!(
+                    std::fs::read(&first.path).expect("读新包"),
+                    b"TAMPER-SENTINEL",
+                    "授权覆盖后旧哨兵必须被替换"
+                );
+                verified = true;
+                break;
+            }
+            Ok(_) => continue, // 跨秒：换了名字，重试整段场景
+            Err(other) => panic!("授权覆盖后必须成功: {other:?}"),
+        }
+    }
+    assert!(verified, "5 次对齐尝试都跨秒，未能复现同秒同名场景");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// 睡到下一个整秒刚过（毫秒 < 50 即视为已在秒首）。
+fn align_to_second_start() {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_millis())
+        .unwrap_or(0);
+    if millis > 50 {
+        std::thread::sleep(std::time::Duration::from_millis(u64::from(1000 - millis)));
     }
 }

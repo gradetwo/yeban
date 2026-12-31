@@ -6851,8 +6851,12 @@ impl App {
             config_json: Some(&config),
             ..Default::default()
         };
-        let report = yeban_diagnostics::export_diagnostics(&dir, inputs)
-            .map_err(|error| format!("诊断包导出失败：{error}"))?;
+        let report = yeban_diagnostics::export_diagnostics(
+            &dir,
+            inputs,
+            yeban_diagnostics::ExportPolicy { overwrite: true },
+        )
+        .map_err(|error| format!("诊断包导出失败：{error}"))?;
         let receipt = DiagnosticsReceipt {
             path: report.path.clone(),
             bytes: report.bytes,

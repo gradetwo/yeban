@@ -1139,7 +1139,11 @@ fn run_diagnostics_export(
         project: &project_files,
         ..Default::default()
     };
-    match yeban_diagnostics::export_diagnostics(&dir, inputs) {
+    match yeban_diagnostics::export_diagnostics(
+        &dir,
+        inputs,
+        yeban_diagnostics::ExportPolicy { overwrite: true },
+    ) {
         Ok(report) => {
             let project_included = report
                 .entries

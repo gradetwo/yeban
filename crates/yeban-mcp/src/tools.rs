@@ -2201,6 +2201,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "显式 opt-in: 是否把工程文档放进 project/ (默认 false, 隐私决定); 显式 true 但当前没有活跃工程 ⇒ 响亮拒绝且不写包",
             ).with_default(ParamDefault::Bool(false)),
             param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing same-named diagnostic bundle (default false: refuse with CONFLICT/exportTargetExists; true replaces it and the receipt discloses `overwritten`)",
+            ).with_default(ParamDefault::Bool(false)),
+            param(
                 "preflight",
                 "boolean",
                 false,
@@ -2291,7 +2297,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "exportEnd marker endMarkerName 工程级配置（REQ-03 / REQ-04 / REQ-11）：写入 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项）。`exportEnd` 支持三档 `endMode`: `lastNote` / `marker` / `fixedDuration`，配套字段 `endMarkerName`（marker 档：匹配播放标记 label/id 或曲式段落名/id，段落取末端 endTick；设置时校验名称存在，查 marker 可用 yeban_query_project 的 `fields:[\"markers\"]`）、`endDurationSeconds`（fixedDuration 必填正数）、`endPaddingSeconds`（尾部填充秒数）。`masterAutoHeadroomPeakDb` 合法域与 render 参数 `autoHeadroomPeakDb` 一致为 -24..=12 dBFS。非法值返回结构化 InvalidParameterRange 错误且不改工程",
             ),
         ],
-        errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange],
+        errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange, ErrorCode::Conflict],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-EXPORT-MIDI",

@@ -4,6 +4,14 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+/// 诊断包落盘策略：是否允许覆盖已存在的同名包。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExportPolicy {
+    /// `true` = 已存在同名包时覆盖，并在回执 `overwritten` 披露；
+    /// `false` = 响亮拒绝（`DiagError::TargetExists`），不静默覆盖。
+    pub overwrite: bool,
+}
+
 /// 采集内容由**调用方**提供 —— 采集器不猜业务状态。
 #[derive(Default)]
 pub struct BundleInputs<'a> {
@@ -44,6 +52,8 @@ pub struct BundleReport {
     pub sha256: String,
     /// 包内条目（含 `MANIFEST.txt` 自身）。
     pub entries: Vec<BundleEntry>,
+    /// 本次是否覆盖了一个已存在的同名包（`overwrite=true` 时才可能为真）。
+    pub overwritten: bool,
 }
 
 /// 失败原因。**不**吞异常：调用方（UI 对话框 / MCP 错误码）需要区分。
@@ -55,6 +65,8 @@ pub enum DiagError {
     Zip(String),
     /// 输出目录不存在。
     MissingOutDir(PathBuf),
+    /// 同名诊断包已存在且未授权覆盖（与导出 midi/musicxml 的 `exportTargetExists` 同口径）。
+    TargetExists(PathBuf),
 }
 
 impl std::fmt::Display for DiagError {
@@ -63,6 +75,7 @@ impl std::fmt::Display for DiagError {
             Self::Io(m) => write!(f, "诊断包 I/O 失败: {m}"),
             Self::Zip(m) => write!(f, "诊断包打包失败: {m}"),
             Self::MissingOutDir(p) => write!(f, "输出目录不存在: {}", p.display()),
+            Self::TargetExists(p) => write!(f, "同名诊断包已存在，拒绝覆盖: {}", p.display()),
         }
     }
 }
@@ -200,9 +213,13 @@ fn sanitize_bundle_entry_name(name: &str) -> Result<&str, DiagError> {
 }
 
 /// 采集并打包。返回落盘路径、字节数与包内清单。
+///
+/// 同名包已存在时：`policy.overwrite=false` 响亮拒绝（[`DiagError::TargetExists`]），
+/// 不静默覆盖；`policy.overwrite=true` 才覆盖，并在回执 `overwritten` 披露。
 pub fn export_diagnostics(
     out_dir: &Path,
     inputs: BundleInputs<'_>,
+    policy: ExportPolicy,
 ) -> Result<BundleReport, DiagError> {
     if !out_dir.is_dir() {
         return Err(DiagError::MissingOutDir(out_dir.to_path_buf()));
@@ -273,6 +290,16 @@ pub fn export_diagnostics(
     let short = &digest[..7];
     let file_name = format!("yeban-diagnostics-{}-{short}.zip", now_stamp());
     let path = out_dir.join(&file_name);
+    // 同名包是否已存在（含悬空符号链接，与导出 midi/musicxml 的存在性口径一致）。
+    // 未授权覆盖时响亮拒绝，不静默顶掉预置/用户文件。
+    let target_existed = match std::fs::symlink_metadata(&path) {
+        Ok(_) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(DiagError::Io(error.to_string())),
+    };
+    if target_existed && !policy.overwrite {
+        return Err(DiagError::TargetExists(path));
+    }
     static DIAG_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = DIAG_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp_path = out_dir.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
@@ -296,6 +323,7 @@ pub fn export_diagnostics(
         bytes: zip_bytes.len() as u64,
         sha256: digest,
         entries,
+        overwritten: target_existed,
     })
 }
 
