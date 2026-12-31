@@ -33,6 +33,7 @@
         "externalDeviceUnbound",
         "frozenBakeFailed",
         "frozenTrackMixEdit",
+        "harmonyOutOfScale",
         "highGainHeadroomRisk",
         "importPoolOnly",
         "incompleteDrumNoteMap",

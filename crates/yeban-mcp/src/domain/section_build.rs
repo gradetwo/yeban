@@ -285,6 +285,8 @@ pub struct SectionPlan {
     pub unwired: Vec<&'static str>,
     /// theory 路径的**解析回显**（与 [`PlanOptions::progression`] 同一次解析的结果）。
     pub resolved_params: Vec<Value>,
+    /// 规划期披露（进响应 `warnings[]`）：如走向和弦音离开请求音阶。
+    pub warnings: Vec<Value>,
     /// 已通过模拟与校验的工程副本（供 `propose_draft_impl` 复用，免去二次整库深拷贝与重放）。
     pub(crate) simulated: Option<YebanProjectV1>,
 }
@@ -1440,6 +1442,58 @@ fn theory_resolved_params(
     ]
 }
 
+/// T-FIX-2020600: 走向的罗马数字性质（I/vi/IV/V 等）不随请求音阶改写，
+/// 异域音阶（whole_tone/harmonic_minor/blues/locrian 等）下和弦构成音会
+/// 离开音阶、与音阶内旋律相撞。此前响应 `warnings=[]` 静默放行；现在逐
+/// 和弦披露离调音级（同和弦多小节合并，bars 列全），不改生成结果本身。
+fn theory_harmony_warnings(
+    theory: &TheoryInput,
+    spans: &[ChordSpan],
+    ticks_per_bar: u64,
+) -> Vec<Value> {
+    let mut chords: Vec<Value> = Vec::new();
+    for span in spans {
+        let out_of_scale: Vec<u8> = span
+            .chord
+            .pitch_classes()
+            .into_iter()
+            .filter(|pc| !theory.scale.contains(*pc))
+            .map(|pc| pc.semitones())
+            .collect();
+        if out_of_scale.is_empty() {
+            continue;
+        }
+        let bar = span.start_tick / ticks_per_bar.max(1) + 1;
+        let symbol = span.chord.symbol();
+        if let Some(existing) = chords.iter_mut().find(|chord| {
+            chord["symbol"] == symbol && chord["outOfScalePitchClasses"] == json!(out_of_scale)
+        }) {
+            if let Some(bars) = existing["bars"].as_array_mut() {
+                bars.push(json!(bar));
+            }
+            continue;
+        }
+        chords.push(json!({
+            "bars": [bar],
+            "symbol": symbol,
+            "degree": span.degree.map(|degree| degree.symbol()),
+            "outOfScalePitchClasses": out_of_scale,
+        }));
+    }
+    if chords.is_empty() {
+        return Vec::new();
+    }
+    vec![json!({
+        "code": "harmonyOutOfScale",
+        "scale": theory.scale_label,
+        "progression": theory.progression_text,
+        "chords": chords,
+        "hint": "progression roman qualities are not rewritten to the requested scale; \
+                 the listed chord tones fall outside it and may clash with in-scale melody. \
+                 Pass an explicit progression with in-scale chords to avoid this.",
+    })]
+}
+
 /// `'theory'` 路径的和声内容：声部连接 → 每声部一张确定性音符表。
 static SECTION_THREE_VOICES: [VoiceRange; 3] = [
     VoiceRange {
@@ -2474,11 +2528,13 @@ pub fn plan_with_options(
             }
         }
     }
+    let mut warnings: Vec<Value> = Vec::new();
     let contents = match &theory_input {
         Some(theory) => {
             let onsets_per_bar = grid_onsets_per_bar(theory.rule, onsets_per_bar);
             let spans = theory_spans(project, style_preset, bars, theory)?;
             resolved_params.extend(theory_resolved_params(theory, &spans, ticks_per_bar));
+            warnings.extend(theory_harmony_warnings(theory, &spans, ticks_per_bar));
             let mut contents = theory_contents(
                 style_preset,
                 section_id,
@@ -2775,6 +2831,7 @@ pub fn plan_with_options(
         sound_sources,
         unwired,
         resolved_params,
+        warnings,
         simulated: Some(simulated),
     })
 }

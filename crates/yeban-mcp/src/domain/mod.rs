@@ -5161,7 +5161,8 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             part_tracks: part_tracks.as_deref(),
         },
     )?;
-    propose_draft_with_sound_sources(
+    let section_warnings = section_plan.warnings;
+    let mut plan = propose_draft_with_sound_sources(
         domain,
         project,
         kinds::SECTION,
@@ -5172,7 +5173,15 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         section_plan.sound_sources,
         section_plan.resolved_params,
         section_plan.simulated.map(|sim| (sim, true)),
-    )
+    )?;
+    if let Plan::Propose {
+        warnings: warnings_slot,
+        ..
+    } = &mut plan
+    {
+        warnings_slot.extend(section_warnings);
+    }
+    Ok(plan)
 }
 
 /// T-FIX-957：当前活跃撤销链上出现过的 `DeleteNote` 身份集合。
