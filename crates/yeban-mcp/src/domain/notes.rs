@@ -2845,6 +2845,9 @@ pub const DEVICE_KINDS: [&str; 4] = [
 /// 补齐与乐器消费名都在百量级内），超限整批响亮拒绝、不做部分施加。
 pub const MAX_DEVICE_PARAMS: usize = 512;
 
+/// `device.params[].unit` 未识别参数名的单位标签长度上限（ISS-MY9SGEVT-AAE0F6）。
+const MAX_DEVICE_PARAM_UNIT_CHARS: usize = 32;
+
 /// [`TrackKind`] 在任何 `kind` 位置接受的**全部**字面量。
 pub const TRACK_KINDS: [&str; 4] = ["Midi", "Audio", "AuxReturn", "Master"];
 
@@ -7211,6 +7214,28 @@ fn parse_device(
             for item in items {
                 parsed.push(parse_device_param(item)?);
             }
+            // ISS-MY9VVKH9-C2C327: 同一设备内重名参数此前原样存入，之后
+            // 所有按名面（setParam/automation）都硬失败且生效值不披露。
+            // 创建步响亮拒绝（大小写不敏感；别名与规范名同指一参数也算重名）。
+            {
+                let mut seen: std::collections::BTreeMap<String, String> =
+                    std::collections::BTreeMap::new();
+                for param in &parsed {
+                    let key = crate::effect_params::recognise(&param.name)
+                        .map(|(_, spec)| spec.name.to_owned())
+                        .unwrap_or_else(|| param.name.to_ascii_lowercase());
+                    if let Some(first) = seen.get(&key) {
+                        return Err(fault_json!(invalid_param, format!(
+                                "`device.params` 里参数 `{}` 重复出现（先以 `{first}` 写入）:                                  同一设备内参数名必须唯一，否则按名寻址无法定到唯一一个",
+                                param.name
+                            ), "field": "device.params",
+                            "reason": "duplicateDeviceParam",
+                            "paramName": param.name,
+                            "hint": "每个参数名只写一条；要改值就改那一条的 value",));
+                    }
+                    seen.insert(key, param.name.clone());
+                }
+            }
             parsed
         }
     };
@@ -7784,6 +7809,37 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
             )));
         }
     };
+    // ISS-MY9SGEVT-AAE0F6: unit 是此前唯一无校验的字符串字段——错单位、
+    // 控制字符、5000 字符原样落盘并跨 save/reload 持久。已识别效果参数
+    // 的 unit 必须与目录规范单位一致（省略/null 放行，读回给规范值）；
+    // 未识别名字限长且拒控制字符。
+    if let Some(unit) = &unit {
+        if let Some((_, spec)) = crate::effect_params::recognise(&name) {
+            if unit != spec.unit {
+                return Err(fault_json!(invalid_param, format!(
+                        "设备参数 `{}` 的 `unit` 与目录规范单位不一致: 实际收到 {unit:?},                          规范单位是 {:?}（省略 `unit` 即用规范单位）",
+                        spec.name, spec.unit
+                    ), "field": "device.params[].unit",
+                    "reason": "deviceParamUnitMismatch",
+                    "paramName": spec.name,
+                    "received": unit,
+                    "expectedUnit": spec.unit,
+                    "hint": "把 `unit` 改成 expectedUnit，或直接省略 `unit` 键",));
+            }
+        } else if unit.chars().count() > MAX_DEVICE_PARAM_UNIT_CHARS
+            || unit.chars().any(char::is_control)
+        {
+            return Err(fault_json!(invalid_param, format!(
+                    "设备参数 `{name}` 的 `unit` 不合法: 最长 {MAX_DEVICE_PARAM_UNIT_CHARS}                      字符且不得含控制字符, 实际收到 {} 字符",
+                    unit.chars().count()
+                ), "field": "device.params[].unit",
+                "reason": "deviceParamUnitInvalid",
+                "paramName": name,
+                "receivedLength": unit.chars().count(),
+                "maxUnitChars": MAX_DEVICE_PARAM_UNIT_CHARS,
+                "hint": "单位是短标签（如 dB / Hz / s）；不需要时省略 `unit` 键",));
+        }
+    }
     Ok(ParameterValue {
         name,
         value,
@@ -9855,7 +9911,7 @@ fn expand_clip_level_op(
 }
 
 /// 把解析过的操作编译成 [`Op`]（**读文档**补齐撤销载荷，但绝不改文档）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ParamEcho {
     /// 目标音轨（逐条 `ops[].trackId` 优先于顶层 `trackId`，与编译口径一致）。
     pub track_id: EntityId,
@@ -9868,19 +9924,28 @@ pub struct ParamEcho {
     pub param_index: usize,
     /// 命中的参数**规范名**（设备定义里存的原文；与母带回执
     pub resolved_param_name: String,
+    /// `delta` 结果越界被钳位时的 (请求值, 实际写入值)；未钳位为 `None`
+    /// （ISS-MY9WD7HN-446BE2：钳位必须披露，不静默压平偏移）。
+    pub clamped: Option<(f32, f32)>,
 }
 
 impl ParamEcho {
     /// 进响应的 JSON 形状（`data.resolvedParams[]` 的一个元素）。
     #[must_use]
     pub fn to_value(&self) -> Value {
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
             "deviceId": self.device_id.to_canonical_string(),
             "slotIndex": self.slot_index,
             "paramIndex": self.param_index,
             "resolvedParamName": self.resolved_param_name,
-        })
+        });
+        if let Some((requested, applied)) = self.clamped {
+            value["clamped"] = Value::from(true);
+            value["requestedValue"] = serde_json::json!(f64::from(requested));
+            value["appliedValue"] = serde_json::json!(f64::from(applied));
+        }
+        value
     }
 }
 
@@ -10381,10 +10446,11 @@ fn compile_set_param(
     // Resolve the device address first so the effective value (absolute, or
     // current + delta read from the simulated project, which already
     // reflects earlier ops in this batch) is what every range check below
-    // validates. Out-of-range results reject the whole batch atomically
-    // through the collected setParam failures; nothing is silently
-    // clamped, so per-instance offsets are never flattened by stealth
-    // (T-FIX-2020347).
+    // validates. Absolute out-of-range values reject the whole batch
+    // atomically through the collected setParam failures. A delta whose
+    // result leaves the range clamps to the boundary instead
+    // (ISS-MY9WD7HN-446BE2) and the clamp is disclosed in the echo /
+    // warnings, so per-instance offsets are never flattened by stealth.
     let (lane, resolved_param_name, expanded_params) = match lane {
         StaticLane::DeviceParam {
             slot_index,
@@ -10439,6 +10505,37 @@ fn compile_set_param(
             "reason": "paramValueOutOfRange",
             "currentValue": old_val,));
     }
+    // ISS-MY9WD7HN-446BE2: delta 结果越界钳位到边界（绝对值越界仍在
+    // 下面的范围校验里整批拒绝）。钳位事实随 echo / warnings 披露。
+    let mut clamped: Option<(f32, f32)> = None;
+    let value = if delta {
+        let range = if device_address.is_some() {
+            let name = resolved_param_name.as_deref().unwrap_or_default();
+            crate::effect_params::recognise(name)
+                .map(|(_, spec)| (spec.min, spec.max))
+                .or_else(|| builtin_instrument_param_range(name).map(|(min, max, _)| (min, max)))
+        } else {
+            match target {
+                yeban_model::AutomationTarget::TrackPan { .. } => Some((-1.0, 1.0)),
+                yeban_model::AutomationTarget::TrackVolume { .. } => Some((
+                    f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
+                    f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
+                )),
+                _ => None,
+            }
+        };
+        match range {
+            Some((min, max)) if !(min..=max).contains(&f64::from(value)) => {
+                #[allow(clippy::cast_possible_truncation)]
+                let applied = f64::from(value).clamp(min, max) as f32;
+                clamped = Some((value, applied));
+                applied
+            }
+            _ => value,
+        }
+    } else {
+        value
+    };
     let mut echo = None;
     if let Some((slot_index, device_id, param_index)) = device_address {
         let resolved_param_name = resolved_param_name
@@ -10492,6 +10589,7 @@ fn compile_set_param(
             slot_index,
             param_index: param_index.expect("解析后的 DeviceParam 下标必然已定"),
             resolved_param_name: resolved_param_name.to_owned(),
+            clamped,
         });
     } else {
         // TrackVolume / TrackPan: validate the effective value at compile
@@ -11053,6 +11151,60 @@ pub(crate) fn quantize_collision_warnings(
                 "message": "quantizeClip merged colliding same-pitch notes at identical snapped ticks and dropped duplicate notes",
             }));
         }
+    }
+    warnings
+}
+
+/// ISS-MY9WD7HN-446BE2: TrackVolume/TrackPan 的 `delta` 越界钳位披露
+/// （设备参数的钳位走 `resolvedParams` echo；音轨级没有 echo，故走
+/// warnings）。按批内顺序推进现值，与编译口径一致。
+pub fn set_param_delta_clamp_warnings(
+    project: &YebanProjectV1,
+    envelope_track_id: &EntityId,
+    ops: &[NoteOp],
+) -> Vec<Value> {
+    let mut current: std::collections::BTreeMap<(EntityId, bool), f32> =
+        std::collections::BTreeMap::new();
+    let mut warnings = Vec::new();
+    for (op_index, op) in ops.iter().enumerate() {
+        let NoteOp::SetParam {
+            lane,
+            value,
+            delta,
+            track_id: op_track_id,
+        } = op
+        else {
+            continue;
+        };
+        let (is_pan, min, max) = match lane {
+            StaticLane::TrackPan => (true, -1.0f32, 1.0f32),
+            StaticLane::TrackVolume => (
+                false,
+                yeban_model::automation::NOMINAL_GAIN_MIN_DB,
+                yeban_model::automation::NOMINAL_GAIN_MAX_DB,
+            ),
+            StaticLane::DeviceParam { .. } => continue,
+        };
+        let target_track = op_track_id.unwrap_or(*envelope_track_id);
+        let entry = current.entry((target_track, is_pan)).or_insert_with(|| {
+            project.track(&target_track).map_or(0.0, |track| {
+                if is_pan { track.pan } else { track.volume_db }
+            })
+        });
+        let requested = if *delta { *entry + *value } else { *value };
+        let applied = requested.clamp(min, max);
+        if *delta && applied != requested {
+            warnings.push(serde_json::json!({
+                "code": "setParamDeltaClamped",
+                "opIndex": op_index,
+                "trackId": target_track.to_canonical_string(),
+                "lane": if is_pan { "TrackPan" } else { "TrackVolume" },
+                "requestedValue": f64::from(requested),
+                "appliedValue": f64::from(applied),
+                "message": "setParam delta result left the legal range and was clamped to the boundary",
+            }));
+        }
+        *entry = applied;
     }
     warnings
 }
@@ -13337,11 +13489,41 @@ fn compile_inner_tracked(
                 track_id: target,
                 from_slot,
                 to_slot,
-            } => Op::MoveDevice {
-                track_id: *target,
-                from_slot: *from_slot,
-                to_slot: *to_slot,
-            },
+            } => {
+                // ISS-MY9V9TLX-C4F256: 槽位越界此前落到模型模拟才报，
+                // 文案区间 off-by-one（0..=len）且无结构化修正建议。
+                // 编译层按模拟工程预校验，给真实区间与钳位 nextStep。
+                let track = require_track(
+                    &project,
+                    target,
+                    "deviceTrackNotFound",
+                    "没有设备链可以移动",
+                )?;
+                let len = track.devices.len();
+                for (field, slot) in [("fromSlot", *from_slot), ("toSlot", *to_slot)] {
+                    if slot >= len {
+                        let max = len.saturating_sub(1);
+                        return Err(fault_json!(out_of_range, format!(
+                                "`moveDevice` 的 `{field}` 越界: 音轨 {target} 设备链共 {len} 台,                                  合法槽位 0..={max}, 实际收到 {slot}"
+                            ), "field": field,
+                            "reason": "slotOutOfRange",
+                            "trackId": target.to_canonical_string(),
+                            "received": slot,
+                            "min": 0,
+                            "max": max,
+                            "deviceCount": len,
+                            "nextStep": {"action": format!(
+                                "把 `{field}` 改到 0..={max} 内（如钳到 {max}）后重试；不要原样重放越界槽位"
+                            ), "needsReplacement": true},
+                            "hint": "槽位下标见 `yeban_query_project` 的 `project.tracks.<trackId>.devices[]` 数组顺序",));
+                    }
+                }
+                Op::MoveDevice {
+                    track_id: *target,
+                    from_slot: *from_slot,
+                    to_slot: *to_slot,
+                }
+            }
             // 已在循环顶部展开为一组原子 op 并 `continue`，不会落到单 op 编译。
             NoteOp::InsertTime { .. } => unreachable!("insertTime handled as a multi-op batch"),
         };
