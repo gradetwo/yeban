@@ -16,6 +16,12 @@ const BPM_SCALE: f64 = 1_000_000.0;
 /// 单次 beat 文件导入允许的最大时间戳点数（Batch 17 #2/#30：拦截 10 万点毒化工程）。
 pub const MAX_IMPORT_BEAT_POINTS: usize = 10_000;
 
+/// 单个 beat 文件的**读取上限**（字节）：超过即响亮拒绝、不截断。
+/// 上限点数 [`MAX_IMPORT_BEAT_POINTS`] 下每点留约 1.6 KiB 文本余量，
+/// 远超任何合法 csv/json 时间戳行长；同时把设备/管道类无界输入
+/// （如 `/dev/zero` 符号链接）挡在读盘之前（T-FIX-2020877）。
+pub const MAX_IMPORT_BEAT_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
 /// 支持的 beat 文件格式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BeatFileFormat {
@@ -49,6 +55,22 @@ pub enum BeatImportError {
         source: String,
         /// 底层 IO 原因。
         detail: String,
+    },
+    /// 路径存在但不是常规文件（目录 / FIFO / 设备 / socket 等）：
+    /// 在 open/read 之前由 stat 拒绝，⛔ 不得打开阻塞型特殊文件
+    /// （FIFO 无写者时 open 永久挂死，T-FIX-2020877）。
+    NotAFile {
+        /// 源文件显示名。
+        source: String,
+    },
+    /// 常规文件但字节数超过 [`MAX_IMPORT_BEAT_FILE_BYTES`]，拒绝不截断。
+    TooLarge {
+        /// 源文件显示名。
+        source: String,
+        /// 实际字节数。
+        bytes: u64,
+        /// 允许上限（字节）。
+        max_bytes: u64,
     },
     /// 内容为空（没有一条 beat）。
     Empty {
@@ -103,6 +125,17 @@ impl fmt::Display for BeatImportError {
             Self::Io { source, detail } => {
                 write!(f, "beat 文件读取失败 `{source}`: {detail}")
             }
+            Self::NotAFile { source } => {
+                write!(f, "beat 输入 `{source}` 不是常规文件，拒绝打开")
+            }
+            Self::TooLarge {
+                source,
+                bytes,
+                max_bytes,
+            } => write!(
+                f,
+                "beat 文件 `{source}` 有 {bytes} 字节，超过上限 {max_bytes} 字节，拒绝读取"
+            ),
             Self::Empty { source } => write!(f, "beat 文件 `{source}` 为空：没有任何 beat 时间戳"),
             Self::Parse { source, detail } => {
                 write!(f, "beat 文件 `{source}` 解析失败: {detail}")
@@ -236,24 +269,64 @@ impl BeatImportProposal {
     }
 
     /// 按扩展名识别格式并读盘规划（`.csv` / `.json`，大小写不敏感）。
+    ///
+    /// 顺序是硬性的（T-FIX-2020877）：先扩展名、再 stat 拒绝非
+    /// 常规文件（FIFO / 设备 / 目录 / socket，含指向它们的符号
+    /// 链接）、再字节上限，最后才 open 有界读。⛔ 不得先 open/read
+    /// —— 无写者的 FIFO 会让 open 永久挂死，`/dev/zero` 一类设备
+    /// 会被无界读入内存；扩展名校验也不得被阻塞型输入绕过。
     pub fn plan_file(project: &YebanProjectV1, path: &Path) -> Result<Self, BeatImportError> {
+        use std::io::Read as _;
+
         let source = path.display().to_string();
-        let bytes = std::fs::read(path).map_err(|err| BeatImportError::Io {
-            source: source.clone(),
-            detail: err.to_string(),
-        })?;
         let extension = path
             .extension()
             .and_then(|ext| ext.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        match extension.as_str() {
-            "csv" => Self::plan_csv(project, &bytes, source),
-            "json" => Self::plan_beats_json(project, &bytes, source),
-            _ => Err(BeatImportError::Parse {
+        if !matches!(extension.as_str(), "csv" | "json") {
+            return Err(BeatImportError::Parse {
                 source,
                 detail: format!("无法识别的扩展名 `.{extension}`（只支持 .csv / .json）"),
-            }),
+            });
+        }
+        let metadata = std::fs::metadata(path).map_err(|err| BeatImportError::Io {
+            source: source.clone(),
+            detail: err.to_string(),
+        })?;
+        if !metadata.is_file() {
+            return Err(BeatImportError::NotAFile { source });
+        }
+        if metadata.len() > MAX_IMPORT_BEAT_FILE_BYTES {
+            return Err(BeatImportError::TooLarge {
+                source,
+                bytes: metadata.len(),
+                max_bytes: MAX_IMPORT_BEAT_FILE_BYTES,
+            });
+        }
+        // 有界读作纵深防御：stat 与 open 之间文件被换大/换成设备时，
+        // 最多读上限+1 字节即响亮拒绝，⛔ 不无界读入。
+        let file = std::fs::File::open(path).map_err(|err| BeatImportError::Io {
+            source: source.clone(),
+            detail: err.to_string(),
+        })?;
+        let mut bytes = Vec::new();
+        file.take(MAX_IMPORT_BEAT_FILE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|err| BeatImportError::Io {
+                source: source.clone(),
+                detail: err.to_string(),
+            })?;
+        if bytes.len() as u64 > MAX_IMPORT_BEAT_FILE_BYTES {
+            return Err(BeatImportError::TooLarge {
+                source,
+                bytes: bytes.len() as u64,
+                max_bytes: MAX_IMPORT_BEAT_FILE_BYTES,
+            });
+        }
+        match extension.as_str() {
+            "csv" => Self::plan_csv(project, &bytes, source),
+            _ => Self::plan_beats_json(project, &bytes, source),
         }
     }
 
@@ -519,5 +592,124 @@ mod uniform_jitter_tests {
             plan.tempo_points
         );
         assert!((plan.uniform_bpm.unwrap() - 90.0).abs() < 0.05);
+    }
+}
+
+#[cfg(test)]
+mod plan_file_guard_tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-beat-guard-{tag}-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    /// T-FIX-2020877：目录冒充 .csv 必须在 open 前被 stat 拒绝为
+    /// `NotAFile`，而不是落进读盘错误。
+    #[test]
+    fn directory_named_csv_is_rejected_as_not_a_file() {
+        let dir = temp_dir("dir");
+        let path = dir.join("beats.csv");
+        std::fs::create_dir_all(&path).expect("mkdir beats.csv");
+        let error = BeatImportProposal::plan_file(&YebanProjectV1::default(), &path)
+            .expect_err("directory must be rejected");
+        assert!(
+            matches!(error, BeatImportError::NotAFile { .. }),
+            "expected NotAFile, got {error:?}"
+        );
+    }
+
+    /// T-FIX-2020877：超过字节上限的常规文件响亮 `TooLarge`，不截断读。
+    #[test]
+    fn oversized_regular_file_is_rejected_as_too_large() {
+        let dir = temp_dir("big");
+        let path = dir.join("beats.csv");
+        let file = std::fs::File::create(&path).expect("create sparse beats.csv");
+        file.set_len(MAX_IMPORT_BEAT_FILE_BYTES + 1)
+            .expect("sparse resize");
+        drop(file);
+        let error = BeatImportProposal::plan_file(&YebanProjectV1::default(), &path)
+            .expect_err("oversized file must be rejected");
+        assert!(
+            matches!(
+                error,
+                BeatImportError::TooLarge {
+                    bytes,
+                    max_bytes,
+                    ..
+                } if bytes == MAX_IMPORT_BEAT_FILE_BYTES + 1
+                    && max_bytes == MAX_IMPORT_BEAT_FILE_BYTES
+            ),
+            "expected TooLarge at cap+1, got {error:?}"
+        );
+    }
+
+    /// T-FIX-2020877：FIFO（无写者）与指向 FIFO / `/dev/zero` 的符号
+    /// 链接必须由 stat 立即拒绝，⛔ 不得 open 后永久挂死或无界读；
+    /// 扩展名校验在 stat/open 之前，`.wav` FIFO 同样立即响亮报错。
+    #[cfg(unix)]
+    #[test]
+    fn fifo_and_device_symlinks_are_rejected_without_opening() {
+        let dir = temp_dir("fifo");
+        let fifo = dir.join("pipe.csv");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo available on unix test hosts");
+        assert!(status.success(), "mkfifo failed: {status}");
+
+        let project = YebanProjectV1::default();
+        let error = BeatImportProposal::plan_file(&project, &fifo)
+            .expect_err("FIFO must be rejected, not opened");
+        assert!(
+            matches!(error, BeatImportError::NotAFile { .. }),
+            "expected NotAFile for FIFO, got {error:?}"
+        );
+
+        let fifo_link = dir.join("link.csv");
+        std::os::unix::fs::symlink(&fifo, &fifo_link).expect("symlink to FIFO");
+        let error = BeatImportProposal::plan_file(&project, &fifo_link)
+            .expect_err("symlink to FIFO must be rejected, not opened");
+        assert!(
+            matches!(error, BeatImportError::NotAFile { .. }),
+            "expected NotAFile for symlink to FIFO, got {error:?}"
+        );
+
+        let zero_link = dir.join("zero.csv");
+        std::os::unix::fs::symlink("/dev/zero", &zero_link).expect("symlink to /dev/zero");
+        let error = BeatImportProposal::plan_file(&project, &zero_link)
+            .expect_err("/dev/zero symlink must be rejected, not read unbounded");
+        assert!(
+            matches!(error, BeatImportError::NotAFile { .. }),
+            "expected NotAFile for /dev/zero symlink, got {error:?}"
+        );
+
+        let wav_fifo = dir.join("pipe.wav");
+        std::os::unix::fs::symlink(&fifo, &wav_fifo).expect("symlink .wav to FIFO");
+        let error = BeatImportProposal::plan_file(&project, &wav_fifo)
+            .expect_err(".wav FIFO must fail extension check before any open");
+        assert!(
+            matches!(error, BeatImportError::Parse { .. }),
+            "expected extension Parse error for .wav FIFO, got {error:?}"
+        );
+    }
+
+    /// 守卫不得误伤合法常规文件：普通 .csv 仍可规划。
+    #[test]
+    fn regular_csv_file_still_plans() {
+        let dir = temp_dir("ok");
+        let path = dir.join("beats.csv");
+        std::fs::write(&path, "0.0\n0.5\n1.0\n").expect("write beats.csv");
+        let plan = BeatImportProposal::plan_file(&YebanProjectV1::default(), &path)
+            .expect("regular csv plans");
+        assert_eq!(plan.beat_count, 3);
+        assert_eq!(plan.uniform_bpm, Some(120.0));
     }
 }

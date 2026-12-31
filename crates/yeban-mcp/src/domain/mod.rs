@@ -8697,6 +8697,24 @@ fn beat_import_fault(path: &str, error: &yeban_model::beat_import::BeatImportErr
             "path": path,
             "hint": "check the path exists and is a readable .csv or beats.json file",
         ),
+        // 与 sample-edit 工具同一契约：非常规文件（FIFO/设备/目录）
+        // 在 open 前被 stat 拒绝（T-FIX-2020877），⛔ 不挂死会话。
+        BeatImportError::NotAFile { .. } => fault_json!(
+            domain_with_data,
+            ErrorCode::FileNotFound,
+            format!("beat 输入不是常规文件：{error}"),
+            "reason": "inputNotAFile",
+            "path": path,
+            "hint": "give a regular .csv or beats.json file, not a directory, pipe or device",
+        ),
+        BeatImportError::TooLarge { .. } => fault_json!(
+            domain_with_data,
+            ErrorCode::InvalidParameterRange,
+            format!("beat 文件过大：{error}"),
+            "reason": "inputTooLarge",
+            "path": path,
+            "hint": "beat files are capped at 16 MiB; trim the file to the beat timestamps only",
+        ),
         _ => fault_json!(
             invalid_param,
             format!("beat 文件不合法：{error}"),
