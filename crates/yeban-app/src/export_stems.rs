@@ -869,12 +869,11 @@ mod tests {
         assert_no_temp_files(&out_dir);
     }
 
-    /// T-FIX-2016253 判据（红对照）：含两台通道条的轨导出后，第二台须出现在被忽略清单。
-    ///
-    /// 红对照写法：只用已存在的 API（manifest JSON + 文本回执）断言，修复前 manifest
-    /// 无 `stripWarning`，本测试在运行时失败；修复后通过。
+    /// ISS-MY9VA6BQ-58536E 判据：含两台通道条的轨导出后**不得**报
+    /// stripWarning——现行投影逐台执行全部通道条，第二台静态参数实际生效，
+    /// 旧「首台之后全忽略」警告与实际渲染相反（误报）。
     #[test]
-    fn second_channel_strip_appears_in_ignored_list() {
+    fn second_channel_strip_not_reported_ignored() {
         use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
 
         let temp = tempfile::tempdir().expect("tempdir");
@@ -887,14 +886,13 @@ mod tests {
             "演示工程至少应导出 1 条分轨，实际 0 条"
         );
         let target_id = control.stems[0].track_id.clone();
-        let target_name = control.stems[0].track.clone();
         let track = project
             .tracks
             .values_mut()
             .find(|track| track.id.to_canonical_string() == target_id)
             .expect("对照首条分轨的轨应在工程内");
         track.devices.push(DeviceDefinition {
-            name: "T-FIX-2016253-first-strip".to_owned(),
+            name: "strip-first".to_owned(),
             kind: DeviceKind::InternalEffect,
             params: vec![ParameterValue {
                 name: "trim_db".to_owned(),
@@ -905,22 +903,14 @@ mod tests {
             ..Default::default()
         });
         track.devices.push(DeviceDefinition {
-            name: "T-FIX-2016253-second-strip".to_owned(),
+            name: "strip-second".to_owned(),
             kind: DeviceKind::InternalEffect,
-            params: vec![
-                ParameterValue {
-                    name: "eq_low_gain".to_owned(),
-                    value: 2.0,
-                    unit: None,
-                    param_id: None,
-                },
-                ParameterValue {
-                    name: "threshold_db".to_owned(),
-                    value: -12.0,
-                    unit: None,
-                    param_id: None,
-                },
-            ],
+            params: vec![ParameterValue {
+                name: "output_gain_db".to_owned(),
+                value: -6.0,
+                unit: None,
+                param_id: None,
+            }],
             ..Default::default()
         });
         let out_dir = temp.path().join("out");
@@ -938,51 +928,24 @@ mod tests {
             control.stems.len(),
             "追加通道条设备不应改变导出分轨数"
         );
-        // manifest 断言：stripWarning 逐轨列出被忽略的第二台。
+        assert!(
+            report.strip_warnings.is_empty(),
+            "两台通道条都实际执行，不得报忽略警告: {:?}",
+            report.strip_warnings
+        );
         let manifest_text = std::fs::read_to_string(out_dir.join(stems::STEMS_MANIFEST_FILE_NAME))
             .expect("读 manifest");
         let manifest: Value = serde_json::from_str(&manifest_text).expect("解析 manifest");
-        let warnings = manifest
-            .get("stripWarning")
-            .and_then(Value::as_array)
-            .expect("manifest 应含 stripWarning 数组");
-        let warning = warnings
-            .iter()
-            .find(|warning| {
-                warning.get("trackId").and_then(Value::as_str) == Some(target_id.as_str())
-            })
-            .expect("stripWarning 应含目标轨");
-        assert_eq!(
-            warning.get("name").and_then(Value::as_str),
-            Some(target_name.as_str()),
-            "stripWarning 应回显轨名"
-        );
-        let ignored = warning
-            .get("ignoredStrips")
-            .and_then(Value::as_array)
-            .expect("stripWarning 应含 ignoredStrips 数组");
-        let second = ignored
-            .iter()
-            .find(|strip| {
-                strip.get("device").and_then(Value::as_str) == Some("T-FIX-2016253-second-strip")
-            })
-            .expect("被忽略清单应含第二台通道条设备");
-        let params = second
-            .get("params")
-            .and_then(Value::as_array)
-            .expect("被忽略条目应含 params 数组");
-        let param_names: Vec<&str> = params.iter().filter_map(Value::as_str).collect();
         assert!(
-            param_names.contains(&"eq_low_gain") && param_names.contains(&"threshold_db"),
-            "第二台的被忽略参数应含 eq_low_gain 与 threshold_db，实际 {param_names:?}"
+            manifest.get("stripWarning").is_none() && manifest.get("ignoredStripCount").is_none(),
+            "manifest 不得带 stripWarning 误报: {manifest}"
         );
-        // 文本回执断言：stripWarning 行在位。
         assert!(
-            report
+            !report
                 .lines()
                 .iter()
                 .any(|line| line.starts_with("stripWarning:")),
-            "文本回执应含 stripWarning 行"
+            "文本回执不得含 stripWarning 行"
         );
     }
 

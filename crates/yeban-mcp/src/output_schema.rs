@@ -353,16 +353,19 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 15] = [
+const PROPOSAL_WARNING_CODES: [&str; 18] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
+    "editOnInaudibleTrack",
     "effectParamShadowed",
     "internalEffectNoArmingParams",
     "internalInstrumentOnNonMidiTrack",
     "mutedSidechainKey",
     "orphanClipCreated",
     "pitchExceedsNyquist",
+    "removedOnlyInstrument",
     "sameNameClipExists",
+    "setParamOnBypassedDevice",
     "sidechainEdgeCascadeRemoved",
     "sidechainMissingKeyConsumer",
     "unrecognisedEffectParam",
