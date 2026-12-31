@@ -376,13 +376,15 @@ export component ArrangementViewport inherits Rectangle {
     property <length> track-context-menu-y: 0px;
     // PopupWindow 内的 Flickable 不能从外层直接访问，滚动位置经根属性双向绑定，打开时清零回顶部。
     property <length> track-menu-scroll-y: 0px;
+    property <length> clip-menu-scroll-y: 0px;
 
     // T-FIX-2020363：右键菜单定位共用钳位，片段菜单与轨道菜单同走这一处。
     // 入参 menu-size 取菜单按实际内容算出的尺寸（见下方两处 height 绑定），
     // 原点钳进 [0, 视口-菜单]：点击靠底或靠右时菜单整体上移或左移，
     // 菜单比视口还大时原点钳到 0、超出部分靠 Flickable 滚动，首项恒完整可见。
-    // 旧写法以写死的固定菜单高参与钳位，
-    // 视口高小于固定高时算出负原点，菜单顶部伸出编曲区被顶栏遮挡。
+    // T-FIX-2020618：竖向视口取 lanes 画布（arr_lanes_container）而非编曲
+    // root——root 含画布上方的标尺/工具 chrome，按 root 高钳位时超高菜单
+    // 顶边伸进 chrome 区被上层盖住，首项不可见（ISS-MYA3XMHV-0FAFCD）。
     pure function clamp-menu-origin(click: length, menu-size: length, viewport-size: length) -> length {
         return Math.max(0px, Math.min(click, viewport-size - menu-size));
     }
@@ -476,11 +478,21 @@ export component ArrangementViewport inherits Rectangle {
         root.clip-gain-draft = "\{clip-gain-db}";
         root.clip-context-menu-x = local-x;
         root.clip-context-menu-y = local-y;
+        root.clip-menu-scroll-y = 0px;
         root.clip-context-open = true;
+        clip-context-popup.show();
     }
     function close-clip-context-menu() {
         root.clip-context-open = false;
+        clip-context-popup.close();
         root.request-focus-shortcut-layer();
+    }
+    // 宿主侧 Esc 直接清 clip-context-open 时同步关弹窗（ISS-MYA3XOZ3-469554：
+    // 片段菜单改 PopupWindow 后点外任意位置关闭，与轨道菜单同口径）。
+    changed clip-context-open => {
+        if !root.clip-context-open {
+            clip-context-popup.close();
+        }
     }
     changed clip-drag-ulid => {
         // #6：Rust 侧取消拖拽把 clip-drag-ulid 清空时，同步清空 Slint 私有拖拽态。
@@ -4828,35 +4840,18 @@ export component ArrangementViewport inherits Rectangle {
             }
         }
 
-    if root.clip-context-open : FocusScope {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                root.close-clip-context-menu();
-                return accept;
-            }
-            return reject;
-        }
-
-        TouchArea {
-            width: parent.width;
-            height: parent.height;
-            pointer-event(event) => {
-                if event.kind == PointerEventKind.down {
-                    root.close-clip-context-menu();
-                }
-            }
-        }
+    // T-FIX-2020618：片段菜单与轨道菜单同为 PopupWindow。旧形态是编曲区内
+    // FocusScope overlay，点外关闭只在编曲画布内生效，点顶栏/侧栏/底部
+    // 面板不关闭且点击穿透下层（ISS-MYA3XOZ3-469554）。
+    clip-context-popup := PopupWindow {
+        x: root.clamp-menu-origin(root.clip-context-menu-x, self.width, root.width);
+        y: arr_lanes_container.y + root.clamp-menu-origin(root.clip-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);
+        width: Math.min(250px, root.width);
+        // 高度按实际内容（动态项数）取，封顶 lanes 画布高；超高 Flickable 滚动。
+        height: Math.min(clip_ctx_col.preferred-height, arr_lanes_container.height);
+        close-policy: close-on-click-outside;
 
         Rectangle {
-            x: root.clamp-menu-origin(root.clip-context-menu-x, self.width, root.width);
-            y: root.clamp-menu-origin(root.clip-context-menu-y, self.height, root.height);
-            width: Math.min(250px, root.width);
-            // 高度按实际内容（动态项数）取，封顶视口高；超高部分 Flickable 滚动。
-            height: Math.min(clip_ctx_col.preferred-height, root.height);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -4866,6 +4861,7 @@ export component ArrangementViewport inherits Rectangle {
             Flickable {
                 width: parent.width;
                 height: parent.height;
+                content-y <=> root.clip-menu-scroll-y;
                 content-height: clip_ctx_col.preferred-height;
 
                 clip_ctx_col := VerticalLayout {
@@ -5032,15 +5028,25 @@ export component ArrangementViewport inherits Rectangle {
 
                 }
             }
+
+            // T-FIX-2020618：内容超高时给出滚动指示，末项半裁不再无提示。
+            if clip_ctx_col.preferred-height > parent.height : Rectangle {
+                x: parent.width - 5px;
+                width: 3px;
+                height: Math.max(24px, parent.height * parent.height / clip_ctx_col.preferred-height);
+                y: (parent.height - self.height) * Math.min(1, Math.max(0, -root.clip-menu-scroll-y / Math.max(1px, clip_ctx_col.preferred-height - parent.height)));
+                background: Tokens.gold-deep;
+                border-radius: 1.5px;
+            }
         }
     }
 
     track-context-popup := PopupWindow {
         x: root.clamp-menu-origin(root.track-context-menu-x, self.width, root.width);
-        y: root.clamp-menu-origin(root.track-context-menu-y, self.height, root.height);
+        y: arr_lanes_container.y + root.clamp-menu-origin(root.track-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);
         width: Math.min(root.width, Math.max(250px, popup_menu_col.preferred-width + 12px));
-        // 高度按实际内容取，封顶视口高；超高部分 Flickable 滚动，首项初始可见。
-        height: Math.min(popup_menu_col.preferred-height, root.height);
+        // 高度按实际内容取，封顶 lanes 画布高；超高 Flickable 滚动，首项初始可见。
+        height: Math.min(popup_menu_col.preferred-height, arr_lanes_container.height);
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -5142,6 +5148,15 @@ export component ArrangementViewport inherits Rectangle {
                         activate => { root.activate-track-context-item("instrument", "fx:gate"); }
                     }
                 }
+            }
+
+            if popup_menu_col.preferred-height > parent.height : Rectangle {
+                x: parent.width - 5px;
+                width: 3px;
+                height: Math.max(24px, parent.height * parent.height / popup_menu_col.preferred-height);
+                y: (parent.height - self.height) * Math.min(1, Math.max(0, -root.track-menu-scroll-y / Math.max(1px, popup_menu_col.preferred-height - parent.height)));
+                background: Tokens.gold-deep;
+                border-radius: 1.5px;
             }
         }
     }

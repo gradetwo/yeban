@@ -43,9 +43,9 @@ fn shared_clamp_defined_once_and_used_by_both_menus() {
     );
     for binding in [
         "x: root.clamp-menu-origin(root.clip-context-menu-x, self.width, root.width);",
-        "y: root.clamp-menu-origin(root.clip-context-menu-y, self.height, root.height);",
+        "y: arr_lanes_container.y + root.clamp-menu-origin(root.clip-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);",
         "x: root.clamp-menu-origin(root.track-context-menu-x, self.width, root.width);",
-        "y: root.clamp-menu-origin(root.track-context-menu-y, self.height, root.height);",
+        "y: arr_lanes_container.y + root.clamp-menu-origin(root.track-context-menu-y - arr_lanes_container.y, self.height, arr_lanes_container.height);",
     ] {
         assert!(source.contains(binding), "缺失定位绑定: {binding}");
     }
@@ -59,8 +59,8 @@ fn menu_height_follows_content_and_scrolls_instead_of_fixed_height() {
         "写死的固定菜单高必须消失，高度按实际内容计算"
     );
     for binding in [
-        "height: Math.min(clip_ctx_col.preferred-height, root.height);",
-        "height: Math.min(popup_menu_col.preferred-height, root.height);",
+        "height: Math.min(clip_ctx_col.preferred-height, arr_lanes_container.height);",
+        "height: Math.min(popup_menu_col.preferred-height, arr_lanes_container.height);",
         "content-height: clip_ctx_col.preferred-height;",
         "content-height: popup_menu_col.preferred-height;",
         "root.track-menu-scroll-y = 0px;",
