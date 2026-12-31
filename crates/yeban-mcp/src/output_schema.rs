@@ -1514,7 +1514,7 @@ fn edit_notes() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_notes 成功响应的 data",
-            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`/`zeroVelocityNote`/`zeroVelocityRevived`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。； 只列本次新建的段落， 的 rename/color/move 更新不进该名册。",
+            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`/`zeroVelocityNote`/`zeroVelocityRevived`，可为空。`resolvedParams` 回显 `setParam` 命中：设备参数逐条带 `previousValue`（写入前）与 `appliedValue`（写入后，钳位后实际值）；`delta` 模式另带请求的 `delta`；发生钳位时再带 `clamped:true`/`requestedValue`。与当前值相同的 `setParam`（含 `delta:0`）不建提交，整批同值时返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。； 只列本次新建的段落， 的 rename/color/move 更新不进该名册。",
         ),
         &[
             "created",
@@ -1563,7 +1563,12 @@ fn edit_notes() -> Value {
                         "deviceId": {"type": "string"},
                         "slotIndex": {"type": "integer", "minimum": 0},
                         "paramIndex": {"type": "integer", "minimum": 0},
-                        "resolvedParamName": {"type": "string"}
+                        "resolvedParamName": {"type": "string"},
+                        "previousValue": {"type": "number"},
+                        "appliedValue": {"type": "number"},
+                        "delta": {"type": "number"},
+                        "clamped": {"type": "boolean"},
+                        "requestedValue": {"type": "number"}
                     },
                     "additionalProperties": false
                 }

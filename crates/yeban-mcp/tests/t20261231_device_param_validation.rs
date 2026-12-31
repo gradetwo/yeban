@@ -130,6 +130,9 @@ fn device_delta_clamps_and_echo_discloses() {
     assert_eq!(echoes[0]["clamped"], true, "echo: {}", echoes[0]);
     assert_eq!(echoes[0]["requestedValue"], 28.0, "echo: {}", echoes[0]);
     assert_eq!(echoes[0]["appliedValue"], 24.0, "echo: {}", echoes[0]);
+    // T-FIX-2020578：resolvedParams 同时回显写入前值与请求的 delta。
+    assert_eq!(echoes[0]["previousValue"], 23.0, "echo: {}", echoes[0]);
+    assert_eq!(echoes[0]["delta"], 5.0, "echo: {}", echoes[0]);
     // Absolute out-of-range still rejects.
     let response = edit(
         &mut dispatcher,
