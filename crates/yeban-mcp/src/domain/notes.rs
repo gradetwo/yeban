@@ -6347,15 +6347,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "setTrackVolume",
                 "unknownSetTrackVolumeField",
             )?;
-            let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            } else if object.contains_key("volumeDb") {
-                read_number(object, "volumeDb")?
-            } else if object.contains_key("gainDb") {
-                read_number(object, "gainDb")?
-            } else {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            };
+            let value = read_aliased_number(
+                object,
+                "setTrackVolume",
+                &[SET_PARAM_VALUE_FIELD, "volumeDb", "gainDb"],
+            )?;
             Ok(NoteOp::SetParam {
                 lane: StaticLane::TrackVolume,
                 value,
@@ -6370,13 +6366,8 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "setTrackPan",
                 "unknownSetTrackPanField",
             )?;
-            let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            } else if object.contains_key("pan") {
-                read_number(object, "pan")?
-            } else {
-                read_number(object, SET_PARAM_VALUE_FIELD)?
-            };
+            let value =
+                read_aliased_number(object, "setTrackPan", &[SET_PARAM_VALUE_FIELD, "pan"])?;
             Ok(NoteOp::SetParam {
                 lane: StaticLane::TrackPan,
                 value,
@@ -9195,6 +9186,44 @@ pub fn write_mode_name(mode: AutomationWriteMode) -> String {
 }
 
 /// 读一个**有限**的 JSON 数字（`f64` → `f32`，与 `value` 的模型类型同宽）。
+/// 读一组互为别名的数字字段（如 `value`/`volumeDb`/`gainDb`、`value`/`pan`，
+/// T-FIX-2020872）：同现且值不一致时响亮拒绝（同 `conflictingScaleAliases`
+/// 口径），不再静默按优先级取一；同值别名可接受；全缺时报首选字段缺失。
+fn read_aliased_number(
+    object: &Map<String, Value>,
+    kind: &str,
+    fields: &[&str],
+) -> Result<f32, Fault> {
+    let mut present: Vec<(&str, f32)> = Vec::new();
+    for field in fields {
+        if object.contains_key(*field) {
+            present.push((field, read_number(object, field)?));
+        }
+    }
+    let Some((first_field, first_value)) = present.first().copied() else {
+        return read_number(object, fields[0]);
+    };
+    if let Some((field, _)) = present
+        .iter()
+        .find(|(_, value)| *value != first_value)
+        .copied()
+    {
+        let given: Vec<String> = present
+            .iter()
+            .map(|(name, value)| format!("`{name}` = {value}"))
+            .collect();
+        return Err(fault_json!(invalid_param, format!(
+                "`{kind}` 的别名字段自相矛盾（{}），拒绝静默按优先级取一；只保留一个字段，或让它们同值",
+                given.join("，")
+            ), "reason": "conflictingMixerAliases",
+            "field": field,
+            "conflictingFields": present.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            "values": present.iter().map(|(_, value)| *value).collect::<Vec<_>>(),
+            "hint": format!("`{first_field}` 与 `{field}` 是同一参数的别名，同给须同值"),));
+    }
+    Ok(first_value)
+}
+
 fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
     let number = raw.as_f64().ok_or_else(|| {
