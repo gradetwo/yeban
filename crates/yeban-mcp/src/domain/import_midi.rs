@@ -598,12 +598,16 @@ where
         }
     }
 
+    // T-FIX-2020601: with per-point tempo adoption, a dropped map
+    // point no longer voids the base tempo. No SetTempo op plus an
+    // adopted map point means the resulting base is the project bpm
+    // (file base already equal, or the 120 default already in place).
     if adopted_tempo_bpm.is_none()
         && plan
             .losses
             .aux_events
             .get(&MidiAuxEventKind::Tempo)
-            .is_some_and(|c| c.read > 0 && c.dropped == 0)
+            .is_some_and(|c| c.read > 0 && (c.dropped == 0 || !adopted_tempo_map.is_empty()))
     {
         adopted_tempo_bpm = Some(project.bpm);
     }

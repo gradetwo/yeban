@@ -590,6 +590,25 @@ fn bpm_from_microseconds(microseconds_per_quarter: u32) -> Option<f64> {
     }
 }
 
+/// `mpqn` ⇒ 可采纳的模型 BPM；未定义或真越界 ⇒ `None`。
+///
+/// T-FIX-2020601：模型边界值导出时先量化成整数 `mpqn`（999 BPM ⇒
+/// 60060），回读换算得 999.001，略超上限——那正是自家导出编码，不得
+/// 按量化值拒收。故 `mpqn` 恰为边界值的导出编码时钳回边界；其余
+/// 越界值（如 1200 BPM）照常拒绝。
+fn adopted_bpm(microseconds_per_quarter: u32) -> Option<f64> {
+    let bpm = bpm_from_microseconds(microseconds_per_quarter)?;
+    if (MIN_BPM..=MAX_BPM).contains(&bpm) {
+        Some(bpm)
+    } else if bpm > MAX_BPM && microseconds_per_quarter == (60_000_000.0 / MAX_BPM).round() as u32 {
+        Some(MAX_BPM)
+    } else if bpm < MIN_BPM && microseconds_per_quarter == (60_000_000.0 / MIN_BPM).round() as u32 {
+        Some(MIN_BPM)
+    } else {
+        None
+    }
+}
+
 /// 单个标量（或同类标量序列）的采纳结果：要追加的 ops + `dropped` 条数 + 原因。
 pub struct ScalarAdoption {
     /// 需要写进工程的操作（`None` = 现值已经等于文件值，或落不下去）。
@@ -769,55 +788,69 @@ pub fn adopt_tempo(
         }
     }
 
+    // T-FIX-2020601: adopt point by point. One undefined or
+    // out-of-range point drops only itself (counted, named below);
+    // it must not poison the rest of the tempo map.
+    let single_at_zero = effective.len() == 1 && effective.contains_key(&0);
+    let mut adopted: BTreeMap<u64, f64> = BTreeMap::new();
+    let mut drop_reasons: Vec<String> = Vec::new();
     for (tick, mpqn) in &effective {
-        if bpm_from_microseconds(*mpqn).is_none() {
-            let reason = if effective.len() == 1 && *tick == 0 {
+        match adopted_bpm(*mpqn) {
+            Some(bpm) => {
+                adopted.insert(*tick, bpm);
+            }
+            None if *mpqn == 0 => drop_reasons.push(if single_at_zero {
                 "tempo-undefined: the file's single tempo event has \
                  microseconds-per-quarter = 0 (no BPM is defined); project.bpm untouched"
                     .to_owned()
             } else {
                 format!(
                     "tempo-undefined: a tempo event @{tick} has \
-                     microseconds-per-quarter = 0 (no BPM is defined); project tempo untouched"
+                     microseconds-per-quarter = 0 (no BPM is defined)"
                 )
-            };
-            return ScalarAdoption {
-                op: None,
-                ops: Vec::new(),
-                dropped: read,
-                reason: Some(reason),
-            };
+            }),
+            None => {
+                let bpm = bpm_from_microseconds(*mpqn).expect("mpqn == 0 handled by the arm above");
+                drop_reasons.push(if single_at_zero {
+                    format!(
+                        "tempo-out-of-model-range: the file's single tempo is {bpm:.2} BPM, \
+                         outside the model's {MIN_BPM:.0}..={MAX_BPM:.0} BPM; \
+                         project.bpm untouched"
+                    )
+                } else {
+                    format!(
+                        "tempo-out-of-model-range: tempo {bpm:.2} BPM @{tick} is outside \
+                         the model's {MIN_BPM:.0}..={MAX_BPM:.0} BPM"
+                    )
+                });
+            }
         }
     }
-
-    for (tick, mpqn) in &effective {
-        let bpm = bpm_from_microseconds(*mpqn)
-            .expect("already validated: mpqn == 0 entries returned above");
-        if !(MIN_BPM..=MAX_BPM).contains(&bpm) {
-            let reason = if effective.len() == 1 && *tick == 0 {
-                format!(
-                    "tempo-out-of-model-range: the file's single tempo is {bpm:.2} BPM, \
-                     outside the model's {MIN_BPM:.0}..={MAX_BPM:.0} BPM; project.bpm untouched"
-                )
-            } else {
-                format!(
-                    "tempo-out-of-model-range: tempo {bpm:.2} BPM @{tick} is outside \
-                     the model's {MIN_BPM:.0}..={MAX_BPM:.0} BPM; project tempo untouched"
-                )
-            };
-            return ScalarAdoption {
-                op: None,
-                ops: Vec::new(),
-                dropped: read,
-                reason: Some(reason),
-            };
+    let dropped = drop_reasons.len();
+    let reason = if drop_reasons.is_empty() {
+        None
+    } else {
+        let mut reason = drop_reasons.join("; ");
+        if !adopted.is_empty() {
+            reason.push_str("; remaining tempo points adopted");
+        } else if !single_at_zero {
+            reason.push_str("; project tempo untouched");
         }
+        Some(reason)
+    };
+    if adopted.is_empty() {
+        return ScalarAdoption {
+            op: None,
+            ops: Vec::new(),
+            dropped,
+            reason,
+        };
     }
 
     let mut op = None;
     let mut ops = Vec::new();
 
-    if effective.keys().next().is_some_and(|tick| *tick > 0)
+    if adopted.keys().next().is_some_and(|tick| *tick > 0)
         && (project.bpm - 120.0).abs() > f64::EPSILON
     {
         op = Some(Op::SetTempo {
@@ -826,25 +859,24 @@ pub fn adopt_tempo(
         });
     }
 
-    for (tick, mpqn) in &effective {
-        let bpm = bpm_from_microseconds(*mpqn).expect("already validated");
+    for (tick, bpm) in &adopted {
         if *tick == 0 {
             if (project.bpm - bpm).abs() > f64::EPSILON {
                 op = Some(Op::SetTempo {
                     old_bpm: project.bpm,
-                    new_bpm: bpm,
+                    new_bpm: *bpm,
                 });
             }
         } else {
             ops.push(Op::SetTempoPoint {
                 tick: *tick,
                 old_bpm: project.tempo_map.get(tick).copied(),
-                new_bpm: Some(bpm),
+                new_bpm: Some(*bpm),
             });
         }
     }
     for (&tick, &old_bpm) in &project.tempo_map {
-        if tick > 0 && !effective.contains_key(&tick) {
+        if tick > 0 && !adopted.contains_key(&tick) {
             ops.push(Op::SetTempoPoint {
                 tick,
                 old_bpm: Some(old_bpm),
@@ -856,8 +888,8 @@ pub fn adopt_tempo(
     ScalarAdoption {
         op,
         ops,
-        dropped: 0,
-        reason: None,
+        dropped,
+        reason,
     }
 }
 
@@ -5138,6 +5170,162 @@ pub mod metadata_adoption_tests {
                 .any(|op| matches!(op, Op::SetTempo { .. } | Op::SetTimeSignature { .. })),
             "现值已等于文件值 ⇒ 不发空操作: {:?}",
             plan.ops
+        );
+    }
+
+    /// 判据（T-FIX-2020601）：模型上限 999 BPM 的导出编码 mpqn=60060
+    /// （量化回读 999.001）必须采纳为 999；地图里单个越界点只丢自己
+    /// 并计数点名，其余点照常采纳，⛔ 不许毒死整张 tempo map。
+    #[test]
+    fn tempo_999_encoding_roundtrips_and_one_bad_map_point_drops_alone() {
+        let mut project = content_free_project();
+        project.bpm = 120.0;
+        let plan_with = |points: &[(u64, u32)]| {
+            let mut parsed = two_notes(960);
+            parsed = recording(parsed, MidiAuxEventKind::Tempo, points.len());
+            parsed.tempos = points
+                .iter()
+                .map(|&(tick, mpqn)| MidiTempo {
+                    tick,
+                    microseconds_per_quarter: Some(mpqn),
+                    numerator: None,
+                    denominator_pow2: None,
+                })
+                .collect();
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标")
+        };
+
+        // 单点 999：导出 mpqn=60060 回读采纳为恰好 999。
+        let plan = plan_with(&[(0, 60_060)]);
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempo { new_bpm, .. } if *new_bpm == 999.0
+            )),
+            "mpqn 60060 必须采纳为 999 BPM: {:?}",
+            plan.ops
+        );
+        assert_eq!(plan.losses.aux_events[&MidiAuxEventKind::Tempo].dropped, 0);
+
+        // 地图含 999 点：三点全采纳。
+        let plan = plan_with(&[(0, 500_000), (3840, 60_060), (7680, 3_000_000)]);
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint { tick: 3840, new_bpm: Some(bpm), .. } if *bpm == 999.0
+            )),
+            "地图 999 点必须采纳: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint { tick: 7680, new_bpm: Some(bpm), .. } if *bpm == 20.0
+            )),
+            "地图 20 点必须采纳: {:?}",
+            plan.ops
+        );
+        assert_eq!(plan.losses.aux_events[&MidiAuxEventKind::Tempo].dropped, 0);
+
+        // 地图单个越界点（1200 BPM @3840）：只丢它自己，计数 1 并点名文件值。
+        let plan = plan_with(&[(0, 500_000), (3840, 50_000), (7680, 3_000_000)]);
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint { tick: 7680, new_bpm: Some(bpm), .. } if *bpm == 20.0
+            )),
+            "越界点不得毒死其余地图点: {:?}",
+            plan.ops
+        );
+        assert!(
+            !plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint {
+                    tick: 3840,
+                    new_bpm: Some(_),
+                    ..
+                }
+            )),
+            "越界点本身不得采纳: {:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::Tempo],
+            MidiLossCount {
+                read: 3,
+                dropped: 1
+            },
+            "只丢越界点一个"
+        );
+        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Tempo];
+        assert!(
+            reason.contains("1200.00") && reason.contains("@3840"),
+            "原因必须点名文件值与 tick: {reason}"
+        );
+
+        // 单点真越界仍整单拒绝并点名。
+        let plan = plan_with(&[(0, 50_000)]);
+        assert!(
+            !plan.ops.iter().any(|op| matches!(op, Op::SetTempo { .. })),
+            "单点 1200 BPM 不得采纳: {:?}",
+            plan.ops
+        );
+        assert_eq!(plan.losses.aux_events[&MidiAuxEventKind::Tempo].dropped, 1);
+        assert!(
+            plan.losses.aux_reasons[&MidiAuxEventKind::Tempo].contains("1200.00"),
+            "单点越界原因必须点名文件值"
+        );
+    }
+
+    /// 判据（T-FIX-2020601）：MusicXML `<sound tempo="999">` 与自家导出
+    /// 的 999.000999001 都回读采纳为 999；低端 sound tempo=0.5 的丢失
+    /// 原因必须点名文件值 0.50，⛔ 不许报 u24 钳制后的 3.58。
+    #[test]
+    fn musicxml_sound_tempo_999_roundtrips_and_low_value_is_named() {
+        let mut project = content_free_project();
+        project.bpm = 120.0;
+        let plan_with_sound_tempo = |tempo: &str| {
+            let xml = format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <direction><direction-type><words>tempo</words></direction-type><sound tempo="{tempo}"/></direction>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+    </measure>
+  </part>
+</score-partwise>"#
+            );
+            let score = crate::musicxml::parse_musicxml(xml.as_bytes()).expect("parse");
+            let parsed = crate::musicxml::score_to_parsed_midi(&score);
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标")
+        };
+
+        for tempo in ["999", "999.000999001"] {
+            let plan = plan_with_sound_tempo(tempo);
+            assert!(
+                plan.ops.iter().any(|op| matches!(
+                    op,
+                    Op::SetTempo { new_bpm, .. } if *new_bpm == 999.0
+                )),
+                "sound tempo={tempo} 必须采纳为 999: {:?}",
+                plan.ops
+            );
+            assert_eq!(
+                plan.losses.aux_events[&MidiAuxEventKind::Tempo].dropped,
+                0,
+                "sound tempo={tempo} 不是损失"
+            );
+        }
+
+        let plan = plan_with_sound_tempo("0.5");
+        assert_eq!(plan.losses.aux_events[&MidiAuxEventKind::Tempo].dropped, 1);
+        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Tempo];
+        assert!(
+            reason.contains("0.50") && !reason.contains("3.58"),
+            "低端原因必须点名文件值 0.50 而非钳制值: {reason}"
         );
     }
 
