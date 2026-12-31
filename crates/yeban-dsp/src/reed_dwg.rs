@@ -394,7 +394,7 @@ impl ReedProfile {
                 vib_depth_cents: 13.0,
                 vib_delay_ms: 210.0,
                 vib_amp_mod: 0.08,
-                tongue_gain: 0.088,
+                tongue_gain: 0.055,
                 tongue_ms: 11.0,
                 tongue_hz: 2650.0,
                 tongue_q: 1.4,
@@ -402,7 +402,7 @@ impl ReedProfile {
                 body_hp_hz: 510.0,
                 body_notch: (1180.0, 2.5, -2.2),
                 body_notch2: (4950.0, 2.0, -2.5),
-                reed_air_gain: 0.125,
+                reed_air_gain: 0.032,
                 reed_air_hz: 2850.0,
                 body_f1: (1540.0, 1.35, 4.8),
                 body_f2: (2660.0, 1.45, 7.8),
@@ -433,7 +433,7 @@ impl ReedProfile {
                 vib_depth_cents: 18.0,
                 vib_delay_ms: 185.0,
                 vib_amp_mod: 0.14,
-                tongue_gain: 0.082,
+                tongue_gain: 0.052,
                 tongue_ms: 13.0,
                 tongue_hz: 2050.0,
                 tongue_q: 1.4,
@@ -441,7 +441,7 @@ impl ReedProfile {
                 body_hp_hz: 310.0,
                 body_notch: (1080.0, 2.4, -1.6),
                 body_notch2: (3850.0, 2.2, -1.8),
-                reed_air_gain: 0.115,
+                reed_air_gain: 0.030,
                 reed_air_hz: 2350.0,
                 body_f1: (790.0, 1.25, 2.6),
                 body_f2: (1500.0, 1.40, 5.8),
@@ -755,7 +755,7 @@ impl ReedDwgVoice {
         self.reed_air_bp.set_bandpass(
             sr,
             spec.reed_air_hz,
-            if spec.is_suona { 0.92 } else { 1.45 },
+            if spec.is_suona { 1.55 } else { 1.45 },
         );
         self.body_hp.set_highpass(sr, spec.body_hp_hz, 0.76);
         if spec.body_notch.2.abs() > 0.05 {
@@ -1207,7 +1207,7 @@ impl ReedDwgVoice {
             let open_gate = 0.5 + 0.5 * libm::cosf(self.phase);
             let n = self.next_noise();
             let air_mod = 0.40 + 0.60 * open_gate * open_gate;
-            let onset_turb = 1.0 + 1.65 * self.reed_slap_env + 1.45 * flutter_turb;
+            let onset_turb = 0.45 + 1.35 * self.reed_slap_env + 1.15 * flutter_turb;
             self.reed_air_bp.process(n) * spec.reed_air_gain * p_breath * air_mod * onset_turb
         } else {
             0.0
