@@ -307,6 +307,41 @@ fn gain_bound_name(bound: mastering::GainBound) -> &'static str {
 /// 单次渲染的帧数上限：1 小时 @ 48 kHz。
 pub const MAX_RENDER_FRAMES: u64 = (48_000.0 * yeban_model::MAX_MASTER_SECONDS) as u64;
 
+/// 秒数时长校验的拒绝原因（`durationSeconds` 与工程级
+/// `exportEnd.endDurationSeconds` 共用同一口径，T-FIX-2020897）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum DurationSecondsRejection {
+    /// 非有限或 <= 0。
+    NotFiniteOrPositive,
+    /// 按采样率换算后不足 1 帧（`round(seconds * sample_rate) == 0`）。
+    BelowOneFrame,
+    /// 换算帧数超过单次渲染上限 [`MAX_RENDER_FRAMES`]（含溢出为无穷）。
+    AboveFrameCap {
+        /// 换算得到的帧数（可能为无穷，披露时须先判有限）。
+        derived_frames: f64,
+    },
+}
+
+/// 校验秒数时长并换算帧数：有限且 > 0、至少 1 帧、不超过单次上限。
+/// 这是 `durationSeconds`（请求采样率）与 `exportEnd.endDurationSeconds`
+/// （工程采样率）唯一的时长校验入口，两处不得各写一份。
+pub(crate) fn duration_seconds_frames(
+    seconds: f64,
+    sample_rate_hz: u32,
+) -> Result<u64, DurationSecondsRejection> {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return Err(DurationSecondsRejection::NotFiniteOrPositive);
+    }
+    let derived_frames = (seconds * f64::from(sample_rate_hz)).round();
+    if derived_frames < 1.0 {
+        return Err(DurationSecondsRejection::BelowOneFrame);
+    }
+    if derived_frames > MAX_RENDER_FRAMES as f64 {
+        return Err(DurationSecondsRejection::AboveFrameCap { derived_frames });
+    }
+    Ok(derived_frames as u64)
+}
+
 /// 单次渲染显式 `threads` 上限（与 GUI 并行核数设置 0..=64 同口径）；
 /// 超限钳位并产出 `threadsClamped` warning，绝不原样透传/回显。
 pub const MAX_RENDER_THREADS: usize = 64;
@@ -2950,17 +2985,34 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
-    let duration_seconds_bits = match arguments.get("durationSeconds") {
-        None => None,
+    let (duration_seconds_bits, duration_frames) = match arguments.get("durationSeconds") {
+        None => (None, None),
         Some(Value::Number(number)) => {
             let seconds = number.as_f64().unwrap_or(f64::NAN);
-            if !seconds.is_finite() || seconds <= 0.0 {
-                return Err(
-                    fault_json!(invalid_param, format!("`durationSeconds` 必须是 > 0 的有限秒数, 实际收到 {seconds}"), "field": "durationSeconds",
-                        "received": seconds,),
-                );
-            }
-            Some(seconds.to_bits())
+            let derived = duration_seconds_frames(seconds, sample_rate.hz()).map_err(
+                |rejection| match rejection {
+                    DurationSecondsRejection::NotFiniteOrPositive => {
+                        fault_json!(invalid_param, format!("`durationSeconds` 必须是 > 0 的有限秒数, 实际收到 {seconds}"), "field": "durationSeconds",
+                            "received": seconds,)
+                    }
+                    DurationSecondsRejection::BelowOneFrame => Fault::invalid_param_msg(format!(
+                        "`durationSeconds` = {seconds} 按 {} Hz 换算后是 0 帧; 需要至少 1 帧",
+                        sample_rate.hz()
+                    )),
+                    DurationSecondsRejection::AboveFrameCap { derived_frames } => {
+                        fault_json!(invalid_param, format!(
+                            "`durationSeconds` = {seconds} 按 {} Hz 换算得到 {derived_frames} 帧, \
+                             超过单次上限 {MAX_RENDER_FRAMES} 帧",
+                            sample_rate.hz()
+                        ), "field": "durationSeconds",
+                            "received": seconds,
+                            "maxFrames": MAX_RENDER_FRAMES,
+                            "sampleRate": sample_rate.hz(),
+                            "stateChanged": false,)
+                    }
+                },
+            )?;
+            (Some(seconds.to_bits()), Some(derived))
         }
         Some(other) => {
             return Err(Fault::invalid_param_msg(format!(
@@ -2968,14 +3020,12 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
-    let duration_frames = duration_seconds_bits
-        .map(|bits| (f64::from_bits(bits) * f64::from(sample_rate.hz())).round());
     let frames = match (requested_frames, duration_frames) {
         (None, None) => None,
         (Some(frames), None) => Some(frames),
-        (None, Some(derived)) => Some(derived as u64),
+        (None, Some(derived)) => Some(derived),
         (Some(frames), Some(derived)) => {
-            if derived < 1.0 || derived as u64 != frames {
+            if derived != frames {
                 let seconds = duration_seconds_bits.map_or(0.0, f64::from_bits);
                 return Err(fault_json!(invalid_param, format!(
                         "`frames` = {frames} 与 `durationSeconds` = {seconds} 冲突: \
@@ -2990,15 +3040,6 @@ pub fn validate_with_sample_rate(
             Some(frames)
         }
     };
-    if let Some(frames) = frames
-        && frames == 0
-    {
-        return Err(Fault::invalid_param_msg(format!(
-            "`durationSeconds` = {} 按 {} Hz 换算后是 0 帧; 需要至少 1 帧",
-            duration_seconds_bits.map_or(0.0, f64::from_bits),
-            sample_rate.hz()
-        )));
-    }
     let start_tick = parse_tick_argument(arguments, "startTick")?;
     let end_tick = parse_tick_argument(arguments, "endTick")?;
     validate_tick_range(start_tick, end_tick, None)?;
@@ -5166,11 +5207,23 @@ fn resolve_export_duration(
                     .end_duration_seconds
                     .filter(|s| s.is_finite() && *s > 0.0)
                 {
+                    // T-FIX-2020897: 写入侧已拒绝不足 1 帧的值; 旧工程里已持久化
+                    // 的极小值 (或工程采样率下合法、渲染采样率下不足 1 帧) 在此
+                    // 取整为最小 1 帧时必须披露, 不得静默 success。
+                    let derived_frames = (secs * f64::from(sample_rate)).round();
                     ResolvedExportDuration {
-                        frames: ((secs * f64::from(sample_rate)).round() as u64).max(1),
+                        frames: (derived_frames as u64).max(1),
                         duration_source: "project.exportEnd.fixedDuration",
                         apply_tail_fade: true,
-                        warning: None,
+                        warning: (derived_frames < 1.0).then(|| {
+                            serde_json::json!({
+                                "code": "exportEndFixedDurationMinFrame",
+                                "message": "工程配置的 exportEnd.endDurationSeconds 按渲染采样率换算不足 1 帧，已按最小 1 帧渲染",
+                                "endDurationSeconds": secs,
+                                "sampleRate": sample_rate,
+                                "frames": 1,
+                            })
+                        }),
                     }
                 } else {
                     ResolvedExportDuration {

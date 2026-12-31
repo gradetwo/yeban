@@ -918,10 +918,39 @@ pub fn apply_project_config_patch(
                             "请传入 > 0 的有限秒数",
                         )
                     })?;
-                    if !num.is_finite() || num <= 0.0 {
-                        return Err(structured_param_fault(
-                            format!("`exportEnd.endDurationSeconds` 必须 > 0，收到 {num}"),
-                            "请传入 > 0 的有限秒数",
+                    // T-FIX-2020897: 与 render 的 `durationSeconds` 同口径——
+                    // 按工程采样率换算不足 1 帧或超过单次渲染上限的值在写入时
+                    // 响亮拒绝, 不持久化后再由 render 静默取整为 1 帧。
+                    let sample_rate_hz = project.sample_rate().hz();
+                    if let Err(rejection) =
+                        super::render::duration_seconds_frames(num, sample_rate_hz)
+                    {
+                        let message = match rejection {
+                            super::render::DurationSecondsRejection::NotFiniteOrPositive => {
+                                format!("`exportEnd.endDurationSeconds` 必须 > 0，收到 {num}")
+                            }
+                            super::render::DurationSecondsRejection::BelowOneFrame => format!(
+                                "`exportEnd.endDurationSeconds` = {num} 按工程采样率 {sample_rate_hz} Hz 换算后是 0 帧；需要至少 1 帧"
+                            ),
+                            super::render::DurationSecondsRejection::AboveFrameCap {
+                                derived_frames,
+                            } => format!(
+                                "`exportEnd.endDurationSeconds` = {num} 按工程采样率 {sample_rate_hz} Hz 换算得到 {derived_frames} 帧，超过单次上限 {} 帧",
+                                super::render::MAX_RENDER_FRAMES
+                            ),
+                        };
+                        return Err(Fault::invalid_param(
+                            message.clone(),
+                            json!({
+                                "code": "InvalidParameterRange",
+                                "message": message,
+                                "fix": "请传入按工程采样率换算后至少 1 帧且不超过单次渲染上限的有限秒数",
+                                "field": "exportEnd.endDurationSeconds",
+                                "received": num,
+                                "sampleRate": sample_rate_hz,
+                                "maxFrames": super::render::MAX_RENDER_FRAMES,
+                                "stateChanged": false,
+                            }),
                         ));
                     }
                     Some(num)
