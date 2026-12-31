@@ -25,6 +25,7 @@
         "deviceSlotDrift",
         "drumNotesUnmapped",
         "duplicateOperationTarget",
+        "duplicatePlacementCueNumber",
         "editOnInaudibleTrack",
         "effectParamShadowed",
         "exportClipping",
