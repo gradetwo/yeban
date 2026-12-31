@@ -2335,6 +2335,7 @@ mod device_param_alias_tests {
             "cc",
             LaneKind::MidiCc,
             Some(&lane),
+            None,
         )
         .expect("parse_point should succeed");
         assert_eq!(resolved_id, imported_id);
