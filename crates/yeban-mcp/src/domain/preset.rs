@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
+use yeban_model::ids::bounded_echo;
 use yeban_model::preset::{
     CUSTOM_SFZ_INSTRUMENT_SLUG, PRESET_MAX_BYTES, Preset, PresetConvolution, PresetMix,
     PresetReverb, PresetScope, PresetSend, TrackPresetSnapshot, default_preset_id_for_instrument,
@@ -1045,9 +1046,9 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
         return factory_preset(id).ok_or_else(|| {
             fault_json!(
                 entity_not_found,
-                format!("发行预制表查不到系统预制 `{id}`，拒绝静默回干声"),
+                format!("发行预制表查不到系统预制 `{}`，拒绝静默回干声", bounded_echo(id)),
                 "reason": "presetNotFound",
-                "presetId": id,
+                "presetId": bounded_echo(id),
                 "field": "presetId",
                 "hint": "用 yeban_list_presets 查看可用系统预制 ID",
                 "nextStep": {
@@ -1071,11 +1072,12 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
         fault_json!(
             entity_not_found,
             format!(
-                "缺用户预制 `{id}`（用户库里没有 {}），拒绝静默回干声",
-                path.display()
+                "缺用户预制 `{}`（用户库里没有 {}），拒绝静默回干声",
+                bounded_echo(id),
+                bounded_echo(&path.display().to_string())
             ),
             "reason": "presetNotFound",
-            "presetId": id,
+            "presetId": bounded_echo(id),
             "field": "presetId",
             "hint": "用 yeban_list_presets 查看用户库里实际存在的预制 ID",
             "nextStep": {
@@ -1085,7 +1087,8 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
             }
         )
     })?;
-    Preset::parse(&bytes).map_err(|error| preset_fault(format!("用户预制 `{id}` 损坏：{error}")))
+    Preset::parse(&bytes)
+        .map_err(|error| preset_fault(format!("用户预制 `{}` 损坏：{error}", bounded_echo(id))))
 }
 
 /// 预制自动加载（设计稿 §2.6）：本批给某条轨换了采样器（`Op::SetTrackSampler`）

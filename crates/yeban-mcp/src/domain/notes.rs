@@ -28,7 +28,7 @@ use yeban_model::{
 };
 use yeban_render::inserts::{UnresolvedReason, resolve_device_param};
 
-use super::error::{Fault, from_model};
+use super::error::{Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items, bounded_echo_text, from_model};
 use super::extension_pure::LaneKind;
 use super::humanize::{self, HumanizeModel, StructuredParams};
 use super::ids::deterministic_id;
@@ -583,14 +583,16 @@ fn unknown_kind_fault(kind: &str) -> Fault {
     let (message, hint) = if transport {
         (
             format!(
-                "unknown `kind`: `{kind}`；stdio 形态不提供 play/seek/playhead 等 transport 播放/定位 op（不能播放或移动播放头）"
+                "unknown `kind`: `{}`；stdio 形态不提供 play/seek/playhead 等 transport 播放/定位 op（不能播放或移动播放头）",
+                bounded_echo(kind)
             ),
             "stdio 形态没有 play/seek/playhead 等 transport 控制 op；不要重试该 op。yeban_edit_notes 只编辑工程内容（setTransportConfig 仅配置节拍器/预备拍/量化）；完整 kind 清单见 tools/list 的 yeban_edit_notes.ops.items",
         )
     } else {
         (
             format!(
-                "unknown `kind`: `{kind}`（supportedKinds 仅列前 {UNKNOWN_KIND_SUPPORTED_SAMPLE} 个示例，完整清单见 tools/list）"
+                "unknown `kind`: `{}`（supportedKinds 仅列前 {UNKNOWN_KIND_SUPPORTED_SAMPLE} 个示例，完整清单见 tools/list）",
+                bounded_echo(kind)
             ),
             "error.data.supportedKinds 仅列出示例；完整 kind 清单见 tools/list 的 yeban_edit_notes.ops.items",
         )
@@ -598,7 +600,7 @@ fn unknown_kind_fault(kind: &str) -> Fault {
     Fault::invalid_param(
         message,
         serde_json::json!({
-            "received": kind,
+            "received": bounded_echo(kind),
             "transportControlUnavailable": transport,
             "supportedKinds": preview,
             "supportedKindsTotal": OP_KINDS.len(),
@@ -6550,7 +6552,18 @@ fn reject_unknown_keys_full(
     unknown.sort_unstable();
     let mut data = Map::new();
     data.insert("reason".to_owned(), Value::from(reason));
-    data.insert("unsupportedFields".to_owned(), serde_json::json!(unknown));
+    data.insert(
+        "unsupportedFields".to_owned(),
+        serde_json::json!(bounded_echo_items(&unknown)),
+    );
+    data.insert(
+        "unsupportedFieldsTotal".to_owned(),
+        Value::from(unknown.len()),
+    );
+    data.insert(
+        "unsupportedFieldsTruncated".to_owned(),
+        Value::from(unknown.len() > MAX_ECHO_LIST_ITEMS),
+    );
     data.insert(supported_key.to_owned(), serde_json::json!(allowed));
     if let Some(h) = hint {
         data.insert("hint".to_owned(), Value::from(h));
@@ -6558,7 +6571,7 @@ fn reject_unknown_keys_full(
     Err(Fault::invalid_param(
         format!(
             "`{kind}` 操作里有不支持的键: {} (支持集合只有 {allowed:?})",
-            unknown.join(", ")
+            bounded_echo_text(&unknown)
         ),
         Value::Object(data),
     ))
@@ -7149,7 +7162,10 @@ fn parse_device(
             )
         })?;
         let text = raw.as_str().ok_or_else(|| {
-            Fault::invalid_param_msg(format!("`device.kind` 必须是字符串, 实际收到 {raw}"))
+            Fault::invalid_param_msg(format!(
+                "`device.kind` 必须是字符串, 实际收到 {}",
+                bounded_value_echo(raw)
+            ))
         })?;
         match text {
             "InternalInstrument" => DeviceKind::InternalInstrument,
@@ -7159,7 +7175,7 @@ fn parse_device(
             other => {
                 return Err(fault_json!(
                     invalid_param,
-                    format!("unknown `device.kind`: `{other}`"),
+                    format!("unknown `device.kind`: `{}`", bounded_echo(other)),
                     "reason": "unknownDeviceKind",
                     "supportedDeviceKinds": DEVICE_KINDS,
                     "example": serde_json::json!({
@@ -7394,19 +7410,26 @@ fn reject_misspelled_effect_params(
         return Ok(());
     }
     let requested: Vec<&str> = unrecognised.iter().map(|(name, _)| *name).collect();
+    // 有界回显（T-FIX-2020737）：名字/条数都不随输入线性放大，
+    // 截断时以 *Total / *Truncated 披露总数。
     let advice: Vec<String> = unrecognised
         .iter()
         .filter_map(|(name, similar)| {
             let best = similar.first()?;
             Some(format!(
-                "did you mean `{}` for `{name}` (distance {})",
-                best.canonical, best.distance
+                "did you mean `{}` for `{}` (distance {})",
+                best.canonical,
+                bounded_echo(name),
+                best.distance
             ))
         })
+        .take(MAX_ECHO_LIST_ITEMS)
         .collect();
+    let suggestions_total: usize = unrecognised.iter().map(|(_, similar)| similar.len()).sum();
     let suggestions: Vec<Value> = unrecognised
         .iter()
         .flat_map(|(name, similar)| similar.iter().map(move |spelling| spelling.to_value(name)))
+        .take(MAX_ECHO_LIST_ITEMS)
         .collect();
     let advice_clause = if advice.is_empty() {
         String::new()
@@ -7414,13 +7437,18 @@ fn reject_misspelled_effect_params(
         format!(" Suggestions: {}.", advice.join("; "))
     };
     Err(fault_json!(invalid_param, format!(
-            "`device.params` contains unrecognised effect parameter name(s) on device `{device_name}`: {}.{advice_clause} \
+            "`device.params` contains unrecognised effect parameter name(s) on device `{}`: {}.{advice_clause} \
              Call `yeban_list_instruments(includeEffectParams: true)` to discover the canonical parameter vocabulary.",
-            requested.join(", "),
+            bounded_echo(device_name),
+            bounded_echo_text(&requested),
         ), "reason": "unknownEffectParam",
-            "deviceName": device_name,
-            "unrecognisedParams": requested,
+            "deviceName": bounded_echo(device_name),
+            "unrecognisedParams": bounded_echo_items(&requested),
+            "unrecognisedParamsTotal": requested.len(),
+            "unrecognisedParamsTruncated": requested.len() > MAX_ECHO_LIST_ITEMS,
             "suggestions": suggestions,
+            "suggestionsTotal": suggestions_total,
+            "suggestionsTruncated": suggestions_total > MAX_ECHO_LIST_ITEMS,
             "hint": "Call `yeban_list_instruments(includeEffectParams: true)` (optionally filtered by `effectGroup`) for all valid parameter names, units, and ranges.",))
 }
 
@@ -8712,9 +8740,11 @@ fn reject_unknown_lane_fields(lane: &Map<String, Value>) -> Result<(), Fault> {
     Err(fault_json!(invalid_param, format!(
             "`{SET_AUTOMATION_LANE_FIELD}` 里有不支持的键: {} \
              (支持集合: {SET_AUTOMATION_LANE_FIELDS:?})",
-            unknown.join(", ")
+            bounded_echo_text(&unknown)
         ), "reason": "unknownLaneField",
-            "unsupportedFields": unknown,
+            "unsupportedFields": bounded_echo_items(&unknown),
+            "unsupportedFieldsTotal": unknown.len(),
+            "unsupportedFieldsTruncated": unknown.len() > MAX_ECHO_LIST_ITEMS,
             "supportedLaneFields": SET_AUTOMATION_LANE_FIELDS,
             "hint": "属性名与 `yeban_edit_automation` 响应里的同名 \
                      (`readEnabled` / `writeMode` / `domain`), 不是 project.json 的 \
@@ -8772,9 +8802,11 @@ fn reject_point_removal_op_fields(object: &Map<String, Value>) -> Result<(), Fau
     Err(fault_json!(invalid_param, format!(
             "`{REMOVE_AUTOMATION_POINT_KIND}` 操作里有不支持的键: {} \
              (支持集合只有 {REMOVE_POINT_OP_FIELDS:?})",
-            unknown.join(", ")
+            bounded_echo_text(&unknown)
         ), "reason": "unknownPointRemovalField",
-            "unsupportedFields": unknown,
+            "unsupportedFields": bounded_echo_items(&unknown),
+            "unsupportedFieldsTotal": unknown.len(),
+            "unsupportedFieldsTruncated": unknown.len() > MAX_ECHO_LIST_ITEMS,
             "supportedPointRemovalFields": REMOVE_POINT_OP_FIELDS,
             "hint": format!(
                 "点寻址在 `{REMOVE_POINT_FIELD}` 对象里 (`{REMOVE_POINT_TICK_FIELD}` 或 \
@@ -8802,16 +8834,20 @@ fn reject_point_fields(point: &Map<String, Value>) -> Result<(), Fault> {
         return Err(fault_json!(invalid_param, format!(
                 "`{REMOVE_POINT_FIELD}` 里有本形态不适用的泳道属性键: {} \
                  (取走一个点不改泳道的读开关 / 写模式 / 取值域; 那些走 `{SET_AUTOMATION_LANE_KIND}`)",
-                not_applicable.join(", ")
+                bounded_echo_text(&not_applicable)
             ), "reason": "lanePropertiesNotApplicableToPointRemoval",
-                "unsupportedFields": not_applicable,
+                "unsupportedFields": bounded_echo_items(&not_applicable),
+                "unsupportedFieldsTotal": not_applicable.len(),
+                "unsupportedFieldsTruncated": not_applicable.len() > MAX_ECHO_LIST_ITEMS,
                 "supportedPointFields": REMOVE_POINT_FIELDS,));
     }
     Err(fault_json!(invalid_param, format!(
             "`{REMOVE_POINT_FIELD}` 里有不支持的键: {} (支持集合: {REMOVE_POINT_FIELDS:?})",
-            unknown.join(", ")
+            bounded_echo_text(&unknown)
         ), "reason": "unknownPointField",
-            "unsupportedFields": unknown,
+            "unsupportedFields": bounded_echo_items(&unknown),
+            "unsupportedFieldsTotal": unknown.len(),
+            "unsupportedFieldsTruncated": unknown.len() > MAX_ECHO_LIST_ITEMS,
             "supportedPointFields": REMOVE_POINT_FIELDS,))
 }
 
@@ -8847,14 +8883,14 @@ fn read_optional_write_mode(
 ) -> Result<Option<AutomationWriteMode>, Fault> {
     let raw = some_or_return!(lane.get(LANE_WRITE_MODE_FIELD), Ok(None));
     let text = raw.as_str().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{LANE_WRITE_MODE_FIELD}` 必须是字符串, 实际收到 {raw}"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
+        fault_json!(invalid_param, format!("`{LANE_WRITE_MODE_FIELD}` 必须是字符串, 实际收到 {}", bounded_value_echo(raw)), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
                 "reason": "writeModeMustBeString",
                 "allowed": LANE_WRITE_MODES,)
     })?;
     let mode = parse_lane_write_mode(text).ok_or_else(|| {
-        fault_json!(invalid_param, format!("未知写模式 `{text}`"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
+        fault_json!(invalid_param, format!("未知写模式 `{}`", bounded_echo(text)), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
                 "reason": "unknownWriteMode",
-                "received": text,
+                "received": bounded_echo(text),
                 "allowed": LANE_WRITE_MODES,)
     })?;
     Ok(Some(mode))
@@ -9009,7 +9045,7 @@ fn reject_unknown_note_fields(object: &Map<String, Value>) -> Result<(), Fault> 
         Ok(())
     );
     Err(
-        fault_json!(invalid_param, format!("`note` 不接受字段 `{unknown}`（不是可选项缺失, 而是拼写/不支持）"), "field": unknown,
+        fault_json!(invalid_param, format!("`note` 不接受字段 `{}`（不是可选项缺失, 而是拼写/不支持）", bounded_echo(unknown)), "field": bounded_echo(unknown),
             "supportedNoteFields": NOTE_FIELDS,
             "unsupportedNoteFields": [],
             "hint": "未知键不静默忽略: 去掉它, 或改用 supportedNoteFields 里的字段",),

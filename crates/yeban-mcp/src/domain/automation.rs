@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
+use yeban_model::ids::bounded_echo;
 use yeban_model::{
     AutomationLane, AutomationPoint, AutomationTarget, CurveType, DeviceDefinition, EntityId, Op,
     OpOrigin, YebanProjectV1,
@@ -11,7 +12,7 @@ use yeban_model::{
 use yeban_render::automation::LaneResidual;
 use yeban_render::inserts::resolve_device_param;
 
-use super::error::{self, Fault};
+use super::error::{self, Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items};
 use super::extension_pure::{self, LaneKind};
 use super::ids::deterministic_id;
 
@@ -458,7 +459,8 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         )))
     );
     let canonical = extension_pure::canonical_curve(text).ok_or_else(|| {
-        fault_json!(invalid_param, format!("未知曲线形状 `{text}`"), "field": format!("{context}.curve"),
+        fault_json!(invalid_param, format!("未知曲线形状 `{}`", bounded_echo(text)), "field": format!("{context}.curve"),
+                "received": bounded_echo(text),
                 "allowed": extension_pure::CURVE_NAMES,)
     })?;
     Ok(match canonical {
@@ -518,7 +520,8 @@ pub fn parse_target(
         .and_then(Value::as_str)
         .ok_or_else(|| Fault::invalid_param_msg("`lane` 必须是字符串"))?;
     let kind = LaneKind::parse(lane_text).ok_or_else(|| {
-        fault_json!(invalid_param, format!("未知自动化目标 `{lane_text}`"), "field": "lane",
+        fault_json!(invalid_param, format!("未知自动化目标 `{}`", bounded_echo(lane_text)), "field": "lane",
+                "received": bounded_echo(lane_text),
                 "allowed": extension_pure::LANE_NAMES,
                 "note": "只接受 project.json 里的规范变体名 (不接受 trackVolume 这类别名)",)
     })?;
@@ -691,7 +694,14 @@ fn valid_range_value(count: usize) -> Value {
     }
 }
 
-/// 参数下标越界（`reason = "paramIndexOutOfRange"`），带该设备可用名全集与合法区间。
+/// 可用参数名的有界回显（T-FIX-2020737）：存量名也可超长/超多，
+/// 只列前 [`MAX_ECHO_LIST_ITEMS`] 条并披露总数。
+fn bounded_available_names(names: &[String]) -> Vec<String> {
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    bounded_echo_items(&refs)
+}
+
+/// 参数下标越界（`reason = "paramIndexOutOfRange"`），带该设备可用名与合法区间。
 fn param_index_out_of_range(
     track_text: &str,
     slot_index: usize,
@@ -710,7 +720,9 @@ fn param_index_out_of_range(
             "paramIndex": index,
             "paramCount": names.len(),
             "validRange": valid_range_value(names.len()),
-            "availableParamNames": names,
+            "availableParamNames": bounded_available_names(names),
+            "availableParamNamesTotal": names.len(),
+            "availableParamNamesTruncated": names.len() > MAX_ECHO_LIST_ITEMS,
             "hint": "`paramIndex` 取 0..=paramCount-1；也可改用 `paramName` 直接点名",)
 }
 
@@ -755,15 +767,17 @@ pub fn resolve_device_param_address(
     let name_not_found = |name: &str| {
         fault_json!(invalid_param, format!(
                 "设备参数寻址失败: 音轨 {track_text} 第 {slot_index} 槽的设备 ({device_id}) \
-                 没有名为 `{name}` 的参数"
+                 没有名为 `{}` 的参数", bounded_echo(name)
             ), "field": PARAM_NAME_FIELD,
                 "reason": "paramNameNotFound",
                 "trackId": track_text,
                 "slotIndex": slot_index,
                 "deviceId": device_id,
-                "paramName": name,
-                "availableParamNames": names,
-                "hint": "可用名字就是这台设备 `params` 的全集 (顺序即下标); 名字大小写不敏感",)
+                "paramName": bounded_echo(name),
+                "availableParamNames": bounded_available_names(&names),
+            "availableParamNamesTotal": names.len(),
+            "availableParamNamesTruncated": names.len() > MAX_ECHO_LIST_ITEMS,
+                "hint": "可用名字见 availableParamNames (顺序即下标, 超出上限只列前若干条并以 availableParamNamesTotal 披露总数); 名字大小写不敏感",)
     };
     match (param_index, param_name) {
         (None, None) => Err(Fault::invalid_param_msg(
@@ -780,16 +794,19 @@ pub fn resolve_device_param_address(
             [only] => Ok((*only, names[*only].clone())),
             multiple => Err(fault_json!(invalid_param, format!(
                     "设备参数寻址有歧义: 音轨 {track_text} 第 {slot_index} 槽的设备 ({device_id}) \
-                     有 {} 个参数都叫 `{name}`, 按名无法定到唯一一个",
-                    multiple.len()
+                     有 {} 个参数都叫 `{}`, 按名无法定到唯一一个",
+                    multiple.len(),
+                    bounded_echo(name)
                 ), "field": PARAM_NAME_FIELD,
                     "reason": "paramNameAmbiguous",
                     "trackId": track_text,
                     "slotIndex": slot_index,
                     "deviceId": device_id,
-                    "paramName": name,
+                    "paramName": bounded_echo(name),
                     "matchingIndices": multiple,
-                    "availableParamNames": names,
+                    "availableParamNames": bounded_available_names(&names),
+            "availableParamNamesTotal": names.len(),
+            "availableParamNamesTruncated": names.len() > MAX_ECHO_LIST_ITEMS,
                     "hint": "同名参数请用 `paramIndex` 点名下标消歧",)),
         },
         (Some(index), Some(name)) => {
@@ -803,18 +820,22 @@ pub fn resolve_device_param_address(
                 return Err(name_not_found(name));
             }
             Err(fault_json!(invalid_param, format!(
-                    "设备参数寻址自相矛盾: `paramIndex` {index} 指向参数 `{at_index}`, \
-                     而 `paramName` `{name}` 指向下标 {name_matches:?}"
+                    "设备参数寻址自相矛盾: `paramIndex` {index} 指向参数 `{}`, \
+                     而 `paramName` `{}` 指向下标 {name_matches:?}",
+                    bounded_echo(at_index),
+                    bounded_echo(name)
                 ), "field": PARAM_NAME_FIELD,
                     "reason": "paramNameIndexMismatch",
                     "trackId": track_text,
                     "slotIndex": slot_index,
                     "deviceId": device_id,
                     "paramIndex": index,
-                    "paramNameAtIndex": at_index,
-                    "paramName": name,
+                    "paramNameAtIndex": bounded_echo(at_index),
+                    "paramName": bounded_echo(name),
                     "paramNameIndices": name_matches,
-                    "availableParamNames": names,
+                    "availableParamNames": bounded_available_names(&names),
+            "availableParamNamesTotal": names.len(),
+            "availableParamNamesTruncated": names.len() > MAX_ECHO_LIST_ITEMS,
                     "hint": "`paramIndex` 与 `paramName` 并存时必须指向同一个参数; \
                              只保留一个即可",))
         }
@@ -842,7 +863,10 @@ fn apply_param_name(
     }
     let raw = some_or_return!(arguments.get(PARAM_NAME_FIELD), Ok((target, label)));
     let name = raw.as_str().ok_or_else(|| {
-        Fault::invalid_param_msg(format!("`{PARAM_NAME_FIELD}` 必须是字符串, 实际收到 {raw}"))
+        Fault::invalid_param_msg(format!(
+            "`{PARAM_NAME_FIELD}` 必须是字符串, 实际收到 {}",
+            bounded_echo(&raw.to_string())
+        ))
     })?;
     let explicit_index = arguments.contains_key("paramIndex").then_some(param_index);
     let (resolved_index, _) =

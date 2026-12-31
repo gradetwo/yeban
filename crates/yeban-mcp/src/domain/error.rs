@@ -5,9 +5,37 @@ use std::io;
 use serde_json::{Map, Value};
 
 use yeban_model::ModelError;
+use yeban_model::ids::bounded_echo;
 
 use crate::jsonrpc::ErrorObject;
 use crate::tools::{ErrorCode, ToolResponse};
+
+/// 错误回显里调用方字符串列表最多列出的条数（T-FIX-2020737）：
+/// 超出只报总数，不随输入线性放大回执。
+pub(crate) const MAX_ECHO_LIST_ITEMS: usize = 16;
+
+/// 调用方字符串列表的有界回显（JSON 形态）：前
+/// [`MAX_ECHO_LIST_ITEMS`] 条，每条经 [`bounded_echo`] 截断。
+/// 调用方须另行披露总数（`<field>Total` / `<field>Truncated`）。
+pub(crate) fn bounded_echo_items(items: &[&str]) -> Vec<String> {
+    items
+        .iter()
+        .take(MAX_ECHO_LIST_ITEMS)
+        .map(|item| bounded_echo(item))
+        .collect()
+}
+
+/// 调用方字符串列表的有界回显（文案形态）：与
+/// [`bounded_echo_items`] 同一截断，超出条数在文案里明说。
+pub(crate) fn bounded_echo_text(items: &[&str]) -> String {
+    let shown = bounded_echo_items(items).join(", ");
+    let hidden = items.len().saturating_sub(MAX_ECHO_LIST_ITEMS);
+    if hidden == 0 {
+        shown
+    } else {
+        format!("{shown}, …(+{hidden} more, {} total)", items.len())
+    }
+}
 
 /// 领域层失败的两种出口。
 #[derive(Clone, Debug, PartialEq)]

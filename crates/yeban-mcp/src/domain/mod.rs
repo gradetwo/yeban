@@ -2602,6 +2602,9 @@ impl Plan {
                 ..
             } => {
                 preview.insert("request".to_owned(), request.to_value());
+                if let Some(warning) = render::threads_clamped_warning(request) {
+                    preview.insert("warnings".to_owned(), Value::Array(vec![warning]));
+                }
                 preview.insert("wouldStartRenderTask".to_owned(), Value::from(true));
                 preview.insert(
                     "contributions".to_owned(),
@@ -12558,6 +12561,7 @@ fn apply_render_start(
     let assets = domain.asset_snapshot();
     let render_id = EntityId::new().to_canonical_string();
     let request_value = request.to_value();
+    let threads_warning = render::threads_clamped_warning(&request);
     let contributions_value = contributions.to_value(0, 0, None);
     let frozen_tracks = frozen_tracks_value(&project);
     let est_audio_secs = request.duration_seconds().unwrap_or(16.0).clamp(0.5, 600.0);
@@ -12650,6 +12654,9 @@ fn apply_render_start(
                  phase=queued can be cancelled with yeban_render_master_cancel (no file is written).",
     });
     attach_render_pending_disclosure(&mut data, &pending);
+    if let Some(warning) = threads_warning {
+        render::append_render_warning(&mut data, warning);
+    }
     Ok(ToolResponse::success(data))
 }
 

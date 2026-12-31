@@ -870,6 +870,15 @@ pub fn render_output_items() -> Value {
     })
 }
 
+/// `yeban_render_master.threads` 的 JSON Schema 范围（上限与域层常量同源）。
+#[must_use]
+pub fn render_threads_extra_schema() -> Value {
+    serde_json::json!({
+        "minimum": 1,
+        "maximum": crate::domain::render::MAX_RENDER_THREADS,
+    })
+}
+
 /// `yeban_render_master.outputs[]` 的数组级约束（上限与域层常量同源）。
 #[must_use]
 pub fn render_outputs_extra_schema() -> Value {
@@ -1077,11 +1086,12 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "`data.automation.tracks` 的返回粒度：缺省 `summary` = 折叠已成功应用的逐轨逐 lane 详情，只保留未成功应用的 lanes（`evaluable && !applied`）与顶层计数；响应内 `data.automation.tracksOmitted` / `tracksOmittedLanes` / `detailHint` 会响亮标明被省略的数量及如何取回。`full` = 返回全量逐轨逐 lane 详情（旧行为）。两者均不改变音频、peak、loudness 等实测结果",
         render_master_automation_detail_modes,
     ).with_default(ParamDefault::Str("summary")),
-    param(
+    schema_param(
         "threads",
         "integer",
         false,
-        "审评 2026-10-31（P1-1）: 显式渲染线程数（正整数）。缺省 = 多线程默认路径（可用并行度；Nightfall v1）。给了就透传给渲染器；输出与单线程逐字节相同（固定顺序汇聚，与线程数无关）。0 / 负数 / 非整数 ⇒ INVALID_PARAMETER_RANGE。`data.request.threads` 回显请求值（缺省为 null）",
+        "审评 2026-10-31（P1-1）: 显式渲染线程数（正整数，范围 1..=64）。缺省 = 多线程默认路径（可用并行度；Nightfall v1）；输出与单线程逐字节相同（固定顺序汇聚，与线程数无关）。超过上限 64 时钳位到 64 并产出 `warnings[]` 的 `threadsClamped`（含 requestedThreads / effectiveThreads / maxThreads），绝不原样透传/回显不可达线程数；`data.request.threads` 回显实际生效值，`data.request.threadsRequested` 回显原始请求值（未给为 null）。0 / 负数 / 非整数 ⇒ INVALID_PARAMETER_RANGE",
+        render_threads_extra_schema,
     ),
     param(
         "maxSampleFiles",
