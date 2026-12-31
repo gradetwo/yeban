@@ -155,6 +155,21 @@ fn fast_tanh(x: f32) -> f32 {
     xc * (27.0 + x2) / (27.0 + 9.0 * x2)
 }
 
+/// 透明软限幅器：$|x| \le 0.72$ 严格线性无互调失真，超阈值平滑限幅至 $(-1, 1)$。
+#[inline]
+fn soft_limit(x: f32) -> f32 {
+    const KNEE: f32 = 0.72;
+    let ax = x.abs();
+    if ax <= KNEE {
+        x
+    } else {
+        let excess = ax - KNEE;
+        let head = 1.0 - KNEE;
+        let limited = KNEE + head * fast_tanh(excess / head);
+        if x >= 0.0 { limited } else { -limited }
+    }
+}
+
 /// 居中区间 4 点 3 阶 Lagrange 分数延迟插值（全频带 $|H| \le 1$ 无源稳定）。
 #[inline]
 fn read_lagrange4<const N: usize>(buf: &[f32; N], write_pos: usize, delay: f32) -> f32 {
@@ -252,42 +267,42 @@ impl WindProfile {
     const fn spec(self) -> WindSpec {
         match self {
             Self::Dizi => WindSpec {
-                // 竹笛/曲笛：高 Q 明亮开管竹腔 + 清脆高辨识度笛膜谐波辉光 + 极低底噪（目标 HNR > 30 dB）
+                // 竹笛/曲笛：纯净通透高 Q 竹腔 + 光滑无混叠笛膜谐波辉光 + 极低底噪
                 pitch_comp: 1.000,
                 jet_ratio: 0.06,
-                refl_gain: 0.90,
-                refl_lp_hz: 4.90,
-                jet_refl_fb: 0.30, // 射流非对称偏置系数（生成明亮自然偶次谐波 H2/H4）
-                jet_drive: 1.72,
-                jet_to_bore: 0.22,
-                jet_turb: 0.00022,
-                attack_ms: 14.0,
+                refl_gain: 0.915,
+                refl_lp_hz: 3.45,
+                jet_refl_fb: 0.20, // 克制自然偶次谐波偏置，避免管内过驱毛刺
+                jet_drive: 1.48,
+                jet_to_bore: 0.20,
+                jet_turb: 0.00003,
+                attack_ms: 15.0,
                 release_ms: 95.0,
                 scoop_cents: -8.0,
                 scoop_ms: 28.0,
-                vib_rate_hz: 5.6,
-                vib_depth_cents: 15.0,
-                vib_delay_ms: 130.0,
-                vib_pressure_mod: 0.12,
-                dimo_amount: 0.76,
-                dimo_hz: 2850.0,
-                tongue_gain: 0.015,
-                tongue_ms: 14.0,
-                tongue_hz: 2700.0,
-                tongue_q: 1.85,
-                edge_air_gain: 0.0020,
-                edge_air_hz: 3400.0,
-                edge_air_q: 1.85,
-                cavity_air_gain: 0.0008,
+                vib_rate_hz: 5.5,
+                vib_depth_cents: 14.0,
+                vib_delay_ms: 135.0,
+                vib_pressure_mod: 0.11,
+                dimo_amount: 0.36,
+                dimo_hz: 2650.0,
+                tongue_gain: 0.0085,
+                tongue_ms: 12.0,
+                tongue_hz: 2450.0,
+                tongue_q: 1.90,
+                edge_air_gain: 0.00035,
+                edge_air_hz: 3200.0,
+                edge_air_q: 2.20,
+                cavity_air_gain: 0.00018,
                 cavity_air_hz: 1150.0,
-                body_hp_hz: 250.0,
-                body_f1: (680.0, 1.5, 1.2),
-                body_f2: (1850.0, 1.8, 3.6),
-                body_f3: (3350.0, 1.7, 3.2),
-                out_shelf: (6800.0, -2.2),
-                out_lp_hz: 10500.0,
-                room_mix: 0.22,
-                out_gain: 0.36,
+                body_hp_hz: 260.0,
+                body_f1: (720.0, 1.4, 1.4),
+                body_f2: (1950.0, 1.5, 2.2),
+                body_f3: (3250.0, 1.5, 1.8),
+                out_shelf: (5600.0, -4.8),
+                out_lp_hz: 8200.0,
+                room_mix: 0.20,
+                out_gain: 0.30,
             },
             Self::Dongxiao => WindSpec {
                 // 洞箫：高 Q 温润长竹管 + 极克制丝绒边棱气声 + 腹震音呼吸联动（目标 HNR > 32 dB）
@@ -325,7 +340,7 @@ impl WindProfile {
                 out_shelf: (3600.0, -8.5),
                 out_lp_hz: 5200.0,
                 room_mix: 0.28,
-                out_gain: 0.43,
+                out_gain: 0.34,
             },
             Self::Xun => WindSpec {
                 // 陶埙：高 Q 赫姆霍兹陶球腔 + 陡降泛音 + 干净柔和陶口起音（目标 HNR > 32 dB）
@@ -363,7 +378,7 @@ impl WindProfile {
                 out_shelf: (1750.0, -14.5),
                 out_lp_hz: 2050.0,
                 room_mix: 0.26,
-                out_gain: 0.52,
+                out_gain: 0.42,
             },
         }
     }
@@ -584,9 +599,9 @@ impl WindDwgVoice {
         let sr = sr.clamp(22_050.0, 192_000.0);
         self.sr = sr;
         let s = profile.spec();
-        self.dimo_in_bp.set_bandpass(sr, s.dimo_hz, 1.15);
+        self.dimo_in_bp.set_bandpass(sr, s.dimo_hz, 1.45);
         self.dimo_out_bp
-            .set_peaking(sr, (s.dimo_hz * 1.38).min(sr * 0.42), 1.4, 5.5);
+            .set_lowpass(sr, (s.dimo_hz * 2.15).min(sr * 0.40), 0.72);
         self.tongue_bp.set_bandpass(sr, s.tongue_hz, s.tongue_q);
         self.edge_air_bp
             .set_bandpass(sr, s.edge_air_hz, s.edge_air_q);
@@ -953,18 +968,19 @@ impl WindDwgVoice {
         // 管内辐射声压信号（受气压包络自然收放）
         let bore_sig = refl_dc * (0.15 + 0.85 * breath_p.min(1.0));
 
-        // 8. 笛膜（Dimo）物理共振子系统（仅竹笛/曲笛启用：非对称绷紧芦苇膜片清亮谐波颤振，零宽带噪）
+        // 8. 笛膜（Dimo）物理共振子系统（仅竹笛/曲笛启用：光滑低阶多项式膜片谐振，零折点混叠与毛刺）
         let dimo_sig = if spec.dimo_amount > 0.01 {
-            let over = (p_breath - 0.20).max(0.0);
-            let driven = bore_sig * (2.2 + 2.8 * over);
-            // 模拟绷紧笛膜的单侧非线性刚度与柔和膜片蜂鸣（产生锁定基频的清亮高次谐波 H3–H6）
-            let pos_buzz = fast_tanh((driven - 0.14).max(0.0) * 3.4);
-            let asym = fast_tanh(driven * 1.35 + 0.55 * driven * driven.abs()) + 0.42 * pos_buzz;
-            self.dimo_dc = flush_denormal(self.dimo_dc * 0.992 + asym * 0.008);
-            let mem_ac = (asym - self.dimo_dc) - bore_sig * 0.72;
+            let over = (p_breath - 0.18).max(0.0);
+            let x = (bore_sig * (1.15 + 0.55 * over)).clamp(-1.25, 1.25);
+            let x2 = x * x;
+            let x3 = x2 * x;
+            // 严格光滑 2/3 次非线性刚度（无 max/abs 折点，仅产生锁定基频的纯净纸膜谐波辉光）
+            let mem_raw = 0.58 * x2 + 0.26 * x3;
+            self.dimo_dc = flush_denormal(self.dimo_dc * 0.994 + mem_raw * 0.006);
+            let mem_ac = mem_raw - self.dimo_dc;
             let bp = self.dimo_in_bp.process(mem_ac);
             let rad = self.dimo_out_bp.process(bp);
-            rad * spec.dimo_amount * (0.42 + 0.72 * over)
+            rad * spec.dimo_amount * (0.45 + 0.65 * over)
         } else {
             0.0
         };
@@ -1014,8 +1030,8 @@ impl WindDwgVoice {
             + self.room_lp[3] * 0.34)
             * spec.room_mix;
 
-        let out_l = fast_tanh((mono + er_l) * 0.90);
-        let out_r = fast_tanh((mono + er_r) * 0.90);
+        let out_l = soft_limit((mono + er_l) * 0.92);
+        let out_r = soft_limit((mono + er_r) * 0.92);
 
         if !self.gate && self.breath_env < 1e-4 && out_l.abs() < 1e-5 && out_r.abs() < 1e-5 {
             self.active = false;
