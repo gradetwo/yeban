@@ -8592,3 +8592,174 @@ msgstr "Reopen the export dialog and export again."
 msgid "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。"
 msgstr "First fix the sample= relative path and confirm the sample bytes are extracted or downloaded per assets/samples/manifest.json, or unbind the sampler on that track, then export again."
 
+
+msgid "导出帧数 {} 超出单次上限 {} 帧（1 小时 @ 48 kHz，即 3600 秒 @ 48 kHz）；请缩短导出时长后重试"
+msgstr "Export frame count {} exceeds the one-shot limit of {} frames (1 hour @ 48 kHz, i.e. 3600 s @ 48 kHz); shorten the export duration and retry"
+
+msgid "渲染失败: {}"
+msgstr "Render failed: {}"
+
+msgid "写出 WAV 失败: {}"
+msgstr "Writing the WAV failed: {}"
+
+msgid "读取导出结果失败: {}"
+msgstr "Reading the export result failed: {}"
+
+msgid "没有可导出的内容: {}"
+msgstr "No exportable content: {}"
+
+msgid "引擎装载失败: {}"
+msgstr "Engine loading failed: {}"
+
+msgid "SFZ 解码失败: {}"
+msgstr "SFZ decoding failed: {}"
+
+msgid "响度归一化失败: {}"
+msgstr "Loudness normalization failed: {}"
+
+msgid "16 位"
+msgstr "16-bit"
+
+msgid "24 位"
+msgstr "24-bit"
+
+msgid "导出被拒绝：{} 只接受 16 / 24 位整数 PCM，不写 {}；请改选 16 / 24 位，或把容器换成 WAV / BW64 —— 本程序不会把它悄悄降成 16 位写进 {}。"
+msgstr "Export rejected: {} accepts only 16 / 24-bit integer PCM and will not write {}; choose 16 / 24-bit or switch the container to WAV / BW64 — this app will not silently downgrade it to 16-bit in {}."
+
+msgid "导出采样率 {} Hz 与工程采样率 {} Hz 不一致。请按工程率 {} Hz 导出；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+msgstr "The export sample rate {} Hz differs from the project sample rate {} Hz. Export at the project rate {} Hz; for another rate, choose it in the startup selector when creating a new project — the current project's sample rate cannot be changed."
+
+msgid "导出已取消（目标文件未改动）"
+msgstr "Export cancelled (target file unchanged)"
+
+msgid "导出失败（{}）。详细原因已写入日志。"
+msgstr "Export failed ({}). Details have been written to the log."
+
+msgid "WAV 落盘失败（{} `{}`）: {}"
+msgstr "WAV write failed ({} `{}`): {}"
+
+msgid "hound 失败: {}"
+msgstr "hound failed: {}"
+
+msgid "导出错误详情未本地化，已写入日志。"
+msgstr "Export error details are not localized; they have been written to the log."
+
+msgid "创建临时 WAV"
+msgstr "create temporary WAV"
+
+msgid "原子重命名 WAV"
+msgstr "atomically rename WAV"
+
+msgid "准备发布临时 WAV"
+msgstr "stage temporary WAV for publishing"
+
+msgid "写完 WAV 头"
+msgstr "finish WAV header"
+
+msgid "刷盘临时 WAV"
+msgstr "flush temporary WAV"
+
+msgid "写完 RF64 头"
+msgstr "finish RF64 header"
+
+msgid "写 RF64 头"
+msgstr "write RF64 header"
+
+msgid "写 WAV 头"
+msgstr "write WAV header"
+
+msgid "写 WAV 样本"
+msgstr "write WAV samples"
+
+msgid "原子发布新 WAV"
+msgstr "atomically publish new WAV"
+
+msgid "探测非标准 RIFF WAV"
+msgstr "probe non-standard RIFF WAV"
+
+msgid "读取非标准 RIFF WAV"
+msgstr "read non-standard RIFF WAV"
+
+msgid "WAV 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录"
+msgstr "The WAV format cannot be combined with an ADM data directory; switch to BW64 or clear the directory"
+
+msgid "BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV"
+msgstr "BW64 requires an ADM data directory (axml/bxml/sxml/chna); choose a directory or switch back to WAV"
+
+msgid "该格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录"
+msgstr "This format cannot be combined with an ADM data directory; switch to BW64 or clear the directory"
+
+msgid "未知导出格式 {}；只接受 wav、bw64、flac、mp3 或 ogg"
+msgstr "Unknown export format {}; only wav, bw64, flac, mp3 or ogg are accepted"
+
+msgid "采样率必须是整数 Hz 或 auto：{}"
+msgstr "Sample rate must be an integer in Hz or auto: {}"
+
+msgid "采样率 {} Hz 不被接受；可选 44100、48000、88200、96000 或 192000 Hz"
+msgstr "Sample rate {} Hz is not accepted; choose 44100, 48000, 88200, 96000 or 192000 Hz"
+
+msgid "位深只接受 {}：{}（32 位只有浮点一种容器，写 32f，32 是歧义的）"
+msgstr "Bit depth accepts only {}: {} (32-bit has only the float container; write 32f, 32 is ambiguous)"
+
+msgid "时长必须是正数秒：{}"
+msgstr "Duration must be a positive number of seconds: {}"
+
+msgid "时长必须是有限正数秒：{}"
+msgstr "Duration must be a finite positive number of seconds: {}"
+
+msgid "声道只接受 1 / 2：{}（1 = 单声道，2 = 立体声）"
+msgstr "Channels accept only 1 / 2: {} (1 = mono, 2 = stereo)"
+
+msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
+msgstr "Range start tick {} must be less than end tick {} (empty [startTick, endTick) ranges are rejected)"
+
+msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
+msgstr "Explicit fixed length of {} frames conflicts with range end frame {}: the end exceeds the explicit length"
+
+msgid "区间 [startTick = {}, endTick = {}) 换算为帧 [{}, {}) 为空，或起点已越过内容末端（全程 {} 帧）；起点越界无内容可渲，已拒绝"
+msgstr "Range [startTick = {}, endTick = {}) converts to frames [{}, {}) which is empty, or its start is past the content end ({} frames total); start out of bounds has nothing to render and was rejected"
+
+msgid "缺省(0)"
+msgstr "default(0)"
+
+msgid "缺省(全程末端)"
+msgstr "default(full end)"
+
+msgid "起止值 `{}` 缺少 tick 数字"
+msgstr "Start/end value `{}` is missing the tick number"
+
+msgid "起止值 `{}` 不是 ≥ 0 的整数 tick"
+msgstr "Start/end value `{}` is not an integer tick ≥ 0"
+
+msgid "起止值 `{}` 不是合法的秒数或 tick（例如 24.53、24.53s、47097t）"
+msgstr "Start/end value `{}` is not a valid number of seconds or ticks (e.g. 24.53, 24.53s, 47097t)"
+
+msgid "起止值 `{}` 必须是 ≥ 0 的有限秒数"
+msgstr "Start/end value `{}` must be a finite number of seconds ≥ 0"
+
+msgid "起止值 `{}` 换算成采样帧溢出"
+msgstr "Start/end value `{}` overflows when converted to sample frames"
+
+msgid "起止值 `{}` 无法换算成 tick（请检查速度/采样率）"
+msgstr "Start/end value `{}` cannot be converted to ticks (check tempo/sample rate)"
+
+msgid "当前没有有效的循环区间：先在走带栏按「按选区设循环」设置起止，或改选全曲。"
+msgstr "There is no valid loop range: set the start/end with “Set loop from selection” in the transport bar first, or switch to the whole song."
+
+msgid "当前没有选中片段：先在编曲区选中片段，或改选全曲。"
+msgstr "No clip is selected: select a clip in the arrangement first, or switch to the whole song."
+
+msgid "自定义起止至少填写起点或终点（秒如 24.53，或 tick 如 47097t）"
+msgstr "Enter at least the start or end for a custom range (seconds such as 24.53, or ticks such as 47097t)"
+
+msgid "导出区间为空（未给出起点或终点）"
+msgstr "The export range is empty (no start or end given)"
+
+msgid "当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。"
+msgstr "The current project has no song sections: add a section in the arrangement first, or choose another range."
+
+msgid "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段，不静默回落全曲。"
+msgstr "Unknown export range `{}`; choose whole song / loop / selection / custom range / section, without silently falling back to the whole song."
+
+msgid "没有撤销端口 ⇒ 拿不到当前工程的权威读数"
+msgstr "No undo port ⇒ cannot get authoritative readings for the current project"

@@ -8591,3 +8591,174 @@ msgstr "Vuelva a abrir el diálogo de exportación y exporte de nuevo."
 msgid "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。"
 msgstr "Primero corrija la ruta relativa sample= y compruebe que los bytes de las muestras se extrajeron o descargaron según assets/samples/manifest.json, o desvincule el sampler de esa pista y exporte de nuevo."
 
+
+msgid "导出帧数 {} 超出单次上限 {} 帧（1 小时 @ 48 kHz，即 3600 秒 @ 48 kHz）；请缩短导出时长后重试"
+msgstr "El número de fotogramas de exportación {} supera el límite único de {} fotogramas (1 hora a 48 kHz, es decir, 3600 s a 48 kHz); acorte la duración de la exportación e inténtelo de nuevo"
+
+msgid "渲染失败: {}"
+msgstr "Error de renderizado: {}"
+
+msgid "写出 WAV 失败: {}"
+msgstr "Error al escribir el WAV: {}"
+
+msgid "读取导出结果失败: {}"
+msgstr "Error al leer el resultado de la exportación: {}"
+
+msgid "没有可导出的内容: {}"
+msgstr "No hay contenido exportable: {}"
+
+msgid "引擎装载失败: {}"
+msgstr "Error al cargar el motor: {}"
+
+msgid "SFZ 解码失败: {}"
+msgstr "Error al decodificar SFZ: {}"
+
+msgid "响度归一化失败: {}"
+msgstr "Error en la normalización de sonoridad: {}"
+
+msgid "16 位"
+msgstr "16 bits"
+
+msgid "24 位"
+msgstr "24 bits"
+
+msgid "导出被拒绝：{} 只接受 16 / 24 位整数 PCM，不写 {}；请改选 16 / 24 位，或把容器换成 WAV / BW64 —— 本程序不会把它悄悄降成 16 位写进 {}。"
+msgstr "Exportación rechazada: {} solo acepta PCM entero de 16 / 24 bits y no escribe {}; elija 16 / 24 bits o cambie el contenedor a WAV / BW64 — esta aplicación no lo reducirá silenciosamente a 16 bits en {}."
+
+msgid "导出采样率 {} Hz 与工程采样率 {} Hz 不一致。请按工程率 {} Hz 导出；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+msgstr "La frecuencia de muestreo de exportación {} Hz no coincide con la del proyecto {} Hz. Exporte a la frecuencia del proyecto {} Hz; para otra frecuencia, elíjala en el selector de inicio al crear un proyecto nuevo — la frecuencia del proyecto actual no se puede cambiar."
+
+msgid "导出已取消（目标文件未改动）"
+msgstr "Exportación cancelada (archivo de destino sin cambios)"
+
+msgid "导出失败（{}）。详细原因已写入日志。"
+msgstr "Error de exportación ({}). Los detalles se han escrito en el registro."
+
+msgid "WAV 落盘失败（{} `{}`）: {}"
+msgstr "Error al escribir el WAV ({} `{}`): {}"
+
+msgid "hound 失败: {}"
+msgstr "Error de hound: {}"
+
+msgid "导出错误详情未本地化，已写入日志。"
+msgstr "Los detalles del error de exportación no están localizados; se han escrito en el registro."
+
+msgid "创建临时 WAV"
+msgstr "crear WAV temporal"
+
+msgid "原子重命名 WAV"
+msgstr "renombrar WAV de forma atómica"
+
+msgid "准备发布临时 WAV"
+msgstr "preparar WAV temporal para publicar"
+
+msgid "写完 WAV 头"
+msgstr "terminar la cabecera WAV"
+
+msgid "刷盘临时 WAV"
+msgstr "volcar WAV temporal al disco"
+
+msgid "写完 RF64 头"
+msgstr "terminar la cabecera RF64"
+
+msgid "写 RF64 头"
+msgstr "escribir cabecera RF64"
+
+msgid "写 WAV 头"
+msgstr "escribir cabecera WAV"
+
+msgid "写 WAV 样本"
+msgstr "escribir muestras WAV"
+
+msgid "原子发布新 WAV"
+msgstr "publicar nuevo WAV de forma atómica"
+
+msgid "探测非标准 RIFF WAV"
+msgstr "sondear WAV RIFF no estándar"
+
+msgid "读取非标准 RIFF WAV"
+msgstr "leer WAV RIFF no estándar"
+
+msgid "WAV 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录"
+msgstr "El formato WAV no se puede combinar con un directorio de datos ADM; cambie a BW64 o borre el directorio"
+
+msgid "BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV"
+msgstr "BW64 requiere un directorio de datos ADM (axml/bxml/sxml/chna); elija un directorio o vuelva a WAV"
+
+msgid "该格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录"
+msgstr "Este formato no se puede combinar con un directorio de datos ADM; cambie a BW64 o borre el directorio"
+
+msgid "未知导出格式 {}；只接受 wav、bw64、flac、mp3 或 ogg"
+msgstr "Formato de exportación desconocido {}; solo se aceptan wav, bw64, flac, mp3 u ogg"
+
+msgid "采样率必须是整数 Hz 或 auto：{}"
+msgstr "La frecuencia de muestreo debe ser un entero en Hz o auto: {}"
+
+msgid "采样率 {} Hz 不被接受；可选 44100、48000、88200、96000 或 192000 Hz"
+msgstr "La frecuencia de muestreo {} Hz no se acepta; elija 44100, 48000, 88200, 96000 o 192000 Hz"
+
+msgid "位深只接受 {}：{}（32 位只有浮点一种容器，写 32f，32 是歧义的）"
+msgstr "La profundidad de bits solo acepta {}: {} (32 bits solo tiene el contenedor flotante; escriba 32f, 32 es ambiguo)"
+
+msgid "时长必须是正数秒：{}"
+msgstr "La duración debe ser un número positivo de segundos: {}"
+
+msgid "时长必须是有限正数秒：{}"
+msgstr "La duración debe ser un número finito y positivo de segundos: {}"
+
+msgid "声道只接受 1 / 2：{}（1 = 单声道，2 = 立体声）"
+msgstr "Los canales solo aceptan 1 / 2: {} (1 = mono, 2 = estéreo)"
+
+msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
+msgstr "El tick inicial {} debe ser menor que el tick final {} (se rechazan los rangos vacíos [startTick, endTick))"
+
+msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
+msgstr "La longitud fija explícita de {} fotogramas entra en conflicto con el fotograma final del rango {}: el final supera la longitud explícita"
+
+msgid "区间 [startTick = {}, endTick = {}) 换算为帧 [{}, {}) 为空，或起点已越过内容末端（全程 {} 帧）；起点越界无内容可渲，已拒绝"
+msgstr "El rango [startTick = {}, endTick = {}) se convierte en fotogramas [{}, {}) vacíos, o su inicio supera el final del contenido ({} fotogramas en total); un inicio fuera de límites no tiene nada que renderizar y fue rechazado"
+
+msgid "缺省(0)"
+msgstr "predeterminado(0)"
+
+msgid "缺省(全程末端)"
+msgstr "predeterminado(final completo)"
+
+msgid "起止值 `{}` 缺少 tick 数字"
+msgstr "Al valor de inicio/fin `{}` le falta el número de tick"
+
+msgid "起止值 `{}` 不是 ≥ 0 的整数 tick"
+msgstr "El valor de inicio/fin `{}` no es un tick entero ≥ 0"
+
+msgid "起止值 `{}` 不是合法的秒数或 tick（例如 24.53、24.53s、47097t）"
+msgstr "El valor de inicio/fin `{}` no es un número válido de segundos o ticks (p. ej. 24.53, 24.53s, 47097t)"
+
+msgid "起止值 `{}` 必须是 ≥ 0 的有限秒数"
+msgstr "El valor de inicio/fin `{}` debe ser un número finito de segundos ≥ 0"
+
+msgid "起止值 `{}` 换算成采样帧溢出"
+msgstr "El valor de inicio/fin `{}` se desborda al convertirse en fotogramas de muestreo"
+
+msgid "起止值 `{}` 无法换算成 tick（请检查速度/采样率）"
+msgstr "El valor de inicio/fin `{}` no se puede convertir a ticks (compruebe tempo/frecuencia de muestreo)"
+
+msgid "当前没有有效的循环区间：先在走带栏按「按选区设循环」设置起止，或改选全曲。"
+msgstr "No hay un rango de bucle válido: configure primero el inicio/fin con «Definir bucle desde la selección» en la barra de transporte o cambie a la canción completa."
+
+msgid "当前没有选中片段：先在编曲区选中片段，或改选全曲。"
+msgstr "No hay ningún clip seleccionado: seleccione primero un clip en el arreglo o cambie a la canción completa."
+
+msgid "自定义起止至少填写起点或终点（秒如 24.53，或 tick 如 47097t）"
+msgstr "Introduzca al menos el inicio o el final para un rango personalizado (segundos como 24.53 o ticks como 47097t)"
+
+msgid "导出区间为空（未给出起点或终点）"
+msgstr "El rango de exportación está vacío (no se indicó inicio ni final)"
+
+msgid "当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。"
+msgstr "El proyecto actual no tiene secciones de canción: añada primero una sección en el arreglo o elija otro rango."
+
+msgid "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段，不静默回落全曲。"
+msgstr "Rango de exportación desconocido `{}`; elija canción completa / bucle / selección / rango personalizado / sección, sin volver silenciosamente a la canción completa."
+
+msgid "没有撤销端口 ⇒ 拿不到当前工程的权威读数"
+msgstr "Sin puerto de deshacer ⇒ no se pueden obtener lecturas autoritativas del proyecto actual"

@@ -266,8 +266,10 @@ pub const MAX_EXPORT_FRAMES: u64 = (48_000.0 * yeban_model::MAX_MASTER_SECONDS) 
 /// 实际帧数与上限的人话拒绝原因（GUI 导出启动 / 预检共用）。
 pub fn validate_export_frames(frames: u64) -> Result<(), String> {
     if frames > MAX_EXPORT_FRAMES {
-        return Err(format!(
-            "导出帧数 {frames} 超出单次上限 {MAX_EXPORT_FRAMES} 帧（1 小时 @ 48 kHz，即 3600 秒 @ 48 kHz）；请缩短导出时长后重试"
+        return Err(crate::trf!(
+            "导出帧数 {} 超出单次上限 {} 帧（1 小时 @ 48 kHz，即 3600 秒 @ 48 kHz）；请缩短导出时长后重试",
+            frames,
+            MAX_EXPORT_FRAMES
         ));
     }
     Ok(())
@@ -1019,6 +1021,76 @@ impl WavExportError {
             | Self::BitDepthNotSupported { .. }
             | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
             Self::Cancelled => "CANCELLED",
+        }
+    }
+}
+
+impl WavExportError {
+    /// T-FIX-2020684：GUI 导出错误按当前 locale 输出（CLI/MCP 仍走 `Display`）。
+    /// 非中文界面不得残留中文：动态细节里的 WavError 落盘文本按词表重排，
+    /// 未登记的未知中文细节响亮回退到本地化占位，不冒充已本地化。
+    #[must_use]
+    pub fn message_in(&self, lang: crate::cli::Language) -> String {
+        use crate::i18n::{localize_export_detail_in, tr_in, trf_in};
+        let detail = |text: &str| localize_export_detail_in(lang, text);
+        match self {
+            Self::Render(reason) => trf_in(lang, "渲染失败: {}", &[detail(reason)]),
+            Self::Write(reason) => trf_in(lang, "写出 WAV 失败: {}", &[detail(reason)]),
+            Self::Io(reason) => trf_in(lang, "读取导出结果失败: {}", &[detail(reason)]),
+            Self::Empty(reason) => trf_in(lang, "没有可导出的内容: {}", &[detail(reason)]),
+            Self::Engine(reason) => trf_in(lang, "引擎装载失败: {}", &[detail(reason)]),
+            Self::Sfz(reason) => trf_in(lang, "SFZ 解码失败: {}", &[detail(reason)]),
+            Self::Loudness(reason) => trf_in(lang, "响度归一化失败: {}", &[detail(reason)]),
+            Self::Plugin(reason) => detail(reason),
+            Self::BitDepthNotSupported {
+                container,
+                bit_depth,
+            } => {
+                let bits = match bit_depth {
+                    BitDepth::Int16 => tr_in(lang, "16 位"),
+                    BitDepth::Int24 => tr_in(lang, "24 位"),
+                    BitDepth::Float32 => "32f".to_owned(),
+                };
+                trf_in(
+                    lang,
+                    "导出被拒绝：{} 只接受 16 / 24 位整数 PCM，不写 {}；请改选 16 / 24 位，或把容器换成 WAV / BW64 —— 本程序不会把它悄悄降成 16 位写进 {}。",
+                    &[
+                        container.name().to_owned(),
+                        bits,
+                        container.name().to_owned(),
+                    ],
+                )
+            }
+            Self::SampleRateMismatch { requested, project } => trf_in(
+                lang,
+                "导出采样率 {} Hz 与工程采样率 {} Hz 不一致。请按工程率 {} Hz 导出；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。",
+                &[
+                    requested.to_string(),
+                    project.to_string(),
+                    project.to_string(),
+                ],
+            ),
+            Self::Cancelled => tr_in(lang, "导出已取消（目标文件未改动）"),
+            Self::TargetExists { path } => trf_in(
+                lang,
+                "导出目标已存在：{}。请更换文件名或路径。",
+                &[path.display().to_string()],
+            ),
+            Self::PathTooLong {
+                target,
+                temporary,
+                utf16_units,
+                max_utf16_units,
+            } => trf_in(
+                lang,
+                "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。",
+                &[
+                    target.display().to_string(),
+                    temporary.display().to_string(),
+                    utf16_units.to_string(),
+                    max_utf16_units.to_string(),
+                ],
+            ),
         }
     }
 }

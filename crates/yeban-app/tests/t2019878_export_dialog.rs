@@ -36,15 +36,16 @@ fn b_export_button_named_by_container() {
 
 #[test]
 fn d_failure_result_line_carries_stable_code() {
-    let host = read("crates/yeban-app/src/host/exports_library.rs");
-    assert!(host.contains(r#"format!("导出失败 [{}]：{reason} · 下一步：{next}", error.code())"#));
+    let host = read("crates/yeban-app/src/host/project_io.rs");
+    assert!(host.contains(r#"导出失败 [{}]：{} · 下一步：{}"#));
 }
 
 #[test]
 fn e_reopen_warns_on_sample_rate_mismatch() {
     let host = read("crates/yeban-app/src/host/exports_library.rs");
     assert!(host.contains("T-FIX-2019878 E"));
-    assert!(host.contains("与工程采样率 {project_hz} Hz 不一致，导出会被拒绝"));
+    let render = read("crates/yeban-app/src/host/project_io.rs");
+    assert!(render.contains("预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝"));
 }
 
 #[test]

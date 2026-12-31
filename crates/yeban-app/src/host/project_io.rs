@@ -9155,20 +9155,21 @@ pub(super) type WavExportOverrides = (
 pub fn export_format_requires_bw64(format: &str, adm_dir: Option<&str>) -> Result<bool, String> {
     let has_adm = adm_dir.is_some_and(|dir| !dir.trim().is_empty());
     match format.trim().to_ascii_lowercase().as_str() {
-        "wav" if has_adm => {
-            Err("WAV 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
-        }
+        "wav" if has_adm => Err(crate::tr!(
+            "WAV 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录"
+        )),
         "wav" => Ok(false),
-        "bw64" if !has_adm => {
-            Err("BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV".to_owned())
-        }
+        "bw64" if !has_adm => Err(crate::tr!(
+            "BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV"
+        )),
         "bw64" => Ok(true),
-        "flac" | "mp3" | "ogg" if has_adm => {
-            Err("该格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
-        }
+        "flac" | "mp3" | "ogg" if has_adm => Err(crate::tr!(
+            "该格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录"
+        )),
         "flac" | "mp3" | "ogg" => Ok(false),
-        other => Err(format!(
-            "未知导出格式 {other}；只接受 wav、bw64、flac、mp3 或 ogg"
+        other => Err(crate::trf!(
+            "未知导出格式 {}；只接受 wav、bw64、flac、mp3 或 ogg",
+            other
         )),
     }
 }
@@ -9182,9 +9183,13 @@ pub(super) fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverr
         } else {
             let hz: u32 = sample_rate_text
                 .parse()
-                .map_err(|_| format!("采样率必须是整数 Hz 或 auto：{sample_rate_text}"))?;
-            let rate = yeban_model::project::SampleRate::from_hz(hz)
-                .map_err(|error| format!("采样率 {hz} Hz 不被接受：{error}"))?;
+                .map_err(|_| crate::trf!("采样率必须是整数 Hz 或 auto：{}", sample_rate_text))?;
+            let rate = yeban_model::project::SampleRate::from_hz(hz).map_err(|_| {
+                crate::trf!(
+                    "采样率 {} Hz 不被接受；可选 44100、48000、88200、96000 或 192000 Hz",
+                    hz
+                )
+            })?;
             Some(rate)
         };
 
@@ -9196,9 +9201,10 @@ pub(super) fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverr
         match crate::export_wav::parse_wav_bit_depth_token(bit_depth_text) {
             Some(depth) => Some(depth),
             None => {
-                return Err(format!(
-                    "位深只接受 {}：{bit_depth_text}（32 位只有浮点一种容器，写 32f，32 是歧义的）",
-                    crate::export_wav::WAV_BIT_DEPTH_CHOICES
+                return Err(crate::trf!(
+                    "位深只接受 {}：{}（32 位只有浮点一种容器，写 32f，32 是歧义的）",
+                    crate::export_wav::WAV_BIT_DEPTH_CHOICES,
+                    bit_depth_text
                 ));
             }
         }
@@ -9211,9 +9217,9 @@ pub(super) fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverr
     } else {
         let value: f32 = seconds_text
             .parse()
-            .map_err(|_| format!("时长必须是正数秒：{seconds_text}"))?;
+            .map_err(|_| crate::trf!("时长必须是正数秒：{}", seconds_text))?;
         if !value.is_finite() || value <= 0.0 {
-            return Err(format!("时长必须是有限正数秒：{seconds_text}"));
+            return Err(crate::trf!("时长必须是有限正数秒：{}", seconds_text));
         }
         Some(value)
     };
@@ -9232,8 +9238,9 @@ pub(super) fn parse_wav_export_channels_text(text: &str) -> Result<Option<usize>
     match text {
         "1" => Ok(Some(1)),
         "2" => Ok(Some(2)),
-        _ => Err(format!(
-            "声道只接受 1 / 2：{text}（1 = 单声道，2 = 立体声）"
+        _ => Err(crate::trf!(
+            "声道只接受 1 / 2：{}（1 = 单声道，2 = 立体声）",
+            text
         )),
     }
 }
@@ -9486,15 +9493,19 @@ pub(super) fn format_render_range_error(
         RenderRangeError::TickOrder {
             start_tick,
             end_tick,
-        } => format!(
-            "区间起点 tick {start_tick} 必须小于终点 tick {end_tick}（[startTick, endTick) 空区间被拒绝）"
+        } => crate::trf!(
+            "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）",
+            start_tick,
+            end_tick
         ),
         RenderRangeError::ExplicitFramesOverrun {
             requested_end_frame,
             full_frames,
             ..
-        } => format!(
-            "显式定长 {full_frames} 帧与区间终点帧 {requested_end_frame} 冲突：终点越过显式长度"
+        } => crate::trf!(
+            "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度",
+            full_frames,
+            requested_end_frame
         ),
         RenderRangeError::Empty {
             start_tick,
@@ -9505,11 +9516,16 @@ pub(super) fn format_render_range_error(
             ..
         } => {
             let start_label =
-                start_tick.map_or_else(|| "缺省(0)".to_owned(), |tick| tick.to_string());
+                start_tick.map_or_else(|| crate::tr!("缺省(0)"), |tick| tick.to_string());
             let end_label =
-                end_tick.map_or_else(|| "缺省(全程末端)".to_owned(), |tick| tick.to_string());
-            format!(
-                "区间 [startTick = {start_label}, endTick = {end_label}) 换算为帧 [{start_frame}, {requested_end_frame}) 为空，或起点已越过内容末端（全程 {full_frames} 帧）；起点越界无内容可渲，已拒绝"
+                end_tick.map_or_else(|| crate::tr!("缺省(全程末端)"), |tick| tick.to_string());
+            crate::trf!(
+                "区间 [startTick = {}, endTick = {}) 换算为帧 [{}, {}) 为空，或起点已越过内容末端（全程 {} 帧）；起点越界无内容可渲，已拒绝",
+                start_label,
+                end_label,
+                start_frame,
+                requested_end_frame,
+                full_frames
             )
         }
     }
@@ -9559,7 +9575,7 @@ fn selection_from_ticks(
         false,
     )
     .map_err(format_render_range_error)?
-    .ok_or_else(|| "导出区间为空（未给出起点或终点）".to_owned())?;
+    .ok_or_else(|| crate::tr!("导出区间为空（未给出起点或终点）"))?;
     Ok(selection_from_range(mode, section, range, sample_rate_hz))
 }
 
@@ -9616,11 +9632,11 @@ pub(super) fn parse_range_endpoint(
     if let Some(suffix) = tick_suffix {
         let number = raw[..raw.len() - suffix.len()].trim();
         if number.is_empty() {
-            return Err(format!("起止值 `{raw}` 缺少 tick 数字"));
+            return Err(crate::trf!("起止值 `{}` 缺少 tick 数字", raw));
         }
         let tick = number
             .parse::<u64>()
-            .map_err(|_| format!("起止值 `{raw}` 不是 ≥ 0 的整数 tick"))?;
+            .map_err(|_| crate::trf!("起止值 `{}` 不是 ≥ 0 的整数 tick", raw))?;
         return Ok(Some(tick));
     }
     let seconds_text = raw
@@ -9629,14 +9645,17 @@ pub(super) fn parse_range_endpoint(
         .unwrap_or(raw)
         .trim();
     let seconds = seconds_text.parse::<f64>().map_err(|_| {
-        format!("起止值 `{raw}` 不是合法的秒数或 tick（例如 24.53、24.53s、47097t）")
+        crate::trf!(
+            "起止值 `{}` 不是合法的秒数或 tick（例如 24.53、24.53s、47097t）",
+            raw
+        )
     })?;
     if !seconds.is_finite() || seconds < 0.0 {
-        return Err(format!("起止值 `{raw}` 必须是 ≥ 0 的有限秒数"));
+        return Err(crate::trf!("起止值 `{}` 必须是 ≥ 0 的有限秒数", raw));
     }
     let frames_f = (seconds * f64::from(sample_rate_hz)).round();
     if !frames_f.is_finite() || frames_f < 0.0 || frames_f > u64::MAX as f64 {
-        return Err(format!("起止值 `{raw}` 换算成采样帧溢出"));
+        return Err(crate::trf!("起止值 `{}` 换算成采样帧溢出", raw));
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let frames = frames_f as u64;
@@ -9644,7 +9663,7 @@ pub(super) fn parse_range_endpoint(
         .tempo()
         .ticks_at_frame(frames, yeban_model::PPQ, sample_rate_hz)
         .map(Some)
-        .ok_or_else(|| format!("起止值 `{raw}` 无法换算成 tick（请检查速度/采样率）"))
+        .ok_or_else(|| crate::trf!("起止值 `{}` 无法换算成 tick（请检查速度/采样率）", raw))
 }
 
 pub(super) fn full_range_readout_fact(
@@ -9682,14 +9701,15 @@ pub(super) fn mode_range(
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
-                "当前没有有效的循环区间：先在走带栏按「按选区设循环」设置起止，或改选全曲。"
-                    .to_owned()
+                crate::tr!(
+                    "当前没有有效的循环区间：先在走带栏按「按选区设循环」设置起止，或改选全曲。"
+                )
             })?;
             range_from_ticks(mode, span, project, sample_rate_hz)
         }
         ExportRangeMode::Selection => {
             let span = selection_tick_span(ui, project)
-                .ok_or_else(|| "当前没有选中片段：先在编曲区选中片段，或改选全曲。".to_owned())?;
+                .ok_or_else(|| crate::tr!("当前没有选中片段：先在编曲区选中片段，或改选全曲。"))?;
             range_from_ticks(mode, span, project, sample_rate_hz)
         }
         ExportRangeMode::Custom => {
@@ -9698,9 +9718,9 @@ pub(super) fn mode_range(
             let start_tick = parse_range_endpoint(&start_text, project, sample_rate_hz)?;
             let end_tick = parse_range_endpoint(&end_text, project, sample_rate_hz)?;
             if start_tick.is_none() && end_tick.is_none() {
-                return Err(
-                    "自定义起止至少填写起点或终点（秒如 24.53，或 tick 如 47097t）".to_owned(),
-                );
+                return Err(crate::tr!(
+                    "自定义起止至少填写起点或终点（秒如 24.53，或 tick 如 47097t）"
+                ));
             }
             let range = yeban_model::render_range::resolve_render_range(
                 start_tick,
@@ -9711,13 +9731,15 @@ pub(super) fn mode_range(
                 false,
             )
             .map_err(format_render_range_error)?
-            .ok_or_else(|| "导出区间为空（未给出起点或终点）".to_owned())?;
+            .ok_or_else(|| crate::tr!("导出区间为空（未给出起点或终点）"))?;
             Ok(selection_from_range(mode, None, range, sample_rate_hz))
         }
         ExportRangeMode::Section => {
             let sections = section_spans(project);
             if sections.is_empty() {
-                return Err("当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。".to_owned());
+                return Err(crate::tr!(
+                    "当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。"
+                ));
             }
             let index = usize::try_from(ui.get_export_wav_section_index())
                 .ok()
@@ -9739,7 +9761,7 @@ pub(super) fn mode_range(
 pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, String> {
     let text = ui.get_export_wav_range_mode();
     ExportRangeMode::from_text(text.trim()).ok_or_else(|| {
-        format!(
+        crate::trf!(
             "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段，不静默回落全曲。",
             text.trim()
         )
@@ -9890,7 +9912,9 @@ pub(super) fn cycle_export_section(
 ) -> Result<(), String> {
     let sections = section_spans(project);
     if sections.is_empty() {
-        return Err("当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。".to_owned());
+        return Err(crate::tr!(
+            "当前工程没有曲式章节：先在编曲区添加章节，或改选其他范围。"
+        ));
     }
     let len = sections.len() as i32;
     let current = ui.get_export_wav_section_index();
@@ -10188,37 +10212,50 @@ pub(super) const WAV_EXPORT_SFZ_NEXT: &str = "先修 sample= 相对路径并确�
      assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。";
 
 /// WAV 导出失败的**结构化下一步**：按 [`crate::export_wav::WavExportError`] 变体分支。
-pub(super) fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> String {
+/// T-FIX-2020684：按传入语言渲染，en/fr 等界面不得残留中文下一步。
+pub(super) fn export_wav_failure_next(
+    error: &crate::export_wav::WavExportError,
+    lang: Language,
+) -> String {
     match error {
-        crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT.to_owned(),
-        crate::export_wav::WavExportError::SampleRateMismatch { .. } => {
-            "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。".to_owned()
-        }
+        crate::export_wav::WavExportError::Sfz(_) => crate::i18n::tr_in(lang, WAV_EXPORT_SFZ_NEXT),
+        crate::export_wav::WavExportError::SampleRateMismatch { .. } => crate::i18n::tr_in(
+            lang,
+            "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。",
+        ),
         crate::export_wav::WavExportError::TargetExists { .. } => {
-            "更换导出文件名或路径后重试。".to_owned()
+            crate::i18n::tr_in(lang, "更换导出文件名或路径后重试。")
         }
         // T-FIX-2019878 F：参数类拒绝给对应下一步，通用磁盘建议只留给真 IO 类。
-        crate::export_wav::WavExportError::BitDepthNotSupported { .. } => {
-            "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。".to_owned()
-        }
+        crate::export_wav::WavExportError::BitDepthNotSupported { .. } => crate::i18n::tr_in(
+            lang,
+            "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。",
+        ),
         crate::export_wav::WavExportError::Empty(_) => {
-            "先在工程里放入可导出的内容，或改选全曲范围后重试。".to_owned()
+            crate::i18n::tr_in(lang, "先在工程里放入可导出的内容，或改选全曲范围后重试。")
         }
         crate::export_wav::WavExportError::Loudness(_) => {
-            "检查响度目标与限制器设置，改成有效值后重试。".to_owned()
+            crate::i18n::tr_in(lang, "检查响度目标与限制器设置，改成有效值后重试。")
         }
         crate::export_wav::WavExportError::Plugin(_) => {
-            "检查工程里插件的装载状态，修复或移除失效插件后重试。".to_owned()
+            crate::i18n::tr_in(lang, "检查工程里插件的装载状态，修复或移除失效插件后重试。")
         }
         crate::export_wav::WavExportError::PathTooLong { .. } => {
-            "缩短导出目录或文件名后重试。".to_owned()
+            crate::i18n::tr_in(lang, "缩短导出目录或文件名后重试。")
         }
-        crate::export_wav::WavExportError::Render(_) | crate::export_wav::WavExportError::Engine(_) => {
-            "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。".to_owned()
+        crate::export_wav::WavExportError::Render(_)
+        | crate::export_wav::WavExportError::Engine(_) => crate::i18n::tr_in(
+            lang,
+            "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。",
+        ),
+        crate::export_wav::WavExportError::Cancelled => {
+            crate::i18n::tr_in(lang, "重新打开导出对话框再导出。")
         }
-        crate::export_wav::WavExportError::Cancelled => "重新打开导出对话框再导出。".to_owned(),
         crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {
-            crate::tr!("检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。")
+            crate::i18n::tr_in(
+                lang,
+                "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。",
+            )
         }
     }
 }
@@ -12305,7 +12342,8 @@ impl ExportRangeReadout {
                 range_disclosure_suffix(lang, *near_empty, *silence_tail_seconds)
             ),
             Self::Unavailable { mode, reason } => {
-                crate::i18n::trf_in(lang, "{}：{}", &[mode.label_in(lang), reason.clone()])
+                let reason = crate::i18n::localize_export_reason_in(lang, None, reason);
+                crate::i18n::trf_in(lang, "{}：{}", &[mode.label_in(lang), reason])
             }
         }
     }
@@ -12442,7 +12480,8 @@ impl ExportPreflightLine {
             ),
             Self::Cancelled => crate::i18n::tr_in(lang, "预检已取消 · 未写入目标文件"),
             Self::Incomplete { reason } => {
-                crate::i18n::trf_in(lang, "预检未完成 · {}", std::slice::from_ref(reason))
+                let reason = crate::i18n::localize_export_reason_in(lang, None, reason);
+                crate::i18n::trf_in(lang, "预检未完成 · {}", &[reason])
             }
             Self::OverwritePrompt => crate::i18n::tr_in(lang, "目标文件已存在，请确认是否覆盖"),
             Self::CancelPending => super::exports_library::wav_cancel_status_text(lang).to_owned(),
@@ -12454,11 +12493,14 @@ impl ExportPreflightLine {
                 "已在系统文件管理器打开：{}",
                 std::slice::from_ref(directory),
             ),
-            Self::OutputDirFailed { reason, directory } => crate::i18n::trf_in(
-                lang,
-                "打开输出目录失败：{}；请在文件管理器手动打开 {}",
-                &[reason.clone(), directory.clone()],
-            ),
+            Self::OutputDirFailed { reason, directory } => {
+                let reason = crate::i18n::localize_export_reason_in(lang, None, reason);
+                crate::i18n::trf_in(
+                    lang,
+                    "打开输出目录失败：{}；请在文件管理器手动打开 {}",
+                    &[reason, directory.clone()],
+                )
+            }
         }
     }
 }
@@ -12511,11 +12553,11 @@ impl ExportMeasurementLine {
                 &[tp.clone(), lufs.clone(), lra.clone()],
             ),
             Self::Done(report) => measurement_done_line_in(lang, report),
-            Self::Failure { reason, next } => crate::i18n::trf_in(
-                lang,
-                "未测 · 导出失败：{} · 下一步：{}",
-                &[reason.clone(), crate::i18n::tr_in(lang, next)],
-            ),
+            Self::Failure { reason, next } => {
+                let reason = crate::i18n::localize_export_reason_in(lang, None, reason);
+                let next = crate::i18n::localize_export_next_in(lang, next);
+                crate::i18n::trf_in(lang, "未测 · 导出失败：{} · 下一步：{}", &[reason, next])
+            }
             Self::Cancelled => crate::i18n::tr_in(lang, "未测出（导出已取消，未写入目标文件）"),
         }
     }
@@ -12553,20 +12595,24 @@ impl ExportResultLine {
                 code: Some(code),
                 reason,
                 next,
-            } => crate::i18n::trf_in(
-                lang,
-                "导出失败 [{}]：{} · 下一步：{}",
-                &[code.clone(), reason.clone(), crate::i18n::tr_in(lang, next)],
-            ),
+            } => {
+                let reason = crate::i18n::localize_export_reason_in(lang, Some(code), reason);
+                let next = crate::i18n::localize_export_next_in(lang, next);
+                crate::i18n::trf_in(
+                    lang,
+                    "导出失败 [{}]：{} · 下一步：{}",
+                    &[code.clone(), reason, next],
+                )
+            }
             Self::Failure {
                 code: None,
                 reason,
                 next,
-            } => crate::i18n::trf_in(
-                lang,
-                "导出失败：{} · 下一步：{}",
-                &[reason.clone(), crate::i18n::tr_in(lang, next)],
-            ),
+            } => {
+                let reason = crate::i18n::localize_export_reason_in(lang, None, reason);
+                let next = crate::i18n::localize_export_next_in(lang, next);
+                crate::i18n::trf_in(lang, "导出失败：{} · 下一步：{}", &[reason, next])
+            }
             Self::Cancelled => crate::i18n::tr_in(lang, "WAV 导出已取消（未写入目标文件）"),
         }
     }

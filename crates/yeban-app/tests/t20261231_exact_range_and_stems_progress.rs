@@ -3,6 +3,8 @@
 //! fade), and stems progress must use honest overall percent with
 //! elapsed/ETA and a named basis-render preparing stage.
 
+#![allow(clippy::chunks_exact_to_as_chunks)]
+
 use yeban_app::export_wav::WavExportOptions;
 use yeban_app::render_core::render_project_f32_with_assets;
 use yeban_model::samples::{demo_project, demo_project_assets};

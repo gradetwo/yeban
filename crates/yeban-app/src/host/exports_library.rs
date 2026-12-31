@@ -7511,7 +7511,7 @@ pub fn wire_module_actions_with_shared(
                 )
             };
             let Some(port) = port.as_ref() else {
-                let reason = "没有撤销端口 ⇒ 拿不到当前工程的权威读数";
+                let reason = crate::tr!("没有撤销端口 ⇒ 拿不到当前工程的权威读数");
                 let receipt = module_receipt(
                     "export-wav",
                     &module_error_fields_with_next(
@@ -7524,7 +7524,7 @@ pub fn wire_module_actions_with_shared(
                 disclose_export_wav_failure(
                     &ui,
                     None,
-                    reason,
+                    &reason,
                     "先打开或新建一个工程，再导出音频。",
                     "先打开或新建一个工程，再导出音频。",
                 );
@@ -7532,12 +7532,14 @@ pub fn wire_module_actions_with_shared(
                 return;
             };
             let Some(project) = port.project_snapshot_arc() else {
-                let reason = "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数";
+                let reason = crate::tr!(
+                    "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数"
+                );
                 let receipt = module_receipt(
                     "export-wav",
                     &module_error_fields_with_next(
                         NO_ACTIVE_PROJECT_CODE,
-                        reason,
+                        &reason,
                         &crate::tr!("先打开或新建一个工程，再导出音频。"),
                     ),
                 );
@@ -7545,7 +7547,7 @@ pub fn wire_module_actions_with_shared(
                 disclose_export_wav_failure(
                     &ui,
                     None,
-                    reason,
+                    &reason,
                     "先打开或新建一个工程，再导出音频。",
                     "先打开或新建一个工程，再导出音频。",
                 );
@@ -7702,9 +7704,14 @@ pub fn wire_module_actions_with_shared(
             if let Err(rejected) =
                 crate::export_wav::planned_export_container(&target, wav_options.container)
             {
+                let lang = current_language();
                 let message = match rejected {
-                    crate::export_wav::WavExportError::Write(reason) => reason,
-                    other => other.to_string(),
+                    crate::export_wav::WavExportError::Write(reason)
+                        if lang == crate::cli::Language::ZhCn =>
+                    {
+                        reason
+                    }
+                    other => other.message_in(lang),
                 };
                 let next = crate::tr!("把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。");
                 let receipt = module_receipt(
@@ -7731,8 +7738,9 @@ pub fn wire_module_actions_with_shared(
                 .err()
             };
             if let Some(error) = param_rejection {
-                let reason = error.to_string();
-                let next = export_wav_failure_next(&error);
+                let lang = current_language();
+                let reason = error.message_in(lang);
+                let next = export_wav_failure_next(&error, lang);
                 let receipt = module_receipt(
                     "export-wav",
                     &export_error_fields_with_next("export-wav", error.code(), &reason, &next),
@@ -8106,8 +8114,9 @@ pub fn wire_module_actions_with_shared(
                             (receipt, true, String::new(), None, disclosure)
                         }
                         Err(error) => {
-                            let reason = error.to_string();
-                            let next = export_wav_failure_next(&error);
+                            let lang = current_language();
+                            let reason = error.message_in(lang);
+                            let next = export_wav_failure_next(&error, lang);
                             // T-FIX-2019878 D：结果行带稳定错误码，可与回执核对。
                             let code = error.code().to_owned();
                             let receipt = module_receipt(

@@ -70,7 +70,7 @@ fn cycle_and_selection_ranges_loud_reject_without_loop_or_selection() {
         .expect("demo project has a placed clip")
         .id
         .to_canonical_string();
-    let mut harness = boot(&project);
+    let harness = boot(&project);
     let ui = harness.port.ui();
     ui.set_export_wav_open(true);
     ui.invoke_open_export_wav();
