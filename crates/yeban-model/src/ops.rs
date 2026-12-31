@@ -1598,6 +1598,11 @@ pub enum Op {
         /// 清理，撤销凭此还原（T-FIX-2020435）。
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         previous_cues: BTreeMap<EntityId, PlacementCue>,
+        /// 删除前**存活轨**上指向端点命中该轨的路由边的 SendGain 自动化
+        /// 泳道：删轨同事务级联删除，撤销凭此还原，绝不留下指向已删边
+        /// 的悬空泳道（ISS-MYA7PGBE-165754）。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        previous_send_gain_lanes: Vec<AutomationLane>,
     },
     /// 移动音轨在显示顺序里的位置（2026-11-07 夜半 UI 轨道交互修复线）。
     MoveTrack {
@@ -3271,6 +3276,7 @@ impl Op {
                 previous_index,
                 previous_child_track_ids,
                 previous_cues,
+                previous_send_gain_lanes,
                 ..
             } => {
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
@@ -3284,6 +3290,41 @@ impl Op {
                 claimed.sort();
                 self.reject_if(claimed != doc.child_track_ids(track_id))?;
                 self.reject_if(doc.placement_cues_on_track(track_id) != *previous_cues)?;
+                // ISS-MYA7PGBE-165754：载荷不得漏报会被删轨悬空的存活轨
+                // SendGain 泳道，也不得伪造泳道。边已先行断开的同批构造
+                // （如预听草稿替换先 DisconnectRouting 再 RemoveTrack）
+                // 允许载荷携带边已不在图中的泳道，但泳道本身必须与活
+                // 文档逐字一致且挂在存活轨上。
+                {
+                    let orphaned = doc.send_gain_lanes_orphaned_by_track_removal(track_id);
+                    self.reject_if(
+                        orphaned
+                            .iter()
+                            .any(|lane| !previous_send_gain_lanes.contains(lane)),
+                    )?;
+                    let mut seen_targets = std::collections::BTreeSet::new();
+                    for lane in previous_send_gain_lanes {
+                        self.reject_if(!seen_targets.insert(lane.target))?;
+                        let AutomationTarget::SendGain {
+                            track_id: lane_track,
+                            edge_id,
+                        } = lane.target
+                        else {
+                            return Err(ModelError::op_state_mismatch(self.name()));
+                        };
+                        self.reject_if(lane_track == *track_id)?;
+                        let live_lane = doc
+                            .tracks
+                            .get(&lane_track)
+                            .and_then(|track| track.automation_lanes.get(&lane.target));
+                        self.reject_if(live_lane != Some(lane))?;
+                        if let Some(edge) = doc.routing_graph.edges.get(&edge_id) {
+                            self.reject_if(
+                                edge.source_node != *track_id && edge.destination_node != *track_id,
+                            )?;
+                        }
+                    }
+                }
                 if let Some(expected_index) = previous_index {
                     let current_index =
                         doc.display_track_ids().iter().position(|id| id == track_id);
@@ -5039,6 +5080,7 @@ impl Op {
                 previous_routing_edges: Vec::new(),
                 previous_child_track_ids: Vec::new(),
                 previous_cues: BTreeMap::new(),
+                previous_send_gain_lanes: Vec::new(),
             },
             Self::RemoveTrack {
                 previous_track,
@@ -5047,6 +5089,7 @@ impl Op {
                 previous_routing_edges,
                 previous_child_track_ids,
                 previous_cues,
+                previous_send_gain_lanes,
                 ..
             } => {
                 let add = Self::AddTrack {
@@ -5057,6 +5100,7 @@ impl Op {
                     && previous_routing_edges.is_empty()
                     && previous_child_track_ids.is_empty()
                     && previous_cues.is_empty()
+                    && previous_send_gain_lanes.is_empty()
                 {
                     add
                 } else {
@@ -5085,6 +5129,15 @@ impl Op {
                             placement_id: *placement_id,
                             old_cue: None,
                             new_cue: Some(cue.clone()),
+                        }
+                    }));
+                    // ISS-MYA7PGBE-165754：边重连后同批还原被级联删除的
+                    // 存活轨 SendGain 泳道。
+                    ops.extend(previous_send_gain_lanes.iter().map(|lane| {
+                        Self::SetAutomationLane {
+                            target: lane.target,
+                            old_lane: None,
+                            new_lane: lane.clone(),
                         }
                     }));
                     Self::Batch {
@@ -6152,12 +6205,26 @@ impl Op {
             Self::RemoveTrack {
                 track_id,
                 previous_track,
+                previous_send_gain_lanes,
                 ..
             } => {
                 for placement_id in previous_track.clips.keys() {
                     doc.placement_cues.remove(placement_id);
                 }
-                doc.remove_track(track_id).map(|_removed| ())
+                doc.remove_track(track_id)?;
+                // 边已先行断开时 remove_track 的 incident 集合为空，
+                // 载荷泳道在此按目标逐条级联删除（ISS-MYA7PGBE-165754）。
+                for lane in previous_send_gain_lanes {
+                    if let AutomationTarget::SendGain {
+                        track_id: lane_track,
+                        ..
+                    } = lane.target
+                        && let Some(track) = doc.tracks.get_mut(&lane_track)
+                    {
+                        track.automation_lanes.remove(&lane.target);
+                    }
+                }
+                Ok(())
             }
             Self::MoveTrack {
                 track_id,

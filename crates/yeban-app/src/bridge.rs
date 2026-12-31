@@ -3403,6 +3403,8 @@ pub fn track_delete_ops_on(
         previous_routing_edges,
         previous_child_track_ids: project.child_track_ids(&track.id),
         previous_cues: project.placement_cues_on_track(&track.id),
+        // ISS-MYA7PGBE-165754：存活轨 SendGain 泳道随删轨级联删除。
+        previous_send_gain_lanes: project.send_gain_lanes_orphaned_by_track_removal(&track.id),
     }])
 }
 
@@ -5528,7 +5530,25 @@ pub fn drum_gen_draft_cleanup_ops(
         })
         .collect();
     indexed.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
+    // ISS-MYA7PGBE-165754：草稿轨的 incident 边已在同批先行断开，
+    // 存活轨上指向这些边的 SendGain 泳道按原工程快照进各 RemoveTrack
+    // 载荷级联删除；同一泳道只归第一条命中的草稿轨，避免重复删除。
+    let mut claimed_lane_targets: BTreeSet<yeban_model::AutomationTarget> = BTreeSet::new();
     for (index, track) in indexed {
+        let previous_send_gain_lanes: Vec<_> = project
+            .send_gain_lanes_orphaned_by_track_removal(&track.id)
+            .into_iter()
+            .filter(|lane| {
+                let yeban_model::AutomationTarget::SendGain {
+                    track_id: lane_track,
+                    ..
+                } = lane.target
+                else {
+                    return false;
+                };
+                !draft_id_set.contains(&lane_track) && claimed_lane_targets.insert(lane.target)
+            })
+            .collect();
         ops.push(Op::RemoveTrack {
             track_id: track.id,
             previous_track: track.clone(),
@@ -5541,6 +5561,7 @@ pub fn drum_gen_draft_cleanup_ops(
                 .filter(|child_id| !draft_id_set.contains(child_id))
                 .collect(),
             previous_cues: project.placement_cues_on_track(&track.id),
+            previous_send_gain_lanes,
         });
     }
     Ok(ops)

@@ -13983,6 +13983,9 @@ fn compile_inner_tracked(
                     // T-FIX-2017657：子轨改挂祖父级，清单随载荷供撤销还原。
                     previous_child_track_ids: project.child_track_ids(target),
                     previous_cues: project.placement_cues_on_track(target),
+                    // ISS-MYA7PGBE-165754：存活轨 SendGain 泳道随删轨级联。
+                    previous_send_gain_lanes: project
+                        .send_gain_lanes_orphaned_by_track_removal(target),
                 }
             }
             NoteOp::InsertDevice {

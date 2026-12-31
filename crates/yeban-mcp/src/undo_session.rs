@@ -1656,6 +1656,8 @@ mod tests {
                     previous_routing_edges,
                     previous_child_track_ids,
                     previous_cues: project.placement_cues_on_track(&track_id),
+                    previous_send_gain_lanes: project
+                        .send_gain_lanes_orphaned_by_track_removal(&track_id),
                 }],
             ))
             .expect("commit remove track");

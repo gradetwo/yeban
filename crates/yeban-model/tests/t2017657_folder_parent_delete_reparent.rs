@@ -62,6 +62,7 @@ fn remove_op(project: &YebanProjectV1, parent_id: EntityId, children: Vec<Entity
         previous_routing_edges: Vec::new(),
         previous_child_track_ids: children,
         previous_cues: project.placement_cues_on_track(&parent_id),
+        previous_send_gain_lanes: project.send_gain_lanes_orphaned_by_track_removal(&parent_id),
     }
 }
 

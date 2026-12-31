@@ -16891,6 +16891,39 @@ fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
                     }));
                 }
             }
+            // ISS-MYA7PGBE-165754：存活轨上指向被删轨 incident 边的
+            // SendGain 泳道随删轨级联删除，逐条披露（apply 与 dryRun
+            // 同源于本函数），不得静默悬空或静默删除。
+            let incident_edges: Vec<_> = project
+                .routing_graph
+                .edges
+                .values()
+                .filter(|edge| edge.source_node == *track_id || edge.destination_node == *track_id)
+                .map(|edge| edge.id)
+                .collect();
+            for (other_id, other) in &project.tracks {
+                if other_id == track_id {
+                    continue;
+                }
+                for target in other.automation_lanes.keys() {
+                    if let yeban_model::project::AutomationTarget::SendGain {
+                        edge_id: lane_edge,
+                        ..
+                    } = target
+                        && incident_edges.contains(lane_edge)
+                    {
+                        warnings.push(serde_json::json!({
+                            "code": "automationLaneAffected",
+                            "reason": "sendEdgeTrackRemoved",
+                            "trackId": other_id.to_canonical_string(),
+                            "removedTrackId": track_id.to_canonical_string(),
+                            "edgeId": lane_edge.to_canonical_string(),
+                            "laneTarget": format!("{target:?}"),
+                            "hint": "删除该音轨会级联删除存活轨上指向其路由边的 SendGain 自动化泳道；撤销可恢复，重连边不会恢复这条泳道，需要重新创建",
+                        }));
+                    }
+                }
+            }
         }
         Op::MoveDevice {
             track_id,

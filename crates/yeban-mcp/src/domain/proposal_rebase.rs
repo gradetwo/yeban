@@ -845,6 +845,7 @@ fn rebase_op(
             previous_routing_edges,
             previous_child_track_ids,
             previous_cues,
+            previous_send_gain_lanes,
         } => {
             chains.remove(&track_id);
             match sim.tracks.get(&track_id).cloned() {
@@ -858,6 +859,7 @@ fn rebase_op(
                             previous_routing_edges: previous_routing_edges.clone(),
                             previous_child_track_ids: previous_child_track_ids.clone(),
                             previous_cues: previous_cues.clone(),
+                            previous_send_gain_lanes: previous_send_gain_lanes.clone(),
                         },
                         "删除音轨目标",
                     ));
@@ -871,6 +873,7 @@ fn rebase_op(
                     let (routing_node, routing_edges) = sim.routing_removal_snapshot(&track_id);
                     let child_ids = sim.child_track_ids(&track_id);
                     let cues = sim.placement_cues_on_track(&track_id);
+                    let send_gain_lanes = sim.send_gain_lanes_orphaned_by_track_removal(&track_id);
                     let op = Op::RemoveTrack {
                         track_id,
                         previous_track: current.clone(),
@@ -879,11 +882,13 @@ fn rebase_op(
                         previous_routing_edges: routing_edges.clone(),
                         previous_child_track_ids: child_ids.clone(),
                         previous_cues: cues.clone(),
+                        previous_send_gain_lanes: send_gain_lanes.clone(),
                     };
                     if current != previous_track
                         || routing_edges != previous_routing_edges
                         || child_ids != previous_child_track_ids
                         || cues != previous_cues
+                        || send_gain_lanes != previous_send_gain_lanes
                     {
                         warnings.push(remove_target_changed_warning(&op, "音轨"));
                     }

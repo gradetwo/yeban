@@ -3714,6 +3714,40 @@ impl YebanProjectV1 {
             .collect()
     }
 
+    /// 删除 `track_id` 时会悬空的**存活轨** SendGain 自动化泳道：目标边
+    /// 端点命中被删轨、泳道却挂在别的轨上。供删除类 op 存进撤销载荷
+    /// （`Op::RemoveTrack::previous_send_gain_lanes`）：删轨同事务级联
+    /// 删除、撤销凭此还原，绝不留下指向已删边的悬空泳道
+    /// （ISS-MYA7PGBE-165754）。按目标排序，确定性。
+    #[must_use]
+    pub fn send_gain_lanes_orphaned_by_track_removal(
+        &self,
+        track_id: &EntityId,
+    ) -> Vec<AutomationLane> {
+        let incident: std::collections::BTreeSet<EntityId> = self
+            .routing_graph
+            .edges
+            .values()
+            .filter(|edge| edge.source_node == *track_id || edge.destination_node == *track_id)
+            .map(|edge| edge.id)
+            .collect();
+        let mut lanes: Vec<AutomationLane> = self
+            .tracks
+            .iter()
+            .filter(|(id, _)| *id != track_id)
+            .flat_map(|(_, track)| track.automation_lanes.values())
+            .filter(|lane| {
+                matches!(
+                    lane.target,
+                    AutomationTarget::SendGain { edge_id, .. } if incident.contains(&edge_id)
+                )
+            })
+            .cloned()
+            .collect();
+        lanes.sort_by_key(|lane| lane.target);
+        lanes
+    }
+
     /// 指向不存在摆放的孤儿 cue 身份（升序）：旧工程或绕过删除 op 的路径
     /// 留下的死条目。装载时响亮披露并清理，导出时进 warnings 明细。
     #[must_use]
@@ -3802,9 +3836,27 @@ impl YebanProjectV1 {
                 track.folder_id = removed.folder_id;
             }
         }
+        // ISS-MYA7PGBE-165754：端点命中被删轨的边随轨消失，存活轨上指向
+        // 这些边的 SendGain 泳道必须同事务级联删除，不得悬空持久化。
+        let incident_edges: std::collections::BTreeSet<EntityId> = self
+            .routing_graph
+            .edges
+            .values()
+            .filter(|edge| edge.source_node == *id || edge.destination_node == *id)
+            .map(|edge| edge.id)
+            .collect();
         self.routing_graph
             .edges
             .retain(|_, edge| edge.source_node != *id && edge.destination_node != *id);
+        for track in self.tracks.values_mut() {
+            track.automation_lanes.retain(|target, _| {
+                !matches!(
+                    target,
+                    AutomationTarget::SendGain { edge_id, .. }
+                        if incident_edges.contains(edge_id)
+                )
+            });
+        }
         self.routing_graph.nodes.retain(|node| node != id);
         for scene in self.scenes.values_mut() {
             scene.slots.remove(id);

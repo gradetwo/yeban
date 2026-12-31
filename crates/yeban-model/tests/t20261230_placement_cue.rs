@@ -140,6 +140,7 @@ fn removing_placement_or_track_clears_cue_and_undo_restores_it() {
         previous_routing_edges: Vec::new(),
         previous_child_track_ids: project.child_track_ids(&track_id),
         previous_cues: project.placement_cues_on_track(&track_id),
+        previous_send_gain_lanes: project.send_gain_lanes_orphaned_by_track_removal(&track_id),
     };
     remove_track.apply(&mut project).expect("remove track");
     assert!(!project.placement_cues.contains_key(&placement_id));
