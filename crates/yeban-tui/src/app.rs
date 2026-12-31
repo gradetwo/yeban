@@ -3901,7 +3901,7 @@ impl App {
         let display_track_ids = self.project.display_track_ids();
         let paste_entries: Vec<_> = entries
             .into_iter()
-            .map(|(entry, placement)| (entry, placement, track_id))
+            .map(|(entry, placement)| (entry, placement, track_id, None))
             .collect();
         // 跨工程资产校验（裁决 3683 F-01）：与 GUI 共用同一 checked builder，
         // 缺资产整组拒绝、不建片段。
