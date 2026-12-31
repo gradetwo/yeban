@@ -10370,6 +10370,74 @@ impl ParamEcho {
         }
         value
     }
+
+    /// T-FIX-2021027 (ISS-MYBOWMSO-B0FEB5): the same clamp as a
+    /// `warnings[]` entry. The echo alone sits inside the nested
+    /// `resolvedParams` array, which the scalar-fact summary text and
+    /// `structuredContent` never carry, so a clamped device delta read
+    /// as a plain success with `warnings` empty and
+    /// `clampedNoteCount` 0. Warnings are promoted into both surfaces
+    /// (`warningCount` / `warningCodes`), like the TrackVolume /
+    /// TrackPan clamp warning.
+    #[must_use]
+    pub fn clamp_warning(&self) -> Option<Value> {
+        let (requested, applied) = self.clamped?;
+        let mut warning = serde_json::json!({
+            "code": "setParamDeltaClamped",
+            "lane": "DeviceParam",
+            "trackId": self.track_id.to_canonical_string(),
+            "deviceId": self.device_id.to_canonical_string(),
+            "slotIndex": self.slot_index,
+            "paramIndex": self.param_index,
+            "paramName": self.resolved_param_name,
+            "previousValue": f64::from(self.previous_value),
+            "requestedValue": f64::from(requested),
+            "appliedValue": f64::from(applied),
+            "message": "setParam delta result left the legal range and was clamped to the boundary",
+        });
+        if let Some(delta) = self.requested_delta {
+            warning["delta"] = serde_json::json!(f64::from(delta));
+        }
+        Some(warning)
+    }
+}
+
+/// Clamp warnings for the clamped device-param echoes in a batch,
+/// bounded like the `resolvedParams` echo: at most
+/// [`MAX_CLAMP_WARNINGS`] individual warnings, then one aggregate
+/// carrying the true total so a 512-op batch cannot inflate the
+/// receipt without bound.
+pub const MAX_CLAMP_WARNINGS: usize = 4;
+
+/// Bounded clamp warnings for a batch of device-param echoes.
+#[must_use]
+pub fn param_echo_clamp_warnings(echoes: &[ParamEcho]) -> Vec<Value> {
+    let clamped: Vec<&ParamEcho> = echoes
+        .iter()
+        .filter(|echo| echo.clamped.is_some())
+        .collect();
+    // Past the cap, one individual example plus the aggregate keeps the
+    // receipt inside its established size bound.
+    let individual = if clamped.len() > MAX_CLAMP_WARNINGS {
+        1
+    } else {
+        MAX_CLAMP_WARNINGS
+    };
+    let mut warnings: Vec<Value> = clamped
+        .iter()
+        .take(individual)
+        .filter_map(|echo| echo.clamp_warning())
+        .collect();
+    if clamped.len() > MAX_CLAMP_WARNINGS {
+        warnings.push(serde_json::json!({
+            "code": "setParamDeltaClamped",
+            "lane": "DeviceParam",
+            "clampedCount": clamped.len(),
+            "truncated": true,
+            "message": "setParam delta results left the legal range and were clamped to the boundary; individual clamp warnings are bounded, see resolvedParams for the bounded per-parameter echo",
+        }));
+    }
+    warnings
 }
 
 /// `clipPlacementNotFound` 的 hint：点明摆放身份取 `tracks[].clips` 里各摆放对象
@@ -11744,8 +11812,8 @@ pub(crate) fn quantize_collision_warnings(
 }
 
 /// ISS-MY9WD7HN-446BE2: TrackVolume/TrackPan 的 `delta` 越界钳位披露
-/// （设备参数的钳位走 `resolvedParams` echo；音轨级没有 echo，故走
-/// warnings）。按批内顺序推进现值，与编译口径一致。
+/// （设备参数的钳位由编译期 echo 派生同名 warning，见
+/// [`param_echo_clamp_warnings`]）。按批内顺序推进现值，与编译口径一致。
 pub fn set_param_delta_clamp_warnings(
     project: &YebanProjectV1,
     envelope_track_id: &EntityId,

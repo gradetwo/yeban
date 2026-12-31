@@ -5809,6 +5809,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     set.contains(&(*target_clip, *target_note))
                 },
             )?;
+        // T-FIX-2021027: device-param delta clamps also warn, so the
+        // summary text and structuredContent facts disclose them; the
+        // nested resolvedParams echo alone never reaches those surfaces.
+        transform_warnings.extend(notes::param_echo_clamp_warnings(&echoes));
         param_echoes = echoes.iter().map(notes::ParamEcho::to_value).collect();
         no_op_count = skipped_no_op;
         (compiled, sim)
@@ -6085,6 +6089,20 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         } else {
             "所有操作都与当前工程状态相同，未创建历史提交".to_owned()
         };
+        // T-FIX-2021027: a delta clamped at the boundary it already sits
+        // on compiles to a no-op, but the clamp itself must still be
+        // disclosed next to the noOp warning.
+        let mut warnings = vec![serde_json::json!({
+            "code": "noOp",
+            "count": no_op_count,
+            "message": message,
+        })];
+        warnings.extend(
+            transform_warnings
+                .iter()
+                .filter(|w| w.get("code").and_then(Value::as_str) == Some("setParamDeltaClamped"))
+                .cloned(),
+        );
         let data = serde_json::json!({
             "applied": false,
             "unchanged": true,
@@ -6095,11 +6113,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "opCount": 0,
             "noOpCount": no_op_count,
             "affectedNoteCount": 0,
-            "warnings": [{
-                "code": "noOp",
-                "count": no_op_count,
-                "message": message,
-            }],
+            "warnings": warnings,
             "commitCount": domain.commit_count(),
             "resolvedIds": Value::Object(resolved_ids),
         });
