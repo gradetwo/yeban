@@ -13189,7 +13189,15 @@ fn apply_render_status(
             state.snapshot_project_digest(),
         )
     };
+    // ISS-MYA9HZ44-E4A503：启动时捕获只覆盖启动前已有的提案；渲染期间
+    // （或完成后）新增的 pending 同样未进本次渲染，status 查询时必须按
+    // 当前 open 集合合并披露，不得在 openCount>0 时报 pendingProposals
+    // 缺失。result 同步同一份披露（includeResult 时 result 内也可见）。
+    let pending = merge_render_pending_disclosure(pending, render_pending_attachment(domain));
     attach_render_pending_disclosure(&mut snapshot, &pending);
+    if let Some(result) = snapshot.get_mut("result") {
+        attach_render_pending_disclosure(result, &pending);
+    }
     if let Value::Object(map) = &mut snapshot {
         map.insert(
             "queue".to_owned(),
@@ -13886,6 +13894,102 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
     }))
 }
 
+/// 合并异步渲染的未合并提案披露：启动时捕获（`start`）与 status 查询时
+/// 当前 open 集合（`current`）。
+///
+/// - 当前为空、启动时有：保留启动捕获（提案虽已合并/拒绝，但本次渲染
+///   确实未包含，不得随后续处置消失）。
+/// - 当前非空：以当前集合为准披露（count/proposalIds 与
+///   `yeban_list_proposals` 同口径），并标注 `countAtRenderStart` 与
+///   `appearedAfterRenderStart`（启动后新增提案未进本次渲染的归属）；
+///   启动时 id 集合与当前不同时另带 `proposalIdsAtRenderStart`。
+fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>) -> Option<Value> {
+    fn ids(attachment: &Value) -> Vec<String> {
+        attachment["pendingProposals"]["proposalIds"]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    fn count(attachment: &Value) -> u64 {
+        attachment["pendingProposals"]["count"]
+            .as_u64()
+            .unwrap_or(0)
+    }
+    fn annotate(attachment: &mut Value, at_start: u64, appeared: bool) {
+        if let Some(pending) = attachment
+            .get_mut("pendingProposals")
+            .and_then(Value::as_object_mut)
+        {
+            pending.insert("countAtRenderStart".to_owned(), Value::from(at_start));
+            pending.insert("appearedAfterRenderStart".to_owned(), Value::from(appeared));
+        }
+        if let Some(warning) = attachment.get_mut("warning").and_then(Value::as_object_mut) {
+            warning.insert("countAtRenderStart".to_owned(), Value::from(at_start));
+            warning.insert("appearedAfterRenderStart".to_owned(), Value::from(appeared));
+            let blocking = warning
+                .get("blocking")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if appeared && !blocking {
+                warning.insert(
+                    "message".to_owned(),
+                    Value::from(
+                        "本次渲染按启动时快照只含主分支内容；启动后新增的未合并提案未包含在本次渲染中，合并提案后需重新渲染。",
+                    ),
+                );
+            }
+        }
+        if appeared {
+            let message = attachment["warning"]["message"].as_str().map(str::to_owned);
+            if let (Some(message), Some(next_step)) = (
+                message,
+                attachment
+                    .get_mut("nextStep")
+                    .and_then(Value::as_object_mut),
+            ) {
+                next_step.insert("action".to_owned(), Value::from(message));
+            }
+        }
+    }
+    match (start, current) {
+        (None, None) => None,
+        (Some(mut start), None) => {
+            let at_start = count(&start);
+            annotate(&mut start, at_start, false);
+            Some(start)
+        }
+        (None, Some(mut current)) => {
+            annotate(&mut current, 0, true);
+            Some(current)
+        }
+        (Some(start), Some(mut current)) => {
+            let at_start = count(&start);
+            let start_ids = ids(&start);
+            let current_ids = ids(&current);
+            let appeared =
+                count(&current) > at_start || current_ids.iter().any(|id| !start_ids.contains(id));
+            if start_ids != current_ids
+                && let Some(pending) = current
+                    .get_mut("pendingProposals")
+                    .and_then(Value::as_object_mut)
+            {
+                pending.insert(
+                    "proposalIdsAtRenderStart".to_owned(),
+                    Value::from(start_ids),
+                );
+            }
+            annotate(&mut current, at_start, appeared);
+            Some(current)
+        }
+    }
+}
+
 /// 把渲染未合并提案附件并入回执顶层（同步 result / 异步 start /
 /// status 共用同一拼装点）：`pendingProposals` + `warnings` + 合并入口。
 fn attach_render_pending_disclosure(data: &mut Value, pending: &Option<Value>) {
@@ -13904,6 +14008,9 @@ fn attach_render_pending_disclosure(data: &mut Value, pending: &Option<Value>) {
         .entry("warnings".to_owned())
         .or_insert_with(|| Value::Array(Vec::new()));
     if let Value::Array(warnings) = warnings {
+        // 同一份披露可能被重复拼装（result 已带启动捕获、status 再合并
+        // 当前集合）：旧 pendingProposals 警告替换为最新一份，不重复。
+        warnings.retain(|existing| existing["kind"] != "pendingProposals");
         warnings.push(warning);
         let total = warnings.len();
         if map.contains_key("warningCount") {

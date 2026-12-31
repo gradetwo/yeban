@@ -1540,6 +1540,18 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert("pendingRenderIds".to_owned(), Value::from(ids.join(",")));
             }
         }
+        // ISS-MYA9HZ44-E4A503: a positive pending-proposal count is a
+        // disclosure fact (async render status/done, incl. proposals that
+        // appeared after render start); it must survive the summary cap so
+        // structuredContent-only clients do not read done as fully merged.
+        if let Some(pending) = data.get("pendingProposals").and_then(Value::as_object)
+            && let Some(count) = pending
+                .get("count")
+                .and_then(Value::as_u64)
+                .filter(|count| *count > 0)
+        {
+            facts.insert("pendingProposalCount".to_owned(), Value::from(count));
+        }
         if let Some(proposals) = data.get("proposals").and_then(Value::as_array)
             && !proposals.is_empty()
         {
