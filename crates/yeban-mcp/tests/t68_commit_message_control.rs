@@ -151,13 +151,15 @@ impl Drop for Fixture {
     }
 }
 
-const BAD_MESSAGES: [&str; 6] = [
+const BAD_MESSAGES: [&str; 8] = [
     "bad\u{0}nul",
     "bad\u{1b}[31mred",
     "line one\nline two",
     "tab\there",
     "carriage\rreturn",
     "zero\u{200b}width",
+    "bel\u{7}bell",
+    "bidi\u{202e}override",
 ];
 
 #[test]
@@ -310,4 +312,59 @@ fn phase_align_merge_commit_message_rejects_control_chars() {
         }),
     );
     assert_control_rejected(&value, "mergeCommitMessage");
+}
+
+#[test]
+fn freeze_move_and_fast_edit_merge_commit_message_reject_c0_bidi() {
+    const BAD: &str = "x\u{7}\u{202e}y";
+
+    let mut freeze = fixture("freeze-guard");
+    let before = freeze.domain.commit_count();
+    let value = run_result(
+        &mut freeze.domain,
+        "yeban_freeze_track",
+        json!({
+            "trackId": freeze.track_id,
+            "autoMerge": true,
+            "mergeCommitMessage": BAD
+        }),
+    );
+    assert_control_rejected(&value, "mergeCommitMessage");
+    assert_eq!(freeze.domain.commit_count(), before);
+
+    let mut mv = fixture("move-guard");
+    let before = mv.domain.commit_count();
+    let value = run_result(
+        &mut mv.domain,
+        "yeban_move_track",
+        json!({
+            "trackId": mv.track_id,
+            "newIndex": 1,
+            "autoMerge": true,
+            "mergeCommitMessage": BAD
+        }),
+    );
+    assert_control_rejected(&value, "mergeCommitMessage");
+    assert_eq!(mv.domain.commit_count(), before);
+
+    let mut fast = fixture("fast-edit-guard");
+    let before = fast.domain.commit_count();
+    let value = run_result(
+        &mut fast.domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": fast.track_id,
+            "clipId": fast.clip_id,
+            "autoMerge": true,
+            "mergeCommitMessage": BAD,
+            "ops": [],
+            "placement": { "kind": "add", "startTick": 1920, "durationTicks": 480 }
+        }),
+    );
+    assert_control_rejected(&value, "mergeCommitMessage");
+    assert_eq!(
+        fast.domain.commit_count(),
+        before,
+        "rejected fast autoMerge must not write history"
+    );
 }

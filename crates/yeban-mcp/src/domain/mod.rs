@@ -6150,17 +6150,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if fast_edit_eligible {
         validate_fast_edit(project, &compiled)?;
         let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
-        if merge_commit_message
-            .as_deref()
-            .is_some_and(|value| value.trim().is_empty())
-        {
-            return Err(fault_json!(
-                invalid_param,
-                "`mergeCommitMessage` 必须是非空字符串",
-                "field": "mergeCommitMessage",
-                "reason": "parameterMustBeNonEmpty",
-            ));
-        }
+        validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
         let base_commit = domain
             .active_head()
             .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
