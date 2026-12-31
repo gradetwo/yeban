@@ -2116,9 +2116,18 @@ fn add_placement_cues_on_tracks(tracks_val: &mut Value, project: &YebanProjectV1
             let Some(clip) = clip.as_object_mut() else {
                 continue;
             };
-            clip.insert("name".to_owned(), Value::from(cue.name.clone()));
-            clip.insert("number".to_owned(), Value::from(cue.number.clone()));
-            clip.insert("notes".to_owned(), Value::from(cue.notes.clone()));
+            // 已清除的文本字段回读缺省，不呈现为空串（T-FIX-2021010）：
+            // 与落盘序列化 skip_serializing_if 空串同口径，null 清除
+            // 与从未设置在回读上一致。
+            if !cue.name.is_empty() {
+                clip.insert("name".to_owned(), Value::from(cue.name.clone()));
+            }
+            if !cue.number.is_empty() {
+                clip.insert("number".to_owned(), Value::from(cue.number.clone()));
+            }
+            if !cue.notes.is_empty() {
+                clip.insert("notes".to_owned(), Value::from(cue.notes.clone()));
+            }
             clip.insert("standby".to_owned(), Value::from(cue.standby));
         }
     }

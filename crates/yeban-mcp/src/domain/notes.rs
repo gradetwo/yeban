@@ -5540,6 +5540,18 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 }
             };
             let name = parse_text(SET_CLIP_PLACEMENT_CUE_NAME_FIELD)?;
+            // 空串不是清除（T-FIX-2021010）：与纯空白名同口径响亮拒绝，
+            // 不得落盘成空 cue.name；清除名称只能显式给 null，省略保留。
+            if matches!(&name, Some(Some(text)) if text.is_empty()) {
+                return Err(fault_json!(
+                    invalid_param,
+                    "setPlacementCue 的 `name` 不得为空字符串（与纯空白名同口径拒绝）；清除 cue 名显式给 null，保留现名省略该字段",
+                    "reason": "placementCueNameMustBeNonEmpty",
+                    "field": format!("ops[].{SET_CLIP_PLACEMENT_CUE_NAME_FIELD}"),
+                    "stateChanged": false,
+                    "hint": "改名给非空字符串；清除名称给 null（回执披露旧值→清除，回读该字段缺省）；不要用空字符串表示清除",
+                ));
+            }
             let number = parse_text(SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD)?;
             let notes = parse_text(SET_CLIP_PLACEMENT_CUE_NOTES_FIELD)?;
             let standby = read_optional_bool(object, SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD)?;

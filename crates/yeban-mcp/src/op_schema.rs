@@ -1345,7 +1345,7 @@ pub fn ops_items() -> Value {
                     "kind": kind("setPlacementCue"),
                     "trackId": id("摆放所在音轨身份"),
                     "placementId": id("目标摆放身份"),
-                    "name": { "type": ["string", "null"], "maxLength": 200, "description": "cue 显示名（≤200 码点；null 清除，省略保留）" },
+                    "name": { "type": ["string", "null"], "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "cue 显示名（非空、非纯空白，≤200 码点；空串与纯空白同口径拒绝 INVALID_PARAMETER_RANGE/placementCueNameMustBeNonEmpty 且原子不落盘；null 显式清除名称（回执披露旧值→清除，回读该字段缺省而非空串），省略保留现名）" },
                     "number": { "type": ["string", "null"], "maxLength": 64, "description": "舞台 cue 号如 Q12（≤64 码点；null 清除，省略保留）" },
                     "notes": { "type": ["string", "null"], "maxLength": 2000, "description": "cue 备注（≤2000 码点；null 清除，省略保留）" },
                     "standby": { "type": "boolean", "description": "待机提示开关（省略保留）" },
