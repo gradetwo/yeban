@@ -353,12 +353,13 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 19] = [
+const PROPOSAL_WARNING_CODES: [&str; 20] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "duplicateOperationTarget",
     "editOnInaudibleTrack",
     "effectParamShadowed",
+    "frozenTrackMixEdit",
     "internalEffectNoArmingParams",
     "internalInstrumentOnNonMidiTrack",
     "mutedSidechainKey",
@@ -377,12 +378,13 @@ const PROPOSAL_WARNING_CODES: [&str; 19] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 27] = [
+const RENDER_WARNING_CODES: [&str; 28] = [
     "dcOffsetDetected",
     "drumNotesUnmapped",
     "exportClipping",
     "exportEndMarkerNotFound",
     "exportTruePeak",
+    "frozenBakeFailed",
     "incompleteDrumNoteMap",
     "irFallbackSynthesized",
     "masterAlignmentNotConverged",

@@ -8347,7 +8347,8 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         project,
         kinds::FREEZE,
         format!("冻结音轨 {track_id}"),
-        "冻结走既有烘焙渲染旁路；解冻恢复实时渲染".to_owned(),
+        "冻结后渲染以烘焙 PCM 替代轨源（内容锁定）；推子/声相/发送等混音仍实时，解冻恢复实时渲染"
+            .to_owned(),
         vec![Op::SetTrackFrozen {
             track_id,
             old_frozen,
@@ -15502,6 +15503,47 @@ fn inaudible_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     warnings
 }
 
+/// T-FIX-2020556：冻结轨的混音编辑（推子/声相/发送自动化与参数）仍被接受
+/// 且会改变渲染结果——必须响亮披露，不得让调用方误以为冻结后渲染不变。
+fn frozen_mix_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched: BTreeSet<EntityId> = BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::SetParam { target, .. }
+        | Op::SetAutomationPoint { target, .. }
+        | Op::SetAutomationLane { target, .. }
+        | Op::RemoveAutomationPoint { target, .. }
+        | Op::RemoveAutomationLane { target, .. }
+            if matches!(
+                target,
+                yeban_model::AutomationTarget::TrackVolume { .. }
+                    | yeban_model::AutomationTarget::TrackPan { .. }
+                    | yeban_model::AutomationTarget::SendGain { .. }
+            ) =>
+        {
+            touched.insert(target.track_id());
+        }
+        Op::SetTrackMute { track_id, .. } | Op::SetTrackSolo { track_id, .. } => {
+            touched.insert(*track_id);
+        }
+        _ => {}
+    });
+    touched
+        .into_iter()
+        .filter_map(|track_id| {
+            let track = project.tracks.get(&track_id)?;
+            if !track.is_frozen() {
+                return None;
+            }
+            Some(serde_json::json!({
+                "code": "frozenTrackMixEdit",
+                "trackId": track_id.to_canonical_string(),
+                "track": track.name,
+                "hint": "该轨已冻结（内容已烘焙锁定），本次混音编辑仍会改变渲染/播放结果；内容编辑须先解冻",
+            }))
+        })
+        .collect()
+}
+
 fn proposal_warnings(
     base_project: &YebanProjectV1,
     project: &YebanProjectV1,
@@ -15534,6 +15576,7 @@ fn proposal_warnings(
     warnings.extend(sidechain_connect_missing_consumer_warnings(project, ops));
     warnings.extend(muted_sidechain_key_proposal_warnings(project, ops));
     warnings.extend(inaudible_edit_warnings(project, ops));
+    warnings.extend(frozen_mix_edit_warnings(project, ops));
     warnings
 }
 
