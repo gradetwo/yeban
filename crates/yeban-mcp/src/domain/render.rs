@@ -4611,7 +4611,12 @@ type SourceAssembly = (
 
 /// ⭐ 把请求的 tick 区间解析成帧区间，并对着**本次全程渲染**的帧数验界。
 /// 解析/验界唯一实现是 [`yeban_model::render_range::resolve_render_range`]；
-/// 这里只把错误映射成 MCP `Fault`。
+/// 这里只把错误映射成 MCP `Fault`，并执行单次渲染帧上限对**请求区间**
+/// （钳位前）的校验：`render_master` / `render_master_start` /
+/// `export_stems`（含各自 dryRun）都经此一处，请求区间换算帧数超过
+/// [`MAX_RENDER_FRAMES`] 时响亮拒绝、不落盘，不得先钳位到内容末端再
+/// 按钳位后帧数放行（ISS-MYAIGAPR-8FEA79）。上限内的区间终点越过
+/// 内容末端仍按原语义钳位并 warning。
 pub(crate) fn resolve_render_range(
     request: &RenderRequest,
     tempo: &yeban_model::time_math::TempoMap,
@@ -4629,7 +4634,38 @@ pub(crate) fn resolve_render_range(
         full_frames,
         request.frames.is_some(),
     ) {
-        Ok(range) => Ok(range),
+        Ok(range) => match range {
+            Some(range)
+                if range.requested_end_frame.saturating_sub(range.start_frame)
+                    > MAX_RENDER_FRAMES =>
+            {
+                let requested_frames = range.requested_end_frame.saturating_sub(range.start_frame);
+                Err(render_failed(
+                    format!(
+                        "请求的渲染区间换算为 {requested_frames} 帧，超出单次上限 \
+                         {MAX_RENDER_FRAMES} 帧 (1 小时 @ 48 kHz)；区间超限不钳位到内容末端放行，\
+                         请缩短 startTick/endTick 区间后重试"
+                    ),
+                    serde_json::json!({
+                        "reason": "tickRangeExceedsFrameCap",
+                        "startTick": range.start_tick,
+                        "endTick": range.end_tick,
+                        "startFrame": range.start_frame,
+                        "requestedEndFrame": range.requested_end_frame,
+                        "requestedFrames": requested_frames,
+                        "frames": requested_frames,
+                        "baseFrames": requested_frames,
+                        "tailFrames": 0,
+                        "maxFrames": MAX_RENDER_FRAMES,
+                        "fullFrames": range.full_frames,
+                        "clampedFrames": range.clamped_frames(),
+                        "stateChanged": false,
+                        "hint": "上限按请求区间换算帧数计（钳位前），与显式 frames/durationSeconds 同口径；把 endTick 改到使区间帧数不超过 maxFrames 后重试",
+                    }),
+                ))
+            }
+            range => Ok(range),
+        },
         Err(yeban_model::render_range::RenderRangeError::TickOrder {
             start_tick,
             end_tick,
