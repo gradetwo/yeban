@@ -1391,6 +1391,51 @@ fn read_project_container_inner(
             orphan_cues.len()
         ));
     }
+    // 重复 placement cue 编号：编号是 cue 身份，但旧工程可能带同号多项；
+    // 装载不拒载、不丢弃任何一条（数据原样保留待用户改号），只响亮披露
+    // 重复编号分组与涉及 placementId（有界样本 + 计数）。
+    let duplicate_cue_groups = project.duplicate_placement_cue_number_groups();
+    if !duplicate_cue_groups.is_empty() {
+        let total_placements: usize = duplicate_cue_groups
+            .iter()
+            .map(|group| group.placement_ids.len())
+            .sum();
+        let shown_groups = duplicate_cue_groups
+            .iter()
+            .take(8)
+            .map(|group| {
+                let shown_ids = group
+                    .placement_ids
+                    .iter()
+                    .take(8)
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let more_ids = if group.placement_ids.len() > 8 {
+                    format!(" 等共 {} 条", group.placement_ids.len())
+                } else {
+                    String::new()
+                };
+                format!(
+                    "#{}（{} 条：{shown_ids}{more_ids}）",
+                    group.number_key,
+                    group.placement_ids.len()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        let more_groups = if duplicate_cue_groups.len() > 8 {
+            format!(" 等共 {} 组", duplicate_cue_groups.len())
+        } else {
+            String::new()
+        };
+        load_notes.push(format!(
+            "工程含 {} 个重复 placement cue 编号（共涉及 {total_placements} 条 cue：{shown_groups}{more_groups}）；\
+             编号是 cue 身份、工程内应唯一，装载不拒载也不静默丢弃任何一条，数据原样保留待改号。\
+             本条只改内存中的装载结果，文件未被改写",
+            duplicate_cue_groups.len()
+        ));
+    }
     project.check_readable().map_err(|error| match error {
         ModelError::SchemaVersionTooNew { found, supported } => ContainerError::VersionTooNew {
             kind: VersionTooNewKind::SchemaTooNew,

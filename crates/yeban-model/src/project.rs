@@ -1305,6 +1305,18 @@ pub struct PlacementCue {
 }
 
 impl PlacementCue {
+    /// 编号唯一性键：trim 后 ASCII 大小写不敏感；空/纯空白（未编号 cue）返回
+    /// `None`，不参与编号唯一性。原字段值不因此改写。
+    #[must_use]
+    pub fn number_uniqueness_key(number: &str) -> Option<String> {
+        let trimmed = number.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_ascii_lowercase())
+        }
+    }
+
     /// 是否没有任何有效内容（全空 ⇒ 规范化为 `None`，不落空条目）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -1353,6 +1365,16 @@ impl PlacementCue {
         }
         Ok(())
     }
+}
+
+/// 工程内重复的 placement cue 编号分组（编号按
+/// [`PlacementCue::number_uniqueness_key`] 归一化后比较，placement_ids 升序）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DuplicatePlacementCueNumberGroup {
+    /// 归一化唯一性键（trim + ASCII 小写，仅用于比较与披露）。
+    pub number_key: String,
+    /// 占用该编号的全部现存摆放身份（升序）。
+    pub placement_ids: Vec<EntityId>,
 }
 
 /// 片段摆放（placement）：把片段池条目放到时间轴上。
@@ -3702,6 +3724,61 @@ impl YebanProjectV1 {
             })
             .copied()
             .collect()
+    }
+
+    /// 工程内重复的现存 placement cue 编号分组（按归一化键升序，组内
+    /// placementId 升序）。MCP 写入校验、装载披露与 cue 表导出 warning
+    /// 共用同一判定（[`PlacementCue::number_uniqueness_key`]）；
+    /// 空/纯空白编号不参与，孤儿 cue 不在此列（由孤儿清理单独披露）。
+    #[must_use]
+    pub fn duplicate_placement_cue_number_groups(&self) -> Vec<DuplicatePlacementCueNumberGroup> {
+        let live: BTreeSet<EntityId> = self
+            .tracks
+            .values()
+            .flat_map(|track| track.clips.keys().copied())
+            .collect();
+        let mut groups: BTreeMap<String, Vec<EntityId>> = BTreeMap::new();
+        for (placement_id, cue) in &self.placement_cues {
+            if !live.contains(placement_id) {
+                continue;
+            }
+            if let Some(key) = PlacementCue::number_uniqueness_key(&cue.number) {
+                groups.entry(key).or_default().push(*placement_id);
+            }
+        }
+        groups
+            .into_iter()
+            .filter(|(_, placement_ids)| placement_ids.len() > 1)
+            .map(
+                |(number_key, placement_ids)| DuplicatePlacementCueNumberGroup {
+                    number_key,
+                    placement_ids,
+                },
+            )
+            .collect()
+    }
+
+    /// 若把 `placement_id` 的 cue 编号写成 `number` 会与工程内其它**现存**
+    /// placement 的 cue 撞号，返回冲突摆放及其当前 cue；自身原编号放行，
+    /// 空/纯空白编号不参与唯一性。
+    #[must_use]
+    pub fn conflicting_placement_cue_number(
+        &self,
+        placement_id: EntityId,
+        number: &str,
+    ) -> Option<(EntityId, &PlacementCue)> {
+        let key = PlacementCue::number_uniqueness_key(number)?;
+        self.placement_cues.iter().find_map(|(other_id, cue)| {
+            if *other_id == placement_id
+                || PlacementCue::number_uniqueness_key(&cue.number).as_deref() != Some(&key)
+            {
+                return None;
+            }
+            self.tracks
+                .values()
+                .any(|track| track.clips.contains_key(other_id))
+                .then_some((*other_id, cue))
+        })
     }
 
     /// 移除音轨并返回它（撤销需要 `previous_track` 与可选 `previous_index` 载荷）。
