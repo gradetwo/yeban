@@ -353,9 +353,10 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 18] = [
+const PROPOSAL_WARNING_CODES: [&str; 19] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
+    "duplicateOperationTarget",
     "editOnInaudibleTrack",
     "effectParamShadowed",
     "internalEffectNoArmingParams",
@@ -450,7 +451,12 @@ fn proposal_warning_items() -> Value {
             "attenuatedEnergyFraction": {"type": "number"},
             "examples": {"type": "array", "items": {"type": "object"}},
             "devices": {"type": "array", "items": {"type": "object"}},
-            "hint": {"type": "string"}
+            "hint": {"type": "string"},
+            "firstOpIndex": {"type": "integer"},
+            "opIndex": {"type": "integer"},
+            "target": {"type": "string"},
+            "kind": {"type": "string"},
+            "duplicateCount": {"type": "integer"}
         }
     })
 }
@@ -539,7 +545,11 @@ fn next_step_schema() -> Value {
             "tool": {"type": "string"},
             "proposalId": {"type": "string"},
             "action": {"type": "string", "description": "人话提示：未合并提案随工程保存落盘、保存后重开工程会恢复（无需先合并），未保存就结束会话则丢失"},
-            "saveTool": {"type": "string", "description": "落盘工具名（恒 `yeban_save_project`）"}
+            "saveTool": {"type": "string", "description": "落盘工具名（恒 `yeban_save_project`）"},
+            "arguments": {"type": "object", "description": "可修正后重试的实参模板（含占位符时须替换后调用）"},
+            "needsReplacement": {"type": "boolean", "description": "arguments 是否仍需人工替换/修正后才能重试"},
+            "placeholders": {"type": "array", "items": {"type": "string"}},
+            "orphanClipIds": {"type": "array", "items": {"type": "string"}}
         },
         "additionalProperties": false
     })

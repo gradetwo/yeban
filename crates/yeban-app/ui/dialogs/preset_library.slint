@@ -14,6 +14,9 @@ export component PresetLibraryDialog inherits Rectangle {
     in-out property <string> search-text: "";
     in-out property <string> save-scope: "track";
     in-out property <string> error: "";
+    // 删除两步确认（T-FIX-2020553）：首次点击只武装该行（按钮变
+    // 「确认删除」），再次点击才真正删除，避免单击不可逆误删。
+    property <string> pending-delete-id: "";
 
     callback apply-preset(string);
     callback preview-preset(string);
@@ -688,9 +691,9 @@ export component PresetLibraryDialog inherits Rectangle {
                     }
 
                     if row.kind == "user" : Rectangle {
-                        x: parent.width - 56px;
+                        x: root.pending-delete-id == row.id ? parent.width - 72px : parent.width - 56px;
                         y: 10px;
-                        width: 46px;
+                        width: root.pending-delete-id == row.id ? 62px : 46px;
                         height: 24px;
                         background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
@@ -698,15 +701,22 @@ export component PresetLibraryDialog inherits Rectangle {
                         border-color: Tokens.record-red;
                         accessible-role: button;
                         accessible-id: "preset-delete-" + row-index;
-                        accessible-label: row.name + " · " + @tr("移除");
-                        accessible-action-default => { root.delete-preset(row.id); }
+                        accessible-label: row.name + " · " + (root.pending-delete-id == row.id ? @tr("确认删除") : @tr("移除"));
+                        accessible-action-default => {
+                            if (root.pending-delete-id == row.id) {
+                                root.pending-delete-id = "";
+                                root.delete-preset(row.id);
+                            } else {
+                                root.pending-delete-id = row.id;
+                            }
+                        }
 
                         UiText {
                             x: 0;
                             y: 0;
                             width: parent.width;
                             height: parent.height;
-                            text: @tr("移除");
+                            text: root.pending-delete-id == row.id ? @tr("确认删除") : @tr("移除");
                             color: Tokens.record-red;
                             font-size: Tokens.font-size-xs;
                             horizontal-alignment: center;
@@ -717,7 +727,14 @@ export component PresetLibraryDialog inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             width: parent.width;
                             height: parent.height;
-                            clicked => { root.delete-preset(row.id); }
+                            clicked => {
+                                if (root.pending-delete-id == row.id) {
+                                    root.pending-delete-id = "";
+                                    root.delete-preset(row.id);
+                                } else {
+                                    root.pending-delete-id = row.id;
+                                }
+                            }
                         }
                     }
                 }

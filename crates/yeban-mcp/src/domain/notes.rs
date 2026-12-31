@@ -13893,6 +13893,168 @@ pub fn reject_duplicate_lane_targets(track_id: &EntityId, ops: &[NoteOp]) -> Res
     Ok(())
 }
 
+/// 同批重复/重叠目标写披露（`ISS-MY9UK5IV-9C2D0B`）：
+/// 同一目标（轨开关、轨名、色标、延时/调律、采样器、设备旁通/名字/IR、
+/// setParam 的静态音量/声相/设备参数）在同一次调用里被写多次时，批内按
+/// 顺序施加只有最后一条生效（last-wins），前面的写入会被静默覆盖；这里
+/// 统一产出有界 warning 点名首次/后续 op 下标与目标，不改变既有覆盖语义，
+/// 也不抢占后续编译阶段更具体的逐 op 校验错误。
+pub fn duplicate_target_write_warnings(
+    project: &YebanProjectV1,
+    envelope_track_id: &EntityId,
+    ops: &[NoteOp],
+) -> Vec<Value> {
+    const MAX_DUPLICATE_WARNING_TARGETS: usize = 8;
+    struct DuplicateTarget {
+        kind: &'static str,
+        target: String,
+        first_op_index: usize,
+        op_index: usize,
+        duplicate_count: usize,
+    }
+    let mut seen: Vec<(String, usize)> = Vec::new();
+    let mut duplicates: Vec<DuplicateTarget> = Vec::new();
+    for (op_index, op) in ops.iter().enumerate() {
+        let Some((kind, target)) = duplicate_write_target(project, envelope_track_id, op) else {
+            continue;
+        };
+        if let Some((_, first_op_index)) = seen.iter().find(|(key, _)| *key == target) {
+            if let Some(existing) = duplicates.iter_mut().find(|item| item.target == target) {
+                existing.duplicate_count = existing.duplicate_count.saturating_add(1);
+            } else if duplicates.len() < MAX_DUPLICATE_WARNING_TARGETS {
+                duplicates.push(DuplicateTarget {
+                    kind,
+                    target,
+                    first_op_index: *first_op_index,
+                    op_index,
+                    duplicate_count: 1,
+                });
+            }
+            continue;
+        }
+        seen.push((target, op_index));
+    }
+    duplicates
+        .into_iter()
+        .map(|item| {
+            serde_json::json!({
+                "code": "duplicateOperationTarget",
+                "severity": "warning",
+                "blocking": false,
+                "kind": item.kind,
+                "target": item.target,
+                "firstOpIndex": item.first_op_index,
+                "opIndex": item.op_index,
+                "duplicateCount": item.duplicate_count,
+                "hint": "同一批同一目标被多次写入，只有最后一条生效（last-wins）；请合并为一条或拆批",
+            })
+        })
+        .collect()
+}
+
+fn duplicate_write_target(
+    project: &YebanProjectV1,
+    envelope_track_id: &EntityId,
+    op: &NoteOp,
+) -> Option<(&'static str, String)> {
+    let track_key = |track_id: &EntityId, slot: &str| format!("track:{track_id}:{slot}");
+    match op {
+        NoteOp::SetTrackFlag { track_id, flag, .. } => {
+            let track = track_id.unwrap_or(*envelope_track_id);
+            Some((
+                flag.kind_name(),
+                track_key(&track, &format!("flag:{}", flag.kind_name())),
+            ))
+        }
+        NoteOp::SetTrackName { track_id, .. } => {
+            Some((SET_TRACK_NAME_KIND, track_key(track_id, "name")))
+        }
+        NoteOp::SetTrackColor { track_id, .. } => {
+            Some((SET_TRACK_COLOR_KIND, track_key(track_id, "color")))
+        }
+        NoteOp::SetTrackDelay { track_id, .. } => {
+            let track = track_id.unwrap_or(*envelope_track_id);
+            Some((SET_TRACK_DELAY_KIND, track_key(&track, "delay")))
+        }
+        NoteOp::SetTrackTune { track_id, .. } => {
+            let track = track_id.unwrap_or(*envelope_track_id);
+            Some((SET_TRACK_TUNE_KIND, track_key(&track, "tune")))
+        }
+        NoteOp::SetTrackSampler { track_id, .. } => {
+            let track = track_id.unwrap_or(*envelope_track_id);
+            Some((SET_TRACK_SAMPLER_KIND, track_key(&track, "sampler")))
+        }
+        NoteOp::SetDeviceBypassed {
+            track_id,
+            device_id,
+            ..
+        } => Some((
+            SET_DEVICE_BYPASSED_KIND,
+            format!("track:{track_id}:device:{device_id}:bypass"),
+        )),
+        NoteOp::SetDeviceName {
+            track_id,
+            device_id,
+            ..
+        } => Some((
+            SET_DEVICE_NAME_KIND,
+            format!("track:{track_id}:device:{device_id}:name"),
+        )),
+        NoteOp::SetDeviceIrAsset {
+            track_id,
+            device_id,
+            ..
+        } => Some((
+            SET_DEVICE_IR_ASSET_KIND,
+            format!("track:{track_id}:device:{device_id}:irAsset"),
+        )),
+        NoteOp::SetParam { track_id, lane, .. } => {
+            let track = track_id.unwrap_or(*envelope_track_id);
+            match lane {
+                StaticLane::TrackVolume => {
+                    Some((SET_PARAM_KIND, track_key(&track, "param:TrackVolume")))
+                }
+                StaticLane::TrackPan => Some((SET_PARAM_KIND, track_key(&track, "param:TrackPan"))),
+                StaticLane::DeviceParam {
+                    slot_index,
+                    device_id,
+                    param_index,
+                    param_name,
+                } => {
+                    let (resolved, _, _) = resolve_set_param_device(
+                        project,
+                        track,
+                        *slot_index,
+                        *device_id,
+                        *param_index,
+                        param_name.as_deref(),
+                    )
+                    .ok()?;
+                    let StaticLane::DeviceParam {
+                        slot_index,
+                        device_id,
+                        param_index,
+                        ..
+                    } = resolved
+                    else {
+                        return None;
+                    };
+                    Some((
+                        SET_PARAM_KIND,
+                        format!(
+                            "track:{track}:device:{}:slot:{}:param:{}",
+                            device_id.map_or_else(String::new, |id| id.to_canonical_string()),
+                            slot_index.unwrap_or(0),
+                            param_index.unwrap_or(0)
+                        ),
+                    ))
+                }
+            }
+        }
+        _ => None,
+    }
+}
+
 /// 拒绝**同一次调用里同一条摆放的淡入淡出被写两次**（`setClipPlacementFade`）。
 ///
 /// 省略的一侧按调用前文档保留，同批两条各自读的是调用前文档，第二条的

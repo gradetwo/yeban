@@ -1843,6 +1843,7 @@ pub fn list_presets_json_filtered(
                 "total": total,
                 "offset": start,
                 "hasMore": has_more,
+                "warnings": skipped.iter().map(|entry| format!("用户预制文件被跳过（损坏/不合法，未列入清单）: {entry}")).collect::<Vec<_>>(),
                 "skipped": skipped,
                 "userLibraryDir": format!("无法定位用户预制库: {message}"),
                 "exists": false,
@@ -1864,6 +1865,7 @@ pub fn list_presets_json_filtered(
         "total": total,
         "offset": start,
         "hasMore": has_more,
+        "warnings": skipped.iter().map(|entry| format!("用户预制文件被跳过（损坏/不合法，未列入清单）: {entry}")).collect::<Vec<_>>(),
         "skipped": skipped,
         "userLibraryDir": user_library_dir,
         "exists": user_library_dir_exists,
@@ -2939,10 +2941,24 @@ pub fn nest_strip(pairs: &[(String, f32)]) -> Value {
     if !compressor.is_empty() {
         strip.insert("compressor".to_owned(), Value::Object(compressor));
     }
-    let dyn_eq = group(
-        "deq_",
-        &["freq_hz", "threshold_db", "max_cut_db", "q", "ratio"],
-    );
+    // 参数名与文件键名不一致的两处须显式映射（T-FIX-2020553）：
+    // deq_freq -> freq_hz、deq_cut_db -> max_cut_db；此前按
+    // deq_freq_hz/deq_max_cut_db 查找恒落空，保存静默丢弃两参。
+    let mut dyn_eq = Map::new();
+    for (param, field) in [
+        ("deq_freq", "freq_hz"),
+        ("deq_threshold_db", "threshold_db"),
+        ("deq_cut_db", "max_cut_db"),
+        ("deq_q", "q"),
+        ("deq_ratio", "ratio"),
+    ] {
+        if let Some(value) = get(param) {
+            dyn_eq.insert(field.to_owned(), Value::from(value));
+        }
+    }
+    if let Some(value) = get("deq_upward") {
+        dyn_eq.insert("upward".to_owned(), Value::from(value > 0.0));
+    }
     if !dyn_eq.is_empty() {
         strip.insert("dyn_eq".to_owned(), Value::Object(dyn_eq));
     }
@@ -4798,5 +4814,47 @@ mod stacked_devices_tests {
             format!("{err:?}").contains("param_index 3 out of bounds"),
             "unexpected error: {err:?}"
         );
+    }
+
+    #[test]
+    fn nest_strip_preserves_dyn_eq_freq_cut_and_upward() {
+        // T-FIX-2020553: deq_freq/deq_cut_db were silently dropped on
+        // save because nest_strip looked up deq_freq_hz/deq_max_cut_db.
+        let pairs: Vec<(String, f32)> = vec![
+            ("deq_freq".to_owned(), 777.0),
+            ("deq_threshold_db".to_owned(), -24.0),
+            ("deq_cut_db".to_owned(), 3.5),
+            ("deq_q".to_owned(), 1.2),
+            ("deq_ratio".to_owned(), 3.0),
+            ("deq_upward".to_owned(), 1.0),
+        ];
+        let strip = nest_strip(&pairs);
+        let dyn_eq = &strip["dyn_eq"];
+        for (field, want) in [
+            ("freq_hz", 777.0),
+            ("max_cut_db", 3.5),
+            ("threshold_db", -24.0),
+            ("q", 1.2),
+            ("ratio", 3.0),
+        ] {
+            let got = dyn_eq[field].as_f64().expect("numeric dyn_eq field");
+            assert!((got - want).abs() < 1e-6, "{field}: got {got}, want {want}");
+        }
+        assert_eq!(dyn_eq["upward"], true);
+        // Round-trip through the model reader: all six params survive.
+        let flat = yeban_model::preset::strip_param_pairs(&strip);
+        for name in [
+            "deq_freq",
+            "deq_threshold_db",
+            "deq_cut_db",
+            "deq_q",
+            "deq_ratio",
+            "deq_upward",
+        ] {
+            assert!(
+                flat.iter().any(|(key, _)| key == name),
+                "missing {name} after round-trip: {flat:?}"
+            );
+        }
     }
 }

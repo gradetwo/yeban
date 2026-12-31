@@ -249,6 +249,10 @@ impl Proposal {
                     "clip_id".to_owned(),
                     Value::from(clip.id.to_canonical_string()),
                 );
+                map.insert(
+                    "note_count".to_owned(),
+                    Value::from(clip.content.notes().map_or(0, |notes| notes.len())),
+                );
             }
             Op::AddClipPlacement {
                 track_id,

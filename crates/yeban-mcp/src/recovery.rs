@@ -1184,9 +1184,28 @@ fn argument_field_value(template: &Map<String, Value>, field: &str) -> Option<Va
 fn clamped_argument_value(
     template: &Map<String, Value>,
     field: &str,
-    min: f64,
-    max: f64,
+    min: Option<f64>,
+    max: Option<f64>,
 ) -> Option<Value> {
+    if min.is_none() && max.is_none() {
+        return None;
+    }
+    let clamp_number = |current: f64| -> f64 {
+        if !current.is_finite() {
+            return current;
+        }
+        current.clamp(min.unwrap_or(f64::MIN), max.unwrap_or(f64::MAX))
+    };
+    let integral_bounds =
+        min.is_none_or(|v| v.fract() == 0.0) && max.is_none_or(|v| v.fract() == 0.0);
+    let number_value = |raw: f64| -> Value {
+        let fixed = clamp_number(raw);
+        if integral_bounds && fixed.fract() == 0.0 {
+            json!(fixed as i64)
+        } else {
+            json!(fixed)
+        }
+    };
     match argument_field_value(template, field) {
         Some(Value::String(text)) if text.contains(':') => {
             let (prefix, number) = text.rsplit_once(':')?;
@@ -1197,7 +1216,7 @@ fn clamped_argument_value(
             if !current.is_finite() {
                 return None;
             }
-            let fixed = current.clamp(min, max);
+            let fixed = clamp_number(current);
             let rendered = if fixed.fract() == 0.0 {
                 format!("{}", fixed as i64)
             } else {
@@ -1205,23 +1224,36 @@ fn clamped_argument_value(
             };
             Some(Value::String(format!("{prefix}:{rendered}")))
         }
+        // 弯音曲线等 [[tick, cents], ...] 数组：保留点与 tick，只把 cents 钳到合法域；
+        // 不能把整条曲线退化成标量或当作 optional 字段删掉（ISS-MY9Q5DEW-55A248）。
+        Some(Value::Array(items))
+            if !items.is_empty()
+                && items.iter().all(|pair| {
+                    pair.as_array().is_some_and(|values| {
+                        values.len() == 2
+                            && values[0].is_number()
+                            && values[1].as_f64().is_some_and(f64::is_finite)
+                    })
+                }) =>
+        {
+            let mut fixed = Vec::with_capacity(items.len());
+            for pair in items {
+                let values = pair.as_array()?;
+                let cents = values[1].as_f64()?;
+                fixed.push(json!([values[0].clone(), number_value(cents)]));
+            }
+            Some(Value::Array(fixed))
+        }
         // 无冒号字符串（如 loopIterations:"many"）是数值字段收到坏
         // 类型，维持旧口径：数字钳位回填。
         Some(Value::Number(_)) | Some(Value::String(_)) | None => {
-            let current = argument_field_f64(template, field).unwrap_or(min);
-            let fixed = current.clamp(min, max);
-            Some(
-                if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0 {
-                    json!(fixed as i64)
-                } else {
-                    json!(fixed)
-                },
-            )
+            let current =
+                argument_field_f64(template, field).unwrap_or_else(|| min.or(max).unwrap_or(0.0));
+            Some(number_value(current))
         }
         Some(_) => None,
     }
 }
-
 /// 净化 `nextStep.arguments`：绝不把刚被拒的坏值原样回带。
 fn sanitize_next_step_arguments(
     call: &ToolCall,
@@ -1276,24 +1308,34 @@ fn sanitize_next_step_arguments(
                         ));
                     }
                 }
-                // 数值越界：优先用错误数据里的 min/max 或 domainMin/domainMax，其次从 detail 解析。
-                let range = match (
-                    data.get("min")
-                        .or_else(|| data.get("domainMin"))
-                        .and_then(Value::as_f64),
-                    data.get("max")
-                        .or_else(|| data.get("domainMax"))
-                        .and_then(Value::as_f64),
-                ) {
-                    (Some(min), Some(max)) if min <= max => Some((min, max)),
-                    _ => range_from_detail(detail),
+                // 数值越界：优先用错误数据里的 min/max 或 domainMin/domainMax（允许单边），
+                // 其次从 detail 解析；durationTicks 这类只报 min 的错误也要能钳位。
+                let min_bound = data
+                    .get("min")
+                    .or_else(|| data.get("domainMin"))
+                    .and_then(Value::as_f64);
+                let max_bound = data
+                    .get("max")
+                    .or_else(|| data.get("domainMax"))
+                    .and_then(Value::as_f64);
+                let range = match (min_bound, max_bound) {
+                    (Some(min), Some(max)) if min <= max => Some((Some(min), Some(max))),
+                    (Some(min), None) => Some((Some(min), None)),
+                    (None, Some(max)) => Some((None, Some(max))),
+                    _ => range_from_detail(detail).map(|(min, max)| (Some(min), Some(max))),
                 };
                 if let Some((min, max)) = range
                     && let Some(value) = clamped_argument_value(template, field, min, max)
                     && set_argument_field(template, field, value.clone())
                 {
+                    let range_text = match (min, max) {
+                        (Some(min), Some(max)) => format!("合法区间 {min}..={max}"),
+                        (Some(min), None) => format!("合法下界 {min}"),
+                        (None, Some(max)) => format!("合法上界 {max}"),
+                        (None, None) => String::new(),
+                    };
                     return Some(format!(
-                        "已将 `{field}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
+                        "已将 `{field}` 从越界值修正为 {value}（{range_text}）；按本模板重试"
                     ));
                 }
                 // For other parameter rejections, only strip optional fields; never drop required keys.
@@ -1337,38 +1379,40 @@ fn sanitize_next_step_arguments(
                             .to_owned(),
                     );
                 }
+                // 只有**顶层**可选字段才允许删除；裸叶名（例如 `durationTicks` /
+                // `startTick`）经 resolve 指向 ops[].note.* 时绝不能走“删除可选字段”，
+                // 否则必填音符字段被删，重试会落到 missingNoteDuration / missingField 死循环。
                 if !field.contains('.')
                     && !field.contains('[')
+                    && template.contains_key(field)
                     && remove_argument_field(template, field)
                 {
                     return Some(format!(
                         "removed rejected optional `{field}` (default applies); supply a valid value to customize it"
                     ));
                 }
-                if field.contains('.') || field.contains('[') {
-                    if let Some(p) = field.rsplit('.').next()
-                        && matches!(
-                            p,
-                            "tick" | "value" | "bpm" | "durationTicks" | "pitch" | "velocity"
-                        )
+                if let Some(resolved) = resolve_argument_field_path(template, field)
+                    && (resolved.contains('.') || resolved.contains('['))
+                {
+                    let leaf = resolved
+                        .rsplit(['.', '['])
+                        .next()
+                        .unwrap_or(resolved.as_str())
+                        .trim_end_matches(']');
+                    let replacement = match leaf {
+                        "startTick" | "tick" => Some(json!(0)),
+                        "value" => Some(json!(0)),
+                        "bpm" => Some(json!(120)),
+                        "durationTicks" => Some(json!(480)),
+                        "pitch" => Some(json!(60)),
+                        "velocity" => Some(json!(100)),
+                        _ => None,
+                    };
+                    if let Some(replacement) = replacement
+                        && set_argument_field(template, &resolved, replacement.clone())
                     {
-                        let replacement = match p {
-                            "tick" => json!(0),
-                            "bpm" => json!(120),
-                            "durationTicks" => json!(480),
-                            "pitch" => json!(60),
-                            "velocity" => json!(100),
-                            _ => json!(0),
-                        };
-                        if set_argument_field(template, field, replacement.clone()) {
-                            return Some(format!(
-                                "replaced invalid nested `{field}` with placeholder {replacement}; review and adjust before retrying"
-                            ));
-                        }
-                    }
-                    if remove_argument_field(template, field) {
                         return Some(format!(
-                            "removed rejected nested `{field}`; supply a valid value before retrying"
+                            "replaced invalid nested `{resolved}` with legal value {replacement}; review and adjust before retrying"
                         ));
                     }
                 }
@@ -1377,7 +1421,7 @@ fn sanitize_next_step_arguments(
                 "invalidParameterRange" => {
                     let key = first_backticked(detail)?;
                     let (min, max) = range_from_detail(detail)?;
-                    let value = clamped_argument_value(template, key, min, max)?;
+                    let value = clamped_argument_value(template, key, Some(min), Some(max))?;
                     if !set_argument_field(template, key, value.clone()) {
                         return None;
                     }
@@ -1682,6 +1726,35 @@ fn next_step_for_domain_inner(
             "action": "按 error.data.detail 修正打开实参：确认 path 指向存在的工程文件；要在新路径新建空工程则改用未占用 path + create:true；损坏或不支持的容器先备份/换文件。不要原样重放本次被拒调用。",
             "needsReplacement": true,
         });
+    }
+    match data.get("reason").and_then(Value::as_str) {
+        Some("beatFileInvalid") => {
+            return json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(call.arguments.clone()),
+                "needsReplacement": true,
+                "action": "beat 文件内容不合法：保留原字符串 path 不变，按 error.data.detail/hint 修正 beat 文件（时间戳秒、严格递增、至少 2 个 beat、隐含 BPM 在合法范围）后用原 path 重试；不要修改 path 或改成数字",
+            });
+        }
+        Some("beatFileUnreadable") => {
+            return json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(call.arguments.clone()),
+                "needsReplacement": true,
+                "action": "beat 文件读不到：确认 path 指向存在且可读的 .csv/.json beat 文件，或把 path 换成正确文件路径（必须是字符串）后重试",
+            });
+        }
+        Some("saveAsTargetExists") => {
+            let mut arguments = call.arguments.clone();
+            arguments.insert("path".to_owned(), Value::from("<replace>"));
+            return mark_placeholders(json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(arguments),
+                "needsReplacement": true,
+                "action": "另存为的目标已存在且本工具无 overwrite：必须把 `path` 换成未占用的新路径另存；省略 `path` 会原地保存当前工程，不要照旧重放。把占位符替换为真实新路径后重试",
+            }));
+        }
+        _ => {}
     }
     let missing = data
         .get("missingField")

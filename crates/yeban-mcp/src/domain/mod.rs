@@ -5437,6 +5437,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
         let mut compiled =
             notes::compile_create(project, &track_id, &clip_id, &clip_name, &note_ops)?;
+        let duplicate_warnings =
+            notes::duplicate_target_write_warnings(project, &track_id, &note_ops);
         let mut placed_placement_id = None;
         let mut placement_warnings = Vec::new();
         if placement_raw.is_some() {
@@ -5461,10 +5463,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 .map_err(|failure| error::from_model("音符操作模拟", &failure))?;
         }
         notes::check_polyphony_on_project(&simulated, &clip_id)?;
-        let note_count = note_ops
+        let note_count = compiled
             .iter()
-            .filter(|op| matches!(op, notes::NoteOp::Add { .. }))
-            .count();
+            .filter_map(|op| match op {
+                Op::AddClip { clip } => clip.content.notes().map(|notes| notes.len()),
+                _ => None,
+            })
+            .sum::<usize>();
         let description = if placement_raw.is_some() {
             format!("新建并摆放 MIDI 片段: {clip_name} ({note_count} 个音符) → 音轨 {track_id}")
         } else {
@@ -5498,6 +5503,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         {
             *slot = Value::Object(resolved_ids);
             warnings_slot.extend(mutation_warnings);
+            warnings_slot.extend(duplicate_warnings);
             warnings_slot.extend(placement_warnings);
         }
         return Ok(plan);
@@ -5622,7 +5628,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         notes::reject_duplicate_placement_cues(&note_ops)?;
         notes::reject_duplicate_routing_gains(&note_ops)?;
         notes::reject_conflicting_pitch_shape_writes(&note_ops)?;
-        transform_warnings = notes::pitch_transform_summaries(project, &clip_id, &note_ops)?;
+        transform_warnings = notes::duplicate_target_write_warnings(project, &track_id, &note_ops);
+        transform_warnings.extend(notes::pitch_transform_summaries(
+            project, &clip_id, &note_ops,
+        )?);
         transform_warnings.extend(notes::clip_placement_fade_clear_warnings(
             project, &note_ops,
         ));
@@ -13694,10 +13703,20 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
                 "path": path.display().to_string(),),
         );
     }
+    // T-FIX-2020552（ISS-MY9U25GI-42FE02）：先拿建议锁再落盘新建工程。
+    // 旧顺序先写文件后拿锁，锁被目录/符号链接占住时 create 报错却把
+    // 可打开的孤儿 .yeban 留在磁盘上；先拿锁可让锁/IO 失败发生在写文件前，
+    // 不会产生任何需要人工清理的孤儿工程。
+    let lock = store::lock(&path, lock_mode(read_only))?;
     if let Some(seed) = created.as_ref() {
+        if path.exists() {
+            return Err(
+                fault_json!(conflict, format!("工程在新建落盘前已出现, 拒绝覆盖: {}", path.display()), "reason": "projectAlreadyExists",
+                "path": path.display().to_string(),),
+            );
+        }
         store::write_project_atomic(&path, &seed.bytes)?;
     }
-    let lock = store::lock(&path, lock_mode(read_only))?;
     let took_over_stale_lock = lock.took_over_stale_lock();
     let lock_wait_ms = lock.waited_ms();
     let lock_wait_steps = lock.waited_steps();
@@ -14526,30 +14545,48 @@ pub(crate) fn apply_propose(
                 Value::from("applied-in-process:autoMerge"),
             );
             object.insert("projectUnchanged".to_owned(), Value::from(false));
-            let orphan_clip_id = object
+            let orphan_clip_ids: Vec<String> = object
                 .get("warnings")
                 .and_then(Value::as_array)
-                .and_then(|ws| {
-                    ws.iter().find_map(|w| {
-                        (w.get("code").and_then(Value::as_str) == Some("orphanClipCreated"))
-                            .then(|| w.get("clipId").and_then(Value::as_str).map(str::to_owned))
-                            .flatten()
+                .map(|ws| {
+                    ws.iter()
+                        .filter(|w| {
+                            w.get("code").and_then(Value::as_str) == Some("orphanClipCreated")
+                        })
+                        .filter_map(|w| w.get("clipId").and_then(Value::as_str).map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let next_step = match orphan_clip_ids.first() {
+                Some(first_clip_id) => {
+                    let action = if orphan_clip_ids.len() == 1 {
+                        format!(
+                            "orphan clip {first_clip_id} created with no placement (will render silence); place it on a track first"
+                        )
+                    } else {
+                        format!(
+                            "{} orphan clips created with no placement (will render silence); place them on tracks first: {}",
+                            orphan_clip_ids.len(),
+                            orphan_clip_ids.join(", ")
+                        )
+                    };
+                    serde_json::json!({
+                        "tool": "yeban_edit_notes",
+                        "action": action,
+                        "arguments": {
+                            "clipId": first_clip_id,
+                            "ops": [],
+                            "placement": {
+                                "kind": "add",
+                                "trackId": "<replace>",
+                                "startTick": 0
+                            }
+                        },
+                        "needsReplacement": true,
+                        "placeholders": ["placement.trackId"],
+                        "orphanClipIds": orphan_clip_ids,
                     })
-                });
-            let next_step = match orphan_clip_id {
-                Some(clip_id) => serde_json::json!({
-                    "tool": "yeban_edit_notes",
-                    "action": "orphan clip created with no placement (will render silence); place it on a track first",
-                    "arguments": {
-                        "ops": [{
-                            "kind": "placeClip",
-                            "clipId": clip_id,
-                            "trackId": "<replace>",
-                            "startTick": 0
-                        }]
-                    },
-                    "needsReplacement": true,
-                }),
+                }
                 None => next_step_after_landed(),
             };
             object.insert("nextStep".to_owned(), next_step);
