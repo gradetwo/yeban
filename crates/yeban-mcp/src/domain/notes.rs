@@ -11265,6 +11265,14 @@ fn op_is_same_value(op: &Op) -> bool {
         Op::SetClipPlacementCue {
             old_cue, new_cue, ..
         } => old_cue == new_cue,
+        // T-FIX-2021046：setRoutingGain 同值重写（含从未设增益的边
+        // null→null）走同一 no-op 口径，不造提案/merge 双提交、不占
+        // undo 栈；Option<f32> 等值即同值（-0.0 与 0.0 同为单位增益）。
+        Op::SetRoutingGain {
+            old_gain_db,
+            new_gain_db,
+            ..
+        } => old_gain_db == new_gain_db,
         _ => false,
     }
 }
