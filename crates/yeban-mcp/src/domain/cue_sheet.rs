@@ -136,10 +136,17 @@ fn csv_escape(raw: &str) -> String {
     }
 }
 
+/// Escape user text for the text cue sheet. Backslash goes first so the
+/// escapes stay reversible: `\\` is a literal backslash, `\n` / `\r` are
+/// line breaks, and `\|` is a literal pipe that must not be read as the
+/// ` | ` field separator (T-FIX-2021050). Every user-controlled field on
+/// a cue line (number, name, clip, track, section, notes) passes through
+/// here, so one cue line always splits into the same field count.
 fn text_escape(raw: &str) -> String {
     raw.replace('\\', "\\\\")
         .replace('\n', "\\n")
         .replace('\r', "\\r")
+        .replace('|', "\\|")
 }
 
 /// 规划 cue-sheet 文本（不碰磁盘、不改工程）。
@@ -253,7 +260,7 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         }
     } else {
         out.push_str("Yeban Cue Sheet\n");
-        out.push_str(&format!("Title: {}\n", project.title));
+        out.push_str(&format!("Title: {}\n", text_escape(&project.title)));
         out.push_str(&format!("BPM: {:.3}\n", project.bpm));
         if !project.tempo_map.is_empty() {
             let points: Vec<String> = project
@@ -267,7 +274,9 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         for section in &sections {
             out.push_str(&format!(
                 "  - {} startTick={} endTick={}\n",
-                section.name, section.start_tick, section.end_tick
+                text_escape(&section.name),
+                section.start_tick,
+                section.end_tick
             ));
         }
         out.push_str(&format!("Cues: {}\n", rows.len()));
@@ -477,6 +486,88 @@ mod tests {
             !text.content.contains("#Q1\nQ2"),
             "raw newline in number splits the cue row: {}",
             text.content
+        );
+    }
+
+    #[test]
+    fn cue_text_escapes_pipe_separator_in_user_fields() {
+        // T-FIX-2021050: a ` | ` inside cue name/notes (or number, clip,
+        // track, section) must not forge extra fields on the cue line;
+        // the line keeps its constant 11-field shape and the escape is
+        // reversible (`\|` literal pipe, `\\` literal backslash). CSV
+        // keeps its RFC quoting and must not gain backslash escapes.
+        let mut project = yeban_model::samples::filled_project();
+        project.title = "Title | T".to_owned();
+        let (track_id, placement_id, clip_id) = project
+            .tracks
+            .values()
+            .find_map(|track| {
+                track
+                    .clips
+                    .values()
+                    .next()
+                    .map(|placement| (track.id, placement.id, placement.clip_id))
+            })
+            .expect("filled project has a placement");
+        if let Some(track) = project.tracks.get_mut(&track_id) {
+            track.name = "Track | A".to_owned();
+        }
+        if let Some(entry) = project.clip_pool.get_mut(&clip_id) {
+            entry.name = "Clip | B".to_owned();
+        }
+        for section in project.sections.values_mut() {
+            section.name = "Sec | C".to_owned();
+            section.start_tick = 0;
+            section.end_tick = u64::MAX;
+        }
+        project.placement_cues.insert(
+            placement_id,
+            yeban_model::PlacementCue {
+                name: "Cue, \"One\" | X\\Y".to_owned(),
+                number: "1|2".to_owned(),
+                notes: "a | z".to_owned(),
+                standby: false,
+            },
+        );
+        let text = plan(&project, CueSheetFormat::Text);
+        assert!(
+            text.content.contains("Title: Title \\| T\n"),
+            "title pipe must escape: {}",
+            text.content
+        );
+        assert!(
+            text.content.contains("  - Sec \\| C startTick=0"),
+            "section list pipe must escape: {}",
+            text.content
+        );
+        let cue_line = text
+            .content
+            .lines()
+            .find(|line| line.contains("notes="))
+            .expect("cue line with notes");
+        let fields: Vec<&str> = cue_line.split(" | ").collect();
+        assert_eq!(
+            fields.len(),
+            11,
+            "cue line field count must stay constant: {cue_line}"
+        );
+        assert!(fields[0].contains("#1\\|2"), "number: {cue_line}");
+        assert_eq!(fields[1], "Cue, \"One\" \\| X\\\\Y", "name: {cue_line}");
+        assert_eq!(fields[2], "clip=Clip \\| B", "clip: {cue_line}");
+        assert_eq!(fields[3], "track=Track \\| A", "track: {cue_line}");
+        assert_eq!(fields[5], "section=Sec \\| C", "section: {cue_line}");
+        assert_eq!(fields[10], "notes=a \\| z", "notes: {cue_line}");
+
+        let csv = plan(&project, CueSheetFormat::Csv);
+        assert!(
+            csv.content.contains("\"Cue, \"\"One\"\" | X\\Y\""),
+            "csv keeps RFC quoting with a raw pipe: {}",
+            csv.content
+        );
+        assert!(
+            !csv.content.contains("\\|"),
+            "csv must not gain text escapes: {}",
+            csv.content
         );
     }
 }
