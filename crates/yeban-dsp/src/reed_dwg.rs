@@ -199,8 +199,8 @@ struct ReedSpec {
     bore_refl: f32,
     /// 波导管腔低通阻尼系数（截止频率相对于 `f0` 的倍率）。
     bore_lp_mult: f32,
-    /// 基波与各次谐波权重 `[H1..H8]`（带限物理簧片气流展开系数）。
-    harm_weights: [f32; 8],
+    /// 基波与各次谐波权重 `[H1..H12]`（带限物理簧片气流展开系数）。
+    harm_weights: [f32; 12],
     /// 气息压强对高次谐波（H3..H8）的动态亮度驱动权重。
     pressure_bright: f32,
     /// 簧片平滑饱和驱动系数。
@@ -256,7 +256,9 @@ impl ReedProfile {
                 closed_cylindrical: false,
                 bore_refl: 0.42,
                 bore_lp_mult: 4.2,
-                harm_weights: [0.86, 0.94, 0.88, 0.44, 0.20, 0.09, 0.035, 0.015],
+                harm_weights: [
+                    0.86, 0.94, 0.88, 0.44, 0.20, 0.09, 0.035, 0.015, 0.0, 0.0, 0.0, 0.0,
+                ],
                 pressure_bright: 0.34,
                 reed_drive: 1.12,
                 attack_ms: 26.0,
@@ -286,7 +288,9 @@ impl ReedProfile {
                 closed_cylindrical: true,
                 bore_refl: 0.50,
                 bore_lp_mult: 4.0,
-                harm_weights: [0.88, 0.07, 1.00, 0.03, 0.64, 0.02, 0.24, 0.01],
+                harm_weights: [
+                    0.88, 0.07, 1.00, 0.03, 0.64, 0.02, 0.24, 0.01, 0.0, 0.0, 0.0, 0.0,
+                ],
                 pressure_bright: 0.26,
                 reed_drive: 1.18,
                 attack_ms: 22.0,
@@ -316,7 +320,9 @@ impl ReedProfile {
                 closed_cylindrical: false,
                 bore_refl: 0.38,
                 bore_lp_mult: 4.2,
-                harm_weights: [0.68, 0.74, 0.88, 0.96, 0.56, 0.28, 0.18, 0.10],
+                harm_weights: [
+                    0.68, 0.74, 0.88, 0.96, 0.56, 0.28, 0.18, 0.10, 0.0, 0.0, 0.0, 0.0,
+                ],
                 pressure_bright: 0.42,
                 reed_drive: 1.24,
                 attack_ms: 11.0,
@@ -342,33 +348,36 @@ impl ReedProfile {
             },
             Self::Suona => ReedSpec {
                 // 唢呐：圆锥形木管 + 铜碗喇叭口双簧
-                // 对标 CTIS 真实唢呐录音：圆锥号角高通衰减基音，1.05-2.2kHz 鼻腔/铜亮共振峰群爆发，质心 ~1500-1800Hz
+                // 对标 CTIS 真实高音唢呐/传统唢呐录音：圆锥铜碗高通抑制低频基音，
+                // 1.3-3.5kHz 形成强穿透力的鼻腔哨片/铜亮双共振峰群（2.5-4.5kHz 占 ~33%，质心 ~2300-2600Hz）
                 closed_cylindrical: false,
-                bore_refl: 0.36,
-                bore_lp_mult: 4.8,
-                harm_weights: [0.52, 0.88, 1.00, 0.88, 0.82, 0.66, 0.36, 0.16],
-                pressure_bright: 0.55,
-                reed_drive: 1.38,
-                attack_ms: 16.0,
-                release_ms: 92.0,
-                scoop_cents: -42.0,
-                scoop_ms: 48.0,
-                vib_rate_hz: 5.9,
-                vib_depth_cents: 26.0,
-                vib_delay_ms: 115.0,
-                vib_amp_mod: 0.14,
-                tongue_gain: 0.022,
-                tongue_ms: 11.0,
-                tongue_hz: 2150.0,
-                tongue_q: 2.0,
-                body_hp_hz: 320.0,
-                body_f1: (1050.0, 1.8, 5.5),
-                body_f2: (1760.0, 2.0, 6.2),
-                body_f3: (2380.0, 1.8, 3.8),
-                out_shelf: (3800.0, -9.0),
-                out_lp_hz: 5200.0,
-                room_mix: 0.22,
-                out_gain: 0.22,
+                bore_refl: 0.40,
+                bore_lp_mult: 6.2,
+                harm_weights: [
+                    0.42, 0.72, 1.00, 0.95, 0.86, 0.74, 0.58, 0.45, 0.33, 0.22, 0.13, 0.07,
+                ],
+                pressure_bright: 0.65,
+                reed_drive: 1.48,
+                attack_ms: 9.5,
+                release_ms: 78.0,
+                scoop_cents: -36.0,
+                scoop_ms: 42.0,
+                vib_rate_hz: 6.1,
+                vib_depth_cents: 28.0,
+                vib_delay_ms: 105.0,
+                vib_amp_mod: 0.18,
+                tongue_gain: 0.017,
+                tongue_ms: 8.0,
+                tongue_hz: 2400.0,
+                tongue_q: 2.2,
+                body_hp_hz: 460.0,
+                body_f1: (1280.0, 1.7, 5.2),
+                body_f2: (2120.0, 1.9, 6.8),
+                body_f3: (3220.0, 2.1, 4.2),
+                out_shelf: (5000.0, -7.0),
+                out_lp_hz: 7400.0,
+                room_mix: 0.20,
+                out_gain: 0.185,
             },
         }
     }
@@ -428,6 +437,9 @@ pub struct ReedDwgVoice {
     expression: f32,
     vibrato_scale: f32,
     portamento_scale: f32,
+    flutter_depth: f32,
+    flutter_rate_hz: f32,
+    flutter_phase: f32,
 
     // 瞬态滤波与共鸣腔滤波器组
     rng: u32,
@@ -501,6 +513,9 @@ impl ReedDwgVoice {
             expression: 1.0,
             vibrato_scale: 1.0,
             portamento_scale: 1.0,
+            flutter_depth: 0.0,
+            flutter_rate_hz: 27.0,
+            flutter_phase: 0.0,
             rng: 0x3579_BDF1,
             tongue_bp: ReedBiquad::identity(),
             body_hp: ReedBiquad::identity(),
@@ -546,6 +561,7 @@ impl ReedDwgVoice {
         self.breath_env = 0.0;
         self.tongue_env = 0.0;
         self.vib_env = 0.0;
+        self.flutter_phase = 0.0;
         self.slide_active = false;
         self.grace_active = false;
         self.tap_active = false;
@@ -605,6 +621,14 @@ impl ReedDwgVoice {
     /// 实时设置滑音时长缩放（0.25..2.5）。
     pub fn set_portamento_scale(&mut self, scale: f32) {
         self.portamento_scale = scale.clamp(0.25, 2.5);
+    }
+
+    /// 实时设置花舌（颤舌）深度与速率（`depth` 0.0..1.0，`rate_hz` 18.0..38.0 Hz）。
+    pub fn set_flutter_tongue(&mut self, depth: f32, rate_hz: f32) {
+        self.flutter_depth = depth.clamp(0.0, 1.0);
+        if rate_hz > 1.0 {
+            self.flutter_rate_hz = rate_hz.clamp(18.0, 38.0);
+        }
     }
 
     fn configure_filters(&mut self, sr: f32, profile: ReedProfile) {
@@ -813,13 +837,29 @@ impl ReedDwgVoice {
         let vib_lfo = libm::sinf(self.vib_phase);
         let vib_cents = vib_lfo * self.vib_depth_cents * self.vib_env * self.vibrato_scale;
 
-        let total_cents = scoop_cents + orn_semis * 100.0 + vib_cents;
+        // 花舌（颤舌）气息与微音高调制
+        let (flutter_amp, flutter_cents) = if self.flutter_depth > 0.001 {
+            self.flutter_phase += core::f32::consts::TAU * self.flutter_rate_hz * inv_sr;
+            if self.flutter_phase >= core::f32::consts::TAU {
+                self.flutter_phase -= core::f32::consts::TAU;
+            }
+            let fl = 0.5 + 0.5 * libm::sinf(self.flutter_phase);
+            (
+                1.0 - 0.36 * self.flutter_depth * fl,
+                14.0 * self.flutter_depth * (fl - 0.5),
+            )
+        } else {
+            (1.0, 0.0)
+        };
+
+        let total_cents = scoop_cents + orn_semis * 100.0 + vib_cents + flutter_cents;
         let f_inst =
             (self.f0_current * libm::powf(2.0, total_cents / 1200.0)).clamp(90.0, self.sr * 0.22);
 
-        // 气息幅度与颤音同步呼吸
+        // 气息幅度与颤音、花舌同步呼吸
         let p_breath =
-            (self.breath_env * (1.0 + spec.vib_amp_mod * vib_lfo * self.vib_env)).max(0.0);
+            (self.breath_env * (1.0 + spec.vib_amp_mod * vib_lfo * self.vib_env) * flutter_amp)
+                .max(0.0);
 
         // 4. 带限物理簧片气流激励（无混叠展开 + 平滑簧片饱和）
         self.phase += core::f32::consts::TAU * f_inst * inv_sr;
@@ -831,7 +871,7 @@ impl ReedDwgVoice {
         let bright_mod = (0.65 + spec.pressure_bright * p_breath).clamp(0.45, 1.45);
         let mut reed_flow = 0.0_f32;
         let mut h = 1_usize;
-        while h <= 8 {
+        while h <= 12 {
             let hf = f_inst * (h as f32);
             if hf >= nyq_guard {
                 break;
