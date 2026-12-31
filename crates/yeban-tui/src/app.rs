@@ -3425,7 +3425,10 @@ impl App {
                 return;
             }
         };
-        let categories = match yeban_mcp::domain::preset::parse_categories(None) {
+        let categories = match yeban_mcp::domain::preset::parse_categories(
+            None,
+            yeban_mcp::locale::Locale::default(),
+        ) {
             Ok(categories) => categories,
             Err(error) => {
                 self.log_line(preset_fault_text(&error));

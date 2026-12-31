@@ -542,7 +542,7 @@ fn run_gui(
     // 工程同样可见披露，不只应用内切换路径。
     let pending_notice = yeban_app::open::pending_proposals_notice(
         loaded.archive.proposals.as_deref(),
-        cli_language,
+        startup_lang,
     );
     undo_port.replace_proposals(loaded.archive.proposals.take());
     if let Some(notice) = pending_notice {

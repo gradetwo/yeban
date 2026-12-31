@@ -605,6 +605,7 @@ impl UndoPort {
     }
 
     /// ⭐ **打开一个工程 = 新会话**（任务单 `#93`）—— 把端口里的**本地**会话整体换掉。
+    #[allow(clippy::too_many_arguments)]
     pub fn open_project_session(
         &self,
         label: impl Into<String>,

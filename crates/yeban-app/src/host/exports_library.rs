@@ -3443,7 +3443,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             }
                         }
                         let categories =
-                            preset::parse_categories(None).map_err(|error| fault_text(&error))?;
+                            preset::parse_categories(None, yeban_mcp::locale::Locale::default())
+                                .map_err(|error| fault_text(&error))?;
                         Ok((resolved, categories))
                     })();
                     let _ = weak_bg.upgrade_in_event_loop(move |ui| {
