@@ -420,3 +420,170 @@ fn clip_multiselect_modifiers_ctrl_a_batch_gain_fade_single_undo() {
         );
     }
 }
+
+// T-FIX-2020578 (ISS-MYA12AEK-516A20): 增益成功必须覆盖上一条错误 toast，
+// 不得让旧的「设置增益失败」与 toast_is_error / pending 跨成功操作残留成假失败。
+#[test]
+fn gain_success_clears_stale_error_toast_for_batch_ctrl_a_and_single() {
+    let mut h = boot();
+    let clips = h.clips.clone();
+    let pools = h.clip_pool_ids.clone();
+
+    click_clip(&mut h, clips[0], None, PointerEventButton::Left);
+    click_clip(&mut h, clips[1], Some(Key::Shift), PointerEventButton::Left);
+    click_clip(&mut h, clips[2], Some(Key::Shift), PointerEventButton::Left);
+    assert_eq!(selected_clips(&h.port).len(), 3);
+
+    // 1) 非法输入留下错误 toast + 底栏错误回执。
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[1].to_string().into(), "abc".into());
+    assert!(
+        h.port.ui().get_toast_is_error(),
+        "invalid gain must be an error"
+    );
+    assert!(h.port.ui().get_toast_message().contains("设置增益失败"));
+    assert!(
+        h.port
+            .ui()
+            .get_module_status_text()
+            .contains("设置增益失败")
+    );
+
+    // 错误期间被挡下的 info 进入 pending；随后成功的批量增益必须收口。
+    let _ = yeban_app::toast::notify(h.port.ui(), "被挡下的旧提示", false);
+    assert_eq!(
+        h.port.ui().get_toast_pending_info().as_str(),
+        "被挡下的旧提示"
+    );
+
+    // 2) 3 选批量增益成功：文案点名个数与设值，清 error + pending。
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[1].to_string().into(), "3.0".into());
+    let ui = h.port.ui();
+    assert!(
+        !ui.get_toast_is_error(),
+        "success must clear stale error flag"
+    );
+    assert!(ui.get_toast_message().contains("3 个选中片段"));
+    assert!(ui.get_toast_message().contains("+3.00 dB"));
+    assert!(
+        ui.get_toast_pending_info().is_empty(),
+        "stale pending info must be cleared"
+    );
+    assert!(!ui.get_module_status_text().contains("设置增益失败"));
+    assert!(ui.get_module_status_text().contains("+3.00 dB"));
+    for (ix, pool) in pools.iter().enumerate().take(3) {
+        assert_eq!(gain_of(&h, *pool), 3.0, "selected clip {ix} gain");
+    }
+    for (ix, pool) in pools.iter().enumerate().skip(3) {
+        assert_eq!(gain_of(&h, *pool), 0.0, "unselected clip {ix} unchanged");
+    }
+
+    // 3) 再次错误后 Ctrl+A 全选批量 "-2.0" 成功，同样清旧错误。
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[1].to_string().into(), "abc".into());
+    assert!(h.port.ui().get_toast_is_error());
+    ctrl_a(&h.port);
+    assert_eq!(selected_clips(&h.port).len(), 12);
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[11].to_string().into(), "-2.0".into());
+    let ui = h.port.ui();
+    assert!(
+        !ui.get_toast_is_error(),
+        "Ctrl+A success must clear stale error flag"
+    );
+    assert!(ui.get_toast_message().contains("12 个选中片段"));
+    assert!(ui.get_toast_message().contains("-2.00 dB"));
+    assert!(ui.get_toast_pending_info().is_empty());
+    for (ix, pool) in pools.iter().enumerate() {
+        assert_eq!(gain_of(&h, *pool), -2.0, "all-selected clip {ix} gain");
+    }
+
+    // 4) 错误后对非选区单片段（clips[8]）应用增益成功：只改该片段并清旧错误。
+    click_clip(&mut h, clips[0], None, PointerEventButton::Left);
+    assert_eq!(selected_clips(&h.port), vec![clips[0].to_string()]);
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[0].to_string().into(), "abc".into());
+    assert!(h.port.ui().get_toast_is_error());
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[8].to_string().into(), "1.25".into());
+    let ui = h.port.ui();
+    assert!(!ui.get_toast_is_error());
+    assert!(ui.get_toast_message().contains("片段增益已设为 +1.25 dB"));
+    assert!(ui.get_toast_pending_info().is_empty());
+    assert_eq!(gain_of(&h, pools[8]), 1.25);
+    assert_eq!(gain_of(&h, pools[0]), -2.0, "non-member clip0 untouched");
+    // 直接以 non-member clip_ulid 触发增益不改 UI 选区（本地按主片段单改）。
+    assert_eq!(selected_clips(&h.port), vec![clips[0].to_string()]);
+
+    // 5) 错误后同值成功的「增益未变」也必须清旧错误。
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[8].to_string().into(), "abc".into());
+    assert!(h.port.ui().get_toast_is_error());
+    h.port
+        .ui()
+        .invoke_clip_gain_apply(clips[8].to_string().into(), "1.25".into());
+    let ui = h.port.ui();
+    assert!(!ui.get_toast_is_error());
+    assert!(ui.get_toast_message().contains("片段增益未变"));
+    assert!(ui.get_toast_pending_info().is_empty());
+}
+
+// T-FIX-2020578 P2-③：GUI gain 超范围拒绝必须点名合法范围（-96..=+24 dB），
+// 且整批原子不改工程；边界值本身可接受。
+#[test]
+fn gain_out_of_range_rejects_with_legal_range_and_no_mutation() {
+    let mut h = boot();
+    let clips = h.clips.clone();
+    let pools = h.clip_pool_ids.clone();
+    click_clip(&mut h, clips[0], None, PointerEventButton::Left);
+    click_clip(&mut h, clips[1], Some(Key::Shift), PointerEventButton::Left);
+    click_clip(&mut h, clips[2], Some(Key::Shift), PointerEventButton::Left);
+    assert_eq!(selected_clips(&h.port).len(), 3);
+
+    for raw in ["999", "-999"] {
+        h.port
+            .ui()
+            .invoke_clip_gain_apply(clips[1].to_string().into(), raw.into());
+        let ui = h.port.ui();
+        let message = ui.get_toast_message().to_string();
+        assert!(ui.get_toast_is_error(), "{raw}: must be an error toast");
+        assert!(message.contains("设置增益失败"), "{raw}: {message}");
+        assert!(message.contains("超出合法范围"), "{raw}: {message}");
+        assert!(message.contains("-96.00"), "{raw}: {message}");
+        assert!(message.contains("+24.00 dB"), "{raw}: {message}");
+        assert!(
+            !message.contains("片段身份已变化或模型拒收"),
+            "{raw}: must not fall through to generic model rejection: {message}"
+        );
+        for (ix, pool) in pools.iter().enumerate() {
+            assert_eq!(
+                gain_of(&h, *pool),
+                0.0,
+                "{raw}: clip {ix} must stay unchanged"
+            );
+        }
+    }
+
+    // Inclusive bounds still apply normally.
+    for raw in ["24", "-96"] {
+        let expected: f32 = raw.parse().expect("bound");
+        h.port
+            .ui()
+            .invoke_clip_gain_apply(clips[1].to_string().into(), raw.into());
+        assert!(
+            !h.port.ui().get_toast_is_error(),
+            "{raw}: boundary accepted"
+        );
+        for (ix, pool) in pools.iter().enumerate().take(3) {
+            assert_eq!(gain_of(&h, *pool), expected, "{raw}: clip {ix}");
+        }
+    }
+}

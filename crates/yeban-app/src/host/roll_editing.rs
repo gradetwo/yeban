@@ -8484,6 +8484,15 @@ pub(super) fn clip_gain_ops_for_many(
     if !new_gain_db.is_finite() {
         return Err("目标增益不是有限数值".to_owned());
     }
+    if !(yeban_model::project::CLIP_GAIN_MIN_DB..=yeban_model::project::CLIP_GAIN_MAX_DB)
+        .contains(&new_gain_db)
+    {
+        return Err(format!(
+            "目标增益 {new_gain_db:+.2} dB 超出合法范围（{:.2} ~ {:+.2} dB）",
+            yeban_model::project::CLIP_GAIN_MIN_DB,
+            yeban_model::project::CLIP_GAIN_MAX_DB
+        ));
+    }
     let mut seen = std::collections::BTreeSet::new();
     let mut ops = Vec::new();
     let mut changed = Vec::new();
@@ -8512,6 +8521,18 @@ pub(super) fn clip_gain_ops_for_many(
         }
     }
     Ok((ops, changed))
+}
+
+/// T-FIX-2020578：增益成功结果必须覆盖上一条错误 toast（离开错误态并把待补显槽
+/// 一并收口），否则旧的「设置增益失败」与 `toast_is_error` 会跨成功操作残留成假失败。
+fn update_toast_after_success(ui: &MainWindow, message: impl Into<SharedString>) {
+    let message: SharedString = message.into();
+    // 先关闭旧错误 toast（其 dismiss-toast 会清底栏回执），再写成功回执，
+    // 确保底栏与浮层同时落在本次成功结果而不是留给 dismiss 反手清空。
+    if ui.get_toast_is_error() {
+        crate::toast::dismiss(ui);
+    }
+    super::project_io::report_notice(ui, message.as_str(), false);
 }
 
 /// 片段右键「片段增益（dB）」的提交：文本必须解析成**有限** `f32`，否则响亮拒绝。
@@ -8560,7 +8581,7 @@ pub(super) fn clip_menu_set_gain(
         }
     };
     if ops.is_empty() {
-        update_toast(ui, "[编曲] 片段增益未变");
+        update_toast_after_success(ui, "[编曲] 片段增益未变");
         return;
     }
     let count = selected.len();
@@ -8615,7 +8636,7 @@ pub(super) fn clip_menu_set_gain(
         })
         .flatten();
     if let Some(total) = headroom_warn {
-        update_toast(
+        update_toast_after_success(
             ui,
             crate::trf!(
                 "[编曲] 已将 {} 个选中片段增益设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）",
@@ -8625,7 +8646,7 @@ pub(super) fn clip_menu_set_gain(
             ),
         );
     } else if count > 1 {
-        update_toast(
+        update_toast_after_success(
             ui,
             format!(
                 "[编曲] 已将 {count} 个选中片段增益设为 {:+.2} dB",
@@ -8633,12 +8654,12 @@ pub(super) fn clip_menu_set_gain(
             ),
         );
     } else if let Some(old_gain_db) = single_old_gain {
-        update_toast(
+        update_toast_after_success(
             ui,
             format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
         );
     } else {
-        update_toast(ui, format!("[编曲] 片段增益已设为 {:+.2} dB", new_gain_db));
+        update_toast_after_success(ui, format!("[编曲] 片段增益已设为 {:+.2} dB", new_gain_db));
     }
 }
 

@@ -5897,7 +5897,7 @@
                       },
                       "paramName": {
                         "maxLength": 200,
-                        "description": "仅 `lane:\"DeviceParam\"`：按名寻址的参数名（大小写不敏感，按目标设备自己的 `params` 定下标；与 `paramIndex` 并存时必须指向同一个参数，不一致 ⇒ `paramNameIndexMismatch`；名字不存在 ⇒ `paramNameNotFound` 并列出可用名全集；同名参数多个 ⇒ `paramNameAmbiguous`）。落盘的模型目标仍是纯下标；成功响应在 `data.resolvedParams[]` 逐条回显命中的 `resolvedParamName` 与下标（按下标寻址同样回显）",
+                        "description": "仅 `lane:\"DeviceParam\"`：按名寻址的参数名（大小写不敏感，按目标设备自己的 `params` 定下标；与 `paramIndex` 并存时必须指向同一个参数，不一致 ⇒ `paramNameIndexMismatch`；名字不存在 ⇒ `paramNameNotFound` 并列出可用名全集；同名参数多个 ⇒ `paramNameAmbiguous`）。落盘的模型目标仍是纯下标；成功响应在 `data.resolvedParams[]` 逐条回显命中的 `resolvedParamName`、下标、`previousValue`（写入前）与 `appliedValue`（钳位后实际值）；`delta` 模式另带请求的 `delta`；`delta:0` 或与当前值相同的 `setParam` 不再空转建提交，整批同值返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning",
                         "type": "string"
                       },
                       "slotIndex": {
