@@ -15726,6 +15726,7 @@ fn proposal_warnings(
     warnings.extend(routing_gain_shadow_warnings(project, ops));
     warnings.extend(routing_parallel_path_warnings(project, ops));
     warnings.extend(parameter_shadow_warnings(project, ops));
+    warnings.extend(automation_lane_reenable_warnings(project, ops));
     // 设备/泳道影响必须拿**提案前**的工程判定：同一提案里新建的泳道
     // 不应当被后续 op 误报为「既有自动化被改指/移除」。
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
@@ -16508,6 +16509,9 @@ fn routing_parallel_path_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<V
 /// ISS-MXXZN7CB：`setParam` 目标上存在启用的自动化泳道时静态值会被遮蔽，
 /// 渲染以泳道为准；旧实现 warnings=[]。逐条响亮告警。泳道未在离线渲染
 /// 生效时改报 static-wins（ISS-MYAC8608-DC03DE），不误报遮蔽。
+/// ISS-MYAD496K-C42B9A：泳道 `readEnabled=false` 时写的静态值只是暂时
+/// 生效，重新打开读取会被泳道值再次遮蔽 —— 同样逐条披露泳道与两值，
+/// 不等到重新启用那一刻才让用户猜。
 fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
     let mut seen: Vec<(
@@ -16525,7 +16529,7 @@ fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value>
             let Some(lane) = track.automation_lanes.get(target) else {
                 continue;
             };
-            if !lane.read_enabled || lane.points.is_empty() {
+            if lane.points.is_empty() {
                 continue;
             }
             if seen.contains(&(track_id.to_owned(), target.to_owned())) {
@@ -16536,15 +16540,31 @@ fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value>
             // 静态值为准（static wins），不得误报 shadow，须点名真实原因
             // （如设备旁路 bypass）（ISS-MYAC8608-DC03DE）。
             let status = render::offline_lane_status(project, target);
-            if status.supported {
+            if status.supported && lane.read_enabled {
                 warnings.push(serde_json::json!({
                     "code": "parameterShadowedByAutomation",
                     "trackId": track_id.to_canonical_string(),
                     "laneTarget": format!("{target:?}"),
                     "staticValue": new_val,
+                    "automationValue": lane.value_at(0),
                     "hint": "该参数存在启用的自动化泳道：渲染以泳道值为准，静态 setParam 值会被遮蔽；请改写自动化点、清空泳道或关闭 readEnabled",
                 }));
-            } else {
+            } else if status.supported {
+                // readEnabled=false：静态值暂时生效，但重新打开读取后
+                // 泳道值会再次遮蔽它（ISS-MYAD496K-C42B9A）。
+                warnings.push(serde_json::json!({
+                    "code": "parameterShadowedByAutomation",
+                    "reason": "laneReadDisabled",
+                    "trackId": track_id.to_canonical_string(),
+                    "laneTarget": format!("{target:?}"),
+                    "staticValue": new_val,
+                    "automationValue": lane.value_at(0),
+                    "hint": format!(
+                        "该参数的自动化泳道 readEnabled=false：静态值 {new_val} 暂时生效，但重新打开 readEnabled 后泳道值 {:?} 将再次遮蔽它；请改写自动化点、清空泳道，或确认重新启用时以泳道为准",
+                        lane.value_at(0)
+                    ),
+                }));
+            } else if lane.read_enabled {
                 let reason = status
                     .residual
                     .map_or("notApplied", yeban_render::automation::LaneResidual::as_str);
@@ -16563,6 +16583,62 @@ fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value>
                     },
                 }));
             }
+        }
+    });
+    warnings
+}
+
+/// ISS-MYAD496K-C42B9A：把一条有点的泳道从 `readEnabled=false` 重新
+/// 打开时，泳道值立刻再次遮蔽静态值（可能正是关闭期间刚写的那个）；
+/// 旧实现 warnings=[] 静默生效。逐条披露泳道、静态值与泳道值。泳道
+/// 未在离线渲染生效时改报 static-wins，不误报遮蔽。
+fn automation_lane_reenable_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    let mut seen: Vec<yeban_model::project::AutomationTarget> = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetAutomationLane {
+            target,
+            old_lane: Some(old_lane),
+            new_lane,
+        } = op
+        else {
+            return;
+        };
+        if old_lane.read_enabled || !new_lane.read_enabled || new_lane.points.is_empty() {
+            return;
+        }
+        if seen.contains(target) {
+            return;
+        }
+        seen.push(*target);
+        let static_value = target.static_value(project).ok();
+        let automation_value = new_lane.value_at(0);
+        let status = render::offline_lane_status(project, target);
+        if status.supported {
+            warnings.push(serde_json::json!({
+                "code": "parameterShadowedByAutomation",
+                "reason": "laneReenabled",
+                "trackId": target.track_id().to_canonical_string(),
+                "laneTarget": format!("{target:?}"),
+                "staticValue": static_value,
+                "automationValue": automation_value,
+                "hint": format!(
+                    "已重新打开该泳道的 readEnabled：泳道值 {automation_value:?} 立刻遮蔽静态值 {static_value:?}，渲染以泳道为准；如需静态值生效请关闭 readEnabled、改写自动化点或清空泳道"
+                ),
+            }));
+        } else {
+            let reason = status
+                .residual
+                .map_or("notApplied", yeban_render::automation::LaneResidual::as_str);
+            warnings.push(serde_json::json!({
+                "code": "automationLaneNotAppliedStaticWins",
+                "reason": reason,
+                "trackId": target.track_id().to_canonical_string(),
+                "laneTarget": format!("{target:?}"),
+                "staticValue": static_value,
+                "automationValue": automation_value,
+                "hint": "已重新打开该泳道的 readEnabled，但泳道未在离线渲染生效：渲染以静态值为准 (static wins)，泳道值不会遮蔽它",
+            }));
         }
     });
     warnings
