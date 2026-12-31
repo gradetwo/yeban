@@ -311,11 +311,10 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
 
     // 孤儿 cue 不进 cue 行，但绝不静默排除：明细点名 code、计数与有界
     // id 样本，与未合并提案警告可区分（T-FIX-2020435）。
+    let mut warnings = Vec::new();
     let orphan_cues = project.orphan_placement_cue_ids();
-    let warnings = if orphan_cues.is_empty() {
-        Vec::new()
-    } else {
-        vec![json!({
+    if !orphan_cues.is_empty() {
+        warnings.push(json!({
             "code": "orphanPlacementCue",
             "count": orphan_cues.len(),
             "placementIds": orphan_cues
@@ -326,8 +325,71 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
             "placementIdsTruncated": orphan_cues.len() > 8,
             "omittedPlacementIdCount": orphan_cues.len().saturating_sub(8),
             "message": "placement_cues 含指向已删摆放的孤儿 cue，已排除在 cue 表外；重新打开工程会在装载时披露并清理，保存后落盘。",
-        })]
-    };
+        }));
+    }
+    // 重复编号 cue 仍全部进表（不静默丢弃），但必须披露冲突编号与涉及
+    // placementId 的有界样本，code 与 orphanPlacementCue 可区分。
+    let duplicate_groups = project.duplicate_placement_cue_number_groups();
+    if !duplicate_groups.is_empty() {
+        let cue_count: usize = duplicate_groups
+            .iter()
+            .map(|group| group.placement_ids.len())
+            .sum();
+        let duplicate_numbers = duplicate_groups
+            .iter()
+            .take(8)
+            .map(|group| {
+                json!({
+                    "number": group.number_key,
+                    "placementIdCount": group.placement_ids.len(),
+                    "placementIds": group.placement_ids
+                        .iter()
+                        .take(8)
+                        .map(EntityId::to_canonical_string)
+                        .collect::<Vec<_>>(),
+                    "placementIdsTruncated": group.placement_ids.len() > 8,
+                    "omittedPlacementIdCount": group.placement_ids.len().saturating_sub(8),
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut all_placement_ids: Vec<EntityId> = duplicate_groups
+            .iter()
+            .flat_map(|group| group.placement_ids.iter().copied())
+            .collect();
+        all_placement_ids.sort();
+        all_placement_ids.dedup();
+        let number_sample: Vec<&str> = duplicate_groups
+            .iter()
+            .take(8)
+            .map(|group| group.number_key.as_str())
+            .collect();
+        let message = format!(
+            "placement cue 编号在工程内重复（trim 后 ASCII 大小写不敏感），样本：{}；cue 表仍逐条保留，请改号消歧。",
+            number_sample
+                .iter()
+                .map(|number| format!("#{number}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        warnings.push(json!({
+            "code": "duplicatePlacementCueNumber",
+            "count": duplicate_groups.len(),
+            "cueCount": cue_count,
+            "number": duplicate_groups[0].number_key,
+            "numbers": number_sample,
+            "placementIds": all_placement_ids
+                .iter()
+                .take(8)
+                .map(EntityId::to_canonical_string)
+                .collect::<Vec<_>>(),
+            "placementIdsTruncated": all_placement_ids.len() > 8,
+            "omittedPlacementIdCount": all_placement_ids.len().saturating_sub(8),
+            "duplicateNumbers": duplicate_numbers,
+            "duplicateNumbersTruncated": duplicate_groups.len() > 8,
+            "omittedDuplicateNumberCount": duplicate_groups.len().saturating_sub(8),
+            "message": message,
+        }));
+    }
     let sha256 = AssetHash::of_bytes(out.as_bytes()).as_str().to_owned();
     CueSheetArtifact {
         sections: sections.len() as u64,
