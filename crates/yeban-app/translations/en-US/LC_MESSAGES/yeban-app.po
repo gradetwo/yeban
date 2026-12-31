@@ -7984,3 +7984,6 @@ msgstr "Deleting the selected tracks was rejected: {}"
 
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "Deleted {} selected tracks (Ctrl+Z to undo)"
+
+msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
+msgstr "Inserted meter at bar {}: {} (initial meter unchanged)"

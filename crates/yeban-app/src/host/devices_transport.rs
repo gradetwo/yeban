@@ -10641,14 +10641,37 @@ pub fn wire_time_signature_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             }
         };
+        let map_point = ops.iter().find_map(|op| match op {
+            yeban_model::Op::SetTimeSignaturePoint {
+                tick,
+                new_time_signature: Some(ts),
+                ..
+            } => Some((*tick, *ts)),
+            _ => None,
+        });
         if aether_commit(&ui, &port, ops, "aether: 拍号") {
-            report_notice(
-                &ui,
-                &crate::tr!(
+            let notice = if let Some((tick, ts)) = map_point {
+                let bar = port
+                    .with_project(|project| {
+                        yeban_model::BarGrid::new(
+                            project.time_signature,
+                            &project.time_signature_map,
+                        )
+                        .map(|grid| grid.position_at(tick).bar.saturating_add(1))
+                    })
+                    .flatten()
+                    .unwrap_or(1);
+                crate::trf!(
+                    "已在第 {} 小节插入拍号 {}（起始拍号不变）",
+                    bar,
+                    format!("{}/{}", ts.numerator, ts.denominator)
+                )
+            } else {
+                crate::tr!(
                     "拍号已修改：小节线按新拍号重排；已有片段的绝对 tick 不变，不会自动搬移。"
-                ),
-                false,
-            );
+                )
+            };
+            report_notice(&ui, &notice, false);
         }
     });
 }

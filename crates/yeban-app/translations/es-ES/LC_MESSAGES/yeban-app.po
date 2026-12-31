@@ -7983,3 +7983,6 @@ msgstr "Eliminar las pistas seleccionadas fue rechazado: {}"
 
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "Se eliminaron {} pistas seleccionadas (Ctrl+Z para deshacer)"
+
+msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
+msgstr "Compás en el compás {}: {} (el inicial no cambia)"
