@@ -1339,13 +1339,13 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setPlacementCue",
-                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入响亮拒绝；已有 cue 改值默认拒绝，须显式 overwrite:true 并披露旧值→新值；cue 号跨 placement 必须唯一；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
+                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入响亮拒绝；已有 cue 改值默认拒绝，须显式 overwrite:true 并披露旧值→新值；cue 号与 cue 名跨 placement 必须唯一（撞名整批原子拒绝 CONFLICT/duplicatePlacementCueName 并点名冲突 placement/编号/tick，同批互换名字合法）；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
                 &["kind", "trackId", "placementId"],
                 json!({
                     "kind": kind("setPlacementCue"),
                     "trackId": id("摆放所在音轨身份"),
                     "placementId": id("目标摆放身份"),
-                    "name": { "type": ["string", "null"], "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "cue 显示名（非空、非纯空白，≤200 码点；空串与纯空白同口径拒绝 INVALID_PARAMETER_RANGE/placementCueNameMustBeNonEmpty 且原子不落盘；null 显式清除名称（回执披露旧值→清除，回读该字段缺省而非空串），省略保留现名）" },
+                    "name": { "type": ["string", "null"], "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "cue 显示名（非空、非纯空白，≤200 码点；空串与纯空白同口径拒绝 INVALID_PARAMETER_RANGE/placementCueNameMustBeNonEmpty 且原子不落盘；null 显式清除名称（回执披露旧值→清除，回读该字段缺省而非空串），省略保留现名；名称跨 placement 唯一，trim 后 ASCII 大小写不敏感，空名不参与）" },
                     "number": { "type": ["string", "null"], "maxLength": 64, "description": "舞台 cue 号如 Q12（≤64 码点；null 清除，省略保留）" },
                     "notes": { "type": ["string", "null"], "maxLength": 2000, "description": "cue 备注（≤2000 码点；null 清除，省略保留）" },
                     "standby": { "type": "boolean", "description": "待机提示开关（省略保留）" },

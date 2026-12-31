@@ -15272,13 +15272,18 @@ impl BatchNameKey {
 fn reject_final_duplicate_names<'a>(
     final_names: &BTreeMap<BatchNameKey, &'a str>,
     introduced: &BTreeMap<BatchNameKey, (usize, &'a str)>,
+    normalize: impl Fn(&str) -> String,
     make_fault: impl Fn(&str, BatchNameKey, BatchNameKey, usize) -> Fault,
 ) -> Result<(), Fault> {
     // 键取 NFC 规范形：存量 NFD 名与本批 NFC 名视觉相同也算撞名
-    // （T-FIX-2020681），不许两条不可区分的同名实体共存。
+    // （T-FIX-2020681），不许两条不可区分的同名实体共存。空键不参与
+    // 唯一性（无名 cue 与空名实体可共存）。
     let mut seen: BTreeMap<String, BatchNameKey> = BTreeMap::new();
     for (&key, &name) in final_names {
-        let normalized = normalize_display_name(name.trim());
+        let normalized = normalize(name);
+        if normalized.is_empty() {
+            continue;
+        }
         let Some(&existing) = seen.get(&normalized) else {
             seen.insert(normalized, key);
             continue;
@@ -15349,7 +15354,66 @@ fn duplicate_section_name_fault(
     )
 }
 
-/// 编译前按批后终态校验 track/section 名唯一性（见上）。目标不存在、重复
+/// track/section 名唯一性键：trim 后取 NFC 规范形（大小写敏感）。
+fn display_name_key(name: &str) -> String {
+    normalize_display_name(name.trim())
+}
+
+/// placement cue 名唯一性键：与 cue 编号同一口径（trim 后 ASCII 大小写
+/// 不敏感），再叠 NFC 规范形；空名不参与（见
+/// [`reject_final_duplicate_names`] 的空键跳过）。
+fn placement_cue_name_key(name: &str) -> String {
+    normalize_display_name(name.trim()).to_ascii_lowercase()
+}
+
+/// cue 名撞名错误（T-FIX-2020999）：与重复编号同一结构化口径，点名冲突
+/// placement 及其终态编号、所在音轨与起始 tick，整批原子拒绝。
+fn duplicate_placement_cue_name_fault(
+    project: &YebanProjectV1,
+    final_numbers: &BTreeMap<EntityId, String>,
+    name: &str,
+    existing: BatchNameKey,
+    introduced: BatchNameKey,
+    op_index: usize,
+) -> Fault {
+    let conflicting_id = existing.id();
+    let conflicting_number = conflicting_id
+        .and_then(|id| final_numbers.get(&id).cloned())
+        .unwrap_or_default();
+    let conflicting_placement = conflicting_id.and_then(|id| {
+        project.tracks.iter().find_map(|(track_id, track)| {
+            track
+                .clips
+                .get(&id)
+                .map(|placement| (*track_id, placement.start_tick))
+        })
+    });
+    fault_json!(
+        conflict,
+        format!(
+            "placement {} 的 cue 名称 `{name}` 与已有 placement {} 的 cue 名称重复（编号 `{conflicting_number}`）；cue 名称在工程内唯一（trim 后 ASCII 大小写不敏感，空名不参与），整批已原子拒绝，工程状态未变",
+            introduced.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string()),
+            existing.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string())
+        ),
+        "reason": "duplicatePlacementCueName",
+        "name": name,
+        "nameKey": placement_cue_name_key(name),
+        "placementId": introduced.id().map(|id| id.to_canonical_string()),
+        "proposedName": name,
+        "conflictingPlacementId": conflicting_id.map(|id| id.to_canonical_string()),
+        "existingName": name,
+        "existingNumber": conflicting_number.clone(),
+        "conflictingNumber": conflicting_number,
+        "conflictingTrackId": conflicting_placement.map(|(track_id, _)| track_id.to_canonical_string()),
+        "conflictingTick": conflicting_placement.map(|(_, tick)| tick),
+        "opIndex": op_index,
+        "stateChanged": false,
+        "nextStep": "改用工程内唯一的 cue 名称，或先给占用该名称的摆放改名/清除名称后重试（同批互换名字可直接同批提交）；省略字段保留原值，null 清除",
+        "hint": "cue 名称跨 placement 唯一，与 cue 编号同一口径",
+    )
+}
+
+/// 编译前按批后终态校验 track/section/cue 名唯一性（见上）。目标不存在、重复
 /// 新建等形态不在此判（编译循环响亮拒绝），终态表只收顺序上可达的写入。
 fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
     if ops.iter().any(|op| {
@@ -15418,7 +15482,12 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
                 _ => {}
             }
         }
-        reject_final_duplicate_names(&final_names, &introduced, duplicate_track_name_fault)?;
+        reject_final_duplicate_names(
+            &final_names,
+            &introduced,
+            display_name_key,
+            duplicate_track_name_fault,
+        )?;
     }
     if ops.iter().any(|op| matches!(op, NoteOp::SetSection { .. })) {
         let mut final_names: BTreeMap<BatchNameKey, &str> = project
@@ -15459,7 +15528,97 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
                 _ => {}
             }
         }
-        reject_final_duplicate_names(&final_names, &introduced, duplicate_section_name_fault)?;
+        reject_final_duplicate_names(
+            &final_names,
+            &introduced,
+            display_name_key,
+            duplicate_section_name_fault,
+        )?;
+    }
+    // T-FIX-2020999：placement cue 名与编号同一唯一口径。终态表只收现存
+    // 摆放的 cue（孤儿 cue 不参与，与编号守卫一致）；本批只写编号/备注
+    // 不引入名字，存量重名不追溯；同批互换/改走后腾名终态无重名合法。
+    if ops
+        .iter()
+        .any(|op| matches!(op, NoteOp::SetClipPlacementCue { name: Some(_), .. }))
+    {
+        let live: BTreeMap<EntityId, EntityId> = project
+            .tracks
+            .iter()
+            .flat_map(|(track_id, track)| {
+                track
+                    .clips
+                    .keys()
+                    .map(move |placement_id| (*placement_id, *track_id))
+            })
+            .collect();
+        let mut final_names: BTreeMap<BatchNameKey, &str> = project
+            .placement_cues
+            .iter()
+            .filter(|(placement_id, _)| live.contains_key(placement_id))
+            .map(|(placement_id, cue)| (BatchNameKey::Id(*placement_id), cue.name.as_str()))
+            .collect();
+        // 冲突披露用终态编号（同批改号后的编号才是终态事实）。
+        let mut final_numbers: BTreeMap<EntityId, String> = project
+            .placement_cues
+            .iter()
+            .map(|(placement_id, cue)| (*placement_id, cue.number.clone()))
+            .collect();
+        let mut introduced: BTreeMap<BatchNameKey, (usize, &str)> = BTreeMap::new();
+        for (index, op) in ops.iter().enumerate() {
+            match op {
+                NoteOp::SetClipPlacementCue {
+                    placement_id,
+                    name,
+                    number,
+                    ..
+                } => {
+                    if let Some(number) = number {
+                        final_numbers.insert(*placement_id, number.clone().unwrap_or_default());
+                    }
+                    if !live.contains_key(placement_id) {
+                        continue;
+                    }
+                    let key = BatchNameKey::Id(*placement_id);
+                    match name {
+                        Some(Some(new_name)) => {
+                            final_names.insert(key, new_name.as_str());
+                            introduced.insert(key, (index, new_name.as_str()));
+                        }
+                        Some(None) => {
+                            final_names.remove(&key);
+                            introduced.remove(&key);
+                        }
+                        None => {}
+                    }
+                }
+                NoteOp::RemoveTrack { track_id } => {
+                    for (placement_id, owner) in &live {
+                        if owner == track_id {
+                            let key = BatchNameKey::Id(*placement_id);
+                            final_names.remove(&key);
+                            introduced.remove(&key);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        reject_final_duplicate_names(
+            &final_names,
+            &introduced,
+            placement_cue_name_key,
+            |name, existing, introduced_key, op_index| {
+                duplicate_placement_cue_name_fault(
+                    project,
+                    &final_numbers,
+                    name,
+                    existing,
+                    introduced_key,
+                    op_index,
+                )
+            },
+        )?;
     }
     Ok(())
 }

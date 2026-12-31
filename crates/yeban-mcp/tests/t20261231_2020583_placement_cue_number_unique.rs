@@ -249,7 +249,8 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         [&p1.parse::<yeban_model::EntityId>().unwrap()];
     assert_eq!(cue.number, " a1 ", "stored value must not be rewritten");
 
-    // Same display name with distinct numbers is allowed (name is not identity).
+    // Same display name with distinct numbers now rejects too
+    // (T-FIX-2020999: cue names are unique like cue numbers).
     let _ = run_tool(
         &mut domain,
         "yeban_edit_notes",
@@ -258,7 +259,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
             "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Same Name", "number": "C1", "overwrite": true }]
         }),
     );
-    let same_name = run_tool(
+    let same_name = run_result(
         &mut domain,
         "yeban_edit_notes",
         json!({
@@ -266,10 +267,15 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
             "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Same Name", "number": "C2", "overwrite": true }]
         }),
     );
-    assert!(
-        same_name["warnings"].as_array().is_some_and(|w| w
-            .iter()
-            .all(|x| x["code"] == json!("placementCueOverwritten"))),
+    assert_eq!(same_name["status"], json!("error"), "{same_name}");
+    assert_eq!(
+        same_name["error"]["data"]["reason"],
+        json!("duplicatePlacementCueName"),
+        "{same_name}"
+    );
+    assert_eq!(
+        same_name["error"]["data"]["conflictingPlacementId"],
+        json!(p1),
         "{same_name}"
     );
 
@@ -306,7 +312,8 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         ""
     );
 
-    // Two placements with the same name and empty number still coexist.
+    // Two placements with the same name and empty number still reject:
+    // name uniqueness does not depend on the number.
     let _ = run_tool(
         &mut domain,
         "yeban_edit_notes",
@@ -315,7 +322,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
             "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Untitled", "overwrite": true }]
         }),
     );
-    let empty_ok = run_tool(
+    let empty_ok = run_result(
         &mut domain,
         "yeban_edit_notes",
         json!({
@@ -323,10 +330,10 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
             "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Untitled", "overwrite": true }]
         }),
     );
-    assert!(
-        empty_ok["warnings"].as_array().is_some_and(|w| w
-            .iter()
-            .all(|x| x["code"] == json!("placementCueOverwritten"))),
+    assert_eq!(empty_ok["status"], json!("error"), "{empty_ok}");
+    assert_eq!(
+        empty_ok["error"]["data"]["reason"],
+        json!("duplicatePlacementCueName"),
         "{empty_ok}"
     );
 
