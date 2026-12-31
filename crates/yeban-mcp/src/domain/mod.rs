@@ -5817,6 +5817,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         no_op_count = skipped_no_op;
         (compiled, sim)
     };
+    // T-FIX-2021048: duplicateClip 落盘摆放与 placement.add 同口径披露
+    // placementOverlap，不再 warnings=[] 静默省略。
+    transform_warnings.extend(notes::duplicate_clip_overlap_warnings(
+        project, &note_ops, &compiled,
+    ));
     let pre_placement_len = compiled.len();
     let placement_description = match placement.as_ref() {
         Some(notes::PlacementEdit::Add(placement)) => {
