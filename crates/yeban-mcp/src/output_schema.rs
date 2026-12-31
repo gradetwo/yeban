@@ -924,7 +924,8 @@ fn render_request_roster() -> Value {
 }
 
 /// `data.renderRange` —— 部分渲染的已解析区间（10 键，钳位时另加
-/// `requestedEndFrame` / `clampedFrames` 两键，**条件出现**：
+/// `requestedEndTick` / `effectiveEndTick` / `requestedEndFrame` /
+/// `clampedFrames`，**条件出现**，且 `endTick` 改报实际生效值：
 #[must_use]
 fn render_range_roster() -> Value {
     roster(&[
@@ -934,6 +935,8 @@ fn render_range_roster() -> Value {
         ("endFrame", json!({"type": "integer"})),
         ("frames", json!({"type": "integer"})),
         ("fullFrames", json!({"type": "integer"})),
+        ("requestedEndTick", json!({"type": ["integer", "null"]})),
+        ("effectiveEndTick", json!({"type": ["integer", "null"]})),
         ("requestedEndFrame", json!({"type": "integer"})),
         ("clampedFrames", json!({"type": "integer"})),
         ("method", json!({"type": "string"})),

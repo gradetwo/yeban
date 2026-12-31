@@ -22,6 +22,9 @@ pub struct RenderRange {
     pub start_tick: Option<u64>,
     /// 请求的终点 tick（`None` = 缺省本次全程渲染的末端帧）。
     pub end_tick: Option<u64>,
+    /// 实际生效的终点 tick：钳位时为 `end_frame` 按速度图反换算（向下取整）
+    /// 的 tick，未钳位时等于 `end_tick`；反换算失败时为 `None`，披露回退请求值。
+    pub effective_end_tick: Option<u64>,
     /// 实际渲染的起始帧（含）。
     pub start_frame: u64,
     /// 实际渲染的结束帧（不含；请求终点越过内容末端时已钳位到全程末端）。
@@ -89,13 +92,24 @@ impl RenderRange {
         self.requested_end_frame.saturating_sub(self.end_frame)
     }
 
+    /// 回执 `endTick` 应报的值：钳位后报实际生效 tick（与 `endFrame` 同口径，
+    /// ISS-MYB1MI0N-CB24E4），请求值另放 `requestedEndTick`；未钳位报请求值。
+    #[must_use]
+    pub fn reported_end_tick(&self) -> Option<u64> {
+        if self.clamped_frames() > 0 {
+            self.effective_end_tick.or(self.end_tick)
+        } else {
+            self.end_tick
+        }
+    }
+
     /// 响应里的形状（拼装点唯一：MCP `RenderArtifact::details`、GUI 回执、
     /// `export_stems` manifest/响应）。
     #[must_use]
     pub fn to_value(&self) -> Value {
         let mut value = json!({
             "startTick": self.start_tick,
-            "endTick": self.end_tick,
+            "endTick": self.reported_end_tick(),
             "startFrame": self.start_frame,
             "endFrame": self.end_frame,
             "frames": self.frames(),
@@ -107,6 +121,11 @@ impl RenderRange {
         });
         if self.clamped_frames() > 0 {
             let map = value.as_object_mut().expect("renderRange 是对象");
+            map.insert("requestedEndTick".to_owned(), json!(self.end_tick));
+            map.insert(
+                "effectiveEndTick".to_owned(),
+                json!(self.reported_end_tick()),
+            );
             map.insert(
                 "requestedEndFrame".to_owned(),
                 Value::from(self.requested_end_frame),
@@ -136,7 +155,9 @@ impl RenderRange {
             "severity": "warning",
             "blocking": false,
             "startTick": self.start_tick,
-            "endTick": self.end_tick,
+            "endTick": self.reported_end_tick(),
+            "requestedEndTick": self.end_tick,
+            "effectiveEndTick": self.reported_end_tick(),
             "startFrame": self.start_frame,
             "requestedEndFrame": self.requested_end_frame,
             "endFrame": self.end_frame,
@@ -155,12 +176,15 @@ impl RenderRange {
                 )
             } else {
                 format!(
-                    "请求的渲染区间帧 [{}, {}) 越过内容末端 {} 帧，已钳位为 [{}, {})，钳位 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
+                    "请求的渲染区间帧 [{}, {})（requestedEndTick={}）越过内容末端 {} 帧，已钳位为 [{}, {})（effectiveEndTick={}），钳位 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
                     self.start_frame,
                     self.requested_end_frame,
+                    self.end_tick.map_or_else(|| "null".to_owned(), |tick| tick.to_string()),
                     self.full_frames,
                     self.start_frame,
                     self.end_frame,
+                    self.reported_end_tick()
+                        .map_or_else(|| "null".to_owned(), |tick| tick.to_string()),
                     clamped,
                 )
             },
@@ -223,9 +247,15 @@ pub fn resolve_render_range(
             full_frames,
         });
     }
+    let effective_end_tick = if requested_end_frame > end_frame {
+        tempo.ticks_at_frame(end_frame, PPQ, sample_rate)
+    } else {
+        end_tick
+    };
     Ok(Some(RenderRange {
         start_tick,
         end_tick,
+        effective_end_tick,
         start_frame,
         end_frame,
         requested_end_frame,
@@ -281,6 +311,36 @@ mod tests {
             warning["code"].as_str(),
             Some("renderRangeClampedToContentEnd")
         );
+    }
+
+    #[test]
+    fn clamped_range_reports_effective_end_tick_and_requested() {
+        // 内容末端 240_000 帧 = 9600 tick（25 帧/tick）：超 1 tick 与大超界
+        // 都必须让 endTick 报实际生效值，请求值另放 requestedEndTick，
+        // warning 同步披露两者（ISS-MYB1MI0N-CB24E4）。
+        let tempo = tempo();
+        for requested in [9_601_u64, 20_000] {
+            let range =
+                resolve_render_range(Some(3200), Some(requested), &tempo, 48_000, 240_000, false)
+                    .expect("clamped range")
+                    .expect("some range");
+            let value = range.to_value();
+            assert_eq!(value["endTick"], 9_600, "requested {requested}: {value}");
+            assert_eq!(value["effectiveEndTick"], 9_600, "{value}");
+            assert_eq!(value["requestedEndTick"], requested, "{value}");
+            assert_eq!(value["endFrame"], 240_000, "{value}");
+            let warning = range.clamp_warning_value().expect("clamp warning");
+            assert_eq!(warning["endTick"], 9_600, "{warning}");
+            assert_eq!(warning["effectiveEndTick"], 9_600, "{warning}");
+            assert_eq!(warning["requestedEndTick"], requested, "{warning}");
+        }
+        let inside = resolve_render_range(Some(3200), Some(6400), &tempo, 48_000, 240_000, false)
+            .expect("inside range")
+            .expect("some range");
+        let value = inside.to_value();
+        assert_eq!(value["endTick"], 6_400, "{value}");
+        assert!(value.get("requestedEndTick").is_none(), "{value}");
+        assert!(value.get("effectiveEndTick").is_none(), "{value}");
     }
 
     #[test]

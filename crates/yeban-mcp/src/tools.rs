@@ -1042,7 +1042,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "startTick",
         "integer",
         false,
-        "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或起点已越过内容末端 ⇒ `RENDER_FAILED`; 终点越过内容末端则钳位到内容边界渲染, `data.warnings[]` 报 `code:\"renderRangeClampedToContentEnd\"` (含原区间/钳位后区间/`clampedFrames`), `data.renderRange` 另带 `requestedEndFrame`/`clampedFrames`; 但请求区间换算帧数超过单次上限 172800000 帧 (1 小时 @48kHz) ⇒ `RENDER_FAILED` 响亮拒绝、不落盘 (detail 含 `requestedFrames`/`maxFrames`, `stateChanged:false`), 不钳位放行, 钳位只适用于上限内区间",
+        "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或起点已越过内容末端 ⇒ `RENDER_FAILED`; 终点越过内容末端则钳位到内容边界渲染, `data.warnings[]` 报 `code:\"renderRangeClampedToContentEnd\"` (含原区间/钳位后区间/`clampedFrames`), `data.renderRange` 的 `endTick` 报钳位后实际生效值并另带 `requestedEndTick`/`effectiveEndTick`/`requestedEndFrame`/`clampedFrames`，warning 同步披露请求与实际 endTick; 但请求区间换算帧数超过单次上限 172800000 帧 (1 小时 @48kHz) ⇒ `RENDER_FAILED` 响亮拒绝、不落盘 (detail 含 `requestedFrames`/`maxFrames`, `stateChanged:false`), 不钳位放行, 钳位只适用于上限内区间",
     ).with_default(ParamDefault::Int(0)),
     param(
         "endTick",
@@ -2844,7 +2844,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "startTick",
                 "integer",
                 false,
-                "可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默）；但请求区间换算帧数超过单次上限 172800000 帧 ⇒ `RENDER_FAILED` 响亮拒绝、不落盘（detail 含 `requestedFrames`/`maxFrames`），不钳位放行；已解析区间写入 manifest 的 `renderRange` 与响应。",
+                "可选：分轨区间起点 tick（960 PPQ，左闭右开，与 `yeban_render_master` 的 `startTick` 同一语义与校验）。缺省 = 0；与 `endTick` 同时给时必须 startTick < endTick，否则 `INVALID_PARAMETER_RANGE`。换算为空/起点越过内容末端 ⇒ `RENDER_FAILED`；终点越过内容末端钳位到内容末端并给出 `renderRangeClampedToContentEnd` warning（不静默，响应与 manifest 的 `renderRange.endTick` 报实际生效值、请求值放 `requestedEndTick`，warning 同步披露两者）；但请求区间换算帧数超过单次上限 172800000 帧 ⇒ `RENDER_FAILED` 响亮拒绝、不落盘（detail 含 `requestedFrames`/`maxFrames`），不钳位放行；已解析区间写入 manifest 的 `renderRange` 与响应。",
             ).with_default(ParamDefault::Int(0)),
             param(
                 "endTick",

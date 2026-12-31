@@ -232,8 +232,16 @@ fn stems_range_clamps_tail_overrun_with_warning_in_response_and_manifest() {
     );
     let range = &data["renderRange"];
     assert_eq!(range["startTick"].as_u64(), Some(3200), "{data}");
-    assert_eq!(range["endTick"].as_u64(), Some(20000), "{data}");
+    // 钳位后 endTick 报实际生效值（内容末端 tick），请求值另放
+    // requestedEndTick（ISS-MYB1MI0N-CB24E4）；manifest 与响应同形。
     let full_frames = range["fullFrames"].as_u64().expect("fullFrames");
+    assert_eq!(range["endTick"].as_u64(), Some(full_frames / 25), "{data}");
+    assert_eq!(
+        range["effectiveEndTick"].as_u64(),
+        Some(full_frames / 25),
+        "{data}"
+    );
+    assert_eq!(range["requestedEndTick"].as_u64(), Some(20000), "{data}");
     assert!(
         range["requestedEndFrame"].as_u64().unwrap() > full_frames,
         "{data}"
@@ -247,6 +255,9 @@ fn stems_range_clamps_tail_overrun_with_warning_in_response_and_manifest() {
             warning["code"].as_str() == Some("renderRangeClampedToContentEnd")
                 && warning["severity"].as_str() == Some("warning")
                 && warning["clampedFrames"].as_u64() == range["clampedFrames"].as_u64()
+                && warning["endTick"].as_u64() == Some(full_frames / 25)
+                && warning["effectiveEndTick"].as_u64() == Some(full_frames / 25)
+                && warning["requestedEndTick"].as_u64() == Some(20000)
         }),
         "clamp warning must disclose clamped frames: {data}"
     );
