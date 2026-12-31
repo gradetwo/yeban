@@ -7986,3 +7986,9 @@ msgstr "{} ausgewählte Spuren gelöscht (Strg+Z zum Rückgängigmachen)"
 
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Taktart ab Takt {} auf {} gesetzt (Starttaktart unverändert)"
+
+msgid "没有可撤销的操作"
+msgstr "Keine Aktion zum Rückgängigmachen vorhanden"
+
+msgid "没有可重做的操作"
+msgstr "Keine Aktion zum Wiederherstellen vorhanden"

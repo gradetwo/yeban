@@ -7986,3 +7986,9 @@ msgstr "{} pistes sélectionnées supprimées (Ctrl+Z pour annuler)"
 
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Mesure {} : signature {} insérée (signature initiale inchangée)"
+
+msgid "没有可撤销的操作"
+msgstr "Aucune action à annuler"
+
+msgid "没有可重做的操作"
+msgstr "Aucune action à rétablir"

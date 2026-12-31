@@ -491,6 +491,108 @@ fn empty_undo_space_and_ctrl_s_do_not_crash() {
     println!("save: {}", port.ui().get_save_status());
 }
 
+/// T-FIX-2020864：撤销/重做历史耗尽后，Ctrl+Z / Ctrl+Shift+Z 不得静默 no-op；
+/// 必须给出可见 toast + 状态栏提示，且有历史时行为/提示不变。
+#[test]
+fn exhausted_undo_redo_shortcuts_report_visible_notice() {
+    let Harness { port, undo, .. } = setup();
+    let baseline = pan_points(&undo);
+    let base_commits = undo.display().commit_count;
+    assert!(!undo.display().can_undo);
+    assert!(!undo.display().can_redo);
+
+    let assert_notice = |expected: &str| {
+        assert!(
+            port.ui().get_show_floating_toast(),
+            "历史耗尽时快捷键必须弹 toast，期望含：{expected}"
+        );
+        assert!(
+            port.ui().get_toast_message().contains(expected),
+            "toast 文案必须含「{expected}」，实测：{}",
+            port.ui().get_toast_message()
+        );
+        assert!(
+            port.ui().get_module_status_text().contains(expected),
+            "状态栏文案必须含「{expected}」，实测：{}",
+            port.ui().get_module_status_text()
+        );
+    };
+
+    // 场景 1：初始空栈，Ctrl+Z / Ctrl+Shift+Z 都必须可见拒绝、工程不动。
+    assert!(ctrl_z(port.ui()), "空栈 Ctrl+Z 必须被快捷键层受理");
+    assert_notice("没有可撤销的操作");
+    assert_eq!(pan_points(&undo), baseline, "空栈 Ctrl+Z 不得改工程");
+    assert_eq!(undo.display().commit_count, base_commits);
+
+    yeban_app::toast::dismiss(port.ui());
+    assert!(!port.ui().get_show_floating_toast());
+    assert!(
+        ctrl_shift_z(port.ui()),
+        "空栈 Ctrl+Shift+Z 必须被快捷键层受理"
+    );
+    assert_notice("没有可重做的操作");
+    assert_eq!(pan_points(&undo), baseline, "空栈 Ctrl+Shift+Z 不得改工程");
+    assert_eq!(undo.display().commit_count, base_commits);
+
+    // 场景 2：制造历史后撤到底，再按 Ctrl+Z 必须提示不可撤销；有历史撤销不误报。
+    yeban_app::toast::dismiss(port.ui());
+    let add_point = || {
+        let x = ADD_TICK as f32 / DEFAULT_TICKS_PER_PIXEL as f32;
+        let y = pan_callback_y(&port);
+        port.ui().invoke_automation_lane_add_point(x, y);
+    };
+    add_point();
+    assert_eq!(undo.display().commit_count, base_commits + 1);
+    assert!(undo.display().can_undo);
+    assert!(ctrl_z(port.ui()), "有历史 Ctrl+Z 必须受理");
+    assert_eq!(pan_points(&undo), baseline, "Ctrl+Z 必须回到基线");
+    assert!(!undo.display().can_undo);
+    assert!(undo.display().can_redo);
+    assert!(
+        !port.ui().get_show_floating_toast(),
+        "有历史撤销成功后不得误报空栈提示"
+    );
+    assert!(port.ui().get_toast_message().is_empty());
+    assert!(
+        !port
+            .ui()
+            .get_module_status_text()
+            .contains("没有可撤销的操作")
+    );
+
+    assert!(ctrl_z(port.ui()), "撤到底后再按 Ctrl+Z 必须被受理");
+    assert_notice("没有可撤销的操作");
+    assert_eq!(pan_points(&undo), baseline);
+    assert_eq!(undo.display().commit_count, base_commits + 1);
+
+    // 有可重做步骤时 Ctrl+Shift+Z 正常重做，不出现空栈提示。
+    yeban_app::toast::dismiss(port.ui());
+    assert!(
+        ctrl_shift_z(port.ui()),
+        "有可重做步骤 Ctrl+Shift+Z 必须受理"
+    );
+    assert_eq!(pan_points(&undo).len(), 4, "重做必须恢复新增点");
+    assert!(undo.display().can_undo);
+    assert!(!undo.display().can_redo);
+    assert!(!port.ui().get_show_floating_toast());
+    assert!(port.ui().get_toast_message().is_empty());
+
+    // 场景 3：撤销后新增提交清空重做分支，Ctrl+Shift+Z 必须提示不可重做。
+    assert!(ctrl_z(port.ui()));
+    assert!(undo.display().can_redo);
+    add_point();
+    assert_eq!(undo.display().commit_count, base_commits + 2);
+    assert!(!undo.display().can_redo, "撤销后新提交必须清空重做分支");
+    yeban_app::toast::dismiss(port.ui());
+    assert!(
+        ctrl_shift_z(port.ui()),
+        "重做分支清空后 Ctrl+Shift+Z 必须被受理"
+    );
+    assert_notice("没有可重做的操作");
+    assert_eq!(pan_points(&undo).len(), 4, "空重做分支快捷键不得改工程");
+    assert!(!undo.display().can_redo);
+}
+
 /// T-FIX-2016230 并入：自动化点新增/删除的撤销/重做（点身份断言）。
 #[test]
 fn add_and_delete_automation_point_undo_redo() {

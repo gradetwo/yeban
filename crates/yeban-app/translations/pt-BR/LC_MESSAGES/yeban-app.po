@@ -7986,3 +7986,9 @@ msgstr "{} faixas selecionadas excluídas (Ctrl+Z para desfazer)"
 
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "No compasso {}: fórmula {} inserida (inicial inalterada)"
+
+msgid "没有可撤销的操作"
+msgstr "Nenhuma ação para desfazer"
+
+msgid "没有可重做的操作"
+msgstr "Nenhuma ação para refazer"

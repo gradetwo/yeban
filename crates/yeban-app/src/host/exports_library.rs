@@ -10295,7 +10295,10 @@ pub(super) fn apply_action(
         Action::Undo | Action::Redo | Action::OpenTimeMachine => {
             let port = some_or_return!(undo, false);
             let ui_action = some_or_return!(crate::undo::dispatch_key(action), false);
-            port.perform(ui_action);
+            let outcome = port.perform(ui_action);
+            if matches!(outcome, ActionOutcome::Refused { .. }) {
+                announce_empty_undo_shortcut(ui, action, port);
+            }
             refresh_undo_window(ui, port, matches!(action, Action::Undo | Action::Redo));
             true
         }
@@ -11372,6 +11375,20 @@ pub fn undo_refusal_feedback(action: &str, outcome: &ActionOutcome) -> Option<(S
         ],
     );
     Some((detail.clone(), receipt))
+}
+
+/// 快捷键撤销/重做撞上历史耗尽时的可见提示：仅当显示态确实无路可走（can_undo /
+/// can_redo 为 false）才报“没有可…的操作”；有历史但被模型拒绝时保持原有行为，
+/// 不误报空栈。按钮/菜单路径与置灰状态由各自既有逻辑维护。
+fn announce_empty_undo_shortcut(ui: &MainWindow, action: Action, port: &UndoPort) {
+    let display = port.display();
+    let message = match action {
+        Action::Undo if !display.can_undo => crate::tr!("没有可撤销的操作"),
+        Action::Redo if !display.can_redo => crate::tr!("没有可重做的操作"),
+        _ => return,
+    };
+    report_notice(ui, &message, false);
+    eprintln!("[yeban-app] undo shortcut: {message}");
 }
 
 /// 把撤销/重做的**模型读数**同步进界面（can_undo / can_redo / 深度 / 分支 / 图谱节点）。

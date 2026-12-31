@@ -7987,3 +7987,9 @@ msgstr "Deleted {} selected tracks (Ctrl+Z to undo)"
 
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Inserted meter at bar {}: {} (initial meter unchanged)"
+
+msgid "没有可撤销的操作"
+msgstr "No action to undo"
+
+msgid "没有可重做的操作"
+msgstr "No action to redo"
