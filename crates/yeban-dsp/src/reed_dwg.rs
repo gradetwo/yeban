@@ -386,14 +386,14 @@ impl ReedProfile {
                 ],
                 pressure_bright: 0.64,
                 reed_drive: 1.12,
-                attack_ms: 11.0,
-                release_ms: 155.0,
-                scoop_cents: -26.0,
-                scoop_ms: 36.0,
-                vib_rate_hz: 5.1,
-                vib_depth_cents: 26.0,
-                vib_delay_ms: 135.0,
-                vib_amp_mod: 0.32,
+                attack_ms: 6.5,
+                release_ms: 115.0,
+                scoop_cents: -8.0,
+                scoop_ms: 18.0,
+                vib_rate_hz: 5.4,
+                vib_depth_cents: 13.0,
+                vib_delay_ms: 210.0,
+                vib_amp_mod: 0.08,
                 tongue_gain: 0.088,
                 tongue_ms: 11.0,
                 tongue_hz: 2650.0,
@@ -425,14 +425,14 @@ impl ReedProfile {
                 ],
                 pressure_bright: 0.60,
                 reed_drive: 1.08,
-                attack_ms: 14.0,
-                release_ms: 180.0,
-                scoop_cents: -36.0,
-                scoop_ms: 48.0,
-                vib_rate_hz: 4.8,
-                vib_depth_cents: 36.0,
-                vib_delay_ms: 125.0,
-                vib_amp_mod: 0.38,
+                attack_ms: 8.5,
+                release_ms: 135.0,
+                scoop_cents: -14.0,
+                scoop_ms: 26.0,
+                vib_rate_hz: 5.0,
+                vib_depth_cents: 18.0,
+                vib_delay_ms: 185.0,
+                vib_amp_mod: 0.14,
                 tongue_gain: 0.082,
                 tongue_ms: 13.0,
                 tongue_hz: 2050.0,
@@ -865,11 +865,11 @@ impl ReedDwgVoice {
             if spec.is_suona && was_active {
                 // 唢呐吐音/双吐：舌尖瞬时阻气再爆破（breath_env 短促回落），保留残余圆锥气柱支撑
                 for s in &mut self.bore_buf {
-                    *s *= 0.38;
+                    *s *= 0.50;
                 }
-                self.bore_lp_z *= 0.38;
-                self.breath_env *= 0.62;
-                self.vib_env *= 0.20;
+                self.bore_lp_z *= 0.50;
+                self.breath_env *= 0.86;
+                self.vib_env *= 0.15;
                 self.reed_slap_env = self.vel_norm;
             } else {
                 self.bore_buf.fill(0.0);
@@ -984,18 +984,18 @@ impl ReedDwgVoice {
             }
         }
 
-        // 双簧有机微扰动（低通随机游走，仅用于唢呐，零周期机械感）
+        // 双簧有机微扰动（大师级稳健口风与丹田气压：极细微活人微扰，杜绝业余晃音/气不稳）
         let (jitter_cents, shimmer_mod, vib_rate_drift) = if spec.is_suona {
             let n1 = self.next_noise();
             let n2 = self.next_noise();
-            let j_alpha = 1.0 - libm::expf(-core::f32::consts::TAU * 14.0 * inv_sr);
-            let s_alpha = 1.0 - libm::expf(-core::f32::consts::TAU * 7.5 * inv_sr);
+            let j_alpha = 1.0 - libm::expf(-core::f32::consts::TAU * 9.0 * inv_sr);
+            let s_alpha = 1.0 - libm::expf(-core::f32::consts::TAU * 5.0 * inv_sr);
             self.jitter_lp = flush_denormal(self.jitter_lp + (n1 - self.jitter_lp) * j_alpha);
             self.shimmer_lp = flush_denormal(self.shimmer_lp + (n2 - self.shimmer_lp) * s_alpha);
             (
-                self.jitter_lp * 18.0,
-                1.0 + self.shimmer_lp * 0.22,
-                1.0 + self.shimmer_lp * 0.35,
+                self.jitter_lp * 3.2,
+                1.0 + self.shimmer_lp * 0.045,
+                1.0 + self.shimmer_lp * 0.08,
             )
         } else {
             (0.0, 1.0, 1.0)
@@ -1059,35 +1059,29 @@ impl ReedDwgVoice {
                 (1.0, 0.0, 1.0, 0.0)
             };
 
-        // 唢呐哨片亚阈值启振音高咬合 + 句尾收气自然轻微压低
+        // 唢呐哨片极短启振咬合（音准一步到位，句尾收气不泄气下坠）
         let onset_sag_cents = if spec.is_suona && self.reed_slap_env > 1.0e-3 {
-            -16.0 * self.reed_slap_env * (0.55 + 0.45 * self.jitter_lp)
-        } else {
-            0.0
-        };
-        let release_sag_cents = if spec.is_suona && !self.gate && self.breath_env < 0.45 {
-            -13.0 * (1.0 - (self.breath_env / 0.45).clamp(0.0, 1.0))
+            -3.5 * self.reed_slap_env
         } else {
             0.0
         };
 
         let bend_cents = scoop_cents + orn_semis * 100.0 + vib_cents;
-        let total_cents =
-            bend_cents + flutter_cents + jitter_cents + onset_sag_cents + release_sag_cents;
+        let total_cents = bend_cents + flutter_cents + jitter_cents + onset_sag_cents;
         let f_inst =
             (self.f0_current * libm::powf(2.0, total_cents / 1200.0)).clamp(90.0, self.sr * 0.22);
 
-        // 气息幅度与颤音、花舌同步呼吸（唢呐带自然腹式底气推送，长音越吹越饱满不气短）
+        // 气息幅度与丹田稳压支撑（起音即顶满气柱，长音稳健托举不气短、不晃气）
         let atk_bite = if spec.is_suona && self.gate {
-            let onset_push = 0.10 * libm::expf(-self.note_elapsed_s / 0.024);
-            let diaphragm_swell = 0.86 + 0.26 * (1.0 - libm::expf(-self.note_elapsed_s / 0.26));
-            diaphragm_swell + onset_push
+            let onset_push = 0.06 * libm::expf(-self.note_elapsed_s / 0.018);
+            let diaphragm_support = 0.98 + 0.08 * (1.0 - libm::expf(-self.note_elapsed_s / 0.22));
+            diaphragm_support + onset_push
         } else {
             1.0
         };
         let p_breath = (self.breath_env
             * atk_bite
-            * shimmer_mod.clamp(0.84, 1.16)
+            * shimmer_mod.clamp(0.95, 1.05)
             * (1.0 + spec.vib_amp_mod * vib_lfo * self.vib_env)
             * flutter_amp)
             .max(0.0);
