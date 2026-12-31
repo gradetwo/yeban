@@ -1508,11 +1508,36 @@ fn response_facts(value: &Value) -> Map<String, Value> {
             facts.insert("warningCount".to_owned(), Value::from(warnings.len()));
             let codes: Vec<String> = warnings
                 .iter()
-                .filter_map(|w| w.get("code").and_then(Value::as_str).map(str::to_owned))
+                .filter_map(|w| {
+                    w.get("code")
+                        .or_else(|| w.get("kind"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
                 .take(6)
                 .collect();
             if !codes.is_empty() {
                 facts.insert("warningCodes".to_owned(), Value::from(codes.join(",")));
+            }
+        }
+        // T-FIX-2020657 (ISS-MYA75F3N-5FA926): a positive pending render
+        // count is a disclosure fact (close/save/open receipts); it must
+        // survive the summary cap so structuredContent-only clients see
+        // that an async render keeps writing after close.
+        if let Some(pending) = data.get("pendingRenders").and_then(Value::as_object)
+            && let Some(count) = pending
+                .get("count")
+                .and_then(Value::as_u64)
+                .filter(|count| *count > 0)
+        {
+            facts.insert("pendingRenderCount".to_owned(), Value::from(count));
+            let ids: Vec<&str> = pending
+                .get("renderIds")
+                .and_then(Value::as_array)
+                .map(|ids| ids.iter().filter_map(Value::as_str).take(8).collect())
+                .unwrap_or_default();
+            if !ids.is_empty() {
+                facts.insert("pendingRenderIds".to_owned(), Value::from(ids.join(",")));
             }
         }
         if let Some(proposals) = data.get("proposals").and_then(Value::as_array)
@@ -1910,5 +1935,48 @@ mod t2020566_tests {
         let facts = response_facts(&failed);
         assert_eq!(facts["state"], serde_json::json!("cancelled"));
         assert_eq!(facts["reasonCode"], serde_json::json!("RENDER_CANCELLED"));
+    }
+
+    #[test]
+    fn pending_render_facts_survive_summary_cap() {
+        // T-FIX-2020657 (ISS-MYA75F3N-5FA926): a close receipt with an
+        // in-flight async render must surface pendingRenderCount/Ids and
+        // the pendingRenders warning kind in structuredContent facts,
+        // not be squeezed out by the 8-scalar cap.
+        let value = serde_json::json!({
+            "status": "success",
+            "data": {
+                "closed": true,
+                "path": "/tmp/proj.yeban",
+                "saveFirst": false,
+                "saved": false,
+                "saveSkipped": false,
+                "releasedLock": true,
+                "releasedLockFile": "/tmp/proj.yeban.lock",
+                "commitCount": 3,
+                "historyReleased": true,
+                "frozenTrackCount": 0,
+                "dirty": false,
+                "warnings": [{
+                    "kind": "pendingRenders",
+                    "count": 1,
+                    "renderIds": ["r-pending"],
+                    "message": "x"
+                }],
+                "pendingRenders": {
+                    "count": 1,
+                    "renderIds": ["r-pending"],
+                    "renders": [],
+                    "persisted": false,
+                    "recoverableAfterRestart": false,
+                    "note": "x"
+                }
+            }
+        });
+        let facts = response_facts(&value);
+        assert_eq!(facts["pendingRenderCount"], serde_json::json!(1));
+        assert_eq!(facts["pendingRenderIds"], serde_json::json!("r-pending"));
+        assert_eq!(facts["warningCount"], serde_json::json!(1));
+        assert_eq!(facts["warningCodes"], serde_json::json!("pendingRenders"));
     }
 }

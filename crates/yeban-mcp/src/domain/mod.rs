@@ -2387,6 +2387,16 @@ impl Plan {
                         Value::from(discard_warning_text(domain, true)),
                     );
                 }
+                // T-FIX-2020657 (ISS-MYA75F3N-5FA926): the dryRun close
+                // preview must disclose in-flight async renders exactly
+                // like the real close receipt; previewing a close that
+                // silently leaves a render writing a large file after
+                // close is the same silent side effect.
+                let mut preview_value = Value::Object(preview.clone());
+                attach_pending_renders(&mut preview_value, domain, RenderDisclosure::Close, true);
+                if let Value::Object(map) = preview_value {
+                    preview = map;
+                }
             }
             Self::Diagnostics { export } => {
                 preview.insert("readOnly".to_owned(), Value::from(true));
@@ -13572,13 +13582,13 @@ fn pending_renders_value(domain: &Domain, context: RenderDisclosure) -> Value {
             "未完成异步 render 不随工程保存落盘；保存工程不会等待或取消它。\
              在它 done 前结束会话/进程将放弃该任务、输出文件可能不生成，\
              新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
-             等待完成，或用 yeban_render_master_cancel 取消仍在排队的任务。"
+             等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。"
         }
         RenderDisclosure::Close => {
             "关闭工程不会等待、取消或持久化未完成异步 render；同会话内仍可用\
              旧 renderId 查询，但结束会话/进程将放弃该任务、输出文件可能不生成，\
              新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
-             等待完成，或用 yeban_render_master_cancel 取消仍在排队的任务。"
+             等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。"
         }
         RenderDisclosure::Open => {
             "异步 render 是会话内状态，不随工程文件持久化：重开工程不会恢复\
