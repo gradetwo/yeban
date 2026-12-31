@@ -484,17 +484,37 @@ impl TaskState {
         // 帧已渲满但仍在 finalize/写盘时不得提前报 100%
         // (ISS-MY9VRIRY-9624B8)：rendering 期间 ratio 封顶 0.99，
         // 并以 finalizing 明示剩余阶段；done 才报 1.0。
+        // ratio/percent 反映**总工作量**（master + contributions 额外
+        // 渲染，ISS-MYA9EVT1-BC0EEE）：只按 master 帧数计时会在
+        // contributions 阶段长期钉在 99%，而输出文件尚不存在。每次
+        // 额外渲染与 master 同长，按一个渲染单位计；doneFrames/
+        // totalFrames 仍是 master 帧读数，scope 明示口径。
         let finalizing = self.state == "rendering"
             && self.progress_total_frames > 0
             && self.progress_done_frames >= self.progress_total_frames;
-        let progress_ratio = if self.state == "done" {
+        let total_renders = 1 + self.contributions.extra_renders;
+        let master_fraction = if self.progress_total_frames > 0 {
+            (self.progress_done_frames as f64 / self.progress_total_frames as f64).clamp(0.0, 1.0)
+        } else if matches!(
+            self.phase,
+            Phase::Contributions | Phase::Writing | Phase::Done
+        ) {
+            // 无逐块回调也已越过 master 阶段：master 单位计满。
             1.0
-        } else if self.progress_total_frames > 0 {
-            let ratio = (self.progress_done_frames as f64 / self.progress_total_frames as f64)
-                .clamp(0.0, 1.0);
-            if finalizing { ratio.min(0.99) } else { ratio }
         } else {
             0.0
+        };
+        let progress_ratio = if self.state == "done" {
+            1.0
+        } else {
+            let ratio = ((master_fraction + self.extra_renders_completed as f64)
+                / total_renders as f64)
+                .clamp(0.0, 1.0);
+            if self.state == "rendering" {
+                ratio.min(0.99)
+            } else {
+                ratio
+            }
         };
         data.insert(
             "progress".to_owned(),
@@ -504,6 +524,12 @@ impl TaskState {
                 "ratio": progress_ratio,
                 "percent": progress_ratio * 100.0,
                 "finalizing": finalizing,
+                "scope": if self.contributions.enabled {
+                    "masterPlusContributions"
+                } else {
+                    "masterOnly"
+                },
+                "totalRenders": total_renders,
             }),
         );
         data.insert(

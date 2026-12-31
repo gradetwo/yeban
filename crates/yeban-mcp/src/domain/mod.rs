@@ -12647,6 +12647,7 @@ fn apply_render_cancellable(
     pending: Option<Value>,
     overwrite: bool,
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
+    expected_target: &store::OutputTargetSnapshot,
 ) -> Result<ToolResponse, Fault> {
     let mut data = artifact.response_data();
     attach_render_pending_disclosure(&mut data, &pending);
@@ -12654,13 +12655,29 @@ fn apply_render_cancellable(
     if !overwrite {
         store::ensure_export_target_absent(&artifact.path)?;
     }
+    // ISS-MYA9EF17-9A669A：启动时的覆盖授权只覆盖启动时的目标；
+    // 目标在渲染期间被新建/改写则响亮失败，不顶掉更新的文件。
+    store::ensure_output_target_unchanged(&artifact.path, expected_target)?;
     let existed_before = target_existed_before(&artifact.path);
     let cancel = render_task::lock(task).cancel_token();
     if cancel.load(std::sync::atomic::Ordering::Acquire) {
         return Err(Fault::render_cancelled());
     }
     let commit_task = Arc::clone(task);
-    let mut before_commit = move || render_task::lock(&commit_task).begin_commit();
+    let commit_path = artifact.path.clone();
+    let commit_expected = expected_target.clone();
+    // 写临时文件期间目标仍可能被更新：发布前最后一刻再复检一次，
+    // 与 begin_commit 同一守卫内串行化，复检不过绝不 rename。
+    let target_changed: Arc<std::sync::Mutex<Option<Fault>>> =
+        Arc::new(std::sync::Mutex::new(None));
+    let commit_fault = Arc::clone(&target_changed);
+    let mut before_commit = move || {
+        if let Err(fault) = store::ensure_output_target_unchanged(&commit_path, &commit_expected) {
+            *commit_fault.lock().unwrap_or_else(|e| e.into_inner()) = Some(fault);
+            return false;
+        }
+        render_task::lock(&commit_task).begin_commit()
+    };
     let outcome = store::write_project_atomic_with_durability_cancellable(
         &artifact.path,
         &artifact.bytes,
@@ -12673,6 +12690,13 @@ fn apply_render_cancellable(
             durability,
         ))),
         Err(fault) => {
+            if let Some(changed) = target_changed
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+            {
+                return Err(changed);
+            }
             let state = render_task::lock(task);
             if !state.is_rendering() || cancel.load(std::sync::atomic::Ordering::Acquire) {
                 Err(Fault::render_cancelled())
@@ -12830,6 +12854,9 @@ fn apply_render_start(
     // ISS-MYABJ09P-EE3D5B：启动时捕获父目录解析后落点，最终写入前复检，
     // 渲染期间父目录被换成符号链接改道时响亮失败而不是静默写去别处。
     let expected_parent = store::resolved_output_parent(&output_path)?;
+    // ISS-MYA9EF17-9A669A：同时捕获输出目标身份，发布前复检——
+    // 覆盖授权只针对启动时的目标，不顶掉渲染期间新建/改写的文件。
+    let expected_target = store::capture_output_target(&output_path)?;
     let sandbox_project_path = domain.export_sandbox_project_path().map(Path::to_path_buf);
     let now_ms = domain.now_ms();
     let assets = domain.asset_snapshot();
@@ -12889,6 +12916,7 @@ fn apply_render_start(
                         &worker_task,
                         overwrite,
                         &expected_parent,
+                        &expected_target,
                     )
                 })
             }));
@@ -12951,6 +12979,7 @@ fn perform_render_task(
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
     overwrite: bool,
     expected_parent: &std::path::Path,
+    expected_target: &store::OutputTargetSnapshot,
 ) -> Result<Value, Fault> {
     // 启动时捕获的未合并提案披露随任务登记，result 与 start/status 同带。
     let cancel_token = {
@@ -12980,6 +13009,9 @@ fn perform_render_task(
         return Err(Fault::render_cancelled());
     }
     if request.contributions {
+        // 目标已被更新文件占据时不必再跑逐轨额外渲染：早失败，
+        // 发布前守卫仍是最终判据（ISS-MYA9EF17-9A669A）。
+        store::ensure_output_target_unchanged(&artifact.path, expected_target)?;
         {
             let mut guard = render_task::lock(task);
             if !guard.is_rendering() || guard.cancel_requested() {
@@ -13012,7 +13044,9 @@ fn perform_render_task(
         guard.set_phase(render_task::Phase::Writing);
     }
     store::ensure_output_parent_unchanged(&artifact.path, expected_parent)?;
-    match apply_render_cancellable(artifact, pending, overwrite, task)?.with_commit_model("none") {
+    match apply_render_cancellable(artifact, pending, overwrite, task, expected_target)?
+        .with_commit_model("none")
+    {
         ToolResponse::Success { data } => Ok(data),
         ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
     }
