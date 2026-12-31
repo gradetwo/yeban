@@ -1534,14 +1534,23 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
     /// 收尾一个 `<note>`。
     fn finish_note(&mut self) -> Result<(), MusicXmlError> {
         let note = some_or_return!(self.note.take(), Ok(()));
-        let duration = if note.grace {
+        let scaled = if note.grace {
             1
         } else {
             ticks_from_units(note.duration, self.divisions)?
         };
-        if duration == 0 {
-            return Ok(());
-        }
+        // 缩放后为 0 tick 的有音高音符（divisions 极大、duration=0 或缺
+        // <duration>）不得静默丢弃：钳到最小 1 tick 保留，与 MIDI 导入及
+        // grace 音符口径一致（ISS-MYA75FW4-EBC4F2）。cue/unpitched 随后走
+        // 既有披露路径；休止符无音可留，游标不变直接返回。
+        let duration = if scaled == 0 {
+            if note.pitch().is_none() && !note.unpitched {
+                return Ok(());
+            }
+            1
+        } else {
+            scaled
+        };
         // MusicXML cue 音符仅作提示、不参与实际演奏；跳过并披露，避免"计入 ignored
         // 却以全力度发声"的披露/行为矛盾（ISS-MXXB4KXF）。
         if note.cue {
@@ -2007,5 +2016,30 @@ mod chord_ticks_tests {
         assert_eq!(score.lyrics.len(), 1);
         assert_eq!(score.lyrics[0].tick, 960);
         assert_eq!(score.lyrics[0].text, "la");
+    }
+
+    #[test]
+    fn zero_tick_scaled_note_is_kept_at_one_tick() {
+        // ISS-MYA75FW4-EBC4F2: divisions 极大时 duration=1 缩放四舍五入为
+        // 0 tick，旧行为静默丢弃且无 loss 披露；现钳到最小 1 tick。
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>999999999</divisions></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+      <note><rest/><duration>1</duration><voice>1</voice></note>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>0</duration><voice>1</voice></note>
+    </measure>
+  </part>
+</score-partwise>"#;
+        let score = parse_musicxml(xml.as_bytes()).expect("parse");
+        let notes: Vec<(u8, u64, u64)> = score.parts[0]
+            .notes
+            .iter()
+            .map(|n| (n.key, n.start_tick, n.duration_ticks))
+            .collect();
+        assert_eq!(notes, vec![(60, 0, 1), (64, 1, 1)]);
     }
 }
