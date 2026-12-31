@@ -3523,7 +3523,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_import_beats" => plan_import_beats(domain, call),
         "slice_audio" => sample_edit::plan_slice_audio(call),
         "polish_vocal" => sample_edit::plan_polish_vocal(call),
-        "audio_to_midi" => sample_edit::plan_audio_to_midi(call),
+        "audio_to_midi" => sample_edit::plan_audio_to_midi(call, domain.locale()),
         other => Err(Fault::conflict_msg(format!(
             "未接线到领域实现的工具 `{other}`"
         ))),
@@ -5242,7 +5242,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut note_ops = if empty_ops_allowed {
         Vec::new()
     } else {
-        notes::parse_ops(raw_ops)?
+        notes::parse_ops_with_locale(raw_ops, domain.locale())?
     };
     let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
     let delta_move = notes::placement_edit_is_delta_move(&call.arguments);
@@ -5521,12 +5521,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     notes::reject_remove_track_conflicts(&note_ops, placement_raw.is_some())?;
     let placement = {
         let known_ids = domain.ensure_entity_id_index();
-        notes::parse_placement_edit(
+        notes::parse_placement_edit_with_locale(
             project,
             &track_id,
             &clip_id,
             &call.arguments,
             known_ids.as_deref(),
+            domain.locale(),
         )?
     };
     let mut placement_updates: Vec<(EntityId, yeban_model::ClipPlacement)> = Vec::new();
@@ -7995,7 +7996,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let preset_id = arg_str(call, "presetId")
         .ok_or_else(|| Fault::invalid_param_msg("`presetId` 必须是字符串"))?;
     let preset = preset::resolve_preset(&domain.embedded_presets, preset_id)?;
-    let categories = preset::parse_categories(call.arguments.get("categories"))?;
+    let categories = preset::parse_categories(call.arguments.get("categories"), domain.locale())?;
     let project = require_active(domain)?;
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
@@ -8864,6 +8865,7 @@ fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         &call.arguments,
         track_id,
         domain.project_digest(),
+        domain.locale(),
     )?;
     edit.resolved_ids = track_ref.echo_value();
     Ok(Plan::EditAutomation {
@@ -18089,7 +18091,7 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
     let raw_ops = call.arguments.get("ops");
     let note_ops = match (raw_ops, placement_raw.is_some()) {
         (Some(raw), true) if raw.as_array().is_some_and(Vec::is_empty) => Vec::new(),
-        (Some(raw), _) => notes::parse_ops(raw)?,
+        (Some(raw), _) => notes::parse_ops_with_locale(raw, domain.locale())?,
         (None, true) => Vec::new(),
         (None, false) => return Err(Fault::invalid_param_msg("missing `ops`")),
     };
@@ -18129,8 +18131,14 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
                 .unwrap_or_default();
             (track_id, clip_id)
         };
-        let Some(edit) =
-            notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments, None)?
+        let Some(edit) = notes::parse_placement_edit_with_locale(
+            project,
+            &track_id,
+            &clip_id,
+            &call.arguments,
+            None,
+            domain.locale(),
+        )?
         else {
             return Err(fault_json!(invalid_param,
                 "手势步的 `placement` 未解析出摆放移动",

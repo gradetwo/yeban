@@ -34,6 +34,7 @@ use super::humanize::{self, HumanizeModel, StructuredParams};
 use super::ids::deterministic_id;
 use super::import_audio::require_allowed_licence;
 use super::project_create::{TIME_SIGNATURE_PARAM, parse_time_signature};
+use crate::locale::{Locale, Msg};
 
 /// `create: true` 且没给 `clipName` 时的片段名（**不是**身份，只是给人看的标签）。
 pub const DEFAULT_NEW_CLIP_NAME: &str = "Clip";
@@ -4202,20 +4203,25 @@ impl NoteOp {
     }
 }
 
-/// 解析 `arguments.ops`。
+/// 解析 `arguments.ops`（默认 zh-CN；会话语言走 [`parse_ops_with_locale`]）。
 pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
+    parse_ops_with_locale(value, Locale::default())
+}
+
+/// 同 [`parse_ops`]，空数组类错误按会话语言（ISS-MY9ZQ5B1-D2583A）。
+pub fn parse_ops_with_locale(value: &Value, locale: Locale) -> Result<Vec<NoteOp>, Fault> {
     let Value::Array(items) = value else {
-        return Err(Fault::invalid_param_msg("`ops` 必须是数组"));
+        return Err(Fault::invalid_param_msg(
+            locale.render(Msg::OpsNotArray, &[]),
+        ));
     };
     if items.is_empty() {
-        return Err(Fault::invalid_param_msg(
-            "`ops` 不得为空数组（空操作不是一次编辑请求）",
-        ));
+        return Err(Fault::invalid_param_msg(locale.render(Msg::OpsEmpty, &[])));
     }
     let mut parsed = Vec::with_capacity(items.len());
     let mut failures: Vec<CollectedParseFailure> = Vec::new();
     for (index, item) in items.iter().enumerate() {
-        match expand_batch_note_op(item, index) {
+        match expand_batch_note_op(item, index, locale) {
             Ok(expanded) => {
                 for single in expanded {
                     match parse_one(&single.value, index) {
@@ -4380,7 +4386,11 @@ fn annotate_parse_failure(fault: &mut Fault, item: &Value, batch_key: Option<&'s
 /// Expand batch `trackIds` (on `setTrackMute`/`setTrackSolo`) or `placementIds`
 /// (on `setClipPlacementFade`/`Muted`/`Solo`) into individual op objects before
 /// normal validation so all existing checks and duplicate guards apply uniformly.
-fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<ExpandedNoteOp>, Fault> {
+fn expand_batch_note_op(
+    item: &Value,
+    index: usize,
+    locale: Locale,
+) -> Result<Vec<ExpandedNoteOp>, Fault> {
     let Some(obj) = item.as_object() else {
         return Ok(vec![ExpandedNoteOp {
             value: item.clone(),
@@ -4407,32 +4417,40 @@ fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<ExpandedNoteOp
         }
     };
     if obj.contains_key(single_key) {
-        return Err(Fault::invalid_param_msg(format!(
-            "`ops[{index}]`: `{batch_key}` and `{single_key}` are mutually exclusive"
+        return Err(Fault::invalid_param_msg(locale.render(
+            Msg::OpsBatchMutuallyExclusive,
+            &[&index.to_string(), batch_key, single_key],
         )));
     }
     let Some(Value::Array(ids)) = obj.get(batch_key) else {
-        return Err(Fault::invalid_param_msg(format!(
-            "`ops[{index}].{batch_key}` must be a non-empty array of ULID strings"
-        )));
+        return Err(Fault::invalid_param_msg(
+            locale.render(Msg::OpsBatchNotArray, &[&index.to_string(), batch_key]),
+        ));
     };
     if ids.is_empty() {
-        return Err(Fault::invalid_param_msg(format!(
-            "`ops[{index}].{batch_key}` must not be empty"
-        )));
+        return Err(Fault::invalid_param_msg(
+            locale.render(Msg::OpsBatchEmpty, &[&index.to_string(), batch_key]),
+        ));
     }
     if ids.len() > MAX_BATCH_IDS {
-        return Err(Fault::invalid_param_msg(format!(
-            "`ops[{index}].{batch_key}` has {} entries, over the batch limit of {MAX_BATCH_IDS}; split the selection into chunks of at most {MAX_BATCH_IDS} ids and retry (nothing was applied)",
-            ids.len()
+        return Err(Fault::invalid_param_msg(locale.render(
+            Msg::OpsBatchTooLarge,
+            &[
+                &index.to_string(),
+                batch_key,
+                &ids.len().to_string(),
+                &MAX_BATCH_IDS.to_string(),
+                &MAX_BATCH_IDS.to_string(),
+            ],
         )));
     }
     let mut seen = BTreeSet::new();
     let mut out = Vec::with_capacity(ids.len());
     for id_val in ids {
         let Some(id_str) = id_val.as_str() else {
-            return Err(Fault::invalid_param_msg(format!(
-                "`ops[{index}].{batch_key}` entries must be strings"
+            return Err(Fault::invalid_param_msg(locale.render(
+                Msg::OpsBatchEntryNotString,
+                &[&index.to_string(), batch_key],
             )));
         };
         if !seen.insert(id_str.to_owned()) {
@@ -15106,6 +15124,25 @@ pub fn parse_placement_edit(
     arguments: &Map<String, Value>,
     entity_ids: Option<&std::collections::HashSet<EntityId>>,
 ) -> Result<Option<PlacementEdit>, Fault> {
+    parse_placement_edit_with_locale(
+        project,
+        track_id,
+        clip_id,
+        arguments,
+        entity_ids,
+        Locale::default(),
+    )
+}
+
+/// 同 [`parse_placement_edit`]，批量 move 空数组类错误按会话语言。
+pub fn parse_placement_edit_with_locale(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    arguments: &Map<String, Value>,
+    entity_ids: Option<&std::collections::HashSet<EntityId>>,
+    locale: Locale,
+) -> Result<Option<PlacementEdit>, Fault> {
     let raw = some_or_return!(arguments.get(PLACEMENT_FIELD), Ok(None));
     let object = raw.as_object().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{PLACEMENT_FIELD}` 必须是对象, 实际收到 {raw}"))
@@ -15124,7 +15161,7 @@ pub fn parse_placement_edit(
             project, track_id, clip_id, arguments, entity_ids,
         )?
         .map(PlacementEdit::Add)),
-        PLACEMENT_KIND_MOVE => parse_placement_move(project, track_id, clip_id, object),
+        PLACEMENT_KIND_MOVE => parse_placement_move(project, track_id, clip_id, object, locale),
         PLACEMENT_KIND_SWAP => {
             reject_placement_fields(object, PLACEMENT_SWAP_FIELDS, PLACEMENT_KIND_SWAP)?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_SWAP)?;
@@ -15313,6 +15350,7 @@ fn parse_placement_move(
     track_id: &EntityId,
     clip_id: &EntityId,
     object: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<Option<PlacementEdit>, Fault> {
     if object.contains_key(PLACEMENT_IDS_FIELD) {
         if object.contains_key("placementId") {
@@ -15325,7 +15363,7 @@ fn parse_placement_move(
         }
         reject_placement_fields(object, PLACEMENT_BATCH_MOVE_FIELDS, PLACEMENT_KIND_MOVE)?;
         let delta_tick = require_delta_tick(object, PLACEMENT_BATCH_MOVE_FIELDS)?;
-        let moves = resolve_batch_move(project, object, track_id, clip_id, delta_tick)?;
+        let moves = resolve_batch_move(project, object, track_id, clip_id, delta_tick, locale)?;
         return Ok(Some(PlacementEdit::MoveBatch { moves, delta_tick }));
     }
     if object.contains_key(PLACEMENT_DELTA_TICK_FIELD) {
@@ -15416,20 +15454,23 @@ fn resolve_batch_move(
     track_id: &EntityId,
     clip_id: &EntityId,
     delta_tick: i64,
+    locale: Locale,
 ) -> Result<Vec<PlacementMove>, Fault> {
     let raw_ids = object
         .get(PLACEMENT_IDS_FIELD)
         .expect("placement_edit_is_delta_move 已确认 placementIds 在场");
     let Some(items) = raw_ids.as_array() else {
-        return Err(fault_json!(invalid_param, format!(
-                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 必须是字符串数组, 实际收到 {raw_ids}"
+        return Err(fault_json!(invalid_param, locale.render(
+                Msg::PlacementIdsNotArray,
+                &[&raw_ids.to_string()],
             ), "reason": "invalidPlacementIds",
                 "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
                 "value": raw_ids,));
     };
     if items.is_empty() {
-        return Err(fault_json!(invalid_param, format!(
-                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 不能为空数组（批量 move 至少 1 条）"
+        return Err(fault_json!(invalid_param, locale.render(
+                Msg::PlacementIdsEmpty,
+                &[],
             ), "reason": "emptyPlacementIds",
                 "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
                 "movedCount": 0_usize,
@@ -17516,6 +17557,7 @@ mod batch_ids_limit_tests {
             &EntityId::default(),
             &EntityId::default(),
             480,
+            crate::locale::Locale::default(),
         )
         .expect_err("批量 move 超上限必须拒绝");
         assert!(

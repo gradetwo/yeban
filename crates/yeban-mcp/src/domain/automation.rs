@@ -15,6 +15,7 @@ use yeban_render::inserts::resolve_device_param;
 use super::error::{self, Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items};
 use super::extension_pure::{self, LaneKind};
 use super::ids::deterministic_id;
+use crate::locale::{Locale, Msg};
 
 /// 一次调用最多读取多少个 tick 的自动化值。
 pub const MAX_READ_TICKS: usize = 256;
@@ -895,7 +896,7 @@ pub fn plan(
     arguments: &Map<String, Value>,
     track_id: EntityId,
 ) -> Result<AutomationEdit, Fault> {
-    plan_with_cached_digest(project, arguments, track_id, None)
+    plan_with_cached_digest(project, arguments, track_id, None, Locale::default())
 }
 
 /// 同 [`plan`]，允许复用会话级已缓存的 `project_digest` 以免重复全工程序列化与哈希。
@@ -904,6 +905,7 @@ pub(crate) fn plan_with_cached_digest(
     arguments: &Map<String, Value>,
     track_id: EntityId,
     cached_digest: Option<String>,
+    locale: Locale,
 ) -> Result<AutomationEdit, Fault> {
     let (target, lane_kind, target_label) = parse_target(track_id, arguments)?;
     let (target, target_label) =
@@ -1054,7 +1056,7 @@ pub(crate) fn plan_with_cached_digest(
         let items = raw_points.as_array().ok_or_else(|| {
             fault_json!(
                 invalid_param,
-                "`points` must be a non-empty array of {tick, value, curve?, pointId?}",
+                locale.render(Msg::PointsNotArray, &[]),
                 "reason": "pointsMustBeArray",
                 "field": "points",
             )
@@ -1062,7 +1064,10 @@ pub(crate) fn plan_with_cached_digest(
         if items.is_empty() || items.len() > 10_000 {
             return Err(fault_json!(
                 invalid_param,
-                format!("`points` length {} must be in 1..=10000", items.len()),
+                locale.render(
+                    Msg::PointsCountOutOfRange,
+                    &[&items.len().to_string()],
+                ),
                 "reason": "pointsCountOutOfRange",
                 "field": "points",
                 "min": 1,

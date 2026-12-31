@@ -22,6 +22,7 @@ use yeban_model::{
 use super::error::{Fault, from_model};
 use super::ids::deterministic_id;
 use super::view::ListSort;
+use crate::locale::{Locale, Msg};
 
 /// 预制管理的设备名前缀：预制写进设备链的设备一律以此前缀开头，
 pub const PRESET_DEVICE_PREFIX: &str = "Preset: ";
@@ -1893,38 +1894,31 @@ pub fn validate_preset_references(
 }
 
 /// 解析 `categories` 实参：缺省 = 全部六类；未知类名 ⇒ 响亮拒绝。
-pub fn parse_categories(raw: Option<&Value>) -> Result<Vec<&'static str>, Fault> {
+pub fn parse_categories(raw: Option<&Value>, locale: Locale) -> Result<Vec<&'static str>, Fault> {
     let raw = some_or_return!(raw, Ok(PRESET_CATEGORIES.to_vec()));
     let items = some_or_return!(
         raw.as_array(),
-        Err(preset_fault("`categories` 必须是字符串数组".to_owned()))
+        Err(preset_fault(locale.render(Msg::CategoriesNotArray, &[])))
     );
     let mut out: Vec<&'static str> = Vec::new();
     for item in items {
         let name = some_or_return!(
             item.as_str(),
             Err(preset_fault(
-                "`categories` 里的每一项必须是字符串".to_owned(),
+                locale.render(Msg::CategoriesItemNotString, &[]),
             ))
         );
         let known = PRESET_CATEGORIES
             .iter()
             .find(|candidate| **candidate == name)
             .copied()
-            .ok_or_else(|| {
-                preset_fault(format!(
-                    "`categories` 含未知类别 `{name}`（只认 instrument/strip/effects/sends/macros/mix）"
-                ))
-            })?;
+            .ok_or_else(|| preset_fault(locale.render(Msg::CategoriesUnknown, &[name])))?;
         if !out.contains(&known) {
             out.push(known);
         }
     }
     if out.is_empty() {
-        return Err(preset_fault(
-            "`categories` 不能为空数组：至少选一类（instrument/strip/effects/sends/macros/mix）；全部省略 = 六类全选"
-                .to_owned(),
-        ));
+        return Err(preset_fault(locale.render(Msg::CategoriesEmpty, &[])));
     }
     Ok(out)
 }
@@ -4629,7 +4623,8 @@ mod category_validation_tests {
 
     #[test]
     fn empty_categories_are_rejected_loudly() {
-        let error = parse_categories(Some(&json!([]))).expect_err("empty categories must fail");
+        let error = parse_categories(Some(&json!([])), Locale::default())
+            .expect_err("empty categories must fail");
         assert!(
             format!("{error:?}").contains("不能为空"),
             "error must explain non-empty requirement: {error:?}"
