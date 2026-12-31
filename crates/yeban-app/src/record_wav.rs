@@ -1761,6 +1761,7 @@ pub fn record_project_with_assets_under(
         limiter: false,
         threads: None,
         loudness: None,
+        exact_range: false,
     };
     let rendered = crate::render_core::render_project_f32_with_assets_under(
         project,

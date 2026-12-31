@@ -1260,6 +1260,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     // REQ-03: 截断渲染（请求终点早于工程可闻末端）尾帧淡出，与 MCP 同一实现。
     // 当 `reserve_auto_limiter_lookahead` 开启时，留给 `export_wav` 在预检/就地限幅后施加。
     if !reserve_auto_limiter_lookahead
+        && !options.exact_range
         && should_apply_tail_fade(project, start_frame, options.frames, options.sample_rate)
     {
         yeban_render::render::apply_tail_fade(

@@ -187,6 +187,10 @@ impl StemsProgressSnapshot {
 pub(super) static LAST_STEMS_PROGRESS: std::sync::Mutex<Option<StemsProgressSnapshot>> =
     std::sync::Mutex::new(None);
 
+/// T-FIX-2020660：本批分轨导出起始时刻（已用/ETA 读数来源）。
+pub(super) static STEMS_EXPORT_STARTED: std::sync::Mutex<Option<std::time::Instant>> =
+    std::sync::Mutex::new(None);
+
 /// T-FIX-2020651：分轨导出代际。每受理一批导出 +1；worker 投递到 UI 的
 /// 进度 tick 与终局都带代际，旧批次的迟到投递在 UI 线程被丢弃。
 pub(super) static STEMS_EXPORT_GENERATION: std::sync::atomic::AtomicU64 =
@@ -378,6 +382,9 @@ pub(super) fn begin_stems_export_generation() -> u64 {
     if let Ok(mut slot) = STEMS_EXPORT_OUTCOME.lock() {
         *slot = None;
     }
+    if let Ok(mut slot) = STEMS_EXPORT_STARTED.lock() {
+        *slot = Some(std::time::Instant::now());
+    }
     generation
 }
 
@@ -396,6 +403,11 @@ pub fn apply_pending_stems_progress(ui: &MainWindow) -> bool {
         snapshot.total,
         snapshot.current.as_deref(),
     );
+    let elapsed = STEMS_EXPORT_STARTED
+        .lock()
+        .ok()
+        .and_then(|slot| *slot)
+        .map(|started| started.elapsed());
     report_stems_progress_with_track(
         ui,
         &text,
@@ -404,6 +416,7 @@ pub fn apply_pending_stems_progress(ui: &MainWindow) -> bool {
         snapshot.track_done,
         snapshot.track_total,
         snapshot.current.is_some(),
+        elapsed,
     );
     true
 }
@@ -6955,6 +6968,8 @@ fn schedule_export_preflight(
         frames_override,
     );
     wav_options.channels = channels.unwrap_or(2);
+    // T-FIX-2020660：显式区间样本精确（无尾帧淡出），预检与实导出同口径。
+    wav_options.exact_range = range.mode != ExportRangeMode::Full;
     let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
     let limiter_requested = ui.get_export_wav_limiter();
     wav_options.limiter = limiter_requested;
@@ -7619,6 +7634,8 @@ pub fn wire_module_actions_with_shared(
             );
             wav_options.limiter = limiter_requested;
             wav_options.channels = channels.unwrap_or(2);
+            // T-FIX-2020660：显式区间样本精确（无尾帧淡出），预检与实导出同口径。
+            wav_options.exact_range = range.mode != ExportRangeMode::Full;
             // T-FIX-2020537：导出帧数上限与 MCP 同口径，启动前响亮拒绝，
             // 不得静默导出超 1 小时 @ 48 kHz 的无界大文件。
             if let Err(message) = crate::export_wav::validate_export_frames(wav_options.frames) {

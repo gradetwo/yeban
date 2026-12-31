@@ -440,6 +440,7 @@ fn cli_render(
         limiter: false,
         threads: None,
         loudness: None,
+        exact_range: false,
     };
     crate::render_core::render_project_f32_with_assets_under(project, options, None, assets, None)
         .expect("CLI 导出腿必须能渲染这份工程")

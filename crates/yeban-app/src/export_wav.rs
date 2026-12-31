@@ -220,6 +220,11 @@ pub struct WavExportOptions {
     pub threads: Option<usize>,
     /// ⭐ 响度归一化预设（`None` = 不做，默认行为逐字节不变）。
     pub loudness: Option<ExportPreset>,
+    /// T-FIX-2020660：显式区间（循环/选中片段/自定义/章节）样本精确导出。
+    /// `true` 时不施加 REQ-03 截断尾帧 5 ms 淡出，区间末端样本与全程
+    /// 渲染同区间切片逐样本一致（循环素材/精确切片不被静默改写）；
+    /// 全曲显式截短时长仍保留防咔嗒淡出。默认 `false`。
+    pub exact_range: bool,
 }
 
 /// `WavExportOptions::resolve` 的底层缺省时长（秒）。
@@ -299,6 +304,7 @@ impl Default for WavExportOptions {
             limiter: false,
             threads: None,
             loudness: None,
+            exact_range: false,
         }
     }
 }
@@ -2243,12 +2249,13 @@ pub fn preflight_export_metrics_with_limiter<B: AsRef<[u8]>>(
     let requested_samples = usize::try_from(options.frames)
         .unwrap_or(0)
         .saturating_mul(channels);
-    let needs_tail_fade = crate::render_core::should_apply_tail_fade(
-        project,
-        start_frame,
-        options.frames,
-        options.sample_rate,
-    );
+    let needs_tail_fade = !options.exact_range
+        && crate::render_core::should_apply_tail_fade(
+            project,
+            start_frame,
+            options.frames,
+            options.sample_rate,
+        );
     let mut pre_samples =
         rendered.samples[..requested_samples.min(rendered.samples.len())].to_vec();
     if needs_tail_fade && pre_samples.len() == requested_samples {
@@ -2382,12 +2389,13 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         let requested_samples = usize::try_from(options.frames)
             .unwrap_or(0)
             .saturating_mul(channels);
-        let needs_tail_fade = crate::render_core::should_apply_tail_fade(
-            project,
-            start_frame,
-            options.frames,
-            options.sample_rate,
-        );
+        let needs_tail_fade = !options.exact_range
+            && crate::render_core::should_apply_tail_fade(
+                project,
+                start_frame,
+                options.frames,
+                options.sample_rate,
+            );
         let (preflight_tp, hot, final_tp, final_lufs, final_lra) = if options.limiter {
             rendered.limiter_reductions =
                 crate::render_core::apply_bus_limiter_in_place_cancellable(

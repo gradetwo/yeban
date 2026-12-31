@@ -9402,6 +9402,12 @@ impl ExportRangeSelection {
         if let Some(hint) = &self.clamp_hint {
             label = crate::i18n::trf_in(lang, "{}；警告：{}", &[label, hint.clone()]);
         }
+        if self.mode != ExportRangeMode::Full {
+            // T-FIX-2020660：显式区间样本精确导出，末端不施加 5 ms 尾帧淡出；
+            // 读数与结果行同源披露，不再静默改写区间末端样本。
+            let exact = crate::l9!(lang => "区间样本精确导出（无尾部淡出）"; "sample-exact range export (no tail fade)"; "export de plage exact à l'échantillon (sans fondu de fin)"; "exportación de rango exacta por muestra (sin fundido final)"; "exportação de intervalo exata por amostra (sem fade final)"; "区間サンプル正確書き出し（末尾フェードなし）"; "구간 샘플 정확 내보내기(끝 페이드 없음)"; "точный по сэмплам экспорт диапазона (без затухания в конце)"; "samplegenauer Bereichs-Export (kein End-Fade)");
+            label = format!("{label} · {exact}");
+        }
         label
     }
 }
@@ -10660,7 +10666,7 @@ pub(super) fn stems_conflict_receipt_fields(
 
 /// T-FIX-2016186：首条分轨完成前显示 0/N 的当前阶段（九语闭集）。
 pub fn stems_progress_preparing_label(lang: crate::cli::Language) -> &'static str {
-    crate::l9!(lang => "准备中"; "Preparing"; "Préparation"; "Preparando"; "Preparando"; "準備中"; "준비 중"; "Подготовка"; "Vorbereitung")
+    crate::l9!(lang => "准备中：全工程基准渲染"; "preparing: full-project basis render"; "préparation : rendu de base du projet entier"; "preparando: render base del proyecto completo"; "preparando: render base do projeto completo"; "準備中：全工程ベースレンダリング"; "준비 중: 전체 프로젝트 기준 렌더링"; "подготовка: базовый рендер всего проекта"; "Vorbereitung: Basis-Render des Gesamtprojekts")
 }
 
 /// T-FIX-936：分轨导出在途进度的计数读数（九语闭集；动态拼串）。
@@ -10689,7 +10695,10 @@ pub fn stems_progress_text_with_track(
     current: Option<&str>,
 ) -> String {
     if done == 0 && current.is_none() {
-        return crate::l9!(lang; format!("正在导出分轨 0/{total} · 准备中"); format!("Exporting stems 0/{total} · preparing"); format!("Export des stems 0/{total} · préparation"); format!("Exportando stems 0/{total} · preparando"); format!("Exportando stems 0/{total} · preparando"); format!("ステム書き出し 0/{total} · 準備中"); format!("스템 내보내기 0/{total} · 준비 중"); format!("Экспорт стемов 0/{total} · подготовка"); format!("Stem-Export 0/{total} · Vorbereitung"));
+        // T-FIX-2020660：preparing 点名全工程基准渲染，并给出总渲染次数
+        // （基准 1 次 + 逐轨 N 次），百分比口径与此一致。
+        let renders = total.saturating_add(1);
+        return crate::l9!(lang; format!("正在导出分轨 0/{total} · 准备中：全工程基准渲染（共 {renders} 次渲染）"); format!("Exporting stems 0/{total} · preparing: full-project basis render ({renders} renders total)"); format!("Export des stems 0/{total} · préparation : rendu de base du projet entier ({renders} rendus au total)"); format!("Exportando stems 0/{total} · preparando: render base del proyecto completo ({renders} renders en total)"); format!("Exportando stems 0/{total} · preparando: render base do projeto completo ({renders} renders no total)"); format!("ステム書き出し 0/{total} · 準備中：全工程ベースレンダリング（全 {renders} 回）"); format!("스템 내보내기 0/{total} · 준비 중: 전체 프로젝트 기준 렌더링(총 {renders}회)"); format!("Экспорт стемов 0/{total} · подготовка: базовый рендер всего проекта (всего рендеров: {renders})"); format!("Stem-Export 0/{total} · Vorbereitung: Basis-Render des Gesamtprojekts ({renders} Renders insgesamt)"));
     }
     let index = done.saturating_add(1).min(total.max(1));
     let base = crate::l9!(lang; format!("正在导出分轨 第 {index}/{total} 条"); format!("Exporting stem {index}/{total}"); format!("Export du stem {index}/{total}"); format!("Exportando stem {index}/{total}"); format!("Exportando stem {index}/{total}"); format!("ステム書き出し中 {index}/{total}"); format!("스템 내보내기 {index}/{total}"); format!("Экспорт стема {index}/{total}"); format!("Stem-Export {index}/{total}"));
@@ -11151,13 +11160,47 @@ pub fn demo_download_in_progress_status(
 
 /// 分轨导出在途进度写点（T-FIX-936：常驻状态行 ＋ 结构化回执，⛔ 不走 toast）。
 pub fn report_stems_progress(ui: &MainWindow, text: &str, done: usize, total: usize) {
-    report_stems_progress_with_track(ui, text, done, total, 0, 0, false);
+    report_stems_progress_with_track(ui, text, done, total, 0, 0, false, None);
+}
+
+/// T-FIX-2020660：由已用秒数与整批百分比粗估剩余秒数（向上取整）；
+/// 百分比为 0/未知或已完成时不编造 ETA。
+#[must_use]
+pub fn stems_eta_seconds(elapsed_secs: u64, percent: i32) -> Option<u64> {
+    if percent <= 0 || percent >= 100 {
+        return None;
+    }
+    let percent = u64::try_from(percent).ok()?;
+    Some(elapsed_secs.saturating_mul(100 - percent).div_ceil(percent))
+}
+
+/// T-FIX-2020660：进度状态行的已用/ETA 后缀（九语闭集）；无已用时间时为空。
+#[must_use]
+pub fn stems_progress_timing_suffix(
+    lang: crate::cli::Language,
+    elapsed: Option<std::time::Duration>,
+    percent: i32,
+) -> String {
+    let Some(elapsed) = elapsed else {
+        return String::new();
+    };
+    let secs = elapsed.as_secs();
+    match stems_eta_seconds(secs, percent) {
+        Some(eta) => {
+            crate::l9!(lang; format!(" · 已用 {secs} 秒 · 预计剩余约 {eta} 秒"); format!(" · {secs}s elapsed · ETA ~{eta}s"); format!(" · {secs} s écoulées · reste ~{eta} s"); format!(" · {secs} s transcurridos · quedan ~{eta} s"); format!(" · {secs} s decorridos · restam ~{eta} s"); format!(" · 経過 {secs} 秒 · 残り約 {eta} 秒"); format!(" · {secs}초 경과 · 약 {eta}초 남음"); format!(" · прошло {secs} с · осталось ~{eta} с"); format!(" · {secs} s vergangen · noch ~{eta} s"))
+        }
+        None => {
+            crate::l9!(lang; format!(" · 已用 {secs} 秒"); format!(" · {secs}s elapsed"); format!(" · {secs} s écoulées"); format!(" · {secs} s transcurridos"); format!(" · {secs} s decorridos"); format!(" · 経過 {secs} 秒"); format!(" · {secs}초 경과"); format!(" · прошло {secs} с"); format!(" · {secs} s vergangen"))
+        }
+    }
 }
 
 /// T-FIX-2016751：带轨内帧数的分轨在途进度写点；整批百分比把当前轨的
 /// 完成帧折算进去（首轨渲染期间也前进），回执行仍只记 done/total。
-/// `track_active` 区分预渲染（整工程基线，`current=None`）与逐轨渲染；
-/// 逐轨阶段必须走整批百分比，不能误落回预渲染的固定 12% 份额。
+/// `track_active` 区分预渲染（整工程基线，`current=None`）与逐轨渲染。
+/// T-FIX-2020660：百分比标注为整批口径（基准 + 逐轨共 N+1 次渲染），
+/// 并附已用时间与粗估 ETA。
+#[allow(clippy::too_many_arguments)]
 pub fn report_stems_progress_with_track(
     ui: &MainWindow,
     text: &str,
@@ -11166,6 +11209,7 @@ pub fn report_stems_progress_with_track(
     track_done: u64,
     track_total: u64,
     track_active: bool,
+    elapsed: Option<std::time::Duration>,
 ) {
     let percent = yeban_mcp::domain::stems::StemProgress {
         done,
@@ -11185,7 +11229,10 @@ pub fn report_stems_progress_with_track(
     );
     ui.set_module_status(receipt.into());
     if percent >= 0 {
-        ui.set_module_status_text(format!("{text} · {percent}%").into());
+        let lang = current_language();
+        let overall = crate::l9!(lang => "整批"; "overall"; "global"; "total"; "geral"; "全体"; "전체"; "всего"; "gesamt");
+        let timing = stems_progress_timing_suffix(lang, elapsed, percent);
+        ui.set_module_status_text(format!("{text} · {overall} {percent}%{timing}").into());
     } else {
         ui.set_module_status_text(text.into());
     }
@@ -12726,7 +12773,10 @@ pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &
 
 #[cfg(test)]
 mod export_range_label_i18n_tests {
-    use super::{ExportRangeMode, humanize_module_receipt, module_receipt};
+    use super::{
+        ExportRangeMode, humanize_module_receipt, module_receipt, stems_eta_seconds,
+        stems_progress_timing_suffix,
+    };
     use crate::cli::Language;
 
     /// T-FIX-2017660：三档范围标签在九语下走词表 —— 中文原样，
@@ -12954,5 +13004,21 @@ mod export_range_label_i18n_tests {
             humanize_module_receipt(&chooser_cancelled),
             "启动选择器 已取消（未做改动）"
         );
+    }
+    #[test]
+    fn stems_eta_is_rough_and_never_fabricated() {
+        assert_eq!(stems_eta_seconds(10, 50), Some(10));
+        assert_eq!(stems_eta_seconds(10, 25), Some(30));
+        assert_eq!(stems_eta_seconds(10, 0), None);
+        assert_eq!(stems_eta_seconds(10, 100), None);
+        assert_eq!(stems_eta_seconds(10, -1), None);
+        let suffix = stems_progress_timing_suffix(
+            crate::cli::Language::EnUs,
+            Some(std::time::Duration::from_secs(10)),
+            50,
+        );
+        assert!(suffix.contains("10s elapsed"), "{suffix}");
+        assert!(suffix.contains("ETA ~10s"), "{suffix}");
+        assert!(stems_progress_timing_suffix(crate::cli::Language::EnUs, None, 50).is_empty());
     }
 }

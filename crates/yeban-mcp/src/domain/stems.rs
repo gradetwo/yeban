@@ -1430,9 +1430,6 @@ pub fn export_with_overwrite(
     )
 }
 
-/// 基线预渲染在整批进度里保留的百分比份额；其余份额按轨数与轨内帧数分配。
-const PREPARE_SHARE_PERCENT: i32 = 12;
-
 /// 一次分轨进度采样（T-FIX-936：流式落盘的检查点发出；与
 #[derive(Clone, Debug)]
 pub struct StemProgress {
@@ -1450,45 +1447,43 @@ pub struct StemProgress {
 
 impl StemProgress {
     /// 本批百分比（`-1` = 总数为 0，无从算起；与下载读数同一口径）。
-    /// T-FIX-2016751：基线预渲染占固定份额，之后把当前轨的轨内帧数折算进
-    /// 整批百分比，首轨渲染期间也持续前进，而不是等整条轨落盘后才跳到 1/N。
+    /// T-FIX-2020660：按真实渲染工作量计——全工程基准渲染是 N+1 次渲染
+    /// 中的 1 次，逐轨各 1 次，轨内帧数折算当前轨份额；不再用与轨数无关
+    /// 的固定准备份额。未全部完成前封顶 99%，100% 只在全部落盘后出现。
     #[must_use]
     pub fn percent(&self) -> i32 {
         if self.total == 0 {
             return -1;
         }
-        // 预渲染（基线整工程渲染）期间用保留份额显示，首轨开始后从该份额
-        // 继续向上爬，避免六个轨的批次在前 2 秒一直停在 0%。
-        // done>0 且无当前轨是取消/终局快照口径（2016184），按已完成份额算，
-        // 不得回落到预渲染份额。
-        if self.current.is_none() && self.done == 0 {
-            if self.track_total == 0 {
-                return 0;
-            }
-            let fraction = self
-                .track_done
-                .min(self.track_total)
-                .saturating_mul(100)
-                .checked_div(self.track_total)
-                .unwrap_or(0);
-            return (fraction * PREPARE_SHARE_PERCENT as u64 / 100) as i32;
+        if self.done >= self.total {
+            return 100;
         }
-        let track_scaled = if self.track_total > 0 {
+        // 当前渲染的完成千分比（基准渲染或当前轨；未知总帧按 0）。
+        let current_milli = if self.track_total > 0 {
             self.track_done
                 .min(self.track_total)
-                .saturating_mul(100)
+                .saturating_mul(1000)
                 .checked_div(self.track_total)
-                .unwrap_or(0) as usize
+                .unwrap_or(0)
         } else {
             0
         };
-        let scaled = self.done.saturating_mul(100).saturating_add(track_scaled);
-        let percent = PREPARE_SHARE_PERCENT as usize
-            + scaled
-                .saturating_mul(100 - PREPARE_SHARE_PERCENT as usize)
-                .checked_div(self.total.saturating_mul(100))
-                .unwrap_or(0);
-        percent.min(100) as i32
+        // 已完成工作量（千分之一次渲染）：基准渲染期间只有其自身份额；
+        // 进入逐轨后基准已完成（1 次）+ 已落盘轨数 + 当前轨份额。
+        // done>0 且无当前轨是取消/终局快照口径（2016184），同样按此计。
+        let work_milli = if self.current.is_none() && self.done == 0 {
+            current_milli
+        } else {
+            (1 + self.done as u64)
+                .saturating_mul(1000)
+                .saturating_add(current_milli)
+        };
+        let renders = (self.total as u64).saturating_add(1);
+        let percent = work_milli
+            .saturating_mul(100)
+            .checked_div(renders.saturating_mul(1000))
+            .unwrap_or(0);
+        percent.min(99) as i32
     }
 
     /// 当前轨内的百分比（无当前轨/未知总帧时 `-1`）。
@@ -3110,7 +3105,7 @@ mod regression_tests {
             track_done: 50,
             track_total: 100,
         };
-        assert_eq!(preparing_half.percent(), 6);
+        assert_eq!(preparing_half.percent(), 7);
         let first_track_start = StemProgress {
             done: 0,
             total: 6,
@@ -3118,7 +3113,7 @@ mod regression_tests {
             track_done: 0,
             track_total: 100,
         };
-        assert_eq!(first_track_start.percent(), 12);
+        assert_eq!(first_track_start.percent(), 14);
         let first_track_half = StemProgress {
             done: 0,
             total: 6,
@@ -3126,7 +3121,7 @@ mod regression_tests {
             track_done: 50,
             track_total: 100,
         };
-        assert_eq!(first_track_half.percent(), 19);
+        assert_eq!(first_track_half.percent(), 21);
         let first_done = StemProgress {
             done: 1,
             total: 6,
@@ -3134,7 +3129,7 @@ mod regression_tests {
             track_done: 0,
             track_total: 0,
         };
-        assert_eq!(first_done.percent(), 26);
+        assert_eq!(first_done.percent(), 28);
         let all_done = StemProgress {
             done: 6,
             total: 6,
@@ -3142,6 +3137,15 @@ mod regression_tests {
             track_done: 0,
             track_total: 0,
         };
+        // T-FIX-2020660：最后一轨将满也封顶 99，100 只在全部落盘后。
+        let last_track_almost = StemProgress {
+            done: 5,
+            total: 6,
+            current: Some("Bass".to_owned()),
+            track_done: 999,
+            track_total: 1000,
+        };
+        assert_eq!(last_track_almost.percent(), 99);
         assert_eq!(all_done.percent(), 100);
     }
 
