@@ -572,8 +572,70 @@ fn track_value(project: &YebanProjectV1, track: &TrackV3) -> Value {
             "sends".to_owned(),
             send_edges_value(project, Some(track.id)),
         );
+        fields.insert(
+            "sidechain".to_owned(),
+            sidechain_track_value(project, track),
+        );
     }
     value
+}
+
+/// 音轨的侧链接驳读数：是否具备启用的 key 消费器件 + 指向该轨的入边 /
+/// 从该轨发出的出边逐边披露（含边 id、两端身份与接驳状态）。
+fn sidechain_track_value(project: &YebanProjectV1, track: &TrackV3) -> Value {
+    let enabled_ids: Vec<String> = track
+        .devices
+        .iter()
+        .filter(|device| super::render::device_has_enabled_key_consumer(device))
+        .map(|device| device.id.to_canonical_string())
+        .collect();
+    let has_consumer = !enabled_ids.is_empty();
+    let name_of = |id: EntityId| project.tracks.get(&id).map(|item| item.name.clone());
+    let mut incoming = Vec::new();
+    let mut outgoing = Vec::new();
+    for edge in project.routing_graph.edges.values() {
+        if edge.kind != RoutingKind::Sidechain {
+            continue;
+        }
+        if edge.destination_node == track.id {
+            incoming.push(serde_json::json!({
+                "edgeId": edge.id.to_canonical_string(),
+                "edgeKind": "Sidechain",
+                "sourceNode": edge.source_node.to_canonical_string(),
+                "sourceName": name_of(edge.source_node),
+                "destinationNode": edge.destination_node.to_canonical_string(),
+                "gainDb": edge.gain_db,
+                "consumerConnected": has_consumer,
+            }));
+        }
+        if edge.source_node == track.id {
+            let destination_has_consumer =
+                project
+                    .tracks
+                    .get(&edge.destination_node)
+                    .is_some_and(|dest| {
+                        dest.devices
+                            .iter()
+                            .any(super::render::device_has_enabled_key_consumer)
+                    });
+            outgoing.push(serde_json::json!({
+                "edgeId": edge.id.to_canonical_string(),
+                "edgeKind": "Sidechain",
+                "destinationNode": edge.destination_node.to_canonical_string(),
+                "destinationName": name_of(edge.destination_node),
+                "gainDb": edge.gain_db,
+                "destinationHasKeyConsumer": destination_has_consumer,
+            }));
+        }
+    }
+    serde_json::json!({
+        "hasEnabledKeyConsumer": has_consumer,
+        "enabledKeyConsumerDeviceIds": enabled_ids,
+        "incomingCount": incoming.len(),
+        "outgoingCount": outgoing.len(),
+        "incoming": incoming,
+        "outgoing": outgoing,
+    })
 }
 
 /// 组装一次查询的 `data`。
@@ -711,6 +773,7 @@ pub fn snapshot(
             "devices": "project.tracks[].devices",
             "inserts": "project.tracks[].devices (recognised against crate::effect_params)",
             "sends": "project.routing_graph.edges where kind == SendToAux",
+            "sidechain": "project.routing_graph.edges where kind == Sidechain + project.tracks[].devices[].bypassed/params (enabled key consumer check: compressor_enabled / threshold_db / mb_/gate_/deq_/dyn_eq_)",
             "gainStaging": "static pre-render calculation from track.volume_db, audio clip gain_db, and enabled TrackVolume automation",
             "cueMonitor": "Control Room Cue/PFL/AFL bus policy + armed track inputChannels from project.tracks",
             "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",

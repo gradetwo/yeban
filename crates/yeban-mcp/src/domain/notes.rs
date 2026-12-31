@@ -13577,6 +13577,33 @@ fn compile_inner_tracked(
                         }
                     }
                 }
+                // ISS-MY9VI1DT-277F7B：删除目标轨最后一个启用的 key 消费设备时，
+                // 同批断开指向该轨的 Sidechain 边（携带 previous_edge，撤销可还原），
+                // 不在工程里留下悬空侧链边；回执 warnings 逐边披露。
+                let removed_was_enabled_consumer = project
+                    .tracks
+                    .get(rm_track)
+                    .and_then(|track| track.devices.get(*rm_slot))
+                    .is_some_and(super::render::device_has_enabled_key_consumer);
+                let remaining_enabled_consumer =
+                    project.tracks.get(rm_track).is_some_and(|track| {
+                        track.devices.iter().enumerate().any(|(slot, device)| {
+                            slot != *rm_slot
+                                && super::render::device_has_enabled_key_consumer(device)
+                        })
+                    });
+                if removed_was_enabled_consumer && !remaining_enabled_consumer {
+                    for edge in project.routing_graph.edges.values() {
+                        if edge.kind == RoutingKind::Sidechain && edge.destination_node == *rm_track
+                        {
+                            cascade_ops.extend(disconnect_edge_lane_cascade_ops(&project, edge.id));
+                            cascade_ops.push(Op::DisconnectRouting {
+                                edge_id: edge.id,
+                                previous_edge: *edge,
+                            });
+                        }
+                    }
+                }
                 // 修复 ISS-MXW3S34X-2B74EE：删除被宏映射的设备时级联清理悬空映射并前移后续槽位。
                 for (macro_track_id, macro_track) in &project.tracks {
                     for (macro_index, mp) in macro_track.macros.iter().enumerate() {
@@ -13679,20 +13706,7 @@ fn compile_inner_tracked(
             Op::DisconnectRouting {
                 edge_id: rm_edge, ..
             } => {
-                for track in project.tracks.values() {
-                    for (&lane_target, lane) in &track.automation_lanes {
-                        if matches!(
-                            lane_target,
-                            yeban_model::project::AutomationTarget::SendGain { edge_id: e, .. }
-                                if e == *rm_edge
-                        ) {
-                            cascade_ops.push(Op::RemoveAutomationLane {
-                                target: lane_target,
-                                previous_lane: lane.clone(),
-                            });
-                        }
-                    }
-                }
+                cascade_ops.extend(disconnect_edge_lane_cascade_ops(&project, *rm_edge));
             }
             Op::SetTrackMute {
                 track_id: target_id,
@@ -13770,6 +13784,27 @@ fn compile_inner_tracked(
         compiled.push(compiled_op);
     }
     Ok((compiled, sim_ok.then_some(project), tracking.no_op_count))
+}
+
+/// 断开路由边时连带清理指向该边的 `SendGain` 自动化泳道（同一份规则供显式
+/// disconnectRouting 与 removeDevice 级联断侧链边共用）。
+fn disconnect_edge_lane_cascade_ops(project: &YebanProjectV1, edge_id: EntityId) -> Vec<Op> {
+    let mut ops = Vec::new();
+    for track in project.tracks.values() {
+        for (&lane_target, lane) in &track.automation_lanes {
+            if matches!(
+                lane_target,
+                yeban_model::project::AutomationTarget::SendGain { edge_id: e, .. }
+                    if e == edge_id
+            ) {
+                ops.push(Op::RemoveAutomationLane {
+                    target: lane_target,
+                    previous_lane: lane.clone(),
+                });
+            }
+        }
+    }
+    ops
 }
 
 /// 文档里**恰好一个**落在 `tick` 上的点，返回它的身份（[`PointAddress::Tick`] 的解析）。

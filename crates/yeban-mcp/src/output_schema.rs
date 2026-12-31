@@ -353,7 +353,7 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 13] = [
+const PROPOSAL_WARNING_CODES: [&str; 15] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "effectParamShadowed",
@@ -363,6 +363,8 @@ const PROPOSAL_WARNING_CODES: [&str; 13] = [
     "orphanClipCreated",
     "pitchExceedsNyquist",
     "sameNameClipExists",
+    "sidechainEdgeCascadeRemoved",
+    "sidechainMissingKeyConsumer",
     "unrecognisedEffectParam",
     "unrecognisedInstrumentParam",
     "zeroVelocityNote",
@@ -418,6 +420,16 @@ fn proposal_warning_items() -> Value {
             "trackId": {"type": "string"},
             "track": {"type": "string"},
             "deviceId": {"type": "string"},
+            "edgeId": {"type": "string"},
+            "edgeKind": {"type": "string"},
+            "sourceNode": {"type": "string"},
+            "destinationNode": {"type": "string"},
+            "destinationName": {"type": "string"},
+            "destinationTrackId": {"type": "string"},
+            "gainDb": {"type": "number"},
+            "consumerConnected": {"type": "boolean"},
+            "reason": {"type": "string"},
+            "removedTrackId": {"type": "string"},
             "placements": {"type": "integer"},
             "soundingPlacements": {"type": "integer"},
             "notes": {"type": "integer"},
@@ -683,6 +695,29 @@ fn query_track() -> Value {
             "sends",
             json!({"type": "array", "items": send_edge_items()}),
         ),
+        ("sidechain", query_track_sidechain()),
+    ])
+}
+
+/// `data.track.sidechain`：是否具备启用的 key 消费器件 + Sidechain 入边/出边。
+#[must_use]
+fn query_track_sidechain() -> Value {
+    roster(&[
+        ("hasEnabledKeyConsumer", json!({"type": "boolean"})),
+        (
+            "enabledKeyConsumerDeviceIds",
+            json!({"type": "array", "items": {"type": "string"}}),
+        ),
+        ("incomingCount", json!({"type": "integer"})),
+        ("outgoingCount", json!({"type": "integer"})),
+        (
+            "incoming",
+            json!({"type": "array", "items": {"type": "object"}}),
+        ),
+        (
+            "outgoing",
+            json!({"type": "array", "items": {"type": "object"}}),
+        ),
     ])
 }
 
@@ -697,6 +732,7 @@ fn state_sources() -> Value {
         ("devices", source()),
         ("inserts", source()),
         ("sends", source()),
+        ("sidechain", source()),
         ("undoCursor", source()),
         ("timecode", source()),
         ("branch", source()),
