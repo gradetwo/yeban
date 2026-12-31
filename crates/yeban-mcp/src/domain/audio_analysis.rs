@@ -477,6 +477,8 @@ pub fn compare_master_files(
     });
     let target = target_res?;
     let reference = reference_res?;
+    let target_silent = target.active_rms_db.is_none() && target.rms_db <= -110.0;
+    let reference_silent = reference.active_rms_db.is_none() && reference.rms_db <= -110.0;
 
     let mut band_diffs = Vec::new();
     let mut error_sum_pct = 0.0_f64;
@@ -492,7 +494,8 @@ pub fn compare_master_files(
 
         // Conservative PEQ suggestion capped to +/- 3.0 dB
         let mut applied_gain_db = 0.0_f64;
-        if suggest_peq && db_diff.abs() >= 1.0 && tb.hi_hz <= 16_000.0 {
+        // 静默参考的频段占比没有对标意义，不得据此生成 PEQ 建议假成功。
+        if suggest_peq && !reference_silent && db_diff.abs() >= 1.0 && tb.hi_hz <= 16_000.0 {
             let suggested = (-db_diff * 0.6).clamp(-3.0, 3.0);
             let center_hz = if tb.lo_hz <= 1.0 {
                 45.0
@@ -546,6 +549,8 @@ pub fn compare_master_files(
         "referencePath": reference_path.display().to_string(),
         "target": target.to_value(),
         "reference": reference.to_value(),
+        "targetSilent": target_silent,
+        "referenceSilent": reference_silent,
         "lufsDiffDb": lufs_diff,
         "peakDiffDb": round3(target.sample_peak_db - reference.sample_peak_db),
         "truePeakDiffDb": round3(target.true_peak_db - reference.true_peak_db),
@@ -1347,13 +1352,16 @@ pub fn match_reference_directory_v2(
         let (_, cur_analysis) = render_project_memory(&solo_proj, project_path, assets, &base_req)?;
 
         let cur_is_silent = cur_analysis.active_rms_db.is_none() && cur_analysis.rms_db <= -110.0;
+        // 静默参考没有可对标的电平：不得拿 -120 dB 地板算 delta 把轨道压到钳制下限假成功。
+        let ref_is_silent = ref_analysis.active_rms_db.is_none() && ref_analysis.rms_db <= -110.0;
         let ref_level = ref_analysis.active_rms_db.unwrap_or(ref_analysis.rms_db);
         let cur_level = cur_analysis.active_rms_db.unwrap_or(cur_analysis.rms_db);
-        let delta_db_opt = if !cur_is_silent && ref_level.is_finite() && cur_level.is_finite() {
-            Some(ref_level - cur_level)
-        } else {
-            None
-        };
+        let delta_db_opt =
+            if !cur_is_silent && !ref_is_silent && ref_level.is_finite() && cur_level.is_finite() {
+                Some(ref_level - cur_level)
+            } else {
+                None
+            };
 
         let existing_cal = find_terminal_calibration_device(track);
         let existing_gain_db = existing_cal.map_or(0.0, |(_, _, g)| g);
@@ -1433,7 +1441,15 @@ pub fn match_reference_directory_v2(
             "currentActiveRmsDb": cur_analysis.active_rms_db.map(round3),
             "currentLufs": cur_analysis.lufs.map(|v| round3(f64::from(v))),
             "currentVolumeDb": round3(f64::from(track.volume_db)),
-            "status": if cur_is_silent { "silentTrack" } else { "ok" },
+            "status": if ref_is_silent {
+                "silentReference"
+            } else if cur_is_silent {
+                "silentTrack"
+            } else {
+                "ok"
+            },
+            "referenceSilent": ref_is_silent,
+            "currentSilent": cur_is_silent,
             "deltaDb": delta_db_opt.map(round3),
             "existingCalibrationDb": round3(existing_gain_db),
             "suggestedGainDb": round3(suggested_gain_db),
@@ -1454,30 +1470,51 @@ pub fn match_reference_directory_v2(
     let mut master_alignment_report: Option<Value> = None;
     if let Some(master_ref_path) = align_master_to_reference {
         let master_ref = analyze_audio_file(master_ref_path, None)?;
-        if let Some(target_lufs) = master_ref.lufs {
+        if master_ref.lufs.is_none() {
+            // 静默整曲参考没有目标响度：显式披露未对齐，不得 masterAlignment=null 假成功。
+            master_alignment_report = Some(json!({
+                "referencePath": master_ref_path.display().to_string(),
+                "referenceLufs": Value::Null,
+                "renderedLufs": Value::Null,
+                "masterTrimWritten": false,
+                "status": "silentReference",
+                "alignment": Value::Null,
+            }));
+        } else if let Some(target_lufs) = master_ref.lufs {
             let mut align_req = base_req.clone();
             align_req.target_lufs_bits = Some(target_lufs.to_bits());
             align_req.tolerance_lu_bits = Some(0.05_f32.to_bits());
             align_req.max_passes = Some(6);
             let (aligned_art, aligned_analysis) =
                 render_project_memory(&updated_project, project_path, assets, &align_req)?;
+            let previous_trim_db = f64::from(updated_project.master_input_trim_db().unwrap_or(0.0));
             let mut master_trim_written = false;
+            let mut written_trim_db: Option<f64> = None;
             if !dry_run
                 && let Some(align_obj) = aligned_art.master_alignment.as_ref()
                 && align_obj["converged"].as_bool() == Some(true)
                 && let Some(pre_gain) = align_obj["appliedPreGainDb"].as_f64()
                 && pre_gain.is_finite()
             {
-                let base_trim = f64::from(updated_project.master_input_trim_db().unwrap_or(0.0));
-                updated_project.set_master_input_trim_db(Some((base_trim + pre_gain) as f32));
+                // appliedPreGainDb 是含既有 masterInputTrimDb 的**总**预增益
+                // （render 以既有 trim 为迭代起点）；再叠加 base_trim 会重复叠加。
+                updated_project.set_master_input_trim_db(Some(pre_gain as f32));
                 any_written = true;
                 master_trim_written = true;
+                written_trim_db = Some(round3(pre_gain));
             }
+            let converged = aligned_art
+                .master_alignment
+                .as_ref()
+                .is_some_and(|obj| obj["converged"].as_bool() == Some(true));
             master_alignment_report = Some(json!({
                 "referencePath": master_ref_path.display().to_string(),
                 "referenceLufs": round3(f64::from(target_lufs)),
                 "renderedLufs": aligned_analysis.lufs.map(|v| round3(f64::from(v))),
                 "masterTrimWritten": master_trim_written,
+                "previousMasterTrimDb": round3(previous_trim_db),
+                "masterTrimDb": written_trim_db,
+                "status": if converged { "ok" } else { "notConverged" },
                 "alignment": aligned_art.master_alignment,
             }));
         }

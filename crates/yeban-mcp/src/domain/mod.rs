@@ -9776,6 +9776,108 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
 
 /// `yeban_import_audio` [ADR-0001 **D46** 第 3 类能力]。
 fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    // 多模式参数不得静默丢弃：本工具一次只执行一个模式（matchReferenceDir 可带
+    // alignMasterToReference，compareMasterPath 须带 referenceAudioPath），
+    // 其余模式/伴随/诊断包参数混给一律响亮拒绝，不按优先级吞掉。
+    {
+        let present = |key: &str| call.arguments.get(key).is_some_and(|v| !v.is_null());
+        let mut modes: Vec<&str> = Vec::new();
+        if call.arguments.contains_key("setProjectConfig") {
+            modes.push("setProjectConfig");
+        }
+        if arg_bool(call, "preflight", false) {
+            modes.push("preflight");
+        }
+        if arg_str(call, "analyzeAudioPath").is_some() {
+            modes.push("analyzeAudioPath");
+        }
+        if arg_str(call, "compareMasterPath").is_some() {
+            modes.push("compareMasterPath");
+        }
+        if call.arguments.contains_key("wetDryTargets") {
+            modes.push("wetDryTargets");
+        }
+        if arg_str(call, "matchReferenceDir").is_some() {
+            modes.push("matchReferenceDir");
+        }
+        if modes.len() > 1 {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`yeban_export_diagnostics` 一次只执行一个模式，实际同时给了 {}；请拆开逐个调用，未执行任何模式",
+                    modes.join(" + ")
+                ),
+                "reason": "exportDiagnosticsMultipleModes",
+                "modes": modes,
+                "hint": "保留一个模式参数再调用；matchReferenceDir 可带 alignMasterToReference，compareMasterPath 须带 referenceAudioPath",
+            ));
+        }
+        let has_match = modes.contains(&"matchReferenceDir");
+        let has_compare = modes.contains(&"compareMasterPath");
+        let has_wet_dry = modes.contains(&"wetDryTargets");
+        if let Some(align) = arg_str(call, "alignMasterToReference")
+            && !align.trim().is_empty()
+            && !has_match
+        {
+            return Err(fault_json!(
+                invalid_param,
+                "`alignMasterToReference` 必须与 `matchReferenceDir` 同给；单独传入不会生效，拒绝假成功",
+                "reason": "alignMasterRequiresMatchReferenceDir",
+                "field": "alignMasterToReference",
+                "hint": "同时给 `matchReferenceDir`（参考分轨目录）让分轨对照后执行母带对齐；或先用 yeban_render_master 的 targetLufs/targetTruePeakDbtp 做独立对齐",
+            ));
+        }
+        let orphan = if present("referenceAudioPath") && !has_compare {
+            Some(("referenceAudioPath", "compareMasterPath"))
+        } else if present("suggestPeq") && !has_compare {
+            Some(("suggestPeq", "compareMasterPath"))
+        } else if present("referenceTrackMap") && !has_match {
+            Some(("referenceTrackMap", "matchReferenceDir"))
+        } else if present("referenceNamePattern") && !has_match {
+            Some(("referenceNamePattern", "matchReferenceDir"))
+        } else if present("trackFilter") && !has_match {
+            Some(("trackFilter", "matchReferenceDir"))
+        } else if present("dryRun") && !has_match && !has_wet_dry {
+            Some(("dryRun", "matchReferenceDir / wetDryTargets"))
+        } else {
+            None
+        };
+        if let Some((field, needs)) = orphan {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`{field}` 必须与 `{needs}` 同给；单独传入不会生效，拒绝静默丢弃"),
+                "reason": "exportDiagnosticsOrphanParameter",
+                "field": field,
+                "hint": format!("同时给 `{needs}`，或去掉 `{field}` 再调用"),
+            ));
+        }
+        if !modes.is_empty() {
+            let mut bundle_params: Vec<&str> = Vec::new();
+            if arg_str(call, "outDir").is_some_and(|s| !s.trim().is_empty()) {
+                bundle_params.push("outDir");
+            }
+            if arg_bool(call, "includeProject", false) {
+                bundle_params.push("includeProject");
+            }
+            if arg_bool(call, "overwrite", false) {
+                bundle_params.push("overwrite");
+            }
+            if !bundle_params.is_empty() {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "`{}` 只属于诊断包导出模式，与 `{}` 混给不会生效，拒绝静默丢弃",
+                        bundle_params.join(" / "),
+                        modes[0]
+                    ),
+                    "reason": "exportDiagnosticsBundleParamsWithMode",
+                    "fields": bundle_params,
+                    "mode": modes[0],
+                    "hint": "去掉诊断包参数只跑该模式；或去掉模式参数只导出诊断包",
+                ));
+            }
+        }
+    }
     if let Some(cfg_val) = call.arguments.get("setProjectConfig") {
         let project = require_active(domain)?;
         let patch = cfg_val.as_object().ok_or_else(|| {
@@ -9907,17 +10009,6 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             }),
             None => Ok(Plan::Query { data }),
         };
-    }
-    if let Some(align) = arg_str(call, "alignMasterToReference")
-        && !align.trim().is_empty()
-    {
-        return Err(fault_json!(
-            invalid_param,
-            "`alignMasterToReference` 必须与 `matchReferenceDir` 同给；单独传入不会生效，拒绝假成功",
-            "reason": "alignMasterRequiresMatchReferenceDir",
-            "field": "alignMasterToReference",
-            "hint": "同时给 `matchReferenceDir`（参考分轨目录）让分轨对照后执行母带对齐；或先用 yeban_render_master 的 targetLufs/targetTruePeakDbtp 做独立对齐",
-        ));
     }
     let export = diagnostics::plan(
         &call.arguments,
