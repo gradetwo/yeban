@@ -163,8 +163,19 @@ pub fn tool_call_error(
                 type_name(arguments.and_then(|object| object.get(name))),
             );
             data.insert("expected".to_owned(), Value::from(*expected));
+            // ISS-MYB1MGXJ-E1BCDB: an illegal `startTick`/`endTick` type
+            // must not be "corrected" to the integer default 0 — as an
+            // `endTick` that template is doomed (`startTick >= 0`), and
+            // as a `startTick` it silently re-scopes the export to
+            // `[0, endTick)`. Keep the original value and demand an
+            // explicit replacement instead.
+            let tick_range_field = matches!(name.as_str(), "startTick" | "endTick");
             let mut template = spec.map_or_else(Map::new, |spec| {
-                corrected_argument(spec, arguments, name, domain)
+                if tick_range_field {
+                    minimal_arguments(spec, arguments, domain)
+                } else {
+                    corrected_argument(spec, arguments, name, domain)
+                }
             });
             if name == "voiceSubdivisions" && tool_name == Some("yeban_propose_section") {
                 let received = arguments
@@ -190,10 +201,21 @@ pub fn tool_call_error(
                 );
             }
             let dropped = (!template.contains_key(name)).then_some(name.as_str());
-            data.insert(
-                "nextStep".to_owned(),
-                next_step_for_template(spec, tool_name.unwrap_or(""), template, dropped),
-            );
+            let next_step = if tick_range_field {
+                json!({
+                    "tool": tool_name.unwrap_or(""),
+                    "arguments": Value::Object(template),
+                    "needsReplacement": true,
+                    "action": format!(
+                        "`{name}` 必须是 ≥ 0 的整数 tick 且保证 `startTick < endTick`：\
+                         模板保留原值并标 needsReplacement，换成合法整数后重试；\
+                         不要原样重放，模板不会替你把 `endTick` 填成 0"
+                    ),
+                })
+            } else {
+                next_step_for_template(spec, tool_name.unwrap_or(""), template, dropped)
+            };
+            data.insert("nextStep".to_owned(), next_step);
         }
         ToolCallError::ParamLengthOutOfRange { name, min, max } => {
             reason(&mut data, "paramLengthOutOfRange");
@@ -1829,6 +1851,31 @@ fn next_step_for_domain_inner(
                  把该字段改成有限数字后重试；不要原样重放，模板不会替你删掉该字段或填入可写数值",
             )
         }
+        // ISS-MYB1MGXJ-E1BCDB: an equal/reversed export range must not be
+        // "repaired" by deleting the optional `startTick` (or rewriting a
+        // nested `outputs[].startTick` to 0) while keeping `endTick`:
+        // replaying that template exports `[0, endTick)`, a different
+        // range than requested. Keep both endpoints verbatim and make
+        // the caller pick a non-empty range explicitly; `0/0` likewise
+        // must not come back as an executable `endTick: 0` template.
+        Some(
+            "invalidExportRange"
+            | "invalidRenderRange"
+            | "renderOutputsInvalidRange"
+            | "sectionRangeEmpty",
+        ) => Some(
+            "导出区间为空或反转：模板保留原 `startTick`/`endTick`（或 section 选择器）\
+             并标 needsReplacement。把区间改成非空的 `startTick < endTick` 后重试；\
+             不要原样重放，也不要删掉 `startTick`——那会导出 `[0, endTick)` 另一段音频",
+        ),
+        // Same issue, illegal tick value (negative / fractional): never
+        // substitute `0` (doomed for `endTick`, silently re-scoped for
+        // `startTick`) and never drop the field (full-length export).
+        Some("invalidRangeTick") => Some(
+            "区间 tick 不合法：模板保留原值并标 needsReplacement。把该字段改成 \
+             ≥ 0 的整数 tick 且保证 `startTick < endTick` 后重试；不要原样重放，\
+             模板不会替你把 `endTick` 填成 0 或删掉该字段",
+        ),
         _ => None,
     };
     if let Some(action) = conflict_action {

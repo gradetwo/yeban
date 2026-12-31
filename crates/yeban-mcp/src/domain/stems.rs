@@ -302,13 +302,15 @@ fn parse_tick_argument(
     match arguments.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(number)) => number.as_u64().map(Some).ok_or_else(|| {
-            Fault::invalid_param_msg(format!(
-                "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"
-            ))
+            Fault::invalid_param(
+                format!("`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"),
+                json!({ "field": name, "reason": "invalidRangeTick", "received": number }),
+            )
         }),
-        Some(other) => Err(Fault::invalid_param_msg(format!(
-            "`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"
-        ))),
+        Some(other) => Err(Fault::invalid_param(
+            format!("`{name}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"),
+            json!({ "field": name, "reason": "invalidRangeTick", "received": other }),
+        )),
     }
 }
 
@@ -448,7 +450,8 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
     {
         return Err(fault_json!(invalid_param, format!(
                 "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
-            ), "startTick": start, "endTick": end));
+            ), "field": "startTick", "reason": "invalidRenderRange",
+               "startTick": start, "endTick": end));
     }
     Ok(StemRequest {
         out_dir,

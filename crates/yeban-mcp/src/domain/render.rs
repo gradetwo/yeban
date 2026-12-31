@@ -2435,10 +2435,13 @@ fn validate_tick_range(
         && start >= end
     {
         let mut data = serde_json::json!({
+            "field": "startTick",
+            "reason": "invalidRenderRange",
             "startTick": start,
             "endTick": end,
         });
         if let Some(index) = output_index {
+            data["field"] = Value::from(format!("outputs[{index}].startTick"));
             data["index"] = Value::from(index);
             data["reason"] = Value::from("renderOutputsInvalidRange");
             data["maxOutputs"] = Value::from(MAX_RENDER_OUTPUTS);
@@ -2491,13 +2494,23 @@ fn parse_tick_labeled(value: Option<&Value>, label: &str) -> Result<Option<u64>,
     match value {
         None => Ok(None),
         Some(Value::Number(number)) => number.as_u64().map(Some).ok_or_else(|| {
-            Fault::invalid_param_msg(format!(
-                "`{label}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"
-            ))
+            Fault::invalid_param(
+                format!("`{label}` 必须是 ≥ 0 的整数 tick, 实际收到 {number}"),
+                serde_json::json!({
+                    "field": label,
+                    "reason": "invalidRangeTick",
+                    "received": number,
+                }),
+            )
         }),
-        Some(other) => Err(Fault::invalid_param_msg(format!(
-            "`{label}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"
-        ))),
+        Some(other) => Err(Fault::invalid_param(
+            format!("`{label}` 必须是 ≥ 0 的整数 tick, 实际收到 {other}"),
+            serde_json::json!({
+                "field": label,
+                "reason": "invalidRangeTick",
+                "received": other,
+            }),
+        )),
     }
 }
 
@@ -4825,7 +4838,8 @@ pub(crate) fn resolve_render_range(
             end_tick,
         }) => Err(fault_json!(invalid_param, format!(
                     "`startTick` = {start_tick} 必须小于 `endTick` = {end_tick} (区间是左闭右开的 [startTick, endTick))"
-                ), "startTick": start_tick, "endTick": end_tick)),
+                ), "field": "startTick", "reason": "invalidRenderRange",
+                   "startTick": start_tick, "endTick": end_tick)),
         Err(yeban_model::render_range::RenderRangeError::ExplicitFramesOverrun {
             start_tick,
             end_tick,
