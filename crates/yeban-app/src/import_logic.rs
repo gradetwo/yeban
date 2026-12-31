@@ -923,6 +923,7 @@ fn build_project(
         },
         transport: TransportConfig::default(),
         markers: Vec::new(),
+        placement_cues: BTreeMap::new(),
         sections: BTreeMap::new(),
         tracks,
         track_order: Vec::new(),
