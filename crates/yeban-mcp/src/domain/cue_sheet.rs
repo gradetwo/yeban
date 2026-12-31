@@ -276,10 +276,13 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
                 .section_index
                 .map(|idx| section_names[idx])
                 .unwrap_or("");
+            // Number escapes like name and notes (T-FIX-2020962): write
+            // validation rejects control characters in number, but legacy
+            // or hand-edited data must still keep one cue on one line.
             let number = if row.cue_number.is_empty() {
-                "-"
+                "-".to_owned()
             } else {
-                row.cue_number.as_str()
+                text_escape(&row.cue_number)
             };
             let name = if row.cue_name.is_empty() {
                 row.clip_name.as_str()
@@ -435,6 +438,45 @@ mod tests {
             csv.content.contains(",3840,3.000,"),
             "csv startSeconds must integrate tempo_map: {}",
             csv.content
+        );
+    }
+
+    #[test]
+    fn cue_text_escapes_number_newline_onto_one_line() {
+        // T-FIX-2020962: a cue number carrying a raw newline (legacy or
+        // hand-edited project data bypassing write validation) must not
+        // split one cue row into two text lines; name and notes already
+        // escape, number must match.
+        let mut project = yeban_model::samples::filled_project();
+        let placement_id = *project
+            .tracks
+            .values()
+            .find_map(|track| track.clips.keys().next())
+            .expect("filled project has a placement");
+        project.placement_cues.insert(
+            placement_id,
+            yeban_model::PlacementCue {
+                name: "Act\nOne".to_owned(),
+                number: "Q1\nQ2".to_owned(),
+                notes: "standby\nGO".to_owned(),
+                standby: true,
+            },
+        );
+        let text = plan(&project, CueSheetFormat::Text);
+        assert!(
+            text.content.contains("#Q1\\nQ2 | Act\\nOne |"),
+            "number and name must escape onto the cue line: {}",
+            text.content
+        );
+        assert!(
+            text.content.contains("notes=standby\\nGO"),
+            "notes must escape onto the cue line: {}",
+            text.content
+        );
+        assert!(
+            !text.content.contains("#Q1\nQ2"),
+            "raw newline in number splits the cue row: {}",
+            text.content
         );
     }
 }
