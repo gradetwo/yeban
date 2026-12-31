@@ -409,6 +409,11 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
                 .map(|(_, kind)| Value::from(kind))
         })
         .or_else(|| {
+            (data.get("reason").and_then(Value::as_str) == Some("clipPlacementNotFound"))
+                .then(|| data.get("placementId").cloned())
+                .flatten()
+        })
+        .or_else(|| {
             path.as_deref()
                 .and_then(|path| argument_at(call, path))
                 .cloned()
@@ -441,6 +446,7 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
             .get("trackName")
             .or_else(|| data.get("clipName"))
             .or_else(|| data.get("name"))
+            .or_else(|| data.get("placementId"))
             .or_else(|| data.get("trackId"))
             .or_else(|| data.get("clipId"))
             .or_else(|| data.get("entityId"))
@@ -717,6 +723,9 @@ fn infer_path(code: &str, data: &Map<String, Value>, call: &ToolCall) -> Option<
     let reason = data.get("reason").and_then(Value::as_str).unwrap_or("");
     match code {
         "TRACK_NOT_FOUND" => Some("trackId".to_owned()),
+        // T-FIX-2021008: a missing placement blames the placement
+        // identity, not the material clip id the hint warns against.
+        "CLIP_NOT_FOUND" if reason == "clipPlacementNotFound" => Some("placementId".to_owned()),
         "CLIP_NOT_FOUND" => Some("clipId".to_owned()),
         "PROPOSAL_NOT_FOUND" => Some("proposalId".to_owned()),
         "ENTITY_NOT_FOUND" => match reason {
@@ -910,6 +919,37 @@ fn entity_candidates(code: &str, data: &Map<String, Value>, domain: &Domain) -> 
                 })
             })
             .collect(),
+        // T-FIX-2021008: placement candidates are placement identities
+        // (scoped to the named track when one is given), never material
+        // clip-pool ids a retry would reject again.
+        "CLIP_NOT_FOUND"
+            if data.get("reason").and_then(Value::as_str) == Some("clipPlacementNotFound") =>
+        {
+            let named_track = data.get("trackId").and_then(Value::as_str);
+            project
+                .tracks
+                .values()
+                .filter(|track| named_track.is_none_or(|id| track.id.to_canonical_string() == id))
+                .flat_map(|track| {
+                    track.clips.values().map(move |placement| {
+                        let clip_name = project
+                            .clip_pool
+                            .get(&placement.clip_id)
+                            .map(|entry| entry.name.clone())
+                            .unwrap_or_default();
+                        json!({
+                            "id": placement.id.to_canonical_string(),
+                            "name": clip_name,
+                            "placementId": placement.id.to_canonical_string(),
+                            "trackId": track.id.to_canonical_string(),
+                            "trackName": track.name,
+                            "clipId": placement.clip_id.to_canonical_string(),
+                            "clipName": clip_name,
+                        })
+                    })
+                })
+                .collect()
+        }
         "CLIP_NOT_FOUND" => project
             .clip_pool
             .values()
