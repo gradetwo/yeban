@@ -174,6 +174,14 @@ fn simulate_heartbeat_save_sync(h: &Harness) -> Option<PathBuf> {
     auth_path
 }
 
+fn same_file_path(a: &Path, b: &Path) -> bool {
+    a == b
+        || matches!(
+            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (Ok(ca), Ok(cb)) if ca == cb
+        )
+}
+
 #[test]
 fn template_copy_never_overwrites_user_template_and_save_as_writes_new_file() {
     let _gate = test_guard();
@@ -241,7 +249,11 @@ fn template_copy_never_overwrites_user_template_and_save_as_writes_new_file() {
     ui.invoke_save_project();
     assert!(
         wait_until(
-            || copy.exists() && h.authority.active_path().as_deref() == Some(copy.as_path()),
+            || copy.exists()
+                && h.authority
+                    .active_path()
+                    .as_deref()
+                    .is_some_and(|active| same_file_path(active, &copy)),
             5_000,
         ),
         "首次保存应走另存选择器写新文件；status={} authority={:?} calls={}",
@@ -365,10 +377,14 @@ fn named_project_ctrl_s_still_writes_back_to_original_file() {
         "命名工程 Ctrl+S 必须直写原文件；status={}",
         ui.get_save_status()
     );
-    assert_eq!(
-        h.authority.active_path().as_deref(),
-        Some(named.as_path()),
-        "命名工程保存后落点仍是原文件"
+    assert!(
+        h.authority
+            .active_path()
+            .as_deref()
+            .is_some_and(|active| same_file_path(active, &named)),
+        "命名工程保存后落点仍是原文件：got={:?} expected={}",
+        h.authority.active_path(),
+        named.display()
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -38,8 +38,9 @@ fn collapsed_folder_project(children: usize, collapsed: bool) -> YebanProjectV1 
     folder.id = EntityId::new();
     let folder_id = folder.id;
     project.insert_track(folder).expect("insert folder");
-    project.track_order.push(folder_id);
     project.routing_graph.nodes.push(folder_id);
+    let mut track_order = Vec::with_capacity(children + 1);
+    track_order.push(folder_id);
 
     for index in 1..=children {
         let mut child = TrackV3 {
@@ -52,7 +53,9 @@ fn collapsed_folder_project(children: usize, collapsed: bool) -> YebanProjectV1 
         let child_id = child.id;
         project.insert_track(child).expect("insert leaf track");
         project.routing_graph.nodes.push(child_id);
+        track_order.push(child_id);
     }
+    project.track_order = track_order;
     project.routing_graph.sort_nodes();
     project.validate().expect("fixture project is valid");
     project
