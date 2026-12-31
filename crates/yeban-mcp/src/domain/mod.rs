@@ -6311,6 +6311,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(plan)
 }
 
+/// `mappings` 合法形状提示（T-FIX-2020992）：非法形状报错必须带正确形状，
+/// 与 `tools/list` 的 items 子 schema 同一份变体/字段清单。
+const MACRO_MAPPINGS_SHAPE_HINT: &str = "mappings 每项 = {\"target\": <单键变体对象>, \"depth\": <数字>}，target 变体与必填字段 (snake_case): TrackVolume{track_id} / TrackPan{track_id} / SendGain{track_id, edge_id} / DeviceParam{track_id, slot_index, param_index} / Macro{track_id, macro_index} / MidiCc{track_id, controller, channel?}；例 {\"target\":{\"SendGain\":{\"track_id\":\"…\",\"edge_id\":\"…\"}},\"depth\":0.5}；缺省或 null = 不动映射";
+
 /// `set_macro` 的 `mappings[]` 闭形状校验（ISS-MY9POF9V-649677）：
 /// item 层与 `target` 变体内部的未知键必须响亮拒绝并指名，与顶层参数
 /// 闭形状一致；serde 反序列化会静默丢弃未知键，拼写错误因此假成功。
@@ -6364,6 +6368,7 @@ fn reject_unknown_macro_mapping_keys(raw: &Value) -> Result<(), Fault> {
         "field": "mappings",
         "unsupportedFields": unknown,
         "supportedFields": ["target", "depth"],
+        "hint": MACRO_MAPPINGS_SHAPE_HINT,
     ))
 }
 
@@ -6392,7 +6397,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             reject_unknown_macro_mapping_keys(raw)?;
             let new_mappings: Vec<MacroMapping> =
                 serde_json::from_value(raw.clone()).map_err(|error| {
-                    fault_json!(invalid_param, format!("`mappings` 解析失败: {error}"), "detail": error.to_string())
+                    fault_json!(invalid_param, format!("`mappings` 解析失败: {error}"), "detail": error.to_string(), "field": "mappings", "hint": MACRO_MAPPINGS_SHAPE_HINT)
                 })?;
             let mapping_ops = macros::plan_set_macro_mappings(
                 project,

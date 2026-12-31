@@ -7940,8 +7940,195 @@
               "type": "integer"
             },
             "mappings": {
-              "description": "整体替换该宏的映射列表 (T-FIX-93 同批): 每项 = {\"target\": <AutomationTarget 同形载荷, 例如 {\"TrackVolume\":{\"trackId\":\"…\"}}> , \"depth\": <目标单位振幅, #297>}。提供时在值调整的级联展开之后追加 Op::SetMacroMappings (old = 文档现值, 陈旧载荷在模型层逐项相等校验; 空数组 = 清空全部映射, 一等状态); 缺省 / null = 不动映射",
-              "type": "array"
+              "description": "整体替换该宏的映射列表 (T-FIX-93 同批): 每项 = {\"target\": <AutomationTarget 同形载荷, 例如 {\"TrackVolume\":{\"track_id\":\"…\"}}>, \"depth\": <目标单位振幅, #297>}，target 各变体的字段形状与必填项见本参数 items 子 schema (字段名 snake_case)。提供时在值调整的级联展开之后追加 Op::SetMacroMappings (old = 文档现值, 陈旧载荷在模型层逐项相等校验; 空数组 = 清空全部映射, 一等状态); 缺省 / null = 不动映射",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "target",
+                  "depth"
+                ],
+                "properties": {
+                  "target": {
+                    "description": "AutomationTarget 同形载荷: 单键对象，键为变体名，值为该变体的 snake_case 字段对象",
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "TrackVolume"
+                        ],
+                        "properties": {
+                          "TrackVolume": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "track_id"
+                            ],
+                            "properties": {
+                              "track_id": {
+                                "type": "string",
+                                "description": "目标音轨 EntityId (26 字符 ULID)"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "TrackPan"
+                        ],
+                        "properties": {
+                          "TrackPan": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "track_id"
+                            ],
+                            "properties": {
+                              "track_id": {
+                                "type": "string",
+                                "description": "目标音轨 EntityId (26 字符 ULID)"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "SendGain"
+                        ],
+                        "properties": {
+                          "SendGain": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "track_id",
+                              "edge_id"
+                            ],
+                            "properties": {
+                              "track_id": {
+                                "type": "string",
+                                "description": "目标音轨 EntityId (26 字符 ULID)"
+                              },
+                              "edge_id": {
+                                "type": "string",
+                                "description": "发送路由边 EntityId (26 字符 ULID)"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "DeviceParam"
+                        ],
+                        "properties": {
+                          "DeviceParam": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "track_id",
+                              "slot_index",
+                              "param_index"
+                            ],
+                            "properties": {
+                              "track_id": {
+                                "type": "string",
+                                "description": "目标音轨 EntityId (26 字符 ULID)"
+                              },
+                              "slot_index": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "param_index": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "Macro"
+                        ],
+                        "properties": {
+                          "Macro": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "track_id",
+                              "macro_index"
+                            ],
+                            "properties": {
+                              "track_id": {
+                                "type": "string",
+                                "description": "目标音轨 EntityId (26 字符 ULID)"
+                              },
+                              "macro_index": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "MidiCc"
+                        ],
+                        "properties": {
+                          "MidiCc": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "track_id",
+                              "controller"
+                            ],
+                            "properties": {
+                              "track_id": {
+                                "type": "string",
+                                "description": "目标音轨 EntityId (26 字符 ULID)"
+                              },
+                              "controller": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 127,
+                                "description": "MIDI 控制器号 (0..=127)"
+                              },
+                              "channel": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 15,
+                                "description": "MIDI 通道 (0..=15)，可缺省 (沿用本轨通道)"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "depth": {
+                    "type": "number",
+                    "description": "映射振幅 (目标单位)"
+                  }
+                }
+              }
             },
             "mergeCommitMessage": {
               "maxLength": 2000,

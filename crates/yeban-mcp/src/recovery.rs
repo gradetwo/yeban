@@ -2616,7 +2616,7 @@ fn range_aware_default(spec: &ToolSpec, param: &crate::tools::ParamSpec) -> Valu
         _ => match param.json_type {
             "boolean" => Value::Bool(false),
             "integer" | "number" => Value::from(0),
-            "array" => json!([]),
+            "array" | "array|null" => json!([]),
             "object" => json!({}),
             _ => Value::from("<replace>"),
         },

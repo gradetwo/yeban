@@ -452,7 +452,7 @@ fn fixture_argument(tool_name: &str, param: &ParamSpec) -> Value {
             "integer" => Value::from(1),
             "number" => Value::from(1.0),
             "boolean" => Value::from(true),
-            "array" => Value::Array(Vec::new()),
+            "array" | "array|null" => Value::Array(Vec::new()),
             _ => Value::Object(Map::new()),
         },
     }

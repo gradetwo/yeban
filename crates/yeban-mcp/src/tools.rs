@@ -396,8 +396,21 @@ impl ParamSpec {
             "array" => value.is_array(),
             "object" => value.is_object(),
             "string|object" => value.is_string() || value.is_object(),
+            // T-FIX-2020992: 显式 null 与缺省同义的参数（如 set_macro
+            // mappings，客户端常序列化显式 null）。
+            "array|null" => value.is_array() || value.is_null(),
             _ => false,
         }
+    }
+}
+
+/// 注册表 `json_type` 的广播形态：联合类型（`string|object`、`array|null`）
+/// 广播为 JSON Schema 的 type 数组，单一类型保持字符串。
+fn json_type_value(json_type: &'static str) -> Value {
+    if json_type.contains('|') {
+        Value::Array(json_type.split('|').map(Value::from).collect())
+    } else {
+        Value::from(json_type)
     }
 }
 
@@ -1778,11 +1791,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "目标宏值 (宏位置, 值域 0..=1; 越界由模型层拒绝)",
             ),
-            param(
+            schema_param(
                 "mappings",
-                "array",
+                "array|null",
                 false,
-                "整体替换该宏的映射列表: 每项 = {\"target\": <AutomationTarget 同形载荷>, \"depth\": <目标单位振幅>}。提供时在值调整的级联展开之后追加 `Op::SetMacroMappings` (old = 文档现值, 陈旧载荷在模型层逐项相等校验; 空数组 = 清空全部映射); 缺省 / null = 不动映射",
+                "整体替换该宏的映射列表: 每项 = {\"target\": <AutomationTarget 同形载荷>, \"depth\": <目标单位振幅>}，target 各变体的字段形状与必填项见本参数 `items` 子 schema (字段名 snake_case，如 {\"SendGain\":{\"track_id\":\"…\",\"edge_id\":\"…\"}})。提供时在值调整的级联展开之后追加 `Op::SetMacroMappings` (old = 文档现值, 陈旧载荷在模型层逐项相等校验; 空数组 = 清空全部映射); 缺省 / null = 不动映射",
+                ToolSpec::macro_mappings_schema,
             ),
             param(
                 INCLUDE_OPS_PARAM,
@@ -5027,6 +5041,92 @@ impl ToolSpec {
         })
     }
 
+    /// T-FIX-2020992：`yeban_set_macro` 的 `mappings` 值 schema。items 子
+    /// schema 披露 target 六个变体的字段形状与必填项（字段名 snake_case，
+    /// 与模型层 `AutomationTarget` 的 serde 载荷逐字一致），agent 仅凭
+    /// `tools/list` 即可构造合法 mappings；`null` 与缺省同义（不动映射）。
+    #[must_use]
+    pub fn macro_mappings_schema() -> Value {
+        fn field_schema(field: &str) -> Value {
+            match field {
+                "track_id" => serde_json::json!({
+                    "type": "string",
+                    "description": "目标音轨 EntityId (26 字符 ULID)",
+                }),
+                "edge_id" => serde_json::json!({
+                    "type": "string",
+                    "description": "发送路由边 EntityId (26 字符 ULID)",
+                }),
+                "controller" => serde_json::json!({
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 127,
+                    "description": "MIDI 控制器号 (0..=127)",
+                }),
+                "channel" => serde_json::json!({
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 15,
+                    "description": "MIDI 通道 (0..=15)，可缺省 (沿用本轨通道)",
+                }),
+                _ => serde_json::json!({ "type": "integer", "minimum": 0 }),
+            }
+        }
+        // (变体名, 必填字段, 可选字段) —— 与 AutomationTarget 六变体逐一对应。
+        const VARIANTS: [(&str, &[&str], &[&str]); 6] = [
+            ("TrackVolume", &["track_id"], &[]),
+            ("TrackPan", &["track_id"], &[]),
+            ("SendGain", &["track_id", "edge_id"], &[]),
+            (
+                "DeviceParam",
+                &["track_id", "slot_index", "param_index"],
+                &[],
+            ),
+            ("Macro", &["track_id", "macro_index"], &[]),
+            ("MidiCc", &["track_id", "controller"], &["channel"]),
+        ];
+        let branches: Vec<Value> = VARIANTS
+            .iter()
+            .map(|(variant, required, optional)| {
+                let mut properties = Map::new();
+                for field in required.iter().chain(optional.iter()) {
+                    properties.insert((*field).to_owned(), field_schema(field));
+                }
+                serde_json::json!({
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [variant],
+                    "properties": {
+                        (*variant): {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": required,
+                            "properties": Value::Object(properties),
+                        },
+                    },
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "type": ["array", "null"],
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["target", "depth"],
+                "properties": {
+                    "target": {
+                        "description": "AutomationTarget 同形载荷: 单键对象，键为变体名，值为该变体的 snake_case 字段对象",
+                        "oneOf": branches,
+                    },
+                    "depth": {
+                        "type": "number",
+                        "description": "映射振幅 (目标单位)",
+                    },
+                },
+            },
+        })
+    }
+
     /// T-FIX-1732：`yeban_open_project` 的 `timeSignature` 值 schema
     #[must_use]
     pub fn time_signature_schema() -> Value {
@@ -5092,7 +5192,7 @@ impl ToolSpec {
                     property.insert(key.to_owned(), value);
                 }
             }
-            property.insert("type".to_owned(), Value::from(spec.json_type));
+            property.insert("type".to_owned(), json_type_value(spec.json_type));
             property.insert("description".to_owned(), Value::from(spec.doc));
             if let Some(min) = spec.min_len {
                 property.insert("minLength".to_owned(), Value::from(min as u64));
@@ -5121,7 +5221,7 @@ impl ToolSpec {
             properties.insert(spec.name.to_owned(), canonical_property);
             for alias in spec.aliases {
                 let mut alias_property = Map::new();
-                alias_property.insert("type".to_owned(), Value::from(spec.json_type));
+                alias_property.insert("type".to_owned(), json_type_value(spec.json_type));
                 alias_property.insert(
                     "description".to_owned(),
                     Value::from(format!("Alias of `{}`.", spec.name)),
