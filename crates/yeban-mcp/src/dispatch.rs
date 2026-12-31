@@ -996,7 +996,13 @@ impl Dispatcher {
             };
         }
         let cacheable_tool = !is_effectively_read_only(call, None);
-        let args_fingerprint = canonical_args_fingerprint(call);
+        // Fingerprint is only consulted when an idempotency key is present;
+        // skip the canonicalization/validation work for keyless calls.
+        let args_fingerprint = if cacheable_tool && call.idempotency_key().is_some() {
+            canonical_args_fingerprint(call, &self.domain)
+        } else {
+            String::new()
+        };
         let project_scope = project_idempotency_scope(&self.domain);
         let idempotency_key = cacheable_tool
             .then(|| scoped_idempotency_key(call, &project_scope))
@@ -1258,8 +1264,77 @@ fn is_error_outcome(payload: &Result<Value, ErrorObject>) -> bool {
 }
 
 /// 领域实参的规范 JSON 指纹（`serde_json::Map` 在无 `preserve_order` 时键有序）。
-fn canonical_args_fingerprint(call: &ToolCall) -> String {
-    serde_json::to_string(&call.domain_arguments()).unwrap_or_default()
+///
+/// ISS-MYA3O4TR-CC6AE3：仅对 schema/执行已声明等价的形式做规范化，保证
+/// retry 重新拼参（如 `trackIds` 顺序/重复、render 区间等价写法）命中同一
+/// 幂等缓存，而不是响亮冲突后重渲；未声明等价的工具/实参保持逐字节原样。
+fn canonical_args_fingerprint(call: &ToolCall, domain: &Domain) -> String {
+    let mut arguments = call.domain_arguments();
+    match call.tool.name {
+        "yeban_export_stems" => normalize_export_stems_fingerprint_arguments(&mut arguments),
+        "yeban_render_master" | "yeban_render_master_start" => {
+            if let Some(project) = domain.active_project() {
+                normalize_render_fingerprint_arguments(&mut arguments, project);
+            }
+        }
+        _ => {}
+    }
+    serde_json::to_string(&arguments).unwrap_or_default()
+}
+
+/// `yeban_export_stems.trackIds` schema 声明「顺序无关, 重复会被去重」，执行也去重；
+/// 指纹按排序去重后的集合计算。仅全部为字符串的非空数组参与规范化（坏参不缓存）。
+fn normalize_export_stems_fingerprint_arguments(arguments: &mut Map<String, Value>) {
+    let Some(Value::Array(items)) = arguments.get_mut("trackIds") else {
+        return;
+    };
+    if items.is_empty() || !items.iter().all(Value::is_string) {
+        return;
+    }
+    let mut track_ids: Vec<String> = items
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    track_ids.sort_unstable();
+    track_ids.dedup();
+    *items = track_ids.into_iter().map(Value::String).collect();
+}
+
+/// 渲染区间等价形式归一：`startTick:0` 与省略等价；tick 区间与显式
+/// `frames`/`durationSeconds` 在没有可区分的语义差时按实际输出帧窗口
+/// `[startFrame, endFrame)` 表示（用当前工程 tempo/sampleRate 换算，
+/// 复用 `render::validate_with_sample_rate` 的唯一参数解析口径）。
+/// 参数解析失败（坏参不会进入幂等缓存）或无法确定区间窗口时保持原样。
+fn normalize_render_fingerprint_arguments(
+    arguments: &mut Map<String, Value>,
+    project: &yeban_model::YebanProjectV1,
+) {
+    let Ok(request) =
+        crate::domain::render::validate_with_sample_rate(arguments, Some(project.sample_rate()))
+    else {
+        return;
+    };
+    let tempo = project.tempo();
+    let sample_rate = request.sample_rate.hz();
+    let frames_at = |tick: u64| {
+        tempo
+            .frames_at_tick(tick, yeban_model::PPQ, sample_rate)
+            .unwrap_or(0)
+    };
+    let start_frame = request.start_tick.map_or(0, frames_at);
+    let end_frame = match (request.end_tick, request.frames) {
+        (Some(end_tick), _) => frames_at(end_tick),
+        (None, Some(frames)) => frames,
+        (None, None) => return,
+    };
+    for field in ["startTick", "endTick", "frames", "durationSeconds"] {
+        arguments.remove(field);
+    }
+    arguments.insert(
+        "canonicalRenderWindowFrames".to_owned(),
+        serde_json::json!([start_frame, end_frame]),
+    );
 }
 
 /// 从成功响应中提取落盘产物路径（重放前核验仍在盘上）。
