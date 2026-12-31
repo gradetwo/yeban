@@ -28,6 +28,7 @@
         "duplicatePlacementCueNumber",
         "editOnInaudibleTrack",
         "effectParamShadowed",
+        "emptyProject",
         "exportClipping",
         "exportEndMarkerNotFound",
         "exportTruePeak",

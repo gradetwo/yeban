@@ -129,6 +129,7 @@ fn artifact(land: Option<&str>) -> MusicXmlExportArtifact {
         time_signature_events: 0,
         unsupported: [("loop-not-unrolled".to_owned(), 3u64)].into(),
         sha256: "0".repeat(64),
+        warnings: Vec::new(),
         land_path: land.map(PathBuf::from),
         range: None,
         slice_stats: None,

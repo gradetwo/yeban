@@ -2410,6 +2410,27 @@ fn master_mute_warning(project: &YebanProjectV1) -> Option<Value> {
     }))
 }
 
+/// **空工程预警**（T-FIX-2020891）：没有任何片段摆放时，导出产物必然是
+/// 纯静音/空文件；与 `export_midi` 的 `noMidiContent` 响亮拒绝同口径，
+/// 成功回执必须明示 0 内容与静音由来，不得 `warnings: []` 静默落盘。
+/// 渲染、分轨之外的空导出（MusicXML）共用这一处定义。
+pub(crate) fn empty_project_warning(project: &YebanProjectV1) -> Option<Value> {
+    let placements: usize = project.tracks.values().map(|track| track.clips.len()).sum();
+    if placements > 0 {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "emptyProject",
+        "severity": "warning",
+        "blocking": false,
+        "tracks": project.tracks.len(),
+        "clips": project.clip_pool.len(),
+        "placements": placements,
+        "assets": project.assets.len(),
+        "hint": "工程里没有任何片段摆放（0 内容）：本次产物为空/纯静音，不是完整交付。先添加轨道并写入 MIDI 音符或音频片段摆放，再重新导出；可用 yeban_query_project 核对 tracks 与 clip_pool。",
+    }))
+}
+
 /// 主总线独奏预警：主总线不是音源，独奏不改变源轨可闻性（不是静默 no-op 收据）。
 fn master_solo_warning(project: &YebanProjectV1) -> Option<Value> {
     let master = project.tracks.get(&project.master_bus_track_id)?;
@@ -7464,6 +7485,7 @@ fn finish_single_pass_after_lossy(
     .chain(master_fader_warning(project))
     .chain(master_mute_warning(project))
     .chain(master_solo_warning(project))
+    .chain(empty_project_warning(project))
     .chain(sidechain_missing_consumer_warnings(project))
     .chain(muted_sidechain_key_warnings(project, None))
     .chain(sidechain_skips_warning(&sidechain_skips))

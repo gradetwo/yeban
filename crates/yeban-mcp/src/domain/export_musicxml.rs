@@ -11,6 +11,7 @@ use yeban_model::project::YebanProjectV1;
 
 use super::error::Fault;
 use super::export_range::{ExportRange, SliceStats};
+use super::render::empty_project_warning;
 
 /// `data.encoding` 的取值（唯一字面量，判据从它派生）。
 pub const UTF8_ENCODING: &str = "utf-8";
@@ -99,6 +100,8 @@ pub struct MusicXmlExportArtifact {
     pub sha256: String,
     /// 可选落盘目标（T-FIX-1131）。`None` = 维持只读内联契约（文本内联回传）；
     pub land_path: Option<PathBuf>,
+    /// 非阻断预警（空工程 `emptyProject`，与渲染共用一处定义）。
+    pub warnings: Vec<Value>,
     /// 区间选择器（ISS-MY9ZPVUY-F1C0BF）；`None` = 全工程。
     pub range: Option<ExportRange>,
     /// 切片统计（区间外排除/裁剪计数）。
@@ -130,6 +133,7 @@ impl MusicXmlExportArtifact {
             "sha256": self.sha256,
             "source": MAPPING_SOURCE,
             "readOnly": true,
+            "warnings": self.warnings,
         });
         if let Some(range) = &self.range {
             data["range"] = range.to_value();
@@ -173,6 +177,13 @@ pub fn plan(project: &YebanProjectV1) -> Result<MusicXmlExportArtifact, Fault> {
             .as_str()
             .to_owned(),
         xml: export.xml,
+        warnings: empty_project_warning(project)
+            .map(|mut warning| {
+                warning["parts"] = Value::from(export.report.parts);
+                warning["notes"] = Value::from(export.report.notes);
+                vec![warning]
+            })
+            .unwrap_or_default(),
         land_path: None,
         range: None,
         slice_stats: None,

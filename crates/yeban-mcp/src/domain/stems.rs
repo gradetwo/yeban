@@ -1111,7 +1111,11 @@ fn insert_strip_warnings(value: &mut Value, warnings: &[StripWarning]) {
 pub fn zero_stem_warning() -> Value {
     json!({
         "code": "zeroStemsExported",
+        "severity": "warning",
+        "blocking": false,
+        "stemCount": 0,
         "message": "本次分轨导出 stemCount=0：没有一条轨产生 stem（空轨/静音/无通路见 skippedTracks），outDir 里只有 manifest",
+        "hint": "工程没有可导出的分轨内容（空工程为 0 片段/0 素材）：先添加轨道并写入 MIDI 音符或音频片段摆放，或检查 skippedTracks 的静音/无通路原因，再重新导出；不要把本次成功读作完整交付。",
     })
 }
 
