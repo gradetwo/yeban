@@ -4004,11 +4004,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
-            param(
+            bounded_param(
                 "renderId",
                 "string",
                 true,
                 "`yeban_render_master_start` 返回的任务身份（ULID 字符串）；未知 id 响亮失败",
+                None,
+                Some(256),
             ),
             param(
                 "includeResult",
@@ -4026,11 +4028,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "取消排队中或运行中的异步母带渲染任务：排队中（`phase=queued`）从 FIFO 队列撤销票据；运行中（`phase=master`/`contributions`/`writing`）置协作取消令牌、停止后台渲染并清理临时文件；两者都进入 `state=cancelled` / `phase=cancelled` 终态，保证不创建/覆盖输出文件（`fileWritten:false`），`yeban_render_master_status` 可继续查询该终态（`wasQueued`/`wasRunning`/`phaseBefore` 区分取消时阶段）。已完成/失败/已取消的终态返回 `CONFLICT` + `reason:\"renderAlreadyTerminal\"`；已进入最终原子发布窗口返回 `CONFLICT` + `reason:\"renderAlreadyCommitting\"`；未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:\"renderNotFound\"`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::SessionState,
-        params: &[param(
+        params: &[bounded_param(
             "renderId",
             "string",
             true,
             "要取消的渲染任务身份（`yeban_render_master_start` 返回的 ULID 字符串）；未知 id 响亮失败",
+            None,
+            Some(256),
         )],
         errors: &[ErrorCode::EntityNotFound, ErrorCode::Conflict],
     },

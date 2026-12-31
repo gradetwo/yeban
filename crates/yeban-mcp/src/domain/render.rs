@@ -4742,11 +4742,20 @@ pub(crate) fn resolve_render_range(
             {
                 let requested_frames = range.requested_end_frame.saturating_sub(range.start_frame);
                 Err(render_failed(
-                    format!(
-                        "请求的渲染区间换算为 {requested_frames} 帧，超出单次上限 \
-                         {MAX_RENDER_FRAMES} 帧 (1 小时 @ 48 kHz)；区间超限不钳位到内容末端放行，\
-                         请缩短 startTick/endTick 区间后重试"
-                    ),
+                    if range.requested_end_frame_saturated {
+                        format!(
+                            "请求的渲染区间终点 tick 换算帧数溢出 u64（requestedEndFrame={} 为饱和下界，真值更大），\
+                             远超单次上限 {MAX_RENDER_FRAMES} 帧 (1 小时 @ 48 kHz)；区间超限不钳位到内容末端放行，\
+                             请缩短 startTick/endTick 区间后重试",
+                            range.requested_end_frame
+                        )
+                    } else {
+                        format!(
+                            "请求的渲染区间换算为 {requested_frames} 帧，超出单次上限 \
+                             {MAX_RENDER_FRAMES} 帧 (1 小时 @ 48 kHz)；区间超限不钳位到内容末端放行，\
+                             请缩短 startTick/endTick 区间后重试"
+                        )
+                    },
                     serde_json::json!({
                         "reason": "tickRangeExceedsFrameCap",
                         "startTick": range.start_tick,
@@ -4760,6 +4769,9 @@ pub(crate) fn resolve_render_range(
                         "maxFrames": MAX_RENDER_FRAMES,
                         "fullFrames": range.full_frames,
                         "clampedFrames": range.clamped_frames(),
+                        "requestedEndFrameSaturated": range.requested_end_frame_saturated,
+                        "requestedFramesAtLeast": range.requested_end_frame_saturated,
+                        "clampedFramesAtLeast": range.requested_end_frame_saturated,
                         "stateChanged": false,
                         "hint": "上限按请求区间换算帧数计（钳位前），与显式 frames/durationSeconds 同口径；把 endTick 改到使区间帧数不超过 maxFrames 后重试",
                     }),

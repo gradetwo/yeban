@@ -13380,8 +13380,20 @@ fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolRe
 
 /// `RENDER_NOT_FOUND` 的载荷（带上已知 `renderId` 与修正方向）。
 fn render_not_found(domain: &Domain, render_id: &str) -> Fault {
-    fault_json!(entity_not_found, format!("renderId `{render_id}` 不存在"), "reason": "renderNotFound",
-            "renderId": render_id,
+    // ISS-MYA30L97-3BEF46: never echo an unbounded id back twice; schema
+    // caps renderId at 256 chars, and the echo is truncated regardless.
+    let char_count = render_id.chars().count();
+    let echoed: String = render_id.chars().take(64).collect();
+    let truncated = char_count > 64;
+    let shown = if truncated {
+        format!("{echoed}…")
+    } else {
+        echoed
+    };
+    fault_json!(entity_not_found, format!("renderId `{shown}` 不存在"), "reason": "renderNotFound",
+            "renderId": shown,
+            "renderIdLength": char_count,
+            "renderIdTruncated": truncated,
             "knownRenderIds": domain.render_tasks.ids(),
             "correctiveHint": "先用 yeban_render_master_start 启动渲染并保存返回的 renderId；\
                                未知 id 不会被静默等待或当成成功。",)

@@ -28,6 +28,10 @@ pub struct RenderRange {
     pub end_frame: u64,
     /// 请求的结束帧（不含，钳位前；等于 `end_frame` 表示未钳位）。
     pub requested_end_frame: u64,
+    /// `requested_end_frame` 是否为 tick→帧换算溢出后的饱和下界
+    /// （真值 ≥ u64::MAX，披露时不得把饱和值当精确请求帧数，
+    /// ISS-MYA4AUIR-416A78）。
+    pub requested_end_frame_saturated: bool,
     /// 本次全程渲染的总帧数（区间的参照系）。
     pub full_frames: u64,
 }
@@ -111,6 +115,10 @@ impl RenderRange {
                 "clampedFrames".to_owned(),
                 Value::from(self.clamped_frames()),
             );
+            if self.requested_end_frame_saturated {
+                map.insert("requestedEndFrameSaturated".to_owned(), Value::from(true));
+                map.insert("clampedFramesAtLeast".to_owned(), Value::from(true));
+            }
         }
         value
     }
@@ -134,15 +142,28 @@ impl RenderRange {
             "endFrame": self.end_frame,
             "fullFrames": self.full_frames,
             "clampedFrames": clamped,
-            "hint": format!(
-                "请求的渲染区间帧 [{}, {}) 越过内容末端 {} 帧，已钳位为 [{}, {})，钳位 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
-                self.start_frame,
-                self.requested_end_frame,
-                self.full_frames,
-                self.start_frame,
-                self.end_frame,
-                clamped,
-            ),
+            "requestedEndFrameSaturated": self.requested_end_frame_saturated,
+            "clampedFramesAtLeast": self.requested_end_frame_saturated,
+            "hint": if self.requested_end_frame_saturated {
+                format!(
+                    "请求的渲染区间终点 tick 换算帧数溢出 u64（requestedEndFrame={} 为饱和下界，真值更大），越过内容末端 {} 帧，已钳位为 [{}, {})，钳位至少 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
+                    self.requested_end_frame,
+                    self.full_frames,
+                    self.start_frame,
+                    self.end_frame,
+                    clamped,
+                )
+            } else {
+                format!(
+                    "请求的渲染区间帧 [{}, {}) 越过内容末端 {} 帧，已钳位为 [{}, {})，钳位 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
+                    self.start_frame,
+                    self.requested_end_frame,
+                    self.full_frames,
+                    self.start_frame,
+                    self.end_frame,
+                    clamped,
+                )
+            },
         }))
     }
 }
@@ -208,6 +229,7 @@ pub fn resolve_render_range(
         start_frame,
         end_frame,
         requested_end_frame,
+        requested_end_frame_saturated: requested_end_frame == u64::MAX,
         full_frames,
     }))
 }

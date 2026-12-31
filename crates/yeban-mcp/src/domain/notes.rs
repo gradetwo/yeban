@@ -5396,7 +5396,14 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_TRACK_DELAY_KIND,
                 "unknownSetTrackDelayField",
             )?;
-            let delay_samples = read_optional_i32(object, SET_TRACK_DELAY_SAMPLES_FIELD)?;
+            let delay_samples = if object.contains_key(SET_TRACK_DELAY_SAMPLES_FIELD) {
+                Some(read_phase_align_samples(
+                    object,
+                    SET_TRACK_DELAY_SAMPLES_FIELD,
+                )?)
+            } else {
+                None
+            };
             let delay_ms = read_optional_finite_f64(object, SET_TRACK_DELAY_MS_FIELD)?;
             let (delay_samples, delay_ms) = match (delay_samples, delay_ms) {
                 (Some(_), Some(_)) => {
@@ -5474,7 +5481,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 track_id: read_id(object, SET_CLIP_PLACEMENT_OFFSET_TRACK_FIELD)?,
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_OFFSET_PLACEMENT_FIELD)?,
                 old_offset_samples: 0,
-                new_offset_samples: read_required_i32(
+                new_offset_samples: read_phase_align_samples(
                     object,
                     SET_CLIP_PLACEMENT_OFFSET_OFFSET_FIELD,
                 )?,
@@ -17552,20 +17559,26 @@ fn read_i8(object: &Map<String, Value>, field: &str) -> Result<i8, Fault> {
     })
 }
 
-/// 读一个**必填**的 `i32` 字段：缺键 ⇒ `missing`；非整数 ⇒ `INVALID_PARAMETER_RANGE`；
-fn read_required_i32(object: &Map<String, Value>, field: &str) -> Result<i32, Fault> {
+/// 读相位对齐采样字段（`offsetSamples`/`delaySamples`）：模型合法区间是
+/// ±[`yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES`] 采样，不是 i32
+/// 全域。越界错误必须报模型区间并带 `min`/`max`，否则 recovery 的
+/// nextStep 只会钳到 i32 极值、照抄重试仍越界（ISS-MYA30K9F-DC17FA）。
+fn read_phase_align_samples(object: &Map<String, Value>, field: &str) -> Result<i32, Fault> {
     let number = read_i64(object, field)?;
-    i32::try_from(number).map_err(|_| {
-        fault_json!(out_of_range, format!("`{field}` 越界: {number} 不在 -2147483648..=2147483647"), "field": field, "value": number)
-    })
-}
-
-/// 读一个**可选**的 `i32` 字段：整键缺省 = `None`；给了则按 [`read_required_i32`] 读。
-fn read_optional_i32(object: &Map<String, Value>, field: &str) -> Result<Option<i32>, Fault> {
-    if !object.contains_key(field) {
-        return Ok(None);
+    let max = i64::from(yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES);
+    if !(-max..=max).contains(&number) {
+        return Err(fault_json!(
+            out_of_range,
+            format!("`{field}` 越界: {number} 不在 -{max}..={max}"),
+            "field": field,
+            "value": number,
+            "min": -max,
+            "max": max
+        ));
     }
-    read_required_i32(object, field).map(Some)
+    i32::try_from(number).map_err(|_| {
+        fault_json!(out_of_range, format!("`{field}` 越界: {number} 不在 -{max}..={max}"), "field": field, "value": number, "min": -max, "max": max)
+    })
 }
 
 /// 读一个**可选**的有限 `f64` 字段：整键缺省 = `None`；给了则按
