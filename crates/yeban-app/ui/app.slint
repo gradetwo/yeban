@@ -1158,6 +1158,8 @@ export component MainWindow inherits Window {
     in-out property <bool> new-project-confirm-open: false;
     in-out property <bool> open-project-confirm-open: false;
     in-out property <string> open-project-confirm-detail: "";
+    // T-FIX-2020616：未保存确认对话框的 pending 提案披露（个数/ID），空 = 无。
+    in-out property <string> unsaved-pending-detail: "";
     in-out property <bool> new-from-template-confirm-open: false;
     in-out property <bool> recovery-prompt-open: false;
     in-out property <string> recovery-message: "";
@@ -4519,9 +4521,9 @@ export component MainWindow inherits Window {
             background: rgba(0, 0, 0, 78%);
             Rectangle {
                 x: (parent.width - 520px) / 2;
-                y: (parent.height - 148px) / 2;
+                y: (parent.height - (root.unsaved-pending-detail != "" ? 196px : 148px)) / 2;
                 width: 520px;
-                height: 148px;
+                height: root.unsaved-pending-detail != "" ? 196px : 148px;
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -4539,6 +4541,13 @@ export component MainWindow inherits Window {
                         text: @tr("退出前要先保存吗？直接退出会丢掉这次未保存的改动。");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.unsaved-pending-detail;
+                        visible: root.unsaved-pending-detail != "";
+                        color: Tokens.warn-amber;
+                        font-size: Tokens.font-size-xs;
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
@@ -4571,9 +4580,9 @@ export component MainWindow inherits Window {
             background: rgba(0, 0, 0, 78%);
             Rectangle {
                 x: (parent.width - 520px) / 2;
-                y: (parent.height - 148px) / 2;
+                y: (parent.height - (root.unsaved-pending-detail != "" ? 196px : 148px)) / 2;
                 width: 520px;
-                height: 148px;
+                height: root.unsaved-pending-detail != "" ? 196px : 148px;
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -4591,6 +4600,13 @@ export component MainWindow inherits Window {
                         text: @tr("新建空白工程前要先保存吗？直接新建会丢掉这次未保存的改动。");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.unsaved-pending-detail;
+                        visible: root.unsaved-pending-detail != "";
+                        color: Tokens.warn-amber;
+                        font-size: Tokens.font-size-xs;
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
@@ -4652,6 +4668,13 @@ export component MainWindow inherits Window {
                         font-size: Tokens.font-size-xs;
                         wrap: word-wrap;
                     }
+                    Text {
+                        text: root.unsaved-pending-detail;
+                        visible: root.unsaved-pending-detail != "";
+                        color: Tokens.warn-amber;
+                        font-size: Tokens.font-size-xs;
+                        wrap: word-wrap;
+                    }
                     HorizontalLayout {
                         spacing: Tokens.space-4;
                         Rectangle { horizontal-stretch: 1; }
@@ -4682,9 +4705,9 @@ export component MainWindow inherits Window {
             background: rgba(0, 0, 0, 78%);
             Rectangle {
                 x: (parent.width - 520px) / 2;
-                y: (parent.height - 148px) / 2;
+                y: (parent.height - (root.unsaved-pending-detail != "" ? 196px : 148px)) / 2;
                 width: 520px;
-                height: 148px;
+                height: root.unsaved-pending-detail != "" ? 196px : 148px;
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -4702,6 +4725,13 @@ export component MainWindow inherits Window {
                         text: @tr("新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.unsaved-pending-detail;
+                        visible: root.unsaved-pending-detail != "";
+                        color: Tokens.warn-amber;
+                        font-size: Tokens.font-size-xs;
                         wrap: word-wrap;
                     }
                     HorizontalLayout {

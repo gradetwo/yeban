@@ -1538,6 +1538,87 @@ pub(crate) fn resolved_output_parent(output: &Path) -> Result<PathBuf, Fault> {
     resolve_target(&parent_dir(output))
 }
 
+/// 异步渲染启动时捕获的输出目标身份（ISS-MYA9EF17-9A669A）。
+///
+/// `overwrite:true` 是启动时刻对当时目标的授权，不是无限期授权：
+/// 渲染期间目标被新建（启动时不存在）或被改写/替换时，旧任务的
+/// 最终发布不得静默覆盖这份更新的文件（典型：close 后重开做同步
+/// 渲染，孤儿异步任务随后落盘顶掉它，同步回执 sha 与磁盘分叉）。
+/// 身份 = 存在性 + 类型 + 长度 + mtime + 符号链接指向（unix 另加
+/// dev/ino 区分同名替换）；不读文件内容，大文件零额外成本。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OutputTargetSnapshot(Option<TargetIdentity>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TargetIdentity {
+    is_symlink: bool,
+    is_dir: bool,
+    len: u64,
+    modified: Option<SystemTime>,
+    link_target: Option<PathBuf>,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+/// 捕获输出目标当前身份；不存在记为缺席，其余元数据错误响亮失败。
+pub(crate) fn capture_output_target(output: &Path) -> Result<OutputTargetSnapshot, Fault> {
+    match fs::symlink_metadata(output) {
+        Ok(metadata) => {
+            #[cfg(unix)]
+            let (dev, ino) = {
+                use std::os::unix::fs::MetadataExt as _;
+                (metadata.dev(), metadata.ino())
+            };
+            Ok(OutputTargetSnapshot(Some(TargetIdentity {
+                is_symlink: metadata.file_type().is_symlink(),
+                is_dir: metadata.is_dir(),
+                len: metadata.len(),
+                modified: metadata.modified().ok(),
+                link_target: if metadata.file_type().is_symlink() {
+                    fs::read_link(output).ok()
+                } else {
+                    None
+                },
+                #[cfg(unix)]
+                dev,
+                #[cfg(unix)]
+                ino,
+            })))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(OutputTargetSnapshot(None))
+        }
+        Err(error) => Err(from_io(
+            &format!("读取输出目标元数据 {}", output.display()),
+            &error,
+        )),
+    }
+}
+
+/// 发布前复检：目标身份与启动捕获不一致 ⇒ 响亮拒绝、不落盘，
+/// 更新的文件原样保留；调用方确认后重新启动渲染即可。
+pub(crate) fn ensure_output_target_unchanged(
+    output: &Path,
+    expected: &OutputTargetSnapshot,
+) -> Result<(), Fault> {
+    if &capture_output_target(output)? == expected {
+        return Ok(());
+    }
+    Err(fault_json!(
+        conflict,
+        format!(
+            "输出目标在渲染期间被新建或改写，拒绝以启动时的覆盖授权顶掉更新的文件：{}",
+            output.display()
+        ),
+        "reason": "outputTargetChangedDuringRender",
+        "path": output.display().to_string(),
+        "targetExistedAtStart": expected.0.is_some(),
+        "hint": "目标文件比本次渲染更新；确认要覆盖它后重新启动渲染",
+    ))
+}
+
 /// 最终写入前复检：父目录解析后落点与启动捕获不一致 ⇒ 响亮拒绝、不落盘。
 pub(crate) fn ensure_output_parent_unchanged(output: &Path, expected: &Path) -> Result<(), Fault> {
     let actual = resolved_output_parent(output)?;

@@ -418,6 +418,12 @@ impl ProjectAuthorityHandle {
         self.server.host_domain(Domain::open_proposal_rows)
     }
 
+    /// 权威当前未合并提案集的**容器提案段**字节（T-FIX-2020616：GUI 未保存
+    /// 保护与保存回写都必须读活段，不能用打开时捕获的旧段）。
+    pub fn proposals_segment(&self) -> Result<Option<Vec<u8>>, serde_json::Error> {
+        self.server.host_domain(Domain::proposals_segment)
+    }
+
     /// **提案分支的干跑形态**（T-FIX-259 盲听接线的提案来源）：
     pub fn proposal_project_after(
         &self,

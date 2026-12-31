@@ -12549,6 +12549,24 @@ fn compile_inner_tracked(
                 merged
                     .validate()
                     .map_err(|error| from_model("摆放 cue 校验", &error))?;
+                if let Some((conflict_id, conflict_cue)) =
+                    project.conflicting_placement_cue_number(*placement_id, &merged.number)
+                {
+                    return Err(fault_json!(conflict,
+                        format!(
+                            "placement {placement_id} 的 cue 编号 `{}` 与已有 placement {conflict_id} 的 cue 编号 `{}`（名称 `{}`）重复；cue 编号在工程内唯一（trim 后 ASCII 大小写不敏感，空编号不参与），整批已原子拒绝，工程状态未变",
+                            merged.number, conflict_cue.number, conflict_cue.name
+                        ),
+                        "reason": "duplicatePlacementCueNumber",
+                        "placementId": placement_id.to_canonical_string(),
+                        "conflictingPlacementId": conflict_id.to_canonical_string(),
+                        "number": merged.number.clone(),
+                        "numberKey": yeban_model::PlacementCue::number_uniqueness_key(&merged.number),
+                        "existingNumber": conflict_cue.number.clone(),
+                        "existingName": conflict_cue.name.clone(),
+                        "nextStep": "改用工程内唯一的 cue 编号，或先给占用该编号的摆放改号/清除编号后重试；省略字段保留原值，null 清除",
+                    ));
+                }
                 let new_cue = (!merged.is_empty()).then_some(merged);
                 Op::SetClipPlacementCue {
                     track_id: resolved_track_id,
