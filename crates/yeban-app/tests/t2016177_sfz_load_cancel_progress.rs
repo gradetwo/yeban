@@ -37,35 +37,46 @@ const WIN_H: u32 = 1000;
 /// 又不至于让夹具写盘拖垮测试。
 const REGIONS: usize = 900;
 
-/// 写一份大 SFZ + 每 region 一个有效 WAV（48kHz 单声道 16-bit、0.5s 正弦），返回 SFZ 路径。
+/// 写一份大 SFZ + 每 region 一个有效 WAV（48kHz 单声道 16-bit、1.25s 正弦，低于 DFD 阈值），返回 SFZ 路径。
 fn write_sfz_fixture() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("yeban-t2016177-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("建夹具目录");
     let sample_rate: u32 = 48_000;
-    let frames: usize = 24_000;
+    // 60_000 帧（1.25s）低于 DEFAULT_DFD_THRESHOLD_FRAMES(65_536)，确保走全量 PCM 解码；
+    // 预生成 24 份音高波形复用写盘，夹具构造很快，同时在高速多核 macOS 上也不会在单次轮询内全部解完。
+    let frames: usize = 60_000;
+    let templates: Vec<Vec<u8>> = (0..24)
+        .map(|pitch| {
+            let freq = 220.0 * 2f64.powf(pitch as f64 / 12.0);
+            let mut data = Vec::with_capacity(44 + frames * 2);
+            data.extend_from_slice(b"RIFF");
+            data.extend_from_slice(&((36 + frames * 2) as u32).to_le_bytes());
+            data.extend_from_slice(b"WAVEfmt ");
+            data.extend_from_slice(&16u32.to_le_bytes());
+            data.extend_from_slice(&1u16.to_le_bytes());
+            data.extend_from_slice(&1u16.to_le_bytes());
+            data.extend_from_slice(&sample_rate.to_le_bytes());
+            data.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+            data.extend_from_slice(&2u16.to_le_bytes());
+            data.extend_from_slice(&16u16.to_le_bytes());
+            data.extend_from_slice(b"data");
+            data.extend_from_slice(&((frames * 2) as u32).to_le_bytes());
+            for t in 0..frames {
+                let v = (12_000.0
+                    * (2.0 * std::f64::consts::PI * freq * t as f64 / sample_rate as f64).sin())
+                    as i16;
+                data.extend_from_slice(&v.to_le_bytes());
+            }
+            data
+        })
+        .collect();
     for i in 0..REGIONS {
-        let freq = 220.0 * 2f64.powf((i % 24) as f64 / 12.0);
-        let mut data = Vec::with_capacity(44 + frames * 2);
-        data.extend_from_slice(b"RIFF");
-        data.extend_from_slice(&((36 + frames * 2) as u32).to_le_bytes());
-        data.extend_from_slice(b"WAVEfmt ");
-        data.extend_from_slice(&16u32.to_le_bytes());
-        data.extend_from_slice(&1u16.to_le_bytes());
-        data.extend_from_slice(&1u16.to_le_bytes());
-        data.extend_from_slice(&sample_rate.to_le_bytes());
-        data.extend_from_slice(&(sample_rate * 2).to_le_bytes());
-        data.extend_from_slice(&2u16.to_le_bytes());
-        data.extend_from_slice(&16u16.to_le_bytes());
-        data.extend_from_slice(b"data");
-        data.extend_from_slice(&((frames * 2) as u32).to_le_bytes());
-        for t in 0..frames {
-            let v = (12_000.0
-                * (2.0 * std::f64::consts::PI * freq * t as f64 / sample_rate as f64).sin())
-                as i16;
-            data.extend_from_slice(&v.to_le_bytes());
-        }
-        std::fs::write(dir.join(format!("s{i:04}.wav")), data).expect("写样本 WAV");
+        std::fs::write(
+            dir.join(format!("s{i:04}.wav")),
+            &templates[i % templates.len()],
+        )
+        .expect("写样本 WAV");
     }
     let mut sfz = String::new();
     for i in 0..REGIONS {
@@ -183,9 +194,17 @@ fn sfz_load_progress_then_cancel_releases_busy() {
     );
     // 等工作线程解出足够样本使整数百分比大于 0（900 份的 2%），
     // 再手动驱动生产进度回调；只等 decoded>=1 时百分比仍为 0。
-    let progressed = wait_until(Duration::from_secs(30), || {
-        host::sfz_load_progress().decoded >= 18
-    });
+    // 使用 1ms 紧轮询，避免高速多核 runner 在 5ms 休眠窗口内把 900 份全部解完。
+    let progress_wait_t0 = Instant::now();
+    let progressed = loop {
+        if host::sfz_load_progress().decoded >= 18 {
+            break true;
+        }
+        if progress_wait_t0.elapsed() >= Duration::from_secs(30) {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
     assert!(progressed, "30 秒内进度快照未前进（decoded 不足 18）");
     fx.port.ui().invoke_load_sfz_progress_requested();
     // 立即发出取消，避免后续 sleep / PNG 截图期间后台并行解码跑满 900/900；

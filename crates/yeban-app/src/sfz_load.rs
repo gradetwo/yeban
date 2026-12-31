@@ -1674,7 +1674,9 @@ pub fn build_region_samples_cancellable(
             .min(file_indices.len());
         let next = std::sync::atomic::AtomicUsize::new(0);
         let aborted = std::sync::atomic::AtomicBool::new(false);
-        let (tx, rx) = std::sync::mpsc::channel::<(usize, String, DecodedSampleOutcome)>();
+        let (tx, rx) = std::sync::mpsc::sync_channel::<(usize, String, DecodedSampleOutcome)>(
+            worker_count.saturating_mul(2).max(4),
+        );
         let mut results: Vec<Option<DecodedSampleOutcome>> =
             (0..file_indices.len()).map(|_| None).collect();
         std::thread::scope(|scope| {
@@ -1743,14 +1745,22 @@ pub fn build_region_samples_cancellable(
                 });
             }
             drop(tx);
-            for (idx, (slot, current_file, outcome)) in rx.into_iter().enumerate() {
+            let mut received = 0usize;
+            while let Ok((slot, current_file, outcome)) = rx.recv() {
+                if aborted.load(std::sync::atomic::Ordering::Relaxed) || cancel.is_cancelled() {
+                    aborted.store(true, std::sync::atomic::Ordering::Relaxed);
+                    break;
+                }
                 results[slot] = Some(outcome);
+                received = received.saturating_add(1);
                 on_progress(SfzLoadProgress {
-                    decoded: idx + 1,
+                    decoded: received,
                     total,
                     current_file,
                 });
             }
+            // 显式释放 rx：取消提前跳出后立刻唤醒可能阻塞在 sync_channel::send 的工作线程。
+            drop(rx);
         });
         if aborted.load(std::sync::atomic::Ordering::Relaxed) || cancel.is_cancelled() {
             return Err(SfzLoadError::Cancelled("用户取消了 SFZ 装载".to_owned()));
