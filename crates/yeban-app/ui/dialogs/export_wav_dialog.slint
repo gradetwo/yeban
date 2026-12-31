@@ -31,7 +31,10 @@ export component ExportWavDialog inherits Rectangle {
     property <length> measurement-row-shift: root.content-row-shift;
     in-out property <bool> exporting: false;
     in-out property <int> progress: -1;
-    property <bool> close-prompt: false;
+    // ISS-MYA608SH-1FEED0：requested 状态仅在导出进行中可见；exporting 一旦复位
+    // （完成/失败/取消），计算属性立即隐藏弹层/遮罩，避免陈旧弹层继续声称后台仍在进行。
+    property <bool> close-prompt-open: false;
+    property <bool> close-prompt: root.close-prompt-open && root.exporting;
     property <int> selector-expanded: 0;
     in property <[string]> sample-rate-options: ["auto"];
     // FLAC 仅 16/24（与 Rust ExportContainer::supports_bit_depth 同口径）：
@@ -98,7 +101,43 @@ export component ExportWavDialog inherits Rectangle {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
-            if (event.text == "\u{9}" || event.text == "\u{19}") {
+            // T-FIX-2020641：确认弹层打开期间键盘焦点也限制在弹层内，
+            // Tab 只在弹层两路按钮间切换，不得聚焦/触发底层控件或 Ctrl+O 浏览路径。
+            if (root.close-prompt) {
+                if (event.text == "\u{9}" || event.text == "\u{19}") {
+                    if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                        reject
+                    } else if (export-wav-cancel-prompt-focus.has-focus) {
+                        export-wav-continue-prompt-focus.focus();
+                        accept
+                    } else {
+                        export-wav-cancel-prompt-focus.focus();
+                        accept
+                    }
+                } else if (event.text == "\u{1b}") {
+                    root.request-close();
+                    accept
+                } else {
+                    reject
+                }
+            } else if (root.overwrite-prompt) {
+                if (event.text == "\u{9}" || event.text == "\u{19}") {
+                    if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                        reject
+                    } else if (export-wav-overwrite-confirm-focus.has-focus) {
+                        export-wav-overwrite-cancel-focus.focus();
+                        accept
+                    } else {
+                        export-wav-overwrite-confirm-focus.focus();
+                        accept
+                    }
+                } else if (event.text == "\u{1b}") {
+                    root.request-close();
+                    accept
+                } else {
+                    reject
+                }
+            } else if (event.text == "\u{9}" || event.text == "\u{19}") {
                 if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
                     reject
                 } else if (event.text == "\u{19}" || event.modifiers.shift) {
@@ -273,7 +312,7 @@ export component ExportWavDialog inherits Rectangle {
                     }
                 }
                 edited => { root.path-auto = false; }
-                accepted => { root.run(); }
+                accepted => { root.trigger-run(); }
             }
 
             FocusRing {
@@ -538,7 +577,7 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-label: @tr("ADM 数据目录（axml/bxml/sxml/chna 文件名即块名）");
                 accessible-value: root.adm-dir;
                 accessible-read-only: false;
-                accepted => { root.run(); }
+                accepted => { root.trigger-run(); }
             }
 
             FocusRing {
@@ -1252,7 +1291,7 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-label: @tr("导出时长（秒）");
                 accessible-value: root.seconds;
                 accessible-read-only: false;
-                accepted => { root.run(); } // 同「导出」钮
+                accepted => { root.trigger-run(); } // 同「导出」钮
             }
 
             FocusRing {
@@ -1656,7 +1695,7 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "export-wav-run-button";
                 accessible-label: @tr("按这些选项导出") + " " + root.container-name;
-                accessible-action-default => { root.run(); }
+                accessible-action-default => { root.trigger-run(); }
 
                 export-wav-run-focus := FocusScope {
                     x: 0;
@@ -1666,7 +1705,7 @@ export component ExportWavDialog inherits Rectangle {
                     focus-on-click: false;
                     key-pressed(event) => {
                         if (event.text == Key.Return || event.text == Key.Space) {
-                            root.run();
+                            root.trigger-run();
                             accept
                         } else {
                             reject
@@ -1692,7 +1731,7 @@ export component ExportWavDialog inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     width: parent.width;
                     height: parent.height;
-                    clicked => { root.run(); }
+                    clicked => { root.trigger-run(); }
                 }
             }
 
@@ -1763,9 +1802,31 @@ export component ExportWavDialog inherits Rectangle {
         }
     }
 
+    // T-FIX-2020641（ISS-MYA608SH-1FEED0）：确认弹层为真模态。
+    // 全屏遮罩拦截底层导出对话框的指针命中（取消/运行/路径/时长/格式/关闭等），
+    // 视觉/遮罩口径与 app.slint 的 export-stems-overwrite-dialog 一致（mask-black 0.65）。
+    Rectangle {
+        visible: root.close-prompt || root.overwrite-prompt;
+        z: 1;
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: Tokens.mask-black.with-alpha(0.65);
+
+        TouchArea {
+            mouse-cursor: MouseCursor.default;
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            clicked => { }
+        }
+    }
+
     Rectangle {
         visible: root.close-prompt;
-        z: 1;
+        z: 2;
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
         y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
         width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
@@ -1813,7 +1874,7 @@ export component ExportWavDialog inherits Rectangle {
             accessible-label: @tr("取消导出并关闭");
             accessible-action-default => {
                 root.cancel();
-                root.close-prompt = false;
+                root.close-prompt-open = false;
                 root.close();
             }
 
@@ -1824,9 +1885,11 @@ export component ExportWavDialog inherits Rectangle {
                 height: parent.height;
                 focus-on-click: false;
                 key-pressed(event) => {
-                    if (event.text == Key.Return || event.text == Key.Space) {
+                    if (!root.close-prompt) {
+                        reject
+                    } else if (event.text == Key.Return || event.text == Key.Space) {
                         root.cancel();
-                        root.close-prompt = false;
+                        root.close-prompt-open = false;
                         root.close();
                         accept
                     } else {
@@ -1853,7 +1916,7 @@ export component ExportWavDialog inherits Rectangle {
                 height: parent.height;
                 clicked => {
                     root.cancel();
-                    root.close-prompt = false;
+                    root.close-prompt-open = false;
                     root.close();
                 }
             }
@@ -1872,7 +1935,7 @@ export component ExportWavDialog inherits Rectangle {
             accessible-id: "export-wav-continue-background-button";
             accessible-label: @tr("继续后台，关闭设置");
             accessible-action-default => {
-                root.close-prompt = false;
+                root.close-prompt-open = false;
                 root.close();
             }
 
@@ -1884,8 +1947,10 @@ export component ExportWavDialog inherits Rectangle {
                 height: parent.height;
                 focus-on-click: false;
                 key-pressed(event) => {
-                    if (event.text == Key.Return || event.text == Key.Space) {
-                        root.close-prompt = false;
+                    if (!root.close-prompt) {
+                        reject
+                    } else if (event.text == Key.Return || event.text == Key.Space) {
+                        root.close-prompt-open = false;
                         root.close();
                         accept
                     } else {
@@ -1911,7 +1976,7 @@ export component ExportWavDialog inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 clicked => {
-                    root.close-prompt = false;
+                    root.close-prompt-open = false;
                     root.close();
                 }
             }
@@ -1920,7 +1985,7 @@ export component ExportWavDialog inherits Rectangle {
 
     Rectangle {
         visible: root.overwrite-prompt;
-        z: 1;
+        z: 2;
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
         y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
         width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
@@ -2201,15 +2266,21 @@ export component ExportWavDialog inherits Rectangle {
         }
     }
 
+    // 新的导出启动前清掉上一轮遗留的关闭确认请求，避免 exporting 重新变 true 时陈旧弹层复活。
+    function trigger-run() {
+        root.close-prompt-open = false;
+        root.run();
+    }
+
     public function request-close() {
         if (root.overwrite-prompt) {
             root.cancel-overwrite();
             root.overwrite-prompt = false;
         } else if (root.close-prompt) {
-            root.close-prompt = false;
+            root.close-prompt-open = false;
             export-wav-close-focus.focus();
         } else if (root.exporting) {
-            root.close-prompt = true;
+            root.close-prompt-open = true;
             export-wav-cancel-prompt-focus.focus();
         } else {
             root.close();
