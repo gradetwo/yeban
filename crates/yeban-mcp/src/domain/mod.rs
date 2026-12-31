@@ -6088,6 +6088,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let data = serde_json::json!({
             "applied": false,
             "unchanged": true,
+            // T-FIX-2021009：与提案回执同口径明示工程未变、未建提案，
+            // 避免调用方把 no-op 误读为已落地的 projectUnchanged=false。
+            "projectUnchanged": true,
+            "proposalCreated": false,
             "opCount": 0,
             "noOpCount": no_op_count,
             "affectedNoteCount": 0,

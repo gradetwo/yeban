@@ -1,7 +1,9 @@
 //! T-FIX-2020658 (ISS-MYA8SQLI-CA16D7): setPlacementCue must not silently
 //! duplicate a write, silently overwrite an existing cue, or reuse a cue
-//! number across placements. All three reject atomically; explicit
-//! overwrite:true is the only overwrite path and discloses old→new.
+//! number across placements. Overwrite and duplicate number reject
+//! atomically; explicit overwrite:true is the only overwrite path and
+//! discloses old→new. Same-value repeat is a disclosed no-op since
+//! T-FIX-2021009 (no commit/proposal), superseding the former CONFLICT.
 
 use std::path::PathBuf;
 
@@ -130,7 +132,7 @@ fn cue(domain: &mut Domain, placement_id: &str) -> Value {
 }
 
 #[test]
-fn set_placement_cue_rejects_same_value_overwrite_and_duplicate_number_atomically() {
+fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number() {
     let (mut domain, dir, _track_id, p1, p2) = setup();
     let first = run_tool(
         &mut domain,
@@ -144,8 +146,10 @@ fn set_placement_cue_rejects_same_value_overwrite_and_duplicate_number_atomicall
     let baseline = domain.active_project().unwrap().placement_cues.clone();
     let hist = history(&mut domain);
 
-    // Case 1: exact same-value duplicate write rejects loudly (no false created/no-op success).
-    let same = run_result(
+    // Case 1: exact same-value duplicate write is a disclosed no-op
+    // (T-FIX-2021009), creating neither history nor a proposal.
+    let proposals_before = domain.proposal_count();
+    let same = run_tool(
         &mut domain,
         "yeban_edit_notes",
         json!({
@@ -153,24 +157,18 @@ fn set_placement_cue_rejects_same_value_overwrite_and_duplicate_number_atomicall
             "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA", "number": "1" }]
         }),
     );
-    assert_eq!(same["status"], json!("error"), "{same}");
-    assert_eq!(same["error"]["code"], json!("CONFLICT"), "{same}");
-    assert_eq!(
-        same["error"]["data"]["reason"],
-        json!("duplicatePlacementCueValue"),
-        "{same}"
-    );
-    assert_eq!(same["error"]["data"]["placementId"], json!(p1), "{same}");
-    assert_eq!(
-        same["error"]["data"]["stateChanged"],
-        json!(false),
-        "{same}"
-    );
+    assert_eq!(same["applied"], json!(false), "{same}");
+    assert_eq!(same["unchanged"], json!(true), "{same}");
+    assert_eq!(same["projectUnchanged"], json!(true), "{same}");
+    assert_eq!(same["proposalCreated"], json!(false), "{same}");
+    assert_eq!(same["noOpCount"], json!(1), "{same}");
+    assert_eq!(same["warnings"][0]["code"], json!("noOp"), "{same}");
+    assert_eq!(domain.proposal_count(), proposals_before);
     assert_eq!(domain.active_project().unwrap().placement_cues, baseline);
     assert_eq!(
         history(&mut domain),
         hist,
-        "same-value reject must not add history"
+        "same-value no-op must not add history"
     );
 
     // Case 2: overwriting an existing cue (rename/renumber) rejects and names existing values.

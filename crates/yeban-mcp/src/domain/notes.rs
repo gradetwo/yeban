@@ -11180,6 +11180,12 @@ fn op_is_same_value(op: &Op) -> bool {
             new_params,
             ..
         } => old_params == new_params,
+        // T-FIX-2021009：setPlacementCue 同值重复、清除不存在的 cue
+        // （old/new 同为 None）或清已空字段都走同一 no-op 口径，
+        // 不建提交/提案（此前同值报 CONFLICT、更早造 phantom 历史）。
+        Op::SetClipPlacementCue {
+            old_cue, new_cue, ..
+        } => old_cue == new_cue,
         _ => false,
     }
 }
@@ -12940,8 +12946,11 @@ fn compile_inner_tracked(
                 merged
                     .validate()
                     .map_err(|error| from_model("摆放 cue 校验", &error))?;
-                if let Some((conflict_id, conflict_cue)) =
-                    project.conflicting_placement_cue_number(*placement_id, &merged.number)
+                // 同值/空操作不写入，不因存量编号冲突被拦（过滤在
+                // filter_same_value_ops 统一做）；真改值才查编号唯一。
+                if old_cue.as_ref() != (!merged.is_empty()).then_some(&merged)
+                    && let Some((conflict_id, conflict_cue)) =
+                        project.conflicting_placement_cue_number(*placement_id, &merged.number)
                 {
                     return Err(fault_json!(conflict,
                         format!(
@@ -12960,27 +12969,6 @@ fn compile_inner_tracked(
                     ));
                 }
                 let new_cue = (!merged.is_empty()).then_some(merged);
-                if old_cue == new_cue {
-                    let current = old_cue.as_ref().map_or_else(
-                        || serde_json::json!({"name": "", "number": "", "notes": "", "standby": false}),
-                        |cue| serde_json::json!({
-                            "name": cue.name,
-                            "number": cue.number,
-                            "notes": cue.notes,
-                            "standby": cue.standby,
-                        }),
-                    );
-                    return Err(fault_json!(conflict,
-                        format!(
-                            "placement {placement_id} 的 cue 与当前值完全一致（同值重复写入/空操作）；整批已原子拒绝，工程状态未变"
-                        ),
-                        "reason": "duplicatePlacementCueValue",
-                        "placementId": placement_id.to_canonical_string(),
-                        "cue": current,
-                        "stateChanged": false,
-                        "nextStep": "该 placement 的 cue 已是请求值，无需重复写入；要修改字段请改值并显式传 overwrite:true（回执会披露旧值→新值）",
-                    ));
-                }
                 if let (Some(old), Some(new)) = (old_cue.as_ref(), new_cue.as_ref())
                     && old != new
                     && !overwrite
