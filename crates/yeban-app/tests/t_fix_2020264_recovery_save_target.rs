@@ -31,7 +31,11 @@ fn archive_with_title(title: &str) -> ProjectArchive {
 }
 
 fn write_project(path: &Path, archive: &ProjectArchive) {
-    save_archive_file(archive, path).expect("写出测试工程");
+    yeban_app::project_lock::with_session_lock_for(path, |held| match held {
+        Some(guard) => yeban_app::save::save_archive_file_with_lock(archive, path, guard),
+        None => save_archive_file(archive, path),
+    })
+    .expect("写出测试工程");
 }
 
 #[test]
@@ -126,5 +130,6 @@ fn kill_recover_ctrl_s_writes_back_to_original_project_not_save_as() {
     );
     assert!(!draft_path.exists(), "保存成功后应清理已消费的恢复草稿");
     assert!(!unknown.exists());
+    yeban_app::project_lock::release_session_lock();
     let _ = std::fs::remove_dir_all(&dir);
 }

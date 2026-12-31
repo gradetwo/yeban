@@ -169,7 +169,7 @@ fn export_dialog_exposes_custom_and_section_range_controls() {
     }
     let readout = harness.port.ui().get_export_wav_range_readout();
     assert!(
-        readout.contains("全曲") && readout.contains("7.000"),
+        readout.contains("全曲") && readout.contains("5.000"),
         "fresh dialog readout should describe the whole song: {readout}"
     );
     let _ = harness.undo;
@@ -243,7 +243,7 @@ fn section_and_custom_ranges_resolve_readouts_errors_and_warnings() {
     ui.invoke_export_wav_custom_range_edited();
     let readout = ui.get_export_wav_range_readout();
     assert!(
-        readout.contains("0.000–7") && readout.contains("警告") && readout.contains("钳位"),
+        readout.contains("0.000–5") && readout.contains("警告") && readout.contains("钳位"),
         "tail overrun must clamp with visible warning: {readout}"
     );
     let _ = harness.undo;
@@ -256,10 +256,10 @@ fn three_chapter_exports_and_custom_tick_export_match_full_slice() {
     let mut harness = boot(&project);
     open_dialog(&mut harness);
 
-    // Full render: 5s content + 2s export tail = 336000 frames @ 48k.
+    // Full render: 5s content (no implicit 2s export tail after ISS-MYA06CUE-D69B04) = 240000 frames @ 48k.
     let full_path = dir.join("full.wav");
     harness.port.ui().invoke_select_export_range("full".into());
-    let (full_samples, full_channels, _rate) = export_to(&mut harness, &full_path, 336_000);
+    let (full_samples, full_channels, _rate) = export_to(&mut harness, &full_path, 240_000);
 
     let mut section_samples = Vec::new();
     let mut section_paths = Vec::new();

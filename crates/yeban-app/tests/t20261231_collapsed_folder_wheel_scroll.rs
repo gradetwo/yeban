@@ -38,6 +38,7 @@ fn collapsed_folder_project(children: usize, collapsed: bool) -> YebanProjectV1 
     folder.id = EntityId::new();
     let folder_id = folder.id;
     project.insert_track(folder).expect("insert folder");
+    project.track_order.push(folder_id);
     project.routing_graph.nodes.push(folder_id);
 
     for index in 1..=children {
