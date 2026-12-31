@@ -4609,8 +4609,10 @@ struct ReceiptRequest {
     clip_id: Option<EntityId>,
     /// 要回显的摆放 `(trackId, placementId)`。
     placement: Option<(EntityId, EntityId)>,
-    /// 批量摆放 move 的紧凑回执 `(移动条数, deltaTick)`（不逐条回显，固定大小）。
-    placement_batch: Option<(usize, i64)>,
+    /// 批量摆放 move 的紧凑回执 `(移动条数, deltaTick, 统一目标轨)`（不逐条回显，固定大小）。
+    placement_batch: Option<(usize, i64, Option<EntityId>)>,
+    /// 摆放 remove 的条数回执（单条与批量同口径）。
+    placement_removed: Option<usize>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
     /// 音符变更的去重统计（ISS-MY7V9EYB-3AC121 / ISS-MY7V9N8B-705A83）。
@@ -4817,10 +4819,23 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
     {
         receipt.insert("clip".to_owned(), clip);
     }
-    if let Some((moved_count, delta_tick)) = request.placement_batch {
+    if let Some((moved_count, delta_tick, target_track)) = request.placement_batch {
         receipt.insert("movedCount".to_owned(), Value::from(moved_count));
         receipt.insert("movedPlacementCount".to_owned(), Value::from(moved_count));
         receipt.insert("deltaTick".to_owned(), Value::from(delta_tick));
+        if let Some(target_track) = target_track {
+            receipt.insert(
+                "targetTrackId".to_owned(),
+                Value::from(target_track.to_canonical_string()),
+            );
+        }
+    }
+    if let Some(removed_count) = request.placement_removed {
+        receipt.insert("removedCount".to_owned(), Value::from(removed_count));
+        receipt.insert(
+            "removedPlacementCount".to_owned(),
+            Value::from(removed_count),
+        );
     }
     if let Some((track_id, placement_id)) = request.placement
         && let Some(placement) = placement_brief(project, track_id, placement_id)
@@ -5395,7 +5410,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "缺少必填参数 `trackId` (或在 `placement.add.trackId` 里给出目标轨)".to_owned(),
             ));
         }
-        let clip_ref = if creating || !needs_clip {
+        // 自带寻址的 placement 形态（批量 move/remove、delta、纯跨轨）不要求
+        // 信封 clipId，但给了就必须解析并参与信封校验，不静默忽略。
+        let clip_ref = if creating || (!needs_clip && !delta_move) {
             None
         } else {
             name_refs::resolve_clip(project, &call.arguments)?
@@ -5530,6 +5547,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 clip_id: Some(clip_id),
                 placement: placed_placement_id.map(|id| (track_id, id)),
                 placement_batch: None,
+                placement_removed: None,
                 added_notes,
                 note_mutation,
             },
@@ -5573,6 +5591,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         Some(notes::PlacementEdit::Move {
             placement_id,
             new_start_tick,
+            target_track_id,
             ..
         }) => {
             if let Some(current) = project
@@ -5582,7 +5601,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             {
                 let mut updated = *current;
                 updated.start_tick = *new_start_tick;
-                placement_updates.push((track_id, updated));
+                placement_updates.push((*target_track_id, updated));
             }
         }
         Some(notes::PlacementEdit::MoveBatch { moves, .. }) => {
@@ -5594,7 +5613,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 {
                     let mut updated = *current;
                     updated.start_tick = item.new_start_tick;
-                    placement_updates.push((item.track_id, updated));
+                    placement_updates.push((item.target_track_id, updated));
                 }
             }
         }
@@ -5715,23 +5734,29 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             placement_id,
             previous_start_tick,
             new_start_tick,
+            target_track_id,
         }) => {
-            compiled.push(Op::MoveClipPlacement {
-                track_id,
-                placement_id: *placement_id,
-                old_start_tick: *previous_start_tick,
-                new_start_tick: *new_start_tick,
-            });
-            format!("平移摆放: {placement_id} → tick {new_start_tick}")
+            compiled.push(
+                notes::PlacementMove {
+                    track_id,
+                    target_track_id: *target_track_id,
+                    placement_id: *placement_id,
+                    previous_start_tick: *previous_start_tick,
+                    new_start_tick: *new_start_tick,
+                }
+                .op(),
+            );
+            if *target_track_id == track_id {
+                format!("平移摆放: {placement_id} → tick {new_start_tick}")
+            } else {
+                format!(
+                    "跨轨平移摆放: {placement_id} → 音轨 {target_track_id} tick {new_start_tick}"
+                )
+            }
         }
         Some(notes::PlacementEdit::MoveBatch { moves, delta_tick }) => {
             for item in moves {
-                compiled.push(Op::MoveClipPlacement {
-                    track_id: item.track_id,
-                    placement_id: item.placement_id,
-                    old_start_tick: item.previous_start_tick,
-                    new_start_tick: item.new_start_tick,
-                });
+                compiled.push(item.op());
             }
             format!("批量平移摆放: {} 条 → Δtick {delta_tick}", moves.len())
         }
@@ -5809,17 +5834,20 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }
             format!("改素材内起点: {placement_id} → 第 {source_start_samples} 帧")
         }
-        Some(notes::PlacementEdit::Remove {
-            placement_id,
-            previous_placement,
-        }) => {
-            compiled.push(Op::RemoveClipPlacement {
-                track_id,
-                placement_id: *placement_id,
-                previous_placement: *previous_placement,
-                previous_cue: project.placement_cues.get(placement_id).cloned(),
-            });
-            format!("取走摆放: {placement_id}")
+        Some(notes::PlacementEdit::Remove { removals }) => {
+            for item in removals {
+                compiled.push(Op::RemoveClipPlacement {
+                    track_id: item.track_id,
+                    placement_id: item.placement_id,
+                    previous_placement: item.previous_placement,
+                    previous_cue: project.placement_cues.get(&item.placement_id).cloned(),
+                });
+            }
+            if removals.len() == 1 {
+                format!("取走摆放: {}", removals[0].placement_id)
+            } else {
+                format!("批量取走摆放: {} 条", removals.len())
+            }
         }
         Some(notes::PlacementEdit::Resize {
             placement_id,
@@ -5995,11 +6023,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         clip_id: needs_clip.then_some(clip_id),
         placement: match &placement {
             Some(notes::PlacementEdit::Add(placement)) => Some((track_id, placement.id)),
-            Some(notes::PlacementEdit::Move { placement_id, .. }) => {
-                Some((track_id, *placement_id))
-            }
+            Some(notes::PlacementEdit::Move {
+                placement_id,
+                target_track_id,
+                ..
+            }) => Some((*target_track_id, *placement_id)),
             Some(notes::PlacementEdit::MoveBatch { moves, .. }) if moves.len() == 1 => {
-                Some((moves[0].track_id, moves[0].placement_id))
+                Some((moves[0].target_track_id, moves[0].placement_id))
             }
             Some(notes::PlacementEdit::Swap {
                 placement_id,
@@ -6010,8 +6040,16 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         },
         placement_batch: match &placement {
             Some(notes::PlacementEdit::MoveBatch { moves, delta_tick }) => {
-                Some((moves.len(), *delta_tick))
+                let target = moves
+                    .first()
+                    .map(|item| item.target_track_id)
+                    .filter(|target| moves.iter().all(|item| item.target_track_id == *target));
+                Some((moves.len(), *delta_tick, target))
             }
+            _ => None,
+        },
+        placement_removed: match &placement {
+            Some(notes::PlacementEdit::Remove { removals }) => Some(removals.len()),
             _ => None,
         },
         added_notes,
@@ -6024,9 +6062,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             placement_id,
             previous_start_tick,
             new_start_tick,
+            target_track_id,
         }) if note_ops.is_empty() => Some((
             vec![notes::PlacementMove {
                 track_id,
+                target_track_id: *target_track_id,
                 placement_id: *placement_id,
                 previous_start_tick: *previous_start_tick,
                 new_start_tick: *new_start_tick,
@@ -6048,10 +6088,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
         validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
         for op in &compiled {
-            if let Op::MoveClipPlacement { .. } = op {
-                op.precondition(project)
-                    .map_err(|failure| error::from_model("placement shift precheck", &failure))?;
-            }
+            op.precondition(project)
+                .map_err(|failure| error::from_model("placement shift precheck", &failure))?;
         }
         let base_commit = domain.active_head().ok_or_else(|| {
             Fault::conflict_msg("main branch has no head commit (commit graph not initialized)")
@@ -17828,7 +17866,11 @@ fn apply_placement_move_fast(
     let moved_count = fast.moves.len();
     let placement_receipt = if moved_count == 1 {
         fast.moves.first().and_then(|item| {
-            placement_brief(domain.active_project()?, item.track_id, item.placement_id)
+            placement_brief(
+                domain.active_project()?,
+                item.target_track_id,
+                item.placement_id,
+            )
         })
     } else {
         None
@@ -17872,7 +17914,7 @@ fn apply_placement_move_fast(
                 object.insert(
                     "placement".to_owned(),
                     serde_json::json!({
-                        "trackId": item.track_id.to_canonical_string(),
+                        "trackId": item.target_track_id.to_canonical_string(),
                         "placementId": item.placement_id.to_canonical_string(),
                         "startTick": item.new_start_tick,
                     }),
@@ -17884,8 +17926,18 @@ fn apply_placement_move_fast(
             );
             object.insert(
                 "trackId".to_owned(),
-                Value::from(item.track_id.to_canonical_string()),
+                Value::from(item.target_track_id.to_canonical_string()),
             );
+            if item.target_track_id != item.track_id {
+                object.insert(
+                    "targetTrackId".to_owned(),
+                    Value::from(item.target_track_id.to_canonical_string()),
+                );
+                object.insert(
+                    "sourceTrackId".to_owned(),
+                    Value::from(item.track_id.to_canonical_string()),
+                );
+            }
         }
     }
     Ok(ToolResponse::success(data))
@@ -18617,21 +18669,20 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
                 placement_id,
                 previous_start_tick,
                 new_start_tick,
-            } => Ok(vec![Op::MoveClipPlacement {
-                track_id,
-                placement_id,
-                old_start_tick: previous_start_tick,
-                new_start_tick,
-            }]),
-            notes::PlacementEdit::MoveBatch { moves, .. } => Ok(moves
-                .into_iter()
-                .map(|item| Op::MoveClipPlacement {
-                    track_id: item.track_id,
-                    placement_id: item.placement_id,
-                    old_start_tick: item.previous_start_tick,
-                    new_start_tick: item.new_start_tick,
-                })
-                .collect()),
+                target_track_id,
+            } => Ok(vec![
+                notes::PlacementMove {
+                    track_id,
+                    target_track_id,
+                    placement_id,
+                    previous_start_tick,
+                    new_start_tick,
+                }
+                .op(),
+            ]),
+            notes::PlacementEdit::MoveBatch { moves, .. } => {
+                Ok(moves.iter().map(notes::PlacementMove::op).collect())
+            }
             other => Err(fault_json!(invalid_param, format!(
                     "手势步只支持 placement move（解析为 `{}`）",
                     other.kind_name()

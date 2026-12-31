@@ -1809,7 +1809,7 @@ fn publish_envelope_clip(items: &mut Value) {
         "clipIdRequiredKinds": ENVELOPE_CLIP_KINDS,
         "clipIdIgnoredKinds": ignored,
         "alsoRequiredWhen": {
-            "placement": "任何 `placement` 在场（add/remove/resize/sourceStart 与绝对单发 move 要核对引用片段；批量或 delta move 按全工程唯一 placementId 定位，可省略顶层 `clipId`）",
+            "placement": "任何 `placement` 在场（add/单条 remove/resize/sourceStart 与绝对单发 move 要核对引用片段；批量 move/remove、delta 或纯跨轨 move 按全工程唯一 placementId 定位，可省略顶层 `clipId`，给了须命中选中摆放）",
             "create": "`create:true`（顶层 `clipId` 是**将要新建的**片段身份）",
         },
         "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略；`duplicateClip` 可用 op 级 `clipId` 逐条点名源片段，此时顶层 `clipId` 可省略",
@@ -1824,7 +1824,9 @@ fn positive_uint(description: &str) -> Value {
 /// `placement` 单个字段的 schema。字段名与类型**照抄解析器读它的那一行**
 fn placement_field_schema(field: &str) -> Value {
     match field {
-        PLACEMENT_TARGET_TRACK_FIELD => id("摆放的目标音轨（省略 = 用顶层 `trackId`）"),
+        PLACEMENT_TARGET_TRACK_FIELD => id(
+            "摆放的目标音轨（add 省略 = 用顶层 `trackId`；move 给了 = 跨轨移动到该轨，省略 = 留在原轨）",
+        ),
         "placementId" => id(
             "摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生；派生 id 已被占用时自动铸新 id；批量 move 用 `placementIds`）",
         ),
@@ -1833,11 +1835,11 @@ fn placement_field_schema(field: &str) -> Value {
             "minItems": 1,
             "maxItems": crate::domain::notes::MAX_BATCH_IDS,
             "items": id("摆放身份（全工程唯一 ULID；与 `placementId` 互斥）"),
-            "description": "批量 move 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名；超过 1024 项响亮拒绝，请分批）",
+            "description": "批量 move/remove 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名；超过 1024 项响亮拒绝，请分批）",
         }),
         PLACEMENT_DELTA_TICK_FIELD => json!({
             "type": "integer",
-            "description": "批量/相对 move 的位移（tick，可为负；所有 `placementIds` 共用，0 拒绝）",
+            "description": "批量/相对 move 的位移（tick，可为负；所有 `placementIds` 共用；带目标 `trackId` 纯跨轨时可省或为 0，否则 0 拒绝）",
         }),
         "otherPlacementId" => id("要交换的另一条已有摆放身份（全工程唯一；`swap` 形态必填）"),
         "startTick" => uint("摆放起点（tick，缺省 0）"),
@@ -1866,14 +1868,16 @@ fn placement_kind_description(kind_name: &str) -> &'static str {
             "把已在池子里的片段摆到 `trackId` 上（`Op::AddClipPlacement`）；`kind` 缺省即本形态，全部键可选"
         }
         PLACEMENT_KIND_MOVE => {
-            "平移已有摆放（`Op::MoveClipPlacement`）：单条 `{placementId,startTick}` 给绝对目标；\
-             批量 `{placementIds,deltaTick}` 一次调用整组原子校验并合并为一个提交；也接受单条 `placementId+deltaTick`"
+            "平移已有摆放：单条 `{placementId,startTick}` 给绝对目标；批量 `{placementIds,deltaTick}` \
+             一次调用整组原子校验并合并为一个提交；也接受单条 `placementId+deltaTick`。任一形态加 \
+             目标 `trackId` 即跨轨移动（纯跨轨可省 `startTick`/`deltaTick`，起点保持不变）"
         }
         PLACEMENT_KIND_SWAP => {
             "一次交换两条已有摆放的位置（起点 + 所在轨），无需借用临时槽；`otherPlacementId` 必填"
         }
         PLACEMENT_KIND_REMOVE => {
-            "取走一条已有摆放（`Op::RemoveClipPlacement`，撤销载荷从工程读取）"
+            "取走已有摆放（撤销载荷从工程读取）：单条 `{placementId}`，或批量 `{placementIds}` \
+             整批原子校验、一步 undo 整批恢复"
         }
         PLACEMENT_KIND_SOURCE_START => {
             "改一条已有**音频**摆放的素材内起点（帧）；摆放身份与时长都不动"
@@ -1899,10 +1903,7 @@ pub fn placement_schema() -> Value {
                 PLACEMENT_SWAP_FIELDS,
                 &[PLACEMENT_KIND_FIELD, "placementId", "otherPlacementId"],
             ),
-            PLACEMENT_KIND_REMOVE => (
-                PLACEMENT_REMOVE_FIELDS,
-                &[PLACEMENT_KIND_FIELD, "placementId"],
-            ),
+            PLACEMENT_KIND_REMOVE => (PLACEMENT_REMOVE_FIELDS, &[PLACEMENT_KIND_FIELD]),
             PLACEMENT_KIND_SOURCE_START => (
                 &PLACEMENT_SOURCE_START_FIELDS,
                 &[
@@ -1935,6 +1936,17 @@ pub fn placement_schema() -> Value {
             Value::Object(properties),
             true,
         ));
+        if kind_name == PLACEMENT_KIND_REMOVE
+            && let Some(branch) = branches.last_mut().and_then(Value::as_object_mut)
+        {
+            branch.insert(
+                "anyOf".to_owned(),
+                json!([
+                    { "required": ["placementId"] },
+                    { "required": [PLACEMENT_IDS_FIELD] },
+                ]),
+            );
+        }
         if kind_name == PLACEMENT_KIND_MOVE
             && let Some(branch) = branches.last_mut().and_then(Value::as_object_mut)
         {
@@ -1944,6 +1956,8 @@ pub fn placement_schema() -> Value {
                     { "required": ["placementId", "startTick"] },
                     { "required": [PLACEMENT_IDS_FIELD, PLACEMENT_DELTA_TICK_FIELD] },
                     { "required": ["placementId", PLACEMENT_DELTA_TICK_FIELD] },
+                    { "required": ["placementId", PLACEMENT_TARGET_TRACK_FIELD] },
+                    { "required": [PLACEMENT_IDS_FIELD, PLACEMENT_TARGET_TRACK_FIELD] },
                 ]),
             );
         }
