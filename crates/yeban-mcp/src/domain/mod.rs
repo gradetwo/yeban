@@ -12389,6 +12389,7 @@ fn apply_render(
 ) -> Result<ToolResponse, Fault> {
     let mut data = artifact.response_data();
     attach_render_pending_disclosure(&mut data, &pending);
+    echo_overwrite_in_request(&mut data, overwrite);
     if !overwrite {
         store::ensure_export_target_absent(&artifact.path)?;
     }
@@ -12406,9 +12407,11 @@ fn apply_render_cancellable(
 ) -> Result<ToolResponse, Fault> {
     let mut data = artifact.response_data();
     attach_render_pending_disclosure(&mut data, &pending);
+    echo_overwrite_in_request(&mut data, overwrite);
     if !overwrite {
         store::ensure_export_target_absent(&artifact.path)?;
     }
+    let existed_before = target_existed_before(&artifact.path);
     let cancel = render_task::lock(task).cancel_token();
     if cancel.load(std::sync::atomic::Ordering::Acquire) {
         return Err(Fault::render_cancelled());
@@ -12423,7 +12426,8 @@ fn apply_render_cancellable(
     );
     match outcome {
         Ok(durability) => Ok(ToolResponse::success(with_durability_warning(
-            data, durability,
+            with_overwritten_disclosure(data, existed_before),
+            durability,
         ))),
         Err(fault) => {
             let state = render_task::lock(task);
@@ -12456,6 +12460,7 @@ fn apply_render_outputs(
                 duration_ms,
             } => {
                 let started = std::time::Instant::now();
+                let existed_before = target_existed_before(&artifact.path);
                 let write_result = (|| -> Result<store::Durability, Fault> {
                     if !overwrite {
                         store::ensure_export_target_absent(&artifact.path)?;
@@ -12466,7 +12471,10 @@ fn apply_render_outputs(
                 match write_result {
                     Ok(durability) => {
                         let entry = artifact.batch_entry(spec, index, total_duration_ms);
-                        entries.push(with_durability_warning(entry, durability));
+                        entries.push(with_durability_warning(
+                            with_overwritten_disclosure(entry, existed_before),
+                            durability,
+                        ));
                     }
                     Err(fault) => {
                         let (code, message, _) = render_fault_parts(&fault);
@@ -12525,6 +12533,7 @@ fn apply_render_outputs(
         data["reason"] = Value::from("renderOutputsFailed");
         data["failedIndexes"] = Value::Array(failed_indexes);
     }
+    echo_overwrite_in_request(&mut data, overwrite);
     attach_render_pending_disclosure(&mut data, &pending);
     if let Some((code, first_message, first_index)) = first_failure {
         let message = format!(
@@ -12560,7 +12569,10 @@ fn apply_render_start(
     let now_ms = domain.now_ms();
     let assets = domain.asset_snapshot();
     let render_id = EntityId::new().to_canonical_string();
-    let request_value = request.to_value();
+    let mut request_value = request.to_value();
+    if let Some(object) = request_value.as_object_mut() {
+        object.insert("overwrite".to_owned(), Value::from(overwrite));
+    }
     let threads_warning = render::threads_clamped_warning(&request);
     let contributions_value = contributions.to_value(0, 0, None);
     let frozen_tracks = frozen_tracks_value(&project);
@@ -13420,10 +13432,41 @@ fn apply_export_artifact(
     bytes: &[u8],
     data: Value,
 ) -> Result<ToolResponse, Fault> {
+    // ISS-MY9UK6E3-0A1671：破坏性覆盖必须在回执留痕——落盘前记录目标先前
+    // 存在性，成功回执带 overwritten/targetExistedBefore 供事后审计。
+    let existed_before = target_existed_before(path);
     let durability = store::write_project_atomic_with_durability(path, bytes)?;
     Ok(ToolResponse::success(with_durability_warning(
-        data, durability,
+        with_overwritten_disclosure(data, existed_before),
+        durability,
     )))
+}
+
+/// 落盘前目标是否已存在（普通文件/符号链接等一切目录项；守卫已先拒绝
+/// FIFO/目录/悬空链接，故存在即意味着本次写入覆盖了既有文件）。
+fn target_existed_before(path: &std::path::Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+/// 把覆盖披露并进回执：`overwritten` 与 `targetExistedBefore` 同值恒带，
+/// 无覆盖时为 false（不缺席，审计方不用猜键缺失的含义）。
+fn with_overwritten_disclosure(mut data: Value, existed_before: bool) -> Value {
+    if let Value::Object(map) = &mut data {
+        map.insert("overwritten".to_owned(), Value::from(existed_before));
+        map.insert(
+            "targetExistedBefore".to_owned(),
+            Value::from(existed_before),
+        );
+    }
+    data
+}
+
+/// 请求回显带 `overwrite`（ISS-MY9UK6E3-0A1671：此前 request 根本无此字段，
+/// 调用方无法从回执确认本次是否授权了覆盖）。
+fn echo_overwrite_in_request(data: &mut Value, overwrite: bool) {
+    if let Some(request) = data.get_mut("request").and_then(Value::as_object_mut) {
+        request.insert("overwrite".to_owned(), Value::from(overwrite));
+    }
 }
 
 /// 把落盘的持久化读数并进回执（无警告 ⇒ `null`，与保存路径逐字同口径）。
@@ -15238,6 +15281,190 @@ fn device_slot_drift_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> Vec<
     warnings
 }
 
+/// 不可听状态编辑披露（ISS-MY9VL2DN-8A37B9）：编辑落在当前不可听的轨上
+/// （master 静音 / 轨静音（含文件夹级联）/ 被 solo 排除）时逐轨报一条，
+/// 编辑者当场知道这次改动听不见；对 bypassed 设备的 setParam/SetDeviceParams
+/// 单独报；移除 MIDI 轨上唯一发声源（内部/外部乐器且无 sampler）而轨上仍有
+/// 音符时报。判定用提案后工程：同一提案里解除静音/bypass 的不误报。
+/// 改 mute/solo 本身的 op 不触发（那正是改变可听性的动作）。
+fn inaudible_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched: BTreeSet<EntityId> = BTreeSet::new();
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::SetParam { target, .. }
+        | Op::SetAutomationPoint { target, .. }
+        | Op::SetAutomationLane { target, .. }
+        | Op::RemoveAutomationPoint { target, .. }
+        | Op::RemoveAutomationLane { target, .. } => {
+            touched.insert(target.track_id());
+        }
+        Op::InsertDevice { track_id, .. }
+        | Op::RemoveDevice { track_id, .. }
+        | Op::MoveDevice { track_id, .. }
+        | Op::SetDeviceParams { track_id, .. }
+        | Op::SetTrackPreset { track_id, .. }
+        | Op::SetTrackSampler { track_id, .. }
+        | Op::SetTrackName { track_id, .. }
+        | Op::AddClipPlacement { track_id, .. }
+        | Op::RemoveClipPlacement { track_id, .. }
+        | Op::MoveClipPlacement { track_id, .. }
+        | Op::SetClipPlacementMuted { track_id, .. }
+        | Op::SetClipPlacementSolo { track_id, .. }
+        | Op::SetClipPlacementFade { track_id, .. }
+        | Op::SetClipPlacementLoop { track_id, .. }
+        | Op::SetClipPlacementOffset { track_id, .. }
+        | Op::SetClipPlacementSourceStart { track_id, .. }
+        | Op::SetClipPlacementDuration { track_id, .. }
+        | Op::SetClipPlacementCue { track_id, .. } => {
+            touched.insert(*track_id);
+        }
+        Op::MoveClipPlacementToTrack { to_track, .. } => {
+            touched.insert(*to_track);
+        }
+        _ => {}
+    });
+    let master_id = project.master_bus_track_id;
+    let master_muted = project
+        .tracks
+        .get(&master_id)
+        .is_some_and(|track| track.mute);
+    let any_solo = project.any_solo_excluding_master();
+    for track_id in touched {
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        let track_muted = project.track_effective_mute(track_id);
+        let solo_excluded = any_solo
+            && !project.track_effective_solo(track_id)
+            && !track.solo_safe
+            && track_id != master_id;
+        let reason = if master_muted {
+            Some("masterMuted")
+        } else if track_muted {
+            Some("trackMuted")
+        } else if solo_excluded {
+            Some("soloExcluded")
+        } else {
+            None
+        };
+        let Some(reason) = reason else {
+            continue;
+        };
+        let hint = match reason {
+            "masterMuted" => {
+                "master 当前静音：本次编辑落在不可听状态，渲染/播放听不到效果；先解除 master 静音再核对"
+            }
+            "trackMuted" => "该轨当前静音（含 mute+solo）：本次编辑不可听；解除静音后才能听到效果",
+            _ => "该轨被其它轨 solo 排除：本次编辑不可听；取消 solo 或 solo 本轨后才能听到效果",
+        };
+        warnings.push(serde_json::json!({
+            "code": "editOnInaudibleTrack",
+            "trackId": track_id.to_canonical_string(),
+            "track": track.name,
+            "reason": reason,
+            "masterMuted": master_muted,
+            "trackMuted": track_muted,
+            "soloExcluded": solo_excluded,
+            "hint": hint,
+        }));
+    }
+    // bypassed 设备参数写入：值写进去了但器件不执行，解除 bypass 前零效果。
+    let mut bypass_seen: BTreeSet<(EntityId, usize)> = BTreeSet::new();
+    walk_ops(ops, &mut |op| {
+        let (track_id, slot_index, param_index) = match op {
+            Op::SetParam {
+                target:
+                    AutomationTarget::DeviceParam {
+                        track_id,
+                        slot_index,
+                        param_index,
+                    },
+                ..
+            } => (*track_id, *slot_index, Some(*param_index)),
+            Op::SetDeviceParams {
+                track_id,
+                slot_index,
+                ..
+            } => (*track_id, *slot_index, None),
+            _ => return,
+        };
+        if !bypass_seen.insert((track_id, slot_index)) {
+            return;
+        }
+        let Some(track) = project.tracks.get(&track_id) else {
+            return;
+        };
+        let Some(device) = track.devices.get(slot_index) else {
+            return;
+        };
+        if !device.bypassed {
+            return;
+        }
+        let param_name = param_index
+            .and_then(|index| device.params.get(index))
+            .map(|param| param.name.clone());
+        warnings.push(serde_json::json!({
+            "code": "setParamOnBypassedDevice",
+            "trackId": track_id.to_canonical_string(),
+            "track": track.name,
+            "deviceId": device.id.to_canonical_string(),
+            "deviceName": device.name,
+            "slotIndex": slot_index,
+            "paramName": param_name,
+            "hint": "目标设备当前 bypassed：参数已写入但不执行，解除 bypass 前听不到效果",
+        }));
+    });
+    // 移除唯一发声源：轨上仍有音符但提案后无乐器/sampler，整轨变哑。
+    walk_ops(ops, &mut |op| {
+        let Op::RemoveDevice {
+            track_id,
+            previous_device,
+            ..
+        } = op
+        else {
+            return;
+        };
+        if previous_device.bypassed
+            || !matches!(
+                previous_device.kind,
+                DeviceKind::InternalInstrument | DeviceKind::ExternalInstrument
+            )
+        {
+            return;
+        }
+        let Some(track) = project.tracks.get(track_id) else {
+            return;
+        };
+        if track.sampler.is_some() {
+            return;
+        }
+        let has_source = track.devices.iter().any(|device| {
+            !device.bypassed
+                && matches!(
+                    device.kind,
+                    DeviceKind::InternalInstrument | DeviceKind::ExternalInstrument
+                )
+        });
+        if has_source {
+            return;
+        }
+        let survey = survey_track_playable(project, track);
+        if survey.notes == 0 {
+            return;
+        }
+        warnings.push(serde_json::json!({
+            "code": "removedOnlyInstrument",
+            "trackId": track_id.to_canonical_string(),
+            "track": track.name,
+            "deviceId": previous_device.id.to_canonical_string(),
+            "deviceName": previous_device.name,
+            "notes": survey.notes,
+            "hint": "已移除该轨唯一乐器且无 sampler：轨上音符不再发声；如需保留声音请插入乐器或绑定 sampler",
+        }));
+    });
+    warnings
+}
+
 fn proposal_warnings(
     base_project: &YebanProjectV1,
     project: &YebanProjectV1,
@@ -15269,6 +15496,7 @@ fn proposal_warnings(
     warnings.extend(sidechain_edge_cascade_warnings(ops));
     warnings.extend(sidechain_connect_missing_consumer_warnings(project, ops));
     warnings.extend(muted_sidechain_key_proposal_warnings(project, ops));
+    warnings.extend(inaudible_edit_warnings(project, ops));
     warnings
 }
 
@@ -20029,6 +20257,146 @@ mod move_tree_regression_tests {
         assert!(edit_c.applied_in_offline_render, "contrast applied");
         assert_eq!(edit_c.values_before[0].source, "automation");
         assert_eq!(edit_c.values_before[0].effective_value, -6.0);
+    }
+
+    /// T-FIX-2020550：不可听编辑 / bypassed setParam / 移除唯一乐器 /
+    /// overwrite 回执披露（ISS-MY9VL2DN-8A37B9、ISS-MY9UK6E3-0A1671）。
+    #[test]
+    fn inaudible_edit_and_overwrite_disclosure() {
+        use super::*;
+        let base = yeban_model::samples::filled_project();
+        let master_id = base.master_bus_track_id;
+        let lead_id = *base
+            .tracks
+            .iter()
+            .find(|(_, t)| !t.devices.is_empty())
+            .map(|(id, _)| id)
+            .expect("lead");
+        let bass_id = *base
+            .tracks
+            .iter()
+            .find(|(id, t)| **id != master_id && **id != lead_id && !t.clips.is_empty())
+            .map(|(id, _)| id)
+            .expect("bass");
+        let vol_edit = |track_id| {
+            vec![Op::SetParam {
+                target: AutomationTarget::TrackVolume { track_id },
+                old_val: -3.0,
+                new_val: 0.0,
+            }]
+        };
+        let has_code = |warnings: &[Value], code: &str, reason: Option<&str>| {
+            warnings
+                .iter()
+                .any(|w| w["code"] == code && reason.is_none_or(|r| w["reason"] == r))
+        };
+        // solo 排除：solo Lead 后编辑 Bass。
+        let mut project = base.clone();
+        project.tracks.get_mut(&lead_id).expect("lead").solo = true;
+        let warnings = proposal_warnings(&base, &project, &vol_edit(bass_id), None);
+        assert!(
+            has_code(&warnings, "editOnInaudibleTrack", Some("soloExcluded")),
+            "solo-excluded edit must disclose: {warnings:?}"
+        );
+        // master 静音：编辑 Lead。
+        let mut project = base.clone();
+        project.tracks.get_mut(&master_id).expect("master").mute = true;
+        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None);
+        assert!(
+            has_code(&warnings, "editOnInaudibleTrack", Some("masterMuted")),
+            "master-muted edit must disclose: {warnings:?}"
+        );
+        // mute+solo 同轨。
+        let mut project = base.clone();
+        {
+            let lead = project.tracks.get_mut(&lead_id).expect("lead");
+            lead.mute = true;
+            lead.solo = true;
+        }
+        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None);
+        assert!(
+            has_code(&warnings, "editOnInaudibleTrack", Some("trackMuted")),
+            "mute+solo edit must disclose: {warnings:?}"
+        );
+        // 可听编辑不报；改 mute 本身不报。
+        let warnings = proposal_warnings(&base, &base, &vol_edit(lead_id), None);
+        assert!(
+            !has_code(&warnings, "editOnInaudibleTrack", None),
+            "audible edit must not warn: {warnings:?}"
+        );
+        let mut project = base.clone();
+        project.tracks.get_mut(&lead_id).expect("lead").mute = true;
+        let unmute = vec![Op::SetTrackMute {
+            track_id: lead_id,
+            old_mute: true,
+            new_mute: false,
+        }];
+        let warnings = proposal_warnings(&base, &project, &unmute, None);
+        assert!(
+            !has_code(&warnings, "editOnInaudibleTrack", None),
+            "mute toggle itself must not warn: {warnings:?}"
+        );
+        // bypassed 设备 setParam。
+        let mut project = base.clone();
+        project.tracks.get_mut(&lead_id).expect("lead").devices[0].bypassed = true;
+        let set_param = vec![Op::SetParam {
+            target: AutomationTarget::DeviceParam {
+                track_id: lead_id,
+                slot_index: 0,
+                param_index: 0,
+            },
+            old_val: 1200.0,
+            new_val: 500.0,
+        }];
+        let warnings = proposal_warnings(&base, &project, &set_param, None);
+        assert!(
+            has_code(&warnings, "setParamOnBypassedDevice", None),
+            "bypassed setParam must disclose: {warnings:?}"
+        );
+        // 移除唯一乐器（轨上仍有音符）。
+        let previous_device = base.tracks[&lead_id].devices[0].clone();
+        let mut project = base.clone();
+        project
+            .tracks
+            .get_mut(&lead_id)
+            .expect("lead")
+            .devices
+            .remove(0);
+        let remove = vec![Op::RemoveDevice {
+            track_id: lead_id,
+            slot_index: 0,
+            previous_device,
+        }];
+        let warnings = proposal_warnings(&base, &project, &remove, None);
+        assert!(
+            has_code(&warnings, "removedOnlyInstrument", None),
+            "removing only instrument must disclose: {warnings:?}"
+        );
+        // overwrite 回执：既有文件被覆盖须留痕，新文件为 false。
+        let dir = std::env::temp_dir().join(format!("yeban-overwrite-{}", EntityId::new()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let target = dir.join("out.wav");
+        std::fs::write(&target, b"sentinel").expect("sentinel");
+        let response = apply_export_artifact(
+            &target,
+            b"new-bytes",
+            serde_json::json!({"request": {"path": "out.wav"}}),
+        )
+        .expect("overwrite write");
+        let ToolResponse::Success { data } = response else {
+            panic!("expected success");
+        };
+        assert_eq!(data["overwritten"], true, "{data}");
+        assert_eq!(data["targetExistedBefore"], true, "{data}");
+        assert_eq!(std::fs::read(&target).expect("read"), b"new-bytes");
+        let fresh = dir.join("fresh.wav");
+        let response =
+            apply_export_artifact(&fresh, b"bytes", serde_json::json!({})).expect("fresh write");
+        let ToolResponse::Success { data } = response else {
+            panic!("expected success");
+        };
+        assert_eq!(data["overwritten"], false, "{data}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

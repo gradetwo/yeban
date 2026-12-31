@@ -9,7 +9,6 @@ use serde_json::{Map, Value, json};
 use yeban_model::path_limits::{WindowsPathLength, windows_path_limit_violation};
 use yeban_model::render_range::RenderRange;
 use yeban_model::{EntityId, RoutingKind, TrackKind, YebanProjectV1};
-use yeban_render::inserts::{ignored_strip_slots, strip_param_names, strip_source_slot};
 
 use super::error::Fault;
 use super::{render, store};
@@ -1150,47 +1149,21 @@ fn insert_render_range(value: &mut Value, range: Option<yeban_model::render_rang
     }
 }
 
-/// 计划导出轨的通道条忽略警告（T-FIX-2016253）：只算计划轨；被跳过的轨与主总线轨
-/// 不产生分轨，无静默丢弃可报。检测复用渲染引擎的唯一定义
-/// （`ignored_strip_slots` + `strip_param_names`）。
+/// 计划导出轨的通道条忽略警告：**恒为空**（ISS-MY9VA6BQ-58536E）。
+///
+/// 旧口径（T-FIX-2016253）假设离线路径只执行每轨首台通道条、其后设备被忽略；
+/// 现行投影（`InsertProjection::from_devices_resolved`）把全部非 bypass 通道条
+/// 设备逐台 push 进 `strip: Vec`，运行链逐级执行，黑盒实测第二台静态参数完整
+/// 生效。继续按旧口径报 `ignoredStripCount` 是与实际渲染相反的误报。
+/// 第二台通道条上的 automation 泳道不可应用，已由 `automationLanesNotApplied`
+/// 残留警告覆盖，不在此重复。`StripWarning` 类型与回执拼装保留作兼容面，
+/// 无警告时 manifest/响应不写 `stripWarning*` 键（既有口径）。
 #[must_use]
 pub fn strip_warnings_for_project(
-    project: &YebanProjectV1,
-    planned_ids: &[EntityId],
+    _project: &YebanProjectV1,
+    _planned_ids: &[EntityId],
 ) -> Vec<StripWarning> {
-    let mut warnings = Vec::new();
-    for track_id in planned_ids {
-        let Some(track) = project.tracks.get(track_id) else {
-            continue;
-        };
-        let slots = ignored_strip_slots(track);
-        if slots.is_empty() {
-            continue;
-        }
-        let Some(source_slot) = strip_source_slot(track) else {
-            continue;
-        };
-        let ignored_strips = slots
-            .iter()
-            .map(|&slot| {
-                let device = &track.devices[slot];
-                IgnoredStrip {
-                    slot,
-                    device: device.name.clone(),
-                    params: strip_param_names(device),
-                }
-            })
-            .collect();
-        warnings.push(StripWarning {
-            track_id: *track_id,
-            name: track.name.clone(),
-            source_slot,
-            source_device: track.devices[source_slot].name.clone(),
-            reason: STRIP_WARNING_REASON,
-            ignored_strips,
-        });
-    }
-    warnings
+    Vec::new()
 }
 
 /// 从一批警告里只留 `ids` 内轨的（部分成功回执口径）。
