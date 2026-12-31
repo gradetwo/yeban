@@ -250,3 +250,103 @@ fn async_render_disclosure_queue_conflict_stale_output_and_cancel() {
         "after delete matches: {after_delete}"
     );
 }
+
+#[test]
+fn t2020582_async_render_progress_timestamps_and_cached_done_frames() {
+    let dir = scratch_dir("t20582");
+    let path = dir.join("proj.yeban");
+    let mut domain = Domain::new();
+    domain.set_wall_clock();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "bpm": 120,
+                "seed": { "trackCount": 1 } }),
+    );
+    let out = dir.join("first.wav");
+    let start = run_tool(
+        &mut domain,
+        "yeban_render_master_start",
+        json!({ "format": "wav", "path": out.to_string_lossy(),
+                "durationSeconds": 8, "threads": 1, "overwrite": false }),
+    );
+    let id = start["renderId"].as_str().expect("renderId").to_owned();
+    let status = run_tool(
+        &mut domain,
+        "yeban_render_master_status",
+        json!({ "renderId": id }),
+    );
+    let started_at = status["startedAtMs"].as_u64().expect("startedAtMs");
+    assert!(
+        started_at > 1_600_000_000_000,
+        "startedAtMs must be real wall clock: {status}"
+    );
+    std::thread::sleep(Duration::from_millis(80));
+    let mid = run_tool(
+        &mut domain,
+        "yeban_render_master_status",
+        json!({ "renderId": id }),
+    );
+    if mid["state"] == json!("rendering") {
+        let elapsed = mid["updatedAtMs"].as_u64().unwrap() - started_at;
+        assert!(
+            elapsed >= 20,
+            "rendering updatedAtMs must track wall clock, got {elapsed}ms: {mid}"
+        );
+    }
+    let done = wait_terminal(&mut domain, &id);
+    assert_eq!(done["state"], json!("done"), "done status: {done}");
+    let result_frames = done["result"]["frames"].as_u64().expect("result frames");
+    assert!(result_frames > 0, "result frames: {done}");
+    assert_eq!(
+        done["progress"]["totalFrames"],
+        json!(result_frames),
+        "progress totalFrames must match result.frames: {done}"
+    );
+    assert_eq!(
+        done["progress"]["doneFrames"],
+        json!(result_frames),
+        "progress doneFrames must match result.frames: {done}"
+    );
+    assert_eq!(done["progress"]["percent"], json!(100.0), "{done}");
+    let history = done["phaseHistory"].as_array().expect("phaseHistory");
+    assert_eq!(
+        history.last().expect("last phase")["atMs"],
+        done["updatedAtMs"],
+        "phaseHistory and updatedAtMs must agree: {done}"
+    );
+    let done_elapsed = done["updatedAtMs"].as_u64().unwrap() - started_at;
+    assert!(
+        done_elapsed >= 60,
+        "done timestamps must track wall clock, got {done_elapsed}ms: {done}"
+    );
+
+    // Second identical render hits the in-process master PCM cache (no
+    // progress callbacks): done progress must still report real frames.
+    let out2 = dir.join("second.wav");
+    let start2 = run_tool(
+        &mut domain,
+        "yeban_render_master_start",
+        json!({ "format": "wav", "path": out2.to_string_lossy(),
+                "durationSeconds": 8, "threads": 1, "overwrite": false }),
+    );
+    let id2 = start2["renderId"].as_str().expect("renderId2").to_owned();
+    let done2 = wait_terminal(&mut domain, &id2);
+    assert_eq!(done2["state"], json!("done"), "cached done status: {done2}");
+    let cached_frames = done2["result"]["frames"].as_u64().expect("cached frames");
+    assert_eq!(
+        cached_frames, result_frames,
+        "cached result frames: {done2}"
+    );
+    assert_eq!(
+        done2["progress"]["totalFrames"],
+        json!(cached_frames),
+        "cached totalFrames: {done2}"
+    );
+    assert_eq!(
+        done2["progress"]["doneFrames"],
+        json!(cached_frames),
+        "cached doneFrames: {done2}"
+    );
+    assert_eq!(done2["progress"]["percent"], json!(100.0), "{done2}");
+}

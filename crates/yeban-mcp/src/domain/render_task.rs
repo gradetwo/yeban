@@ -291,6 +291,16 @@ impl TaskState {
         self.estimated_poll_ms.clamp(50, 1000)
     }
 
+    /// 用真实单调墙钟刷新 `updated_at_ms`（含排队等待时间）。
+    fn refresh_updated_at_ms(&mut self) {
+        let elapsed_ms =
+            u64::try_from(self.started_instant.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.updated_at_ms = self
+            .started_at_ms
+            .saturating_add(elapsed_ms)
+            .max(self.updated_at_ms);
+    }
+
     /// 切换到新阶段（同阶段重复调用不追加历史）。
     pub fn set_phase(&mut self, phase: Phase) {
         if self.phase == phase {
@@ -301,12 +311,7 @@ impl TaskState {
             return;
         }
         self.phase = phase;
-        let elapsed_ms =
-            u64::try_from(self.started_instant.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.updated_at_ms = self
-            .started_at_ms
-            .saturating_add(elapsed_ms)
-            .max(self.updated_at_ms);
+        self.refresh_updated_at_ms();
         self.phase_history.push(PhaseStep {
             phase: phase.as_str(),
             at_ms: self.updated_at_ms,
@@ -324,12 +329,7 @@ impl TaskState {
             extra_renders_completed.min(self.contributions.extra_renders);
         self.tracks_completed = tracks_completed.min(self.contributions.tracks_total);
         self.current_track = Some(current_track.to_owned());
-        let elapsed_ms =
-            u64::try_from(self.started_instant.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.updated_at_ms = self
-            .started_at_ms
-            .saturating_add(elapsed_ms)
-            .max(self.updated_at_ms);
+        self.refresh_updated_at_ms();
     }
 
     /// 逐块渲染进度（真实已渲染帧数 / 总帧数）。
@@ -343,7 +343,7 @@ impl TaskState {
         if done != self.progress_done_frames || total != self.progress_total_frames {
             self.progress_done_frames = done;
             self.progress_total_frames = total;
-            self.updated_at_ms = self.updated_at_ms.saturating_add(1);
+            self.refresh_updated_at_ms();
         }
     }
 
@@ -352,12 +352,12 @@ impl TaskState {
         if self.state == "cancelled" {
             return;
         }
-        // 排队后被提升执行的短渲染可能从未收到逐块进度回调
-        // （progress 仍为 0/0）；完成回执的帧数以 result.frames 为准，
-        // 不得报 doneFrames=0/totalFrames=0 与文件事实矛盾
-        // (ISS-MY9X1QCN-1A0AD4)。
-        if self.progress_total_frames == 0
-            && let Some(frames) = result.get("frames").and_then(Value::as_u64)
+        // 快速/缓存路径可能从未收到逐块进度回调（progress 仍为 0/0），
+        // 或只收到与最终输出不一致的过期进度；完成回执的帧数以
+        // result.frames 为准，不得报 doneFrames=0/totalFrames=0 或与
+        // 文件事实矛盾 (ISS-MY9NG16A-E87A4A)。
+        if let Some(frames) = result.get("frames").and_then(Value::as_u64)
+            && (frames > 0 || self.progress_total_frames == 0)
         {
             self.progress_total_frames = frames;
         }
@@ -1075,5 +1075,64 @@ mod tests {
         assert_eq!(receipt.running, 1);
         assert_eq!(receipt.queued, 0);
         assert_eq!(receipt.position, None);
+    }
+
+    #[test]
+    fn t2020582_progress_timestamps_track_wall_clock() {
+        let plan = ContributionsPlan {
+            enabled: false,
+            extra_renders: 0,
+            tracks_total: 0,
+        };
+        let started_ms = 1_700_000_000_000;
+        let mut state = TaskState::new("r-clock".to_owned(), started_ms, plan);
+        state.set_progress(1, 100);
+        std::thread::sleep(std::time::Duration::from_millis(35));
+        state.set_progress(20, 100);
+        let snap = state.snapshot();
+        let updated = snap["updatedAtMs"].as_u64().unwrap();
+        assert!(
+            updated - started_ms >= 25,
+            "progress update timestamp must track wall clock, got {}ms: {snap}",
+            updated - started_ms
+        );
+        std::thread::sleep(std::time::Duration::from_millis(35));
+        state.mark_done(json!({"frames": 480000}));
+        let done = state.snapshot();
+        let updated_done = done["updatedAtMs"].as_u64().unwrap();
+        assert!(
+            updated_done - started_ms >= 55,
+            "done timestamp must track wall clock, got {}ms: {done}",
+            updated_done - started_ms
+        );
+        let history = done["phaseHistory"].as_array().unwrap();
+        assert!(history.len() >= 2, "{done}");
+        let at_ms: Vec<u64> = history
+            .iter()
+            .map(|step| step["atMs"].as_u64().unwrap())
+            .collect();
+        assert!(at_ms.windows(2).all(|pair| pair[0] <= pair[1]), "{done}");
+        assert!(
+            at_ms.last().unwrap() - started_ms >= 55,
+            "phaseHistory must use wall clock: {done}"
+        );
+    }
+
+    #[test]
+    fn t2020582_done_frames_are_authoritative_for_fast_cache_path() {
+        let plan = ContributionsPlan {
+            enabled: false,
+            extra_renders: 0,
+            tracks_total: 0,
+        };
+        let mut state = TaskState::new("r-cache".to_owned(), 0, plan);
+        // Fast/cache path: stale/partial progress must not win over result.frames.
+        state.set_progress(10, 100);
+        state.mark_done(json!({"frames": 480000}));
+        let snap = state.snapshot();
+        assert_eq!(snap["progress"]["doneFrames"], json!(480000));
+        assert_eq!(snap["progress"]["totalFrames"], json!(480000));
+        assert_eq!(snap["progress"]["ratio"], json!(1.0));
+        assert_eq!(snap["progress"]["percent"], json!(100.0));
     }
 }
