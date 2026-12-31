@@ -6914,12 +6914,16 @@ pub(crate) fn validate_display_name(
 }
 
 /// 标题/作者类字段：可为空（缺省语义不变），非空时与显示名同守卫
-/// （含无基字拒绝与 NFC 规范化，T-FIX-2020681）。
+/// （含无基字拒绝与 NFC 规范化，T-FIX-2020681），且与显示名共用
+/// [`MAX_DISPLAY_NAME_CHARS`] 长度上限（T-FIX-2020655，超长响亮拒绝
+/// `nameTooLong`，不截断）。
 fn validate_title_like(text: String, field: &str, label: &str) -> Result<String, Fault> {
     if text.is_empty() {
         return Ok(text);
     }
-    validate_display_name(text, field, label)
+    let normalized = validate_display_name(text, field, label)?;
+    reject_name_too_long(&normalized, field, label)?;
+    Ok(normalized)
 }
 
 /// 统一显示名长度上限校验（Unicode 码点，错误点名上限与实际长度，不截断）。

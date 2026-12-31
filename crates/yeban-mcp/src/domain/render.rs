@@ -1443,6 +1443,48 @@ fn missing_audio_assets_warning(reports: &[SourceReport]) -> Option<Value> {
     }))
 }
 
+/// **采样器缺样本预警**（T-FIX-2020567）：任一源的采样器有声明样本根本
+/// 不可得（`missingSamplePaths` 非空，含未被当前谱子触发的缺层）时，
+/// 顶层 `warnings[]` 逐轨点名。部分缺层时其余区域照常发声、源峰值非零，
+/// 静音源预警不会触发 —— 没有这一条就是静默假 ok。复用装载侧既有码
+/// `sfzSamplesUnreadable`，不新增警告码。
+#[must_use]
+fn sampler_missing_samples_warning(reports: &[SourceReport]) -> Option<Value> {
+    let tracks: Vec<Value> = reports
+        .iter()
+        .filter_map(|report| {
+            let sampler = report.sampler.as_ref()?;
+            if sampler.missing_sample_paths.is_empty() {
+                return None;
+            }
+            Some(serde_json::json!({
+                "node": report.node.to_canonical_string(),
+                "track": report.track.clone(),
+                "missingSamplePaths": sampler.missing_sample_paths,
+                "count": sampler.missing_sample_paths.len(),
+            }))
+        })
+        .collect();
+    if tracks.is_empty() {
+        return None;
+    }
+    let count: usize = tracks
+        .iter()
+        .filter_map(|track| track["count"].as_u64())
+        .map(|n| usize::try_from(n).unwrap_or(usize::MAX))
+        .sum();
+    Some(serde_json::json!({
+        "code": "sfzSamplesUnreadable",
+        "severity": "warning",
+        "blocking": false,
+        "count": count,
+        "tracks": tracks,
+        "hint": format!(
+            "本次渲染有 {count} 个采样器声明样本根本不可得（逐轨见 tracks[].missingSamplePaths，             含未被当前谱子触发的缺层）：命中这些样本的音符没有文件样本发声，             其余区域照常出声，所以母带不是全静音、但缺层是数字静音。             把样本放到 SFZ sample= 相对路径解析得到的位置后重渲；             ⛔ 本工具不自动修，音频一个字节都没动。"
+        ),
+    }))
+}
+
 /// **静音源预警**（`data.warnings[]` 的第二条来源）：可闻、排了内容，却一个非零样本都没出。
 #[must_use]
 fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
@@ -7262,6 +7304,7 @@ fn finish_single_pass_after_lossy(
         peak_after,
     ))
     .chain(missing_audio_assets_warning(&reports))
+    .chain(sampler_missing_samples_warning(&reports))
     .chain(silent_sources_warning(&reports))
     .chain(incomplete_drum_note_map_warning(
         &project.tracks,

@@ -1817,11 +1817,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
-            param(
+            bounded_param(
                 "proposalId",
                 "string",
                 true,
                 "提案分支 EntityId（26 字符 ULID）；无活跃工程 ⇒ `NO_ACTIVE_PROJECT`；提案不存在 ⇒ `PROPOSAL_NOT_FOUND`。",
+                None,
+                Some(26),
             ),
             bounded_param(
                 "commitMessage",
@@ -1846,11 +1848,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
-            param(
+            bounded_param(
                 "proposalId",
                 "string",
                 true,
                 "提案分支 EntityId（26 字符 ULID）；无活跃工程 ⇒ `NO_ACTIVE_PROJECT`；提案不存在 ⇒ `PROPOSAL_NOT_FOUND`。",
+                None,
+                Some(26),
             ),
             bounded_param(
                 "reason",
