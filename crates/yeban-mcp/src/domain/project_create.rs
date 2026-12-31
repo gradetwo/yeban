@@ -200,6 +200,9 @@ pub fn parse_config(
             ));
         }
         config.title = normalize_display_name(text);
+        // T-FIX-2020655：创建标题与 setTitle 共用同一长度守卫（注册表
+        // 顶层参数上限之外，领域层不留绕过）。
+        super::notes::reject_name_too_long(&config.title, "title", "title")?;
     }
     if let Some(value) = clip_name {
         let name = value
@@ -214,6 +217,7 @@ pub fn parse_config(
             ));
         }
         config.clip_name = normalize_display_name(name);
+        super::notes::reject_name_too_long(&config.clip_name, "seed.clipName", "clip name")?;
     }
     if let Some(value) = bpm {
         let bpm = value.as_f64().ok_or_else(|| invalid("`bpm` 必须是数字"))?;

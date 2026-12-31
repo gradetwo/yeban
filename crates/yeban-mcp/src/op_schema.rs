@@ -1395,21 +1395,21 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setAuthor",
-                "写工程作者署名（模型没有空串校验）",
+                "写工程作者署名（可空串；非空时与显示名同守卫，最多 200 Unicode 码点，超长响亮拒绝 `nameTooLong`）",
                 &["kind", "author"],
                 json!({
                     "kind": kind("setAuthor"),
-                    "author": { "type": "string", "description": "新署名" },
+                    "author": { "type": "string", "maxLength": MAX_DISPLAY_NAME_CHARS, "description": "新署名（可空串；非空时非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，超长 ⇒ `nameTooLong`）" },
                 }),
                 true,
             ),
             op(
                 "setTitle",
-                "写工程标题（`title` 是必需顶层字段；模型没有空串/长度校验）",
+                "写工程标题（`title` 是必需顶层字段；可空串，非空时与显示名同守卫，最多 200 Unicode 码点，超长响亮拒绝 `nameTooLong`）",
                 &["kind", "title"],
                 json!({
                     "kind": kind("setTitle"),
-                    "title": { "type": "string", "description": "新标题（可空串）" },
+                    "title": { "type": "string", "maxLength": MAX_DISPLAY_NAME_CHARS, "description": "新标题（可空串；非空时非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，超长 ⇒ `nameTooLong`）" },
                 }),
                 true,
             ),
