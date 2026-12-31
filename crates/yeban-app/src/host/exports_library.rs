@@ -132,6 +132,25 @@ pub fn reset_midi_export_in_flight_for_test() {
     MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// 判据专用：模拟一个仍在收手的 WAV 导出 worker（只影响 UI 确认时延判据）。
+/// 不启动渲染线程，也不读盘；终局由 `reset_wav_export_in_flight_for_test` 清场。
+pub fn arm_wav_export_cancel_for_test() {
+    WAV_EXPORT_IN_FLIGHT.store(true, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
+        *slot = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+            false,
+        )));
+    }
+}
+
+/// 判据专用：清掉 WAV 在途标志与取消令牌，避免同进程后续判据受影响。
+pub fn reset_wav_export_in_flight_for_test() {
+    WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
+        *slot = None;
+    }
+}
+
 /// 取消在途 WAV 导出；返回 `true` = 确实有一个在途 worker 已收到取消。
 pub fn cancel_wav_export() -> bool {
     let slot = ok_or_return!(WAV_EXPORT_CANCEL.lock(), false);
@@ -7252,6 +7271,10 @@ pub fn wire_module_actions_with_shared(
         let ui = upgrade_ui!(weak);
         if cancel_wav_export() {
             let status = wav_cancel_status_text(current_language());
+            // T-FIX-2020689：先在 UI 线程置取消确认态（Cancel 按钮同步隐藏 +
+            // 预检行立即显示「正在取消…」），不等待渲染/写盘 worker 收手；
+            // exporting/pending 保持到 worker 终局回调再复位。
+            ui.set_export_wav_cancelling(true);
             ui.set_module_status_text(status.into());
             ui.set_module_status_succeeded(true);
             // 模态对话框遮住主窗口状态栏：把「正在取消导出…」同步写进对话框预检行并弹 toast，
@@ -7262,6 +7285,7 @@ pub fn wire_module_actions_with_shared(
             crate::toast::notify(&ui, status, false);
             ui.set_show_floating_toast(true);
         } else {
+            ui.set_export_wav_cancelling(false);
             ui.set_export_wav_exporting(false);
             ui.set_export_wav_progress(-1);
             crate::toast::notify(&ui, wav_cancel_finished_text(current_language()), false);
@@ -7808,6 +7832,8 @@ pub fn wire_module_actions_with_shared(
             }
             // T-FIX-2016747：先装取消令牌，再让“取消导出”按钮可见；按钮一旦可见，
             // 单击就必然能命中在途 worker，不会落在令牌尚未装入的空窗里。
+            // T-FIX-2020689：新一轮导出启动前清掉上一轮取消确认态。
+            ui.set_export_wav_cancelling(false);
             ui.set_export_wav_exporting(true);
             let worker_cancel = std::sync::Arc::clone(&cancel);
             update_export_wav_disclosure(&ui, |disclosure| {
@@ -7853,6 +7879,7 @@ pub fn wire_module_actions_with_shared(
                     .collect();
                 let scheduled = weak2.upgrade_in_event_loop(move |ui| {
                     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    ui.set_export_wav_cancelling(false);
                     ui.set_export_wav_exporting(false);
                     ui.set_export_wav_progress(-1);
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {

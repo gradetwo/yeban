@@ -30,6 +30,10 @@ export component ExportWavDialog inherits Rectangle {
     property <length> content-row-shift: root.below-row-shift + root.range-extra-shift;
     property <length> measurement-row-shift: root.content-row-shift;
     in-out property <bool> exporting: false;
+    /// T-FIX-2020689：取消已受理、等待工作线程收手（pending 仍为真，直到终局回调）。
+    /// Cancel 按钮在受理瞬间隐藏，改由预检行即时呈现「正在取消导出…」；
+    /// 不复位 exporting/progress，避免后台还没停下就开放下一次导出。
+    in-out property <bool> cancelling: false;
     in-out property <int> progress: -1;
     // ISS-MYA608SH-1FEED0：requested 状态仅在导出进行中可见；exporting 一旦复位
     // （完成/失败/取消），计算属性立即隐藏弹层/遮罩，避免陈旧弹层继续声称后台仍在进行。
@@ -1685,7 +1689,9 @@ export component ExportWavDialog inherits Rectangle {
             // 因为 Slint 里 `if … : Element` 块内的 id 在块外不可见，
             // 而 focus-control 必须能从循环里把焦点送进来。视觉/命中行为不变。
             Rectangle {
-                visible: root.exporting;
+                // T-FIX-2020689：点击 Cancel 的同一 UI 回调里置 cancelling，
+                // 按钮立即消失（≤50ms 可见确认）；pending 保持到 worker 终局。
+                visible: root.exporting && !root.cancelling;
                 x: parent.width - Tokens.space-6 - 140px - 8px - 76px;
                 y: parent.height - 56px;
                 width: 76px;
@@ -2230,11 +2236,11 @@ export component ExportWavDialog inherits Rectangle {
         : -1;
 
     /// T-FIX-2019636：Tab 链的 17 个槽位里，哪些当前真正可达。
-    /// ADM 目录随高级组收起、取消导出只在导出中、打开输出目录只在有产物时出现；
+    /// ADM 目录随高级组收起、取消导出只在导出中且尚未进入取消确认、打开输出目录只在有产物时出现；
     /// 不可达的槽位在前进/后退时被跳过，不留「按 Tab 卡住动不了」的死站。
     pure function control-reachable(index: int) -> bool {
         if (index == 3) { return root.advanced-open; }
-        if (index == 14) { return root.exporting; }
+        if (index == 14) { return root.exporting && !root.cancelling; }
         if (index == 15) { return root.has-output; }
         return true;
     }

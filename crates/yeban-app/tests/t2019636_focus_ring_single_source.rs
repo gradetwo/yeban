@@ -111,8 +111,8 @@ fn hidden_slots_are_skipped_in_both_directions() {
         "ADM 目录随高级组收起时必须跳过"
     );
     assert!(
-        dialog.contains("if (index == 14) { return root.exporting; }"),
-        "取消导出只在导出中可达"
+        dialog.contains("if (index == 14) { return root.exporting && !root.cancelling; }"),
+        "取消导出只在导出中且尚未进入取消确认时可达（T-FIX-2020689）"
     );
     assert!(
         dialog.contains("if (index == 15) { return root.has-output; }"),

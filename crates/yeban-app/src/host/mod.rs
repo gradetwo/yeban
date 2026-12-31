@@ -3381,6 +3381,7 @@ pub use exports_library::apply_pending_midi_in;
 pub use exports_library::apply_pending_stems_progress;
 pub use exports_library::apply_stems_export_outcome;
 pub use exports_library::apply_undo;
+pub use exports_library::arm_wav_export_cancel_for_test;
 pub use exports_library::cancel_and_wait_stems_export;
 pub use exports_library::cancel_and_wait_wav_export;
 pub use exports_library::cancel_stems_export;
@@ -3396,6 +3397,7 @@ pub use exports_library::preset_scope_for_track;
 pub use exports_library::reorder_insertion_index;
 pub use exports_library::request_sfz_load_cancel;
 pub use exports_library::reset_midi_export_in_flight_for_test;
+pub use exports_library::reset_wav_export_in_flight_for_test;
 pub use exports_library::row_anchor;
 pub use exports_library::set_module_project_dir;
 #[cfg(feature = "in-process-mcp")]

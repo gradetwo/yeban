@@ -844,6 +844,7 @@ export component MainWindow inherits Window {
     in-out property <string> export-wav-adm-dir: "";
     in-out property <string> export-wav-format: "wav";
     in-out property <bool> export-wav-exporting: false;
+    in-out property <bool> export-wav-cancelling: false;
     in-out property <int> export-wav-progress: -1;
     in-out property <int> export-wav-focused-control: export-wav-dialog.focused-control;
     in-out property <int> export-wav-focused-field: export-wav-dialog.focused-field;
@@ -4181,6 +4182,7 @@ export component MainWindow inherits Window {
             limiter-explicit-off <=> root.export-wav-limiter-explicit-off;
             measurement <=> root.export-wav-measurement;
             exporting <=> root.export-wav-exporting;
+            cancelling <=> root.export-wav-cancelling;
             progress <=> root.export-wav-progress;
             range-mode <=> root.export-wav-range-mode;
             cycle-range-available <=> root.export-wav-cycle-range-available;
