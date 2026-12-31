@@ -928,17 +928,9 @@ fn plan_undo_ops(
         }
         return Err(UndoRefusal::NoHistory { undoable: 0 });
     }
-    if ops.len() < steps && graph.pruned_total() > 0 {
-        let available = graph
-            .ops_backwards_with_cursor(&head, &state.cursor, MAX_STEPS)
-            .map_err(model_refusal)?
-            .len();
-        return Err(UndoRefusal::HistoryDepthExhausted {
-            undoable: available,
-            requested: steps,
-            pruned_total: graph.pruned_total(),
-        });
-    }
+    // 请求超过保留深度时按现有历史夹取（与未裁剪时的 steps>available 同口径），
+    // 由回执的 clamped/historyPruned 披露被裁剪掉的更早步骤；只有已到边界
+    // （ops 为空）才响亮报 HistoryDepthExhausted，绝不整批失败或落到模型层误报。
     Ok((head, ops))
 }
 

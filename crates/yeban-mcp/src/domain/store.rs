@@ -288,6 +288,10 @@ pub struct LoadedProject {
     pub embedded_presets: Vec<(String, Vec<u8>)>,
     /// 容器里 `proposals.json` 恢复出的**未合并**提案集（T-FIX-43）；
     pub proposals: BTreeMap<EntityId, super::proposal::Proposal>,
+    /// 容器缺少 `proposals.json` 条目、但 `history.dag` 仍留有提案分支
+    /// （ISS-MYA08R8H-3DE82A）：说明提案段在容器的复制/同步/重打包中丢失，
+    /// 打开与保存都必须响亮披露，不能装成「从来没有提案」。
+    pub proposals_segment_missing: bool,
     /// 装载期说明（未知字段、排序归一化等）；打开回执必须原样响亮带出。
     pub load_notes: Vec<String>,
 }
@@ -940,6 +944,13 @@ fn load_container_with_migration(
             Err(error) => return Err(container_fault(path, &error)),
         };
     let (graph, history_note) = decode_history_dag(path, &archive.history_dag)?;
+    let proposals_segment_missing = archive.proposals.is_none()
+        && graph.as_ref().is_some_and(|graph| {
+            graph
+                .branches
+                .keys()
+                .any(|branch| branch.starts_with(super::PROPOSAL_BRANCH_PREFIX))
+        });
     let proposals = decode_proposals(path, archive.proposals.as_deref())?;
     let mut load_notes = archive.load_notes;
     if let Some(note) = history_note {
@@ -953,6 +964,7 @@ fn load_container_with_migration(
             assets: archive.assets.into_iter().collect(),
             embedded_presets: archive.embedded_presets,
             proposals,
+            proposals_segment_missing,
             load_notes,
         }),
         migration,

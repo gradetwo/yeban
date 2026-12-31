@@ -310,6 +310,7 @@ mod tests {
                 proposals: BTreeMap::new(),
                 ephemeral_sample_copy: false,
                 load_notes: Vec::new(),
+                proposals_segment_missing: false,
             })
             .expect("seed session");
 
@@ -418,6 +419,7 @@ mod tests {
                 proposals: BTreeMap::new(),
                 ephemeral_sample_copy: false,
                 load_notes: Vec::new(),
+                proposals_segment_missing: false,
             })
             .expect("seed session");
         execute(

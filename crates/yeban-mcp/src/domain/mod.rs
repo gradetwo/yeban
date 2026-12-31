@@ -156,6 +156,9 @@ struct Active {
     ephemeral_sample_copy: bool,
     /// 装载期说明（未知字段、排序归一化等），由 `yeban_open_project` 逐条带回。
     load_notes: Vec<String>,
+    /// 装载时容器缺少 proposals.json 但 history 仍有提案分支（ISS-MYA08R8H-3DE82A）；
+    /// 打开/保存回执都必须带 proposalsSegmentMissing 警告，不能静默吞掉丢失事实。
+    proposals_segment_missing: bool,
 }
 
 fn disk_fingerprint(path: &Path) -> Option<(u64, Option<std::time::SystemTime>)> {
@@ -215,6 +218,8 @@ struct SessionSeed {
     ephemeral_sample_copy: bool,
     /// 装载期说明（未知字段、排序归一化等）。
     load_notes: Vec<String>,
+    /// 容器缺少 proposals.json 但 history 仍有提案分支（ISS-MYA08R8H-3DE82A）。
+    proposals_segment_missing: bool,
 }
 
 /// 系统实时时钟（Unix 毫秒）。
@@ -1113,6 +1118,7 @@ impl Domain {
             proposals,
             ephemeral_sample_copy: false,
             load_notes: Vec::new(),
+            proposals_segment_missing: false,
         })
     }
 
@@ -1196,6 +1202,7 @@ impl Domain {
             lock: seed.lock,
             ephemeral_sample_copy: seed.ephemeral_sample_copy,
             load_notes: seed.load_notes,
+            proposals_segment_missing: seed.proposals_segment_missing,
         });
         self.sync_session();
         Ok(())
@@ -1258,6 +1265,8 @@ pub struct OpenRequest {
     pub embedded_presets: Vec<(String, Vec<u8>)>,
     /// 容器里 `proposals.json` 恢复出的未合并提案集（T-FIX-43）；无段 /
     pub proposals: BTreeMap<EntityId, Proposal>,
+    /// 容器缺少 proposals.json 但 history 仍有提案分支（ISS-MYA08R8H-3DE82A）。
+    pub proposals_segment_missing: bool,
     /// 打开时发现的悬空音频资产哈希（T-FIX-500）：Audio 片段引用的哈希不在
     pub missing_audio_assets: Vec<AssetHash>,
     /// **新建**工程或**内置样本物化**的落盘字节（目标路径不存在时才有值）。
@@ -2678,10 +2687,8 @@ impl Plan {
                 preview.insert("branch".to_owned(), Value::from(branch.clone()));
                 preview.insert("requestedSteps".to_owned(), Value::from(*steps));
                 preview.insert("undoableSteps".to_owned(), Value::from(*undoable));
-                preview.insert(
-                    "willUndoSteps".to_owned(),
-                    Value::from((*steps).min(*undoable)),
-                );
+                let will_undo = (*steps).min(*undoable);
+                preview.insert("willUndoSteps".to_owned(), Value::from(will_undo));
                 preview.insert(
                     "opKinds".to_owned(),
                     Value::Array(op_kinds.iter().map(|kind| Value::from(*kind)).collect()),
@@ -2692,8 +2699,33 @@ impl Plan {
                 );
                 preview.insert(
                     "undoneAfter".to_owned(),
-                    Value::from(domain.undo_state().undone() + (*steps).min(*undoable)),
+                    Value::from(domain.undo_state().undone() + will_undo),
                 );
+                let pruned_total = domain.graph().pruned_total();
+                preview.insert("clamped".to_owned(), Value::from(*steps > *undoable));
+                if *steps > *undoable {
+                    let mut warning = serde_json::json!({
+                        "code": "undoStepsClamped",
+                        "severity": "warning",
+                        "blocking": false,
+                        "message": format!(
+                            "dryRun 预览：请求撤销 {steps} 步，但可用历史只有 {undoable} 步，实际将撤销 {will_undo} 步"
+                        ),
+                        "requestedSteps": *steps,
+                        "appliedSteps": will_undo,
+                        "undoableSteps": *undoable,
+                    });
+                    if pruned_total > 0 {
+                        preview.insert("historyPruned".to_owned(), Value::from(true));
+                        preview.insert("prunedTotal".to_owned(), Value::from(pruned_total));
+                        warning["historyPruned"] = Value::from(true);
+                        warning["prunedTotal"] = Value::from(pruned_total);
+                        warning["message"] = Value::from(format!(
+                            "dryRun 预览：历史已按提交上限裁剪（累计裁剪 {pruned_total} 条提交），仅保留最近 {undoable} 步可撤销；请求 {steps} 步将夹取为 {will_undo} 步，更早步骤不可恢复"
+                        ));
+                    }
+                    preview.insert("warnings".to_owned(), Value::Array(vec![warning]));
+                }
             }
             Self::Redo {
                 steps,
@@ -3791,6 +3823,7 @@ fn plan_sample(
         missing_audio_assets,
         embedded_presets: Vec::new(),
         proposals: BTreeMap::new(),
+        proposals_segment_missing: false,
         created: Some(CreatedSeed {
             bytes,
             master_bus_track_id,
@@ -3921,6 +3954,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         assets: loaded.assets,
         embedded_presets: loaded.embedded_presets,
         proposals: loaded.proposals,
+        proposals_segment_missing: loaded.proposals_segment_missing,
         missing_audio_assets,
         created: None,
         sample: None,
@@ -4089,6 +4123,7 @@ fn plan_create(
         assets: BTreeMap::new(),
         embedded_presets: Vec::new(),
         proposals: BTreeMap::new(),
+        proposals_segment_missing: false,
         missing_audio_assets: Vec::new(),
         created: Some(CreatedSeed {
             bytes,
@@ -12586,13 +12621,31 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         }));
     }
     if steps != outcome.steps {
+        let pruned_total = domain.graph().pruned_total();
         data["clamped"] = serde_json::Value::from(true);
-        warnings.push(serde_json::json!({
+        let mut warning = serde_json::json!({
             "code": "undoStepsClamped",
+            "severity": "warning",
+            "blocking": false,
             "message": format!("请求撤销 {steps} 步，但可用历史只有 {} 步，已按 {} 步执行", outcome.steps, outcome.steps),
             "requestedSteps": steps,
             "appliedSteps": outcome.steps,
-        }));
+        });
+        if pruned_total > 0 {
+            data["historyPruned"] = serde_json::Value::from(true);
+            data["prunedTotal"] = serde_json::Value::from(pruned_total);
+            warning["historyPruned"] = serde_json::Value::from(true);
+            warning["prunedTotal"] = serde_json::Value::from(pruned_total);
+            warning["undoableSteps"] = serde_json::Value::from(outcome.steps);
+            warning["message"] = Value::from(format!(
+                "请求撤销 {steps} 步，但历史已按提交上限裁剪（累计裁剪 {pruned_total} 条提交），仅保留最近 {} 步可撤销；已夹取并执行 {} 步，更早步骤不可恢复",
+                outcome.steps, outcome.steps
+            ));
+            warning["hint"] = Value::from(
+                "历史仅保留最近提交；更早的步骤已被裁剪且不可恢复。请核对当前工程状态后继续编辑，不要原样重试撤销。",
+            );
+        }
+        warnings.push(warning);
     }
     if !warnings.is_empty() {
         data["warnings"] = Value::Array(warnings);
@@ -13745,6 +13798,26 @@ fn pending_disclosure_value_capped(
     })
 }
 
+/// 单条未合并提案对给定工程状态的冲突探针（`remaining_pending_value` 与
+/// 新建提案的兄弟探针共用）：先按基线偏移重放，再在克隆工程上预检/施加。
+fn proposal_conflicts_with_project(
+    project: &YebanProjectV1,
+    record: &Proposal,
+    base_moved: bool,
+) -> bool {
+    let outcome = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+    if outcome.conflict.is_some() {
+        return true;
+    }
+    let mut probe = project.clone();
+    Op::Batch {
+        ops: outcome.ops,
+        description: "conflict check".to_owned(),
+    }
+    .apply(&mut probe)
+    .is_err()
+}
+
 /// 合并 / 拒绝后仍未合并的兄弟提案披露：逐条给显式状态与冲突探针
 /// （与 `yeban_list_proposals` 同口径），避免兄弟提案被静默作废——
 /// 合并一条会移动基线，兄弟可能已冲突，调用方必须当场看见。
@@ -13772,17 +13845,7 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
         .map(|record| {
             let base_moved = proposal_base_moved(domain, record);
             let conflict = current_project.is_some_and(|project| {
-                let outcome = proposal_rebase::rebase_merge_ops(project, record, base_moved);
-                if outcome.conflict.is_some() {
-                    return true;
-                }
-                let mut probe = project.clone();
-                Op::Batch {
-                    ops: outcome.ops,
-                    description: "conflict check".to_owned(),
-                }
-                .apply(&mut probe)
-                .is_err()
+                proposal_conflicts_with_project(project, record, base_moved)
             });
             if conflict {
                 conflicted.push(record.id.to_canonical_string());
@@ -13810,6 +13873,153 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
         },
     });
     (value, conflicted)
+}
+
+/// 新建提案与既有未合并兄弟提案的互斥探针（ISS-MYA1CDL5-DF5055）：
+/// 把新提案施加到主分支的克隆体上，再逐条探测其它未合并提案；任一方
+/// 先合并都会使对方冲突/作废时，返回受影响兄弟提案 id 清单。
+fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec<String> {
+    let Some(new_record) = domain.proposals.get(&new_proposal_id) else {
+        return Vec::new();
+    };
+    let Some(current_project) = domain.active_project() else {
+        return Vec::new();
+    };
+    let base_moved = proposal_base_moved(domain, new_record);
+    let outcome = proposal_rebase::rebase_merge_ops(current_project, new_record, base_moved);
+    if outcome.conflict.is_some() {
+        return Vec::new();
+    }
+    let mut simulated = current_project.clone();
+    if (Op::Batch {
+        ops: outcome.ops,
+        description: "sibling conflict check".to_owned(),
+    })
+    .apply(&mut simulated)
+    .is_err()
+    {
+        return Vec::new();
+    }
+    let mut conflicts = Vec::new();
+    for record in domain.open_proposals() {
+        if record.id == new_proposal_id {
+            continue;
+        }
+        let base_moved = proposal_base_moved(domain, record);
+        if proposal_conflicts_with_project(&simulated, record, base_moved) {
+            conflicts.push(record.id.to_canonical_string());
+        }
+    }
+    conflicts
+}
+
+/// 写回执（edit_notes create/merge/mainline autoMerge）统一的 `pendingProposals`：
+/// 在通用 count 摘要上补齐逐条冲突状态（与 `remainingPendingProposals`/`list_proposals` 同口径），
+/// 并把被新提案互斥牵连的兄弟条目标成 `conflict:true`。
+fn pending_write_disclosure(
+    domain: &Domain,
+    sibling_conflicts: &[String],
+    new_proposal_id: Option<EntityId>,
+) -> Value {
+    let (remaining, main_conflicted) = remaining_pending_value(domain);
+    let mut entries = remaining["proposals"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let new_id_text = new_proposal_id.map(|id| id.to_canonical_string());
+    for entry in &mut entries {
+        let proposal_id = entry
+            .get("proposalId")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let is_new = new_id_text.as_deref() == Some(proposal_id.as_str());
+        if sibling_conflicts.iter().any(|id| id == &proposal_id)
+            || (is_new && !sibling_conflicts.is_empty())
+        {
+            entry["conflict"] = Value::from(true);
+            entry["siblingConflict"] = Value::from(true);
+            entry["conflictWith"] = Value::from("siblingProposal");
+        } else if main_conflicted.iter().any(|id| id == &proposal_id) {
+            entry["conflictWith"] = Value::from("mainBranch");
+        }
+    }
+    let conflict_ids: Vec<Value> = entries
+        .iter()
+        .filter(|entry| entry.get("conflict").and_then(Value::as_bool) == Some(true))
+        .filter_map(|entry| entry.get("proposalId").cloned())
+        .collect();
+    let mut pending = pending_disclosure_value(domain, PendingDisclosure::NoSave);
+    if let Some(object) = pending.as_object_mut() {
+        object.insert(
+            "conflictCount".to_owned(),
+            Value::from(conflict_ids.len() as u64),
+        );
+        object.insert("conflictProposalIds".to_owned(), Value::Array(conflict_ids));
+        object.insert(
+            "proposalsTruncated".to_owned(),
+            remaining["proposalsTruncated"].clone(),
+        );
+        object.insert("proposals".to_owned(), Value::Array(entries));
+        if !sibling_conflicts.is_empty() {
+            object.insert(
+                "siblingConflictProposalIds".to_owned(),
+                Value::Array(sibling_conflicts.iter().cloned().map(Value::from).collect()),
+            );
+            object.insert(
+                "note".to_owned(),
+                Value::from(
+                    "未合并提案尚未落盘；conflict=true 的提案已与当前主分支或兄弟提案冲突（见 conflictWith / siblingConflictProposalIds），继续前先拒绝并按当前状态重新提案。",
+                ),
+            );
+        }
+    }
+    pending
+}
+
+/// 待合并/待处理提案的冲突警告（写回执顶层 `warnings[]` 与 merge 回执共用）。
+fn sibling_conflict_warning(
+    proposal_ids: &[String],
+    new_proposal_id: Option<&str>,
+    hint: &str,
+) -> Value {
+    let mut warning = serde_json::json!({
+        "code": "siblingProposalConflict",
+        "kind": "pendingProposals",
+        "severity": "warning",
+        "blocking": false,
+        "conflict": true,
+        "proposalIds": proposal_ids,
+        "hint": hint,
+    });
+    if let Some(new_id) = new_proposal_id {
+        warning["newProposalId"] = Value::from(new_id);
+    }
+    warning
+}
+
+/// 提交导致承诺历史被裁剪时的回执警告（不静默丢撤销深度）。
+fn history_prune_receipt_warning(pruned_before: usize, domain: &Domain) -> Option<Value> {
+    let pruned_total = domain.graph().pruned_total();
+    let pruned_this_call = pruned_total.saturating_sub(pruned_before);
+    if pruned_this_call == 0 {
+        return None;
+    }
+    let undoing = domain.undo_display();
+    Some(serde_json::json!({
+        "code": "historyPruned",
+        "severity": "warning",
+        "blocking": false,
+        "prunedThisCall": pruned_this_call,
+        "prunedTotal": pruned_total,
+        "historyMaxCommits": undoing.history_max_commits,
+        "undoableSteps": undoing.undoable,
+        "message": format!(
+            "本次提交触发历史裁剪：丢弃 {} 条最旧提交（累计裁剪 {} 条）；当前仅保留最近 {} 步可撤销，更早步骤不可恢复",
+            pruned_this_call, pruned_total, undoing.undoable
+        ),
+        "hint": "历史按提交上限裁剪后深层撤销已不可用；批量编辑前先 yeban_save_project / 另存检查点，重要状态请保留独立副本。",
+    }))
 }
 
 /// 主分支**已排程**的可闻内容读数：MIDI 音符数与音频片段数（只看未静音摆放）。
@@ -14354,6 +14564,20 @@ fn open_missing_disclosures(
 }
 
 /// `yeban_open_project` 的施加。
+/// 容器缺失 proposals.json 但 history 仍有提案分支时的统一披露警告
+/// （ISS-MYA08R8H-3DE82A）。打开与保存回执必须响亮携带，避免静默永久丢失。
+fn proposals_segment_missing_warning() -> Value {
+    serde_json::json!({
+        "code": "proposalsSegmentMissing",
+        "kind": "containerIntegrity",
+        "severity": "warning",
+        "blocking": false,
+        "containerEntry": "proposals.json",
+        "message": "容器缺少 proposals.json 条目，但 history.dag 仍含未合并提案分支；原提案段已丢失且无法恢复，当前 pending 提案为空。",
+        "hint": "如需挽救原提案请从备份/原容器恢复 proposals.json 后重开；继续保存会把当前无提案状态写回容器。",
+    })
+}
+
 fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse, Fault> {
     let OpenRequest {
         path,
@@ -14366,6 +14590,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         assets,
         embedded_presets,
         proposals,
+        proposals_segment_missing,
         missing_audio_assets,
         created,
         sample,
@@ -14400,6 +14625,13 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         let missing_audio_assets_count = missing_audio_assets_json.len();
         let mut warnings = load_warning_values(&load_notes);
         warnings.extend(preflight_warnings);
+        if domain
+            .active
+            .as_ref()
+            .is_some_and(|active| active.proposals_segment_missing)
+        {
+            warnings.push(proposals_segment_missing_warning());
+        }
         // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露。
         let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
         warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
@@ -14482,6 +14714,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         proposals,
         ephemeral_sample_copy,
         load_notes: load_notes.clone(),
+        proposals_segment_missing,
     })?;
     if let Some(guard) = temp_sample_guard.as_mut() {
         guard.disarm();
@@ -14499,6 +14732,9 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     let missing_audio_assets_count = missing_audio_assets_json.len();
     let mut warnings = load_warning_values(&load_notes);
     warnings.extend(preflight_warnings);
+    if proposals_segment_missing {
+        warnings.push(proposals_segment_missing_warning());
+    }
     // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露（先前
     // 进程在渲染/保存写盘窗口被杀的遗留；只披露不删除，新鲜残留可能
     // 属于另一个活进程）。
@@ -14681,6 +14917,13 @@ fn apply_save(
         if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::SaveSkipped) {
             data["pendingProposals"] = pending;
         }
+        if domain
+            .active
+            .as_ref()
+            .is_some_and(|active| active.proposals_segment_missing)
+        {
+            data["warnings"] = Value::Array(vec![proposals_segment_missing_warning()]);
+        }
         attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
         return Ok(ToolResponse::success(data));
     }
@@ -14757,6 +15000,13 @@ fn apply_save(
     });
     if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::Saved) {
         data["pendingProposals"] = pending;
+    }
+    if domain
+        .active
+        .as_ref()
+        .is_some_and(|active| active.proposals_segment_missing)
+    {
+        data["warnings"] = Value::Array(vec![proposals_segment_missing_warning()]);
     }
     attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
     if save_as {
@@ -15112,6 +15362,7 @@ pub(crate) fn apply_propose(
     if domain.active_project().is_none() {
         return Err(no_active_project());
     }
+    let history_pruned_before = domain.graph().pruned_total();
     let open_count = domain.open_proposals().len();
     if open_count >= MAX_OPEN_PROPOSALS {
         return Err(fault_json!(
@@ -15213,6 +15464,39 @@ pub(crate) fn apply_propose(
         record.summary()
     };
     domain.proposals.insert(proposal_id, record);
+    let proposal_id_text = proposal_id.to_canonical_string();
+    let sibling_conflicts = if auto_merge {
+        Vec::new()
+    } else {
+        proposal_sibling_conflicts(domain, proposal_id)
+    };
+    let mut receipt_warnings = warnings.to_vec();
+    if !sibling_conflicts.is_empty() {
+        receipt_warnings.push(sibling_conflict_warning(
+            &sibling_conflicts,
+            Some(&proposal_id_text),
+            "新提案与既有未合并提案互斥：先合并/拒绝任一条都会使另一条与主分支冲突、不能原样合并；继续前先处理冲突提案并按当前状态重新提案",
+        ));
+    }
+    let pending_proposal = pending_write_disclosure(domain, &sibling_conflicts, Some(proposal_id));
+    if sibling_conflicts.is_empty()
+        && pending_proposal["conflictProposalIds"]
+            .as_array()
+            .is_some_and(|ids| !ids.is_empty())
+    {
+        let ids: Vec<String> = pending_proposal["conflictProposalIds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        receipt_warnings.push(sibling_conflict_warning(
+            &ids,
+            None,
+            "已有未合并提案与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+        ));
+    }
 
     let project_digest = domain
         .project_digest_reusing_clip_cache()
@@ -15241,9 +15525,9 @@ pub(crate) fn apply_propose(
         "projectDigest": project_digest,
         "unwired": unwired,
         "willCreate": will_create,
-        "warnings": Value::Array(warnings.to_vec()),
+        "warnings": Value::Array(receipt_warnings.clone()),
         "proposal": wire_projection,
-        "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
+        "pendingProposals": pending_proposal,
         "resolvedIds": resolved_ids.clone(),
         "nextStep": next_step_to_merge(proposal_id),
     });
@@ -15312,12 +15596,28 @@ pub(crate) fn apply_propose(
             ToolResponse::Success { data } => data,
             other => other.to_value().get("data").cloned().unwrap_or(Value::Null),
         };
+        let (_, conflicted_after_merge) = remaining_pending_value(domain);
+        if !conflicted_after_merge.is_empty()
+            && !receipt_warnings.iter().any(|warning| {
+                warning.get("code").and_then(Value::as_str) == Some("siblingProposalConflict")
+            })
+        {
+            receipt_warnings.push(sibling_conflict_warning(
+                &conflicted_after_merge,
+                None,
+                "主分支落地本次编辑后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            ));
+        }
+        let pending_after_merge = pending_write_disclosure(domain, &[], None);
         if let Some(object) = data.as_object_mut() {
             object.insert("pendingMerge".to_owned(), Value::from(false));
-            object.insert(
-                "pendingProposals".to_owned(),
-                pending_disclosure_value(domain, PendingDisclosure::NoSave),
-            );
+            object.insert("pendingProposals".to_owned(), pending_after_merge);
+            if !receipt_warnings.is_empty() {
+                object.insert(
+                    "warnings".to_owned(),
+                    Value::Array(receipt_warnings.clone()),
+                );
+            }
             object.insert("autoMerged".to_owned(), Value::from(true));
             object.insert(
                 "mergeTool".to_owned(),
@@ -15410,6 +15710,17 @@ pub(crate) fn apply_propose(
                 }),
             );
         }
+    }
+    if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain)
+        && let Some(object) = data.as_object_mut()
+    {
+        let mut warnings = object
+            .get("warnings")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        warnings.push(warning);
+        object.insert("warnings".to_owned(), Value::Array(warnings));
     }
     Ok(ToolResponse::success(data))
 }
@@ -18187,15 +18498,28 @@ fn apply_placement_move_fast(
     draft: ProposalDraft,
     fast: PlacementMoveFast,
     merge_commit_message: Option<String>,
-    warnings: Vec<Value>,
+    mut warnings: Vec<Value>,
 ) -> Result<ToolResponse, Fault> {
     if domain.active_project().is_none() {
         return Err(no_active_project());
     }
+    let history_pruned_before = domain.graph().pruned_total();
     let committed = commit_fast_proposal(domain, &draft, merge_commit_message)?;
     let proposal_id = committed.proposal_id;
     let merge_commit = committed.merge_commit;
     let moved_count = fast.moves.len();
+    let (_, conflicted_siblings) = remaining_pending_value(domain);
+    if !conflicted_siblings.is_empty() {
+        warnings.push(sibling_conflict_warning(
+            &conflicted_siblings,
+            None,
+            "主分支落地本次移动后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+        ));
+    }
+    if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
+        warnings.push(warning);
+    }
+    let pending_disclosure = pending_write_disclosure(domain, &[], None);
     let placement_receipt = if moved_count == 1 {
         fast.moves.first().and_then(|item| {
             placement_brief(
@@ -18225,6 +18549,7 @@ fn apply_placement_move_fast(
         "commitCount": domain.commit_count(),
         "historyCommits": domain.commit_count(),
         "warnings": warnings,
+        "pendingProposals": pending_disclosure,
         "resolvedIds": fast.resolved_ids,
         "nextStep": next_step_after_landed(),
     });
@@ -18306,15 +18631,16 @@ fn prune_resolved_proposals(domain: &mut Domain, keep_id: EntityId) {
 fn apply_fast_edit(
     domain: &mut Domain,
     draft: ProposalDraft,
-    fast: FastEdit,
+    mut fast: FastEdit,
     merge_commit_message: Option<String>,
-    warnings: Vec<Value>,
+    mut warnings: Vec<Value>,
     param_echoes: &[Value],
     resolved_ids: &Value,
 ) -> Result<ToolResponse, Fault> {
     if domain.active_project().is_none() {
         return Err(no_active_project());
     }
+    let history_pruned_before = domain.graph().pruned_total();
     let will_create = section_build::summarize_ops(&draft.ops);
     let created_track_ids: Vec<Value> = draft
         .ops
@@ -18353,7 +18679,23 @@ fn apply_fast_edit(
         .graph()
         .depth_of(&merge_commit)
         .map_err(|failure| error::from_model("merge commit depth read", &failure))?;
-    let (remaining, _) = remaining_pending_value(domain);
+    let (remaining, conflicted_siblings) = remaining_pending_value(domain);
+    let sibling_warning = (!conflicted_siblings.is_empty()).then(|| {
+        sibling_conflict_warning(
+            &conflicted_siblings,
+            None,
+            "主分支落地本次编辑后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+        )
+    });
+    let pending_disclosure = pending_write_disclosure(domain, &[], None);
+    if let Some(warning) = sibling_warning.clone() {
+        warnings.push(warning.clone());
+        // merge 子回执与顶层同口径披露兄弟冲突（不再只留在静默列表里）。
+        fast.merge_warnings.push(warning);
+    }
+    if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
+        warnings.push(warning);
+    }
     let next_step = serde_json::json!({
         "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
         "tool": "yeban_save_project",
@@ -18403,7 +18745,7 @@ fn apply_fast_edit(
         "willCreate": will_create,
         "warnings": warnings,
         "proposal": proposal,
-        "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
+        "pendingProposals": pending_disclosure,
         "resolvedIds": resolved_ids,
         "insertedDeviceIds": [],
         "createdTrackIds": created_track_ids,
@@ -18496,15 +18838,25 @@ fn apply_merge(
 ) -> Result<ToolResponse, Fault> {
     if snapshot.status == ProposalStatus::Merged {
         let (persisted, next_step) = merge_persistence_receipt(domain);
-        let (remaining, _) = remaining_pending_value(domain);
+        let (remaining, conflicted_siblings) = remaining_pending_value(domain);
+        let mut warnings = Vec::new();
+        if !conflicted_siblings.is_empty() {
+            warnings.push(sibling_conflict_warning(
+                &conflicted_siblings,
+                None,
+                "本条提案已合并；以上仍未合并的兄弟提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            ));
+        }
+        let pending = pending_write_disclosure(domain, &[], None);
         return Ok(ToolResponse::success(serde_json::json!({
             "merged": true,
             "alreadyMerged": true,
             "appliedOps": 0,
             "persisted": persisted,
             "nextStep": next_step,
-            "warnings": [],
+            "warnings": warnings,
             "remainingPendingProposals": remaining,
+            "pendingProposals": pending,
             "proposal": snapshot.summary(),
         })));
     }
@@ -18518,6 +18870,7 @@ fn apply_merge(
             "hint": "已拒绝的提案是终态，不能再合并；用 yeban_list_proposals 查看其它未合并提案"
         ));
     }
+    let history_pruned_before = domain.graph().pruned_total();
     let now_ms = domain.now_ms();
     // 撤销/重做把游标移离分支头时，活跃分支 head 仍是旧值；基线同样已经
     // 不在提案创建时的提交上（否则会在 undo 后的状态上静默 fork）。
@@ -18665,12 +19018,16 @@ fn apply_merge(
     let (persisted, next_step) = merge_persistence_receipt(domain);
     let (remaining, conflicted_siblings) = remaining_pending_value(domain);
     if !conflicted_siblings.is_empty() {
-        merge_warnings.push(serde_json::json!({
-            "code": "siblingProposalConflict",
-            "proposalIds": conflicted_siblings,
-            "hint": "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
-        }));
+        merge_warnings.push(sibling_conflict_warning(
+            &conflicted_siblings,
+            None,
+            "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
+        ));
     }
+    if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
+        merge_warnings.push(warning);
+    }
+    let pending = pending_write_disclosure(domain, &[], None);
     let mut data = serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
@@ -18680,6 +19037,7 @@ fn apply_merge(
         "nextStep": next_step,
         "warnings": Value::Array(merge_warnings),
         "remainingPendingProposals": remaining,
+        "pendingProposals": pending,
         "projectDigest": new_digest,
         "commit": {
             "id": merge_commit.to_canonical_string(),
@@ -20391,6 +20749,7 @@ mod import_beats_tests {
                 proposals: BTreeMap::new(),
                 ephemeral_sample_copy: false,
                 load_notes: Vec::new(),
+                proposals_segment_missing: false,
             })
             .expect("seed session");
         domain
@@ -21803,6 +22162,7 @@ mod export_range_regression_tests {
                 proposals: BTreeMap::new(),
                 ephemeral_sample_copy: false,
                 load_notes: Vec::new(),
+                proposals_segment_missing: false,
             })
             .expect("seed session");
         domain
