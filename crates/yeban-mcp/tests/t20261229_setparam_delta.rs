@@ -92,6 +92,19 @@ fn open_three_tracks(dispatcher: &mut Dispatcher) -> Vec<String> {
         .collect()
 }
 
+fn commit_count(dispatcher: &mut Dispatcher) -> u64 {
+    let queried = call_raw(
+        dispatcher,
+        "q-history",
+        "yeban_query_project",
+        json!({ "fields": ["title"], "limit": 10 }),
+    );
+    queried["result"]["data"]["historyCommits"]
+        .as_u64()
+        .or_else(|| queried["result"]["data"]["commitCount"].as_u64())
+        .unwrap_or_else(|| panic!("commit count missing: {queried}"))
+}
+
 fn query_tracks(dispatcher: &mut Dispatcher) -> Value {
     let queried = call_raw(
         dispatcher,
@@ -263,7 +276,7 @@ fn delta_512_device_ops_response_is_bounded() {
     let ops: Vec<Value> = (0..512)
         .map(|_| {
             json!({ "kind": "setParam", "trackId": ids[0], "lane": "DeviceParam",
-                    "slotIndex": 0, "paramName": "eq_low_gain", "delta": 0.0 })
+                    "slotIndex": 0, "paramName": "eq_low_gain", "delta": 1.0 })
         })
         .collect();
     let response = edit(&mut dispatcher, "delta-512", Value::Array(ops));
@@ -289,5 +302,113 @@ fn delta_512_device_ops_response_is_bounded() {
             .as_array()
             .is_some_and(|echoes| echoes.len() < 512),
         "echo list bounded: {data}"
+    );
+}
+
+// T-FIX-2020578 P2-①②：delta=0（以及绝对同值）不再空转建提交，走既有 noOp 披露；
+// 设备参数 resolvedParams 回显 previousValue/appliedValue 与 delta 模式请求的 delta。
+#[test]
+fn set_param_delta_zero_is_noop_and_echo_reports_result_and_delta() {
+    let mut dispatcher = new_dispatcher();
+    let ids = open_three_tracks(&mut dispatcher);
+    let seeded = edit(
+        &mut dispatcher,
+        "seed",
+        json!([
+            { "kind": "setParam", "trackId": ids[0], "lane": "TrackVolume", "value": -3.0 },
+            {
+                "kind": "insertDevice", "trackId": ids[0],
+                "device": {
+                    "name": "EQ", "kind": "InternalEffect",
+                    "params": [{ "name": "eq_low_gain", "value": -3.0 }]
+                }
+            }
+        ]),
+    );
+    assert_success(&seeded);
+    let commits_before = commit_count(&mut dispatcher);
+
+    // Track-level delta 0 -> loud no-op, no commit.
+    let zero_track = edit(
+        &mut dispatcher,
+        "zero-track",
+        json!([{ "kind": "setParam", "trackId": ids[0], "lane": "TrackVolume", "delta": 0.0 }]),
+    );
+    assert_ne!(
+        zero_track["result"]["status"], "error",
+        "delta=0 must be a non-error no-op response: {zero_track}"
+    );
+    let data = &zero_track["result"]["data"];
+    assert_eq!(data["applied"], false, "track delta=0 data: {data}");
+    assert_eq!(data["unchanged"], true, "track delta=0 data: {data}");
+    assert_eq!(data["noOpCount"], 1, "track delta=0 data: {data}");
+    assert_eq!(
+        data["warnings"][0]["code"], "noOp",
+        "track delta=0 data: {data}"
+    );
+    assert_eq!(
+        data["commitCount"], commits_before,
+        "no commit for delta=0: {data}"
+    );
+    assert_eq!(volumes(&mut dispatcher, &ids), vec![-3.0, 0.0, 0.0]);
+
+    // Device delta 0 -> same loud no-op, no commit.
+    let zero_device = edit(
+        &mut dispatcher,
+        "zero-device",
+        json!([{
+            "kind": "setParam", "trackId": ids[0], "lane": "DeviceParam",
+            "slotIndex": 0, "paramName": "eq_low_gain", "delta": 0.0
+        }]),
+    );
+    assert_ne!(
+        zero_device["result"]["status"], "error",
+        "device delta=0 must be a non-error no-op response: {zero_device}"
+    );
+    let data = &zero_device["result"]["data"];
+    assert_eq!(data["applied"], false, "device delta=0 data: {data}");
+    assert_eq!(data["unchanged"], true, "device delta=0 data: {data}");
+    assert_eq!(data["noOpCount"], 1, "device delta=0 data: {data}");
+    assert_eq!(
+        data["warnings"][0]["code"], "noOp",
+        "device delta=0 data: {data}"
+    );
+    assert_eq!(
+        data["commitCount"], commits_before,
+        "device delta=0 data: {data}"
+    );
+
+    // Nonzero device delta -> echo reports previous/applied/delta.
+    let delta_device = edit(
+        &mut dispatcher,
+        "delta-device",
+        json!([{
+            "kind": "setParam", "trackId": ids[0], "lane": "DeviceParam",
+            "slotIndex": 0, "paramName": "eq_low_gain", "delta": 1.5
+        }]),
+    );
+    assert_success(&delta_device);
+    let echo = &delta_device["result"]["data"]["resolvedParams"][0];
+    assert_eq!(echo["previousValue"], -3.0, "echo: {echo}");
+    assert_eq!(echo["appliedValue"], -1.5, "echo: {echo}");
+    assert_eq!(echo["delta"], 1.5, "echo: {echo}");
+    assert!(echo.get("clamped").is_none(), "not clamped: {echo}");
+
+    // Absolute device set -> echo has no delta key but still reports before/after.
+    let abs_device = edit(
+        &mut dispatcher,
+        "abs-device",
+        json!([{
+            "kind": "setParam", "trackId": ids[0], "lane": "DeviceParam",
+            "slotIndex": 0, "paramName": "eq_low_gain", "value": 0.0
+        }]),
+    );
+    assert_success(&abs_device);
+    let echo = &abs_device["result"]["data"]["resolvedParams"][0];
+    assert_eq!(echo["previousValue"], -1.5, "echo: {echo}");
+    assert_eq!(echo["appliedValue"], 0.0, "echo: {echo}");
+    assert!(
+        echo.get("delta").is_none(),
+        "absolute mode must not carry delta: {echo}"
     );
 }

@@ -10063,6 +10063,12 @@ pub struct ParamEcho {
     /// `delta` 结果越界被钳位时的 (请求值, 实际写入值)；未钳位为 `None`
     /// （ISS-MY9WD7HN-446BE2：钳位必须披露，不静默压平偏移）。
     pub clamped: Option<(f32, f32)>,
+    /// 写入前的当前值（T-FIX-2020578：结果值可回读核对）。
+    pub previous_value: f32,
+    /// 实际写入后的值（钳位后；T-FIX-2020578）。
+    pub applied_value: f32,
+    /// 相对增量模式下调用方请求的 `delta`（绝对值模式为 `None`；T-FIX-2020578）。
+    pub requested_delta: Option<f32>,
 }
 
 impl ParamEcho {
@@ -10075,7 +10081,12 @@ impl ParamEcho {
             "slotIndex": self.slot_index,
             "paramIndex": self.param_index,
             "resolvedParamName": self.resolved_param_name,
+            "previousValue": serde_json::json!(f64::from(self.previous_value)),
+            "appliedValue": serde_json::json!(f64::from(self.applied_value)),
         });
+        if let Some(delta) = self.requested_delta {
+            value["delta"] = serde_json::json!(f64::from(delta));
+        }
         if let Some((requested, applied)) = self.clamped {
             value["clamped"] = Value::from(true);
             value["requestedValue"] = serde_json::json!(f64::from(requested));
@@ -10633,6 +10644,7 @@ fn compile_set_param(
     } else {
         String::new()
     };
+    let requested_delta = delta.then_some(value);
     let value = if delta { old_val + value } else { value };
     if !value.is_finite() {
         return Err(fault_json!(invalid_param, format!(
@@ -10726,6 +10738,9 @@ fn compile_set_param(
             param_index: param_index.expect("解析后的 DeviceParam 下标必然已定"),
             resolved_param_name: resolved_param_name.to_owned(),
             clamped,
+            previous_value: old_val,
+            applied_value: value,
+            requested_delta,
         });
     } else {
         // TrackVolume / TrackPan: validate the effective value at compile
@@ -10808,6 +10823,16 @@ fn op_is_same_value(op: &Op) -> bool {
             new_send_db,
             ..
         } => old_reverse == new_reverse && old_pan == new_pan && old_send_db == new_send_db,
+        // T-FIX-2020578：setParam delta=0（或绝对值等于当前值）不再空转建提交，
+        // 走既有 noOpCount / noOp warning / applied:false 披露。
+        Op::SetParam {
+            old_val, new_val, ..
+        } => old_val == new_val,
+        Op::SetDeviceParams {
+            old_params,
+            new_params,
+            ..
+        } => old_params == new_params,
         _ => false,
     }
 }
