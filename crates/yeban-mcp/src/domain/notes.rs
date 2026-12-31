@@ -4667,6 +4667,8 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "slotIndex",
                             "paramIndex",
                             "clipId",
+                            "placementId",
+                            "batchField",
                             "affectedIdCount",
                         ]
                     } else {
@@ -6528,6 +6530,10 @@ fn compile_set_clip_placement_fade(
                 "摆放淡入淡出越界: fadeIn={fade_in}, fadeOut={fade_out}，摆放长度={} (每端必须 > 0 且两端之和 <= 长度)",
                 placement.duration_ticks
             ), "reason": "clipFadeOutOfRange",
+                "field": SET_CLIP_PLACEMENT_FADE_KIND,
+                "trackId": track_id.to_canonical_string(),
+                "placementId": placement_id.to_canonical_string(),
+                "received": {"fadeInTicks": fade_in, "fadeOutTicks": fade_out},
                 "fadeInTicks": fade_in,
                 "fadeOutTicks": fade_out,
                 "durationTicks": placement.duration_ticks,));
@@ -11223,7 +11229,62 @@ fn compile_inner(
     } else {
         // A collected failure precedes any later hard error in
         // batch order, so the aggregate is the reported failure.
-        Err(batch_failures_fault(tracking.collected_failures))
+        let mut failures = tracking.collected_failures;
+        annotate_collected_batch_failures(&mut failures);
+        Err(batch_failures_fault(failures))
+    }
+}
+
+/// Give compile-collected batch failures the same affected-id disclosure
+/// parse failures get from [`CollectedParseFailure::finish`]: every entry
+/// from one submitted batch op names the batch field, how many members
+/// failed with that cause, and a bounded sample of their ids, so a
+/// partially out-of-range `placementIds` fade locates its bad members
+/// without a full project query (ISS-MYB16Y77-D712F9).
+fn annotate_collected_batch_failures(failures: &mut [(usize, Fault)]) {
+    fn batch_key(index: usize, fault: &Fault) -> Option<((usize, String, String), String)> {
+        let Fault::Domain {
+            data: Some(Value::Object(data)),
+            ..
+        } = fault
+        else {
+            return None;
+        };
+        let batch_field = data.get("batchField")?.as_str()?;
+        let id = data
+            .get("placementId")
+            .or_else(|| data.get("batchId"))?
+            .as_str()?;
+        let reason = data
+            .get("reason")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        Some((
+            (index, batch_field.to_owned(), reason.to_owned()),
+            id.to_owned(),
+        ))
+    }
+    let mut groups: BTreeMap<(usize, String, String), Vec<String>> = BTreeMap::new();
+    for (index, fault) in failures.iter() {
+        if let Some((key, id)) = batch_key(*index, fault) {
+            groups.entry(key).or_default().push(id);
+        }
+    }
+    for (index, fault) in failures.iter_mut() {
+        let Some((key, _)) = batch_key(*index, fault) else {
+            continue;
+        };
+        let Some(ids) = groups.get(&key) else {
+            continue;
+        };
+        let sample: Vec<String> = ids.iter().take(MAX_AFFECTED_ID_SAMPLE).cloned().collect();
+        let omitted = ids.len() - sample.len();
+        if let Some(data) = fault_data_mut(fault) {
+            data.insert("affectedIdCount".to_owned(), Value::from(ids.len()));
+            data.insert("affectedIdsSample".to_owned(), Value::from(sample));
+            data.insert("affectedIdsTruncated".to_owned(), Value::from(omitted > 0));
+            data.insert("omittedAffectedIdCount".to_owned(), Value::from(omitted));
+        }
     }
 }
 
@@ -18126,7 +18187,10 @@ mod move_envelope_track_tests {
 
 #[cfg(test)]
 mod clip_placement_fade_partial_tests {
-    use super::{clip_placement_fade_clear_warnings, compile, parse_ops};
+    use super::{
+        Fault, Locale, clip_placement_fade_clear_warnings, compile, compile_attributed, parse_ops,
+        parse_ops_attributed_with_locale,
+    };
     use serde_json::json;
     use yeban_model::{
         AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, Op, TrackV3, YebanProjectV1,
@@ -18278,6 +18342,108 @@ mod clip_placement_fade_partial_tests {
             format!("{fault:?}").contains("clipPlacementFadeNoFields"),
             "错误原因必须点名 clipPlacementFadeNoFields: {fault:?}"
         );
+    }
+
+    fn fault_data(fault: Fault) -> serde_json::Value {
+        match fault {
+            Fault::Domain { data, .. } => data.expect("fade fault must carry data"),
+            other => panic!("unexpected fault: {other:?}"),
+        }
+    }
+
+    fn attributed_fault(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        ops: &serde_json::Value,
+    ) -> serde_json::Value {
+        let parsed =
+            parse_ops_attributed_with_locale(ops, Locale::default()).expect("fade op must parse");
+        let (ops, origins): (Vec<_>, Vec<_>) = parsed.into_iter().unzip();
+        fault_data(
+            compile_attributed(project, &track_id, &EntityId::default(), &ops, &origins)
+                .expect_err("out-of-range fade must be rejected"),
+        )
+    }
+
+    #[test]
+    fn single_out_of_range_fade_names_placement_and_received() {
+        let (project, track_id, first, _) = project_with_fades();
+        let data = attributed_fault(
+            &project,
+            track_id,
+            &json!([{
+                "kind": "setClipPlacementFade",
+                "trackId": track_id.to_canonical_string(),
+                "placementId": first.to_canonical_string(),
+                "fadeInTicks": 4000
+            }]),
+        );
+        assert_eq!(data["reason"], json!("clipFadeOutOfRange"));
+        assert_eq!(data["placementId"], json!(first.to_canonical_string()));
+        assert_eq!(data["trackId"], json!(track_id.to_canonical_string()));
+        assert_eq!(
+            data["received"],
+            json!({"fadeInTicks": 4000, "fadeOutTicks": 200})
+        );
+    }
+
+    #[test]
+    fn batch_partial_out_of_range_fade_names_affected_members() {
+        let (mut project, track_id, first, second) = project_with_fades();
+        project
+            .tracks
+            .get_mut(&track_id)
+            .expect("track")
+            .clips
+            .get_mut(&second)
+            .expect("placement")
+            .duration_ticks = 500;
+        // Partial: only the short second placement is out of range
+        // (200 + kept 400 > 500); the first fits (200 + kept 200).
+        let data = attributed_fault(
+            &project,
+            track_id,
+            &json!([{
+                "kind": "setClipPlacementFade",
+                "trackId": track_id.to_canonical_string(),
+                "placementIds": [first.to_canonical_string(), second.to_canonical_string()],
+                "fadeInTicks": 200
+            }]),
+        );
+        assert_eq!(data["reason"], json!("clipFadeOutOfRange"));
+        assert_eq!(data["placementId"], json!(second.to_canonical_string()));
+        assert_eq!(data["batchField"], json!("placementIds"));
+        assert_eq!(data["affectedIdCount"], json!(1));
+        assert_eq!(
+            data["affectedIdsSample"],
+            json!([second.to_canonical_string()])
+        );
+        assert_eq!(data["received"], json!(second.to_canonical_string()));
+        // Both members out of range: the aggregate names every affected id.
+        let data = attributed_fault(
+            &project,
+            track_id,
+            &json!([{
+                "kind": "setClipPlacementFade",
+                "trackId": track_id.to_canonical_string(),
+                "placementIds": [first.to_canonical_string(), second.to_canonical_string()],
+                "fadeInTicks": 4000
+            }]),
+        );
+        assert_eq!(data["reason"], json!("opsValidationFailed"));
+        let errors = data["errors"].as_array().expect("errors array");
+        assert_eq!(errors.len(), 2);
+        for (entry, placement) in errors.iter().zip([first, second]) {
+            assert_eq!(entry["reason"], json!("clipFadeOutOfRange"));
+            assert_eq!(entry["placementId"], json!(placement.to_canonical_string()));
+            assert_eq!(entry["batchField"], json!("placementIds"));
+            assert_eq!(entry["affectedIdCount"], json!(2));
+            assert_eq!(
+                entry["affectedIdsSample"],
+                json!([first.to_canonical_string(), second.to_canonical_string()])
+            );
+            assert_eq!(entry["received"], json!(placement.to_canonical_string()));
+        }
     }
 }
 
