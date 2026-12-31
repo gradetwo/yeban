@@ -1,4 +1,8 @@
 //! 便捷寻址：按名 / 按序号解析音轨、片段、段落身份（T-FIX-563）。
+//!
+//! 错误 message/hint 走 `crate::locale` 目录随会话语言
+//! （T-FIX-2020661，跟踪清单 ISS-MY9ZQ5B1-D2583A 第 3 项）；
+//! zh-CN 文案与目录化之前逐字一致，默认行为不变。
 
 use std::str::FromStr as _;
 
@@ -7,6 +11,7 @@ use yeban_model::display_name::normalize_display_name;
 use yeban_model::{EntityId, YebanProjectV1};
 
 use super::error::Fault;
+use crate::locale::{Locale, Msg};
 
 /// 一次引用解析的结果：解析出的身份 + 回显给 `resolvedIds` 的条目。
 #[derive(Debug, Clone)]
@@ -40,15 +45,16 @@ fn name_matches(stored: &str, query_normalized: &str) -> bool {
 pub fn resolve_track(
     project: &YebanProjectV1,
     args: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<Option<ResolvedRef>, Fault> {
-    let by_id = read_ulid(args, "trackId")?;
-    let by_name = match read_name(args, "trackName")? {
+    let by_id = read_ulid(args, "trackId", locale)?;
+    let by_name = match read_name(args, "trackName", locale)? {
         None => None,
-        Some(name) => Some(resolve_track_by_name(project, &name)?),
+        Some(name) => Some(resolve_track_by_name(project, &name, locale)?),
     };
-    let by_index = match read_index(args, "trackIndex")? {
+    let by_index = match read_index(args, "trackIndex", locale)? {
         None => None,
-        Some(index) => Some(resolve_track_by_index(project, index)?),
+        Some(index) => Some(resolve_track_by_index(project, index, locale)?),
     };
     combine(
         "track",
@@ -56,6 +62,7 @@ pub fn resolve_track(
         by_id,
         by_name,
         by_index,
+        locale,
     )
 }
 
@@ -63,17 +70,19 @@ pub fn resolve_track(
 pub fn resolve_track_required(
     project: &YebanProjectV1,
     args: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<ResolvedRef, Fault> {
-    resolve_track(project, args)?.ok_or_else(missing_track_ref)
+    resolve_track(project, args, locale)?.ok_or_else(|| missing_track_ref(locale))
 }
 
 /// 解析一条片段引用：`clipId` / `clipName`。
 pub fn resolve_clip(
     project: &YebanProjectV1,
     args: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<Option<ResolvedRef>, Fault> {
-    let by_id = read_ulid(args, "clipId")?;
-    let by_name = match read_name(args, "clipName")? {
+    let by_id = read_ulid(args, "clipId", locale)?;
+    let by_name = match read_name(args, "clipName", locale)? {
         None => None,
         Some(name) => {
             if let Some(clip_id) = by_id
@@ -87,21 +96,26 @@ pub fn resolve_clip(
                 // 先按名查池报 CLIP_NOT_FOUND(clipNotFoundByName)，提示却让
                 // 调用方用 clipId 精确指名，与已给 clipId 的实参矛盾。
                 let clip_token = clip_id.to_canonical_string();
-                return Err(fault_json!(conflict, format!(
-                    "`clipName` (`{name}`) 在片段池里不存在，且本次已给 `clipId` ({clip_token})；`create: false` 时 clipName 只能引用与 clipId 相同的现有片段（新片段标签请配 `create: true`）"
+                return Err(fault_json!(conflict, locale.render(
+                    Msg::ClipNameNotExistingWithClipId,
+                    &[&name, &clip_token],
                 ), "reason": "clipNameNotExistingWithClipId",
                     "clipId": clip_token,
                     "clipName": name,
-                    "hint": "编辑现有片段时只给 `clipId`（要改名请用片段改名操作）；`create: true` 时 `clipName` 才是新片段标签",));
+                    "hint": locale.render(Msg::ClipNameNotExistingWithClipIdHint, &[]),));
             }
-            Some(resolve_clip_by_name(project, &name)?)
+            Some(resolve_clip_by_name(project, &name, locale)?)
         }
     };
-    combine("clip", "clipId / clipName", by_id, by_name, None)
+    combine("clip", "clipId / clipName", by_id, by_name, None, locale)
 }
 
 /// 按名解析一条段落：`sectionName`（只在 `removeSection` op 里用）。
-pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId, Fault> {
+pub fn resolve_section_by_name(
+    project: &YebanProjectV1,
+    name: &str,
+    locale: Locale,
+) -> Result<EntityId, Fault> {
     let query = normalize_display_name(name);
     let matches: Vec<_> = project
         .sections
@@ -110,14 +124,14 @@ pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<E
         .collect();
     match matches.len() {
         0 => Err(
-            fault_json!(entity_not_found, format!("没有名为 `{name}` 的段落"), "reason": "sectionNotFoundByName",
+            fault_json!(entity_not_found, locale.render(Msg::SectionNotFoundByName, &[name]), "reason": "sectionNotFoundByName",
                 "sectionName": name,
-                "hint": "用 yeban_query_project 列出段落名，或给 sectionId 精确指名",),
+                "hint": locale.render(Msg::SectionNotFoundByNameHint, &[]),),
         ),
         1 => Ok(matches[0].id),
-        _ => Err(fault_json!(invalid_param, format!(
-                "段落名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
-                matches.len()
+        _ => Err(fault_json!(invalid_param, locale.render(
+                Msg::AmbiguousSectionName,
+                &[name, &matches.len().to_string()],
             ), "reason": "ambiguousSectionName",
                 "sectionName": name,
                 "candidates": matches
@@ -129,26 +143,25 @@ pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<E
                         "endTick": section.end_tick,
                     }))
                     .collect::<Vec<_>>(),
-                "hint": "给 sectionId 精确指名要取走的那一段",)),
+                "hint": locale.render(Msg::AmbiguousSectionNameHint, &[]),)),
     }
 }
 
 /// 至少给一个音轨引用时用的缺参错误（与既有 `arg_id` 的缺参口径同型，但点名三种写法）。
 #[must_use]
-pub fn missing_track_ref() -> Fault {
-    Fault::invalid_param_msg(
-        "缺少音轨寻址：`trackId` / `trackName` / `trackIndex` 至少给一个 \
-         （按 ULID、按名、按显示序号三选一）",
-    )
+pub fn missing_track_ref(locale: Locale) -> Fault {
+    Fault::invalid_param_msg(locale.render(Msg::MissingTrackRef, &[]))
 }
 
 /// 合并同一实体的多路引用：全缺 ⇒ `None`；一路 ⇒ 它；多路一致 ⇒ 它（回显取走了
+/// 名字/序号的那路）；多路不一致 ⇒ 响亮拒绝（不猜）。
 fn combine(
     kind: &str,
     alternatives: &str,
     by_id: Option<EntityId>,
     by_name: Option<EntityId>,
     by_index: Option<EntityId>,
+    locale: Locale,
 ) -> Result<Option<ResolvedRef>, Fault> {
     let mut found: Vec<(EntityId, Option<(String, Value)>)> = Vec::new();
     if let Some(id) = by_id {
@@ -184,12 +197,12 @@ fn combine(
                     .iter()
                     .map(|(id, _)| id.to_canonical_string())
                     .collect();
-                Err(fault_json!(invalid_param, format!(
-                        "并存的 {kind} 引用指向不同实体（不猜）：{}",
-                        given.join(" / ")
+                Err(fault_json!(invalid_param, locale.render(
+                        Msg::RefConflict,
+                        &[kind, &given.join(" / ")],
                     ), "reason": format!("{kind}RefConflict"),
                         "candidates": given,
-                        "hint": format!("{alternatives} 只给一个，或确认它们指向同一实体"),))
+                        "hint": locale.render(Msg::RefConflictHint, &[alternatives]),))
             }
         }
     }
@@ -201,30 +214,42 @@ fn id_key(kind: &str) -> String {
 }
 
 /// 读 ULID 引用：缺 ⇒ `None`；字符串 ⇒ 解析（非法响亮拒绝）；非字符串 ⇒ 响亮拒绝。
-fn read_ulid(args: &Map<String, Value>, name: &str) -> Result<Option<EntityId>, Fault> {
+fn read_ulid(
+    args: &Map<String, Value>,
+    name: &str,
+    locale: Locale,
+) -> Result<Option<EntityId>, Fault> {
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => {
             let text = value.as_str().ok_or_else(|| {
-                Fault::invalid_param_msg(format!("`{name}` 必须是 26 字符 ULID 字符串"))
+                Fault::invalid_param_msg(locale.render(Msg::RefUlidNotString, &[name]))
             })?;
             EntityId::from_str(text).map(Some).map_err(|error| {
-                Fault::invalid_param_msg(format!("`{name}` 不是合法 ULID: {error}"))
+                Fault::invalid_param_msg(
+                    locale.render(Msg::RefUlidInvalid, &[name, &error.to_string()]),
+                )
             })
         }
     }
 }
 
 /// 读名字引用：缺 ⇒ `None`；空串响亮拒绝；非字符串响亮拒绝。
-fn read_name(args: &Map<String, Value>, name: &str) -> Result<Option<String>, Fault> {
+fn read_name(
+    args: &Map<String, Value>,
+    name: &str,
+    locale: Locale,
+) -> Result<Option<String>, Fault> {
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => {
-            let text = value
-                .as_str()
-                .ok_or_else(|| Fault::invalid_param_msg(format!("`{name}` 必须是字符串")))?;
+            let text = value.as_str().ok_or_else(|| {
+                Fault::invalid_param_msg(locale.render(Msg::RefNameNotString, &[name]))
+            })?;
             if text.is_empty() {
-                return Err(Fault::invalid_param_msg(format!("`{name}` 不得为空字符串")));
+                return Err(Fault::invalid_param_msg(
+                    locale.render(Msg::RefNameEmpty, &[name]),
+                ));
             }
             Ok(Some(text.to_owned()))
         }
@@ -232,22 +257,30 @@ fn read_name(args: &Map<String, Value>, name: &str) -> Result<Option<String>, Fa
 }
 
 /// 读序号引用：缺 ⇒ `None`；非负整数 ⇒ `Some(usize)`；其他 ⇒ 响亮拒绝。
-fn read_index(args: &Map<String, Value>, name: &str) -> Result<Option<usize>, Fault> {
+fn read_index(
+    args: &Map<String, Value>,
+    name: &str,
+    locale: Locale,
+) -> Result<Option<usize>, Fault> {
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => {
-            let number = value
-                .as_u64()
-                .ok_or_else(|| Fault::invalid_param_msg(format!("`{name}` 必须是非负整数")))?;
-            usize::try_from(number)
-                .map(Some)
-                .map_err(|_| Fault::invalid_param_msg(format!("`{name}` 超出 usize 表示范围")))
+            let number = value.as_u64().ok_or_else(|| {
+                Fault::invalid_param_msg(locale.render(Msg::RefIndexNotNonNegative, &[name]))
+            })?;
+            usize::try_from(number).map(Some).map_err(|_| {
+                Fault::invalid_param_msg(locale.render(Msg::RefIndexTooLarge, &[name]))
+            })
         }
     }
 }
 
 /// 按名解析音轨：精确匹配；零命中 ⇒ `TRACK_NOT_FOUND`；多命中 ⇒ 候选报错。
-fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId, Fault> {
+fn resolve_track_by_name(
+    project: &YebanProjectV1,
+    name: &str,
+    locale: Locale,
+) -> Result<EntityId, Fault> {
     let query = normalize_display_name(name);
     let matches: Vec<_> = project
         .tracks
@@ -256,16 +289,16 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
         .collect();
     match matches.len() {
         0 => Err(
-            fault_json!(track_not_found, format!("没有名为 `{name}` 的音轨"), "reason": "trackNotFoundByName",
+            fault_json!(track_not_found, locale.render(Msg::TrackNotFoundByName, &[name]), "reason": "trackNotFoundByName",
                 "trackName": name,
-                "hint": "用 yeban_query_project 或 get_song_overview 列出音轨名，或给 trackId/trackIndex 精确指名",),
+                "hint": locale.render(Msg::TrackNotFoundByNameHint, &[]),),
         ),
         1 => Ok(matches[0].id),
         _ => {
             let display = project.display_track_ids();
-            Err(fault_json!(invalid_param, format!(
-                    "音轨名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
-                    matches.len()
+            Err(fault_json!(invalid_param, locale.render(
+                    Msg::AmbiguousTrackName,
+                    &[name, &matches.len().to_string()],
                 ), "reason": "ambiguousTrackName",
                     "trackName": name,
                     "candidates": matches
@@ -276,24 +309,35 @@ fn resolve_track_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityI
                             "index": display.iter().position(|id| id == &track.id),
                         }))
                         .collect::<Vec<_>>(),
-                    "hint": "给 trackId 或 trackIndex 精确指名要操作的那一条（index 是显示顺序里的位置，不含主总线）",))
+                    "hint": locale.render(Msg::AmbiguousTrackNameHint, &[]),))
         }
     }
 }
 
 /// 按序号解析音轨：`display_track_ids()` 里的位置（不含主总线）。
-fn resolve_track_by_index(project: &YebanProjectV1, index: usize) -> Result<EntityId, Fault> {
+fn resolve_track_by_index(
+    project: &YebanProjectV1,
+    index: usize,
+    locale: Locale,
+) -> Result<EntityId, Fault> {
     let ids = project.display_track_ids();
     ids.get(index).copied().ok_or_else(|| {
-        fault_json!(index_out_of_bounds, format!("trackIndex {index} 越界：显示顺序只有 {} 条轨", ids.len()), "reason": "trackIndexOutOfBounds",
+        fault_json!(index_out_of_bounds, locale.render(
+                Msg::TrackIndexOutOfBoundsRef,
+                &[&index.to_string(), &ids.len().to_string()],
+            ), "reason": "trackIndexOutOfBounds",
                 "trackIndex": index,
                 "trackCount": ids.len(),
-                "hint": "trackIndex 是显示顺序里的位置（0 起，不含主总线）；用 yeban_query_project 看当前顺序",)
+                "hint": locale.render(Msg::TrackIndexOutOfBoundsRefHint, &[]),)
     })
 }
 
 /// 按名解析片段：精确匹配；零命中 ⇒ `CLIP_NOT_FOUND`；多命中 ⇒ 候选报错。
-fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId, Fault> {
+fn resolve_clip_by_name(
+    project: &YebanProjectV1,
+    name: &str,
+    locale: Locale,
+) -> Result<EntityId, Fault> {
     let query = normalize_display_name(name);
     let matches: Vec<_> = project
         .clip_pool
@@ -302,14 +346,14 @@ fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId
         .collect();
     match matches.len() {
         0 => Err(
-            fault_json!(clip_not_found, format!("没有名为 `{name}` 的片段"), "reason": "clipNotFoundByName",
+            fault_json!(clip_not_found, locale.render(Msg::ClipNotFoundByName, &[name]), "reason": "clipNotFoundByName",
                 "clipName": name,
-                "hint": "用 yeban_query_project 列出片段池条目名，或给 clipId 精确指名",),
+                "hint": locale.render(Msg::ClipNotFoundByNameHint, &[]),),
         ),
         1 => Ok(matches[0].id),
-        _ => Err(fault_json!(invalid_param, format!(
-                "片段名 `{name}` 有 {} 个命中，无法唯一确定（不猜）",
-                matches.len()
+        _ => Err(fault_json!(invalid_param, locale.render(
+                Msg::AmbiguousClipName,
+                &[name, &matches.len().to_string()],
             ), "reason": "ambiguousClipName",
                 "clipName": name,
                 "candidates": matches
@@ -320,7 +364,7 @@ fn resolve_clip_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId
                         "placements": clip_placements(project, &entry.id),
                     }))
                     .collect::<Vec<_>>(),
-                "hint": "给 clipId 精确指名要编辑的那一条",)),
+                "hint": locale.render(Msg::AmbiguousClipNameHint, &[]),)),
     }
 }
 
@@ -339,4 +383,84 @@ fn clip_placements(project: &YebanProjectV1, clip_id: &EntityId) -> Vec<Value> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fault_text(fault: &Fault) -> (String, String) {
+        match fault {
+            Fault::Domain { message, data, .. } => (
+                message.clone(),
+                data.as_ref()
+                    .and_then(|data| data.get("hint"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+            ),
+            Fault::Impl { .. } => panic!("domain fault expected"),
+        }
+    }
+
+    fn has_han(text: &str) -> bool {
+        text.chars()
+            .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+    }
+
+    #[test]
+    fn t20270101_name_ref_errors_follow_locale() {
+        // zh-CN 逐字保持目录化之前原文（默认行为不变）。
+        let (message, _) = fault_text(&missing_track_ref(Locale::ZhCn));
+        assert_eq!(
+            message,
+            "缺少音轨寻址：`trackId` / `trackName` / `trackIndex` 至少给一个 \
+             （按 ULID、按名、按显示序号三选一）"
+        );
+        // 非中文 locale：message 与 hint 均无汉字、关键参数名保留。
+        for locale in Locale::ALL.into_iter().filter(|l| *l != Locale::ZhCn) {
+            let (message, _) = fault_text(&missing_track_ref(locale));
+            assert_ne!(message, fault_text(&missing_track_ref(Locale::ZhCn)).0);
+            if locale != Locale::JaJp {
+                assert!(!has_han(&message), "{locale:?} missing ref: {message}");
+            }
+            assert!(message.contains("trackId"), "{locale:?}: {message}");
+
+            let mut args = Map::new();
+            args.insert("trackName".to_owned(), Value::from(""));
+            let err = read_name(&args, "trackName", locale).expect_err("empty name rejected");
+            let (message, _) = fault_text(&err);
+            if locale != Locale::JaJp {
+                assert!(!has_han(&message), "{locale:?} empty name: {message}");
+            }
+            assert!(message.contains("trackName"), "{locale:?}: {message}");
+
+            let mut args = Map::new();
+            args.insert("trackIndex".to_owned(), Value::from(-1));
+            let err = read_index(&args, "trackIndex", locale).expect_err("negative rejected");
+            let (message, _) = fault_text(&err);
+            if locale != Locale::JaJp {
+                assert!(!has_han(&message), "{locale:?} index: {message}");
+            }
+
+            // 多路引用冲突：message + hint 同随 locale。
+            let a = EntityId::from_str("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("ulid");
+            let b = EntityId::from_str("01BX5ZZKBKACTAV9WEVGEMMVRZ").expect("ulid");
+            let err = combine(
+                "track",
+                "trackId / trackName / trackIndex",
+                Some(a),
+                Some(b),
+                None,
+                locale,
+            )
+            .expect_err("conflict rejected");
+            let (message, hint) = fault_text(&err);
+            if locale != Locale::JaJp {
+                assert!(!has_han(&message), "{locale:?} conflict: {message}");
+                assert!(!has_han(&hint), "{locale:?} conflict hint: {hint}");
+            }
+            assert!(hint.contains("trackId"), "{locale:?} hint: {hint}");
+        }
+    }
 }

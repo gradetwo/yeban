@@ -5373,7 +5373,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         if self_addressed_only && !uses_envelope_track_for_sampler && !has_envelope_track_ref {
             None
         } else {
-            name_refs::resolve_track(project, &call.arguments)?
+            name_refs::resolve_track(project, &call.arguments, domain.locale())?
         };
     if let Some(track_ref) = &track_ref
         && let Some((key, value)) = &track_ref.echo
@@ -5433,7 +5433,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // 给的源被静默忽略。批内有形态读顶层 clip 时必须照常解析（缺失
         // 则响亮拒绝），只有音轨寻址可以省。
         let clip_id = if needs_clip && !creating {
-            match name_refs::resolve_clip(project, &call.arguments)? {
+            match name_refs::resolve_clip(project, &call.arguments, domain.locale())? {
                 Some(clip_ref) => {
                     if let Some((key, value)) = &clip_ref.echo {
                         resolved_ids.insert(key.clone(), value.clone());
@@ -5504,7 +5504,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let clip_ref = if creating || (!needs_clip && !delta_move) {
             None
         } else {
-            name_refs::resolve_clip(project, &call.arguments)?
+            name_refs::resolve_clip(project, &call.arguments, domain.locale())?
         };
         if let Some(clip_ref) = &clip_ref
             && let Some((key, value)) = &clip_ref.echo
@@ -5758,7 +5758,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         } = op
             && let Some(name) = section_name.take()
         {
-            let resolved = name_refs::resolve_section_by_name(project, &name)?;
+            let resolved = name_refs::resolve_section_by_name(project, &name, domain.locale())?;
             *section_id = resolved;
             resolved_ids.insert(
                 "sectionId".to_owned(),
@@ -6375,7 +6375,7 @@ fn reject_unknown_macro_mapping_keys(raw: &Value) -> Result<(), Fault> {
 /// `yeban_set_macro`。
 fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?;
     let track_id = track_ref.id;
     let macro_index = arg_u64(call, "macroIndex")?
         .ok_or_else(|| Fault::invalid_param_msg("`macroIndex` 是必填参数"))?;
@@ -6912,7 +6912,8 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     if obj.contains_key("trackId") || obj.contains_key("trackName") {
                         let mut rest = obj.clone();
                         rest.remove("trackIndex");
-                        let other = name_refs::resolve_track_required(project, &rest)?;
+                        let other =
+                            name_refs::resolve_track_required(project, &rest, domain.locale())?;
                         if other.id != resolved {
                             return Err(
                                 fault_json!(invalid_param, locale.render(Msg::TrackRefConflict, &[&idx.to_string(), &other.id.to_string(), &resolved.to_string()]), "reason": "trackRefConflict",
@@ -6924,7 +6925,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     }
                     resolved
                 }
-                _ => name_refs::resolve_track_required(project, obj)?.id,
+                _ => name_refs::resolve_track_required(project, obj, domain.locale())?.id,
             };
             let new_index = match obj.get("newIndex").and_then(Value::as_u64) {
                 Some(n) => usize::try_from(n).map_err(|_| {
@@ -6996,7 +6997,8 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             } else {
                 single_args.insert("trackName".to_owned(), Value::from(text));
             }
-            let track_ref = name_refs::resolve_track_required(project, &single_args)?;
+            let track_ref =
+                name_refs::resolve_track_required(project, &single_args, domain.locale())?;
             if track_ref.id == project.master_bus_track_id {
                 return Err(fault_json!(
                     conflict,
@@ -7048,7 +7050,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         );
     }
 
-    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?;
     let track_id = track_ref.id;
     let new_index = arg_u64(call, "newIndex")?
         .ok_or_else(|| Fault::invalid_param_msg(locale.render(Msg::SingleNewIndexRequired, &[])))?;
@@ -7314,7 +7316,8 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         )));
     }
 
-    let requested_track = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
+    let requested_track =
+        name_refs::resolve_track(project, &call.arguments, domain.locale())?.map(|r| r.id);
     let mut label = format!(
         "{}:{style}:{seed}:{complexity}:{intensity}:{swing_resolved}:{bars}:{fill}:{start_tick}",
         requested_track.map_or_else(|| "new".to_owned(), |id| id.to_canonical_string()),
@@ -8257,7 +8260,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let preset = preset::resolve_preset(&domain.embedded_presets, preset_id)?;
     let categories = preset::parse_categories(call.arguments.get("categories"), domain.locale())?;
     let project = require_active(domain)?;
-    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?;
     let track_id = track_ref.id;
     if preset.scope == yeban_model::preset::PresetScope::Track
         && preset.id != "sys:internal:legacy-master-tanh-2x"
@@ -8458,7 +8461,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_save_preset`（写用户库，不改工程；`plan` 只构造校验好的预制，`apply`
 fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?.id;
     let name =
         arg_str(call, "name").ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?;
     // T-66: preset creation shares the display-name guard; control/zero-width
@@ -8508,7 +8511,7 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_preset_bypass`（提案路径；`autoMerge: true` 可一次调用落 main）。
 fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?.id;
     let bypassed = call
         .arguments
         .get("bypassed")
@@ -8575,7 +8578,7 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_freeze_track`（冻结 S4）：冻结走既有烘焙渲染旁路，只提交一等状态
 fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?.id;
     let track = project
         .track(&track_id)
         .map_err(|error| error::from_model("音轨查找", &error))?;
@@ -8650,7 +8653,7 @@ fn unfreeze_not_frozen_fault(track_id: yeban_model::EntityId) -> Fault {
 /// `yeban_unfreeze_track`（冻结 S4）：解冻恢复实时渲染，`frozen` 落盘归一回 `None`。
 fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?.id;
     let track = project
         .track(&track_id)
         .map_err(|error| error::from_model("音轨查找", &error))?;
@@ -9135,7 +9138,7 @@ fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
 /// `yeban_edit_automation` [ADR-0001 **D46** 第 1 类能力]。
 fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments, domain.locale())?;
     let track_id = track_ref.id;
     let mut edit = automation::plan_with_cached_digest(
         project,
@@ -9153,7 +9156,8 @@ fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
 /// `yeban_query_engine_state` [ADR-0001 **D46** 第 2 类能力]（**只读**）。
 fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
+    let track_id =
+        name_refs::resolve_track(project, &call.arguments, domain.locale())?.map(|r| r.id);
     let since = arg_u64(call, "since")?;
     let transport_only = arg_bool(call, "transportOnly", false);
     if transport_only && track_id.is_some() {
@@ -19628,14 +19632,14 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
         let (track_id, clip_id) = if delta_move {
             (EntityId::default(), EntityId::default())
         } else {
-            let track_id = name_refs::resolve_track(project, &call.arguments)?
+            let track_id = name_refs::resolve_track(project, &call.arguments, domain.locale())?
                 .map(|resolved| resolved.id)
                 .or(notes::placement_edit_target_track(
                     project,
                     &call.arguments,
                 )?)
                 .unwrap_or_default();
-            let clip_id = name_refs::resolve_clip(project, &call.arguments)?
+            let clip_id = name_refs::resolve_clip(project, &call.arguments, domain.locale())?
                 .map(|resolved| resolved.id)
                 .unwrap_or_default();
             (track_id, clip_id)
@@ -19678,8 +19682,9 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
                 ), "reason": "gestureStepUnsupported")),
         };
     }
-    let track_id = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
-    let clip_id = name_refs::resolve_clip(project, &call.arguments)?.map(|r| r.id);
+    let track_id =
+        name_refs::resolve_track(project, &call.arguments, domain.locale())?.map(|r| r.id);
+    let clip_id = name_refs::resolve_clip(project, &call.arguments, domain.locale())?.map(|r| r.id);
     // 自带寻址形态不需要顶层 trackId；其余缺失时给占位，
     // compile_inner 会按形态报缺参/查轨错误。
     let track_id = track_id.unwrap_or_default();
