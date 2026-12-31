@@ -77,6 +77,9 @@ export component ExportWavDialog inherits Rectangle {
     callback select-channels(string);
     callback open-output-directory();
     callback browse-path();
+    // T-FIX-2020668: Ctrl+S / Ctrl+Shift+S must save the project even while
+    // this modal is open (idle or exporting); bool = save-as.
+    callback save-project(bool);
 
     background: Tokens.mask-black.with-alpha(0.65);
     clip: true;
@@ -101,6 +104,13 @@ export component ExportWavDialog inherits Rectangle {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
+            // T-FIX-2020668: save shortcut is never swallowed by the modal,
+            // including while a close/overwrite prompt is up.
+            if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
+                root.save-project(event.modifiers.shift);
+                accept
+            } else
             // T-FIX-2020641：确认弹层打开期间键盘焦点也限制在弹层内，
             // Tab 只在弹层两路按钮间切换，不得聚焦/触发底层控件或 Ctrl+O 浏览路径。
             if (root.close-prompt) {
@@ -286,6 +296,15 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             export-wav-path-input := ImeAwareTextInput {
+                key-pressed(event) => {
+                    if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                        && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
+                        root.save-project(event.modifiers.shift);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
                 x: Tokens.space-6;
                 y: 28px;
                 width: parent.width - 48px - 84px;
@@ -561,6 +580,15 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             export-wav-adm-dir-input := ImeAwareTextInput {
+                key-pressed(event) => {
+                    if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                        && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
+                        root.save-project(event.modifiers.shift);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
                 x: Tokens.space-6;
                 y: 76px;
                 visible: root.advanced-open;
@@ -1115,6 +1143,15 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             export-wav-custom-start-input := ImeAwareTextInput {
+                key-pressed(event) => {
+                    if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                        && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
+                        root.save-project(event.modifiers.shift);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
                 x: Tokens.space-6;
                 y: 292px + root.below-row-shift;
                 width: 150px;
@@ -1158,6 +1195,15 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             export-wav-custom-end-input := ImeAwareTextInput {
+                key-pressed(event) => {
+                    if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                        && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
+                        root.save-project(event.modifiers.shift);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
                 x: Tokens.space-6 + 174px;
                 y: 292px + root.below-row-shift;
                 width: 150px;
@@ -1269,6 +1315,15 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             export-wav-seconds-input := ImeAwareTextInput {
+                key-pressed(event) => {
+                    if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                        && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
+                        root.save-project(event.modifiers.shift);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
                 x: Tokens.space-6;
                 y: 308px + root.content-row-shift;
                 width: 200px;

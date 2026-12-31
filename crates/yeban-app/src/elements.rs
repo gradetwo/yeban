@@ -3586,6 +3586,64 @@ mod tests {
         }
     }
 
+    /// T-FIX-2020668：导出面板打开（空闲/导出中/确认弹层）时 Ctrl+S 与
+    /// Ctrl+Shift+S 不得被模态静默吞掉——陷阱与五个文本输入都须转发到
+    /// save-project 回调，app 须接到 save-project/save-project-as。
+    #[test]
+    fn t20261231_export_dialog_forwards_ctrl_s_to_save() {
+        let dialog = include_str!("../ui/dialogs/export_wav_dialog.slint");
+        assert!(
+            dialog.contains("callback save-project(bool);"),
+            "导出对话框必须声明 save-project(bool) 回调"
+        );
+        // 陷阱一处 + 五个文本输入各一处，共六处转发。
+        assert_eq!(
+            dialog
+                .matches("root.save-project(event.modifiers.shift);")
+                .count(),
+            6,
+            "陷阱与五个文本输入都必须转发 Ctrl+S"
+        );
+        for input in [
+            "export-wav-path-input",
+            "export-wav-adm-dir-input",
+            "export-wav-custom-start-input",
+            "export-wav-custom-end-input",
+            "export-wav-seconds-input",
+        ] {
+            let at = dialog
+                .find(&format!("{input} := ImeAwareTextInput"))
+                .expect("文本输入应在场");
+            let block = &dialog[at..dialog.len().min(at + 700)];
+            assert!(
+                block.contains("key-pressed(event)")
+                    && block.contains("root.save-project(event.modifiers.shift);"),
+                "{input} 必须在自身 key-pressed 转发 Ctrl+S（焦点在输入框时陷阱收不到）"
+            );
+        }
+        // 陷阱转发必须排在 close-prompt 分支之前，确认弹层期间也不吞。
+        let trap = dialog
+            .find("export-trap := FocusScope")
+            .expect("陷阱应在场");
+        let forward = dialog[trap..]
+            .find("root.save-project(event.modifiers.shift);")
+            .expect("陷阱必须转发 Ctrl+S");
+        let prompt = dialog[trap..]
+            .find("if (root.close-prompt)")
+            .expect("close-prompt 分支应在场");
+        assert!(
+            forward < prompt,
+            "陷阱 Ctrl+S 转发必须先于 close-prompt 分支"
+        );
+        let app = include_str!("../ui/app.slint");
+        assert!(
+            app.contains(
+                "save-project(save-as) => { if (save-as) { root.save-project-as(); } else { root.save-project(); } }"
+            ),
+            "app 必须把对话框 save-project 接到保存/另存为"
+        );
+    }
+
     /// T-20 行为判据：演示注册表必须能完整构造（任一静态 ID 重复都会在
     /// `add` 处 panic，T-16 的重复注册正是这样炸的），且查找/遍历/导出
     /// 三个读面互相一致：ID 严格升序无重复、每条都能按 ID 查回自身、

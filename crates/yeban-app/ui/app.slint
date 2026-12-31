@@ -4202,6 +4202,7 @@ export component MainWindow inherits Window {
             confirm-overwrite => { root.confirm-export-wav-overwrite(); }
             cancel-overwrite => { root.cancel-export-wav-overwrite(); }
             browse-path => { root.browse-export-wav-path(); }
+            save-project(save-as) => { if (save-as) { root.save-project-as(); } else { root.save-project(); } }
             select-range(mode) => { root.select-export-range(mode); }
             select-channels(ch) => { root.select-export-channels(ch); }
             open-output-directory => { root.open-export-output-directory(); }
