@@ -5186,11 +5186,12 @@ pub(super) fn apply_startup_category(
 
 /// 速度文本的规范写法（整数不带小数尾巴，其余一位小数）。
 pub(super) fn format_startup_bpm(bpm: f64) -> String {
-    if bpm.fract().abs() < f64::EPSILON {
+    let text = if bpm.fract().abs() < f64::EPSILON {
         format!("{bpm:.0}")
     } else {
         format!("{bpm:.1}")
-    }
+    };
+    crate::i18n::localize_decimal_in(current_language(), &text)
 }
 
 /// T-FIX-951：工作线程交给 UI 线程的一条 demo 下载事件。
@@ -6887,7 +6888,7 @@ pub(super) fn wire_startup_chooser_with_scan(
             }
             let started = std::time::Instant::now();
             let tempo_text = ui.get_startup_tempo_text();
-            let Ok(bpm) = tempo_text.trim().parse::<f64>() else {
+            let Ok(bpm) = crate::i18n::parse_number(tempo_text.trim()) else {
                 let receipt = module_receipt(
                     "startup-chooser",
                     &module_error_fields(
@@ -9109,6 +9110,21 @@ pub fn wav_bit_depth_token(bit_depth: yeban_model::project::BitDepth) -> &'stati
 /// 工程名 → 默认导出文件名（`T-FIX-2006155`）。
 #[must_use]
 pub fn default_export_wav_file_name(title: &str) -> String {
+    default_export_wav_file_name_in(current_language(), title)
+}
+
+/// 同上，显式语言（T-FIX-2020576）：内置演示的品牌 title「夜半 Yeban」
+/// 是 UI 文案而非用户内容，非中文界面默认文件名随语言（词表「夜半 Yeban」
+/// → Yeban）；用户工程名原样保留，不翻译。
+#[must_use]
+pub fn default_export_wav_file_name_in(lang: crate::cli::Language, title: &str) -> String {
+    let localized;
+    let title = if title.trim() == "夜半 Yeban" {
+        localized = crate::i18n::tr_in(lang, "夜半 Yeban");
+        localized.as_str()
+    } else {
+        title
+    };
     let sanitized: String = title
         .chars()
         .map(|ch| {
@@ -11109,20 +11125,26 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
         "autosave-recovery" => "草稿恢复",
         _ => "",
     };
+    // T-FIX-2020576：动作名与回执模板都是中文源串 msgid，呈现随界面语言。
+    let action_zh = if action_zh.is_empty() {
+        String::new()
+    } else {
+        crate::i18n::tr(action_zh)
+    };
     if field("outcome").as_deref() == Some("cancelled") {
         // ⭐ T-FIX-2016177：取消带上动作名（「装载音源 已取消」），与
         // 打开工程取消同口径；无动作映射时退回旧文案。
         return if action_zh.is_empty() {
-            "已取消（未做改动）".to_owned()
+            crate::tr!("已取消（未做改动）")
         } else {
-            format!("{action_zh} 已取消（未做改动）")
+            crate::trf!("{} 已取消（未做改动）", action_zh)
         };
     }
     if field("outcome").as_deref() == Some("pending") {
         return if action_zh.is_empty() {
-            "正在处理…".to_owned()
+            crate::tr!("正在处理…")
         } else {
-            format!("{action_zh} 加载中…")
+            crate::trf!("{} 加载中…", action_zh)
         };
     }
     let outcome = field("outcome").unwrap_or_default();
@@ -11136,16 +11158,16 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
         String::new()
     } else {
         field("next")
-            .map(|next| format!(" · 下一步：{next}"))
+            .map(|next| crate::trf!(" · 下一步：{}", next))
             .unwrap_or_default()
     };
     let durability_clause = match (ok, field("durability_warning")) {
-        (true, Some(warning)) => format!("（持久化警告：{warning}）"),
+        (true, Some(warning)) => crate::trf!("（持久化警告：{}）", warning),
         _ => String::new(),
     };
     let sample_clause = if ok && action == "load-sfz" {
         if field("samples_checked").as_deref() == Some("no") {
-            "（样本未核对：samples_checked=no）".to_owned()
+            crate::tr!("（样本未核对：samples_checked=no）")
         } else {
             let missing = field("samples_missing")
                 .and_then(|value| value.parse::<usize>().ok())
@@ -11155,9 +11177,9 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
             } else {
                 let first = field("samples_missing_first").unwrap_or_default();
                 if first.is_empty() {
-                    format!("（缺 {missing} 个样本，已回退 440 Hz 正弦）")
+                    crate::trf!("（缺 {} 个样本，已回退 440 Hz 正弦）", missing)
                 } else {
-                    format!("（缺 {missing} 个样本，已回退 440 Hz 正弦：{first}）")
+                    crate::trf!("（缺 {} 个样本，已回退 440 Hz 正弦：{}）", missing, first)
                 }
             }
         }
@@ -11173,9 +11195,9 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
         } else {
             let first = field("includeIssueList").unwrap_or_default();
             if first.is_empty() || first == "-" {
-                format!("（{skipped} 个 #include 被跳过）")
+                crate::trf!("（{} 个 #include 被跳过）", skipped)
             } else {
-                format!("（{skipped} 个 #include 被跳过：{first}）")
+                crate::trf!("（{} 个 #include 被跳过：{}）", skipped, first)
             }
         }
     } else {
@@ -11188,7 +11210,7 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
         if skipped_master == 0 {
             String::new()
         } else {
-            "（主总线已排除）".to_owned()
+            crate::tr!("（主总线已排除）")
         }
     } else {
         String::new()
@@ -11204,15 +11226,15 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
         String::new()
     };
     let verdict = if !ok {
-        "没做成"
+        crate::tr!("没做成")
     } else if action == "autosave-recovery" && outcome == "discarded" {
-        "已丢弃"
+        crate::tr!("已丢弃")
     } else {
-        "完成"
+        crate::tr!("完成")
     };
     if action_zh.is_empty() {
         return if ok {
-            format!("上一步操作完成{durability_clause}{sample_clause}")
+            crate::trf!("上一步操作完成{}{}", durability_clause, sample_clause)
         } else if message.is_empty() {
             // T-FIX-2016008：兜底——失败提示绝不允许无对象常驻：回退到回执
             // 自带的 reason / outcome / action 字段，仍无可用字段时标“未知操作”。
@@ -11222,10 +11244,10 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
                     field("outcome").filter(|outcome| !outcome.is_empty() && outcome != "error")
                 })
                 .or_else(|| (!action.is_empty()).then_some(action.clone()))
-                .unwrap_or_else(|| "未知操作".to_owned());
-            format!("上一步操作没做成 · {detail}{next_clause}")
+                .unwrap_or_else(|| crate::tr!("未知操作"));
+            crate::trf!("上一步操作没做成 · {}{}", detail, next_clause)
         } else {
-            format!("上一步操作没做成 · {message}{next_clause}")
+            crate::trf!("上一步操作没做成 · {}{}", message, next_clause)
         };
     }
     if message.is_empty() {
@@ -12071,6 +12093,28 @@ mod export_range_label_i18n_tests {
             ExportRangeMode::Selection.label_in(Language::EnUs),
             "Selected clip"
         );
+    }
+
+    /// T-FIX-2020576：品牌 title 导出默认名随界面语言，用户工程名不译。
+    #[test]
+    fn default_export_name_localizes_brand_title_only() {
+        use super::default_export_wav_file_name_in;
+        assert_eq!(
+            default_export_wav_file_name_in(Language::ZhCn, "夜半 Yeban"),
+            "夜半 Yeban.wav"
+        );
+        for lang in [Language::EnUs, Language::DeDe, Language::JaJp] {
+            assert_eq!(
+                default_export_wav_file_name_in(lang, "夜半 Yeban"),
+                "Yeban.wav",
+                "{lang:?}"
+            );
+            assert_eq!(
+                default_export_wav_file_name_in(lang, "我的歌"),
+                "我的歌.wav",
+                "{lang:?} 用户工程名不得翻译"
+            );
+        }
     }
 
     /// T-FIX-2019491（审计 246 D3）：超长标题第 100 个字符为空格/点时，

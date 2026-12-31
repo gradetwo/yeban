@@ -4048,195 +4048,169 @@ impl CliError {
 
 impl fmt::Display for CliError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // T-FIX-2020576：错误模板是中文源串 msgid，呈现随界面语言查词表，
+        // 不再出现「导出 WAV 到 … 失败: <已本地化正文>」的中英混排。
         match self {
-            Self::MidiIn { source } => write!(formatter, "--midi-in 失败: {source}"),
-            Self::MidiNotes { source } => write!(formatter, "--midi-in 音符路径失败: {source}"),
-            Self::Open { path, source } => {
-                write!(formatter, "打开 `{}` 失败: {source}", path.display())
+            Self::MidiIn { source } => {
+                formatter.write_str(&crate::trf!("--midi-in 失败: {}", source))
             }
-            Self::Projection { source } => {
-                write!(formatter, "工程投影失败 ({source}) —— 界面无法由此工程驱动")
+            Self::MidiNotes { source } => {
+                formatter.write_str(&crate::trf!("--midi-in 音符路径失败: {}", source))
             }
+            Self::Open { path, source } => formatter
+                .write_str(&crate::trf!("打开 `{}` 失败: {}", path.display(), source)),
+            Self::Projection { source } => formatter.write_str(&crate::trf!(
+                "工程投影失败 ({}) —— 界面无法由此工程驱动",
+                source
+            )),
             Self::Ui { detail } => write!(formatter, "{detail}"),
-            Self::Save { path, source } => {
-                write!(formatter, "保存到 `{}` 失败: {source}", path.display())
-            }
-            Self::SaveAsTargetExists { path } => write!(
-                formatter,
+            Self::Save { path, source } => formatter
+                .write_str(&crate::trf!("保存到 `{}` 失败: {}", path.display(), source)),
+            Self::SaveAsTargetExists { path } => formatter.write_str(&crate::trf!(
                 "另存为的目标已存在 `{}` ⇒ 拒绝覆盖（与 MCP saveAs 同口径；换一个新路径，或先打开它再保存）",
                 path.display()
-            ),
-            Self::SaveCommittedNotDurable { path, detail, .. } => write!(
-                formatter,
-                "保存到 `{}` 已提交，但目录项未确认持久化: {detail} \
-                 (committed=true durability=warning)",
-                path.display()
-            ),
-            Self::ExportCommittedNotDurable { path, detail, .. } => write!(
-                formatter,
-                "导出到 `{}` 已提交，但目录项未确认持久化: {detail} \
-                 (committed=true durability=warning)",
-                path.display()
-            ),
-            Self::Export { path, source } => write!(
-                formatter,
-                "导出元素清单到 `{}` 失败: {source}",
-                path.display()
-            ),
-            Self::Record { path, source } => {
-                write!(formatter, "录音到 `{}` 失败: {source}", path.display())
-            }
-            Self::Usage(reason) => write!(formatter, "用法错误: {reason}"),
-            Self::Sfz { path, source } => {
-                write!(formatter, "装载 SFZ `{}` 失败: {source}", path.display())
-            }
-            Self::TrackSampler { path, reason } => {
-                write!(formatter, "把 `{}` 装到音轨失败: {reason}", path.display())
-            }
-            Self::ImportMidi { path, source } => {
-                write!(
-                    formatter,
-                    "从 `{}` 导入 MIDI 失败: {source} · 下一步：{}",
+            )),
+            Self::SaveCommittedNotDurable { path, detail, .. } => formatter.write_str(
+                &crate::trf!(
+                    "保存到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)",
                     path.display(),
-                    source.next_action()
-                )
-            }
-            Self::ImportMusicxml { path, source } => {
-                write!(
-                    formatter,
-                    "从 `{}` 导入 MusicXML 失败: {source} · 下一步：{}",
+                    detail
+                ),
+            ),
+            Self::ExportCommittedNotDurable { path, detail, .. } => formatter.write_str(
+                &crate::trf!(
+                    "导出到 `{}` 已提交，但目录项未确认持久化: {} (committed=true durability=warning)",
                     path.display(),
-                    source.next_action()
-                )
-            }
-            Self::ImportAudio { path, source } => {
-                write!(
-                    formatter,
-                    "从 `{}` 导入音频失败: {source} · 下一步：{}",
-                    path.display(),
-                    source.next_action()
-                )
-            }
-            Self::ExportMidi { path, source } => {
-                write!(
-                    formatter,
-                    "导出 MIDI 到 `{}` 失败: {source}",
-                    path.display()
-                )
-            }
-            Self::ExportMusicxml { path, source } => {
-                write!(
-                    formatter,
-                    "导出 MusicXML 到 `{}` 失败: {source}",
-                    path.display()
-                )
-            }
-            Self::ExportWav { path, source } => {
-                write!(formatter, "导出 WAV 到 `{}` 失败: {source}", path.display())
-            }
-            Self::ExportAls { path, source } => {
-                write!(
-                    formatter,
-                    "导出 .als 到 `{}` 失败: {source}",
-                    path.display()
-                )
-            }
-            Self::ExportLogic { path, source } => {
-                write!(
-                    formatter,
-                    "导出 .logicx 到 `{}` 失败: {source}",
-                    path.display()
-                )
-            }
-            Self::SongOverviewExport { path, code, reason } => {
-                write!(
-                    formatter,
-                    "导出总览图到 `{}` 失败 [{code}]: {reason}",
-                    path.display()
-                )
-            }
-            Self::SampleEdit { path, code, reason } => {
-                write!(
-                    formatter,
-                    "编辑采样 `{}` 失败 [{code}]: {reason}",
-                    path.display()
-                )
-            }
-            Self::SliceAudio { path, code, reason } => {
-                write!(
-                    formatter,
-                    "切片 `{}` 失败 [{code}]: {reason}",
-                    path.display()
-                )
-            }
-            Self::LyricsExport { path, reason } => {
-                write!(formatter, "导出 LRC 到 `{}` 失败: {reason}", path.display())
-            }
-            Self::InspectLogic { path, source } => {
-                write!(
-                    formatter,
-                    "只读扫描 demo 目录 `{}` 失败: {source}",
-                    path.display()
-                )
-            }
-            Self::AlsNotCompiled => write!(
-                formatter,
-                "`{ALS_EXPORT_SWITCH}` 需要本次构建带 `--features {ALS_EXPORT_FEATURE}` \
-                 (默认构建里那条导出路径不存在; parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
+                    detail
+                ),
             ),
-            Self::LogicNotCompiled => write!(
-                formatter,
-                "`{LOGIC_EXPORT_SWITCH}` 需要本次构建带 `--features {LOGIC_EXPORT_FEATURE}` \
-                 (默认构建里那条导出路径不存在; parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
-            ),
-            Self::SongOverviewNotCompiled => write!(
-                formatter,
-                "{SONG_OVERVIEW_SWITCH} 需要本次构建带 `--features {SONG_OVERVIEW_FEATURE}` \
-                 (§8.2 的 structs 与取整函数住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ \
-                 parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
-            ),
-            Self::ApplyOpsNotCompiled => write!(
-                formatter,
-                "{APPLY_OPS_SWITCH} 需要本次构建带 `--features {APPLY_OPS_FEATURE}` \
-                 (执行管线 `parse_ops` / `compile` / `UndoPort` 提交住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ \
-                 parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
-            ),
-            Self::ExportStemsNotCompiled => write!(
-                formatter,
-                "{EXPORT_STEMS_SWITCH} 需要本次构建带 `--features {EXPORT_STEMS_FEATURE}` \
-                 (渲染与落盘 `stems::export` / `stems::write` 住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ \
-                 parse() 与 run_batch() 都会拒绝, 绝不静默忽略)"
-            ),
-            Self::ApplyOps { path, code, reason } => {
-                write!(
-                    formatter,
-                    "批量编辑 `{}` 失败 [{code}]: {reason}",
-                    path.display()
-                )
+            Self::Export { path, source } => formatter.write_str(&crate::trf!(
+                "导出元素清单到 `{}` 失败: {}",
+                path.display(),
+                source
+            )),
+            Self::Record { path, source } => formatter
+                .write_str(&crate::trf!("录音到 `{}` 失败: {}", path.display(), source)),
+            Self::Usage(reason) => {
+                formatter.write_str(&crate::trf!("用法错误: {}", reason))
             }
-            Self::ExportStems { path, code, reason } => {
-                write!(
-                    formatter,
-                    "导出分轨到 `{}` 失败 [{code}]: {reason}",
-                    path.display()
-                )
-            }
-            Self::HeadlessIdleNotBatch => write!(
-                formatter,
-                "`--headless-idle` 不能走 run_batch: 那条路径零 Slint 依赖, \
-                 一个控件树对象都不构造 ⇒ 读数会假绿; 正确入口是 crate::headless_idle::run"
+            Self::Sfz { path, source } => formatter
+                .write_str(&crate::trf!("装载 SFZ `{}` 失败: {}", path.display(), source)),
+            Self::TrackSampler { path, reason } => formatter
+                .write_str(&crate::trf!("把 `{}` 装到音轨失败: {}", path.display(), reason)),
+            Self::ImportMidi { path, source } => formatter.write_str(&crate::trf!(
+                "从 `{}` 导入 MIDI 失败: {} · 下一步：{}",
+                path.display(),
+                source,
+                source.next_action()
+            )),
+            Self::ImportMusicxml { path, source } => formatter.write_str(&crate::trf!(
+                "从 `{}` 导入 MusicXML 失败: {} · 下一步：{}",
+                path.display(),
+                source,
+                source.next_action()
+            )),
+            Self::ImportAudio { path, source } => formatter.write_str(&crate::trf!(
+                "从 `{}` 导入音频失败: {} · 下一步：{}",
+                path.display(),
+                source,
+                source.next_action()
+            )),
+            Self::ExportMidi { path, source } => formatter.write_str(&crate::trf!(
+                "导出 MIDI 到 `{}` 失败: {}",
+                path.display(),
+                source
+            )),
+            Self::ExportMusicxml { path, source } => formatter.write_str(&crate::trf!(
+                "导出 MusicXML 到 `{}` 失败: {}",
+                path.display(),
+                source
+            )),
+            Self::ExportWav { path, source } => formatter.write_str(&crate::trf!(
+                "导出 WAV 到 `{}` 失败: {}",
+                path.display(),
+                source
+            )),
+            Self::ExportAls { path, source } => formatter.write_str(&crate::trf!(
+                "导出 .als 到 `{}` 失败: {}",
+                path.display(),
+                source
+            )),
+            Self::ExportLogic { path, source } => formatter.write_str(&crate::trf!(
+                "导出 .logicx 到 `{}` 失败: {}",
+                path.display(),
+                source
+            )),
+            Self::SongOverviewExport { path, code, reason } => formatter.write_str(
+                &crate::trf!("导出总览图到 `{}` 失败 [{}]: {}", path.display(), code, reason),
             ),
-            Self::McpHttpNotBatch => write!(
-                formatter,
-                "`{MCP_HTTP_SWITCH}` 不能走 run_batch: 那条路径是一次性命令 (跑完就退出), \
-                 而控制面要挂在**正在跑的** GUI 进程里 (形态 A) ⇒ 挂上去只会刚绑好就拆掉"
-            ),
-            Self::UiMcpHttpNotBatch => write!(
-                formatter,
-                "`{UI_MCP_HTTP_SWITCH}` 不能走 run_batch: 那条路径零 Slint 依赖, \
-                 一个控件树对象都不构造, 而 ui/* 的全部内容都长在那棵树上面 ⇒ \
-                 正确入口是 crate::ui_mcp_serve::run"
-            ),
+            Self::SampleEdit { path, code, reason } => formatter.write_str(&crate::trf!(
+                "编辑采样 `{}` 失败 [{}]: {}",
+                path.display(),
+                code,
+                reason
+            )),
+            Self::SliceAudio { path, code, reason } => formatter.write_str(&crate::trf!(
+                "切片 `{}` 失败 [{}]: {}",
+                path.display(),
+                code,
+                reason
+            )),
+            Self::LyricsExport { path, reason } => formatter
+                .write_str(&crate::trf!("导出 LRC 到 `{}` 失败: {}", path.display(), reason)),
+            Self::InspectLogic { path, source } => formatter.write_str(&crate::trf!(
+                "只读扫描 demo 目录 `{}` 失败: {}",
+                path.display(),
+                source
+            )),
+            Self::AlsNotCompiled => formatter.write_str(&crate::trf!(
+                "`{}` 需要本次构建带 `--features {}` (默认构建里那条导出路径不存在; parse() 与 run_batch() 都会拒绝, 绝不静默忽略)",
+                ALS_EXPORT_SWITCH,
+                ALS_EXPORT_FEATURE
+            )),
+            Self::LogicNotCompiled => formatter.write_str(&crate::trf!(
+                "`{}` 需要本次构建带 `--features {}` (默认构建里那条导出路径不存在; parse() 与 run_batch() 都会拒绝, 绝不静默忽略)",
+                LOGIC_EXPORT_SWITCH,
+                LOGIC_EXPORT_FEATURE
+            )),
+            Self::SongOverviewNotCompiled => formatter.write_str(&crate::trf!(
+                "{} 需要本次构建带 `--features {}` (§8.2 的 structs 与取整函数住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)",
+                SONG_OVERVIEW_SWITCH,
+                SONG_OVERVIEW_FEATURE
+            )),
+            Self::ApplyOpsNotCompiled => formatter.write_str(&crate::trf!(
+                "{} 需要本次构建带 `--features {}` (执行管线 `parse_ops` / `compile` / `UndoPort` 提交住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)",
+                APPLY_OPS_SWITCH,
+                APPLY_OPS_FEATURE
+            )),
+            Self::ExportStemsNotCompiled => formatter.write_str(&crate::trf!(
+                "{} 需要本次构建带 `--features {}` (渲染与落盘 `stems::export` / `stems::write` 住在 yeban-mcp; 默认构建里那条依赖边不存在 ⇒ parse() 与 run_batch() 都会拒绝, 绝不静默忽略)",
+                EXPORT_STEMS_SWITCH,
+                EXPORT_STEMS_FEATURE
+            )),
+            Self::ApplyOps { path, code, reason } => formatter.write_str(&crate::trf!(
+                "批量编辑 `{}` 失败 [{}]: {}",
+                path.display(),
+                code,
+                reason
+            )),
+            Self::ExportStems { path, code, reason } => formatter.write_str(&crate::trf!(
+                "导出分轨到 `{}` 失败 [{}]: {}",
+                path.display(),
+                code,
+                reason
+            )),
+            Self::HeadlessIdleNotBatch => formatter.write_str(&crate::tr!(
+                "`--headless-idle` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造 ⇒ 读数会假绿; 正确入口是 crate::headless_idle::run"
+            )),
+            Self::McpHttpNotBatch => formatter.write_str(&crate::trf!(
+                "`{}` 不能走 run_batch: 那条路径是一次性命令 (跑完就退出), 而控制面要挂在**正在跑的** GUI 进程里 (形态 A) ⇒ 挂上去只会刚绑好就拆掉",
+                MCP_HTTP_SWITCH
+            )),
+            Self::UiMcpHttpNotBatch => formatter.write_str(&crate::trf!(
+                "`{}` 不能走 run_batch: 那条路径零 Slint 依赖, 一个控件树对象都不构造, 而 ui/* 的全部内容都长在那棵树上面 ⇒ 正确入口是 crate::ui_mcp_serve::run",
+                UI_MCP_HTTP_SWITCH
+            )),
         }
     }
 }

@@ -1213,7 +1213,11 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                             text: text.to_owned(),
                         });
                     }
-                    let mpqn = (60_000_000.0 / bpm).round().clamp(1.0, 16_777_215.0) as u32;
+                    // T-FIX-2020601: do not clamp to the SMF u24 range
+                    // here. This record only feeds tempo adoption, and
+                    // clamping rewrote low file values (0.5 BPM) as
+                    // 3.58 BPM in the loss reason, hiding the file value.
+                    let mpqn = (60_000_000.0 / bpm).round().clamp(1.0, f64::from(u32::MAX)) as u32;
                     let tick = match self.direction_offset_units {
                         Some(offset) if offset != 0 => {
                             let delta = ticks_from_units(offset.unsigned_abs(), self.divisions)?;

@@ -484,8 +484,9 @@ pub fn apply_onboarding_step(ui: &MainWindow, index: usize) {
     }
     ui.set_onboarding_step_index(i32::try_from(index).unwrap_or(0));
     ui.set_onboarding_step_count(i32::try_from(steps.len()).unwrap_or(0));
-    ui.set_onboarding_step_title(SharedString::from(step.title));
-    ui.set_onboarding_step_body(SharedString::from(step.body));
+    // T-FIX-2020576：导览 title/body 是中文源串 msgid，呈现随界面语言查词表。
+    ui.set_onboarding_step_title(SharedString::from(crate::i18n::tr(step.title)));
+    ui.set_onboarding_step_body(SharedString::from(crate::i18n::tr(step.body)));
     ui.set_onboarding_card_zone(step.zone);
 }
 

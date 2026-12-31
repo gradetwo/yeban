@@ -10485,7 +10485,10 @@ impl BpmRejectText {
         template
             .replace("{min}", &yeban_model::project::MIN_BPM.to_string())
             .replace("{max}", &yeban_model::project::MAX_BPM.to_string())
-            .replace("{old}", &format!("{old_bpm:.2}"))
+            .replace(
+                "{old}",
+                &crate::i18n::localize_decimal_in(lang, &format!("{old_bpm:.2}")),
+            )
             .replace("{input}", &shown_input)
     }
 }
@@ -10502,7 +10505,7 @@ pub fn wire_bpm_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
             eprintln!("[yeban-app] BPM 敲入没有可投影的工程: 权威会话此刻没有活跃工程");
             return;
         };
-        let Ok(new_bpm) = text.trim().parse::<f64>() else {
+        let Ok(new_bpm) = crate::i18n::parse_number(text.trim()) else {
             eprintln!("[yeban-app] BPM 敲入的不是数字（{text:?}）⇒ 没有提交");
             let notice =
                 BpmRejectText::NotANumber.message(current_language(), text.trim(), old_bpm);
