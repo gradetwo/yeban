@@ -81,12 +81,12 @@ fn assert_non_regular_rejected(label: &str, args: Value, project_path: Option<Pa
 
 #[test]
 fn non_regular_audio_inputs_rejected_fast_in_all_three_modes() {
-    let dir = std::env::temp_dir().join(format!(
-        "yeban-tfix-2020863-nonregular-{}-{}",
+    let dir = PathBuf::from("/tmp").join(format!(
+        "yb-2020863-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
+            .map(|d| d.as_nanos() % 1_000_000)
             .unwrap_or_default()
     ));
     let _ = std::fs::remove_dir_all(&dir);
