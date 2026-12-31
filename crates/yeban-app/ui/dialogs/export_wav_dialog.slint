@@ -881,11 +881,8 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "export-wav-range-cycle";
                 accessible-label: @tr("导出范围：当前循环区间");
-                accessible-action-default => {
-                    if (root.cycle-range-available) {
-                        root.select-range("cycle");
-                    }
-                }
+                // T-FIX-2020649: unavailable range still fires so host loud-rejects with reason
+                accessible-action-default => { root.select-range("cycle"); }
                 UiText {
                     x: 0;
                     y: 0;
@@ -903,11 +900,7 @@ export component ExportWavDialog inherits Rectangle {
                     mouse-cursor: root.cycle-range-available ? MouseCursor.pointer : MouseCursor.default;
                     width: parent.width;
                     height: parent.height;
-                    clicked => {
-                        if (root.cycle-range-available) {
-                            root.select-range("cycle");
-                        }
-                    }
+                    clicked => { root.select-range("cycle"); }
                 }
             }
 
@@ -925,11 +918,8 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "export-wav-range-selection";
                 accessible-label: @tr("导出范围：当前选中片段");
-                accessible-action-default => {
-                    if (root.selection-range-available) {
-                        root.select-range("selection");
-                    }
-                }
+                // T-FIX-2020649: unavailable range still fires so host loud-rejects with reason
+                accessible-action-default => { root.select-range("selection"); }
                 UiText {
                     x: 0;
                     y: 0;
@@ -947,11 +937,7 @@ export component ExportWavDialog inherits Rectangle {
                     mouse-cursor: root.selection-range-available ? MouseCursor.pointer : MouseCursor.default;
                     width: parent.width;
                     height: parent.height;
-                    clicked => {
-                        if (root.selection-range-available) {
-                            root.select-range("selection");
-                        }
-                    }
+                    clicked => { root.select-range("selection"); }
                 }
             }
 
@@ -1004,11 +990,8 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "export-wav-range-section";
                 accessible-label: @tr("导出范围：章节区段");
-                accessible-action-default => {
-                    if (root.section-options.length > 0) {
-                        root.select-range("section");
-                    }
-                }
+                // T-FIX-2020649: no sections still fires so host loud-rejects with reason
+                accessible-action-default => { root.select-range("section"); }
                 UiText {
                     x: 0;
                     y: 0;
@@ -1026,11 +1009,7 @@ export component ExportWavDialog inherits Rectangle {
                     mouse-cursor: root.section-options.length > 0 ? MouseCursor.pointer : MouseCursor.default;
                     width: parent.width;
                     height: parent.height;
-                    clicked => {
-                        if (root.section-options.length > 0) {
-                            root.select-range("section");
-                        }
-                    }
+                    clicked => { root.select-range("section"); }
                 }
             }
 

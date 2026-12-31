@@ -8361,3 +8361,6 @@ msgstr "Clip drag refused: overlaps “{}” on the same track at {}–{} tick (
 
 msgid "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
 msgstr "Group drag refused: overlaps “{}” on the same track at {}–{} tick (kept in place)"
+
+msgid "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。"
+msgstr "[Loop Range] Loop range updated: {} - {} ticks (endpoint crossed the other side; clamped to at least 1 tick)."

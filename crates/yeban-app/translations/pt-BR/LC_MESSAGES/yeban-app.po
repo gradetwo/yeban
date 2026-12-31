@@ -8360,3 +8360,6 @@ msgstr "Arrasto do clipe recusado: sobrepõe-se a “{}” na mesma pista em {}�
 
 msgid "整组拖动被拒：与「{}」同轨重叠 {}–{} tick（已保持原位）"
 msgstr "Arrasto do grupo recusado: sobrepõe-se a “{}” na mesma pista em {}–{} tick (mantido no lugar)"
+
+msgid "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。"
+msgstr "[Intervalo de loop] Intervalo de loop atualizado: {} - {} ticks (o extremo cruzou o outro lado; limitado a pelo menos 1 tick)."

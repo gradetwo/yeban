@@ -10051,7 +10051,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
                 return;
             }
             let delta = cycle_drag_delta_ticks(x - drag.origin_x, roll_ticks_per_pixel(&ui));
-            let (start, end, _) = cycle_range_drag_ticks(
+            let (start, end, clamped) = cycle_range_drag_ticks(
                 drag.origin_start,
                 drag.origin_end,
                 drag.edge,
@@ -10064,11 +10064,18 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             }
             apply_cycle_ticks(&ui, start, end);
             persist_cycle_range(&ui, port.as_deref(), start, end, "drag cycle range");
-            report_notice(
-                &ui,
-                &crate::trf!("[循环区间] 已更新循环区间：{} - {} ticks。", start, end),
-                false,
-            );
+            // T-FIX-2020649: final receipt discloses a reverse-drag clamp
+            // (the move-time toast alone is easy to miss before export).
+            let receipt = if clamped {
+                crate::trf!(
+                    "[循环区间] 已更新循环区间：{} - {} ticks（端点越过对侧，已钳位到至少 1 tick）。",
+                    start,
+                    end
+                )
+            } else {
+                crate::trf!("[循环区间] 已更新循环区间：{} - {} ticks。", start, end)
+            };
+            report_notice(&ui, &receipt, clamped);
         }
     });
     ui.on_cycle_range_cancel({

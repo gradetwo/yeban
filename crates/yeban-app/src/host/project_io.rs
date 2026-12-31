@@ -9647,6 +9647,46 @@ pub(super) fn resolve_export_range(
     mode_range(mode, ui, project, sample_rate_hz)
 }
 
+/// T-FIX-2020649: range readouts disclose a silence tail past the audible
+/// end and a near-empty (e.g. reverse-drag-clamped 1-tick) range instead of
+/// letting the export silently produce mostly-silence or a few frames.
+pub(super) fn range_disclosure_suffix(
+    range: &ExportRangeSelection,
+    project: &YebanProjectV1,
+) -> String {
+    let lang = super::roll_editing::current_language();
+    let mut suffix = String::new();
+    if range.duration_seconds > 0.0 && range.duration_seconds < 0.005 {
+        suffix.push_str(&crate::l9!(lang;
+            "；警告：区间极短（不足 0.005 秒），导出只有数帧，请确认不是反向拖拽钳位".to_string();
+            "; warning: range is near-empty (under 0.005s), export holds only a few frames; check it is not a reverse-drag clamp".to_string();
+            " ; avertissement : plage quasi vide (moins de 0,005 s), l'export ne contient que quelques échantillons ; vérifiez qu'il ne s'agit pas d'un blocage par glisser inverse".to_string();
+            "; advertencia: rango casi vacío (menos de 0,005 s), la exportación contiene solo unos fotogramas; compruebe que no sea un bloqueo por arrastre inverso".to_string();
+            "; aviso: intervalo quase vazio (menos de 0,005 s), a exportação contém apenas alguns quadros; verifique se não é um bloqueio por arrastar inverso".to_string();
+            "；警告：区間が極端に短く（0.005秒未満）、書き出しは数フレームのみです。逆ドラッグのクランプでないか確認してください".to_string();
+            "; 경고: 구간이 거의 비어 있어(0.005초 미만) 내보내기에 몇 프레임만 들어갑니다. 역방향 드래그 클램프가 아닌지 확인하십시오".to_string();
+            "; предупреждение: диапазон почти пуст (менее 0,005 с), экспорт содержит лишь несколько кадров; проверьте, что это не зажим обратного перетаскивания".to_string();
+            "; Warnung: Bereich ist nahezu leer (unter 0,005 s), der Export enthält nur wenige Frames; prüfen Sie, ob es kein Rückwärts-Ziehen-Anschlag ist".to_string()));
+    }
+    if let Some(audible_end) = crate::export_wav::project_audible_end_seconds(project) {
+        let end = range.start_seconds + range.duration_seconds;
+        if end > audible_end + 0.001 {
+            let tail = format!("{:.3}", end - audible_end);
+            suffix.push_str(&crate::l9!(lang;
+                format!("；警告：区间超出工程可闻末尾 {tail} 秒，超出部分为静音填充");
+                format!("; warning: range extends {tail}s past the audible end; the excess is silence padding");
+                format!(" ; avertissement : la plage dépasse la fin audible de {tail} s ; l'excédent est du silence");
+                format!("; advertencia: el rango supera el final audible en {tail} s; el exceso es silencio");
+                format!("; aviso: o intervalo excede o fim audível em {tail} s; o excesso é silêncio");
+                format!("；警告：区間が可聴末尾を {tail} 秒超えています。超過分は無音で埋められます");
+                format!("; 경고: 구간이 들리는 끝을 {tail}초 초과합니다. 초과분은 무음으로 채워집니다");
+                format!("; предупреждение: диапазон выходит за слышимый конец на {tail} с; избыток — тишина");
+                format!("; Warnung: Bereich reicht {tail}s über das hörbare Ende hinaus; der Überschuss ist Stille")));
+        }
+    }
+    suffix
+}
+
 pub(super) fn readout_for_mode(
     mode: ExportRangeMode,
     ui: &MainWindow,
@@ -9655,18 +9695,15 @@ pub(super) fn readout_for_mode(
 ) -> String {
     match mode {
         ExportRangeMode::Full => full_range_readout(ui, project),
-        ExportRangeMode::Cycle => mode_range(mode, ui, project, sample_rate_hz)
-            .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Cycle.label())),
-        ExportRangeMode::Selection => mode_range(mode, ui, project, sample_rate_hz)
-            .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Selection.label())),
-        ExportRangeMode::Custom => mode_range(mode, ui, project, sample_rate_hz)
-            .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Custom.label())),
-        ExportRangeMode::Section => mode_range(mode, ui, project, sample_rate_hz)
-            .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Section.label())),
+        ExportRangeMode::Cycle
+        | ExportRangeMode::Selection
+        | ExportRangeMode::Custom
+        | ExportRangeMode::Section => mode_range(mode, ui, project, sample_rate_hz)
+            .map(|range| {
+                let suffix = range_disclosure_suffix(&range, project);
+                format!("{}{suffix}", range.label)
+            })
+            .unwrap_or_else(|reason| format!("{}：{reason}", mode.label())),
     }
 }
 
