@@ -2417,6 +2417,40 @@ fn attach_op_index(fault: Fault, op_index: usize) -> Fault {
     }
 }
 
+/// Rewrite a compile fault's attribution to the op the caller actually
+/// submitted: `opIndex` is the submitted index, and a multiselect member
+/// failure names the batch field and the offending id
+/// (ISS-MYA1Z0LN-675E12; previously the expansion position leaked as
+/// `opIndex` and `field`/`received` pointed at the envelope).
+fn attribute_fault(fault: Fault, origin: &OpOrigin) -> Fault {
+    match fault {
+        Fault::Domain {
+            code,
+            message,
+            mut data,
+        } => {
+            if !matches!(data, Some(Value::Object(_))) {
+                data = Some(Value::Object(Map::new()));
+            }
+            if let Some(Value::Object(obj)) = data.as_mut() {
+                obj.insert("opIndex".to_owned(), Value::from(origin.source_index));
+                if let Some((batch_key, id)) = &origin.batch {
+                    obj.insert("field".to_owned(), Value::from(*batch_key));
+                    obj.insert("received".to_owned(), Value::from(id.clone()));
+                    obj.insert("batchField".to_owned(), Value::from(*batch_key));
+                    obj.insert("batchId".to_owned(), Value::from(id.clone()));
+                }
+            }
+            Fault::Domain {
+                code,
+                message,
+                data,
+            }
+        }
+        other => other,
+    }
+}
+
 /// 整片段移调形态允许出现的**全部**键（判别键 + 半音增量 + 可选选区）。
 pub const TRANSPOSE_CLIP_FIELDS: [&str; 5] = [
     "kind",
@@ -4208,8 +4242,32 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
     parse_ops_with_locale(value, Locale::default())
 }
 
+/// Where an expanded op came from in the caller's submitted `ops[]`:
+/// the submitted index, plus the batch key/id when it was expanded from
+/// a `placementIds`/`trackIds` multiselect (ISS-MYA1Z0LN-675E12: error
+/// attribution must name the submitted op, not the expansion position).
+#[derive(Clone, Debug)]
+pub struct OpOrigin {
+    /// Index in the caller's submitted `ops[]`.
+    pub source_index: usize,
+    /// Batch key (`placementIds`/`trackIds`) and this member's id, when
+    /// expanded from a multiselect op.
+    pub batch: Option<(&'static str, String)>,
+}
+
 /// 同 [`parse_ops`]，空数组类错误按会话语言（ISS-MY9ZQ5B1-D2583A）。
 pub fn parse_ops_with_locale(value: &Value, locale: Locale) -> Result<Vec<NoteOp>, Fault> {
+    Ok(parse_ops_attributed_with_locale(value, locale)?
+        .into_iter()
+        .map(|(op, _)| op)
+        .collect())
+}
+
+/// [`parse_ops_with_locale`] keeping each expanded op's [`OpOrigin`].
+pub fn parse_ops_attributed_with_locale(
+    value: &Value,
+    locale: Locale,
+) -> Result<Vec<(NoteOp, OpOrigin)>, Fault> {
     let Value::Array(items) = value else {
         return Err(Fault::invalid_param_msg(
             locale.render(Msg::OpsNotArray, &[]),
@@ -4225,7 +4283,13 @@ pub fn parse_ops_with_locale(value: &Value, locale: Locale) -> Result<Vec<NoteOp
             Ok(expanded) => {
                 for single in expanded {
                     match parse_one(&single.value, index) {
-                        Ok(op) => parsed.push(op),
+                        Ok(op) => parsed.push((
+                            op,
+                            OpOrigin {
+                                source_index: index,
+                                batch: single.batch.clone(),
+                            },
+                        )),
                         Err(mut fault) => {
                             annotate_parse_failure(
                                 &mut fault,
@@ -10118,6 +10182,7 @@ pub fn compile_with_param_echoes(
         track_id,
         clip_id,
         ops,
+        &[],
         Some(&mut echoes),
         |_, _| false,
     )?;
@@ -10164,12 +10229,33 @@ pub(crate) fn compile_with_param_echoes_and_sim(
     ops: &[NoteOp],
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
 ) -> Result<CompiledWithSim, Fault> {
+    compile_with_param_echoes_and_sim_attributed(
+        project,
+        track_id,
+        clip_id,
+        ops,
+        &[],
+        is_deleted_in_history,
+    )
+}
+
+/// [`compile_with_param_echoes_and_sim`] with per-op [`OpOrigin`]s
+/// (parallel to `ops`; empty = identity) for error attribution.
+pub(crate) fn compile_with_param_echoes_and_sim_attributed(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+    origins: &[OpOrigin],
+    is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
+) -> Result<CompiledWithSim, Fault> {
     let mut echoes = Vec::new();
     let (compiled, simulated, no_op_count) = compile_inner(
         project,
         track_id,
         clip_id,
         ops,
+        origins,
         Some(&mut echoes),
         is_deleted_in_history,
     )?;
@@ -10183,7 +10269,20 @@ pub fn compile(
     clip_id: &EntityId,
     ops: &[NoteOp],
 ) -> Result<Vec<Op>, Fault> {
-    let (compiled, _, _) = compile_inner(project, track_id, clip_id, ops, None, |_, _| false)?;
+    let (compiled, _, _) = compile_inner(project, track_id, clip_id, ops, &[], None, |_, _| false)?;
+    Ok(compiled)
+}
+
+/// [`compile`] with per-op [`OpOrigin`]s for error attribution.
+pub fn compile_attributed(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+    origins: &[OpOrigin],
+) -> Result<Vec<Op>, Fault> {
+    let (compiled, _, _) =
+        compile_inner(project, track_id, clip_id, ops, origins, None, |_, _| false)?;
     Ok(compiled)
 }
 
@@ -10848,11 +10947,23 @@ fn filter_same_value_ops(op: Op, no_op_count: &mut usize) -> Option<Op> {
     Some(op)
 }
 
+/// One pending compile stack entry: submitted op index, op, clip
+/// override, batch note index, and error-attribution origin.
+type CompileStackItem = (
+    usize,
+    NoteOp,
+    Option<EntityId>,
+    Option<usize>,
+    Option<OpOrigin>,
+);
+
 /// Per-batch compile bookkeeping: the op currently being compiled (for
 /// `opIndex` attribution) and collected `setParam` / `setClipPlacementFade` failures.
 #[derive(Default)]
 struct CompileTracking {
     current_op_index: usize,
+    current_origin: Option<OpOrigin>,
+    origins: Vec<OpOrigin>,
     collected_failures: Vec<(usize, Fault)>,
     no_op_count: usize,
 }
@@ -10863,6 +10974,7 @@ fn compile_inner(
     track_id: &EntityId,
     clip_id: &EntityId,
     ops: &[NoteOp],
+    origins: &[OpOrigin],
     param_echoes: Option<&mut Vec<ParamEcho>>,
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
 ) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
@@ -10872,7 +10984,10 @@ fn compile_inner(
     // `setClipPlacementFade` failures collect the same way
     // (ISS-MYA8IRL7-C31220): otherwise a MIDI placement listed before a
     // bogus placement id masks the nonexistent member entirely.
-    let mut tracking = CompileTracking::default();
+    let mut tracking = CompileTracking {
+        origins: origins.to_vec(),
+        ..CompileTracking::default()
+    };
     let result = compile_inner_tracked(
         project,
         track_id,
@@ -10883,7 +10998,10 @@ fn compile_inner(
         &mut tracking,
     );
     if tracking.collected_failures.is_empty() {
-        result.map_err(|fault| attach_op_index(fault, tracking.current_op_index))
+        result.map_err(|fault| match &tracking.current_origin {
+            Some(origin) => attribute_fault(fault, origin),
+            None => attach_op_index(fault, tracking.current_op_index),
+        })
     } else {
         // A collected failure precedes any later hard error in
         // batch order, so the aggregate is the reported failure.
@@ -11576,17 +11694,22 @@ fn compile_inner_tracked(
     // 展开出的音符级子 op 继承同一覆盖（T-FIX-2020597）。
     // 第四项 = `addNotes`/`addChord` 展开出的音符在 `notes[]` 里的下标
     // （身份碰撞时点名 `notes[i]`；非批量加音为 `None`）。
-    let mut stack: Vec<(usize, NoteOp, Option<EntityId>, Option<usize>)> = ops
+    let mut stack: Vec<CompileStackItem> = ops
         .iter()
         .cloned()
         .enumerate()
         .rev()
-        .map(|(index, op)| (index, op, None, None))
+        .map(|(index, op)| {
+            let origin = tracking.origins.get(index).cloned();
+            let source_index = origin.as_ref().map_or(index, |origin| origin.source_index);
+            (source_index, op, None, None, origin)
+        })
         .collect();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
-    while let Some((parent_idx, current_op, clip_override, note_index)) = stack.pop() {
+    while let Some((parent_idx, current_op, clip_override, note_index, origin)) = stack.pop() {
         tracking.current_op_index = parent_idx;
+        tracking.current_origin = origin.clone();
         // T-FIX-2020318：insertTime 一次调用编译成一批 placements/sections/automation
         // 的现有模型 op，由 Op::Batch 单条历史提交 / 单步撤销原子施加。
         if let NoteOp::InsertTime {
@@ -11699,6 +11822,7 @@ fn compile_inner_tracked(
                     },
                     Some(*target),
                     None,
+                    origin.clone(),
                 )
             }));
             continue;
@@ -11726,6 +11850,7 @@ fn compile_inner_tracked(
                             } else {
                                 note_index
                             },
+                            origin.clone(),
                         )
                     }),
             );
@@ -12126,6 +12251,10 @@ fn compile_inner_tracked(
                     compiled
                 }
                 Err(fault) => {
+                    let fault = match &origin {
+                        Some(origin) => attribute_fault(fault, origin),
+                        None => fault,
+                    };
                     tracking.collected_failures.push((parent_idx, fault));
                     continue;
                 }
@@ -12418,6 +12547,10 @@ fn compile_inner_tracked(
             ) {
                 Ok(compiled) => compiled,
                 Err(fault) => {
+                    let fault = match &origin {
+                        Some(origin) => attribute_fault(fault, origin),
+                        None => fault,
+                    };
                     tracking.collected_failures.push((parent_idx, fault));
                     continue;
                 }

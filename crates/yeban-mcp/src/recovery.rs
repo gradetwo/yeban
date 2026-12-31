@@ -1310,14 +1310,34 @@ fn sanitize_next_step_arguments(
                 }
                 // 数值越界：优先用错误数据里的 min/max 或 domainMin/domainMax（允许单边），
                 // 其次从 detail 解析；durationTicks 这类只报 min 的错误也要能钳位。
-                let min_bound = data
-                    .get("min")
-                    .or_else(|| data.get("domainMin"))
-                    .and_then(Value::as_f64);
                 let max_bound = data
                     .get("max")
                     .or_else(|| data.get("domainMax"))
                     .and_then(Value::as_f64);
+                // ISS-MYA1YZSJ-1EFA92: an exclusive lower bound must not
+                // clamp onto the bound itself (audition seconds<=0
+                // "corrected" to seconds:0, looping forever). Step one
+                // integral unit inside when that stays legal, else a
+                // thirtieth of the span.
+                let exclusive_min = data.get("exclusiveMin").and_then(Value::as_f64);
+                let min_bound = match exclusive_min {
+                    Some(bound) => {
+                        let step = if bound.fract() == 0.0
+                            && max_bound.is_none_or(|max| bound + 1.0 <= max)
+                        {
+                            1.0
+                        } else if let Some(max) = max_bound {
+                            (max - bound) / 30.0
+                        } else {
+                            1.0
+                        };
+                        Some(bound + step)
+                    }
+                    None => data
+                        .get("min")
+                        .or_else(|| data.get("domainMin"))
+                        .and_then(Value::as_f64),
+                };
                 let range = match (min_bound, max_bound) {
                     (Some(min), Some(max)) if min <= max => Some((Some(min), Some(max))),
                     (Some(min), None) => Some((Some(min), None)),
@@ -1329,6 +1349,9 @@ fn sanitize_next_step_arguments(
                     && set_argument_field(template, field, value.clone())
                 {
                     let range_text = match (min, max) {
+                        (Some(min), Some(max)) if exclusive_min.is_some() => {
+                            format!("合法区间 ({}, {max}]", exclusive_min.unwrap_or(min))
+                        }
                         (Some(min), Some(max)) => format!("合法区间 {min}..={max}"),
                         (Some(min), None) => format!("合法下界 {min}"),
                         (None, Some(max)) => format!("合法上界 {max}"),

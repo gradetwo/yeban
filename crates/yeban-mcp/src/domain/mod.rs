@@ -5262,11 +5262,14 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .and_then(Value::as_array)
         .is_some_and(|items| items.is_empty())
         && (call.arguments.get(notes::PLACEMENT_FIELD).is_some() || creating);
-    let mut note_ops = if empty_ops_allowed {
-        Vec::new()
-    } else {
-        notes::parse_ops_with_locale(raw_ops, domain.locale())?
-    };
+    let (mut note_ops, op_origins): (Vec<notes::NoteOp>, Vec<notes::OpOrigin>) =
+        if empty_ops_allowed {
+            (Vec::new(), Vec::new())
+        } else {
+            notes::parse_ops_attributed_with_locale(raw_ops, domain.locale())?
+                .into_iter()
+                .unzip()
+        };
     let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
     let delta_move = notes::placement_edit_is_delta_move(&call.arguments);
     let self_addressed_only = if notes::NoteOp::all_self_addressed(&note_ops) {
@@ -5298,7 +5301,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let envelope_track = track_ref.map(|resolved| resolved.id);
     if let Some(env_id) = envelope_track {
-        for (index, op) in note_ops.iter().enumerate() {
+        for (expanded_index, op) in note_ops.iter().enumerate() {
+            let index = op_origins
+                .get(expanded_index)
+                .map_or(expanded_index, |origin| origin.source_index);
             if let notes::NoteOp::SetTrackSampler {
                 track_id: Some(op_id),
                 ..
@@ -5341,6 +5347,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             && envelope_track.is_none()
             && let Some(index) = notes::NoteOp::first_device_without_track(&note_ops)
         {
+            let index = op_origins
+                .get(index)
+                .map_or(index, |origin| origin.source_index);
             let missing = format!("ops[{index}].trackId");
             return Err(fault_json!(invalid_param, format!(
                     "缺少 `{missing}`: 该设备形态（ops[{index}].kind = {}）没有自带目标音轨, \
@@ -5360,6 +5369,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             && envelope_track.is_none()
             && let Some(index) = notes::NoteOp::first_op_needing_envelope_track(&note_ops)
         {
+            let index = op_origins
+                .get(index)
+                .map_or(index, |origin| origin.source_index);
             let required_by = notes::NoteOp::envelope_track_kinds(&note_ops);
             let kinds = if required_by.is_empty() {
                 "(未知)".to_owned()
@@ -5673,17 +5685,19 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             project, &clip_id, &note_ops,
         ));
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
-        let (compiled, echoes, sim, skipped_no_op) = notes::compile_with_param_echoes_and_sim(
-            project,
-            &track_id,
-            &clip_id,
-            &note_ops,
-            |target_clip, target_note| {
-                let set = deleted_history_cache
-                    .get_or_insert_with(|| active_history_deleted_note_keys(domain));
-                set.contains(&(*target_clip, *target_note))
-            },
-        )?;
+        let (compiled, echoes, sim, skipped_no_op) =
+            notes::compile_with_param_echoes_and_sim_attributed(
+                project,
+                &track_id,
+                &clip_id,
+                &note_ops,
+                &op_origins,
+                |target_clip, target_note| {
+                    let set = deleted_history_cache
+                        .get_or_insert_with(|| active_history_deleted_note_keys(domain));
+                    set.contains(&(*target_clip, *target_note))
+                },
+            )?;
         param_echoes = echoes.iter().map(notes::ParamEcho::to_value).collect();
         no_op_count = skipped_no_op;
         (compiled, sim)
@@ -9202,6 +9216,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         return Err(
             fault_json!(invalid_param, format!("seconds = {seconds} 越界：必须满足 0 < seconds <= 30"), "field": "seconds",
                 "min": 0,
+                "exclusiveMin": 0,
                 "max": 30,
                 "reason": "secondsOutOfRange",),
         );
