@@ -493,40 +493,51 @@ pub struct SkippedTrack {
     pub hint: Option<String>,
 }
 
+impl SkipReason {
+    /// 跳过原因的机器可读字面量（camelCase）—— dryRun 预览、真实回执、
+    /// manifest 与 GUI 报告共用的**唯一**定义（T-FIX-2021207，
+    /// ISS-MYC9JV9U-5D7255：预览曾独用 PascalCase，客户端按 `reason`
+    /// 匹配在两面之间静默失效）。
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::MasterBusTrack => "masterBusTrack",
+            Self::NotASourceNode => "notASourceNode",
+            Self::AuxReturnBus => "auxReturnBus",
+            Self::EmptyTrack => "emptyTrack",
+            Self::MutedTrack => "mutedTrack",
+        }
+    }
+
+    /// 与原因绑定的修法提示（`notASourceNode` / `emptyTrack` 的提示
+    /// 依赖具体轨况，由 [`SkippedTrack::hint`] 携带，此处为 `None`）。
+    #[must_use]
+    const fn default_hint(self) -> Option<&'static str> {
+        match self {
+            Self::MasterBusTrack => Some(
+                "master bus track is the full mix itself and is never exported \
+                 as a stem; use yeban_render_master for the master mix",
+            ),
+            Self::AuxReturnBus => Some(
+                "AuxReturn 总线缺省不导：它与单喂入源轨逐字节重复；确需导出时传 includeBuses: true",
+            ),
+            Self::MutedTrack => {
+                Some("track is muted; pass includeMuted: true to export muted stems")
+            }
+            Self::NotASourceNode | Self::EmptyTrack => None,
+        }
+    }
+}
+
 impl SkippedTrack {
     #[must_use]
     pub(crate) fn to_value(&self) -> Value {
-        let track_id = self.track_id.to_canonical_string();
-        let mut value = match self.reason {
-            SkipReason::MasterBusTrack => json!({
-                "trackId": track_id,
-                "name": self.name,
-                "reason": "masterBusTrack",
-            }),
-            SkipReason::NotASourceNode => json!({
-                "trackId": track_id,
-                "name": self.name,
-                "reason": "notASourceNode",
-            }),
-            SkipReason::AuxReturnBus => json!({
-                "trackId": track_id,
-                "name": self.name,
-                "reason": "auxReturnBus",
-                "hint": "AuxReturn 总线缺省不导：它与单喂入源轨逐字节重复；确需导出时传 includeBuses: true",
-            }),
-            SkipReason::EmptyTrack => json!({
-                "trackId": track_id,
-                "name": self.name,
-                "reason": "emptyTrack",
-            }),
-            SkipReason::MutedTrack => json!({
-                "trackId": track_id,
-                "name": self.name,
-                "reason": "mutedTrack",
-                "hint": "track is muted; pass includeMuted: true to export muted stems",
-            }),
-        };
-        if let Some(hint) = &self.hint {
+        let mut value = json!({
+            "trackId": self.track_id.to_canonical_string(),
+            "name": self.name,
+            "reason": self.reason.label(),
+        });
+        if let Some(hint) = self.hint.as_deref().or_else(|| self.reason.default_hint()) {
             value
                 .as_object_mut()
                 .expect("跳过行是对象")

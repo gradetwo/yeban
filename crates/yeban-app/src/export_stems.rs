@@ -15,7 +15,7 @@ pub const STEM_LINE_PREFIX: &str = "stem:";
 /// 每条跳过轨的回执前缀。
 pub const SKIPPED_LINE_PREFIX: &str = "stem-skipped:";
 /// 主总线跳过原因的字面量（`SkippedLine::reason` 与 manifest 共用；回执
-pub const MASTER_BUS_SKIP_REASON: &str = "masterBusTrack";
+pub const MASTER_BUS_SKIP_REASON: &str = stems::SkipReason::MasterBusTrack.label();
 /// 每条通道条忽略警告的回执前缀（T-FIX-2016253：手册 ch08 承诺的 `stripWarning`）。
 pub const STRIP_WARNING_PREFIX: &str = "stripWarning:";
 /// 有可见序号空档时的说明行前缀（序号规则本身由汇总行的 `stemIndexRule=` 声明）。
@@ -614,13 +614,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
     }
     let mut skipped_out = Vec::with_capacity(batch.skipped.len());
     for skipped in &batch.skipped {
-        let reason = match skipped.reason {
-            stems::SkipReason::MasterBusTrack => MASTER_BUS_SKIP_REASON,
-            stems::SkipReason::NotASourceNode => "notASourceNode",
-            stems::SkipReason::EmptyTrack => "emptyTrack",
-            stems::SkipReason::AuxReturnBus => "auxReturnBus",
-            stems::SkipReason::MutedTrack => "mutedTrack",
-        };
+        let reason = skipped.reason.label();
         skipped_out.push(SkippedLine {
             track_id: skipped.track_id.to_canonical_string(),
             track: skipped.name.clone(),
