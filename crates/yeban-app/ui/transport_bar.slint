@@ -1458,9 +1458,10 @@ export component TransportHeaderBar inherits Rectangle {
                                 root.request-focus-shortcut-layer();
                             }
                             accepted => {
-                                if (root.marker-rename-draft != "") {
-                                    root.marker-rename(root.marker-rename-draft);
-                                }
+                                // T-FIX-2021352: 空名也须转发宿主响亮拒绝
+                                // （与纯空格同一口径），不得在此静默吞掉
+                                // 只关编辑框。
+                                root.marker-rename(root.marker-rename-draft);
                                 root.marker-rename-editing = false;
                                 root.request-focus-shortcut-layer();
                             }

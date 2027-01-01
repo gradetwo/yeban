@@ -3513,6 +3513,45 @@ mod tests {
         }
     }
 
+    /// T-FIX-2021352: 标记改名两个输入框（内联与溢出层）的 Enter
+    /// 提交都须无条件把草稿转发宿主，空名由宿主与纯空格同一口径
+    /// 响亮拒绝；内联框此前以非空守卫吞掉空名提交、只关编辑框
+    /// 零反馈。任一 accepted 块恢复非空守卫或宿主空名提示缺失，
+    /// 本判据变红。
+    #[test]
+    fn marker_rename_enter_forwards_empty_draft_to_host_rejection() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        for field in [
+            "transport-marker-rename-field",
+            "transport-overflow-marker-rename-field",
+        ] {
+            let field_at = transport_bar
+                .find(&format!("accessible-id: \"{field}\""))
+                .unwrap_or_else(|| panic!("transport_bar.slint missing {field}"));
+            let after_field = &transport_bar[field_at..];
+            let accepted_at = after_field
+                .find("accepted => {")
+                .unwrap_or_else(|| panic!("{field} missing accepted handler"));
+            let accepted = &after_field[accepted_at..];
+            // accepted 块本体远短于此窗口；守卫若恢复必在块首出现。
+            let accepted_block = &accepted[..accepted.len().min(600)];
+            assert!(
+                accepted_block.contains("root.marker-rename(root.marker-rename-draft);"),
+                "{field} accepted must forward the draft to the host"
+            );
+            assert!(
+                !accepted_block.contains("marker-rename-draft != \"\""),
+                "{field} accepted must not guard on a non-empty draft: \
+                 an empty submit would close silently with no feedback"
+            );
+        }
+        let host = include_str!("host/devices_transport.rs");
+        assert!(
+            host.contains("new_label.trim().is_empty()") && host.contains("标记名称不能为空"),
+            "host marker rename must loudly reject empty and blank names"
+        );
+    }
+
     /// T-FIX-2019857: 自动化读开启时推子帽位置必须跟随 effective 值 ——
     /// lower_dock 须声明 track-volume-fractions 入参、帽 y 须读该列
     /// （与 dB 文本/无障碍值的 effective 口径同源），且 app.slint 的

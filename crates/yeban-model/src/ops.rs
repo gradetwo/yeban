@@ -7658,16 +7658,21 @@ mod playback_marker_tick_tests {
                 max: MARKER_LABEL_MAX_CHARS
             }
         ));
-        // 空名/纯空白拒绝。
-        assert!(
-            Op::RenamePlaybackMarker {
-                id: second.id,
-                old_label: "Marker 2".to_owned(),
-                new_label: "  ".to_owned(),
-            }
-            .apply(&mut project)
-            .is_err()
-        );
+        // 空名/纯空白拒绝（T-FIX-2021352：GUI 空名 Enter 须与纯空格
+        // 同一口径响亮拒绝），原名不变。
+        for blank in ["", "  "] {
+            assert!(
+                Op::RenamePlaybackMarker {
+                    id: second.id,
+                    old_label: "Marker 2".to_owned(),
+                    new_label: blank.to_owned(),
+                }
+                .apply(&mut project)
+                .is_err(),
+                "blank label {blank:?} must be rejected"
+            );
+            assert_eq!(project.markers[1].label, "Marker 2");
+        }
         // 新增重名同样拒绝。
         assert!(matches!(
             Op::AddPlaybackMarker {
@@ -7692,6 +7697,15 @@ mod playback_marker_tick_tests {
         .apply(&mut project)
         .expect("renumber after delete");
         assert_eq!(project.markers[0].label, "Marker 1");
+        // 正常改名成功落盘（T-FIX-2021352 三条路径之正常路径）。
+        Op::RenamePlaybackMarker {
+            id: second.id,
+            old_label: "Marker 1".to_owned(),
+            new_label: "Intro".to_owned(),
+        }
+        .apply(&mut project)
+        .expect("normal rename");
+        assert_eq!(project.markers[0].label, "Intro");
     }
 
     /// T-FIX-2021353 (ISS-MYCGHFCT-EA4142)：首尾空格不得绕过重名守卫。
