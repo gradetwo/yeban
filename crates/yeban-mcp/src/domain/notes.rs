@@ -16578,6 +16578,12 @@ pub fn placement_overlap_warnings(
     updates: &[(EntityId, ClipPlacement)],
 ) -> Vec<Value> {
     let mut warnings = Vec::new();
+    // T-FIX-2020510: every placement touched by this update set is represented
+    // by its final update (or moved away); its pre-edit copy on the source
+    // track must not linger as an overlap candidate. Without this, a
+    // cross-track swap called with the pre-edit project reports phantom
+    // same-start overlaps against the other placement's vacated slot.
+    let touched_ids: Vec<EntityId> = updates.iter().map(|(_, placement)| placement.id).collect();
     for (track_id, updated) in updates {
         let Some(track) = project.tracks.get(track_id) else {
             continue;
@@ -16587,7 +16593,7 @@ pub fn placement_overlap_warnings(
             .clips
             .values()
             .copied()
-            .filter(|placement| placement.id != updated.id)
+            .filter(|placement| placement.id != updated.id && !touched_ids.contains(&placement.id))
             .collect();
         for (other_track, other_update) in updates {
             if other_track != track_id || other_update.id == updated.id {

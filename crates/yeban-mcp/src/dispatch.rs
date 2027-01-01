@@ -1715,6 +1715,20 @@ fn scalar_fact(value: &Value) -> Option<Value> {
     }
 }
 
+/// Warnings disclosed by a success payload: top-level `warnings`, or the
+/// nested `preview.warnings` carried by a dryRun receipt (T-FIX-2020510).
+fn response_warnings(data: &Map<String, Value>) -> Option<&Vec<Value>> {
+    data.get("warnings")
+        .and_then(Value::as_array)
+        .filter(|warnings| !warnings.is_empty())
+        .or_else(|| {
+            data.get("preview")
+                .and_then(|preview| preview.get("warnings"))
+                .and_then(Value::as_array)
+                .filter(|warnings| !warnings.is_empty())
+        })
+}
+
 /// 从 `data` 派生紧凑键值事实：顶层标量 + `project` 的关键标量，逐字来自 `data`。
 fn response_facts(value: &Value) -> Map<String, Value> {
     let mut facts = Map::new();
@@ -1745,9 +1759,7 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert(key.to_owned(), Value::from(count));
             }
         }
-        if let Some(warnings) = data.get("warnings").and_then(Value::as_array)
-            && !warnings.is_empty()
-        {
+        if let Some(warnings) = response_warnings(data) {
             facts.insert("warningCount".to_owned(), Value::from(warnings.len()));
             let codes: Vec<String> = warnings
                 .iter()
@@ -2032,9 +2044,8 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
         } else {
             let warn_suffix = value
                 .get("data")
-                .and_then(|d| d.get("warnings"))
-                .and_then(Value::as_array)
-                .filter(|ws| !ws.is_empty())
+                .and_then(Value::as_object)
+                .and_then(response_warnings)
                 .map(|ws| {
                     let codes: Vec<&str> = ws
                         .iter()
