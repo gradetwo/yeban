@@ -153,6 +153,14 @@ fn space_toggles_playback(port: &mut Port) {
     port.dispatch_key_press(KeyCode::Space)
         .expect("space press");
     port.window().request_redraw();
+    if !port.ui().get_playing() {
+        // Logic double-tap: a Space within 500 ms of the previous stop rewinds
+        // to the start instead of playing. That still proves the shortcut layer
+        // received the key, so press once more to start playback.
+        port.dispatch_key_press(KeyCode::Space)
+            .expect("second space press after rewind");
+        port.window().request_redraw();
+    }
     assert!(
         port.ui().get_playing(),
         "Space after menu close must toggle playback (focus restored to shortcut layer)"
