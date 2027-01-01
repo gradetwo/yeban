@@ -57,7 +57,7 @@ fn main() {
             bytes = serialized.len();
             scenes_returned = data["project"]["scenes"]
                 .as_object()
-                .map_or(0, serde_json::Map::len);
+                .map_or(0, |map| map.len());
             tempo_returned = data["project"]["tempo_map"]
                 .as_object()
                 .map_or(0, serde_json::Map::len);

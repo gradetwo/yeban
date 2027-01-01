@@ -256,17 +256,17 @@ fn redact_json_secrets(text: &str) -> (String, bool) {
             cursor += 1;
         }
         if is_sensitive_key(key) && cursor < bytes.len() {
-            if bytes[cursor] == b'"' {
-                if let Some(value_end) = quoted_end(bytes, cursor) {
-                    out.push_str(&text[index..=colon]);
-                    out.push_str(&text[colon + 1..cursor]);
-                    out.push('"');
-                    out.push_str(REDACTED);
-                    out.push('"');
-                    index = value_end + 1;
-                    changed = true;
-                    continue;
-                }
+            if bytes[cursor] == b'"'
+                && let Some(value_end) = quoted_end(bytes, cursor)
+            {
+                out.push_str(&text[index..=colon]);
+                out.push_str(&text[colon + 1..cursor]);
+                out.push('"');
+                out.push_str(REDACTED);
+                out.push('"');
+                index = value_end + 1;
+                changed = true;
+                continue;
             }
             if bytes[cursor] == b'[' {
                 // Match array brackets respecting quoted strings.
@@ -275,7 +275,7 @@ fn redact_json_secrets(text: &str) -> (String, bool) {
                 while scan < bytes.len() {
                     match bytes[scan] {
                         b'"' => {
-                            scan = quoted_end(bytes, scan).map_or(bytes.len(), |end| end);
+                            scan = quoted_end(bytes, scan).unwrap_or(bytes.len());
                         }
                         b'[' => depth += 1,
                         b']' => {
@@ -357,14 +357,14 @@ fn redact_key_value_secrets(text: &str) -> String {
             index = cursor;
             continue;
         }
-        if bytes[cursor] == b'"' {
-            if let Some(end) = quoted_end(bytes, cursor) {
-                out.push('"');
-                out.push_str(REDACTED);
-                out.push('"');
-                index = end + 1;
-                continue;
-            }
+        if bytes[cursor] == b'"'
+            && let Some(end) = quoted_end(bytes, cursor)
+        {
+            out.push('"');
+            out.push_str(REDACTED);
+            out.push('"');
+            index = end + 1;
+            continue;
         }
         // Bare token, or `Authorization: Bearer <token>`: mask the credential value.
         let value_start = cursor;

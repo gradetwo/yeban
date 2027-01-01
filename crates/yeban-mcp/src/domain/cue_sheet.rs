@@ -172,14 +172,6 @@ fn csv_escape_with_guard(
     }
 }
 
-fn csv_escape(raw: &str) -> String {
-    if raw.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", raw.replace('"', "\"\""))
-    } else {
-        raw.to_owned()
-    }
-}
-
 /// Escape user text for the text cue sheet. Backslash goes first so the
 /// escapes stay reversible: `\\` is a literal backslash, `\n` / `\r` are
 /// line breaks, and `\|` is a literal pipe that must not be read as the
