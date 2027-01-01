@@ -2295,7 +2295,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "REQ-10 / REQ-12：`matchReferenceDir` / `wetDryTargets` 模式下是否仅返回对照表而不修改工程（默认 true；false 时写入内存工程并标脏）",
-            ).with_default(ParamDefault::Bool(false)),
+            ).with_default(ParamDefault::Bool(true)),
             param(
                 "referenceTrackMap",
                 "object",

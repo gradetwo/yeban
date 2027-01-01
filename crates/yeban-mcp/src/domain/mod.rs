@@ -10193,7 +10193,18 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             Some(("referenceNamePattern", "matchReferenceDir"))
         } else if present("trackFilter") && !has_match {
             Some(("trackFilter", "matchReferenceDir"))
-        } else if present("dryRun") && !has_match && !has_wet_dry {
+        } else if present("dryRun")
+            && call.arguments.get("dryRun") != Some(&Value::Bool(false))
+            && !has_match
+            && !has_wet_dry
+        {
+            // Explicit dryRun:false = "do not simulate" = normal execution
+            // of whatever face was chosen, so it behaves as absent (generic
+            // MCP clients always send defaults; sibling includeProject:false
+            // / overwrite:false / preflight:false already succeed). Only
+            // dryRun:true orphans: analyze/preflight/setProjectConfig/zip
+            // faces cannot simulate, so honouring it silently would run
+            // for real. (T-FIX-2021315 / ISS-MYCCL4PA-2E574D)
             Some(("dryRun", "matchReferenceDir / wetDryTargets"))
         } else {
             None
