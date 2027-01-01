@@ -5149,7 +5149,8 @@ impl ToolSpec {
                 {
                     "type": "string",
                     "pattern": "^[0-9]+/[0-9]+$",
-                    "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
+                    "maxLength": crate::domain::project_create::MAX_TIME_SIGNATURE_TEXT_CHARS,
+                    "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"），最长 5 字符（\"32/32\"）；超长解析前拒绝（timeSignatureTooLong）；值域由 TimeSignature::validate 判决",
                 },
                 {
                     "type": "object",

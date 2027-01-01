@@ -2038,6 +2038,13 @@ mod tests {
             assert!(types.contains(&"object"), "{kind_name}: {types:?}");
             assert_eq!(types.contains(&"null"), nullable, "{kind_name}: {types:?}");
             let any_of = schema["anyOf"].as_array().expect("anyOf branches");
+            // T-FIX-2021104: text form declares maxLength on both ops.
+            assert!(
+                any_of.iter().any(|branch| branch["type"] == "string"
+                    && branch["maxLength"]
+                        == crate::domain::project_create::MAX_TIME_SIGNATURE_TEXT_CHARS),
+                "{kind_name}: string branch maxLength"
+            );
             assert!(
                 any_of.iter().any(|branch| branch["type"] == "object"
                     && branch["required"] == json!(["numerator", "denominator"])),

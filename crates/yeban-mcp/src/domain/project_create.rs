@@ -10,7 +10,9 @@ use yeban_model::{
     RoutingGraph, RoutingKind, TimeSignature, TrackKind, TrackV3, YebanProjectV1,
 };
 
-use super::error::Fault;
+use yeban_model::ids::bounded_echo;
+
+use super::error::{Fault, bounded_echo_text, bounded_value_echo};
 use super::ids::deterministic_id;
 use super::section_build;
 
@@ -28,6 +30,12 @@ pub const DEFAULT_SEED_NOTES: [(u8, u64); 4] = [(60, 960), (62, 960), (64, 960),
 
 /// `create: true` 时的**拍号**实参名（`arguments.timeSignature`，可选；缺省 = `4/4`）。
 pub const TIME_SIGNATURE_PARAM: &str = "timeSignature";
+
+/// 文本形拍号的最长合法长度（字符数，T-FIX-2021104）：分子 1..=32、
+/// 分母 ∈ {1,2,4,8,16,32}，规范形最长 `"32/32"` = 5。schema 的
+/// `maxLength` 与解析前长度门共用这一份定义；超长在解析前响亮拒绝，
+/// 错误回显另经 `bounded_echo` 截断，detail 不随入参线性放大。
+pub const MAX_TIME_SIGNATURE_TEXT_CHARS: usize = 5;
 
 /// `create: true` 时的**可选最小内容**。
 #[derive(Clone, Debug, PartialEq)]
@@ -91,7 +99,8 @@ pub fn parse_time_signature(value: Option<&Value>) -> Result<TimeSignature, Faul
         Value::Object(object) => parse_time_signature_object(object)?,
         other => {
             return Err(invalid(&format!(
-                "`timeSignature` 必须是 \"N/D\" 文本 (例: \"3/4\") 或对象 {{\"numerator\":3,\"denominator\":4}}; 实际 `{other}`"
+                "`timeSignature` 必须是 \"N/D\" 文本 (例: \"3/4\") 或对象 {{\"numerator\":3,\"denominator\":4}}; 实际 `{}`",
+                bounded_value_echo(other)
             )));
         }
     };
@@ -103,9 +112,25 @@ pub fn parse_time_signature(value: Option<&Value>) -> Result<TimeSignature, Faul
 
 /// 解析 `"N/D"` 文本形状的拍号。
 fn parse_time_signature_text(text: &str) -> Result<TimeSignature, Fault> {
+    let actual_length = text.chars().count();
+    if actual_length > MAX_TIME_SIGNATURE_TEXT_CHARS {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "`timeSignature` 文本形最长 {MAX_TIME_SIGNATURE_TEXT_CHARS} 字符 (例: \"32/32\"), 实际 {actual_length} 字符: `{}`",
+                bounded_echo(text)
+            ),
+            "reason": "timeSignatureTooLong",
+            "field": TIME_SIGNATURE_PARAM,
+            "maxLength": MAX_TIME_SIGNATURE_TEXT_CHARS,
+            "actualLength": actual_length,
+            "received": bounded_echo(text),
+        ));
+    }
     let (numerator, denominator) = text.split_once('/').ok_or_else(|| {
         invalid(&format!(
-            "`timeSignature` 必须是 \"N/D\" 文本 (例: \"3/4\") 或对象 {{\"numerator\":3,\"denominator\":4}}, 实际 `{text}`"
+            "`timeSignature` 必须是 \"N/D\" 文本 (例: \"3/4\") 或对象 {{\"numerator\":3,\"denominator\":4}}, 实际 `{}`",
+            bounded_echo(text)
         ))
     })?;
     Ok(TimeSignature {
@@ -124,7 +149,8 @@ fn parse_time_signature_object(object: &Map<String, Value>) -> Result<TimeSignat
         .collect();
     if !unknown.is_empty() {
         return Err(invalid(&format!(
-            "`timeSignature` 对象只接受 numerator/denominator, 未知键: {unknown:?}; 例: {{\"numerator\":3,\"denominator\":4}}"
+            "`timeSignature` 对象只接受 numerator/denominator, 未知键: {}; 例: {{\"numerator\":3,\"denominator\":4}}",
+            bounded_echo_text(&unknown)
         )));
     }
     Ok(TimeSignature {
@@ -146,7 +172,8 @@ fn time_signature_object_part(
     })?;
     let raw = value.as_u64().ok_or_else(|| {
         invalid(&format!(
-            "`timeSignature` 对象的 {key} 必须是十进制整数 (例: {{\"numerator\":3,\"denominator\":4}}), 实际 `{value}`"
+            "`timeSignature` 对象的 {key} 必须是十进制整数 (例: {{\"numerator\":3,\"denominator\":4}}), 实际 `{}`",
+            bounded_value_echo(value)
         ))
     })?;
     u8::try_from(raw).map_err(|_| {
@@ -158,7 +185,8 @@ fn time_signature_object_part(
 fn time_signature_part(text: &str, label: &str) -> Result<u8, Fault> {
     let raw = text.parse::<u64>().map_err(|_| {
         invalid(&format!(
-            "`timeSignature` 的{label}必须是十进制整数, 实际 `{text}`"
+            "`timeSignature` 的{label}必须是十进制整数, 实际 `{}`",
+            bounded_echo(text)
         ))
     })?;
     u8::try_from(raw).map_err(|_| {
@@ -613,4 +641,58 @@ pub fn seed_summary(created: &CreatedProject, preflight_ok: bool) -> Result<Valu
 /// `INVALID_PARAMETER_RANGE` 的简写（`ADR-0001` D25 的 20 值联集里的既有码）。
 fn invalid(message: &str) -> Fault {
     Fault::invalid_param_msg(message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fault_parts(fault: Fault) -> (String, Option<Value>) {
+        match fault {
+            Fault::Domain { message, data, .. } => (message, data),
+            Fault::Impl { .. } => panic!("expected domain fault"),
+        }
+    }
+
+    /// T-FIX-2021104: a huge text-form timeSignature is rejected before
+    /// parsing with a bounded echo (the same parse path serves
+    /// setTimeSignature, setTimeSignaturePoint and project creation),
+    /// while the longest legal form still parses.
+    #[test]
+    fn huge_time_signature_text_rejected_with_bounded_echo() {
+        let huge = "x".repeat(1_000_000);
+        let (message, data) =
+            fault_parts(parse_time_signature(Some(&Value::String(huge))).unwrap_err());
+        assert!(message.len() < 512, "message {} bytes", message.len());
+        assert!(message.contains("1000000"), "{message}");
+        let data = data.expect("structured data");
+        assert_eq!(data["reason"], "timeSignatureTooLong");
+        assert_eq!(data["maxLength"], MAX_TIME_SIGNATURE_TEXT_CHARS);
+        assert_eq!(data["actualLength"], 1_000_000);
+        assert!(data["received"].as_str().expect("received").len() < 128);
+        // Just over the cap (excess zero padding) is rejected too.
+        assert!(parse_time_signature(Some(&Value::from("0004/0004"))).is_err());
+        // Longest legal form and ordinary forms still parse.
+        for text in ["32/32", "3/4", "04/04"] {
+            assert!(
+                parse_time_signature(Some(&Value::from(text))).is_ok(),
+                "{text}"
+            );
+        }
+    }
+
+    /// T-FIX-2021104: sibling shapes on the same parse path (huge array,
+    /// huge unknown object key, huge object-part value) also echo bounded.
+    #[test]
+    fn huge_time_signature_sibling_shapes_echo_bounded() {
+        let huge = "y".repeat(100_000);
+        for value in [
+            Value::Array(vec![Value::String(huge.clone())]),
+            serde_json::json!({ huge.clone(): 1 }),
+            serde_json::json!({ "numerator": huge, "denominator": 4 }),
+        ] {
+            let (message, _) = fault_parts(parse_time_signature(Some(&value)).unwrap_err());
+            assert!(message.len() < 1024, "message {} bytes", message.len());
+        }
+    }
 }
