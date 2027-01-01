@@ -5471,10 +5471,10 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     let section_name = arg_str(call, "sectionName")
         .ok_or_else(|| Fault::invalid_param_msg("`sectionName` 必须是字符串"))?;
     if !has_visible_base(section_name) || section_name.chars().any(is_invisible_or_control) {
-        return Err(
-            fault_json!(invalid_param, "`sectionName` 必须是非空字符串（空串、纯空白、纯组合标记等无可见基字文本或含控制/零宽字符都不允许）", "parameter": "sectionName",
-                "expected": "non-empty string with a visible base character",),
-        );
+        return Err(fault_json!(invalid_param,
+                domain.locale().render(Msg::SectionNameInvalid, &[]),
+                "parameter": "sectionName",
+                "expected": "non-empty string with a visible base character",));
     }
     let section_name = &normalize_display_name(section_name);
     let style_preset = arg_str(call, "stylePreset")
@@ -6495,9 +6495,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     ));
     if compiled.is_empty() && (placement_noop || (!note_ops.is_empty() && placement.is_none())) {
         let message = if no_op_count > 0 {
-            format!("{no_op_count} 条操作与当前工程状态相同，已全部跳过（no-op）；未创建历史提交")
+            let count = no_op_count.to_string();
+            domain.locale().render(Msg::NoOpAllSkipped, &[&count])
         } else {
-            "所有操作都与当前工程状态相同，未创建历史提交".to_owned()
+            domain.locale().render(Msg::NoOpAllSame, &[])
         };
         // T-FIX-2021027: a delta clamped at the boundary it already sits
         // on compiles to a no-op, but the clamp itself must still be
@@ -6553,11 +6554,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return Ok(Plan::Query { data });
     }
     if no_op_count > 0 {
-        transform_warnings.push(no_op_warning(
-            no_op_count,
-            &no_op_op_indices,
-            format!("{no_op_count} 条操作与当前工程状态相同，已跳过（no-op）"),
-        ));
+        transform_warnings.push(no_op_warning(no_op_count, &no_op_op_indices, {
+            let count = no_op_count.to_string();
+            domain.locale().render(Msg::NoOpPartiallySkipped, &[&count])
+        }));
     }
     let added_notes = added_note_receipts(&compiled);
     let quantize_scoped = notes::quantize_scoped_note_keys(project, &clip_id, &note_ops);
@@ -9494,13 +9494,17 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
-    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
+    let mut request = render::validate_with_sample_rate_locale(
+        &arguments,
+        Some(project.sample_rate()),
+        domain.locale(),
+    )?;
     if let Some(range) = &range {
         request.section = range.section.clone();
     }
     let overwrite = arg_bool(call, "overwrite", false);
-    if let Some(outputs) = render::parse_outputs(&call.arguments)? {
+    if let Some(outputs) = render::parse_outputs_with_locale(&call.arguments, domain.locale())? {
         if let Some(field) = ["path", "startTick", "endTick"]
             .iter()
             .find(|field| call.arguments.contains_key(**field))
@@ -9531,7 +9535,7 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let item_requests: Vec<render::RenderRequest> = outputs
             .iter()
             .enumerate()
-            .map(|(index, spec)| request.with_output(spec, index))
+            .map(|(index, spec)| request.with_output(spec, index, domain.locale()))
             .collect::<Result<_, _>>()?;
         let sandbox_path = domain.export_sandbox_project_path();
         let mut prepared = Vec::with_capacity(outputs.len());
@@ -9617,8 +9621,12 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
-    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
+    let mut request = render::validate_with_sample_rate_locale(
+        &arguments,
+        Some(project.sample_rate()),
+        domain.locale(),
+    )?;
     if let Some(range) = &range {
         request.section = range.section.clone();
     }
@@ -9773,9 +9781,13 @@ fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
     let open = domain.open_proposals();
     let known: Vec<Value> = open.iter().map(|record| record.summary()).collect();
     let known_count = known.len();
-    fault_json!(domain_with_data, ErrorCode::ProposalNotFound, format!(
-            "提案不存在: {id}（当前有 {known_count} 个未合并的提案，见 knownProposals / yeban_list_proposals）"
-        ), "reason": "proposalNotFound",
+    let id_text = id.to_canonical_string();
+    let known_count_text = known_count.to_string();
+    fault_json!(domain_with_data, ErrorCode::ProposalNotFound,
+        domain
+            .locale()
+            .render(Msg::ProposalNotFoundDetail, &[&id_text, &known_count_text]),
+        "reason": "proposalNotFound",
             "proposalId": id.to_canonical_string(),
             "knownProposals": known,
             "knownCount": known_count,
@@ -10130,7 +10142,11 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     } else {
         arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
     }
-    let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
+    let request = render::validate_with_sample_rate_locale(
+        &arguments,
+        Some(after.sample_rate()),
+        domain.locale(),
+    )?;
     let now_ms = domain.now_ms();
     let artifact = store::with_sandbox_project_path(sandbox_path, || {
         render::build(&after, project_path, &request, now_ms, domain)
@@ -11943,8 +11959,9 @@ fn apply_ara_render(
 fn resolve_range_arguments(
     project: &YebanProjectV1,
     arguments: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<(Map<String, Value>, Option<export_range::ExportRange>), Fault> {
-    let range = export_range::resolve(project, arguments)?;
+    let range = export_range::resolve(project, arguments, locale)?;
     let mut arguments = arguments.clone();
     if let Some(range) = &range
         && range.section.is_some()
@@ -11961,7 +11978,7 @@ fn resolve_range_arguments(
 
 fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let range = export_range::resolve(project, &call.arguments)?;
+    let range = export_range::resolve(project, &call.arguments, domain.locale())?;
     let sliced;
     let (project, slice_stats) = match &range {
         Some(range) => {
@@ -12017,7 +12034,7 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         Musicxml(Box<export_musicxml::MusicXmlExportArtifact>),
         CueSheet(Box<cue_sheet::CueSheetArtifact>),
     }
-    let range = export_range::resolve(project, &call.arguments)?;
+    let range = export_range::resolve(project, &call.arguments, domain.locale())?;
     // T-FIX-2021106: 切片前工程内容计数，用于区分「区间不覆盖内容」
     // 与「真空工程」，避免前者误报空工程。
     let project_sections = project.sections.len() as u64;
@@ -14300,7 +14317,11 @@ fn apply_render_status(
     // （或完成后）新增的 pending 同样未进本次渲染，status 查询时必须按
     // 当前 open 集合合并披露，不得在 openCount>0 时报 pendingProposals
     // 缺失。result 同步同一份披露（includeResult 时 result 内也可见）。
-    let pending = merge_render_pending_disclosure(pending, render_pending_attachment(domain));
+    let pending = merge_render_pending_disclosure(
+        pending,
+        render_pending_attachment(domain),
+        domain.locale(),
+    );
     attach_render_pending_disclosure(&mut snapshot, &pending);
     if let Some(result) = snapshot.get_mut("result") {
         attach_render_pending_disclosure(result, &pending);
@@ -15132,7 +15153,7 @@ fn export_pending_attachment(domain: &Domain) -> Option<Value> {
             "kind": "pendingProposals",
             "count": count,
             "blocking": false,
-            "message": "本次导出只含主分支内容，未包含未合并提案；合并提案后需重新导出。",
+            "message": domain.locale().render(Msg::ExportPendingWarning, &[]),
             "nextStep": {
                 "tool": "yeban_merge_proposal",
                 "arguments": { "proposalId": first },
@@ -15163,9 +15184,11 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
         .unwrap_or_else(|| serde_json::json!({"notes": 0, "audioClips": 0, "audible": false}));
     let blocking = !content["audible"].as_bool().unwrap_or(false);
     let message = if blocking {
-        "主分支没有可闻的排程内容（音符与音频片段均为 0），且仍有未合并提案；本次渲染为空，先合并提案再渲染。"
+        domain
+            .locale()
+            .render(Msg::RenderPendingBlockingWarning, &[])
     } else {
-        "本次渲染只含主分支内容，未包含未合并提案；合并提案后需重新渲染。"
+        domain.locale().render(Msg::RenderPendingWarning, &[])
     };
     Some(serde_json::json!({
         "pendingProposals": {
@@ -15201,7 +15224,11 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
 ///   `yeban_list_proposals` 同口径），并标注 `countAtRenderStart` 与
 ///   `appearedAfterRenderStart`（启动后新增提案未进本次渲染的归属）；
 ///   启动时 id 集合与当前不同时另带 `proposalIdsAtRenderStart`。
-fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>) -> Option<Value> {
+fn merge_render_pending_disclosure(
+    start: Option<Value>,
+    current: Option<Value>,
+    locale: Locale,
+) -> Option<Value> {
     fn ids(attachment: &Value) -> Vec<String> {
         attachment["pendingProposals"]["proposalIds"]
             .as_array()
@@ -15219,7 +15246,7 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
             .as_u64()
             .unwrap_or(0)
     }
-    fn annotate(attachment: &mut Value, at_start: u64, appeared: bool) {
+    fn annotate(attachment: &mut Value, at_start: u64, appeared: bool, locale: Locale) {
         if let Some(pending) = attachment
             .get_mut("pendingProposals")
             .and_then(Value::as_object_mut)
@@ -15237,9 +15264,7 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
             if appeared && !blocking {
                 warning.insert(
                     "message".to_owned(),
-                    Value::from(
-                        "本次渲染按启动时快照只含主分支内容；启动后新增的未合并提案未包含在本次渲染中，合并提案后需重新渲染。",
-                    ),
+                    Value::from(locale.render(Msg::RenderPendingAppearedWarning, &[])),
                 );
             }
         }
@@ -15259,11 +15284,11 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
         (None, None) => None,
         (Some(mut start), None) => {
             let at_start = count(&start);
-            annotate(&mut start, at_start, false);
+            annotate(&mut start, at_start, false, locale);
             Some(start)
         }
         (None, Some(mut current)) => {
-            annotate(&mut current, 0, true);
+            annotate(&mut current, 0, true, locale);
             Some(current)
         }
         (Some(start), Some(mut current)) => {
@@ -15282,7 +15307,7 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
                     Value::from(start_ids),
                 );
             }
-            annotate(&mut current, at_start, appeared);
+            annotate(&mut current, at_start, appeared, locale);
             Some(current)
         }
     }
@@ -15491,7 +15516,7 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
     let mut request = stems::validate(domain.locale(), &arguments)?;
     if let Some(range) = &range {
         request.section = range.section.clone();
@@ -16094,7 +16119,7 @@ fn apply_save(
         let mut data = serde_json::json!({
             "saved": false,
             "skipped": true,
-            "reason": "内存状态与磁盘一致; 传 force: true 可强制落盘",
+            "reason": domain.locale().render(Msg::SaveSkippedReason, &[]),
             "path": path.display().to_string(),
             "bytes": bytes_len,
             "format": store::DOCUMENT_FORMAT,
@@ -21802,7 +21827,7 @@ pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
 /// Fast non-rendering `dryRun` preview for `yeban_export_stems` (avoids N+1 PCM renders).
 fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     let project = require_active(domain)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
     let mut request = stems::validate(domain.locale(), &arguments)?;
     if let Some(range) = &range {
         request.section = range.section.clone();

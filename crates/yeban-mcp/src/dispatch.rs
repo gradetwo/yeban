@@ -2012,6 +2012,18 @@ fn contains_cjk(text: &str) -> bool {
         .any(|ch| matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF))
 }
 
+fn contains_kana(text: &str) -> bool {
+    text.chars()
+        .any(|ch| matches!(ch as u32, 0x3040..=0x30FF | 0x31F0..=0x31FF))
+}
+
+/// Simplified-Chinese-only characters that are not used by Japanese kanji:
+/// catches Chinese suffixes appended to Japanese prose (T-FIX-2020823).
+fn contains_simplified_only(text: &str) -> bool {
+    const SIMPLIFIED_ONLY: &str = "这们说时为对开关过还进动发经现实维统处务误须调换样执绝该请让从无见证书据类结构单选项图标轨设备间长错败试验复删创载储导废弃确认询权乐节范围应答态总价变运输连续编辑组线补览读写录网络码减";
+    text.chars().any(|ch| SIMPLIFIED_ONLY.contains(ch))
+}
+
 fn prose_needs_fallback(text: &str, locale: Locale) -> bool {
     match locale {
         Locale::ZhCn => {
@@ -2021,7 +2033,11 @@ fn prose_needs_fallback(text: &str, locale: Locale) -> bool {
                 && text.chars().filter(char::is_ascii_alphabetic).count() >= 8
                 && text.split_whitespace().count() >= 2
         }
-        Locale::JaJp => false,
+        Locale::JaJp => {
+            // Pure Chinese has no kana; mixed Japanese + Chinese suffix is caught by
+            // characters that only exist in simplified Chinese.
+            contains_cjk(text) && (!contains_kana(text) || contains_simplified_only(text))
+        }
         _ => contains_cjk(text),
     }
 }
@@ -2038,8 +2054,11 @@ fn collect_untranslated(value: &Value, locale: Locale, path: &str, out: &mut Vec
                 let prose_key = match key.as_str() {
                     "note" => true,
                     "action" => path.ends_with("nextStep"),
+                    "reason" => true,
                     "detail" | "hint" | "message" | "expected" => {
-                        path.contains("error") || path.contains("warnings[")
+                        path.contains("error")
+                            || path.contains("warning")
+                            || path.contains("warnings[")
                     }
                     _ => false,
                 };
