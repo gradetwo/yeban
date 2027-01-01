@@ -25,7 +25,7 @@ use yeban_sfz::parser::{
 };
 use yeban_sfz::playback::{LoopWindow, RenderRates};
 
-use super::error::Fault;
+use super::error::{Fault, bounded_value_echo};
 use super::render;
 use super::render_math as math;
 use crate::tools::ErrorCode;
@@ -3677,7 +3677,10 @@ pub fn validate(
                 .ok_or_else(|| {
                     Fault::domain(
                         CODE_RANGE,
-                        format!("`velocity` 必须是 0..=127 的整数, 实际收到 {value}"),
+                        format!(
+                            "`velocity` 必须是 0..=127 的整数, 实际收到 {}",
+                            bounded_value_echo(value)
+                        ),
                     )
                 })?,
         ),

@@ -37,6 +37,24 @@ pub(crate) fn bounded_echo_text(items: &[&str]) -> String {
     }
 }
 
+/// 畸形 JSON 值的有界回显（T-FIX-2020747）：截断逻辑只用
+/// [`bounded_echo`] 一份（T-FIX-2020538），此处只做 JSON 形状适配——
+/// 短输入保持原样 JSON 文本（含字符串转义，既有文案不变），超长字符串
+/// 披露其原始字符数，超长数组/对象披露其 JSON 文本长度。
+pub(crate) fn bounded_value_echo(raw: &Value) -> String {
+    match raw.as_str() {
+        Some(text) => {
+            let echoed = bounded_echo(text);
+            if echoed == text {
+                raw.to_string()
+            } else {
+                format!("\"{echoed}\"")
+            }
+        }
+        None => bounded_echo(&raw.to_string()),
+    }
+}
+
 /// 领域层失败的两种出口。
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fault {

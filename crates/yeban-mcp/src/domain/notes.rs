@@ -28,7 +28,10 @@ use yeban_model::{
 };
 use yeban_render::inserts::{UnresolvedReason, resolve_device_param};
 
-use super::error::{Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items, bounded_echo_text, from_model};
+use super::error::{
+    Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items, bounded_echo_text, bounded_value_echo,
+    from_model,
+};
 use super::extension_pure::LaneKind;
 use super::humanize::{self, HumanizeModel, StructuredParams};
 use super::ids::deterministic_id;
@@ -7019,24 +7022,6 @@ define_key_rejectors! { full
         Some("要取走的片段池条目是工具顶层的 `clipId` (这个形态自带空载荷)"));
 }
 
-/// 畸形 JSON 值的有界回显（T-FIX-2020747）：截断逻辑只用
-/// [`bounded_echo`] 一份（T-FIX-2020538），此处只做 JSON 形状适配——
-/// 短输入保持原样 JSON 文本（含字符串转义，既有文案不变），超长字符串
-/// 披露其原始字符数，超长数组/对象披露其 JSON 文本长度。
-fn bounded_value_echo(raw: &Value) -> String {
-    match raw.as_str() {
-        Some(text) => {
-            let echoed = bounded_echo(text);
-            if echoed == text {
-                raw.to_string()
-            } else {
-                format!("\"{echoed}\"")
-            }
-        }
-        None => bounded_echo(&raw.to_string()),
-    }
-}
-
 /// 读一个**必填**的有限 `f64`（必须是 JSON 数字）。
 fn read_required_finite_f64(object: &Map<String, Value>, field: &str) -> Result<f64, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
@@ -8829,9 +8814,9 @@ fn reject_transport_config_fields(object: &Map<String, Value>) -> Result<(), Fau
     unknown.sort_unstable();
     Err(fault_json!(invalid_param, format!(
             "走带配置操作里有不支持的键: {} (支持集合只有 {TRANSPORT_CONFIG_FIELDS:?})",
-            unknown.join(", ")
+            bounded_echo_text(&unknown)
         ), "reason": "unknownTransportConfigField",
-            "unsupportedFields": unknown,
+            "unsupportedFields": bounded_echo_items(&unknown),
             "supportedTransportConfigFields": TRANSPORT_CONFIG_FIELDS,))
 }
 
@@ -8839,7 +8824,7 @@ fn reject_transport_config_fields(object: &Map<String, Value>) -> Result<(), Fau
 fn read_required_bool(object: &Map<String, Value>, field: &str) -> Result<bool, Fault> {
     let raw = object.get(field).ok_or_else(|| missing(field, "布尔"))?;
     raw.as_bool().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是布尔, 实际收到 {raw} (不做真假值强转)"), "field": field,
+        fault_json!(invalid_param, format!("`{field}` 必须是布尔, 实际收到 {} (不做真假值强转)", bounded_value_echo(raw)), "field": field,
                 "reason": "valueMustBeBoolean",
                 "received": raw,)
     })
@@ -8916,7 +8901,7 @@ fn read_required_launch_quantization(
         .get(field)
         .ok_or_else(|| missing(field, "启动量化名"))?;
     let text = raw.as_str().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是字符串, 实际收到 {raw}"), "field": field,
+        fault_json!(invalid_param, format!("`{field}` 必须是字符串, 实际收到 {}", bounded_value_echo(raw)), "field": field,
                 "reason": "valueMustBeString",
                 "received": raw,)
     })?;
@@ -8931,7 +8916,7 @@ fn read_required_launch_quantization(
         "EighthBeat" => Ok(LaunchQuantization::EighthBeat),
         "SixteenthBeat" => Ok(LaunchQuantization::SixteenthBeat),
         other => Err(fault_json!(invalid_param, format!(
-                "`{field}` 不是规范的启动量化名: {other}                  (规范名与线协议逐字相同: Off / Bar / TwoBars / FourBars / EightBars / HalfBeat / QuarterBeat / EighthBeat / SixteenthBeat)"
+                "`{field}` 不是规范的启动量化名: {}                  (规范名与线协议逐字相同: Off / Bar / TwoBars / FourBars / EightBars / HalfBeat / QuarterBeat / EighthBeat / SixteenthBeat)", bounded_echo(other)
             ), "field": field,
                 "reason": "unknownLaunchQuantization",
                 "received": other,
@@ -8949,7 +8934,7 @@ fn read_count_in_bars(object: &Map<String, Value>) -> Result<u8, Fault> {
         .get(TRANSPORT_COUNT_IN_FIELD)
         .ok_or_else(|| missing(TRANSPORT_COUNT_IN_FIELD, &format!("0..={max} 的整数")))?;
     let value = raw.as_u64().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{TRANSPORT_COUNT_IN_FIELD}` 必须是 0..={max} 的整数, 实际收到 {raw}"), "field": TRANSPORT_COUNT_IN_FIELD,
+        fault_json!(invalid_param, format!("`{TRANSPORT_COUNT_IN_FIELD}` 必须是 0..={max} 的整数, 实际收到 {}", bounded_value_echo(raw)), "field": TRANSPORT_COUNT_IN_FIELD,
                 "reason": "valueMustBeUnsignedInteger",
                 "received": raw,)
     })?;
@@ -8985,7 +8970,7 @@ fn parse_transport_config(
                 .filter(|raw| *raw <= max)
                 .ok_or_else(|| {
                     fault_json!(invalid_param, format!(
-                            "`{TRANSPORT_METRONOME_VOLUME_FIELD}` 必须是 0..={max} 的整数百分比, 实际收到 {value}"
+                            "`{TRANSPORT_METRONOME_VOLUME_FIELD}` 必须是 0..={max} 的整数百分比, 实际收到 {}", bounded_value_echo(value)
                         ), "field": TRANSPORT_METRONOME_VOLUME_FIELD,
                             "reason": "metronomeVolumeOutOfRange",
                             "received": value,
@@ -18097,7 +18082,10 @@ fn read_range(object: &Map<String, Value>, field: &str, min: u8, max: u8) -> Res
                 "hint": format!("`{field}` 是必填整数，合法值域 {min}..={max}"),)
     })?;
     let number = value.as_i64().ok_or_else(|| {
-        Fault::invalid_param_msg(format!("`{field}` 必须是整数, 实际收到 {value}"))
+        Fault::invalid_param_msg(format!(
+            "`{field}` 必须是整数, 实际收到 {}",
+            bounded_value_echo(value)
+        ))
     })?;
     if !(i64::from(min)..=i64::from(max)).contains(&number) {
         return Err(
@@ -18201,7 +18189,7 @@ fn read_id(object: &Map<String, Value>, field: &str) -> Result<EntityId, Fault> 
 mod transport_config_tests {
     //! `setTransportConfig` 的载荷判据（T-FIX-2016956）：预备小节数越界响亮拒绝，
     //! 节拍器音量不在载荷内 ⇒ 编译期从当前文档继承，不静默打回缺省。
-    use super::{SET_TRANSPORT_CONFIG_KIND, compile, parse_ops};
+    use super::{SET_TRANSPORT_CONFIG_KIND, compile, parse_ops, read_range};
     use crate::domain::error::Fault;
     use serde_json::{Value, json};
     use yeban_model::EntityId;
@@ -18277,6 +18265,102 @@ mod transport_config_tests {
         let fault = parse_ops(&out_of_range).expect_err("101 必须被拒");
         let (_, data) = domain_fault(&fault);
         assert_eq!(data["reason"], json!("metronomeVolumeOutOfRange"));
+    }
+
+    #[test]
+    fn malformed_string_detail_echo_is_bounded() {
+        // T-FIX-2021095: 100k 字符畸形字符串的 detail 不得全量回显
+        // （received 已由 recovery 归一化截断，detail 须在源头有界）。
+        let long = |ch: &str| ch.repeat(100_000);
+        let cases: Vec<(Value, &str)> = vec![
+            (
+                json!([{
+                    "kind": SET_TRANSPORT_CONFIG_KIND,
+                    "metronomeEnabled": true,
+                    "countInBars": 1,
+                    "launchQuantization": "Bar",
+                    "metronomeVolume": long("9"),
+                }]),
+                "metronomeVolumeOutOfRange",
+            ),
+            (
+                json!([{
+                    "kind": SET_TRANSPORT_CONFIG_KIND,
+                    "metronomeEnabled": long("t"),
+                    "countInBars": 1,
+                    "launchQuantization": "Bar",
+                }]),
+                "valueMustBeBoolean",
+            ),
+            (
+                json!([{
+                    "kind": SET_TRANSPORT_CONFIG_KIND,
+                    "metronomeEnabled": true,
+                    "countInBars": 1,
+                    "launchQuantization": long("x"),
+                }]),
+                "unknownLaunchQuantization",
+            ),
+            (
+                json!([{
+                    "kind": SET_TRANSPORT_CONFIG_KIND,
+                    "metronomeEnabled": true,
+                    "countInBars": long("7"),
+                    "launchQuantization": "Bar",
+                }]),
+                "valueMustBeUnsignedInteger",
+            ),
+        ];
+        for (payload, reason) in cases {
+            let fault = parse_ops(&payload).expect_err("畸形字符串必须被拒");
+            let (message, data) = domain_fault(&fault);
+            assert_eq!(data["reason"], json!(reason));
+            assert!(
+                message.chars().count() < 400,
+                "{reason} detail 必须有界, 实际 {} 字符",
+                message.chars().count()
+            );
+            assert!(
+                message.contains("100000 chars total"),
+                "{reason} detail 必须披露总长度, 实际: {message}"
+            );
+        }
+        // 未知键名本身超长时 detail 与 unsupportedFields 同样有界。
+        let mut op = serde_json::Map::new();
+        op.insert("kind".to_owned(), json!(SET_TRANSPORT_CONFIG_KIND));
+        op.insert("metronomeEnabled".to_owned(), json!(true));
+        op.insert("countInBars".to_owned(), json!(1));
+        op.insert("launchQuantization".to_owned(), json!("Bar"));
+        op.insert(long("k"), json!(1));
+        let fault = parse_ops(&json!([Value::Object(op)])).expect_err("未知键必须被拒");
+        let (message, data) = domain_fault(&fault);
+        assert_eq!(data["reason"], json!("unknownTransportConfigField"));
+        assert!(
+            message.chars().count() < 400,
+            "未知键 detail 必须有界, 实际 {} 字符",
+            message.chars().count()
+        );
+        let unsupported = data["unsupportedFields"][0]
+            .as_str()
+            .expect("unsupportedFields 首项是字符串");
+        assert!(
+            unsupported.chars().count() < 100,
+            "unsupportedFields 必须有界, 实际 {} 字符",
+            unsupported.chars().count()
+        );
+        // 同族 velocity detail（read_range）一并有界。
+        let mut object = serde_json::Map::new();
+        object.insert("velocity".to_owned(), json!(long("5")));
+        let fault = read_range(&object, "velocity", 0, 127).expect_err("字符串 velocity 必须被拒");
+        let Fault::Domain { message, .. } = &fault else {
+            panic!("期望领域失败, 实际 {fault:?}");
+        };
+        assert!(
+            message.chars().count() < 400,
+            "velocity detail 必须有界, 实际 {} 字符",
+            message.chars().count()
+        );
+        assert!(message.contains("100000 chars total"), "实际: {message}");
     }
 
     #[test]
