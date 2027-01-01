@@ -9986,6 +9986,15 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
     );
     let hz = project_sample_rate_hz(ui, project);
     let readout = readout_fact_for_mode(mode, ui, project, hz);
+    // T-FIX-2021079: auto 时长格必须跟随当前区间（自定义起止编辑后产物按
+    // 新区间导出，时长格不得残留选范围时播种的旧值）；手改过（auto=false）
+    // 的时长是用户覆盖值，不回写。
+    if mode != ExportRangeMode::Full
+        && ui.get_export_wav_seconds_auto()
+        && let ExportRangeReadout::Selection { selection, .. } = &readout
+    {
+        ui.set_export_wav_seconds(format!("{:.3}", selection.duration_seconds).as_str().into());
+    }
     super::project_io::set_export_wav_range_readout(ui, readout);
     if unavailable {
         let lang = super::roll_editing::current_language();
