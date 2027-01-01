@@ -1814,7 +1814,6 @@ impl CoupledLushengEngine {
 // 内核 C：JetHelmholtzVessel（陶埙：8 指孔并联赫姆霍兹腔 + 3D 非谐陶腔模态 + 俯仰吹联动）
 // ============================================================================
 
-
 /// 唐代十七簧笙（P0）：紫竹苗管自由铜簧 + 铜笙斗共鸣腔，支持多音合竹（纯五/纯四/八度叠置）。
 #[derive(Clone)]
 pub struct CoupledTangShengEngine {
@@ -1893,7 +1892,13 @@ impl CoupledTangShengEngine {
         wall_scale: f32,
     ) {
         self.lead.cfg = self.base_cfg;
-        self.lead.set_hl_scales(f1_gain_scale, f2_gain_scale, rad_lp_scale, reed_drive_scale, wall_scale);
+        self.lead.set_hl_scales(
+            f1_gain_scale,
+            f2_gain_scale,
+            rad_lp_scale,
+            reed_drive_scale,
+            wall_scale,
+        );
         self.hezhu.cfg = self.base_cfg;
         self.hezhu.set_hl_scales(
             f1_gain_scale * 0.95,
@@ -1930,7 +1935,11 @@ impl CoupledTangShengEngine {
         let env_tgt = if is_on { bp.min(1.0) } else { 0.0 };
         let atk_a = 1.0 - libm::expf(-1.0 / (0.028 * self.sample_rate).max(16.0));
         let rel_a = 1.0 - libm::expf(-1.0 / (0.060 * self.sample_rate).max(32.0));
-        let a_env = if env_tgt > self.hole_env { atk_a } else { rel_a };
+        let a_env = if env_tgt > self.hole_env {
+            atk_a
+        } else {
+            rel_a
+        };
         self.hole_env += a_env * (env_tgt - self.hole_env);
 
         if self.hole_env < 1e-4 && !is_on {
@@ -2019,7 +2028,13 @@ impl CoupledTangBeiEngine {
         wall_scale: f32,
     ) {
         self.pipe.cfg = self.base_cfg;
-        self.pipe.set_hl_scales(f1_gain_scale, f2_gain_scale, rad_lp_scale, reed_drive_scale, wall_scale);
+        self.pipe.set_hl_scales(
+            f1_gain_scale,
+            f2_gain_scale,
+            rad_lp_scale,
+            reed_drive_scale,
+            wall_scale,
+        );
     }
 
     /// 公共物理建模接口/参数。
@@ -3367,7 +3382,6 @@ impl CoupledMiaoDatongxiaoEngine {
         self.core.tick(&adj)
     }
 }
-
 
 /// 唐代排箫（P1）：多管闭底竹排箫（清越空灵边棱气声 + 纯净竹管基频泛音，无指孔换指杂音）。
 #[derive(Clone)]

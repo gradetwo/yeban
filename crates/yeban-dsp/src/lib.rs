@@ -14,9 +14,9 @@ pub mod convolution_reverb;
 pub mod convolution_stereo;
 /// 零堆分配无延迟双向声固耦合实时物理建模内核（Tustin 预畸变 + MIMO 桥散射 + Friedlander 隐式弓弦）。
 pub mod coupled_body;
-pub mod coupled_folk_voice;
 /// 9 大中国民族耦合声学物理建模乐器的统一实时 MIDI/CC 声部封装（零堆分配）。
 pub mod coupled_drums;
+pub mod coupled_folk_voice;
 pub mod coupled_metallophone;
 /// 半解析瑞利-里兹声固耦合求解器导出的五种民族乐器预计算无源预设。
 pub mod coupled_presets;

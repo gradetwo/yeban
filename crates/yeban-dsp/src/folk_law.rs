@@ -3490,7 +3490,6 @@ pub fn default_tang_qiangdi_law() -> FolkTimbreLaw {
     }
 }
 
-
 /// 唐代十七簧笙（P0）默认参数律（紫竹自由铜簧 + 铜笙斗共鸣，支持多音合竹）。
 #[must_use]
 pub fn default_tang_sheng_law() -> FolkTimbreLaw {

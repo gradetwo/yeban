@@ -212,14 +212,21 @@ impl CoupledFolkInstrument {
                         Some(Self::TangKonghou)
                     } else if law.body_f1_hz <= 200.0 && law.body_f2_hz <= 660.0 {
                         Some(Self::TangSe)
-                    } else if law.dimo_amount >= 0.25 && law.body_f1_hz >= 205.0 && law.body_f1_hz <= 255.0 {
+                    } else if law.dimo_amount >= 0.25
+                        && law.body_f1_hz >= 205.0
+                        && law.body_f1_hz <= 255.0
+                    {
                         Some(Self::TangZheng)
                     } else {
                         Some(Self::Guzheng)
                     }
                 } else if law.release_ms < 200.0 {
                     Some(Self::Sanxian)
-                } else if law.cavity_hp_hz >= 90.0 && law.cavity_hp_hz < 108.0 && law.body_f2_hz >= 750.0 && law.body_f2_hz <= 850.0 {
+                } else if law.cavity_hp_hz >= 90.0
+                    && law.cavity_hp_hz < 108.0
+                    && law.body_f2_hz >= 750.0
+                    && law.body_f2_hz <= 850.0
+                {
                     Some(Self::TangRuanxian)
                 } else {
                     Some(Self::Zhongruan)
@@ -238,7 +245,10 @@ impl CoupledFolkInstrument {
                     } else {
                         Some(Self::TangJilougu)
                     }
-                } else if law.dimo_amount >= 0.20 && law.cavity_hp_hz >= 250.0 && law.release_ms > 140.0 {
+                } else if law.dimo_amount >= 0.20
+                    && law.cavity_hp_hz >= 250.0
+                    && law.release_ms > 140.0
+                {
                     Some(Self::TangTongbo)
                 } else if law.release_ms <= 140.0 {
                     if law.cavity_hp_hz >= 370.0 || law.body_f2_hz >= 2100.0 {
@@ -246,7 +256,10 @@ impl CoupledFolkInstrument {
                     } else {
                         Some(Self::TangPaiban)
                     }
-                } else if law.body_f2_hz >= 1750.0 && law.body_f2_hz < 2100.0 && law.release_ms < 300.0 {
+                } else if law.body_f2_hz >= 1750.0
+                    && law.body_f2_hz < 2100.0
+                    && law.release_ms < 300.0
+                {
                     Some(Self::TangFangxiang)
                 } else if law.cavity_hp_hz < 130.0 || law.release_ms >= 300.0 {
                     Some(Self::Bianzhong)
@@ -604,18 +617,12 @@ fn build_engine(inst: CoupledFolkInstrument, sr: f32) -> CoupledEngineSlot {
         CoupledFolkInstrument::TangRuanxian => {
             CoupledEngineSlot::TangRuanxian(CoupledTangRuanxianEngine::new(sr))
         }
-        CoupledFolkInstrument::TangPaixiao => {
-            CoupledEngineSlot::TangPaixiao(CoupledTangPaixiaoEngine::new(
-                sr,
-                CoupledTangPaixiaoEngine::default_params(),
-            ))
-        }
-        CoupledFolkInstrument::TangDongxiao => {
-            CoupledEngineSlot::TangDongxiao(CoupledTangDongxiaoEngine::new(
-                sr,
-                CoupledTangDongxiaoEngine::default_params(),
-            ))
-        }
+        CoupledFolkInstrument::TangPaixiao => CoupledEngineSlot::TangPaixiao(
+            CoupledTangPaixiaoEngine::new(sr, CoupledTangPaixiaoEngine::default_params()),
+        ),
+        CoupledFolkInstrument::TangDongxiao => CoupledEngineSlot::TangDongxiao(
+            CoupledTangDongxiaoEngine::new(sr, CoupledTangDongxiaoEngine::default_params()),
+        ),
         CoupledFolkInstrument::TangTongbo => {
             CoupledEngineSlot::TangTongbo(CoupledTangTongboEngine::new(sr))
         }
@@ -631,9 +638,7 @@ fn build_engine(inst: CoupledFolkInstrument, sr: f32) -> CoupledEngineSlot {
         CoupledFolkInstrument::TangJilougu => {
             CoupledEngineSlot::TangJilougu(CoupledTangJilouguEngine::new(sr))
         }
-        CoupledFolkInstrument::TangBei => {
-            CoupledEngineSlot::TangBei(CoupledTangBeiEngine::new(sr))
-        }
+        CoupledFolkInstrument::TangBei => CoupledEngineSlot::TangBei(CoupledTangBeiEngine::new(sr)),
     }
 }
 
@@ -2044,7 +2049,11 @@ impl CoupledFolkVoice {
                     open_holes: suona_open_holes(inst_f0),
                     lip_bend: 0.0,
                     vocal_formant_hz: 960.0 + 380.0 * self.brightness_smooth,
-                    flutter: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    flutter: if self.art_mode_flutter && self.gate {
+                        0.35
+                    } else {
+                        0.0
+                    },
                     tongue_contact: tongue,
                 };
                 let (wl, wr) = eng.tick(&ctrl);
@@ -2105,7 +2114,11 @@ impl CoupledFolkVoice {
                     target_hz: inst_f0,
                     embouchure_tightness: (0.50 + 0.16 * self.brightness_smooth).clamp(0.25, 0.85),
                     tongue_valve: tongue,
-                    flutter_depth: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    flutter_depth: if self.art_mode_flutter && self.gate {
+                        0.35
+                    } else {
+                        0.0
+                    },
                     finger_slap_impulse: 0.0,
                     vib_ref_pressure: 0.0,
                 };
@@ -2138,7 +2151,11 @@ impl CoupledFolkVoice {
                     target_hz: inst_f0,
                     embouchure_tightness: (0.36 + 0.18 * self.brightness_smooth).clamp(0.20, 0.78),
                     tongue_valve: tongue,
-                    flutter_depth: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    flutter_depth: if self.art_mode_flutter && self.gate {
+                        0.35
+                    } else {
+                        0.0
+                    },
                     finger_slap_impulse: 0.0,
                     vib_ref_pressure: 0.0,
                 };

@@ -177,7 +177,8 @@ impl DrumVoice {
         self.stick_samples_left = stick_n;
         self.stick_samples_total = stick_n;
         self.stick_amp = params.stick_gain * stick_scale * libm::powf(vel, 1.15);
-        self.stick_bright = (params.stick_bright * (0.72 + 0.38 * vel + 0.25 * pos)).clamp(0.15, 0.96);
+        self.stick_bright =
+            (params.stick_bright * (0.72 + 0.38 * vel + 0.25 * pos)).clamp(0.15, 0.96);
         self.stick_lp = 0.0;
         self.stick_hp = 0.0;
         self.stick_prev_x = 0.0;
@@ -199,7 +200,8 @@ impl DrumVoice {
                 continue;
             }
             let edge_bias = MODE_EDGE_BIAS[i];
-            let pos_weight = (1.0 - edge_bias) * (1.0 - 0.65 * pos) + edge_bias * (0.22 + 0.88 * pos);
+            let pos_weight =
+                (1.0 - edge_bias) * (1.0 - 0.65 * pos) + edge_bias * (0.22 + 0.88 * pos);
 
             let mode_gain = if i == 0 {
                 params.cavity_gain * cavity_scale * pos_weight * vel
@@ -228,7 +230,13 @@ impl DrumVoice {
             self.modes[i].base_freq = freq;
             self.modes[i].r = r;
             self.modes[i].gain = mode_gain;
-            self.modes[i].tension_sens = if i >= 12 { 0.10 } else if i == 0 { 0.55 } else { 1.0 };
+            self.modes[i].tension_sens = if i >= 12 {
+                0.10
+            } else if i == 0 {
+                0.55
+            } else {
+                1.0
+            };
             self.modes[i].u *= 0.18;
             self.modes[i].v = self.modes[i].v * 0.18 + mode_gain * 0.12;
         }
@@ -410,9 +418,14 @@ impl CoupledMembranophoneEngine {
         };
 
         // 左右杖交替微差（偶数右杖略靠边略脆，奇数左杖略靠心略厚）
-        let hand_offset = if self.strike_counter & 1 == 0 { 0.045 } else { -0.045 };
+        let hand_offset = if self.strike_counter & 1 == 0 {
+            0.045
+        } else {
+            -0.045
+        };
         // 高音键略偏向鼓边，低音键略偏向鼓心
-        let pitch_pos_bias = ((f0 - self.params.nominal_f0) / self.params.nominal_f0).clamp(-0.25, 0.30) * 0.45;
+        let pitch_pos_bias =
+            ((f0 - self.params.nominal_f0) / self.params.nominal_f0).clamp(-0.25, 0.30) * 0.45;
         let eff_pos = (self.strike_pos + hand_offset + pitch_pos_bias).clamp(0.0, 1.0);
 
         self.voices[slot].strike(
