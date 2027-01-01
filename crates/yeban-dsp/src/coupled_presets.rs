@@ -430,3 +430,20 @@ pub fn guzheng_coupled_body() -> CoupledVibroAcousticBody<36, 12, 32> {
 }
 
 
+
+
+/// 唐代二十五弦古瑟耦合琴体（宽长深腔桐梓大共鸣箱 165-200 cm）。
+/// 相比现代古筝，低高频本征模态整体下移（0.76/0.85x），阻尼略降（0.88x），深腔声程延迟增至 16 采样，呈庄重宽宏的古瑟木腔共鸣。
+pub fn tang_se_coupled_body() -> CoupledVibroAcousticBody<36, 12, 32> {
+    let mut b = guzheng_coupled_body();
+    b.retune_geometry(0.76, 0.85, 0.88, 0.78, 16);
+    b
+}
+
+/// 唐代竖箜篌耦合琴体（参照正仓院竖箜篌与敦煌壁画：轻巧弯曲竖置窄音箱，无码直系丝弦）。
+/// 相比古筝大箱体，模态上移（1.24/1.18x），阻尼略快（1.06x），声程缩短至 6 采样，呈空灵澄澈的竖琴式木腔辐射。
+pub fn tang_konghou_coupled_body() -> CoupledVibroAcousticBody<36, 12, 32> {
+    let mut b = guzheng_coupled_body();
+    b.retune_geometry(1.24, 1.18, 1.06, 0.64, 6);
+    b
+}

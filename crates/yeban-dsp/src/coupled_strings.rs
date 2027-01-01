@@ -12,7 +12,8 @@ use crate::coupled_body::{
 };
 use crate::coupled_presets::{
     erhu_coupled_body, guqin_coupled_body, guzheng_coupled_body, pipa_coupled_body,
-    sanxian_coupled_body, tang_quxiang_pipa_coupled_body, tang_wuxian_pipa_coupled_body,
+    sanxian_coupled_body, tang_konghou_coupled_body, tang_quxiang_pipa_coupled_body,
+    tang_se_coupled_body, tang_wuxian_pipa_coupled_body,
 };
 
 const MAX_STRING_DELAY: usize = 1024; // 48 kHz 下最低支持 ~47 Hz
@@ -1911,6 +1912,296 @@ impl CoupledGuzhengEngine {
     }
 }
 
+
+// ============================================================================
+// 5b. 唐代二十五弦古瑟 (CoupledTangSeEngine) — 宽长深腔桐梓木箱 + 粗蚕丝弦 + 双手徒指/八度合弹
+// ============================================================================
+
+/// 唐代古瑟五声宽音域基准组频（Hz）：C2 - G2 - C3 - D3 - E3 - G3。
+pub const TANG_SE_CLUSTER_FREQS: [f32; 6] = [65.41, 98.00, 130.81, 146.83, 164.81, 196.00];
+
+/// 唐代二十五弦古瑟耦合声学物理建模引擎（零堆分配）。
+///
+/// 区别于现代古筝（钢丝尼龙缠弦 + 硬义甲清亮颗粒），唐代古瑟采用宽长深厚的桐梓木共鸣箱、
+/// 较粗的蚕丝弦与双手徒指拨奏（常作八度合弹），呈现庄重、浑厚、温润悠长的丝弦古韵。
+#[derive(Clone)]
+pub struct CoupledTangSeEngine {
+    body: CoupledVibroAcousticBody<36, 12, 32>,
+    strings: [DualPolPluckedString; 6],
+    delta_d: [f32; 6],
+    f_axial: [f32; 6],
+    next_slot: usize,
+    params: CalibratedPluckParams,
+    // 延迟副弦八度合弹微时差队列（~9 ms 双手自然微差，零堆分配）
+    pending_oct_rem: u32,
+    pending_oct_freq: f32,
+    pending_oct_vel: f32,
+    // 宽深桐梓腔体低中频温厚共鸣均衡
+    eq_lo_l: TangBodyPeakEq,
+    eq_lo_r: TangBodyPeakEq,
+    eq_mid_l: TangBodyPeakEq,
+    eq_mid_r: TangBodyPeakEq,
+    eq_hi_l: TangBodyPeakEq,
+    eq_hi_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledTangSeEngine {
+    /// 默认标定参数（厚重温润蚕丝指弹古瑟）。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9989,
+        lp_alpha: 0.056,
+        pluck_pos: 0.21,
+        hardness: 0.38,
+        body_lp_alpha: 0.19,
+    };
+
+    /// 以默认唐代古瑟耦合琴体与蚕丝参数构造引擎。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 使用自定义参数构造唐代古瑟引擎。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        let sr = fs.max(8_000.0);
+        let strings = core::array::from_fn(|s| {
+            DualPolPluckedString::new(
+                TANG_SE_CLUSTER_FREQS[s],
+                0.0018,
+                8.5,
+                params.loop_gain.clamp(0.988, 0.9996),
+                params.lp_alpha.clamp(0.02, 0.55),
+            )
+        });
+        Self {
+            body: tang_se_coupled_body(),
+            strings,
+            delta_d: [0.0; 6],
+            f_axial: [0.0; 6],
+            next_slot: 0,
+            params,
+            pending_oct_rem: 0,
+            pending_oct_freq: 0.0,
+            pending_oct_vel: 0.0,
+            eq_lo_l: TangBodyPeakEq::peaking(155.0, 1.05, 2.2, sr),
+            eq_lo_r: TangBodyPeakEq::peaking(155.0, 1.05, 2.2, sr),
+            eq_mid_l: TangBodyPeakEq::peaking(520.0, 1.10, 2.4, sr),
+            eq_mid_r: TangBodyPeakEq::peaking(520.0, 1.10, 2.4, sr),
+            eq_hi_l: TangBodyPeakEq::peaking(3200.0, 0.80, -2.0, sr),
+            eq_hi_r: TangBodyPeakEq::peaking(3200.0, 0.80, -2.0, sr),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs: sr,
+        }
+    }
+
+    /// 徒指单音拨奏。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let s = self.next_slot % 6;
+        self.next_slot = (self.next_slot + 1) % 6;
+        self.strings[s].loop_gain = self.params.loop_gain.clamp(0.988, 0.9996);
+        self.strings[s].lp_alpha = self.params.lp_alpha.clamp(0.02, 0.55);
+        self.strings[s].pluck(
+            freq_hz.clamp(55.0, 1200.0),
+            velocity.clamp(0.05, 1.4),
+            self.params.pluck_pos,
+            self.params.hardness,
+            self.fs,
+        );
+    }
+
+    /// 古瑟招牌双手八度合弹（撮音）：低音主弦 + 9 ms 微差高八度副弦共鸣。
+    pub fn pluck_octave_pair(&mut self, freq_hz: f32, velocity: f32) {
+        let f = freq_hz.clamp(55.0, 700.0);
+        let v = velocity.clamp(0.05, 1.4);
+        self.pluck(f, v);
+        self.pending_oct_rem = (0.009 * self.fs) as u32;
+        self.pending_oct_freq = (f * 2.0).min(1320.0);
+        self.pending_oct_vel = v * 0.56;
+    }
+
+    /// 逐样本立体声渲染（零堆分配）。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        if self.pending_oct_rem > 0 {
+            self.pending_oct_rem -= 1;
+            if self.pending_oct_rem == 0 {
+                let f = self.pending_oct_freq;
+                let v = self.pending_oct_vel;
+                self.pluck(f, v);
+            }
+        }
+        let mut v_plus = [0.0_f32; 12];
+        let mut f_ext = [0.0_f32; 12];
+        for s in 0..6 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            f_ext[2 * s] = self.f_axial[s] * 2.0;
+        }
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        for s in 0..6 {
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        let a = self.params.body_lp_alpha.clamp(0.02, 0.85);
+        self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
+        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let dl = self.dc_l.process(ql);
+        let dr = self.dc_r.process(qr);
+        (0.84 * libm::tanhf((dl * 0.48) / 0.84), 0.84 * libm::tanhf((dr * 0.48) / 0.84))
+    }
+}
+
+// ============================================================================
+// 5c. 唐代竖箜篌 (CoupledTangKonghouEngine) — 轻巧竖置曲木共鸣槽 + 无码丝弦 + 徒指空灵拨奏
+// ============================================================================
+
+/// 唐代竖箜篌五声基准组频（Hz）：C3 - D3 - E3 - G3 - A3 - C4。
+pub const TANG_KONGHOU_CLUSTER_FREQS: [f32; 6] = [130.81, 146.83, 164.81, 196.00, 220.00, 261.63];
+
+/// 唐代竖箜篌耦合声学物理建模引擎（零堆分配）。
+///
+/// 参照正仓院竖箜篌与敦煌壁画形制：22–23 根丝弦直系于弯曲窄木共鸣槽与横木之间（无码无品），
+/// 双手拇食指徒指轻拨，音色空灵清澈、如流水珠玉，箱体轻盈通透，与古瑟的深沉浑厚形成鲜明对照。
+#[derive(Clone)]
+pub struct CoupledTangKonghouEngine {
+    body: CoupledVibroAcousticBody<36, 12, 32>,
+    strings: [DualPolPluckedString; 6],
+    delta_d: [f32; 6],
+    f_axial: [f32; 6],
+    next_slot: usize,
+    params: CalibratedPluckParams,
+    eq_lo_l: TangBodyPeakEq,
+    eq_lo_r: TangBodyPeakEq,
+    eq_air_l: TangBodyPeakEq,
+    eq_air_r: TangBodyPeakEq,
+    eq_shimmer_l: TangBodyPeakEq,
+    eq_shimmer_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledTangKonghouEngine {
+    /// 默认标定参数（空灵澄澈丝弦竖箜篌）。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9984,
+        lp_alpha: 0.050,
+        pluck_pos: 0.26,
+        hardness: 0.40,
+        body_lp_alpha: 0.14,
+    };
+
+    /// 以默认唐代竖箜篌耦合琴体构造引擎。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 使用自定义参数构造唐代竖箜篌引擎。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        let sr = fs.max(8_000.0);
+        let strings = core::array::from_fn(|s| {
+            DualPolPluckedString::new(
+                TANG_KONGHOU_CLUSTER_FREQS[s],
+                0.0014,
+                7.5,
+                params.loop_gain.clamp(0.986, 0.9995),
+                params.lp_alpha.clamp(0.015, 0.50),
+            )
+        });
+        Self {
+            body: tang_konghou_coupled_body(),
+            strings,
+            delta_d: [0.0; 6],
+            f_axial: [0.0; 6],
+            next_slot: 0,
+            params,
+            eq_lo_l: TangBodyPeakEq::peaking(170.0, 0.95, -2.2, sr),
+            eq_lo_r: TangBodyPeakEq::peaking(170.0, 0.95, -2.2, sr),
+            eq_air_l: TangBodyPeakEq::peaking(880.0, 1.10, 1.8, sr),
+            eq_air_r: TangBodyPeakEq::peaking(880.0, 1.10, 1.8, sr),
+            eq_shimmer_l: TangBodyPeakEq::peaking(2250.0, 1.00, 1.2, sr),
+            eq_shimmer_r: TangBodyPeakEq::peaking(2250.0, 1.00, 1.2, sr),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs: sr,
+        }
+    }
+
+    /// 徒指常规拨弦（近四分之一弦长，呈竖琴般通透圆润的基频与清澈泛音）。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let s = self.next_slot % 6;
+        self.next_slot = (self.next_slot + 1) % 6;
+        self.strings[s].loop_gain = self.params.loop_gain.clamp(0.986, 0.9995);
+        self.strings[s].lp_alpha = self.params.lp_alpha.clamp(0.015, 0.50);
+        self.strings[s].pluck(
+            freq_hz.clamp(110.0, 1760.0),
+            velocity.clamp(0.05, 1.4),
+            self.params.pluck_pos,
+            self.params.hardness,
+            self.fs,
+        );
+    }
+
+    /// 箜篌泛音（轻点弦中点，澄澈透明）。
+    pub fn pluck_harmonic(&mut self, freq_hz: f32, velocity: f32) {
+        let s = self.next_slot % 6;
+        self.next_slot = (self.next_slot + 1) % 6;
+        self.strings[s].loop_gain = 0.9992;
+        self.strings[s].lp_alpha = 0.028;
+        self.strings[s].pluck(
+            freq_hz.clamp(146.0, 2093.0),
+            (velocity * 0.95).clamp(0.08, 1.4),
+            0.24,
+            0.34,
+            self.fs,
+        );
+    }
+
+    /// 逐样本立体声渲染（零堆分配）。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 12];
+        let mut f_ext = [0.0_f32; 12];
+        for s in 0..6 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            f_ext[2 * s] = self.f_axial[s] * 1.6;
+        }
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        for s in 0..6 {
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        let a = self.params.body_lp_alpha.clamp(0.02, 0.85);
+        self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
+        let ql = self.eq_shimmer_l.process(self.eq_air_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self.eq_shimmer_r.process(self.eq_air_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let dl = self.dc_l.process(ql);
+        let dr = self.dc_r.process(qr);
+        (0.84 * libm::tanhf((dl * 0.58) / 0.84), 0.84 * libm::tanhf((dr * 0.58) / 0.84))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2211,5 +2502,35 @@ mod tests {
         }
         assert!(pk > 0.05 && pk < 0.99, "Tang Quxiang Pipa peak out of range: {pk}");
         assert!((dc / total as f64).abs() < 0.002, "Tang Quxiang Pipa DC offset too high");
+    }
+
+    #[test]
+    fn tang_se_and_konghou_render_clean_distinct_timbres() {
+        let fs = 48_000.0;
+        let mut se = CoupledTangSeEngine::new(fs);
+        se.pluck_octave_pair(146.83, 0.95);
+        let mut se_pk = 0.0_f32;
+        let mut se_e = 0.0_f64;
+        for _ in 0..24_000 {
+            let (l, r) = se.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+            se_pk = se_pk.max(l.abs()).max(r.abs());
+            se_e += f64::from(l * l + r * r);
+        }
+        assert!(se_pk > 0.04 && se_pk < 0.98, "Tang Se peak={se_pk}");
+        assert!(se_e > 1.0, "Tang Se energy={se_e}");
+
+        let mut kh = CoupledTangKonghouEngine::new(fs);
+        kh.pluck(293.66, 0.90);
+        let mut kh_pk = 0.0_f32;
+        let mut kh_e = 0.0_f64;
+        for _ in 0..24_000 {
+            let (l, r) = kh.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+            kh_pk = kh_pk.max(l.abs()).max(r.abs());
+            kh_e += f64::from(l * l + r * r);
+        }
+        assert!(kh_pk > 0.03 && kh_pk < 0.98, "Tang Konghou peak={kh_pk}");
+        assert!(kh_e > 0.5, "Tang Konghou energy={kh_e}");
     }
 }

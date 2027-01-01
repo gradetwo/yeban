@@ -5278,7 +5278,7 @@ mod timbre_law_engine_tests {
 
     #[test]
     fn all_coupled_folk_instruments_respond_to_full_cc_and_keyswitches() {
-        // 全部 14 件耦合民族乐器：9 件现代民乐 + 5 件唐代古乐（17..=21）
+        // 全部 18 件耦合民族乐器：9 件现代民乐 + 9 件唐代古乐（17..=25）
         let cases: &[(usize, u8, f32)] = &[
             (0, 69, 440.0),   // 二胡 A4
             (2, 74, 587.33),  // 竹笛 D5
@@ -5294,6 +5294,10 @@ mod timbre_law_engine_tests {
             (19, 74, 587.33), // 唐代横笛 D5
             (20, 60, 261.63), // 唐代拍板 C4
             (21, 67, 392.00), // 唐代歌板 G4
+            (22, 50, 146.83), // 唐代古瑟 D3
+            (23, 62, 293.66), // 唐代竖箜篌 D4
+            (24, 67, 392.00), // 唐代觱篥 G4
+            (25, 69, 440.00), // 唐代双管羌笛 A4
         ];
         for &(idx, midi, hz) in cases {
             let dev = builtin_folk_law_device(EntityId::new(), idx);

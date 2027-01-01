@@ -1023,6 +1023,474 @@ impl CoupledSuonaEngine {
 }
 
 // ============================================================================
+
+// ============================================================================
+// 内核 B2：CylindricalReedPipe（圆柱闭管簧管内核：唐代觱篥 / 唐代羌笛）
+// ============================================================================
+
+/// 圆柱管簧管声学配置（区分觱篥厚芦哨双簧 vs 羌笛轻竹片单簧）。
+#[derive(Clone, Copy, Debug)]
+struct CylindricalReedConfig {
+    g_reed_0: f32,
+    f_reed: f32,
+    zeta_reed: f32,
+    eps_beat: f32,
+    f_c_holes: f32,
+    alpha_wall: f32,
+    formant1_hz: f32,
+    formant1_q: f32,
+    formant1_gain: f32,
+    formant2_hz: f32,
+    formant2_q: f32,
+    formant2_gain: f32,
+    rad_lp_hz: f32,
+    rad_hp_hz: f32,
+    reed_drive: f32,
+    gd_offset_samples: f32,
+    gd_slope_per_hz: f32,
+    bend_semis_scale: f32,
+}
+
+/// 零堆分配圆柱闭管簧管物理内核（`kappa_apex = 0`，1/4 波长奇次泛音主导 + 2x 过采样非线性簧片 + 木管双峰辐射）。
+#[derive(Clone)]
+struct CylindricalReedPipe {
+    sample_rate: f32,
+    cfg: CylindricalReedConfig,
+    bore_fwd: FracDelayLine<MAX_BORE_DELAY>,
+    bore_bwd: FracDelayLine<MAX_BORE_DELAY>,
+    wall_vt: ViscoThermalFilter,
+    diplexer: ComplementaryDiplexer,
+    formant1: SvfResonator,
+    formant2: SvfResonator,
+    rad_hp: SvfResonator,
+    vocal_svf: SvfResonator,
+    reed_y: f32,
+    reed_v: f32,
+    reed_prev_dp: f32,
+    vocal_prev_u: f32,
+    prev_bore_in: f32,
+    decim_bore_out: HalfbandDecimator2x,
+    dc_out: DcBlocker,
+    rng: WindRng,
+    flutter_phase: f32,
+    pm_smooth: f32,
+    tongue_smooth: f32,
+    f0_smooth: f32,
+    bend_smooth: f32,
+    noise_lp: f32,
+    rad_lp: f32,
+    prev_end: f32,
+    bore_env: f32,
+}
+
+impl CylindricalReedPipe {
+    fn new(sample_rate: f32, cfg: CylindricalReedConfig, seed: u32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        let mut wall_vt = ViscoThermalFilter::from_alpha(cfg.alpha_wall, sr);
+        wall_vt.configure(cfg.alpha_wall, sr);
+        let mut diplexer = ComplementaryDiplexer::default();
+        diplexer.set_cutoff(cfg.f_c_holes, sr);
+        let mut formant1 = SvfResonator::default();
+        formant1.set_params(cfg.formant1_hz, cfg.formant1_q, sr);
+        let mut formant2 = SvfResonator::default();
+        formant2.set_params(cfg.formant2_hz, cfg.formant2_q, sr);
+        let mut rad_hp = SvfResonator::default();
+        rad_hp.set_params(cfg.rad_hp_hz, 0.72, sr);
+        let mut vocal_svf = SvfResonator::default();
+        vocal_svf.set_params(820.0, 1.8, sr * 2.0);
+        Self {
+            sample_rate: sr,
+            cfg,
+            bore_fwd: FracDelayLine::new(),
+            bore_bwd: FracDelayLine::new(),
+            wall_vt,
+            diplexer,
+            formant1,
+            formant2,
+            rad_hp,
+            vocal_svf,
+            reed_y: 1.0,
+            reed_v: 0.0,
+            reed_prev_dp: 0.0,
+            vocal_prev_u: 0.0,
+            prev_bore_in: 0.0,
+            decim_bore_out: HalfbandDecimator2x::default(),
+            dc_out: DcBlocker::new(28.0, sr),
+            rng: WindRng::new(seed),
+            flutter_phase: 0.0,
+            pm_smooth: 0.0,
+            tongue_smooth: 0.0,
+            f0_smooth: 440.0,
+            bend_smooth: 0.0,
+            noise_lp: 0.0,
+            rad_lp: 0.0,
+            prev_end: 0.0,
+            bore_env: 0.25,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.bore_fwd.reset();
+        self.bore_bwd.reset();
+        self.wall_vt.reset();
+        self.diplexer.reset();
+        self.formant1.reset();
+        self.formant2.reset();
+        self.rad_hp.reset();
+        self.vocal_svf.reset();
+        self.reed_y = 1.0;
+        self.reed_v = 0.0;
+        self.reed_prev_dp = 0.0;
+        self.vocal_prev_u = 0.0;
+        self.prev_bore_in = 0.0;
+        self.decim_bore_out.reset();
+        self.dc_out.reset();
+        self.pm_smooth = 0.0;
+        self.tongue_smooth = 0.0;
+        self.noise_lp = 0.0;
+        self.rad_lp = 0.0;
+        self.prev_end = 0.0;
+        self.bore_env = 0.25;
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn reed_substep(
+        &mut self,
+        p_bore_in: f32,
+        pm: f32,
+        g_reed_eff: f32,
+        omega_r: f32,
+        zeta_r: f32,
+        y_lip: f32,
+        vocal_gain: f32,
+    ) -> f32 {
+        let dt = 1.0 / (self.sample_rate * 2.0);
+        let (_, vocal_bp, _) = self.vocal_svf.tick(-self.vocal_prev_u);
+        let p_vocal = vocal_gain * vocal_bp;
+
+        let w2 = omega_r * omega_r;
+        let c_damp = 2.0 * zeta_r * omega_r;
+        let inv_dt = 1.0 / dt;
+        let a_y = 2.0 * inv_dt * inv_dt + c_damp * inv_dt + 0.5 * w2;
+        let eps_c = self.cfg.eps_beat.clamp(0.01, 0.10);
+        let eps_a2 = 0.018 * 0.018;
+
+        let exp_prev = libm::expf((-self.reed_y / eps_c).clamp(-20.0, 7.0));
+        let prev_force = -c_damp * self.reed_v
+            - w2 * (self.reed_y - y_lip)
+            + w2 * eps_c * exp_prev
+            - w2 * self.reed_prev_dp;
+        let rhs_y = (2.0 * inv_dt * inv_dt + c_damp * inv_dt) * self.reed_y
+            + (2.0 * inv_dt) * self.reed_v
+            + 0.5 * (prev_force + w2 * y_lip);
+
+        let mut y = self.reed_y;
+        let mut dp = (pm + p_vocal) - 2.0 * p_bore_in;
+
+        for _ in 0..3 {
+            let arg = (-y / eps_c).clamp(-20.0, 7.0);
+            let e_term = libm::expf(arg);
+            let f1 = a_y * y - 0.5 * w2 * eps_c * e_term + 0.5 * w2 * dp - rhs_y;
+            let df1_dy = a_y + 0.5 * w2 * e_term;
+            let df1_ddp = 0.5 * w2;
+
+            let y_rad = libm::sqrtf(y * y + eps_a2);
+            let y_plus = 0.5 * (y + y_rad);
+            let dy_plus_dy = 0.5 * (1.0 + y / y_rad);
+
+            let dp_abs_s = libm::sqrtf(dp * dp + 5e-4);
+            let sqrt_dp = libm::sqrtf(dp_abs_s);
+            let flow_dp = dp / sqrt_dp;
+            let dflow_ddp = (0.5 * dp * dp + 5e-4) / (dp_abs_s * sqrt_dp);
+
+            let u_r = g_reed_eff * y_plus * flow_dp;
+            let du_dy = g_reed_eff * dy_plus_dy * flow_dp;
+            let du_ddp = g_reed_eff * y_plus * dflow_ddp;
+
+            let p_bore = u_r + 2.0 * p_bore_in;
+            let f2 = dp - (pm + p_vocal) + p_bore;
+            let df2_dy = du_dy;
+            let df2_ddp = 1.0 + du_ddp;
+
+            let det = df1_dy * df2_ddp - df1_ddp * df2_dy;
+            if libm::fabsf(det) > 1e-9 {
+                let inv_det = 1.0 / det;
+                let step_y = (f1 * df2_ddp - df1_ddp * f2) * inv_det;
+                let step_dp = (df1_dy * f2 - f1 * df2_dy) * inv_det;
+                y = (y - 0.85 * step_y).clamp(-0.25, 2.5);
+                dp = (dp - 0.85 * step_dp).clamp(-3.0, 3.0);
+            }
+        }
+
+        let v_new = (2.0 * (y - self.reed_y) * inv_dt - self.reed_v).clamp(-8000.0, 8000.0);
+        self.reed_y = y;
+        self.reed_v = v_new;
+        self.reed_prev_dp = dp;
+
+        let y_plus = 0.5 * (y + libm::sqrtf(y * y + eps_a2));
+        let flow_dp = dp / libm::sqrtf(libm::sqrtf(dp * dp + 5e-4));
+        let u_r = (g_reed_eff * y_plus * flow_dp).clamp(-2.5, 2.5);
+        self.vocal_prev_u = u_r;
+
+        let p_bore = (u_r + 2.0 * p_bore_in).clamp(-2.5, 2.5);
+        (p_bore - p_bore_in).clamp(-2.5, 2.5)
+    }
+
+    #[inline]
+    fn tick_mono(&mut self, ctrl: &SuonaControl, detune_ratio: f32) -> f32 {
+        let pm_tgt = ctrl.breath_pressure.clamp(0.0, 1.30);
+        let f0_tgt = (ctrl.fingering_hz * detune_ratio).clamp(150.0, 1800.0);
+        let tc_tgt = ctrl.tongue_contact.clamp(0.0, 1.0);
+        let tc_alpha = if tc_tgt >= self.tongue_smooth { 0.06 } else { 0.085 };
+        self.tongue_smooth += tc_alpha * (tc_tgt - self.tongue_smooth);
+        let tc = self.tongue_smooth;
+
+        if self.pm_smooth < 0.004 {
+            self.f0_smooth = f0_tgt;
+        } else {
+            let f0_a = if tc > 0.35 { 0.11 } else { 0.016 };
+            self.f0_smooth += f0_a * (f0_tgt - self.f0_smooth);
+        }
+        let pm_alpha = if pm_tgt >= self.pm_smooth { 0.014 } else { 0.008 };
+        self.pm_smooth += pm_alpha * (pm_tgt - self.pm_smooth);
+        self.bend_smooth += 0.009 * (ctrl.lip_bend.clamp(-1.0, 0.35) - self.bend_smooth);
+
+        let df_rel = ((f0_tgt - self.f0_smooth).abs() / self.f0_smooth.max(100.0)).min(0.45);
+        let release_gate = (self.pm_smooth / 0.40).clamp(0.0, 1.0);
+        let gate_sq = release_gate * release_gate;
+
+        // 花舌调制
+        self.flutter_phase += 27.0 / self.sample_rate;
+        if self.flutter_phase >= 1.0 {
+            self.flutter_phase -= 1.0;
+        }
+        let flut_sin = 0.5 + 0.5 * libm::sinf(TWO_PI * self.flutter_phase);
+        let flut_wave = flut_sin * flut_sin;
+        let flut_amt = ctrl.flutter.clamp(0.0, 1.0);
+        let flut_mod = 1.0 - 0.13 * flut_amt * flut_wave;
+
+        // 极微幅低带宽气流微扰（杜绝底噪嘶响）
+        let raw_n = self.rng.next_bipolar();
+        self.noise_lp += 0.035 * (raw_n - self.noise_lp);
+        let noise_breath = self.noise_lp * 0.00035 * self.pm_smooth * gate_sq;
+        let pm_eff = (self.pm_smooth * flut_mod * (1.0 - 0.08 * df_rel) + noise_breath).max(0.0);
+
+        // 1/4 波长圆柱闭管往返延迟 = fs / (2 * f0) - 环路群延迟
+        let bend_neg = (-self.bend_smooth).max(0.0);
+        let bend_pos = self.bend_smooth.max(0.0);
+        let pitch_bend_ratio =
+            libm::powf(2.0, (self.bend_smooth * self.cfg.bend_semis_scale) / 12.0);
+        let f0_eff = (self.f0_smooth * pitch_bend_ratio).clamp(130.0, 1900.0);
+
+        let sr_scale = self.sample_rate / 48_000.0;
+        let gd = (self.cfg.gd_offset_samples + self.cfg.gd_slope_per_hz * f0_eff) * sr_scale;
+        let rt_half_wave = (0.5 * self.sample_rate / f0_eff - gd)
+            .clamp(6.0, (MAX_BORE_DELAY - 6) as f32);
+        let d_half = 0.5 * rt_half_wave;
+
+        let f_reed_eff = (self.cfg.f_reed * (1.0 - 0.16 * bend_neg + 0.08 * bend_pos))
+            .clamp(950.0, 3200.0);
+        let omega_r = TWO_PI * f_reed_eff;
+        let zeta_r = (self.cfg.zeta_reed * (1.0 + 0.10 * bend_neg) + 0.08).clamp(0.18, 0.95);
+        let y_lip = (1.0 + 0.05 * bend_neg - 0.05 * bend_pos).clamp(0.75, 1.20);
+        let vocal_gain = (0.05 + 0.05 * bend_neg).clamp(0.03, 0.14) * gate_sq;
+        self.vocal_svf.set_params(
+            ctrl.vocal_formant_hz.clamp(480.0, 1450.0),
+            1.7 + 0.35 * bend_neg,
+            self.sample_rate * 2.0,
+        );
+
+        let p_bore_in = self.bore_bwd.read_cubic(d_half);
+        let p_in_mid = 0.5 * (self.prev_bore_in + p_bore_in);
+        self.prev_bore_in = p_bore_in;
+
+        let pm_drop = ((self.pm_smooth - pm_tgt) / 0.05).clamp(0.0, 1.0);
+        let g_reed_eff = self.cfg.g_reed_0 * libm::powf(release_gate, 0.88) * (1.0 - 0.88 * tc);
+        let zeta_eff = (zeta_r
+            + 0.52 * (1.0 - release_gate)
+            + 0.34 * pm_drop
+            + 0.72 * tc
+            + 0.25 * df_rel)
+            .clamp(0.18, 1.65);
+
+        let p_out_0 =
+            self.reed_substep(p_in_mid, pm_eff, g_reed_eff, omega_r, zeta_eff, y_lip, vocal_gain);
+        let p_out_1 =
+            self.reed_substep(p_bore_in, pm_eff, g_reed_eff, omega_r, zeta_eff, y_lip, vocal_gain);
+        let p_fwd_in = self.decim_bore_out.decimate(p_out_0, p_out_1);
+
+        self.bore_fwd.push(p_fwd_in.clamp(-2.5, 2.5));
+        let p_end_raw = self.bore_fwd.read_cubic(d_half);
+        let p_end = self.wall_vt.process(p_end_raw);
+
+        let (p_lp, p_hp) = self.diplexer.split(p_end);
+        let refl_gain = -0.982
+            * (0.82 + 0.18 * release_gate)
+            * (1.0 - 0.22 * df_rel)
+            * (1.0 - 0.30 * tc);
+        self.bore_bwd.push((refl_gain * p_lp).clamp(-2.5, 2.5));
+
+        // 圆柱木/竹管自然辐射（无铜碗号角激波，保留温暖奇次基频 + 人声/木管双共振峰）
+        let pm_expr = ((self.pm_smooth - 0.36) / 0.34).clamp(0.0, 1.85);
+        let drv = (self.cfg.reed_drive * (0.90 + 0.30 * pm_expr)).clamp(0.85, 2.60);
+        let asym = 0.22_f32;
+        let p_reed = (libm::tanhf(drv * (p_end + asym)) - libm::tanhf(drv * asym)) / drv.sqrt();
+        let dp = p_reed - 0.72 * self.prev_end;
+        self.prev_end = p_reed;
+
+        let (_, f1_bp, _) = self.formant1.tick(p_reed + 0.20 * dp);
+        let (_, f2_bp, _) = self.formant2.tick(p_reed + 0.55 * dp);
+        let rad_mix = 0.42 * p_reed
+            + 0.28 * p_hp
+            + self.cfg.formant1_gain * f1_bp
+            + self.cfg.formant2_gain * f2_bp;
+        let (_, _, hp_out) = self.rad_hp.tick(rad_mix);
+
+        let reg_level = libm::powf(440.0 / f0_eff, 0.25).clamp(0.82, 1.25);
+        let raw_out = reg_level * hp_out;
+
+        let env_a = if raw_out.abs() > self.bore_env { 0.004 } else { 0.0012 };
+        if release_gate > 0.35 && tc < 0.12 && df_rel < 0.03 {
+            self.bore_env += env_a * (raw_out.abs() - self.bore_env);
+        } else if release_gate <= 0.35 {
+            self.bore_env += 0.0015 * (0.28 - self.bore_env);
+        }
+        let post_norm = (0.30 / (self.bore_env + 0.16)).clamp(0.68, 1.35);
+        let level_gain = 1.0 + (post_norm - 1.0) * release_gate;
+        let expr_gain = (0.48 + 0.52 * pm_expr).clamp(0.45, 1.38);
+        let rad_taper = 0.02 + 0.98 * libm::powf(release_gate, 1.05);
+        let tongue_rad = 1.0 - 0.52 * tc;
+        let flut_rad = 1.0 - 0.30 * flut_amt * flut_wave;
+
+        let lp_hz = (self.cfg.rad_lp_hz * (0.45 + 0.55 * release_gate) * (0.80 + 0.20 * pm_expr.min(1.4)))
+            .clamp(900.0, self.sample_rate * 0.40);
+        let lp_a = (TWO_PI * lp_hz / self.sample_rate).clamp(0.02, 0.85);
+        let pre_lp = level_gain * expr_gain * rad_taper * tongue_rad * flut_rad * raw_out;
+        self.rad_lp += lp_a * (pre_lp - self.rad_lp);
+        let sat = 0.92 * libm::tanhf((self.rad_lp * 1.15) / 0.92);
+        self.dc_out.process(sat)
+    }
+}
+
+/// 唐代觱篥（筚篥 / 雅乐篳篥）实时物理建模引擎（零堆分配）。
+///
+/// 圆柱竹/硬木管（1/4 波长奇次泛音主导）+ 宽厚芦哨双簧，无铜碗金属嘶响，
+/// 音色哀婉浑厚、富有歌唱性与大幅唇压滑音（塩梅/哭腔）。
+#[derive(Clone)]
+pub struct CoupledTangBiliEngine {
+    pipe: CylindricalReedPipe,
+    side_lp: f32,
+    dc_side: DcBlocker,
+}
+
+impl CoupledTangBiliEngine {
+    const CFG: CylindricalReedConfig = CylindricalReedConfig {
+        g_reed_0: 0.56,
+        f_reed: 1750.0,
+        zeta_reed: 0.48,
+        eps_beat: 0.055,
+        f_c_holes: 1520.0,
+        alpha_wall: 0.020,
+        formant1_hz: 820.0,
+        formant1_q: 1.85,
+        formant1_gain: 1.05,
+        formant2_hz: 1650.0,
+        formant2_q: 2.10,
+        formant2_gain: 0.95,
+        rad_lp_hz: 3900.0,
+        rad_hp_hz: 185.0,
+        reed_drive: 1.88,
+        gd_offset_samples: 10.65,
+        gd_slope_per_hz: -0.00112,
+        bend_semis_scale: 2.4,
+    };
+
+    /// 构造唐代觱篥物理引擎。
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        Self {
+            pipe: CylindricalReedPipe::new(sr, Self::CFG, 0x4249_4C49),
+            side_lp: 0.0,
+            dc_side: DcBlocker::new(28.0, sr),
+        }
+    }
+
+    /// 重置唐代觱篥状态。
+    pub fn reset(&mut self) {
+        self.pipe.reset();
+        self.side_lp = 0.0;
+        self.dc_side.reset();
+    }
+
+    /// 处理单样本立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let mono = self.pipe.tick_mono(ctrl, 1.0);
+        self.side_lp += 0.14 * (mono - self.side_lp);
+        let side = self.dc_side.process((mono - self.side_lp) * 0.16);
+        (mono + side, mono - side)
+    }
+}
+
+/// 唐代双管羌笛实时物理建模引擎（零堆分配）。
+///
+/// 还原羌族/唐代边塞双管并列竖吹竹簧笛：两支相同音孔的圆柱竹管各自配备轻薄竹片单簧，
+/// 存在约 7–8 音分的天然微音差（`+3.8 / -3.7 cents`），同时发声产生苍凉悠远的 1.5–2.6 Hz 拍音颤韵。
+#[derive(Clone)]
+pub struct CoupledTangQiangdiEngine {
+    pipe_a: CylindricalReedPipe,
+    pipe_b: CylindricalReedPipe,
+}
+
+impl CoupledTangQiangdiEngine {
+    const CFG: CylindricalReedConfig = CylindricalReedConfig {
+        g_reed_0: 0.48,
+        f_reed: 2350.0,
+        zeta_reed: 0.44,
+        eps_beat: 0.062,
+        f_c_holes: 1620.0,
+        alpha_wall: 0.016,
+        formant1_hz: 880.0,
+        formant1_q: 1.50,
+        formant1_gain: 0.72,
+        formant2_hz: 1920.0,
+        formant2_q: 1.65,
+        formant2_gain: 0.56,
+        rad_lp_hz: 3500.0,
+        rad_hp_hz: 250.0,
+        reed_drive: 1.05,
+        gd_offset_samples: 8.17,
+        gd_slope_per_hz: -0.00017,
+        bend_semis_scale: 1.6,
+    };
+
+    /// 构造唐代双管羌笛物理引擎。
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        Self {
+            pipe_a: CylindricalReedPipe::new(sr, Self::CFG, 0x5149_414E),
+            pipe_b: CylindricalReedPipe::new(sr, Self::CFG, 0x4744_4932),
+        }
+    }
+
+    /// 重置双管羌笛状态。
+    pub fn reset(&mut self) {
+        self.pipe_a.reset();
+        self.pipe_b.reset();
+    }
+
+    /// 处理单样本立体声输出（两管微偏左右，单声道混缩时呈现自然双管拍音）。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let a = self.pipe_a.tick_mono(ctrl, 1.00220);
+        let b = self.pipe_b.tick_mono(ctrl, 0.99787);
+        let l = 0.58 * a + 0.42 * b;
+        let r = 0.42 * a + 0.58 * b;
+        (l, r)
+    }
+}
+
 // 内核 C：JetHelmholtzVessel（陶埙：8 指孔并联赫姆霍兹腔 + 3D 非谐陶腔模态 + 俯仰吹联动）
 // ============================================================================
 
@@ -2771,5 +3239,86 @@ mod tests {
         let rms = (rms_acc / (n - 4800) as f64).sqrt();
         assert!(rms > 0.02, "Tang Hengdi failed to oscillate: rms={rms}");
         assert!(pk < 0.99, "Tang Hengdi clipped: peak={pk}");
+    }
+
+    #[test]
+    fn tang_bili_and_qiangdi_oscillate_cleanly_in_tune() {
+        let fs = 48_000.0;
+        let mut bili = CoupledTangBiliEngine::new(fs);
+        let mut qd = CoupledTangQiangdiEngine::new(fs);
+        for &target in &[293.66_f32, 392.00, 440.00, 587.33] {
+            bili.reset();
+            qd.reset();
+            let ctrl = SuonaControl {
+                breath_pressure: 0.78,
+                fingering_hz: target,
+                open_holes: 3,
+                lip_bend: 0.0,
+                vocal_formant_hz: 860.0,
+                flutter: 0.0,
+                tongue_contact: 0.0,
+            };
+            let mut b_buf = Vec::with_capacity(24_000);
+            let mut q_buf = Vec::with_capacity(24_000);
+            for _ in 0..24_000 {
+                let (bl, br) = bili.tick(&ctrl);
+                let (ql, qr) = qd.tick(&ctrl);
+                assert!(bl.is_finite() && br.is_finite() && ql.is_finite() && qr.is_finite());
+                b_buf.push(0.5 * (bl + br));
+                q_buf.push(0.5 * (ql + qr));
+            }
+            let b_rms = libm::sqrtf(b_buf[8_000..].iter().map(|x| x * x).sum::<f32>() / 16_000.0);
+            let q_rms = libm::sqrtf(q_buf[8_000..].iter().map(|x| x * x).sum::<f32>() / 16_000.0);
+            assert!(b_rms > 0.03 && b_rms < 0.75, "Tang Bili {target}Hz rms={b_rms}");
+            assert!(q_rms > 0.03 && q_rms < 0.75, "Tang Qiangdi {target}Hz rms={q_rms}");
+
+            let exp_lag = (fs / target).round() as usize;
+            let lo = (exp_lag as f32 * 0.80) as usize;
+            let hi = (exp_lag as f32 * 1.25) as usize;
+            let est_f0 = |buf: &[f32]| -> f32 {
+                let seg = &buf[12_000..20_000];
+                let autocorr = |lag: usize| -> f32 {
+                    let mut acc = 0.0_f32;
+                    for i in 0..(seg.len() - lag) {
+                        acc += seg[i] * seg[i + lag];
+                    }
+                    acc
+                };
+                let mut best_lag = exp_lag;
+                let mut best_r = -1e9_f32;
+                for lag in lo..=hi {
+                    let r = autocorr(lag);
+                    if r > best_r {
+                        best_r = r;
+                        best_lag = lag;
+                    }
+                }
+                let ym = autocorr(best_lag.saturating_sub(1));
+                let y0 = best_r;
+                let yp = autocorr(best_lag + 1);
+                let denom = ym - 2.0 * y0 + yp;
+                let delta = if denom.abs() > 1e-9 {
+                    (0.5 * (ym - yp) / denom).clamp(-0.5, 0.5)
+                } else {
+                    0.0
+                };
+                fs / (best_lag as f32 + delta)
+            };
+            let bf0 = est_f0(&b_buf);
+            let qf0 = est_f0(&q_buf);
+            let b_cents = 1200.0 * libm::log2f(bf0 / target);
+            let q_cents = 1200.0 * libm::log2f(qf0 / target);
+            println!(
+                "PITCH target={target:.2}Hz | Bili={bf0:.2}Hz ({b_cents:+.1}c, rms={b_rms:.3}) | Qiangdi={qf0:.2}Hz ({q_cents:+.1}c, rms={q_rms:.3})"
+            );
+            assert!(
+                b_cents.abs() < 12.0,
+                "Tang Bili {target}Hz pitch off: est={bf0:.1} Hz ({b_cents:+.1} cents)"
+            );
+            assert!(
+                q_cents.abs() < 12.0,
+                "Tang Qiangdi {target}Hz pitch off: est={qf0:.1} Hz ({q_cents:+.1} cents)"
+            );
+        }
     }
 }

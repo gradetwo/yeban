@@ -3330,8 +3330,169 @@ pub fn default_tang_geban_law() -> FolkTimbreLaw {
     }
 }
 
-/// 22 套内置民族乐器 72 字节参数律库（含 17 套传统民乐与 5 套唐代古乐）。
-pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 22] = [
+
+/// 唐代二十五弦古瑟声学先验（宽长深厚桐梓木共鸣箱 + 较粗蚕丝弦 + 徒指拨奏与双手八度撮音）。
+#[must_use]
+pub fn default_tang_se_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Plucked,
+        attack_ms: 14.0,
+        release_ms: 460.0,
+        portamento_ms: 36.0,
+        scoop_cents: -8.0,
+        scoop_ms: 52.0,
+        vib_rate_hz: 4.5,
+        vib_depth_cents: 9.0,
+        vib_delay_ms: 180.0,
+        vib_asym: 0.18,
+        vib_amp_mod: 0.04,
+        bow_or_jet_pos: 0.21,
+        harmonic_rolloff: 1.48,
+        vel_to_bright: 0.78,
+        pressure_drive: 0.22,
+        friction_mix: 0.03,
+        friction_hz: 1900.0,
+        friction_q: 1.3,
+        attack_transient: 0.18,
+        dimo_amount: 0.06,
+        dimo_hz: 1800.0,
+        cavity_hp_hz: 80.0,
+        body_f1_hz: 155.0,
+        body_q1: 2.1,
+        body_g1_db: 7.2,
+        body_f2_hz: 520.0,
+        body_q2: 1.9,
+        body_g2_db: 5.0,
+        body_f3_hz: 1680.0,
+        body_g3_db: 0.8,
+        high_shelf_hz: 3600.0,
+        high_shelf_db: -4.2,
+        room_air_mix: 0.42,
+    }
+}
+
+/// 唐代竖箜篌声学先验（正仓院/敦煌曲木窄共鸣槽 + 无码丝弦 + 徒指清澈空灵拨奏）。
+#[must_use]
+pub fn default_tang_konghou_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::Plucked,
+        attack_ms: 11.0,
+        release_ms: 410.0,
+        portamento_ms: 28.0,
+        scoop_cents: -6.0,
+        scoop_ms: 40.0,
+        vib_rate_hz: 5.1,
+        vib_depth_cents: 8.0,
+        vib_delay_ms: 160.0,
+        vib_asym: 0.15,
+        vib_amp_mod: 0.03,
+        bow_or_jet_pos: 0.26,
+        harmonic_rolloff: 1.18,
+        vel_to_bright: 0.86,
+        pressure_drive: 0.18,
+        friction_mix: 0.03,
+        friction_hz: 2800.0,
+        friction_q: 1.4,
+        attack_transient: 0.16,
+        dimo_amount: 0.05,
+        dimo_hz: 2400.0,
+        cavity_hp_hz: 165.0,
+        body_f1_hz: 240.0,
+        body_q1: 1.9,
+        body_g1_db: 4.5,
+        body_f2_hz: 880.0,
+        body_q2: 2.0,
+        body_g2_db: 5.4,
+        body_f3_hz: 2250.0,
+        body_g3_db: 2.6,
+        high_shelf_hz: 5800.0,
+        high_shelf_db: -1.8,
+        room_air_mix: 0.44,
+    }
+}
+
+/// 唐代觱篥声学先验（圆柱竹/硬木闭管奇次泛音 + 宽厚芦哨双簧 + 塩梅大幅唇压滑音）。
+#[must_use]
+pub fn default_tang_bili_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::FreeReed,
+        attack_ms: 30.0,
+        release_ms: 120.0,
+        portamento_ms: 48.0,
+        scoop_cents: -26.0,
+        scoop_ms: 68.0,
+        vib_rate_hz: 5.2,
+        vib_depth_cents: 22.0,
+        vib_delay_ms: 130.0,
+        vib_asym: 0.12,
+        vib_amp_mod: 0.18,
+        bow_or_jet_pos: 0.22,
+        harmonic_rolloff: 1.48,
+        vel_to_bright: 0.88,
+        pressure_drive: 0.42,
+        friction_mix: 0.06,
+        friction_hz: 1850.0,
+        friction_q: 1.6,
+        attack_transient: 0.24,
+        dimo_amount: 0.18,
+        dimo_hz: 1650.0,
+        cavity_hp_hz: 185.0,
+        body_f1_hz: 820.0,
+        body_q1: 2.1,
+        body_g1_db: 7.4,
+        body_f2_hz: 1650.0,
+        body_q2: 2.2,
+        body_g2_db: 6.2,
+        body_f3_hz: 2950.0,
+        body_g3_db: 1.4,
+        high_shelf_hz: 4200.0,
+        high_shelf_db: -4.8,
+        room_air_mix: 0.36,
+    }
+}
+
+/// 唐代双管羌笛声学先验（并列双圆柱竹管轻薄单簧 + 约 7.5 音分天然拍音颤韵）。
+#[must_use]
+pub fn default_tang_qiangdi_law() -> FolkTimbreLaw {
+    FolkTimbreLaw {
+        kind: FolkKind::FreeReed,
+        attack_ms: 28.0,
+        release_ms: 125.0,
+        portamento_ms: 40.0,
+        scoop_cents: -18.0,
+        scoop_ms: 58.0,
+        vib_rate_hz: 4.8,
+        vib_depth_cents: 16.0,
+        vib_delay_ms: 115.0,
+        vib_asym: 0.08,
+        vib_amp_mod: 0.22,
+        bow_or_jet_pos: 0.24,
+        harmonic_rolloff: 1.36,
+        vel_to_bright: 0.84,
+        pressure_drive: 0.34,
+        friction_mix: 0.08,
+        friction_hz: 2250.0,
+        friction_q: 1.5,
+        attack_transient: 0.22,
+        dimo_amount: 0.14,
+        dimo_hz: 1920.0,
+        cavity_hp_hz: 250.0,
+        body_f1_hz: 880.0,
+        body_q1: 1.9,
+        body_g1_db: 6.2,
+        body_f2_hz: 1920.0,
+        body_q2: 2.0,
+        body_g2_db: 5.4,
+        body_f3_hz: 3250.0,
+        body_g3_db: 1.2,
+        high_shelf_hz: 4600.0,
+        high_shelf_db: -3.8,
+        room_air_mix: 0.38,
+    }
+}
+
+/// 26 套内置民族乐器 72 字节参数律库（含 17 套传统民乐与 9 套唐代古乐）。
+pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 26] = [
     (
         "erhu_concert",
         "F2B0l6lOpUY9lqf_ZmmlnrWwCps2nwhLbGgBAARjKEjc3CrxxfrdqstZzQj3w5mZcdgiD5od",
@@ -3420,6 +3581,22 @@ pub const FOLK_TIMBRE_LIBRARY: [(&str, &str); 22] = [
         "tang_geban",
         "F2M0AAQYEUmZAAEeAA-PAAAATsUXoiUNLpqptE4rPXx8____kHnY__jAmJ__jsvJp2Vq8Fsd",
     ),
+    (
+        "tang_se",
+        "F2P0Gd__dCj1ZgTWI3wcLhFsYnfahRLdC6a8fKQdD2OpJdDagoqVFSeBk7OsfgTlh-pWRj5F",
+    ),
+    (
+        "tang_konghou",
+        "F2P0B19yYMkeSgcRH4tQJmERg0WsksIwC6lahIOoDNfZhRSBeBjsYefXl6bbj8mjn4rUVXM7",
+    ),
+    (
+        "tang_bili",
+        "F2R0VGgwimeFgqdxVqnpHrZmaQfaliY7HRaOkpV8LhJklC7Egoq1vZh2n4nQg_Ztgfjcacyx",
+    ),
+    (
+        "tang_qiangdi",
+        "F2R0TxhufFgocaX0PwkVFIfSdib7j1TiKLfgi8UHI9SZu79beBn407fXl6regfdVi9la-6f1",
+    ),
 ];
 
 /// 按名称查找内置民族乐器 72 字节参数律（若尚未嵌入精炼串则回退到声学先验）。
@@ -3453,11 +3630,15 @@ pub fn lookup_folk_law(name: &str) -> Option<FolkTimbreLaw> {
         "tang_hengdi" => Some(default_tang_hengdi_law()),
         "tang_paiban" => Some(default_tang_paiban_law()),
         "tang_geban" => Some(default_tang_geban_law()),
+        "tang_se" => Some(default_tang_se_law()),
+        "tang_konghou" => Some(default_tang_konghou_law()),
+        "tang_bili" => Some(default_tang_bili_law()),
+        "tang_qiangdi" => Some(default_tang_qiangdi_law()),
         _ => None,
     }
 }
 
-/// 按序号（`0..22`）查找内置民族乐器参数律。
+/// 按序号（`0..26`）查找内置民族乐器参数律。
 #[must_use]
 pub fn folk_law_by_index(index: usize) -> Option<FolkTimbreLaw> {
     let &(name, _) = FOLK_TIMBRE_LIBRARY.get(index)?;
@@ -3518,6 +3699,10 @@ mod tests {
             ("tang_hengdi", 74u8, 79u8),
             ("tang_paiban", 60u8, 64u8),
             ("tang_geban", 67u8, 72u8),
+            ("tang_se", 48u8, 55u8),
+            ("tang_konghou", 60u8, 67u8),
+            ("tang_bili", 62u8, 69u8),
+            ("tang_qiangdi", 62u8, 69u8),
         ];
         for (name, n1, n2) in presets {
             let law = lookup_folk_law(name).expect("preset");
@@ -3538,5 +3723,6 @@ mod tests {
             assert!(diff > 0.002, "{name} not stereo: {diff}");
         }
     }
+
 
 }
