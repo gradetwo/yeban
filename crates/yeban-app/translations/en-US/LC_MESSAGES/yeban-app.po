@@ -8835,3 +8835,35 @@ msgid "先点选一行提案，「采纳 / 放弃」才会亮起：领域的合�
 msgstr "Select a proposal row first to enable Accept / Reject: merging and rejecting require an explicit proposalId."
 msgid "待审提案 1 条"
 msgstr "1 pending proposal"
+# --- T-FIX-2020767: 二级对话框状态行 / 音源条目 ---
+
+msgid "回调实时优先级：等待首帧自检"
+msgstr "Callback realtime priority: waiting for first frame"
+
+msgid "回调实时优先级：{} {}"
+msgstr "Callback realtime priority: {} {}"
+
+msgid "回调实时优先级失败：{}"
+msgstr "Callback realtime priority failed: {}"
+
+msgid "未给原因"
+msgstr "no reason given"
+
+msgid "音频回调：连续（xrun 0）"
+msgstr "Audio callback: continuous (xrun 0)"
+
+msgid "音频回调：xrun {} 次 · 最大间隔 {} 帧"
+msgstr "Audio callback: {} xruns · max gap {} frames"
+
+msgid "音频回调：xrun {} 次 · 最大间隔 {} 帧（{} ms）"
+msgstr "Audio callback: {} xruns · max gap {} frames ({} ms)"
+
+msgid "大小未知"
+msgstr "Size unknown"
+
+msgid "解压后约 {}"
+msgstr "about {} unpacked"
+
+msgid "{} · {} 个文件"
+msgstr "{} · {} files"
+

@@ -6118,8 +6118,8 @@ pub(super) fn rt_priority_status_segment(
     use yeban_engine::rt_priority::{RtPriorityOutcome, RtScheduler};
     let report = report?;
     Some(match report.outcome {
-        RtPriorityOutcome::Pending => "回调实时优先级：等待首帧自检".to_owned(),
-        RtPriorityOutcome::Applied => format!(
+        RtPriorityOutcome::Pending => crate::tr!("回调实时优先级：等待首帧自检"),
+        RtPriorityOutcome::Applied => crate::trf!(
             "回调实时优先级：{} {}",
             match report.scheduler {
                 RtScheduler::Fifo => "FIFO",
@@ -6131,10 +6131,35 @@ pub(super) fn rt_priority_status_segment(
             let reason = report
                 .failure
                 .as_ref()
-                .map_or_else(|| "未给原因".to_owned(), ToString::to_string);
-            format!("回调实时优先级失败：{reason}")
+                .map_or_else(|| crate::tr!("未给原因"), ToString::to_string);
+            crate::trf!("回调实时优先级失败：{}", reason)
         }
     })
+}
+
+/// 音频回调健康状态段（T-FIX-2020767）：用户文案在 app 层走词表，
+/// 引擎层只给读数，不再拼裸中文状态行。
+pub(super) fn audio_callback_health_segment(
+    stats: &yeban_engine::rt::EngineStats,
+    sample_rate: u32,
+) -> String {
+    if stats.xrun_count == 0 {
+        return crate::tr!("音频回调：连续（xrun 0）");
+    }
+    if sample_rate == 0 {
+        return crate::trf!(
+            "音频回调：xrun {} 次 · 最大间隔 {} 帧",
+            stats.xrun_count,
+            stats.max_gap_frames
+        );
+    }
+    let max_ms = stats.max_gap_frames as f64 * 1_000.0 / f64::from(sample_rate);
+    crate::trf!(
+        "音频回调：xrun {} 次 · 最大间隔 {} 帧（{} ms）",
+        stats.xrun_count,
+        stats.max_gap_frames,
+        format!("{max_ms:.1}")
+    )
 }
 
 /// 静音排查清单专用：从引擎宿主的活读数取当前输出状态行。
@@ -6955,7 +6980,7 @@ pub(super) fn apply_device_watch_notice(
     let mut line = audio_device_status_line(engine_ref.device_name(), negotiated);
     if let (Some(stats), Some(negotiated)) = (engine_ref.engine_stats(), negotiated) {
         line.push_str(" · ");
-        line.push_str(&yeban_engine::device::audio_callback_health_line(
+        line.push_str(&audio_callback_health_segment(
             &stats,
             negotiated.sample_rate,
         ));
@@ -7056,7 +7081,7 @@ pub(super) fn refresh_audio_status_line(
     if let Some(stats) = engine.engine_stats() {
         if let Some(negotiated) = negotiated {
             line.push_str(" · ");
-            line.push_str(&yeban_engine::device::audio_callback_health_line(
+            line.push_str(&audio_callback_health_segment(
                 &stats,
                 negotiated.sample_rate,
             ));

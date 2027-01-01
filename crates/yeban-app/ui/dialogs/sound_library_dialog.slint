@@ -251,7 +251,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     UiText {
                         x: 210px;
                         y: 0;
-                        width: Math.max(0px, root.list-w - 600px);
+                        width: Math.max(0px, root.list-w - 692px);
                         height: parent.height;
                         text: root.installed-locations[i];
                         color: Tokens.ink-2;
@@ -260,7 +260,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
 
                     if root.installed-scan-failed[i] : UiText {
-                        x: root.list-w - 382px;
+                        x: root.list-w - 474px;
                         y: 1px;
                         width: 96px;
                         height: 18px;
@@ -271,7 +271,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         overflow: elide;
                     }
                     if root.installed-scan-failed[i] : UiText {
-                        x: root.list-w - 382px;
+                        x: root.list-w - 474px;
                         y: 19px;
                         width: 96px;
                         height: 18px;
@@ -283,7 +283,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
 
                     if !root.installed-scan-failed[i] : UiText {
-                        x: root.list-w - 382px;
+                        x: root.list-w - 474px;
                         y: 0;
                         width: 96px;
                         height: parent.height;
@@ -296,9 +296,9 @@ export component SoundLibraryDialog inherits Rectangle {
 
 
                     if root.confirm-delete-id != root.installed-ids[i] : Rectangle {
-                        x: root.list-w - 278px;
+                        x: root.list-w - 370px;
                         y: 5px;
-                        width: 84px;
+                        width: 176px;
                         height: 28px;
                         background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                         border-radius: Tokens.radius-sm;
@@ -339,6 +339,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             font-size: Tokens.font-size-xs;
                             horizontal-alignment: center;
                             vertical-alignment: center;
+                            wrap: word-wrap;
                         }
 
                         TouchArea {
@@ -803,7 +804,7 @@ export component SoundLibraryDialog inherits Rectangle {
             UiText {
                 x: Tokens.space-6;
                 y: 306px;
-                width: 80px;
+                width: 200px;
                 height: 18px;
                 text: @tr("可下载");
                 color: Tokens.ink-1;
@@ -812,9 +813,9 @@ export component SoundLibraryDialog inherits Rectangle {
             }
 
             if root.catalog-state == 1 : Rectangle {
-                x: Tokens.space-6 + root.list-w - 300px;
+                x: Tokens.space-6 + root.list-w - 364px;
                 y: 300px;
-                width: 96px;
+                width: 160px;
                 height: 28px;
                 background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                 border-radius: Tokens.radius-sm;
@@ -988,7 +989,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     UiText {
                         x: 288px;
                         y: 0;
-                        width: Math.max(0px, root.list-w - 288px - 310px);
+                        width: Math.max(0px, root.list-w - 288px - 402px);
                         height: parent.height;
                         text: root.pack-blocked[i] ? root.pack-block-reasons[i] : root.pack-descriptions[i];
                         color: root.pack-blocked[i] ? Tokens.warn-amber : Tokens.ink-2;
@@ -997,9 +998,9 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
 
                     UiText {
-                        x: root.list-w - 302px;
+                        x: root.list-w - 394px;
                         y: 0;
-                        width: 112px;
+                        width: 106px;
                         height: parent.height;
                         text: root.pack-sizes[i];
                         color: Tokens.ink-2;
@@ -1009,9 +1010,9 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
 
                     if root.pack-installed[i] : Rectangle {
-                        x: root.list-w - 104px;
+                        x: root.list-w - 196px;
                         y: 12px;
-                        width: 92px;
+                        width: 184px;
                         height: 28px;
                         background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                         border-radius: Tokens.radius-sm;
