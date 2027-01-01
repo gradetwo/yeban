@@ -1835,6 +1835,7 @@ export component MainWindow inherits Window {
     callback marker-jump-next();
     callback marker-jump-prev();
     callback marker-delete();
+    callback marker-rename-begin();
     callback marker-rename(string);
     in property <[MarkerListItem]> marker-list: [];
     callback marker-jump-to(string);
@@ -2507,6 +2508,7 @@ export component MainWindow inherits Window {
                 marker-jump-next => { root.marker-jump-next(); }
                 marker-jump-prev => { root.marker-jump-prev(); }
                 marker-delete => { root.marker-delete(); }
+                marker-rename-begin => { root.marker-rename-begin(); }
                 marker-rename(value) => { root.marker-rename(value); }
                 marker-list: root.marker-list;
                 marker-jump-to(id) => { root.marker-jump-to(id); }

@@ -3581,6 +3581,45 @@ mod tests {
         );
     }
 
+    /// T-FIX-2021355: 打开标记重命名编辑（内联入口与溢出层输入框
+    /// 获焦）都须通知宿主锁定目标标记身份，提交只消费锁定身份；
+    /// 任一 begin 通知或宿主锁定消费缺失，播放中跨标记提交会漂移
+    /// 改错标记，本判据变红。
+    #[test]
+    fn marker_rename_begin_locks_target_identity() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        let enter_at = transport_bar
+            .find("public function enter-marker-rename-edit()")
+            .expect("transport_bar.slint missing enter-marker-rename-edit");
+        let enter_block = &transport_bar[enter_at..transport_bar.len().min(enter_at + 600)];
+        assert!(
+            enter_block.contains("root.marker-rename-begin();"),
+            "opening inline marker rename must lock the target identity"
+        );
+        let overflow_at = transport_bar
+            .find("transport-overflow-marker-rename-field")
+            .expect("transport_bar.slint missing overflow rename field");
+        let overflow_block =
+            &transport_bar[overflow_at..transport_bar.len().min(overflow_at + 900)];
+        assert!(
+            overflow_block.contains("focus-gained => {")
+                && overflow_block.contains("root.marker-rename-begin();"),
+            "focusing the overflow rename field must lock the target identity"
+        );
+        let app = include_str!("../ui/app.slint");
+        assert!(
+            app.contains("marker-rename-begin => { root.marker-rename-begin(); }"),
+            "app.slint must forward marker-rename-begin to the host"
+        );
+        let host = include_str!("host/devices_transport.rs");
+        assert!(
+            host.contains("ui.on_marker_rename_begin({")
+                && host.contains("rename_lock.borrow_mut().take()")
+                && host.contains("marker_rename_submit_id(&project.markers, locked, from)"),
+            "host must lock on begin and submit only the locked marker"
+        );
+    }
+
     /// T-FIX-2019857: 自动化读开启时推子帽位置必须跟随 effective 值 ——
     /// lower_dock 须声明 track-volume-fractions 入参、帽 y 须读该列
     /// （与 dB 文本/无障碍值的 effective 口径同源），且 app.slint 的
