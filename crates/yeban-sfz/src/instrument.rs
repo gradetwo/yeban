@@ -3359,6 +3359,12 @@ pub(crate) fn build_region<'a>(
                     max: f32::MAX,
                 });
             }
+            if hz == 0.0 {
+                warnings.push(Warning::ZeroCutoffBypassesFilter {
+                    line,
+                    opcode: "cutoff".to_string(),
+                });
+            }
             Some(hz)
         }
         None => None,
@@ -3415,6 +3421,12 @@ pub(crate) fn build_region<'a>(
                     value: hz,
                     min: 0.0,
                     max: f32::MAX,
+                });
+            }
+            if hz == 0.0 {
+                warnings.push(Warning::ZeroCutoffBypassesFilter {
+                    line,
+                    opcode: "cutoff2".to_string(),
                 });
             }
             Some(hz)
@@ -6100,5 +6112,46 @@ mod sfz_opcode_case_and_scoped_volume_tests {
             "{clamped:?}"
         );
         assert!(clamped.contains(&("group_volume", "9", "6")), "{clamped:?}");
+    }
+}
+
+#[cfg(test)]
+mod zero_cutoff_bypass_warning_tests {
+    use crate::parser::{ParseLimits, Warning, parse_text};
+
+    #[test]
+    fn t20270101_zero_cutoff_and_cutoff2_warn_bypass() {
+        let text = "<region> sample=a.wav cutoff=0 cutoff2=0\n\
+                    <region> sample=b.wav cutoff=800 cutoff2=1200\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("parse sfz");
+        assert_eq!(inst.regions.len(), 2);
+        let zero: Vec<&str> = inst
+            .warnings()
+            .iter()
+            .filter_map(|warning| match warning {
+                Warning::ZeroCutoffBypassesFilter { opcode, .. } => Some(opcode.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            zero,
+            ["cutoff", "cutoff2"],
+            "warnings: {:?}",
+            inst.warnings()
+        );
+        // 行为不变：0 仍是整级旁通（全频通过），正截止照常生效。
+        assert_eq!(inst.regions[0].filter_cutoff(60, 100), None);
+        assert_eq!(inst.regions[0].filter_cutoff2(60, 100), None);
+        assert_eq!(inst.regions[1].filter_cutoff(60, 100), Some(800.0));
+        assert_eq!(inst.regions[1].filter_cutoff2(60, 100), Some(1200.0));
+        // 披露文案点名旁通与全频通过。
+        let shown: Vec<String> = inst.warnings().iter().map(ToString::to_string).collect();
+        assert!(
+            shown.iter().any(|w| w.contains("`cutoff=0`")
+                && w.contains("bypasses the filter entirely")
+                && w.contains("full-range unfiltered")),
+            "{shown:?}"
+        );
+        assert!(shown.iter().any(|w| w.contains("`cutoff2=0`")), "{shown:?}");
     }
 }

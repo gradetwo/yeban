@@ -328,6 +328,16 @@ pub enum Warning {
         /// 首个无宿主的调制 opcode 名（原文）。
         opcode: String,
     },
+    /// ⭐ **截止频率写成 0**（T-FIX-2020990）：`cutoff=0` / `cutoff2=0` 在
+    /// 播放层被当作「无滤波器」整级旁通（`filter_cutoff_hz` 对 `<= 0`
+    /// 返回 `None`），region 全频通过。此前装载零警告，作者写了滤波
+    /// 意图却得到无滤波结果且无从得知；现逐 region 点名披露，行为不变。
+    ZeroCutoffBypassesFilter {
+        /// 1-based 行号（`<region>` 段头所在行）。
+        line: usize,
+        /// opcode 名（`cutoff` / `cutoff2`）。
+        opcode: String,
+    },
 }
 
 impl core::fmt::Display for Warning {
@@ -419,6 +429,10 @@ impl core::fmt::Display for Warning {
             Self::ModulationWithoutSecondFilter { line, opcode } => write!(
                 f,
                 "line {line}: `{opcode}` has no effect because `cutoff2` is absent — the second filter is bypassed"
+            ),
+            Self::ZeroCutoffBypassesFilter { line, opcode } => write!(
+                f,
+                "line {line}: `{opcode}=0` bypasses the filter entirely — the region passes full-range unfiltered; set a positive cutoff in Hz or remove the opcode"
             ),
         }
     }
