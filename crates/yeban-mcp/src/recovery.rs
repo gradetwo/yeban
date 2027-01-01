@@ -1560,9 +1560,7 @@ fn sanitize_next_step_arguments(
                         .map(|p| range_aware_default(call.tool, p))
                         .unwrap_or_else(|| Value::from("<replace>"));
                     template.insert(field.to_owned(), placeholder_val);
-                    return Some(format!(
-                        "replaced invalid required `{field}` with a placeholder; fill a valid value before retrying"
-                    ));
+                    return Some(locale.render(Msg::NextStepReplacedRequired, &[field]));
                 }
                 // ISS-MYAG7HZP-8E6D66: a rejected `deviceId` on a
                 // `setParam` DeviceParam op has no default device to fall
@@ -2376,7 +2374,7 @@ fn next_step_for_domain_inner(
         "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND" | "ENTITY_NOT_FOUND" => json!({
             "tool": "yeban_query_project",
             "arguments": {},
-            "action": "先读当前工程的 entities/tracks/clips，确认目标 id 后重试"
+            "action": domain.locale().render(Msg::RecoveryReadEntitiesNextStep, &[])
         }),
         "PROPOSAL_NOT_FOUND" => json!({
             "tool": "yeban_list_proposals",

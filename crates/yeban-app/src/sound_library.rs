@@ -1445,10 +1445,10 @@ pub fn resume_plan(
 #[must_use]
 pub fn format_pack_size(size_bytes: u64, size_is_unpacked_total: bool) -> String {
     if size_bytes == 0 {
-        return "大小未知".to_owned();
+        return crate::tr!("大小未知");
     }
     if size_is_unpacked_total {
-        format!("解压后约 {}", format_size(size_bytes))
+        crate::trf!("解压后约 {}", format_size(size_bytes))
     } else {
         format_size(size_bytes)
     }

@@ -197,7 +197,7 @@ pub struct AutomationEdit {
     pub offline_render_error: Option<String>,
     /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
     pub resolved_ids: Value,
-    /// 规划期产生的说明性 warnings（乱序重排/重复 tick/f32 舍入/身份冲突/无实际写入）。
+    /// 规划期产生的说明性 warnings（f32 舍入/身份冲突/无实际写入）。
     pub plan_warnings: Vec<Value>,
     /// lane.points 回显窗口起点。
     pub points_offset: usize,
@@ -395,7 +395,7 @@ impl AutomationEdit {
                     },
                 }));
             }
-            if !self.applied_in_offline_render {
+            if self.lane_exists && !self.applied_in_offline_render {
                 let reason = self
                     .residual_reason
                     .map_or("notApplied", LaneResidual::as_str);
@@ -1413,15 +1413,19 @@ pub(crate) fn plan_with_cached_digest(
             ));
         }
         if let Some((index, previous_tick, tick)) = first_out_of_order {
-            plan_warnings.push(serde_json::json!({
-                "code": "pointsReordered",
-                "severity": "warning",
-                "blocking": false,
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "同批 `points` 非 tick 升序：points[{index}] 的 tick {tick} 小于前一项 tick {previous_tick}；                     乱序批量不会被静默重排，整批已拒绝，未写入任何点"
+                ),
+                "reason": "pointsNotSortedInBatch",
+                "field": format!("points[{index}].tick"),
                 "firstOutOfOrderIndex": index,
                 "previousTick": previous_tick,
                 "tick": tick,
-                "message": "输入 points 非 tick 升序；writtenPoints 保持输入顺序，lane.points 按 tick 排序",
-            }));
+                "stateChanged": false,
+                "hint": "请按 tick 升序排序 points 后整批重新提交",
+            ));
         }
         if let Some(warning) = beyond_project_end_warning(&input_ticks, project_end_tick) {
             plan_warnings.push(warning);
@@ -1728,7 +1732,13 @@ fn offline_render_support_with_lane(
     target: &AutomationTarget,
 ) -> (bool, Option<LaneResidual>, Option<String>) {
     let status = super::render::offline_lane_status(project, target);
-    let evaluable = lane.is_some_and(|lane| lane.read_enabled && !lane.points.is_empty());
+    let Some(lane) = lane else {
+        // No lane exists: there is nothing to apply or warn about. Keep an
+        // offline probe failure visible, but do not report a residual reason
+        // for a lane that does not exist.
+        return (false, None, status.error);
+    };
+    let evaluable = lane.read_enabled && !lane.points.is_empty();
     (evaluable && status.supported, status.residual, status.error)
 }
 
@@ -1755,49 +1765,68 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
 }
 
 /// 解析响应点回显分页窗口（`pointsOffset` / `pointsLimit`，缺省 0 / 64）。
+///
+/// T-FIX-2021220 (ISS-MYCA2SC7-579309): `pointsLimit` 的合法区间只有
+/// 1..=MAX_POINTS_LIMIT（0 不合法），故负数、0 与超上限共用同一
+/// `pointsLimitOutOfRange` 理由与文案，并带 min/max 让恢复层把
+/// nextStep 修正进合法区间；不得对负数声称「必须是非负整数」而拒绝 0。
 fn parse_points_window(arguments: &Map<String, Value>) -> Result<(usize, usize), Fault> {
     let offset = match arguments.get(POINTS_OFFSET_PARAM) {
         None | Some(Value::Null) => 0usize,
-        Some(raw) => {
-            let value = raw.as_u64().ok_or_else(|| {
-                fault_json!(
-                    invalid_param,
-                    format!("`{POINTS_OFFSET_PARAM}` 必须是非负整数，实际收到 {raw}"),
+        Some(raw) => match raw.as_u64() {
+            Some(value) => usize::try_from(value).unwrap_or(usize::MAX),
+            None => {
+                let mut data = serde_json::json!({
                     "field": POINTS_OFFSET_PARAM,
                     "reason": "invalidPointsOffset",
                     "received": raw.clone(),
-                )
-            })?;
-            usize::try_from(value).unwrap_or(usize::MAX)
-        }
+                });
+                // 负整数带 min，恢复层据此把 nextStep 修正为 0；
+                // 非整数不带，避免把 1.5 之类钳位后仍非法的值冒充修正。
+                if raw.as_i64().is_some_and(|value| value < 0) {
+                    data["min"] = Value::from(0);
+                }
+                return Err(Fault::invalid_param(
+                    format!("`{POINTS_OFFSET_PARAM}` 必须是非负整数，实际收到 {raw}"),
+                    data,
+                ));
+            }
+        },
     };
     let limit = match arguments.get(POINTS_LIMIT_PARAM) {
         None | Some(Value::Null) => DEFAULT_POINTS_LIMIT,
         Some(raw) => {
-            let value = raw.as_u64().ok_or_else(|| {
-                fault_json!(
-                    invalid_param,
-                    format!("`{POINTS_LIMIT_PARAM}` 必须是非负整数，实际收到 {raw}"),
-                    "field": POINTS_LIMIT_PARAM,
-                    "reason": "invalidPointsLimit",
-                    "received": raw.clone(),
-                )
-            })?;
-            let value = usize::try_from(value).unwrap_or(usize::MAX);
-            if value == 0 || value > MAX_POINTS_LIMIT {
-                return Err(fault_json!(
-                    invalid_param,
-                    format!(
-                        "`{POINTS_LIMIT_PARAM}` 必须在 1..={MAX_POINTS_LIMIT}，实际收到 {value}"
-                    ),
-                    "field": POINTS_LIMIT_PARAM,
-                    "reason": "pointsLimitOutOfRange",
-                    "min": 1,
-                    "max": MAX_POINTS_LIMIT,
-                    "received": value,
-                ));
+            let in_range = raw
+                .as_u64()
+                .and_then(|value| usize::try_from(value).ok())
+                .filter(|value| (1..=MAX_POINTS_LIMIT).contains(value));
+            match in_range {
+                Some(value) => value,
+                None if raw.as_i64().is_some() || raw.as_u64().is_some() => {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "`{POINTS_LIMIT_PARAM}` 必须在 1..={MAX_POINTS_LIMIT}，实际收到 {raw}"
+                        ),
+                        "field": POINTS_LIMIT_PARAM,
+                        "reason": "pointsLimitOutOfRange",
+                        "min": 1,
+                        "max": MAX_POINTS_LIMIT,
+                        "received": raw.clone(),
+                    ));
+                }
+                None => {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "`{POINTS_LIMIT_PARAM}` 必须是 1..={MAX_POINTS_LIMIT} 的整数，实际收到 {raw}"
+                        ),
+                        "field": POINTS_LIMIT_PARAM,
+                        "reason": "invalidPointsLimit",
+                        "received": raw.clone(),
+                    ));
+                }
             }
-            value
         }
     };
     Ok((offset, limit))
@@ -1867,7 +1896,12 @@ fn tick_fault(
     "nextStep": {
         "tool": "yeban_edit_automation",
         "arguments": Value::Object(template),
-        "action": format!("把 point.tick 改到 0..={max} 范围内后重试")
+        // The template tick is a substituted placeholder (0), not a
+        // correction the caller chose: replaying it as-is would write
+        // tick 0 and may overwrite an existing point there
+        // (ISS-MYCA2R0O-C488FB).
+        "needsReplacement": true,
+        "action": format!("把 point.tick 改到 0..={max} 范围内后重试；模板中的 tick 是占位值，不要原样重放")
     })
 }
 

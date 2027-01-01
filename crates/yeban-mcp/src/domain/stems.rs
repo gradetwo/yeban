@@ -127,6 +127,321 @@ pub const STEMS_MANIFEST_FORMAT: &str = "yeban-stems-manifest";
 /// manifest 的格式版本（整数；字段形状不兼容变更时抬它）。
 pub const STEMS_MANIFEST_VERSION: u64 = 1;
 
+/// T-FIX-2020771：上次 manifest 登记、本次不再产出的旧分轨清理读数。
+///
+/// 只删除上次 manifest 里 `fileName` 合法且在当前 `outDir` 内的普通文件；
+/// 无关文件（`keep.txt`、未登记的 WAV）永不删除，缺少/损坏的 manifest 绝不猜测删除。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaleStemCleanup {
+    /// 上次 manifest 状态：`valid` / `missing` / `unreadable` / `invalid`。
+    pub previous_manifest: &'static str,
+    /// 缺失之外的原因细节（损坏 / 校验失败 / 删除失败）；无则 `None`。
+    pub detail: Option<String>,
+    /// 已删除的旧分轨文件名（相对 `outDir`，按字典序）。
+    pub removed: Vec<String>,
+    /// 仍留在 `outDir` 的旧分轨/未知 WAV 文件名（相对 `outDir`，按字典序）。
+    pub residual: Vec<String>,
+}
+
+impl StaleStemCleanup {
+    /// 是否需要在校验回执与 manifest 里披露：成功清理、或者任何需要人看一眼的异常。
+    fn is_reportable(&self) -> bool {
+        match self.previous_manifest {
+            "valid" => !self.removed.is_empty() || !self.residual.is_empty(),
+            "missing" => !self.residual.is_empty(),
+            _ => true,
+        }
+    }
+
+    /// 机器可读读数（响应 `staleStemCleanup` 与 manifest 同源）。
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        let mut value = json!({
+            "previousManifest": self.previous_manifest,
+            "removed": self.removed,
+            "residual": self.residual,
+        });
+        if let Some(detail) = &self.detail
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert("detail".to_owned(), Value::from(detail.as_str()));
+        }
+        value
+    }
+
+    /// 响亮告警（并入响应/manifest 的 `warnings`；成功清理本身只走 `staleStemCleanup`）。
+    #[must_use]
+    pub fn warnings(&self) -> Vec<Value> {
+        let detail = self.detail.as_deref().unwrap_or("");
+        match self.previous_manifest {
+            "missing" if !self.residual.is_empty() => vec![json!({
+                "code": "staleStemCleanupSkipped",
+                "severity": "warning",
+                "blocking": false,
+                "reason": "manifestMissing",
+                "residualFiles": self.residual,
+                "message": format!(
+                    "上次分轨 manifest 缺失，无法确认哪些旧 WAV 是上次自有产物；本次未删除任何旧文件，保留：{}",
+                    self.residual.join(", ")
+                ),
+                "hint": "核对 residualFiles 是否为旧分轨；需要清理时请手动移走后再导出。",
+            })],
+            "missing" => Vec::new(),
+            "invalid" => vec![json!({
+                "code": "staleStemCleanupSkipped",
+                "severity": "warning",
+                "blocking": false,
+                "reason": "manifestInvalid",
+                "detail": detail,
+                "residualFiles": self.residual,
+                "message": format!(
+                    "上次分轨 manifest 损坏或校验失败（{detail}）；本次未删除任何旧文件，保留：{}",
+                    if self.residual.is_empty() { "（无）".to_owned() } else { self.residual.join(", ") }
+                ),
+                "hint": "修复或移走 stems-manifest.json 后重新导出；本次不会按损坏的清单猜测删除。",
+            })],
+            "unreadable" => vec![json!({
+                "code": "staleStemCleanupSkipped",
+                "severity": "warning",
+                "blocking": false,
+                "reason": "manifestUnreadable",
+                "detail": detail,
+                "residualFiles": self.residual,
+                "message": format!(
+                    "上次分轨 manifest 无法读取（{detail}）；本次未删除任何旧文件，保留：{}",
+                    if self.residual.is_empty() { "（无）".to_owned() } else { self.residual.join(", ") }
+                ),
+                "hint": "检查 stems-manifest.json 权限/可读性后重新导出。",
+            })],
+            "valid" if !self.residual.is_empty() => vec![json!({
+                "code": "staleStemCleanupIncomplete",
+                "severity": "warning",
+                "blocking": false,
+                "reason": "staleStemNotRemoved",
+                "removedFiles": self.removed,
+                "residualFiles": self.residual,
+                "detail": detail,
+                "message": format!(
+                    "上次 manifest 登记、本次未产出的旧分轨未能全部删除：保留：{}；{}",
+                    self.residual.join(", "), detail
+                ),
+                "hint": "检查 residualFiles 是否为目录/符号链接或无权限删除；手动清理后再导出。",
+            })],
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// 上次 manifest 的解析结果（只读、不删文件；唯一解析入口）。
+enum PreviousManifest {
+    Missing,
+    Valid(BTreeSet<String>),
+    Unreadable(String),
+    Invalid(String),
+}
+
+/// 仅接受单个普通 `.wav` 文件名：拒绝路径分隔符、`..`、绝对路径、隐藏/临时名。
+fn is_safe_stem_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name.ends_with(&format!(".{STEM_FILE_EXTENSION}"))
+        && !name.contains(['/', '\\', '\0'])
+        && Path::new(name).components().count() == 1
+        && matches!(
+            Path::new(name).components().next(),
+            Some(std::path::Component::Normal(_))
+        )
+}
+
+/// 读取并严格校验 `<outDir>/stems-manifest.json`；不合法时返回原因，绝不部分信任。
+fn read_previous_manifest(out_dir: &Path) -> PreviousManifest {
+    let manifest_path = out_dir.join(STEMS_MANIFEST_FILE_NAME);
+    let bytes = match std::fs::read(&manifest_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return PreviousManifest::Missing;
+        }
+        Err(error) => return PreviousManifest::Unreadable(error.to_string()),
+    };
+    let value: Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(error) => return PreviousManifest::Invalid(format!("JSON 解析失败: {error}")),
+    };
+    let Some(object) = value.as_object() else {
+        return PreviousManifest::Invalid("manifest 根不是 JSON 对象".to_owned());
+    };
+    if object.get("format").and_then(Value::as_str) != Some(STEMS_MANIFEST_FORMAT) {
+        return PreviousManifest::Invalid(format!("format 不是 {STEMS_MANIFEST_FORMAT}"));
+    }
+    if object.get("version").and_then(Value::as_u64) != Some(STEMS_MANIFEST_VERSION) {
+        return PreviousManifest::Invalid(format!("version 不是 {STEMS_MANIFEST_VERSION}"));
+    }
+    let Some(stems) = object.get("stems").and_then(Value::as_array) else {
+        return PreviousManifest::Invalid("stems 缺失或不是数组".to_owned());
+    };
+    let mut names = BTreeSet::new();
+    for (index, row) in stems.iter().enumerate() {
+        let Some(name) = row
+            .as_object()
+            .and_then(|row| row.get("fileName"))
+            .and_then(Value::as_str)
+        else {
+            return PreviousManifest::Invalid(format!("stems[{index}].fileName 缺失或不是字符串"));
+        };
+        if !is_safe_stem_file_name(name) {
+            return PreviousManifest::Invalid(format!(
+                "stems[{index}].fileName 非法或不安全: {name:?}"
+            ));
+        }
+        names.insert(name.to_owned());
+    }
+    PreviousManifest::Valid(names)
+}
+
+/// 枚举 `outDir` 直接子项里本次未产出的 `.wav`（只读，供缺失/损坏 manifest 的残留告警）。
+fn unowned_wav_files(out_dir: &Path, current: &BTreeSet<&str>) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(out_dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name.ends_with(&format!(".{STEM_FILE_EXTENSION}")) && !current.contains(name.as_str()))
+                .then_some(name)
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// T-FIX-2020771：只在上次 manifest 登记的文件里清理本次未再产出的旧分轨。
+///
+/// 委托方在写新 manifest 之前调用（`write` 与 GUI/CLI 落盘入口共用同一路径）；
+/// 取消/部分批次不清理（旧 manifest 与旧分轨保持不动）。
+pub fn reconcile_stale_stems(batch: &StemBatch) -> Option<StaleStemCleanup> {
+    if batch.cancelled || !batch.missing_track_ids.is_empty() {
+        return None;
+    }
+    let out_dir = &batch.request.out_dir;
+    let current: BTreeSet<&str> = batch
+        .stems
+        .iter()
+        .map(|row| row.file_name.as_str())
+        .collect();
+    let cleanup = match read_previous_manifest(out_dir) {
+        PreviousManifest::Missing => StaleStemCleanup {
+            previous_manifest: "missing",
+            detail: None,
+            removed: Vec::new(),
+            residual: unowned_wav_files(out_dir, &current),
+        },
+        PreviousManifest::Unreadable(reason) => StaleStemCleanup {
+            previous_manifest: "unreadable",
+            detail: Some(reason),
+            removed: Vec::new(),
+            residual: unowned_wav_files(out_dir, &current),
+        },
+        PreviousManifest::Invalid(reason) => StaleStemCleanup {
+            previous_manifest: "invalid",
+            detail: Some(reason),
+            removed: Vec::new(),
+            residual: unowned_wav_files(out_dir, &current),
+        },
+        PreviousManifest::Valid(previous) => {
+            let mut removed = Vec::new();
+            let mut residual = Vec::new();
+            let mut details = Vec::new();
+            for name in previous {
+                if current.contains(name.as_str()) {
+                    continue;
+                }
+                let Some(path) = out_dir
+                    .join(&name)
+                    .strip_prefix(out_dir)
+                    .ok()
+                    .and_then(|tail| {
+                        (tail.components().count() == 1 && tail.file_name().is_some())
+                            .then(|| out_dir.join(tail))
+                    })
+                else {
+                    residual.push(name);
+                    continue;
+                };
+                match std::fs::symlink_metadata(&path) {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => {
+                        details.push(format!("{name}: {error}"));
+                        residual.push(name);
+                    }
+                    Ok(metadata) if metadata.file_type().is_file() => {
+                        match std::fs::remove_file(&path) {
+                            Ok(()) => removed.push(name),
+                            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                            Err(error) => {
+                                details.push(format!("{name}: {error}"));
+                                residual.push(name);
+                            }
+                        }
+                    }
+                    Ok(_) => {
+                        details.push(format!("{name}: 不是普通文件（目录/符号链接等），未删除"));
+                        residual.push(name);
+                    }
+                }
+            }
+            removed.sort();
+            residual.sort();
+            StaleStemCleanup {
+                previous_manifest: "valid",
+                detail: (!details.is_empty()).then(|| details.join("; ")),
+                removed,
+                residual,
+            }
+        }
+    };
+    cleanup.is_reportable().then_some(cleanup)
+}
+
+/// GUI 覆盖预检用：上次有效 manifest 登记且仍存在的自有分轨路径（与清理同一校验）。
+#[must_use]
+pub fn previous_manifest_owned_files(out_dir: &Path) -> Vec<PathBuf> {
+    let PreviousManifest::Valid(names) = read_previous_manifest(out_dir) else {
+        return Vec::new();
+    };
+    names
+        .into_iter()
+        .map(|name| out_dir.join(name))
+        .filter(|path| path.exists())
+        .collect()
+}
+
+/// 把清理读数与告警并入响应/manifest（唯一拼装点，与持久化警告槽位互不覆盖）。
+fn insert_stale_cleanup(value: &mut Value, cleanup: Option<&StaleStemCleanup>) {
+    let Some(cleanup) = cleanup.filter(|cleanup| cleanup.is_reportable()) else {
+        return;
+    };
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    map.insert("staleStemCleanup".to_owned(), cleanup.to_value());
+    let extra = cleanup.warnings();
+    if extra.is_empty() {
+        return;
+    }
+    let warnings = map
+        .entry("warnings".to_owned())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if let Value::Array(warnings) = warnings {
+        warnings.extend(extra);
+        let total = warnings.len();
+        if map.contains_key("warningCount") {
+            map.insert("warningCount".to_owned(), Value::from(total));
+        }
+    }
+}
+
 /// 一次已校验的分轨导出请求（**还没有渲染**）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StemRequest {
@@ -847,6 +1162,17 @@ impl StemBatch {
     /// ⭐ 落盘 manifest 的**机器可读**内容（报告 ⑩）。
     #[must_use]
     pub fn manifest_value(&self, completed: &[StemRow], durability_warnings: &[String]) -> Value {
+        self.manifest_value_with_cleanup(completed, durability_warnings, None)
+    }
+
+    /// [`manifest_value`] 的 T-FIX-2020771 版本：并入旧分轨清理读数/告警。
+    #[must_use]
+    fn manifest_value_with_cleanup(
+        &self,
+        completed: &[StemRow],
+        durability_warnings: &[String],
+        stale_cleanup: Option<&StaleStemCleanup>,
+    ) -> Value {
         let mut value = json!({
             "format": STEMS_MANIFEST_FORMAT,
             "version": STEMS_MANIFEST_VERSION,
@@ -897,6 +1223,7 @@ impl StemBatch {
         insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
         insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, completed.len());
+        insert_stale_cleanup(&mut value, stale_cleanup);
         if self.cancelled {
             value["cancelled"] = json!(true);
         }
@@ -980,6 +1307,17 @@ impl StemBatch {
     /// 成功落盘后的响应 `data`（D5：`partial:false`）。
     #[must_use]
     pub fn response_data(&self, completed: &[StemRow], durability_warnings: &[String]) -> Value {
+        self.response_data_with_cleanup(completed, durability_warnings, None)
+    }
+
+    /// [`response_data`] 的 T-FIX-2020771 版本：并入旧分轨清理读数/告警。
+    #[must_use]
+    fn response_data_with_cleanup(
+        &self,
+        completed: &[StemRow],
+        durability_warnings: &[String],
+        stale_cleanup: Option<&StaleStemCleanup>,
+    ) -> Value {
         let mut map = Map::new();
         map.insert(
             "stems".to_owned(),
@@ -1064,6 +1402,7 @@ impl StemBatch {
         insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
         insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, completed.len());
+        insert_stale_cleanup(&mut value, stale_cleanup);
         if self.cancelled {
             value["cancelled"] = json!(true);
             value["partial"] = json!(true);
@@ -2765,24 +3104,38 @@ pub fn write_manifest_with_durability(
     batch: &StemBatch,
     durability_warnings: &[String],
 ) -> Result<(PathBuf, Option<String>), Fault> {
+    write_manifest_with_durability_with_cleanup(batch, durability_warnings)
+        .map(|(path, warning, _)| (path, warning))
+}
+
+/// [`write_manifest_with_durability`] 的 T-FIX-2020771 版本：先清理上次
+/// manifest 登记、本次不再产出的旧分轨，并把清理读数一并交给调用方披露。
+pub fn write_manifest_with_durability_with_cleanup(
+    batch: &StemBatch,
+    durability_warnings: &[String],
+) -> Result<(PathBuf, Option<String>, Option<StaleStemCleanup>), Fault> {
     let path = batch.manifest_path();
     // T-FIX-2016182：取消且零提交时不写 manifest——旧 manifest 与旧分轨
     // 一并保持逐字节不变，与“旧文件未改动”文案一致。
     if batch.cancelled && batch.stems.is_empty() {
-        return Ok((path, None));
+        return Ok((path, None, None));
     }
-    let mut text =
-        serde_json::to_string_pretty(&batch.manifest_value(&batch.stems, durability_warnings))
-            .map_err(|error| {
-                super::error::from_io(
-                    "序列化分轨 manifest",
-                    &std::io::Error::new(std::io::ErrorKind::InvalidData, error),
-                )
-            })?;
+    let stale_cleanup = reconcile_stale_stems(batch);
+    let mut text = serde_json::to_string_pretty(&batch.manifest_value_with_cleanup(
+        &batch.stems,
+        durability_warnings,
+        stale_cleanup.as_ref(),
+    ))
+    .map_err(|error| {
+        super::error::from_io(
+            "序列化分轨 manifest",
+            &std::io::Error::new(std::io::ErrorKind::InvalidData, error),
+        )
+    })?;
     text.push('\n');
     let durability = store::write_project_atomic_with_durability(&path, text.as_bytes())
         .map_err(|fault| manifest_failed(batch, &fault, durability_warnings))?;
-    Ok((path, durability.warning().map(str::to_owned)))
+    Ok((path, durability.warning().map(str::to_owned), stale_cleanup))
 }
 
 /// manifest 落盘失败的**部分成功回执**（T-FIX-501）。
@@ -2868,13 +3221,17 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
     }
     store::guard_file_output(&batch.manifest_path(), None, "json")?;
     if batch.streamed {
-        let (_path, manifest_warning) =
-            write_manifest_with_durability(batch, &batch.durability_warnings)?;
+        let (_path, manifest_warning, stale_cleanup) =
+            write_manifest_with_durability_with_cleanup(batch, &batch.durability_warnings)?;
         let mut warnings = batch.durability_warnings.clone();
         if let Some(warning) = manifest_warning.as_deref() {
             push_durability_warning(&mut warnings, warning);
         }
-        return Ok(batch.response_data(&batch.stems, &warnings));
+        return Ok(batch.response_data_with_cleanup(
+            &batch.stems,
+            &warnings,
+            stale_cleanup.as_ref(),
+        ));
     }
     std::fs::create_dir_all(&batch.request.out_dir)
         .map_err(|error| super::error::from_io("创建分轨输出目录", &error))?;
@@ -2921,11 +3278,12 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
             }
         }
     }
-    let (_path, manifest_warning) = write_manifest_with_durability(batch, &warnings)?;
+    let (_path, manifest_warning, stale_cleanup) =
+        write_manifest_with_durability_with_cleanup(batch, &warnings)?;
     if let Some(warning) = manifest_warning.as_deref() {
         push_durability_warning(&mut warnings, warning);
     }
-    Ok(batch.response_data(&batch.stems, &warnings))
+    Ok(batch.response_data_with_cleanup(&batch.stems, &warnings, stale_cleanup.as_ref()))
 }
 
 /// T-FIX-2003176：写盘失败时尽力写一份**部分成功 manifest**。

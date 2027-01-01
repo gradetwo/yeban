@@ -24,7 +24,7 @@
 | `macroIndex` | `integer` | 否 | `0` | Macro: 宏下标 (默认 0) |
 | `ticks` | `array` | 否 | —（说明未给） | 要读取自动化值的 tick 列表 (保持给定顺序; 最多 256 个) |
 | `point` | `object` | 否 | —（说明未给） | 要写入的一个点 {tick, value, curve?}; curve 只认 Linear \| Exponential \| Logarithmic \| SCurve \| Hold \| Step (与模型 CurveType 同一份词汇表, 不接受别名；Hold 保持起点值到下一节点、Step 在起点立即跳到终点值), 省略时按 Linear; 不给 point / points = 只读调用 (一位都不改) |
-| `points` | `array` | 否 | —（说明未给） | Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit. `curve` 只认 Linear \| Exponential \| Logarithmic \| SCurve \| Hold \| Step（Hold 保持起点值到下一节点、Step 在起点立即跳到终点值；省略沿用已有点曲线或按 Linear）。同批重复 tick 会整批拒绝（不做 last-wins 覆盖） |
+| `points` | `array` | 否 | —（说明未给） | Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit. `curve` 只认 Linear \| Exponential \| Logarithmic \| SCurve \| Hold \| Step（Hold 保持起点值到下一节点、Step 在起点立即跳到终点值；省略沿用已有点曲线或按 Linear）。同批重复 tick 会整批拒绝（不做 last-wins 覆盖）；points 非 tick 升序也会整批拒绝（pointsNotSortedInBatch，不静默重排） |
 | `pointsOffset` | `integer` | 否 | `0` | 响应 lane.points / writtenPoints 分页起点（缺省 0；与 pointsLimit 配合可全量枚举 >64 点） |
 | `pointsLimit` | `integer` | 否 | `64` | 响应 lane.points / writtenPoints 分页窗口大小（缺省 64，范围 1..=10000；截断时 warnings 给 nextPointsOffset） |
 | `pointId` | `string` | 否 | —（说明未给） | 点的显式 EntityId; 也可放在 `point.pointId`（二者同时给必须一致）；缺省由 (目标, tick) 确定性派生 (同一 tick 重复写 = 更新同一点) |

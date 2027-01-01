@@ -8834,3 +8834,35 @@ msgid "先点选一行提案，「采纳 / 放弃」才会亮起：领域的合�
 msgstr "Selecciona primero una fila de propuesta para activar Aceptar / Rechazar: fusionar y rechazar exigen un proposalId explícito."
 msgid "待审提案 1 条"
 msgstr "1 propuesta pendiente"
+# --- T-FIX-2020767: 二级对话框状态行 / 音源条目 ---
+
+msgid "回调实时优先级：等待首帧自检"
+msgstr "Prioridad en tiempo real de la devolución: esperando el primer fotograma"
+
+msgid "回调实时优先级：{} {}"
+msgstr "Prioridad en tiempo real de la devolución: {} {}"
+
+msgid "回调实时优先级失败：{}"
+msgstr "Error de prioridad en tiempo real de la devolución: {}"
+
+msgid "未给原因"
+msgstr "sin motivo indicado"
+
+msgid "音频回调：连续（xrun 0）"
+msgstr "Devolución de audio: continua (xrun 0)"
+
+msgid "音频回调：xrun {} 次 · 最大间隔 {} 帧"
+msgstr "Devolución de audio: {} xruns · intervalo máx. {} fotogramas"
+
+msgid "音频回调：xrun {} 次 · 最大间隔 {} 帧（{} ms）"
+msgstr "Devolución de audio: {} xruns · intervalo máx. {} fotogramas ({} ms)"
+
+msgid "大小未知"
+msgstr "Tamaño desconocido"
+
+msgid "解压后约 {}"
+msgstr "unos {} descomprimido"
+
+msgid "{} · {} 个文件"
+msgstr "{} · {} archivos"
+

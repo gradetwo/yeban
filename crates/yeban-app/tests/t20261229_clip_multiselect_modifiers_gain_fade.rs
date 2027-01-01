@@ -587,3 +587,100 @@ fn gain_out_of_range_rejects_with_legal_range_and_no_mutation() {
         }
     }
 }
+
+// T-FIX-2020784：修饰键点击的选区切换必须延迟到左键释放（pointer-up）再提交，
+// 禁止在 pointer-down 内同步回调宿主改动选区块模型（真实事件循环下会回调重入挂死）。
+// 同时覆盖无选区时 Shift/Ctrl 点击的明确行为：Shift 点击选中该片段，Ctrl 点击再减选为空。
+#[test]
+fn modifier_click_defers_selection_toggle_until_pointer_up() {
+    let mut h = boot();
+    let clips = h.clips.clone();
+
+    // 1) 普通点击选中 clips[0]。
+    click_clip(&mut h, clips[0], None, PointerEventButton::Left);
+    assert_eq!(selected_clips(&h.port), vec![clips[0].to_string()]);
+
+    // 2) Shift 按下阶段只记录意图，不得立刻改选区；释放后才加选。
+    let pos = clip_center(&mut h.port, clips[1]);
+    h.port.window().key_press(Key::Shift);
+    h.port.window().pointer_down(pos, PointerEventButton::Left);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree after shift down");
+    assert_eq!(
+        selected_clips(&h.port),
+        vec![clips[0].to_string()],
+        "Shift pointer-down must not synchronously toggle selection (reentrant callback freeze)"
+    );
+    h.port.window().pointer_up(pos, PointerEventButton::Left);
+    h.port.window().key_release(Key::Shift);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree after shift up");
+    let after_shift = selected_clips(&h.port);
+    assert_eq!(
+        after_shift.len(),
+        2,
+        "Shift click must add after release: {after_shift:?}"
+    );
+    assert!(after_shift.contains(&clips[0].to_string()));
+    assert!(after_shift.contains(&clips[1].to_string()));
+
+    // 3) Ctrl 按下阶段同样不改选区；释放后减选 clips[0]。
+    let pos0 = clip_center(&mut h.port, clips[0]);
+    h.port.window().key_press(Key::Control);
+    h.port.window().pointer_down(pos0, PointerEventButton::Left);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree after ctrl down");
+    assert_eq!(
+        selected_clips(&h.port).len(),
+        2,
+        "Ctrl pointer-down must not synchronously toggle selection"
+    );
+    h.port.window().pointer_up(pos0, PointerEventButton::Left);
+    h.port.window().key_release(Key::Control);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree after ctrl up");
+    assert_eq!(selected_clips(&h.port), vec![clips[1].to_string()]);
+
+    // 4) 清空选区：Ctrl 再点剩余唯一片段 clips[1] 减选为空。
+    let pos1 = clip_center(&mut h.port, clips[1]);
+    h.port.window().key_press(Key::Control);
+    h.port.window().pointer_down(pos1, PointerEventButton::Left);
+    h.port.window().pointer_up(pos1, PointerEventButton::Left);
+    h.port.window().key_release(Key::Control);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree clear to empty");
+    assert!(
+        selected_clips(&h.port).is_empty(),
+        "Ctrl click sole clip must clear selection"
+    );
+
+    // 5) 无选区时 Shift 点击：down 不动，up 只选中被点片；Ctrl 再点同一片减选为空。
+    let p2 = clip_center(&mut h.port, clips[2]);
+    h.port.window().key_press(Key::Shift);
+    h.port.window().pointer_down(p2, PointerEventButton::Left);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree empty shift down");
+    assert!(
+        selected_clips(&h.port).is_empty(),
+        "empty selection must stay empty on down"
+    );
+    h.port.window().pointer_up(p2, PointerEventButton::Left);
+    h.port.window().key_release(Key::Shift);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree empty shift up");
+    assert_eq!(selected_clips(&h.port), vec![clips[2].to_string()]);
+
+    h.port.window().key_press(Key::Control);
+    h.port.window().pointer_down(p2, PointerEventButton::Left);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree sole ctrl down");
+    assert_eq!(selected_clips(&h.port), vec![clips[2].to_string()]);
+    h.port.window().pointer_up(p2, PointerEventButton::Left);
+    h.port.window().key_release(Key::Control);
+    h.port.window().request_redraw();
+    let _ = h.port.refresh_tree(None).expect("tree sole ctrl up");
+    assert!(
+        selected_clips(&h.port).is_empty(),
+        "Ctrl click sole selected clip must deselect to empty after release"
+    );
+}

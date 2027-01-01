@@ -994,7 +994,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setParam",
-    "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需设备寻址 `deviceId`（稳定身份，推荐）或 `slotIndex`（当前槽位；二选一或同给须一致，不一致 ⇒ `deviceIdSlotMismatch`，身份不存在 ⇒ `deviceNotFound` 不回退槽位），加 `paramIndex` 或 `paramName` 按名寻址)。量二选一: `value` 绝对值, 或 `delta` 相对增量 (服务端逐实例基于当前值相加、保持各实例偏移, 同批多实例一次调用完成, 不需全表读回; delta 结果越界钳位到边界并在 `resolvedParams`/`warnings` 披露 `clamped`（绝对 `value` 越界仍整批原子拒绝）; 两者同给 ⇒ `setParamValueDeltaAmbiguous`, 都不给 ⇒ `setParamValueOrDeltaRequired`)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value`/`delta` 结果必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。操作对象上的多余键**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownSetParamField`, 带多余键名与可用键); ⛔ 不静默忽略、不回退缺省。成功响应 `resolvedParams` 回显有界 (上限 32 条, 总数与截断见 `resolvedParamsCount` / `resolvedParamsTruncated`，三条泳道同形：每条带 `lane`/`trackId`/`previousValue`（写入前）与 `appliedValue`（钳位后实际值），设备参数另含命中的 `deviceId`，`delta` 模式另带请求的 `delta`，钳位时另带 `clamped:true`/`requestedValue`，`warnings` 的 `setParamDeltaClamped` 同步带 `clamped`/`previousValue`；`delta:0` 或与当前值相同的 `setParam` 不再空转建提交，整批同值返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning)",
+    "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需设备寻址 `deviceId`（稳定身份，推荐）或 `slotIndex`（当前槽位；二选一或同给须一致，不一致 ⇒ `deviceIdSlotMismatch`，身份不存在 ⇒ `deviceNotFound` 不回退槽位），加 `paramIndex` 或 `paramName` 按名寻址)。量二选一: `value` 绝对值, 或 `delta` 相对增量 (服务端逐实例基于当前值相加、保持各实例偏移, 同批多实例一次调用完成, 不需全表读回; delta 结果越界钳位到边界并在 `resolvedParams`/`warnings` 披露 `clamped`（绝对 `value` 越界仍整批原子拒绝）; 两者同给 ⇒ `setParamValueDeltaAmbiguous`, 都不给 ⇒ `setParamValueOrDeltaRequired`)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value`/`delta` 结果必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。操作对象上的多余键**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownSetParamField`, 带多余键名与可用键); ⛔ 不静默忽略、不回退缺省。成功响应 `resolvedParams` 回显有界 (上限 32 条, 总数与截断见 `resolvedParamsCount` / `resolvedParamsTruncated`，三条泳道同形：每条带 `lane`/`trackId`/`previousValue`（写入前）与 `appliedValue`（钳位后实际值），设备参数另含命中的 `deviceId`，`delta` 模式另带请求的 `delta`，钳位时另带 `clamped:true`/`requestedValue`，`warnings` 的 `setParamDeltaClamped` 同步带 `clamped`/`previousValue`/`opIndex`+`opIndexBasis:\"submittedOps\"`（提交 `ops[]` 下标而非 `opSummary` 下标）/`noOp`（已在边界钳位同值被丢弃时 true）；混批同值丢弃的 `noOp` warning 带被丢弃的提交下标 `opIndices`，提案标题只数有效 op；`delta:0` 或与当前值相同的 `setParam` 不再空转建提交，整批同值返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning)",
                 &["kind", "lane"],
                 json!({
                     "kind": kind("setParam"),
@@ -1339,7 +1339,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setPlacementCue",
-                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入与清除不存在的 cue 返回 applied:false/unchanged:true/noOpCount 与 noOp warning，不建提交/提案；已有 cue 改值默认拒绝，须显式 overwrite:true 并披露旧值→新值；cue 号与 cue 名跨 placement 必须唯一（撞名整批原子拒绝 CONFLICT/duplicatePlacementCueName 并点名冲突 placement/编号/tick，同批互换名字合法）；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
+                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入与清除不存在的 cue 返回 applied:false/unchanged:true/noOpCount 与 noOp warning，不建提交/提案；已有 cue 改值或全清到全空默认拒绝，须显式 overwrite:true 并披露旧值→新值（全清披露 cueCleared:true 与旧 cue）；cue 号与 cue 名跨 placement 必须唯一（撞名整批原子拒绝 CONFLICT/duplicatePlacementCueName 并点名冲突 placement/编号/tick，同批互换名字合法）；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
                 &["kind", "trackId", "placementId"],
                 json!({
                     "kind": kind("setPlacementCue"),
@@ -1349,7 +1349,7 @@ pub fn ops_items() -> Value {
                     "number": { "type": ["string", "null"], "maxLength": 64, "description": "舞台 cue 号如 Q12（≤64 码点；null 清除，省略保留）" },
                     "notes": { "type": ["string", "null"], "maxLength": 2000, "description": "cue 备注（≤2000 码点；null 清除，省略保留）" },
                     "standby": { "type": "boolean", "description": "待机提示开关（省略保留）" },
-                    "overwrite": { "type": "boolean", "description": "显式覆盖既有 cue 的开关（默认 false）：同 placement 改值/改号默认响亮拒绝（placementCueOverwrite）；传 true 才允许覆盖，并在回执 warnings 披露 placementCueOverwritten 旧值→新值" },
+                    "overwrite": { "type": "boolean", "description": "显式覆盖既有 cue 的开关（默认 false）：同 placement 改值/改号/全清到全空默认响亮拒绝（placementCueOverwrite）；传 true 才允许覆盖或清除，并在回执 warnings 披露 placementCueOverwritten 旧值→新值" },
                 }),
                 true,
             ),

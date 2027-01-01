@@ -199,7 +199,7 @@ fn multi_mode_and_orphan_params_reject_loudly() {
     let err = run_tool_err_debug(
         &mut domain,
         "yeban_export_diagnostics",
-        json!({ "dryRun": false }),
+        json!({ "dryRun": true }),
     );
     assert!(err.contains("exportDiagnosticsOrphanParameter"), "{err}");
 

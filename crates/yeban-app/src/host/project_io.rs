@@ -9452,6 +9452,9 @@ pub(super) struct ExportRangeSelection {
     pub(super) section: Option<String>,
     /// 模型钳制范围时的提示（追加「；警告：…」）；无则 None。
     pub(super) clamp_hint: Option<String>,
+    /// T-FIX-2020755：「选中片段」范围实际命中的摆放个数；其余范围 None。
+    /// 多选时范围是并集跨度（含片段间未选内容），标签必须如实披露。
+    pub(super) selection_count: Option<usize>,
 }
 
 impl ExportRangeSelection {
@@ -9475,6 +9478,23 @@ impl ExportRangeSelection {
         if let Some(hint) = &self.clamp_hint {
             label = crate::i18n::trf_in(lang, "{}；警告：{}", &[label, hint.clone()]);
         }
+        // T-FIX-2020755：多选片段的导出范围是并集跨度，片段之间的未选
+        // 内容也在产物里；只报「选中片段 起–止」会误导为只导出所选片段。
+        if self.mode == ExportRangeMode::Selection
+            && let Some(count) = self.selection_count.filter(|count| *count > 1)
+        {
+            let multi = crate::l9!(lang;
+                format!("多选 {count} 个片段（并集跨度，含片段间未选内容）");
+                format!("{count} clips selected (union span, includes unselected content between clips)");
+                format!("{count} clips sélectionnés (plage d'union, inclut le contenu non sélectionné entre les clips)");
+                format!("{count} clips seleccionados (rango de unión, incluye contenido no seleccionado entre clips)");
+                format!("{count} clipes selecionados (intervalo de união, inclui conteúdo não selecionado entre clipes)");
+                format!("{count} クリップ選択中（和集合の範囲、クリップ間の未選択内容を含む）");
+                format!("{count}개 클립 선택됨(합집합 구간, 클립 사이 미선택 내용 포함)");
+                format!("выбрано клипов: {count} (диапазон-объединение, включает невыбранное содержимое между клипами)");
+                format!("{count} Clips ausgewählt (Vereinigungsbereich, enthält nicht ausgewählte Inhalte zwischen den Clips)"));
+            label = format!("{label} · {multi}");
+        }
         if self.mode != ExportRangeMode::Full {
             // T-FIX-2020660：显式区间样本精确导出，末端不施加 5 ms 尾帧淡出；
             // 读数与结果行同源披露，不再静默改写区间末端样本。
@@ -9495,6 +9515,15 @@ pub(super) fn cycle_tick_span(ui: &MainWindow) -> Option<(u64, u64)> {
 /// 当前选中片段的 tick 并集：直接从 `project.tracks` 的摆放表 O(tracks + clips) 求并集，
 /// 避免为了算几个选中剪辑的起止 tick 而全量构造 `ViewState::from_project`（含十万音符投影）。
 pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> Option<(u64, u64)> {
+    selection_span_count(ui, project).map(|(span, _count)| span)
+}
+
+/// T-FIX-2020755：同 [`selection_tick_span`]，并报实际命中的摆放个数，
+/// 供导出标签与状态栏如实披露多选（选集里已失效的 id 不计数）。
+pub(super) fn selection_span_count(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+) -> Option<((u64, u64), usize)> {
     let ids = selected_clip_ulids_or_primary(ui);
     if ids.is_empty() {
         return None;
@@ -9507,6 +9536,7 @@ pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> 
         return None;
     }
     let mut span: Option<(u64, u64)> = None;
+    let mut count: usize = 0;
     for id in project.display_track_ids() {
         let Some(track) = project.tracks.get(&id) else {
             continue;
@@ -9516,13 +9546,14 @@ pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> 
                 continue;
             }
             let end_tick = placement.start_tick.checked_add(placement.duration_ticks)?;
+            count += 1;
             span = Some(match span {
                 None => (placement.start_tick, end_tick),
                 Some((start, end)) => (start.min(placement.start_tick), end.max(end_tick)),
             });
         }
     }
-    span
+    span.map(|span| (span, count))
 }
 
 /// 全工程自然时长帧数（与全曲导出同一口径：可闻尾 + 自动导出尾）。
@@ -9602,6 +9633,7 @@ fn selection_from_range(
         duration_seconds: frames as f64 / f64::from(sample_rate_hz),
         section: section.map(str::to_owned),
         clamp_hint,
+        selection_count: None,
     }
 }
 
@@ -9746,6 +9778,7 @@ pub(super) fn mode_range(
             duration_seconds: 0.0,
             section: None,
             clamp_hint: None,
+            selection_count: None,
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
@@ -9756,9 +9789,11 @@ pub(super) fn mode_range(
             range_from_ticks(mode, span, project, sample_rate_hz)
         }
         ExportRangeMode::Selection => {
-            let span = selection_tick_span(ui, project)
+            let (span, count) = selection_span_count(ui, project)
                 .ok_or_else(|| crate::tr!("当前没有选中片段：先在编曲区选中片段，或改选全曲。"))?;
-            range_from_ticks(mode, span, project, sample_rate_hz)
+            let mut selection = range_from_ticks(mode, span, project, sample_rate_hz)?;
+            selection.selection_count = Some(count);
+            Ok(selection)
         }
         ExportRangeMode::Custom => {
             let start_text = ui.get_export_wav_custom_start();
@@ -9814,6 +9849,32 @@ pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, Str
             text.trim()
         )
     })
+}
+
+/// 导出时长覆盖解析（预检与实导出唯一口径，T-FIX-2020763）。
+///
+/// 返回 (seconds_override, frames_override) 喂给 WavExportOptions::resolve：
+/// - 非全曲区间：时长格 auto 或留空都按区间帧数导出——留空绝不回落
+///   DEFAULT_WAV_SECONDS（8 秒）静默落盘；手填时长是用户覆盖值，原样保留
+///   （结果行同时披露区间标签与实际秒数）。
+/// - 全曲：手填时长原样；留空按工程可闻末端（空工程为 None，底层 8 秒
+///   最小默认只剩这一处）。
+pub(super) fn export_duration_overrides(
+    range: &ExportRangeSelection,
+    seconds_auto: bool,
+    seconds: Option<f32>,
+    project_end_seconds: Option<f32>,
+) -> (Option<f32>, Option<u64>) {
+    if range.mode != ExportRangeMode::Full {
+        if seconds_auto || seconds.is_none() {
+            return (None, Some(range.frames));
+        }
+        return (seconds, None);
+    }
+    match seconds {
+        Some(value) => (Some(value), None),
+        None => (project_end_seconds, None),
+    }
 }
 
 /// 解析本次导出范围；循环/选中范围在缺范围时**响亮失败**（⛔ 不回落全曲）。
@@ -12901,8 +12962,8 @@ pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &
 #[cfg(test)]
 mod export_range_label_i18n_tests {
     use super::{
-        ExportRangeMode, humanize_module_receipt, module_receipt, stems_eta_seconds,
-        stems_progress_timing_suffix,
+        ExportRangeMode, ExportRangeSelection, export_duration_overrides, humanize_module_receipt,
+        module_receipt, stems_eta_seconds, stems_progress_timing_suffix,
     };
     use crate::cli::Language;
 
@@ -13147,5 +13208,58 @@ mod export_range_label_i18n_tests {
         assert!(suffix.contains("10s elapsed"), "{suffix}");
         assert!(suffix.contains("ETA ~10s"), "{suffix}");
         assert!(stems_progress_timing_suffix(crate::cli::Language::EnUs, None, 50).is_empty());
+    }
+
+    /// T-FIX-2020763：非全曲区间 + 时长格留空（手改清空后 auto=false）
+    /// 必须按区间帧数导出，绝不回落 8 秒默认静默落盘；auto 同口径；
+    /// 手填时长保留为用户覆盖；全曲留空按工程末端。
+    #[test]
+    fn t20270101_range_blank_seconds_never_falls_back_to_8s() {
+        let range = |mode, frames| ExportRangeSelection {
+            mode,
+            start_frame: 48_000,
+            frames,
+            start_seconds: 1.0,
+            duration_seconds: frames as f64 / 48_000.0,
+            section: None,
+            clamp_hint: None,
+            selection_count: None,
+        };
+        for mode in [
+            ExportRangeMode::Custom,
+            ExportRangeMode::Cycle,
+            ExportRangeMode::Selection,
+            ExportRangeMode::Section,
+        ] {
+            // 留空 + auto 关（旧口径落 8 秒）：按区间帧数。
+            assert_eq!(
+                export_duration_overrides(&range(mode, 96_000), false, None, Some(30.0)),
+                (None, Some(96_000)),
+                "{mode:?} blank seconds must use range frames"
+            );
+            // auto：按区间帧数（即便格里残留旧值）。
+            assert_eq!(
+                export_duration_overrides(&range(mode, 96_000), true, Some(8.0), Some(30.0)),
+                (None, Some(96_000))
+            );
+            // 手填：用户覆盖原样保留。
+            assert_eq!(
+                export_duration_overrides(&range(mode, 96_000), false, Some(3.5), Some(30.0)),
+                (Some(3.5), None)
+            );
+        }
+        let full = range(ExportRangeMode::Full, 0);
+        assert_eq!(
+            export_duration_overrides(&full, false, None, Some(30.0)),
+            (Some(30.0), None)
+        );
+        assert_eq!(
+            export_duration_overrides(&full, false, Some(12.0), Some(30.0)),
+            (Some(12.0), None)
+        );
+        assert_eq!(
+            export_duration_overrides(&full, true, None, None),
+            (None, None)
+        );
     }
 }

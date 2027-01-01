@@ -8496,7 +8496,7 @@ fn read_optional_scene_bool(
     match payload.get(field) {
         None => Ok(None),
         Some(value) => value.as_bool().map(Some).ok_or_else(|| {
-            fault_json!(invalid_param, format!("`{SCENE_PAYLOAD_FIELD}.{field}` 必须是布尔, 实际收到 {value}"), "field": format!("{SCENE_PAYLOAD_FIELD}.{field}"),
+            fault_json!(invalid_param, format!("`{SCENE_PAYLOAD_FIELD}.{field}` 必须是布尔, 实际收到 {}", bounded_value_echo(value)), "field": format!("{SCENE_PAYLOAD_FIELD}.{field}"),
                     "reason": "valueMustBeBoolean",
                     "received": value,)
         }),
@@ -8858,8 +8858,9 @@ fn parse_track_flag_value(
     };
     raw.as_bool().ok_or_else(|| {
         fault_json!(invalid_param, format!(
-                "`ops[{index}]` 的 `{kind}.{field}` 必须是布尔, 实际收到 {raw} \
-                 (开关不做真假值强转: `1` / `\"true\"` 都不是布尔)"
+                "`ops[{index}]` 的 `{kind}.{field}` 必须是布尔, 实际收到 {} \
+                 (开关不做真假值强转: `1` / `\"true\"` 都不是布尔)",
+                bounded_value_echo(raw)
             ), "field": field,
                 "reason": "valueMustBeBoolean",
                 "received": raw,)
@@ -9276,7 +9277,7 @@ fn read_optional_lane_bool(lane: &Map<String, Value>, field: &str) -> Result<Opt
     match lane.get(field) {
         None => Ok(None),
         Some(value) => value.as_bool().map(Some).ok_or_else(|| {
-            fault_json!(invalid_param, format!("`{field}` 必须是布尔, 实际收到 {value}"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{field}"),
+            fault_json!(invalid_param, format!("`{field}` 必须是布尔, 实际收到 {}", bounded_value_echo(value)), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{field}"),
                     "reason": "valueMustBeBoolean",
                     "received": value,)
         }),
@@ -10500,6 +10501,14 @@ impl ParamEcho {
         let mut warning = serde_json::json!({
             "code": "setParamDeltaClamped",
             "opIndex": self.op_index,
+            // T-FIX-2021190: `opIndex` indexes the caller's submitted
+            // `ops[]`, not the proposal's `opSummary` (which holds only
+            // effective ops). A delta clamped at the boundary it already
+            // sits on is dropped as a no-op, so its submitted index has
+            // no `opSummary` entry; `noOp` says that outright instead of
+            // leaving a dangling index.
+            "opIndexBasis": "submittedOps",
+            "noOp": self.previous_value == self.applied_value,
             "lane": self.lane,
             "trackId": self.track_id.to_canonical_string(),
             "clamped": true,
@@ -10558,6 +10567,9 @@ pub fn param_echo_clamp_warnings(echoes: &[ParamEcho]) -> Vec<Value> {
             "code": "setParamDeltaClamped",
             "clamped": true,
             "clampedCount": clamped.len(),
+            "opIndexBasis": "submittedOps",
+            "submittedOpIndices": clamped.iter().take(4).map(|echo| echo.op_index).collect::<Vec<_>>(),
+            "noOpCount": clamped.iter().filter(|echo| echo.previous_value == echo.applied_value).count(),
             "truncated": true,
             "message": "setParam delta results left the legal range and were clamped to the boundary; individual clamp warnings are bounded, see resolvedParams for the bounded per-parameter echo",
         }));
@@ -10662,7 +10674,11 @@ pub fn compile_with_param_echoes_and_deleted(
 }
 
 /// 带参数回显与预模拟工程副本的编译结果（避免重复整库深拷贝与重放）。
-pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>, usize);
+pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>, Vec<usize>);
+
+/// Compiled ops, the simulated project, and the submitted indices of
+/// ops dropped as same-value no-ops (T-FIX-2021190).
+pub(crate) type CompiledOps = (Vec<Op>, Option<YebanProjectV1>, Vec<usize>);
 
 /// 波纹移位后的段落写回 op（`insertTime` 与 `deleteRange` 共用）：
 /// 只改起止 tick，其余字段（名/色等）原样保留。
@@ -10729,7 +10745,7 @@ pub(crate) fn compile_with_param_echoes_and_sim_attributed_locale(
     locale: Locale,
 ) -> Result<CompiledWithSim, Fault> {
     let mut echoes = Vec::new();
-    let (compiled, simulated, no_op_count) = compile_inner(
+    let (compiled, simulated, no_op_op_indices) = compile_inner(
         project,
         track_id,
         clip_id,
@@ -10739,7 +10755,7 @@ pub(crate) fn compile_with_param_echoes_and_sim_attributed_locale(
         is_deleted_in_history,
         locale,
     )?;
-    Ok((compiled, echoes, simulated, no_op_count))
+    Ok((compiled, echoes, simulated, no_op_op_indices))
 }
 
 /// 把一批 [`NoteOp`] 编译成模型 `Op`（错误表见 [`compile_inner`]）。
@@ -11869,6 +11885,11 @@ struct CompileTracking {
     origins: Vec<OpOrigin>,
     collected_failures: Vec<(usize, Fault)>,
     no_op_count: usize,
+    /// Submitted `ops[]` indices of ops dropped as same-value no-ops
+    /// (T-FIX-2021190: the proposal title counts effective ops only and
+    /// the `noOp` warning names the dropped submitted indices, so the
+    /// title / `opCount` / warning disclosures correlate).
+    no_op_op_indices: Vec<usize>,
 }
 
 /// `compile` 的实现本体（错误表见此）。
@@ -11882,7 +11903,7 @@ fn compile_inner(
     param_echoes: Option<&mut Vec<ParamEcho>>,
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
     locale: Locale,
-) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
+) -> Result<CompiledOps, Fault> {
     // T-FIX-2020349: `setParam` failures are collected across the whole
     // batch instead of aborting at the first bad op, so one round trip
     // reports every bad op (atomically rejected either way).
@@ -12612,7 +12633,7 @@ fn compile_inner_tracked(
     mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
     tracking: &mut CompileTracking,
     locale: Locale,
-) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
+) -> Result<CompiledOps, Fault> {
     if ops
         .iter()
         .any(|op| matches!(op, NoteOp::DeleteRange { .. }))
@@ -12633,7 +12654,7 @@ fn compile_inner_tracked(
         {
             let compiled =
                 compile_delete_range(project, *start_tick, *end_tick, track_ids.as_deref())?;
-            return Ok((compiled, None, 0));
+            return Ok((compiled, None, Vec::new()));
         }
     }
     let self_addressed_only = NoteOp::all_ops_address_their_own_track(ops);
@@ -12690,9 +12711,10 @@ fn compile_inner_tracked(
     {
         let mut compiled = Vec::with_capacity(ops.len());
         let mut no_op_count = 0usize;
+        let mut no_op_op_indices = Vec::new();
         let mut names: BTreeMap<EntityId, String> = BTreeMap::new();
         let mut colors: BTreeMap<EntityId, Option<String>> = BTreeMap::new();
-        for op in ops {
+        for (parent_idx, op) in ops.iter().enumerate() {
             match op {
                 NoteOp::SetTrackName {
                     track_id, new_name, ..
@@ -12712,6 +12734,8 @@ fn compile_inner_tracked(
                     if let Some(compiled_op) = filter_same_value_ops(compiled_op, &mut no_op_count)
                     {
                         compiled.push(compiled_op);
+                    } else {
+                        no_op_op_indices.push(parent_idx);
                     }
                     names.insert(*track_id, new_name.clone());
                 }
@@ -12734,13 +12758,15 @@ fn compile_inner_tracked(
                     if let Some(compiled_op) = filter_same_value_ops(compiled_op, &mut no_op_count)
                     {
                         compiled.push(compiled_op);
+                    } else {
+                        no_op_op_indices.push(parent_idx);
                     }
                     colors.insert(*track_id, new_color.clone());
                 }
                 _ => unreachable!("已确认仅含音轨元数据形态"),
             }
         }
-        return Ok((compiled, None, no_op_count));
+        return Ok((compiled, None, no_op_op_indices));
     }
     let mut compiled = Vec::with_capacity(ops.len());
     let structural_fast = ops.iter().all(|op| {
@@ -13696,10 +13722,13 @@ fn compile_inner_tracked(
                     ));
                 }
                 let new_cue = (!merged.is_empty()).then_some(merged);
-                if let (Some(old), Some(new)) = (old_cue.as_ref(), new_cue.as_ref())
-                    && old != new
+                // 全清到全空（new_cue=None）同样是覆盖既有 cue，不得绕过
+                // overwrite 守卫静默删除（T-FIX-2021419）。
+                if let Some(old) = old_cue.as_ref()
+                    && new_cue.as_ref() != Some(old)
                     && !overwrite
                 {
+                    let new = new_cue.clone().unwrap_or_default();
                     return Err(fault_json!(conflict,
                         format!(
                             "placement {placement_id} 已有 cue（名称 `{}`，编号 `{}`），本次写入将覆盖为（名称 `{}`，编号 `{}`）；覆盖既有 cue 默认拒绝，整批已原子拒绝，工程状态未变",
@@ -13724,8 +13753,9 @@ fn compile_inner_tracked(
                         "proposedName": new.name,
                         "proposedNumber": new.number,
                         "changedFields": new.changed_fields_from(old),
+                        "cueCleared": new_cue.is_none(),
                         "stateChanged": false,
-                        "nextStep": "如确认覆盖既有 cue，请显式传 overwrite:true（回执 warnings 将披露旧值→新值）；或先清除原 cue 后重新设置",
+                        "nextStep": "如确认覆盖既有 cue，请显式传 overwrite:true（回执 warnings 将披露旧值→新值）",
                     ));
                 }
                 Op::SetClipPlacementCue {
@@ -15037,6 +15067,10 @@ fn compile_inner_tracked(
         };
         let Some(compiled_op) = filter_same_value_ops(compiled_op, &mut tracking.no_op_count)
         else {
+            // T-FIX-2021190: remember which submitted op was dropped so
+            // the title can count effective ops and the `noOp` warning
+            // can name the dropped submitted index.
+            tracking.no_op_op_indices.push(parent_idx);
             continue;
         };
         // Cascade-remove orphan automation lanes referencing a removed device slot or
@@ -15299,7 +15333,11 @@ fn compile_inner_tracked(
         }
         compiled.push(compiled_op);
     }
-    Ok((compiled, Some(project), tracking.no_op_count))
+    Ok((
+        compiled,
+        Some(project),
+        std::mem::take(&mut tracking.no_op_op_indices),
+    ))
 }
 
 /// 从各轨宏映射中移除指向指定路由边集合的 `SendGain` 目标；回执用
@@ -16401,6 +16439,38 @@ fn duplicate_placement_cue_number_fault(
 /// 目标不存在、重复新建等形态不在此判（编译循环响亮拒绝），终态表只收
 /// 顺序上可达的写入。
 fn validate_batch_final_uniqueness(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
+    // T-FIX-2021221：同一音轨同批两次 setTrackName 在编译期统一拒绝，
+    // dryRun、autoMerge:false 提案创建与 autoMerge:true 三面同口径。
+    // 此前只有 autoMerge:true 的 fast-edit 逐 op 对批前文档 precheck
+    // 会响亮拒绝，dryRun 却报 wouldChangeState=true 成功、提案合并
+    // 静默 last-wins 覆盖第一条改名。已落盘的旧提案由提案合并侧的
+    // duplicate_set_track_name_conflict 同口径拦截。
+    let mut renamed: BTreeMap<EntityId, (usize, &str)> = BTreeMap::new();
+    for (index, op) in ops.iter().enumerate() {
+        let NoteOp::SetTrackName {
+            track_id, new_name, ..
+        } = op
+        else {
+            continue;
+        };
+        if let Some(&(first_index, first_name)) = renamed.get(track_id) {
+            return Err(fault_json!(
+                conflict,
+                format!(
+                    "同一音轨 {track_id} 在同批被 setTrackName 两次（opIndex {first_index} 改为 `{first_name}`、opIndex {index} 改为 `{new_name}`），整批已原子拒绝，工程状态未变"
+                ),
+                "reason": "duplicateSetTrackNameTarget",
+                "trackId": track_id.to_canonical_string(),
+                "firstOpIndex": first_index,
+                "opIndex": index,
+                "firstName": first_name,
+                "name": new_name,
+                "stateChanged": false,
+                "hint": "同一音轨只保留一条 setTrackName（直接给最终名字）；两条轨改名互换或改成不同名字可同批提交",
+            ));
+        }
+        renamed.insert(*track_id, (index, new_name.as_str()));
+    }
     if ops.iter().any(|op| {
         matches!(
             op,
@@ -17296,6 +17366,12 @@ pub fn placement_overlap_warnings(
     updates: &[(EntityId, ClipPlacement)],
 ) -> Vec<Value> {
     let mut warnings = Vec::new();
+    // T-FIX-2020510: every placement touched by this update set is represented
+    // by its final update (or moved away); its pre-edit copy on the source
+    // track must not linger as an overlap candidate. Without this, a
+    // cross-track swap called with the pre-edit project reports phantom
+    // same-start overlaps against the other placement's vacated slot.
+    let touched_ids: Vec<EntityId> = updates.iter().map(|(_, placement)| placement.id).collect();
     for (track_id, updated) in updates {
         let Some(track) = project.tracks.get(track_id) else {
             continue;
@@ -17305,7 +17381,7 @@ pub fn placement_overlap_warnings(
             .clips
             .values()
             .copied()
-            .filter(|placement| placement.id != updated.id)
+            .filter(|placement| placement.id != updated.id && !touched_ids.contains(&placement.id))
             .collect();
         for (other_track, other_update) in updates {
             if other_track != track_id || other_update.id == updated.id {
@@ -18199,6 +18275,71 @@ fn resolve_batch_remove(
         &entries,
         Value::Null,
     )?;
+    // 冻结预检汇总全部阻挡项（ISS-MYC8W4B4-BE4A91）：模型层只报首个
+    // FrozenTrack 的内部 trackId，调用方无从知道选区里哪些 placementId
+    // 落在哪些冻结轨上；这里整批原子拒绝并逐条点名。
+    let blockers: Vec<Value> = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (placement_id, actual_track_id, _))| {
+            let track = project.tracks.get(actual_track_id)?;
+            track.is_frozen().then(|| {
+                serde_json::json!({
+                    "placementId": placement_id.to_canonical_string(),
+                    "trackId": actual_track_id.to_canonical_string(),
+                    "trackName": track.name,
+                    "batchIndex": index,
+                    "index": index,
+                })
+            })
+        })
+        .collect();
+    if !blockers.is_empty() {
+        let blocking_track_count = blockers
+            .iter()
+            .filter_map(|blocker| blocker["trackId"].as_str())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        let summary = blockers
+            .iter()
+            .map(|blocker| {
+                format!(
+                    "摆放 {} 位于冻结音轨「{}」({})",
+                    blocker["placementId"].as_str().unwrap_or_default(),
+                    blocker["trackName"].as_str().unwrap_or_default(),
+                    blocker["trackId"].as_str().unwrap_or_default(),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("；");
+        let blocker_count = blockers.len();
+        let first = blockers[0].clone();
+        return Err(Fault::conflict(
+            format!(
+                "批量 remove 的 `placementIds` 中有 {} 条位于 {} 条冻结音轨，整批 {total} 条全部未删除：{summary}；请先解冻这些音轨，或把这些 placementId 移出选区后重试",
+                blockers.len(),
+                blocking_track_count,
+            ),
+            with_batch_counts(
+                PLACEMENT_KIND_REMOVE,
+                serde_json::json!({
+                    "reason": "frozenTrackBlockers",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                    "placementKind": PLACEMENT_KIND_REMOVE,
+                    "placementId": first["placementId"],
+                    "trackId": first["trackId"],
+                    "trackName": first["trackName"],
+                    "batchIndex": first["batchIndex"],
+                    "index": first["index"],
+                    "blockers": blockers,
+                    "blockerCount": blocker_count,
+                    "blockingTrackCount": blocking_track_count,
+                    "affectedIdCount": total,
+                    "hint": "先解冻 blockers 中列出的全部音轨，或把其中的 placementId 移出选区后重试；整批原子校验，不会只删除其中几条",
+                }),
+            ),
+        ));
+    }
     Ok(removals)
 }
 
@@ -19296,6 +19437,67 @@ mod transport_config_tests {
             Some(240),
             "改预备拍不得清掉保存的播放头"
         );
+    }
+}
+
+#[cfg(test)]
+mod track_flag_bool_echo_tests {
+    //! T-FIX-2021376: 布尔错类型 detail 不得全量回显畸形大字符串
+    //! （`value`/`mute`/`solo` 三分支 + 同族 scene/lane 布尔读法）。
+    use super::{parse_ops, read_optional_lane_bool, read_optional_scene_bool};
+    use crate::domain::error::Fault;
+    use serde_json::{Map, Value, json};
+
+    fn assert_bounded(fault: &Fault) {
+        let Fault::Domain {
+            message,
+            data: Some(data),
+            ..
+        } = fault
+        else {
+            panic!("期望领域失败, 实际 {fault:?}");
+        };
+        assert_eq!(data["reason"], json!("valueMustBeBoolean"));
+        assert!(
+            message.chars().count() < 400,
+            "detail 必须有界, 实际 {} 字符",
+            message.chars().count()
+        );
+        assert!(
+            message.contains("100000 chars total"),
+            "detail 必须披露总长度, 实际: {message}"
+        );
+    }
+
+    #[test]
+    fn malformed_bool_detail_echo_is_bounded() {
+        let long = "x".repeat(100_000);
+        for payload in [
+            json!([{ "kind": "setTrackMute", "value": long }]),
+            json!([{ "kind": "setTrackMute", "mute": long }]),
+            json!([{ "kind": "setTrackSolo", "value": long }]),
+            json!([{ "kind": "setTrackSolo", "solo": long }]),
+            json!([{ "kind": "setTrackPolarity", "value": long }]),
+            json!([{ "kind": "setTrackPolarity", "invert_polarity": long }]),
+        ] {
+            let fault = parse_ops(&payload).expect_err("字符串开关必须被拒");
+            assert_bounded(&fault);
+        }
+        let mut object = Map::new();
+        object.insert("create".to_owned(), Value::String(long.clone()));
+        assert_bounded(
+            &read_optional_scene_bool(&object, "create").expect_err("字符串布尔必须被拒"),
+        );
+        assert_bounded(
+            &read_optional_lane_bool(&object, "create").expect_err("字符串布尔必须被拒"),
+        );
+        // 短输入保持原样回显，既有文案不变。
+        let fault = parse_ops(&json!([{ "kind": "setTrackMute", "mute": "yes" }]))
+            .expect_err("字符串开关必须被拒");
+        let Fault::Domain { message, .. } = &fault else {
+            panic!("期望领域失败, 实际 {fault:?}");
+        };
+        assert!(message.contains("实际收到 \"yes\""), "实际: {message}");
     }
 }
 

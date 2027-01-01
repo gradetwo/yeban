@@ -2202,25 +2202,6 @@ pub fn render_callback_converted_with_gap(
     render_callback_converted(state, data, channels);
 }
 
-/// **音频回调健康读数的一行诊断文本**（UI 状态行/`--latency` 共用同一个纯函数）。
-#[must_use]
-pub fn audio_callback_health_line(stats: &EngineStats, sample_rate: u32) -> String {
-    if stats.xrun_count == 0 {
-        return "音频回调：连续（xrun 0）".to_owned();
-    }
-    if sample_rate == 0 {
-        return format!(
-            "音频回调：xrun {} 次 · 最大间隔 {} 帧",
-            stats.xrun_count, stats.max_gap_frames
-        );
-    }
-    let max_ms = stats.max_gap_frames as f64 * 1_000.0 / f64::from(sample_rate);
-    format!(
-        "音频回调：xrun {} 次 · 最大间隔 {} 帧（{max_ms:.1} ms）",
-        stats.xrun_count, stats.max_gap_frames
-    )
-}
-
 /// 以已装箱的 [`EngineRuntime`] 打开默认输出设备，避免在调用栈上按值搬运整份运行时
 pub fn open_output_boxed(
     want: &EngineConfig,

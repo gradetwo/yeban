@@ -8873,7 +8873,17 @@ pub(super) fn resolve_proposal(
     decision: crate::proposals::ProposalDecision,
 ) {
     match source.resolve(&decision) {
-        Ok(()) => apply_proposal_drawer(ui, source, DrawerIntent::default()),
+        Ok(()) => {
+            apply_proposal_drawer(ui, source, DrawerIntent::default());
+            // T-FIX-2021184：处置已保存提案（拒绝/采纳）改变提案段 ⇒ 工程变脏，
+            // 状态栏必须当场按账本刷新；只刷抽屉会停在「已保存」假成功，
+            // 直到下一次编辑/撤销才翻正。
+            #[cfg(feature = "in-process-mcp")]
+            if let Some(authority) = source.authority() {
+                let port = crate::undo::UndoPort::from_authority(authority.clone());
+                super::project_io::refresh_save_status_after_edit(ui, &port);
+            }
+        }
         Err(message) => {
             apply_proposal_drawer(
                 ui,
@@ -9082,6 +9092,9 @@ pub fn apply_clip_selection_with_region(
         } else {
             fill_region_card(ui, project, primary);
         }
+        // T-FIX-2020755：片段选集落点即时刷新状态栏选区格（音符选区刚被
+        // 清空，状态栏改报片段选区个数/跨度，不残留旧音符选区或「选区 无」）。
+        publish_selection_status_from_project(ui, project, &[]);
     }
 }
 

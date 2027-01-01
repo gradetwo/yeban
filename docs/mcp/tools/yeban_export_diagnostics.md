@@ -20,7 +20,7 @@
 | `referenceAudioPath` | `string` | 否 | —（说明未给） | REQ-10：母带 A/B 对照参考音频路径（与 `compareMasterPath` 同给）；约束：≤1024 |
 | `suggestPeq` | `boolean` | 否 | `true` | REQ-10：母带 A/B 对照时是否生成保守 PEQ 建议及模拟预测误差（默认 true） |
 | `matchReferenceDir` | `string` | 否 | —（说明未给） | REQ-10：参考分轨目录路径，按轨名匹配参考 WAV 并返回逐轨参考 RMS/activeRmsDb/LUFS 对照表；约束：≤1024 |
-| `dryRun` | `boolean` | 否 | `false` | REQ-10 / REQ-12：`matchReferenceDir` / `wetDryTargets` 模式下是否仅返回对照表而不修改工程（默认 true；false 时写入内存工程并标脏） |
+| `dryRun` | `boolean` | 否 | `true` | REQ-10 / REQ-12：`matchReferenceDir` / `wetDryTargets` 模式下是否仅返回对照表而不修改工程（默认 true；false 时写入内存工程并标脏） |
 | `referenceTrackMap` | `object` | 否 | —（说明未给） | REQ-10：显式分轨映射对象 `{ 工程轨名或 trackId: 参考文件名或路径 }`（如 `{"人声·主唱": "p_vox.wav"}`）；命中该轨时只认指定目标，目标缺失报 unmatched 并披露原因，不回退扫描替换 |
 | `referenceNamePattern` | `string` | 否 | —（说明未给） | REQ-10：参考分轨命名模板（如 `p_{key}.wav`，支持 `{key}`/`{name}`/`{trackId}` 占位符）；未命中报 unmatched 并披露原因，不回退扫描替换。无显式指定时扫描精确同名优先，模糊子串命中带 matchMethod=fuzzySubstring 与 warnings，且 dryRun=false 不写入模糊校准；约束：≤256 |
 | `trackFilter` | `array` | 否 | —（说明未给） | REQ-10：可选仅参与参考匹配的轨道名称或 trackId 白名单数组 |

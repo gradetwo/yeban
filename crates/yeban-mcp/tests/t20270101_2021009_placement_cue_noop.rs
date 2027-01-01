@@ -217,16 +217,21 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
     let _ = run_tool(&mut domain, "yeban_redo", json!({ "steps": 1 }));
     assert_eq!(domain.active_project().unwrap().placement_cues.len(), 2);
 
-    // Clearing an existing cue is a real change, then clearing again no-ops.
+    // Clearing an existing cue is a real change (overwrite:true since
+    // T-FIX-2021419), then clearing again no-ops.
     let cleared = run_tool(
         &mut domain,
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null, "number": null, "notes": null, "standby": false }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null, "number": null, "notes": null, "standby": false, "overwrite": true }]
         }),
     );
-    assert_eq!(cleared["warnings"], json!([]), "{cleared}");
+    assert_eq!(
+        cleared["warnings"][0]["code"],
+        json!("placementCueOverwritten"),
+        "{cleared}"
+    );
     assert_eq!(domain.active_project().unwrap().placement_cues.len(), 1);
     assert_noop(
         &mut domain,

@@ -863,6 +863,9 @@ impl Dispatcher {
                     "protocolVersionSupported": supported,
                     "locale": self.locale().code(),
                     "localeSource": self.locale_source,
+                    "fallback": false,
+                    "fallbackLocale": null,
+                    "translationMissing": [],
                     "supportedLocales": Locale::supported_codes(),
                     "toolsListDescriptionLanguage": "fixed-as-authored",
                 },
@@ -973,11 +976,16 @@ impl Dispatcher {
             Err(error) => {
                 let error =
                     crate::recovery::tool_call_error(&error, request.params.as_ref(), &self.domain);
+                let error = if self.locale_error.is_none() {
+                    annotate_error_locale(error, self.locale())
+                } else {
+                    error
+                };
                 return (http_status_for(&error), Err(error));
             }
         };
         let started = Instant::now();
-        let outcome = self.evaluate_tool_call_inner(context, request, &call);
+        let (status, payload) = self.evaluate_tool_call_inner(context, request, &call);
         if let Some(event) = self.timing.record(
             call.tool.name,
             call.tool.category,
@@ -986,7 +994,14 @@ impl Dispatcher {
         ) {
             eprintln!("{}", event.loud_line());
         }
-        outcome
+        let payload = match payload {
+            Ok(value) => Ok(value),
+            Err(error) if self.locale_error.is_none() => {
+                Err(annotate_error_locale(error, self.locale()))
+            }
+            Err(error) => Err(error),
+        };
+        (status, payload)
     }
 
     /// `tools/call` 管线的第 4–7 步（scope 检查 → dryRun 短路 → 幂等去重 → 执行）。
@@ -1006,6 +1021,7 @@ impl Dispatcher {
                     Ok(wrap_mcp_call_result(
                         crate::recovery::enrich_tool_value(result, call, &self.domain),
                         call.tool.name,
+                        self.locale(),
                     )),
                 ),
                 Err(error) => (
@@ -1086,7 +1102,14 @@ impl Dispatcher {
                     },
                 });
                 let enriched = crate::recovery::enrich_tool_value(value, call, &self.domain);
-                return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
+                return (
+                    200,
+                    Ok(wrap_mcp_call_result(
+                        enriched,
+                        call.tool.name,
+                        self.locale(),
+                    )),
+                );
             }
             // T-FIX-2021123 (ISS-MYC52QHX-948DAF)：`yeban_save_project`
             // 是状态同步而非一次性副作用——同键同参命中缓存时先核当前
@@ -1105,7 +1128,14 @@ impl Dispatcher {
                 )
             {
                 let enriched = crate::recovery::enrich_tool_value(conflict, call, &self.domain);
-                return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
+                return (
+                    200,
+                    Ok(wrap_mcp_call_result(
+                        enriched,
+                        call.tool.name,
+                        self.locale(),
+                    )),
+                );
             }
             // T-FIX-2020680 (ISS-MYA8IP1Z-3D7A17)：同键同参永远回首次缓存，
             // 与中间状态无关。旧实现要求 `state_revision` 未变，任意中间
@@ -1153,6 +1183,7 @@ impl Dispatcher {
             Ok(value) => Ok(wrap_mcp_call_result(
                 crate::recovery::enrich_tool_value(value, call, &self.domain),
                 call.tool.name,
+                self.locale(),
             )),
             Err(error) => Err(crate::recovery::enrich_impl_error(error, call)),
         };
@@ -1535,7 +1566,11 @@ fn refreshed_render_start_result(cached: &CachedOutcome, domain: &Domain) -> Opt
     data.insert("state".to_owned(), snapshot.get("state")?.clone());
     data.insert("phase".to_owned(), snapshot.get("phase")?.clone());
     let raw = crate::tools::ToolResponse::success(Value::Object(data)).to_value();
-    Some(wrap_mcp_call_result(raw, "yeban_render_master_start"))
+    Some(wrap_mcp_call_result(
+        raw,
+        "yeban_render_master_start",
+        domain.locale(),
+    ))
 }
 
 /// 异步渲染启动回执的幂等重放有效性：任务仍在渲染 ⇒ 合并；已完成 ⇒ 产出文件
@@ -1715,6 +1750,20 @@ fn scalar_fact(value: &Value) -> Option<Value> {
     }
 }
 
+/// Warnings disclosed by a success payload: top-level `warnings`, or the
+/// nested `preview.warnings` carried by a dryRun receipt (T-FIX-2020510).
+fn response_warnings(data: &Map<String, Value>) -> Option<&Vec<Value>> {
+    data.get("warnings")
+        .and_then(Value::as_array)
+        .filter(|warnings| !warnings.is_empty())
+        .or_else(|| {
+            data.get("preview")
+                .and_then(|preview| preview.get("warnings"))
+                .and_then(Value::as_array)
+                .filter(|warnings| !warnings.is_empty())
+        })
+}
+
 /// 从 `data` 派生紧凑键值事实：顶层标量 + `project` 的关键标量，逐字来自 `data`。
 fn response_facts(value: &Value) -> Map<String, Value> {
     let mut facts = Map::new();
@@ -1745,9 +1794,7 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert(key.to_owned(), Value::from(count));
             }
         }
-        if let Some(warnings) = data.get("warnings").and_then(Value::as_array)
-            && !warnings.is_empty()
-        {
+        if let Some(warnings) = response_warnings(data) {
             facts.insert("warningCount".to_owned(), Value::from(warnings.len()));
             let codes: Vec<String> = warnings
                 .iter()
@@ -1871,6 +1918,10 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                     "restoredPendingCount"
                         | "restoredProposalIdsTruncated"
                         | "omittedRestoredProposalIdCount"
+                        | "locale"
+                        | "fallback"
+                        | "fallbackLocale"
+                        | "translationMissing"
                 )
             {
                 continue;
@@ -1924,8 +1975,154 @@ fn carries_full_data(tool_name: &str) -> bool {
     )
 }
 
-fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
+/// 统一 locale/回退披露（T-FIX-2020768 / T-FIX-2020776）：响应可能含未翻译
+/// 的中文（非中文 locale）或英文 recovery（中文 locale）时，必须 truthful
+/// 标注 fallback/fallbackLocale/translationMissing，不能静默假称 false/[]。
+fn contains_cjk(text: &str) -> bool {
+    text.chars()
+        .any(|ch| matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF))
+}
+
+fn prose_needs_fallback(text: &str, locale: Locale) -> bool {
+    match locale {
+        Locale::ZhCn => {
+            // 中文 locale 下 server-authored action/expected 不应退化为整句英文；
+            // 至少两个英文词且足够长才判为英文 recovery，避免误伤 dryRun 等标识符。
+            !contains_cjk(text)
+                && text.chars().filter(char::is_ascii_alphabetic).count() >= 8
+                && text.split_whitespace().count() >= 2
+        }
+        Locale::JaJp => false,
+        _ => contains_cjk(text),
+    }
+}
+
+fn collect_untranslated(value: &Value, locale: Locale, path: &str, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, item) in map {
+                let next = if path.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{path}.{key}")
+                };
+                let prose_key = match key.as_str() {
+                    "note" => true,
+                    "action" => path.ends_with("nextStep"),
+                    "detail" | "hint" | "message" | "expected" => {
+                        path.contains("error") || path.contains("warnings[")
+                    }
+                    _ => false,
+                };
+                if prose_key
+                    && let Some(text) = item.as_str()
+                    && prose_needs_fallback(text, locale)
+                {
+                    out.push(next.clone());
+                }
+                collect_untranslated(item, locale, &next, out);
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                collect_untranslated(item, locale, &format!("{path}[{index}]"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn insert_locale_disclosure(
+    map: &mut Map<String, Value>,
+    locale: Locale,
+    fallback: bool,
+    fallback_locale: Value,
+    missing: &[String],
+) {
+    map.insert("locale".to_owned(), Value::from(locale.code()));
+    map.insert("fallback".to_owned(), Value::Bool(fallback));
+    map.insert("fallbackLocale".to_owned(), fallback_locale);
+    map.insert(
+        "translationMissing".to_owned(),
+        Value::Array(missing.iter().cloned().map(Value::from).collect()),
+    );
+}
+
+fn annotate_data_map(
+    map: &mut Map<String, Value>,
+    locale: Locale,
+    fallback: bool,
+    fb: &Value,
+    missing: &[String],
+) {
+    insert_locale_disclosure(map, locale, fallback, fb.clone(), missing);
+    // JSON-RPC error 形状里可能还嵌着 ToolResponse 的 error.data，一并披露。
+    if let Some(nested) = map
+        .get_mut("error")
+        .and_then(|error| error.get_mut("data"))
+        .and_then(Value::as_object_mut)
+    {
+        insert_locale_disclosure(nested, locale, fallback, fb.clone(), missing);
+    }
+}
+
+fn annotate_value_locale(value: &mut Value, locale: Locale) {
+    let mut missing = Vec::new();
+    collect_untranslated(value, locale, "", &mut missing);
+    missing.sort();
+    missing.dedup();
+    let fallback = !missing.is_empty();
+    let fb = if fallback {
+        Value::from(if locale == Locale::ZhCn {
+            "en-US"
+        } else {
+            "zh-CN"
+        })
+    } else {
+        Value::Null
+    };
+    if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
+        annotate_data_map(data, locale, fallback, &fb, &missing);
+    }
+    if let Some(data) = value
+        .get_mut("error")
+        .and_then(|error| error.get_mut("data"))
+        .and_then(Value::as_object_mut)
+    {
+        annotate_data_map(data, locale, fallback, &fb, &missing);
+    }
+}
+
+fn annotate_error_locale(mut error: ErrorObject, locale: Locale) -> ErrorObject {
+    let mut data = error
+        .data
+        .take()
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    let mut probe = data.clone();
+    probe.insert("message".to_owned(), Value::from(error.message.clone()));
+    let probe = serde_json::json!({ "error": { "data": Value::Object(probe), "message": error.message.clone() } });
+    let mut missing = Vec::new();
+    collect_untranslated(&probe, locale, "", &mut missing);
+    missing.sort();
+    missing.dedup();
+    let fallback = !missing.is_empty();
+    let fb = if fallback {
+        Value::from(if locale == Locale::ZhCn {
+            "en-US"
+        } else {
+            "zh-CN"
+        })
+    } else {
+        Value::Null
+    };
+    annotate_data_map(&mut data, locale, fallback, &fb, &missing);
+    error.with_data(Value::Object(data))
+}
+
+fn wrap_mcp_call_result(mut value: Value, tool_name: &str, locale: Locale) -> Value {
     const STRUCTURED_CONTENT_CAP_BYTES: usize = 16 * 1024;
+    annotate_value_locale(&mut value, locale);
     let is_error = value.get("status").and_then(Value::as_str) == Some("error");
     let facts = if is_error {
         Map::new()
@@ -1995,6 +2192,14 @@ fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
         } else {
             Value::Object(facts.clone())
         };
+        let mut structured = structured;
+        if let Some(object) = structured.as_object_mut() {
+            for key in ["locale", "fallback", "fallbackLocale", "translationMissing"] {
+                if let Some(value) = value.get("data").and_then(|data| data.get(key)).cloned() {
+                    object.insert(key.to_owned(), value);
+                }
+            }
+        }
         map.insert("structuredContent".to_owned(), structured);
     }
     if let Some(object) = value.as_object() {
@@ -2065,9 +2270,8 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
         } else {
             let warn_suffix = value
                 .get("data")
-                .and_then(|d| d.get("warnings"))
-                .and_then(Value::as_array)
-                .filter(|ws| !ws.is_empty())
+                .and_then(Value::as_object)
+                .and_then(response_warnings)
                 .map(|ws| {
                     let codes: Vec<&str> = ws
                         .iter()
@@ -2373,7 +2577,7 @@ mod t2020566_tests {
         }
         let data = serde_json::json!({"project": {"tracks": tracks}, "snapshotRevision": 7});
         let value = serde_json::json!({"status": "success", "data": data});
-        let wrapped = wrap_mcp_call_result(value.clone(), "yeban_query_project");
+        let wrapped = wrap_mcp_call_result(value.clone(), "yeban_query_project", Locale::ZhCn);
         let structured = &wrapped["structuredContent"];
         assert_eq!(structured["structuredContentOmitted"], true, "{wrapped}");
         assert_eq!(structured["fullDataLocation"], "data", "{wrapped}");
@@ -2394,7 +2598,11 @@ mod t2020566_tests {
             "{wrapped}"
         );
         assert_eq!(
-            wrapped["data"], value["data"],
+            wrapped["data"]["project"], value["data"]["project"],
+            "full data must remain available"
+        );
+        assert_eq!(
+            wrapped["data"]["snapshotRevision"], value["data"]["snapshotRevision"],
             "full data must remain available"
         );
         assert_eq!(
@@ -2410,8 +2618,12 @@ mod t2020566_tests {
             "status": "success",
             "data": {"project": {"tracks": {"only": {"id": "only"}}}}
         });
-        let small_wrapped = wrap_mcp_call_result(small.clone(), "yeban_query_project");
-        assert_eq!(small_wrapped["structuredContent"], small["data"]);
+        let small_wrapped =
+            wrap_mcp_call_result(small.clone(), "yeban_query_project", Locale::ZhCn);
+        assert_eq!(
+            small_wrapped["structuredContent"]["project"],
+            small["data"]["project"]
+        );
         assert!(
             small_wrapped["structuredContent"]
                 .get("structuredContentOmitted")

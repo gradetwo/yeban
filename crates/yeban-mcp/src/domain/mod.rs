@@ -386,6 +386,15 @@ impl Domain {
         Ok(())
     }
 
+    /// 登记一份会话内用户预制快照（`yeban_apply_preset` 解析后调用）。
+    /// 保存打包只从内存快照取引用预制，用户库文件删除/损坏不再困死保存。
+    fn register_embedded_preset(&mut self, preset: &Preset) {
+        if preset.id.starts_with("user:") {
+            self.embedded_presets
+                .insert(preset.id.clone(), preset.clone());
+        }
+    }
+
     /// 按 `instrumentId` 取一份已装载的 SFZ（只读；`yeban_render_sfz_wav` 的唯一来源）。
     #[must_use]
     pub fn sfz_instrument(&self, id: u64) -> Option<&sfz::SfzLoad> {
@@ -1505,6 +1514,9 @@ pub enum Plan {
         /// 的增量化提交路径（只做前置条件与变更集校验，不克隆/不重扫整个
         /// clip pool、不重算全工程摘要）。
         fast_edit: Option<Box<FastEdit>>,
+        /// `yeban_apply_preset` 解析用户预制得到的会话快照；提案/合并成功后
+        /// 登记进 `Domain::embedded_presets`，保存不再回读用户库文件。
+        preset_snapshot: Option<Box<Preset>>,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -2523,7 +2535,10 @@ impl Plan {
                 preview.insert("pendingMerge".to_owned(), Value::from(true));
                 preview.insert("mergeTool".to_owned(), Value::from("yeban_merge_proposal"));
                 preview.insert("resolvedIds".to_owned(), resolved_ids.clone());
-                preview.insert("nextStep".to_owned(), next_step_for_preview(*auto_merge));
+                preview.insert(
+                    "nextStep".to_owned(),
+                    next_step_for_preview(domain.locale(), *auto_merge),
+                );
                 preview.insert("warnings".to_owned(), Value::Array(warnings.clone()));
                 preview.insert(
                     "samplerWarnings".to_owned(),
@@ -3473,6 +3488,7 @@ fn proposal_conflict_fault(
     failure: &yeban_model::ModelError,
     current: &YebanProjectV1,
     ops: &[Op],
+    locale: crate::locale::Locale,
 ) -> Fault {
     let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops);
     fault_json!(
@@ -3480,7 +3496,7 @@ fn proposal_conflict_fault(
         format!("提案无法合并到当前工程: {failure}"),
         "proposalId": proposal_id.to_canonical_string(),
         "baseCommitMoved": base_moved,
-        "model": format!("{failure:?}"),
+        "model": failure.to_string(),
         "reason": "proposalConflict",
         "conflictingOps": conflicting_ops,
         "conflictingOpCount": conflicting_op_count,
@@ -3489,14 +3505,23 @@ fn proposal_conflict_fault(
         "nextStep": {
             "tool": "yeban_list_proposals",
             "arguments": {},
-            "action": "核对该提案的 conflict/baseCommitMoved；确认真冲突后 reject 该提案并按当前状态重新提案，不要原样重试 merge",
+            "action": locale.render(Msg::MergeConflictNextStep, &[]),
         },
     )
 }
 
-/// slot 寻址目标已消失/身份未知的合并冲突（ISS-MYA9E3OO-1DBE37）：
-/// 响亮拒绝，绝不把提案编辑落到现在占据该 slot 的另一台设备。
-fn proposal_slot_conflict_fault(proposal_id: EntityId, base_moved: bool, detail: &Value) -> Fault {
+/// rebase 判定的合并真冲突：slot 寻址目标已消失/身份未知
+/// （ISS-MYA9E3OO-1DBE37，绝不把提案编辑落到现在占据该 slot 的另一台
+/// 设备）、合并终态音轨重名（T-FIX-2021344，绝不静默造出重名轨）或
+/// 合并终态 placement cue 编号重复（T-FIX-2021236，绝不静默造出重复
+/// 编号）。响亮拒绝，`reason` 取冲突详情的 code；重名/撞号时顶层同
+/// 直接编辑守卫形状点名冲突双方与 opIndex。
+fn proposal_rebase_conflict_fault(
+    proposal_id: EntityId,
+    base_moved: bool,
+    detail: &Value,
+    locale: crate::locale::Locale,
+) -> Fault {
     let reason = detail
         .get("code")
         .and_then(Value::as_str)
@@ -3518,6 +3543,80 @@ fn proposal_slot_conflict_fault(proposal_id: EntityId, base_moved: bool, detail:
             },
         );
     }
+    if reason == "duplicateSetTrackNameTarget" {
+        return fault_json!(
+            conflict,
+            "提案对同一音轨改名两次，合并会静默覆盖第一条改名，拒绝合并".to_owned(),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "trackId": detail.get("trackId").cloned().unwrap_or(Value::Null),
+            "firstOpIndex": detail.get("firstOpIndex").cloned().unwrap_or(Value::Null),
+            "opIndex": detail.get("opIndex").cloned().unwrap_or(Value::Null),
+            "firstName": detail.get("firstName").cloned().unwrap_or(Value::Null),
+            "name": detail.get("name").cloned().unwrap_or(Value::Null),
+            "stateChanged": false,
+            "conflictDetail": detail.clone(),
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案，只保留一条 setTrackName（最终名字）重新提案，不要原样重试 merge",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并以单条 setTrackName 重新提案",
+            },
+        );
+    }
+    if reason == "duplicateTrackName" {
+        let name = detail.get("name").cloned().unwrap_or(Value::Null);
+        return fault_json!(
+            conflict,
+            format!(
+                "提案合并会造出重名音轨 `{}`，拒绝合并",
+                name.as_str().unwrap_or_default()
+            ),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "name": name,
+            "trackId": detail.get("trackId").cloned().unwrap_or(Value::Null),
+            "existingTrackId": detail.get("existingTrackId").cloned().unwrap_or(Value::Null),
+            "opIndex": detail.get("opIndex").cloned().unwrap_or(Value::Null),
+            "conflictDetail": detail.clone(),
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved；改掉占用该名字的音轨名后可重试合并，或 yeban_reject_proposal 拒绝该提案并换一个未被占用的名字重新提案，不要原样重试 merge",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": locale.render(Msg::MergeNameConflictNextStep, &[]),
+            },
+        );
+    }
+    if reason == "duplicatePlacementCueNumber" {
+        let number = detail.get("number").cloned().unwrap_or(Value::Null);
+        return fault_json!(
+            conflict,
+            format!(
+                "提案合并会造出重复的 placement cue 编号 `{}`，拒绝合并",
+                number.as_str().unwrap_or_default()
+            ),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "number": number,
+            "numberKey": detail.get("numberKey").cloned().unwrap_or(Value::Null),
+            "placementId": detail.get("placementId").cloned().unwrap_or(Value::Null),
+            "conflictingPlacementId": detail.get("conflictingPlacementId").cloned().unwrap_or(Value::Null),
+            "existingNumber": detail.get("existingNumber").cloned().unwrap_or(Value::Null),
+            "existingName": detail.get("existingName").cloned().unwrap_or(Value::Null),
+            "opIndex": detail.get("opIndex").cloned().unwrap_or(Value::Null),
+            "conflictDetail": detail.clone(),
+            "stateChanged": false,
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved；给占用该编号的摆放改号后可重试合并，或 yeban_reject_proposal 拒绝该提案并换一个未被占用的编号重新提案，不要原样重试 merge",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": locale.render(Msg::MergeCueConflictNextStep, &[]),
+            },
+        );
+    }
     fault_json!(
         conflict,
         "提案 slot 寻址的原设备已不在当前设备链上（或身份未知），拒绝静默改指合并".to_owned(),
@@ -3529,7 +3628,7 @@ fn proposal_slot_conflict_fault(proposal_id: EntityId, base_moved: bool, detail:
         "nextStep": {
             "tool": "yeban_list_proposals",
             "arguments": {},
-            "action": "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并按当前设备链重新提案，不要原样重试 merge",
+            "action": locale.render(Msg::MergeDeviceChainConflictNextStep, &[]),
         },
     )
 }
@@ -3543,10 +3642,11 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     let base_moved = proposal_base_moved(domain, snapshot);
     let outcome = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
     if let Some(detail) = &outcome.conflict {
-        return Err(proposal_slot_conflict_fault(
+        return Err(proposal_rebase_conflict_fault(
             snapshot.id,
             base_moved,
             detail,
+            domain.locale(),
         ));
     }
     let ops = outcome.ops;
@@ -3559,7 +3659,16 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
         description: "dryRun".to_owned(),
     }
     .apply(&mut simulated)
-    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure, current, &ops))?;
+    .map_err(|failure| {
+        proposal_conflict_fault(
+            snapshot.id,
+            base_moved,
+            &failure,
+            current,
+            &ops,
+            domain.locale(),
+        )
+    })?;
     Ok(Some(simulated))
 }
 
@@ -3992,7 +4101,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         store::LoadMigrationMode::Strict
     };
-    let (loaded, migration) = match store::load_project_with_migration(
+    let (mut loaded, migration) = match store::load_project_with_migration(
         &path,
         &yeban_model::container::ContainerLimits::default(),
         migration_mode,
@@ -4004,6 +4113,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     let embedded = preset::parse_embedded_presets(&loaded.embedded_presets)?;
     preset::validate_preset_references(&loaded.project, &embedded)?;
+    preset::capture_open_user_presets(&loaded.project, &mut loaded.embedded_presets, &embedded)?;
     let digest = store::digest_of_project(&loaded.project)?;
     let already_open = domain
         .active_path()
@@ -5139,6 +5249,7 @@ fn propose_draft_impl(
         resolved_ids: Value::Object(Default::default()),
         fast_placement_move: None,
         fast_edit: None,
+        preset_snapshot: None,
     })
 }
 
@@ -5396,6 +5507,32 @@ fn active_history_deleted_note_keys(domain: &Domain) -> BTreeSet<(EntityId, Enti
 }
 
 /// `yeban_edit_notes`。
+/// `noOp` warning naming the dropped submitted `ops[]` indices
+/// (T-FIX-2021190), bounded like the other per-op disclosures: the count
+/// is always the true total, the index list is capped and truncation is
+/// disclosed rather than silent.
+fn no_op_warning(count: usize, dropped_op_indices: &[usize], message: String) -> Value {
+    const MAX_NO_OP_INDICES: usize = 16;
+    // Past the cap only a small sample rides along (the count stays the
+    // true total): a 512-op batch must not grow the bounded receipt.
+    let sample = if dropped_op_indices.len() > MAX_NO_OP_INDICES {
+        4
+    } else {
+        MAX_NO_OP_INDICES
+    };
+    let mut warning = serde_json::json!({
+        "code": "noOp",
+        "count": count,
+        "opIndices": dropped_op_indices.iter().take(sample).copied().collect::<Vec<_>>(),
+        "opIndexBasis": "submittedOps",
+        "message": message,
+    });
+    if dropped_op_indices.len() > MAX_NO_OP_INDICES {
+        warning["opIndicesTruncated"] = Value::Bool(true);
+    }
+    warning
+}
+
 fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let actual_revision = domain.state_revision();
@@ -5434,13 +5571,14 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
     let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
     let delta_move = notes::placement_edit_is_delta_move(&call.arguments);
-    let self_addressed_only = if notes::NoteOp::all_self_addressed(&note_ops) {
-        true
-    } else {
-        placement_raw.is_none()
-            && !creating
-            && notes::NoteOp::all_ops_address_their_own_track(&note_ops)
-    };
+    // A placement adjunct always needs its own target resolution (top-level
+    // trackId or the unique placementId) even when every submitted op is
+    // document-level/self-addressed; taking the zero-id shortcut here made
+    // move/sourceStart combinations report a bogus all-zero track.
+    let self_addressed_only = placement_raw.is_none()
+        && !creating
+        && (notes::NoteOp::all_self_addressed(&note_ops)
+            || notes::NoteOp::all_ops_address_their_own_track(&note_ops));
     let needs_clip = notes::NoteOp::envelope_clip_required(&note_ops)
         || (placement_raw.is_some() && !delta_move)
         || creating;
@@ -5876,6 +6014,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut param_echoes: Vec<Value> = Vec::new();
     let mut transform_warnings: Vec<Value> = Vec::new();
     let mut no_op_count = 0usize;
+    let mut no_op_op_indices: Vec<usize> = Vec::new();
     let (mut compiled, mut simulated) = if note_ops.is_empty() {
         (Vec::new(), None)
     } else {
@@ -5901,7 +6040,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
         transform_warnings.extend(track_override_warnings);
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
-        let (compiled, echoes, sim, skipped_no_op) =
+        let (compiled, echoes, sim, skipped_no_op_indices) =
             notes::compile_with_param_echoes_and_sim_attributed_locale(
                 project,
                 &track_id,
@@ -5921,7 +6060,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // resolvedParams echo alone never reaches those surfaces.
         transform_warnings.extend(notes::param_echo_clamp_warnings(&echoes));
         param_echoes = echoes.iter().map(notes::ParamEcho::to_value).collect();
-        no_op_count = skipped_no_op;
+        no_op_count = skipped_no_op_indices.len();
+        no_op_op_indices = skipped_no_op_indices;
         (compiled, sim)
     };
     // duplicateClip 落盘摆放的重叠披露由 proposal_warnings 按
@@ -6075,7 +6215,26 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         None => String::new(),
     };
-    if let Some(sim) = simulated.as_mut() {
+    if pre_placement_len > 0 && matches!(&placement, Some(notes::PlacementEdit::SourceStart { .. }))
+    {
+        // `sourceStart` compiles to RemoveClipPlacement(previous) followed by
+        // AddClipPlacement(updated); its remove payload is captured from the
+        // pre-call project. Replaying same-placement note ops before that
+        // remove makes the payload stale (RemoveClipPlacement state
+        // mismatch), so apply the placement edit first and the note ops on
+        // the rebuilt placement -- still one atomic op batch / history step.
+        let placement_ops = compiled.split_off(pre_placement_len);
+        compiled.splice(0..0, placement_ops);
+        let mut sim = project.clone();
+        let mut ok = true;
+        for op in &compiled {
+            if op.apply(&mut sim).is_err() {
+                ok = false;
+                break;
+            }
+        }
+        simulated = ok.then_some(sim);
+    } else if let Some(sim) = simulated.as_mut() {
         for op in &compiled[pre_placement_len..] {
             if op.apply(sim).is_err() {
                 simulated = None;
@@ -6090,22 +6249,63 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             notes::check_polyphony(project, &clip_id, &compiled)?;
         }
     }
-    let note_level = note_ops.iter().filter(|op| op.is_note_level()).count();
-    let routing_level = note_ops.iter().filter(|op| op.is_routing_level()).count();
-    let section_level = note_ops.iter().filter(|op| op.is_section_level()).count();
-    let scene_level = note_ops.iter().filter(|op| op.is_scene_level()).count();
-    let track_entity_level = note_ops
+    // T-FIX-2021190: the proposal title counts *effective* ops only.
+    // Same-value ops dropped at compile time (e.g. a setParam delta
+    // clamped at the boundary it already sits on) are disclosed by the
+    // `noOp` / clamp warnings, not by inflating the title past
+    // `opCount`/`opSummary`.
+    let mut note_level = note_ops.iter().filter(|op| op.is_note_level()).count();
+    let mut routing_level = note_ops.iter().filter(|op| op.is_routing_level()).count();
+    let mut section_level = note_ops.iter().filter(|op| op.is_section_level()).count();
+    let mut scene_level = note_ops.iter().filter(|op| op.is_scene_level()).count();
+    let mut track_entity_level = note_ops
         .iter()
         .filter(|op| op.is_track_entity_level())
         .count();
-    let device_level = note_ops.iter().filter(|op| op.is_device_level()).count();
-    let track_level = note_ops.len()
+    let mut device_level = note_ops.iter().filter(|op| op.is_device_level()).count();
+    let mut track_level = note_ops.len()
         - note_level
         - routing_level
         - section_level
         - scene_level
         - track_entity_level
         - device_level;
+    for dropped_index in &no_op_op_indices {
+        // The dropped op's category via its submitted index; expanded
+        // ops share their submitted op's kind, so the first match names
+        // the category. Saturating: a compile-internal expansion drop
+        // must never underflow the title counts.
+        let representative = note_ops
+            .iter()
+            .zip(op_origins.iter())
+            .find(|(_, origin)| origin.source_index == *dropped_index)
+            .map(|(op, _)| op)
+            .or_else(|| note_ops.get(*dropped_index));
+        let Some(op) = representative else { continue };
+        let slot = if op.is_note_level() {
+            &mut note_level
+        } else if op.is_routing_level() {
+            &mut routing_level
+        } else if op.is_section_level() {
+            &mut section_level
+        } else if op.is_scene_level() {
+            &mut scene_level
+        } else if op.is_track_entity_level() {
+            &mut track_entity_level
+        } else if op.is_device_level() {
+            &mut device_level
+        } else {
+            &mut track_level
+        };
+        *slot = slot.saturating_sub(1);
+    }
+    let effective_op_count = note_level
+        + routing_level
+        + section_level
+        + scene_level
+        + track_entity_level
+        + device_level
+        + track_level;
     let mut description = if removing_clip {
         format!("取走片段池条目: {clip_id}")
     } else if removing_track {
@@ -6113,15 +6313,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "取走音轨: {}",
             removed_track.expect("removing_track 蕴含批里只有一条 removeTrack")
         )
-    } else if note_ops.is_empty() {
+    } else if note_ops.is_empty() || effective_op_count == 0 {
         placement_description
-    } else if routing_level == note_ops.len() {
+    } else if routing_level == effective_op_count {
         format!("路由级编辑: {routing_level} 步")
-    } else if section_level == note_ops.len() {
+    } else if section_level == effective_op_count {
         format!("段落级编辑: {section_level} 步")
-    } else if scene_level == note_ops.len() {
+    } else if scene_level == effective_op_count {
         format!("场景级编辑: {scene_level} 步")
-    } else if device_level == note_ops.len() {
+    } else if device_level == effective_op_count {
         format!("设备链编辑: {device_level} 步")
     } else if note_level == 0
         && routing_level == 0
@@ -6221,11 +6421,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // T-FIX-2021027: a delta clamped at the boundary it already sits
         // on compiles to a no-op, but the clamp itself must still be
         // disclosed next to the noOp warning.
-        let mut warnings = vec![serde_json::json!({
-            "code": "noOp",
-            "count": no_op_count,
-            "message": message,
-        })];
+        let mut warnings = vec![no_op_warning(no_op_count, &no_op_op_indices, message)];
         warnings.extend(
             transform_warnings
                 .iter()
@@ -6260,11 +6456,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return Ok(Plan::Query { data });
     }
     if no_op_count > 0 {
-        transform_warnings.push(serde_json::json!({
-            "code": "noOp",
-            "count": no_op_count,
-            "message": format!("{no_op_count} 条操作与当前工程状态相同，已跳过（no-op）"),
-        }));
+        transform_warnings.push(no_op_warning(
+            no_op_count,
+            &no_op_op_indices,
+            format!("{no_op_count} 条操作与当前工程状态相同，已跳过（no-op）"),
+        ));
     }
     let added_notes = added_note_receipts(&compiled);
     let note_mutation = note_mutation_summary(project, simulated.as_ref(), &compiled);
@@ -6380,6 +6576,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 receipt_clip_id: needs_clip.then_some(clip_id),
             })),
             fast_edit: None,
+            preset_snapshot: None,
         });
     }
     // ISS-MY88NOJA-AE5998：单写（摆放新增 / 音轨元数据）且 autoMerge:true 时
@@ -6441,6 +6638,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 receipt,
                 merge_warnings,
             })),
+            preset_snapshot: None,
         });
     }
     let base_transform_clip_ids = notes::expanded_transform_clip_ids(&note_ops, clip_id);
@@ -6573,6 +6771,58 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             (ops, None)
         }
     };
+    // T-FIX-2021209 (ISS-MYC9K018-29D6D9): a same-value set_macro (incl.
+    // 0.0 -> -0.0, an identical mappings replace, or clearing already-empty
+    // mappings) used to commit dead history steps with warnings=[] and a
+    // dryRun claiming wouldChangeState while the digest stayed put. When
+    // the simulated result equals the current project the call is a
+    // disclosed no-op, mirroring the setParam same-value shape; a stale or
+    // missing cascade point makes the simulation differ, so that call
+    // still lands for real.
+    let (simulated, already_validated) = match pre_simulated {
+        Some((sim, validated)) => (sim, validated),
+        None => {
+            let mut sim = project.clone();
+            Op::Batch {
+                ops: ops.clone(),
+                description: format!("set_macro {track_id}#{macro_index}"),
+            }
+            .apply(&mut sim)
+            .map_err(|failure| error::from_model("proposal simulation", &failure))?;
+            (sim, false)
+        }
+    };
+    if simulated == *project {
+        // Keep autoMerge argument validation loud on the no-op path too.
+        parse_auto_merge_args(call)?;
+        let digest = match domain.project_digest() {
+            Some(digest) => digest,
+            None => store::digest_of_project(project)?,
+        };
+        return Ok(Plan::Query {
+            data: serde_json::json!({
+                "applied": false,
+                "unchanged": true,
+                "projectUnchanged": true,
+                "created": false,
+                "proposalCreated": false,
+                "pendingMerge": false,
+                "opCount": 0,
+                "noOpCount": ops.len(),
+                "trackId": track_id.to_canonical_string(),
+                "macroIndex": macro_index,
+                "value": value,
+                "projectDigest": digest,
+                "commitCount": domain.commit_count(),
+                "resolvedIds": track_ref.echo_value(),
+                "warnings": [{
+                    "code": "noOp",
+                    "count": ops.len(),
+                    "message": "宏值与映射已是目标状态，未创建历史提交（no-op）",
+                }],
+            }),
+        });
+    }
     let mut plan = propose_draft_with_sim(
         domain,
         project,
@@ -6581,7 +6831,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         format!("set_macro {track_id}#{macro_index}"),
         ops,
         call,
-        pre_simulated,
+        Some((simulated, already_validated)),
     )?;
     if let Plan::Propose {
         resolved_ids: slot, ..
@@ -6964,7 +7214,7 @@ fn apply_move_request(
 /// 寻址，nextStep 不可执行（ISS-MYB0FG0R-F49651）。故自带结构化
 /// 故障：nextStep 保留调用方的 `autoMerge`/`includeOps`，`moves`
 /// 给一项占位寻址并标 `needsReplacement`，不臆造真实音轨或目标位置。
-fn moves_shape_fault(call: &ToolCall, message: String, reason: &str) -> Fault {
+fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &str) -> Fault {
     let mut arguments = Map::new();
     for key in ["autoMerge", "includeOps"] {
         if let Some(value) = call.arguments.get(key) {
@@ -6980,13 +7230,13 @@ fn moves_shape_fault(call: &ToolCall, message: String, reason: &str) -> Fault {
         message,
         "reason": reason,
         "field": "moves",
-        "hint": "moves 必须是非空数组，每项带音轨寻址（trackId/trackName/trackIndex 三选一）与 newIndex；先用 yeban_query_project 查真实音轨 id，不要原样重放占位符",
+        "hint": locale.render(Msg::MovesShapeHint, &[]),
         "nextStep": {
             "tool": "yeban_move_track",
             "arguments": Value::Object(arguments),
             "needsReplacement": true,
             "placeholders": ["moves[0].trackId", "moves[0].newIndex"],
-            "action": "把 moves[0].trackId 换成真实音轨 ULID（或改用 trackName/trackIndex 寻址）、moves[0].newIndex 换成目标位置后重试；不要原样重放占位符",
+            "action": locale.render(Msg::MovesShapeNextStep, &[]),
         },
     )
 }
@@ -7016,6 +7266,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if has_moves {
         let Some(Value::Array(items)) = call.arguments.get("moves") else {
             return Err(moves_shape_fault(
+                locale,
                 call,
                 locale.render(Msg::MovesNotArray, &[]),
                 "movesNotArray",
@@ -7023,6 +7274,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
         if items.is_empty() {
             return Err(moves_shape_fault(
+                locale,
                 call,
                 locale.render(Msg::MovesEmpty, &[]),
                 "movesEmpty",
@@ -8722,6 +8974,14 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     {
         *slot = track_ref.echo_value();
     }
+    if let Plan::Propose {
+        preset_snapshot: slot,
+        ..
+    } = &mut drafted
+        && preset.id.starts_with("user:")
+    {
+        *slot = Some(Box::new(preset));
+    }
     Ok(drafted)
 }
 
@@ -9993,7 +10253,7 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
                 "restoredProposalIdsTruncated": false,
                 "omittedRestoredProposalIdCount": 0,
                 "mergeTool": "yeban_merge_proposal",
-                "note": "当前没有活跃工程，未合并提案随工程保存；先打开工程再列提案。",
+                "note": domain.locale().render(Msg::ListNoActiveProject, &[]),
             }),
         });
     }
@@ -10042,27 +10302,23 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     // here but still open on disk; disclose instead of "none".
     let restored_ids = close_discard_facts(domain).restored_ids;
     let persisted = proposals_persisted(domain) && restored_ids.is_empty();
+    let locale = domain.locale();
+    let open_count_text = open_count.to_string();
+    let filtered_count_text = filtered_count.to_string();
     let mut note = match (wanted, filtered_count) {
-        (Some(kind), 0) if open_count > 0 => format!(
-            "当前没有未合并的 `{kind}` 类提案; 但其他类别仍有 {open_count} 个未合并提案 \
-             (openCount 为全部未合并数, 不带 kind 再列可看全量)。"
+        (Some(kind), 0) if open_count > 0 => {
+            locale.render(Msg::ListKindEmptyOthers, &[kind, &open_count_text])
+        }
+        (Some(kind), 0) => locale.render(Msg::ListKindEmpty, &[kind]),
+        (None, 0) => locale.render(Msg::ListNoOpen, &[]),
+        (Some(kind), _) => locale.render(
+            Msg::ListKindSummary,
+            &[kind, &filtered_count_text, &open_count_text],
         ),
-        (Some(kind), 0) => format!("当前没有未合并的 `{kind}` 类提案。"),
-        (None, 0) => "当前没有未合并的提案。".to_owned(),
-        (Some(kind), n) => format!(
-            "kind=`{kind}` 过滤后 {n} 个, 全部未合并 {open_count} 个 (openCount); \
-             用 `yeban_merge_proposal` 合并 (需要 proposalId), 或 `yeban_reject_proposal` 拒绝。"
-        ),
-        (None, n) => format!(
-            "共 {n} 个未合并的提案; 用 `yeban_merge_proposal` 合并 (需要 proposalId), \
-             或 `yeban_reject_proposal` 拒绝。"
-        ),
+        (None, n) => locale.render(Msg::ListSummary, &[&n.to_string()]),
     };
     if !restored_ids.is_empty() {
-        note.push_str(&format!(
-            " 另有 {} 条已保存提案的合并/拒绝尚未落盘（persisted=false，见 restoredProposalIds）；磁盘仍保留其未合并状态，保存前关闭并重开工程将恢复为未合并。先 yeban_save_project 落盘合并/拒绝结果。",
-            restored_ids.len()
-        ));
+        note.push_str(&locale.render(Msg::ListRestoredAppend, &[&restored_ids.len().to_string()]));
     }
     Ok(Plan::ListProposals {
         data: serde_json::json!({
@@ -10146,7 +10402,18 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             Some(("referenceNamePattern", "matchReferenceDir"))
         } else if present("trackFilter") && !has_match {
             Some(("trackFilter", "matchReferenceDir"))
-        } else if present("dryRun") && !has_match && !has_wet_dry {
+        } else if present("dryRun")
+            && call.arguments.get("dryRun") != Some(&Value::Bool(false))
+            && !has_match
+            && !has_wet_dry
+        {
+            // Explicit dryRun:false = "do not simulate" = normal execution
+            // of whatever face was chosen, so it behaves as absent (generic
+            // MCP clients always send defaults; sibling includeProject:false
+            // / overwrite:false / preflight:false already succeed). Only
+            // dryRun:true orphans: analyze/preflight/setProjectConfig/zip
+            // faces cannot simulate, so honouring it silently would run
+            // for real. (T-FIX-2021315 / ISS-MYCCL4PA-2E574D)
             Some(("dryRun", "matchReferenceDir / wetDryTargets"))
         } else {
             None
@@ -10243,6 +10510,17 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         let obj = targets_val.as_object().ok_or_else(|| {
             Fault::invalid_param_msg("`wetDryTargets` 必须是 `{ deviceId或名称: targetDb }` 对象")
         })?;
+        if obj.is_empty() {
+            // Empty targets calibrate nothing; returning calibratedCount 0
+            // success would read as a real calibration (T-FIX-2021347).
+            return Err(fault_json!(
+                invalid_param,
+                "`wetDryTargets` 为空对象，没有可校准的目标；拒绝假成功",
+                "reason": "exportDiagnosticsEmptyModifier",
+                "field": "wetDryTargets",
+                "hint": "至少给一个 `{ deviceId或名称: targetDb }` 条目，或去掉 `wetDryTargets`",
+            ));
+        }
         let mut targets = BTreeMap::new();
         for (k, v) in obj {
             let num = v.as_f64().ok_or_else(|| {
@@ -10294,6 +10572,18 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
                 let arr = v.as_array().ok_or_else(|| {
                     Fault::invalid_param_msg("`trackFilter` must be an array of strings")
                 })?;
+                if arr.is_empty() {
+                    // An empty filter excludes every track and reads as a
+                    // clean match report; reject instead of silently
+                    // meaning exclude-all (T-FIX-2021347).
+                    return Err(fault_json!(
+                        invalid_param,
+                        "`trackFilter` 为空数组会排除全部轨道；拒绝静默 exclude-all",
+                        "reason": "exportDiagnosticsEmptyModifier",
+                        "field": "trackFilter",
+                        "hint": "至少给一个轨道 id 或名称，或去掉 `trackFilter` 对照全部轨道",
+                    ));
+                }
                 let mut list = Vec::with_capacity(arr.len());
                 for item in arr {
                     let s = item.as_str().ok_or_else(|| {
@@ -10308,7 +10598,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         let assets = domain.asset_snapshot();
         let fallback_path = PathBuf::from(".");
         let p_path = domain.active_path().unwrap_or(&fallback_path);
-        let (data, updated) = audio_analysis::match_reference_directory_v2(
+        let (data, updated, ops) = audio_analysis::match_reference_directory_v2(
             project,
             p_path,
             &assets,
@@ -10323,7 +10613,12 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             Some(proj) => Ok(Plan::ApplyProjectMutation {
                 project: Box::new(proj),
                 data,
-                commit: None,
+                commit: (!ops.is_empty()).then(|| {
+                    Box::new(ProjectMutationCommit {
+                        ops,
+                        message: "export_diagnostics match_reference calibration".to_owned(),
+                    })
+                }),
             }),
             None => Ok(Plan::Query { data }),
         };
@@ -12696,8 +12991,9 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             resolved_ids,
             fast_placement_move,
             fast_edit,
+            preset_snapshot,
         } => {
-            if let Some(fast) = fast_edit {
+            let result = if let Some(fast) = fast_edit {
                 apply_fast_edit(
                     domain,
                     *draft,
@@ -12724,7 +13020,13 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     &sound_sources,
                     &resolved_ids,
                 )
+            };
+            if result.is_ok()
+                && let Some(snapshot) = preset_snapshot
+            {
+                domain.register_embedded_preset(&snapshot);
             }
+            result
         }
         Plan::Merge {
             proposal_id,
@@ -12916,6 +13218,17 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                 }
                 id
             };
+            // 保留计划里非 Op 的附加变更（例如母带输入 trim）：校准设备
+            // 变更已由上面的 commit 写入历史并可撤销。
+            if let Some(active) = domain.active.as_mut() {
+                active.project = *project;
+                if now_ms > 0 {
+                    active.project.metadata.modified_at_unix_ms = now_ms;
+                }
+                *active.cached_digest.borrow_mut() = None;
+                *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                *active.entity_id_index.borrow_mut() = None;
+            }
             let mut data = data;
             if let Some(object) = data.as_object_mut() {
                 object.insert("committed".to_owned(), Value::from(true));
@@ -14227,41 +14540,46 @@ fn close_discard_facts(domain: &Domain) -> CloseDiscardFacts {
 /// 两者分别措辞（⛔ 不再用「工程文档与/或未合并提案」把保留与丢失写成同一句），
 /// 并点明已落盘提案保留条数。`preview` 为 dryRun 预览语气（将丢弃）。
 fn discard_warning_text(domain: &Domain, preview: bool) -> String {
+    let locale = domain.locale();
     let facts = close_discard_facts(domain);
-    let verb = if preview { "将丢弃" } else { "丢弃了" };
     let mut parts: Vec<String> = Vec::new();
     if domain.unsaved_document_edits() {
-        parts.push(format!("{verb}未保存的工程文档编辑"));
+        parts.push(locale.render(
+            if preview {
+                Msg::CloseDiscardDocPreview
+            } else {
+                Msg::CloseDiscardDocActual
+            },
+            &[],
+        ));
     }
     if !facts.discarded_ids.is_empty() {
-        parts.push(format!(
-            "{verb} {} 条未保存的未合并提案（见 discardedProposalIds）",
-            facts.discarded_ids.len()
+        let count = facts.discarded_ids.len().to_string();
+        parts.push(locale.render(
+            if preview {
+                Msg::CloseDiscardProposalsPreview
+            } else {
+                Msg::CloseDiscardProposalsActual
+            },
+            &[&count],
         ));
     }
     // parts 为空 = is_dirty 只剩提案段摘要差异（如保存后合并/拒绝使段变化）：
     // 没有条目被丢弃，但重开会回到磁盘段，必须说清（restored 句在下）。
     let mut text = if parts.is_empty() {
-        "saveFirst:false 未丢弃未保存的工程文档编辑，也未丢弃未保存的未合并提案。".to_owned()
+        locale.render(Msg::CloseDiscardNothing, &[])
     } else {
-        format!(
-            "saveFirst:false {}；这些改动无法从本次会话恢复。",
-            parts.join("，")
-        )
+        locale.render(Msg::CloseDiscardWrapper, &[&parts.join(", ")])
     };
     if facts.preserved_count > 0 {
-        text.push_str(&format!(
-            "{} 条已落盘的未合并提案保留，重开工程后恢复。",
-            facts.preserved_count
-        ));
+        let count = facts.preserved_count.to_string();
+        text.push_str(&locale.render(Msg::CloseDiscardPreserved, &[&count]));
     }
     if !facts.restored_ids.is_empty() {
-        text.push_str(&format!(
-            "{} 条保存后已合并/拒绝的提案未落盘该状态，重开工程后会重新出现为未合并（见 restoredProposalIds）。",
-            facts.restored_ids.len()
-        ));
+        let count = facts.restored_ids.len().to_string();
+        text.push_str(&locale.render(Msg::CloseDiscardRestored, &[&count]));
     }
-    text.push_str("如需保留请改用 saveFirst:true 或先调用 yeban_save_project。");
+    text.push_str(&locale.render(Msg::CloseDiscardKeepHint, &[]));
     text
 }
 
@@ -14283,25 +14601,11 @@ fn pending_renders_value(domain: &Domain, context: RenderDisclosure) -> Value {
         .iter()
         .filter_map(|entry| entry.get("renderId").cloned())
         .collect();
+    let locale = domain.locale();
     let note = match context {
-        RenderDisclosure::Save => {
-            "未完成异步 render 不随工程保存落盘；保存工程不会等待或取消它。\
-             在它 done 前结束会话/进程将放弃该任务、输出文件可能不生成，\
-             新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
-             等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。"
-        }
-        RenderDisclosure::Close => {
-            "关闭工程不会等待、取消或持久化未完成异步 render；同会话内仍可用\
-             旧 renderId 查询，但结束会话/进程将放弃该任务、输出文件可能不生成，\
-             新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
-             等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。"
-        }
-        RenderDisclosure::Open => {
-            "异步 render 是会话内状态，不随工程文件持久化：重开工程不会恢复\
-             上一会话未完成的 render，旧 renderId 在新会话不可查询/不可取消，\
-             需要结果请重新启动渲染。本会话内仍 pending 的任务列在 renders，\
-             可用 yeban_render_master_status 继续查询。"
-        }
+        RenderDisclosure::Save => locale.render(Msg::PendingRendersSaveNote, &[]),
+        RenderDisclosure::Close => locale.render(Msg::PendingRendersCloseNote, &[]),
+        RenderDisclosure::Open => locale.render(Msg::PendingRendersOpenNote, &[]),
     };
     serde_json::json!({
         "count": renders.len(),
@@ -14388,37 +14692,31 @@ fn pending_disclosure_value_capped(
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let truncated = proposals.len() > id_cap;
-    let restored_note = format!(
-        "{} 条已保存提案的合并/拒绝尚未落盘（见 restoredProposalIds）；磁盘仍保留其未合并状态，保存前关闭并重开工程将恢复为未合并。先 yeban_save_project 落盘合并/拒绝结果。",
-        restored_ids.len()
-    );
+    let locale = domain.locale();
+    let restored_count = restored_ids.len().to_string();
+    let restored_note = locale.render(Msg::PendingRestoredNote, &[&restored_count]);
     // T-FIX-2020714: zero open proposals must not claim a proposal segment
     // was persisted by any save; match the query_project empty shape.
     let note = if proposals.is_empty() {
         if restored_ids.is_empty() {
-            "当前没有未合并提案。".to_owned()
+            locale.render(Msg::PendingNoOpen, &[])
         } else {
-            format!("当前内存中没有未合并提案，但{restored_note}")
+            locale.render(Msg::PendingMemoryEmptyRestored, &[&restored_note])
         }
     } else {
         let base = match context {
-            PendingDisclosure::Saved => {
-                "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
-            }
-            PendingDisclosure::SaveSkipped => {
-                "本次保存未写盘（内存与磁盘一致）；磁盘上已含同一未合并提案段。主分支文档内容未被提案改变，合并后才进主分支。"
-            }
-            PendingDisclosure::NoSave if persisted => {
-                "未合并提案已随上次保存落盘；主分支文档内容未被提案改变，合并后才进主分支。"
-            }
-            PendingDisclosure::NoSave => {
-                "未合并提案尚未落盘；保存工程时随提案段持久化。主分支文档内容未被提案改变，合并后才进主分支。"
-            }
+            PendingDisclosure::Saved => locale.render(Msg::PendingSaved, &[]),
+            PendingDisclosure::SaveSkipped => locale.render(Msg::PendingSaveSkipped, &[]),
+            PendingDisclosure::NoSave if persisted => locale.render(Msg::PendingPersisted, &[]),
+            PendingDisclosure::NoSave => locale.render(Msg::PendingUnpersisted, &[]),
         };
         if restored_ids.is_empty() {
-            base.to_owned()
+            base
         } else {
-            format!("{base}另有{restored_note}")
+            format!(
+                "{base}{}",
+                locale.render(Msg::PendingRestoredAppend, &[&restored_note])
+            )
         }
     };
     serde_json::json!({
@@ -14471,7 +14769,7 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
                 "proposals": [],
                 "proposalsTruncated": false,
                 "persisted": proposals_persisted(domain),
-                "note": "当前没有未合并提案。",
+                "note": domain.locale().render(Msg::PendingNoOpen, &[]),
             }),
             Vec::new(),
         );
@@ -14505,11 +14803,7 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
         "proposals": entries,
         "proposalsTruncated": open.len() > MAX_DISCLOSED_PROPOSALS,
         "persisted": proposals_persisted(domain),
-        "note": if open.is_empty() {
-            "当前没有未合并提案。"
-        } else {
-            "以上提案仍未合并；conflict=true 的已与当前主分支冲突，需拒绝后按当前状态重新提案。"
-        },
+        "note": domain.locale().render(Msg::PendingRemainingList, &[]),
     });
     (value, conflicted)
 }
@@ -14608,7 +14902,9 @@ fn pending_write_disclosure(
             object.insert(
                 "note".to_owned(),
                 Value::from(
-                    "未合并提案尚未落盘；conflict=true 的提案已与当前主分支或兄弟提案冲突（见 conflictWith / siblingConflictProposalIds），继续前先拒绝并按当前状态重新提案。",
+                    domain
+                        .locale()
+                        .render(Msg::PendingWriteSiblingConflict, &[]),
                 ),
             );
         }
@@ -15947,24 +16243,17 @@ fn apply_close(
         // T-FIX-2020710: the note must account for restored proposals
         // (saved, then merged/rejected unsaved) too — claiming only
         // "0 preserved" hid that reopening resurrects them.
+        let locale = domain.locale();
+        let preserved = facts.preserved_count.to_string();
         let mut note = if facts.discarded_ids.is_empty() {
-            format!(
-                "saveFirst:false 关闭未丢弃未合并提案：{} 条已落盘提案保留，重开工程后恢复。",
-                facts.preserved_count
-            )
+            locale.render(Msg::ClosePendingNoneDiscarded, &[&preserved])
         } else {
-            format!(
-                "saveFirst:false 关闭丢弃了 {} 条未保存的未合并提案（见 discardedProposalIds）；\
-                 {} 条已落盘提案保留，重开工程后恢复。",
-                facts.discarded_ids.len(),
-                facts.preserved_count
-            )
+            let discarded = facts.discarded_ids.len().to_string();
+            locale.render(Msg::ClosePendingDiscarded, &[&discarded, &preserved])
         };
         if !facts.restored_ids.is_empty() {
-            note.push_str(&format!(
-                "{} 条已保存提案的合并/拒绝尚未落盘（persisted=false，见 restoredProposalIds）；重开工程将恢复为未合并。",
-                facts.restored_ids.len()
-            ));
+            let restored = facts.restored_ids.len().to_string();
+            note.push_str(&locale.render(Msg::ClosePendingRestored, &[&restored]));
         }
         pending["note"] = Value::from(note);
     }
@@ -16085,17 +16374,13 @@ fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
     }
 }
 
-/// 未合并提案随工程保存落盘（容器 `proposals.json` 段，T-FIX-43），保存后
-/// 重开工程会恢复、无需先合并；未保存就结束会话则丢失（T-FIX-2016915 更正
-/// ISS-MXG1TQ3E-45BC1F 时期的旧文案）。
-const PROPOSAL_PERSISTENCE_HINT: &str = "未合并提案随工程保存落盘（proposals.json），保存后重开工程会恢复、可继续合并/拒绝，无需先合并；未保存就结束会话则丢失：先 yeban_save_project 落盘，要合并再 yeban_merge_proposal";
-
 /// ⭐ T-FIX-563：成功回执统一带的 `nextStep`（下一步建议，只建议，不自动执行额外副作用）。
 /// 待合并的提案**须** `yeban_save_project` 才持久化（未合并提案随保存落盘、
-/// 重开恢复，无需先合并；T-FIX-2016143 / T-FIX-2016915）。
-fn next_step_to_merge(proposal_id: EntityId) -> Value {
+/// 重开恢复，无需先合并；T-FIX-2016143 / T-FIX-2016915）。文案走 locale 目录
+/// （T-FIX-2020768）。
+fn next_step_to_merge(locale: Locale, proposal_id: EntityId) -> Value {
     serde_json::json!({
-        "action": PROPOSAL_PERSISTENCE_HINT,
+        "action": locale.render(Msg::ProposalPersistenceHint, &[]),
         "tool": "yeban_merge_proposal",
         "proposalId": proposal_id.to_canonical_string(),
         "saveTool": "yeban_save_project",
@@ -16110,14 +16395,14 @@ fn next_step_after_landed() -> Value {
 }
 
 /// `dryRun` 预览的 `nextStep`：预览没有提案（`proposalId` 尚不存在），只能给合并工具、
-fn next_step_for_preview(auto_merge: bool) -> Value {
+fn next_step_for_preview(locale: Locale, auto_merge: bool) -> Value {
     if auto_merge {
         serde_json::json!({
             "tool": "yeban_render_master",
         })
     } else {
         serde_json::json!({
-            "action": "dryRun preview created no proposal; re-run the same tool with dryRun: false to create a proposal, then call yeban_merge_proposal",
+            "action": locale.render(Msg::NextStepDryRunPreview, &[]),
         })
     }
 }
@@ -16270,7 +16555,9 @@ pub(crate) fn apply_propose(
         receipt_warnings.push(sibling_conflict_warning(
             &sibling_conflicts,
             Some(&proposal_id_text),
-            "新提案与既有未合并提案互斥：先合并/拒绝任一条都会使另一条与主分支冲突、不能原样合并；继续前先处理冲突提案并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingNewConflictHint, &[]),
         ));
     }
     let pending_proposal = pending_write_disclosure(domain, &sibling_conflicts, Some(proposal_id));
@@ -16289,7 +16576,9 @@ pub(crate) fn apply_propose(
         receipt_warnings.push(sibling_conflict_warning(
             &ids,
             None,
-            "已有未合并提案与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingExistingMainConflictHint, &[]),
         ));
     }
 
@@ -16324,7 +16613,7 @@ pub(crate) fn apply_propose(
         "proposal": wire_projection,
         "pendingProposals": pending_proposal,
         "resolvedIds": resolved_ids.clone(),
-        "nextStep": next_step_to_merge(proposal_id),
+        "nextStep": next_step_to_merge(domain.locale(), proposal_id),
     });
     if is_notes && let Some(object) = data.as_object_mut() {
         object.insert(
@@ -16400,7 +16689,9 @@ pub(crate) fn apply_propose(
             receipt_warnings.push(sibling_conflict_warning(
                 &conflicted_after_merge,
                 None,
-                "主分支落地本次编辑后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                &domain
+                    .locale()
+                    .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
             ));
         }
         let pending_after_merge = pending_write_disclosure(domain, &[], None);
@@ -16835,6 +17126,7 @@ fn sampler_binding_warnings(
                 "trackId": track,
                 "binding": binding.path,
                 "sample": Value::Null,
+                "code": "samplerPathUnresolved",
                 "reason": "path_unresolved",
                 "detail": "没有工程路径: 相对绑定无法按工程目录解析（未查文件, 不等于样本缺失）",
             }));
@@ -16846,8 +17138,9 @@ fn sampler_binding_warnings(
                 "trackId": track,
                 "binding": binding.path,
                 "sample": Value::Null,
+                "code": "samplerSfzMissing",
                 "reason": "sfz_missing",
-                "detail": format!("{error:?}"),
+                "detail": fault_message(&error),
             })),
             Ok(path) => match sfz::probe_samples(&path) {
                 Err(error) => out.push(serde_json::json!({
@@ -16855,8 +17148,9 @@ fn sampler_binding_warnings(
                     "trackId": track,
                     "binding": binding.path,
                     "sample": Value::Null,
+                    "code": "samplerSfzMissing",
                     "reason": "sfz_missing",
-                    "detail": format!("{error:?}"),
+                    "detail": fault_message(&error),
                 })),
                 Ok(probe) => {
                     for warning in probe.parser_warnings {
@@ -16928,6 +17222,7 @@ fn sampler_binding_warnings(
                                 "trackId": track,
                                 "binding": binding.path,
                                 "sample": Value::Null,
+                                "code": "samplerAllNotesOutOfKeyRange",
                                 "reason": "all_notes_out_of_key_range",
                                 "detail": format!(
                                     "该轨 {} 个可闻音符（MIDI {}..{}）全部落在 SFZ 可触发键域 {}..{} 之外，播放/渲染将全静音",
@@ -16966,33 +17261,25 @@ fn sampler_binding_warnings(
                                 .take(5)
                                 .map(|detail| Value::String(detail.clone()))
                                 .collect();
-                            if reason == "sample_missing" {
-                                out.push(serde_json::json!({
-                                    "kind": "samplerBinding",
-                                    "trackId": track,
-                                    "binding": binding.path,
-                                    "sample": Value::Null,
-                                    "reason": "sample_missing",
-                                    "detail": first,
-                                    "count": unique.len(),
-                                    "examples": examples,
-                                    "blocking": false,
-                                    "hint": "同一失败样本只报一次（count 为去重后的个数）；按外取流程安装/转换后重新应用即可消失。",
-                                }));
-                            } else {
-                                out.push(serde_json::json!({
-                                    "kind": "samplerBinding",
-                                    "trackId": track,
-                                    "binding": binding.path,
-                                    "sample": Value::Null,
-                                    "reason": reason,
-                                    "detail": first,
-                                    "count": unique.len(),
-                                    "examples": examples,
-                                    "blocking": false,
-                                    "hint": "同一失败样本只报一次（count 为去重后的个数）；按外取流程安装/转换后重新应用即可消失。",
-                                }));
-                            }
+                            let code = match reason {
+                                "sample_missing" => "samplerSampleMissing",
+                                "sample_unsupported" => "samplerSampleUnsupported",
+                                "sample_unreadable" => "samplerSampleUnreadable",
+                                _ => "samplerSampleIssue",
+                            };
+                            out.push(serde_json::json!({
+                                "kind": "samplerBinding",
+                                "trackId": track,
+                                "binding": binding.path,
+                                "sample": Value::Null,
+                                "code": code,
+                                "reason": reason,
+                                "detail": first,
+                                "count": unique.len(),
+                                "examples": examples,
+                                "blocking": false,
+                                "hint": "同一失败样本只报一次（count 为去重后的个数）；按外取流程安装/转换后重新应用即可消失。",
+                            }));
                         }
                     }
                 }
@@ -17599,9 +17886,11 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
         Op::SetClipPlacementCue {
             placement_id,
             old_cue: Some(old),
-            new_cue: Some(new),
+            new_cue,
             ..
-        } if old != new => {
+        } if new_cue.as_ref() != Some(old) => {
+            // 全清（new_cue=None）同为覆盖，必须披露旧 cue（T-FIX-2021419）。
+            let new = new_cue.clone().unwrap_or_default();
             warnings.push(serde_json::json!({
                 "code": "placementCueOverwritten",
                 "placementId": placement_id.to_canonical_string(),
@@ -17622,6 +17911,7 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
                 "newName": new.name,
                 "newNumber": new.number,
                 "changedFields": new.changed_fields_from(old),
+                "cueCleared": new_cue.is_none(),
                 "hint": "已显式覆盖既有 placement cue（overwrite:true）；旧值→新值见本 warning，撤销本次编辑可恢复旧 cue",
             }));
         }
@@ -19216,7 +19506,7 @@ fn sampler_warnings_for_ops(domain: &Domain, ops: &[Op]) -> Vec<embed_samples::M
 fn fault_message(fault: &Fault) -> String {
     match fault {
         Fault::Domain { message, .. } => message.clone(),
-        Fault::Impl { error } => format!("{error:?}"),
+        Fault::Impl { error } => error.message.clone(),
     }
 }
 
@@ -19406,7 +19696,7 @@ fn merge_persistence_receipt(domain: &Domain) -> (bool, Value) {
         Value::Null
     } else {
         serde_json::json!({
-            "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
+            "action": domain.locale().render(Msg::MergePersistenceNextStep, &[]),
             "tool": "yeban_save_project",
             "arguments": {},
         })
@@ -19894,7 +20184,9 @@ fn apply_placement_move_fast(
         warnings.push(sibling_conflict_warning(
             &conflicted_siblings,
             None,
-            "主分支落地本次移动后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingMainlineMoveConflictHint, &[]),
         ));
     }
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
@@ -20065,7 +20357,9 @@ fn apply_fast_edit(
         sibling_conflict_warning(
             &conflicted_siblings,
             None,
-            "主分支落地本次编辑后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
         )
     });
     let pending_disclosure = pending_write_disclosure(domain, &[], None);
@@ -20078,7 +20372,7 @@ fn apply_fast_edit(
         warnings.push(warning);
     }
     let next_step = serde_json::json!({
-        "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
+        "action": domain.locale().render(Msg::MergePersistenceNextStep, &[]),
         "tool": "yeban_save_project",
         "arguments": {},
     });
@@ -20225,7 +20519,9 @@ fn apply_merge(
             warnings.push(sibling_conflict_warning(
                 &conflicted_siblings,
                 None,
-                "本条提案已合并；以上仍未合并的兄弟提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                &domain
+                    .locale()
+                    .render(Msg::PendingSiblingMergedThisConflictHint, &[]),
             ));
         }
         let pending = pending_write_disclosure(domain, &[], None);
@@ -20260,10 +20556,11 @@ fn apply_merge(
         let current_project = domain.active_project().ok_or_else(no_active_project)?;
         let outcome = proposal_rebase::rebase_merge_ops(current_project, snapshot, base_moved);
         if let Some(detail) = &outcome.conflict {
-            return Err(proposal_slot_conflict_fault(
+            return Err(proposal_rebase_conflict_fault(
                 proposal_id,
                 base_moved,
                 detail,
+                domain.locale(),
             ));
         }
         let (mut ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
@@ -20288,6 +20585,7 @@ fn apply_merge(
                         &failure,
                         current_project,
                         &ops,
+                        domain.locale(),
                     )
                 })?;
             }
@@ -20310,6 +20608,7 @@ fn apply_merge(
                             &failure,
                             current_project,
                             &ops,
+                            domain.locale(),
                         )
                     })?;
                 }
@@ -20324,7 +20623,14 @@ fn apply_merge(
             }
             .apply(&mut probe)
             .map_err(|failure| {
-                proposal_conflict_fault(proposal_id, base_moved, &failure, current_project, &ops)
+                proposal_conflict_fault(
+                    proposal_id,
+                    base_moved,
+                    &failure,
+                    current_project,
+                    &ops,
+                    domain.locale(),
+                )
             })?;
             probe
                 .validate_for_ops(&ops)
@@ -20421,7 +20727,9 @@ fn apply_merge(
         merge_warnings.push(sibling_conflict_warning(
             &conflicted_siblings,
             None,
-            "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingMergeOtherConflictHint, &[]),
         ));
     }
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
@@ -21560,19 +21868,18 @@ mod tests {
     /// 只在内存、结束会话即丢失、先合并再落盘，与恢复实现矛盾。
     #[test]
     fn proposal_persistence_hint_matches_restore_2016915() {
+        let hint = Locale::ZhCn.render(Msg::ProposalPersistenceHint, &[]);
         assert!(
-            PROPOSAL_PERSISTENCE_HINT.contains("未合并提案随工程保存落盘"),
-            "hint must state unmerged proposals persist on save: {PROPOSAL_PERSISTENCE_HINT}"
+            hint.contains("未合并提案随工程保存落盘"),
+            "hint must state unmerged proposals persist on save: {hint}"
         );
         assert!(
-            PROPOSAL_PERSISTENCE_HINT.contains("重开")
-                && PROPOSAL_PERSISTENCE_HINT.contains("无需先合并"),
-            "hint must state reopen restores them without merging first: {PROPOSAL_PERSISTENCE_HINT}"
+            hint.contains("重开") && hint.contains("无需先合并"),
+            "hint must state reopen restores them without merging first: {hint}"
         );
         assert!(
-            !PROPOSAL_PERSISTENCE_HINT.contains("只在活跃工程内存里")
-                && !PROPOSAL_PERSISTENCE_HINT.contains("结束会话即丢失"),
-            "hint must not claim proposals live only in memory: {PROPOSAL_PERSISTENCE_HINT}"
+            !hint.contains("只在活跃工程内存里") && !hint.contains("结束会话即丢失"),
+            "hint must not claim proposals live only in memory: {hint}"
         );
     }
 

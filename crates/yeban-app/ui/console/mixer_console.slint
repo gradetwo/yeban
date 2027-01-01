@@ -391,7 +391,7 @@ export component MixerConsole inherits Rectangle {
                 width: 28px;
                 height: 14px;
                 text: "PAN " + root.track-pans[track_index];
-                color: Tokens.ink-2;
+                color: track_pan_focus.has-focus ? Tokens.gold : Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 overflow: elide;
                 accessible-role: slider;
@@ -402,9 +402,46 @@ export component MixerConsole inherits Rectangle {
                 accessible-value-maximum: 100;
                 accessible-value-step: 1;
                 accessible-value: root.track-pan-values[track_index] * 100;
+                forward-focus: track_pan_focus;
+                accessible-action-increment => {
+                    root.mixer-pan-a11y-set-value(track_index, min(100, root.track-pan-values[track_index] * 100 + 1));
+                }
+                accessible-action-decrement => {
+                    root.mixer-pan-a11y-set-value(track_index, max(-100, root.track-pan-values[track_index] * 100 - 1));
+                }
                 accessible-action-set-value(v) => {
                     if v.is-float() {
                         root.mixer-pan-a11y-set-value(track_index, v.to-float());
+                    }
+                }
+            }
+
+            // T-FIX-2021153: PAN 键盘焦点（与 Fader 同口径）。此前只有鼠标
+            // TouchArea，Tab 到不了、方向键静默失效。
+            track_pan_focus := FocusScope {
+                width: 0;
+                height: 0;
+                key-pressed(event) => {
+                    if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                        root.mixer-pan-a11y-set-value(track_index, min(100, root.track-pan-values[track_index] * 100 + 1));
+                        accept
+                    } else if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                        root.mixer-pan-a11y-set-value(track_index, max(-100, root.track-pan-values[track_index] * 100 - 1));
+                        accept
+                    } else if (event.text == Key.PageUp) {
+                        root.mixer-pan-a11y-set-value(track_index, min(100, root.track-pan-values[track_index] * 100 + 10));
+                        accept
+                    } else if (event.text == Key.PageDown) {
+                        root.mixer-pan-a11y-set-value(track_index, max(-100, root.track-pan-values[track_index] * 100 - 10));
+                        accept
+                    } else if (event.text == Key.Home) {
+                        root.mixer-pan-a11y-set-value(track_index, -100);
+                        accept
+                    } else if (event.text == Key.End) {
+                        root.mixer-pan-a11y-set-value(track_index, 100);
+                        accept
+                    } else {
+                        reject
                     }
                 }
             }
@@ -827,6 +864,7 @@ export component MixerConsole inherits Rectangle {
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                         self.dragging = true;
+                        track_pan_focus.focus();
                         root.track-select(track_index);
                         root.mixer-pan-grab(track_index, self.mouse-x);
                     } else if event.kind == PointerEventKind.move && self.dragging {
@@ -879,7 +917,7 @@ export component MixerConsole inherits Rectangle {
             width: 30px;
             height: 14px;
             text: "PAN " + root.master-pan;
-            color: Tokens.ink-2;
+            color: master_pan_focus.has-focus ? Tokens.gold : Tokens.ink-2;
             font-size: Tokens.font-size-xs;
             overflow: elide;
             accessible-role: slider;
@@ -890,9 +928,45 @@ export component MixerConsole inherits Rectangle {
             accessible-value-maximum: 100;
             accessible-value-step: 1;
             accessible-value: root.master-pan-value * 100;
+            forward-focus: master_pan_focus;
+            accessible-action-increment => {
+                root.mixer-master-pan-a11y-set-value(min(100, root.master-pan-value * 100 + 1));
+            }
+            accessible-action-decrement => {
+                root.mixer-master-pan-a11y-set-value(max(-100, root.master-pan-value * 100 - 1));
+            }
             accessible-action-set-value(v) => {
                 if v.is-float() {
                     root.mixer-master-pan-a11y-set-value(v.to-float());
+                }
+            }
+        }
+
+        // T-FIX-2021153: 主控 PAN 键盘焦点（与轨道 PAN 同口径）。
+        master_pan_focus := FocusScope {
+            width: 0;
+            height: 0;
+            key-pressed(event) => {
+                if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                    root.mixer-master-pan-a11y-set-value(min(100, root.master-pan-value * 100 + 1));
+                    accept
+                } else if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                    root.mixer-master-pan-a11y-set-value(max(-100, root.master-pan-value * 100 - 1));
+                    accept
+                } else if (event.text == Key.PageUp) {
+                    root.mixer-master-pan-a11y-set-value(min(100, root.master-pan-value * 100 + 10));
+                    accept
+                } else if (event.text == Key.PageDown) {
+                    root.mixer-master-pan-a11y-set-value(max(-100, root.master-pan-value * 100 - 10));
+                    accept
+                } else if (event.text == Key.Home) {
+                    root.mixer-master-pan-a11y-set-value(-100);
+                    accept
+                } else if (event.text == Key.End) {
+                    root.mixer-master-pan-a11y-set-value(100);
+                    accept
+                } else {
+                    reject
                 }
             }
         }
@@ -1023,6 +1097,7 @@ export component MixerConsole inherits Rectangle {
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                     self.dragging = true;
+                    master_pan_focus.focus();
                     root.mixer-master-pan-grab(self.mouse-x);
                 } else if event.kind == PointerEventKind.move && self.dragging {
                     if !self.pressed {

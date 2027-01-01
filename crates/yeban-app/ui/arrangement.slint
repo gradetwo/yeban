@@ -2870,6 +2870,7 @@ export component ArrangementViewport inherits Rectangle {
                                     property <bool> gesture-active: false;
                                     property <int> gesture-mode: 0;
                                     property <string> drag-clip-ulid: "";
+                                    property <string> modifier-toggle-ulid: "";
                                     property <length> drag-point-grab-x: 0px;
                                     property <length> drag-point-grab-y: 0px;
                                     pointer-event(event) => {
@@ -2884,9 +2885,11 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.gesture-pressed = true;
                                                 self.gesture-active = false;
                                             } else if hit != "" && (event.modifiers.shift || event.modifiers.control || event.modifiers.meta) {
-                                                root.clip-select-toggle(hit);
-                                                self.gesture-mode = 0;
-                                                self.gesture-pressed = false;
+                                                // T-FIX-2020784：同片段体修饰键路径，down 只记意图，
+                                                // up 再提交 toggle，避免事件分发内重入改选区块模型。
+                                                self.modifier-toggle-ulid = hit;
+                                                self.gesture-mode = 5;
+                                                self.gesture-pressed = true;
                                                 self.gesture-active = false;
                                             } else if hit != "" && root.clip-drag-grab(hit, self.mouse-x + root.timeline-origin-x, row-y) {
                                                 self.drag-clip-ulid = hit;
@@ -2915,7 +2918,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.gesture-active = false;
                                             }
                                         } else if event.kind == PointerEventKind.move && self.gesture-pressed {
-                                            if self.gesture-mode == 4 {
+                                            if self.gesture-mode == 4 || self.gesture-mode == 5 {
                                             } else if self.gesture-mode == 3 {
                                             } else if self.gesture-mode == 2 {
                                                 root.clip-drag-move(
@@ -2939,7 +2942,13 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                         } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && self.gesture-pressed {
-                                            if self.gesture-mode == 4 {
+                                            if self.gesture-mode == 5 {
+                                                let toggle-id = self.modifier-toggle-ulid;
+                                                self.modifier-toggle-ulid = "";
+                                                if toggle-id != "" {
+                                                    root.clip-select-toggle(toggle-id);
+                                                }
+                                            } else if self.gesture-mode == 4 {
                                                 root.select-track(trk.id);
                                                 root.automation-lane-delete(
                                                     self.mouse-x,
@@ -3010,6 +3019,7 @@ export component ArrangementViewport inherits Rectangle {
                                             self.gesture-mode = 0;
                                             self.gesture-pressed = false;
                                             self.gesture-active = false;
+                                            self.modifier-toggle-ulid = "";
                                             root.clear-marquee-edges();
                                             root.marquee-pressed = false;
                                             root.marquee-active = false;
@@ -3023,6 +3033,7 @@ export component ArrangementViewport inherits Rectangle {
                                             self.gesture-mode = 0;
                                             self.gesture-pressed = false;
                                             self.gesture-active = false;
+                                            self.modifier-toggle-ulid = "";
                                             root.clear-marquee-edges();
                                             root.marquee-pressed = false;
                                             root.marquee-active = false;
@@ -3263,7 +3274,8 @@ export component ArrangementViewport inherits Rectangle {
                                                         self.covered-point-drag = false;
                                                         root.clip-modifier-click = true;
                                                         root.clip-modifier-double-click = true;
-                                                        root.clip-select-toggle(blk.clip_ulid);
+                                                        // T-FIX-2020784：选区切换延后到 pointer-up 提交，
+                                                        // 禁止在 down 内同步回调宿主重入改选区块模型。
                                                     } else if event.modifiers.alt
                                                         && root.automation-visible
                                                         && root.automation-lane-drag-hit(covered_x, covered_y) {
@@ -3285,6 +3297,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                                                     if root.clip-modifier-click {
                                                         root.clip-modifier-click = false;
+                                                        root.clip-select-toggle(blk.clip_ulid);
                                                         root.ruler-seek(blk-vis-x + self.mouse-x);
                                                     } else if self.covered-point-drag {
                                                         let covered_x = blk-vis-x + self.mouse-x;

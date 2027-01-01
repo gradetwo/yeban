@@ -1005,9 +1005,22 @@ fn export_stems_overwrite_discloses_stale_stem_files_from_previous_export() {
                 .any(|path| path.as_str() == Some(b_path.as_str()))),
         "receipt must list the stale stem file: {reexport}"
     );
+    let b_name = std::path::Path::new(&b_path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("stale file name")
+        .to_owned();
     assert!(
-        std::path::Path::new(&b_path).is_file(),
-        "stale file still exists on disk; disclosure must not claim it was deleted"
+        !std::path::Path::new(&b_path).is_file(),
+        "stale file from previous manifest must be cleaned on overwrite export: {reexport}"
+    );
+    assert!(
+        reexport["staleStemCleanup"]["removed"]
+            .as_array()
+            .is_some_and(|files| files
+                .iter()
+                .any(|name| name.as_str() == Some(b_name.as_str()))),
+        "receipt must disclose removed stale file: {reexport}"
     );
 
     let manifest: Value = serde_json::from_str(
@@ -2964,7 +2977,9 @@ fn duplicate_track_metadata_batch_applies_and_tempo_bounds_reject_exactly() {
         "last write wins"
     );
 
-    let renamed = run_tool(
+    // 同一音轨同批两次改名不再走 lastWins：合并/编译共用守卫必须整批
+    // 响亮拒绝 `duplicateSetTrackNameTarget`（T-FIX-2021221），不静默覆盖。
+    let renamed = run_result(
         &mut domain,
         "yeban_edit_notes",
         json!({
@@ -2975,23 +2990,21 @@ fn duplicate_track_metadata_batch_applies_and_tempo_bounds_reject_exactly() {
             ]
         }),
     );
-    assert!(
-        renamed["warnings"]
-            .as_array()
-            .expect("warnings")
-            .iter()
-            .any(|w| w["code"] == "duplicateOperationTarget" && w["semantics"] == "lastWins"),
-        "duplicate setTrackName must disclose lastWins: {renamed}"
+    assert_eq!(renamed["status"], json!("error"), "{renamed}");
+    assert_eq!(
+        renamed["error"]["data"]["reason"],
+        json!("duplicateSetTrackNameTarget"),
+        "{renamed}"
     );
     let after_name = run_tool(
         &mut domain,
         "yeban_query_project",
         json!({ "fields": ["tracks"], "limit": 100 }),
     );
-    assert_eq!(
+    assert_ne!(
         after_name["project"]["tracks"][&track]["name"],
         json!("Second Name"),
-        "last write wins"
+        "rejected duplicate rename must not apply last-wins: {after_name}"
     );
 
     let over_tempo = run_result(

@@ -6996,16 +6996,12 @@ fn schedule_export_preflight(
             return;
         }
     };
-    let auto_range_duration =
-        range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
-    let seconds_override = if auto_range_duration {
-        None
-    } else if range.mode == ExportRangeMode::Full && seconds.is_none() {
-        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32)
-    } else {
-        seconds
-    };
-    let frames_override = auto_range_duration.then_some(range.frames);
+    let (seconds_override, frames_override) = export_duration_overrides(
+        &range,
+        ui.get_export_wav_seconds_auto(),
+        seconds,
+        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32),
+    );
     let mut wav_options = crate::export_wav::WavExportOptions::resolve(
         &project,
         sample_rate,
@@ -7668,16 +7664,13 @@ pub fn wire_module_actions_with_shared(
                     return;
                 }
             };
-            let auto_range_duration =
-                range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
-            let seconds_override = if auto_range_duration {
-                None
-            } else if range.mode == ExportRangeMode::Full && seconds.is_none() {
-                crate::export_wav::project_audible_end_seconds(&project).map(|seconds| seconds as f32)
-            } else {
-                seconds
-            };
-            let frames_override = auto_range_duration.then_some(range.frames);
+            let (seconds_override, frames_override) = export_duration_overrides(
+                &range,
+                ui.get_export_wav_seconds_auto(),
+                seconds,
+                crate::export_wav::project_audible_end_seconds(&project)
+                    .map(|seconds| seconds as f32),
+            );
             let mut wav_options = crate::export_wav::WavExportOptions::resolve(
                 &project,
                 sample_rate,

@@ -1576,7 +1576,7 @@ fn edit_notes() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_notes 成功响应的 data",
-            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`/`zeroVelocityNote`/`zeroVelocityRevived`/`setParamDeltaClamped`（`setParam` 的 `delta` 结果越界被钳位到边界时恒发，三条泳道同形，带 `lane`/`clamped:true`/`previousValue`/`requestedValue`/`appliedValue`/`delta`，设备参数另带 `deviceId`/`paramName`），可为空。`resolvedParams` 回显 `setParam` 命中：三条泳道（`TrackVolume`/`TrackPan`/`DeviceParam`）逐条带 `lane`/`trackId`/`previousValue`（写入前）与 `appliedValue`（写入后，钳位后实际值），设备参数另带 `deviceId`/`slotIndex`/`paramIndex`/`resolvedParamName`；`delta` 模式另带请求的 `delta`；发生钳位时再带 `clamped:true`/`requestedValue`。与当前值相同的 `setParam`（含 `delta:0`）不建提交，整批同值时返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。`disconnectRouting` 删边时顶层与 `proposal` 带 `removedEdges[]`（逐边 edgeId/edgeKind/sourceNode/destinationNode/gainDb）与 `disconnectedRoutingEdgeCount`（截断时另带 `removedEdgesTruncated:true`，计数恒为总数）；纯删边批次 `created:false`、`proposalCreated:true`。； 只列本次新建的段落， 的 rename/color/move 更新不进该名册。",
+            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`/`zeroVelocityNote`/`zeroVelocityRevived`/`setParamDeltaClamped`（`setParam` 的 `delta` 结果越界被钳位到边界时恒发，三条泳道同形，带 `lane`/`clamped:true`/`previousValue`/`requestedValue`/`appliedValue`/`delta`/`opIndex`（提交的 `ops[]` 下标，`opIndexBasis:\"submittedOps\"`，不是 `opSummary` 下标）/`noOp`（钳位后与当前值相同被丢弃时为 true，该下标在 `opSummary` 里不存在），设备参数另带 `deviceId`/`paramName`；同值丢弃另有 `noOp` warning 带 `count` 与被丢弃的提交下标 `opIndices`（上限 16，超限只带前 4 个样本与 `opIndicesTruncated`）；提案 `title` 只数有效 op，与 `opCount`/`opSummary` 同口径），可为空。`resolvedParams` 回显 `setParam` 命中：三条泳道（`TrackVolume`/`TrackPan`/`DeviceParam`）逐条带 `lane`/`trackId`/`previousValue`（写入前）与 `appliedValue`（写入后，钳位后实际值），设备参数另带 `deviceId`/`slotIndex`/`paramIndex`/`resolvedParamName`；`delta` 模式另带请求的 `delta`；发生钳位时再带 `clamped:true`/`requestedValue`。与当前值相同的 `setParam`（含 `delta:0`）不建提交，整批同值时返回 `applied:false`/`unchanged:true`/`noOpCount` 与 `noOp` warning。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。`disconnectRouting` 删边时顶层与 `proposal` 带 `removedEdges[]`（逐边 edgeId/edgeKind/sourceNode/destinationNode/gainDb）与 `disconnectedRoutingEdgeCount`（截断时另带 `removedEdgesTruncated:true`，计数恒为总数）；纯删边批次 `created:false`、`proposalCreated:true`。； 只列本次新建的段落， 的 rename/color/move 更新不进该名册。",
         ),
         &[
             "created",
@@ -1666,7 +1666,7 @@ fn set_macro() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_set_macro 成功响应的 data",
-            "宏调整展开为级联自动化 op 后走**同一条**提案路径 ⇒ 形状与 `yeban_edit_notes` 相同: 缺省 `pendingMerge:true` / `projectUnchanged:true`; `autoMerge:true` 时多出 `autoMerged` / `merge` 并翻值。`willCreate` 与另两个提案类工具共用同一份名册: 宏展开的是自动化类 op ⇒ 六条清单恒为空数组, 但八个键恒在; `opKinds` 反映宏展开的自动化形态。`proposal` 缺省是摘要, 仅 `includeOps:true` 时多 `ops` 一键",
+            "宏调整展开为级联自动化 op 后走**同一条**提案路径 ⇒ 形状与 `yeban_edit_notes` 相同: 缺省 `pendingMerge:true` / `projectUnchanged:true`; `autoMerge:true` 时多出 `autoMerged` / `merge` 并翻值。`willCreate` 与另两个提案类工具共用同一份名册: 宏展开的是自动化类 op ⇒ 六条清单恒为空数组, 但八个键恒在; `opKinds` 反映宏展开的自动化形态。`proposal` 缺省是摘要, 仅 `includeOps:true` 时多 `ops` 一键。与当前宏值相同（含 0.0→-0.0、相同 mappings 替换、清空已空 mappings）且级联点已就位时不建提交，返回 `applied:false`/`unchanged:true`/`projectUnchanged:true`/`created:false`/`proposalCreated:false`/`pendingMerge:false`/`opCount:0`/`noOpCount`/`commitCount` 与 `noOp` warning（无 `proposal`/`willCreate`/`samplerWarnings`/`unwired`/`mergeTool`）",
         ),
         &[
             "created",
@@ -1694,7 +1694,16 @@ fn set_macro() -> Value {
             "autoMerged": {"type": "boolean"},
             "merge": merge_shape_roster(),
             "resolvedIds": resolved_ids_schema(),
-            "nextStep": next_step_schema()
+            "nextStep": next_step_schema(),
+            "applied": {"type": "boolean"},
+            "unchanged": {"type": "boolean"},
+            "proposalCreated": {"type": "boolean"},
+            "opCount": {"type": "integer", "minimum": 0},
+            "noOpCount": {"type": "integer", "minimum": 0},
+            "commitCount": {"type": "integer", "minimum": 0},
+            "trackId": {"type": "string"},
+            "macroIndex": {"type": "integer", "minimum": 0},
+            "value": {"type": "number"}
         }),
     ))
 }

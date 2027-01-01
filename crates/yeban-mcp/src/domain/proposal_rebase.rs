@@ -7,6 +7,8 @@
 //! 字段保留主线现值（正交编辑不冲突）；主线没动的字段施加提案新值；
 //! 主线已同值达成的字段改写成 no-op 并丢弃（撤销也不回滚主线）；
 //! 主线改到第三值的字段不碰 op，让模型层响亮冲突（真冲突）。
+//! 同值提案（旧值 == 新值）在主线改反后目标未达成，同样保留 op
+//! 走真冲突，绝不丢弃成 appliedOps=0 的假成功合并。
 //! 删除类 op 按实体 id 刷新撤销快照为现值并披露目标已变更；目标已被
 //! 主线删除的视为已达成并丢弃该 op（披露）。`RemoveAutomationLane` /
 //! `RemoveAutomationPoint` 例外：主线新点/改值后删除会销毁新内容，
@@ -20,8 +22,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use yeban_model::display_name::normalize_display_name;
 use yeban_model::{
-    AutomationTarget, ClipContent, EntityId, MidiNote, Op, RoutingEdge, YebanProjectV1,
+    AutomationTarget, ClipContent, EntityId, MidiNote, Op, PlacementCue, RoutingEdge,
+    YebanProjectV1,
 };
 
 use super::proposal::Proposal;
@@ -91,8 +95,9 @@ struct NotePair {
     conflict: bool,
 }
 
-/// 一次 rebase 的结果：施加的 op、披露警告，以及 slot 寻址目标
-/// 已消失/身份未知时的真冲突详情（`Some` 时调用方不得施加 ops）。
+/// 一次 rebase 的结果：施加的 op、披露警告，以及真冲突详情（slot
+/// 寻址目标已消失/身份未知，或合并终态音轨重名；`Some` 时调用方
+/// 不得施加 ops）。
 pub(super) struct RebaseOutcome {
     pub ops: Vec<Op>,
     pub warnings: Vec<Value>,
@@ -111,10 +116,12 @@ pub(super) fn rebase_merge_ops(
         .map(|stamped| stamped.op.clone())
         .collect();
     if !base_moved {
+        let conflict = duplicate_set_track_name_conflict(&raw)
+            .or_else(|| merge_final_uniqueness_conflict(current, &raw));
         return RebaseOutcome {
             ops: raw,
             warnings: Vec::new(),
-            conflict: None,
+            conflict,
         };
     }
     // invertClip 的 Delete+Add 对预扫描（顶层相邻展开）。
@@ -148,6 +155,7 @@ pub(super) fn rebase_merge_ops(
     let mut chains = snapshot.base_device_chains.clone();
     let mut conflict = None;
     let skipped_new_notes = skipped_transform_new_notes(current, snapshot);
+    let duplicate_rename = duplicate_set_track_name_conflict(&raw);
     let ops = rebase_list(
         &mut sim,
         raw,
@@ -157,22 +165,25 @@ pub(super) fn rebase_merge_ops(
         &snapshot.base_routing_edges,
         &mut conflict,
     );
-    if !ops.is_empty() && conflict.is_none() {
-        for (clip_id, added) in skipped_new_notes {
-            let count = added.len();
-            let sample: Vec<String> = added
-                .iter()
-                .take(8)
-                .map(EntityId::to_canonical_string)
-                .collect();
-            warnings.push(serde_json::json!({
-                "code": "proposalClipTransformSkippedNewNotes",
-                "clipId": clip_id.to_canonical_string(),
-                "skippedNoteCount": count,
-                "skippedNoteIdsSample": sample,
-                "skippedNoteIdsTruncated": count > 8,
-                "hint": "提案的整片段/选区音符变换在创建时按当时的音符集合展开；主线随后在该片段新增的音符不会跟随变换（部分生效）。合并后请核对新音符并按需补一次变换，或撤销本次合并后重新提案",
-            }));
+    if conflict.is_none() {
+        conflict = duplicate_rename.or_else(|| merge_final_uniqueness_conflict(current, &ops));
+        if !ops.is_empty() && conflict.is_none() {
+            for (clip_id, added) in skipped_new_notes {
+                let count = added.len();
+                let sample: Vec<String> = added
+                    .iter()
+                    .take(8)
+                    .map(EntityId::to_canonical_string)
+                    .collect();
+                warnings.push(serde_json::json!({
+                    "code": "proposalClipTransformSkippedNewNotes",
+                    "clipId": clip_id.to_canonical_string(),
+                    "skippedNoteCount": count,
+                    "skippedNoteIdsSample": sample,
+                    "skippedNoteIdsTruncated": count > 8,
+                    "hint": "提案的整片段/选区音符变换在创建时按当时的音符集合展开；主线随后在该片段新增的音符不会跟随变换（部分生效）。合并后请核对新音符并按需补一次变换，或撤销本次合并后重新提案",
+                }));
+            }
         }
     }
     RebaseOutcome {
@@ -180,6 +191,292 @@ pub(super) fn rebase_merge_ops(
         warnings,
         conflict,
     }
+}
+
+/// 同一提案内同一音轨两次改名（T-FIX-2021221）：编译期守卫上线前
+/// 落盘的旧提案仍可能携带两条同轨 `SetTrackName`，合并会静默
+/// last-wins 覆盖第一条。与编译期守卫同口径在合并入口响亮拒绝，
+/// list/dryRun 披露共用同一判定；两条轨互换名字不在此列。
+fn duplicate_set_track_name_conflict(ops: &[Op]) -> Option<Value> {
+    fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => flatten(ops, out),
+                other => out.push(other),
+            }
+        }
+    }
+    let mut flat = Vec::new();
+    flatten(ops, &mut flat);
+    let mut renamed: BTreeMap<EntityId, (usize, &str)> = BTreeMap::new();
+    for (index, op) in flat.iter().enumerate() {
+        let Op::SetTrackName {
+            track_id, new_name, ..
+        } = op
+        else {
+            continue;
+        };
+        if let Some(&(first_index, first_name)) = renamed.get(track_id) {
+            return Some(serde_json::json!({
+                "code": "duplicateSetTrackNameTarget",
+                "trackId": track_id.to_canonical_string(),
+                "firstOpIndex": first_index,
+                "opIndex": index,
+                "firstName": first_name,
+                "name": new_name,
+                "hint": "该提案对同一音轨改名两次，合并会静默覆盖第一条：拒绝该提案，只保留一条 setTrackName（最终名字）重新提案",
+            }));
+        }
+        renamed.insert(*track_id, (index, new_name.as_str()));
+    }
+    None
+}
+
+/// 合并终态的音轨名唯一性（T-FIX-2021344）：直接编辑的
+/// `duplicateTrackName` 守卫只在 NoteOp 编译期跑，提案 op 是已编译的
+/// 模型 op，合并重放不经该守卫——提案创建后主线占用了提案的目标名
+/// （改名或 addTrack）时，合并会静默造出重名轨，且 list/dryRun 探针
+/// （模型层 apply 不查名唯一）报 clean。与直接守卫同口径按**合并后
+/// 终态**判定：只拦本提案引入的名字与终态另一轨撞名（trim 后 NFC
+/// 规范形，空名不参与）；存量重名不追溯，同提案内互换名字、删轨
+/// 腾位后改名终态无重名则合法。返回真冲突详情，调用方据此响亮拒绝
+/// 合并，list/dryRun/pending 披露共用同一判定。
+fn duplicate_track_name_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
+    fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => flatten(ops, out),
+                other => out.push(other),
+            }
+        }
+    }
+    let mut flat = Vec::new();
+    flatten(ops, &mut flat);
+    if !flat.iter().any(|op| {
+        matches!(
+            op,
+            Op::AddTrack { .. } | Op::SetTrackName { .. } | Op::RemoveTrack { .. }
+        )
+    }) {
+        return None;
+    }
+    let mut final_names: BTreeMap<EntityId, &str> = current
+        .tracks
+        .values()
+        .map(|track| (track.id, track.name.as_str()))
+        .collect();
+    let mut introduced: BTreeMap<EntityId, (usize, &str)> = BTreeMap::new();
+    for (index, op) in flat.iter().enumerate() {
+        match op {
+            Op::AddTrack { track, .. } => {
+                if let std::collections::btree_map::Entry::Vacant(entry) =
+                    final_names.entry(track.id)
+                {
+                    entry.insert(track.name.as_str());
+                    introduced.insert(track.id, (index, track.name.as_str()));
+                }
+            }
+            Op::SetTrackName {
+                track_id, new_name, ..
+            } => {
+                if let std::collections::btree_map::Entry::Occupied(mut entry) =
+                    final_names.entry(*track_id)
+                {
+                    // 同值改名不引入新名（目标已被主线同值达成时 rebase
+                    // 本就丢弃该 op；基线未动时也不因存量重名误拦）。
+                    if *entry.get() != new_name.as_str() {
+                        introduced.insert(*track_id, (index, new_name.as_str()));
+                    }
+                    entry.insert(new_name.as_str());
+                }
+            }
+            Op::RemoveTrack { track_id, .. } => {
+                final_names.remove(track_id);
+                introduced.remove(track_id);
+            }
+            _ => {}
+        }
+    }
+    let mut seen: BTreeMap<String, EntityId> = BTreeMap::new();
+    for (&track_id, &name) in &final_names {
+        let key = normalize_display_name(name.trim());
+        if key.is_empty() {
+            continue;
+        }
+        let Some(&existing) = seen.get(&key) else {
+            seen.insert(key, track_id);
+            continue;
+        };
+        // 双存量重名不追溯，只拦本提案新造重名；撞名点名取引入 op
+        // 中序号最大者为引入方（与直接守卫同口径）。
+        let (introduced_id, existing_id, op_index, display_name) =
+            match (introduced.get(&existing), introduced.get(&track_id)) {
+                (Some(&(existing_op, existing_name)), Some(&(op, name))) => {
+                    if op >= existing_op {
+                        (track_id, existing, op, name)
+                    } else {
+                        (existing, track_id, existing_op, existing_name)
+                    }
+                }
+                (Some(&(op, name)), None) => (existing, track_id, op, name),
+                (None, Some(&(op, name))) => (track_id, existing, op, name),
+                (None, None) => continue,
+            };
+        return Some(serde_json::json!({
+            "code": "duplicateTrackName",
+            "name": display_name,
+            "trackId": introduced_id.to_canonical_string(),
+            "existingTrackId": existing_id.to_canonical_string(),
+            "opIndex": op_index,
+            "hint": "提案引入的音轨名在合并终态与既有音轨重名：先改掉占用该名字的音轨名后重试合并，或拒绝该提案并换一个未被占用的名字重新提案",
+        }));
+    }
+    None
+}
+
+/// 合并终态唯一性真冲突：音轨名与 placement cue 编号共用同一入口，
+/// list/dryRun/pending 披露与合并拒绝同口径。
+fn merge_final_uniqueness_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
+    duplicate_track_name_conflict(current, ops)
+        .or_else(|| duplicate_placement_cue_number_conflict(current, ops))
+}
+
+/// 合并终态的 placement cue 编号唯一性（T-FIX-2021236）：直接编辑的
+/// `duplicatePlacementCueNumber` 守卫只在 NoteOp 编译期跑，提案 op 是
+/// 已编译的模型 op，合并重放不经该守卫——提案创建后主线（或先合并的
+/// 兄弟提案）占用了提案的目标编号时，合并会静默造出重复编号，且后续
+/// name-only cue 编辑被存量冲突楔死。与直接守卫同口径按**合并后终态**
+/// 判定：只拦本提案引入的编号与终态另一摆放撞号（trim 后 ASCII 大小写
+/// 不敏感，空编号不参与）；存量重复不追溯，同提案内互换编号、删摆放/
+/// 删轨腾位后改号终态无重复则合法。
+fn duplicate_placement_cue_number_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
+    fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => flatten(ops, out),
+                other => out.push(other),
+            }
+        }
+    }
+    let mut flat = Vec::new();
+    flatten(ops, &mut flat);
+    if !flat
+        .iter()
+        .any(|op| matches!(op, Op::SetClipPlacementCue { .. }))
+    {
+        return None;
+    }
+    // 终态表：placement -> (编号, 名称)。
+    let mut final_cues: BTreeMap<EntityId, (String, String)> = current
+        .placement_cues
+        .iter()
+        .map(|(id, cue)| (*id, (cue.number.clone(), cue.name.clone())))
+        .collect();
+    let mut introduced: BTreeMap<EntityId, (usize, String, String)> = BTreeMap::new();
+    for (index, op) in flat.iter().enumerate() {
+        match op {
+            Op::SetClipPlacementCue {
+                placement_id,
+                new_cue,
+                ..
+            } => match new_cue {
+                Some(cue) if !cue.is_empty() => {
+                    // 同值改写不引入新编号（只改名时不因存量重复误拦）。
+                    let same_number = final_cues
+                        .get(placement_id)
+                        .is_some_and(|(number, _)| number == &cue.number);
+                    if !same_number {
+                        introduced
+                            .insert(*placement_id, (index, cue.number.clone(), cue.name.clone()));
+                    }
+                    final_cues.insert(*placement_id, (cue.number.clone(), cue.name.clone()));
+                }
+                _ => {
+                    final_cues.remove(placement_id);
+                    introduced.remove(placement_id);
+                }
+            },
+            Op::RemoveClipPlacement { placement_id, .. } => {
+                final_cues.remove(placement_id);
+                introduced.remove(placement_id);
+            }
+            Op::MergeClipPlacements { old_placements, .. } => {
+                for placement in old_placements {
+                    final_cues.remove(&placement.id);
+                    introduced.remove(&placement.id);
+                }
+            }
+            Op::RemoveTrack {
+                track_id,
+                previous_track,
+                ..
+            } => {
+                let mut placement_ids: Vec<EntityId> =
+                    previous_track.clips.keys().copied().collect();
+                if let Some(track) = current.tracks.get(track_id) {
+                    placement_ids.extend(track.clips.keys().copied());
+                }
+                for placement_id in placement_ids {
+                    final_cues.remove(&placement_id);
+                    introduced.remove(&placement_id);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut seen: BTreeMap<String, EntityId> = BTreeMap::new();
+    for (&placement_id, (number, _name)) in &final_cues {
+        let Some(key) = PlacementCue::number_uniqueness_key(number) else {
+            continue;
+        };
+        let Some(&existing) = seen.get(&key) else {
+            seen.insert(key, placement_id);
+            continue;
+        };
+        // 双存量重复不追溯，只拦本提案新造重复；撞号点名取引入 op
+        // 中序号最大者为引入方（与直接守卫同口径）。
+        let (introduced_id, existing_id, op_index, display_number, display_name) =
+            match (introduced.get(&existing), introduced.get(&placement_id)) {
+                (
+                    Some(&(existing_op, ref existing_number, ref existing_name)),
+                    Some(&(op, ref number, ref name)),
+                ) => {
+                    if op >= existing_op {
+                        (placement_id, existing, op, number.clone(), name.clone())
+                    } else {
+                        (
+                            existing,
+                            placement_id,
+                            existing_op,
+                            existing_number.clone(),
+                            existing_name.clone(),
+                        )
+                    }
+                }
+                (Some(&(op, ref number, ref name)), None) => {
+                    (existing, placement_id, op, number.clone(), name.clone())
+                }
+                (None, Some(&(op, ref number, ref name))) => {
+                    (placement_id, existing, op, number.clone(), name.clone())
+                }
+                (None, None) => continue,
+            };
+        let (existing_number, existing_name) =
+            final_cues.get(&existing_id).cloned().unwrap_or_default();
+        return Some(serde_json::json!({
+            "code": "duplicatePlacementCueNumber",
+            "number": display_number,
+            "numberKey": PlacementCue::number_uniqueness_key(&display_number),
+            "placementId": introduced_id.to_canonical_string(),
+            "conflictingPlacementId": existing_id.to_canonical_string(),
+            "existingNumber": existing_number,
+            "existingName": existing_name,
+            "proposedName": display_name,
+            "opIndex": op_index,
+            "hint": "提案引入的 placement cue 编号在合并终态与既有摆放重复：先给占用该编号的摆放改号后重试合并，或拒绝该提案并换一个未被占用的编号重新提案",
+        }));
+    }
+    None
 }
 
 /// 记录首个 slot 真冲突（后续同类冲突不再重复点名）。
@@ -344,18 +641,15 @@ fn rebase_list(
             // 已达成改写成的 no-op（旧值 == 新值）可安全丢弃：留在合并
             // 提交里会让 undo/redo 游标推导误判（cursorProjectMismatch）。
             // 但条件仍要在当前主线状态上成立：旧存档里同值提案（旧值 ==
-            // 新值）遇到主线改到第三值时，直接丢弃会得到 merged:true /
-            // appliedOps:0 / warnings:[] 的假成功（ISS-MYC4RLK6-9E359E）；
-            // 保留该 op 让合并探针响亮报冲突。
-            Rebased::Apply(rebased) if is_noop(&rebased) => {
-                let mut probe = sim.clone();
-                if rebased.apply(&mut probe).is_ok() {
-                    if warnings.len() == warnings_before {
-                        warnings.push(already_applied_warning(&rebased, "目标状态"));
-                    }
-                } else {
-                    out.push(rebased);
-                    simulating = false;
+            // 新值）遇到主线改到第三值/相反值时，直接丢弃会得到
+            // merged:true / appliedOps:0 / warnings:[] 的假成功
+            // （ISS-MYC4RLK6-9E359E）；precheck 失败时保留该 op，落入下方
+            // 分支走真冲突路径，由模型层响亮拒绝（list/dryRun 共用本
+            // rebase，conflict 披露随之如实）。precheck 通过时安全丢弃并
+            // 披露已达成，不静默。
+            Rebased::Apply(rebased) if is_noop(&rebased) && rebased.precheck(sim).is_ok() => {
+                if warnings.len() == warnings_before {
+                    warnings.push(already_applied_warning(&rebased, "目标状态"));
                 }
             }
             Rebased::Apply(rebased) | Rebased::Conflict(rebased) => {
@@ -2614,6 +2908,57 @@ mod tests {
                 .any(|warning| warning["code"] == "proposalAlreadyApplied"),
             "achieved drop must disclose: {:?}",
             outcome.warnings
+        );
+    }
+}
+
+#[cfg(test)]
+mod duplicate_set_track_name_tests {
+    use super::duplicate_set_track_name_conflict;
+    use yeban_model::{EntityId, Op};
+
+    fn rename(track_id: EntityId, old_name: &str, new_name: &str) -> Op {
+        Op::SetTrackName {
+            track_id,
+            old_name: old_name.to_owned(),
+            new_name: new_name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn same_track_double_rename_in_proposal_conflicts() {
+        let track = EntityId::new();
+        let other = EntityId::new();
+        // Legacy proposal shape from the issue: chained old/new names.
+        let conflict = duplicate_set_track_name_conflict(&[
+            rename(track, "Alpha", "First"),
+            rename(track, "First", "Second"),
+        ])
+        .expect("same-track double rename must conflict at merge");
+        assert_eq!(conflict["code"], "duplicateSetTrackNameTarget");
+        assert_eq!(conflict["trackId"], track.to_canonical_string());
+        assert_eq!(conflict["firstOpIndex"], 0);
+        assert_eq!(conflict["opIndex"], 1);
+        assert_eq!(conflict["firstName"], "First");
+        assert_eq!(conflict["name"], "Second");
+
+        // Nested batches are flattened before judging.
+        let nested = duplicate_set_track_name_conflict(&[Op::Batch {
+            ops: vec![
+                rename(track, "Alpha", "First"),
+                rename(track, "First", "Second"),
+            ],
+            description: "legacy".to_owned(),
+        }]);
+        assert!(nested.is_some(), "nested double rename must conflict");
+
+        // Two tracks swapping names stays legal.
+        assert!(
+            duplicate_set_track_name_conflict(&[
+                rename(track, "Alpha", "Beta"),
+                rename(other, "Beta", "Alpha"),
+            ])
+            .is_none()
         );
     }
 }

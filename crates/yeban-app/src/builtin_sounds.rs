@@ -111,13 +111,14 @@ impl BuiltinSound {
     /// 界面第二行的说明（许可 · 来源 · 文件数）—— 由宿主拼好再播给界面，
     #[must_use]
     pub fn detail(&self) -> String {
-        let mut text = format!("{} · {} 个文件", self.license, self.file_count);
+        let mut text = crate::trf!("{} · {} 个文件", self.license, self.file_count);
         if !self.author.is_empty() && self.author != self.id {
             text.push_str(" · ");
             text.push_str(&self.author);
         }
         if self.archive_url().is_none() {
-            text.push_str(" · 需手动下载");
+            text.push_str(" · ");
+            text.push_str(&crate::tr!("需手动下载"));
             if !self.source_url.is_empty() {
                 text.push('：');
                 text.push_str(&self.source_url);

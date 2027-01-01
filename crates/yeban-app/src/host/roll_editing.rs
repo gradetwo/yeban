@@ -9887,6 +9887,24 @@ pub(super) fn status_selection_notes_full(
     )
 }
 
+/// 状态栏片段选区的量词段（九语闭集）：`{前缀} {个数} {量词} {起点} – {终点}`。
+pub(super) fn status_selection_clip_word_for(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "个片段"; "clips"; "clips"; "clips"; "clipes"; "クリップ"; "클립"; "клипов"; "Clips")
+}
+
+/// T-FIX-2020755：片段选区（单选/多选）的状态栏整串。此前状态栏只报音符
+/// 选区，多选片段后显示「选区 无」，与编曲区实际选集不符。
+pub(super) fn status_selection_clips(
+    count: usize,
+    start: &str,
+    end: &str,
+    lang: crate::cli::Language,
+) -> String {
+    let prefix = status_selection_prefix_for(lang);
+    let word = status_selection_clip_word_for(lang);
+    format!("{prefix} {count} {word} {start} – {end}")
+}
+
 /// 已显示的「选区信息」格文本 → `lang` 下的文本（语言切换时重标用，
 pub(super) fn relabel_status_selection(
     current: &str,
@@ -9906,6 +9924,17 @@ pub(super) fn relabel_status_selection(
             && rest.contains(" – ")
         {
             let target = status_selection_prefix_for(lang);
+            // T-FIX-2020755：片段选区形态 `{个数} {量词} {起点} – {终点}`
+            // 的量词随语言一并换掉，不残留旧语言。
+            let mut parts = rest.splitn(3, ' ');
+            if let (Some(count), Some(word), Some(span)) =
+                (parts.next(), parts.next(), parts.next())
+                && count.parse::<usize>().is_ok()
+                && word == status_selection_clip_word_for(source)
+            {
+                let target_word = status_selection_clip_word_for(lang);
+                return Some(format!("{target} {count} {target_word} {span}"));
+            }
             return Some(format!("{target} {rest}"));
         }
     }
@@ -9963,16 +9992,48 @@ pub(super) fn active_requests_i32(active: usize) -> i32 {
     i32::try_from(active).unwrap_or(i32::MAX)
 }
 
+/// T-FIX-2020755：从投影算片段选区的状态栏文本（命中个数 + 并集跨度）；
+/// 无片段选区或选集已失效时 `None`。
+fn clip_selection_status_text(
+    ui: &MainWindow,
+    view: &ViewState,
+    lang: crate::cli::Language,
+) -> Option<String> {
+    let ids = selected_clip_ulids_or_primary(ui);
+    if ids.is_empty() {
+        return None;
+    }
+    let wanted: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let mut count: usize = 0;
+    let mut span: Option<(u64, u64)> = None;
+    for clip in &view.clips {
+        if !wanted.contains(clip.placement_id.as_str()) {
+            continue;
+        }
+        count += 1;
+        span = Some(match span {
+            None => (clip.start_tick, clip.end_tick),
+            Some((start, end)) => (start.min(clip.start_tick), end.max(clip.end_tick)),
+        });
+    }
+    let (start_tick, end_tick) = span?;
+    let start = view.timecode_at(start_tick);
+    let end = view.timecode_at(end_tick);
+    Some(status_selection_clips(count, &start, &end, lang))
+}
+
 pub(super) fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
     use slint::Model as _;
     let lang = current_language();
     let selected_model = ui.get_selected_ulids();
     if selected_model.row_count() == 0 {
-        set_str_if_changed(
-            ui.get_status_selection(),
-            status_selection_empty_for(lang),
-            |v| ui.set_status_selection(v),
-        );
+        // T-FIX-2020755：无音符选区时如实披露片段选区（个数 + 并集跨度），
+        // 不再对多选片段显示「选区 无」。
+        let selection = clip_selection_status_text(ui, view, lang)
+            .unwrap_or_else(|| status_selection_empty_for(lang).to_owned());
+        set_str_if_changed(ui.get_status_selection(), &selection, |v| {
+            ui.set_status_selection(v)
+        });
     } else {
         let selected: Vec<String> = selected_model.iter().map(|id| id.to_string()).collect();
         let selection = match view.selection_summary(&selected) {
@@ -9985,7 +10046,8 @@ pub(super) fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
                     status_selection_range(&start, &end, lang)
                 }
             }
-            None => status_selection_empty_for(lang).to_owned(),
+            None => clip_selection_status_text(ui, view, lang)
+                .unwrap_or_else(|| status_selection_empty_for(lang).to_owned()),
         };
         set_str_if_changed(ui.get_status_selection(), &selection, |v| {
             ui.set_status_selection(v)
@@ -10008,11 +10070,12 @@ pub(super) fn publish_selection_status_from_project(
 ) {
     let lang = current_language();
     if selected_ulids.is_empty() {
-        set_str_if_changed(
-            ui.get_status_selection(),
-            status_selection_empty_for(lang),
-            |v| ui.set_status_selection(v),
-        );
+        // T-FIX-2020755：无音符选区时披露片段选区，不显示「选区 无」。
+        let selection = clip_selection_status_text_from_project(ui, project, lang)
+            .unwrap_or_else(|| status_selection_empty_for(lang).to_owned());
+        set_str_if_changed(ui.get_status_selection(), &selection, |v| {
+            ui.set_status_selection(v)
+        });
         return;
     }
     let mut wanted: std::collections::HashMap<&str, usize> =
@@ -10106,11 +10169,32 @@ pub(super) fn publish_selection_status_from_project(
                 status_selection_range(&start, &end, lang)
             }
         }
-        None => status_selection_empty_for(lang).to_owned(),
+        None => clip_selection_status_text_from_project(ui, project, lang)
+            .unwrap_or_else(|| status_selection_empty_for(lang).to_owned()),
     };
     set_str_if_changed(ui.get_status_selection(), &selection, |v| {
         ui.set_status_selection(v)
     });
+}
+
+/// T-FIX-2020755：从工程算片段选区的状态栏文本（与导出「选中片段」同一
+/// 命中口径：`selection_span_count`）。
+fn clip_selection_status_text_from_project(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    lang: crate::cli::Language,
+) -> Option<String> {
+    let ((start_tick, end_tick), count) = super::project_io::selection_span_count(ui, project)?;
+    let grid = yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map);
+    let start = grid.as_ref().map_or_else(
+        || transport_timecode(ui, start_tick),
+        |g| g.timecode_at(start_tick),
+    );
+    let end = grid.as_ref().map_or_else(
+        || transport_timecode(ui, end_tick),
+        |g| g.timecode_at(end_tick),
+    );
+    Some(status_selection_clips(count, &start, &end, lang))
 }
 
 /// 同 [`refresh_undo`]，但调用方**已经**持有活窗口（键盘路径就是这样）。
