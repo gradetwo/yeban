@@ -883,6 +883,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             &[
                 ("lessons-drawer", Region, "教学课程抽屉"),
                 ("lessons-close-button", Button, "关闭教学课程"),
+                ("lessons-scrollbar", Slider, "教学课程列表垂直滚动条（内容超出时可见）"),
                 ("lesson-step-progress", Text, "实测进度"),
                 ("lesson-feedback", Text, "检查反馈"),
                 ("lesson-check-step-button", Button, "完成本步（检查）"),

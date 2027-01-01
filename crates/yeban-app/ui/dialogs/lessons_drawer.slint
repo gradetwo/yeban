@@ -1,5 +1,6 @@
 
 import { Tokens, UiText, UiTitleText, LessonRow } from "../tokens.slint";
+import { ListScrollHint } from "../list_scroll_hint.slint";
 
 export component LessonsDrawer inherits Rectangle {
     in property <[LessonRow]> rows: [];
@@ -70,52 +71,83 @@ export component LessonsDrawer inherits Rectangle {
         }
     }
 
-    if !root.active: VerticalLayout {
+    // T-FIX-2021348: 7 行课程 (7*76px + 6*6px 间距 = 568px) 在矮窗口/
+    // 高缩放下超出抽屉可视高, 列表必须在有界视口内滚动 (滚轮 + 可见
+    // 滚动条), 否则末行被 clip 裁切且不可达。模式同 help_shortcuts。
+    if !root.active: Rectangle {
         x: Tokens.space-4;
         y: 48px;
         width: parent.width - 16px;
-        spacing: Tokens.space-3;
+        height: Math.max(0px, parent.height - 48px - Tokens.space-4);
 
-        for row in root.rows: Rectangle {
-            height: 76px;
-            background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
-            border-radius: Tokens.radius-md;
-            accessible-role: button;
-            accessible-id: "lesson-row-" + row.lesson-id;
-            accessible-label: @tr("课程：{}（{}）", row.title, row.status);
-            accessible-action-default => { root.start-lesson(row.lesson-id); }
+        rows-flick := Flickable {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            content-width: self.width;
+            content-height: Math.max(self.height, rows-layout.preferred-height);
 
-            UiTitleText {
-                x: Tokens.space-4;
-                y: Tokens.space-3;
-                width: parent.width - 16px;
-                height: 20px;
-                text: row.title;
-                font-size: Tokens.font-size-lg;
+            rows-layout := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: rows-flick.width;
+                spacing: Tokens.space-3;
+
+                for row in root.rows: Rectangle {
+                    height: 76px;
+                    background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
+                    border-radius: Tokens.radius-md;
+                    accessible-role: button;
+                    accessible-id: "lesson-row-" + row.lesson-id;
+                    accessible-label: @tr("课程：{}（{}）", row.title, row.status);
+                    accessible-action-default => { root.start-lesson(row.lesson-id); }
+
+                    UiTitleText {
+                        x: Tokens.space-4;
+                        y: Tokens.space-3;
+                        width: parent.width - 16px;
+                        height: 20px;
+                        text: row.title;
+                        font-size: Tokens.font-size-lg;
+                    }
+                    UiText {
+                        x: Tokens.space-4;
+                        y: 28px;
+                        width: parent.width - 16px;
+                        height: 30px;
+                        text: row.summary;
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+                    UiText {
+                        x: Tokens.space-4;
+                        y: 56px;
+                        width: parent.width - 16px;
+                        height: 16px;
+                        text: row.status;
+                        color: Tokens.gold;
+                        font-size: Tokens.font-size-sm;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.start-lesson(row.lesson-id); }
+                    }
+                }
             }
-            UiText {
-                x: Tokens.space-4;
-                y: 28px;
-                width: parent.width - 16px;
-                height: 30px;
-                text: row.summary;
-                color: Tokens.ink-1;
-                font-size: Tokens.font-size-sm;
-                wrap: word-wrap;
-                vertical-alignment: top;
-            }
-            UiText {
-                x: Tokens.space-4;
-                y: 56px;
-                width: parent.width - 16px;
-                height: 16px;
-                text: row.status;
-                color: Tokens.gold;
-                font-size: Tokens.font-size-sm;
-            }
-            TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.start-lesson(row.lesson-id); }
+        }
+
+        ListScrollHint {
+            a11y-id: "lessons-scrollbar";
+            host-width: rows-flick.width;
+            content-height: rows-flick.content-height;
+            view-height: rows-flick.height;
+            scroll-y: 0px - rows-flick.content-y;
+            scroll-to(f) => {
+                rows-flick.content-y = 0px - f
+                    * Math.max(0px, rows-flick.content-height - rows-flick.height);
             }
         }
     }
