@@ -73,7 +73,9 @@ DESIGN = [
     # clipping; panel height cap 604 -> 624px (collapsed 560 -> 580px), still clamped to viewport.
     # Upstream 7f6e3b78a added arbitrary tick range controls to export_wav_dialog.slint,
     # raising panel height cap 624 -> 678px (collapsed 580 -> 634px), still clamped to viewport.
-    ("dialogs/export_wav_dialog.slint", 560, 678),
+    # 4ca1c5724 (localize GUI disclosures / fit long translated labels) raised the
+    # expanded cap 678 -> 720px and collapsed cap 634 -> 676px, still clamped to viewport.
+    ("dialogs/export_wav_dialog.slint", 560, 720),
     ("dialogs/phase_align_dialog.slint", 560, 330),
     # T-FIX-2005451：此前未登记，裸居中 + 固定 960px 宽在窄工作区被裁；
     # 纳入契约后按同一套收缩 / 夹取公式验收。

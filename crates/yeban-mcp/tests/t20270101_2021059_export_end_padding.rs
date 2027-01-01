@@ -129,6 +129,8 @@ fn assert_preview(domain: &Domain, dir: &Path, frames: u64, seconds: f64, source
 fn export_end_padding_applies_in_all_modes_and_over_cap_rejects() {
     let dir = scratch_dir("padding");
     let mut domain = seed_domain(&dir);
+    let active: &YebanProjectV1 = domain.active_project().expect("active project");
+    assert_eq!(active.sections.len(), 1, "seed section E1 must load");
 
     // fixedDuration: 1.0s + 2.0s padding = 3.0s = 144000 frames.
     set_export_end(
