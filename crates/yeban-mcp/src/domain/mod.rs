@@ -3487,9 +3487,10 @@ fn proposal_conflict_fault(
 
 /// rebase 判定的合并真冲突：slot 寻址目标已消失/身份未知
 /// （ISS-MYA9E3OO-1DBE37，绝不把提案编辑落到现在占据该 slot 的另一台
-/// 设备）或合并终态音轨重名（T-FIX-2021344，绝不静默造出重名轨）。
-/// 响亮拒绝，`reason` 取冲突详情的 code；重名时顶层同直接编辑守卫
-/// 形状点名 name/trackId/existingTrackId/opIndex。
+/// 设备）、合并终态音轨重名（T-FIX-2021344，绝不静默造出重名轨）或
+/// 合并终态 placement cue 编号重复（T-FIX-2021236，绝不静默造出重复
+/// 编号）。响亮拒绝，`reason` 取冲突详情的 code；重名/撞号时顶层同
+/// 直接编辑守卫形状点名冲突双方与 opIndex。
 fn proposal_rebase_conflict_fault(
     proposal_id: EntityId,
     base_moved: bool,
@@ -3521,6 +3522,34 @@ fn proposal_rebase_conflict_fault(
                 "tool": "yeban_list_proposals",
                 "arguments": {},
                 "action": "核对该提案的 conflict/baseCommitMoved；腾出名字后重试 merge，或 reject 该提案并换名重新提案",
+            },
+        );
+    }
+    if reason == "duplicatePlacementCueNumber" {
+        let number = detail.get("number").cloned().unwrap_or(Value::Null);
+        return fault_json!(
+            conflict,
+            format!(
+                "提案合并会造出重复的 placement cue 编号 `{}`，拒绝合并",
+                number.as_str().unwrap_or_default()
+            ),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "number": number,
+            "numberKey": detail.get("numberKey").cloned().unwrap_or(Value::Null),
+            "placementId": detail.get("placementId").cloned().unwrap_or(Value::Null),
+            "conflictingPlacementId": detail.get("conflictingPlacementId").cloned().unwrap_or(Value::Null),
+            "existingNumber": detail.get("existingNumber").cloned().unwrap_or(Value::Null),
+            "existingName": detail.get("existingName").cloned().unwrap_or(Value::Null),
+            "opIndex": detail.get("opIndex").cloned().unwrap_or(Value::Null),
+            "conflictDetail": detail.clone(),
+            "stateChanged": false,
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved；给占用该编号的摆放改号后可重试合并，或 yeban_reject_proposal 拒绝该提案并换一个未被占用的编号重新提案，不要原样重试 merge",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": "核对该提案的 conflict/baseCommitMoved；腾出编号后重试 merge，或 reject 该提案并换号重新提案",
             },
         );
     }
