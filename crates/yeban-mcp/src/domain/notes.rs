@@ -10336,17 +10336,22 @@ fn expand_clip_level_op(
 /// 把解析过的操作编译成 [`Op`]（**读文档**补齐撤销载荷，但绝不改文档）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParamEcho {
+    /// 命中的泳道（`TrackVolume` / `TrackPan` / `DeviceParam`；
+    /// T-FIX-2021034：三条泳道共用同一回显与钳位披露形状）。
+    pub lane: &'static str,
+    /// 调用方 `ops[]` 里的下标（钳位 warning 归因用）。
+    pub op_index: usize,
     /// 目标音轨（逐条 `ops[].trackId` 优先于顶层 `trackId`，与编译口径一致）。
     pub track_id: EntityId,
     /// 命中的设备稳定身份（T-FIX-2020348：slotIndex 形态也回显身份，
-    /// 调用方据此核对漂移后是否仍写在预期的设备上）。
-    pub device_id: EntityId,
-    /// 设备槽位下标。
-    pub slot_index: usize,
-    /// 命中的参数下标（解析后）。
-    pub param_index: usize,
-    /// 命中的参数**规范名**（设备定义里存的原文；与母带回执
-    pub resolved_param_name: String,
+    /// 调用方据此核对漂移后是否仍写在预期的设备上；音轨泳道为 `None`）。
+    pub device_id: Option<EntityId>,
+    /// 设备槽位下标（音轨泳道为 `None`）。
+    pub slot_index: Option<usize>,
+    /// 命中的参数下标（解析后；音轨泳道为 `None`）。
+    pub param_index: Option<usize>,
+    /// 命中的参数**规范名**（设备定义里存的原文；音轨泳道为 `None`）。
+    pub resolved_param_name: Option<String>,
     /// `delta` 结果越界被钳位时的 (请求值, 实际写入值)；未钳位为 `None`
     /// （ISS-MY9WD7HN-446BE2：钳位必须披露，不静默压平偏移）。
     pub clamped: Option<(f32, f32)>,
@@ -10363,14 +10368,23 @@ impl ParamEcho {
     #[must_use]
     pub fn to_value(&self) -> Value {
         let mut value = serde_json::json!({
+            "lane": self.lane,
             "trackId": self.track_id.to_canonical_string(),
-            "deviceId": self.device_id.to_canonical_string(),
-            "slotIndex": self.slot_index,
-            "paramIndex": self.param_index,
-            "resolvedParamName": self.resolved_param_name,
             "previousValue": serde_json::json!(f64::from(self.previous_value)),
             "appliedValue": serde_json::json!(f64::from(self.applied_value)),
         });
+        if let Some(device_id) = self.device_id {
+            value["deviceId"] = Value::from(device_id.to_canonical_string());
+        }
+        if let Some(slot_index) = self.slot_index {
+            value["slotIndex"] = Value::from(slot_index);
+        }
+        if let Some(param_index) = self.param_index {
+            value["paramIndex"] = Value::from(param_index);
+        }
+        if let Some(name) = &self.resolved_param_name {
+            value["resolvedParamName"] = Value::from(name.clone());
+        }
         if let Some(delta) = self.requested_delta {
             value["delta"] = serde_json::json!(f64::from(delta));
         }
@@ -10388,24 +10402,35 @@ impl ParamEcho {
     /// `structuredContent` never carry, so a clamped device delta read
     /// as a plain success with `warnings` empty and
     /// `clampedNoteCount` 0. Warnings are promoted into both surfaces
-    /// (`warningCount` / `warningCodes`), like the TrackVolume /
-    /// TrackPan clamp warning.
+    /// (`warningCount` / `warningCodes`). T-FIX-2021034: one shared
+    /// shape for every lane, carrying `clamped` and `previousValue`
+    /// beside the requested and applied values.
     #[must_use]
     pub fn clamp_warning(&self) -> Option<Value> {
         let (requested, applied) = self.clamped?;
         let mut warning = serde_json::json!({
             "code": "setParamDeltaClamped",
-            "lane": "DeviceParam",
+            "opIndex": self.op_index,
+            "lane": self.lane,
             "trackId": self.track_id.to_canonical_string(),
-            "deviceId": self.device_id.to_canonical_string(),
-            "slotIndex": self.slot_index,
-            "paramIndex": self.param_index,
-            "paramName": self.resolved_param_name,
+            "clamped": true,
             "previousValue": f64::from(self.previous_value),
             "requestedValue": f64::from(requested),
             "appliedValue": f64::from(applied),
             "message": "setParam delta result left the legal range and was clamped to the boundary",
         });
+        if let Some(device_id) = self.device_id {
+            warning["deviceId"] = Value::from(device_id.to_canonical_string());
+        }
+        if let Some(slot_index) = self.slot_index {
+            warning["slotIndex"] = Value::from(slot_index);
+        }
+        if let Some(param_index) = self.param_index {
+            warning["paramIndex"] = Value::from(param_index);
+        }
+        if let Some(name) = &self.resolved_param_name {
+            warning["paramName"] = Value::from(name.clone());
+        }
         if let Some(delta) = self.requested_delta {
             warning["delta"] = serde_json::json!(f64::from(delta));
         }
@@ -10413,14 +10438,14 @@ impl ParamEcho {
     }
 }
 
-/// Clamp warnings for the clamped device-param echoes in a batch,
+/// Clamp warnings for the clamped setParam echoes in a batch (every lane),
 /// bounded like the `resolvedParams` echo: at most
 /// [`MAX_CLAMP_WARNINGS`] individual warnings, then one aggregate
 /// carrying the true total so a 512-op batch cannot inflate the
 /// receipt without bound.
 pub const MAX_CLAMP_WARNINGS: usize = 4;
 
-/// Bounded clamp warnings for a batch of device-param echoes.
+/// Bounded clamp warnings for a batch of setParam echoes.
 #[must_use]
 pub fn param_echo_clamp_warnings(echoes: &[ParamEcho]) -> Vec<Value> {
     let clamped: Vec<&ParamEcho> = echoes
@@ -10442,7 +10467,7 @@ pub fn param_echo_clamp_warnings(echoes: &[ParamEcho]) -> Vec<Value> {
     if clamped.len() > MAX_CLAMP_WARNINGS {
         warnings.push(serde_json::json!({
             "code": "setParamDeltaClamped",
-            "lane": "DeviceParam",
+            "clamped": true,
             "clampedCount": clamped.len(),
             "truncated": true,
             "message": "setParam delta results left the legal range and were clamped to the boundary; individual clamp warnings are bounded, see resolvedParams for the bounded per-parameter echo",
@@ -11056,6 +11081,11 @@ fn compile_set_param(
         )),
         _ => None,
     };
+    let lane_name = match &lane {
+        StaticLane::TrackVolume => "TrackVolume",
+        StaticLane::TrackPan => "TrackPan",
+        StaticLane::DeviceParam { .. } => "DeviceParam",
+    };
     let target = lane.target(target_track);
     // 补写路径下目标参数尚未实例化，旧值 = 契约缺省（引擎回退值），
     // delta 也以它为基数；已存参数照旧读模拟工程现值。
@@ -11110,7 +11140,7 @@ fn compile_set_param(
     } else {
         value
     };
-    let mut echo = None;
+    let echo: Option<ParamEcho>;
     if let Some((slot_index, device_id, param_index)) = device_address {
         let resolved_param_name = resolved_param_name
             .as_deref()
@@ -11158,11 +11188,13 @@ fn compile_set_param(
             reject_drum_note_map_collision(&candidate, None)?;
         }
         echo = Some(ParamEcho {
+            lane: lane_name,
+            op_index: 0,
             track_id: target_track,
-            device_id,
-            slot_index,
-            param_index: param_index.expect("解析后的 DeviceParam 下标必然已定"),
-            resolved_param_name: resolved_param_name.to_owned(),
+            device_id: Some(device_id),
+            slot_index: Some(slot_index),
+            param_index: Some(param_index.expect("解析后的 DeviceParam 下标必然已定")),
+            resolved_param_name: Some(resolved_param_name.to_owned()),
             clamped,
             previous_value: old_val,
             applied_value: value,
@@ -11178,6 +11210,23 @@ fn compile_set_param(
             ), "reason": "paramValueOutOfRange", "value": value,
                 "currentValue": old_val)
         })?;
+        // T-FIX-2021034: track lanes echo through the same ParamEcho as
+        // device params (value and delta modes alike), so a clamped
+        // TrackVolume / TrackPan delta fills resolvedParams and warns
+        // with clamped + previousValue instead of an empty echo.
+        echo = Some(ParamEcho {
+            lane: lane_name,
+            op_index: 0,
+            track_id: target_track,
+            device_id: None,
+            slot_index: None,
+            param_index: None,
+            resolved_param_name: None,
+            clamped,
+            previous_value: old_val,
+            applied_value: value,
+            requested_delta,
+        });
     }
     if let (Some(mut expanded), Some((slot_index, device_id, Some(index)))) =
         (expanded_params, device_address)
@@ -11837,60 +11886,6 @@ pub(crate) fn quantize_collision_warnings(
                 "message": "quantizeClip merged colliding same-pitch notes at identical snapped ticks and dropped duplicate notes",
             }));
         }
-    }
-    warnings
-}
-
-/// ISS-MY9WD7HN-446BE2: TrackVolume/TrackPan 的 `delta` 越界钳位披露
-/// （设备参数的钳位由编译期 echo 派生同名 warning，见
-/// [`param_echo_clamp_warnings`]）。按批内顺序推进现值，与编译口径一致。
-pub fn set_param_delta_clamp_warnings(
-    project: &YebanProjectV1,
-    envelope_track_id: &EntityId,
-    ops: &[NoteOp],
-) -> Vec<Value> {
-    let mut current: std::collections::BTreeMap<(EntityId, bool), f32> =
-        std::collections::BTreeMap::new();
-    let mut warnings = Vec::new();
-    for (op_index, op) in ops.iter().enumerate() {
-        let NoteOp::SetParam {
-            lane,
-            value,
-            delta,
-            track_id: op_track_id,
-        } = op
-        else {
-            continue;
-        };
-        let (is_pan, min, max) = match lane {
-            StaticLane::TrackPan => (true, -1.0f32, 1.0f32),
-            StaticLane::TrackVolume => (
-                false,
-                yeban_model::automation::NOMINAL_GAIN_MIN_DB,
-                yeban_model::automation::NOMINAL_GAIN_MAX_DB,
-            ),
-            StaticLane::DeviceParam { .. } => continue,
-        };
-        let target_track = op_track_id.unwrap_or(*envelope_track_id);
-        let entry = current.entry((target_track, is_pan)).or_insert_with(|| {
-            project.track(&target_track).map_or(0.0, |track| {
-                if is_pan { track.pan } else { track.volume_db }
-            })
-        });
-        let requested = if *delta { *entry + *value } else { *value };
-        let applied = requested.clamp(min, max);
-        if *delta && applied != requested {
-            warnings.push(serde_json::json!({
-                "code": "setParamDeltaClamped",
-                "opIndex": op_index,
-                "trackId": target_track.to_canonical_string(),
-                "lane": if is_pan { "TrackPan" } else { "TrackVolume" },
-                "requestedValue": f64::from(requested),
-                "appliedValue": f64::from(applied),
-                "message": "setParam delta result left the legal range and was clamped to the boundary",
-            }));
-        }
-        *entry = applied;
     }
     warnings
 }
@@ -12726,7 +12721,10 @@ fn compile_inner_tracked(
                 track_id: op_track_id,
             } => match compile_set_param(&project, track_id, lane, *value, *delta, *op_track_id) {
                 Ok((compiled, echo)) => {
-                    if let (Some(echoes), Some(echo)) = (param_echoes.as_deref_mut(), echo) {
+                    if let (Some(echoes), Some(mut echo)) = (param_echoes.as_deref_mut(), echo) {
+                        echo.op_index = origin
+                            .as_ref()
+                            .map_or(parent_idx, |origin| origin.source_index);
                         echoes.push(echo);
                     }
                     compiled

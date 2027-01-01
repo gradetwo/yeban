@@ -5836,9 +5836,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::lane_domain_warnings(project, &track_id, &note_ops));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         transform_warnings.extend(notes::delete_range_warnings(project, &note_ops));
-        transform_warnings.extend(notes::set_param_delta_clamp_warnings(
-            project, &track_id, &note_ops,
-        ));
         transform_warnings.extend(notes::quantize_collision_warnings(
             project, &clip_id, &note_ops,
         ));
@@ -5857,9 +5854,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     set.contains(&(*target_clip, *target_note))
                 },
             )?;
-        // T-FIX-2021027: device-param delta clamps also warn, so the
-        // summary text and structuredContent facts disclose them; the
-        // nested resolvedParams echo alone never reaches those surfaces.
+        // T-FIX-2021027 / T-FIX-2021034: every setParam lane's delta
+        // clamp warns from the shared ParamEcho, so the summary text
+        // and structuredContent facts disclose it; the nested
+        // resolvedParams echo alone never reaches those surfaces.
         transform_warnings.extend(notes::param_echo_clamp_warnings(&echoes));
         param_echoes = echoes.iter().map(notes::ParamEcho::to_value).collect();
         no_op_count = skipped_no_op;
@@ -6170,7 +6168,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 .filter(|w| w.get("code").and_then(Value::as_str) == Some("setParamDeltaClamped"))
                 .cloned(),
         );
-        let data = serde_json::json!({
+        let mut data = serde_json::json!({
             "applied": false,
             "unchanged": true,
             // T-FIX-2021009：与提案回执同口径明示工程未变、未建提案，
@@ -6184,6 +6182,14 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "commitCount": domain.commit_count(),
             "resolvedIds": Value::Object(resolved_ids),
         });
+        // T-FIX-2021034: the at-boundary clamp echo rides along too, so
+        // resolvedParams discloses previous/applied/clamped exactly like
+        // a landed clamp instead of vanishing with the no-op.
+        if !param_echoes.is_empty()
+            && let Some(object) = data.as_object_mut()
+        {
+            insert_bounded_resolved_params(object, &param_echoes);
+        }
         return Ok(Plan::Query { data });
     }
     if no_op_count > 0 {
