@@ -770,7 +770,7 @@ pub fn ops_items() -> Value {
                 "quantizeClip",
                 "整片段量化：把顶层 `clipId` 那条 MIDI 片段里**每个**音符的 `start` 吸到 `gridTicks` 的最近整数倍（`strengthPermille` < 1000 时只走比例距离；可选 `swingPermille` 0..=1000 把奇数格线后移 gridTicks*swingPermille/2000，与 GUI 量化摇摆同口径、缺省 0 = 直拍，⛔ 鼓机摇摆的 500 = 直拍；摇摆为 0 时已在格上的音符不动，摇摆非零时奇数线上的音符随线后移；微时值按强度同比拉回（`strengthPermille` 1000 清空微时值），一步撤销）",
                 &["kind", "gridTicks"],
-                json!({
+                with_selection_filter(json!({
                     "kind": kind("quantizeClip"),
                     "gridTicks": {
                         "type": "integer",
@@ -789,7 +789,7 @@ pub fn ops_items() -> Value {
                         "maximum": 1000,
                         "description": "摇摆（‰）；缺省 0 = 直拍；奇数格线后移 gridTicks*swingPermille/2000（与 GUI 量化摇摆同口径，⛔ 鼓机摇摆的 500 = 直拍）；越界响亮拒绝",
                     },
-                }),
+                })),
                 true,
             ),
             op(
@@ -1994,6 +1994,25 @@ mod tests {
                 "setPlacementCue branch missing {field}"
             );
         }
+    }
+
+    /// T-FIX-2021066: the quantizeClip branch declares the selection
+    /// fields the parser accepts, so clients can discover them.
+    #[test]
+    fn quantize_clip_branch_declares_selection_fields() {
+        let items = ops_items();
+        let branches = items["oneOf"].as_array().expect("oneOf branches");
+        let branch = branches
+            .iter()
+            .find(|branch| branch["properties"]["kind"]["const"] == "quantizeClip")
+            .expect("missing quantizeClip branch");
+        for field in ["noteIds", "startTick", "endTick"] {
+            assert!(
+                branch["properties"].get(field).is_some(),
+                "quantizeClip branch missing {field}"
+            );
+        }
+        assert_eq!(branch["properties"]["noteIds"]["type"], "array");
     }
 
     /// T-FIX-2019888 F5: both time-signature ops register the object form the

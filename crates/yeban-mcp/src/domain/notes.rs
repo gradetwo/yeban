@@ -1769,7 +1769,10 @@ pub const SELECTION_END_TICK_FIELD: &str = "endTick";
 /// Parse optional `noteIds` / `startTick` / `endTick` selection filter fields.
 fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFilter, Fault> {
     let note_ids = match object.get(SELECTION_NOTE_IDS_FIELD) {
-        None | Some(Value::Null) => None,
+        // T-FIX-2021066: only an omitted field selects the whole clip; an
+        // explicit null (or any non-array) is rejected below, never
+        // silently treated as select-all.
+        None => None,
         Some(Value::Array(items)) => {
             let mut set = BTreeSet::new();
             let mut duplicates: Vec<String> = Vec::new();
@@ -1803,9 +1806,17 @@ fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFi
             }
             Some(set)
         }
-        Some(_) => {
-            return Err(Fault::invalid_param_msg(
-                "`noteIds` must be an array of ULID strings",
+        Some(other) => {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`noteIds` 必须是 ULID 字符串数组（省略 = 全选），实际收到 {}",
+                    bounded_value_echo(other)
+                ),
+                "field": SELECTION_NOTE_IDS_FIELD,
+                "reason": "selectionNoteIdsMustBeArray",
+                "stateChanged": false,
+                "hint": "省略 `noteIds` 表示全选；只处理部分音符时传 ULID 字符串数组，不要传 null",
             ));
         }
     };
@@ -18494,6 +18505,38 @@ mod quantize_clip_swing_tests {
         assert_eq!(
             swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240, "swingPermille": 1000}])),
             Ok(1000)
+        );
+    }
+
+    /// T-FIX-2021066: `noteIds: null` (and any non-array) must be rejected
+    /// loudly instead of silently selecting the whole clip; a valid array
+    /// and an omitted field keep working.
+    #[test]
+    fn quantize_note_ids_non_array_rejected() {
+        use super::super::error::Fault;
+        use crate::tools::ErrorCode;
+        for bad in [json!(null), json!("x"), json!(3), json!({})] {
+            let fault = parse_ops(&json!([{
+                "kind": "quantizeClip", "gridTicks": 480, "noteIds": bad
+            }]))
+            .expect_err("non-array noteIds must be rejected");
+            match &fault {
+                Fault::Domain { code, data, .. } => {
+                    assert_eq!(*code, ErrorCode::InvalidParameterRange);
+                    let data = data.as_ref().expect("structured data");
+                    assert_eq!(data["field"], "noteIds");
+                    assert_eq!(data["stateChanged"], false);
+                }
+                other => panic!("unexpected fault: {other:?}"),
+            }
+        }
+        assert!(parse_ops(&json!([{"kind": "quantizeClip", "gridTicks": 480}])).is_ok());
+        assert!(
+            parse_ops(&json!([{
+                "kind": "quantizeClip", "gridTicks": 480,
+                "noteIds": ["01ARZ3NDEKTSV4RRFFQ69G5FAV"]
+            }]))
+            .is_ok()
         );
     }
 
