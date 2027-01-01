@@ -192,7 +192,8 @@ impl BianzhongSlot {
         // 合瓦形编钟正鼓(1.0) vs 侧鼓(小三度 ~1.1892) 频比，以及典型青铜壳体模态群
         let base_f = f0 * (1.0 + 0.1892 * sp);
         // 低音大甬钟余韵更长，高音钮钟余韵紧凑
-        let reg_tau = libm::powf((261.63 / base_f).clamp(0.28, 2.2), 0.52) * params.decay_scale.clamp(0.55, 1.65);
+        let reg_tau = libm::powf((261.63 / base_f).clamp(0.28, 2.2), 0.52)
+            * params.decay_scale.clamp(0.55, 1.65);
         let hf_damp = params.hf_damp_scale.clamp(0.50, 1.80);
         let hard = params.mallet_hardness.clamp(0.10, 0.98);
         let beat = params.beat_depth.clamp(0.0, 1.6);
@@ -358,7 +359,10 @@ impl CoupledBianzhongEngine {
         self.out_lp_r += alpha * (r - self.out_lp_r);
         let dl = self.dc_l.process(self.out_lp_l);
         let dr = self.dc_r.process(self.out_lp_r);
-        (0.95 * libm::tanhf((dl * 1.45) / 0.95), 0.95 * libm::tanhf((dr * 1.45) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 1.45) / 0.95),
+            0.95 * libm::tanhf((dr * 1.45) / 0.95),
+        )
     }
 }
 
@@ -402,16 +406,11 @@ impl BianqingSlot {
         self.active = false;
     }
 
-    fn strike(
-        &mut self,
-        freq_hz: f32,
-        velocity: f32,
-        params: &CalibratedBianqingParams,
-        sr: f32,
-    ) {
+    fn strike(&mut self, freq_hz: f32, velocity: f32, params: &CalibratedBianqingParams, sr: f32) {
         let f0 = freq_hz.clamp(196.0, 3600.0);
         let vel = velocity.clamp(0.05, 1.0);
-        let reg_tau = libm::powf((523.25 / f0).clamp(0.32, 1.9), 0.48) * params.decay_scale.clamp(0.55, 1.65);
+        let reg_tau =
+            libm::powf((523.25 / f0).clamp(0.32, 1.9), 0.48) * params.decay_scale.clamp(0.55, 1.65);
         let hf_damp = params.hf_damp_scale.clamp(0.50, 1.80);
         let hard = params.mallet_hardness.clamp(0.15, 0.98);
         let shim = params.shimmer_gain.clamp(0.50, 1.65);
@@ -561,7 +560,10 @@ impl CoupledBianqingEngine {
         self.out_lp_r += alpha * (r - self.out_lp_r);
         let dl = self.dc_l.process(self.out_lp_l);
         let dr = self.dc_r.process(self.out_lp_r);
-        (0.95 * libm::tanhf((dl * 1.65) / 0.95), 0.95 * libm::tanhf((dr * 1.65) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 1.65) / 0.95),
+            0.95 * libm::tanhf((dr * 1.65) / 0.95),
+        )
     }
 }
 

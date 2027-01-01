@@ -10,8 +10,8 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use yeban_dsp::coupled_winds::{
-    CoupledDongxiaoEngine, CoupledXunEngine, DongxiaoParams, JetWindControl, XunControl,
-    XunParams, XunRadiationParams,
+    CoupledDongxiaoEngine, CoupledXunEngine, DongxiaoParams, JetWindControl, XunControl, XunParams,
+    XunRadiationParams,
 };
 
 const FS: usize = 48_000;
@@ -225,9 +225,7 @@ fn render_xun(p: &[f32]) -> (Vec<f32>, Vec<NoteMeta>) {
                 + micro_breath_amp
                     * (0.62 * libm::sinf(2.0 * core::f32::consts::PI * micro_f1 * t_global)
                         + 0.38
-                            * libm::sinf(
-                                2.0 * core::f32::consts::PI * micro_f2 * t_global + 0.8,
-                            ));
+                            * libm::sinf(2.0 * core::f32::consts::PI * micro_f2 * t_global + 0.8));
 
             let vib_r = ((u - vib_delay_u).max(0.0) / vib_ramp_u).min(1.0);
             let vib_env = vib_r * vib_r * (3.0 - 2.0 * vib_r);

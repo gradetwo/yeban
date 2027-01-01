@@ -5316,26 +5316,44 @@ mod timbre_law_engine_tests {
 
             // Keyswitch C#0 (13) 预置上滑音
             ch.note_on(u64::MAX, 13, 90, 17.32, 1.0);
-            assert!(!ch.has_active(), "keyswitch should not trigger audio (idx={idx})");
+            assert!(
+                !ch.has_active(),
+                "keyswitch should not trigger audio (idx={idx})"
+            );
 
             ch.note_on(u64::MAX, midi, 104, hz, 1.0);
-            assert!(ch.has_active(), "melody note should activate coupled voice (idx={idx})");
+            assert!(
+                ch.has_active(),
+                "melody note should activate coupled voice (idx={idx})"
+            );
 
             let mut l = [0.0f32; 4096];
             let mut r = [0.0f32; 4096];
             let mut energy = 0.0_f32;
             ch.render_stereo(0, &mut l, &mut r);
-            energy += l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum::<f32>();
+            energy += l
+                .iter()
+                .zip(r.iter())
+                .map(|(a, b)| a * a + b * b)
+                .sum::<f32>();
 
             // CC20 Zone 2（花舌/轮指/泛音/打音/花板）
             ch.set_cc(20, 72);
             ch.render_stereo(4096, &mut l, &mut r);
-            energy += l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum::<f32>();
+            energy += l
+                .iter()
+                .zip(r.iter())
+                .map(|(a, b)| a * a + b * b)
+                .sum::<f32>();
 
             // CC20 Zone 3（句尾回滑音/哭腔）
             ch.set_cc(20, 112);
             ch.render_stereo(8192, &mut l, &mut r);
-            energy += l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum::<f32>();
+            energy += l
+                .iter()
+                .zip(r.iter())
+                .map(|(a, b)| a * a + b * b)
+                .sum::<f32>();
 
             assert!(
                 energy.is_finite() && energy > 1e-3,

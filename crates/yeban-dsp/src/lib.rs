@@ -14,15 +14,15 @@ pub mod convolution_reverb;
 pub mod convolution_stereo;
 /// 零堆分配无延迟双向声固耦合实时物理建模内核（Tustin 预畸变 + MIMO 桥散射 + Friedlander 隐式弓弦）。
 pub mod coupled_body;
+pub mod coupled_folk_voice;
+/// 9 大中国民族耦合声学物理建模乐器的统一实时 MIDI/CC 声部封装（零堆分配）。
+pub mod coupled_metallophone;
 /// 半解析瑞利-里兹声固耦合求解器导出的五种民族乐器预计算无源预设。
 pub mod coupled_presets;
 /// 基于零延迟双向声固耦合内核的古琴、二胡、琵琶、三弦、古筝实时物理建模引擎。
 pub mod coupled_strings;
 /// 基于三大统一无源物理内核的中国民乐管乐引擎（唢呐、陶埙、竹笛、洞箫）与 CMA-ES 预筛器。
 pub mod coupled_winds;
-/// 9 大中国民族耦合声学物理建模乐器的统一实时 MIDI/CC 声部封装（零堆分配）。
-pub mod coupled_metallophone;
-pub mod coupled_folk_voice;
 pub mod deesser;
 pub mod delay;
 pub mod denoise;

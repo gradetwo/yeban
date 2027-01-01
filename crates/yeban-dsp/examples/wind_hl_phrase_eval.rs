@@ -11,8 +11,8 @@
 
 use std::io::{self, Read, Write};
 use yeban_dsp::coupled_winds::{
-    prescreen_suona, prescreen_xun, CoupledSuonaEngine, CoupledXunEngine, SuonaControl,
-    SuonaParams, SuonaRadiationParams, XunControl, XunParams, XunRadiationParams,
+    CoupledSuonaEngine, CoupledXunEngine, SuonaControl, SuonaParams, SuonaRadiationParams,
+    XunControl, XunParams, XunRadiationParams, prescreen_suona, prescreen_xun,
 };
 
 const FS: f32 = 48_000.0;
@@ -277,10 +277,8 @@ fn main() -> io::Result<()> {
             out.truncate(target_a);
 
             eng.reset();
-            let gao_notes: &[(f32, f32, u8, bool)] = &[
-                (669.0, 0.60, 6, false),
-                (502.0, 0.60, 4, true),
-            ];
+            let gao_notes: &[(f32, f32, u8, bool)] =
+                &[(669.0, 0.60, 6, false), (502.0, 0.60, 4, true)];
             render_suona_phrase(
                 &mut eng,
                 gao_notes,

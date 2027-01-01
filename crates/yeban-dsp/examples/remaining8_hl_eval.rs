@@ -151,7 +151,8 @@ fn run_audit() {
     println!("  -> Zhongruan    max|c|={zr_max_c:.1}c | pk={zr_pk:.4}");
 
     // 3. Miao Datongxiao
-    let mut dx = CoupledMiaoDatongxiaoEngine::new(FS, CoupledMiaoDatongxiaoEngine::default_params());
+    let mut dx =
+        CoupledMiaoDatongxiaoEngine::new(FS, CoupledMiaoDatongxiaoEngine::default_params());
     let mut dx_max_c = 0.0_f32;
     let mut dx_pk = 0.0_f32;
     for &f0 in &[196.00_f32, 261.63, 329.63, 440.0] {
@@ -288,7 +289,8 @@ fn render_morin(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
     params.beta = (params.beta * gp(p, "beta_scale", 1.0)).clamp(0.10, 0.20);
     params.bow_force_scale = (params.bow_force_scale * gp(p, "bf_master", 1.0)).clamp(0.75, 1.55);
     params.seg_lp = (params.seg_lp * gp(p, "seg_lp_scale", 1.0)).clamp(0.015, 0.12);
-    params.finger_lp_press = (params.finger_lp_press * gp(p, "finger_lp_scale", 1.0)).clamp(0.025, 0.16);
+    params.finger_lp_press =
+        (params.finger_lp_press * gp(p, "finger_lp_scale", 1.0)).clamp(0.025, 0.16);
     params.body_lp_alpha = (params.body_lp_alpha * gp(p, "body_lp_scale", 1.0)).clamp(0.05, 0.28);
 
     let mut eng = CoupledMorinKhuurEngine::with_params(FS, params);
@@ -345,7 +347,13 @@ fn render_morin(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
     for (idx, &(midi, d0, role, dir, gl0)) in score.iter().enumerate() {
         let f0 = midi_to_hz(midi);
         let dur = d0 / tempo;
-        let reg_m = if midi < 50.0 { low_mul } else if midi < 57.0 { mid_mul } else { high_mul };
+        let reg_m = if midi < 50.0 {
+            low_mul
+        } else if midi < 57.0 {
+            mid_mul
+        } else {
+            high_mul
+        };
         let role_m = match role {
             0 => 1.0 + sw_contrast * 0.5,
             1 => 1.0 - sw_contrast * 0.5,
@@ -355,21 +363,36 @@ fn render_morin(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
         let arch = 1.0 + phrase_arch * (core::f32::consts::PI * ph_u).sin();
         let bv_n = bv_master * reg_m * role_m * arch;
         let bf_n = bf_base * reg_m * (0.85 + 0.15 * role_m);
-        eng.set_bow_state(f0, dir * bv_n * 0.65, bf_n * 0.85, gl0 * glide_scale, vib_depth);
-        meta.push(MetaEv { t0: t_cur, dur, role, f0 });
+        eng.set_bow_state(
+            f0,
+            dir * bv_n * 0.65,
+            bf_n * 0.85,
+            gl0 * glide_scale,
+            vib_depth,
+        );
+        meta.push(MetaEv {
+            t0: t_cur,
+            dur,
+            role,
+            f0,
+        });
 
         let n_samp = (dur * FS) as usize;
         let turn_s = ((pre_turn_ms * 0.001 * FS) as usize).min(n_samp / 4);
         for i in 0..n_samp {
             let u = i as f32 / (n_samp.max(1) as f32);
-            let att = if u < atk_frac { 0.45 + 0.55 * (u / atk_frac) } else { 1.0 };
+            let att = if u < atk_frac {
+                0.45 + 0.55 * (u / atk_frac)
+            } else {
+                1.0
+            };
             let rel = if u > (1.0 - rel_frac) {
                 let ru = (u - (1.0 - rel_frac)) / rel_frac;
                 1.0 - tail_dim * ru * ru
             } else {
                 1.0
             };
-            let swell = 1.0 + swell_amp * (-( (u - swell_peak) / 0.28 ).powi(2)).exp();
+            let swell = 1.0 + swell_amp * (-((u - swell_peak) / 0.28).powi(2)).exp();
             let turn = if i + turn_s >= n_samp && idx + 1 < score.len() {
                 let tu = (i + turn_s - n_samp) as f32 / (turn_s.max(1) as f32);
                 1.0 - (1.0 - turn_floor) * tu
@@ -405,11 +428,22 @@ fn render_zhongruan(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
 
     // 丝路/云南风格中阮旋律 + 轮拨长音 (role: 0=strong, 1=weak, 2=lunbo)
     let score: &[(f32, f32, u8)] = &[
-        (43.0, 0.55, 0), (50.0, 0.40, 1), (55.0, 0.55, 0), (57.0, 0.35, 1),
-        (59.0, 0.70, 0), (57.0, 0.40, 1), (55.0, 0.55, 0), (50.0, 0.45, 1),
+        (43.0, 0.55, 0),
+        (50.0, 0.40, 1),
+        (55.0, 0.55, 0),
+        (57.0, 0.35, 1),
+        (59.0, 0.70, 0),
+        (57.0, 0.40, 1),
+        (55.0, 0.55, 0),
+        (50.0, 0.45, 1),
         (62.0, 1.15, 2), // 轮拨长音
-        (59.0, 0.45, 0), (57.0, 0.35, 1), (55.0, 0.55, 0), (52.0, 0.40, 1),
-        (50.0, 0.65, 0), (47.0, 0.40, 1), (50.0, 1.10, 2), // 轮拨收尾
+        (59.0, 0.45, 0),
+        (57.0, 0.35, 1),
+        (55.0, 0.55, 0),
+        (52.0, 0.40, 1),
+        (50.0, 0.65, 0),
+        (47.0, 0.40, 1),
+        (50.0, 1.10, 2), // 轮拨收尾
         (43.0, 0.95, 0),
     ];
 
@@ -430,14 +464,25 @@ fn render_zhongruan(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
     for &(midi, d0, role) in score {
         let f0 = midi_to_hz(midi);
         let dur = d0 / tempo;
-        let reg_m = if midi < 50.0 { low_m } else if midi < 57.0 { mid_m } else { high_m };
+        let reg_m = if midi < 50.0 {
+            low_m
+        } else if midi < 57.0 {
+            mid_m
+        } else {
+            high_m
+        };
         let role_m = match role {
             0 => 1.0 + sw * 0.55,
             1 => 1.0 - sw * 0.55,
             _ => 1.05,
         };
         let vel = (vel_master * reg_m * role_m).clamp(0.25, 0.98);
-        meta.push(MetaEv { t0: t_cur, dur, role, f0 });
+        meta.push(MetaEv {
+            t0: t_cur,
+            dur,
+            role,
+            f0,
+        });
         let n_samp = (dur * FS) as usize;
         if role == 2 {
             let step = (FS / lunbo_hz) as usize;
@@ -474,7 +519,8 @@ fn render_datongxiao(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
     params.b_jet_ratio = (params.b_jet_ratio * gp(p, "b_jet_scale", 1.0)).clamp(0.28, 0.72);
     params.alpha_bamboo = (params.alpha_bamboo * gp(p, "alpha_scale", 1.0)).clamp(0.010, 0.055);
     params.f_c_holes = (params.f_c_holes * gp(p, "fc_holes_scale", 1.0)).clamp(850.0, 2200.0);
-    params.kappa_velvet = (params.kappa_velvet * gp(p, "kappa_velvet_scale", 1.0)).clamp(0.008, 0.085);
+    params.kappa_velvet =
+        (params.kappa_velvet * gp(p, "kappa_velvet_scale", 1.0)).clamp(0.008, 0.085);
     params.f_velvet_lp = (params.f_velvet_lp * gp(p, "velvet_lp_scale", 1.0)).clamp(950.0, 2800.0);
 
     let mut eng = CoupledMiaoDatongxiaoEngine::new(FS, params);
@@ -489,10 +535,19 @@ fn render_datongxiao(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
 
     // 苗岭古歌深沉大筒箫 (G3=55..G4=67)
     let score: &[(f32, f32, u8)] = &[
-        (55.0, 1.10, 0), (57.0, 0.65, 1), (60.0, 0.95, 0), (62.0, 0.80, 0),
-        (60.0, 0.55, 1), (57.0, 0.75, 1), (55.0, 1.05, 0),
-        (62.0, 0.85, 0), (64.0, 0.90, 2), (67.0, 1.15, 2),
-        (64.0, 0.55, 1), (62.0, 0.70, 0), (60.0, 1.25, 0),
+        (55.0, 1.10, 0),
+        (57.0, 0.65, 1),
+        (60.0, 0.95, 0),
+        (62.0, 0.80, 0),
+        (60.0, 0.55, 1),
+        (57.0, 0.75, 1),
+        (55.0, 1.05, 0),
+        (62.0, 0.85, 0),
+        (64.0, 0.90, 2),
+        (67.0, 1.15, 2),
+        (64.0, 0.55, 1),
+        (62.0, 0.70, 0),
+        (60.0, 1.25, 0),
     ];
 
     let tempo = gp(p, "tempo_scale", 1.0).clamp(0.88, 1.14);
@@ -519,14 +574,23 @@ fn render_datongxiao(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
             1 => 1.0 - sw * 0.5,
             _ => 1.10,
         };
-        meta.push(MetaEv { t0: t_cur, dur, role, f0 });
+        meta.push(MetaEv {
+            t0: t_cur,
+            dur,
+            role,
+            f0,
+        });
         let n_samp = (dur * FS) as usize;
         let atk_n = ((0.065 * FS) as usize).min(n_samp / 3);
         let rel_n = ((0.085 * FS) as usize).min(n_samp / 3);
         for i in 0..n_samp {
             let u = i as f32 / (n_samp.max(1) as f32);
             let t_note_ms = (i as f32 / FS) * 1000.0;
-            let att = if i < atk_n { 0.35 + 0.65 * (i as f32 / atk_n.max(1) as f32) } else { 1.0 };
+            let att = if i < atk_n {
+                0.35 + 0.65 * (i as f32 / atk_n.max(1) as f32)
+            } else {
+                1.0
+            };
             let rel = if i + rel_n >= n_samp && idx + 1 == score.len() {
                 (n_samp - i) as f32 / rel_n.max(1) as f32
             } else {
@@ -543,7 +607,11 @@ fn render_datongxiao(p: &HashMap<String, f32>) -> (Vec<f32>, Vec<MetaEv>) {
                 breath_pressure: bp,
                 target_hz: f_eff,
                 embouchure_tightness: tight,
-                tongue_valve: if i < 240 && idx > 0 && role == 0 { 0.35 } else { 0.0 },
+                tongue_valve: if i < 240 && idx > 0 && role == 0 {
+                    0.35
+                } else {
+                    0.0
+                },
                 flutter_depth: 0.0,
                 finger_slap_impulse: 0.0,
                 vib_ref_pressure: breath_base * role_m,
@@ -597,24 +665,55 @@ fn render_free_reed(inst: &str, p: &HashMap<String, f32>) -> (Vec<f32>, Vec<Meta
     let score: &[(f32, f32, u8)] = match inst {
         // 葫芦丝：傣族抒情五声 (D4=62..G5=79)
         "hulusi" => &[
-            (62.0, 0.90, 0), (64.0, 0.50, 1), (67.0, 0.85, 0), (69.0, 0.95, 2),
-            (67.0, 0.50, 1), (64.0, 0.65, 1), (62.0, 0.90, 0),
-            (69.0, 0.75, 0), (71.0, 0.60, 1), (74.0, 1.10, 2),
-            (71.0, 0.50, 1), (69.0, 0.65, 0), (67.0, 0.65, 1), (62.0, 1.15, 0),
+            (62.0, 0.90, 0),
+            (64.0, 0.50, 1),
+            (67.0, 0.85, 0),
+            (69.0, 0.95, 2),
+            (67.0, 0.50, 1),
+            (64.0, 0.65, 1),
+            (62.0, 0.90, 0),
+            (69.0, 0.75, 0),
+            (71.0, 0.60, 1),
+            (74.0, 1.10, 2),
+            (71.0, 0.50, 1),
+            (69.0, 0.65, 0),
+            (67.0, 0.65, 1),
+            (62.0, 1.15, 0),
         ],
         // 巴乌：西南抒情醇厚 (A3=57..D5=74)
         "bawu" => &[
-            (57.0, 0.95, 0), (60.0, 0.65, 1), (62.0, 0.85, 0), (64.0, 0.95, 2),
-            (62.0, 0.55, 1), (60.0, 0.60, 1), (57.0, 0.95, 0),
-            (64.0, 0.80, 0), (67.0, 0.95, 2), (69.0, 1.05, 2),
-            (67.0, 0.55, 1), (64.0, 0.70, 0), (62.0, 1.15, 0),
+            (57.0, 0.95, 0),
+            (60.0, 0.65, 1),
+            (62.0, 0.85, 0),
+            (64.0, 0.95, 2),
+            (62.0, 0.55, 1),
+            (60.0, 0.60, 1),
+            (57.0, 0.95, 0),
+            (64.0, 0.80, 0),
+            (67.0, 0.95, 2),
+            (69.0, 1.05, 2),
+            (67.0, 0.55, 1),
+            (64.0, 0.70, 0),
+            (62.0, 1.15, 0),
         ],
         // 芦笙：苗寨爽朗舞曲 (C4=60..G5=79)
         _ => &[
-            (60.0, 0.45, 0), (64.0, 0.35, 1), (67.0, 0.45, 0), (69.0, 0.35, 1),
-            (72.0, 0.65, 2), (69.0, 0.35, 1), (67.0, 0.45, 0), (64.0, 0.35, 1),
-            (67.0, 0.55, 0), (72.0, 0.45, 0), (74.0, 0.55, 2), (76.0, 0.80, 2),
-            (74.0, 0.35, 1), (72.0, 0.55, 0), (67.0, 0.45, 1), (60.0, 0.90, 0),
+            (60.0, 0.45, 0),
+            (64.0, 0.35, 1),
+            (67.0, 0.45, 0),
+            (69.0, 0.35, 1),
+            (72.0, 0.65, 2),
+            (69.0, 0.35, 1),
+            (67.0, 0.45, 0),
+            (64.0, 0.35, 1),
+            (67.0, 0.55, 0),
+            (72.0, 0.45, 0),
+            (74.0, 0.55, 2),
+            (76.0, 0.80, 2),
+            (74.0, 0.35, 1),
+            (72.0, 0.55, 0),
+            (67.0, 0.45, 1),
+            (60.0, 0.90, 0),
         ],
     };
 
@@ -644,7 +743,12 @@ fn render_free_reed(inst: &str, p: &HashMap<String, f32>) -> (Vec<f32>, Vec<Meta
             1 => 1.0 - sw * 0.5,
             _ => 1.10,
         };
-        meta.push(MetaEv { t0: t_cur, dur, role, f0 });
+        meta.push(MetaEv {
+            t0: t_cur,
+            dur,
+            role,
+            f0,
+        });
         let n_samp = (dur * FS) as usize;
         let atk_n = ((0.045 * FS) as usize).min(n_samp / 3);
         let rel_n = ((0.075 * FS) as usize).min(n_samp / 3);
@@ -652,7 +756,11 @@ fn render_free_reed(inst: &str, p: &HashMap<String, f32>) -> (Vec<f32>, Vec<Meta
         for i in 0..n_samp {
             let u = i as f32 / (n_samp.max(1) as f32);
             let t_ms = (i as f32 / FS) * 1000.0;
-            let att = if i < atk_n { 0.40 + 0.60 * (i as f32 / atk_n.max(1) as f32) } else { 1.0 };
+            let att = if i < atk_n {
+                0.40 + 0.60 * (i as f32 / atk_n.max(1) as f32)
+            } else {
+                1.0
+            };
             let rel = if i + rel_n >= n_samp && idx + 1 == score.len() {
                 (n_samp - i) as f32 / rel_n.max(1) as f32
             } else {
@@ -662,7 +770,8 @@ fn render_free_reed(inst: &str, p: &HashMap<String, f32>) -> (Vec<f32>, Vec<Meta
             vib_ph = (vib_ph + vib_rate / FS) % 1.0;
             let vib_env = ((u - 0.24) / 0.28).clamp(0.0, 1.0);
             let vs = (core::f32::consts::TAU * vib_ph).sin() * vib_env;
-            let lip = (scoop_lip * (-t_ms / scoop_ms.max(10.0)).exp() + vib_depth * vs).clamp(-0.6, 0.25);
+            let lip =
+                (scoop_lip * (-t_ms / scoop_ms.max(10.0)).exp() + vib_depth * vs).clamp(-0.6, 0.25);
             let tongue = if i < tongue_n && (inst == "lusheng" || role == 0) && idx > 0 {
                 0.55 * (1.0 - i as f32 / tongue_n as f32)
             } else {
@@ -734,18 +843,31 @@ fn render_metallophone(inst: &str, p: &HashMap<String, f32>) -> (Vec<f32>, Vec<M
     // (midi, dur_s, role, strike_pos for bianzhong)
     let score: &[(f32, f32, u8, f32)] = if inst == "bianzhong" {
         &[
-            (48.0, 1.05, 0, 0.0), (55.0, 0.75, 1, 0.0), (60.0, 0.90, 0, 0.0),
+            (48.0, 1.05, 0, 0.0),
+            (55.0, 0.75, 1, 0.0),
+            (60.0, 0.90, 0, 0.0),
             (60.0, 0.75, 2, 1.0), // 侧鼓双音（小三度）
-            (62.0, 0.70, 1, 0.0), (64.0, 0.95, 0, 0.0), (67.0, 1.05, 2, 0.0),
-            (64.0, 0.65, 1, 0.0), (60.0, 0.85, 0, 0.0), (55.0, 0.75, 1, 0.0),
+            (62.0, 0.70, 1, 0.0),
+            (64.0, 0.95, 0, 0.0),
+            (67.0, 1.05, 2, 0.0),
+            (64.0, 0.65, 1, 0.0),
+            (60.0, 0.85, 0, 0.0),
+            (55.0, 0.75, 1, 0.0),
             (48.0, 1.35, 0, 0.0),
         ]
     } else {
         &[
-            (67.0, 0.85, 0, 0.0), (69.0, 0.60, 1, 0.0), (72.0, 0.90, 0, 0.0),
-            (74.0, 0.65, 1, 0.0), (76.0, 0.95, 2, 0.0), (79.0, 1.05, 2, 0.0),
-            (76.0, 0.60, 1, 0.0), (74.0, 0.70, 0, 0.0), (72.0, 0.85, 0, 0.0),
-            (69.0, 0.60, 1, 0.0), (67.0, 1.25, 0, 0.0),
+            (67.0, 0.85, 0, 0.0),
+            (69.0, 0.60, 1, 0.0),
+            (72.0, 0.90, 0, 0.0),
+            (74.0, 0.65, 1, 0.0),
+            (76.0, 0.95, 2, 0.0),
+            (79.0, 1.05, 2, 0.0),
+            (76.0, 0.60, 1, 0.0),
+            (74.0, 0.70, 0, 0.0),
+            (72.0, 0.85, 0, 0.0),
+            (69.0, 0.60, 1, 0.0),
+            (67.0, 1.25, 0, 0.0),
         ]
     };
 
@@ -763,14 +885,25 @@ fn render_metallophone(inst: &str, p: &HashMap<String, f32>) -> (Vec<f32>, Vec<M
     for &(midi, d0, role, sp) in score {
         let f0 = midi_to_hz(midi);
         let dur = d0 / tempo;
-        let reg_m = if midi < 58.0 { low_m } else if midi < 69.0 { mid_m } else { high_m };
+        let reg_m = if midi < 58.0 {
+            low_m
+        } else if midi < 69.0 {
+            mid_m
+        } else {
+            high_m
+        };
         let role_m = match role {
             0 => 1.0 + sw * 0.55,
             1 => 1.0 - sw * 0.55,
             _ => 1.12,
         };
         let vel = (vel_master * reg_m * role_m).clamp(0.25, 0.98);
-        meta.push(MetaEv { t0: t_cur, dur, role, f0 });
+        meta.push(MetaEv {
+            t0: t_cur,
+            dur,
+            role,
+            f0,
+        });
         if inst == "bianzhong" {
             bz.strike_at(f0, vel, sp);
         } else {

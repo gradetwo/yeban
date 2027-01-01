@@ -190,7 +190,10 @@ fn render_modern_pipa() -> Vec<f32> {
     let mut events = Vec::new();
     let chord = [110.0_f32, 146.83, 164.81, 220.0];
     for (i, &f) in chord.iter().enumerate() {
-        events.push((((0.10 + i as f32 * 0.016) * FS_F) as usize, Ev::Pluck(f, 1.05)));
+        events.push((
+            ((0.10 + i as f32 * 0.016) * FS_F) as usize,
+            Ev::Pluck(f, 1.05),
+        ));
     }
     for (t, f, v) in tang_melody_events() {
         events.push(((t * FS_F) as usize, Ev::Pluck(f, v)));
@@ -200,7 +203,10 @@ fn render_modern_pipa() -> Vec<f32> {
         events.push(((t * FS_F) as usize, Ev::Lunzhi(440.0, 0.72, k)));
     }
     for (i, &f) in chord.iter().enumerate() {
-        events.push((((10.10 + i as f32 * 0.015) * FS_F) as usize, Ev::Pluck(f, 1.10)));
+        events.push((
+            ((10.10 + i as f32 * 0.015) * FS_F) as usize,
+            Ev::Pluck(f, 1.10),
+        ));
     }
     events.sort_by_key(|e| e.0);
     let mut ei = 0;
@@ -433,7 +439,9 @@ fn render_tang_mini_ensemble() -> Vec<f32> {
             qx_ev.push((((t0 + i as f32 * 0.018) * FS_F) as usize, i, f, 0.82));
         }
         // 五弦直项指弹在每拍做柔美五声分解织体
-        let arp = [293.66_f32, 329.63, 440.0, 293.66, 392.0, 440.0, 587.33, 440.0];
+        let arp = [
+            293.66_f32, 329.63, 440.0, 293.66, 392.0, 440.0, 587.33, 440.0,
+        ];
         for (k, &af) in arp.iter().enumerate() {
             let tk = t0 + k as f32 * (0.5 * beat);
             wx_ev.push(((tk * FS_F) as usize, af, 0.64));
@@ -518,7 +526,8 @@ fn render_tang_mini_ensemble() -> Vec<f32> {
 }
 
 fn main() {
-    let out_dir = Path::new("/working_dir/c_a729b79dae89093a/artifacts/file_generation/ttl=63d/output");
+    let out_dir =
+        Path::new("/working_dir/c_a729b79dae89093a/artifacts/file_generation/ttl=63d/output");
 
     // 1. 三段琵琶 A/B/C 对比
     let mut a = render_modern_pipa();
@@ -561,5 +570,9 @@ fn main() {
     tang_all.extend_from_slice(&p_ens);
     let p2 = out_dir.join("tang_hengdi_paiban_geban_mono.wav");
     write_wav_mono_16(&p2, &tang_all, FS as u32);
-    println!("Wrote {} ({:.2}s)", p2.display(), tang_all.len() as f32 / FS_F);
+    println!(
+        "Wrote {} ({:.2}s)",
+        p2.display(),
+        tang_all.len() as f32 / FS_F
+    );
 }

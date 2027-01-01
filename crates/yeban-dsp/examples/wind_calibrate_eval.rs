@@ -13,9 +13,9 @@
 
 use std::io::{self, Read, Write};
 use yeban_dsp::coupled_winds::{
-    prescreen_dizi, prescreen_dongxiao, prescreen_suona, prescreen_xun, CoupledDiziEngine,
-    CoupledDongxiaoEngine, CoupledSuonaEngine, CoupledXunEngine, DiziParams, DongxiaoParams,
-    JetWindControl, SuonaControl, SuonaParams, XunControl, XunParams,
+    CoupledDiziEngine, CoupledDongxiaoEngine, CoupledSuonaEngine, CoupledXunEngine, DiziParams,
+    DongxiaoParams, JetWindControl, SuonaControl, SuonaParams, XunControl, XunParams,
+    prescreen_dizi, prescreen_dongxiao, prescreen_suona, prescreen_xun,
 };
 
 const FS: f32 = 48_000.0;
@@ -91,7 +91,7 @@ fn main() -> io::Result<()> {
                         lip_bend: 0.0,
                         vocal_formant_hz: 900.0,
                         flutter: 0.0,
-                tongue_contact: 0.0,
+                        tongue_contact: 0.0,
                     };
                     for _ in 0..WARMUP_SAMPLES {
                         let _ = eng.tick(&ctrl);

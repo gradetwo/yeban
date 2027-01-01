@@ -174,6 +174,7 @@
         "stereoPhaseCancellation",
         "targetTrackInaudible",
         "threadsClamped",
+        "titleAuthorNfcNormalized",
         "trackIdOverride",
         "undoCrossedSessionBoundary",
         "undoForkedAnonymousBranch",

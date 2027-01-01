@@ -151,7 +151,6 @@ impl DcBlocker {
     }
 }
 
-
 /// 经真实录音 CMA-ES 反演标定的弹拨乐弦-拨片-辐射参数组。
 #[derive(Clone, Copy, Debug)]
 pub struct CalibratedPluckParams {
@@ -795,8 +794,8 @@ impl CoupledErhuEngine {
         // 极慢人手呼吸起伏 (~5-12 Hz) 与中速弓毛微粘滑纹理 (~60-140 Hz)
         self.jitter_lp1 += 0.0012 * (r_white - self.jitter_lp1);
         self.jitter_lp2 += 0.015 * (r_white - self.jitter_lp2);
-        let hand_drift = self.jitter_lp1 * 6.5;   // ~±0.04
-        let hair_micro = self.jitter_lp2 * 1.8;   // ~±0.03
+        let hand_drift = self.jitter_lp1 * 6.5; // ~±0.04
+        let hair_micro = self.jitter_lp2 * 1.8; // ~±0.03
 
         // 对数音高空间 S-curve 滑音（模拟人手换把/垫指滑音的“先加速、后稳落”轨迹）
         if self.glide_elapsed_s < self.glide_dur_s {
@@ -858,7 +857,10 @@ impl CoupledErhuEngine {
         // 二胡压弦揉弦略偏上方回弹（0.18 + 0.82*sin），避免对称电子颤音感
         let erhu_vib_shape = 0.18 + 0.82 * vib_sin;
         let open_gate = if self.finger_press > 0.05 { 1.0 } else { 0.0 };
-        let vib_ratio = libm::powf(2.0, (self.vib_depth_semi * open_gate * vib_env * erhu_vib_shape) / 12.0);
+        let vib_ratio = libm::powf(
+            2.0,
+            (self.vib_depth_semi * open_gate * vib_env * erhu_vib_shape) / 12.0,
+        );
         let eff_freq = (self.cur_freq * vib_ratio).clamp(260.0, 2000.0);
 
         // 物理弓位比 beta = d_bow / L：二胡弓毛贴琴筒上方固定物理距离运弓，高把位有效弦长 L 缩短时 beta 自然增大，
@@ -868,13 +870,18 @@ impl CoupledErhuEngine {
         // 物理弦长缩放：高把位有效弦长更短，单周期波导低通损耗温和减小以保留 2-5 kHz 丝绸泛音
         let len_scale = (330.0 / eff_freq).clamp(0.62, 1.10);
         let finger_scale = (380.0 / eff_freq).clamp(0.72, 1.08);
-        let finger_lp = (0.015 + self.params.finger_lp_press * self.finger_press * finger_scale * (1.0 + 0.18 * vib_sin * vib_env * open_gate)).clamp(0.010, 0.25);
+        let finger_lp = (0.015
+            + self.params.finger_lp_press
+                * self.finger_press
+                * finger_scale
+                * (1.0 + 0.18 * vib_sin * vib_env * open_gate))
+            .clamp(0.010, 0.25);
         let finger_gain = 0.9980 - 0.0024 * self.finger_press;
         let seg_lp = (self.params.seg_lp * len_scale).clamp(0.005, 0.25);
 
         // 精确补偿四段波导 1-sample 写入延迟 + 全部一阶低通群延迟，保证全把位音准 < 2 cents
-        let lp_delay_total = (finger_lp / (1.0 - finger_lp).max(0.1))
-            + 3.0 * (seg_lp / (1.0 - seg_lp));
+        let lp_delay_total =
+            (finger_lp / (1.0 - finger_lp).max(0.1)) + 3.0 * (seg_lp / (1.0 - seg_lp));
         let total_half = (0.5 * self.fs / eff_freq + 1.00 - 0.5 * lp_delay_total).max(4.0);
         let d_bridge = (total_half * beta).max(1.5);
         let d_nut = (total_half * (1.0 - beta)).max(2.0);
@@ -892,7 +899,8 @@ impl CoupledErhuEngine {
         self.seg_bow_to_bridge
             .write_damped(v_to_bridge, 0.9994, seg_lp);
         let cross_gain = 0.9993 * (1.0 - self.cross_damp_strength * self.cross_damp_env);
-        self.seg_bow_to_nut.write_damped(v_to_nut, cross_gain, seg_lp);
+        self.seg_bow_to_nut
+            .write_damped(v_to_nut, cross_gain, seg_lp);
 
         // 指端悬空柔性反射（反相 + 柔性高频阻尼）
         let v_at_nut = self.seg_bow_to_nut.read_frac(d_nut);
@@ -977,7 +985,8 @@ impl CoupledErhuEngine {
         self.f2_z2_r = B2_2 * y1_r - A2_2 * y2_r;
 
         // 轻度单阶动态运弓高频滤波（弱弓 p 温润丝绒，强弓 f 自动舒展 1.2-4.2 kHz 歌唱亮度，消除静态频谱僵硬感）
-        let bow_energy = ((libm::fabsf(eff_bow_vel) * 3.6 + eff_bow_force * 2.2) * 0.5).clamp(0.0, 1.0);
+        let bow_energy =
+            ((libm::fabsf(eff_bow_vel) * 3.6 + eff_bow_force * 2.2) * 0.5).clamp(0.0, 1.0);
         let a = (self.params.body_lp_alpha + 0.18 * (1.0 - bow_energy)).clamp(0.06, 0.55);
         self.out_lp_l = (1.0 - a) * y2_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * y2_r + a * self.out_lp_r;
@@ -1381,10 +1390,8 @@ impl CoupledTangWuxianPipaEngine {
         let vm3_h = INV_SQRT2 * vb_h - vp3_h;
         let vm4_v = INV_SQRT2 * vb_v - vp4_v;
         let vm4_h = INV_SQRT2 * vb_h - vp4_h;
-        let (dd3, fax3) =
-            self.strings[3].write_reflected(vm3_v, vm3_h, 0.0, Some(&self.fret_buzz));
-        let (dd4, fax4) =
-            self.strings[4].write_reflected(vm4_v, vm4_h, 0.0, Some(&self.fret_buzz));
+        let (dd3, fax3) = self.strings[3].write_reflected(vm3_v, vm3_h, 0.0, Some(&self.fret_buzz));
+        let (dd4, fax4) = self.strings[4].write_reflected(vm4_v, vm4_h, 0.0, Some(&self.fret_buzz));
         self.delta_d[3] = dd3;
         self.f_axial[3] = fax3;
         self.delta_d[4] = dd4;
@@ -1918,7 +1925,6 @@ impl CoupledGuzhengEngine {
     }
 }
 
-
 // ============================================================================
 // 5b. 唐代二十五弦古瑟 (CoupledTangSeEngine) — 宽长深腔桐梓木箱 + 粗蚕丝弦 + 双手徒指/八度合弹
 // ============================================================================
@@ -2061,11 +2067,18 @@ impl CoupledTangSeEngine {
         let a = self.params.body_lp_alpha.clamp(0.02, 0.85);
         self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
-        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
-        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let ql = self
+            .eq_hi_l
+            .process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self
+            .eq_hi_r
+            .process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.95 * libm::tanhf((dl * 0.075) / 0.95), 0.95 * libm::tanhf((dr * 0.075) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 0.075) / 0.95),
+            0.95 * libm::tanhf((dr * 0.075) / 0.95),
+        )
     }
 }
 
@@ -2200,11 +2213,18 @@ impl CoupledTangKonghouEngine {
         let a = self.params.body_lp_alpha.clamp(0.02, 0.85);
         self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
-        let ql = self.eq_shimmer_l.process(self.eq_air_l.process(self.eq_lo_l.process(self.out_lp_l)));
-        let qr = self.eq_shimmer_r.process(self.eq_air_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let ql = self
+            .eq_shimmer_l
+            .process(self.eq_air_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self
+            .eq_shimmer_r
+            .process(self.eq_air_r.process(self.eq_lo_r.process(self.out_lp_r)));
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.95 * libm::tanhf((dl * 0.18) / 0.95), 0.95 * libm::tanhf((dr * 0.18) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 0.18) / 0.95),
+            0.95 * libm::tanhf((dr * 0.18) / 0.95),
+        )
     }
 }
 
@@ -2477,7 +2497,11 @@ impl CoupledMorinKhuurEngine {
         self.bow_change_env *= 0.9988;
 
         let eff_bow_vel = self.bow_vel * (1.0 + 0.022 * hand_drift + 0.016 * hair_micro);
-        let z0_act = if self.active_outer { 0.24_f32 } else { 0.30_f32 };
+        let z0_act = if self.active_outer {
+            0.24_f32
+        } else {
+            0.30_f32
+        };
         let speed_norm = (libm::fabsf(eff_bow_vel) / 0.16).min(1.0);
         let z0_scale = z0_act / 0.24_f32;
         let change_soften = 1.0 - self.bow_change_soften * self.bow_change_env;
@@ -2505,19 +2529,27 @@ impl CoupledMorinKhuurEngine {
         let vib_sin = libm::sinf(core::f32::consts::TAU * self.vib_phase);
         let morin_vib_shape = 0.12 + 0.88 * vib_sin;
         let open_gate = if self.finger_press > 0.05 { 1.0 } else { 0.0 };
-        let vib_ratio = libm::powf(2.0, (self.vib_depth_semi * open_gate * vib_env * morin_vib_shape) / 12.0);
+        let vib_ratio = libm::powf(
+            2.0,
+            (self.vib_depth_semi * open_gate * vib_env * morin_vib_shape) / 12.0,
+        );
         let eff_freq = (self.cur_freq * vib_ratio).clamp(72.0, 1000.0);
 
         let beta_geom = self.params.beta * libm::powf((eff_freq / 185.0).clamp(0.70, 2.6), 0.34);
         let beta = (beta_geom - 0.018 * (eff_bow_force - 0.22)).clamp(0.105, 0.205);
         let len_scale = (185.0 / eff_freq).clamp(0.58, 1.12);
         let finger_scale = (200.0 / eff_freq).clamp(0.68, 1.10);
-        let finger_lp = (0.020 + self.params.finger_lp_press * self.finger_press * finger_scale * (1.0 + 0.14 * vib_sin * vib_env * open_gate)).clamp(0.012, 0.28);
+        let finger_lp = (0.020
+            + self.params.finger_lp_press
+                * self.finger_press
+                * finger_scale
+                * (1.0 + 0.14 * vib_sin * vib_env * open_gate))
+            .clamp(0.012, 0.28);
         let finger_gain = 0.9982 - 0.0022 * self.finger_press;
         let seg_lp = (self.params.seg_lp * len_scale).clamp(0.006, 0.28);
 
-        let lp_delay_total = (finger_lp / (1.0 - finger_lp).max(0.1))
-            + 3.0 * (seg_lp / (1.0 - seg_lp));
+        let lp_delay_total =
+            (finger_lp / (1.0 - finger_lp).max(0.1)) + 3.0 * (seg_lp / (1.0 - seg_lp));
         let total_half = (0.5 * self.fs / eff_freq + 1.00 - 0.5 * lp_delay_total).max(4.0);
         let d_bridge = (total_half * beta).max(1.5);
         let d_nut = (total_half * (1.0 - beta)).max(2.0);
@@ -2528,12 +2560,15 @@ impl CoupledMorinKhuurEngine {
             self.bow
                 .scatter(v_left_in, v_right_in, eff_bow_vel, eff_bow_force, z0_act);
 
-        self.seg_bow_to_bridge.write_damped(v_to_bridge, 0.9994, seg_lp);
+        self.seg_bow_to_bridge
+            .write_damped(v_to_bridge, 0.9994, seg_lp);
         let cross_gain = 0.9993 * (1.0 - self.cross_damp_strength * self.cross_damp_env);
-        self.seg_bow_to_nut.write_damped(v_to_nut, cross_gain, seg_lp);
+        self.seg_bow_to_nut
+            .write_damped(v_to_nut, cross_gain, seg_lp);
 
         let v_at_nut = self.seg_bow_to_nut.read_frac(d_nut);
-        self.seg_nut_to_bow.write_damped(-v_at_nut, finger_gain, finger_lp);
+        self.seg_nut_to_bow
+            .write_damped(-v_at_nut, finger_gain, finger_lp);
 
         let vp_act_bow = self.seg_bow_to_bridge.read_frac(d_bridge);
         let vp_act_norm = self.act_norm_line.read_frac((self.fs / eff_freq).max(4.0));
@@ -2556,7 +2591,8 @@ impl CoupledMorinKhuurEngine {
             (v_minus[0], v_minus[1], v_minus[2], v_minus[3])
         };
 
-        self.seg_bridge_to_bow.write_damped(vm_act_bow, 0.9994, seg_lp);
+        self.seg_bridge_to_bow
+            .write_damped(vm_act_bow, 0.9994, seg_lp);
         self.act_norm_line.write_damped(vm_act_norm, 0.9978, 0.055);
         self.symp_v.write_damped(vm_symp_v, 0.9960, 0.065);
         self.symp_h.write_damped(vm_symp_h, 0.9960, 0.065);
@@ -2570,11 +2606,20 @@ impl CoupledMorinKhuurEngine {
         self.out_lp_l += alpha * (raw_l + rosin_band - self.out_lp_l);
         self.out_lp_r += alpha * (raw_r - rosin_band - self.out_lp_r);
 
-        let ql = self.eq_tame_l.process(self.eq_wood_l.process(self.eq_chest_l.process(self.out_lp_l)));
-        let qr = self.eq_tame_r.process(self.eq_wood_r.process(self.eq_chest_r.process(self.out_lp_r)));
+        let ql = self.eq_tame_l.process(
+            self.eq_wood_l
+                .process(self.eq_chest_l.process(self.out_lp_l)),
+        );
+        let qr = self.eq_tame_r.process(
+            self.eq_wood_r
+                .process(self.eq_chest_r.process(self.out_lp_r)),
+        );
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.95 * libm::tanhf((dl * 0.20) / 0.95), 0.95 * libm::tanhf((dr * 0.20) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 0.20) / 0.95),
+            0.95 * libm::tanhf((dr * 0.20) / 0.95),
+        )
     }
 }
 
@@ -2678,7 +2723,13 @@ impl CoupledZhongruanEngine {
                 best_s = i;
             }
         }
-        self.pluck_string(best_s, clamped_f, velocity, self.params.pluck_pos, self.params.hardness);
+        self.pluck_string(
+            best_s,
+            clamped_f,
+            velocity,
+            self.params.pluck_pos,
+            self.params.hardness,
+        );
     }
 
     /// 指定弦号与拨弦位置/硬度弹拨（供轮拨与表现力控制）。
@@ -2714,18 +2765,26 @@ impl CoupledZhongruanEngine {
         let f_ext = [0.0_f32; 8];
         let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
         for s in 0..4 {
-            let (dd, fax) = self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
             self.delta_d[s] = dd;
             self.f_axial[s] = fax;
         }
         let alpha = self.params.body_lp_alpha.clamp(0.04, 0.45);
         self.out_lp_l += alpha * (raw_l - self.out_lp_l);
         self.out_lp_r += alpha * (raw_r - self.out_lp_r);
-        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
-        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let ql = self
+            .eq_hi_l
+            .process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self
+            .eq_hi_r
+            .process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.95 * libm::tanhf((dl * 0.14) / 0.95), 0.95 * libm::tanhf((dr * 0.14) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 0.14) / 0.95),
+            0.95 * libm::tanhf((dr * 0.14) / 0.95),
+        )
     }
 }
 
@@ -2837,7 +2896,11 @@ mod tests {
         let mut prev1 = 0.0_f32;
         let mut prev2 = 0.0_f32;
         let mut e_max_d2 = 0.0_f32;
-        let notes = [(392.0, 0.65, 0.48), (587.33, -0.78, 0.56), (329.63, 0.62, 0.45)];
+        let notes = [
+            (392.0, 0.65, 0.48),
+            (587.33, -0.78, 0.56),
+            (329.63, 0.62, 0.45),
+        ];
         for &(hz, bv, bf) in &notes {
             erhu.set_bow_state(hz, bv, bf, 0.03, 0.16);
             for _ in 0..8000 {
@@ -2852,7 +2915,10 @@ mod tests {
         }
         assert!(e_pk < 0.99, "Erhu exceeded 0 dBFS headroom: peak={e_pk}");
         assert!((e_dc / 24_000.0).abs() < 0.002, "Erhu DC offset too high");
-        assert!(e_max_d2 < 0.20, "Erhu string-crossing click too sharp: |d2|={e_max_d2}");
+        assert!(
+            e_max_d2 < 0.20,
+            "Erhu string-crossing click too sharp: |d2|={e_max_d2}"
+        );
 
         // 2. Pipa fortissimo 4-string strum + rapid lunzhi
         let mut pipa = CoupledPipaEngine::new(fs);
@@ -2884,7 +2950,10 @@ mod tests {
             }
         }
         assert!(s_pk < 0.99, "Sanxian exceeded 0 dBFS headroom: peak={s_pk}");
-        assert!((s_dc / 12_000.0).abs() < 0.002, "Sanxian DC offset too high");
+        assert!(
+            (s_dc / 12_000.0).abs() < 0.002,
+            "Sanxian DC offset too high"
+        );
     }
 
     /// Shift-Left 门禁：二胡全把位 (D4..A5) 音准误差 < 6.5 cents 且弱弓 (pp) 稳定周期起振。
@@ -2925,7 +2994,10 @@ mod tests {
                 }
             }
             let r = best_val / (e0 + 1e-12);
-            assert!(r > 0.85, "Erhu pp harmonicity too low at {f0:.1}Hz: r={r:.3}");
+            assert!(
+                r > 0.85,
+                "Erhu pp harmonicity too low at {f0:.1}Hz: r={r:.3}"
+            );
             let mut lag_f = best_lag as f32;
             if best_lag > lmin && best_lag < lmax {
                 let y0 = ac_at(best_lag - 1);
@@ -2984,8 +3056,14 @@ mod tests {
             dc += m as f64;
             total += 1;
         }
-        assert!(pk > 0.05 && pk < 0.99, "Tang 5-string Pipa peak out of range: {pk}");
-        assert!((dc / total as f64).abs() < 0.002, "Tang 5-string Pipa DC offset too high");
+        assert!(
+            pk > 0.05 && pk < 0.99,
+            "Tang 5-string Pipa peak out of range: {pk}"
+        );
+        assert!(
+            (dc / total as f64).abs() < 0.002,
+            "Tang 5-string Pipa DC offset too high"
+        );
     }
 
     #[test]
@@ -3027,8 +3105,14 @@ mod tests {
             dc += m as f64;
             total += 1;
         }
-        assert!(pk > 0.05 && pk < 0.99, "Tang Quxiang Pipa peak out of range: {pk}");
-        assert!((dc / total as f64).abs() < 0.002, "Tang Quxiang Pipa DC offset too high");
+        assert!(
+            pk > 0.05 && pk < 0.99,
+            "Tang Quxiang Pipa peak out of range: {pk}"
+        );
+        assert!(
+            (dc / total as f64).abs() < 0.002,
+            "Tang Quxiang Pipa DC offset too high"
+        );
     }
 
     #[test]

@@ -859,7 +859,8 @@ impl FolkVoice {
         let legato = legato || (self.legato_pedal && self.active);
         let f0 = f0_hz.clamp(45.0, self.sr * 0.22);
         self.vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.05, 1.0);
-        if let Some(coupled_inst) = crate::coupled_folk_voice::CoupledFolkInstrument::from_law(law) {
+        if let Some(coupled_inst) = crate::coupled_folk_voice::CoupledFolkInstrument::from_law(law)
+        {
             self.erhu_dwg_active = false;
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
@@ -3129,7 +3130,6 @@ pub fn default_guzheng_law() -> FolkTimbreLaw {
     }
 }
 
-
 /// 唐代四弦曲项琵琶声学先验（短阔深梨大共鸣箱 93×33×21 cm + 粗蚕丝弦 + 横抱大拨子批伏）。
 #[must_use]
 pub fn default_tang_quxiang_pipa_law() -> FolkTimbreLaw {
@@ -3329,7 +3329,6 @@ pub fn default_tang_geban_law() -> FolkTimbreLaw {
         room_air_mix: 0.22,
     }
 }
-
 
 /// 唐代二十五弦古瑟声学先验（宽长深厚桐梓木共鸣箱 + 较粗蚕丝弦 + 徒指拨奏与双手八度撮音）。
 #[must_use]
@@ -3723,6 +3722,4 @@ mod tests {
             assert!(diff > 0.002, "{name} not stereo: {diff}");
         }
     }
-
-
 }

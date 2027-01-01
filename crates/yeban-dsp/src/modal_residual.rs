@@ -765,7 +765,10 @@ mod tests {
             }
             prev = y;
         }
-        assert!(peak < 0.98, "ElectricPipa clipped at 0.98 ceiling: peak={peak}");
+        assert!(
+            peak < 0.98,
+            "ElectricPipa clipped at 0.98 ceiling: peak={peak}"
+        );
         assert!(
             boundary_jump < 0.12,
             "ElectricPipa active re-pluck step click too large: |dx|={boundary_jump:.4}"

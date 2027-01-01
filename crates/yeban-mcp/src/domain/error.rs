@@ -461,6 +461,7 @@ pub fn from_model(context: &str, error: &ModelError) -> Fault {
             format!("{context}: {error}。建议修复：{suggested_fix}"),
             serde_json::json!({
                 "model": error.to_string(),
+                "reason": "routingEdgeKindMismatch",
                 "edgeId": edge.to_canonical_string(),
                 "edgeKind": format!("{kind:?}"),
                 "sourceId": source_node.to_canonical_string(),

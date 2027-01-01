@@ -191,7 +191,11 @@ fn render_guqin(p: &[f32]) -> (Vec<f32>, Vec<(f32, f32, u8)>) {
             _ => 0.0,
         } * 0.001
             * FS_F;
-        let swing_off = if !is_downbeat { p[16] * 0.25 * beat } else { 0.0 };
+        let swing_off = if !is_downbeat {
+            p[16] * 0.25 * beat
+        } else {
+            0.0
+        };
         let samp = ((bpos + extra_b + rit_b) * beat + mid_breath + mode_delay + swing_off) as isize
             + micro_time_samp(idx, p[17]);
         let samp_u = samp.max(0) as usize;
@@ -295,7 +299,12 @@ fn render_pipa(p: &[f32]) -> (Vec<f32>, Vec<(f32, f32, u8)>) {
     .enumerate()
     {
         let s = (off * spread) as usize;
-        events.push((s, f, (v * strum_v * reg_mul(f, 240.0, 420.0, p)).clamp(0.30, 1.35), None));
+        events.push((
+            s,
+            f,
+            (v * strum_v * reg_mul(f, 240.0, 420.0, p)).clamp(0.30, 1.35),
+            None,
+        ));
         if k == 0 {
             meta.push((s as f32 / FS_F, f, 3));
         }
@@ -397,7 +406,12 @@ fn render_pipa(p: &[f32]) -> (Vec<f32>, Vec<(f32, f32, u8)>) {
     .iter()
     {
         let s = (tail_b + off * spread) as usize;
-        events.push((s, f, (v * strum_v * (1.0 + p[19]) * reg_mul(f, 240.0, 420.0, p)).clamp(0.30, 1.38), None));
+        events.push((
+            s,
+            f,
+            (v * strum_v * (1.0 + p[19]) * reg_mul(f, 240.0, 420.0, p)).clamp(0.30, 1.38),
+            None,
+        ));
     }
 
     events.sort_by_key(|e| e.0);
@@ -706,9 +720,17 @@ fn render_guzheng(p: &[f32]) -> (Vec<f32>, Vec<(f32, f32, u8)>) {
     // 3. 尾声轻盈下行花指
     let h_step = FS_F / p[28].clamp(14.0, 30.0);
     let h_base = b0 + (20.5 + p[15] * 0.40) * beat;
-    for (i, &f) in [587.33_f32, 493.88, 440.00, 369.99, 293.66].iter().enumerate() {
+    for (i, &f) in [587.33_f32, 493.88, 440.00, 369.99, 293.66]
+        .iter()
+        .enumerate()
+    {
         let s = (h_base + (i as f32) * h_step) as usize;
-        events.push((s, f, (p[29] * p[5] * reg_mul(f, 260.0, 500.0, p)).clamp(0.25, 1.15), false));
+        events.push((
+            s,
+            f,
+            (p[29] * p[5] * reg_mul(f, 260.0, 500.0, p)).clamp(0.25, 1.15),
+            false,
+        ));
     }
 
     // 4. 尾声标志性高八度泛音

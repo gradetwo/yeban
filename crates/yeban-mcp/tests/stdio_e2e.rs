@@ -1771,9 +1771,16 @@ fn connect_routing_matrix_violation_is_rejected_over_stdio() {
         rejected["error"]["code"], "INVALID_PARAMETER_RANGE",
         "{rejected}"
     );
-    let wire = serde_json::to_string(rejected).expect("JSON");
-    assert!(
-        wire.contains("RoutingEdgeKindMismatch"),
-        "fault 必须带矩阵拒绝 reason: {wire}"
+    assert_eq!(
+        rejected["error"]["data"]["reason"], "routingEdgeKindMismatch",
+        "fault 必须带矩阵拒绝 reason: {rejected}"
+    );
+    assert_eq!(
+        rejected["error"]["data"]["edgeKind"], "SendToAux",
+        "fault 必须指明被拒边的种类: {rejected}"
+    );
+    assert_eq!(
+        rejected["error"]["data"]["destinationKind"], "Master",
+        "fault 必须指明目标端点种类: {rejected}"
     );
 }
