@@ -21072,6 +21072,16 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
     });
     preview["frames"] = serde_json::json!(basis_frames);
     preview["maxFrames"] = serde_json::json!(render::MAX_RENDER_FRAMES);
+    preview["request"] = request.to_value();
+    if !request.duplicate_track_ids.is_empty() {
+        let warning = stems::duplicate_track_ids_warning(&request.duplicate_track_ids);
+        match preview.get_mut("warnings") {
+            Some(Value::Array(existing)) => existing.push(warning),
+            _ => {
+                preview["warnings"] = serde_json::json!([warning]);
+            }
+        }
+    }
     preview["sampleRate"] = serde_json::json!(request.effective_sample_rate(project).hz());
     preview["durationSeconds"] = serde_json::json!(
         basis_frames as f64 / f64::from(request.effective_sample_rate(project).hz().max(1))

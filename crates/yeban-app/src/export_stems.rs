@@ -324,6 +324,7 @@ pub fn existing_target_files(
     let request = stems::StemRequest {
         out_dir: out_dir.to_path_buf(),
         track_ids: None,
+        duplicate_track_ids: Vec::new(),
         include_buses: false,
         include_muted: false,
         sample_rate: None,

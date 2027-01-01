@@ -797,3 +797,71 @@ fn duplicate_batch_ids_in_one_op_list_are_rejected_loudly() {
         "error should name duplicate batch ids: {text}"
     );
 }
+
+#[test]
+fn export_stems_duplicate_track_ids_dedup_is_disclosed_on_all_surfaces() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "stems-dup-track-ids", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let (a, b) = (tracks[0].clone(), tracks[1].clone());
+    let out_dir = scratch_dir("stems-dup-out");
+
+    let preview = domain::preview(
+        &domain,
+        &call(
+            "yeban_export_stems",
+            json!({
+                "outDir": out_dir.to_string_lossy(),
+                "trackIds": [a, a, b, a],
+                "dryRun": true
+            }),
+        ),
+    )
+    .expect("dryRun preview");
+    assert_eq!(
+        preview["request"]["trackIds"],
+        json!([a, b]),
+        "request echo is the deduped list: {preview}"
+    );
+    let preview_warning = preview["warnings"]
+        .as_array()
+        .and_then(|warnings| {
+            warnings
+                .iter()
+                .find(|warning| warning["code"] == "duplicateTrackIdsDeduplicated")
+        })
+        .unwrap_or_else(|| panic!("dryRun must disclose duplicate trackIds: {preview}"));
+    assert_eq!(preview_warning["duplicateTrackIds"], json!([a]));
+    assert_eq!(preview_warning["duplicateCount"], json!(1));
+
+    let response = run_tool(
+        &mut domain,
+        "yeban_export_stems",
+        json!({
+            "outDir": out_dir.to_string_lossy(),
+            "trackIds": [a, a, b, a]
+        }),
+    );
+    assert!(
+        json_has_code(&response, "duplicateTrackIdsDeduplicated"),
+        "real response must disclose duplicate trackIds: {response}"
+    );
+    assert_eq!(response["request"]["trackIds"], json!([a, b]));
+    assert_eq!(
+        response["stems"]
+            .as_array()
+            .map(|rows| rows.iter().filter(|row| row["trackId"] == a).count()),
+        Some(1),
+        "the duplicated track must be exported once: {response}"
+    );
+
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(out_dir.join("stems-manifest.json")).expect("read stems manifest"),
+    )
+    .expect("parse stems manifest");
+    assert!(
+        json_has_code(&manifest, "duplicateTrackIdsDeduplicated"),
+        "manifest must disclose duplicate trackIds: {manifest}"
+    );
+    assert_eq!(manifest["request"]["trackIds"], json!([a, b]));
+}

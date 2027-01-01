@@ -134,6 +134,10 @@ pub struct StemRequest {
     pub out_dir: PathBuf,
     /// 选中的轨；`None` = 工程里**全部**非 master 轨（D4：批次内容不随试听状态漂移）。
     pub track_ids: Option<Vec<EntityId>>,
+    /// `ISS-MY9M9DLU-5DA34E`：实参 `trackIds` 里**重复出现**的轨 id（首次出现之外的多余项，
+    /// 按首次重复顺序）。schema 声明重复去重，`track_ids` 保留去重后列表；这份记录只用于
+    /// 在三面（dryRun 预览 / 回执 / manifest）响亮披露去重事实，⛔ 不得静默丢弃。
+    pub duplicate_track_ids: Vec<EntityId>,
     /// 缺省不导 AuxReturn 总线（T-FIX-1932：它与单喂入源轨逐字节重复）；
     pub include_buses: bool,
     /// Whether to include muted tracks (default `false`: skip with `SkipReason::MutedTrack`).
@@ -358,8 +362,8 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
             }),
         ));
     }
-    let track_ids = match arguments.get("trackIds") {
-        None | Some(Value::Null) => None,
+    let (track_ids, duplicate_track_ids) = match arguments.get("trackIds") {
+        None | Some(Value::Null) => (None, Vec::new()),
         Some(Value::Array(items)) if items.is_empty() => {
             return Err(Fault::invalid_param(
                 locale.render(Msg::TrackIdsEmpty, &[]),
@@ -368,6 +372,7 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
         }
         Some(Value::Array(items)) => {
             let mut ids = Vec::with_capacity(items.len());
+            let mut duplicate_track_ids = Vec::new();
             for item in items {
                 let text = item.as_str().ok_or_else(|| {
                     Fault::invalid_param(
@@ -383,9 +388,11 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
                 })?;
                 if !ids.contains(&id) {
                     ids.push(id);
+                } else if !duplicate_track_ids.contains(&id) {
+                    duplicate_track_ids.push(id);
                 }
             }
-            Some(ids)
+            (Some(ids), duplicate_track_ids)
         }
         Some(other) => {
             return Err(Fault::invalid_param(
@@ -456,6 +463,7 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
     Ok(StemRequest {
         out_dir,
         track_ids,
+        duplicate_track_ids,
         include_buses,
         include_muted,
         sample_rate,
@@ -872,6 +880,7 @@ impl StemBatch {
         insert_render_range(&mut value, self.render_range);
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
+        insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
@@ -941,6 +950,7 @@ impl StemBatch {
         insert_render_range(&mut value, self.render_range);
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
+        insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
         insert_zero_stem_warning(&mut value, self.stems.len());
         value
     }
@@ -1023,6 +1033,7 @@ impl StemBatch {
         insert_render_range(&mut value, self.render_range);
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
+        insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
@@ -1158,6 +1169,43 @@ pub fn zero_stem_warning() -> Value {
         "message": "本次分轨导出 stemCount=0：没有一条轨产生 stem（空轨/静音/无通路见 skippedTracks），outDir 里只有 manifest",
         "hint": "工程没有可导出的分轨内容（空工程为 0 片段/0 素材）：先添加轨道并写入 MIDI 音符或音频片段摆放，或检查 skippedTracks 的静音/无通路原因，再重新导出；不要把本次成功读作完整交付。",
     })
+}
+
+/// `trackIds` 重复 id 去重披露（`ISS-MY9M9DLU-5DA34E`）：schema 声明重复去重，
+/// 去重后的 `request.trackIds` 是实际导出集合；本警告把被去重的 id 逐个点名，
+/// ⛔ 不得静默改写输入而不留痕。dryRun 预览 / 回执 / manifest 共用本构造点。
+#[must_use]
+pub fn duplicate_track_ids_warning(duplicate_ids: &[EntityId]) -> Value {
+    let duplicates = duplicate_ids
+        .iter()
+        .map(EntityId::to_canonical_string)
+        .collect::<Vec<_>>();
+    let duplicate_count = duplicates.len();
+    json!({
+        "code": "duplicateTrackIdsDeduplicated",
+        "severity": "warning",
+        "blocking": false,
+        "duplicateTrackIds": duplicates,
+        "duplicateCount": duplicate_count,
+        "message": "实参 `trackIds` 含重复轨 id：已按首次出现顺序去重后导出（同一轨只导一次）；request.trackIds 是去重后的列表。",
+        "hint": "逐项核对输入看 `duplicateTrackIds`；子集导出每个轨 id 只列一次即可。",
+    })
+}
+
+fn insert_duplicate_track_ids_warning(value: &mut Value, duplicate_ids: &[EntityId]) {
+    if duplicate_ids.is_empty() {
+        return;
+    }
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    let warning = duplicate_track_ids_warning(duplicate_ids);
+    match object.get_mut("warnings") {
+        Some(Value::Array(existing)) => existing.push(warning),
+        _ => {
+            object.insert("warnings".to_owned(), Value::Array(vec![warning]));
+        }
+    }
 }
 
 fn insert_zero_stem_warning(value: &mut Value, stem_count: usize) {

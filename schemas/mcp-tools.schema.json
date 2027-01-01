@@ -33,6 +33,7 @@
         "drumNotesUnmapped",
         "duplicateOperationTarget",
         "duplicatePlacementCueNumber",
+        "duplicateTrackIdsDeduplicated",
         "editOnInaudibleTrack",
         "effectParamShadowed",
         "emptyProject",
