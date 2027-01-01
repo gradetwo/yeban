@@ -23,7 +23,7 @@
 
 - 只跑受影响 crate（`scripts/dev/changed-crates.py` 推导，含下游闭包）；
 - 不跑基准、不跑模糊测试（它们要么需要固定频率硬件，要么以小时计）；
-- `concurrency.cancel-in-progress`：同一分支的新推送取消旧运行。
+- `concurrency.cancel-in-progress`：分支/PR 上新推送取消旧运行；main 上不取消在飞 run（见 §3 并发说明）。
 
 ### 手动档的用法
 
@@ -282,15 +282,16 @@ Actions 的清理会一直等它 ⇒ 作业既不成功也不失败，判决要�
 而其余 `success` 几乎全是 **docs-only ⇒ crate 腿 `skipped steps=0`**；最近一次该腿真跑完且绿是更早的一条。
 ⇒ **"main 绿"这个集合长期混进大量零 crate 证据的 success** —— 这是"空心绿"的**系统性版本**。
 
-**旧修复已撤销（Wang 2026-11-12 定，避免 CI 等待）**: `ci.yml` 曾改为
-`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}` —— 分支上仍取消，
-**main 上排队等它跑完**（不掐掉证据）。该规则让 main 上积压多条在飞 run，
-等待时间随合入数线性增长；现已撤销，改为 main 与分支同一规则：
-同一 ref 的新推送取消在飞 run，只跑最新头的完整 CI。
-「空心绿」不再由"不取消"防范，而由另一条改动兜底 —— **main 推送恒为完整 CI**
-（`plan` 在 `github.ref == 'refs/heads/main'` 时传 `--force-full`），
-跑完的 main run 恒为全量，不再有零 crate 证据的 success。
-被取消的 run 不是判决，只有跑完的完整 run 才算 main 的绿。
+**现行规则（2027-01-01 复修）**：`ci.yml` 改为
+`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}` —— 分支/PR 上仍取消旧 run，
+**main 上不掐在飞的 run**，让完整判决能跑完；同组只保留 1 条 running + 1 条 pending（GitHub 并发语义，
+见下文"第九个坑"：后到的 pending 会顶掉旧 pending），不会积压多条在飞 run。
+触发复修的实测：main 并行线每 5–15 分钟推一笔，完整 CI 需 ~24 分钟（clippy + 分块测试）；
+`cancel-in-progress: true` 时连续 8 条 main run（`53176310921`→`53186049432`）都在
+`clippy`/`test --workspace` 中途被取消（`The operation was canceled.`），main 拿不到判决。
+`2026-11-12` 曾撤销过同一表达式（担心积压多条在飞 run）；该担心与 `cancel-in-progress: false`
+的实际 GitHub 语义（只 1 running + 1 pending）不符，且"跑完的 main run 恒为全量"仍由
+`plan` 的 `--force-full` 兜底。被取消的 run 仍不是判决，只有跑完的完整 run 才算 main 的绿。
 
 **要确定性拿到"workspace 全量"判决，可靠路径**（实测：`rerun` **不是**可靠开关 —— 两次 rerun 一次 wide 一次 narrow）：
 1. **推到 main** ⇒ `plan` 强制全量 ⇒ 跑 `rust (workspace 全量)`；
