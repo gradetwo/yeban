@@ -2919,3 +2919,135 @@ fn placement_resize_same_duration_is_noop_without_history() {
     );
     assert!(domain.commit_count() > commits, "real resize must commit");
 }
+
+/// Duplicate track metadata writes in one autoMerge batch must apply
+/// sequentially (last-wins) and disclose `duplicateOperationTarget`; the
+/// single-write fast path previously prechecked every op against the base
+/// project and rejected the second write as a misleading CONFLICT
+/// (ISS-MY72ORJ1-A176D3). BPM bounds must reject the 1-ULP overflow and
+/// store an in-range boundary value exactly, without silent clamping
+/// (ISS-MYC32GYD-8AA36F).
+#[test]
+fn duplicate_track_metadata_batch_applies_and_tempo_bounds_reject_exactly() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "dup-metadata-tempo-bounds", 1);
+    let track = non_master_tracks(&mut domain)[0].clone();
+
+    let colored = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setTrackColor", "trackId": track, "color": "#112233" },
+                { "kind": "setTrackColor", "trackId": track, "color": "#445566" }
+            ]
+        }),
+    );
+    assert_eq!(colored["projectUnchanged"], json!(false), "{colored}");
+    assert!(
+        colored["warnings"]
+            .as_array()
+            .expect("warnings")
+            .iter()
+            .any(|w| w["code"] == "duplicateOperationTarget" && w["semantics"] == "lastWins"),
+        "duplicate setTrackColor must disclose lastWins: {colored}"
+    );
+    let after_color = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    assert_eq!(
+        after_color["project"]["tracks"][&track]["color"],
+        json!("#445566"),
+        "last write wins"
+    );
+
+    let renamed = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setTrackName", "trackId": track, "name": "First Name" },
+                { "kind": "setTrackName", "trackId": track, "name": "Second Name" }
+            ]
+        }),
+    );
+    assert!(
+        renamed["warnings"]
+            .as_array()
+            .expect("warnings")
+            .iter()
+            .any(|w| w["code"] == "duplicateOperationTarget" && w["semantics"] == "lastWins"),
+        "duplicate setTrackName must disclose lastWins: {renamed}"
+    );
+    let after_name = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    assert_eq!(
+        after_name["project"]["tracks"][&track]["name"],
+        json!("Second Name"),
+        "last write wins"
+    );
+
+    let over_tempo = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "setTempo", "bpm": 999.0000000000001 }]
+        }),
+    );
+    assert_eq!(over_tempo["status"], json!("error"), "{over_tempo}");
+    assert_eq!(
+        over_tempo["error"]["data"]["reason"],
+        json!("bpmOutOfRange"),
+        "{over_tempo}"
+    );
+    let over_point = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "setTempoPoint", "tick": 960, "bpm": 999.0000000000001 }]
+        }),
+    );
+    assert_eq!(over_point["status"], json!("error"), "{over_point}");
+    assert_eq!(
+        over_point["error"]["data"]["reason"],
+        json!("bpmOutOfRange"),
+        "{over_point}"
+    );
+
+    let inside = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setTempo", "bpm": 998.9999999999999 },
+                { "kind": "setTempoPoint", "tick": 960, "bpm": 998.9999999999999 }
+            ]
+        }),
+    );
+    assert_eq!(inside["projectUnchanged"], json!(false), "{inside}");
+    let after_tempo = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["bpm", "tempo_map"], "limit": 100 }),
+    );
+    assert_eq!(
+        after_tempo["project"]["bpm"],
+        json!(998.9999999999999),
+        "in-range BPM must not be clamped to 999.0"
+    );
+    assert_eq!(
+        after_tempo["project"]["tempo_map"]["960"],
+        json!(998.9999999999999),
+        "in-range tempo point must not be clamped to 999.0"
+    );
+}

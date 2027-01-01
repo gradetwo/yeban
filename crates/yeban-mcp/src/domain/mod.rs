@@ -19660,6 +19660,12 @@ fn commit_fast_proposal(
 /// 复刻全量 `YebanProjectV1::validate()` 中会被这些 op 影响的约束，
 /// 但不遍历 clip pool / 全工程实体身份表。非法载荷仍响亮拒绝。
 fn validate_fast_edit(project: &YebanProjectV1, ops: &[Op]) -> Result<(), Fault> {
+    // 同批可多次改名/改色同一音轨：编译阶段已按序填好 old_*
+    // （首条对基线、后续对前条结果），这里必须按同一顺序核对；
+    // 逐条都对基线 precheck 会把第二条误报 OpStateMismatch/CONFLICT
+    // 并让 `duplicateOperationTarget` 永远发不出来（ISS-MY72ORJ1-A176D3）。
+    let mut names: BTreeMap<EntityId, String> = BTreeMap::new();
+    let mut colors: BTreeMap<EntityId, Option<String>> = BTreeMap::new();
     for op in ops {
         match op {
             Op::AddClipPlacement { placement, .. } => {
@@ -19694,9 +19700,49 @@ fn validate_fast_edit(project: &YebanProjectV1, ops: &[Op]) -> Result<(), Fault>
                     ));
                 }
             }
-            Op::SetTrackName { .. } | Op::SetTrackColor { .. } => {
-                op.precheck(project)
-                    .map_err(|failure| error::from_model("proposal simulation", &failure))?;
+            Op::SetTrackName {
+                track_id,
+                old_name,
+                new_name,
+            } => {
+                let current = match names.get(track_id) {
+                    Some(current) => current.clone(),
+                    None => project
+                        .track(track_id)
+                        .map_err(|failure| error::from_model("proposal simulation", &failure))?
+                        .name
+                        .clone(),
+                };
+                if current != *old_name {
+                    return Err(error::from_model(
+                        "proposal simulation",
+                        &yeban_model::ModelError::OpStateMismatch { op: "SetTrackName" },
+                    ));
+                }
+                names.insert(*track_id, new_name.clone());
+            }
+            Op::SetTrackColor {
+                track_id,
+                old_color,
+                new_color,
+            } => {
+                let current = match colors.get(track_id) {
+                    Some(current) => current.clone(),
+                    None => project
+                        .track(track_id)
+                        .map_err(|failure| error::from_model("proposal simulation", &failure))?
+                        .color
+                        .clone(),
+                };
+                if current != *old_color {
+                    return Err(error::from_model(
+                        "proposal simulation",
+                        &yeban_model::ModelError::OpStateMismatch {
+                            op: "SetTrackColor",
+                        },
+                    ));
+                }
+                colors.insert(*track_id, new_color.clone());
             }
             _ => {
                 return Err(fault_json!(
