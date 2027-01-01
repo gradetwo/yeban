@@ -9816,6 +9816,32 @@ pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, Str
     })
 }
 
+/// 导出时长覆盖解析（预检与实导出唯一口径，T-FIX-2020763）。
+///
+/// 返回 (seconds_override, frames_override) 喂给 WavExportOptions::resolve：
+/// - 非全曲区间：时长格 auto 或留空都按区间帧数导出——留空绝不回落
+///   DEFAULT_WAV_SECONDS（8 秒）静默落盘；手填时长是用户覆盖值，原样保留
+///   （结果行同时披露区间标签与实际秒数）。
+/// - 全曲：手填时长原样；留空按工程可闻末端（空工程为 None，底层 8 秒
+///   最小默认只剩这一处）。
+pub(super) fn export_duration_overrides(
+    range: &ExportRangeSelection,
+    seconds_auto: bool,
+    seconds: Option<f32>,
+    project_end_seconds: Option<f32>,
+) -> (Option<f32>, Option<u64>) {
+    if range.mode != ExportRangeMode::Full {
+        if seconds_auto || seconds.is_none() {
+            return (None, Some(range.frames));
+        }
+        return (seconds, None);
+    }
+    match seconds {
+        Some(value) => (Some(value), None),
+        None => (project_end_seconds, None),
+    }
+}
+
 /// 解析本次导出范围；循环/选中范围在缺范围时**响亮失败**（⛔ 不回落全曲）。
 pub(super) fn resolve_export_range(
     ui: &MainWindow,
@@ -12901,8 +12927,8 @@ pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &
 #[cfg(test)]
 mod export_range_label_i18n_tests {
     use super::{
-        ExportRangeMode, humanize_module_receipt, module_receipt, stems_eta_seconds,
-        stems_progress_timing_suffix,
+        ExportRangeMode, ExportRangeSelection, export_duration_overrides, humanize_module_receipt,
+        module_receipt, stems_eta_seconds, stems_progress_timing_suffix,
     };
     use crate::cli::Language;
 
@@ -13147,5 +13173,57 @@ mod export_range_label_i18n_tests {
         assert!(suffix.contains("10s elapsed"), "{suffix}");
         assert!(suffix.contains("ETA ~10s"), "{suffix}");
         assert!(stems_progress_timing_suffix(crate::cli::Language::EnUs, None, 50).is_empty());
+    }
+
+    /// T-FIX-2020763：非全曲区间 + 时长格留空（手改清空后 auto=false）
+    /// 必须按区间帧数导出，绝不回落 8 秒默认静默落盘；auto 同口径；
+    /// 手填时长保留为用户覆盖；全曲留空按工程末端。
+    #[test]
+    fn t20270101_range_blank_seconds_never_falls_back_to_8s() {
+        let range = |mode, frames| ExportRangeSelection {
+            mode,
+            start_frame: 48_000,
+            frames,
+            start_seconds: 1.0,
+            duration_seconds: frames as f64 / 48_000.0,
+            section: None,
+            clamp_hint: None,
+        };
+        for mode in [
+            ExportRangeMode::Custom,
+            ExportRangeMode::Cycle,
+            ExportRangeMode::Selection,
+            ExportRangeMode::Section,
+        ] {
+            // 留空 + auto 关（旧口径落 8 秒）：按区间帧数。
+            assert_eq!(
+                export_duration_overrides(&range(mode, 96_000), false, None, Some(30.0)),
+                (None, Some(96_000)),
+                "{mode:?} blank seconds must use range frames"
+            );
+            // auto：按区间帧数（即便格里残留旧值）。
+            assert_eq!(
+                export_duration_overrides(&range(mode, 96_000), true, Some(8.0), Some(30.0)),
+                (None, Some(96_000))
+            );
+            // 手填：用户覆盖原样保留。
+            assert_eq!(
+                export_duration_overrides(&range(mode, 96_000), false, Some(3.5), Some(30.0)),
+                (Some(3.5), None)
+            );
+        }
+        let full = range(ExportRangeMode::Full, 0);
+        assert_eq!(
+            export_duration_overrides(&full, false, None, Some(30.0)),
+            (Some(30.0), None)
+        );
+        assert_eq!(
+            export_duration_overrides(&full, false, Some(12.0), Some(30.0)),
+            (Some(12.0), None)
+        );
+        assert_eq!(
+            export_duration_overrides(&full, true, None, None),
+            (None, None)
+        );
     }
 }
