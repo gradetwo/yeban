@@ -1607,15 +1607,18 @@ export component TransportHeaderBar inherits Rectangle {
                                         }
                                     }
                                 }
-                                timecode_touch := TouchArea {
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => { root.enter-timecode-edit(); }
-                                }
-                                TooltipBubble { text: @tr("主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"); is-visible: timecode_touch.has-hover; }
                             }
                         }
-                        lcd_beat_touch := TouchArea { mouse-cursor: MouseCursor.pointer; }
-                        TooltipBubble { text: @tr("当前时间码： 小节.拍.分拍"); is-visible: lcd_beat_touch.has-hover; }
+                        // T-FIX-2020706: 整块「位置」标题+时间码统一由一个 TouchArea
+                        // 接管点击并真正进入编辑；此前外层 lcd_beat_touch 覆盖在内层
+                        // timecode_touch 之上却没有 clicked 回调，点击只出 hover 提示、
+                        // 永远不会打开输入框。编辑态隐藏该热区，避免遮挡输入框光标/选字。
+                        timecode_touch := TouchArea {
+                            visible: !root.timecode-editing;
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.enter-timecode-edit(); }
+                        }
+                        TooltipBubble { text: @tr("主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"); is-visible: timecode_touch.has-hover && !root.timecode-editing; }
                     }
 
                     Rectangle { width: 1px; height: 16px; background: Tokens.line; }
