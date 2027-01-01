@@ -200,7 +200,7 @@ pub const SET_PITCH_BEND_POINT_KIND: &str = "setPitchBendPoint";
 /// 逐点弯音形态的**目标音符**字段名（`ops[].noteId`，必填，ULID）。
 pub const SET_PITCH_BEND_POINT_NOTE_FIELD: &str = SET_NOTE_PITCH_SHAPE_NOTE_FIELD;
 
-/// 逐点弯音形态的**点坐标**字段名（绝对 tick，必填，非负整数）。
+/// 逐点弯音形态的**点坐标**字段名（音符局部 tick，必填，非负整数；ADR-0012 D1）。
 pub const SET_PITCH_BEND_POINT_TICK_FIELD: &str = "tick";
 
 /// 逐点弯音形态的**音分**字段名（必填、可为 `null` = 删除该点）。
@@ -3508,7 +3508,8 @@ pub enum NoteOp {
     SetNotePitchBendPoint {
         /// 音符身份。
         note_id: EntityId,
-        /// 弯音点所在的 tick（绝对 tick，与 `pitch_bend_curve` 的键同一坐标系）。
+        /// 弯音点所在的 tick（音符局部 tick：0 = 本音符起点，与
+        /// `pitch_bend_curve` 的键同一坐标系；ADR-0012 D1）。
         tick: u64,
         /// 新的音分；`None` = 删除该 tick 的点。
         cents: Option<i16>,

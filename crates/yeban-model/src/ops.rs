@@ -1279,7 +1279,8 @@ pub enum Op {
         clip_id: EntityId,
         /// 音符身份。
         note_id: EntityId,
-        /// 弯音点所在的 tick（**绝对** tick，与 `pitch_bend_curve` 的键同一坐标系）。
+        /// 弯音点所在的 tick（**音符局部** tick：0 = 本音符起点，与
+        /// `pitch_bend_curve` 的键同一坐标系；ADR-0012 D1）。
         tick: u64,
         /// 修改前的 `cents`（`None` 表示原先该 tick **没有**点）。
         old_cents: Option<i16>,

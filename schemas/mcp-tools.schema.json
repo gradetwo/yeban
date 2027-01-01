@@ -5436,7 +5436,7 @@
                   },
                   {
                     "additionalProperties": false,
-                    "description": "增删改一个音符的**单个**弯音点：`cents` 是整数 ⇒ 在 `tick` 处插入或改值；`cents` 是 `null` ⇒ 删除该 tick 的点（该 tick 本来没有点 ⇒ `ENTITY_NOT_FOUND` / `pitchBendPointNotFound`）。`tick` 是**绝对** tick（与 `pitchBendCurve` 的键同一坐标系），`cents` ∈ ±1200（与 `add` 的 `pitchBendCurve` 同一份值域）。⚠ 载荷**只带新值**：旧值由服务端从**当前文档**读，写 `oldCents` 进来是**未知键**、响亮拒绝。要整条替换曲线仍用 `setNotePitchShape`。操作对象上的多余键被响亮拒绝 ⭐ 顶层 `clipId`: **必需**（本 kind 读它；缺 ⇒ `INVALID_PARAMETER_RANGE` / `clipIdRequired`）",
+                    "description": "增删改一个音符的**单个**弯音点：`cents` 是整数 ⇒ 在 `tick` 处插入或改值；`cents` 是 `null` ⇒ 删除该 tick 的点（该 tick 本来没有点 ⇒ `ENTITY_NOT_FOUND` / `pitchBendPointNotFound`）。`tick` 是**音符局部** tick（0 = 本音符起点，跟着音符走，不与工程/摆放坐标换算；与 `pitchBendCurve` 的键同一坐标系，ADR-0012 D1），`cents` ∈ ±1200（与 `add` 的 `pitchBendCurve` 同一份值域）。求值语义（ADR-0012 D5/D6）：首点之前一律取 0，相邻点之间线性插值，末点之后保持末值；落在音符时值之外的点合法但永不采样。⚠ 载荷**只带新值**：旧值由服务端从**当前文档**读，写 `oldCents` 进来是**未知键**、响亮拒绝。要整条替换曲线仍用 `setNotePitchShape`。操作对象上的多余键被响亮拒绝 ⭐ 顶层 `clipId`: **必需**（本 kind 读它；缺 ⇒ `INVALID_PARAMETER_RANGE` / `clipIdRequired`）",
                     "properties": {
                       "cents": {
                         "description": "音分 ±1200；null = 删除该 tick 的点",
@@ -5457,7 +5457,7 @@
                         "type": "string"
                       },
                       "tick": {
-                        "description": "弯音点所在的**绝对** tick（与 `pitchBendCurve` 的键同一坐标系）",
+                        "description": "弯音点所在的**音符局部** tick（0 = 本音符起点；与 `pitchBendCurve` 的键同一坐标系，ADR-0012 D1）",
                         "minimum": 0,
                         "type": "integer"
                       }

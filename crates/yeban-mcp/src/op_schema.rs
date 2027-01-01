@@ -680,12 +680,12 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setPitchBendPoint",
-                "增删改一个音符的**单个**弯音点: `cents` 是整数 ⇒ 在 `tick` 处插入或改值; `cents` 是 `null` ⇒ 删除该 tick 的点 (本来没有 ⇒ `ENTITY_NOT_FOUND` / `pitchBendPointNotFound`)。`tick` 是**绝对** tick, `cents` ∈ ±1200。载荷**只带新值**: 旧值由服务端从当前文档读, 写 `oldCents` 进来是**未知键**、响亮拒绝。要整条替换曲线用 `setNotePitchShape`。多余键被响亮拒绝",
+                "增删改一个音符的**单个**弯音点: `cents` 是整数 ⇒ 在 `tick` 处插入或改值; `cents` 是 `null` ⇒ 删除该 tick 的点 (本来没有 ⇒ `ENTITY_NOT_FOUND` / `pitchBendPointNotFound`)。`tick` 是**音符局部** tick（0 = 本音符起点，跟着音符走，不与工程/摆放坐标换算；与 `pitchBendCurve` 的键同一坐标系，ADR-0012 D1），`cents` ∈ ±1200。求值语义（ADR-0012 D5/D6）：首点之前一律取 0，相邻点之间线性插值，末点之后保持末值；落在音符时值之外的点合法但永不采样。载荷**只带新值**: 旧值由服务端从当前文档读, 写 `oldCents` 进来是**未知键**、响亮拒绝。要整条替换曲线用 `setNotePitchShape`。多余键被响亮拒绝",
                 &["kind", "noteId", "tick", "cents"],
                 json!({
                     "kind": kind("setPitchBendPoint"),
                     "noteId": id("目标音符身份"),
-                    "tick": uint("弯音点所在的**绝对** tick（与 `pitchBendCurve` 的键同一坐标系）"),
+                    "tick": uint("弯音点所在的**音符局部** tick（0 = 本音符起点；与 `pitchBendCurve` 的键同一坐标系，ADR-0012 D1）"),
                     "cents": {
                         "type": ["integer", "null"],
                         "minimum": -PITCH_BEND_CENTS_MAX_ABS,
