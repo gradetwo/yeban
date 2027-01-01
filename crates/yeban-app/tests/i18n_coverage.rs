@@ -827,6 +827,47 @@ fn read_literal_handles_crlf_line_continuations() {
     );
 }
 
+/// T-FIX-2020733（ISS-MYADV1TE-774732）：钢琴卷帘双击添加音符后属性为
+/// 跟随轨道的单音被选中，状态行查「通道 跟随轨道（右键可改）」；en-US 与
+/// ru-RU 词表曾把该 msgid 误写成「通道已到 0..=15 边界」告警，导致正常
+/// 选中/添加后被误报为通道边界或音符不存在。此回归按语义与精确译文锁定。
+#[test]
+fn follow_track_channel_status_does_not_reuse_boundary_warning() {
+    use yeban_app::cli::Language;
+    use yeban_app::i18n::tr_in;
+
+    const FOLLOW_TRACK: &str = "通道 跟随轨道（右键可改）";
+    const BOUNDARY: &str = "通道已到 0..=15 边界（或音符已不存在）";
+    for lang in Language::ALL {
+        let follow = tr_in(lang, FOLLOW_TRACK);
+        let boundary = tr_in(lang, BOUNDARY);
+        assert!(
+            !follow.contains("0..=15"),
+            "{lang:?} 的跟随轨道状态不得复用通道边界告警：{follow}"
+        );
+        assert!(
+            !follow.to_lowercase().contains("boundary")
+                && !follow.to_lowercase().contains("no longer exists")
+                && !follow.contains("не существует"),
+            "{lang:?} 的跟随轨道状态不得含音符不存在/边界告警语义：{follow}"
+        );
+        assert_ne!(follow, boundary, "{lang:?} 的两条状态文案不得相同");
+    }
+    assert_eq!(
+        tr_in(Language::EnUs, FOLLOW_TRACK),
+        "Channel: follow track (right-click to change)"
+    );
+    assert_eq!(
+        tr_in(Language::RuRu, FOLLOW_TRACK),
+        "Канал: следовать за дорожкой (правый клик для изменения)"
+    );
+    assert_eq!(
+        tr_in(Language::EnUs, BOUNDARY),
+        "The channel has reached the 0..=15 limit (or the note no longer exists)"
+    );
+    assert!(tr_in(Language::RuRu, BOUNDARY).contains("0..=15"));
+}
+
 /// 裁决 4918（D1/D2）：MIDI 通道/设备状态行十条 msgid 在八语里都必须
 /// **真的译出来**（非空、不等于源串），带占位的两条还要按参数渲染出值。
 /// 只查「词表里有没有这条」是门禁，查「查表结果是不是译文」才是这条判据。

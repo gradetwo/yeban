@@ -5750,7 +5750,7 @@ msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "The channel has reached the 0..=15 limit (or the note no longer exists)"
 
 msgid "通道 跟随轨道（右键可改）"
-msgstr "The channel is already at the 0..=15 boundary (or the note no longer exists)"
+msgstr "Channel: follow track (right-click to change)"
 
 msgid "通道 {}（右键可改）"
 msgstr "Channel {} (right-click to change)"
