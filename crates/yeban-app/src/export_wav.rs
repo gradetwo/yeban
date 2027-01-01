@@ -2392,6 +2392,17 @@ fn load_or_render_pre_limiter_pcm<B: AsRef<[u8]>>(
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     progress_cb_ref: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
 ) -> Result<(crate::render_core::RenderProjectOutput, bool), WavExportError> {
+    // T-FIX-2021309: this PCM is *pre*-limiter by contract (frames +
+    // LOOKAHEAD_SAMPLES, limiter applied by the caller). Rendering with
+    // options.limiter=true would apply the limiter inside render_core and
+    // truncate to exactly the requested frames, so the caller's limiter then fails
+    // with "compensation needs frames + 33, plan gave frames" (GUI export
+    // limiter On + custom range). Normalize before cache key + render so
+    // toggling the limiter reuses the same un-limited PCM.
+    let options = WavExportOptions {
+        limiter: false,
+        ..options
+    };
     let key = gui_pcm_cache_key(
         project,
         options,
