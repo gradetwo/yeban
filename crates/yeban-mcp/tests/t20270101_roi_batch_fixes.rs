@@ -1115,3 +1115,66 @@ fn export_stems_range_discloses_tail_fade_on_preview_response_and_manifest() {
         "manifest: {manifest}"
     );
 }
+
+#[test]
+fn tilde_prefixed_output_paths_are_rejected_consistently() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "tilde-output", 1);
+    let tag = format!(
+        "yeban-tilde-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    );
+    let tilde_wav = format!("~/{tag}.wav");
+    let tilde_out_dir = format!("~/{tag}");
+
+    let render = run_result(
+        &mut domain,
+        "yeban_render_master",
+        json!({ "format": "wav", "path": tilde_wav }),
+    );
+    assert_eq!(render["status"], json!("error"), "{render}");
+    assert_eq!(
+        render.pointer("/error/data/reason"),
+        Some(&json!("tildePathNotExpanded")),
+        "render_master tilde path: {render}"
+    );
+
+    let export = run_result(
+        &mut domain,
+        "yeban_export_stems",
+        json!({ "outDir": tilde_out_dir }),
+    );
+    assert_eq!(export["status"], json!("error"), "{export}");
+    assert_eq!(
+        export.pointer("/error/data/reason"),
+        Some(&json!("tildePathNotExpanded")),
+        "export_stems tilde outDir: {export}"
+    );
+
+    let preview = run_result(
+        &mut domain,
+        "yeban_export_stems",
+        json!({ "outDir": tilde_out_dir, "dryRun": true }),
+    );
+    assert_eq!(preview["status"], json!("error"), "{preview}");
+    assert_eq!(
+        preview.pointer("/error/data/reason"),
+        Some(&json!("tildePathNotExpanded")),
+        "export_stems preview tilde outDir: {preview}"
+    );
+
+    assert!(
+        !std::path::Path::new("~")
+            .join(format!("{tag}.wav"))
+            .exists(),
+        "tilde must not be treated as a literal cwd directory"
+    );
+    assert!(
+        !std::path::Path::new("~").join(&tag).exists(),
+        "tilde outDir must not be created under cwd"
+    );
+}

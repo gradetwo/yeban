@@ -1983,8 +1983,31 @@ pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
     Ok(())
 }
 
+/// 拒绝 shell 风格 `~` / `~/...` 输出路径：MCP 参数不是 shell，不会展开
+/// 家目录；静默按字面量建 `./~/` 目录会写到错误位置（ISS-MYC9JW12-EB6DE5）。
+fn reject_tilde_output_path(output: &Path) -> Result<(), Fault> {
+    let first_is_tilde = matches!(
+        output.components().next(),
+        Some(Component::Normal(name)) if name.to_string_lossy().starts_with('~')
+    );
+    if !first_is_tilde {
+        return Ok(());
+    }
+    let raw = output.to_string_lossy();
+    Err(fault_json!(
+        invalid_param,
+        format!("输出路径不支持 shell 家目录展开（~）：{raw}"),
+        "rule": "tildePathNotExpanded",
+        "reason": "tildePathNotExpanded",
+        "field": "path",
+        "outputPath": raw.into_owned(),
+        "hint": "参数不是 shell，不会把 ~ 展开成家目录；请改用绝对路径（自行展开 $HOME）或项目/当前目录下的相对路径",
+    ))
+}
+
 /// Reject template placeholder paths such as `<output.wav>` or `{master.wav}`.
 fn reject_placeholder_output_path(output: &Path) -> Result<(), Fault> {
+    reject_tilde_output_path(output)?;
     let raw = output.to_string_lossy();
     let has_angle = raw.find('<').is_some_and(|i| raw[i + 1..].contains('>'));
     let has_brace = raw.find('{').is_some_and(|i| raw[i + 1..].contains('}'));
@@ -2048,6 +2071,7 @@ pub(crate) fn guard_directory_output_with_sandbox(
     project_path: Option<&Path>,
     sandbox_project_path: Option<&Path>,
 ) -> Result<(), Fault> {
+    reject_tilde_output_path(output)?;
     let resolved = resolve_target(output)?;
     guard_export_root(&resolved, output, sandbox_project_path)?;
     if let Ok(metadata) = fs::metadata(output)
