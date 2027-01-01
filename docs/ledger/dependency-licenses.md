@@ -3,15 +3,15 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `c1556e4ff4595cf7`
-- 外部依赖包数: **748**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
+- `Cargo.lock` SHA-256（前 16 位）: `30c09a9041c85055`
+- 外部依赖包数: **738**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
 
 | SPDX 表达式 | 包数 |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 350 |
+| `MIT OR Apache-2.0` | 340 |
 | `MIT` | 154 |
 | `Apache-2.0 OR MIT` | 56 |
 | `Unicode-3.0` | 27 |
@@ -720,43 +720,33 @@
 | `windows-sys` | `0.48.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
 | `windows-sys` | `0.52.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
 | `windows-sys` | `0.59.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
-| `windows-sys` | `0.60.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
 | `windows-sys` | `0.61.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
 | `windows-targets` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-targets` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-targets` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows-targets` | `0.53.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-threading` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_gnullvm` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_gnullvm` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_aarch64_gnullvm` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_msvc` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_msvc` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_msvc` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_aarch64_msvc` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnu` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnu` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnu` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_i686_gnu` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_i686_gnullvm` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_msvc` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_msvc` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_msvc` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_i686_msvc` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnu` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnu` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnu` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_x86_64_gnu` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnullvm` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnullvm` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_x86_64_gnullvm` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_msvc` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_msvc` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_msvc` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows_x86_64_msvc` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `winit` | `0.30.13` | `Apache-2.0` | 传递 | — |
 | `winnow` | `1.0.4` | `MIT` | 传递 | — |
 | `winres` | `0.1.12` | `MIT` | 直接 | `yeban-app` |
@@ -778,11 +768,11 @@
 | `yeslogic-fontconfig-sys` | `6.0.1` | `MIT` | 传递 | — |
 | `yoke` | `0.8.3` | `Unicode-3.0` | 传递 | — |
 | `yoke-derive` | `0.8.4` | `Unicode-3.0` | 传递 | — |
-| `zbus` | `5.19.2` | `MIT` | 传递 | — |
+| `zbus` | `5.19.3` | `MIT` | 传递 | — |
 | `zbus-lockstep` | `0.5.2` | `MIT` | 传递 | — |
 | `zbus-lockstep-macros` | `0.5.2` | `MIT` | 传递 | — |
 | `zbus-secret-service-keyring-store` | `1.0.1` | `MIT OR Apache-2.0` | 直接 | `yeban-model` |
-| `zbus_macros` | `5.19.2` | `MIT` | 传递 | — |
+| `zbus_macros` | `5.19.3` | `MIT` | 传递 | — |
 | `zbus_names` | `4.3.4` | `MIT` | 传递 | — |
 | `zbus_xml` | `5.2.1` | `MIT` | 传递 | — |
 | `zcheapstr` | `1.1.0` | `MIT` | 传递 | — |
