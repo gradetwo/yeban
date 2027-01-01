@@ -1359,6 +1359,25 @@ fn clamped_argument_value(
         Some(_) => None,
     }
 }
+
+/// T-FIX-2021103: a rejected tempo / time-signature map-point `tick`
+/// (schema `minimum: 1`). Tick 0 reports `tempoMapZeroTick`; negative,
+/// fractional, string and null ticks report
+/// `valueMustBeUnsignedInteger` with `expected: "≥ 1"`. Either way 0 is
+/// not a legal correction, and guessing tick 1 would write a map point
+/// the caller never asked for, so recovery keeps the original value
+/// and demands an explicit replacement (the T-FIX-2021068 scalar rule).
+fn map_point_tick_rejection(data: &Map<String, Value>) -> bool {
+    match data.get("reason").and_then(Value::as_str) {
+        Some("tempoMapZeroTick") => true,
+        Some("valueMustBeUnsignedInteger") => {
+            data.get("field").and_then(Value::as_str) == Some("tick")
+                && data.get("expected").and_then(Value::as_str) == Some("≥ 1")
+        }
+        _ => false,
+    }
+}
+
 /// 净化 `nextStep.arguments`：绝不把刚被拒的坏值原样回带。
 fn sanitize_next_step_arguments(
     call: &ToolCall,
@@ -1576,6 +1595,11 @@ fn sanitize_next_step_arguments(
                     // placeholder; mark_placeholders flags the
                     // template needsReplacement.
                     let replacement = match leaf {
+                        // T-FIX-2021103: a map-point tick has minimum
+                        // 1, so the generic tick correction 0 is itself
+                        // illegal and replaying it loops on
+                        // `tempoMapZeroTick`; placeholder instead.
+                        "tick" if map_point_tick_rejection(data) => Some(json!("<replace>")),
                         "startTick" | "tick" => Some(json!(0)),
                         "value" => Some(json!("<replace>")),
                         "bpm" => Some(json!(120)),
@@ -1592,6 +1616,14 @@ fn sanitize_next_step_arguments(
                                 "replaced invalid nested `{resolved}` with a placeholder; \
                                  fill a finite number within the parameter's legal range \
                                  before retrying; do not replay verbatim"
+                            ));
+                        }
+                        if leaf == "tick" && replacement == json!("<replace>") {
+                            return Some(format!(
+                                "replaced invalid nested `{resolved}` with a placeholder; \
+                                 fill an integer tick >= 1 (tick 0 belongs to the project \
+                                 tempo / time signature itself) before retrying; \
+                                 do not replay verbatim"
                             ));
                         }
                         return Some(locale.render(
@@ -2006,6 +2038,17 @@ fn next_step_for_domain_inner(
             "区间 tick 不合法：模板保留原值并标 needsReplacement。把该字段改成 \
              ≥ 0 的整数 tick 且保证 `startTick < endTick` 后重试；不要原样重放，\
              模板不会替你把 `endTick` 填成 0 或删掉该字段",
+        ),
+        // T-FIX-2021103: a tempo / time-signature map-point tick must
+        // be >= 1; never "correct" it to 0 claimed legal (replay loops
+        // on `tempoMapZeroTick`) and never guess tick 1 (an unrequested
+        // map-point write). Keep the original tick and make the caller
+        // pick the map point explicitly.
+        Some(_) if map_point_tick_rejection(data) => Some(
+            "映射点 tick 不合法：模板保留原值并标 needsReplacement。把 `tick` 改成 \
+             ≥ 1 的整数后重试（tick 0 属于工程速度/拍号本身，分别归 \
+             `setTempo`/`setTimeSignature`）；不要原样重放，模板不会替你把 \
+             `tick` 填成 0 或猜一个映射点位置",
         ),
         _ => None,
     };
