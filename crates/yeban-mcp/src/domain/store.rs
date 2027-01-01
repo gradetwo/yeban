@@ -1581,6 +1581,40 @@ fn effective_sandbox_project_path<R>(
     })
 }
 
+/// 导出路径的 `~` 展开（T-FIX-2021208）：`~` 与 `~/...` 统一展开到家目录，
+/// 所有导出工具共用这一份，避免 render_master 响亮失败而 export_stems
+/// 静默写进字面 `./~/` 的不对称。`~user` 形式不展开（不是当前用户家目录
+/// 的约定写法）；家目录不可定位时响亮拒绝，绝不回退字面路径。
+pub(crate) fn expand_tilde_path(path: &Path) -> Result<PathBuf, Fault> {
+    let home = ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .find(|value| !value.is_empty())
+        .map(PathBuf::from);
+    expand_tilde_path_with_home(path, home.as_deref())
+}
+
+fn expand_tilde_path_with_home(path: &Path, home: Option<&Path>) -> Result<PathBuf, Fault> {
+    let mut components = path.components();
+    match components.next() {
+        Some(Component::Normal(first)) if first == "~" => {}
+        _ => return Ok(path.to_path_buf()),
+    }
+    let Some(home) = home.filter(|home| !home.as_os_str().is_empty()) else {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "无法展开 `~` 路径 {}：HOME / USERPROFILE 均未设置，拒绝写进字面 `~` 目录",
+                path.display()
+            ),
+            "reason": "homeDirectoryUnavailable",
+            "path": path.display().to_string(),
+            "hint": "改用绝对路径，或为服务进程设置 HOME",
+        ));
+    };
+    Ok(home.join(components.as_path()))
+}
+
 /// 生成一个**文件**产物：校验扩展名、拒绝目录/受保护目标。
 pub(crate) fn guard_file_output(
     output: &Path,
