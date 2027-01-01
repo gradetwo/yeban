@@ -173,12 +173,24 @@ fn delete_range_midi_split_and_trim_keep_surviving_note_content() {
     let left = &placements[&original_placement];
     assert_eq!(left["start_tick"], json!(0));
     assert_eq!(left["duration_ticks"], json!(480));
+    let expected_tail = vec![(0, 64), (480, 65)];
     let right = placements
         .iter()
-        .find(|(id, placement)| *id != &original_placement && placement["start_tick"] == json!(480))
+        .filter(|(id, placement)| {
+            *id != &original_placement && placement["start_tick"] == json!(480)
+        })
         .map(|(_, placement)| placement)
+        .find(|placement| {
+            placement["clip_id"]
+                .as_str()
+                .is_some_and(|clip_id| clip_notes(&after, clip_id) == expected_tail)
+        })
         .unwrap_or_else(|| panic!("right split placement missing: {placements:?}"));
-    assert_eq!(right["duration_ticks"], json!(960));
+    assert_eq!(
+        right["duration_ticks"],
+        json!(960),
+        "placements={placements:?}"
+    );
     let right_clip = right["clip_id"].as_str().expect("right clip id");
     assert_ne!(
         right_clip, source_clip,
@@ -186,7 +198,7 @@ fn delete_range_midi_split_and_trim_keep_surviving_note_content() {
     );
     assert_eq!(
         clip_notes(&after, right_clip),
-        vec![(0, 64), (480, 65)],
+        expected_tail,
         "right split must keep only the surviving tail notes shifted by the removed span"
     );
 
@@ -667,4 +679,121 @@ fn query_project_paginates_scenes_and_tempo_maps() {
     assert_eq!(last["project"]["scenes"].as_object().unwrap().len(), 5);
     assert_eq!(last["scenesPage"]["hasMore"], json!(false));
     assert_eq!(last["project"]["tempo_map"].as_object().unwrap().len(), 5);
+}
+
+/// Same-batch duplicate writes on non-track targets (clip name, placement
+/// switches/loop, project-level title/author/key/meter/tempo map) must surface
+/// `duplicateOperationTarget`; previously only track/device/setParam targets
+/// were covered while the rest silently last-wins.
+#[test]
+fn duplicate_target_warnings_cover_clip_placement_and_project_targets() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "dup-targets", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let track = tracks[0].clone();
+    let created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "create": true,
+            "clipName": "DupTargets",
+            "autoMerge": true,
+            "ops": [
+                { "kind": "add", "note": { "pitch": 60, "startTick": 0, "durationTicks": 240, "velocity": 100 } }
+            ],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 480 }
+        }),
+    );
+    let clip = created["clip"]["clipId"]
+        .as_str()
+        .expect("clipId")
+        .to_owned();
+    let queried = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let placement = queried["project"]["tracks"][&track]["clips"]
+        .as_object()
+        .expect("clips")
+        .iter()
+        .find(|(_, p)| p["clip_id"] == clip.as_str())
+        .map(|(id, _)| id.clone())
+        .expect("placement id");
+
+    let data = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setClipName", "clipId": clip, "name": "One" },
+                { "kind": "setClipName", "clipId": clip, "name": "Two" },
+                { "kind": "setClipPlacementMuted", "trackId": track, "placementId": placement, "muted": false },
+                { "kind": "setClipPlacementMuted", "trackId": track, "placementId": placement, "muted": true },
+                { "kind": "setClipPlacementLoop", "trackId": track, "placementId": placement, "loopEnabled": false, "loopStartTick": 0, "loopEndTick": 240 },
+                { "kind": "setClipPlacementLoop", "trackId": track, "placementId": placement, "loopEnabled": true, "loopStartTick": 0, "loopEndTick": 240 },
+                { "kind": "setTitle", "title": "First" },
+                { "kind": "setTitle", "title": "Second" },
+                { "kind": "setAuthor", "author": "A" },
+                { "kind": "setAuthor", "author": "B" },
+                { "kind": "setKeySignature", "keySignature": { "sharpsFlats": 0, "isMinor": false } },
+                { "kind": "setKeySignature", "keySignature": { "sharpsFlats": 1, "isMinor": false } },
+                { "kind": "setTempoPoint", "tick": 960, "bpm": 120.0 },
+                { "kind": "setTempoPoint", "tick": 960, "bpm": 130.0 }
+            ]
+        }),
+    );
+    let warnings = data["warnings"].as_array().expect("warnings array");
+    let dup: Vec<&Value> = warnings
+        .iter()
+        .filter(|w| w["code"] == "duplicateOperationTarget")
+        .collect();
+    let kinds: Vec<&str> = dup.iter().filter_map(|w| w["kind"].as_str()).collect();
+    for expected in [
+        "setClipName",
+        "setClipPlacementMuted",
+        "setClipPlacementLoop",
+        "setTitle",
+        "setAuthor",
+        "setKeySignature",
+        "setTempoPoint",
+    ] {
+        assert!(
+            kinds.contains(&expected),
+            "missing duplicateOperationTarget for {expected}: {dup:?}"
+        );
+    }
+    assert!(
+        dup.iter().all(|w| w["semantics"] == "lastWins"),
+        "absolute-value duplicates must disclose lastWins: {dup:?}"
+    );
+}
+
+#[test]
+fn duplicate_batch_ids_in_one_op_list_are_rejected_loudly() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "dup-batch-id", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let track = tracks[0].clone();
+    let err = domain::plan(
+        &domain,
+        &call(
+            "yeban_edit_notes",
+            json!({
+                "autoMerge": true,
+                "ops": [
+                    { "kind": "setTrackMute", "trackIds": [track, track], "muted": true }
+                ]
+            }),
+        ),
+    )
+    .expect_err("duplicate ids in one batch must not be silently deduped");
+    let text = format!("{err:?}");
+    assert!(
+        text.contains("duplicateBatchId") || text.contains("含重复 id"),
+        "error should name duplicate batch ids: {text}"
+    );
 }

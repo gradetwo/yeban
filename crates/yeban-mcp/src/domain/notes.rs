@@ -4639,7 +4639,16 @@ fn expand_batch_note_op(
             )));
         };
         if !seen.insert(id_str.to_owned()) {
-            continue;
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`ops[{index}].{batch_key}` 含重复 id `{}`；同一批同一目标只写一次（重复项不会静默去重）",
+                    bounded_echo(id_str)
+                ),
+                "field": format!("ops[{index}].{batch_key}"),
+                "reason": "duplicateBatchId",
+                "duplicateId": id_str,
+            ));
         }
         let mut cloned = obj.clone();
         cloned.remove(batch_key);
@@ -15142,6 +15151,80 @@ fn duplicate_write_target(
                 }
             }
         }
+        NoteOp::SetClipName { clip_id, .. } => {
+            Some((SET_CLIP_NAME_KIND, format!("clip:{clip_id}:name")))
+        }
+        NoteOp::SetClipGain { clip_id, .. } => {
+            Some((SET_CLIP_GAIN_KIND, format!("clip:{clip_id}:gain")))
+        }
+        NoteOp::SetClipAudioExtras { clip_id, .. } => Some((
+            SET_CLIP_AUDIO_EXTRAS_KIND,
+            format!("clip:{clip_id}:audioExtras"),
+        )),
+        NoteOp::SetClipPlacementMuted {
+            track_id,
+            placement_id,
+            ..
+        } => Some((
+            SET_CLIP_PLACEMENT_MUTED_KIND,
+            format!("track:{track_id}:placement:{placement_id}:muted"),
+        )),
+        NoteOp::SetClipPlacementSolo {
+            track_id,
+            placement_id,
+            ..
+        } => Some((
+            SET_CLIP_PLACEMENT_SOLO_KIND,
+            format!("track:{track_id}:placement:{placement_id}:solo"),
+        )),
+        NoteOp::SetClipPlacementLoop {
+            track_id,
+            placement_id,
+            ..
+        } => Some((
+            SET_CLIP_PLACEMENT_LOOP_KIND,
+            format!("track:{track_id}:placement:{placement_id}:loop"),
+        )),
+        NoteOp::SetClipPlacementDuration {
+            track_id,
+            placement_id,
+            ..
+        } => Some((
+            SET_CLIP_PLACEMENT_DURATION_KIND,
+            format!("track:{track_id}:placement:{placement_id}:duration"),
+        )),
+        NoteOp::SetClipPlacementOffset {
+            track_id,
+            placement_id,
+            ..
+        } => Some((
+            SET_CLIP_PLACEMENT_OFFSET_KIND,
+            format!("track:{track_id}:placement:{placement_id}:offset"),
+        )),
+        NoteOp::SetSection { section_id, .. } => {
+            Some((SET_SECTION_KIND, format!("section:{section_id}")))
+        }
+        NoteOp::SetTempoPoint { tick, .. } => {
+            Some((SET_TEMPO_POINT_KIND, format!("tempoMap:tick:{tick}")))
+        }
+        NoteOp::SetTimeSignaturePoint { tick, .. } => Some((
+            SET_TIME_SIGNATURE_POINT_KIND,
+            format!("timeSignatureMap:tick:{tick}"),
+        )),
+        NoteOp::SetTitle { .. } => Some((SET_TITLE_KIND, "project:title".to_owned())),
+        NoteOp::SetAuthor { .. } => Some((SET_AUTHOR_KIND, "project:author".to_owned())),
+        NoteOp::SetLyrics { .. } => Some((SET_LYRICS_KIND, "project:lyrics".to_owned())),
+        NoteOp::SetTempo { .. } => Some((SET_TEMPO_KIND, "project:tempo".to_owned())),
+        NoteOp::SetTimeSignature { .. } => {
+            Some((SET_TIME_SIGNATURE_KIND, "project:timeSignature".to_owned()))
+        }
+        NoteOp::SetKeySignature { .. } => {
+            Some((SET_KEY_SIGNATURE_KIND, "project:keySignature".to_owned()))
+        }
+        NoteOp::SetTransportConfig { .. } => Some((
+            SET_TRANSPORT_CONFIG_KIND,
+            "project:transportConfig".to_owned(),
+        )),
         _ => None,
     }
 }
