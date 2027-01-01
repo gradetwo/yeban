@@ -1666,7 +1666,7 @@ fn set_macro() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_set_macro 成功响应的 data",
-            "宏调整展开为级联自动化 op 后走**同一条**提案路径 ⇒ 形状与 `yeban_edit_notes` 相同: 缺省 `pendingMerge:true` / `projectUnchanged:true`; `autoMerge:true` 时多出 `autoMerged` / `merge` 并翻值。`willCreate` 与另两个提案类工具共用同一份名册: 宏展开的是自动化类 op ⇒ 六条清单恒为空数组, 但八个键恒在; `opKinds` 反映宏展开的自动化形态。`proposal` 缺省是摘要, 仅 `includeOps:true` 时多 `ops` 一键",
+            "宏调整展开为级联自动化 op 后走**同一条**提案路径 ⇒ 形状与 `yeban_edit_notes` 相同: 缺省 `pendingMerge:true` / `projectUnchanged:true`; `autoMerge:true` 时多出 `autoMerged` / `merge` 并翻值。`willCreate` 与另两个提案类工具共用同一份名册: 宏展开的是自动化类 op ⇒ 六条清单恒为空数组, 但八个键恒在; `opKinds` 反映宏展开的自动化形态。`proposal` 缺省是摘要, 仅 `includeOps:true` 时多 `ops` 一键。与当前宏值相同（含 0.0→-0.0、相同 mappings 替换、清空已空 mappings）且级联点已就位时不建提交，返回 `applied:false`/`unchanged:true`/`projectUnchanged:true`/`created:false`/`proposalCreated:false`/`pendingMerge:false`/`opCount:0`/`noOpCount`/`commitCount` 与 `noOp` warning（无 `proposal`/`willCreate`/`samplerWarnings`/`unwired`/`mergeTool`）",
         ),
         &[
             "created",
@@ -1694,7 +1694,16 @@ fn set_macro() -> Value {
             "autoMerged": {"type": "boolean"},
             "merge": merge_shape_roster(),
             "resolvedIds": resolved_ids_schema(),
-            "nextStep": next_step_schema()
+            "nextStep": next_step_schema(),
+            "applied": {"type": "boolean"},
+            "unchanged": {"type": "boolean"},
+            "proposalCreated": {"type": "boolean"},
+            "opCount": {"type": "integer", "minimum": 0},
+            "noOpCount": {"type": "integer", "minimum": 0},
+            "commitCount": {"type": "integer", "minimum": 0},
+            "trackId": {"type": "string"},
+            "macroIndex": {"type": "integer", "minimum": 0},
+            "value": {"type": "number"}
         }),
     ))
 }

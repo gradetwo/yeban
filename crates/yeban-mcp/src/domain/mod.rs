@@ -6519,6 +6519,58 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             (ops, None)
         }
     };
+    // T-FIX-2021209 (ISS-MYC9K018-29D6D9): a same-value set_macro (incl.
+    // 0.0 -> -0.0, an identical mappings replace, or clearing already-empty
+    // mappings) used to commit dead history steps with warnings=[] and a
+    // dryRun claiming wouldChangeState while the digest stayed put. When
+    // the simulated result equals the current project the call is a
+    // disclosed no-op, mirroring the setParam same-value shape; a stale or
+    // missing cascade point makes the simulation differ, so that call
+    // still lands for real.
+    let (simulated, already_validated) = match pre_simulated {
+        Some((sim, validated)) => (sim, validated),
+        None => {
+            let mut sim = project.clone();
+            Op::Batch {
+                ops: ops.clone(),
+                description: format!("set_macro {track_id}#{macro_index}"),
+            }
+            .apply(&mut sim)
+            .map_err(|failure| error::from_model("proposal simulation", &failure))?;
+            (sim, false)
+        }
+    };
+    if simulated == *project {
+        // Keep autoMerge argument validation loud on the no-op path too.
+        parse_auto_merge_args(call)?;
+        let digest = match domain.project_digest() {
+            Some(digest) => digest,
+            None => store::digest_of_project(project)?,
+        };
+        return Ok(Plan::Query {
+            data: serde_json::json!({
+                "applied": false,
+                "unchanged": true,
+                "projectUnchanged": true,
+                "created": false,
+                "proposalCreated": false,
+                "pendingMerge": false,
+                "opCount": 0,
+                "noOpCount": ops.len(),
+                "trackId": track_id.to_canonical_string(),
+                "macroIndex": macro_index,
+                "value": value,
+                "projectDigest": digest,
+                "commitCount": domain.commit_count(),
+                "resolvedIds": track_ref.echo_value(),
+                "warnings": [{
+                    "code": "noOp",
+                    "count": ops.len(),
+                    "message": "宏值与映射已是目标状态，未创建历史提交（no-op）",
+                }],
+            }),
+        });
+    }
     let mut plan = propose_draft_with_sim(
         domain,
         project,
@@ -6527,7 +6579,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         format!("set_macro {track_id}#{macro_index}"),
         ops,
         call,
-        pre_simulated,
+        Some((simulated, already_validated)),
     )?;
     if let Plan::Propose {
         resolved_ids: slot, ..
