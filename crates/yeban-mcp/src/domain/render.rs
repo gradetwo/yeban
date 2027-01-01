@@ -1419,6 +1419,24 @@ fn normalize_ignored_by_target_lufs_warning(request: &RenderRequest) -> Option<V
     })
 }
 
+/// `normalize=true` 与 `autoHeadroomPeakDb` 同给时的明确覆盖告警（单一来源，
+/// 单轮与多轮对齐路径共用；多轮每轮 pass_request 会关掉 normalize，必须在
+/// 最终回执按原始请求补回该披露，不能随轮次模式消失）。
+fn normalize_overrides_headroom_warning(
+    request: &RenderRequest,
+    project: &YebanProjectV1,
+) -> Option<Value> {
+    (request.normalize
+        && (request.auto_headroom_peak_db().is_some()
+            || project.master_auto_headroom_peak_db().is_some()))
+    .then(|| {
+        serde_json::json!({
+            "code": "normalizeOverridesHeadroom",
+            "message": "normalize=true superseded autoHeadroomPeakDb for the final master peak",
+        })
+    })
+}
+
 /// **normalize 真峰值不可测预警**（T-FIX-1156）。
 fn normalize_true_peak_unverified_warning(
     requested: bool,
@@ -6015,6 +6033,9 @@ fn build_master_aligned_multi_pass(
     if let Some(warning) = normalize_ignored_by_target_lufs_warning(request) {
         final_artifact.warnings.push(warning);
     }
+    if let Some(warning) = normalize_overrides_headroom_warning(request, project) {
+        final_artifact.warnings.push(warning);
+    }
     if !converged {
         final_artifact.warnings.push(serde_json::json!({
             "code": "masterAlignmentNotConverged",
@@ -7478,17 +7499,8 @@ fn finish_single_pass_after_lossy(
             }));
         }
     }
-    let normalize_overrides_headroom_warning = if request.normalize
-        && (request.auto_headroom_peak_db().is_some()
-            || project.master_auto_headroom_peak_db().is_some())
-    {
-        Some(serde_json::json!({
-            "code": "normalizeOverridesHeadroom",
-            "message": "normalize=true superseded autoHeadroomPeakDb for the final master peak",
-        }))
-    } else {
-        None
-    };
+    let normalize_overrides_headroom_warning =
+        normalize_overrides_headroom_warning(request, project);
     let normalize_ignored_by_target_lufs_warning =
         normalize_ignored_by_target_lufs_warning(request);
     let normalize_ignored_by_target_rms_warning = normalize_ignored_by_target_rms_warning(request);
