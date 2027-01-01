@@ -1391,6 +1391,16 @@ pub struct HostSaveOutcome {
     pub durability_warning: Option<String>,
 }
 
+/// `ApplyProjectMutation` 的可选提交载荷：有值时走 `undo_session` 提交
+/// （可撤销、进提交模型、按批校验），而不是直接覆盖 `active.project`。
+#[derive(Debug)]
+pub struct ProjectMutationCommit {
+    /// 将施加并提交的模型 op 列表。
+    pub ops: Vec<Op>,
+    /// 提交信息（进历史标签）。
+    pub message: String,
+}
+
 /// 一次已经校验过的执行计划（**只读计算的产物**）。
 #[derive(Debug)]
 pub enum Plan {
@@ -1414,6 +1424,8 @@ pub enum Plan {
         project: Box<YebanProjectV1>,
         /// 返回给调用方的结构化回执。
         data: Value,
+        /// 可选提交载荷；有值时按模型 op 提交进历史（可撤销），否则直接替换工程状态。
+        commit: Option<Box<ProjectMutationCommit>>,
     },
     /// `yeban_save_project`
     Save {
@@ -5838,6 +5850,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::lane_domain_warnings(project, &track_id, &note_ops));
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         transform_warnings.extend(notes::delete_range_warnings(project, &note_ops));
+        transform_warnings.extend(notes::duplicate_track_cue_warnings(project, &note_ops));
         transform_warnings.extend(notes::quantize_collision_warnings(
             project, &clip_id, &note_ops,
         ));
@@ -6959,8 +6972,11 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "movesEmpty",
             ));
         }
-        let mut working = project.display_track_ids();
+        let initial_order = project.display_track_ids();
+        let mut working = initial_order.clone();
         let mut ops = Vec::new();
+        let mut skipped_prefix = Vec::new();
+        let mut skipped_total = 0usize;
         for (idx, item) in items.iter().enumerate() {
             let Some(obj) = item.as_object() else {
                 return Err(Fault::invalid_param_msg(
@@ -7042,16 +7058,33 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 &mut ops,
             )?;
             if noop {
+                skipped_total += 1;
+                if skipped_prefix.len() < 16 {
+                    let old_index = working.iter().position(|id| *id == track_id);
+                    let mut item = serde_json::json!({
+                        "moveIndex": idx,
+                        "trackId": track_id.to_canonical_string(),
+                        "newIndex": new_index,
+                        "reason": "alreadyAtTargetIndex",
+                    });
+                    if let Some(old_index) = old_index {
+                        item["oldIndex"] = Value::from(old_index);
+                    }
+                    skipped_prefix.push(item);
+                }
                 continue;
             }
         }
-        if ops.is_empty() {
+        // Sequential moves can cancel each other out (A 0→1 then 1→0):
+        // reject the net-zero batch as a no-op instead of creating a dead
+        // commit / undo step.
+        if ops.is_empty() || working == initial_order {
             return Err(Fault::invalid_param_msg(
                 locale.render(Msg::MovesAllNoop, &[]),
             ));
         }
         let count = ops.len();
-        return propose_draft(
+        let mut plan = propose_draft(
             domain,
             project,
             kinds::MOVE_TRACK,
@@ -7059,7 +7092,20 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("batch_move_tracks count={count}"),
             ops,
             call,
-        );
+        )?;
+        if skipped_total > 0 {
+            if let Plan::Propose { warnings, .. } = &mut plan {
+                warnings.push(serde_json::json!({
+                    "code": "moveTrackBatchNoOpSkipped",
+                    "count": skipped_total,
+                    "skipped": skipped_prefix,
+                    "truncated": skipped_total > skipped_prefix.len(),
+                    "omittedCount": skipped_total.saturating_sub(skipped_prefix.len()),
+                    "message": "one or more moves in the batch target the track's current index and were skipped as no-ops; the remaining moves are still applied",
+                }));
+            }
+        }
+        return Ok(plan);
     }
 
     if has_order {
@@ -8187,6 +8233,21 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let action = arg_str(call, "action").unwrap_or("list");
     match action {
         "list" => {
+            if call
+                .arguments
+                .get("recipeId")
+                .is_some_and(|value| !value.is_null())
+            {
+                return Err(fault_json!(
+                    invalid_param,
+                    "`recipeId` 只属于 action:\"apply\"，list 不接受该参数（拒绝静默忽略）",
+                    "reason": "parameterNotApplicable",
+                    "parameter": "recipeId",
+                    "action": "list",
+                    "acceptedBy": "action:apply",
+                    "hint": "查询配方列表用 action:\"list\" + 可选 query；应用配方用 action:\"apply\" + recipeId"
+                ));
+            }
             let query = arg_str(call, "query").map(|q| q.to_ascii_lowercase());
             let rows: Vec<Value> = GENRE_SOUND_RECIPES
                 .iter()
@@ -8212,6 +8273,21 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             })
         }
         "apply" => {
+            if call
+                .arguments
+                .get("query")
+                .is_some_and(|value| !value.is_null())
+            {
+                return Err(fault_json!(
+                    invalid_param,
+                    "`query` 只属于 action:\"list\"，apply 不接受过滤参数（拒绝静默忽略并照常应用）",
+                    "reason": "parameterNotApplicable",
+                    "parameter": "query",
+                    "action": "apply",
+                    "acceptedBy": "action:list",
+                    "hint": "过滤配方用 action:\"list\" + query；应用配方用 action:\"apply\" + recipeId"
+                ));
+            }
             let recipe_id = arg_str(call, "recipeId").ok_or_else(|| {
                 Fault::invalid_param(
                     "`recipeId` 是 apply 的必填参数".to_owned(),
@@ -8230,31 +8306,61 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 )
             })?;
             let project = require_active(domain)?;
-            let mut next = project.clone();
+            let old_bpm = project.bpm;
             let bpm = f64::from(recipe.bpm_range.0 + recipe.bpm_range.1) / 2.0;
-            next.bpm = bpm;
             let track_id = EntityId::new();
-            next.tracks.insert(
-                track_id,
-                TrackV3 {
-                    id: track_id,
-                    name: format!("{} · {}", recipe.genre_id, recipe.name_zh),
-                    kind: yeban_model::TrackKind::Midi,
-                    ..TrackV3::default()
-                },
-            );
-            if !next.track_order.is_empty() {
-                next.track_order.push(track_id);
+            let starter_track_name = format!("{} · {}", recipe.genre_id, recipe.name_zh);
+            let track = TrackV3 {
+                id: track_id,
+                name: starter_track_name.clone(),
+                kind: yeban_model::TrackKind::Midi,
+                ..TrackV3::default()
+            };
+            let dry_run = arg_bool(call, "dryRun", false);
+            if dry_run {
+                return Ok(Plan::Query {
+                    data: serde_json::json!({
+                        "applied": false,
+                        "dryRun": true,
+                        "wouldChangeState": true,
+                        "projectChanges": true,
+                        "recipe": recipe_json(recipe),
+                        "bpm": bpm,
+                        "previousBpm": old_bpm,
+                        "trackId": track_id.to_canonical_string(),
+                        "starterTrackName": starter_track_name,
+                    }),
+                });
             }
+            let mut ops = Vec::new();
+            if old_bpm != bpm {
+                ops.push(Op::SetTempo {
+                    old_bpm,
+                    new_bpm: bpm,
+                });
+            }
+            ops.push(Op::AddTrack { track, index: None });
+            let message = format!("apply genre recipe {}", recipe.genre_id);
+            let mut next = project.clone();
+            Op::Batch {
+                ops: ops.clone(),
+                description: message.clone(),
+            }
+            .apply(&mut next)
+            .map_err(|error| error::from_model("genre recipe simulation", &error))?;
             Ok(Plan::ApplyProjectMutation {
                 project: Box::new(next),
                 data: serde_json::json!({
                     "applied": true,
+                    "dryRun": false,
+                    "projectChanges": true,
                     "recipe": recipe_json(recipe),
                     "bpm": bpm,
+                    "previousBpm": old_bpm,
                     "trackId": track_id.to_canonical_string(),
-                    "starterTrackName": format!("{} · {}", recipe.genre_id, recipe.name_zh),
+                    "starterTrackName": starter_track_name,
                 }),
+                commit: Some(Box::new(ProjectMutationCommit { ops, message })),
             })
         }
         other => Err(Fault::invalid_param(
@@ -10038,6 +10144,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         return Ok(Plan::ApplyProjectMutation {
             project: Box::new(updated),
             data,
+            commit: None,
         });
     }
     if arg_bool(call, "preflight", false) {
@@ -10088,6 +10195,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             Some(proj) => Ok(Plan::ApplyProjectMutation {
                 project: Box::new(proj),
                 data,
+                commit: None,
             }),
             None => Ok(Plan::Query { data }),
         };
@@ -10150,6 +10258,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             Some(proj) => Ok(Plan::ApplyProjectMutation {
                 project: Box::new(proj),
                 data,
+                commit: None,
             }),
             None => Ok(Plan::Query { data }),
         };
@@ -12412,13 +12521,19 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
                 "none"
             }
         }
+        Plan::ApplyProjectMutation { commit, .. } => {
+            if commit.is_some() {
+                "direct"
+            } else {
+                "none"
+            }
+        }
         Plan::Open(..)
         | Plan::OpenMigrationDryRun { .. }
         | Plan::Save { .. }
         | Plan::Close { .. }
         | Plan::Query { .. }
         | Plan::Diagnostics { .. }
-        | Plan::ApplyProjectMutation { .. }
         | Plan::Reject { .. }
         | Plan::RenderMaster { .. }
         | Plan::RenderMasterStart { .. }
@@ -12679,18 +12794,74 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::CompareSongSnapshots { data } => Ok(ToolResponse::success(data)),
         Plan::SvsAudio { import, report } => svs::apply_svs_audio(domain, import, report),
         Plan::Diagnostics { export } => diagnostics::apply(domain, &export),
-        Plan::ApplyProjectMutation { project, data } => {
+        Plan::ApplyProjectMutation {
+            project,
+            data,
+            commit,
+        } => {
             let now_ms = domain.now_ms();
-            if let Some(active) = domain.active.as_mut() {
-                active.project = *project;
-                if now_ms > 0 {
-                    active.project.metadata.modified_at_unix_ms = now_ms;
+            if let Some(commit) = commit {
+                let ProjectMutationCommit { ops, message } = *commit;
+                if ops.is_empty() {
+                    return Err(Fault::invalid_param_msg(
+                        "提交型工程变更必须携带至少一个 op（空批不改工程）",
+                    ));
                 }
-                *active.cached_digest.borrow_mut() = None;
-                *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
-                *active.entity_id_index.borrow_mut() = None;
+                undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
+                let commit_id = {
+                    let Domain {
+                        active,
+                        graph,
+                        undo,
+                        session_commits_depth,
+                        ..
+                    } = domain;
+                    let active = active.as_mut().ok_or_else(no_active_project)?;
+                    *active.cached_digest.borrow_mut() = None;
+                    *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                    *active.entity_id_index.borrow_mut() = None;
+                    let id = undo_session::commit(
+                        graph.make_mut(),
+                        &mut active.project,
+                        undo,
+                        CommitRequest {
+                            now_ms,
+                            origin: OpOrigin::McpEdit {
+                                agent_name: AGENT_NAME.to_owned(),
+                            },
+                            message,
+                            ops,
+                        },
+                    )
+                    .map_err(undo_refusal_to_fault)?;
+                    *session_commits_depth = session_commits_depth.saturating_add(1);
+                    if now_ms > 0 {
+                        active.project.metadata.modified_at_unix_ms = now_ms;
+                    }
+                    id
+                };
+                let mut data = data;
+                if let Some(object) = data.as_object_mut() {
+                    object.insert("committed".to_owned(), Value::from(true));
+                    object.insert(
+                        "commit".to_owned(),
+                        Value::from(commit_id.to_canonical_string()),
+                    );
+                    object.insert("projectChanges".to_owned(), Value::from(true));
+                }
+                Ok(ToolResponse::success(data))
+            } else {
+                if let Some(active) = domain.active.as_mut() {
+                    active.project = *project;
+                    if now_ms > 0 {
+                        active.project.metadata.modified_at_unix_ms = now_ms;
+                    }
+                    *active.cached_digest.borrow_mut() = None;
+                    *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                    *active.entity_id_index.borrow_mut() = None;
+                }
+                Ok(ToolResponse::success(data))
             }
-            Ok(ToolResponse::success(data))
         }
         Plan::ExportMidi {
             export,
@@ -17986,6 +18157,15 @@ fn orphan_created_clip_warnings(ops: &[Op]) -> Vec<Value> {
         Op::AddClipPlacement { placement, .. } => {
             placed.insert(placement.clip_id);
         }
+        // duplicateTrack adds a whole track whose clips already contain
+        // placements (the placements are not separate AddClipPlacement ops);
+        // treat those clip ids as placed so the copied clips are not falsely
+        // reported as orphanClipCreated (ISS-MYCBZIAZ-2F565A).
+        Op::AddTrack { track, .. } => {
+            for placement in track.clips.values() {
+                placed.insert(placement.clip_id);
+            }
+        }
         _ => {}
     });
     added
@@ -19376,6 +19556,79 @@ fn validate_fast_edit(project: &YebanProjectV1, ops: &[Op]) -> Result<(), Fault>
     Ok(())
 }
 
+/// Reject a merge whose `SetClipPlacementCue` ops would collide with a live
+/// placement cue on the merged mainline state (ISS-MYCBZH3U-57709B). Pending
+/// cue proposals were validated against their authoring base; merging them
+/// after the mainline added a same-name/same-number cue must fail loudly
+/// instead of persisting duplicate identifiers.
+fn validate_merged_placement_cue_uniqueness(
+    project: &YebanProjectV1,
+    ops: &[Op],
+    proposal_id: EntityId,
+) -> Result<(), Fault> {
+    let targeted: BTreeSet<EntityId> = ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::SetClipPlacementCue {
+                placement_id,
+                new_cue: Some(cue),
+                ..
+            } if !cue.is_empty() => Some(*placement_id),
+            _ => None,
+        })
+        .collect();
+    if targeted.is_empty() {
+        return Ok(());
+    }
+    let live: BTreeSet<EntityId> = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.keys().copied())
+        .collect();
+    for target in &targeted {
+        let Some(cue) = project.placement_cues.get(target) else {
+            continue;
+        };
+        let target_number = yeban_model::PlacementCue::number_uniqueness_key(&cue.number);
+        let target_name = notes::placement_cue_name_key(&cue.name);
+        for (other_id, other) in &project.placement_cues {
+            if other_id == target || !live.contains(other_id) {
+                continue;
+            }
+            let same_number = target_number.is_some()
+                && target_number == yeban_model::PlacementCue::number_uniqueness_key(&other.number);
+            let same_name = !cue.name.trim().is_empty()
+                && target_name == notes::placement_cue_name_key(&other.name);
+            if !same_number && !same_name {
+                continue;
+            }
+            let (reason, field, label) = if same_number {
+                ("duplicatePlacementCueNumber", "number", "cue 编号")
+            } else {
+                ("duplicatePlacementCueName", "name", "cue 名称")
+            };
+            return Err(fault_json!(
+                conflict,
+                format!(
+                    "合并提案 {proposal_id} 会把摆放 {target} 的{label}写成与现有摆放 {other_id} 冲突的值；cue 名称/编号在工程内唯一，合并已拒绝、工程未修改"
+                ),
+                "reason": reason,
+                "proposalId": proposal_id.to_canonical_string(),
+                "placementId": target.to_canonical_string(),
+                "conflictingPlacementId": other_id.to_canonical_string(),
+                "field": field,
+                "existingName": other.name,
+                "existingNumber": other.number,
+                "proposedName": cue.name,
+                "proposedNumber": cue.number,
+                "stateChanged": false,
+                "hint": "拒绝该提案后按当前主线状态重新提案，改用工程内唯一的 cue 名称/编号"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// `yeban_merge_proposal` 的施加。
 /// T-FIX-2020329：纯 placement move + autoMerge 的固定成本落盘路径。
 ///
@@ -19805,6 +20058,24 @@ fn apply_merge(
                 &ops,
                 Some(current_project_path(domain)),
             ));
+            if ops
+                .iter()
+                .any(|op| matches!(op, Op::SetClipPlacementCue { .. }))
+            {
+                let mut probe = current_project.clone();
+                for op in &ops {
+                    op.apply(&mut probe).map_err(|failure| {
+                        proposal_conflict_fault(
+                            proposal_id,
+                            base_moved,
+                            &failure,
+                            current_project,
+                            &ops,
+                        )
+                    })?;
+                }
+                validate_merged_placement_cue_uniqueness(&probe, &ops, proposal_id)?;
+            }
             (ops, merge_warnings, true)
         } else {
             let mut probe = current_project.clone();
@@ -19819,6 +20090,7 @@ fn apply_merge(
             probe
                 .validate_for_ops(&ops)
                 .map_err(|failure| error::from_model("merged result validation", &failure))?;
+            validate_merged_placement_cue_uniqueness(&probe, &ops, proposal_id)?;
             merge_warnings.extend(proposal_warnings(
                 current_project,
                 &probe,

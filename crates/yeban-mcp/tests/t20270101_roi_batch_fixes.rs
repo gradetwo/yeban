@@ -1,0 +1,667 @@
+//! Batch regression tests for 2027-01-01 ROI report clusters:
+//! - deleteRange MIDI split/trim content shifting (ISS-MYCBB42G-B2AB2B)
+//! - genre_recipe commit model + dryRun + companion field rejection
+//! - move_track batch no-op disclosure and net-zero rejection
+//! - duplicateTrack cue drop disclosure and orphanClipCreated false positive
+//! - pending setPlacementCue merge uniqueness conflict (ISS-MYCBZH3U-57709B)
+//! - query_project scenes / tempo_map / time_signature_map pagination
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+use yeban_mcp::domain::{self, Domain, view};
+use yeban_mcp::tools::ToolCall;
+use yeban_model::ids::deterministic_id;
+use yeban_model::{SceneV3, TimeSignature, YebanProjectV1};
+
+fn call(name: &str, args: Value) -> ToolCall {
+    ToolCall::from_params(Some(&json!({ "name": name, "arguments": args })))
+        .expect("parse ToolCall")
+}
+
+fn run_result(domain: &mut Domain, name: &str, args: Value) -> Value {
+    domain::execute(domain, &call(name, args)).expect("execute tool")
+}
+
+fn run_tool(domain: &mut Domain, name: &str, args: Value) -> Value {
+    let value = run_result(domain, name, args);
+    assert_eq!(value["status"], json!("success"), "{name} failed: {value}");
+    value["data"].clone()
+}
+
+fn scratch_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "yeban-roi-{tag}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    dir
+}
+
+fn open_fixture(domain: &mut Domain, tag: &str, tracks: usize) -> PathBuf {
+    let dir = scratch_dir(tag);
+    let path = dir.join("proj.yeban");
+    run_tool(
+        domain,
+        "yeban_open_project",
+        json!({
+            "path": path.to_string_lossy(),
+            "create": true,
+            "bpm": 120,
+            "seed": { "trackCount": tracks }
+        }),
+    );
+    path
+}
+
+fn non_master_tracks(domain: &mut Domain) -> Vec<String> {
+    let data = run_tool(
+        domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "master_bus_track_id"], "limit": 100 }),
+    );
+    let master = data["project"]["master_bus_track_id"]
+        .as_str()
+        .expect("master id");
+    let mut ids: Vec<String> = data["project"]["tracks"]
+        .as_object()
+        .expect("tracks")
+        .keys()
+        .filter(|id| id.as_str() != master)
+        .cloned()
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn json_has_code(value: &Value, code: &str) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.get("code").and_then(Value::as_str) == Some(code)
+                || map.values().any(|v| json_has_code(v, code))
+        }
+        Value::Array(items) => items.iter().any(|v| json_has_code(v, code)),
+        _ => false,
+    }
+}
+
+fn clip_notes(data: &Value, clip_id: &str) -> Vec<(u64, u64)> {
+    let mut out = Vec::new();
+    let notes = &data["project"]["clip_pool"][clip_id]["content"]["Midi"]["notes"];
+    if let Some(notes) = notes.as_object() {
+        for note in notes.values() {
+            if let (Some(tick), Some(pitch)) = (note["start_tick"].as_u64(), note["pitch"].as_u64())
+            {
+                out.push((tick, pitch));
+            }
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
+#[test]
+fn delete_range_midi_split_and_trim_keep_surviving_note_content() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "delete-range-midi", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let (track_a, track_b) = (tracks[0].clone(), tracks[1].clone());
+
+    let created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_a,
+            "create": true,
+            "clipName": "SplitClip",
+            "autoMerge": true,
+            "ops": [
+                { "kind": "add", "note": { "pitch": 60, "startTick": 0, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 62, "startTick": 480, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 64, "startTick": 960, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 65, "startTick": 1440, "durationTicks": 240, "velocity": 100 } }
+            ],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 1920 }
+        }),
+    );
+    let source_clip = created["clip"]["clipId"]
+        .as_str()
+        .expect("clipId")
+        .to_owned();
+    let queried = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let original_placement = queried["project"]["tracks"][&track_a]["clips"]
+        .as_object()
+        .expect("clips")
+        .iter()
+        .find(|(_, placement)| placement["clip_id"] == source_clip.as_str())
+        .map(|(id, _)| id.clone())
+        .expect("source placement");
+
+    let deleted = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "deleteRange", "startTick": 480, "endTick": 960, "trackIds": [track_a] }]
+        }),
+    );
+    assert_eq!(deleted["status"], json!("success"), "{deleted}");
+
+    let after = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "clip_pool.full"], "limit": 100, "noteLimit": 100 }),
+    );
+    let placements = after["project"]["tracks"][&track_a]["clips"]
+        .as_object()
+        .expect("placements");
+    let left = &placements[&original_placement];
+    assert_eq!(left["start_tick"], json!(0));
+    assert_eq!(left["duration_ticks"], json!(480));
+    let right = placements
+        .iter()
+        .find(|(id, placement)| *id != &original_placement && placement["start_tick"] == json!(480))
+        .map(|(_, placement)| placement)
+        .unwrap_or_else(|| panic!("right split placement missing: {placements:?}"));
+    assert_eq!(right["duration_ticks"], json!(960));
+    let right_clip = right["clip_id"].as_str().expect("right clip id");
+    assert_ne!(
+        right_clip, source_clip,
+        "right split must get a shifted clip copy"
+    );
+    assert_eq!(
+        clip_notes(&after, right_clip),
+        vec![(0, 64), (480, 65)],
+        "right split must keep only the surviving tail notes shifted by the removed span"
+    );
+
+    // Cross-right trim: placement starts inside the deleted range and extends past it.
+    let created_b = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_b,
+            "create": true,
+            "clipName": "CrossClip",
+            "autoMerge": true,
+            "ops": [
+                { "kind": "add", "note": { "pitch": 60, "startTick": 0, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 62, "startTick": 480, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 64, "startTick": 960, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 65, "startTick": 1440, "durationTicks": 240, "velocity": 100 } }
+            ],
+            "placement": { "kind": "add", "startTick": 1680, "durationTicks": 1920 }
+        }),
+    );
+    let cross_clip = created_b["clip"]["clipId"]
+        .as_str()
+        .expect("clipId")
+        .to_owned();
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "deleteRange", "startTick": 1680, "endTick": 2160, "trackIds": [track_b] }]
+        }),
+    );
+    let after_cross = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "clip_pool.full"], "limit": 100, "noteLimit": 100 }),
+    );
+    let trimmed = after_cross["project"]["tracks"][&track_b]["clips"]
+        .as_object()
+        .expect("cross clips")
+        .values()
+        .find(|placement| {
+            placement["duration_ticks"] == json!(1440) && placement["start_tick"] == json!(1680)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "cross-right placement missing: {}",
+                after_cross["project"]["tracks"][&track_b]["clips"]
+            )
+        });
+    let trimmed_clip = trimmed["clip_id"].as_str().expect("trimmed clip id");
+    assert_ne!(trimmed_clip, cross_clip);
+    assert_eq!(
+        clip_notes(&after_cross, trimmed_clip),
+        vec![(0, 62), (480, 64), (960, 65)],
+        "cross-right MIDI trim must shift surviving content by the removed prefix"
+    );
+}
+
+#[test]
+fn genre_recipe_apply_is_committed_undoable_and_dry_run_is_read_only() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "genre-recipe", 1);
+    let tracks = non_master_tracks(&mut domain);
+    let track = tracks[0].clone();
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "setTrackName", "trackId": track, "newName": "BeforeRecipe" }]
+        }),
+    );
+    let before = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["bpm", "tracks"], "limit": 100 }),
+    );
+    let before_commits = before["historyCommits"].as_u64().expect("historyCommits");
+    let before_tracks = before["project"]["tracks"]
+        .as_object()
+        .expect("tracks")
+        .len();
+
+    let dry = run_tool(
+        &mut domain,
+        "yeban_genre_recipe",
+        json!({ "action": "apply", "recipeId": "dubstep", "dryRun": true }),
+    );
+    assert_eq!(dry["applied"], json!(false), "{dry}");
+    assert_eq!(dry["dryRun"], json!(true), "{dry}");
+    assert_eq!(dry["wouldChangeState"], json!(true), "{dry}");
+    let after_dry = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["bpm", "tracks"], "limit": 100 }),
+    );
+    assert_eq!(
+        after_dry["project"]["bpm"], before["project"]["bpm"],
+        "dryRun must not mutate bpm"
+    );
+    assert_eq!(
+        after_dry["project"]["tracks"].as_object().unwrap().len(),
+        before_tracks
+    );
+    assert_eq!(after_dry["historyCommits"].as_u64(), Some(before_commits));
+
+    let applied = run_tool(
+        &mut domain,
+        "yeban_genre_recipe",
+        json!({ "action": "apply", "recipeId": "dubstep" }),
+    );
+    assert_eq!(applied["applied"], json!(true), "{applied}");
+    assert_eq!(applied["bpm"], json!(141.5), "{applied}");
+    assert_eq!(applied["commitModel"], json!("direct"), "{applied}");
+    let after_apply = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["bpm", "tracks"], "limit": 100 }),
+    );
+    assert_eq!(after_apply["project"]["bpm"], json!(141.5));
+    assert_eq!(
+        after_apply["project"]["tracks"].as_object().unwrap().len(),
+        before_tracks + 1
+    );
+    assert!(after_apply["historyCommits"].as_u64().unwrap() > before_commits);
+
+    // Undo removes the recipe commit and restores the previous edit state.
+    run_tool(&mut domain, "yeban_undo", json!({ "steps": 1 }));
+    let after_undo = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["bpm", "tracks"], "limit": 100 }),
+    );
+    assert_eq!(after_undo["project"]["bpm"], before["project"]["bpm"]);
+    assert_eq!(
+        after_undo["project"]["tracks"].as_object().unwrap().len(),
+        before_tracks
+    );
+    assert_eq!(
+        after_undo["project"]["tracks"][&track]["name"],
+        json!("BeforeRecipe"),
+        "undoing genre recipe must not discard the previous committed rename"
+    );
+
+    let bad_list = run_result(
+        &mut domain,
+        "yeban_genre_recipe",
+        json!({ "action": "list", "recipeId": "dubstep" }),
+    );
+    assert_eq!(bad_list["status"], json!("error"), "{bad_list}");
+    assert_eq!(
+        bad_list["error"]["data"]["reason"],
+        json!("parameterNotApplicable"),
+        "{bad_list}"
+    );
+    let bad_apply = run_result(
+        &mut domain,
+        "yeban_genre_recipe",
+        json!({ "action": "apply", "recipeId": "dubstep", "query": "dub" }),
+    );
+    assert_eq!(bad_apply["status"], json!("error"), "{bad_apply}");
+    assert_eq!(
+        bad_apply["error"]["data"]["reason"],
+        json!("parameterNotApplicable"),
+        "{bad_apply}"
+    );
+}
+
+#[test]
+fn move_track_batch_warns_on_skipped_noop_and_rejects_net_zero() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "move-batch", 3);
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["track_order", "tracks", "master_bus_track_id"], "limit": 100 }),
+    );
+    let order: Vec<String> = if let Some(arr) = q["project"]["track_order"].as_array() {
+        if !arr.is_empty() {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        } else {
+            non_master_tracks(&mut domain)
+        }
+    } else {
+        non_master_tracks(&mut domain)
+    };
+    assert_eq!(order.len(), 3, "order: {order:?}");
+    let moved = run_tool(
+        &mut domain,
+        "yeban_move_track",
+        json!({
+            "autoMerge": true,
+            "moves": [
+                { "trackId": order[0], "newIndex": 0 },
+                { "trackId": order[1], "newIndex": 2 }
+            ]
+        }),
+    );
+    assert!(
+        json_has_code(&moved, "moveTrackBatchNoOpSkipped"),
+        "partial no-op batch must disclose skipped member: {moved}"
+    );
+    assert_eq!(moved["projectUnchanged"], json!(false), "{moved}");
+
+    let mut fresh = Domain::new();
+    let _path2 = open_fixture(&mut fresh, "move-net-zero", 3);
+    let q2 = run_tool(
+        &mut fresh,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "master_bus_track_id"], "limit": 100 }),
+    );
+    let before_commits = q2["historyCommits"].as_u64().expect("commits");
+    let track = non_master_tracks(&mut fresh)[0].clone();
+    let net_zero = run_result(
+        &mut fresh,
+        "yeban_move_track",
+        json!({
+            "autoMerge": true,
+            "moves": [
+                { "trackId": track, "newIndex": 1 },
+                { "trackId": track, "newIndex": 0 }
+            ]
+        }),
+    );
+    assert_eq!(
+        net_zero["status"],
+        json!("error"),
+        "net-zero move batch must reject: {net_zero}"
+    );
+    let after = run_tool(
+        &mut fresh,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    assert_eq!(after["historyCommits"].as_u64(), Some(before_commits));
+}
+
+#[test]
+fn duplicate_track_discloses_dropped_cue_without_false_orphan_warning() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "dup-track-cue", 1);
+    let track = non_master_tracks(&mut domain)[0].clone();
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let placement = q["project"]["tracks"][&track]["clips"]
+        .as_object()
+        .expect("clips")
+        .keys()
+        .next()
+        .expect("placement")
+        .clone();
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{
+                "kind": "setPlacementCue",
+                "trackId": track,
+                "placementId": placement,
+                "number": "Q9",
+                "name": "Intro",
+                "notes": "standby GO",
+                "standby": true
+            }]
+        }),
+    );
+    let duplicated = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({ "autoMerge": true, "ops": [{ "kind": "duplicateTrack", "trackId": track }] }),
+    );
+    assert!(
+        json_has_code(&duplicated, "placementCueNotCopied"),
+        "dropped placement cue must be disclosed: {duplicated}"
+    );
+    assert!(
+        !json_has_code(&duplicated, "orphanClipCreated"),
+        "duplicateTrack placements are inside AddTrack and must not be flagged orphan: {duplicated}"
+    );
+    let after = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let tracks = after["project"]["tracks"].as_object().expect("tracks");
+    assert_eq!(tracks.len(), 3, "master + source + copy");
+    let copy = tracks
+        .iter()
+        .find(|(id, value)| {
+            *id != &track
+                && value["kind"] == json!("Midi")
+                && value["name"] == json!("Track 1 copy")
+        })
+        .or_else(|| {
+            tracks.iter().find(|(id, value)| {
+                *id != &track
+                    && value["clips"].as_object().is_some_and(|c| !c.is_empty())
+                    && id.as_str()
+                        != after["project"]["master_bus_track_id"]
+                            .as_str()
+                            .unwrap_or("")
+            })
+        })
+        .expect("copy track");
+    assert!(
+        copy.1["clips"].as_object().is_some_and(|c| !c.is_empty()),
+        "duplicated track must keep its placements: {copy:?}"
+    );
+}
+
+#[test]
+fn pending_placement_cue_proposal_conflicts_with_new_mainline_cue() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "cue-merge-conflict", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let (track_a, track_b) = (tracks[0].clone(), tracks[1].clone());
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let place_a = q["project"]["tracks"][&track_a]["clips"]
+        .as_object()
+        .expect("clips a")
+        .keys()
+        .next()
+        .expect("placement a")
+        .clone();
+    let place_b = q["project"]["tracks"][&track_b]["clips"]
+        .as_object()
+        .expect("clips b")
+        .keys()
+        .next()
+        .expect("placement b")
+        .clone();
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_a, "placementId": place_a, "number": "X1", "name": "Alpha" }]
+        }),
+    );
+    let proposed = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": false,
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_b, "placementId": place_b, "number": "N2", "name": "Beta" }]
+        }),
+    );
+    let proposal_id = proposed["proposal"]["proposalId"]
+        .as_str()
+        .expect("proposalId")
+        .to_owned();
+    // Mainline claims N2 on A before the pending proposal is merged.
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_a, "placementId": place_a, "number": "N2", "name": "Alpha2", "overwrite": true }]
+        }),
+    );
+    let merged = run_result(
+        &mut domain,
+        "yeban_merge_proposal",
+        json!({ "proposalId": proposal_id }),
+    );
+    assert_eq!(
+        merged["status"],
+        json!("error"),
+        "merge must reject duplicate cue number: {merged}"
+    );
+    assert_eq!(
+        merged["error"]["data"]["reason"],
+        json!("duplicatePlacementCueNumber"),
+        "{merged}"
+    );
+    let listed = run_tool(&mut domain, "yeban_list_proposals", json!({}));
+    let entry = listed["proposals"]
+        .as_array()
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|p| p["proposalId"] == proposal_id.as_str())
+        })
+        .expect("proposal still open");
+    assert_eq!(entry["status"], json!("open"), "{entry}");
+}
+
+#[test]
+fn query_project_paginates_scenes_and_tempo_maps() {
+    let mut project = YebanProjectV1::default();
+    project.scenes.clear();
+    project.tempo_map.clear();
+    project.time_signature_map.clear();
+    for i in 1..=5000u64 {
+        let id = deterministic_id(&format!("roi-scene:{i}"));
+        project.scenes.insert(
+            id,
+            SceneV3 {
+                id,
+                name: format!("Scene {i}"),
+                tempo: None,
+                color: None,
+                slots: BTreeMap::new(),
+            },
+        );
+        project.tempo_map.insert(i * 4, 100.0 + (i % 50) as f64);
+        project
+            .time_signature_map
+            .insert(i * 4, TimeSignature::default());
+    }
+    let query = view::parse(
+        json!({
+            "fields": ["scenes", "tempo_map", "tempo_map_points", "time_signature_map", "time_signature_map_points"],
+            "limit": 10,
+            "offset": 5
+        })
+        .as_object()
+        .expect("object"),
+    )
+    .expect("parse query");
+    let data = view::data(&project, &query).expect("view data");
+    assert_eq!(data["scenesPage"]["total"], json!(5000), "{data}");
+    assert_eq!(data["scenesPage"]["returned"], json!(10));
+    assert_eq!(data["scenesPage"]["hasMore"], json!(true));
+    assert_eq!(data["scenesPage"]["nextOffset"], json!(15));
+    assert_eq!(data["project"]["scenes"].as_object().unwrap().len(), 10);
+    assert_eq!(data["project"]["tempo_map"].as_object().unwrap().len(), 10);
+    assert_eq!(
+        data["project"]["tempo_map_points"]
+            .as_array()
+            .unwrap()
+            .len(),
+        10
+    );
+    assert_eq!(data["project"]["tempo_map_points"][0]["tick"], json!(24));
+    assert_eq!(data["tempoMapPage"]["total"], json!(5000));
+    assert_eq!(data["timeSignatureMapPage"]["total"], json!(5000));
+    assert_eq!(
+        data["project"]["time_signature_map"]
+            .as_object()
+            .unwrap()
+            .len(),
+        10
+    );
+    assert_eq!(
+        data["project"]["time_signature_map_points"]
+            .as_array()
+            .unwrap()
+            .len(),
+        10
+    );
+    assert_eq!(
+        data["project"]["time_signature_map_points"][0]["tick"],
+        json!(24)
+    );
+
+    let last_query = view::parse(
+        json!({
+            "fields": ["scenes", "tempo_map"],
+            "limit": 10,
+            "offset": 4995
+        })
+        .as_object()
+        .unwrap(),
+    )
+    .unwrap();
+    let last = view::data(&project, &last_query).expect("last page");
+    assert_eq!(last["project"]["scenes"].as_object().unwrap().len(), 5);
+    assert_eq!(last["scenesPage"]["hasMore"], json!(false));
+    assert_eq!(last["project"]["tempo_map"].as_object().unwrap().len(), 5);
+}

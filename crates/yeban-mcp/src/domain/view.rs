@@ -557,6 +557,63 @@ fn clip_window_bounds(project: &YebanProjectV1, query: &Query) -> (usize, usize,
     (total, start, end, limit)
 }
 
+fn selector_window_bounds(total: usize, query: &Query) -> (usize, usize, usize) {
+    let start = usize::try_from(query.offset)
+        .unwrap_or(usize::MAX)
+        .min(total);
+    let end = start
+        .saturating_add(usize::try_from(query.limit).unwrap_or(usize::MAX))
+        .min(total);
+    (total, start, end)
+}
+
+fn selector_page_value(selector: &str, total: usize, query: &Query) -> Value {
+    let (total, start, end) = selector_window_bounds(total, query);
+    let returned = end.saturating_sub(start);
+    let has_more = end < total;
+    serde_json::json!({
+        "selector": selector,
+        "total": total,
+        "offset": query.offset,
+        "limit": query.limit,
+        "returned": returned,
+        "hasMore": has_more,
+        "truncated": has_more,
+        "nextOffset": has_more.then_some(u64::try_from(end).unwrap_or(u64::MAX)),
+        "limitClamped": query.limit_clamped,
+        "hint": format!("{selector} 按 limit/offset 窗口化（数值 tick/身份顺序）；用 offset=nextOffset 继续分页"),
+    })
+}
+
+fn tempo_map_points_windowed(map: &std::collections::BTreeMap<u64, f64>, query: &Query) -> Value {
+    let (_, start, end) = selector_window_bounds(map.len(), query);
+    Value::Array(
+        map.iter()
+            .skip(start)
+            .take(end.saturating_sub(start))
+            .map(|(tick, bpm)| serde_json::json!({ "tick": tick, "bpm": bpm }))
+            .collect(),
+    )
+}
+
+fn time_signature_map_points_windowed(
+    map: &std::collections::BTreeMap<u64, yeban_model::TimeSignature>,
+    query: &Query,
+) -> Value {
+    let (_, start, end) = selector_window_bounds(map.len(), query);
+    Value::Array(
+        map.iter()
+            .skip(start)
+            .take(end.saturating_sub(start))
+            .filter_map(|(tick, signature)| {
+                serde_json::to_value(signature)
+                    .ok()
+                    .map(|value| serde_json::json!({ "tick": tick, "timeSignature": value }))
+            })
+            .collect(),
+    )
+}
+
 fn tracks_page_value(project: &YebanProjectV1, query: &Query) -> Value {
     let (total, start, end) = track_window_bounds(project, query);
     let returned = end.saturating_sub(start);
@@ -1072,6 +1129,39 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
             if let Some(array) = warnings.as_array_mut() {
                 array.push(warning);
             }
+        }
+    }
+    // selector 级分页元数据：scenes / tempo_map(_points) / time_signature_map(_points)
+    // 与 tracks 一样按共享 limit/offset 窗口化，顶层报 total/returned/hasMore。
+    if !default_view {
+        let has = |name: &str| query.fields.iter().any(|f| f == name);
+        if has("scenes") {
+            root.insert(
+                "scenesPage".to_owned(),
+                selector_page_value("scenes", project.scenes.len(), query),
+            );
+        }
+        if has("tempo_map") || has("tempo_map_points") {
+            let selector = if has("tempo_map_points") {
+                "tempo_map_points"
+            } else {
+                "tempo_map"
+            };
+            root.insert(
+                "tempoMapPage".to_owned(),
+                selector_page_value(selector, project.tempo_map.len(), query),
+            );
+        }
+        if has("time_signature_map") || has("time_signature_map_points") {
+            let selector = if has("time_signature_map_points") {
+                "time_signature_map_points"
+            } else {
+                "time_signature_map"
+            };
+            root.insert(
+                "timeSignatureMapPage".to_owned(),
+                selector_page_value(selector, project.time_signature_map.len(), query),
+            );
         }
     }
     // name/kind 过滤同时修剪 tracks/clip_pool 映射（id 键查找面与 entities 同口径）；
@@ -1682,24 +1772,42 @@ fn project_view_sparse_direct(
                 );
             }
             "tempo_map" => {
-                out.insert("tempo_map".to_owned(), to_val(&project.tempo_map)?);
+                let (_, start, end) = selector_window_bounds(project.tempo_map.len(), page_query);
+                let mut map = Map::new();
+                for (tick, bpm) in project
+                    .tempo_map
+                    .iter()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                {
+                    map.insert(tick.to_string(), serde_json::json!(bpm));
+                }
+                out.insert("tempo_map".to_owned(), Value::Object(map));
             }
             "tempo_map_points" => {
                 out.insert(
                     "tempo_map_points".to_owned(),
-                    tempo_map_points_value(&project.tempo_map),
+                    tempo_map_points_windowed(&project.tempo_map, page_query),
                 );
             }
             "time_signature_map" => {
-                out.insert(
-                    "time_signature_map".to_owned(),
-                    to_val(&project.time_signature_map)?,
-                );
+                let (_, start, end) =
+                    selector_window_bounds(project.time_signature_map.len(), page_query);
+                let mut map = Map::new();
+                for (tick, signature) in project
+                    .time_signature_map
+                    .iter()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                {
+                    map.insert(tick.to_string(), to_val(signature)?);
+                }
+                out.insert("time_signature_map".to_owned(), Value::Object(map));
             }
             "time_signature_map_points" => {
                 out.insert(
                     "time_signature_map_points".to_owned(),
-                    time_signature_map_points_value(&project.time_signature_map),
+                    time_signature_map_points_windowed(&project.time_signature_map, page_query),
                 );
             }
             "key_signature" => {
@@ -1755,7 +1863,17 @@ fn project_view_sparse_direct(
                 out.insert("sections".to_owned(), to_val(&project.sections)?);
             }
             "scenes" => {
-                out.insert("scenes".to_owned(), to_val(&project.scenes)?);
+                let (_, start, end) = selector_window_bounds(project.scenes.len(), page_query);
+                let mut map = Map::new();
+                for (id, scene) in project
+                    .scenes
+                    .iter()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                {
+                    map.insert(id.to_canonical_string(), to_val(scene)?);
+                }
+                out.insert("scenes".to_owned(), Value::Object(map));
             }
             "clip_pool" => {
                 let incoming = clip_pool_summary_entries(clip_entries_slice);

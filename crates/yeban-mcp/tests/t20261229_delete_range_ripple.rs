@@ -387,7 +387,10 @@ fn delete_range_multitrack_ripple_split_sections_automation_single_commit() {
         (960, 480),
         "cross-both right starts at gap start: {a:?}"
     );
-    assert_eq!(a[2].3, clip_a, "right split reuses clip id: {a:?}");
+    assert_ne!(
+        a[2].3, clip_a,
+        "right split must use a shifted clip copy so it does not replay the left half: {a:?}"
+    );
     assert_ne!(
         a[2].2, a[1].2,
         "right split gets a fresh placement id: {a:?}"

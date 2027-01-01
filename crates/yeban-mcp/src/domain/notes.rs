@@ -10713,6 +10713,105 @@ fn require_track<'a>(
     })
 }
 
+/// `duplicateTrack` explicitly does not copy placement cues (cue names and
+/// numbers are project-unique); disclose the dropped cues instead of silently
+/// losing them (`ISS-MYCL70FL-3AE2B8`).
+pub(crate) fn duplicate_track_cue_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for op in ops {
+        let NoteOp::DuplicateTrack { track_id, .. } = op else {
+            continue;
+        };
+        let cues = project.placement_cues_on_track(track_id);
+        if cues.is_empty() {
+            continue;
+        }
+        let samples: Vec<Value> = cues
+            .iter()
+            .take(8)
+            .map(|(placement_id, cue)| {
+                serde_json::json!({
+                    "placementId": placement_id.to_canonical_string(),
+                    "name": cue.name,
+                    "number": cue.number,
+                    "notes": cue.notes,
+                    "standby": cue.standby,
+                })
+            })
+            .collect();
+        warnings.push(serde_json::json!({
+            "code": "placementCueNotCopied",
+            "trackId": track_id.to_canonical_string(),
+            "count": cues.len(),
+            "cues": samples,
+            "truncated": cues.len() > samples.len(),
+            "omittedCount": cues.len().saturating_sub(samples.len()),
+            "message": "duplicateTrack 不复制摆放 cue（cue 名称/编号在工程内唯一）；副本轨上的摆放没有 cue，如需请显式 setPlacementCue",
+        }));
+    }
+    warnings
+}
+
+/// Build a fresh MIDI clip containing only the content at/after `skip_ticks`
+/// relative to the source clip origin, shifted left so the new placement at
+/// `start_tick` plays the surviving tail (deleteRange split/cross-right fix,
+/// ISS-MYCBB42G-B2AB2B). Crossing notes keep their tail; fresh note ids avoid
+/// cross-clip id collisions.
+fn shifted_midi_clip_after_skip(
+    project: &YebanProjectV1,
+    source_clip_id: EntityId,
+    skip_ticks: u64,
+    seed_prefix: &str,
+    fresh: &mut dyn FnMut(&str) -> EntityId,
+) -> Result<Option<(EntityId, ClipPoolEntry)>, Fault> {
+    let Some(entry) = project.clip_pool.get(&source_clip_id) else {
+        return Ok(None);
+    };
+    let ClipContent::Midi { notes } = &entry.content else {
+        return Ok(None);
+    };
+    let mut trimmed = BTreeMap::new();
+    for note in notes.values() {
+        let note_end = note.start_tick.saturating_add(note.duration_ticks);
+        if note_end <= skip_ticks {
+            continue;
+        }
+        let mut copy = note.clone();
+        if copy.start_tick >= skip_ticks {
+            copy.start_tick -= skip_ticks;
+        } else {
+            let cut = skip_ticks - copy.start_tick;
+            copy.start_tick = 0;
+            copy.duration_ticks = note_end - skip_ticks;
+            if !copy.pitch_bend_curve.is_empty() {
+                copy.pitch_bend_curve = copy
+                    .pitch_bend_curve
+                    .iter()
+                    .filter_map(|&(tick, cents)| (tick >= cut).then_some((tick - cut, cents)))
+                    .collect();
+            }
+            if let Some(slide) = &mut copy.slide {
+                slide.duration_ticks = slide.duration_ticks.min(copy.duration_ticks);
+            }
+        }
+        let new_note_id = fresh(&format!(
+            "{seed_prefix}:note:{}",
+            note.id.to_canonical_string()
+        ));
+        copy.id = new_note_id;
+        trimmed.insert(new_note_id, copy);
+    }
+    let new_clip_id = fresh(&format!("{seed_prefix}:clip"));
+    Ok(Some((
+        new_clip_id,
+        ClipPoolEntry {
+            id: new_clip_id,
+            name: entry.name.clone(),
+            content: ClipContent::Midi { notes: trimmed },
+        },
+    )))
+}
+
 /// 编译 `deleteRange`：把多轨区间删除关缝展开为一次原子 `Op::Batch` 的模型操作。
 ///
 /// 语义（`[start_tick, end_tick)`，`delta = end - start`）：
@@ -10895,6 +10994,33 @@ fn compile_delete_range(
                 });
             } else if p_start >= start_tick && p_end > end_tick {
                 let new_duration = p_end - end_tick;
+                if !is_audio && p_start < end_tick {
+                    let seed = format!(
+                        "delete-range:{}:{}:{}:{}:right",
+                        track_id.to_canonical_string(),
+                        placement.id.to_canonical_string(),
+                        start_tick,
+                        end_tick
+                    );
+                    let mut fresh = |seed: &str| fresh_split_id(&mut used_ids, seed);
+                    if let Some((new_clip_id, clip)) = shifted_midi_clip_after_skip(
+                        project,
+                        placement.clip_id,
+                        end_tick - p_start,
+                        &seed,
+                        &mut fresh,
+                    )? {
+                        ops.push(Op::AddClip { clip });
+                        ops.push(Op::SetClipTakes {
+                            track_id: *track_id,
+                            placement_id: placement.id,
+                            old_clip_id: placement.clip_id,
+                            new_clip_id,
+                            old_group: None,
+                            new_group: None,
+                        });
+                    }
+                }
                 ops.push(Op::MoveClipPlacement {
                     track_id: *track_id,
                     placement_id: placement.id,
@@ -10931,17 +11057,15 @@ fn compile_delete_range(
                     old_duration_ticks: placement.duration_ticks,
                     new_duration_ticks: left_duration,
                 });
-                let mut right = placement;
-                right.id = fresh_split_id(
-                    &mut used_ids,
-                    &format!(
-                        "{}:{}:{}:{}",
-                        track_id.to_canonical_string(),
-                        placement.id.to_canonical_string(),
-                        start_tick,
-                        end_tick
-                    ),
+                let split_seed = format!(
+                    "{}:{}:{}:{}",
+                    track_id.to_canonical_string(),
+                    placement.id.to_canonical_string(),
+                    start_tick,
+                    end_tick
                 );
+                let mut right = placement;
+                right.id = fresh_split_id(&mut used_ids, &format!("{split_seed}:placement"));
                 right.start_tick = start_tick;
                 right.duration_ticks = right_duration;
                 if is_audio {
@@ -10951,6 +11075,18 @@ fn compile_delete_range(
                             .unwrap_or(0)
                             .saturating_add(frames_between(p_start, end_tick)),
                     );
+                } else {
+                    let mut fresh = |seed: &str| fresh_split_id(&mut used_ids, seed);
+                    if let Some((new_clip_id, clip)) = shifted_midi_clip_after_skip(
+                        project,
+                        placement.clip_id,
+                        end_tick - p_start,
+                        &split_seed,
+                        &mut fresh,
+                    )? {
+                        ops.push(Op::AddClip { clip });
+                        right.clip_id = new_clip_id;
+                    }
                 }
                 ops.push(Op::AddClipPlacement {
                     track_id: *track_id,
@@ -15536,7 +15672,7 @@ fn display_name_key(name: &str) -> String {
 /// placement cue 名唯一性键：与 cue 编号同一口径（trim 后 ASCII 大小写
 /// 不敏感），再叠 NFC 规范形；空名不参与（见
 /// [`reject_final_duplicate_names`] 的空键跳过）。
-fn placement_cue_name_key(name: &str) -> String {
+pub(crate) fn placement_cue_name_key(name: &str) -> String {
     normalize_display_name(name.trim()).to_ascii_lowercase()
 }
 

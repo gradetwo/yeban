@@ -128,7 +128,295 @@ fn redact_with(bytes: &[u8], home: &str, userprofile: &str) -> Vec<u8> {
     if !userprofile.is_empty() {
         out = out.replace(userprofile, "$USERPROFILE");
     }
+    out = redact_secret_values(&out);
     out.into_bytes()
+}
+
+/// 凭据字段名判定：大小写不敏感、忽略 `_`/`-`/`.` 分隔，支持嵌套与数组里的同名键。
+fn is_sensitive_key(raw: &str) -> bool {
+    let normalized: String = raw
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .map(|ch| ch.to_ascii_lowercase())
+        .collect();
+    const EXACT: &[&str] = &[
+        "apikey",
+        "apikeys",
+        "password",
+        "passwd",
+        "passphrase",
+        "token",
+        "accesstoken",
+        "refreshtoken",
+        "authtoken",
+        "bearertoken",
+        "sessiontoken",
+        "secret",
+        "clientsecret",
+        "credential",
+        "credentials",
+        "authorization",
+        "proxyauthorization",
+        "cookie",
+        "setcookie",
+        "privatekey",
+    ];
+    EXACT.contains(&normalized.as_str())
+        || normalized.ends_with("password")
+        || normalized.ends_with("secret")
+        || normalized.ends_with("apikey")
+        || normalized.ends_with("token")
+        || normalized.ends_with("credential")
+        || normalized.ends_with("credentials")
+}
+
+const REDACTED: &str = "<redacted>";
+
+/// 找 JSON 字符串的闭合引号位置（处理反斜杠转义）；`start` 必须指向开引号。
+fn quoted_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut index = start.saturating_add(1);
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => index = index.saturating_add(2),
+            b'"' => return Some(index),
+            _ => index += 1,
+        }
+    }
+    None
+}
+
+fn array_is_string_list(bytes: &[u8]) -> bool {
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\"' => {
+                let Some(end) = quoted_end(bytes, index) else {
+                    return false;
+                };
+                index = end + 1;
+            }
+            b'[' | b']' | b',' | b' ' | b'\t' | b'\r' | b'\n' => index += 1,
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn redact_quoted_strings_in_array(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'"' {
+            out.push('"');
+            out.push_str(REDACTED);
+            out.push('"');
+            index = quoted_end(bytes, index).map_or(bytes.len(), |end| end + 1);
+        } else {
+            let ch = raw[index..].chars().next().expect("valid utf-8 boundary");
+            out.push(ch);
+            index += ch.len_utf8();
+        }
+    }
+    out
+}
+
+/// JSON 形态扫描：`"api_key":"secret"` → `"api_key":"<redacted>"`，嵌套对象递归扫描，
+/// 敏感键下的纯字符串数组逐元素遮蔽；保留合法 JSON 与其它字段。返回 (结果, 是否遮蔽)。
+fn redact_json_secrets(text: &str) -> (String, bool) {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut changed = false;
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'"' {
+            let ch = text[index..].chars().next().expect("valid utf-8 boundary");
+            out.push(ch);
+            index += ch.len_utf8();
+            continue;
+        }
+        let Some(key_end) = quoted_end(bytes, index) else {
+            out.push_str(&text[index..]);
+            break;
+        };
+        let key = &text[index + 1..key_end];
+        // Find the following colon (allow whitespace).
+        let mut cursor = key_end + 1;
+        while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t' | b'\r' | b'\n') {
+            cursor += 1;
+        }
+        if cursor >= bytes.len() || bytes[cursor] != b':' {
+            out.push_str(&text[index..=key_end]);
+            index = key_end + 1;
+            continue;
+        }
+        let colon = cursor;
+        cursor += 1;
+        while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t' | b'\r' | b'\n') {
+            cursor += 1;
+        }
+        if is_sensitive_key(key) && cursor < bytes.len() {
+            if bytes[cursor] == b'"' {
+                if let Some(value_end) = quoted_end(bytes, cursor) {
+                    out.push_str(&text[index..=colon]);
+                    out.push_str(&text[colon + 1..cursor]);
+                    out.push('"');
+                    out.push_str(REDACTED);
+                    out.push('"');
+                    index = value_end + 1;
+                    changed = true;
+                    continue;
+                }
+            }
+            if bytes[cursor] == b'[' {
+                // Match array brackets respecting quoted strings.
+                let mut depth = 0usize;
+                let mut scan = cursor;
+                while scan < bytes.len() {
+                    match bytes[scan] {
+                        b'"' => {
+                            scan = quoted_end(bytes, scan).map_or(bytes.len(), |end| end);
+                        }
+                        b'[' => depth += 1,
+                        b']' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                let slice = &text[cursor..=scan];
+                                if array_is_string_list(slice.as_bytes()) {
+                                    out.push_str(&text[index..=colon]);
+                                    out.push_str(&text[colon + 1..cursor]);
+                                    out.push_str(&redact_quoted_strings_in_array(slice));
+                                    index = scan + 1;
+                                    changed = true;
+                                } else {
+                                    // Nested objects: keep scanning their keys normally.
+                                    out.push_str(&text[index..=cursor]);
+                                    index = cursor + 1;
+                                }
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    scan += 1;
+                }
+                if scan >= bytes.len() {
+                    out.push_str(&text[index..=cursor]);
+                    index = cursor + 1;
+                }
+                continue;
+            }
+        }
+        out.push_str(&text[index..=key_end]);
+        index = key_end + 1;
+    }
+    (out, changed)
+}
+
+/// 非 JSON 的 `key=value` / `key: value` 形态（日志、崩溃条目、环境变量）：
+/// 仅遮蔽敏感键的值；不触碰正常日志字段。
+fn redact_key_value_secrets(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let is_ident = byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.');
+        if !is_ident || (index > 0 && bytes[index - 1].is_ascii_alphanumeric()) {
+            let ch = text[index..].chars().next().expect("valid utf-8 boundary");
+            out.push(ch);
+            index += ch.len_utf8();
+            continue;
+        }
+        let token_start = index;
+        let mut token_end = index;
+        while token_end < bytes.len()
+            && (bytes[token_end].is_ascii_alphanumeric()
+                || matches!(bytes[token_end], b'_' | b'-' | b'.'))
+        {
+            token_end += 1;
+        }
+        let quoted_context = token_start > 0 && bytes[token_start - 1] == b'"';
+        let mut cursor = token_end;
+        while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+            cursor += 1;
+        }
+        let has_separator = cursor < bytes.len() && matches!(bytes[cursor], b'=' | b':');
+        if !has_separator || quoted_context || !is_sensitive_key(&text[token_start..token_end]) {
+            out.push_str(&text[token_start..token_end]);
+            index = token_end;
+            continue;
+        }
+        // Copy key + spaces + separator + spaces.
+        cursor += 1;
+        while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+            cursor += 1;
+        }
+        out.push_str(&text[token_start..cursor]);
+        if cursor >= bytes.len() {
+            index = cursor;
+            continue;
+        }
+        if bytes[cursor] == b'"' {
+            if let Some(end) = quoted_end(bytes, cursor) {
+                out.push('"');
+                out.push_str(REDACTED);
+                out.push('"');
+                index = end + 1;
+                continue;
+            }
+        }
+        // Bare token, or `Authorization: Bearer <token>`: mask the credential value.
+        let value_start = cursor;
+        let mut value_end = cursor;
+        while value_end < bytes.len()
+            && !matches!(
+                bytes[value_end],
+                b' ' | b'\t' | b'\r' | b'\n' | b',' | b';' | b'}' | b']'
+            )
+        {
+            value_end += 1;
+        }
+        let value = &text[value_start..value_end];
+        if matches!(
+            value.to_ascii_lowercase().as_str(),
+            "bearer" | "basic" | "token"
+        ) {
+            let mut next = value_end;
+            while next < bytes.len() && matches!(bytes[next], b' ' | b'\t') {
+                next += 1;
+            }
+            let secret_end = text[next..]
+                .bytes()
+                .position(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b',' | b';'))
+                .map_or(bytes.len(), |offset| next + offset);
+            out.push_str(value);
+            out.push_str(&text[value_end..next]);
+            if secret_end > next {
+                out.push_str(REDACTED);
+            }
+            index = secret_end;
+        } else if value.is_empty() {
+            index = value_end;
+        } else {
+            out.push_str(REDACTED);
+            index = value_end;
+        }
+    }
+    out
+}
+
+/// 对任意文本条目做凭据脱敏（JSON 嵌套/数组 + key=value 日志形态）。
+#[must_use]
+pub fn redact_secret_values(text: &str) -> String {
+    let (json_redacted, changed) = redact_json_secrets(text);
+    if changed {
+        // JSON pass already masked credential values; still run the key=value
+        // pass only for non-JSON segments? Running it over JSON is harmless:
+        // quoted keys are skipped by `quoted_context`.
+        return redact_key_value_secrets(&json_redacted);
+    }
+    redact_key_value_secrets(text)
 }
 
 fn env_txt() -> Vec<u8> {

@@ -137,6 +137,41 @@ struct CueRow {
     standby: bool,
 }
 
+/// Spreadsheet formula-injection guard: a text cell whose first non-space
+/// character is one of `= + - @` (or a control byte) is prefixed with an
+/// apostrophe before RFC-4180 quoting, so Excel/LibreOffice treats it as a
+/// literal string instead of evaluating a formula (`ISS-MYCCL30F-B12546`).
+fn csv_formula_prefix(raw: &str) -> bool {
+    matches!(
+        raw.trim_start_matches([' ', '\t']).chars().next(),
+        Some('=' | '+' | '-' | '@' | '\t' | '\r')
+    )
+}
+
+fn csv_escape_with_guard(
+    raw: &str,
+    column: &'static str,
+    guarded: &mut Vec<(&'static str, u64)>,
+) -> String {
+    let (text, fired) = if csv_formula_prefix(raw) {
+        (format!("'{raw}"), true)
+    } else {
+        (raw.to_owned(), false)
+    };
+    if fired {
+        if let Some(entry) = guarded.iter_mut().find(|(name, _)| *name == column) {
+            entry.1 += 1;
+        } else {
+            guarded.push((column, 1));
+        }
+    }
+    if text.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
+    }
+}
+
 fn csv_escape(raw: &str) -> String {
     if raw.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", raw.replace('"', "\"\""))
@@ -215,12 +250,13 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
     rows.sort_by_key(|row| (row.start_tick, row.track_index, row.placement_id));
 
     let mut out = String::new();
+    let mut csv_formula_guarded: Vec<(&'static str, u64)> = Vec::new();
     if format == CueSheetFormat::Csv {
         out.push_str("kind,section,sectionStartTick,sectionEndTick,cueNumber,cueName,notes,standby,track,clipName,startTick,startSeconds,fadeInTicks,fadeOutTicks,trackGainDb\n");
         for section in &sections {
             let fields = [
                 "section".to_owned(),
-                csv_escape(&section.name),
+                csv_escape_with_guard(&section.name, "section.name", &mut csv_formula_guarded),
                 section.start_tick.to_string(),
                 section.end_tick.to_string(),
                 String::new(),
@@ -245,19 +281,19 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
                 .unwrap_or("");
             let fields = [
                 "cue".to_owned(),
-                csv_escape(section_name),
+                csv_escape_with_guard(section_name, "section.name", &mut csv_formula_guarded),
                 row.section_index
                     .map(|index| sections[index].start_tick.to_string())
                     .unwrap_or_default(),
                 row.section_index
                     .map(|index| sections[index].end_tick.to_string())
                     .unwrap_or_default(),
-                csv_escape(&row.cue_number),
-                csv_escape(&row.cue_name),
-                csv_escape(&row.cue_notes),
+                csv_escape_with_guard(&row.cue_number, "cue.number", &mut csv_formula_guarded),
+                csv_escape_with_guard(&row.cue_name, "cue.name", &mut csv_formula_guarded),
+                csv_escape_with_guard(&row.cue_notes, "cue.notes", &mut csv_formula_guarded),
                 row.standby.to_string(),
-                csv_escape(&row.track_name),
-                csv_escape(&row.clip_name),
+                csv_escape_with_guard(&row.track_name, "track.name", &mut csv_formula_guarded),
+                csv_escape_with_guard(&row.clip_name, "clip.name", &mut csv_formula_guarded),
                 row.start_tick.to_string(),
                 format!("{:.3}", row.start_seconds),
                 row.fade_in_ticks.to_string(),
@@ -333,6 +369,20 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
     // 孤儿 cue 不进 cue 行，但绝不静默排除：明细点名 code、计数与有界
     // id 样本，与未合并提案警告可区分（T-FIX-2020435）。
     let mut warnings = Vec::new();
+    if !csv_formula_guarded.is_empty() {
+        let guarded_count: u64 = csv_formula_guarded.iter().map(|(_, count)| *count).sum();
+        let columns: Vec<&str> = csv_formula_guarded.iter().map(|(name, _)| *name).collect();
+        warnings.push(json!({
+            "code": "cueSheetCsvFormulaNeutralized",
+            "count": guarded_count,
+            "columns": columns,
+            "columnCounts": csv_formula_guarded
+                .iter()
+                .map(|(name, count)| json!({"column": name, "count": count}))
+                .collect::<Vec<_>>(),
+            "message": "CSV text cells beginning with = + - @ were prefixed with an apostrophe so spreadsheets do not evaluate them as formulas",
+        }));
+    }
     let orphan_cues = project.orphan_placement_cue_ids();
     if !orphan_cues.is_empty() {
         warnings.push(json!({
@@ -581,5 +631,71 @@ mod tests {
             "csv must not gain text escapes: {}",
             csv.content
         );
+    }
+    #[test]
+    fn csv_formula_cells_are_neutralized_and_disclosed() {
+        let mut project = yeban_model::samples::filled_project();
+        let placement_id = *project
+            .tracks
+            .values()
+            .find_map(|track| track.clips.keys().next())
+            .expect("filled project has a placement");
+        if let Some(section) = project.sections.values_mut().next() {
+            section.name = "=1+1".to_owned();
+        }
+        for track in project.tracks.values_mut() {
+            track.name = "+SUM(1,2)".to_owned();
+        }
+        for entry in project.clip_pool.values_mut() {
+            entry.name = "@clip".to_owned();
+        }
+        project.placement_cues.insert(
+            placement_id,
+            yeban_model::PlacementCue {
+                name: "-cmd".to_owned(),
+                number: "=2+2".to_owned(),
+                notes: "  +HYPERLINK(\"x\")".to_owned(),
+                standby: false,
+            },
+        );
+        let csv = plan(&project, CueSheetFormat::Csv);
+        assert!(
+            csv.content.contains("'=1+1") && csv.content.contains("'+SUM(1,2)"),
+            "formula-leading text must be prefixed: {}",
+            csv.content
+        );
+        assert!(
+            csv.content.contains("'@clip"),
+            "clip name guarded: {}",
+            csv.content
+        );
+        assert!(
+            csv.content.contains("'-cmd") && csv.content.contains("'=2+2"),
+            "cue fields guarded: {}",
+            csv.content
+        );
+        assert!(
+            csv.content.contains("'  +HYPERLINK"),
+            "leading-space formula guarded: {}",
+            csv.content
+        );
+        let warning = csv
+            .warnings
+            .iter()
+            .find(|w| w["code"] == "cueSheetCsvFormulaNeutralized")
+            .expect("formula guard warning");
+        assert!(
+            warning["count"].as_u64().is_some_and(|n| n >= 5),
+            "{warning}"
+        );
+        assert!(
+            warning["columns"]
+                .as_array()
+                .is_some_and(|cols| cols.iter().any(|c| c == "cue.number")),
+            "{warning}"
+        );
+        // The text format is not a spreadsheet surface and stays unprefixed.
+        let text = plan(&project, CueSheetFormat::Text);
+        assert!(!text.content.contains("'=1+1"), "{}", text.content);
     }
 }
