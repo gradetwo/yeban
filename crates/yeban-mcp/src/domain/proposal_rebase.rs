@@ -274,11 +274,26 @@ fn rebase_list(
             out.push(op);
             continue;
         }
+        let warnings_before = warnings.len();
         match rebase_op(sim, op, pairs, warnings, chains, conflict) {
             Rebased::Drop => {}
-            // 已达成改写成的 no-op（旧值 == 新值）直接丢弃：留在合并
+            // 已达成改写成的 no-op（旧值 == 新值）可安全丢弃：留在合并
             // 提交里会让 undo/redo 游标推导误判（cursorProjectMismatch）。
-            Rebased::Apply(rebased) if is_noop(&rebased) => {}
+            // 但条件仍要在当前主线状态上成立：旧存档里同值提案（旧值 ==
+            // 新值）遇到主线改到第三值时，直接丢弃会得到 merged:true /
+            // appliedOps:0 / warnings:[] 的假成功（ISS-MYC4RLK6-9E359E）；
+            // 保留该 op 让合并探针响亮报冲突。
+            Rebased::Apply(rebased) if is_noop(&rebased) => {
+                let mut probe = sim.clone();
+                if rebased.apply(&mut probe).is_ok() {
+                    if warnings.len() == warnings_before {
+                        warnings.push(already_applied_warning(&rebased, "目标状态"));
+                    }
+                } else {
+                    out.push(rebased);
+                    simulating = false;
+                }
+            }
             Rebased::Apply(rebased) | Rebased::Conflict(rebased) => {
                 if rebased.apply(sim).is_err() || conflict.is_some() {
                     simulating = false;
@@ -2377,5 +2392,125 @@ pub(crate) fn is_noop(op: &Op) -> bool {
             old_val, new_val, ..
         } => old_val == new_val,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_model::{OpOrigin, StampedOp, TrackKind};
+
+    use crate::domain::proposal::ProposalStatus;
+
+    fn snapshot_with_op(proposal_id: EntityId, op: Op) -> Proposal {
+        Proposal {
+            id: proposal_id,
+            branch: "ai/proposal-rebase-test".to_owned(),
+            kind: "notes",
+            title: "test".to_owned(),
+            description: "test".to_owned(),
+            status: ProposalStatus::Open,
+            base_commit: EntityId::new(),
+            base_undone: 0,
+            head_commit: EntityId::new(),
+            merge_commit: None,
+            ops: vec![StampedOp {
+                origin: OpOrigin::McpProposal {
+                    proposal_id,
+                    agent_name: "test".to_owned(),
+                },
+                timestamp: 0,
+                op,
+            }],
+            created_at: 0,
+            created_seq: 0,
+            resolved_at: None,
+            resolution: None,
+            base_device_chains: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn stale_same_value_proposal_conflicts_instead_of_false_success() {
+        let mut project = yeban_model::samples::demo_project();
+        let track_id = {
+            let master = project.master_bus_track_id;
+            let track = project
+                .tracks
+                .values_mut()
+                .find(|track| track.id != master && track.kind == TrackKind::Midi)
+                .expect("midi track");
+            track.mute = false;
+            track.id
+        };
+        let proposal_id = EntityId::new();
+        // 旧存档/同值提案：作者时就是 no-op（true -> true），主线随后改反为 false。
+        let stale = snapshot_with_op(
+            proposal_id,
+            Op::SetTrackMute {
+                track_id,
+                old_mute: true,
+                new_mute: true,
+            },
+        );
+        let outcome = rebase_merge_ops(&project, &stale, true);
+        assert_eq!(
+            outcome.ops.len(),
+            1,
+            "stale no-op must be kept so merge probe rejects loudly: {:?}",
+            outcome.warnings
+        );
+        let mut probe = project.clone();
+        assert!(
+            outcome.ops[0].apply(&mut probe).is_err(),
+            "kept stale no-op must fail current-state precondition"
+        );
+
+        // 主线仍等于新值时同值提案是安全 no-op：丢弃并披露，不静默。
+        project.tracks.get_mut(&track_id).expect("track").mute = true;
+        let satisfied = rebase_merge_ops(&project, &stale, true);
+        assert!(satisfied.ops.is_empty(), "{:?}", satisfied.warnings);
+        assert!(
+            satisfied
+                .warnings
+                .iter()
+                .any(|warning| warning["code"] == "proposalAlreadyApplied"),
+            "safe no-op drop must disclose: {:?}",
+            satisfied.warnings
+        );
+    }
+
+    #[test]
+    fn achieved_mainline_value_still_drops_with_warning() {
+        let mut project = yeban_model::samples::demo_project();
+        let track_id = {
+            let master = project.master_bus_track_id;
+            let track = project
+                .tracks
+                .values_mut()
+                .find(|track| track.id != master && track.kind == TrackKind::Midi)
+                .expect("midi track");
+            track.solo = true;
+            track.id
+        };
+        let proposal_id = EntityId::new();
+        let achieved = snapshot_with_op(
+            proposal_id,
+            Op::SetTrackSolo {
+                track_id,
+                old_solo: false,
+                new_solo: true,
+            },
+        );
+        let outcome = rebase_merge_ops(&project, &achieved, true);
+        assert!(outcome.ops.is_empty(), "{:?}", outcome.warnings);
+        assert!(
+            outcome
+                .warnings
+                .iter()
+                .any(|warning| warning["code"] == "proposalAlreadyApplied"),
+            "achieved drop must disclose: {:?}",
+            outcome.warnings
+        );
     }
 }

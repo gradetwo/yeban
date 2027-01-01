@@ -352,12 +352,28 @@ fn transport_orthogonal_fields_merge() {
 #[test]
 fn remove_track_survives_target_edits_with_warning() {
     let mut fx = fixture("remove-track");
-    let proposal_id = fx.propose(json!([
-        { "kind": "removeTrack", "trackId": fx.other_track_id }
-    ]));
-    fx.mainline(json!([
-        { "kind": "setTrackName", "trackId": fx.other_track_id, "name": "Renamed" }
-    ]));
+    // removeTrack 自带目标音轨，不能再带指向另一轨的顶层 trackId（否则被
+    // 信封/op 不一致校验拒绝）。
+    let proposed = run_tool(
+        &mut fx.domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": false,
+            "ops": [{ "kind": "removeTrack", "trackId": fx.other_track_id }]
+        }),
+    );
+    let proposal_id = proposed["proposal"]["proposalId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("proposalId missing: {proposed}"))
+        .to_owned();
+    let _ = run_tool(
+        &mut fx.domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "setTrackName", "trackId": fx.other_track_id, "name": "Renamed" }]
+        }),
+    );
     assert_eq!(fx.listed(&proposal_id)["conflict"], json!(false));
     let merged = fx.merge(&proposal_id);
     assert_eq!(merged["merged"], json!(true), "{merged}");
