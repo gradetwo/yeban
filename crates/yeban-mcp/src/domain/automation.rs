@@ -1872,7 +1872,12 @@ fn tick_fault(
     "nextStep": {
         "tool": "yeban_edit_automation",
         "arguments": Value::Object(template),
-        "action": format!("把 point.tick 改到 0..={max} 范围内后重试")
+        // The template tick is a substituted placeholder (0), not a
+        // correction the caller chose: replaying it as-is would write
+        // tick 0 and may overwrite an existing point there
+        // (ISS-MYCA2R0O-C488FB).
+        "needsReplacement": true,
+        "action": format!("把 point.tick 改到 0..={max} 范围内后重试；模板中的 tick 是占位值，不要原样重放")
     })
 }
 
