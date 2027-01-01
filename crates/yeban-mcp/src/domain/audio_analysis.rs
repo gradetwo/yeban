@@ -1115,6 +1115,39 @@ pub fn apply_project_config_patch(
                     Some(s.to_owned())
                 }
             };
+            // T-FIX-2021237: mode-irrelevant fields must reject loudly
+            // instead of being persisted and silently ignored by the
+            // render resolver. `endPaddingSeconds` is relevant in all
+            // three modes (T-FIX-2021059); `endDurationSeconds` only
+            // applies to `fixedDuration`, `endMarkerName` only to
+            // `marker`. Explicit null already parsed as absent above.
+            let mut irrelevant: Vec<&str> = Vec::new();
+            if end_duration_seconds.is_some()
+                && !matches!(end_mode, yeban_model::ExportEndMode::FixedDuration)
+            {
+                irrelevant.push("endDurationSeconds");
+            }
+            if end_marker_name.is_some() && !matches!(end_mode, yeban_model::ExportEndMode::Marker)
+            {
+                irrelevant.push("endMarkerName");
+            }
+            if !irrelevant.is_empty() {
+                let message = format!(
+                    "`exportEnd` 字段 {} 与 `endMode={mode_str}` 不相关，不会生效；拒绝静默忽略",
+                    irrelevant.join(", ")
+                );
+                return Err(Fault::invalid_param(
+                    message.clone(),
+                    json!({
+                        "code": "InvalidParameterRange",
+                        "message": message,
+                        "fix": "去掉与 endMode 不相关的字段（endDurationSeconds 只用于 fixedDuration，endMarkerName 只用于 marker，endPaddingSeconds 三档通用），或改用对应的 endMode",
+                        "fields": irrelevant,
+                        "endMode": mode_str,
+                        "stateChanged": false,
+                    }),
+                ));
+            }
             if matches!(end_mode, yeban_model::ExportEndMode::FixedDuration)
                 && end_duration_seconds.is_none()
             {
