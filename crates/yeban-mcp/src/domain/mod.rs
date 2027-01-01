@@ -9520,6 +9520,37 @@ fn ensure_render_audio_assets_present(
             "nextStep": {"action": "补齐缺失音频资产后重试渲染；不要声称本次已渲染完整母带", "needsReplacement": true}))
 }
 
+/// 给批量 `outputs[index]` 预检失败的 fault 标注项序号与字段名，
+/// 保留原 reason/rule/hint，调用方能定位是哪一项非法。
+fn annotate_output_item_fault(fault: Fault, index: usize) -> Fault {
+    match fault {
+        Fault::Domain {
+            code,
+            message,
+            data,
+        } => {
+            let mut data = match data {
+                Some(Value::Object(map)) => Value::Object(map),
+                Some(other) => serde_json::json!({ "detail": other }),
+                None => serde_json::json!({}),
+            };
+            if let Value::Object(map) = &mut data {
+                map.insert("index".to_owned(), Value::from(index));
+                map.insert(
+                    "field".to_owned(),
+                    Value::from(format!("outputs[{index}].path")),
+                );
+            }
+            Fault::Domain {
+                code,
+                message: format!("`outputs[{index}]` 非法，整批未渲染未落盘：{message}"),
+                data: Some(data),
+            }
+        }
+        other => other,
+    }
+}
+
 /// `yeban_render_master`。
 fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
@@ -9568,6 +9599,19 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             .enumerate()
             .map(|(index, spec)| request.with_output(spec, index, domain.locale()))
             .collect::<Result<_, _>>()?;
+        // T-FIX-2021305 / ISS-MYCCPGBG-CEB2FA：子项路径合法性（扩展名与
+        // format 不符、占位符/tilde、.yeban/锁文件、活跃工程、沙箱外、
+        // 目录/FIFO/悬空符号链接等 guard 类）同样整批预检：任一项非法
+        // 整批响亮拒绝、零渲染零落盘，不得让合法前项先落盘再报后项非法。
+        // 目标已存在（overwrite=false）与渲染期失败仍逐项披露、部分成功，
+        // 那是运行时状态而非参数非法，语义不变。
+        for (index, item_request) in item_requests.iter().enumerate() {
+            let item_path = item_request
+                .output_path(project_path)
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+            store::guard_file_output(&item_path, Some(project_path), item_request.format())
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+        }
         let sandbox_path = domain.export_sandbox_project_path();
         let mut prepared = Vec::with_capacity(outputs.len());
         for (spec, item_request) in outputs.into_iter().zip(item_requests) {
