@@ -1930,10 +1930,29 @@ fn parse_point(
     reject_unknown_point_fields(object)?;
     let tick = parse_point_tick(arguments, object.get("tick"))?;
     let value = object.get("value").and_then(Value::as_f64).ok_or_else(|| {
+        // ISS-MYBWK8KG-AE2649: a non-numeric `point.value` ("NaN" string,
+        // null, bool, ...) is a TYPE error, not an out-of-range number.
+        // Tag it `valueMustBeNumber` so the recovery layer keeps the
+        // rejected value verbatim, marks the template `needsReplacement`
+        // and asks for a finite number, instead of fabricating a
+        // replayable "clamped" value (-60 dB / 0) the caller never asked
+        // for. Numeric out-of-range below keeps the clamped template.
+        let received = match object.get("value") {
+            None | Some(Value::Null) => Value::Null,
+            Some(Value::String(text)) => Value::String(bounded_echo(text)),
+            Some(other) if other.to_string().len() <= 128 => other.clone(),
+            Some(other) => serde_json::json!({
+                "truncated": true,
+                "receivedChars": other.to_string().len(),
+            }),
+        };
         let mut data = serde_json::json!({
             "field": "point.value",
+            "reason": "valueMustBeNumber",
+            "received": received,
             "lane": lane_name,
             "unit": unit,
+            "hint": "把 `point.value` 改成有限数字后重试；非数值输入没有可钳位的数值，模板不会替你填入任意数值",
         });
         if let Some((min, max)) = domain
             && let Some(obj) = data.as_object_mut()
@@ -1978,7 +1997,46 @@ fn parse_point(
     if lane_kind == LaneKind::DeviceParam
         && let Some(param_name) = resolved_param_name
     {
-        super::notes::validate_device_param_value(param_name, value)?;
+        // ISS-MYBWK8KG-AE2649: the shared DeviceParam validator reports
+        // `deviceParamOutOfRange` without naming the automation field
+        // (builtin params carry no `field` at all, discrete params say
+        // bare `value`), so the recovery layer could not clamp
+        // `point.value` and replayed the illegal number verbatim while
+        // TrackVolume/TrackPan/MidiCc got clamped templates. Pin the
+        // error to `point.value` (batch callers remap it to
+        // `points[i].value`) and backfill the legal range so numeric
+        // out-of-range resolves to the nearest legal bound.
+        super::notes::validate_device_param_value(param_name, value).map_err(|err| match err {
+            Fault::Domain {
+                code,
+                message,
+                data,
+            } => {
+                let mut obj = match data {
+                    Some(Value::Object(obj)) => obj,
+                    _ => Map::new(),
+                };
+                obj.insert("field".to_owned(), Value::from("point.value"));
+                obj.entry("lane".to_owned())
+                    .or_insert_with(|| Value::from(lane_name.clone()));
+                obj.entry("unit".to_owned())
+                    .or_insert_with(|| Value::from(unit));
+                if let Some((min, max)) = domain {
+                    obj.entry("min".to_owned())
+                        .or_insert_with(|| Value::from(min));
+                    obj.entry("max".to_owned())
+                        .or_insert_with(|| Value::from(max));
+                    obj.entry("validRange".to_owned())
+                        .or_insert_with(|| serde_json::json!({ "min": min, "max": max }));
+                }
+                Fault::Domain {
+                    code,
+                    message,
+                    data: Some(Value::Object(obj)),
+                }
+            }
+            other => other,
+        })?;
     }
     if let Some((min, max)) = domain
         && (value < min || value > max)

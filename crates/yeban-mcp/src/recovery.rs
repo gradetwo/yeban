@@ -1446,8 +1446,37 @@ fn sanitize_next_step_arguments(
                     (None, Some(max)) => Some((None, Some(max))),
                     _ => range_from_detail(detail).map(|(min, max)| (Some(min), Some(max))),
                 };
-                if let Some((min, max)) = range
-                    && let Some(value) = clamped_argument_value(template, field, min, max)
+                // ISS-MYBWK8KG-AE2649: an integer-only DeviceParam step
+                // (osc1_wave 0.5 in 0..=8) clamps to itself, so resolve
+                // to the nearest legal integer step; a clamp that leaves
+                // a rejected DeviceParam value unchanged (discrete step
+                // inside the range) is not a correction at all — fall
+                // back to `needsReplacement` instead of claiming a fix
+                // that replays the same illegal value.
+                let clamped = range.and_then(|(min, max)| {
+                    let value = clamped_argument_value(template, field, min, max)?;
+                    let value = if data.get("integerOnly").and_then(Value::as_bool) == Some(true)
+                        && let Some(number) = value.as_f64()
+                    {
+                        let resolved = number
+                            .round()
+                            .clamp(min.unwrap_or(f64::MIN), max.unwrap_or(f64::MAX));
+                        json!(resolved as i64)
+                    } else {
+                        value
+                    };
+                    if reason == "deviceParamOutOfRange"
+                        && value.as_f64().is_some()
+                        && value.as_f64() == argument_field_f64(template, field)
+                    {
+                        return None;
+                    }
+                    Some((min, max, value))
+                });
+                if reason == "deviceParamOutOfRange" && range.is_some() && clamped.is_none() {
+                    return None;
+                }
+                if let Some((min, max, value)) = clamped
                     && set_argument_field(template, field, value.clone())
                 {
                     let range_text = match (min, max) {
