@@ -6264,28 +6264,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             previous_placement,
             source_start_samples,
         }) => {
-            let mut updated = *previous_placement;
-            updated.source_start_samples = Some(*source_start_samples);
-            let previous_cue = project.placement_cues.get(placement_id).cloned();
-            compiled.push(Op::RemoveClipPlacement {
+            // 单字段 op：不再 Remove+Add 整条摆放重建，正交主线编辑
+            // （move/resize/offset/fade/muted）与 cue 身份都能组合且撤销
+            // 只回滚素材内起点（ISS-MYAR0YOB-7BA492）。
+            compiled.push(Op::SetClipPlacementSourceStart {
                 track_id,
                 placement_id: *placement_id,
-                previous_placement: *previous_placement,
-                previous_cue: previous_cue.clone(),
+                old_source_start_samples: previous_placement.source_start_samples,
+                new_source_start_samples: Some(*source_start_samples),
             });
-            compiled.push(Op::AddClipPlacement {
-                track_id,
-                placement: updated,
-            });
-            // 同 id 摆放重建后 cue 身份必须原样挂回，不随素材起点编辑丢失。
-            if let Some(cue) = previous_cue {
-                compiled.push(Op::SetClipPlacementCue {
-                    track_id,
-                    placement_id: *placement_id,
-                    old_cue: None,
-                    new_cue: Some(cue),
-                });
-            }
             format!("改素材内起点: {placement_id} → 第 {source_start_samples} 帧")
         }
         Some(notes::PlacementEdit::Remove { removals }) => {
@@ -6323,26 +6310,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         None => String::new(),
     };
-    if pre_placement_len > 0 && matches!(&placement, Some(notes::PlacementEdit::SourceStart { .. }))
-    {
-        // `sourceStart` compiles to RemoveClipPlacement(previous) followed by
-        // AddClipPlacement(updated); its remove payload is captured from the
-        // pre-call project. Replaying same-placement note ops before that
-        // remove makes the payload stale (RemoveClipPlacement state
-        // mismatch), so apply the placement edit first and the note ops on
-        // the rebuilt placement -- still one atomic op batch / history step.
-        let placement_ops = compiled.split_off(pre_placement_len);
-        compiled.splice(0..0, placement_ops);
-        let mut sim = project.clone();
-        let mut ok = true;
-        for op in &compiled {
-            if op.apply(&mut sim).is_err() {
-                ok = false;
-                break;
-            }
-        }
-        simulated = ok.then_some(sim);
-    } else if let Some(sim) = simulated.as_mut() {
+    if let Some(sim) = simulated.as_mut() {
         for op in &compiled[pre_placement_len..] {
             if op.apply(sim).is_err() {
                 simulated = None;

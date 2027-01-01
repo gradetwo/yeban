@@ -2018,6 +2018,41 @@ fn rebase_op(
                 new_muted,
             })
         }
+        Op::SetClipPlacementSourceStart {
+            track_id,
+            placement_id,
+            mut old_source_start_samples,
+            new_source_start_samples,
+        } => {
+            let current = sim
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(&placement_id))
+                .map(|placement| placement.source_start_samples);
+            if let Some(current) = current
+                && achieved(
+                    &current,
+                    &mut old_source_start_samples,
+                    &new_source_start_samples,
+                )
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetClipPlacementSourceStart {
+                        track_id,
+                        placement_id,
+                        old_source_start_samples,
+                        new_source_start_samples,
+                    },
+                    "摆放素材内起点目标",
+                ));
+            }
+            Rebased::Apply(Op::SetClipPlacementSourceStart {
+                track_id,
+                placement_id,
+                old_source_start_samples,
+                new_source_start_samples,
+            })
+        }
         Op::SetClipPlacementSolo {
             track_id,
             placement_id,
@@ -2708,6 +2743,11 @@ pub(crate) fn is_noop(op: &Op) -> bool {
             new_muted,
             ..
         } => old_muted == new_muted,
+        Op::SetClipPlacementSourceStart {
+            old_source_start_samples,
+            new_source_start_samples,
+            ..
+        } => old_source_start_samples == new_source_start_samples,
         Op::MoveNote {
             delta_tick,
             delta_pitch,
