@@ -93,6 +93,13 @@ impl ProposalSource {
         }
     }
 
+    /// 进程内权威句柄（装配层刷新保存状态用；没有来源即无句柄）。
+    #[cfg(feature = "in-process-mcp")]
+    #[must_use]
+    pub fn authority(&self) -> Option<&ProjectAuthorityHandle> {
+        self.authority.as_ref()
+    }
+
     /// 当前**未合并**的提案清单（权威顺序；没有来源 ⇒ 空）。
     #[must_use]
     pub fn rows(&self) -> Vec<ProposalRowView> {

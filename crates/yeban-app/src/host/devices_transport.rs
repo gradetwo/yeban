@@ -8873,7 +8873,17 @@ pub(super) fn resolve_proposal(
     decision: crate::proposals::ProposalDecision,
 ) {
     match source.resolve(&decision) {
-        Ok(()) => apply_proposal_drawer(ui, source, DrawerIntent::default()),
+        Ok(()) => {
+            apply_proposal_drawer(ui, source, DrawerIntent::default());
+            // T-FIX-2021184：处置已保存提案（拒绝/采纳）改变提案段 ⇒ 工程变脏，
+            // 状态栏必须当场按账本刷新；只刷抽屉会停在「已保存」假成功，
+            // 直到下一次编辑/撤销才翻正。
+            #[cfg(feature = "in-process-mcp")]
+            if let Some(authority) = source.authority() {
+                let port = crate::undo::UndoPort::from_authority(authority.clone());
+                super::project_io::refresh_save_status_after_edit(ui, &port);
+            }
+        }
         Err(message) => {
             apply_proposal_drawer(
                 ui,
