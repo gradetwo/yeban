@@ -2992,6 +2992,19 @@ fn is_default_folder_name(name: &str) -> bool {
         })
 }
 
+/// 这条轨是否文件夹轨 —— 文件夹没有独立模型种类，判据只有三条：已有子轨以
+/// `folder_id` 指向它、它带折叠态（`folder_collapsed` 只由文件夹折叠写入）、
+/// 或它是默认名的 MIDI 轨（空文件夹无人指向、也未必折叠过，只能按默认名
+/// 识别，见 [`NewTrackKind::counts_toward_name`] 的 Folder 臂注释）。
+/// 「移入上方文件夹轨」选目标必须用这个口径：只认「已有子轨」会跳过紧邻的
+/// 空文件夹、把子轨改投更外层祖先（ISS-MYCEWDGS-D9CF3A）。
+#[must_use]
+pub fn is_folder_track(track: &TrackV3, has_children: bool) -> bool {
+    has_children
+        || track.folder_collapsed.is_some()
+        || (track.kind == TrackKind::Midi && is_default_folder_name(&track.name))
+}
+
 /// 界面建轨失败时逐字写出的原因：工程里**没有主总线**。
 pub const TRACK_CREATE_NO_MASTER_REASON: &str =
     "工程没有主总线，无法建轨（0 轨空工程请先打开一个带主总线的工程）";
