@@ -1925,13 +1925,41 @@ fn carries_full_data(tool_name: &str) -> bool {
 }
 
 fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
+    const STRUCTURED_CONTENT_CAP_BYTES: usize = 16 * 1024;
     let is_error = value.get("status").and_then(Value::as_str) == Some("error");
     let facts = if is_error {
         Map::new()
     } else {
         response_facts(&value)
     };
-    let summary = envelope_summary(&value, &facts);
+    let omitted_full_data_bytes: Option<usize> = if !is_error && carries_full_data(tool_name) {
+        // Avoid duplicating huge `data` payloads (e.g. 20k-note clip_pool / full project)
+        // inside `structuredContent`; mirror full `data` only when compact (<= 16 KiB).
+        // T-FIX-2020517: the proposals entry array is the payload of
+        // `yeban_list_proposals` and is bounded by the open-proposal cap,
+        // so it mirrors in full; dropping it past a size cap would leave
+        // only counts and no way to learn a pending proposal id.
+        // ISS-MY53A5KP-DB037A: when a full-data tool's payload exceeds the cap
+        // and only scalar facts remain, disclose the omission instead of
+        // silently returning a tiny stub with success status.
+        if tool_name != "yeban_list_proposals"
+            && let Some(data) = value.get("data").filter(|data| data.is_object())
+            && let Ok(bytes) = serde_json::to_vec(data)
+            && bytes.len() > STRUCTURED_CONTENT_CAP_BYTES
+        {
+            Some(bytes.len())
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let mut summary = envelope_summary(&value, &facts);
+    if let Some(bytes) = omitted_full_data_bytes {
+        summary.push_str(&format!(
+            "; structuredContent omitted (full data in result.data, dataBytes={bytes})"
+        ));
+    }
     let mut map = Map::new();
     map.insert(
         "content".to_owned(),
@@ -1947,16 +1975,21 @@ fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
         map.insert("data".to_owned(), data);
     }
     if !is_error {
-        // Avoid duplicating huge `data` payloads (e.g. 20k-note clip_pool / full project)
-        // inside `structuredContent`; mirror full `data` only when compact (<= 16 KiB).
-        // T-FIX-2020517: the proposals entry array is the payload of
-        // `yeban_list_proposals` and is bounded by the open-proposal cap,
-        // so it mirrors in full; dropping it past a size cap would leave
-        // only counts and no way to learn a pending proposal id.
-        let structured = if carries_full_data(tool_name)
+        let structured = if let Some(bytes) = omitted_full_data_bytes {
+            let mut stub = facts.clone();
+            stub.insert("structuredContentOmitted".to_owned(), Value::Bool(true));
+            stub.insert("fullDataLocation".to_owned(), Value::from("data"));
+            stub.insert("dataBytes".to_owned(), Value::from(bytes));
+            stub.insert(
+                "structuredContentCapBytes".to_owned(),
+                Value::from(STRUCTURED_CONTENT_CAP_BYTES),
+            );
+            Value::Object(stub)
+        } else if carries_full_data(tool_name)
             && let Some(data) = value.get("data").filter(|data| data.is_object())
             && (tool_name == "yeban_list_proposals"
-                || serde_json::to_vec(data).is_ok_and(|bytes| bytes.len() <= 16 * 1024))
+                || serde_json::to_vec(data)
+                    .is_ok_and(|bytes| bytes.len() <= STRUCTURED_CONTENT_CAP_BYTES))
         {
             data.clone()
         } else {
@@ -2277,5 +2310,66 @@ mod t2020566_tests {
         assert_eq!(facts["pendingRenderIds"], serde_json::json!("r-pending"));
         assert_eq!(facts["warningCount"], serde_json::json!(1));
         assert_eq!(facts["warningCodes"], serde_json::json!("pendingRenders"));
+    }
+
+    #[test]
+    fn oversized_query_structured_content_discloses_omission() {
+        let mut tracks = serde_json::Map::new();
+        for index in 0..16 {
+            tracks.insert(
+                format!("track-{index:02}"),
+                serde_json::json!({
+                    "id": format!("track-{index:02}"),
+                    "name": "x".repeat(1200),
+                    "kind": "Midi",
+                }),
+            );
+        }
+        let data = serde_json::json!({"project": {"tracks": tracks}, "snapshotRevision": 7});
+        let value = serde_json::json!({"status": "success", "data": data});
+        let wrapped = wrap_mcp_call_result(value.clone(), "yeban_query_project");
+        let structured = &wrapped["structuredContent"];
+        assert_eq!(structured["structuredContentOmitted"], true, "{wrapped}");
+        assert_eq!(structured["fullDataLocation"], "data", "{wrapped}");
+        assert_eq!(
+            structured["structuredContentCapBytes"],
+            16 * 1024,
+            "{wrapped}"
+        );
+        assert!(
+            structured["dataBytes"].as_u64().unwrap_or(0) > 16 * 1024,
+            "{wrapped}"
+        );
+        assert!(
+            wrapped["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .contains("structuredContent omitted"),
+            "{wrapped}"
+        );
+        assert_eq!(
+            wrapped["data"], value["data"],
+            "full data must remain available"
+        );
+        assert_eq!(
+            wrapped["data"]["project"]["tracks"]
+                .as_object()
+                .map(|map| map.len()),
+            Some(16),
+            "full tracks must remain in result.data: {wrapped}"
+        );
+
+        // Under the cap: full data is mirrored normally without omission keys.
+        let small = serde_json::json!({
+            "status": "success",
+            "data": {"project": {"tracks": {"only": {"id": "only"}}}}
+        });
+        let small_wrapped = wrap_mcp_call_result(small.clone(), "yeban_query_project");
+        assert_eq!(small_wrapped["structuredContent"], small["data"]);
+        assert!(
+            small_wrapped["structuredContent"]
+                .get("structuredContentOmitted")
+                .is_none()
+        );
     }
 }
