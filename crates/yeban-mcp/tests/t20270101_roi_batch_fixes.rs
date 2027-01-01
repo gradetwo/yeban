@@ -2188,3 +2188,103 @@ fn insert_time_shifts_tempo_and_time_signature_map_points() {
         "rejected ripple must not move any map point"
     );
 }
+
+#[test]
+fn set_scene_tempo_type_error_next_step_does_not_drop_tempo() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "scene-tempo-type", 1);
+    let scene_id = deterministic_id("roi-scene-tempo-type").to_canonical_string();
+    let _created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{
+                "kind": "setScene",
+                "scene": { "sceneId": scene_id, "create": true, "name": "SceneTempo" }
+            }]
+        }),
+    );
+    let rejected_args = json!({
+        "autoMerge": true,
+        "ops": [{
+            "kind": "setScene",
+            "scene": { "sceneId": scene_id, "tempo": "fast" }
+        }]
+    });
+    let rejected_call = call("yeban_edit_notes", rejected_args.clone());
+    let rejected = yeban_mcp::recovery::enrich_tool_value(
+        run_result(&mut domain, "yeban_edit_notes", rejected_args),
+        &rejected_call,
+        &domain,
+    );
+    assert_eq!(rejected["status"], "error", "{rejected}");
+    assert_eq!(
+        rejected.pointer("/error/data/reason"),
+        Some(&json!("sceneTempoMustBeNumberOrNull")),
+        "{rejected}"
+    );
+    let next = rejected
+        .pointer("/error/data/nextStep")
+        .expect("nextStep present");
+    assert_eq!(next["needsReplacement"], json!(true), "{rejected}");
+    let args = next["arguments"].clone();
+    assert_eq!(
+        args["ops"][0]["scene"]["tempo"],
+        json!("<replace>"),
+        "nextStep template must keep tempo as a placeholder, not drop it or replay the rejected string: {rejected}"
+    );
+    assert!(
+        next["placeholders"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item == "ops[0].scene.tempo")),
+        "placeholder path must be disclosed: {rejected}"
+    );
+    let replay = run_result(&mut domain, "yeban_edit_notes", args);
+    assert_eq!(
+        replay["status"],
+        json!("error"),
+        "replaying nextStep template must not silently succeed tempo-less: {replay}"
+    );
+
+    // 同批多个 setScene op 都有 tempo 时，按 opIndex 精确定位被拒的那一条。
+    let scene2 = deterministic_id("roi-scene-tempo-type-2").to_canonical_string();
+    let _created2 = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{
+                "kind": "setScene",
+                "scene": { "sceneId": scene2, "create": true, "name": "SceneTempo2" }
+            }]
+        }),
+    );
+    let batch_args = json!({
+        "autoMerge": true,
+        "ops": [
+            { "kind": "setScene", "scene": { "sceneId": scene_id, "tempo": 118.0 } },
+            { "kind": "setScene", "scene": { "sceneId": scene2, "tempo": "fast" } }
+        ]
+    });
+    let batch_call = call("yeban_edit_notes", batch_args.clone());
+    let batch_rejected = yeban_mcp::recovery::enrich_tool_value(
+        run_result(&mut domain, "yeban_edit_notes", batch_args),
+        &batch_call,
+        &domain,
+    );
+    assert_eq!(batch_rejected["status"], "error", "{batch_rejected}");
+    let batch_next = batch_rejected
+        .pointer("/error/data/nextStep")
+        .expect("batch nextStep present");
+    assert_eq!(
+        batch_next["arguments"]["ops"][0]["scene"]["tempo"],
+        json!(118.0),
+        "valid sibling op tempo must stay untouched: {batch_rejected}"
+    );
+    assert_eq!(
+        batch_next["arguments"]["ops"][1]["scene"]["tempo"],
+        json!("<replace>"),
+        "rejected opIndex must get the placeholder: {batch_rejected}"
+    );
+}

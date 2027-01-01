@@ -1219,6 +1219,27 @@ fn resolve_argument_field_path(template: &Map<String, Value>, field: &str) -> Op
     }
 }
 
+/// 批量 `ops` 报错带 `opIndex` 时，把 op 内相对字段（如 `scene.tempo`）
+/// 精确定位到 `ops[i].scene.tempo`，避免同批多个 op 都有同名叶键时
+/// `resolve_argument_field_path` 因 found.len()!=1 而放弃定位。
+fn resolve_op_argument_field_path(
+    template: &Map<String, Value>,
+    data: &Map<String, Value>,
+    field: &str,
+) -> Option<String> {
+    let normalized = field.strip_prefix("arguments.").unwrap_or(field);
+    if let Some(index) = data.get("opIndex").and_then(Value::as_u64) {
+        let candidate = format!("ops[{index}].{normalized}");
+        if let Some(steps) = parse_argument_path(&candidate) {
+            let root = Value::Object(template.clone());
+            if argument_path_get(&root, &steps).is_some() {
+                return Some(candidate);
+            }
+        }
+    }
+    resolve_argument_field_path(template, field)
+}
+
 fn set_argument_field(template: &mut Map<String, Value>, field: &str, value: Value) -> bool {
     let resolved = resolve_argument_field_path(template, field)
         .unwrap_or_else(|| field.strip_prefix("arguments.").unwrap_or(field).to_owned());
@@ -1579,7 +1600,7 @@ fn sanitize_next_step_arguments(
                 {
                     return Some(locale.render(Msg::NextStepRemovedOptional, &[field]));
                 }
-                if let Some(resolved) = resolve_argument_field_path(template, field)
+                if let Some(resolved) = resolve_op_argument_field_path(template, data, field)
                     && (resolved.contains('.') || resolved.contains('['))
                 {
                     let leaf = resolved
@@ -1587,6 +1608,9 @@ fn sanitize_next_step_arguments(
                         .next()
                         .unwrap_or(resolved.as_str())
                         .trim_end_matches(']');
+                    let scene_patch_field = matches!(reason, "sceneTempoMustBeNumberOrNull")
+                        || reason.starts_with("sceneColorMustBe")
+                        || reason.starts_with("sceneNameMustBe");
                     // T-FIX-2021068: a rejected scalar `value` must
                     // never be guessed as a concrete 0 claimed legal:
                     // replaying it wrote an unrequested 0 dB
@@ -1595,6 +1619,10 @@ fn sanitize_next_step_arguments(
                     // placeholder; mark_placeholders flags the
                     // template needsReplacement.
                     let replacement = match leaf {
+                        // setScene 的 `scene.{name,tempo,color}` 类型/格式被拒：
+                        // 保留原字段位置并换成占位符，不能静默丢掉 tempo 让模板
+                        // 重放成无 tempo 的更新，也不回带刚被拒的坏值。
+                        "name" | "tempo" | "color" if scene_patch_field => Some(json!("<replace>")),
                         // T-FIX-2021103: a map-point tick has minimum
                         // 1, so the generic tick correction 0 is itself
                         // illegal and replaying it loops on
@@ -1611,6 +1639,14 @@ fn sanitize_next_step_arguments(
                     if let Some(replacement) = replacement
                         && set_argument_field(template, &resolved, replacement.clone())
                     {
+                        if scene_patch_field {
+                            return Some(format!(
+                                "replaced rejected nested `{resolved}` with a placeholder; fix the \
+                                 scene field before retrying (`name`: non-empty string; `tempo`: \
+                                 number in BPM range or null to clear; `color`: hex color string \
+                                 or null); do not replay verbatim"
+                            ));
+                        }
                         if leaf == "value" {
                             return Some(format!(
                                 "replaced invalid nested `{resolved}` with a placeholder; \
