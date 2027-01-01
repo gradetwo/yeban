@@ -285,6 +285,8 @@ pub struct Domain {
     apply_revision: u64,
     /// **会话状态修订号**：工程/提案/历史/会话资源每次变更或重开都 +1（幂等缓存失效用）。
     state_revision: u64,
+    /// **MCP 保存修订号**：每次 MCP `yeban_save_project` 真正写盘就 +1（宿主据此刷新保存回执）。
+    save_revision: u64,
     /// 资产池代数：只在会话 CAS/资产池内容变化时递增（工程编辑推进 state_revision
     /// 不再触发宿主整池拷贝，ISS-MY7ONQ4P-4E1EB5）。
     asset_generation: u64,
@@ -354,6 +356,7 @@ impl Domain {
             ara_next_id: 1,
             apply_revision: 0,
             state_revision: 0,
+            save_revision: 0,
             asset_generation: 0,
             gesture: None,
             locale: Locale::default(),
@@ -456,6 +459,20 @@ impl Domain {
     #[must_use]
     pub const fn state_revision(&self) -> u64 {
         self.state_revision
+    }
+
+    /// **MCP 保存修订号**（每次真正写盘 +1；仅宿主状态栏刷新用，不改变修订语义）。
+    #[must_use]
+    pub const fn save_revision(&self) -> u64 {
+        self.save_revision
+    }
+
+    /// 最近一次真正落盘写出的容器字节数（未保存/从未写盘时为 `None`）。
+    #[must_use]
+    pub fn last_saved_bytes(&self) -> Option<usize> {
+        self.active
+            .as_ref()
+            .and_then(|active| active.last_saved_bytes)
     }
 
     /// 供幂等缓存绑定的轻量状态令牌：`(state_revision, active_path)`。
@@ -15230,6 +15247,7 @@ fn apply_save(
             domain.asset_generation = domain.asset_generation.saturating_add(1);
         }
     }
+    domain.save_revision = domain.save_revision.saturating_add(1);
     let mut data = serde_json::json!({
         "saved": true,
         "skipped": false,

@@ -560,6 +560,9 @@ fn error_body(kind: &str, detail: &str) -> String {
 }
 
 /// **宿主装的工程修订号观察者**的类型别名（见
+/// [`HttpServer::set_project_revision_sink`]）：当一次 HTTP MCP 调用推进了
+/// 工程施加修订号 **或** 会话状态修订号（含只建 pending 提案、`yeban_save_project`
+/// 落盘等不推进工程内容的变更）时触发；参数是当前工程施加修订号。
 pub type ProjectRevisionSink = Arc<dyn Fn(u64) + Send + Sync>;
 
 /// 宿主装的**工程修订号观察者**（`ROAD-M4-008` 选项 (a) 第 (b) 项）。
@@ -809,14 +812,20 @@ impl HttpServer {
         let (outcome, revision_after) = {
             let mut dispatcher = self.lock();
             let revision_before = dispatcher.domain().apply_revision();
+            let state_before = dispatcher.domain().state_revision();
             let outcome =
                 dispatcher.handle_line(Channel::Http, request.authorization(), &request.body);
             let revision_after = dispatcher.domain().apply_revision();
+            let state_after = dispatcher.domain().state_revision();
             debug_assert!(
                 revision_after >= revision_before,
                 "施加修订号只许单调不降（推进点只有 domain::apply 一处）"
             );
-            let advanced = revision_after != revision_before;
+            debug_assert!(
+                state_after >= state_before,
+                "会话状态修订号只许单调不降（推进点只有 domain::apply 一处）"
+            );
+            let advanced = revision_after != revision_before || state_after != state_before;
             (outcome, advanced.then_some(revision_after))
         };
         if let Some(revision) = revision_after {

@@ -383,6 +383,30 @@ impl ProjectAuthorityHandle {
         self.server.host_domain(Domain::apply_revision)
     }
 
+    /// 权威的**会话状态修订号**：工程/提案/历史/保存每次变更都 +1。
+    #[must_use]
+    pub fn state_revision(&self) -> u64 {
+        self.server.host_domain(Domain::state_revision)
+    }
+
+    /// 权威的**MCP 保存修订号**：每次 `yeban_save_project` 真正写盘 +1。
+    #[must_use]
+    pub fn save_revision(&self) -> u64 {
+        self.server.host_domain(Domain::save_revision)
+    }
+
+    /// 最近一次落盘写出的容器字节数。
+    #[must_use]
+    pub fn last_saved_bytes(&self) -> Option<usize> {
+        self.server.host_domain(Domain::last_saved_bytes)
+    }
+
+    /// 权威会话当前是否有未保存改动（含未合并 pending 提案段）。
+    #[must_use]
+    pub fn is_dirty(&self) -> bool {
+        self.server.host_domain(Domain::is_dirty)
+    }
+
     /// 权威**资产池代数**：只在 CAS/资产池内容变化时递增（工程编辑不推进）。
     #[must_use]
     pub fn asset_generation(&self) -> u64 {

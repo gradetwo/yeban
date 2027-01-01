@@ -8872,6 +8872,7 @@ pub fn apply_proposal_drawer(
         intent.refusal,
     );
     ui.set_musical_pr_proposal_count(values.count);
+    super::project_io::set_pending_proposal_count(ui, values.count);
     ui.set_musical_pr_proposal_ids(strings(&values.ids));
     ui.set_musical_pr_proposal_kinds(strings(&values.kinds));
     ui.set_musical_pr_proposal_titles(strings(&values.titles));

@@ -839,11 +839,27 @@ thread_local! {
     /// 状态栏保存格最近一次落下的保存态事实（UI 线程读写）。
     static SAVE_STATUS_FACT: std::cell::RefCell<Option<SaveStatusFact>> =
         const { std::cell::RefCell::new(None) };
+    /// 待审提案条数（状态栏保存格附带披露；与 Musical PR 抽屉同源）。
+    static SAVE_STATUS_PENDING_PROPOSALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// 保存格渲染：事实文本 + 有待审提案时附带同词表的 pending 计数。
+fn render_save_status(fact: &SaveStatusFact, lang: Language) -> String {
+    let base = fact.render(lang);
+    let pending = SAVE_STATUS_PENDING_PROPOSALS.with(std::cell::Cell::get);
+    if pending == 0 {
+        base
+    } else {
+        format!(
+            "{base} · {}",
+            crate::i18n::trf_in(lang, "待审提案 {} 条", &[pending.to_string()])
+        )
+    }
 }
 
 /// 写保存格：落事实快照并按当前语言渲染。
 pub(super) fn set_save_status_fact(ui: &MainWindow, fact: SaveStatusFact, succeeded: bool) {
-    let text = fact.render(current_language());
+    let text = render_save_status(&fact, current_language());
     SAVE_STATUS_FACT.with(|slot| *slot.borrow_mut() = Some(fact));
     ui.set_save_status(text.into());
     ui.set_save_succeeded(succeeded);
@@ -853,9 +869,18 @@ pub(super) fn set_save_status_fact(ui: &MainWindow, fact: SaveStatusFact, succee
 pub(super) fn refresh_save_status_language(ui: &MainWindow) {
     SAVE_STATUS_FACT.with(|slot| {
         if let Some(fact) = slot.borrow().as_ref() {
-            ui.set_save_status(fact.render(current_language()).into());
+            ui.set_save_status(render_save_status(fact, current_language()).into());
         }
     });
+}
+
+/// 刷新状态栏 pending 提案计数（提案抽屉数据面注入时同步；变化即重渲染保存格）。
+pub(super) fn set_pending_proposal_count(ui: &MainWindow, count: i32) {
+    let count = usize::try_from(count).unwrap_or(0);
+    let changed = SAVE_STATUS_PENDING_PROPOSALS.with(|slot| slot.replace(count) != count);
+    if changed {
+        refresh_save_status_language(ui);
+    }
 }
 
 thread_local! {
@@ -1308,7 +1333,15 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     let (display, graph) = port.display_and_graph();
     let effective =
         crate::dirty_guard::effective_undo_position(&graph, display.head, display.undone);
-    if crate::dirty_guard::current_is_dirty_effective(effective) {
+    let document_dirty = crate::dirty_guard::current_is_dirty_effective(effective);
+    // 纯 pending 提案不推进头节点，必须走提案摘要账本一起判脏；文档已脏时免去摘要计算。
+    let proposals_dirty = if document_dirty {
+        false
+    } else {
+        crate::dirty_guard::set_current_proposals_digest(Some(port.proposals_digest()));
+        crate::dirty_guard::current_proposals_unsaved()
+    };
+    if document_dirty || proposals_dirty {
         set_save_status_fact(ui, SaveStatusFact::Dirty, false);
         return;
     }

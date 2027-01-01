@@ -18,6 +18,12 @@ pub enum ProjectionOutcome {
         /// 投影完之后权威的施加修订号。
         revision: u64,
     },
+    /// 权威只有会话状态变化（pending 提案 / 保存落盘等，工程内容未变）：
+    /// 已刷新状态栏 dirty/pending 披露与保存回执。
+    StateRefreshed {
+        /// 权威当前会话状态修订号。
+        revision: u64,
+    },
     /// 权威的会话没有活跃工程（例如控制面 `yeban_close_project`）⇒ 投影不动。
     NoActiveProject {
         /// 权威当前的施加修订号。
@@ -42,6 +48,10 @@ pub struct AuthorityMirror {
     authority: WeakProjectAuthorityHandle,
     /// 已经投影过的那一版权威修订号。
     projected: AtomicU64,
+    /// 已经刷新过的那一版权威会话状态修订号。
+    state_seen: AtomicU64,
+    /// 已经展示过的那一版权威 MCP 保存修订号。
+    save_seen: AtomicU64,
     /// 判据缝：下一次 `sync_now` 强制走投影失败分支（生产路径永不置位）。
     fail_next_projection: AtomicBool,
     /// `invoke_from_event_loop` 失败时记下的可见回执；下一次 `sync_now` 在 UI 线程展示。
@@ -60,6 +70,8 @@ impl AuthorityMirror {
             window: slint::ComponentHandle::as_weak(ui),
             authority: authority.downgrade(),
             projected: AtomicU64::new(authority.apply_revision()),
+            state_seen: AtomicU64::new(authority.state_revision()),
+            save_seen: AtomicU64::new(authority.save_revision()),
             fail_next_projection: AtomicBool::new(false),
             pending_dispatch_notice: Mutex::new(None),
             dispatch_failures: AtomicU64::new(0),
@@ -101,8 +113,26 @@ impl AuthorityMirror {
         }
         let authority = some_or_return!(self.authority.upgrade(), ProjectionOutcome::AuthorityGone);
         let revision = authority.apply_revision();
-        if self.projected.load(Ordering::SeqCst) >= revision {
+        let state_revision = authority.state_revision();
+        let needs_projection = self.projected.load(Ordering::SeqCst) < revision;
+        let needs_state = self.state_seen.load(Ordering::SeqCst) < state_revision;
+        if !needs_projection && !needs_state {
             return ProjectionOutcome::Unchanged;
+        }
+        if !needs_projection {
+            if !authority.has_project() {
+                return ProjectionOutcome::NoActiveProject { revision };
+            }
+            host::apply_proposal_drawer(
+                ui,
+                &crate::proposals::ProposalSource::from_authority(&authority),
+                host::DrawerIntent::default(),
+            );
+            self.refresh_authority_save_status(ui, &authority);
+            self.state_seen.store(state_revision, Ordering::SeqCst);
+            return ProjectionOutcome::StateRefreshed {
+                revision: state_revision,
+            };
         }
         let fail_next = self.fail_next_projection.swap(false, Ordering::SeqCst);
         let projection = if fail_next {
@@ -130,7 +160,9 @@ impl AuthorityMirror {
                     &crate::proposals::ProposalSource::from_authority(&authority),
                     host::DrawerIntent::default(),
                 );
+                self.refresh_authority_save_status(ui, &authority);
                 self.projected.store(revision, Ordering::SeqCst);
+                self.state_seen.store(state_revision, Ordering::SeqCst);
                 ProjectionOutcome::Reprojected { revision }
             }
             Err(error) => {
@@ -143,6 +175,43 @@ impl AuthorityMirror {
                 ProjectionOutcome::ProjectionFailed { revision }
             }
         }
+    }
+
+    /// 权威状态变化后刷新保存状态栏：MCP 保存落盘则记账保存点并显示保存回执，
+    /// 其余（编辑 / pending 提案 / 合并 / 拒绝）按当前文档与提案账本判脏。
+    fn refresh_authority_save_status(&self, ui: &MainWindow, authority: &ProjectAuthorityHandle) {
+        let save_revision = authority.save_revision();
+        let saved_now = save_revision > self.save_seen.load(Ordering::SeqCst);
+        let port = crate::undo::UndoPort::from_authority(authority.clone());
+        if saved_now {
+            self.save_seen.store(save_revision, Ordering::SeqCst);
+            // 保存之后又发生过其它变更（合批送达）⇒ 不能把当前状态记成保存点。
+            if authority.is_dirty() {
+                host::refresh_save_status_after_edit(ui, &port);
+                return;
+            }
+            let (display, graph) = port.display_and_graph();
+            let effective =
+                crate::dirty_guard::effective_undo_position(&graph, display.head, display.undone);
+            crate::dirty_guard::mark_saved_at(display.head, effective);
+            crate::dirty_guard::mark_saved_fingerprint(port.fingerprint());
+            crate::dirty_guard::mark_saved_proposals_digest(Some(port.proposals_digest()));
+            if let Some(path) = authority.active_path() {
+                crate::autosave::set_current_target(Some(path.clone()));
+                let outcome = crate::save_action::SaveOutcome::Saved {
+                    path,
+                    bytes: authority.last_saved_bytes().unwrap_or(0),
+                    by_authority: true,
+                    missing: Vec::new(),
+                    warning: None,
+                };
+                host::apply_save_outcome(ui, &outcome);
+            } else {
+                host::refresh_save_status_after_edit(ui, &port);
+            }
+            return;
+        }
+        host::refresh_save_status_after_edit(ui, &port);
     }
 
     /// 同一件事的**弱**形态（给已经 marshal 到 UI 线程的闭包用）。
@@ -159,9 +228,8 @@ impl AuthorityMirror {
     pub fn event_loop_sink(mirror: &Arc<Self>) -> ProjectRevisionSink {
         let mirror = Arc::clone(mirror);
         Arc::new(move |revision: u64| {
-            if mirror.projected.load(Ordering::SeqCst) >= revision {
-                return;
-            }
+            // 通知可能只推进了 state_revision（pending 提案 / 保存），此时 apply 修订号
+            // 不变，不能按 projected 提前返回；真实是否需要刷新由 sync_now 读权威判定。
             if mirror
                 .dispatch_queued
                 .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
