@@ -3501,6 +3501,28 @@ fn proposal_rebase_conflict_fault(
         .and_then(Value::as_str)
         .unwrap_or("proposalSlotTargetGone")
         .to_owned();
+    if reason == "duplicateSetTrackNameTarget" {
+        return fault_json!(
+            conflict,
+            "提案对同一音轨改名两次，合并会静默覆盖第一条改名，拒绝合并".to_owned(),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "trackId": detail.get("trackId").cloned().unwrap_or(Value::Null),
+            "firstOpIndex": detail.get("firstOpIndex").cloned().unwrap_or(Value::Null),
+            "opIndex": detail.get("opIndex").cloned().unwrap_or(Value::Null),
+            "firstName": detail.get("firstName").cloned().unwrap_or(Value::Null),
+            "name": detail.get("name").cloned().unwrap_or(Value::Null),
+            "stateChanged": false,
+            "conflictDetail": detail.clone(),
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案，只保留一条 setTrackName（最终名字）重新提案，不要原样重试 merge",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并以单条 setTrackName 重新提案",
+            },
+        );
+    }
     if reason == "duplicateTrackName" {
         let name = detail.get("name").cloned().unwrap_or(Value::Null);
         return fault_json!(

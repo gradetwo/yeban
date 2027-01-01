@@ -115,7 +115,8 @@ pub(super) fn rebase_merge_ops(
         .map(|stamped| stamped.op.clone())
         .collect();
     if !base_moved {
-        let conflict = merge_final_uniqueness_conflict(current, &raw);
+        let conflict = duplicate_set_track_name_conflict(&raw)
+            .or_else(|| merge_final_uniqueness_conflict(current, &raw));
         return RebaseOutcome {
             ops: raw,
             warnings: Vec::new(),
@@ -152,6 +153,7 @@ pub(super) fn rebase_merge_ops(
     // 作者时设备链：随提案 op 顺序推进，slot 寻址按身份解析回原设备。
     let mut chains = snapshot.base_device_chains.clone();
     let mut conflict = None;
+    let duplicate_rename = duplicate_set_track_name_conflict(&raw);
     let ops = rebase_list(
         &mut sim,
         raw,
@@ -161,13 +163,52 @@ pub(super) fn rebase_merge_ops(
         &mut conflict,
     );
     if conflict.is_none() {
-        conflict = merge_final_uniqueness_conflict(current, &ops);
+        conflict = duplicate_rename.or_else(|| merge_final_uniqueness_conflict(current, &ops));
     }
     RebaseOutcome {
         ops,
         warnings,
         conflict,
     }
+}
+
+/// 同一提案内同一音轨两次改名（T-FIX-2021221）：编译期守卫上线前
+/// 落盘的旧提案仍可能携带两条同轨 `SetTrackName`，合并会静默
+/// last-wins 覆盖第一条。与编译期守卫同口径在合并入口响亮拒绝，
+/// list/dryRun 披露共用同一判定；两条轨互换名字不在此列。
+fn duplicate_set_track_name_conflict(ops: &[Op]) -> Option<Value> {
+    fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => flatten(ops, out),
+                other => out.push(other),
+            }
+        }
+    }
+    let mut flat = Vec::new();
+    flatten(ops, &mut flat);
+    let mut renamed: BTreeMap<EntityId, (usize, &str)> = BTreeMap::new();
+    for (index, op) in flat.iter().enumerate() {
+        let Op::SetTrackName {
+            track_id, new_name, ..
+        } = op
+        else {
+            continue;
+        };
+        if let Some(&(first_index, first_name)) = renamed.get(track_id) {
+            return Some(serde_json::json!({
+                "code": "duplicateSetTrackNameTarget",
+                "trackId": track_id.to_canonical_string(),
+                "firstOpIndex": first_index,
+                "opIndex": index,
+                "firstName": first_name,
+                "name": new_name,
+                "hint": "该提案对同一音轨改名两次，合并会静默覆盖第一条：拒绝该提案，只保留一条 setTrackName（最终名字）重新提案",
+            }));
+        }
+        renamed.insert(*track_id, (index, new_name.as_str()));
+    }
+    None
 }
 
 /// 合并终态的音轨名唯一性（T-FIX-2021344）：直接编辑的
@@ -2640,5 +2681,56 @@ pub(crate) fn is_noop(op: &Op) -> bool {
             old_val, new_val, ..
         } => old_val == new_val,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod duplicate_set_track_name_tests {
+    use super::duplicate_set_track_name_conflict;
+    use yeban_model::{EntityId, Op};
+
+    fn rename(track_id: EntityId, old_name: &str, new_name: &str) -> Op {
+        Op::SetTrackName {
+            track_id,
+            old_name: old_name.to_owned(),
+            new_name: new_name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn same_track_double_rename_in_proposal_conflicts() {
+        let track = EntityId::new();
+        let other = EntityId::new();
+        // Legacy proposal shape from the issue: chained old/new names.
+        let conflict = duplicate_set_track_name_conflict(&[
+            rename(track, "Alpha", "First"),
+            rename(track, "First", "Second"),
+        ])
+        .expect("same-track double rename must conflict at merge");
+        assert_eq!(conflict["code"], "duplicateSetTrackNameTarget");
+        assert_eq!(conflict["trackId"], track.to_canonical_string());
+        assert_eq!(conflict["firstOpIndex"], 0);
+        assert_eq!(conflict["opIndex"], 1);
+        assert_eq!(conflict["firstName"], "First");
+        assert_eq!(conflict["name"], "Second");
+
+        // Nested batches are flattened before judging.
+        let nested = duplicate_set_track_name_conflict(&[Op::Batch {
+            ops: vec![
+                rename(track, "Alpha", "First"),
+                rename(track, "First", "Second"),
+            ],
+            description: "legacy".to_owned(),
+        }]);
+        assert!(nested.is_some(), "nested double rename must conflict");
+
+        // Two tracks swapping names stays legal.
+        assert!(
+            duplicate_set_track_name_conflict(&[
+                rename(track, "Alpha", "Beta"),
+                rename(other, "Beta", "Alpha"),
+            ])
+            .is_none()
+        );
     }
 }

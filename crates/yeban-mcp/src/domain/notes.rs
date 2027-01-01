@@ -15727,6 +15727,38 @@ fn duplicate_placement_cue_number_fault(
 /// 目标不存在、重复新建等形态不在此判（编译循环响亮拒绝），终态表只收
 /// 顺序上可达的写入。
 fn validate_batch_final_uniqueness(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
+    // T-FIX-2021221：同一音轨同批两次 setTrackName 在编译期统一拒绝，
+    // dryRun、autoMerge:false 提案创建与 autoMerge:true 三面同口径。
+    // 此前只有 autoMerge:true 的 fast-edit 逐 op 对批前文档 precheck
+    // 会响亮拒绝，dryRun 却报 wouldChangeState=true 成功、提案合并
+    // 静默 last-wins 覆盖第一条改名。已落盘的旧提案由提案合并侧的
+    // duplicate_set_track_name_conflict 同口径拦截。
+    let mut renamed: BTreeMap<EntityId, (usize, &str)> = BTreeMap::new();
+    for (index, op) in ops.iter().enumerate() {
+        let NoteOp::SetTrackName {
+            track_id, new_name, ..
+        } = op
+        else {
+            continue;
+        };
+        if let Some(&(first_index, first_name)) = renamed.get(track_id) {
+            return Err(fault_json!(
+                conflict,
+                format!(
+                    "同一音轨 {track_id} 在同批被 setTrackName 两次（opIndex {first_index} 改为 `{first_name}`、opIndex {index} 改为 `{new_name}`），整批已原子拒绝，工程状态未变"
+                ),
+                "reason": "duplicateSetTrackNameTarget",
+                "trackId": track_id.to_canonical_string(),
+                "firstOpIndex": first_index,
+                "opIndex": index,
+                "firstName": first_name,
+                "name": new_name,
+                "stateChanged": false,
+                "hint": "同一音轨只保留一条 setTrackName（直接给最终名字）；两条轨改名互换或改成不同名字可同批提交",
+            ));
+        }
+        renamed.insert(*track_id, (index, new_name.as_str()));
+    }
     if ops.iter().any(|op| {
         matches!(
             op,
