@@ -1414,6 +1414,21 @@ fn run_gui(
         Rc::clone(&module_paths),
         Rc::new(yeban_app::file_picker::NativeFilePicker),
     );
+    {
+        // ISS-MYACM2TE-CFBB18：启动后台清扫默认导出目录里上次强杀残留的导出临时文件（并披露）。
+        let export_dir = {
+            let paths = module_paths.borrow();
+            paths
+                .export_wav
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .map_or_else(
+                    || std::path::PathBuf::from("."),
+                    std::path::Path::to_path_buf,
+                )
+        };
+        host::spawn_startup_stale_export_temp_sweep(&ui, export_dir);
+    }
     host::wire_humanize_dialog(&ui, Some(Rc::clone(&undo_port)));
     host::wire_drum_gen_dialog(&ui, Some(Rc::clone(&undo_port)));
     host::wire_sound_library_dialog_with(&ui, Some(Rc::clone(&undo_port)));

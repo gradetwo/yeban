@@ -11013,6 +11013,12 @@ pub(super) fn spawn_wav_progress_ticker(
             let percent_for_ui = percent.map_or(-1, i32::from);
             if weak
                 .upgrade_in_event_loop(move |ui| {
+                    // 迟到 tick 不得把已收口的终局回执覆回 in-progress。
+                    if !super::exports_library::WAV_EXPORT_IN_FLIGHT
+                        .load(std::sync::atomic::Ordering::SeqCst)
+                    {
+                        return;
+                    }
                     ui.set_module_status_text(line.into());
                     ui.set_module_status(receipt.into());
                     ui.set_export_wav_progress(percent_for_ui);

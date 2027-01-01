@@ -36,6 +36,26 @@ pub fn set_module_project_dir(
     *paths.borrow_mut() = ModulePaths::from_env_for_project(project_dir);
 }
 
+/// 启动清扫：后台线程扫描默认导出目录，清理上次强杀残留的自家导出临时文件；
+/// 有清理或删除失败时通过模块提示/错误 toast 响亮披露（删除失败附路径与字节数）。
+pub fn spawn_startup_stale_export_temp_sweep(ui: &MainWindow, dir: std::path::PathBuf) {
+    let weak = ui.as_weak();
+    let lang = current_language();
+    let _ = std::thread::Builder::new()
+        .name("yeban-stale-export-temp-sweep".to_owned())
+        .spawn(move || {
+            let sweep = crate::export_wav::sweep_stale_export_temps_in_dir(&dir);
+            let lines = crate::export_wav::stale_export_temp_warning_lines(&sweep, lang);
+            if lines.is_empty() {
+                return;
+            }
+            let failed = !sweep.failed.is_empty();
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                report_notice(&ui, &lines.join(" "), failed);
+            });
+        });
+}
+
 /// **beat 文件导入入口**（T-FIX-2019680）：文件对话框 → 工具面 `yeban_import_beats`
 /// → 待审提案（用户再用提案抽屉的「采纳 / 放弃」处置）。
 ///
@@ -7846,6 +7866,13 @@ pub fn wire_module_actions_with_shared(
             });
             ui.set_export_wav_has_output(false);
             let worker = std::thread::spawn(move || {
+                // ISS-MYACM2TE-CFBB18：先清扫同目录同目标前缀的自家残留临时文件（上次强杀留下的
+                // `.yeban.tmp-*`）；只认自家命名模式，删不掉的路径+字节数随回执/告警响亮披露。
+                let stale_lang = current_language();
+                let stale_sweep = crate::export_wav::sweep_stale_export_temps(&target);
+                let stale_fields = crate::export_wav::stale_export_temp_receipt_fields(&stale_sweep);
+                let stale_lines =
+                    crate::export_wav::stale_export_temp_warning_lines(&stale_sweep, stale_lang);
                 let progress_stop = std::sync::Arc::new(ProgressStop::default());
                 let progress_ticker = spawn_wav_progress_ticker(
                     weak2.clone(),
@@ -7978,6 +8005,7 @@ pub fn wire_module_actions_with_shared(
                                     if auto_limiter_engaged { "on" } else { "off" }
                                 ),
                             ];
+                            fields.extend(stale_fields.iter().cloned());
                             if range_for_result.mode != ExportRangeMode::Full {
                                 fields.extend([
                                     format!("range={}", range_for_result.mode.as_str()),
@@ -8099,6 +8127,7 @@ pub fn wire_module_actions_with_shared(
                             if let Some(durability) = report.durability_warning.as_deref() {
                                 warnings.push(format!("⚠ 持久化警告：{durability}"));
                             }
+                            warnings.extend(stale_lines.iter().cloned());
                             let warning = warnings.join(" ");
                             let durability_clause = report.durability_warning.as_deref().map_or_else(
                                 String::new,
@@ -8151,13 +8180,12 @@ pub fn wire_module_actions_with_shared(
                             )
                         }
                         Err(crate::export_wav::WavExportError::Cancelled) => {
-                            let receipt = module_receipt(
-                                "export-wav",
-                                &[
-                                    "outcome=cancelled".to_owned(),
-                                    format!("path={}", target.display()),
-                                ],
-                            );
+                            let mut cancelled_fields = vec![
+                                "outcome=cancelled".to_owned(),
+                                format!("path={}", target.display()),
+                            ];
+                            cancelled_fields.extend(stale_fields.iter().cloned());
+                            let receipt = module_receipt("export-wav", &cancelled_fields);
                             let disclosure: Box<dyn FnOnce(&mut ExportWavDisclosure)> =
                                 Box::new(|slot| {
                                     slot.preflight = ExportPreflightLine::Cancelled;
@@ -8172,15 +8200,14 @@ pub fn wire_module_actions_with_shared(
                             let next = export_wav_failure_next(&error, lang);
                             // T-FIX-2019878 D：结果行带稳定错误码，可与回执核对。
                             let code = error.code().to_owned();
-                            let receipt = module_receipt(
+                            let mut error_fields = export_error_fields_with_next(
                                 "export-wav",
-                                &export_error_fields_with_next(
-                                    "export-wav",
-                                    error.code(),
-                                    &reason,
-                                    &next,
-                                ),
+                                error.code(),
+                                &reason,
+                                &next,
                             );
+                            error_fields.extend(stale_fields.iter().cloned());
+                            let receipt = module_receipt("export-wav", &error_fields);
                             let disclosure: Box<dyn FnOnce(&mut ExportWavDisclosure)> =
                                 Box::new(move |slot| {
                                     slot.preflight = ExportPreflightLine::Incomplete {

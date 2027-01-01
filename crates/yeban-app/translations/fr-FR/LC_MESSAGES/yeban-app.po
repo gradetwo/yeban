@@ -8762,3 +8762,12 @@ msgstr "Plage d'export inconnue `{}` ; choisissez chanson complète / boucle / s
 
 msgid "没有撤销端口 ⇒ 拿不到当前工程的权威读数"
 msgstr "Pas de port d'annulation ⇒ impossible d'obtenir les lectures autoritaires du projet courant"
+
+msgid "导出进行中：格式已锁定为 {}，完成或取消后才能切换"
+msgstr "Export en cours : format verrouillé sur {} ; changement possible après la fin ou l’annulation"
+
+msgid "已清理上次导出残留的临时文件 {} 个"
+msgstr "{} fichier(s) temporaire(s) résiduel(s) d’une exportation précédente nettoyé(s)"
+
+msgid "残留导出临时文件未能清理：{}（{} 字节，{}）"
+msgstr "Impossible de supprimer le fichier temporaire d’exportation résiduel : {} ({} octets, {})"

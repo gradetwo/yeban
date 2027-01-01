@@ -8762,3 +8762,12 @@ msgstr "Intervalo de exportação desconhecido `{}`; escolha música inteira / l
 
 msgid "没有撤销端口 ⇒ 拿不到当前工程的权威读数"
 msgstr "Sem porta de desfazer ⇒ não é possível obter leituras autoritativas do projeto atual"
+
+msgid "导出进行中：格式已锁定为 {}，完成或取消后才能切换"
+msgstr "Exportando: formato bloqueado em {}; altere após concluir ou cancelar"
+
+msgid "已清理上次导出残留的临时文件 {} 个"
+msgstr "{} arquivo(s) temporário(s) residual(is) de uma exportação anterior removido(s)"
+
+msgid "残留导出临时文件未能清理：{}（{} 字节，{}）"
+msgstr "Não foi possível remover o arquivo temporário de exportação residual: {} ({} bytes, {})"

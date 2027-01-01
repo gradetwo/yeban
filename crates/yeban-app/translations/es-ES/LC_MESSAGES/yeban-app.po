@@ -8762,3 +8762,12 @@ msgstr "Rango de exportación desconocido `{}`; elija canción completa / bucle 
 
 msgid "没有撤销端口 ⇒ 拿不到当前工程的权威读数"
 msgstr "Sin puerto de deshacer ⇒ no se pueden obtener lecturas autoritativas del proyecto actual"
+
+msgid "导出进行中：格式已锁定为 {}，完成或取消后才能切换"
+msgstr "Exportando: formato bloqueado en {}; podrás cambiarlo al terminar o cancelar"
+
+msgid "已清理上次导出残留的临时文件 {} 个"
+msgstr "Se limpiaron {} archivo(s) temporal(es) residual(es) de una exportación anterior"
+
+msgid "残留导出临时文件未能清理：{}（{} 字节，{}）"
+msgstr "No se pudo eliminar el archivo temporal de exportación residual: {} ({} bytes, {})"

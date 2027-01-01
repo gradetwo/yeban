@@ -3404,6 +3404,7 @@ pub use exports_library::set_module_project_dir;
 pub use exports_library::set_preset_list_hook;
 pub use exports_library::sfz_load_progress;
 pub use exports_library::sfz_load_state;
+pub use exports_library::spawn_startup_stale_export_temp_sweep;
 pub use exports_library::stems_export_in_flight;
 pub use exports_library::stems_progress_snapshot;
 pub use exports_library::stems_progress_tick_posts;

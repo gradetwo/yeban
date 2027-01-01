@@ -20,6 +20,181 @@ use yeban_render::wav::{
 /// WAV 位深的**唯一**可接受文本（CLI 与 GUI 共用）。
 pub(crate) const WAV_BIT_DEPTH_CHOICES: &str = "16 | 24 | 32f";
 
+/// 导出临时文件命名中缀（与 `yeban-render::wav::WAV_TEMP_INFIX`、有损/BW64 写入器同源）。
+const WAV_TEMP_INFIX: &str = ".yeban.tmp-";
+const LOSSY_TEMP_INFIX: &str = ".yeban-lossy-tmp-";
+const BW64_TEMP_INFIX: &str = ".yeban-bw64-tmp-";
+
+/// 自家命名模式且删除失败的残留导出临时文件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleExportTempFailure {
+    /// 残留文件的绝对/相对路径（按发现时的原样）。
+    pub path: PathBuf,
+    /// 文件字节数（读不到元数据时为 0，原因里说明）。
+    pub bytes: u64,
+    /// 删除失败原因（底层 IO 错误文本）。
+    pub reason: String,
+}
+
+/// 导出临时文件残留清扫结果（启动清扫与同路径导出前清扫共用）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StaleExportTempSweep {
+    /// 已成功删除的残留临时文件。
+    pub removed: Vec<PathBuf>,
+    /// 识别为自家残留但删除失败的条目（调用方必须响亮披露路径与大小）。
+    pub failed: Vec<StaleExportTempFailure>,
+}
+
+impl StaleExportTempSweep {
+    /// 是否没有任何残留被识别到。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.removed.is_empty() && self.failed.is_empty()
+    }
+}
+
+/// 后缀是否恰好为 `groups` 段非空十进制数字（`<pid>-<nanos>-<seq>` 形态）。
+fn numeric_groups(rest: &str, groups: usize) -> bool {
+    let mut count = 0usize;
+    for part in rest.split('-') {
+        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+            return false;
+        }
+        count += 1;
+    }
+    count == groups
+}
+
+/// `name` 是否为 `target_name` 的自家导出临时文件名（严防误删：目录 + 目标前缀 + 自家后缀三段）。
+fn is_export_temp_for(target_name: &str, name: &str) -> bool {
+    if let Some(rest) = name.strip_prefix(&format!("{target_name}{WAV_TEMP_INFIX}")) {
+        return numeric_groups(rest, 3);
+    }
+    if let Some(rest) = name.strip_prefix(&format!(".{target_name}{LOSSY_TEMP_INFIX}")) {
+        return numeric_groups(rest, 2);
+    }
+    if let Some(rest) = name.strip_prefix(&format!(".{target_name}{BW64_TEMP_INFIX}")) {
+        return numeric_groups(rest, 2);
+    }
+    false
+}
+
+/// `name` 是否匹配任一种自家导出临时文件命名模式（目录级启动清扫用，不依赖已知目标名）。
+fn is_any_export_temp_name(name: &str) -> bool {
+    for (infix, groups) in [
+        (WAV_TEMP_INFIX, 3usize),
+        (LOSSY_TEMP_INFIX, 2),
+        (BW64_TEMP_INFIX, 2),
+    ] {
+        if let Some(position) = name.rfind(infix) {
+            let prefix = &name[..position];
+            let prefix_ok = if infix == WAV_TEMP_INFIX {
+                !prefix.is_empty()
+            } else {
+                prefix.len() > 1 && prefix.starts_with('.')
+            };
+            if prefix_ok && numeric_groups(&name[position + infix.len()..], groups) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn sweep_export_temps_matching(dir: &Path, matches: impl Fn(&str) -> bool) -> StaleExportTempSweep {
+    let mut sweep = StaleExportTempSweep::default();
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return sweep,
+    };
+    for entry in entries.flatten() {
+        // 只碰普通文件：目录、符号链接、设备等一律不删（防误删用户数据）。
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !matches(&name) {
+            continue;
+        }
+        let path = entry.path();
+        let bytes = entry.metadata().map_or(0, |meta| meta.len());
+        match std::fs::remove_file(&path) {
+            Ok(()) => sweep.removed.push(path),
+            Err(error) => sweep.failed.push(StaleExportTempFailure {
+                path,
+                bytes,
+                reason: error.to_string(),
+            }),
+        }
+    }
+    sweep
+}
+
+/// 清扫与 `target` 同目录、同目标名前缀的自家残留导出临时文件（下次同路径导出前调用）。
+#[must_use]
+pub fn sweep_stale_export_temps(target: &Path) -> StaleExportTempSweep {
+    let Some(file_name) = target.file_name().and_then(|name| name.to_str()) else {
+        return StaleExportTempSweep::default();
+    };
+    let dir = target
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    sweep_export_temps_matching(dir, |name| is_export_temp_for(file_name, name))
+}
+
+/// 清扫 `dir` 下全部自家命名的残留导出临时文件（启动时清理上次强杀留下的 `.yeban.tmp-*` 等）。
+#[must_use]
+pub fn sweep_stale_export_temps_in_dir(dir: &Path) -> StaleExportTempSweep {
+    sweep_export_temps_matching(dir, is_any_export_temp_name)
+}
+
+/// 残留清扫结果写入回执的稳定字段（`stale_temp_removed=N` / `stale_temp_failed="..."`）。
+#[must_use]
+pub fn stale_export_temp_receipt_fields(sweep: &StaleExportTempSweep) -> Vec<String> {
+    let mut fields = vec![format!("stale_temp_removed={}", sweep.removed.len())];
+    for failure in &sweep.failed {
+        fields.push(format!(
+            "stale_temp_failed=\"{} ({} bytes: {})\"",
+            failure.path.display(),
+            failure.bytes,
+            failure.reason.replace('"', "\\\"")
+        ));
+    }
+    fields
+}
+
+/// 残留清扫结果给用户看的本地化披露行（清理数 / 删除失败的路径、字节数与原因）。
+#[must_use]
+pub fn stale_export_temp_warning_lines(
+    sweep: &StaleExportTempSweep,
+    lang: crate::cli::Language,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !sweep.removed.is_empty() {
+        lines.push(crate::i18n::trf_in(
+            lang,
+            "已清理上次导出残留的临时文件 {} 个",
+            &[sweep.removed.len().to_string()],
+        ));
+    }
+    for failure in &sweep.failed {
+        lines.push(format!(
+            "⚠ {}",
+            crate::i18n::trf_in(
+                lang,
+                "残留导出临时文件未能清理：{}（{} 字节，{}）",
+                &[
+                    failure.path.display().to_string(),
+                    failure.bytes.to_string(),
+                    failure.reason.clone(),
+                ],
+            )
+        ));
+    }
+    lines
+}
+
 /// 把用户输入的位深文本解析成 [`BitDepth`]：**闭合集合**，⛔ 不猜别名。
 pub(crate) fn parse_wav_bit_depth_token(input: &str) -> Option<BitDepth> {
     match input {

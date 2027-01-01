@@ -8762,3 +8762,12 @@ msgstr "Unbekannter Exportbereich `{}`; wählen Sie ganzes Lied / Loop / Auswahl
 
 msgid "没有撤销端口 ⇒ 拿不到当前工程的权威读数"
 msgstr "Kein Undo-Port ⇒ kann keine autoritativen Messwerte für das aktuelle Projekt abrufen"
+
+msgid "导出进行中：格式已锁定为 {}，完成或取消后才能切换"
+msgstr "Export läuft: Format ist auf {} gesperrt; Wechsel nach Abschluss oder Abbruch möglich"
+
+msgid "已清理上次导出残留的临时文件 {} 个"
+msgstr "{} verbliebene temporäre Datei(en) eines früheren Exports bereinigt"
+
+msgid "残留导出临时文件未能清理：{}（{} 字节，{}）"
+msgstr "Verbliebene temporäre Exportdatei konnte nicht entfernt werden: {} ({} Bytes, {})"

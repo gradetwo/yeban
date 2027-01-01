@@ -49,6 +49,10 @@ export component ExportWavDialog inherits Rectangle {
         : root.format == "flac" ? "FLAC"
         : root.format == "mp3" ? "MP3"
         : root.format == "ogg" ? "OGG" : "WAV";
+    // ISS-MY6ID5JH-00502C：导出在途期间格式控件锁定并披露原因，避免切换与在途结果口径矛盾。
+    out property <string> format-lock-hint: root.exporting
+        ? @tr("导出进行中：格式已锁定为 {}，完成或取消后才能切换", root.container-name)
+        : "";
     out property <[string]> bit-depth-options: root.format == "flac" ? ["16", "24"] : ["16", "24", "32f"];
     in-out property <bool> overwrite-prompt: false;
     in-out property <string> overwrite-target: "";
@@ -401,7 +405,7 @@ export component ExportWavDialog inherits Rectangle {
             UiText {
                 x: Tokens.space-6;
                 y: 56px;
-                visible: root.advanced-open;
+                visible: root.advanced-open && !root.exporting;
                 // 右侧 5 个格式按钮占 280px（x: parent.width - 24px - 256px 起、每个 48px），
                 // 原 `- 48px - 156px` 让标签压到 BW64/FLAC 按钮底下（基线既有），这里让开。
                 width: parent.width - 48px - 280px;
@@ -409,6 +413,26 @@ export component ExportWavDialog inherits Rectangle {
                 text: @tr("ADM 数据目录（BW64 必填）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
+            }
+
+            // 导出在途时的格式锁定披露（原因 + 当前在途格式）；无障碍节点带稳定 id。
+            Rectangle {
+                x: Tokens.space-6;
+                y: 56px;
+                width: parent.width - 48px - 280px;
+                height: 16px;
+                visible: root.exporting;
+                background: transparent;
+                accessible-role: text;
+                accessible-id: "export-wav-format-lock-disclosure";
+                accessible-label: root.format-lock-hint;
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: root.format-lock-hint;
+                    color: Tokens.gold-bright;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
             }
 
             Rectangle {
@@ -422,11 +446,13 @@ export component ExportWavDialog inherits Rectangle {
                 border-width: 1px;
                 border-color: root.format == "wav" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-id: "export-wav-format-wav";
                 accessible-label: "WAV";
                 accessible-checkable: true;
                 accessible-checked: root.format == "wav";
-                accessible-action-default => { root.format = "wav"; }
+                accessible-action-default => { if (!root.exporting) { root.format = "wav"; } }
                 UiText {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: "WAV";
@@ -436,7 +462,7 @@ export component ExportWavDialog inherits Rectangle {
                 }
                 TouchArea {
                     width: parent.width; height: parent.height;
-                    clicked => { root.format = "wav"; }
+                    clicked => { if (!root.exporting) { root.format = "wav"; } }
                 }
             }
             Rectangle {
@@ -450,12 +476,14 @@ export component ExportWavDialog inherits Rectangle {
                 border-width: 1px;
                 border-color: root.format == "bw64" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-id: "export-wav-format-bw64";
                 accessible-label: "BW64";
                 accessible-checkable: true;
                 accessible-checked: root.format == "bw64";
-                accessible-action-default => { root.format = "bw64";
-                    root.advanced-open = true; }
+                accessible-action-default => { if (!root.exporting) { root.format = "bw64";
+                    root.advanced-open = true; } }
                 UiText {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: "BW64";
@@ -465,8 +493,8 @@ export component ExportWavDialog inherits Rectangle {
                 }
                 TouchArea {
                     width: parent.width; height: parent.height;
-                    clicked => { root.format = "bw64";
-                    root.advanced-open = true; }
+                    clicked => { if (!root.exporting) { root.format = "bw64";
+                    root.advanced-open = true; } }
                 }
             }
             Rectangle {
@@ -480,11 +508,13 @@ export component ExportWavDialog inherits Rectangle {
                 border-width: 1px;
                 border-color: root.format == "flac" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-id: "export-wav-format-flac";
                 accessible-label: "FLAC";
                 accessible-checkable: true;
                 accessible-checked: root.format == "flac";
-                accessible-action-default => { root.format = "flac"; if (root.bit-depth == "32f") { root.bit-depth = "24"; } }
+                accessible-action-default => { if (!root.exporting) { root.format = "flac"; if (root.bit-depth == "32f") { root.bit-depth = "24"; } } }
                 UiText {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: "FLAC";
@@ -494,7 +524,7 @@ export component ExportWavDialog inherits Rectangle {
                 }
                 TouchArea {
                     width: parent.width; height: parent.height;
-                    clicked => { root.format = "flac"; if (root.bit-depth == "32f") { root.bit-depth = "24"; } }
+                    clicked => { if (!root.exporting) { root.format = "flac"; if (root.bit-depth == "32f") { root.bit-depth = "24"; } } }
                 }
             }
             Rectangle {
@@ -508,11 +538,13 @@ export component ExportWavDialog inherits Rectangle {
                 border-width: 1px;
                 border-color: root.format == "mp3" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-id: "export-wav-format-mp3";
                 accessible-label: "MP3";
                 accessible-checkable: true;
                 accessible-checked: root.format == "mp3";
-                accessible-action-default => { root.format = "mp3"; }
+                accessible-action-default => { if (!root.exporting) { root.format = "mp3"; } }
                 UiText {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: "MP3";
@@ -522,7 +554,7 @@ export component ExportWavDialog inherits Rectangle {
                 }
                 TouchArea {
                     width: parent.width; height: parent.height;
-                    clicked => { root.format = "mp3"; }
+                    clicked => { if (!root.exporting) { root.format = "mp3"; } }
                 }
             }
             Rectangle {
@@ -536,11 +568,13 @@ export component ExportWavDialog inherits Rectangle {
                 border-width: 1px;
                 border-color: root.format == "ogg" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-id: "export-wav-format-ogg";
                 accessible-label: "OGG";
                 accessible-checkable: true;
                 accessible-checked: root.format == "ogg";
-                accessible-action-default => { root.format = "ogg"; }
+                accessible-action-default => { if (!root.exporting) { root.format = "ogg"; } }
                 UiText {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: "OGG";
@@ -550,7 +584,7 @@ export component ExportWavDialog inherits Rectangle {
                 }
                 TouchArea {
                     width: parent.width; height: parent.height;
-                    clicked => { root.format = "ogg"; }
+                    clicked => { if (!root.exporting) { root.format = "ogg"; } }
                 }
             }
 
@@ -2250,6 +2284,7 @@ export component ExportWavDialog inherits Rectangle {
 
     // T-FIX-2019624 F4：分段组方向键切换（单一定义，鼠标路径不变）。
     public function cycle-format(step: int) {
+        if (root.exporting) { return; }
         if (step > 0) {
             root.format = root.format == "wav" ? "bw64"
                 : root.format == "bw64" ? "flac"
