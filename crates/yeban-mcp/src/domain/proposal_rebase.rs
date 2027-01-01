@@ -16,7 +16,7 @@
 //! 披露；原设备已被主线移除或身份未知时记真冲突，绝不静默落到
 //! 现在占据该 slot 的另一台设备（ISS-MYA9E3OO-1DBE37）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -147,6 +147,7 @@ pub(super) fn rebase_merge_ops(
     // 作者时设备链：随提案 op 顺序推进，slot 寻址按身份解析回原设备。
     let mut chains = snapshot.base_device_chains.clone();
     let mut conflict = None;
+    let skipped_new_notes = skipped_transform_new_notes(current, snapshot);
     let ops = rebase_list(
         &mut sim,
         raw,
@@ -156,6 +157,24 @@ pub(super) fn rebase_merge_ops(
         &snapshot.base_routing_edges,
         &mut conflict,
     );
+    if !ops.is_empty() && conflict.is_none() {
+        for (clip_id, added) in skipped_new_notes {
+            let count = added.len();
+            let sample: Vec<String> = added
+                .iter()
+                .take(8)
+                .map(EntityId::to_canonical_string)
+                .collect();
+            warnings.push(serde_json::json!({
+                "code": "proposalClipTransformSkippedNewNotes",
+                "clipId": clip_id.to_canonical_string(),
+                "skippedNoteCount": count,
+                "skippedNoteIdsSample": sample,
+                "skippedNoteIdsTruncated": count > 8,
+                "hint": "提案的整片段/选区音符变换在创建时按当时的音符集合展开；主线随后在该片段新增的音符不会跟随变换（部分生效）。合并后请核对新音符并按需补一次变换，或撤销本次合并后重新提案",
+            }));
+        }
+    }
     RebaseOutcome {
         ops,
         warnings,
@@ -258,6 +277,39 @@ fn resolve_target(
         },
         other => other,
     }
+}
+
+/// 整片段变换提案（按创建时音符集合展开）合并到已新增音符的主线时，
+/// 列出那些不会跟随变换的新音符（ISS-MY7LCO2C-61F3AD）。只统计提案创建
+/// 时被展开型整片段变换覆盖的片段；紧凑 `ShiftClipNotes` 会在施加时读取
+/// 当前全部音符（新音符跟随），不在此列。
+fn skipped_transform_new_notes(
+    current: &YebanProjectV1,
+    snapshot: &Proposal,
+) -> Vec<(EntityId, Vec<EntityId>)> {
+    let mut skipped = Vec::new();
+    for clip_id in &snapshot.base_transform_clip_ids {
+        let Some(base_ids) = snapshot.base_clip_note_ids.get(clip_id) else {
+            continue;
+        };
+        let base_set: BTreeSet<EntityId> = base_ids.iter().copied().collect();
+        let Some(current_notes) = current
+            .clip_pool
+            .get(clip_id)
+            .and_then(|entry| entry.content.notes())
+        else {
+            continue;
+        };
+        let added: Vec<EntityId> = current_notes
+            .keys()
+            .copied()
+            .filter(|note_id| !base_set.contains(note_id))
+            .collect();
+        if !added.is_empty() {
+            skipped.push((*clip_id, added));
+        }
+    }
+    skipped
 }
 
 /// 顺序 rebase 一列 op：每条对模拟文档判定并施加，后续 op 看到前序结果。
@@ -2476,6 +2528,8 @@ mod tests {
             resolution: None,
             base_device_chains: BTreeMap::new(),
             base_routing_edges: BTreeMap::new(),
+            base_clip_note_ids: BTreeMap::new(),
+            base_transform_clip_ids: BTreeSet::new(),
         }
     }
 

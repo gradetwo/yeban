@@ -114,6 +114,7 @@
         "presetStackedExistingDevices",
         "projectLoadNote",
         "proposalAlreadyApplied",
+        "proposalClipTransformSkippedNewNotes",
         "proposalHeadCommitMissing",
         "proposalInsertDeviceAppended",
         "proposalLyricsRetimed",

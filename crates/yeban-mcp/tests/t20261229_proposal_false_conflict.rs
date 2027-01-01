@@ -641,3 +641,210 @@ fn stale_routing_gain_proposal_conflicts_when_edge_is_retargeted() {
         "{edge}"
     );
 }
+
+/// ISS-MY7LCO2C-61F3AD: a proposal that expanded a clip-level transform over
+/// the notes existing at proposal time must warn when mainline adds new notes
+/// that therefore do not follow the transform.
+#[test]
+fn clip_transform_proposal_warns_when_mainline_adds_notes() {
+    // quantizeClip: only the off-grid note (480 -> 360) emits an op; adding a
+    // mainline note at 700 after the proposal must still be disclosed as
+    // skipped even though the untouched base note at 0 is not in the ops.
+    let mut fx = fixture("clip-transform-quantize");
+    let proposal_id = fx.propose(json!([{ "kind": "quantizeClip", "gridTicks": 360 }]));
+    fx.mainline(json!([{
+        "kind": "add",
+        "note": { "pitch": 60, "startTick": 700, "durationTicks": 120, "velocity": 90 }
+    }]));
+    let merged = fx.merge(&proposal_id);
+    assert_eq!(merged["merged"], json!(true), "{merged}");
+    let warning = merged["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .find(|w| w["code"] == "proposalClipTransformSkippedNewNotes")
+        .unwrap_or_else(|| panic!("missing skipped-new-notes warning: {merged}"));
+    assert_eq!(warning["clipId"], json!(fx.clip_id), "{warning}");
+    assert_eq!(warning["skippedNoteCount"], json!(1), "{warning}");
+    let project = fx.query(json!(["clip_pool.full"]));
+    let clip_notes = project["clip_pool"][&fx.clip_id]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes");
+    let new_note_id = clip_notes
+        .iter()
+        .find(|(_, note)| note["start_tick"] == json!(700))
+        .map(|(id, _)| id.clone())
+        .expect("mainline-added note");
+    assert_eq!(
+        warning["skippedNoteIdsSample"],
+        json!([new_note_id]),
+        "{warning}"
+    );
+    assert!(
+        clip_notes
+            .values()
+            .any(|note| note["start_tick"] == json!(360)),
+        "base off-grid note must be quantized: {clip_notes:?}"
+    );
+    assert_eq!(
+        clip_notes[&new_note_id]["start_tick"],
+        json!(700),
+        "new note is untouched: {clip_notes:?}"
+    );
+}
+
+/// ISS-MY7LCO2C-61F3AD: selection-scoped transpose expands to per-note ops;
+/// mainline-added notes outside that snapshot must be disclosed as skipped.
+#[test]
+fn selection_transpose_proposal_warns_for_new_notes() {
+    let mut fx = fixture("clip-transform-selection");
+    let project = fx.query(json!(["clip_pool.full"]));
+    let selection: Vec<Value> = project["clip_pool"][&fx.clip_id]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes")
+        .keys()
+        .cloned()
+        .map(Value::String)
+        .collect();
+    let proposal_id = fx.propose(json!([{
+        "kind": "transposeClip", "deltaPitch": 12, "noteIds": selection
+    }]));
+    fx.mainline(json!([{
+        "kind": "add",
+        "note": { "pitch": 60, "startTick": 960, "durationTicks": 120, "velocity": 90 }
+    }]));
+    let merged = fx.merge(&proposal_id);
+    assert_eq!(merged["merged"], json!(true), "{merged}");
+    assert!(
+        merged["warnings"].as_array().is_some_and(|warnings| {
+            warnings.iter().any(|warning| {
+                warning["code"] == "proposalClipTransformSkippedNewNotes"
+                    && warning["clipId"] == json!(fx.clip_id)
+                    && warning["skippedNoteCount"] == json!(1)
+            })
+        }),
+        "skipped new note must be disclosed: {merged}"
+    );
+    let project = fx.query(json!(["clip_pool.full"]));
+    let clip_notes = project["clip_pool"][&fx.clip_id]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes");
+    assert_eq!(
+        clip_notes[&fx.note_id]["pitch"],
+        json!(81),
+        "selected base note is transposed: {clip_notes:?}"
+    );
+    let new_note = clip_notes
+        .values()
+        .find(|note| note["start_tick"] == json!(960))
+        .expect("mainline-added note");
+    assert_eq!(
+        new_note["pitch"],
+        json!(60),
+        "new note does not follow the transform: {new_note}"
+    );
+}
+
+/// Compact `ShiftClipNotes` reads all current notes at apply time, so new
+/// mainline notes follow the shift and no skipped-note warning is needed.
+#[test]
+fn compact_transpose_proposal_has_no_skipped_warning() {
+    let mut fx = fixture("clip-transform-compact");
+    let proposal_id = fx.propose(json!([{ "kind": "transposeClip", "deltaPitch": 12 }]));
+    fx.mainline(json!([{
+        "kind": "add",
+        "note": { "pitch": 80, "startTick": 960, "durationTicks": 120, "velocity": 90 }
+    }]));
+    let merged = fx.merge(&proposal_id);
+    assert_eq!(merged["merged"], json!(true), "{merged}");
+    assert!(
+        !merged["warnings"].as_array().is_some_and(|warnings| {
+            warnings
+                .iter()
+                .any(|warning| warning["code"] == "proposalClipTransformSkippedNewNotes")
+        }),
+        "compact shift covers new notes, no skip warning: {merged}"
+    );
+    let project = fx.query(json!(["clip_pool.full"]));
+    let clip_notes = project["clip_pool"][&fx.clip_id]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes");
+    let new_note = clip_notes
+        .values()
+        .find(|note| note["start_tick"] == json!(960))
+        .expect("mainline-added note");
+    assert_eq!(
+        new_note["pitch"],
+        json!(92),
+        "new note follows compact transpose: {new_note}"
+    );
+}
+
+/// Control: no mainline-added notes => no skipped-note warning.
+#[test]
+fn clip_transform_proposal_without_new_notes_has_no_warning() {
+    let mut fx = fixture("clip-transform-no-new");
+    let proposal_id = fx.propose(json!([{ "kind": "quantizeClip", "gridTicks": 360 }]));
+    let merged = fx.merge(&proposal_id);
+    assert_eq!(merged["merged"], json!(true), "{merged}");
+    assert!(
+        !merged["warnings"].as_array().is_some_and(|warnings| {
+            warnings
+                .iter()
+                .any(|warning| warning["code"] == "proposalClipTransformSkippedNewNotes")
+        }),
+        "no new notes, no skipped warning: {merged}"
+    );
+}
+
+/// The recorded transform-clip snapshot survives save/reopen.
+#[test]
+fn clip_transform_warning_survives_save_reopen() {
+    let mut fx = fixture("clip-transform-reopen");
+    let track_id = fx.track_id.clone();
+    let clip_id = fx.clip_id.clone();
+    let proposal_id = fx.propose(json!([{ "kind": "quantizeClip", "gridTicks": 360 }]));
+    let saved = run_tool(&mut fx.domain, "yeban_save_project", json!({}));
+    assert_eq!(saved["saved"], json!(true), "{saved}");
+    let path = fx.path.clone();
+    let dir = fx.dir.clone();
+    fx.dir = dir.join("reopened");
+    drop(fx);
+
+    let mut reopened = Domain::new();
+    let _ = run_tool(
+        &mut reopened,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy() }),
+    );
+    let _ = run_tool(
+        &mut reopened,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [{
+                "kind": "add",
+                "note": { "pitch": 60, "startTick": 700, "durationTicks": 120, "velocity": 90 }
+            }]
+        }),
+    );
+    let merged = run_tool(
+        &mut reopened,
+        "yeban_merge_proposal",
+        json!({ "proposalId": proposal_id }),
+    );
+    assert_eq!(merged["merged"], json!(true), "{merged}");
+    assert!(
+        merged["warnings"].as_array().is_some_and(|warnings| {
+            warnings.iter().any(|warning| {
+                warning["code"] == "proposalClipTransformSkippedNewNotes"
+                    && warning["clipId"] == json!(clip_id)
+                    && warning["skippedNoteCount"] == json!(1)
+            })
+        }),
+        "restored proposal must still disclose skipped new note: {merged}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -5125,6 +5125,7 @@ fn propose_draft_impl(
             base_commit,
             base_undone: domain.undo_display().undone,
             base_digest,
+            base_transform_clip_ids: BTreeSet::new(),
         }),
         include_ops: include_ops(call),
         warnings,
@@ -6354,6 +6355,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 base_commit,
                 base_undone: domain.undo_state().undone(),
                 base_digest: String::new(),
+                base_transform_clip_ids: BTreeSet::new(),
             }),
             include_ops: false,
             warnings: {
@@ -6422,6 +6424,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 base_commit,
                 base_undone: domain.undo_state().undone(),
                 base_digest: String::new(),
+                base_transform_clip_ids: BTreeSet::new(),
             }),
             include_ops: false,
             warnings,
@@ -6440,6 +6443,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             })),
         });
     }
+    let base_transform_clip_ids = notes::expanded_transform_clip_ids(&note_ops, clip_id);
     let mut plan = propose_draft_with_receipt_and_sim(
         domain,
         project,
@@ -6452,12 +6456,14 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         simulated,
     )?;
     if let Plan::Propose {
+        draft,
         param_echoes: echoes_slot,
         resolved_ids: ids_slot,
         warnings: warnings_slot,
         ..
     } = &mut plan
     {
+        draft.base_transform_clip_ids = base_transform_clip_ids;
         *echoes_slot = param_echoes;
         *ids_slot = Value::Object(resolved_ids);
         warnings_slot.extend(transform_warnings);
@@ -16241,6 +16247,11 @@ pub(crate) fn apply_propose(
             .active_project()
             .map(proposal::capture_routing_edges)
             .unwrap_or_default(),
+        base_clip_note_ids: domain
+            .active_project()
+            .map(proposal::capture_clip_note_ids)
+            .unwrap_or_default(),
+        base_transform_clip_ids: draft.base_transform_clip_ids.clone(),
     };
     let wire_projection = if include_ops {
         record.detail()
@@ -19617,6 +19628,11 @@ fn commit_fast_proposal(
             .active_project()
             .map(proposal::capture_routing_edges)
             .unwrap_or_default(),
+        base_clip_note_ids: domain
+            .active_project()
+            .map(proposal::capture_clip_note_ids)
+            .unwrap_or_default(),
+        base_transform_clip_ids: draft.base_transform_clip_ids.clone(),
     };
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
@@ -21055,6 +21071,8 @@ fn execute_gesture(
                     resolution: Some(message),
                     base_device_chains: BTreeMap::new(),
                     base_routing_edges: BTreeMap::new(),
+                    base_clip_note_ids: BTreeMap::new(),
+                    base_transform_clip_ids: BTreeSet::new(),
                 },
             );
             domain.restore_active_branch();
@@ -21485,6 +21503,8 @@ mod tests {
             resolution: None,
             base_device_chains: BTreeMap::new(),
             base_routing_edges: BTreeMap::new(),
+            base_clip_note_ids: BTreeMap::new(),
+            base_transform_clip_ids: BTreeSet::new(),
         };
         let outcome = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
         let (ops, rebase_warnings) = (outcome.ops, outcome.warnings);
@@ -23100,6 +23120,7 @@ mod move_tree_regression_tests {
                 base_commit,
                 base_undone: 0,
                 base_digest: String::new(),
+                base_transform_clip_ids: std::collections::BTreeSet::new(),
                 ops: Vec::new(),
             };
             let _ = commit_fast_proposal(&mut f.domain, &draft, Some(format!("merge {step}")))

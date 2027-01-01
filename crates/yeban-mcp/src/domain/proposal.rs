@@ -1,6 +1,6 @@
 //! 提案（Musical PR）的领域表示与**可追溯记录** [MCP-TOOL-005/006/007/009/010]。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -49,6 +49,10 @@ pub struct ProposalDraft {
     pub base_undone: usize,
     /// 提案基于的工程内容摘要（合并时的冲突判定依据）。
     pub base_digest: String,
+    /// 本次提案中按创建时音符集合展开的整片段变换所针对的片段
+    /// （transposeClip/quantizeClip 等；紧凑 `ShiftClipNotes` 不在内）。
+    /// 合并时据此披露主线随后新增的音符不会跟随变换（ISS-MY7LCO2C-61F3AD）。
+    pub base_transform_clip_ids: BTreeSet<EntityId>,
 }
 
 /// 一条提案记录。
@@ -98,6 +102,12 @@ pub struct Proposal {
     /// 核对端点/类型身份，避免主线把同一 `edgeId` 改连到别的源/目的后
     /// 把旧提案增益静默落到新边上（ISS-MY6TGA8M-FE8425）。
     pub base_routing_edges: BTreeMap<EntityId, RoutingEdge>,
+    /// 提案创建时各 MIDI 片段的音符身份集（clip → note ids）。用于合并时
+    /// 判断整片段变换提案（transposeClip/quantizeClip 等按当时全部音符展开）
+    /// 是否漏掉主线随后新增的音符并披露（ISS-MY7LCO2C-61F3AD）。
+    pub base_clip_note_ids: BTreeMap<EntityId, Vec<EntityId>>,
+    /// 提案创建时按当时音符集合展开的整片段变换所针对的片段集合。
+    pub base_transform_clip_ids: BTreeSet<EntityId>,
 }
 
 /// 提案的**创建序**比较（清单 / 披露 / 落盘段共用同一口径）：
@@ -109,6 +119,21 @@ pub fn creation_order(left: &Proposal, right: &Proposal) -> std::cmp::Ordering {
         .cmp(&right.created_seq)
         .then_with(|| left.created_at.cmp(&right.created_at))
         .then_with(|| left.id.cmp(&right.id))
+}
+
+/// 捕获工程当前各 MIDI 片段的音符身份集（提案创建时调用）。
+#[must_use]
+pub fn capture_clip_note_ids(project: &YebanProjectV1) -> BTreeMap<EntityId, Vec<EntityId>> {
+    project
+        .clip_pool
+        .iter()
+        .filter_map(|(clip_id, entry)| {
+            entry
+                .content
+                .notes()
+                .map(|notes| (*clip_id, notes.keys().copied().collect::<Vec<EntityId>>()))
+        })
+        .collect()
 }
 
 /// 捕获工程当前路由边快照（提案创建时调用）。
@@ -1857,6 +1882,12 @@ struct PersistedProposal {
     /// 创建时路由边快照（旧段无此键时读作空表）。
     #[serde(default)]
     base_routing_edges: Vec<(EntityId, RoutingEdge)>,
+    /// 创建时各 MIDI 片段音符身份集（旧段无此键时读作空表）。
+    #[serde(default)]
+    base_clip_note_ids: Vec<(EntityId, Vec<EntityId>)>,
+    /// 创建时展开型整片段变换针对的片段集合（旧段无此键时读作空集）。
+    #[serde(default)]
+    base_transform_clip_ids: Vec<EntityId>,
 }
 
 /// 提案段信封：`{version, proposals}`。
@@ -1902,6 +1933,12 @@ pub fn proposals_segment(
                 .iter()
                 .map(|(edge_id, edge)| (*edge_id, *edge))
                 .collect(),
+            base_clip_note_ids: record
+                .base_clip_note_ids
+                .iter()
+                .map(|(clip_id, ids)| (*clip_id, ids.clone()))
+                .collect(),
+            base_transform_clip_ids: record.base_transform_clip_ids.iter().copied().collect(),
         })
         .collect();
     if open.is_empty() {
@@ -1997,6 +2034,8 @@ pub fn restore_proposals(
             resolution: None,
             base_device_chains: record.base_device_chains.into_iter().collect(),
             base_routing_edges: record.base_routing_edges.into_iter().collect(),
+            base_clip_note_ids: record.base_clip_note_ids.into_iter().collect(),
+            base_transform_clip_ids: record.base_transform_clip_ids.into_iter().collect(),
         };
         if restored.insert(proposal.id, proposal).is_some() {
             return Err(RestoreProposalsError::DuplicateId { id: record.id });

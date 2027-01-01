@@ -10585,6 +10585,46 @@ fn clip_placement_not_found_hint(track: &TrackV3, placement_id: &EntityId) -> St
     }
 }
 
+/// 本次编辑中按**创建时音符集合**展开的整片段变换（transposeClip/quantizeClip/
+/// invertClip/retrogradeClip/... 展开成逐音 op）所针对的片段身份集。
+/// 紧凑 `ShiftClipNotes` 在施加时读取当前全部音符（新音符会跟随），不在此列。
+/// 提案记录此集合，合并时若主线在片段里新增了音符，据此披露新音符不会
+/// 跟随变换（ISS-MY7LCO2C-61F3AD）。
+#[must_use]
+pub(crate) fn expanded_transform_clip_ids(
+    ops: &[NoteOp],
+    envelope_clip_id: EntityId,
+) -> BTreeSet<EntityId> {
+    let mut clips = BTreeSet::new();
+    for op in ops {
+        let mut record = |clip_ids: &Option<Vec<EntityId>>| match clip_ids {
+            Some(ids) => clips.extend(ids.iter().copied()),
+            None => {
+                clips.insert(envelope_clip_id);
+            }
+        };
+        match op {
+            NoteOp::TransposeClip { selection, .. } | NoteOp::ShiftClip { selection, .. }
+                if !selection.is_empty() =>
+            {
+                clips.insert(envelope_clip_id);
+            }
+            NoteOp::QuantizeClip { .. }
+            | NoteOp::InvertClip { .. }
+            | NoteOp::HumanizeClip { .. }
+            | NoteOp::VelocityShapeClip { .. }
+            | NoteOp::ChordStaggerClip { .. } => {
+                clips.insert(envelope_clip_id);
+            }
+            NoteOp::ScaleSnapClip { clip_ids, .. }
+            | NoteOp::ModeTransformClip { clip_ids, .. }
+            | NoteOp::RetrogradeClip { clip_ids, .. } => record(clip_ids),
+            _ => {}
+        }
+    }
+    clips
+}
+
 /// [`compile`] 的带回显变体（第五份报告 A-3）：除编译出的 `Op` 外，还按出现顺序
 pub fn compile_with_param_echoes(
     project: &YebanProjectV1,

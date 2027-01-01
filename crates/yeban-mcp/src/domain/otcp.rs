@@ -1236,6 +1236,7 @@ fn plan_succeeded_job(
         base_commit,
         base_undone: domain.undo_display().undone,
         base_digest,
+        base_transform_clip_ids: std::collections::BTreeSet::new(),
     };
     Ok(Plan::OtcpDeliver {
         draft: Box::new(draft),
