@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::display_name::is_invisible_or_control;
 use crate::error::ModelError;
 use crate::ids::{AssetHash, EntityId};
 use crate::music::{CurveType, MidiNote};
@@ -1357,8 +1358,11 @@ impl PlacementCue {
     /// 空串是清除该字段的规范形（与 `null` 同义，落盘时整条 cue 规范化
     /// 为 `None`）；非空但纯空白不是清除，必须响亮拒绝而不是原样持久化
     /// （ISS-MY9WZ6LI-4E1FD4）。`name`/`number` 是单行标识，tab 等控制
-    /// 字符一律拒绝；`notes` 允许多行文本（`\n`/`\r`/`\t`）。超长单独
-    /// 报实际长度与上限，不复用空/空白/控制字符的文案。
+    /// 字符一律拒绝；`notes` 允许多行文本（`\n`/`\r`/`\t`）。字符口径
+    /// 与显示名守卫共用 [`is_invisible_or_control`]，含 U+2028/U+2029
+    /// 行/段分隔符（T-FIX-2021197：非控制字符却能拆 cueSheetText 的
+    /// 行，`notes` 亦不放行，换行请用 `\n`）。超长单独报实际长度与
+    /// 上限，不复用空/空白/控制字符的文案。
     pub fn validate(&self) -> Result<(), ModelError> {
         const MAX_CUE_NAME: usize = 200;
         const MAX_CUE_NUMBER: usize = 64;
@@ -1386,8 +1390,7 @@ impl PlacementCue {
                 return Err(ModelError::InvalidDisplayName { field });
             }
             if text.chars().any(|c| {
-                (c.is_control() && !(multiline && matches!(c, '\n' | '\r' | '\t')))
-                    || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+                is_invisible_or_control(c) && !(multiline && matches!(c, '\n' | '\r' | '\t'))
             }) {
                 return Err(ModelError::InvalidDisplayName { field });
             }
