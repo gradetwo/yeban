@@ -325,6 +325,13 @@ fn proposal_summary_schema() -> Value {
             "opKinds": {"type": "array", "items": {"type": "string"}},
             "opSummary": {"type": "array", "items": {"type": "object"}},
             "opSummaryTruncated": {"type": "boolean"},
+            "placementResults": {
+                "type": "array",
+                "description": "批量 placementIds move/remove 逐项结果（至多 8 条，placementResultCount 为总数，placementResultsTruncated 标截断）：placementId/success/action 与受影响 cue（cueNumber/cueName）、重叠冲突（overlaps[].otherPlacementId）身份；structuredContent 同步带此字段",
+                "items": {"type": "object"}
+            },
+            "placementResultCount": {"type": "integer", "minimum": 0},
+            "placementResultsTruncated": {"type": "boolean"},
             "removedEdges": {"type": "array", "items": removed_edge_items()},
             "disconnectedRoutingEdgeCount": {"type": "integer", "minimum": 0},
             "removedEdgesTruncated": {"type": "boolean"}
@@ -1612,6 +1619,13 @@ fn edit_notes() -> Value {
             "insertedDeviceIds": {"type": "array", "items": {"type": "string"}},
             "createdTrackIds": {"type": "array", "items": {"type": "string"}},
             "proposalCreated": {"type": "boolean"},
+            "placementResults": {
+                "type": "array",
+                "description": "批量 placementIds move/remove 逐项结果（至多 8 条，placementResultCount 为总数，placementResultsTruncated 标截断）：placementId/success/action 与受影响 cue（cueNumber/cueName）、重叠冲突（overlaps[].otherPlacementId）身份；structuredContent 同步带此字段",
+                "items": {"type": "object"}
+            },
+            "placementResultCount": {"type": "integer", "minimum": 0},
+            "placementResultsTruncated": {"type": "boolean"},
             "removedEdges": {"type": "array", "items": removed_edge_items()},
             "disconnectedRoutingEdgeCount": {"type": "integer", "minimum": 0},
             "removedEdgesTruncated": {"type": "boolean"},

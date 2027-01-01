@@ -4932,6 +4932,9 @@ struct ReceiptRequest {
     /// cue/波纹平移/裁剪计数与有界清单），deleteRange 与单删回执不得只报
     /// 全零音符计数。
     placement_impact: Option<Value>,
+    /// T-FIX-2021332 (ISS-MYCE78EL-E212C0)：批量 move/remove 逐项结果
+    /// （placementId/成败/受影响 cue 与重叠冲突身份），不得只有聚合计数。
+    placement_results: Option<Value>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
     /// 音符变更的去重统计（ISS-MY7V9EYB-3AC121 / ISS-MY7V9N8B-705A83）。
@@ -5189,6 +5192,13 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
     }
     if let Some(impact) = request.placement_impact
         && let Some(fields) = impact.as_object()
+    {
+        for (key, value) in fields {
+            receipt.insert(key.clone(), value.clone());
+        }
+    }
+    if let Some(results) = request.placement_results
+        && let Some(fields) = results.as_object()
     {
         for (key, value) in fields {
             receipt.insert(key.clone(), value.clone());
@@ -5973,6 +5983,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 placement_batch: None,
                 placement_removed: None,
                 placement_impact: None,
+                placement_results: None,
                 added_notes,
                 note_mutation,
             },
@@ -6596,6 +6607,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             _ => None,
         },
         placement_impact: placement_impact_receipt(project, &compiled),
+        placement_results: placement_batch_results(
+            project,
+            placement.as_ref(),
+            &placement_warnings,
+        ),
         added_notes,
         note_mutation,
     };
@@ -18097,6 +18113,112 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
     warnings
 }
 
+/// T-FIX-2021332 (ISS-MYCE78EL-E212C0)：批量 `placementIds` move/remove 的
+/// 逐项成功披露。整批原子校验意味着成功回执里每项都成功（任一 id 无效
+/// 整批点名拒绝，不存在部分成功），但回执仍须逐项点名 placementId、
+/// 成败、受影响 cue 与重叠冲突项身份，不能只有聚合计数与逗号字符串
+/// warningCodes。清单与摆放影响回执同口径有界（至多 8 条），总数与
+/// 截断标记恒带，选择集大小不静默。
+fn placement_batch_results(
+    project: &YebanProjectV1,
+    placement: Option<&notes::PlacementEdit>,
+    warnings: &[Value],
+) -> Option<Value> {
+    const MAX_RESULT_ENTRIES: usize = 8;
+    fn cue_fields(project: &YebanProjectV1, entry: &mut Value, placement_id: EntityId) {
+        if let Some(cue) = project.placement_cues.get(&placement_id) {
+            entry["cueNumber"] = Value::from(cue.number.clone());
+            entry["cueName"] = Value::from(cue.name.clone());
+        }
+    }
+    fn overlaps(warnings: &[Value], placement_id: EntityId) -> Vec<Value> {
+        let id = placement_id.to_canonical_string();
+        warnings
+            .iter()
+            .filter(|warning| {
+                warning.get("code").and_then(Value::as_str) == Some("placementOverlap")
+                    && (warning.get("placementId").and_then(Value::as_str) == Some(id.as_str())
+                        || warning.get("otherPlacementId").and_then(Value::as_str)
+                            == Some(id.as_str()))
+            })
+            .map(|warning| {
+                let other = if warning.get("placementId").and_then(Value::as_str)
+                    == Some(id.as_str())
+                {
+                    warning.get("otherPlacementId").cloned()
+                } else {
+                    warning.get("placementId").cloned()
+                };
+                serde_json::json!({
+                    "otherPlacementId": other.unwrap_or(Value::Null),
+                    "otherClipId": warning.get("otherClipId").cloned().unwrap_or(Value::Null),
+                    "trackId": warning.get("trackId").cloned().unwrap_or(Value::Null),
+                    "overlapStartTick": warning.get("overlapStartTick").cloned().unwrap_or(Value::Null),
+                    "overlapEndTick": warning.get("overlapEndTick").cloned().unwrap_or(Value::Null),
+                    "sameStart": warning.get("sameStart").cloned().unwrap_or(Value::Null),
+                })
+            })
+            .collect()
+    }
+    let entries: Vec<Value> = match placement {
+        Some(notes::PlacementEdit::MoveBatch { moves, .. }) if moves.len() > 1 => moves
+            .iter()
+            .map(|item| {
+                let clip_id = project
+                    .tracks
+                    .get(&item.track_id)
+                    .and_then(|track| track.clips.get(&item.placement_id))
+                    .or_else(|| {
+                        project
+                            .tracks
+                            .get(&item.target_track_id)
+                            .and_then(|track| track.clips.get(&item.placement_id))
+                    })
+                    .map(|placement| placement.clip_id.to_canonical_string());
+                let mut entry = serde_json::json!({
+                    "placementId": item.placement_id.to_canonical_string(),
+                    "success": true,
+                    "action": "move",
+                    "sourceTrackId": item.track_id.to_canonical_string(),
+                    "targetTrackId": item.target_track_id.to_canonical_string(),
+                    "oldStartTick": item.previous_start_tick,
+                    "newStartTick": item.new_start_tick,
+                    "overlaps": overlaps(warnings, item.placement_id),
+                });
+                if let Some(clip_id) = clip_id {
+                    entry["clipId"] = Value::from(clip_id);
+                }
+                cue_fields(project, &mut entry, item.placement_id);
+                entry
+            })
+            .collect(),
+        Some(notes::PlacementEdit::Remove { removals }) if removals.len() > 1 => removals
+            .iter()
+            .map(|item| {
+                let mut entry = serde_json::json!({
+                    "placementId": item.placement_id.to_canonical_string(),
+                    "success": true,
+                    "action": "remove",
+                    "trackId": item.track_id.to_canonical_string(),
+                    "clipId": item.previous_placement.clip_id.to_canonical_string(),
+                    "startTick": item.previous_placement.start_tick,
+                    "durationTicks": item.previous_placement.duration_ticks,
+                    "overlaps": [],
+                });
+                cue_fields(project, &mut entry, item.placement_id);
+                entry
+            })
+            .collect(),
+        _ => return None,
+    };
+    let total = entries.len();
+    Some(serde_json::json!({
+        "placementResults": entries.into_iter().take(MAX_RESULT_ENTRIES).collect::<Vec<_>>(),
+        "placementResultCount": total,
+        "placementResultsTruncated": total > MAX_RESULT_ENTRIES,
+    }))
+}
+
 /// ISS-MYAF7961-1F6C85：从编译后 op 汇总摆放影响进回执——被删摆放、
 /// 被销毁的 placement cue、波纹/批量平移的幸存摆放、被裁剪的摆放。
 /// deleteRange 与单删此前回执只有全零音符计数，调用方无从审计 cue
@@ -20404,6 +20526,25 @@ fn apply_placement_move_fast(
         "nextStep": next_step_after_landed(),
     });
     if let Some(object) = data.as_object_mut() {
+        // T-FIX-2021332: the fast batch-move receipt carries the same
+        // per-item placementResults as the proposal path; aggregate
+        // counts plus comma-joined warningCodes are not disclosure.
+        if moved_count > 1
+            && let Some(project) = domain.active_project()
+            && let Some(results) = placement_batch_results(
+                project,
+                Some(&notes::PlacementEdit::MoveBatch {
+                    moves: fast.moves.clone(),
+                    delta_tick: fast.delta_tick,
+                }),
+                &warnings,
+            )
+            && let Some(fields) = results.as_object()
+        {
+            for (key, value) in fields {
+                object.insert(key.clone(), value.clone());
+            }
+        }
         if fast.relative {
             object.insert("deltaTick".to_owned(), Value::from(fast.delta_tick));
         } else if let Some(item) = fast.moves.first() {

@@ -1794,6 +1794,35 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert(key.to_owned(), Value::from(count));
             }
         }
+        // T-FIX-2021332 (ISS-MYCE78EL-E212C0): per-item batch placement
+        // results are structured disclosure, not a scalar fact; promote
+        // them (bounded at the source) so structuredContent-only clients
+        // see placementId/success/cue/overlap identity instead of only
+        // aggregate counts and comma-joined warningCodes.
+        let results_source = data
+            .get("placementResults")
+            .filter(|results| results.as_array().is_some_and(|items| !items.is_empty()))
+            .map(|results| (data, results))
+            .or_else(|| {
+                data.get("preview")
+                    .and_then(Value::as_object)
+                    .and_then(|preview| {
+                        preview
+                            .get("placementResults")
+                            .filter(|results| {
+                                results.as_array().is_some_and(|items| !items.is_empty())
+                            })
+                            .map(|results| (preview, results))
+                    })
+            });
+        if let Some((source, results)) = results_source {
+            facts.insert("placementResults".to_owned(), results.clone());
+            for key in ["placementResultCount", "placementResultsTruncated"] {
+                if let Some(value) = source.get(key) {
+                    facts.insert(key.to_owned(), value.clone());
+                }
+            }
+        }
         if let Some(warnings) = response_warnings(data) {
             facts.insert("warningCount".to_owned(), Value::from(warnings.len()));
             let codes: Vec<String> = warnings
@@ -2244,7 +2273,9 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
         pairs.extend(
             facts
                 .iter()
-                .filter(|(key, _)| !LEAD_KEYS.contains(&key.as_str()))
+                .filter(|(key, _)| {
+                    !LEAD_KEYS.contains(&key.as_str()) && key.as_str() != "placementResults"
+                })
                 .map(|(key, item)| format!("{key}={}", fact_text(item))),
         );
         if value
