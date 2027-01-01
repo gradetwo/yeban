@@ -3502,6 +3502,22 @@ fn proposal_slot_conflict_fault(proposal_id: EntityId, base_moved: bool, detail:
         .and_then(Value::as_str)
         .unwrap_or("proposalSlotTargetGone")
         .to_owned();
+    if reason == "proposalRoutingEdgeRetargeted" {
+        return fault_json!(
+            conflict,
+            "提案的路由增益目标边已被主线改连到别的端点或类型，拒绝把增益静默落到新边上".to_owned(),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "edgeConflict": detail.clone(),
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案并按当前路由边重新提案；或先撤销主线改连后重试合并",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并按当前路由边重新提案，不要原样重试 merge",
+            },
+        );
+    }
     fault_json!(
         conflict,
         "提案 slot 寻址的原设备已不在当前设备链上（或身份未知），拒绝静默改指合并".to_owned(),
@@ -16221,6 +16237,10 @@ pub(crate) fn apply_propose(
             .active_project()
             .map(proposal::capture_device_chains)
             .unwrap_or_default(),
+        base_routing_edges: domain
+            .active_project()
+            .map(proposal::capture_routing_edges)
+            .unwrap_or_default(),
     };
     let wire_projection = if include_ops {
         record.detail()
@@ -19593,6 +19613,10 @@ fn commit_fast_proposal(
             .active_project()
             .map(proposal::capture_device_chains)
             .unwrap_or_default(),
+        base_routing_edges: domain
+            .active_project()
+            .map(proposal::capture_routing_edges)
+            .unwrap_or_default(),
     };
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
@@ -21030,6 +21054,7 @@ fn execute_gesture(
                     resolved_at: Some(now_ms),
                     resolution: Some(message),
                     base_device_chains: BTreeMap::new(),
+                    base_routing_edges: BTreeMap::new(),
                 },
             );
             domain.restore_active_branch();
@@ -21459,6 +21484,7 @@ mod tests {
             resolved_at: None,
             resolution: None,
             base_device_chains: BTreeMap::new(),
+            base_routing_edges: BTreeMap::new(),
         };
         let outcome = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
         let (ops, rebase_warnings) = (outcome.ops, outcome.warnings);

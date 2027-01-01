@@ -20,7 +20,9 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use yeban_model::{AutomationTarget, ClipContent, EntityId, MidiNote, Op, YebanProjectV1};
+use yeban_model::{
+    AutomationTarget, ClipContent, EntityId, MidiNote, Op, RoutingEdge, YebanProjectV1,
+};
 
 use super::proposal::Proposal;
 
@@ -151,6 +153,7 @@ pub(super) fn rebase_merge_ops(
         &mut pairs,
         &mut warnings,
         &mut chains,
+        &snapshot.base_routing_edges,
         &mut conflict,
     );
     RebaseOutcome {
@@ -265,6 +268,7 @@ fn rebase_list(
     pairs: &mut BTreeMap<(EntityId, EntityId), NotePair>,
     warnings: &mut Vec<Value>,
     chains: &mut BTreeMap<EntityId, Vec<EntityId>>,
+    base_routing_edges: &BTreeMap<EntityId, RoutingEdge>,
     conflict: &mut Option<Value>,
 ) -> Vec<Op> {
     let mut out = Vec::with_capacity(raw.len());
@@ -275,7 +279,15 @@ fn rebase_list(
             continue;
         }
         let warnings_before = warnings.len();
-        match rebase_op(sim, op, pairs, warnings, chains, conflict) {
+        match rebase_op(
+            sim,
+            op,
+            pairs,
+            warnings,
+            chains,
+            base_routing_edges,
+            conflict,
+        ) {
             Rebased::Drop => {}
             // 已达成改写成的 no-op（旧值 == 新值）可安全丢弃：留在合并
             // 提交里会让 undo/redo 游标推导误判（cursorProjectMismatch）。
@@ -380,6 +392,7 @@ fn rebase_op(
     pairs: &mut BTreeMap<(EntityId, EntityId), NotePair>,
     warnings: &mut Vec<Value>,
     chains: &mut BTreeMap<EntityId, Vec<EntityId>>,
+    base_routing_edges: &BTreeMap<EntityId, RoutingEdge>,
     conflict: &mut Option<Value>,
 ) -> Rebased {
     match op {
@@ -388,7 +401,15 @@ fn rebase_op(
             // 还会把重组后的 Batch 施加一次，故先快照、判定后还原，
             // 由外层统一推进，避免重复施加。
             let snapshot = sim.clone();
-            let inner = rebase_list(sim, ops, pairs, warnings, chains, conflict);
+            let inner = rebase_list(
+                sim,
+                ops,
+                pairs,
+                warnings,
+                chains,
+                base_routing_edges,
+                conflict,
+            );
             *sim = snapshot;
             if inner.is_empty() {
                 Rebased::Drop
@@ -1919,6 +1940,33 @@ fn rebase_op(
             mut old_gain_db,
             new_gain_db,
         } => {
+            if let Some(original) = base_routing_edges.get(&edge_id)
+                && let Some(current) = sim.routing_graph.edges.get(&edge_id)
+                && (current.source_node != original.source_node
+                    || current.destination_node != original.destination_node
+                    || current.kind != original.kind
+                    || current.source_lane != original.source_lane
+                    || current.dest_lane != original.dest_lane)
+            {
+                note_slot_conflict(
+                    conflict,
+                    serde_json::json!({
+                        "code": "proposalRoutingEdgeRetargeted",
+                        "op": "SetRoutingGain",
+                        "edgeId": edge_id.to_canonical_string(),
+                        "sourceNode": current.source_node.to_canonical_string(),
+                        "destinationNode": current.destination_node.to_canonical_string(),
+                        "proposalSourceNode": original.source_node.to_canonical_string(),
+                        "proposalDestinationNode": original.destination_node.to_canonical_string(),
+                        "hint": "提案创建后主线把同一路由边身份改连到了别的端点/类型：拒绝把旧提案的增益静默落到新边上，请核对后重新提案",
+                    }),
+                );
+                return Rebased::Conflict(Op::SetRoutingGain {
+                    edge_id,
+                    old_gain_db,
+                    new_gain_db,
+                });
+            }
             if let Some(edge) = sim.routing_graph.edges.get(&edge_id)
                 && achieved(&edge.gain_db, &mut old_gain_db, &new_gain_db)
             {
@@ -2427,6 +2475,7 @@ mod tests {
             resolved_at: None,
             resolution: None,
             base_device_chains: BTreeMap::new(),
+            base_routing_edges: BTreeMap::new(),
         }
     }
 

@@ -584,3 +584,60 @@ fn true_conflict_next_step_guides_reject_and_repropose() {
         "nextStep must guide reject+repropose: {rejected}"
     );
 }
+
+/// ISS-MY6TGA8M-FE8425: a stale `setRoutingGain` proposal must not silently
+/// land its gain on a different edge when mainline reconnects the same
+/// `edgeId` to another destination (with the same old gain, so the model
+/// precondition alone would pass).
+#[test]
+fn stale_routing_gain_proposal_conflicts_when_edge_is_retargeted() {
+    let mut fx = fixture("routing-retarget");
+    let edge_id = "01J8ZQ000000000000000000E1";
+    let aux_a = "01J8ZQ000000000000000000A1";
+    let aux_b = "01J8ZQ000000000000000000A2";
+    fx.mainline(json!([
+        { "kind": "addTrack", "name": "AuxA", "trackKind": "AuxReturn", "trackId": aux_a },
+        { "kind": "addTrack", "name": "AuxB", "trackKind": "AuxReturn", "trackId": aux_b },
+        { "kind": "connectRouting", "edgeId": edge_id, "sourceNode": fx.track_id,
+          "destinationNode": aux_a, "edgeKind": "SendToAux", "gainDb": -6.0 }
+    ]));
+    let proposal_id = fx.propose(json!([
+        { "kind": "setRoutingGain", "edgeId": edge_id, "value": -20.0 }
+    ]));
+    fx.mainline(json!([
+        { "kind": "disconnectRouting", "edgeId": edge_id },
+        { "kind": "connectRouting", "edgeId": edge_id, "sourceNode": fx.track_id,
+          "destinationNode": aux_b, "edgeKind": "SendToAux", "gainDb": -6.0 }
+    ]));
+    let entry = fx.listed(&proposal_id);
+    assert_eq!(
+        entry["conflict"],
+        json!(true),
+        "must be flagged conflicting: {entry}"
+    );
+    let refused = run_result(
+        &mut fx.domain,
+        "yeban_merge_proposal",
+        json!({ "proposalId": proposal_id }),
+    );
+    assert_eq!(refused["status"], json!("error"), "{refused}");
+    assert_eq!(refused["error"]["code"], json!("CONFLICT"), "{refused}");
+    assert_eq!(
+        refused["error"]["data"]["reason"],
+        json!("proposalRoutingEdgeRetargeted"),
+        "{refused}"
+    );
+    let project = fx.query(json!(["routing_graph"]));
+    let edge = project["routing_graph"]["edges"]
+        .as_array()
+        .expect("edges")
+        .iter()
+        .find(|edge| edge["id"] == json!(edge_id))
+        .expect("edge");
+    assert_eq!(edge["destination_node"], json!(aux_b), "{edge}");
+    assert_eq!(
+        edge.get("gain_db").cloned().unwrap_or(Value::Null),
+        json!(-6.0),
+        "{edge}"
+    );
+}

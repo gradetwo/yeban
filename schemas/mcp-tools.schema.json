@@ -119,6 +119,7 @@
         "proposalLyricsRetimed",
         "proposalNotInUndoStack",
         "proposalRemoveTargetChanged",
+        "proposalRoutingEdgeRetargeted",
         "proposalSlotIdentityUnknown",
         "proposalSlotRetargeted",
         "proposalSlotTargetGone",

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use yeban_model::{AutomationTarget, EntityId, Op, StampedOp, YebanProjectV1};
+use yeban_model::{AutomationTarget, EntityId, Op, RoutingEdge, StampedOp, YebanProjectV1};
 
 use super::section::ops_to_value;
 
@@ -94,6 +94,10 @@ pub struct Proposal {
     /// 插入/移动设备后静默改指（ISS-MYA9E3OO-1DBE37）。旧存档恢复的
     /// 提案无此记录（空表），合并时按身份未知处理。
     pub base_device_chains: BTreeMap<EntityId, Vec<EntityId>>,
+    /// 提案创建时路由边整表快照（edge id → 边）。合并时对 `SetRoutingGain`
+    /// 核对端点/类型身份，避免主线把同一 `edgeId` 改连到别的源/目的后
+    /// 把旧提案增益静默落到新边上（ISS-MY6TGA8M-FE8425）。
+    pub base_routing_edges: BTreeMap<EntityId, RoutingEdge>,
 }
 
 /// 提案的**创建序**比较（清单 / 披露 / 落盘段共用同一口径）：
@@ -105,6 +109,12 @@ pub fn creation_order(left: &Proposal, right: &Proposal) -> std::cmp::Ordering {
         .cmp(&right.created_seq)
         .then_with(|| left.created_at.cmp(&right.created_at))
         .then_with(|| left.id.cmp(&right.id))
+}
+
+/// 捕获工程当前路由边快照（提案创建时调用）。
+#[must_use]
+pub fn capture_routing_edges(project: &YebanProjectV1) -> BTreeMap<EntityId, RoutingEdge> {
+    project.routing_graph.edges.clone()
 }
 
 /// 捕获工程当前各轨的设备链身份序（提案创建时调用）。
@@ -1844,6 +1854,9 @@ struct PersistedProposal {
     /// 创建时各轨设备链身份序（旧段无此键时读作空表）。
     #[serde(default)]
     base_device_chains: Vec<(EntityId, Vec<EntityId>)>,
+    /// 创建时路由边快照（旧段无此键时读作空表）。
+    #[serde(default)]
+    base_routing_edges: Vec<(EntityId, RoutingEdge)>,
 }
 
 /// 提案段信封：`{version, proposals}`。
@@ -1883,6 +1896,11 @@ pub fn proposals_segment(
                 .base_device_chains
                 .iter()
                 .map(|(track_id, chain)| (*track_id, chain.clone()))
+                .collect(),
+            base_routing_edges: record
+                .base_routing_edges
+                .iter()
+                .map(|(edge_id, edge)| (*edge_id, *edge))
                 .collect(),
         })
         .collect();
@@ -1978,6 +1996,7 @@ pub fn restore_proposals(
             resolved_at: None,
             resolution: None,
             base_device_chains: record.base_device_chains.into_iter().collect(),
+            base_routing_edges: record.base_routing_edges.into_iter().collect(),
         };
         if restored.insert(proposal.id, proposal).is_some() {
             return Err(RestoreProposalsError::DuplicateId { id: record.id });
