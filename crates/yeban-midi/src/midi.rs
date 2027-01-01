@@ -1724,8 +1724,8 @@ fn scan_invalid_key_signature_minors(bytes: &[u8]) -> Vec<u8> {
 /// 声明长度大于 3 时，后续事件字节被当作 tempo 负载吞掉（音符静默丢失、
 /// 导入假成功，T-FIX-2021155 实测）；小于 3 时 tempo 被静默丢弃。负载与
 /// 被吞事件不可区分、无法计数恢复，属结构损坏，必须在解析阶段响亮拒绝；
-/// chunk 本身的结构问题（例如 chunk-size 谎报）仍沿用原有解析/损失计数
-/// 通道，故这里仅在 `track_chunks` 成功时做结构校验。
+/// chunk 本身的结构问题（例如 chunk-size 谎报）已在 `parse_smf` 入口由
+/// `track_chunks(bytes)?` 统一响亮拒绝，这里只校验 meta 事件负载。
 fn reject_malformed_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
     let Ok(chunks) = track_chunks(bytes) else {
         return Ok(());
@@ -1981,6 +1981,9 @@ fn strip_track_system_realtime(data: &[u8]) -> (Vec<u8>, usize) {
 
 /// 解析 SMF 字节（流式 `midly::parse`，免去全文件 `Vec<TrackEvent>` 中间物化，保持完全一致的错误优先级）。
 pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
+    // chunk 头声明的负载长度必须落在文件内；midly 对截断 chunk 过于宽松，
+    // 会接受完整音符后静默结束（T-FIX-2020818）。先按同一 chunk 契约响亮拒绝。
+    track_chunks(bytes)?;
     // 系统/实时状态字节先剥离并计数（T-FIX-2021062），否则 midly 静默截断轨道。
     let (stripped, system_realtime_count) = strip_system_realtime_bytes(bytes);
     let bytes: &[u8] = &stripped;

@@ -332,18 +332,22 @@ fn trailing_residue_is_rejected_with_its_length() {
     );
 }
 
-/// 判据 ⑧b: 结构性截断（`MTrk` 声明 4 字节、实际只有 3 字节）时，
+/// 判据 ⑧b: 结构性截断（`MTrk` 声明超出 EOF）时 `track_chunks` 与
+/// `parse_smf` 必须一致响亮拒绝（T-FIX-2020818）。
 #[test]
-fn structural_truncation_is_rejected_by_track_chunks_but_not_midly() {
+fn structural_truncation_is_rejected_by_track_chunks_and_parse_smf() {
     let mut truncated = hand_built_smf(0, [0x03, 0xC0], &[&[0x00, 0xFF, 0x2F, 0x00]]);
     truncated.truncate(truncated.len() - 1);
+    let chunks_err = track_chunks(&truncated).expect_err("track_chunks 必须报 Decode");
     assert!(
-        matches!(track_chunks(&truncated), Err(MidiError::Decode(_))),
-        "严格的一侧: track_chunks 报 Decode"
+        matches!(&chunks_err, MidiError::Decode(message) if message.contains("声明") && message.contains("只剩")),
+        "track_chunks 错误必须点名声明长度与剩余字节: {chunks_err:?}"
     );
-    let parsed = parse_smf(&truncated).expect("宽松的一侧: midly 目前接受它");
-    assert_eq!(parsed.notes.len(), 0, "接受的结果是 0 颗音符");
-    assert_eq!(parsed.ppq, 960, "头还是被读出来了");
+    let parse_err = parse_smf(&truncated).expect_err("parse_smf 不许静默接受截断 chunk");
+    assert_eq!(
+        parse_err, chunks_err,
+        "parse_smf 必须复用同一 chunk 长度错误"
+    );
 }
 
 /// 判据 ⑨: `MidiExport` 的边界输入被**精确**拒绝（跨 crate 视角）。
