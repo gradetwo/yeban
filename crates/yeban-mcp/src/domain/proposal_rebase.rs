@@ -7,6 +7,8 @@
 //! 字段保留主线现值（正交编辑不冲突）；主线没动的字段施加提案新值；
 //! 主线已同值达成的字段改写成 no-op 并丢弃（撤销也不回滚主线）；
 //! 主线改到第三值的字段不碰 op，让模型层响亮冲突（真冲突）。
+//! 同值提案（旧值 == 新值）在主线改反后目标未达成，同样保留 op
+//! 走真冲突，绝不丢弃成 appliedOps=0 的假成功合并。
 //! 删除类 op 按实体 id 刷新撤销快照为现值并披露目标已变更；目标已被
 //! 主线删除的视为已达成并丢弃该 op（披露）。`RemoveAutomationLane` /
 //! `RemoveAutomationPoint` 例外：主线新点/改值后删除会销毁新内容，
@@ -278,7 +280,13 @@ fn rebase_list(
             Rebased::Drop => {}
             // 已达成改写成的 no-op（旧值 == 新值）直接丢弃：留在合并
             // 提交里会让 undo/redo 游标推导误判（cursorProjectMismatch）。
-            Rebased::Apply(rebased) if is_noop(&rebased) => {}
+            // 但同值提案（创建时旧值 == 新值）在基线移动后若主线已把
+            // 目标改到相反值，precheck（现值 == 旧值）必然失败：此时
+            // 目标并未达成，绝不能丢弃后报 merged/appliedOps=0 假成功
+            // 并落空 commit（ISS-MYC4RLK6-9E359E，mute/solo 兄弟提案）。
+            // 保留该 op 走真冲突路径，由模型层响亮拒绝；list/dryRun
+            // 共用本 rebase，conflict 披露随之如实。
+            Rebased::Apply(rebased) if is_noop(&rebased) && rebased.precheck(sim).is_ok() => {}
             Rebased::Apply(rebased) | Rebased::Conflict(rebased) => {
                 if rebased.apply(sim).is_err() || conflict.is_some() {
                     simulating = false;
