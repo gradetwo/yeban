@@ -2139,6 +2139,24 @@ impl CoupledDongxiaoEngine {
         self.core.reset();
     }
 
+    /// 配置洞箫气息与连奏平滑时间常数（供 HL 乐句表现力闭环调优）。
+    pub fn set_articulation(
+        &mut self,
+        pm_atk_alpha: f32,
+        pm_rel_alpha: f32,
+        tongue_tau_s: f32,
+        f0_tongue_tau_s: f32,
+        f0_legato_tau_s: f32,
+        tongue_damp_coeff: f32,
+    ) {
+        self.core.pm_atk_alpha = pm_atk_alpha.clamp(0.002, 0.030);
+        self.core.pm_rel_alpha = pm_rel_alpha.clamp(0.002, 0.025);
+        self.core.tongue_tau_s = tongue_tau_s.clamp(0.0014, 0.0080);
+        self.core.f0_tongue_tau_s = f0_tongue_tau_s.clamp(0.0012, 0.0080);
+        self.core.f0_legato_tau_s = f0_legato_tau_s.clamp(0.0020, 0.0200);
+        self.core.tongue_damp_coeff = tongue_damp_coeff.clamp(0.08, 0.55);
+    }
+
     /// 处理单样本，返回立体声输出。
     #[inline]
     pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {

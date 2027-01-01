@@ -370,6 +370,11 @@ impl CoupledGuqinEngine {
         Self::with_body_and_params(guqin_coupled_body(), Self::DEFAULT_PARAMS, fs)
     }
 
+    /// 使用默认耦合琴体与自定义弦参数构造古琴引擎（供 HL 整曲表现力调优）。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        Self::with_body_and_params(guqin_coupled_body(), params, fs)
+    }
+
     /// 使用自定义耦合琴体与弦参数构造古琴引擎（供 CMA-ES 真实录音标定）。
     pub fn with_body_and_params(
         body: CoupledVibroAcousticBody<44, 14, 32>,
@@ -1027,6 +1032,11 @@ impl CoupledPipaEngine {
         Self::with_body_and_params(pipa_coupled_body(), Self::DEFAULT_PARAMS, fs)
     }
 
+    /// 使用默认耦合琴体与自定义弦参数构造琵琶引擎（供 HL 整曲表现力调优）。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        Self::with_body_and_params(pipa_coupled_body(), params, fs)
+    }
+
     /// 使用自定义耦合琴体与弦参数构造琵琶引擎。
     pub fn with_body_and_params(
         body: CoupledVibroAcousticBody<28, 8, 32>,
@@ -1165,6 +1175,11 @@ impl CoupledSanxianEngine {
         Self::with_body_and_params(sanxian_coupled_body(), Self::DEFAULT_PARAMS, fs)
     }
 
+    /// 使用默认耦合鼓体与自定义弦参数构造三弦引擎（供 HL 整曲表现力调优）。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        Self::with_body_and_params(sanxian_coupled_body(), params, fs)
+    }
+
     /// 使用自定义耦合鼓体与弦参数构造三弦引擎。
     pub fn with_body_and_params(
         body: CoupledVibroAcousticBody<24, 6, 32>,
@@ -1276,6 +1291,11 @@ impl CoupledGuzhengEngine {
     /// 物理建模参数或接口成员。
     pub fn new(fs: f32) -> Self {
         Self::with_body_and_params(guzheng_coupled_body(), Self::DEFAULT_PARAMS, fs)
+    }
+
+    /// 使用默认耦合琴体与自定义弦参数构造古筝引擎（供 HL 整曲表现力调优）。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        Self::with_body_and_params(guzheng_coupled_body(), params, fs)
     }
 
     /// 使用自定义耦合琴体与弦参数构造古筝引擎。

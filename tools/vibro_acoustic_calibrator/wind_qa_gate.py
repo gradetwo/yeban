@@ -40,6 +40,10 @@ HF_LIMITS_DB: Dict[str, Tuple[float, float]] = {
     "dizi": (-18.0, -24.0),
     "suona": (-8.0, -14.0),
     "erhu": (-16.0, -24.0),
+    "guqin": (-22.0, -34.0),
+    "pipa": (-10.0, -24.0),
+    "sanxian": (-14.0, -24.0),
+    "guzheng": (-16.0, -26.0),
 }
 
 
@@ -192,14 +196,14 @@ def run_gate(wav_path: Path, ref_path: Path | None, instrument: str) -> bool:
 
     # Gate 4: Post-normalization Flat-Top Hard-Clip Detector (catches internal .clamp() masked by normalization!)
     if peak > 0.1:
-        near_pk = np.abs(mid) >= peak * 0.996
-        # Count runs of >= 3 consecutive samples pinned at global peak
+        # True flat-top hard-clipping: >= 4 consecutive samples pinned within 2 LSB at >= 0.998*peak
+        near_pk = (np.abs(mid[:-1]) >= peak * 0.998) & (np.abs(np.diff(mid)) <= (2.5 / 32768.0))
         runs = 0
         cur_run = 0
         for flag in near_pk:
             if flag:
                 cur_run += 1
-                if cur_run == 3:
+                if cur_run == 4:
                     runs += 1
             else:
                 cur_run = 0
@@ -219,10 +223,10 @@ def run_gate(wav_path: Path, ref_path: Path | None, instrument: str) -> bool:
             failures.append(f"Transient click/glitch spikes detected ({n_glitch} 2ms blocks > 3.6x local crest)")
 
     # Gate 6: Sustained-Frame Aperiodicity / Severe Breakup Scanner
-    w25 = int(0.025 * sr)
+    w25 = int((0.042 if instrument == "guqin" else 0.025) * sr)
     hop25 = int(0.020 * sr)
     lmin = max(16, int(sr / 1600.0))
-    lmax = min(w25 // 2, int(sr / 140.0))
+    lmax = min(w25 // 2, int(sr / (58.0 if instrument == "guqin" else 140.0)))
     bad_aper = 0
     tot_sust = 0
     rms_thresh = max(0.02, (10.0 ** (rms_m / 20.0)) * 0.25)

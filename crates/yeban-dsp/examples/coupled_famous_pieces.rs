@@ -12,7 +12,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use yeban_dsp::coupled_strings::{
-    CoupledErhuEngine, CoupledGuqinEngine, CoupledGuzhengEngine, CoupledPipaEngine,
+    CalibratedPluckParams, CoupledErhuEngine, CoupledGuqinEngine, CoupledGuzhengEngine, CoupledPipaEngine,
     CoupledSanxianEngine,
 };
 
@@ -102,57 +102,115 @@ fn apply_subtle_room(dry: &[(f32, f32)], wet: f32) -> Vec<(f32, f32)> {
     out
 }
 
-/// 1. 古琴名曲：《关山月》主题（正调 1=C，散按交替 + 走手滑音）
-fn render_guqin_guanshanyue() -> Vec<(f32, f32)> {
-    let mut gq = CoupledGuqinEngine::new(FS_F);
-    let beat = (FS as f32 * 0.68) as usize; // 约 88 BPM 沉静行板
-    let total = beat * 27;
-    let mut out = Vec::with_capacity(total);
 
-    // mode: 0 = 散音, 1 = 按音, 2 = 泛音（钟磬余韵）
-    type GuqinEv = (usize, f32, f32, u8, Option<(f32, f32)>);
-    let events: &[GuqinEv] = &[
-        // 乐句一：明月出天山，苍茫云海间（散按交替）
-        (0, 98.00, 0.92, 0, None),                      // 散音 G2
-        (beat, 196.00, 0.85, 0, None),                  // 5 (G3) 散音
-        (beat * 2, 220.00, 0.82, 1, Some((196.00, 0.24))), // 6 -> 5 走手下滑
-        (beat * 3, 164.81, 0.78, 1, None),              // 3 (E3) 按音
-        (beat * 4, 146.83, 0.86, 0, None),              // 2 (D3) 散音
-        (beat * 5, 130.81, 0.80, 1, Some((146.83, 0.28))), // 1 -> 2 走手上滑留韵
-        (beat * 7, 164.81, 0.76, 1, Some((196.00, 0.18))), // 3 -> 5 绰起
-        (beat * 8, 220.00, 0.88, 1, None),              // 6 (A3)
-        (beat * 9, 196.00, 0.80, 1, Some((164.81, 0.26))), // 5 -> 3 走手吟
-        (beat * 10, 146.83, 0.82, 0, None),             // 2 (D3)
-        (beat * 11, 130.81, 0.90, 0, None),             // 1 (C3) 散音落拍
-        // 乐句二：长风几万里，吹度玉门关
-        (beat * 13, 130.81, 0.80, 0, None),
-        (beat * 14, 146.83, 0.82, 1, Some((164.81, 0.20))),
-        (beat * 15, 196.00, 0.92, 0, None),
-        (beat * 16, 220.00, 0.90, 1, Some((261.63, 0.22))),
-        (beat * 17, 196.00, 0.84, 1, Some((164.81, 0.25))),
-        (beat * 18, 146.83, 0.82, 1, None),
-        (beat * 19, 130.81, 0.85, 1, Some((110.00, 0.28))),
-        (beat * 20, 98.00, 0.88, 0, None),
-        // 乐句三：标志性七徽/五徽泛音收束（清越空灵、余韵悠长）
-        (beat * 21, 392.00, 0.92, 2, None),             // 泛音 G4 (七徽)
-        (beat * 22, 440.00, 0.88, 2, None),             // 泛音 A4
-        (beat * 22 + beat / 2, 329.63, 0.86, 2, None),  // 泛音 E4
-        (beat * 23 + beat / 2, 261.63, 0.95, 2, None),  // 泛音 C4 钟磬收韵
-        (beat * 24, 65.41, 0.82, 0, None),              // 散音 C2 与泛音共鸣留白
+fn hl40_scale_pluck(base: CalibratedPluckParams, p: &[f32; 40]) -> CalibratedPluckParams {
+    CalibratedPluckParams {
+        loop_gain: (base.loop_gain + p[0]).clamp(0.986, 0.9994),
+        lp_alpha: (base.lp_alpha * p[1]).clamp(0.015, 0.52),
+        pluck_pos: (base.pluck_pos * p[2]).clamp(0.08, 0.40),
+        hardness: (base.hardness * p[3]).clamp(0.08, 0.95),
+        body_lp_alpha: (base.body_lp_alpha * p[4]).clamp(0.02, 0.82),
+    }
+}
+
+#[inline]
+fn hl40_reg_mul(freq: f32, lo_hz: f32, hi_hz: f32, p: &[f32; 40]) -> f32 {
+    if freq < lo_hz { p[6] } else if freq < hi_hz { p[7] } else { p[8] }
+}
+
+#[inline]
+fn hl40_micro_vel(idx: usize, amp: f32) -> f32 {
+    let x = idx as f32;
+    1.0 + amp * (0.62 * (1.73 * x).sin() + 0.38 * (2.91 * x + 0.7).sin())
+}
+
+#[inline]
+fn hl40_micro_time(idx: usize, ms: f32) -> isize {
+    let x = idx as f32;
+    let s = 0.65 * (1.41 * x + 0.3).sin() + 0.35 * (2.57 * x + 1.2).sin();
+    (s * ms * 0.001 * FS_F).round() as isize
+}
+
+/// 1. 古琴名曲：《关山月》主题（正调 1=C，40 维整曲 HL 拟合参数）
+fn render_guqin_guanshanyue() -> Vec<(f32, f32)> {
+    const P: [f32; 40] = [
+        -0.00017, 0.91649, 1.24402, 0.91555, 1.28511, 0.72000, 0.90712, 0.95242,
+        0.80000, 0.28353, 0.98031, 0.98303, 0.89784, 0.86349, 0.02056, 0.04900,
+        0.01970, 1.88704, 0.04998, -0.02331, -0.00997, 0.90681, 0.90122, 1.10787,
+        0.82000, 1.13928, 0.87042, 0.78000, 1.01515, 1.01130, 0.07749, 0.00000,
+        0.05734, 0.13287, 1.66466, -2.43127, 0.13696, 0.86390, 6.58386, 1.01977,
+    ];
+    let cp = hl40_scale_pluck(CoupledGuqinEngine::DEFAULT_PARAMS, &P);
+    let mut gq = CoupledGuqinEngine::with_params(FS_F, cp);
+    let beat = 0.68 * P[10].clamp(0.86, 1.16) * FS_F;
+
+    type Ev = (f32, f32, f32, u8, Option<(f32, f32)>, u8);
+    let raw: &[Ev] = &[
+        (0.0, 98.00, 0.92, 0, None, 0),
+        (1.0, 196.00, 0.85, 0, None, 0),
+        (2.0, 220.00, 0.82, 1, Some((196.00, 0.24)), 0),
+        (3.0, 164.81, 0.78, 1, None, 0),
+        (4.0, 146.83, 0.86, 0, None, 0),
+        (5.0, 130.81, 0.80, 1, Some((146.83, 0.28)), 0),
+        (7.0, 164.81, 0.76, 1, Some((196.00, 0.18)), 0),
+        (8.0, 220.00, 0.88, 1, None, 0),
+        (9.0, 196.00, 0.80, 1, Some((164.81, 0.26)), 0),
+        (10.0, 146.83, 0.82, 0, None, 0),
+        (11.0, 130.81, 0.90, 0, None, 0),
+        (13.0, 130.81, 0.80, 0, None, 1),
+        (14.0, 146.83, 0.82, 1, Some((164.81, 0.20)), 1),
+        (15.0, 196.00, 0.92, 0, None, 1),
+        (16.0, 220.00, 0.90, 1, Some((261.63, 0.22)), 1),
+        (17.0, 196.00, 0.84, 1, Some((164.81, 0.25)), 1),
+        (18.0, 146.83, 0.82, 1, None, 1),
+        (19.0, 130.81, 0.85, 1, Some((110.00, 0.28)), 1),
+        (20.0, 98.00, 0.88, 0, None, 1),
+        (21.0, 392.00, 0.92, 2, None, 2),
+        (22.0, 440.00, 0.88, 2, None, 2),
+        (22.5, 329.63, 0.86, 2, None, 2),
+        (23.5, 261.63, 0.95, 2, None, 2),
+        (24.0, 65.41, 0.82, 0, None, 2),
     ];
 
+    type GuqinSchedEv = (usize, f32, f32, u8, Option<(f32, f32)>);
+    let mut events: Vec<GuqinSchedEv> = Vec::with_capacity(raw.len());
+    for (idx, &(bpos, freq, vel0, mode, slide, phr)) in raw.iter().enumerate() {
+        let phr_u = match phr {
+            0 => (bpos / 11.0).clamp(0.0, 1.0),
+            1 => ((bpos - 13.0) / 7.0).clamp(0.0, 1.0),
+            _ => ((bpos - 21.0) / 3.0).clamp(0.0, 1.0),
+        };
+        let phr_vel = match phr { 0 => P[11], 1 => P[12], _ => P[13] };
+        let rit = match phr { 0 => P[30], 1 => P[31], _ => P[32] };
+        let mode_vel = match mode {
+            0 => P[22],
+            1 => P[23] * (1.0 + P[33] * ((freq - 130.0) / 140.0).clamp(0.0, 1.0)),
+            _ => P[24],
+        };
+        let is_down = (bpos - bpos.round()).abs() < 0.05;
+        let sw = if is_down { 1.0 + 0.5 * P[9] } else { 1.0 - 0.5 * P[9] };
+        let arch = 1.0 + P[14] * (core::f32::consts::PI * phr_u).sin();
+        let cad_mul = if matches!(idx, 10 | 18 | 22 | 23) { 1.0 + P[19] } else { 1.0 };
+        let special = if idx == 0 { P[37] } else if idx == 10 { P[39] } else if idx == 23 { P[29] } else { 1.0 };
+        let slide_boost = if slide.is_some() { 1.0 + P[36] } else { 1.0 };
+        let vel = (vel0 * P[5] * hl40_reg_mul(freq, 150.0, 260.0, &P) * phr_vel * mode_vel * sw * arch * cad_mul * special * slide_boost * hl40_micro_vel(idx, P[18])).clamp(0.28, 1.25);
+        let extra_b = if phr == 2 { (bpos - 21.0) * (P[28] - 1.0) } else { 0.0 };
+        let mid_breath = if phr >= 1 { P[38] * 0.001 * FS_F } else { 0.0 };
+        let rit_b = (P[15] + rit) * phr_u * phr_u * 0.65;
+        let mode_delay = match mode { 0 => P[34], 2 => P[35], _ => 0.0 } * 0.001 * FS_F;
+        let swing_off = if !is_down { P[16] * 0.25 * beat } else { 0.0 };
+        let samp = (((bpos + extra_b + rit_b) * beat + mid_breath + mode_delay + swing_off) as isize + hl40_micro_time(idx, P[17])).max(0) as usize;
+        let slide_eff = slide.map(|(tf, gt)| (tf, (gt * P[25] * if tf > freq { P[26] } else { P[27] }).clamp(0.06, 0.55)));
+        events.push((samp, freq, vel, mode, slide_eff));
+    }
+    events.sort_by_key(|e| e.0);
+    let total = events.last().map(|e| e.0).unwrap_or(0) + (beat * 3.0 * P[21].clamp(0.75, 1.45)) as usize;
+    let mut out = Vec::with_capacity(total);
     let mut idx = 0;
     for n in 0..total {
         while idx < events.len() && events[idx].0 == n {
             let (_, f, v, mode, slide) = events[idx];
-            if mode == 2 {
-                gq.pluck_harmonic(f, v);
-            } else {
-                gq.pluck(f, v, mode == 1);
-                if let Some((tf, gt)) = slide {
-                    gq.slide_to(tf, gt);
-                }
-            }
+            if mode == 2 { gq.pluck_harmonic(f, v); } else { gq.pluck(f, v, mode == 1); if let Some((tf, gt)) = slide { gq.slide_to(tf, gt); } }
             idx += 1;
         }
         out.push(gq.process_sample());
@@ -346,83 +404,75 @@ fn render_erhu_erquan() -> Vec<(f32, f32)> {
     apply_subtle_room(&out, 0.17)
 }
 
-/// 3. 琵琶名曲：《春江花月夜》主题（轮指长音 + 弹挑颗粒 + 扫拂煞音）
+/// 3. 琵琶名曲：《春江花月夜》主题（40 维整曲 HL 拟合参数：五指轮指歌唱化 + 弹挑层次）
 fn render_pipa_chunjiang() -> Vec<(f32, f32)> {
-    let mut pipa = CoupledPipaEngine::new(FS_F);
-    let beat = (FS as f32 * 0.56) as usize;
-    let total = beat * 24;
-    let mut out = Vec::with_capacity(total);
-
-    // (sample_idx, freq_hz, velocity, lunzhi_finger: Option<usize>)
+    const P: [f32; 40] = [
+        -0.00002, 1.17033, 0.90509, 1.08247, 1.11041, 0.89818, 1.10876, 0.95579,
+        0.95887, 0.20748, 1.02847, 1.03150, 0.94190, 0.97989, 0.02653, 0.05246,
+        0.04069, 3.82656, 0.05519, 0.06671, 0.01335, 0.94257, 13.31408, 0.99026,
+        0.65308, 0.30440, 0.44653, 1.08265, 0.85563, 0.85498, 0.79603, 0.91974,
+        1.04334, 1.00663, 0.96698, 1.04142, 0.91721, 0.87208, 0.99908, 0.96767,
+    ];
+    let cp = hl40_scale_pluck(CoupledPipaEngine::DEFAULT_PARAMS, &P);
+    let mut pipa = CoupledPipaEngine::with_params(FS_F, cp);
+    let beat = 0.56 * P[10].clamp(0.86, 1.16) * FS_F;
     let mut events: Vec<(usize, f32, f32, Option<usize>)> = Vec::new();
-    // 辅助函数：琵琶五指轮指（大食中名小不均匀微节奏 + 渐强渐弱歌唱包络，消除机械哒哒感）
-    fn push_lunzhi(
-        events: &mut Vec<(usize, f32, f32, Option<usize>)>,
-        start: usize,
-        dur: usize,
-        freq: f32,
-        base_vel: f32,
-    ) {
-        const STEP_RATIOS: [f32; 5] = [1.06, 0.94, 0.97, 1.02, 1.01];
-        const FINGER_VEL: [f32; 5] = [1.02, 0.86, 0.82, 0.78, 0.88];
-        let base_step = (FS as f32) / 15.5;
+    let step_ratios = [P[32].clamp(0.82, 1.22), P[33].clamp(0.82, 1.22), P[34].clamp(0.82, 1.22), P[35].clamp(0.82, 1.22), P[36].clamp(0.82, 1.22)];
+    let mean_sr = step_ratios.iter().sum::<f32>() / 5.0;
+    let finger_vel = [P[27].clamp(0.60, 1.20), P[28].clamp(0.60, 1.20), P[29].clamp(0.60, 1.20), P[30].clamp(0.60, 1.20), P[31].clamp(0.60, 1.20)];
+
+    let push_lunzhi = |events: &mut Vec<(usize, f32, f32, Option<usize>)>, start: usize, dur: usize, freq: f32, base_vel: f32| {
+        let base_step = FS_F / P[22].clamp(11.5, 21.0);
+        let dur_eff = ((dur as f32) * P[39].clamp(0.82, 1.12)) as usize;
+        let pk = P[26].clamp(0.28, 0.72);
         let mut t = start;
         let mut k = 0usize;
-        while t < start + dur {
-            let u = ((t - start) as f32) / (dur.max(1) as f32);
-            // 纺锤形歌唱呼吸包络：起轮柔进、中段饱满、收轮渐弱
-            let swell = 0.62 + 0.42 * (core::f32::consts::PI * u).sin();
+        while t < start + dur_eff {
+            let u = ((t - start) as f32) / (dur_eff.max(1) as f32);
+            let ph = if u < pk { 0.5 * u / pk } else { 0.5 + 0.5 * (u - pk) / (1.0 - pk) };
+            let swell = P[24].clamp(0.38, 0.85) + P[25].clamp(0.15, 0.65) * (core::f32::consts::PI * ph).sin();
             let fi = k % 5;
-            events.push((t, freq, base_vel * FINGER_VEL[fi] * swell, Some(fi)));
-            t += (base_step * STEP_RATIOS[fi]) as usize;
+            events.push((t, freq, (base_vel * P[23] * finger_vel[fi] * swell * P[5]).clamp(0.20, 1.25), Some(fi)));
+            t += ((base_step * (step_ratios[fi] / mean_sr)) as usize).max(400);
             k += 1;
         }
+    };
+
+    let spread = P[37].clamp(0.55, 1.65);
+    let strum_v = P[38].clamp(0.75, 1.25) * P[5];
+    for &(off, f, v) in [(0.0_f32, 146.83_f32, 1.35_f32), (700.0, 220.00, 1.20), (1400.0, 293.66, 1.15), (2100.0, 440.00, 1.28)].iter() {
+        events.push(((off * spread) as usize, f, (v * strum_v * hl40_reg_mul(f, 240.0, 420.0, &P)).clamp(0.30, 1.35), None));
     }
-
-    // 1=D4(293.66), 2=E4(329.63), 3=F#4(369.99), 5=A4(440.00), 6=B4(493.88), 1'=D5(587.33)
-    // 开头江楼钟鼓扫拂和弦
-    events.push((0, 146.83, 1.35, None));
-    events.push((700, 220.00, 1.20, None));
-    events.push((1400, 293.66, 1.15, None));
-    events.push((2100, 440.00, 1.28, None));
-
-    // 主题乐句：5 6 1' 6 5 (轮指) | 3 5 6 5 3 | 2 3 5 3 2 | 1 2 3 5 6
-    events.push((beat * 2, 440.00, 0.95, None));
-    events.push((beat * 2 + beat / 2, 493.88, 0.92, None));
-    events.push((beat * 3, 587.33, 1.18, None)); // 1' 亮音
-    events.push((beat * 3 + beat / 2, 493.88, 0.95, None));
-    push_lunzhi(&mut events, beat * 4, beat * 2 - 1500, 440.00, 0.82); // 5 绵长轮指
-
-    events.push((beat * 6, 369.99, 0.95, None));
-    events.push((beat * 6 + beat / 2, 440.00, 1.00, None));
-    events.push((beat * 7, 493.88, 1.05, None));
-    events.push((beat * 7 + beat / 2, 440.00, 0.92, None));
-    push_lunzhi(&mut events, beat * 8, beat * 2 - 1500, 369.99, 0.78); // 3 轮指
-
-    events.push((beat * 10, 329.63, 0.95, None));
-    events.push((beat * 10 + beat / 2, 369.99, 0.98, None));
-    events.push((beat * 11, 440.00, 1.12, None));
-    events.push((beat * 11 + beat / 2, 369.99, 0.92, None));
-    events.push((beat * 12, 329.63, 0.96, None));
-    events.push((beat * 13, 293.66, 1.15, None)); // 1 落句
-
-    // 鱼尾连环推进 + 扫拂收束
-    events.push((beat * 14, 293.66, 0.92, None));
-    events.push((beat * 14 + beat / 2, 329.63, 0.95, None));
-    events.push((beat * 15, 369.99, 1.00, None));
-    events.push((beat * 15 + beat / 2, 440.00, 1.08, None));
-    events.push((beat * 16, 493.88, 1.15, None));
-    events.push((beat * 17, 440.00, 1.02, None));
-    events.push((beat * 17 + beat / 2, 369.99, 0.96, None));
-    events.push((beat * 18, 329.63, 1.00, None));
-    push_lunzhi(&mut events, beat * 19, beat * 2 - 1500, 293.66, 0.85); // 1 轮指收尾
-
-    // 尾声低音钟鼓扫拂
-    events.push((beat * 21, 146.83, 1.38, None));
-    events.push((beat * 21 + 800, 220.00, 1.18, None));
-    events.push((beat * 21 + 1600, 293.66, 1.25, None));
-
+    let mel: &[(f32, f32, f32, u8)] = &[
+        (2.0, 440.00, 0.95, 0), (2.5, 493.88, 0.92, 0), (3.0, 587.33, 1.18, 0), (3.5, 493.88, 0.95, 0),
+        (6.0, 369.99, 0.95, 1), (6.5, 440.00, 1.00, 1), (7.0, 493.88, 1.05, 1), (7.5, 440.00, 0.92, 1),
+        (10.0, 329.63, 0.95, 1), (10.5, 369.99, 0.98, 1), (11.0, 440.00, 1.12, 1), (11.5, 369.99, 0.92, 1),
+        (12.0, 329.63, 0.96, 1), (13.0, 293.66, 1.15, 1), (14.0, 293.66, 0.92, 2), (14.5, 329.63, 0.95, 2),
+        (15.0, 369.99, 1.00, 2), (15.5, 440.00, 1.08, 2), (16.0, 493.88, 1.15, 2), (17.0, 440.00, 1.02, 2),
+        (17.5, 369.99, 0.96, 2), (18.0, 329.63, 1.00, 2),
+    ];
+    for (idx, &(bpos, freq, vel0, phr)) in mel.iter().enumerate() {
+        let is_down = (bpos - bpos.round()).abs() < 0.05;
+        let phr_vel = match phr { 0 => P[11], 1 => P[12], _ => P[13] };
+        let sw = if is_down { 1.0 + 0.5 * P[9] } else { 1.0 - 0.5 * P[9] };
+        let phr_u = (bpos / 19.0).clamp(0.0, 1.0);
+        let arch = 1.0 + P[14] * (core::f32::consts::PI * phr_u).sin();
+        let asc = 1.0 + P[20] * ((freq - 293.0) / 300.0).clamp(0.0, 1.0);
+        let cad = if idx == 13 { 1.0 + P[19] } else { 1.0 };
+        let vel = (vel0 * P[5] * hl40_reg_mul(freq, 340.0, 480.0, &P) * phr_vel * sw * arch * asc * cad * hl40_micro_vel(idx, P[18])).clamp(0.28, 1.32);
+        let s = ((bpos * beat + if !is_down { P[16] * 0.25 * beat } else { 0.0 } + P[15] * phr_u * phr_u * 0.35 * beat) as isize + hl40_micro_time(idx, P[17])).max(0) as usize;
+        events.push((s, freq, vel, None));
+    }
+    push_lunzhi(&mut events, (4.0 * beat) as usize, ((2.0 * beat) as usize).saturating_sub(1500), 440.00, 0.82 * P[11] * hl40_reg_mul(440.0, 340.0, 480.0, &P));
+    push_lunzhi(&mut events, (8.0 * beat) as usize, ((2.0 * beat) as usize).saturating_sub(1500), 369.99, 0.78 * P[12] * hl40_reg_mul(369.99, 340.0, 480.0, &P));
+    push_lunzhi(&mut events, (19.0 * beat) as usize, ((2.0 * beat) as usize).saturating_sub(1500), 293.66, 0.85 * P[13] * hl40_reg_mul(293.66, 340.0, 480.0, &P));
+    let tail_b = (21.0 + P[15] * 0.45) * beat;
+    for &(off, f, v) in [(0.0_f32, 146.83_f32, 1.38_f32), (800.0, 220.00, 1.18), (1600.0, 293.66, 1.25)].iter() {
+        events.push(((tail_b + off * spread) as usize, f, (v * strum_v * (1.0 + P[19]) * hl40_reg_mul(f, 240.0, 420.0, &P)).clamp(0.30, 1.38), None));
+    }
     events.sort_by_key(|e| e.0);
+    let total = events.last().map(|e| e.0).unwrap_or(0) + (beat * 3.0 * P[21].clamp(0.75, 1.45)) as usize;
+    let mut out = Vec::with_capacity(total);
     let mut idx = 0;
     for n in 0..total {
         while idx < events.len() && events[idx].0 == n {
@@ -434,160 +484,140 @@ fn render_pipa_chunjiang() -> Vec<(f32, f32)> {
     apply_subtle_room(&out, 0.12)
 }
 
-/// 4. 三弦名曲：《十八板》经典民间曲牌（双面蟒皮铿锵弹拨切分）
+/// 4. 三弦名曲：《十八板》经典民间曲牌（40 维整曲 HL 拟合参数：蟒皮铿锵板眼切分）
 fn render_sanxian_shibaban() -> Vec<(f32, f32)> {
-    let mut sx = CoupledSanxianEngine::new(FS_F);
-    let beat = (FS as f32 * 0.44) as usize; // 明快评弹/曲艺板眼 ~136 BPM
-    let total = beat * 26;
-    let mut out = Vec::with_capacity(total);
-
-    // 1=G3(196.00), 2=A3(220.00), 3=B3(246.94), 5=D4(293.66), 6=E4(329.63), 1'=G4(392.00), 5,=D3(146.83)
-    let melody: &[(usize, f32, f32)] = &[
-        (0, 293.66, 1.15),
-        (beat / 2, 293.66, 0.88),
-        (beat, 329.63, 1.05),
-        (beat + beat / 2, 293.66, 0.92),
-        (beat * 2, 246.94, 1.08),
-        (beat * 2 + beat / 2, 220.00, 0.95),
-        (beat * 3, 196.00, 1.18),
-        (beat * 4, 196.00, 0.96),
-        (beat * 4 + beat / 2, 220.00, 0.95),
-        (beat * 5, 246.94, 1.05),
-        (beat * 5 + beat / 2, 293.66, 1.12),
-        (beat * 6, 246.94, 0.96),
-        (beat * 6 + beat / 2, 220.00, 1.02),
-        (beat * 7, 196.00, 1.10),
-        // 第二段翻高亮脆
-        (beat * 8, 293.66, 1.12),
-        (beat * 8 + beat / 2, 329.63, 1.05),
-        (beat * 9, 392.00, 1.25),
-        (beat * 9 + beat / 2, 329.63, 0.98),
-        (beat * 10, 293.66, 1.15),
-        (beat * 10 + beat / 2, 246.94, 0.95),
-        (beat * 11, 220.00, 1.12),
-        (beat * 12, 220.00, 0.95),
-        (beat * 12 + beat / 2, 246.94, 1.02),
-        (beat * 13, 293.66, 1.15),
-        (beat * 13 + beat / 2, 246.94, 0.96),
-        (beat * 14, 220.00, 1.05),
-        (beat * 14 + beat / 2, 196.00, 0.98),
-        (beat * 15, 146.83, 1.22), // 低音空弦定拍
-        // 尾句加花收板
-        (beat * 16, 164.81, 1.02),
-        (beat * 16 + beat / 2, 196.00, 1.06),
-        (beat * 17, 220.00, 1.10),
-        (beat * 17 + beat / 2, 246.94, 1.08),
-        (beat * 18, 293.66, 1.18),
-        (beat * 18 + beat / 2, 329.63, 1.12),
-        (beat * 19, 293.66, 1.06),
-        (beat * 19 + beat / 2, 246.94, 0.98),
-        (beat * 20, 220.00, 1.08),
-        (beat * 21, 196.00, 1.25),
-        (beat * 22, 146.83, 1.18),
-        (beat * 22 + beat / 2, 196.00, 1.28),
+    const P: [f32; 40] = [
+        -0.00010, 1.26609, 0.96043, 0.87334, 0.77858, 0.80202, 1.03628, 0.84661,
+        0.90362, 0.17883, 0.98270, 1.01400, 1.01363, 0.93006, 0.09086, 0.04590,
+        0.06113, 3.94357, 0.04679, 0.05584, 0.07804, 0.95924, 1.00768, 0.88276,
+        0.97324, 1.02998, 0.96952, 0.97871, 1.07628, -0.53085, 1.01474, -0.07731,
+        0.95792, 1.04677, 0.91231, 1.01592, 0.95006, 0.05122, 0.90799, 0.93799,
     ];
-
+    let cp = hl40_scale_pluck(CoupledSanxianEngine::DEFAULT_PARAMS, &P);
+    let mut sx = CoupledSanxianEngine::with_params(FS_F, cp);
+    let beat = 0.44 * P[10].clamp(0.86, 1.14) * FS_F;
+    let raw: &[(f32, f32, f32, u8)] = &[
+        (0.0, 293.66, 1.15, 0), (0.5, 293.66, 0.88, 0), (1.0, 329.63, 1.05, 0), (1.5, 293.66, 0.92, 0),
+        (2.0, 246.94, 1.08, 0), (2.5, 220.00, 0.95, 0), (3.0, 196.00, 1.18, 0), (4.0, 196.00, 0.96, 0),
+        (4.5, 220.00, 0.95, 0), (5.0, 246.94, 1.05, 0), (5.5, 293.66, 1.12, 0), (6.0, 246.94, 0.96, 0),
+        (6.5, 220.00, 1.02, 0), (7.0, 196.00, 1.10, 0), (8.0, 293.66, 1.12, 1), (8.5, 329.63, 1.05, 1),
+        (9.0, 392.00, 1.25, 1), (9.5, 329.63, 0.98, 1), (10.0, 293.66, 1.15, 1), (10.5, 246.94, 0.95, 1),
+        (11.0, 220.00, 1.12, 1), (12.0, 220.00, 0.95, 1), (12.5, 246.94, 1.02, 1), (13.0, 293.66, 1.15, 1),
+        (13.5, 246.94, 0.96, 1), (14.0, 220.00, 1.05, 1), (14.5, 196.00, 0.98, 1), (15.0, 146.83, 1.22, 1),
+        (16.0, 164.81, 1.02, 2), (16.5, 196.00, 1.06, 2), (17.0, 220.00, 1.10, 2), (17.5, 246.94, 1.08, 2),
+        (18.0, 293.66, 1.18, 2), (18.5, 329.63, 1.12, 2), (19.0, 293.66, 1.06, 2), (19.5, 246.94, 0.98, 2),
+        (20.0, 220.00, 1.08, 2), (21.0, 196.00, 1.25, 2), (22.0, 146.83, 1.18, 2), (22.5, 196.00, 1.28, 2),
+    ];
+    let groove = [P[33], P[34], P[35], P[36]];
+    let mut events: Vec<(usize, f32, f32)> = Vec::with_capacity(raw.len());
+    let (mut cur_t, mut prev_b, mut prev_f) = (0.0_f32, 0.0_f32, 293.66_f32);
+    for (idx, &(bpos, freq, vel0, sec)) in raw.iter().enumerate() {
+        let sec_tempo = match sec { 0 => P[26], 1 => P[27], _ => P[28] };
+        let final_rit = if bpos >= 20.0 { 1.0 + P[37] * ((bpos - 20.0) / 3.0).clamp(0.0, 1.0) } else { 1.0 };
+        cur_t += (bpos - prev_b) * beat * sec_tempo * final_rit;
+        prev_b = bpos;
+        let is_down = (bpos - bpos.round()).abs() < 0.05;
+        let phr_vel = match sec { 0 => P[11], 1 => P[12], _ => P[13] };
+        let role_v = if is_down { P[22] } else { P[23] };
+        let sw = if is_down { 1.0 + 0.5 * P[9] } else { 1.0 - 0.5 * P[9] };
+        let repeat_mul = if idx > 0 && (freq - prev_f).abs() < 1.0 { P[30] } else { 1.0 };
+        let slope = if freq > prev_f { 1.0 + P[20] * 0.5 } else if freq < prev_f { 1.0 + P[31] * 0.5 } else { 1.0 };
+        let special = if freq < 155.0 { P[24] } else if freq < 175.0 { P[38] } else if freq > 370.0 { P[25] * P[39] } else { 1.0 };
+        let cad_m = if idx == 6 || idx == 13 || idx == 27 || idx >= 37 { (1.0 + P[19]) * P[32] } else { 1.0 };
+        let arch = 1.0 + P[14] * (core::f32::consts::PI * (bpos / 22.5).clamp(0.0, 1.0)).sin();
+        let vel = (vel0 * P[5] * hl40_reg_mul(freq, 200.0, 300.0, &P) * phr_vel * role_v * sw * repeat_mul * slope * special * cad_m * arch * groove[idx % 4] * hl40_micro_vel(idx, P[18])).clamp(0.32, 1.38);
+        let swing_off = if !is_down { P[16] * 0.25 * beat + P[29] * 0.001 * FS_F } else { 0.0 };
+        let samp = ((cur_t + swing_off) as isize + hl40_micro_time(idx, P[17])).max(0) as usize;
+        events.push((samp, freq, vel));
+        prev_f = freq;
+    }
+    events.sort_by_key(|e| e.0);
+    let total = events.last().map(|e| e.0).unwrap_or(0) + (beat * 3.5 * P[21].clamp(0.75, 1.45)) as usize;
+    let mut out = Vec::with_capacity(total);
     let mut idx = 0;
     for n in 0..total {
-        while idx < melody.len() && melody[idx].0 == n {
-            sx.pluck(melody[idx].1, melody[idx].2);
-            idx += 1;
-        }
+        while idx < events.len() && events[idx].0 == n { sx.pluck(events[idx].1, events[idx].2); idx += 1; }
         out.push(sx.process_sample());
     }
     apply_subtle_room(&out, 0.11)
 }
 
-/// 5. 古筝名曲：《渔舟唱晚》经典主题（标志性上行五声刮奏 + 悠扬唱晚旋律）
+/// 5. 古筝名曲：《渔舟唱晚》经典主题（40 维整曲 HL 拟合参数：刮奏渐强加速 + 托劈八度 + 晶莹泛音）
 fn render_guzheng_yuzhou() -> Vec<(f32, f32)> {
-    let mut gz = CoupledGuzhengEngine::new(FS_F);
-    let beat = (FS as f32 * 0.62) as usize;
-    let total = beat * 24;
-
-    let mut events: Vec<(usize, f32, f32)> = Vec::new();
-    // 标志性 D 调五声上行刮奏引子
-    let gliss = [
-        146.83, 164.81, 185.00, 220.00, 246.94, 293.66, 329.63, 369.99, 440.00, 493.88, 587.33,
+    const P: [f32; 40] = [
+        0.00100, 1.29361, 0.89192, 0.94473, 1.05344, 0.78136, 0.93520, 0.94599,
+        0.84736, 0.19119, 0.99081, 0.88689, 0.95740, 0.89653, 0.07619, 0.13866,
+        -0.01702, 9.68864, 0.04597, 0.01841, 0.00459, 0.94238, 24.15901, 0.98824,
+        0.60853, 0.82598, 0.96950, 9.09568, 21.24878, 0.57720, 0.80000, 0.99760,
+        1.10148, 0.82000, 0.89174, 0.00000, 0.11912, 0.12229, 12.00000, 1.10646,
     ];
+    let cp = hl40_scale_pluck(CoupledGuzhengEngine::DEFAULT_PARAMS, &P);
+    let mut gz = CoupledGuzhengEngine::with_params(FS_F, cp);
+    let beat = 0.62 * P[10].clamp(0.86, 1.16) * FS_F;
+    let mut events: Vec<(usize, f32, f32, bool)> = Vec::new();
+    let gliss = [146.83_f32, 164.81, 185.00, 220.00, 246.94, 293.66, 329.63, 369.99, 440.00, 493.88, 587.33];
+    let g_step = FS_F / P[22].clamp(18.0, 36.0);
+    let g_accel = P[23].clamp(0.65, 1.35);
+    let mut gt = 0.0_f32;
     for (i, &f) in gliss.iter().enumerate() {
-        events.push((i * (FS / 26), f, 0.62 + 0.04 * (i as f32)));
+        let u = i as f32 / (gliss.len() - 1) as f32;
+        let v = (P[24] + (P[25] - P[24]) * u) * P[5] * hl40_reg_mul(f, 250.0, 450.0, &P);
+        events.push((gt as usize, f, v.clamp(0.28, 1.25), false));
+        gt += g_step * (1.0 - (1.0 - g_accel) * 0.5 * u).clamp(0.55, 1.45);
     }
-
-    // 《渔舟唱晚》主题：1' 6 5 3 5 | 6 5 3 2 1 | 2 3 5 6 5 3 | 2 1 2 3 5
-    // 1=D4(293.66), 2=E4(329.63), 3=F#4(369.99), 5=A4(440.00), 6=B4(493.88), 1'=D5(587.33), 2'=E5(659.25)
-    let b0 = beat * 2;
-    let theme: &[(usize, f32, f32)] = &[
-        // 落句配低八度左手托劈
-        (b0, 587.33, 1.05),
-        (b0 + 400, 293.66, 0.85),
-        (b0 + beat, 493.88, 0.92),
-        (b0 + beat + beat / 2, 440.00, 0.95),
-        (b0 + beat * 2, 369.99, 0.90),
-        (b0 + beat * 2 + beat / 2, 440.00, 0.96),
-        (b0 + beat * 3, 493.88, 1.02),
-        (b0 + beat * 3 + beat / 2, 440.00, 0.90),
-        (b0 + beat * 4, 369.99, 0.92),
-        (b0 + beat * 4 + beat / 2, 329.63, 0.88),
-        (b0 + beat * 5, 293.66, 1.08),
-        (b0 + beat * 5 + 400, 146.83, 0.82),
-        // 第二乐句
-        (b0 + beat * 7, 329.63, 0.92),
-        (b0 + beat * 7 + beat / 2, 369.99, 0.94),
-        (b0 + beat * 8, 440.00, 1.02),
-        (b0 + beat * 8 + beat / 2, 493.88, 0.98),
-        (b0 + beat * 9, 440.00, 0.94),
-        (b0 + beat * 9 + beat / 2, 369.99, 0.90),
-        (b0 + beat * 10, 329.63, 0.95),
-        (b0 + beat * 10 + beat / 2, 293.66, 0.92),
-        (b0 + beat * 11, 329.63, 0.96),
-        (b0 + beat * 11 + beat / 2, 369.99, 0.98),
-        (b0 + beat * 12, 440.00, 1.08),
-        (b0 + beat * 12 + 400, 220.00, 0.85),
-        // 晚霞归舟：6 1' 2' 1' 6 5 | 3 5 6 5 3 2 | 1 -
-        (b0 + beat * 14, 493.88, 0.96),
-        (b0 + beat * 14 + beat / 2, 587.33, 1.04),
-        (b0 + beat * 15, 659.25, 1.10),
-        (b0 + beat * 15 + beat / 2, 587.33, 0.98),
-        (b0 + beat * 16, 493.88, 0.95),
-        (b0 + beat * 16 + beat / 2, 440.00, 0.96),
-        (b0 + beat * 17, 369.99, 0.92),
-        (b0 + beat * 17 + beat / 2, 440.00, 0.95),
-        (b0 + beat * 18, 493.88, 0.98),
-        (b0 + beat * 18 + beat / 2, 440.00, 0.92),
-        (b0 + beat * 19, 369.99, 0.90),
-        (b0 + beat * 19 + beat / 2, 329.63, 0.88),
-        (b0 + beat * 20, 293.66, 1.12),
-        (b0 + beat * 20 + 500, 146.83, 0.90),
+    let b0 = (2.0 * beat).max(gt + 0.12 * beat);
+    let theme: &[(f32, f32, f32, bool, u8)] = &[
+        (0.0, 587.33, 1.05, false, 0), (0.0, 293.66, 0.85, true, 0), (1.0, 493.88, 0.92, false, 0), (1.5, 440.00, 0.95, false, 0),
+        (2.0, 369.99, 0.90, false, 0), (2.5, 440.00, 0.96, false, 0), (3.0, 493.88, 1.02, false, 0), (3.5, 440.00, 0.90, false, 0),
+        (4.0, 369.99, 0.92, false, 0), (4.5, 329.63, 0.88, false, 0), (5.0, 293.66, 1.08, false, 0), (5.0, 146.83, 0.82, true, 0),
+        (7.0, 329.63, 0.92, false, 1), (7.5, 369.99, 0.94, false, 1), (8.0, 440.00, 1.02, false, 1), (8.5, 493.88, 0.98, false, 1),
+        (9.0, 440.00, 0.94, false, 1), (9.5, 369.99, 0.90, false, 1), (10.0, 329.63, 0.95, false, 1), (10.5, 293.66, 0.92, false, 1),
+        (11.0, 329.63, 0.96, false, 1), (11.5, 369.99, 0.98, false, 1), (12.0, 440.00, 1.08, false, 1), (12.0, 220.00, 0.85, true, 1),
+        (14.0, 493.88, 0.96, false, 2), (14.5, 587.33, 1.04, false, 2), (15.0, 659.25, 1.10, false, 2), (15.5, 587.33, 0.98, false, 2),
+        (16.0, 493.88, 0.95, false, 2), (16.5, 440.00, 0.96, false, 2), (17.0, 369.99, 0.92, false, 2), (17.5, 440.00, 0.95, false, 2),
+        (18.0, 493.88, 0.98, false, 2), (18.5, 440.00, 0.92, false, 2), (19.0, 369.99, 0.90, false, 2), (19.5, 329.63, 0.88, false, 2),
+        (20.0, 293.66, 1.12, false, 2), (20.0, 146.83, 0.90, true, 2),
     ];
-    events.extend_from_slice(theme);
-    // 尾声轻盈下行花指收束
+    for (idx, &(bpos, freq, vel0, is_bass, phr)) in theme.iter().enumerate() {
+        let is_down = (bpos - bpos.round()).abs() < 0.05;
+        let phr_vel = match phr { 0 => P[11], 1 => P[12], _ => P[13] };
+        let phr_u = match phr { 0 => (bpos / 5.0).clamp(0.0, 1.0), 1 => ((bpos - 7.0) / 5.0).clamp(0.0, 1.0), _ => ((bpos - 14.0) / 6.0).clamp(0.0, 1.0) };
+        let rit_p = match phr { 0 => P[35], 1 => P[36], _ => P[37] };
+        let sw = if is_down { 1.0 + 0.5 * P[9] } else { 1.0 - 0.5 * P[9] };
+        let arch = 1.0 + P[14] * (core::f32::consts::PI * phr_u).sin();
+        let asc = 1.0 + P[20] * ((freq - 293.0) / 370.0).clamp(0.0, 1.0);
+        let climax = if freq > 620.0 { P[39] } else { 1.0 };
+        let bass_mul = if is_bass { P[26] } else { 1.0 };
+        let cad = if matches!(bpos as i32, 5 | 12 | 20) && is_down { 1.0 + P[19] } else { 1.0 };
+        let vel = (vel0 * P[5] * hl40_reg_mul(freq, 260.0, 500.0, &P) * phr_vel * sw * arch * asc * climax * bass_mul * cad * hl40_micro_vel(idx, P[18])).clamp(0.28, 1.32);
+        let bass_delay = if is_bass { P[27].clamp(3.0, 26.0) * 0.001 * FS_F } else { 0.0 };
+        let swing_off = if !is_down { P[16] * 0.25 * beat + P[38] * 0.001 * FS_F } else { 0.0 };
+        let rit_off = (P[15] + rit_p) * phr_u * phr_u * 0.45 * beat;
+        let s = ((b0 + bpos * beat + bass_delay + swing_off + rit_off) as isize + hl40_micro_time(idx, P[17])).max(0) as usize;
+        events.push((s, freq, vel, false));
+    }
+    let h_step = FS_F / P[28].clamp(14.0, 30.0);
+    let h_base = b0 + (20.5 + P[15] * 0.40) * beat;
     for (i, &f) in [587.33_f32, 493.88, 440.00, 369.99, 293.66].iter().enumerate() {
-        events.push((b0 + beat * 20 + beat / 2 + i * (FS / 20), f, 0.65));
+        events.push(((h_base + (i as f32) * h_step) as usize, f, (P[29] * P[5] * hl40_reg_mul(f, 260.0, 500.0, &P)).clamp(0.25, 1.15), false));
     }
-
+    let ht_scale = P[31].clamp(0.75, 1.35);
+    let harm_base = b0 + (21.2 + P[15] * 0.45) * beat;
+    for &(dt_b, f, v) in [(0.0_f32, 587.33_f32, 0.85 * P[32]), (0.5 * ht_scale, 880.00, 0.82 * P[33]), (1.25 * ht_scale, 1174.66, 0.78 * P[34])].iter() {
+        events.push(((harm_base + dt_b * beat) as usize, f, (v * P[30] * P[5]).clamp(0.28, 1.25), true));
+    }
     events.sort_by_key(|e| e.0);
-    // 尾声加入古筝标志性高八度泛音点缀（晶莹清越、余韵绵长）
-    let harm_events: &[(usize, f32, f32)] = &[
-        (beat * 21, 587.33, 0.85),       // 泛音 D5
-        (beat * 21 + beat / 2, 880.00, 0.82), // 泛音 A5
-        (beat * 22 + beat / 4, 1174.66, 0.78), // 泛音 D6
-    ];
-    let total_ext = total + beat * 2;
-    let mut out_ext = Vec::with_capacity(total_ext);
+    let total = events.last().map(|e| e.0).unwrap_or(0) + (beat * 3.2 * P[21].clamp(0.75, 1.45)) as usize;
+    let mut out = Vec::with_capacity(total);
     let mut idx = 0;
-    let mut h_idx = 0;
-    for n in 0..total_ext {
+    for n in 0..total {
         while idx < events.len() && events[idx].0 == n {
-            gz.pluck(events[idx].1, events[idx].2);
+            if events[idx].3 { gz.pluck_harmonic(events[idx].1, events[idx].2); } else { gz.pluck(events[idx].1, events[idx].2); }
             idx += 1;
         }
-        while h_idx < harm_events.len() && harm_events[h_idx].0 == n {
-            gz.pluck_harmonic(harm_events[h_idx].1, harm_events[h_idx].2);
-            h_idx += 1;
-        }
-        out_ext.push(gz.process_sample());
+        out.push(gz.process_sample());
     }
-    apply_subtle_room(&out_ext, 0.15)
+    apply_subtle_room(&out, 0.15)
 }
 
 fn main() {
