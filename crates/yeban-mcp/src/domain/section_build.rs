@@ -1377,42 +1377,53 @@ fn theory_bars(bars: u64) -> Result<u32, BuildFault> {
     })
 }
 
-/// `'theory'` 路径的和弦跨度：走向展开成整数 tick 的 [`ChordSpan`]。
+/// `'theory'` 路径的和弦跨度：走向展开成整数 tick 的 [`ChordSpan`]，
+/// 同时返回规范化的走向回显文本（分隔符统一 `-`、记号规范化），
+/// 避免 `resolvedParams` 原样回显未规范化的输入（ISS-MY56IJ33-630ADB）。
 fn theory_spans(
     project: &YebanProjectV1,
     style_preset: &str,
     bars: u64,
     theory: &TheoryInput,
-) -> Result<Vec<ChordSpan>, BuildFault> {
+) -> Result<(Vec<ChordSpan>, String), BuildFault> {
     let meter = TheoryMeter {
         numerator: project.time_signature.numerator,
         denominator: project.time_signature.denominator,
     };
     match Progression::parse(&theory.progression_text) {
-        Ok(progression) => progression
-            .with_meter(meter)
-            .with_bars(theory_bars(bars)?)
-            .map_err(|error| theory_invalid(style_preset, "Progression::with_bars", error))?
-            .expand(&theory.scale)
-            .map_err(|error| theory_invalid(style_preset, "Progression::expand", error)),
+        Ok(progression) => {
+            let canonical = progression.to_string();
+            let spans = progression
+                .with_meter(meter)
+                .with_bars(theory_bars(bars)?)
+                .map_err(|error| theory_invalid(style_preset, "Progression::with_bars", error))?
+                .expand(&theory.scale)
+                .map_err(|error| theory_invalid(style_preset, "Progression::expand", error))?;
+            Ok((spans, canonical))
+        }
         Err(roman_error) => {
-            expand_chord_symbols(&theory.progression_text, meter, theory_bars(bars)?).map_err(
-                |symbol_error| {
-                    BuildFault::domain(
-                        BuildCode::InvalidParameterRange,
-                        format!(
-                            "`progression` 既不是合法的罗马数字走向 ({roman_error}) \
+            let spans = expand_chord_symbols(&theory.progression_text, meter, theory_bars(bars)?)
+                .map_err(|symbol_error| {
+                BuildFault::domain(
+                    BuildCode::InvalidParameterRange,
+                    format!(
+                        "`progression` 既不是合法的罗马数字走向 ({roman_error}) \
                      也不是合法的和弦符号走向 ({symbol_error})"
-                        ),
-                        json!({
-                            "stylePreset": style_preset,
-                            "progression": theory.progression_text,
-                            "romanError": roman_error.to_string(),
-                            "symbolError": symbol_error.to_string(),
-                        }),
-                    )
-                },
-            )
+                    ),
+                    json!({
+                        "stylePreset": style_preset,
+                        "progression": theory.progression_text,
+                        "romanError": roman_error.to_string(),
+                        "symbolError": symbol_error.to_string(),
+                    }),
+                )
+            })?;
+            let canonical =
+                yeban_theory::progression::canonical_progression_text(&theory.progression_text)
+                    .map_err(|error| {
+                        theory_invalid(style_preset, "canonical_progression_text", error)
+                    })?;
+            Ok((spans, canonical))
         }
     }
 }
@@ -1422,6 +1433,7 @@ fn theory_resolved_params(
     theory: &TheoryInput,
     spans: &[ChordSpan],
     ticks_per_bar: u64,
+    canonical_progression: &str,
 ) -> Vec<Value> {
     let chords: Vec<Value> = spans
         .iter()
@@ -1439,7 +1451,7 @@ fn theory_resolved_params(
         .collect();
     vec![
         json!({ "name": "scale", "value": theory.scale_label }),
-        json!({ "name": "progression", "value": theory.progression_text }),
+        json!({ "name": "progression", "value": canonical_progression }),
         json!({ "name": "chords", "value": chords }),
     ]
 }
@@ -2534,8 +2546,13 @@ pub fn plan_with_options(
     let contents = match &theory_input {
         Some(theory) => {
             let onsets_per_bar = grid_onsets_per_bar(theory.rule, onsets_per_bar);
-            let spans = theory_spans(project, style_preset, bars, theory)?;
-            resolved_params.extend(theory_resolved_params(theory, &spans, ticks_per_bar));
+            let (spans, canonical_progression) = theory_spans(project, style_preset, bars, theory)?;
+            resolved_params.extend(theory_resolved_params(
+                theory,
+                &spans,
+                ticks_per_bar,
+                &canonical_progression,
+            ));
             warnings.extend(theory_harmony_warnings(theory, &spans, ticks_per_bar));
             let mut contents = theory_contents(
                 style_preset,

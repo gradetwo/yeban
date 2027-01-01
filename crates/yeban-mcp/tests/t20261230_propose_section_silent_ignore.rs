@@ -177,3 +177,38 @@ fn progression_in_project_mode_is_rejected_loudly() {
 
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn theory_resolved_params_echoes_canonical_progression_text() {
+    let mut dispatcher = new_dispatcher();
+    let path = open_scratch_project(&mut dispatcher);
+
+    for (input, expected) in [("I - V", "I-V"), ("Dm7 - G7", "Dm7-G7")] {
+        let result = propose(
+            &mut dispatcher,
+            json!({
+                "sectionName": "S",
+                "bars": 2,
+                "stylePreset": "ballad",
+                "materialSource": "theory",
+                "progression": input,
+                "dryRun": true,
+            }),
+        );
+        assert_eq!(result["status"], "success", "progression={input}: {result}");
+        let resolved = result["data"]["resolvedParams"]
+            .as_array()
+            .or_else(|| result["data"]["preview"]["resolvedParams"].as_array())
+            .unwrap_or_else(|| panic!("resolvedParams array missing: {result}"));
+        let progression = resolved
+            .iter()
+            .find(|item| item["name"] == "progression")
+            .unwrap_or_else(|| panic!("progression echo missing: {resolved:?}"));
+        assert_eq!(
+            progression["value"],
+            json!(expected),
+            "resolvedParams must echo canonical progression for input {input}: {result}"
+        );
+    }
+    let _ = std::fs::remove_file(path);
+}

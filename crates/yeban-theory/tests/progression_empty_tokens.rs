@@ -34,3 +34,26 @@ fn whitespace_around_separators_remains_accepted() {
         TheoryError::EmptyProgression
     );
 }
+
+#[test]
+fn canonical_progression_text_normalizes_separators_and_symbols() {
+    use yeban_theory::progression::canonical_progression_text;
+    for (input, expected) in [
+        ("I - V", "I-V"),
+        ("ii V I", "ii-V-I"),
+        ("I, VI, III, VII", "I-VI-III-VII"),
+        ("I | V | vi | IV", "I-V-vi-IV"),
+        ("Dm7 - G7", "Dm7-G7"),
+        ("F#m7b5 B7 Em", "F#m7b5-B7-Em"),
+    ] {
+        assert_eq!(
+            canonical_progression_text(input).unwrap_or_else(|err| panic!("{input}: {err}")),
+            expected,
+            "{input}"
+        );
+    }
+    assert_eq!(
+        canonical_progression_text("I--V").expect_err("repeated separator"),
+        TheoryError::EmptyProgressionToken
+    );
+}

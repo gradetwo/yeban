@@ -530,6 +530,21 @@ fn progression_tokens(text: &str) -> Result<Vec<String>, TheoryError> {
     Ok(tokens)
 }
 
+/// 把走向文本规范化为统一分隔（`-`）与规范记号的回显文本：
+/// 罗马数字走向按 [`Degree::symbol`] 输出，绝对和弦符号按 [`Chord::symbol`] 输出。
+/// 只做记号与分隔符规范化，不展开小节；非法输入返回与解析同源的错误。
+pub fn canonical_progression_text(text: &str) -> Result<String, TheoryError> {
+    if let Ok(progression) = Progression::parse(text) {
+        return Ok(progression.to_string());
+    }
+    let tokens = progression_tokens(text)?;
+    let mut canonical = Vec::with_capacity(tokens.len());
+    for token in &tokens {
+        canonical.push(Chord::from_symbol(token)?.symbol());
+    }
+    Ok(canonical.join("-"))
+}
+
 /// 把**绝对和弦符号**走向（`"Dm7-G7-Cmaj7"`、`"F#m7b5 B7 Em"` 一类文本）展开成
 pub fn expand_chord_symbols(
     text: &str,
