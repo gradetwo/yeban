@@ -363,7 +363,7 @@ fn render_tang_jiegu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let mut k = 0usize;
     while t < 3.65 {
         let vel = (0.45 + 0.45 * ((t - 1.85) / 1.80)).min(0.92);
-        let f = if k % 2 == 0 { 205.0 } else { 222.0 };
+        let f = if k.is_multiple_of(2) { 205.0 } else { 222.0 };
         pat.push((t, f, vel));
         t += step;
         step = (step * 0.89).max(0.048);
