@@ -1380,3 +1380,82 @@ fn set_automation_lane_per_op_track_id_addresses_target_track() {
         "{unknown}"
     );
 }
+
+#[test]
+fn duplicate_clip_duration_requires_placement_and_respects_tick_bounds() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "duplicate-clip-duration", 1);
+    let tracks = non_master_tracks(&mut domain);
+    let created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": tracks[0],
+            "create": true,
+            "clipName": "DupSource",
+            "autoMerge": true,
+            "ops": [{ "kind": "add", "note": {
+                "pitch": 60, "startTick": 0, "durationTicks": 960, "velocity": 100
+            } }],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 960 }
+        }),
+    );
+    let source_clip = created["clip"]["clipId"]
+        .as_str()
+        .expect("clipId")
+        .to_owned();
+
+    let alone = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "clipId": source_clip,
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{ "kind": "duplicateClip", "name": "dur-only", "durationTicks": 480 }]
+        }),
+    );
+    assert_eq!(alone["status"], json!("error"), "{alone}");
+    assert_eq!(
+        alone.pointer("/error/data/reason"),
+        Some(&json!("duplicateClipPlacementPairRequired")),
+        "{alone}"
+    );
+
+    for bad_duration in [0u64, 1_000_000_000_000u64] {
+        let bad = run_result(
+            &mut domain,
+            "yeban_edit_notes",
+            json!({
+                "clipId": source_clip,
+                "trackId": tracks[0],
+                "autoMerge": true,
+                "ops": [{
+                    "kind": "duplicateClip",
+                    "name": format!("dur-{bad_duration}"),
+                    "trackId": tracks[0],
+                    "startTick": 1920,
+                    "durationTicks": bad_duration
+                }]
+            }),
+        );
+        assert_eq!(bad["status"], json!("error"), "{bad}");
+    }
+
+    let _ = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "clipId": source_clip,
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{
+                "kind": "duplicateClip",
+                "name": "dur-ok",
+                "trackId": tracks[0],
+                "startTick": 1920,
+                "durationTicks": 480
+            }]
+        }),
+    );
+}

@@ -5316,6 +5316,16 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         "trackId": track_id.is_some(),
                         "startTick": start_tick.is_some(),));
             }
+            if duration_ticks.is_some() && (track_id.is_none() || start_tick.is_none()) {
+                return Err(fault_json!(invalid_param, format!(
+                        "`{DUPLICATE_CLIP_KIND}` 的 `{DUPLICATE_CLIP_DURATION_FIELD}` 只在同时给出 \
+                         `{DUPLICATE_CLIP_TRACK_FIELD}` 与 `{DUPLICATE_CLIP_START_FIELD}` 摆放时才有意义 \
+                         (单给时长无法摆放, 不静默丢弃)"
+                    ), "reason": "duplicateClipPlacementPairRequired",
+                        "trackId": track_id.is_some(),
+                        "startTick": start_tick.is_some(),
+                        "durationTicks": true,));
+            }
             Ok(NoteOp::DuplicateClip {
                 clip_id,
                 new_clip_id,
@@ -12996,25 +13006,29 @@ fn compile_inner_tracked(
                     } else {
                         (None, None)
                     };
+                    let placement = ClipPlacement {
+                        id: deterministic_id(&placement_label(
+                            &new_id.to_canonical_string(),
+                            &target_track.to_canonical_string(),
+                            *start,
+                        )),
+                        clip_id: new_id,
+                        start_tick: *start,
+                        duration_ticks: span,
+                        loop_config: inherited_loop,
+                        muted: inherited_muted,
+                        solo: inherited_solo,
+                        offset_samples: inherited_offset,
+                        fade_in_ticks: inherited_fade_in,
+                        fade_out_ticks: inherited_fade_out,
+                        source_start_samples: inherited_source_start,
+                    };
+                    placement
+                        .validate()
+                        .map_err(|error| from_model("摆放校验", &error))?;
                     batch_ops.push(Op::AddClipPlacement {
                         track_id: *target_track,
-                        placement: ClipPlacement {
-                            id: deterministic_id(&placement_label(
-                                &new_id.to_canonical_string(),
-                                &target_track.to_canonical_string(),
-                                *start,
-                            )),
-                            clip_id: new_id,
-                            start_tick: *start,
-                            duration_ticks: span,
-                            loop_config: inherited_loop,
-                            muted: inherited_muted,
-                            solo: inherited_solo,
-                            offset_samples: inherited_offset,
-                            fade_in_ticks: inherited_fade_in,
-                            fade_out_ticks: inherited_fade_out,
-                            source_start_samples: inherited_source_start,
-                        },
+                        placement,
                     });
                 }
                 Op::Batch {
