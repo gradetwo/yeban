@@ -9518,6 +9518,21 @@ fn report_marker_rejected(ui: &MainWindow, action: String) {
     );
 }
 
+/// T-FIX-2021354：同 tick 已有标记时点名冲突标记并给可操作指引，
+/// 不再只报「被模型拒绝了」的泛化黑话（新增与移动共用）。
+fn report_marker_tick_occupied(ui: &MainWindow, action: String, label: &str, tick: u64) {
+    report_notice(
+        ui,
+        &crate::trf!(
+            "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。",
+            action,
+            label,
+            tick
+        ),
+        true,
+    );
+}
+
 /// T-FIX-2020659: 标记跳转后把目标 tick 横向显现（屏内不动；屏外带边距滚入）。
 fn reveal_marker_tick(ui: &MainWindow, tick: u64) {
     let viewport_px = arrangement_viewport_px(ui);
@@ -9561,6 +9576,20 @@ pub fn wire_marker_actions(
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            // T-FIX-2021354：同 tick 已有标记在提交前点名冲突标记
+            // （模型层 PlaybackMarkerTickOccupied 同一校验兜底）。
+            let occupied_label = port
+                .with_project(|p| {
+                    p.markers
+                        .iter()
+                        .find(|m| m.tick == tick)
+                        .map(|m| m.label.clone())
+                })
+                .flatten();
+            if let Some(existing_label) = occupied_label {
+                report_marker_tick_occupied(&ui, crate::tr!("添加标记"), &existing_label, tick);
+                return;
+            }
             let label = port
                 .with_project(|p| {
                     let labels: Vec<&str> = p.markers.iter().map(|m| m.label.as_str()).collect();
@@ -9692,6 +9721,24 @@ pub fn wire_marker_actions(
                 ui.invoke_focus_shortcut_layer();
                 return;
             }
+            // T-FIX-2021354：零宽/不可见字符名与纯组合标记名在提交前
+            // 给具体原因（与模型层 validate_display_name 同一口径），
+            // 不再落到「被模型拒绝了」的泛化提示。
+            if !yeban_model::display_name::has_visible_base(&new_label)
+                || new_label
+                    .chars()
+                    .any(yeban_model::display_name::is_invisible_or_control)
+            {
+                report_notice(
+                    &ui,
+                    &crate::tr!(
+                        "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。"
+                    ),
+                    true,
+                );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
             // T-FIX-2020635：超长/重名在提交前响亮拒绝并指明上限/冲突
             // tick（模型层同一校验兜底，见 validate_marker_label）。
             let new_chars = new_label.chars().count();
@@ -9723,6 +9770,17 @@ pub fn wire_marker_actions(
                 report_notice(
                     &ui,
                     &crate::trf!("已有同名标记「{}」（tick {}），未改名。", new_label, tick),
+                    true,
+                );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            // T-FIX-2021354：首尾空格名（非重名）模型层同样拒绝，
+            // 提交前点明原因与改法，不落泛化提示。
+            if new_label.trim() != new_label {
+                report_notice(
+                    &ui,
+                    &crate::tr!("标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。"),
                     true,
                 );
                 ui.invoke_focus_shortcut_layer();
@@ -9815,6 +9873,19 @@ pub fn wire_marker_actions(
                 return;
             };
             if old_marker.tick == new_tick {
+                return;
+            }
+            // T-FIX-2021354：移动到已有标记的 tick 同样点名冲突标记。
+            let occupied_label = port
+                .with_project(|p| {
+                    p.markers
+                        .iter()
+                        .find(|m| m.id != id && m.tick == new_tick)
+                        .map(|m| m.label.clone())
+                })
+                .flatten();
+            if let Some(existing_label) = occupied_label {
+                report_marker_tick_occupied(&ui, crate::tr!("移动标记"), &existing_label, new_tick);
                 return;
             }
             let mut moved = old_marker.clone();

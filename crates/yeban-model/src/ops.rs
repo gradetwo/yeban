@@ -7659,8 +7659,9 @@ mod playback_marker_tick_tests {
             }
         ));
         // 空名/纯空白拒绝（T-FIX-2021352：GUI 空名 Enter 须与纯空格
-        // 同一口径响亮拒绝），原名不变。
-        for blank in ["", "  "] {
+        // 同一口径响亮拒绝），原名不变。零宽名/含零宽字符名同理
+        // （T-FIX-2021354：GUI 据此给具体原因，不再泛化提示）。
+        for blank in ["", "  ", "\u{200b}", "\u{200b}\u{feff}", "A\u{200b}"] {
             assert!(
                 Op::RenamePlaybackMarker {
                     id: second.id,
@@ -7669,7 +7670,7 @@ mod playback_marker_tick_tests {
                 }
                 .apply(&mut project)
                 .is_err(),
-                "blank label {blank:?} must be rejected"
+                "blank or zero-width label {blank:?} must be rejected"
             );
             assert_eq!(project.markers[1].label, "Marker 2");
         }

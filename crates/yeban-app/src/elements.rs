@@ -3552,6 +3552,35 @@ mod tests {
         );
     }
 
+    /// T-FIX-2021354: 零宽名重命名与同 tick 新增标记此前只报
+    /// 「被模型拒绝了」泛化黑话。宿主须在提交前按情形给具体原因
+    /// 与可操作指引：零宽/不可见名、首尾空格名、同 tick 已有标记
+    /// （新增与移动共用点名提示）。任一预检或文案缺失，本判据变红；
+    /// 正常路径不受影响由模型层 marker 测试覆盖。
+    #[test]
+    fn marker_rejection_reasons_are_specific_not_generic() {
+        let host = include_str!("host/devices_transport.rs");
+        for needle in [
+            "has_visible_base(&new_label)",
+            "is_invisible_or_control",
+            "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。",
+            "标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。",
+            "report_marker_tick_occupied",
+            "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。",
+        ] {
+            assert!(
+                host.contains(needle),
+                "host marker actions must give the specific rejection reason: {needle}"
+            );
+        }
+        // 新增与移动两条路径都须走同 tick 点名提示，而非泛化回执。
+        assert_eq!(
+            host.matches("report_marker_tick_occupied(&ui").count(),
+            2,
+            "marker add and move must both name the occupying marker"
+        );
+    }
+
     /// T-FIX-2019857: 自动化读开启时推子帽位置必须跟随 effective 值 ——
     /// lower_dock 须声明 track-volume-fractions 入参、帽 y 须读该列
     /// （与 dB 文本/无障碍值的 effective 口径同源），且 app.slint 的

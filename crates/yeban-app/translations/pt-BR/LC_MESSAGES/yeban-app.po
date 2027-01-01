@@ -8875,3 +8875,12 @@ msgstr "{} arquivo(s) de stem antigo(s) removido(s)"
 msgid "残留旧分轨文件 {} 个"
 msgstr "{} arquivo(s) de stem antigo(s) restante(s)"
 
+
+msgid "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。"
+msgstr "O nome do marcador deve conter texto visível e nenhum caractere de largura zero ou invisível; não renomeado. Use texto visível."
+
+msgid "标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。"
+msgstr "O nome do marcador não pode começar nem terminar com espaços; não renomeado. Remova os espaços no início e no fim e tente novamente."
+
+msgid "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。"
+msgstr "{} não foi aplicada: já existe um marcador chamado “{}” aqui (tick {}). Escolha outra posição ou renomeie ou exclua o marcador existente primeiro."
