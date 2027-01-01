@@ -2324,7 +2324,7 @@ pub fn parse_initial_cc(
             fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 必须是对象（控制器号 → 值），实际收到 {raw}"), "field": "initialCc", "value": raw)
         )
     );
-    let mut out: BTreeMap<u8, u8> = BTreeMap::new();
+    let mut seen_keys: BTreeMap<u8, (&str, u8)> = BTreeMap::new();
     for (key, value) in object {
         let controller: u64 = key.parse().map_err(|_| {
             fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 的键必须是十进制控制器号，实际收到 `{key}`"), "field": "initialCc", "controller": key)
@@ -2349,8 +2349,28 @@ pub fn parse_initial_cc(
                     "controller": controller,
                     "value": number,));
         }
-        out.insert(controller as u8, number as u8);
+        let canonical = controller as u8;
+        let resolved = number as u8;
+        if let Some(&(previous_key, previous_value)) = seen_keys.get(&canonical) {
+            return Err(fault_json!(
+                domain_with_data,
+                CODE_RANGE,
+                format!(
+                    "`initialCc` 的多个键指向同一控制器 {canonical}: `{previous_key}`（{canonical} → {previous_value}）与 `{key}`（{controller} → {resolved}）；拒绝静默覆盖，请每个控制器只保留一个键"
+                ),
+                "field": "initialCc",
+                "reason": "duplicateInitialCcController",
+                "controller": canonical,
+                "duplicateKeys": [previous_key, key],
+                "duplicateValues": [previous_value, resolved],
+            ));
+        }
+        seen_keys.insert(canonical, (key.as_str(), resolved));
     }
+    let out: BTreeMap<u8, u8> = seen_keys
+        .into_iter()
+        .map(|(controller, (_key, value))| (controller, value))
+        .collect();
     yeban_model::preset::validate_initial_cc(&out).map_err(|error| {
         fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 域校验失败：{error}"), "field": "initialCc")
     })?;

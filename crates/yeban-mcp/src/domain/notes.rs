@@ -14659,6 +14659,14 @@ fn compile_inner_tracked(
             }
             _ => {}
         }
+        // ISS-MYAE5ZCD-F0B123: the user-requested op must be validated before
+        // its internal cascade (e.g. frozen removeDevice must name RemoveDevice,
+        // not the macro-remap SetMacroMappings cascade).
+        if !cascade_ops.is_empty()
+            && let Err(error) = compiled_op.precheck(&project)
+        {
+            return Err(sim_failure_fault(&error, parent_idx, origin.as_ref()));
+        }
         for cascade in cascade_ops {
             if let Err(error) = cascade.apply(&mut project) {
                 return Err(sim_failure_fault(&error, parent_idx, origin.as_ref()));
