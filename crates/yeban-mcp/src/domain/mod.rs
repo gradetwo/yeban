@@ -20629,21 +20629,36 @@ fn dangling_device_param_lane_cleanup(
     current: &YebanProjectV1,
     ops: &[Op],
 ) -> (Vec<Op>, Vec<Value>) {
-    fn collect_removed(ops: &[Op], out: &mut BTreeSet<EntityId>) {
+    fn collect_removed(
+        ops: &[Op],
+        removed: &mut BTreeSet<EntityId>,
+        lane_removed: &mut BTreeSet<AutomationTarget>,
+    ) {
         for op in ops {
             match op {
                 Op::RemoveDevice {
                     previous_device, ..
                 } => {
-                    out.insert(previous_device.id);
+                    removed.insert(previous_device.id);
                 }
-                Op::Batch { ops, .. } => collect_removed(ops, out),
+                // T-FIX-2021238 (ISS-MYCAGUPJ-C4F7DF)：直接 removeDevice
+                // 编译时已级联生成同泳道的 RemoveAutomationLane；合并时
+                // 再补一份会让第二份恒 mismatch 冲突并留 stuck 提案。
+                // 已被 ops 删除的泳道（按 target 认）不再补；同设备
+                // 其它参数的泳道仍须补删，不得按绑定设备整批跳过。
+                Op::RemoveAutomationLane { target, .. } => {
+                    lane_removed.insert(*target);
+                }
+                Op::Batch { ops, .. } => {
+                    collect_removed(ops, removed, lane_removed);
+                }
                 _ => {}
             }
         }
     }
     let mut removed = BTreeSet::new();
-    collect_removed(ops, &mut removed);
+    let mut lane_removed = BTreeSet::new();
+    collect_removed(ops, &mut removed, &mut lane_removed);
     if removed.is_empty() {
         return (Vec::new(), Vec::new());
     }
@@ -20662,7 +20677,7 @@ fn dangling_device_param_lane_cleanup(
             let Some(bound) = lane.bound_device_id else {
                 continue;
             };
-            if !removed.contains(&bound) {
+            if !removed.contains(&bound) || lane_removed.contains(target) {
                 continue;
             }
             cleanup.push(Op::RemoveAutomationLane {
