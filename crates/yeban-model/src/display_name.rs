@@ -12,13 +12,20 @@
 
 use unicode_normalization::UnicodeNormalization as _;
 
-/// 是否为控制字符或零宽/双向不可见格式字符。
+/// 是否为控制字符、零宽/双向不可见格式字符，或 Unicode 行/段分隔符。
+///
+/// U+2028 LINE SEPARATOR / U+2029 PARAGRAPH SEPARATOR 不是
+/// `char::is_control`（类别 Zl/Zp），却在 Unicode 感知的读取器里
+/// 同样断行：单行显示名与 cue 文本若放行，cueSheetText 等逐行
+/// 文本输出会被裸输出的分隔符拆行（T-FIX-2021197），故与控制
+/// 字符同口径拒绝。
 #[must_use]
 pub fn is_invisible_or_control(c: char) -> bool {
     c.is_control()
         || matches!(
             c,
             '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{2029}'
                 | '\u{202A}'..='\u{202E}'
                 | '\u{2060}'..='\u{2064}'
                 | '\u{2066}'..='\u{2069}'
@@ -378,7 +385,18 @@ pub fn normalize_display_name(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_visible_base, normalize_display_name};
+    use super::{has_visible_base, is_invisible_or_control, normalize_display_name};
+
+    #[test]
+    fn unicode_line_and_paragraph_separators_are_invisible_or_control() {
+        // T-FIX-2021197: U+2028/U+2029 are not `char::is_control`
+        // but break lines in Unicode-aware readers, so single-line
+        // names must reject them like control characters.
+        assert!(is_invisible_or_control('\u{2028}'));
+        assert!(is_invisible_or_control('\u{2029}'));
+        assert!(!has_visible_base("\u{2028}"));
+        assert!(!has_visible_base("\u{2029}"));
+    }
 
     #[test]
     fn baseless_names_have_no_visible_base() {

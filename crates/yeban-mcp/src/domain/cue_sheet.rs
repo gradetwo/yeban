@@ -164,6 +164,23 @@ fn csv_escape_with_guard(
             None => guarded.push((column, 1)),
         }
     }
+    // U+2028/U+2029 quote like \n/\r (T-FIX-2021197): a legacy field
+    // carrying one must not read as an unquoted record break.
+    if text.contains([',', '"', '\n', '\r', '\u{2028}', '\u{2029}']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
+    }
+}
+    } else {
+        (raw.to_owned(), false)
+    };
+    if fired {
+        match guarded.iter_mut().find(|(name, _)| *name == column) {
+            Some((_, count)) => *count += 1,
+            None => guarded.push((column, 1)),
+        }
+    }
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
@@ -173,14 +190,20 @@ fn csv_escape_with_guard(
 
 /// Escape user text for the text cue sheet. Backslash goes first so the
 /// escapes stay reversible: `\\` is a literal backslash, `\n` / `\r` are
-/// line breaks, and `\|` is a literal pipe that must not be read as the
-/// ` | ` field separator (T-FIX-2021050). Every user-controlled field on
-/// a cue line (number, name, clip, track, section, notes) passes through
-/// here, so one cue line always splits into the same field count.
+/// line breaks, `\|` is a literal pipe that must not be read as the
+/// ` | ` field separator (T-FIX-2021050), and `\u{2028}` / `\u{2029}`
+/// are the Unicode line/paragraph separators (T-FIX-2021197: write
+/// validation rejects them, but legacy or hand-edited data must not
+/// split one cue line in Unicode-aware readers). Every
+/// user-controlled field on a cue line (number, name, clip, track,
+/// section, notes) passes through here, so one cue line always splits
+/// into the same field count.
 fn text_escape(raw: &str) -> String {
     raw.replace('\\', "\\\\")
         .replace('\n', "\\n")
         .replace('\r', "\\r")
+        .replace('\u{2028}', "\\u{2028}")
+        .replace('\u{2029}', "\\u{2029}")
         .replace('|', "\\|")
 }
 
@@ -539,6 +562,51 @@ mod tests {
             !text.content.contains("#Q1\nQ2"),
             "raw newline in number splits the cue row: {}",
             text.content
+        );
+    }
+
+    #[test]
+    fn cue_text_escapes_unicode_line_separators_onto_one_line() {
+        // T-FIX-2021197: U+2028/U+2029 in legacy or hand-edited cue
+        // data (write validation now rejects them) must not split
+        // one cue row in Unicode-aware readers; text escapes them
+        // visibly, CSV quotes the field like a newline field.
+        let mut project = yeban_model::samples::filled_project();
+        let placement_id = *project
+            .tracks
+            .values()
+            .find_map(|track| track.clips.keys().next())
+            .expect("filled project has a placement");
+        project.placement_cues.insert(
+            placement_id,
+            yeban_model::PlacementCue {
+                name: "Act\u{2028}One".to_owned(),
+                number: "Q1\u{2029}Q2".to_owned(),
+                notes: "standby\u{2028}GO".to_owned(),
+                standby: true,
+            },
+        );
+        let text = plan(&project, CueSheetFormat::Text);
+        assert!(
+            text.content.contains("#Q1\\u{2029}Q2 | Act\\u{2028}One |"),
+            "number and name separators must escape onto the cue line: {}",
+            text.content
+        );
+        assert!(
+            text.content.contains("notes=standby\\u{2028}GO"),
+            "notes separator must escape onto the cue line: {}",
+            text.content
+        );
+        assert!(
+            !text.content.contains('\u{2028}') && !text.content.contains('\u{2029}'),
+            "raw U+2028/U+2029 splits the cue row: {:?}",
+            text.content
+        );
+        let csv = plan(&project, CueSheetFormat::Csv);
+        assert!(
+            csv.content.contains("\"Act\u{2028}One\""),
+            "csv must quote a field carrying U+2028: {:?}",
+            csv.content
         );
     }
 
