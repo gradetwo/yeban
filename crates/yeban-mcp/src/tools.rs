@@ -2021,7 +2021,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                                 "type": "object",
                                 "required": ["tick", "value"],
                                 "properties": {
-                                    "tick": { "type": "integer", "minimum": 0 },
+                                    "tick": { "type": "integer", "minimum": 0, "maximum": yeban_model::project::MAX_TIMELINE_TICK },
                                     "value": {
                         "type": "number",
                         "description": "dB[-60,24]|Pan[-1,1]|Macro[0,1]|CC[0,127]"
@@ -5183,7 +5183,7 @@ impl ToolSpec {
             "items": {
                 "type": "integer",
                 "minimum": 0_u64,
-                "maximum": u64::MAX,
+                "maximum": yeban_model::project::MAX_TIMELINE_TICK,
             },
             "maxItems": crate::domain::automation::MAX_READ_TICKS,
         })

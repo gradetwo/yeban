@@ -1011,6 +1011,11 @@ pub(crate) fn plan_with_cached_digest(
     let mut plan_warnings: Vec<Value> = Vec::new();
     let has_point = arguments.get("point").is_some();
     let has_points = arguments.get("points").is_some();
+    let project_end_tick = if has_point || has_points {
+        super::export_range::content_end_tick_and_seconds(project).0
+    } else {
+        0
+    };
     if let Some((bound, current)) = device_drift {
         let (target_track, slot_index, param_index) = match target {
             AutomationTarget::DeviceParam {
@@ -1386,6 +1391,9 @@ pub(crate) fn plan_with_cached_digest(
                 "message": "输入 points 非 tick 升序；writtenPoints 保持输入顺序，lane.points 按 tick 排序",
             }));
         }
+        if let Some(warning) = beyond_project_end_warning(&input_ticks, project_end_tick) {
+            plan_warnings.push(warning);
+        }
         let tick_collisions: Vec<Value> = tick_collisions
             .into_iter()
             .filter(|(tick, _, existing_id, new_id)| {
@@ -1491,6 +1499,9 @@ pub(crate) fn plan_with_cached_digest(
             lane,
             resolved_param_name.as_deref(),
         )?;
+        if let Some(warning) = beyond_project_end_warning(&[point.tick], project_end_tick) {
+            plan_warnings.push(warning);
+        }
         if let Some(raw_value) = raw_point.get("value").and_then(Value::as_f64) {
             let stored = f64::from(point.value);
             if raw_value != stored {
@@ -1760,6 +1771,35 @@ fn parse_points_window(arguments: &Map<String, Value>) -> Result<(usize, usize),
     Ok((offset, limit))
 }
 
+/// ISS-MYC9373U-52BD16: points past the current content end are legal
+/// future arrangement, but must never land silently. One aggregated
+/// warning names the project end and every offending tick (bounded list).
+fn beyond_project_end_warning(ticks: &[u64], project_end_tick: u64) -> Option<Value> {
+    let beyond: Vec<u64> = ticks
+        .iter()
+        .copied()
+        .filter(|tick| *tick > project_end_tick)
+        .collect();
+    if beyond.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "automationPointBeyondProjectEnd",
+        "severity": "warning",
+        "blocking": false,
+        "projectEndTick": project_end_tick,
+        "beyondEndCount": beyond.len(),
+        "beyondEndTicks": beyond.iter().take(16).copied().collect::<Vec<_>>(),
+        "beyondEndTicksTruncated": beyond.len() > 16,
+        "message": format!(
+            "{} 个自动化点 tick 超出工程内容末端 {project_end_tick}（最大 {}）；点已写入但位于当前内容之外，overview 时长不含这些点，save/reopen 后仍保留",
+            beyond.len(),
+            beyond.iter().max().copied().unwrap_or(0)
+        ),
+        "hint": "若非有意预写未来段落，请把 tick 改到工程内容范围内，或先延长 clip/section 再写点",
+    }))
+}
+
 /// 构造 `point.tick` 解析失败的故障：六种 `reason`（`missingTick` /
 fn tick_fault(
     arguments: &Map<String, Value>,
@@ -1776,7 +1816,10 @@ fn tick_fault(
     if let Some(points) = template.get_mut("points").and_then(Value::as_array_mut) {
         for item in points.iter_mut() {
             if let Some(obj) = item.as_object_mut() {
-                let valid = obj.get("tick").and_then(Value::as_u64).is_some();
+                let valid = obj
+                    .get("tick")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|tick| tick <= max);
                 if !valid {
                     obj.insert("tick".to_owned(), Value::from(0));
                 }
@@ -1792,13 +1835,17 @@ fn tick_fault(
     "nextStep": {
         "tool": "yeban_edit_automation",
         "arguments": Value::Object(template),
-        "action": "把 point.tick 改到 0..=18446744073709551615 范围内后重试"
+        "action": format!("把 point.tick 改到 0..={max} 范围内后重试")
     })
 }
 
 /// 解析 `point.tick`：区分非数字、负数、非整数与超出 u64 上限四类失败。
 fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Result<u64, Fault> {
-    let max = u64::MAX;
+    // ISS-MYC9373U-52BD16 + ISS-MXSOI4CZ-A9984C + ISS-MY9RJKPP-23B514:
+    // automation ticks share the model timeline cap with placements,
+    // tempo and time-signature points; 1e12 / i64max / u64max ticks
+    // must reject here instead of persisting and poisoning exports.
+    let max = yeban_model::project::MAX_TIMELINE_TICK;
     let expected = serde_json::json!({
         "type": "integer",
         "min": 0,
@@ -1830,7 +1877,18 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
         ));
     };
     if number.is_u64() {
-        return Ok(number.as_u64().unwrap_or(u64::MAX));
+        let value = number.as_u64().unwrap_or(u64::MAX);
+        if value > max {
+            return Err(tick_fault(
+                arguments,
+                max,
+                &expected,
+                format!("`point.tick` 超出工程时间轴上限 {max}，实际收到 {value}；整批未写入"),
+                Value::from(value),
+                "tickOutOfRange",
+            ));
+        }
+        return Ok(value);
     }
     if number.is_i64() {
         let value = number.as_i64().unwrap_or(i64::MIN);
