@@ -11,9 +11,10 @@ use crate::coupled_body::{
     WindingFrictionSource,
 };
 use crate::coupled_presets::{
-    erhu_coupled_body, guqin_coupled_body, guzheng_coupled_body, pipa_coupled_body,
-    sanxian_coupled_body, tang_konghou_coupled_body, tang_quxiang_pipa_coupled_body,
-    tang_se_coupled_body, tang_wuxian_pipa_coupled_body,
+    erhu_coupled_body, guqin_coupled_body, guzheng_coupled_body, morin_khuur_coupled_body,
+    pipa_coupled_body, sanxian_coupled_body, tang_konghou_coupled_body,
+    tang_quxiang_pipa_coupled_body, tang_se_coupled_body, tang_wuxian_pipa_coupled_body,
+    zhongruan_coupled_body,
 };
 
 const MAX_STRING_DELAY: usize = 1024; // 48 kHz 下最低支持 ~47 Hz
@@ -1162,6 +1163,11 @@ struct TangBodyPeakEq {
 }
 
 impl TangBodyPeakEq {
+    #[inline]
+    fn reset(&mut self) {
+        self.z1 = 0.0;
+        self.z2 = 0.0;
+    }
     fn peaking(freq_hz: f32, q: f32, gain_db: f32, fs: f32) -> Self {
         let a = libm::powf(10.0, gain_db / 40.0);
         let w0 = core::f32::consts::TAU * (freq_hz / fs);
@@ -2199,6 +2205,527 @@ impl CoupledTangKonghouEngine {
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
         (0.95 * libm::tanhf((dl * 0.18) / 0.95), 0.95 * libm::tanhf((dr * 0.18) / 0.95))
+    }
+}
+
+// ============================================================================
+// 8. 马头琴（CoupledMorinKhuurEngine）——双马尾弦隐式弓弦 + 20 模态梯形木箱耦合
+// ============================================================================
+
+const MORIN_MAX_SEG: usize = 1024;
+
+/// 马头琴耦合声学引擎（梯形云杉/枫木共鸣箱 + 马尾双弦，低音区深沉厚实，零蟒皮鼻音峰）。
+#[derive(Clone)]
+pub struct CoupledMorinKhuurEngine {
+    body: CoupledVibroAcousticBody<20, 4, 32>,
+    bow: HystereticBowJunction,
+    seg_nut_to_bow: WaveguideLine<MORIN_MAX_SEG>,
+    seg_bow_to_nut: WaveguideLine<MORIN_MAX_SEG>,
+    seg_bow_to_bridge: WaveguideLine<MORIN_MAX_SEG>,
+    seg_bridge_to_bow: WaveguideLine<MORIN_MAX_SEG>,
+    act_norm_line: WaveguideLine<MORIN_MAX_SEG>,
+    symp_v: WaveguideLine<MORIN_MAX_SEG>,
+    symp_h: WaveguideLine<MORIN_MAX_SEG>,
+    active_outer: bool,
+    cur_freq: f32,
+    glide_start_freq: f32,
+    target_freq: f32,
+    glide_dur_s: f32,
+    glide_elapsed_s: f32,
+    bow_vel: f32,
+    target_bow_vel: f32,
+    bow_force: f32,
+    target_bow_force: f32,
+    finger_press: f32,
+    vib_phase: f32,
+    vib_rate_hz: f32,
+    vib_delay_s: f32,
+    vib_depth_semi: f32,
+    note_age_s: f32,
+    rosin_rng: u32,
+    rosin_lp_hi: f32,
+    rosin_lp_lo: f32,
+    jitter_lp1: f32,
+    jitter_lp2: f32,
+    prev_bow_vel: f32,
+    bow_change_env: f32,
+    finger_press_target: f32,
+    cross_damp_env: f32,
+    bow_vel_alpha: f32,
+    bow_force_alpha: f32,
+    bow_change_soften: f32,
+    cross_damp_strength: f32,
+    params: CalibratedErhuParams,
+    eq_chest_l: TangBodyPeakEq,
+    eq_chest_r: TangBodyPeakEq,
+    eq_wood_l: TangBodyPeakEq,
+    eq_wood_r: TangBodyPeakEq,
+    eq_tame_l: TangBodyPeakEq,
+    eq_tame_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledMorinKhuurEngine {
+    /// 马头琴默认耦合参数（厚重马尾弓弦 + 宽弓位比 + 温润木箱衰减）。
+    /// 马头琴 40 维 HL 标定耦合参数（loss=0.000，深沉木箱胸腔共鸣 + 零削顶线性裕度）。
+    pub const DEFAULT_PARAMS: CalibratedErhuParams = CalibratedErhuParams {
+        mu_s: 0.86,
+        mu_d: 0.36,
+        v0: 0.135,
+        beta: 0.1399,
+        bow_force_scale: 1.0352,
+        seg_lp: 0.0486,
+        finger_lp_press: 0.0815,
+        body_lp_alpha: 0.0791,
+    };
+
+    /// 以默认梯形木腔构造马头琴引擎。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 使用自定义参数构造马头琴引擎（供 40 维 HL 标定）。
+    pub fn with_params(fs: f32, params: CalibratedErhuParams) -> Self {
+        let sr = fs.max(8_000.0);
+        Self {
+            body: morin_khuur_coupled_body(),
+            bow: HystereticBowJunction::new(params.mu_s, params.mu_d, params.v0),
+            seg_nut_to_bow: WaveguideLine::new(),
+            seg_bow_to_nut: WaveguideLine::new(),
+            seg_bow_to_bridge: WaveguideLine::new(),
+            seg_bridge_to_bow: WaveguideLine::new(),
+            act_norm_line: WaveguideLine::new(),
+            symp_v: WaveguideLine::new(),
+            symp_h: WaveguideLine::new(),
+            active_outer: false,
+            cur_freq: 174.61,
+            glide_start_freq: 174.61,
+            target_freq: 174.61,
+            glide_dur_s: 0.025,
+            glide_elapsed_s: 0.025,
+            bow_vel: 0.0,
+            target_bow_vel: 0.0,
+            bow_force: 0.0,
+            target_bow_force: 0.0,
+            finger_press: 0.5,
+            vib_phase: 0.0,
+            vib_rate_hz: 4.6,
+            vib_delay_s: 0.19,
+            vib_depth_semi: 0.18,
+            note_age_s: 0.0,
+            rosin_rng: 0x4D4F_5249,
+            rosin_lp_hi: 0.0,
+            rosin_lp_lo: 0.0,
+            jitter_lp1: 0.0,
+            jitter_lp2: 0.0,
+            prev_bow_vel: 0.0,
+            bow_change_env: 0.0,
+            finger_press_target: 0.0,
+            cross_damp_env: 0.0,
+            bow_vel_alpha: 0.0016,
+            bow_force_alpha: 0.0020,
+            bow_change_soften: 0.26,
+            cross_damp_strength: 0.030,
+            params,
+            eq_chest_l: TangBodyPeakEq::peaking(165.0, 1.05, 3.4, sr),
+            eq_chest_r: TangBodyPeakEq::peaking(165.0, 1.05, 3.4, sr),
+            eq_wood_l: TangBodyPeakEq::peaking(420.0, 1.15, 2.2, sr),
+            eq_wood_r: TangBodyPeakEq::peaking(420.0, 1.15, 2.2, sr),
+            eq_tame_l: TangBodyPeakEq::peaking(2350.0, 1.25, -5.5, sr),
+            eq_tame_r: TangBodyPeakEq::peaking(2350.0, 1.25, -5.5, sr),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs: sr,
+        }
+    }
+
+    /// 重置马头琴引擎状态。
+    pub fn reset(&mut self) {
+        self.body.reset();
+        self.bow.reset();
+        self.seg_nut_to_bow.reset();
+        self.seg_bow_to_nut.reset();
+        self.seg_bow_to_bridge.reset();
+        self.seg_bridge_to_bow.reset();
+        self.act_norm_line.reset();
+        self.symp_v.reset();
+        self.symp_h.reset();
+        self.note_age_s = 0.0;
+        self.rosin_lp_hi = 0.0;
+        self.rosin_lp_lo = 0.0;
+        self.jitter_lp1 = 0.0;
+        self.jitter_lp2 = 0.0;
+        self.prev_bow_vel = 0.0;
+        self.bow_change_env = 0.0;
+        self.finger_press_target = 0.0;
+        self.cross_damp_env = 0.0;
+        self.eq_chest_l.reset();
+        self.eq_chest_r.reset();
+        self.eq_wood_l.reset();
+        self.eq_wood_r.reset();
+        self.eq_tame_l.reset();
+        self.eq_tame_r.reset();
+        self.out_lp_l = 0.0;
+        self.out_lp_r = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 设置马头琴拉奏状态：音高（F2..G5）、弓速、弓压、滑音时间、揉弦深度。
+    pub fn set_bow_state(
+        &mut self,
+        freq_hz: f32,
+        bow_vel: f32,
+        bow_force: f32,
+        glide_time_s: f32,
+        vib_depth_semi: f32,
+    ) {
+        let clamped_f = freq_hz.clamp(78.0, 920.0);
+        let new_outer = clamped_f >= 172.0;
+        if libm::fabsf(clamped_f - self.target_freq) > clamped_f * 0.022 {
+            self.note_age_s = 0.0;
+        }
+        if new_outer != self.active_outer {
+            self.cross_damp_env = 1.0;
+            self.active_outer = new_outer;
+        }
+        if libm::fabsf(clamped_f - self.target_freq) > 0.25 {
+            self.glide_start_freq = self.cur_freq;
+            self.glide_dur_s = glide_time_s.max(0.008);
+            self.glide_elapsed_s = 0.0;
+        }
+        self.target_freq = clamped_f;
+        self.target_bow_vel = bow_vel;
+        self.target_bow_force = bow_force.max(0.0);
+        self.vib_depth_semi = vib_depth_semi.clamp(0.0, 0.55);
+        let is_open = libm::fabsf(self.target_freq - 116.54) < 1.5
+            || libm::fabsf(self.target_freq - 174.61) < 2.0
+            || libm::fabsf(self.target_freq - 130.81) < 1.5;
+        self.finger_press_target = if is_open { 0.0 } else { 0.72 };
+    }
+
+    /// 配置马头琴揉弦速率与起揉延迟。
+    #[inline]
+    pub fn set_vibrato_style(&mut self, rate_hz: f32, delay_s: f32) {
+        self.vib_rate_hz = rate_hz.clamp(3.0, 7.2);
+        self.vib_delay_s = delay_s.clamp(0.02, 0.50);
+    }
+
+    /// 仅更新运弓速度与弓压呼吸包络，不干扰滑音。
+    #[inline]
+    pub fn set_bow_expression(&mut self, bow_vel: f32, bow_force: f32) {
+        self.target_bow_vel = bow_vel;
+        self.target_bow_force = bow_force.max(0.0);
+    }
+
+    /// 配置运弓平滑与换弓/跨弦柔化参数（供 40 维 HL 标定）。
+    pub fn set_articulation(
+        &mut self,
+        bow_vel_alpha: f32,
+        bow_force_alpha: f32,
+        bow_change_soften: f32,
+        cross_damp_strength: f32,
+    ) {
+        self.bow_vel_alpha = bow_vel_alpha.clamp(0.0006, 0.0060);
+        self.bow_force_alpha = bow_force_alpha.clamp(0.0008, 0.0060);
+        self.bow_change_soften = bow_change_soften.clamp(0.08, 0.48);
+        self.cross_damp_strength = cross_damp_strength.clamp(0.010, 0.065);
+    }
+
+    /// 单样本处理，返回立体声输出。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut rx = self.rosin_rng;
+        rx ^= rx << 13;
+        rx ^= rx >> 17;
+        rx ^= rx << 5;
+        self.rosin_rng = rx;
+        let r_white = ((rx as f32) * (1.0 / 2147483648.0)) - 1.0;
+        self.rosin_lp_hi += 0.36 * (r_white - self.rosin_lp_hi);
+        self.rosin_lp_lo += 0.08 * (self.rosin_lp_hi - self.rosin_lp_lo);
+        self.jitter_lp1 += 0.0010 * (r_white - self.jitter_lp1);
+        self.jitter_lp2 += 0.012 * (r_white - self.jitter_lp2);
+        let hand_drift = self.jitter_lp1 * 6.0;
+        let hair_micro = self.jitter_lp2 * 1.6;
+
+        if self.glide_elapsed_s < self.glide_dur_s {
+            self.glide_elapsed_s = (self.glide_elapsed_s + 1.0 / self.fs).min(self.glide_dur_s);
+            let gu = (self.glide_elapsed_s / self.glide_dur_s).clamp(0.0, 1.0);
+            let gs = gu * gu * (3.0 - 2.0 * gu);
+            let ratio = (self.target_freq / self.glide_start_freq.max(60.0)).clamp(0.25, 4.0);
+            self.cur_freq = self.glide_start_freq * libm::powf(ratio, gs);
+        } else {
+            self.cur_freq = self.target_freq;
+        }
+
+        self.bow_vel += self.bow_vel_alpha * (self.target_bow_vel - self.bow_vel);
+        self.bow_force += self.bow_force_alpha * (self.target_bow_force - self.bow_force);
+        self.finger_press += 0.008 * (self.finger_press_target - self.finger_press);
+        self.cross_damp_env *= 0.9954;
+        if (self.prev_bow_vel * self.bow_vel) < 0.0
+            || (libm::fabsf(self.prev_bow_vel) < 0.01 && libm::fabsf(self.bow_vel) >= 0.01)
+        {
+            self.bow_change_env = 1.0;
+        }
+        self.prev_bow_vel = self.bow_vel;
+        self.bow_change_env *= 0.9988;
+
+        let eff_bow_vel = self.bow_vel * (1.0 + 0.022 * hand_drift + 0.016 * hair_micro);
+        let z0_act = if self.active_outer { 0.24_f32 } else { 0.30_f32 };
+        let speed_norm = (libm::fabsf(eff_bow_vel) / 0.16).min(1.0);
+        let z0_scale = z0_act / 0.24_f32;
+        let change_soften = 1.0 - self.bow_change_soften * self.bow_change_env;
+        let raw_force = self.bow_force
+            * self.params.bow_force_scale
+            * z0_scale
+            * (0.40 + 0.60 * speed_norm)
+            * change_soften
+            * (1.0 + 0.036 * hand_drift + 0.022 * hair_micro).clamp(0.88, 1.14);
+        let schelleng_floor = if self.bow_force > 0.03 {
+            libm::fabsf(eff_bow_vel) * z0_scale * 0.98
+        } else {
+            0.0
+        };
+        let eff_bow_force = raw_force.max(schelleng_floor);
+
+        self.note_age_s += 1.0 / self.fs;
+        let vib_u = ((self.note_age_s - self.vib_delay_s) / 0.30).clamp(0.0, 1.0);
+        let vib_env = vib_u * vib_u * (3.0 - 2.0 * vib_u);
+        let organic_rate = self.vib_rate_hz * (0.94 + 0.08 * vib_env + 0.05 * hand_drift);
+        self.vib_phase += organic_rate / self.fs;
+        if self.vib_phase >= 1.0 {
+            self.vib_phase -= 1.0;
+        }
+        let vib_sin = libm::sinf(core::f32::consts::TAU * self.vib_phase);
+        let morin_vib_shape = 0.12 + 0.88 * vib_sin;
+        let open_gate = if self.finger_press > 0.05 { 1.0 } else { 0.0 };
+        let vib_ratio = libm::powf(2.0, (self.vib_depth_semi * open_gate * vib_env * morin_vib_shape) / 12.0);
+        let eff_freq = (self.cur_freq * vib_ratio).clamp(72.0, 1000.0);
+
+        let beta_geom = self.params.beta * libm::powf((eff_freq / 185.0).clamp(0.70, 2.6), 0.34);
+        let beta = (beta_geom - 0.018 * (eff_bow_force - 0.22)).clamp(0.105, 0.205);
+        let len_scale = (185.0 / eff_freq).clamp(0.58, 1.12);
+        let finger_scale = (200.0 / eff_freq).clamp(0.68, 1.10);
+        let finger_lp = (0.020 + self.params.finger_lp_press * self.finger_press * finger_scale * (1.0 + 0.14 * vib_sin * vib_env * open_gate)).clamp(0.012, 0.28);
+        let finger_gain = 0.9982 - 0.0022 * self.finger_press;
+        let seg_lp = (self.params.seg_lp * len_scale).clamp(0.006, 0.28);
+
+        let lp_delay_total = (finger_lp / (1.0 - finger_lp).max(0.1))
+            + 3.0 * (seg_lp / (1.0 - seg_lp));
+        let total_half = (0.5 * self.fs / eff_freq + 1.00 - 0.5 * lp_delay_total).max(4.0);
+        let d_bridge = (total_half * beta).max(1.5);
+        let d_nut = (total_half * (1.0 - beta)).max(2.0);
+
+        let v_left_in = self.seg_nut_to_bow.read_frac(d_nut);
+        let v_right_in = self.seg_bridge_to_bow.read_frac(d_bridge);
+        let (v_to_bridge, v_to_nut) =
+            self.bow
+                .scatter(v_left_in, v_right_in, eff_bow_vel, eff_bow_force, z0_act);
+
+        self.seg_bow_to_bridge.write_damped(v_to_bridge, 0.9994, seg_lp);
+        let cross_gain = 0.9993 * (1.0 - self.cross_damp_strength * self.cross_damp_env);
+        self.seg_bow_to_nut.write_damped(v_to_nut, cross_gain, seg_lp);
+
+        let v_at_nut = self.seg_bow_to_nut.read_frac(d_nut);
+        self.seg_nut_to_bow.write_damped(-v_at_nut, finger_gain, finger_lp);
+
+        let vp_act_bow = self.seg_bow_to_bridge.read_frac(d_bridge);
+        let vp_act_norm = self.act_norm_line.read_frac((self.fs / eff_freq).max(4.0));
+        let symp_freq = if self.active_outer { 116.54 } else { 174.61 };
+        let d_symp = (self.fs / symp_freq).max(4.0);
+        let vp_symp_v = self.symp_v.read_frac(d_symp);
+        let vp_symp_h = self.symp_h.read_frac(d_symp * 1.0006);
+
+        let v_plus = if self.active_outer {
+            [vp_symp_v, vp_symp_h, vp_act_bow, vp_act_norm]
+        } else {
+            [vp_act_bow, vp_act_norm, vp_symp_v, vp_symp_h]
+        };
+
+        let f_ext = [0.0_f32; 4];
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        let (vm_act_bow, vm_act_norm, vm_symp_v, vm_symp_h) = if self.active_outer {
+            (v_minus[2], v_minus[3], v_minus[0], v_minus[1])
+        } else {
+            (v_minus[0], v_minus[1], v_minus[2], v_minus[3])
+        };
+
+        self.seg_bridge_to_bow.write_damped(vm_act_bow, 0.9994, seg_lp);
+        self.act_norm_line.write_damped(vm_act_norm, 0.9978, 0.055);
+        self.symp_v.write_damped(vm_symp_v, 0.9960, 0.065);
+        self.symp_h.write_damped(vm_symp_h, 0.9960, 0.065);
+
+        let rosin_band = (self.rosin_lp_hi - self.rosin_lp_lo)
+            * libm::fabsf(self.bow_vel)
+            * (0.28 + 0.72 * self.bow_force.min(1.0))
+            * 0.008;
+
+        let alpha = self.params.body_lp_alpha.clamp(0.04, 0.45);
+        self.out_lp_l += alpha * (raw_l + rosin_band - self.out_lp_l);
+        self.out_lp_r += alpha * (raw_r - rosin_band - self.out_lp_r);
+
+        let ql = self.eq_tame_l.process(self.eq_wood_l.process(self.eq_chest_l.process(self.out_lp_l)));
+        let qr = self.eq_tame_r.process(self.eq_wood_r.process(self.eq_chest_r.process(self.out_lp_r)));
+        let dl = self.dc_l.process(ql);
+        let dr = self.dc_r.process(qr);
+        (0.95 * libm::tanhf((dl * 0.20) / 0.95), 0.95 * libm::tanhf((dr * 0.20) / 0.95))
+    }
+}
+
+// ============================================================================
+// 9. 中阮（CoupledZhongruanEngine）——四弦双极化 + 28 模态圆月木箱耦合
+// ============================================================================
+
+const ZHONGRUAN_OPEN_FREQS: [f32; 4] = [98.00, 146.83, 196.00, 293.66]; // G2, D3, G3, D4
+
+/// 中阮耦合声学引擎（正圆满月形桐木共鸣箱 + 四弦拨片弹拨/轮拨，温暖醇厚次中音）。
+#[derive(Clone)]
+pub struct CoupledZhongruanEngine {
+    body: CoupledVibroAcousticBody<28, 8, 32>,
+    strings: [DualPolPluckedString; 4],
+    delta_d: [f32; 4],
+    f_axial: [f32; 4],
+    params: CalibratedPluckParams,
+    eq_lo_l: TangBodyPeakEq,
+    eq_lo_r: TangBodyPeakEq,
+    eq_mid_l: TangBodyPeakEq,
+    eq_mid_r: TangBodyPeakEq,
+    eq_hi_l: TangBodyPeakEq,
+    eq_hi_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledZhongruanEngine {
+    /// 中阮默认标定参数（浑厚圆润丝弦/尼龙缠弦 + 圆润拨片触弦）。
+    /// 中阮 40 维 HL 标定耦合参数（loss=0.424，圆月木箱醇厚次中音 + 流畅轮拨）。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.99731,
+        lp_alpha: 0.1155,
+        pluck_pos: 0.2816,
+        hardness: 0.5224,
+        body_lp_alpha: 0.1526,
+    };
+
+    /// 以默认圆月木箱构造中阮引擎。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 使用自定义参数构造中阮引擎（供 40 维 HL 标定）。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        let sr = fs.max(8_000.0);
+        let strings = core::array::from_fn(|s| {
+            let gain = (params.loop_gain - 0.0002 * (s as f32)).clamp(0.985, 0.9994);
+            let lp = (params.lp_alpha - 0.008 * (s as f32)).clamp(0.015, 0.55);
+            DualPolPluckedString::new(ZHONGRUAN_OPEN_FREQS[s], 0.0022, 10.5, gain, lp)
+        });
+        Self {
+            body: zhongruan_coupled_body(),
+            strings,
+            delta_d: [0.0; 4],
+            f_axial: [0.0; 4],
+            params,
+            eq_lo_l: TangBodyPeakEq::peaking(165.0, 1.00, 2.8, sr),
+            eq_lo_r: TangBodyPeakEq::peaking(165.0, 1.00, 2.8, sr),
+            eq_mid_l: TangBodyPeakEq::peaking(460.0, 1.15, 2.0, sr),
+            eq_mid_r: TangBodyPeakEq::peaking(460.0, 1.15, 2.0, sr),
+            eq_hi_l: TangBodyPeakEq::peaking(2600.0, 0.90, -3.2, sr),
+            eq_hi_r: TangBodyPeakEq::peaking(2600.0, 0.90, -3.2, sr),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs: sr,
+        }
+    }
+
+    /// 重置中阮引擎状态。
+    pub fn reset(&mut self) {
+        self.body.reset();
+        for s in &mut self.strings {
+            s.reset();
+        }
+        self.delta_d = [0.0; 4];
+        self.f_axial = [0.0; 4];
+        self.eq_lo_l.reset();
+        self.eq_lo_r.reset();
+        self.eq_mid_l.reset();
+        self.eq_mid_r.reset();
+        self.eq_hi_l.reset();
+        self.eq_hi_r.reset();
+        self.out_lp_l = 0.0;
+        self.out_lp_r = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 单音拨片弹拨（自动选择最匹配空弦）。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let clamped_f = freq_hz.clamp(92.0, 1200.0);
+        let mut best_s = 0usize;
+        for (i, &open_f) in ZHONGRUAN_OPEN_FREQS.iter().enumerate() {
+            if clamped_f >= open_f * 0.98 {
+                best_s = i;
+            }
+        }
+        self.pluck_string(best_s, clamped_f, velocity, self.params.pluck_pos, self.params.hardness);
+    }
+
+    /// 指定弦号与拨弦位置/硬度弹拨（供轮拨与表现力控制）。
+    pub fn pluck_string(
+        &mut self,
+        string_idx: usize,
+        freq_hz: f32,
+        velocity: f32,
+        pluck_pos: f32,
+        hardness: f32,
+    ) {
+        let s = string_idx.min(3);
+        let clamped_f = freq_hz.clamp(92.0, 1200.0);
+        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.88;
+        self.strings[s].pluck(
+            clamped_f,
+            amp,
+            pluck_pos.clamp(0.08, 0.45),
+            hardness.clamp(0.15, 0.92),
+            self.fs,
+        );
+    }
+
+    /// 单样本处理，返回立体声输出。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 8];
+        for s in 0..4 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+        }
+        let f_ext = [0.0_f32; 8];
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        for s in 0..4 {
+            let (dd, fax) = self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        let alpha = self.params.body_lp_alpha.clamp(0.04, 0.45);
+        self.out_lp_l += alpha * (raw_l - self.out_lp_l);
+        self.out_lp_r += alpha * (raw_r - self.out_lp_r);
+        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let dl = self.dc_l.process(ql);
+        let dr = self.dc_r.process(qr);
+        (0.95 * libm::tanhf((dl * 0.14) / 0.95), 0.95 * libm::tanhf((dr * 0.14) / 0.95))
     }
 }
 

@@ -447,3 +447,20 @@ pub fn tang_konghou_coupled_body() -> CoupledVibroAcousticBody<36, 12, 32> {
     b.retune_geometry(1.24, 1.18, 1.06, 0.64, 6);
     b
 }
+
+
+/// 马头琴耦合木腔琴体（梯形云杉/枫木共鸣箱，双马尾弦，无蛇皮鼻音峰）。
+/// 相比二胡蟒皮琴筒，低中频本征模态下移约 38%（0.62/0.72x），箱体阻尼略降（0.88x），声程延长至 24 采样，呈现草原大提琴般的深沉胸腔共鸣。
+pub fn morin_khuur_coupled_body() -> CoupledVibroAcousticBody<20, 4, 32> {
+    let mut b = erhu_coupled_body();
+    b.retune_geometry(0.62, 0.72, 0.88, 0.86, 24);
+    b
+}
+
+/// 中阮耦合木腔琴体（正圆满月形桐木面板 + 红木框板 + 双新月音孔，次中音四弦弹拨）。
+/// 相比琵琶梨形箱体，低中频模态下移约 26%（0.74/0.82x），阻尼温和（0.92x），声程 16 采样，呈浑厚圆润的中低音木质共鸣。
+pub fn zhongruan_coupled_body() -> CoupledVibroAcousticBody<28, 8, 32> {
+    let mut b = pipa_coupled_body();
+    b.retune_geometry(0.74, 0.82, 0.92, 0.80, 16);
+    b
+}

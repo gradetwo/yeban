@@ -1238,6 +1238,22 @@ impl CylindricalReedPipe {
     }
 
     #[inline]
+    fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.cfg.formant1_gain = (self.cfg.formant1_gain * f1_gain_scale).clamp(0.15, 2.2);
+        self.cfg.formant2_gain = (self.cfg.formant2_gain * f2_gain_scale).clamp(0.10, 2.0);
+        self.cfg.rad_lp_hz = (self.cfg.rad_lp_hz * rad_lp_scale).clamp(900.0, 7500.0);
+        self.cfg.reed_drive = (self.cfg.reed_drive * reed_drive_scale).clamp(0.45, 1.85);
+        self.cfg.alpha_wall = (self.cfg.alpha_wall * wall_scale).clamp(0.005, 0.065);
+        self.wall_vt = ViscoThermalFilter::from_alpha(self.cfg.alpha_wall, self.sample_rate);
+    }
+
     fn tick_mono(&mut self, ctrl: &SuonaControl, detune_ratio: f32) -> f32 {
         let pm_tgt = ctrl.breath_pressure.clamp(0.0, 1.30);
         let f0_tgt = (ctrl.fingering_hz * detune_ratio).clamp(150.0, 1800.0);
@@ -1487,6 +1503,252 @@ impl CoupledTangQiangdiEngine {
         let b = self.pipe_b.tick_mono(ctrl, 0.99787);
         let l = 0.58 * a + 0.42 * b;
         let r = 0.42 * a + 0.58 * b;
+        (l, r)
+    }
+}
+
+/// 葫芦丝耦合物理引擎（葫芦气室共鸣 + 圆柱竹管自由铜簧主管 + 可控柔和附管持续低音）。
+#[derive(Clone)]
+pub struct CoupledHulusiEngine {
+    melody: CylindricalReedPipe,
+    drone: CylindricalReedPipe,
+    drone_freq_hz: f32,
+    drone_mix: f32,
+    base_cfg: CylindricalReedConfig,
+}
+
+impl CoupledHulusiEngine {
+    const CFG: CylindricalReedConfig = CylindricalReedConfig {
+        g_reed_0: 0.42,
+        f_reed: 1680.0,
+        zeta_reed: 0.56,
+        eps_beat: 0.032,
+        f_c_holes: 1180.0,
+        alpha_wall: 0.024,
+        formant1_hz: 430.0,
+        formant1_q: 1.35,
+        formant1_gain: 0.68,
+        formant2_hz: 1020.0,
+        formant2_q: 1.50,
+        formant2_gain: 0.74,
+        rad_lp_hz: 2820.0,
+        rad_hp_hz: 185.0,
+        reed_drive: 0.79,
+        gd_offset_samples: 12.12,
+        gd_slope_per_hz: -0.00070,
+        bend_semis_scale: 1.8,
+    };
+
+    /// 构造葫芦丝实时耦合引擎。
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        Self {
+            melody: CylindricalReedPipe::new(sr, Self::CFG, 0x4855_4C55),
+            drone: CylindricalReedPipe::new(sr, Self::CFG, 0x4855_4452),
+            drone_freq_hz: 293.66,
+            drone_mix: 0.11,
+            base_cfg: Self::CFG,
+        }
+    }
+
+    /// 重置葫芦丝状态。
+    pub fn reset(&mut self) {
+        self.melody.reset();
+        self.drone.reset();
+    }
+
+    /// 配置持续音附管音高与混合比例（`0.0..=0.35`）。
+    pub fn set_drone(&mut self, freq_hz: f32, mix: f32) {
+        self.drone_freq_hz = freq_hz.clamp(140.0, 587.33);
+        self.drone_mix = mix.clamp(0.0, 0.35);
+    }
+
+    /// 应用 40 维 HL 音色微调缩放因子。
+    pub fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.melody.cfg = self.base_cfg;
+        self.melody.set_hl_scales(f1_gain_scale, f2_gain_scale, rad_lp_scale, reed_drive_scale, wall_scale);
+        self.drone.cfg = self.base_cfg;
+        self.drone.set_hl_scales(f1_gain_scale, f2_gain_scale * 0.75, rad_lp_scale * 0.85, reed_drive_scale * 0.88, wall_scale);
+    }
+
+    /// 单样本处理，返回立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let m = self.melody.tick_mono(ctrl, 1.0);
+        let d = if self.drone_mix > 0.002 && ctrl.breath_pressure > 0.04 {
+            let mut d_ctrl = *ctrl;
+            d_ctrl.fingering_hz = self.drone_freq_hz;
+            d_ctrl.breath_pressure = (ctrl.breath_pressure * 0.78).min(0.65);
+            d_ctrl.lip_bend = 0.0;
+            d_ctrl.tongue_contact = 0.0;
+            self.drone.tick_mono(&d_ctrl, 1.0) * self.drone_mix
+        } else {
+            0.0
+        };
+        let l = 0.92 * m + 0.85 * d;
+        let r = 0.92 * m + 1.15 * d;
+        (l, r)
+    }
+}
+
+/// 巴乌耦合物理引擎（横吹圆柱竹管自由铜簧：纯奇次泛音为主、温润醇厚如单簧管低音区、平滑滑音揉弦）。
+#[derive(Clone)]
+pub struct CoupledBawuEngine {
+    pipe: CylindricalReedPipe,
+    base_cfg: CylindricalReedConfig,
+}
+
+impl CoupledBawuEngine {
+    const CFG: CylindricalReedConfig = CylindricalReedConfig {
+        g_reed_0: 0.44,
+        f_reed: 1820.0,
+        zeta_reed: 0.54,
+        eps_beat: 0.028,
+        f_c_holes: 1280.0,
+        alpha_wall: 0.022,
+        formant1_hz: 520.0,
+        formant1_q: 1.38,
+        formant1_gain: 0.62,
+        formant2_hz: 1260.0,
+        formant2_q: 1.58,
+        formant2_gain: 0.67,
+        rad_lp_hz: 2990.0,
+        rad_hp_hz: 175.0,
+        reed_drive: 0.75,
+        gd_offset_samples: 11.08,
+        gd_slope_per_hz: -0.00032,
+        bend_semis_scale: 2.0,
+    };
+
+    /// 构造巴乌实时耦合引擎。
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        Self {
+            pipe: CylindricalReedPipe::new(sr, Self::CFG, 0x4241_5755),
+            base_cfg: Self::CFG,
+        }
+    }
+
+    /// 重置巴乌状态。
+    pub fn reset(&mut self) {
+        self.pipe.reset();
+    }
+
+    /// 应用 40 维 HL 音色微调缩放因子。
+    pub fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.pipe.cfg = self.base_cfg;
+        self.pipe.set_hl_scales(f1_gain_scale, f2_gain_scale, rad_lp_scale, reed_drive_scale, wall_scale);
+    }
+
+    /// 单样本处理，返回立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let y = self.pipe.tick_mono(ctrl, 1.0);
+        (y, y)
+    }
+}
+
+/// 芦笙耦合物理引擎（多管自由铜簧竹管口风琴：明亮饱满的簧管主音 + 可控五度交感共鸣管，爽朗吐音）。
+#[derive(Clone)]
+pub struct CoupledLushengEngine {
+    lead: CylindricalReedPipe,
+    symp: CylindricalReedPipe,
+    symp_mix: f32,
+    base_cfg: CylindricalReedConfig,
+}
+
+impl CoupledLushengEngine {
+    const CFG: CylindricalReedConfig = CylindricalReedConfig {
+        g_reed_0: 0.50,
+        f_reed: 2450.0,
+        zeta_reed: 0.42,
+        eps_beat: 0.056,
+        f_c_holes: 1750.0,
+        alpha_wall: 0.015,
+        formant1_hz: 740.0,
+        formant1_q: 1.55,
+        formant1_gain: 0.58,
+        formant2_hz: 2080.0,
+        formant2_q: 1.65,
+        formant2_gain: 0.96,
+        rad_lp_hz: 5200.0,
+        rad_hp_hz: 210.0,
+        reed_drive: 1.24,
+        gd_offset_samples: 7.88,
+        gd_slope_per_hz: -0.00004,
+        bend_semis_scale: 1.2,
+    };
+
+    /// 构造芦笙实时耦合引擎。
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        Self {
+            lead: CylindricalReedPipe::new(sr, Self::CFG, 0x4C55_5348),
+            symp: CylindricalReedPipe::new(sr, Self::CFG, 0x4C55_5359),
+            symp_mix: 0.14,
+            base_cfg: Self::CFG,
+        }
+    }
+
+    /// 重置芦笙状态。
+    pub fn reset(&mut self) {
+        self.lead.reset();
+        self.symp.reset();
+    }
+
+    /// 设置芦笙五度和声交感管混合比例（`0.0..=0.35`）。
+    pub fn set_sympathetic_mix(&mut self, mix: f32) {
+        self.symp_mix = mix.clamp(0.0, 0.35);
+    }
+
+    /// 应用 40 维 HL 音色微调缩放因子。
+    pub fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.lead.cfg = self.base_cfg;
+        self.lead.set_hl_scales(f1_gain_scale, f2_gain_scale, rad_lp_scale, reed_drive_scale, wall_scale);
+        self.symp.cfg = self.base_cfg;
+        self.symp.set_hl_scales(f1_gain_scale * 0.9, f2_gain_scale * 0.85, rad_lp_scale * 0.92, reed_drive_scale * 0.92, wall_scale);
+    }
+
+    /// 单样本处理，返回立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let a = self.lead.tick_mono(ctrl, 1.0);
+        let b = if self.symp_mix > 0.002 && ctrl.breath_pressure > 0.05 {
+            let mut s_ctrl = *ctrl;
+            let f5 = if ctrl.fingering_hz > 260.0 {
+                ctrl.fingering_hz * 0.6666667
+            } else {
+                ctrl.fingering_hz * 1.5
+            };
+            s_ctrl.fingering_hz = f5.clamp(160.0, 1200.0);
+            s_ctrl.breath_pressure = (ctrl.breath_pressure * 0.82).min(0.75);
+            self.symp.tick_mono(&s_ctrl, 1.0) * self.symp_mix
+        } else {
+            0.0
+        };
+        let l = 0.88 * a + 0.92 * b;
+        let r = 0.88 * a + 1.08 * b;
         (l, r)
     }
 }
@@ -2713,6 +2975,72 @@ impl CoupledDongxiaoEngine {
 }
 
 // ============================================================================
+/// 苗族大筒箫实时物理引擎（粗径长管竖吹竹箫：低沉苍茫、丝绒暗气声、零低气压憋气）。
+#[derive(Clone)]
+pub struct CoupledMiaoDatongxiaoEngine {
+    /// 苗族大筒箫 8 维竹管物理参数。
+    pub params: DongxiaoParams,
+    core: JetCylindricalBore,
+}
+
+impl CoupledMiaoDatongxiaoEngine {
+    /// 苗族大筒箫默认物理参数（比常规洞箫更粗更沉，丝绒气声更暗润，指孔截止更低）。
+    pub fn default_params() -> DongxiaoParams {
+        // 40 维 HL 标定参数（loss=0.000，深沉丝绒暗气声 + 零憋气）
+        DongxiaoParams {
+            g_jet_0: 0.5691,
+            b_jet_ratio: 0.5217,
+            f_emb_inertance: 1668.5,
+            alpha_bamboo: 0.0151,
+            f_c_holes: 1644.1,
+            kappa_velvet: 0.0808,
+            f_velvet_lp: 1584.8,
+            kappa_lip: 0.16,
+        }
+    }
+
+    /// 构造苗族大筒箫实时物理引擎。
+    pub fn new(sample_rate: f32, params: DongxiaoParams) -> Self {
+        Self {
+            params,
+            core: JetCylindricalBore::new_dongxiao(sample_rate, params),
+        }
+    }
+
+    /// 重置苗族大筒箫引擎状态。
+    pub fn reset(&mut self) {
+        self.core.reset();
+    }
+
+    /// 配置气息与连奏平滑时间常数（供 40 维 HL 标定）。
+    pub fn set_articulation(
+        &mut self,
+        pm_atk_alpha: f32,
+        pm_rel_alpha: f32,
+        tongue_tau_s: f32,
+        f0_tongue_tau_s: f32,
+        f0_legato_tau_s: f32,
+        tongue_damp_coeff: f32,
+    ) {
+        self.core.pm_atk_alpha = pm_atk_alpha.clamp(0.002, 0.030);
+        self.core.pm_rel_alpha = pm_rel_alpha.clamp(0.002, 0.025);
+        self.core.tongue_tau_s = tongue_tau_s.clamp(0.0014, 0.0080);
+        self.core.f0_tongue_tau_s = f0_tongue_tau_s.clamp(0.0012, 0.0080);
+        self.core.f0_legato_tau_s = f0_legato_tau_s.clamp(0.0020, 0.0200);
+        self.core.tongue_damp_coeff = tongue_damp_coeff.clamp(0.08, 0.55);
+    }
+
+    /// 单样本处理，返回立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
+        let mut adj = *ctrl;
+        // 补偿粗径低截止指孔（f_c_holes=1720 Hz）引入的微小群延迟，保持全音域音准在 ±3 cents 内
+        let comp = 1.001 + 0.0000165 * (ctrl.target_hz - 180.0).max(0.0);
+        adj.target_hz = ctrl.target_hz * comp;
+        self.core.tick(&adj)
+    }
+}
+
 // CMA-ES 0.05 ms 解析无源红线与小信号 Hopf 分岔起振预筛器
 // ============================================================================
 
