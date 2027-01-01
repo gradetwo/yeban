@@ -178,7 +178,7 @@ fn clipboard_roundtrip_structured_bytes_and_cut() {
     let (ops, new_ids) = clipboard_paste_ops_for_entries(
         &entries,
         &project.assets,
-        &project.display_track_ids(),
+        &yeban_app::host::clipboard_paste_display_tracks(&project),
         track_id,
         placement.start_tick + 7_680,
     )

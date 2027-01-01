@@ -3918,7 +3918,7 @@ impl App {
         let cursor_tick = u64::try_from(self.cursor_bar)
             .unwrap_or(0)
             .saturating_mul(self.bar_ticks().max(1));
-        let display_track_ids = self.project.display_track_ids();
+        let display_tracks = yeban_app::host::clipboard_paste_display_tracks(&self.project);
         let paste_entries: Vec<_> = entries
             .into_iter()
             .map(|(entry, placement)| (entry, placement, track_id, None))
@@ -3928,7 +3928,7 @@ impl App {
         let (ops, new_ids) = match yeban_app::host::clipboard_paste_ops_for_entries(
             &paste_entries,
             &self.project.assets,
-            &display_track_ids,
+            &display_tracks,
             track_id,
             cursor_tick,
         ) {
@@ -3941,6 +3941,16 @@ impl App {
             }
             Err(yeban_app::host::ClipboardPasteError::TrackOutOfRange) => {
                 self.log_line("粘贴被拒绝：目标轨道越界".to_owned());
+                return;
+            }
+            Err(yeban_app::host::ClipboardPasteError::TrackKindMismatch {
+                clip_kind,
+                track_kind,
+            }) => {
+                self.log_line(format!(
+                    "粘贴被拒绝：{}",
+                    yeban_app::host::clipboard_paste_kind_mismatch_reason(clip_kind, track_kind)
+                ));
                 return;
             }
         };

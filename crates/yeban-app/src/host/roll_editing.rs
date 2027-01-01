@@ -5087,6 +5087,125 @@ pub enum ClipboardPasteError {
     MissingAsset(yeban_model::AssetHash),
     /// T-FIX-2020528：相对轨偏移落到轨道范围之外。
     TrackOutOfRange,
+    /// T-FIX-2021229：片段内容类型与目标轨类型不符（MIDI 片段落到
+    /// 音频/辅助/主总线轨，或音频片段落到 MIDI/辅助/主总线轨）。
+    TrackKindMismatch {
+        /// 片段内容要求的轨道类型（Midi / Audio）。
+        clip_kind: yeban_model::project::TrackKind,
+        /// 实际落点轨道类型。
+        track_kind: yeban_model::project::TrackKind,
+    },
+}
+
+/// 显示序轨道 ⇒ (id, 类型) 列表（粘贴落点解析与类型校验共用）。
+#[must_use]
+pub fn clipboard_paste_display_tracks(
+    project: &yeban_model::YebanProjectV1,
+) -> Vec<(yeban_model::EntityId, yeban_model::project::TrackKind)> {
+    project
+        .display_track_ids()
+        .into_iter()
+        .filter_map(|id| project.tracks.get(&id).map(|track| (id, track.kind)))
+        .collect()
+}
+
+/// 片段内容要求的轨道类型：MIDI 片段只落 MIDI 轨，音频片段只落音频轨。
+fn paste_clip_track_kind(
+    entry: &yeban_model::project::ClipPoolEntry,
+) -> yeban_model::project::TrackKind {
+    match entry.content {
+        yeban_model::project::ClipContent::Midi { .. } => yeban_model::project::TrackKind::Midi,
+        yeban_model::project::ClipContent::Audio { .. } => yeban_model::project::TrackKind::Audio,
+    }
+}
+
+/// 每条剪贴板条目的落点轨（id + 类型），与 `entries` 同序：首条来源轨
+/// 对齐锚点轨、其余保持相对轨偏移（T-FIX-2020528）；来源轨不在显示序
+/// 里（跨工程粘贴）时全部落到锚点轨。锚点不在显示序里或任一相对落点
+/// 越界 ⇒ `TrackOutOfRange` 整组拒绝。
+fn clipboard_paste_target_tracks(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+        yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
+    )],
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
+    anchor_track_id: yeban_model::EntityId,
+) -> Result<Vec<(yeban_model::EntityId, yeban_model::project::TrackKind)>, ClipboardPasteError> {
+    let anchor_index = display_tracks
+        .iter()
+        .position(|(id, _)| *id == anchor_track_id)
+        .ok_or(ClipboardPasteError::TrackOutOfRange)?;
+    let anchor_source_index = entries
+        .first()
+        .and_then(|(_, _, source, _)| display_tracks.iter().position(|(id, _)| id == source));
+    let mut targets = Vec::with_capacity(entries.len());
+    for (_, _, source, _) in entries {
+        let Some(anchor_source) = anchor_source_index else {
+            targets.push(display_tracks[anchor_index]);
+            continue;
+        };
+        let Some(source_index) = display_tracks.iter().position(|(id, _)| id == source) else {
+            return Err(ClipboardPasteError::TrackOutOfRange);
+        };
+        let target = anchor_index as i64 + (source_index as i64 - anchor_source as i64);
+        let index = usize::try_from(target)
+            .ok()
+            .filter(|index| *index < display_tracks.len())
+            .ok_or(ClipboardPasteError::TrackOutOfRange)?;
+        targets.push(display_tracks[index]);
+    }
+    Ok(targets)
+}
+
+/// 第一条与落点轨类型不符的条目（clip_kind, track_kind）；派发层据此
+/// 不以通用「粘贴未生效」回执覆盖具体拒绝原因（T-FIX-2021229）。
+#[must_use]
+pub fn clipboard_paste_kind_mismatch(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+        yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
+    )],
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
+    anchor_track_id: yeban_model::EntityId,
+) -> Option<(
+    yeban_model::project::TrackKind,
+    yeban_model::project::TrackKind,
+)> {
+    let targets = clipboard_paste_target_tracks(entries, display_tracks, anchor_track_id).ok()?;
+    entries
+        .iter()
+        .zip(targets)
+        .find_map(|((entry, _, _, _), (_, track_kind))| {
+            let clip_kind = paste_clip_track_kind(entry);
+            (clip_kind != track_kind).then_some((clip_kind, track_kind))
+        })
+}
+
+/// 类型不符拒绝的用户可见原因（GUI/TUI 共用同一文案）。
+#[must_use]
+pub fn clipboard_paste_kind_mismatch_reason(
+    clip_kind: yeban_model::project::TrackKind,
+    track_kind: yeban_model::project::TrackKind,
+) -> String {
+    let clip_label = match clip_kind {
+        yeban_model::project::TrackKind::Midi => "MIDI 片段",
+        _ => "音频片段",
+    };
+    let track_label = match track_kind {
+        yeban_model::project::TrackKind::Midi => "MIDI 轨",
+        yeban_model::project::TrackKind::Audio => "音频轨",
+        yeban_model::project::TrackKind::AuxReturn => "辅助返回轨",
+        yeban_model::project::TrackKind::Master => "主总线轨",
+    };
+    let need_label = match clip_kind {
+        yeban_model::project::TrackKind::Midi => "MIDI 轨",
+        _ => "音频轨",
+    };
+    format!("{clip_label}不能粘贴到{track_label}，请先选中一条{need_label}再粘贴")
 }
 
 /// 一组剪贴板条目 ⇒ 待提交 ops：资产校验 + 相对轨落点（见上）。
@@ -5101,44 +5220,34 @@ pub fn clipboard_paste_ops_for_entries(
         yeban_model::AssetHash,
         yeban_model::project::AssetMetadata,
     >,
-    display_track_ids: &[yeban_model::EntityId],
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
     anchor_track_id: yeban_model::EntityId,
     anchor_tick: u64,
 ) -> Result<(Vec<yeban_model::ops::Op>, Vec<yeban_model::EntityId>), ClipboardPasteError> {
     if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
         return Err(ClipboardPasteError::MissingAsset(missing));
     }
-    // T-FIX-2020528：首条（主选中）来源轨为锚点，其余条目保持相对轨
-    // 偏移；来源轨不在当前工程显示序里（跨工程粘贴）时偏移按 0 处理，
-    // 全部落到锚点轨（旧行为）。任一落点越界整组拒绝。
-    let anchor_source_index = entries
-        .first()
-        .and_then(|(_, _, source, _)| display_track_ids.iter().position(|id| id == source));
-    let anchor_index = display_track_ids
-        .iter()
-        .position(|id| *id == anchor_track_id);
-    let target_track = |source: yeban_model::EntityId| -> Option<yeban_model::EntityId> {
-        let (Some(anchor_source), Some(anchor)) = (anchor_source_index, anchor_index) else {
-            return Some(anchor_track_id);
-        };
-        let source_index = display_track_ids.iter().position(|id| *id == source)?;
-        let target = anchor as i64 + (source_index as i64 - anchor_source as i64);
-        usize::try_from(target)
-            .ok()
-            .and_then(|index| display_track_ids.get(index).copied())
-    };
-    let mut sorted: Vec<_> = entries.iter().collect();
-    sorted.sort_by_key(|(_, placement, _, _)| placement.start_tick);
+    // T-FIX-2020528 相对轨落点 + T-FIX-2021229 落点轨类型校验：任一条目
+    // 内容类型与落点轨类型不符即整组拒绝，不产出任何 ops（跨工程粘贴
+    // 时来源轨不在显示序里、全部落锚点轨，同样校验锚点轨类型）。
+    let targets = clipboard_paste_target_tracks(entries, display_tracks, anchor_track_id)?;
+    if let Some((clip_kind, track_kind)) =
+        clipboard_paste_kind_mismatch(entries, display_tracks, anchor_track_id)
+    {
+        return Err(ClipboardPasteError::TrackKindMismatch {
+            clip_kind,
+            track_kind,
+        });
+    }
+    let mut sorted: Vec<_> = entries.iter().zip(targets).collect();
+    sorted.sort_by_key(|((_, placement, _, _), _)| placement.start_tick);
     let first_start = sorted
         .first()
-        .map(|(_, placement, _, _)| placement.start_tick)
+        .map(|((_, placement, _, _), _)| placement.start_tick)
         .unwrap_or(0);
     let mut ops = Vec::new();
     let mut new_ids = Vec::new();
-    for (entry, base, source_track_id, cue) in sorted {
-        let Some(track_id) = target_track(*source_track_id) else {
-            return Err(ClipboardPasteError::TrackOutOfRange);
-        };
+    for ((entry, base, _, cue), (track_id, _)) in sorted {
         let start_tick = anchor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
         let (mut entry_ops, placement_id) =
             clipboard_paste_ops_for_entry(entry, base, track_id, start_tick, cue.as_ref());
@@ -5174,7 +5283,7 @@ pub fn clipboard_paste(
     let (ops, new_ids) = match clipboard_paste_ops_for_entries(
         &entries,
         &project.assets,
-        &project.display_track_ids(),
+        &clipboard_paste_display_tracks(project),
         track_id,
         playhead_tick(ui),
     ) {
@@ -5188,6 +5297,17 @@ pub fn clipboard_paste(
                 ui,
                 "粘贴片段",
                 "相对轨偏移超出轨道范围，请先选中更靠上的轨道再粘贴",
+            );
+            return false;
+        }
+        Err(ClipboardPasteError::TrackKindMismatch {
+            clip_kind,
+            track_kind,
+        }) => {
+            report_rejected_with_reason(
+                ui,
+                "粘贴片段",
+                &clipboard_paste_kind_mismatch_reason(clip_kind, track_kind),
             );
             return false;
         }
@@ -5313,7 +5433,7 @@ mod clipboard_paste_asset_tests {
     };
     use std::collections::BTreeMap;
     use yeban_model::project::{
-        AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig, MediaKind,
+        AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig, MediaKind, TrackKind,
     };
     use yeban_model::{AssetHash, EntityId};
 
@@ -5402,7 +5522,13 @@ mod clipboard_paste_asset_tests {
             Some(hash.clone())
         );
         let track = entries[0].2;
-        let result = clipboard_paste_ops_for_entries(&entries, &assets, &[track], track, 960);
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, TrackKind::Audio)],
+            track,
+            960,
+        );
         assert_eq!(result.err(), Some(ClipboardPasteError::MissingAsset(hash)));
     }
 
@@ -5413,9 +5539,14 @@ mod clipboard_paste_asset_tests {
         let assets = assets_with(&hash);
         assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
         let track = entries[0].2;
-        let (ops, new_ids) =
-            clipboard_paste_ops_for_entries(&entries, &assets, &[track], track, 960)
-                .expect("资产在位时粘贴应成功");
+        let (ops, new_ids) = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, TrackKind::Audio)],
+            track,
+            960,
+        )
+        .expect("资产在位时粘贴应成功");
         assert_eq!(ops.len(), 2, "AddClip + AddClipPlacement");
         assert_eq!(new_ids.len(), 1);
         let yeban_model::ops::Op::AddClip { clip } = &ops[0] else {
@@ -5433,9 +5564,14 @@ mod clipboard_paste_asset_tests {
         let assets = BTreeMap::new();
         assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
         let track = entries[0].2;
-        let (ops, new_ids) =
-            clipboard_paste_ops_for_entries(&entries, &assets, &[track], track, 960)
-                .expect("MIDI 粘贴不受资产校验影响");
+        let (ops, new_ids) = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, TrackKind::Midi)],
+            track,
+            960,
+        )
+        .expect("MIDI 粘贴不受资产校验影响");
         assert_eq!(ops.len(), 2);
         assert_eq!(new_ids.len(), 1);
     }
@@ -5447,7 +5583,11 @@ mod clipboard_paste_asset_tests {
         let track_a = EntityId::new();
         let track_b = EntityId::new();
         let track_c = EntityId::new();
-        let display = [track_a, track_b, track_c];
+        let display = [
+            (track_a, TrackKind::Midi),
+            (track_b, TrackKind::Midi),
+            (track_c, TrackKind::Midi),
+        ];
         let mut first = midi_entry();
         first.2 = track_a;
         let mut second = midi_entry();
@@ -5485,9 +5625,14 @@ mod clipboard_paste_asset_tests {
         });
         let track = entry.2;
         let entries = vec![entry];
-        let (ops, new_ids) =
-            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), &[track], track, 960)
-                .expect("带 cue 粘贴应成功");
+        let (ops, new_ids) = clipboard_paste_ops_for_entries(
+            &entries,
+            &BTreeMap::new(),
+            &[(track, TrackKind::Midi)],
+            track,
+            960,
+        )
+        .expect("带 cue 粘贴应成功");
         assert_eq!(
             ops.len(),
             3,
@@ -5517,9 +5662,87 @@ mod clipboard_paste_asset_tests {
         let hash = AssetHash::of_bytes(b"source-project-audio");
         let entries = vec![midi_entry(), audio_entry(hash.clone())];
         let track = entries[0].2;
-        let result =
-            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), &[track], track, 960);
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &BTreeMap::new(),
+            &[(track, TrackKind::Midi)],
+            track,
+            960,
+        );
         assert_eq!(result.err(), Some(ClipboardPasteError::MissingAsset(hash)));
+    }
+
+    #[test]
+    fn midi_clip_paste_onto_audio_track_is_rejected_without_ops() {
+        // T-FIX-2021229：跨工程复制的 MIDI 片段粘到音频轨必须整组拒绝，
+        // 不产出任何 ops（旧行为直接落盘成音频轨上的 MIDI 片段）。
+        let entries = vec![midi_entry()];
+        let anchor = EntityId::new();
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &BTreeMap::new(),
+            &[(anchor, TrackKind::Audio)],
+            anchor,
+            960,
+        );
+        assert_eq!(
+            result.err(),
+            Some(ClipboardPasteError::TrackKindMismatch {
+                clip_kind: TrackKind::Midi,
+                track_kind: TrackKind::Audio,
+            })
+        );
+    }
+
+    #[test]
+    fn audio_clip_paste_onto_midi_track_is_rejected_without_ops() {
+        // T-FIX-2021229 反向：资产在位的音频片段粘到 MIDI 轨同样拒绝。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![audio_entry(hash.clone())];
+        let assets = assets_with(&hash);
+        let anchor = EntityId::new();
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(anchor, TrackKind::Midi)],
+            anchor,
+            960,
+        );
+        assert_eq!(
+            result.err(),
+            Some(ClipboardPasteError::TrackKindMismatch {
+                clip_kind: TrackKind::Audio,
+                track_kind: TrackKind::Midi,
+            })
+        );
+    }
+
+    #[test]
+    fn relative_offset_landing_on_wrong_kind_rejects_whole_group() {
+        // T-FIX-2021229：相对轨偏移使第二条落到音频轨时整组拒绝，
+        // 第一条（落点合法）也不部分粘贴。
+        let track_a = EntityId::new();
+        let track_b = EntityId::new();
+        let track_c = EntityId::new();
+        let display = [
+            (track_a, TrackKind::Midi),
+            (track_b, TrackKind::Midi),
+            (track_c, TrackKind::Audio),
+        ];
+        let mut first = midi_entry();
+        first.2 = track_a;
+        let mut second = midi_entry();
+        second.2 = track_b;
+        let entries = vec![first, second];
+        let result =
+            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), &display, track_b, 0);
+        assert_eq!(
+            result.err(),
+            Some(ClipboardPasteError::TrackKindMismatch {
+                clip_kind: TrackKind::Midi,
+                track_kind: TrackKind::Audio,
+            })
+        );
     }
 }
 
@@ -5554,7 +5777,23 @@ pub fn clipboard_paste_from_context(
                         clipboard_paste_missing_audio_asset(entries, &project.assets).is_some()
                     })
                 });
-            if !missing_asset {
+            // 类型不符拒绝已由 clipboard_paste 给出具体原因，同样不覆盖。
+            let kind_mismatch = !ok
+                && selected_track_id(ui)
+                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                    .is_some_and(|anchor| {
+                        CLIP_CLIPBOARD.with(|cell| {
+                            cell.borrow().as_ref().is_some_and(|entries| {
+                                clipboard_paste_kind_mismatch(
+                                    entries,
+                                    &clipboard_paste_display_tracks(project),
+                                    anchor,
+                                )
+                                .is_some()
+                            })
+                        })
+                    });
+            if !missing_asset && !kind_mismatch {
                 // T-FIX-2020598：粘贴联动复制了 placement cue 时披露条数
                 // 与编号与原件相同这一事实，请按需改号。
                 let pasted_cues = if ok {

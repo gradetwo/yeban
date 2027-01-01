@@ -90,14 +90,35 @@ pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) ->
                         .unwrap_or(false)
                     })
                 });
+            // 类型不符拒绝已给出具体原因：不覆盖回执，也不回落系统
+            // 剪贴板音频导入（T-FIX-2021229）。
+            let kind_mismatch = !ok
+                && selected_track_id(ui)
+                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                    .is_some_and(|anchor| {
+                        CLIP_CLIPBOARD.with(|cell| {
+                            cell.borrow().as_ref().is_some_and(|entries| {
+                                port.with_project(|project| {
+                                    clipboard_paste_kind_mismatch(
+                                        entries,
+                                        &clipboard_paste_display_tracks(project),
+                                        anchor,
+                                    )
+                                    .is_some()
+                                })
+                                .unwrap_or(false)
+                            })
+                        })
+                    });
             if !ok
                 && !missing_asset
+                && !kind_mismatch
                 && let Some(path) = os_clipboard_audio_path()
             {
                 super::import_audio_path(ui, Rc::clone(port), &path);
                 return true;
             }
-            if !missing_asset {
+            if !missing_asset && !kind_mismatch {
                 report_clipboard(ui, ClipboardVerb::Paste, ok);
             }
             ok
@@ -156,7 +177,7 @@ pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort
         clipboard_paste_ops_for_entries(
             &entries,
             &project.assets,
-            &project.display_track_ids(),
+            &clipboard_paste_display_tracks(project),
             track_id,
             playhead,
         )
@@ -172,6 +193,17 @@ pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort
                 ui,
                 "粘贴片段",
                 "相对轨偏移超出轨道范围，请先选中更靠上的轨道再粘贴",
+            );
+            return false;
+        }
+        Some(Err(ClipboardPasteError::TrackKindMismatch {
+            clip_kind,
+            track_kind,
+        })) => {
+            report_rejected_with_reason(
+                ui,
+                "粘贴片段",
+                &clipboard_paste_kind_mismatch_reason(clip_kind, track_kind),
             );
             return false;
         }
