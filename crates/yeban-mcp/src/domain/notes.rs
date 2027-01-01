@@ -12616,6 +12616,38 @@ pub fn pitch_shape_beyond_duration_warnings(
     findings
 }
 
+/// Every note a `quantizeClip` op in this batch scopes over, as
+/// `(clip_id, note_id)` keys (T-FIX-2021231, ISS-MYCB2K7V-13AF1F).
+/// Quantize expands to compiled ops only for notes that move or are
+/// dropped as collisions, so the receipt summary must be seeded with
+/// this set or on-grid notes vanish from `unchangedNoteCount` and
+/// `changed + unchanged` never adds up to the scoped total. Seeding
+/// the summary (instead of emitting same-value ops) keeps the
+/// proposal/history surface free of no-change writes.
+pub(crate) fn quantize_scoped_note_keys(
+    project: &YebanProjectV1,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+) -> BTreeSet<(EntityId, EntityId)> {
+    let mut keys = BTreeSet::new();
+    let Some(notes) = project
+        .clip_pool
+        .get(clip_id)
+        .and_then(|entry| entry.content.notes())
+    else {
+        return keys;
+    };
+    for op in ops {
+        let NoteOp::QuantizeClip { selection, .. } = op else {
+            continue;
+        };
+        for note_id in filtered_clip_notes(notes, selection).keys() {
+            keys.insert((*clip_id, *note_id));
+        }
+    }
+    keys
+}
+
 /// Discloses same-pitch notes dropped by deterministic deduplication during
 /// `quantizeClip` (`ISS-MY1X0361-718F41`).
 pub(crate) fn quantize_collision_warnings(

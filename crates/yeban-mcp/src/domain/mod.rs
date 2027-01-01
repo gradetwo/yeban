@@ -4942,10 +4942,14 @@ struct ReceiptRequest {
 }
 
 /// 去重统计一批编译后 op 实际改动的音符，并收集删除身份与 velocity 零值信号。
+/// `scoped` 是整片段变换（quantizeClip）覆盖但未必产生编译 op 的音符集合
+/// （T-FIX-2021231）：并入 touched 后，未动的在格音符才会计入
+/// unchangedNoteCount，changed+unchanged 与处理范围总数自洽。
 fn note_mutation_summary(
     project: &YebanProjectV1,
     simulated: Option<&YebanProjectV1>,
     compiled: &[Op],
+    scoped: &BTreeSet<(EntityId, EntityId)>,
 ) -> NoteMutationSummary {
     fn note_at(
         project: &YebanProjectV1,
@@ -5049,7 +5053,7 @@ fn note_mutation_summary(
         }
     }
 
-    let mut touched = BTreeSet::new();
+    let mut touched: BTreeSet<(EntityId, EntityId)> = scoped.clone();
     let mut velocity_targets = BTreeSet::new();
     let mut deleted_note_ids = Vec::new();
     for op in compiled {
@@ -5967,7 +5971,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("新建 MIDI 片段: {clip_name} ({note_count} 个音符)")
         };
         let added_notes = added_note_receipts(&compiled);
-        let note_mutation = note_mutation_summary(project, Some(&simulated), &compiled);
+        let note_mutation =
+            note_mutation_summary(project, Some(&simulated), &compiled, &BTreeSet::new());
         let mutation_warnings = note_mutation.warnings();
         let mut plan = propose_draft_with_receipt_and_sim(
             domain,
@@ -6521,6 +6526,22 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "commitCount": domain.commit_count(),
             "resolvedIds": Value::Object(resolved_ids),
         });
+        // T-FIX-2021231: an all-on-grid quantizeClip compiles to zero
+        // ops and lands here; account for every scoped note so the
+        // no-op receipt carries the same changed/unchanged/deleted
+        // counts as a partial-move receipt (changed 0, unchanged =
+        // scoped total) instead of omitting the fields.
+        let quantize_scoped = notes::quantize_scoped_note_keys(project, &clip_id, &note_ops);
+        if !quantize_scoped.is_empty()
+            && let Some(object) = data.as_object_mut()
+        {
+            object.insert("changedNoteCount".to_owned(), Value::from(0));
+            object.insert(
+                "unchangedNoteCount".to_owned(),
+                Value::from(quantize_scoped.len()),
+            );
+            object.insert("deletedNoteCount".to_owned(), Value::from(0));
+        }
         // T-FIX-2021034: the at-boundary clamp echo rides along too, so
         // resolvedParams discloses previous/applied/clamped exactly like
         // a landed clamp instead of vanishing with the no-op.
@@ -6539,7 +6560,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
     }
     let added_notes = added_note_receipts(&compiled);
-    let note_mutation = note_mutation_summary(project, simulated.as_ref(), &compiled);
+    let quantize_scoped = notes::quantize_scoped_note_keys(project, &clip_id, &note_ops);
+    let note_mutation =
+        note_mutation_summary(project, simulated.as_ref(), &compiled, &quantize_scoped);
     let mutation_warnings = note_mutation.warnings();
     let receipt = ReceiptRequest {
         clip_id: needs_clip.then_some(clip_id),
