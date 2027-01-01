@@ -9452,6 +9452,9 @@ pub(super) struct ExportRangeSelection {
     pub(super) section: Option<String>,
     /// 模型钳制范围时的提示（追加「；警告：…」）；无则 None。
     pub(super) clamp_hint: Option<String>,
+    /// T-FIX-2020755：「选中片段」范围实际命中的摆放个数；其余范围 None。
+    /// 多选时范围是并集跨度（含片段间未选内容），标签必须如实披露。
+    pub(super) selection_count: Option<usize>,
 }
 
 impl ExportRangeSelection {
@@ -9475,6 +9478,23 @@ impl ExportRangeSelection {
         if let Some(hint) = &self.clamp_hint {
             label = crate::i18n::trf_in(lang, "{}；警告：{}", &[label, hint.clone()]);
         }
+        // T-FIX-2020755：多选片段的导出范围是并集跨度，片段之间的未选
+        // 内容也在产物里；只报「选中片段 起–止」会误导为只导出所选片段。
+        if self.mode == ExportRangeMode::Selection
+            && let Some(count) = self.selection_count.filter(|count| *count > 1)
+        {
+            let multi = crate::l9!(lang;
+                format!("多选 {count} 个片段（并集跨度，含片段间未选内容）");
+                format!("{count} clips selected (union span, includes unselected content between clips)");
+                format!("{count} clips sélectionnés (plage d'union, inclut le contenu non sélectionné entre les clips)");
+                format!("{count} clips seleccionados (rango de unión, incluye contenido no seleccionado entre clips)");
+                format!("{count} clipes selecionados (intervalo de união, inclui conteúdo não selecionado entre clipes)");
+                format!("{count} クリップ選択中（和集合の範囲、クリップ間の未選択内容を含む）");
+                format!("{count}개 클립 선택됨(합집합 구간, 클립 사이 미선택 내용 포함)");
+                format!("выбрано клипов: {count} (диапазон-объединение, включает невыбранное содержимое между клипами)");
+                format!("{count} Clips ausgewählt (Vereinigungsbereich, enthält nicht ausgewählte Inhalte zwischen den Clips)"));
+            label = format!("{label} · {multi}");
+        }
         if self.mode != ExportRangeMode::Full {
             // T-FIX-2020660：显式区间样本精确导出，末端不施加 5 ms 尾帧淡出；
             // 读数与结果行同源披露，不再静默改写区间末端样本。
@@ -9495,6 +9515,15 @@ pub(super) fn cycle_tick_span(ui: &MainWindow) -> Option<(u64, u64)> {
 /// 当前选中片段的 tick 并集：直接从 `project.tracks` 的摆放表 O(tracks + clips) 求并集，
 /// 避免为了算几个选中剪辑的起止 tick 而全量构造 `ViewState::from_project`（含十万音符投影）。
 pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> Option<(u64, u64)> {
+    selection_span_count(ui, project).map(|(span, _count)| span)
+}
+
+/// T-FIX-2020755：同 [`selection_tick_span`]，并报实际命中的摆放个数，
+/// 供导出标签与状态栏如实披露多选（选集里已失效的 id 不计数）。
+pub(super) fn selection_span_count(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+) -> Option<((u64, u64), usize)> {
     let ids = selected_clip_ulids_or_primary(ui);
     if ids.is_empty() {
         return None;
@@ -9507,6 +9536,7 @@ pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> 
         return None;
     }
     let mut span: Option<(u64, u64)> = None;
+    let mut count: usize = 0;
     for id in project.display_track_ids() {
         let Some(track) = project.tracks.get(&id) else {
             continue;
@@ -9516,13 +9546,14 @@ pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> 
                 continue;
             }
             let end_tick = placement.start_tick.checked_add(placement.duration_ticks)?;
+            count += 1;
             span = Some(match span {
                 None => (placement.start_tick, end_tick),
                 Some((start, end)) => (start.min(placement.start_tick), end.max(end_tick)),
             });
         }
     }
-    span
+    span.map(|span| (span, count))
 }
 
 /// 全工程自然时长帧数（与全曲导出同一口径：可闻尾 + 自动导出尾）。
@@ -9602,6 +9633,7 @@ fn selection_from_range(
         duration_seconds: frames as f64 / f64::from(sample_rate_hz),
         section: section.map(str::to_owned),
         clamp_hint,
+        selection_count: None,
     }
 }
 
@@ -9746,6 +9778,7 @@ pub(super) fn mode_range(
             duration_seconds: 0.0,
             section: None,
             clamp_hint: None,
+            selection_count: None,
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
@@ -9756,9 +9789,11 @@ pub(super) fn mode_range(
             range_from_ticks(mode, span, project, sample_rate_hz)
         }
         ExportRangeMode::Selection => {
-            let span = selection_tick_span(ui, project)
+            let (span, count) = selection_span_count(ui, project)
                 .ok_or_else(|| crate::tr!("当前没有选中片段：先在编曲区选中片段，或改选全曲。"))?;
-            range_from_ticks(mode, span, project, sample_rate_hz)
+            let mut selection = range_from_ticks(mode, span, project, sample_rate_hz)?;
+            selection.selection_count = Some(count);
+            Ok(selection)
         }
         ExportRangeMode::Custom => {
             let start_text = ui.get_export_wav_custom_start();

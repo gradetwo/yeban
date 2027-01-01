@@ -9082,6 +9082,9 @@ pub fn apply_clip_selection_with_region(
         } else {
             fill_region_card(ui, project, primary);
         }
+        // T-FIX-2020755：片段选集落点即时刷新状态栏选区格（音符选区刚被
+        // 清空，状态栏改报片段选区个数/跨度，不残留旧音符选区或「选区 无」）。
+        publish_selection_status_from_project(ui, project, &[]);
     }
 }
 
