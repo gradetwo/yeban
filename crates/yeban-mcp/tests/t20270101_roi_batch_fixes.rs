@@ -2047,3 +2047,54 @@ fn edit_automation_point_id_without_point_is_loud_noop_rejected() {
     );
     assert_eq!(read["readOnly"], true, "{read}");
 }
+
+#[test]
+fn history_prune_is_disclosed_on_generic_commit_receipts() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "history-prune-receipt", 1);
+    let track_id = non_master_tracks(&mut domain).remove(0);
+    let mut disclosed = None;
+    for index in 0..1300u32 {
+        let data = run_tool(
+            &mut domain,
+            "yeban_edit_automation",
+            json!({
+                "trackId": track_id,
+                "lane": "TrackVolume",
+                "point": { "tick": u64::from(index), "value": -6.0 }
+            }),
+        );
+        if let Some(warning) = data["warnings"]
+            .as_array()
+            .and_then(|warnings| warnings.iter().find(|item| item["code"] == "historyPruned"))
+            .cloned()
+        {
+            disclosed = Some((index, warning));
+            break;
+        }
+    }
+    let (index, warning) =
+        disclosed.expect("pruning the oldest commit must be disclosed on the write receipt");
+    assert!(
+        index >= 1200,
+        "unexpected early prune at {index}: {warning}"
+    );
+    assert!(
+        warning["prunedThisCall"].as_u64().unwrap_or(0) >= 1,
+        "{warning}"
+    );
+    assert!(
+        warning["prunedTotal"].as_u64().unwrap_or(0) >= 1,
+        "{warning}"
+    );
+    assert!(
+        warning["undoableSteps"].as_u64().unwrap_or(u64::MAX) <= 1024,
+        "{warning}"
+    );
+    assert!(
+        warning["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("历史裁剪")),
+        "{warning}"
+    );
+}

@@ -20981,7 +20981,30 @@ fn execute_inner(domain: &mut Domain, call: &ToolCall) -> Result<Value, Fault> {
     {
         return Err(gesture_guard_fault(domain, call.tool.name));
     }
-    let response = apply(domain, planned)?;
+    let history_pruned_before =
+        if matches!(call.tool.name, "yeban_open_project" | "yeban_close_project") {
+            None
+        } else {
+            Some(domain.graph().pruned_total())
+        };
+    let mut response = apply(domain, planned)?;
+    if let Some(pruned_before) = history_pruned_before
+        && let Some(warning) = history_prune_receipt_warning(pruned_before, domain)
+        && let crate::tools::ToolResponse::Success { data } = &mut response
+        && let Some(object) = data.as_object_mut()
+    {
+        let warnings = object
+            .entry("warnings".to_owned())
+            .or_insert_with(|| Value::Array(Vec::new()));
+        if let Some(array) = warnings.as_array_mut() {
+            let already_disclosed = array
+                .iter()
+                .any(|item| item.get("code").and_then(Value::as_str) == Some("historyPruned"));
+            if !already_disclosed {
+                array.push(warning);
+            }
+        }
+    }
     Ok(response.to_value())
 }
 
