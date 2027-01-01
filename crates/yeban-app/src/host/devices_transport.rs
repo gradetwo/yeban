@@ -9713,7 +9713,9 @@ pub fn wire_marker_actions(
                     project
                         .markers
                         .iter()
-                        .find(|m| m.id != marker.id && m.label == new_label)
+                        // T-FIX-2021353：与模型层同口径，trim 后比较，
+                        // 首尾空格重名在提交前就响亮点名冲突 tick。
+                        .find(|m| m.id != marker.id && m.label.trim() == new_label.trim())
                         .map(|m| m.tick)
                 })
                 .flatten();

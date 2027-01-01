@@ -39,6 +39,10 @@ pub const MARKER_LABEL_MAX_CHARS: usize = 64;
 /// 播放标记名称校验（T-FIX-2020635）：非空可见名、长度有界、与其它
 /// 标记不重名。`exclude_id` 为重命名时自身 id（改回原名不算重名）。
 /// GUI 与 MCP 共用同一口径，校验在模型层一处。
+/// T-FIX-2021353：重名判定按 trim 后比较（首尾空格不得绕过守卫，
+/// 既有落盘的带空格名也算冲突方）；带首尾空格的名字本身响亮拒绝、
+/// 不落盘——不在 apply 时静默 trim，否则 op 载荷与落盘标签不一致、
+/// 逆操作按精确标签匹配会失配。
 fn validate_marker_label(
     doc: &YebanProjectV1,
     label: &str,
@@ -52,14 +56,20 @@ fn validate_marker_label(
             max: MARKER_LABEL_MAX_CHARS,
         });
     }
+    let trimmed = label.trim();
     if let Some(existing) = doc
         .markers
         .iter()
-        .find(|m| Some(m.id) != exclude_id && m.label == label)
+        .find(|m| Some(m.id) != exclude_id && m.label.trim() == trimmed)
     {
         return Err(ModelError::PlaybackMarkerLabelDuplicate {
             tick: existing.tick,
-            label: label.chars().take(MARKER_LABEL_MAX_CHARS).collect(),
+            label: trimmed.chars().take(MARKER_LABEL_MAX_CHARS).collect(),
+        });
+    }
+    if trimmed != label {
+        return Err(ModelError::InvalidDisplayName {
+            field: "marker.label",
         });
     }
     Ok(())
@@ -7682,6 +7692,74 @@ mod playback_marker_tick_tests {
         .apply(&mut project)
         .expect("renumber after delete");
         assert_eq!(project.markers[0].label, "Marker 1");
+    }
+
+    /// T-FIX-2021353 (ISS-MYCGHFCT-EA4142)：首尾空格不得绕过重名守卫。
+    /// trim 后重名按重名拒绝；带首尾空格的非重名也不落盘（响亮拒绝，
+    /// 避免列表出现不可区分行）；正常改名照常通过。
+    #[test]
+    fn marker_label_whitespace_padded_duplicate_is_rejected() {
+        let mut project = YebanProjectV1::default();
+        let first = PlaybackMarker {
+            id: EntityId::new(),
+            tick: 288,
+            label: "Marker 1".to_owned(),
+        };
+        let second = PlaybackMarker {
+            id: EntityId::new(),
+            tick: 421,
+            label: "Marker 2".to_owned(),
+        };
+        for marker in [first, second.clone()] {
+            Op::AddPlaybackMarker { marker }
+                .apply(&mut project)
+                .expect("seed markers");
+        }
+        // 首尾空格重名 rename：按重名拒绝并指明冲突 tick，原名不变。
+        let error = Op::RenamePlaybackMarker {
+            id: second.id,
+            old_label: "Marker 2".to_owned(),
+            new_label: " Marker 1 ".to_owned(),
+        }
+        .apply(&mut project)
+        .expect_err("whitespace-padded duplicate must be rejected");
+        assert!(matches!(
+            error,
+            ModelError::PlaybackMarkerLabelDuplicate { tick: 288, .. }
+        ));
+        assert_eq!(project.markers[1].label, "Marker 2");
+        // 首尾空格新增重名同样拒绝。
+        assert!(matches!(
+            Op::AddPlaybackMarker {
+                marker: PlaybackMarker {
+                    id: EntityId::new(),
+                    tick: 555,
+                    label: "  Marker 1".to_owned(),
+                },
+            }
+            .apply(&mut project),
+            Err(ModelError::PlaybackMarkerLabelDuplicate { tick: 288, .. })
+        ));
+        // 带首尾空格的非重名不落盘，响亮拒绝。
+        assert!(
+            Op::RenamePlaybackMarker {
+                id: second.id,
+                old_label: "Marker 2".to_owned(),
+                new_label: " Intro ".to_owned(),
+            }
+            .apply(&mut project)
+            .is_err()
+        );
+        assert_eq!(project.markers[1].label, "Marker 2");
+        // 正常改名照常通过。
+        Op::RenamePlaybackMarker {
+            id: second.id,
+            old_label: "Marker 2".to_owned(),
+            new_label: "Intro".to_owned(),
+        }
+        .apply(&mut project)
+        .expect("plain rename");
+        assert_eq!(project.markers[1].label, "Intro");
     }
 }
 
