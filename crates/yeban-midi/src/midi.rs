@@ -1715,14 +1715,18 @@ fn scan_invalid_key_signature_minors(bytes: &[u8]) -> Vec<u8> {
     bad
 }
 
-/// 拒绝负载声明长度越过所在 `MTrk` 末尾的 meta 事件。
+/// 拒绝结构损坏的 meta 事件：负载声明长度越过所在 `MTrk` 末尾，或
+/// `FF 51` tempo 声明长度不等于规范的 3 字节。
 ///
-/// midly 的流式解析在遇到这种截断 meta 时不会报错，而是把声明长度之外仅剩的
+/// midly 的流式解析在遇到截断 meta 时不会报错，而是把声明长度之外仅剩的
 /// 字节当作完整负载交出来（例如 `FF 03` 声明 `0x0FFFFFFF` 字节、实际只剩
-/// `"abc"` 时会被当作合法轨名 `"abc"`，且事件流在轨尾静默结束）。这种结构
-/// 损坏必须在解析阶段响亮拒绝；chunk 本身的结构问题（例如 chunk-size 谎报）
-/// 仍沿用原有解析/损失计数通道，故这里仅在 `track_chunks` 成功时做结构校验。
-fn reject_truncated_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
+/// `"abc"` 时会被当作合法轨名 `"abc"`，且事件流在轨尾静默结束）。tempo
+/// 声明长度大于 3 时，后续事件字节被当作 tempo 负载吞掉（音符静默丢失、
+/// 导入假成功，T-FIX-2021155 实测）；小于 3 时 tempo 被静默丢弃。负载与
+/// 被吞事件不可区分、无法计数恢复，属结构损坏，必须在解析阶段响亮拒绝；
+/// chunk 本身的结构问题（例如 chunk-size 谎报）仍沿用原有解析/损失计数
+/// 通道，故这里仅在 `track_chunks` 成功时做结构校验。
+fn reject_malformed_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
     let Ok(chunks) = track_chunks(bytes) else {
         return Ok(());
     };
@@ -1772,6 +1776,16 @@ fn reject_truncated_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
                             meta_type,
                             len,
                             data.len().saturating_sub(pos)
+                        )));
+                    }
+                    if meta_type == 0x51 && len != 3 {
+                        return Err(MidiError::Decode(format!(
+                            concat!(
+                                "malformed tempo meta event 0x51: declares {} payload ",
+                                "bytes, but tempo payload is exactly 3 bytes; ",
+                                "refusing to silently swallow following events"
+                            ),
+                            len
                         )));
                     }
                     pos += len;
@@ -1970,7 +1984,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     // 系统/实时状态字节先剥离并计数（T-FIX-2021062），否则 midly 静默截断轨道。
     let (stripped, system_realtime_count) = strip_system_realtime_bytes(bytes);
     let bytes: &[u8] = &stripped;
-    reject_truncated_meta_events(bytes)?;
+    reject_malformed_meta_events(bytes)?;
     let (header, track_iter) =
         midly::parse(bytes).map_err(|error| MidiError::Decode(error.to_string()))?;
 
