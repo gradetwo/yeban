@@ -133,7 +133,7 @@ fn cued_fixture(tag: &str) -> (Domain, PathBuf, String, String) {
             json!({
                 "autoMerge": true,
                 "ops": [{
-                    "kind": "setPlacementCue", "placementId": ulid(n),
+                    "kind": "setPlacementCue", "trackId": track_id, "placementId": ulid(n),
                     "name": name, "number": number, "notes": "", "standby": false
                 }]
             }),

@@ -107,7 +107,7 @@ fn remove_placement_clears_cue_undo_restores_and_gain_names_track_source() {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": placement_id, "name": "Opening", "number": "Q1", "notes": "GO", "standby": true }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, "name": "Opening", "number": "Q1", "notes": "GO", "standby": true }
             ]
         }),
     );

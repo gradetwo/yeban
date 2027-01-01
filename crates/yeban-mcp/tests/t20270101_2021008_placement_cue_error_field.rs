@@ -155,13 +155,14 @@ fn set_placement_cue_unknown_placement_blames_placement_identity() {
     let (placement_b, clip_b) = placement_on(&mut domain, &track_b, "Cue Clip B", 64);
     let material = [clip_a.as_str(), clip_b.as_str()];
 
-    // Unknown placementId anywhere in the project.
+    // Unknown placementId on the named track (trackId is required
+    // since T-FIX-2021312, so candidates are that track's placements).
     let unknown = enriched_error(
         &mut domain,
         json!({
             "autoMerge": true,
             "ops": [{
-                "kind": "setPlacementCue",
+                "kind": "setPlacementCue", "trackId": track_a,
                 "placementId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
                 "name": "Opening"
             }]
@@ -180,8 +181,8 @@ fn set_placement_cue_unknown_placement_blames_placement_identity() {
         .filter_map(|c| c["id"].as_str())
         .collect();
     assert!(
-        unknown_ids.contains(&placement_a.as_str()) && unknown_ids.contains(&placement_b.as_str()),
-        "candidates offer the real placements: {unknown}"
+        unknown_ids.contains(&placement_a.as_str()) && !unknown_ids.contains(&placement_b.as_str()),
+        "candidates offer the named track's real placements: {unknown}"
     );
 
     // A real placement addressed on the wrong track: candidates are the

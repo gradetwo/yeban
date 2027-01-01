@@ -106,7 +106,7 @@ fn set_placement_cue_rejects_newline_and_control_characters() {
             "yeban_edit_notes",
             json!({
                 "autoMerge": true,
-                "ops": [{ "kind": "setPlacementCue", "placementId": placement_id, field: value }]
+                "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, field: value }]
             }),
         );
         assert_eq!(
@@ -124,7 +124,7 @@ fn set_placement_cue_rejects_newline_and_control_characters() {
         json!({
             "autoMerge": true,
             "ops": [{
-                "kind": "setPlacementCue",
+                "kind": "setPlacementCue", "trackId": track_id,
                 "placementId": placement_id,
                 "name": "Opening",
                 "number": "Q1",

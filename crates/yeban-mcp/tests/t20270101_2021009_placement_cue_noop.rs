@@ -70,7 +70,7 @@ fn add_placement(domain: &mut Domain, track_id: &str, name: &str, start: u64, pi
         .expect("new placement id")
 }
 
-fn setup() -> (Domain, PathBuf, String, String) {
+fn setup() -> (Domain, PathBuf, String, String, String) {
     let dir = scratch_dir();
     let path = dir.join("cue-noop.yeban");
     let mut domain = Domain::new();
@@ -95,7 +95,7 @@ fn setup() -> (Domain, PathBuf, String, String) {
         .expect("track");
     let p1 = add_placement(&mut domain, &track_id, "Cue Clip 1", 5000, 60);
     let p2 = add_placement(&mut domain, &track_id, "Cue Clip 2", 6000, 61);
-    (domain, dir, p1, p2)
+    (domain, dir, track_id, p1, p2)
 }
 
 fn assert_noop(domain: &mut Domain, args: Value, label: &str) {
@@ -119,25 +119,25 @@ fn assert_noop(domain: &mut Domain, args: Value, label: &str) {
 
 #[test]
 fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
-    let (mut domain, dir, p1, p2) = setup();
+    let (mut domain, dir, track_id, p1, p2) = setup();
 
     // Clearing a cue that does not exist: null name and standby:false,
     // in default (proposal) mode, must not create a phantom proposal.
     assert_noop(
         &mut domain,
-        json!({ "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": null }] }),
+        json!({ "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": null }] }),
         "clear nonexistent name",
     );
     assert_noop(
         &mut domain,
-        json!({ "ops": [{ "kind": "setPlacementCue", "placementId": p1, "standby": false }] }),
+        json!({ "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "standby": false }] }),
         "standby false on no cue",
     );
     assert_noop(
         &mut domain,
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": null, "number": null, "notes": null, "standby": false }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": null, "number": null, "notes": null, "standby": false }]
         }),
         "clear all on no cue",
     );
@@ -148,7 +148,7 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA", "number": "1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA", "number": "1" }]
         }),
     );
     assert_eq!(first["warnings"], json!([]), "{first}");
@@ -157,14 +157,14 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
     // Exact same-value repeat: no-op in both proposal and autoMerge modes.
     assert_noop(
         &mut domain,
-        json!({ "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA", "number": "1" }] }),
+        json!({ "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA", "number": "1" }] }),
         "same value proposal mode",
     );
     assert_noop(
         &mut domain,
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA", "number": "1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA", "number": "1" }]
         }),
         "same value autoMerge",
     );
@@ -174,7 +174,7 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
         &mut domain,
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA" }]
         }),
         "partial same value",
     );
@@ -182,7 +182,7 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
         &mut domain,
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "notes": null, "standby": false }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "notes": null, "standby": false }]
         }),
         "clear already-empty fields",
     );
@@ -195,8 +195,8 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": p1, "name": "CueA", "number": "1" },
-                { "kind": "setPlacementCue", "placementId": p2, "name": "CueB", "number": "2" }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA", "number": "1" },
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "CueB", "number": "2" }
             ]
         }),
     );
@@ -223,7 +223,7 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": null, "number": null, "notes": null, "standby": false }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null, "number": null, "notes": null, "standby": false }]
         }),
     );
     assert_eq!(cleared["warnings"], json!([]), "{cleared}");
@@ -232,7 +232,7 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
         &mut domain,
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": null }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null }]
         }),
         "clear already-cleared cue",
     );

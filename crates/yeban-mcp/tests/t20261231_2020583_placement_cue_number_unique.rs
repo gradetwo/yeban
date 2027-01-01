@@ -130,13 +130,13 @@ fn assert_cue_conflict(result: &Value, target: &str, conflicting: &str) {
 
 #[test]
 fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
-    let (mut domain, dir, _track_id, p1, p2) = two_cue_placements();
+    let (mut domain, dir, track_id, p1, p2) = two_cue_placements();
     let _ = run_tool(
         &mut domain,
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Opening", "number": "A1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Opening", "number": "A1" }]
         }),
     );
     let baseline = domain
@@ -156,7 +156,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Second", "number": "A1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Second", "number": "A1" }]
         }),
     );
     assert_cue_conflict(&err, &p2, &p1);
@@ -172,7 +172,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "number": " a1 " }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "number": " a1 " }]
         }),
     );
     assert_cue_conflict(&variant, &p2, &p1);
@@ -186,8 +186,8 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": p1, "number": "B1", "overwrite": true },
-                { "kind": "setPlacementCue", "placementId": p2, "number": " b1 ", "overwrite": true }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "number": "B1", "overwrite": true },
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "number": " b1 ", "overwrite": true }
             ]
         }),
     );
@@ -210,7 +210,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Second", "number": "B2" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Second", "number": "B2" }]
         }),
     );
     let before_partial = domain.active_project().unwrap().placement_cues.clone();
@@ -219,7 +219,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "number": " A1 " }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "number": " A1 " }]
         }),
     );
     assert_cue_conflict(&partial, &p2, &p1);
@@ -234,7 +234,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Opening Renamed", "number": "A1", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Opening Renamed", "number": "A1", "overwrite": true }]
         }),
     );
     let _ = run_tool(
@@ -242,7 +242,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "number": " a1 ", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "number": " a1 ", "overwrite": true }]
         }),
     );
     let cue = &domain.active_project().unwrap().placement_cues
@@ -256,7 +256,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Same Name", "number": "C1", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Same Name", "number": "C1", "overwrite": true }]
         }),
     );
     let same_name = run_result(
@@ -264,7 +264,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Same Name", "number": "C2", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Same Name", "number": "C2", "overwrite": true }]
         }),
     );
     assert_eq!(same_name["status"], json!("error"), "{same_name}");
@@ -285,7 +285,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "number": null, "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "number": null, "overwrite": true }]
         }),
     );
     let clear_p2 = run_tool(
@@ -293,7 +293,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "number": null, "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "number": null, "overwrite": true }]
         }),
     );
     assert!(
@@ -319,7 +319,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "Untitled", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Untitled", "overwrite": true }]
         }),
     );
     let empty_ok = run_result(
@@ -327,7 +327,7 @@ fn duplicate_cue_number_writes_reject_atomically_and_empty_numbers_coexist() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Untitled", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Untitled", "overwrite": true }]
         }),
     );
     assert_eq!(empty_ok["status"], json!("error"), "{empty_ok}");

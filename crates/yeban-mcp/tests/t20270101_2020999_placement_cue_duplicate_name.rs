@@ -119,8 +119,8 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": p1, "name": "Cue One", "number": "Q1" },
-                { "kind": "setPlacementCue", "placementId": p2, "name": "Cue Four", "number": "Q4" }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Cue One", "number": "Q1" },
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Cue Four", "number": "Q4" }
             ]
         }),
     );
@@ -131,7 +131,7 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
     // atomically, naming the conflicting placement, number and tick.
     let rejected = set_cue(
         &mut domain,
-        json!([{ "kind": "setPlacementCue", "placementId": p2, "name": "Cue One", "overwrite": true }]),
+        json!([{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Cue One", "overwrite": true }]),
     );
     assert_eq!(rejected["status"], json!("error"), "{rejected}");
     assert_eq!(rejected["error"]["code"], json!("CONFLICT"), "{rejected}");
@@ -154,7 +154,7 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
     // same normalisation as duplicate cue numbers.
     let variant = set_cue(
         &mut domain,
-        json!([{ "kind": "setPlacementCue", "placementId": p2, "name": " cue one ", "overwrite": true }]),
+        json!([{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": " cue one ", "overwrite": true }]),
     );
     assert_eq!(variant["status"], json!("error"), "{variant}");
     assert_eq!(
@@ -168,8 +168,8 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
     let same_batch = set_cue(
         &mut domain,
         json!([
-            { "kind": "setPlacementCue", "placementId": p1, "name": "Shared", "overwrite": true },
-            { "kind": "setPlacementCue", "placementId": p2, "name": "Shared", "overwrite": true }
+            { "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Shared", "overwrite": true },
+            { "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Shared", "overwrite": true }
         ]),
     );
     assert_eq!(same_batch["status"], json!("error"), "{same_batch}");
@@ -187,13 +187,13 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Cue Five", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Cue Five", "overwrite": true }]
         }),
     );
     assert_eq!(cue_name(&domain, &p2), "Cue Five");
     let empty = set_cue(
         &mut domain,
-        json!([{ "kind": "setPlacementCue", "placementId": p2, "name": "", "overwrite": true }]),
+        json!([{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "", "overwrite": true }]),
     );
     assert_eq!(empty["status"], json!("error"), "{empty}");
     assert_eq!(
@@ -207,7 +207,7 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": null, "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null, "overwrite": true }]
         }),
     );
     assert_eq!(cue_name(&domain, &p2), "");
@@ -216,7 +216,7 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "Cue Four", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Cue Four", "overwrite": true }]
         }),
     );
 
@@ -228,8 +228,8 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": p1, "name": "Cue Four", "overwrite": true },
-                { "kind": "setPlacementCue", "placementId": p2, "name": "Cue One", "overwrite": true }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Cue Four", "overwrite": true },
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Cue One", "overwrite": true }
             ]
         }),
     );
@@ -244,8 +244,8 @@ fn duplicate_cue_name_rejects_atomically_and_batch_swap_stays_legal() {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": p2, "name": "Cue Four", "overwrite": true },
-                { "kind": "setPlacementCue", "placementId": p1, "name": "Cue Nine", "overwrite": true }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "Cue Four", "overwrite": true },
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "Cue Nine", "overwrite": true }
             ]
         }),
     );

@@ -44,12 +44,21 @@ struct Fixture {
     domain: Domain,
     dir: PathBuf,
     path: PathBuf,
+    track_id: String,
     placement_id: String,
 }
 
-fn cue_op(placement_id: &str, name: &str, number: &str, notes: &str, standby: bool) -> Value {
+fn cue_op(
+    track_id: &str,
+    placement_id: &str,
+    name: &str,
+    number: &str,
+    notes: &str,
+    standby: bool,
+) -> Value {
     json!({
         "kind": "setPlacementCue",
+        "trackId": track_id,
         "placementId": placement_id,
         "name": name,
         "number": number,
@@ -136,7 +145,7 @@ fn fixture(tag: &str) -> Fixture {
     let _ = run_tool(
         &mut domain,
         "yeban_edit_notes",
-        json!({ "autoMerge": true, "ops": [cue_op(&placement_id, "Old Cue", "OLD-1", "old note", false)] }),
+        json!({ "autoMerge": true, "ops": [cue_op(&track_id, &placement_id, "Old Cue", "OLD-1", "old note", false)] }),
     );
     let saved = run_tool(&mut domain, "yeban_save_project", json!({}));
     assert_eq!(saved["saved"], json!(true), "initial save: {saved}");
@@ -145,6 +154,7 @@ fn fixture(tag: &str) -> Fixture {
         domain,
         dir,
         path,
+        track_id,
         placement_id,
     }
 }
@@ -192,7 +202,7 @@ fn set_placement_cue_automerge_marks_dirty_and_default_save_persists() {
     let _ = run_tool(
         &mut fx.domain,
         "yeban_edit_notes",
-        json!({ "autoMerge": true, "ops": [cue_op(&fx.placement_id, "New Cue RENAMED", "NEW-2", "new note", true)] }),
+        json!({ "autoMerge": true, "ops": [cue_op(&fx.track_id, &fx.placement_id, "New Cue RENAMED", "NEW-2", "new note", true)] }),
     );
     assert_new_cue_persists(&mut fx);
 }
@@ -203,7 +213,7 @@ fn set_placement_cue_pending_merge_marks_dirty_and_default_save_persists() {
     let proposed = run_tool(
         &mut fx.domain,
         "yeban_edit_notes",
-        json!({ "autoMerge": false, "ops": [cue_op(&fx.placement_id, "New Cue RENAMED", "NEW-2", "new note", true)] }),
+        json!({ "autoMerge": false, "ops": [cue_op(&fx.track_id, &fx.placement_id, "New Cue RENAMED", "NEW-2", "new note", true)] }),
     );
     let proposal_id = proposed["proposal"]["proposalId"]
         .as_str()
@@ -225,7 +235,7 @@ fn clearing_cue_marks_dirty_and_invalid_reference_is_loud() {
     let bad = run_result(
         &mut fx.domain,
         "yeban_edit_notes",
-        json!({ "autoMerge": true, "ops": [cue_op(&bogus, "Nope", "X-1", "nope", true)] }),
+        json!({ "autoMerge": true, "ops": [cue_op(&fx.track_id, &bogus, "Nope", "X-1", "nope", true)] }),
     );
     assert_eq!(bad["status"], json!("error"), "{bad}");
     assert!(!fx.domain.is_dirty(), "rejected edit must not dirty");
@@ -239,7 +249,7 @@ fn clearing_cue_marks_dirty_and_invalid_reference_is_loud() {
         json!({
             "autoMerge": true,
             "ops": [{
-                "kind": "setPlacementCue",
+                "kind": "setPlacementCue", "trackId": fx.track_id,
                 "placementId": fx.placement_id,
                 "name": null,
                 "number": null,

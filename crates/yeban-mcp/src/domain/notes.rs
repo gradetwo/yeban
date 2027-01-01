@@ -3686,8 +3686,9 @@ pub enum NoteOp {
     },
     /// 设置 / 清除摆放级舞台 cue 身份（[`Op::SetClipPlacementCue`]）。
     SetClipPlacementCue {
-        /// 目标音轨（`None` = 按全工程唯一 placementId 解析）。
-        track_id: Option<EntityId>,
+        /// 目标音轨（必填，与 schema `required` 一致；缺失在解析层以
+        /// `missingField` 响亮拒绝，不按 placementId 推断轨道）。
+        track_id: EntityId,
         /// 目标摆放身份。
         placement_id: EntityId,
         /// cue 名三态：`None` 保留、`Some(None)` 清除、`Some(Some(v))` 设置。
@@ -5570,7 +5571,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 ));
             }
             Ok(NoteOp::SetClipPlacementCue {
-                track_id: read_optional_id(object, SET_CLIP_PLACEMENT_CUE_TRACK_FIELD)?,
+                track_id: read_id(object, SET_CLIP_PLACEMENT_CUE_TRACK_FIELD)?,
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_CUE_PLACEMENT_FIELD)?,
                 name,
                 number,
@@ -13034,7 +13035,7 @@ fn compile_inner_tracked(
                 }
             }
             NoteOp::SetClipPlacementCue {
-                track_id: op_track_id,
+                track_id,
                 placement_id,
                 name,
                 number,
@@ -13042,44 +13043,21 @@ fn compile_inner_tracked(
                 standby,
                 overwrite,
             } => {
-                let resolved_track_id = match op_track_id {
-                    Some(tid) => {
-                        let track = require_track(
-                            &project,
-                            tid,
-                            "placementTrackNotFound",
-                            "没有摆放可以写 cue",
-                        )?;
-                        if !track.clips.contains_key(placement_id) {
-                            return Err(fault_json!(clip_not_found,
-                                format!("音轨 {tid} 上没有身份 {placement_id} 的摆放"),
-                                "trackId": tid.to_canonical_string(),
-                                "placementId": placement_id.to_canonical_string(),
-                                "reason": "clipPlacementNotFound",
-                                "hint": clip_placement_not_found_hint(track, placement_id),));
-                        }
-                        *tid
-                    }
-                    None => {
-                        let mut matches = project.tracks.iter().filter_map(|(tid, track)| {
-                            track.clips.contains_key(placement_id).then_some(*tid)
-                        });
-                        let Some(tid) = matches.next() else {
-                            return Err(fault_json!(clip_not_found,
-                                format!("全工程找不到身份 {placement_id} 的摆放，不能写 cue"),
-                                "placementId": placement_id.to_canonical_string(),
-                                "reason": "clipPlacementNotFound",));
-                        };
-                        if let Some(second) = matches.next() {
-                            return Err(fault_json!(invalid_param,
-                                format!("placementId {placement_id} 同时出现在音轨 {tid} 和 {second}；请给 ops[].trackId 消歧"),
-                                "placementId": placement_id.to_canonical_string(),
-                                "reason": "ambiguousPlacementId",
-                                "trackIds": [tid.to_canonical_string(), second.to_canonical_string()],));
-                        }
-                        tid
-                    }
-                };
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "placementTrackNotFound",
+                    "没有摆放可以写 cue",
+                )?;
+                if !track.clips.contains_key(placement_id) {
+                    return Err(fault_json!(clip_not_found,
+                        format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
+                        "trackId": track_id.to_canonical_string(),
+                        "placementId": placement_id.to_canonical_string(),
+                        "reason": "clipPlacementNotFound",
+                        "hint": clip_placement_not_found_hint(track, placement_id),));
+                }
+                let resolved_track_id = *track_id;
                 let old_cue = project.placement_cues.get(placement_id).cloned();
                 let mut merged = old_cue.clone().unwrap_or_default();
                 if let Some(value) = name {
@@ -18068,7 +18046,7 @@ pub fn check_polyphony(
 
 /// 缺字段的统一错误。
 fn missing(field: &str, expected: &str) -> Fault {
-    fault_json!(invalid_param, format!("缺少 `{field}`（期望 {expected}）"), "reason": "missingField", "field": field,)
+    fault_json!(invalid_param, format!("缺少 `{field}`（期望 {expected}）"), "reason": "missingField", "field": field, "stateChanged": false,)
 }
 
 /// 读 `0..=max` 的整数。

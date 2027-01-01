@@ -108,7 +108,7 @@ fn cued_project() -> (Domain, PathBuf, String, String, String) {
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": placement_id, "name": "Show A", "number": "7", "notes": "actor entrance", "standby": true }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, "name": "Show A", "number": "7", "notes": "actor entrance", "standby": true }
             ]
         }),
     );

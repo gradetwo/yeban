@@ -176,9 +176,9 @@ fn placement_cue_identity_is_independent_persistent_and_exportable() {
             .as_u64()
             .expect("placement start_tick")
     });
-    // Give every placement its own cue identity (no top-level trackId/clipId:
-    // placementId alone resolves project-wide).
-    for (index, (_, placement_id)) in placements.iter().enumerate() {
+    // Give every placement its own cue identity (trackId is required by
+    // the op schema; no top-level trackId/clipId needed).
+    for (index, (track_id, placement_id)) in placements.iter().enumerate() {
         let n = index + 1;
         let _ = run_tool(
             &mut domain,
@@ -186,7 +186,7 @@ fn placement_cue_identity_is_independent_persistent_and_exportable() {
             json!({
                 "autoMerge": true,
                 "ops": [{
-                    "kind": "setPlacementCue",
+                    "kind": "setPlacementCue", "trackId": track_id,
                     "placementId": placement_id,
                     "name": format!("Cue {n}"),
                     "number": format!("Q{n}"),
@@ -363,13 +363,13 @@ fn placement_cue_identity_is_independent_persistent_and_exportable() {
     );
 
     // Invalid cue (control char) is loudly rejected by model validation.
-    let (_, first_placement) = placements.first().expect("first placement");
+    let (first_track, first_placement) = placements.first().expect("first placement");
     let bad = run_result(
         &mut domain,
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": first_placement, "name": "bad\u{0000}name" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": first_track, "placementId": first_placement, "name": "bad\u{0000}name" }]
         }),
     );
     assert_eq!(bad["status"], json!("error"), "{bad}");

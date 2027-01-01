@@ -109,7 +109,7 @@ fn set_placement_cue_empty_name_rejects_and_null_clears_explicitly() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": placement_id, "name": "", "number": "Q1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, "name": "", "number": "Q1" }]
         }),
     );
     assert_eq!(fresh_empty["status"], json!("error"), "{fresh_empty}");
@@ -136,7 +136,7 @@ fn set_placement_cue_empty_name_rejects_and_null_clears_explicitly() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": placement_id, "name": "Opening", "number": "Q1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, "name": "Opening", "number": "Q1" }]
         }),
     );
     let baseline = domain.active_project().unwrap().placement_cues.clone();
@@ -147,7 +147,7 @@ fn set_placement_cue_empty_name_rejects_and_null_clears_explicitly() {
             "yeban_edit_notes",
             json!({
                 "autoMerge": true,
-                "ops": [{ "kind": "setPlacementCue", "placementId": placement_id, "name": bad_name, "overwrite": true }]
+                "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, "name": bad_name, "overwrite": true }]
             }),
         );
         assert_eq!(rejected["status"], json!("error"), "{rejected}");
@@ -171,7 +171,7 @@ fn set_placement_cue_empty_name_rejects_and_null_clears_explicitly() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": placement_id, "name": null, "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, "name": null, "overwrite": true }]
         }),
     );
     let overwritten: Vec<&Value> = cleared["warnings"]
@@ -200,7 +200,7 @@ fn set_placement_cue_empty_name_rejects_and_null_clears_explicitly() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": placement_id, "name": "Finale", "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": placement_id, "name": "Finale", "overwrite": true }]
         }),
     );
     assert_eq!(

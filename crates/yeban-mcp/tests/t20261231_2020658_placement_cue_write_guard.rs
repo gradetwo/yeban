@@ -133,13 +133,13 @@ fn cue(domain: &mut Domain, placement_id: &str) -> Value {
 
 #[test]
 fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number() {
-    let (mut domain, dir, _track_id, p1, p2) = setup();
+    let (mut domain, dir, track_id, p1, p2) = setup();
     let first = run_tool(
         &mut domain,
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA", "number": "1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA", "number": "1" }]
         }),
     );
     assert_eq!(first["warnings"], json!([]), "{first}");
@@ -154,7 +154,7 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA", "number": "1" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA", "number": "1" }]
         }),
     );
     assert_eq!(same["applied"], json!(false), "{same}");
@@ -177,7 +177,7 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA2", "number": "2" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA2", "number": "2" }]
         }),
     );
     assert_eq!(overwrite["status"], json!("error"), "{overwrite}");
@@ -213,8 +213,8 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         json!({
             "autoMerge": true,
             "ops": [
-                { "kind": "setPlacementCue", "placementId": p2, "name": "ShouldNotLand", "number": "9" },
-                { "kind": "setPlacementCue", "placementId": p1, "name": "CueA3" }
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "ShouldNotLand", "number": "9" },
+                { "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA3" }
             ]
         }),
     );
@@ -232,7 +232,7 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "CueB", "number": " 1 " }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "CueB", "number": " 1 " }]
         }),
     );
     assert_eq!(duplicate["status"], json!("error"), "{duplicate}");
@@ -256,7 +256,7 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p1, "name": "CueA2", "number": "2", "notes": "new", "standby": true, "overwrite": true }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": "CueA2", "number": "2", "notes": "new", "standby": true, "overwrite": true }]
         }),
     );
     let overwritten: Vec<&Value> = explicit["warnings"]
@@ -304,7 +304,7 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": "CueB", "number": "3" }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": "CueB", "number": "3" }]
         }),
     );
     assert_eq!(normal["warnings"], json!([]), "{normal}");
@@ -314,7 +314,7 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "placementId": p2, "name": null, "number": null, "notes": null, "standby": false }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null, "number": null, "notes": null, "standby": false }]
         }),
     );
     assert_eq!(cleared["warnings"], json!([]), "{cleared}");
