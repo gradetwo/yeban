@@ -791,7 +791,8 @@ impl GuqinDwgVoice {
         {
             self.active = false;
         }
-        out.clamp(-0.98, 0.98)
+        // 奇对称柔和防爆饱和（消除重拨多弦叠加硬削波，同时保持零直流偏移）
+        0.98 * libm::tanhf(out / 0.98)
     }
 }
 
@@ -822,5 +823,23 @@ mod tests {
             }
         }
         assert!(!v.is_active());
+    }
+
+    #[test]
+    fn guqin_fortissimo_zero_hard_clip() {
+        let mut v = GuqinDwgVoice::new();
+        v.note_on_hz(48_000.0, 146.83, 1.0, false, 0.0, 3.8, 8.0, 280.0);
+        let mut peak = 0.0_f32;
+        let mut flat_top = 0usize;
+        for _ in 0..8000 {
+            let y = v.next_sample();
+            assert!(y.is_finite());
+            peak = peak.max(y.abs());
+            if y.abs() >= 0.9799 {
+                flat_top += 1;
+            }
+        }
+        assert!(peak < 0.98, "Guqin clipped at 0.98 ceiling: peak={peak}");
+        assert_eq!(flat_top, 0, "Guqin flat-top clipping samples: {flat_top}");
     }
 }

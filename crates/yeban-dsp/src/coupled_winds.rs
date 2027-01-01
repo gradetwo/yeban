@@ -899,13 +899,10 @@ impl CoupledSuonaEngine {
         // 哨片导纳随气压平滑归零，并在舌尖触片时强截断气道（保留口腔蓄压，撤舌瞬间爆发干脆“吐”音头）
         let pm_drop = ((self.pm_smooth - pm_tgt) / 0.05).clamp(0.0, 1.0);
         let g_reed_eff = self.params.g_reed_0 * libm::powf(release_gate, 0.90) * (1.0 - 0.88 * tc);
-        // 弱吹/远谷回声温和稳片阻尼（pm < 0.58 时微增阻尼，消除弱音发毛粗糙感，强奏零影响）
-        let soft_stab = ((0.58 - self.pm_smooth) / 0.16).clamp(0.0, 1.0);
         let zeta_eff = (zeta_r
             + 0.55 * (1.0 - release_gate)
             + 0.36 * pm_drop
             + 0.72 * tc
-            + 0.10 * soft_stab
             + self.rad.trans_zeta_coeff.clamp(0.05, 0.55) * df_rel)
             .clamp(0.18, 1.65);
         let p_out_0 = self.reed_junction_substep(p_in_mid, pm_eff, g_reed_eff, omega_r, zeta_eff, y_lip, vocal_gain);
@@ -1429,7 +1426,9 @@ impl CoupledXunEngine {
         // 粗陶卵腔远场辐射低通（由 HL 标定截止频率），保留温润陶腔共鸣同时彻底滤除高频沙沙白噪
         let rad_alpha = (TWO_PI * self.rad.rad_lp_hz.clamp(1200.0, 8000.0) / self.sample_rate).clamp(0.06, 0.80);
         self.rad_lp += rad_alpha * (raw_out - self.rad_lp);
-        let mono = self.dc_out.process(self.rad_lp);
+        // 隔直前柔和防爆饱和（消除强吹硬削波且保证 DC=0）
+        let rad_soft = 1.25 * libm::tanhf(self.rad_lp / 1.25);
+        let mono = self.dc_out.process(rad_soft);
         // 陶埙远场单极辐射：干声保持严格单声道相位一致（消除左右声道相位差与听感偏置）
         let out = mono.clamp(-1.5, 1.5);
         (out, out)
@@ -1883,10 +1882,11 @@ impl JetCylindricalBore {
         let pm_target = ctrl.breath_pressure.clamp(0.0, 1.35);
         self.pm_smooth += 0.008 * (pm_target - self.pm_smooth);
         let f0_target = ctrl.target_hz.clamp(160.0, 2600.0);
-        self.f0_smooth += 0.018 * (f0_target - self.f0_smooth);
-
         // 舌吐阀门与下降沿微气压导数脉冲
         let tongue = ctrl.tongue_valve.clamp(0.0, 1.0);
+        // 舌阻谷底内高速无声换指，常规连奏提速至真实音孔开闭速度（消除慢滑音）
+        let f0_a = if tongue > 0.35 { 0.11 } else { 0.032 };
+        self.f0_smooth += f0_a * (f0_target - self.f0_smooth);
         let tongue_release = (self.prev_tongue - tongue).max(0.0);
         self.prev_tongue = tongue;
         let tongue_burst = 0.45 * tongue_release * self.pm_smooth;
@@ -1989,8 +1989,9 @@ impl JetCylindricalBore {
 
         self.diplexer.set_cutoff(self.f_c_holes, self.sample_rate);
         let (p_lp, p_hp) = self.diplexer.split(p_end);
-        // 开管指孔负反射
-        self.l2_bwd.push((-0.955 * p_lp + 0.16 * slap).clamp(-2.5, 2.5));
+        // 开管指孔负反射（舌阻吐音期间同步衰减管腔旧驻波，避免快吐音串音粘连）
+        let tongue_bore_damp = 1.0 - 0.28 * tongue;
+        self.l2_bwd.push((-0.955 * tongue_bore_damp * p_lp + 0.16 * slap).clamp(-2.5, 2.5));
 
         // 总辐射声场 = 音孔/管端高通辐射 + 吹口侧微辐射 + 笛膜单极加速度辐射（竹笛特有清脆穿透）
         let bore_rad = if self.is_dongxiao {
@@ -1998,7 +1999,9 @@ impl JetCylindricalBore {
         } else {
             p_hp + 0.14 * p_lp + 0.14 * jet_exc
         };
-        let mono = self.dc_out.process(0.85 * bore_rad + 0.95 * dimo_rad);
+        // 隔直前柔和防爆饱和（消除超吹+笛膜叠加暗削波，同时保证零直流偏移）
+        let mono_soft = 1.25 * libm::tanhf((0.85 * bore_rad + 0.95 * dimo_rad) / 1.25);
+        let mono = self.dc_out.process(mono_soft);
         // 物理双耳声源分离：经低通与 dc_side 隔直，防止洞箫/竹笛侧通道泄漏未滤波高频气声或直流偏移
         let (side_raw, side_lp_hz) = if self.is_dongxiao {
             (0.08 * p_lp - 0.06 * p_hp, 1800.0_f32)
@@ -2346,5 +2349,152 @@ mod tests {
         }
         assert!(e_dizi > 0.5, "dizi failed to oscillate: energy={e_dizi}");
         assert!(e_xiao > 0.2, "dongxiao failed to oscillate: energy={e_xiao}");
+    }
+
+    #[test]
+    fn shift_left_all_winds_zero_hard_clip_and_dc_invariant() {
+        // 1. Suona stress: weak -> strong -> max breath double-tongue sweep
+        let mut suona = CoupledSuonaEngine::new(FS, SuonaParams::default());
+        let mut s_peak = 0.0_f32;
+        let mut s_sum = 0.0_f64;
+        let n_suona = 16_000usize;
+        for i in 0..n_suona {
+            let phase = (i / 4000) % 4;
+            let local = i % 4000;
+            let (pm, hz) = match phase {
+                0 => (0.58, 659.25),
+                1 => (0.94, 783.99),
+                2 => (0.60, 587.33),
+                _ => (0.92, 659.25),
+            };
+            let tc = if local > 3600 {
+                (local - 3600) as f32 / 400.0 * 0.65
+            } else if local < 220 {
+                (1.0 - local as f32 / 220.0) * 0.65
+            } else {
+                0.0
+            };
+            let ctrl = SuonaControl {
+                breath_pressure: pm,
+                fingering_hz: hz,
+                open_holes: 5,
+                lip_bend: 0.0,
+                vocal_formant_hz: 1080.0,
+                flutter: 0.0,
+                tongue_contact: tc,
+            };
+            let (l, r) = suona.tick(&ctrl);
+            assert!(l.is_finite() && r.is_finite());
+            s_peak = s_peak.max(l.abs()).max(r.abs());
+            s_sum += f64::from(l);
+        }
+        assert!(s_peak < 1.35, "Suona hit hard clamp ceiling: peak={s_peak}");
+        assert!((s_sum / n_suona as f64).abs() < 0.004, "Suona DC drift: {}", s_sum / n_suona as f64);
+
+        // 2. Dizi & Dongxiao stress: max breath + tongue_valve + register jump
+        let mut dizi = CoupledDiziEngine::new(FS, DiziParams::default());
+        let mut xiao = CoupledDongxiaoEngine::new(FS, DongxiaoParams::default());
+        let mut d_peak = 0.0_f32;
+        let mut dx_peak = 0.0_f32;
+        let mut d_sum = 0.0_f64;
+        for i in 0..12_000usize {
+            let local = i % 3000;
+            let tv = if local > 2700 { 0.85 } else { 0.0 };
+            let ctrl = JetWindControl {
+                breath_pressure: 1.15,
+                target_hz: if (i / 3000) % 2 == 0 { 587.33 } else { 880.0 },
+                embouchure_tightness: 0.65,
+                tongue_valve: tv,
+                flutter_depth: 0.0,
+                finger_slap_impulse: 0.0,
+                vib_ref_pressure: 0.85,
+            };
+            let (dl, dr) = dizi.tick(&ctrl);
+            let (xl, xr) = xiao.tick(&ctrl);
+            assert!(dl.is_finite() && dr.is_finite() && xl.is_finite() && xr.is_finite());
+            d_peak = d_peak.max(dl.abs()).max(dr.abs());
+            dx_peak = dx_peak.max(xl.abs()).max(xr.abs());
+            d_sum += f64::from(dl);
+        }
+        assert!(d_peak < 1.40, "Dizi hit hard clamp ceiling: peak={d_peak}");
+        assert!(dx_peak < 1.40, "Dongxiao hit hard clamp ceiling: peak={dx_peak}");
+        assert!((d_sum / 12_000.0).abs() < 0.004, "Dizi DC drift");
+
+        // 3. Xun stress: max breath sweep
+        let mut xun = CoupledXunEngine::new(FS, 293.66, XunParams::default());
+        let mut x_peak = 0.0_f32;
+        let mut x_sum = 0.0_f64;
+        for _ in 0..10_000usize {
+            let ctrl = XunControl {
+                breath_pressure: 1.10,
+                target_hz: 440.0,
+                ..XunControl::default()
+            };
+            let (l, _) = xun.tick(&ctrl);
+            assert!(l.is_finite());
+            x_peak = x_peak.max(l.abs());
+            x_sum += f64::from(l);
+        }
+        assert!(x_peak < 1.40, "Xun hit hard clamp ceiling: peak={x_peak}");
+        assert!((x_sum / 10_000.0).abs() < 0.004, "Xun DC drift");
+    }
+
+    #[test]
+    fn shift_left_suona_weak_to_strong_tongue_valley_and_no_choke() {
+        let mut eng = CoupledSuonaEngine::new(FS, SuonaParams::default());
+        // Play weak E5 (0.59) -> pre-onset tongue choke -> strong D5 (0.85)
+        let n_prev = 7200usize; // 150 ms
+        let n_cur = 7200usize;
+        let mut buf = Vec::with_capacity(n_prev + n_cur);
+        for i in 0..n_prev {
+            let rem = n_prev - i;
+            let tc = if rem < 480 {
+                let u = 1.0 - rem as f32 / 480.0;
+                0.62 * (0.5 - 0.5 * libm::cosf(PI * u))
+            } else {
+                0.0
+            };
+            let (l, r) = eng.tick(&SuonaControl {
+                breath_pressure: 0.59,
+                fingering_hz: 659.25,
+                open_holes: 5,
+                lip_bend: 0.0,
+                vocal_formant_hz: 1080.0,
+                flutter: 0.0,
+                tongue_contact: tc,
+            });
+            buf.push(0.5 * (l + r));
+        }
+        for i in 0..n_cur {
+            let tc = if i < 220 {
+                let u = i as f32 / 220.0;
+                0.62 * (0.5 + 0.5 * libm::cosf(PI * u))
+            } else {
+                0.0
+            };
+            let (l, r) = eng.tick(&SuonaControl {
+                breath_pressure: 0.85,
+                fingering_hz: 587.33,
+                open_holes: 4,
+                lip_bend: 0.0,
+                vocal_formant_hz: 1080.0,
+                flutter: 0.0,
+                tongue_contact: tc,
+            });
+            buf.push(0.5 * (l + r));
+        }
+        let rms = |sl: &[f32]| (sl.iter().map(|v| v * v).sum::<f32>() / sl.len() as f32).sqrt();
+        let prev_body = rms(&buf[3600..6000]);
+        let cur_body = rms(&buf[n_prev + 1200..n_prev + 4800]);
+        // Soft E5 must NOT choke
+        assert!(prev_body > 0.04, "Soft E5 choked: rms={prev_body}");
+        // Valley around boundary must dip >= 10 dB below quieter neighbor
+        let mut min_v = f32::MAX;
+        for pos in (n_prev - 480..n_prev + 320).step_by(32) {
+            min_v = min_v.min(rms(&buf[pos..pos + 144]));
+        }
+        let ref_r = prev_body.min(cur_body);
+        let dip_db = 20.0 * libm::log10f(ref_r / (min_v + 1e-9));
+        assert!(dip_db >= 10.0, "Weak->strong tongue valley too shallow: {dip_db:.1} dB");
     }
 }

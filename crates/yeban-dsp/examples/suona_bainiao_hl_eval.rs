@@ -467,7 +467,7 @@ fn render_piece(p: &[f32; N_PARAMS], score: &[NoteEvent]) -> (Vec<NoteMetaWire>,
                 }
             }
         };
-        let breath = (reg_b * ev.dyn_bias * role_dyn).clamp(0.48, 0.94);
+        let breath = (reg_b * ev.dyn_bias * role_dyn).clamp(0.585, 0.94);
 
         let atk_s = if dur_s < 0.14 {
             atk_s_fast.min(dur_s * 0.28)

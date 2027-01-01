@@ -518,7 +518,7 @@ fn main() {
                 }
             }
         };
-        let breath = (reg_b * ev.dyn_bias * role_dyn).clamp(0.48, 0.94);
+        let breath = (reg_b * ev.dyn_bias * role_dyn).clamp(0.585, 0.94);
 
         let atk_s = if dur_s < 0.14 {
             atk_s_fast.min(dur_s * 0.28)
@@ -743,7 +743,7 @@ fn main() {
     }
 
     apply_hall_mono(&mut out, 1.75, 4400.0, 0.20, 2.0);
-    let out_path = out_dir.join("suona_bainiao_chaofeng_hl_r4_mono.wav");
+    let out_path = out_dir.join("suona_bainiao_chaofeng_hl_r5_mono.wav");
     write_wav_mono_16(&out_path, &out, FS as u32);
     println!(
         "Rendered {} ({:.2}s, mono)",

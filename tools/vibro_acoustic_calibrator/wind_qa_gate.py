@@ -189,6 +189,58 @@ def run_gate(wav_path: Path, ref_path: Path | None, instrument: str) -> bool:
                 f"5-8 kHz exceeds real ref sustained median by +{worst_5_8 - b_ref['5-8k']:.1f} dB"
             )
 
+    # Gate 4: Post-normalization Flat-Top Hard-Clip Detector (catches internal .clamp() masked by normalization!)
+    if peak > 0.1:
+        near_pk = np.abs(mid) >= peak * 0.996
+        # Count runs of >= 3 consecutive samples pinned at global peak
+        runs = 0
+        cur_run = 0
+        for flag in near_pk:
+            if flag:
+                cur_run += 1
+                if cur_run == 3:
+                    runs += 1
+            else:
+                cur_run = 0
+        if runs > 0:
+            failures.append(f"Flat-top hard-clipping detected ({runs} pinned runs near peak={peak:.4f})")
+
+    # Gate 5: Local-Crest Transient Glitch Detector (immune to clean periodic brass harmonics)
+    d2 = np.abs(mid[2:] - 2.0 * mid[1:-1] + mid[:-2])
+    step_2ms = max(32, int(0.002 * sr))
+    n_blk = len(d2) // step_2ms
+    if n_blk > 12:
+        d2_blk = d2[: n_blk * step_2ms].reshape(n_blk, step_2ms).max(axis=1)
+        pad = np.pad(d2_blk, (4, 4), mode="edge")
+        local_ref = 0.25 * (pad[:-8] + pad[2:-6] + pad[6:-2] + pad[8:]) + 0.020
+        n_glitch = int(np.sum((d2_blk > 0.115) & ((d2_blk / local_ref) > 3.6)))
+        if n_glitch > 4:
+            failures.append(f"Transient click/glitch spikes detected ({n_glitch} 2ms blocks > 3.6x local crest)")
+
+    # Gate 6: Sustained-Frame Aperiodicity / Severe Breakup Scanner
+    w25 = int(0.025 * sr)
+    hop25 = int(0.020 * sr)
+    lmin = max(16, int(sr / 1600.0))
+    lmax = min(w25 // 2, int(sr / 140.0))
+    bad_aper = 0
+    tot_sust = 0
+    rms_thresh = max(0.02, (10.0 ** (rms_m / 20.0)) * 0.25)
+    for pos in range(0, max(0, len(mid) - w25), hop25):
+        seg = mid[pos : pos + w25]
+        if float(np.sqrt(np.mean(seg * seg))) < rms_thresh:
+            continue
+        tot_sust += 1
+        s0 = seg - np.mean(seg)
+        # Fast FFT autocorrelation
+        nfft = 1 << (2 * w25 - 1).bit_length()
+        ac = np.fft.irfft(np.abs(np.fft.rfft(s0, nfft)) ** 2, nfft)[:w25]
+        e0 = float(ac[0]) + 1e-12
+        best_r = float(np.max(ac[lmin:lmax])) / e0 if lmax > lmin else 1.0
+        if best_r < 0.52:
+            bad_aper += 1
+    if tot_sust > 10 and (bad_aper / tot_sust) > 0.06:
+        failures.append(f"Sustained aperiodic breakup/choke frames too high: {bad_aper}/{tot_sust} ({100.0*bad_aper/tot_sust:.1f}%)")
+
     if failures:
         print("RESULT: FAIL")
         for f in failures:
