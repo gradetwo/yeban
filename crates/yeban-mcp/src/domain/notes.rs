@@ -20501,8 +20501,13 @@ mod batch_ids_limit_tests {
             let text = format!("{fault:?}");
             assert!(text.contains("1024"), "拒绝必须点名上限 1024: {text:.300}");
         }
-        // 恰在上限内（重复 id 去重为一条）仍可解析。
-        let at_limit = vec![VALID_ULID; MAX_BATCH_IDS];
+        // 恰在上限内（各 id 互异）仍可解析。
+        let at_limit: Vec<String> = (0..MAX_BATCH_IDS)
+            .map(|index| {
+                yeban_model::ids::deterministic_id(&format!("batch-limit-{index}"))
+                    .to_canonical_string()
+            })
+            .collect();
         parse_ops(&json!([{ "kind": "setTrackMute", "trackIds": at_limit, "value": true }]))
             .expect("上限内批量 id 必须可解析");
         // 批量 placement move 同上限。
