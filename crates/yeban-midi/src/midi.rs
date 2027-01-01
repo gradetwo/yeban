@@ -1318,11 +1318,15 @@ pub enum MidiAuxEventKind {
     SequencerSpecific,
     /// 未识别的 meta id。丢掉：模型没有承载（且本解析器不猜它的语义）。
     UnknownMeta,
+    /// 系统公共 / 实时状态字节（`F1`–`F6`、`F8`–`FE`）。SMF 里不该出现，
+    /// midly 遇到会静默截断该轨余部；解析前剥离并计数，导入侧如实披露丢弃，
+    /// 轨道其余事件完整保留（T-FIX-2021062）。
+    SystemRealtime,
 }
 
 impl MidiAuxEventKind {
     /// 全部变体，按**报告行里的固定顺序**排列（与枚举声明顺序一致）。
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Tempo,
         Self::TimeSignature,
         Self::TrackName,
@@ -1347,6 +1351,7 @@ impl MidiAuxEventKind {
         Self::SmpteOffset,
         Self::SequencerSpecific,
         Self::UnknownMeta,
+        Self::SystemRealtime,
     ];
 
     /// 变体个数（计数数组的长度；报告遍历它）。
@@ -1380,6 +1385,7 @@ impl MidiAuxEventKind {
             Self::SmpteOffset => "smpte-offset",
             Self::SequencerSpecific => "sequencer-specific",
             Self::UnknownMeta => "unknown-meta",
+            Self::SystemRealtime => "system-realtime",
         }
     }
 }
@@ -1709,8 +1715,170 @@ fn scan_invalid_key_signature_minors(bytes: &[u8]) -> Vec<u8> {
     bad
 }
 
+/// 剥离 `MTrk` 里的系统公共 / 实时状态字节（`F1`–`F6`、`F8`–`FE`），返回
+/// (新字节, 剥离条数)。这类字节在 SMF 里不合法，但真实文件里会出现（尤其
+/// `F8` 时钟）；midly 遇到它们会**静默截断该轨余部**（T-FIX-2021062 实测：
+/// 其后音符全丢且不报错）。剥离时被删事件的 delta 累进下一事件，时序不变；
+/// `F1`/`F3` 带 1 个数据字节、`F2` 带 2 个、其余无数据。扫描遇歧义（结构
+/// 已损坏）时余部原样保留交给 midly 响亮报错，不猜。无此类字节时逐字节原样。
+fn strip_system_realtime_bytes(bytes: &[u8]) -> (Vec<u8>, usize) {
+    let Ok(chunks) = track_chunks(bytes) else {
+        return (bytes.to_vec(), 0);
+    };
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut total = 0usize;
+    for chunk in chunks {
+        if &chunk.fourcc != b"MTrk" {
+            out.extend_from_slice(&bytes[chunk.payload.start - 8..chunk.payload.end]);
+            continue;
+        }
+        let (data, count) = strip_track_system_realtime(&bytes[chunk.payload.clone()]);
+        total += count;
+        out.extend_from_slice(b"MTrk");
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(&data);
+    }
+    (out, total)
+}
+
+/// 单轨剥离，见 [`strip_system_realtime_bytes`]。本轨无此类字节时原样返回。
+fn strip_track_system_realtime(data: &[u8]) -> (Vec<u8>, usize) {
+    let mut out = Vec::with_capacity(data.len());
+    let mut pos = 0usize;
+    let mut running: Option<u8> = None;
+    let mut carry: u64 = 0;
+    let mut count = 0usize;
+    while pos < data.len() {
+        let Some(delta) = crate::vlq::decode(data, &mut pos) else {
+            break;
+        };
+        let Some(&first) = data.get(pos) else {
+            break;
+        };
+        let (status, explicit) = if first & 0x80 != 0 {
+            (first, true)
+        } else if let Some(status) = running {
+            (status, false)
+        } else {
+            break;
+        };
+        let body_start = pos;
+        let body_len = match status {
+            0xF1..=0xF6 | 0xF8..=0xFE => {
+                let data_len = match status {
+                    0xF1 | 0xF3 => 1,
+                    0xF2 => 2,
+                    _ => 0,
+                };
+                if pos + 1 + data_len > data.len()
+                    || data[pos + 1..pos + 1 + data_len]
+                        .iter()
+                        .any(|b| b & 0x80 != 0)
+                {
+                    break;
+                }
+                carry += u64::from(delta);
+                count += 1;
+                if status <= 0xF6 {
+                    running = None;
+                }
+                pos += 1 + data_len;
+                continue;
+            }
+            0xFF => {
+                if data.get(pos + 1).is_none() {
+                    break;
+                }
+                let mut len_pos = pos + 2;
+                let Some(len) = crate::vlq::decode(data, &mut len_pos) else {
+                    break;
+                };
+                if len_pos + len as usize > data.len() {
+                    break;
+                }
+                running = None;
+                len_pos + len as usize - body_start
+            }
+            0xF0 | 0xF7 => {
+                let mut len_pos = pos + 1;
+                let Some(len) = crate::vlq::decode(data, &mut len_pos) else {
+                    break;
+                };
+                if len_pos + len as usize > data.len() {
+                    break;
+                }
+                running = None;
+                len_pos + len as usize - body_start
+            }
+            0x80..=0xEF => {
+                let data_len = match status & 0xF0 {
+                    0xC0 | 0xD0 => 1,
+                    _ => 2,
+                };
+                let total = usize::from(explicit) + data_len;
+                if pos + total > data.len() {
+                    break;
+                }
+                if explicit {
+                    running = Some(status);
+                }
+                total
+            }
+            _ => break,
+        };
+        let merged = u64::from(delta) + carry;
+        let Ok(merged) = u32::try_from(merged) else {
+            break;
+        };
+        let Ok(vlq) = crate::vlq::encode(merged) else {
+            break;
+        };
+        out.extend_from_slice(&vlq);
+        out.extend_from_slice(&data[body_start..body_start + body_len]);
+        carry = 0;
+        pos = body_start + body_len;
+    }
+    if count == 0 {
+        return (data.to_vec(), 0);
+    }
+    if pos < data.len() {
+        // 结构歧义：余部原样保留（midly 响亮报错），待累 delta 并入余部首个
+        // delta，时序不丢；首个 delta 也解不出则原样拼接。
+        let mut rest_pos = pos;
+        match crate::vlq::decode(data, &mut rest_pos) {
+            Some(first_delta) => {
+                let merged = u32::try_from(u64::from(first_delta) + carry)
+                    .ok()
+                    .and_then(|v| crate::vlq::encode(v).ok());
+                match merged {
+                    Some(vlq) => {
+                        out.extend_from_slice(&vlq);
+                        out.extend_from_slice(&data[rest_pos..]);
+                    }
+                    None => out.extend_from_slice(&data[pos..]),
+                }
+            }
+            None => out.extend_from_slice(&data[pos..]),
+        }
+    } else if carry > 0 {
+        // 轨尾被剥事件的 delta 无下一事件可累：补一个带该 delta 的 EndOfTrack，
+        // end_tick 不缩水。
+        if let Some(vlq) = u32::try_from(carry)
+            .ok()
+            .and_then(|v| crate::vlq::encode(v).ok())
+        {
+            out.extend_from_slice(&vlq);
+            out.extend_from_slice(&[0xFF, 0x2F, 0x00]);
+        }
+    }
+    (out, count)
+}
+
 /// 解析 SMF 字节（流式 `midly::parse`，免去全文件 `Vec<TrackEvent>` 中间物化，保持完全一致的错误优先级）。
 pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
+    // 系统/实时状态字节先剥离并计数（T-FIX-2021062），否则 midly 静默截断轨道。
+    let (stripped, system_realtime_count) = strip_system_realtime_bytes(bytes);
+    let bytes: &[u8] = &stripped;
     let (header, track_iter) =
         midly::parse(bytes).map_err(|error| MidiError::Decode(error.to_string()))?;
 
@@ -1748,6 +1916,9 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     let mut notes = Vec::with_capacity(estimated_notes);
     let mut tempos = Vec::new();
     let mut aux_events = MidiAuxEventCounts::default();
+    for _ in 0..system_realtime_count {
+        aux_events.record(MidiAuxEventKind::SystemRealtime);
+    }
     let mut lyrics = Vec::new();
     let mut non_utf8_lyrics = 0usize;
     let mut empty_lyrics = 0usize;

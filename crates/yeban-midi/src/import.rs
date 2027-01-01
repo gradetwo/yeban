@@ -212,7 +212,7 @@ pub struct MidiImportLosses {
     pub note_channel_values: MidiLossCount,
     /// 每颗被关闭音符的释放力度（read = 音符数）。
     pub note_off_velocity_values: MidiLossCount,
-    /// 24 类 aux 事件，逐类 read/dropped。
+    /// 25 类 aux 事件，逐类 read/dropped。
     pub aux_events: BTreeMap<MidiAuxEventKind, MidiLossCount>,
     /// ⭐ `#342`：`dropped > 0` 的类别的**精确原因**（键 = 与报告字段同一个稳定键
     pub aux_reasons: BTreeMap<MidiAuxEventKind, String>,
@@ -248,13 +248,13 @@ impl MidiImportLosses {
                 .all(|(_, count)| count.is_total_loss())
     }
 
-    /// 24 类 aux 事件的 read 条数之和（⛔ 不含音符通道 / 释放力度）。
+    /// 25 类 aux 事件的 read 条数之和（⛔ 不含音符通道 / 释放力度）。
     #[must_use]
     pub fn read_events(&self) -> usize {
         self.aux_events.values().map(|count| count.read).sum()
     }
 
-    /// 24 类 aux 事件的 dropped 条数之和（⛔ 不含音符通道 / 释放力度）。
+    /// 25 类 aux 事件的 dropped 条数之和（⛔ 不含音符通道 / 释放力度）。
     #[must_use]
     pub fn dropped_events(&self) -> usize {
         self.aux_events.values().map(|count| count.dropped).sum()
@@ -305,7 +305,7 @@ impl MidiImportLosses {
         )
     }
 
-    /// 24 类 aux 事件的逐类字段串（`<kind>-read=N <kind>-dropped=N …`）。
+    /// 25 类 aux 事件的逐类字段串（`<kind>-read=N <kind>-dropped=N …`）。
     #[must_use]
     pub fn aux_fields(&self) -> String {
         let mut out = String::new();
@@ -1889,6 +1889,11 @@ fn static_loss_reason(kind: MidiAuxEventKind) -> &'static str {
         MidiAuxEventKind::UnknownMeta => {
             "unrecognized meta id: the model has no carrier and the parser does not guess \
              its meaning"
+        }
+        MidiAuxEventKind::SystemRealtime => {
+            "system-common/realtime status bytes (F1-F6, F8-FE) are not valid in an SMF \
+             track and have no model carrier; they were stripped so the rest of the track \
+             imports intact"
         }
     }
 }
@@ -4209,7 +4214,7 @@ pub mod tests {
         assert_eq!(
             losses.aux_events.len(),
             MidiAuxEventKind::COUNT,
-            "24 类一个不缺（即使 read=0 也在表里）"
+            "25 类一个不缺（即使 read=0 也在表里）"
         );
 
         assert_eq!(
@@ -4370,7 +4375,7 @@ pub mod tests {
         );
     }
 
-    /// 造一份"24 类 / 29 条"的损失表（与 316 B 夹具同形），只测可见摘要文本。
+    /// 造一份"25 类 / 30 条"的损失表（与 316 B 夹具同形），只测可见摘要文本。
     pub fn all_kinds_losses() -> MidiImportLosses {
         let mut aux_events = BTreeMap::new();
         for (index, kind) in MidiAuxEventKind::ALL.iter().copied().enumerate() {
@@ -4413,7 +4418,7 @@ pub mod tests {
                 non_utf8: 0,
                 empty: 0,
             }),
-            "⚠ 导入丢失：24 类/29 条；歌词未归属 1；通道/力度5/5",
+            "⚠ 导入丢失：25 类/30 条；歌词未归属 1；通道/力度5/5",
             "316 B 夹具的可见摘要（`spare=7` 那一版）"
         );
         assert_eq!(
@@ -4424,7 +4429,7 @@ pub mod tests {
                 non_utf8: 1,
                 empty: 2,
             }),
-            "⚠ 导入丢失：24 类/29 条；歌词未归属1/非UTF8 1/空2",
+            "⚠ 导入丢失：25 类/30 条；歌词未归属1/非UTF8 1/空2",
             "非 UTF-8 / 空桶 > 0 时必须逐桶说出来（通道/力度留在 loss_detail）"
         );
         assert_eq!(
@@ -4435,7 +4440,7 @@ pub mod tests {
                 non_utf8: 0,
                 empty: 0,
             }),
-            "⚠ 导入丢失：24 类 / 29 条；通道值 5、释放力度 5",
+            "⚠ 导入丢失：25 类 / 30 条；通道值 5、释放力度 5",
             "无歌词丢失 ⇒ 旧文本逐字不变"
         );
 
