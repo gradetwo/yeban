@@ -1327,14 +1327,20 @@ fn read_project_container_inner(
              本条只改内存中的装载结果，文件未被改写"
         ));
     }
-    if !project.unknown_fields.is_empty() {
-        let mut keys: Vec<&str> = project.unknown_fields.keys().map(String::as_str).collect();
-        keys.sort_unstable(); // BTreeMap 已升序，这里显式钉住展示顺序
+    // 已知顶层扩展键（exportEnd 等合法工程配置）经 unknown_fields
+    // flatten 持久化，不是未知字段，不得误报（T-FIX-2020814）。
+    let unknown_top_keys: Vec<&str> = project
+        .unknown_fields
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !crate::migration::KNOWN_TOP_LEVEL_EXTENSION_KEYS.contains(key))
+        .collect();
+    if !unknown_top_keys.is_empty() {
         load_notes.push(format!(
             "工程含 {} 个同 schema_version 未知顶层字段（{}），已原样保留，保存时不会丢失；\
              本条只改内存中的装载结果，文件未被改写",
-            project.unknown_fields.len(),
-            keys.join(", ")
+            unknown_top_keys.len(),
+            unknown_top_keys.join(", ")
         ));
     }
     // 嵌套未知字段不保留（只有顶层与 metadata flatten 保留）：装载时逐键

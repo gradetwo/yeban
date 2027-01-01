@@ -186,6 +186,17 @@ const KEY_MASTER_INPUT_TRIM_DB: &str = "masterInputTrimDb";
 const KEY_MASTER_AUTO_HEADROOM_PEAK_DB: &str = "masterAutoHeadroomPeakDb";
 const KEY_CORRECTION_DEVICES: &str = "correctionDevices";
 
+/// 本构建认识、经  flatten 持久化的顶层扩展键全集。
+/// 它们是合法工程配置（ 等），装载说明不得把它们误报为
+/// 未知顶层字段（T-FIX-2020814）；新增扩展键时必须同步登记到这里。
+pub(crate) const KNOWN_TOP_LEVEL_EXTENSION_KEYS: [&str; 5] = [
+    KEY_EXPORT_END,
+    KEY_SFZ_DEFAULT_AMP_VELTRACK,
+    KEY_MASTER_INPUT_TRIM_DB,
+    KEY_MASTER_AUTO_HEADROOM_PEAK_DB,
+    KEY_CORRECTION_DEVICES,
+];
+
 impl YebanProjectV1 {
     /// 扫描工程中所有 `AuxReturn -> AuxReturn` 的 `TrackToBus` 边并生成无副作用迁移计划（REQ-01）。
     #[must_use]
