@@ -35,8 +35,6 @@ pub const PRESET_CATEGORIES: [&str; 6] =
 type EffectSection = (&'static str, Option<Vec<(String, f32)>>);
 
 /// 工厂预制已声明的样本路径索引（由 `declared_sample_paths` 对仓库内
-type EffectSection = (&'static str, Option<Vec<(String, f32)>>);
-
 const DECLARED_PRESET_SAMPLES_JSON: &str = include_str!("../../data/declared-preset-samples.json");
 
 static DECLARED_PRESET_SAMPLES: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
