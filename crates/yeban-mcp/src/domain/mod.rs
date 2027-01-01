@@ -14892,6 +14892,33 @@ fn pending_disclosure_value_capped(
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let truncated = proposals.len() > id_cap;
+    // T-FIX-2021306 (ISS-MYCDM419-AA1FBE): read surfaces (query_project
+    // sparse/explicit, open/close/save, export attachment) must disclose
+    // main-branch conflicts like write receipts do; omitting
+    // conflictCount/conflictProposalIds read as "no conflict". Probe every
+    // open proposal for the true total; ids follow the same cap as
+    // proposalIds with explicit truncation counts.
+    let conflict_ids: Vec<String> = match domain.active_project() {
+        Some(project) => proposals
+            .iter()
+            .filter(|record| {
+                proposal_conflicts_with_project(
+                    project,
+                    record,
+                    proposal_base_moved(domain, record),
+                )
+            })
+            .map(|record| record.id.to_canonical_string())
+            .collect(),
+        None => Vec::new(),
+    };
+    let conflict_count = conflict_ids.len();
+    let conflict_proposal_ids: Vec<Value> = conflict_ids
+        .iter()
+        .take(id_cap)
+        .cloned()
+        .map(Value::from)
+        .collect();
     let locale = domain.locale();
     let restored_count = restored_ids.len().to_string();
     let restored_note = locale.render(Msg::PendingRestoredNote, &[&restored_count]);
@@ -14925,6 +14952,10 @@ fn pending_disclosure_value_capped(
         "proposalIds": proposal_ids,
         "proposalIdsTruncated": truncated,
         "omittedProposalIdCount": proposals.len().saturating_sub(id_cap),
+        "conflictCount": conflict_count,
+        "conflictProposalIds": conflict_proposal_ids,
+        "conflictProposalIdsTruncated": conflict_count > id_cap,
+        "omittedConflictProposalIdCount": conflict_count.saturating_sub(id_cap),
         "restoredPendingCount": restored_ids.len(),
         "restoredProposalIds": bounded_proposal_ids(&restored_ids, id_cap),
         "restoredProposalIdsTruncated": restored_ids.len() > id_cap,
@@ -15089,6 +15120,8 @@ fn pending_write_disclosure(
             Value::from(conflict_ids.len() as u64),
         );
         object.insert("conflictProposalIds".to_owned(), Value::Array(conflict_ids));
+        object.remove("conflictProposalIdsTruncated");
+        object.remove("omittedConflictProposalIdCount");
         object.insert(
             "proposalsTruncated".to_owned(),
             remaining["proposalsTruncated"].clone(),
