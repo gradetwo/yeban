@@ -6053,7 +6053,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         parts.join(" + ")
     };
-    let title_target = if removing_track {
+    let envelope_target = if removing_track {
         removed_track.expect("removing_track 蕴含批里只有一条 removeTrack")
     } else if let Some(notes::PlacementEdit::MoveBatch { moves, .. }) = &placement {
         moves.first().map_or(track_id, |item| item.placement_id)
@@ -6061,6 +6061,20 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         clip_id
     } else {
         track_id
+    };
+    // Self-addressed batches (for example `setClipGain` naming only its
+    // clip, with no envelope track) leave the envelope ids at the zero
+    // placeholder; name the first op target instead so the pending
+    // proposal description never carries the all-zero id
+    // (ISS-MYBU9JCL-FB826E).
+    let title_target = if envelope_target == EntityId::default() {
+        proposal::first_op_target_id(compiled.iter()).unwrap_or_else(|| {
+            compiled
+                .first()
+                .map_or_else(|| "ops".to_owned(), |op| op.name().to_owned())
+        })
+    } else {
+        envelope_target.to_canonical_string()
     };
     let pre_auto_len = compiled.len();
     let auto_loaded =

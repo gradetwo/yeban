@@ -133,10 +133,13 @@ impl Proposal {
         );
         map.insert("branch".to_owned(), Value::from(self.branch.clone()));
         map.insert("kind".to_owned(), Value::from(self.kind));
-        map.insert("title".to_owned(), Value::from(self.title.clone()));
+        map.insert(
+            "title".to_owned(),
+            Value::from(self.display_text(&self.title)),
+        );
         map.insert(
             "description".to_owned(),
-            Value::from(self.description.clone()),
+            Value::from(self.display_text(&self.description)),
         );
         map.insert("status".to_owned(), Value::from(self.status.as_str()));
         map.insert(
@@ -193,6 +196,25 @@ impl Proposal {
         );
         insert_removed_routing_edges(&mut map, self.ops.iter().map(|stamped| &stamped.op));
         Value::Object(map)
+    }
+
+    /// Title and description as shown to a reviewer. Proposals persisted
+    /// by older builds can carry the all-zero placeholder id where the
+    /// envelope target was unknown at creation time (self-addressed ops
+    /// such as `setClipGain` with no envelope `trackId`); replace it with
+    /// the first op target so a reopened proposal stays reviewable
+    /// (ISS-MYBU9JCL-FB826E).
+    fn display_text(&self, text: &str) -> String {
+        if !text.contains(ZERO_ID_TEXT) {
+            return text.to_owned();
+        }
+        let replacement = first_op_target_id(self.ops.iter().map(|stamped| &stamped.op))
+            .unwrap_or_else(|| {
+                self.ops
+                    .first()
+                    .map_or_else(|| "ops".to_owned(), |stamped| stamped.op.name().to_owned())
+            });
+        text.replace(ZERO_ID_TEXT, &replacement)
     }
 
     /// Compact op summary: every entry names its target entity ids
@@ -1282,6 +1304,49 @@ impl Proposal {
         );
         Value::Object(map)
     }
+}
+
+/// Canonical text of the zero `EntityId`, never a real target.
+const ZERO_ID_TEXT: &str = "00000000000000000000000000";
+
+/// First real target id named by `ops`, read back from the shared
+/// `summarize_op` formatting so every op kind discloses its target the
+/// same way in `opSummary` and in proposal titles. Clip and placement
+/// targets win over the track that merely contains them.
+#[must_use]
+pub fn first_op_target_id<'a>(ops: impl IntoIterator<Item = &'a Op>) -> Option<String> {
+    const TARGET_KEYS: [&str; 8] = [
+        "clip_id",
+        "placement_id",
+        "track_id",
+        "note_id",
+        "device_id",
+        "edge_id",
+        "node_id",
+        "route_id",
+    ];
+    for op in ops {
+        let summary = Proposal::summarize_op(op);
+        let Some(entry) = summary.as_object() else {
+            continue;
+        };
+        for key in TARGET_KEYS {
+            if let Some(id) = entry.get(key).and_then(Value::as_str)
+                && id != ZERO_ID_TEXT
+            {
+                return Some(id.to_owned());
+            }
+        }
+        if let Some(id) = entry
+            .iter()
+            .filter(|(key, _)| key.ends_with("_id"))
+            .filter_map(|(_, value)| value.as_str())
+            .find(|id| *id != ZERO_ID_TEXT)
+        {
+            return Some(id.to_owned());
+        }
+    }
+    None
 }
 
 /// One removed routing edge as receipt fields (T-FIX-2020975): the single
