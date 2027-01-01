@@ -15039,9 +15039,36 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
     (value, conflicted)
 }
 
+/// 把一条提案模拟施加到主分支克隆体上（兄弟互斥探针共用）：
+/// 与当前主分支已冲突或施加失败时返回 `None`。
+fn simulate_proposal_applied(
+    domain: &Domain,
+    project: &YebanProjectV1,
+    record: &Proposal,
+) -> Option<YebanProjectV1> {
+    let base_moved = proposal_base_moved(domain, record);
+    let outcome = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+    if outcome.conflict.is_some() {
+        return None;
+    }
+    let mut simulated = project.clone();
+    (Op::Batch {
+        ops: outcome.ops,
+        description: "sibling conflict check".to_owned(),
+    })
+    .apply(&mut simulated)
+    .ok()?;
+    Some(simulated)
+}
+
 /// 新建提案与既有未合并兄弟提案的互斥探针（ISS-MYA1CDL5-DF5055）：
-/// 把新提案施加到主分支的克隆体上，再逐条探测其它未合并提案；任一方
-/// 先合并都会使对方冲突/作废时，返回受影响兄弟提案 id 清单。
+/// **双向**探测——把新提案施加到主分支克隆体上逐条探测兄弟，也把每条
+/// 兄弟施加到克隆体上反探测新提案；任一合并顺序会使另一条冲突/作废
+/// 时返回受影响兄弟提案 id 清单。只探单向会不对称：如 freeze 与
+/// DeviceParam SetParam，先建 SetParam 后建 freeze 时新提案（freeze）
+/// 施加后 SetParam 冲突而警告，先建 freeze 后建 SetParam 时新提案
+/// 施加后 freeze 不冲突而漏报，但先合并 freeze 同样使 SetParam 作废
+/// （T-FIX-2021314）。
 fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec<String> {
     let Some(new_record) = domain.proposals.get(&new_proposal_id) else {
         return Vec::new();
@@ -15049,28 +15076,26 @@ fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec
     let Some(current_project) = domain.active_project() else {
         return Vec::new();
     };
-    let base_moved = proposal_base_moved(domain, new_record);
-    let outcome = proposal_rebase::rebase_merge_ops(current_project, new_record, base_moved);
-    if outcome.conflict.is_some() {
+    let Some(simulated_new) = simulate_proposal_applied(domain, current_project, new_record) else {
         return Vec::new();
-    }
-    let mut simulated = current_project.clone();
-    if (Op::Batch {
-        ops: outcome.ops,
-        description: "sibling conflict check".to_owned(),
-    })
-    .apply(&mut simulated)
-    .is_err()
-    {
-        return Vec::new();
-    }
+    };
     let mut conflicts = Vec::new();
     for record in domain.open_proposals() {
         if record.id == new_proposal_id {
             continue;
         }
         let base_moved = proposal_base_moved(domain, record);
-        if proposal_conflicts_with_project(&simulated, record, base_moved) {
+        let forward = proposal_conflicts_with_project(&simulated_new, record, base_moved);
+        let reverse = simulate_proposal_applied(domain, current_project, record).is_some_and(
+            |simulated_sibling| {
+                proposal_conflicts_with_project(
+                    &simulated_sibling,
+                    new_record,
+                    proposal_base_moved(domain, new_record),
+                )
+            },
+        );
+        if forward || reverse {
             conflicts.push(record.id.to_canonical_string());
         }
     }
