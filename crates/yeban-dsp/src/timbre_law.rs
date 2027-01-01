@@ -13,6 +13,12 @@
 use crate::math::{fast_tanh_pade76, flush_denormal, sanitise_sample_rate};
 use crate::modal::{ModalExcitation, ModalModel, ModalParams, ModalVoice};
 use crate::oscillator::LfoWave;
+use crate::coupled_strings::CoupledGuzhengEngine;
+use crate::coupled_western::{
+    CoupledBronzeBellEngine, CoupledChamberCelloEngine, CoupledConcertGrandEngine,
+    CoupledConcertTimpaniEngine, CoupledNylonGuitarEngine, CoupledRhodesTineEngine,
+    CoupledRosewoodMarimbaEngine,
+};
 use crate::polysynth::{LfoTarget, OscSettings, PolySynthParams};
 
 /// `ModalTimbreLaw` 紧凑 ASCII 编码长度（字节）。
@@ -637,6 +643,151 @@ const BODY_CAVITY_RING_LEN: usize = 1024;
 /// 三弦拍频与立体声微空间环形缓冲长度（512 样本，覆盖 48 kHz 下 ~10.6 ms）。
 const UNISON_RING_LEN: usize = 512;
 
+/// 8 件工厂物理建模乐器的耦合声学路由标识。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoupledModalInstrument {
+    /// 音乐会大钢琴（三弦同音合唱 + 频散钢弦 + 12 模态云杉音板）。
+    ConcertGrand,
+    /// 尼龙古典吉他（双极化尼龙弦波导 + 10 模态古典箱体）。
+    NylonGuitar,
+    /// 古筝（直接复用已标定 `CoupledGuzhengEngine` 双极化丝弦 + 36 模态桐木箱）。
+    GuzhengSilk,
+    /// 紫檀马林巴（拱切紫檀木条 + 铝制共鸣管）。
+    RosewoodMarimba,
+    /// Rhodes 电钢琴（音叉钢条 + 偏心电磁拾音器非线性吠音）。
+    RhodesTine,
+    /// 室内乐大提琴（Helmholtz 粘滑弓弦波导 + F 孔 A0/B1/琴码峰腔体）。
+    ChamberCello,
+    /// 西洋青铜钟（16 模态钟琴小三度泛音列 + 双峰拍频）。
+    BronzeBell,
+    /// 音乐会定音鼓（12 模态圆形鼓膜 + 封闭铜锅空气负载）。
+    ConcertTimpani,
+}
+
+/// 识别工厂 8 件 [`ModalTimbreLaw`]（对 `adapt_macros` 4 维宏微调免疫）。
+#[must_use]
+pub fn identify_coupled_modal(law: &ModalTimbreLaw) -> Option<CoupledModalInstrument> {
+    const TABLE: &[(ModalModel, ModalExcitation, f32, f32, CoupledModalInstrument)] = &[
+        (ModalModel::String, ModalExcitation::Mallet, 132.94, 1275.70, CoupledModalInstrument::ConcertGrand),
+        (ModalModel::String, ModalExcitation::NoiseBurst, 87.36, 530.45, CoupledModalInstrument::NylonGuitar),
+        (ModalModel::String, ModalExcitation::NoiseBurst, 600.85, 2504.57, CoupledModalInstrument::GuzhengSilk),
+        (ModalModel::Beam, ModalExcitation::Mallet, 255.35, 1354.81, CoupledModalInstrument::RosewoodMarimba),
+        (ModalModel::Beam, ModalExcitation::Mallet, 211.06, 1824.47, CoupledModalInstrument::RhodesTine),
+        (ModalModel::String, ModalExcitation::Bowed, 159.67, 1634.27, CoupledModalInstrument::ChamberCello),
+        (ModalModel::Plate, ModalExcitation::Mallet, 564.64, 4600.53, CoupledModalInstrument::BronzeBell),
+        (ModalModel::Membrane, ModalExcitation::Mallet, 114.18, 444.27, CoupledModalInstrument::ConcertTimpani),
+    ];
+    for &(m, e, f1, f2, inst) in TABLE {
+        if law.model == m
+            && law.exciter == e
+            && (law.body_f1_hz - f1).abs() < 1.5
+            && (law.body_f2_hz - f2).abs() < 3.0
+        {
+            return Some(inst);
+        }
+    }
+    None
+}
+
+#[derive(Clone)]
+enum CoupledModalSlot {
+    None,
+    ConcertGrand(CoupledConcertGrandEngine),
+    NylonGuitar(CoupledNylonGuitarEngine),
+    GuzhengSilk(CoupledGuzhengEngine),
+    RosewoodMarimba(CoupledRosewoodMarimbaEngine),
+    RhodesTine(CoupledRhodesTineEngine),
+    ChamberCello(CoupledChamberCelloEngine),
+    BronzeBell(CoupledBronzeBellEngine),
+    ConcertTimpani(CoupledConcertTimpaniEngine),
+}
+
+impl core::fmt::Debug for CoupledModalSlot {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::None => f.write_str("CoupledModalSlot::None"),
+            Self::ConcertGrand(_) => f.write_str("CoupledModalSlot::ConcertGrand"),
+            Self::NylonGuitar(_) => f.write_str("CoupledModalSlot::NylonGuitar"),
+            Self::GuzhengSilk(_) => f.write_str("CoupledModalSlot::GuzhengSilk"),
+            Self::RosewoodMarimba(_) => f.write_str("CoupledModalSlot::RosewoodMarimba"),
+            Self::RhodesTine(_) => f.write_str("CoupledModalSlot::RhodesTine"),
+            Self::ChamberCello(_) => f.write_str("CoupledModalSlot::ChamberCello"),
+            Self::BronzeBell(_) => f.write_str("CoupledModalSlot::BronzeBell"),
+            Self::ConcertTimpani(_) => f.write_str("CoupledModalSlot::ConcertTimpani"),
+        }
+    }
+}
+
+impl CoupledModalSlot {
+    fn matches(&self, inst: CoupledModalInstrument) -> bool {
+        matches!(
+            (self, inst),
+            (Self::ConcertGrand(_), CoupledModalInstrument::ConcertGrand)
+                | (Self::NylonGuitar(_), CoupledModalInstrument::NylonGuitar)
+                | (Self::GuzhengSilk(_), CoupledModalInstrument::GuzhengSilk)
+                | (Self::RosewoodMarimba(_), CoupledModalInstrument::RosewoodMarimba)
+                | (Self::RhodesTine(_), CoupledModalInstrument::RhodesTine)
+                | (Self::ChamberCello(_), CoupledModalInstrument::ChamberCello)
+                | (Self::BronzeBell(_), CoupledModalInstrument::BronzeBell)
+                | (Self::ConcertTimpani(_), CoupledModalInstrument::ConcertTimpani)
+        )
+    }
+
+    fn new_for(inst: CoupledModalInstrument, sr: f32) -> Self {
+        match inst {
+            CoupledModalInstrument::ConcertGrand => Self::ConcertGrand(CoupledConcertGrandEngine::new(sr)),
+            CoupledModalInstrument::NylonGuitar => Self::NylonGuitar(CoupledNylonGuitarEngine::new(sr)),
+            CoupledModalInstrument::GuzhengSilk => Self::GuzhengSilk(CoupledGuzhengEngine::new(sr)),
+            CoupledModalInstrument::RosewoodMarimba => Self::RosewoodMarimba(CoupledRosewoodMarimbaEngine::new(sr)),
+            CoupledModalInstrument::RhodesTine => Self::RhodesTine(CoupledRhodesTineEngine::new(sr)),
+            CoupledModalInstrument::ChamberCello => Self::ChamberCello(CoupledChamberCelloEngine::new(sr)),
+            CoupledModalInstrument::BronzeBell => Self::BronzeBell(CoupledBronzeBellEngine::new(sr)),
+            CoupledModalInstrument::ConcertTimpani => Self::ConcertTimpani(CoupledConcertTimpaniEngine::new(sr)),
+        }
+    }
+
+    fn note_on(&mut self, f0_hz: f32, vel_norm: f32) {
+        match self {
+            Self::None => {}
+            Self::ConcertGrand(e) => e.note_on(f0_hz, vel_norm),
+            Self::NylonGuitar(e) => e.pluck(f0_hz, vel_norm),
+            Self::GuzhengSilk(e) => e.pluck(f0_hz, vel_norm),
+            Self::RosewoodMarimba(e) => e.strike(f0_hz, vel_norm),
+            Self::RhodesTine(e) => e.note_on(f0_hz, vel_norm),
+            Self::ChamberCello(e) => {
+                e.set_target_note(f0_hz, 0.015);
+                e.set_bow(0.32 + 0.50 * vel_norm, 0.25 + 0.36 * vel_norm);
+            }
+            Self::BronzeBell(e) => e.strike(f0_hz, vel_norm),
+            Self::ConcertTimpani(e) => e.strike(f0_hz, vel_norm),
+        }
+    }
+
+    fn note_off(&mut self) {
+        match self {
+            Self::ConcertGrand(e) => e.note_off_all(),
+            Self::RhodesTine(e) => e.note_off_all(),
+            Self::ChamberCello(e) => e.set_bow(0.0, 0.0),
+            _ => {}
+        }
+    }
+
+    #[inline]
+    fn process_sample(&mut self) -> (f32, f32) {
+        match self {
+            Self::None => (0.0, 0.0),
+            Self::ConcertGrand(e) => e.process_sample(),
+            Self::NylonGuitar(e) => e.process_sample(),
+            Self::GuzhengSilk(e) => { let (l, r) = e.process_sample(); (l * 0.065, r * 0.065) }
+            Self::RosewoodMarimba(e) => e.process_sample(),
+            Self::RhodesTine(e) => e.process_sample(),
+            Self::ChamberCello(e) => e.process_sample(),
+            Self::BronzeBell(e) => e.process_sample(),
+            Self::ConcertTimpani(e) => e.process_sample(),
+        }
+    }
+}
+
 /// 完整物理建模乐器声部：
 /// 64 模态耦合共振器 + 动态起音张力弯音 + 带通机械瞬态层 + 速度耦合非对称桥码泛音
 /// + 三峰共鸣箱 + 三抽头木腔早期反射 + 三弦拍频立体声微空间。
@@ -688,6 +839,10 @@ pub struct ModalInstrumentVoice {
     stereo_width: f32,
     side_delay: usize,
     output_gain: f32,
+    // 8 件工厂乐器耦合声学物理建模路由槽位
+    coupled: Box<CoupledModalSlot>,
+    coupled_sr: f32,
+    coupled_active: bool,
 }
 
 impl ModalInstrumentVoice {
@@ -733,6 +888,9 @@ impl ModalInstrumentVoice {
             stereo_width: 0.25,
             side_delay: 24,
             output_gain: 1.0,
+            coupled: Box::new(CoupledModalSlot::None),
+            coupled_sr: 48_000.0,
+            coupled_active: false,
         }
     }
 
@@ -743,8 +901,32 @@ impl ModalInstrumentVoice {
         self.note_on_hz(sample_rate, law, f0, velocity);
     }
 
-    /// 以指定的 [`ModalTimbreLaw`] 与基频触发音符（零堆分配）。
+    /// 以指定的 [`ModalTimbreLaw`] 与基频触发音符（工厂 8 件自动路由至耦合声学引擎）。
     pub fn note_on_hz(&mut self, sample_rate: f32, law: &ModalTimbreLaw, f0_hz: f32, velocity: u8) {
+        if let Some(inst) = identify_coupled_modal(law) {
+            let sr = sanitise_sample_rate(sample_rate);
+            let vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.0, 1.0);
+            let f0_eff = f0_hz.max(16.0);
+            if !self.coupled.matches(inst) || (self.coupled_sr - sr).abs() > 1.0 {
+                *self.coupled = CoupledModalSlot::new_for(inst, sr);
+                self.coupled_sr = sr;
+            }
+            self.coupled.note_on(f0_eff, vel_norm);
+            self.coupled_active = true;
+            return;
+        }
+        self.coupled_active = false;
+        self.note_on_hz_legacy(sample_rate, law, f0_hz, velocity);
+    }
+
+    /// 强制走旧版 64 模态 [`ModalVoice`] 路径触发音符（用于 A/B 对比与自定义变形参数律）。
+    pub fn note_on_hz_legacy(
+        &mut self,
+        sample_rate: f32,
+        law: &ModalTimbreLaw,
+        f0_hz: f32,
+        velocity: u8,
+    ) {
         let sr = sanitise_sample_rate(sample_rate);
         let sr_scale = sr / 48_000.0;
         let vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.0, 1.0);
@@ -849,9 +1031,19 @@ impl ModalInstrumentVoice {
         self.output_gain = libm::powf(10.0, law.output_trim_db.clamp(-12.0, 12.0) / 20.0);
     }
 
-    /// 释放连续激励（对 `Bowed` 乐器平滑进入余振）。
+    /// 释放连续激励或制音器（对耦合钢琴/电钢/大提琴平滑进入余振）。
     #[inline]
     pub fn note_off(&mut self) {
+        if self.coupled_active {
+            self.coupled.note_off();
+            return;
+        }
+        self.note_off_legacy();
+    }
+
+    /// 强制释放旧版 `ModalVoice` 连续激励（用于 A/B 对比）。
+    #[inline]
+    pub fn note_off_legacy(&mut self) {
         self.bow_held = false;
         self.voice.note_off();
     }
@@ -869,6 +1061,19 @@ impl ModalInstrumentVoice {
     /// 逐样本立体声处理（零分配、无锁、软限幅保护）。
     #[inline]
     pub fn process_stereo(&mut self) -> (f32, f32) {
+        if self.coupled_active {
+            let (l, r) = self.coupled.process_sample();
+            return (
+                if l.is_finite() { l } else { 0.0 },
+                if r.is_finite() { r } else { 0.0 },
+            );
+        }
+        self.process_stereo_legacy()
+    }
+
+    /// 强制走旧版 64 模态路径的逐样本立体声处理（用于 A/B 对比）。
+    #[inline]
+    pub fn process_stereo_legacy(&mut self) -> (f32, f32) {
         let raw_modal = self.voice.process();
 
         // 1. 动态起音张力弯音（写入延迟线并以指数回落偏移读取）。
@@ -1848,5 +2053,25 @@ mod tests {
 
         let morphed_synth = SynthTimbreGenome::morph(&decoded_synths[0], &decoded_synths[1], 0.5);
         assert_eq!(morphed_synth.encode_string().len(), SYNTH_GENOME_BYTES);
+    }
+
+    #[test]
+    fn all_eight_modal_factory_presets_route_to_coupled_engines() {
+        let mut seen = Vec::new();
+        for &(name, _) in MODAL_TIMBRE_LIBRARY {
+            let law = modal_timbre_by_name(name).expect("factory modal");
+            let id = identify_coupled_modal(&law)
+                .unwrap_or_else(|| panic!("factory modal {name} did not route to coupled engine"));
+            let tweaked = law.adapt_macros(0.35, -0.25, 0.4, -0.3);
+            assert_eq!(
+                identify_coupled_modal(&tweaked),
+                Some(id),
+                "macro-tweaked {name} lost coupled routing"
+            );
+            assert!(!seen.contains(&id), "duplicate coupled routing for {name}");
+            seen.push(id);
+        }
+        assert_eq!(seen.len(), 8);
+        assert_eq!(identify_coupled_modal(&sample_modal_law()), None);
     }
 }
