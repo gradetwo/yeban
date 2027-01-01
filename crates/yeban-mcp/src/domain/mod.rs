@@ -4607,9 +4607,9 @@ struct NoteMutationSummary {
     changed_note_count: usize,
     /// 被本批音符 op 指向、但模拟前后完全相同的音符数（去重后）。
     unchanged_note_count: usize,
-    /// 本批以 velocity 写入/新增的音符中，最终力度落在 MIDI 边界 0 或 127 的数量（去重后）。
-    clamped_note_count: usize,
-    /// 本批以 velocity 写入/新增的音符中，最终力度为 0（note-off / 无声）的数量（去重后）。
+    /// 本批新变为 velocity=0（note-off / 无声）的音符数（去重后）：新增的
+    /// 零力度音符与由 >0 改到 0 的音符。同值复写 0 不计（无变化不误报，
+    /// T-FIX-2021091）。
     zero_velocity_count: usize,
     /// 原有 velocity=0 的静音音符被本批改成 >0（复活）的数量（去重后）。
     zero_velocity_revived_count: usize,
@@ -4688,7 +4688,7 @@ struct ReceiptRequest {
     note_mutation: NoteMutationSummary,
 }
 
-/// 去重统计一批编译后 op 实际改动的音符，并收集删除身份与 velocity 边界/零值信号。
+/// 去重统计一批编译后 op 实际改动的音符，并收集删除身份与 velocity 零值信号。
 fn note_mutation_summary(
     project: &YebanProjectV1,
     simulated: Option<&YebanProjectV1>,
@@ -4824,10 +4824,10 @@ fn note_mutation_summary(
         if velocity_targets.contains(&key)
             && let Some(after_note) = after
         {
-            if matches!(after_note.velocity, 0 | 127) {
-                summary.clamped_note_count += 1;
-            }
-            if after_note.velocity == 0 {
+            // T-FIX-2021091: 0 and 127 are legal velocities, not clamps.
+            // Out-of-range velocity input is rejected while parsing, so no
+            // successful batch ever clamps a note (see the receipt field).
+            if after_note.velocity == 0 && before.is_none_or(|note| note.velocity != 0) {
                 summary.zero_velocity_count += 1;
             }
             if before.is_some_and(|note| note.velocity == 0) && after_note.velocity > 0 {
@@ -4989,10 +4989,11 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
         "unchangedNoteCount".to_owned(),
         Value::from(mutation.unchanged_note_count),
     );
-    receipt.insert(
-        "clampedNoteCount".to_owned(),
-        Value::from(mutation.clamped_note_count),
-    );
+    // Retained for receipt shape compatibility. Velocity input outside
+    // 0..=127 is rejected atomically instead of clamped, and legal
+    // boundary values 0 and 127 are not clamps, so this is always 0 on a
+    // successful receipt (T-FIX-2021091).
+    receipt.insert("clampedNoteCount".to_owned(), Value::from(0));
     receipt.insert(
         "zeroVelocityCount".to_owned(),
         Value::from(mutation.zero_velocity_count),

@@ -256,7 +256,8 @@ fn edit_notes_counts_changed_unchanged_and_clamped_notes() {
     assert_eq!(same["data"]["unchangedNoteCount"], 4, "{same}");
     assert_eq!(same["data"]["clampedNoteCount"], 0, "{same}");
 
-    // High velocities clamped to 127: two actually change, two were already 127.
+    // Legal boundary 127 assignments: two actually change, two were already 127.
+    // 127 is inside the legal domain, so nothing was clamped (T-FIX-2021091).
     let set_high = call_json(
         &mut d,
         "set-high",
@@ -294,7 +295,7 @@ fn edit_notes_counts_changed_unchanged_and_clamped_notes() {
     assert_eq!(clamp["data"]["affectedNoteCount"], 2, "{clamp}");
     assert_eq!(clamp["data"]["changedNoteCount"], 2, "{clamp}");
     assert_eq!(clamp["data"]["unchangedNoteCount"], 2, "{clamp}");
-    assert_eq!(clamp["data"]["clampedNoteCount"], 4, "{clamp}");
+    assert_eq!(clamp["data"]["clampedNoteCount"], 0, "{clamp}");
 }
 
 #[test]
@@ -401,7 +402,95 @@ fn edit_notes_create_with_zero_velocity_warns_and_counts() {
     assert_eq!(created["data"]["zeroVelocityCount"], 1, "{created}");
     assert_eq!(created["data"]["changedNoteCount"], 2, "{created}");
     assert_eq!(created["data"]["unchangedNoteCount"], 0, "{created}");
-    assert_eq!(created["data"]["clampedNoteCount"], 1, "{created}");
+    assert_eq!(created["data"]["clampedNoteCount"], 0, "{created}");
+}
+
+#[test]
+fn edit_notes_legal_velocity_boundaries_are_not_clamped() {
+    // T-FIX-2021091 (ISS-MYC12K6M-322B34): velocity 0 and 127 are legal
+    // inputs, not server clamps. Out-of-range input is rejected outright,
+    // so a successful receipt must report clampedNoteCount 0, and a
+    // same-value no-op batch must not re-fire zeroVelocityNote.
+    let mut d = new_dispatcher();
+    let (track_id, clip_id, ids) = create_project_with_notes(&mut d, &[126, 2]);
+
+    let bounds = call_json(
+        &mut d,
+        "bounds",
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "velocity", "noteId": ids[0], "velocity": 127 },
+                { "kind": "velocity", "noteId": ids[1], "velocity": 0 }
+            ]
+        }),
+    );
+    assert_eq!(bounds["status"], "success", "{bounds}");
+    assert_eq!(bounds["data"]["changedNoteCount"], 2, "{bounds}");
+    assert_eq!(bounds["data"]["clampedNoteCount"], 0, "{bounds}");
+    assert_eq!(bounds["data"]["zeroVelocityCount"], 1, "{bounds}");
+    assert!(warnings_have_code(&bounds, "zeroVelocityNote"), "{bounds}");
+
+    // Same-value rewrite of both boundaries: no change, no clamp, and the
+    // zero-velocity warning must not fire again for an untouched note.
+    let noop = call_json(
+        &mut d,
+        "noop-bounds",
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "velocity", "noteId": ids[0], "velocity": 127 },
+                { "kind": "velocity", "noteId": ids[1], "velocity": 0 }
+            ]
+        }),
+    );
+    assert_eq!(noop["status"], "success", "{noop}");
+    assert_eq!(noop["data"]["changedNoteCount"], 0, "{noop}");
+    assert_eq!(noop["data"]["unchangedNoteCount"], 2, "{noop}");
+    assert_eq!(noop["data"]["clampedNoteCount"], 0, "{noop}");
+    assert_eq!(noop["data"]["zeroVelocityCount"], 0, "{noop}");
+    assert!(!warnings_have_code(&noop, "zeroVelocityNote"), "{noop}");
+
+    // addNotes at both legal boundaries is likewise not a clamp; the new
+    // zero-velocity note still warns because it is newly created silent.
+    let added = call_json(
+        &mut d,
+        "add-bounds",
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [{ "kind": "addNotes", "notes": [
+                { "startTick": 960, "pitch": 64, "durationTicks": 240, "velocity": 0 },
+                { "startTick": 1440, "pitch": 65, "durationTicks": 240, "velocity": 127 }
+            ]}]
+        }),
+    );
+    assert_eq!(added["status"], "success", "{added}");
+    assert_eq!(added["data"]["clampedNoteCount"], 0, "{added}");
+    assert_eq!(added["data"]["zeroVelocityCount"], 1, "{added}");
+    assert!(warnings_have_code(&added, "zeroVelocityNote"), "{added}");
+
+    // Out-of-range velocity stays a loud rejection, never a silent clamp.
+    let rejected = call_json(
+        &mut d,
+        "out-of-range",
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [{ "kind": "velocity", "noteId": ids[0], "velocity": 128 }]
+        }),
+    );
+    assert_eq!(rejected["isError"], true, "{rejected}");
 }
 
 #[test]

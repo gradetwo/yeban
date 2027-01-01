@@ -1605,7 +1605,7 @@ fn edit_notes() -> Value {
             "affectedNoteCount": {"type": "integer", "minimum": 0, "description": "本批实际改动的唯一音符数（与 changedNoteCount 同口径）；整片段 transposeClip/shiftClip 按片段内音符计数，共享该片段的多个 placement 不重复计数"},
             "changedNoteCount": {"type": "integer", "minimum": 0},
             "unchangedNoteCount": {"type": "integer", "minimum": 0},
-            "clampedNoteCount": {"type": "integer", "minimum": 0},
+            "clampedNoteCount": {"type": "integer", "minimum": 0, "description": "服务端把越界 velocity 钳回合法区间的音符数；velocity 越界输入整批响亮拒绝而非钳制，合法边界 0 与 127 不计入，成功回执恒为 0"},
             "zeroVelocityCount": {"type": "integer", "minimum": 0},
             "zeroVelocityRevivedCount": {"type": "integer", "minimum": 0},
             "insertedDeviceIds": {"type": "array", "items": {"type": "string"}},
