@@ -17891,6 +17891,19 @@ fn macro_automation_shadow_warnings(
             let Some(macro_param) = track.macros.get(*macro_index) else {
                 return;
             };
+            if macro_param.mappings.is_empty()
+                && seen.insert(("no_mappings", *track_id, *macro_index, String::new()))
+            {
+                warnings.push(serde_json::json!({
+                    "code": "macroMappingAffected",
+                    "reason": "noMappings",
+                    "trackId": track_id.to_canonical_string(),
+                    "macroIndex": macro_index,
+                    "macroName": macro_param.name,
+                    "message": "该宏没有任何映射，调整宏值不会改变任何参数或声音",
+                    "hint": "用 yeban_set_macro 的 mappings 给这个宏绑定目标（如 DeviceParam/TrackVolume），或删除无映射的宏",
+                }));
+            }
             for mapping in &macro_param.mappings {
                 let target = mapping.target;
                 if let Some(target_track) = project.tracks.get(&target.track_id())
@@ -18426,6 +18439,42 @@ fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
                             "laneTarget": format!("{target:?}"),
                             "hint": "删除设备会移除命中同一槽位的 DeviceParam 泳道，并使其后槽位的自动化重新指向新槽位参数",
                         }));
+                    }
+                }
+                let removed_device_id = track
+                    .devices
+                    .get(*slot_index)
+                    .map(|device| device.id.to_canonical_string());
+                for (macro_track_id, macro_track) in &project.tracks {
+                    for (macro_index, macro_parameter) in macro_track.macros.iter().enumerate() {
+                        for mapping in &macro_parameter.mappings {
+                            let yeban_model::project::AutomationTarget::DeviceParam {
+                                track_id: target_track,
+                                slot_index: target_slot,
+                                ..
+                            } = mapping.target
+                            else {
+                                continue;
+                            };
+                            if target_track != *track_id || target_slot != *slot_index {
+                                continue;
+                            }
+                            let mut warning = serde_json::json!({
+                                "code": "macroMappingAffected",
+                                "reason": "targetDeviceRemoved",
+                                "trackId": macro_track_id.to_canonical_string(),
+                                "macroIndex": macro_index,
+                                "macroName": macro_parameter.name,
+                                "targetTrackId": track_id.to_canonical_string(),
+                                "removedSlot": slot_index,
+                                "mappingTarget": format!("{:?}", mapping.target),
+                                "hint": "删除该设备会级联移除宏中指向它的 DeviceParam 映射；撤销可恢复，重新插入设备不会自动恢复映射，需要重新设置",
+                            });
+                            if let Some(device_id) = &removed_device_id {
+                                warning["deviceId"] = Value::from(device_id.clone());
+                            }
+                            warnings.push(warning);
+                        }
                     }
                 }
             }

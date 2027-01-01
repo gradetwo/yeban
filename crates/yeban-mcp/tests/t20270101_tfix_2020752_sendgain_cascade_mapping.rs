@@ -214,7 +214,6 @@ fn remove_track_aux_return_cleans_lane_and_mapping_warns_and_survives_undo_redo_
         &mut domain,
         "yeban_edit_notes",
         json!({
-            "trackId": source,
             "dryRun": true,
             "ops": [{ "kind": "removeTrack", "trackId": VERB }]
         }),
@@ -232,7 +231,6 @@ fn remove_track_aux_return_cleans_lane_and_mapping_warns_and_survives_undo_redo_
         &mut domain,
         "yeban_edit_notes",
         json!({
-            "trackId": source,
             "autoMerge": true,
             "ops": [{ "kind": "removeTrack", "trackId": VERB }]
         }),
@@ -328,7 +326,6 @@ fn frozen_source_refuses_remove_track_cascade_and_keeps_state_then_succeeds_afte
             &mut domain,
             "yeban_edit_notes",
             json!({
-                "trackId": source,
                 "dryRun": dry_run,
                 "autoMerge": !dry_run,
                 "ops": [{ "kind": "removeTrack", "trackId": VERB }]
@@ -376,7 +373,6 @@ fn frozen_source_refuses_remove_track_cascade_and_keeps_state_then_succeeds_afte
         &mut domain,
         "yeban_edit_notes",
         json!({
-            "trackId": source,
             "autoMerge": true,
             "ops": [{ "kind": "removeTrack", "trackId": VERB }]
         }),
