@@ -5525,6 +5525,15 @@ fn bake_frozen_tracks(
                     "digest": digest,
                     "frames": frames,
                     "sampleRate": request.sample_rate.hz(),
+                    // T-FIX-2021089：烘焙已补偿的器件延迟帧数（主渲染
+                    // 不再重复计入 PDC），回执可回读核对对齐口径。
+                    "latencyCompensatedFrames": track_latencies(
+                        &project.tracks,
+                        request.sample_rate.hz(),
+                    )
+                    .get(&track_id)
+                    .copied()
+                    .unwrap_or(0),
                 }));
                 pcm_map.insert(track_id, pcm);
             }
@@ -6346,7 +6355,7 @@ fn build_pre_lossy_master_render(
     extra_master_gain_db: f64,
 ) -> Result<PreLossyMasterRender, Fault> {
     let sample_rate = request.sample_rate.hz();
-    let latencies = track_latencies(&project.tracks, sample_rate);
+    let mut latencies = track_latencies(&project.tracks, sample_rate);
     let probe = probe_subgraph(project, sample_rate)
         .map_err(|error| render_error("渲染计划探针编译", &error))?;
     let nodes = probe.nodes;
@@ -6924,6 +6933,13 @@ fn build_pre_lossy_master_render(
     );
     if !frozen_baked_nodes.is_empty() {
         inserts.retain(|node, _| !frozen_baked_nodes.contains(node));
+        // T-FIX-2021089：烘焙 PCM 已在隔离渲染里做过输出延迟补偿
+        // （器件延迟已 trim 对齐），冻结轨器件不再执行，其延迟不得再
+        // 计入主渲染 PDC，否则冻结轨被二次 trim 提前（如 Saturation
+        // 过采样 31 帧）。与引擎快照对冻结轨延迟清零同口径。
+        for node in &frozen_baked_nodes {
+            latencies.insert(*node, 0);
+        }
     }
     let tempo = project.tempo();
     let mut tempo_points = vec![(0_u64, tempo.base_bpm())];
