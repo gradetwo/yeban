@@ -10,7 +10,7 @@
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。例外 `yeban_save_project`：重放先核当前 dirty/digest/磁盘字节，一致才回缓存并在回执 `data` 标 `replayed:true`，期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict` 披露 dirty 未写、零落盘（跨进程同口径），保存当前状态须换新键或不带键；约束：≤256；≥1 |
 | `path` | `string` | 是 | —（说明未给） | `.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）；约束：≤1024 |
 | `overwrite` | `boolean` | 否 | `false` | Whether to overwrite existing files inside the target .logicx bundle (default false: refuse with CONFLICT/exportTargetExists) |
 

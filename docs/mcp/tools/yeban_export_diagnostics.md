@@ -10,7 +10,7 @@
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
-| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256；≥1 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。例外 `yeban_save_project`：重放先核当前 dirty/digest/磁盘字节，一致才回缓存并在回执 `data` 标 `replayed:true`，期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict` 披露 dirty 未写、零落盘（跨进程同口径），保存当前状态须换新键或不带键；约束：≤256；≥1 |
 | `outDir` | `string` | 否 | `系统临时目录`（摘自说明） | 输出目录; 缺省为系统临时目录 (响应里给出完整路径)；约束：≤1024 |
 | `includeProject` | `boolean` | 否 | `false` | 显式 opt-in: 是否把工程文档放进 project/ (默认 false, 隐私决定); 显式 true 但当前没有活跃工程 ⇒ 响亮拒绝且不写包 |
 | `overwrite` | `boolean` | 否 | `false` | Whether to overwrite an existing same-named diagnostic bundle (default false: refuse with CONFLICT/exportTargetExists; true replaces it and the receipt discloses `overwritten`) |
@@ -26,7 +26,7 @@
 | `trackFilter` | `array` | 否 | —（说明未给） | REQ-10：可选仅参与参考匹配的轨道名称或 trackId 白名单数组 |
 | `alignMasterToReference` | `string` | 否 | —（说明未给） | REQ-10：可选整曲参考 WAV 路径；在分轨对照后按该参考 LUFS 调用 REQ-08 多轮母带对齐并返回 trace；约束：≤1024 |
 | `wetDryTargets` | `object` | 否 | —（说明未给） | REQ-12：卷积混响目标实测湿/干能量比（dB）映射 `{ deviceId 或 轨名+设备名: targetDb }`；结合 `dryRun` 测算或写回 `conv_wet_trim_db`（钳制 -24..+24）并重渲验证 |
-| `setProjectConfig` | `object` | 否 | —（说明未给） | exportEnd marker endMarkerName 工程级配置（REQ-03 / REQ-04 / REQ-11）：写入 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项）。`exportEnd` 支持三档 `endMode`: `lastNote` / `marker` / `fixedDuration`，配套字段 `endMarkerName`（marker 档：匹配播放标记 label/id 或曲式段落名/id，段落取末端 endTick；设置时校验名称存在，查 marker 可用 yeban_query_project 的 `fields:["markers"]`）、`endDurationSeconds`（fixedDuration 必填；与 render 的 `durationSeconds` 同口径，按工程采样率换算须至少 1 帧且不超过单次上限 172800000 帧，不足 1 帧或超限在写入时响亮拒绝且 `stateChanged:false`，不持久化后静默取整）、`endPaddingSeconds`（尾部填充秒数）。`masterAutoHeadroomPeakDb` 合法域与 render 参数 `autoHeadroomPeakDb` 一致为 -24..=12 dBFS。非法值返回结构化 InvalidParameterRange 错误且不改工程 |
+| `setProjectConfig` | `object` | 否 | —（说明未给） | exportEnd marker endMarkerName 工程级配置（REQ-03 / REQ-04 / REQ-11）：写入 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项）。`exportEnd` 支持三档 `endMode`: `lastNote` / `marker` / `fixedDuration`，配套字段 `endMarkerName`（marker 档：匹配播放标记 label/id 或曲式段落名/id，段落取末端 endTick；设置时校验名称存在，查 marker 可用 yeban_query_project 的 `fields:["markers"]`）、`endDurationSeconds`（fixedDuration 必填；与 render 的 `durationSeconds` 同口径，按工程采样率换算须至少 1 帧且不超过单次上限 172800000 帧，不足 1 帧或超限在写入时响亮拒绝且 `stateChanged:false`，不持久化后静默取整）、`endPaddingSeconds`（尾部填充秒数，三档同义：fixedDuration 有效时长 = endDurationSeconds + endPaddingSeconds，lastNote/marker 在终点后叠加；叠加后超过单次上限 172800000 帧在导出时响亮拒绝；有效时长经回执/manifest 的 frames 与 durationSeconds 披露）。`masterAutoHeadroomPeakDb` 合法域与 render 参数 `autoHeadroomPeakDb` 一致为 -24..=12 dBFS。非法值返回结构化 InvalidParameterRange 错误且不改工程 |
 
 ## 错误码
 
