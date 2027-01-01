@@ -96,6 +96,7 @@ fn render_suona_phrase(
                 lip_bend: 0.0,
                 vocal_formant_hz: 960.0,
                 flutter: 0.0,
+                tongue_contact: 0.0,
             };
             let (l, r) = eng.tick(&ctrl);
             out.push(0.5 * (l + r));
@@ -267,6 +268,7 @@ fn main() -> io::Result<()> {
                 lip_bend: 0.0,
                 vocal_formant_hz: 960.0,
                 flutter: 0.0,
+                tongue_contact: 0.0,
             };
             while out.len() < target_a {
                 let (l, r) = eng.tick(&tail_ctrl);

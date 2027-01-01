@@ -338,6 +338,7 @@ fn render_suona_demo(out_dir: &Path) {
                 lip_bend: bend,
                 vocal_formant_hz: 960.0 + 280.0 * bend,
                 flutter: if u > 0.14 && u < 0.88 { flutter } else { 0.0 },
+                tongue_contact: 0.0,
             };
             let (l, r) = eng.tick(&ctrl);
             out.push(0.5 * (l + r));
@@ -350,6 +351,7 @@ fn render_suona_demo(out_dir: &Path) {
                 lip_bend: 0.0,
                 vocal_formant_hz: 960.0,
                 flutter: 0.0,
+                tongue_contact: 0.0,
             };
             for _ in 0..(FS / 2) {
                 let (l, r) = eng.tick(&tail_ctrl);

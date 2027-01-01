@@ -91,6 +91,7 @@ fn main() -> io::Result<()> {
                         lip_bend: 0.0,
                         vocal_formant_hz: 900.0,
                         flutter: 0.0,
+                tongue_contact: 0.0,
                     };
                     for _ in 0..WARMUP_SAMPLES {
                         let _ = eng.tick(&ctrl);

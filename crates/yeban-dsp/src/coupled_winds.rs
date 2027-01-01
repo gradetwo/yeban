@@ -434,6 +434,8 @@ pub struct SuonaControl {
     pub vocal_formant_hz: f32,
     /// 花舌/震音深度 `[0.0, 1.0]`。
     pub flutter: f32,
+    /// 舌尖抵触哨片吐音阻尼 `[0.0, 1.0]`（保持口腔蓄压的同时截断气道并高阻尼止振，撤舌瞬间爆发干脆“吐”字头）。
+    pub tongue_contact: f32,
 }
 
 impl Default for SuonaControl {
@@ -445,6 +447,7 @@ impl Default for SuonaControl {
             lip_bend: 0.0,
             vocal_formant_hz: 920.0,
             flutter: 0.0,
+            tongue_contact: 0.0,
         }
     }
 }
@@ -543,6 +546,7 @@ pub struct CoupledSuonaEngine {
     rng: WindRng,
     flutter_phase: f32,
     pm_smooth: f32,
+    tongue_smooth: f32,
     f0_smooth: f32,
     bend_smooth: f32,
     n_open_smooth: f32,
@@ -606,6 +610,7 @@ impl CoupledSuonaEngine {
             rng: WindRng::new(0x5504_A001),
             flutter_phase: 0.0,
             pm_smooth: 0.0,
+            tongue_smooth: 0.0,
             f0_smooth: 440.0,
             bend_smooth: 0.0,
             n_open_smooth: 3.0,
@@ -640,6 +645,7 @@ impl CoupledSuonaEngine {
         self.decim_bore_out.reset();
         self.dc_out.reset();
         self.pm_smooth = 0.0;
+        self.tongue_smooth = 0.0;
         self.noise_lp = 0.0;
         self.prev_bell_in = 0.0;
         self.bore_env = 0.25;
@@ -660,9 +666,51 @@ impl CoupledSuonaEngine {
         // kL = pi - atan(k * x0) in (pi/2, pi)
         let frac_wave = 1.0 - libm::atanf(k_over_kappa) / PI;
         let raw_rt = (self.sample_rate / f0) * frac_wave;
-        // 扣除随频率变化的双工低通、粘热滤波、簧片柔度与 2x 抽取环路群延迟（保证全音域 +-5 音分）
-        let loop_gd = (0.55 + 0.0138 * (f0 - 290.0).max(0.0)).clamp(0.4, 8.5);
-        (raw_rt - loop_gd).clamp(10.0, (MAX_BORE_DELAY - 8) as f32)
+        // 扣除随频率变化的双工低通、粘热滤波、簧片柔度与 2x 抽取环路群延迟（全音域实测标定，保证 +-3 音分内精准音准）
+        const GD_TABLE_48K: [(f32, f32); 25] = [
+            (261.63, 0.429),
+            (277.18, 1.300),
+            (293.66, 1.944),
+            (311.13, 2.426),
+            (329.63, 3.024),
+            (349.23, 4.621),
+            (369.99, 5.479),
+            (392.00, 6.106),
+            (415.30, 6.750),
+            (440.00, 6.896),
+            (466.16, 7.522),
+            (493.88, 7.819),
+            (523.25, 8.344),
+            (554.37, 8.434),
+            (587.33, 8.660),
+            (622.25, 8.490),
+            (659.26, 8.412),
+            (698.46, 8.286),
+            (739.99, 8.034),
+            (783.99, 7.904),
+            (830.61, 7.782),
+            (880.00, 7.730),
+            (932.33, 8.229),
+            (987.77, 8.753),
+            (1046.50, 9.240),
+        ];
+        let gd_48k = if f0 <= GD_TABLE_48K[0].0 {
+            GD_TABLE_48K[0].1
+        } else if f0 >= GD_TABLE_48K[GD_TABLE_48K.len() - 1].0 {
+            GD_TABLE_48K[GD_TABLE_48K.len() - 1].1
+        } else {
+            let mut res = GD_TABLE_48K[0].1;
+            for w in GD_TABLE_48K.windows(2) {
+                if f0 >= w[0].0 && f0 <= w[1].0 {
+                    let u = (f0 - w[0].0) / (w[1].0 - w[0].0).max(1e-3);
+                    res = w[0].1 + u * (w[1].1 - w[0].1);
+                    break;
+                }
+            }
+            res
+        };
+        let loop_gd = (gd_48k * (self.sample_rate / 48_000.0)).clamp(0.2, 16.0);
+        (raw_rt - loop_gd).clamp(8.0, (MAX_BORE_DELAY - 8) as f32)
     }
 
     /// 96 kHz 子步：联立求解平滑单边打片二阶双簧 + 锥顶并联声惯量 + 上游口腔电抗，返回送入芯子的行波 $p_{\text{bore}}^+$。
@@ -768,12 +816,25 @@ impl CoupledSuonaEngine {
     pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
         let pm_tgt = ctrl.breath_pressure.clamp(0.0, 1.35);
         let f0_tgt = ctrl.fingering_hz.clamp(140.0, 2200.0);
-        // 仅在彻底静默（pm_smooth < 0.004）时直接锁定初始指法与音孔，避免短间隙再起音时残余驻波跳变产生啪声
+        let tc_tgt = ctrl.tongue_contact.clamp(0.0, 1.0);
+        // 舌尖触片阻尼快响应（~0.35 ms），保证吐音止振干脆且零爆音
+        let tc_alpha = if tc_tgt >= self.tongue_smooth { 0.065 } else { 0.090 };
+        self.tongue_smooth += tc_alpha * (tc_tgt - self.tongue_smooth);
+        let tc = self.tongue_smooth;
+
+        // 仅在彻底静默（pm_smooth < 0.004）时直接锁定初始指法与音孔；
+        // 舌阻吐音深谷期间（tc > 0.35）管内旧驻波已大幅衰减，可高速无声换指，彻底消除单音合成器式滑音与多普勒过冲；
+        // 常规连奏换指亦提速至真实音孔开闭速度（1.5–3.5 ms）
         if self.pm_smooth < 0.004 {
             self.f0_smooth = f0_tgt;
             self.n_open_smooth = (ctrl.open_holes as f32).clamp(0.0, 8.0);
         } else {
-            let f0_a = self.rad.f0_legato_alpha.clamp(0.0025, 0.014);
+            let base_f0_a = self.rad.f0_legato_alpha.clamp(0.008, 0.065);
+            let f0_a = if tc > 0.35 {
+                base_f0_a.max(0.11)
+            } else {
+                base_f0_a
+            };
             self.f0_smooth += f0_a * (f0_tgt - self.f0_smooth);
         }
         // 非对称气息平滑（起音爆发干脆，收尾利落）
@@ -791,14 +852,16 @@ impl CoupledSuonaEngine {
         let release_gate = (self.pm_smooth / 0.42).clamp(0.0, 1.0);
         let gate_sq = release_gate * release_gate;
 
-        // 花舌调制（~28 Hz）：适度气压脉动 + 辐射端颗粒感，亮而不破
-        self.flutter_phase += 28.0 / self.sample_rate;
+        // 花舌调制（~29 Hz）：锐利舌尖弹震脉冲（非线性平方波形，模拟真花舌“嘟噜噜”气柱瞬断颗粒感）
+        let flut_hz = 29.0 + 1.5 * self.noise_lp;
+        self.flutter_phase += flut_hz / self.sample_rate;
         if self.flutter_phase >= 1.0 {
             self.flutter_phase -= 1.0;
         }
-        let flut_wave = 0.5 + 0.5 * libm::sinf(TWO_PI * self.flutter_phase);
+        let flut_sin = 0.5 + 0.5 * libm::sinf(TWO_PI * self.flutter_phase);
+        let flut_wave = flut_sin * flut_sin;
         let flut_amt = ctrl.flutter.clamp(0.0, 1.0);
-        let flut_mod = 1.0 - 0.065 * flut_amt * flut_wave;
+        let flut_mod = 1.0 - 0.135 * flut_amt * flut_wave;
         // 极低带宽气流微扰（~300 Hz，极微幅），杜绝宽带气声嘶响
         let raw_n = self.rng.next_bipolar();
         self.noise_lp += 0.040 * (raw_n - self.noise_lp);
@@ -833,14 +896,18 @@ impl CoupledSuonaEngine {
         let p_in_mid = 0.5 * (self.prev_bore_in + p_bore_in);
         self.prev_bore_in = p_bore_in;
 
-        // 哨片导纳随气压平滑归零（无气压时完全被动零自激）；收气降压与换指大跳时同步增阻尼防破音
+        // 哨片导纳随气压平滑归零，并在舌尖触片时强截断气道（保留口腔蓄压，撤舌瞬间爆发干脆“吐”音头）
         let pm_drop = ((self.pm_smooth - pm_tgt) / 0.05).clamp(0.0, 1.0);
-        let g_reed_eff = self.params.g_reed_0 * libm::powf(release_gate, 0.90);
+        let g_reed_eff = self.params.g_reed_0 * libm::powf(release_gate, 0.90) * (1.0 - 0.88 * tc);
+        // 弱吹/远谷回声温和稳片阻尼（pm < 0.58 时微增阻尼，消除弱音发毛粗糙感，强奏零影响）
+        let soft_stab = ((0.58 - self.pm_smooth) / 0.16).clamp(0.0, 1.0);
         let zeta_eff = (zeta_r
             + 0.55 * (1.0 - release_gate)
             + 0.36 * pm_drop
+            + 0.72 * tc
+            + 0.10 * soft_stab
             + self.rad.trans_zeta_coeff.clamp(0.05, 0.55) * df_rel)
-            .clamp(0.18, 1.35);
+            .clamp(0.18, 1.65);
         let p_out_0 = self.reed_junction_substep(p_in_mid, pm_eff, g_reed_eff, omega_r, zeta_eff, y_lip, vocal_gain);
         let p_out_1 = self.reed_junction_substep(p_bore_in, pm_eff, g_reed_eff, omega_r, zeta_eff, y_lip, vocal_gain);
         let p_staple_fwd_in = self.decim_bore_out.decimate(p_out_0, p_out_1);
@@ -870,17 +937,26 @@ impl CoupledSuonaEngine {
         // 低频经开孔反射回木杆（负反射，保持精确锥管相位与全音域基频锁相）
         // 换指大跳瞬态适度吸收旧驻波防啪啪爆音，但不令换音发虚泄气
         let trans_damp = 1.0 - self.rad.trans_damp_coeff.clamp(0.05, 0.55) * df_rel;
+        // 舌阻吐音期间同步快速吸收管腔旧驻波（防止旧音尾音串入新音）
+        let tongue_bore_damp = 1.0 - 0.30 * tc;
         // 短休止间隙期间平滑吸收管内残余驻波（release_gate->0 时降至 -0.82），消除短间隔再起音啪声
-        let refl_gain = -0.985 * (0.83 + 0.17 * release_gate) * trans_damp;
+        let refl_gain = -0.985 * (0.83 + 0.17 * release_gate) * trans_damp * tongue_bore_damp;
         let p_refl = refl_gain * p_lp;
         self.wood_bwd.push(p_refl);
 
         // 5. 侧向音孔群辐射 + 铜碗双峰号角主辐射（消除长 d_bell 与 hole_rad 之间的 2.5–3.5 kHz 梳状滤波抵消）
         let eta_bell = libm::expf(-0.18 * n_open);
-        let hole_rad = (1.0 - eta_bell) * p_hp;
+        // 离散换指微弱音孔气声瞬态（非吐音快速开闭孔时的自然物理颗粒感）
+        let hole_chiff = 0.022 * df_rel * (1.0 - tc) * self.noise_lp * self.pm_smooth * gate_sq;
+        let hole_rad = (1.0 - eta_bell) * p_hp + hole_chiff;
 
-        // 铜碗号角非线性激波陡化（平滑非对称饱和 + 奇偶次泛音陡化，稳定产出 2.2–5.0 kHz 金属穿透力）
-        let drv = (self.rad.brass_drive * 2.25).clamp(2.4, 3.85);
+        // 气息力度表现力映射（标称 pm=0.70 时 pm_expr=1.0 保持基准兼容；弱奏柔暖、强奏/高潮铜碗炸亮）
+        let pm_expr = ((self.pm_smooth - 0.38) / 0.32).clamp(0.0, 1.85);
+        let hi_expr = (0.62 + 0.38 * pm_expr).clamp(0.58, 1.48);
+        let dp_expr = (0.76 + 0.24 * pm_expr).clamp(0.70, 1.34);
+
+        // 铜碗号角非线性激波陡化（随气压动态增强奇偶次泛音陡化，强奏自然释放 2.2–5.0 kHz 金属张力）
+        let drv = (self.rad.brass_drive * (1.70 + 0.55 * pm_expr)).clamp(1.85, 4.65);
         let asym = 0.34_f32;
         let p_b1 = (libm::tanhf(drv * (p_end + asym)) - libm::tanhf(drv * asym)) / drv.sqrt();
         let p_brass = p_b1 + 0.36 * p_b1 * p_b1 * p_b1 + 0.24 * (p_b1 * p_b1 - 0.18);
@@ -888,20 +964,20 @@ impl CoupledSuonaEngine {
         // 紧凑铜碗声程（5–11 samples），避免在 2–4 kHz 穿透核心区产生梳状凹谷
         let d_bell = (5.0 + 0.75 * n_open).clamp(4.0, (MAX_BELL_DELAY - 4) as f32);
         let p_bell_in = self.bell_delay.read_cubic(d_bell);
-        // 号角声学辐射微分（dp/dt）：真实喇叭口高频辐射阻抗呈 +6 dB/oct，赋予唢呐锋利金亮穿透力
+        // 号角声学辐射微分（dp/dt）：真实喇叭口高频辐射阻抗呈 +6 dB/oct，强吹时高频辐射效率进一步炸亮
         let bell_dp = p_bell_in - 0.86 * self.prev_bell_in;
         self.prev_bell_in = p_bell_in;
         let (_, bell_bp1, _) = self.bell_res.tick(p_bell_in + 0.40 * bell_dp);
         let (_, bell_bp2, _) = self.bell_res_hi.tick(p_bell_in + 1.35 * bell_dp);
         // 铜碗宽带金亮双峰（~2.07 kHz + ~3.18 kHz）与号角高频辐射强耦合，聚焦 2.2–4.8 kHz 穿云裂石核心
         let bell_rad = (self.rad.bell_res_gain * 0.80) * bell_bp1
-            + (self.rad.bell_hi_gain * 2.85) * bell_bp2
-            + 0.95 * bell_dp
+            + (self.rad.bell_hi_gain * 2.85 * hi_expr) * bell_bp2
+            + (0.95 * dp_expr) * bell_dp
             + 0.10 * p_bell_in;
 
         // 跨音区辐射均衡：全音域气势齐平、穿透力统一
         let reg_level = libm::powf(500.0 / f0_eff, 0.38).clamp(0.80, 1.30);
-        let flut_rad = 1.0 - 0.16 * flut_amt * flut_wave;
+        let flut_rad = 1.0 - 0.34 * flut_amt * flut_wave;
         // 音孔侧漏仅作轻微木杆空气感点缀，不再与铜碗主辐射相消
         let rad_mix = (self.rad.hole_rad_gain * 0.25) * hole_rad
             + bell_rad
@@ -912,22 +988,35 @@ impl CoupledSuonaEngine {
         // 辐射端稳态声压均衡（仅在足气演奏 release_gate > 0 时平滑稳幅，彻底消除 D4/A4/B4 比 D5 低 6 dB 发虚的问题，同时绝不抬高休止底噪）
         let env_a = if raw_out.abs() > self.bore_env { 0.0045 } else { 0.0012 };
         if release_gate > 0.35 {
-            self.bore_env += env_a * (raw_out.abs() - self.bore_env);
+            // 舌阻吐音与快速换指瞬态冻结 AGC 包络，防止稳幅器把吐音凹谷拉平
+            if tc < 0.12 && df_rel < 0.03 {
+                self.bore_env += env_a * (raw_out.abs() - self.bore_env);
+            }
         } else {
             // 休止期间平滑回落至中性包络，杜绝短间隙再起音时的增益阶跃尖峰
             self.bore_env += 0.0015 * (0.28 - self.bore_env);
         }
-        let post_norm = (0.42 / (self.bore_env + 0.10)).clamp(0.75, 2.25);
+        // 充足线性动态余量（headroom）：正常强奏落在 0.55–0.88 线性区，杜绝高潮/强吐音过载破音与削波发毛
+        let post_norm = (0.27 / (self.bore_env + 0.15)).clamp(0.68, 1.38);
         let level_gain = 1.0 + (post_norm - 1.0) * release_gate;
-        // 稳态完整保留 6.8 kHz 铜碗金亮泛音；仅在收气弱奏时同步柔化高频辐射并平滑衰减
-        let dyn_lp_hz = (6800.0 * (0.34 + 0.66 * release_gate)).clamp(1500.0, 6800.0);
+        // 解耦“音区稳幅”与“演奏强弱表现力”：保留真实强弱张力，同时随气压/花舌联动高频亮度
+        let expr_gain = (0.48 + 0.52 * pm_expr).clamp(0.46, 1.42);
+        let dyn_lp_hz = (6300.0
+            * (0.34 + 0.66 * release_gate)
+            * (0.74 + 0.26 * pm_expr.min(1.45))
+            * (1.0 - 0.22 * flut_amt * flut_wave))
+            .clamp(1500.0, 7000.0);
         let rad_taper = 0.02 + 0.98 * libm::powf(release_gate, 1.05);
-        let rad_raw = level_gain * flut_rad * rad_taper * raw_out;
+        // 舌阻止振期间辐射端同步干净收敛，保证强弱切音都出现清晰分节谷底
+        let tongue_rad = 1.0 - 0.52 * tc;
+        let rad_lin = level_gain * expr_gain * flut_rad * rad_taper * tongue_rad * raw_out;
+        // 高阈值柔和防爆限幅（仅在极少数瞬态 >1.0 时介入，正常音符 100% 线性无失真）；隔直置于最末保证 DC=0
+        let rad_raw = 1.25 * libm::tanhf(rad_lin / 1.25);
         let rad_alpha = (TWO_PI * dyn_lp_hz / self.sample_rate).clamp(0.10, 0.85);
         self.rad_lp += rad_alpha * (rad_raw - self.rad_lp);
         let mono = self.dc_out.process(self.rad_lp);
         // 轻微空间双耳差异：经同级 rad_alpha 低通与 dc_side 隔直，消除左右低频不对称与未滤波旁路
-        let side_raw = 0.025 * (hole_rad - 0.35 * horn_hp);
+        let side_raw = 0.022 * (hole_rad - 0.35 * horn_hp);
         self.side_lp += rad_alpha * (side_raw - self.side_lp);
         let side = self.dc_side.process(self.side_lp);
         let left = (mono + side).clamp(-1.5, 1.5);
@@ -2152,6 +2241,7 @@ mod tests {
             lip_bend: 0.0,
             vocal_formant_hz: 920.0,
             flutter: 0.0,
+            tongue_contact: 0.0,
         };
         for i in 0..12_000 {
             let (l, r) = eng.tick(&ctrl);
