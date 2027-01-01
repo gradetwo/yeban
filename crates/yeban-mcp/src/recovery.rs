@@ -1723,18 +1723,27 @@ fn mark_placeholders(mut next: Value) -> Value {
         .unwrap_or_default()
         .to_owned();
     // Idempotent: several nextStep builders mark placeholders and the
-    // domain wrapper marks again; the warning must be appended once
-    // (ISS-MYANI8UE-F09772 duplicated it verbatim).
-    if !action.contains(&note) {
-        obj.insert(
-            "action".to_owned(),
-            Value::from(if action.is_empty() {
-                note
-            } else {
-                format!("{action}；{note}")
-            }),
-        );
-    }
+    // domain wrapper marks again; the warning must appear once
+    // (ISS-MYANI8UE-F09772 duplicated it verbatim, and a second mark
+    // with a different placeholder list would duplicate it with a
+    // stale list, ISS-MYC8EX2K-526CB8). Strip any earlier copy of the
+    // warning before appending the current one.
+    let base = action
+        .split('；')
+        .filter(|segment| {
+            !segment.contains("必须替换成真实值后才能调用")
+                && *segment != "不要原样重放，执行面会拒绝"
+        })
+        .collect::<Vec<_>>()
+        .join("；");
+    obj.insert(
+        "action".to_owned(),
+        Value::from(if base.is_empty() {
+            note
+        } else {
+            format!("{base}；{note}")
+        }),
+    );
     next
 }
 

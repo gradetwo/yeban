@@ -8276,10 +8276,6 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
         let ui = upgrade_ui!(weak);
         ui.set_arrangement_view(!ui.get_arrangement_view());
     });
-    on_ui!(ui, on_toggle_ai_drawer, weak, move || {
-        let ui = upgrade_ui!(weak);
-        ui.set_ai_drawer_open(!ui.get_ai_drawer_open());
-    });
     on_ui!(ui, on_console_maximize_toggle, weak, move || {
         let ui = upgrade_ui!(weak);
         ui.set_console_maximized(!ui.get_console_maximized());
@@ -8770,10 +8766,52 @@ pub fn wire_audition_toggle(
     });
 }
 
+thread_local! {
+    /// 最近一次注入抽屉的数据来源（仅 UI 线程）：语言切换时据此按新语言重渲染
+    /// 宿主侧本地化标题与指导语（不触碰领域状态）。
+    static PROPOSAL_DRAWER_SOURCE: std::cell::RefCell<Option<crate::proposals::ProposalSource>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 语言切换后按新语言重注入已打开的 Musical PR 抽屉（关闭时打开路径自会重读）。
+pub(super) fn refresh_proposal_drawer_language(ui: &MainWindow) {
+    let Some(source) = PROPOSAL_DRAWER_SOURCE.with(|slot| slot.borrow().clone()) else {
+        return;
+    };
+    let selected = ui.get_musical_pr_selected_id().to_string();
+    apply_proposal_drawer(
+        ui,
+        &source,
+        DrawerIntent {
+            select: if selected.is_empty() {
+                None
+            } else {
+                Some(selected.as_str())
+            },
+            refusal: None,
+        },
+    );
+}
+
 /// AI 提案抽屉：**四个回调的唯一注册者** ＋ **数据面的唯一写者**。
 pub fn wire_proposal_drawer(ui: &MainWindow, source: crate::proposals::ProposalSource) {
     apply_proposal_drawer(ui, &source, DrawerIntent::default());
     let weak = ui.as_weak();
+
+    ui.on_toggle_ai_drawer({
+        let source = source.clone();
+        let weak = weak.clone();
+        move || {
+            let ui = upgrade_ui!(weak);
+            let opening = !ui.get_ai_drawer_open();
+            if opening {
+                // 打开旧 AI 提案小抽屉前现读权威 pending 清单：MCP 刚建提案时
+                // 事件循环里的修订回调可能尚未执行，不得展示陈旧 0。
+                apply_proposal_drawer(&ui, &source, DrawerIntent::default());
+            }
+            ui.set_ai_drawer_open(opening);
+        }
+    });
 
     ui.on_open_musical_pr({
         let source = source.clone();
@@ -8864,6 +8902,7 @@ pub fn apply_proposal_drawer(
     source: &crate::proposals::ProposalSource,
     intent: DrawerIntent<'_>,
 ) {
+    PROPOSAL_DRAWER_SOURCE.with(|slot| *slot.borrow_mut() = Some(source.clone()));
     let current = ui.get_musical_pr_selected_id();
     let values = crate::proposals::drawer_values(
         &source.rows(),

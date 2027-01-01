@@ -843,6 +843,17 @@ thread_local! {
     static SAVE_STATUS_PENDING_PROPOSALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// 待审提案计数的**唯一**文案入口（状态栏保存格与 AI 抽屉读同一串）：
+/// 数量 1 用单数词条，其余用复数词条；中文/日文/韩文与复数同形。
+#[must_use]
+pub(crate) fn pending_proposal_count_text_in(lang: Language, count: usize) -> String {
+    if count == 1 {
+        crate::i18n::tr_in(lang, "待审提案 1 条")
+    } else {
+        crate::i18n::trf_in(lang, "待审提案 {} 条", &[count.to_string()])
+    }
+}
+
 /// 保存格渲染：事实文本 + 有待审提案时附带同词表的 pending 计数。
 fn render_save_status(fact: &SaveStatusFact, lang: Language) -> String {
     let base = fact.render(lang);
@@ -850,10 +861,7 @@ fn render_save_status(fact: &SaveStatusFact, lang: Language) -> String {
     if pending == 0 {
         base
     } else {
-        format!(
-            "{base} · {}",
-            crate::i18n::trf_in(lang, "待审提案 {} 条", &[pending.to_string()])
-        )
+        format!("{base} · {}", pending_proposal_count_text_in(lang, pending))
     }
 }
 
@@ -865,11 +873,14 @@ pub(super) fn set_save_status_fact(ui: &MainWindow, fact: SaveStatusFact, succee
     ui.set_save_succeeded(succeeded);
 }
 
-/// 语言切换时按新语言重渲染状态栏保存格。
+/// 语言切换时按新语言重渲染状态栏保存格与 AI 抽屉的待审计数。
 pub(super) fn refresh_save_status_language(ui: &MainWindow) {
+    let lang = current_language();
+    let pending = SAVE_STATUS_PENDING_PROPOSALS.with(std::cell::Cell::get);
+    ui.set_pending_proposal_count_text(pending_proposal_count_text_in(lang, pending).into());
     SAVE_STATUS_FACT.with(|slot| {
         if let Some(fact) = slot.borrow().as_ref() {
-            ui.set_save_status(render_save_status(fact, current_language()).into());
+            ui.set_save_status(render_save_status(fact, lang).into());
         }
     });
 }
@@ -880,6 +891,10 @@ pub(super) fn set_pending_proposal_count(ui: &MainWindow, count: i32) {
     let changed = SAVE_STATUS_PENDING_PROPOSALS.with(|slot| slot.replace(count) != count);
     if changed {
         refresh_save_status_language(ui);
+    } else {
+        ui.set_pending_proposal_count_text(
+            pending_proposal_count_text_in(current_language(), count).into(),
+        );
     }
 }
 

@@ -18479,10 +18479,15 @@ fn read_id(object: &Map<String, Value>, field: &str) -> Result<EntityId, Fault> 
         .get(field)
         .ok_or_else(|| missing(field, "26 字符 ULID 字符串"))?;
     let text = value.as_str().ok_or_else(|| {
-        Fault::invalid_param_msg(format!("`{field}` 必须是字符串, 实际收到 {value}"))
+        fault_json!(invalid_param, format!("`{field}` 必须是字符串, 实际收到 {value}"), "field": field,
+                "reason": format!("{field}MustBeString"),
+                "received": value,)
     })?;
-    EntityId::from_str(text)
-        .map_err(|error| Fault::invalid_param_msg(format!("`{field}` 不是合法 ULID: {error}")))
+    EntityId::from_str(text).map_err(|error| {
+        fault_json!(invalid_param, format!("`{field}` 不是合法 ULID: {error}"), "field": field,
+                "reason": "invalidUlid",
+                "expected": "26 字符 ULID 字符串",)
+    })
 }
 
 #[cfg(test)]
