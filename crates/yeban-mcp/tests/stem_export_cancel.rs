@@ -33,6 +33,7 @@ fn export(
         start_tick: None,
         end_tick: None,
         section: None,
+        overwrite: false,
     };
     let started = Instant::now();
     let batch = export_streaming_with_progress_cancellable(

@@ -465,6 +465,11 @@ pub struct StemRequest {
     pub end_tick: Option<u64>,
     /// section 寻址时的 `(id, name)` 回显（ISS-MY9ZPVUY-F1C0BF）。
     pub section: Option<(EntityId, String)>,
+    /// T-FIX-2021333 (ISS-MYCEFC9P-3C7707): caller explicitly allowed
+    /// replacing existing stem files and the manifest (default `false`:
+    /// existing targets refuse with CONFLICT). Echoed in every request
+    /// surface so a successful overwrite is never silent about its mode.
+    pub overwrite: bool,
 }
 
 impl StemRequest {
@@ -487,6 +492,7 @@ impl StemRequest {
             "endTick": self.end_tick,
             "sectionId": self.section.as_ref().map(|(id, _)| id.to_canonical_string()),
             "sectionName": self.section.as_ref().map(|(_, name)| name.clone()),
+            "overwrite": self.overwrite,
         })
     }
 
@@ -765,6 +771,16 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
             ));
         }
     };
+    let overwrite = match arguments.get("overwrite") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(other) => {
+            return Err(Fault::invalid_param(
+                "`overwrite` must be a boolean",
+                json!({ "field": "overwrite", "received": other }),
+            ));
+        }
+    };
     let start_tick = parse_tick_argument(arguments, "startTick")?;
     let end_tick = parse_tick_argument(arguments, "endTick")?;
     if let (Some(start), Some(end)) = (start_tick, end_tick)
@@ -785,6 +801,7 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
         start_tick,
         end_tick,
         section: None,
+        overwrite,
     })
 }
 
@@ -1085,11 +1102,13 @@ pub struct StemBatch {
     pub duration_source: &'static str,
     /// T-FIX-2020754: exportEnd 截断/回退警告（无则 `None`）。
     pub export_end_warning: Option<Value>,
-    /// `ISS-MYCEFC9P-3C7707`：本次调用是否带 `overwrite:true`（回执/manifest/预览回显）。
+    /// `ISS-MYCEFC9P-3C7707` / T-FIX-2021333：本次调用是否带 `overwrite:true`
+    /// （回执/manifest/预览回显）。
     pub overwrite: bool,
-    /// `ISS-MYCEFC9P-3C7707`：本次被覆盖的既有文件（分轨目标 + 既有 manifest）；
-    /// `overwrite=false` 时恒为空。
-    pub overwritten_files: Vec<PathBuf>,
+    /// T-FIX-2021333：本次实际被覆盖的既有文件（分轨目标 + 既有 manifest）；
+    /// `overwrite=false` 或无既有目标时为空。响应/manifest 同时以
+    /// `overwrittenFiles` 与 `overwrittenPaths` / `overwrittenCount` 披露。
+    pub overwritten_paths: Vec<PathBuf>,
     /// `ISS-MYAHZ171-038273`：上次导出留下的 manifest 里登记过、本次未再产出的旧分轨
     /// 文件（仍留在 outDir，新 manifest 只描述本次导出）；无则空。
     pub stale_stem_files: Vec<PathBuf>,
@@ -1220,7 +1239,7 @@ impl StemBatch {
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
-        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
+        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_paths);
         insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, completed.len());
         insert_stale_cleanup(&mut value, stale_cleanup);
@@ -1298,7 +1317,7 @@ impl StemBatch {
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
-        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
+        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_paths);
         insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, self.stems.len());
         value
@@ -1399,7 +1418,7 @@ impl StemBatch {
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
-        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
+        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_paths);
         insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, completed.len());
         insert_stale_cleanup(&mut value, stale_cleanup);
@@ -1560,7 +1579,7 @@ pub fn duplicate_track_ids_warning(duplicate_ids: &[EntityId]) -> Value {
     })
 }
 
-/// `overwrite:true` 覆盖既有文件的明确披露（`ISS-MYCEFC9P-3C7707`）。
+/// `overwrite:true` 覆盖既有文件的明确披露（`ISS-MYCEFC9P-3C7707` / T-FIX-2021333）。
 #[must_use]
 pub fn overwritten_files_warning(files: &[PathBuf]) -> Value {
     let paths = files
@@ -1573,40 +1592,49 @@ pub fn overwritten_files_warning(files: &[PathBuf]) -> Value {
         "severity": "warning",
         "blocking": false,
         "overwrittenFiles": paths,
+        "overwrittenPaths": paths,
         "overwrittenCount": count,
-        "message": "overwrite=true 覆盖了既有文件（按确认清单原子替换）；被覆盖文件见 overwrittenFiles。",
+        "message": "overwrite=true 覆盖了既有文件（按确认清单原子替换）；被覆盖文件见 overwrittenFiles / overwrittenPaths。",
         "hint": "需要保留旧产物时换一个空 outDir 或先备份；新回执/manifest 描述的只是本次导出的文件。",
     })
 }
 
-/// 回执 / manifest / 预览共用：回显 `overwrite` 并披露被覆盖的既有文件。
+/// 回执 / manifest / 预览共用：回显 `overwrite` 并披露被覆盖的既有文件
+/// （同时提供 `overwrittenFiles` 与 T-FIX-2021333 的
+/// `overwrittenPaths` / `overwrittenCount` 两个命名面）。
 pub(crate) fn insert_overwrite_disclosure(
     value: &mut Value,
     overwrite: bool,
-    overwritten_files: &[PathBuf],
+    overwritten_paths: &[PathBuf],
 ) {
     let Some(object) = value.as_object_mut() else {
         return;
     };
     object.insert("overwrite".to_owned(), json!(overwrite));
-    if overwritten_files.is_empty() {
+    if overwritten_paths.is_empty() {
         return;
     }
-    object.insert(
-        "overwrittenFiles".to_owned(),
-        json!(
-            overwritten_files
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>()
-        ),
-    );
-    let warning = overwritten_files_warning(overwritten_files);
+    let paths: Vec<String> = overwritten_paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    object.insert("overwrittenFiles".to_owned(), json!(paths));
+    object.insert("overwrittenPaths".to_owned(), json!(paths));
+    object.insert("overwrittenCount".to_owned(), json!(paths.len()));
+    let warning = overwritten_files_warning(overwritten_paths);
     match object.get_mut("warnings") {
         Some(Value::Array(existing)) => existing.push(warning),
         _ => {
             object.insert("warnings".to_owned(), Value::Array(vec![warning]));
         }
+    }
+    if let Some(count) = object
+        .get("warnings")
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        && object.contains_key("warningCount")
+    {
+        object.insert("warningCount".to_owned(), Value::from(count));
     }
 }
 
@@ -2010,6 +2038,11 @@ pub fn export_with_overwrite(
     assets: &dyn render::AssetStore,
     overwrite: bool,
 ) -> Result<StemBatch, Fault> {
+    // T-FIX-2021333: the batch request echo must carry the effective
+    // overwrite value even when a caller passes it beside the request.
+    let mut request = request.clone();
+    request.overwrite = overwrite;
+    let request = &request;
     let all_existing: Vec<PathBuf> = if overwrite {
         let mut paths = Vec::new();
         if let Ok(entries) = std::fs::read_dir(&request.out_dir) {
@@ -2248,7 +2281,8 @@ fn cancelled_batch(
         duration_source: "auto.lastNote",
         export_end_warning: None,
         overwrite: false,
-        overwritten_files: Vec::new(),
+        // Cancelled batches commit nothing, so nothing was overwritten.
+        overwritten_paths: Vec::new(),
         stale_stem_files: Vec::new(),
     }
 }
@@ -2488,13 +2522,6 @@ fn export_with_sink(
     enforce_windows_path_limit(&manifest_path, request)?;
     let overwrite = confirmed_overwrite_targets.is_some();
     let manifest_existed = manifest_path.symlink_metadata().is_ok();
-    let mut overwritten_files = Vec::new();
-    if overwrite {
-        overwritten_files.extend(conflicting_targets.iter().cloned());
-        if manifest_existed {
-            overwritten_files.push(manifest_path.clone());
-        }
-    }
     let stale_stem_files = if overwrite {
         stale_stem_files(&request.out_dir, &stem_targets)
     } else {
@@ -2523,6 +2550,13 @@ fn export_with_sink(
         return Err(collisions_fault(&unconfirmed_targets, why));
     }
     store::guard_file_output(&manifest_path, Some(project_path), "json")?;
+    // T-FIX-2021333: preflight passed, so every pre-existing target here
+    // is confirmed for replacement; record exactly those paths (stem
+    // WAVs plus a pre-existing manifest) for response/manifest disclosure.
+    let mut overwritten_paths = existing_stem_targets(&stem_targets);
+    if manifest_path.symlink_metadata().is_ok() {
+        overwritten_paths.push(manifest_path.clone());
+    }
     let planned_ids = planned
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
@@ -3061,6 +3095,17 @@ fn export_with_sink(
             master,
         ));
     }
+    // T-FIX-2021333: only claim paths this batch actually replaces --
+    // completed stems, plus the manifest unless a zero-commit cancel
+    // leaves the old manifest untouched.
+    let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
+    let overwritten_paths: Vec<PathBuf> = overwritten_paths
+        .into_iter()
+        .filter(|path| {
+            stems.iter().any(|row| &row.path == path)
+                || (path == &manifest_path && !(cancelled && stems.is_empty()))
+        })
+        .collect();
     Ok(StemBatch {
         request: request.clone(),
         stems,
@@ -3089,7 +3134,7 @@ fn export_with_sink(
             })
             .cloned(),
         overwrite,
-        overwritten_files,
+        overwritten_paths,
         stale_stem_files,
     })
 }

@@ -15364,7 +15364,7 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if let Some(range) = &range {
         request.section = range.section.clone();
     }
-    let overwrite = arg_bool(call, "overwrite", false);
+    let overwrite = request.overwrite;
     // ISS-MYAJYFR2-60BDBD：任一 stem/manifest 目标已被在途异步渲染
     // 声明时响亮拒绝——否则 stems 先报 partial=false 成功，随后被
     // 在途 render 静默覆盖，manifest 与磁盘失真。与 async-vs-async
@@ -21510,11 +21510,7 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
     // skips them, never promised as phantom stems.
     let (planned, skipped) = stems::preview_plan(project, &request)?;
     let paths: Vec<std::path::PathBuf> = planned.iter().map(|(_, path)| path.clone()).collect();
-    let overwrite = call
-        .arguments
-        .get("overwrite")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let overwrite = request.overwrite;
     // ISS-MY9VL1O6-1ABD4C: dryRun 必须与真实执行同口径拒绝目录目标
     // （stem 或 manifest 落点是目录），不得预览假成功。
     for path in &paths {
@@ -21574,6 +21570,7 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         }
     }
     preview["sampleRate"] = serde_json::json!(request.effective_sample_rate(project).hz());
+    preview["request"] = request.to_value();
     preview["durationSeconds"] = serde_json::json!(
         basis_frames as f64 / f64::from(request.effective_sample_rate(project).hz().max(1))
     );

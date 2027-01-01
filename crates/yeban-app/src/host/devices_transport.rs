@@ -8878,10 +8878,14 @@ pub(super) fn resolve_proposal(
             // T-FIX-2021184：处置已保存提案（拒绝/采纳）改变提案段 ⇒ 工程变脏，
             // 状态栏必须当场按账本刷新；只刷抽屉会停在「已保存」假成功，
             // 直到下一次编辑/撤销才翻正。
+            // T-FIX-2020794：采纳 setParam 等提案后主线文档已变；必须与
+            // undo/redo 共用同一全量重投影路径，立即刷新设备卡参数控件
+            // （旋钮数值/读数）及状态栏，不能只刷保存状态、等用户手动
+            // Ctrl+Z→Ctrl+Shift+Z 才重画。
             #[cfg(feature = "in-process-mcp")]
             if let Some(authority) = source.authority() {
                 let port = crate::undo::UndoPort::from_authority(authority.clone());
-                super::project_io::refresh_save_status_after_edit(ui, &port);
+                super::roll_editing::refresh_undo_window(ui, &port, true);
             }
         }
         Err(message) => {
