@@ -92,7 +92,7 @@ tick → 帧（seek 用）    frames = round(tick × tick_den / tick_num)      �
 ```
 
 代码：`transport.rs:497`（`advance_frames`）、`transport.rs:583/589`（`ticks_for_frames` / `frames_for_tick`）。
-`samples_per_tick` 侧（`crates/yeban-engine/src/synth.rs:4325` 的投影层）用的是同一关系的 `f64` 形态，seek 的**四舍五入**
+`samples_per_tick` 侧（`crates/yeban-engine/src/synth.rs:4871` 的投影层）用的是同一关系的 `f64` 形态，seek 的**四舍五入**
 与它同口径（`tick_to_sample` 也是 `.round()`）—— 因此"定位到 tick t"落在投影层给 t 处音符安排的
 同一个样本上。
 

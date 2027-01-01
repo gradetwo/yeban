@@ -861,7 +861,6 @@ docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3033
 docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3049
 
 # docs/ledger/transport-engine-notes.md
-docs/ledger/transport-engine-notes.md crates/yeban-engine/src/synth.rs:4325
 docs/ledger/transport-engine-notes.md host.rs:13316
 docs/ledger/transport-engine-notes.md src/host.rs:12974
 docs/ledger/transport-engine-notes.md src/host.rs:13188
