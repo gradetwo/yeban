@@ -575,6 +575,10 @@ pub struct CoupledErhuEngine {
     bow_change_env: f32,
     finger_press_target: f32,
     cross_damp_env: f32,
+    bow_vel_alpha: f32,
+    bow_force_alpha: f32,
+    bow_change_soften: f32,
+    cross_damp_strength: f32,
     params: CalibratedErhuParams,
     out_lp_l: f32,
     out_lp_r: f32,
@@ -651,6 +655,10 @@ impl CoupledErhuEngine {
             bow_change_env: 0.0,
             finger_press_target: 0.0,
             cross_damp_env: 0.0,
+            bow_vel_alpha: 0.0018,
+            bow_force_alpha: 0.0022,
+            bow_change_soften: 0.24,
+            cross_damp_strength: 0.032,
             params,
             out_lp_l: 0.0,
             out_lp_r: 0.0,
@@ -751,6 +759,20 @@ impl CoupledErhuEngine {
         self.target_bow_force = bow_force.max(0.0);
     }
 
+    /// 配置二胡运弓响应与换弓/跨弦柔化参数（供 HL 乐句表现力闭环调优）。
+    pub fn set_articulation(
+        &mut self,
+        bow_vel_alpha: f32,
+        bow_force_alpha: f32,
+        bow_change_soften: f32,
+        cross_damp_strength: f32,
+    ) {
+        self.bow_vel_alpha = bow_vel_alpha.clamp(0.0008, 0.0060);
+        self.bow_force_alpha = bow_force_alpha.clamp(0.0010, 0.0060);
+        self.bow_change_soften = bow_change_soften.clamp(0.08, 0.45);
+        self.cross_damp_strength = cross_damp_strength.clamp(0.010, 0.065);
+    }
+
     /// 耦合声学引擎接口。
     #[inline]
     pub fn process_sample(&mut self) -> (f32, f32) {
@@ -779,8 +801,8 @@ impl CoupledErhuEngine {
         } else {
             self.cur_freq = self.target_freq;
         }
-        self.bow_vel += 0.0018 * (self.target_bow_vel - self.bow_vel);
-        self.bow_force += 0.0022 * (self.target_bow_force - self.bow_force);
+        self.bow_vel += self.bow_vel_alpha * (self.target_bow_vel - self.bow_vel);
+        self.bow_force += self.bow_force_alpha * (self.target_bow_force - self.bow_force);
         self.finger_press += 0.008 * (self.finger_press_target - self.finger_press);
         self.cross_damp_env *= 0.9954; // ~4.5 ms 跨弦平滑阻尼衰减
         if (self.prev_bow_vel * self.bow_vel) < 0.0
@@ -801,7 +823,7 @@ impl CoupledErhuEngine {
         };
         let speed_norm = (libm::fabsf(eff_bow_vel) / 0.16).min(1.0);
         let z0_scale = z0_act / 0.24_f32;
-        let change_soften = 1.0 - 0.24 * self.bow_change_env;
+        let change_soften = 1.0 - self.bow_change_soften * self.bow_change_env;
         let raw_force = self.bow_force
             * self.params.bow_force_scale
             * z0_scale
@@ -846,7 +868,7 @@ impl CoupledErhuEngine {
         // 精确补偿四段波导 1-sample 写入延迟 + 全部一阶低通群延迟，保证全把位音准 < 2 cents
         let lp_delay_total = (finger_lp / (1.0 - finger_lp).max(0.1))
             + 3.0 * (seg_lp / (1.0 - seg_lp));
-        let total_half = (0.5 * self.fs / eff_freq + 0.65 - 0.5 * lp_delay_total).max(4.0);
+        let total_half = (0.5 * self.fs / eff_freq + 1.00 - 0.5 * lp_delay_total).max(4.0);
         let d_bridge = (total_half * beta).max(1.5);
         let d_nut = (total_half * (1.0 - beta)).max(2.0);
 
@@ -862,7 +884,7 @@ impl CoupledErhuEngine {
         // 3. 发送波向琴码与指端传播
         self.seg_bow_to_bridge
             .write_damped(v_to_bridge, 0.9994, seg_lp);
-        let cross_gain = 0.9993 * (1.0 - 0.032 * self.cross_damp_env);
+        let cross_gain = 0.9993 * (1.0 - self.cross_damp_strength * self.cross_damp_env);
         self.seg_bow_to_nut.write_damped(v_to_nut, cross_gain, seg_lp);
 
         // 指端悬空柔性反射（反相 + 柔性高频阻尼）
@@ -947,13 +969,14 @@ impl CoupledErhuEngine {
         self.f2_z1_r = B2_1 * y1_r - A2_1 * y2_r + self.f2_z2_r;
         self.f2_z2_r = B2_2 * y1_r - A2_2 * y2_r;
 
-        // 轻度单阶柔和超高频滤波（保留 3.2-7 kHz 丝滑弓毛空气感，消除数码毛刺）
-        let a = self.params.body_lp_alpha.clamp(0.0, 0.80);
+        // 轻度单阶动态运弓高频滤波（弱弓 p 温润丝绒，强弓 f 自动舒展 1.2-4.2 kHz 歌唱亮度，消除静态频谱僵硬感）
+        let bow_energy = ((libm::fabsf(eff_bow_vel) * 3.6 + eff_bow_force * 2.2) * 0.5).clamp(0.0, 1.0);
+        let a = (self.params.body_lp_alpha + 0.18 * (1.0 - bow_energy)).clamp(0.06, 0.55);
         self.out_lp_l = (1.0 - a) * y2_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * y2_r + a * self.out_lp_r;
         // 校准名义电平 + 隔直前奇对称柔和饱和（消除强拉 +15 dBFS 溢出削波，同时保证零直流偏移）
-        let sat_l = 0.98 * libm::tanhf((self.out_lp_l * 0.15) / 0.98);
-        let sat_r = 0.98 * libm::tanhf((self.out_lp_r * 0.15) / 0.98);
+        let sat_l = 0.98 * libm::tanhf((self.out_lp_l * 0.125) / 0.98);
+        let sat_r = 0.98 * libm::tanhf((self.out_lp_r * 0.125) / 0.98);
         let out_l = self.dc_l.process(sat_l);
         let out_r = self.dc_r.process(sat_r);
         (out_l, out_r)
@@ -1505,5 +1528,62 @@ mod tests {
         }
         assert!(s_pk < 0.99, "Sanxian exceeded 0 dBFS headroom: peak={s_pk}");
         assert!((s_dc / 12_000.0).abs() < 0.002, "Sanxian DC offset too high");
+    }
+
+    /// Shift-Left 门禁：二胡全把位 (D4..A5) 音准误差 < 6.5 cents 且弱弓 (pp) 稳定周期起振。
+    #[test]
+    fn shift_left_erhu_full_range_intonation_and_pp_stability() {
+        let fs = 48_000.0_f32;
+        for &f0 in &[293.66_f32, 392.00, 440.00, 587.33, 659.25, 880.00] {
+            let mut erhu = CoupledErhuEngine::new(fs);
+            erhu.set_bow_state(f0, 0.14, 0.14, 0.015, 0.0);
+            let n = (0.45 * fs) as usize;
+            let mut buf = Vec::with_capacity(n);
+            for _ in 0..n {
+                let (l, r) = erhu.process_sample();
+                let m = 0.5 * (l + r);
+                assert!(m.is_finite());
+                buf.push(m);
+            }
+            let seg = &buf[(0.28 * fs) as usize..(0.28 * fs) as usize + 2048];
+            let mean = seg.iter().sum::<f32>() / seg.len() as f32;
+            let e0: f32 = seg.iter().map(|&x| (x - mean) * (x - mean)).sum();
+            assert!(e0 > 0.1, "Erhu pp failed to oscillate at {f0:.1}Hz");
+            let lmin = ((fs / (f0 * 1.15)) as usize).max(12);
+            let lmax = ((fs / (f0 * 0.85)) as usize).min(seg.len() / 2);
+            let ac_at = |lg: usize| -> f32 {
+                let mut acc = 0.0_f32;
+                for i in 0..(seg.len() - lg) {
+                    acc += (seg[i] - mean) * (seg[i + lg] - mean);
+                }
+                acc
+            };
+            let mut best_lag = lmin;
+            let mut best_val = -1e9_f32;
+            for lg in lmin..=lmax {
+                let v = ac_at(lg);
+                if v > best_val {
+                    best_val = v;
+                    best_lag = lg;
+                }
+            }
+            let r = best_val / (e0 + 1e-12);
+            assert!(r > 0.85, "Erhu pp harmonicity too low at {f0:.1}Hz: r={r:.3}");
+            let mut lag_f = best_lag as f32;
+            if best_lag > lmin && best_lag < lmax {
+                let y0 = ac_at(best_lag - 1);
+                let y1 = best_val;
+                let y2 = ac_at(best_lag + 1);
+                let den = y0 - 2.0 * y1 + y2;
+                if den.abs() > 1e-12 {
+                    lag_f += (0.5 * (y0 - y2) / den).clamp(-0.5, 0.5);
+                }
+            }
+            let cents = 1200.0 * ((fs / lag_f) / f0).log2();
+            assert!(
+                cents.abs() < 6.5,
+                "Erhu intonation drift at {f0:.1}Hz: {cents:+.2} cents"
+            );
+        }
     }
 }

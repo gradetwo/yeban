@@ -1695,6 +1695,13 @@ pub struct JetCylindricalBore {
     tight_smooth: f32,
     pm_smooth: f32,
     f0_smooth: f32,
+    // 可调演奏法时间常数（默认值与历史完全一致，供 HL 表现力闭环调优）
+    pm_atk_alpha: f32,
+    pm_rel_alpha: f32,
+    tongue_tau_s: f32,
+    f0_tongue_tau_s: f32,
+    f0_legato_tau_s: f32,
+    tongue_damp_coeff: f32,
     slap_lp: f32,
     dc_out: DcBlocker,
     dc_side: DcBlocker,
@@ -1754,6 +1761,12 @@ impl JetCylindricalBore {
             tight_smooth: 0.45,
             pm_smooth: 0.0,
             f0_smooth: 523.25,
+            pm_atk_alpha: 0.008,
+            pm_rel_alpha: 0.008,
+            tongue_tau_s: 0.0026,
+            f0_tongue_tau_s: 0.0018,
+            f0_legato_tau_s: 0.0038,
+            tongue_damp_coeff: 0.28,
             slap_lp: 0.0,
             dc_out: DcBlocker::new(30.0, sr),
             dc_side: DcBlocker::new(30.0, sr),
@@ -1806,6 +1819,12 @@ impl JetCylindricalBore {
             tight_smooth: 0.45,
             pm_smooth: 0.0,
             f0_smooth: 293.66,
+            pm_atk_alpha: 0.008,
+            pm_rel_alpha: 0.008,
+            tongue_tau_s: 0.0026,
+            f0_tongue_tau_s: 0.0018,
+            f0_legato_tau_s: 0.0038,
+            tongue_damp_coeff: 0.28,
             slap_lp: 0.0,
             dc_out: DcBlocker::new(26.0, sr),
             dc_side: DcBlocker::new(26.0, sr),
@@ -1884,8 +1903,14 @@ impl JetCylindricalBore {
         let cyclo = 0.35 + 0.65 * sech2;
         let dp_vortex = self.kappa_noise * (1.0 + 1.8 * flut_turb) * v_pow25 * cyclo * colored_noise;
 
-        // 射流负阻驱动（低气压风门收窄等效灵敏度提升，保持满气压不变的同时实现 pp 快速柔和起振）
-        let drive_env = v_jet * (0.38 + 0.62 * v_jet);
+        // 射流负阻驱动（竹笛弱奏缩窄风门 + 高音区聚气补偿，防止 pp 与高音 D6 跌破 Hopf 起振阈值闷死；洞箫保持原曲线）
+        let drive_env = if self.is_dongxiao {
+            v_jet * (0.38 + 0.62 * v_jet)
+        } else {
+            let reg_boost = 1.0 + 0.30 * ((self.f0_smooth - 560.0) / 620.0).clamp(0.0, 1.0);
+            let v_pp = libm::powf(v_jet.max(0.0), 0.72);
+            (v_pp * (0.82 + 0.18 * v_jet) * reg_boost).min(1.45)
+        };
         let jet_drive = self.g_jet_0 * drive_env * 0.48 * th;
         (jet_drive + dp_vortex + tongue_burst).clamp(-2.0, 2.0)
     }
@@ -1893,15 +1918,20 @@ impl JetCylindricalBore {
     /// 处理单样本，返回立体声输出。
     pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
         let pm_target = ctrl.breath_pressure.clamp(0.0, 1.35);
-        self.pm_smooth += 0.008 * (pm_target - self.pm_smooth);
+        let pm_a = if pm_target >= self.pm_smooth {
+            self.pm_atk_alpha
+        } else {
+            self.pm_rel_alpha
+        };
+        self.pm_smooth += pm_a * (pm_target - self.pm_smooth);
         let f0_target = ctrl.target_hz.clamp(160.0, 2600.0);
-        // 舌吐阀门物理平滑（~2.6 ms 舌尖开闭时间常数，消除 1-sample 阶跃咔嗒“啪啪”声）
+        // 舌吐阀门物理平滑（默认 ~2.6 ms 舌尖开闭时间常数，消除 1-sample 阶跃咔嗒“啪啪”声）
         let tongue_tgt = ctrl.tongue_valve.clamp(0.0, 1.0);
-        let tongue_a = (1.0 - libm::expf(-1.0 / (0.0026 * self.sample_rate))).clamp(0.003, 0.04);
+        let tongue_a = (1.0 - libm::expf(-1.0 / (self.tongue_tau_s * self.sample_rate))).clamp(0.003, 0.04);
         self.tongue_smooth += tongue_a * (tongue_tgt - self.tongue_smooth);
         let tongue = self.tongue_smooth;
         // 音高平滑：待舌阻深度闭合后（>0.65）温和提速换指，始终保持亚声速分数延迟滑动，杜绝多普勒爆音
-        let f0_tau = if tongue > 0.65 { 0.0018 } else { 0.0038 };
+        let f0_tau = if tongue > 0.65 { self.f0_tongue_tau_s } else { self.f0_legato_tau_s };
         let f0_a = (1.0 - libm::expf(-1.0 / (f0_tau * self.sample_rate))).clamp(0.002, 0.025);
         self.f0_smooth += f0_a * (f0_target - self.f0_smooth);
         // 舌吐释放平滑气团（经低通柔化并对称送入 2x 子步，避免单样本狄拉克尖峰脉冲）
@@ -2013,7 +2043,7 @@ impl JetCylindricalBore {
         self.diplexer.set_cutoff(self.f_c_holes, self.sample_rate);
         let (p_lp, p_hp) = self.diplexer.split(p_end);
         // 开管指孔负反射（舌阻吐音期间同步衰减管腔旧驻波，避免快吐音串音粘连）
-        let tongue_bore_damp = 1.0 - 0.28 * tongue;
+        let tongue_bore_damp = 1.0 - self.tongue_damp_coeff * tongue;
         self.l2_bwd.push((-0.955 * tongue_bore_damp * p_lp + 0.16 * slap).clamp(-2.5, 2.5));
 
         // 总辐射声场 = 音孔/管端高通辐射 + 吹口侧微辐射 + 笛膜单极加速度辐射（竹笛特有清脆穿透）
@@ -2060,6 +2090,24 @@ impl CoupledDiziEngine {
     /// 重置竹笛引擎状态。
     pub fn reset(&mut self) {
         self.core.reset();
+    }
+
+    /// 配置竹笛运吐与气息平滑时间常数（供 HL 乐句表现力闭环调优）。
+    pub fn set_articulation(
+        &mut self,
+        pm_atk_alpha: f32,
+        pm_rel_alpha: f32,
+        tongue_tau_s: f32,
+        f0_tongue_tau_s: f32,
+        f0_legato_tau_s: f32,
+        tongue_damp_coeff: f32,
+    ) {
+        self.core.pm_atk_alpha = pm_atk_alpha.clamp(0.003, 0.030);
+        self.core.pm_rel_alpha = pm_rel_alpha.clamp(0.003, 0.025);
+        self.core.tongue_tau_s = tongue_tau_s.clamp(0.0014, 0.0060);
+        self.core.f0_tongue_tau_s = f0_tongue_tau_s.clamp(0.0012, 0.0050);
+        self.core.f0_legato_tau_s = f0_legato_tau_s.clamp(0.0020, 0.0120);
+        self.core.tongue_damp_coeff = tongue_damp_coeff.clamp(0.10, 0.55);
     }
 
     /// 处理单样本，返回立体声输出。
@@ -2556,5 +2604,44 @@ mod tests {
             max_d2_norm < 0.35,
             "Dizi transition click/pop detected: normalized |d2|={max_d2_norm:.3}"
         );
+    }
+
+    /// Shift-Left 门禁：竹笛全音区弱奏 (pp, p=0.46) 与高音 D6 不得跌破 Hopf 阈值闷死。
+    #[test]
+    fn shift_left_dizi_pp_high_register_oscillation() {
+        let fs = 48_000.0_f32;
+        for &(hz, tight, p) in &[
+            (440.00_f32, 0.40_f32, 0.46_f32),
+            (587.33, 0.50, 0.46),
+            (783.99, 0.62, 0.46),
+            (880.00, 0.68, 0.46),
+            (1174.66, 0.78, 0.46),
+            (1174.66, 0.78, 0.70),
+        ] {
+            let mut dizi = CoupledDiziEngine::new(fs, DiziParams::default());
+            let n = (0.45 * fs) as usize;
+            let mut sq_sum = 0.0_f32;
+            let mut cnt = 0usize;
+            for i in 0..n {
+                let atk = ((i as f32 / fs) / 0.025).min(1.0);
+                let (l, r) = dizi.tick(&JetWindControl {
+                    breath_pressure: p * atk,
+                    target_hz: hz,
+                    embouchure_tightness: tight,
+                    ..JetWindControl::default()
+                });
+                let m = 0.5 * (l + r);
+                assert!(m.is_finite());
+                if i >= (0.25 * fs) as usize {
+                    sq_sum += m * m;
+                    cnt += 1;
+                }
+            }
+            let rms = (sq_sum / cnt as f32).sqrt();
+            assert!(
+                rms > 0.020,
+                "Dizi pp/high-register choke at {hz:.1}Hz p={p:.2}: steady_rms={rms:.4}"
+            );
+        }
     }
 }

@@ -215,56 +215,90 @@ fn render_erhu_erquan() -> Vec<(f32, f32)> {
         ErhuNote { dur_s: 0.48, freq: 293.66, bv:  0.00, bf: 0.00, glide_s: 0.05, vib_semi: 0.00, vib_rate: 4.4, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 离弓余韵
     ];
 
+    // CMA-ES 24 维整曲 HL 最优运弓响应与谷底对齐换弓参数（高把位快弓轻压 + 手腕回转谷底）
+    erhu.set_articulation(0.00221, 0.00296, 0.3170, 0.0427);
     let total_s: f32 = score.iter().map(|n| n.dur_s).sum();
     let total = (total_s * FS_F) as usize;
     let mut out = Vec::with_capacity(total + 64);
+    let pre_turn_s = 0.02108_f32;
 
-    for note in score {
-        let seg_len = ((note.dur_s * FS_F) as usize).max(1);
-        erhu.set_vibrato_style(note.vib_rate, note.vib_delay);
+    for (idx, note) in score.iter().enumerate() {
+        let dur_eff = if note.bv.abs() < 1e-4 { (note.dur_s * 0.9431).max(0.025) } else { note.dur_s };
+        let seg_len = ((dur_eff * FS_F) as usize).max(1);
+        let (bv_reg, bf_reg) = if note.freq < 400.0 {
+            (1.0897_f32, 0.8965_f32)
+        } else if note.freq < 540.0 {
+            (1.1928, 1.0268)
+        } else {
+            (1.1628, 0.8698)
+        };
+        let role_mul = if note.freq >= 580.0 { 1.1073 } else if note.dur_s <= 0.14 { 0.8919 } else { 1.0 };
+        let is_open = (note.freq - 293.66).abs() < 2.5 || (note.freq - 440.0).abs() < 2.5;
+        let open_bf = if is_open { 0.9167 } else { 1.0 };
+        let bv_target = note.bv * bv_reg * role_mul;
+        let bf_target = note.bf * bf_reg * open_bf * (0.6 + 0.4 * role_mul);
+
+        let next_needs_turn = if !note.slur_out && note.bv.abs() > 1e-4 && idx + 1 < score.len() {
+            let nxt = &score[idx + 1];
+            nxt.bv.abs() > 1e-4 && (nxt.bv * note.bv < -1e-6 || (nxt.freq >= 435.0) != (note.freq >= 435.0))
+        } else {
+            false
+        };
+
+        erhu.set_vibrato_style(
+            (note.vib_rate * 0.9673).clamp(3.6, 6.8),
+            (note.vib_delay * 0.9849).clamp(0.06, 0.42),
+        );
+        let glide_eff = (note.glide_s * 0.8049).clamp(0.008, 0.24);
+        let vib_eff = (note.vib_semi * 1.0410).clamp(0.0, 0.42);
 
         for k in 0..seg_len {
-            if k == 0 || k % 64 == 0 {
+            if k == 0 || k % 32 == 0 {
                 let u = (k as f32 / seg_len as f32).clamp(0.0, 1.0);
+                let t_rem = ((seg_len - k) as f32 / FS_F).max(0.0);
                 let (bv_now, bf_now) = if note.bv.abs() < 1e-4 {
                     (0.0, note.bf)
                 } else {
-                    // 连弓首尾不截断音量，分弓/句首句尾做真实手腕呼吸渐入渐出
                     let att = if note.slur_in {
                         1.0
                     } else {
-                        let a = (u / 0.16).min(1.0);
+                        let a = (u / 0.1131).min(1.0);
                         0.22 + 0.78 * (a * a * (3.0 - 2.0 * a))
                     };
                     let rel = if note.slur_out {
                         1.0
                     } else {
-                        let r = ((1.0 - u) / 0.18).min(1.0);
+                        let r = ((1.0 - u) / 0.1828).min(1.0);
                         0.24 + 0.76 * (r * r * (3.0 - 2.0 * r))
                     };
-                    // 倾斜弓腹弧线（叹息弓法：先推高后柔收，或渐强推入下一音）
                     let peak = note.swell_peak.clamp(0.15, 0.85);
                     let phase = if u < peak {
                         0.5 * u / peak
                     } else {
                         0.5 + 0.5 * (u - peak) / (1.0 - peak)
                     };
-                    let belly = 0.74 + 0.34 * (std::f32::consts::PI * phase).sin();
+                    let belly = (1.0 - 0.55 * 0.3017) + 0.3017 * (std::f32::consts::PI * phase).sin();
                     let env = att * rel * belly;
-                    // 换把慢滑音前段微卸弓压，滑到位后稳压发声
-                    let shift_dip = if note.glide_s >= 0.12 && u < 0.18 {
-                        0.93 + 0.07 * (u / 0.18)
+                    let shift_dip = if note.glide_s >= 0.11 && u < 0.20 {
+                        (1.0 - 0.0789) + 0.0789 * (u / 0.20)
                     } else {
                         1.0
                     };
+                    let (turn_v, turn_f) = if next_needs_turn && t_rem < pre_turn_s {
+                        let tu = (1.0 - t_rem / pre_turn_s).clamp(0.0, 1.0);
+                        let ts = 0.5 * (1.0 - (std::f32::consts::PI * tu).cos());
+                        (1.0 - (1.0 - 0.3828) * ts, 1.0 - 0.28 * ts)
+                    } else {
+                        (1.0, 1.0)
+                    };
                     (
-                        note.bv * (0.58 + 0.44 * env),
-                        note.bf * (0.68 + 0.34 * env) * shift_dip,
+                        bv_target * (0.56 + 0.46 * env) * turn_v,
+                        bf_target * (0.66 + 0.36 * env) * shift_dip * turn_f,
                     )
                 };
 
                 if k == 0 {
-                    erhu.set_bow_state(note.freq, bv_now, bf_now, note.glide_s, note.vib_semi);
+                    erhu.set_bow_state(note.freq, bv_now, bf_now, glide_eff, vib_eff);
                 } else {
                     erhu.set_bow_expression(bv_now, bf_now);
                 }

@@ -39,6 +39,7 @@ HF_LIMITS_DB: Dict[str, Tuple[float, float]] = {
     "dongxiao": (-30.0, -34.0),
     "dizi": (-18.0, -24.0),
     "suona": (-8.0, -14.0),
+    "erhu": (-16.0, -24.0),
 }
 
 
