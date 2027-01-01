@@ -8219,13 +8219,12 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
             return;
         }
     };
+    let toast_lang = crate::host::current_language();
+    let selected_count = selected.len();
     if ops.is_empty() {
         update_toast(
             ui,
-            match menu {
-                ClipFadeMenu::Clear => "[编曲] 选中片段本来就没有淡化",
-                _ => "[编曲] 淡值未变",
-            },
+            clip_fade_toast_in(toast_lang, menu, selected_count, false),
         );
     } else {
         if port.commit_ops(now_ms(), "set clip fade", ops).is_err() {
@@ -8235,14 +8234,118 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
         refresh_undo_window(ui, port, true);
         update_toast(
             ui,
-            match menu {
-                ClipFadeMenu::InBeat | ClipFadeMenu::InBar => "[编曲] 已设置选中片段淡入",
-                ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => "[编曲] 已设置选中片段淡出",
-                ClipFadeMenu::Clear => "[编曲] 已移除选中片段淡化",
-            },
+            clip_fade_toast_in(toast_lang, menu, selected_count, true),
         );
         // T-FIX-2019924：包含式硬切提示在成功回执之后呈现，不被覆盖。
         report_clip_fade_containment_notices(ui, port, &selected[0]);
+    }
+}
+
+/// 片段淡化菜单的唯一文案入口：多选批量操作必须披露实际作用的选中片段数，
+/// 并按当前界面语言查词表（单片段保留原措辞，不出复数措辞）。
+#[must_use]
+pub(super) fn clip_fade_toast_in(
+    lang: crate::cli::Language,
+    menu: ClipFadeMenu,
+    count: usize,
+    applied: bool,
+) -> String {
+    if !applied {
+        return if count > 1 {
+            let id = match menu {
+                ClipFadeMenu::Clear => "[编曲] {} 个选中片段本来就没有淡化",
+                _ => "[编曲] {} 个选中片段的淡值未变",
+            };
+            crate::i18n::trf_in(lang, id, &[count.to_string()])
+        } else {
+            let id = match menu {
+                ClipFadeMenu::Clear => "[编曲] 选中片段本来就没有淡化",
+                _ => "[编曲] 淡值未变",
+            };
+            crate::i18n::tr_in(lang, id)
+        };
+    }
+    if count > 1 {
+        let id = match menu {
+            ClipFadeMenu::InBeat | ClipFadeMenu::InBar => "[编曲] 已设置 {} 个选中片段淡入",
+            ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => "[编曲] 已设置 {} 个选中片段淡出",
+            ClipFadeMenu::Clear => "[编曲] 已移除 {} 个选中片段淡化",
+        };
+        return crate::i18n::trf_in(lang, id, &[count.to_string()]);
+    }
+    let id = match menu {
+        ClipFadeMenu::InBeat | ClipFadeMenu::InBar => "[编曲] 已设置选中片段淡入",
+        ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => "[编曲] 已设置选中片段淡出",
+        ClipFadeMenu::Clear => "[编曲] 已移除选中片段淡化",
+    };
+    crate::i18n::tr_in(lang, id)
+}
+
+#[cfg(test)]
+mod clip_fade_toast_tests {
+    use super::{ClipFadeMenu, clip_fade_toast_in};
+    use crate::cli::Language;
+
+    /// T-FIX-2020709：批量淡化回执在 zh/en 都披露选中数量；单片段不出复数；
+    /// 空操作分支同样按语言与数量本地化。
+    #[test]
+    fn clip_fade_toast_discloses_batch_count_and_localizes() {
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::InBeat, 2, true),
+            "[编曲] 已设置 2 个选中片段淡入"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::OutBar, 3, true),
+            "[编曲] 已设置 3 个选中片段淡出"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::Clear, 2, true),
+            "[编曲] 已移除 2 个选中片段淡化"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::InBeat, 1, true),
+            "[编曲] 已设置选中片段淡入"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::OutBeat, 1, true),
+            "[编曲] 已设置选中片段淡出"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::Clear, 1, true),
+            "[编曲] 已移除选中片段淡化"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::Clear, 2, false),
+            "[编曲] 2 个选中片段本来就没有淡化"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::ZhCn, ClipFadeMenu::InBar, 2, false),
+            "[编曲] 2 个选中片段的淡值未变"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::EnUs, ClipFadeMenu::InBeat, 2, true),
+            "[Arrange] Set fade-in on 2 selected clips"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::EnUs, ClipFadeMenu::OutBeat, 3, true),
+            "[Arrange] Set fade-out on 3 selected clips"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::EnUs, ClipFadeMenu::Clear, 2, true),
+            "[Arrange] Removed fades from 2 selected clips"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::EnUs, ClipFadeMenu::InBeat, 1, true),
+            "[Arrange] Set fade-in on selected clips"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::EnUs, ClipFadeMenu::InBeat, 2, false),
+            "[Arrange] Fade values unchanged for 2 selected clips"
+        );
+        assert_eq!(
+            clip_fade_toast_in(Language::EnUs, ClipFadeMenu::Clear, 2, false),
+            "[Arrange] 2 selected clips already had no fade"
+        );
     }
 }
 

@@ -1490,6 +1490,7 @@ export component MainWindow inherits Window {
     callback clip-trim-cancel();
     callback clip-ulid-at(length, length) -> string;
     callback clip-select(string);
+    callback clip-context-select(string);
     callback clip-select-toggle(string);
     callback clip-rename(string, string);
     callback clip-gain-apply(string, string);
@@ -2936,6 +2937,7 @@ export component MainWindow inherits Window {
                     arrangement-hscroll-drag-to(target) => { root.arrangement-hscroll-drag-to(target); }
                     scroll-y-changed(y) => { root.arrangement-scroll-y-changed(y); }
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }
+                    clip-context-select(clip-ulid) => { root.clip-context-select(clip-ulid); }
                     clip-select-toggle(clip-ulid) => { root.clip-select-toggle(clip-ulid); }
                     clip-fade-step(ulid, side) => { root.clip-fade-handle-step(ulid, side); }
                     clip-fade-drag-grab(ulid, edge, x) => { return root.clip-fade-drag-grab(ulid, edge, x); }

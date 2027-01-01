@@ -8771,3 +8771,36 @@ msgstr "{} verbliebene temporäre Datei(en) eines früheren Exports bereinigt"
 
 msgid "残留导出临时文件未能清理：{}（{} 字节，{}）"
 msgstr "Verbliebene temporäre Exportdatei konnte nicht entfernt werden: {} ({} Bytes, {})"
+
+msgid "[编曲] 已设置 {} 个选中片段淡入"
+msgstr "[Anordnen] Einblenden für {} ausgewählte Clips gesetzt"
+
+msgid "[编曲] 已设置 {} 个选中片段淡出"
+msgstr "[Anordnen] Ausblenden für {} ausgewählte Clips gesetzt"
+
+msgid "[编曲] 已移除 {} 个选中片段淡化"
+msgstr "[Anordnen] Überblendungen von {} ausgewählten Clips entfernt"
+
+msgid "[编曲] {} 个选中片段本来就没有淡化"
+msgstr "[Anordnen] {} ausgewählte Clips hatten bereits keine Überblendung"
+
+msgid "[编曲] {} 个选中片段的淡值未变"
+msgstr "[Anordnen] Überblendungswerte für {} ausgewählte Clips unverändert"
+
+msgid "[编曲] 已设置选中片段淡入"
+msgstr "[Anordnen] Einblenden für ausgewählte Clips gesetzt"
+
+msgid "[编曲] 已设置选中片段淡出"
+msgstr "[Anordnen] Ausblenden für ausgewählte Clips gesetzt"
+
+msgid "[编曲] 已移除选中片段淡化"
+msgstr "[Anordnen] Überblendungen von ausgewählten Clips entfernt"
+
+msgid "[编曲] 选中片段本来就没有淡化"
+msgstr "[Anordnen] Ausgewählte Clips hatten bereits keine Überblendung"
+
+msgid "[编曲] 淡值未变"
+msgstr "[Anordnen] Überblendungswerte unverändert"
+
+msgid "{} 个选中片段"
+msgstr "{} ausgewählte Clips"

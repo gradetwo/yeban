@@ -8771,3 +8771,36 @@ msgstr "{} arquivo(s) temporário(s) residual(is) de uma exportação anterior r
 
 msgid "残留导出临时文件未能清理：{}（{} 字节，{}）"
 msgstr "Não foi possível remover o arquivo temporário de exportação residual: {} ({} bytes, {})"
+
+msgid "[编曲] 已设置 {} 个选中片段淡入"
+msgstr "[Arranjo] Fade de entrada definido em {} clipes selecionados"
+
+msgid "[编曲] 已设置 {} 个选中片段淡出"
+msgstr "[Arranjo] Fade de saída definido em {} clipes selecionados"
+
+msgid "[编曲] 已移除 {} 个选中片段淡化"
+msgstr "[Arranjo] Fades removidos de {} clipes selecionados"
+
+msgid "[编曲] {} 个选中片段本来就没有淡化"
+msgstr "[Arranjo] {} clipes selecionados já não tinham fade"
+
+msgid "[编曲] {} 个选中片段的淡值未变"
+msgstr "[Arranjo] Valores de fade inalterados em {} clipes selecionados"
+
+msgid "[编曲] 已设置选中片段淡入"
+msgstr "[Arranjo] Fade de entrada definido nos clipes selecionados"
+
+msgid "[编曲] 已设置选中片段淡出"
+msgstr "[Arranjo] Fade de saída definido nos clipes selecionados"
+
+msgid "[编曲] 已移除选中片段淡化"
+msgstr "[Arranjo] Fades removidos dos clipes selecionados"
+
+msgid "[编曲] 选中片段本来就没有淡化"
+msgstr "[Arranjo] Os clipes selecionados já não tinham fade"
+
+msgid "[编曲] 淡值未变"
+msgstr "[Arranjo] Valores de fade inalterados"
+
+msgid "{} 个选中片段"
+msgstr "{} clipes selecionados"

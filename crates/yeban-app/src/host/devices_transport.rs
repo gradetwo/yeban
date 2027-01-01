@@ -9915,6 +9915,24 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         );
         publish_status_bar(&ui, state);
     });
+    // T-FIX-2020709：右键菜单打开前按权威选区集判定是否切换单选。多选集合内
+    // 任一成员（含非主选中、跨轨、首/尾成员）保持整组选择；只有右键未选片段
+    // 才走既有的单选路径，绝不依赖可能陈旧的 timeline-block-selected 平行数组。
+    {
+        let weak_context = ui.as_weak();
+        ui.on_clip_context_select(move |clip_ulid| {
+            use slint::Model as _;
+            let ui = upgrade_ui!(weak_context);
+            let already_selected = ui.get_selected_clip_ulid().as_str() == clip_ulid.as_str()
+                || ui
+                    .get_selected_clip_ulids()
+                    .iter()
+                    .any(|id| id.as_str() == clip_ulid.as_str());
+            if !already_selected {
+                ui.invoke_clip_select(clip_ulid);
+            }
+        });
+    }
     // Batch 15 #28：Shift/Ctrl/Cmd+点击片段切换加入/移出多选集合，不丢失已选片段。
     {
         let weak_toggle = ui.as_weak();

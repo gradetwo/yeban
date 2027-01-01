@@ -128,6 +128,8 @@ export component ArrangementViewport inherits Rectangle {
     in property <length> content-px: 0px;
     in-out property <string> selected-clip-ulid: "";
     in property <[string]> selected-clip-ulids: [];
+    // T-FIX-2020709：多选时右键菜单的批量动作在文案上披露作用数量。
+    private property <string> clip-selection-count-suffix: root.selected-clip-ulids.length > 1 ? " · " + @tr("{} 个选中片段", root.selected-clip-ulids.length) : "";
     in property <[bool]> timeline-block-selected: [];
     in property <[bool]> timeline-block-primary: [];
     in-out property <string> clip-drag-ulid: "";
@@ -470,18 +472,17 @@ export component ArrangementViewport inherits Rectangle {
     private property <bool> clip-modifier-click: false;
     private property <bool> clip-modifier-double-click: false;
 
-    function open-clip-context-menu(clip-ulid: string, clip-label: string, clip-gain-db: float, local-x: length, local-y: length, already-selected: bool) {
+    function open-clip-context-menu(clip-ulid: string, clip-label: string, clip-gain-db: float, local-x: length, local-y: length) {
         // #6：打开片段编辑菜单前清掉残留拖拽态，避免取消/右击后悬停触发误拖拽。
         if root.clip-dragging || root.clip-drag-moved {
             root.clip-dragging = false;
             root.clip-drag-moved = false;
             root.clip-drag-cancel();
         }
-        // T-FIX-2020361: 右击多选集合内的任一成员必须保留整个多选集合，
-        // 否则批量增益/淡入淡出会被右键前的单选回退吞掉。
-        if !already-selected {
-            root.clip-select(clip-ulid);
-        }
+        // T-FIX-2020709：由宿主按权威选区集判定是否需要切换为单选；不得依赖
+        // 可能与语言重投影/窗口化不同步的 timeline-block-selected 平行数组，
+        // 右击多选集合内任一成员必须保留整组选择，禁止静默塌缩。
+        root.clip-context-select(clip-ulid);
         root.clip-context-clip-ulid = clip-ulid;
         root.clip-context-label = clip-label;
         // T-FIX-2017877 A2：增益输入框打开时预填当前片段增益，不再恒为 0.0。
@@ -589,6 +590,7 @@ export component ArrangementViewport inherits Rectangle {
     callback mixer-pan-reset(int);
     callback execute-action(string);
     callback clip-select(string);
+    callback clip-context-select(string);
     callback clip-select-toggle(string);
     callback clip-rename(string, string);
     callback clip-gain-apply(string, string);
@@ -3247,7 +3249,6 @@ export component ArrangementViewport inherits Rectangle {
                                                         blk.gain_db,
                                                         root.timeline-origin-x + blk-vis-x + self.mouse-x,
                                                         arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
-                                                        root.block-is-selected(blk.clip_ulid, blk.index),
                                                     );
                                                 } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                     root.request-focus-shortcut-layer();
@@ -4907,27 +4908,27 @@ export component ArrangementViewport inherits Rectangle {
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-delete";
-                    label: @tr("删除片段");
+                    label: @tr("删除片段") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-delete"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-copy";
-                    label: @tr("复制片段");
+                    label: @tr("复制片段") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-copy"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-mute";
-                    label: @tr("静音片段");
+                    label: @tr("静音片段") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-mute"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-solo";
-                    label: @tr("独奏片段");
+                    label: @tr("独奏片段") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-solo"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-merge";
-                    label: @tr("合并相邻片段");
+                    label: @tr("合并相邻片段") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("merge-clips"); }
                 }
                 TrackContextMenuItem {
@@ -4947,27 +4948,27 @@ export component ArrangementViewport inherits Rectangle {
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-in-beat";
-                    label: @tr("淡入 1 拍");
+                    label: @tr("淡入 1 拍") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-in-beat"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-out-beat";
-                    label: @tr("淡出 1 拍");
+                    label: @tr("淡出 1 拍") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-out-beat"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-in-bar";
-                    label: @tr("淡入 1 小节");
+                    label: @tr("淡入 1 小节") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-in-bar"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-out-bar";
-                    label: @tr("淡出 1 小节");
+                    label: @tr("淡出 1 小节") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-out-bar"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-clear";
-                    label: @tr("移除淡入淡出");
+                    label: @tr("移除淡入淡出") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-clear"); }
                 }
                 TrackContextMenuItem {
@@ -4977,7 +4978,7 @@ export component ArrangementViewport inherits Rectangle {
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-normalize-peak";
-                    label: @tr("峰值归一化（-1 dB）");
+                    label: @tr("峰值归一化（-1 dB）") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-normalize-peak"); }
                 }
                 Rectangle {
@@ -5013,7 +5014,7 @@ export component ArrangementViewport inherits Rectangle {
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-gain-apply";
-                    label: @tr("应用片段增益");
+                    label: @tr("应用片段增益") + root.clip-selection-count-suffix;
                     activate => {
                         root.close-clip-context-menu();
                         root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft);

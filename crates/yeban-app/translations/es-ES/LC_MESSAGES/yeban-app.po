@@ -8771,3 +8771,36 @@ msgstr "Se limpiaron {} archivo(s) temporal(es) residual(es) de una exportación
 
 msgid "残留导出临时文件未能清理：{}（{} 字节，{}）"
 msgstr "No se pudo eliminar el archivo temporal de exportación residual: {} ({} bytes, {})"
+
+msgid "[编曲] 已设置 {} 个选中片段淡入"
+msgstr "[Arreglo] Fundido de entrada ajustado en {} clips seleccionados"
+
+msgid "[编曲] 已设置 {} 个选中片段淡出"
+msgstr "[Arreglo] Fundido de salida ajustado en {} clips seleccionados"
+
+msgid "[编曲] 已移除 {} 个选中片段淡化"
+msgstr "[Arreglo] Fundidos eliminados de {} clips seleccionados"
+
+msgid "[编曲] {} 个选中片段本来就没有淡化"
+msgstr "[Arreglo] {} clips seleccionados ya no tenían fundido"
+
+msgid "[编曲] {} 个选中片段的淡值未变"
+msgstr "[Arreglo] Valores de fundido sin cambios en {} clips seleccionados"
+
+msgid "[编曲] 已设置选中片段淡入"
+msgstr "[Arreglo] Fundido de entrada ajustado en los clips seleccionados"
+
+msgid "[编曲] 已设置选中片段淡出"
+msgstr "[Arreglo] Fundido de salida ajustado en los clips seleccionados"
+
+msgid "[编曲] 已移除选中片段淡化"
+msgstr "[Arreglo] Fundidos eliminados de los clips seleccionados"
+
+msgid "[编曲] 选中片段本来就没有淡化"
+msgstr "[Arreglo] Los clips seleccionados ya no tenían fundido"
+
+msgid "[编曲] 淡值未变"
+msgstr "[Arreglo] Valores de fundido sin cambios"
+
+msgid "{} 个选中片段"
+msgstr "{} clips seleccionados"
