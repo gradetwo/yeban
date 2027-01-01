@@ -16088,12 +16088,19 @@ fn compile_duplicate_track(
     new_track.name = resolved_name.clone();
     new_track.armed = None;
     new_track.frozen = None;
+    // T-FIX-2021093：旧设备→副本设备表，自动化泳道的 bound_device_id
+    // 必须随设备换新身份一并重映射，否则副本泳道仍绑定原轨设备，
+    // 删原轨后悬空、moveDevice 后静默改错参数。
+    let mut device_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
     for device in &mut new_track.devices {
+        let old_id = device.id;
         device.id = mint(format!(
             "track-copy-device:{new_track_key}:{}",
-            device.id.to_canonical_string()
+            old_id.to_canonical_string()
         ));
+        device_map.insert(old_id, device.id);
     }
+    let copy_device_ids: Vec<EntityId> = new_track.devices.iter().map(|device| device.id).collect();
     for (chain_index, chain) in new_track.lane_chains.iter_mut().enumerate() {
         for device in &mut chain.devices {
             device.id = mint(format!(
@@ -16142,6 +16149,18 @@ fn compile_duplicate_track(
             let target = remap_target(lane.target)?;
             let mut copy = lane.clone();
             copy.target = target;
+            // 已绑定的泳道重映射到副本设备；源轨上本就悬空的绑定原样
+            // 保留（装载期响亮披露，不静默改绑到槽位顶替设备）；未绑定
+            // 的旧泳道绑到副本同槽设备，与复制时刻的实际应用对象一致。
+            copy.bound_device_id = match lane.bound_device_id {
+                Some(old_id) => Some(device_map.get(&old_id).copied().unwrap_or(old_id)),
+                None => match target {
+                    AutomationTarget::DeviceParam { slot_index, .. } => {
+                        copy_device_ids.get(slot_index).copied()
+                    }
+                    _ => None,
+                },
+            };
             copy.points = lane
                 .points
                 .values()

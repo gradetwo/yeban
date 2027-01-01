@@ -14946,6 +14946,86 @@ fn load_warning_values(notes: &[String]) -> Vec<Value> {
         .collect()
 }
 
+/// T-FIX-2021093（ISS-MYC12I0D-95FE2E）：存量工程里 `bound_device_id`
+/// 指向本轨设备链不存在的设备（旧版 duplicateTrack 未重映射、删原轨后
+/// 悬空）时，装载回执逐条响亮披露，绝不静默保留坏引用。只披露不改绑：
+/// 渲染仍按槽位应用，改绑/删除泳道由用户显式决定。
+fn dangling_bound_device_warnings(project: &YebanProjectV1) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for track in project.tracks.values() {
+        for lane in track.automation_lanes.values() {
+            let Some(bound) = lane.bound_device_id else {
+                continue;
+            };
+            if track.devices.iter().any(|device| device.id == bound) {
+                continue;
+            }
+            let (slot_index, param_index) = match lane.target {
+                AutomationTarget::DeviceParam {
+                    slot_index,
+                    param_index,
+                    ..
+                } => (Some(slot_index), Some(param_index)),
+                _ => (None, None),
+            };
+            warnings.push(serde_json::json!({
+                "code": "danglingBoundDeviceId",
+                "kind": "automationLaneBinding",
+                "severity": "warning",
+                "blocking": false,
+                "trackId": track.id.to_canonical_string(),
+                "trackName": track.name,
+                "boundDeviceId": bound.to_canonical_string(),
+                "slotIndex": slot_index,
+                "paramIndex": param_index,
+                "message": format!(
+                    "音轨 `{}` 的自动化泳道绑定的设备 {} 不在本轨设备链里（悬空 bound_device_id）；渲染仍按槽位应用，可能改错参数",
+                    track.name,
+                    bound.to_canonical_string()
+                ),
+                "hint": "用 yeban_query_project 核对该轨 devices 与 automation_lanes；确认槽位设备无误后在该槽位重写自动化点可重绑，或删除该泳道",
+            }));
+        }
+    }
+    warnings
+}
+
+#[cfg(test)]
+mod dangling_bound_device_tests {
+    use super::dangling_bound_device_warnings;
+    use yeban_model::project::{AutomationLane, AutomationTarget, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    #[test]
+    fn dangling_bound_device_id_is_disclosed_at_load() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let bound = EntityId::new();
+        let target = AutomationTarget::DeviceParam {
+            track_id,
+            slot_index: 0,
+            param_index: 0,
+        };
+        let mut lane = AutomationLane::implicit(target);
+        lane.bound_device_id = Some(bound);
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Copy".to_owned(),
+            ..TrackV3::default()
+        };
+        track.automation_lanes.insert(target, lane);
+        project.tracks.insert(track_id, track);
+        let warnings = dangling_bound_device_warnings(&project);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0]["code"], "danglingBoundDeviceId");
+        assert_eq!(
+            warnings[0]["boundDeviceId"],
+            bound.to_canonical_string().as_str()
+        );
+        assert_eq!(warnings[0]["slotIndex"], 0);
+    }
+}
+
 /// 把 preflight 的缺失项合并进 open 回执的 `missingAudioAssets` 与顶层 `warnings`：
 /// 音频 CAS 资产沿用原有细目，采样器/采样/IR 缺失补成同形状条目并计数，
 /// 保证 `missingAudioAssetCount`、`warnings` 与 `preflight.ok=false` 同口径披露。
@@ -15082,6 +15162,9 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露。
         let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
         warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+        if let Some(project) = domain.active_project() {
+            warnings.extend(dangling_bound_device_warnings(project));
+        }
         let mut summary = domain.active_project().map_or(Value::Null, project_summary);
         if let Some(obj) = summary.as_object_mut()
             && let Some(non_master) = obj.get("nonMasterTrackCount").cloned()
@@ -15187,6 +15270,9 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     // 属于另一个活进程）。
     let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
     warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+    if let Some(project) = domain.active_project() {
+        warnings.extend(dangling_bound_device_warnings(project));
+    }
     let mut data = serde_json::json!({
         "opened": true,
         "alreadyOpen": false,

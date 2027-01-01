@@ -3565,9 +3565,15 @@ pub fn track_duplicate_ops(
     new_track.name = new_name.clone();
     new_track.armed = None;
     new_track.frozen = None;
+    // T-FIX-2021093：旧设备→副本设备表，自动化泳道的 bound_device_id
+    // 必须随设备换新身份一并重映射（与 MCP duplicateTrack 同口径）。
+    let mut device_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
     for device in &mut new_track.devices {
+        let old_id = device.id;
         device.id = EntityId::new();
+        device_map.insert(old_id, device.id);
     }
+    let copy_device_ids: Vec<EntityId> = new_track.devices.iter().map(|device| device.id).collect();
     for chain in &mut new_track.lane_chains {
         for device in &mut chain.devices {
             device.id = EntityId::new();
@@ -3589,6 +3595,15 @@ pub fn track_duplicate_ops(
             let target = remap_target(lane.target)?;
             let mut copy = lane.clone();
             copy.target = target;
+            copy.bound_device_id = match lane.bound_device_id {
+                Some(old_id) => Some(device_map.get(&old_id).copied().unwrap_or(old_id)),
+                None => match target {
+                    AutomationTarget::DeviceParam { slot_index, .. } => {
+                        copy_device_ids.get(slot_index).copied()
+                    }
+                    _ => None,
+                },
+            };
             copy.points = lane
                 .points
                 .values()
