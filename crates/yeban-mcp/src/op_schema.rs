@@ -697,7 +697,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "transposeClip",
-                "整片段移调：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符平移 `deltaPitch` 个半音（无选区编译成一条紧凑 ShiftClipNotes、一步撤销；半音级，⛔ 读谱调）",
+                "整片段移调：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符平移 `deltaPitch` 个半音（无选区编译成一条紧凑 ShiftClipNotes、一步撤销；半音级，⛔ 读谱调）。回执 affectedNoteCount/changedNoteCount 按片段内唯一音符计数，共享该片段的多个 placement 不重复计数",
                 &["kind", "deltaPitch"],
                 json!({
                     "kind": kind("transposeClip"),
@@ -712,7 +712,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "shiftClip",
-                "整片段平移：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符同量平移 `deltaTick` + `deltaPitch`（拖拽双轴形态，至少给一个增量；无选区编译成一条紧凑 ShiftClipNotes、一步撤销；可选 noteIds/startTick/endTick 选区，有选区时逐音展开）。拖拽多步请配合顶层 `gestureId`/`gesturePhase` 合并成一次提交",
+                "整片段平移：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符同量平移 `deltaTick` + `deltaPitch`（拖拽双轴形态，至少给一个增量；无选区编译成一条紧凑 ShiftClipNotes、一步撤销，回执 affectedNoteCount/changedNoteCount 按片段内唯一音符计数、共享 placement 不重复计数；可选 noteIds/startTick/endTick 选区，有选区时逐音展开）。拖拽多步请配合顶层 `gestureId`/`gesturePhase` 合并成一次提交",
                 &["kind"],
                 json!({
                     "kind": kind("shiftClip"),

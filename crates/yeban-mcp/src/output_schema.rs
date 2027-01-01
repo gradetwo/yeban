@@ -1591,7 +1591,7 @@ fn edit_notes() -> Value {
                 "type": "array",
                 "items": proposal_warning_items()
             },
-            "affectedNoteCount": {"type": "integer", "minimum": 0},
+            "affectedNoteCount": {"type": "integer", "minimum": 0, "description": "本批实际改动的唯一音符数（与 changedNoteCount 同口径）；整片段 transposeClip/shiftClip 按片段内音符计数，共享该片段的多个 placement 不重复计数"},
             "changedNoteCount": {"type": "integer", "minimum": 0},
             "unchangedNoteCount": {"type": "integer", "minimum": 0},
             "clampedNoteCount": {"type": "integer", "minimum": 0},

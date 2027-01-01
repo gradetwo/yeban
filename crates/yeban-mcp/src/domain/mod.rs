@@ -4691,6 +4691,8 @@ fn note_mutation_summary(
 
     fn visit(
         op: &Op,
+        project: &YebanProjectV1,
+        simulated: Option<&YebanProjectV1>,
         touched: &mut BTreeSet<(EntityId, EntityId)>,
         velocity_targets: &mut BTreeSet<(EntityId, EntityId)>,
         deleted: &mut Vec<String>,
@@ -4740,9 +4742,36 @@ fn note_mutation_summary(
                 touched.insert(key);
                 velocity_targets.insert(key);
             }
+            // T-FIX-2021088: whole-clip transpose/shift compiles to one
+            // compact op, so expand it back to the clip's notes here or the
+            // receipt reports all-zero counts for a real shift. Counting
+            // basis is unique notes inside the shared clip (the touched set
+            // dedupes by clip and note id), so extra placements of the same
+            // clip never multiply the count. Union of before/after note ids
+            // covers a clip created or pruned inside the same batch.
+            Op::ShiftClipNotes { clip_id, .. } => {
+                for source in [Some(project), simulated].into_iter().flatten() {
+                    if let Some(notes) = source
+                        .clip_pool
+                        .get(clip_id)
+                        .and_then(|clip| clip.content.notes())
+                    {
+                        for note_id in notes.keys() {
+                            touched.insert((*clip_id, *note_id));
+                        }
+                    }
+                }
+            }
             Op::Batch { ops, .. } => {
                 for inner in ops {
-                    visit(inner, touched, velocity_targets, deleted);
+                    visit(
+                        inner,
+                        project,
+                        simulated,
+                        touched,
+                        velocity_targets,
+                        deleted,
+                    );
                 }
             }
             _ => {}
@@ -4755,6 +4784,8 @@ fn note_mutation_summary(
     for op in compiled {
         visit(
             op,
+            project,
+            simulated,
             &mut touched,
             &mut velocity_targets,
             &mut deleted_note_ids,
