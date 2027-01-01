@@ -6038,6 +6038,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         transform_warnings.extend(notes::delete_range_warnings(project, &note_ops));
         transform_warnings.extend(notes::duplicate_track_cue_warnings(project, &note_ops));
+        transform_warnings.extend(notes::title_author_nfc_warnings(&note_ops));
         transform_warnings.extend(notes::pitch_shape_beyond_duration_warnings(
             project, &clip_id, &note_ops,
         ));

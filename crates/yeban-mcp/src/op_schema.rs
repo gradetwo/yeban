@@ -1401,7 +1401,7 @@ pub fn ops_items() -> Value {
                 &["kind", "author"],
                 json!({
                     "kind": kind("setAuthor"),
-                    "author": { "type": "string", "maxLength": MAX_DISPLAY_NAME_CHARS, "description": "新署名（可空串；非空时非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，超长 ⇒ `nameTooLong`）" },
+                    "author": { "type": "string", "maxLength": MAX_DISPLAY_NAME_CHARS, "description": "新署名（可空串；非空时非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，长度按原始输入码点判定、超长 ⇒ `nameTooLong` 且实际长度报原始码点数；落盘取 NFC 规范形，归一化改写时 warnings 以 `titleAuthorNfcNormalized` 披露）" },
                 }),
                 true,
             ),
@@ -1411,7 +1411,7 @@ pub fn ops_items() -> Value {
                 &["kind", "title"],
                 json!({
                     "kind": kind("setTitle"),
-                    "title": { "type": "string", "maxLength": MAX_DISPLAY_NAME_CHARS, "description": "新标题（可空串；非空时非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，超长 ⇒ `nameTooLong`）" },
+                    "title": { "type": "string", "maxLength": MAX_DISPLAY_NAME_CHARS, "description": "新标题（可空串；非空时非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，长度按原始输入码点判定、超长 ⇒ `nameTooLong` 且实际长度报原始码点数；落盘取 NFC 规范形，归一化改写时 warnings 以 `titleAuthorNfcNormalized` 披露）" },
                 }),
                 true,
             ),

@@ -3565,15 +3565,21 @@ pub enum NoteOp {
     SetAuthor {
         /// 修改前的署名（来自当前文档）。
         old_author: String,
-        /// 修改后的署名。
+        /// 修改后的署名（NFC 规范形）。
         new_author: String,
+        /// 原始输入经 NFC 归一化改写时的原始码点数（未改写为 `None`）；
+        /// 供 warnings 披露归一化，不得静默改写（T-FIX-2021216）。
+        nfc_normalized_from_codepoints: Option<usize>,
     },
     /// 设置**作品标题**（[`Op::SetTitle`]，顶层 `title`）。
     SetTitle {
         /// 修改前的标题（来自当前文档）。
         old_title: String,
-        /// 修改后的标题。
+        /// 修改后的标题（NFC 规范形）。
         new_title: String,
+        /// 原始输入经 NFC 归一化改写时的原始码点数（未改写为 `None`）；
+        /// 供 warnings 披露归一化，不得静默改写（T-FIX-2021216）。
+        nfc_normalized_from_codepoints: Option<usize>,
     },
     /// 整体替换**歌词时间轴**（[`Op::SetLyrics`]，顶层 `lyrics`）。
     SetLyrics {
@@ -6000,13 +6006,15 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_AUTHOR_KIND,
                 "unknownSetAuthorField",
             )?;
+            let (new_author, nfc_normalized_from_codepoints) = validate_title_like(
+                read_required_string(object, SET_AUTHOR_AUTHOR_FIELD)?,
+                SET_AUTHOR_AUTHOR_FIELD,
+                "author",
+            )?;
             Ok(NoteOp::SetAuthor {
                 old_author: String::new(),
-                new_author: validate_title_like(
-                    read_required_string(object, SET_AUTHOR_AUTHOR_FIELD)?,
-                    SET_AUTHOR_AUTHOR_FIELD,
-                    "author",
-                )?,
+                new_author,
+                nfc_normalized_from_codepoints,
             })
         }
         SET_TITLE_KIND => {
@@ -6016,13 +6024,15 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_TITLE_KIND,
                 "unknownSetTitleField",
             )?;
+            let (new_title, nfc_normalized_from_codepoints) = validate_title_like(
+                read_required_string(object, SET_TITLE_TITLE_FIELD)?,
+                SET_TITLE_TITLE_FIELD,
+                "title",
+            )?;
             Ok(NoteOp::SetTitle {
                 old_title: String::new(),
-                new_title: validate_title_like(
-                    read_required_string(object, SET_TITLE_TITLE_FIELD)?,
-                    SET_TITLE_TITLE_FIELD,
-                    "title",
-                )?,
+                new_title,
+                nfc_normalized_from_codepoints,
             })
         }
         SET_LYRICS_KIND => {
@@ -7232,14 +7242,54 @@ pub(crate) fn validate_display_name(
 /// 标题/作者类字段：可为空（缺省语义不变），非空时与显示名同守卫
 /// （含无基字拒绝与 NFC 规范化，T-FIX-2020681），且与显示名共用
 /// [`MAX_DISPLAY_NAME_CHARS`] 长度上限（T-FIX-2020655，超长响亮拒绝
-/// `nameTooLong`，不截断）。
-fn validate_title_like(text: String, field: &str, label: &str) -> Result<String, Fault> {
+/// `nameTooLong`，不截断）。长度判定与错误计数按**原始输入**码点
+/// （T-FIX-2021216，与 `open_project` create 顶层 `maxLength` 同口径）：
+/// 先判原始长度再归一化，原始超限不得被 NFC 收缩绕过、错误里报的
+/// 实际长度也不得是收缩后的数字。归一化保留但不静默：改写发生时
+/// 返回原始码点数，由 [`title_author_nfc_warnings`] 在 warnings 披露。
+fn validate_title_like(
+    text: String,
+    field: &str,
+    label: &str,
+) -> Result<(String, Option<usize>), Fault> {
     if text.is_empty() {
-        return Ok(text);
+        return Ok((text, None));
     }
-    let normalized = validate_display_name(text, field, label)?;
-    reject_name_too_long(&normalized, field, label)?;
-    Ok(normalized)
+    reject_name_too_long(&text, field, label)?;
+    let raw_codepoints = text.chars().count();
+    let normalized = validate_display_name(text.clone(), field, label)?;
+    let rewritten = (normalized != text).then_some(raw_codepoints);
+    Ok((normalized, rewritten))
+}
+
+/// `setTitle`/`setAuthor` 原始输入被 NFC 归一化改写时的 warnings
+/// （T-FIX-2021216）：披露字段、原始与落盘码点数，不静默改写。
+pub(crate) fn title_author_nfc_warnings(ops: &[NoteOp]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for op in ops {
+        let (kind, field, stored, raw) = match op {
+            NoteOp::SetTitle {
+                new_title,
+                nfc_normalized_from_codepoints: Some(raw),
+                ..
+            } => (SET_TITLE_KIND, SET_TITLE_TITLE_FIELD, new_title, *raw),
+            NoteOp::SetAuthor {
+                new_author,
+                nfc_normalized_from_codepoints: Some(raw),
+                ..
+            } => (SET_AUTHOR_KIND, SET_AUTHOR_AUTHOR_FIELD, new_author, *raw),
+            _ => continue,
+        };
+        warnings.push(serde_json::json!({
+            "code": "titleAuthorNfcNormalized",
+            "kind": kind,
+            "field": field,
+            "rawCodepoints": raw,
+            "storedCodepoints": stored.chars().count(),
+            "message": "原始输入已按 NFC 规范形落盘（长度上限按原始输入码点判定）；回读值为规范形，与原始输入视觉相同但码点序列可能不同",
+        }));
+    }
+    warnings
 }
 
 /// 统一显示名长度上限校验（Unicode 码点，错误点名上限与实际长度，不截断）。

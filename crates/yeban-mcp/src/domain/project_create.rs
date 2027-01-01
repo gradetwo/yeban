@@ -227,10 +227,11 @@ pub fn parse_config(
                 "field": "title",
             ));
         }
-        config.title = normalize_display_name(text);
         // T-FIX-2020655：创建标题与 setTitle 共用同一长度守卫（注册表
-        // 顶层参数上限之外，领域层不留绕过）。
-        super::notes::reject_name_too_long(&config.title, "title", "title")?;
+        // 顶层参数上限之外，领域层不留绕过）。长度按原始输入码点判
+        // （T-FIX-2021216），先于 NFC 归一化，与 setTitle 同口径。
+        super::notes::reject_name_too_long(text, "title", "title")?;
+        config.title = normalize_display_name(text);
     }
     if let Some(value) = clip_name {
         let name = value
@@ -244,8 +245,8 @@ pub fn parse_config(
                 "field": "seed.clipName",
             ));
         }
+        super::notes::reject_name_too_long(name, "seed.clipName", "clip name")?;
         config.clip_name = normalize_display_name(name);
-        super::notes::reject_name_too_long(&config.clip_name, "seed.clipName", "clip name")?;
     }
     if let Some(value) = bpm {
         let bpm = value.as_f64().ok_or_else(|| invalid("`bpm` 必须是数字"))?;
