@@ -4594,7 +4594,12 @@ fn compact_tool_description(text: &str, budget: usize) -> String {
 }
 
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
-fn compact_input_schema(value: &mut Value, depth: usize) {
+///
+/// `in_properties` marks a `properties` map: its keys are property names, not
+/// schema keywords, so annotation stripping must not touch them (T-FIX-2021219:
+/// the `setTitle` branch lost its `title` property definition this way, leaving
+/// `required: ["kind", "title"]` pointing at an undeclared field).
+fn compact_input_schema(value: &mut Value, depth: usize, in_properties: bool) {
     const KEEP: [&str; 9] = [
         "顶层 `clipId`",
         "整片段",
@@ -4608,7 +4613,9 @@ fn compact_input_schema(value: &mut Value, depth: usize) {
     ];
     match value {
         Value::Object(map) => {
-            if depth >= 4 {
+            if in_properties {
+                // Property names, not keywords: recurse into each definition.
+            } else if depth >= 4 {
                 map.remove("title");
                 map.remove("x-envelope");
                 if map.get("additionalProperties") == Some(&Value::Bool(false)) {
@@ -4637,22 +4644,28 @@ fn compact_input_schema(value: &mut Value, depth: usize) {
             {
                 *text = format!("{}…", text.chars().take(32).collect::<String>());
             }
-            for child in map.values_mut() {
-                compact_input_schema(child, depth + 1);
+            for (key, child) in map.iter_mut() {
+                compact_input_schema(child, depth + 1, !in_properties && key == "properties");
             }
         }
         Value::Array(items) => {
             for item in items {
-                compact_input_schema(item, depth + 1);
+                compact_input_schema(item, depth + 1, false);
             }
         }
         _ => {}
     }
 }
 
-fn compact_output_schema(value: &mut Value, depth: usize) {
+fn compact_output_schema(value: &mut Value, depth: usize, in_properties: bool) {
     match value {
         Value::Object(map) => {
+            if in_properties {
+                for child in map.values_mut() {
+                    compact_output_schema(child, depth + 1, false);
+                }
+                return;
+            }
             map.remove("title");
             let keep_desc = map
                 .get("description")
@@ -4677,13 +4690,13 @@ fn compact_output_schema(value: &mut Value, depth: usize) {
                     map.remove(key);
                 }
             }
-            for child in map.values_mut() {
-                compact_output_schema(child, depth + 1);
+            for (key, child) in map.iter_mut() {
+                compact_output_schema(child, depth + 1, key == "properties");
             }
         }
         Value::Array(items) => {
             for item in items {
-                compact_output_schema(item, depth + 1);
+                compact_output_schema(item, depth + 1, false);
             }
         }
         _ => {}
@@ -4723,10 +4736,10 @@ pub fn catalog_ref() -> &'static Value {
                     obj.remove("idempotent");
                 }
                 if let Some(schema) = tool.get_mut("inputSchema") {
-                    compact_input_schema(schema, 0);
+                    compact_input_schema(schema, 0, false);
                 }
                 if let Some(schema) = tool.get_mut("outputSchema") {
-                    compact_output_schema(schema, 0);
+                    compact_output_schema(schema, 0, false);
                 }
             }
         }
