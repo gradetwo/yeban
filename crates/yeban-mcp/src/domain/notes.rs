@@ -12138,7 +12138,7 @@ fn compile_inner_tracked(
 
     // T-FIX-2020346：track/section 名按批后终态查重（互换合法、同新名整批拒），
     // 必须在逐 op 编译/模拟之前判，错误自带冲突 opIndex。
-    validate_batch_final_names(project, ops)?;
+    validate_batch_final_uniqueness(project, ops)?;
     // ISS-MY88NOJA-AE5998：纯音轨元数据批次不需要整工程克隆做逐 op 模拟；
     // 只需在本地维护同轨新旧值（同批多次改名/改色按序覆盖），行为与模拟一致。
     if !ops.is_empty()
@@ -12206,6 +12206,15 @@ fn compile_inner_tracked(
     });
     // 批前工程留作身份碰撞时判定占用者来源（同批先创建 vs 调用前既存）。
     let initial_project = project;
+    // T-FIX-2021313：批前现存摆放的 cue 编号唯一性已由
+    // validate_batch_final_uniqueness 按批后终态判定（同批互换合法），
+    // 逐 op 编译守卫只兜批内新建摆放（duplicateTrack 派生等不在终态
+    // 表内者），避免中间态误拒互换、又不放过终态表看不见的撞号。
+    let known_cue_placements: BTreeSet<EntityId> = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.keys().copied())
+        .collect();
     let mut project = if structural_fast {
         project.clone_structural_skeleton()
     } else {
@@ -13088,7 +13097,10 @@ fn compile_inner_tracked(
                     .map_err(|error| from_model("摆放 cue 校验", &error))?;
                 // 同值/空操作不写入，不因存量编号冲突被拦（过滤在
                 // filter_same_value_ops 统一做）；真改值才查编号唯一。
-                if old_cue.as_ref() != (!merged.is_empty()).then_some(&merged)
+                // 批前现存摆放已按批后终态判定（T-FIX-2021313，同批互换
+                // 编号合法），此处只兜批内新建摆放的逐 op 撞号。
+                if !known_cue_placements.contains(placement_id)
+                    && old_cue.as_ref() != (!merged.is_empty()).then_some(&merged)
                     && let Some((conflict_id, conflict_cue)) =
                         project.conflicting_placement_cue_number(*placement_id, &merged.number)
                 {
@@ -15382,8 +15394,9 @@ fn reject_master_name_alias(
 /// 寻址才响亮歧义。守卫按**批后终态**查重（不是逐 op 对批前/中间快照）：
 /// 同批两条改成同一新名、addTrack 与改名撞名、section 同批同名都整批拒绝；
 /// 同批互换/链式改名终态无重名则合法。存量重名（导入/GUI 产生）不追溯：
-/// 只拦本批引入的名字与终态另一实体撞名。单次建表 O((轨/段数+op 数) log)，
-/// 不随批量改名平方放大。
+/// 只拦本批引入的名字与终态另一实体撞名。placement cue 名/编号同口径
+/// （T-FIX-2020999 / T-FIX-2021313，同批互换编号合法）。单次建表
+/// O((轨/段数+op 数) log)，不随批量改名平方放大。
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum BatchNameKey {
     Id(EntityId),
@@ -15554,9 +15567,42 @@ fn duplicate_placement_cue_name_fault(
     )
 }
 
-/// 编译前按批后终态校验 track/section/cue 名唯一性（见上）。目标不存在、重复
-/// 新建等形态不在此判（编译循环响亮拒绝），终态表只收顺序上可达的写入。
-fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
+/// cue 编号撞号错误（T-FIX-2021313）：按批后终态判定，与 cue 名撞名
+/// 同一结构化口径；同批互换编号终态唯一合法，终态真重复整批原子拒绝。
+fn duplicate_placement_cue_number_fault(
+    final_names: &BTreeMap<BatchNameKey, &str>,
+    final_numbers: &BTreeMap<BatchNameKey, String>,
+    number: &str,
+    existing: BatchNameKey,
+    introduced: BatchNameKey,
+    op_index: usize,
+) -> Fault {
+    let existing_number = final_numbers.get(&existing).cloned().unwrap_or_default();
+    let existing_name = final_names.get(&existing).copied().unwrap_or_default();
+    fault_json!(
+        conflict,
+        format!(
+            "placement {} 的 cue 编号 `{number}` 与已有 placement {} 的 cue 编号 `{existing_number}`（名称 `{existing_name}`）重复；cue 编号在工程内唯一（trim 后 ASCII 大小写不敏感，空编号不参与），整批已原子拒绝，工程状态未变",
+            introduced.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string()),
+            existing.id().map_or_else(|| "?".to_owned(), |id| id.to_canonical_string())
+        ),
+        "reason": "duplicatePlacementCueNumber",
+        "placementId": introduced.id().map(|id| id.to_canonical_string()),
+        "conflictingPlacementId": existing.id().map(|id| id.to_canonical_string()),
+        "number": number,
+        "numberKey": yeban_model::PlacementCue::number_uniqueness_key(number),
+        "existingNumber": existing_number,
+        "existingName": existing_name,
+        "opIndex": op_index,
+        "stateChanged": false,
+        "nextStep": "改用工程内唯一的 cue 编号，或先给占用该编号的摆放改号/清除编号后重试（同批互换编号可直接同批提交）；省略字段保留原值，null 清除",
+    )
+}
+
+/// 编译前按批后终态校验 track/section/cue 名与 cue 编号唯一性（见上）。
+/// 目标不存在、重复新建等形态不在此判（编译循环响亮拒绝），终态表只收
+/// 顺序上可达的写入。
+fn validate_batch_final_uniqueness(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
     if ops.iter().any(|op| {
         matches!(
             op,
@@ -15676,12 +15722,17 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
             duplicate_section_name_fault,
         )?;
     }
-    // T-FIX-2020999：placement cue 名与编号同一唯一口径。终态表只收现存
-    // 摆放的 cue（孤儿 cue 不参与，与编号守卫一致）；本批只写编号/备注
-    // 不引入名字，存量重名不追溯；同批互换/改走后腾名终态无重名合法。
+    // T-FIX-2020999 / T-FIX-2021313：placement cue 名与编号同一唯一
+    // 口径，均按批后终态判定（同批互换名/编号、改走后腾位终态无冲突
+    // 合法）。终态表只收现存摆放的 cue（孤儿 cue 不参与）；本批只写
+    // 编号/备注不引入名字，存量重名/重号不追溯。编号的「引入」与逐 op
+    // 编译守卫同口径：合并后 cue 真改值才算引入（同值/空操作不因存量
+    // 重号被拦），故只改名不改号也会带入原编号参与终态判定。批内新建
+    // 摆放（duplicateTrack 派生等）不在终态表内，其 cue 编号仍由编译
+    // 循环逐 op 守卫（见 known_cue_placements）。
     if ops
         .iter()
-        .any(|op| matches!(op, NoteOp::SetClipPlacementCue { name: Some(_), .. }))
+        .any(|op| matches!(op, NoteOp::SetClipPlacementCue { .. }))
     {
         let live: BTreeMap<EntityId, EntityId> = project
             .tracks
@@ -15705,13 +15756,22 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
             .iter()
             .map(|(placement_id, cue)| (*placement_id, cue.number.clone()))
             .collect();
-        let mut introduced: BTreeMap<BatchNameKey, (usize, &str)> = BTreeMap::new();
+        let mut final_number_table: BTreeMap<BatchNameKey, String> = project
+            .placement_cues
+            .iter()
+            .filter(|(placement_id, _)| live.contains_key(placement_id))
+            .map(|(placement_id, cue)| (BatchNameKey::Id(*placement_id), cue.number.clone()))
+            .collect();
+        let mut introduced_names: BTreeMap<BatchNameKey, (usize, &str)> = BTreeMap::new();
+        let mut introduced_numbers: BTreeMap<BatchNameKey, (usize, String)> = BTreeMap::new();
         for (index, op) in ops.iter().enumerate() {
             match op {
                 NoteOp::SetClipPlacementCue {
                     placement_id,
                     name,
                     number,
+                    notes,
+                    standby,
                     ..
                 } => {
                     if let Some(number) = number {
@@ -15724,13 +15784,34 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
                     match name {
                         Some(Some(new_name)) => {
                             final_names.insert(key, new_name.as_str());
-                            introduced.insert(key, (index, new_name.as_str()));
+                            introduced_names.insert(key, (index, new_name.as_str()));
                         }
                         Some(None) => {
                             final_names.remove(&key);
-                            introduced.remove(&key);
+                            introduced_names.remove(&key);
                         }
                         None => {}
+                    }
+                    // 合并口径与编译循环一致：省略字段保留调用前现值。
+                    let old_cue = project.placement_cues.get(placement_id);
+                    let mut merged = old_cue.cloned().unwrap_or_default();
+                    if let Some(value) = name {
+                        merged.name = value.clone().unwrap_or_default();
+                    }
+                    if let Some(value) = number {
+                        merged.number = value.clone().unwrap_or_default();
+                    }
+                    if let Some(value) = notes {
+                        merged.notes = value.clone().unwrap_or_default();
+                    }
+                    if let Some(value) = standby {
+                        merged.standby = *value;
+                    }
+                    final_number_table.insert(key, merged.number.clone());
+                    if old_cue != (!merged.is_empty()).then_some(&merged) {
+                        introduced_numbers.insert(key, (index, merged.number));
+                    } else {
+                        introduced_numbers.remove(&key);
                     }
                 }
                 NoteOp::RemoveTrack { track_id } => {
@@ -15738,7 +15819,9 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
                         if owner == track_id {
                             let key = BatchNameKey::Id(*placement_id);
                             final_names.remove(&key);
-                            introduced.remove(&key);
+                            introduced_names.remove(&key);
+                            final_number_table.remove(&key);
+                            introduced_numbers.remove(&key);
                         }
                     }
                 }
@@ -15747,13 +15830,36 @@ fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Resul
         }
         reject_final_duplicate_names(
             &final_names,
-            &introduced,
+            &introduced_names,
             placement_cue_name_key,
             |name, existing, introduced_key, op_index| {
                 duplicate_placement_cue_name_fault(
                     project,
                     &final_numbers,
                     name,
+                    existing,
+                    introduced_key,
+                    op_index,
+                )
+            },
+        )?;
+        let final_number_refs: BTreeMap<BatchNameKey, &str> = final_number_table
+            .iter()
+            .map(|(key, number)| (*key, number.as_str()))
+            .collect();
+        let introduced_number_refs: BTreeMap<BatchNameKey, (usize, &str)> = introduced_numbers
+            .iter()
+            .map(|(key, (index, number))| (*key, (*index, number.as_str())))
+            .collect();
+        reject_final_duplicate_names(
+            &final_number_refs,
+            &introduced_number_refs,
+            |number| yeban_model::PlacementCue::number_uniqueness_key(number).unwrap_or_default(),
+            |number, existing, introduced_key, op_index| {
+                duplicate_placement_cue_number_fault(
+                    &final_names,
+                    &final_number_table,
+                    number,
                     existing,
                     introduced_key,
                     op_index,
@@ -16257,7 +16363,7 @@ pub fn compile_create(
     reject_cross_namespace_collision(project, None, *clip_id, "clipId", "clip", None)?;
     // T-FIX-2020346：create 批不做逐 op 模拟，setTrackName 同批同新名此前
     // 静默制造重名；与 compile 同口径按批后终态查重（互换合法）。
-    validate_batch_final_names(project, ops)?;
+    validate_batch_final_uniqueness(project, ops)?;
     let mut notes: BTreeMap<EntityId, MidiNote> = BTreeMap::new();
     let mut metadata_ops = Vec::new();
     for (op_index, op) in ops.iter().enumerate() {
@@ -19435,7 +19541,7 @@ mod name_guard_tests {
 
     #[test]
     fn duplicate_track_and_section_names_are_rejected() {
-        use super::{NoteOp, SectionPatch, validate_batch_final_names};
+        use super::{NoteOp, SectionPatch, validate_batch_final_uniqueness};
         let mut project = YebanProjectV1::default();
         let track_a = EntityId::new();
         let track_b = EntityId::new();
@@ -19456,21 +19562,21 @@ mod name_guard_tests {
         };
         // 同批同新名、单条撞既有都拒；互换与改成未占用名合法。
         assert!(
-            validate_batch_final_names(
+            validate_batch_final_uniqueness(
                 &project,
                 &[rename(track_a, "Shared"), rename(track_b, "Shared")]
             )
             .is_err()
         );
-        assert!(validate_batch_final_names(&project, &[rename(track_a, "Beta")]).is_err());
+        assert!(validate_batch_final_uniqueness(&project, &[rename(track_a, "Beta")]).is_err());
         assert!(
-            validate_batch_final_names(
+            validate_batch_final_uniqueness(
                 &project,
                 &[rename(track_a, "Beta"), rename(track_b, "Alpha")]
             )
             .is_ok()
         );
-        assert!(validate_batch_final_names(&project, &[rename(track_a, "Other")]).is_ok());
+        assert!(validate_batch_final_uniqueness(&project, &[rename(track_a, "Other")]).is_ok());
 
         let section_a = EntityId::new();
         let section_b = EntityId::new();
@@ -19497,7 +19603,7 @@ mod name_guard_tests {
             },
         };
         assert!(
-            validate_batch_final_names(
+            validate_batch_final_uniqueness(
                 &project,
                 &[
                     rename_section(section_a, "Shared"),
@@ -19507,7 +19613,7 @@ mod name_guard_tests {
             .is_err()
         );
         assert!(
-            validate_batch_final_names(
+            validate_batch_final_uniqueness(
                 &project,
                 &[
                     rename_section(section_a, "Verse"),
