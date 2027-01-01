@@ -159,10 +159,9 @@ fn csv_escape_with_guard(
         (raw.to_owned(), false)
     };
     if fired {
-        if let Some(entry) = guarded.iter_mut().find(|(name, _)| *name == column) {
-            entry.1 += 1;
-        } else {
-            guarded.push((column, 1));
+        match guarded.iter_mut().find(|(name, _)| *name == column) {
+            Some((_, count)) => *count += 1,
+            None => guarded.push((column, 1)),
         }
     }
     if text.contains([',', '"', '\n', '\r']) {

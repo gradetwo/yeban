@@ -361,17 +361,15 @@ fn move_track_batch_warns_on_skipped_noop_and_rejects_net_zero() {
         "yeban_query_project",
         json!({ "fields": ["track_order", "tracks", "master_bus_track_id"], "limit": 100 }),
     );
-    let order: Vec<String> = if let Some(arr) = q["project"]["track_order"].as_array() {
-        if !arr.is_empty() {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        } else {
-            non_master_tracks(&mut domain)
-        }
-    } else {
-        non_master_tracks(&mut domain)
-    };
+    let mut order = non_master_tracks(&mut domain);
+    if let Some(arr) = q["project"]["track_order"].as_array()
+        && !arr.is_empty()
+    {
+        order = arr
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+    }
     assert_eq!(order.len(), 3, "order: {order:?}");
     let moved = run_tool(
         &mut domain,

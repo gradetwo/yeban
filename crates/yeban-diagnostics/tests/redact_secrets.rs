@@ -20,7 +20,7 @@ fn json_nested_and_array_credentials_are_masked() {
     }
     assert!(out.contains(r#""api_key": "<redacted>""#), "{out}");
     assert!(out.contains(r#""password": "<redacted>""#), "{out}");
-    assert!(out.contains(r#""token":"<redacted>""#), "{out}");
+    assert!(out.contains(r#""token": "<redacted>""#), "{out}");
     assert!(
         out.contains(r#""apiKeys": ["<redacted>", "<redacted>"]"#),
         "{out}"

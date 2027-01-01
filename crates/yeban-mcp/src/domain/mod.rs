@@ -7103,17 +7103,17 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             ops,
             call,
         )?;
-        if skipped_total > 0 {
-            if let Plan::Propose { warnings, .. } = &mut plan {
-                warnings.push(serde_json::json!({
-                    "code": "moveTrackBatchNoOpSkipped",
-                    "count": skipped_total,
-                    "skipped": skipped_prefix,
-                    "truncated": skipped_total > skipped_prefix.len(),
-                    "omittedCount": skipped_total.saturating_sub(skipped_prefix.len()),
-                    "message": "one or more moves in the batch target the track's current index and were skipped as no-ops; the remaining moves are still applied",
-                }));
-            }
+        if skipped_total > 0
+            && let Plan::Propose { warnings, .. } = &mut plan
+        {
+            warnings.push(serde_json::json!({
+                "code": "moveTrackBatchNoOpSkipped",
+                "count": skipped_total,
+                "skipped": skipped_prefix,
+                "truncated": skipped_total > skipped_prefix.len(),
+                "omittedCount": skipped_total.saturating_sub(skipped_prefix.len()),
+                "message": "one or more moves in the batch target the track's current index and were skipped as no-ops; the remaining moves are still applied",
+            }));
         }
         return Ok(plan);
     }
@@ -12801,57 +12801,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             commit,
         } => {
             let now_ms = domain.now_ms();
-            if let Some(commit) = commit {
-                let ProjectMutationCommit { ops, message } = *commit;
-                if ops.is_empty() {
-                    return Err(Fault::invalid_param_msg(
-                        "提交型工程变更必须携带至少一个 op（空批不改工程）",
-                    ));
-                }
-                undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
-                let commit_id = {
-                    let Domain {
-                        active,
-                        graph,
-                        undo,
-                        session_commits_depth,
-                        ..
-                    } = domain;
-                    let active = active.as_mut().ok_or_else(no_active_project)?;
-                    *active.cached_digest.borrow_mut() = None;
-                    *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
-                    *active.entity_id_index.borrow_mut() = None;
-                    let id = undo_session::commit(
-                        graph.make_mut(),
-                        &mut active.project,
-                        undo,
-                        CommitRequest {
-                            now_ms,
-                            origin: OpOrigin::McpEdit {
-                                agent_name: AGENT_NAME.to_owned(),
-                            },
-                            message,
-                            ops,
-                        },
-                    )
-                    .map_err(undo_refusal_to_fault)?;
-                    *session_commits_depth = session_commits_depth.saturating_add(1);
-                    if now_ms > 0 {
-                        active.project.metadata.modified_at_unix_ms = now_ms;
-                    }
-                    id
-                };
-                let mut data = data;
-                if let Some(object) = data.as_object_mut() {
-                    object.insert("committed".to_owned(), Value::from(true));
-                    object.insert(
-                        "commit".to_owned(),
-                        Value::from(commit_id.to_canonical_string()),
-                    );
-                    object.insert("projectChanges".to_owned(), Value::from(true));
-                }
-                Ok(ToolResponse::success(data))
-            } else {
+            let Some(commit) = commit else {
                 if let Some(active) = domain.active.as_mut() {
                     active.project = *project;
                     if now_ms > 0 {
@@ -12861,8 +12811,57 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
                     *active.entity_id_index.borrow_mut() = None;
                 }
-                Ok(ToolResponse::success(data))
+                return Ok(ToolResponse::success(data));
+            };
+            let ProjectMutationCommit { ops, message } = *commit;
+            if ops.is_empty() {
+                return Err(Fault::invalid_param_msg(
+                    "提交型工程变更必须携带至少一个 op（空批不改工程）",
+                ));
             }
+            undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
+            let commit_id = {
+                let Domain {
+                    active,
+                    graph,
+                    undo,
+                    session_commits_depth,
+                    ..
+                } = domain;
+                let active = active.as_mut().ok_or_else(no_active_project)?;
+                *active.cached_digest.borrow_mut() = None;
+                *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                *active.entity_id_index.borrow_mut() = None;
+                let id = undo_session::commit(
+                    graph.make_mut(),
+                    &mut active.project,
+                    undo,
+                    CommitRequest {
+                        now_ms,
+                        origin: OpOrigin::McpEdit {
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        message,
+                        ops,
+                    },
+                )
+                .map_err(undo_refusal_to_fault)?;
+                *session_commits_depth = session_commits_depth.saturating_add(1);
+                if now_ms > 0 {
+                    active.project.metadata.modified_at_unix_ms = now_ms;
+                }
+                id
+            };
+            let mut data = data;
+            if let Some(object) = data.as_object_mut() {
+                object.insert("committed".to_owned(), Value::from(true));
+                object.insert(
+                    "commit".to_owned(),
+                    Value::from(commit_id.to_canonical_string()),
+                );
+                object.insert("projectChanges".to_owned(), Value::from(true));
+            }
+            Ok(ToolResponse::success(data))
         }
         Plan::ExportMidi {
             export,
