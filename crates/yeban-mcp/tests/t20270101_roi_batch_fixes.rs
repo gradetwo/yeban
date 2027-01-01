@@ -2671,3 +2671,251 @@ fn ambiguous_name_candidates_are_capped_with_total_and_truncated_flag() {
         "capped error stays small, got {error_bytes} bytes"
     );
 }
+
+#[test]
+fn placement_shortcut_requires_ops_and_applies_move_remove_add_with_empty_ops() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "placement-shortcut-ops", 1);
+    let track = non_master_tracks(&mut domain)[0].clone();
+    let created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "create": true,
+            "clipName": "C",
+            "autoMerge": true,
+            "ops": [{ "kind": "add", "note": {
+                "pitch": 60, "startTick": 0, "durationTicks": 480, "velocity": 100
+            } }],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 960 }
+        }),
+    );
+    let clip = created["clip"]["clipId"].as_str().unwrap().to_owned();
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({"fields": ["tracks"], "limit": 100}),
+    );
+    let pid = q["project"]["tracks"][&track]["clips"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, placement)| placement["clip_id"] == json!(clip))
+        .map(|(id, _)| id.clone())
+        .expect("created placement");
+
+    // Missing `ops` is rejected loudly, never a silent success.
+    let missing = ToolCall::from_params(Some(&json!({
+        "name": "yeban_edit_notes",
+        "arguments": {
+            "trackId": track,
+            "clipId": clip,
+            "placement": { "kind": "move", "placementId": pid, "startTick": 480 }
+        }
+    })));
+    let error = missing.expect_err("missing ops must be rejected");
+    assert!(
+        format!("{error:?}").contains("MissingParam { name: \"ops\" }"),
+        "{error:?}"
+    );
+
+    // ops:[] with placement move creates a proposal that really moves once merged.
+    let moved = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "clipId": clip,
+            "ops": [],
+            "placement": { "kind": "move", "placementId": pid, "startTick": 480 }
+        }),
+    );
+    let proposal_id = moved["proposalId"]
+        .as_str()
+        .expect("proposal id")
+        .to_owned();
+    run_tool(
+        &mut domain,
+        "yeban_merge_proposal",
+        json!({"proposalId": proposal_id}),
+    );
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({"fields": ["tracks"], "limit": 100}),
+    );
+    assert_eq!(
+        q["project"]["tracks"][&track]["clips"][&pid]["start_tick"],
+        json!(480),
+        "placement move with ops:[] must actually move"
+    );
+
+    // ops:[] with placement remove really removes.
+    let removed = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "clipId": clip,
+            "ops": [],
+            "autoMerge": true,
+            "placement": { "kind": "remove", "placementId": pid }
+        }),
+    );
+    assert!(
+        removed["removedCount"].as_u64().is_some_and(|n| n >= 1),
+        "{removed}"
+    );
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({"fields": ["tracks"], "limit": 100}),
+    );
+    assert!(
+        q["project"]["tracks"][&track]["clips"]
+            .as_object()
+            .unwrap()
+            .get(&pid)
+            .is_none(),
+        "placement remove with ops:[] must actually remove"
+    );
+
+    // ops:[] with placement add really adds a new placement.
+    let added = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "clipId": clip,
+            "ops": [],
+            "autoMerge": true,
+            "placement": { "kind": "add", "startTick": 960, "durationTicks": 480 }
+        }),
+    );
+    let new_pid = added["createdPlacementId"]
+        .as_str()
+        .expect("created placement id")
+        .to_owned();
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({"fields": ["tracks"], "limit": 100}),
+    );
+    assert_eq!(
+        q["project"]["tracks"][&track]["clips"][&new_pid]["start_tick"],
+        json!(960),
+        "placement add with ops:[] must actually add"
+    );
+}
+
+#[test]
+fn placement_resize_same_duration_is_noop_without_history() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "placement-resize-noop", 1);
+    let track = non_master_tracks(&mut domain)[0].clone();
+    let created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "create": true,
+            "clipName": "C",
+            "autoMerge": true,
+            "ops": [{ "kind": "add", "note": {
+                "pitch": 60, "startTick": 0, "durationTicks": 480, "velocity": 100
+            } }],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 960 }
+        }),
+    );
+    let clip = created["clip"]["clipId"].as_str().unwrap().to_owned();
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({"fields": ["tracks"], "limit": 100}),
+    );
+    let pid = q["project"]["tracks"][&track]["clips"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, placement)| placement["clip_id"] == json!(clip))
+        .map(|(id, _)| id.clone())
+        .expect("created placement");
+
+    let commits = domain.commit_count();
+    let proposals = domain.proposal_count();
+    let dirty = domain.is_dirty();
+    let revision = domain.state_revision();
+    for auto_merge in [true, false] {
+        let response = run_result(
+            &mut domain,
+            "yeban_edit_notes",
+            json!({
+                "trackId": track,
+                "clipId": clip,
+                "autoMerge": auto_merge,
+                "ops": [],
+                "placement": { "kind": "resize", "placementId": pid, "durationTicks": 960 }
+            }),
+        );
+        assert_eq!(response["status"], json!("success"), "{response}");
+        let data = &response["data"];
+        assert_eq!(data["applied"], json!(false), "{data}");
+        assert_eq!(data["unchanged"], json!(true), "{data}");
+        assert_eq!(data["projectUnchanged"], json!(true), "{data}");
+        assert_eq!(data["created"], json!(false), "{data}");
+        assert_eq!(data["noOpCount"], json!(1), "{data}");
+        assert_eq!(data["warnings"][0]["code"], json!("noOp"), "{data}");
+        assert!(data.get("proposalId").is_none(), "{data}");
+    }
+    assert_eq!(domain.commit_count(), commits, "no-op must not commit");
+    assert_eq!(domain.proposal_count(), proposals, "no-op must not propose");
+    assert_eq!(domain.is_dirty(), dirty, "no-op must not flip dirty");
+    assert_eq!(
+        domain.state_revision(),
+        revision,
+        "no-op must not bump revision"
+    );
+
+    // The ops form shared the same no-op contract.
+    let via_ops = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "autoMerge": true,
+            "ops": [{ "kind": "setClipPlacementDuration", "trackId": track,
+                      "placementId": pid, "durationTicks": 960 }]
+        }),
+    );
+    assert_eq!(via_ops["status"], json!("success"), "{via_ops}");
+    assert_eq!(via_ops["data"]["applied"], json!(false), "{via_ops}");
+    assert_eq!(via_ops["data"]["noOpCount"], json!(1), "{via_ops}");
+    assert_eq!(domain.commit_count(), commits, "ops no-op must not commit");
+
+    // A real resize still commits and updates the placement.
+    let resized = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "clipId": clip,
+            "autoMerge": true,
+            "ops": [],
+            "placement": { "kind": "resize", "placementId": pid, "durationTicks": 720 }
+        }),
+    );
+    assert_eq!(resized["projectUnchanged"], json!(false), "{resized}");
+    assert_eq!(resized["resizedPlacementCount"], json!(1), "{resized}");
+    let q = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({"fields": ["tracks"], "limit": 100}),
+    );
+    assert_eq!(
+        q["project"]["tracks"][&track]["clips"][&pid]["duration_ticks"],
+        json!(720),
+        "real resize must apply"
+    );
+    assert!(domain.commit_count() > commits, "real resize must commit");
+}

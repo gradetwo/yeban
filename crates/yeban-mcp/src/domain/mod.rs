@@ -5821,13 +5821,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         Some(notes::PlacementEdit::Resize {
             placement_id,
+            old_duration_ticks,
             new_duration_ticks,
             ..
         }) => {
-            if let Some(current) = project
-                .tracks
-                .get(&track_id)
-                .and_then(|track| track.clips.get(placement_id))
+            if old_duration_ticks != new_duration_ticks
+                && let Some(current) = project
+                    .tracks
+                    .get(&track_id)
+                    .and_then(|track| track.clips.get(placement_id))
             {
                 let mut updated = *current;
                 updated.duration_ticks = *new_duration_ticks;
@@ -5908,6 +5910,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // duplicateClip 落盘摆放的重叠披露由 proposal_warnings 按
     // AddClipPlacement 统一给出（T-FIX-2021122），此处不再重复 extend。
     let pre_placement_len = compiled.len();
+    let mut placement_noop = false;
     let placement_description = match placement.as_ref() {
         Some(notes::PlacementEdit::Add(placement)) => {
             compiled.push(Op::AddClipPlacement {
@@ -6040,12 +6043,17 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             old_duration_ticks,
             new_duration_ticks,
         }) => {
-            compiled.push(Op::SetClipPlacementDuration {
-                track_id,
-                placement_id: *placement_id,
-                old_duration_ticks: *old_duration_ticks,
-                new_duration_ticks: *new_duration_ticks,
-            });
+            if old_duration_ticks == new_duration_ticks {
+                placement_noop = true;
+                no_op_count = no_op_count.saturating_add(1);
+            } else {
+                compiled.push(Op::SetClipPlacementDuration {
+                    track_id,
+                    placement_id: *placement_id,
+                    old_duration_ticks: *old_duration_ticks,
+                    new_duration_ticks: *new_duration_ticks,
+                });
+            }
             format!("改摆放时长: {placement_id} {old_duration_ticks} → {new_duration_ticks} tick")
         }
         None => String::new(),
@@ -6187,7 +6195,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         &compiled,
         project.audio_config.sample_rate.hz(),
     ));
-    if compiled.is_empty() && !note_ops.is_empty() && placement.is_none() {
+    if compiled.is_empty() && (placement_noop || (!note_ops.is_empty() && placement.is_none())) {
         let message = if no_op_count > 0 {
             format!("{no_op_count} 条操作与当前工程状态相同，已全部跳过（no-op）；未创建历史提交")
         } else {
