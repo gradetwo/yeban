@@ -35,6 +35,7 @@ pub const PRESET_CATEGORIES: [&str; 6] =
 type EffectSection = (&'static str, Option<Vec<(String, f32)>>);
 
 /// 工厂预制已声明的样本路径索引（由 `declared_sample_paths` 对仓库内
+/// 预制文件扫描并落盘为静态清单，缺失即报错）。
 const DECLARED_PRESET_SAMPLES_JSON: &str = include_str!("../../data/declared-preset-samples.json");
 
 static DECLARED_PRESET_SAMPLES: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
@@ -2063,6 +2064,13 @@ fn preset_device_id(track_id: &EntityId, preset_id: &str, label: &str) -> Entity
     deterministic_id(&format!("preset:{preset_id}:{track_id}:{label}"))
 }
 
+/// 预制宏 `SendGain` 的可移植发送引用：按 Aux 名派生稳定标识。
+/// 另存时把项目内真实 `edge_id` 改写为该标识，应用时按目标轨同 Aux 名的
+/// `SendToAux` 边反查新 `edge_id`，避免跨工程沿用旧边 id 硬报 not found。
+fn preset_send_reference_id(aux: &str) -> EntityId {
+    deterministic_id(&format!("preset-send-aux:{aux}"))
+}
+
 fn preset_wrapper_label(
     device: &DeviceDefinition,
     track_id: &EntityId,
@@ -2639,6 +2647,19 @@ pub fn build_apply_ops(
         applied.push("sends".to_owned());
     }
     if categories.contains(&"macros") {
+        let target_send_edges = preset_track_send_edges_by_aux(project, *track_id);
+        let target_send_edge_ids: BTreeSet<EntityId> = target_send_edges
+            .values()
+            .map(|(edge_id, _)| *edge_id)
+            .collect();
+        let portable_send_edges: std::collections::BTreeMap<EntityId, EntityId> = preset
+            .sends
+            .iter()
+            .filter_map(|send| {
+                let (edge_id, _) = target_send_edges.get(send.aux.as_str())?;
+                Some((preset_send_reference_id(&send.aux), *edge_id))
+            })
+            .collect();
         let final_device_param_counts: Vec<usize> =
             final_devices.iter().map(|(_, count)| *count).collect();
         let final_device_count = final_device_param_counts.len();
@@ -2663,10 +2684,29 @@ pub fn build_apply_ops(
                     AutomationTarget::TrackPan { .. } => AutomationTarget::TrackPan {
                         track_id: *track_id,
                     },
-                    AutomationTarget::SendGain { edge_id, .. } => AutomationTarget::SendGain {
-                        track_id: *track_id,
-                        edge_id,
-                    },
+                    AutomationTarget::SendGain { edge_id, .. } => {
+                        if target_send_edge_ids.contains(&edge_id) {
+                            AutomationTarget::SendGain {
+                                track_id: *track_id,
+                                edge_id,
+                            }
+                        } else if let Some(mapped_edge_id) = portable_send_edges.get(&edge_id) {
+                            AutomationTarget::SendGain {
+                                track_id: *track_id,
+                                edge_id: *mapped_edge_id,
+                            }
+                        } else {
+                            warnings.push(format!(
+                                "preset `{}` cleared dangling macro `{}` SendGain mapping {edge_id} (no target-track SendToAux edge matches saved aux)",
+                                preset.id, macro_parameter.name
+                            ));
+                            sends_skipped.push(format!(
+                                "macro `{}` SendGain edge {edge_id}",
+                                macro_parameter.name
+                            ));
+                            continue;
+                        }
+                    }
                     AutomationTarget::DeviceParam {
                         slot_index,
                         param_index,
@@ -3341,7 +3381,11 @@ pub fn nest_effect(kind: &str, pairs: &[(String, f32)]) -> Value {
 /// 另存乐器预制，宏指向的 Reverb/Delay 槽位）。宏指向未被本预制捕获的
 /// 设备（instrument scope 下的手工效果器等）无法移植：响亮拒绝并给出
 /// 替代路径，不静默丢宏或存一份 apply 必坏的预制。
-fn rebase_saved_macros(track: &TrackV3, preset: &Preset) -> Result<Vec<MacroParameter>, Fault> {
+fn rebase_saved_macros(
+    project: &YebanProjectV1,
+    track: &TrackV3,
+    preset: &Preset,
+) -> Result<Vec<MacroParameter>, Fault> {
     let replaces_internal = preset.instrument_sfz.is_empty()
         && preset
             .devices
@@ -3393,6 +3437,26 @@ fn rebase_saved_macros(track: &TrackV3, preset: &Preset) -> Result<Vec<MacroPara
     let mut macros = track.macros.clone();
     for macro_parameter in &mut macros {
         for mapping in &mut macro_parameter.mappings {
+            if let AutomationTarget::SendGain { edge_id, .. } = mapping.target {
+                let aux = project
+                    .routing_graph
+                    .edges
+                    .get(&edge_id)
+                    .filter(|edge| edge.kind == RoutingKind::SendToAux && edge.source_node == track.id)
+                    .and_then(|edge| project.track(&edge.destination_node).ok())
+                    .map(|destination| destination.name.clone())
+                    .ok_or_else(|| {
+                        preset_fault(format!(
+                            "宏 `{}` 的 SendGain 映射指向不存在或不属于本轨的 SendToAux 路由边 {edge_id}，无法另存为可移植预制；请先修复或删除该宏映射",
+                            macro_parameter.name
+                        ))
+                    })?;
+                mapping.target = AutomationTarget::SendGain {
+                    track_id: track.id,
+                    edge_id: preset_send_reference_id(&aux),
+                };
+                continue;
+            }
             let AutomationTarget::DeviceParam {
                 slot_index,
                 param_index,
@@ -3599,22 +3663,21 @@ pub fn build_save_preset(
         macros: track.macros.clone(),
         cc: BTreeMap::new(),
         devices: if scope == PresetScope::Track {
-            let owned: BTreeSet<usize> = preset_owned_slots(
-                track,
-                track_id,
-                track
-                    .preset
-                    .as_deref()
-                    .and_then(|state| state.preset_id.as_deref()),
-            )
-            .into_iter()
-            .collect();
+            // 整轨快照必须保留完整可移植设备链：只把本预制管理的
+            // strip/effect wrapper 拆到独立字段，其余设备（含从上一预制
+            // 继承身份的内部乐器/捕获链设备，以及手工设备）全部原样进
+            // `devices`，否则重套时内乐器和指向它的宏会丢失或误判未捕获。
+            let current_preset_id = track
+                .preset
+                .as_deref()
+                .and_then(|state| state.preset_id.as_deref());
             track
                 .devices
                 .iter()
-                .enumerate()
-                .filter(|(index, _)| !owned.contains(index))
-                .map(|(_, device)| device.clone())
+                .filter(|device| {
+                    preset_wrapper_label(device, track_id, current_preset_id).is_none()
+                })
+                .cloned()
                 .collect()
         } else if track.sampler.is_none() {
             track
@@ -3656,7 +3719,7 @@ pub fn build_save_preset(
                 .map_err(|detail| preset_fault(format!("预制卷积段不合法：{detail}")))?,
         );
     }
-    preset.macros = rebase_saved_macros(track, &preset)?;
+    preset.macros = rebase_saved_macros(project, track, &preset)?;
     // 写前自校验：保存的文件必须能被自家 reader/list/apply 读回。
     preset.validate().map_err(|error| {
         preset_fault(format!(
@@ -3934,17 +3997,12 @@ pub fn embedded_preset_id(entry_name: &str) -> Option<String> {
     preset_id_from_embedded_entry(entry_name)
 }
 
-/// 按 Aux 名称一次建立路由索引并生成发送增益变更操作（避免 O(S*E) 重复扫描）。
-fn collect_preset_send_ops(
+/// 当前轨到各 AuxReturn 的 SendToAux 边索引（Aux 名 -> 首条边 id 与旧增益）。
+/// apply 的发送增益变更与宏 SendGain 引用重映射共用同一索引与同名选择口径。
+fn preset_track_send_edges_by_aux(
     project: &YebanProjectV1,
     track_id: EntityId,
-    sends: &[yeban_model::preset::PresetSend],
-    ops: &mut Vec<Op>,
-    sends_skipped: &mut Vec<String>,
-) {
-    if sends.is_empty() {
-        return;
-    }
+) -> std::collections::BTreeMap<&str, (EntityId, Option<f32>)> {
     let mut aux_edges: std::collections::BTreeMap<&str, (EntityId, Option<f32>)> =
         std::collections::BTreeMap::new();
     for edge in project.routing_graph.edges.values() {
@@ -3957,6 +4015,21 @@ fn collect_preset_send_ops(
                 .or_insert((edge.id, edge.gain_db));
         }
     }
+    aux_edges
+}
+
+/// 按 Aux 名称一次建立路由索引并生成发送增益变更操作（避免 O(S*E) 重复扫描）。
+fn collect_preset_send_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    sends: &[yeban_model::preset::PresetSend],
+    ops: &mut Vec<Op>,
+    sends_skipped: &mut Vec<String>,
+) {
+    if sends.is_empty() {
+        return;
+    }
+    let aux_edges = preset_track_send_edges_by_aux(project, track_id);
     for send in sends {
         match aux_edges.get(send.aux.as_str()) {
             Some(&(edge_id, old_gain_db)) => ops.push(Op::SetRoutingGain {
