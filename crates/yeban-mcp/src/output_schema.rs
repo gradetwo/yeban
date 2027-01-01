@@ -2186,7 +2186,7 @@ fn save_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_save_project 成功响应的 data",
-            "`saved:true` 表示新内容已经原子落盘；`saved:false, skipped:true` 表示内存与磁盘的文档/提案摘要一致，本次没有写盘（`force:true` 可强制；该分支另带人话 `reason`，但它是自由文本，不放进本 schema 的机器核对面）。`durabilityWarning` 是“已提交但目录项未确认持久化”的警告，`null` 表示完全落盘；有警告仍是 `saved:true`。`missingSamples.items[]` 是本次内嵌样本的缺失清单（跳过落盘分支同样给出）。`pendingProposals[]` 只在不丢提案时出现。",
+            "`saved:true` 表示新内容已经原子落盘；`saved:false, skipped:true` 表示内存与磁盘的文档/提案摘要一致，本次没有写盘（`force:true` 可强制；该分支另带人话 `reason`，但它是自由文本，不放进本 schema 的机器核对面）。`durabilityWarning` 是“已提交但目录项未确认持久化”的警告，`null` 表示完全落盘；有警告仍是 `saved:true`。`missingSamples.items[]` 是本次内嵌样本的缺失清单（跳过落盘分支同样给出）。`pendingProposals[]` 只在不丢提案时出现。同 `idempotencyKey` 同参重放且当前 dirty/digest/磁盘字节与首次回执一致时回缓存回执并带 `replayed:true`；期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict`（披露 dirty 未写、零落盘），绝不回旧 `saved:true`。",
         ),
         &[
             "saved",
@@ -2202,6 +2202,7 @@ fn save_project() -> Value {
         json!({
             "saved": {"type": "boolean"},
             "skipped": {"type": "boolean"},
+            "replayed": {"type": "boolean", "const": true},
             "atomic": {"type": "boolean"},
             "format": {"type": "string"},
             "path": {"type": "string"},
