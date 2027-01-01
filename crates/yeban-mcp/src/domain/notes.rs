@@ -13619,12 +13619,17 @@ fn compile_inner_tracked(
             }
             NoteOp::RemovePoint { spec, address } => {
                 let target = spec.target(*track_id);
-                let lane = track
-                    .expect("非音轨实体级必查音轨")
-                    .automation_lanes
-                    .get(&target)
+                // ISS-MYBTIK6O-87850E：按批内模拟后的工程解析，不按批前
+                // 快照 —— 同批第二次删同一点须在这里命中与单条缺失点
+                // 一致的 automationPointNotFound，而不是编译出第二条
+                // 删除 op 后在模拟施加时退化成泛化 entityNotFound 并
+                // 泄漏 EntityId(Ulid(decimal)) 调试模型。
+                let lane = project
+                    .tracks
+                    .get(track_id)
+                    .and_then(|track| track.automation_lanes.get(&target))
                     .ok_or_else(|| {
-                        fault_json!(entity_not_found, format!("这条自动化泳道不存在, 没有点可以取走: {target:?}"), "lane": spec.kind.as_str(),
+                        fault_json!(entity_not_found, format!("这条自动化泳道不存在, 没有点可以取走: {}", spec.kind.as_str()), "lane": spec.kind.as_str(),
                                 "reason": "automationLaneNotFound",)
                     })?;
                 let point_id = match address {
@@ -19019,6 +19024,62 @@ mod lane_domain_disclosure_tests {
         assert_eq!(warnings[0]["clampedPoints"][0]["newValue"], json!(-10.0));
         assert_eq!(warnings[0]["clampedPoints"][1]["oldValue"], json!(10.0));
         assert_eq!(warnings[0]["clampedPoints"][1]["newValue"], json!(0.0));
+    }
+
+    #[test]
+    fn duplicate_remove_automation_point_in_batch_reports_point_not_found() {
+        // ISS-MYBTIK6O-87850E：同批重复删同一点（同 tick 或同 pointId）
+        // 必须与单条删缺失点一致地报 automationPointNotFound 并定位到
+        // 第二条 op，不得退化成泛化 entityNotFound 模拟失败，更不得
+        // 泄漏 EntityId(Ulid(decimal)) 调试模型；整批原子拒绝。
+        let (project, track_id) = project_with_volume_points();
+        let point_id = project.tracks[&track_id]
+            .automation_lanes
+            .values()
+            .next()
+            .expect("volume lane")
+            .points
+            .values()
+            .find(|point| point.tick == 0)
+            .expect("tick 0 point")
+            .id;
+        for address in [
+            json!({ "lane": "TrackVolume", "tick": 0 }),
+            json!({ "lane": "TrackVolume", "pointId": point_id.to_canonical_string() }),
+        ] {
+            let ops = parse_ops(&json!([
+                { "kind": "removeAutomationPoint", "point": address },
+                { "kind": "removeAutomationPoint", "point": address },
+            ]))
+            .expect("removeAutomationPoint 可解析");
+            let fault = compile(&project, &track_id, &EntityId::default(), &ops)
+                .expect_err("同批重复删除必须整批拒绝");
+            let rendered = format!("{fault:?}");
+            assert!(
+                rendered.contains("\"automationPointNotFound\""),
+                "重复删除须报 automationPointNotFound: {rendered}"
+            );
+            assert!(
+                rendered.contains("\"opIndex\": Number(1)"),
+                "重复删除须定位第二条 op: {rendered}"
+            );
+            assert!(
+                !rendered.contains("Ulid(")
+                    && !rendered.contains("\"entityNotFound\"")
+                    && !rendered.contains("proposal simulation")
+                    && !rendered.contains("音符操作模拟"),
+                "重复删除不得泄漏内部模拟表示: {rendered}"
+            );
+        }
+        // 同批删两个不同的点仍然合法，不得被重复判据误伤。
+        let ops = parse_ops(&json!([
+            { "kind": "removeAutomationPoint", "point": { "lane": "TrackVolume", "tick": 0 } },
+            { "kind": "removeAutomationPoint", "point": { "lane": "TrackVolume", "tick": 960 } },
+        ]))
+        .expect("removeAutomationPoint 可解析");
+        let compiled = compile(&project, &track_id, &EntityId::default(), &ops)
+            .expect("同批删两个不同点必须可编译");
+        assert_eq!(compiled.len(), 2);
     }
 
     fn project_with_track() -> (YebanProjectV1, EntityId) {
