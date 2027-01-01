@@ -189,9 +189,15 @@ fn clip_and_track_context_menus_use_whole_rows_and_dismiss_without_clickthrough(
         "lanes viewport excludes arrangement chrome: lanes_h={lanes_h} canvas_h={}",
         canvas.height
     );
-    assert_eq!(
-        visible_h, 189.0,
-        "194px lanes viewport at 150% fits 6 whole 31px rows (rows*31+3)"
+    // 平台字体度量会让 150% 下的 lanes 高差几个像素（menu bar 高度随之变化），
+    // 不得钉死 194px 这一本机快照；要钉的是「菜单视口 = 不超 lanes 的最大整行高度」。
+    assert!(
+        visible_h <= lanes_h && lanes_h - visible_h < 31.0,
+        "whole-row menu viewport {visible_h} must be the largest 31px-row height fitting lanes {lanes_h}"
+    );
+    assert!(
+        visible_h >= 158.0,
+        "150% scale lanes viewport {lanes_h} must fit at least five whole 31px rows (got {visible_h})"
     );
 
     // 1) Clip menu opens at top with whole-row viewport; gain input no longer steals scroll.
