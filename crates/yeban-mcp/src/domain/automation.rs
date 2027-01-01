@@ -1103,6 +1103,32 @@ pub(crate) fn plan_with_cached_digest(
             "hint": "写点请把 tick/value 放进 `point` 或 `points[]`（pointId 可放点对象内或顶层）；只读查询请去掉 pointId",
         ));
     }
+    // T-FIX-2021369 (ISS-MYCJ4V1A-513633): frozen-track automation writes
+    // are rejected as a class, every lane alike. TrackVolume used to slip
+    // through as a "mix" edit and silently change the frozen offline
+    // render with no warning, while DeviceParam hit the model guard and
+    // surfaced as a bare CONFLICT. Read-only calls stay allowed.
+    if (has_point || has_points)
+        && project
+            .track(&track_id)
+            .is_ok_and(|track| track.is_frozen())
+    {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "track {} is frozen: {} automation edits are not allowed on a frozen track \
+                 (they would change the frozen render); no point was written",
+                track_id.to_canonical_string(),
+                lane_kind.as_str()
+            ),
+            "reason": "trackFrozen",
+            "lane": lane_kind.as_str(),
+            "trackId": track_id.to_canonical_string(),
+            "frozen": true,
+            "stateChanged": false,
+            "hint": "unfreeze the track first (yeban_unfreeze_track), then retry the automation edit",
+        ));
+    }
     let offline_support = if let Some(raw_points) = arguments.get("points") {
         let items = raw_points.as_array().ok_or_else(|| {
             fault_json!(
@@ -1485,15 +1511,6 @@ pub(crate) fn plan_with_cached_digest(
             digest_after = Some(digest_before.clone());
             offline_render_support_with_lane(project, lane, &target)
         } else {
-            if project
-                .track(&track_id)
-                .is_ok_and(|track| track.is_frozen())
-            {
-                writes[0]
-                    .op
-                    .apply(&mut project.clone())
-                    .map_err(|error| error::from_model("automation point simulate", &error))?;
-            }
             // Validate only the affected lane instead of re-validating 10k untouched MIDI notes.
             sim_lane
                 .validate()
@@ -1615,13 +1632,6 @@ pub(crate) fn plan_with_cached_digest(
                 old_point,
                 new_point: point,
             };
-            if project
-                .track(&track_id)
-                .is_ok_and(|track| track.is_frozen())
-            {
-                op.apply(&mut project.clone())
-                    .map_err(|error| error::from_model("automation point simulate", &error))?;
-            }
             let mut sim_lane = lane
                 .cloned()
                 .unwrap_or_else(|| AutomationLane::implicit(target));

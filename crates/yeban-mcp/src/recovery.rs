@@ -2245,7 +2245,10 @@ fn next_step_for_domain_inner(
                 "action": "当前没有可撤销/重做的历史：不要原样重放 yeban_undo / yeban_redo；先用 query_project 确认工程状态，或先执行一次可撤销编辑/撤销一步再试"
             });
         }
-        Some("alreadyFrozen") => {
+        // T-FIX-2021369: a frozen-track rejection (reason trackFrozen,
+        // e.g. automation edits on a frozen track) recovers the same way
+        // as alreadyFrozen: unfreeze first, never replay the edit verbatim.
+        Some("alreadyFrozen" | "trackFrozen") => {
             let mut args = Map::new();
             if let Some(tid) = data
                 .get("trackId")
