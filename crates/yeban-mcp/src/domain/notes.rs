@@ -11273,6 +11273,17 @@ fn op_is_same_value(op: &Op) -> bool {
             new_gain_db,
             ..
         } => old_gain_db == new_gain_db,
+        // T-FIX-2021051：moveDevice 原地重排（fromSlot == toSlot）与
+        // setDeviceBypassed 同值重写走同一 no-op 口径，不造提案/merge
+        // 双提交、不占 undo 栈；槽位越界仍在编译层先行响亮拒绝。
+        Op::MoveDevice {
+            from_slot, to_slot, ..
+        } => from_slot == to_slot,
+        Op::SetDeviceBypassed {
+            old_bypassed,
+            new_bypassed,
+            ..
+        } => old_bypassed == new_bypassed,
         _ => false,
     }
 }
