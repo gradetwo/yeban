@@ -197,7 +197,7 @@ pub struct AutomationEdit {
     pub offline_render_error: Option<String>,
     /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
     pub resolved_ids: Value,
-    /// 规划期产生的说明性 warnings（乱序重排/重复 tick/f32 舍入/身份冲突/无实际写入）。
+    /// 规划期产生的说明性 warnings（f32 舍入/身份冲突/无实际写入）。
     pub plan_warnings: Vec<Value>,
     /// lane.points 回显窗口起点。
     pub points_offset: usize,
@@ -1399,15 +1399,19 @@ pub(crate) fn plan_with_cached_digest(
             ));
         }
         if let Some((index, previous_tick, tick)) = first_out_of_order {
-            plan_warnings.push(serde_json::json!({
-                "code": "pointsReordered",
-                "severity": "warning",
-                "blocking": false,
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "同批 `points` 非 tick 升序：points[{index}] 的 tick {tick} 小于前一项 tick {previous_tick}；                     乱序批量不会被静默重排，整批已拒绝，未写入任何点"
+                ),
+                "reason": "pointsNotSortedInBatch",
+                "field": format!("points[{index}].tick"),
                 "firstOutOfOrderIndex": index,
                 "previousTick": previous_tick,
                 "tick": tick,
-                "message": "输入 points 非 tick 升序；writtenPoints 保持输入顺序，lane.points 按 tick 排序",
-            }));
+                "stateChanged": false,
+                "hint": "请按 tick 升序排序 points 后整批重新提交",
+            ));
         }
         if let Some(warning) = beyond_project_end_warning(&input_ticks, project_end_tick) {
             plan_warnings.push(warning);

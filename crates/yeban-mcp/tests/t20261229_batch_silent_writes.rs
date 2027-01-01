@@ -580,8 +580,9 @@ fn automation_point_id_warnings_pagination_and_schema() {
         "duplicate tick batch must be rejected: {dup_tick}"
     );
 
-    // Reorder + f32 rounding warnings (always-present warnings array).
-    let warn = call_tool(
+    // Unordered batch must be rejected loudly as a whole (T-FIX-2021217):
+    // no non-blocking pointsReordered warning with applied=true.
+    let unordered = call_tool(
         &mut d,
         "yeban_edit_automation",
         json!({
@@ -594,19 +595,47 @@ fn automation_point_id_warnings_pagination_and_schema() {
             ]
         }),
     );
-    assert_eq!(warn["status"], "success", "warning batch failed: {warn}");
+    let text = error_text(&unordered);
+    assert!(
+        text.contains("pointsNotSortedInBatch")
+            && text.contains("firstOutOfOrderIndex")
+            && text.contains("previousTick")
+            && text.contains("90000")
+            && text.contains("89000")
+            && !text.contains("\"applied\":true"),
+        "unordered batch must be rejected, not reordered: {unordered}"
+    );
+
+    // The same points in ascending tick order apply, with the f32 rounding
+    // warning still disclosed (always-present warnings array).
+    let warn = call_tool(
+        &mut d,
+        "yeban_edit_automation",
+        json!({
+            "trackId": track_id,
+            "lane": "TrackVolume",
+            "points": [
+                { "tick": 89000, "value": -6.0 },
+                { "tick": 89500, "value": -6.123456789 },
+                { "tick": 90000, "value": -3.0 }
+            ]
+        }),
+    );
+    assert_eq!(warn["status"], "success", "ordered batch failed: {warn}");
     let codes: Vec<String> = warn["data"]["warnings"]
         .as_array()
         .unwrap()
         .iter()
         .filter_map(|w| w["code"].as_str().map(str::to_owned))
         .collect();
-    for expected in ["pointsReordered", "pointValueRoundedToF32"] {
-        assert!(
-            codes.iter().any(|c| c == expected),
-            "missing warning {expected}, got {codes:?} in {warn}"
-        );
-    }
+    assert!(
+        codes.iter().any(|c| c == "pointValueRoundedToF32"),
+        "missing warning pointValueRoundedToF32, got {codes:?} in {warn}"
+    );
+    assert!(
+        !codes.iter().any(|c| c == "pointsReordered"),
+        "ordered batch must not warn pointsReordered, got {codes:?} in {warn}"
+    );
     let lane_points = warn["data"]["lane"]["points"].as_array().unwrap();
     let ticks: Vec<u64> = lane_points
         .iter()

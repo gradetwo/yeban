@@ -2026,7 +2026,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "points",
                 "array",
                 false,
-                "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit. `curve` 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step（Hold 保持起点值到下一节点、Step 在起点立即跳到终点值；省略沿用已有点曲线或按 Linear）。同批重复 tick 会整批拒绝（不做 last-wins 覆盖）。",
+                "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit. `curve` 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step（Hold 保持起点值到下一节点、Step 在起点立即跳到终点值；省略沿用已有点曲线或按 Linear）。同批重复 tick 会整批拒绝（不做 last-wins 覆盖）；points 非 tick 升序也会整批拒绝（pointsNotSortedInBatch，不静默重排）。",
                 || {
                     serde_json::json!({
                             "type": "array",
