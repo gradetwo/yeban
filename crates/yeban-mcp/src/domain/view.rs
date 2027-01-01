@@ -514,6 +514,21 @@ fn track_window_entries<'a>(
         .collect()
 }
 
+fn clip_filtered_after_total(project: &YebanProjectV1, query: &Query) -> usize {
+    if query.name_query.is_none() && query.clip_kind.is_none() && query.clip_after_id.is_none() {
+        return project.clip_pool.len();
+    }
+    let needle = query.name_query.as_deref().map(str::to_lowercase);
+    project
+        .clip_pool
+        .iter()
+        .filter(|(id, entry)| {
+            clip_matches_query(entry, needle.as_deref(), query)
+                && query.clip_after_id.is_none_or(|after| **id > after)
+        })
+        .count()
+}
+
 fn clip_window_entries<'a>(
     project: &'a YebanProjectV1,
     query: &Query,
@@ -528,7 +543,10 @@ fn clip_window_entries<'a>(
     project
         .clip_pool
         .iter()
-        .filter(|(_, entry)| clip_matches_query(entry, needle.as_deref(), query))
+        .filter(|(id, entry)| {
+            clip_matches_query(entry, needle.as_deref(), query)
+                && query.clip_after_id.is_none_or(|after| **id > after)
+        })
         .skip(skip)
         .take(take)
         .collect()
@@ -545,16 +563,20 @@ fn track_window_bounds(project: &YebanProjectV1, query: &Query) -> (usize, usize
     (total, start, end)
 }
 
-fn clip_window_bounds(project: &YebanProjectV1, query: &Query) -> (usize, usize, usize, u64) {
+fn clip_window_bounds(
+    project: &YebanProjectV1,
+    query: &Query,
+) -> (usize, usize, usize, usize, u64) {
     let total = clip_filtered_total(project, query);
+    let window_total = clip_filtered_after_total(project, query);
     let (limit, _) = lightweight_clip_limit(query);
     let start = usize::try_from(query.clip_offset)
         .unwrap_or(usize::MAX)
-        .min(total);
+        .min(window_total);
     let end = start
         .saturating_add(usize::try_from(limit).unwrap_or(usize::MAX))
-        .min(total);
-    (total, start, end, limit)
+        .min(window_total);
+    (total, window_total, start, end, limit)
 }
 
 fn selector_window_bounds(total: usize, query: &Query) -> (usize, usize, usize) {
@@ -632,10 +654,10 @@ fn tracks_page_value(project: &YebanProjectV1, query: &Query) -> Value {
 }
 
 fn clips_page_light_value(project: &YebanProjectV1, query: &Query) -> Value {
-    let (total, start, end, limit) = clip_window_bounds(project, query);
+    let (total, window_total, start, end, limit) = clip_window_bounds(project, query);
     let (_, default_cap_applied) = lightweight_clip_limit(query);
     let returned = end.saturating_sub(start);
-    let has_more = end < total;
+    let has_more = end < window_total;
     serde_json::json!({
         "total": total,
         "offset": start,
@@ -983,6 +1005,18 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
             ));
         }
     }
+    if let Some(after_id) = query.clip_after_id
+        && !project.clip_pool.contains_key(&after_id)
+    {
+        return Err(fault_json!(
+            clip_not_found,
+            format!("`clipAfterId` 游标 `{after_id}` 不存在于 clip_pool"),
+            "field": "clipAfterId",
+            "clipId": after_id.to_canonical_string(),
+            "reason": "clipNotFound",
+            "hint": "clipAfterId 必须是现存片段的身份（通常取上一页 clipsPage/nextClipAfterId）",
+        ));
+    }
     let limit = usize::try_from(query.limit).unwrap_or(usize::MAX);
     // 无过滤且缺省序时走窗口直构（不分配全索引）；带过滤/排序时先过滤排序再分页，
     // page.total 即过滤后计数。
@@ -1020,7 +1054,7 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
         if query.clip_id.is_some() {
             ignored_params.push("clipId");
         }
-        if query.clip_after_id.is_some() {
+        if query.clip_after_id.is_some() && !clip_map_effective {
             ignored_params.push("clipAfterId");
         }
         if query.note_limit.is_some() {

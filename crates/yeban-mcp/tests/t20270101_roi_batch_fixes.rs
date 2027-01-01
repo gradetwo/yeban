@@ -1507,3 +1507,173 @@ fn set_param_track_lanes_reject_device_address_fields() {
         "rejected writes must leave track untouched"
     );
 }
+
+#[test]
+fn velocity_op_honors_per_op_clip_id_and_rejects_unknown_fields() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "velocity-per-clip", 1);
+    let tracks = non_master_tracks(&mut domain);
+    let mut clips = Vec::new();
+    for (name, pitch, start) in [("VelA", 60, 0), ("VelB", 64, 1920)] {
+        let created = run_tool(
+            &mut domain,
+            "yeban_edit_notes",
+            json!({
+                "trackId": tracks[0],
+                "create": true,
+                "clipName": name,
+                "autoMerge": true,
+                "ops": [{ "kind": "add", "note": {
+                    "pitch": pitch, "startTick": 0, "durationTicks": 960, "velocity": 100
+                } }],
+                "placement": { "kind": "add", "startTick": start, "durationTicks": 960 }
+            }),
+        );
+        clips.push(
+            created["clip"]["clipId"]
+                .as_str()
+                .expect("clipId")
+                .to_owned(),
+        );
+    }
+    let full = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["clip_pool.full"], "limit": 100, "noteLimit": 100 }),
+    );
+    let note_id = full["project"]["clip_pool"][&clips[1]]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes")
+        .keys()
+        .next()
+        .cloned()
+        .expect("note id");
+
+    let changed = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "clipId": clips[0],
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{ "kind": "velocity", "clipId": clips[1], "noteId": note_id, "velocity": 42 }]
+        }),
+    );
+    assert_eq!(changed["affectedNoteCount"], json!(1), "{changed}");
+    let after = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["clip_pool.full"], "limit": 100, "noteLimit": 100 }),
+    );
+    let notes_a = after["project"]["clip_pool"][&clips[0]]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes A");
+    let notes_b = after["project"]["clip_pool"][&clips[1]]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes B");
+    assert!(
+        notes_a.values().all(|note| note["velocity"] == json!(100)),
+        "{notes_a:?}"
+    );
+    assert!(
+        notes_b.values().any(|note| note["velocity"] == json!(42)),
+        "{notes_b:?}"
+    );
+
+    let bogus = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "clipId": clips[0],
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{ "kind": "velocity", "noteId": note_id, "velocity": 50, "bogus": 1 }]
+        }),
+    );
+    assert_eq!(bogus["status"], json!("error"), "{bogus}");
+    assert_eq!(
+        bogus.pointer("/error/data/reason"),
+        Some(&json!("unknownVelocityField")),
+        "{bogus}"
+    );
+}
+
+#[test]
+fn query_project_clip_after_id_paginates_summary_and_rejects_unknown_cursor() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "clip-after-id", 1);
+    let tracks = non_master_tracks(&mut domain);
+    let mut clip_ids = Vec::new();
+    for index in 0..3 {
+        let created = run_tool(
+            &mut domain,
+            "yeban_edit_notes",
+            json!({
+                "trackId": tracks[0],
+                "create": true,
+                "clipName": format!("CursorClip{index}"),
+                "autoMerge": true,
+                "ops": [{ "kind": "add", "note": {
+                    "pitch": 60 + index, "startTick": 0, "durationTicks": 960, "velocity": 100
+                } }]
+            }),
+        );
+        clip_ids.push(
+            created["clip"]["clipId"]
+                .as_str()
+                .expect("clipId")
+                .to_owned(),
+        );
+    }
+    let before = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["clip_pool.name"], "clipLimit": 100 }),
+    );
+    let mut all_ids: Vec<String> = before["project"]["clip_pool"]
+        .as_object()
+        .expect("clip_pool map")
+        .keys()
+        .cloned()
+        .collect();
+    all_ids.sort();
+    let cursor = all_ids[0].clone();
+    let summary = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({
+            "fields": ["clip_pool.name"],
+            "clipLimit": 10,
+            "clipAfterId": cursor
+        }),
+    );
+    let keys: Vec<String> = summary["project"]["clip_pool"]
+        .as_object()
+        .expect("clip_pool map")
+        .keys()
+        .cloned()
+        .collect();
+    let expected: Vec<String> = all_ids[1..].to_vec();
+    assert_eq!(keys, expected, "{summary}");
+    assert!(summary.get("warnings").is_none(), "{summary}");
+
+    let bogus = deterministic_id("no-such-clip-cursor").to_canonical_string();
+    for fields in [json!(["clip_pool.name"]), json!(["clip_pool.full"])] {
+        let bad = run_result(
+            &mut domain,
+            "yeban_query_project",
+            json!({ "fields": fields, "clipAfterId": bogus }),
+        );
+        assert_eq!(bad["status"], json!("error"), "{bad}");
+        assert_eq!(
+            bad.pointer("/error/data/reason"),
+            Some(&json!("clipNotFound")),
+            "{bad}"
+        );
+        assert_eq!(
+            bad.pointer("/error/data/field"),
+            Some(&json!("clipAfterId")),
+            "{bad}"
+        );
+    }
+}

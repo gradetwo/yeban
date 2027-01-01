@@ -3472,6 +3472,8 @@ pub enum NoteOp {
         note_id: EntityId,
         /// 新力度 `0..=127`。
         velocity: u8,
+        /// 逐条目标片段；`None` = 信封 `clipId`/`clipName`（跨片段批量改力度用）。
+        clip_id: Option<EntityId>,
     },
     /// 设置音符的**时间位置**（起点与时值），不改任何其他字段。
     SetTiming {
@@ -4226,6 +4228,9 @@ impl NoteOp {
     #[must_use]
     pub const fn reads_envelope_clip(&self) -> bool {
         if let Self::Delete { clip_id, .. } = self {
+            return clip_id.is_none();
+        }
+        if let Self::Velocity { clip_id, .. } = self {
             return clip_id.is_none();
         }
         if let Self::RetrogradeClip { clip_ids, .. } = self {
@@ -5335,10 +5340,19 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 duration_ticks,
             })
         }
-        "velocity" => Ok(NoteOp::Velocity {
-            note_id: read_id(object, "noteId")?,
-            velocity: read_range(object, "velocity", 0, MIDI_VELOCITY_MAX)?,
-        }),
+        "velocity" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "noteId", "velocity", "clipId"],
+                "velocity",
+                "unknownVelocityField",
+            )?;
+            Ok(NoteOp::Velocity {
+                note_id: read_id(object, "noteId")?,
+                velocity: read_range(object, "velocity", 0, MIDI_VELOCITY_MAX)?,
+                clip_id: read_optional_id(object, "clipId")?,
+            })
+        }
         SET_NOTE_TIMING_KIND => {
             reject_set_note_timing_fields(object)?;
             Ok(NoteOp::SetTiming {
@@ -10205,6 +10219,7 @@ fn expand_clip_level_op(
                     pairs.push(NoteOp::Velocity {
                         note_id: *note_id,
                         velocity,
+                        clip_id: None,
                     });
                 }
             };
@@ -10337,6 +10352,7 @@ fn expand_clip_level_op(
                 .map(|((note_id, _), new_velocity)| NoteOp::Velocity {
                     note_id: **note_id,
                     velocity: *new_velocity,
+                    clip_id: None,
                 })
                 .collect()
         }
@@ -13040,13 +13056,18 @@ fn compile_inner_tracked(
                     ),
                 }
             }
-            NoteOp::Velocity { note_id, velocity } => {
+            NoteOp::Velocity {
+                note_id,
+                velocity,
+                clip_id: op_clip_id,
+            } => {
+                let target_clip = op_clip_id.unwrap_or(effective_clip);
                 let current = project
-                    .note(clip_id, note_id)
+                    .note(&target_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
                 Op::ModifyNoteVelocity {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: target_clip,
                     note_id: *note_id,
                     old_vel: current.velocity,
                     new_vel: *velocity,
