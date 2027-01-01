@@ -1459,3 +1459,51 @@ fn duplicate_clip_duration_requires_placement_and_respects_tick_bounds() {
         }),
     );
 }
+
+#[test]
+fn set_param_track_lanes_reject_device_address_fields() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "setparam-stray", 1);
+    let tracks = non_master_tracks(&mut domain);
+    let before = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    for (field, value) in [
+        ("slotIndex", json!(9)),
+        ("paramName", json!("gain")),
+        ("paramIndex", json!(9)),
+    ] {
+        let mut op = json!({
+            "kind": "setParam",
+            "lane": "TrackPan",
+            "value": -0.25,
+            field: value
+        });
+        let bad = run_result(
+            &mut domain,
+            "yeban_edit_notes",
+            json!({
+                "trackId": tracks[0],
+                "autoMerge": true,
+                "ops": [op.take()]
+            }),
+        );
+        assert_eq!(bad["status"], json!("error"), "{field}: {bad}");
+        assert_eq!(
+            bad.pointer("/error/data/reason"),
+            Some(&json!("deviceAddressNotApplicable")),
+            "{field}: {bad}"
+        );
+    }
+    let after = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    assert_eq!(
+        before["project"]["tracks"][&tracks[0]], after["project"]["tracks"][&tracks[0]],
+        "rejected writes must leave track untouched"
+    );
+}
