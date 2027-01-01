@@ -402,9 +402,12 @@ export component ArrangementViewport inherits Rectangle {
     }
 
     function open-track-context-menu(track-id: int, track-index: int, armed: bool, local-x: length, local-y: length) {
-        if root.selected-track-id != track-id {
-            root.select-track(track-id);
-        }
+        // T-FIX-2021343：无条件选中右键目标轨。菜单动作（新建文件夹轨等）
+        // 按宿主 selected-track-id（ULID）执行，而此处 selected-track-id
+        // 只是 1-based 行号投影：重开无音符工程时宿主 ULID 为空、投影却
+        // 回退为 1，首轨右键会因行号相等跳过 select-track，菜单动作随即
+        // 被模型拒绝。行号相等不证明宿主选中态已建立，故不得以此为守卫。
+        root.select-track(track-id);
         root.track-context-track-id = track-id;
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;
