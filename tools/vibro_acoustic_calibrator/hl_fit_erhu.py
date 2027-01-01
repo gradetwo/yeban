@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """
-Whole-Piece Expressive Heuristic Learning (24-dim CMA-ES) for Erhu 《二泉映月》.
+Whole-Piece Expressive Heuristic Learning (40-dim CMA-ES) for Erhu 《二泉映月》.
 
-Ported from Suona 《百鸟朝凤》 HL methodology:
-  - Pillar A: Zero-defect physics (no clip, no transition click/glitch, intonation < 5c,
-    harmonicity r >= 0.85 across sustained frames, clean HF)
-  - Pillar B: Dynamic contrast (climax vs sigh), bow-brightness correlation (brill_r),
-    sighing messa di voce swell, delayed authentic 压揉 vibrato, silky valley-aligned bow turns.
+Warm-started from the 24-dim optimum and expanded to 40 dimensions:
+  - 0..23 : Engine bow smoothing/softening, register bv/bf calibration, swell/climax, valley turn,
+            vibrato/glide/grace/open-string controls
+  - 24..32: Symmetric wrist-turn unloading & post-turn ramp, attack/release floors, bow-velocity
+            and bow-force envelope depth, dedicated IntroSigh/StrongSing/WeakFlow dynamic tiers
+  - 33..39: Free-meter intro rubato, climax rubato, grace timing, organic bow micro-vitality,
+            shift-dip window, bow-belly peak tilt, and phrase-end diminuendo
+
+Also upgrades brightness metric to pitch-normalized harmonic brightness (2.5*f0..7.5*f0 vs
+0.7*f0..2.2*f0) + within-note dynamic bloom (swell_br) to remove pitch-register confounding.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ from calibrator import cma_es_optimize
 
 FS = 48000
 BIN_PATH = Path("/tmp/yeban_target/release/examples/erhu_hl_eval")
-OUT_JSON = Path("/tmp/erhu_hl_best.json")
+OUT_JSON = Path("/tmp/erhu_hl40_best.json")
 
 ROLE_INTRO_SIGH = 0
 ROLE_STRONG_SING = 1
@@ -35,71 +40,124 @@ ROLE_GRACE = 4
 ROLE_BOW_GAP = 5
 
 NAMES = [
+    # 0..3: Engine smoothing & softening
     "bow_vel_alpha",
     "bow_force_alpha",
     "bow_change_soften",
     "cross_damp_strength",
+    # 4..9: Register bow velocity & force
     "bv_scale_low",
     "bv_scale_mid",
     "bv_scale_high",
     "bf_scale_low",
     "bf_scale_mid",
     "bf_scale_high",
+    # 10..14: Swell, attack/release, climax & shift unloading
     "swell_amp",
     "att_frac",
     "rel_frac",
     "climax_boost",
     "shift_dip_depth",
+    # 15..17: Valley-aligned bow turn & breath gaps
     "pre_turn_ms",
     "pre_turn_vel_floor",
     "gap_scale",
+    # 18..23: Vibrato, glide, grace & open string
     "vib_rate_scale",
     "vib_delay_scale",
     "vib_depth_scale",
     "glide_scale",
     "grace_bv_scale",
     "open_bf_scale",
+    # 24..32: Symmetric wrist-turn, floors, env depth & role hierarchy
+    "pre_turn_bf_drop",
+    "post_turn_ms",
+    "att_floor",
+    "rel_floor",
+    "bv_env_depth",
+    "bf_env_depth",
+    "intro_sigh_mul",
+    "strong_sing_mul",
+    "weak_flow_mul",
+    # 33..39: Rubato, micro-bow vitality, shift window, belly tilt & phrase tail
+    "intro_rubato",
+    "climax_rubato",
+    "grace_dur_scale",
+    "micro_bow_amp",
+    "shift_dip_u",
+    "swell_peak_shift",
+    "tail_dim_depth",
 ]
 
 BOUNDS = [
-    (0.0010, 0.0040), # bow_vel_alpha
-    (0.0012, 0.0045), # bow_force_alpha
-    (0.14, 0.42),     # bow_change_soften
-    (0.014, 0.052),   # cross_damp_strength
-    (0.80, 1.18),     # bv_scale_low
-    (0.84, 1.20),     # bv_scale_mid
-    (0.86, 1.24),     # bv_scale_high
-    (0.80, 1.18),     # bf_scale_low
-    (0.84, 1.20),     # bf_scale_mid
-    (0.84, 1.22),     # bf_scale_high
-    (0.22, 0.50),     # swell_amp
-    (0.10, 0.24),     # att_frac
-    (0.12, 0.26),     # rel_frac
+    # 0..3
+    (0.0010, 0.0042), # bow_vel_alpha
+    (0.0012, 0.0048), # bow_force_alpha
+    (0.14, 0.44),     # bow_change_soften
+    (0.014, 0.055),   # cross_damp_strength
+    # 4..9
+    (0.82, 1.22),     # bv_scale_low
+    (0.86, 1.26),     # bv_scale_mid
+    (0.88, 1.28),     # bv_scale_high
+    (0.78, 1.16),     # bf_scale_low
+    (0.82, 1.20),     # bf_scale_mid
+    (0.78, 1.16),     # bf_scale_high
+    # 10..14
+    (0.24, 0.56),     # swell_amp
+    (0.08, 0.24),     # att_frac
+    (0.10, 0.26),     # rel_frac
     (1.04, 1.32),     # climax_boost
-    (0.04, 0.18),     # shift_dip_depth
-    (10.0, 30.0),     # pre_turn_ms
-    (0.10, 0.45),     # pre_turn_vel_floor
+    (0.04, 0.20),     # shift_dip_depth
+    # 15..17
+    (12.0, 34.0),     # pre_turn_ms
+    (0.08, 0.42),     # pre_turn_vel_floor
     (0.80, 1.35),     # gap_scale
+    # 18..23
     (0.88, 1.14),     # vib_rate_scale
     (0.75, 1.30),     # vib_delay_scale
-    (0.78, 1.28),     # vib_depth_scale
-    (0.78, 1.28),     # glide_scale
-    (0.78, 1.12),     # grace_bv_scale
-    (0.80, 1.12),     # open_bf_scale
+    (0.80, 1.30),     # vib_depth_scale
+    (0.75, 1.28),     # glide_scale
+    (0.76, 1.12),     # grace_bv_scale
+    (0.78, 1.10),     # open_bf_scale
+    # 24..32
+    (0.15, 0.58),     # pre_turn_bf_drop
+    (6.0, 28.0),      # post_turn_ms
+    (0.12, 0.36),     # att_floor
+    (0.12, 0.36),     # rel_floor
+    (0.38, 0.68),     # bv_env_depth
+    (0.28, 0.56),     # bf_env_depth
+    (0.80, 1.06),     # intro_sigh_mul
+    (0.96, 1.18),     # strong_sing_mul
+    (0.78, 1.02),     # weak_flow_mul
+    # 33..39
+    (0.92, 1.18),     # intro_rubato
+    (0.94, 1.16),     # climax_rubato
+    (0.80, 1.28),     # grace_dur_scale
+    (0.004, 0.022),   # micro_bow_amp
+    (0.12, 0.30),     # shift_dip_u
+    (-0.12, 0.12),    # swell_peak_shift
+    (0.0, 0.35),      # tail_dim_depth
 ]
 
+# Warm-start from 24-dim optimum + musical priors for dims 24..39
 INIT_VALS = [
-    0.0018, 0.0022, 0.24, 0.032,
-    0.96, 1.00, 1.04, 0.96, 1.00, 1.02,
-    0.34, 0.16, 0.18, 1.12, 0.08,
-    18.0, 0.25, 1.00,
-    1.00, 1.00, 1.00, 1.00, 0.94, 0.94,
+    0.00221, 0.00296, 0.3170, 0.0427,
+    1.090, 1.193, 1.163, 0.896, 1.027, 0.870,
+    0.340, 0.113, 0.183, 1.107, 0.079,
+    21.1, 0.28, 0.943,
+    0.967, 0.985, 1.041, 0.805, 0.892, 0.917,
+    # 24..32
+    0.34, 14.0, 0.20, 0.20, 0.50, 0.38, 0.95, 1.04, 0.94,
+    # 33..39
+    1.03, 1.04, 1.00, 0.010, 0.20, 0.00, 0.14,
 ]
+
+assert len(NAMES) == 40 and len(BOUNDS) == 40 and len(INIT_VALS) == 40
 
 
 def encode_u(vals: List[float]) -> np.ndarray:
     return np.array([
-        np.clip((v - lo) / (hi - lo), 0.05, 0.95)
+        np.clip((v - lo) / (hi - lo), 0.04, 0.96)
         for v, (lo, hi) in zip(vals, BOUNDS)
     ])
 
@@ -204,9 +262,18 @@ def main():
 
     win_2048 = np.hanning(2048)
     freqs_2048 = np.fft.rfftfreq(2048, 1.0 / FS)
-    m_warm = (freqs_2048 >= 250.0) & (freqs_2048 <= 950.0)
     m_sing = (freqs_2048 >= 1200.0) & (freqs_2048 <= 4200.0)
     m_harsh = (freqs_2048 >= 5500.0) & (freqs_2048 <= 9000.0)
+
+    def pitch_norm_brill(seg2048: np.ndarray, f0: float) -> Tuple[float, float]:
+        mag = np.abs(np.fft.rfft(seg2048 * win_2048)) ** 2 + 1e-18
+        m_lo = (freqs_2048 >= 0.7 * f0) & (freqs_2048 <= 2.3 * f0)
+        m_hi = (freqs_2048 >= 2.5 * f0) & (freqs_2048 <= min(7.5 * f0, 5200.0))
+        e_lo = float(np.sum(mag[m_lo]))
+        e_hi = float(np.sum(mag[m_hi]))
+        e_s = float(np.sum(mag[m_sing]))
+        e_h = float(np.sum(mag[m_harsh]))
+        return 10.0 * math.log10(e_hi / (e_lo + 1e-18)), 10.0 * math.log10(e_h / (e_s + 1e-18))
 
     def evaluate_piece(metas: List[Tuple], x: np.ndarray):
         if len(x) < int(10.0 * FS) or not np.all(np.isfinite(x)):
@@ -214,7 +281,7 @@ def main():
         peak = float(np.max(np.abs(x)))
         if peak < 1e-4:
             return 1000.0, {}
-        l_clip = max(0.0, peak - 0.94) * 80.0 + max(0.0, peak - 1.00) * 250.0
+        l_clip = max(0.0, peak - 0.92) * 80.0 + max(0.0, peak - 0.98) * 250.0
         x = x * (0.86 / peak)
 
         # Pillar A: Click/glitch detector
@@ -236,6 +303,7 @@ def main():
         pitch_errs = []
         harm_r_list = []
         swell_rms_list = []
+        swell_brill_list = []
         vib_early_list = []
         vib_late_list = []
         turn_dips_db = []
@@ -258,12 +326,7 @@ def main():
             mid_c = (b0 + b1) // 2
             s0 = max(b0, mid_c - 1024)
             if s0 + 2048 <= len(x):
-                mag = np.abs(np.fft.rfft(x[s0:s0 + 2048] * win_2048)) ** 2 + 1e-18
-                ew = float(np.sum(mag[m_warm]))
-                es = float(np.sum(mag[m_sing]))
-                eh = float(np.sum(mag[m_harsh]))
-                brill_db = 10.0 * math.log10(es / (ew + 1e-18))
-                harsh_db = 10.0 * math.log10(eh / (es + 1e-18))
+                brill_db, harsh_db = pitch_norm_brill(x[s0:s0 + 2048], f0)
                 harsh_db_list.append(harsh_db)
                 all_rms_db.append(rms_db)
                 all_brill_db.append(brill_db)
@@ -286,7 +349,7 @@ def main():
                     if not h_vib:
                         pitch_errs.append(abs(1200.0 * math.log2(max(f_est, 100.0) / f0)))
 
-            # Swell on long singing/sighing notes (peak vs early/late tail)
+            # Swell & within-note dynamic brightness bloom on long notes (same pitch -> zero confounding)
             if dur_s >= 0.80:
                 e0 = i0 + int(0.08 * n_note)
                 e1 = i0 + int(0.22 * n_note)
@@ -299,6 +362,11 @@ def main():
                     rm = 20.0 * math.log10(float(np.sqrt(np.mean(x[m0:m1] ** 2))) + 1e-9)
                     rt = 20.0 * math.log10(float(np.sqrt(np.mean(x[t0_s:t1_s] ** 2))) + 1e-9)
                     swell_rms_list.append(rm - min(re, rt))
+                    q0 = e0 if re <= rt else t0_s
+                    if q0 + 2048 <= len(x) and m0 + 2048 <= len(x):
+                        bq, _ = pitch_norm_brill(x[q0:q0 + 2048], f0)
+                        bm, _ = pitch_norm_brill(x[m0:m0 + 2048], f0)
+                        swell_brill_list.append(bm - bq)
 
             # Delayed authentic Erhu vibrato
             if h_vib and dur_s >= 0.72:
@@ -320,8 +388,8 @@ def main():
 
             # Valley-aligned bow-turn smoothness
             if h_turn and idx_n > 0 and i0 >= int(0.06 * FS) and n_note >= int(0.15 * FS):
-                vs = max(0, i0 - int(0.024 * FS))
-                ve = min(len(x), i0 + int(0.024 * FS))
+                vs = max(0, i0 - int(0.026 * FS))
+                ve = min(len(x), i0 + int(0.026 * FS))
                 w5 = int(0.005 * FS)
                 if ve - vs > w5:
                     min_r = 1e9
@@ -329,46 +397,42 @@ def main():
                         rv = float(np.sqrt(np.mean(x[pv:pv + w5] ** 2))) + 1e-9
                         if rv < min_r:
                             min_r = rv
-                    pr = float(np.sqrt(np.mean(x[i0 - int(0.060 * FS):i0 - int(0.025 * FS)] ** 2))) + 1e-9
-                    cr = float(np.sqrt(np.mean(x[i0 + int(0.030 * FS):i0 + int(0.080 * FS)] ** 2))) + 1e-9
+                    pr = float(np.sqrt(np.mean(x[i0 - int(0.060 * FS):i0 - int(0.026 * FS)] ** 2))) + 1e-9
+                    cr = float(np.sqrt(np.mean(x[i0 + int(0.032 * FS):i0 + int(0.082 * FS)] ** 2))) + 1e-9
                     turn_dips_db.append(20.0 * math.log10(min(pr, cr) / (min_r + 1e-9)))
 
         med_p = float(np.median(pitch_errs)) if pitch_errs else 0.0
         max_p = float(np.max(pitch_errs)) if pitch_errs else 0.0
-        l_pitch = max(0.0, med_p - 5.0) * 1.8 + max(0.0, max_p - 13.0) * 0.6
+        l_pitch = max(0.0, med_p - 4.5) * 2.0 + max(0.0, max_p - 12.0) * 0.7
 
         min_r = float(np.min(harm_r_list)) if harm_r_list else 1.0
-        l_aper = max(0.0, 0.86 - min_r) * 120.0
+        l_aper = max(0.0, 0.87 - min_r) * 120.0
 
         mean_harsh = float(np.mean(harsh_db_list)) if harsh_db_list else -24.0
         l_harsh = max(0.0, mean_harsh + 16.0) * 1.8
 
         dyn_c = (float(np.mean(strong_rms_db)) - float(np.mean(weak_rms_db))) if (strong_rms_db and weak_rms_db) else 0.0
         climax_c = (float(np.mean(climax_rms_db)) - float(np.mean(weak_rms_db))) if (climax_rms_db and weak_rms_db) else 0.0
-        l_dyn = band_loss(dyn_c, 2.2, 4.8, 4.5) + band_loss(climax_c, 3.8, 7.2, 4.0)
-
-        brill_r, brill_sp = 0.0, 0.0
-        if len(all_rms_db) >= 8:
-            ar, ab = np.asarray(all_rms_db), np.asarray(all_brill_db)
-            if np.std(ar) > 1e-4 and np.std(ab) > 1e-4:
-                brill_r = float(np.corrcoef(ar, ab)[0, 1])
-            brill_sp = float(np.percentile(ab, 90) - np.percentile(ab, 10))
-        l_timbre = max(0.0, 0.60 - brill_r) * 18.0 + max(0.0, 2.2 - brill_sp) * 2.5
+        l_dyn = band_loss(dyn_c, 2.5, 4.8, 4.5) + band_loss(climax_c, 4.0, 7.2, 4.0)
 
         sw_r = float(np.mean(swell_rms_list)) if swell_rms_list else 0.0
-        l_swell = band_loss(sw_r, 2.0, 4.8, 4.5)
+        sw_b = float(np.mean(swell_brill_list)) if swell_brill_list else 0.0
+        l_swell = band_loss(sw_r, 2.2, 4.8, 4.8) + band_loss(sw_b, 0.6, 3.2, 4.0)
+
+        brill_sp = float(np.percentile(all_brill_db, 90) - np.percentile(all_brill_db, 10)) if len(all_brill_db) >= 8 else 0.0
+        l_timbre = max(0.0, 2.2 - brill_sp) * 2.5
 
         ve = float(np.mean(vib_early_list)) if vib_early_list else 0.0
         vl = float(np.mean(vib_late_list)) if vib_late_list else 0.0
-        l_vib = max(0.0, ve - 7.0) * 1.2 + band_loss(vl, 13.0, 24.0, 0.45)
+        l_vib = max(0.0, ve - 6.5) * 1.4 + band_loss(vl, 13.0, 24.0, 0.50)
 
         t_med = float(np.median(turn_dips_db)) if turn_dips_db else 0.0
         t_p10 = float(np.percentile(turn_dips_db, 10)) if turn_dips_db else 0.0
-        l_turn = band_loss(t_med, 7.5, 15.5, 0.8) + band_loss(t_p10, 5.0, 13.0, 1.1)
+        l_turn = band_loss(t_med, 7.0, 15.5, 0.9) + band_loss(t_p10, 5.0, 13.0, 1.2)
 
         total = l_clip + l_click + l_pitch + l_aper + l_harsh + l_dyn + l_timbre + l_swell + l_vib + l_turn
         info = {
-            "loss": round(total, 3),
+            "loss": round(total, 4),
             "dry_pk": round(peak, 4),
             "max_d2": round(max_d2, 4),
             "n_glitch": n_glitch,
@@ -376,9 +440,9 @@ def main():
             "min_r": round(min_r, 3),
             "dyn_dB": round(dyn_c, 2),
             "climax_dB": round(climax_c, 2),
-            "brill_r": round(brill_r, 3),
-            "brill_sp": round(brill_sp, 2),
             "swell_dB": round(sw_r, 2),
+            "swell_br": round(sw_b, 2),
+            "brill_sp": round(brill_sp, 2),
             "vib_e": round(ve, 1),
             "vib_l": round(vl, 1),
             "turn_p10": round(t_p10, 2),
@@ -401,9 +465,10 @@ def main():
                 "params": dict(zip(NAMES, params)),
             }, indent=2))
             print(
-                f"[ERHU {eval_cnt[0]:3d} | {time.time()-t0:5.1f}s] BEST={loss:6.3f} | "
-                f"dyn={info['dyn_dB']:.2f}/{info['climax_dB']:.2f}dB brill_r={info['brill_r']:.2f} "
-                f"sw={info['swell_dB']:.2f}dB vib={info['vib_e']:.1f}->{info['vib_l']:.1f}c "
+                f"[ERHU40 {eval_cnt[0]:3d} | {time.time()-t0:5.1f}s] BEST={loss:6.4f} | "
+                f"dyn={info['dyn_dB']:.2f}/{info['climax_dB']:.2f}dB "
+                f"sw={info['swell_dB']:.2f}({info['swell_br']:+.2f}) "
+                f"vib={info['vib_e']:.1f}->{info['vib_l']:.1f}c "
                 f"turn={info['turn_p10']:.1f}/{info['turn_med']:.1f}dB "
                 f"r={info['min_r']:.3f} d2={info['max_d2']:.4f} p={info['pitch_med']:.1f}c",
                 flush=True,
@@ -411,12 +476,12 @@ def main():
         return loss
 
     u0 = encode_u(INIT_VALS)
-    print("Evaluating Erhu HL baseline...", flush=True)
+    print("Evaluating 40-dim Erhu HL warm-start...", flush=True)
     obj(u0)
-    print("Running 24-dim Erhu CMA-ES HL optimization...", flush=True)
-    cma_es_optimize(obj, x0=u0, sigma0=0.18, n_gens=18, pop_size=12, seed=2042)
+    print("Running 40-dim Erhu CMA-ES HL optimization (28 gens x 14 pop)...", flush=True)
+    cma_es_optimize(obj, x0=u0, sigma0=0.14, n_gens=28, pop_size=14, seed=2052)
     pipe.close()
-    print(f"\n=== ERHU HL COMPLETE | Best={best_loss[0]:.4f} ===")
+    print(f"\n=== ERHU 40-DIM HL COMPLETE | Best={best_loss[0]:.4f} ===")
     print(json.dumps(best_info[0], indent=2))
 
 

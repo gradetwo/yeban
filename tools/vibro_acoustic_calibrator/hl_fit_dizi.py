@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Whole-Piece Expressive Heuristic Learning (26-dim CMA-ES) for Dizi 《姑苏行》.
+Whole-Piece Expressive Heuristic Learning (40-dim CMA-ES) for Dizi 《姑苏行》.
 
-Ported from Suona 《百鸟朝凤》 HL methodology:
-  - Pillar A: Zero-defect physics (no clip, no transition click/glitch, intonation < 5c, clean HF)
-  - Pillar B: Dynamic contrast, breath-dimo brightness correlation (brill_r), messa di voce swell
-    & dimo bloom, delayed air+pitch vibrato, valley-aligned crisp tonguing & pitch settling, flutter.
+Warm-started from the 26-dim optimum and expanded to 40 dimensions (matching Suona R4):
+  - 0..25 : Engine articulation, breath architecture, valley-aligned tonguing, vibrato/flutter/scoop
+  - 26..33: Phrase attack, opening dimo bloom boost, fast-tongue/ornament levels, register tightness
+            slope, scoop/rebound timing, and physical dimo coupling (chi_dimo scale)
+  - 34..39: Agogic rubato, fast-run momentum, breath gap elasticity, organic micro-breath vitality,
+            messa di voce pitch buoyancy, and Jiangnan phrase-end pitch shading
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from calibrator import cma_es_optimize
 
 FS = 48000
 BIN_PATH = Path("/tmp/yeban_target/release/examples/dizi_hl_eval")
-OUT_JSON = Path("/tmp/dizi_hl_best.json")
+OUT_JSON = Path("/tmp/dizi_hl40_best.json")
 
 ROLE_LONG_LYRICAL = 0
 ROLE_STRONG = 1
@@ -34,12 +36,14 @@ ROLE_ORNAMENT = 4
 ROLE_FLUTTER = 5
 
 NAMES = [
+    # 0..5: Engine articulation & tongue damping
     "pm_atk_alpha",
     "pm_rel_alpha",
     "tongue_tau_s",
     "f0_tongue_tau_s",
     "f0_legato_tau_s",
     "tongue_damp_coeff",
+    # 6..12: Breath architecture & swell
     "breath_base_low",
     "breath_base_mid",
     "breath_base_high",
@@ -47,11 +51,13 @@ NAMES = [
     "dyn_weak_atten",
     "swell_amp",
     "swell_peak_u",
+    # 13..17: Valley-aligned tonguing & finger slap
     "pre_tongue_ms",
     "tongue_peak",
     "tongue_rel_ms",
     "tongue_rebound_amp",
     "slap_gain",
+    # 18..25: Embouchure, vibrato, flutter, scoop
     "tight_base",
     "tight_dyn_slope",
     "vib_rate_hz",
@@ -60,48 +66,91 @@ NAMES = [
     "vib_pitch_cents",
     "flutter_scale",
     "scoop_scale",
+    # 26..33: Phrasing, note-role hierarchy & dimo acoustic coupling
+    "atk_s_phrase",
+    "first_swell_boost",
+    "fast_tongue_dyn",
+    "orn_dyn",
+    "reg_tight_slope",
+    "scoop_dur_ms",
+    "rebound_dur_ms",
+    "dimo_chi_scale",
+    # 34..39: Agogic micro-timing, organic breath & Jiangnan pitch shading
+    "lyrical_rubato",
+    "fast_run_push",
+    "breath_gap_scale",
+    "micro_breath_amp",
+    "swell_pitch_cents",
+    "tail_fall_cents",
 ]
 
 BOUNDS = [
-    (0.006, 0.022),   # pm_atk_alpha
-    (0.005, 0.018),   # pm_rel_alpha
-    (0.0018, 0.0040), # tongue_tau_s
-    (0.0013, 0.0032), # f0_tongue_tau_s
+    # 0..5
+    (0.006, 0.024),   # pm_atk_alpha
+    (0.005, 0.020),   # pm_rel_alpha
+    (0.0016, 0.0040), # tongue_tau_s
+    (0.0012, 0.0032), # f0_tongue_tau_s
     (0.0028, 0.0075), # f0_legato_tau_s
-    (0.18, 0.48),     # tongue_damp_coeff
-    (0.68, 0.88),     # breath_base_low
-    (0.74, 0.94),     # breath_base_mid
-    (0.80, 1.02),     # breath_base_high
-    (1.02, 1.18),     # dyn_strong_boost
-    (0.74, 0.94),     # dyn_weak_atten
-    (0.16, 0.38),     # swell_amp
-    (0.54, 0.76),     # swell_peak_u
-    (6.0, 16.0),      # pre_tongue_ms
-    (0.62, 0.94),     # tongue_peak
-    (3.0, 8.5),       # tongue_rel_ms
+    (0.20, 0.52),     # tongue_damp_coeff
+    # 6..12
+    (0.66, 0.88),     # breath_base_low
+    (0.72, 0.94),     # breath_base_mid
+    (0.80, 1.04),     # breath_base_high
+    (1.02, 1.20),     # dyn_strong_boost
+    (0.72, 0.94),     # dyn_weak_atten
+    (0.20, 0.50),     # swell_amp (widened so messa di voce reaches 2.2-3.8 dB)
+    (0.54, 0.78),     # swell_peak_u
+    # 13..17
+    (6.0, 18.0),      # pre_tongue_ms
+    (0.65, 0.95),     # tongue_peak
+    (3.0, 9.0),       # tongue_rel_ms
     (0.02, 0.14),     # tongue_rebound_amp
-    (0.25, 0.68),     # slap_gain
-    (0.36, 0.52),     # tight_base
-    (0.04, 0.28),     # tight_dyn_slope
+    (0.25, 0.70),     # slap_gain
+    # 18..25
+    (0.34, 0.52),     # tight_base
+    (0.06, 0.30),     # tight_dyn_slope
     (4.8, 6.0),       # vib_rate_hz
-    (0.18, 0.36),     # vib_onset_u
+    (0.16, 0.36),     # vib_onset_u
     (0.045, 0.125),   # vib_pm_depth
-    (6.0, 18.0),      # vib_pitch_cents
-    (0.75, 1.30),     # flutter_scale
-    (0.65, 1.35),     # scoop_scale
+    (7.0, 19.0),      # vib_pitch_cents
+    (0.85, 1.40),     # flutter_scale
+    (0.60, 1.35),     # scoop_scale
+    # 26..33
+    (0.018, 0.068),   # atk_s_phrase
+    (1.20, 2.05),     # first_swell_boost
+    (0.84, 1.10),     # fast_tongue_dyn
+    (0.78, 1.04),     # orn_dyn
+    (0.14, 0.34),     # reg_tight_slope
+    (24.0, 75.0),     # scoop_dur_ms
+    (16.0, 45.0),     # rebound_dur_ms
+    (0.75, 1.35),     # dimo_chi_scale
+    # 34..39
+    (0.94, 1.16),     # lyrical_rubato
+    (0.88, 1.04),     # fast_run_push
+    (0.80, 1.35),     # breath_gap_scale
+    (0.003, 0.014),   # micro_breath_amp
+    (0.0, 9.0),       # swell_pitch_cents
+    (-18.0, 8.0),     # tail_fall_cents
 ]
 
+# Warm-start from 26-dim optimum + musical priors for dims 26..39
 INIT_VALS = [
-    0.012, 0.009, 0.0025, 0.0018, 0.0040, 0.30,
-    0.76, 0.84, 0.90, 1.08, 0.84, 0.26, 0.65,
-    10.0, 0.82, 5.0, 0.06, 0.48,
-    0.42, 0.14, 5.2, 0.24, 0.075, 11.0, 1.00, 1.00,
+    0.01833, 0.01771, 0.00240, 0.00231, 0.00493, 0.474,
+    0.7327, 0.8153, 0.9365, 1.1417, 0.7592, 0.410, 0.740,
+    13.23, 0.9336, 7.55, 0.0444, 0.5348,
+    0.3632, 0.2156, 5.13, 0.1836, 0.0629, 15.54, 1.24, 0.664,
+    # 26..33
+    0.032, 1.65, 0.98, 0.92, 0.24, 48.0, 28.0, 1.00,
+    # 34..39
+    1.03, 0.96, 1.00, 0.007, 3.5, -6.0,
 ]
+
+assert len(NAMES) == 40 and len(BOUNDS) == 40 and len(INIT_VALS) == 40
 
 
 def encode_u(vals: List[float]) -> np.ndarray:
     return np.array([
-        np.clip((v - lo) / (hi - lo), 0.05, 0.95)
+        np.clip((v - lo) / (hi - lo), 0.04, 0.96)
         for v, (lo, hi) in zip(vals, BOUNDS)
     ])
 
@@ -370,13 +419,13 @@ def main():
 
         med_p = float(np.median(pitch_errs)) if pitch_errs else 0.0
         max_p = float(np.max(pitch_errs)) if pitch_errs else 0.0
-        l_pitch = max(0.0, med_p - 5.0) * 1.8 + max(0.0, max_p - 14.0) * 0.6
+        l_pitch = max(0.0, med_p - 4.5) * 2.0 + max(0.0, max_p - 13.0) * 0.7
 
         mean_harsh = float(np.mean(harsh_db_list)) if harsh_db_list else -24.0
-        l_harsh = max(0.0, mean_harsh + 14.0) * 1.8
+        l_harsh = max(0.0, mean_harsh + 14.5) * 2.0
 
         dyn_c = (float(np.mean(strong_rms_db)) - float(np.mean(weak_rms_db))) if (strong_rms_db and weak_rms_db) else 0.0
-        l_dyn = band_loss(dyn_c, 2.8, 5.2, 5.0)
+        l_dyn = band_loss(dyn_c, 3.0, 5.2, 5.0)
 
         brill_r, brill_sp = 0.0, 0.0
         if len(all_rms_db) >= 8:
@@ -384,28 +433,28 @@ def main():
             if np.std(ar) > 1e-4 and np.std(ab) > 1e-4:
                 brill_r = float(np.corrcoef(ar, ab)[0, 1])
             brill_sp = float(np.percentile(ab, 90) - np.percentile(ab, 10))
-        l_timbre = max(0.0, 0.72 - brill_r) * 20.0 + max(0.0, 2.5 - brill_sp) * 3.0
+        l_timbre = max(0.0, 0.75 - brill_r) * 22.0 + max(0.0, 2.8 - brill_sp) * 3.0
 
         sw_r = float(np.mean(swell_rms_list)) if swell_rms_list else 0.0
         sw_b = float(np.mean(swell_brill_list)) if swell_brill_list else 0.0
-        l_swell = band_loss(sw_r, 2.0, 4.5, 5.0) + band_loss(sw_b, 0.8, 3.2, 4.5)
+        l_swell = band_loss(sw_r, 2.2, 4.5, 5.5) + band_loss(sw_b, 1.0, 3.4, 4.5)
 
         ve = float(np.mean(vib_early_list)) if vib_early_list else 0.0
         vl = float(np.mean(vib_late_list)) if vib_late_list else 0.0
         venv = float(np.mean(vib_env_list)) if vib_env_list else 0.0
-        l_vib = max(0.0, ve - 5.5) * 1.5 + band_loss(vl, 7.0, 14.5, 0.55) + band_loss(venv, 0.045, 0.120, 150.0)
+        l_vib = max(0.0, ve - 5.0) * 1.5 + band_loss(vl, 7.5, 14.5, 0.6) + band_loss(venv, 0.050, 0.120, 150.0)
 
         t_med = float(np.median(tongue_dips_db)) if tongue_dips_db else 0.0
         t_p10 = float(np.percentile(tongue_dips_db, 10)) if tongue_dips_db else 0.0
         ps_err = float(np.mean(pitch_settle_errs)) if pitch_settle_errs else 0.0
-        l_tongue = band_loss(t_med, 12.0, 22.0, 0.7) + band_loss(t_p10, 9.0, 19.0, 1.2) + (ps_err * 32.0) ** 2
+        l_tongue = band_loss(t_med, 12.5, 22.0, 0.8) + band_loss(t_p10, 9.5, 19.0, 1.2) + (ps_err * 32.0) ** 2
 
         flut = float(np.mean(flutter_mod_list)) if flutter_mod_list else 0.0
-        l_flut = band_loss(flut, 0.18, 0.38, 130.0)
+        l_flut = band_loss(flut, 0.20, 0.38, 130.0)
 
         total = l_clip + l_click + l_pitch + l_harsh + l_dyn + l_timbre + l_swell + l_vib + l_tongue + l_flut
         info = {
-            "loss": round(total, 3),
+            "loss": round(total, 4),
             "dry_pk": round(peak, 4),
             "max_d2": round(max_d2, 4),
             "n_glitch": n_glitch,
@@ -440,8 +489,8 @@ def main():
                 "params": dict(zip(NAMES, params)),
             }, indent=2))
             print(
-                f"[DIZI {eval_cnt[0]:3d} | {time.time()-t0:5.1f}s] BEST={loss:6.3f} | "
-                f"dyn={info['dyn_dB']:.2f}dB brill_r={info['brill_r']:.2f} "
+                f"[DIZI40 {eval_cnt[0]:3d} | {time.time()-t0:5.1f}s] BEST={loss:6.4f} | "
+                f"dyn={info['dyn_dB']:.2f}dB brill_r={info['brill_r']:.3f} "
                 f"sw={info['swell_dB']:.2f}({info['swell_br']:+.2f}) "
                 f"vib={info['vib_e']:.1f}->{info['vib_l']:.1f}c({info['vib_env']:.3f}) "
                 f"ton={info['tongue_p10']:.1f}/{info['tongue_med']:.1f}dB ps={info['ps_err']:.3f} "
@@ -451,12 +500,12 @@ def main():
         return loss
 
     u0 = encode_u(INIT_VALS)
-    print("Evaluating Dizi HL baseline...", flush=True)
+    print("Evaluating 40-dim Dizi HL warm-start...", flush=True)
     obj(u0)
-    print("Running 26-dim Dizi CMA-ES HL optimization...", flush=True)
-    cma_es_optimize(obj, x0=u0, sigma0=0.18, n_gens=18, pop_size=12, seed=2041)
+    print("Running 40-dim Dizi CMA-ES HL optimization (28 gens x 14 pop)...", flush=True)
+    cma_es_optimize(obj, x0=u0, sigma0=0.14, n_gens=28, pop_size=14, seed=2051)
     pipe.close()
-    print(f"\n=== DIZI HL COMPLETE | Best={best_loss[0]:.4f} ===")
+    print(f"\n=== DIZI 40-DIM HL COMPLETE | Best={best_loss[0]:.4f} ===")
     print(json.dumps(best_info[0], indent=2))
 
 

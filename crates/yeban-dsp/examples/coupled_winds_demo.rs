@@ -464,49 +464,67 @@ fn render_xun_demo(out_dir: &Path) {
 }
 
 fn render_dizi_demo(out_dir: &Path) {
-    let mut eng = CoupledDiziEngine::new(FS_F, DiziParams::default());
-    // CMA-ES 26 维整曲 HL 最优运吐与气息时间常数（谷底对齐吐音 + pp->ff 笛膜绽放）
-    eng.set_articulation(0.01833, 0.01771, 0.00240, 0.00231, 0.00493, 0.474);
+    let mut dp = DiziParams::default();
+    // CMA-ES 40 维整曲 HL 最优笛膜耦合与运吐/气息时间常数（loss 1.649 -> 0.358）
+    dp.chi_dimo = (dp.chi_dimo * 0.7895).clamp(0.05, 0.45);
+    let mut eng = CoupledDiziEngine::new(FS_F, dp);
+    eng.set_articulation(0.02017, 0.01855, 0.00204, 0.00230, 0.00363, 0.4861);
 
-    // 《姑苏行》风格曲笛片段：(midi, dur_s, dyn_bias, tongue_dip, slap_u, flutter, vib_w, swell_w, scoop_c, gap_s, rel_s)
-    type DiziNote = (f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32);
+    // 《姑苏行》风格曲笛片段：(role, midi, dur_s, dyn_bias, tongue_dip, slap_u, flutter, vib_w, swell_w, scoop_c, gap_s, rel_s)
+    // role: 0=LongLyrical, 1=StrongBeat, 2=WeakBeat, 3=FastTongue, 4=Ornament, 5=FlutterClimax
+    type DiziNote = (u8, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32);
     let notes: &[DiziNote] = &[
-        (74.0, 1.38, 0.96, 0.00, -1.0, 0.00, 1.0, 1.00, -22.0, 0.00, 0.00), // D5 pp->ff 笛膜渐强绽放
-        (76.0, 0.50, 1.00, 0.72, 0.10, 0.00, 0.4, 0.20, -12.0, 0.00, 0.00), // E5 打音颗粒
-        (79.0, 0.56, 0.86, 0.65, 0.08, 0.00, 0.5, 0.20, -14.0, 0.00, 0.00), // G5 轻盈上行
-        (81.0, 0.92, 1.05, 0.78, -1.0, 0.65, 0.0, 0.60, -18.0, 0.00, 0.00), // A5 高潮花舌
-        (79.0, 0.46, 0.98, 0.75, 0.10, 0.00, 0.3, 0.00,   0.0, 0.00, 0.00), // G5
-        (76.0, 0.42, 0.82, 0.60, -1.0, 0.00, 0.2, 0.00,   0.0, 0.00, 0.00), // E5
-        (74.0, 0.82, 0.94, 0.68, 0.08, 0.00, 0.9, 0.70,   0.0, 0.14, 0.11), // D5 乐句呼吸收束
-        (74.0, 0.24, 0.96, 0.00, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // D5 吐音颗粒起势
-        (76.0, 0.22, 0.88, 0.85, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // E5
-        (79.0, 0.22, 0.98, 0.88, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // G5
-        (81.0, 0.24, 1.02, 0.88, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // A5
-        (79.0, 0.22, 0.88, 0.85, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // G5
-        (76.0, 0.22, 0.84, 0.82, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // E5
-        (74.0, 0.56, 0.98, 0.78, 0.08, 0.00, 0.5, 0.30,   0.0, 0.00, 0.00), // D5 落拍
-        (71.0, 0.50, 0.82, 0.65, -1.0, 0.00, 0.4, 0.20,  12.0, 0.00, 0.00), // B4
-        (69.0, 0.58, 0.80, 0.62, 0.09, 0.00, 0.6, 0.30,   0.0, 0.00, 0.00), // A4
-        (76.0, 0.055, 0.92, 0.00, -1.0, 0.00, 0.0, 0.00,  0.0, 0.00, 0.00), // E5 短倚音活指打音
-        (74.0, 1.48, 0.96, 0.00, -1.0, 0.00, 1.0, 0.95, -16.0, 0.25, 0.22), // D5 悠扬收尾
+        (0, 74.0, 1.38, 0.96, 0.00, -1.0, 0.00, 1.0, 1.00, -22.0, 0.00, 0.00), // D5 pp->ff 笛膜渐强绽放
+        (1, 76.0, 0.50, 1.00, 0.72, 0.10, 0.00, 0.4, 0.20, -12.0, 0.00, 0.00), // E5 打音颗粒
+        (2, 79.0, 0.56, 0.86, 0.65, 0.08, 0.00, 0.5, 0.20, -14.0, 0.00, 0.00), // G5 轻盈上行
+        (5, 81.0, 0.92, 1.05, 0.78, -1.0, 0.65, 0.0, 0.60, -18.0, 0.00, 0.00), // A5 高潮花舌
+        (1, 79.0, 0.46, 0.98, 0.75, 0.10, 0.00, 0.3, 0.00,   0.0, 0.00, 0.00), // G5
+        (2, 76.0, 0.42, 0.82, 0.60, -1.0, 0.00, 0.2, 0.00,   0.0, 0.00, 0.00), // E5
+        (0, 74.0, 0.82, 0.94, 0.68, 0.08, 0.00, 0.9, 0.70,   0.0, 0.14, 0.11), // D5 乐句呼吸收束
+        (3, 74.0, 0.24, 0.96, 0.00, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // D5 吐音颗粒起势
+        (3, 76.0, 0.22, 0.88, 0.85, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // E5
+        (3, 79.0, 0.22, 0.98, 0.88, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // G5
+        (3, 81.0, 0.24, 1.02, 0.88, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // A5
+        (3, 79.0, 0.22, 0.88, 0.85, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // G5
+        (3, 76.0, 0.22, 0.84, 0.82, -1.0, 0.00, 0.0, 0.00,   0.0, 0.00, 0.00), // E5
+        (1, 74.0, 0.56, 0.98, 0.78, 0.08, 0.00, 0.5, 0.30,   0.0, 0.00, 0.00), // D5 落拍
+        (2, 71.0, 0.50, 0.82, 0.65, -1.0, 0.00, 0.4, 0.20,  12.0, 0.00, 0.00), // B4
+        (2, 69.0, 0.58, 0.80, 0.62, 0.09, 0.00, 0.6, 0.30,   0.0, 0.00, 0.00), // A4
+        (4, 76.0, 0.055, 0.92, 0.00, -1.0, 0.00, 0.0, 0.00,  0.0, 0.00, 0.00), // E5 短倚音活指打音
+        (0, 74.0, 1.48, 0.96, 0.00, -1.0, 0.00, 1.0, 0.95, -16.0, 0.25, 0.22), // D5 悠扬收尾
     ];
     let mut out = Vec::new();
     let mut after_gap = true;
-    let pre_tongue_s = 0.01323_f32;
-    let tongue_peak = 0.9336_f32;
-    let tongue_rel_s = 0.00755_f32;
-    for (idx, &(midi, dur_s, dyn_bias, tongue_dip, slap_u, flutter, vib_w, swell_w, scoop_c, gap_s, rel_s)) in notes.iter().enumerate() {
-        let n = (dur_s * FS_F) as usize;
+    let mut t_global = 0.0_f32;
+    let pre_tongue_s = 0.01609_f32;
+    let tongue_peak = 0.8991_f32;
+    let tongue_rel_s = 0.00617_f32;
+    let atk_s_phrase = 0.04272_f32;
+    let scoop_dur_s = 0.04546_f32;
+    let rebound_dur_s = 0.02504_f32;
+    for (idx, &(role, midi, dur_s, dyn_bias, tongue_dip, slap_u, flutter, vib_w, swell_w, scoop_c, gap_s, rel_s)) in notes.iter().enumerate() {
+        let dur_scale = match role {
+            0 => 1.0862_f32, // lyrical_rubato
+            3 => 0.9345_f32, // fast_run_push
+            _ => 1.0,
+        };
+        let dur_eff = (dur_s * dur_scale).max(0.035);
+        let n = (dur_eff * FS_F) as usize;
         let f0 = midi_hz(midi);
-        let reg_base = if midi < 72.5 { 0.7327 } else if midi < 78.5 { 0.8153 } else { 0.9365 };
-        let role_dyn = if dyn_bias >= 0.94 { 1.1417 } else if dyn_bias <= 0.86 { 0.7592 } else { 0.98 };
+        let reg_base = if midi < 72.5 { 0.6792 } else if midi < 78.5 { 0.7244 } else { 0.9619 };
+        let role_dyn = match role {
+            0 | 1 | 5 => 1.0820_f32,
+            2 => 0.7755,
+            3 => 1.0104,
+            _ => 0.9800,
+        };
         let p_nom = (reg_base * dyn_bias * role_dyn).clamp(0.36, 1.18);
-        let next_pre = if gap_s <= 0.001 && idx + 1 < notes.len() { notes[idx + 1].3 } else { 0.0 };
-        let reg_tight = 0.3632 + 0.24 * ((midi - 69.0) / 14.0).clamp(0.0, 1.0);
+        let next_pre = if gap_s <= 0.001 && idx + 1 < notes.len() { notes[idx + 1].4 } else { 0.0 };
+        let reg_tight = 0.3524 + 0.2629 * ((midi - 69.0) / 14.0).clamp(0.0, 1.0);
         for i in 0..n {
             let t = i as f32 / FS_F;
             let u = i as f32 / n as f32;
-            let t_rem = (dur_s - t).max(0.0);
+            let t_rem = (dur_eff - t).max(0.0);
             let mut tongue = 0.0_f32;
             if tongue_dip > 0.01 && !after_gap && t < tongue_rel_s {
                 let ru = (t / tongue_rel_s).clamp(0.0, 1.0);
@@ -516,46 +534,58 @@ fn render_dizi_demo(out_dir: &Path) {
                 let pu = (1.0 - t_rem / pre_tongue_s).clamp(0.0, 1.0);
                 tongue = tongue.max((next_pre * tongue_peak * 0.5 * (1.0 - libm::cosf(core::f32::consts::PI * pu))).clamp(0.0, 0.95));
             }
-            let atk = if after_gap { 0.5 - 0.5 * libm::cosf(core::f32::consts::PI * (t / 0.032).clamp(0.0, 1.0)) } else { 1.0 };
-            let rebound = if tongue_dip > 0.01 && !after_gap && t >= tongue_rel_s && t < tongue_rel_s + 0.028 {
-                1.0 + 0.0444 * libm::sinf(core::f32::consts::PI * ((t - tongue_rel_s) / 0.028).clamp(0.0, 1.0))
+            let atk = if after_gap { 0.5 - 0.5 * libm::cosf(core::f32::consts::PI * (t / atk_s_phrase).clamp(0.0, 1.0)) } else { 1.0 };
+            let rebound = if tongue_dip > 0.01 && !after_gap && t >= tongue_rel_s && t < tongue_rel_s + rebound_dur_s {
+                1.0 + 0.0329 * libm::sinf(core::f32::consts::PI * ((t - tongue_rel_s) / rebound_dur_s).clamp(0.0, 1.0))
             } else { 1.0 };
+            let mut swell_shape = 0.0_f32;
             let swell = if swell_w > 0.01 {
-                let pk = 0.7556_f32;
+                let pk = 0.7752_f32;
                 let ph = if u < pk { 0.5 * u / pk } else { 0.5 + 0.5 * (u - pk) / (1.0 - pk) };
-                let amp_eff = if idx == 0 { 0.56 } else { 0.3756 * swell_w };
-                (1.0 - 0.55 * amp_eff) + amp_eff * libm::sinf(core::f32::consts::PI * ph)
+                let amp_eff = if idx == 0 { (0.4940_f32 * 1.8568).min(0.66) } else { (0.4940 * swell_w).min(0.58) };
+                swell_shape = libm::sinf(core::f32::consts::PI * ph);
+                (1.0 - 0.58 * amp_eff) + amp_eff * swell_shape
             } else { 1.0 };
             let rel = if rel_s > 0.005 && t_rem < rel_s {
                 0.5 - 0.5 * libm::cosf(core::f32::consts::PI * (t_rem / rel_s).clamp(0.0, 1.0))
             } else { 1.0 };
-            let vib_r = ((u - 0.1836).max(0.0) / 0.26).min(1.0);
-            let vib_s = libm::sinf(2.0 * core::f32::consts::PI * 5.1289 * t) * (vib_r * vib_r * (3.0 - 2.0 * vib_r) * vib_w);
-            let scoop = if scoop_c.abs() > 0.5 && t < 0.048 {
-                let su = (t / 0.048).clamp(0.0, 1.0);
-                libm::powf(2.0, (scoop_c * 0.664 * (1.0 - su) * (1.0 - su)) / 1200.0)
-            } else { 1.0 };
+            let micro_b = 1.0 + 0.0066 * (0.62 * libm::sinf(2.0 * core::f32::consts::PI * 2.3 * t_global)
+                + 0.38 * libm::sinf(2.0 * core::f32::consts::PI * 3.7 * t_global + 0.9));
+            let vib_r = ((u - 0.2573).max(0.0) / 0.26).min(1.0);
+            let vib_s = libm::sinf(2.0 * core::f32::consts::PI * 5.2043 * t) * (vib_r * vib_r * (3.0 - 2.0 * vib_r) * vib_w);
+            let scoop_cents = if scoop_c.abs() > 0.5 && t < scoop_dur_s {
+                let su = (t / scoop_dur_s).clamp(0.0, 1.0);
+                scoop_c * 0.9507 * (1.0 - su) * (1.0 - su)
+            } else { 0.0 };
+            let swell_cents = 4.3547 * swell_shape * swell_w;
+            let tail_cents = if rel_s > 0.005 && t_rem < rel_s {
+                let ru = (1.0 - t_rem / rel_s).clamp(0.0, 1.0);
+                -4.7594 * ru * ru
+            } else { 0.0 };
+            let pitch_mul = libm::powf(2.0, (14.5446 * vib_s + scoop_cents + swell_cents + tail_cents) / 1200.0);
             let slap = if slap_u > 0.0 {
                 let du = (u - slap_u) / 0.010;
-                if du.abs() < 2.5 { 0.5348 * libm::expf(-0.5 * du * du) } else { 0.0 }
+                if du.abs() < 2.5 { 0.6670 * libm::expf(-0.5 * du * du) } else { 0.0 }
             } else { 0.0 };
-            let p_now = (p_nom * atk * rebound * swell * rel * (1.0 + 0.0629 * vib_s)).clamp(0.0, 1.24);
+            let p_now = (p_nom * atk * rebound * swell * rel * (1.0 + 0.0819 * vib_s) * micro_b).clamp(0.0, 1.24);
             let ctrl = JetWindControl {
                 breath_pressure: p_now,
-                target_hz: (f0 * scoop * libm::powf(2.0, (15.537 * vib_s) / 1200.0)).clamp(220.0, 2200.0),
-                embouchure_tightness: (reg_tight + 0.2156 * (p_now - 0.78)).clamp(0.28, 0.88),
+                target_hz: (f0 * pitch_mul).clamp(220.0, 2200.0),
+                embouchure_tightness: (reg_tight + 0.1457 * (p_now - 0.78)).clamp(0.28, 0.88),
                 tongue_valve: tongue,
-                flutter_depth: if flutter > 0.01 && u > 0.16 && u < 0.86 { (flutter * 1.2212).clamp(0.0, 0.95) } else { 0.0 },
+                flutter_depth: if flutter > 0.01 && u > 0.16 && u < 0.86 { (flutter * 1.3199).clamp(0.0, 0.95) } else { 0.0 },
                 finger_slap_impulse: slap,
                 vib_ref_pressure: 0.0,
             };
             let (l, r) = eng.tick(&ctrl);
             out.push(0.5 * (l + r));
+            t_global += 1.0 / FS_F;
         }
-        let gap_n = (gap_s * FS_F) as usize;
+        let gap_n = (gap_s * 0.8613 * FS_F) as usize;
         for _ in 0..gap_n {
             let (l, r) = eng.tick(&JetWindControl { breath_pressure: 0.0, target_hz: f0, embouchure_tightness: reg_tight, ..Default::default() });
             out.push(0.5 * (l + r));
+            t_global += 1.0 / FS_F;
         }
         after_gap = gap_n > 0;
     }

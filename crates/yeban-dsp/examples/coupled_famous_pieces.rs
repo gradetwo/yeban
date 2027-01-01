@@ -160,11 +160,13 @@ fn render_guqin_guanshanyue() -> Vec<(f32, f32)> {
     apply_subtle_room(&out, 0.12)
 }
 
-/// 2. 二胡名曲：《二泉映月》引子与第一乐句（G调 5=D4=293.66 Hz，散板呼吸+垫指滑音+换把+压揉/滚揉+连分弓对比）
+/// 2. 二胡名曲：《二泉映月》引子与第一乐句（G调 5=D4=293.66 Hz，40 维整曲 HL 拟合参数）
 fn render_erhu_erquan() -> Vec<(f32, f32)> {
     let mut erhu = CoupledErhuEngine::new(FS_F);
 
+    // role: 0=IntroSigh, 1=StrongSing, 2=WeakFlow, 3=HighClimax, 4=GraceNote, 5=BowGap
     struct ErhuNote {
+        role: u8,
         dur_s: f32,
         freq: f32,
         bv: f32,
@@ -175,85 +177,102 @@ fn render_erhu_erquan() -> Vec<(f32, f32)> {
         vib_delay: f32,
         slur_in: bool,
         slur_out: bool,
-        swell_peak: f32, // 弓腹强弱起伏位置 (0.0..1.0)，模拟“叹息弓法”的渐强渐弱峰值
+        swell_peak: f32,
     }
 
-    // 1=G4(392.00), 6,=E4(329.63), 5,=D4(293.66), 2=A4(440.00), 3=B4(493.88), 5=D5(587.33), 6=E5(659.25)
     let score: &[ErhuNote] = &[
-        // === 引子（散板叹息）：5, (长气起弓) -> [垫指6,] -> 1 (慢上滑+深压揉) -> 6, -> 5, (尾音微叹收束) ===
-        ErhuNote { dur_s: 1.48, freq: 293.66, bv:  0.22, bf: 0.21, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.25, slur_in: false, slur_out: true,  swell_peak: 0.72 }, // D4 空弦由弱渐强
-        ErhuNote { dur_s: 0.13, freq: 329.63, bv:  0.24, bf: 0.19, glide_s: 0.07, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.20, slur_in: true,  slur_out: true,  swell_peak: 0.50 }, // 垫指经过音 E4
-        ErhuNote { dur_s: 1.38, freq: 392.00, bv:  0.27, bf: 0.21, glide_s: 0.14, vib_semi: 0.25, vib_rate: 4.6, vib_delay: 0.19, slur_in: true,  slur_out: false, swell_peak: 0.38 }, // G4 悲叹主音+慢压揉
-        ErhuNote { dur_s: 0.05, freq: 392.00, bv:  0.00, bf: 0.02, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.6, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 换弓气口
-        ErhuNote { dur_s: 0.06, freq: 440.00, bv: -0.20, bf: 0.17, glide_s: 0.02, vib_semi: 0.00, vib_rate: 5.0, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.50 }, // 上倚音 A4 打音
-        ErhuNote { dur_s: 0.82, freq: 329.63, bv: -0.23, bf: 0.19, glide_s: 0.09, vib_semi: 0.21, vib_rate: 4.8, vib_delay: 0.16, slur_in: true,  slur_out: true,  swell_peak: 0.45 }, // E4 推弓柔落
-        ErhuNote { dur_s: 1.02, freq: 293.66, bv: -0.17, bf: 0.16, glide_s: 0.11, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.25, slur_in: true,  slur_out: false, swell_peak: 0.30 }, // D4 叹息渐弱
-        ErhuNote { dur_s: 0.16, freq: 293.66, bv:  0.00, bf: 0.00, glide_s: 0.03, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 乐句留白呼吸
+        ErhuNote { role: 0, dur_s: 1.48, freq: 293.66, bv:  0.22, bf: 0.21, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.25, slur_in: false, slur_out: true,  swell_peak: 0.72 },
+        ErhuNote { role: 4, dur_s: 0.13, freq: 329.63, bv:  0.24, bf: 0.19, glide_s: 0.07, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.20, slur_in: true,  slur_out: true,  swell_peak: 0.50 },
+        ErhuNote { role: 0, dur_s: 1.38, freq: 392.00, bv:  0.27, bf: 0.21, glide_s: 0.14, vib_semi: 0.25, vib_rate: 4.6, vib_delay: 0.19, slur_in: true,  slur_out: false, swell_peak: 0.38 },
+        ErhuNote { role: 5, dur_s: 0.05, freq: 392.00, bv:  0.00, bf: 0.02, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.6, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 },
+        ErhuNote { role: 4, dur_s: 0.06, freq: 440.00, bv: -0.20, bf: 0.17, glide_s: 0.02, vib_semi: 0.00, vib_rate: 5.0, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.50 },
+        ErhuNote { role: 2, dur_s: 0.82, freq: 329.63, bv: -0.23, bf: 0.19, glide_s: 0.09, vib_semi: 0.21, vib_rate: 4.8, vib_delay: 0.16, slur_in: true,  slur_out: true,  swell_peak: 0.45 },
+        ErhuNote { role: 2, dur_s: 1.02, freq: 293.66, bv: -0.17, bf: 0.16, glide_s: 0.11, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.25, slur_in: true,  slur_out: false, swell_peak: 0.30 },
+        ErhuNote { role: 5, dur_s: 0.16, freq: 293.66, bv:  0.00, bf: 0.00, glide_s: 0.03, vib_semi: 0.00, vib_rate: 4.5, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 },
 
-        // === 第一乐句（叙事展开）：5, 6, (连拉) | 1 (推) | 2 3 (连拉上扬) | 2 1 (推弓回转) ===
-        ErhuNote { dur_s: 0.40, freq: 293.66, bv:  0.21, bf: 0.18, glide_s: 0.02, vib_semi: 0.00, vib_rate: 5.2, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.55 }, // D4
-        ErhuNote { dur_s: 0.44, freq: 329.63, bv:  0.24, bf: 0.20, glide_s: 0.06, vib_semi: 0.16, vib_rate: 5.2, vib_delay: 0.14, slur_in: true,  slur_out: false, swell_peak: 0.60 }, // E4
-        ErhuNote { dur_s: 0.78, freq: 392.00, bv: -0.25, bf: 0.20, glide_s: 0.08, vib_semi: 0.22, vib_rate: 5.3, vib_delay: 0.15, slur_in: false, slur_out: false, swell_peak: 0.45 }, // G4 推弓歌唱
-        ErhuNote { dur_s: 0.56, freq: 440.00, bv:  0.26, bf: 0.20, glide_s: 0.05, vib_semi: 0.00, vib_rate: 5.4, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.65 }, // A4 外空弦拉起
-        ErhuNote { dur_s: 1.24, freq: 493.88, bv:  0.29, bf: 0.21, glide_s: 0.13, vib_semi: 0.26, vib_rate: 5.1, vib_delay: 0.18, slur_in: true,  slur_out: false, swell_peak: 0.42 }, // B4 慢上滑+深揉
-        ErhuNote { dur_s: 0.42, freq: 440.00, bv: -0.24, bf: 0.19, glide_s: 0.06, vib_semi: 0.00, vib_rate: 5.2, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.45 }, // A4 推弓连落
-        ErhuNote { dur_s: 0.74, freq: 392.00, bv: -0.22, bf: 0.18, glide_s: 0.08, vib_semi: 0.19, vib_rate: 4.9, vib_delay: 0.16, slur_in: true,  slur_out: false, swell_peak: 0.35 }, // G4
-        ErhuNote { dur_s: 0.07, freq: 392.00, bv:  0.00, bf: 0.01, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.9, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 换气准备冲高潮
+        ErhuNote { role: 2, dur_s: 0.40, freq: 293.66, bv:  0.21, bf: 0.18, glide_s: 0.02, vib_semi: 0.00, vib_rate: 5.2, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.55 },
+        ErhuNote { role: 2, dur_s: 0.44, freq: 329.63, bv:  0.24, bf: 0.20, glide_s: 0.06, vib_semi: 0.16, vib_rate: 5.2, vib_delay: 0.14, slur_in: true,  slur_out: false, swell_peak: 0.60 },
+        ErhuNote { role: 1, dur_s: 0.78, freq: 392.00, bv: -0.25, bf: 0.20, glide_s: 0.08, vib_semi: 0.22, vib_rate: 5.3, vib_delay: 0.15, slur_in: false, slur_out: false, swell_peak: 0.45 },
+        ErhuNote { role: 1, dur_s: 0.56, freq: 440.00, bv:  0.26, bf: 0.20, glide_s: 0.05, vib_semi: 0.00, vib_rate: 5.4, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.65 },
+        ErhuNote { role: 1, dur_s: 1.24, freq: 493.88, bv:  0.29, bf: 0.21, glide_s: 0.13, vib_semi: 0.26, vib_rate: 5.1, vib_delay: 0.18, slur_in: true,  slur_out: false, swell_peak: 0.42 },
+        ErhuNote { role: 2, dur_s: 0.42, freq: 440.00, bv: -0.24, bf: 0.19, glide_s: 0.06, vib_semi: 0.00, vib_rate: 5.2, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.45 },
+        ErhuNote { role: 2, dur_s: 0.74, freq: 392.00, bv: -0.22, bf: 0.18, glide_s: 0.08, vib_semi: 0.19, vib_rate: 4.9, vib_delay: 0.16, slur_in: true,  slur_out: false, swell_peak: 0.35 },
+        ErhuNote { role: 5, dur_s: 0.07, freq: 392.00, bv:  0.00, bf: 0.01, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.9, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 },
 
-        // === 高潮换把段（激情舒展）：2 3 [换把垫指] -> 5 (高潮长音) -> 6 5 (推弓回荡) -> 3 2 -> 1 6, 5, (渐慢收尾) ===
-        ErhuNote { dur_s: 0.38, freq: 440.00, bv:  0.25, bf: 0.19, glide_s: 0.03, vib_semi: 0.00, vib_rate: 5.5, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.65 }, // A4
-        ErhuNote { dur_s: 0.36, freq: 493.88, bv:  0.29, bf: 0.20, glide_s: 0.06, vib_semi: 0.15, vib_rate: 5.5, vib_delay: 0.14, slur_in: true,  slur_out: true,  swell_peak: 0.75 }, // B4 换把垫指过渡
-        ErhuNote { dur_s: 1.28, freq: 587.33, bv:  0.29, bf: 0.24, glide_s: 0.15, vib_semi: 0.27, vib_rate: 4.8, vib_delay: 0.17, slur_in: true,  slur_out: false, swell_peak: 0.48 }, // D5 高把位换把滑入+快弓轻压深压揉
-        ErhuNote { dur_s: 0.05, freq: 587.33, bv:  0.00, bf: 0.01, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.8, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 换弓气口
-        ErhuNote { dur_s: 0.86, freq: 659.25, bv: -0.28, bf: 0.23, glide_s: 0.12, vib_semi: 0.24, vib_rate: 5.0, vib_delay: 0.16, slur_in: false, slur_out: true,  swell_peak: 0.42 }, // E5 推弓最高音（轻压快弓清亮歌唱）
-        ErhuNote { dur_s: 0.56, freq: 587.33, bv: -0.26, bf: 0.22, glide_s: 0.09, vib_semi: 0.21, vib_rate: 5.0, vib_delay: 0.14, slur_in: true,  slur_out: false, swell_peak: 0.40 }, // D5 顺滑回落
-        ErhuNote { dur_s: 0.46, freq: 493.88, bv:  0.25, bf: 0.19, glide_s: 0.10, vib_semi: 0.18, vib_rate: 5.1, vib_delay: 0.15, slur_in: false, slur_out: true,  swell_peak: 0.45 }, // B4 换把回中把位
-        ErhuNote { dur_s: 0.44, freq: 440.00, bv:  0.22, bf: 0.18, glide_s: 0.07, vib_semi: 0.00, vib_rate: 5.0, vib_delay: 0.20, slur_in: true,  slur_out: false, swell_peak: 0.40 }, // A4
-        ErhuNote { dur_s: 0.86, freq: 392.00, bv: -0.23, bf: 0.19, glide_s: 0.10, vib_semi: 0.21, vib_rate: 4.6, vib_delay: 0.18, slur_in: false, slur_out: true,  swell_peak: 0.35 }, // G4 落定叹息
-        ErhuNote { dur_s: 0.68, freq: 329.63, bv: -0.19, bf: 0.17, glide_s: 0.11, vib_semi: 0.15, vib_rate: 4.5, vib_delay: 0.18, slur_in: true,  slur_out: false, swell_peak: 0.35 }, // E4 渐慢
-        ErhuNote { dur_s: 1.25, freq: 293.66, bv:  0.18, bf: 0.18, glide_s: 0.12, vib_semi: 0.00, vib_rate: 4.4, vib_delay: 0.25, slur_in: false, slur_out: false, swell_peak: 0.25 }, // D4 尾音渐弱消散
-        ErhuNote { dur_s: 0.48, freq: 293.66, bv:  0.00, bf: 0.00, glide_s: 0.05, vib_semi: 0.00, vib_rate: 4.4, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 }, // 离弓余韵
+        ErhuNote { role: 1, dur_s: 0.38, freq: 440.00, bv:  0.25, bf: 0.19, glide_s: 0.03, vib_semi: 0.00, vib_rate: 5.5, vib_delay: 0.20, slur_in: false, slur_out: true,  swell_peak: 0.65 },
+        ErhuNote { role: 1, dur_s: 0.36, freq: 493.88, bv:  0.29, bf: 0.20, glide_s: 0.06, vib_semi: 0.15, vib_rate: 5.5, vib_delay: 0.14, slur_in: true,  slur_out: true,  swell_peak: 0.75 },
+        ErhuNote { role: 3, dur_s: 1.28, freq: 587.33, bv:  0.29, bf: 0.24, glide_s: 0.15, vib_semi: 0.27, vib_rate: 4.8, vib_delay: 0.17, slur_in: true,  slur_out: false, swell_peak: 0.48 },
+        ErhuNote { role: 5, dur_s: 0.05, freq: 587.33, bv:  0.00, bf: 0.01, glide_s: 0.02, vib_semi: 0.00, vib_rate: 4.8, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 },
+        ErhuNote { role: 3, dur_s: 0.86, freq: 659.25, bv: -0.28, bf: 0.23, glide_s: 0.12, vib_semi: 0.24, vib_rate: 5.0, vib_delay: 0.16, slur_in: false, slur_out: true,  swell_peak: 0.42 },
+        ErhuNote { role: 1, dur_s: 0.56, freq: 587.33, bv: -0.26, bf: 0.22, glide_s: 0.09, vib_semi: 0.21, vib_rate: 5.0, vib_delay: 0.14, slur_in: true,  slur_out: false, swell_peak: 0.40 },
+        ErhuNote { role: 1, dur_s: 0.46, freq: 493.88, bv:  0.25, bf: 0.19, glide_s: 0.10, vib_semi: 0.18, vib_rate: 5.1, vib_delay: 0.15, slur_in: false, slur_out: true,  swell_peak: 0.45 },
+        ErhuNote { role: 2, dur_s: 0.44, freq: 440.00, bv:  0.22, bf: 0.18, glide_s: 0.07, vib_semi: 0.00, vib_rate: 5.0, vib_delay: 0.20, slur_in: true,  slur_out: false, swell_peak: 0.40 },
+        ErhuNote { role: 2, dur_s: 0.86, freq: 392.00, bv: -0.23, bf: 0.19, glide_s: 0.10, vib_semi: 0.21, vib_rate: 4.6, vib_delay: 0.18, slur_in: false, slur_out: true,  swell_peak: 0.35 },
+        ErhuNote { role: 2, dur_s: 0.68, freq: 329.63, bv: -0.19, bf: 0.17, glide_s: 0.11, vib_semi: 0.15, vib_rate: 4.5, vib_delay: 0.18, slur_in: true,  slur_out: false, swell_peak: 0.35 },
+        ErhuNote { role: 0, dur_s: 1.25, freq: 293.66, bv:  0.18, bf: 0.18, glide_s: 0.12, vib_semi: 0.00, vib_rate: 4.4, vib_delay: 0.25, slur_in: false, slur_out: false, swell_peak: 0.25 },
+        ErhuNote { role: 5, dur_s: 0.48, freq: 293.66, bv:  0.00, bf: 0.00, glide_s: 0.05, vib_semi: 0.00, vib_rate: 4.4, vib_delay: 0.20, slur_in: false, slur_out: false, swell_peak: 0.50 },
     ];
 
-    // CMA-ES 24 维整曲 HL 最优运弓响应与谷底对齐换弓参数（高把位快弓轻压 + 手腕回转谷底）
-    erhu.set_articulation(0.00221, 0.00296, 0.3170, 0.0427);
-    let total_s: f32 = score.iter().map(|n| n.dur_s).sum();
-    let total = (total_s * FS_F) as usize;
-    let mut out = Vec::with_capacity(total + 64);
-    let pre_turn_s = 0.02108_f32;
+    // CMA-ES 40 维整曲 HL 最优运弓响应与对称手腕谷底换弓参数（loss -> 0.058）
+    erhu.set_articulation(0.00254, 0.00244, 0.3950, 0.0378);
+    let mut out = Vec::with_capacity(FS * 20);
+    let pre_turn_s = 0.01248_f32;
+    let post_turn_s = 0.02507_f32;
+    let mut t_global = 0.0_f32;
 
     for (idx, note) in score.iter().enumerate() {
-        let dur_eff = if note.bv.abs() < 1e-4 { (note.dur_s * 0.9431).max(0.025) } else { note.dur_s };
+        let dur_eff = match note.role {
+            5 => (note.dur_s * 0.8110).max(0.025),
+            0 => note.dur_s * 1.0801,
+            3 => note.dur_s * 1.0589,
+            4 => (note.dur_s * 1.1429).max(0.045),
+            _ => note.dur_s,
+        };
         let seg_len = ((dur_eff * FS_F) as usize).max(1);
         let (bv_reg, bf_reg) = if note.freq < 400.0 {
-            (1.0897_f32, 0.8965_f32)
+            (1.1091_f32, 0.8816_f32)
         } else if note.freq < 540.0 {
-            (1.1928, 1.0268)
+            (0.8993, 0.9576)
         } else {
-            (1.1628, 0.8698)
+            (1.0752, 0.8336)
         };
-        let role_mul = if note.freq >= 580.0 { 1.1073 } else if note.dur_s <= 0.14 { 0.8919 } else { 1.0 };
+        let role_mul = match note.role {
+            3 => 1.0789_f32,
+            1 => 0.9986,
+            0 => 0.9512,
+            2 => 0.9698,
+            4 => 0.7807,
+            _ => 1.0,
+        };
         let is_open = (note.freq - 293.66).abs() < 2.5 || (note.freq - 440.0).abs() < 2.5;
-        let open_bf = if is_open { 0.9167 } else { 1.0 };
+        let open_bf = if is_open { 0.9407 } else { 1.0 };
         let bv_target = note.bv * bv_reg * role_mul;
         let bf_target = note.bf * bf_reg * open_bf * (0.6 + 0.4 * role_mul);
 
+        let next_is_gap = idx + 1 < score.len() && score[idx + 1].role == 5;
         let next_needs_turn = if !note.slur_out && note.bv.abs() > 1e-4 && idx + 1 < score.len() {
             let nxt = &score[idx + 1];
-            nxt.bv.abs() > 1e-4 && (nxt.bv * note.bv < -1e-6 || (nxt.freq >= 435.0) != (note.freq >= 435.0))
+            nxt.role != 5 && (nxt.bv * note.bv < -1e-6 || (nxt.freq >= 435.0) != (note.freq >= 435.0))
+        } else {
+            false
+        };
+        let has_bow_turn_in = if !note.slur_in && note.bv.abs() > 1e-4 && idx > 0 {
+            let prv = &score[idx - 1];
+            prv.bv.abs() > 1e-4 && (prv.bv * note.bv < -1e-6 || (prv.freq >= 435.0) != (note.freq >= 435.0))
         } else {
             false
         };
 
         erhu.set_vibrato_style(
-            (note.vib_rate * 0.9673).clamp(3.6, 6.8),
-            (note.vib_delay * 0.9849).clamp(0.06, 0.42),
+            (note.vib_rate * 0.9358).clamp(3.6, 6.8),
+            (note.vib_delay * 0.8632).clamp(0.06, 0.42),
         );
-        let glide_eff = (note.glide_s * 0.8049).clamp(0.008, 0.24);
-        let vib_eff = (note.vib_semi * 1.0410).clamp(0.0, 0.42);
+        let glide_eff = (note.glide_s * 0.8512).clamp(0.008, 0.24);
+        let vib_eff = (note.vib_semi * 1.2027).clamp(0.0, 0.42);
 
         for k in 0..seg_len {
             if k == 0 || k % 32 == 0 {
+                let t = k as f32 / FS_F;
                 let u = (k as f32 / seg_len as f32).clamp(0.0, 1.0);
                 let t_rem = ((seg_len - k) as f32 / FS_F).max(0.0);
                 let (bv_now, bf_now) = if note.bv.abs() < 1e-4 {
@@ -262,38 +281,55 @@ fn render_erhu_erquan() -> Vec<(f32, f32)> {
                     let att = if note.slur_in {
                         1.0
                     } else {
-                        let a = (u / 0.1131).min(1.0);
-                        0.22 + 0.78 * (a * a * (3.0 - 2.0 * a))
+                        let a = (u / 0.1052).min(1.0);
+                        0.3359 + (1.0 - 0.3359) * (a * a * (3.0 - 2.0 * a))
                     };
                     let rel = if note.slur_out {
                         1.0
                     } else {
-                        let r = ((1.0 - u) / 0.1828).min(1.0);
-                        0.24 + 0.76 * (r * r * (3.0 - 2.0 * r))
+                        let r = ((1.0 - u) / 0.2484).min(1.0);
+                        0.2233 + (1.0 - 0.2233) * (r * r * (3.0 - 2.0 * r))
                     };
-                    let peak = note.swell_peak.clamp(0.15, 0.85);
+                    let peak = (note.swell_peak - 0.0078).clamp(0.15, 0.85);
                     let phase = if u < peak {
                         0.5 * u / peak
                     } else {
                         0.5 + 0.5 * (u - peak) / (1.0 - peak)
                     };
-                    let belly = (1.0 - 0.55 * 0.3017) + 0.3017 * (std::f32::consts::PI * phase).sin();
-                    let env = att * rel * belly;
-                    let shift_dip = if note.glide_s >= 0.11 && u < 0.20 {
-                        (1.0 - 0.0789) + 0.0789 * (u / 0.20)
+                    let belly = (1.0 - 0.55 * 0.3327) + 0.3327 * (std::f32::consts::PI * phase).sin();
+                    let tail_dim = if next_is_gap && u > 0.70 {
+                        let tu = ((u - 0.70) / 0.30).clamp(0.0, 1.0);
+                        1.0 - 0.1280 * tu * tu
                     } else {
                         1.0
                     };
-                    let (turn_v, turn_f) = if next_needs_turn && t_rem < pre_turn_s {
+                    let env = att * rel * belly * tail_dim;
+                    let shift_dip = if note.glide_s >= 0.11 && u < 0.1664 {
+                        (1.0 - 0.0794) + 0.0794 * (u / 0.1664)
+                    } else {
+                        1.0
+                    };
+                    let mut turn_v = 1.0_f32;
+                    let mut turn_f = 1.0_f32;
+                    if next_needs_turn && t_rem < pre_turn_s {
                         let tu = (1.0 - t_rem / pre_turn_s).clamp(0.0, 1.0);
                         let ts = 0.5 * (1.0 - (std::f32::consts::PI * tu).cos());
-                        (1.0 - (1.0 - 0.3828) * ts, 1.0 - 0.28 * ts)
-                    } else {
-                        (1.0, 1.0)
-                    };
+                        turn_v = turn_v.min(1.0 - (1.0 - 0.1749) * ts);
+                        turn_f = turn_f.min(1.0 - 0.3440 * ts);
+                    }
+                    if has_bow_turn_in && t < post_turn_s {
+                        let pu = (t / post_turn_s).clamp(0.0, 1.0);
+                        let ps = 0.5 * (1.0 - (std::f32::consts::PI * pu).cos());
+                        turn_v = turn_v.min(0.1749 + (1.0 - 0.1749) * ps);
+                        turn_f = turn_f.min((1.0 - 0.3440) + 0.3440 * ps);
+                    }
+                    let micro = 1.0
+                        + 0.0096
+                            * (0.6 * (2.0 * std::f32::consts::PI * 2.1 * t_global).sin()
+                                + 0.4 * (2.0 * std::f32::consts::PI * 3.4 * t_global + 1.1).sin());
                     (
-                        bv_target * (0.56 + 0.46 * env) * turn_v,
-                        bf_target * (0.66 + 0.36 * env) * shift_dip * turn_f,
+                        bv_target * (0.4534 + 0.5666 * env) * turn_v * micro,
+                        bf_target * (0.5593 + 0.4607 * env) * shift_dip * turn_f,
                     )
                 };
 
@@ -304,6 +340,7 @@ fn render_erhu_erquan() -> Vec<(f32, f32)> {
                 }
             }
             out.push(erhu.process_sample());
+            t_global += 1.0 / FS_F;
         }
     }
     apply_subtle_room(&out, 0.17)
