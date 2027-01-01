@@ -435,10 +435,10 @@ pub const MAX_PROJECT_END_SECONDS: f64 = 3600.0;
 /// 同值同口径——上限按**输出总帧数**计（1 小时 @ 48 kHz），
 /// 显式时长、区间帧数与工程末端推导共用这一处闸门，超限响亮拒绝，
 /// 不得静默导出无界大文件。
-pub const MAX_EXPORT_FRAMES: u64 = (48_000.0 * yeban_model::MAX_MASTER_SECONDS) as u64;
+pub const MAX_EXPORT_FRAMES: u64 = yeban_model::MAX_RENDER_FRAMES;
 
 /// 导出帧数上限校验：`frames > MAX_EXPORT_FRAMES` 时返回带
-/// 实际帧数与上限的人话拒绝原因（GUI 导出启动 / 预检共用）。
+/// 实际帧数与上限的人话拒绝原因（GUI 输入预检 / 导出执行 / 直接渲染共用）。
 pub fn validate_export_frames(frames: u64) -> Result<(), String> {
     if frames > MAX_EXPORT_FRAMES {
         return Err(crate::trf!(
@@ -448,6 +448,12 @@ pub fn validate_export_frames(frames: u64) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// 与 [`validate_export_frames`] 同一闸门的错误形态：供导出/渲染入口在
+/// 任何缓冲或临时文件创建前返回 [`WavExportError`]。
+pub(crate) fn ensure_export_frames(frames: u64) -> Result<(), WavExportError> {
+    validate_export_frames(frames).map_err(WavExportError::Render)
 }
 
 /// 工程**可闻末端**的秒数（`None` = 空工程 / 换算失败；零分配 O(片段数)）。
@@ -1809,6 +1815,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
+    ensure_export_frames(options.frames)?;
     // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
     let planned_container = planned_export_container(target.path(), options.container)?;
     let unmuted = unmute_master_for_export(project);
@@ -2474,6 +2481,7 @@ pub fn preflight_export_metrics_with_limiter<B: AsRef<[u8]>>(
             "cannot preflight a zero-frame export range".to_owned(),
         ));
     }
+    ensure_export_frames(options.frames)?;
     let project_rate = project.sample_rate().hz();
     if options.sample_rate != project_rate {
         return Err(WavExportError::SampleRateMismatch {
@@ -2570,6 +2578,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     progress: Option<&WavRenderProgress>,
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
+    ensure_export_frames(options.frames)?;
     // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
     let planned_container = planned_export_container(path, options.container)?;
     if let WavWriteTarget::CreateNew(_) = target {

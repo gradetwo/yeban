@@ -592,17 +592,26 @@ impl std::io::Write for TakeRotatingSink {
     }
 }
 
-/// 录一段**测试音**并落成 WAV：建环 ⇒ 推帧 ⇒ 抽干 ⇒ 量化 ⇒ 一次落盘。
-pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordReport, RecordError> {
-    if options.seconds <= 0.0 {
+/// 录制时长 → 总帧数，并复用导出同一条帧数上限闸门；超限在分配/循环前响亮拒绝。
+fn record_total_frames(options: &RecordOptions) -> Result<u64, RecordError> {
+    if !options.seconds.is_finite() || options.seconds <= 0.0 {
         return Err(RecordError::Invalid("录制秒数必须大于 0".to_owned()));
     }
+    let total_frames = (options.seconds * options.sample_rate as f32) as u64;
+    if let Err(reason) = crate::export_wav::validate_export_frames(total_frames) {
+        return Err(RecordError::Invalid(reason));
+    }
+    Ok(total_frames)
+}
+
+/// 录一段**测试音**并落成 WAV：建环 ⇒ 推帧 ⇒ 抽干 ⇒ 量化 ⇒ 一次落盘。
+pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordReport, RecordError> {
+    let total_frames = record_total_frames(options)?;
     if options.channels == 0 || options.capacity_frames == 0 || options.drain_batch == 0 {
         return Err(RecordError::Invalid(
             "声道数 / 环容量 / 抽取批大小都必须大于 0".to_owned(),
         ));
     }
-    let total_frames = (options.seconds * options.sample_rate as f32) as u64;
 
     let (mut sender, receiver) = record_channel(options.capacity_frames, options.channels);
 
@@ -1635,15 +1644,12 @@ pub fn record_frames<F>(
 where
     F: FnMut(u64) -> f32,
 {
-    if options.seconds <= 0.0 {
-        return Err(RecordError::Invalid("录制秒数必须大于 0".to_owned()));
-    }
+    let total_frames = record_total_frames(options)?;
     if options.channels == 0 || options.capacity_frames == 0 || options.drain_batch == 0 {
         return Err(RecordError::Invalid(
             "声道数 / 环容量 / 抽取批大小都必须大于 0".to_owned(),
         ));
     }
-    let total_frames = (options.seconds * options.sample_rate as f32) as u64;
     let (mut sender, receiver) = record_channel(options.capacity_frames, options.channels);
     let mut drain = RecordDrain::new(receiver, SampleSink::default());
     let mut frame = vec![0.0_f32; usize::from(options.channels)];
@@ -1742,9 +1748,7 @@ pub fn record_project_with_assets_under(
     assets: &[(yeban_model::AssetHash, Vec<u8>)],
     project_dir: Option<&Path>,
 ) -> Result<RecordReport, RecordError> {
-    if options.seconds <= 0.0 {
-        return Err(RecordError::Invalid("录制秒数必须大于 0".to_owned()));
-    }
+    let total_frames = record_total_frames(options)?;
     if options.channels == 0 || options.capacity_frames == 0 || options.drain_batch == 0 {
         return Err(RecordError::Invalid(
             "声道数 / 环容量 / 抽取批大小都必须大于 0".to_owned(),
@@ -1752,7 +1756,7 @@ pub fn record_project_with_assets_under(
     }
     let wav_options = crate::export_wav::WavExportOptions {
         container: crate::export_wav::ExportContainer::Wav,
-        frames: (options.seconds * options.sample_rate as f32) as u64,
+        frames: total_frames,
         sample_rate: options.sample_rate,
         channels: usize::from(options.channels),
         seed: 1,

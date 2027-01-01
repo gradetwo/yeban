@@ -305,7 +305,7 @@ fn gain_bound_name(bound: mastering::GainBound) -> &'static str {
 }
 
 /// 单次渲染的帧数上限：1 小时 @ 48 kHz。
-pub const MAX_RENDER_FRAMES: u64 = (48_000.0 * yeban_model::MAX_MASTER_SECONDS) as u64;
+pub const MAX_RENDER_FRAMES: u64 = yeban_model::MAX_RENDER_FRAMES;
 
 /// 秒数时长校验的拒绝原因（`durationSeconds` 与工程级
 /// `exportEnd.endDurationSeconds` 共用同一口径，T-FIX-2020897）。

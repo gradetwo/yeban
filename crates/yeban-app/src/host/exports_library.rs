@@ -6971,8 +6971,15 @@ fn schedule_export_preflight(
     let Some(project) = port.project_snapshot_arc() else {
         return;
     };
-    let Ok((sample_rate, bit_depth, seconds, channels)) = parse_wav_export_options(ui) else {
-        return;
+    let (sample_rate, bit_depth, seconds, channels) = match parse_wav_export_options(ui) {
+        Ok(options) => options,
+        Err(reason) => {
+            update_export_wav_disclosure(ui, |disclosure| {
+                disclosure.measurement = ExportMeasurementLine::Empty;
+                disclosure.preflight = ExportPreflightLine::Incomplete { reason };
+            });
+            return;
+        }
     };
     let project_hz = project.sample_rate().hz();
     let export_sample_rate_hz = sample_rate.unwrap_or_else(|| project.sample_rate()).hz();

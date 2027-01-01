@@ -599,6 +599,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
+    crate::export_wav::ensure_export_frames(options.frames)?;
     if options.channels > 2 {
         return Err(WavExportError::Render(format!(
             "声道数是 {}；本应用只支持单声道或立体声导出，额外声道没有信号映射",

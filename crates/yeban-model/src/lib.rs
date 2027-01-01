@@ -5,6 +5,10 @@
 /// 「一小时母带」上限（秒）：GUI 导出时长格播种、MCP 渲染帧数闸门与录制
 pub const MAX_MASTER_SECONDS: f64 = 3_600.0;
 
+/// 单次离线渲染/导出的帧数上限（1 小时 @ 48 kHz）：GUI 导出、CLI 导出、
+/// 预检与所有渲染入口共用这一处定义，不得在别处重复公式。
+pub const MAX_RENDER_FRAMES: u64 = (48_000.0 * MAX_MASTER_SECONDS) as u64;
+
 #[allow(unused_macros)]
 macro_rules! some_or_return {
     ($opt:expr) => {
