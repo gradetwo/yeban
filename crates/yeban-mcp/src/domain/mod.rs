@@ -10371,6 +10371,17 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         let obj = targets_val.as_object().ok_or_else(|| {
             Fault::invalid_param_msg("`wetDryTargets` 必须是 `{ deviceId或名称: targetDb }` 对象")
         })?;
+        if obj.is_empty() {
+            // Empty targets calibrate nothing; returning calibratedCount 0
+            // success would read as a real calibration (T-FIX-2021347).
+            return Err(fault_json!(
+                invalid_param,
+                "`wetDryTargets` 为空对象，没有可校准的目标；拒绝假成功",
+                "reason": "exportDiagnosticsEmptyModifier",
+                "field": "wetDryTargets",
+                "hint": "至少给一个 `{ deviceId或名称: targetDb }` 条目，或去掉 `wetDryTargets`",
+            ));
+        }
         let mut targets = BTreeMap::new();
         for (k, v) in obj {
             let num = v.as_f64().ok_or_else(|| {
@@ -10421,6 +10432,18 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
                 let arr = v.as_array().ok_or_else(|| {
                     Fault::invalid_param_msg("`trackFilter` must be an array of strings")
                 })?;
+                if arr.is_empty() {
+                    // An empty filter excludes every track and reads as a
+                    // clean match report; reject instead of silently
+                    // meaning exclude-all (T-FIX-2021347).
+                    return Err(fault_json!(
+                        invalid_param,
+                        "`trackFilter` 为空数组会排除全部轨道；拒绝静默 exclude-all",
+                        "reason": "exportDiagnosticsEmptyModifier",
+                        "field": "trackFilter",
+                        "hint": "至少给一个轨道 id 或名称，或去掉 `trackFilter` 对照全部轨道",
+                    ));
+                }
                 let mut list = Vec::with_capacity(arr.len());
                 for item in arr {
                     let s = item.as_str().ok_or_else(|| {
