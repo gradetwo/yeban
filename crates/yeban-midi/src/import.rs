@@ -941,6 +941,13 @@ pub fn adopt_time_signature(
         }
     }
 
+    // T-FIX-2021118: adopt point by point (same rule as tempo,
+    // T-FIX-2020601). One out-of-model-range point drops only itself
+    // (counted, named below); it must not poison the rest of the
+    // meter map and discard the legal points with it.
+    let single_at_zero = effective.len() == 1 && effective.contains_key(&0);
+    let mut adopted: BTreeMap<u64, TimeSignature> = BTreeMap::new();
+    let mut drop_reasons: Vec<String> = Vec::new();
     for (tick, &(numerator, denominator_pow2)) in &effective {
         let denominator = if denominator_pow2 <= 5 {
             1u8 << denominator_pow2
@@ -951,33 +958,38 @@ pub fn adopt_time_signature(
             numerator,
             denominator,
         };
-        if candidate.validate().is_err() {
-            let reason = if effective.len() == 1 && *tick == 0 {
-                format!(
-                    "time-signature-out-of-model-range: the file's single meter is {}, outside \
-                     the model's numerator 1..=32 / denominator 1,2,4,8,16,32; \
-                     project.time_signature untouched",
-                    meter_label(numerator, denominator_pow2)
-                )
-            } else {
-                format!(
-                    "time-signature-out-of-model-range: meter {} @{tick} is outside \
-                     the model's numerator 1..=32 / denominator 1,2,4,8,16,32; \
-                     project time_signature untouched",
-                    meter_label(numerator, denominator_pow2)
-                )
-            };
-            return ScalarAdoption {
-                op: None,
-                ops: Vec::new(),
-                dropped: read,
-                reason: Some(reason),
-            };
+        if candidate.validate().is_ok() {
+            adopted.insert(*tick, candidate);
+        } else if single_at_zero {
+            drop_reasons.push(format!(
+                "time-signature-out-of-model-range: the file's single meter is {}, outside \
+                 the model's numerator 1..=32 / denominator 1,2,4,8,16,32; \
+                 project.time_signature untouched",
+                meter_label(numerator, denominator_pow2)
+            ));
+        } else {
+            drop_reasons.push(format!(
+                "time-signature-out-of-model-range: meter {} @{tick} is outside \
+                 the model's numerator 1..=32 / denominator 1,2,4,8,16,32",
+                meter_label(numerator, denominator_pow2)
+            ));
         }
+    }
+    if adopted.is_empty() {
+        let mut reason = drop_reasons.join("; ");
+        if !single_at_zero {
+            reason.push_str("; project time_signature untouched");
+        }
+        return ScalarAdoption {
+            op: None,
+            ops: Vec::new(),
+            dropped: drop_reasons.len(),
+            reason: Some(reason),
+        };
     }
 
     if !target_empty {
-        let reason = if effective.len() == 1 && effective.keys().next() == Some(&0) {
+        let mut reason = if single_at_zero {
             let (numerator, denominator_pow2) = *effective
                 .values()
                 .next()
@@ -990,15 +1002,12 @@ pub fn adopt_time_signature(
                 meter_label(numerator, denominator_pow2)
             )
         } else {
-            let mut values = Vec::with_capacity(effective.len() + 1);
+            let mut values = Vec::with_capacity(adopted.len() + 1);
             if effective.keys().next().is_some_and(|tick| *tick > 0) {
                 values.push("4/4 @0 (SMF default: no time-signature event)".to_owned());
             }
-            for (tick, &(numerator, denominator_pow2)) in &effective {
-                values.push(format!(
-                    "{} @{tick}",
-                    meter_label(numerator, denominator_pow2)
-                ));
+            for (tick, ts) in &adopted {
+                values.push(format!("{}/{} @{tick}", ts.numerator, ts.denominator));
             }
             format!(
                 "time-signature-not-adopted-non-empty-project: the file's meter map \
@@ -1008,6 +1017,10 @@ pub fn adopt_time_signature(
                 values.join("; ")
             )
         };
+        if !drop_reasons.is_empty() {
+            reason.push_str("; ");
+            reason.push_str(&drop_reasons.join("; "));
+        }
         return ScalarAdoption {
             op: None,
             ops: Vec::new(),
@@ -1019,7 +1032,7 @@ pub fn adopt_time_signature(
     let mut op = None;
     let mut ops = Vec::new();
 
-    if effective.keys().next().is_some_and(|tick| *tick > 0) {
+    if adopted.keys().next().is_some_and(|tick| *tick > 0) {
         let smf_default = TimeSignature {
             numerator: 4,
             denominator: 4,
@@ -1032,11 +1045,7 @@ pub fn adopt_time_signature(
         }
     }
 
-    for (tick, &(numerator, denominator_pow2)) in &effective {
-        let candidate = TimeSignature {
-            numerator,
-            denominator: 1u8 << denominator_pow2,
-        };
+    for (tick, &candidate) in &adopted {
         if *tick == 0 {
             if project.time_signature != candidate {
                 op = Some(Op::SetTimeSignature {
@@ -1053,7 +1062,7 @@ pub fn adopt_time_signature(
         }
     }
     for (&tick, &old) in &project.time_signature_map {
-        if tick > 0 && !effective.contains_key(&tick) {
+        if tick > 0 && !adopted.contains_key(&tick) {
             ops.push(Op::SetTimeSignaturePoint {
                 tick,
                 old_time_signature: Some(old),
@@ -1062,11 +1071,18 @@ pub fn adopt_time_signature(
         }
     }
 
+    let reason = if drop_reasons.is_empty() {
+        None
+    } else {
+        let mut reason = drop_reasons.join("; ");
+        reason.push_str("; remaining time-signature points adopted");
+        Some(reason)
+    };
     ScalarAdoption {
         op,
         ops,
-        dropped: 0,
-        reason: None,
+        dropped: drop_reasons.len(),
+        reason,
     }
 }
 
@@ -5274,6 +5290,134 @@ pub mod metadata_adoption_tests {
         assert!(
             plan.losses.aux_reasons[&MidiAuxEventKind::Tempo].contains("1200.00"),
             "单点越界原因必须点名文件值"
+        );
+    }
+
+    /// 判据（T-FIX-2021118）：多点拍号 map 里单个非法点（分子越界或
+    /// 分母幂越界）只丢它自己并计数点名，其余合法点照常采纳，
+    /// ⛔ 不许整图丢弃合法点（同 tempo T-FIX-2020601 口径）。
+    #[test]
+    fn t20270101_meter_map_one_bad_point_drops_alone() {
+        let mut project = content_free_project();
+        project.time_signature = TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        };
+        let plan_with = |points: &[(u64, u8, u8)]| {
+            let mut parsed = two_notes(960);
+            parsed = recording(parsed, MidiAuxEventKind::TimeSignature, points.len());
+            parsed.tempos = points
+                .iter()
+                .map(|&(tick, numerator, denominator_pow2)| MidiTempo {
+                    tick,
+                    microseconds_per_quarter: None,
+                    numerator: Some(numerator),
+                    denominator_pow2: Some(denominator_pow2),
+                })
+                .collect();
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标")
+        };
+
+        // 分子越界点（33/4 @3840）夹在合法点之间：合法点全采纳。
+        let plan = plan_with(&[(0, 3, 2), (3840, 33, 2), (7680, 6, 3)]);
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignature { new_time_signature, .. }
+                    if new_time_signature.numerator == 3 && new_time_signature.denominator == 4
+            )),
+            "合法 3/4 @0 必须采纳: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignaturePoint { tick: 7680, new_time_signature: Some(ts), .. }
+                    if ts.numerator == 6 && ts.denominator == 8
+            )),
+            "合法 6/8 @7680 必须采纳: {:?}",
+            plan.ops
+        );
+        assert!(
+            !plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignaturePoint {
+                    tick: 3840,
+                    new_time_signature: Some(_),
+                    ..
+                }
+            )),
+            "非法点本身不得采纳: {:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::TimeSignature],
+            MidiLossCount {
+                read: 3,
+                dropped: 1
+            },
+            "只丢非法点一个"
+        );
+        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TimeSignature];
+        assert!(
+            reason.contains("33/4") && reason.contains("@3840"),
+            "原因必须点名文件值与 tick: {reason}"
+        );
+
+        // 分母幂越界点（4/(2^6) @3840）同样只丢自己。
+        let plan = plan_with(&[(0, 4, 2), (3840, 4, 6), (7680, 2, 2)]);
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignaturePoint { tick: 7680, new_time_signature: Some(ts), .. }
+                    if ts.numerator == 2 && ts.denominator == 4
+            )),
+            "分母幂越界点不得毒死其余地图点: {:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::TimeSignature].dropped,
+            1
+        );
+        let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TimeSignature];
+        assert!(
+            reason.contains("4/(2^6)") && reason.contains("@3840"),
+            "原因必须点名文件值与 tick: {reason}"
+        );
+
+        // 非法点在 tick 0、合法点在后：合法点采纳，非法点计数。
+        let plan = plan_with(&[(0, 33, 2), (3840, 3, 2)]);
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignaturePoint { tick: 3840, new_time_signature: Some(ts), .. }
+                    if ts.numerator == 3 && ts.denominator == 4
+            )),
+            "tick 0 非法点不得毒死后续合法点: {:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::TimeSignature].dropped,
+            1
+        );
+
+        // 单点真非法仍整单拒绝并点名。
+        let plan = plan_with(&[(0, 33, 2)]);
+        assert!(
+            !plan
+                .ops
+                .iter()
+                .any(|op| matches!(op, Op::SetTimeSignature { .. })),
+            "单点 33/4 不得采纳: {:?}",
+            plan.ops
+        );
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::TimeSignature].dropped,
+            1
+        );
+        assert!(
+            plan.losses.aux_reasons[&MidiAuxEventKind::TimeSignature].contains("33/4"),
+            "单点非法原因必须点名文件值"
         );
     }
 
