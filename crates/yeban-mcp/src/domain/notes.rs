@@ -11379,6 +11379,14 @@ fn op_is_same_value(op: &Op) -> bool {
             old_config,
             new_config,
         } => old_config == new_config,
+        // T-FIX-2021195：setClipGain 同值重写走同一 no-op 口径，不造
+        // 提案/merge 双提交、不占 undo 栈（此前空撤销步使 undo 假成功、
+        // redo 恒 CONFLICT rolledBack）；越界 gainDb 仍在解析层先行拒绝。
+        Op::SetClipGain {
+            old_gain_db,
+            new_gain_db,
+            ..
+        } => old_gain_db == new_gain_db,
         _ => false,
     }
 }
