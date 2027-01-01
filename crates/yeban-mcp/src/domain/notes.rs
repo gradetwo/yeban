@@ -7222,7 +7222,12 @@ fn read_optional_finite_f32(
 /// 的创建名与 `setClipName`/`setDeviceName`/`setTrackName` 同口径，
 /// 不许创建路径绕过。字符口径只定义在 `yeban_model::display_name`
 /// 一处；通过后返回 NFC 规范形，视觉相同名（NFC/NFD）收敛为同一
-/// 字符串，既有重名守卫随之响亮拒绝。
+/// 字符串，既有重名守卫随之响亮拒绝。长度上限按**原始输入**码点
+/// 判定（T-FIX-2021201，与 `setTitle`/`setAuthor` T-FIX-2021216 同
+/// 口径）：规范化前先判原始长度，原始超限不得被 NFC 收缩绕过，
+/// `nameTooLong` 错误里的 `actualLength` 也不得是收缩后的数字。
+/// 调用处随后的 `reject_name_too_long` 对规范形复核保留（规范形
+/// 不长于原始输入，恒通过）。
 pub(crate) fn validate_display_name(
     text: String,
     field: &str,
@@ -7236,6 +7241,7 @@ pub(crate) fn validate_display_name(
             "field": field,
         ));
     }
+    reject_name_too_long(&text, field, label)?;
     Ok(normalize_display_name(&text))
 }
 
