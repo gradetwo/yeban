@@ -1086,7 +1086,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTransportConfig",
-                "改走带配置（开关 / 预备拍 / 启动量化必填；可选 metronomeVolume 0..=100，省略保持工程现值）",
+                "改走带配置（开关 / 预备拍 / 启动量化必填；可选 metronomeVolume 0..=100，省略保持工程现值；与当前配置完全相同（含省略音量继承现值后相同）时为 noOp：整批同值返回 applied:false/unchanged:true/created:false/projectUnchanged:true/noOpCount 与 noOp warning，不建提交/提案、不占 undo 栈，dryRun wouldChangeState=false）",
                 &["kind", "metronomeEnabled", "countInBars", "launchQuantization"],
                 json!({
                     "kind": kind("setTransportConfig"),

@@ -11333,6 +11333,14 @@ fn op_is_same_value(op: &Op) -> bool {
             new_bypassed,
             ..
         } => old_bypassed == new_bypassed,
+        // T-FIX-2021094：setTransportConfig 同值重写走同一 no-op 口径，
+        // 不造提案/merge 双提交、不占 undo 栈。编译层已把省略的
+        // metronomeVolume 与 punch/cycle/playhead 继承进 new_config，
+        // 故整配置等值即同值；越界载荷仍在解析层先行响亮拒绝。
+        Op::SetTransportConfig {
+            old_config,
+            new_config,
+        } => old_config == new_config,
         _ => false,
     }
 }

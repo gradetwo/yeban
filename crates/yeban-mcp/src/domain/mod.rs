@@ -6175,6 +6175,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             // T-FIX-2021009：与提案回执同口径明示工程未变、未建提案，
             // 避免调用方把 no-op 误读为已落地的 projectUnchanged=false。
             "projectUnchanged": true,
+            // T-FIX-2021094：与落地回执同口径明示未建任何东西，
+            // 规格要求同值 no-op 回 created:false 而非缺字段。
+            "created": false,
             "proposalCreated": false,
             "opCount": 0,
             "noOpCount": no_op_count,
