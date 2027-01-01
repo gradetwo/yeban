@@ -121,6 +121,7 @@
         "routingGainShadowedByAutomation",
         "routingParallelPathsSum",
         "sameNameClipExists",
+        "sameNameScene",
         "sameNameSection",
         "schemaValidationFailed",
         "scoreOnlyParamsIgnored",

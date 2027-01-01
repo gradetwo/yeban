@@ -17120,6 +17120,7 @@ fn proposal_warnings(
     warnings.extend(sampler_binding_warnings(project, project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings.extend(same_name_section_warnings(project, ops));
+    warnings.extend(same_name_scene_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
     warnings.extend(routing_gain_reset_warnings(ops));
     warnings.extend(routing_parallel_path_warnings(project, ops));
@@ -18417,6 +18418,50 @@ fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value
             "sectionId": section_id.to_canonical_string(),
             "sameNameSectionIds": same,
             "hint": "工程里已有同名章节, sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建",
+        }));
+    });
+    warnings
+}
+
+/// 建同名场景的**可区分回执**（ISS-MYCGWKMQ-CC14D5）：与同名章节
+/// 同一口径——本批新建或改名 `SetScene` 的名字在工程里已有另一个
+/// 场景时披露。直接创建与 pending 提案合并都走 `proposal_warnings`，
+/// 故两条路径同报；场景名不再能唯一指代它，不得只报章节不报场景。
+fn same_name_scene_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetScene {
+            scene_id,
+            old_scene,
+            new_scene,
+        } = op
+        else {
+            return;
+        };
+        // Only creation or a rename into the collision is new ambiguity;
+        // editing an already-duplicated scene under its existing name
+        // does not re-warn on every unrelated change.
+        if old_scene
+            .as_ref()
+            .is_some_and(|old| old.name == new_scene.name)
+        {
+            return;
+        }
+        let same: Vec<String> = project
+            .scenes
+            .values()
+            .filter(|scene| scene.name == new_scene.name && scene.id != *scene_id)
+            .map(|scene| scene.id.to_canonical_string())
+            .collect();
+        if same.is_empty() {
+            return;
+        }
+        warnings.push(serde_json::json!({
+            "code": "sameNameScene",
+            "sceneName": new_scene.name,
+            "sceneId": scene_id.to_canonical_string(),
+            "sameNameSceneIds": same,
+            "hint": "工程里已有同名场景, 场景名不再能唯一指代它; 用 sceneId 寻址, 或改名后再建",
         }));
     });
     warnings
