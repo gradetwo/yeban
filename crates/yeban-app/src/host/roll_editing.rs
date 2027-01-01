@@ -10530,6 +10530,9 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
         // 状态栏保存格与素材池未引用计数按新语言重渲染。
         super::project_io::refresh_export_wav_disclosure_language(ui);
         super::project_io::refresh_save_status_language(ui);
+        if ui.get_musical_pr_open() {
+            super::devices_transport::refresh_proposal_drawer_language(ui);
+        }
         super::project_io::refresh_unreferenced_assets_language(ui);
         true
     } else {

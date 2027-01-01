@@ -6,6 +6,8 @@ use crate::mcp_mount::ProjectAuthorityHandle;
 use yeban_mcp::domain::error::Fault;
 use yeban_model::YebanProjectV1;
 
+use crate::cli::Language;
+
 /// 一条提案在抽屉里要画的那四格（**唯一**的界面侧提案形状）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProposalRowView {
@@ -13,7 +15,8 @@ pub struct ProposalRowView {
     pub id: String,
     /// 提案类别（`section` / `notes` / `macro`）—— 领域记录的原文。
     pub kind: String,
-    /// 一句话标题 —— 领域记录的原文（⛔ 界面不拼第二份文案）。
+    /// 一句话标题 —— 领域记录的原文（展示时由 `drawer_values_in` 按界面语言
+    /// 走词表本地化；此处保留领域原文，界面不拼第二份业务文案）。
     pub title: String,
     /// 本提案携带的 op 条数（> 0；一次提案是一个 op 批次）。
     pub op_count: usize,
@@ -271,9 +274,101 @@ pub const NO_WRITE_SOURCE_REASON: &str =
 pub const NO_SELECTION_REASON: &str =
     "先点选一行提案，「采纳 / 放弃」才会亮起：领域的合并与拒绝都要一个明确的 proposalId。";
 
+/// 把领域生成的提案标题（MCP 目前用中文模板拼好的原文）按界面语言走词表
+/// 重排为九语显示串。只认领域已生成的固定形态；其他标题原样返回。所有模板
+/// 各只定义在这一处，供 `drawer_values_in` 唯一调用。
+#[must_use]
+pub(crate) fn localized_proposal_title_in(lang: Language, title: &str) -> String {
+    if let Some(rest) = title.strip_prefix("章节骨架: ")
+        && let Some((name, tail)) = rest.rsplit_once(" (")
+        && let Some((style, bars_and_tail)) = tail.rsplit_once(", ")
+        && let Some(bars) = bars_and_tail.strip_suffix(" 小节)")
+    {
+        return if bars == "1" {
+            crate::i18n::trf_in(
+                lang,
+                "章节骨架: {} ({}, 1 小节)",
+                &[name.to_owned(), style.to_owned()],
+            )
+        } else {
+            crate::i18n::trf_in(
+                lang,
+                "章节骨架: {} ({}, {} 小节)",
+                &[name.to_owned(), style.to_owned(), bars.to_owned()],
+            )
+        };
+    }
+    if let Some(rest) = title.strip_prefix("移轨：音轨 ")
+        && let Some((track, rest)) = rest.split_once(" 从位置 ")
+        && let Some((old, new)) = rest.split_once(" → ")
+    {
+        return crate::i18n::trf_in(
+            lang,
+            "移轨：音轨 {} 从位置 {} → {}",
+            &[track.to_owned(), old.to_owned(), new.to_owned()],
+        );
+    }
+    if let Some(rest) = title.strip_prefix("生成鼓型：")
+        && let Some((preset, track)) = rest.split_once(" → 音轨 ")
+    {
+        return crate::i18n::trf_in(
+            lang,
+            "生成鼓型：{} → 音轨 {}",
+            &[preset.to_owned(), track.to_owned()],
+        );
+    }
+    if let Some(track) = title.strip_prefix("冻结音轨 ") {
+        return crate::i18n::trf_in(lang, "冻结音轨 {}", &[track.to_owned()]);
+    }
+    if let Some(track) = title.strip_prefix("解冻音轨 ") {
+        return crate::i18n::trf_in(lang, "解冻音轨 {}", &[track.to_owned()]);
+    }
+    if let Some(rest) = title.strip_prefix("宏调整: 音轨 ")
+        && let Some((track, rest)) = rest.split_once(" 宏 #")
+        && let Some((index, value)) = rest.split_once(" → ")
+    {
+        return crate::i18n::trf_in(
+            lang,
+            "宏调整: 音轨 {} 宏 #{} → {}",
+            &[track.to_owned(), index.to_owned(), value.to_owned()],
+        );
+    }
+    if let Some(job) = title.strip_prefix("音高校正 ") {
+        return crate::i18n::trf_in(lang, "音高校正 {}", &[job.to_owned()]);
+    }
+    if let Some(source) = title.strip_prefix("导入 beat 速度图 ") {
+        return crate::i18n::trf_in(lang, "导入 beat 速度图 {}", &[source.to_owned()]);
+    }
+    title.to_owned()
+}
+
+/// 抽屉空态/指导语词表查询（常量是唯一 msgid 来源，这里只按语言取词）。
+fn localized_reason_in(lang: Language, msgid: &str) -> String {
+    crate::i18n::tr_in(lang, msgid)
+}
+
 /// 一次注入的**结果**：抽屉数据面九个属性的值, 从清单 + 选中 + 上一次拒绝算出来。
+/// 展示层按当前界面语言本地化条目标题与空态/指导语。
 #[must_use]
 pub fn drawer_values(
+    rows: &[ProposalRowView],
+    has_source: bool,
+    selection: &str,
+    refusal: Option<&str>,
+) -> DrawerValues {
+    drawer_values_in(
+        crate::host::current_language(),
+        rows,
+        has_source,
+        selection,
+        refusal,
+    )
+}
+
+/// 指定界面的抽屉读数（判据可直接喂语言，不碰全局态）。
+#[must_use]
+pub fn drawer_values_in(
+    lang: Language,
     rows: &[ProposalRowView],
     has_source: bool,
     selection: &str,
@@ -287,23 +382,28 @@ pub fn drawer_values(
     let resolve_available = has_source && !selected.is_empty() && refusal.is_none();
     let resolve_reason = match refusal {
         Some(message) => message.to_owned(),
-        None if !has_source => NO_WRITE_SOURCE_REASON.to_owned(),
-        None if selected.is_empty() => NO_SELECTION_REASON.to_owned(),
+        None if !has_source => localized_reason_in(lang, NO_WRITE_SOURCE_REASON),
+        None if selected.is_empty() => localized_reason_in(lang, NO_SELECTION_REASON),
         None => String::new(),
     };
     DrawerValues {
         count: i32::try_from(rows.len()).unwrap_or(i32::MAX),
         ids: rows.iter().map(|row| row.id.clone()).collect(),
         kinds: rows.iter().map(|row| row.kind.clone()).collect(),
-        titles: rows.iter().map(|row| row.title.clone()).collect(),
+        titles: rows
+            .iter()
+            .map(|row| localized_proposal_title_in(lang, &row.title))
+            .collect(),
         op_counts: rows.iter().map(|row| i32_from(row.op_count)).collect(),
         selected,
-        empty_reason: (if has_source {
-            NO_OPEN_PROPOSAL_REASON
-        } else {
-            NO_SOURCE_REASON
-        })
-        .to_owned(),
+        empty_reason: localized_reason_in(
+            lang,
+            if has_source {
+                NO_OPEN_PROPOSAL_REASON
+            } else {
+                NO_SOURCE_REASON
+            },
+        ),
         resolve_available,
         resolve_reason,
     }

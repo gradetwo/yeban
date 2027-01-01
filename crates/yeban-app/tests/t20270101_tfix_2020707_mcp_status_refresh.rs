@@ -227,8 +227,12 @@ fn mcp_edit_pending_save_refresh_gui_status_bar() {
     assert!(host::apply_language(ui, Language::EnUs));
     let pending_en = wait_for_status(ui, |status| status.contains("pending proposal"), 500);
     assert!(
-        pending_en.contains("Unsaved changes") && pending_en.contains("1 pending proposals"),
+        pending_en.contains("Unsaved changes") && pending_en.contains("1 pending proposal"),
         "pending proposal must be disclosed on status bar in en: {pending_en}"
+    );
+    assert!(
+        !pending_en.contains("1 pending proposals"),
+        "singular pending proposal count must not use plural wording: {pending_en}"
     );
     assert!(host::apply_language(ui, Language::ZhCn));
 
