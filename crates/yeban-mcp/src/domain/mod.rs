@@ -2511,7 +2511,10 @@ impl Plan {
                 preview.insert("pendingMerge".to_owned(), Value::from(true));
                 preview.insert("mergeTool".to_owned(), Value::from("yeban_merge_proposal"));
                 preview.insert("resolvedIds".to_owned(), resolved_ids.clone());
-                preview.insert("nextStep".to_owned(), next_step_for_preview(*auto_merge));
+                preview.insert(
+                    "nextStep".to_owned(),
+                    next_step_for_preview(domain.locale(), *auto_merge),
+                );
                 preview.insert("warnings".to_owned(), Value::Array(warnings.clone()));
                 preview.insert(
                     "samplerWarnings".to_owned(),
@@ -6907,7 +6910,7 @@ fn apply_move_request(
 /// 寻址，nextStep 不可执行（ISS-MYB0FG0R-F49651）。故自带结构化
 /// 故障：nextStep 保留调用方的 `autoMerge`/`includeOps`，`moves`
 /// 给一项占位寻址并标 `needsReplacement`，不臆造真实音轨或目标位置。
-fn moves_shape_fault(call: &ToolCall, message: String, reason: &str) -> Fault {
+fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &str) -> Fault {
     let mut arguments = Map::new();
     for key in ["autoMerge", "includeOps"] {
         if let Some(value) = call.arguments.get(key) {
@@ -6923,13 +6926,13 @@ fn moves_shape_fault(call: &ToolCall, message: String, reason: &str) -> Fault {
         message,
         "reason": reason,
         "field": "moves",
-        "hint": "moves 必须是非空数组，每项带音轨寻址（trackId/trackName/trackIndex 三选一）与 newIndex；先用 yeban_query_project 查真实音轨 id，不要原样重放占位符",
+        "hint": locale.render(Msg::MovesShapeHint, &[]),
         "nextStep": {
             "tool": "yeban_move_track",
             "arguments": Value::Object(arguments),
             "needsReplacement": true,
             "placeholders": ["moves[0].trackId", "moves[0].newIndex"],
-            "action": "把 moves[0].trackId 换成真实音轨 ULID（或改用 trackName/trackIndex 寻址）、moves[0].newIndex 换成目标位置后重试；不要原样重放占位符",
+            "action": locale.render(Msg::MovesShapeNextStep, &[]),
         },
     )
 }
@@ -6959,6 +6962,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if has_moves {
         let Some(Value::Array(items)) = call.arguments.get("moves") else {
             return Err(moves_shape_fault(
+                locale,
                 call,
                 locale.render(Msg::MovesNotArray, &[]),
                 "movesNotArray",
@@ -6966,6 +6970,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
         if items.is_empty() {
             return Err(moves_shape_fault(
+                locale,
                 call,
                 locale.render(Msg::MovesEmpty, &[]),
                 "movesEmpty",
@@ -9891,7 +9896,7 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
                 "restoredProposalIdsTruncated": false,
                 "omittedRestoredProposalIdCount": 0,
                 "mergeTool": "yeban_merge_proposal",
-                "note": "当前没有活跃工程，未合并提案随工程保存；先打开工程再列提案。",
+                "note": domain.locale().render(Msg::ListNoActiveProject, &[]),
             }),
         });
     }
@@ -9940,27 +9945,23 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     // here but still open on disk; disclose instead of "none".
     let restored_ids = close_discard_facts(domain).restored_ids;
     let persisted = proposals_persisted(domain) && restored_ids.is_empty();
+    let locale = domain.locale();
+    let open_count_text = open_count.to_string();
+    let filtered_count_text = filtered_count.to_string();
     let mut note = match (wanted, filtered_count) {
-        (Some(kind), 0) if open_count > 0 => format!(
-            "当前没有未合并的 `{kind}` 类提案; 但其他类别仍有 {open_count} 个未合并提案 \
-             (openCount 为全部未合并数, 不带 kind 再列可看全量)。"
+        (Some(kind), 0) if open_count > 0 => {
+            locale.render(Msg::ListKindEmptyOthers, &[kind, &open_count_text])
+        }
+        (Some(kind), 0) => locale.render(Msg::ListKindEmpty, &[kind]),
+        (None, 0) => locale.render(Msg::ListNoOpen, &[]),
+        (Some(kind), _) => locale.render(
+            Msg::ListKindSummary,
+            &[kind, &filtered_count_text, &open_count_text],
         ),
-        (Some(kind), 0) => format!("当前没有未合并的 `{kind}` 类提案。"),
-        (None, 0) => "当前没有未合并的提案。".to_owned(),
-        (Some(kind), n) => format!(
-            "kind=`{kind}` 过滤后 {n} 个, 全部未合并 {open_count} 个 (openCount); \
-             用 `yeban_merge_proposal` 合并 (需要 proposalId), 或 `yeban_reject_proposal` 拒绝。"
-        ),
-        (None, n) => format!(
-            "共 {n} 个未合并的提案; 用 `yeban_merge_proposal` 合并 (需要 proposalId), \
-             或 `yeban_reject_proposal` 拒绝。"
-        ),
+        (None, n) => locale.render(Msg::ListSummary, &[&n.to_string()]),
     };
     if !restored_ids.is_empty() {
-        note.push_str(&format!(
-            " 另有 {} 条已保存提案的合并/拒绝尚未落盘（persisted=false，见 restoredProposalIds）；磁盘仍保留其未合并状态，保存前关闭并重开工程将恢复为未合并。先 yeban_save_project 落盘合并/拒绝结果。",
-            restored_ids.len()
-        ));
+        note.push_str(&locale.render(Msg::ListRestoredAppend, &[&restored_ids.len().to_string()]));
     }
     Ok(Plan::ListProposals {
         data: serde_json::json!({
@@ -14222,37 +14223,31 @@ fn pending_disclosure_value_capped(
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let truncated = proposals.len() > id_cap;
-    let restored_note = format!(
-        "{} 条已保存提案的合并/拒绝尚未落盘（见 restoredProposalIds）；磁盘仍保留其未合并状态，保存前关闭并重开工程将恢复为未合并。先 yeban_save_project 落盘合并/拒绝结果。",
-        restored_ids.len()
-    );
+    let locale = domain.locale();
+    let restored_count = restored_ids.len().to_string();
+    let restored_note = locale.render(Msg::PendingRestoredNote, &[&restored_count]);
     // T-FIX-2020714: zero open proposals must not claim a proposal segment
     // was persisted by any save; match the query_project empty shape.
     let note = if proposals.is_empty() {
         if restored_ids.is_empty() {
-            "当前没有未合并提案。".to_owned()
+            locale.render(Msg::PendingNoOpen, &[])
         } else {
-            format!("当前内存中没有未合并提案，但{restored_note}")
+            locale.render(Msg::PendingMemoryEmptyRestored, &[&restored_note])
         }
     } else {
         let base = match context {
-            PendingDisclosure::Saved => {
-                "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
-            }
-            PendingDisclosure::SaveSkipped => {
-                "本次保存未写盘（内存与磁盘一致）；磁盘上已含同一未合并提案段。主分支文档内容未被提案改变，合并后才进主分支。"
-            }
-            PendingDisclosure::NoSave if persisted => {
-                "未合并提案已随上次保存落盘；主分支文档内容未被提案改变，合并后才进主分支。"
-            }
-            PendingDisclosure::NoSave => {
-                "未合并提案尚未落盘；保存工程时随提案段持久化。主分支文档内容未被提案改变，合并后才进主分支。"
-            }
+            PendingDisclosure::Saved => locale.render(Msg::PendingSaved, &[]),
+            PendingDisclosure::SaveSkipped => locale.render(Msg::PendingSaveSkipped, &[]),
+            PendingDisclosure::NoSave if persisted => locale.render(Msg::PendingPersisted, &[]),
+            PendingDisclosure::NoSave => locale.render(Msg::PendingUnpersisted, &[]),
         };
         if restored_ids.is_empty() {
-            base.to_owned()
+            base
         } else {
-            format!("{base}另有{restored_note}")
+            format!(
+                "{base}{}",
+                locale.render(Msg::PendingRestoredAppend, &[&restored_note])
+            )
         }
     };
     serde_json::json!({
@@ -14305,7 +14300,7 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
                 "proposals": [],
                 "proposalsTruncated": false,
                 "persisted": proposals_persisted(domain),
-                "note": "当前没有未合并提案。",
+                "note": domain.locale().render(Msg::PendingNoOpen, &[]),
             }),
             Vec::new(),
         );
@@ -14339,11 +14334,7 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
         "proposals": entries,
         "proposalsTruncated": open.len() > MAX_DISCLOSED_PROPOSALS,
         "persisted": proposals_persisted(domain),
-        "note": if open.is_empty() {
-            "当前没有未合并提案。"
-        } else {
-            "以上提案仍未合并；conflict=true 的已与当前主分支冲突，需拒绝后按当前状态重新提案。"
-        },
+        "note": domain.locale().render(Msg::PendingRemainingList, &[]),
     });
     (value, conflicted)
 }
@@ -14442,7 +14433,9 @@ fn pending_write_disclosure(
             object.insert(
                 "note".to_owned(),
                 Value::from(
-                    "未合并提案尚未落盘；conflict=true 的提案已与当前主分支或兄弟提案冲突（见 conflictWith / siblingConflictProposalIds），继续前先拒绝并按当前状态重新提案。",
+                    domain
+                        .locale()
+                        .render(Msg::PendingWriteSiblingConflict, &[]),
                 ),
             );
         }
@@ -15919,17 +15912,13 @@ fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
     }
 }
 
-/// 未合并提案随工程保存落盘（容器 `proposals.json` 段，T-FIX-43），保存后
-/// 重开工程会恢复、无需先合并；未保存就结束会话则丢失（T-FIX-2016915 更正
-/// ISS-MXG1TQ3E-45BC1F 时期的旧文案）。
-const PROPOSAL_PERSISTENCE_HINT: &str = "未合并提案随工程保存落盘（proposals.json），保存后重开工程会恢复、可继续合并/拒绝，无需先合并；未保存就结束会话则丢失：先 yeban_save_project 落盘，要合并再 yeban_merge_proposal";
-
 /// ⭐ T-FIX-563：成功回执统一带的 `nextStep`（下一步建议，只建议，不自动执行额外副作用）。
 /// 待合并的提案**须** `yeban_save_project` 才持久化（未合并提案随保存落盘、
-/// 重开恢复，无需先合并；T-FIX-2016143 / T-FIX-2016915）。
-fn next_step_to_merge(proposal_id: EntityId) -> Value {
+/// 重开恢复，无需先合并；T-FIX-2016143 / T-FIX-2016915）。文案走 locale 目录
+/// （T-FIX-2020768）。
+fn next_step_to_merge(locale: Locale, proposal_id: EntityId) -> Value {
     serde_json::json!({
-        "action": PROPOSAL_PERSISTENCE_HINT,
+        "action": locale.render(Msg::ProposalPersistenceHint, &[]),
         "tool": "yeban_merge_proposal",
         "proposalId": proposal_id.to_canonical_string(),
         "saveTool": "yeban_save_project",
@@ -15944,14 +15933,14 @@ fn next_step_after_landed() -> Value {
 }
 
 /// `dryRun` 预览的 `nextStep`：预览没有提案（`proposalId` 尚不存在），只能给合并工具、
-fn next_step_for_preview(auto_merge: bool) -> Value {
+fn next_step_for_preview(locale: Locale, auto_merge: bool) -> Value {
     if auto_merge {
         serde_json::json!({
             "tool": "yeban_render_master",
         })
     } else {
         serde_json::json!({
-            "action": "dryRun preview created no proposal; re-run the same tool with dryRun: false to create a proposal, then call yeban_merge_proposal",
+            "action": locale.render(Msg::NextStepDryRunPreview, &[]),
         })
     }
 }
@@ -16149,7 +16138,7 @@ pub(crate) fn apply_propose(
         "proposal": wire_projection,
         "pendingProposals": pending_proposal,
         "resolvedIds": resolved_ids.clone(),
-        "nextStep": next_step_to_merge(proposal_id),
+        "nextStep": next_step_to_merge(domain.locale(), proposal_id),
     });
     if is_notes && let Some(object) = data.as_object_mut() {
         object.insert(
@@ -19173,7 +19162,7 @@ fn merge_persistence_receipt(domain: &Domain) -> (bool, Value) {
         Value::Null
     } else {
         serde_json::json!({
-            "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
+            "action": domain.locale().render(Msg::MergePersistenceNextStep, &[]),
             "tool": "yeban_save_project",
             "arguments": {},
         })
@@ -19717,7 +19706,7 @@ fn apply_fast_edit(
         warnings.push(warning);
     }
     let next_step = serde_json::json!({
-        "action": "合并只改活跃工程内存态；调用 yeban_save_project 落盘后再结束会话",
+        "action": domain.locale().render(Msg::MergePersistenceNextStep, &[]),
         "tool": "yeban_save_project",
         "arguments": {},
     });
@@ -21130,19 +21119,18 @@ mod tests {
     /// 只在内存、结束会话即丢失、先合并再落盘，与恢复实现矛盾。
     #[test]
     fn proposal_persistence_hint_matches_restore_2016915() {
+        let hint = Locale::ZhCn.render(Msg::ProposalPersistenceHint, &[]);
         assert!(
-            PROPOSAL_PERSISTENCE_HINT.contains("未合并提案随工程保存落盘"),
-            "hint must state unmerged proposals persist on save: {PROPOSAL_PERSISTENCE_HINT}"
+            hint.contains("未合并提案随工程保存落盘"),
+            "hint must state unmerged proposals persist on save: {hint}"
         );
         assert!(
-            PROPOSAL_PERSISTENCE_HINT.contains("重开")
-                && PROPOSAL_PERSISTENCE_HINT.contains("无需先合并"),
-            "hint must state reopen restores them without merging first: {PROPOSAL_PERSISTENCE_HINT}"
+            hint.contains("重开") && hint.contains("无需先合并"),
+            "hint must state reopen restores them without merging first: {hint}"
         );
         assert!(
-            !PROPOSAL_PERSISTENCE_HINT.contains("只在活跃工程内存里")
-                && !PROPOSAL_PERSISTENCE_HINT.contains("结束会话即丢失"),
-            "hint must not claim proposals live only in memory: {PROPOSAL_PERSISTENCE_HINT}"
+            !hint.contains("只在活跃工程内存里") && !hint.contains("结束会话即丢失"),
+            "hint must not claim proposals live only in memory: {hint}"
         );
     }
 

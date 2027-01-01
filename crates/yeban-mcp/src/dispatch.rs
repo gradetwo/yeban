@@ -863,6 +863,9 @@ impl Dispatcher {
                     "protocolVersionSupported": supported,
                     "locale": self.locale().code(),
                     "localeSource": self.locale_source,
+                    "fallback": false,
+                    "fallbackLocale": null,
+                    "translationMissing": [],
                     "supportedLocales": Locale::supported_codes(),
                     "toolsListDescriptionLanguage": "fixed-as-authored",
                 },
@@ -977,7 +980,7 @@ impl Dispatcher {
             }
         };
         let started = Instant::now();
-        let outcome = self.evaluate_tool_call_inner(context, request, &call);
+        let (status, payload) = self.evaluate_tool_call_inner(context, request, &call);
         if let Some(event) = self.timing.record(
             call.tool.name,
             call.tool.category,
@@ -986,7 +989,14 @@ impl Dispatcher {
         ) {
             eprintln!("{}", event.loud_line());
         }
-        outcome
+        let payload = match payload {
+            Ok(value) => Ok(value),
+            Err(error) if self.locale_error.is_none() => {
+                Err(annotate_error_locale(error, self.locale()))
+            }
+            Err(error) => Err(error),
+        };
+        (status, payload)
     }
 
     /// `tools/call` 管线的第 4–7 步（scope 检查 → dryRun 短路 → 幂等去重 → 执行）。
@@ -1006,6 +1016,7 @@ impl Dispatcher {
                     Ok(wrap_mcp_call_result(
                         crate::recovery::enrich_tool_value(result, call, &self.domain),
                         call.tool.name,
+                        self.locale(),
                     )),
                 ),
                 Err(error) => (
@@ -1086,7 +1097,14 @@ impl Dispatcher {
                     },
                 });
                 let enriched = crate::recovery::enrich_tool_value(value, call, &self.domain);
-                return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
+                return (
+                    200,
+                    Ok(wrap_mcp_call_result(
+                        enriched,
+                        call.tool.name,
+                        self.locale(),
+                    )),
+                );
             }
             // T-FIX-2021123 (ISS-MYC52QHX-948DAF)：`yeban_save_project`
             // 是状态同步而非一次性副作用——同键同参命中缓存时先核当前
@@ -1105,7 +1123,14 @@ impl Dispatcher {
                 )
             {
                 let enriched = crate::recovery::enrich_tool_value(conflict, call, &self.domain);
-                return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
+                return (
+                    200,
+                    Ok(wrap_mcp_call_result(
+                        enriched,
+                        call.tool.name,
+                        self.locale(),
+                    )),
+                );
             }
             // T-FIX-2020680 (ISS-MYA8IP1Z-3D7A17)：同键同参永远回首次缓存，
             // 与中间状态无关。旧实现要求 `state_revision` 未变，任意中间
@@ -1153,6 +1178,7 @@ impl Dispatcher {
             Ok(value) => Ok(wrap_mcp_call_result(
                 crate::recovery::enrich_tool_value(value, call, &self.domain),
                 call.tool.name,
+                self.locale(),
             )),
             Err(error) => Err(crate::recovery::enrich_impl_error(error, call)),
         };
@@ -1535,7 +1561,11 @@ fn refreshed_render_start_result(cached: &CachedOutcome, domain: &Domain) -> Opt
     data.insert("state".to_owned(), snapshot.get("state")?.clone());
     data.insert("phase".to_owned(), snapshot.get("phase")?.clone());
     let raw = crate::tools::ToolResponse::success(Value::Object(data)).to_value();
-    Some(wrap_mcp_call_result(raw, "yeban_render_master_start"))
+    Some(wrap_mcp_call_result(
+        raw,
+        "yeban_render_master_start",
+        domain.locale(),
+    ))
 }
 
 /// 异步渲染启动回执的幂等重放有效性：任务仍在渲染 ⇒ 合并；已完成 ⇒ 产出文件
@@ -1883,6 +1913,10 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                     "restoredPendingCount"
                         | "restoredProposalIdsTruncated"
                         | "omittedRestoredProposalIdCount"
+                        | "locale"
+                        | "fallback"
+                        | "fallbackLocale"
+                        | "translationMissing"
                 )
             {
                 continue;
@@ -1936,7 +1970,41 @@ fn carries_full_data(tool_name: &str) -> bool {
     )
 }
 
-fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
+/// 统一的 locale/回退披露字段（T-FIX-2020768）：成功回执的 `data` 与错误
+/// 回执的 `error.data` 都显式带出当前语言，以及回退状态/缺失翻译清单。
+/// 当前 130 条目录键在九语中均齐全；字段仍恒在，未来若确需回退可被调用方看见。
+fn insert_locale_disclosure(map: &mut Map<String, Value>, locale: Locale) {
+    map.insert("locale".to_owned(), Value::from(locale.code()));
+    map.insert("fallback".to_owned(), Value::Bool(false));
+    map.insert("fallbackLocale".to_owned(), Value::Null);
+    map.insert("translationMissing".to_owned(), Value::Array(Vec::new()));
+}
+
+fn annotate_value_locale(value: &mut Value, locale: Locale) {
+    if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
+        insert_locale_disclosure(data, locale);
+    }
+    if let Some(data) = value
+        .get_mut("error")
+        .and_then(|error| error.get_mut("data"))
+        .and_then(Value::as_object_mut)
+    {
+        insert_locale_disclosure(data, locale);
+    }
+}
+
+fn annotate_error_locale(mut error: ErrorObject, locale: Locale) -> ErrorObject {
+    let mut data = error
+        .data
+        .take()
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    insert_locale_disclosure(&mut data, locale);
+    error.with_data(Value::Object(data))
+}
+
+fn wrap_mcp_call_result(mut value: Value, tool_name: &str, locale: Locale) -> Value {
+    annotate_value_locale(&mut value, locale);
     let is_error = value.get("status").and_then(Value::as_str) == Some("error");
     let facts = if is_error {
         Map::new()
@@ -1974,6 +2042,14 @@ fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
         } else {
             Value::Object(facts.clone())
         };
+        let mut structured = structured;
+        if let Some(object) = structured.as_object_mut() {
+            for key in ["locale", "fallback", "fallbackLocale", "translationMissing"] {
+                if let Some(value) = value.get("data").and_then(|data| data.get(key)).cloned() {
+                    object.insert(key.to_owned(), value);
+                }
+            }
+        }
         map.insert("structuredContent".to_owned(), structured);
     }
     if let Some(object) = value.as_object() {

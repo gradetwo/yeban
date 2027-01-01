@@ -2292,7 +2292,7 @@ fn next_step_for_domain_inner(
         "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND" | "ENTITY_NOT_FOUND" => json!({
             "tool": "yeban_query_project",
             "arguments": {},
-            "action": "先读当前工程的 entities/tracks/clips，确认目标 id 后重试"
+            "action": domain.locale().render(Msg::RecoveryReadEntitiesNextStep, &[])
         }),
         "PROPOSAL_NOT_FOUND" => json!({
             "tool": "yeban_list_proposals",
