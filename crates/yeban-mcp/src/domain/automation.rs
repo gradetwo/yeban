@@ -395,7 +395,7 @@ impl AutomationEdit {
                     },
                 }));
             }
-            if !self.applied_in_offline_render {
+            if self.lane_exists && !self.applied_in_offline_render {
                 let reason = self
                     .residual_reason
                     .map_or("notApplied", LaneResidual::as_str);
@@ -1714,7 +1714,13 @@ fn offline_render_support_with_lane(
     target: &AutomationTarget,
 ) -> (bool, Option<LaneResidual>, Option<String>) {
     let status = super::render::offline_lane_status(project, target);
-    let evaluable = lane.is_some_and(|lane| lane.read_enabled && !lane.points.is_empty());
+    let Some(lane) = lane else {
+        // No lane exists: there is nothing to apply or warn about. Keep an
+        // offline probe failure visible, but do not report a residual reason
+        // for a lane that does not exist.
+        return (false, None, status.error);
+    };
+    let evaluable = lane.read_enabled && !lane.points.is_empty();
     (evaluable && status.supported, status.residual, status.error)
 }
 
