@@ -5245,18 +5245,25 @@ fn resolve_export_duration(
                     // T-FIX-2020897: 写入侧已拒绝不足 1 帧的值; 旧工程里已持久化
                     // 的极小值 (或工程采样率下合法、渲染采样率下不足 1 帧) 在此
                     // 取整为最小 1 帧时必须披露, 不得静默 success。
+                    // T-FIX-2021059: endPaddingSeconds 在三档同义——fixedDuration
+                    // 的有效时长 = endDurationSeconds + endPaddingSeconds, 与
+                    // lastNote/marker 一样叠加 pad_frames; 叠加后超单次上限由
+                    // resolve_render_budget 的 frame_ceiling 响亮拒绝, 不得因
+                    // 本档忽略 padding 而绕过上限。
                     let derived_frames = (secs * f64::from(sample_rate)).round();
+                    let frames = (derived_frames as u64).max(1).saturating_add(pad_frames);
                     ResolvedExportDuration {
-                        frames: (derived_frames as u64).max(1),
+                        frames,
                         duration_source: "project.exportEnd.fixedDuration",
                         apply_tail_fade: true,
                         warning: (derived_frames < 1.0).then(|| {
                             serde_json::json!({
                                 "code": "exportEndFixedDurationMinFrame",
-                                "message": "工程配置的 exportEnd.endDurationSeconds 按渲染采样率换算不足 1 帧，已按最小 1 帧渲染",
+                                "message": "工程配置的 exportEnd.endDurationSeconds 按渲染采样率换算不足 1 帧，已按最小 1 帧加 endPaddingSeconds 填充渲染",
                                 "endDurationSeconds": secs,
+                                "endPaddingSeconds": cfg.end_padding_seconds,
                                 "sampleRate": sample_rate,
-                                "frames": 1,
+                                "frames": frames,
                             })
                         }),
                     }
