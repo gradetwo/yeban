@@ -14114,41 +14114,46 @@ fn close_discard_facts(domain: &Domain) -> CloseDiscardFacts {
 /// 两者分别措辞（⛔ 不再用「工程文档与/或未合并提案」把保留与丢失写成同一句），
 /// 并点明已落盘提案保留条数。`preview` 为 dryRun 预览语气（将丢弃）。
 fn discard_warning_text(domain: &Domain, preview: bool) -> String {
+    let locale = domain.locale();
     let facts = close_discard_facts(domain);
-    let verb = if preview { "将丢弃" } else { "丢弃了" };
     let mut parts: Vec<String> = Vec::new();
     if domain.unsaved_document_edits() {
-        parts.push(format!("{verb}未保存的工程文档编辑"));
+        parts.push(locale.render(
+            if preview {
+                Msg::CloseDiscardDocPreview
+            } else {
+                Msg::CloseDiscardDocActual
+            },
+            &[],
+        ));
     }
     if !facts.discarded_ids.is_empty() {
-        parts.push(format!(
-            "{verb} {} 条未保存的未合并提案（见 discardedProposalIds）",
-            facts.discarded_ids.len()
+        let count = facts.discarded_ids.len().to_string();
+        parts.push(locale.render(
+            if preview {
+                Msg::CloseDiscardProposalsPreview
+            } else {
+                Msg::CloseDiscardProposalsActual
+            },
+            &[&count],
         ));
     }
     // parts 为空 = is_dirty 只剩提案段摘要差异（如保存后合并/拒绝使段变化）：
     // 没有条目被丢弃，但重开会回到磁盘段，必须说清（restored 句在下）。
     let mut text = if parts.is_empty() {
-        "saveFirst:false 未丢弃未保存的工程文档编辑，也未丢弃未保存的未合并提案。".to_owned()
+        locale.render(Msg::CloseDiscardNothing, &[])
     } else {
-        format!(
-            "saveFirst:false {}；这些改动无法从本次会话恢复。",
-            parts.join("，")
-        )
+        locale.render(Msg::CloseDiscardWrapper, &[&parts.join(", ")])
     };
     if facts.preserved_count > 0 {
-        text.push_str(&format!(
-            "{} 条已落盘的未合并提案保留，重开工程后恢复。",
-            facts.preserved_count
-        ));
+        let count = facts.preserved_count.to_string();
+        text.push_str(&locale.render(Msg::CloseDiscardPreserved, &[&count]));
     }
     if !facts.restored_ids.is_empty() {
-        text.push_str(&format!(
-            "{} 条保存后已合并/拒绝的提案未落盘该状态，重开工程后会重新出现为未合并（见 restoredProposalIds）。",
-            facts.restored_ids.len()
-        ));
+        let count = facts.restored_ids.len().to_string();
+        text.push_str(&locale.render(Msg::CloseDiscardRestored, &[&count]));
     }
-    text.push_str("如需保留请改用 saveFirst:true 或先调用 yeban_save_project。");
+    text.push_str(&locale.render(Msg::CloseDiscardKeepHint, &[]));
     text
 }
 
@@ -14170,25 +14175,11 @@ fn pending_renders_value(domain: &Domain, context: RenderDisclosure) -> Value {
         .iter()
         .filter_map(|entry| entry.get("renderId").cloned())
         .collect();
+    let locale = domain.locale();
     let note = match context {
-        RenderDisclosure::Save => {
-            "未完成异步 render 不随工程保存落盘；保存工程不会等待或取消它。\
-             在它 done 前结束会话/进程将放弃该任务、输出文件可能不生成，\
-             新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
-             等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。"
-        }
-        RenderDisclosure::Close => {
-            "关闭工程不会等待、取消或持久化未完成异步 render；同会话内仍可用\
-             旧 renderId 查询，但结束会话/进程将放弃该任务、输出文件可能不生成，\
-             新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status \
-             等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。"
-        }
-        RenderDisclosure::Open => {
-            "异步 render 是会话内状态，不随工程文件持久化：重开工程不会恢复\
-             上一会话未完成的 render，旧 renderId 在新会话不可查询/不可取消，\
-             需要结果请重新启动渲染。本会话内仍 pending 的任务列在 renders，\
-             可用 yeban_render_master_status 继续查询。"
-        }
+        RenderDisclosure::Save => locale.render(Msg::PendingRendersSaveNote, &[]),
+        RenderDisclosure::Close => locale.render(Msg::PendingRendersCloseNote, &[]),
+        RenderDisclosure::Open => locale.render(Msg::PendingRendersOpenNote, &[]),
     };
     serde_json::json!({
         "count": renders.len(),
@@ -15826,24 +15817,17 @@ fn apply_close(
         // T-FIX-2020710: the note must account for restored proposals
         // (saved, then merged/rejected unsaved) too — claiming only
         // "0 preserved" hid that reopening resurrects them.
+        let locale = domain.locale();
+        let preserved = facts.preserved_count.to_string();
         let mut note = if facts.discarded_ids.is_empty() {
-            format!(
-                "saveFirst:false 关闭未丢弃未合并提案：{} 条已落盘提案保留，重开工程后恢复。",
-                facts.preserved_count
-            )
+            locale.render(Msg::ClosePendingNoneDiscarded, &[&preserved])
         } else {
-            format!(
-                "saveFirst:false 关闭丢弃了 {} 条未保存的未合并提案（见 discardedProposalIds）；\
-                 {} 条已落盘提案保留，重开工程后恢复。",
-                facts.discarded_ids.len(),
-                facts.preserved_count
-            )
+            let discarded = facts.discarded_ids.len().to_string();
+            locale.render(Msg::ClosePendingDiscarded, &[&discarded, &preserved])
         };
         if !facts.restored_ids.is_empty() {
-            note.push_str(&format!(
-                "{} 条已保存提案的合并/拒绝尚未落盘（persisted=false，见 restoredProposalIds）；重开工程将恢复为未合并。",
-                facts.restored_ids.len()
-            ));
+            let restored = facts.restored_ids.len().to_string();
+            note.push_str(&locale.render(Msg::ClosePendingRestored, &[&restored]));
         }
         pending["note"] = Value::from(note);
     }

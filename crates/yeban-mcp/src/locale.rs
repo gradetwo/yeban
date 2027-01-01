@@ -200,7 +200,7 @@ pub fn invalid_locale_message(raw: &str) -> String {
 /// `placement.placementIds`、`categories`、`onsets` 的空数组与同参
 /// 类型错误）、共享引用解析层 `domain/name_refs.rs` 的 track/clip/
 /// section 引用错误与提示（T-FIX-2020661）、`initialize`
-/// instructions、恢复层 expected/nextStep.action 英文残留与轨延时/调律越界 detail（T-FIX-2020902）。其余工具文案与 tools/list
+/// instructions、恢复层 expected/nextStep.action 英文残留与轨延时/调律越界 detail（T-FIX-2020902）、pendingRenders 三语境 note 与 close 丢弃/pending 警告（T-FIX-2021146）。其余工具文案与 tools/list
 /// 描述未覆盖，见跟踪 issue ISS-MY9ZQ5B1-D2583A，不得假称全覆盖。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Msg {
@@ -464,11 +464,41 @@ pub enum Msg {
     MergePersistenceNextStep,
     /// T-FIX-2020768: localized user-facing message.
     RecoveryReadEntitiesNextStep,
+    /// T-FIX-2021146: localized user-facing message.
+    PendingRendersSaveNote,
+    /// T-FIX-2021146: localized user-facing message.
+    PendingRendersCloseNote,
+    /// T-FIX-2021146: localized user-facing message.
+    PendingRendersOpenNote,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardDocPreview,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardDocActual,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardProposalsPreview,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardProposalsActual,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardNothing,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardWrapper,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardPreserved,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardRestored,
+    /// T-FIX-2021146: localized user-facing message.
+    CloseDiscardKeepHint,
+    /// T-FIX-2021146: localized user-facing message.
+    ClosePendingNoneDiscarded,
+    /// T-FIX-2021146: localized user-facing message.
+    ClosePendingDiscarded,
+    /// T-FIX-2021146: localized user-facing message.
+    ClosePendingRestored,
 }
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 130] = [
+    pub const ALL: [Self; 145] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
         Self::MovesNotArray,
@@ -599,6 +629,21 @@ impl Msg {
         Self::MovesShapeNextStep,
         Self::MergePersistenceNextStep,
         Self::RecoveryReadEntitiesNextStep,
+        Self::PendingRendersSaveNote,
+        Self::PendingRendersCloseNote,
+        Self::PendingRendersOpenNote,
+        Self::CloseDiscardDocPreview,
+        Self::CloseDiscardDocActual,
+        Self::CloseDiscardProposalsPreview,
+        Self::CloseDiscardProposalsActual,
+        Self::CloseDiscardNothing,
+        Self::CloseDiscardWrapper,
+        Self::CloseDiscardPreserved,
+        Self::CloseDiscardRestored,
+        Self::CloseDiscardKeepHint,
+        Self::ClosePendingNoneDiscarded,
+        Self::ClosePendingDiscarded,
+        Self::ClosePendingRestored,
     ];
 
     /// 九语文案，顺序与 [`Locale::ALL`] 一致；`{}` 为顺序占位。
@@ -2025,6 +2070,171 @@ impl Msg {
                 "먼저 현재 프로젝트의 entities/tracks/clips를 읽어 대상 id를 확인한 뒤 다시 시도하세요",
                 "Сначала прочитайте entities/tracks/clips текущего проекта, чтобы подтвердить целевой id, затем повторите",
                 "Lesen Sie zuerst entities/tracks/clips des aktuellen Projekts, um die Ziel-ID zu bestätigen, und versuchen Sie es dann erneut",
+            ],
+            Self::PendingRendersSaveNote => [
+                "未完成异步 render 不随工程保存落盘；保存工程不会等待或取消它。在它 done 前结束会话/进程将放弃该任务、输出文件可能不生成，新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status 等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。",
+                "Unfinished async renders are not persisted with the project save; saving neither waits for nor cancels them. Ending the session/process before done abandons the task, the output file may never be written, and a new session cannot recover the old renderId. Wait with yeban_render_master_status, or cancel queued/running tasks with yeban_render_master_cancel (cancelled tasks write no file).",
+                "Les rendus asynchrones inachevés ne sont pas persistés avec la sauvegarde du projet ; sauvegarder ne les attend ni ne les annule. Terminer la session/le processus avant done abandonne la tâche, le fichier de sortie peut ne jamais être écrit, et une nouvelle session ne peut pas récupérer l'ancien renderId. Attendez avec yeban_render_master_status, ou annulez les tâches en file/en cours avec yeban_render_master_cancel (aucun fichier écrit après annulation).",
+                "Los renders asíncronos sin terminar no se persisten con el guardado del proyecto; guardar no los espera ni los cancela. Terminar la sesión/el proceso antes de done abandona la tarea, el archivo de salida puede no generarse y una sesión nueva no puede recuperar el renderId anterior. Espera con yeban_render_master_status o cancela las tareas en cola/en curso con yeban_render_master_cancel (al cancelar no se escribe archivo).",
+                "Renders assíncronos inacabados não são persistidos com o salvamento do projeto; salvar não os aguarda nem os cancela. Encerrar a sessão/o processo antes de done abandona a tarefa, o arquivo de saída pode nunca ser gravado e uma nova sessão não recupera o renderId antigo. Aguarde com yeban_render_master_status ou cancele tarefas na fila/em execução com yeban_render_master_cancel (cancelar não grava arquivo).",
+                "未完了の非同期レンダーはプロジェクト保存では永続化されません。保存しても待機もキャンセルもされません。done 前にセッション/プロセスを終了するとタスクは破棄され、出力ファイルが生成されない場合があり、新しいセッションでは旧 renderId を復旧できません。yeban_render_master_status で完了を待つか、yeban_render_master_cancel でキュー中/実行中のタスクをキャンセルしてください（キャンセル後はファイルに書きません）。",
+                "미완료 비동기 렌더는 프로젝트 저장과 함께 영속되지 않습니다. 저장해도 기다리거나 취소하지 않습니다. done 전에 세션/프로세스를 종료하면 작업이 버려지고 출력 파일이 생성되지 않을 수 있으며, 새 세션에서는 이전 renderId를 복구할 수 없습니다. yeban_render_master_status로 완료를 기다리거나 yeban_render_master_cancel로 대기/실행 중 작업을 취소하세요(취소하면 파일을 쓰지 않습니다).",
+                "Незавершённые асинхронные рендеры не сохраняются вместе с проектом; сохранение не ждёт и не отменяет их. Завершение сеанса/процесса до done бросает задачу, выходной файл может не появиться, а новый сеанс не восстановит старый renderId. Дождитесь завершения через yeban_render_master_status или отмените задачи в очереди/выполнении через yeban_render_master_cancel (после отмены файл не пишется).",
+                "Unvollständige asynchrone Renders werden mit dem Projekt nicht persistiert; Speichern wartet nicht auf sie und bricht sie nicht ab. Das Beenden der Sitzung/des Prozesses vor done verwirft die Aufgabe, die Ausgabedatei entsteht möglicherweise nie, und eine neue Sitzung kann die alte renderId nicht wiederherstellen. Warten Sie mit yeban_render_master_status oder brechen Sie wartende/laufende Aufgaben mit yeban_render_master_cancel ab (nach Abbruch wird keine Datei geschrieben).",
+            ],
+            Self::PendingRendersCloseNote => [
+                "关闭工程不会等待、取消或持久化未完成异步 render；同会话内仍可用旧 renderId 查询，但结束会话/进程将放弃该任务、输出文件可能不生成，新会话重开工程无法恢复旧 renderId。用 yeban_render_master_status 等待完成，或用 yeban_render_master_cancel 取消排队中或运行中的任务（取消后不落盘）。",
+                "Closing the project neither waits for, cancels, nor persists unfinished async renders; the old renderId stays queryable within this session, but ending the session/process abandons the task, the output file may never be written, and a new session cannot recover the old renderId. Wait with yeban_render_master_status, or cancel queued/running tasks with yeban_render_master_cancel (cancelled tasks write no file).",
+                "Fermer le projet n'attend, n'annule ni ne persiste les rendus asynchrones inachevés ; l'ancien renderId reste consultable dans cette session, mais terminer la session/le processus abandonne la tâche, le fichier de sortie peut ne jamais être écrit, et une nouvelle session ne peut pas récupérer l'ancien renderId. Attendez avec yeban_render_master_status, ou annulez les tâches en file/en cours avec yeban_render_master_cancel (aucun fichier écrit après annulation).",
+                "Cerrar el proyecto no espera, no cancela ni persiste los renders asíncronos sin terminar; el renderId anterior sigue consultable en esta sesión, pero terminar la sesión/el proceso abandona la tarea, el archivo de salida puede no generarse y una sesión nueva no puede recuperar el renderId anterior. Espera con yeban_render_master_status o cancela las tareas en cola/en curso con yeban_render_master_cancel (al cancelar no se escribe archivo).",
+                "Fechar o projeto não aguarda, não cancela nem persiste renders assíncronos inacabados; o renderId antigo continua consultável nesta sessão, mas encerrar a sessão/o processo abandona a tarefa, o arquivo de saída pode nunca ser gravado e uma nova sessão não recupera o renderId antigo. Aguarde com yeban_render_master_status ou cancele tarefas na fila/em execução com yeban_render_master_cancel (cancelar não grava arquivo).",
+                "プロジェクトを閉じても未完了の非同期レンダーは待機・キャンセル・永続化されません。同一セッション内では旧 renderId で照会できますが、セッション/プロセスを終了するとタスクは破棄され、出力ファイルが生成されない場合があり、新しいセッションでは旧 renderId を復旧できません。yeban_render_master_status で完了を待つか、yeban_render_master_cancel でキュー中/実行中のタスクをキャンセルしてください（キャンセル後はファイルに書きません）。",
+                "프로젝트를 닫아도 미완료 비동기 렌더를 기다리거나 취소하거나 영속하지 않습니다. 같은 세션에서는 이전 renderId로 조회할 수 있지만, 세션/프로세스를 종료하면 작업이 버려지고 출력 파일이 생성되지 않을 수 있으며 새 세션에서는 이전 renderId를 복구할 수 없습니다. yeban_render_master_status로 완료를 기다리거나 yeban_render_master_cancel로 대기/실행 중 작업을 취소하세요(취소하면 파일을 쓰지 않습니다).",
+                "Закрытие проекта не ждёт, не отменяет и не сохраняет незавершённые асинхронные рендеры; старый renderId доступен для запроса в этом сеансе, но завершение сеанса/процесса бросает задачу, выходной файл может не появиться, а новый сеанс не восстановит старый renderId. Дождитесь завершения через yeban_render_master_status или отмените задачи в очереди/выполнении через yeban_render_master_cancel (после отмены файл не пишется).",
+                "Das Schließen des Projekts wartet nicht auf unvollständige asynchrone Renders, bricht sie nicht ab und persistiert sie nicht; die alte renderId bleibt in dieser Sitzung abfragbar, aber das Beenden der Sitzung/des Prozesses verwirft die Aufgabe, die Ausgabedatei entsteht möglicherweise nie, und eine neue Sitzung kann die alte renderId nicht wiederherstellen. Warten Sie mit yeban_render_master_status oder brechen Sie wartende/laufende Aufgaben mit yeban_render_master_cancel ab (nach Abbruch wird keine Datei geschrieben).",
+            ],
+            Self::PendingRendersOpenNote => [
+                "异步 render 是会话内状态，不随工程文件持久化：重开工程不会恢复上一会话未完成的 render，旧 renderId 在新会话不可查询/不可取消，需要结果请重新启动渲染。本会话内仍 pending 的任务列在 renders，可用 yeban_render_master_status 继续查询。",
+                "Async renders are session-only state and are not persisted in the project file: reopening does not restore unfinished renders from a previous session, and old renderIds cannot be queried or cancelled in a new session; start the render again if you need the result. Tasks still pending in this session are listed in renders and can be checked with yeban_render_master_status.",
+                "Les rendus asynchrones sont un état de session, non persisté dans le fichier projet : rouvrir ne restaure pas les rendus inachevés d'une session précédente, et les anciens renderId ne peuvent être ni consultés ni annulés dans une nouvelle session ; relancez le rendu si vous avez besoin du résultat. Les tâches encore en attente dans cette session sont listées dans renders et consultables via yeban_render_master_status.",
+                "Los renders asíncronos son estado de sesión y no se persisten en el archivo del proyecto: reabrir no restaura los renders sin terminar de una sesión anterior, y los renderId anteriores no se pueden consultar ni cancelar en una sesión nueva; vuelve a iniciar el render si necesitas el resultado. Las tareas aún pendientes en esta sesión están en renders y se consultan con yeban_render_master_status.",
+                "Renders assíncronos são estado de sessão e não são persistidos no arquivo do projeto: reabrir não restaura renders inacabados de uma sessão anterior, e renderIds antigos não podem ser consultados nem cancelados numa nova sessão; inicie o render de novo se precisar do resultado. Tarefas ainda pendentes nesta sessão estão em renders e podem ser consultadas com yeban_render_master_status.",
+                "非同期レンダーはセッション内状態で、プロジェクトファイルには永続化されません。再度開いても前セッションの未完了レンダーは復旧せず、旧 renderId は新しいセッションでは照会もキャンセルもできません。結果が必要ならレンダーを再開してください。本セッションで pending のタスクは renders に列挙され、yeban_render_master_status で照会できます。",
+                "비동기 렌더는 세션 내 상태이며 프로젝트 파일에 영속되지 않습니다. 다시 열어도 이전 세션의 미완료 렌더는 복구되지 않고, 이전 renderId는 새 세션에서 조회하거나 취소할 수 없습니다. 결과가 필요하면 렌더를 다시 시작하세요. 이 세션에서 pending인 작업은 renders에 나열되며 yeban_render_master_status로 조회할 수 있습니다.",
+                "Асинхронные рендеры — состояние сеанса и не сохраняются в файле проекта: повторное открытие не восстанавливает незавершённые рендеры предыдущего сеанса, а старые renderId нельзя запросить или отменить в новом сеансе; запустите рендер заново, если нужен результат. Задачи, всё ещё ожидающие в этом сеансе, перечислены в renders и доступны через yeban_render_master_status.",
+                "Asynchrone Renders sind Sitzungszustand und werden nicht in der Projektdatei persistiert: Erneutes Öffnen stellt unvollständige Renders einer früheren Sitzung nicht wieder her, und alte renderIds können in einer neuen Sitzung weder abgefragt noch abgebrochen werden; starten Sie den Render erneut, wenn Sie das Ergebnis brauchen. In dieser Sitzung noch ausstehende Aufgaben stehen in renders und sind über yeban_render_master_status abfragbar.",
+            ],
+            Self::CloseDiscardDocPreview => [
+                "将丢弃未保存的工程文档编辑",
+                "will discard unsaved project document edits",
+                "rejettera les modifications non enregistrées du document du projet",
+                "descartará las ediciones no guardadas del documento del proyecto",
+                "descartará as edições não salvas do documento do projeto",
+                "未保存のプロジェクトドキュメント編集を破棄します",
+                "저장되지 않은 프로젝트 문서 편집을 버립니다",
+                "будут отброшены несохранённые правки документа проекта",
+                "wird nicht gespeicherte Projekt-Dokumentänderungen verwerfen",
+            ],
+            Self::CloseDiscardDocActual => [
+                "丢弃了未保存的工程文档编辑",
+                "discarded unsaved project document edits",
+                "a rejeté les modifications non enregistrées du document du projet",
+                "descartó las ediciones no guardadas del documento del proyecto",
+                "descartou as edições não salvas do documento do projeto",
+                "未保存のプロジェクトドキュメント編集を破棄しました",
+                "저장되지 않은 프로젝트 문서 편집을 버렸습니다",
+                "отброшены несохранённые правки документа проекта",
+                "nicht gespeicherte Projekt-Dokumentänderungen verworfen",
+            ],
+            Self::CloseDiscardProposalsPreview => [
+                "将丢弃 {} 条未保存的未合并提案（见 discardedProposalIds）",
+                "will discard {} unsaved unmerged proposal(s) (see discardedProposalIds)",
+                "rejettera {} proposition(s) non fusionnée(s) non enregistrée(s) (voir discardedProposalIds)",
+                "descartará {} propuesta(s) sin fusionar no guardada(s) (ver discardedProposalIds)",
+                "descartará {} proposta(s) não mesclada(s) não salva(s) (ver discardedProposalIds)",
+                "未保存の未マージ提案 {} 件を破棄します（discardedProposalIds 参照）",
+                "저장되지 않은 미병합 제안 {}건을 버립니다(discardedProposalIds 참조)",
+                "будут отброшены несохранённые неслитые предложения: {} (см. discardedProposalIds)",
+                "wird {} nicht gespeicherte, nicht zusammengeführte Vorschläge verwerfen (siehe discardedProposalIds)",
+            ],
+            Self::CloseDiscardProposalsActual => [
+                "丢弃了 {} 条未保存的未合并提案（见 discardedProposalIds）",
+                "discarded {} unsaved unmerged proposal(s) (see discardedProposalIds)",
+                "a rejeté {} proposition(s) non fusionnée(s) non enregistrée(s) (voir discardedProposalIds)",
+                "descartó {} propuesta(s) sin fusionar no guardada(s) (ver discardedProposalIds)",
+                "descartou {} proposta(s) não mesclada(s) não salva(s) (ver discardedProposalIds)",
+                "未保存の未マージ提案 {} 件を破棄しました（discardedProposalIds 参照）",
+                "저장되지 않은 미병합 제안 {}건을 버렸습니다(discardedProposalIds 참조)",
+                "отброшены несохранённые неслитые предложения: {} (см. discardedProposalIds)",
+                "{} nicht gespeicherte, nicht zusammengeführte Vorschläge verworfen (siehe discardedProposalIds)",
+            ],
+            Self::CloseDiscardNothing => [
+                "saveFirst:false 未丢弃未保存的工程文档编辑，也未丢弃未保存的未合并提案。",
+                "saveFirst:false discarded no unsaved project document edits and no unsaved unmerged proposals.",
+                "saveFirst:false n'a rejeté ni modifications non enregistrées du document du projet, ni propositions non fusionnées non enregistrées.",
+                "saveFirst:false no descartó ediciones no guardadas del documento del proyecto ni propuestas sin fusionar no guardadas.",
+                "saveFirst:false não descartou edições não salvas do documento do projeto nem propostas não mescladas não salvas.",
+                "saveFirst:false は未保存のプロジェクトドキュメント編集も未保存の未マージ提案も破棄していません。",
+                "saveFirst:false는 저장되지 않은 프로젝트 문서 편집도, 저장되지 않은 미병합 제안도 버리지 않았습니다.",
+                "saveFirst:false не отбросил несохранённые правки документа проекта и несохранённые неслитые предложения.",
+                "saveFirst:false hat weder nicht gespeicherte Projekt-Dokumentänderungen noch nicht gespeicherte, nicht zusammengeführte Vorschläge verworfen.",
+            ],
+            Self::CloseDiscardWrapper => [
+                "saveFirst:false {}；这些改动无法从本次会话恢复。",
+                "saveFirst:false {}; these changes cannot be recovered from this session.",
+                "saveFirst:false {} ; ces modifications ne peuvent pas être récupérées depuis cette session.",
+                "saveFirst:false {}; estos cambios no se pueden recuperar desde esta sesión.",
+                "saveFirst:false {}; estas alterações não podem ser recuperadas desta sessão.",
+                "saveFirst:false {}。これらの変更は本セッションから復旧できません。",
+                "saveFirst:false {}; 이 변경 사항은 이 세션에서 복구할 수 없습니다.",
+                "saveFirst:false {}; эти изменения нельзя восстановить из этого сеанса.",
+                "saveFirst:false {}; diese Änderungen können aus dieser Sitzung nicht wiederhergestellt werden.",
+            ],
+            Self::CloseDiscardPreserved => [
+                "{} 条已落盘的未合并提案保留，重开工程后恢复。",
+                "{} persisted unmerged proposal(s) are kept and restored on reopen.",
+                "{} proposition(s) non fusionnée(s) persistée(s) sont conservées et restaurées à la réouverture.",
+                "Se conservan {} propuesta(s) sin fusionar persistida(s) y se restauran al reabrir.",
+                "{} proposta(s) não mesclada(s) persistida(s) são mantidas e restauradas ao reabrir.",
+                "永続化済みの未マージ提案 {} 件は保持され、再度開くと復旧します。",
+                "영속된 미병합 제안 {}건은 유지되며 다시 열면 복구됩니다.",
+                "Сохранённые неслитые предложения ({}) сохранены и восстановятся при повторном открытии.",
+                "{} persistierte, nicht zusammengeführte Vorschläge bleiben erhalten und werden beim erneuten Öffnen wiederhergestellt.",
+            ],
+            Self::CloseDiscardRestored => [
+                "{} 条保存后已合并/拒绝的提案未落盘该状态，重开工程后会重新出现为未合并（见 restoredProposalIds）。",
+                "{} proposal(s) merged/rejected after the last save were not persisted in that state and will reappear as unmerged on reopen (see restoredProposalIds).",
+                "{} proposition(s) fusionnée(s)/rejetée(s) après la dernière sauvegarde n'ont pas été persistées dans cet état et réapparaîtront comme non fusionnées à la réouverture (voir restoredProposalIds).",
+                "{} propuesta(s) fusionada(s)/rechazada(s) tras el último guardado no se persistieron en ese estado y reaparecerán sin fusionar al reabrir (ver restoredProposalIds).",
+                "{} proposta(s) mesclada(s)/rejeitada(s) após o último salvamento não foram persistidas nesse estado e reaparecerão como não mescladas ao reabrir (ver restoredProposalIds).",
+                "前回保存後にマージ/拒否された提案 {} 件はその状態が永続化されておらず、再度開くと未マージとして再び現れます（restoredProposalIds 参照）。",
+                "마지막 저장 후 병합/거부된 제안 {}건은 그 상태가 영속되지 않아 다시 열면 미병합으로 다시 나타납니다(restoredProposalIds 참조).",
+                "Предложения, слитые/отклонённые после последнего сохранения ({}), не сохранены в этом состоянии и при повторном открытии снова появятся как неслитые (см. restoredProposalIds).",
+                "{} nach dem letzten Speichern zusammengeführte/abgelehnte Vorschläge wurden in diesem Zustand nicht persistiert und erscheinen beim erneuten Öffnen wieder als nicht zusammengeführt (siehe restoredProposalIds).",
+            ],
+            Self::CloseDiscardKeepHint => [
+                "如需保留请改用 saveFirst:true 或先调用 yeban_save_project。",
+                "To keep them, use saveFirst:true or call yeban_save_project first.",
+                "Pour les conserver, utilisez saveFirst:true ou appelez d'abord yeban_save_project.",
+                "Para conservarlos, usa saveFirst:true o llama primero a yeban_save_project.",
+                "Para mantê-las, use saveFirst:true ou chame yeban_save_project antes.",
+                "保持する場合は saveFirst:true を使うか、先に yeban_save_project を呼んでください。",
+                "유지하려면 saveFirst:true를 사용하거나 먼저 yeban_save_project를 호출하세요.",
+                "Чтобы сохранить их, используйте saveFirst:true или сначала вызовите yeban_save_project.",
+                "Zum Behalten saveFirst:true verwenden oder zuerst yeban_save_project aufrufen.",
+            ],
+            Self::ClosePendingNoneDiscarded => [
+                "saveFirst:false 关闭未丢弃未合并提案：{} 条已落盘提案保留，重开工程后恢复。",
+                "saveFirst:false close discarded no unmerged proposals: {} persisted proposal(s) are kept and restored on reopen.",
+                "La fermeture saveFirst:false n'a rejeté aucune proposition non fusionnée : {} proposition(s) persistée(s) sont conservées et restaurées à la réouverture.",
+                "El cierre saveFirst:false no descartó propuestas sin fusionar: se conservan {} propuesta(s) persistida(s) y se restauran al reabrir.",
+                "O fechamento saveFirst:false não descartou propostas não mescladas: {} proposta(s) persistida(s) são mantidas e restauradas ao reabrir.",
+                "saveFirst:false のクローズは未マージ提案を破棄していません。永続化済み提案 {} 件は保持され、再度開くと復旧します。",
+                "saveFirst:false 닫기는 미병합 제안을 버리지 않았습니다. 영속된 제안 {}건은 유지되며 다시 열면 복구됩니다.",
+                "Закрытие saveFirst:false не отбросило неслитые предложения: сохранённые предложения ({}) сохранены и восстановятся при повторном открытии.",
+                "Schließen mit saveFirst:false hat keine nicht zusammengeführten Vorschläge verworfen: {} persistierte Vorschläge bleiben erhalten und werden beim erneuten Öffnen wiederhergestellt.",
+            ],
+            Self::ClosePendingDiscarded => [
+                "saveFirst:false 关闭丢弃了 {} 条未保存的未合并提案（见 discardedProposalIds）；{} 条已落盘提案保留，重开工程后恢复。",
+                "saveFirst:false close discarded {} unsaved unmerged proposal(s) (see discardedProposalIds); {} persisted proposal(s) are kept and restored on reopen.",
+                "La fermeture saveFirst:false a rejeté {} proposition(s) non fusionnée(s) non enregistrée(s) (voir discardedProposalIds) ; {} proposition(s) persistée(s) sont conservées et restaurées à la réouverture.",
+                "El cierre saveFirst:false descartó {} propuesta(s) sin fusionar no guardada(s) (ver discardedProposalIds); se conservan {} propuesta(s) persistida(s) y se restauran al reabrir.",
+                "O fechamento saveFirst:false descartou {} proposta(s) não mesclada(s) não salva(s) (ver discardedProposalIds); {} proposta(s) persistida(s) são mantidas e restauradas ao reabrir.",
+                "saveFirst:false のクローズは未保存の未マージ提案 {} 件を破棄しました（discardedProposalIds 参照）。永続化済み提案 {} 件は保持され、再度開くと復旧します。",
+                "saveFirst:false 닫기는 저장되지 않은 미병합 제안 {}건을 버렸습니다(discardedProposalIds 참조). 영속된 제안 {}건은 유지되며 다시 열면 복구됩니다.",
+                "Закрытие saveFirst:false отбросило несохранённые неслитые предложения: {} (см. discardedProposalIds); сохранённые предложения ({}) сохранены и восстановятся при повторном открытии.",
+                "Schließen mit saveFirst:false hat {} nicht gespeicherte, nicht zusammengeführte Vorschläge verworfen (siehe discardedProposalIds); {} persistierte Vorschläge bleiben erhalten und werden beim erneuten Öffnen wiederhergestellt.",
+            ],
+            Self::ClosePendingRestored => [
+                "{} 条已保存提案的合并/拒绝尚未落盘（persisted=false，见 restoredProposalIds）；重开工程将恢复为未合并。",
+                "The merge/rejection of {} saved proposal(s) is not yet persisted (persisted=false, see restoredProposalIds); reopening restores them as unmerged.",
+                "La fusion/le rejet de {} proposition(s) enregistrée(s) n'est pas encore persisté (persisted=false, voir restoredProposalIds) ; la réouverture les restaure comme non fusionnées.",
+                "La fusión/el rechazo de {} propuesta(s) guardada(s) aún no se ha persistido (persisted=false, ver restoredProposalIds); al reabrir vuelven a estar sin fusionar.",
+                "A mesclagem/rejeição de {} proposta(s) salva(s) ainda não foi persistida (persisted=false, ver restoredProposalIds); ao reabrir elas voltam como não mescladas.",
+                "保存済み提案 {} 件のマージ/拒否はまだ永続化されていません（persisted=false、restoredProposalIds 参照）。再度開くと未マージに戻ります。",
+                "저장된 제안 {}건의 병합/거부는 아직 영속되지 않았습니다(persisted=false, restoredProposalIds 참조). 다시 열면 미병합으로 돌아갑니다.",
+                "Слияние/отклонение сохранённых предложений ({}) ещё не сохранено (persisted=false, см. restoredProposalIds); при повторном открытии они вернутся как неслитые.",
+                "Das Zusammenführen/Ablehnen von {} gespeicherten Vorschlägen ist noch nicht persistiert (persisted=false, siehe restoredProposalIds); beim erneuten Öffnen sind sie wieder nicht zusammengeführt.",
             ],
         }
     }

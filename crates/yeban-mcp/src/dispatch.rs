@@ -1972,7 +1972,7 @@ fn carries_full_data(tool_name: &str) -> bool {
 
 /// 统一的 locale/回退披露字段（T-FIX-2020768）：成功回执的 `data` 与错误
 /// 回执的 `error.data` 都显式带出当前语言，以及回退状态/缺失翻译清单。
-/// 当前 130 条目录键在九语中均齐全；字段仍恒在，未来若确需回退可被调用方看见。
+/// 当前 145 条目录键在九语中均齐全；字段仍恒在，未来若确需回退可被调用方看见。
 fn insert_locale_disclosure(map: &mut Map<String, Value>, locale: Locale) {
     map.insert("locale".to_owned(), Value::from(locale.code()));
     map.insert("fallback".to_owned(), Value::Bool(false));
