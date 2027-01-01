@@ -877,3 +877,120 @@ fn written_points_receipt_paging_recovery() {
         assert!(!first_page_ids.contains(&entry["pointId"].as_str().unwrap().to_owned()));
     }
 }
+
+/// ISS-MY84R2CX-E201FB / ISS-MXSN2N7R-084670 / ISS-MXSY3IGQ-92B828:
+/// out-of-duration pitch-bend points and slides stay legal per ADR-0012 D6
+/// but must be disclosed with a warning on every write surface.
+#[test]
+fn pitch_shape_beyond_note_duration_warns_on_add_and_edit() {
+    let mut d = new_dispatcher();
+    open_demo(&mut d);
+    let (track_id, clip_id) = first_track_and_clip(&mut d);
+    let resp = call_tool(
+        &mut d,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [{
+                "kind": "addNotes",
+                "notes": [{
+                    "pitch": 60,
+                    "startTick": 40000,
+                    "durationTicks": 480,
+                    "velocity": 80,
+                    "pitchBendCurve": [[120, 50], [99999, 100]],
+                    "slide": { "durationTicks": 99999, "targetPitch": 72 }
+                }]
+            }]
+        }),
+    );
+    assert_eq!(
+        resp["status"], "success",
+        "addNotes must stay legal: {resp}"
+    );
+    let add_warning = resp["data"]["warnings"]
+        .as_array()
+        .and_then(|warnings| {
+            warnings
+                .iter()
+                .find(|w| w["code"] == "pitchShapeBeyondNoteDuration")
+        })
+        .unwrap_or_else(|| panic!("missing pitchShapeBeyondNoteDuration on add: {resp}"));
+    assert_eq!(add_warning["durationTicks"], json!(480), "{add_warning}");
+    assert_eq!(
+        add_warning["maxPitchBendTick"],
+        json!(99999),
+        "{add_warning}"
+    );
+    assert_eq!(
+        add_warning["slideDurationTicks"],
+        json!(99999),
+        "{add_warning}"
+    );
+    let note_id = resp["data"]["addedNotes"][0]["noteId"]
+        .as_str()
+        .expect("noteId")
+        .to_owned();
+
+    let point_resp = call_tool(
+        &mut d,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [{ "kind": "setPitchBendPoint", "noteId": note_id, "tick": 10000000, "cents": 100 }]
+        }),
+    );
+    assert_eq!(point_resp["status"], "success", "{point_resp}");
+    assert!(
+        point_resp["data"]["warnings"]
+            .as_array()
+            .is_some_and(|warnings| warnings
+                .iter()
+                .any(|w| w["code"] == "pitchShapeBeyondNoteDuration")),
+        "out-of-duration setPitchBendPoint must warn: {point_resp}"
+    );
+
+    let shape_resp = call_tool(
+        &mut d,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [{ "kind": "setNotePitchShape", "noteId": note_id, "newPitchBendCurve": [[0, 0], [960, 50]], "newSlide": { "durationTicks": 960, "targetPitch": 72 } }]
+        }),
+    );
+    assert_eq!(shape_resp["status"], "success", "{shape_resp}");
+    assert!(
+        shape_resp["data"]["warnings"]
+            .as_array()
+            .is_some_and(|warnings| warnings
+                .iter()
+                .any(|w| w["code"] == "pitchShapeBeyondNoteDuration")),
+        "out-of-duration setNotePitchShape must warn: {shape_resp}"
+    );
+
+    let in_range = call_tool(
+        &mut d,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id,
+            "clipId": clip_id,
+            "autoMerge": true,
+            "ops": [{ "kind": "setNotePitchShape", "noteId": note_id, "newPitchBendCurve": [[0, 0], [480, 50]], "newSlide": null }]
+        }),
+    );
+    assert_eq!(in_range["status"], "success", "{in_range}");
+    assert!(
+        !in_range["data"]["warnings"]
+            .as_array()
+            .is_some_and(|warnings| warnings
+                .iter()
+                .any(|w| w["code"] == "pitchShapeBeyondNoteDuration")),
+        "in-range curve must not warn: {in_range}"
+    );
+}

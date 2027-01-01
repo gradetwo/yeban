@@ -12445,6 +12445,121 @@ fn compile_insert_time_ops(
     Ok(ops)
 }
 
+/// 披露**合法但永不被采样**的弯音点 / 滑音段（`ISS-MY84R2CX-E201FB` /
+/// `ISS-MXSN2N7R-084670` / `ISS-MXSY3IGQ-92B828`，同类一并覆盖）：
+/// ADR-0012 D6 刻意允许 `tick > duration_ticks` 的点（`SetNoteTiming` 可缩短
+/// 时值，模型不能拒绝），但这些点落在鸣响区间之外、永不参与求值；滑音
+/// `duration_ticks` 超过音符时值同样在音符结束后无效。这里在写入面统一
+/// 披露（add / addChord / addNotes / setNotePitchShape / setPitchBendPoint），
+/// 不改变 D6 的允许语义，只让「静默写了一条听不到的尾巴」变成可见警告。
+pub fn pitch_shape_beyond_duration_warnings(
+    project: &YebanProjectV1,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+) -> Vec<Value> {
+    const MAX_INDIVIDUAL_WARNINGS: usize = 8;
+    let mut findings: Vec<Value> = Vec::new();
+    let mut total = 0usize;
+
+    let mut note_finding = |op_index: usize,
+                            note_id: &EntityId,
+                            duration_ticks: u64,
+                            curve: &[(u64, i16)],
+                            slide: Option<&SlideConfig>| {
+        let max_bend_tick = curve
+            .iter()
+            .map(|(tick, _)| *tick)
+            .filter(|tick| *tick > duration_ticks)
+            .max();
+        let slide_duration_ticks = slide
+            .map(|slide| slide.duration_ticks)
+            .filter(|duration| *duration > duration_ticks);
+        if max_bend_tick.is_none() && slide_duration_ticks.is_none() {
+            return;
+        }
+        total = total.saturating_add(1);
+        if findings.len() >= MAX_INDIVIDUAL_WARNINGS {
+            return;
+        }
+        let mut warning = serde_json::json!({
+            "code": "pitchShapeBeyondNoteDuration",
+            "severity": "warning",
+            "blocking": false,
+            "opIndex": op_index,
+            "noteId": note_id.to_canonical_string(),
+            "durationTicks": duration_ticks,
+            "message": "pitch-bend point or slide extends beyond note duration (ADR-0012 D6: legal but never sampled); rendering ignores it",
+            "hint": "缩短弯音点 tick / 滑音 durationTicks 到音符时值以内，或缩短时值后同步清理曲线；超出部分永不采样",
+        });
+        if let (Some(tick), Some(object)) = (max_bend_tick, warning.as_object_mut()) {
+            object.insert("maxPitchBendTick".to_owned(), Value::from(tick));
+        }
+        if let (Some(duration), Some(object)) = (slide_duration_ticks, warning.as_object_mut()) {
+            object.insert("slideDurationTicks".to_owned(), Value::from(duration));
+        }
+        findings.push(warning);
+    };
+
+    for (op_index, op) in ops.iter().enumerate() {
+        match op {
+            NoteOp::Add { note } => note_finding(
+                op_index,
+                &note.id,
+                note.duration_ticks,
+                &note.pitch_bend_curve,
+                note.slide.as_ref(),
+            ),
+            NoteOp::AddChord { notes } | NoteOp::AddNotes { notes } => {
+                for note in notes {
+                    note_finding(
+                        op_index,
+                        &note.id,
+                        note.duration_ticks,
+                        &note.pitch_bend_curve,
+                        note.slide.as_ref(),
+                    );
+                }
+            }
+            NoteOp::SetNotePitchShape {
+                note_id,
+                new_bend,
+                new_slide,
+            } => {
+                if let Ok(note) = project.note(clip_id, note_id) {
+                    note_finding(
+                        op_index,
+                        note_id,
+                        note.duration_ticks,
+                        new_bend,
+                        new_slide.as_ref(),
+                    );
+                }
+            }
+            NoteOp::SetNotePitchBendPoint {
+                note_id,
+                tick,
+                cents: Some(_),
+            } => {
+                if let Ok(note) = project.note(clip_id, note_id) {
+                    let point = [(*tick, 0_i16)];
+                    note_finding(op_index, note_id, note.duration_ticks, &point, None);
+                }
+            }
+            _ => {}
+        }
+    }
+    if total > findings.len() {
+        findings.push(serde_json::json!({
+            "code": "pitchShapeBeyondNoteDuration",
+            "severity": "warning",
+            "blocking": false,
+            "omittedCount": total - findings.len(),
+            "message": "additional notes have pitch-bend points or slides beyond their note duration; individual warnings are bounded",
+        }));
+    }
+    findings
+}
+
 /// Discloses same-pitch notes dropped by deterministic deduplication during
 /// `quantizeClip` (`ISS-MY1X0361-718F41`).
 pub(crate) fn quantize_collision_warnings(

@@ -5828,6 +5828,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             notes::compile_create(project, &track_id, &clip_id, &clip_name, &note_ops)?;
         let duplicate_warnings =
             notes::duplicate_target_write_warnings(project, &track_id, &note_ops);
+        let pitch_shape_warnings =
+            notes::pitch_shape_beyond_duration_warnings(project, &clip_id, &note_ops);
         let mut placed_placement_id = None;
         let mut placement_warnings = Vec::new();
         if placement_raw.is_some() {
@@ -5895,6 +5897,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             *slot = Value::Object(resolved_ids);
             warnings_slot.extend(mutation_warnings);
             warnings_slot.extend(duplicate_warnings);
+            warnings_slot.extend(pitch_shape_warnings);
             warnings_slot.extend(placement_warnings);
         }
         return Ok(plan);
@@ -6035,6 +6038,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         transform_warnings.extend(notes::delete_range_warnings(project, &note_ops));
         transform_warnings.extend(notes::duplicate_track_cue_warnings(project, &note_ops));
+        transform_warnings.extend(notes::pitch_shape_beyond_duration_warnings(
+            project, &clip_id, &note_ops,
+        ));
         transform_warnings.extend(notes::quantize_collision_warnings(
             project, &clip_id, &note_ops,
         ));

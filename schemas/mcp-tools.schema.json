@@ -98,6 +98,7 @@
         "peakAboveFullScale",
         "pendingProposals",
         "pitchExceedsNyquist",
+        "pitchShapeBeyondNoteDuration",
         "placementCueMoved",
         "placementCueNotCopied",
         "placementCueOverwritten",
