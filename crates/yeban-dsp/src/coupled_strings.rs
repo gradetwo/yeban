@@ -2059,7 +2059,7 @@ impl CoupledTangSeEngine {
         let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.84 * libm::tanhf((dl * 0.48) / 0.84), 0.84 * libm::tanhf((dr * 0.48) / 0.84))
+        (0.95 * libm::tanhf((dl * 0.075) / 0.95), 0.95 * libm::tanhf((dr * 0.075) / 0.95))
     }
 }
 
@@ -2198,7 +2198,7 @@ impl CoupledTangKonghouEngine {
         let qr = self.eq_shimmer_r.process(self.eq_air_r.process(self.eq_lo_r.process(self.out_lp_r)));
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.84 * libm::tanhf((dl * 0.58) / 0.84), 0.84 * libm::tanhf((dr * 0.58) / 0.84))
+        (0.95 * libm::tanhf((dl * 0.18) / 0.95), 0.95 * libm::tanhf((dr * 0.18) / 0.95))
     }
 }
 
