@@ -759,6 +759,16 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
                 self.close_measure(xml);
                 continue;
             }
+            // T-FIX-2020839: events sitting exactly on the cursor (e.g. a
+            // tempo/time-signature point on the barline just crossed) must
+            // fire here, in the measure they belong to. Resting first would
+            // jump over them and they would be emitted late, collapsing
+            // onto a later tick on re-import.
+            self.fire_events(xml);
+            if self.measure_open && self.cursor >= self.next_bar() {
+                self.close_measure(xml);
+                continue;
+            }
             let mut stop = target.min(self.next_bar());
             if let Some(event) = self.events.get(self.event_index)
                 && event.tick > self.cursor
@@ -834,24 +844,66 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             if note.velocity != self.last_velocity {
                 self.emit_dynamics_direction(xml, note.velocity);
             }
-            Self::write_note(
-                xml,
-                note,
-                note.start_tick,
-                end,
-                false,
-                false,
-                true,
-                voice,
-                staff,
-            );
-            self.cursor = self.cursor.max(end);
+            // T-FIX-2020839: segment a chord tone at barlines and event
+            // ticks like a plain note. Writing it whole jumps the cursor
+            // over tempo/time-signature points inside its span; they then
+            // fire late and collapse onto the chord end tick on re-import.
+            // Only the first segment carries <chord/>; later segments are
+            // tied continuations starting at their segment tick.
+            let mut segment_start = note.start_tick;
+            let mut first = true;
+            loop {
+                self.ensure_measure(xml);
+                if !first {
+                    self.fire_events(xml);
+                    if self.measure_open && self.cursor >= self.next_bar() {
+                        self.close_measure(xml);
+                        self.ensure_measure(xml);
+                    }
+                }
+                // The bar grid may lag behind the chord start (a meter
+                // change inside the first note shrank it); only cap at a
+                // barline that is still ahead of this segment.
+                let mut segment_end = end;
+                if self.next_bar() > segment_start {
+                    segment_end = segment_end.min(self.next_bar());
+                }
+                if let Some(event) = self.events.get(self.event_index)
+                    && event.tick > segment_start
+                    && event.tick < segment_end
+                {
+                    segment_end = event.tick;
+                }
+                if segment_end <= segment_start {
+                    segment_end = end;
+                }
+                Self::write_note(
+                    xml,
+                    note,
+                    segment_start,
+                    segment_end,
+                    segment_end < end,
+                    !first,
+                    first,
+                    voice,
+                    staff,
+                );
+                self.report.note_segments += 1;
+                self.cursor = self.cursor.max(segment_end);
+                segment_start = segment_end;
+                first = false;
+                if self.measure_open && self.cursor >= self.next_bar() {
+                    self.close_measure(xml);
+                }
+                if segment_start >= end {
+                    break;
+                }
+            }
             self.last_note_start = Some(note.start_tick);
             if self.measure_open && self.cursor >= self.next_bar() {
                 self.close_measure(xml);
             }
             self.report.notes += 1;
-            self.report.note_segments += 1;
             return;
         }
 
