@@ -1882,3 +1882,45 @@ fn duplicate_clip_empty_midi_without_duration_is_loud() {
         }),
     );
 }
+
+#[test]
+fn create_mode_rejection_points_to_followup_call_without_dropping_ops() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "create-nextstep", 1);
+    let tracks = non_master_tracks(&mut domain);
+    let bad = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": tracks[0],
+            "create": true,
+            "clipName": "LyricClip",
+            "autoMerge": true,
+            "ops": [
+                { "kind": "add", "note": {
+                    "pitch": 60, "startTick": 0, "durationTicks": 960, "velocity": 100
+                } },
+                { "kind": "setLyrics", "lines": [{ "startTick": 0, "text": "la" }] }
+            ]
+        }),
+    );
+    assert_eq!(bad["status"], json!("error"), "{bad}");
+    assert_eq!(
+        bad.pointer("/error/data/reason"),
+        Some(&json!("createRequiresAddOps")),
+        "{bad}"
+    );
+    assert_eq!(
+        bad.pointer("/error/data/nextStep/needsReplacement"),
+        Some(&json!(true)),
+        "{bad}"
+    );
+    let action = bad
+        .pointer("/error/data/nextStep/action")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    assert!(
+        action.contains("setLyrics") && action.contains("clipId"),
+        "{bad}"
+    );
+}

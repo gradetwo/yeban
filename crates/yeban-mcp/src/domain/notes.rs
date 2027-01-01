@@ -16939,7 +16939,11 @@ fn create_requires_add_ops_fault(received: &str) -> Fault {
                 "add", ADD_NOTES_KIND, ADD_CHORD_KIND,
                 SET_TRACK_NAME_KIND, SET_TRACK_COLOR_KIND, SET_PARAM_KIND,
             ],
-            "received": received,)
+            "received": received,
+            "nextStep": {
+                "action": "create:true 只建新片段；被拒的 op 不要丢：把非 add 的 op（如 setLyrics）保留在第二次 yeban_edit_notes 调用里（去掉 create:true，带上新建片段的 clipId），或先建片段再单独写",
+                "needsReplacement": true,
+            },)
 }
 
 /// T-FIX-1392：建片段时随批写入的音轨级参数值域校验（与模型 `validate_param_value`
