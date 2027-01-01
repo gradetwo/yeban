@@ -187,7 +187,7 @@ fn edit_notes_batch_track_ids_and_placement_ids_work() {
             "autoMerge": true,
             "ops": [
                 { "kind": "setTrackMute", "trackIds": track_ids, "value": true },
-                { "kind": "setTrackSolo", "trackIds": track_ids, "value": false }
+                { "kind": "setTrackSolo", "trackIds": track_ids, "value": true }
             ]
         }),
     );
@@ -203,7 +203,7 @@ fn edit_notes_batch_track_ids_and_placement_ids_work() {
             "autoMerge": true,
             "ops": [
                 { "kind": "setClipPlacementMuted", "trackId": track_ids[0], "placementIds": [placement_id], "muted": true },
-                { "kind": "setClipPlacementSolo", "trackId": track_ids[0], "placementIds": [placement_id], "solo": false }
+                { "kind": "setClipPlacementSolo", "trackId": track_ids[0], "placementIds": [placement_id], "solo": true }
             ]
         }),
     );
