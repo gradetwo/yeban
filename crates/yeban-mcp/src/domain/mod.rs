@@ -5401,6 +5401,32 @@ fn active_history_deleted_note_keys(domain: &Domain) -> BTreeSet<(EntityId, Enti
 }
 
 /// `yeban_edit_notes`。
+/// `noOp` warning naming the dropped submitted `ops[]` indices
+/// (T-FIX-2021190), bounded like the other per-op disclosures: the count
+/// is always the true total, the index list is capped and truncation is
+/// disclosed rather than silent.
+fn no_op_warning(count: usize, dropped_op_indices: &[usize], message: String) -> Value {
+    const MAX_NO_OP_INDICES: usize = 16;
+    // Past the cap only a small sample rides along (the count stays the
+    // true total): a 512-op batch must not grow the bounded receipt.
+    let sample = if dropped_op_indices.len() > MAX_NO_OP_INDICES {
+        4
+    } else {
+        MAX_NO_OP_INDICES
+    };
+    let mut warning = serde_json::json!({
+        "code": "noOp",
+        "count": count,
+        "opIndices": dropped_op_indices.iter().take(sample).copied().collect::<Vec<_>>(),
+        "opIndexBasis": "submittedOps",
+        "message": message,
+    });
+    if dropped_op_indices.len() > MAX_NO_OP_INDICES {
+        warning["opIndicesTruncated"] = Value::Bool(true);
+    }
+    warning
+}
+
 fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let actual_revision = domain.state_revision();
@@ -5865,6 +5891,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut param_echoes: Vec<Value> = Vec::new();
     let mut transform_warnings: Vec<Value> = Vec::new();
     let mut no_op_count = 0usize;
+    let mut no_op_op_indices: Vec<usize> = Vec::new();
     let (mut compiled, mut simulated) = if note_ops.is_empty() {
         (Vec::new(), None)
     } else {
@@ -5889,7 +5916,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
         transform_warnings.extend(track_override_warnings);
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
-        let (compiled, echoes, sim, skipped_no_op) =
+        let (compiled, echoes, sim, skipped_no_op_indices) =
             notes::compile_with_param_echoes_and_sim_attributed_locale(
                 project,
                 &track_id,
@@ -5909,7 +5936,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // resolvedParams echo alone never reaches those surfaces.
         transform_warnings.extend(notes::param_echo_clamp_warnings(&echoes));
         param_echoes = echoes.iter().map(notes::ParamEcho::to_value).collect();
-        no_op_count = skipped_no_op;
+        no_op_count = skipped_no_op_indices.len();
+        no_op_op_indices = skipped_no_op_indices;
         (compiled, sim)
     };
     // duplicateClip 落盘摆放的重叠披露由 proposal_warnings 按
@@ -6072,22 +6100,63 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             notes::check_polyphony(project, &clip_id, &compiled)?;
         }
     }
-    let note_level = note_ops.iter().filter(|op| op.is_note_level()).count();
-    let routing_level = note_ops.iter().filter(|op| op.is_routing_level()).count();
-    let section_level = note_ops.iter().filter(|op| op.is_section_level()).count();
-    let scene_level = note_ops.iter().filter(|op| op.is_scene_level()).count();
-    let track_entity_level = note_ops
+    // T-FIX-2021190: the proposal title counts *effective* ops only.
+    // Same-value ops dropped at compile time (e.g. a setParam delta
+    // clamped at the boundary it already sits on) are disclosed by the
+    // `noOp` / clamp warnings, not by inflating the title past
+    // `opCount`/`opSummary`.
+    let mut note_level = note_ops.iter().filter(|op| op.is_note_level()).count();
+    let mut routing_level = note_ops.iter().filter(|op| op.is_routing_level()).count();
+    let mut section_level = note_ops.iter().filter(|op| op.is_section_level()).count();
+    let mut scene_level = note_ops.iter().filter(|op| op.is_scene_level()).count();
+    let mut track_entity_level = note_ops
         .iter()
         .filter(|op| op.is_track_entity_level())
         .count();
-    let device_level = note_ops.iter().filter(|op| op.is_device_level()).count();
-    let track_level = note_ops.len()
+    let mut device_level = note_ops.iter().filter(|op| op.is_device_level()).count();
+    let mut track_level = note_ops.len()
         - note_level
         - routing_level
         - section_level
         - scene_level
         - track_entity_level
         - device_level;
+    for dropped_index in &no_op_op_indices {
+        // The dropped op's category via its submitted index; expanded
+        // ops share their submitted op's kind, so the first match names
+        // the category. Saturating: a compile-internal expansion drop
+        // must never underflow the title counts.
+        let representative = note_ops
+            .iter()
+            .zip(op_origins.iter())
+            .find(|(_, origin)| origin.source_index == *dropped_index)
+            .map(|(op, _)| op)
+            .or_else(|| note_ops.get(*dropped_index));
+        let Some(op) = representative else { continue };
+        let slot = if op.is_note_level() {
+            &mut note_level
+        } else if op.is_routing_level() {
+            &mut routing_level
+        } else if op.is_section_level() {
+            &mut section_level
+        } else if op.is_scene_level() {
+            &mut scene_level
+        } else if op.is_track_entity_level() {
+            &mut track_entity_level
+        } else if op.is_device_level() {
+            &mut device_level
+        } else {
+            &mut track_level
+        };
+        *slot = slot.saturating_sub(1);
+    }
+    let effective_op_count = note_level
+        + routing_level
+        + section_level
+        + scene_level
+        + track_entity_level
+        + device_level
+        + track_level;
     let mut description = if removing_clip {
         format!("取走片段池条目: {clip_id}")
     } else if removing_track {
@@ -6095,15 +6164,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "取走音轨: {}",
             removed_track.expect("removing_track 蕴含批里只有一条 removeTrack")
         )
-    } else if note_ops.is_empty() {
+    } else if note_ops.is_empty() || effective_op_count == 0 {
         placement_description
-    } else if routing_level == note_ops.len() {
+    } else if routing_level == effective_op_count {
         format!("路由级编辑: {routing_level} 步")
-    } else if section_level == note_ops.len() {
+    } else if section_level == effective_op_count {
         format!("段落级编辑: {section_level} 步")
-    } else if scene_level == note_ops.len() {
+    } else if scene_level == effective_op_count {
         format!("场景级编辑: {scene_level} 步")
-    } else if device_level == note_ops.len() {
+    } else if device_level == effective_op_count {
         format!("设备链编辑: {device_level} 步")
     } else if note_level == 0
         && routing_level == 0
@@ -6203,11 +6272,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // T-FIX-2021027: a delta clamped at the boundary it already sits
         // on compiles to a no-op, but the clamp itself must still be
         // disclosed next to the noOp warning.
-        let mut warnings = vec![serde_json::json!({
-            "code": "noOp",
-            "count": no_op_count,
-            "message": message,
-        })];
+        let mut warnings = vec![no_op_warning(no_op_count, &no_op_op_indices, message)];
         warnings.extend(
             transform_warnings
                 .iter()
@@ -6242,11 +6307,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return Ok(Plan::Query { data });
     }
     if no_op_count > 0 {
-        transform_warnings.push(serde_json::json!({
-            "code": "noOp",
-            "count": no_op_count,
-            "message": format!("{no_op_count} 条操作与当前工程状态相同，已跳过（no-op）"),
-        }));
+        transform_warnings.push(no_op_warning(
+            no_op_count,
+            &no_op_op_indices,
+            format!("{no_op_count} 条操作与当前工程状态相同，已跳过（no-op）"),
+        ));
     }
     let added_notes = added_note_receipts(&compiled);
     let note_mutation = note_mutation_summary(project, simulated.as_ref(), &compiled);

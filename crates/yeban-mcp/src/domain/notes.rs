@@ -10408,6 +10408,14 @@ impl ParamEcho {
         let mut warning = serde_json::json!({
             "code": "setParamDeltaClamped",
             "opIndex": self.op_index,
+            // T-FIX-2021190: `opIndex` indexes the caller's submitted
+            // `ops[]`, not the proposal's `opSummary` (which holds only
+            // effective ops). A delta clamped at the boundary it already
+            // sits on is dropped as a no-op, so its submitted index has
+            // no `opSummary` entry; `noOp` says that outright instead of
+            // leaving a dangling index.
+            "opIndexBasis": "submittedOps",
+            "noOp": self.previous_value == self.applied_value,
             "lane": self.lane,
             "trackId": self.track_id.to_canonical_string(),
             "clamped": true,
@@ -10466,6 +10474,9 @@ pub fn param_echo_clamp_warnings(echoes: &[ParamEcho]) -> Vec<Value> {
             "code": "setParamDeltaClamped",
             "clamped": true,
             "clampedCount": clamped.len(),
+            "opIndexBasis": "submittedOps",
+            "submittedOpIndices": clamped.iter().take(4).map(|echo| echo.op_index).collect::<Vec<_>>(),
+            "noOpCount": clamped.iter().filter(|echo| echo.previous_value == echo.applied_value).count(),
             "truncated": true,
             "message": "setParam delta results left the legal range and were clamped to the boundary; individual clamp warnings are bounded, see resolvedParams for the bounded per-parameter echo",
         }));
@@ -10530,7 +10541,11 @@ pub fn compile_with_param_echoes_and_deleted(
 }
 
 /// 带参数回显与预模拟工程副本的编译结果（避免重复整库深拷贝与重放）。
-pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>, usize);
+pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>, Vec<usize>);
+
+/// Compiled ops, the simulated project, and the submitted indices of
+/// ops dropped as same-value no-ops (T-FIX-2021190).
+pub(crate) type CompiledOps = (Vec<Op>, Option<YebanProjectV1>, Vec<usize>);
 
 /// 波纹移位后的段落写回 op（`insertTime` 与 `deleteRange` 共用）：
 /// 只改起止 tick，其余字段（名/色等）原样保留。
@@ -10597,7 +10612,7 @@ pub(crate) fn compile_with_param_echoes_and_sim_attributed_locale(
     locale: Locale,
 ) -> Result<CompiledWithSim, Fault> {
     let mut echoes = Vec::new();
-    let (compiled, simulated, no_op_count) = compile_inner(
+    let (compiled, simulated, no_op_op_indices) = compile_inner(
         project,
         track_id,
         clip_id,
@@ -10607,7 +10622,7 @@ pub(crate) fn compile_with_param_echoes_and_sim_attributed_locale(
         is_deleted_in_history,
         locale,
     )?;
-    Ok((compiled, echoes, simulated, no_op_count))
+    Ok((compiled, echoes, simulated, no_op_op_indices))
 }
 
 /// 把一批 [`NoteOp`] 编译成模型 `Op`（错误表见 [`compile_inner`]）。
@@ -11446,6 +11461,11 @@ struct CompileTracking {
     origins: Vec<OpOrigin>,
     collected_failures: Vec<(usize, Fault)>,
     no_op_count: usize,
+    /// Submitted `ops[]` indices of ops dropped as same-value no-ops
+    /// (T-FIX-2021190: the proposal title counts effective ops only and
+    /// the `noOp` warning names the dropped submitted indices, so the
+    /// title / `opCount` / warning disclosures correlate).
+    no_op_op_indices: Vec<usize>,
 }
 
 /// `compile` 的实现本体（错误表见此）。
@@ -11459,7 +11479,7 @@ fn compile_inner(
     param_echoes: Option<&mut Vec<ParamEcho>>,
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
     locale: Locale,
-) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
+) -> Result<CompiledOps, Fault> {
     // T-FIX-2020349: `setParam` failures are collected across the whole
     // batch instead of aborting at the first bad op, so one round trip
     // reports every bad op (atomically rejected either way).
@@ -12081,7 +12101,7 @@ fn compile_inner_tracked(
     mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
     tracking: &mut CompileTracking,
     locale: Locale,
-) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
+) -> Result<CompiledOps, Fault> {
     if ops
         .iter()
         .any(|op| matches!(op, NoteOp::DeleteRange { .. }))
@@ -12102,7 +12122,7 @@ fn compile_inner_tracked(
         {
             let compiled =
                 compile_delete_range(project, *start_tick, *end_tick, track_ids.as_deref())?;
-            return Ok((compiled, None, 0));
+            return Ok((compiled, None, Vec::new()));
         }
     }
     let self_addressed_only = NoteOp::all_ops_address_their_own_track(ops);
@@ -12200,7 +12220,7 @@ fn compile_inner_tracked(
                 _ => unreachable!("已确认仅含音轨元数据形态"),
             }
         }
-        return Ok((compiled, None, 0));
+        return Ok((compiled, None, Vec::new()));
     }
     let mut compiled = Vec::with_capacity(ops.len());
     let structural_fast = ops.iter().all(|op| {
@@ -14459,6 +14479,10 @@ fn compile_inner_tracked(
         };
         let Some(compiled_op) = filter_same_value_ops(compiled_op, &mut tracking.no_op_count)
         else {
+            // T-FIX-2021190: remember which submitted op was dropped so
+            // the title can count effective ops and the `noOp` warning
+            // can name the dropped submitted index.
+            tracking.no_op_op_indices.push(parent_idx);
             continue;
         };
         // Cascade-remove orphan automation lanes referencing a removed device slot or
@@ -14721,7 +14745,11 @@ fn compile_inner_tracked(
         }
         compiled.push(compiled_op);
     }
-    Ok((compiled, Some(project), tracking.no_op_count))
+    Ok((
+        compiled,
+        Some(project),
+        std::mem::take(&mut tracking.no_op_op_indices),
+    ))
 }
 
 /// 从各轨宏映射中移除指向指定路由边集合的 `SendGain` 目标；回执用
