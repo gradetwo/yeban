@@ -83,6 +83,14 @@ impl Outcome {
     }
 }
 
+/// 缓存条目落盘产物的内容指纹签名（文件按字节哈希，目录递归按相对路径+字节哈希）。
+/// 重放前必须重新计算并与签名比对，避免输出被篡改/替换后仍回放成功回执。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct OutputFingerprint {
+    path: PathBuf,
+    digest: String,
+}
+
 /// 幂等缓存里保存的东西：**不带 `id`** 的响应载荷。
 #[derive(Clone, Debug, PartialEq)]
 pub struct CachedOutcome {
@@ -102,6 +110,8 @@ pub struct CachedOutcome {
     args_fingerprint: String,
     /// 落盘工具产出的文件路径（重放前逐个核验仍在盘上，被删则失效重算）。
     output_paths: Vec<PathBuf>,
+    /// 与 `output_paths` 一一对应的内容指纹；缺失/不匹配即失效重算。
+    output_fingerprints: Vec<OutputFingerprint>,
     /// LRU 序号（插入/命中时取 Dispatcher 的单调计数；越小越旧）。
     seq: u64,
     /// 该条目估算占用字节（key + result + error 的序列化长度）。
@@ -119,6 +129,7 @@ impl CachedOutcome {
         active_path: Option<PathBuf>,
         args_fingerprint: String,
         output_paths: Vec<PathBuf>,
+        output_fingerprints: Vec<OutputFingerprint>,
     ) -> Self {
         let result_bytes = response
             .result
@@ -137,6 +148,10 @@ impl CachedOutcome {
             + output_paths
                 .iter()
                 .map(|p| p.as_os_str().len() as u64)
+                .sum::<u64>()
+            + output_fingerprints
+                .iter()
+                .map(|fp| fp.path.as_os_str().len() as u64 + fp.digest.len() as u64)
                 .sum::<u64>();
         Self {
             http_status,
@@ -146,6 +161,7 @@ impl CachedOutcome {
             active_path,
             args_fingerprint,
             output_paths,
+            output_fingerprints,
             seq,
             bytes: (key_len as u64)
                 .saturating_add(result_bytes)
@@ -416,6 +432,7 @@ impl Dispatcher {
             outcome.http_status,
             outcome.args_fingerprint.clone(),
             outcome.output_paths.clone(),
+            outcome.output_fingerprints.clone(),
         );
         self.insert_idempotent_with_limits(
             key,
@@ -428,7 +445,8 @@ impl Dispatcher {
             && active_path.is_file()
             && let Some(project_digest_after) = self.domain.project_digest()
         {
-            let (pkey, http_status, args_fingerprint, output_paths) = persist_meta;
+            let (pkey, http_status, args_fingerprint, output_paths, output_fingerprints) =
+                persist_meta;
             let project_digest_before =
                 digest_before.unwrap_or_else(|| project_digest_after.clone());
             let file_fingerprint = self
@@ -446,6 +464,7 @@ impl Dispatcher {
                     project_digest_after,
                     file_fingerprint,
                     output_paths,
+                    output_fingerprints,
                     seq: self.idempotency_seq,
                 },
             );
@@ -1029,6 +1048,7 @@ impl Dispatcher {
                     Some(active_path),
                     persisted.args_fingerprint,
                     persisted.output_paths,
+                    persisted.output_fingerprints,
                 );
                 self.insert_idempotent_with_limits(
                     key.clone(),
@@ -1077,13 +1097,10 @@ impl Dispatcher {
             let valid_hit = self.idempotency.get(&key).is_some_and(|cached| {
                 cached.args_fingerprint == args_fingerprint
                     && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
-                    && if call.tool.name == "yeban_render_master_start" {
+                    && if cached_render_start_id(cached).is_some() {
                         render_start_replay_output_valid(cached, &self.domain)
                     } else {
-                        cached
-                            .output_paths
-                            .iter()
-                            .all(|p| std::fs::symlink_metadata(p).is_ok())
+                        cached_outputs_valid(cached)
                     }
             });
             if valid_hit {
@@ -1092,7 +1109,8 @@ impl Dispatcher {
                     let id = request.response_id();
                     let status = cached.http_status;
                     let state_changed = cached.state_revision != self.domain.state_revision();
-                    let replay = replay_value(cached, id, state_changed);
+                    let refreshed = refreshed_render_start_result(cached, &self.domain);
+                    let replay = replay_value(cached, refreshed.as_ref(), id, state_changed);
                     self.touch_idempotent(&key);
                     return (status, Ok(replay));
                 }
@@ -1129,6 +1147,7 @@ impl Dispatcher {
                 .ok()
                 .map(|value| extract_output_paths(call, value))
                 .unwrap_or_default();
+            let output_fingerprints = fingerprint_output_paths(&output_paths);
             let key_len = key.len();
             let outcome = CachedOutcome::from_response(
                 status,
@@ -1139,6 +1158,7 @@ impl Dispatcher {
                 self.domain.active_path().map(Path::to_path_buf),
                 args_fingerprint,
                 output_paths,
+                output_fingerprints,
             );
             self.insert_idempotent_persisted(key, outcome, digest_before);
         }
@@ -1162,6 +1182,8 @@ struct PersistedOutcome {
     #[serde(default)]
     file_fingerprint: String,
     output_paths: Vec<PathBuf>,
+    #[serde(default)]
+    output_fingerprints: Vec<OutputFingerprint>,
     seq: u64,
 }
 
@@ -1214,8 +1236,15 @@ fn project_idempotency_scope(domain: &Domain) -> String {
 /// 幂等缓存的**作用域键**：`<工具名>:<当前工程身份>:<idempotencyKey>`。
 /// 工程身份取活跃工程 `project.id`，同键在另一工程视为全新键（不冲突、不回放旧工程结果）。
 fn scoped_idempotency_key(call: &ToolCall, project_scope: &str) -> Option<String> {
+    // 同步 `yeban_render_master` 与异步 `yeban_render_master_start` 是同一渲染
+    // 构建的两个入口：共用幂等命名空间，同键同参跨入口重放、同键异参响亮冲突，
+    // 避免客户端超时后改用另一入口重试时静默二次渲染/并发写同一路径。
+    let tool = match call.tool.name {
+        "yeban_render_master" | "yeban_render_master_start" => "yeban_render_master",
+        other => other,
+    };
     call.idempotency_key()
-        .map(|key| format!("{}:{project_scope}:{key}", call.tool.name))
+        .map(|key| format!("{tool}:{project_scope}:{key}"))
 }
 
 /// 是否为只读调用（只读工具永不进幂等缓存，避免状态变更后返回陈旧快照）。
@@ -1394,16 +1423,99 @@ fn extract_output_paths(call: &ToolCall, value: &Value) -> Vec<PathBuf> {
     paths
 }
 
+/// 对落盘产物计算内容指纹：文件按字节哈希，目录递归按相对路径+字节哈希。
+fn fingerprint_output_paths(paths: &[PathBuf]) -> Vec<OutputFingerprint> {
+    paths
+        .iter()
+        .filter_map(|path| {
+            output_tree_fingerprint(path).map(|digest| OutputFingerprint {
+                path: path.clone(),
+                digest,
+            })
+        })
+        .collect()
+}
+
+fn output_tree_fingerprint(path: &Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if meta.is_dir() {
+        let mut entries: Vec<(String, String)> = Vec::new();
+        collect_directory_fingerprints(path, path, &mut entries)?;
+        let encoded = serde_json::to_string(&entries).ok()?;
+        let mut hasher = yeban_model::AssetHasher::new();
+        hasher.update(encoded.as_bytes());
+        Some(format!("dir:{}", hasher.finalize().as_str()))
+    } else {
+        Some(format!("file:{}", file_content_fingerprint(path)?))
+    }
+}
+
+fn collect_directory_fingerprints(
+    root: &Path,
+    dir: &Path,
+    entries: &mut Vec<(String, String)>,
+) -> Option<()> {
+    let mut children: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    children.sort();
+    for path in children {
+        let relative = path
+            .strip_prefix(root)
+            .ok()?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        if meta.is_dir() {
+            entries.push((format!("{relative}/"), String::new()));
+            collect_directory_fingerprints(root, &path, entries)?;
+        } else {
+            entries.push((relative, file_content_fingerprint(&path)?));
+        }
+    }
+    Some(())
+}
+
+/// 缓存条目落盘产物与首次执行时逐字节一致且全在盘上（含目录内文件）。
+fn cached_outputs_valid(cached: &CachedOutcome) -> bool {
+    if cached.output_paths.len() != cached.output_fingerprints.len() {
+        return false;
+    }
+    cached.output_fingerprints.iter().all(|fingerprint| {
+        cached.output_paths.contains(&fingerprint.path)
+            && output_tree_fingerprint(&fingerprint.path).as_deref()
+                == Some(fingerprint.digest.as_str())
+    })
+}
+
+/// 异步 start 回执的身份标记；同步渲染回执没有该 `statusTool` 字段。
+fn cached_render_start_id(cached: &CachedOutcome) -> Option<&str> {
+    let data = cached.result.as_ref()?.get("data")?;
+    if data.get("statusTool").and_then(Value::as_str) != Some("yeban_render_master_status") {
+        return None;
+    }
+    data.get("renderId").and_then(Value::as_str)
+}
+
+/// 异步 start 重放时把 `state`/`phase` 更新为任务当前真实状态，
+/// 避免已完成的任务在重放信封里仍被描述为 `rendering`。
+fn refreshed_render_start_result(cached: &CachedOutcome, domain: &Domain) -> Option<Value> {
+    let render_id = cached_render_start_id(cached)?;
+    let task = domain.render_tasks().get(render_id)?;
+    let snapshot = crate::domain::render_task::lock(&task).snapshot();
+    let mut data = cached.result.as_ref()?.get("data")?.as_object()?.clone();
+    data.insert("state".to_owned(), snapshot.get("state")?.clone());
+    data.insert("phase".to_owned(), snapshot.get("phase")?.clone());
+    let raw = crate::tools::ToolResponse::success(Value::Object(data)).to_value();
+    Some(wrap_mcp_call_result(raw, "yeban_render_master_start"))
+}
+
 /// 异步渲染启动回执的幂等重放有效性：任务仍在渲染 ⇒ 合并；已完成 ⇒ 产出文件
 /// 必须仍在盘上且内容哈希与完成回执一致；失败/任务缺失 ⇒ 不放行重放。
 fn render_start_replay_output_valid(cached: &CachedOutcome, domain: &Domain) -> bool {
-    let Some(render_id) = cached
-        .result
-        .as_ref()
-        .and_then(|r| r.get("data"))
-        .and_then(|d| d.get("renderId"))
-        .and_then(Value::as_str)
-    else {
+    let Some(render_id) = cached_render_start_id(cached) else {
         return false;
     };
     let Some(task) = domain.render_tasks().get(render_id) else {
@@ -1456,10 +1568,18 @@ fn output_result_file_matches(result: &Value) -> bool {
 /// 顶层 `status`/`data` 全缺（`isError:false` 也被丢），丢首回执的
 /// 客户端拿到文本成功却无 `proposalId`/`nextStep`，无法 merge/reject/
 /// audition 自己的提案。重放必须与首次同形，只多两个标记字段。
-fn replay_value(cached: &CachedOutcome, id: Id, state_changed: bool) -> Value {
-    let replayed = cached.to_response(id);
+fn replay_value(
+    cached: &CachedOutcome,
+    refreshed_result: Option<&Value>,
+    id: Id,
+    state_changed: bool,
+) -> Value {
+    let mut replayed = cached.to_response(id);
+    if let Some(updated) = refreshed_result {
+        replayed.result = Some(updated.clone());
+    }
     let mut map = Map::new();
-    if let Some(Value::Object(result)) = cached.result.as_ref() {
+    if let Some(Value::Object(result)) = refreshed_result.or(cached.result.as_ref()) {
         for (key, item) in result {
             map.insert(key.clone(), item.clone());
         }
