@@ -647,7 +647,7 @@ mod t2016008_humanize_tests {
         let line = export_success_line("FLAC", &range, true, "（持久化警告：慢盘）", "out.flac");
         assert_eq!(
             line,
-            "导出 FLAC 完成（循环 0.000–10 秒（10.000 秒），全静音）（持久化警告：慢盘） · out.flac",
+            "导出 FLAC 完成（循环 0.000–10 秒（10.000 秒） · 区间样本精确导出（无尾部淡出），全静音）（持久化警告：慢盘） · out.flac",
             "actual: {line}"
         );
     }
