@@ -4551,7 +4551,10 @@ impl RenderArtifact {
         map.insert(
             "diagnostics".to_owned(),
             serde_json::json!({
-                "ok": true,
+                // T-FIX-2020821: ok must agree with the warnings list;
+                // a render that discloses e.g. unreadable sampler samples
+                // is not diagnostics-ok.
+                "ok": self.warnings.is_empty(),
                 "errors": [],
                 "warnings": self.warnings,
                 "info": {

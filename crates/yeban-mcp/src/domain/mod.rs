@@ -9668,6 +9668,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
             data.insert("warnings".to_owned(), Value::Array(proposal_ws.clone()));
             if let Some(Value::Object(diag)) = data.get_mut("diagnostics") {
                 diag.insert("warnings".to_owned(), Value::Array(proposal_ws));
+                diag.insert("ok".to_owned(), Value::from(false));
             }
         }
     }
@@ -9732,6 +9733,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
                 && let Some(object) = diagnostics.as_object_mut()
             {
                 object.insert("warnings".to_owned(), Value::Array(warnings.clone()));
+                object.insert("ok".to_owned(), Value::from(false));
             }
             if let Some(summary) = data.get_mut("summary")
                 && let Some(object) = summary.as_object_mut()

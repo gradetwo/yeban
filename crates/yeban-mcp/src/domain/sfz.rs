@@ -1606,6 +1606,16 @@ impl SfzLoad {
             return None;
         }
         let all_unreadable = self.sample_sources.is_empty();
+        // T-FIX-2020821: scope the silence claim to what is actually
+        // unreadable. Partially missing layers silence only the regions
+        // that reference them; the rest of the track still sounds, so a
+        // whole-track-silence hint would contradict the render receipt.
+        let silence_scope = if all_unreadable {
+            "把这件乐器绑到采样器轨（`setTrackSampler`）后 `yeban_render_master` 会**整轨数字静音**"
+        } else {
+            "把这件乐器绑到采样器轨（`setTrackSampler`）后，命中这些缺失样本的区域在 \
+             `yeban_render_master` 里是数字静音（缺层），其余样本可读的区域照常发声"
+        };
         Some(serde_json::json!({
             "code": "sfzSamplesUnreadable",
             "severity": "warning",
@@ -1615,7 +1625,7 @@ impl SfzLoad {
             "examples": failures.iter().take(5).copied().cloned().collect::<Vec<_>>(),
             "hint": format!(
                 "SFZ 定义解析并注册成功（`loaded:true` 说的只是这件事），但 {} 个样本文件读不到{}\
-                 。把这件乐器绑到采样器轨（`setTrackSampler`）后 `yeban_render_master` 会**整轨数字静音**\
+                 。{silence_scope}\
                  —— 采样器路径没有正弦回退（`yeban_render_sfz_wav` 的回退只覆盖那条导出路径）。\
                  官方仓库按登记式策略**不随包分发**采样字节：请照 `assets/samples/manifest.json` 里\
                  `instruments[].repo` + `pin`（或 `archive.url`）自行拉取，并按每条 `sha256` 校验后\
