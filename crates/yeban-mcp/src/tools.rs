@@ -1324,7 +1324,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             "分页拉取工程稀疏视图（clip_pool 默认只给摘要；全量音符需显式字段 clip_pool.full），防止海量音符撑爆 Agent 上下文",
             "；顶层 `historyCommits` 是工程级提交数，与 `commitModel`（只描述本次调用）分工不同",
             "；entities[] 可用 `sort`（default/name/nameDesc/kind/created）与 `nameQuery`/`entityKind`/`trackKind`/`clipKind` 过滤",
-            "；fields 选中的 tracks 映射受 `limit`/`offset` 窗口约束（顶层 tracksPage 回报 total/returned/hasMore/nextOffset），scenes / tempo_map / tempo_map_points / time_signature_map / time_signature_map_points 同样按 `limit`/`offset` 窗口化（顶层 scenesPage / tempoMapPage / timeSignatureMapPage 回报分页），clip_pool/clip_pool.name/clip_pool.usage 摘要映射与 clip_pool.full 受 `clipLimit`/`clipOffset` 约束（clipsPage 回报分页）；无 fields 默认投影有界：tracks 窗口化、clip_pool 摘要缺省最多 50 条，超大 routing_graph/assets/embedded_samples 省略并在 project.omittedFields 列出",
+            "；fields 选中的 tracks 映射受 `limit`/`offset` 窗口约束（顶层 tracksPage 回报 total/returned/hasMore/nextOffset），scenes / tempo_map / time_signature_map 及 *_points 同样窗口化（顶层 scenesPage / tempoMapPage / timeSignatureMapPage 报分页），clip_pool/clip_pool.name/clip_pool.usage 摘要映射与 clip_pool.full 受 `clipLimit`/`clipOffset` 约束（clipsPage 回报分页）；无 fields 默认投影有界：tracks 窗口化、clip_pool 摘要缺省最多 50 条，超大 routing_graph/assets/embedded_samples 省略并在 project.omittedFields 列出",
             " stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppAdmin,
@@ -1437,7 +1437,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "fields",
                 false,
-                "字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 有界稀疏顶层视图（tracks 按 `limit`/`offset` 窗口化并在顶层 `tracksPage` 报告分页；`clip_pool` 摘要按 `clipLimit`/`clipOffset` 窗口化且缺省最多 50 条并在顶层 `clipsPage` 报告分页；音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读；超大 routing_graph/assets/embedded_samples 省略并列入 `project.omittedFields`；全量音符需显式 `clip_pool.full`）。显式 `tracks`/`tracks.*` 映射同样受 `limit`/`offset` 约束；`scenes` 与 `tempo_map`/`tempo_map_points`/`time_signature_map`/`time_signature_map_points` 按数值 tick/身份顺序受 `limit`/`offset` 窗口化（顶层 `scenesPage`/`tempoMapPage`/`timeSignatureMapPage` 报 total/returned/hasMore/nextOffset）；轻量 `clip_pool`/`clip_pool.name`/`clip_pool.usage` 同样受 `clipLimit`/`clipOffset` 约束。`placements.loop` 是 loop 状态 slim selector：只回每条摆放的 `placementId` + `loop{enabled,startTick,endTick}`，按 `limit`/`offset` 分页（嵌套 `project.placements.page` 报 total/returned/hasMore/nextOffset），避免为查 loop 倾倒整棵 `tracks` 树",
+                "字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 有界稀疏顶层视图（tracks 按 `limit`/`offset` 窗口化并在顶层 `tracksPage` 报告分页；`clip_pool` 摘要按 `clipLimit`/`clipOffset` 窗口化且缺省最多 50 条并在顶层 `clipsPage` 报告分页；音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读；超大 routing_graph/assets/embedded_samples 省略并列入 `project.omittedFields`；全量音符需显式 `clip_pool.full`）。显式 `tracks`/`tracks.*` 映射同样受 `limit`/`offset` 约束；`scenes` 与 `tempo_map`/`time_signature_map` 及 `*_points` 受 `limit`/`offset` 窗口化（顶层 `scenesPage`/`tempoMapPage`/`timeSignatureMapPage` 报 total/returned/hasMore/nextOffset）；轻量 `clip_pool`/`clip_pool.name`/`clip_pool.usage` 同样受 `clipLimit`/`clipOffset` 约束。`placements.loop` 是 loop 状态 slim selector：只回每条摆放的 `placementId` + `loop{enabled,startTick,endTick}`，按 `limit`/`offset` 分页（嵌套 `project.placements.page` 报 total/returned/hasMore/nextOffset），避免为查 loop 倾倒整棵 `tracks` 树",
                 crate::domain::view::selector_items,
             ).with_default(ParamDefault::EmptyList),
         ],
@@ -4600,6 +4600,12 @@ fn compact_tool_description(text: &str, budget: usize) -> String {
 /// the `setTitle` branch lost its `title` property definition this way, leaving
 /// `required: ["kind", "title"]` pointing at an undeclared field).
 fn compact_input_schema(value: &mut Value, depth: usize, in_properties: bool) {
+    /// KEEP 标记原本会无限保留整段说明，曾让 `tools/list` 目录超过
+    /// 160 KB 体量判据；保留关键语义的同时给 KEEP 描述设硬上限。
+    const KEEP_DESCRIPTION_MAX_CHARS: usize = 140;
+    /// `yeban_edit_notes.ops` 的总览说明（逐 kind/批量上限/波纹/示例）
+    /// 是 agent 唯一可从 `tools/list` 读到的操作契约，逐字保留。
+    const KEEP_FULL_MARKERS: [&str; 1] = ["NoteOp 数组"];
     const KEEP: [&str; 9] = [
         "顶层 `clipId`",
         "整片段",
@@ -4638,11 +4644,19 @@ fn compact_input_schema(value: &mut Value, depth: usize, in_properties: bool) {
                 if !keep_desc {
                     map.remove("description");
                 }
-            } else if let Some(Value::String(text)) = map.get_mut("description")
-                && !KEEP.iter().any(|marker| text.contains(marker))
-                && text.chars().count() > 32
-            {
-                *text = format!("{}…", text.chars().take(32).collect::<String>());
+            } else if let Some(Value::String(text)) = map.get_mut("description") {
+                let full = KEEP_FULL_MARKERS.iter().any(|marker| text.contains(marker));
+                let keep = KEEP.iter().any(|marker| text.contains(marker));
+                let limit = if full {
+                    usize::MAX
+                } else if keep {
+                    KEEP_DESCRIPTION_MAX_CHARS
+                } else {
+                    32
+                };
+                if text.chars().count() > limit {
+                    *text = format!("{}…", text.chars().take(limit).collect::<String>());
+                }
             }
             for (key, child) in map.iter_mut() {
                 compact_input_schema(child, depth + 1, !in_properties && key == "properties");
