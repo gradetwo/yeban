@@ -3051,3 +3051,114 @@ fn duplicate_track_metadata_batch_applies_and_tempo_bounds_reject_exactly() {
         "in-range tempo point must not be clamped to 999.0"
     );
 }
+
+/// ISS-MY7IVQ3E-D2871B: disjoint lane attribute writes in one batch combine
+/// sequentially instead of being rejected as duplicateLaneTarget; overlapping
+/// attribute writes stay loudly rejected.
+#[test]
+fn complementary_automation_lane_writes_apply_together_and_overlap_rejects() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "lane-complementary", 2);
+    let track = non_master_tracks(&mut domain)[0].clone();
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setAutomationLane",
+                  "lane": { "lane": "TrackVolume", "readEnabled": false } },
+                { "kind": "setAutomationLane",
+                  "lane": { "lane": "TrackVolume", "writeMode": "Touch" } }
+            ]
+        }),
+    );
+    let query = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let lanes = query["project"]["tracks"][&track]["automation_lanes"]
+        .as_array()
+        .expect("lanes");
+    let lane = lanes
+        .iter()
+        .find(|lane| lane["target"]["TrackVolume"]["track_id"] == json!(track))
+        .unwrap_or_else(|| panic!("TrackVolume lane missing: {query}"));
+    assert_eq!(lane["read_enabled"], json!(false), "{lane}");
+    assert_eq!(lane["write_mode"], json!("Touch"), "{lane}");
+
+    let overlap = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setAutomationLane",
+                  "lane": { "lane": "TrackVolume", "readEnabled": true } },
+                { "kind": "setAutomationLane",
+                  "lane": { "lane": "TrackVolume", "readEnabled": false } }
+            ]
+        }),
+    );
+    assert_eq!(overlap["status"], json!("error"), "{overlap}");
+    assert_eq!(
+        overlap.pointer("/error/data/reason"),
+        Some(&json!("duplicateLaneTarget")),
+        "{overlap}"
+    );
+}
+
+/// ISS-MY7IVQ3E-D2871B: mixed removeAutomationPoint + setAutomationLane on
+/// the same lane must work in either order (removePoint first included).
+#[test]
+fn mixed_remove_point_then_set_lane_stays_order_independent() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "lane-mixed-order", 2);
+    let track = non_master_tracks(&mut domain)[0].clone();
+    run_tool(
+        &mut domain,
+        "yeban_edit_automation",
+        json!({
+            "trackId": track,
+            "lane": "TrackVolume",
+            "points": [
+                { "tick": 0, "value": -3.0 },
+                { "tick": 480, "value": -1.0 }
+            ]
+        }),
+    );
+    let applied = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "removeAutomationPoint",
+                  "point": { "lane": "TrackVolume", "tick": 0 } },
+                { "kind": "setAutomationLane",
+                  "lane": { "lane": "TrackVolume", "readEnabled": false } }
+            ]
+        }),
+    );
+    assert_eq!(applied["merge"]["merged"], json!(true), "{applied}");
+    let query = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let lanes = query["project"]["tracks"][&track]["automation_lanes"]
+        .as_array()
+        .expect("lanes");
+    let lane = lanes
+        .iter()
+        .find(|lane| lane["target"]["TrackVolume"]["track_id"] == json!(track))
+        .unwrap_or_else(|| panic!("TrackVolume lane missing: {query}"));
+    assert_eq!(lane["read_enabled"], json!(false), "{lane}");
+    let points = lane["points"].as_array().expect("points");
+    assert_eq!(points.len(), 1, "only tick 0 should be removed: {lane}");
+    assert_eq!(points[0]["tick"], json!(480), "{lane}");
+}

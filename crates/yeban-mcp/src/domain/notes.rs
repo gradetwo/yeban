@@ -15397,9 +15397,39 @@ fn unique_point_at(lane: &AutomationLane, tick: u64, kind: LaneKind) -> Result<E
     }
 }
 
-/// 拒绝"同一次调用里把同一条泳道写了两次"。
+/// `setAutomationLane` 一次改写的属性位掩码：bit0 readEnabled、
+/// bit1 writeMode、bit2 domain；`remove: true` 视作触及全部属性。
+fn lane_write_keys(change: LaneChange) -> u8 {
+    match change {
+        LaneChange::Remove => 0b111,
+        LaneChange::Set(patch) => {
+            u8::from(patch.read_enabled.is_some())
+                | (u8::from(patch.write_mode.is_some()) << 1)
+                | (u8::from(patch.domain.is_some()) << 2)
+        }
+    }
+}
+
+fn lane_key_names(keys: u8) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    if keys & 1 != 0 {
+        names.push("readEnabled");
+    }
+    if keys & 2 != 0 {
+        names.push("writeMode");
+    }
+    if keys & 4 != 0 {
+        names.push("domain");
+    }
+    names
+}
+
+/// 拒绝"同一次调用里同一条泳道的同一属性被写了两次"。互补属性（如一条
+/// 写 `readEnabled`、另一条写 `writeMode`）按批内顺序合并生效，不再误报
+/// `duplicateLaneTarget`（ISS-MY7IVQ3E-D2871B）；重叠属性或 `remove` 与
+/// 其它改写同批仍响亮拒绝。
 pub fn reject_duplicate_lane_targets(track_id: &EntityId, ops: &[NoteOp]) -> Result<(), Fault> {
-    let mut seen: Vec<AutomationTarget> = Vec::new();
+    let mut seen: Vec<(AutomationTarget, u8)> = Vec::new();
     for op in ops {
         let NoteOp::SetLane {
             edit,
@@ -15409,15 +15439,26 @@ pub fn reject_duplicate_lane_targets(track_id: &EntityId, ops: &[NoteOp]) -> Res
             continue;
         };
         let target = edit.spec.target(op_track_id.unwrap_or(*track_id));
-        if seen.contains(&target) {
-            return Err(fault_json!(invalid_param, format!(
-                    "同一次调用里同一条自动化泳道被写了两次: {} \
-                     (批内每条的撤销载荷都从调用前的文档读, 第二条必然对不上状态)",
-                    edit.spec.kind.as_str()
-                ), "reason": "duplicateLaneTarget",
-                    "lane": edit.spec.kind.as_str(),));
+        let keys = lane_write_keys(edit.change);
+        if let Some((_, seen_keys)) = seen
+            .iter_mut()
+            .find(|(seen_target, _)| *seen_target == target)
+        {
+            let overlap = *seen_keys & keys;
+            if overlap != 0 {
+                let attributes = lane_key_names(overlap);
+                return Err(fault_json!(invalid_param, format!(
+                        "同一次调用里同一条自动化泳道的同一属性被写了两次: {} ({})；                         互补属性可按顺序分条写，重叠属性请合并成一条",
+                        edit.spec.kind.as_str(),
+                        attributes.join("+")
+                    ), "reason": "duplicateLaneTarget",
+                        "lane": edit.spec.kind.as_str(),
+                        "attributes": attributes,));
+            }
+            *seen_keys |= keys;
+        } else {
+            seen.push((target, keys));
         }
-        seen.push(target);
     }
     Ok(())
 }
