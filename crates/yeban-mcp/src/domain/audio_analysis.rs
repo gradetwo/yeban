@@ -1099,12 +1099,23 @@ pub fn apply_project_config_patch(
         }
     }
 
+    // T-FIX-2020824: a same-value patch is a loud no-op, not a false
+    // success that claims dirty. The dirty flag here is provisional (this layer
+    // cannot see pre-existing unsaved edits); the plan layer overwrites
+    // it with the domain dirty state when nothing changed.
+    let changed = updated.export_end_config() != project.export_end_config()
+        || updated.sfz_default_amp_veltrack() != project.sfz_default_amp_veltrack()
+        || updated.master_input_trim_db() != project.master_input_trim_db()
+        || updated.master_auto_headroom_peak_db() != project.master_auto_headroom_peak_db();
     let receipt = json!({
         "exportEnd": updated.export_end_config(),
         "sfzDefaultAmpVeltrack": updated.sfz_default_amp_veltrack(),
         "masterInputTrimDb": updated.master_input_trim_db(),
         "masterAutoHeadroomPeakDb": updated.master_auto_headroom_peak_db(),
-        "dirty": true,
+        "changed": changed,
+        "applied": changed,
+        "unchanged": !changed,
+        "dirty": changed,
     });
     Ok((updated, receipt))
 }

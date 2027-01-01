@@ -9981,7 +9981,13 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
                 }),
             )
         })?;
-        let (updated, data) = audio_analysis::apply_project_config_patch(project, patch)?;
+        let (updated, mut data) = audio_analysis::apply_project_config_patch(project, patch)?;
+        if data["changed"] == Value::Bool(false) {
+            // Same-value patch: no mutation, no modified-at bump, and the
+            // receipt dirty flag reports the real pre-existing state.
+            data["dirty"] = Value::from(domain.is_dirty());
+            return Ok(Plan::Query { data });
+        }
         return Ok(Plan::ApplyProjectMutation {
             project: Box::new(updated),
             data,
