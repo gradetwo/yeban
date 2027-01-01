@@ -4714,11 +4714,9 @@ impl Op {
                 ..
             } => {
                 if *new_frozen && *track_id == doc.master_bus_track_id {
-                    return Err(ModelError::FrozenTrack {
-                        track_id: *track_id,
-                        op: self.name(),
-                        detail: "the master bus cannot be frozen (it is the output, not a freezable source)",
-                    });
+                    // 主总线并未冻结：不得借 FrozenTrack 变体报「track is
+                    // frozen」，用专属变体点名真正原因（T-FIX-2021346）。
+                    return Err(ModelError::MasterBusFrozen { id: *track_id });
                 }
                 Ok(())
             }

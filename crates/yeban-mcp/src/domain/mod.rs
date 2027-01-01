@@ -3484,7 +3484,7 @@ fn proposal_conflict_fault(
         format!("提案无法合并到当前工程: {failure}"),
         "proposalId": proposal_id.to_canonical_string(),
         "baseCommitMoved": base_moved,
-        "model": format!("{failure:?}"),
+        "model": failure.to_string(),
         "reason": "proposalConflict",
         "conflictingOps": conflicting_ops,
         "conflictingOpCount": conflicting_op_count,

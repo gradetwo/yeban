@@ -421,7 +421,7 @@ pub fn from_model(context: &str, error: &ModelError) -> Fault {
             code_for_model(error),
             format!("{context}: 时值（durationTicks）必须至少为 1 tick，不能为 0"),
             serde_json::json!({
-                "model": format!("{error:?}"),
+                "model": error.to_string(),
                 "field": "durationTicks",
                 "received": 0,
                 "min": 1,
@@ -435,7 +435,7 @@ pub fn from_model(context: &str, error: &ModelError) -> Fault {
             code_for_model(error),
             format!("{context}: {error}"),
             serde_json::json!({
-                "model": format!("{error:?}"),
+                "model": error.to_string(),
                 "reason": "sidechainSelfLoop",
                 "edgeId": edge.to_canonical_string(),
                 "sourceNode": node_id,
@@ -460,7 +460,7 @@ pub fn from_model(context: &str, error: &ModelError) -> Fault {
             code_for_model(error),
             format!("{context}: {error}。建议修复：{suggested_fix}"),
             serde_json::json!({
-                "model": format!("{error:?}"),
+                "model": error.to_string(),
                 "edgeId": edge.to_canonical_string(),
                 "edgeKind": format!("{kind:?}"),
                 "sourceId": source_node.to_canonical_string(),
@@ -473,10 +473,39 @@ pub fn from_model(context: &str, error: &ModelError) -> Fault {
             }),
         );
     }
+    // 冻结类拒绝给结构化 reason/trackId（T-FIX-2021346）：主总线不可冻结与
+    // 真冻结轨是两种状态，不得混报；`model` 只放人话散文，不漏 Debug 转储。
+    if let ModelError::MasterBusFrozen { id } = error {
+        return Fault::domain_with_data(
+            code_for_model(error),
+            format!("{context}: {error}"),
+            serde_json::json!({
+                "model": error.to_string(),
+                "reason": "masterBusCannotBeFrozen",
+                "trackId": id.to_canonical_string(),
+                "hint": "the master bus is the output and cannot be frozen; freeze a source track instead",
+                "stateChanged": false,
+            }),
+        );
+    }
+    if let ModelError::FrozenTrack { track_id, op, .. } = error {
+        return Fault::domain_with_data(
+            code_for_model(error),
+            format!("{context}: {error}"),
+            serde_json::json!({
+                "model": error.to_string(),
+                "reason": "trackFrozen",
+                "trackId": track_id.to_canonical_string(),
+                "op": op,
+                "hint": "unfreeze the track first (yeban_unfreeze_track), then retry the edit",
+                "stateChanged": false,
+            }),
+        );
+    }
     Fault::domain_with_data(
         code_for_model(error),
         format!("{context}: {error}"),
-        serde_json::json!({ "model": format!("{error:?}") }),
+        serde_json::json!({ "model": error.to_string() }),
     )
 }
 
