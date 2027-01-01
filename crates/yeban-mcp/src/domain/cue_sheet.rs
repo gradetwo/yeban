@@ -172,21 +172,6 @@ fn csv_escape_with_guard(
         text
     }
 }
-    } else {
-        (raw.to_owned(), false)
-    };
-    if fired {
-        match guarded.iter_mut().find(|(name, _)| *name == column) {
-            Some((_, count)) => *count += 1,
-            None => guarded.push((column, 1)),
-        }
-    }
-    if text.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text
-    }
-}
 
 /// Escape user text for the text cue sheet. Backslash goes first so the
 /// escapes stay reversible: `\\` is a literal backslash, `\n` / `\r` are
