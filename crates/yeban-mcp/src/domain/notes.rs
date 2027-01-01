@@ -16586,48 +16586,6 @@ pub fn placement_overlap_warnings(
     warnings
 }
 
-/// `duplicateClip` 摆放形态的重叠披露（T-FIX-2021048）：复制落盘的摆放
-/// 与 `placement.add` 同口径走 [`placement_overlap_warnings`]，不得静默
-/// 省略。只认本批 `duplicateClip` 新铸片段（不在既有 clip pool）的
-/// `AddClipPlacement`，含嵌在 `Op::Batch` 里的形态；多条 duplicate 之间
-/// 的相互重叠也由统一口径一并给出。
-pub fn duplicate_clip_overlap_warnings(
-    project: &YebanProjectV1,
-    note_ops: &[NoteOp],
-    compiled: &[Op],
-) -> Vec<Value> {
-    let placed_duplicate = note_ops.iter().any(|op| {
-        matches!(
-            op,
-            NoteOp::DuplicateClip {
-                track_id: Some(_),
-                start_tick: Some(_),
-                ..
-            }
-        )
-    });
-    if !placed_duplicate {
-        return Vec::new();
-    }
-    fn collect(project: &YebanProjectV1, ops: &[Op], updates: &mut Vec<(EntityId, ClipPlacement)>) {
-        for op in ops {
-            match op {
-                Op::AddClipPlacement {
-                    track_id,
-                    placement,
-                } if !project.clip_pool.contains_key(&placement.clip_id) => {
-                    updates.push((*track_id, *placement));
-                }
-                Op::Batch { ops, .. } => collect(project, ops, updates),
-                _ => {}
-            }
-        }
-    }
-    let mut updates = Vec::new();
-    collect(project, compiled, &mut updates);
-    placement_overlap_warnings(project, &updates)
-}
-
 /// 解析 `arguments.placement`，按 `placement.kind` 分发到三种**摆放编辑**。
 pub fn parse_placement_edit(
     project: &YebanProjectV1,

@@ -5866,11 +5866,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         no_op_count = skipped_no_op;
         (compiled, sim)
     };
-    // T-FIX-2021048: duplicateClip 落盘摆放与 placement.add 同口径披露
-    // placementOverlap，不再 warnings=[] 静默省略。
-    transform_warnings.extend(notes::duplicate_clip_overlap_warnings(
-        project, &note_ops, &compiled,
-    ));
+    // duplicateClip 落盘摆放的重叠披露由 proposal_warnings 按
+    // AddClipPlacement 统一给出（T-FIX-2021122），此处不再重复 extend。
     let pre_placement_len = compiled.len();
     let placement_description = match placement.as_ref() {
         Some(notes::PlacementEdit::Add(placement)) => {
@@ -6353,7 +6350,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let mut warnings = merge_warnings.clone();
         warnings.extend(transform_warnings);
         warnings.extend(mutation_warnings);
-        warnings.extend(placement_warnings);
         return Ok(Plan::Propose {
             draft: Box::new(ProposalDraft {
                 kind: "notes",
@@ -6403,7 +6399,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         *ids_slot = Value::Object(resolved_ids);
         warnings_slot.extend(transform_warnings);
         warnings_slot.extend(mutation_warnings);
-        warnings_slot.extend(placement_warnings);
     }
     Ok(plan)
 }
@@ -17227,7 +17222,96 @@ fn proposal_warnings(
     warnings.extend(inaudible_edit_warnings(project, ops));
     warnings.extend(frozen_mix_edit_warnings(project, ops));
     warnings.extend(placement_cue_impact_warnings(base_project, ops));
+    warnings.extend(placement_overlap_proposal_warnings(
+        base_project,
+        project,
+        ops,
+    ));
     warnings
+}
+
+/// 本次提案新增/移动/改长摆放与同轨既有摆放重叠时逐条披露
+/// `placementOverlap`（T-FIX-2021122）：与直接编辑同口径走
+/// `notes::placement_overlap_warnings`。提案创建、合并与试听共用
+/// `proposal_warnings`，合并回执不得把创建时已披露的重叠丢成
+/// `warnings=[]`；主线在提案后移动导致合并时才重叠的同样在此披露。
+/// 只认本批 ops 触及的摆放，既有重叠不重复报。
+fn placement_overlap_proposal_warnings(
+    base_project: &YebanProjectV1,
+    project: &YebanProjectV1,
+    ops: &[Op],
+) -> Vec<Value> {
+    fn lookup(
+        base_project: &YebanProjectV1,
+        project: &YebanProjectV1,
+        track_id: &EntityId,
+        placement_id: &EntityId,
+    ) -> Option<yeban_model::ClipPlacement> {
+        project
+            .tracks
+            .get(track_id)
+            .and_then(|track| track.clips.get(placement_id))
+            .or_else(|| {
+                base_project
+                    .tracks
+                    .get(track_id)
+                    .and_then(|track| track.clips.get(placement_id))
+            })
+            .copied()
+    }
+    let mut updates: Vec<(EntityId, yeban_model::ClipPlacement)> = Vec::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::AddClipPlacement {
+            track_id,
+            placement,
+        } => updates.push((*track_id, *placement)),
+        Op::MoveClipPlacement {
+            track_id,
+            placement_id,
+            new_start_tick,
+            ..
+        } => {
+            if let Some(mut updated) = lookup(base_project, project, track_id, placement_id) {
+                updated.start_tick = *new_start_tick;
+                updates.push((*track_id, updated));
+            }
+        }
+        Op::MoveClipPlacementToTrack {
+            from_track,
+            to_track,
+            placement_id,
+            new_start_tick,
+            ..
+        } => {
+            if let Some(mut updated) = lookup(base_project, project, to_track, placement_id)
+                .or_else(|| lookup(base_project, project, from_track, placement_id))
+            {
+                updated.start_tick = *new_start_tick;
+                updates.push((*to_track, updated));
+            }
+        }
+        Op::SetClipPlacementDuration {
+            track_id,
+            placement_id,
+            new_duration_ticks,
+            ..
+        } => {
+            if let Some(mut updated) = lookup(base_project, project, track_id, placement_id) {
+                updated.duration_ticks = *new_duration_ticks;
+                updates.push((*track_id, updated));
+            }
+        }
+        _ => {}
+    });
+    // 同一摆放被多条 op 触及时只保留最后形态，避免重复警告。
+    let mut deduped: Vec<(EntityId, yeban_model::ClipPlacement)> = Vec::new();
+    for update in updates.into_iter().rev() {
+        if !deduped.iter().any(|(_, kept)| kept.id == update.1.id) {
+            deduped.push(update);
+        }
+    }
+    deduped.reverse();
+    notes::placement_overlap_warnings(project, &deduped)
 }
 
 /// 本次提案删除或移动带 placement cue 的摆放时逐条披露（T-FIX-2020598）：
