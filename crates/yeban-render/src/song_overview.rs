@@ -608,7 +608,7 @@ where
                 track: node,
                 reason: SkippedReason::PluginInstrument,
             });
-        } else if timbre.scheduled_notes(node) > 0 {
+        } else if timbre.scheduled_notes(node) > 0 || timbre.has_cc_trigger_regions(node) {
             let pan = centered_pan_gains(track.pan, |pan| {
                 pan_gains(pan, PanLaw::from_model(project.audio_config.pan_law))
             });
@@ -971,7 +971,9 @@ where
                             track: node,
                             reason: SkippedReason::PluginInstrument,
                         });
-                    } else if !is_muted_other && timbre.scheduled_notes(node) > 0 {
+                    } else if !is_muted_other
+                        && (timbre.scheduled_notes(node) > 0 || timbre.has_cc_trigger_regions(node))
+                    {
                         let pan = centered_pan_gains(track.pan, |pan| {
                             pan_gains(pan, PanLaw::from_model(base_project.audio_config.pan_law))
                         });

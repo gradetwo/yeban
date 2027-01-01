@@ -2809,6 +2809,20 @@ impl DemandLoadFilter {
                 return false;
             }
         }
+        // CC 触发区域（`on_loccN`/`on_hiccN`，T-FIX-2021099）：由 MidiCc
+        // 泳道跨门触发，不依赖音符——`key=-1`（trigger_by_note=false）或
+        // 本轨音符键位未命中都不得把样本剪掉，否则引擎摊平得到 NO_SAMPLE，
+        // 跨门触发静默无声。门控可达性已在上方逐门判过；这里再要求每个
+        // 触发控制器确有 CC 来源（泳道/宏级联/set_cc 种子），无来源时
+        // 值恒定、无跨门，保持不解码。
+        if !region.cc_triggers.is_empty()
+            && region
+                .cc_triggers
+                .iter()
+                .all(|gate| self.cc_reachable.contains_key(&gate.cc))
+        {
+            return true;
+        }
         if !region.trigger_by_note {
             return false;
         }

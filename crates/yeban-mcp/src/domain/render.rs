@@ -10070,7 +10070,10 @@ fn build_source(
     // T-FIX-2020815: an inaudible (muted / solo-excluded) track must not
     // sound through its MIDI source either; audio clips and hosted
     // plugins are already gated on audibility; MIDI was the leak.
-    let midi = if !audible || plugin.is_some() || timbre.scheduled_notes(track.id) == 0 {
+    let midi = if !audible
+        || plugin.is_some()
+        || (timbre.scheduled_notes(track.id) == 0 && !timbre.has_cc_trigger_regions(track.id))
+    {
         None
     } else {
         let (engine_l, engine_r) = centered_pan_gains(source_pan, pan_gains);

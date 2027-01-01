@@ -382,6 +382,19 @@ impl EngineTimbre {
             .map_or(0, NoteSchedule::len)
     }
 
+    /// 该轨的 SFZ 是否含 CC 触发区域（`on_loccN`/`on_hiccN`，T-FIX-2021099）：
+    /// 这类轨即使没有排程音符也必须装配引擎源，否则 MidiCc 泳道跨门
+    /// 触发无处落地、静默无声。
+    #[must_use]
+    pub fn has_cc_trigger_regions(&self, track: EntityId) -> bool {
+        self.snapshot.sfz().get(&track).is_some_and(|plan| {
+            plan.prepared()
+                .regions()
+                .iter()
+                .any(|region| !region.cc_trigger_gates().is_empty())
+        })
+    }
+
     /// 该轨的调度表克隆（ADR-0069：插件源与引擎源读**同一份**快照投影，
     #[must_use]
     pub fn schedule(&self, track: EntityId) -> Option<NoteSchedule> {
