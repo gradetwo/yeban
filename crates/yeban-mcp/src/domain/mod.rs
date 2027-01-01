@@ -386,6 +386,15 @@ impl Domain {
         Ok(())
     }
 
+    /// 登记一份会话内用户预制快照（`yeban_apply_preset` 解析后调用）。
+    /// 保存打包只从内存快照取引用预制，用户库文件删除/损坏不再困死保存。
+    fn register_embedded_preset(&mut self, preset: &Preset) {
+        if preset.id.starts_with("user:") {
+            self.embedded_presets
+                .insert(preset.id.clone(), preset.clone());
+        }
+    }
+
     /// 按 `instrumentId` 取一份已装载的 SFZ（只读；`yeban_render_sfz_wav` 的唯一来源）。
     #[must_use]
     pub fn sfz_instrument(&self, id: u64) -> Option<&sfz::SfzLoad> {
@@ -1493,6 +1502,9 @@ pub enum Plan {
         /// 的增量化提交路径（只做前置条件与变更集校验，不克隆/不重扫整个
         /// clip pool、不重算全工程摘要）。
         fast_edit: Option<Box<FastEdit>>,
+        /// `yeban_apply_preset` 解析用户预制得到的会话快照；提案/合并成功后
+        /// 登记进 `Domain::embedded_presets`，保存不再回读用户库文件。
+        preset_snapshot: Option<Box<Preset>>,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -4049,7 +4061,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         store::LoadMigrationMode::Strict
     };
-    let (loaded, migration) = match store::load_project_with_migration(
+    let (mut loaded, migration) = match store::load_project_with_migration(
         &path,
         &yeban_model::container::ContainerLimits::default(),
         migration_mode,
@@ -4061,6 +4073,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     let embedded = preset::parse_embedded_presets(&loaded.embedded_presets)?;
     preset::validate_preset_references(&loaded.project, &embedded)?;
+    preset::capture_open_user_presets(&loaded.project, &mut loaded.embedded_presets, &embedded)?;
     let digest = store::digest_of_project(&loaded.project)?;
     let already_open = domain
         .active_path()
@@ -5195,6 +5208,7 @@ fn propose_draft_impl(
         resolved_ids: Value::Object(Default::default()),
         fast_placement_move: None,
         fast_edit: None,
+        preset_snapshot: None,
     })
 }
 
@@ -6497,6 +6511,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 receipt_clip_id: needs_clip.then_some(clip_id),
             })),
             fast_edit: None,
+            preset_snapshot: None,
         });
     }
     // ISS-MY88NOJA-AE5998：单写（摆放新增 / 音轨元数据）且 autoMerge:true 时
@@ -6557,6 +6572,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 receipt,
                 merge_warnings,
             })),
+            preset_snapshot: None,
         });
     }
     let mut plan = propose_draft_with_receipt_and_sim(
@@ -8843,6 +8859,14 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } = &mut drafted
     {
         *slot = track_ref.echo_value();
+    }
+    if let Plan::Propose {
+        preset_snapshot: slot,
+        ..
+    } = &mut drafted
+        && preset.id.starts_with("user:")
+    {
+        *slot = Some(Box::new(preset));
     }
     Ok(drafted)
 }
@@ -12839,8 +12863,9 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             resolved_ids,
             fast_placement_move,
             fast_edit,
+            preset_snapshot,
         } => {
-            if let Some(fast) = fast_edit {
+            let result = if let Some(fast) = fast_edit {
                 apply_fast_edit(
                     domain,
                     *draft,
@@ -12867,7 +12892,13 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     &sound_sources,
                     &resolved_ids,
                 )
+            };
+            if result.is_ok()
+                && let Some(snapshot) = preset_snapshot
+            {
+                domain.register_embedded_preset(&snapshot);
             }
+            result
         }
         Plan::Merge {
             proposal_id,

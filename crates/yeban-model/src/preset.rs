@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::ids::bounded_echo;
+use crate::ids::{EntityId, bounded_echo};
 use crate::project::MacroParameter;
 
 /// 预制格式的现行 major 版本。
@@ -352,6 +352,9 @@ pub struct Preset {
     pub format: u32,
     /// 标识：`sys:<乐器 slug>:<预制名>` 或 `user:<ulid>`。
     pub id: String,
+    /// 另存时的源轨身份（区分可移植自映射与跨轨引用；旧文件缺省 `None`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_track_id: Option<EntityId>,
     /// 显示名（可改，标识不变；凭名引用只认标识）。
     pub name: String,
     /// 适用乐器 slug（工厂 SFZ 与 `assets/samples/manifest.json` 条目一致；

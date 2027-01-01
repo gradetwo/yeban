@@ -1897,6 +1897,47 @@ pub fn validate_preset_references(
     Ok(())
 }
 
+/// 打开工程时把已引用但尚未内嵌的用户预制快照补进容器条目；这样库文件
+/// 在打开后被删除/写坏也不会让保存回读失败而困死编辑（ISS-MYAH5QDL-AE8264）。
+pub fn capture_open_user_presets(
+    project: &YebanProjectV1,
+    entries: &mut Vec<(String, Vec<u8>)>,
+    embedded: &BTreeMap<String, Preset>,
+) -> Result<(), Fault> {
+    let mut seen: BTreeSet<String> = embedded.keys().cloned().collect();
+    for track in project.tracks.values() {
+        let Some(id) = track
+            .preset
+            .as_deref()
+            .and_then(|state| state.preset_id.as_deref())
+            .filter(|id| id.starts_with("user:"))
+        else {
+            continue;
+        };
+        if !seen.insert(id.to_owned()) {
+            continue;
+        }
+        let preset = resolve_preset(embedded, id)?;
+        let bytes = serde_json::to_vec(&preset)
+            .map_err(|error| preset_fault(format!("内嵌预制 `{id}` 序列化失败：{error}")))?;
+        if bytes.len() > PRESET_MAX_BYTES {
+            return Err(preset_fault(format!(
+                "内嵌预制 `{id}` 超过 64 KiB 上限（{} 字节）",
+                bytes.len()
+            )));
+        }
+        let entry = some_or_return!(
+            embedded_entry_name(id),
+            Err(preset_fault(format!(
+                "用户预制标识 `{id}` 无法映射成包内条目名"
+            )))
+        );
+        entries.push((entry, bytes));
+    }
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(())
+}
+
 /// 解析 `categories` 实参：缺省 = 全部六类；未知类名 ⇒ 响亮拒绝。
 pub fn parse_categories(raw: Option<&Value>, locale: Locale) -> Result<Vec<&'static str>, Fault> {
     let raw = some_or_return!(raw, Ok(PRESET_CATEGORIES.to_vec()));
@@ -2676,7 +2717,33 @@ pub fn build_apply_ops(
         let mut new_macros: Vec<MacroParameter> = Vec::with_capacity(preset.macros.len());
         for macro_parameter in &preset.macros {
             let mut rebound: Vec<MacroMapping> = Vec::with_capacity(macro_parameter.mappings.len());
+            let source_track_id = preset.source_track_id;
             for mapping in &macro_parameter.mappings {
+                let mapping_track = mapping.target.track_id();
+                let is_cross_track = mapping_track != *track_id
+                    && source_track_id.is_some_and(|source| mapping_track != source);
+                if is_cross_track {
+                    let original = mapping.target;
+                    match original.validate_against(project) {
+                        Ok(()) => rebound.push(MacroMapping {
+                            target: original,
+                            depth: mapping.depth,
+                        }),
+                        Err(error) => {
+                            let original_track = original.track_id().to_canonical_string();
+                            let applied_track = track_id.to_canonical_string();
+                            warnings.push(format!(
+                                "preset `{}` cleared non-portable cross-track macro `{}` mapping {original:?} to track {original_track}: target is unavailable ({error}); cross-track mappings are never rewritten onto the applied track {applied_track}",
+                                preset.id, macro_parameter.name,
+                            ));
+                            sends_skipped.push(format!(
+                                "macro `{}` cross-track mapping {original:?} (target track {original_track})",
+                                macro_parameter.name,
+                            ));
+                        }
+                    }
+                    continue;
+                }
                 let target = match mapping.target {
                     AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
                         track_id: *track_id,
@@ -3437,6 +3504,11 @@ fn rebase_saved_macros(
     let mut macros = track.macros.clone();
     for macro_parameter in &mut macros {
         for mapping in &mut macro_parameter.mappings {
+            // 跨轨映射不属于本轨预制设备链：原样保留目标轨身份与索引，绝不按本轨
+            // 设备链重基/改写；应用时目标轨缺失再由 build_apply_ops 点名清除。
+            if mapping.target.track_id() != track.id {
+                continue;
+            }
             if let AutomationTarget::SendGain { edge_id, .. } = mapping.target {
                 let aux = project
                     .routing_graph
@@ -3636,6 +3708,7 @@ pub fn build_save_preset(
     let mut preset = Preset {
         format: yeban_model::preset::PRESET_FORMAT_VERSION,
         id: id.clone(),
+        source_track_id: Some(*track_id),
         name: name.to_owned(),
         instrument: instrument_slug,
         instrument_sfz,
@@ -4112,6 +4185,7 @@ mod tests {
         Preset {
             format: PRESET_FORMAT_VERSION,
             id: id.to_owned(),
+            source_track_id: None,
             name: name.to_owned(),
             instrument: instrument.to_owned(),
             instrument_sfz: String::new(),
@@ -5506,6 +5580,7 @@ mod stacked_devices_tests {
         let preset = Preset {
             format: 1,
             id: "user:stack-test".to_owned(),
+            source_track_id: None,
             name: "Stack Test".to_owned(),
             instrument: "internal".to_owned(),
             instrument_sfz: String::new(),
@@ -5575,6 +5650,7 @@ mod stacked_devices_tests {
         let preset = Preset {
             format: 1,
             id: "user:bad-macro-param".to_owned(),
+            source_track_id: None,
             name: "Bad Macro Param".to_owned(),
             instrument: "internal".to_owned(),
             instrument_sfz: String::new(),
