@@ -11430,6 +11430,14 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         CueSheet(Box<cue_sheet::CueSheetArtifact>),
     }
     let range = export_range::resolve(project, &call.arguments)?;
+    // T-FIX-2021106: 切片前工程内容计数，用于区分「区间不覆盖内容」
+    // 与「真空工程」，避免前者误报空工程。
+    let project_sections = project.sections.len() as u64;
+    let project_placements: u64 = project
+        .tracks
+        .values()
+        .map(|track| track.clips.len() as u64)
+        .sum();
     let sliced;
     let (project, slice_stats) = match &range {
         Some(range) => {
@@ -11459,14 +11467,37 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         };
         let artifact = cue_sheet::plan(project, format);
         // ISS-MY9WYRAM-C54773: 空工程 cue sheet 不得静默假成功落空表。
+        // T-FIX-2021106: 区间不覆盖内容（工程本身有摆放/section）与
+        // 真空工程分开披露，reason/message/hint 不自相矛盾。
         if artifact.cues == 0 && artifact.sections == 0 {
+            if let Some(range) = &range
+                && (project_sections > 0 || project_placements > 0)
+            {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "所选区间 [{}, {}) 内没有 cue 或 section，拒绝生成空 cue sheet；工程本身有 {project_sections} 个 section、{project_placements} 个摆放",
+                        range.start_tick,
+                        range
+                            .end_tick
+                            .map_or_else(|| "内容末端".to_owned(), |end| end.to_string()),
+                    ),
+                    "reason": "cueSheetRangeEmpty",
+                    "cues": 0,
+                    "sections": 0,
+                    "projectSections": project_sections,
+                    "projectPlacements": project_placements,
+                    "range": range.to_value(),
+                    "hint": "扩大或移动区间选择器以覆盖内容，或去掉区间选择器导出全工程",
+                ));
+            }
             return Err(fault_json!(
                 invalid_param,
                 "工程没有可导出的 cue 或 section（空工程），拒绝生成空 cue sheet".to_owned(),
                 "reason": "emptyCueSheet",
                 "cues": 0,
                 "sections": 0,
-                "hint": "先添加摆放/section，或检查区间选择器是否覆盖内容",
+                "hint": "先添加摆放/section 后再导出 cue sheet",
             ));
         }
         (Choice::CueSheet(Box::new(artifact)), format.extension())
@@ -22764,6 +22795,52 @@ mod export_range_regression_tests {
             result.to_string().contains("emptyCueSheet"),
             "reason must name emptyCueSheet: {result}"
         );
+    }
+
+    /// T-FIX-2021106: range covering no content on a non-empty project
+    /// must not misreport an empty project.
+    #[test]
+    fn t20270101_cue_sheet_range_empty_not_empty_project() {
+        for format in ["cueSheetText", "cueSheetCsv"] {
+            let mut domain = seeded("cue-range-empty", yeban_model::samples::filled_project());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({
+                        "format": format,
+                        "startTick": 10_000_000,
+                        "endTick": 10_001_920,
+                    }),
+                ),
+            )
+            .expect("error envelope");
+            assert_eq!(result["status"], "error", "{result}");
+            let text = result.to_string();
+            assert!(text.contains("cueSheetRangeEmpty"), "{result}");
+            assert!(!text.contains("emptyCueSheet"), "{result}");
+            assert!(!text.contains("空工程"), "{result}");
+            assert!(text.contains("10000000"), "{result}");
+        }
+        // Truly empty project with a range still reports emptyCueSheet.
+        let mut domain = seeded(
+            "cue-range-truly-empty",
+            yeban_model::YebanProjectV1::default(),
+        );
+        let result = execute(
+            &mut domain,
+            &call(
+                "yeban_export_musicxml",
+                serde_json::json!({
+                    "format": "cueSheetText",
+                    "startTick": 0,
+                    "endTick": 1920,
+                }),
+            ),
+        )
+        .expect("error envelope");
+        assert_eq!(result["status"], "error", "{result}");
+        assert!(result.to_string().contains("emptyCueSheet"), "{result}");
     }
 
     /// ISS-MY9ZPVUY-F1C0BF: tick range export echoes range + slice stats.
