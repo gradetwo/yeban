@@ -11524,6 +11524,169 @@ fn op_is_same_value(op: &Op) -> bool {
             old_config,
             new_config,
         } => old_config == new_config,
+        // ISS-MYC9CIX1-E9D758 / ISS-MYBOIT3Q-1CA133：绝对写入的同值重写
+        // （setClipGain / setTrackName / setClipName / setTrackMute /
+        // setClipPlacementMuted 等）同样不产生空撤销步，走 noOpCount /
+        // noOp warning 的既有披露口径。
+        Op::SetClipName {
+            old_name, new_name, ..
+        } => old_name == new_name,
+        Op::SetClipGain {
+            old_gain_db,
+            new_gain_db,
+            ..
+        } => old_gain_db == new_gain_db,
+        Op::SetClipAsset {
+            old_asset,
+            new_asset,
+            ..
+        } => old_asset == new_asset,
+        Op::SetTrackName {
+            old_name, new_name, ..
+        } => old_name == new_name,
+        Op::SetTrackMute {
+            old_mute, new_mute, ..
+        } => old_mute == new_mute,
+        Op::SetTrackSolo {
+            old_solo, new_solo, ..
+        } => old_solo == new_solo,
+        Op::SetTrackSoloSafe {
+            old_solo_safe,
+            new_solo_safe,
+            ..
+        } => old_solo_safe == new_solo_safe,
+        Op::SetTrackColor {
+            old_color,
+            new_color,
+            ..
+        } => old_color == new_color,
+        Op::SetTrackFolder {
+            old_folder,
+            new_folder,
+            ..
+        } => old_folder == new_folder,
+        Op::SetTrackCollapsed {
+            old_collapsed,
+            new_collapsed,
+            ..
+        } => old_collapsed == new_collapsed,
+        Op::SetTrackArmed {
+            old_armed,
+            new_armed,
+            ..
+        } => old_armed == new_armed,
+        Op::SetTrackFrozen {
+            old_frozen,
+            new_frozen,
+            ..
+        } => old_frozen == new_frozen,
+        Op::SetTrackDelay {
+            old_delay_samples,
+            new_delay_samples,
+            ..
+        } => old_delay_samples == new_delay_samples,
+        Op::SetTrackPolarity {
+            old_invert,
+            new_invert,
+            ..
+        } => old_invert == new_invert,
+        Op::SetTrackTune {
+            old_tune_cents,
+            new_tune_cents,
+            ..
+        } => old_tune_cents == new_tune_cents,
+        Op::SetTrackMidiProgram {
+            old_program,
+            new_program,
+            ..
+        } => old_program == new_program,
+        Op::SetTrackSampler {
+            old_sampler,
+            new_sampler,
+            ..
+        } => old_sampler == new_sampler,
+        Op::SetTrackInputRouting {
+            old_input_channels,
+            new_input_channels,
+            ..
+        } => old_input_channels == new_input_channels,
+        Op::SetClipPlacementDuration {
+            old_duration_ticks,
+            new_duration_ticks,
+            ..
+        } => old_duration_ticks == new_duration_ticks,
+        Op::SetClipPlacementMuted {
+            old_muted,
+            new_muted,
+            ..
+        } => old_muted == new_muted,
+        Op::SetClipPlacementSolo {
+            old_solo, new_solo, ..
+        } => old_solo == new_solo,
+        Op::SetClipPlacementOffset {
+            old_offset_samples,
+            new_offset_samples,
+            ..
+        } => old_offset_samples == new_offset_samples,
+        Op::SetClipPlacementSourceStart {
+            old_source_start_samples,
+            new_source_start_samples,
+            ..
+        } => old_source_start_samples == new_source_start_samples,
+        Op::SetClipPlacementLoop {
+            old_loop_config,
+            new_loop_config,
+            ..
+        } => old_loop_config == new_loop_config,
+        Op::SetClipPlacementFade {
+            old_fade_in_ticks,
+            old_fade_out_ticks,
+            new_fade_in_ticks,
+            new_fade_out_ticks,
+            ..
+        } => old_fade_in_ticks == new_fade_in_ticks && old_fade_out_ticks == new_fade_out_ticks,
+        Op::SetDeviceName {
+            old_name, new_name, ..
+        } => old_name == new_name,
+        Op::SetDeviceIrAsset {
+            old_ir_asset,
+            new_ir_asset,
+            ..
+        } => old_ir_asset == new_ir_asset,
+        Op::SetPluginBinding {
+            old_binding,
+            new_binding,
+            ..
+        } => old_binding == new_binding,
+        Op::SetAudioConfig {
+            old_config,
+            new_config,
+            ..
+        } => old_config == new_config,
+        Op::SetRngSeed {
+            old_seed, new_seed, ..
+        } => old_seed == new_seed,
+        Op::SetAuthor {
+            old_author,
+            new_author,
+            ..
+        } => old_author == new_author,
+        Op::SetTitle {
+            old_title,
+            new_title,
+            ..
+        } => old_title == new_title,
+        Op::SetDescription {
+            old_description,
+            new_description,
+            ..
+        } => old_description == new_description,
+        Op::SetTags {
+            old_tags, new_tags, ..
+        } => old_tags == new_tags,
+        Op::SetMacro {
+            old_val, new_val, ..
+        } => old_val == new_val,
         _ => false,
     }
 }
@@ -12295,6 +12458,7 @@ fn compile_inner_tracked(
         })
     {
         let mut compiled = Vec::with_capacity(ops.len());
+        let mut no_op_count = 0usize;
         let mut names: BTreeMap<EntityId, String> = BTreeMap::new();
         let mut colors: BTreeMap<EntityId, Option<String>> = BTreeMap::new();
         for op in ops {
@@ -12309,11 +12473,15 @@ fn compile_inner_tracked(
                         .get(track_id)
                         .cloned()
                         .unwrap_or_else(|| track.name.clone());
-                    compiled.push(Op::SetTrackName {
+                    let compiled_op = Op::SetTrackName {
                         track_id: *track_id,
                         old_name,
                         new_name: new_name.clone(),
-                    });
+                    };
+                    if let Some(compiled_op) = filter_same_value_ops(compiled_op, &mut no_op_count)
+                    {
+                        compiled.push(compiled_op);
+                    }
                     names.insert(*track_id, new_name.clone());
                 }
                 NoteOp::SetTrackColor {
@@ -12327,17 +12495,21 @@ fn compile_inner_tracked(
                         .get(track_id)
                         .cloned()
                         .unwrap_or_else(|| track.color.clone());
-                    compiled.push(Op::SetTrackColor {
+                    let compiled_op = Op::SetTrackColor {
                         track_id: *track_id,
                         old_color,
                         new_color: new_color.clone(),
-                    });
+                    };
+                    if let Some(compiled_op) = filter_same_value_ops(compiled_op, &mut no_op_count)
+                    {
+                        compiled.push(compiled_op);
+                    }
                     colors.insert(*track_id, new_color.clone());
                 }
                 _ => unreachable!("已确认仅含音轨元数据形态"),
             }
         }
-        return Ok((compiled, None, 0));
+        return Ok((compiled, None, no_op_count));
     }
     let mut compiled = Vec::with_capacity(ops.len());
     let structural_fast = ops.iter().all(|op| {
