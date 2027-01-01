@@ -325,7 +325,7 @@ impl Progression {
     /// 解析 `"I-V-vi-IV"` / `"ii V I"` / `"i, VI, III, VII"` / `"I|V|vi|IV"`。
     pub fn parse(text: &str) -> Result<Self, TheoryError> {
         let mut degrees = Vec::new();
-        for token in progression_tokens(text) {
+        for token in progression_tokens(text)? {
             degrees.push(Degree::parse(&token)?);
         }
         Self::new(degrees, Meter::COMMON, 4)
@@ -491,12 +491,43 @@ pub fn expand_progression(
 }
 
 /// 走向文本的分词规则（[`Progression::parse`] 与 [`expand_chord_symbols`] 共用
-fn progression_tokens(text: &str) -> Vec<String> {
-    text.split(['-', ' ', '\t', ',', '|', '\u{00b7}', '\u{2013}'])
-        .map(str::trim)
-        .filter(|token| !token.is_empty())
-        .map(str::to_owned)
-        .collect()
+fn progression_tokens(text: &str) -> Result<Vec<String>, TheoryError> {
+    const WHITESPACE: [char; 2] = [' ', '\t'];
+    const SEPARATORS: [char; 6] = ['-', ',', '|', '\u{00b7}', '\u{2013}', ' '];
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut saw_non_whitespace_separator = false;
+    for ch in text.chars() {
+        if WHITESPACE.contains(&ch) {
+            if !current.is_empty() {
+                tokens.push(std::mem::take(&mut current));
+                saw_non_whitespace_separator = false;
+            }
+            continue;
+        }
+        if SEPARATORS.contains(&ch) {
+            if !current.is_empty() {
+                tokens.push(std::mem::take(&mut current));
+            } else if tokens.is_empty() || saw_non_whitespace_separator {
+                return Err(TheoryError::EmptyProgressionToken);
+            }
+            saw_non_whitespace_separator = true;
+            continue;
+        }
+        current.push(ch);
+        saw_non_whitespace_separator = false;
+    }
+    if current.is_empty() {
+        if saw_non_whitespace_separator {
+            return Err(TheoryError::EmptyProgressionToken);
+        }
+    } else {
+        tokens.push(current);
+    }
+    if tokens.is_empty() {
+        return Err(TheoryError::EmptyProgression);
+    }
+    Ok(tokens)
 }
 
 /// 把**绝对和弦符号**走向（`"Dm7-G7-Cmaj7"`、`"F#m7b5 B7 Em"` 一类文本）展开成
@@ -505,10 +536,7 @@ pub fn expand_chord_symbols(
     meter: Meter,
     bars: u32,
 ) -> Result<Vec<ChordSpan>, TheoryError> {
-    let tokens = progression_tokens(text);
-    if tokens.is_empty() {
-        return Err(TheoryError::EmptyProgression);
-    }
+    let tokens = progression_tokens(text)?;
     let chords = tokens
         .iter()
         .map(|token| Chord::from_symbol(token))

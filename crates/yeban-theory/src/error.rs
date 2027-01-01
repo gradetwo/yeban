@@ -51,6 +51,10 @@ pub enum TheoryError {
     #[error("progression is empty")]
     EmptyProgression,
 
+    /// 走向文本含空 token（重复分隔符或首尾分隔符，例如 `I--V` / `-I` / `I-`）。
+    #[error("progression contains an empty chord token")]
+    EmptyProgressionToken,
+
     /// `bars` 为 0：小节数为 0 的走向没有定义。
     #[error("bars must be non-zero")]
     ZeroBars,
@@ -135,6 +139,7 @@ impl TheoryError {
                 | Self::DegreeSymbolUnknown
                 | Self::DegreeNumberOutOfRange
                 | Self::EmptyProgression
+                | Self::EmptyProgressionToken
                 | Self::ZeroBars
                 | Self::ProgressionTooDense { .. }
                 | Self::TooFewVoices { .. }
