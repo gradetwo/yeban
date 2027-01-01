@@ -5520,6 +5520,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                      顶层 `trackId` 也未给出（两处都缺）",
                     note_ops[index].kind_name()
                 ), "reason": "trackIdRequired",
+                    "field": missing,
                     "missing": missing,
                     "opIndex": index,
                     "requiredByKinds": [note_ops[index].kind_name()],
@@ -5548,6 +5549,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                      或给每条 op 自带 `trackId`（`setTrackName` / `setTrackColor` / `setParam` / \
                      开关与设备形态都支持逐条点名）。"
                 ), "reason": "trackIdRequired",
+                    "field": "trackId",
                     "missing": "trackId",
                     "opIndex": index,
                     "requiredByKinds": required_by,
