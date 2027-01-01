@@ -17499,6 +17499,71 @@ fn resolve_batch_remove(
         &entries,
         Value::Null,
     )?;
+    // 冻结预检汇总全部阻挡项（ISS-MYC8W4B4-BE4A91）：模型层只报首个
+    // FrozenTrack 的内部 trackId，调用方无从知道选区里哪些 placementId
+    // 落在哪些冻结轨上；这里整批原子拒绝并逐条点名。
+    let blockers: Vec<Value> = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (placement_id, actual_track_id, _))| {
+            let track = project.tracks.get(actual_track_id)?;
+            track.is_frozen().then(|| {
+                serde_json::json!({
+                    "placementId": placement_id.to_canonical_string(),
+                    "trackId": actual_track_id.to_canonical_string(),
+                    "trackName": track.name,
+                    "batchIndex": index,
+                    "index": index,
+                })
+            })
+        })
+        .collect();
+    if !blockers.is_empty() {
+        let blocking_track_count = blockers
+            .iter()
+            .filter_map(|blocker| blocker["trackId"].as_str())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        let summary = blockers
+            .iter()
+            .map(|blocker| {
+                format!(
+                    "摆放 {} 位于冻结音轨「{}」({})",
+                    blocker["placementId"].as_str().unwrap_or_default(),
+                    blocker["trackName"].as_str().unwrap_or_default(),
+                    blocker["trackId"].as_str().unwrap_or_default(),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("；");
+        let blocker_count = blockers.len();
+        let first = blockers[0].clone();
+        return Err(Fault::conflict(
+            format!(
+                "批量 remove 的 `placementIds` 中有 {} 条位于 {} 条冻结音轨，整批 {total} 条全部未删除：{summary}；请先解冻这些音轨，或把这些 placementId 移出选区后重试",
+                blockers.len(),
+                blocking_track_count,
+            ),
+            with_batch_counts(
+                PLACEMENT_KIND_REMOVE,
+                serde_json::json!({
+                    "reason": "frozenTrackBlockers",
+                    "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
+                    "placementKind": PLACEMENT_KIND_REMOVE,
+                    "placementId": first["placementId"],
+                    "trackId": first["trackId"],
+                    "trackName": first["trackName"],
+                    "batchIndex": first["batchIndex"],
+                    "index": first["index"],
+                    "blockers": blockers,
+                    "blockerCount": blocker_count,
+                    "blockingTrackCount": blocking_track_count,
+                    "affectedIdCount": total,
+                    "hint": "先解冻 blockers 中列出的全部音轨，或把其中的 placementId 移出选区后重试；整批原子校验，不会只删除其中几条",
+                }),
+            ),
+        ));
+    }
     Ok(removals)
 }
 
