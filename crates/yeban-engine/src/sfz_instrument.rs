@@ -217,7 +217,14 @@ impl SfzInstrument {
         let resolution = resolver.resolve_text_lossy(entry, &text)?;
         let parsed = parse_sources(&resolution.sources, limits)?;
         let region_count = parsed.regions().len();
-        let warnings = parsed.warnings().to_vec();
+        // ISS-MYAOAV2S-74832E：被跳过的 #include 必须进 warnings 点名，
+        // ⛔ 不得只躺在 include_issues 里让装载看起来无警告成功。
+        let warnings: Vec<yeban_sfz::Warning> = resolution
+            .issues
+            .iter()
+            .map(IncludeIssue::to_warning)
+            .chain(parsed.warnings().iter().cloned())
+            .collect();
         let cached = extract_cached_meta(&parsed);
         let parsed_cache = Arc::new(std::sync::OnceLock::new());
         let _ = parsed_cache.set(parsed.into_owned());

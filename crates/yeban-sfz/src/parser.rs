@@ -321,6 +321,30 @@ pub enum Warning {
         /// 空的维度与两个端点，文本形式（如 `key range: lokey=127 > hikey=36`）。
         detail: String,
     },
+    /// ⭐ **空 loop 区间**（ISS-MYAOAVQA-92B84B）：`loop_start >= loop_end`
+    /// 只让 loop 失效、region 按 one-shot 照常匹配发声，⛔ 不是
+    /// [`Self::EmptyRange`] 的「永不匹配」，故单独成变体、单独措辞。
+    EmptyLoopRange {
+        /// 1-based 行号（`<region>` 段头所在行）。
+        line: usize,
+        /// 1-based 序号，指向 [`Instrument::regions`]。
+        region: usize,
+        /// 声明的 `loop_start`。
+        loop_start: u32,
+        /// 声明的 `loop_end`。
+        loop_end: u32,
+    },
+    /// ⭐ **容错展开跳过的 `#include`**（ISS-MYAOAV2S-74832E）：目标缺失 /
+    /// glob 无命中时该片段的 region 全部缺席，装载方必须把这条并入
+    /// parser warnings 点名文件，⛔ 不得 success + 空 warnings 静默少片段。
+    IncludeSkipped {
+        /// 指令所在的 1-based 行号（相对包含它的文件）。
+        line: usize,
+        /// 请求的相对路径（glob 模式为模式本身）。
+        path: String,
+        /// 跳过原因。
+        kind: IncludeIssueKind,
+    },
     /// ⭐ **第二级滤波调制没有可作用的滤波器**（T-FIX-2003217）：region 写了
     ModulationWithoutSecondFilter {
         /// 1-based 行号（`<region>` 段头所在行）。
@@ -426,6 +450,22 @@ impl core::fmt::Display for Warning {
                 f,
                 "line {line}: region {region} has empty {detail}; the region can never match"
             ),
+            Self::EmptyLoopRange {
+                line,
+                region,
+                loop_start,
+                loop_end,
+            } => write!(
+                f,
+                "line {line}: region {region} has empty loop range: \
+                 loop_start={loop_start} >= loop_end={loop_end}; \
+                 the loop is ignored and the region plays one-shot"
+            ),
+            Self::IncludeSkipped { line, path, kind } => write!(
+                f,
+                "line {line}: `#include \"{path}\"` {kind} (skipped; \
+                 regions from it are missing)"
+            ),
             Self::ModulationWithoutSecondFilter { line, opcode } => write!(
                 f,
                 "line {line}: `{opcode}` has no effect because `cutoff2` is absent — the second filter is bypassed"
@@ -494,6 +534,19 @@ impl core::fmt::Display for IncludeIssue {
                 self.tried.join(", ")
             }
         )
+    }
+}
+
+impl IncludeIssue {
+    /// 转成 parser [`Warning`]：装载方把容错展开的跳过记录并入 warnings
+    /// 的唯一入口（ISS-MYAOAV2S-74832E），保证缺失片段必被点名披露。
+    #[must_use]
+    pub fn to_warning(&self) -> Warning {
+        Warning::IncludeSkipped {
+            line: self.line,
+            path: self.path.clone(),
+            kind: self.kind,
+        }
     }
 }
 
@@ -1788,13 +1841,11 @@ impl<'a> Parser<'a> {
             });
         }
         if region.loop_end > 0 && region.loop_start >= region.loop_end {
-            warnings.push(Warning::EmptyRange {
+            warnings.push(Warning::EmptyLoopRange {
                 line,
                 region: region_number,
-                detail: format!(
-                    "loop range: loop_start={} >= loop_end={}",
-                    region.loop_start, region.loop_end
-                ),
+                loop_start: region.loop_start,
+                loop_end: region.loop_end,
             });
         }
         for gate in &region.cc_gates {
