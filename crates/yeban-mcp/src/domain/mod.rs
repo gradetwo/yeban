@@ -13207,6 +13207,15 @@ fn apply_render_start(
         initial_poll_ms,
     );
     state.set_pending_attachment(pending.clone());
+    // T-FIX-2020815: capture the solo disclosure at start (same shape as
+    // the sync receipt) so start/status/done-slim all disclose it.
+    let (solo_track_ids, solo_clip_ids) = render::solo_state_lists(&project);
+    let solo_warning = render::solo_state_warning(&project);
+    state.set_solo_disclosure(
+        solo_track_ids.clone(),
+        solo_clip_ids.clone(),
+        solo_warning.clone(),
+    );
     // ISS-MY9VVLB4-D8F623：捕获启动时工程摘要，status 对比当前摘要
     // 披露渲染期间工程是否已变更（快照语义本身不变）。
     state.set_snapshot_project_digest(domain.project_digest());
@@ -13286,6 +13295,8 @@ fn apply_render_start(
         "request": request_value,
         "frozenTrackCount": frozen_tracks.len(),
         "frozenTracks": frozen_tracks,
+        "soloTrackIds": solo_track_ids,
+        "soloClipIds": solo_clip_ids,
         "statusTool": "yeban_render_master_status",
         "cancelTool": "yeban_render_master_cancel",
         "pollAfterMs": initial_poll_ms,
@@ -13297,6 +13308,9 @@ fn apply_render_start(
     });
     attach_render_pending_disclosure(&mut data, &pending);
     if let Some(warning) = threads_warning {
+        render::append_render_warning(&mut data, warning);
+    }
+    if let Some(warning) = solo_warning {
         render::append_render_warning(&mut data, warning);
     }
     Ok(ToolResponse::success(data))

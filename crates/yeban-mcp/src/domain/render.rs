@@ -1974,7 +1974,7 @@ fn plugins_not_executed_warning(labels: &[String]) -> Option<Value> {
 }
 
 /// 当前工程里生效的 solo 状态（轨 solo + 摆放 solo）。
-fn solo_state_lists(project: &YebanProjectV1) -> (Vec<String>, Vec<String>) {
+pub(crate) fn solo_state_lists(project: &YebanProjectV1) -> (Vec<String>, Vec<String>) {
     let mut solo_tracks = Vec::new();
     let mut solo_clips = Vec::new();
     for (id, track) in &project.tracks {
@@ -2051,7 +2051,7 @@ fn silent_tail_padding_warning(
 }
 
 /// solo 状态生效时的非阻断提示（避免试听残留 solo 静默污染导出）。
-fn solo_state_warning(project: &YebanProjectV1) -> Option<Value> {
+pub(crate) fn solo_state_warning(project: &YebanProjectV1) -> Option<Value> {
     let (solo_tracks, solo_clips) = solo_state_lists(project);
     if solo_tracks.is_empty() && solo_clips.is_empty() {
         return None;
@@ -10036,10 +10036,10 @@ fn build_source(
         }
     };
     let mut lane_applied = 0usize;
-    let midi = if (!audible && hosted_plugin_index.is_some())
-        || plugin.is_some()
-        || timbre.scheduled_notes(track.id) == 0
-    {
+    // T-FIX-2020815: an inaudible (muted / solo-excluded) track must not
+    // sound through its MIDI source either; audio clips and hosted
+    // plugins are already gated on audibility; MIDI was the leak.
+    let midi = if !audible || plugin.is_some() || timbre.scheduled_notes(track.id) == 0 {
         None
     } else {
         let (engine_l, engine_r) = centered_pan_gains(source_pan, pan_gains);

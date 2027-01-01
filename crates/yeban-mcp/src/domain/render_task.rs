@@ -167,6 +167,11 @@ pub struct TaskState {
     /// 避免只报 renderId 却不知道哪个文件不会生成）。
     project_path: Option<String>,
     output_path: Option<String>,
+    /// 启动时捕获的 solo 状态披露（与同步 render 回执同形）：
+    /// start/status 全程带同一份，done 瘦身 result 也不丢。
+    solo_track_ids: Vec<String>,
+    solo_clip_ids: Vec<String>,
+    solo_warning: Option<Value>,
 }
 
 impl TaskState {
@@ -210,6 +215,9 @@ impl TaskState {
             snapshot_project_digest: None,
             project_path: None,
             output_path: None,
+            solo_track_ids: Vec::new(),
+            solo_clip_ids: Vec::new(),
+            solo_warning: None,
         }
     }
 
@@ -428,6 +436,18 @@ impl TaskState {
         self.set_phase(Phase::Cancelled);
     }
 
+    /// 登记启动时捕获的 solo 状态披露（轨/摆放 id + 警告）。
+    pub fn set_solo_disclosure(
+        &mut self,
+        solo_track_ids: Vec<String>,
+        solo_clip_ids: Vec<String>,
+        solo_warning: Option<Value>,
+    ) {
+        self.solo_track_ids = solo_track_ids;
+        self.solo_clip_ids = solo_clip_ids;
+        self.solo_warning = solo_warning;
+    }
+
     /// 登记启动时捕获的未合并提案披露附件（无提案时为 `None`）。
     pub fn set_pending_attachment(&mut self, attachment: Option<Value>) {
         self.pending_attachment = attachment;
@@ -556,6 +576,29 @@ impl TaskState {
         }
         if let Some(reason) = &self.reason {
             data.insert("reason".to_owned(), reason.clone());
+        }
+        data.insert(
+            "soloTrackIds".to_owned(),
+            Value::Array(
+                self.solo_track_ids
+                    .iter()
+                    .cloned()
+                    .map(Value::from)
+                    .collect(),
+            ),
+        );
+        data.insert(
+            "soloClipIds".to_owned(),
+            Value::Array(
+                self.solo_clip_ids
+                    .iter()
+                    .cloned()
+                    .map(Value::from)
+                    .collect(),
+            ),
+        );
+        if let Some(warning) = &self.solo_warning {
+            data.insert("warnings".to_owned(), Value::Array(vec![warning.clone()]));
         }
         data.insert(
             "statusTool".to_owned(),
