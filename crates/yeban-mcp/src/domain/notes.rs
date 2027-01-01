@@ -12990,24 +12990,42 @@ fn compile_inner_tracked(
                                 .flat_map(|t| t.clips.values())
                                 .find(|p| p.clip_id == source_id)
                         });
-                    let span = duration_ticks.unwrap_or_else(|| {
-                        if let Some(src) = source_placement
-                            && src.duration_ticks > 0
-                        {
-                            return src.duration_ticks;
+                    let span = match *duration_ticks {
+                        Some(explicit) => explicit,
+                        None => {
+                            if let Some(src) = source_placement
+                                && src.duration_ticks > 0
+                            {
+                                src.duration_ticks
+                            } else if let Some(midi_span) =
+                                source.content.notes().and_then(|notes| {
+                                    notes
+                                        .values()
+                                        .map(|note| note.start_tick + note.duration_ticks)
+                                        .max()
+                                })
+                            {
+                                if midi_span == 0 {
+                                    return Err(fault_json!(invalid_param, format!(
+                                            "`{DUPLICATE_CLIP_KIND}` 的源片段 {source_id} 是空 MIDI 片段且无摆放时长，推不出摆放长度；请显式给出 `{DUPLICATE_CLIP_DURATION_FIELD}`"
+                                        ), "reason": "durationNotDerivable",
+                                            "clipId": source_id.to_canonical_string(),
+                                            "hint": format!("给 `{DUPLICATE_CLIP_DURATION_FIELD}`（≥ 1）再摆放"),));
+                                }
+                                midi_span
+                            } else if matches!(source.content, ClipContent::Midi { .. }) {
+                                return Err(fault_json!(invalid_param, format!(
+                                        "`{DUPLICATE_CLIP_KIND}` 的源片段 {source_id} 是空 MIDI 片段且无摆放时长，推不出摆放长度；请显式给出 `{DUPLICATE_CLIP_DURATION_FIELD}`"
+                                    ), "reason": "durationNotDerivable",
+                                        "clipId": source_id.to_canonical_string(),
+                                        "hint": format!("给 `{DUPLICATE_CLIP_DURATION_FIELD}`（≥ 1）再摆放"),));
+                            } else {
+                                let beats = f64::from(project.time_signature.numerator) * 4.0
+                                    / f64::from(project.time_signature.denominator.max(1));
+                                (beats * yeban_model::PPQ as f64).round().max(1.0) as u64
+                            }
                         }
-                        if let Some(midi_span) = source.content.notes().and_then(|notes| {
-                            notes
-                                .values()
-                                .map(|note| note.start_tick + note.duration_ticks)
-                                .max()
-                        }) {
-                            return midi_span;
-                        }
-                        let beats = f64::from(project.time_signature.numerator) * 4.0
-                            / f64::from(project.time_signature.denominator.max(1));
-                        (beats * yeban_model::PPQ as f64).round().max(1.0) as u64
-                    });
+                    };
                     let is_audio = matches!(source.content, ClipContent::Audio { .. });
                     let (
                         inherited_loop,

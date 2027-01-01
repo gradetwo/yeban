@@ -1799,3 +1799,86 @@ fn song_overview_rejects_unknown_expected_levels_section() {
     );
     assert_eq!(untitled["scoreOnly"], json!(true), "{untitled}");
 }
+
+#[test]
+fn duplicate_clip_empty_midi_without_duration_is_loud() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "duplicate-empty-clip", 1);
+    let tracks = non_master_tracks(&mut domain);
+    let created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": tracks[0],
+            "create": true,
+            "clipName": "EmptySource",
+            "autoMerge": true,
+            "ops": [{ "kind": "add", "note": {
+                "pitch": 60, "startTick": 0, "durationTicks": 960, "velocity": 100
+            } }]
+        }),
+    );
+    let clip_id = created["clip"]["clipId"]
+        .as_str()
+        .expect("clipId")
+        .to_owned();
+    let full = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["clip_pool.full"], "limit": 100, "noteLimit": 100 }),
+    );
+    let note_id = full["project"]["clip_pool"][&clip_id]["content"]["Midi"]["notes"]
+        .as_object()
+        .expect("notes")
+        .keys()
+        .next()
+        .cloned()
+        .expect("note id");
+    let _ = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "clipId": clip_id,
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{ "kind": "delete", "noteId": note_id }]
+        }),
+    );
+    let bad = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "clipId": clip_id,
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{
+                "kind": "duplicateClip",
+                "name": "empty-copy",
+                "trackId": tracks[0],
+                "startTick": 1920
+            }]
+        }),
+    );
+    assert_eq!(bad["status"], json!("error"), "{bad}");
+    assert_eq!(
+        bad.pointer("/error/data/reason"),
+        Some(&json!("durationNotDerivable")),
+        "{bad}"
+    );
+    let _ = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "clipId": clip_id,
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{
+                "kind": "duplicateClip",
+                "name": "empty-copy-with-dur",
+                "trackId": tracks[0],
+                "startTick": 1920,
+                "durationTicks": 960
+            }]
+        }),
+    );
+}
