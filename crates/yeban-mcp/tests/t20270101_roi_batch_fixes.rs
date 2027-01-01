@@ -1024,3 +1024,94 @@ fn export_stems_overwrite_discloses_stale_stem_files_from_previous_export() {
         "manifest must list the stale stem file: {manifest}"
     );
 }
+
+#[test]
+fn export_stems_range_discloses_tail_fade_on_preview_response_and_manifest() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "stems-range-tailfade", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let track = tracks[0].clone();
+    let out_dir = scratch_dir("stems-tailfade-out");
+    let out_str = out_dir.to_string_lossy().into_owned();
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track,
+            "create": true,
+            "clipName": "RangeClip",
+            "autoMerge": true,
+            "ops": [{ "kind": "add", "note": {
+                "pitch": 69, "startTick": 0, "durationTicks": 7680, "velocity": 100
+            } }],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 7680 }
+        }),
+    );
+
+    let args = json!({
+        "outDir": out_str,
+        "trackIds": [track],
+        "startTick": 0,
+        "endTick": 1920
+    });
+    let mut preview_args = args.clone();
+    preview_args["dryRun"] = json!(true);
+    let preview = domain::preview(&domain, &call("yeban_export_stems", preview_args))
+        .expect("range dryRun preview");
+    let sample_rate = preview["sampleRate"].as_u64().expect("sampleRate");
+    let expected_frames = ((sample_rate as f64 * 0.005).round() as u64).max(1);
+    let preview_tail = &preview["renderRange"]["tailFade"];
+    assert_eq!(preview_tail["applied"], json!(true), "preview: {preview}");
+    assert_eq!(
+        preview_tail["frames"],
+        json!(expected_frames),
+        "preview: {preview}"
+    );
+    assert_eq!(
+        preview_tail["curve"],
+        json!("halfCosine"),
+        "preview: {preview}"
+    );
+    assert!(
+        (preview_tail["seconds"].as_f64().expect("seconds") - 0.005).abs() < 1e-9,
+        "preview: {preview}"
+    );
+
+    let response = run_tool(&mut domain, "yeban_export_stems", args);
+    let response_tail = &response["renderRange"]["tailFade"];
+    assert_eq!(
+        response_tail["applied"],
+        json!(true),
+        "response: {response}"
+    );
+    assert_eq!(
+        response_tail["frames"],
+        json!(expected_frames),
+        "response: {response}"
+    );
+    assert_eq!(
+        response_tail["seconds"], preview_tail["seconds"],
+        "response: {response}"
+    );
+
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(out_dir.join("stems-manifest.json")).expect("read manifest"),
+    )
+    .expect("parse manifest");
+    let manifest_tail = &manifest["renderRange"]["tailFade"];
+    assert_eq!(
+        manifest_tail["applied"],
+        json!(true),
+        "manifest: {manifest}"
+    );
+    assert_eq!(
+        manifest_tail["frames"],
+        json!(expected_frames),
+        "manifest: {manifest}"
+    );
+    assert_eq!(
+        manifest_tail["curve"],
+        json!("halfCosine"),
+        "manifest: {manifest}"
+    );
+}

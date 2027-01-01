@@ -885,7 +885,12 @@ impl StemBatch {
         value["headroomCalibration"] = self.headroom_disclosure.clone();
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
-        insert_render_range(&mut value, self.render_range);
+        insert_render_range(
+            &mut value,
+            self.render_range,
+            self.sample_rate,
+            tail_fade_frames_for_rows(completed),
+        );
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
@@ -957,7 +962,12 @@ impl StemBatch {
         );
         let mut value = Value::Object(map);
         insert_strip_warnings(&mut value, &self.strip_warnings);
-        insert_render_range(&mut value, self.render_range);
+        insert_render_range(
+            &mut value,
+            self.render_range,
+            self.sample_rate,
+            tail_fade_frames_for_rows(&self.stems),
+        );
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
@@ -1042,7 +1052,12 @@ impl StemBatch {
         let mut value = Value::Object(map);
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
-        insert_render_range(&mut value, self.render_range);
+        insert_render_range(
+            &mut value,
+            self.render_range,
+            self.sample_rate,
+            tail_fade_frames_for_rows(completed),
+        );
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
@@ -1368,15 +1383,31 @@ fn insert_zero_stem_warning(value: &mut Value, stem_count: usize) {
     }
 }
 
-/// 区间披露 + 钳位警告（manifest / 响应 / 预览共用唯一拼装点）。
-fn insert_render_range(value: &mut Value, range: Option<yeban_model::render_range::RenderRange>) {
+/// 一批分轨实际施加的尾帧淡出帧数（各轨取最大；无区间/全静音时为 0）。
+fn tail_fade_frames_for_rows(rows: &[StemRow]) -> u64 {
+    rows.iter()
+        .map(|row| row.artifact.tail_fade_frames)
+        .max()
+        .unwrap_or(0)
+}
+
+/// 区间披露 + 结构化 `tailFade` + 钳位警告（manifest / 响应 / 预览共用唯一拼装点）。
+pub(crate) fn insert_render_range(
+    value: &mut Value,
+    range: Option<yeban_model::render_range::RenderRange>,
+    sample_rate: u32,
+    tail_fade_frames: u64,
+) {
     let Some(range) = range else {
         return;
     };
     let Some(object) = value.as_object_mut() else {
         return;
     };
-    object.insert("renderRange".to_owned(), range.to_value());
+    object.insert(
+        "renderRange".to_owned(),
+        render::render_range_value_with_tail_fade(&range, tail_fade_frames, sample_rate),
+    );
     if let Some(warning) = range.clamp_warning_value() {
         match object.get_mut("warnings") {
             Some(Value::Array(existing)) => existing.push(warning),

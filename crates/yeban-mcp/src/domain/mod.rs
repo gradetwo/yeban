@@ -21096,15 +21096,11 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         }
     }
     if let Some(range) = render_range {
-        preview["renderRange"] = range.to_value();
-        if let Some(warning) = range.clamp_warning_value() {
-            match preview.get_mut("warnings") {
-                Some(Value::Array(existing)) => existing.push(warning),
-                _ => {
-                    preview["warnings"] = serde_json::json!([warning]);
-                }
-            }
-        }
+        let sample_rate = request.effective_sample_rate(project).hz();
+        let range_frames = range.end_frame.saturating_sub(range.start_frame);
+        let predicted_tail_fade =
+            (((f64::from(sample_rate) * 0.005).round() as u64).max(1)).min(range_frames);
+        stems::insert_render_range(&mut preview, Some(range), sample_rate, predicted_tail_fade);
     }
     if planned_stems.is_empty() {
         match preview.get_mut("warnings") {

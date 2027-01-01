@@ -4170,6 +4170,34 @@ impl core::fmt::Debug for RenderArtifact {
     }
 }
 
+/// 区间末端尾帧淡出的统一披露句（render_master 与 export_stems 共用，
+/// 不得各写一份）。
+pub(crate) const RANGE_TAIL_FADE_NOTE: &str = "区间末端尾帧淡出（防截断咔嗒）：applied 时最后 frames 帧按半余弦衰减到 0，                             该段与全程渲染同区间切片不同，逐字节相同声明不含淡出帧；                             按段拼接请预留重叠/交叉淡化。tailSeconds 变体或尾帧静音时 applied=false。";
+
+/// `renderRange` 回执形状 + 结构化 `tailFade` 披露（render_master 与
+/// export_stems 共用唯一拼装点，ISS-MYCC8V91-561CC1）。
+#[must_use]
+pub(crate) fn render_range_value_with_tail_fade(
+    range: &RenderRange,
+    tail_fade_frames: u64,
+    sample_rate: u32,
+) -> Value {
+    let mut value = range.to_value();
+    if let Value::Object(map) = &mut value {
+        map.insert(
+            "tailFade".to_owned(),
+            serde_json::json!({
+                "applied": tail_fade_frames > 0,
+                "frames": tail_fade_frames,
+                "seconds": tail_fade_frames as f64 / f64::from(sample_rate),
+                "curve": "halfCosine",
+                "note": RANGE_TAIL_FADE_NOTE,
+            }),
+        );
+    }
+    value
+}
+
 impl RenderArtifact {
     /// 容器种类的规范字符串。
     #[must_use]
@@ -4745,20 +4773,11 @@ impl RenderArtifact {
     #[must_use]
     pub fn render_range_value(&self) -> Option<Value> {
         let range = self.render_range.as_ref()?;
-        let mut value = range.to_value();
-        if let Value::Object(map) = &mut value {
-            map.insert(
-                "tailFade".to_owned(),
-                serde_json::json!({
-                    "applied": self.tail_fade_frames > 0,
-                    "frames": self.tail_fade_frames,
-                    "seconds": self.tail_fade_frames as f64 / f64::from(self.sample_rate),
-                    "curve": "halfCosine",
-                    "note": "区间末端尾帧淡出（防截断咔嗒）：applied 时最后 frames 帧按半余弦衰减到 0，                             该段与全程渲染同区间切片不同，逐字节相同声明不含淡出帧；                             按段拼接请预留重叠/交叉淡化。tailSeconds 变体或尾帧静音时 applied=false。",
-                }),
-            );
-        }
-        Some(value)
+        Some(render_range_value_with_tail_fade(
+            range,
+            self.tail_fade_frames,
+            self.sample_rate,
+        ))
     }
 
     /// 批量 `outputs[]` 的逐项成功回执（只带关键字段 + 非阻断 warnings/renderRange，
