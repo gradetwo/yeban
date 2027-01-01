@@ -8406,7 +8406,7 @@ fn read_optional_scene_bool(
     match payload.get(field) {
         None => Ok(None),
         Some(value) => value.as_bool().map(Some).ok_or_else(|| {
-            fault_json!(invalid_param, format!("`{SCENE_PAYLOAD_FIELD}.{field}` 必须是布尔, 实际收到 {value}"), "field": format!("{SCENE_PAYLOAD_FIELD}.{field}"),
+            fault_json!(invalid_param, format!("`{SCENE_PAYLOAD_FIELD}.{field}` 必须是布尔, 实际收到 {}", bounded_value_echo(value)), "field": format!("{SCENE_PAYLOAD_FIELD}.{field}"),
                     "reason": "valueMustBeBoolean",
                     "received": value,)
         }),
@@ -8768,8 +8768,9 @@ fn parse_track_flag_value(
     };
     raw.as_bool().ok_or_else(|| {
         fault_json!(invalid_param, format!(
-                "`ops[{index}]` 的 `{kind}.{field}` 必须是布尔, 实际收到 {raw} \
-                 (开关不做真假值强转: `1` / `\"true\"` 都不是布尔)"
+                "`ops[{index}]` 的 `{kind}.{field}` 必须是布尔, 实际收到 {} \
+                 (开关不做真假值强转: `1` / `\"true\"` 都不是布尔)",
+                bounded_value_echo(raw)
             ), "field": field,
                 "reason": "valueMustBeBoolean",
                 "received": raw,)
@@ -9186,7 +9187,7 @@ fn read_optional_lane_bool(lane: &Map<String, Value>, field: &str) -> Result<Opt
     match lane.get(field) {
         None => Ok(None),
         Some(value) => value.as_bool().map(Some).ok_or_else(|| {
-            fault_json!(invalid_param, format!("`{field}` 必须是布尔, 实际收到 {value}"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{field}"),
+            fault_json!(invalid_param, format!("`{field}` 必须是布尔, 实际收到 {}", bounded_value_echo(value)), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{field}"),
                     "reason": "valueMustBeBoolean",
                     "received": value,)
         }),
@@ -18721,6 +18722,67 @@ mod transport_config_tests {
             Some(240),
             "改预备拍不得清掉保存的播放头"
         );
+    }
+}
+
+#[cfg(test)]
+mod track_flag_bool_echo_tests {
+    //! T-FIX-2021376: 布尔错类型 detail 不得全量回显畸形大字符串
+    //! （`value`/`mute`/`solo` 三分支 + 同族 scene/lane 布尔读法）。
+    use super::{parse_ops, read_optional_lane_bool, read_optional_scene_bool};
+    use crate::domain::error::Fault;
+    use serde_json::{Map, Value, json};
+
+    fn assert_bounded(fault: &Fault) {
+        let Fault::Domain {
+            message,
+            data: Some(data),
+            ..
+        } = fault
+        else {
+            panic!("期望领域失败, 实际 {fault:?}");
+        };
+        assert_eq!(data["reason"], json!("valueMustBeBoolean"));
+        assert!(
+            message.chars().count() < 400,
+            "detail 必须有界, 实际 {} 字符",
+            message.chars().count()
+        );
+        assert!(
+            message.contains("100000 chars total"),
+            "detail 必须披露总长度, 实际: {message}"
+        );
+    }
+
+    #[test]
+    fn malformed_bool_detail_echo_is_bounded() {
+        let long = "x".repeat(100_000);
+        for payload in [
+            json!([{ "kind": "setTrackMute", "value": long }]),
+            json!([{ "kind": "setTrackMute", "mute": long }]),
+            json!([{ "kind": "setTrackSolo", "value": long }]),
+            json!([{ "kind": "setTrackSolo", "solo": long }]),
+            json!([{ "kind": "setTrackPolarity", "value": long }]),
+            json!([{ "kind": "setTrackPolarity", "invert_polarity": long }]),
+        ] {
+            let fault = parse_ops(&payload).expect_err("字符串开关必须被拒");
+            assert_bounded(&fault);
+        }
+        let mut object = Map::new();
+        object.insert("create".to_owned(), Value::String(long.clone()));
+        assert_bounded(
+            &read_optional_scene_bool(&object, "create").expect_err("字符串布尔必须被拒"),
+        );
+        assert_bounded(
+            &read_optional_lane_bool(&object, "create").expect_err("字符串布尔必须被拒"),
+        );
+        // 短输入保持原样回显，既有文案不变。
+        let fault = parse_ops(&json!([{ "kind": "setTrackMute", "mute": "yes" }]))
+            .expect_err("字符串开关必须被拒");
+        let Fault::Domain { message, .. } = &fault else {
+            panic!("期望领域失败, 实际 {fault:?}");
+        };
+        assert!(message.contains("实际收到 \"yes\""), "实际: {message}");
     }
 }
 
