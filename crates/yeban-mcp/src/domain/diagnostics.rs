@@ -34,7 +34,7 @@ pub fn plan(
     let out_dir = match arguments.get("outDir") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if !s.trim().is_empty() => {
-            let path = std::path::PathBuf::from(s);
+            let path = store::expand_tilde_path(std::path::Path::new(s))?;
             if path.is_file() {
                 return Err(Fault::invalid_param_msg(
                     "`outDir` 指向一个已存在的**文件**；需要目录",

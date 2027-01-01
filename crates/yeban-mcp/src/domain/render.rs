@@ -2610,7 +2610,7 @@ fn parse_output_item_path(value: Option<&Value>, index: usize) -> Result<PathBuf
             }),
         ));
     }
-    Ok(PathBuf::from(text))
+    store::expand_tilde_path(Path::new(text))
 }
 
 /// 解析 `yeban_render_master.outputs[]`。缺席 ⇒ `None`（旧单输出路径逐位不变）；
@@ -3012,7 +3012,9 @@ pub fn validate_with_sample_rate(
     };
     let path = match arguments.get("path") {
         None => None,
-        Some(Value::String(text)) if !text.trim().is_empty() => Some(PathBuf::from(text)),
+        Some(Value::String(text)) if !text.trim().is_empty() => {
+            Some(store::expand_tilde_path(Path::new(text))?)
+        }
         Some(other) => {
             return Err(Fault::invalid_param_msg(format!(
                 "`path` 必须是非空字符串, 实际收到 {other}"

@@ -63,7 +63,9 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
     let project_path = domain.active_path().ok_or_else(super::no_active_project)?;
 
     let path = match call.arguments.get("path") {
-        Some(Value::String(text)) if !text.trim().is_empty() => PathBuf::from(text),
+        Some(Value::String(text)) if !text.trim().is_empty() => {
+            store::expand_tilde_path(Path::new(text))?
+        }
         Some(other) => {
             return Err(invalid(
                 "`path` 必须是非空字符串（.als 文件落点）",

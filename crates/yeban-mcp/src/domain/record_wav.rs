@@ -217,7 +217,7 @@ pub fn validate(
         }
     };
     Ok((
-        PathBuf::from(path),
+        store::expand_tilde_path(Path::new(path))?,
         RecordRequest {
             seconds,
             sample_rate,

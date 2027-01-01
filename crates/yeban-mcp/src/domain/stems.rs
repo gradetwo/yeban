@@ -642,7 +642,9 @@ fn parse_tick_argument(
 /// 校验 `yeban_export_stems` 的实参（**纯函数**，不读盘、不碰工程）。
 pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     let out_dir = match arguments.get("outDir") {
-        Some(Value::String(text)) if !text.trim().is_empty() => PathBuf::from(text),
+        Some(Value::String(text)) if !text.trim().is_empty() => {
+            store::expand_tilde_path(Path::new(text))?
+        }
         Some(other) => {
             return Err(Fault::invalid_param(
                 "`outDir` 必须是非空目录路径字符串 (分轨要写 N 个文件; 目录不存在时会在写盘阶段创建)",
