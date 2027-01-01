@@ -1332,9 +1332,26 @@ fn clamped_argument_value(
             }
             Some(Value::Array(fixed))
         }
-        // 无冒号字符串（如 loopIterations:"many"）是数值字段收到坏
-        // 类型，维持旧口径：数字钳位回填。
-        Some(Value::Number(_)) | Some(Value::String(_)) | None => {
+        Some(Value::Number(_)) => {
+            let current = argument_field_f64(template, field)?;
+            Some(number_value(current))
+        }
+        // T-FIX-2021068: a non-number scalar `value` is a type
+        // error, not an out-of-range number: guessing the bound
+        // here made nextStep replayable into an unrequested write
+        // (automation point.value "NaN" became -60) or still out
+        // of range (cutoff_hz became 0). Fall through to the
+        // placeholder guidance for `value`; other fields keep the
+        // established bound-fill repair (e.g. loopIterations).
+        Some(_) | None
+            if field
+                .rsplit(['.', '['])
+                .next()
+                .is_some_and(|leaf| leaf.trim_end_matches(']') == "value") =>
+        {
+            None
+        }
+        Some(Value::String(_)) | None => {
             let current =
                 argument_field_f64(template, field).unwrap_or_else(|| min.or(max).unwrap_or(0.0));
             Some(number_value(current))
@@ -1551,9 +1568,16 @@ fn sanitize_next_step_arguments(
                         .next()
                         .unwrap_or(resolved.as_str())
                         .trim_end_matches(']');
+                    // T-FIX-2021068: a rejected scalar `value` must
+                    // never be guessed as a concrete 0 claimed legal:
+                    // replaying it wrote an unrequested 0 dB
+                    // (TrackVolume) or stayed out of range
+                    // (cutoff_hz 20..=20000). Use a marked
+                    // placeholder; mark_placeholders flags the
+                    // template needsReplacement.
                     let replacement = match leaf {
                         "startTick" | "tick" => Some(json!(0)),
-                        "value" => Some(json!(0)),
+                        "value" => Some(json!("<replace>")),
                         "bpm" => Some(json!(120)),
                         "durationTicks" => Some(json!(480)),
                         "pitch" => Some(json!(60)),
@@ -1563,6 +1587,13 @@ fn sanitize_next_step_arguments(
                     if let Some(replacement) = replacement
                         && set_argument_field(template, &resolved, replacement.clone())
                     {
+                        if leaf == "value" {
+                            return Some(format!(
+                                "replaced invalid nested `{resolved}` with a placeholder; \
+                                 fill a finite number within the parameter's legal range \
+                                 before retrying; do not replay verbatim"
+                            ));
+                        }
                         return Some(locale.render(
                             Msg::NextStepReplacedNested,
                             &[&resolved, &replacement.to_string()],
