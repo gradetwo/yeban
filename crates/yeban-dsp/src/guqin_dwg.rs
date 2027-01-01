@@ -212,6 +212,10 @@ pub struct GuqinDwgVoice {
     body_mix: f32,
     // 柔和能量估计（用于滑音防突变与尾音自动停机）
     out_rms_lp: f32,
+    // 同弦重拨防爆音 C0 连续性消咔状态（消除活跃波导清零时的单样本阶跃啪声）
+    last_out: f32,
+    declick_offset: f32,
+    declick_coeff: f32,
 }
 
 impl Default for GuqinDwgVoice {
@@ -291,6 +295,9 @@ impl GuqinDwgVoice {
             body_gain: [0.0; BODY_MODES],
             body_mix: 0.34,
             out_rms_lp: 0.0,
+            last_out: 0.0,
+            declick_offset: 0.0,
+            declick_coeff: 0.988,
         }
     }
 
@@ -433,6 +440,11 @@ impl GuqinDwgVoice {
         self.vib_cycle_rate_mul = (1.0 + 0.12 * r2).clamp(0.87, 1.14);
 
         if !legato || !self.active {
+            if self.active && self.last_out.abs() > 1e-5 {
+                // 保留旧余韵瞬时振幅并以 ~2 ms 指数平滑过渡到新拨弦，杜绝单样本阶跃“咔/啪”声
+                self.declick_offset = self.last_out;
+                self.declick_coeff = libm::expf(-1.0 / (0.0020 * sr));
+            }
             self.buf.fill(0.0);
             self.write_pos = 0;
             self.lp_state = 0.0;
@@ -791,8 +803,16 @@ impl GuqinDwgVoice {
         {
             self.active = false;
         }
+        if self.declick_offset.abs() > 1e-6 {
+            out += self.declick_offset;
+            self.declick_offset *= self.declick_coeff;
+        } else {
+            self.declick_offset = 0.0;
+        }
         // 奇对称柔和防爆饱和（消除重拨多弦叠加硬削波，同时保持零直流偏移）
-        0.98 * libm::tanhf(out / 0.98)
+        let sat = 0.98 * libm::tanhf(out / 0.98);
+        self.last_out = sat;
+        sat
     }
 }
 
@@ -841,5 +861,29 @@ mod tests {
         }
         assert!(peak < 0.98, "Guqin clipped at 0.98 ceiling: peak={peak}");
         assert_eq!(flat_top, 0, "Guqin flat-top clipping samples: {flat_top}");
+    }
+
+    #[test]
+    fn guqin_active_repluck_zero_step_click() {
+        let sr = 48_000.0_f32;
+        let mut v = GuqinDwgVoice::new();
+        v.note_on_hz(sr, 65.41, 1.0, false, 0.0, 4.5, 10.0, 260.0);
+        let mut prev = 0.0_f32;
+        let mut boundary_jump = 0.0_f32;
+        for i in 0..8000 {
+            if i == 3000 {
+                // Re-pluck active ringing string at full velocity
+                v.note_on_hz(sr, 98.00, 1.0, false, 0.0, 4.5, 10.0, 260.0);
+            }
+            let y = v.next_sample();
+            if i == 3000 {
+                boundary_jump = (y - prev).abs();
+            }
+            prev = y;
+        }
+        assert!(
+            boundary_jump < 0.04,
+            "Guqin active re-pluck step click too large: |dx|={boundary_jump:.4}"
+        );
     }
 }

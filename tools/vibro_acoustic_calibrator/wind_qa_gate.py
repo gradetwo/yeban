@@ -241,6 +241,21 @@ def run_gate(wav_path: Path, ref_path: Path | None, instrument: str) -> bool:
     if tot_sust > 10 and (bad_aper / tot_sust) > 0.06:
         failures.append(f"Sustained aperiodic breakup/choke frames too high: {bad_aper}/{tot_sust} ({100.0*bad_aper/tot_sust:.1f}%)")
 
+    # Gate 7: Step-Discontinuity / Transition Click Detector (2nd-order difference spike)
+    if len(mid) > 8 and peak > 1e-4:
+        d2 = np.abs(mid[2:] - 2.0 * mid[1:-1] + mid[:-2]) / peak
+        max_d2 = float(np.max(d2))
+        d2_idx = int(np.argmax(d2))
+        # Local 30ms RMS around worst d2 spike to distinguish genuine step click from loud sustained brass
+        i0, i1 = max(0, d2_idx - int(0.015 * sr)), min(len(mid), d2_idx + int(0.015 * sr))
+        local_rms = float(np.sqrt(np.mean(mid[i0:i1] ** 2))) + 1e-6
+        d2_over_rms = float(np.abs(mid[d2_idx + 2] - 2.0 * mid[d2_idx + 1] + mid[d2_idx])) / local_rms
+        if max_d2 > 0.35 and d2_over_rms > 1.35:
+            failures.append(
+                f"Transition click/step discontinuity detected at {d2_idx/sr:.3f}s: "
+                f"|d2|/pk={max_d2:.3f}, |d2|/local_rms={d2_over_rms:.2f}"
+            )
+
     if failures:
         print("RESULT: FAIL")
         for f in failures:

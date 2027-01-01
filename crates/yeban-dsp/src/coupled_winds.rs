@@ -1687,9 +1687,12 @@ pub struct JetCylindricalBore {
     decim_dimo_l: HalfbandDecimator2x,
     decim_dimo_r: HalfbandDecimator2x,
     decim_dimo_rad: HalfbandDecimator2x,
-    // 技法状态
+    // 技法状态（全部物理平滑，杜绝音与音切换瞬态阶跃“啪啪”声）
     flutter_phase: f32,
     prev_tongue: f32,
+    tongue_smooth: f32,
+    tongue_burst_lp: f32,
+    tight_smooth: f32,
     pm_smooth: f32,
     f0_smooth: f32,
     slap_lp: f32,
@@ -1746,6 +1749,9 @@ impl JetCylindricalBore {
             decim_dimo_rad: HalfbandDecimator2x::default(),
             flutter_phase: 0.0,
             prev_tongue: 0.0,
+            tongue_smooth: 0.0,
+            tongue_burst_lp: 0.0,
+            tight_smooth: 0.45,
             pm_smooth: 0.0,
             f0_smooth: 523.25,
             slap_lp: 0.0,
@@ -1795,6 +1801,9 @@ impl JetCylindricalBore {
             decim_dimo_rad: HalfbandDecimator2x::default(),
             flutter_phase: 0.0,
             prev_tongue: 0.0,
+            tongue_smooth: 0.0,
+            tongue_burst_lp: 0.0,
+            tight_smooth: 0.45,
             pm_smooth: 0.0,
             f0_smooth: 293.66,
             slap_lp: 0.0,
@@ -1828,6 +1837,10 @@ impl JetCylindricalBore {
         if let Some(ref mut d) = self.dimo {
             d.reset();
         }
+        self.prev_tongue = 0.0;
+        self.tongue_smooth = 0.0;
+        self.tongue_burst_lp = 0.0;
+        self.tight_smooth = 0.45;
         self.pm_smooth = 0.0;
         self.slap_lp = 0.0;
         self.dc_out.reset();
@@ -1882,14 +1895,21 @@ impl JetCylindricalBore {
         let pm_target = ctrl.breath_pressure.clamp(0.0, 1.35);
         self.pm_smooth += 0.008 * (pm_target - self.pm_smooth);
         let f0_target = ctrl.target_hz.clamp(160.0, 2600.0);
-        // 舌吐阀门与下降沿微气压导数脉冲
-        let tongue = ctrl.tongue_valve.clamp(0.0, 1.0);
-        // 舌阻谷底内高速无声换指，常规连奏提速至真实音孔开闭速度（消除慢滑音）
-        let f0_a = if tongue > 0.35 { 0.11 } else { 0.032 };
+        // 舌吐阀门物理平滑（~2.6 ms 舌尖开闭时间常数，消除 1-sample 阶跃咔嗒“啪啪”声）
+        let tongue_tgt = ctrl.tongue_valve.clamp(0.0, 1.0);
+        let tongue_a = (1.0 - libm::expf(-1.0 / (0.0026 * self.sample_rate))).clamp(0.003, 0.04);
+        self.tongue_smooth += tongue_a * (tongue_tgt - self.tongue_smooth);
+        let tongue = self.tongue_smooth;
+        // 音高平滑：待舌阻深度闭合后（>0.65）温和提速换指，始终保持亚声速分数延迟滑动，杜绝多普勒爆音
+        let f0_tau = if tongue > 0.65 { 0.0018 } else { 0.0038 };
+        let f0_a = (1.0 - libm::expf(-1.0 / (f0_tau * self.sample_rate))).clamp(0.002, 0.025);
         self.f0_smooth += f0_a * (f0_target - self.f0_smooth);
+        // 舌吐释放平滑气团（经低通柔化并对称送入 2x 子步，避免单样本狄拉克尖峰脉冲）
         let tongue_release = (self.prev_tongue - tongue).max(0.0);
         self.prev_tongue = tongue;
-        let tongue_burst = 0.45 * tongue_release * self.pm_smooth;
+        let burst_raw = (10.0 * tongue_release * self.pm_smooth).clamp(0.0, 0.14);
+        self.tongue_burst_lp += 0.04 * (burst_raw - self.tongue_burst_lp);
+        let tongue_burst = self.tongue_burst_lp;
 
         // 花舌 28 Hz 弛豫振子
         self.flutter_phase += 28.0 / self.sample_rate;
@@ -1941,8 +1961,11 @@ impl JetCylindricalBore {
         let p_emb_refl = -0.91 * self.emb_lp + p_cork;
 
         // 3. 2x 过采样（96 kHz）射流非线性激励结
-        // 斯特劳哈尔锁相：风门收紧度调节有效射流距 W，使 Sr 稳定在 ~0.30
-        let tight = ctrl.embouchure_tightness.clamp(0.0, 1.0);
+        // 斯特劳哈尔锁相：风门收紧度物理平滑（~3.0 ms），消除换音时射流延迟突跳杂音
+        let tight_tgt = ctrl.embouchure_tightness.clamp(0.0, 1.0);
+        let tight_a = (1.0 - libm::expf(-1.0 / (0.0030 * self.sample_rate))).clamp(0.002, 0.04);
+        self.tight_smooth += tight_a * (tight_tgt - self.tight_smooth);
+        let tight = self.tight_smooth;
         let sr_phase = (0.52 - 0.14 * tight) * lip_comp;
         let tau_jet_96k = ((2.0 * self.sample_rate / self.f0_smooth) * sr_phase)
             .clamp(4.0, (MAX_JET_DELAY - 4) as f32);
@@ -1950,7 +1973,7 @@ impl JetCylindricalBore {
         self.prev_p_emb = p_from_l1;
 
         let j0 = self.jet_substep(p_emb_mid, v_jet, tau_jet_96k, tongue_burst, flut_depth * flut_wave);
-        let j1 = self.jet_substep(p_from_l1, v_jet, tau_jet_96k, 0.0, flut_depth * flut_wave);
+        let j1 = self.jet_substep(p_from_l1, v_jet, tau_jet_96k, tongue_burst, flut_depth * flut_wave);
         let jet_exc = self.decim_jet.decimate(j0, j1);
 
         let p_l1_fwd_in = (p_emb_refl + jet_exc).clamp(-2.5, 2.5);
@@ -2496,5 +2519,42 @@ mod tests {
         let ref_r = prev_body.min(cur_body);
         let dip_db = 20.0 * libm::log10f(ref_r / (min_v + 1e-9));
         assert!(dip_db >= 10.0, "Weak->strong tongue valley too shallow: {dip_db:.1} dB");
+    }
+
+    #[test]
+    fn shift_left_dizi_dongxiao_zero_transition_pop() {
+        let sr = 48_000.0_f32;
+        // Dizi rapid octave jump D5 -> D6 with abrupt step tongue_valve (0 -> 1 -> 0) and tight jump
+        let mut dizi = CoupledDiziEngine::new(sr, DiziParams::default());
+        let mut buf = Vec::with_capacity(24_000);
+        for i in 0..24_000 {
+            let (hz, tight, tv) = if i < 10_000 {
+                (587.33, 0.52, 0.0)
+            } else if i < 11_440 {
+                (1174.66, 0.80, 1.0)
+            } else {
+                (1174.66, 0.80, 0.0)
+            };
+            let (l, r) = dizi.tick(&JetWindControl {
+                breath_pressure: 1.15,
+                target_hz: hz,
+                embouchure_tightness: tight,
+                tongue_valve: tv,
+                ..JetWindControl::default()
+            });
+            buf.push(0.5 * (l + r));
+        }
+        let peak = buf.iter().fold(0.0_f32, |a, &x| a.max(x.abs())).max(1e-6);
+        let mut max_d2_norm = 0.0_f32;
+        for i in 2..buf.len() {
+            let d2 = (buf[i] - 2.0 * buf[i - 1] + buf[i - 2]).abs() / peak;
+            if d2 > max_d2_norm {
+                max_d2_norm = d2;
+            }
+        }
+        assert!(
+            max_d2_norm < 0.35,
+            "Dizi transition click/pop detected: normalized |d2|={max_d2_norm:.3}"
+        );
     }
 }

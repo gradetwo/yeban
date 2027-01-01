@@ -573,6 +573,8 @@ pub struct CoupledErhuEngine {
     jitter_lp2: f32,
     prev_bow_vel: f32,
     bow_change_env: f32,
+    finger_press_target: f32,
+    cross_damp_env: f32,
     params: CalibratedErhuParams,
     out_lp_l: f32,
     out_lp_r: f32,
@@ -647,6 +649,8 @@ impl CoupledErhuEngine {
             jitter_lp2: 0.0,
             prev_bow_vel: 0.0,
             bow_change_env: 0.0,
+            finger_press_target: 0.0,
+            cross_damp_env: 0.0,
             params,
             out_lp_l: 0.0,
             out_lp_r: 0.0,
@@ -682,6 +686,8 @@ impl CoupledErhuEngine {
         self.jitter_lp2 = 0.0;
         self.prev_bow_vel = 0.0;
         self.bow_change_env = 0.0;
+        self.finger_press_target = 0.0;
+        self.cross_damp_env = 0.0;
         self.out_lp_l = 0.0;
         self.out_lp_r = 0.0;
         self.f1_z1_l = 0.0;
@@ -711,12 +717,9 @@ impl CoupledErhuEngine {
         if libm::fabsf(clamped_f - self.target_freq) > clamped_f * 0.022 {
             self.note_age_s = 0.0;
         }
-        // 内外弦切换时温和衰减旧弦余振，消除跨弦跳频毛刺
+        // 内外弦切换时启用 ~4.5 ms 平滑阻尼包络（取代单采样硬衰减，消除跨弦 -5 dB 阶跃断层与咔声）
         if new_outer != self.active_outer {
-            self.seg_nut_to_bow.damp_buffer(0.28);
-            self.seg_bow_to_nut.damp_buffer(0.28);
-            self.seg_bow_to_bridge.damp_buffer(0.28);
-            self.seg_bridge_to_bow.damp_buffer(0.28);
+            self.cross_damp_env = 1.0;
             self.active_outer = new_outer;
         }
         if libm::fabsf(clamped_f - self.target_freq) > 0.3 {
@@ -731,7 +734,7 @@ impl CoupledErhuEngine {
         // 空弦 (D4=293.66 / A4=440.0) 按指力度为 0，实音为 0.75
         let is_open = libm::fabsf(self.target_freq - 293.66) < 2.5
             || libm::fabsf(self.target_freq - 440.0) < 2.5;
-        self.finger_press = if is_open { 0.0 } else { 0.75 };
+        self.finger_press_target = if is_open { 0.0 } else { 0.75 };
     }
 
     /// 配置当前音的揉弦风格：频率 (Hz，如悲叹压揉 4.4-4.8 Hz / 歌唱滚揉 5.4-6.0 Hz) 与起揉延迟 (s)。
@@ -778,6 +781,8 @@ impl CoupledErhuEngine {
         }
         self.bow_vel += 0.0018 * (self.target_bow_vel - self.bow_vel);
         self.bow_force += 0.0022 * (self.target_bow_force - self.bow_force);
+        self.finger_press += 0.008 * (self.finger_press_target - self.finger_press);
+        self.cross_damp_env *= 0.9954; // ~4.5 ms 跨弦平滑阻尼衰减
         if (self.prev_bow_vel * self.bow_vel) < 0.0
             || (libm::fabsf(self.prev_bow_vel) < 0.01 && libm::fabsf(self.bow_vel) >= 0.01)
         {
@@ -857,7 +862,8 @@ impl CoupledErhuEngine {
         // 3. 发送波向琴码与指端传播
         self.seg_bow_to_bridge
             .write_damped(v_to_bridge, 0.9994, seg_lp);
-        self.seg_bow_to_nut.write_damped(v_to_nut, 0.9993, seg_lp);
+        let cross_gain = 0.9993 * (1.0 - 0.032 * self.cross_damp_env);
+        self.seg_bow_to_nut.write_damped(v_to_nut, cross_gain, seg_lp);
 
         // 指端悬空柔性反射（反相 + 柔性高频阻尼）
         let v_at_nut = self.seg_bow_to_nut.read_frac(d_nut);
@@ -901,7 +907,7 @@ impl CoupledErhuEngine {
 
         // 6. 将携带膜-腔双峰与狼音相位的琴码反射波送回弓点！
         self.seg_bridge_to_bow
-            .write_damped(vm_act_bow, 0.9993, seg_lp);
+            .write_damped(vm_act_bow, cross_gain, seg_lp);
         self.act_norm_line.write_damped(-vm_act_norm, 0.996, 0.08);
         self.symp_v.write_damped(-vm_symp_v, 0.9975, 0.07);
         self.symp_h.write_damped(-vm_symp_h, 0.9972, 0.07);
@@ -945,8 +951,11 @@ impl CoupledErhuEngine {
         let a = self.params.body_lp_alpha.clamp(0.0, 0.80);
         self.out_lp_l = (1.0 - a) * y2_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * y2_r + a * self.out_lp_r;
-        let out_l = self.dc_l.process(self.out_lp_l * 0.62);
-        let out_r = self.dc_r.process(self.out_lp_r * 0.62);
+        // 校准名义电平 + 隔直前奇对称柔和饱和（消除强拉 +15 dBFS 溢出削波，同时保证零直流偏移）
+        let sat_l = 0.98 * libm::tanhf((self.out_lp_l * 0.15) / 0.98);
+        let sat_r = 0.98 * libm::tanhf((self.out_lp_r * 0.15) / 0.98);
+        let out_l = self.dc_l.process(sat_l);
+        let out_r = self.dc_r.process(sat_r);
         (out_l, out_r)
     }
 
@@ -1089,10 +1098,10 @@ impl CoupledPipaEngine {
         let a = self.params.body_lp_alpha.clamp(0.0, 0.88);
         self.out_lp_l = (1.0 - a) * (raw_l + hf_sparkle) + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * (raw_r + hf_sparkle * 0.92) + a * self.out_lp_r;
-        (
-            self.dc_l.process(self.out_lp_l * 0.60),
-            self.dc_r.process(self.out_lp_r * 0.60),
-        )
+        // 校准名义电平 + 隔直前奇对称柔和饱和（消除四弦扫弦 +10 dBFS 溢出削波）
+        let sat_l = 0.98 * libm::tanhf((self.out_lp_l * 0.24) / 0.98);
+        let sat_r = 0.98 * libm::tanhf((self.out_lp_r * 0.24) / 0.98);
+        (self.dc_l.process(sat_l), self.dc_r.process(sat_r))
     }
 }
 
@@ -1200,10 +1209,10 @@ impl CoupledSanxianEngine {
         let a = self.params.body_lp_alpha.clamp(0.0, 0.88);
         self.out_lp_l = (1.0 - a) * raw_l + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * raw_r + a * self.out_lp_r;
-        (
-            self.dc_l.process(self.out_lp_l * 0.55),
-            self.dc_r.process(self.out_lp_r * 0.55),
-        )
+        // 校准名义电平 + 隔直前奇对称柔和饱和（消除重拨双音 +11 dBFS 溢出削波）
+        let sat_l = 0.98 * libm::tanhf((self.out_lp_l * 0.22) / 0.98);
+        let sat_r = 0.98 * libm::tanhf((self.out_lp_r * 0.22) / 0.98);
+        (self.dc_l.process(sat_l), self.dc_r.process(sat_r))
     }
 }
 
@@ -1436,5 +1445,65 @@ mod tests {
         assert!(libm::sqrt(p_rms / 16_000.0) > 0.001);
         assert!(libm::sqrt(s_rms / 16_000.0) > 0.001);
         assert!(libm::sqrt(g_rms / 16_000.0) > 0.001);
+    }
+
+    #[test]
+    fn shift_left_erhu_pipa_sanxian_headroom_dc_and_declick() {
+        let fs = 48_000.0_f32;
+        // 1. Erhu inner/outer string crossings (435 Hz boundary) + forte bow
+        let mut erhu = CoupledErhuEngine::new(fs);
+        let mut e_pk = 0.0_f32;
+        let mut e_dc = 0.0_f64;
+        let mut prev1 = 0.0_f32;
+        let mut prev2 = 0.0_f32;
+        let mut e_max_d2 = 0.0_f32;
+        let notes = [(392.0, 0.65, 0.48), (587.33, -0.78, 0.56), (329.63, 0.62, 0.45)];
+        for &(hz, bv, bf) in &notes {
+            erhu.set_bow_state(hz, bv, bf, 0.03, 0.16);
+            for _ in 0..8000 {
+                let (l, r) = erhu.process_sample();
+                let m = 0.5 * (l + r);
+                e_pk = e_pk.max(m.abs());
+                e_dc += m as f64;
+                e_max_d2 = e_max_d2.max((m - 2.0 * prev1 + prev2).abs());
+                prev2 = prev1;
+                prev1 = m;
+            }
+        }
+        assert!(e_pk < 0.99, "Erhu exceeded 0 dBFS headroom: peak={e_pk}");
+        assert!((e_dc / 24_000.0).abs() < 0.002, "Erhu DC offset too high");
+        assert!(e_max_d2 < 0.20, "Erhu string-crossing click too sharp: |d2|={e_max_d2}");
+
+        // 2. Pipa fortissimo 4-string strum + rapid lunzhi
+        let mut pipa = CoupledPipaEngine::new(fs);
+        let mut p_pk = 0.0_f32;
+        let mut p_dc = 0.0_f64;
+        for &hz in &[110.0, 146.83, 164.81, 220.0] {
+            pipa.pluck(hz, 1.35);
+            for _ in 0..4000 {
+                let (l, r) = pipa.process_sample();
+                let m = 0.5 * (l + r);
+                p_pk = p_pk.max(m.abs());
+                p_dc += m as f64;
+            }
+        }
+        assert!(p_pk < 0.99, "Pipa exceeded 0 dBFS headroom: peak={p_pk}");
+        assert!((p_dc / 16_000.0).abs() < 0.002, "Pipa DC offset too high");
+
+        // 3. Sanxian fortissimo low-string strikes
+        let mut sx = CoupledSanxianEngine::new(fs);
+        let mut s_pk = 0.0_f32;
+        let mut s_dc = 0.0_f64;
+        for &hz in &[110.0, 164.81, 220.0] {
+            sx.pluck(hz, 1.35);
+            for _ in 0..4000 {
+                let (l, r) = sx.process_sample();
+                let m = 0.5 * (l + r);
+                s_pk = s_pk.max(m.abs());
+                s_dc += m as f64;
+            }
+        }
+        assert!(s_pk < 0.99, "Sanxian exceeded 0 dBFS headroom: peak={s_pk}");
+        assert!((s_dc / 12_000.0).abs() < 0.002, "Sanxian DC offset too high");
     }
 }

@@ -209,6 +209,9 @@ pub struct ModalResidualVoice {
     ctrl_countdown: u8,
     last_pitch_ratio: f32,
     rng: u32,
+    last_out: f32,
+    declick_offset: f32,
+    declick_coeff: f32,
 }
 
 impl Default for ModalResidualVoice {
@@ -278,6 +281,9 @@ impl ModalResidualVoice {
             ctrl_countdown: 0,
             last_pitch_ratio: 1.0,
             rng: 0x6C8E_9CF5,
+            last_out: 0.0,
+            declick_offset: 0.0,
+            declick_coeff: 0.988,
         }
     }
 
@@ -312,6 +318,10 @@ impl ModalResidualVoice {
         self.res_pool_off = header.res_pool_off;
         self.res_offset = anchor.res_offset;
         self.res_len = anchor.res_len;
+        if self.active && self.last_out.abs() > 1e-5 {
+            self.declick_offset = self.last_out;
+            self.declick_coeff = libm::exp(-1.0 / (sr * 0.0020)) as f32;
+        }
         self.res_pos = 0.0;
         self.res_step = (header.residual_sr / sr) * ratio;
         self.res_scale = anchor.res_scale;
@@ -666,7 +676,17 @@ impl ModalResidualVoice {
             * self.vel
             * self.damp
             * self.expr_smooth;
-        out.clamp(-1.0, 1.0)
+        let mut y = out;
+        if self.declick_offset.abs() > 1e-6 {
+            y += self.declick_offset;
+            self.declick_offset *= self.declick_coeff;
+        } else {
+            self.declick_offset = 0.0;
+        }
+        // 奇对称柔和饱和替换硬 clamp(-1, 1)
+        let sat = 0.98 * libm::tanhf(y / 0.98);
+        self.last_out = sat;
+        sat
     }
 }
 
@@ -725,5 +745,30 @@ mod tests {
             }
         }
         assert!(!v.is_active());
+    }
+
+    #[test]
+    fn modal_residual_pipa_repluck_zero_step_click_and_soft_sat() {
+        let mut v = ModalResidualVoice::new();
+        assert!(v.trigger(PIPA_YMR1, 48_000.0, 220.0, 1.0, 0.25));
+        let mut prev = 0.0_f32;
+        let mut boundary_jump = 0.0_f32;
+        let mut peak = 0.0_f32;
+        for i in 0..8000 {
+            if i == 2400 {
+                assert!(v.trigger(PIPA_YMR1, 48_000.0, 329.63, 1.0, 0.25));
+            }
+            let y = v.next_sample();
+            peak = peak.max(y.abs());
+            if i == 2400 {
+                boundary_jump = (y - prev).abs();
+            }
+            prev = y;
+        }
+        assert!(peak < 0.98, "ElectricPipa clipped at 0.98 ceiling: peak={peak}");
+        assert!(
+            boundary_jump < 0.12,
+            "ElectricPipa active re-pluck step click too large: |dx|={boundary_jump:.4}"
+        );
     }
 }
