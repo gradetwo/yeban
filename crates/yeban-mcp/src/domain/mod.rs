@@ -3058,6 +3058,96 @@ impl Plan {
 
         let before = domain.project_digest();
         let after = self.project_after(domain)?;
+        // ISS-MYCD0C6R-4A1418: 预览须与真实调用一致披露兄弟冲突。
+        // `after` 即模拟合并后的工程（Propose/Merge 由 project_after
+        // 施加）；Otcp/PhaseAlign 的 project_after 为 None，单独模拟
+        // draft。无兄弟提案时不做任何额外克隆/探测。
+        let preview_warning = if domain.open_proposals().is_empty() {
+            None
+        } else {
+            match self {
+                Self::Propose { auto_merge, .. } => after.as_ref().and_then(|simulated| {
+                    let hint = if *auto_merge {
+                        Msg::PendingSiblingMainlineEditConflictHint
+                    } else {
+                        Msg::PendingSiblingNewConflictHint
+                    };
+                    preview_sibling_conflict_warning(
+                        domain,
+                        simulated,
+                        None,
+                        *auto_merge,
+                        &domain.locale().render(hint, &[]),
+                    )
+                }),
+                Self::OtcpDeliver {
+                    draft, auto_merge, ..
+                }
+                | Self::PhaseAlignAuto {
+                    draft: Some(draft),
+                    auto_merge,
+                    ..
+                } => domain.active_project().and_then(|current| {
+                    let mut simulated = current.clone();
+                    Op::Batch {
+                        ops: draft.ops.clone(),
+                        description: draft.title.clone(),
+                    }
+                    .apply(&mut simulated)
+                    .ok()?;
+                    let hint = if *auto_merge {
+                        Msg::PendingSiblingMainlineEditConflictHint
+                    } else {
+                        Msg::PendingSiblingNewConflictHint
+                    };
+                    preview_sibling_conflict_warning(
+                        domain,
+                        &simulated,
+                        None,
+                        *auto_merge,
+                        &domain.locale().render(hint, &[]),
+                    )
+                }),
+                Self::Merge { snapshot, .. } => {
+                    if snapshot.status == ProposalStatus::Rejected {
+                        None
+                    } else {
+                        let already_merged = snapshot.status == ProposalStatus::Merged;
+                        let hint = if already_merged {
+                            Msg::PendingSiblingMergedThisConflictHint
+                        } else {
+                            Msg::PendingSiblingMergeOtherConflictHint
+                        };
+                        after
+                            .as_ref()
+                            .or_else(|| domain.active_project())
+                            .and_then(|simulated| {
+                                preview_sibling_conflict_warning(
+                                    domain,
+                                    simulated,
+                                    Some(snapshot.id),
+                                    !already_merged,
+                                    &domain.locale().render(hint, &[]),
+                                )
+                            })
+                    }
+                }
+                _ => None,
+            }
+        };
+        if let Some(warning) = preview_warning {
+            match preview.get_mut("warnings") {
+                Some(Value::Array(warnings)) => warnings.push(warning),
+                _ => {
+                    preview.insert("warnings".to_owned(), Value::Array(vec![warning]));
+                }
+            }
+        } else if matches!(self, Self::Merge { .. }) {
+            // 真实 merge 回执恒带 warnings[]，预览同形（无冲突即空表）。
+            preview
+                .entry("warnings".to_owned())
+                .or_insert_with(|| Value::Array(Vec::new()));
+        }
         let after_digest = match &after {
             Some(project) => Some(store::digest_of_project(project)?),
             None => before.clone(),
@@ -14938,6 +15028,34 @@ fn sibling_conflict_warning(
         warning["newProposalId"] = Value::from(new_id);
     }
     warning
+}
+
+/// `dryRun` 预览的兄弟冲突披露（ISS-MYCD0C6R-4A1418）：把模拟施加后的
+/// 工程状态拿来逐条探测仍未合并的兄弟提案，与真实调用同口径——真实
+/// 合并/autoMerge 会移动主分支头，剩余提案的基线随之偏移
+/// （`base_moved_after`），只建提案则按当前基线判互斥。预览不得报
+/// 无警告、实跑才冲突。
+fn preview_sibling_conflict_warning(
+    domain: &Domain,
+    simulated: &YebanProjectV1,
+    exclude: Option<EntityId>,
+    base_moved_after: bool,
+    hint: &str,
+) -> Option<Value> {
+    let conflicts: Vec<String> = domain
+        .open_proposals()
+        .iter()
+        .filter(|record| Some(record.id) != exclude)
+        .filter(|record| {
+            proposal_conflicts_with_project(
+                simulated,
+                record,
+                base_moved_after || proposal_base_moved(domain, record),
+            )
+        })
+        .map(|record| record.id.to_canonical_string())
+        .collect();
+    (!conflicts.is_empty()).then(|| sibling_conflict_warning(&conflicts, None, hint))
 }
 
 /// 提交导致承诺历史被裁剪时的回执警告（不静默丢撤销深度）。
