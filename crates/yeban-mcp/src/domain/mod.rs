@@ -5843,7 +5843,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(track_override_warnings);
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim, skipped_no_op) =
-            notes::compile_with_param_echoes_and_sim_attributed(
+            notes::compile_with_param_echoes_and_sim_attributed_locale(
                 project,
                 &track_id,
                 &clip_id,
@@ -5854,6 +5854,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                         .get_or_insert_with(|| active_history_deleted_note_keys(domain));
                     set.contains(&(*target_clip, *target_note))
                 },
+                domain.locale(),
             )?;
         // T-FIX-2021027 / T-FIX-2021034: every setParam lane's delta
         // clamp warns from the shared ParamEcho, so the summary text

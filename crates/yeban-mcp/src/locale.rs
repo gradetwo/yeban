@@ -200,7 +200,7 @@ pub fn invalid_locale_message(raw: &str) -> String {
 /// `placement.placementIds`、`categories`、`onsets` 的空数组与同参
 /// 类型错误）、共享引用解析层 `domain/name_refs.rs` 的 track/clip/
 /// section 引用错误与提示（T-FIX-2020661）、`initialize`
-/// instructions。其余工具文案与 tools/list
+/// instructions、恢复层 expected/nextStep.action 英文残留与轨延时/调律越界 detail（T-FIX-2020902）。其余工具文案与 tools/list
 /// 描述未覆盖，见跟踪 issue ISS-MY9ZQ5B1-D2583A，不得假称全覆盖。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Msg {
@@ -376,11 +376,53 @@ pub enum Msg {
     AmbiguousSectionName,
     /// 段落名多命中提示。
     AmbiguousSectionNameHint,
+    /// error expected：现有实体 id（T-FIX-2020902）。
+    ExpectedExistingEntityId,
+    /// error expected：stylePreset 值（T-FIX-2020902）。
+    ExpectedStylePreset,
+    /// error expected：已打开工程（T-FIX-2020902）。
+    ExpectedOpenedProject,
+    /// error expected：区间内值（T-FIX-2020902）。
+    ExpectedWithinRange,
+    /// error expected：满足 schema 的值（T-FIX-2020902）。
+    ExpectedSchemaValue,
+    /// error expected：已注册工具名（T-FIX-2020902）。
+    ExpectedRegisteredTool,
+    /// error expected：非空字符串（T-FIX-2020902）。
+    ExpectedNonBlankString,
+    /// error expected：accepted 参数名（T-FIX-2020902）。
+    ExpectedAcceptedArgumentName,
+    /// error expected：声明类型（T-FIX-2020902）。
+    ExpectedDeclaredType,
+    /// nextStep.action：最接近工具重试（T-FIX-2020902）。
+    NextStepRetryNearestTool,
+    /// nextStep.action：已冻结（T-FIX-2020902）。
+    NextStepAlreadyFrozen,
+    /// nextStep.action：未冻结（T-FIX-2020902）。
+    NextStepNotFrozen,
+    /// nextStep.action：删除可选字段（T-FIX-2020902）。
+    NextStepRemovedOptional,
+    /// nextStep.action：替换嵌套非法值（T-FIX-2020902）。
+    NextStepReplacedNested,
+    /// nextStep.action：同义工具 op kind（T-FIX-2020902）。
+    SynonymUseOpKind,
+    /// nextStep.action：同义查询工具（T-FIX-2020902）。
+    SynonymQueryProject,
+    /// nextStep.action：同义新建工具（T-FIX-2020902）。
+    SynonymOpenCreate,
+    /// nextStep.action：同义导出工具（T-FIX-2020902）。
+    SynonymRenderMaster,
+    /// nextStep.action：同义预设工具（T-FIX-2020902）。
+    SynonymApplyPreset,
+    /// 轨延时越界 detail（T-FIX-2020902）。
+    TrackDelayOutOfRange,
+    /// 轨调律偏移越界 detail（T-FIX-2020902）。
+    TrackTuneOutOfRange,
 }
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 86] = [
+    pub const ALL: [Self; 107] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
         Self::MovesNotArray,
@@ -467,6 +509,27 @@ impl Msg {
         Self::SectionNotFoundByNameHint,
         Self::AmbiguousSectionName,
         Self::AmbiguousSectionNameHint,
+        Self::ExpectedExistingEntityId,
+        Self::ExpectedStylePreset,
+        Self::ExpectedOpenedProject,
+        Self::ExpectedWithinRange,
+        Self::ExpectedSchemaValue,
+        Self::ExpectedRegisteredTool,
+        Self::ExpectedNonBlankString,
+        Self::ExpectedAcceptedArgumentName,
+        Self::ExpectedDeclaredType,
+        Self::NextStepRetryNearestTool,
+        Self::NextStepAlreadyFrozen,
+        Self::NextStepNotFrozen,
+        Self::NextStepRemovedOptional,
+        Self::NextStepReplacedNested,
+        Self::SynonymUseOpKind,
+        Self::SynonymQueryProject,
+        Self::SynonymOpenCreate,
+        Self::SynonymRenderMaster,
+        Self::SynonymApplyPreset,
+        Self::TrackDelayOutOfRange,
+        Self::TrackTuneOutOfRange,
     ];
 
     /// 九语文案，顺序与 [`Locale::ALL`] 一致；`{}` 为顺序占位。
@@ -1409,6 +1472,237 @@ impl Msg {
                 "sectionId로 제거할 섹션을 정확히 지정하세요",
                 "укажите sectionId, чтобы точно назвать секцию для удаления",
                 "Geben Sie sectionId an, um den zu entfernenden Abschnitt genau zu benennen",
+            ],
+            Self::ExpectedExistingEntityId => [
+                "现有实体的 id",
+                "id of an existing entity",
+                "id d'une entité existante",
+                "id de una entidad existente",
+                "id de uma entidade existente",
+                "既存エンティティの id",
+                "기존 엔터티의 id",
+                "id существующей сущности",
+                "ID einer vorhandenen Entität",
+            ],
+            Self::ExpectedStylePreset => [
+                "accepted 中 stylePreset 值之一",
+                "one of accepted stylePreset values",
+                "une des valeurs stylePreset acceptées",
+                "uno de los valores stylePreset aceptados",
+                "um dos valores stylePreset aceitos",
+                "accepted の stylePreset 値のいずれか",
+                "accepted의 stylePreset 값 중 하나",
+                "одно из принятых значений stylePreset",
+                "einer der akzeptierten stylePreset-Werte",
+            ],
+            Self::ExpectedOpenedProject => [
+                "已打开的工程",
+                "an opened project",
+                "un projet ouvert",
+                "un proyecto abierto",
+                "um projeto aberto",
+                "開かれたプロジェクト",
+                "열린 프로젝트",
+                "открытый проект",
+                "ein geöffnetes Projekt",
+            ],
+            Self::ExpectedWithinRange => [
+                "允许区间内的值",
+                "a value within the allowed range",
+                "une valeur dans la plage autorisée",
+                "un valor dentro del rango permitido",
+                "um valor dentro do intervalo permitido",
+                "許容範囲内の値",
+                "허용 범위 내의 값",
+                "значение в допустимом диапазоне",
+                "ein Wert innerhalb des zulässigen Bereichs",
+            ],
+            Self::ExpectedSchemaValue => [
+                "满足工具 schema 的值",
+                "a value that satisfies the tool schema",
+                "une valeur conforme au schéma de l'outil",
+                "un valor que cumple el esquema de la herramienta",
+                "um valor que satisfaz o esquema da ferramenta",
+                "ツール schema を満たす値",
+                "도구 schema를 만족하는 값",
+                "значение, удовлетворяющее схеме инструмента",
+                "ein Wert, der das Werkzeug-Schema erfüllt",
+            ],
+            Self::ExpectedRegisteredTool => [
+                "已注册 yeban_* 工具名之一",
+                "one of the registered yeban_* tool names",
+                "un des noms d'outils yeban_* enregistrés",
+                "uno de los nombres de herramientas yeban_* registrados",
+                "um dos nomes de ferramentas yeban_* registrados",
+                "登録済み yeban_* ツール名のいずれか",
+                "등록된 yeban_* 도구 이름 중 하나",
+                "одно из зарегистрированных имён инструментов yeban_*",
+                "einer der registrierten yeban_*-Werkzeugnamen",
+            ],
+            Self::ExpectedNonBlankString => [
+                "至少含一个非空白字符的非空字符串",
+                "non-empty string with at least one non-whitespace character",
+                "chaîne non vide avec au moins un caractère non blanc",
+                "cadena no vacía con al menos un carácter no blanco",
+                "string não vazia com pelo menos um caractere não branco",
+                "空白以外の文字を少なくとも1つ含む空でない文字列",
+                "공백이 아닌 문자를 최소 하나 포함하는 비어 있지 않은 문자열",
+                "непустая строка хотя бы с одним непробельным символом",
+                "nicht leere Zeichenfolge mit mindestens einem Nicht-Leerzeichen",
+            ],
+            Self::ExpectedAcceptedArgumentName => [
+                "accepted 参数名之一",
+                "one of accepted argument names",
+                "un des noms d'arguments acceptés",
+                "uno de los nombres de argumentos aceptados",
+                "um dos nomes de argumentos aceitos",
+                "accepted の引数名のいずれか",
+                "accepted 인수 이름 중 하나",
+                "одно из принятых имён аргументов",
+                "einer der akzeptierten Argumentnamen",
+            ],
+            Self::ExpectedDeclaredType => [
+                "声明类型的值",
+                "value of the declared type",
+                "valeur du type déclaré",
+                "valor del tipo declarado",
+                "valor do tipo declarado",
+                "宣言された型の値",
+                "선언된 타입의 값",
+                "значение объявленного типа",
+                "Wert des deklarierten Typs",
+            ],
+            Self::NextStepRetryNearestTool => [
+                "补齐必填 inputSchema 参数后，用最接近的已注册工具重试",
+                "retry with the nearest registered tool after filling its required inputSchema arguments",
+                "réessayez avec l'outil enregistré le plus proche après avoir rempli ses arguments inputSchema requis",
+                "reintenta con la herramienta registrada más cercana tras completar sus argumentos inputSchema obligatorios",
+                "tente novamente com a ferramenta registrada mais próxima após preencher seus argumentos inputSchema obrigatórios",
+                "必須の inputSchema 引数を埋めてから、最も近い登録済みツールで再試行してください",
+                "필수 inputSchema 인수를 채운 뒤 가장 가까운 등록 도구로 다시 시도하세요",
+                "повторите с ближайшим зарегистрированным инструментом, заполнив его обязательные аргументы inputSchema",
+                "Wiederholen Sie mit dem nächstgelegenen registrierten Werkzeug, nachdem Sie dessen erforderliche inputSchema-Argumente ausgefüllt haben",
+            ],
+            Self::NextStepAlreadyFrozen => [
+                "该轨已冻结；先调用 yeban_unfreeze_track，不要重放 yeban_freeze_track",
+                "track is already frozen; call yeban_unfreeze_track first instead of replaying yeban_freeze_track",
+                "la piste est déjà gelée ; appelez d'abord yeban_unfreeze_track au lieu de rejouer yeban_freeze_track",
+                "la pista ya está congelada; llama primero a yeban_unfreeze_track en vez de repetir yeban_freeze_track",
+                "a faixa já está congelada; chame yeban_unfreeze_track primeiro em vez de repetir yeban_freeze_track",
+                "トラックはすでにフリーズされています。yeban_freeze_track を再実行せず、まず yeban_unfreeze_track を呼んでください",
+                "트랙이 이미 동결되어 있습니다. yeban_freeze_track를 다시 실행하지 말고 먼저 yeban_unfreeze_track를 호출하세요",
+                "дорожка уже заморожена; сначала вызовите yeban_unfreeze_track вместо повторного yeban_freeze_track",
+                "Die Spur ist bereits eingefroren; rufen Sie zuerst yeban_unfreeze_track auf, statt yeban_freeze_track zu wiederholen",
+            ],
+            Self::NextStepNotFrozen => [
+                "该轨未冻结；先调用 yeban_freeze_track (autoMerge:true)",
+                "track is not frozen; call yeban_freeze_track (autoMerge:true) first",
+                "la piste n'est pas gelée ; appelez d'abord yeban_freeze_track (autoMerge:true)",
+                "la pista no está congelada; llama primero a yeban_freeze_track (autoMerge:true)",
+                "a faixa não está congelada; chame yeban_freeze_track (autoMerge:true) primeiro",
+                "トラックはフリーズされていません。まず yeban_freeze_track (autoMerge:true) を呼んでください",
+                "트랙이 동결되어 있지 않습니다. 먼저 yeban_freeze_track(autoMerge:true)를 호출하세요",
+                "дорожка не заморожена; сначала вызовите yeban_freeze_track (autoMerge:true)",
+                "Die Spur ist nicht eingefroren; rufen Sie zuerst yeban_freeze_track (autoMerge:true) auf",
+            ],
+            Self::NextStepRemovedOptional => [
+                "已删除被拒的可选字段 `{}`（走默认值）；要自定义请给合法值",
+                "removed rejected optional `{}` (default applies); supply a valid value to customize it",
+                "champ optionnel rejeté `{}` supprimé (valeur par défaut) ; fournissez une valeur valide pour le personnaliser",
+                "se eliminó el campo opcional rechazado `{}` (se aplica el valor predeterminado); da un valor válido para personalizarlo",
+                "campo opcional rejeitado `{}` removido (vale o padrão); informe um valor válido para personalizar",
+                "拒否された任意フィールド `{}` を削除しました（デフォルトが適用されます）。カスタマイズするには有効な値を指定してください",
+                "거부된 선택 필드 `{}`를 제거했습니다(기본값 적용). 사용자 지정하려면 유효한 값을 지정하세요",
+                "удалено отклонённое необязательное поле `{}` (действует значение по умолчанию); укажите допустимое значение для настройки",
+                "Abgelehntes optionales Feld `{}` entfernt (Standard gilt); geben Sie einen gültigen Wert zur Anpassung an",
+            ],
+            Self::NextStepReplacedNested => [
+                "已把非法的 `{}` 换成合法值 {}；重试前请核对调整",
+                "replaced invalid nested `{}` with legal value {}; review and adjust before retrying",
+                "`{}` imbriqué invalide remplacé par la valeur légale {} ; vérifiez et ajustez avant de réessayer",
+                "se reemplazó `{}` anidado no válido por el valor legal {}; revisa y ajusta antes de reintentar",
+                "`{}` aninhado inválido substituído pelo valor legal {}; revise e ajuste antes de tentar novamente",
+                "不正なネスト `{}` を合法値 {} に置き換えました。再試行前に確認・調整してください",
+                "잘못된 중첩 `{}`를 합법 값 {}(으)로 교체했습니다. 다시 시도하기 전에 확인하고 조정하세요",
+                "недействительное вложенное `{}` заменено допустимым значением {}; проверьте и скорректируйте перед повторной попыткой",
+                "Ungültiges verschachteltes `{}` durch zulässigen Wert {} ersetzt; prüfen und anpassen vor dem Wiederholen",
+            ],
+            Self::SynonymUseOpKind => [
+                "用 {} 的 op kind `{}`",
+                "use {} with op kind `{}`",
+                "utilisez {} avec le kind d'op `{}`",
+                "usa {} con el kind de op `{}`",
+                "use {} com o kind de op `{}`",
+                "{} の op kind `{}` を使ってください",
+                "{}의 op kind `{}`를 사용하세요",
+                "используйте {} с kind операции `{}`",
+                "Verwenden Sie {} mit dem Op-Kind `{}`",
+            ],
+            Self::SynonymQueryProject => [
+                "用 {} 读取工程状态与音轨",
+                "use {} to read project state and tracks",
+                "utilisez {} pour lire l'état du projet et les pistes",
+                "usa {} para leer el estado del proyecto y las pistas",
+                "use {} para ler o estado do projeto e as faixas",
+                "{} でプロジェクト状態とトラックを読んでください",
+                "{}로 프로젝트 상태와 트랙을 읽으세요",
+                "используйте {} для чтения состояния проекта и дорожек",
+                "Verwenden Sie {}, um Projektstatus und Spuren zu lesen",
+            ],
+            Self::SynonymOpenCreate => [
+                "用 {} 并带 create:true",
+                "use {} with create:true",
+                "utilisez {} avec create:true",
+                "usa {} con create:true",
+                "use {} com create:true",
+                "{} に create:true を付けて使ってください",
+                "{}에 create:true를 붙여 사용하세요",
+                "используйте {} с create:true",
+                "Verwenden Sie {} mit create:true",
+            ],
+            Self::SynonymRenderMaster => [
+                "用 {} 导出 WAV/BW64/FLAC/MP3/OGG",
+                "use {} to export WAV/BW64/FLAC/MP3/OGG",
+                "utilisez {} pour exporter WAV/BW64/FLAC/MP3/OGG",
+                "usa {} para exportar WAV/BW64/FLAC/MP3/OGG",
+                "use {} para exportar WAV/BW64/FLAC/MP3/OGG",
+                "{} で WAV/BW64/FLAC/MP3/OGG をエクスポートしてください",
+                "{}로 WAV/BW64/FLAC/MP3/OGG를 내보내세요",
+                "используйте {} для экспорта WAV/BW64/FLAC/MP3/OGG",
+                "Verwenden Sie {} zum Exportieren von WAV/BW64/FLAC/MP3/OGG",
+            ],
+            Self::SynonymApplyPreset => [
+                "用 {} 应用预设",
+                "use {} to apply a preset",
+                "utilisez {} pour appliquer un preset",
+                "usa {} para aplicar un preset",
+                "use {} para aplicar um preset",
+                "{} でプリセットを適用してください",
+                "{}로 프리셋을 적용하세요",
+                "используйте {} для применения пресета",
+                "Verwenden Sie {} zum Anwenden eines Presets",
+            ],
+            Self::TrackDelayOutOfRange => [
+                "轨延时 {} 采样超出 -{}..={}",
+                "track delay {} samples out of range -{}..={}",
+                "délai de piste {} échantillons hors plage -{}..={}",
+                "retardo de pista {} muestras fuera de rango -{}..={}",
+                "atraso de faixa {} amostras fora do intervalo -{}..={}",
+                "トラック遅延 {} サンプルが -{}..={} の範囲外です",
+                "트랙 딜레이 {} 샘플이 -{}..={} 범위를 벗어났습니다",
+                "задержка дорожки {} сэмплов вне диапазона -{}..={}",
+                "Spurverzögerung {} Samples außerhalb des Bereichs -{}..={}",
+            ],
+            Self::TrackTuneOutOfRange => [
+                "轨调律偏移 {} 音分超出 -{}..={}",
+                "track tune {} cents out of range -{}..={}",
+                "accord de piste {} cents hors plage -{}..={}",
+                "afinación de pista {} cents fuera de rango -{}..={}",
+                "afinação de faixa {} cents fora do intervalo -{}..={}",
+                "トラック調律 {} セントが -{}..={} の範囲外です",
+                "트랙 튜닝 {} 센트가 -{}..={} 범위를 벗어났습니다",
+                "настройка дорожки {} центов вне диапазона -{}..={}",
+                "Spurstimmung {} Cent außerhalb des Bereichs -{}..={}",
             ],
         }
     }

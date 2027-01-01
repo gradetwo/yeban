@@ -10512,6 +10512,7 @@ pub fn compile_with_param_echoes(
         &[],
         Some(&mut echoes),
         |_, _| false,
+        Locale::default(),
     )?;
     Ok((compiled, echoes))
 }
@@ -10576,6 +10577,28 @@ pub(crate) fn compile_with_param_echoes_and_sim_attributed(
     origins: &[OpOrigin],
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
 ) -> Result<CompiledWithSim, Fault> {
+    compile_with_param_echoes_and_sim_attributed_locale(
+        project,
+        track_id,
+        clip_id,
+        ops,
+        origins,
+        is_deleted_in_history,
+        Locale::default(),
+    )
+}
+
+/// [`compile_with_param_echoes_and_sim_attributed`] with the session
+/// locale for localized error detail (T-FIX-2020902: track delay/tune).
+pub(crate) fn compile_with_param_echoes_and_sim_attributed_locale(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+    origins: &[OpOrigin],
+    is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
+    locale: Locale,
+) -> Result<CompiledWithSim, Fault> {
     let mut echoes = Vec::new();
     let (compiled, simulated, no_op_count) = compile_inner(
         project,
@@ -10585,6 +10608,7 @@ pub(crate) fn compile_with_param_echoes_and_sim_attributed(
         origins,
         Some(&mut echoes),
         is_deleted_in_history,
+        locale,
     )?;
     Ok((compiled, echoes, simulated, no_op_count))
 }
@@ -10596,7 +10620,16 @@ pub fn compile(
     clip_id: &EntityId,
     ops: &[NoteOp],
 ) -> Result<Vec<Op>, Fault> {
-    let (compiled, _, _) = compile_inner(project, track_id, clip_id, ops, &[], None, |_, _| false)?;
+    let (compiled, _, _) = compile_inner(
+        project,
+        track_id,
+        clip_id,
+        ops,
+        &[],
+        None,
+        |_, _| false,
+        Locale::default(),
+    )?;
     Ok(compiled)
 }
 
@@ -10608,8 +10641,16 @@ pub fn compile_attributed(
     ops: &[NoteOp],
     origins: &[OpOrigin],
 ) -> Result<Vec<Op>, Fault> {
-    let (compiled, _, _) =
-        compile_inner(project, track_id, clip_id, ops, origins, None, |_, _| false)?;
+    let (compiled, _, _) = compile_inner(
+        project,
+        track_id,
+        clip_id,
+        ops,
+        origins,
+        None,
+        |_, _| false,
+        Locale::default(),
+    )?;
     Ok(compiled)
 }
 
@@ -11403,6 +11444,7 @@ struct CompileTracking {
 }
 
 /// `compile` 的实现本体（错误表见此）。
+#[allow(clippy::too_many_arguments)]
 fn compile_inner(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -11411,6 +11453,7 @@ fn compile_inner(
     origins: &[OpOrigin],
     param_echoes: Option<&mut Vec<ParamEcho>>,
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
+    locale: Locale,
 ) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
     // T-FIX-2020349: `setParam` failures are collected across the whole
     // batch instead of aborting at the first bad op, so one round trip
@@ -11430,6 +11473,7 @@ fn compile_inner(
         param_echoes,
         is_deleted_in_history,
         &mut tracking,
+        locale,
     );
     if tracking.collected_failures.is_empty() {
         result.map_err(|fault| match &tracking.current_origin {
@@ -12022,6 +12066,7 @@ pub fn delete_range_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Va
     warnings
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compile_inner_tracked(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -12030,6 +12075,7 @@ fn compile_inner_tracked(
     mut param_echoes: Option<&mut Vec<ParamEcho>>,
     mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
     tracking: &mut CompileTracking,
+    locale: Locale,
 ) -> Result<(Vec<Op>, Option<YebanProjectV1>, usize), Fault> {
     if ops
         .iter()
@@ -12854,12 +12900,20 @@ fn compile_inner_tracked(
                     ..=yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES)
                     .contains(&new_delay_samples)
                 {
-                    return Err(from_model(
-                        "轨延时",
-                        &yeban_model::ModelError::TrackDelayOutOfRange {
-                            value: new_delay_samples,
-                        },
-                    ));
+                    let max = yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES;
+                    return Err(fault_json!(out_of_range, locale.render(
+                            Msg::TrackDelayOutOfRange,
+                            &[
+                                &new_delay_samples.to_string(),
+                                &max.to_string(),
+                                &max.to_string(),
+                            ],
+                        ), "field": "delaySamples",
+                            "reason": "trackDelayOutOfRange",
+                            "received": new_delay_samples,
+                            "min": -max,
+                            "max": max,
+                            "stateChanged": false));
                 }
                 Op::SetTrackDelay {
                     track_id: target_track,
@@ -12883,12 +12937,20 @@ fn compile_inner_tracked(
                     ..=yeban_model::music::TRACK_TUNE_MAX_ABS_CENTS)
                     .contains(new_tune_cents)
                 {
-                    return Err(from_model(
-                        "轨调律偏移",
-                        &yeban_model::ModelError::TrackTuneOutOfRange {
-                            value: *new_tune_cents,
-                        },
-                    ));
+                    let max = yeban_model::music::TRACK_TUNE_MAX_ABS_CENTS;
+                    return Err(fault_json!(out_of_range, locale.render(
+                            Msg::TrackTuneOutOfRange,
+                            &[
+                                &new_tune_cents.to_string(),
+                                &max.to_string(),
+                                &max.to_string(),
+                            ],
+                        ), "field": "tuneCents",
+                            "reason": "trackTuneOutOfRange",
+                            "received": *new_tune_cents,
+                            "min": -max,
+                            "max": max,
+                            "stateChanged": false));
                 }
                 Op::SetTrackTune {
                     track_id: target_track,
@@ -19611,6 +19673,63 @@ mod batch_ids_limit_tests {
                     .any(|field| field.as_str() == Some(batch_key)),
                 "supportedFields 必须包含 {batch_key}: {supported:?}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod track_delay_tune_locale_tests {
+    use super::{Fault, Locale, compile_with_param_echoes_and_sim_attributed_locale, parse_ops};
+    use serde_json::json;
+    use yeban_model::{EntityId, TrackV3, YebanProjectV1};
+
+    #[test]
+    fn t20270101_delay_tune_detail_follows_locale() {
+        // T-FIX-2020902: delay/tune out-of-range detail must be localized
+        // (was Chinese context + English ModelError) with structured bounds.
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                ..TrackV3::default()
+            },
+        );
+        for (ops, zh, en, reason) in [
+            (
+                json!([{"kind": "setTrackDelay", "delayMs": 200.0}]),
+                "轨延时 9600 采样超出 -4800..=4800",
+                "track delay 9600 samples out of range -4800..=4800",
+                "trackDelayOutOfRange",
+            ),
+            (
+                json!([{"kind": "setTrackTune", "tuneCents": 150.0}]),
+                "轨调律偏移 150 音分超出 -100..=100",
+                "track tune 150 cents out of range -100..=100",
+                "trackTuneOutOfRange",
+            ),
+        ] {
+            let note_ops = parse_ops(&ops).expect("ops parse");
+            for (locale, expected) in [(Locale::ZhCn, zh), (Locale::EnUs, en)] {
+                let fault = compile_with_param_echoes_and_sim_attributed_locale(
+                    &project,
+                    &track_id,
+                    &EntityId::default(),
+                    &note_ops,
+                    &[],
+                    |_, _| false,
+                    locale,
+                )
+                .expect_err("out of range rejected");
+                let Fault::Domain { message, data, .. } = &fault else {
+                    panic!("domain fault: {fault:?}");
+                };
+                assert_eq!(message, expected, "{fault:?}");
+                let data = data.as_ref().expect("structured data");
+                assert_eq!(data["reason"], json!(reason), "{data}");
+                assert!(data["min"].is_number() && data["max"].is_number(), "{data}");
+            }
         }
     }
 }

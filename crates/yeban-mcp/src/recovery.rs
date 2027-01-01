@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 use crate::domain::Domain;
 use crate::domain::notes::is_transport_like_kind;
 use crate::jsonrpc::{ErrorObject, INVALID_PARAMS, TOOL_NOT_FOUND};
+use crate::locale::{Locale, Msg};
 use crate::tools::{ToolCall, ToolCallError, ToolSpec, tool, tool_names};
 
 /// 候选清单上限。
@@ -31,6 +32,7 @@ pub fn tool_call_error(
         }
         other => (INVALID_PARAMS, other.to_string()),
     };
+    let locale = domain.locale();
     let mut data = Map::new();
     data.insert("detail".to_owned(), Value::from(message.clone()));
     data.insert("stateChanged".to_owned(), Value::Bool(false));
@@ -93,11 +95,11 @@ pub fn tool_call_error(
             data.insert("received".to_owned(), Value::from(echoed.as_ref()));
             // Check explicit natural-synonym table before Levenshtein so e.g. `yeban_remove_track`
             // never misdirects to `yeban_move_track`.
-            if let Some((canonical, args, action)) = natural_tool_synonym(name) {
+            if let Some((canonical, args, action)) = natural_tool_synonym(name, locale) {
                 data.insert("candidates".to_owned(), json!([canonical]));
                 data.insert(
                     "expected".to_owned(),
-                    Value::from("one of the registered yeban_* tool names"),
+                    Value::from(locale.render(Msg::ExpectedRegisteredTool, &[])),
                 );
                 data.insert(
                     "nextStep".to_owned(),
@@ -122,7 +124,7 @@ pub fn tool_call_error(
                 );
                 data.insert(
                     "expected".to_owned(),
-                    Value::from("one of the registered yeban_* tool names"),
+                    Value::from(locale.render(Msg::ExpectedRegisteredTool, &[])),
                 );
                 data.insert(
                     "nextStep".to_owned(),
@@ -131,7 +133,7 @@ pub fn tool_call_error(
                         .filter(|candidate| edit_distance(name, candidate) <= 2)
                         .map_or_else(list_tools_next_step, |candidate| {
                             json!({
-                                "action": "retry with the nearest registered tool after filling its required inputSchema arguments",
+                                "action": locale.render(Msg::NextStepRetryNearestTool, &[]),
                                 "tool": candidate,
                                 "arguments": {},
                                 "needsReplacement": true
@@ -145,7 +147,7 @@ pub fn tool_call_error(
             location(&mut data, format!("arguments.{name}"));
             data.insert(
                 "expected".to_owned(),
-                Value::from(expected_type(spec, name)),
+                Value::from(expected_type(spec, name, locale)),
             );
             let template =
                 spec.map_or_else(Map::new, |spec| minimal_arguments(spec, arguments, domain));
@@ -246,7 +248,7 @@ pub fn tool_call_error(
             location(&mut data, format!("arguments.{name}"));
             data.insert(
                 "expected".to_owned(),
-                Value::from("non-empty string with at least one non-whitespace character"),
+                Value::from(locale.render(Msg::ExpectedNonBlankString, &[])),
             );
             data.insert(
                 "hint".to_owned(),
@@ -317,7 +319,7 @@ pub fn tool_call_error(
             );
             data.insert(
                 "expected".to_owned(),
-                Value::from("one of accepted argument names"),
+                Value::from(locale.render(Msg::ExpectedAcceptedArgumentName, &[])),
             );
             let template = spec.map_or_else(Map::new, |spec| {
                 minimal_arguments_without(spec, arguments, name, domain)
@@ -420,7 +422,7 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         })
         .unwrap_or(Value::Null);
     data.entry("received".to_owned()).or_insert(received);
-    if let Some(expected) = expected_for(&code, data, call, path.as_deref()) {
+    if let Some(expected) = expected_for(&code, data, call, path.as_deref(), domain.locale()) {
         data.insert("expected".to_owned(), expected);
     }
 
@@ -762,9 +764,11 @@ fn infer_path(code: &str, data: &Map<String, Value>, call: &ToolCall) -> Option<
     }
 }
 
-fn expected_type(spec: Option<&ToolSpec>, name: &str) -> &'static str {
-    spec.and_then(|spec| spec.param(name))
-        .map_or("value of the declared type", |param| param.json_type)
+fn expected_type(spec: Option<&ToolSpec>, name: &str, locale: Locale) -> String {
+    spec.and_then(|spec| spec.param(name)).map_or_else(
+        || locale.render(Msg::ExpectedDeclaredType, &[]),
+        |param| param.json_type.to_owned(),
+    )
 }
 
 fn expected_for(
@@ -772,6 +776,7 @@ fn expected_for(
     data: &Map<String, Value>,
     call: &ToolCall,
     path: Option<&str>,
+    locale: Locale,
 ) -> Option<Value> {
     if let Some(expected) = data.get("expected") {
         if let Some(text) = expected.as_str() {
@@ -790,11 +795,11 @@ fn expected_for(
         return Some(expected.clone());
     }
     match code {
-        "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND" | "PROPOSAL_NOT_FOUND" | "ENTITY_NOT_FOUND" => {
-            Some(Value::from("id of an existing entity"))
-        }
-        "STYLE_NOT_FOUND" => Some(Value::from("one of accepted stylePreset values")),
-        "NO_ACTIVE_PROJECT" => Some(Value::from("an opened project")),
+        "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND" | "PROPOSAL_NOT_FOUND" | "ENTITY_NOT_FOUND" => Some(
+            Value::from(locale.render(Msg::ExpectedExistingEntityId, &[])),
+        ),
+        "STYLE_NOT_FOUND" => Some(Value::from(locale.render(Msg::ExpectedStylePreset, &[]))),
+        "NO_ACTIVE_PROJECT" => Some(Value::from(locale.render(Msg::ExpectedOpenedProject, &[]))),
         "OUT_OF_RANGE" => {
             let min = data.get("min").filter(|v| !v.is_null()).cloned();
             let max = data.get("max").filter(|v| !v.is_null()).cloned();
@@ -802,13 +807,13 @@ fn expected_for(
                 (Some(min), Some(max)) => Some(json!({"min": min, "max": max})),
                 (Some(min), None) => Some(json!({"min": min})),
                 (None, Some(max)) => Some(json!({"max": max})),
-                (None, None) => Some(Value::from("a value within the allowed range")),
+                (None, None) => Some(Value::from(locale.render(Msg::ExpectedWithinRange, &[]))),
             }
         }
         "INVALID_PARAMETER_RANGE" => {
             let accepted = accepted_values(data, call, path);
             if accepted.is_empty() {
-                Some(Value::from("a value that satisfies the tool schema"))
+                Some(Value::from(locale.render(Msg::ExpectedSchemaValue, &[])))
             } else {
                 Some(json!({"oneOf": accepted}))
             }
@@ -1342,6 +1347,7 @@ fn sanitize_next_step_arguments(
     call: &ToolCall,
     data: &Map<String, Value>,
     template: &mut Map<String, Value>,
+    locale: Locale,
 ) -> Option<String> {
     let reason = data.get("reason").and_then(Value::as_str).unwrap_or("");
     let detail = data.get("detail").and_then(Value::as_str).unwrap_or("");
@@ -1506,9 +1512,7 @@ fn sanitize_next_step_arguments(
                     && template.contains_key(field)
                     && remove_argument_field(template, field)
                 {
-                    return Some(format!(
-                        "removed rejected optional `{field}` (default applies); supply a valid value to customize it"
-                    ));
+                    return Some(locale.render(Msg::NextStepRemovedOptional, &[field]));
                 }
                 if let Some(resolved) = resolve_argument_field_path(template, field)
                     && (resolved.contains('.') || resolved.contains('['))
@@ -1530,8 +1534,9 @@ fn sanitize_next_step_arguments(
                     if let Some(replacement) = replacement
                         && set_argument_field(template, &resolved, replacement.clone())
                     {
-                        return Some(format!(
-                            "replaced invalid nested `{resolved}` with legal value {replacement}; review and adjust before retrying"
+                        return Some(locale.render(
+                            Msg::NextStepReplacedNested,
+                            &[&resolved, &replacement.to_string()],
                         ));
                     }
                 }
@@ -2034,7 +2039,7 @@ fn next_step_for_domain_inner(
             return mark_placeholders(json!({
                 "tool": "yeban_unfreeze_track",
                 "arguments": Value::Object(args),
-                "action": "track is already frozen; call yeban_unfreeze_track first instead of replaying yeban_freeze_track"
+                "action": domain.locale().render(Msg::NextStepAlreadyFrozen, &[])
             }));
         }
         Some("notFrozen") => {
@@ -2056,7 +2061,7 @@ fn next_step_for_domain_inner(
             return mark_placeholders(json!({
                 "tool": "yeban_freeze_track",
                 "arguments": Value::Object(args),
-                "action": "track is not frozen; call yeban_freeze_track (autoMerge:true) first"
+                "action": domain.locale().render(Msg::NextStepNotFrozen, &[])
             }));
         }
         _ => {}
@@ -2234,7 +2239,8 @@ fn next_step_for_domain_inner(
         ),
         _ => {
             let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
-            let sanitized = sanitize_next_step_arguments(call, data, &mut template);
+            let sanitized =
+                sanitize_next_step_arguments(call, data, &mut template, domain.locale());
             let needs_replacement = sanitized.is_none();
             let action = sanitized
                 .or_else(|| {
@@ -2598,57 +2604,57 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
 }
 
 /// Explicit natural-name synonym table checked before Levenshtein matching.
-fn natural_tool_synonym(name: &str) -> Option<(&'static str, Value, &'static str)> {
+fn natural_tool_synonym(name: &str, locale: Locale) -> Option<(&'static str, Value, String)> {
     match name {
         "yeban_create_track" | "yeban_add_track" | "create_track" | "add_track" => Some((
             "yeban_edit_notes",
             json!({"ops": [{"kind": "addTrack", "track": {"name": "Track 1", "kind": "Midi"}}]}),
-            "use yeban_edit_notes with op kind `addTrack`",
+            locale.render(Msg::SynonymUseOpKind, &["yeban_edit_notes", "addTrack"]),
         )),
         "yeban_remove_track" | "yeban_delete_track" | "remove_track" | "delete_track" => Some((
             "yeban_edit_notes",
             json!({"ops": [{"kind": "removeTrack", "trackId": "<replace>"}]}),
-            "use yeban_edit_notes with op kind `removeTrack`",
+            locale.render(Msg::SynonymUseOpKind, &["yeban_edit_notes", "removeTrack"]),
         )),
         "yeban_mute_track" | "mute_track" => Some((
             "yeban_edit_notes",
             json!({"ops": [{"kind": "setTrackMute", "trackId": "<replace>", "muted": true}]}),
-            "use yeban_edit_notes with op kind `setTrackMute`",
+            locale.render(Msg::SynonymUseOpKind, &["yeban_edit_notes", "setTrackMute"]),
         )),
         "yeban_solo_track" | "solo_track" => Some((
             "yeban_edit_notes",
             json!({"ops": [{"kind": "setTrackSolo", "trackId": "<replace>", "solo": true}]}),
-            "use yeban_edit_notes with op kind `setTrackSolo`",
+            locale.render(Msg::SynonymUseOpKind, &["yeban_edit_notes", "setTrackSolo"]),
         )),
         "yeban_add_notes" | "add_notes" => Some((
             "yeban_edit_notes",
             json!({"clipId": "<replace>", "ops": [{"kind": "addNotes", "notes": [{"pitch": 60, "startTick": 0, "durationTicks": 480, "velocity": 100}]}]}),
-            "use yeban_edit_notes with op kind `addNotes`",
+            locale.render(Msg::SynonymUseOpKind, &["yeban_edit_notes", "addNotes"]),
         )),
         "yeban_set_tempo" | "yeban_set_bpm" | "set_tempo" | "set_bpm" => Some((
             "yeban_edit_notes",
             json!({"ops": [{"kind": "setTempo", "bpm": 120}]}),
-            "use yeban_edit_notes with op kind `setTempo`",
+            locale.render(Msg::SynonymUseOpKind, &["yeban_edit_notes", "setTempo"]),
         )),
         "yeban_get_project" | "yeban_list_tracks" | "get_project" | "list_tracks" => Some((
             "yeban_query_project",
             json!({"fields": ["tracks"]}),
-            "use yeban_query_project to read project state and tracks",
+            locale.render(Msg::SynonymQueryProject, &["yeban_query_project"]),
         )),
         "yeban_create_project" | "yeban_new_project" | "create_project" | "new_project" => Some((
             "yeban_open_project",
             json!({"path": "<replace>", "create": true}),
-            "use yeban_open_project with create:true",
+            locale.render(Msg::SynonymOpenCreate, &["yeban_open_project"]),
         )),
         "yeban_export_wav" | "yeban_render_wav" | "export_wav" | "render_wav" => Some((
             "yeban_render_master",
             json!({"path": "<replace>", "format": "wav"}),
-            "use yeban_render_master to export WAV/BW64/FLAC/MP3/OGG",
+            locale.render(Msg::SynonymRenderMaster, &["yeban_render_master"]),
         )),
         "yeban_load_preset" | "load_preset" => Some((
             "yeban_apply_preset",
             json!({"presetId": "<replace>", "trackId": "<replace>"}),
-            "use yeban_apply_preset to apply a preset",
+            locale.render(Msg::SynonymApplyPreset, &["yeban_apply_preset"]),
         )),
         _ => None,
     }
@@ -3042,5 +3048,68 @@ mod bounded_batch_echo_tests {
         let placement = &data["nextStep"]["arguments"]["placement"];
         assert_eq!(placement["truncated"], json!(true));
         assert_eq!(data["nextStep"]["needsReplacement"], json!(true));
+    }
+
+    #[test]
+    fn t20270101_error_disclosure_follows_locale() {
+        use super::{enrich_tool_value, tool_call_error};
+        use crate::domain::Domain;
+        use crate::locale::Locale;
+        use crate::tools::{ToolCall, ToolCallError};
+        // T-FIX-2020902: recovery-generated expected/nextStep.action must
+        // come from the locale catalog, not hardcoded English.
+        let tool = crate::tools::tool("yeban_edit_notes").expect("tool registered");
+        let call = ToolCall {
+            tool,
+            arguments: Map::new(),
+        };
+        let value = json!({
+            "status": "error",
+            "error": {"code": "OUT_OF_RANGE", "message": "x", "data": {}}
+        });
+        let zh = enrich_tool_value(value.clone(), &call, &Domain::new());
+        assert_eq!(
+            zh["error"]["data"]["expected"],
+            json!("允许区间内的值"),
+            "{zh}"
+        );
+        let mut en_domain = Domain::new();
+        en_domain.set_locale(Locale::EnUs);
+        let en = enrich_tool_value(value, &call, &en_domain);
+        assert_eq!(
+            en["error"]["data"]["expected"],
+            json!("a value within the allowed range"),
+            "{en}"
+        );
+        // Unknown-tool synonym action + expected in zh.
+        let err = tool_call_error(
+            &ToolCallError::UnknownTool {
+                name: "yeban_create_track".to_owned(),
+            },
+            None,
+            &Domain::new(),
+        );
+        let data = err.data.expect("error data");
+        assert_eq!(
+            data["expected"],
+            json!("已注册 yeban_* 工具名之一"),
+            "{data}"
+        );
+        let action = data["nextStep"]["action"].as_str().expect("action");
+        assert!(action.contains("用 yeban_edit_notes"), "{action}");
+        // Frozen nextStep action in zh.
+        let frozen = json!({
+            "status": "error",
+            "error": {
+                "code": "CONFLICT",
+                "message": "x",
+                "data": {"reason": "alreadyFrozen"}
+            }
+        });
+        let enriched = enrich_tool_value(frozen, &call, &Domain::new());
+        let action = enriched["error"]["data"]["nextStep"]["action"]
+            .as_str()
+            .expect("frozen action");
+        assert!(action.contains("已冻结"), "{action}");
     }
 }
