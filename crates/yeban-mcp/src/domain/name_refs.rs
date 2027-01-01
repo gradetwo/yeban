@@ -12,6 +12,7 @@ use yeban_model::{EntityId, YebanProjectV1};
 
 use super::error::Fault;
 use crate::locale::{Locale, Msg};
+use crate::recovery::MAX_CANDIDATES;
 
 /// 一次引用解析的结果：解析出的身份 + 回显给 `resolvedIds` 的条目。
 #[derive(Debug, Clone)]
@@ -48,13 +49,18 @@ pub fn resolve_track(
     locale: Locale,
 ) -> Result<Option<ResolvedRef>, Fault> {
     let by_id = read_ulid(args, "trackId", locale)?;
-    let by_name = match read_name(args, "trackName", locale)? {
-        None => None,
-        Some(name) => Some(resolve_track_by_name(project, &name, locale)?),
-    };
     let by_index = match read_index(args, "trackIndex", locale)? {
         None => None,
         Some(index) => Some(resolve_track_by_index(project, index, locale)?),
+    };
+    let by_name = match read_name(args, "trackName", locale)? {
+        None => None,
+        Some(name) => Some(resolve_track_by_name(
+            project,
+            &name,
+            by_id.or(by_index),
+            locale,
+        )?),
     };
     combine(
         "track",
@@ -104,7 +110,7 @@ pub fn resolve_clip(
                     "clipName": name,
                     "hint": locale.render(Msg::ClipNameNotExistingWithClipIdHint, &[]),));
             }
-            Some(resolve_clip_by_name(project, &name, locale)?)
+            Some(resolve_clip_by_name(project, &name, by_id, locale)?)
         }
     };
     combine("clip", "clipId / clipName", by_id, by_name, None, locale)
@@ -275,10 +281,12 @@ fn read_index(
     }
 }
 
-/// 按名解析音轨：精确匹配；零命中 ⇒ `TRACK_NOT_FOUND`；多命中 ⇒ 候选报错。
+/// 按名解析音轨：精确匹配；零命中 ⇒ `TRACK_NOT_FOUND`；多命中但有并存的
+/// `trackId`/`trackIndex` 显式指名且命中其中之一时按其消歧，否则候选报错。
 fn resolve_track_by_name(
     project: &YebanProjectV1,
     name: &str,
+    preferred: Option<EntityId>,
     locale: Locale,
 ) -> Result<EntityId, Fault> {
     let query = normalize_display_name(name);
@@ -295,21 +303,63 @@ fn resolve_track_by_name(
         ),
         1 => Ok(matches[0].id),
         _ => {
+            let total = matches.len();
+            let candidate_ids: Vec<String> = matches
+                .iter()
+                .map(|track| track.id.to_canonical_string())
+                .collect();
+            if let Some(chosen) = preferred {
+                if matches.iter().any(|track| track.id == chosen) {
+                    return Ok(chosen);
+                }
+                let chosen_text = chosen.to_canonical_string();
+                let shown: Vec<String> =
+                    candidate_ids.iter().take(MAX_CANDIDATES).cloned().collect();
+                let mut given = format!("{chosen_text} / {}", shown.join(" / "));
+                if total > shown.len() {
+                    given = format!("{given} (+{} more)", total - shown.len());
+                }
+                let mut payload = Map::new();
+                payload.insert("reason".to_owned(), Value::from("trackRefConflict"));
+                payload.insert("trackName".to_owned(), Value::from(name));
+                payload.insert("providedTrackId".to_owned(), Value::from(chosen_text));
+                payload.insert(
+                    "hint".to_owned(),
+                    Value::from(locale.render(Msg::AmbiguousTrackNameHint, &[])),
+                );
+                attach_capped_candidates(
+                    &mut payload,
+                    total,
+                    candidate_ids.into_iter().map(Value::from).collect(),
+                );
+                return Err(Fault::invalid_param(
+                    locale.render(Msg::RefConflict, &["track", &given]),
+                    Value::Object(payload),
+                ));
+            }
             let display = project.display_track_ids();
-            Err(fault_json!(invalid_param, locale.render(
-                    Msg::AmbiguousTrackName,
-                    &[name, &matches.len().to_string()],
-                ), "reason": "ambiguousTrackName",
-                    "trackName": name,
-                    "candidates": matches
-                        .iter()
-                        .map(|track| serde_json::json!({
-                            "trackId": track.id.to_canonical_string(),
-                            "name": track.name,
-                            "index": display.iter().position(|id| id == &track.id),
-                        }))
-                        .collect::<Vec<_>>(),
-                    "hint": locale.render(Msg::AmbiguousTrackNameHint, &[]),))
+            let candidates: Vec<Value> = matches
+                .iter()
+                .map(|track| {
+                    serde_json::json!({
+                        "trackId": track.id.to_canonical_string(),
+                        "name": track.name,
+                        "index": display.iter().position(|id| id == &track.id),
+                    })
+                })
+                .collect();
+            let mut payload = Map::new();
+            payload.insert("reason".to_owned(), Value::from("ambiguousTrackName"));
+            payload.insert("trackName".to_owned(), Value::from(name));
+            payload.insert(
+                "hint".to_owned(),
+                Value::from(locale.render(Msg::AmbiguousTrackNameHint, &[])),
+            );
+            attach_capped_candidates(&mut payload, total, candidates);
+            Err(Fault::invalid_param(
+                locale.render(Msg::AmbiguousTrackName, &[name, &total.to_string()]),
+                Value::Object(payload),
+            ))
         }
     }
 }
@@ -336,6 +386,7 @@ fn resolve_track_by_index(
 fn resolve_clip_by_name(
     project: &YebanProjectV1,
     name: &str,
+    preferred: Option<EntityId>,
     locale: Locale,
 ) -> Result<EntityId, Fault> {
     let query = normalize_display_name(name);
@@ -351,20 +402,76 @@ fn resolve_clip_by_name(
                 "hint": locale.render(Msg::ClipNotFoundByNameHint, &[]),),
         ),
         1 => Ok(matches[0].id),
-        _ => Err(fault_json!(invalid_param, locale.render(
-                Msg::AmbiguousClipName,
-                &[name, &matches.len().to_string()],
-            ), "reason": "ambiguousClipName",
-                "clipName": name,
-                "candidates": matches
-                    .iter()
-                    .map(|entry| serde_json::json!({
+        _ => {
+            let total = matches.len();
+            let candidate_ids: Vec<String> = matches
+                .iter()
+                .map(|entry| entry.id.to_canonical_string())
+                .collect();
+            if let Some(chosen) = preferred {
+                if matches.iter().any(|entry| entry.id == chosen) {
+                    return Ok(chosen);
+                }
+                let chosen_text = chosen.to_canonical_string();
+                let shown: Vec<String> =
+                    candidate_ids.iter().take(MAX_CANDIDATES).cloned().collect();
+                let mut given = format!("{chosen_text} / {}", shown.join(" / "));
+                if total > shown.len() {
+                    given = format!("{given} (+{} more)", total - shown.len());
+                }
+                let mut payload = Map::new();
+                payload.insert("reason".to_owned(), Value::from("clipRefConflict"));
+                payload.insert("clipName".to_owned(), Value::from(name));
+                payload.insert("providedClipId".to_owned(), Value::from(chosen_text));
+                payload.insert(
+                    "hint".to_owned(),
+                    Value::from(locale.render(Msg::AmbiguousClipNameHint, &[])),
+                );
+                attach_capped_candidates(
+                    &mut payload,
+                    total,
+                    candidate_ids.into_iter().map(Value::from).collect(),
+                );
+                return Err(Fault::invalid_param(
+                    locale.render(Msg::RefConflict, &["clip", &given]),
+                    Value::Object(payload),
+                ));
+            }
+            let candidates: Vec<Value> = matches
+                .iter()
+                .map(|entry| {
+                    serde_json::json!({
                         "clipId": entry.id.to_canonical_string(),
                         "name": entry.name,
                         "placements": clip_placements(project, &entry.id),
-                    }))
-                    .collect::<Vec<_>>(),
-                "hint": locale.render(Msg::AmbiguousClipNameHint, &[]),)),
+                    })
+                })
+                .collect();
+            let mut payload = Map::new();
+            payload.insert("reason".to_owned(), Value::from("ambiguousClipName"));
+            payload.insert("clipName".to_owned(), Value::from(name));
+            payload.insert(
+                "hint".to_owned(),
+                Value::from(locale.render(Msg::AmbiguousClipNameHint, &[])),
+            );
+            attach_capped_candidates(&mut payload, total, candidates);
+            Err(Fault::invalid_param(
+                locale.render(Msg::AmbiguousClipName, &[name, &total.to_string()]),
+                Value::Object(payload),
+            ))
+        }
+    }
+}
+
+/// 候选对象清单封顶到 [`MAX_CANDIDATES`]，超出时同时披露总数与截断标记，
+/// 避免同名实体很多时候选回执随命中数线性放大。
+fn attach_capped_candidates(data: &mut Map<String, Value>, total: usize, candidates: Vec<Value>) {
+    let truncated = total > MAX_CANDIDATES;
+    let shown: Vec<Value> = candidates.into_iter().take(MAX_CANDIDATES).collect();
+    data.insert("candidates".to_owned(), Value::Array(shown));
+    if truncated {
+        data.insert("totalCandidates".to_owned(), Value::from(total));
+        data.insert("truncated".to_owned(), Value::Bool(true));
     }
 }
 

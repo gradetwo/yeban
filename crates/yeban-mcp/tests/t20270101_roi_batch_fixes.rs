@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use yeban_mcp::domain::{self, Domain, view};
 use yeban_mcp::tools::ToolCall;
 use yeban_model::ids::deterministic_id;
-use yeban_model::{SceneV3, TimeSignature, YebanProjectV1};
+use yeban_model::{EntityId, SceneV3, TimeSignature, YebanProjectV1};
 
 fn call(name: &str, args: Value) -> ToolCall {
     ToolCall::from_params(Some(&json!({ "name": name, "arguments": args })))
@@ -2286,5 +2286,388 @@ fn set_scene_tempo_type_error_next_step_does_not_drop_tempo() {
         batch_next["arguments"]["ops"][1]["scene"]["tempo"],
         json!("<replace>"),
         "rejected opIndex must get the placeholder: {batch_rejected}"
+    );
+}
+
+fn open_named_tracks_fixture(
+    domain: &mut Domain,
+    tag: &str,
+    track_names: &[&str],
+    clip_names: &[&str],
+) -> (Vec<EntityId>, Vec<EntityId>) {
+    use yeban_model::{
+        ClipContent, ClipPoolEntry, RoutingEdge, RoutingGraph, RoutingKind, TrackKind,
+    };
+
+    let mut project = yeban_model::samples::demo_project();
+    let master = project.master_bus_track_id;
+    let template = project
+        .tracks
+        .values()
+        .find(|track| track.id != master && track.kind == TrackKind::Midi)
+        .cloned()
+        .expect("demo midi track");
+    project.tracks.retain(|id, _| *id == master);
+    project.clip_pool.clear();
+    project.assets.clear();
+    project.routing_graph = RoutingGraph {
+        nodes: vec![master],
+        edges: Default::default(),
+    };
+    let mut track_ids = Vec::new();
+    for (index, name) in track_names.iter().enumerate() {
+        let id = deterministic_id(&format!("roi-{tag}-track-{index}"));
+        let mut track = template.clone();
+        track.id = id;
+        track.name = (*name).to_owned();
+        track.clips.clear();
+        track.devices.clear();
+        track.automation_lanes.clear();
+        project.tracks.insert(id, track);
+        project.routing_graph.nodes.push(id);
+        let edge_id = deterministic_id(&format!("roi-{tag}-edge-{index}"));
+        project.routing_graph.edges.insert(
+            edge_id,
+            RoutingEdge {
+                id: edge_id,
+                source_node: id,
+                destination_node: master,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        track_ids.push(id);
+    }
+    project.routing_graph.sort_nodes();
+    let mut clip_ids = Vec::new();
+    for (index, name) in clip_names.iter().enumerate() {
+        let id = deterministic_id(&format!("roi-{tag}-clip-{index}"));
+        project.clip_pool.insert(
+            id,
+            ClipPoolEntry {
+                id,
+                name: (*name).to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            },
+        );
+        clip_ids.push(id);
+    }
+    let path = scratch_dir(tag).join("proj.yeban");
+    domain
+        .open_in_memory(path, project, false)
+        .expect("open fixture");
+    (track_ids, clip_ids)
+}
+
+fn clip_note_count(domain: &mut Domain, clip_id: &str) -> usize {
+    let data = run_tool(
+        domain,
+        "yeban_query_project",
+        json!({ "fields": ["clip_pool.full"], "limit": 100 }),
+    );
+    let notes = &data["project"]["clip_pool"][clip_id]["content"]["Midi"]["notes"];
+    if let Some(notes) = notes.as_object() {
+        return notes.len();
+    }
+    data["project"]["clip_pool"][clip_id]["content"]["Midi"]["notes"]
+        .as_array()
+        .map_or(0, Vec::len)
+}
+
+#[test]
+fn ambiguous_track_and_clip_names_disambiguate_with_explicit_ids_and_next_step_never_loops() {
+    let mut domain = Domain::new();
+    let (track_ids, _) = open_named_tracks_fixture(
+        &mut domain,
+        "ambiguous-track-name",
+        &["Dup", "Dup", "Other"],
+        &[],
+    );
+    let (dup_a, dup_b, other) = (track_ids[0], track_ids[1], track_ids[2]);
+    let dup_a_text = dup_a.to_canonical_string();
+    let dup_b_text = dup_b.to_canonical_string();
+    let other_text = other.to_canonical_string();
+
+    // 1) Same name + explicit trackId must resolve the chosen duplicate
+    // instead of failing ambiguousTrackName (ISS-MY7B8E6V-CF3CF2).
+    let write = run_tool(
+        &mut domain,
+        "yeban_edit_automation",
+        json!({
+            "trackId": dup_a_text,
+            "trackName": "Dup",
+            "lane": "TrackVolume",
+            "point": { "tick": 480, "value": -6.0 }
+        }),
+    );
+    assert_eq!(
+        write["resolvedIds"]["trackId"],
+        json!(dup_a_text),
+        "{write}"
+    );
+    let read_a = run_tool(
+        &mut domain,
+        "yeban_edit_automation",
+        json!({ "trackId": dup_a_text, "lane": "TrackVolume" }),
+    );
+    assert_eq!(read_a["lane"]["pointsTotal"], json!(1), "{read_a}");
+    let read_b = run_tool(
+        &mut domain,
+        "yeban_edit_automation",
+        json!({ "trackId": dup_b_text, "lane": "TrackVolume" }),
+    );
+    assert_eq!(
+        read_b["lane"]["pointsTotal"],
+        json!(0),
+        "sibling duplicate untouched: {read_b}"
+    );
+
+    // 2) Without disambiguation: loud ambiguous error whose nextStep strips
+    // the ambiguous name and points at an id placeholder (not a verbatim replay).
+    let ambiguous_args = json!({
+        "trackName": "Dup",
+        "lane": "TrackVolume",
+        "point": { "tick": 480, "value": -6.0 }
+    });
+    let ambiguous_call = call("yeban_edit_automation", ambiguous_args.clone());
+    let rejected = yeban_mcp::recovery::enrich_tool_value(
+        run_result(&mut domain, "yeban_edit_automation", ambiguous_args),
+        &ambiguous_call,
+        &domain,
+    );
+    assert_eq!(rejected["status"], "error", "{rejected}");
+    assert_eq!(
+        rejected.pointer("/error/data/reason"),
+        Some(&json!("ambiguousTrackName")),
+        "{rejected}"
+    );
+    let candidates = rejected
+        .pointer("/error/data/candidates")
+        .and_then(Value::as_array)
+        .expect("candidates");
+    assert_eq!(candidates.len(), 2, "{rejected}");
+    let next = rejected
+        .pointer("/error/data/nextStep")
+        .expect("nextStep present");
+    assert_eq!(next["needsReplacement"], json!(true), "{rejected}");
+    assert!(
+        next["arguments"].get("trackName").is_none(),
+        "nextStep must not keep ambiguous trackName: {rejected}"
+    );
+    assert_eq!(
+        next["arguments"]["trackId"],
+        json!("<replace>"),
+        "{rejected}"
+    );
+    let replay = run_result(
+        &mut domain,
+        "yeban_edit_automation",
+        next["arguments"].clone(),
+    );
+    assert_eq!(
+        replay["status"],
+        json!("error"),
+        "replaying placeholder template must not loop/succeed: {replay}"
+    );
+
+    // 3) Explicit trackId that is NOT among the same-name candidates reports
+    // the conflict instead of ambiguity, and nextStep drops the stale name.
+    let conflict_args = json!({
+        "trackId": other_text,
+        "trackName": "Dup",
+        "lane": "TrackVolume",
+        "point": { "tick": 960, "value": -3.0 }
+    });
+    let conflict_call = call("yeban_edit_automation", conflict_args.clone());
+    let conflict = yeban_mcp::recovery::enrich_tool_value(
+        run_result(&mut domain, "yeban_edit_automation", conflict_args),
+        &conflict_call,
+        &domain,
+    );
+    assert_eq!(conflict["status"], "error", "{conflict}");
+    assert_eq!(
+        conflict.pointer("/error/data/reason"),
+        Some(&json!("trackRefConflict")),
+        "{conflict}"
+    );
+    assert_eq!(
+        conflict.pointer("/error/data/providedTrackId"),
+        Some(&json!(other_text)),
+        "{conflict}"
+    );
+    let conflict_next = conflict
+        .pointer("/error/data/nextStep")
+        .expect("nextStep present");
+    assert!(
+        conflict_next["arguments"].get("trackName").is_none(),
+        "nextStep must drop conflicting trackName: {conflict}"
+    );
+    assert_eq!(
+        conflict_next["arguments"]["trackId"],
+        json!(other_text),
+        "{conflict}"
+    );
+
+    // 4) Same-name clips: explicit clipId disambiguates, bare clipName reports
+    // ambiguity with a non-looping nextStep, mismatched clipId reports conflict.
+    let mut domain = Domain::new();
+    let (clip_tracks, clip_ids) = open_named_tracks_fixture(
+        &mut domain,
+        "ambiguous-clip-name",
+        &["ClipTrack"],
+        &["DupClip", "DupClip", "UniqueClip"],
+    );
+    let track_text = clip_tracks[0].to_canonical_string();
+    let (clip_a, clip_b, clip_c) = (clip_ids[0], clip_ids[1], clip_ids[2]);
+    let clip_a_text = clip_a.to_canonical_string();
+    let clip_c_text = clip_c.to_canonical_string();
+    let add_note = json!({
+        "autoMerge": true,
+        "trackId": track_text,
+        "clipId": clip_a_text,
+        "clipName": "DupClip",
+        "ops": [{ "kind": "add", "note": {
+            "pitch": 60, "startTick": 0, "durationTicks": 480, "velocity": 100
+        } }]
+    });
+    run_tool(&mut domain, "yeban_edit_notes", add_note);
+    assert_eq!(
+        clip_note_count(&mut domain, &clip_a_text),
+        1,
+        "explicit clipId must receive the note"
+    );
+    assert_eq!(
+        clip_note_count(&mut domain, &clip_b.to_canonical_string()),
+        0,
+        "sibling same-name clip untouched"
+    );
+
+    let ambiguous_clip_args = json!({
+        "autoMerge": true,
+        "trackId": track_text,
+        "clipName": "DupClip",
+        "ops": [{ "kind": "add", "note": {
+            "pitch": 64, "startTick": 480, "durationTicks": 480, "velocity": 90
+        } }]
+    });
+    let ambiguous_clip_call = call("yeban_edit_notes", ambiguous_clip_args.clone());
+    let rejected_clip = yeban_mcp::recovery::enrich_tool_value(
+        run_result(&mut domain, "yeban_edit_notes", ambiguous_clip_args),
+        &ambiguous_clip_call,
+        &domain,
+    );
+    assert_eq!(rejected_clip["status"], "error", "{rejected_clip}");
+    assert_eq!(
+        rejected_clip.pointer("/error/data/reason"),
+        Some(&json!("ambiguousClipName")),
+        "{rejected_clip}"
+    );
+    let clip_next = rejected_clip
+        .pointer("/error/data/nextStep")
+        .expect("nextStep present");
+    assert_eq!(
+        clip_next["needsReplacement"],
+        json!(true),
+        "{rejected_clip}"
+    );
+    assert!(
+        clip_next["arguments"].get("clipName").is_none(),
+        "nextStep must not keep ambiguous clipName: {rejected_clip}"
+    );
+    assert_eq!(
+        clip_next["arguments"]["clipId"],
+        json!("<replace>"),
+        "{rejected_clip}"
+    );
+    let clip_replay = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        clip_next["arguments"].clone(),
+    );
+    assert_eq!(
+        clip_replay["status"],
+        json!("error"),
+        "replaying placeholder template must not loop/succeed: {clip_replay}"
+    );
+
+    let conflicting_clip_args = json!({
+        "autoMerge": true,
+        "trackId": track_text,
+        "clipId": clip_c_text,
+        "clipName": "DupClip",
+        "ops": [{ "kind": "add", "note": {
+            "pitch": 67, "startTick": 960, "durationTicks": 480, "velocity": 80
+        } }]
+    });
+    let conflicting_clip_call = call("yeban_edit_notes", conflicting_clip_args.clone());
+    let clip_conflict = yeban_mcp::recovery::enrich_tool_value(
+        run_result(&mut domain, "yeban_edit_notes", conflicting_clip_args),
+        &conflicting_clip_call,
+        &domain,
+    );
+    assert_eq!(clip_conflict["status"], "error", "{clip_conflict}");
+    assert_eq!(
+        clip_conflict.pointer("/error/data/reason"),
+        Some(&json!("clipRefConflict")),
+        "{clip_conflict}"
+    );
+    let clip_conflict_next = clip_conflict
+        .pointer("/error/data/nextStep")
+        .expect("nextStep present");
+    assert!(
+        clip_conflict_next["arguments"].get("clipName").is_none(),
+        "nextStep must drop conflicting clipName: {clip_conflict}"
+    );
+    assert_eq!(
+        clip_conflict_next["arguments"]["clipId"],
+        json!(clip_c_text),
+        "{clip_conflict}"
+    );
+}
+
+#[test]
+fn ambiguous_name_candidates_are_capped_with_total_and_truncated_flag() {
+    let names: Vec<String> = (0..64).map(|_| "Many".to_owned()).collect();
+    let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut domain = Domain::new();
+    let _ = open_named_tracks_fixture(&mut domain, "ambiguous-many", &name_refs, &[]);
+    let args = json!({ "trackName": "Many", "lane": "TrackVolume" });
+    let tool_call = call("yeban_edit_automation", args.clone());
+    let rejected = yeban_mcp::recovery::enrich_tool_value(
+        run_result(&mut domain, "yeban_edit_automation", args),
+        &tool_call,
+        &domain,
+    );
+    assert_eq!(rejected["status"], "error", "{rejected}");
+    assert_eq!(
+        rejected.pointer("/error/data/reason"),
+        Some(&json!("ambiguousTrackName")),
+        "{rejected}"
+    );
+    let candidates = rejected
+        .pointer("/error/data/candidates")
+        .and_then(Value::as_array)
+        .expect("candidates");
+    assert_eq!(candidates.len(), 5, "candidates capped: {rejected}");
+    assert_eq!(
+        rejected.pointer("/error/data/totalCandidates"),
+        Some(&json!(64)),
+        "{rejected}"
+    );
+    assert_eq!(
+        rejected.pointer("/error/data/truncated"),
+        Some(&json!(true)),
+        "{rejected}"
+    );
+    let error_bytes = serde_json::to_vec(&rejected["error"])
+        .expect("serialize")
+        .len();
+    assert!(
+        error_bytes < 8 * 1024,
+        "capped error stays small, got {error_bytes} bytes"
     );
 }

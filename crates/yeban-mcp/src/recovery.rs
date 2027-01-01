@@ -2105,6 +2105,54 @@ fn next_step_for_domain_inner(
             "action": action,
         });
     }
+    // ISS-MY7B8E6V-CF3CF2: ambiguous name errors carried the same name back
+    // in nextStep, so literal replay looped on the same ambiguity. Point the
+    // template at an explicit id placeholder (or strip the conflicting name
+    // when the explicit id is already present) and explain the candidates.
+    match data.get("reason").and_then(Value::as_str) {
+        Some("ambiguousTrackName") => {
+            let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
+            template.remove("trackName");
+            template.insert("trackId".to_owned(), Value::from("<replace>"));
+            return mark_placeholders(json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(template),
+                "needsReplacement": true,
+                "action": "同名音轨有多个候选（见 error.data.candidates）：把 `trackName` 换成候选之一的 `trackId` 或改用 `trackIndex` 后重试；不要原样重放同名 trackName",
+            }));
+        }
+        Some("ambiguousClipName") => {
+            let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
+            template.remove("clipName");
+            template.insert("clipId".to_owned(), Value::from("<replace>"));
+            return mark_placeholders(json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(template),
+                "needsReplacement": true,
+                "action": "同名片段有多个候选（见 error.data.candidates）：把 `clipName` 换成候选之一的 `clipId` 后重试；不要原样重放同名 clipName",
+            }));
+        }
+        Some("trackRefConflict") if data.get("providedTrackId").is_some() => {
+            let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
+            template.remove("trackName");
+            template.remove("trackIndex");
+            return json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(template),
+                "action": "显式 trackId 与该同名轨候选不匹配：去掉冲突的 `trackName`/`trackIndex`，或改成 error.data.candidates 之一对应的显式引用后重试",
+            });
+        }
+        Some("clipRefConflict") if data.get("providedClipId").is_some() => {
+            let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
+            template.remove("clipName");
+            return json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(template),
+                "action": "显式 clipId 与该同名片段候选不匹配：去掉冲突的 `clipName`，或改成 error.data.candidates 之一的 `clipId` 后重试",
+            });
+        }
+        _ => {}
+    }
     let missing = data
         .get("missingField")
         .and_then(Value::as_str)
