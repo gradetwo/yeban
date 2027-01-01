@@ -494,11 +494,33 @@ pub enum Msg {
     ClosePendingDiscarded,
     /// T-FIX-2021146: localized user-facing message.
     ClosePendingRestored,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    PendingSiblingNewConflictHint,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    PendingSiblingExistingMainConflictHint,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    PendingSiblingMainlineEditConflictHint,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    PendingSiblingMainlineMoveConflictHint,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    PendingSiblingMergedThisConflictHint,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    PendingSiblingMergeOtherConflictHint,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    MergeConflictNextStep,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    MergeNameConflictNextStep,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    MergeCueConflictNextStep,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    MergeDeviceChainConflictNextStep,
+    /// T-FIX-2020776: localized pending/merge/recovery disclosure.
+    NextStepReplacedRequired,
 }
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 145] = [
+    pub const ALL: [Self; 156] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
         Self::MovesNotArray,
@@ -644,6 +666,17 @@ impl Msg {
         Self::ClosePendingNoneDiscarded,
         Self::ClosePendingDiscarded,
         Self::ClosePendingRestored,
+        Self::PendingSiblingNewConflictHint,
+        Self::PendingSiblingExistingMainConflictHint,
+        Self::PendingSiblingMainlineEditConflictHint,
+        Self::PendingSiblingMainlineMoveConflictHint,
+        Self::PendingSiblingMergedThisConflictHint,
+        Self::PendingSiblingMergeOtherConflictHint,
+        Self::MergeConflictNextStep,
+        Self::MergeNameConflictNextStep,
+        Self::MergeCueConflictNextStep,
+        Self::MergeDeviceChainConflictNextStep,
+        Self::NextStepReplacedRequired,
     ];
 
     /// 九语文案，顺序与 [`Locale::ALL`] 一致；`{}` 为顺序占位。
@@ -2235,6 +2268,127 @@ impl Msg {
                 "저장된 제안 {}건의 병합/거부는 아직 영속되지 않았습니다(persisted=false, restoredProposalIds 참조). 다시 열면 미병합으로 돌아갑니다.",
                 "Слияние/отклонение сохранённых предложений ({}) ещё не сохранено (persisted=false, см. restoredProposalIds); при повторном открытии они вернутся как неслитые.",
                 "Das Zusammenführen/Ablehnen von {} gespeicherten Vorschlägen ist noch nicht persistiert (persisted=false, siehe restoredProposalIds); beim erneuten Öffnen sind sie wieder nicht zusammengeführt.",
+            ],
+            Self::PendingSiblingNewConflictHint => [
+                "新提案与既有未合并提案互斥：先合并/拒绝任一条都会使另一条与主分支冲突、不能原样合并；继续前先处理冲突提案并按当前状态重新提案",
+                "The new proposal conflicts with an existing unmerged proposal: merging or rejecting either one will make the other conflict with the main branch and unable to merge as-is; handle the conflicting proposal and re-propose against the current state before continuing",
+                "La nouvelle proposition est en conflit avec une proposition non fusionnée existante : fusionner ou rejeter l'une empêchera l'autre de fusionner telle quelle avec la branche principale ; traitez la proposition en conflit et recréez-la selon l'état actuel avant de continuer",
+                "La nueva propuesta entra en conflicto con una propuesta sin fusionar existente: fusionar o rechazar cualquiera hará que la otra entre en conflicto con la rama principal y no pueda fusionarse tal cual; resuelve la propuesta en conflicto y vuelve a proponer según el estado actual antes de continuar",
+                "A nova proposta entra em conflito com uma proposta não mesclada existente: mesclar ou rejeitar qualquer uma fará a outra entrar em conflito com o ramo principal e não poder ser mesclada como está; trate a proposta em conflito e proponha novamente conforme o estado atual antes de continuar",
+                "新しい提案は既存の未マージ提案と競合しています。どちらかをマージまたは却下すると、もう一方がメインブランチと競合し、そのままではマージできなくなります。続行する前に競合提案を処理し、現在の状態に基づいて再提案してください",
+                "새 제안이 기존 미병합 제안과 충돌합니다. 둘 중 하나를 병합하거나 거부하면 다른 하나가 메인 브랜치와 충돌하여 그대로는 병합할 수 없습니다. 계속하기 전에 충돌 제안을 처리하고 현재 상태에 맞게 다시 제안하세요",
+                "Новое предложение конфликтует с существующим неслитым предложением: слияние или отклонение любого из них приведёт к конфликту второго с основной веткой и невозможности слить его как есть; обработайте конфликтующее предложение и создайте новое по текущему состоянию перед продолжением",
+                "Der neue Vorschlag steht im Konflikt mit einem vorhandenen nicht zusammengeführten Vorschlag: Wenn einer zusammengeführt oder abgelehnt wird, gerät der andere in Konflikt mit dem Hauptzweig und lässt sich nicht unverändert zusammenführen; behandeln Sie den Konfliktsvorschlag und schlagen Sie anhand des aktuellen Zustands neu vor, bevor Sie fortfahren",
+            ],
+            Self::PendingSiblingExistingMainConflictHint => [
+                "已有未合并提案与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                "An existing unmerged proposal conflicts with the current main branch and cannot be merged as-is; reject it with yeban_reject_proposal and re-propose against the current state before continuing",
+                "Une proposition non fusionnée existante est en conflit avec la branche principale actuelle et ne peut pas être fusionnée telle quelle ; rejetez-la avec yeban_reject_proposal et recréez-la selon l'état actuel avant de continuer",
+                "Una propuesta sin fusionar existente entra en conflicto con la rama principal actual y no puede fusionarse tal cual; recházala con yeban_reject_proposal y vuelve a proponer según el estado actual antes de continuar",
+                "Uma proposta não mesclada existente entra em conflito com o ramo principal atual e não pode ser mesclada como está; rejeite-a com yeban_reject_proposal e proponha novamente conforme o estado atual antes de continuar",
+                "既存の未マージ提案が現在のメインブランチと競合しており、そのままではマージできません。続行する前に yeban_reject_proposal で却下し、現在の状態に基づいて再提案してください",
+                "기존 미병합 제안이 현재 메인 브랜치와 충돌하여 그대로는 병합할 수 없습니다. 계속하기 전에 yeban_reject_proposal로 거부하고 현재 상태에 맞게 다시 제안하세요",
+                "Существующее неслитое предложение конфликтует с текущей основной веткой и не может быть слито как есть; отклоните его через yeban_reject_proposal и создайте новое по текущему состоянию перед продолжением",
+                "Ein vorhandener nicht zusammengeführter Vorschlag steht im Konflikt mit dem aktuellen Hauptzweig und lässt sich nicht unverändert zusammenführen; lehnen Sie ihn mit yeban_reject_proposal ab und schlagen Sie anhand des aktuellen Zustands neu vor, bevor Sie fortfahren",
+            ],
+            Self::PendingSiblingMainlineEditConflictHint => [
+                "主分支落地本次编辑后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                "After the main branch applied this edit, the unmerged proposal(s) above now conflict with the current main branch and cannot be merged as-is; reject them with yeban_reject_proposal and re-propose against the current state before continuing",
+                "Après l'application de cette modification sur la branche principale, la ou les propositions non fusionnées ci-dessus sont désormais en conflit avec la branche principale et ne peuvent pas être fusionnées telles quelles ; rejetez-les avec yeban_reject_proposal et recréez-les selon l'état actuel avant de continuer",
+                "Tras aplicar esta edición en la rama principal, la(s) propuesta(s) sin fusionar anteriores ahora entran en conflicto con la rama principal actual y no pueden fusionarse tal cual; recházalas con yeban_reject_proposal y vuelve a proponer según el estado actual antes de continuar",
+                "Após a aplicação desta edição no ramo principal, a(s) proposta(s) não mesclada(s) acima agora entram em conflito com o ramo principal atual e não podem ser mescladas como estão; rejeite-as com yeban_reject_proposal e proponha novamente conforme o estado atual antes de continuar",
+                "メインブランチに今回の編集を反映した後、上記の未マージ提案は現在のメインブランチと競合し、そのままではマージできなくなりました。続行する前に yeban_reject_proposal で却下し、現在の状態に基づいて再提案してください",
+                "메인 브랜치에 이번 편집을 반영한 후 위의 미병합 제안이 현재 메인 브랜치와 충돌하여 그대로는 병합할 수 없게 되었습니다. 계속하기 전에 yeban_reject_proposal로 거부하고 현재 상태에 맞게 다시 제안하세요",
+                "После применения этой правки в основной ветке указанные выше неслитые предложения теперь конфликтуют с текущей основной веткой и не могут быть слиты как есть; отклоните их через yeban_reject_proposal и создайте новые по текущему состоянию перед продолжением",
+                "Nachdem die Hauptzweig-Änderung angewendet wurde, stehen die oben genannten nicht zusammengeführten Vorschläge nun im Konflikt mit dem aktuellen Hauptzweig und lassen sich nicht unverändert zusammenführen; lehnen Sie sie mit yeban_reject_proposal ab und schlagen Sie anhand des aktuellen Zustands neu vor, bevor Sie fortfahren",
+            ],
+            Self::PendingSiblingMainlineMoveConflictHint => [
+                "主分支落地本次移动后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                "After the main branch applied this move, the unmerged proposal(s) above now conflict with the current main branch and cannot be merged as-is; reject them with yeban_reject_proposal and re-propose against the current state before continuing",
+                "Après l'application de ce déplacement sur la branche principale, la ou les propositions non fusionnées ci-dessus sont désormais en conflit avec la branche principale et ne peuvent pas être fusionnées telles quelles ; rejetez-les avec yeban_reject_proposal et recréez-les selon l'état actuel avant de continuer",
+                "Tras aplicar este movimiento en la rama principal, la(s) propuesta(s) sin fusionar anteriores ahora entran en conflicto con la rama principal actual y no pueden fusionarse tal cual; recházalas con yeban_reject_proposal y vuelve a proponer según el estado actual antes de continuar",
+                "Após a aplicação desta movimentação no ramo principal, a(s) proposta(s) não mesclada(s) acima agora entram em conflito com o ramo principal atual e não podem ser mescladas como estão; rejeite-as com yeban_reject_proposal e proponha novamente conforme o estado atual antes de continuar",
+                "メインブランチに今回の移動を反映した後、上記の未マージ提案は現在のメインブランチと競合し、そのままではマージできなくなりました。続行する前に yeban_reject_proposal で却下し、現在の状態に基づいて再提案してください",
+                "메인 브랜치에 이번 이동을 반영한 후 위의 미병합 제안이 현재 메인 브랜치와 충돌하여 그대로는 병합할 수 없게 되었습니다. 계속하기 전에 yeban_reject_proposal로 거부하고 현재 상태에 맞게 다시 제안하세요",
+                "После применения этого перемещения в основной ветке указанные выше неслитые предложения теперь конфликтуют с текущей основной веткой и не могут быть слиты как есть; отклоните их через yeban_reject_proposal и создайте новые по текущему состоянию перед продолжением",
+                "Nachdem die Hauptzweig-Verschiebung angewendet wurde, stehen die oben genannten nicht zusammengeführten Vorschläge nun im Konflikt mit dem aktuellen Hauptzweig und lassen sich nicht unverändert zusammenführen; lehnen Sie sie mit yeban_reject_proposal ab und schlagen Sie anhand des aktuellen Zustands neu vor, bevor Sie fortfahren",
+            ],
+            Self::PendingSiblingMergedThisConflictHint => [
+                "本条提案已合并；以上仍未合并的兄弟提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                "This proposal has been merged; the still-unmerged sibling proposal(s) above now conflict with the current main branch and cannot be merged as-is; reject them with yeban_reject_proposal and re-propose against the current state before continuing",
+                "Cette proposition a été fusionnée ; la ou les propositions sœurs encore non fusionnées ci-dessus sont désormais en conflit avec la branche principale et ne peuvent pas être fusionnées telles quelles ; rejetez-les avec yeban_reject_proposal et recréez-les selon l'état actuel avant de continuer",
+                "Esta propuesta se fusionó; la(s) propuesta(s) hermana(s) aún sin fusionar anteriores ahora entran en conflicto con la rama principal actual y no pueden fusionarse tal cual; recházalas con yeban_reject_proposal y vuelve a proponer según el estado actual antes de continuar",
+                "Esta proposta foi mesclada; a(s) proposta(s) irmã(s) ainda não mesclada(s) acima agora entram em conflito com o ramo principal atual e não podem ser mescladas como estão; rejeite-as com yeban_reject_proposal e proponha novamente conforme o estado atual antes de continuar",
+                "この提案はマージされました。上記のまだ未マージの兄弟提案は現在のメインブランチと競合し、そのままではマージできません。続行する前に yeban_reject_proposal で却下し、現在の状態に基づいて再提案してください",
+                "이 제안은 병합되었습니다. 위의 아직 미병합인 형제 제안이 현재 메인 브랜치와 충돌하여 그대로는 병합할 수 없습니다. 계속하기 전에 yeban_reject_proposal로 거부하고 현재 상태에 맞게 다시 제안하세요",
+                "Это предложение объединено; указанные выше всё ещё неслитые родственные предложения теперь конфликтуют с текущей основной веткой и не могут быть слиты как есть; отклоните их через yeban_reject_proposal и создайте новые по текущему состоянию перед продолжением",
+                "Dieser Vorschlag wurde zusammengeführt; die oben genannten noch nicht zusammengeführten Geschwistervorschläge stehen nun im Konflikt mit dem aktuellen Hauptzweig und lassen sich nicht unverändert zusammenführen; lehnen Sie sie mit yeban_reject_proposal ab und schlagen Sie anhand des aktuellen Zustands neu vor, bevor Sie fortfahren",
+            ],
+            Self::PendingSiblingMergeOtherConflictHint => [
+                "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
+                "After merging this proposal, the sibling proposal(s) above now conflict with the current main branch and cannot be merged as-is; reject them with yeban_reject_proposal and then re-propose against the current state",
+                "Après la fusion de cette proposition, la ou les propositions sœurs ci-dessus sont désormais en conflit avec la branche principale et ne peuvent pas être fusionnées telles quelles ; rejetez-les avec yeban_reject_proposal puis recréez-les selon l'état actuel",
+                "Tras fusionar esta propuesta, la(s) propuesta(s) hermana(s) anteriores ahora entran en conflicto con la rama principal actual y no pueden fusionarse tal cual; recházalas con yeban_reject_proposal y luego vuelve a proponer según el estado actual",
+                "Após mesclar esta proposta, a(s) proposta(s) irmã(s) acima agora entram em conflito com o ramo principal atual e não podem ser mescladas como estão; rejeite-as com yeban_reject_proposal e depois proponha novamente conforme o estado atual",
+                "この提案をマージした後、上記の兄弟提案は現在のメインブランチと競合し、そのままではマージできません。yeban_reject_proposal で却下してから現在の状態に基づいて再提案してください",
+                "이 제안을 병합한 후 위의 형제 제안이 현재 메인 브랜치와 충돌하여 그대로는 병합할 수 없습니다. yeban_reject_proposal로 거부한 다음 현재 상태에 맞게 다시 제안하세요",
+                "После слияния этого предложения указанные выше родственные предложения конфликтуют с текущей основной веткой и не могут быть слиты как есть; отклоните их через yeban_reject_proposal и затем создайте новые по текущему состоянию",
+                "Nach dem Zusammenführen dieses Vorschlags stehen die oben genannten Geschwistervorschläge nun im Konflikt mit dem aktuellen Hauptzweig und lassen sich nicht unverändert zusammenführen; lehnen Sie sie mit yeban_reject_proposal ab und schlagen Sie dann anhand des aktuellen Zustands neu vor",
+            ],
+            Self::MergeConflictNextStep => [
+                "核对该提案的 conflict/baseCommitMoved；确认真冲突后 reject 该提案并按当前状态重新提案，不要原样重试 merge",
+                "Check this proposal's conflict/baseCommitMoved; after confirming a true conflict, reject the proposal and re-propose against the current state instead of retrying merge unchanged",
+                "Vérifiez conflict/baseCommitMoved de cette proposition ; après confirmation d'un vrai conflit, rejetez-la et recréez-la selon l'état actuel au lieu de relancer merge tel quel",
+                "Revisa conflict/baseCommitMoved de esta propuesta; tras confirmar un conflicto real, recházala y vuelve a proponer según el estado actual en lugar de reintentar merge tal cual",
+                "Verifique conflict/baseCommitMoved desta proposta; após confirmar um conflito real, rejeite-a e proponha novamente conforme o estado atual em vez de repetir merge como está",
+                "この提案の conflict/baseCommitMoved を確認し、真の競合と確認できたら提案を却下して現在の状態に基づいて再提案してください。merge をそのまま再試行しないでください",
+                "이 제안의 conflict/baseCommitMoved를 확인한 뒤 실제 충돌이면 제안을 거부하고 현재 상태에 맞게 다시 제안하세요. merge를 그대로 재시도하지 마세요",
+                "Проверьте conflict/baseCommitMoved этого предложения; убедившись в реальном конфликте, отклоните предложение и создайте новое по текущему состоянию, не повторяя merge как есть",
+                "Prüfen Sie conflict/baseCommitMoved dieses Vorschlags; lehnen Sie das Proposal nach Bestätigung eines echten Konflikts ab und schlagen Sie anhand des aktuellen Zustands neu vor, statt merge unverändert erneut zu versuchen",
+            ],
+            Self::MergeNameConflictNextStep => [
+                "核对该提案的 conflict/baseCommitMoved；腾出名字后重试 merge，或 reject 该提案并换名重新提案",
+                "Check this proposal's conflict/baseCommitMoved; free up the name and retry merge, or reject the proposal and re-propose with a different name",
+                "Vérifiez conflict/baseCommitMoved de cette proposition ; libérez le nom et relancez merge, ou rejetez la proposition et recréez-la avec un autre nom",
+                "Revisa conflict/baseCommitMoved de esta propuesta; libera el nombre y reintenta merge, o rechaza la propuesta y vuelve a proponer con otro nombre",
+                "Verifique conflict/baseCommitMoved desta proposta; libere o nome e repita merge, ou rejeite a proposta e proponha novamente com outro nome",
+                "この提案の conflict/baseCommitMoved を確認し、名前を空けてから merge を再試行するか、提案を却下して別の名で再提案してください",
+                "이 제안의 conflict/baseCommitMoved를 확인한 뒤 이름을 비우고 merge를 재시도하거나 제안을 거부하고 다른 이름으로 다시 제안하세요",
+                "Проверьте conflict/baseCommitMoved этого предложения; освободите имя и повторите merge либо отклоните предложение и создайте новое с другим именем",
+                "Prüfen Sie conflict/baseCommitMoved dieses Vorschlags; geben Sie den Namen frei und versuchen Sie merge erneut, oder lehnen Sie das Proposal ab und schlagen Sie mit einem anderen Namen neu vor",
+            ],
+            Self::MergeCueConflictNextStep => [
+                "核对该提案的 conflict/baseCommitMoved；腾出编号后重试 merge，或 reject 该提案并换号重新提案",
+                "Check this proposal's conflict/baseCommitMoved; free up the cue number and retry merge, or reject the proposal and re-propose with a different number",
+                "Vérifiez conflict/baseCommitMoved de cette proposition ; libérez le numéro de cue et relancez merge, ou rejetez la proposition et recréez-la avec un autre numéro",
+                "Revisa conflict/baseCommitMoved de esta propuesta; libera el número de cue y reintenta merge, o rechaza la propuesta y vuelve a proponer con otro número",
+                "Verifique conflict/baseCommitMoved desta proposta; libere o número de cue e repita merge, ou rejeite a proposta e proponha novamente com outro número",
+                "この提案の conflict/baseCommitMoved を確認し、キュー番号を空けてから merge を再試行するか、提案を却下して別の番号で再提案してください",
+                "이 제안의 conflict/baseCommitMoved를 확인한 뒤 큐 번호를 비우고 merge를 재시도하거나 제안을 거부하고 다른 번호로 다시 제안하세요",
+                "Проверьте conflict/baseCommitMoved этого предложения; освободите номер cue и повторите merge либо отклоните предложение и создайте новое с другим номером",
+                "Prüfen Sie conflict/baseCommitMoved dieses Vorschlags; geben Sie die Cue-Nummer frei und versuchen Sie merge erneut, oder lehnen Sie das Proposal ab und schlagen Sie mit einer anderen Nummer neu vor",
+            ],
+            Self::MergeDeviceChainConflictNextStep => [
+                "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并按当前设备链重新提案，不要原样重试 merge",
+                "Check this proposal's conflict/baseCommitMoved; after confirming, reject the proposal and re-propose against the current device chain instead of retrying merge unchanged",
+                "Vérifiez conflict/baseCommitMoved de cette proposition ; après confirmation, rejetez-la et recréez-la selon la chaîne d'appareils actuelle au lieu de relancer merge tel quel",
+                "Revisa conflict/baseCommitMoved de esta propuesta; tras confirmarlo, recházala y vuelve a proponer según la cadena de dispositivos actual en lugar de reintentar merge tal cual",
+                "Verifique conflict/baseCommitMoved desta proposta; após confirmar, rejeite-a e proponha novamente conforme a cadeia de dispositivos atual em vez de repetir merge como está",
+                "この提案の conflict/baseCommitMoved を確認し、確認後に提案を却下して現在のデバイスチェーンに基づいて再提案してください。merge をそのまま再試行しないでください",
+                "이 제안의 conflict/baseCommitMoved를 확인한 뒤 제안을 거부하고 현재 장치 체인에 맞게 다시 제안하세요. merge를 그대로 재시도하지 마세요",
+                "Проверьте conflict/baseCommitMoved этого предложения; после подтверждения отклоните его и создайте новое по текущей цепочке устройств, не повторяя merge как есть",
+                "Prüfen Sie conflict/baseCommitMoved dieses Vorschlags; lehnen Sie das Proposal nach Bestätigung ab und schlagen Sie anhand der aktuellen Gerätekette neu vor, statt merge unverändert erneut zu versuchen",
+            ],
+            Self::NextStepReplacedRequired => [
+                "已把非法的必填字段 `{}` 换成占位符；请填入合法值后重试",
+                "Replaced invalid required field `{}` with a placeholder; fill in a valid value before retrying",
+                "Le champ requis invalide `{}` a été remplacé par un espace réservé ; saisissez une valeur valide avant de réessayer",
+                "Se reemplazó el campo obligatorio no válido `{}` por un marcador; introduce un valor válido antes de reintentar",
+                "O campo obrigatório inválido `{}` foi substituído por um marcador; preencha um valor válido antes de tentar novamente",
+                "無効な必須フィールド `{}` をプレースホルダーに置き換えました。有効な値を入力してから再試行してください",
+                "잘못된 필수 필드 `{}`를 자리표시자로 바꿨습니다. 유효한 값을 입력한 뒤 다시 시도하세요",
+                "Недопустимое обязательное поле `{}` заменено заполнителем; укажите допустимое значение и повторите попытку",
+                "Das ungültige Pflichtfeld `{}` wurde durch einen Platzhalter ersetzt; tragen Sie einen gültigen Wert ein und versuchen Sie es erneut",
             ],
         }
     }

@@ -3476,6 +3476,7 @@ fn proposal_conflict_fault(
     failure: &yeban_model::ModelError,
     current: &YebanProjectV1,
     ops: &[Op],
+    locale: crate::locale::Locale,
 ) -> Fault {
     let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops);
     fault_json!(
@@ -3492,7 +3493,7 @@ fn proposal_conflict_fault(
         "nextStep": {
             "tool": "yeban_list_proposals",
             "arguments": {},
-            "action": "核对该提案的 conflict/baseCommitMoved；确认真冲突后 reject 该提案并按当前状态重新提案，不要原样重试 merge",
+            "action": locale.render(Msg::MergeConflictNextStep, &[]),
         },
     )
 }
@@ -3507,6 +3508,7 @@ fn proposal_rebase_conflict_fault(
     proposal_id: EntityId,
     base_moved: bool,
     detail: &Value,
+    locale: crate::locale::Locale,
 ) -> Fault {
     let reason = detail
         .get("code")
@@ -3555,7 +3557,7 @@ fn proposal_rebase_conflict_fault(
             "nextStep": {
                 "tool": "yeban_list_proposals",
                 "arguments": {},
-                "action": "核对该提案的 conflict/baseCommitMoved；腾出名字后重试 merge，或 reject 该提案并换名重新提案",
+                "action": locale.render(Msg::MergeNameConflictNextStep, &[]),
             },
         );
     }
@@ -3583,7 +3585,7 @@ fn proposal_rebase_conflict_fault(
             "nextStep": {
                 "tool": "yeban_list_proposals",
                 "arguments": {},
-                "action": "核对该提案的 conflict/baseCommitMoved；腾出编号后重试 merge，或 reject 该提案并换号重新提案",
+                "action": locale.render(Msg::MergeCueConflictNextStep, &[]),
             },
         );
     }
@@ -3598,7 +3600,7 @@ fn proposal_rebase_conflict_fault(
         "nextStep": {
             "tool": "yeban_list_proposals",
             "arguments": {},
-            "action": "核对该提案的 conflict/baseCommitMoved；确认后 reject 该提案并按当前设备链重新提案，不要原样重试 merge",
+            "action": locale.render(Msg::MergeDeviceChainConflictNextStep, &[]),
         },
     )
 }
@@ -3616,6 +3618,7 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
             snapshot.id,
             base_moved,
             detail,
+            domain.locale(),
         ));
     }
     let ops = outcome.ops;
@@ -3628,7 +3631,16 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
         description: "dryRun".to_owned(),
     }
     .apply(&mut simulated)
-    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure, current, &ops))?;
+    .map_err(|failure| {
+        proposal_conflict_fault(
+            snapshot.id,
+            base_moved,
+            &failure,
+            current,
+            &ops,
+            domain.locale(),
+        )
+    })?;
     Ok(Some(simulated))
 }
 
@@ -16352,7 +16364,9 @@ pub(crate) fn apply_propose(
         receipt_warnings.push(sibling_conflict_warning(
             &sibling_conflicts,
             Some(&proposal_id_text),
-            "新提案与既有未合并提案互斥：先合并/拒绝任一条都会使另一条与主分支冲突、不能原样合并；继续前先处理冲突提案并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingNewConflictHint, &[]),
         ));
     }
     let pending_proposal = pending_write_disclosure(domain, &sibling_conflicts, Some(proposal_id));
@@ -16371,7 +16385,9 @@ pub(crate) fn apply_propose(
         receipt_warnings.push(sibling_conflict_warning(
             &ids,
             None,
-            "已有未合并提案与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingExistingMainConflictHint, &[]),
         ));
     }
 
@@ -16482,7 +16498,9 @@ pub(crate) fn apply_propose(
             receipt_warnings.push(sibling_conflict_warning(
                 &conflicted_after_merge,
                 None,
-                "主分支落地本次编辑后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                &domain
+                    .locale()
+                    .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
             ));
         }
         let pending_after_merge = pending_write_disclosure(domain, &[], None);
@@ -19793,7 +19811,9 @@ fn apply_placement_move_fast(
         warnings.push(sibling_conflict_warning(
             &conflicted_siblings,
             None,
-            "主分支落地本次移动后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingMainlineMoveConflictHint, &[]),
         ));
     }
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
@@ -19964,7 +19984,9 @@ fn apply_fast_edit(
         sibling_conflict_warning(
             &conflicted_siblings,
             None,
-            "主分支落地本次编辑后，以上未合并提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
         )
     });
     let pending_disclosure = pending_write_disclosure(domain, &[], None);
@@ -20124,7 +20146,9 @@ fn apply_merge(
             warnings.push(sibling_conflict_warning(
                 &conflicted_siblings,
                 None,
-                "本条提案已合并；以上仍未合并的兄弟提案已与当前主分支冲突、不能原样合并；继续前先 yeban_reject_proposal 拒绝并按当前状态重新提案",
+                &domain
+                    .locale()
+                    .render(Msg::PendingSiblingMergedThisConflictHint, &[]),
             ));
         }
         let pending = pending_write_disclosure(domain, &[], None);
@@ -20163,6 +20187,7 @@ fn apply_merge(
                 proposal_id,
                 base_moved,
                 detail,
+                domain.locale(),
             ));
         }
         let (mut ops, mut merge_warnings) = (outcome.ops, outcome.warnings);
@@ -20187,6 +20212,7 @@ fn apply_merge(
                         &failure,
                         current_project,
                         &ops,
+                        domain.locale(),
                     )
                 })?;
             }
@@ -20205,7 +20231,14 @@ fn apply_merge(
             }
             .apply(&mut probe)
             .map_err(|failure| {
-                proposal_conflict_fault(proposal_id, base_moved, &failure, current_project, &ops)
+                proposal_conflict_fault(
+                    proposal_id,
+                    base_moved,
+                    &failure,
+                    current_project,
+                    &ops,
+                    domain.locale(),
+                )
             })?;
             probe
                 .validate_for_ops(&ops)
@@ -20301,7 +20334,9 @@ fn apply_merge(
         merge_warnings.push(sibling_conflict_warning(
             &conflicted_siblings,
             None,
-            "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
+            &domain
+                .locale()
+                .render(Msg::PendingSiblingMergeOtherConflictHint, &[]),
         ));
     }
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {

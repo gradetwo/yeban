@@ -976,6 +976,11 @@ impl Dispatcher {
             Err(error) => {
                 let error =
                     crate::recovery::tool_call_error(&error, request.params.as_ref(), &self.domain);
+                let error = if self.locale_error.is_none() {
+                    annotate_error_locale(error, self.locale())
+                } else {
+                    error
+                };
                 return (http_status_for(&error), Err(error));
             }
         };
@@ -1970,26 +1975,121 @@ fn carries_full_data(tool_name: &str) -> bool {
     )
 }
 
-/// 统一的 locale/回退披露字段（T-FIX-2020768）：成功回执的 `data` 与错误
-/// 回执的 `error.data` 都显式带出当前语言，以及回退状态/缺失翻译清单。
-/// 当前 145 条目录键在九语中均齐全；字段仍恒在，未来若确需回退可被调用方看见。
-fn insert_locale_disclosure(map: &mut Map<String, Value>, locale: Locale) {
+/// 统一 locale/回退披露（T-FIX-2020768 / T-FIX-2020776）：响应可能含未翻译
+/// 的中文（非中文 locale）或英文 recovery（中文 locale）时，必须 truthful
+/// 标注 fallback/fallbackLocale/translationMissing，不能静默假称 false/[]。
+fn contains_cjk(text: &str) -> bool {
+    text.chars()
+        .any(|ch| matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF))
+}
+
+fn prose_needs_fallback(text: &str, locale: Locale) -> bool {
+    match locale {
+        Locale::ZhCn => {
+            // 中文 locale 下 server-authored action/expected 不应退化为整句英文；
+            // 至少两个英文词且足够长才判为英文 recovery，避免误伤 dryRun 等标识符。
+            !contains_cjk(text)
+                && text.chars().filter(char::is_ascii_alphabetic).count() >= 8
+                && text.split_whitespace().count() >= 2
+        }
+        Locale::JaJp => false,
+        _ => contains_cjk(text),
+    }
+}
+
+fn collect_untranslated(value: &Value, locale: Locale, path: &str, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, item) in map {
+                let next = if path.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{path}.{key}")
+                };
+                let prose_key = match key.as_str() {
+                    "note" => true,
+                    "action" => path.ends_with("nextStep"),
+                    "detail" | "hint" | "message" | "expected" => {
+                        path.contains("error") || path.contains("warnings[")
+                    }
+                    _ => false,
+                };
+                if prose_key
+                    && let Some(text) = item.as_str()
+                    && prose_needs_fallback(text, locale)
+                {
+                    out.push(next.clone());
+                }
+                collect_untranslated(item, locale, &next, out);
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                collect_untranslated(item, locale, &format!("{path}[{index}]"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn insert_locale_disclosure(
+    map: &mut Map<String, Value>,
+    locale: Locale,
+    fallback: bool,
+    fallback_locale: Value,
+    missing: &[String],
+) {
     map.insert("locale".to_owned(), Value::from(locale.code()));
-    map.insert("fallback".to_owned(), Value::Bool(false));
-    map.insert("fallbackLocale".to_owned(), Value::Null);
-    map.insert("translationMissing".to_owned(), Value::Array(Vec::new()));
+    map.insert("fallback".to_owned(), Value::Bool(fallback));
+    map.insert("fallbackLocale".to_owned(), fallback_locale);
+    map.insert(
+        "translationMissing".to_owned(),
+        Value::Array(missing.iter().cloned().map(Value::from).collect()),
+    );
+}
+
+fn annotate_data_map(
+    map: &mut Map<String, Value>,
+    locale: Locale,
+    fallback: bool,
+    fb: &Value,
+    missing: &[String],
+) {
+    insert_locale_disclosure(map, locale, fallback, fb.clone(), missing);
+    // JSON-RPC error 形状里可能还嵌着 ToolResponse 的 error.data，一并披露。
+    if let Some(nested) = map
+        .get_mut("error")
+        .and_then(|error| error.get_mut("data"))
+        .and_then(Value::as_object_mut)
+    {
+        insert_locale_disclosure(nested, locale, fallback, fb.clone(), missing);
+    }
 }
 
 fn annotate_value_locale(value: &mut Value, locale: Locale) {
+    let mut missing = Vec::new();
+    collect_untranslated(value, locale, "", &mut missing);
+    missing.sort();
+    missing.dedup();
+    let fallback = !missing.is_empty();
+    let fb = if fallback {
+        Value::from(if locale == Locale::ZhCn {
+            "en-US"
+        } else {
+            "zh-CN"
+        })
+    } else {
+        Value::Null
+    };
     if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
-        insert_locale_disclosure(data, locale);
+        annotate_data_map(data, locale, fallback, &fb, &missing);
     }
     if let Some(data) = value
         .get_mut("error")
         .and_then(|error| error.get_mut("data"))
         .and_then(Value::as_object_mut)
     {
-        insert_locale_disclosure(data, locale);
+        annotate_data_map(data, locale, fallback, &fb, &missing);
     }
 }
 
@@ -1999,7 +2099,24 @@ fn annotate_error_locale(mut error: ErrorObject, locale: Locale) -> ErrorObject 
         .take()
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
-    insert_locale_disclosure(&mut data, locale);
+    let mut probe = data.clone();
+    probe.insert("message".to_owned(), Value::from(error.message.clone()));
+    let probe = serde_json::json!({ "error": { "data": Value::Object(probe), "message": error.message.clone() } });
+    let mut missing = Vec::new();
+    collect_untranslated(&probe, locale, "", &mut missing);
+    missing.sort();
+    missing.dedup();
+    let fallback = !missing.is_empty();
+    let fb = if fallback {
+        Value::from(if locale == Locale::ZhCn {
+            "en-US"
+        } else {
+            "zh-CN"
+        })
+    } else {
+        Value::Null
+    };
+    annotate_data_map(&mut data, locale, fallback, &fb, &missing);
     error.with_data(Value::Object(data))
 }
 
