@@ -11542,11 +11542,20 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     let ok = outcome == "ok"
         || (action == "autosave-recovery" && outcome == "recovered" && !cleanup_failed)
         || (action == "autosave-recovery" && outcome == "discarded" && !cleanup_failed);
-    let message = field("message").unwrap_or_default();
+    let mut message = field("message").unwrap_or_default();
+    let mut next_field = field("next");
+    // T-FIX-2020805：导出错误回执的 message/next 可能来自动态原因或中文 msgid，
+    // 都必须在当前界面语言下查表/兜底；否则德俄语回执会把中文正文混进已译前缀。
+    if action == "export-wav" {
+        let lang = current_language();
+        let code = field("code");
+        message = crate::i18n::localize_export_reason_in(lang, code.as_deref(), &message);
+        next_field = next_field.map(|next| crate::i18n::localize_export_next_in(lang, &next));
+    }
     let next_clause = if ok {
         String::new()
     } else {
-        field("next")
+        next_field
             .map(|next| crate::trf!(" · 下一步：{}", next))
             .unwrap_or_default()
     };
@@ -11668,13 +11677,14 @@ pub(super) fn apply_module_receipt_with_alerts(
     clipping_warning: &str,
     import_losses: &str,
 ) {
-    ui.set_module_status(receipt.into());
-    ui.set_module_status_text(humanize_module_receipt(receipt).into());
-    ui.set_module_status_succeeded(ok);
-    // 成功回执到达后，旧错误 toast 已不代表当前结果：清掉错误态，避免旧红条常驻。
+    // T-FIX-2020805：先清旧错误 toast（dismiss-toast 会顺带清空底栏回执文本），
+    // 再写本次回执；否则「红后绿」成功回执刚落盘就被旧错误清理抹成空串。
     if ok && ui.get_toast_is_error() {
         crate::toast::dismiss(ui);
     }
+    ui.set_module_status(receipt.into());
+    ui.set_module_status_text(humanize_module_receipt(receipt).into());
+    ui.set_module_status_succeeded(ok);
     ui.set_module_clipping_warning(clipping_warning.into());
     ui.set_module_import_losses(import_losses.into());
     sync_sfz_load_details(ui, receipt);
@@ -12386,7 +12396,7 @@ impl ExportSectionOption {
         match &self.name {
             Some(name) => crate::i18n::trf_in(
                 lang,
-                "{}/{} {} ({}–{} 秒)",
+                "{} {} ({}–{} 秒)",
                 &[
                     self.ordinal.clone(),
                     name.clone(),
@@ -12396,7 +12406,7 @@ impl ExportSectionOption {
             ),
             None => crate::i18n::trf_in(
                 lang,
-                "{}/{} ({}–{} 秒)",
+                "{} ({}–{} 秒)",
                 &[self.ordinal.clone(), self.start.clone(), self.end.clone()],
             ),
         }

@@ -7653,13 +7653,15 @@ pub fn wire_module_actions_with_shared(
             let range = match resolve_export_range(&ui, &project, export_sample_rate_hz) {
                 Ok(range) => range,
                 Err(reason) => {
-                    let next = "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲";
+                    let next = crate::tr!(
+                        "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲"
+                    );
                     let receipt = module_receipt(
                         "export-wav",
-                        &module_error_fields_with_next("range-unavailable", &reason, next),
+                        &module_error_fields_with_next("range-unavailable", &reason, &next),
                     );
                     apply_module_receipt(&ui, &receipt, false);
-                    disclose_export_wav_failure(&ui, None, &reason, next, next);
+                    disclose_export_wav_failure(&ui, None, &reason, &next, &next);
                     module_trace("export-wav", started, &receipt);
                     return;
                 }

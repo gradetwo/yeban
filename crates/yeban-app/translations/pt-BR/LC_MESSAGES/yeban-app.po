@@ -8396,11 +8396,11 @@ msgstr "{} · real {} s"
 msgid "{} 字节 · {}… · {} dB"
 msgstr "{} bytes · {}… · {} dB"
 
-msgid "{}/{} ({}–{} 秒)"
-msgstr "{}/{} ({}–{} s)"
+msgid "{} ({}–{} 秒)"
+msgstr "{} ({}–{} s)"
 
-msgid "{}/{} {} ({}–{} 秒)"
-msgstr "{}/{} {} ({}–{} s)"
+msgid "{} {} ({}–{} 秒)"
+msgstr "{} {} ({}–{} s)"
 
 msgid "{}：{}"
 msgstr "{}: {}"
