@@ -8012,12 +8012,15 @@ pub fn wire_module_actions_with_shared(
                                 fields.extend([
                                     format!("range={}", range_for_result.mode.as_str()),
                                     format!(
-                                        "range_start_seconds={:.3}",
-                                        range_for_result.start_seconds
+                                        "range_start_seconds={}",
+                                        format_range_seconds(range_for_result.start_seconds)
                                     ),
                                     format!(
-                                        "range_seconds={:.3}",
-                                        report.frames as f64 / f64::from(report.sample_rate)
+                                        "range_seconds={}",
+                                        format_range_seconds(
+                                            report.frames as f64
+                                                / f64::from(report.sample_rate)
+                                        )
                                     ),
                                 ]);
                             }

@@ -8712,6 +8712,9 @@ msgstr "채널은 1 / 2만 허용합니다: {} (1 = 모노, 2 = 스테레오)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "구간 시작 tick {}은(는) 끝 tick {}보다 작아야 합니다(빈 [startTick, endTick) 구간은 거부됨)"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "구간 시작 프레임 {}은(는) 종료 프레임 {}보다 작아야 합니다(빈 [startFrame, endFrame) 구간은 거부됩니다)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "명시적 고정 길이 {}프레임과 구간 끝 프레임 {}이(가) 충돌합니다. 끝이 명시 길이를 초과했습니다"
 

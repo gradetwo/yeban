@@ -8712,6 +8712,9 @@ msgstr "チャンネルは 1 / 2 のみ受け付けます：{}（1 = モノラ�
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "区間の開始 tick {} は終了 tick {} より小さくする必要があります（空の [startTick, endTick) 区間は拒否されます）"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "区間開始フレーム {} は終了フレーム {} より小さい必要があります（空の [startFrame, endFrame) 区間は拒否されます）"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "明示的な固定長 {} フレームと区間終了フレーム {} が競合します。終点が明示長を超えています"
 

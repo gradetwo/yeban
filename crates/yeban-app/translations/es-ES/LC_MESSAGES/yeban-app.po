@@ -8712,6 +8712,9 @@ msgstr "Los canales solo aceptan 1 / 2: {} (1 = mono, 2 = estéreo)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "El tick inicial {} debe ser menor que el tick final {} (se rechazan los rangos vacíos [startTick, endTick))"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "El fotograma inicial {} debe ser menor que el fotograma final {} (los rangos vacíos [startFrame, endFrame) se rechazan)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "La longitud fija explícita de {} fotogramas entra en conflicto con el fotograma final del rango {}: el final supera la longitud explícita"
 

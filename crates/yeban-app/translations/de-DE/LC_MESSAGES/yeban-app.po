@@ -8712,6 +8712,9 @@ msgstr "Kanäle akzeptieren nur 1 / 2: {} (1 = Mono, 2 = Stereo)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "Der Start-Tick {} muss kleiner als der End-Tick {} sein (leere [startTick, endTick)-Bereiche werden abgelehnt)"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "Der Start-Frame {} muss kleiner als der End-Frame {} sein (leere [startFrame, endFrame)-Bereiche werden abgelehnt)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "Die explizite feste Länge von {} Frames steht im Konflikt mit dem Bereichsend-Frame {}: Das Ende überschreitet die explizite Länge"
 

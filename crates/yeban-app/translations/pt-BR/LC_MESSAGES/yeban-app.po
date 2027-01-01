@@ -8712,6 +8712,9 @@ msgstr "Os canais aceitam apenas 1 / 2: {} (1 = mono, 2 = estéreo)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "O tick inicial {} deve ser menor que o tick final {} (intervalos vazios [startTick, endTick) são rejeitados)"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "O quadro inicial {} deve ser menor que o quadro final {} (intervalos vazios [startFrame, endFrame) são rejeitados)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "O comprimento fixo explícito de {} quadros entra em conflito com o quadro final do intervalo {}: o fim excede o comprimento explícito"
 

@@ -3,7 +3,9 @@
 //! 语义（与 `yeban_render_master` 的 startTick/endTick 合同一致）：
 //! - tick 采用工程 960 PPQ，区间左闭右开 `[startTick, endTick)`；缺省起点 = 0，
 //!   缺省终点 = 本次全程渲染末端帧。
-//! - 起点/终点均先换算到帧（四舍五入到最近帧）。
+//! - 起点/终点均先换算到帧（四舍五入到最近帧）。秒数端点由调用方先换算成
+//!   精确帧端点（[`RangeEndpoint::Frame`]），不得再向下截断到整 tick
+//!   （ISS-MYCGFNKX-FD0013：0.001s 起点曾提前 23 帧静默导出）。
 //! - 显式定长（`frames`/`durationSeconds`）时终点越过定长 → 响亮拒绝。
 //! - 自然时长（内容末端）时终点越过内容末端 → 钳位到内容末端并产出
 //!   `renderRangeClampedToContentEnd` warning（不得静默）；起点越界或钳位后为空 → 拒绝。
@@ -48,6 +50,13 @@ pub enum RenderRangeError {
         start_tick: u64,
         /// 请求终点 tick。
         end_tick: u64,
+    },
+    /// 含帧端点的区间起点帧 >= 终点帧（左闭右开区间为空）。
+    FrameOrder {
+        /// 换算后的起点帧。
+        start_frame: u64,
+        /// 换算后的终点帧。
+        end_frame: u64,
     },
     /// 显式定长小于请求的区间终点帧。
     ExplicitFramesOverrun {
@@ -165,7 +174,17 @@ impl RenderRange {
             "clampedFrames": clamped,
             "requestedEndFrameSaturated": self.requested_end_frame_saturated,
             "clampedFramesAtLeast": self.requested_end_frame_saturated,
-            "hint": if self.requested_end_frame_saturated {
+            "hint": if self.end_tick.is_none() && !self.requested_end_frame_saturated {
+                format!(
+                    "请求的渲染区间帧 [{}, {}) 越过内容末端 {} 帧，已钳位为 [{}, {})，钳位 {} 帧；产物只含内容内的部分，如需整段请先把终点改到内容末端以内。",
+                    self.start_frame,
+                    self.requested_end_frame,
+                    self.full_frames,
+                    self.start_frame,
+                    self.end_frame,
+                    clamped,
+                )
+            } else if self.requested_end_frame_saturated {
                 format!(
                     "请求的渲染区间终点 tick 换算帧数溢出 u64（requestedEndFrame={} 为饱和下界，真值更大），越过内容末端 {} 帧，已钳位为 [{}, {})，钳位至少 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
                     self.requested_end_frame,
@@ -201,6 +220,32 @@ pub fn tick_range_ordered(start_tick: Option<u64>, end_tick: Option<u64>) -> boo
     }
 }
 
+/// 区间端点：tick 端点按速度图换算到帧；帧端点（秒数输入换算所得）
+/// 原样生效，绝不向下截断到整 tick（ISS-MYCGFNKX-FD0013）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RangeEndpoint {
+    /// 960 PPQ tick（显式 tick 输入、循环/选区/章节等 tick 事实源）。
+    Tick(u64),
+    /// 精确帧（秒数输入按采样率四舍五入到最近帧后直达）。
+    Frame(u64),
+}
+
+impl RangeEndpoint {
+    fn tick(self) -> Option<u64> {
+        match self {
+            Self::Tick(tick) => Some(tick),
+            Self::Frame(_) => None,
+        }
+    }
+
+    fn frame(self, tempo: &TempoMap, sample_rate: u32) -> u64 {
+        match self {
+            Self::Tick(tick) => tempo.frames_at_tick(tick, PPQ, sample_rate).unwrap_or(0),
+            Self::Frame(frame) => frame,
+        }
+    }
+}
+
 /// 把 tick 区间解析成帧区间，并对 `full_frames` 验界。唯一实现。
 ///
 /// `explicit_frames = true` 表示 `full_frames` 来自显式定长（`frames`/`durationSeconds`），
@@ -213,20 +258,52 @@ pub fn resolve_render_range(
     full_frames: u64,
     explicit_frames: bool,
 ) -> Result<Option<RenderRange>, RenderRangeError> {
-    if start_tick.is_none() && end_tick.is_none() {
+    resolve_range_endpoints(
+        start_tick.map(RangeEndpoint::Tick),
+        end_tick.map(RangeEndpoint::Tick),
+        tempo,
+        sample_rate,
+        full_frames,
+        explicit_frames,
+    )
+}
+
+/// 把 tick/帧混合端点区间解析成帧区间（GUI 自定义起止：秒数端点为帧、
+/// 显式 tick 端点为 tick，两者可混填），验界口径与 [`resolve_render_range`] 一致。
+pub fn resolve_range_endpoints(
+    start: Option<RangeEndpoint>,
+    end: Option<RangeEndpoint>,
+    tempo: &TempoMap,
+    sample_rate: u32,
+    full_frames: u64,
+    explicit_frames: bool,
+) -> Result<Option<RenderRange>, RenderRangeError> {
+    if start.is_none() && end.is_none() {
         return Ok(None);
     }
-    if let (Some(start), Some(end)) = (start_tick, end_tick)
-        && start >= end
+    let start_tick = start.and_then(RangeEndpoint::tick);
+    let end_tick = end.and_then(RangeEndpoint::tick);
+    if let (Some(start_tick), Some(end_tick)) = (start_tick, end_tick)
+        && start_tick >= end_tick
     {
         return Err(RenderRangeError::TickOrder {
-            start_tick: start,
-            end_tick: end,
+            start_tick,
+            end_tick,
         });
     }
-    let frames_at = |tick: u64| tempo.frames_at_tick(tick, PPQ, sample_rate).unwrap_or(0);
-    let start_frame = start_tick.map_or(0, frames_at);
-    let requested_end_frame = end_tick.map_or(full_frames, frames_at);
+    let start_frame = start.map_or(0, |endpoint| endpoint.frame(tempo, sample_rate));
+    let requested_end_frame =
+        end.map_or(full_frames, |endpoint| endpoint.frame(tempo, sample_rate));
+    if start.is_some() && end.is_some() && start_frame >= requested_end_frame {
+        // 双 tick 已在上面按 tick 判定；走到这里的必含帧端点（或 tick
+        // 换算后同帧），按帧报空区间，绝不静默钳成一帧或回落全曲。
+        if start_tick.is_none() || end_tick.is_none() {
+            return Err(RenderRangeError::FrameOrder {
+                start_frame,
+                end_frame: requested_end_frame,
+            });
+        }
+    }
     if explicit_frames && requested_end_frame > full_frames {
         return Err(RenderRangeError::ExplicitFramesOverrun {
             start_tick,
@@ -259,7 +336,8 @@ pub fn resolve_render_range(
         start_frame,
         end_frame,
         requested_end_frame,
-        requested_end_frame_saturated: requested_end_frame == u64::MAX,
+        requested_end_frame_saturated: requested_end_frame == u64::MAX
+            && matches!(end, Some(RangeEndpoint::Tick(_))),
         full_frames,
     }))
 }
@@ -364,6 +442,113 @@ mod tests {
         assert_eq!(
             resolve_render_range(None, None, &tempo, 48_000, 240_000, false),
             Ok(None)
+        );
+    }
+
+    #[test]
+    fn frame_endpoints_keep_sub_tick_seconds_boundaries_exact() {
+        // ISS-MYCGFNKX-FD0013: 0.001..0.061s at 48kHz requests frames
+        // [48, 2928) = 2880 frames. The old path floored both ends to
+        // whole ticks (25 frames per tick here) and exported [25, 2925)
+        // = 2900 frames, starting 23 frames early.
+        let tempo = tempo();
+        let range = resolve_range_endpoints(
+            Some(RangeEndpoint::Frame(48)),
+            Some(RangeEndpoint::Frame(2928)),
+            &tempo,
+            48_000,
+            240_000,
+            false,
+        )
+        .expect("valid frame range")
+        .expect("some range");
+        assert_eq!((range.start_frame, range.end_frame), (48, 2928));
+        assert_eq!(range.frames(), 2880);
+        assert_eq!(range.start_tick, None);
+        assert_eq!(range.end_tick, None);
+
+        // Whole-second range stays exact too.
+        let whole = resolve_range_endpoints(
+            Some(RangeEndpoint::Frame(0)),
+            Some(RangeEndpoint::Frame(48_000)),
+            &tempo,
+            48_000,
+            240_000,
+            false,
+        )
+        .expect("whole second")
+        .expect("some range");
+        assert_eq!((whole.start_frame, whole.end_frame), (0, 48_000));
+        assert_eq!(whole.frames(), 48_000);
+    }
+
+    #[test]
+    fn tick_endpoints_keep_existing_mapping_and_mix_with_frames() {
+        // Explicit tick input 1t..49t must not regress: 25 frames per
+        // tick at this tempo and rate, so [25, 1225) = 1200 frames.
+        let tempo = tempo();
+        let ticks = resolve_range_endpoints(
+            Some(RangeEndpoint::Tick(1)),
+            Some(RangeEndpoint::Tick(49)),
+            &tempo,
+            48_000,
+            240_000,
+            false,
+        )
+        .expect("tick range")
+        .expect("some range");
+        assert_eq!((ticks.start_frame, ticks.end_frame), (25, 1225));
+        assert_eq!(ticks.frames(), 1200);
+        assert_eq!((ticks.start_tick, ticks.end_tick), (Some(1), Some(49)));
+
+        // Mixed endpoints compare in frames: 1t start, 0.061s end frame.
+        let mixed = resolve_range_endpoints(
+            Some(RangeEndpoint::Tick(1)),
+            Some(RangeEndpoint::Frame(2928)),
+            &tempo,
+            48_000,
+            240_000,
+            false,
+        )
+        .expect("mixed range")
+        .expect("some range");
+        assert_eq!((mixed.start_frame, mixed.end_frame), (25, 2928));
+    }
+
+    #[test]
+    fn frame_endpoint_order_and_clamp_are_loud() {
+        let tempo = tempo();
+        assert_eq!(
+            resolve_range_endpoints(
+                Some(RangeEndpoint::Frame(2928)),
+                Some(RangeEndpoint::Frame(48)),
+                &tempo,
+                48_000,
+                240_000,
+                false,
+            ),
+            Err(RenderRangeError::FrameOrder {
+                start_frame: 2928,
+                end_frame: 48
+            })
+        );
+        let clamped = resolve_range_endpoints(
+            Some(RangeEndpoint::Frame(48)),
+            Some(RangeEndpoint::Frame(999_999)),
+            &tempo,
+            48_000,
+            240_000,
+            false,
+        )
+        .expect("clamped frame range")
+        .expect("some range");
+        assert_eq!(clamped.end_frame, 240_000);
+        let warning = clamped.clamp_warning_value().expect("clamp warning");
+        let hint = warning["hint"].as_str().expect("hint text");
+        assert!(hint.contains("999999"), "hint names requested end: {hint}");
+        assert!(
+            !hint.contains("null"),
+            "hint must not name a null tick: {hint}"
         );
     }
 

@@ -4933,6 +4933,13 @@ pub(crate) fn resolve_render_range(
                     "`startTick` = {start_tick} 必须小于 `endTick` = {end_tick} (区间是左闭右开的 [startTick, endTick))"
                 ), "field": "startTick", "reason": "invalidRenderRange",
                    "startTick": start_tick, "endTick": end_tick)),
+        Err(yeban_model::render_range::RenderRangeError::FrameOrder {
+            start_frame,
+            end_frame,
+        }) => Err(fault_json!(invalid_param, format!(
+                    "渲染区间起点帧 {start_frame} 必须小于终点帧 {end_frame} (区间是左闭右开的 [startFrame, endFrame))"
+                ), "field": "startTick", "reason": "invalidRenderRange",
+                   "startFrame": start_frame, "endFrame": end_frame)),
         Err(yeban_model::render_range::RenderRangeError::ExplicitFramesOverrun {
             start_tick,
             end_tick,

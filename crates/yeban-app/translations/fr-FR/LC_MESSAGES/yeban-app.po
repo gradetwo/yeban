@@ -8712,6 +8712,9 @@ msgstr "Les canaux n'acceptent que 1 / 2 : {} (1 = mono, 2 = stéréo)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "Le tick de début {} doit être inférieur au tick de fin {} (les plages vides [startTick, endTick) sont refusées)"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "Le cadre de début {} doit être inférieur au cadre de fin {} (les plages vides [startFrame, endFrame) sont rejetées)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "La longueur fixe explicite de {} trames est en conflit avec la trame de fin de plage {} : la fin dépasse la longueur explicite"
 
