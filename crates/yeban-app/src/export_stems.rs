@@ -78,6 +78,8 @@ pub struct ExportStemsReport {
     pub audio_clips_skipped: u64,
     /// manifest 的落点（`<dir>/stems-manifest.json`，已落盘）。
     pub manifest_path: PathBuf,
+    /// T-FIX-2020771：上次 manifest 登记、本次未再产出的旧分轨清理读数。
+    pub stale_stem_cleanup: Option<stems::StaleStemCleanup>,
     /// T-FIX-691：本批落盘的持久化警告（分轨文件 + manifest 自身；`rename` 成功但
     pub durability_warnings: Vec<String>,
     /// T-FIX-2016253：本批计划导出轨的通道条忽略警告（与 `StemBatch.strip_warnings`
@@ -137,6 +139,17 @@ impl ExportStemsReport {
                 "{INDEX_GAPS_PREFIX} {gaps}；{}",
                 stems::STEM_INDEX_RULE_NOTE
             ));
+        }
+        if let Some(cleanup) = &self.stale_stem_cleanup {
+            if !cleanup.removed.is_empty() {
+                lines.push(format!(
+                    "stale-stem-removed: {}",
+                    cleanup.removed.join(", ")
+                ));
+            }
+            for warning in cleanup.warnings() {
+                lines.push(format!("stale-stem-warning: {warning}"));
+            }
         }
         for stem in &self.stems {
             lines.push(format!(
@@ -277,6 +290,14 @@ pub fn toast_message(report: &ExportStemsReport, dir: &std::path::Path) -> Strin
             devices
         ));
     }
+    if let Some(cleanup) = &report.stale_stem_cleanup {
+        if !cleanup.removed.is_empty() {
+            clauses.push(crate::trf!("已清理旧分轨 {} 条", cleanup.removed.len()));
+        }
+        if !cleanup.residual.is_empty() {
+            clauses.push(crate::trf!("残留旧分轨文件 {} 个", cleanup.residual.len()));
+        }
+    }
     if clauses.is_empty() {
         format!(
             "[导出] 分轨完成：{} 条（跳过 {}）→ {}",
@@ -338,6 +359,13 @@ pub fn existing_target_files(
     let manifest = out_dir.join(stems::STEMS_MANIFEST_FILE_NAME);
     if manifest.exists() && !targets.contains(&manifest) {
         targets.push(manifest);
+    }
+    // T-FIX-2020771：上次 manifest 登记、本次不再产出的旧分轨也会在覆盖导出时清理，
+    // 预检必须把它们一并列入用户确认清单。
+    for path in stems::previous_manifest_owned_files(out_dir) {
+        if !targets.contains(&path) {
+            targets.push(path);
+        }
     }
     targets
 }
@@ -589,8 +617,8 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
         )?
     };
     let mut durability_warnings = batch.durability_warnings.clone();
-    let (manifest_path, manifest_warning) =
-        stems::write_manifest_with_durability(&batch, &durability_warnings)?;
+    let (manifest_path, manifest_warning, stale_stem_cleanup) =
+        stems::write_manifest_with_durability_with_cleanup(&batch, &durability_warnings)?;
     if let Some(warning) = manifest_warning.as_deref()
         && !durability_warnings
             .iter()
@@ -632,6 +660,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
         audio_clips_rendered: batch.audio_clips_rendered(),
         audio_clips_skipped: batch.audio_clips_skipped(),
         manifest_path,
+        stale_stem_cleanup,
         durability_warnings,
         strip_warnings: batch.strip_warnings.clone(),
         cancelled: batch.cancelled,
