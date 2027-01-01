@@ -8185,8 +8185,28 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         })
     }
     let action = arg_str(call, "action").unwrap_or("list");
+    // Companion fields are action-scoped (`query` list-only, `recipeId`
+    // apply-only): reject the other action's field loudly instead of
+    // silently ignoring it (ISS-MYCK5CMT-44F023).
+    let reject_companion = |field: &str, owner: &str| -> Result<(), Fault> {
+        if call.arguments.contains_key(field) {
+            return Err(Fault::invalid_param(
+                format!(
+                    "`{field}` 只属于 action:{owner}，与 action:{action} 同给不会生效，拒绝静默丢弃"
+                ),
+                serde_json::json!({
+                    "reason": "companionParameterNotApplicable",
+                    "parameter": field,
+                    "action": action,
+                    "nextStep": {"action": format!("去掉 `{field}` 后重试，或改用 action:{owner}")},
+                }),
+            ));
+        }
+        Ok(())
+    };
     match action {
         "list" => {
+            reject_companion("recipeId", "apply")?;
             let query = arg_str(call, "query").map(|q| q.to_ascii_lowercase());
             let rows: Vec<Value> = GENRE_SOUND_RECIPES
                 .iter()
@@ -8212,6 +8232,7 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             })
         }
         "apply" => {
+            reject_companion("query", "list")?;
             let recipe_id = arg_str(call, "recipeId").ok_or_else(|| {
                 Fault::invalid_param(
                     "`recipeId` 是 apply 的必填参数".to_owned(),
