@@ -18098,6 +18098,54 @@ fn internal_instrument_automation_warnings(project: &YebanProjectV1, ops: &[Op])
     warnings
 }
 
+/// SendGain 路由边被断开/随删轨移除时，指向这些边的宏映射也会被级联清理；
+/// 逐条点名所属轨、宏下标与边身份，apply 与 dryRun 共用本函数。
+fn send_gain_macro_mapping_warnings(
+    project: &YebanProjectV1,
+    removed_edges: &BTreeSet<EntityId>,
+    reason: &str,
+    removed_track_id: Option<EntityId>,
+) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    if removed_edges.is_empty() {
+        return warnings;
+    }
+    for (macro_track_id, macro_track) in &project.tracks {
+        for (macro_index, macro_parameter) in macro_track.macros.iter().enumerate() {
+            for mapping in &macro_parameter.mappings {
+                let yeban_model::project::AutomationTarget::SendGain { edge_id, .. } =
+                    mapping.target
+                else {
+                    continue;
+                };
+                if !removed_edges.contains(&edge_id) {
+                    continue;
+                }
+                let mut warning = serde_json::json!({
+                    "code": "macroMappingAffected",
+                    "reason": reason,
+                    "trackId": macro_track_id.to_canonical_string(),
+                    "macroIndex": macro_index,
+                    "macroName": macro_parameter.name,
+                    "edgeId": edge_id.to_canonical_string(),
+                    "mappingTarget": format!("{:?}", mapping.target),
+                    "hint": if removed_track_id.is_some() {
+                        "删除该音轨会级联移除宏中指向其 SendGain 路由边的映射；撤销可恢复，重连边不会自动恢复该映射，需要重新设置"
+                    } else {
+                        "断开该路由边会级联移除宏中指向它的 SendGain 映射；重连不会恢复该映射，需要重新设置"
+                    },
+                });
+                if let Some(removed_track_id) = removed_track_id {
+                    warning["removedTrackId"] =
+                        serde_json::json!(removed_track_id.to_canonical_string());
+                }
+                warnings.push(warning);
+            }
+        }
+    }
+    warnings
+}
+
 /// 设备增删/移动或路由断开会移除/重排现有自动化泳道（ISS-MXX6BMSD / ISS-MXX4R366）：
 /// 逐条响亮告警，避免 owner 在未知情况下丢掉自动化或让泳道悄悄改指其他参数。
 fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
@@ -18123,6 +18171,14 @@ fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
                     }
                 }
             }
+            let mut edges = BTreeSet::new();
+            edges.insert(*edge_id);
+            warnings.extend(send_gain_macro_mapping_warnings(
+                project,
+                &edges,
+                "edgeDisconnected",
+                None,
+            ));
         }
         Op::RemoveDevice {
             track_id,
@@ -18195,7 +18251,7 @@ fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
             // ISS-MYA7PGBE-165754：存活轨上指向被删轨 incident 边的
             // SendGain 泳道随删轨级联删除，逐条披露（apply 与 dryRun
             // 同源于本函数），不得静默悬空或静默删除。
-            let incident_edges: Vec<_> = project
+            let incident_edges: BTreeSet<_> = project
                 .routing_graph
                 .edges
                 .values()
@@ -18225,6 +18281,12 @@ fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
                     }
                 }
             }
+            warnings.extend(send_gain_macro_mapping_warnings(
+                project,
+                &incident_edges,
+                "sendEdgeTrackRemoved",
+                Some(*track_id),
+            ));
         }
         Op::MoveDevice {
             track_id,
