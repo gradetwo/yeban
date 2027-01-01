@@ -8873,3 +8873,17 @@ pub fn zhongruan_coupled_body() -> CoupledVibroAcousticBody<28, 8, 32> {
     b.retune_geometry(0.74, 0.82, 0.92, 0.80, 16);
     b
 }
+
+/// 唐代十三弦筝耦合琴体（唐制十三弦桐木窄长音箱，相比 21 弦现代古筝更紧凑清雅，比 25 弦古瑟更轻灵）。
+pub fn tang_zheng_coupled_body() -> CoupledVibroAcousticBody<36, 12, 32> {
+    let mut b = guzheng_coupled_body();
+    b.retune_geometry(1.08, 1.04, 0.96, 0.72, 10);
+    b
+}
+
+/// 唐代阮咸耦合琴体（正仓院螺钿紫檀阮咸形制：圆形平背共鸣箱 + 直项四丝弦，音色比现代钢丝中阮更古朴温润）。
+pub fn tang_ruanxian_coupled_body() -> CoupledVibroAcousticBody<28, 8, 32> {
+    let mut b = pipa_coupled_body();
+    b.retune_geometry(0.84, 0.88, 0.94, 0.78, 13);
+    b
+}

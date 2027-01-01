@@ -1814,6 +1814,222 @@ impl CoupledLushengEngine {
 // 内核 C：JetHelmholtzVessel（陶埙：8 指孔并联赫姆霍兹腔 + 3D 非谐陶腔模态 + 俯仰吹联动）
 // ============================================================================
 
+
+/// 唐代十七簧笙（P0）：紫竹苗管自由铜簧 + 铜笙斗共鸣腔，支持多音合竹（纯五/纯四/八度叠置）。
+#[derive(Clone)]
+pub struct CoupledTangShengEngine {
+    lead: CylindricalReedPipe,
+    hezhu: CylindricalReedPipe,
+    hezhu_ratio: f32,
+    hezhu_mix: f32,
+    base_cfg: CylindricalReedConfig,
+    /// 按孔气门平滑包络（0..=1），消除自由簧起振/停振跨越 Hopf 阈值的喀哒破音。
+    hole_env: f32,
+    /// 锁存最近有效音高与声压，保证松孔衰减期间波导持续稳定衰减而不呛簧。
+    last_hz: f32,
+    last_pm: f32,
+    sample_rate: f32,
+}
+
+impl CoupledTangShengEngine {
+    const CFG: CylindricalReedConfig = CylindricalReedConfig {
+        g_reed_0: 0.50,
+        f_reed: 2450.0,
+        zeta_reed: 0.42,
+        eps_beat: 0.056,
+        f_c_holes: 1750.0,
+        alpha_wall: 0.015,
+        formant1_hz: 960.0,
+        formant1_q: 1.55,
+        formant1_gain: 0.72,
+        formant2_hz: 2480.0,
+        formant2_q: 1.65,
+        formant2_gain: 0.98,
+        rad_lp_hz: 5600.0,
+        rad_hp_hz: 210.0,
+        reed_drive: 1.15,
+        gd_offset_samples: 8.98,
+        gd_slope_per_hz: -0.00052,
+        bend_semis_scale: 0.65,
+    };
+
+    /// 构造唐笙实时耦合引擎（默认单管纯净，配合复音 MIDI 演奏任意合竹和声；亦可通过 `set_hezhu` 启用单键合竹副管）。
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        Self {
+            lead: CylindricalReedPipe::new(sr, Self::CFG, 0x5453_4845),
+            hezhu: CylindricalReedPipe::new(sr, Self::CFG, 0x5453_485A),
+            hezhu_ratio: 1.498_307, // 纯五度合竹默认比值
+            hezhu_mix: 0.0,
+            base_cfg: Self::CFG,
+            hole_env: 0.0,
+            last_hz: 440.0,
+            last_pm: 0.0,
+            sample_rate: sr,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        self.lead.reset();
+        self.hezhu.reset();
+        self.hole_env = 0.0;
+        self.last_pm = 0.0;
+    }
+
+    /// 配置单键合竹副管音程比（如 1.5 纯五、1.3333 纯四、2.0 八度）与混合比例（`0.0..=0.85`）。
+    pub fn set_hezhu(&mut self, ratio: f32, mix: f32) {
+        self.hezhu_ratio = ratio.clamp(0.5, 2.0);
+        self.hezhu_mix = mix.clamp(0.0, 0.85);
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.lead.cfg = self.base_cfg;
+        self.lead.set_hl_scales(f1_gain_scale, f2_gain_scale, rad_lp_scale, reed_drive_scale, wall_scale);
+        self.hezhu.cfg = self.base_cfg;
+        self.hezhu.set_hl_scales(
+            f1_gain_scale * 0.95,
+            f2_gain_scale * 0.92,
+            rad_lp_scale * 0.96,
+            reed_drive_scale * 0.96,
+            wall_scale,
+        );
+    }
+
+    #[inline]
+    fn shape_free_reed(x: f32, bp_norm: f32) -> f32 {
+        // 波导外自由铜簧柔和整数次泛音整形（仅生成纯净整数次谐波，绝不引入 0.5/1.5/2.5 倍周期破音）
+        let gain = 3.2 + 1.8 * bp_norm;
+        let v = x * gain;
+        let asym = 0.14 * bp_norm;
+        let y = (libm::tanhf(v + asym) - libm::tanhf(asym)) * 0.92;
+        y.clamp(-0.92, 0.92)
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let bp = ctrl.breath_pressure.clamp(0.0, 1.30);
+        let is_on = bp > 0.04;
+        if is_on {
+            self.last_hz = ctrl.fingering_hz.clamp(180.0, 1800.0);
+            // 严格锁在柱管单周期纯净极限环区间（0.395..=0.430），彻底杜绝 0.5/1.5/2.5 次谐波倍周期破音
+            let target_pm = (0.398 + 0.030 * bp.min(1.0)).clamp(0.398, 0.428);
+            self.last_pm += 0.004 * (target_pm - self.last_pm);
+        }
+
+        // 按孔气门包络：起音 ~28ms 平滑打开，松孔 ~60ms 平滑闭合
+        let env_tgt = if is_on { bp.min(1.0) } else { 0.0 };
+        let atk_a = 1.0 - libm::expf(-1.0 / (0.028 * self.sample_rate).max(16.0));
+        let rel_a = 1.0 - libm::expf(-1.0 / (0.060 * self.sample_rate).max(32.0));
+        let a_env = if env_tgt > self.hole_env { atk_a } else { rel_a };
+        self.hole_env += a_env * (env_tgt - self.hole_env);
+
+        if self.hole_env < 1e-4 && !is_on {
+            if self.last_pm > 0.0 {
+                self.lead.reset();
+                self.hezhu.reset();
+                self.last_pm = 0.0;
+            }
+            return (0.0, 0.0);
+        }
+
+        let mut pipe_ctrl = *ctrl;
+        pipe_ctrl.fingering_hz = self.last_hz;
+        pipe_ctrl.breath_pressure = self.last_pm.max(0.398);
+        pipe_ctrl.tongue_contact = 0.0;
+
+        let bp_norm = self.hole_env.clamp(0.0, 1.0);
+        let a_raw = self.lead.tick_mono(&pipe_ctrl, 1.0);
+        let a = Self::shape_free_reed(a_raw, bp_norm);
+        let b = if self.hezhu_mix > 0.002 {
+            let mut h_ctrl = pipe_ctrl;
+            h_ctrl.fingering_hz = (self.last_hz * self.hezhu_ratio).clamp(180.0, 1800.0);
+            let b_raw = self.hezhu.tick_mono(&h_ctrl, 1.0);
+            Self::shape_free_reed(b_raw, bp_norm) * self.hezhu_mix
+        } else {
+            0.0
+        };
+        let gate_gain = (self.hole_env / 0.80).clamp(0.0, 1.12);
+        let norm = gate_gain / (1.0 + 0.45 * self.hezhu_mix);
+        let l = (0.86 * a + 0.90 * b) * norm;
+        let r = (0.88 * a + 0.84 * b) * norm;
+        (l, r)
+    }
+}
+
+/// 唐代贝 / 法螺（P1）：天竺乐系唇振螺旋海螺号角，浑厚庄严、螺旋腔体共鸣峰突出。
+#[derive(Clone)]
+pub struct CoupledTangBeiEngine {
+    pipe: CylindricalReedPipe,
+    base_cfg: CylindricalReedConfig,
+}
+
+impl CoupledTangBeiEngine {
+    const CFG: CylindricalReedConfig = CylindricalReedConfig {
+        g_reed_0: 0.44,
+        f_reed: 1380.0,
+        zeta_reed: 0.62,
+        eps_beat: 0.072,
+        f_c_holes: 980.0,
+        alpha_wall: 0.022,
+        formant1_hz: 460.0,
+        formant1_q: 2.25,
+        formant1_gain: 1.05,
+        formant2_hz: 1120.0,
+        formant2_q: 1.85,
+        formant2_gain: 0.65,
+        rad_lp_hz: 2150.0,
+        rad_hp_hz: 110.0,
+        reed_drive: 1.32,
+        gd_offset_samples: 13.48,
+        gd_slope_per_hz: 0.0,
+        bend_semis_scale: 1.8,
+    };
+
+    /// 公共物理建模接口/参数。
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        Self {
+            pipe: CylindricalReedPipe::new(sr, Self::CFG, 0x5442_4549),
+            base_cfg: Self::CFG,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        self.pipe.reset();
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn set_hl_scales(
+        &mut self,
+        f1_gain_scale: f32,
+        f2_gain_scale: f32,
+        rad_lp_scale: f32,
+        reed_drive_scale: f32,
+        wall_scale: f32,
+    ) {
+        self.pipe.cfg = self.base_cfg;
+        self.pipe.set_hl_scales(f1_gain_scale, f2_gain_scale, rad_lp_scale, reed_drive_scale, wall_scale);
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let m = self.pipe.tick_mono(ctrl, 1.0);
+        (0.90 * m, 0.88 * m)
+    }
+}
+
 /// 陶埙 9 维高可辨识本体参数。
 #[derive(Clone, Copy, Debug)]
 pub struct XunParams {
@@ -3147,6 +3363,135 @@ impl CoupledMiaoDatongxiaoEngine {
         let mut adj = *ctrl;
         // 补偿粗径低截止指孔（f_c_holes=1720 Hz）引入的微小群延迟，保持全音域音准在 ±3 cents 内
         let comp = 1.001 + 0.0000165 * (ctrl.target_hz - 180.0).max(0.0);
+        adj.target_hz = ctrl.target_hz * comp;
+        self.core.tick(&adj)
+    }
+}
+
+
+/// 唐代排箫（P1）：多管闭底竹排箫（清越空灵边棱气声 + 纯净竹管基频泛音，无指孔换指杂音）。
+#[derive(Clone)]
+pub struct CoupledTangPaixiaoEngine {
+    /// 公共物理建模接口/参数。
+    pub params: DongxiaoParams,
+    core: JetCylindricalBore,
+}
+
+impl CoupledTangPaixiaoEngine {
+    /// 公共物理建模接口/参数。
+    pub fn default_params() -> DongxiaoParams {
+        DongxiaoParams {
+            g_jet_0: 0.54,
+            b_jet_ratio: 0.46,
+            f_emb_inertance: 3450.0,
+            alpha_bamboo: 0.0115,
+            f_c_holes: 3200.0,
+            kappa_velvet: 0.125,
+            f_velvet_lp: 3250.0,
+            kappa_lip: 0.12,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn new(sample_rate: f32, params: DongxiaoParams) -> Self {
+        Self {
+            params,
+            core: JetCylindricalBore::new_dongxiao(sample_rate, params),
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        self.core.reset();
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn set_articulation(
+        &mut self,
+        pm_atk_alpha: f32,
+        pm_rel_alpha: f32,
+        tongue_tau_s: f32,
+        f0_tongue_tau_s: f32,
+        f0_legato_tau_s: f32,
+        tongue_damp_coeff: f32,
+    ) {
+        self.core.pm_atk_alpha = pm_atk_alpha.clamp(0.002, 0.030);
+        self.core.pm_rel_alpha = pm_rel_alpha.clamp(0.002, 0.025);
+        self.core.tongue_tau_s = tongue_tau_s.clamp(0.0014, 0.0080);
+        self.core.f0_tongue_tau_s = f0_tongue_tau_s.clamp(0.0012, 0.0080);
+        self.core.f0_legato_tau_s = f0_legato_tau_s.clamp(0.0020, 0.0200);
+        self.core.tongue_damp_coeff = tongue_damp_coeff.clamp(0.08, 0.55);
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
+        let mut adj = *ctrl;
+        let comp = 1.0 / (1.0 + 0.0000611 * ctrl.target_hz);
+        adj.target_hz = ctrl.target_hz * comp;
+        self.core.tick(&adj)
+    }
+}
+
+/// 唐代洞箫 / 尺八（P1）：唐制厚壁六孔竖吹竹箫（U 型宽山口、醇厚气声与苍凉胸腔共鸣）。
+#[derive(Clone)]
+pub struct CoupledTangDongxiaoEngine {
+    /// 公共物理建模接口/参数。
+    pub params: DongxiaoParams,
+    core: JetCylindricalBore,
+}
+
+impl CoupledTangDongxiaoEngine {
+    /// 公共物理建模接口/参数。
+    pub fn default_params() -> DongxiaoParams {
+        DongxiaoParams {
+            g_jet_0: 0.57,
+            b_jet_ratio: 0.50,
+            f_emb_inertance: 2150.0,
+            alpha_bamboo: 0.0155,
+            f_c_holes: 2050.0,
+            kappa_velvet: 0.118,
+            f_velvet_lp: 2250.0,
+            kappa_lip: 0.18,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn new(sample_rate: f32, params: DongxiaoParams) -> Self {
+        Self {
+            params,
+            core: JetCylindricalBore::new_dongxiao(sample_rate, params),
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        self.core.reset();
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn set_articulation(
+        &mut self,
+        pm_atk_alpha: f32,
+        pm_rel_alpha: f32,
+        tongue_tau_s: f32,
+        f0_tongue_tau_s: f32,
+        f0_legato_tau_s: f32,
+        tongue_damp_coeff: f32,
+    ) {
+        self.core.pm_atk_alpha = pm_atk_alpha.clamp(0.002, 0.030);
+        self.core.pm_rel_alpha = pm_rel_alpha.clamp(0.002, 0.025);
+        self.core.tongue_tau_s = tongue_tau_s.clamp(0.0014, 0.0080);
+        self.core.f0_tongue_tau_s = f0_tongue_tau_s.clamp(0.0012, 0.0080);
+        self.core.f0_legato_tau_s = f0_legato_tau_s.clamp(0.0020, 0.0200);
+        self.core.tongue_damp_coeff = tongue_damp_coeff.clamp(0.08, 0.55);
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
+        let mut adj = *ctrl;
+        let comp = 0.9985 - 0.0000028 * ctrl.target_hz;
         adj.target_hz = ctrl.target_hz * comp;
         self.core.tick(&adj)
     }

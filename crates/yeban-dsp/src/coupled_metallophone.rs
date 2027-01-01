@@ -567,6 +567,566 @@ impl CoupledBianqingEngine {
     }
 }
 
+
+// ============================================================================
+#[derive(Clone, Copy, Default)]
+struct BarMode {
+    u: f32,
+    v: f32,
+    c: f32,
+    s: f32,
+    r: f32,
+    gain: f32,
+    pan: f32,
+}
+
+// 唐代方响（P0）：16 枚长方铁板体鸣（Bernoulli-Euler 自由梁弯曲模态 + 硬木/角槌清脆铁击）
+// ============================================================================
+
+const FANGXIANG_VOICES: usize = 6;
+const FANGXIANG_MODES: usize = 12;
+
+/// 长方铁板自由梁弯曲/扭转模态频率比（以一阶弯曲基频为 1.000；典型 1 : 2.756 : 5.404 : 8.933）。
+const FANGXIANG_RATIOS: [f32; FANGXIANG_MODES] = [
+    1.000,  // 0: 一阶弯曲主模
+    1.0014, // 1: 锻铁微不均对称拍模（极细微金属光泽）
+    2.756,  // 2: 二阶弯曲模（铁板辨识核心）
+    2.762,  // 3: 二阶耦合微失谐
+    3.840,  // 4: 一阶扭转模
+    5.404,  // 5: 三阶弯曲模
+    5.418,  // 6: 三阶耦合模
+    6.680,  // 7: 横向宽度弯曲模
+    8.933,  // 8: 四阶弯曲模
+    10.45,  // 9: 高阶板面光泽模
+    13.15,  // 10: 敲击瞬态铁鸣模
+    16.20,  // 11: 极高频清脆起音模
+];
+
+/// 唐代方响物理参数。
+#[derive(Debug, Clone, Copy)]
+pub struct TangFangxiangParams {
+    /// 公共物理建模接口/参数。
+    pub base_t60_s: f32,
+    /// 公共物理建模接口/参数。
+    pub hi_damp_exp: f32,
+    /// 公共物理建模接口/参数。
+    pub mallet_ms: f32,
+    /// 公共物理建模接口/参数。
+    pub mallet_bright: f32,
+    /// 公共物理建模接口/参数。
+    pub mallet_gain: f32,
+    /// 公共物理建模接口/参数。
+    pub shimmer_gain: f32,
+    /// 公共物理建模接口/参数。
+    pub out_lp_alpha: f32,
+    /// 公共物理建模接口/参数。
+    pub output_drive: f32,
+}
+
+impl Default for TangFangxiangParams {
+    fn default() -> Self {
+        // 40 维 HL 标定参数（loss=0.000，清脆铁板弯曲泛音 + 线性动态裕度）
+        Self {
+            base_t60_s: 1.844,
+            hi_damp_exp: 0.739,
+            mallet_ms: 0.85,
+            mallet_bright: 0.82,
+            mallet_gain: 0.571,
+            shimmer_gain: 0.965,
+            out_lp_alpha: 0.697,
+            output_drive: 3.898,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct FangxiangSlot {
+    active: bool,
+    modes: [BarMode; FANGXIANG_MODES],
+    mallet_left: usize,
+    mallet_total: usize,
+    mallet_amp: f32,
+    mallet_bright: f32,
+    mallet_lp: f32,
+    rng: u32,
+}
+
+impl FangxiangSlot {
+    fn new(seed: u32) -> Self {
+        Self {
+            active: false,
+            modes: [BarMode::default(); FANGXIANG_MODES],
+            mallet_left: 0,
+            mallet_total: 1,
+            mallet_amp: 0.0,
+            mallet_bright: 0.8,
+            mallet_lp: 0.0,
+            rng: seed.max(1),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.active = false;
+        for m in &mut self.modes {
+            m.u = 0.0;
+            m.v = 0.0;
+        }
+        self.mallet_left = 0;
+        self.mallet_lp = 0.0;
+    }
+
+    #[inline]
+    fn next_noise(&mut self) -> f32 {
+        self.rng = self.rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let b = (self.rng >> 8) as f32 * (1.0 / 16_777_216.0);
+        b * 2.0 - 1.0
+    }
+
+    fn strike(&mut self, freq_hz: f32, velocity: f32, p: &TangFangxiangParams, sr: f32) {
+        self.active = true;
+        let f0 = freq_hz.clamp(220.0, 2600.0);
+        let vel = velocity.clamp(0.05, 1.0);
+        let nyq = 0.45 * sr;
+
+        let n_mal = ((p.mallet_ms * 0.001 * sr) as usize).clamp(8, 128);
+        self.mallet_left = n_mal;
+        self.mallet_total = n_mal;
+        self.mallet_amp = p.mallet_gain * libm::powf(vel, 1.15);
+        self.mallet_bright = (p.mallet_bright * (0.72 + 0.35 * vel)).clamp(0.20, 0.95);
+        self.mallet_lp = 0.0;
+
+        // 铁板越厚音越高，衰减随频率自然略加快
+        let pitch_decay_fac = libm::powf(523.25 / f0, 0.28).clamp(0.55, 1.35);
+        let base_t60 = (p.base_t60_s * pitch_decay_fac * (0.82 + 0.26 * vel)).clamp(0.35, 3.2);
+
+        for i in 0..FANGXIANG_MODES {
+            let ratio = FANGXIANG_RATIOS[i];
+            let freq = f0 * ratio;
+            if freq >= nyq {
+                self.modes[i].gain = 0.0;
+                self.modes[i].u = 0.0;
+                self.modes[i].v = 0.0;
+                continue;
+            }
+            let w = core::f32::consts::TAU * freq / sr;
+            let t60_i = if i <= 1 {
+                base_t60
+            } else {
+                (base_t60 / libm::powf(ratio, p.hi_damp_exp)).clamp(0.04, base_t60 * 0.85)
+            };
+            let r = libm::expf(-6.907_755_4 / (t60_i * sr).max(32.0)).clamp(0.90, 0.999_95);
+            let gain = if i == 0 {
+                1.00 * vel
+            } else if i == 1 {
+                0.28 * vel
+            } else if i == 2 {
+                0.42 * p.shimmer_gain * libm::powf(vel, 1.15)
+            } else {
+                let roll = libm::powf(ratio, -(0.88 - 0.32 * vel));
+                roll * p.shimmer_gain * libm::powf(vel, 1.2) * 0.45
+            };
+            self.modes[i].c = libm::cosf(w);
+            self.modes[i].s = libm::sinf(w);
+            self.modes[i].r = r;
+            self.modes[i].gain = gain;
+            self.modes[i].pan = if i % 2 == 0 { 0.46 } else { 0.54 };
+            self.modes[i].u *= 0.12;
+            self.modes[i].v = self.modes[i].v * 0.12 + 0.085;
+        }
+    }
+
+    #[inline]
+    fn step(&mut self) -> (f32, f32) {
+        if !self.active {
+            return (0.0, 0.0);
+        }
+        let mut click = 0.0_f32;
+        if self.mallet_left > 0 {
+            let idx = self.mallet_total - self.mallet_left;
+            let ph = (idx as f32 + 0.5) / self.mallet_total as f32;
+            let env = libm::sinf(core::f32::consts::PI * ph);
+            let n = self.next_noise();
+            self.mallet_lp += self.mallet_bright * (n - self.mallet_lp);
+            click = env * (0.45 * self.mallet_lp + 0.55 * env) * self.mallet_amp * 0.35;
+            self.mallet_left -= 1;
+        }
+        let mut l = click;
+        let mut r = click;
+        let mut e = 0.0_f32;
+        for m in &mut self.modes {
+            if m.gain <= 1.0e-6 {
+                continue;
+            }
+            let u_n = m.r * (m.c * m.u - m.s * m.v);
+            let v_n = m.r * (m.s * m.u + m.c * m.v);
+            m.u = u_n;
+            m.v = v_n;
+            let out = u_n * m.gain * 0.30;
+            l += out * (1.0 - m.pan);
+            r += out * m.pan;
+            e += u_n * u_n + v_n * v_n;
+        }
+        if self.mallet_left == 0 && e < 1.0e-11 {
+            self.active = false;
+        }
+        (l, r)
+    }
+}
+
+/// 唐代方响引擎（6 复音，支持燕乐句首/句尾清亮铁板点睛与琶音）。
+#[derive(Clone)]
+pub struct CoupledTangFangxiangEngine {
+    /// 公共物理建模接口/参数。
+    pub params: TangFangxiangParams,
+    slots: [FangxiangSlot; FANGXIANG_VOICES],
+    next_slot: usize,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: MetalDcBlocker,
+    dc_r: MetalDcBlocker,
+    fs: f32,
+}
+
+impl CoupledTangFangxiangEngine {
+    /// 公共物理建模接口/参数。
+    #[must_use]
+    pub fn new(fs: f32) -> Self {
+        let sr = fs.max(8000.0);
+        Self {
+            params: TangFangxiangParams::default(),
+            slots: [
+                FangxiangSlot::new(0x1111_2222),
+                FangxiangSlot::new(0x2222_3333),
+                FangxiangSlot::new(0x3333_4444),
+                FangxiangSlot::new(0x4444_5555),
+                FangxiangSlot::new(0x5555_6666),
+                FangxiangSlot::new(0x6666_7777),
+            ],
+            next_slot: 0,
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: MetalDcBlocker::default(),
+            dc_r: MetalDcBlocker::default(),
+            fs: sr,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        for s in &mut self.slots {
+            s.reset();
+        }
+        self.out_lp_l = 0.0;
+        self.out_lp_r = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn strike(&mut self, freq_hz: f32, velocity: f32) {
+        let idx = self.next_slot % self.slots.len();
+        self.next_slot = (idx + 1) % self.slots.len();
+        self.slots[idx].strike(freq_hz, velocity, &self.params, self.fs);
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut l = 0.0_f32;
+        let mut r = 0.0_f32;
+        for s in &mut self.slots {
+            let (sl, sr) = s.step();
+            l += sl;
+            r += sr;
+        }
+        let alpha = self.params.out_lp_alpha.clamp(0.10, 0.85);
+        self.out_lp_l += alpha * (l - self.out_lp_l);
+        self.out_lp_r += alpha * (r - self.out_lp_r);
+        let dl = self.dc_l.process(self.out_lp_l);
+        let dr = self.dc_r.process(self.out_lp_r);
+        let drv = self.params.output_drive.clamp(0.4, 7.0);
+        (0.95 * libm::tanhf((dl * drv) / 0.95), 0.95 * libm::tanhf((dr * drv) / 0.95))
+    }
+}
+
+// ============================================================================
+// 唐代铜钹（P1）：龟兹/西凉青铜圆板密集非谐振模态 + 宽带金属高频沙响 + 闷音阻尼
+// ============================================================================
+
+const TONGBO_VOICES: usize = 4;
+const TONGBO_MODES: usize = 18;
+
+/// 青铜圆钹密集非谐振板模频率比（以中心碗腔主模为 1.0）。
+const TONGBO_RATIOS: [f32; TONGBO_MODES] = [
+    1.000, 1.371, 1.714, 2.083, 2.419, 2.867, 3.312, 3.785, 4.291,
+    4.913, 5.582, 6.314, 7.185, 8.120, 9.240, 10.51, 11.88, 13.42,
+];
+
+/// 唐代铜钹物理参数。
+#[derive(Debug, Clone, Copy)]
+pub struct TangTongboParams {
+    /// 公共物理建模接口/参数。
+    pub nominal_f0: f32,
+    /// 公共物理建模接口/参数。
+    pub base_t60_s: f32,
+    /// 公共物理建模接口/参数。
+    pub wash_t60_s: f32,
+    /// 公共物理建模接口/参数。
+    pub wash_gain: f32,
+    /// 公共物理建模接口/参数。
+    pub modal_gain: f32,
+    /// 公共物理建模接口/参数。
+    pub out_lp_alpha: f32,
+    /// 公共物理建模接口/参数。
+    pub output_drive: f32,
+}
+
+impl Default for TangTongboParams {
+    fn default() -> Self {
+        // 40 维 HL 标定参数（青铜钹高频沙响与板模平衡 + 线性裕度）
+        Self {
+            nominal_f0: 520.0,
+            base_t60_s: 1.582,
+            wash_t60_s: 0.749,
+            wash_gain: 0.980,
+            modal_gain: 1.086,
+            out_lp_alpha: 0.860,
+            output_drive: 3.20,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct TongboSlot {
+    active: bool,
+    modes: [BarMode; TONGBO_MODES],
+    wash_env: f32,
+    wash_decay: f32,
+    wash_hp1: f32,
+    wash_prev1: f32,
+    wash_hp2: f32,
+    wash_prev2: f32,
+    wash_lp: f32,
+    choke_mul: f32,
+    rng: u32,
+}
+
+impl TongboSlot {
+    fn new(seed: u32) -> Self {
+        Self {
+            active: false,
+            modes: [BarMode::default(); TONGBO_MODES],
+            wash_env: 0.0,
+            wash_decay: 0.999,
+            wash_hp1: 0.0,
+            wash_prev1: 0.0,
+            wash_hp2: 0.0,
+            wash_prev2: 0.0,
+            wash_lp: 0.0,
+            choke_mul: 1.0,
+            rng: seed.max(1),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.active = false;
+        for m in &mut self.modes {
+            m.u = 0.0;
+            m.v = 0.0;
+        }
+        self.wash_env = 0.0;
+        self.wash_hp1 = 0.0;
+        self.wash_prev1 = 0.0;
+        self.wash_hp2 = 0.0;
+        self.wash_prev2 = 0.0;
+        self.wash_lp = 0.0;
+        self.choke_mul = 1.0;
+    }
+
+    #[inline]
+    fn next_noise(&mut self) -> f32 {
+        self.rng = self.rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let b = (self.rng >> 8) as f32 * (1.0 / 16_777_216.0);
+        b * 2.0 - 1.0
+    }
+
+    fn strike(&mut self, freq_hz: f32, velocity: f32, p: &TangTongboParams, sr: f32) {
+        self.active = true;
+        self.choke_mul = 1.0;
+        let vel = velocity.clamp(0.05, 1.0);
+        // 铜钹音高随 MIDI 键位柔和微调（保持青铜钹的宽频非谐振特性）
+        let ratio_in = if freq_hz.is_finite() && freq_hz > 20.0 {
+            (freq_hz / 523.25).clamp(0.4, 2.5)
+        } else {
+            1.0
+        };
+        let f0 = (p.nominal_f0 * libm::powf(ratio_in, 0.30)).clamp(340.0, 820.0);
+        let nyq = 0.46 * sr;
+
+        let base_t60 = (p.base_t60_s * (0.70 + 0.40 * vel)).clamp(0.25, 3.0);
+        let wash_t60 = (p.wash_t60_s * (0.65 + 0.45 * vel)).clamp(0.12, 2.0);
+        self.wash_env = p.wash_gain * libm::powf(vel, 1.15);
+        self.wash_decay = libm::expf(-6.907_755_4 / (wash_t60 * sr).max(32.0));
+
+        for i in 0..TONGBO_MODES {
+            let freq = f0 * TONGBO_RATIOS[i];
+            if freq >= nyq {
+                self.modes[i].gain = 0.0;
+                self.modes[i].u = 0.0;
+                self.modes[i].v = 0.0;
+                continue;
+            }
+            let w = core::f32::consts::TAU * freq / sr;
+            let t60_i = (base_t60 / libm::powf(TONGBO_RATIOS[i], 0.45)).clamp(0.08, base_t60);
+            let r = libm::expf(-6.907_755_4 / (t60_i * sr).max(32.0)).clamp(0.92, 0.999_92);
+            // 中高频密集金属泛音峰（1.8..6.5 kHz 最亮）
+            let band_shape = if freq < 900.0 {
+                0.55
+            } else if freq < 5500.0 {
+                1.0
+            } else {
+                0.72
+            };
+            let g = p.modal_gain * band_shape * vel * 0.24 / libm::powf(TONGBO_RATIOS[i], 0.22);
+            self.modes[i].c = libm::cosf(w);
+            self.modes[i].s = libm::sinf(w);
+            self.modes[i].r = r;
+            self.modes[i].gain = g;
+            self.modes[i].pan = 0.42 + 0.16 * ((i % 3) as f32 * 0.5);
+            self.modes[i].u *= 0.15;
+            self.modes[i].v = self.modes[i].v * 0.15 + (0.09 + 0.03 * ((i % 2) as f32));
+        }
+    }
+
+    /// 闷钹（快速阻尼止音）。
+    fn choke(&mut self) {
+        if self.active {
+            self.choke_mul = 0.992;
+        }
+    }
+
+    #[inline]
+    fn step(&mut self) -> (f32, f32) {
+        if !self.active {
+            return (0.0, 0.0);
+        }
+        // 高频金属沙响（双阶高通 + 轻微平滑）
+        let n = self.next_noise();
+        let hp1 = 0.72 * (self.wash_hp1 + n - self.wash_prev1);
+        self.wash_prev1 = n;
+        self.wash_hp1 = hp1;
+        let hp2 = 0.76 * (self.wash_hp2 + hp1 - self.wash_prev2);
+        self.wash_prev2 = hp1;
+        self.wash_hp2 = hp2;
+        self.wash_lp += 0.62 * (hp2 - self.wash_lp);
+        let wash = self.wash_lp * self.wash_env * 0.24;
+        self.wash_env *= self.wash_decay * self.choke_mul;
+
+        let mut l = wash;
+        let mut r = wash;
+        let mut e = self.wash_env * self.wash_env;
+        for m in &mut self.modes {
+            if m.gain <= 1.0e-6 {
+                continue;
+            }
+            let r_eff = m.r * self.choke_mul;
+            let u_n = r_eff * (m.c * m.u - m.s * m.v);
+            let v_n = r_eff * (m.s * m.u + m.c * m.v);
+            m.u = u_n;
+            m.v = v_n;
+            let out = u_n * m.gain * 0.28;
+            l += out * (1.0 - m.pan);
+            r += out * m.pan;
+            e += u_n * u_n + v_n * v_n;
+        }
+        if e < 1.0e-10 {
+            self.active = false;
+        }
+        (l, r)
+    }
+}
+
+/// 唐代铜钹引擎（4 复音，支持开钹亮击与闷钹止音）。
+#[derive(Clone)]
+pub struct CoupledTangTongboEngine {
+    /// 公共物理建模接口/参数。
+    pub params: TangTongboParams,
+    slots: [TongboSlot; TONGBO_VOICES],
+    next_slot: usize,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: MetalDcBlocker,
+    dc_r: MetalDcBlocker,
+    fs: f32,
+}
+
+impl CoupledTangTongboEngine {
+    /// 公共物理建模接口/参数。
+    #[must_use]
+    pub fn new(fs: f32) -> Self {
+        let sr = fs.max(8000.0);
+        Self {
+            params: TangTongboParams::default(),
+            slots: [
+                TongboSlot::new(0xAAAA_1111),
+                TongboSlot::new(0xBBBB_2222),
+                TongboSlot::new(0xCCCC_3333),
+                TongboSlot::new(0xDDDD_4444),
+            ],
+            next_slot: 0,
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: MetalDcBlocker::default(),
+            dc_r: MetalDcBlocker::default(),
+            fs: sr,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        for s in &mut self.slots {
+            s.reset();
+        }
+        self.out_lp_l = 0.0;
+        self.out_lp_r = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn strike(&mut self, freq_hz: f32, velocity: f32) {
+        let idx = self.next_slot % self.slots.len();
+        self.next_slot = (idx + 1) % self.slots.len();
+        self.slots[idx].strike(freq_hz, velocity, &self.params, self.fs);
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn choke(&mut self) {
+        for s in &mut self.slots {
+            s.choke();
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut l = 0.0_f32;
+        let mut r = 0.0_f32;
+        for s in &mut self.slots {
+            let (sl, sr) = s.step();
+            l += sl;
+            r += sr;
+        }
+        let alpha = self.params.out_lp_alpha.clamp(0.15, 0.90);
+        self.out_lp_l += alpha * (l - self.out_lp_l);
+        self.out_lp_r += alpha * (r - self.out_lp_r);
+        let dl = self.dc_l.process(self.out_lp_l);
+        let dr = self.dc_r.process(self.out_lp_r);
+        let drv = self.params.output_drive.clamp(0.35, 12.0);
+        (0.95 * libm::tanhf((dl * drv) / 0.95), 0.95 * libm::tanhf((dr * drv) / 0.95))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

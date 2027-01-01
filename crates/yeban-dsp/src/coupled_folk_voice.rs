@@ -17,18 +17,26 @@
 
 use core::fmt;
 
-use crate::coupled_metallophone::{CoupledBianqingEngine, CoupledBianzhongEngine};
+use crate::coupled_drums::{
+    CoupledTangDalaguEngine, CoupledTangDutanguEngine, CoupledTangJieguEngine,
+    CoupledTangJilouguEngine, CoupledTangMaoyuanguEngine,
+};
+use crate::coupled_metallophone::{
+    CoupledBianqingEngine, CoupledBianzhongEngine, CoupledTangFangxiangEngine,
+    CoupledTangTongboEngine,
+};
 use crate::coupled_strings::{
     CalibratedPluckParams, CoupledErhuEngine, CoupledGuqinEngine, CoupledGuzhengEngine,
     CoupledMorinKhuurEngine, CoupledPipaEngine, CoupledSanxianEngine, CoupledTangKonghouEngine,
-    CoupledTangQuxiangPipaEngine, CoupledTangSeEngine, CoupledTangWuxianPipaEngine,
-    CoupledZhongruanEngine,
+    CoupledTangQuxiangPipaEngine, CoupledTangRuanxianEngine, CoupledTangSeEngine,
+    CoupledTangWuxianPipaEngine, CoupledTangZhengEngine, CoupledZhongruanEngine,
 };
 use crate::coupled_winds::{
     CoupledBawuEngine, CoupledDiziEngine, CoupledDongxiaoEngine, CoupledHulusiEngine,
-    CoupledLushengEngine, CoupledMiaoDatongxiaoEngine, CoupledSuonaEngine, CoupledTangBiliEngine,
-    CoupledTangHengdiEngine, CoupledTangQiangdiEngine, CoupledXunEngine, DiziParams,
-    DongxiaoParams, JetWindControl, SuonaControl, SuonaParams, XunControl, XunParams,
+    CoupledLushengEngine, CoupledMiaoDatongxiaoEngine, CoupledSuonaEngine, CoupledTangBeiEngine,
+    CoupledTangBiliEngine, CoupledTangDongxiaoEngine, CoupledTangHengdiEngine,
+    CoupledTangPaixiaoEngine, CoupledTangQiangdiEngine, CoupledTangShengEngine, CoupledXunEngine,
+    DiziParams, DongxiaoParams, JetWindControl, SuonaControl, SuonaParams, XunControl, XunParams,
     XunRadiationParams,
 };
 use crate::folk_law::{FolkKind, FolkTimbreLaw};
@@ -91,6 +99,32 @@ pub enum CoupledFolkInstrument {
     Bianzhong,
     /// 编磬（14 模态 L 形灵璧石/玉石编磬，晶莹清越）。
     Bianqing,
+    /// 唐代十七簧笙（P0：紫竹自由铜簧 + 铜笙斗共鸣，支持合竹多音）。
+    TangSheng,
+    /// 唐代方响（P0：16 枚长方铁板体鸣，清亮弯曲泛音）。
+    TangFangxiang,
+    /// 唐代羯鼓（P0：细腰双面漆木鼓，两杖击催拍滚奏）。
+    TangJiegu,
+    /// 唐代十三弦筝（P1：十三丝弦 + 唐制桐木音箱）。
+    TangZheng,
+    /// 唐代阮咸（P1：圆形直项四丝弦弹拨）。
+    TangRuanxian,
+    /// 唐代排箫（P1：多管闭底竹排箫）。
+    TangPaixiao,
+    /// 唐代洞箫/尺八（P1：厚壁六孔竖吹竹箫）。
+    TangDongxiao,
+    /// 唐代铜钹（P1：龟兹/西凉青铜圆钹，支持闷钹）。
+    TangTongbo,
+    /// 唐代毛员鼓（P1：大型深腔双面腰鼓）。
+    TangMaoyuangu,
+    /// 唐代都昙鼓（P1：小细腰鼓）。
+    TangDutangu,
+    /// 唐代答腊鼓（P1：阔面扁圆龟兹鼓）。
+    TangDalagu,
+    /// 唐代鸡娄鼓（P1：腋夹高音小鼓）。
+    TangJilougu,
+    /// 唐代贝/法螺（P1：天竺乐系唇振海螺号角）。
+    TangBei,
 }
 
 impl CoupledFolkInstrument {
@@ -110,10 +144,14 @@ impl CoupledFolkInstrument {
                     Some(Self::Dizi)
                 } else if law.harmonic_rolloff >= 2.2 {
                     Some(Self::Xun)
+                } else if law.cavity_hp_hz >= 265.0 && law.body_f2_hz >= 1850.0 {
+                    Some(Self::TangPaixiao)
                 } else if law.cavity_hp_hz >= 220.0 && law.harmonic_rolloff <= 1.60 {
                     Some(Self::TangHengdi)
                 } else if law.cavity_hp_hz >= 150.0 {
                     Some(Self::Dongxiao)
+                } else if law.dimo_amount >= 0.025 && law.harmonic_rolloff >= 1.70 {
+                    Some(Self::TangDongxiao)
                 } else {
                     Some(Self::MiaoDatongxiao)
                 }
@@ -127,6 +165,10 @@ impl CoupledFolkInstrument {
                     } else {
                         Some(Self::TangBili)
                     }
+                } else if law.body_f3_hz >= 3500.0 && law.cavity_hp_hz >= 210.0 {
+                    Some(Self::TangSheng)
+                } else if law.cavity_hp_hz < 135.0 && law.release_ms >= 180.0 {
+                    Some(Self::TangBei)
                 } else if law.release_ms < 105.0 {
                     Some(Self::Lusheng)
                 } else if law.cavity_hp_hz >= 190.0 {
@@ -170,22 +212,42 @@ impl CoupledFolkInstrument {
                         Some(Self::TangKonghou)
                     } else if law.body_f1_hz <= 200.0 && law.body_f2_hz <= 660.0 {
                         Some(Self::TangSe)
+                    } else if law.dimo_amount >= 0.25 && law.body_f1_hz >= 205.0 && law.body_f1_hz <= 255.0 {
+                        Some(Self::TangZheng)
                     } else {
                         Some(Self::Guzheng)
                     }
                 } else if law.release_ms < 200.0 {
                     Some(Self::Sanxian)
+                } else if law.cavity_hp_hz >= 90.0 && law.cavity_hp_hz < 108.0 && law.body_f2_hz >= 750.0 && law.body_f2_hz <= 850.0 {
+                    Some(Self::TangRuanxian)
                 } else {
                     Some(Self::Zhongruan)
                 }
             }
             FolkKind::Metallophone => {
-                if law.release_ms <= 140.0 {
+                if law.scoop_cents >= 10.0 && law.dimo_amount >= 0.40 {
+                    if law.body_f1_hz < 180.0 {
+                        Some(Self::TangMaoyuangu)
+                    } else if law.body_f1_hz < 235.0 {
+                        Some(Self::TangDalagu)
+                    } else if law.body_f1_hz < 300.0 {
+                        Some(Self::TangJiegu)
+                    } else if law.body_f1_hz < 375.0 {
+                        Some(Self::TangDutangu)
+                    } else {
+                        Some(Self::TangJilougu)
+                    }
+                } else if law.dimo_amount >= 0.20 && law.cavity_hp_hz >= 250.0 && law.release_ms > 140.0 {
+                    Some(Self::TangTongbo)
+                } else if law.release_ms <= 140.0 {
                     if law.cavity_hp_hz >= 370.0 || law.body_f2_hz >= 2100.0 {
                         Some(Self::TangGeban)
                     } else {
                         Some(Self::TangPaiban)
                     }
+                } else if law.body_f2_hz >= 1750.0 && law.body_f2_hz < 2100.0 && law.release_ms < 300.0 {
+                    Some(Self::TangFangxiang)
                 } else if law.cavity_hp_hz < 130.0 || law.release_ms >= 300.0 {
                     Some(Self::Bianzhong)
                 } else {
@@ -208,6 +270,8 @@ impl CoupledFolkInstrument {
                 | Self::TangSe
                 | Self::TangKonghou
                 | Self::Zhongruan
+                | Self::TangZheng
+                | Self::TangRuanxian
         )
     }
 
@@ -215,7 +279,17 @@ impl CoupledFolkInstrument {
     const fn is_percussive(self) -> bool {
         matches!(
             self,
-            Self::TangPaiban | Self::TangGeban | Self::Bianzhong | Self::Bianqing
+            Self::TangPaiban
+                | Self::TangGeban
+                | Self::Bianzhong
+                | Self::Bianqing
+                | Self::TangFangxiang
+                | Self::TangTongbo
+                | Self::TangJiegu
+                | Self::TangMaoyuangu
+                | Self::TangDutangu
+                | Self::TangDalagu
+                | Self::TangJilougu
         )
     }
 
@@ -248,6 +322,19 @@ impl CoupledFolkInstrument {
             Self::Lusheng => 0.90,
             Self::Bianzhong => 1.12,
             Self::Bianqing => 1.14,
+            Self::TangSheng => 0.90,
+            Self::TangFangxiang => 1.06,
+            Self::TangJiegu => 1.00,
+            Self::TangZheng => 1.02,
+            Self::TangRuanxian => 1.06,
+            Self::TangPaixiao => 0.94,
+            Self::TangDongxiao => 0.92,
+            Self::TangTongbo => 1.02,
+            Self::TangMaoyuangu => 0.98,
+            Self::TangDutangu => 1.00,
+            Self::TangDalagu => 1.00,
+            Self::TangJilougu => 1.00,
+            Self::TangBei => 0.92,
         }
     }
 }
@@ -282,6 +369,19 @@ enum CoupledEngineSlot {
     Lusheng(CoupledLushengEngine),
     Bianzhong(CoupledBianzhongEngine),
     Bianqing(CoupledBianqingEngine),
+    TangSheng(CoupledTangShengEngine),
+    TangFangxiang(CoupledTangFangxiangEngine),
+    TangJiegu(CoupledTangJieguEngine),
+    TangZheng(CoupledTangZhengEngine),
+    TangRuanxian(CoupledTangRuanxianEngine),
+    TangPaixiao(CoupledTangPaixiaoEngine),
+    TangDongxiao(CoupledTangDongxiaoEngine),
+    TangTongbo(CoupledTangTongboEngine),
+    TangMaoyuangu(CoupledTangMaoyuanguEngine),
+    TangDutangu(CoupledTangDutanguEngine),
+    TangDalagu(CoupledTangDalaguEngine),
+    TangJilougu(CoupledTangJilouguEngine),
+    TangBei(CoupledTangBeiEngine),
 }
 
 impl CoupledEngineSlot {
@@ -314,6 +414,19 @@ impl CoupledEngineSlot {
             Self::Lusheng(_) => Some(CoupledFolkInstrument::Lusheng),
             Self::Bianzhong(_) => Some(CoupledFolkInstrument::Bianzhong),
             Self::Bianqing(_) => Some(CoupledFolkInstrument::Bianqing),
+            Self::TangSheng(_) => Some(CoupledFolkInstrument::TangSheng),
+            Self::TangFangxiang(_) => Some(CoupledFolkInstrument::TangFangxiang),
+            Self::TangJiegu(_) => Some(CoupledFolkInstrument::TangJiegu),
+            Self::TangZheng(_) => Some(CoupledFolkInstrument::TangZheng),
+            Self::TangRuanxian(_) => Some(CoupledFolkInstrument::TangRuanxian),
+            Self::TangPaixiao(_) => Some(CoupledFolkInstrument::TangPaixiao),
+            Self::TangDongxiao(_) => Some(CoupledFolkInstrument::TangDongxiao),
+            Self::TangTongbo(_) => Some(CoupledFolkInstrument::TangTongbo),
+            Self::TangMaoyuangu(_) => Some(CoupledFolkInstrument::TangMaoyuangu),
+            Self::TangDutangu(_) => Some(CoupledFolkInstrument::TangDutangu),
+            Self::TangDalagu(_) => Some(CoupledFolkInstrument::TangDalagu),
+            Self::TangJilougu(_) => Some(CoupledFolkInstrument::TangJilougu),
+            Self::TangBei(_) => Some(CoupledFolkInstrument::TangBei),
         }
     }
 }
@@ -475,6 +588,51 @@ fn build_engine(inst: CoupledFolkInstrument, sr: f32) -> CoupledEngineSlot {
         }
         CoupledFolkInstrument::Bianqing => {
             CoupledEngineSlot::Bianqing(CoupledBianqingEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangSheng => {
+            CoupledEngineSlot::TangSheng(CoupledTangShengEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangFangxiang => {
+            CoupledEngineSlot::TangFangxiang(CoupledTangFangxiangEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangJiegu => {
+            CoupledEngineSlot::TangJiegu(CoupledTangJieguEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangZheng => {
+            CoupledEngineSlot::TangZheng(CoupledTangZhengEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangRuanxian => {
+            CoupledEngineSlot::TangRuanxian(CoupledTangRuanxianEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangPaixiao => {
+            CoupledEngineSlot::TangPaixiao(CoupledTangPaixiaoEngine::new(
+                sr,
+                CoupledTangPaixiaoEngine::default_params(),
+            ))
+        }
+        CoupledFolkInstrument::TangDongxiao => {
+            CoupledEngineSlot::TangDongxiao(CoupledTangDongxiaoEngine::new(
+                sr,
+                CoupledTangDongxiaoEngine::default_params(),
+            ))
+        }
+        CoupledFolkInstrument::TangTongbo => {
+            CoupledEngineSlot::TangTongbo(CoupledTangTongboEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangMaoyuangu => {
+            CoupledEngineSlot::TangMaoyuangu(CoupledTangMaoyuanguEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangDutangu => {
+            CoupledEngineSlot::TangDutangu(CoupledTangDutanguEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangDalagu => {
+            CoupledEngineSlot::TangDalagu(CoupledTangDalaguEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangJilougu => {
+            CoupledEngineSlot::TangJilougu(CoupledTangJilouguEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangBei => {
+            CoupledEngineSlot::TangBei(CoupledTangBeiEngine::new(sr))
         }
     }
 }
@@ -683,6 +841,19 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Lusheng(e) => e.reset(),
             CoupledEngineSlot::Bianzhong(e) => e.reset(),
             CoupledEngineSlot::Bianqing(e) => e.reset(),
+            CoupledEngineSlot::TangSheng(e) => e.reset(),
+            CoupledEngineSlot::TangFangxiang(e) => e.reset(),
+            CoupledEngineSlot::TangJiegu(e) => e.reset(),
+            CoupledEngineSlot::TangZheng(e) => e.reset(),
+            CoupledEngineSlot::TangRuanxian(e) => e.reset(),
+            CoupledEngineSlot::TangPaixiao(e) => e.reset(),
+            CoupledEngineSlot::TangDongxiao(e) => e.reset(),
+            CoupledEngineSlot::TangTongbo(e) => e.reset(),
+            CoupledEngineSlot::TangMaoyuangu(e) => e.reset(),
+            CoupledEngineSlot::TangDutangu(e) => e.reset(),
+            CoupledEngineSlot::TangDalagu(e) => e.reset(),
+            CoupledEngineSlot::TangJilougu(e) => e.reset(),
+            CoupledEngineSlot::TangBei(e) => e.reset(),
             CoupledEngineSlot::Pipa(_)
             | CoupledEngineSlot::Sanxian(_)
             | CoupledEngineSlot::Guzheng(_)
@@ -1078,6 +1249,33 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Bianqing(eng) => {
                 eng.strike(f0, dyn_vel);
             }
+            CoupledEngineSlot::TangFangxiang(eng) => {
+                eng.strike(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangTongbo(eng) => {
+                eng.strike(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangJiegu(eng) => {
+                eng.strike(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangMaoyuangu(eng) => {
+                eng.strike(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangDutangu(eng) => {
+                eng.strike(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangDalagu(eng) => {
+                eng.strike(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangJilougu(eng) => {
+                eng.strike(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangZheng(eng) => {
+                eng.pluck(f0, dyn_vel);
+            }
+            CoupledEngineSlot::TangRuanxian(eng) => {
+                eng.pluck(f0, dyn_vel);
+            }
             CoupledEngineSlot::Dizi(_)
             | CoupledEngineSlot::Dongxiao(_)
             | CoupledEngineSlot::TangHengdi(_)
@@ -1088,6 +1286,10 @@ impl CoupledFolkVoice {
             | CoupledEngineSlot::Hulusi(_)
             | CoupledEngineSlot::Bawu(_)
             | CoupledEngineSlot::Lusheng(_)
+            | CoupledEngineSlot::TangSheng(_)
+            | CoupledEngineSlot::TangBei(_)
+            | CoupledEngineSlot::TangPaixiao(_)
+            | CoupledEngineSlot::TangDongxiao(_)
             | CoupledEngineSlot::Xun(_) => {
                 if !legato {
                     self.tongue_timer_s = match inst {
@@ -1789,6 +1991,160 @@ impl CoupledFolkVoice {
             }
             CoupledEngineSlot::Bianzhong(eng) => eng.process_sample(),
             CoupledEngineSlot::Bianqing(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangFangxiang(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangTongbo(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangJiegu(eng) => {
+                let m = eng.tick();
+                (m, m)
+            }
+            CoupledEngineSlot::TangMaoyuangu(eng) => {
+                let m = eng.tick();
+                (m, m)
+            }
+            CoupledEngineSlot::TangDutangu(eng) => {
+                let m = eng.tick();
+                (m, m)
+            }
+            CoupledEngineSlot::TangDalagu(eng) => {
+                let m = eng.tick();
+                (m, m)
+            }
+            CoupledEngineSlot::TangJilougu(eng) => {
+                let m = eng.tick();
+                (m, m)
+            }
+            CoupledEngineSlot::TangZheng(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangRuanxian(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangSheng(eng) => {
+                is_mono_wind = true;
+                let atk_s = 0.020_f32;
+                let rel_s = 0.130_f32;
+                let target_env = if self.gate { 1.0 } else { 0.0 };
+                let coeff = if self.gate {
+                    1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
+                } else {
+                    1.0 - libm::expf(-4.2 / (rel_s * self.sr).max(32.0))
+                };
+                self.breath_env += (target_env - self.breath_env) * coeff;
+                let tongue = if self.tongue_timer_s > 0.0 {
+                    self.tongue_timer_s = (self.tongue_timer_s - inv_sr).max(0.0);
+                    0.45 * (self.tongue_timer_s / 0.010)
+                } else {
+                    0.0
+                };
+                let breath_mod = 1.0 + 0.028 * vib_lfo;
+                let pressure = ((0.62 + 0.26 * wind_dyn_cc.min(1.25))
+                    * (0.86 + 0.16 * self.vel_norm)
+                    * self.breath_env
+                    * breath_mod)
+                    .clamp(0.0, 1.08);
+                let ctrl = SuonaControl {
+                    breath_pressure: pressure,
+                    fingering_hz: inst_f0,
+                    open_holes: suona_open_holes(inst_f0),
+                    lip_bend: 0.0,
+                    vocal_formant_hz: 960.0 + 380.0 * self.brightness_smooth,
+                    flutter: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    tongue_contact: tongue,
+                };
+                let (wl, wr) = eng.tick(&ctrl);
+                (wl * wind_level_scale, wr * wind_level_scale)
+            }
+            CoupledEngineSlot::TangBei(eng) => {
+                is_mono_wind = true;
+                let atk_s = 0.055_f32;
+                let rel_s = 0.210_f32;
+                let target_env = if self.gate { 1.0 } else { 0.0 };
+                let coeff = if self.gate {
+                    1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
+                } else {
+                    1.0 - libm::expf(-4.2 / (rel_s * self.sr).max(32.0))
+                };
+                self.breath_env += (target_env - self.breath_env) * coeff;
+                let breath_mod = 1.0 + 0.032 * vib_lfo;
+                let pressure = ((0.64 + 0.24 * wind_dyn_cc.min(1.25))
+                    * (0.88 + 0.14 * self.vel_norm)
+                    * self.breath_env
+                    * breath_mod)
+                    .clamp(0.0, 1.05);
+                let ctrl = SuonaControl {
+                    breath_pressure: pressure,
+                    fingering_hz: inst_f0,
+                    open_holes: 0,
+                    lip_bend: (-0.18 * turn_u).clamp(-0.45, 0.20),
+                    vocal_formant_hz: 460.0 + 220.0 * self.brightness_smooth,
+                    flutter: 0.0,
+                    tongue_contact: 0.0,
+                };
+                let (wl, wr) = eng.tick(&ctrl);
+                (wl * wind_level_scale, wr * wind_level_scale)
+            }
+            CoupledEngineSlot::TangPaixiao(eng) => {
+                is_mono_wind = true;
+                let atk_s = 0.026_f32;
+                let rel_s = 0.145_f32;
+                let target_env = if self.gate { 1.0 } else { 0.0 };
+                let coeff = if self.gate {
+                    1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
+                } else {
+                    1.0 - libm::expf(-4.2 / (rel_s * self.sr).max(32.0))
+                };
+                self.breath_env += (target_env - self.breath_env) * coeff;
+                let tongue = if self.tongue_timer_s > 0.0 {
+                    self.tongue_timer_s = (self.tongue_timer_s - inv_sr).max(0.0);
+                    0.40 * (self.tongue_timer_s / 0.010)
+                } else {
+                    0.0
+                };
+                let pressure = ((0.56 + 0.28 * wind_dyn_cc.min(1.25))
+                    * (0.86 + 0.16 * self.vel_norm)
+                    * self.breath_env)
+                    .clamp(0.0, 1.05);
+                let ctrl = JetWindControl {
+                    breath_pressure: pressure,
+                    target_hz: inst_f0,
+                    embouchure_tightness: (0.50 + 0.16 * self.brightness_smooth).clamp(0.25, 0.85),
+                    tongue_valve: tongue,
+                    flutter_depth: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    finger_slap_impulse: 0.0,
+                    vib_ref_pressure: 0.0,
+                };
+                let (wl, wr) = eng.tick(&ctrl);
+                (wl * wind_level_scale, wr * wind_level_scale)
+            }
+            CoupledEngineSlot::TangDongxiao(eng) => {
+                is_mono_wind = true;
+                let atk_s = 0.038_f32;
+                let rel_s = 0.175_f32;
+                let target_env = if self.gate { 1.0 } else { 0.0 };
+                let coeff = if self.gate {
+                    1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
+                } else {
+                    1.0 - libm::expf(-4.2 / (rel_s * self.sr).max(32.0))
+                };
+                self.breath_env += (target_env - self.breath_env) * coeff;
+                let tongue = if self.tongue_timer_s > 0.0 {
+                    self.tongue_timer_s = (self.tongue_timer_s - inv_sr).max(0.0);
+                    0.42 * (self.tongue_timer_s / 0.010)
+                } else {
+                    0.0
+                };
+                let pressure = ((0.58 + 0.28 * wind_dyn_cc.min(1.25))
+                    * (0.86 + 0.16 * self.vel_norm)
+                    * self.breath_env)
+                    .clamp(0.0, 1.05);
+                let ctrl = JetWindControl {
+                    breath_pressure: pressure,
+                    target_hz: inst_f0,
+                    embouchure_tightness: (0.36 + 0.18 * self.brightness_smooth).clamp(0.20, 0.78),
+                    tongue_valve: tongue,
+                    flutter_depth: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    finger_slap_impulse: 0.0,
+                    vib_ref_pressure: 0.0,
+                };
+                let (wl, wr) = eng.tick(&ctrl);
+                (wl * wind_level_scale, wr * wind_level_scale)
+            }
             CoupledEngineSlot::Empty => (0.0, 0.0),
         };
 
@@ -1904,6 +2260,19 @@ fn clamp_instrument_f0(inst: CoupledFolkInstrument, f0_hz: f32) -> f32 {
         CoupledFolkInstrument::Lusheng => f0_hz.clamp(196.0, 1320.0),
         CoupledFolkInstrument::Bianzhong => f0_hz.clamp(65.0, 2200.0),
         CoupledFolkInstrument::Bianqing => f0_hz.clamp(196.0, 3600.0),
+        CoupledFolkInstrument::TangSheng => f0_hz.clamp(196.0, 1760.0),
+        CoupledFolkInstrument::TangFangxiang => f0_hz.clamp(220.0, 2600.0),
+        CoupledFolkInstrument::TangJiegu => f0_hz.clamp(110.0, 520.0),
+        CoupledFolkInstrument::TangZheng => f0_hz.clamp(110.0, 1480.0),
+        CoupledFolkInstrument::TangRuanxian => f0_hz.clamp(98.0, 1100.0),
+        CoupledFolkInstrument::TangPaixiao => f0_hz.clamp(260.0, 2100.0),
+        CoupledFolkInstrument::TangDongxiao => f0_hz.clamp(180.0, 1175.0),
+        CoupledFolkInstrument::TangTongbo => f0_hz.clamp(220.0, 1200.0),
+        CoupledFolkInstrument::TangMaoyuangu => f0_hz.clamp(65.0, 320.0),
+        CoupledFolkInstrument::TangDutangu => f0_hz.clamp(140.0, 620.0),
+        CoupledFolkInstrument::TangDalagu => f0_hz.clamp(90.0, 420.0),
+        CoupledFolkInstrument::TangJilougu => f0_hz.clamp(180.0, 720.0),
+        CoupledFolkInstrument::TangBei => f0_hz.clamp(140.0, 660.0),
     }
 }
 
@@ -1976,6 +2345,19 @@ mod tests {
             ("tang_konghou", Some(CoupledFolkInstrument::TangKonghou)),
             ("tang_bili", Some(CoupledFolkInstrument::TangBili)),
             ("tang_qiangdi", Some(CoupledFolkInstrument::TangQiangdi)),
+            ("tang_sheng", Some(CoupledFolkInstrument::TangSheng)),
+            ("tang_fangxiang", Some(CoupledFolkInstrument::TangFangxiang)),
+            ("tang_jiegu", Some(CoupledFolkInstrument::TangJiegu)),
+            ("tang_zheng", Some(CoupledFolkInstrument::TangZheng)),
+            ("tang_ruanxian", Some(CoupledFolkInstrument::TangRuanxian)),
+            ("tang_paixiao", Some(CoupledFolkInstrument::TangPaixiao)),
+            ("tang_dongxiao", Some(CoupledFolkInstrument::TangDongxiao)),
+            ("tang_tongbo", Some(CoupledFolkInstrument::TangTongbo)),
+            ("tang_maoyuangu", Some(CoupledFolkInstrument::TangMaoyuangu)),
+            ("tang_dutangu", Some(CoupledFolkInstrument::TangDutangu)),
+            ("tang_dalagu", Some(CoupledFolkInstrument::TangDalagu)),
+            ("tang_jilougu", Some(CoupledFolkInstrument::TangJilougu)),
+            ("tang_bei", Some(CoupledFolkInstrument::TangBei)),
         ];
         assert_eq!(FOLK_TIMBRE_LIBRARY.len(), expected.len());
         for (&(lib_name, code), &(exp_name, exp_inst)) in
@@ -2205,6 +2587,19 @@ mod tests {
                 CoupledFolkInstrument::MorinKhuur | CoupledFolkInstrument::Zhongruan => 196.0,
                 CoupledFolkInstrument::Guqin | CoupledFolkInstrument::TangSe => 146.83,
                 CoupledFolkInstrument::Bianqing => 523.25,
+                CoupledFolkInstrument::TangSheng => 440.0,
+                CoupledFolkInstrument::TangFangxiang => 587.33,
+                CoupledFolkInstrument::TangJiegu => 205.0,
+                CoupledFolkInstrument::TangZheng => 293.66,
+                CoupledFolkInstrument::TangRuanxian => 220.0,
+                CoupledFolkInstrument::TangPaixiao => 523.25,
+                CoupledFolkInstrument::TangDongxiao => 293.66,
+                CoupledFolkInstrument::TangTongbo => 520.0,
+                CoupledFolkInstrument::TangMaoyuangu => 96.0,
+                CoupledFolkInstrument::TangDutangu => 268.0,
+                CoupledFolkInstrument::TangDalagu => 148.0,
+                CoupledFolkInstrument::TangJilougu => 332.0,
+                CoupledFolkInstrument::TangBei => 220.0,
                 _ => 329.63,
             };
             voice.note_on_hz(

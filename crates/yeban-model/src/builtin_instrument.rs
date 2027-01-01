@@ -273,8 +273,8 @@ pub const MODAL_PRESET_NAMES: [&str; 8] = [
     "concert_timpani",
 ];
 
-/// 26 套内置民族乐器参数律名称（与 `yeban_dsp::folk_law::FOLK_TIMBRE_LIBRARY` 下标严格对齐）。
-pub const FOLK_PRESET_NAMES: [&str; 26] = [
+/// 39 套内置民族乐器参数律名称（与 `yeban_dsp::folk_law::FOLK_TIMBRE_LIBRARY` 下标严格对齐）。
+pub const FOLK_PRESET_NAMES: [&str; 39] = [
     "erhu_concert",
     "morin_khuur",
     "dizi_qudi",
@@ -301,6 +301,19 @@ pub const FOLK_PRESET_NAMES: [&str; 26] = [
     "tang_konghou",
     "tang_bili",
     "tang_qiangdi",
+    "tang_sheng",
+    "tang_fangxiang",
+    "tang_jiegu",
+    "tang_zheng",
+    "tang_ruanxian",
+    "tang_paixiao",
+    "tang_dongxiao",
+    "tang_tongbo",
+    "tang_maoyuangu",
+    "tang_dutangu",
+    "tang_dalagu",
+    "tang_jilougu",
+    "tang_bei",
 ];
 
 /// 8 套内置合成器音色基因组名称（与 `yeban_dsp::timbre_law::SYNTH_GENOME_LIBRARY` 下标严格对齐）。

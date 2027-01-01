@@ -14,7 +14,7 @@ use crate::coupled_presets::{
     erhu_coupled_body, guqin_coupled_body, guzheng_coupled_body, morin_khuur_coupled_body,
     pipa_coupled_body, sanxian_coupled_body, tang_konghou_coupled_body,
     tang_quxiang_pipa_coupled_body, tang_se_coupled_body, tang_wuxian_pipa_coupled_body,
-    zhongruan_coupled_body,
+    zhongruan_coupled_body, tang_zheng_coupled_body, tang_ruanxian_coupled_body,
 };
 
 const MAX_STRING_DELAY: usize = 1024; // 48 kHz 下最低支持 ~47 Hz
@@ -2785,6 +2785,287 @@ impl CoupledZhongruanEngine {
             0.95 * libm::tanhf((dl * 0.14) / 0.95),
             0.95 * libm::tanhf((dr * 0.14) / 0.95),
         )
+    }
+}
+
+
+/// 唐代十三弦筝耦合物理引擎（P1：6 通道 12 极化双丝弦 + 36 模态唐制桐木箱体，温润丝弦与轻灵按音余韵）。
+#[derive(Clone)]
+pub struct CoupledTangZhengEngine {
+    /// 公共物理建模接口/参数。
+    pub body: CoupledVibroAcousticBody<36, 12, 32>,
+    strings: [DualPolPluckedString; 6],
+    delta_d: [f32; 6],
+    f_axial: [f32; 6],
+    next_slot: usize,
+    /// 公共物理建模接口/参数。
+    pub params: CalibratedPluckParams,
+    eq_lo_l: TangBodyPeakEq,
+    eq_lo_r: TangBodyPeakEq,
+    eq_mid_l: TangBodyPeakEq,
+    eq_mid_r: TangBodyPeakEq,
+    eq_hi_l: TangBodyPeakEq,
+    eq_hi_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledTangZhengEngine {
+    /// 公共物理建模接口/参数。
+    // 40 维 HL 标定参数（loss=0.003，温润唐制十三弦丝弦余韵）
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.99404,
+        lp_alpha: 0.14637,
+        pluck_pos: 0.19791,
+        hardness: 0.48127,
+        body_lp_alpha: 0.14062,
+    };
+
+    /// 公共物理建模接口/参数。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        let sr = fs.max(8_000.0);
+        let open_hz = [146.83_f32, 164.81, 196.00, 220.00, 293.66, 329.63];
+        let strings = core::array::from_fn(|i| {
+            let gain = (params.loop_gain - 0.00015 * (i as f32)).clamp(0.985, 0.9994);
+            let lp = (params.lp_alpha - 0.005 * (i as f32)).clamp(0.015, 0.55);
+            DualPolPluckedString::new(open_hz[i], 0.0018, 12.0, gain, lp)
+        });
+        Self {
+            body: tang_zheng_coupled_body(),
+            strings,
+            delta_d: [0.0; 6],
+            f_axial: [0.0; 6],
+            next_slot: 0,
+            params,
+            eq_lo_l: TangBodyPeakEq::peaking(260.0, 1.05, 2.2, sr),
+            eq_lo_r: TangBodyPeakEq::peaking(260.0, 1.05, 2.2, sr),
+            eq_mid_l: TangBodyPeakEq::peaking(1180.0, 1.15, 1.8, sr),
+            eq_mid_r: TangBodyPeakEq::peaking(1180.0, 1.15, 1.8, sr),
+            eq_hi_l: TangBodyPeakEq::peaking(3400.0, 0.90, -2.0, sr),
+            eq_hi_r: TangBodyPeakEq::peaking(3400.0, 0.90, -2.0, sr),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs: sr,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        self.body.reset();
+        for s in &mut self.strings {
+            s.reset();
+        }
+        self.delta_d = [0.0; 6];
+        self.f_axial = [0.0; 6];
+        self.eq_lo_l.reset();
+        self.eq_lo_r.reset();
+        self.eq_mid_l.reset();
+        self.eq_mid_r.reset();
+        self.eq_hi_l.reset();
+        self.eq_hi_r.reset();
+        self.out_lp_l = 0.0;
+        self.out_lp_r = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let idx = self.next_slot % 6;
+        self.next_slot = (idx + 1) % 6;
+        let f = freq_hz.clamp(110.0, 1480.0);
+        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.86;
+        self.strings[idx].pluck(
+            f,
+            amp,
+            self.params.pluck_pos.clamp(0.08, 0.45),
+            self.params.hardness.clamp(0.12, 0.92),
+            self.fs,
+        );
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 12];
+        for s in 0..6 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+        }
+        let f_ext = [0.0_f32; 12];
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        for s in 0..6 {
+            let (dd, fax) = self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        let alpha = self.params.body_lp_alpha.clamp(0.04, 0.50);
+        self.out_lp_l += alpha * (raw_l - self.out_lp_l);
+        self.out_lp_r += alpha * (raw_r - self.out_lp_r);
+        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let dl = self.dc_l.process(ql);
+        let dr = self.dc_r.process(qr);
+        (0.95 * libm::tanhf((dl * 0.10) / 0.95), 0.95 * libm::tanhf((dr * 0.10) / 0.95))
+    }
+}
+
+/// 唐代阮咸耦合物理引擎（P1：四丝弦双极化 + 28 模态正仓院式圆形直项木箱，古雅圆润、拨片弹挑清晰）。
+#[derive(Clone)]
+pub struct CoupledTangRuanxianEngine {
+    /// 公共物理建模接口/参数。
+    pub body: CoupledVibroAcousticBody<28, 8, 32>,
+    strings: [DualPolPluckedString; 4],
+    delta_d: [f32; 4],
+    f_axial: [f32; 4],
+    /// 公共物理建模接口/参数。
+    pub params: CalibratedPluckParams,
+    eq_lo_l: TangBodyPeakEq,
+    eq_lo_r: TangBodyPeakEq,
+    eq_mid_l: TangBodyPeakEq,
+    eq_mid_r: TangBodyPeakEq,
+    eq_hi_l: TangBodyPeakEq,
+    eq_hi_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    fs: f32,
+}
+
+impl CoupledTangRuanxianEngine {
+    /// 公共物理建模接口/参数。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9964,
+        lp_alpha: 0.135,
+        pluck_pos: 0.225,
+        hardness: 0.48,
+        body_lp_alpha: 0.185,
+    };
+
+    /// 公共物理建模接口/参数。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        let sr = fs.max(8_000.0);
+        let open_hz = [110.0_f32, 164.81, 220.0, 329.63];
+        let strings = core::array::from_fn(|i| {
+            let gain = (params.loop_gain - 0.0002 * (i as f32)).clamp(0.985, 0.9994);
+            let lp = (params.lp_alpha - 0.007 * (i as f32)).clamp(0.015, 0.55);
+            DualPolPluckedString::new(open_hz[i], 0.0020, 11.0, gain, lp)
+        });
+        Self {
+            body: tang_ruanxian_coupled_body(),
+            strings,
+            delta_d: [0.0; 4],
+            f_axial: [0.0; 4],
+            params,
+            eq_lo_l: TangBodyPeakEq::peaking(215.0, 1.00, 2.4, sr),
+            eq_lo_r: TangBodyPeakEq::peaking(215.0, 1.00, 2.4, sr),
+            eq_mid_l: TangBodyPeakEq::peaking(720.0, 1.15, 1.8, sr),
+            eq_mid_r: TangBodyPeakEq::peaking(720.0, 1.15, 1.8, sr),
+            eq_hi_l: TangBodyPeakEq::peaking(3000.0, 0.90, -2.4, sr),
+            eq_hi_r: TangBodyPeakEq::peaking(3000.0, 0.90, -2.4, sr),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            fs: sr,
+        }
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn reset(&mut self) {
+        self.body.reset();
+        for s in &mut self.strings {
+            s.reset();
+        }
+        self.delta_d = [0.0; 4];
+        self.f_axial = [0.0; 4];
+        self.eq_lo_l.reset();
+        self.eq_lo_r.reset();
+        self.eq_mid_l.reset();
+        self.eq_mid_r.reset();
+        self.eq_hi_l.reset();
+        self.eq_hi_r.reset();
+        self.out_lp_l = 0.0;
+        self.out_lp_r = 0.0;
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let clamped_f = freq_hz.clamp(98.0, 1100.0);
+        let open_hz = [110.0_f32, 164.81, 220.0, 329.63];
+        let mut best_s = 0usize;
+        for (i, &of) in open_hz.iter().enumerate() {
+            if clamped_f >= of * 0.98 {
+                best_s = i;
+            }
+        }
+        self.pluck_string(best_s, clamped_f, velocity, self.params.pluck_pos, self.params.hardness);
+    }
+
+    /// 公共物理建模接口/参数。
+    pub fn pluck_string(
+        &mut self,
+        string_idx: usize,
+        freq_hz: f32,
+        velocity: f32,
+        pluck_pos: f32,
+        hardness: f32,
+    ) {
+        let s = string_idx.min(3);
+        let clamped_f = freq_hz.clamp(98.0, 1100.0);
+        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.88;
+        self.strings[s].pluck(
+            clamped_f,
+            amp,
+            pluck_pos.clamp(0.08, 0.45),
+            hardness.clamp(0.15, 0.92),
+            self.fs,
+        );
+    }
+
+    /// 公共物理建模接口/参数。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 8];
+        for s in 0..4 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+        }
+        let f_ext = [0.0_f32; 8];
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        for s in 0..4 {
+            let (dd, fax) = self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        let alpha = self.params.body_lp_alpha.clamp(0.04, 0.48);
+        self.out_lp_l += alpha * (raw_l - self.out_lp_l);
+        self.out_lp_r += alpha * (raw_r - self.out_lp_r);
+        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let dl = self.dc_l.process(ql);
+        let dr = self.dc_r.process(qr);
+        (0.95 * libm::tanhf((dl * 0.14) / 0.95), 0.95 * libm::tanhf((dr * 0.14) / 0.95))
     }
 }
 
