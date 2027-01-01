@@ -2405,7 +2405,18 @@ impl Plan {
                     );
                     preview.insert(
                         "restoredPendingCount".to_owned(),
-                        Value::from(facts.restored_count),
+                        Value::from(facts.restored_ids.len()),
+                    );
+                    preview.insert(
+                        "restoredProposalIds".to_owned(),
+                        Value::Array(bounded_proposal_ids(
+                            &facts.restored_ids,
+                            MAX_DISCLOSED_PROPOSALS,
+                        )),
+                    );
+                    preview.insert(
+                        "restoredProposalIdsTruncated".to_owned(),
+                        Value::from(facts.restored_ids.len() > MAX_DISCLOSED_PROPOSALS),
                     );
                 }
                 if *discarded_dirty {
@@ -4572,29 +4583,19 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // 请求时给完整有界披露（MAX_DISCLOSED_PROPOSALS）。
         // T-FIX-2020444：count=0 时两种查询同形——都附下面的 count=0 块，
         // 稀疏查询不再让字段整个缺席，调用方只处理一种形状。
+        // T-FIX-2020710: always the shared disclosure, even at count 0 —
+        // a hardcoded persisted:true empty shape hid proposals merged/
+        // rejected after the last save that reopening would restore.
         let pending_requested = query.fields.iter().any(|field| field == "pendingProposals");
-        let pending = if pending_requested {
-            pending_proposals_value(domain, PendingDisclosure::NoSave)
+        let id_cap = if pending_requested {
+            MAX_DISCLOSED_PROPOSALS
         } else {
-            pending_summary_value(domain)
+            MAX_SUMMARY_PROPOSAL_IDS
         };
-        if let Some(pending) = pending {
-            map.insert("pendingProposals".to_owned(), pending);
-        } else {
-            map.insert(
-                "pendingProposals".to_owned(),
-                serde_json::json!({
-                    "count": 0,
-                    "limit": MAX_OPEN_PROPOSALS,
-                    "proposalIds": [],
-                    "proposalIdsTruncated": false,
-                    "omittedProposalIdCount": 0,
-                    "persisted": true,
-                    "mainBranchContentChangedBySave": false,
-                    "note": "当前没有未合并提案。",
-                }),
-            );
-        }
+        map.insert(
+            "pendingProposals".to_owned(),
+            pending_disclosure_value_capped(domain, PendingDisclosure::NoSave, id_cap),
+        );
     }
     Ok(Plan::Query { data })
 }
@@ -9795,6 +9796,11 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
                 "kindFilter": wanted,
                 "totalCount": 0,
                 "activeProject": false,
+                "persisted": false,
+                "restoredPendingCount": 0,
+                "restoredProposalIds": [],
+                "restoredProposalIdsTruncated": false,
+                "omittedRestoredProposalIdCount": 0,
                 "mergeTool": "yeban_merge_proposal",
                 "note": "当前没有活跃工程，未合并提案随工程保存；先打开工程再列提案。",
             }),
@@ -9841,7 +9847,11 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         })
         .collect();
     let filtered_count = proposals.len();
-    let note = match (wanted, filtered_count) {
+    // T-FIX-2020710: saved-then-merged/rejected proposals are absent
+    // here but still open on disk; disclose instead of "none".
+    let restored_ids = close_discard_facts(domain).restored_ids;
+    let persisted = proposals_persisted(domain) && restored_ids.is_empty();
+    let mut note = match (wanted, filtered_count) {
         (Some(kind), 0) if open_count > 0 => format!(
             "当前没有未合并的 `{kind}` 类提案; 但其他类别仍有 {open_count} 个未合并提案 \
              (openCount 为全部未合并数, 不带 kind 再列可看全量)。"
@@ -9857,6 +9867,12 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
              或 `yeban_reject_proposal` 拒绝。"
         ),
     };
+    if !restored_ids.is_empty() {
+        note.push_str(&format!(
+            " 另有 {} 条已保存提案的合并/拒绝尚未落盘（persisted=false，见 restoredProposalIds）；磁盘仍保留其未合并状态，保存前关闭并重开工程将恢复为未合并。先 yeban_save_project 落盘合并/拒绝结果。",
+            restored_ids.len()
+        ));
+    }
     Ok(Plan::ListProposals {
         data: serde_json::json!({
             "proposals": proposals,
@@ -9865,6 +9881,11 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             "kindFilter": wanted,
             "totalCount": domain.proposal_count(),
             "activeProject": true,
+            "persisted": persisted,
+            "restoredPendingCount": restored_ids.len(),
+            "restoredProposalIds": bounded_proposal_ids(&restored_ids, MAX_DISCLOSED_PROPOSALS),
+            "restoredProposalIdsTruncated": restored_ids.len() > MAX_DISCLOSED_PROPOSALS,
+            "omittedRestoredProposalIdCount": restored_ids.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),
             "mergeTool": "yeban_merge_proposal",
             "note": note,
         }),
@@ -13817,7 +13838,15 @@ fn proposals_persisted(domain: &Domain) -> bool {
 struct CloseDiscardFacts {
     discarded_ids: Vec<EntityId>,
     preserved_count: usize,
-    restored_count: usize,
+    restored_ids: Vec<EntityId>,
+}
+
+/// 有界提案 id 清单（总数恒另以 count 字段给出，截断明示）。
+fn bounded_proposal_ids(ids: &[EntityId], cap: usize) -> Vec<Value> {
+    ids.iter()
+        .take(cap)
+        .map(|id| Value::from(id.to_canonical_string()))
+        .collect()
 }
 
 fn close_discard_facts(domain: &Domain) -> CloseDiscardFacts {
@@ -13831,7 +13860,7 @@ fn close_discard_facts(domain: &Domain) -> CloseDiscardFacts {
     CloseDiscardFacts {
         discarded_ids: current.difference(&saved).copied().collect(),
         preserved_count: current.intersection(&saved).count(),
-        restored_count: saved.difference(&current).count(),
+        restored_ids: saved.difference(&current).copied().collect(),
     }
 }
 
@@ -13867,10 +13896,10 @@ fn discard_warning_text(domain: &Domain, preview: bool) -> String {
             facts.preserved_count
         ));
     }
-    if facts.restored_count > 0 {
+    if !facts.restored_ids.is_empty() {
         text.push_str(&format!(
-            "{} 条保存后已合并/拒绝的提案未落盘该状态，重开工程后会重新出现为未合并。",
-            facts.restored_count
+            "{} 条保存后已合并/拒绝的提案未落盘该状态，重开工程后会重新出现为未合并（见 restoredProposalIds）。",
+            facts.restored_ids.len()
         ));
     }
     text.push_str("如需保留请改用 saveFirst:true 或先调用 yeban_save_project。");
@@ -13976,19 +14005,6 @@ fn pending_proposals_value(domain: &Domain, context: PendingDisclosure) -> Optio
     Some(pending_disclosure_value(domain, context))
 }
 
-/// 稀疏查询未点名 `pendingProposals` 时的 count 级摘要（T-85）：
-/// 形状与完整披露一致，只是 id 截到 [`MAX_SUMMARY_PROPOSAL_IDS`]。
-fn pending_summary_value(domain: &Domain) -> Option<Value> {
-    if domain.open_proposals().is_empty() {
-        return None;
-    }
-    Some(pending_disclosure_value_capped(
-        domain,
-        PendingDisclosure::NoSave,
-        MAX_SUMMARY_PROPOSAL_IDS,
-    ))
-}
-
 /// 同 [`pending_proposals_value`]，但无未合并提案时也给 `count: 0` 形状
 /// （创建 / 合并 / 拒绝回执恒披露 pending 集合，不留零披露）。
 fn pending_disclosure_value(domain: &Domain, context: PendingDisclosure) -> Value {
@@ -14001,19 +14017,32 @@ fn pending_disclosure_value_capped(
     id_cap: usize,
 ) -> Value {
     let proposals = domain.open_proposals();
-    let persisted = proposals_persisted(domain);
+    // T-FIX-2020710: proposals merged/rejected after the last save are
+    // gone from memory but still open in the on-disk segment; reopening
+    // restores them. That state must never read as persisted / "no
+    // pending proposals" (query/close/list share this disclosure).
+    let restored_ids = close_discard_facts(domain).restored_ids;
+    let persisted = proposals_persisted(domain) && restored_ids.is_empty();
     let proposal_ids: Vec<Value> = proposals
         .iter()
         .take(id_cap)
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let truncated = proposals.len() > id_cap;
+    let restored_note = format!(
+        "{} 条已保存提案的合并/拒绝尚未落盘（见 restoredProposalIds）；磁盘仍保留其未合并状态，保存前关闭并重开工程将恢复为未合并。先 yeban_save_project 落盘合并/拒绝结果。",
+        restored_ids.len()
+    );
     // T-FIX-2020714: zero open proposals must not claim a proposal segment
     // was persisted by any save; match the query_project empty shape.
     let note = if proposals.is_empty() {
-        "当前没有未合并提案。"
+        if restored_ids.is_empty() {
+            "当前没有未合并提案。".to_owned()
+        } else {
+            format!("当前内存中没有未合并提案，但{restored_note}")
+        }
     } else {
-        match context {
+        let base = match context {
             PendingDisclosure::Saved => {
                 "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
             }
@@ -14026,6 +14055,11 @@ fn pending_disclosure_value_capped(
             PendingDisclosure::NoSave => {
                 "未合并提案尚未落盘；保存工程时随提案段持久化。主分支文档内容未被提案改变，合并后才进主分支。"
             }
+        };
+        if restored_ids.is_empty() {
+            base.to_owned()
+        } else {
+            format!("{base}另有{restored_note}")
         }
     };
     serde_json::json!({
@@ -14034,6 +14068,10 @@ fn pending_disclosure_value_capped(
         "proposalIds": proposal_ids,
         "proposalIdsTruncated": truncated,
         "omittedProposalIdCount": proposals.len().saturating_sub(id_cap),
+        "restoredPendingCount": restored_ids.len(),
+        "restoredProposalIds": bounded_proposal_ids(&restored_ids, id_cap),
+        "restoredProposalIdsTruncated": restored_ids.len() > id_cap,
+        "omittedRestoredProposalIdCount": restored_ids.len().saturating_sub(id_cap),
         "persisted": persisted,
         "mainBranchContentChangedBySave": false,
         "note": note,
@@ -15461,7 +15499,10 @@ fn apply_close(
         Some(close_discard_facts(domain))
     };
     if let Some(facts) = &discard_facts {
-        pending["note"] = Value::from(if facts.discarded_ids.is_empty() {
+        // T-FIX-2020710: the note must account for restored proposals
+        // (saved, then merged/rejected unsaved) too — claiming only
+        // "0 preserved" hid that reopening resurrects them.
+        let mut note = if facts.discarded_ids.is_empty() {
             format!(
                 "saveFirst:false 关闭未丢弃未合并提案：{} 条已落盘提案保留，重开工程后恢复。",
                 facts.preserved_count
@@ -15473,7 +15514,14 @@ fn apply_close(
                 facts.discarded_ids.len(),
                 facts.preserved_count
             )
-        });
+        };
+        if !facts.restored_ids.is_empty() {
+            note.push_str(&format!(
+                "{} 条已保存提案的合并/拒绝尚未落盘（persisted=false，见 restoredProposalIds）；重开工程将恢复为未合并。",
+                facts.restored_ids.len()
+            ));
+        }
+        pending["note"] = Value::from(note);
     }
     let discard_warning = discarded_dirty.then(|| discard_warning_text(domain, false));
     let ephemeral_sample_copy = domain.is_ephemeral_sample_copy();
@@ -15521,7 +15569,19 @@ fn apply_close(
         data["discardedProposalIdsTruncated"] =
             Value::from(facts.discarded_ids.len() > MAX_DISCLOSED_PROPOSALS);
         data["preservedPendingCount"] = Value::from(facts.preserved_count);
-        data["restoredPendingCount"] = Value::from(facts.restored_count);
+        data["restoredPendingCount"] = Value::from(facts.restored_ids.len());
+        data["restoredProposalIds"] = Value::Array(bounded_proposal_ids(
+            &facts.restored_ids,
+            MAX_DISCLOSED_PROPOSALS,
+        ));
+        data["restoredProposalIdsTruncated"] =
+            Value::from(facts.restored_ids.len() > MAX_DISCLOSED_PROPOSALS);
+        data["omittedRestoredProposalIdCount"] = Value::from(
+            facts
+                .restored_ids
+                .len()
+                .saturating_sub(MAX_DISCLOSED_PROPOSALS),
+        );
     }
     if ephemeral_sample_copy {
         data["ephemeralSampleCopy"] = Value::from(true);

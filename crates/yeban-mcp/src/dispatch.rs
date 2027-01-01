@@ -1580,6 +1580,24 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert("proposalIds".to_owned(), Value::from(ids.join(",")));
             }
         }
+        // T-FIX-2020710: a positive restoredPendingCount (saved, then
+        // merged/rejected unsaved; reopen resurrects) is a disclosure
+        // fact and must survive the summary cap with its ids.
+        if let Some(restored) = data
+            .get("restoredPendingCount")
+            .and_then(Value::as_u64)
+            .filter(|count| *count > 0)
+        {
+            facts.insert("restoredPendingCount".to_owned(), Value::from(restored));
+            let ids: Vec<&str> = data
+                .get("restoredProposalIds")
+                .and_then(Value::as_array)
+                .map(|ids| ids.iter().filter_map(Value::as_str).take(8).collect())
+                .unwrap_or_default();
+            if !ids.is_empty() {
+                facts.insert("restoredProposalIds".to_owned(), Value::from(ids.join(",")));
+            }
+        }
         // T-FIX-2020566 (ISS-MY9T57VT-676B4A)：异步 render status 的
         // 关键事实必须优先占位，不得被 8 标量上限挤掉——只读
         // structuredContent 的客户端靠 state 判终态、靠 path/sha256/
@@ -1617,7 +1635,17 @@ fn response_facts(value: &Value) -> Map<String, Value> {
             if facts.len() >= MAX_SUMMARY_FACTS {
                 break;
             }
-            if key == "projectDigest" {
+            if key == "projectDigest"
+                // Zero/false restored bookkeeping stays in data /
+                // structuredContent; it must not eat summary fact slots
+                // (a positive count is already a prioritized fact).
+                || matches!(
+                    key.as_str(),
+                    "restoredPendingCount"
+                        | "restoredProposalIdsTruncated"
+                        | "omittedRestoredProposalIdCount"
+                )
+            {
                 continue;
             }
             if let Some(scalar) = scalar_fact(item) {
@@ -1737,8 +1765,10 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
     } else {
         // T-FIX-2020813: renderId/state lead the summary so the 256-char
         // clip can never drop the render identity when warning facts
-        // make the pair list long.
-        let mut pairs: Vec<String> = ["renderId", "state"]
+        // make the pair list long. Proposal ids lead for the same
+        // reason (T-FIX-2020710 restored ids included).
+        const LEAD_KEYS: [&str; 4] = ["renderId", "state", "proposalIds", "restoredProposalIds"];
+        let mut pairs: Vec<String> = LEAD_KEYS
             .iter()
             .filter_map(|key| {
                 facts
@@ -1749,7 +1779,7 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
         pairs.extend(
             facts
                 .iter()
-                .filter(|(key, _)| key.as_str() != "renderId" && key.as_str() != "state")
+                .filter(|(key, _)| !LEAD_KEYS.contains(&key.as_str()))
                 .map(|(key, item)| format!("{key}={}", fact_text(item))),
         );
         if value
