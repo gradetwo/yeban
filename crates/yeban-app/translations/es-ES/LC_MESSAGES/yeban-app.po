@@ -8884,3 +8884,57 @@ msgstr "El nombre del marcador no puede empezar ni terminar con espacios; no se 
 
 msgid "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。"
 msgstr "{} no se aplicó: aquí ya existe un marcador llamado «{}» (tick {}). Elige otra posición o renombra o elimina primero el marcador existente."
+
+msgid "写第一段旋律"
+msgstr "Escribe tu primera melodía"
+
+msgid "新建一条 MIDI 轨、创建片段，在钢琴卷帘里写出一段两小节的旋律。"
+msgstr "Crea una pista MIDI y un clip, y escribe una melodía de dos compases en el piano roll."
+
+msgid "编第一条鼓轨"
+msgstr "Crea tu primera pista de batería"
+
+msgid "用一条 MIDI 轨和 GM 鼓音高，排出一段两小节的基础节奏。"
+msgstr "Usa una pista MIDI y las notas de batería GM para crear un ritmo básico de dos compases."
+
+msgid "工业级单曲 · 第 1 关：曲式骨架与防注水"
+msgstr "Sencillo profesional · Etapa 1: estructura sin relleno"
+
+msgid "先定段落结构（前奏/主歌/副歌）再写核心动机，拒绝 4 小节无限循环注水。"
+msgstr "Planifica las secciones (intro, verso, estribillo) antes de escribir el motivo central; nada de bucles de cuatro compases como relleno."
+
+msgid "工业级单曲 · 第 2 关：曲风律动与多轨织体"
+msgstr "Sencillo profesional · Etapa 2: groove del género y textura multipista"
+
+msgid "组建鼓组、低音/808、和声/主奏三层完整织体，并用律动模板打破机械量化。"
+msgstr "Construye una textura completa de tres capas (batería, bajo/808 y armonía o melodía principal) y usa plantillas de groove para romper la cuantización mecánica."
+
+msgid "工业级单曲 · 第 3 关：录音与人声/采样融合"
+msgstr "Sencillo profesional · Etapa 3: grabación, voces y samples"
+
+msgid "引入真实音频轨或人声采样，配合锁调修音与空间效果融入编曲。"
+msgstr "Incorpora pistas de audio reales o samples vocales e intégralos en el arreglo con corrección de tono bloqueada a la tonalidad y efectos espaciales."
+
+msgid "工业级单曲 · 第 4 关：混音平衡与动态呼吸"
+msgstr "Sencillo profesional · Etapa 4: balance de mezcla y respiración dinámica"
+
+msgid "分轨清理 250–500 Hz 淤积、建立低频侧链与动态起伏，消除全曲香肠化。"
+msgstr "Limpia la acumulación de 250–500 Hz pista por pista, crea sidechain en los graves y movimiento dinámico, y evita que toda la canción suene como una salchicha."
+
+msgid "工业级单曲 · 第 5 关：母带达标与多终端翻译"
+msgstr "Sencillo profesional · Etapa 5: objetivos de masterización y traducción entre dispositivos"
+
+msgid "用控制室 PHN/CAR/PA 与 -14 LUFS 预览完成声学翻译检查，通过发行前五维体检。"
+msgstr "Usa las comprobaciones PHN/CAR/PA de la sala de control y la vista previa de -14 LUFS para verificar la traducción entre dispositivos y supera la revisión previa al lanzamiento en cinco dimensiones."
+
+msgid "已完成"
+msgstr "Completado"
+
+msgid "未开始"
+msgstr "Sin empezar"
+
+msgid "进行中 · 第 {} 步"
+msgstr "En curso · paso {}"
+
+msgid "已过 {} 步"
+msgstr "{} paso(s) completado(s)"

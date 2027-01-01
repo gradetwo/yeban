@@ -8884,3 +8884,57 @@ msgstr "Le nom du marqueur ne peut pas commencer ni se terminer par des espaces 
 
 msgid "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。"
 msgstr "{} n'a pas pris effet : un marqueur nommé « {} » existe déjà ici (tick {}). Choisissez une autre position, ou renommez ou supprimez d'abord le marqueur existant."
+
+msgid "写第一段旋律"
+msgstr "Écrivez votre première mélodie"
+
+msgid "新建一条 MIDI 轨、创建片段，在钢琴卷帘里写出一段两小节的旋律。"
+msgstr "Créez une piste MIDI et un clip, puis écrivez une mélodie de deux mesures dans le piano roll."
+
+msgid "编第一条鼓轨"
+msgstr "Créez votre première piste de batterie"
+
+msgid "用一条 MIDI 轨和 GM 鼓音高，排出一段两小节的基础节奏。"
+msgstr "Utilisez une piste MIDI et les hauteurs de batterie GM pour créer un groove de base de deux mesures."
+
+msgid "工业级单曲 · 第 1 关：曲式骨架与防注水"
+msgstr "Single pro · Étape 1 : structure du morceau sans remplissage"
+
+msgid "先定段落结构（前奏/主歌/副歌）再写核心动机，拒绝 4 小节无限循环注水。"
+msgstr "Planifiez les sections (intro, couplet, refrain) avant d'écrire le motif central ; pas de boucle de quatre mesures en remplissage."
+
+msgid "工业级单曲 · 第 2 关：曲风律动与多轨织体"
+msgstr "Single pro · Étape 2 : groove du genre et texture multipiste"
+
+msgid "组建鼓组、低音/808、和声/主奏三层完整织体，并用律动模板打破机械量化。"
+msgstr "Construisez une texture complète en trois couches (batterie, basse/808, harmonie ou lead) et utilisez des modèles de groove pour casser la quantification mécanique."
+
+msgid "工业级单曲 · 第 3 关：录音与人声/采样融合"
+msgstr "Single pro · Étape 3 : enregistrement, voix et samples"
+
+msgid "引入真实音频轨或人声采样，配合锁调修音与空间效果融入编曲。"
+msgstr "Ajoutez de vraies pistes audio ou des samples vocaux et intégrez-les à l'arrangement avec une correction de hauteur verrouillée sur la tonalité et des effets spatiaux."
+
+msgid "工业级单曲 · 第 4 关：混音平衡与动态呼吸"
+msgstr "Single pro · Étape 4 : équilibre du mix et respiration dynamique"
+
+msgid "分轨清理 250–500 Hz 淤积、建立低频侧链与动态起伏，消除全曲香肠化。"
+msgstr "Nettoyez l'accumulation entre 250 et 500 Hz piste par piste, mettez en place un sidechain des graves et des mouvements dynamiques, et évitez l'effet saucisse sur tout le morceau."
+
+msgid "工业级单曲 · 第 5 关：母带达标与多终端翻译"
+msgstr "Single pro · Étape 5 : objectifs de mastering et traduction sur les appareils"
+
+msgid "用控制室 PHN/CAR/PA 与 -14 LUFS 预览完成声学翻译检查，通过发行前五维体检。"
+msgstr "Utilisez les contrôles PHN/CAR/PA de la régie et l'aperçu à -14 LUFS pour vérifier la traduction sur les appareils, puis réussissez le contrôle en cinq dimensions avant la sortie."
+
+msgid "已完成"
+msgstr "Terminé"
+
+msgid "未开始"
+msgstr "Non commencé"
+
+msgid "进行中 · 第 {} 步"
+msgstr "En cours · étape {}"
+
+msgid "已过 {} 步"
+msgstr "{} étape(s) terminée(s)"

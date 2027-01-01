@@ -738,31 +738,50 @@ fn refresh_lessons_with_state(ui: &MainWindow, port: &Rc<UndoPort>, state: &Help
     }
 }
 
+/// 课程列表状态文案（T-FIX-2021349）：中文源串作 msgid 随界面语言查词表，
+/// 与导览 title/body 同一条呈现路径；`active_step` 是进行中课程的当前步
+/// （1 起），非进行中课程传 `None`。
+#[must_use]
+pub fn lesson_status_text_in(
+    lang: Language,
+    finished: bool,
+    steps_done: u32,
+    active_step: Option<u32>,
+) -> String {
+    if finished {
+        crate::i18n::tr_in(lang, "已完成")
+    } else if let Some(step) = active_step {
+        crate::i18n::trf_in(lang, "进行中 · 第 {} 步", &[step.to_string()])
+    } else if steps_done > 0 {
+        crate::i18n::trf_in(lang, "已过 {} 步", &[steps_done.to_string()])
+    } else {
+        crate::i18n::tr_in(lang, "未开始")
+    }
+}
+
 fn refresh_lesson_rows(ui: &MainWindow, state: &HelpState) {
+    let lang = crate::host::current_language();
     let rows: Vec<LessonRow> = lessons::catalog()
         .iter()
         .map(|lesson| {
             let progress = state.lesson_progress(&lesson.id);
-            let status = if progress.finished {
-                "已完成".to_owned()
-            } else if let Some(active) = &state.active_lesson {
-                if active.lesson_id == lesson.id {
-                    format!("进行中 · 第 {} 步", active.current_step + 1)
-                } else if progress.steps_done > 0 {
-                    format!("已过 {} 步", progress.steps_done)
-                } else {
-                    "未开始".to_owned()
-                }
-            } else if progress.steps_done > 0 {
-                format!("已过 {} 步", progress.steps_done)
-            } else {
-                "未开始".to_owned()
-            };
+            let active_step = state
+                .active_lesson
+                .as_ref()
+                .filter(|active| active.lesson_id == lesson.id)
+                .map(|active| active.current_step + 1);
+            // T-FIX-2021349：课程标题/简介是中文源串 msgid，呈现随语言查词表，
+            // 不再把中文原文直写进非中文界面。
             LessonRow {
                 lesson_id: SharedString::from(lesson.id.as_str()),
-                title: SharedString::from(lesson.title.as_str()),
-                summary: SharedString::from(lesson.summary.as_str()),
-                status: SharedString::from(status.as_str()),
+                title: SharedString::from(crate::i18n::tr_in(lang, &lesson.title)),
+                summary: SharedString::from(crate::i18n::tr_in(lang, &lesson.summary)),
+                status: SharedString::from(lesson_status_text_in(
+                    lang,
+                    progress.finished,
+                    progress.steps_done,
+                    active_step,
+                )),
             }
         })
         .collect();
@@ -775,7 +794,7 @@ fn apply_active_lesson(ui: &MainWindow, port: &UndoPort, lesson: &Lesson, active
         .min(lesson.steps.len() - 1);
     let step = &lesson.steps[step_index];
     ui.set_lesson_active(true);
-    ui.set_lesson_title(SharedString::from(lesson.title.as_str()));
+    ui.set_lesson_title(SharedString::from(crate::i18n::tr(&lesson.title)));
     ui.set_lesson_step_index(i32::try_from(step_index).unwrap_or(0));
     ui.set_lesson_step_count(i32::try_from(lesson.steps.len()).unwrap_or(0));
     ui.set_lesson_step_title(SharedString::from(step.title.as_str()));

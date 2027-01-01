@@ -8884,3 +8884,57 @@ msgstr "Der Markierungsname darf nicht mit Leerzeichen beginnen oder enden; nich
 
 msgid "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。"
 msgstr "{} wurde nicht übernommen: Hier gibt es bereits die Markierung „{}“ (Tick {}). Wählen Sie eine andere Position oder benennen Sie die vorhandene Markierung zuerst um oder löschen Sie sie."
+
+msgid "写第一段旋律"
+msgstr "Schreibe deine erste Melodie"
+
+msgid "新建一条 MIDI 轨、创建片段，在钢琴卷帘里写出一段两小节的旋律。"
+msgstr "Erstelle eine MIDI-Spur und einen Clip und schreibe eine zweitaktige Melodie in der Pianorolle."
+
+msgid "编第一条鼓轨"
+msgstr "Schreibe deine erste Drum-Spur"
+
+msgid "用一条 MIDI 轨和 GM 鼓音高，排出一段两小节的基础节奏。"
+msgstr "Lege mit einer MIDI-Spur und GM-Drum-Tonhöhen einen einfachen zweitaktigen Groove an."
+
+msgid "工业级单曲 · 第 1 关：曲式骨架与防注水"
+msgstr "Profi-Single · Stufe 1: Songstruktur ohne Füllmaterial"
+
+msgid "先定段落结构（前奏/主歌/副歌）再写核心动机，拒绝 4 小节无限循环注水。"
+msgstr "Plane zuerst die Abschnitte (Intro, Strophe, Refrain) und schreibe dann das Kernmotiv; kein endloser Viertakt-Loop als Füllmaterial."
+
+msgid "工业级单曲 · 第 2 关：曲风律动与多轨织体"
+msgstr "Profi-Single · Stufe 2: Genre-Groove und Mehrspur-Textur"
+
+msgid "组建鼓组、低音/808、和声/主奏三层完整织体，并用律动模板打破机械量化。"
+msgstr "Baue eine vollständige dreischichtige Textur aus Drums, Bass/808 und Harmonie oder Lead und brich mit Groove-Vorlagen die mechanische Quantisierung auf."
+
+msgid "工业级单曲 · 第 3 关：录音与人声/采样融合"
+msgstr "Profi-Single · Stufe 3: Aufnahme, Vocals und Samples"
+
+msgid "引入真实音频轨或人声采样，配合锁调修音与空间效果融入编曲。"
+msgstr "Bringe echte Audiospuren oder Vocal-Samples ein und füge sie mit tonartgebundener Tonhöhenkorrektur und Raumeffekten ins Arrangement ein."
+
+msgid "工业级单曲 · 第 4 关：混音平衡与动态呼吸"
+msgstr "Profi-Single · Stufe 4: Mix-Balance und dynamisches Atmen"
+
+msgid "分轨清理 250–500 Hz 淤积、建立低频侧链与动态起伏，消除全曲香肠化。"
+msgstr "Räume die Anhäufung bei 250–500 Hz Spur für Spur auf, richte Sidechaining im Bass und dynamische Bewegung ein und verhindere, dass der ganze Song wie eine Wurst klingt."
+
+msgid "工业级单曲 · 第 5 关：母带达标与多终端翻译"
+msgstr "Profi-Single · Stufe 5: Mastering-Ziele und Wiedergabe-Übersetzung"
+
+msgid "用控制室 PHN/CAR/PA 与 -14 LUFS 预览完成声学翻译检查，通过发行前五维体检。"
+msgstr "Prüfe die Wiedergabe-Übersetzung mit den PHN/CAR/PA-Kontrollen des Regieraums und der -14-LUFS-Vorschau und bestehe den fünfdimensionalen Check vor der Veröffentlichung."
+
+msgid "已完成"
+msgstr "Abgeschlossen"
+
+msgid "未开始"
+msgstr "Nicht begonnen"
+
+msgid "进行中 · 第 {} 步"
+msgstr "Läuft · Schritt {}"
+
+msgid "已过 {} 步"
+msgstr "{} Schritt(e) abgeschlossen"
