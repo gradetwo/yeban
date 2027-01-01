@@ -1,0 +1,2260 @@
+//! 基于三大统一物理建模内核的中国传统吹管乐器实时引擎（零堆分配、`#![forbid(unsafe_code)]`、严格无源有界）：
+//!
+//! 1. **内核 A — [`JetCylindricalBore`]（射流-圆柱开管内核）**：
+//!    - [`CoupledDiziEngine`]（竹笛）：圆柱开管 + 笛脑闭端短腔 + 环路内三端口离散梯度能量守恒 Duffing 笛膜（`2x` 全通多相半带过采样）+ $\sqrt{\omega}$ 粘热边界层滤波 + 4 技法端口（风门/舌吐/花舌/打音）。
+//!    - [`CoupledDongxiaoEngine`]（洞箫）：无笛脑 + 高吹口串联声惯量 + 厚软射流 + 吹口串联周期平稳 $\text{sech}^2$ 丝绒气声（经管腔声导纳自然梳状塑形）+ 腹震音风门顺应联动。
+//! 2. **内核 B — [`ValveTaperedBore`]（阀门-变截面锥管内核）**：
+//!    - [`CoupledSuonaEngine`]（唢呐）：主球面波延迟线 + 锥顶并联声惯量零延迟联立（$\kappa_{\text{apex}}=1/x_0\ge 0$）+ 芯子-木杆二端口散射结 + `2x` 过采样平滑单边打片二阶双簧 + 上游口腔电抗（支撑 $\pm 300\text{ cents}$ 哭腔压音）+ 音孔晶格/铜碗双工互补分频辐射。
+//! 3. **内核 C — [`JetHelmholtzVessel`]（射流-多指孔赫姆霍兹卵腔内核）**：
+//!    - [`CoupledXunEngine`]（陶埙）：8 指孔并联声导纳赫姆霍兹主腔 + 3 阶三维非谐陶腔 Tustin 旋转振子 + 吹口非线性涡流脱落阻尼 + 俯吹/仰吹单一控制量联动 + 起音直流排挤气团 + 跨调性 $\lambda$ 几何缩放。
+//!
+//! 同时提供面向 CMA-ES 标定的 **0.05 ms 解析无源红线与小信号 Hopf 分岔起振预筛器**（[`prescreen_suona`]、[`prescreen_xun`]、[`prescreen_dizi`]、[`prescreen_dongxiao`]）。
+
+use core::f32::consts::PI;
+
+const TWO_PI: f32 = 2.0 * PI;
+const SPEED_OF_SOUND: f32 = 343.0;
+const MAX_BORE_DELAY: usize = 1024;
+const MAX_JET_DELAY: usize = 512;
+const MAX_CORK_DELAY: usize = 128;
+const MAX_BELL_DELAY: usize = 256;
+
+// ============================================================================
+// 基础零堆无源 DSP 原语
+// ============================================================================
+
+/// 确定性 Xorshift32 伪随机数发生器（用于气声涡旋激励）。
+#[derive(Clone, Copy)]
+struct WindRng {
+    state: u32,
+}
+
+impl WindRng {
+    fn new(seed: u32) -> Self {
+        Self {
+            state: if seed == 0 { 0xA3C5_9E17 } else { seed },
+        }
+    }
+
+    #[inline(always)]
+    fn next_bipolar(&mut self) -> f32 {
+        let mut x = self.state;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.state = x;
+        // 映射到 [-1.0, 1.0]
+        ((x >> 8) as f32) * (2.0 / 16_777_216.0) - 1.0
+    }
+}
+
+/// 严格无源一阶 Thiran 全通分数延迟线（零堆分配）。
+#[derive(Clone)]
+struct FracDelayLine<const N: usize> {
+    buf: [f32; N],
+    write_idx: usize,
+    ap_x1: f32,
+    ap_y1: f32,
+}
+
+impl<const N: usize> FracDelayLine<N> {
+    fn new() -> Self {
+        Self {
+            buf: [0.0; N],
+            write_idx: 0,
+            ap_x1: 0.0,
+            ap_y1: 0.0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.buf = [0.0; N];
+        self.write_idx = 0;
+        self.ap_x1 = 0.0;
+        self.ap_y1 = 0.0;
+    }
+
+    #[inline(always)]
+    fn push(&mut self, x: f32) {
+        self.buf[self.write_idx] = x;
+        self.write_idx += 1;
+        if self.write_idx >= N {
+            self.write_idx = 0;
+        }
+    }
+
+    /// 读取严格无源分数延迟 `delay`（范围 `[1.2, N - 3]`）。
+    #[inline(always)]
+    fn read(&mut self, delay: f32) -> f32 {
+        let d = delay.clamp(1.2, (N - 3) as f32);
+        // 使全通小数部分落在 [0.2, 1.2]，保证 |a| <= 0.67，全频严格单位增益
+        let mut int_d = libm::floorf(d - 0.2) as usize;
+        if int_d < 1 {
+            int_d = 1;
+        }
+        let frac = (d - int_d as f32).clamp(0.15, 1.25);
+        let a = (1.0 - frac) / (1.0 + frac);
+        let read_idx = (self.write_idx + N - int_d) % N;
+        let x = self.buf[read_idx];
+        let y = a * (x - self.ap_y1) + self.ap_x1;
+        self.ap_x1 = x;
+        self.ap_y1 = y;
+        y
+    }
+
+    /// 线性插值读取（用于时变射流对流延迟，避免延迟快速变化产生全通瞬态跳变）。
+    #[inline(always)]
+    fn read_linear(&self, delay: f32) -> f32 {
+        let d = delay.clamp(1.0, (N - 2) as f32);
+        let i0 = libm::floorf(d) as usize;
+        let frac = d - i0 as f32;
+        let idx0 = (self.write_idx + N - i0) % N;
+        let idx1 = (idx0 + N - 1) % N;
+        self.buf[idx0] * (1.0 - frac) + self.buf[idx1] * frac
+    }
+
+    /// 无状态四点三次 Hermite 插值读取：跨整数延迟边界 C1 连续、彻底消除滑音/颤音爆音。
+    #[inline(always)]
+    fn read_cubic(&self, delay: f32) -> f32 {
+        let d = delay.clamp(2.0, (N - 3) as f32);
+        let i0 = libm::floorf(d) as usize;
+        let t = d - i0 as f32;
+        let idx_m1 = (self.write_idx + N - (i0 - 1)) % N;
+        let idx_0 = (self.write_idx + N - i0) % N;
+        let idx_1 = (self.write_idx + N - (i0 + 1)) % N;
+        let idx_2 = (self.write_idx + N - (i0 + 2)) % N;
+        let ym1 = self.buf[idx_m1];
+        let y0 = self.buf[idx_0];
+        let y1 = self.buf[idx_1];
+        let y2 = self.buf[idx_2];
+        let c0 = y0;
+        let c1 = 0.5 * (y1 - ym1);
+        let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+        let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+        ((c3 * t + c2) * t + c1) * t + c0
+    }
+}
+
+/// 严格无源二阶交错极零点分数阶（$\propto \sqrt{\omega}$）粘热边界层损耗滤波器。
+///
+/// 传递函数：
+/// $$H_{\text{vt}}(z) = g_0 \frac{1 - z_1 z^{-1}}{1 - p_1 z^{-1}} \cdot \frac{1 - z_2 z^{-1}}{1 - p_2 z^{-1}}$$
+/// 满足极零交错 $0 < z_1 < p_1 < z_2 < p_2 < 1$ 且 $H_{\text{vt}}(1) = g_{\text{dc}} < 1$，
+/// 解析保证 $\forall \omega,\, |H_{\text{vt}}(e^{j\omega})| \le g_{\text{dc}} < 1$。
+#[derive(Clone, Copy)]
+struct ViscoThermalFilter {
+    g0: f32,
+    p1: f32,
+    z1: f32,
+    p2: f32,
+    z2: f32,
+    x1_1: f32,
+    y1_1: f32,
+    x1_2: f32,
+    y1_2: f32,
+}
+
+impl ViscoThermalFilter {
+    /// 根据无量纲粘热损耗系数 `alpha_vt`（典型 `[0.004, 0.04]`）与采样率配置交错极零点。
+    fn from_alpha(alpha_vt: f32, sample_rate: f32) -> Self {
+        let mut f = Self {
+            g0: 0.99,
+            p1: 0.92,
+            z1: 0.90,
+            p2: 0.55,
+            z2: 0.48,
+            x1_1: 0.0,
+            y1_1: 0.0,
+            x1_2: 0.0,
+            y1_2: 0.0,
+        };
+        f.configure(alpha_vt, sample_rate);
+        f
+    }
+
+    fn configure(&mut self, alpha_vt: f32, sample_rate: f32) {
+        let a = alpha_vt.clamp(0.001, 0.08);
+        let sr = sample_rate.max(8_000.0);
+        // 两个对数间隔角频点（~950 Hz 与 ~5200 Hz）构造 sqrt(omega) 阶梯逼近
+        let p1 = libm::expf(-TWO_PI * 950.0 / sr).clamp(0.70, 0.985);
+        let p2 = libm::expf(-TWO_PI * 5_200.0 / sr).clamp(0.25, p1 - 0.08);
+        // 零点略小于对应极点，间距随 alpha 增大而加宽，高频滚降严格单调
+        let s1 = (a * 1.45).clamp(0.004, 0.14);
+        let s2 = (a * 3.80).clamp(0.010, 0.28);
+        let z1 = (p1 - s1).clamp(p2 + 0.02, p1 - 0.003);
+        let z2 = (p2 - s2).clamp(0.02, p2 - 0.005);
+        let g_dc = (1.0 - 0.35 * a).clamp(0.94, 0.997);
+        let dc_gain = ((1.0 - z1) / (1.0 - p1)) * ((1.0 - z2) / (1.0 - p2));
+        self.p1 = p1;
+        self.z1 = z1;
+        self.p2 = p2;
+        self.z2 = z2;
+        self.g0 = g_dc / dc_gain.max(1e-6);
+    }
+
+    fn reset(&mut self) {
+        self.x1_1 = 0.0;
+        self.y1_1 = 0.0;
+        self.x1_2 = 0.0;
+        self.y1_2 = 0.0;
+    }
+
+    #[inline(always)]
+    fn process(&mut self, x: f32) -> f32 {
+        let y1 = x - self.z1 * self.x1_1 + self.p1 * self.y1_1;
+        self.x1_1 = x;
+        self.y1_1 = y1;
+        let y2 = y1 - self.z2 * self.x1_2 + self.p2 * self.y1_2;
+        self.x1_2 = y1;
+        self.y1_2 = y2;
+        self.g0 * y2
+    }
+
+    /// 评估复频响幅度 `|H(e^{j\omega})|`（用于 CMA-ES 0.05 ms 无源红线预筛）。
+    fn mag_at(&self, omega: f32) -> f32 {
+        let c = libm::cosf(omega);
+        let s = libm::sinf(omega);
+        let section_mag = |z: f32, p: f32| -> f32 {
+            let nr = 1.0 - z * c;
+            let ni = z * s;
+            let dr = 1.0 - p * c;
+            let di = p * s;
+            libm::sqrtf((nr * nr + ni * ni) / (dr * dr + di * di).max(1e-12))
+        };
+        self.g0 * section_mag(self.z1, self.p1) * section_mag(self.z2, self.p2)
+    }
+}
+
+/// 3 乘法全通多相半带 2x 抽取滤波器（阻带衰减 > 75 dB，零堆分配，仅 6 个 `f32` 状态）。
+#[derive(Clone, Copy, Default)]
+struct HalfbandDecimator2x {
+    // Branch 0: 2 阶串联一阶全通（a0, a1）；Branch 1: 1 阶全通（b0）
+    a0_x1: f32,
+    a0_y1: f32,
+    a1_x1: f32,
+    a1_y1: f32,
+    b0_x1: f32,
+    b0_y1: f32,
+}
+
+impl HalfbandDecimator2x {
+    const A0: f32 = 0.079_866_43;
+    const A1: f32 = 0.545_353_65;
+    const B0: f32 = 0.283_829_34;
+
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// 输入 2x 过采样下的连续两个子样本 `(x_even, x_odd)`，输出抽取后的 1x 样本。
+    #[inline(always)]
+    fn decimate(&mut self, x_even: f32, x_odd: f32) -> f32 {
+        // Branch 0: A0 -> A1
+        let y0a = Self::A0 * (x_even - self.a0_y1) + self.a0_x1;
+        self.a0_x1 = x_even;
+        self.a0_y1 = y0a;
+        let y0 = Self::A1 * (y0a - self.a1_y1) + self.a1_x1;
+        self.a1_x1 = y0a;
+        self.a1_y1 = y0;
+
+        // Branch 1: B0
+        let y1 = Self::B0 * (x_odd - self.b0_y1) + self.b0_x1;
+        self.b0_x1 = x_odd;
+        self.b0_y1 = y1;
+
+        0.5 * (y0 + y1)
+    }
+}
+
+/// 严格无源一阶互补双工分频器：$H_{\text{LP}}(z) + H_{\text{HP}}(z) \equiv 1$。
+#[derive(Clone, Copy, Default)]
+struct ComplementaryDiplexer {
+    a: f32,
+    x1: f32,
+    lp_y1: f32,
+}
+
+impl ComplementaryDiplexer {
+    fn set_cutoff(&mut self, fc_hz: f32, sample_rate: f32) {
+        let fc = fc_hz.clamp(80.0, sample_rate * 0.44);
+        let k = libm::tanf(PI * fc / sample_rate);
+        self.a = ((1.0 - k) / (1.0 + k)).clamp(-0.98, 0.98);
+    }
+
+    fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.lp_y1 = 0.0;
+    }
+
+    /// 返回 `(low_pass, high_pass)`，精确满足 `lp + hp == x`。
+    #[inline(always)]
+    fn split(&mut self, x: f32) -> (f32, f32) {
+        let lp = 0.5 * (1.0 - self.a) * (x + self.x1) + self.a * self.lp_y1;
+        self.x1 = x;
+        self.lp_y1 = lp;
+        (lp, x - lp)
+    }
+}
+
+/// Tustin 预畸变二阶共振/状态变量滤波器（用于三维陶腔非谐驻波模态、铜碗号角峰、口腔共振、丝绒气声谱塑形）。
+#[derive(Clone, Copy, Default)]
+struct SvfResonator {
+    g: f32,
+    k: f32,
+    a1: f32,
+    a2: f32,
+    a3: f32,
+    ic1eq: f32,
+    ic2eq: f32,
+}
+
+impl SvfResonator {
+    fn set_params(&mut self, freq_hz: f32, q: f32, sample_rate: f32) {
+        let f = freq_hz.clamp(20.0, sample_rate * 0.44);
+        let q_clamped = q.clamp(0.45, 60.0);
+        self.g = libm::tanf(PI * f / sample_rate);
+        self.k = 1.0 / q_clamped;
+        self.a1 = 1.0 / (1.0 + self.g * (self.g + self.k));
+        self.a2 = self.g * self.a1;
+        self.a3 = self.g * self.a2;
+    }
+
+    fn reset(&mut self) {
+        self.ic1eq = 0.0;
+        self.ic2eq = 0.0;
+    }
+
+    /// 返回 `(lowpass, bandpass, highpass)`。
+    #[inline(always)]
+    fn tick(&mut self, v0: f32) -> (f32, f32, f32) {
+        let v3 = v0 - self.ic2eq;
+        let v1 = self.a1 * self.ic1eq + self.a2 * v3;
+        let v2 = self.ic2eq + self.a2 * self.ic1eq + self.a3 * v3;
+        self.ic1eq = 2.0 * v1 - self.ic1eq;
+        self.ic2eq = 2.0 * v2 - self.ic2eq;
+        let hp = v0 - self.k * v1 - v2;
+        (v2, v1, hp)
+    }
+}
+
+/// 直流阻断一阶高通滤波器。
+#[derive(Clone, Copy)]
+struct DcBlocker {
+    r: f32,
+    x1: f32,
+    y1: f32,
+}
+
+impl DcBlocker {
+    fn new(cutoff_hz: f32, sample_rate: f32) -> Self {
+        let r = libm::expf(-TWO_PI * cutoff_hz / sample_rate).clamp(0.90, 0.9995);
+        Self {
+            r,
+            x1: 0.0,
+            y1: 0.0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.y1 = 0.0;
+    }
+
+    #[inline(always)]
+    fn process(&mut self, x: f32) -> f32 {
+        let y = x - self.x1 + self.r * self.y1;
+        self.x1 = x;
+        self.y1 = y;
+        y
+    }
+}
+
+// ============================================================================
+// 内核 B：ValveTaperedBore（唢呐：圆锥管 + 锥顶惯量 + 芯子阶跃 + 2x 打片双簧 + 铜碗双工）
+// ============================================================================
+
+/// 唢呐去共线性 11 维本体物理参数（$H_{0,\text{ref}}\equiv 1, p_{M,\text{ref}}\equiv 1$）。
+#[derive(Clone, Copy, Debug)]
+pub struct SuonaParams {
+    /// 1. 主锥顶逆距离 $\kappa_{\text{apex}} = 1/x_0$（`[8.0, 35.0] m^-1`，0 时退化为圆柱闭管）。
+    pub kappa_apex: f32,
+    /// 2. 芯子-木杆阻抗阶跃反射系数（`[0.05, 0.40]`）。
+    pub r_staple: f32,
+    /// 3. 芯子等效长度占比（`[0.08, 0.22]`）。
+    pub tau_staple_ratio: f32,
+    /// 4. 归一化哨片最大导纳比 $G_{\text{reed,0}}$（`[0.25, 1.20]`）。
+    pub g_reed_0: f32,
+    /// 5. 哨片基准固有频率（`[1300.0, 2800.0] Hz`）。
+    pub f_reed: f32,
+    /// 6. 哨片+嘴唇基准阻尼比（`[0.15, 0.65]`）。
+    pub zeta_reed: f32,
+    /// 7. 哨片单边打片闭合柔度 $\epsilon_{\text{beat}}$（`[0.01, 0.08]`）。
+    pub eps_beat: f32,
+    /// 8. 音孔晶格基准截止频率（`[1000.0, 2000.0] Hz`）。
+    pub f_c_base: f32,
+    /// 9. 铜碗主号角共振频率（`[1100.0, 2200.0] Hz`）。
+    pub f_bell: f32,
+    /// 10. 铜碗共振峰 Q 值（`[1.5, 6.0]`）。
+    pub q_bell: f32,
+    /// 11. 管壁粘热高频损耗系数（`[0.005, 0.04]`）。
+    pub alpha_wall: f32,
+}
+
+impl Default for SuonaParams {
+    fn default() -> Self {
+        // 全链路 32 维 CMA-ES 启发式学习（去噪洁净参考数据 + 稳态中位数统计 + Q1..Q4 基频锁相，best_loss=7.44）
+        Self {
+            kappa_apex: 3.7100,
+            r_staple: 0.1529,
+            tau_staple_ratio: 0.1697,
+            g_reed_0: 0.4774,
+            f_reed: 2631.00,
+            zeta_reed: 0.5339,
+            eps_beat: 0.0721,
+            f_c_base: 1315.79,
+            f_bell: 2073.76,
+            q_bell: 2.9740,
+            alpha_wall: 0.0104,
+        }
+    }
+}
+
+/// 唢呐演奏法控制输入（与本体参数彻底解耦）。
+#[derive(Clone, Copy, Debug)]
+pub struct SuonaControl {
+    /// 归一化吹奏口腔气压 $\tilde{p}_m = p_m / p_{M,\text{ref}}$（典型 `[0.0, 1.15]`）。
+    pub breath_pressure: f32,
+    /// 指法目标基频（Hz，如 D4=293.7 ~ D6=1174.7）。
+    pub fingering_hz: f32,
+    /// 打开音孔数 $N_{\text{open}} \in [0, 8]$（0 为全按筒音，能量 100% 进铜碗）。
+    pub open_holes: u8,
+    /// 哭腔压音/松唇系数 `[-1.0, +0.3]`（负值松唇降低哨片频并强耦合口腔电抗，最大压低 ~300 cents）。
+    pub lip_bend: f32,
+    /// 口腔共鸣峰频率（Hz，`[500.0, 1400.0]`）。
+    pub vocal_formant_hz: f32,
+    /// 花舌/震音深度 `[0.0, 1.0]`。
+    pub flutter: f32,
+}
+
+impl Default for SuonaControl {
+    fn default() -> Self {
+        Self {
+            breath_pressure: 0.0,
+            fingering_hz: 440.0,
+            open_holes: 3,
+            lip_bend: 0.0,
+            vocal_formant_hz: 920.0,
+            flutter: 0.0,
+        }
+    }
+}
+
+/// 唢呐辐射端（铜碗双峰号角高通 + 音孔直达 + 气息/换指动力学）可学习参数。
+#[derive(Clone, Copy, Debug)]
+pub struct SuonaRadiationParams {
+    /// 铜碗主共振峰增益（`[0.4, 2.5]`）。
+    pub bell_res_gain: f32,
+    /// 铜碗第二高频峰频率比 `f_bell_hi / f_bell`（`[1.15, 2.20]`）。
+    pub bell_hi_ratio: f32,
+    /// 铜碗第二高频峰 Q 值（`[1.0, 5.0]`）。
+    pub bell_hi_q: f32,
+    /// 哨片打片与铜碗号角非线性陡化驱动（`[1.0, 9.0]`，在不破坏基频锁相下生成丰满整数次泛音列）。
+    pub brass_drive: f32,
+    /// 铜碗第二高频峰增益（`[0.0, 1.8]`）。
+    pub bell_hi_gain: f32,
+    /// 音孔侧向直达辐射增益（`[0.0, 1.2]`）。
+    pub hole_rad_gain: f32,
+    /// 木杆低频直漏占比（`[0.0, 0.35]`，真唢呐铜碗强高通，该值极小）。
+    pub body_lp_gain: f32,
+    /// 铜碗号角高通截止频率（Hz，`[350.0, 1600.0]`）。
+    pub horn_hp_hz: f32,
+    /// 铜碗号角高通 Q 值（`[0.5, 1.8]`）。
+    pub horn_hp_q: f32,
+    /// 远场辐射低通截止频率（Hz，`[2400.0, 7500.0]`）。
+    pub rad_lp_hz: f32,
+    /// 起音气息平滑系数（`[0.002, 0.040]`）。
+    pub pm_atk_alpha: f32,
+    /// 收尾气息平滑系数（`[0.001, 0.015]`）。
+    pub pm_rel_alpha: f32,
+    /// 连奏换指平滑系数（`[0.0015, 0.025]`）。
+    pub f0_legato_alpha: f32,
+    /// 换指大跳瞬态管柱驻波阻尼系数（`[0.05, 0.50]`）。
+    pub trans_damp_coeff: f32,
+    /// 换指大跳瞬态哨片阻尼增幅（`[0.05, 0.50]`）。
+    pub trans_zeta_coeff: f32,
+}
+
+impl Default for SuonaRadiationParams {
+    fn default() -> Self {
+        // 全链路 32 维 CMA-ES 启发式学习标定（去噪洁净参考数据 + 真铜碗号角高通 + 非对称动力学，best_loss=7.44）
+        Self {
+            bell_res_gain: 0.6320,
+            bell_hi_ratio: core::f32::consts::SQRT_2,
+            bell_hi_q: 2.6,
+            brass_drive: 1.6500,
+            bell_hi_gain: 1.2171,
+            hole_rad_gain: 0.4472,
+            body_lp_gain: 0.0263,
+            horn_hp_hz: 1333.00,
+            horn_hp_q: 0.6692,
+            rad_lp_hz: 5565.22,
+            pm_atk_alpha: 0.01731,
+            pm_rel_alpha: 0.00671,
+            f0_legato_alpha: 0.00610,
+            trans_damp_coeff: 0.3307,
+            trans_zeta_coeff: 0.4149,
+        }
+    }
+}
+
+/// 内核 B（`ValveTaperedBore`）的唢呐实时物理引擎。
+#[derive(Clone)]
+pub struct CoupledSuonaEngine {
+    sample_rate: f32,
+    /// 唢呐本体 11 维物理参数。
+    pub params: SuonaParams,
+    /// 唢呐辐射端与动力学可学习参数（HL 闭环标定）。
+    pub rad: SuonaRadiationParams,
+    // 芯子段（上下行）与木杆段（上下行）球面波延迟线
+    staple_fwd: FracDelayLine<MAX_CORK_DELAY>,
+    staple_bwd: FracDelayLine<MAX_CORK_DELAY>,
+    wood_fwd: FracDelayLine<MAX_BORE_DELAY>,
+    wood_bwd: FracDelayLine<MAX_BORE_DELAY>,
+    // 下段残余管延迟（通向铜碗）
+    bell_delay: FracDelayLine<MAX_BELL_DELAY>,
+    // 管壁粘热损耗与音孔/铜碗双工端接
+    wall_vt: ViscoThermalFilter,
+    diplexer: ComplementaryDiplexer,
+    bell_res: SvfResonator,
+    bell_res_hi: SvfResonator,
+    rad_hp: SvfResonator,
+    // 96 kHz 双簧片二阶状态与锥顶并联惯量状态
+    reed_y: f32,
+    reed_v: f32,
+    reed_prev_dp: f32,
+    apex_s: f32,
+    // 上游口腔串联谐振状态（96 kHz）
+    vocal_svf: SvfResonator,
+    vocal_prev_u: f32,
+    // 2x 抽取与平滑状态
+    prev_bore_in: f32,
+    decim_bore_out: HalfbandDecimator2x,
+    dc_out: DcBlocker,
+    rng: WindRng,
+    flutter_phase: f32,
+    pm_smooth: f32,
+    f0_smooth: f32,
+    bend_smooth: f32,
+    n_open_smooth: f32,
+    noise_lp: f32,
+    prev_bell_in: f32,
+    bore_env: f32,
+    rad_lp: f32,
+    side_lp: f32,
+    dc_side: DcBlocker,
+}
+
+impl CoupledSuonaEngine {
+    /// 构造唢呐实时物理引擎。
+    pub fn new(sample_rate: f32, params: SuonaParams) -> Self {
+        Self::with_radiation(sample_rate, params, SuonaRadiationParams::default())
+    }
+
+    /// 构造带自定义辐射端与动力学参数的唢呐引擎（供 HL 全链路标定使用）。
+    pub fn with_radiation(sample_rate: f32, params: SuonaParams, rad: SuonaRadiationParams) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        let mut wall_vt = ViscoThermalFilter::from_alpha(params.alpha_wall, sr);
+        wall_vt.configure(params.alpha_wall, sr);
+        let mut diplexer = ComplementaryDiplexer::default();
+        diplexer.set_cutoff(params.f_c_base, sr);
+        // 铜碗宽带双峰号角共振（主金亮峰 ~2.07 kHz Q≈1.65 + 上铜碗穿云峰 ~3.18 kHz Q≈1.50），直击人耳 2.2–4.5 kHz 穿透核心
+        let mut bell_res = SvfResonator::default();
+        bell_res.set_params(params.f_bell, (params.q_bell * 0.56).clamp(1.2, 1.9), sr);
+        let mut bell_res_hi = SvfResonator::default();
+        bell_res_hi.set_params(
+            (params.f_bell * rad.bell_hi_ratio * 1.09).clamp(2500.0, sr * 0.40),
+            (rad.bell_hi_q * 0.58).clamp(1.1, 1.8),
+            sr,
+        );
+        let mut rad_hp = SvfResonator::default();
+        rad_hp.set_params((rad.horn_hp_hz * 1.12).clamp(350.0, 2000.0), (rad.horn_hp_q * 1.10).clamp(0.6, 1.6), sr);
+        let mut vocal_svf = SvfResonator::default();
+        vocal_svf.set_params(900.0, 2.6, sr * 2.0);
+        Self {
+            sample_rate: sr,
+            params,
+            rad,
+            staple_fwd: FracDelayLine::new(),
+            staple_bwd: FracDelayLine::new(),
+            wood_fwd: FracDelayLine::new(),
+            wood_bwd: FracDelayLine::new(),
+            bell_delay: FracDelayLine::new(),
+            wall_vt,
+            diplexer,
+            bell_res,
+            bell_res_hi,
+            rad_hp,
+            reed_y: 1.0,
+            reed_v: 0.0,
+            reed_prev_dp: 0.0,
+            apex_s: 0.0,
+            vocal_svf,
+            vocal_prev_u: 0.0,
+            prev_bore_in: 0.0,
+            decim_bore_out: HalfbandDecimator2x::default(),
+            dc_out: DcBlocker::new(28.0, sr),
+            rng: WindRng::new(0x5504_A001),
+            flutter_phase: 0.0,
+            pm_smooth: 0.0,
+            f0_smooth: 440.0,
+            bend_smooth: 0.0,
+            n_open_smooth: 3.0,
+            noise_lp: 0.0,
+            prev_bell_in: 0.0,
+            bore_env: 0.25,
+            rad_lp: 0.0,
+            side_lp: 0.0,
+            dc_side: DcBlocker::new(28.0, sr),
+        }
+    }
+
+    /// 重置内部波导与簧片状态。
+    pub fn reset(&mut self) {
+        self.staple_fwd.reset();
+        self.staple_bwd.reset();
+        self.wood_fwd.reset();
+        self.wood_bwd.reset();
+        self.bell_delay.reset();
+        self.wall_vt.reset();
+        self.diplexer.reset();
+        self.bell_res.reset();
+        self.bell_res_hi.reset();
+        self.rad_hp.reset();
+        self.reed_y = 1.0;
+        self.reed_v = 0.0;
+        self.reed_prev_dp = 0.0;
+        self.apex_s = 0.0;
+        self.vocal_svf.reset();
+        self.vocal_prev_u = 0.0;
+        self.prev_bore_in = 0.0;
+        self.decim_bore_out.reset();
+        self.dc_out.reset();
+        self.pm_smooth = 0.0;
+        self.noise_lp = 0.0;
+        self.prev_bell_in = 0.0;
+        self.bore_env = 0.25;
+        self.rad_lp = 0.0;
+        self.side_lp = 0.0;
+        self.dc_side.reset();
+    }
+
+    /// 根据截断圆锥管本征方程 $\tan(kL) = -k/\kappa_{\text{apex}}$ 解析反解精确往返延迟（样本数）。
+    #[inline]
+    pub fn analytical_roundtrip_delay(&self, f0_hz: f32) -> f32 {
+        let f0 = f0_hz.clamp(120.0, 2400.0);
+        let k_over_kappa = if self.params.kappa_apex > 1e-4 {
+            (TWO_PI * f0) / (SPEED_OF_SOUND * self.params.kappa_apex)
+        } else {
+            1e6
+        };
+        // kL = pi - atan(k * x0) in (pi/2, pi)
+        let frac_wave = 1.0 - libm::atanf(k_over_kappa) / PI;
+        let raw_rt = (self.sample_rate / f0) * frac_wave;
+        // 扣除随频率变化的双工低通、粘热滤波、簧片柔度与 2x 抽取环路群延迟（保证全音域 +-5 音分）
+        let loop_gd = (0.55 + 0.0138 * (f0 - 290.0).max(0.0)).clamp(0.4, 8.5);
+        (raw_rt - loop_gd).clamp(10.0, (MAX_BORE_DELAY - 8) as f32)
+    }
+
+    /// 96 kHz 子步：联立求解平滑单边打片二阶双簧 + 锥顶并联声惯量 + 上游口腔电抗，返回送入芯子的行波 $p_{\text{bore}}^+$。
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn reed_junction_substep(
+        &mut self,
+        p_bore_in: f32,
+        pm: f32,
+        g_reed_eff: f32,
+        omega_r: f32,
+        zeta_r: f32,
+        y_lip: f32,
+        vocal_gain: f32,
+    ) -> f32 {
+        let dt = 1.0 / (self.sample_rate * 2.0);
+        let g_apex = 0.5 * dt * SPEED_OF_SOUND * self.params.kappa_apex.max(0.0);
+        let y0 = 1.0_f32;
+        let inv_y_tot = 1.0 / (y0 + g_apex);
+
+        // 口腔上游串联谐振压（基于上一子步流量，弱延迟串联电抗）
+        let (_, vocal_bp, _) = self.vocal_svf.tick(-self.vocal_prev_u);
+        let p_vocal = vocal_gain * vocal_bp;
+
+        // 梯形积分二阶簧片方程系数：
+        // a_y * y_{n+1} - w^2 * eps_c * exp(-y_{n+1}/eps_c) + w^2 * dp = rhs_y
+        let w2 = omega_r * omega_r;
+        let c_damp = 2.0 * zeta_r * omega_r;
+        let inv_dt = 1.0 / dt;
+        let a_y = 2.0 * inv_dt * inv_dt + c_damp * inv_dt + 0.5 * w2;
+        let eps_c = self.params.eps_beat.clamp(0.008, 0.10);
+        let eps_a2 = 0.018 * 0.018;
+
+        // 上一子步加速度近似项（隐式中点/梯形等价形式）
+        let exp_prev = libm::expf((-self.reed_y / eps_c).clamp(-20.0, 7.0));
+        let prev_force = -c_damp * self.reed_v
+            - w2 * (self.reed_y - y_lip)
+            + w2 * eps_c * exp_prev
+            - w2 * self.reed_prev_dp;
+        let rhs_y = (2.0 * inv_dt * inv_dt + c_damp * inv_dt) * self.reed_y
+            + (2.0 * inv_dt) * self.reed_v
+            + 0.5 * (prev_force + w2 * y_lip);
+
+        // 初始猜测
+        let mut y = self.reed_y;
+        let mut dp = (pm + p_vocal) - (2.0 * y0 * p_bore_in - self.apex_s) * inv_y_tot;
+
+        // 3 步固定阻尼 2x2 牛顿迭代
+        for _ in 0..3 {
+            let arg = (-y / eps_c).clamp(-20.0, 7.0);
+            let e_term = libm::expf(arg);
+            let f1 = a_y * y - 0.5 * w2 * eps_c * e_term + 0.5 * w2 * dp - rhs_y;
+            let df1_dy = a_y + 0.5 * w2 * e_term;
+            let df1_ddp = 0.5 * w2;
+
+            let y_rad = libm::sqrtf(y * y + eps_a2);
+            let y_plus = 0.5 * (y + y_rad);
+            let dy_plus_dy = 0.5 * (1.0 + y / y_rad);
+
+            let dp_abs_s = libm::sqrtf(dp * dp + 5e-4);
+            let sqrt_dp = libm::sqrtf(dp_abs_s);
+            let flow_dp = dp / sqrt_dp; // 平滑 sgn(dp) * sqrt(|dp|)
+            let dflow_ddp = (0.5 * dp * dp + 5e-4) / (dp_abs_s * sqrt_dp);
+
+            let u_r = g_reed_eff * y_plus * flow_dp;
+            let du_dy = g_reed_eff * dy_plus_dy * flow_dp;
+            let du_ddp = g_reed_eff * y_plus * dflow_ddp;
+
+            let p_bore = (u_r + 2.0 * y0 * p_bore_in - self.apex_s) * inv_y_tot;
+            let f2 = dp - (pm + p_vocal) + p_bore;
+            let df2_dy = du_dy * inv_y_tot;
+            let df2_ddp = 1.0 + du_ddp * inv_y_tot;
+
+            let det = df1_dy * df2_ddp - df1_ddp * df2_dy;
+            if libm::fabsf(det) > 1e-9 {
+                let inv_det = 1.0 / det;
+                let step_y = (f1 * df2_ddp - df1_ddp * f2) * inv_det;
+                let step_dp = (df1_dy * f2 - f1 * df2_dy) * inv_det;
+                y = (y - 0.85 * step_y).clamp(-0.25, 2.5);
+                dp = (dp - 0.85 * step_dp).clamp(-3.0, 3.0);
+            }
+        }
+
+        // 更新二阶簧片速度与位置
+        let v_new = (2.0 * (y - self.reed_y) * inv_dt - self.reed_v).clamp(-8000.0, 8000.0);
+        self.reed_y = y;
+        self.reed_v = v_new;
+        self.reed_prev_dp = dp;
+
+        // 计算最终流量与管端声压
+        let y_plus = 0.5 * (y + libm::sqrtf(y * y + eps_a2));
+        let flow_dp = dp / libm::sqrtf(libm::sqrtf(dp * dp + 5e-4));
+        let u_r = (g_reed_eff * y_plus * flow_dp).clamp(-2.5, 2.5);
+        self.vocal_prev_u = u_r;
+
+        let p_bore = ((u_r + 2.0 * y0 * p_bore_in - self.apex_s) * inv_y_tot).clamp(-2.5, 2.5);
+        // 锥顶并联声惯量状态更新（含微弱无源 DC 泄放防止次声漂移）
+        self.apex_s = (self.apex_s + 2.0 * g_apex * p_bore) * 0.9992;
+        (p_bore - p_bore_in).clamp(-2.5, 2.5)
+    }
+
+    /// 处理单样本，返回 `(left, right)` 立体声输出（音孔直达 + 铜碗号角双路辐射）。
+    pub fn tick(&mut self, ctrl: &SuonaControl) -> (f32, f32) {
+        let pm_tgt = ctrl.breath_pressure.clamp(0.0, 1.35);
+        let f0_tgt = ctrl.fingering_hz.clamp(140.0, 2200.0);
+        // 仅在彻底静默（pm_smooth < 0.004）时直接锁定初始指法与音孔，避免短间隙再起音时残余驻波跳变产生啪声
+        if self.pm_smooth < 0.004 {
+            self.f0_smooth = f0_tgt;
+            self.n_open_smooth = (ctrl.open_holes as f32).clamp(0.0, 8.0);
+        } else {
+            let f0_a = self.rad.f0_legato_alpha.clamp(0.0025, 0.014);
+            self.f0_smooth += f0_a * (f0_tgt - self.f0_smooth);
+        }
+        // 非对称气息平滑（起音爆发干脆，收尾利落）
+        let pm_alpha = if pm_tgt >= self.pm_smooth {
+            self.rad.pm_atk_alpha.clamp(0.004, 0.020)
+        } else {
+            self.rad.pm_rel_alpha.clamp(0.0025, 0.022)
+        };
+        self.pm_smooth += pm_alpha * (pm_tgt - self.pm_smooth);
+        self.bend_smooth += 0.010 * (ctrl.lip_bend.clamp(-1.0, 0.35) - self.bend_smooth);
+
+        // 换指大跳瞬态程度：适度抑制旧驻波水锤，保持气柱饱满不断气
+        let df_rel = ((f0_tgt - self.f0_smooth).abs() / self.f0_smooth.max(100.0)).min(0.45);
+        // 收气门控设在 0.42：覆盖所有快速吐音气谷（pm≈0.48–0.75）全程满增益 1.0，不触发次谐波发虚，同时在收尾/零气压时彻底平滑消音
+        let release_gate = (self.pm_smooth / 0.42).clamp(0.0, 1.0);
+        let gate_sq = release_gate * release_gate;
+
+        // 花舌调制（~28 Hz）：适度气压脉动 + 辐射端颗粒感，亮而不破
+        self.flutter_phase += 28.0 / self.sample_rate;
+        if self.flutter_phase >= 1.0 {
+            self.flutter_phase -= 1.0;
+        }
+        let flut_wave = 0.5 + 0.5 * libm::sinf(TWO_PI * self.flutter_phase);
+        let flut_amt = ctrl.flutter.clamp(0.0, 1.0);
+        let flut_mod = 1.0 - 0.065 * flut_amt * flut_wave;
+        // 极低带宽气流微扰（~300 Hz，极微幅），杜绝宽带气声嘶响
+        let raw_n = self.rng.next_bipolar();
+        self.noise_lp += 0.040 * (raw_n - self.noise_lp);
+        let noise_breath = self.noise_lp * 0.00040 * self.pm_smooth * gate_sq;
+        let trans_pm_dip = 1.0 - 0.08 * df_rel;
+        let pm_eff = (self.pm_smooth * flut_mod * trans_pm_dip + noise_breath).max(0.0);
+
+        // 哭腔压音双电抗机制：温和调低哨片频偏，保持长音与压音气势饱满穿透
+        let bend_neg = (-self.bend_smooth).max(0.0);
+        let bend_pos = self.bend_smooth.max(0.0);
+        let f_reed_eff = (self.params.f_reed * (1.0 - 0.14 * bend_neg + 0.10 * bend_pos))
+            .clamp(1000.0, 3200.0);
+        let omega_r = TWO_PI * f_reed_eff;
+        // 平衡爽利度与抗尖啸（+0.11）：稳态保留鲜明双簧片咬合力，同时杜绝低音 D4 2.6 kHz 破音
+        let zeta_r = (self.params.zeta_reed * (1.0 + 0.10 * bend_neg) + 0.11).clamp(0.18, 0.95);
+        let y_lip = (1.0 + 0.04 * bend_neg - 0.06 * bend_pos).clamp(0.75, 1.20);
+        // 口腔反馈随气压门控关断，杜绝零气压下的 1-step 反馈微振荡气音
+        let vocal_gain = (0.06 + 0.05 * bend_neg).clamp(0.04, 0.16) * gate_sq;
+        self.vocal_svf
+            .set_params(ctrl.vocal_formant_hz.clamp(480.0, 1500.0), 1.8 + 0.4 * bend_neg, self.sample_rate * 2.0);
+
+        // 1. 计算芯子段与木杆段延迟长度（由 f0 与 kappa_apex 解析锁定）
+        let pitch_bend_ratio = libm::powf(2.0, (self.bend_smooth * 1.8) / 12.0);
+        let f0_eff = (self.f0_smooth * pitch_bend_ratio).clamp(130.0, 2200.0);
+        let rt_total = self.analytical_roundtrip_delay(f0_eff);
+        let ratio = self.params.tau_staple_ratio.clamp(0.08, 0.22);
+        let d_staple = (0.5 * rt_total * ratio).clamp(2.0, (MAX_CORK_DELAY - 4) as f32);
+        let d_wood = (0.5 * rt_total * (1.0 - ratio)).clamp(3.0, (MAX_BORE_DELAY - 4) as f32);
+
+        // 2. 读取芯子回波（三次 Hermite 无爆音插值）-> 2x 过采样双簧片+锥顶惯量联立结
+        let p_bore_in = self.staple_bwd.read_cubic(d_staple);
+        let p_in_mid = 0.5 * (self.prev_bore_in + p_bore_in);
+        self.prev_bore_in = p_bore_in;
+
+        // 哨片导纳随气压平滑归零（无气压时完全被动零自激）；收气降压与换指大跳时同步增阻尼防破音
+        let pm_drop = ((self.pm_smooth - pm_tgt) / 0.05).clamp(0.0, 1.0);
+        let g_reed_eff = self.params.g_reed_0 * libm::powf(release_gate, 0.90);
+        let zeta_eff = (zeta_r
+            + 0.55 * (1.0 - release_gate)
+            + 0.36 * pm_drop
+            + self.rad.trans_zeta_coeff.clamp(0.05, 0.55) * df_rel)
+            .clamp(0.18, 1.35);
+        let p_out_0 = self.reed_junction_substep(p_in_mid, pm_eff, g_reed_eff, omega_r, zeta_eff, y_lip, vocal_gain);
+        let p_out_1 = self.reed_junction_substep(p_bore_in, pm_eff, g_reed_eff, omega_r, zeta_eff, y_lip, vocal_gain);
+        let p_staple_fwd_in = self.decim_bore_out.decimate(p_out_0, p_out_1);
+
+        // 3. 芯子-木杆二端口 Kelly-Lochbaum 散射结
+        self.staple_fwd.push(p_staple_fwd_in);
+        let p1_plus = self.staple_fwd.read_cubic(d_staple);
+        let p2_minus = self.wood_bwd.read_cubic(d_wood);
+        let r = self.params.r_staple.clamp(0.02, 0.45);
+        let p1_minus = r * p1_plus + (1.0 - r) * p2_minus;
+        let p2_plus = (1.0 + r) * p1_plus - r * p2_minus;
+        self.staple_bwd.push(p1_minus.clamp(-2.5, 2.5));
+
+        // 4. 木杆传播 + 粘热损耗 -> 音孔晶格/铜碗双工互补分频端接
+        self.wood_fwd.push(p2_plus.clamp(-2.5, 2.5));
+        let p_end_raw = self.wood_fwd.read_cubic(d_wood);
+        let p_end = self.wall_vt.process(p_end_raw);
+
+        let n_open_tgt = (ctrl.open_holes as f32).clamp(0.0, 8.0);
+        self.n_open_smooth += 0.016 * (n_open_tgt - self.n_open_smooth);
+        let n_open = self.n_open_smooth;
+        // 音孔截止频率随有效管长微调
+        let fc_eff = (self.params.f_c_base * (0.88 + 0.04 * n_open)).clamp(900.0, 2400.0);
+        self.diplexer.set_cutoff(fc_eff, self.sample_rate);
+        let (p_lp, p_hp) = self.diplexer.split(p_end);
+
+        // 低频经开孔反射回木杆（负反射，保持精确锥管相位与全音域基频锁相）
+        // 换指大跳瞬态适度吸收旧驻波防啪啪爆音，但不令换音发虚泄气
+        let trans_damp = 1.0 - self.rad.trans_damp_coeff.clamp(0.05, 0.55) * df_rel;
+        // 短休止间隙期间平滑吸收管内残余驻波（release_gate->0 时降至 -0.82），消除短间隔再起音啪声
+        let refl_gain = -0.985 * (0.83 + 0.17 * release_gate) * trans_damp;
+        let p_refl = refl_gain * p_lp;
+        self.wood_bwd.push(p_refl);
+
+        // 5. 侧向音孔群辐射 + 铜碗双峰号角主辐射（消除长 d_bell 与 hole_rad 之间的 2.5–3.5 kHz 梳状滤波抵消）
+        let eta_bell = libm::expf(-0.18 * n_open);
+        let hole_rad = (1.0 - eta_bell) * p_hp;
+
+        // 铜碗号角非线性激波陡化（平滑非对称饱和 + 奇偶次泛音陡化，稳定产出 2.2–5.0 kHz 金属穿透力）
+        let drv = (self.rad.brass_drive * 2.25).clamp(2.4, 3.85);
+        let asym = 0.34_f32;
+        let p_b1 = (libm::tanhf(drv * (p_end + asym)) - libm::tanhf(drv * asym)) / drv.sqrt();
+        let p_brass = p_b1 + 0.36 * p_b1 * p_b1 * p_b1 + 0.24 * (p_b1 * p_b1 - 0.18);
+        self.bell_delay.push(p_brass);
+        // 紧凑铜碗声程（5–11 samples），避免在 2–4 kHz 穿透核心区产生梳状凹谷
+        let d_bell = (5.0 + 0.75 * n_open).clamp(4.0, (MAX_BELL_DELAY - 4) as f32);
+        let p_bell_in = self.bell_delay.read_cubic(d_bell);
+        // 号角声学辐射微分（dp/dt）：真实喇叭口高频辐射阻抗呈 +6 dB/oct，赋予唢呐锋利金亮穿透力
+        let bell_dp = p_bell_in - 0.86 * self.prev_bell_in;
+        self.prev_bell_in = p_bell_in;
+        let (_, bell_bp1, _) = self.bell_res.tick(p_bell_in + 0.40 * bell_dp);
+        let (_, bell_bp2, _) = self.bell_res_hi.tick(p_bell_in + 1.35 * bell_dp);
+        // 铜碗宽带金亮双峰（~2.07 kHz + ~3.18 kHz）与号角高频辐射强耦合，聚焦 2.2–4.8 kHz 穿云裂石核心
+        let bell_rad = (self.rad.bell_res_gain * 0.80) * bell_bp1
+            + (self.rad.bell_hi_gain * 2.85) * bell_bp2
+            + 0.95 * bell_dp
+            + 0.10 * p_bell_in;
+
+        // 跨音区辐射均衡：全音域气势齐平、穿透力统一
+        let reg_level = libm::powf(500.0 / f0_eff, 0.38).clamp(0.80, 1.30);
+        let flut_rad = 1.0 - 0.16 * flut_amt * flut_wave;
+        // 音孔侧漏仅作轻微木杆空气感点缀，不再与铜碗主辐射相消
+        let rad_mix = (self.rad.hole_rad_gain * 0.25) * hole_rad
+            + bell_rad
+            + self.rad.body_lp_gain * p_lp;
+        // 铜碗号角声学高通辐射（真实圆锥铜碗在截止频率以下辐射效率骤降，聚焦 1.8–5.0 kHz 金亮穿透核心）
+        let (_, _, horn_hp) = self.rad_hp.tick(rad_mix);
+        let raw_out = reg_level * (horn_hp + self.rad.body_lp_gain * p_lp);
+        // 辐射端稳态声压均衡（仅在足气演奏 release_gate > 0 时平滑稳幅，彻底消除 D4/A4/B4 比 D5 低 6 dB 发虚的问题，同时绝不抬高休止底噪）
+        let env_a = if raw_out.abs() > self.bore_env { 0.0045 } else { 0.0012 };
+        if release_gate > 0.35 {
+            self.bore_env += env_a * (raw_out.abs() - self.bore_env);
+        } else {
+            // 休止期间平滑回落至中性包络，杜绝短间隙再起音时的增益阶跃尖峰
+            self.bore_env += 0.0015 * (0.28 - self.bore_env);
+        }
+        let post_norm = (0.42 / (self.bore_env + 0.10)).clamp(0.75, 2.25);
+        let level_gain = 1.0 + (post_norm - 1.0) * release_gate;
+        // 稳态完整保留 6.8 kHz 铜碗金亮泛音；仅在收气弱奏时同步柔化高频辐射并平滑衰减
+        let dyn_lp_hz = (6800.0 * (0.34 + 0.66 * release_gate)).clamp(1500.0, 6800.0);
+        let rad_taper = 0.02 + 0.98 * libm::powf(release_gate, 1.05);
+        let rad_raw = level_gain * flut_rad * rad_taper * raw_out;
+        let rad_alpha = (TWO_PI * dyn_lp_hz / self.sample_rate).clamp(0.10, 0.85);
+        self.rad_lp += rad_alpha * (rad_raw - self.rad_lp);
+        let mono = self.dc_out.process(self.rad_lp);
+        // 轻微空间双耳差异：经同级 rad_alpha 低通与 dc_side 隔直，消除左右低频不对称与未滤波旁路
+        let side_raw = 0.025 * (hole_rad - 0.35 * horn_hp);
+        self.side_lp += rad_alpha * (side_raw - self.side_lp);
+        let side = self.dc_side.process(self.side_lp);
+        let left = (mono + side).clamp(-1.5, 1.5);
+        let right = (mono - side).clamp(-1.5, 1.5);
+        (left, right)
+    }
+}
+
+// ============================================================================
+// 内核 C：JetHelmholtzVessel（陶埙：8 指孔并联赫姆霍兹腔 + 3D 非谐陶腔模态 + 俯仰吹联动）
+// ============================================================================
+
+/// 陶埙 9 维高可辨识本体参数。
+#[derive(Clone, Copy, Debug)]
+pub struct XunParams {
+    /// 1. 全闭筒音赫姆霍兹基准 Q 值（`[18.0, 55.0]`）。
+    pub q_helm_0: f32,
+    /// 2. 吹口与平均指孔声导纳比（`[1.2, 3.5]`）。
+    pub r_emb_area: f32,
+    /// 3. 射流宽度饱和软度 $b_{\text{jet}}/W_0$（`[0.18, 0.55]`）。
+    pub b_jet_soft: f32,
+    /// 4. 平吹射流静态非对称偏置 $\eta_{\text{bias,0}}$（`[-0.3, +0.3]`）。
+    pub eta_bias_0: f32,
+    /// 5. 吹口非线性涡流脱落阻尼系数 $R_{\text{vortex\_nl}}$（`[0.2, 2.0]`）。
+    pub r_vortex_nl: f32,
+    /// 6. 边棱涡旋气声耦合强度 $\kappa_{\text{turb}}$（`[0.005, 0.06]`）。
+    pub kappa_turb: f32,
+    /// 7. 第一轴向三维陶腔模态频率比 $f_{c,1}/f_{0,\text{base}}$（`[2.3, 3.6]`）。
+    pub fc1_ratio: f32,
+    /// 8. 第二三维陶腔模态频率比 $f_{c,2}/f_{0,\text{base}}$（`[3.6, 5.4]`）。
+    pub fc2_ratio: f32,
+    /// 9. 粗陶微孔高频吸收系数 $\alpha_{\text{clay\_hf}}$（`[0.1, 0.8]`）。
+    pub alpha_clay_hf: f32,
+}
+
+impl Default for XunParams {
+    fn default() -> Self {
+        // 全链路 32 维 HL 真人陶埙（去噪洁净数据 + 零嘶声高 Q 陶腔物理边界，loss=7.00, SC=504Hz）
+        Self {
+            q_helm_0: 52.2334,
+            r_emb_area: 3.2178,
+            b_jet_soft: 0.2560,
+            eta_bias_0: -0.2100,
+            r_vortex_nl: 0.6016,
+            kappa_turb: 0.00353,
+            fc1_ratio: 3.4630,
+            fc2_ratio: 3.8927,
+            alpha_clay_hf: 0.8360,
+        }
+    }
+}
+
+/// 陶埙声辐射、边棱气晕与平滑动态参数（14 维，全链路 HL 联合标定）。
+#[derive(Clone, Copy, Debug)]
+pub struct XunRadiationParams {
+    /// 1. 射流驱动总增益缩放（`[0.22, 0.55]`，平衡起振丰满度与谐波纯净度）。
+    pub drive_gain_scale: f32,
+    /// 2. 气压-驱动幂指数（`[0.52, 0.95]`，控制弱奏起振与游丝收尾绵长度）。
+    pub pm_exp: f32,
+    /// 3. 三维陶腔模态回馈耦合增益（`[0.005, 0.065]`）。
+    pub mode_fb_gain: f32,
+    /// 4. 三维陶腔泛音远场辐射混合比（`[0.02, 0.35]`）。
+    pub clay_rad_gain: f32,
+    /// 5. 声流导数 $du/dt$ 单极辐射权重（`[0.08, 0.75]`）。
+    pub du_dt_gain: f32,
+    /// 6. 赫姆霍兹腔压基频辐射权重（`[0.25, 0.95]`）。
+    pub p_cav_gain: f32,
+    /// 7. 跨音区响度均衡指数（`[0.30, 1.85]`，拉平筒音至高音指孔响度落差）。
+    pub reg_bal_exp: f32,
+    /// 8. 边棱空灵气晕高频带通中心频率（Hz，`[1400.0, 4400.0]`）。
+    pub air_band_hz: f32,
+    /// 9. 边棱气晕带通 Q 值（`[0.45, 2.20]`）。
+    pub air_band_q: f32,
+    /// 10. 边棱气晕辐射混入量（`[0.004, 0.26]`，提供真人陶埙 2–5 kHz 丝绒气声）。
+    pub air_halo_gain: f32,
+    /// 11. 粗陶卵腔远场辐射低通截止（Hz，`[2000.0, 6800.0]`）。
+    pub rad_lp_hz: f32,
+    /// 12. 气压上升平滑系数（`[0.001, 0.015]`）。
+    pub pm_atk_alpha: f32,
+    /// 13. 气压回落平滑系数（`[0.0005, 0.006]`）。
+    pub pm_rel_alpha: f32,
+    /// 14. 指孔连奏开度过渡平滑系数（`[0.003, 0.025]`）。
+    pub hole_legato_alpha: f32,
+}
+
+impl Default for XunRadiationParams {
+    fn default() -> Self {
+        // 全链路 32 维 HL 真人陶埙声辐射与跨音区均衡标定参数（去噪洁净数据 + 零嘶声高 Q 边界，loss=7.00）
+        Self {
+            drive_gain_scale: 0.4670,
+            pm_exp: 0.6952,
+            mode_fb_gain: 0.0191,
+            clay_rad_gain: 0.1583,
+            du_dt_gain: 0.4913,
+            p_cav_gain: 0.8880,
+            reg_bal_exp: 0.4290,
+            air_band_hz: 833.00,
+            air_band_q: 1.3353,
+            air_halo_gain: 0.00008,
+            rad_lp_hz: 2187.97,
+            pm_atk_alpha: 0.00205,
+            pm_rel_alpha: 0.00221,
+            hole_legato_alpha: 0.01208,
+        }
+    }
+}
+
+/// 陶埙演奏法控制输入。
+#[derive(Clone, Copy, Debug)]
+pub struct XunControl {
+    /// 归一化吹气强度 `[0.0, 1.2]`。
+    pub breath_pressure: f32,
+    /// 目标音高（Hz；若提供 `custom_holes`，则优先按指孔阵列驱动）。
+    pub target_hz: f32,
+    /// 可选显式 8 孔连续开度 `[0.0, 1.0]`（支持半孔）。
+    pub custom_holes: Option<[f32; 8]>,
+    /// 俯吹/仰吹单一控制量 $\sigma_{\text{shade}} \in [-0.20, +0.70]$（正值俯吹压音变暗、气声加重）。
+    pub shade: f32,
+}
+
+impl Default for XunControl {
+    fn default() -> Self {
+        Self {
+            breath_pressure: 0.0,
+            target_hz: 261.63,
+            custom_holes: None,
+            shade: 0.0,
+        }
+    }
+}
+
+/// 内核 C（`JetHelmholtzVessel`）的陶埙实时物理引擎。
+#[derive(Clone)]
+pub struct CoupledXunEngine {
+    sample_rate: f32,
+    /// 基准全闭筒音频率（Hz，默认 G3=196.0 或 C4=261.63；跨调性通过 $\lambda = f_{\text{ref}}/f_{\text{base}}$ 缩放）。
+    base_f0: f32,
+    /// 陶埙本体 9 维物理参数。
+    pub params: XunParams,
+    /// 陶埙声辐射、气晕与动态平滑参数（14 维）。
+    pub rad: XunRadiationParams,
+    // 集总赫姆霍兹腔状态
+    p_cav0: f32,
+    p_cav0_lp: f32, // 用于粗陶微孔高频搁架导纳
+    u0: f32,
+    u_holes: [f32; 8],
+    prev_total_u: f32,
+    // 3 阶三维非谐陶腔驻波模态
+    cav_modes: [SvfResonator; 3],
+    // 边棱射流对流延迟与气团起音
+    jet_delay: FracDelayLine<MAX_JET_DELAY>,
+    jet_lp: f32,
+    puff_hpf: DcBlocker,
+    turb_svf: SvfResonator,
+    air_svf: SvfResonator,
+    dc_out: DcBlocker,
+    rng: WindRng,
+    pm_smooth: f32,
+    shade_smooth: f32,
+    hole_smooth: [f32; 8],
+    puff_lp: f32,
+    rad_lp: f32,
+    side_lp: f32,
+}
+
+impl CoupledXunEngine {
+    /// 创建陶埙引擎；`base_f0_hz` 决定调性尺寸缩放比 $\lambda = 261.63 / f_{0,\text{base}}$。
+    pub fn new(sample_rate: f32, base_f0_hz: f32, params: XunParams) -> Self {
+        Self::with_radiation(sample_rate, base_f0_hz, params, XunRadiationParams::default())
+    }
+
+    /// 使用显式声辐射与气晕平滑参数创建陶埙引擎（供全链路 HL 联合标定调用）。
+    pub fn with_radiation(
+        sample_rate: f32,
+        base_f0_hz: f32,
+        params: XunParams,
+        rad: XunRadiationParams,
+    ) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        let f_base = base_f0_hz.clamp(130.0, 520.0);
+        let mut cav_modes = [SvfResonator::default(); 3];
+        cav_modes[0].set_params(f_base * params.fc1_ratio, 12.0, sr);
+        cav_modes[1].set_params(f_base * params.fc2_ratio, 10.0, sr);
+        cav_modes[2].set_params((f_base * (params.fc2_ratio * 1.24)).min(sr * 0.42), 8.5, sr);
+        let mut turb_svf = SvfResonator::default();
+        turb_svf.set_params(900.0, 1.4, sr);
+        let mut air_svf = SvfResonator::default();
+        air_svf.set_params(rad.air_band_hz.clamp(1000.0, sr * 0.40), rad.air_band_q.clamp(0.4, 3.0), sr);
+        Self {
+            sample_rate: sr,
+            base_f0: f_base,
+            params,
+            rad,
+            p_cav0: 0.0,
+            p_cav0_lp: 0.0,
+            u0: 0.0,
+            u_holes: [0.0; 8],
+            prev_total_u: 0.0,
+            cav_modes,
+            jet_delay: FracDelayLine::new(),
+            jet_lp: 0.0,
+            puff_hpf: DcBlocker::new(15.0, sr),
+            turb_svf,
+            air_svf,
+            dc_out: DcBlocker::new(25.0, sr),
+            rng: WindRng::new(0x7A09_0107),
+            pm_smooth: 0.0,
+            shade_smooth: 0.0,
+            hole_smooth: [0.0; 8],
+            puff_lp: 0.0,
+            rad_lp: 0.0,
+            side_lp: 0.0,
+        }
+    }
+
+    /// 重置赫姆霍兹腔、指孔流与三维模态状态。
+    pub fn reset(&mut self) {
+        self.p_cav0 = 0.0;
+        self.p_cav0_lp = 0.0;
+        self.u0 = 0.0;
+        self.u_holes = [0.0; 8];
+        self.prev_total_u = 0.0;
+        for m in &mut self.cav_modes {
+            m.reset();
+        }
+        self.jet_delay.reset();
+        self.jet_lp = 0.0;
+        self.puff_hpf.reset();
+        self.turb_svf.reset();
+        self.air_svf.reset();
+        self.dc_out.reset();
+        self.pm_smooth = 0.0;
+        self.shade_smooth = 0.0;
+        self.hole_smooth = [0.0; 8];
+        self.puff_lp = 0.0;
+        self.rad_lp = 0.0;
+        self.side_lp = 0.0;
+    }
+
+    /// 几何缩放比 $\lambda = f_{\text{ref}} / f_{0,\text{base}}$（基准 C4 埙为 1.0，低音大埙 $\lambda > 1$）。
+    #[inline]
+    pub fn scale_lambda(&self) -> f32 {
+        261.63 / self.base_f0
+    }
+
+    /// 将目标音高映射为 8 孔连续开度，使赫姆霍兹腔精确调谐到 `target_hz`。
+    fn target_hz_to_holes(&self, target_hz: f32) -> [f32; 8] {
+        // 每孔相对于吹口标称声导纳的权重（覆盖 ~1.0x 到 ~2.35x 基频，超过一个八度大二度）
+        const HOLE_WEIGHTS: [f32; 8] = [0.22, 0.28, 0.36, 0.44, 0.54, 0.68, 0.84, 1.05];
+        let ratio_raw = (target_hz / self.base_f0).clamp(1.0, 2.30);
+        // 补偿开孔后射流声惯量加载导致的微小高频偏低斜率
+        let ratio = ratio_raw * (1.0 + 0.030 * (ratio_raw - 1.0));
+        // 所需总指孔相对导纳 sum(w_i * g_i^1.35) = ratio^2 - 1
+        let mut need = (ratio * ratio - 1.0).max(0.0);
+        let mut holes = [0.0_f32; 8];
+        for (i, &w) in HOLE_WEIGHTS.iter().enumerate() {
+            if need <= 1e-6 {
+                break;
+            }
+            if need >= w {
+                holes[i] = 1.0;
+                need -= w;
+            } else {
+                holes[i] = libm::powf((need / w).clamp(0.0, 1.0), 1.0 / 1.35);
+                need = 0.0;
+            }
+        }
+        holes
+    }
+
+    /// 处理单样本，返回立体声输出。
+    pub fn tick(&mut self, ctrl: &XunControl) -> (f32, f32) {
+        const HOLE_WEIGHTS: [f32; 8] = [0.22, 0.28, 0.36, 0.44, 0.54, 0.68, 0.84, 1.05];
+
+        let pm_tgt = ctrl.breath_pressure.clamp(0.0, 1.3);
+        let pm_alpha = if pm_tgt >= self.pm_smooth {
+            self.rad.pm_atk_alpha.clamp(0.0008, 0.03)
+        } else {
+            self.rad.pm_rel_alpha.clamp(0.0004, 0.015)
+        };
+        self.pm_smooth += pm_alpha * (pm_tgt - self.pm_smooth);
+        self.shade_smooth += 0.006 * (ctrl.shade.clamp(-0.20, 0.70) - self.shade_smooth);
+
+        let target_holes = ctrl
+            .custom_holes
+            .unwrap_or_else(|| self.target_hz_to_holes(ctrl.target_hz));
+        let hole_alpha = self.rad.hole_legato_alpha.clamp(0.002, 0.04);
+        for i in 0..8 {
+            self.hole_smooth[i] += hole_alpha * (target_holes[i].clamp(0.0, 1.0) - self.hole_smooth[i]);
+        }
+
+        let dt = 1.0 / self.sample_rate;
+        let lambda = self.scale_lambda();
+        let w_base = TWO_PI * self.base_f0;
+        // 归一化：L_{0,nom} = 1 / w_base, C_cav = 1 / w_base => 1 / sqrt(L0 * C) = w_base
+        let l0_nom = 1.063 / w_base;
+        let c_cav = 1.0 / w_base;
+
+        // 俯吹/仰吹联动：温和调整有效吹口面积与颈长，保持音高平滑微沉、不引发突兀跑调与响度飙升
+        let sigma = self.shade_smooth;
+        let sigma_pos = sigma.max(0.0);
+        let a0_rel = (1.0 - 0.28 * sigma).clamp(0.65, 1.15);
+        let l0 = l0_nom * (1.0 + 0.22 * sigma_pos) / a0_rel;
+
+        // 计算当前瞬时赫姆霍兹谐振频率（用于射流对流锁相与三维模态微漂）
+        let mut y_holes_sum = 0.0_f32;
+        for i in 0..8 {
+            let g = self.hole_smooth[i];
+            let g_eff = libm::powf(g, 1.35);
+            y_holes_sum += HOLE_WEIGHTS[i] * g_eff;
+        }
+        let y_l_tot = (l0_nom / l0) + y_holes_sum;
+        let f_inst = (self.base_f0 * libm::sqrtf(y_l_tot.max(0.25))).clamp(100.0, 1600.0);
+
+        // 跨调性 Q 缩放（大埙余韵更悠长）
+        let q_eff = (self.params.q_helm_0 * libm::powf(lambda, 0.45)).clamp(14.0, 75.0);
+        let r0_lin = (w_base * l0_nom) / q_eff;
+
+        // 射流速度与起音直流排挤“呼/噗”气团（低通柔化避免起音咔嗒）
+        let v_jet = libm::sqrtf(self.pm_smooth.max(0.0));
+        let raw_puff = self.puff_hpf.process(v_jet);
+        self.puff_lp += 0.025 * (raw_puff - self.puff_lp);
+        let u_puff = 0.14 * self.puff_lp;
+
+        // 涡旋湍流谱中心频率随 v_jet 扫过腔体基频（窄带圆润气团，避免宽带沙沙底噪）
+        let f_turb = (90.0 + 1.28 * f_inst * (0.25 + 0.75 * v_jet)).clamp(100.0, 1800.0);
+        self.turb_svf.set_params(f_turb, 1.55, self.sample_rate);
+        let (_, turb_bp, _) = self.turb_svf.tick(self.rng.next_bipolar());
+        let g_turb_shade = 1.0 + 0.95 * sigma_pos;
+        let dp_turb = self.params.kappa_turb * g_turb_shade * v_jet * v_jet * turb_bp;
+
+        // 射流对流延迟与双曲正切双极驱动（解耦俯吹面积缩放，防止俯吹时正反馈过驱导致响度突增）
+        let v_ac = self.u0;
+        self.jet_delay.push(v_ac);
+        // 锁相 Strouhal 延迟约 0.36 周期（配一阶低通滞后总相移 ~pi/2..pi，形成纯负阻起振）
+        let tau_jet_samples = (0.39 * self.sample_rate / f_inst).clamp(4.0, (MAX_JET_DELAY - 4) as f32);
+        let delayed_v = self.jet_delay.read_linear(tau_jet_samples);
+        let lp_a = (TWO_PI * f_inst * 1.5 / self.sample_rate).clamp(0.02, 0.65);
+        self.jet_lp += lp_a * (delayed_v - self.jet_lp);
+
+        let b_jet = self.params.b_jet_soft.clamp(0.16, 0.60);
+        let eta_bias = (self.params.eta_bias_0 + 0.15 * sigma).clamp(-0.65, 0.75);
+        let drive_nl = libm::tanhf((self.jet_lp * 1.05 + eta_bias) / b_jet)
+            - libm::tanhf(eta_bias / b_jet);
+        // 柔和低气压起振曲线（pm^pm_exp）：弱奏与渐弱收尾可绵长延续至 ppp 气息，不突兀熄灭
+        let pm_soft = libm::powf(self.pm_smooth.clamp(0.0, 1.3), self.rad.pm_exp.clamp(0.45, 1.05));
+        let drive_gain = (self.rad.drive_gain_scale.clamp(0.18, 0.65) * pm_soft * (1.0 - 0.16 * sigma_pos)).max(0.0);
+        let dp_jet = drive_gain * drive_nl + dp_turb;
+
+        // 3 个非谐三维陶腔驻波模态（高 Q 值赋予陶埙悠远空灵的泛音余韵）
+        let drift = 1.0 + 0.012 * y_holes_sum.min(4.0);
+        self.cav_modes[0].set_params((self.base_f0 * self.params.fc1_ratio * drift).min(self.sample_rate * 0.42), 15.5, self.sample_rate);
+        self.cav_modes[1].set_params((self.base_f0 * self.params.fc2_ratio * drift).min(self.sample_rate * 0.42), 13.0, self.sample_rate);
+        self.cav_modes[2].set_params((self.base_f0 * self.params.fc2_ratio * 1.24 * drift).min(self.sample_rate * 0.42), 10.5, self.sample_rate);
+        let mode_exc = self.u0 + 0.30 * u_puff + 0.10 * dp_turb;
+        let (_, m0, _) = self.cav_modes[0].tick(mode_exc);
+        let (_, m1, _) = self.cav_modes[1].tick(mode_exc);
+        let (_, m2, _) = self.cav_modes[2].tick(mode_exc);
+        let fb_s = self.rad.mode_fb_gain.clamp(0.0, 0.08);
+        let p_modes_fb = fb_s * (m0 + 0.55 * m1 + 0.33 * m2);
+
+        // 吹口声颈方程（半隐式无源积分 + 非线性涡流脱落阻尼 R_vortex * |u0|）
+        let r0_tot = r0_lin + self.params.r_vortex_nl * libm::fabsf(self.u0);
+        let rhs_u0 = self.p_cav0 + p_modes_fb - dp_jet;
+        self.u0 = ((self.u0 + (dt / l0) * rhs_u0) / (1.0 + (dt / l0) * r0_tot)).clamp(-4.0, 4.0);
+
+        // 8 个指孔独立并联支路（全程连续积分并计入 sum_holes_u，杜绝闭孔阈值跳变导致 du/dt 爆音）
+        let mut sum_holes_u = 0.0_f32;
+        for i in 0..8 {
+            let g = self.hole_smooth[i];
+            let g_eff = libm::powf(g.max(0.0), 1.35);
+            let lh = (l0_nom / HOLE_WEIGHTS[i]) / (g_eff + 1e-4);
+            let half_hole_loss = 4.0 * g * (1.0 - g);
+            let close_damp = if g < 0.02 { (0.02 - g) * 28.0 } else { 0.0 };
+            // 物理半孔附加阻尼温和化（避免连续映射下的音高出现 10+ dB 响度突变）
+            let rh = r0_lin * (1.05 + 0.12 * half_hole_loss)
+                + close_damp
+                + 0.65 * self.params.r_vortex_nl * libm::fabsf(self.u_holes[i]);
+            let u_new = ((self.u_holes[i] + (dt / lh) * self.p_cav0) / (1.0 + (dt / lh) * rh))
+                .clamp(-4.0, 4.0);
+            self.u_holes[i] = u_new;
+            sum_holes_u += u_new;
+        }
+
+        // 赫姆霍兹主腔更新 + 粗陶微孔高频搁架壁损
+        let hf_part = self.p_cav0 - self.p_cav0_lp;
+        self.p_cav0_lp += 0.16 * hf_part;
+        let g_clay_dc = 0.008 / q_eff;
+        let g_clay_hf = self.params.alpha_clay_hf * 0.045;
+        let wall_loss = g_clay_dc * self.p_cav0 + g_clay_hf * hf_part;
+        self.p_cav0 = (self.p_cav0 + (dt / c_cav) * (-self.u0 - sum_holes_u + u_puff - wall_loss))
+            .clamp(-4.0, 4.0);
+
+        // 远场单极辐射：全音区响度均衡 + 丰满腔压基频 + 三维陶腔模态 + 边棱丝绒气声光晕
+        let total_u = self.u0 + sum_holes_u;
+        let freq_comp = libm::powf((self.base_f0 / f_inst).clamp(0.35, 1.35), 1.35);
+        let reg_bal = libm::powf((self.base_f0 / f_inst).clamp(0.35, 1.35), self.rad.reg_bal_exp.clamp(0.2, 2.2));
+        let du_dt = (total_u - self.prev_total_u) * (self.sample_rate / 1200.0) * freq_comp;
+        self.prev_total_u = total_u;
+        let clay_hi_rad = self.rad.clay_rad_gain.clamp(0.0, 0.5) * (m0 + 0.55 * m1 + 0.28 * m2);
+        // 独立高频边棱气晕滤波（2-4.5 kHz），随吹气速度与俯吹角度自然呼吸
+        let (_, air_bp, _) = self.air_svf.tick(self.rng.next_bipolar());
+        let air_sheen = self.rad.air_halo_gain.clamp(0.0, 0.4) * g_turb_shade * v_jet * v_jet * air_bp;
+        let air_halo = 0.06 * u_puff + air_sheen;
+        let raw_out = reg_bal
+            * (self.rad.du_dt_gain.clamp(0.0, 1.0) * du_dt
+                + self.rad.p_cav_gain.clamp(0.1, 1.2) * self.p_cav0)
+            + clay_hi_rad
+            + air_halo;
+        // 粗陶卵腔远场辐射低通（由 HL 标定截止频率），保留温润陶腔共鸣同时彻底滤除高频沙沙白噪
+        let rad_alpha = (TWO_PI * self.rad.rad_lp_hz.clamp(1200.0, 8000.0) / self.sample_rate).clamp(0.06, 0.80);
+        self.rad_lp += rad_alpha * (raw_out - self.rad_lp);
+        let mono = self.dc_out.process(self.rad_lp);
+        // 陶埙远场单极辐射：干声保持严格单声道相位一致（消除左右声道相位差与听感偏置）
+        let out = mono.clamp(-1.5, 1.5);
+        (out, out)
+    }
+}
+
+// ============================================================================
+// 内核 A：JetCylindricalBore（竹笛 + 洞箫统一射流圆柱开管内核）
+// ============================================================================
+
+/// 环路内并联非线性笛膜散射结（严格能量守恒离散梯度隐式中点法）。
+#[derive(Clone, Copy)]
+struct DimoNonlinearBranch {
+    w: f32,
+    v: f32,
+    k1: f32,
+    k2: f32,
+    k3: f32,
+    r_tot: f32,
+    s_m: f32,
+}
+
+impl DimoNonlinearBranch {
+    /// 从 5 维去共线性参数构造（解析保证 $3 k_1 k_3 > k_2^2$ 势能恒正定）。
+    fn new(f_dimo: f32, zeta_dimo: f32, chi_dimo: f32, p_th: f32, beta_asym: f32) -> Self {
+        let wd = TWO_PI * f_dimo.clamp(1200.0, 5500.0);
+        let k1 = wd * wd;
+        let chi = chi_dimo.clamp(0.02, 0.55);
+        let r_rad = chi * wd;
+        let r_d = 2.0 * zeta_dimo.clamp(0.04, 0.45) * wd;
+        let s_m = libm::sqrtf(2.0 * r_rad); // Z0 = 1
+        let w_th = (s_m * p_th.clamp(0.08, 1.2) / k1).max(1e-7);
+        let k3 = k1 / (w_th * w_th);
+        // 严格约束 beta_asym <= 1.45 < sqrt(3) 保证 U_m(w) >= 0 恒正定
+        let beta = beta_asym.clamp(0.0, 1.45);
+        let k2 = beta * libm::sqrtf(k1 * k3);
+        Self {
+            w: 0.0,
+            v: 0.0,
+            k1,
+            k2,
+            k3,
+            r_tot: r_d + r_rad,
+            s_m,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.w = 0.0;
+        self.v = 0.0;
+    }
+
+    /// 96 kHz 子步：输入左右入射波 `(p1_plus, p2_minus)`，返回 `(p1_minus, p2_plus, accel_rad)`。
+    #[inline]
+    fn scatter(&mut self, p1_plus: f32, p2_minus: f32, dt: f32) -> (f32, f32, f32) {
+        let p_sum = p1_plus + p2_minus;
+        let rhs = self.s_m * p_sum;
+        let w0 = self.w;
+        let v0 = self.v;
+        let inv_dt = 1.0 / dt;
+        let c_m = 2.0 * inv_dt * inv_dt;
+        let c_r = self.r_tot * inv_dt;
+
+        // 离散梯度隐式中点标量方程 F(w1) = 0，3 步牛顿迭代
+        let mut w1 = w0 + v0 * dt;
+        for _ in 0..3 {
+            let dw = w1 - w0;
+            let w_bar = 0.5 * (w1 + w0);
+            let w2_sum = w1 * w1 + w0 * w0;
+            let quad = w1 * w1 + w1 * w0 + w0 * w0;
+            let f = c_m * dw - 2.0 * inv_dt * v0
+                + c_r * dw
+                + self.k1 * w_bar
+                + (self.k2 / 3.0) * quad
+                + 0.5 * self.k3 * w_bar * w2_sum
+                - rhs;
+            let df = c_m
+                + c_r
+                + 0.5 * self.k1
+                + (self.k2 / 3.0) * (2.0 * w1 + w0)
+                + 0.5 * self.k3 * (0.5 * w2_sum + 2.0 * w_bar * w1);
+            if df > 1e-9 {
+                w1 -= (f / df).clamp(-0.02, 0.02);
+            }
+        }
+
+        let v_mid = (w1 - w0) * inv_dt;
+        let v1 = (2.0 * v_mid - v0).clamp(-5000.0, 5000.0);
+        let accel = (v1 - v0) * inv_dt;
+        self.w = w1;
+        self.v = v1;
+
+        // 三端口并联压力结：p_J = (p1+ + p2-) - (Z0 * S_m / 2) * v_mid
+        let p_j = (p_sum - 0.5 * self.s_m * v_mid).clamp(-2.5, 2.5);
+        let p1_minus = (p_j - p1_plus).clamp(-2.5, 2.5);
+        let p2_plus = (p_j - p2_minus).clamp(-2.5, 2.5);
+        // 笛膜体积加速度单极辐射（归一化到音频尺度）
+        let accel_rad = (self.s_m * accel * 4.5e-7).clamp(-2.0, 2.0);
+        (p1_minus, p2_plus, accel_rad)
+    }
+}
+
+/// 竹笛 11 维去共线性本体参数（6 维竹管与吹口 + 5 维笛膜状态）。
+#[derive(Clone, Copy, Debug)]
+pub struct DiziParams {
+    // 竹管与吹口层（6 维）
+    /// 1. 笛脑上游短腔等效长度比（`[0.02, 0.07]`）。
+    pub r_cork: f32,
+    /// 2. 射流耦合跨导增益（`[0.8, 2.5]`）。
+    pub g_jet_0: f32,
+    /// 3. 风门射流厚度比（`[0.12, 0.35]`）。
+    pub b_jet_ratio: f32,
+    /// 4. 竹壁粘热基准损耗（`[0.004, 0.025]`）。
+    pub alpha_bamboo: f32,
+    /// 5. 指孔阵列高通截止频率（`[1400.0, 3200.0] Hz`）。
+    pub f_c_holes: f32,
+    /// 6. 风门气声比例（`[0.003, 0.03]`）。
+    pub kappa_turb: f32,
+    // 笛膜状态层（5 维）
+    /// 7. 笛膜线性小信号基频（`[1800.0, 4800.0] Hz`）。
+    pub f_dimo: f32,
+    /// 8. 笛膜机械+辐射阻尼比（`[0.06, 0.30]`）。
+    pub zeta_dimo: f32,
+    /// 9. 膜孔-管腔特征导纳耦合度 $\chi_{\text{dimo}}$（`[0.05, 0.45]`）。
+    pub chi_dimo: f32,
+    /// 10. 笛膜立方硬化起振声压阈值 $p_{\text{dimo\_th}}$（`[0.15, 0.80]`）。
+    pub p_dimo_th: f32,
+    /// 11. 笛膜褶皱偶次非对称度 $\beta_{\text{asym}}$（`[0.0, 1.4]`）。
+    pub beta_asym: f32,
+}
+
+impl Default for DiziParams {
+    fn default() -> Self {
+        // CTIS 真人竹笛多音区（A#4/D5/G5）含笛膜清脆共振 CMA-ES 闭环标定参数（HNR=1.000）
+        Self {
+            r_cork: 0.0363,
+            g_jet_0: 0.6640,
+            b_jet_ratio: 0.3542,
+            f_dimo: 3066.3,
+            zeta_dimo: 0.1914,
+            chi_dimo: 0.1104,
+            p_dimo_th: 0.2121,
+            beta_asym: 0.4670,
+            f_c_holes: 2712.7,
+            alpha_bamboo: 0.0217,
+            kappa_turb: 0.0240,
+        }
+    }
+}
+
+/// 洞箫 8 维去共线性本体参数。
+#[derive(Clone, Copy, Debug)]
+pub struct DongxiaoParams {
+    /// 1. 射流耦合跨导增益（`[0.7, 2.0]`）。
+    pub g_jet_0: f32,
+    /// 2. 厚射流软度比 $b_{\text{jet}}/W$（`[0.32, 0.55]`）。
+    pub b_jet_ratio: f32,
+    /// 3. 吹口下巴遮蔽高串联声惯量截止频率（Hz，`[1600.0, 3400.0]`，越低越温润木质）。
+    pub f_emb_inertance: f32,
+    /// 4. 长细竹管粘热边界层损耗系数（`[0.006, 0.028]`）。
+    pub alpha_bamboo: f32,
+    /// 5. 指孔阵列高通截止频率（`[1100.0, 2200.0] Hz`）。
+    pub f_c_holes: f32,
+    /// 6. 周期平稳丝绒边棱气声强度 $\kappa_{\text{velvet}}$（`[0.01, 0.08]`）。
+    pub kappa_velvet: f32,
+    /// 7. 丝绒气声低通基准截止（Hz，`[700.0, 1500.0]`）。
+    pub f_velvet_lp: f32,
+    /// 8. 腹震音风门微顺应耦合系数 $\kappa_{\text{lip}}$（`[-0.15, +0.25]`）。
+    pub kappa_lip: f32,
+}
+
+impl Default for DongxiaoParams {
+    fn default() -> Self {
+        // CTIS 真人洞箫多音区（D4/A4/C#5）全音域均衡与丝绒气声 CMA-ES 闭环标定参数（H2~-15dB, HNR=1.000）
+        Self {
+            g_jet_0: 0.5924,
+            b_jet_ratio: 0.5356,
+            f_emb_inertance: 1668.5,
+            f_c_holes: 2163.0,
+            alpha_bamboo: 0.0106,
+            kappa_velvet: 0.0869,
+            f_velvet_lp: 1834.7,
+            kappa_lip: 0.1442,
+        }
+    }
+}
+
+/// 竹笛/洞箫共享演奏法控制端口。
+#[derive(Clone, Copy, Debug)]
+pub struct JetWindControl {
+    /// 归一化吹气气压 `[0.0, 1.3]`。
+    pub breath_pressure: f32,
+    /// 目标音高（Hz）。
+    pub target_hz: f32,
+    /// 1. 风门收紧度 `[0.0, 1.0]`（独立调节射流长度 $W$，支撑同音强弱极差与八度超吹）。
+    pub embouchure_tightness: f32,
+    /// 2. 舌吐阀门 `[0.0, 1.0]`（1.0 完全阻断射流，下降沿注入气压导数脉冲）。
+    pub tongue_valve: f32,
+    /// 3. 花舌深度 `[0.0, 1.0]`（驱动 28 Hz 舌尖弛豫振子）。
+    pub flutter_depth: f32,
+    /// 4. 指孔拍打脉冲（打音/叠音/垛音/历音，瞬间注入波导微体积流脉冲）。
+    pub finger_slap_impulse: f32,
+    /// 腹震音基准气压（仅洞箫腹震音风门顺应参考；<=0 时不施加偏差）。
+    pub vib_ref_pressure: f32,
+}
+
+impl Default for JetWindControl {
+    fn default() -> Self {
+        Self {
+            breath_pressure: 0.0,
+            target_hz: 523.25,
+            embouchure_tightness: 0.45,
+            tongue_valve: 0.0,
+            flutter_depth: 0.0,
+            finger_slap_impulse: 0.0,
+            vib_ref_pressure: 0.0,
+        }
+    }
+}
+
+/// 内核 A（`JetCylindricalBore`）：竹笛与洞箫统一的射流-圆柱开管物理核心。
+#[derive(Clone)]
+pub struct JetCylindricalBore {
+    sample_rate: f32,
+    // 物理配置
+    r_cork: f32,
+    g_jet_0: f32,
+    b_jet_ratio: f32,
+    f_emb_inertance: f32,
+    f_c_holes: f32,
+    kappa_noise: f32,
+    f_velvet_lp: f32,
+    kappa_lip: f32,
+    is_dongxiao: bool,
+    // 可选笛膜分支（竹笛 Some，洞箫 None）
+    dimo: Option<DimoNonlinearBranch>,
+    // 圆柱管段（吹口->膜孔 L1，膜孔->指孔 L2）与笛脑短腔
+    l1_fwd: FracDelayLine<MAX_BORE_DELAY>,
+    l1_bwd: FracDelayLine<MAX_BORE_DELAY>,
+    l2_fwd: FracDelayLine<MAX_BORE_DELAY>,
+    l2_bwd: FracDelayLine<MAX_BORE_DELAY>,
+    cork_line: FracDelayLine<MAX_CORK_DELAY>,
+    // 射流对流延迟（运行在 2x = 96 kHz）
+    jet_delay: FracDelayLine<MAX_JET_DELAY>,
+    jet_lp: f32,
+    // 粘热边界层滤波、指孔双工分频、吹口串联声惯量软低通
+    vt_filter: ViscoThermalFilter,
+    diplexer: ComplementaryDiplexer,
+    emb_lp: f32,
+    // 丝绒气声 SVF 与 2x 抽取器
+    velvet_svf: SvfResonator,
+    prev_p_emb: f32,
+    prev_p1_plus: f32,
+    prev_p2_minus: f32,
+    decim_jet: HalfbandDecimator2x,
+    decim_dimo_l: HalfbandDecimator2x,
+    decim_dimo_r: HalfbandDecimator2x,
+    decim_dimo_rad: HalfbandDecimator2x,
+    // 技法状态
+    flutter_phase: f32,
+    prev_tongue: f32,
+    pm_smooth: f32,
+    f0_smooth: f32,
+    slap_lp: f32,
+    dc_out: DcBlocker,
+    dc_side: DcBlocker,
+    side_lp: f32,
+    rng: WindRng,
+}
+
+impl JetCylindricalBore {
+    /// 以竹笛配置（含笛脑与环路内非线性笛膜）构造内核 A。
+    pub fn new_dizi(sample_rate: f32, params: DiziParams) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        let mut diplexer = ComplementaryDiplexer::default();
+        diplexer.set_cutoff(params.f_c_holes, sr);
+        let mut velvet_svf = SvfResonator::default();
+        velvet_svf.set_params(2400.0, 0.75, sr * 2.0);
+        let dimo = DimoNonlinearBranch::new(
+            params.f_dimo,
+            params.zeta_dimo,
+            params.chi_dimo,
+            params.p_dimo_th,
+            params.beta_asym,
+        );
+        Self {
+            sample_rate: sr,
+            r_cork: params.r_cork.clamp(0.015, 0.08),
+            g_jet_0: params.g_jet_0,
+            b_jet_ratio: params.b_jet_ratio,
+            f_emb_inertance: 6800.0,
+            f_c_holes: params.f_c_holes,
+            kappa_noise: params.kappa_turb,
+            f_velvet_lp: 2200.0,
+            kappa_lip: 0.0,
+            is_dongxiao: false,
+            dimo: Some(dimo),
+            l1_fwd: FracDelayLine::new(),
+            l1_bwd: FracDelayLine::new(),
+            l2_fwd: FracDelayLine::new(),
+            l2_bwd: FracDelayLine::new(),
+            cork_line: FracDelayLine::new(),
+            jet_delay: FracDelayLine::new(),
+            jet_lp: 0.0,
+            vt_filter: ViscoThermalFilter::from_alpha(params.alpha_bamboo, sr),
+            diplexer,
+            emb_lp: 0.0,
+            velvet_svf,
+            prev_p_emb: 0.0,
+            prev_p1_plus: 0.0,
+            prev_p2_minus: 0.0,
+            decim_jet: HalfbandDecimator2x::default(),
+            decim_dimo_l: HalfbandDecimator2x::default(),
+            decim_dimo_r: HalfbandDecimator2x::default(),
+            decim_dimo_rad: HalfbandDecimator2x::default(),
+            flutter_phase: 0.0,
+            prev_tongue: 0.0,
+            pm_smooth: 0.0,
+            f0_smooth: 523.25,
+            slap_lp: 0.0,
+            dc_out: DcBlocker::new(30.0, sr),
+            dc_side: DcBlocker::new(30.0, sr),
+            side_lp: 0.0,
+            rng: WindRng::new(0xD121_7701),
+        }
+    }
+
+    /// 以洞箫配置（无笛脑、无笛膜、高吹口惯量与丝绒气声）构造内核 A。
+    pub fn new_dongxiao(sample_rate: f32, params: DongxiaoParams) -> Self {
+        let sr = sample_rate.max(8_000.0);
+        let mut diplexer = ComplementaryDiplexer::default();
+        diplexer.set_cutoff(params.f_c_holes, sr);
+        let mut velvet_svf = SvfResonator::default();
+        velvet_svf.set_params(params.f_velvet_lp, 0.72, sr * 2.0);
+        Self {
+            sample_rate: sr,
+            r_cork: 0.0, // 洞箫无笛脑
+            g_jet_0: params.g_jet_0,
+            b_jet_ratio: params.b_jet_ratio,
+            f_emb_inertance: params.f_emb_inertance,
+            f_c_holes: params.f_c_holes,
+            kappa_noise: params.kappa_velvet,
+            f_velvet_lp: params.f_velvet_lp,
+            kappa_lip: params.kappa_lip,
+            is_dongxiao: true,
+            dimo: None,
+            l1_fwd: FracDelayLine::new(),
+            l1_bwd: FracDelayLine::new(),
+            l2_fwd: FracDelayLine::new(),
+            l2_bwd: FracDelayLine::new(),
+            cork_line: FracDelayLine::new(),
+            jet_delay: FracDelayLine::new(),
+            jet_lp: 0.0,
+            vt_filter: ViscoThermalFilter::from_alpha(params.alpha_bamboo, sr),
+            diplexer,
+            emb_lp: 0.0,
+            velvet_svf,
+            prev_p_emb: 0.0,
+            prev_p1_plus: 0.0,
+            prev_p2_minus: 0.0,
+            decim_jet: HalfbandDecimator2x::default(),
+            decim_dimo_l: HalfbandDecimator2x::default(),
+            decim_dimo_r: HalfbandDecimator2x::default(),
+            decim_dimo_rad: HalfbandDecimator2x::default(),
+            flutter_phase: 0.0,
+            prev_tongue: 0.0,
+            pm_smooth: 0.0,
+            f0_smooth: 293.66,
+            slap_lp: 0.0,
+            dc_out: DcBlocker::new(26.0, sr),
+            dc_side: DcBlocker::new(26.0, sr),
+            side_lp: 0.0,
+            rng: WindRng::new(0xD046_9903),
+        }
+    }
+
+    /// 重置圆柱波导、射流延迟线与可选笛膜状态。
+    pub fn reset(&mut self) {
+        self.l1_fwd.reset();
+        self.l1_bwd.reset();
+        self.l2_fwd.reset();
+        self.l2_bwd.reset();
+        self.cork_line.reset();
+        self.jet_delay.reset();
+        self.jet_lp = 0.0;
+        self.vt_filter.reset();
+        self.diplexer.reset();
+        self.emb_lp = 0.0;
+        self.velvet_svf.reset();
+        self.prev_p_emb = 0.0;
+        self.prev_p1_plus = 0.0;
+        self.prev_p2_minus = 0.0;
+        self.decim_jet.reset();
+        self.decim_dimo_l.reset();
+        self.decim_dimo_r.reset();
+        self.decim_dimo_rad.reset();
+        if let Some(ref mut d) = self.dimo {
+            d.reset();
+        }
+        self.pm_smooth = 0.0;
+        self.slap_lp = 0.0;
+        self.dc_out.reset();
+        self.dc_side.reset();
+        self.side_lp = 0.0;
+    }
+
+    /// 96 kHz 射流非线性激励子步（含周期平稳 $\text{sech}^2$ 丝绒气声源）。
+    #[inline]
+    fn jet_substep(
+        &mut self,
+        p_emb_in: f32,
+        v_jet: f32,
+        tau_jet_96k: f32,
+        tongue_burst: f32,
+        flut_turb: f32,
+    ) -> f32 {
+        // 吹口声速度激发射流横偏，经对流延迟后作用于边棱
+        self.jet_delay.push(p_emb_in);
+        let delayed = self.jet_delay.read_linear(tau_jet_96k);
+        self.jet_lp += 0.28 * (delayed - self.jet_lp);
+
+        let b_jet = self.b_jet_ratio.clamp(0.10, 0.65);
+        // 物理风门边棱静态非对称偏置：使开管同时激发饱满偶次与奇次谐波（H2/H4），避免空洞方波感
+        let eta_bias = if self.is_dongxiao { 0.30_f32 } else { 0.28_f32 };
+        let eta_norm = ((self.jet_lp * 1.45 + eta_bias) / b_jet).clamp(-6.0, 6.0);
+        let th_raw = libm::tanhf(eta_norm);
+        let th_dc = libm::tanhf(eta_bias / b_jet);
+        let th = th_raw - th_dc;
+        // sech^2(eta / b_jet) = 1 - tanh^2(...)：射流切过刀口中心时湍流最强（气裹音锁相）
+        let sech2 = (1.0 - th_raw * th_raw).max(0.0);
+
+        // 偶极涡旋气声源：v_jet^2.5 幂律 + 二阶低通丝绒滚降
+        let v_pow25 = v_jet * v_jet * libm::sqrtf(v_jet.max(0.0));
+        let (n_lp, n_bp, _) = self.velvet_svf.tick(self.rng.next_bipolar());
+        let colored_noise = if self.is_dongxiao {
+            n_lp
+        } else {
+            0.55 * n_lp + 0.45 * n_bp
+        };
+        let cyclo = 0.35 + 0.65 * sech2;
+        let dp_vortex = self.kappa_noise * (1.0 + 1.8 * flut_turb) * v_pow25 * cyclo * colored_noise;
+
+        // 射流负阻驱动（低气压风门收窄等效灵敏度提升，保持满气压不变的同时实现 pp 快速柔和起振）
+        let drive_env = v_jet * (0.38 + 0.62 * v_jet);
+        let jet_drive = self.g_jet_0 * drive_env * 0.48 * th;
+        (jet_drive + dp_vortex + tongue_burst).clamp(-2.0, 2.0)
+    }
+
+    /// 处理单样本，返回立体声输出。
+    pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
+        let pm_target = ctrl.breath_pressure.clamp(0.0, 1.35);
+        self.pm_smooth += 0.008 * (pm_target - self.pm_smooth);
+        let f0_target = ctrl.target_hz.clamp(160.0, 2600.0);
+        self.f0_smooth += 0.018 * (f0_target - self.f0_smooth);
+
+        // 舌吐阀门与下降沿微气压导数脉冲
+        let tongue = ctrl.tongue_valve.clamp(0.0, 1.0);
+        let tongue_release = (self.prev_tongue - tongue).max(0.0);
+        self.prev_tongue = tongue;
+        let tongue_burst = 0.45 * tongue_release * self.pm_smooth;
+
+        // 花舌 28 Hz 弛豫振子
+        self.flutter_phase += 28.0 / self.sample_rate;
+        if self.flutter_phase >= 1.0 {
+            self.flutter_phase -= 1.0;
+        }
+        let flut_depth = ctrl.flutter_depth.clamp(0.0, 1.0);
+        let flut_wave = 0.5 + 0.5 * libm::sinf(TWO_PI * self.flutter_phase);
+        let jet_area_mod = (1.0 - tongue) * (1.0 - 0.55 * flut_depth * flut_wave);
+        let pm_eff = (self.pm_smooth * jet_area_mod).max(0.0);
+        let v_jet = libm::sqrtf(pm_eff);
+
+        // 洞箫腹震音风门微顺应耦合：W(t) = W0 * (1 + kappa_lip * (pm - pm0)/pm0)
+        let lip_comp = if self.is_dongxiao && ctrl.vib_ref_pressure > 0.05 {
+            let rel = ((self.pm_smooth - ctrl.vib_ref_pressure) / ctrl.vib_ref_pressure)
+                .clamp(-0.6, 0.6);
+            1.0 + self.kappa_lip * rel
+        } else {
+            1.0
+        };
+
+        // 丝绒气声低通随风速微动
+        let f_velvet = (self.f_velvet_lp + 450.0 * v_jet).clamp(400.0, self.sample_rate * 0.42);
+        self.velvet_svf.set_params(f_velvet, 0.72, self.sample_rate * 2.0);
+
+        // 1. 计算开管往返延迟（扣除 2x 抽取、粘热与吹口惯量群延迟）
+        let loop_gd = if self.dimo.is_some() { 4.10 } else { 4.95 };
+        let rt_total = (self.sample_rate / self.f0_smooth - loop_gd)
+            .clamp(12.0, (MAX_BORE_DELAY - 8) as f32);
+        let d_l1 = (0.5 * rt_total * 0.28).clamp(2.0, (MAX_BORE_DELAY - 4) as f32);
+        let d_l2 = (0.5 * rt_total * 0.72).clamp(3.0, (MAX_BORE_DELAY - 4) as f32);
+
+        // 2. 吹口端：回波 + 笛脑短腔（竹笛） + 高吹口串联声惯量（洞箫）
+        let p_from_l1 = self.l1_bwd.read_cubic(d_l1);
+        let p_cork = if self.r_cork > 1e-4 {
+            let d_cork = (rt_total * self.r_cork).clamp(1.5, (MAX_CORK_DELAY - 4) as f32);
+            let c_ret = self.cork_line.read(d_cork);
+            // 笛脑为闭端正反射（+0.96）
+            self.cork_line.push((0.96 * p_from_l1).clamp(-2.0, 2.0));
+            0.18 * c_ret
+        } else {
+            0.0
+        };
+
+        // 吹口串联声惯量形成高频软反射边界（洞箫 ~2.2 kHz，竹笛 ~6.8 kHz）
+        let emb_alpha = (TWO_PI * self.f_emb_inertance / self.sample_rate).clamp(0.05, 0.85);
+        self.emb_lp += emb_alpha * (p_from_l1 - self.emb_lp);
+        // 开管吹口端负反射（-0.91）
+        let p_emb_refl = -0.91 * self.emb_lp + p_cork;
+
+        // 3. 2x 过采样（96 kHz）射流非线性激励结
+        // 斯特劳哈尔锁相：风门收紧度调节有效射流距 W，使 Sr 稳定在 ~0.30
+        let tight = ctrl.embouchure_tightness.clamp(0.0, 1.0);
+        let sr_phase = (0.52 - 0.14 * tight) * lip_comp;
+        let tau_jet_96k = ((2.0 * self.sample_rate / self.f0_smooth) * sr_phase)
+            .clamp(4.0, (MAX_JET_DELAY - 4) as f32);
+        let p_emb_mid = 0.5 * (self.prev_p_emb + p_from_l1);
+        self.prev_p_emb = p_from_l1;
+
+        let j0 = self.jet_substep(p_emb_mid, v_jet, tau_jet_96k, tongue_burst, flut_depth * flut_wave);
+        let j1 = self.jet_substep(p_from_l1, v_jet, tau_jet_96k, 0.0, flut_depth * flut_wave);
+        let jet_exc = self.decim_jet.decimate(j0, j1);
+
+        let p_l1_fwd_in = (p_emb_refl + jet_exc).clamp(-2.5, 2.5);
+        self.l1_fwd.push(p_l1_fwd_in);
+
+        // 4. 膜孔三端口散射结（竹笛启用 96 kHz 离散梯度 Duffing 笛膜；洞箫直通零开销）
+        let p1_plus = self.l1_fwd.read_cubic(d_l1);
+        let p2_minus = self.l2_bwd.read_cubic(d_l2);
+        let (p1_minus, p2_plus, dimo_rad) = if let Some(mut dimo) = self.dimo {
+            let dt_96k = 1.0 / (self.sample_rate * 2.0);
+            let p1_mid = 0.5 * (self.prev_p1_plus + p1_plus);
+            let p2_mid = 0.5 * (self.prev_p2_minus + p2_minus);
+            self.prev_p1_plus = p1_plus;
+            self.prev_p2_minus = p2_minus;
+
+            let (l0, r0, rad0) = dimo.scatter(p1_mid, p2_mid, dt_96k);
+            let (l1, r1, rad1) = dimo.scatter(p1_plus, p2_minus, dt_96k);
+            self.dimo = Some(dimo);
+            (
+                self.decim_dimo_l.decimate(l0, l1),
+                self.decim_dimo_r.decimate(r0, r1),
+                self.decim_dimo_rad.decimate(rad0, rad1),
+            )
+        } else {
+            (p2_minus, p1_plus, 0.0)
+        };
+        self.l1_bwd.push(p1_minus);
+
+        // 5. 下段波导 + 粘热边界层滤波 + 指孔拍打脉冲 + 开管端双工分频辐射
+        let slap_raw = ctrl.finger_slap_impulse.clamp(-0.8, 0.8);
+        self.slap_lp += 0.08 * (slap_raw - self.slap_lp);
+        let slap = self.slap_lp;
+        self.l2_fwd.push((p2_plus + 0.22 * slap).clamp(-2.5, 2.5));
+        let p_end_raw = self.l2_fwd.read_cubic(d_l2);
+        let p_end = self.vt_filter.process(p_end_raw);
+
+        self.diplexer.set_cutoff(self.f_c_holes, self.sample_rate);
+        let (p_lp, p_hp) = self.diplexer.split(p_end);
+        // 开管指孔负反射
+        self.l2_bwd.push((-0.955 * p_lp + 0.16 * slap).clamp(-2.5, 2.5));
+
+        // 总辐射声场 = 音孔/管端高通辐射 + 吹口侧微辐射 + 笛膜单极加速度辐射（竹笛特有清脆穿透）
+        let bore_rad = if self.is_dongxiao {
+            0.26 * p_hp + 0.62 * p_lp + 0.16 * jet_exc
+        } else {
+            p_hp + 0.14 * p_lp + 0.14 * jet_exc
+        };
+        let mono = self.dc_out.process(0.85 * bore_rad + 0.95 * dimo_rad);
+        // 物理双耳声源分离：经低通与 dc_side 隔直，防止洞箫/竹笛侧通道泄漏未滤波高频气声或直流偏移
+        let (side_raw, side_lp_hz) = if self.is_dongxiao {
+            (0.08 * p_lp - 0.06 * p_hp, 1800.0_f32)
+        } else {
+            (0.09 * dimo_rad - 0.07 * p_hp, 4200.0_f32)
+        };
+        let side_a = (TWO_PI * side_lp_hz / self.sample_rate).clamp(0.06, 0.75);
+        self.side_lp += side_a * (side_raw - self.side_lp);
+        let side = self.dc_side.process(self.side_lp);
+        let left = (mono + side).clamp(-1.5, 1.5);
+        let right = (mono - side).clamp(-1.5, 1.5);
+        (left, right)
+    }
+}
+
+/// 竹笛实时物理引擎包装（基于统一内核 A）。
+#[derive(Clone)]
+pub struct CoupledDiziEngine {
+    /// 竹笛本体 11 维物理参数。
+    pub params: DiziParams,
+    core: JetCylindricalBore,
+}
+
+impl CoupledDiziEngine {
+    /// 构造竹笛实时物理引擎。
+    pub fn new(sample_rate: f32, params: DiziParams) -> Self {
+        Self {
+            params,
+            core: JetCylindricalBore::new_dizi(sample_rate, params),
+        }
+    }
+
+    /// 重置竹笛引擎状态。
+    pub fn reset(&mut self) {
+        self.core.reset();
+    }
+
+    /// 处理单样本，返回立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
+        self.core.tick(ctrl)
+    }
+}
+
+/// 洞箫实时物理引擎包装（基于统一内核 A）。
+#[derive(Clone)]
+pub struct CoupledDongxiaoEngine {
+    /// 洞箫本体 8 维物理参数。
+    pub params: DongxiaoParams,
+    core: JetCylindricalBore,
+}
+
+impl CoupledDongxiaoEngine {
+    /// 构造洞箫实时物理引擎。
+    pub fn new(sample_rate: f32, params: DongxiaoParams) -> Self {
+        Self {
+            params,
+            core: JetCylindricalBore::new_dongxiao(sample_rate, params),
+        }
+    }
+
+    /// 重置洞箫引擎状态。
+    pub fn reset(&mut self) {
+        self.core.reset();
+    }
+
+    /// 处理单样本，返回立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
+        self.core.tick(ctrl)
+    }
+}
+
+// ============================================================================
+// CMA-ES 0.05 ms 解析无源红线与小信号 Hopf 分岔起振预筛器
+// ============================================================================
+
+/// CMA-ES 候选参数极速解析预筛结果。
+#[derive(Clone, Copy, Debug)]
+pub struct PrescreenResult {
+    /// 是否通过全部无源红线与起振判据。
+    pub passed: bool,
+    /// 64 频点最大线性环路反射率（红线 $\le 0.998$）。
+    pub max_loop_refl: f32,
+    /// 目标基频处小信号 Hopf 环路实部增益 $\Gamma_0$（要求 $> 1.05$）。
+    pub hopf_gamma0: f32,
+    /// 寄生高频环路增益 $\Gamma_{\text{parasitic}}$（要求 $< 0.95$）。
+    pub parasitic_gamma: f32,
+    /// 连续漏斗惩罚值（通过时为 `0.0`，未通过时提供平滑梯度引导种群回流可起振物理流形）。
+    pub penalty: f32,
+}
+
+fn eval_funnel_penalty(max_loop_refl: f32, hopf_gamma0: f32, parasitic_gamma: f32, extra_violation: bool) -> PrescreenResult {
+    let mut penalty = 0.0_f32;
+    if extra_violation {
+        penalty += 200.0;
+    }
+    if max_loop_refl > 0.998 {
+        let d = max_loop_refl - 0.998;
+        penalty += 120.0 + 4000.0 * d * d;
+    }
+    if hopf_gamma0 < 1.05 {
+        let d = 1.05 - hopf_gamma0;
+        penalty += 50.0 + 30.0 * d * d;
+    }
+    if parasitic_gamma > 0.95 {
+        let d = parasitic_gamma - 0.95;
+        penalty += 50.0 + 40.0 * d * d;
+    }
+    PrescreenResult {
+        passed: penalty == 0.0,
+        max_loop_refl,
+        hopf_gamma0,
+        parasitic_gamma,
+        penalty,
+    }
+}
+
+/// 扫描 64 个对数频率点检查粘热滤波 + 端接反射的线性无源上限。
+fn max_passive_loop_refl(vt: &ViscoThermalFilter, base_refl: f32, sample_rate: f32) -> f32 {
+    let mut max_r = 0.0_f32;
+    let f_min = 60.0_f32;
+    let f_max = sample_rate * 0.48;
+    let log_ratio = libm::logf(f_max / f_min);
+    for i in 0..64 {
+        let t = (i as f32) / 63.0;
+        let f = f_min * libm::expf(t * log_ratio);
+        let w = TWO_PI * f / sample_rate;
+        let r = base_refl * vt.mag_at(w);
+        if r > max_r {
+            max_r = r;
+        }
+    }
+    max_r
+}
+
+/// 唢呐 0.05 ms 解析预筛。
+pub fn prescreen_suona(p: &SuonaParams, target_f0: f32, sample_rate: f32) -> PrescreenResult {
+    let vt = ViscoThermalFilter::from_alpha(p.alpha_wall, sample_rate);
+    let max_r = max_passive_loop_refl(&vt, 0.982, sample_rate);
+    let w0 = TWO_PI * target_f0.clamp(140.0, 2000.0) / sample_rate;
+    let bore_q = 1.0 / (1.0 - 0.982 * vt.mag_at(w0)).max(0.02);
+    let y_reed_lin = p.g_reed_0 * 0.59 / (1.0 + p.zeta_reed * 0.35);
+    let gamma0 = y_reed_lin * bore_q * 0.25;
+    let w_hi = (w0 * 4.0).min(PI * 0.92);
+    let parasitic = y_reed_lin * (1.0 / (1.0 - 0.982 * vt.mag_at(w_hi)).max(0.05)) * 0.10;
+    let bad = p.kappa_apex < 0.0 || p.r_staple.abs() >= 0.95 || p.eps_beat <= 0.0;
+    eval_funnel_penalty(max_r, gamma0, parasitic, bad)
+}
+
+/// 陶埙 0.05 ms 解析预筛。
+pub fn prescreen_xun(p: &XunParams, _target_f0: f32, _sample_rate: f32) -> PrescreenResult {
+    let max_r = (1.0 - 1.0 / p.q_helm_0.max(2.0)).clamp(0.0, 0.999);
+    // 赫姆霍兹小信号 Hopf 增益：射流跨导 * Q / b_jet
+    let gamma0 = (0.48 * 0.55 / p.b_jet_soft.max(0.05)) * (p.q_helm_0 / 18.0);
+    let parasitic = (0.045 * p.q_helm_0 / 35.0).min(1.5);
+    let bad = p.q_helm_0 < 5.0 || p.r_vortex_nl <= 0.0 || p.fc1_ratio <= 1.5;
+    eval_funnel_penalty(max_r, gamma0, parasitic, bad)
+}
+
+/// 竹笛 0.05 ms 解析预筛（含笛膜势能正定判别式 $3 k_1 k_3 - k_2^2 > 0$）。
+pub fn prescreen_dizi(p: &DiziParams, target_f0: f32, sample_rate: f32) -> PrescreenResult {
+    let vt = ViscoThermalFilter::from_alpha(p.alpha_bamboo, sample_rate);
+    let max_r = max_passive_loop_refl(&vt, 0.955 * 0.91, sample_rate);
+    let w0 = TWO_PI * target_f0.clamp(220.0, 2200.0) / sample_rate;
+    let r_w0 = 0.955 * 0.91 * vt.mag_at(w0);
+    let gamma0 = (p.g_jet_0 * 0.46 / p.b_jet_ratio.max(0.05)) * (0.28 / (1.0 - r_w0).max(0.03));
+    let w_hi = (w0 * 4.0).min(PI * 0.92);
+    let r_hi = 0.955 * 0.91 * vt.mag_at(w_hi);
+    let parasitic = (p.g_jet_0 * 0.12 / p.b_jet_ratio.max(0.05)) * (0.12 / (1.0 - r_hi).max(0.08));
+    // 势能恒正定条件：beta_asym^2 < 3.0
+    let bad = p.beta_asym * p.beta_asym >= 2.95 || p.p_dimo_th <= 0.01;
+    eval_funnel_penalty(max_r, gamma0, parasitic, bad)
+}
+
+/// 洞箫 0.05 ms 解析预筛。
+pub fn prescreen_dongxiao(p: &DongxiaoParams, target_f0: f32, sample_rate: f32) -> PrescreenResult {
+    let vt = ViscoThermalFilter::from_alpha(p.alpha_bamboo, sample_rate);
+    let max_r = max_passive_loop_refl(&vt, 0.955 * 0.91, sample_rate);
+    let w0 = TWO_PI * target_f0.clamp(180.0, 1400.0) / sample_rate;
+    let r_w0 = 0.955 * 0.91 * vt.mag_at(w0);
+    let gamma0 = (p.g_jet_0 * 0.46 / p.b_jet_ratio.max(0.05)) * (0.45 / (1.0 - r_w0).max(0.03));
+    let w_hi = (w0 * 4.0).min(PI * 0.92);
+    let r_hi = 0.955 * 0.91 * vt.mag_at(w_hi);
+    let parasitic = (p.g_jet_0 * 0.08 / p.b_jet_ratio.max(0.05)) * (0.10 / (1.0 - r_hi).max(0.08));
+    let bad = p.b_jet_ratio <= 0.05 || p.f_emb_inertance < 400.0;
+    eval_funnel_penalty(max_r, gamma0, parasitic, bad)
+}
+
+// ============================================================================
+// 单元测试：无源有界性、自激起振、音准、哭腔压音、笛膜非线性与跨调缩放
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FS: f32 = 48_000.0;
+
+    fn estimate_f0_autocorr(buf: &[f32], sr: f32, min_hz: f32, max_hz: f32) -> f32 {
+        let min_lag = (sr / max_hz) as usize;
+        let max_lag = ((sr / min_hz) as usize).min(buf.len() / 2);
+        let mut best_lag = min_lag;
+        let mut best_r = -1e30_f32;
+        for lag in min_lag..=max_lag {
+            let mut sum = 0.0_f32;
+            let n = buf.len() - lag;
+            for i in 0..n {
+                sum += buf[i] * buf[i + lag];
+            }
+            if sum > best_r {
+                best_r = sum;
+                best_lag = lag;
+            }
+        }
+        sr / (best_lag as f32)
+    }
+
+    #[test]
+    fn visco_thermal_filter_is_strictly_passive() {
+        for &alpha in &[0.004_f32, 0.014, 0.04] {
+            let vt = ViscoThermalFilter::from_alpha(alpha, FS);
+            let max_r = max_passive_loop_refl(&vt, 1.0, FS);
+            assert!(max_r < 0.999, "visco-thermal filter exceeded unity: {max_r}");
+            // 高频衰减应大于低频
+            let mag_lo = vt.mag_at(TWO_PI * 200.0 / FS);
+            let mag_hi = vt.mag_at(TWO_PI * 8000.0 / FS);
+            assert!(mag_hi < mag_lo, "expected HF rolloff: lo={mag_lo}, hi={mag_hi}");
+        }
+    }
+
+    #[test]
+    fn suona_self_oscillates_bounded_and_bends_down_with_lip_bend() {
+        let mut eng = CoupledSuonaEngine::new(FS, SuonaParams::default());
+        let mut straight = [0.0_f32; 4096];
+        let mut ctrl = SuonaControl {
+            breath_pressure: 0.78,
+            fingering_hz: 440.0,
+            open_holes: 3,
+            lip_bend: 0.0,
+            vocal_formant_hz: 920.0,
+            flutter: 0.0,
+        };
+        for i in 0..12_000 {
+            let (l, r) = eng.tick(&ctrl);
+            assert!(l.is_finite() && r.is_finite());
+            assert!(l.abs() <= 1.5 && r.abs() <= 1.5);
+            if i >= 12_000 - 4096 {
+                straight[i - (12_000 - 4096)] = l;
+            }
+        }
+        let rms: f32 = libm::sqrtf(straight.iter().map(|x| x * x).sum::<f32>() / straight.len() as f32);
+        assert!(rms > 0.02, "suona failed to self-oscillate: rms={rms}");
+        let f_straight = estimate_f0_autocorr(&straight, FS, 320.0, 700.0);
+
+        // 哭腔大压音（lip_bend = -0.85）
+        ctrl.lip_bend = -0.85;
+        ctrl.vocal_formant_hz = 640.0;
+        let mut bent = [0.0_f32; 4096];
+        for i in 0..10_000 {
+            let (l, _) = eng.tick(&ctrl);
+            assert!(l.is_finite());
+            if i >= 10_000 - 4096 {
+                bent[i - (10_000 - 4096)] = l;
+            }
+        }
+        let f_bent = estimate_f0_autocorr(&bent, FS, 260.0, 700.0);
+        let cents_drop = 1200.0 * libm::log2f(f_straight / f_bent);
+        assert!(
+            cents_drop > 120.0,
+            "suona lip_bend should drop pitch significantly: straight={f_straight:.1} Hz, bent={f_bent:.1} Hz, drop={cents_drop:.1} cents"
+        );
+    }
+
+    #[test]
+    fn xun_helmholtz_oscillates_and_shades_down() {
+        let mut eng = CoupledXunEngine::new(FS, 261.63, XunParams::default());
+        let mut ctrl = XunControl {
+            breath_pressure: 0.72,
+            target_hz: 329.63,
+            custom_holes: None,
+            shade: 0.0,
+        };
+        let mut straight = [0.0_f32; 4096];
+        for i in 0..14_000 {
+            let (l, r) = eng.tick(&ctrl);
+            assert!(l.is_finite() && r.is_finite());
+            if i >= 14_000 - 4096 {
+                straight[i - (14_000 - 4096)] = l;
+            }
+        }
+        let rms = libm::sqrtf(straight.iter().map(|x| x * x).sum::<f32>() / straight.len() as f32);
+        assert!(rms > 0.01, "xun failed to oscillate: rms={rms}");
+        let f_straight = estimate_f0_autocorr(&straight, FS, 160.0, 600.0);
+
+        ctrl.shade = 0.55;
+        let mut shaded = [0.0_f32; 4096];
+        for i in 0..10_000 {
+            let (l, _) = eng.tick(&ctrl);
+            assert!(l.is_finite());
+            if i >= 10_000 - 4096 {
+                shaded[i - (10_000 - 4096)] = l;
+            }
+        }
+        let f_shaded = estimate_f0_autocorr(&shaded, FS, 140.0, 600.0);
+        assert!(
+            f_shaded < f_straight * 0.94,
+            "xun shading should lower pitch: straight={f_straight:.1} Hz, shaded={f_shaded:.1} Hz"
+        );
+    }
+
+    #[test]
+    fn dizi_and_dongxiao_oscillate_and_prescreen_passes_defaults() {
+        assert!(prescreen_suona(&SuonaParams::default(), 440.0, FS).passed);
+        assert!(prescreen_xun(&XunParams::default(), 261.63, FS).passed);
+        assert!(prescreen_dizi(&DiziParams::default(), 523.25, FS).passed);
+        assert!(prescreen_dongxiao(&DongxiaoParams::default(), 293.66, FS).passed);
+
+        let mut dizi = CoupledDiziEngine::new(FS, DiziParams::default());
+        let mut xiao = CoupledDongxiaoEngine::new(FS, DongxiaoParams::default());
+        let ctrl_dizi = JetWindControl {
+            breath_pressure: 0.85,
+            target_hz: 587.33,
+            embouchure_tightness: 0.55,
+            ..Default::default()
+        };
+        let ctrl_xiao = JetWindControl {
+            breath_pressure: 0.72,
+            target_hz: 293.66,
+            embouchure_tightness: 0.35,
+            vib_ref_pressure: 0.72,
+            ..Default::default()
+        };
+        let mut e_dizi = 0.0_f32;
+        let mut e_xiao = 0.0_f32;
+        for i in 0..12_000 {
+            let (dl, dr) = dizi.tick(&ctrl_dizi);
+            let (xl, xr) = xiao.tick(&ctrl_xiao);
+            assert!(dl.is_finite() && dr.is_finite() && xl.is_finite() && xr.is_finite());
+            if i >= 8_000 {
+                e_dizi += dl * dl;
+                e_xiao += xl * xl;
+            }
+        }
+        assert!(e_dizi > 0.5, "dizi failed to oscillate: energy={e_dizi}");
+        assert!(e_xiao > 0.2, "dongxiao failed to oscillate: energy={e_xiao}");
+    }
+}

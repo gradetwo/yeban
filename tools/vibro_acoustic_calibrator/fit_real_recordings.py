@@ -295,7 +295,7 @@ def main():
     try:
         configs = [
             (
-                "guqin", 0, build_guqin_system, SEG_DIR / "ref_guqin.wav", 130.1, False,
+                "guqin", 0, build_guqin_system, SEG_DIR / "ref_guqin_clean.wav", 130.1, False,
                 [(0.9965, 0.9994), (0.04, 0.38), (0.10, 0.32), (0.10, 0.78), (0.08, 0.72)],
             ),
             (
@@ -307,7 +307,7 @@ def main():
                 [(0.9920, 0.9988), (0.03, 0.34), (0.09, 0.28), (0.25, 0.92), (0.05, 0.65)],
             ),
             (
-                "sanxian", 3, build_sanxian_system, SEG_DIR / "ref_sanxian.wav", 366.4, False,
+                "sanxian", 3, build_sanxian_system, SEG_DIR / "ref_sanxian_clean.wav", 366.4, False,
                 [(0.9910, 0.9985), (0.03, 0.34), (0.10, 0.30), (0.25, 0.92), (0.05, 0.65)],
             ),
             (

@@ -358,11 +358,11 @@ pub struct CoupledGuqinEngine {
 impl CoupledGuqinEngine {
     /// 默认标定参数。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9985,
-        lp_alpha: 0.3100,
-        pluck_pos: 0.1775,
-        hardness: 0.6100,
-        body_lp_alpha: 0.3400,
+        loop_gain: 0.9973,
+        lp_alpha: 0.3732,
+        pluck_pos: 0.2767,
+        hardness: 0.4349,
+        body_lp_alpha: 0.6299,
     };
 
     /// 物理建模参数或接口成员。
@@ -1121,11 +1121,11 @@ pub struct CoupledSanxianEngine {
 impl CoupledSanxianEngine {
     /// 默认标定参数。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9934,
-        lp_alpha: 0.05135,
-        pluck_pos: 0.104,
-        hardness: 0.52,
-        body_lp_alpha: 0.3443,
+        loop_gain: 0.9976,
+        lp_alpha: 0.0420,
+        pluck_pos: 0.1040,
+        hardness: 0.6286,
+        body_lp_alpha: 0.1180,
     };
 
     /// 物理建模参数或接口成员。

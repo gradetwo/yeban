@@ -1,0 +1,596 @@
+//! 中国民乐四大吹管乐器（唢呐、陶埙、竹笛、洞箫）三大统一物理内核实验演示。
+//!
+//! 渲染 4 首传统风格独奏片段 WAV 供听感验收（干声引擎 + 轻量自然声场厅堂混响）：
+//! 1. `wind_suona_bainiao.wav` — 唢呐（连贯饱满长气息、铜碗穿透力、哭腔压音与花舌）
+//! 2. `wind_xun_chuge.wav` — 陶埙（低音 G 调大埙，悠远空灵长乐句、俯吹压音与远场回响）
+//! 3. `wind_dizi_gusu.wav` — 竹笛（曲笛，pp→ff 流畅起振、笛膜渐强绽放、打音、吐音与花舌）
+//! 4. `wind_dongxiao_pingsha.wav` — 洞箫（长细竹管，丝绒边棱气声与腹震音三联动）
+
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
+use std::path::Path;
+
+use yeban_dsp::coupled_winds::{
+    CoupledDiziEngine, CoupledDongxiaoEngine, CoupledSuonaEngine, CoupledXunEngine, DiziParams,
+    DongxiaoParams, JetWindControl, SuonaControl, SuonaParams, XunControl, XunParams,
+};
+
+const FS: usize = 48_000;
+const FS_F: f32 = 48_000.0;
+
+/// 轻量 4 通道 Hadamard FDN 立体声自然厅堂混响（仅用于试听 Demo 声场，不改变干声物理引擎）。
+struct SimpleHallReverb {
+    ap1: Vec<f32>,
+    ap2: Vec<f32>,
+    ap_pos: [usize; 2],
+    lines: [Vec<f32>; 4],
+    pos: [usize; 4],
+    lp: [f32; 4],
+    lfo_phase: f32,
+    fb: f32,
+    damp: f32,
+    wet: f32,
+}
+
+impl SimpleHallReverb {
+    fn new(rt60_s: f32, damp_hz: f32, wet: f32) -> Self {
+        // 2 级输入全通扩散 + 4 通道微调制 Hadamard FDN（消除单频驻波峰）
+        let lens = [1657, 2111, 2683, 3313];
+        let avg_delay_s = (lens.iter().sum::<usize>() as f32 / 4.0) / FS_F;
+        let fb = libm::powf(10.0, -3.0 * avg_delay_s / rt60_s.max(0.25)).clamp(0.25, 0.90);
+        let damp = (2.0 * core::f32::consts::PI * damp_hz / FS_F).clamp(0.05, 0.85);
+        Self {
+            ap1: vec![0.0; 347],
+            ap2: vec![0.0; 523],
+            ap_pos: [0; 2],
+            lines: [
+                vec![0.0; lens[0]],
+                vec![0.0; lens[1]],
+                vec![0.0; lens[2]],
+                vec![0.0; lens[3]],
+            ],
+            pos: [0; 4],
+            lp: [0.0; 4],
+            lfo_phase: 0.0,
+            fb,
+            damp,
+            wet,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let in_m = 0.5 * (l + r);
+        let in_s = 0.5 * (l - r);
+        // 2 级 Schroeder 全通扩散，打散纯音相位相干
+        let g_ap = 0.58;
+        let d1 = self.ap1[self.ap_pos[0]];
+        let v1 = in_m - g_ap * d1;
+        let o1 = d1 + g_ap * v1;
+        self.ap1[self.ap_pos[0]] = v1;
+        self.ap_pos[0] = (self.ap_pos[0] + 1) % self.ap1.len();
+
+        let d2 = self.ap2[self.ap_pos[1]];
+        let v2 = o1 - g_ap * d2;
+        let diff_m = d2 + g_ap * v2;
+        self.ap2[self.ap_pos[1]] = v2;
+        self.ap_pos[1] = (self.ap_pos[1] + 1) % self.ap2.len();
+
+        self.lfo_phase = (self.lfo_phase + 2.0 * core::f32::consts::PI * 0.43 / FS_F)
+            % (2.0 * core::f32::consts::PI);
+        let mod_off = [
+            10.0 + 3.0 * libm::sinf(self.lfo_phase),
+            10.0 + 3.0 * libm::cosf(self.lfo_phase * 1.13),
+            10.0 - 3.0 * libm::sinf(self.lfo_phase * 0.87),
+            10.0 - 3.0 * libm::cosf(self.lfo_phase * 0.97),
+        ];
+
+        for i in 0..4 {
+            let len = self.lines[i].len();
+            let off = mod_off[i];
+            let oi = off as usize;
+            let frac = off - oi as f32;
+            // self.pos[i] 指向最旧样本（len 样本前），+oi 即读取 len - oi 样本前的长延迟线
+            let idx0 = (self.pos[i] + oi) % len;
+            let idx1 = (idx0 + 1) % len;
+            let raw = self.lines[i][idx0] * (1.0 - frac) + self.lines[i][idx1] * frac;
+            self.lp[i] += self.damp * (raw - self.lp[i]);
+        }
+        let y = self.lp;
+        let s0 = 0.5 * (y[0] + y[1] + y[2] + y[3]);
+        let s1 = 0.5 * (y[0] - y[1] + y[2] - y[3]);
+        let s2 = 0.5 * (y[0] + y[1] - y[2] - y[3]);
+        let s3 = 0.5 * (y[0] - y[1] - y[2] + y[3]);
+
+        let next = [
+            self.fb * s0 + 0.42 * (diff_m + in_s),
+            self.fb * s1 + 0.42 * (diff_m - in_s),
+            self.fb * s2 + 0.42 * (diff_m - 0.5 * in_s),
+            self.fb * s3 + 0.42 * (diff_m + 0.5 * in_s),
+        ];
+        for i in 0..4 {
+            self.lines[i][self.pos[i]] = next[i];
+            self.pos[i] = (self.pos[i] + 1) % self.lines[i].len();
+        }
+        let wet_l = 0.55 * (y[0] + y[2]) + 0.25 * (y[1] - y[3]);
+        let wet_r = 0.55 * (y[1] + y[3]) + 0.25 * (y[2] - y[0]);
+        let dry = 1.0 - 0.30 * self.wet;
+        (dry * l + self.wet * wet_l, dry * r + self.wet * wet_r)
+    }
+}
+
+fn apply_hall(samples: &mut Vec<(f32, f32)>, rt60_s: f32, damp_hz: f32, wet: f32, tail_s: f32) {
+    let mut rev = SimpleHallReverb::new(rt60_s, damp_hz, wet);
+    for s in samples.iter_mut() {
+        *s = rev.process(s.0, s.1);
+    }
+    let tail_n = (tail_s * FS_F) as usize;
+    for _ in 0..tail_n {
+        samples.push(rev.process(0.0, 0.0));
+    }
+}
+
+/// 严格单声道厅堂混响（对称汇聚 FDN 四路输出，消除纯音/管乐左右相位抵消与摆动，适合调音审听）。
+fn apply_hall_mono(samples: &mut Vec<f32>, rt60_s: f32, damp_hz: f32, wet: f32, tail_s: f32) {
+    let mut rev = SimpleHallReverb::new(rt60_s, damp_hz, wet);
+    for s in samples.iter_mut() {
+        let (l, r) = rev.process(*s, *s);
+        *s = 0.5 * (l + r);
+    }
+    let tail_n = (tail_s * FS_F) as usize;
+    for _ in 0..tail_n {
+        let (l, r) = rev.process(0.0, 0.0);
+        samples.push(0.5 * (l + r));
+    }
+}
+
+fn write_wav_mono_16(path: &Path, samples: &[f32], sample_rate: u32) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let mut peak = 1e-6_f32;
+    for &x in samples {
+        peak = peak.max(x.abs());
+    }
+    let norm = (0.88 / peak).min(6.0);
+
+    let file = File::create(path).expect("create wav");
+    let mut w = BufWriter::new(file);
+    let num_samples = samples.len() as u32;
+    let byte_rate = sample_rate * 2;
+    let data_bytes = num_samples * 2;
+
+    w.write_all(b"RIFF").unwrap();
+    w.write_all(&(36 + data_bytes).to_le_bytes()).unwrap();
+    w.write_all(b"WAVE").unwrap();
+    w.write_all(b"fmt ").unwrap();
+    w.write_all(&16u32.to_le_bytes()).unwrap();
+    w.write_all(&1u16.to_le_bytes()).unwrap();
+    w.write_all(&1u16.to_le_bytes()).unwrap();
+    w.write_all(&sample_rate.to_le_bytes()).unwrap();
+    w.write_all(&byte_rate.to_le_bytes()).unwrap();
+    w.write_all(&2u16.to_le_bytes()).unwrap();
+    w.write_all(&16u16.to_le_bytes()).unwrap();
+    w.write_all(b"data").unwrap();
+    w.write_all(&data_bytes.to_le_bytes()).unwrap();
+
+    for &x in samples {
+        let s = (x * norm).clamp(-1.0, 1.0);
+        w.write_all(&((s * 32767.0) as i16).to_le_bytes()).unwrap();
+    }
+    w.flush().unwrap();
+}
+
+fn write_wav_stereo_16(path: &Path, samples: &[(f32, f32)], sample_rate: u32) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let mut peak = 1e-6_f32;
+    for &(l, r) in samples {
+        peak = peak.max(l.abs()).max(r.abs());
+    }
+    let norm = (0.88 / peak).min(6.0);
+
+    let file = File::create(path).expect("create wav");
+    let mut w = BufWriter::new(file);
+    let num_samples = samples.len() as u32;
+    let byte_rate = sample_rate * 4;
+    let data_bytes = num_samples * 4;
+
+    w.write_all(b"RIFF").unwrap();
+    w.write_all(&(36 + data_bytes).to_le_bytes()).unwrap();
+    w.write_all(b"WAVE").unwrap();
+    w.write_all(b"fmt ").unwrap();
+    w.write_all(&16u32.to_le_bytes()).unwrap();
+    w.write_all(&1u16.to_le_bytes()).unwrap();
+    w.write_all(&2u16.to_le_bytes()).unwrap();
+    w.write_all(&sample_rate.to_le_bytes()).unwrap();
+    w.write_all(&byte_rate.to_le_bytes()).unwrap();
+    w.write_all(&4u16.to_le_bytes()).unwrap();
+    w.write_all(&16u16.to_le_bytes()).unwrap();
+    w.write_all(b"data").unwrap();
+    w.write_all(&data_bytes.to_le_bytes()).unwrap();
+
+    for &(l, r) in samples {
+        let sl = (l * norm).clamp(-1.0, 1.0);
+        let sr = (r * norm).clamp(-1.0, 1.0);
+        w.write_all(&((sl * 32767.0) as i16).to_le_bytes()).unwrap();
+        w.write_all(&((sr * 32767.0) as i16).to_le_bytes()).unwrap();
+    }
+    w.flush().unwrap();
+}
+
+fn midi_hz(midi: f32) -> f32 {
+    440.0 * libm::powf(2.0, (midi - 69.0) / 12.0)
+}
+
+fn render_suona_demo(out_dir: &Path) {
+    let mut eng = CoupledSuonaEngine::new(FS_F, SuonaParams::default());
+    // 真实唢呐高穿透力演奏包络：足气丹田支撑 + 干脆单吐/上滑音衔接 + 利落收尾
+    // 双簧片最佳声压甜点（0.695-0.745，既不憋片也不发虚，发挥最大穿透力）
+    let breath_base: f32 = 0.705;
+    let atk_s: f32 = 0.020;
+    let rel_mid_s: f32 = 0.14;
+    let rel_end_s: f32 = 0.20;
+    let vib_rate_hz: f32 = 6.2;
+    let vib_pm_depth: f32 = 0.048;
+
+    // 唢呐《百鸟朝凤》风格片段：(midi, dur_s, breath_scale, open_holes, bend_end, flutter, phrase_end, entry_scoop_cents, tongue_dip)
+    // 融入真实唢呐短倚音（38ms 快打音）与干脆单吐/气滑衔接，彻底告别生硬合成器换音
+    type SuonaNote = (f32, f32, f32, u8, f32, f32, bool, f32, f32);
+    let notes: &[SuonaNote] = &[
+        (62.0, 1.25, 1.00, 0, 0.0, 0.0, false, -30.0, 0.00),   // D4 筒音亮声起势（气冲上挑）
+        (69.0, 0.75, 1.01, 4, 0.0, 0.0, false, -45.0, 0.15),   // A4 大跳上行：干脆短吐 + 上滑音
+        (71.0, 0.65, 1.01, 5, 0.0, 0.0, false, -14.0, 0.06),   // B4 级进紧连（气柱不断）
+        (76.0, 0.045, 1.01, 7, 0.0, 0.0, false, 0.0, 0.00),    // E5 短上倚音（真唢呐活指打音！）
+        (74.0, 1.50, 1.02, 6, -0.22, 0.0, true, 0.0, 0.00),    // D5 饱满长音 + 哭腔收句
+        (71.0, 0.65, 1.01, 5, 0.0, 0.0, false, -24.0, 0.00),   // B4 新乐句干脆吐音起势
+        (69.0, 0.70, 1.01, 4, 0.0, 0.0, false, 18.0, 0.08),    // A4 级进下行
+        (74.0, 0.65, 1.01, 6, 0.0, 0.0, false, -40.0, 0.15),   // D5 大跳上行（短吐上挑）
+        (76.0, 1.15, 1.02, 7, 0.0, 0.45, false, -18.0, 0.08),  // E5 花舌长音（高潮穿云）
+        (74.0, 0.75, 1.01, 6, 0.0, 0.0, false, 16.0, 0.06),    // D5 紧连回落
+        (71.0, 0.042, 1.01, 5, 0.0, 0.0, false, 0.0, 0.00),    // B4 短上倚音（真唢呐叠打音！）
+        (69.0, 1.31, 1.02, 4, -0.18, 0.0, false, 0.0, 0.00),   // A4 饱满托气 + 下滑哭腔
+        (62.0, 2.10, 1.01, 0, 0.0, 0.0, true, 24.0, 0.14),     // D4 筒音厚实归宿（足气利落收尾）
+    ];
+    let mut out = Vec::new();
+    let mut first_in_phrase = true;
+    let total_notes = notes.len();
+    for (idx, &(midi, dur_s, b_scale, holes, bend_end, flutter, phrase_end, entry_scoop, t_dip)) in
+        notes.iter().enumerate()
+    {
+        let n = (dur_s * FS_F) as usize;
+        let f0 = midi_hz(midi);
+        let rel_dur = if idx + 1 == total_notes { rel_end_s } else { rel_mid_s };
+        let breath = (breath_base * b_scale).clamp(0.62, 0.92);
+        let tongue_s: f32 = 0.015;
+        let scoop_s: f32 = if first_in_phrase { 0.048 } else { 0.034 };
+        for i in 0..n {
+            let t = i as f32 / FS_F;
+            let u = i as f32 / n as f32;
+            // 句首干脆起音 + 气冲音头（+8% 瞬时推气）；句内采用短促单吐/紧连，不断气不发虚
+            let env_atk = if first_in_phrase {
+                let au = (t / atk_s).clamp(0.0, 1.0);
+                let rise = 0.5 - 0.5 * libm::cosf(core::f32::consts::PI * au);
+                let push = if t < 0.075 {
+                    let pu = ((t - atk_s).max(0.0) / (0.075 - atk_s)).clamp(0.0, 1.0);
+                    1.0 + 0.08 * (1.0 - pu) * rise
+                } else {
+                    1.0
+                };
+                rise * push
+            } else if t < tongue_s && t_dip > 0.0 {
+                let tu = (t / tongue_s).clamp(0.0, 1.0);
+                1.0 - t_dip * libm::sinf(core::f32::consts::PI * tu)
+            } else if t < 0.055 && t_dip > 0.0 {
+                // 吐音释放后的微小气冲（+4%），带出真实唢呐的音头颗粒感
+                let pu = ((t - tongue_s) / (0.055 - tongue_s)).clamp(0.0, 1.0);
+                1.0 + 0.04 * (1.0 - pu)
+            } else {
+                1.0
+            };
+            // 句尾利落收气；句内全程不断气衔接（零松垮掉气）
+            let env_rel = if phrase_end && (dur_s - t) < rel_dur {
+                let ru = ((dur_s - t) / rel_dur).clamp(0.0, 1.0);
+                0.5 - 0.5 * libm::cosf(core::f32::consts::PI * ru)
+            } else {
+                1.0
+            };
+            // 自然音头滑音（上挑/下垫），体现真实唢呐活指与气滑韵味
+            let scoop_ratio = if entry_scoop != 0.0 && t < scoop_s {
+                let su = (t / scoop_s).clamp(0.0, 1.0);
+                let curve = (1.0 - su) * (1.0 - su);
+                libm::powf(2.0, (entry_scoop * curve) / 1200.0)
+            } else {
+                1.0
+            };
+            // 长音中后段保持稳健腹压支撑（+2.5%，停在双簧片最佳声压甜点不憋片）
+            let sustain_support = if dur_s >= 1.0 {
+                1.0 + 0.025 * u * env_rel
+            } else {
+                1.0
+            };
+            let vib_ramp = ((u - 0.20).max(0.0) / 0.22).min(1.0);
+            let vib_s = if bend_end == 0.0 {
+                libm::sinf(2.0 * core::f32::consts::PI * vib_rate_hz * t) * vib_ramp
+            } else {
+                0.0
+            };
+            let vib_pm = 1.0 + vib_pm_depth * vib_s;
+            let vib_pitch = libm::powf(2.0, (14.0 * vib_s) / 1200.0);
+
+            // 哭腔压音延后至音符后 45% 再下压，非句尾音最后 45 ms 平滑回正
+            let bend = if bend_end != 0.0 && u > 0.52 {
+                let bu = ((u - 0.52) / 0.36).min(1.0);
+                let mut b = bend_end * bu * bu * (3.0 - 2.0 * bu);
+                if !phrase_end && (dur_s - t) < 0.045 {
+                    let back = ((dur_s - t) / 0.045).clamp(0.0, 1.0);
+                    b *= back;
+                }
+                b
+            } else {
+                0.0
+            };
+            let ctrl = SuonaControl {
+                breath_pressure: (breath * env_atk * env_rel * sustain_support * vib_pm).clamp(0.0, 1.25),
+                fingering_hz: (f0 * scoop_ratio * vib_pitch).clamp(140.0, 2200.0),
+                open_holes: holes,
+                lip_bend: bend,
+                vocal_formant_hz: 960.0 + 280.0 * bend,
+                flutter: if u > 0.14 && u < 0.88 { flutter } else { 0.0 },
+            };
+            let (l, r) = eng.tick(&ctrl);
+            out.push(0.5 * (l + r));
+        }
+        if phrase_end {
+            let tail_ctrl = SuonaControl {
+                breath_pressure: 0.0,
+                fingering_hz: f0,
+                open_holes: holes,
+                lip_bend: 0.0,
+                vocal_formant_hz: 960.0,
+                flutter: 0.0,
+            };
+            for _ in 0..(FS / 2) {
+                let (l, r) = eng.tick(&tail_ctrl);
+                out.push(0.5 * (l + r));
+            }
+            first_in_phrase = true;
+        } else {
+            first_in_phrase = false;
+        }
+    }
+    apply_hall_mono(&mut out, 1.85, 4200.0, 0.22, 2.0);
+    write_wav_mono_16(&out_dir.join("wind_suona_bainiao.wav"), &out, FS as u32);
+}
+
+fn render_xun_demo(out_dir: &Path) {
+    // 低音 G 调大埙（G3 = 196 Hz），单声道调音版：去除违和的大幅俯吹走音与立体声相位摆动
+    let mut eng = CoupledXunEngine::new(FS_F, 196.0, XunParams::default());
+    let breath_base: f32 = 0.7460;
+    let atk_s: f32 = 0.0657;
+    let rel_mid_s: f32 = 0.7640;
+    let rel_end_s: f32 = 1.25;
+    let legato_dip_depth: f32 = 0.0260;
+    let legato_dip_s: f32 = 0.0390;
+    let scoop_cents: f32 = -20.0;
+    let scoop_s: f32 = 0.0525;
+    let vib_rate_hz: f32 = 4.536;
+    let vib_pm_depth: f32 = 0.0480;
+
+    // 《楚歌》风格悠远空灵长乐句：(midi, dur_s, breath_scale, shade_target, phrase_end)
+    let notes: &[(f32, f32, f32, f32, bool)] = &[
+        (55.0, 2.10, 0.98, 0.0, false),  // G3 深沉筒音悠长起势
+        (57.0, 1.40, 1.00, 0.0, false),  // A3
+        (60.0, 2.25, 1.01, 0.05, true),  // C4 -> 极轻柔收尾余韵收第一乐句
+        (57.0, 1.40, 0.99, 0.0, false),  // A3 第二乐句
+        (62.0, 1.75, 1.01, 0.0, false),  // D4 舒展高扬
+        (64.0, 2.15, 1.01, 0.05, true),  // E4 -> 极轻柔收尾余韵
+        (62.0, 1.50, 1.00, 0.0, false),  // D4 第三乐句归落
+        (60.0, 1.40, 0.98, 0.0, false),  // C4
+        (57.0, 1.65, 0.98, 0.0, false),  // A3 平稳连奏（去除原先违和的句中俯吹跑调）
+        (55.0, 3.10, 0.98, 0.0, true),   // G3 筒音超长渐弱悠远余韵
+    ];
+    let mut out = Vec::new();
+    let mut first_in_phrase = true;
+    let total_notes = notes.len();
+    for (idx, &(midi, dur_s, b_scale, shade_target, phrase_end)) in notes.iter().enumerate() {
+        let n = (dur_s * FS_F) as usize;
+        let f0 = midi_hz(midi);
+        let rel_dur = if idx + 1 == total_notes { rel_end_s } else { rel_mid_s };
+        let breath = (breath_base * b_scale).clamp(0.55, 1.05);
+        for i in 0..n {
+            let t = i as f32 / FS_F;
+            let u = i as f32 / n as f32;
+            let env_atk = if first_in_phrase {
+                let au = (t / atk_s).clamp(0.0, 1.0);
+                0.5 - 0.5 * libm::cosf(core::f32::consts::PI * au)
+            } else if t < legato_dip_s {
+                let tu = (t / legato_dip_s).clamp(0.0, 1.0);
+                1.0 - legato_dip_depth * libm::sinf(core::f32::consts::PI * tu)
+            } else {
+                1.0
+            };
+            let env_rel = if phrase_end && (dur_s - t) < rel_dur {
+                let ru = ((dur_s - t) / rel_dur).clamp(0.0, 1.0);
+                0.5 - 0.5 * libm::cosf(core::f32::consts::PI * ru)
+            } else {
+                1.0
+            };
+            let scoop_ratio = if first_in_phrase && t < scoop_s {
+                let su = (t / scoop_s).clamp(0.0, 1.0);
+                libm::powf(2.0, (scoop_cents * (1.0 - su) * (1.0 - su)) / 1200.0)
+            } else {
+                1.0
+            };
+            let swell = 0.96 + 0.05 * libm::sinf(core::f32::consts::PI * u);
+            let vib_ramp = ((u - 0.18).max(0.0) / 0.28).min(1.0);
+            let vib_s = libm::sinf(2.0 * core::f32::consts::PI * vib_rate_hz * t) * vib_ramp;
+            let vib_pm = 1.0 + vib_pm_depth * vib_s;
+            let vib_pitch = libm::powf(2.0, (10.0 * vib_s) / 1200.0);
+            let shade = if shade_target > 0.0 && u > 0.65 {
+                let su = ((u - 0.65) / 0.35).min(1.0);
+                shade_target * su * su * (3.0 - 2.0 * su)
+            } else {
+                0.0
+            };
+            let ctrl = XunControl {
+                breath_pressure: (breath * env_atk * env_rel * swell * vib_pm).clamp(0.0, 1.25),
+                target_hz: (f0 * scoop_ratio * vib_pitch).clamp(130.0, 1200.0),
+                custom_holes: None,
+                shade,
+            };
+            let (l, r) = eng.tick(&ctrl);
+            out.push(0.5 * (l + r));
+        }
+        if phrase_end {
+            for _ in 0..(FS * 2 / 3) {
+                let (l, r) = eng.tick(&XunControl {
+                    breath_pressure: 0.0,
+                    target_hz: f0,
+                    ..Default::default()
+                });
+                out.push(0.5 * (l + r));
+            }
+            first_in_phrase = true;
+        } else {
+            first_in_phrase = false;
+        }
+    }
+    apply_hall_mono(&mut out, 3.20, 2100.0, 0.30, 3.0);
+    write_wav_mono_16(&out_dir.join("wind_xun_chuge.wav"), &out, FS as u32);
+}
+
+fn render_dizi_demo(out_dir: &Path) {
+    let mut eng = CoupledDiziEngine::new(FS_F, DiziParams::default());
+    // 《姑苏行》风格曲笛片段：pp->ff 流畅起振与笛膜渐强绽放 + 打音 + 吐音 + 花舌
+    // (midi, dur_s, p_start, p_end, tight, flutter, slap_at_u)
+    let notes: &[(f32, f32, f32, f32, f32, f32, f32)] = &[
+        (74.0, 1.35, 0.46, 1.05, 0.50, 0.0, -1.0), // D5 pp->ff 笛膜渐强绽放
+        (76.0, 0.55, 0.85, 0.88, 0.55, 0.0, 0.08), // E5 打音颗粒
+        (79.0, 0.65, 0.90, 0.95, 0.62, 0.0, 0.06), // G5
+        (81.0, 0.85, 0.95, 1.02, 0.68, 0.55, -1.0),// A5 花舌
+        (79.0, 0.50, 0.86, 0.82, 0.60, 0.0, 0.08), // G5
+        (76.0, 0.45, 0.82, 0.78, 0.54, 0.0, -1.0), // E5
+        (74.0, 0.60, 0.80, 0.85, 0.50, 0.0, 0.06), // D5
+        (71.0, 0.55, 0.78, 0.76, 0.44, 0.0, -1.0), // B4
+        (69.0, 0.65, 0.75, 0.82, 0.40, 0.0, 0.08), // A4
+        (74.0, 1.45, 0.72, 0.96, 0.52, 0.0, -1.0), // D5 悠扬收尾
+    ];
+    let mut out = Vec::new();
+    for &(midi, dur_s, p0, p1, tight, flutter, slap_u) in notes {
+        let n = (dur_s * FS_F) as usize;
+        let f0 = midi_hz(midi);
+        for i in 0..n {
+            let t = i as f32 / FS_F;
+            let u = i as f32 / n as f32;
+            // 音头 14ms 轻吐音
+            let tongue = if t < 0.014 { 0.80 } else { 0.0 };
+            let atk = ((t - 0.012).max(0.0) / 0.026).min(1.0);
+            let rel = ((dur_s - t) / 0.055).min(1.0);
+            let p_env = p0 + (p1 - p0) * u;
+            let vib = 0.055 * libm::sinf(2.0 * core::f32::consts::PI * 5.2 * t) * ((u - 0.2).max(0.0) / 0.3).min(1.0);
+            let slap = if slap_u > 0.0 && (u - slap_u).abs() < 0.008 {
+                0.55
+            } else {
+                0.0
+            };
+            let ctrl = JetWindControl {
+                breath_pressure: p_env * atk * rel * (1.0 + vib),
+                target_hz: f0,
+                embouchure_tightness: tight,
+                tongue_valve: tongue,
+                flutter_depth: if u > 0.18 && u < 0.85 { flutter } else { 0.0 },
+                finger_slap_impulse: slap,
+                vib_ref_pressure: 0.0,
+            };
+            out.push(eng.tick(&ctrl));
+        }
+    }
+    let last_f0 = midi_hz(74.0);
+    for _ in 0..(FS / 4) {
+        out.push(eng.tick(&JetWindControl {
+            breath_pressure: 0.0,
+            target_hz: last_f0,
+            ..Default::default()
+        }));
+    }
+    apply_hall(&mut out, 1.45, 4600.0, 0.20, 1.0);
+    write_wav_stereo_16(&out_dir.join("wind_dizi_gusu.wav"), &out, FS as u32);
+}
+
+fn render_dongxiao_demo(out_dir: &Path) {
+    let mut eng = CoupledDongxiaoEngine::new(FS_F, DongxiaoParams::default());
+    // 《平沙落雁》风格洞箫片段：低音温润筒音 + 丝绒气声 + 腹震音三联动
+    // (midi, dur_s, breath, phrase_end)
+    let notes: &[(f32, f32, f32, bool)] = &[
+        (62.0, 1.55, 0.76, false), // D4 筒音
+        (64.0, 1.00, 0.78, false), // E4
+        (67.0, 1.25, 0.80, false), // G4
+        (69.0, 1.60, 0.84, true),  // A4 腹震音舒展收句
+        (67.0, 0.95, 0.78, false), // G4
+        (64.0, 0.90, 0.74, false), // E4
+        (62.0, 1.25, 0.72, true),  // D4
+        (69.0, 1.15, 0.82, false), // A4
+        (71.0, 1.20, 0.84, false), // B4
+        (69.0, 1.05, 0.78, false), // A4
+        (62.0, 2.10, 0.74, true),  // D4 幽远落音
+    ];
+    let mut out = Vec::new();
+    let mut first_in_phrase = true;
+    for &(midi, dur_s, breath, phrase_end) in notes {
+        let n = (dur_s * FS_F) as usize;
+        let f0 = midi_hz(midi);
+        for i in 0..n {
+            let t = i as f32 / FS_F;
+            let u = i as f32 / n as f32;
+            let atk = if first_in_phrase {
+                (t / 0.070).min(1.0)
+            } else {
+                0.86 + 0.14 * (t / 0.045).min(1.0)
+            };
+            let rel = if phrase_end {
+                ((dur_s - t) / 0.22).min(1.0)
+            } else {
+                1.0
+            };
+            // 腹震音（4.5 Hz 气压波动，通过引擎内部 kappa_lip 自动联动音高/响度/气声潮汐）
+            let vib_ramp = ((u - 0.20).max(0.0) / 0.32).min(1.0);
+            let p_vib = breath * (1.0 + 0.14 * vib_ramp * libm::sinf(2.0 * core::f32::consts::PI * 4.5 * t));
+            let ctrl = JetWindControl {
+                breath_pressure: p_vib * atk * rel,
+                target_hz: f0,
+                embouchure_tightness: 0.34,
+                tongue_valve: 0.0,
+                flutter_depth: 0.0,
+                finger_slap_impulse: 0.0,
+                vib_ref_pressure: breath,
+            };
+            out.push(eng.tick(&ctrl));
+        }
+        if phrase_end {
+            for _ in 0..(FS / 4) {
+                out.push(eng.tick(&JetWindControl {
+                    breath_pressure: 0.0,
+                    target_hz: f0,
+                    ..Default::default()
+                }));
+            }
+            first_in_phrase = true;
+        } else {
+            first_in_phrase = false;
+        }
+    }
+    apply_hall(&mut out, 2.10, 2800.0, 0.28, 1.5);
+    write_wav_stereo_16(&out_dir.join("wind_dongxiao_pingsha.wav"), &out, FS as u32);
+}
+
+fn main() {
+    let out_dir = Path::new("/working_dir/c_a729b79dae89093a/artifacts/file_generation/ttl=63d/output");
+    println!("Rendering 4 Chinese wind physical modeling demos to {}...", out_dir.display());
+    render_suona_demo(out_dir);
+    render_xun_demo(out_dir);
+    render_dizi_demo(out_dir);
+    render_dongxiao_demo(out_dir);
+    println!("Done!");
+}
