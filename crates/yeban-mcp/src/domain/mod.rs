@@ -6971,6 +6971,11 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         let mut working = project.display_track_ids();
         let mut ops = Vec::new();
+        // Same-index members are skipped, never silently: each one is named
+        // in the receipt warnings (mixed batch) or in the rejection detail
+        // (all-same-index batch), matching the single form's loud
+        // alreadyAtTargetIndex (ISS-MYC8E2JI-565B92).
+        let mut skipped_moves: Vec<Value> = Vec::new();
         for (idx, item) in items.iter().enumerate() {
             let Some(obj) = item.as_object() else {
                 return Err(Fault::invalid_param_msg(
@@ -7052,16 +7057,39 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 &mut ops,
             )?;
             if noop {
-                continue;
+                skipped_moves.push(serde_json::json!({
+                    "code": "alreadyAtTargetIndex",
+                    "severity": "warning",
+                    "message": locale.render(
+                        Msg::AlreadyAtTarget,
+                        &[&track_id.to_string(), &new_index.to_string()],
+                    ),
+                    "reason": "alreadyAtTargetIndex",
+                    "field": format!("moves[{idx}]"),
+                    "moveIndex": idx,
+                    "trackId": track_id.to_canonical_string(),
+                    "trackName": project
+                        .tracks
+                        .get(&track_id)
+                        .map_or(Value::Null, |track| Value::from(track.name.clone())),
+                    "oldIndex": new_index,
+                    "newIndex": new_index,
+                    "skipped": true,
+                }));
             }
         }
         if ops.is_empty() {
-            return Err(Fault::invalid_param_msg(
+            return Err(fault_json!(
+                invalid_param,
                 locale.render(Msg::MovesAllNoop, &[]),
+                "reason": "alreadyAtTargetIndex",
+                "field": "moves",
+                "skippedCount": skipped_moves.len(),
+                "skippedMoves": skipped_moves,
             ));
         }
         let count = ops.len();
-        return propose_draft(
+        let mut plan = propose_draft(
             domain,
             project,
             kinds::MOVE_TRACK,
@@ -7069,7 +7097,15 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("batch_move_tracks count={count}"),
             ops,
             call,
-        );
+        )?;
+        if let Plan::Propose {
+            warnings: warnings_slot,
+            ..
+        } = &mut plan
+        {
+            warnings_slot.extend(skipped_moves);
+        }
+        return Ok(plan);
     }
 
     if has_order {
