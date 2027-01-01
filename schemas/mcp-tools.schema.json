@@ -33,6 +33,7 @@
         "deviceSlotDrift",
         "drumNotesUnmapped",
         "duplicateOperationTarget",
+        "duplicatePlacementCueName",
         "duplicatePlacementCueNumber",
         "duplicateSetTrackNameTarget",
         "duplicateTrackIdsDeduplicated",
