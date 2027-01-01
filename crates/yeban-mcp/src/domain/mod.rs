@@ -16996,6 +16996,7 @@ fn proposal_warnings(
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings.extend(same_name_section_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
+    warnings.extend(routing_gain_reset_warnings(ops));
     warnings.extend(routing_parallel_path_warnings(project, ops));
     warnings.extend(parameter_shadow_warnings(project, ops));
     warnings.extend(automation_lane_reenable_warnings(project, ops));
@@ -17994,6 +17995,32 @@ fn routing_gain_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Val
                 }
             }
         }
+    });
+    warnings
+}
+
+/// `setRoutingGain value:null` 清除既有静态增益即把发送边重置回单位增益
+/// （T-FIX-2020989 / ISS-MYBHLJUO-4CFD35）—— 回执逐边点名被清掉的旧值与
+/// 生效的 0 dB，不得以空 warnings 静默重置。数值写入与 null→null 同值
+/// no-op 不报（后者根本不进 ops）。
+fn routing_gain_reset_warnings(ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetRoutingGain {
+            edge_id,
+            old_gain_db: Some(previous),
+            new_gain_db: None,
+        } = op
+        else {
+            return;
+        };
+        warnings.push(serde_json::json!({
+            "code": "routingGainResetToUnity",
+            "edgeId": edge_id.to_canonical_string(),
+            "previousGainDb": previous,
+            "effectiveGainDb": 0.0,
+            "hint": "setRoutingGain value:null 已清除该发送边的静态增益并重置回单位增益（0 dB）；要恢复旧值请显式写回 previousGainDb",
+        }));
     });
     warnings
 }

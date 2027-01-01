@@ -1598,7 +1598,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setRoutingGain",
-                "写一条路由边的静态增益（`value:null` = 单位增益，与 0 dB 可区分）",
+                "写一条路由边的静态增益（`value:null` = 清除既有增益重置回单位增益，与显式 0 dB 可区分；清除既有值时回执 warnings 报 `routingGainResetToUnity` 点名旧值）",
                 &["kind", "edgeId", "value"],
                 json!({
                     "kind": kind("setRoutingGain"),

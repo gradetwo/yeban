@@ -219,7 +219,17 @@ fn set_routing_gain_same_value_and_null_null_are_noops() {
         true,
         json!([{ "kind": "setRoutingGain", "edgeId": edge_id, "value": null }]),
     );
-    assert_eq!(cleared["warnings"], json!([]), "{cleared}");
+    // T-FIX-2020989: clearing discloses the unity reset (was -6 dB).
+    assert!(
+        cleared["warnings"]
+            .as_array()
+            .expect("warnings")
+            .iter()
+            .any(|w| w["code"] == json!("routingGainResetToUnity")
+                && w["previousGainDb"] == json!(-6.0)
+                && w["effectiveGainDb"] == json!(0.0)),
+        "clearing must disclose unity reset: {cleared}"
+    );
     assert_eq!(fx.gain(edge_id), Value::Null);
     fx.assert_noop(
         true,
