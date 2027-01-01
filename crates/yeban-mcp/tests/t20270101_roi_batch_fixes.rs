@@ -336,7 +336,7 @@ fn genre_recipe_apply_is_committed_undoable_and_dry_run_is_read_only() {
     assert_eq!(bad_list["status"], json!("error"), "{bad_list}");
     assert_eq!(
         bad_list["error"]["data"]["reason"],
-        json!("parameterNotApplicable"),
+        json!("companionParameterNotApplicable"),
         "{bad_list}"
     );
     let bad_apply = run_result(
@@ -347,7 +347,7 @@ fn genre_recipe_apply_is_committed_undoable_and_dry_run_is_read_only() {
     assert_eq!(bad_apply["status"], json!("error"), "{bad_apply}");
     assert_eq!(
         bad_apply["error"]["data"]["reason"],
-        json!("parameterNotApplicable"),
+        json!("companionParameterNotApplicable"),
         "{bad_apply}"
     );
 }

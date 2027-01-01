@@ -14631,7 +14631,7 @@ fn compile_inner_tracked(
                     for edge in project.routing_graph.edges.values() {
                         if edge.kind == RoutingKind::Sidechain && edge.destination_node == *rm_track
                         {
-                            cascade_ops.extend(disconnect_edge_lane_cascade_ops(&project, edge.id));
+                            cascade_ops.extend(disconnect_edge_cascade_ops(&project, edge.id));
                             cascade_ops.push(Op::DisconnectRouting {
                                 edge_id: edge.id,
                                 previous_edge: *edge,
@@ -14741,7 +14741,26 @@ fn compile_inner_tracked(
             Op::DisconnectRouting {
                 edge_id: rm_edge, ..
             } => {
-                cascade_ops.extend(disconnect_edge_lane_cascade_ops(&project, *rm_edge));
+                cascade_ops.extend(disconnect_edge_cascade_ops(&project, *rm_edge));
+            }
+            Op::RemoveTrack {
+                track_id: rm_track, ..
+            } => {
+                // 删除音轨会移除其 incident 路由边；模型同事务删除存活轨上的
+                // SendGain 泳道，这里共用宏映射清理 helper 同步移除悬空映射。
+                let removed_edges = project
+                    .routing_graph
+                    .edges
+                    .values()
+                    .filter(|edge| {
+                        edge.source_node == *rm_track || edge.destination_node == *rm_track
+                    })
+                    .map(|edge| edge.id)
+                    .collect::<std::collections::BTreeSet<_>>();
+                cascade_ops.extend(send_gain_macro_mapping_cascade_ops(
+                    &project,
+                    &removed_edges,
+                ));
             }
             Op::SetTrackMute {
                 track_id: target_id,
@@ -14829,9 +14848,51 @@ fn compile_inner_tracked(
     Ok((compiled, Some(project), tracking.no_op_count))
 }
 
-/// 断开路由边时连带清理指向该边的 `SendGain` 自动化泳道（同一份规则供显式
-/// disconnectRouting 与 removeDevice 级联断侧链边共用）。
-fn disconnect_edge_lane_cascade_ops(project: &YebanProjectV1, edge_id: EntityId) -> Vec<Op> {
+/// 从各轨宏映射中移除指向指定路由边集合的 `SendGain` 目标；回执用
+/// `SetMacroMappings` 载荷保留旧映射供撤销/重做还原。
+fn send_gain_macro_mapping_cascade_ops(
+    project: &YebanProjectV1,
+    removed_edges: &std::collections::BTreeSet<EntityId>,
+) -> Vec<Op> {
+    let mut ops = Vec::new();
+    if removed_edges.is_empty() {
+        return ops;
+    }
+    for (macro_track_id, macro_track) in &project.tracks {
+        for (macro_index, mp) in macro_track.macros.iter().enumerate() {
+            let mut changed = false;
+            let new_mappings = mp
+                .mappings
+                .iter()
+                .filter(|mapping| {
+                    let drop = matches!(
+                        mapping.target,
+                        yeban_model::project::AutomationTarget::SendGain { edge_id, .. }
+                            if removed_edges.contains(&edge_id)
+                    );
+                    if drop {
+                        changed = true;
+                    }
+                    !drop
+                })
+                .copied()
+                .collect::<Vec<_>>();
+            if changed {
+                ops.push(Op::SetMacroMappings {
+                    track_id: *macro_track_id,
+                    macro_index,
+                    old_mappings: mp.mappings.clone(),
+                    new_mappings,
+                });
+            }
+        }
+    }
+    ops
+}
+
+/// 断开路由边时连带清理指向该边的 `SendGain` 自动化泳道与宏映射（同一份规则
+/// 供显式 disconnectRouting 与 removeDevice 级联断侧链边共用）。
+fn disconnect_edge_cascade_ops(project: &YebanProjectV1, edge_id: EntityId) -> Vec<Op> {
     let mut ops = Vec::new();
     for track in project.tracks.values() {
         for (&lane_target, lane) in &track.automation_lanes {
@@ -14847,6 +14908,9 @@ fn disconnect_edge_lane_cascade_ops(project: &YebanProjectV1, edge_id: EntityId)
             }
         }
     }
+    let mut edges = std::collections::BTreeSet::new();
+    edges.insert(edge_id);
+    ops.extend(send_gain_macro_mapping_cascade_ops(project, &edges));
     ops
 }
 

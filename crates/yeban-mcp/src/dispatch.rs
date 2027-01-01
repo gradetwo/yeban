@@ -1088,12 +1088,32 @@ impl Dispatcher {
                 let enriched = crate::recovery::enrich_tool_value(value, call, &self.domain);
                 return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
             }
+            // T-FIX-2021123 (ISS-MYC52QHX-948DAF)：`yeban_save_project`
+            // 是状态同步而非一次性副作用——同键同参命中缓存时先核当前
+            // 真值（dirty、内存 digest、磁盘字节与产物指纹）。期间有新
+            // 编辑或磁盘已被其它保存推进时，旧回执的 `saved:true` 就是
+            // 假成功：响亮冲突并披露 dirty 未写，本次零落盘；要保存当前
+            // 状态须换新 key 或不带 key。跨进程水合的条目同口径核验，
+            // 不得凭持久化日志命中与磁盘不符的旧回执。
+            if call.tool.name == "yeban_save_project"
+                && let Some(cached) = self.idempotency.get(&key)
+                && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
+                && let Some(conflict) = save_replay_stale_conflict(
+                    cached,
+                    &self.domain,
+                    call.idempotency_key().unwrap_or_default(),
+                )
+            {
+                let enriched = crate::recovery::enrich_tool_value(conflict, call, &self.domain);
+                return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
+            }
             // T-FIX-2020680 (ISS-MYA8IP1Z-3D7A17)：同键同参永远回首次缓存，
             // 与中间状态无关。旧实现要求 `state_revision` 未变，任意中间
             // 编辑（另一条轨 mute、改名、merge/reject）都会让缓存失效并
             // 静默重新执行——重复建轨、覆盖新改名，且回执无 replay 披露。
             // 要执行新操作必须换新 key（异参已在上方响亮冲突）。仍保留的
-            // 失效条件只有跨工程（active_path 不同）与产物文件已被删除。
+            // 失效条件只有跨工程（active_path 不同）与产物文件已被删除；
+            // `yeban_save_project` 另有上方 T-FIX-2021123 的真值核验。
             let valid_hit = self.idempotency.get(&key).is_some_and(|cached| {
                 cached.args_fingerprint == args_fingerprint
                     && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
@@ -1110,7 +1130,13 @@ impl Dispatcher {
                     let status = cached.http_status;
                     let state_changed = cached.state_revision != self.domain.state_revision();
                     let refreshed = refreshed_render_start_result(cached, &self.domain);
-                    let replay = replay_value(cached, refreshed.as_ref(), id, state_changed);
+                    let replay = replay_value(
+                        cached,
+                        refreshed.as_ref(),
+                        id,
+                        state_changed,
+                        call.tool.name == "yeban_save_project",
+                    );
                     self.touch_idempotent(&key);
                     return (status, Ok(replay));
                 }
@@ -1561,6 +1587,70 @@ fn output_result_file_matches(result: &Value) -> bool {
     hasher.finalize().as_str() == expected
 }
 
+/// T-FIX-2021123：`yeban_save_project` 同键同参命中缓存时，缓存回执
+/// 与当前真值（dirty、内存 digest、磁盘字节、产物指纹）任一不符即
+/// 返回响亮冲突值（披露 dirty 未写与新旧读数，本次零落盘）；全部
+/// 一致时返回 `None`，由调用方走正常重放。缓存回执缺 digest/bytes
+/// 读数（无法核验）同样按不符处理，绝不凭旧回执宣称已保存。
+fn save_replay_stale_conflict(
+    cached: &CachedOutcome,
+    domain: &Domain,
+    raw_key: &str,
+) -> Option<Value> {
+    let data = cached.result.as_ref().and_then(|result| result.get("data"));
+    let cached_digest = data
+        .and_then(|data| data.get("projectDigest"))
+        .and_then(Value::as_str);
+    let cached_bytes = data
+        .and_then(|data| data.get("bytes"))
+        .and_then(Value::as_u64);
+    let cached_path = data
+        .and_then(|data| data.get("path"))
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+        .or_else(|| domain.active_path().map(Path::to_path_buf));
+    let disk_bytes = cached_path
+        .as_deref()
+        .and_then(|path| std::fs::metadata(path).ok())
+        .map(|meta| meta.len());
+    let current_digest = domain.project_digest();
+    let dirty = domain.is_dirty();
+    let stale = dirty
+        || cached_digest.is_none()
+        || cached_digest != current_digest.as_deref()
+        || cached_bytes.is_none()
+        || cached_bytes != disk_bytes
+        || !cached_outputs_valid(cached);
+    if !stale {
+        return None;
+    }
+    let data = serde_json::json!({
+        "reason": "idempotencyKeyConflict",
+        "tool": "yeban_save_project",
+        "idempotencyKey": raw_key,
+        "replayed": true,
+        "saved": false,
+        "dirty": dirty,
+        "path": cached_path.as_deref().map(|path| path.display().to_string()),
+        "cachedProjectDigest": cached_digest,
+        "currentProjectDigest": current_digest,
+        "cachedBytes": cached_bytes,
+        "diskBytes": disk_bytes,
+        "hint": "同一 idempotencyKey 的首次保存回执已与当前状态不符（期间有未保存编辑，或磁盘已被其它保存推进）；本次未写盘，旧回执的 saved:true 不代表当前状态已保存。要保存当前状态请换一个新的 idempotencyKey 或不带 key 重新调用 yeban_save_project",
+        "nextStep": {
+            "action": "换新的 idempotencyKey 或不带 key 重新调用 yeban_save_project 保存当前状态；不要把旧回执当作当前已保存的证据",
+        },
+    });
+    Some(serde_json::json!({
+        "status": "error",
+        "error": {
+            "code": "CONFLICT",
+            "message": "idempotencyKey 冲突：yeban_save_project 首次保存回执已过期（当前 dirty 或磁盘已推进），本次未写盘；换新 key 或不带 key 保存当前状态",
+            "data": data,
+        },
+    }))
+}
+
 /// 幂等重放的返回值：契约 `ReplayedToolResponse` 信封（`replayed` +
 /// `response`）之上，顶层原样镜像首次结果的全部字段
 /// （`status`/`isError`/`data`/`content`/`structuredContent`）。
@@ -1568,11 +1658,15 @@ fn output_result_file_matches(result: &Value) -> bool {
 /// 顶层 `status`/`data` 全缺（`isError:false` 也被丢），丢首回执的
 /// 客户端拿到文本成功却无 `proposalId`/`nextStep`，无法 merge/reject/
 /// audition 自己的提案。重放必须与首次同形，只多两个标记字段。
+/// T-FIX-2021123：`mark_receipt_replayed`（保存回执）时另把
+/// `replayed:true` 写进 `data` 与 `structuredContent` 并在文本摘要
+/// 前缀标明——只读回执本体的客户端不得把缓存回执误读为本次保存。
 fn replay_value(
     cached: &CachedOutcome,
     refreshed_result: Option<&Value>,
     id: Id,
     state_changed: bool,
+    mark_receipt_replayed: bool,
 ) -> Value {
     let mut replayed = cached.to_response(id);
     if let Some(updated) = refreshed_result {
@@ -1582,6 +1676,19 @@ fn replay_value(
     if let Some(Value::Object(result)) = refreshed_result.or(cached.result.as_ref()) {
         for (key, item) in result {
             map.insert(key.clone(), item.clone());
+        }
+    }
+    if mark_receipt_replayed {
+        for field in ["data", "structuredContent"] {
+            if let Some(Value::Object(object)) = map.get_mut(field) {
+                object.insert("replayed".to_owned(), Value::from(true));
+            }
+        }
+        if let Some(Value::Array(items)) = map.get_mut("content")
+            && let Some(Value::Object(first)) = items.first_mut()
+            && let Some(Value::String(text)) = first.get_mut("text")
+        {
+            *text = format!("replayed=true; {text}");
         }
     }
     map.insert("replayed".to_owned(), Value::from(true));

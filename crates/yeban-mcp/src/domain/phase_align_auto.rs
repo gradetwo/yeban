@@ -9,8 +9,8 @@ use crate::tools::{ToolCall, ToolResponse};
 
 use super::error::Fault;
 use super::{
-    Domain, ProposalDraft, arg_bool, arg_str, include_ops, parse_optional_entity_id,
-    require_active, validate_commit_message,
+    Domain, ProposalDraft, arg_bool, include_ops, parse_auto_merge_args, parse_optional_entity_id,
+    require_active,
 };
 
 /// 宿主没有注入 provider 时的 `data.reason`（与 `song_overview` 同一个串）。
@@ -333,10 +333,23 @@ pub fn measure_phase_alignment(
 
 /// `yeban_auto_align_tracks`。
 pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super::Plan, Fault> {
-    // T-68：`mergeCommitMessage` 在 apply=false / 无 ops 时会被静默丢弃、
-    // apply 时经 propose_draft 才校验——入口先统一校验，任何形态都不放行
-    // 控制字符，也不静默吞掉非法值。
-    validate_commit_message("mergeCommitMessage", arg_str(call, "mergeCommitMessage"))?;
+    // T-68 + T-FIX-2021137：入口先统一解析 autoMerge /
+    // mergeCommitMessage——无 autoMerge 时给了 mergeCommitMessage 一律
+    // 响亮拒绝（与提案路径同一护栏），控制字符也不放行；apply=false
+    // 只测量、不建提案，与 autoMerge=true「立即合并」自相矛盾，同样
+    // 响亮拒绝，绝不把 autoMerge 静默丢弃成只测量成功。
+    let (auto_merge, merge_commit_message) = parse_auto_merge_args(call)?;
+    let apply = arg_bool(call, "apply", true);
+    if !apply && auto_merge {
+        return Err(fault_json!(
+            invalid_param,
+            "`apply: false` 只测量、不建提案，与 `autoMerge: true` 矛盾；拒绝把 `autoMerge` 静默丢弃",
+            "field": "autoMerge",
+            "reason": "autoMergeRequiresApply",
+            "received": true,
+            "hint": "要么给 `apply: true` 让补偿建提案并同次合并，要么去掉 `autoMerge` 只取测量结果",
+        ));
+    }
     let project = require_active(domain)?;
     let reference = parse_required_entity_id(call, "referenceTrackId")?;
     let target = parse_required_entity_id(call, "targetTrackId")?;
@@ -347,7 +360,6 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
         .and_then(Value::as_f64)
         .unwrap_or(DEFAULT_MAX_LAG_MS);
     let _ = max_lag_samples_from_ms(max_lag_ms, sample_rate_hz)?;
-    let apply = arg_bool(call, "apply", true);
     if !project.tracks.contains_key(&reference) {
         return Err(
             fault_json!(track_not_found, format!("基准轨 {reference} 不在工程里"), "reason": "trackNotFound",
@@ -440,8 +452,8 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
             draft: None,
             include_ops: include_ops(call),
             warnings: Vec::new(),
-            auto_merge: arg_bool(call, "autoMerge", false),
-            merge_commit_message: arg_str(call, "mergeCommitMessage").map(str::to_owned),
+            auto_merge,
+            merge_commit_message,
         })
     }
 }

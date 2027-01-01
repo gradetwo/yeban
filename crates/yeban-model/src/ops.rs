@@ -2341,6 +2341,34 @@ fn reject_bound_device_drift(
     Ok(())
 }
 
+/// 命中冻结目标即返回 [`ModelError::FrozenTrack`] 的小帮手（precheck 与
+/// check_frozen_target 共用，避免冻结守卫只覆盖后者而漏掉前置结构校验）。
+fn reject_if_frozen(
+    doc: &YebanProjectV1,
+    track_id: EntityId,
+    op: &'static str,
+) -> Result<(), ModelError> {
+    if doc.tracks.get(&track_id).is_some_and(TrackV3::is_frozen) {
+        return Err(ModelError::FrozenTrack {
+            track_id,
+            op,
+            detail: "frozen tracks only accept mix changes (mute/solo, volume/pan/send-gain parameters), rename/colour/folder/arm changes, MoveTrack/SetTrackDelay/SetTrackPolarity and SetTrackFrozen; unfreeze first to edit content",
+        });
+    }
+    Ok(())
+}
+
+/// 路由边：任一端点冻结 ⇒ 拒绝。
+fn reject_if_edge_touches_frozen_track(
+    doc: &YebanProjectV1,
+    source_node: EntityId,
+    destination_node: EntityId,
+    op: &'static str,
+) -> Result<(), ModelError> {
+    reject_if_frozen(doc, source_node, op)?;
+    reject_if_frozen(doc, destination_node, op)
+}
+
 impl Op {
     /// 只读前置校验（含冻结守卫与 precondition）：不克隆也不改动工程。
     pub fn precheck(&self, doc: &YebanProjectV1) -> Result<(), ModelError> {
@@ -3284,6 +3312,43 @@ impl Op {
                 }
                 let current = doc.track(track_id)?;
                 self.reject_if(current != previous_track)?;
+                // 删除音轨会连带移除 incident 边并级联清理存活轨上的 SendGain
+                // 泳道/宏映射；若任一端点或承载映射的音轨已冻结，必须像显式
+                // DisconnectRouting 一样响亮拒绝，不能静默改动冻结轨状态。
+                let incident_edges: Vec<_> = doc
+                    .routing_graph
+                    .edges
+                    .values()
+                    .filter(|edge| {
+                        edge.source_node == *track_id || edge.destination_node == *track_id
+                    })
+                    .copied()
+                    .collect();
+                for edge in &incident_edges {
+                    reject_if_edge_touches_frozen_track(
+                        doc,
+                        edge.source_node,
+                        edge.destination_node,
+                        self.name(),
+                    )?;
+                }
+                for (macro_track_id, macro_track) in &doc.tracks {
+                    if !macro_track.is_frozen() {
+                        continue;
+                    }
+                    let touches_incident = macro_track.macros.iter().any(|macro_parameter| {
+                        macro_parameter.mappings.iter().any(|mapping| {
+                            matches!(
+                                mapping.target,
+                                AutomationTarget::SendGain { edge_id, .. }
+                                    if incident_edges.iter().any(|edge| edge.id == edge_id)
+                            )
+                        })
+                    });
+                    if touches_incident {
+                        reject_if_frozen(doc, *macro_track_id, self.name())?;
+                    }
+                }
                 // T-FIX-2017657：子轨清单必须与活文档一致，漏报子轨的载荷
                 // 响亮拒绝，绝不让删除留下悬空 folder_id 或撤销漏还原。
                 let mut claimed = previous_child_track_ids.clone();
@@ -4481,21 +4546,6 @@ impl Op {
 
     /// 冻结守卫（T-FIX-2005088，冻结 S2）：改动已冻结轨**声音内容**的操作一律响亮拒绝。
     fn check_frozen_target(&self, doc: &YebanProjectV1) -> Result<(), ModelError> {
-        /// 命中冻结目标即返回 [`ModelError::FrozenTrack`] 的小帮手。
-        fn reject_if_frozen(
-            doc: &YebanProjectV1,
-            track_id: EntityId,
-            op: &'static str,
-        ) -> Result<(), ModelError> {
-            if doc.tracks.get(&track_id).is_some_and(TrackV3::is_frozen) {
-                return Err(ModelError::FrozenTrack {
-                    track_id,
-                    op,
-                    detail: "frozen tracks only accept mix changes (mute/solo, volume/pan/send-gain parameters), rename/colour/folder/arm changes, MoveTrack/SetTrackDelay/SetTrackPolarity and SetTrackFrozen; unfreeze first to edit content",
-                });
-            }
-            Ok(())
-        }
         /// 片段池条目：任一引用它的摆放落在冻结轨上 ⇒ 拒绝（内容是共享的）。
         fn reject_if_clip_on_frozen_track(
             doc: &YebanProjectV1,
@@ -4518,17 +4568,6 @@ impl Op {
             }
             Ok(())
         }
-        /// 路由边：任一端点冻结 ⇒ 拒绝。
-        fn reject_if_edge_touches_frozen_track(
-            doc: &YebanProjectV1,
-            source_node: EntityId,
-            destination_node: EntityId,
-            op: &'static str,
-        ) -> Result<(), ModelError> {
-            reject_if_frozen(doc, source_node, op)?;
-            reject_if_frozen(doc, destination_node, op)
-        }
-
         match self {
             Self::AddNote {
                 track_id, clip_id, ..
@@ -4631,12 +4670,32 @@ impl Op {
                 edge.destination_node,
                 self.name(),
             ),
-            Self::DisconnectRouting { previous_edge, .. } => reject_if_edge_touches_frozen_track(
-                doc,
-                previous_edge.source_node,
-                previous_edge.destination_node,
-                self.name(),
-            ),
+            Self::DisconnectRouting { previous_edge, .. } => {
+                reject_if_edge_touches_frozen_track(
+                    doc,
+                    previous_edge.source_node,
+                    previous_edge.destination_node,
+                    self.name(),
+                )?;
+                for (macro_track_id, macro_track) in &doc.tracks {
+                    if !macro_track.is_frozen() {
+                        continue;
+                    }
+                    let touches_edge = macro_track.macros.iter().any(|macro_parameter| {
+                        macro_parameter.mappings.iter().any(|mapping| {
+                            matches!(
+                                mapping.target,
+                                AutomationTarget::SendGain { edge_id, .. }
+                                    if edge_id == previous_edge.id
+                            )
+                        })
+                    });
+                    if touches_edge {
+                        reject_if_frozen(doc, *macro_track_id, self.name())?;
+                    }
+                }
+                Ok(())
+            }
             Self::SetRoutingGain { edge_id, .. } => match doc.routing_graph.edges.get(edge_id) {
                 Some(edge) => reject_if_edge_touches_frozen_track(
                     doc,
