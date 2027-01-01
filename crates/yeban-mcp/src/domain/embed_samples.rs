@@ -32,7 +32,7 @@ pub struct MissingSample {
     pub binding: String,
     /// 缺失的样本键（`None` = SFZ 定义文件本身缺失）。
     pub sample: Option<String>,
-    /// 机器可读原因：`sfz_missing` / `sample_missing`。
+    /// 机器可读原因：`sfz_missing` / `sfz_unparseable` / `sample_missing` / `ir_missing`。
     pub reason: &'static str,
     /// 人读细节（原错误文本）。
     pub detail: String,
@@ -108,6 +108,34 @@ fn resolve_external_ir_path(spec: &str, base_dir: Option<&Path>) -> Option<PathB
     candidate.is_file().then_some(candidate)
 }
 
+/// T-FIX-2020753：绑定文件存在但不可解析（坏 SFZ / 非 `.sfz` / 非 UTF-8 /
+/// 保存后被外部改坏）时，**不拒存整个工程** —— 与缺失文件同口径登记
+/// `sfz_unparseable` 披露、绑定路径原样留在工程里，无关编辑照常落盘。
+/// 若工程里已有旧内嵌副本，保留其映射不剪枝（外部改坏不连带丢内嵌件）。
+#[allow(clippy::too_many_arguments)]
+fn push_broken_binding(
+    missing: &mut Vec<MissingSample>,
+    map: &mut BTreeMap<String, String>,
+    project: &YebanProjectV1,
+    assets: &BTreeMap<AssetHash, Vec<u8>>,
+    track_id: yeban_model::EntityId,
+    binding: &str,
+    detail: String,
+) {
+    if let Some(hash_text) = project.embedded_samples.get(binding)
+        && AssetHash::parse(hash_text).is_ok_and(|hash| assets.contains_key(&hash))
+    {
+        map.insert(binding.to_owned(), hash_text.clone());
+    }
+    missing.push(MissingSample {
+        track_id: track_id.to_canonical_string(),
+        binding: binding.to_owned(),
+        sample: None,
+        reason: "sfz_unparseable",
+        detail,
+    });
+}
+
 /// 对一份工程做保存侧内嵌收集（⛔ 不写盘、不改工程 —— 只算出产物，调用方安装）。
 pub fn collect(
     project: &YebanProjectV1,
@@ -123,6 +151,25 @@ pub fn collect(
         };
         let (text, disk_path) = match super::render::resolve_sampler_path(binding, project_path) {
             Ok(disk) => {
+                if !disk
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("sfz"))
+                {
+                    push_broken_binding(
+                        &mut missing,
+                        &mut map,
+                        project,
+                        assets,
+                        *track_id,
+                        binding,
+                        format!(
+                            "绑定的采样器文件不是 .sfz 文件，未内嵌: `{}`",
+                            disk.display()
+                        ),
+                    );
+                    continue;
+                }
                 let bytes = match super::store::read_bounded(&disk, 16 * 1024 * 1024, binding) {
                     Ok(bytes) => bytes,
                     Err(error) => {
@@ -136,9 +183,21 @@ pub fn collect(
                         continue;
                     }
                 };
-                let text = String::from_utf8(bytes).map_err(|error| {
-                    sampler_unreadable(binding, format!("采样器定义文件不是合法 UTF-8: {error}"))
-                })?;
+                let text = match String::from_utf8(bytes) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        push_broken_binding(
+                            &mut missing,
+                            &mut map,
+                            project,
+                            assets,
+                            *track_id,
+                            binding,
+                            format!("采样器定义文件不是合法 UTF-8，未内嵌: {error}"),
+                        );
+                        continue;
+                    }
+                };
                 (text, Some(disk))
             }
             Err(_) => {
@@ -152,12 +211,21 @@ pub fn collect(
                     });
                     continue;
                 };
-                let text = String::from_utf8(bytes).map_err(|error| {
-                    sampler_unreadable(
-                        binding,
-                        format!("内嵌采样器定义文件不是合法 UTF-8: {error}"),
-                    )
-                })?;
+                let text = match String::from_utf8(bytes) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        push_broken_binding(
+                            &mut missing,
+                            &mut map,
+                            project,
+                            assets,
+                            *track_id,
+                            binding,
+                            format!("内嵌采样器定义文件不是合法 UTF-8: {error}"),
+                        );
+                        continue;
+                    }
+                };
                 (text, None)
             }
         };
@@ -167,9 +235,26 @@ pub fn collect(
             .as_ref()
             .and_then(yeban_model::SamplerBinding::effective_octave_override)
             .unwrap_or(0);
-        let Some((triggered, declared)) =
-            sample_keys(&text, disk_path.as_deref(), binding, &filter, octave_shift)?
-        else {
+        let keys = match sample_keys(&text, disk_path.as_deref(), binding, &filter, octave_shift) {
+            Ok(keys) => keys,
+            Err(fault) => {
+                let detail = match &fault {
+                    Fault::Domain { message, .. } => message.clone(),
+                    Fault::Impl { error } => format!("{error:?}"),
+                };
+                push_broken_binding(
+                    &mut missing,
+                    &mut map,
+                    project,
+                    assets,
+                    *track_id,
+                    binding,
+                    format!("采样器定义文件不可解析，未内嵌: {detail}"),
+                );
+                continue;
+            }
+        };
+        let Some((triggered, declared)) = keys else {
             continue;
         };
         let sfz_hash = AssetHash::of_bytes(text.as_bytes());
@@ -488,11 +573,6 @@ fn resolve_key_disk(key: &str, project_path: &Path) -> Option<PathBuf> {
     tried.into_iter().find(|path| path.is_file())
 }
 
-/// 内嵌保存失败：`samplerUnreadable` ＋ 绑定路径 ＋ 人话原因（与渲染侧同一条 `reason`）。
-fn sampler_unreadable(binding: &str, detail: String) -> Fault {
-    fault_json!(io_error, format!("保存内嵌采样失败（绑定 `{binding}`）: {detail}"), "reason": "samplerUnreadable", "path": binding,)
-}
-
 /// 判断 `ir_asset` 字段是否指向外置音频文件路径（而非内建预设名或 CAS 哈希）。
 #[must_use]
 pub fn looks_like_external_ir_path(spec: &str) -> bool {
@@ -546,7 +626,7 @@ pub fn preflight_assets(
         for item in collection.missing {
             let kind = if item.reason == "ir_missing" {
                 "ir"
-            } else if item.reason == "sfz_missing" {
+            } else if item.reason == "sfz_missing" || item.reason == "sfz_unparseable" {
                 "sfz"
             } else {
                 "sample"
