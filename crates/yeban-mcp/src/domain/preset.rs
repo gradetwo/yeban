@@ -31,7 +31,12 @@ pub const PRESET_DEVICE_PREFIX: &str = "Preset: ";
 pub const PRESET_CATEGORIES: [&str; 6] =
     ["instrument", "strip", "effects", "sends", "macros", "mix"];
 
+/// 预制效果段落（名称 + 参数对），供 apply/bypass 共用同一布局口径。
+type EffectSection = (&'static str, Option<Vec<(String, f32)>>);
+
 /// 工厂预制已声明的样本路径索引（由 `declared_sample_paths` 对仓库内
+type EffectSection = (&'static str, Option<Vec<(String, f32)>>);
+
 const DECLARED_PRESET_SAMPLES_JSON: &str = include_str!("../../data/declared-preset-samples.json");
 
 static DECLARED_PRESET_SAMPLES: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
@@ -1952,15 +1957,33 @@ pub fn snapshot_track(
     let track = project
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
+    let current_preset_id = track
+        .preset
+        .as_deref()
+        .and_then(|state| state.preset_id.as_deref());
+    let owned_slots: BTreeSet<usize> = preset_owned_slots(track, track_id, current_preset_id)
+        .into_iter()
+        .collect();
     let mut strip: Map<String, Value> = Map::new();
     let mut effects: Map<String, Value> = Map::new();
-    for device in &track.devices {
-        let name = some_or_continue!(device.name.strip_prefix(PRESET_DEVICE_PREFIX));
+    let mut devices: Vec<DeviceDefinition> = Vec::new();
+    for (index, device) in track.devices.iter().enumerate() {
+        if !owned_slots.contains(&index) {
+            // 身份不属于预制管理的设备（哪怕名字以 `Preset: ` 开头）都是手工设备，
+            // 必须进 previous.devices，旁通/重套时原样保留（ISS-MYAEU1RJ-44A01A）。
+            devices.push(device.clone());
+            continue;
+        }
+        let Some(label) = preset_wrapper_label(device, track_id, current_preset_id) else {
+            // 捕获链设备由 captured_chain_slots 身份识别，留在 devices 中按身份还原。
+            devices.push(device.clone());
+            continue;
+        };
         let mut params: Map<String, Value> = Map::new();
         for param in &device.params {
             params.insert(param.name.clone(), Value::from(f64::from(param.value)));
         }
-        match name {
+        match label {
             "Channel Strip" => strip = params,
             "Saturation" => {
                 effects.insert("saturation".to_owned(), Value::Object(params));
@@ -1991,15 +2014,9 @@ pub fn snapshot_track(
     }
     Ok(TrackPresetSnapshot {
         sampler: track.sampler.clone(),
-        // T-FIX-2016152：手工原链设备（`Preset: ` 设备由 strip/effects 两路恢复，
-        // 不进这里，否则旁通会重复插）。应用时与预制同身份的原设备会被移除，
-        // 旁通凭此字段把原链放回来。
-        devices: track
-            .devices
-            .iter()
-            .filter(|device| !device.name.starts_with(PRESET_DEVICE_PREFIX))
-            .cloned()
-            .collect(),
+        // T-FIX-2016152：手工原链设备（`Preset: ` wrapper 由 strip/effects 两路恢复，
+        // 不进这里，否则旁通会重复插）；用身份而非显示名前缀判定，手工命名 `Preset: *` 不被吞。
+        devices,
         strip,
         effects,
         sends,
@@ -2013,15 +2030,51 @@ pub fn snapshot_track(
     })
 }
 
-/// 预制管理的设备（`Preset: …`）在设备链里的下标（升序）。
-fn preset_device_slots(track: &TrackV3) -> Vec<usize> {
-    track
-        .devices
+/// 设备链中由预制管理（身份：确定性设备 ID）的槽位；不按显示名判定，
+/// 手工设备即使命名成 `Preset: *` 也不会被误删/误恢复（ISS-MYAEU1RJ-44A01A）。
+fn preset_owned_slots(track: &TrackV3, track_id: &EntityId, preset_id: Option<&str>) -> Vec<usize> {
+    let mut slots: BTreeSet<usize> = captured_chain_slots(track, track_id).into_iter().collect();
+    if let Some(preset_id) = preset_id {
+        for (index, device) in track.devices.iter().enumerate() {
+            if preset_wrapper_label(device, track_id, Some(preset_id)).is_some() {
+                slots.insert(index);
+            }
+        }
+    }
+    slots.into_iter().collect()
+}
+
+/// 兼容旧调用点：按身份取当前预制管理的槽位（需要调用方给当前 preset id）。
+fn preset_device_slots_for(
+    track: &TrackV3,
+    track_id: &EntityId,
+    preset_id: Option<&str>,
+) -> Vec<usize> {
+    preset_owned_slots(track, track_id, preset_id)
+}
+
+const PRESET_SLOT_LABELS: [&str; 5] = [
+    "Channel Strip",
+    "Saturation",
+    "Reverb",
+    "Convolution",
+    "Delay",
+];
+
+fn preset_device_id(track_id: &EntityId, preset_id: &str, label: &str) -> EntityId {
+    deterministic_id(&format!("preset:{preset_id}:{track_id}:{label}"))
+}
+
+fn preset_wrapper_label(
+    device: &DeviceDefinition,
+    track_id: &EntityId,
+    preset_id: Option<&str>,
+) -> Option<&'static str> {
+    let preset_id = preset_id?;
+    PRESET_SLOT_LABELS
         .iter()
-        .enumerate()
-        .filter(|(_, device)| device.name.starts_with(PRESET_DEVICE_PREFIX))
-        .map(|(index, _)| index)
-        .collect()
+        .copied()
+        .find(|label| device.id == preset_device_id(track_id, preset_id, label))
 }
 
 /// 造一台预制设备（确定性身份：dryRun 预览与真调用的 `Op` 逐字节相同）。
@@ -2032,7 +2085,7 @@ fn preset_device(
     params: Vec<(String, f32)>,
 ) -> DeviceDefinition {
     DeviceDefinition {
-        id: deterministic_id(&format!("preset:{preset_id}:{track_id}:{label}")),
+        id: preset_device_id(track_id, preset_id, label),
         name: format!("{PRESET_DEVICE_PREFIX}{label}"),
         kind: DeviceKind::InternalEffect,
         bypassed: false,
@@ -2077,6 +2130,237 @@ fn captured_chain_slots(track: &TrackV3, track_id: &EntityId) -> Vec<usize> {
         .filter(|(_, device)| known.contains(&device.id))
         .map(|(index, _)| index)
         .collect()
+}
+
+/// 模拟设备链插入/移除后的最终 `(设备身份, 参数个数)` 列表：供宏相对槽位与
+/// 悬空 DeviceParam 泳道判定使用，不修改工程。
+fn simulate_final_devices(
+    track: &TrackV3,
+    track_id: EntityId,
+    ops: &[Op],
+) -> Vec<(EntityId, usize)> {
+    let mut devices: Vec<(EntityId, usize)> = track
+        .devices
+        .iter()
+        .map(|device| (device.id, device.params.len()))
+        .collect();
+    for op in ops {
+        match op {
+            Op::RemoveDevice {
+                track_id: tid,
+                slot_index,
+                ..
+            } if *tid == track_id => {
+                if *slot_index < devices.len() {
+                    devices.remove(*slot_index);
+                }
+            }
+            Op::InsertDevice {
+                track_id: tid,
+                slot_index,
+                device,
+            } if *tid == track_id => {
+                let insert_at = (*slot_index).min(devices.len());
+                devices.insert(insert_at, (device.id, device.params.len()));
+            }
+            _ => {}
+        }
+    }
+    devices
+}
+
+/// 给旧工程里未绑定设备身份的 DeviceParam 泳道在设备操作前补上
+/// `bound_device_id`，让模型的 Remove/InsertDevice 自动重绑槽位；
+/// 新绑定不改变槽位/点位/读开关，只加身份绑定。
+fn bind_unbound_device_lanes(track: &TrackV3, track_id: EntityId) -> Vec<Op> {
+    let mut ops = Vec::new();
+    for (target, lane) in &track.automation_lanes {
+        let AutomationTarget::DeviceParam {
+            track_id: tid,
+            slot_index,
+            ..
+        } = target
+        else {
+            continue;
+        };
+        if *tid != track_id || lane.bound_device_id.is_some() {
+            continue;
+        }
+        let Some(device) = track.devices.get(*slot_index) else {
+            continue;
+        };
+        let mut bound_lane = lane.clone();
+        bound_lane.bound_device_id = Some(device.id);
+        ops.push(Op::SetAutomationLane {
+            target: *target,
+            old_lane: Some(lane.clone()),
+            new_lane: bound_lane,
+        });
+    }
+    ops
+}
+
+/// 设备链变更后，清理绑定到已消失设备的 DeviceParam 泳道并逐条命名披露，
+/// 绝不留下指向顶替槽位的悬空泳道。
+fn preset_dangling_lane_ops(
+    track: &TrackV3,
+    track_id: EntityId,
+    final_device_ids: &[EntityId],
+    context: &str,
+) -> (Vec<Op>, Vec<String>) {
+    let mut ops = Vec::new();
+    let mut warnings = Vec::new();
+    for (target, lane) in &track.automation_lanes {
+        let AutomationTarget::DeviceParam {
+            track_id: tid,
+            slot_index,
+            param_index,
+        } = target
+        else {
+            continue;
+        };
+        if *tid != track_id {
+            continue;
+        }
+        let bound = lane
+            .bound_device_id
+            .or_else(|| track.devices.get(*slot_index).map(|device| device.id));
+        let Some(bound) = bound else {
+            continue;
+        };
+        if final_device_ids.contains(&bound) {
+            continue;
+        }
+        let mut previous_lane = lane.clone();
+        if previous_lane.bound_device_id.is_none() {
+            previous_lane.bound_device_id = Some(bound);
+        }
+        let device_name = track
+            .devices
+            .iter()
+            .find(|device| device.id == bound)
+            .map_or_else(|| "<unknown>".to_owned(), |device| device.name.clone());
+        ops.push(Op::RemoveAutomationLane {
+            target: *target,
+            previous_lane,
+        });
+        warnings.push(format!(
+            "{context} removed DeviceParam automation lane at slot {slot_index} param {param_index} bound to deleted device `{device_name}` ({bound}); lane cleared"
+        ));
+    }
+    (ops, warnings)
+}
+
+/// 模拟设备插入/移除后本轨宏映射的自动槽位重映射，用于 SetTrackMacros 的
+/// old_macros 前置载荷与实际设备操作后的工程状态对账。
+fn simulate_macros_after_device_ops(
+    track: &TrackV3,
+    track_id: EntityId,
+    device_ops: &[Op],
+) -> Vec<MacroParameter> {
+    let mut macros = track.macros.clone();
+    for op in device_ops {
+        match op {
+            Op::RemoveDevice {
+                track_id: tid,
+                slot_index,
+                ..
+            } if *tid == track_id => {
+                let removed = *slot_index;
+                for macro_parameter in &mut macros {
+                    macro_parameter.mappings.retain_mut(|mapping| {
+                        let AutomationTarget::DeviceParam {
+                            track_id: target_track,
+                            slot_index: target_slot,
+                            ..
+                        } = &mut mapping.target
+                        else {
+                            return true;
+                        };
+                        if *target_track != track_id {
+                            return true;
+                        }
+                        match (*target_slot).cmp(&removed) {
+                            std::cmp::Ordering::Less => true,
+                            std::cmp::Ordering::Equal => false,
+                            std::cmp::Ordering::Greater => {
+                                *target_slot -= 1;
+                                true
+                            }
+                        }
+                    });
+                }
+            }
+            Op::InsertDevice {
+                track_id: tid,
+                slot_index,
+                ..
+            } if *tid == track_id => {
+                let inserted = *slot_index;
+                for macro_parameter in &mut macros {
+                    for mapping in &mut macro_parameter.mappings {
+                        if let AutomationTarget::DeviceParam {
+                            track_id: target_track,
+                            slot_index: target_slot,
+                            ..
+                        } = &mut mapping.target
+                            && *target_track == track_id
+                            && *target_slot >= inserted
+                        {
+                            *target_slot += 1;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    macros
+}
+
+/// 按设备身份把本轨既有宏映射的 DeviceParam 槽位重绑到设备链最终槽位；
+/// 目标设备已消失的映射清除并逐条命名披露（不静默改指顶替设备）。
+fn retarget_macros_by_device_identity(
+    track: &TrackV3,
+    track_id: EntityId,
+    final_device_ids: &[EntityId],
+) -> (Vec<MacroParameter>, Vec<String>) {
+    let mut macros = track.macros.clone();
+    let mut warnings = Vec::new();
+    for macro_parameter in &mut macros {
+        macro_parameter.mappings.retain_mut(|mapping| {
+            let AutomationTarget::DeviceParam {
+                track_id: target_track,
+                slot_index,
+                ..
+            } = &mut mapping.target
+            else {
+                return true;
+            };
+            if *target_track != track_id {
+                return true;
+            }
+            let old_device = track.devices.get(*slot_index).map(|device| {
+                (device.id, device.name.clone())
+            });
+            let Some((old_id, old_name)) = old_device else {
+                return false;
+            };
+            let Some(new_slot) = final_device_ids
+                .iter()
+                .position(|candidate| *candidate == old_id)
+            else {
+                warnings.push(format!(
+                    "preset device-chain update cleared dangling macro `{}` mapping slot_index {slot_index} (device `{old_name}` was removed)",
+                    macro_parameter.name
+                ));
+                return false;
+            };
+            *slot_index = new_slot;
+            true
+        });
+    }
+    (macros, warnings)
 }
 
 /// 把一份预制应用到一条轨的 `Op` 规划（提案路径；不直接改工程）。
@@ -2135,13 +2419,15 @@ pub fn build_apply_ops(
             snapshot_track(project, track_id)?
         }
     };
-    let mut ops: Vec<Op> = Vec::new();
     let mut sends_skipped: Vec<String> = Vec::new();
     let mut applied: Vec<String> = Vec::new();
-    let mut device_len = track.devices.len();
-
-    // 合并所有待移除槽位后一次性降序删除，避免两轮删除导致下标偏移或越界。
-    let mut remove_slots: BTreeSet<usize> = preset_device_slots(track).into_iter().collect();
+    let old_preset_id = old_state
+        .as_ref()
+        .and_then(|state| state.preset_id.as_deref());
+    let owned_before: BTreeSet<usize> = preset_device_slots_for(track, track_id, old_preset_id)
+        .into_iter()
+        .collect();
+    let mut remove_slots: BTreeSet<usize> = BTreeSet::new();
     let replaces_internal_instrument = categories.contains(&"instrument")
         && preset.instrument_sfz.is_empty()
         && preset_has_internal_inst;
@@ -2152,49 +2438,68 @@ pub fn build_apply_ops(
             }
         }
     }
-    if categories.contains(&"strip") || categories.contains(&"effects") {
-        // T-FIX-2016152：除上轮捕获链外，预制快照捕获的原链设备（与
-        // `preset.devices` 同身份）必须一并移除——否则对同一轨道应用其自身
-        // 整轨预制时，原设备留在链首、捕获副本追加到链尾：参数看似未恢复，
-        // 链还会被翻倍。工厂 SFZ 乐器预制 `devices` 为空，不受影响。
-        let snapshot_ids: BTreeSet<EntityId> = preset
-            .devices
-            .iter()
-            .filter(|device| {
-                device.kind != DeviceKind::InternalInstrument || replaces_internal_instrument
-            })
-            .map(|device| device.id)
-            .collect();
-        for slot in captured_chain_slots(track, track_id) {
-            if track.devices[slot].kind != DeviceKind::InternalInstrument
-                || replaces_internal_instrument
+    // 分类子集只替换所选类别拥有的预制设备；未选类别（如只重套 instrument）
+    // 原样保留已有 strip/effects 设备，宏映射与自动化槽位不会悬空（ISS-MYAEU2OZ-595016）。
+    if categories.contains(&"strip") {
+        for (index, device) in track.devices.iter().enumerate() {
+            if preset_wrapper_label(device, track_id, old_preset_id) == Some("Channel Strip") {
+                remove_slots.insert(index);
+            }
+        }
+    }
+    if categories.contains(&"effects") {
+        for (index, device) in track.devices.iter().enumerate() {
+            if preset_wrapper_label(device, track_id, old_preset_id)
+                .is_some_and(|label| label != "Channel Strip")
             {
+                remove_slots.insert(index);
+            }
+        }
+        for slot in captured_chain_slots(track, track_id) {
+            if track.devices[slot].kind != DeviceKind::InternalInstrument {
                 remove_slots.insert(slot);
             }
         }
+        // 对同一轨应用其自身整轨快照时，原始设备身份与 preset.devices 相同，
+        // 必须移除原链再插入捕获副本，否则设备链翻倍（保留 T-FIX-2016152 行为）。
+        let snapshot_ids: BTreeSet<EntityId> = preset
+            .devices
+            .iter()
+            .filter(|device| device.kind != DeviceKind::InternalInstrument)
+            .map(|device| device.id)
+            .collect();
         for (index, device) in track.devices.iter().enumerate() {
             if snapshot_ids.contains(&device.id) {
                 remove_slots.insert(index);
             }
         }
     }
+    let mut device_ops: Vec<Op> = Vec::new();
+    let mut device_len = track.devices.len();
     let mut used_ids: BTreeSet<EntityId> = track
         .devices
         .iter()
         .enumerate()
         .filter(|(idx, _)| !remove_slots.contains(idx))
-        .map(|(_, d)| d.id)
+        .map(|(_, device)| device.id)
         .collect();
-    for slot in remove_slots.into_iter().rev() {
-        ops.push(Op::RemoveDevice {
+    for slot in remove_slots.iter().copied().rev() {
+        device_ops.push(Op::RemoveDevice {
             track_id: *track_id,
             slot_index: slot,
             previous_device: track.devices[slot].clone(),
         });
         device_len -= 1;
     }
-    let kept_user_devices = device_len;
-    // 内置乐器按 "instrument" 类别插入链首，其余捕获设备按 "strip" 类别追加。
+    let kept_user_devices = track
+        .devices
+        .iter()
+        .enumerate()
+        .filter(|(idx, _)| !remove_slots.contains(idx) && !owned_before.contains(idx))
+        .count();
+    // 宏映射的相对槽位按预制自身链布局解析：内部乐器 → 捕获的非乐器设备 →
+    // Channel Strip → Saturation/Reverb/Convolution/Delay；不使用 kept_user 偏移。
+    let mut preset_role_ids: Vec<Option<EntityId>> = Vec::new();
     if replaces_internal_instrument {
         let mut insert_pos = 0usize;
         for (index, device) in preset.devices.iter().enumerate() {
@@ -2209,20 +2514,28 @@ pub fn build_apply_ops(
                 candidate = captured_instrument_id(track_id, key);
             }
             rebuilt.id = candidate;
-            ops.push(Op::InsertDevice {
+            device_ops.push(Op::InsertDevice {
                 track_id: *track_id,
                 slot_index: insert_pos,
                 device: rebuilt,
             });
             insert_pos += 1;
             device_len += 1;
+            preset_role_ids.push(Some(candidate));
         }
-    }
-    if categories.contains(&"strip") || categories.contains(&"effects") {
+    } else {
         for (index, device) in preset.devices.iter().enumerate() {
             if device.kind == DeviceKind::InternalInstrument {
-                continue;
+                preset_role_ids.push(Some(captured_instrument_id(track_id, index)));
             }
+        }
+    }
+    let mut captured_role_ids: Vec<Option<EntityId>> = Vec::new();
+    for (index, device) in preset.devices.iter().enumerate() {
+        if device.kind == DeviceKind::InternalInstrument {
+            continue;
+        }
+        if categories.contains(&"effects") {
             let mut rebuilt = device.clone();
             let mut key = index;
             let mut candidate = captured_chain_id(track_id, key);
@@ -2231,70 +2544,92 @@ pub fn build_apply_ops(
                 candidate = captured_chain_id(track_id, key);
             }
             rebuilt.id = candidate;
-            ops.push(Op::InsertDevice {
+            device_ops.push(Op::InsertDevice {
                 track_id: *track_id,
                 slot_index: device_len,
                 device: rebuilt,
             });
             device_len += 1;
+            captured_role_ids.push(Some(candidate));
+        } else {
+            captured_role_ids.push(Some(captured_chain_id(track_id, index)));
         }
     }
-    if categories.contains(&"strip") {
-        let params = strip_param_pairs(&preset.strip);
-        if !params.is_empty() {
-            ops.push(Op::InsertDevice {
+    preset_role_ids.extend(captured_role_ids);
+    let strip_params = strip_param_pairs(&preset.strip);
+    if !strip_params.is_empty() {
+        let strip_id = preset_device_id(track_id, &preset.id, "Channel Strip");
+        if categories.contains(&"strip") {
+            device_ops.push(Op::InsertDevice {
                 track_id: *track_id,
                 slot_index: device_len,
-                device: preset_device(track_id, &preset.id, "Channel Strip", params),
+                device: preset_device(track_id, &preset.id, "Channel Strip", strip_params),
             });
             device_len += 1;
         }
+        preset_role_ids.push(Some(strip_id));
+    }
+    if categories.contains(&"strip") {
         applied.push("strip".to_owned());
     }
-    if categories.contains(&"effects") {
-        for (label, pairs) in [
-            (
-                "Saturation",
-                preset
-                    .saturation
-                    .as_ref()
-                    .map(|params| effect_param_pairs("saturation", params)),
-            ),
-            (
-                "Reverb",
-                preset
-                    .reverb
-                    .as_ref()
-                    .map(yeban_model::preset::PresetReverb::param_pairs),
-            ),
-            (
-                "Convolution",
-                preset
-                    .convolution
-                    .as_ref()
-                    .map(yeban_model::preset::PresetConvolution::param_pairs),
-            ),
-            (
-                "Delay",
-                preset
-                    .delay
-                    .as_ref()
-                    .map(|params| effect_param_pairs("delay", params)),
-            ),
-        ] {
-            let Some(pairs) = pairs else { continue };
-            if pairs.is_empty() {
-                continue;
-            }
-            ops.push(Op::InsertDevice {
+    let effect_sections: Vec<EffectSection> = vec![
+        (
+            "Saturation",
+            preset
+                .saturation
+                .as_ref()
+                .map(|params| effect_param_pairs("saturation", params)),
+        ),
+        (
+            "Reverb",
+            preset
+                .reverb
+                .as_ref()
+                .map(yeban_model::preset::PresetReverb::param_pairs),
+        ),
+        (
+            "Convolution",
+            preset
+                .convolution
+                .as_ref()
+                .map(yeban_model::preset::PresetConvolution::param_pairs),
+        ),
+        (
+            "Delay",
+            preset
+                .delay
+                .as_ref()
+                .map(|params| effect_param_pairs("delay", params)),
+        ),
+    ];
+    for (label, pairs) in effect_sections {
+        let Some(pairs) = pairs else { continue };
+        if pairs.is_empty() {
+            continue;
+        }
+        let id = preset_device_id(track_id, &preset.id, label);
+        if categories.contains(&"effects") {
+            device_ops.push(Op::InsertDevice {
                 track_id: *track_id,
                 slot_index: device_len,
                 device: preset_device(track_id, &preset.id, label, pairs),
             });
             device_len += 1;
         }
+        preset_role_ids.push(Some(id));
+    }
+    if categories.contains(&"effects") {
         applied.push("effects".to_owned());
     }
+    let final_devices = simulate_final_devices(track, *track_id, &device_ops);
+    let final_device_ids: Vec<EntityId> = final_devices.iter().map(|(id, _)| *id).collect();
+    let simulated_macros = simulate_macros_after_device_ops(track, *track_id, &device_ops);
+    let (dangling_lane_ops, dangling_warnings) =
+        preset_dangling_lane_ops(track, *track_id, &final_device_ids, "preset re-apply");
+    warnings.extend(dangling_warnings);
+    let mut ops: Vec<Op> = bind_unbound_device_lanes(track, *track_id);
+    ops.extend(device_ops);
+    ops.extend(dangling_lane_ops);
     if categories.contains(&"sends") {
         collect_preset_send_ops(
             project,
@@ -2306,30 +2641,8 @@ pub fn build_apply_ops(
         applied.push("sends".to_owned());
     }
     if categories.contains(&"macros") {
-        let mut final_device_param_counts: Vec<usize> =
-            track.devices.iter().map(|d| d.params.len()).collect();
-        for op in &ops {
-            match op {
-                Op::RemoveDevice {
-                    track_id: tid,
-                    slot_index,
-                    ..
-                } if tid == track_id => {
-                    if *slot_index < final_device_param_counts.len() {
-                        final_device_param_counts.remove(*slot_index);
-                    }
-                }
-                Op::InsertDevice {
-                    track_id: tid,
-                    slot_index,
-                    device,
-                } if tid == track_id => {
-                    let insert_at = (*slot_index).min(final_device_param_counts.len());
-                    final_device_param_counts.insert(insert_at, device.params.len());
-                }
-                _ => {}
-            }
-        }
+        let final_device_param_counts: Vec<usize> =
+            final_devices.iter().map(|(_, count)| *count).collect();
         let final_device_count = final_device_param_counts.len();
         let preset_has_chain = !preset.devices.is_empty()
             || preset.strip.as_object().is_some_and(|m| !m.is_empty())
@@ -2361,36 +2674,46 @@ pub fn build_apply_ops(
                         param_index,
                         ..
                     } => {
-                        let internal_count = preset
-                            .devices
-                            .iter()
-                            .filter(|d| d.kind == DeviceKind::InternalInstrument)
-                            .count();
-                        let shifted_slot =
-                            if replaces_internal_instrument && slot_index < internal_count {
-                                slot_index
-                            } else {
-                                slot_index + kept_user_devices
-                            };
-                        if shifted_slot >= final_device_count {
+                        let Some(role_id) = preset_role_ids.get(slot_index) else {
+                            return Err(preset_fault(format!(
+                                "preset `{}` macro `{}` mapping slot_index {slot_index} out of bounds (device count {final_device_count})",
+                                preset.id, macro_parameter.name,
+                            )));
+                        };
+                        let shifted_slot = role_id.and_then(|id| {
+                            final_device_ids
+                                .iter()
+                                .position(|candidate| *candidate == id)
+                        });
+                        let Some(shifted_slot) = shifted_slot else {
                             if is_subset_without_chain {
-                                sends_skipped.push(format!(
-                                    "macro `{}` mapping slot_index {shifted_slot} skipped (subset apply, device count {final_device_count})",
+                                let message = format!(
+                                    "macro `{}` mapping slot_index {slot_index} skipped (pool device absent, device count {final_device_count})",
                                     macro_parameter.name
+                                );
+                                sends_skipped.push(message);
+                                warnings.push(format!(
+                                    "preset `{}` cleared dangling macro `{}` mapping slot_index {slot_index} (target preset device absent after subset apply, device count {final_device_count})",
+                                    preset.id, macro_parameter.name
                                 ));
                                 continue;
                             }
                             return Err(preset_fault(format!(
-                                "preset `{}` macro `{}` mapping slot_index {shifted_slot} out of bounds (device count {final_device_count})",
+                                "preset `{}` macro `{}` mapping slot_index {slot_index} out of bounds (device count {final_device_count})",
                                 preset.id, macro_parameter.name,
                             )));
-                        }
+                        };
                         let param_count = final_device_param_counts[shifted_slot];
                         if param_index >= param_count {
                             if is_subset_without_chain {
-                                sends_skipped.push(format!(
+                                let message = format!(
                                     "macro `{}` mapping slot_index {shifted_slot} param_index {param_index} skipped (subset apply, param count {param_count})",
                                     macro_parameter.name
+                                );
+                                sends_skipped.push(message);
+                                warnings.push(format!(
+                                    "preset `{}` cleared dangling macro `{}` mapping slot_index {shifted_slot} param_index {param_index} (out of range, param count {param_count})",
+                                    preset.id, macro_parameter.name
                                 ));
                                 continue;
                             }
@@ -2430,11 +2753,11 @@ pub fn build_apply_ops(
                 mappings: rebound,
             });
         }
-        if new_macros != track.macros {
+        if new_macros != simulated_macros {
             let cascade_ticks = super::section_build::ticks_per_bar(project);
             let mut macro_ops = vec![Op::SetTrackMacros {
                 track_id: *track_id,
-                old_macros: track.macros.clone(),
+                old_macros: simulated_macros.clone(),
                 new_macros: new_macros.clone(),
             }];
             // 修复 ISS-MXW3S2FX-6AC114：预设落地非零宏值时同步展开级联自动化点，
@@ -2518,6 +2841,18 @@ pub fn build_apply_ops(
             ops.extend(macro_ops);
         }
         applied.push("macros".to_owned());
+    }
+    if !categories.contains(&"macros") {
+        let (preserved_macros, mut preserved_warnings) =
+            retarget_macros_by_device_identity(track, *track_id, &final_device_ids);
+        warnings.append(&mut preserved_warnings);
+        if preserved_macros != simulated_macros {
+            ops.push(Op::SetTrackMacros {
+                track_id: *track_id,
+                old_macros: simulated_macros.clone(),
+                new_macros: preserved_macros,
+            });
+        }
     }
     let mut fader_changed: Option<(f32, f32)> = None;
     let mut pan_changed: Option<(f32, f32)> = None;
@@ -2701,7 +3036,9 @@ pub fn build_bypass_ops(
                 .collect()
         };
         let plan = build_apply_ops(project, track_id, &preset, &categories)?;
-        return Ok((plan.ops, plan.sends_skipped));
+        let mut notes = plan.sends_skipped;
+        notes.extend(plan.warnings);
+        return Ok((plan.ops, notes));
     }
     let previous = some_or_return!(
         &state.previous,
@@ -2709,15 +3046,19 @@ pub fn build_bypass_ops(
             "音轨 {track_id} 没有应用前快照（previous 为空），旁通无法恢复"
         )))
     );
-    let mut ops: Vec<Op> = Vec::new();
     let mut sends_skipped: Vec<String> = Vec::new();
+    let mut device_ops: Vec<Op> = Vec::new();
     let mut device_len = track.devices.len();
     // T-FIX-2016152：合并全部待移除下标并一次性降序移除，避免两轮删除导致下标偏移；
     // 同时记下本轮移除的下标——快照原链里可能含上轮捕获副本（同身份），只跳过移除后仍在链上的身份。
-    let mut removed: BTreeSet<usize> = preset_device_slots(track).into_iter().collect();
+    // 身份按确定性 ID 判定，绝不按 `Preset: ` 显示名误删手工设备（ISS-MYAEU1RJ-44A01A）。
+    let mut removed: BTreeSet<usize> =
+        preset_device_slots_for(track, track_id, state.preset_id.as_deref())
+            .into_iter()
+            .collect();
     removed.extend(captured_chain_slots(track, track_id));
     for &slot in removed.iter().rev() {
-        ops.push(Op::RemoveDevice {
+        device_ops.push(Op::RemoveDevice {
             track_id: *track_id,
             slot_index: slot,
             previous_device: track.devices[slot].clone(),
@@ -2725,7 +3066,7 @@ pub fn build_bypass_ops(
         device_len -= 1;
     }
     // T-FIX-2016152：把应用前快照里的手工原链设备放回来。应用时与预制同身份的
-    // 原设备已被移除，不放回则旁通会丢设备；`Preset: ` 设备由下面的 strip /
+    // 原设备已被移除，不放回则旁通会丢设备；`Preset: ` wrapper 设备由下面的 strip /
     // effects 两路恢复，不在这里重复插。
     for device in &previous.devices {
         let survives = track
@@ -2736,7 +3077,7 @@ pub fn build_bypass_ops(
         if survives {
             continue;
         }
-        ops.push(Op::InsertDevice {
+        device_ops.push(Op::InsertDevice {
             track_id: *track_id,
             slot_index: device_len,
             device: device.clone(),
@@ -2749,7 +3090,7 @@ pub fn build_bypass_ops(
             .iter()
             .filter_map(|(name, value)| value.as_f64().map(|number| (name.clone(), number as f32)))
             .collect();
-        ops.push(Op::InsertDevice {
+        device_ops.push(Op::InsertDevice {
             track_id: *track_id,
             slot_index: device_len,
             device: preset_device(
@@ -2775,7 +3116,7 @@ pub fn build_bypass_ops(
         if pairs.is_empty() {
             continue;
         }
-        ops.push(Op::InsertDevice {
+        device_ops.push(Op::InsertDevice {
             track_id: *track_id,
             slot_index: device_len,
             device: preset_device(
@@ -2787,6 +3128,15 @@ pub fn build_bypass_ops(
         });
         device_len += 1;
     }
+    let final_devices = simulate_final_devices(track, *track_id, &device_ops);
+    let final_device_ids: Vec<EntityId> = final_devices.iter().map(|(id, _)| *id).collect();
+    let simulated_macros = simulate_macros_after_device_ops(track, *track_id, &device_ops);
+    let (dangling_lane_ops, dangling_warnings) =
+        preset_dangling_lane_ops(track, *track_id, &final_device_ids, "preset bypass");
+    sends_skipped.extend(dangling_warnings);
+    let mut ops: Vec<Op> = bind_unbound_device_lanes(track, *track_id);
+    ops.extend(device_ops);
+    ops.extend(dangling_lane_ops);
     // ISS-MY7TDE22-3FE98A：快照外（preset 应用之后）主线新绑的 sampler 不能在旁通时被静默清掉。
     if track.sampler != previous.sampler && previous.sampler.is_some() {
         ops.push(Op::SetTrackSampler {
@@ -2806,10 +3156,10 @@ pub fn build_bypass_ops(
         || state.applied_categories.iter().any(|c| c == "macros");
     let applied_mix =
         state.applied_categories.is_empty() || state.applied_categories.iter().any(|c| c == "mix");
-    if applied_macros && previous.macros != track.macros {
+    if applied_macros && previous.macros != simulated_macros {
         ops.push(Op::SetTrackMacros {
             track_id: *track_id,
-            old_macros: track.macros.clone(),
+            old_macros: simulated_macros.clone(),
             new_macros: previous.macros.clone(),
         });
     }
@@ -3065,7 +3415,14 @@ fn rebase_saved_macros(track: &TrackV3, preset: &Preset) -> Result<Vec<MacroPara
                     .iter()
                     .filter(|d| d.kind == DeviceKind::InternalInstrument)
                     .position(|d| d.id == device.id)
-            } else if let Some(label) = device.name.strip_prefix(PRESET_DEVICE_PREFIX) {
+            } else if let Some(label) = preset_wrapper_label(
+                device,
+                &track.id,
+                track
+                    .preset
+                    .as_deref()
+                    .and_then(|state| state.preset_id.as_deref()),
+            ) {
                 match label {
                     "Channel Strip" => strip_slot,
                     "Saturation" => saturation_slot,
@@ -3244,11 +3601,22 @@ pub fn build_save_preset(
         macros: track.macros.clone(),
         cc: BTreeMap::new(),
         devices: if scope == PresetScope::Track {
+            let owned: BTreeSet<usize> = preset_owned_slots(
+                track,
+                track_id,
+                track
+                    .preset
+                    .as_deref()
+                    .and_then(|state| state.preset_id.as_deref()),
+            )
+            .into_iter()
+            .collect();
             track
                 .devices
                 .iter()
-                .filter(|device| !device.name.starts_with(PRESET_DEVICE_PREFIX))
-                .cloned()
+                .enumerate()
+                .filter(|(index, _)| !owned.contains(index))
+                .map(|(_, device)| device.clone())
                 .collect()
         } else if track.sampler.is_none() {
             track
@@ -4316,12 +4684,23 @@ mod tests {
                 .count(),
             1
         );
-        assert!(
-            !t_inst
+        assert_eq!(
+            t_inst
                 .devices
                 .iter()
-                .any(|d| d.name.starts_with(PRESET_DEVICE_PREFIX)),
-            "instrument-only apply must not insert Preset: FX devices"
+                .filter(|d| d.name == "Preset: Channel Strip")
+                .count(),
+            1,
+            "manual device named Preset: * must survive instrument-only apply by identity"
+        );
+        assert!(
+            !t_inst.devices.iter().any(|d| preset_wrapper_label(
+                d,
+                &track_id,
+                Some(pad.id.as_str())
+            )
+            .is_some()),
+            "instrument-only apply must not insert managed Preset: FX devices"
         );
 
         // 2) Full apply of an Instrument-scope preset preserves pre-preset pan; bypass keeps it
@@ -4613,6 +4992,375 @@ mod tests {
             !plan.sends_skipped.is_empty(),
             "skipped OOB macro mappings must be recorded in sends_skipped"
         );
+    }
+    fn add_device_lane(
+        track: &mut TrackV3,
+        track_id: EntityId,
+        slot_index: usize,
+        param_index: usize,
+        bound_device_id: Option<EntityId>,
+        value: f32,
+    ) {
+        let target = AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        };
+        let point_id = EntityId::new();
+        let lane = yeban_model::AutomationLane {
+            target,
+            points: BTreeMap::from([(
+                point_id,
+                yeban_model::AutomationPoint {
+                    id: point_id,
+                    tick: 0,
+                    value,
+                    curve: yeban_model::CurveType::Linear,
+                },
+            )]),
+            bound_device_id,
+            ..yeban_model::AutomationLane::implicit(target)
+        };
+        track.automation_lanes.insert(target, lane);
+    }
+
+    /// ISS-MYAEU2OZ-595016：分类子集重套只替换所选类别，未选设备/手动 lane/
+    /// 既有宏映射均不悬空，且各类别结果都可直接过 sweep 校验。
+    #[test]
+    fn partial_categories_preset_reapply_keeps_macros_lanes_and_manual_fx() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+        let full = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &full.ops);
+        let fx = hand_device("Manual FX", &[("reverb_wet", 0.1)]);
+        let fx_id = fx.id;
+        {
+            let track = project.track_mut(&track_id).unwrap();
+            assert_eq!(track.devices.len(), 4);
+            track.devices.push(fx);
+            add_device_lane(track, track_id, 4, 0, None, 0.9);
+        }
+        let base = project.clone();
+        for category in ["instrument", "mix", "strip", "effects", "macros"] {
+            let plan = build_apply_ops(&base, &track_id, &pad, &[category]).unwrap();
+            let mut next = base.clone();
+            apply_all(&mut next, &plan.ops);
+            let track = next.track(&track_id).unwrap();
+            let fx_slot = track
+                .devices
+                .iter()
+                .position(|device| device.id == fx_id)
+                .unwrap_or_else(|| panic!("{category}: manual fx was deleted"));
+            assert_eq!(track.devices[fx_slot].name, "Manual FX");
+            for name in [
+                "Warm Analog Pad",
+                "Preset: Channel Strip",
+                "Preset: Saturation",
+                "Preset: Reverb",
+            ] {
+                assert_eq!(
+                    track
+                        .devices
+                        .iter()
+                        .filter(|device| device.name == name)
+                        .count(),
+                    1,
+                    "{category}: expected exactly one `{name}`"
+                );
+            }
+            assert_eq!(track.automation_lanes.len(), 1, "{category}: lane lost");
+            let lane = track.automation_lanes.values().next().unwrap();
+            assert_eq!(
+                lane.bound_device_id,
+                Some(fx_id),
+                "{category}: lane detached"
+            );
+            match lane.target {
+                AutomationTarget::DeviceParam {
+                    track_id: tid,
+                    slot_index,
+                    param_index,
+                } => {
+                    assert_eq!(tid, track_id);
+                    assert_eq!(
+                        slot_index, fx_slot,
+                        "{category}: lane not following manual fx"
+                    );
+                    assert_eq!(param_index, 0);
+                }
+                other => panic!("{category}: unexpected lane target {other:?}"),
+            }
+            assert_eq!(lane.points.len(), 1);
+            assert!((lane.points.values().next().unwrap().value - 0.9).abs() < 1e-6);
+
+            assert_eq!(track.macros.len(), 2, "{category}: macro count changed");
+            let mut device_names = Vec::new();
+            for macro_parameter in &track.macros {
+                for mapping in &macro_parameter.mappings {
+                    let AutomationTarget::DeviceParam {
+                        track_id: tid,
+                        slot_index,
+                        param_index,
+                    } = mapping.target
+                    else {
+                        panic!("{category}: unexpected macro target {:?}", mapping.target);
+                    };
+                    assert_eq!(tid, track_id);
+                    let device = track.devices.get(slot_index).unwrap_or_else(|| {
+                        panic!("{category}: macro slot {slot_index} out of range")
+                    });
+                    assert!(
+                        param_index < device.params.len(),
+                        "{category}: macro param_index {param_index} out of range for {}",
+                        device.name
+                    );
+                    device_names.push((
+                        macro_parameter.name.clone(),
+                        device.name.clone(),
+                        device.params[param_index].name.clone(),
+                    ));
+                }
+            }
+            assert!(
+                device_names.iter().any(|(macro_name, dev, param)| {
+                    macro_name == "空间感" && dev == "Preset: Reverb" && param == "reverb_wet"
+                }),
+                "{category}: space macro not rebound to Reverb reverb_wet: {device_names:?}"
+            );
+            assert!(
+                device_names.iter().any(|(macro_name, dev, _)| {
+                    macro_name == "明亮度" && dev == "Warm Analog Pad"
+                }),
+                "{category}: brightness macro not rebound to Warm Analog Pad: {device_names:?}"
+            );
+        }
+    }
+
+    /// ISS-MYAEU1RJ-44A01A：手工设备名 `Preset: *` 按身份保留，apply/
+    /// bypass 往返（含先建后改名）都不丢设备也不丢 lane。
+    #[test]
+    fn manual_preset_prefixed_device_survives_apply_rename_bypass_roundtrip() {
+        let track_id = EntityId::new();
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+        // 先手工插 `Preset: Mine`，再 apply。
+        let mut project = project_with(track_id, Vec::new());
+        let manual = hand_device("Preset: Mine", &[("reverb_wet", 0.33)]);
+        let manual_id = manual.id;
+        {
+            let track = project.track_mut(&track_id).unwrap();
+            track.devices.push(manual);
+            add_device_lane(track, track_id, 0, 0, None, 0.9);
+        }
+        for round in ["apply", "bypass", "unbypass"] {
+            let (ops, _) = if round == "apply" {
+                let plan = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+                (plan.ops, plan.warnings)
+            } else {
+                build_bypass_ops(&project, &track_id, round == "bypass", &BTreeMap::new()).unwrap()
+            };
+            apply_all(&mut project, &ops);
+            let track = project.track(&track_id).unwrap();
+            let manual_slot = track
+                .devices
+                .iter()
+                .position(|device| device.id == manual_id)
+                .unwrap_or_else(|| panic!("{round}: manual Preset: Mine deleted"));
+            assert_eq!(track.devices[manual_slot].name, "Preset: Mine");
+            assert!(
+                (track.devices[manual_slot].params[0].value - 0.33).abs() < 1e-6,
+                "{round}: manual device params changed"
+            );
+            if round == "bypass" {
+                assert_eq!(
+                    track.devices.len(),
+                    1,
+                    "bypass should leave only manual device"
+                );
+            } else {
+                assert_eq!(track.devices.len(), 5, "{round}: preset devices missing");
+            }
+            let lane = track
+                .automation_lanes
+                .values()
+                .next()
+                .expect("manual lane must survive");
+            assert_eq!(
+                lane.bound_device_id,
+                Some(manual_id),
+                "{round}: lane detached"
+            );
+            assert!(
+                matches!(
+                    lane.target,
+                    AutomationTarget::DeviceParam { slot_index, param_index: 0, .. } if slot_index == manual_slot
+                ),
+                "{round}: lane did not follow manual device"
+            );
+        }
+
+        // 先 apply，再插手动 fx 并改名为 `Preset: Mine`，bypass 往返仍保留。
+        let mut renamed = project_with(track_id, Vec::new());
+        let apply_plan = build_apply_ops(&renamed, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut renamed, &apply_plan.ops);
+        let mut renamed_fx = hand_device("Preset: Mine", &[("reverb_wet", 0.33)]);
+        renamed_fx.name = "Renamed Temp".to_owned();
+        let renamed_id = renamed_fx.id;
+        {
+            let track = renamed.track_mut(&track_id).unwrap();
+            track.devices.push(renamed_fx);
+            track.devices.last_mut().unwrap().name = "Preset: Mine".to_owned();
+            add_device_lane(track, track_id, 4, 0, None, 0.9);
+        }
+        for bypassed in [true, false] {
+            let (ops, _) =
+                build_bypass_ops(&renamed, &track_id, bypassed, &BTreeMap::new()).unwrap();
+            apply_all(&mut renamed, &ops);
+            let track = renamed.track(&track_id).unwrap();
+            let slot = track
+                .devices
+                .iter()
+                .position(|device| device.id == renamed_id)
+                .unwrap_or_else(|| panic!("renamed bypassed={bypassed}: Preset: Mine deleted"));
+            assert_eq!(track.devices[slot].name, "Preset: Mine");
+            assert_eq!(track.automation_lanes.len(), 1);
+            let lane = track.automation_lanes.values().next().unwrap();
+            assert_eq!(lane.bound_device_id, Some(renamed_id));
+            assert!(matches!(
+                lane.target,
+                AutomationTarget::DeviceParam { slot_index, .. } if slot_index == slot
+            ));
+        }
+    }
+
+    /// ISS-MYAE5YNP-8050C1：重套（含全类别）与 bypass/unbypass 全程，手动 fx
+    /// 的 DeviceParam lane 跟随其新槽位，不漂移到 Preset Reverb。
+    #[test]
+    fn preset_reapply_and_bypass_rebind_manual_fx_lanes() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+        let full = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &full.ops);
+        let fx = hand_device("Manual FX", &[("reverb_wet", 0.1), ("mix", 0.25)]);
+        let fx_id = fx.id;
+        {
+            let track = project.track_mut(&track_id).unwrap();
+            track.devices.push(fx);
+            add_device_lane(track, track_id, 4, 0, None, 0.9);
+            add_device_lane(track, track_id, 4, 1, Some(fx_id), 0.4);
+        }
+        for step in ["reapply", "bypass", "unbypass"] {
+            let (ops, _) = if step == "reapply" {
+                let plan = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+                (plan.ops, plan.warnings)
+            } else {
+                build_bypass_ops(&project, &track_id, step == "bypass", &BTreeMap::new()).unwrap()
+            };
+            apply_all(&mut project, &ops);
+            let track = project.track(&track_id).unwrap();
+            let fx_slot = track
+                .devices
+                .iter()
+                .position(|device| device.id == fx_id)
+                .unwrap_or_else(|| panic!("{step}: manual fx deleted"));
+            assert_eq!(track.devices[fx_slot].name, "Manual FX");
+            assert_eq!(
+                track.automation_lanes.len(),
+                2,
+                "{step}: manual lanes lost/duplicated"
+            );
+            for (param_index, want_value) in [(0, 0.9_f32), (1, 0.4_f32)] {
+                let lane = track
+                    .automation_lanes
+                    .values()
+                    .find(|lane| {
+                        matches!(
+                            lane.target,
+                            AutomationTarget::DeviceParam { param_index: p, .. } if p == param_index
+                        )
+                    })
+                    .unwrap_or_else(|| panic!("{step}: lane param {param_index} missing"));
+                assert_eq!(lane.bound_device_id, Some(fx_id), "{step}: lane detached");
+                match lane.target {
+                    AutomationTarget::DeviceParam {
+                        track_id: tid,
+                        slot_index,
+                        param_index: p,
+                    } => {
+                        assert_eq!(tid, track_id);
+                        assert_eq!(slot_index, fx_slot, "{step}: lane did not follow manual fx");
+                        assert_eq!(p, param_index);
+                    }
+                    other => panic!("{step}: unexpected lane target {other:?}"),
+                }
+                let point = lane.points.values().next().unwrap();
+                assert!((point.value - want_value).abs() < 1e-6);
+            }
+            if step == "bypass" {
+                assert_eq!(track.devices.len(), 1);
+                assert_eq!(fx_slot, 0);
+            } else {
+                assert_eq!(track.devices.len(), 5);
+                assert_eq!(
+                    fx_slot, 1,
+                    "{step}: expected preset reorder to place manual fx at slot 1"
+                );
+            }
+        }
+    }
+
+    /// 悬空宏映射/自动化 lane 在替换设备时必须响亮告警并命名。
+    #[test]
+    fn preset_partial_replace_warns_naming_dropped_macro_and_lane() {
+        let track_id = EntityId::new();
+        let mut old_synth = hand_device("Legacy Synth", &[("cutoff", 1000.0)]);
+        old_synth.kind = DeviceKind::InternalInstrument;
+        let mut project = project_with(track_id, vec![old_synth]);
+        {
+            let track = project.track_mut(&track_id).unwrap();
+            track.macros = vec![MacroParameter {
+                name: "Legacy Macro".to_owned(),
+                value: 0.0,
+                mappings: vec![MacroMapping {
+                    target: AutomationTarget::DeviceParam {
+                        track_id,
+                        slot_index: 0,
+                        param_index: 0,
+                    },
+                    depth: 1.0,
+                }],
+            }];
+            add_device_lane(track, track_id, 0, 0, None, 0.7);
+        }
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+        let plan = build_apply_ops(&project, &track_id, &pad, &["instrument"]).unwrap();
+        assert!(
+            plan.warnings.iter().any(|message| {
+                message.contains("cleared dangling macro `Legacy Macro`")
+                    && message.contains("Legacy Synth")
+            }),
+            "missing named dangling macro warning: {:?}",
+            plan.warnings
+        );
+        assert!(
+            plan.warnings.iter().any(|message| {
+                message.contains("removed DeviceParam automation lane")
+                    && message.contains("Legacy Synth")
+                    && message.contains("lane cleared")
+            }),
+            "missing named dangling lane warning: {:?}",
+            plan.warnings
+        );
+        assert!(
+            plan.ops
+                .iter()
+                .any(|op| matches!(op, Op::RemoveAutomationLane { .. }))
+        );
+        apply_all(&mut project, &plan.ops);
+        let track = project.track(&track_id).unwrap();
+        assert!(track.automation_lanes.is_empty());
+        assert!(track.macros.iter().all(|mp| mp.mappings.is_empty()));
     }
 }
 

@@ -8534,7 +8534,11 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     {
         for message in &plan.warnings {
             warnings.push(serde_json::json!({
-                "code": "presetAlreadyApplied",
+                "code": if message.contains("already applied") {
+                    "presetAlreadyApplied"
+                } else {
+                    "presetDanglingReferencesCleared"
+                },
                 "severity": "warning",
                 "blocking": false,
                 "trackId": track_id.to_canonical_string(),
@@ -8623,7 +8627,7 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     if !sends_skipped.is_empty() {
         description.push_str(&format!(
-            "；跳过的发送（目标 Aux 不存在）：{}",
+            "；跳过的发送/已清除的悬空引用：{}",
             sends_skipped.join(", ")
         ));
     }
@@ -8668,6 +8672,22 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     )?;
     if let Plan::Propose { sfz_load, .. } = &mut drafted {
         *sfz_load = seed_load;
+    }
+    if !sends_skipped.is_empty()
+        && let Plan::Propose { warnings, .. } = &mut drafted
+    {
+        warnings.push(serde_json::json!({
+            "code": "presetDanglingReferencesCleared",
+            "severity": "warning",
+            "blocking": false,
+            "trackId": track_id.to_canonical_string(),
+            "presetId": project
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.preset.as_deref())
+                .and_then(|state| state.preset_id.clone()),
+            "message": format!("preset bypass noted dangling/skipped references: {}", sends_skipped.join("; ")),
+        }));
     }
     Ok(drafted)
 }
