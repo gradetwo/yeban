@@ -1741,49 +1741,68 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
 }
 
 /// 解析响应点回显分页窗口（`pointsOffset` / `pointsLimit`，缺省 0 / 64）。
+///
+/// T-FIX-2021220 (ISS-MYCA2SC7-579309): `pointsLimit` 的合法区间只有
+/// 1..=MAX_POINTS_LIMIT（0 不合法），故负数、0 与超上限共用同一
+/// `pointsLimitOutOfRange` 理由与文案，并带 min/max 让恢复层把
+/// nextStep 修正进合法区间；不得对负数声称「必须是非负整数」而拒绝 0。
 fn parse_points_window(arguments: &Map<String, Value>) -> Result<(usize, usize), Fault> {
     let offset = match arguments.get(POINTS_OFFSET_PARAM) {
         None | Some(Value::Null) => 0usize,
-        Some(raw) => {
-            let value = raw.as_u64().ok_or_else(|| {
-                fault_json!(
-                    invalid_param,
-                    format!("`{POINTS_OFFSET_PARAM}` 必须是非负整数，实际收到 {raw}"),
+        Some(raw) => match raw.as_u64() {
+            Some(value) => usize::try_from(value).unwrap_or(usize::MAX),
+            None => {
+                let mut data = serde_json::json!({
                     "field": POINTS_OFFSET_PARAM,
                     "reason": "invalidPointsOffset",
                     "received": raw.clone(),
-                )
-            })?;
-            usize::try_from(value).unwrap_or(usize::MAX)
-        }
+                });
+                // 负整数带 min，恢复层据此把 nextStep 修正为 0；
+                // 非整数不带，避免把 1.5 之类钳位后仍非法的值冒充修正。
+                if raw.as_i64().is_some_and(|value| value < 0) {
+                    data["min"] = Value::from(0);
+                }
+                return Err(Fault::invalid_param(
+                    format!("`{POINTS_OFFSET_PARAM}` 必须是非负整数，实际收到 {raw}"),
+                    data,
+                ));
+            }
+        },
     };
     let limit = match arguments.get(POINTS_LIMIT_PARAM) {
         None | Some(Value::Null) => DEFAULT_POINTS_LIMIT,
         Some(raw) => {
-            let value = raw.as_u64().ok_or_else(|| {
-                fault_json!(
-                    invalid_param,
-                    format!("`{POINTS_LIMIT_PARAM}` 必须是非负整数，实际收到 {raw}"),
-                    "field": POINTS_LIMIT_PARAM,
-                    "reason": "invalidPointsLimit",
-                    "received": raw.clone(),
-                )
-            })?;
-            let value = usize::try_from(value).unwrap_or(usize::MAX);
-            if value == 0 || value > MAX_POINTS_LIMIT {
-                return Err(fault_json!(
-                    invalid_param,
-                    format!(
-                        "`{POINTS_LIMIT_PARAM}` 必须在 1..={MAX_POINTS_LIMIT}，实际收到 {value}"
-                    ),
-                    "field": POINTS_LIMIT_PARAM,
-                    "reason": "pointsLimitOutOfRange",
-                    "min": 1,
-                    "max": MAX_POINTS_LIMIT,
-                    "received": value,
-                ));
+            let in_range = raw
+                .as_u64()
+                .and_then(|value| usize::try_from(value).ok())
+                .filter(|value| (1..=MAX_POINTS_LIMIT).contains(value));
+            match in_range {
+                Some(value) => value,
+                None if raw.as_i64().is_some() || raw.as_u64().is_some() => {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "`{POINTS_LIMIT_PARAM}` 必须在 1..={MAX_POINTS_LIMIT}，实际收到 {raw}"
+                        ),
+                        "field": POINTS_LIMIT_PARAM,
+                        "reason": "pointsLimitOutOfRange",
+                        "min": 1,
+                        "max": MAX_POINTS_LIMIT,
+                        "received": raw.clone(),
+                    ));
+                }
+                None => {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "`{POINTS_LIMIT_PARAM}` 必须是 1..={MAX_POINTS_LIMIT} 的整数，实际收到 {raw}"
+                        ),
+                        "field": POINTS_LIMIT_PARAM,
+                        "reason": "invalidPointsLimit",
+                        "received": raw.clone(),
+                    ));
+                }
             }
-            value
         }
     };
     Ok((offset, limit))
