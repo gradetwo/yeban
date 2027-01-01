@@ -137,7 +137,28 @@ struct CueRow {
     standby: bool,
 }
 
+/// Whether a user-text cell would be read as a spreadsheet formula:
+/// first non-blank character is `=`, `+`, `-` or `@` (OWASP CSV
+/// injection set; leading spaces/tabs/CR do not defuse it in Excel or
+/// Sheets). A plain signed number (`-2`, `+3.5`) is data, not a
+/// formula, and stays verbatim (T-FIX-2021317).
+fn csv_formula_risk(raw: &str) -> bool {
+    let trimmed = raw.trim_start_matches([' ', '\t', '\r']);
+    matches!(trimmed.chars().next(), Some('=' | '+' | '-' | '@')) && trimmed.parse::<f64>().is_err()
+}
+
 fn csv_escape(raw: &str) -> String {
+    // Formula cells get a leading apostrophe (the spreadsheet
+    // text marker, hidden on display) so a shared cue sheet cannot
+    // evaluate project-author text on open (T-FIX-2021317). The
+    // apostrophe sits inside any RFC quoting below.
+    let neutralized;
+    let raw = if csv_formula_risk(raw) {
+        neutralized = format!("'{raw}");
+        &neutralized
+    } else {
+        raw
+    };
     // U+2028/U+2029 quote like \n/\r (T-FIX-2021197): a legacy field
     // carrying one must not read as an unquoted record break.
     if raw.contains([',', '"', '\n', '\r', '\u{2028}', '\u{2029}']) {
@@ -221,6 +242,36 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         }
     }
     rows.sort_by_key(|row| (row.start_tick, row.track_index, row.placement_id));
+
+    // Count formula-risk cells up front so the neutralization in
+    // `csv_escape` is disclosed in warnings, never silent
+    // (T-FIX-2021317). Text format is not a spreadsheet: no count.
+    let csv_formula_cells = if format == CueSheetFormat::Csv {
+        sections
+            .iter()
+            .filter(|section| csv_formula_risk(&section.name))
+            .count()
+            + rows
+                .iter()
+                .map(|row| {
+                    [
+                        row.section_index
+                            .map(|index| section_names[index])
+                            .unwrap_or(""),
+                        &row.cue_number,
+                        &row.cue_name,
+                        &row.cue_notes,
+                        &row.track_name,
+                        &row.clip_name,
+                    ]
+                    .iter()
+                    .filter(|cell| csv_formula_risk(cell))
+                    .count()
+                })
+                .sum::<usize>()
+    } else {
+        0
+    };
 
     let mut out = String::new();
     if format == CueSheetFormat::Csv {
@@ -419,6 +470,13 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
             "message": message,
         }));
     }
+    if csv_formula_cells > 0 {
+        warnings.push(json!({
+            "code": "csvFormulaNeutralized",
+            "count": csv_formula_cells,
+            "message": "cue 表 CSV 中以 = + - @ 开头（可带前导空白）的用户文本单元格已加前导单引号中和，防止电子表格打开时按公式求值；工程内原文未改。",
+        }));
+    }
     let sha256 = AssetHash::of_bytes(out.as_bytes()).as_str().to_owned();
     let (end_tick, duration_seconds) = content_end_tick_and_seconds(project);
     CueSheetArtifact {
@@ -467,6 +525,92 @@ mod tests {
             csv.content.contains(",3840,3.000,"),
             "csv startSeconds must integrate tempo_map: {}",
             csv.content
+        );
+    }
+
+    #[test]
+    fn cue_csv_neutralizes_formula_injection_cells() {
+        // T-FIX-2021317 (ISS-MYCCL30F-B12546): user text starting with
+        // = + - @ (optionally after spaces) must not reach a spreadsheet
+        // as a live formula; every user-controlled CSV cell (section,
+        // cue number/name/notes, track, clip) is apostrophe-prefixed
+        // and the neutralization is disclosed in warnings. Plain
+        // signed numbers and the text format stay verbatim.
+        let mut project = yeban_model::samples::filled_project();
+        let (track_id, placement_id, clip_id) = project
+            .tracks
+            .values()
+            .find_map(|track| {
+                track
+                    .clips
+                    .values()
+                    .next()
+                    .map(|placement| (track.id, placement.id, placement.clip_id))
+            })
+            .expect("filled project has a placement");
+        if let Some(track) = project.tracks.get_mut(&track_id) {
+            track.name = "=2+5".to_owned();
+        }
+        if let Some(entry) = project.clip_pool.get_mut(&clip_id) {
+            entry.name = "-2".to_owned();
+        }
+        for section in project.sections.values_mut() {
+            section.name = "@SUM(A1)".to_owned();
+            section.start_tick = 0;
+            section.end_tick = u64::MAX;
+        }
+        project.placement_cues.insert(
+            placement_id,
+            yeban_model::PlacementCue {
+                name: " =cmd|' /C calc'!A0".to_owned(),
+                number: "=Q9".to_owned(),
+                notes: "+2+5".to_owned(),
+                standby: false,
+            },
+        );
+        let csv = plan(&project, CueSheetFormat::Csv);
+        for cell in [
+            "'@SUM(A1)",
+            "'=Q9",
+            "' =cmd|' /C calc'!A0",
+            "'+2+5",
+            "'=2+5",
+        ] {
+            assert!(
+                csv.content.contains(cell),
+                "formula cell {cell:?} must be neutralized: {}",
+                csv.content
+            );
+        }
+        assert!(
+            csv.content.contains(",-2,"),
+            "plain signed number clip name stays verbatim: {}",
+            csv.content
+        );
+        assert!(
+            !csv.content.contains(",=2+5") && !csv.content.contains(",+2+5"),
+            "no live formula cell may remain: {}",
+            csv.content
+        );
+        let warning = csv
+            .warnings
+            .iter()
+            .find(|w| w["code"] == "csvFormulaNeutralized")
+            .expect("neutralization must be disclosed, not silent");
+        // 2 section rows + 2 cue-row sections + number/name/notes/track.
+        assert_eq!(warning["count"], 8, "warning: {warning}");
+        let text = plan(&project, CueSheetFormat::Text);
+        assert!(
+            text.content.contains("=cmd\\|' /C calc'!A0") && !text.content.contains("' =cmd"),
+            "text format is not a spreadsheet and stays verbatim: {}",
+            text.content
+        );
+        assert!(
+            text.warnings
+                .iter()
+                .all(|w| w["code"] != "csvFormulaNeutralized"),
+            "text format must not claim CSV neutralization: {:?}",
+            text.warnings
         );
     }
 
