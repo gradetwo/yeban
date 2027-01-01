@@ -872,6 +872,12 @@ impl Proposal {
                 old_bpm,
                 new_bpm,
             } => {
+                let action = match (old_bpm, new_bpm) {
+                    (None, Some(_)) => "add",
+                    (Some(_), Some(_)) => "modify",
+                    (_, None) => "delete",
+                };
+                insert_value(&mut map, "action", action);
                 insert_value(&mut map, "tick", *tick);
                 insert_opt_value(&mut map, "oldBpm", *old_bpm);
                 insert_opt_value(&mut map, "bpm", *new_bpm);
@@ -1984,6 +1990,47 @@ pub fn restore_proposals(
         }
     }
     Ok(restored)
+}
+
+#[cfg(test)]
+mod op_summary_tests {
+    use serde_json::json;
+    use yeban_model::Op;
+
+    use super::Proposal;
+
+    #[test]
+    fn tempo_point_summary_discloses_tick_values_and_action() {
+        let cases = [
+            (
+                Op::SetTempoPoint {
+                    tick: 1920,
+                    old_bpm: None,
+                    new_bpm: Some(60.0),
+                },
+                json!({"op": "SetTempoPoint", "action": "add", "tick": 1920, "oldBpm": null, "bpm": 60.0}),
+            ),
+            (
+                Op::SetTempoPoint {
+                    tick: 1920,
+                    old_bpm: Some(60.0),
+                    new_bpm: Some(75.0),
+                },
+                json!({"op": "SetTempoPoint", "action": "modify", "tick": 1920, "oldBpm": 60.0, "bpm": 75.0}),
+            ),
+            (
+                Op::SetTempoPoint {
+                    tick: 2880,
+                    old_bpm: Some(30.0),
+                    new_bpm: None,
+                },
+                json!({"op": "SetTempoPoint", "action": "delete", "tick": 2880, "oldBpm": 30.0, "bpm": null}),
+            ),
+        ];
+        for (op, expected) in cases {
+            assert_eq!(Proposal::summarize_op(&op), expected);
+        }
+    }
 }
 
 #[cfg(test)]
