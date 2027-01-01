@@ -337,7 +337,7 @@ fn beats_per_bar(project: &YebanProjectV1) -> u32 {
     (numerator.saturating_mul(4) / denominator).max(1)
 }
 
-/// 精确每小节拍数（四分音符拍数）：`5/8 → 2.5`、`7/16 → 1.75`、`3/8 → 1.5`、`9/8 → 4.5`。
+/// 精确每小节拍数（四分音符拍数）：`5/8 → 2.5`、`7/16 → 1.75`、`3/8 → 1.5`、`9/8 → 4.5`、`1/32 → 0.125`。
 #[must_use]
 fn exact_beats_per_bar(project: &YebanProjectV1) -> f32 {
     exact_beats_for_signature(project.time_signature)
@@ -349,7 +349,7 @@ fn exact_beats_for_signature(signature: crate::project::TimeSignature) -> f32 {
     if denominator <= 0.0 || numerator <= 0.0 {
         return 4.0;
     }
-    (numerator * 4.0 / denominator).max(0.25)
+    numerator * 4.0 / denominator
 }
 
 /// 打击轨判定：采样器路径、轨预设 ID 或内置乐器名包含打击乐特征词。
@@ -653,5 +653,49 @@ mod tests {
             meter_gap_notice(&project).is_none(),
             "合法拍号图已支持，不应再报告 TopLevelMeter 缺口"
         );
+    }
+
+    #[test]
+    fn one_over_32_overview_grid_covers_full_duration() {
+        use crate::project::TimeSignature;
+        // 2.0s @120BPM = 4 quarter beats; 1/32 bar = 0.125 beat, so 32 bars
+        // with the last starting at 3.875 beats (1.9375s). Neighbouring
+        // signatures that already worked must not regress.
+        for (numerator, denominator, exact, bars) in [
+            (1_u8, 32_u8, 0.125_f32, 32_usize),
+            (1, 16, 0.25, 16),
+            (2, 32, 0.25, 16),
+            (5, 8, 2.5, 2),
+        ] {
+            let mut project = crate::samples::project_with_notes(2);
+            project.time_signature = TimeSignature {
+                numerator,
+                denominator,
+            };
+            project.time_signature_map.clear();
+            let score = score_input_from_project(&project).expect("overview projection");
+            assert_eq!(
+                score.exact_beats_per_bar,
+                Some(exact),
+                "{numerator}/{denominator} exact beats per bar"
+            );
+            assert_eq!(score.meter_changes, vec![(0.0, exact)]);
+            let bounds = score.bar_bounds_until(4.0);
+            assert_eq!(bounds.len(), bars, "{numerator}/{denominator} bar count");
+            assert_eq!(
+                bounds.last().map(|bound| bound.1),
+                Some(exact * bars as f32)
+            );
+        }
+        let mut project = crate::samples::project_with_notes(2);
+        project.time_signature = TimeSignature {
+            numerator: 1,
+            denominator: 32,
+        };
+        project.time_signature_map.clear();
+        let score = score_input_from_project(&project).expect("1/32 projection");
+        let bounds = score.bar_bounds_until(12.0);
+        assert_eq!(bounds.len(), 96, "6.0s at 1/32 must yield 96 bars");
+        assert_eq!(bounds.last(), Some(&(11.875, 12.0)));
     }
 }
