@@ -721,7 +721,7 @@ fn every_catalog_kind_reaches_the_domain_implementation_over_stdio() {
         ),
         (
             "setTrackSolo",
-            serde_json::json!({"kind": "setTrackSolo", "value": false}),
+            serde_json::json!({"kind": "setTrackSolo", "value": true}),
         ),
         (
             "setTrackPolarity",
@@ -1044,12 +1044,18 @@ fn every_catalog_kind_also_has_a_loud_failure_path_over_stdio() {
     for (index, (kind, payload, _code)) in cases.iter().enumerate() {
         let mut object = payload.as_object().expect("对象").clone();
         object.insert("kind".to_owned(), Value::from(*kind));
+        // 顶层 trackId 必须与 op 自带 trackId 一致（否则判 trackIdConflict），
+        // 因此照抄 op 的 trackId，让 ghost 用例仍走到实体查找。
+        let envelope_track = object
+            .get("trackId")
+            .and_then(Value::as_str)
+            .unwrap_or(lead.as_str());
         requests.push(req(
             u32::try_from(index).expect("小") + 10,
             "tools/call",
             serde_json::json!({
                 "name": "yeban_edit_notes",
-                "arguments": {"trackId": lead, "clipId": clip,
+                "arguments": {"trackId": envelope_track, "clipId": clip,
                               "ops": [Value::Object(object)]},
             }),
         ));
