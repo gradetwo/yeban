@@ -3050,8 +3050,9 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
                             for blk in root.timeline-blocks-by-track[idx] : Rectangle {
+                                property <length> blk-drag-preview-px: root.drag-preview-in-group(blk.clip_ulid, blk.index) ? root.clip-drag-preview-dx * 1px : 0px;
                                 property <length> blk-raw-x: blk.start_px - root.scroll-x
-                                    + (root.drag-preview-in-group(blk.clip_ulid, blk.index) ? root.clip-drag-preview-dx * 1px : 0px)
+                                    + blk-drag-preview-px
                                     + (root.clip-trim-ulid == blk.clip_ulid && root.clip-trim-edge == "left" ? root.clip-trim-preview-px * 1px : 0px);
                                 property <length> blk-draw-width: Math.max(2px, blk.width_px
                                     - (root.clip-trim-ulid == blk.clip_ulid ? root.clip-trim-preview-px * 1px : 0px));
@@ -3232,8 +3233,12 @@ export component ArrangementViewport inherits Rectangle {
                                     }
 
 
+                                    // T-FIX-2021341：拖动面（body + clip-touch）的绝对 x 钉在抓取时
+                                    // 可见左缘 max(真实左缘, 0)，使 mouse-x 位移恒等于指针位移。
+                                    // 旧写法 -preview 假设可见左缘随预览 1:1 右移；左缘被视口裁掉时
+                                    // 可见左缘钳在 0，抵消失效，落点多出整段被遮挡宽度。
                                     Rectangle {
-                                        x: root.drag-preview-in-group(blk.clip_ulid, blk.index) ? 0px - root.clip-drag-preview-dx * 1px : 0px;
+                                        x: Math.max(blk-raw-x - blk-drag-preview-px, 0px) - blk-vis-x;
                                         y: 0px;
                                         width: parent.width;
                                         height: parent.height;
