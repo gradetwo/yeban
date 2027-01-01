@@ -1400,6 +1400,15 @@ pub struct HostSaveOutcome {
     pub durability_warning: Option<String>,
 }
 
+/// 工程原地变更里需要进入撤销历史的一组操作（目前用于分轨参考校准写入）。
+#[derive(Debug)]
+pub struct ProjectMutationCommit {
+    /// 已按当前工程状态生成、可直接提交的领域操作。
+    pub ops: Vec<Op>,
+    /// 历史提交信息（英文，便于撤销/重做列表辨识）。
+    pub message: String,
+}
+
 /// 一次已经校验过的执行计划（**只读计算的产物**）。
 #[derive(Debug)]
 pub enum Plan {
@@ -1423,6 +1432,8 @@ pub enum Plan {
         project: Box<YebanProjectV1>,
         /// 返回给调用方的结构化回执。
         data: Value,
+        /// 需要进入撤销历史的校准写入；`None` 表示仅更新内存配置（旧行为）。
+        undo_commit: Option<ProjectMutationCommit>,
     },
     /// `yeban_save_project`
     Save {
@@ -8576,6 +8587,7 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "trackId": track_id.to_canonical_string(),
                     "starterTrackName": format!("{} · {}", recipe.genre_id, recipe.name_zh),
                 }),
+                undo_commit: None,
             })
         }
         other => Err(Fault::invalid_param(
@@ -10374,6 +10386,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         return Ok(Plan::ApplyProjectMutation {
             project: Box::new(updated),
             data,
+            undo_commit: None,
         });
     }
     if arg_bool(call, "preflight", false) {
@@ -10435,6 +10448,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             Some(proj) => Ok(Plan::ApplyProjectMutation {
                 project: Box::new(proj),
                 data,
+                undo_commit: None,
             }),
             None => Ok(Plan::Query { data }),
         };
@@ -10494,7 +10508,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         let assets = domain.asset_snapshot();
         let fallback_path = PathBuf::from(".");
         let p_path = domain.active_path().unwrap_or(&fallback_path);
-        let (data, updated) = audio_analysis::match_reference_directory_v2(
+        let (data, updated, ops) = audio_analysis::match_reference_directory_v2(
             project,
             p_path,
             &assets,
@@ -10509,6 +10523,10 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             Some(proj) => Ok(Plan::ApplyProjectMutation {
                 project: Box::new(proj),
                 data,
+                undo_commit: (!ops.is_empty()).then_some(ProjectMutationCommit {
+                    ops,
+                    message: "export_diagnostics match_reference calibration".to_owned(),
+                }),
             }),
             None => Ok(Plan::Query { data }),
         };
@@ -12729,7 +12747,11 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::ImportMusicxml(_)
         | Plan::LoadSfz { .. }
         | Plan::AraBind { .. }
-        | Plan::AraUnbind { .. } => "direct",
+        | Plan::AraUnbind { .. }
+        | Plan::ApplyProjectMutation {
+            undo_commit: Some(_),
+            ..
+        } => "direct",
         Plan::EditAutomation { edit } => {
             if edit.writes.is_empty() {
                 "none"
@@ -12777,7 +12799,9 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::Close { .. }
         | Plan::Query { .. }
         | Plan::Diagnostics { .. }
-        | Plan::ApplyProjectMutation { .. }
+        | Plan::ApplyProjectMutation {
+            undo_commit: None, ..
+        }
         | Plan::Reject { .. }
         | Plan::RenderMaster { .. }
         | Plan::RenderMasterStart { .. }
@@ -13045,18 +13069,72 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::CompareSongSnapshots { data } => Ok(ToolResponse::success(data)),
         Plan::SvsAudio { import, report } => svs::apply_svs_audio(domain, import, report),
         Plan::Diagnostics { export } => diagnostics::apply(domain, &export),
-        Plan::ApplyProjectMutation { project, data } => {
+        Plan::ApplyProjectMutation {
+            project,
+            data,
+            undo_commit,
+        } => {
             let now_ms = domain.now_ms();
-            if let Some(active) = domain.active.as_mut() {
-                active.project = *project;
-                if now_ms > 0 {
-                    active.project.metadata.modified_at_unix_ms = now_ms;
+            if let Some(commit) = undo_commit {
+                undo_session::check_batch_size(commit.ops.len()).map_err(undo_refusal_to_fault)?;
+                let commit_id = {
+                    let Domain {
+                        active,
+                        graph,
+                        undo,
+                        ..
+                    } = domain;
+                    let active = active.as_mut().ok_or_else(no_active_project)?;
+                    *active.cached_digest.borrow_mut() = None;
+                    *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                    *active.entity_id_index.borrow_mut() = None;
+                    undo_session::commit(
+                        graph.make_mut(),
+                        &mut active.project,
+                        undo,
+                        CommitRequest {
+                            now_ms,
+                            origin: OpOrigin::McpEdit {
+                                agent_name: AGENT_NAME.to_owned(),
+                            },
+                            message: commit.message,
+                            ops: commit.ops,
+                        },
+                    )
+                    .map_err(undo_refusal_to_fault)?
+                };
+                let mut data = data;
+                if let Some(active) = domain.active.as_mut() {
+                    // 保留计划里非 Op 的附加变更（例如母带输入 trim），
+                    // 校准设备变更已由上面的 commit 写入历史并可撤销。
+                    active.project = *project;
+                    if now_ms > 0 {
+                        active.project.metadata.modified_at_unix_ms = now_ms;
+                    }
+                    *active.cached_digest.borrow_mut() = None;
+                    *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                    *active.entity_id_index.borrow_mut() = None;
                 }
-                *active.cached_digest.borrow_mut() = None;
-                *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
-                *active.entity_id_index.borrow_mut() = None;
+                if let Value::Object(map) = &mut data {
+                    map.insert("historyCommitted".to_owned(), Value::Bool(true));
+                    map.insert(
+                        "commit".to_owned(),
+                        Value::from(commit_id.to_canonical_string()),
+                    );
+                }
+                Ok(ToolResponse::success(data))
+            } else {
+                if let Some(active) = domain.active.as_mut() {
+                    active.project = *project;
+                    if now_ms > 0 {
+                        active.project.metadata.modified_at_unix_ms = now_ms;
+                    }
+                    *active.cached_digest.borrow_mut() = None;
+                    *active.clip_digest_cache.borrow_mut() = store::ClipDigestCache::new();
+                    *active.entity_id_index.borrow_mut() = None;
+                }
+                Ok(ToolResponse::success(data))
             }
-            Ok(ToolResponse::success(data))
         }
         Plan::ExportMidi {
             export,

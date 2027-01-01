@@ -13223,6 +13223,7 @@ mod export_range_label_i18n_tests {
             duration_seconds: frames as f64 / 48_000.0,
             section: None,
             clamp_hint: None,
+            selection_count: None,
         };
         for mode in [
             ExportRangeMode::Custom,

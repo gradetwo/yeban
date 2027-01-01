@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use yeban_decode::{DecodeError, DecodeOptions, PcmBudget, decode_bytes};
-use yeban_model::{AssetHash, YebanProjectV1};
+use yeban_model::{AssetHash, AutomationTarget, Op, YebanProjectV1};
 use yeban_render::loudness::GatedLoudness;
 use yeban_render::mastering::{
     CodecQualityTarget, MasterLoudness, TruePeakOversampling, evaluate_all_codec_headrooms,
@@ -521,9 +521,59 @@ pub fn compare_master_files(
     let target_silent = target.active_rms_db.is_none() && target.rms_db <= -110.0;
     let reference_silent = reference.active_rms_db.is_none() && reference.rms_db <= -110.0;
 
+    // 显式披露会影响对照结论的输入差异；不静默用不可比读数给建议。
+    let mut warnings: Vec<String> = Vec::new();
+    let mut mismatches: Vec<Value> = Vec::new();
+    if target.sample_rate != reference.sample_rate {
+        warnings.push(format!(
+            "采样率不匹配：目标 {} Hz，参考 {} Hz；频段对比与响度读数不可直接作为对齐依据",
+            target.sample_rate, reference.sample_rate
+        ));
+        mismatches.push(json!({
+            "kind": "sampleRate",
+            "target": target.sample_rate,
+            "reference": reference.sample_rate,
+        }));
+    }
+    if target.channels != reference.channels {
+        warnings.push(format!(
+            "声道数不匹配：目标 {} 声道，参考 {} 声道；频段对比与响度读数不可直接作为对齐依据",
+            target.channels, reference.channels
+        ));
+        mismatches.push(json!({
+            "kind": "channels",
+            "target": target.channels,
+            "reference": reference.channels,
+        }));
+    }
+    const DURATION_MISMATCH_TOLERANCE_SEC: f64 = 0.05;
+    let duration_diff_sec = (target.duration_sec - reference.duration_sec).abs();
+    if duration_diff_sec > DURATION_MISMATCH_TOLERANCE_SEC {
+        warnings.push(format!(
+            "时长不匹配：目标 {:.3} s，参考 {:.3} s（相差 {:.3} s）；频段占比与响度对照可能不可比",
+            target.duration_sec, reference.duration_sec, duration_diff_sec
+        ));
+        mismatches.push(json!({
+            "kind": "duration",
+            "targetSec": round3(target.duration_sec),
+            "referenceSec": round3(reference.duration_sec),
+            "diffSec": round3(duration_diff_sec),
+        }));
+    }
+    if target_silent {
+        warnings
+            .push("目标音频为静音（无有效活跃段且 RMS <= -110 dBFS），对照结论仅供参考".to_owned());
+    }
+    if reference_silent {
+        warnings
+            .push("参考音频为静音（无有效活跃段且 RMS <= -110 dBFS），不生成 PEQ 建议".to_owned());
+    }
+    let lower_nyquist_hz = f64::from(target.sample_rate.min(reference.sample_rate)) / 2.0;
+
     let mut band_diffs = Vec::new();
     let mut error_sum_pct = 0.0_f64;
     let mut peq_suggestions = Vec::new();
+    let mut suppressed_peq_bands = Vec::new();
     let mut simulated_target_energies: Vec<f64> = Vec::new();
     let mut ref_ratios: Vec<f64> = Vec::new();
 
@@ -543,21 +593,33 @@ pub fn compare_master_files(
             } else {
                 (tb.lo_hz * tb.hi_hz).sqrt()
             };
-            applied_gain_db = suggested;
-            peq_suggestions.push(json!({
-                "band": tb.label,
-                "freqHz": round3(center_hz),
-                "gainDb": round3(suggested),
-                "q": 0.9,
-                "reason": if suggested > 0.0 { "频段能量低于参考" } else { "频段能量高于参考" },
-                "applyDevice": "eq",
-                "applyParams": {
-                    "eq_mid_freq": round3(center_hz),
-                    "eq_mid_gain": round3(suggested),
-                    "eq_mid_q": 0.9,
-                },
-                "applyHint": "用 insertDevice 装一台 eq，再 setParam 写 applyParams 里的三个参数；多个频段建议用多台 EQ 或 EQ 的其它中频段，peq1_freq 这类名字不被接受",
-            }));
+            if center_hz >= lower_nyquist_hz || tb.hi_hz > lower_nyquist_hz {
+                suppressed_peq_bands.push(json!({
+                    "band": tb.label,
+                    "freqHz": round3(center_hz),
+                    "gainDb": round3(suggested),
+                    "reason": format!(
+                        "高于较低 Nyquist（{:.1} Hz，目标 {} Hz / 参考 {} Hz 中较低采样率的一半），不生成 PEQ 建议",
+                        lower_nyquist_hz, target.sample_rate, reference.sample_rate
+                    ),
+                }));
+            } else {
+                applied_gain_db = suggested;
+                peq_suggestions.push(json!({
+                    "band": tb.label,
+                    "freqHz": round3(center_hz),
+                    "gainDb": round3(suggested),
+                    "q": 0.9,
+                    "reason": if suggested > 0.0 { "频段能量低于参考" } else { "频段能量高于参考" },
+                    "applyDevice": "eq",
+                    "applyParams": {
+                        "eq_mid_freq": round3(center_hz),
+                        "eq_mid_gain": round3(suggested),
+                        "eq_mid_q": 0.9,
+                    },
+                    "applyHint": "用 insertDevice 装一台 eq，再 setParam 写 applyParams 里的三个参数；多个频段建议用多台 EQ 或 EQ 的其它中频段，peq1_freq 这类名字不被接受",
+                }));
+            }
         }
         let lin_energy = 10.0_f64.powf((tb.db + applied_gain_db) / 10.0);
         simulated_target_energies.push(lin_energy);
@@ -569,6 +631,24 @@ pub fn compare_master_files(
             "ratioDiffPct": round3(ratio_diff),
             "dbDiff": round3(db_diff),
         }));
+    }
+    if !suppressed_peq_bands.is_empty() {
+        let labels: Vec<String> = suppressed_peq_bands
+            .iter()
+            .filter_map(|b| {
+                Some(format!(
+                    "{}@{}Hz",
+                    b["band"].as_str()?,
+                    round3(b["freqHz"].as_f64()?)
+                ))
+            })
+            .collect();
+        warnings.push(format!(
+            "已抑制 {} 个高于较低 Nyquist ({:.1} Hz) 的 PEQ 建议：{}",
+            suppressed_peq_bands.len(),
+            lower_nyquist_hz,
+            labels.join(", ")
+        ));
     }
 
     let sim_total: f64 = simulated_target_energies.iter().sum();
@@ -584,6 +664,16 @@ pub fn compare_master_files(
         (Some(t), Some(r)) => Some(round3(f64::from(t - r))),
         _ => None,
     };
+    let lufs_diff_reason = if lufs_diff.is_none() {
+        Some(match (target.lufs, reference.lufs) {
+            (None, None) => "目标与参考均无可测综合响度（LUFS）；可能为静音、时长短于 0.4 s 或采样率不在 BS.1770-4 支持列表".to_owned(),
+            (None, Some(_)) => "目标无可测综合响度（LUFS）；可能为静音、时长短于 0.4 s 或采样率不在 BS.1770-4 支持列表".to_owned(),
+            (Some(_), None) => "参考无可测综合响度（LUFS）；可能为静音、时长短于 0.4 s 或采样率不在 BS.1770-4 支持列表".to_owned(),
+            (Some(_), Some(_)) => unreachable!("Some lufs_diff cannot have a null reason"),
+        })
+    } else {
+        None
+    };
 
     Ok(json!({
         "targetPath": target_path.display().to_string(),
@@ -593,6 +683,7 @@ pub fn compare_master_files(
         "targetSilent": target_silent,
         "referenceSilent": reference_silent,
         "lufsDiffDb": lufs_diff,
+        "lufsDiffReason": lufs_diff_reason,
         "peakDiffDb": round3(target.sample_peak_db - reference.sample_peak_db),
         "truePeakDiffDb": round3(target.true_peak_db - reference.true_peak_db),
         "crestDiffDb": round3(target.crest_db - reference.crest_db),
@@ -600,6 +691,10 @@ pub fn compare_master_files(
         "predictedBandErrorSumPct": round3(predicted_error_sum_pct),
         "bands": band_diffs,
         "peqSuggestions": peq_suggestions,
+        "suppressedPeqBands": suppressed_peq_bands,
+        "nyquistLimitHz": round3(lower_nyquist_hz),
+        "warnings": warnings,
+        "mismatches": mismatches,
         "peqSuggestionModel": {
             "gainCapDb": 3.0,
             "note": "静态频段能量占比模型：±3 dB 保守钳制，误差预测只把增益当作该频段线性能量缩放，未模拟滤波器形状与频段重叠，预测误差仍可能较大",
@@ -1417,7 +1512,7 @@ pub fn match_reference_directory_v2(
     track_filter: Option<&[String]>,
     dry_run: bool,
     align_master_to_reference: Option<&Path>,
-) -> Result<(Value, Option<YebanProjectV1>), Fault> {
+) -> Result<(Value, Option<YebanProjectV1>, Vec<Op>), Fault> {
     if !ref_dir.is_dir() {
         return Err(Fault::invalid_param_msg(format!(
             "参考目录不存在或不是目录: {}",
@@ -1456,6 +1551,7 @@ pub fn match_reference_directory_v2(
     let mut warnings: Vec<String> = Vec::new();
     let mut rows: Vec<Value> = Vec::new();
     let mut updated_project = project.clone();
+    let mut calibration_ops: Vec<Op> = Vec::new();
     let mut any_written = false;
     let mut non_master_index = 0usize;
 
@@ -1531,22 +1627,77 @@ pub fn match_reference_directory_v2(
         let (_, cur_analysis) = render_project_memory(&solo_proj, project_path, assets, &base_req)?;
 
         let cur_is_silent = cur_analysis.active_rms_db.is_none() && cur_analysis.rms_db <= -110.0;
-        // 静默参考没有可对标的电平：不得拿 -120 dB 地板算 delta 把轨道压到钳制下限假成功。
+        // 静默/近静音/无 LUFS 的参考没有可对标电平：跳过校准并响亮披露，
+        // 不得拿地板值或 RMS fallback 算 delta 压到 -60 dB 假成功。
         let ref_is_silent = ref_analysis.active_rms_db.is_none() && ref_analysis.rms_db <= -110.0;
+        let ref_missing_active = ref_analysis.active_rms_db.is_none();
+        let ref_missing_lufs = ref_analysis.lufs.is_none();
+        let ref_unmeasurable = !ref_is_silent && (ref_missing_active || ref_missing_lufs);
+        let calibration_skip_reason = if ref_is_silent {
+            Some(format!(
+                "轨 `{}` 的参考文件 `{}` 为静音（RMS {:.3} dBFS），无可对标电平；已跳过校准且未写入",
+                track.name,
+                ref_path.display(),
+                ref_analysis.rms_db
+            ))
+        } else if ref_missing_active {
+            Some(format!(
+                "轨 `{}` 的参考文件 `{}` 无高于 -45 dBFS 的活跃段（近静音/过轻，RMS {:.3} dBFS），不可测；已跳过校准且未写入",
+                track.name,
+                ref_path.display(),
+                ref_analysis.rms_db
+            ))
+        } else if ref_missing_lufs {
+            Some(format!(
+                "轨 `{}` 的参考文件 `{}` 无可测综合响度 LUFS（sampleRate={} Hz, duration={:.3} s；短于 0.4 s、采样率不在 BS.1770-4 支持列表或静音）；拒绝使用 RMS fallback 校准，已跳过写入",
+                track.name,
+                ref_path.display(),
+                ref_analysis.sample_rate,
+                ref_analysis.duration_sec
+            ))
+        } else if cur_is_silent {
+            Some(format!(
+                "轨 `{}` 的 solo 渲染为静音（RMS {:.3} dBFS），无可对标电平；已跳过校准且未写入",
+                track.name, cur_analysis.rms_db
+            ))
+        } else {
+            None
+        };
+        if let Some(reason) = &calibration_skip_reason {
+            match_warnings.push(reason.clone());
+        }
         let ref_level = ref_analysis.active_rms_db.unwrap_or(ref_analysis.rms_db);
         let cur_level = cur_analysis.active_rms_db.unwrap_or(cur_analysis.rms_db);
-        let delta_db_opt =
-            if !cur_is_silent && !ref_is_silent && ref_level.is_finite() && cur_level.is_finite() {
-                Some(ref_level - cur_level)
-            } else {
-                None
-            };
+        let delta_db_opt = if calibration_skip_reason.is_none()
+            && ref_level.is_finite()
+            && cur_level.is_finite()
+        {
+            Some(ref_level - cur_level)
+        } else {
+            None
+        };
 
         let existing_cal = find_terminal_calibration_device(track);
         let existing_gain_db = existing_cal.map_or(0.0, |(_, _, g)| g);
-        let suggested_gain_db = delta_db_opt
-            .map(|d| (existing_gain_db + d).clamp(-60.0, 36.0))
+        let suggested_raw = delta_db_opt.map(|d| existing_gain_db + d);
+        let suggested_gain_db = suggested_raw
+            .map(|v| v.clamp(-60.0, 36.0))
             .unwrap_or(existing_gain_db);
+        let clamp_warning = match suggested_raw {
+            Some(raw) if raw <= -60.0 => Some(format!(
+                "轨 `{}` 计算校准增益 {:.3} dB 达到/低于下限 -60 dB，已钳制到 -60 dB；请核对参考电平",
+                track.name, raw
+            )),
+            Some(raw) if raw >= 36.0 => Some(format!(
+                "轨 `{}` 计算校准增益 {:.3} dB 达到/高于上限 36 dB，已钳制到 36 dB；请核对参考电平",
+                track.name, raw
+            )),
+            _ => None,
+        };
+        let clamped_at_bound = clamp_warning.is_some();
+        if let Some(reason) = &clamp_warning {
+            match_warnings.push(reason.clone());
+        }
 
         let mut device_id_str: Option<String> =
             existing_cal.map(|(_, id, _)| id.to_canonical_string());
@@ -1570,6 +1721,7 @@ pub fn match_reference_directory_v2(
         if !dry_run
             && !match_method.is_fuzzy()
             && delta_db_opt.is_some()
+            && calibration_skip_reason.is_none()
             && let Some(target_track) = updated_project.tracks.get_mut(&track.id)
         {
             if target_track.is_frozen() {
@@ -1578,44 +1730,78 @@ pub fn match_reference_directory_v2(
                     target_track.name
                 )));
             }
+            let new_val = suggested_gain_db as f32;
             if let Some((dev_idx, dev_id, _)) = existing_cal {
                 if let Some(dev) = target_track.devices.get_mut(dev_idx) {
-                    if let Some(param) = dev.params.iter_mut().find(|p| {
+                    if let Some(param_idx) = dev.params.iter().position(|p| {
                         matches!(
                             p.name.to_ascii_lowercase().as_str(),
                             "output_gain_db" | "strip_output_gain_db"
                         )
                     }) {
-                        param.value = suggested_gain_db as f32;
+                        let old_val = dev.params[param_idx].value;
+                        if old_val.to_bits() != new_val.to_bits() {
+                            dev.params[param_idx].value = new_val;
+                            calibration_ops.push(Op::SetParam {
+                                target: AutomationTarget::DeviceParam {
+                                    track_id: track.id,
+                                    slot_index: dev_idx,
+                                    param_index: param_idx,
+                                },
+                                old_val,
+                                new_val,
+                            });
+                            device_id_str = Some(dev_id.to_canonical_string());
+                            applied_db = Some(round3(suggested_gain_db));
+                            device_written = true;
+                            any_written = true;
+                        }
                     } else {
-                        dev.params.push(yeban_model::ParameterValue {
+                        let old_params = dev.params.clone();
+                        let mut new_params = old_params.clone();
+                        new_params.push(yeban_model::ParameterValue {
                             name: "output_gain_db".to_owned(),
-                            value: suggested_gain_db as f32,
+                            value: new_val,
                             unit: Some("dB".to_owned()),
                             param_id: None,
                         });
+                        dev.params = new_params.clone();
+                        calibration_ops.push(Op::SetDeviceParams {
+                            track_id: track.id,
+                            slot_index: dev_idx,
+                            device_id: dev_id,
+                            old_params,
+                            new_params,
+                        });
+                        device_id_str = Some(dev_id.to_canonical_string());
+                        applied_db = Some(round3(suggested_gain_db));
+                        device_written = true;
+                        any_written = true;
                     }
-                    device_id_str = Some(dev_id.to_canonical_string());
-                    applied_db = Some(round3(suggested_gain_db));
-                    device_written = true;
-                    any_written = true;
                 }
             } else {
                 let new_id = yeban_model::EntityId::new();
-                target_track.devices.push(yeban_model::DeviceDefinition {
+                let device = yeban_model::DeviceDefinition {
                     id: new_id,
                     name: "电平校准".to_owned(),
                     kind: yeban_model::DeviceKind::InternalEffect,
                     bypassed: false,
                     params: vec![yeban_model::ParameterValue {
                         name: "output_gain_db".to_owned(),
-                        value: suggested_gain_db as f32,
+                        value: new_val,
                         unit: Some("dB".to_owned()),
                         param_id: None,
                     }],
                     latency_samples: 0,
                     plugin: None,
                     ir_asset: None,
+                };
+                let slot_index = target_track.devices.len();
+                target_track.devices.push(device.clone());
+                calibration_ops.push(Op::InsertDevice {
+                    track_id: track.id,
+                    slot_index,
+                    device,
                 });
                 device_id_str = Some(new_id.to_canonical_string());
                 applied_db = Some(round3(suggested_gain_db));
@@ -1624,6 +1810,20 @@ pub fn match_reference_directory_v2(
             }
         }
 
+        let calibration_skipped = calibration_skip_reason.is_some();
+        let status = if ref_is_silent {
+            "silentReference"
+        } else if ref_unmeasurable {
+            "unmeasurableReference"
+        } else if cur_is_silent {
+            "silentTrack"
+        } else if fuzzy_write_blocked {
+            "fuzzyMatchWriteBlocked"
+        } else if clamped_at_bound {
+            "clampedAtBound"
+        } else {
+            "ok"
+        };
         rows.push(json!({
             "trackId": tid_str,
             "track": track.name,
@@ -1635,24 +1835,18 @@ pub fn match_reference_directory_v2(
             "currentActiveRmsDb": cur_analysis.active_rms_db.map(round3),
             "currentLufs": cur_analysis.lufs.map(|v| round3(f64::from(v))),
             "currentVolumeDb": round3(f64::from(track.volume_db)),
-            "status": if ref_is_silent {
-                "silentReference"
-            } else if cur_is_silent {
-                "silentTrack"
-            } else if fuzzy_write_blocked {
-                "fuzzyMatchWriteBlocked"
-            } else {
-                "ok"
-            },
+            "status": status,
             "matchMethod": match_method.as_str(),
             "fuzzyMatch": match_method.is_fuzzy(),
             "matchWarnings": match_warnings,
             "writeBlockedReason": write_blocked_reason,
             "referenceSilent": ref_is_silent,
             "currentSilent": cur_is_silent,
+            "calibrationSkipped": calibration_skipped,
+            "calibrationSkippedReason": calibration_skip_reason,
             "deltaDb": delta_db_opt.map(round3),
             "existingCalibrationDb": round3(existing_gain_db),
-            "suggestedGainDb": round3(suggested_gain_db),
+            "suggestedGainDb": if calibration_skipped { Value::Null } else { json!(round3(suggested_gain_db)) },
             "appliedDb": applied_db,
             "deviceId": device_id_str,
             "dryRun": dry_run,
@@ -1672,12 +1866,18 @@ pub fn match_reference_directory_v2(
         let master_ref = analyze_audio_file(master_ref_path, None)?;
         if master_ref.lufs.is_none() {
             // 静默整曲参考没有目标响度：显式披露未对齐，不得 masterAlignment=null 假成功。
+            let reason = "母带对齐参考无可测综合响度（LUFS）；可能为静音、时长短于 0.4 s 或采样率不在 BS.1770-4 支持列表，已跳过对齐";
+            warnings.push(format!(
+                "`alignMasterToReference` 参考 `{}`：{reason}",
+                master_ref_path.display()
+            ));
             master_alignment_report = Some(json!({
                 "referencePath": master_ref_path.display().to_string(),
                 "referenceLufs": Value::Null,
                 "renderedLufs": Value::Null,
                 "masterTrimWritten": false,
                 "status": "silentReference",
+                "skipReason": reason,
                 "alignment": Value::Null,
             }));
         } else if let Some(target_lufs) = master_ref.lufs {
@@ -1738,6 +1938,7 @@ pub fn match_reference_directory_v2(
         } else {
             None
         },
+        calibration_ops,
     ))
 }
 
