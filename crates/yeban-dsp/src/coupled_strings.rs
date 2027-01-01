@@ -12,7 +12,7 @@ use crate::coupled_body::{
 };
 use crate::coupled_presets::{
     erhu_coupled_body, guqin_coupled_body, guzheng_coupled_body, pipa_coupled_body,
-    sanxian_coupled_body,
+    sanxian_coupled_body, tang_quxiang_pipa_coupled_body, tang_wuxian_pipa_coupled_body,
 };
 
 const MAX_STRING_DELAY: usize = 1024; // 48 kHz 下最低支持 ~47 Hz
@@ -1139,6 +1139,525 @@ impl CoupledPipaEngine {
 }
 
 // ==============================================================================
+// 3b. 唐五弦直项琵琶 (CoupledTangWuxianPipaEngine)
+//     参照正仓院「螺钿紫檀五弦琵琶」形制（直项狭长薄腔 108.1x30.9x9 cm）+
+//     五根蚕丝弦 (A2-D3-E3-A3-D4) + 徒手指弹（无大拨子敲击捍拨，柔美清润古朴）
+// ==============================================================================
+
+/// 唐五弦直项琵琶五声宽音域定弦（Hz）：A2 - D3 - E3 - A3 - D4。
+/// 兼具低音弦温厚底韵与第五弦 D4 清润柔美的高音歌唱区。
+pub const TANG_WUXIAN_OPEN_FREQS: [f32; 5] = [110.0, 146.83, 164.81, 220.00, 293.66];
+
+/// 零堆分配二阶峰值均衡器（Direct Form II Transposed），用于唐五弦直项紫檀/梣木/半月孔声学塑形。
+#[derive(Clone, Copy)]
+struct TangBodyPeakEq {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+
+impl TangBodyPeakEq {
+    fn peaking(freq_hz: f32, q: f32, gain_db: f32, fs: f32) -> Self {
+        let a = libm::powf(10.0, gain_db / 40.0);
+        let w0 = core::f32::consts::TAU * (freq_hz / fs);
+        let cos_w0 = libm::cosf(w0);
+        let alpha = libm::sinf(w0) / (2.0 * q.max(0.25));
+
+        let b0 = 1.0 + alpha * a;
+        let b1 = -2.0 * cos_w0;
+        let b2 = 1.0 - alpha * a;
+        let a0 = 1.0 + alpha / a;
+        let a1 = -2.0 * cos_w0;
+        let a2 = 1.0 - alpha / a;
+        let inv_a0 = 1.0 / a0;
+
+        Self {
+            b0: b0 * inv_a0,
+            b1: b1 * inv_a0,
+            b2: b2 * inv_a0,
+            a1: a1 * inv_a0,
+            a2: a2 * inv_a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    #[inline(always)]
+    fn process(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+}
+
+/// 唐五弦直项琵琶耦合声学物理建模引擎（零堆分配）。
+///
+/// 区分于「曲项四弦大拨琵琶」的雄浑拨击，唐代五弦直项琵琶以**徒手指弹 + 狭长薄腔 + 蚕丝弦**为本：
+/// 1. **徒手指弹（无捍拨敲击）**：指肉柔和拨弦（`pluck_pos = 0.175`, `hardness = 0.44`），仅留极细腻的指腹轻抚丝弦肉感，完全去除拨子敲击捍拨的打击感；
+/// 2. **五根蚕丝弦（A2-D3-E3-A3-D4）**：长余韵柔美歌唱（`loop_gain = 0.9978`, `lp_alpha = 0.082`），高音 4/5 弦通过正交 Hadamard 无源散射结共享高音码口，保留自然同码交感；
+/// 3. **直项狭长紫檀槽 + 梣木面板 + 半月孔**：215 Hz 半月孔温润腔体底韵 + 620 Hz 清润木质歌唱中频 + 2.8 kHz 钢刺柔化，呈现古朴清雅的盛唐丝竹听感。
+#[derive(Clone)]
+pub struct CoupledTangWuxianPipaEngine {
+    body: CoupledVibroAcousticBody<28, 8, 32>,
+    strings: [DualPolPluckedString; 5],
+    delta_d: [f32; 5],
+    f_axial: [f32; 5],
+    fret_buzz: FretCollisionJunction,
+    params: CalibratedPluckParams,
+    // 极轻柔的指腹抚过蚕丝弦肉感（无敲击共振器）
+    finger_env: f32,
+    finger_decay: f32,
+    finger_lp: f32,
+    rng_state: u32,
+    // 直项狭长紫檀/梣木/半月孔三段声学塑形（左右对称）
+    eq_hole_l: TangBodyPeakEq,
+    eq_hole_r: TangBodyPeakEq,
+    eq_wood_l: TangBodyPeakEq,
+    eq_wood_r: TangBodyPeakEq,
+    eq_tame_l: TangBodyPeakEq,
+    eq_tame_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    finger_cycle: usize,
+    fs: f32,
+}
+
+impl CoupledTangWuxianPipaEngine {
+    /// 唐五弦直项指弹蚕丝默认物理参数（柔美、清润、古朴、长余韵）。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9978,
+        lp_alpha: 0.082,
+        pluck_pos: 0.175,
+        hardness: 0.44,
+        body_lp_alpha: 0.30,
+    };
+
+    /// 以默认唐五弦物理参数构造引擎。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 使用自定义参数构造唐五弦琵琶引擎。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        let strings = core::array::from_fn(|s| {
+            // 蚕丝弦温润长余韵 + 轻微低张力音高微融
+            let lg = (params.loop_gain - 0.00020 * (s as f32)).clamp(0.992, 0.9994);
+            let lp = (params.lp_alpha * (1.0 + 0.035 * (s as f32))).clamp(0.03, 0.40);
+            DualPolPluckedString::new(TANG_WUXIAN_OPEN_FREQS[s], 0.0052, 14.0, lg, lp)
+        });
+        Self {
+            body: tang_wuxian_pipa_coupled_body(),
+            strings,
+            delta_d: [0.0; 5],
+            f_axial: [0.0; 5],
+            // 柔和丝弦品相微颤（仅极强扫弦时微泛古韵）
+            fret_buzz: FretCollisionJunction::new(0.66, 0.10, 1.08),
+            params,
+            finger_env: 0.0,
+            finger_decay: libm::expf(-1.0 / (0.0016 * fs)),
+            finger_lp: 0.0,
+            rng_state: 0x5A17_9E37,
+            // 直项狭长紫檀/梣木/半月孔：215 Hz 温润孔腔 + 620 Hz 柔美木质中频 - 2.8 kHz 抑钢刺
+            eq_hole_l: TangBodyPeakEq::peaking(210.0, 1.35, 2.2, fs),
+            eq_hole_r: TangBodyPeakEq::peaking(210.0, 1.35, 2.2, fs),
+            eq_wood_l: TangBodyPeakEq::peaking(620.0, 1.05, 2.0, fs),
+            eq_wood_r: TangBodyPeakEq::peaking(620.0, 1.05, 2.0, fs),
+            eq_tame_l: TangBodyPeakEq::peaking(2800.0, 0.95, -2.8, fs),
+            eq_tame_r: TangBodyPeakEq::peaking(2800.0, 0.95, -2.8, fs),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            finger_cycle: 0,
+            fs,
+        }
+    }
+
+    #[inline(always)]
+    fn next_noise(&mut self) -> f32 {
+        self.rng_state = self
+            .rng_state
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
+        let bits = (self.rng_state >> 9) | 0x3F80_0000;
+        (f32::from_bits(bits) - 1.5) * 2.0
+    }
+
+    fn choose_string(&self, freq_hz: f32) -> usize {
+        let mut s = 0;
+        for (i, &of) in TANG_WUXIAN_OPEN_FREQS.iter().enumerate() {
+            if freq_hz >= of * 0.98 {
+                s = i;
+            }
+        }
+        s
+    }
+
+    /// 常规指弹：自动在食指/大指/中指之间微调触弦点与指肉柔软度，连贯柔美。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let fi = self.finger_cycle;
+        self.finger_cycle = (self.finger_cycle + 1) % 4;
+        self.pluck_finger(freq_hz, velocity, fi);
+    }
+
+    /// 指弹柔轮/分指拨弦：按手指序号微调触弦位与指腹柔软度，呈现徒手指弹的细腻歌唱感。
+    pub fn pluck_finger(&mut self, freq_hz: f32, velocity: f32, finger_idx: usize) {
+        let s = self.choose_string(freq_hz);
+        self.pluck_string(s, freq_hz, velocity, finger_idx);
+    }
+
+    /// 指定弦号（`0..5`）的徒手指弹，用于空弦交感与五弦轻拂。
+    pub fn pluck_string(
+        &mut self,
+        string_idx: usize,
+        freq_hz: f32,
+        velocity: f32,
+        finger_idx: usize,
+    ) {
+        let s = string_idx.min(4);
+        let vel = velocity.clamp(0.05, 1.4);
+        const POS_OFFSETS: [f32; 4] = [0.000, 0.012, -0.008, 0.018];
+        const HARD_SCALES: [f32; 4] = [1.00, 0.92, 1.06, 0.88];
+        let fi = finger_idx % 4;
+        let pos = (self.params.pluck_pos + POS_OFFSETS[fi]).clamp(0.11, 0.28);
+        let hard = (self.params.hardness * HARD_SCALES[fi]).clamp(0.28, 0.65);
+        self.strings[s].pluck(freq_hz, vel, pos, hard, self.fs);
+
+        // 极轻柔的指腹离弦丝弦柔擦，无任何捍拨敲击声
+        self.finger_env = (self.finger_env + 0.009 * vel).min(0.022);
+    }
+
+    /// 渲染单采样立体声输出（零堆分配、无源稳定）。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 8];
+        let mut f_ext = [0.0_f32; 8];
+
+        // 1..3 弦（A2/D3/E3）直连琴码前三个双极化端口
+        for s in 0..3 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            f_ext[2 * s] = self.f_axial[s] * 3.8;
+        }
+        // 4、5 弦（A3/D4）经正交 Hadamard 无源散射结共享高音区琴码端口
+        let (vp3_v, vp3_h) = self.strings[3].read_incoming(self.fs, self.delta_d[3]);
+        let (vp4_v, vp4_h) = self.strings[4].read_incoming(self.fs, self.delta_d[4]);
+        const INV_SQRT2: f32 = core::f32::consts::FRAC_1_SQRT_2;
+        v_plus[6] = INV_SQRT2 * (vp3_v + vp4_v);
+        v_plus[7] = INV_SQRT2 * (vp3_h + vp4_h);
+        f_ext[6] = INV_SQRT2 * (self.f_axial[3] + self.f_axial[4]) * 3.8;
+
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+
+        for s in 0..3 {
+            let (dd, fax) = self.strings[s].write_reflected(
+                v_minus[2 * s],
+                v_minus[2 * s + 1],
+                0.0,
+                Some(&self.fret_buzz),
+            );
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+        // 正交 Hadamard 无源回波分配（零额外耗散、零啸叫、保留自然同码交感）
+        let vb_v = v_minus[6] + v_plus[6];
+        let vb_h = v_minus[7] + v_plus[7];
+        let vm3_v = INV_SQRT2 * vb_v - vp3_v;
+        let vm3_h = INV_SQRT2 * vb_h - vp3_h;
+        let vm4_v = INV_SQRT2 * vb_v - vp4_v;
+        let vm4_h = INV_SQRT2 * vb_h - vp4_h;
+        let (dd3, fax3) =
+            self.strings[3].write_reflected(vm3_v, vm3_h, 0.0, Some(&self.fret_buzz));
+        let (dd4, fax4) =
+            self.strings[4].write_reflected(vm4_v, vm4_h, 0.0, Some(&self.fret_buzz));
+        self.delta_d[3] = dd3;
+        self.f_axial[3] = fax3;
+        self.delta_d[4] = dd4;
+        self.f_axial[4] = fax4;
+
+        // 极细腻指腹轻抚丝弦气息
+        let n_raw = self.next_noise() * self.finger_env;
+        self.finger_env *= self.finger_decay;
+        self.finger_lp += 0.12 * (n_raw - self.finger_lp);
+        let finger_touch = self.finger_lp * 0.18;
+
+        // 直项狭长紫檀/梣木/半月孔声学塑形
+        let shaped_l = self.eq_tame_l.process(
+            self.eq_wood_l
+                .process(self.eq_hole_l.process(raw_l + finger_touch)),
+        );
+        let shaped_r = self.eq_tame_r.process(
+            self.eq_wood_r
+                .process(self.eq_hole_r.process(raw_r + finger_touch * 0.92)),
+        );
+
+        let a = self.params.body_lp_alpha.clamp(0.0, 0.88);
+        self.out_lp_l = (1.0 - a) * shaped_l + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * shaped_r + a * self.out_lp_r;
+
+        let sat_l = 0.88 * libm::tanhf((self.out_lp_l * 0.18) / 0.88);
+        let sat_r = 0.88 * libm::tanhf((self.out_lp_r * 0.18) / 0.88);
+        (self.dc_l.process(sat_l), self.dc_r.process(sat_r))
+    }
+}
+
+// ==============================================================================
+// 3c. 唐代四弦曲项琵琶 (CoupledTangQuxiangPipaEngine)
+//     参照正仓院四弦曲项琵琶形制（曲项梨形、琴身短阔、大共鸣箱 93-99x33-41x21 cm）+
+//     四根粗蚕丝弦 (A2-D3-E3-A3) + 横抱大拨子（批/伏弹挑与雄浑扫拂）
+// ==============================================================================
+
+/// 唐代四弦曲项琵琶定弦（Hz）：A2 - D3 - E3 - A3（粗蚕丝弦 + 深阔大梨腔）。
+pub const TANG_QUXIANG_OPEN_FREQS: [f32; 4] = [110.0, 146.83, 164.81, 220.00];
+
+/// 二阶阻尼腔体瞬态共振器：模拟大拨子重扫/下拨时短阔大共鸣箱的低频木腹推力（克制温厚，无木鱼敲击感）。
+#[derive(Clone, Copy)]
+struct DampedCavityThump {
+    a1: f32,
+    a2: f32,
+    y1: f32,
+    y2: f32,
+}
+
+impl DampedCavityThump {
+    fn new(freq_hz: f32, bw_hz: f32, fs: f32) -> Self {
+        let r = libm::expf(-core::f32::consts::PI * bw_hz / fs).clamp(0.0, 0.999);
+        let w = core::f32::consts::TAU * (freq_hz / fs);
+        Self {
+            a1: -2.0 * r * libm::cosf(w),
+            a2: r * r,
+            y1: 0.0,
+            y2: 0.0,
+        }
+    }
+
+    #[inline(always)]
+    fn process(&mut self, x: f32) -> f32 {
+        let y = x - self.a1 * self.y1 - self.a2 * self.y2;
+        self.y2 = self.y1;
+        self.y1 = y;
+        y
+    }
+}
+
+/// 唐代四弦曲项琵琶耦合声学物理建模引擎（零堆分配）。
+///
+/// 与五弦直项指弹琵琶的「柔美清润」形成鲜明对照，体现**曲项短阔大共鸣箱 + 粗蚕丝弦 + 横抱大拨子**：
+/// 1. **曲项梨形短阔大共鸣箱**：更深厚的空腔共振（155 Hz +5.2 dB）与宽阔梨腹（460 Hz +3.0 dB），压制现代钢弦 2.5 kHz 尖刺（-3.2 dB），音色雄浑、古朴、饱满；
+/// 2. **横抱大拨子（木/角/象牙）**：区分批（下拨，厚重有力、微带捍拨与腔体低频推力）与伏（上挑，轻快利落），支持大拨滚拨与四弦雄浑扫拂；
+/// 3. **四根粗蚕丝弦 + 四柱微煞音**：张力略低、起音微沉、重扫时透出古朴丝弦煞音韵味。
+#[derive(Clone)]
+pub struct CoupledTangQuxiangPipaEngine {
+    body: CoupledVibroAcousticBody<28, 8, 32>,
+    strings: [DualPolPluckedString; 4],
+    delta_d: [f32; 4],
+    f_axial: [f32; 4],
+    fret_buzz: FretCollisionJunction,
+    params: CalibratedPluckParams,
+    // 大拨子下拨时的温厚大腔低频推力与极轻微木拨擦弦感
+    thump: DampedCavityThump,
+    thump_exc: f32,
+    thump_decay: f32,
+    bachi_env: f32,
+    bachi_decay: f32,
+    bachi_lp: f32,
+    rng_state: u32,
+    // 短阔大梨腔三段声学塑形（左右对称）
+    eq_cavity_l: TangBodyPeakEq,
+    eq_cavity_r: TangBodyPeakEq,
+    eq_belly_l: TangBodyPeakEq,
+    eq_belly_r: TangBodyPeakEq,
+    eq_tame_l: TangBodyPeakEq,
+    eq_tame_r: TangBodyPeakEq,
+    out_lp_l: f32,
+    out_lp_r: f32,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    next_downstroke: bool,
+    fs: f32,
+}
+
+impl CoupledTangQuxiangPipaEngine {
+    /// 唐代四弦曲项大拨默认物理参数（浑厚、古朴、大共鸣箱、宽面木拨）。
+    pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
+        loop_gain: 0.9972,
+        lp_alpha: 0.115,
+        pluck_pos: 0.155,
+        hardness: 0.56,
+        body_lp_alpha: 0.38,
+    };
+
+    /// 以默认唐曲项四弦物理参数构造引擎。
+    pub fn new(fs: f32) -> Self {
+        Self::with_params(fs, Self::DEFAULT_PARAMS)
+    }
+
+    /// 使用自定义参数构造唐曲项四弦琵琶引擎。
+    pub fn with_params(fs: f32, params: CalibratedPluckParams) -> Self {
+        let strings = core::array::from_fn(|s| {
+            let lg = (params.loop_gain - 0.00024 * (s as f32)).clamp(0.990, 0.9994);
+            let lp = (params.lp_alpha * (1.0 + 0.045 * (s as f32))).clamp(0.03, 0.45);
+            DualPolPluckedString::new(TANG_QUXIANG_OPEN_FREQS[s], 0.0064, 12.2, lg, lp)
+        });
+        Self {
+            body: tang_quxiang_pipa_coupled_body(),
+            strings,
+            delta_d: [0.0; 4],
+            f_axial: [0.0; 4],
+            // 四柱粗丝弦古朴煞音（重拨/扫拂时显现浑厚沙韵）
+            fret_buzz: FretCollisionJunction::new(0.54, 0.18, 1.18),
+            params,
+            thump: DampedCavityThump::new(165.0, 105.0, fs),
+            thump_exc: 0.0,
+            thump_decay: libm::expf(-1.0 / (0.0010 * fs)),
+            bachi_env: 0.0,
+            bachi_decay: libm::expf(-1.0 / (0.0013 * fs)),
+            bachi_lp: 0.0,
+            rng_state: 0x3C6E_F372,
+            // 短阔深腔大共鸣箱：155 Hz 浑厚大腔 + 460 Hz 古朴梨腹 - 2.5 kHz 抑现代钢刺
+            eq_cavity_l: TangBodyPeakEq::peaking(155.0, 1.35, 3.6, fs),
+            eq_cavity_r: TangBodyPeakEq::peaking(155.0, 1.35, 3.6, fs),
+            eq_belly_l: TangBodyPeakEq::peaking(460.0, 1.00, 2.2, fs),
+            eq_belly_r: TangBodyPeakEq::peaking(460.0, 1.00, 2.2, fs),
+            eq_tame_l: TangBodyPeakEq::peaking(2500.0, 0.95, -3.2, fs),
+            eq_tame_r: TangBodyPeakEq::peaking(2500.0, 0.95, -3.2, fs),
+            out_lp_l: 0.0,
+            out_lp_r: 0.0,
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            next_downstroke: true,
+            fs,
+        }
+    }
+
+    #[inline(always)]
+    fn next_noise(&mut self) -> f32 {
+        self.rng_state = self
+            .rng_state
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
+        let bits = (self.rng_state >> 9) | 0x3F80_0000;
+        (f32::from_bits(bits) - 1.5) * 2.0
+    }
+
+    fn choose_string(&self, freq_hz: f32) -> usize {
+        let mut s = 0;
+        for (i, &of) in TANG_QUXIANG_OPEN_FREQS.iter().enumerate() {
+            if freq_hz >= of * 0.98 {
+                s = i;
+            }
+        }
+        s
+    }
+
+    /// 常规拨弦：自动在批（下拨）与伏（上挑）之间交替。
+    pub fn pluck(&mut self, freq_hz: f32, velocity: f32) {
+        let down = self.next_downstroke;
+        self.next_downstroke = !down;
+        self.pluck_bachi(freq_hz, velocity, down);
+    }
+
+    /// 显式大拨子方向拨弦：`downstroke = true` 为“批/下拨”（雄浑厚重），`false` 为“伏/上挑”（轻快利落）。
+    pub fn pluck_bachi(&mut self, freq_hz: f32, velocity: f32, downstroke: bool) {
+        let s = self.choose_string(freq_hz);
+        self.pluck_string(s, freq_hz, velocity, downstroke);
+    }
+
+    /// 指定弦号（`0..4`）的大拨子拨弦，用于四弦雄浑扫拂与空弦和声。
+    pub fn pluck_string(
+        &mut self,
+        string_idx: usize,
+        freq_hz: f32,
+        velocity: f32,
+        downstroke: bool,
+    ) {
+        let s = string_idx.min(3);
+        let vel = velocity.clamp(0.05, 1.5);
+        let (pos, hard, thump_scale, bachi_scale) = if downstroke {
+            (
+                self.params.pluck_pos.clamp(0.10, 0.26),
+                self.params.hardness.clamp(0.32, 0.78),
+                1.0_f32,
+                1.0_f32,
+            )
+        } else {
+            (
+                (self.params.pluck_pos * 0.88).clamp(0.09, 0.24),
+                (self.params.hardness * 1.10).clamp(0.35, 0.82),
+                0.22_f32,
+                0.55_f32,
+            )
+        };
+        self.strings[s].pluck(freq_hz, vel, pos, hard, self.fs);
+
+        // 极克制的大拨子触弦/捍拨低频腔体推力（温厚木韵，绝不抢弦声）
+        let t_amp = (vel * vel * vel) * thump_scale;
+        self.thump_exc = (self.thump_exc + 0.0055 * t_amp).min(0.018);
+        self.bachi_env = (self.bachi_env + 0.016 * vel * bachi_scale).min(0.042);
+    }
+
+    /// 渲染单采样立体声输出（零堆分配、无源稳定）。
+    #[inline]
+    pub fn process_sample(&mut self) -> (f32, f32) {
+        let mut v_plus = [0.0_f32; 8];
+        let mut f_ext = [0.0_f32; 8];
+        for s in 0..4 {
+            let (vp_v, vp_h) = self.strings[s].read_incoming(self.fs, self.delta_d[s]);
+            v_plus[2 * s] = vp_v;
+            v_plus[2 * s + 1] = vp_h;
+            f_ext[2 * s] = self.f_axial[s] * 4.8;
+        }
+        let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
+        for s in 0..4 {
+            let (dd, fax) = self.strings[s].write_reflected(
+                v_minus[2 * s],
+                v_minus[2 * s + 1],
+                0.0,
+                Some(&self.fret_buzz),
+            );
+            self.delta_d[s] = dd;
+            self.f_axial[s] = fax;
+        }
+
+        // 克制的大拨子腔体低频推力 + 宽面木拨掠弦肉感
+        let te = self.thump_exc;
+        self.thump_exc *= self.thump_decay;
+        let k_lo = self.thump.process(te);
+        let n_raw = self.next_noise() * self.bachi_env;
+        self.bachi_env *= self.bachi_decay;
+        self.bachi_lp += 0.16 * (n_raw - self.bachi_lp);
+        let bachi_l = k_lo * 0.30 + self.bachi_lp * 0.24;
+        let bachi_r = k_lo * 0.28 + self.bachi_lp * 0.22;
+
+        // 曲项短阔大共鸣箱三段声学塑形
+        let shaped_l = self.eq_tame_l.process(
+            self.eq_belly_l
+                .process(self.eq_cavity_l.process(raw_l + bachi_l)),
+        );
+        let shaped_r = self.eq_tame_r.process(
+            self.eq_belly_r
+                .process(self.eq_cavity_r.process(raw_r + bachi_r)),
+        );
+
+        let a = self.params.body_lp_alpha.clamp(0.0, 0.88);
+        self.out_lp_l = (1.0 - a) * shaped_l + a * self.out_lp_l;
+        self.out_lp_r = (1.0 - a) * shaped_r + a * self.out_lp_r;
+
+        let sat_l = 0.88 * libm::tanhf((self.out_lp_l * 0.17) / 0.88);
+        let sat_r = 0.88 * libm::tanhf((self.out_lp_r * 0.17) / 0.88);
+        (self.dc_l.process(sat_l), self.dc_r.process(sat_r))
+    }
+}
+
+// ==============================================================================
 // 4. 三弦 (CoupledSanxianEngine) — 3 弦双极化 + 前皮-扁腔-后皮三体耦合 24 阶
 // ==============================================================================
 
@@ -1605,5 +2124,92 @@ mod tests {
                 "Erhu intonation drift at {f0:.1}Hz: {cents:+.2} cents"
             );
         }
+    }
+
+    #[test]
+    fn tang_wuxian_pipa_five_strings_bachi_and_saofu_clean() {
+        let fs = 48_000.0_f32;
+        let mut tang = CoupledTangWuxianPipaEngine::new(fs);
+        let mut pk = 0.0_f32;
+        let mut dc = 0.0_f64;
+        let mut total = 0usize;
+
+        // 1. 逐弦测试批（下拨）与伏（上挑）
+        for (i, &hz) in TANG_WUXIAN_OPEN_FREQS.iter().enumerate() {
+            tang.pluck_string(i, hz, 1.15, i);
+            for _ in 0..4800 {
+                let (l, r) = tang.process_sample();
+                assert!(l.is_finite() && r.is_finite());
+                let m = 0.5 * (l + r);
+                pk = pk.max(m.abs());
+                dc += m as f64;
+                total += 1;
+            }
+        }
+        // 2. 五弦大拨扫拂（极短时差连续扫过 5 根弦）
+        for (i, &hz) in TANG_WUXIAN_OPEN_FREQS.iter().enumerate() {
+            tang.pluck_string(i, hz, 1.25, i);
+            for _ in 0..600 {
+                let (l, r) = tang.process_sample();
+                assert!(l.is_finite() && r.is_finite());
+                let m = 0.5 * (l + r);
+                pk = pk.max(m.abs());
+                dc += m as f64;
+                total += 1;
+            }
+        }
+        for _ in 0..12_000 {
+            let (l, r) = tang.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+            let m = 0.5 * (l + r);
+            pk = pk.max(m.abs());
+            dc += m as f64;
+            total += 1;
+        }
+        assert!(pk > 0.05 && pk < 0.99, "Tang 5-string Pipa peak out of range: {pk}");
+        assert!((dc / total as f64).abs() < 0.002, "Tang 5-string Pipa DC offset too high");
+    }
+
+    #[test]
+    fn tang_quxiang_pipa_four_strings_bachi_and_saofu_clean() {
+        let fs = 48_000.0_f32;
+        let mut qx = CoupledTangQuxiangPipaEngine::new(fs);
+        let mut pk = 0.0_f32;
+        let mut dc = 0.0_f64;
+        let mut total = 0usize;
+
+        for (i, &hz) in TANG_QUXIANG_OPEN_FREQS.iter().enumerate() {
+            qx.pluck_string(i, hz, 1.15, i % 2 == 0);
+            for _ in 0..4800 {
+                let (l, r) = qx.process_sample();
+                assert!(l.is_finite() && r.is_finite());
+                let m = 0.5 * (l + r);
+                pk = pk.max(m.abs());
+                dc += m as f64;
+                total += 1;
+            }
+        }
+        // 四弦大拨扫拂
+        for (i, &hz) in TANG_QUXIANG_OPEN_FREQS.iter().enumerate() {
+            qx.pluck_string(i, hz, 1.25, true);
+            for _ in 0..600 {
+                let (l, r) = qx.process_sample();
+                assert!(l.is_finite() && r.is_finite());
+                let m = 0.5 * (l + r);
+                pk = pk.max(m.abs());
+                dc += m as f64;
+                total += 1;
+            }
+        }
+        for _ in 0..12_000 {
+            let (l, r) = qx.process_sample();
+            assert!(l.is_finite() && r.is_finite());
+            let m = 0.5 * (l + r);
+            pk = pk.max(m.abs());
+            dc += m as f64;
+            total += 1;
+        }
+        assert!(pk > 0.05 && pk < 0.99, "Tang Quxiang Pipa peak out of range: {pk}");
+        assert!((dc / total as f64).abs() < 0.002, "Tang Quxiang Pipa DC offset too high");
     }
 }

@@ -109,6 +109,39 @@ impl<const M: usize, const P: usize, const D_PORT: usize> CoupledVibroAcousticBo
         }
     }
 
+    /// 按乐器真实形制尺寸重调 28/M 阶耦合腔体与面板本征模态（保持严格无源 `r < 1`）：
+    /// - `low_freq_scale` / `high_freq_scale`：低频腔体模态与高频面板模态的频率缩放因子（由琴体宽深/板材刚度决定）；
+    /// - `damp_scale`：模态衰减系数指数（`< 1.0` 略延长共鸣余韵，`> 1.0` 略增阻尼）；
+    /// - `port_gain` / `port_delay_samples`：音孔（如半月孔）辐射增益与腔体深度声程延迟。
+    pub fn retune_geometry(
+        &mut self,
+        low_freq_scale: f32,
+        high_freq_scale: f32,
+        damp_scale: f32,
+        port_gain: f32,
+        port_delay_samples: usize,
+    ) {
+        let damp = damp_scale.clamp(0.65, 1.50);
+        for m in 0..M {
+            let hc = self.h_c[m];
+            let hs = self.h_s[m];
+            let r = libm::hypotf(hc, hs).clamp(0.0, 0.9999);
+            let w = libm::atan2f(hs, hc).max(0.0);
+            let frac = if M > 1 {
+                (m as f32) / ((M - 1) as f32)
+            } else {
+                0.0
+            };
+            let f_scale = low_freq_scale + frac * (high_freq_scale - low_freq_scale);
+            let w_new = (w * f_scale).clamp(0.004, core::f32::consts::PI * 0.88);
+            let r_new = libm::powf(r.max(1e-6), damp).clamp(0.0, 0.9998);
+            self.h_c[m] = r_new * libm::cosf(w_new);
+            self.h_s[m] = r_new * libm::sinf(w_new);
+        }
+        self.port_gain = port_gain.clamp(0.0, 1.25);
+        self.port_delay_samples = port_delay_samples.clamp(1, D_PORT.saturating_sub(1).max(1));
+    }
+
     /// 耦合声学引擎接口。
     #[inline(always)]
     pub fn reset(&mut self) {

@@ -5277,8 +5277,8 @@ mod timbre_law_engine_tests {
     }
 
     #[test]
-    fn all_nine_coupled_folk_instruments_respond_to_full_cc_and_keyswitches() {
-        // 全部 9 大 40 维 HL 耦合民族乐器：二胡(0)、竹笛(2)、洞箫(3)、陶埙(4)、古琴(5)、琵琶(6)、唢呐(7)、三弦(9)、古筝(16)
+    fn all_coupled_folk_instruments_respond_to_full_cc_and_keyswitches() {
+        // 全部 14 件耦合民族乐器：9 件现代民乐 + 5 件唐代古乐（17..=21）
         let cases: &[(usize, u8, f32)] = &[
             (0, 69, 440.0),   // 二胡 A4
             (2, 74, 587.33),  // 竹笛 D5
@@ -5289,6 +5289,11 @@ mod timbre_law_engine_tests {
             (7, 69, 440.00),  // 唢呐 A4
             (9, 62, 293.66),  // 三弦 D4
             (16, 69, 440.00), // 古筝 A4
+            (17, 62, 293.66), // 唐四弦曲项琵琶 D4
+            (18, 69, 440.00), // 唐五弦直项琵琶 A4
+            (19, 74, 587.33), // 唐代横笛 D5
+            (20, 60, 261.63), // 唐代拍板 C4
+            (21, 67, 392.00), // 唐代歌板 G4
         ];
         for &(idx, midi, hz) in cases {
             let dev = builtin_folk_law_device(EntityId::new(), idx);
@@ -5314,17 +5319,20 @@ mod timbre_law_engine_tests {
 
             let mut l = [0.0f32; 4096];
             let mut r = [0.0f32; 4096];
+            let mut energy = 0.0_f32;
             ch.render_stereo(0, &mut l, &mut r);
+            energy += l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum::<f32>();
 
-            // CC20 Zone 2（花舌/轮指/泛音/打音）
+            // CC20 Zone 2（花舌/轮指/泛音/打音/花板）
             ch.set_cc(20, 72);
             ch.render_stereo(4096, &mut l, &mut r);
+            energy += l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum::<f32>();
 
             // CC20 Zone 3（句尾回滑音/哭腔）
             ch.set_cc(20, 112);
             ch.render_stereo(8192, &mut l, &mut r);
+            energy += l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum::<f32>();
 
-            let energy: f32 = l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum();
             assert!(
                 energy.is_finite() && energy > 1e-3,
                 "coupled folk idx={idx} must render finite energy under full CC: energy={energy}"

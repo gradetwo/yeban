@@ -19,14 +19,16 @@ use core::fmt;
 
 use crate::coupled_strings::{
     CalibratedPluckParams, CoupledErhuEngine, CoupledGuqinEngine, CoupledGuzhengEngine,
-    CoupledPipaEngine, CoupledSanxianEngine,
+    CoupledPipaEngine, CoupledSanxianEngine, CoupledTangQuxiangPipaEngine,
+    CoupledTangWuxianPipaEngine,
 };
 use crate::coupled_winds::{
-    CoupledDiziEngine, CoupledDongxiaoEngine, CoupledSuonaEngine, CoupledXunEngine, DiziParams,
-    DongxiaoParams, JetWindControl, SuonaControl, SuonaParams, XunControl, XunParams,
-    XunRadiationParams,
+    CoupledDiziEngine, CoupledDongxiaoEngine, CoupledSuonaEngine, CoupledTangHengdiEngine,
+    CoupledXunEngine, DiziParams, DongxiaoParams, JetWindControl, SuonaControl, SuonaParams,
+    XunControl, XunParams, XunRadiationParams,
 };
 use crate::folk_law::{FolkKind, FolkTimbreLaw};
+use crate::tang_percussion::{TangGebanEngine, TangPaibanEngine};
 
 const TWO_PI: f32 = core::f32::consts::TAU;
 
@@ -51,6 +53,16 @@ pub enum CoupledFolkInstrument {
     Sanxian,
     /// 古筝（六弦组双极化 + 36 模态桐木共鸣箱 + 泛音）。
     Guzheng,
+    /// 唐代四弦曲项琵琶（短阔深梨 21 cm 大共鸣箱 + 粗蚕丝弦 + 横抱大拨子）。
+    TangQuxiangPipa,
+    /// 唐代五弦直项琵琶（正仓院螺钿紫檀 9 cm 瘦长薄腔 + 五丝弦正交耦合 + 徒手指弹）。
+    TangWuxianPipa,
+    /// 唐代横笛（无笛膜粗竹管横吹，温润清朗）。
+    TangHengdi,
+    /// 唐代拍板（多片厚紫檀木板双手合击 + 6 阶木板弯曲模态）。
+    TangPaiban,
+    /// 唐代歌板（手持薄片檀木/牙板单手执击 + 花板双点）。
+    TangGeban,
 }
 
 impl CoupledFolkInstrument {
@@ -70,6 +82,8 @@ impl CoupledFolkInstrument {
                     Some(Self::Dizi)
                 } else if law.harmonic_rolloff >= 2.2 {
                     Some(Self::Xun)
+                } else if law.cavity_hp_hz >= 220.0 && law.harmonic_rolloff <= 1.60 {
+                    Some(Self::TangHengdi)
                 } else if law.cavity_hp_hz >= 150.0 {
                     Some(Self::Dongxiao)
                 } else {
@@ -98,6 +112,22 @@ impl CoupledFolkInstrument {
                 if is_pipa {
                     return Some(Self::Pipa);
                 }
+                let is_tang_quxiang = law.release_ms >= 210.0
+                    && law.release_ms <= 270.0
+                    && law.cavity_hp_hz >= 108.0
+                    && law.body_f2_hz >= 850.0
+                    && law.body_f2_hz <= 1040.0;
+                if is_tang_quxiang {
+                    return Some(Self::TangQuxiangPipa);
+                }
+                let is_tang_wuxian = law.release_ms >= 275.0
+                    && law.release_ms <= 340.0
+                    && law.cavity_hp_hz >= 125.0
+                    && law.body_f2_hz >= 1040.0
+                    && law.body_f2_hz <= 1220.0;
+                if is_tang_wuxian {
+                    return Some(Self::TangWuxianPipa);
+                }
                 if law.release_ms >= 350.0 {
                     Some(Self::Guzheng)
                 } else if law.release_ms < 200.0 {
@@ -106,13 +136,36 @@ impl CoupledFolkInstrument {
                     None
                 }
             }
-            FolkKind::Metallophone => None,
+            FolkKind::Metallophone => {
+                if law.release_ms <= 140.0 {
+                    if law.cavity_hp_hz >= 370.0 || law.body_f2_hz >= 2100.0 {
+                        Some(Self::TangGeban)
+                    } else {
+                        Some(Self::TangPaiban)
+                    }
+                } else {
+                    None
+                }
+            }
         }
     }
 
     #[inline]
     const fn is_plucked(self) -> bool {
-        matches!(self, Self::Guqin | Self::Pipa | Self::Sanxian | Self::Guzheng)
+        matches!(
+            self,
+            Self::Guqin
+                | Self::Pipa
+                | Self::Sanxian
+                | Self::Guzheng
+                | Self::TangQuxiangPipa
+                | Self::TangWuxianPipa
+        )
+    }
+
+    #[inline]
+    const fn is_percussive(self) -> bool {
+        matches!(self, Self::TangPaiban | Self::TangGeban)
     }
 
     #[inline]
@@ -122,11 +175,16 @@ impl CoupledFolkInstrument {
             Self::Xun => 0.92,
             Self::Dizi => 0.78,
             Self::Dongxiao => 0.90,
+            Self::TangHengdi => 0.86,
             Self::Erhu => 0.88,
             Self::Guqin => 1.05,
             Self::Pipa => 0.95,
             Self::Sanxian => 0.95,
             Self::Guzheng => 0.95,
+            Self::TangQuxiangPipa => 1.00,
+            Self::TangWuxianPipa => 1.04,
+            Self::TangPaiban => 1.05,
+            Self::TangGeban => 1.05,
         }
     }
 }
@@ -144,6 +202,11 @@ enum CoupledEngineSlot {
     Pipa(CoupledPipaEngine),
     Sanxian(CoupledSanxianEngine),
     Guzheng(CoupledGuzhengEngine),
+    TangQuxiangPipa(CoupledTangQuxiangPipaEngine),
+    TangWuxianPipa(CoupledTangWuxianPipaEngine),
+    TangHengdi(CoupledTangHengdiEngine),
+    TangPaiban(TangPaibanEngine),
+    TangGeban(TangGebanEngine),
 }
 
 impl CoupledEngineSlot {
@@ -159,6 +222,11 @@ impl CoupledEngineSlot {
             Self::Pipa(_) => Some(CoupledFolkInstrument::Pipa),
             Self::Sanxian(_) => Some(CoupledFolkInstrument::Sanxian),
             Self::Guzheng(_) => Some(CoupledFolkInstrument::Guzheng),
+            Self::TangQuxiangPipa(_) => Some(CoupledFolkInstrument::TangQuxiangPipa),
+            Self::TangWuxianPipa(_) => Some(CoupledFolkInstrument::TangWuxianPipa),
+            Self::TangHengdi(_) => Some(CoupledFolkInstrument::TangHengdi),
+            Self::TangPaiban(_) => Some(CoupledFolkInstrument::TangPaiban),
+            Self::TangGeban(_) => Some(CoupledFolkInstrument::TangGeban),
         }
     }
 }
@@ -273,6 +341,21 @@ fn build_engine(inst: CoupledFolkInstrument, sr: f32) -> CoupledEngineSlot {
                 1.05344,
             );
             CoupledEngineSlot::Guzheng(CoupledGuzhengEngine::with_params(sr, cp))
+        }
+        CoupledFolkInstrument::TangQuxiangPipa => {
+            CoupledEngineSlot::TangQuxiangPipa(CoupledTangQuxiangPipaEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangWuxianPipa => {
+            CoupledEngineSlot::TangWuxianPipa(CoupledTangWuxianPipaEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangHengdi => {
+            CoupledEngineSlot::TangHengdi(CoupledTangHengdiEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangPaiban => {
+            CoupledEngineSlot::TangPaiban(TangPaibanEngine::new(sr))
+        }
+        CoupledFolkInstrument::TangGeban => {
+            CoupledEngineSlot::TangGeban(TangGebanEngine::new(sr))
         }
     }
 }
@@ -468,9 +551,14 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Xun(e) => e.reset(),
             CoupledEngineSlot::Suona(e) => e.reset(),
             CoupledEngineSlot::Guqin(e) => e.reset(),
+            CoupledEngineSlot::TangHengdi(e) => e.reset(),
+            CoupledEngineSlot::TangPaiban(e) => e.reset(),
+            CoupledEngineSlot::TangGeban(e) => e.reset(),
             CoupledEngineSlot::Pipa(_)
             | CoupledEngineSlot::Sanxian(_)
-            | CoupledEngineSlot::Guzheng(_) => {
+            | CoupledEngineSlot::Guzheng(_)
+            | CoupledEngineSlot::TangQuxiangPipa(_)
+            | CoupledEngineSlot::TangWuxianPipa(_) => {
                 if let Some(inst) = self.instrument {
                     self.engine = build_engine(inst, self.sr);
                 }
@@ -519,7 +607,11 @@ impl CoupledFolkVoice {
         self.tap_active = true;
         if matches!(
             self.instrument,
-            Some(CoupledFolkInstrument::Dizi | CoupledFolkInstrument::Dongxiao)
+            Some(
+                CoupledFolkInstrument::Dizi
+                    | CoupledFolkInstrument::Dongxiao
+                    | CoupledFolkInstrument::TangHengdi
+            )
         ) {
             self.slap_impulse = 0.28;
         }
@@ -586,13 +678,34 @@ impl CoupledFolkVoice {
                         2 => {
                             match self.instrument {
                                 Some(
-                                    CoupledFolkInstrument::Dizi | CoupledFolkInstrument::Suona,
+                                    CoupledFolkInstrument::Dizi
+                                    | CoupledFolkInstrument::Suona
+                                    | CoupledFolkInstrument::TangHengdi,
                                 ) => {
                                     self.art_mode_flutter = true;
                                 }
-                                Some(CoupledFolkInstrument::Pipa) => {
+                                Some(
+                                    CoupledFolkInstrument::Pipa
+                                    | CoupledFolkInstrument::TangQuxiangPipa
+                                    | CoupledFolkInstrument::TangWuxianPipa
+                                    | CoupledFolkInstrument::TangPaiban
+                                    | CoupledFolkInstrument::TangGeban,
+                                ) => {
                                     self.art_mode_lunzhi = true;
                                     self.lunzhi_timer_s = 0.0;
+                                    if self.active {
+                                        let hit_vel = (self.vel_norm * self.expr_target * self.breath_cc_target)
+                                            .clamp(0.15, 1.25);
+                                        match &mut self.engine {
+                                            CoupledEngineSlot::TangPaiban(eng) => {
+                                                eng.strike_accent(hit_vel, true);
+                                            }
+                                            CoupledEngineSlot::TangGeban(eng) => {
+                                                eng.strike_double(hit_vel);
+                                            }
+                                            _ => {}
+                                        }
+                                    }
                                 }
                                 Some(
                                     CoupledFolkInstrument::Guqin | CoupledFolkInstrument::Guzheng,
@@ -740,14 +853,47 @@ impl CoupledFolkVoice {
                     eng.pluck(f0, dyn_vel);
                 }
             }
+            CoupledEngineSlot::TangQuxiangPipa(eng) => {
+                self.bow_dir = -self.bow_dir;
+                let downstroke = self.bow_dir > 0.0;
+                if self.art_mode_lunzhi {
+                    self.lunzhi_finger = 0;
+                    self.lunzhi_timer_s = 0.0;
+                    eng.pluck_bachi(f0, dyn_vel * 0.90, true);
+                } else {
+                    eng.pluck_bachi(f0, dyn_vel, downstroke);
+                }
+            }
+            CoupledEngineSlot::TangWuxianPipa(eng) => {
+                if self.art_mode_lunzhi {
+                    self.lunzhi_finger = 0;
+                    self.lunzhi_timer_s = 0.0;
+                    eng.pluck_finger(f0, dyn_vel * 0.88, 0);
+                } else {
+                    eng.pluck_finger(f0, dyn_vel, 1);
+                }
+            }
+            CoupledEngineSlot::TangPaiban(eng) => {
+                let is_ban_beat = self.art_mode_lunzhi || self.vel_norm >= 0.55;
+                eng.strike_accent(dyn_vel, is_ban_beat);
+            }
+            CoupledEngineSlot::TangGeban(eng) => {
+                if self.art_mode_lunzhi {
+                    eng.strike_double(dyn_vel);
+                } else {
+                    eng.strike(dyn_vel);
+                }
+            }
             CoupledEngineSlot::Dizi(_)
             | CoupledEngineSlot::Dongxiao(_)
+            | CoupledEngineSlot::TangHengdi(_)
             | CoupledEngineSlot::Suona(_)
             | CoupledEngineSlot::Xun(_) => {
                 if !legato {
                     self.tongue_timer_s = match inst {
                         CoupledFolkInstrument::Suona => 0.012,
                         CoupledFolkInstrument::Dizi => 0.010,
+                        CoupledFolkInstrument::TangHengdi => 0.008,
                         _ => 0.0,
                     };
                 }
@@ -1041,23 +1187,98 @@ impl CoupledFolkVoice {
             }
             CoupledEngineSlot::Sanxian(eng) => eng.process_sample(),
             CoupledEngineSlot::Guzheng(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangQuxiangPipa(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 9.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) & 1;
+                        let dyn_vel = (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.84)
+                            .clamp(0.14, 1.15);
+                        eng.pluck_bachi(self.target_f0, dyn_vel, self.lunzhi_finger == 0);
+                    }
+                }
+                eng.process_sample()
+            }
+            CoupledEngineSlot::TangWuxianPipa(eng) => {
+                if self.art_mode_lunzhi && self.gate {
+                    self.lunzhi_timer_s += inv_sr;
+                    let step_s = 1.0 / 11.5_f32;
+                    if self.lunzhi_timer_s >= step_s {
+                        self.lunzhi_timer_s -= step_s;
+                        self.lunzhi_finger = (self.lunzhi_finger + 1) % 5;
+                        let dyn_vel = (self.vel_norm * self.expr_smooth * self.breath_cc_smooth * 0.82)
+                            .clamp(0.14, 1.15);
+                        eng.pluck_finger(self.target_f0, dyn_vel, self.lunzhi_finger);
+                    }
+                }
+                eng.process_sample()
+            }
+            CoupledEngineSlot::TangHengdi(eng) => {
+                is_mono_wind = true;
+                let atk_s = 0.032_f32;
+                let rel_s = 0.155_f32;
+                let target_env = if self.gate { 1.0 } else { 0.0 };
+                let coeff = if self.gate {
+                    1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
+                } else {
+                    1.0 - libm::expf(-3.8 / (rel_s * self.sr).max(32.0))
+                };
+                self.breath_env += (target_env - self.breath_env) * coeff;
+
+                let tongue = if self.tongue_timer_s > 0.0 {
+                    self.tongue_timer_s = (self.tongue_timer_s - inv_sr).max(0.0);
+                    0.50 * (self.tongue_timer_s / 0.008)
+                } else {
+                    0.0
+                };
+                let slap = self.slap_impulse;
+                self.slap_impulse = 0.0;
+                let breath_mod = 1.0 + 0.042 * vib_lfo;
+                let pressure = ((0.64 + 0.30 * wind_dyn_cc.min(1.25))
+                    * (0.86 + 0.18 * self.vel_norm)
+                    * self.breath_env
+                    * breath_mod)
+                    .clamp(0.0, 1.20);
+                let embouchure = (0.26 + 0.48 * self.brightness_smooth).clamp(0.18, 0.84);
+                let ctrl = JetWindControl {
+                    breath_pressure: pressure,
+                    target_hz: inst_f0,
+                    embouchure_tightness: embouchure,
+                    tongue_valve: tongue,
+                    flutter_depth: if self.art_mode_flutter && self.gate { 0.52 } else { 0.0 },
+                    finger_slap_impulse: slap,
+                    vib_ref_pressure: 0.0,
+                };
+                let (wl, wr) = eng.tick(&ctrl);
+                (wl * wind_level_scale, wr * wind_level_scale)
+            }
+            CoupledEngineSlot::TangPaiban(eng) => eng.process_sample(),
+            CoupledEngineSlot::TangGeban(eng) => eng.process_sample(),
             CoupledEngineSlot::Empty => (0.0, 0.0),
         };
 
-        // 3. 弹拨乐器的 CC11/CC74 连续动态与明亮度整形、以及释音阻尼
-        if inst.is_plucked() {
+        // 3. 弹拨/木击乐器的 CC11/CC74 连续动态与明亮度整形、以及释音阻尼
+        if inst.is_plucked() || inst.is_percussive() {
             // CC74 明亮度一阶低通混合（CC74=0 柔和暗润，CC74=64 接近原声，CC74=127 清脆明亮）
-            let lp_alpha = (0.08 + 0.84 * self.brightness_smooth * self.brightness_smooth).clamp(0.06, 0.96);
+            let lp_alpha = if inst.is_percussive() {
+                (0.18 + 0.78 * self.brightness_smooth).clamp(0.16, 0.98)
+            } else {
+                (0.08 + 0.84 * self.brightness_smooth * self.brightness_smooth).clamp(0.06, 0.96)
+            };
             self.tone_lp_l += lp_alpha * (l - self.tone_lp_l);
             self.tone_lp_r += lp_alpha * (r - self.tone_lp_r);
             let bright_boost = 0.86 + 0.28 * self.brightness_smooth;
             l = self.tone_lp_l * bright_boost * self.expr_smooth;
             r = self.tone_lp_r * bright_boost * self.expr_smooth;
 
-            if !self.gate {
-                // 松键后平缓消音（古琴/古筝保留更长自然余韵）
+            if !self.gate && inst.is_plucked() {
+                // 松键后平缓消音（古琴/古筝/唐五弦保留更长自然丝弦余韵）
                 let rel_tau = match inst {
                     CoupledFolkInstrument::Guqin | CoupledFolkInstrument::Guzheng => 0.42,
+                    CoupledFolkInstrument::TangWuxianPipa => 0.36,
+                    CoupledFolkInstrument::TangQuxiangPipa => 0.26,
                     CoupledFolkInstrument::Pipa => 0.16,
                     CoupledFolkInstrument::Sanxian => 0.20,
                     _ => 0.25,
@@ -1129,6 +1350,12 @@ fn clamp_instrument_f0(inst: CoupledFolkInstrument, f0_hz: f32) -> f32 {
         CoupledFolkInstrument::Pipa => f0_hz.clamp(146.0, 1320.0),
         CoupledFolkInstrument::Sanxian => f0_hz.clamp(98.0, 880.0),
         CoupledFolkInstrument::Guzheng => f0_hz.clamp(98.0, 1760.0),
+        CoupledFolkInstrument::TangQuxiangPipa => f0_hz.clamp(110.0, 988.0),
+        CoupledFolkInstrument::TangWuxianPipa => f0_hz.clamp(110.0, 1320.0),
+        CoupledFolkInstrument::TangHengdi => f0_hz.clamp(293.0, 2093.0),
+        CoupledFolkInstrument::TangPaiban | CoupledFolkInstrument::TangGeban => {
+            f0_hz.clamp(60.0, 2000.0)
+        }
     }
 }
 
@@ -1155,13 +1382,55 @@ fn is_guqin_open_freq(f0_hz: f32) -> bool {
 mod tests {
     use super::*;
     use crate::folk_law::{
-        default_dizi_law, default_erhu_law, default_guqin_law, default_guzheng_law,
-        default_pipa_law, default_sanxian_law, default_suona_law, default_taoxun_law,
+        FOLK_TIMBRE_LIBRARY, default_dizi_law, default_erhu_law, default_guqin_law,
+        default_guzheng_law, default_pipa_law, default_sanxian_law, default_suona_law,
+        default_tang_geban_law, default_tang_hengdi_law, default_tang_paiban_law,
+        default_tang_quxiang_pipa_law, default_tang_wuxian_pipa_law, default_taoxun_law,
         default_xiao_law,
     };
 
     #[test]
-    fn all_nine_coupled_instruments_render_and_respond_to_midi_cc() {
+    fn all_twenty_two_library_entries_route_uniquely() {
+        let expected: &[(&str, Option<CoupledFolkInstrument>)] = &[
+            ("erhu_concert", Some(CoupledFolkInstrument::Erhu)),
+            ("morin_khuur", None),
+            ("dizi_qudi", Some(CoupledFolkInstrument::Dizi)),
+            ("xiao_bamboo", Some(CoupledFolkInstrument::Dongxiao)),
+            ("taoxun_vessel", Some(CoupledFolkInstrument::Xun)),
+            ("guqin_silk", Some(CoupledFolkInstrument::Guqin)),
+            ("pipa_lute", Some(CoupledFolkInstrument::Pipa)),
+            ("suona_shawm", Some(CoupledFolkInstrument::Suona)),
+            ("zhongruan_lute", None),
+            ("sanxian_lute", Some(CoupledFolkInstrument::Sanxian)),
+            ("miao_datongxiao", None),
+            ("lusheng_reedpipe", None),
+            ("hulusi_gourd", None),
+            ("bawu_reedpipe", None),
+            ("bianzhong_bell", None),
+            ("bianqing_chime", None),
+            ("guzheng_silk", Some(CoupledFolkInstrument::Guzheng)),
+            ("tang_quxiang_pipa", Some(CoupledFolkInstrument::TangQuxiangPipa)),
+            ("tang_wuxian_pipa", Some(CoupledFolkInstrument::TangWuxianPipa)),
+            ("tang_hengdi", Some(CoupledFolkInstrument::TangHengdi)),
+            ("tang_paiban", Some(CoupledFolkInstrument::TangPaiban)),
+            ("tang_geban", Some(CoupledFolkInstrument::TangGeban)),
+        ];
+        assert_eq!(FOLK_TIMBRE_LIBRARY.len(), expected.len());
+        for (&(lib_name, code), &(exp_name, exp_inst)) in
+            FOLK_TIMBRE_LIBRARY.iter().zip(expected.iter())
+        {
+            assert_eq!(lib_name, exp_name);
+            let law = FolkTimbreLaw::decode_ascii(code).expect("valid 72-byte folk law");
+            assert_eq!(
+                CoupledFolkInstrument::from_law(&law),
+                exp_inst,
+                "routing mismatch for {lib_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn all_fourteen_coupled_instruments_render_and_respond_to_midi_cc() {
         let cases: &[(&str, FolkTimbreLaw, CoupledFolkInstrument, f32)] = &[
             ("erhu", default_erhu_law(), CoupledFolkInstrument::Erhu, 440.0),
             ("dizi", default_dizi_law(), CoupledFolkInstrument::Dizi, 587.33),
@@ -1172,6 +1441,36 @@ mod tests {
             ("pipa", default_pipa_law(), CoupledFolkInstrument::Pipa, 392.0),
             ("sanxian", default_sanxian_law(), CoupledFolkInstrument::Sanxian, 293.66),
             ("guzheng", default_guzheng_law(), CoupledFolkInstrument::Guzheng, 440.0),
+            (
+                "tang_quxiang_pipa",
+                default_tang_quxiang_pipa_law(),
+                CoupledFolkInstrument::TangQuxiangPipa,
+                293.66,
+            ),
+            (
+                "tang_wuxian_pipa",
+                default_tang_wuxian_pipa_law(),
+                CoupledFolkInstrument::TangWuxianPipa,
+                440.0,
+            ),
+            (
+                "tang_hengdi",
+                default_tang_hengdi_law(),
+                CoupledFolkInstrument::TangHengdi,
+                587.33,
+            ),
+            (
+                "tang_paiban",
+                default_tang_paiban_law(),
+                CoupledFolkInstrument::TangPaiban,
+                261.63,
+            ),
+            (
+                "tang_geban",
+                default_tang_geban_law(),
+                CoupledFolkInstrument::TangGeban,
+                392.0,
+            ),
         ];
 
         for &(name, law, expected_inst, f0) in cases {

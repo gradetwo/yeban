@@ -312,6 +312,23 @@ pub fn pipa_coupled_body() -> CoupledVibroAcousticBody<28, 8, 32> {
 }
 
 
+/// 唐代四弦曲项琵琶耦合琴体（参照正仓院曲项琵琶：短阔大梨腔 93-99×33-41×21 cm，半月开孔）。
+/// 相比现代琵琶，低中频腔体本征模态下移约 20%，深腔声程延迟增至 18 采样，开孔辐射增强至 0.82。
+pub fn tang_quxiang_pipa_coupled_body() -> CoupledVibroAcousticBody<28, 8, 32> {
+    let mut b = pipa_coupled_body();
+    b.retune_geometry(0.79, 0.88, 0.90, 0.82, 18);
+    b
+}
+
+/// 唐代五弦直项琵琶耦合琴体（参照正仓院螺钿紫檀五弦琵琶：狭长薄腔 108.1×30.9×9 cm，紫檀背板 + 梣木面板 + 半月孔）。
+/// 低频半月孔微沉（0.94x）以保留温润古朴底韵，高频梣木面板略灵动（1.07x），薄腔声程延迟缩至 9 采样，开孔辐射 0.72。
+pub fn tang_wuxian_pipa_coupled_body() -> CoupledVibroAcousticBody<28, 8, 32> {
+    let mut b = pipa_coupled_body();
+    b.retune_geometry(0.94, 1.07, 0.95, 0.72, 9);
+    b
+}
+
+
 /// Calibrated Guzheng coupled vibro-acoustic body (M=36, P=12, D_PORT=32, 48 kHz).
 pub fn guzheng_coupled_body() -> CoupledVibroAcousticBody<36, 12, 32> {
     CoupledVibroAcousticBody::from_precomputed(

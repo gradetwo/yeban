@@ -1560,6 +1560,27 @@ pub struct DiziParams {
     pub beta_asym: f32,
 }
 
+impl DiziParams {
+    /// 唐代横笛（正仓院吴竹横笛/雕石横笛・龙笛之祖）无笛膜物理参数：
+    /// 无膜孔（`chi_dimo = 0.0`）、略厚竹壁与更低指孔阵列高通（`1980 Hz`）、略长笛脑（`0.044`），
+    /// 呈现古朴圆润、清越空灵而无现代芦苇笛膜沙噪的盛唐横笛音色。
+    pub fn tang_hengdi() -> Self {
+        Self {
+            r_cork: 0.044,
+            g_jet_0: 0.68,
+            b_jet_ratio: 0.34,
+            f_dimo: 3000.0,
+            zeta_dimo: 0.20,
+            chi_dimo: 0.0,
+            p_dimo_th: 0.50,
+            beta_asym: 0.0,
+            f_c_holes: 1980.0,
+            alpha_bamboo: 0.025,
+            kappa_turb: 0.008,
+        }
+    }
+}
+
 impl Default for DiziParams {
     fn default() -> Self {
         // CTIS 真人竹笛多音区（A#4/D5/G5）含笛膜清脆共振 CMA-ES 闭环标定参数（HNR=1.000）
@@ -1717,13 +1738,17 @@ impl JetCylindricalBore {
         diplexer.set_cutoff(params.f_c_holes, sr);
         let mut velvet_svf = SvfResonator::default();
         velvet_svf.set_params(2400.0, 0.75, sr * 2.0);
-        let dimo = DimoNonlinearBranch::new(
-            params.f_dimo,
-            params.zeta_dimo,
-            params.chi_dimo,
-            params.p_dimo_th,
-            params.beta_asym,
-        );
+        let dimo = if params.chi_dimo <= 0.001 {
+            None
+        } else {
+            Some(DimoNonlinearBranch::new(
+                params.f_dimo,
+                params.zeta_dimo,
+                params.chi_dimo,
+                params.p_dimo_th,
+                params.beta_asym,
+            ))
+        };
         Self {
             sample_rate: sr,
             r_cork: params.r_cork.clamp(0.015, 0.08),
@@ -1735,7 +1760,7 @@ impl JetCylindricalBore {
             f_velvet_lp: 2200.0,
             kappa_lip: 0.0,
             is_dongxiao: false,
-            dimo: Some(dimo),
+            dimo,
             l1_fwd: FracDelayLine::new(),
             l1_bwd: FracDelayLine::new(),
             l2_fwd: FracDelayLine::new(),
@@ -2093,6 +2118,61 @@ impl CoupledDiziEngine {
     }
 
     /// 配置竹笛运吐与气息平滑时间常数（供 HL 乐句表现力闭环调优）。
+    pub fn set_articulation(
+        &mut self,
+        pm_atk_alpha: f32,
+        pm_rel_alpha: f32,
+        tongue_tau_s: f32,
+        f0_tongue_tau_s: f32,
+        f0_legato_tau_s: f32,
+        tongue_damp_coeff: f32,
+    ) {
+        self.core.pm_atk_alpha = pm_atk_alpha.clamp(0.003, 0.030);
+        self.core.pm_rel_alpha = pm_rel_alpha.clamp(0.003, 0.025);
+        self.core.tongue_tau_s = tongue_tau_s.clamp(0.0014, 0.0060);
+        self.core.f0_tongue_tau_s = f0_tongue_tau_s.clamp(0.0012, 0.0050);
+        self.core.f0_legato_tau_s = f0_legato_tau_s.clamp(0.0020, 0.0120);
+        self.core.tongue_damp_coeff = tongue_damp_coeff.clamp(0.10, 0.55);
+    }
+
+    /// 处理单样本，返回立体声输出。
+    #[inline]
+    pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
+        self.core.tick(ctrl)
+    }
+}
+
+/// 唐代横笛实时物理引擎包装（无笛膜圆柱厚竹开管，基于统一内核 A）。
+#[derive(Clone)]
+pub struct CoupledTangHengdiEngine {
+    /// 唐代横笛物理参数（默认无笛膜 `DiziParams::tang_hengdi()`）。
+    pub params: DiziParams,
+    core: JetCylindricalBore,
+}
+
+impl CoupledTangHengdiEngine {
+    /// 以默认唐代横笛无笛膜参数构造引擎。
+    pub fn new(sample_rate: f32) -> Self {
+        Self::with_params(sample_rate, DiziParams::tang_hengdi())
+    }
+
+    /// 使用自定义参数构造唐代横笛引擎（强制关闭笛膜分支以保持唐横笛纯管气鸣特征）。
+    pub fn with_params(sample_rate: f32, mut params: DiziParams) -> Self {
+        params.chi_dimo = 0.0;
+        params.beta_asym = 0.0;
+        let mut core = JetCylindricalBore::new_dizi(sample_rate, params);
+        // 唐横笛厚壁圆柱管：略柔和的吹口声惯量低通与温润边棱丝绒气声
+        core.f_emb_inertance = 5400.0;
+        core.f_velvet_lp = 1850.0;
+        Self { params, core }
+    }
+
+    /// 重置唐代横笛引擎状态。
+    pub fn reset(&mut self) {
+        self.core.reset();
+    }
+
+    /// 配置运吐与气息平滑时间常数。
     pub fn set_articulation(
         &mut self,
         pm_atk_alpha: f32,
@@ -2661,5 +2741,35 @@ mod tests {
                 "Dizi pp/high-register choke at {hz:.1}Hz p={p:.2}: steady_rms={rms:.4}"
             );
         }
+    }
+
+    #[test]
+    fn tang_hengdi_zero_membrane_oscillates_cleanly() {
+        let fs = 48_000.0_f32;
+        let mut hd = CoupledTangHengdiEngine::new(fs);
+        let ctrl = JetWindControl {
+            breath_pressure: 0.62,
+            target_hz: 587.33, // D5
+            embouchure_tightness: 0.48,
+            tongue_valve: 0.0,
+            flutter_depth: 0.0,
+            finger_slap_impulse: 0.0,
+            vib_ref_pressure: 0.0,
+        };
+        let mut pk = 0.0_f32;
+        let mut rms_acc = 0.0_f64;
+        let n = 14_400;
+        for i in 0..n {
+            let (l, r) = hd.tick(&ctrl);
+            assert!(l.is_finite() && r.is_finite());
+            let m = 0.5 * (l + r);
+            pk = pk.max(m.abs());
+            if i >= 4800 {
+                rms_acc += (m as f64) * (m as f64);
+            }
+        }
+        let rms = (rms_acc / (n - 4800) as f64).sqrt();
+        assert!(rms > 0.02, "Tang Hengdi failed to oscillate: rms={rms}");
+        assert!(pk < 0.99, "Tang Hengdi clipped: peak={pk}");
     }
 }
