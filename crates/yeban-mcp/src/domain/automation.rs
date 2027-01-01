@@ -1922,7 +1922,33 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
             "nonFiniteTick",
         ));
     }
+    // ISS-MYC93XX5-ADEB0B: an integer literal past u64 (2^64) or below
+    // i64 (-u64max) reaches here as an integer-valued f64. It is out of
+    // range, not non-integer, and its echo must not float-ify into
+    // scientific notation: expand the held f64 to an exact integer
+    // string and disclose that JSON double rounding may have moved the
+    // low digits from the literal the caller sent.
+    let overflow_echo = |value: f64| -> String {
+        if value.abs() < 1e30 {
+            format!("{value:.0}")
+        } else {
+            number.to_string()
+        }
+    };
     if value < 0.0 {
+        if value.fract() == 0.0 && value < i64::MIN as f64 {
+            let echo = overflow_echo(value);
+            return Err(tick_fault(
+                arguments,
+                max,
+                &expected,
+                format!(
+                    "`point.tick` 不能为负数, 实际收到约 {echo}（超出 i64 范围，JSON 数值按双精度近似，低位可能与原字面量不同）"
+                ),
+                Value::String(echo),
+                "negativeTick",
+            ));
+        }
         return Err(tick_fault(
             arguments,
             max,
@@ -1930,6 +1956,31 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
             format!("`point.tick` 不能为负数, 实际收到 {number}"),
             Value::Number(number.clone()),
             "negativeTick",
+        ));
+    }
+    if value.fract() == 0.0 && value > max as f64 {
+        // `u64::MAX as f64` rounds up to exactly 2^64, which is itself
+        // past u64, so the comparison is inclusive.
+        if value >= u64::MAX as f64 {
+            let echo = overflow_echo(value);
+            return Err(tick_fault(
+                arguments,
+                max,
+                &expected,
+                format!(
+                    "`point.tick` 超出工程时间轴上限 {max}，实际收到约 {echo}（超出 u64 范围，JSON 数值按双精度近似，低位可能与原字面量不同）；整批未写入"
+                ),
+                Value::String(echo),
+                "tickOutOfRange",
+            ));
+        }
+        return Err(tick_fault(
+            arguments,
+            max,
+            &expected,
+            format!("`point.tick` 超出工程时间轴上限 {max}，实际收到 {number}；整批未写入"),
+            Value::Number(number.clone()),
+            "tickOutOfRange",
         ));
     }
     // Reject any JSON floating-point number (e.g. 480.0 or -0.0) strictly to match other integer tick fields.
