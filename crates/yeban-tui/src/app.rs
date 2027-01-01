@@ -940,6 +940,8 @@ pub struct App {
     pub clipboard: Option<(ClipPoolEntry, ClipPlacement)>,
     /// 多选片段剪贴板（与 GUI `clipboard_copy_selected` 同形状：身份序逐份快照）。
     pub clip_clipboard: Vec<(ClipPoolEntry, ClipPlacement)>,
+    /// 片段剪贴板来源工程采样率 Hz（T-FIX-2021230；0 = 未复制/未知）。
+    pub clip_clipboard_sample_rate_hz: u32,
     /// 音符剪贴板（`Cmd/Ctrl+C/X` 在音符视图内走这条；粘贴用 GUI 同一 `note_paste_ops_for`）。
     pub note_clipboard: Vec<MidiNote>,
     /// 编曲区多选摆放的身份集（键盘框选 / 批量操作的唯一事实源）。
@@ -1478,6 +1480,7 @@ impl App {
             rename_target: None,
             clipboard: None,
             clip_clipboard: Vec::new(),
+            clip_clipboard_sample_rate_hz: 0,
             note_clipboard: Vec::new(),
             clip_selection: BTreeSet::new(),
             visual: None,
@@ -3889,6 +3892,7 @@ impl App {
         let name = copied[0].0.name.clone();
         self.clipboard = copied.first().cloned();
         self.clip_clipboard = copied;
+        self.clip_clipboard_sample_rate_hz = self.project.sample_rate().hz();
         self.log_line(if count == 1 {
             format!("已复制片段「{name}」")
         } else {
@@ -3919,9 +3923,33 @@ impl App {
             .unwrap_or(0)
             .saturating_mul(self.bar_ticks().max(1));
         let display_tracks = yeban_app::host::clipboard_paste_display_tracks(&self.project);
+        // T-FIX-2021230：跨工程采样率不一致时换算采样偏移并在回执披露，
+        // 与 GUI 共用同一换算/披露口径，不再静默接受。
+        let source_hz = self.clip_clipboard_sample_rate_hz;
+        let target_hz = self.project.sample_rate().hz();
+        let rate_disclosure = yeban_app::host::clipboard_paste_sample_rate_disclosure(
+            source_hz,
+            target_hz,
+            entries.iter().any(|(entry, _)| {
+                matches!(
+                    entry.content,
+                    yeban_model::project::ClipContent::Audio { .. }
+                )
+            }),
+            entries
+                .iter()
+                .any(|(_, placement)| placement.offset_samples.is_some_and(|offset| offset != 0)),
+        );
         let paste_entries: Vec<_> = entries
             .into_iter()
-            .map(|(entry, placement)| (entry, placement, track_id, None))
+            .map(|(entry, mut placement)| {
+                placement.offset_samples = yeban_app::host::clipboard_paste_rescale_offset_samples(
+                    placement.offset_samples,
+                    source_hz,
+                    target_hz,
+                );
+                (entry, placement, track_id, None)
+            })
             .collect();
         // 跨工程资产校验（裁决 3683 F-01）：与 GUI 共用同一 checked builder，
         // 缺资产整组拒绝、不建片段。
@@ -3970,7 +3998,10 @@ impl App {
                 .cloned()
                 .map(|entry| (entry, placement));
         }
-        self.log_line(format!("已粘贴 {count} 个片段"));
+        self.log_line(match rate_disclosure {
+            Some(disclosure) => format!("已粘贴 {count} 个片段（{disclosure}）"),
+            None => format!("已粘贴 {count} 个片段"),
+        });
     }
 
     /// 剪切当前片段身份集（GUI `Ctrl+X` 的落点）= 复制 + 一次删光摆放。

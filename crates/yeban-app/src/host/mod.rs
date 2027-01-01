@@ -3540,6 +3540,8 @@ pub use roll_editing::clipboard_paste_missing_audio_asset;
 pub use roll_editing::clipboard_paste_notes;
 pub use roll_editing::clipboard_paste_ops_for_entries;
 pub use roll_editing::clipboard_paste_ops_for_entry;
+pub use roll_editing::clipboard_paste_rescale_offset_samples;
+pub use roll_editing::clipboard_paste_sample_rate_disclosure;
 pub use roll_editing::current_language;
 pub use roll_editing::debug_tools_flag;
 pub use roll_editing::delete_ops_for;

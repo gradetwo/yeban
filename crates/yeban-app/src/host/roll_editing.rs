@@ -4893,8 +4893,11 @@ pub(super) type ClipClipboardEntry = (
 );
 
 thread_local! {
-    /// 进程内片段剪贴板：**一组** `ClipPoolEntry`（含音符）＋ 来源摆放
-    pub(super) static CLIP_CLIPBOARD: std::cell::RefCell<Option<Vec<ClipClipboardEntry>>> =
+    /// 进程内片段剪贴板：**一组** `ClipPoolEntry`（含音符）＋ 来源摆放，
+    /// 以及来源工程采样率 Hz（T-FIX-2021230：跨工程粘贴换算/披露用）。
+    pub(super) static CLIP_CLIPBOARD: std::cell::RefCell<
+        Option<(Vec<ClipClipboardEntry>, u32)>,
+    > =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -5029,7 +5032,9 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
     if copied.is_empty() {
         return false;
     }
-    CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(copied));
+    CLIP_CLIPBOARD.with(|cell| {
+        *cell.borrow_mut() = Some((copied, project.sample_rate().hz()));
+    });
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     ui.set_clipboard_has_clip(true);
@@ -5074,6 +5079,75 @@ pub fn report_clipboard_paste_missing_asset(ui: &MainWindow, asset: &yeban_model
         "粘贴片段",
         &format!("目标工程缺少该音频资产（{asset}），请先在目标工程导入同一音频资产后再粘贴"),
     );
+}
+
+/// 跨工程粘贴的采样偏移换算（T-FIX-2021230，纯函数）：`offset_samples`
+/// 是来源工程采样率下的帧数，原样落到不同采样率的目标工程会被按目标率
+/// 重新解释、时序静默偏移；按目标/来源比例换算保持时长语义，钳到
+/// `offset_samples` 合法上限。来源/目标任一未知（0）或同率时原样返回。
+#[must_use]
+pub fn clipboard_paste_rescale_offset_samples(
+    offset: Option<i32>,
+    source_hz: u32,
+    target_hz: u32,
+) -> Option<i32> {
+    let offset = offset?;
+    if source_hz == 0 || target_hz == 0 || source_hz == target_hz {
+        return Some(offset);
+    }
+    let scaled = (f64::from(offset) * f64::from(target_hz) / f64::from(source_hz)).round();
+    let max = f64::from(yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES);
+    Some(scaled.clamp(-max, max) as i32)
+}
+
+/// 跨工程粘贴采样率不一致的披露文案（T-FIX-2021230，纯函数）：同率、
+/// 任一未知，或既无音频条目也无采样偏移（不一致无可闻/时序影响）时
+/// `None`；否则点名两率与后果（重采样 / 偏移换算），不再静默接受。
+#[must_use]
+pub fn clipboard_paste_sample_rate_disclosure(
+    source_hz: u32,
+    target_hz: u32,
+    has_audio: bool,
+    has_offset: bool,
+) -> Option<String> {
+    if source_hz == 0 || target_hz == 0 || source_hz == target_hz || (!has_audio && !has_offset) {
+        return None;
+    }
+    let mut consequences = Vec::new();
+    if has_audio {
+        consequences.push("音频将按目标采样率重采样");
+    }
+    if has_offset {
+        consequences.push("片段采样偏移已按比例换算");
+    }
+    Some(format!(
+        "来源工程采样率 {source_hz} Hz 与目标工程 {target_hz} Hz 不一致：{}",
+        consequences.join("，")
+    ))
+}
+
+/// 粘贴前就地换算一组条目的采样偏移并给出披露文案（T-FIX-2021230）；
+/// 披露由调用方并入成功回执（本函数只改条目副本，不动剪贴板原件，
+/// 重复粘贴仍按来源率换算）。
+pub(super) fn clipboard_paste_prepare_entries(
+    entries: &mut [ClipClipboardEntry],
+    source_hz: u32,
+    target_hz: u32,
+) -> Option<String> {
+    let has_audio = entries.iter().any(|(entry, _, _, _)| {
+        matches!(
+            entry.content,
+            yeban_model::project::ClipContent::Audio { .. }
+        )
+    });
+    let has_offset = entries
+        .iter()
+        .any(|(_, placement, _, _)| placement.offset_samples.is_some_and(|offset| offset != 0));
+    for (_, placement, _, _) in entries.iter_mut() {
+        placement.offset_samples =
+            clipboard_paste_rescale_offset_samples(placement.offset_samples, source_hz, target_hz);
+    }
+    clipboard_paste_sample_rate_disclosure(source_hz, target_hz, has_audio, has_offset)
 }
 
 /// 一组剪贴板条目 ⇒ 待提交 ops（纯函数，有判据）：先做跨工程资产校验，
@@ -5263,10 +5337,14 @@ pub fn clipboard_paste(
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
-    let entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    let (mut entries, source_hz) =
+        some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
     if entries.is_empty() {
         return false;
     }
+    // T-FIX-2021230：跨工程采样率不一致时换算采样偏移；披露由派发层
+    // 并入成功回执（此处 toast 会被派发层覆盖）。
+    let _ = clipboard_paste_prepare_entries(&mut entries, source_hz, project.sample_rate().hz());
     // 缺资产先于目标轨校验响亮拒绝：派发层据同一谓词决定不以通用
     // 「粘贴未生效」toast 覆盖这里的具体原因。
     if let Some(missing) = clipboard_paste_missing_audio_asset(&entries, &project.assets) {
@@ -5430,6 +5508,8 @@ mod paste_route_tests {
 mod clipboard_paste_asset_tests {
     use super::{
         ClipboardPasteError, clipboard_paste_missing_audio_asset, clipboard_paste_ops_for_entries,
+        clipboard_paste_prepare_entries, clipboard_paste_rescale_offset_samples,
+        clipboard_paste_sample_rate_disclosure,
     };
     use std::collections::BTreeMap;
     use yeban_model::project::{
@@ -5657,6 +5737,73 @@ mod clipboard_paste_asset_tests {
     }
 
     #[test]
+    fn cross_project_paste_rescales_offset_and_discloses_rate_mismatch() {
+        // T-FIX-2021230：44.1k 工程复制（offset 441 帧 = 10ms）粘到 48k
+        // 工程，偏移须换算为 480 帧保持时长，且回执披露两率不一致。
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(441), 44_100, 48_000),
+            Some(480)
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(-441), 44_100, 48_000),
+            Some(-480)
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(None, 44_100, 48_000),
+            None
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(441), 48_000, 48_000),
+            Some(441)
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(441), 0, 48_000),
+            Some(441)
+        );
+        // 换算超合法上限时钳到上限，不产出会被模型拒绝的摆放。
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(4_800), 44_100, 192_000),
+            Some(4_800)
+        );
+        let disclosure = clipboard_paste_sample_rate_disclosure(44_100, 48_000, true, true)
+            .expect("不一致且有音频/偏移时必须披露");
+        assert!(disclosure.contains("44100"), "{disclosure}");
+        assert!(disclosure.contains("48000"), "{disclosure}");
+        assert!(disclosure.contains("重采样"), "{disclosure}");
+        assert_eq!(
+            clipboard_paste_sample_rate_disclosure(48_000, 48_000, true, true),
+            None
+        );
+        assert_eq!(
+            clipboard_paste_sample_rate_disclosure(44_100, 48_000, false, false),
+            None
+        );
+        let offset_only = clipboard_paste_sample_rate_disclosure(44_100, 48_000, false, true)
+            .expect("仅偏移时也须披露换算");
+        assert!(!offset_only.contains("重采样"), "{offset_only}");
+        // 端到端：prepare 换算后 builder 产出的摆放带换算后偏移。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let mut entries = vec![audio_entry(hash.clone())];
+        entries[0].1.offset_samples = Some(441);
+        let assets = assets_with(&hash);
+        let disclosure = clipboard_paste_prepare_entries(&mut entries, 44_100, 48_000);
+        assert!(disclosure.is_some());
+        let track = entries[0].2;
+        let (ops, _) = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, yeban_model::project::TrackKind::Audio)],
+            track,
+            960,
+        )
+        .expect("资产在位时粘贴应成功");
+        let yeban_model::ops::Op::AddClipPlacement { placement, .. } = &ops[1] else {
+            panic!("第二步应为 AddClipPlacement，实测 {:?}", ops[1]);
+        };
+        assert_eq!(placement.offset_samples, Some(480));
+    }
+
+    #[test]
     fn mixed_group_with_one_missing_asset_is_rejected_wholly() {
         // 混合组任一音频缺资产即整组拒绝，不部分粘贴 MIDI 条目。
         let hash = AssetHash::of_bytes(b"source-project-audio");
@@ -5773,7 +5920,7 @@ pub fn clipboard_paste_from_context(
             // 缺资产拒绝已由 clipboard_paste 给出具体原因，不以通用回执覆盖。
             let missing_asset = !ok
                 && CLIP_CLIPBOARD.with(|cell| {
-                    cell.borrow().as_ref().is_some_and(|entries| {
+                    cell.borrow().as_ref().is_some_and(|(entries, _)| {
                         clipboard_paste_missing_audio_asset(entries, &project.assets).is_some()
                     })
                 });
@@ -5783,7 +5930,7 @@ pub fn clipboard_paste_from_context(
                     .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
                     .is_some_and(|anchor| {
                         CLIP_CLIPBOARD.with(|cell| {
-                            cell.borrow().as_ref().is_some_and(|entries| {
+                            cell.borrow().as_ref().is_some_and(|(entries, _)| {
                                 clipboard_paste_kind_mismatch(
                                     entries,
                                     &clipboard_paste_display_tracks(project),
@@ -5798,7 +5945,7 @@ pub fn clipboard_paste_from_context(
                 // 与编号与原件相同这一事实，请按需改号。
                 let pasted_cues = if ok {
                     CLIP_CLIPBOARD.with(|cell| {
-                        cell.borrow().as_ref().map_or(0, |entries| {
+                        cell.borrow().as_ref().map_or(0, |(entries, _)| {
                             entries
                                 .iter()
                                 .filter(|(_, _, _, cue)| cue.is_some())
@@ -5808,16 +5955,47 @@ pub fn clipboard_paste_from_context(
                 } else {
                     0
                 };
-                if pasted_cues > 0 {
-                    report_notice(
+                // T-FIX-2021230：采样率不一致披露并入成功回执，不静默接受。
+                let rate_disclosure = if ok {
+                    CLIP_CLIPBOARD.with(|cell| {
+                        cell.borrow().as_ref().and_then(|(entries, source_hz)| {
+                            clipboard_paste_sample_rate_disclosure(
+                                *source_hz,
+                                project.sample_rate().hz(),
+                                entries.iter().any(|(entry, _, _, _)| {
+                                    matches!(
+                                        entry.content,
+                                        yeban_model::project::ClipContent::Audio { .. }
+                                    )
+                                }),
+                                entries.iter().any(|(_, placement, _, _)| {
+                                    placement.offset_samples.is_some_and(|offset| offset != 0)
+                                }),
+                            )
+                        })
+                    })
+                } else {
+                    None
+                };
+                match (pasted_cues > 0, rate_disclosure) {
+                    (true, Some(disclosure)) => report_notice(
+                        ui,
+                        &format!(
+                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号；{disclosure}）"
+                        ),
+                        false,
+                    ),
+                    (true, None) => report_notice(
                         ui,
                         &format!(
                             "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号）"
                         ),
                         false,
-                    );
-                } else {
-                    report_clipboard(ui, ClipboardVerb::Paste, ok);
+                    ),
+                    (false, Some(disclosure)) => {
+                        report_notice(ui, &format!("[剪贴板] 已粘贴片段（{disclosure}）"), false)
+                    }
+                    (false, None) => report_clipboard(ui, ClipboardVerb::Paste, ok),
                 }
             }
             ok

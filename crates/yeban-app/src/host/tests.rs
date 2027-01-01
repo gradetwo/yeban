@@ -83,7 +83,7 @@ pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) ->
             // 不以通用回执覆盖（裁决 3683 F-01）。
             let missing_asset = !ok
                 && CLIP_CLIPBOARD.with(|cell| {
-                    cell.borrow().as_ref().is_some_and(|entries| {
+                    cell.borrow().as_ref().is_some_and(|(entries, _)| {
                         port.with_project(|project| {
                             clipboard_paste_missing_audio_asset(entries, &project.assets).is_some()
                         })
@@ -97,7 +97,7 @@ pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) ->
                     .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
                     .is_some_and(|anchor| {
                         CLIP_CLIPBOARD.with(|cell| {
-                            cell.borrow().as_ref().is_some_and(|entries| {
+                            cell.borrow().as_ref().is_some_and(|(entries, _)| {
                                 port.with_project(|project| {
                                     clipboard_paste_kind_mismatch(
                                         entries,
@@ -119,7 +119,37 @@ pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) ->
                 return true;
             }
             if !missing_asset && !kind_mismatch {
-                report_clipboard(ui, ClipboardVerb::Paste, ok);
+                // T-FIX-2021230：采样率不一致披露并入成功回执，不静默接受。
+                let rate_disclosure = if ok {
+                    let target_hz = port
+                        .with_project(|project| project.sample_rate().hz())
+                        .unwrap_or(0);
+                    CLIP_CLIPBOARD.with(|cell| {
+                        cell.borrow().as_ref().and_then(|(entries, source_hz)| {
+                            clipboard_paste_sample_rate_disclosure(
+                                *source_hz,
+                                target_hz,
+                                entries.iter().any(|(entry, _, _, _)| {
+                                    matches!(
+                                        entry.content,
+                                        yeban_model::project::ClipContent::Audio { .. }
+                                    )
+                                }),
+                                entries.iter().any(|(_, placement, _, _)| {
+                                    placement.offset_samples.is_some_and(|offset| offset != 0)
+                                }),
+                            )
+                        })
+                    })
+                } else {
+                    None
+                };
+                match rate_disclosure {
+                    Some(disclosure) => {
+                        report_notice(ui, &format!("[剪贴板] 已粘贴片段（{disclosure}）"), false)
+                    }
+                    None => report_clipboard(ui, ClipboardVerb::Paste, ok),
+                }
             }
             ok
         }
@@ -147,10 +177,17 @@ fn os_clipboard_audio_path() -> Option<std::path::PathBuf> {
 }
 
 pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
-    let entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    let (mut entries, source_hz) =
+        some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
     if entries.is_empty() {
         return false;
     }
+    // T-FIX-2021230：跨工程采样率不一致时换算采样偏移；披露由派发层
+    // 并入成功回执（此处 toast 会被派发层覆盖）。
+    let target_hz = port
+        .with_project(|project| project.sample_rate().hz())
+        .unwrap_or(0);
+    let _ = clipboard_paste_prepare_entries(&mut entries, source_hz, target_hz);
     // 跨工程资产校验（裁决 3683 F-01）先于目标轨校验响亮拒绝：派发层据
     // 同一谓词决定不以通用「粘贴未生效」toast 覆盖这里的具体原因。
     if let Some(missing) = port
