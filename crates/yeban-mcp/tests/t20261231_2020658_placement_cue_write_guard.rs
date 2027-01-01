@@ -298,7 +298,8 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
     assert_eq!(redone["name"], json!("CueA2"));
     assert_eq!(redone["number"], json!("2"));
 
-    // Normal set on a fresh placement still works without overwrite; clearing existing cue is allowed.
+    // Normal set on a fresh placement still works without overwrite;
+    // clearing an existing cue needs overwrite:true (T-FIX-2021419).
     let normal = run_tool(
         &mut domain,
         "yeban_edit_notes",
@@ -314,10 +315,19 @@ fn set_placement_cue_noops_same_value_and_rejects_overwrite_and_duplicate_number
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null, "number": null, "notes": null, "standby": false }]
+            "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p2, "name": null, "number": null, "notes": null, "standby": false, "overwrite": true }]
         }),
     );
-    assert_eq!(cleared["warnings"], json!([]), "{cleared}");
+    assert_eq!(
+        cleared["warnings"][0]["code"],
+        json!("placementCueOverwritten"),
+        "{cleared}"
+    );
+    assert_eq!(
+        cleared["warnings"][0]["cueCleared"],
+        json!(true),
+        "{cleared}"
+    );
     let cleared_cue = cue(&mut domain, &p2);
     assert!(cleared_cue.get("name").is_none(), "{cleared_cue}");
     assert!(cleared_cue.get("number").is_none(), "{cleared_cue}");

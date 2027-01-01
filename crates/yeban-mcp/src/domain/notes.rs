@@ -13129,10 +13129,13 @@ fn compile_inner_tracked(
                     ));
                 }
                 let new_cue = (!merged.is_empty()).then_some(merged);
-                if let (Some(old), Some(new)) = (old_cue.as_ref(), new_cue.as_ref())
-                    && old != new
+                // 全清到全空（new_cue=None）同样是覆盖既有 cue，不得绕过
+                // overwrite 守卫静默删除（T-FIX-2021419）。
+                if let Some(old) = old_cue.as_ref()
+                    && new_cue.as_ref() != Some(old)
                     && !overwrite
                 {
+                    let new = new_cue.clone().unwrap_or_default();
                     return Err(fault_json!(conflict,
                         format!(
                             "placement {placement_id} 已有 cue（名称 `{}`，编号 `{}`），本次写入将覆盖为（名称 `{}`，编号 `{}`）；覆盖既有 cue 默认拒绝，整批已原子拒绝，工程状态未变",
@@ -13157,8 +13160,9 @@ fn compile_inner_tracked(
                         "proposedName": new.name,
                         "proposedNumber": new.number,
                         "changedFields": new.changed_fields_from(old),
+                        "cueCleared": new_cue.is_none(),
                         "stateChanged": false,
-                        "nextStep": "如确认覆盖既有 cue，请显式传 overwrite:true（回执 warnings 将披露旧值→新值）；或先清除原 cue 后重新设置",
+                        "nextStep": "如确认覆盖既有 cue，请显式传 overwrite:true（回执 warnings 将披露旧值→新值）",
                     ));
                 }
                 Op::SetClipPlacementCue {

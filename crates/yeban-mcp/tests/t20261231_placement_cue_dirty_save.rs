@@ -254,7 +254,8 @@ fn clearing_cue_marks_dirty_and_invalid_reference_is_loud() {
                 "name": null,
                 "number": null,
                 "notes": null,
-                "standby": false
+                "standby": false,
+                "overwrite": true
             }]
         }),
     );

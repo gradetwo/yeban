@@ -17413,9 +17413,11 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
         Op::SetClipPlacementCue {
             placement_id,
             old_cue: Some(old),
-            new_cue: Some(new),
+            new_cue,
             ..
-        } if old != new => {
+        } if new_cue.as_ref() != Some(old) => {
+            // 全清（new_cue=None）同为覆盖，必须披露旧 cue（T-FIX-2021419）。
+            let new = new_cue.clone().unwrap_or_default();
             warnings.push(serde_json::json!({
                 "code": "placementCueOverwritten",
                 "placementId": placement_id.to_canonical_string(),
@@ -17436,6 +17438,7 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
                 "newName": new.name,
                 "newNumber": new.number,
                 "changedFields": new.changed_fields_from(old),
+                "cueCleared": new_cue.is_none(),
                 "hint": "已显式覆盖既有 placement cue（overwrite:true）；旧值→新值见本 warning，撤销本次编辑可恢复旧 cue",
             }));
         }
