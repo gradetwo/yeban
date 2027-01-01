@@ -155,7 +155,7 @@ fn delete_range_midi_split_and_trim_keep_surviving_note_content() {
             "ops": [{ "kind": "deleteRange", "startTick": 480, "endTick": 960, "trackIds": [track_a] }]
         }),
     );
-    assert_eq!(deleted["status"], json!("success"), "{deleted}");
+    assert_eq!(deleted["projectUnchanged"], json!(false), "{deleted}");
 
     let after = run_tool(
         &mut domain,

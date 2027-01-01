@@ -58,6 +58,7 @@
         "lossyHeadroomAttenuated",
         "loudnessTargetMissed",
         "macroAutomationShadowedByBakedLane",
+        "macroMappingAffected",
         "macroTargetLaneReadDisabled",
         "mainlineRenderFailedForComparison",
         "masterAlignmentNotConverged",
