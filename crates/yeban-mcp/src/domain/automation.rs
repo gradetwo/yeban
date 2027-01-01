@@ -464,13 +464,31 @@ pub fn curve_name(curve: CurveType) -> &'static str {
 }
 
 /// `curve` 实参 → 模型 `CurveType`（只接受规范名，别名一律拒绝）。
+///
+/// 省略（`None`）按 `Linear`；显式给出就必须是字符串——显式 `null`
+/// 与省略严格区分（ISS-MYCAG9VP-3CCD3A），不得静默当省略假成功。
 pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveType, Fault> {
     let value = some_or_return!(raw, Ok(CurveType::Linear));
     let text = some_or_return!(
         value.as_str(),
-        Err(Fault::invalid_param_msg(format!(
-            "`{context}.curve` 必须是字符串"
-        )))
+        Err(fault_json!(
+            invalid_param,
+            format!(
+                "`{context}.curve` 必须是字符串（显式 null 不等于省略；省略才沿用已有点曲线或按 Linear）"
+            ),
+            "field": format!("{context}.curve"),
+            "reason": "curveMustBeString",
+            "received": match value {
+                Value::Null | Value::Bool(_) | Value::Number(_) => value.clone(),
+                Value::String(text) => Value::String(bounded_echo(text)),
+                Value::Array(_) | Value::Object(_) => serde_json::json!({
+                    "truncated": true,
+                    "receivedChars": value.to_string().len(),
+                }),
+            },
+            "allowed": extension_pure::CURVE_NAMES,
+            "stateChanged": false,
+        ))
     );
     let canonical = extension_pure::canonical_curve(text).ok_or_else(|| {
         fault_json!(invalid_param, format!("未知曲线形状 `{}`", bounded_echo(text)), "field": format!("{context}.curve"),
@@ -2234,12 +2252,14 @@ fn parse_point(
             }
         }
     };
-    let curve = if object.get("curve").is_some_and(|v| !v.is_null()) {
-        parse_curve(object.get("curve"), "point")?
-    } else {
-        existing_lane
+    // ISS-MYCAG9VP-3CCD3A: only an omitted `curve` inherits the existing
+    // point's curve (or Linear for a new point); an explicit `null` is a
+    // type error and must reject loudly via `parse_curve`, never fake-succeed.
+    let curve = match object.get("curve") {
+        Some(raw) => parse_curve(Some(raw), "point")?,
+        None => existing_lane
             .and_then(|lane| lane.points.get(&point_id))
-            .map_or(CurveType::Linear, |point| point.curve)
+            .map_or(CurveType::Linear, |point| point.curve),
     };
     Ok((
         point_id,
