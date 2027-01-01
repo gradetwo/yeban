@@ -6985,8 +6985,11 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let initial_order = project.display_track_ids();
         let mut working = initial_order.clone();
         let mut ops = Vec::new();
-        let mut skipped_prefix = Vec::new();
-        let mut skipped_total = 0usize;
+        // Same-index members are skipped, never silently: each one is named
+        // in the receipt warnings (mixed batch) or in the rejection detail
+        // (all-same-index batch), matching the single form's loud
+        // alreadyAtTargetIndex (ISS-MYC8E2JI-565B92).
+        let mut skipped_moves: Vec<Value> = Vec::new();
         for (idx, item) in items.iter().enumerate() {
             let Some(obj) = item.as_object() else {
                 return Err(Fault::invalid_param_msg(
@@ -7068,29 +7071,49 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 &mut ops,
             )?;
             if noop {
-                skipped_total += 1;
-                if skipped_prefix.len() < 16 {
-                    let old_index = working.iter().position(|id| *id == track_id);
-                    let mut item = serde_json::json!({
-                        "moveIndex": idx,
-                        "trackId": track_id.to_canonical_string(),
-                        "newIndex": new_index,
-                        "reason": "alreadyAtTargetIndex",
-                    });
-                    if let Some(old_index) = old_index {
-                        item["oldIndex"] = Value::from(old_index);
-                    }
-                    skipped_prefix.push(item);
-                }
-                continue;
+                skipped_moves.push(serde_json::json!({
+                    "code": "alreadyAtTargetIndex",
+                    "severity": "warning",
+                    "message": locale.render(
+                        Msg::AlreadyAtTarget,
+                        &[&track_id.to_string(), &new_index.to_string()],
+                    ),
+                    "reason": "alreadyAtTargetIndex",
+                    "field": format!("moves[{idx}]"),
+                    "moveIndex": idx,
+                    "trackId": track_id.to_canonical_string(),
+                    "trackName": project
+                        .tracks
+                        .get(&track_id)
+                        .map_or(Value::Null, |track| Value::from(track.name.clone())),
+                    "oldIndex": new_index,
+                    "newIndex": new_index,
+                    "skipped": true,
+                }));
             }
+        }
+        if ops.is_empty() {
+            return Err(fault_json!(
+                invalid_param,
+                locale.render(Msg::MovesAllNoop, &[]),
+                "reason": "alreadyAtTargetIndex",
+                "field": "moves",
+                "skippedCount": skipped_moves.len(),
+                "skippedMoves": skipped_moves,
+            ));
         }
         // Sequential moves can cancel each other out (A 0→1 then 1→0):
         // reject the net-zero batch as a no-op instead of creating a dead
         // commit / undo step.
-        if ops.is_empty() || working == initial_order {
-            return Err(Fault::invalid_param_msg(
+        if working == initial_order {
+            return Err(fault_json!(
+                invalid_param,
                 locale.render(Msg::MovesAllNoop, &[]),
+                "reason": "netZeroMoveBatch",
+                "field": "moves",
+                "skippedCount": skipped_moves.len(),
+                "skippedMoves": skipped_moves,
+                "hint": "moves 的顺序移动互相抵消，净结果与调用前一致；请去掉冗余往返移动"
             ));
         }
         let count = ops.len();
@@ -7103,17 +7126,12 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             ops,
             call,
         )?;
-        if skipped_total > 0
-            && let Plan::Propose { warnings, .. } = &mut plan
+        if let Plan::Propose {
+            warnings: warnings_slot,
+            ..
+        } = &mut plan
         {
-            warnings.push(serde_json::json!({
-                "code": "moveTrackBatchNoOpSkipped",
-                "count": skipped_total,
-                "skipped": skipped_prefix,
-                "truncated": skipped_total > skipped_prefix.len(),
-                "omittedCount": skipped_total.saturating_sub(skipped_prefix.len()),
-                "message": "one or more moves in the batch target the track's current index and were skipped as no-ops; the remaining moves are still applied",
-            }));
+            warnings_slot.extend(skipped_moves);
         }
         return Ok(plan);
     }

@@ -8,6 +8,7 @@
       "description": "⭐ `data.warnings[]` 里 `code` 字段的**唯一权威名册**（机械对账见 `scripts/guards/check_warning_codes.py`：实现侧构造点与本 enum 必须**集合相等**，逐名清单以该守卫读数为准）。警告一律**非阻断**：出现在响应里不代表操作失败。⚠ 错误路径的 `data.reason`（如 `unknownEffectParam`）**不属于**本名册。",
       "type": "string",
       "enum": [
+        "alreadyAtTargetIndex",
         "auditionSilent",
         "automationLaneAffected",
         "automationLaneNotAppliedStaticWins",
@@ -72,7 +73,6 @@
         "missingAudioAssets",
         "monoDownmix",
         "monoStereoMetricsPreDownmix",
-        "moveTrackBatchNoOpSkipped",
         "multipleInternalInstruments",
         "mutedSidechainKey",
         "noEffectiveWrites",

@@ -117,6 +117,65 @@ fn move_track_batch_moves_and_track_order_commit_atomically() {
 }
 
 #[test]
+fn move_track_batch_same_index_member_is_disclosed_not_dropped() {
+    // Mixed batch: the same-index member must be named in warnings, not
+    // silently dropped with warnings=[] (ISS-MYC8E2JI-565B92).
+    let (mut domain, dir, _tracks) = open_seeded_multi("batch-same-index-mixed", 4);
+    let resp = run_tool(
+        &mut domain,
+        "yeban_move_track",
+        json!({
+            "moves": [
+                { "trackIndex": 1, "newIndex": 1 },
+                { "trackIndex": 0, "newIndex": 2 }
+            ],
+            "autoMerge": true
+        }),
+    );
+    assert_eq!(resp["autoMerged"], json!(true), "{resp}");
+    let warnings = resp["warnings"].as_array().expect("warnings array");
+    let skipped: Vec<&Value> = warnings
+        .iter()
+        .filter(|w| w["code"] == json!("alreadyAtTargetIndex"))
+        .collect();
+    assert_eq!(skipped.len(), 1, "{resp}");
+    assert_eq!(skipped[0]["moveIndex"], json!(0), "{resp}");
+    assert_eq!(skipped[0]["field"], json!("moves[0]"), "{resp}");
+    assert_eq!(skipped[0]["oldIndex"], json!(1), "{resp}");
+    assert_eq!(skipped[0]["newIndex"], json!(1), "{resp}");
+    assert_eq!(skipped[0]["skipped"], json!(true), "{resp}");
+    assert!(
+        skipped[0]["trackId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty()),
+        "{resp}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // All-same-index batch: loud rejection naming every skipped member.
+    let (domain, dir, _tracks) = open_seeded_multi("batch-same-index-all", 4);
+    let err = domain::plan(
+        &domain,
+        &call(
+            "yeban_move_track",
+            json!({
+                "moves": [
+                    { "trackIndex": 1, "newIndex": 1 },
+                    { "trackIndex": 2, "newIndex": 2 }
+                ],
+                "autoMerge": true
+            }),
+        ),
+    )
+    .expect_err("all-same-index batch must be rejected loudly");
+    let debug = format!("{err:?}");
+    assert!(debug.contains("alreadyAtTargetIndex"), "{debug}");
+    assert!(debug.contains("skippedMoves"), "{debug}");
+    assert!(debug.contains("skippedCount"), "{debug}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn edit_notes_batch_track_ids_and_placement_ids_work() {
     let (mut domain, dir, tracks) = open_seeded_multi("batch-flags", 2);
     let track_ids: Vec<String> = tracks.iter().map(|(id, _)| id.clone()).collect();

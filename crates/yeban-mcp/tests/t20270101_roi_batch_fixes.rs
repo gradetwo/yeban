@@ -383,7 +383,7 @@ fn move_track_batch_warns_on_skipped_noop_and_rejects_net_zero() {
         }),
     );
     assert!(
-        json_has_code(&moved, "moveTrackBatchNoOpSkipped"),
+        json_has_code(&moved, "alreadyAtTargetIndex"),
         "partial no-op batch must disclose skipped member: {moved}"
     );
     assert_eq!(moved["projectUnchanged"], json!(false), "{moved}");

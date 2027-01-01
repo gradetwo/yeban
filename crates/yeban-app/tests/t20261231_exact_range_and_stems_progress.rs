@@ -3,6 +3,8 @@
 //! fade), and stems progress must use honest overall percent with
 //! elapsed/ETA and a named basis-render preparing stage.
 
+// @ui-declaration-guard: T-FIX-2020660 源码接线与进度文案声明由 gui_wiring_and_progress_text_are_honest 守卫；导出行为由 exact_range 实测判据覆盖
+
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 use yeban_app::export_wav::WavExportOptions;
