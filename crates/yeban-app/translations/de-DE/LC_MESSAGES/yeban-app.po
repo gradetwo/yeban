@@ -8866,3 +8866,12 @@ msgstr "entpackt ca. {}"
 msgid "{} · {} 个文件"
 msgstr "{} · {} Dateien"
 
+msgid "分轨导出失败（实现级）: {}"
+msgstr "Stem-Export fehlgeschlagen (Implementierungsebene): {}"
+
+msgid "已清理旧分轨 {} 条"
+msgstr "{} alte Stem-Datei(en) bereinigt"
+
+msgid "残留旧分轨文件 {} 个"
+msgstr "{} verbliebene alte Stem-Datei(en)"
+

@@ -8866,3 +8866,12 @@ msgstr "environ {} décompressé"
 msgid "{} · {} 个文件"
 msgstr "{} · {} fichiers"
 
+msgid "分轨导出失败（实现级）: {}"
+msgstr "Échec de l’export des stems (erreur d’implémentation) : {}"
+
+msgid "已清理旧分轨 {} 条"
+msgstr "{} ancien(s) fichier(s) de stem nettoyé(s)"
+
+msgid "残留旧分轨文件 {} 个"
+msgstr "{} ancien(s) fichier(s) de stem subsistant(s)"
+

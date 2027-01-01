@@ -8867,3 +8867,12 @@ msgstr "about {} unpacked"
 msgid "{} · {} 个文件"
 msgstr "{} · {} files"
 
+msgid "分轨导出失败（实现级）: {}"
+msgstr "Stem export failed (implementation error): {}"
+
+msgid "已清理旧分轨 {} 条"
+msgstr "Cleaned up {} stale stem file(s)"
+
+msgid "残留旧分轨文件 {} 个"
+msgstr "{} stale stem file(s) remain"
+
