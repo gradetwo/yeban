@@ -26,8 +26,12 @@ fn save_prep_stays_off_the_ui_thread() {
         "fingerprint hashing must not run in the save click handler"
     );
     assert!(
-        src.contains("let fingerprint = crate::undo::project_fingerprint(&worker_project).ok();"),
+        src.contains("let fingerprint = crate::undo::project_fingerprint(&worker_project)"),
         "fingerprint must be computed in the save worker"
+    );
+    assert!(
+        src.contains(".map(|fp| crate::undo::document_fingerprint(&fp, proposals.as_deref()));"),
+        "save-point fingerprint must fold pending proposals like the live document"
     );
     assert!(
         src.contains(".then(|| port.project.snapshot())"),
