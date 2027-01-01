@@ -5366,23 +5366,6 @@ pub fn wire_aether_actions(
         }
     });
 
-    ui.on_zone_toggle({
-        let w = weak.clone();
-        move |zone| {
-            if let Some(ui) = w.upgrade() {
-                let text = format!(
-                    "区域 {} · 检查器={} · 片段矩阵={} · 下坞={} · 控制室={}",
-                    zone,
-                    ui.get_show_left_inspector(),
-                    ui.get_show_clip_matrix(),
-                    ui.get_show_lower_dock(),
-                    ui.get_show_control_room(),
-                );
-                ui.set_status_selection(text.into());
-            }
-        }
-    });
-
     ui.on_monitor_switch({
         let w = weak.clone();
         let engine = Rc::clone(&engine);
