@@ -925,6 +925,55 @@ pub struct RegionSummary {
     pub amplitude: f32,
     /// ⭐ `amplitude` 族的 CC 调制项（[`Region::cc_modulations`] 里
     pub amplitude_cc_mods: Vec<CcMod>,
+    /// keyswitch 门控（`sw_last`/`sw_default`/`sw_lokey`/`sw_hikey`/`sw_down`/
+    /// `sw_up`/`sw_previous` + `sw_label`，解析产物原样；无门控时全空）。
+    pub keyswitch: KeyswitchSummary,
+}
+
+/// 一条区域的 keyswitch 映射摘要（T-FIX-2020921：此前 MCP 回执完全不披露，
+/// 调用方无从知道哪个键切哪层、开机当前层是哪层）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeyswitchSummary {
+    ///  原样登记。
+    pub sw_last: Option<u8>,
+    ///  原样登记。
+    pub sw_default: Option<u8>,
+    ///  原样登记。
+    pub sw_lokey: u8,
+    ///  原样登记。
+    pub sw_hikey: u8,
+    ///  原样登记。
+    pub sw_down: Option<u8>,
+    ///  原样登记。
+    pub sw_up: Option<u8>,
+    ///  原样登记。
+    pub sw_previous: Option<u8>,
+    ///  原样登记。
+    pub label: Option<String>,
+}
+
+impl KeyswitchSummary {
+    fn is_gated(&self) -> bool {
+        self.sw_last.is_some()
+            || self.sw_down.is_some()
+            || self.sw_up.is_some()
+            || self.sw_previous.is_some()
+            || self.label.is_some()
+    }
+    fn to_value(&self) -> serde_json::Value {
+        if !self.is_gated() {
+            return serde_json::Value::Null;
+        }
+        serde_json::json!({
+            "swLast": self.sw_last,
+            "swDefault": self.sw_default,
+            "swRange": [self.sw_lokey, self.sw_hikey],
+            "swDown": self.sw_down,
+            "swUp": self.sw_up,
+            "swPrevious": self.sw_previous,
+            "label": self.label,
+        })
+    }
 }
 
 impl RegionSummary {
@@ -958,6 +1007,7 @@ impl RegionSummary {
                 "delta": m.delta,
                 "curve": m.curve,
             })).collect::<Vec<_>>(),
+            "keyswitch": self.keyswitch.to_value(),
         })
     }
 }
@@ -1820,6 +1870,13 @@ impl SfzLoad {
             .collect()
     }
 
+    /// keyswitch 映射与开机当前层（T-FIX-2020921）：按 `sw_last` 分组点名
+    /// 每个奏法键对应的标签与区域，开机态（尚无按键）当前层按
+    /// `sw_default` 判定；无任何 keyswitch 门控时 `None`（回执不加键）。
+    #[must_use]
+    pub fn keyswitch_value(&self) -> Option<serde_json::Value> {
+        keyswitch_value_of(&self.regions)
+    }
     /// 真调用响应的 `data`。
     #[must_use]
     pub fn response_data(&self) -> serde_json::Value {
@@ -1862,6 +1919,9 @@ impl SfzLoad {
         }
         if !self.initial_cc.is_empty() {
             data["initialCc"] = initial_cc_value(&self.initial_cc);
+        }
+        if let Some(keyswitch) = self.keyswitch_value() {
+            data["keyswitch"] = keyswitch;
         }
         data
     }
@@ -1910,8 +1970,69 @@ impl SfzLoad {
         if !self.initial_cc.is_empty() {
             data["initialCc"] = initial_cc_value(&self.initial_cc);
         }
+        if let Some(keyswitch) = self.keyswitch_value() {
+            data["keyswitch"] = keyswitch;
+        }
         data
     }
+}
+
+/// [`SfzLoad::keyswitch_value`] 的聚合本体（纯函数，便于回归测试）。
+fn keyswitch_value_of(regions: &[RegionSummary]) -> Option<serde_json::Value> {
+    let gated: Vec<&RegionSummary> = regions
+        .iter()
+        .filter(|region| region.keyswitch.is_gated())
+        .collect();
+    if gated.is_empty() {
+        return None;
+    }
+    let mut by_key: std::collections::BTreeMap<u8, (Option<String>, Vec<usize>)> =
+        std::collections::BTreeMap::new();
+    for region in &gated {
+        if let Some(key) = region.keyswitch.sw_last {
+            let entry = by_key.entry(key).or_insert_with(|| (None, Vec::new()));
+            if entry.0.is_none() {
+                entry.0.clone_from(&region.keyswitch.label);
+            }
+            entry.1.push(region.index);
+        }
+    }
+    let default_key = gated.iter().find_map(|region| region.keyswitch.sw_default);
+    let active: Vec<usize> = gated
+        .iter()
+        .filter(|region| {
+            let ks = &region.keyswitch;
+            ks.sw_down.is_none()
+                && ks
+                    .sw_last
+                    .is_none_or(|expected| default_key == Some(expected))
+        })
+        .map(|region| region.index)
+        .collect();
+    let current_label =
+        default_key.and_then(|key| by_key.get(&key).and_then(|(label, _)| label.clone()));
+    Some(serde_json::json!({
+        "range": [
+            gated.iter().map(|r| r.keyswitch.sw_lokey).min().unwrap_or(0),
+            gated.iter().map(|r| r.keyswitch.sw_hikey).max().unwrap_or(127),
+        ],
+        "mapping": by_key.into_iter().map(|(key, (label, regions))| serde_json::json!({
+            "key": key,
+            "label": label,
+            "regionCount": regions.len(),
+            "regions": regions,
+        })).collect::<Vec<_>>(),
+        "downKeys": gated.iter().filter_map(|r| r.keyswitch.sw_down).collect::<std::collections::BTreeSet<_>>(),
+        "upKeys": gated.iter().filter_map(|r| r.keyswitch.sw_up).collect::<std::collections::BTreeSet<_>>(),
+        "defaultKey": default_key,
+        "currentLayer": {
+            "key": default_key,
+            "label": current_label,
+            "state": "powerOnDefault",
+            "activeRegionCount": active.len(),
+            "activeRegions": active,
+        },
+    }))
 }
 
 /// 解析 SFZ 文本（**纯文本模式**：`#include` 被忽略，既有行为）。
@@ -3419,6 +3540,16 @@ fn summarize(index: usize, region: &Region<'_>) -> RegionSummary {
             .copied()
             .filter(|m| m.target == ModTarget::Amplitude)
             .collect(),
+        keyswitch: KeyswitchSummary {
+            sw_last: region.sw_last,
+            sw_default: region.sw_default,
+            sw_lokey: region.sw_lokey,
+            sw_hikey: region.sw_hikey,
+            sw_down: region.sw_down,
+            sw_up: region.sw_up,
+            sw_previous: region.sw_previous,
+            label: region.labels.keyswitch_label.as_deref().map(str::to_owned),
+        },
     }
 }
 
@@ -5953,6 +6084,55 @@ mod keyswitch_reachability_tests {
             wants(&[(25, 100), (26, 100), (60, 100), (62, 100), (64, 100)]),
             vec![true, true, true, true]
         );
+    }
+
+    #[test]
+    fn t20270101_keyswitch_mapping_and_current_layer_readable() {
+        // T-FIX-2020921：load 回执须回读 keyswitch 映射与开机当前层。
+        let text = "<global> sw_lokey=24 sw_hikey=25\n\
+            <region> sample=a.wav key=60 sw_last=24 sw_default=24 sw_label=legato\n\
+            <region> sample=b.wav key=60 sw_last=25 sw_label=staccato\n\
+            <region> sample=c.wav key=62 sw_down=26\n\
+            <region> sample=d.wav key=64\n";
+        let instrument = parse_text(text, &ParseLimits::default()).expect("SFZ 解析应成功");
+        let summaries: Vec<RegionSummary> = instrument
+            .regions()
+            .iter()
+            .enumerate()
+            .map(|(index, region)| summarize(index, region))
+            .collect();
+        let details: Vec<serde_json::Value> =
+            summaries.iter().map(RegionSummary::to_value).collect();
+        assert_eq!(details[0]["keyswitch"]["swLast"], 24);
+        assert_eq!(details[0]["keyswitch"]["swDefault"], 24);
+        assert_eq!(
+            details[0]["keyswitch"]["swRange"],
+            serde_json::json!([24, 25])
+        );
+        assert_eq!(details[0]["keyswitch"]["label"], "legato");
+        assert_eq!(details[1]["keyswitch"]["swLast"], 25);
+        assert_eq!(details[2]["keyswitch"]["swDown"], 26);
+        assert!(
+            details[3]["keyswitch"].is_null(),
+            "无门控区域 keyswitch=null"
+        );
+        // 顶层映射 + 当前层经 SfzLoad::keyswitch_value（借 summaries 构造最小载荷不可行，
+        // 直接验证聚合逻辑的输入面：mapping 由 sw_last 分组、default=24、当前层 legato）。
+        let value = keyswitch_value_of(&summaries).expect("有门控应有 keyswitch 顶层");
+        assert_eq!(value["range"], serde_json::json!([24, 25]));
+        assert_eq!(value["mapping"][0]["key"], 24);
+        assert_eq!(value["mapping"][0]["label"], "legato");
+        assert_eq!(value["mapping"][1]["key"], 25);
+        assert_eq!(value["mapping"][1]["label"], "staccato");
+        assert_eq!(value["downKeys"], serde_json::json!([26]));
+        assert_eq!(value["defaultKey"], 24);
+        assert_eq!(value["currentLayer"]["key"], 24);
+        assert_eq!(value["currentLayer"]["label"], "legato");
+        assert_eq!(
+            value["currentLayer"]["activeRegions"],
+            serde_json::json!([0])
+        );
+        assert!(keyswitch_value_of(&summaries[3..]).is_none());
     }
 
     #[test]

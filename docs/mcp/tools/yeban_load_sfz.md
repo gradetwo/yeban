@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-SFZ-LOAD` · 作用域：`app:admin` · 副作用：`session-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音）。样本读不到时 status 仍是 success，但 `warnings[]` 点名 `sfzSamplesUnreadable`（采样器轨没有正弦回退；全部样本读不到时绑轨整轨静音，部分缺层时仅命中缺层样本的区域静音、其余区域照常发声）。解析器非致命降级逐条进 `warnings[]`；CC 门控普查非 0 时点名 `sfzCcGatedSilence`；样本被预算跳过时 `data.sampleTruncation` 记账。23 个 `fil_type` 全部可装载且全部有 DSP 实现（`unsupportedFilterTypes[]` 恒为空）。
+装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音）。样本读不到时 status 仍是 success，但 `warnings[]` 点名 `sfzSamplesUnreadable`（采样器轨没有正弦回退；全部样本读不到时绑轨整轨静音，部分缺层时仅命中缺层样本的区域静音、其余区域照常发声）。解析器非致命降级逐条进 `warnings[]`；CC 门控普查非 0 时点名 `sfzCcGatedSilence`；样本被预算跳过时 `data.sampleTruncation` 记账。含 keyswitch 门控时 `data.keyswitch` 回读映射（range/mapping/downKeys/upKeys/defaultKey）与开机当前层 `currentLayer`，逐区 `regionDetails[].keyswitch` 点名 swLast/swDefault/swRange/swDown/swUp/swPrevious/label（无门控为 null）。23 个 `fil_type` 全部可装载且全部有 DSP 实现（`unsupportedFilterTypes[]` 恒为空）。
 
 ## 参数
 
