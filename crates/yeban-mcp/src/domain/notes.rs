@@ -12272,6 +12272,114 @@ fn compile_insert_time_ops(
         }
     }
 
+    // 4) tempo_map / time_signature_map：tick >= at_tick 的映射点随内容整体平移。
+    //    不移动会让速度/拍号变化点与移位后的片段、小节错位。
+    let mut tempo_moves: Vec<(u64, u64, f64)> = Vec::new();
+    for (&tick, &bpm) in &project.tempo_map {
+        if tick < at_tick {
+            continue;
+        }
+        let new_tick = ripple_shift_tick(
+            INSERT_TIME_KIND,
+            tick,
+            delta_ticks,
+            "tempo_map.tick",
+            at_tick,
+        )?;
+        if new_tick == 0 {
+            return Err(fault_json!(out_of_range, format!(
+                    "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让速度映射点 {tick} 落到 tick 0（映射点不允许 tick 0）；整批已原子拒绝，未改任何状态"
+                ), "reason": "rippleMapPointZeroTick",
+                "field": "tempo_map.tick",
+                "tick": tick,
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false));
+        }
+        if new_tick < at_tick && project.tempo_map.contains_key(&new_tick) {
+            return Err(fault_json!(invalid_param, format!(
+                    "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让速度映射点 {tick} 与未平移的速度映射点 {new_tick} 撞到同一 tick；整批已原子拒绝，未改任何状态"
+                ), "reason": "rippleTempoMapTickConflict",
+                "field": "tempo_map.tick",
+                "tick": tick,
+                "conflictingTick": new_tick,
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false));
+        }
+        tempo_moves.push((tick, new_tick, bpm));
+    }
+    if delta_ticks > 0 {
+        tempo_moves.sort_by_key(|(old_tick, _, _)| std::cmp::Reverse(*old_tick));
+    } else {
+        tempo_moves.sort_by_key(|(old_tick, _, _)| *old_tick);
+    }
+    for (old_tick, new_tick, bpm) in tempo_moves {
+        ops.push(Op::SetTempoPoint {
+            tick: old_tick,
+            old_bpm: Some(bpm),
+            new_bpm: None,
+        });
+        ops.push(Op::SetTempoPoint {
+            tick: new_tick,
+            old_bpm: None,
+            new_bpm: Some(bpm),
+        });
+    }
+
+    let mut time_signature_moves: Vec<(u64, u64, yeban_model::TimeSignature)> = Vec::new();
+    for (&tick, &time_signature) in &project.time_signature_map {
+        if tick < at_tick {
+            continue;
+        }
+        let new_tick = ripple_shift_tick(
+            INSERT_TIME_KIND,
+            tick,
+            delta_ticks,
+            "time_signature_map.tick",
+            at_tick,
+        )?;
+        if new_tick == 0 {
+            return Err(fault_json!(out_of_range, format!(
+                    "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让拍号映射点 {tick} 落到 tick 0（映射点不允许 tick 0）；整批已原子拒绝，未改任何状态"
+                ), "reason": "rippleMapPointZeroTick",
+                "field": "time_signature_map.tick",
+                "tick": tick,
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false));
+        }
+        if new_tick < at_tick && project.time_signature_map.contains_key(&new_tick) {
+            return Err(fault_json!(invalid_param, format!(
+                    "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让拍号映射点 {tick} 与未平移的拍号映射点 {new_tick} 撞到同一 tick；整批已原子拒绝，未改任何状态"
+                ), "reason": "rippleTimeSignatureMapTickConflict",
+                "field": "time_signature_map.tick",
+                "tick": tick,
+                "conflictingTick": new_tick,
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false));
+        }
+        time_signature_moves.push((tick, new_tick, time_signature));
+    }
+    if delta_ticks > 0 {
+        time_signature_moves.sort_by_key(|(old_tick, _, _)| std::cmp::Reverse(*old_tick));
+    } else {
+        time_signature_moves.sort_by_key(|(old_tick, _, _)| *old_tick);
+    }
+    for (old_tick, new_tick, time_signature) in time_signature_moves {
+        ops.push(Op::SetTimeSignaturePoint {
+            tick: old_tick,
+            old_time_signature: Some(time_signature),
+            new_time_signature: None,
+        });
+        ops.push(Op::SetTimeSignaturePoint {
+            tick: new_tick,
+            old_time_signature: None,
+            new_time_signature: Some(time_signature),
+        });
+    }
+
     Ok(ops)
 }
 

@@ -2098,3 +2098,93 @@ fn history_prune_is_disclosed_on_generic_commit_receipts() {
         "{warning}"
     );
 }
+
+#[test]
+fn insert_time_shifts_tempo_and_time_signature_map_points() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "insert-time-map-points", 1);
+    let _seed = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setTempoPoint", "tick": 1000, "bpm": 140.0 },
+                { "kind": "setTempoPoint", "tick": 2000, "bpm": 160.0 },
+                { "kind": "setTimeSignaturePoint", "tick": 1000, "timeSignature": "3/4" },
+                { "kind": "setTimeSignaturePoint", "tick": 2000, "timeSignature": "6/8" }
+            ]
+        }),
+    );
+    let _shifted = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "insertTime", "atTick": 500, "deltaTicks": 480 }]
+        }),
+    );
+    let after = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({
+            "fields": ["tempo_map_points", "time_signature_map_points"],
+            "limit": 100
+        }),
+    );
+    let tempo_ticks: Vec<u64> = after["project"]["tempo_map_points"]
+        .as_array()
+        .expect("tempo points")
+        .iter()
+        .filter_map(|point| point["tick"].as_u64())
+        .collect();
+    assert_eq!(tempo_ticks, vec![1480, 2480], "{after}");
+    let ts_ticks: Vec<u64> = after["project"]["time_signature_map_points"]
+        .as_array()
+        .expect("time signature points")
+        .iter()
+        .filter_map(|point| point["tick"].as_u64())
+        .collect();
+    assert_eq!(ts_ticks, vec![1480, 2480], "{after}");
+
+    // 负向平移撞到未平移的映射点：整批响亮拒绝且状态保持不变。
+    let _seed_collision = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setTempoPoint", "tick": 5000, "bpm": 100.0 },
+                { "kind": "setTempoPoint", "tick": 6000, "bpm": 110.0 }
+            ]
+        }),
+    );
+    let before = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tempo_map_points"], "limit": 100 }),
+    );
+    let rejected = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "insertTime", "atTick": 5500, "deltaTicks": -1000 }]
+        }),
+    );
+    assert_eq!(rejected["status"], "error", "{rejected}");
+    assert_eq!(
+        rejected.pointer("/error/data/reason"),
+        Some(&json!("rippleTempoMapTickConflict")),
+        "{rejected}"
+    );
+    let unchanged = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tempo_map_points"], "limit": 100 }),
+    );
+    assert_eq!(
+        before["project"]["tempo_map_points"], unchanged["project"]["tempo_map_points"],
+        "rejected ripple must not move any map point"
+    );
+}
