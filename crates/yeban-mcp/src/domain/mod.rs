@@ -5474,6 +5474,20 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "expected": env_id.to_canonical_string(),
                     "received": op_id.to_canonical_string(),));
             }
+            // 自带必填 trackId 的形态（摆放编辑/设备编辑/音轨元数据等）与
+            // 顶层音轨引用同时出现时必须指向同一条轨，不一致响亮拒绝
+            // （ISS-MY64GFHC-A20B10：此前静默忽略顶层 id 只按 op id 生效）。
+            if let Some(op_id) = op.required_track_id()
+                && op_id != env_id
+            {
+                return Err(fault_json!(invalid_param,
+                    format!("ops[{index}].trackId ({op_id}) 与顶层 trackId ({env_id}) 不一致；两处同时出现必须指向同一条音轨"),
+                    "reason": "trackIdConflict",
+                    "field": format!("ops[{index}].trackId"),
+                    "opIndex": index,
+                    "expected": env_id.to_canonical_string(),
+                    "received": op_id.to_canonical_string(),));
+            }
             // setParam 的逐条 `trackId` 是文档允许的覆盖写法（顶层是缺省），
             // 但覆盖发生时必须响亮点名实际被改的那条轨（ISS-MYA30JLQ-B246A5：
             // 旧行为静默改轨且 warnings=[]）。

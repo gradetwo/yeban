@@ -4224,6 +4224,31 @@ impl NoteOp {
             })
     }
 
+    /// 该形态自带的**必填**目标音轨身份（不是从顶层回退的覆盖写法）。
+    /// 用于在顶层也给了 `trackId`/`trackName`/`trackIndex` 时核对两处一致，
+    /// 避免顶层 trackId 与 op trackId 不同却被静默忽略（ISS-MY64GFHC-A20B10）。
+    #[must_use]
+    pub const fn required_track_id(&self) -> Option<EntityId> {
+        match self {
+            Self::SetTrackName { track_id, .. }
+            | Self::SetDeviceIrAsset { track_id, .. }
+            | Self::SetClipPlacementDuration { track_id, .. }
+            | Self::SetClipPlacementOffset { track_id, .. }
+            | Self::SetClipPlacementFade { track_id, .. }
+            | Self::SetClipPlacementCue { track_id, .. }
+            | Self::SetTrackColor { track_id, .. }
+            | Self::SetClipPlacementMuted { track_id, .. }
+            | Self::SetClipPlacementSolo { track_id, .. }
+            | Self::SetClipPlacementLoop { track_id, .. }
+            | Self::SetDeviceBypassed { track_id, .. }
+            | Self::SetDeviceName { track_id, .. }
+            | Self::DuplicateTrack { track_id, .. }
+            | Self::RemoveTrack { track_id }
+            | Self::MoveDevice { track_id, .. } => Some(*track_id),
+            _ => None,
+        }
+    }
+
     /// 该形态**读**工具顶层的 `clipId`（`#177` 坑④：`clipId` 从无条件必填改成条件必需）。
     #[must_use]
     pub const fn reads_envelope_clip(&self) -> bool {

@@ -1677,3 +1677,82 @@ fn query_project_clip_after_id_paginates_summary_and_rejects_unknown_cursor() {
         );
     }
 }
+
+#[test]
+fn set_clip_placement_duration_rejects_conflicting_envelope_track_id() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "placement-duration-track", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let created = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": tracks[0],
+            "create": true,
+            "clipName": "DurClip",
+            "autoMerge": true,
+            "ops": [{ "kind": "add", "note": {
+                "pitch": 60, "startTick": 0, "durationTicks": 960, "velocity": 100
+            } }],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 960 }
+        }),
+    );
+    let placement_id = created["placementId"]
+        .as_str()
+        .or_else(|| created["placement"]["placementId"].as_str())
+        .map(ToOwned::to_owned);
+    let placements = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let placement_id = placement_id.unwrap_or_else(|| {
+        placements["project"]["tracks"][&tracks[0]]["clips"]
+            .as_object()
+            .and_then(|map| map.keys().next())
+            .cloned()
+            .expect("placement id")
+    });
+
+    let bad = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": tracks[1],
+            "autoMerge": true,
+            "ops": [{
+                "kind": "setClipPlacementDuration",
+                "trackId": tracks[0],
+                "placementId": placement_id,
+                "durationTicks": 480
+            }]
+        }),
+    );
+    assert_eq!(bad["status"], json!("error"), "{bad}");
+    assert_eq!(
+        bad.pointer("/error/data/reason"),
+        Some(&json!("trackIdConflict")),
+        "{bad}"
+    );
+    assert_eq!(
+        bad.pointer("/error/data/field"),
+        Some(&json!("ops[0].trackId")),
+        "{bad}"
+    );
+
+    let ok = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": tracks[0],
+            "autoMerge": true,
+            "ops": [{
+                "kind": "setClipPlacementDuration",
+                "trackId": tracks[0],
+                "placementId": placement_id,
+                "durationTicks": 480
+            }]
+        }),
+    );
+    assert!(!ok.is_null(), "{ok}");
+}
