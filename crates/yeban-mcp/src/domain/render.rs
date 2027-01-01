@@ -2851,8 +2851,14 @@ pub fn validate_with_sample_rate(
                 .as_u64()
                 .and_then(|hz| u32::try_from(hz).ok())
                 .ok_or_else(|| Fault::invalid_param_msg("`sampleRate` 必须是 32 位无符号整数"))?;
-            SampleRate::from_hz(sample_rate_hz)
-                .map_err(|error| super::error::from_model("采样率校验", &error))?
+            SampleRate::from_hz(sample_rate_hz).map_err(|_| {
+                fault_json!(invalid_param, format!(
+                    "`sampleRate` 必须是受支持的采样率之一: 44100 / 48000 / 88200 / 96000 / 192000 Hz, 实际收到 {sample_rate_hz}"
+                ), "field": "sampleRate",
+                    "reason": "sampleRateOutOfRange",
+                    "received": sample_rate_hz,
+                    "supported": [44100, 48000, 88200, 96000, 192000],)
+            })?
         }
     };
     let normalize = match arguments.get("normalize") {

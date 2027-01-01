@@ -1962,6 +1962,12 @@ pub fn find_placeholder_argument(arguments: &Map<String, Value>) -> Option<(Stri
     arguments.iter().find_map(|(key, value)| walk(key, value))
 }
 
+/// T-FIX-2021222: shared guidance for every `sampleRate` rejection.
+const SAMPLE_RATE_NEXT_STEP_ACTION: &str = "被拒的 `sampleRate` 不合法：模板保留原值并标 needsReplacement。\
+     按 error.data 的合法候选（supported / supportedSampleRates / allowed，或 min..=max 区间）\
+     显式改成你要的合法采样率后重试；不要原样重放，模板不会替你删掉 \
+     （那会按工程/缺省采样率导出）或改写成猜测的合法值（那会按错误采样率导出）";
+
 fn next_step_for_domain(
     call: &ToolCall,
     code: &str,
@@ -2087,6 +2093,19 @@ fn next_step_for_domain_inner(
         // on `tempoMapZeroTick`) and never guess tick 1 (an unrequested
         // map-point write). Keep the original tick and make the caller
         // pick the map point explicitly.
+        // T-FIX-2021222: an illegal `sampleRate` must never be
+        // "repaired" by deleting the optional field (replay exports
+        // at the project/default rate) or rewriting it to a guessed
+        // legal rate (nearest/first candidate, clamped bound): both
+        // replay into a successful export at a rate nobody asked
+        // for. Keep the rejected value verbatim and make the caller
+        // pick a legal rate explicitly.
+        Some("sampleRateOutOfRange" | "lossyUnsupportedSampleRate" | "sampleRateUnsupported") => {
+            Some(SAMPLE_RATE_NEXT_STEP_ACTION)
+        }
+        Some(_) if data.get("field").and_then(Value::as_str) == Some("sampleRate") => {
+            Some(SAMPLE_RATE_NEXT_STEP_ACTION)
+        }
         Some(_) if map_point_tick_rejection(data) => Some(
             "映射点 tick 不合法：模板保留原值并标 needsReplacement。把 `tick` 改成 \
              ≥ 1 的整数后重试（tick 0 属于工程速度/拍号本身，分别归 \
