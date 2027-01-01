@@ -1155,7 +1155,10 @@ pub(crate) fn plan_with_cached_digest(
         let mut input_ticks: Vec<u64> = Vec::with_capacity(items.len());
         let mut first_out_of_order: Option<(usize, u64, u64)> = None;
         let mut tick_occurrences: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
-        let mut tick_collisions: Vec<Value> = Vec::new();
+        // Candidate collisions are judged against the final simulated lane
+        // below: a point that vacates the tick later in the same batch must
+        // not leave a false collision warning behind (order independence).
+        let mut tick_collisions: Vec<(u64, usize, EntityId, EntityId)> = Vec::new();
         let mut rounded_count = 0usize;
         let mut max_abs_rounding_error = 0.0f64;
         let mut rounding_samples: Vec<Value> = Vec::new();
@@ -1268,12 +1271,7 @@ pub(crate) fn plan_with_cached_digest(
                 .values()
                 .find(|existing| existing.tick == point.tick && existing.id != point_id)
             {
-                tick_collisions.push(serde_json::json!({
-                    "tick": point.tick,
-                    "pointIndex": idx,
-                    "existingPointId": existing.id.to_canonical_string(),
-                    "newPointId": point_id.to_canonical_string(),
-                }));
+                tick_collisions.push((point.tick, idx, existing.id, point_id));
             }
             if let Some(raw_value) = raw_item.get("value").and_then(Value::as_f64) {
                 let stored = f64::from(point.value);
@@ -1388,6 +1386,27 @@ pub(crate) fn plan_with_cached_digest(
                 "message": "输入 points 非 tick 升序；writtenPoints 保持输入顺序，lane.points 按 tick 排序",
             }));
         }
+        let tick_collisions: Vec<Value> = tick_collisions
+            .into_iter()
+            .filter(|(tick, _, existing_id, new_id)| {
+                sim_lane
+                    .points
+                    .get(existing_id)
+                    .is_some_and(|existing| existing.tick == *tick)
+                    && sim_lane
+                        .points
+                        .get(new_id)
+                        .is_some_and(|point| point.tick == *tick)
+            })
+            .map(|(tick, idx, existing_id, new_id)| {
+                serde_json::json!({
+                    "tick": tick,
+                    "pointIndex": idx,
+                    "existingPointId": existing_id.to_canonical_string(),
+                    "newPointId": new_id.to_canonical_string(),
+                })
+            })
+            .collect();
         if !tick_collisions.is_empty() {
             plan_warnings.push(serde_json::json!({
                 "code": "pointTickCollisionExistingPoint",
