@@ -3586,7 +3586,7 @@ mod tests {
     /// 任一 begin 通知或宿主锁定消费缺失，播放中跨标记提交会漂移
     /// 改错标记，本判据变红。
     #[test]
-    fn marker_rename_begin_locks_target_identity() {
+    fn marker_begin_notification_wiring_pin() {
         let transport_bar = include_str!("../ui/transport_bar.slint");
         let enter_at = transport_bar
             .find("public function enter-marker-rename-edit()")
