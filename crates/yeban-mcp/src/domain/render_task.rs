@@ -332,6 +332,16 @@ impl TaskState {
         self.refresh_updated_at_ms();
     }
 
+    /// 登记启动时已知的预期总帧数（显式 frames/durationSeconds）：
+    /// 排队取消/早期失败等终态在逐块回调前发生时，progress 报
+    /// 0/预期总帧数，不得报 0/0 与 done 回执口径不一致
+    /// (T-FIX-2020813)。逐块回调的真实总帧数仍可覆盖（取大）。
+    pub fn set_expected_total_frames(&mut self, total_frames: u64) {
+        if total_frames > self.progress_total_frames {
+            self.progress_total_frames = total_frames;
+        }
+    }
+
     /// 逐块渲染进度（真实已渲染帧数 / 总帧数）。
     pub fn set_progress(&mut self, done_frames: u64, total_frames: u64) {
         let total = total_frames.max(self.progress_total_frames);

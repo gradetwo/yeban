@@ -13214,6 +13214,16 @@ fn apply_render_start(
         project_path.display().to_string(),
         output_path.display().to_string(),
     );
+    // T-FIX-2020813: seed the expected total frames from the explicit
+    // request so queued-cancel / early-failure terminal progress is
+    // 0/N instead of 0/0.
+    if let Some(frames) = request.frames {
+        state.set_expected_total_frames(frames);
+    } else if let Some(seconds) = request.duration_seconds()
+        && let Ok(frames) = render::duration_seconds_frames(seconds, request.sample_rate.hz())
+    {
+        state.set_expected_total_frames(frames);
+    }
     let task = domain.render_tasks.insert(state);
     // 有界队列：先登记票据（响应带深度/位置），工作线程等放行才渲染，
     // 避免无界渲染线程饿死 MCP 主线程的 start/status 簿记。

@@ -1596,18 +1596,19 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert(key.to_owned(), scalar);
             }
         }
+        // T-FIX-2020813: result path/sha256/bytes and reasonCode are
+        // prioritized disclosure facts like state/renderId above; the
+        // generic 8-scalar cap must not squeeze them out when warnings
+        // and pending-proposal facts compete (done receipt with warnings
+        // lost path/sha256/bytes in structuredContent).
         if let Some(result) = data.get("result").and_then(Value::as_object) {
             for key in ["path", "sha256", "bytes"] {
-                if facts.len() >= MAX_SUMMARY_FACTS {
-                    break;
-                }
                 if let Some(scalar) = result.get(key).and_then(scalar_fact) {
                     facts.entry(key.to_owned()).or_insert(scalar);
                 }
             }
         }
         if let Some(reason) = data.get("reason").and_then(Value::as_object)
-            && facts.len() < MAX_SUMMARY_FACTS
             && let Some(code) = reason.get("code").and_then(scalar_fact)
         {
             facts.entry("reasonCode".to_owned()).or_insert(code);
@@ -1734,10 +1735,23 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
             format!("error: {code}")
         }
     } else {
-        let mut pairs: Vec<String> = facts
+        // T-FIX-2020813: renderId/state lead the summary so the 256-char
+        // clip can never drop the render identity when warning facts
+        // make the pair list long.
+        let mut pairs: Vec<String> = ["renderId", "state"]
             .iter()
-            .map(|(key, item)| format!("{key}={}", fact_text(item)))
+            .filter_map(|key| {
+                facts
+                    .get(*key)
+                    .map(|item| format!("{key}={}", fact_text(item)))
+            })
             .collect();
+        pairs.extend(
+            facts
+                .iter()
+                .filter(|(key, _)| key.as_str() != "renderId" && key.as_str() != "state")
+                .map(|(key, item)| format!("{key}={}", fact_text(item))),
+        );
         if value
             .get("data")
             .and_then(|data| data.get("clamped"))
