@@ -21127,6 +21127,12 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         }
     }
     stems::insert_overwrite_disclosure(&mut preview, overwrite, &overwritten_files);
+    let stale_stem_files = if overwrite {
+        stems::stale_stem_files(&request.out_dir, &paths)
+    } else {
+        Vec::new()
+    };
+    stems::insert_stale_stem_files_disclosure(&mut preview, &stale_stem_files);
     attach_export_pending_disclosure(domain, &mut preview);
     Ok(preview)
 }

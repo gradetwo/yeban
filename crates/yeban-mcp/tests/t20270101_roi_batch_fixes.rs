@@ -937,3 +937,90 @@ fn export_stems_overwrite_discloses_echo_and_overwritten_files() {
         "manifest must list overwritten files: {manifest}"
     );
 }
+
+#[test]
+fn export_stems_overwrite_discloses_stale_stem_files_from_previous_export() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "stems-stale", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let (a, b) = (tracks[0].clone(), tracks[1].clone());
+    let out_dir = scratch_dir("stems-stale-out");
+    let out_str = out_dir.to_string_lossy().into_owned();
+
+    let first = run_tool(
+        &mut domain,
+        "yeban_export_stems",
+        json!({ "outDir": out_str }),
+    );
+    let rows = first["stems"].as_array().expect("stems array");
+    assert_eq!(rows.len(), 2, "both tracks exported: {first}");
+    let b_path = rows
+        .iter()
+        .find(|row| row["trackId"] == b)
+        .and_then(|row| row["path"].as_str())
+        .expect("second track stem path")
+        .to_owned();
+    assert!(std::path::Path::new(&b_path).is_file());
+
+    let preview = domain::preview(
+        &domain,
+        &call(
+            "yeban_export_stems",
+            json!({
+                "outDir": out_str,
+                "trackIds": [a],
+                "overwrite": true,
+                "dryRun": true
+            }),
+        ),
+    )
+    .expect("subset overwrite preview");
+    assert!(
+        json_has_code(&preview, "staleStemFilesRemain"),
+        "preview must disclose stale stems: {preview}"
+    );
+    assert!(
+        preview["staleStemFiles"]
+            .as_array()
+            .is_some_and(|files| files
+                .iter()
+                .any(|path| path.as_str() == Some(b_path.as_str()))),
+        "preview must list the stale stem file: {preview}"
+    );
+
+    let reexport = run_tool(
+        &mut domain,
+        "yeban_export_stems",
+        json!({ "outDir": out_str, "trackIds": [a], "overwrite": true }),
+    );
+    assert!(
+        json_has_code(&reexport, "staleStemFilesRemain"),
+        "receipt must disclose stale stems: {reexport}"
+    );
+    assert!(
+        reexport["staleStemFiles"]
+            .as_array()
+            .is_some_and(|files| files
+                .iter()
+                .any(|path| path.as_str() == Some(b_path.as_str()))),
+        "receipt must list the stale stem file: {reexport}"
+    );
+    assert!(
+        std::path::Path::new(&b_path).is_file(),
+        "stale file still exists on disk; disclosure must not claim it was deleted"
+    );
+
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(out_dir.join("stems-manifest.json")).expect("read manifest"),
+    )
+    .expect("parse manifest");
+    assert!(json_has_code(&manifest, "staleStemFilesRemain"));
+    assert!(
+        manifest["staleStemFiles"]
+            .as_array()
+            .is_some_and(|files| files
+                .iter()
+                .any(|path| path.as_str() == Some(b_path.as_str()))),
+        "manifest must list the stale stem file: {manifest}"
+    );
+}

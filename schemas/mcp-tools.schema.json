@@ -159,6 +159,7 @@
         "sliceTransformResample",
         "snapshotRevisionMismatch",
         "soloStateActive",
+        "staleStemFilesRemain",
         "stereoBalanceHardPan",
         "stereoPhaseCancellation",
         "targetTrackInaudible",

@@ -775,6 +775,9 @@ pub struct StemBatch {
     /// `ISS-MYCEFC9P-3C7707`：本次被覆盖的既有文件（分轨目标 + 既有 manifest）；
     /// `overwrite=false` 时恒为空。
     pub overwritten_files: Vec<PathBuf>,
+    /// `ISS-MYAHZ171-038273`：上次导出留下的 manifest 里登记过、本次未再产出的旧分轨
+    /// 文件（仍留在 outDir，新 manifest 只描述本次导出）；无则空。
+    pub stale_stem_files: Vec<PathBuf>,
 }
 
 impl StemBatch {
@@ -887,6 +890,7 @@ impl StemBatch {
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
         insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
+        insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
@@ -958,6 +962,7 @@ impl StemBatch {
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
         insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
+        insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, self.stems.len());
         value
     }
@@ -1042,6 +1047,7 @@ impl StemBatch {
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
         insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
+        insert_stale_stem_files_disclosure(&mut value, &self.stale_stem_files);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
@@ -1248,6 +1254,84 @@ pub(crate) fn insert_overwrite_disclosure(
             object.insert("warnings".to_owned(), Value::Array(vec![warning]));
         }
     }
+}
+
+/// `overwrite:true` 重导后仍留在 outDir 的旧分轨文件（`ISS-MYAHZ171-038273`）。
+#[must_use]
+pub fn stale_stem_files_warning(files: &[PathBuf]) -> Value {
+    let paths = files
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>();
+    let count = paths.len();
+    json!({
+        "code": "staleStemFilesRemain",
+        "severity": "warning",
+        "blocking": false,
+        "staleStemFiles": paths,
+        "staleStemCount": count,
+        "message": "overwrite=true 未清理上次导出留下的分轨文件：本次 trackIds 子集未再产出它们，旧 WAV 仍在 outDir，但新 manifest 只描述本次导出的文件。",
+        "hint": "用 `staleStemFiles` 定位旧文件并手动删除或换空目录；不要让下游按 outDir 通配 *.wav 读成本次导出全集。",
+    })
+}
+
+/// 回执 / manifest / 预览共用：披露上次导出遗留、本次未再产出的旧分轨文件。
+pub(crate) fn insert_stale_stem_files_disclosure(value: &mut Value, files: &[PathBuf]) {
+    if files.is_empty() {
+        return;
+    }
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    object.insert(
+        "staleStemFiles".to_owned(),
+        json!(
+            files
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+        ),
+    );
+    let warning = stale_stem_files_warning(files);
+    match object.get_mut("warnings") {
+        Some(Value::Array(existing)) => existing.push(warning),
+        _ => {
+            object.insert("warnings".to_owned(), Value::Array(vec![warning]));
+        }
+    }
+}
+
+/// 读 outDir 里现有 manifest，列出上次导出登记过、本次 targets 不再包含且仍存在的
+/// 旧分轨文件（按路径排序；不含 manifest 自身）。
+pub(crate) fn stale_stem_files(out_dir: &Path, current_targets: &[PathBuf]) -> Vec<PathBuf> {
+    let manifest_path = out_dir.join(STEMS_MANIFEST_FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(&manifest_path) else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(stems) = value.get("stems").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut stale = Vec::new();
+    for row in stems {
+        let Some(file_name) = row.get("fileName").and_then(Value::as_str) else {
+            continue;
+        };
+        if Path::new(file_name).components().count() != 1 {
+            continue;
+        }
+        let path = out_dir.join(file_name);
+        if current_targets.iter().any(|target| target == &path) {
+            continue;
+        }
+        if path.is_file() && !stale.contains(&path) {
+            stale.push(path);
+        }
+    }
+    stale.sort();
+    stale
 }
 
 fn insert_duplicate_track_ids_warning(value: &mut Value, duplicate_ids: &[EntityId]) {
@@ -1795,6 +1879,7 @@ fn cancelled_batch(
         export_end_warning: None,
         overwrite: false,
         overwritten_files: Vec::new(),
+        stale_stem_files: Vec::new(),
     }
 }
 
@@ -2040,6 +2125,11 @@ fn export_with_sink(
             overwritten_files.push(manifest_path.clone());
         }
     }
+    let stale_stem_files = if overwrite {
+        stale_stem_files(&request.out_dir, &stem_targets)
+    } else {
+        Vec::new()
+    };
     let mut unconfirmed_targets: Vec<PathBuf> = match confirmed_overwrite_targets {
         Some(confirmed) => conflicting_targets
             .iter()
@@ -2630,6 +2720,7 @@ fn export_with_sink(
             .cloned(),
         overwrite,
         overwritten_files,
+        stale_stem_files,
     })
 }
 
