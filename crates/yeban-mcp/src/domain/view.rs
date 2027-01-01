@@ -1003,23 +1003,24 @@ fn clip_pool_full_filtered(
         "nextNoteAfterId": next_note_after_id,
         "nextNoteAfterClipId": next_note_after_clip_id,
     });
-    if query.compact && notes_with_omitted_fields > 0 {
-        if let Some(object) = notes_page.as_object_mut() {
-            object.insert(
-                "notesWithOmittedFields".to_owned(),
-                Value::from(notes_with_omitted_fields),
-            );
-            object.insert(
-                "omittedOptionalFields".to_owned(),
-                Value::Object(omitted_fields_map),
-            );
-            object.insert(
-                "omittedOptionalFieldsHint".to_owned(),
-                Value::from(
-                    "compact 音符只编码 [startTick, durationTicks, pitch, velocity(, id)]；以上可选字段未包含在回读中，核对弯音/表情/歌词请用 compact:false 重新查询",
-                ),
-            );
-        }
+    if query.compact
+        && notes_with_omitted_fields > 0
+        && let Some(object) = notes_page.as_object_mut()
+    {
+        object.insert(
+            "notesWithOmittedFields".to_owned(),
+            Value::from(notes_with_omitted_fields),
+        );
+        object.insert(
+            "omittedOptionalFields".to_owned(),
+            Value::Object(omitted_fields_map),
+        );
+        object.insert(
+            "omittedOptionalFieldsHint".to_owned(),
+            Value::from(
+                "compact 音符只编码 [startTick, durationTicks, pitch, velocity(, id)]；以上可选字段未包含在回读中，核对弯音/表情/歌词请用 compact:false 重新查询",
+            ),
+        );
     }
     let notes_page = Some(notes_page);
     let clips_page = Some(serde_json::json!({
