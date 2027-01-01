@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use yeban_model::{AssetHash, EntityId, YebanProjectV1};
 
-use super::export_range::{ExportRange, SliceStats};
+use super::export_range::{ExportRange, SliceStats, content_end_tick_and_seconds};
 
 /// 支持的 cue-sheet 导出格式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +66,13 @@ pub struct CueSheetArtifact {
     /// 导出警告明细（孤儿 cue 等）：`warningCount` 与本数组长度一致，
     /// 每条带 code 与有界 id 披露，成因可区分（T-FIX-2020435）。
     pub warnings: Vec<Value>,
+    /// 导出内容末 tick（摆放末与段落末取最大，与 export_midi 与
+    /// musicxml 同一共享定义）：请求 `endTick` 越过内容末端时，
+    /// `range.endTick` 回显请求值、本字段披露有效末端，不静默钳位
+    /// （T-FIX-2021085）。
+    pub end_tick: u64,
+    /// `end_tick` 经 tempo map 积分的时长（秒）。
+    pub duration_seconds: f64,
     /// 区间选择器（ISS-MY9ZPVUY-F1C0BF）；`None` = 全工程。
     pub range: Option<ExportRange>,
     /// 切片统计（区间外排除/裁剪计数）。
@@ -92,6 +99,8 @@ impl CueSheetArtifact {
             "gainColumnRenamedFrom": "gainDb",
             "warningCount": self.warnings.len(),
             "warnings": self.warnings,
+            "endTick": self.end_tick,
+            "durationSeconds": self.duration_seconds,
         });
         if let Some(range) = &self.range {
             data["range"] = range.to_value();
@@ -403,6 +412,7 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         }));
     }
     let sha256 = AssetHash::of_bytes(out.as_bytes()).as_str().to_owned();
+    let (end_tick, duration_seconds) = content_end_tick_and_seconds(project);
     CueSheetArtifact {
         sections: sections.len() as u64,
         cues: rows.len() as u64,
@@ -411,6 +421,8 @@ pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifac
         sha256,
         land_path: None,
         warnings,
+        end_tick,
+        duration_seconds,
         range: None,
         slice_stats: None,
     }

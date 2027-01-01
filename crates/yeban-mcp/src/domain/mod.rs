@@ -11458,6 +11458,38 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         .values()
         .map(|track| track.clips.len() as u64)
         .sum();
+    // T-FIX-2021085: cue sheet rows are point rows keyed by their
+    // start tick, so range membership is start in [startTick,
+    // endTick), not placement overlap. slice_project keeps an
+    // overlapping placement and clips its start to the range start,
+    // which would export a tick 0 cue for [960, 2880) relabelled as
+    // startTick 0. Capture the in-range placement and section ids
+    // from the original project before slicing erases original
+    // starts, and filter the sliced copy to them in the cue branch.
+    let cue_range_keep = match (&range, cue_sheet::CueSheetFormat::parse(format_raw)) {
+        (Some(range), Some(_)) => {
+            let end = range.end_tick.unwrap_or(u64::MAX);
+            let placements: BTreeSet<EntityId> = project
+                .tracks
+                .values()
+                .flat_map(|track| track.clips.values())
+                .filter(|placement| {
+                    placement.start_tick >= range.start_tick && placement.start_tick < end
+                })
+                .map(|placement| placement.id)
+                .collect();
+            let sections: BTreeSet<EntityId> = project
+                .sections
+                .values()
+                .filter(|section| {
+                    section.start_tick >= range.start_tick && section.start_tick < end
+                })
+                .map(|section| section.id)
+                .collect();
+            Some((placements, sections))
+        }
+        _ => None,
+    };
     let sliced;
     let (project, slice_stats) = match &range {
         Some(range) => {
@@ -11485,7 +11517,48 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                 "supported": ["musicxml", "cueSheetText", "cueSheetCsv"],
             ));
         };
-        let artifact = cue_sheet::plan(project, format);
+        // T-FIX-2021085: drop sliced rows whose original start lies
+        // outside the range (overlapping placements and sections the
+        // slice kept), and disclose the excluded row counts instead
+        // of silently filtering.
+        let sliced_cues: u64 = project
+            .tracks
+            .values()
+            .map(|track| track.clips.len() as u64)
+            .sum();
+        let sliced_sections = project.sections.len() as u64;
+        let filtered;
+        let project = match &cue_range_keep {
+            Some((keep_placements, keep_sections)) => {
+                let mut copy = project.clone();
+                copy.sections.retain(|id, _| keep_sections.contains(id));
+                for track in copy.tracks.values_mut() {
+                    track.clips.retain(|id, _| keep_placements.contains(id));
+                }
+                copy.placement_cues
+                    .retain(|id, _| keep_placements.contains(id));
+                filtered = copy;
+                &filtered
+            }
+            None => project,
+        };
+        let mut artifact = cue_sheet::plan(project, format);
+        if let Some(range) = &range
+            && cue_range_keep.is_some()
+        {
+            let cues_excluded = sliced_cues.saturating_sub(artifact.cues);
+            let sections_excluded = sliced_sections.saturating_sub(artifact.sections);
+            if cues_excluded > 0 || sections_excluded > 0 {
+                artifact.warnings.push(serde_json::json!({
+                    "code": "cueSheetRangeFiltered",
+                    "count": cues_excluded + sections_excluded,
+                    "cuesExcluded": cues_excluded,
+                    "sectionsExcluded": sections_excluded,
+                    "range": range.to_value(),
+                    "message": "区间外 cue/section 行已按起点过滤排除（行起点不在所选区间内，即使摆放或段落与区间重叠也不导出）",
+                }));
+            }
+        }
         // ISS-MY9WYRAM-C54773: 空工程 cue sheet 不得静默假成功落空表。
         // T-FIX-2021106: 区间不覆盖内容（工程本身有摆放/section）与
         // 真空工程分开披露，reason/message/hint 不自相矛盾。
@@ -22861,6 +22934,166 @@ mod export_range_regression_tests {
         .expect("error envelope");
         assert_eq!(result["status"], "error", "{result}");
         assert!(result.to_string().contains("emptyCueSheet"), "{result}");
+    }
+
+    /// T-FIX-2021085 (ISS-MYC05DB6-FAF93A): cue sheet range filters cue
+    /// and section rows by row start tick in [startTick, endTick). The
+    /// filled project lead placement spans [0, 3840) with Cue A at tick
+    /// 0 and overlaps [960, 2880), yet its cue row must not export for
+    /// that range; only the bass placement starting at 1920 remains.
+    /// Sections Intro [0, 7680) and Drop [7680, 15360) likewise stay
+    /// out when their start is outside the range. An endTick beyond
+    /// the content end discloses the effective endTick the same way
+    /// export_midi and musicxml do, and no range keeps every row.
+    #[test]
+    fn t20270101_cue_sheet_range_filters_cue_and_section_rows() {
+        let project_with_cue_a = || {
+            let mut project = yeban_model::samples::filled_project();
+            let placement_id = *project
+                .tracks
+                .values()
+                .flat_map(|track| track.clips.values())
+                .find(|placement| placement.start_tick == 0)
+                .map(|placement| &placement.id)
+                .expect("lead placement at tick 0");
+            project.placement_cues.insert(
+                placement_id,
+                yeban_model::PlacementCue {
+                    name: "Cue A".to_owned(),
+                    number: "1".to_owned(),
+                    notes: String::new(),
+                    standby: false,
+                },
+            );
+            project
+        };
+        for format in ["cueSheetText", "cueSheetCsv"] {
+            // Overlap is not membership: Cue A at tick 0 is outside
+            // [960, 2880) even though its placement overlaps the range.
+            let mut domain = seeded("cue-range-filter", project_with_cue_a());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({
+                        "format": format,
+                        "startTick": 960,
+                        "endTick": 2880,
+                    }),
+                ),
+            )
+            .expect("range cue sheet");
+            assert_eq!(result["status"], "success", "{result}");
+            let data = &result["data"];
+            assert_eq!(data["cues"], 1, "{data}");
+            assert_eq!(data["sections"], 0, "{data}");
+            assert!(
+                !data["content"].as_str().expect("content").contains("Cue A"),
+                "tick 0 cue leaked into [960, 2880): {data}"
+            );
+            assert!(
+                data["warnings"]
+                    .as_array()
+                    .expect("warnings")
+                    .iter()
+                    .any(|warning| warning["code"] == "cueSheetRangeFiltered"),
+                "range filtering must be disclosed: {data}"
+            );
+            // Nothing starts inside [960, 1920): the bass placement at
+            // 1920 is end-excluded, so this rejects as range-empty,
+            // distinguishable from an empty project.
+            let mut domain = seeded("cue-range-none", project_with_cue_a());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({
+                        "format": format,
+                        "startTick": 960,
+                        "endTick": 1920,
+                    }),
+                ),
+            )
+            .expect("error envelope");
+            assert_eq!(result["status"], "error", "{result}");
+            let text = result.to_string();
+            assert!(text.contains("cueSheetRangeEmpty"), "{result}");
+            assert!(!text.contains("emptyCueSheet"), "{result}");
+            // Start-inclusive: [0, 1920) keeps Cue A and Intro, drops
+            // the bass placement starting exactly at endTick.
+            let mut domain = seeded("cue-range-start", project_with_cue_a());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({
+                        "format": format,
+                        "startTick": 0,
+                        "endTick": 1920,
+                    }),
+                ),
+            )
+            .expect("start-inclusive cue sheet");
+            assert_eq!(result["status"], "success", "{result}");
+            assert_eq!(result["data"]["cues"], 1, "{result}");
+            assert_eq!(result["data"]["sections"], 1, "{result}");
+            assert!(
+                result["data"]["content"]
+                    .as_str()
+                    .expect("content")
+                    .contains("Cue A"),
+                "{result}"
+            );
+            // endTick beyond the content end: requested range echoes
+            // verbatim while data endTick discloses the effective
+            // content end (Drop section end 15360), as in midi/musicxml.
+            let mut domain = seeded("cue-range-beyond", project_with_cue_a());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({
+                        "format": format,
+                        "startTick": 0,
+                        "endTick": 20_000,
+                    }),
+                ),
+            )
+            .expect("beyond-end cue sheet");
+            assert_eq!(result["status"], "success", "{result}");
+            let data = &result["data"];
+            assert_eq!(data["range"]["endTick"], 20_000, "{data}");
+            assert_eq!(data["endTick"], 15_360, "{data}");
+            assert!(
+                data["durationSeconds"].as_f64().expect("seconds") > 0.0,
+                "{data}"
+            );
+            assert_eq!(data["cues"], 2, "{data}");
+            assert_eq!(data["sections"], 2, "{data}");
+            // No range: every row exports, no filtering warning.
+            let mut domain = seeded("cue-no-range", project_with_cue_a());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({ "format": format }),
+                ),
+            )
+            .expect("full cue sheet");
+            assert_eq!(result["status"], "success", "{result}");
+            let data = &result["data"];
+            assert_eq!(data["cues"], 2, "{data}");
+            assert_eq!(data["sections"], 2, "{data}");
+            assert!(data.get("range").is_none(), "{data}");
+            assert!(
+                !data["warnings"]
+                    .as_array()
+                    .expect("warnings")
+                    .iter()
+                    .any(|warning| warning["code"] == "cueSheetRangeFiltered"),
+                "{data}"
+            );
+        }
     }
 
     /// ISS-MY9ZPVUY-F1C0BF: tick range export echoes range + slice stats.
