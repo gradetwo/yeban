@@ -22,6 +22,11 @@ use super::proposal::ProposalDraft;
 use super::{Domain, Plan, require_active};
 use crate::tools::{ToolCall, ToolResponse};
 
+/// `yeban_correct_pitch.noteOps` 的条数上限（与 schema `maxItems` 同值）：
+/// 无上限时数千条 op 会整包透传到外部服务并把 dryRun/错误回执撑到数百 KB；
+/// 超限响亮拒绝 `parameterTooManyItems`（整批未执行）。
+pub const MAX_CORRECT_PITCH_NOTE_OPS: usize = 1024;
+
 /// 当前活跃的 OTCP 校正任务数。线程结束（含 panic）时由 [`OtcpJobSlot`] 的 Drop 归还。
 /// 并发上限不在此另设常量：闸门读 [`OtcpConfig::max_concurrent_jobs`]
 /// （缺省 [`yeban_otcp::DEFAULT_MAX_CONCURRENT_JOBS`]，与手册一致），单一事实源。
@@ -676,6 +681,21 @@ fn parse_note_ops(call: &ToolCall) -> Result<Vec<Value>, Fault> {
     let items = raw
         .as_array()
         .ok_or_else(|| Fault::invalid_param_msg("`noteOps` 必须是对象数组"))?;
+    if items.len() > MAX_CORRECT_PITCH_NOTE_OPS {
+        return Err(Fault::invalid_param(
+            format!(
+                "`noteOps` 有 {} 项，超过上限 {MAX_CORRECT_PITCH_NOTE_OPS}；整批拒绝、未启动校正任务，请分批或缩小输入",
+                items.len()
+            ),
+            serde_json::json!({
+                "reason": "parameterTooManyItems",
+                "parameter": "noteOps",
+                "received": items.len(),
+                "maxItems": MAX_CORRECT_PITCH_NOTE_OPS,
+                "hint": format!("每次最多传 {MAX_CORRECT_PITCH_NOTE_OPS} 项；请分批提交"),
+            }),
+        ));
+    }
     for item in items {
         if !item.is_object() {
             return Err(Fault::invalid_param_msg("`noteOps` 的每一项都必须是对象"));

@@ -2100,12 +2100,54 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
     }
 }
 
+/// `dryRun` 回显实参的体积上限（序列化字符数）。与 `nextStep` / `received`
+/// 的回显上限同口径：单值超限时替换为披露摘要（不静默丢弃、不回显整份）。
+const MAX_DRY_RUN_ARGUMENT_ECHO_CHARS: usize = 4096;
+
+/// 有界化 `dryRun` 回执里的 `arguments` 实参回显：任何单个参数值超过
+/// [`MAX_DRY_RUN_ARGUMENT_ECHO_CHARS`] 时换成 `{truncated, itemCount?, keyCount?, receivedChars}`
+/// 摘要并返回被截断的键名（调用方另披露 `argumentsTruncated`）。
+fn bounded_dry_run_arguments(call: &ToolCall) -> (Map<String, Value>, Vec<String>) {
+    let mut arguments = call.domain_arguments();
+    let mut truncated = Vec::new();
+    for (key, value) in &mut arguments {
+        let serialized_len = value.to_string().len();
+        if serialized_len <= MAX_DRY_RUN_ARGUMENT_ECHO_CHARS {
+            continue;
+        }
+        let summary = match value {
+            Value::Array(items) => serde_json::json!({
+                "truncated": true,
+                "itemCount": items.len(),
+                "receivedChars": serialized_len,
+            }),
+            Value::Object(map) => serde_json::json!({
+                "truncated": true,
+                "keyCount": map.len(),
+                "receivedChars": serialized_len,
+            }),
+            Value::String(text) => serde_json::json!({
+                "truncated": true,
+                "receivedChars": text.chars().count(),
+            }),
+            _ => serde_json::json!({
+                "truncated": true,
+                "receivedChars": serialized_len,
+            }),
+        };
+        *value = summary;
+        truncated.push(key.clone());
+    }
+    (arguments, truncated)
+}
+
 /// `dryRun` 的结果：`ToolResponse` 形状（`status: success`），`data` 说明"将要做什么"。
 fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject> {
     let preview = match domain::preview(domain, call) {
         Ok(preview) => preview,
         Err(fault) => return fault.into_result(),
     };
+    let (arguments, truncated_arguments) = bounded_dry_run_arguments(call);
     let mut data = Map::new();
     data.insert(DRY_RUN_FLAG.to_owned(), Value::from(true));
     data.insert("tool".to_owned(), Value::from(call.tool.name));
@@ -2132,10 +2174,14 @@ fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject
         "requiredScope".to_owned(),
         Value::from(call.tool.scope.as_str()),
     );
-    data.insert(
-        "arguments".to_owned(),
-        Value::Object(call.domain_arguments()),
-    );
+    data.insert("arguments".to_owned(), Value::Object(arguments));
+    if !truncated_arguments.is_empty() {
+        data.insert("argumentsTruncated".to_owned(), Value::Bool(true));
+        data.insert(
+            "argumentsTruncatedKeys".to_owned(),
+            Value::Array(truncated_arguments.into_iter().map(Value::from).collect()),
+        );
+    }
     data.insert("stateUnchanged".to_owned(), Value::from(true));
     data.insert("preview".to_owned(), preview);
     Ok(crate::tools::ToolResponse::success(Value::Object(data)).to_value())

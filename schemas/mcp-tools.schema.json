@@ -3354,7 +3354,8 @@
             },
             "noteOps": {
               "type": "array",
-              "description": "content.editNotes 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测）"
+              "maxItems": 1024,
+              "description": "content.editNotes 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测）；上限 1024 项，超限 parameterTooManyItems 整批拒绝"
             },
             "dryRun": {
               "type": "boolean",
@@ -4079,10 +4080,11 @@
             },
             "cuts": {
               "type": "array",
+              "maxItems": 1024,
               "items": {
                 "type": "number"
               },
-              "description": "显式切点（秒）；给定时覆盖 onset 检测"
+              "description": "显式切点（秒）；给定时覆盖 onset 检测；上限 1024 项（超限 parameterTooManyItems 整批拒绝）"
             },
             "minGapMs": {
               "type": "number",
@@ -4133,6 +4135,7 @@
             },
             "breathGaps": {
               "type": "array",
+              "maxItems": 4096,
               "items": {
                 "type": "array",
                 "items": {
@@ -4141,11 +4144,12 @@
                 "minItems": 2,
                 "maxItems": 2
               },
-              "description": "气口段 [startS, endS] 数组（秒）"
+              "description": "气口段 [startS, endS] 数组（秒）；上限 4096 项（超限 parameterTooManyItems 整批拒绝）"
             },
             "notes": {
               "type": "array",
-              "description": "精修音符段数组（preS/vopS/offS/anchored/confidence/f0MedianHz/hnrDb）",
+              "maxItems": 4096,
+              "description": "精修音符段数组（preS/vopS/offS/anchored/confidence/f0MedianHz/hnrDb）；上限 4096 项（超限 parameterTooManyItems 整批拒绝）",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -4185,7 +4189,8 @@
             },
             "noteEqBands": {
               "type": "array",
-              "description": "逐音符 EQ 频段数组（noteIndex/centerHz/gainDb/q）",
+              "maxItems": 1024,
+              "description": "逐音符 EQ 频段数组（noteIndex/centerHz/gainDb/q）；上限 1024 项（超限 parameterTooManyItems 整批拒绝）",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -4247,10 +4252,11 @@
             },
             "onsets": {
               "type": "array",
+              "maxItems": 1024,
               "items": {
                 "type": "number"
               },
-              "description": "粗 onset 秒数数组（必填、非空）"
+              "description": "粗 onset 秒数数组（必填、非空）；上限 1024 项（超限 parameterTooManyItems 整批拒绝）"
             },
             "dryRun": {
               "type": "boolean",

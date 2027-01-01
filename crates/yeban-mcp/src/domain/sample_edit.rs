@@ -15,10 +15,29 @@ use yeban_sample_edit::{
     SlicePlan, SliceTransform, VocalPolishReport,
 };
 
-use super::error::Fault;
+use super::error::{Fault, bounded_value_echo};
 use super::{Plan, arg_optional_string, arg_str, arg_u64};
 use crate::locale::{Locale, Msg};
 use crate::tools::{ErrorCode, ToolCall, ToolResponse};
+
+/// `polish_vocal.breathGaps` 的条数上限（与 schema `maxItems` 同值）。
+/// 无上限时数万条气口区间/笔记条目可让一次调用长时间占住且输入原样回显；
+/// 超限响亮拒绝 `parameterTooManyItems`（整批未执行），不静默截断。
+pub const MAX_POLISH_VOCAL_BREATH_GAPS: usize = 4096;
+
+/// `polish_vocal.notes` 的条数上限（与 schema `maxItems` 同值）。
+pub const MAX_POLISH_VOCAL_NOTES: usize = 4096;
+
+/// `polish_vocal.noteEqBands` 的条数上限（与 schema `maxItems` 同值）：
+/// 每条频段都会在音符区间内逐采样串联滤波，5000 条实测约 1.5s，必须设硬上限。
+pub const MAX_POLISH_VOCAL_EQ_BANDS: usize = 1024;
+
+/// `slice_audio.cuts` 的条数上限（与 schema `maxItems` 同值）：每条切点都会
+/// 写出一片 WAV，无上限可一次产生数千文件。
+pub const MAX_SLICE_CUTS: usize = 1024;
+
+/// `audio_to_midi.onsets` 的条数上限（与 schema `maxItems` 同值）。
+pub const MAX_AUDIO_TO_MIDI_ONSETS: usize = 1024;
 
 /// 三工具的计划产物（`Plan::SampleEdit` 的载荷）。
 #[derive(Debug)]
@@ -432,6 +451,23 @@ fn require_path(call: &ToolCall, name: &str) -> Result<PathBuf, Fault> {
     Ok(PathBuf::from(raw))
 }
 
+fn too_many_items(parameter: &str, received: usize, max_items: usize) -> Fault {
+    fault_json!(invalid_param,
+        format!("`{parameter}` 有 {received} 项，超过上限 {max_items}；整批拒绝、未执行任何处理，请分批或缩小输入"),
+        "reason": "parameterTooManyItems",
+        "parameter": parameter,
+        "received": received,
+        "maxItems": max_items,
+        "hint": format!("每次最多传 {max_items} 项；长素材请按段/按章分批调用"))
+}
+
+fn ensure_item_limit(parameter: &str, items: &[Value], max_items: usize) -> Result<(), Fault> {
+    if items.len() > max_items {
+        return Err(too_many_items(parameter, items.len(), max_items));
+    }
+    Ok(())
+}
+
 fn optional_number(call: &ToolCall, name: &str) -> Result<Option<f64>, Fault> {
     match call.arguments.get(name) {
         None => Ok(None),
@@ -440,7 +476,7 @@ fn optional_number(call: &ToolCall, name: &str) -> Result<Option<f64>, Fault> {
             .filter(|number| number.is_finite())
             .map(Some)
             .ok_or_else(|| {
-                fault_json!(invalid_param, format!("`{name}` 必须是有限数, 实际收到 {value}"), "reason": "parameterMustBeFiniteNumber",
+                fault_json!(invalid_param, format!("`{name}` 必须是有限数, 实际收到 {}", bounded_value_echo(value)), "reason": "parameterMustBeFiniteNumber",
                     "parameter": name,
                     "received": value.clone())
             }),
@@ -454,7 +490,7 @@ fn number_list(call: &ToolCall, name: &str) -> Result<Option<Vec<f64>>, Fault> {
             let mut values = Vec::with_capacity(items.len());
             for item in items {
                 let number = item.as_f64().filter(|number| number.is_finite()).ok_or_else(|| {
-                    fault_json!(invalid_param, format!("`{name}` 的每一项都必须是有限数, 实际收到 {item}"), "reason": "parameterItemsMustBeFiniteNumbers",
+                    fault_json!(invalid_param, format!("`{name}` 的每一项都必须是有限数, 实际收到 {}", bounded_value_echo(item)), "reason": "parameterItemsMustBeFiniteNumbers",
                         "parameter": name,
                         "received": item.clone())
                 })?;
@@ -463,7 +499,7 @@ fn number_list(call: &ToolCall, name: &str) -> Result<Option<Vec<f64>>, Fault> {
             Ok(Some(values))
         }
         Some(value) => Err(
-            fault_json!(invalid_param, format!("`{name}` 必须是数字数组, 实际收到 {value}"), "reason": "parameterMustBeNumberArray",
+            fault_json!(invalid_param, format!("`{name}` 必须是数字数组, 实际收到 {}", bounded_value_echo(value)), "reason": "parameterMustBeNumberArray",
                 "parameter": name,
                 "received": value.clone()),
         ),
@@ -543,6 +579,9 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
         })?;
     }
     if let Some(cuts) = number_list(call, "cuts")? {
+        if cuts.len() > MAX_SLICE_CUTS {
+            return Err(too_many_items("cuts", cuts.len(), MAX_SLICE_CUTS));
+        }
         options.cuts = Some(cuts);
     }
     if let Some(min_gap_ms) = optional_number(call, "minGapMs")? {
@@ -639,17 +678,18 @@ fn breath_gaps(call: &ToolCall) -> Result<Vec<(f64, f64)>, Fault> {
     match call.arguments.get("breathGaps") {
         None => Ok(Vec::new()),
         Some(Value::Array(items)) => {
+            ensure_item_limit("breathGaps", items, MAX_POLISH_VOCAL_BREATH_GAPS)?;
             let mut gaps = Vec::with_capacity(items.len());
             for item in items {
                 let pair = item.as_array().filter(|pair| pair.len() == 2).ok_or_else(|| {
-                    fault_json!(invalid_param, format!("`breathGaps` 的每一项都必须是 [startS, endS] 二元数组, 实际收到 {item}"), "reason": "parameterItemsMustBePairs",
+                    fault_json!(invalid_param, format!("`breathGaps` 的每一项都必须是 [startS, endS] 二元数组, 实际收到 {}", bounded_value_echo(item)), "reason": "parameterItemsMustBePairs",
                         "parameter": "breathGaps",
                         "received": item.clone())
                 })?;
                 let mut bounds = [0.0_f64; 2];
                 for (slot, bound) in bounds.iter_mut().zip(pair) {
                     *slot = bound.as_f64().filter(|number| number.is_finite()).ok_or_else(|| {
-                        fault_json!(invalid_param, format!("`breathGaps` 的起止都必须是有限数, 实际收到 {bound}"), "reason": "parameterItemsMustBeFiniteNumbers",
+                        fault_json!(invalid_param, format!("`breathGaps` 的起止都必须是有限数, 实际收到 {}", bounded_value_echo(bound)), "reason": "parameterItemsMustBeFiniteNumbers",
                             "parameter": "breathGaps",
                             "received": bound.clone())
                     })?;
@@ -659,7 +699,7 @@ fn breath_gaps(call: &ToolCall) -> Result<Vec<(f64, f64)>, Fault> {
             Ok(gaps)
         }
         Some(value) => Err(
-            fault_json!(invalid_param, format!("`breathGaps` 必须是 [startS, endS] 数组的数组, 实际收到 {value}"), "reason": "parameterMustBePairArray",
+            fault_json!(invalid_param, format!("`breathGaps` 必须是 [startS, endS] 数组的数组, 实际收到 {}", bounded_value_echo(value)), "reason": "parameterMustBePairArray",
                 "parameter": "breathGaps",
                 "received": value.clone()),
         ),
@@ -685,7 +725,7 @@ fn finite_field(
 ) -> Result<f64, Fault> {
     let value = object_field(object, parameter, field)?;
     value.as_f64().filter(|number| number.is_finite()).ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{parameter}.{field}` 必须是有限数, 实际收到 {value}"), "reason": "parameterFieldMustBeFiniteNumber",
+        fault_json!(invalid_param, format!("`{parameter}.{field}` 必须是有限数, 实际收到 {}", bounded_value_echo(value)), "reason": "parameterFieldMustBeFiniteNumber",
             "parameter": parameter,
             "field": field,
             "received": value.clone())
@@ -722,10 +762,11 @@ fn refined_notes(call: &ToolCall) -> Result<Vec<RefinedNote>, Fault> {
     match call.arguments.get("notes") {
         None => Ok(Vec::new()),
         Some(Value::Array(items)) => {
+            ensure_item_limit("notes", items, MAX_POLISH_VOCAL_NOTES)?;
             let mut notes = Vec::with_capacity(items.len());
             for item in items {
                 let object = item.as_object().ok_or_else(|| {
-                    fault_json!(invalid_param, format!("`notes` 的每一项都必须是对象, 实际收到 {item}"), "reason": "parameterItemsMustBeObjects",
+                    fault_json!(invalid_param, format!("`notes` 的每一项都必须是对象, 实际收到 {}", bounded_value_echo(item)), "reason": "parameterItemsMustBeObjects",
                         "parameter": "notes",
                         "received": item.clone())
                 })?;
@@ -750,7 +791,7 @@ fn refined_notes(call: &ToolCall) -> Result<Vec<RefinedNote>, Fault> {
             Ok(notes)
         }
         Some(value) => Err(
-            fault_json!(invalid_param, format!("`notes` 必须是对象数组, 实际收到 {value}"), "reason": "parameterMustBeObjectArray",
+            fault_json!(invalid_param, format!("`notes` 必须是对象数组, 实际收到 {}", bounded_value_echo(value)), "reason": "parameterMustBeObjectArray",
                 "parameter": "notes",
                 "received": value.clone()),
         ),
@@ -762,10 +803,11 @@ fn note_eq_bands(call: &ToolCall) -> Result<Vec<NoteEqBand>, Fault> {
     match call.arguments.get("noteEqBands") {
         None => Ok(Vec::new()),
         Some(Value::Array(items)) => {
+            ensure_item_limit("noteEqBands", items, MAX_POLISH_VOCAL_EQ_BANDS)?;
             let mut bands = Vec::with_capacity(items.len());
             for item in items {
                 let object = item.as_object().ok_or_else(|| {
-                    fault_json!(invalid_param, format!("`noteEqBands` 的每一项都必须是对象, 实际收到 {item}"), "reason": "parameterItemsMustBeObjects",
+                    fault_json!(invalid_param, format!("`noteEqBands` 的每一项都必须是对象, 实际收到 {}", bounded_value_echo(item)), "reason": "parameterItemsMustBeObjects",
                         "parameter": "noteEqBands",
                         "received": item.clone())
                 })?;
@@ -821,7 +863,7 @@ fn note_eq_bands(call: &ToolCall) -> Result<Vec<NoteEqBand>, Fault> {
             Ok(bands)
         }
         Some(value) => Err(
-            fault_json!(invalid_param, format!("`noteEqBands` 必须是对象数组, 实际收到 {value}"), "reason": "parameterMustBeObjectArray",
+            fault_json!(invalid_param, format!("`noteEqBands` 必须是对象数组, 实际收到 {}", bounded_value_echo(value)), "reason": "parameterMustBeObjectArray",
                 "parameter": "noteEqBands",
                 "received": value.clone()),
         ),
@@ -1044,6 +1086,13 @@ pub fn plan_audio_to_midi(call: &ToolCall, locale: Locale) -> Result<Plan, Fault
             fault_json!(invalid_param, locale.render(Msg::OnsetsEmpty, &[]), "reason": "parameterMustBeNonEmpty",
                 "parameter": "onsets"),
         );
+    }
+    if onsets.len() > MAX_AUDIO_TO_MIDI_ONSETS {
+        return Err(too_many_items(
+            "onsets",
+            onsets.len(),
+            MAX_AUDIO_TO_MIDI_ONSETS,
+        ));
     }
     let (mono, sample_rate, diag) =
         yeban_sample_edit::load_wav_mono_with_diagnostic(&input).map_err(slicer_fault)?;

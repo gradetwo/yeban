@@ -931,6 +931,42 @@ pub fn beat_grouping_extra_schema() -> Value {
     serde_json::json!({ "minItems": 1 })
 }
 
+/// `polish_vocal.breathGaps[]` 的数组级约束（上限与域层常量同源）。
+#[must_use]
+pub fn polish_breath_gaps_extra_schema() -> Value {
+    serde_json::json!({ "maxItems": crate::domain::sample_edit::MAX_POLISH_VOCAL_BREATH_GAPS })
+}
+
+/// `polish_vocal.notes[]` 的数组级约束（上限与域层常量同源）。
+#[must_use]
+pub fn polish_notes_extra_schema() -> Value {
+    serde_json::json!({ "maxItems": crate::domain::sample_edit::MAX_POLISH_VOCAL_NOTES })
+}
+
+/// `polish_vocal.noteEqBands[]` 的数组级约束（上限与域层常量同源）。
+#[must_use]
+pub fn polish_note_eq_bands_extra_schema() -> Value {
+    serde_json::json!({ "maxItems": crate::domain::sample_edit::MAX_POLISH_VOCAL_EQ_BANDS })
+}
+
+/// `slice_audio.cuts[]` 的数组级约束（上限与域层常量同源）。
+#[must_use]
+pub fn slice_cuts_extra_schema() -> Value {
+    serde_json::json!({ "maxItems": crate::domain::sample_edit::MAX_SLICE_CUTS })
+}
+
+/// `audio_to_midi.onsets[]` 的数组级约束（上限与域层常量同源）。
+#[must_use]
+pub fn audio_to_midi_onsets_extra_schema() -> Value {
+    serde_json::json!({ "maxItems": crate::domain::sample_edit::MAX_AUDIO_TO_MIDI_ONSETS })
+}
+
+/// `yeban_correct_pitch.noteOps[]` 的数组级约束（上限与域层常量同源）。
+#[must_use]
+pub fn correct_pitch_note_ops_extra_schema() -> Value {
+    serde_json::json!({ "maxItems": crate::domain::otcp::MAX_CORRECT_PITCH_NOTE_OPS })
+}
+
 /// `materialClipIds`/`partTracks` 这类**身份数组**的 item schema
 #[must_use]
 pub fn entity_id_items() -> Value {
@@ -3607,11 +3643,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "只预测不交付（缺省 false）：真跑一遍导入→F0→调音→读谱，只返回预测音符表，不导出、不交付；与通用 `dryRun` 不同（`dryRun` 只校验参数、不提交）",
             ).with_default(ParamDefault::Bool(false)),
-            param(
+            schema_param(
                 "noteOps",
                 "array",
                 false,
-                "`content.editNotes` 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测）",
+                "`content.editNotes` 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测）；上限 1024 项，超限 `parameterTooManyItems` 整批拒绝",
+                correct_pitch_note_ops_extra_schema,
             ).with_default(ParamDefault::EmptyList),
         ],
         errors: &[
@@ -4275,11 +4312,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "第 0 片根音（MIDI 0..=127，缺省 60 = C4，逐片 +1；根音+片数超 127 响亮拒绝）",
             ).with_default(ParamDefault::Int(60)),
-            array_param(
+            array_param_extra(
                 "cuts",
                 false,
-                "显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、> 0、< 总时长且严格递增（换算到采样帧不得重合）；乱序/重复/退化切点响亮拒绝（不静默排序或去重）；不可与 mode/thresholdDb/minGapMs/minSilenceMs 同时给",
+                "显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、> 0、< 总时长且严格递增（换算到采样帧不得重合）；乱序/重复/退化切点响亮拒绝（不静默排序或去重）；不可与 mode/thresholdDb/minGapMs/minSilenceMs 同时给；上限 1024 项（超限 parameterTooManyItems 整批拒绝）",
                 number_items,
+                slice_cuts_extra_schema,
             ),
             param(
                 "minGapMs",
@@ -4356,23 +4394,26 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "Spectral denoise strength 0..=1 (optional)",
             ),
-            array_param(
+            array_param_extra(
                 "breathGaps",
                 false,
-                "气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ）",
+                "气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ；上限 4096 项，超限 parameterTooManyItems 整批拒绝）",
                 breath_gap_items,
+                polish_breath_gaps_extra_schema,
             ).with_default(ParamDefault::EmptyList),
-            array_param(
+            array_param_extra(
                 "notes",
                 false,
-                "逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空）",
+                "逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空；上限 4096 项，超限 parameterTooManyItems 整批拒绝）",
                 refined_note_items,
+                polish_notes_extra_schema,
             ).with_default(ParamDefault::EmptyList),
-            array_param(
+            array_param_extra(
                 "noteEqBands",
                 false,
-                "逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空）",
+                "逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空；上限 1024 项，超限 parameterTooManyItems 整批拒绝）",
                 note_eq_band_items,
+                polish_note_eq_bands_extra_schema,
             ).with_default(ParamDefault::EmptyList),
             param(
                 "overwrite",
@@ -4409,11 +4450,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "量化速度（BPM，须有限且 > 0，缺省 120；tick = 秒 * bpm/60 * 960）",
             ).with_default(ParamDefault::Float(120.0)),
-            array_param(
+            array_param_extra(
                 "onsets",
                 true,
-                "粗 onset 时刻（秒，数组，升序）：逐段在其邻域内精修起止与基频；空数组响亮拒绝",
+                "粗 onset 时刻（秒，数组，升序）：逐段在其邻域内精修起止与基频；空数组响亮拒绝；上限 1024 项（超限 parameterTooManyItems 整批拒绝）",
                 number_items,
+                audio_to_midi_onsets_extra_schema,
             ),
         ],
         errors: &[

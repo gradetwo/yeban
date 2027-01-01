@@ -19,7 +19,7 @@
 | `tuningHz` | `number` | 否 | `440.0` | A4 频率 Hz（缺省 440） |
 | `autoMerge` | `boolean` | 否 | `false` | 交付时是否立即合并提案（缺省 false：只出提案；true 时当场合并，像 `yeban_load_plugin`） |
 | `predictOnly` | `boolean` | 否 | `false` | 只预测不交付（缺省 false）：真跑一遍导入→F0→调音→读谱，只返回预测音符表，不导出、不交付；与通用 `dryRun` 不同（`dryRun` 只校验参数、不提交） |
-| `noteOps` | `array` | 否 | `[]` | `content.editNotes` 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测） |
+| `noteOps` | `array` | 否 | `[]` | `content.editNotes` 的 op 列表（JSON 原样透传；空 = 不做；干跑时只预测）；上限 1024 项，超限 `parameterTooManyItems` 整批拒绝 |
 
 ## 错误码
 

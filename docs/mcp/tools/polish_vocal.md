@@ -15,9 +15,9 @@
 | `outPath` | `string` | 是 | —（说明未给） | 输出 WAV 路径（父目录会创建；临时文件 + 改名落盘）；约束：≤1024 |
 | `gateThresholdDb` | `number` | 否 | `-40.0` | 噪声门开门阈值（dBFS，-80..=0，缺省 -40；其余门参数取器件缺省） |
 | `denoiseStrength` | `number` | 否 | —（说明未给） | Spectral denoise strength 0..=1 (optional) |
-| `breathGaps` | `array` | 否 | `[]` | 气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ） |
-| `notes` | `array` | 否 | `[]` | 逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空） |
-| `noteEqBands` | `array` | 否 | `[]` | 逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空） |
+| `breathGaps` | `array` | 否 | `[]` | 气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ；上限 4096 项，超限 parameterTooManyItems 整批拒绝） |
+| `notes` | `array` | 否 | `[]` | 逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空；上限 4096 项，超限 parameterTooManyItems 整批拒绝） |
+| `noteEqBands` | `array` | 否 | `[]` | 逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空；上限 1024 项，超限 parameterTooManyItems 整批拒绝） |
 | `overwrite` | `boolean` | 否 | `false` | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
