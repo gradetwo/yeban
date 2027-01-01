@@ -5494,13 +5494,14 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
     let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
     let delta_move = notes::placement_edit_is_delta_move(&call.arguments);
-    let self_addressed_only = if notes::NoteOp::all_self_addressed(&note_ops) {
-        true
-    } else {
-        placement_raw.is_none()
-            && !creating
-            && notes::NoteOp::all_ops_address_their_own_track(&note_ops)
-    };
+    // A placement adjunct always needs its own target resolution (top-level
+    // trackId or the unique placementId) even when every submitted op is
+    // document-level/self-addressed; taking the zero-id shortcut here made
+    // move/sourceStart combinations report a bogus all-zero track.
+    let self_addressed_only = placement_raw.is_none()
+        && !creating
+        && (notes::NoteOp::all_self_addressed(&note_ops)
+            || notes::NoteOp::all_ops_address_their_own_track(&note_ops));
     let needs_clip = notes::NoteOp::envelope_clip_required(&note_ops)
         || (placement_raw.is_some() && !delta_move)
         || creating;
@@ -6114,7 +6115,26 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         None => String::new(),
     };
-    if let Some(sim) = simulated.as_mut() {
+    if pre_placement_len > 0 && matches!(&placement, Some(notes::PlacementEdit::SourceStart { .. }))
+    {
+        // `sourceStart` compiles to RemoveClipPlacement(previous) followed by
+        // AddClipPlacement(updated); its remove payload is captured from the
+        // pre-call project. Replaying same-placement note ops before that
+        // remove makes the payload stale (RemoveClipPlacement state
+        // mismatch), so apply the placement edit first and the note ops on
+        // the rebuilt placement -- still one atomic op batch / history step.
+        let placement_ops = compiled.split_off(pre_placement_len);
+        compiled.splice(0..0, placement_ops);
+        let mut sim = project.clone();
+        let mut ok = true;
+        for op in &compiled {
+            if op.apply(&mut sim).is_err() {
+                ok = false;
+                break;
+            }
+        }
+        simulated = ok.then_some(sim);
+    } else if let Some(sim) = simulated.as_mut() {
         for op in &compiled[pre_placement_len..] {
             if op.apply(sim).is_err() {
                 simulated = None;
