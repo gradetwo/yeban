@@ -3210,6 +3210,28 @@ pub(crate) fn validate_commit_message(
     Ok(())
 }
 
+/// `autoMerge` / `mergeCommitMessage` 实参的**唯一**解析与护栏
+/// （T-FIX-2021137）：`mergeCommitMessage` 只随 `autoMerge: true` 生效，
+/// 无 autoMerge 时给了就响亮拒绝，绝不静默丢弃；给了就再过
+/// `validate_commit_message` 的单行文本校验。提案路径与
+/// `yeban_auto_align_tracks` 共用同一口径，调用方只拿解析结果。
+pub(crate) fn parse_auto_merge_args(call: &ToolCall) -> Result<(bool, Option<String>), Fault> {
+    let auto_merge = arg_bool(call, "autoMerge", false);
+    let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
+    if merge_commit_message.is_some() && !auto_merge {
+        return Err(fault_json!(
+            invalid_param,
+            "`mergeCommitMessage` 只随 `autoMerge: true` 生效；当前 autoMerge=false，拒绝把该参数静默丢弃",
+            "field": "mergeCommitMessage",
+            "reason": "mergeCommitMessageRequiresAutoMerge",
+            "received": merge_commit_message,
+            "hint": "要么同次调用给 `autoMerge: true`，要么去掉 `mergeCommitMessage` 改为稍后调 yeban_merge_proposal 时再给",
+        ));
+    }
+    validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
+    Ok((auto_merge, merge_commit_message))
+}
+
 /// 读**可选**字符串实参：键在场但类型不是字符串时**响亮拒绝**，不静默当作缺省。
 fn arg_optional_string<'a>(call: &'a ToolCall, name: &str) -> Result<Option<&'a str>, Fault> {
     match call.arguments.get(name) {
@@ -5065,19 +5087,7 @@ fn propose_draft_impl(
         Some(digest) => digest,
         None => store::digest_of_project(project)?,
     };
-    let auto_merge = arg_bool(call, "autoMerge", false);
-    let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
-    if merge_commit_message.is_some() && !auto_merge {
-        return Err(fault_json!(
-            invalid_param,
-            "`mergeCommitMessage` 只随 `autoMerge: true` 生效；当前 autoMerge=false，拒绝把该参数静默丢弃",
-            "field": "mergeCommitMessage",
-            "reason": "mergeCommitMessageRequiresAutoMerge",
-            "received": merge_commit_message,
-            "hint": "要么同次调用给 `autoMerge: true`，要么去掉 `mergeCommitMessage` 改为稍后调 yeban_merge_proposal 时再给",
-        ));
-    }
-    validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
+    let (auto_merge, merge_commit_message) = parse_auto_merge_args(call)?;
     Ok(Plan::Propose {
         draft: Box::new(ProposalDraft {
             kind,
