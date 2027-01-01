@@ -1924,3 +1924,126 @@ fn create_mode_rejection_points_to_followup_call_without_dropping_ops() {
         "{bad}"
     );
 }
+
+#[test]
+fn query_compact_notes_disclose_omitted_optional_fields() {
+    let mut project = YebanProjectV1::default();
+    let clip_id = yeban_model::EntityId::new();
+    let mut notes = BTreeMap::new();
+    let mut plain = yeban_model::MidiNote {
+        start_tick: 0,
+        duration_ticks: 480,
+        pitch: 60,
+        velocity: 90,
+        ..yeban_model::MidiNote::default()
+    };
+    plain.id = yeban_model::EntityId::new();
+    notes.insert(plain.id, plain);
+    let mut rich = yeban_model::MidiNote {
+        start_tick: 480,
+        duration_ticks: 480,
+        pitch: 62,
+        velocity: 88,
+        pitch_bend_curve: vec![(0, 0), (240, 1200)],
+        syllable: Some("la".to_owned()),
+        ..yeban_model::MidiNote::default()
+    };
+    rich.id = yeban_model::EntityId::new();
+    notes.insert(rich.id, rich);
+    project.clip_pool.insert(
+        clip_id,
+        yeban_model::ClipPoolEntry {
+            id: clip_id,
+            name: "Rich".to_owned(),
+            content: yeban_model::ClipContent::Midi { notes },
+        },
+    );
+
+    let args = json!({
+        "fields": ["clip_pool.full"],
+        "compact": true,
+        "clipLimit": 10,
+        "noteLimit": 10
+    });
+    let query = view::parse(args.as_object().expect("args object")).expect("query parse");
+    let data = view::data(&project, &query).expect("query data");
+    let page = &data["notesPage"];
+    assert_eq!(page["notesWithOmittedFields"], 1, "{page}");
+    assert_eq!(page["omittedOptionalFields"]["pitchBendCurve"], 1, "{page}");
+    assert_eq!(page["omittedOptionalFields"]["syllable"], 1, "{page}");
+    let hint = page["omittedOptionalFieldsHint"]
+        .as_str()
+        .expect("omission hint");
+    assert!(hint.contains("compact:false"), "{hint}");
+    let notes = &data["project"]["clip_pool"][clip_id.to_canonical_string()]["content"]["notes"];
+    assert_eq!(notes.as_array().map(Vec::len), Some(2));
+
+    // 没有可选字段时 notesPage 不增加披露字段，保持紧凑回执形状稳定。
+    let mut plain_project = YebanProjectV1::default();
+    let plain_clip_id = yeban_model::EntityId::new();
+    let mut plain_notes = BTreeMap::new();
+    let mut only_plain = yeban_model::MidiNote {
+        start_tick: 0,
+        duration_ticks: 240,
+        pitch: 60,
+        velocity: 80,
+        ..yeban_model::MidiNote::default()
+    };
+    only_plain.id = yeban_model::EntityId::new();
+    plain_notes.insert(only_plain.id, only_plain);
+    plain_project.clip_pool.insert(
+        plain_clip_id,
+        yeban_model::ClipPoolEntry {
+            id: plain_clip_id,
+            name: "Plain".to_owned(),
+            content: yeban_model::ClipContent::Midi { notes: plain_notes },
+        },
+    );
+    let plain_query = view::parse(args.as_object().expect("args object")).expect("query parse");
+    let plain_data = view::data(&plain_project, &plain_query).expect("query data");
+    assert!(
+        plain_data["notesPage"]
+            .get("omittedOptionalFields")
+            .is_none(),
+        "{}",
+        plain_data["notesPage"]
+    );
+}
+
+#[test]
+fn edit_automation_point_id_without_point_is_loud_noop_rejected() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "automation-point-id-no-point", 1);
+    let track_id = non_master_tracks(&mut domain).remove(0);
+    let resp = run_result(
+        &mut domain,
+        "yeban_edit_automation",
+        json!({
+            "trackId": track_id,
+            "lane": "TrackVolume",
+            "pointId": "01JZZZZZZZZZZZZZZZZZZZZZZ1"
+        }),
+    );
+    assert_eq!(resp["status"], "error", "{resp}");
+    let data = &resp["error"]["data"];
+    assert_eq!(data["reason"], "pointIdWithoutPoint", "{data}");
+    assert_eq!(data["field"], "pointId", "{data}");
+    assert!(
+        resp["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("pointId")),
+        "{resp}"
+    );
+
+    // 正常只有 lane/ticks 的只读查询保持成功且明确 readOnly。
+    let read = run_tool(
+        &mut domain,
+        "yeban_edit_automation",
+        json!({
+            "trackId": track_id,
+            "lane": "TrackVolume",
+            "ticks": [0]
+        }),
+    );
+    assert_eq!(read["readOnly"], true, "{read}");
+}

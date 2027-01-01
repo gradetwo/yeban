@@ -769,6 +769,11 @@ fn clip_pool_full_filtered(
     let mut total_notes = 0usize;
     let mut returned_notes = 0usize;
     let mut has_more_notes = false;
+    // compact/omitNoteIds 只编码 [start, duration, pitch, velocity (, id)]；音符的
+    // 可选项（弯音、微时值、滑音、歌词等）会被丢弃。逐字段计数并在 notesPage 披露，
+    // 避免调用方凭 compact 回读误以为音符没有弯音/表情（ISS-MY7XS8XD-2A4651）。
+    let mut omitted_note_fields: Vec<(&'static str, usize)> = Vec::new();
+    let mut notes_with_omitted_fields = 0usize;
     let offset = usize::try_from(query.note_offset).unwrap_or(usize::MAX);
     // 显式 noteLimit/clipLimit 与缺省上限相互独立：一侧显式分页不应让另一侧变成无界，
     // 且两页元数据始终回传（客户端不能靠“字段消失”猜是否分页）。
@@ -865,6 +870,37 @@ fn clip_pool_full_filtered(
                     }
                 }
                 returned_notes += take_len;
+                if query.compact {
+                    for (_, note) in &slice_vec {
+                        let fields: [(&'static str, bool); 8] = [
+                            ("channel", note.channel.is_some()),
+                            ("probability", note.probability.is_some()),
+                            ("ratchet", note.ratchet.is_some()),
+                            ("microTimingTicks", note.micro_timing_ticks.is_some()),
+                            ("slide", note.slide.is_some()),
+                            ("pitchBendCurve", !note.pitch_bend_curve.is_empty()),
+                            ("syllable", note.syllable.is_some()),
+                            ("phonemes", !note.phonemes.is_empty()),
+                        ];
+                        let mut note_has_omitted = false;
+                        for (name, present) in fields {
+                            if !present {
+                                continue;
+                            }
+                            note_has_omitted = true;
+                            if let Some((_, count)) =
+                                omitted_note_fields.iter_mut().find(|(key, _)| *key == name)
+                            {
+                                *count += 1;
+                            } else {
+                                omitted_note_fields.push((name, 1));
+                            }
+                        }
+                        if note_has_omitted {
+                            notes_with_omitted_fields += 1;
+                        }
+                    }
+                }
                 let slice = slice_vec.into_iter();
                 let encoded_notes = if query.compact {
                     Value::Array(
@@ -949,7 +985,11 @@ fn clip_pool_full_filtered(
             }
         }
     }
-    let notes_page = Some(serde_json::json!({
+    let omitted_fields_map: Map<String, Value> = omitted_note_fields
+        .iter()
+        .map(|(name, count)| ((*name).to_owned(), Value::from(*count)))
+        .collect();
+    let mut notes_page = serde_json::json!({
         "total": total_notes,
         "offset": offset,
         "limit": note_limit,
@@ -962,7 +1002,26 @@ fn clip_pool_full_filtered(
         "limitClamped": query.note_limit_clamped,
         "nextNoteAfterId": next_note_after_id,
         "nextNoteAfterClipId": next_note_after_clip_id,
-    }));
+    });
+    if query.compact && notes_with_omitted_fields > 0 {
+        if let Some(object) = notes_page.as_object_mut() {
+            object.insert(
+                "notesWithOmittedFields".to_owned(),
+                Value::from(notes_with_omitted_fields),
+            );
+            object.insert(
+                "omittedOptionalFields".to_owned(),
+                Value::Object(omitted_fields_map),
+            );
+            object.insert(
+                "omittedOptionalFieldsHint".to_owned(),
+                Value::from(
+                    "compact 音符只编码 [startTick, durationTicks, pitch, velocity(, id)]；以上可选字段未包含在回读中，核对弯音/表情/歌词请用 compact:false 重新查询",
+                ),
+            );
+        }
+    }
+    let notes_page = Some(notes_page);
     let clips_page = Some(serde_json::json!({
         "total": total_clips,
         "offset": clip_start,

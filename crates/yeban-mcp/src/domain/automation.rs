@@ -1089,6 +1089,20 @@ pub(crate) fn plan_with_cached_digest(
             "field": "points",
         ));
     }
+    if !has_point
+        && !has_points
+        && arguments
+            .get("pointId")
+            .is_some_and(|value| !value.is_null())
+    {
+        return Err(fault_json!(
+            invalid_param,
+            "`pointId` 只用于指定要写入的点身份；本次没有给 `point`/`points`，拒绝静默当作只读调用返回 success",
+            "reason": "pointIdWithoutPoint",
+            "field": "pointId",
+            "hint": "写点请把 tick/value 放进 `point` 或 `points[]`（pointId 可放点对象内或顶层）；只读查询请去掉 pointId",
+        ));
+    }
     let offline_support = if let Some(raw_points) = arguments.get("points") {
         let items = raw_points.as_array().ok_or_else(|| {
             fault_json!(

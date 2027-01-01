@@ -2363,7 +2363,10 @@ fn query_project() -> Value {
                     "hasMore": {"type": "boolean"},
                     "compact": {"type": "boolean"},
                     "omitNoteIds": {"type": "boolean"},
-                    "nextNoteAfterId": {"type": ["string", "null"]}
+                    "nextNoteAfterId": {"type": ["string", "null"]},
+                    "notesWithOmittedFields": {"type": "integer"},
+                    "omittedOptionalFields": {"type": "object"},
+                    "omittedOptionalFieldsHint": {"type": "string"}
                 }
             },
             "clipsPage": {
