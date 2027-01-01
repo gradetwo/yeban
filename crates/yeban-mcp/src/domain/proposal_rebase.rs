@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use yeban_model::display_name::normalize_display_name;
 use yeban_model::{AutomationTarget, ClipContent, EntityId, MidiNote, Op, YebanProjectV1};
 
 use super::proposal::Proposal;
@@ -91,8 +92,9 @@ struct NotePair {
     conflict: bool,
 }
 
-/// 一次 rebase 的结果：施加的 op、披露警告，以及 slot 寻址目标
-/// 已消失/身份未知时的真冲突详情（`Some` 时调用方不得施加 ops）。
+/// 一次 rebase 的结果：施加的 op、披露警告，以及真冲突详情（slot
+/// 寻址目标已消失/身份未知，或合并终态音轨重名；`Some` 时调用方
+/// 不得施加 ops）。
 pub(super) struct RebaseOutcome {
     pub ops: Vec<Op>,
     pub warnings: Vec<Value>,
@@ -111,10 +113,11 @@ pub(super) fn rebase_merge_ops(
         .map(|stamped| stamped.op.clone())
         .collect();
     if !base_moved {
+        let conflict = duplicate_track_name_conflict(current, &raw);
         return RebaseOutcome {
             ops: raw,
             warnings: Vec::new(),
-            conflict: None,
+            conflict,
         };
     }
     // invertClip 的 Delete+Add 对预扫描（顶层相邻展开）。
@@ -155,11 +158,116 @@ pub(super) fn rebase_merge_ops(
         &mut chains,
         &mut conflict,
     );
+    if conflict.is_none() {
+        conflict = duplicate_track_name_conflict(current, &ops);
+    }
     RebaseOutcome {
         ops,
         warnings,
         conflict,
     }
+}
+
+/// 合并终态的音轨名唯一性（T-FIX-2021344）：直接编辑的
+/// `duplicateTrackName` 守卫只在 NoteOp 编译期跑，提案 op 是已编译的
+/// 模型 op，合并重放不经该守卫——提案创建后主线占用了提案的目标名
+/// （改名或 addTrack）时，合并会静默造出重名轨，且 list/dryRun 探针
+/// （模型层 apply 不查名唯一）报 clean。与直接守卫同口径按**合并后
+/// 终态**判定：只拦本提案引入的名字与终态另一轨撞名（trim 后 NFC
+/// 规范形，空名不参与）；存量重名不追溯，同提案内互换名字、删轨
+/// 腾位后改名终态无重名则合法。返回真冲突详情，调用方据此响亮拒绝
+/// 合并，list/dryRun/pending 披露共用同一判定。
+fn duplicate_track_name_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
+    fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => flatten(ops, out),
+                other => out.push(other),
+            }
+        }
+    }
+    let mut flat = Vec::new();
+    flatten(ops, &mut flat);
+    if !flat.iter().any(|op| {
+        matches!(
+            op,
+            Op::AddTrack { .. } | Op::SetTrackName { .. } | Op::RemoveTrack { .. }
+        )
+    }) {
+        return None;
+    }
+    let mut final_names: BTreeMap<EntityId, &str> = current
+        .tracks
+        .values()
+        .map(|track| (track.id, track.name.as_str()))
+        .collect();
+    let mut introduced: BTreeMap<EntityId, (usize, &str)> = BTreeMap::new();
+    for (index, op) in flat.iter().enumerate() {
+        match op {
+            Op::AddTrack { track, .. } => {
+                if let std::collections::btree_map::Entry::Vacant(entry) =
+                    final_names.entry(track.id)
+                {
+                    entry.insert(track.name.as_str());
+                    introduced.insert(track.id, (index, track.name.as_str()));
+                }
+            }
+            Op::SetTrackName {
+                track_id, new_name, ..
+            } => {
+                if let std::collections::btree_map::Entry::Occupied(mut entry) =
+                    final_names.entry(*track_id)
+                {
+                    // 同值改名不引入新名（目标已被主线同值达成时 rebase
+                    // 本就丢弃该 op；基线未动时也不因存量重名误拦）。
+                    if *entry.get() != new_name.as_str() {
+                        introduced.insert(*track_id, (index, new_name.as_str()));
+                    }
+                    entry.insert(new_name.as_str());
+                }
+            }
+            Op::RemoveTrack { track_id, .. } => {
+                final_names.remove(track_id);
+                introduced.remove(track_id);
+            }
+            _ => {}
+        }
+    }
+    let mut seen: BTreeMap<String, EntityId> = BTreeMap::new();
+    for (&track_id, &name) in &final_names {
+        let key = normalize_display_name(name.trim());
+        if key.is_empty() {
+            continue;
+        }
+        let Some(&existing) = seen.get(&key) else {
+            seen.insert(key, track_id);
+            continue;
+        };
+        // 双存量重名不追溯，只拦本提案新造重名；撞名点名取引入 op
+        // 中序号最大者为引入方（与直接守卫同口径）。
+        let (introduced_id, existing_id, op_index, display_name) =
+            match (introduced.get(&existing), introduced.get(&track_id)) {
+                (Some(&(existing_op, existing_name)), Some(&(op, name))) => {
+                    if op >= existing_op {
+                        (track_id, existing, op, name)
+                    } else {
+                        (existing, track_id, existing_op, existing_name)
+                    }
+                }
+                (Some(&(op, name)), None) => (existing, track_id, op, name),
+                (None, Some(&(op, name))) => (track_id, existing, op, name),
+                (None, None) => continue,
+            };
+        return Some(serde_json::json!({
+            "code": "duplicateTrackName",
+            "name": display_name,
+            "trackId": introduced_id.to_canonical_string(),
+            "existingTrackId": existing_id.to_canonical_string(),
+            "opIndex": op_index,
+            "hint": "提案引入的音轨名在合并终态与既有音轨重名：先改掉占用该名字的音轨名后重试合并，或拒绝该提案并换一个未被占用的名字重新提案",
+        }));
+    }
+    None
 }
 
 /// 记录首个 slot 真冲突（后续同类冲突不再重复点名）。

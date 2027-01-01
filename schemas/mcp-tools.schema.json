@@ -28,6 +28,7 @@
         "drumNotesUnmapped",
         "duplicateOperationTarget",
         "duplicatePlacementCueNumber",
+        "duplicateTrackName",
         "editOnInaudibleTrack",
         "effectParamShadowed",
         "emptyProject",

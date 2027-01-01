@@ -3485,14 +3485,45 @@ fn proposal_conflict_fault(
     )
 }
 
-/// slot 寻址目标已消失/身份未知的合并冲突（ISS-MYA9E3OO-1DBE37）：
-/// 响亮拒绝，绝不把提案编辑落到现在占据该 slot 的另一台设备。
-fn proposal_slot_conflict_fault(proposal_id: EntityId, base_moved: bool, detail: &Value) -> Fault {
+/// rebase 判定的合并真冲突：slot 寻址目标已消失/身份未知
+/// （ISS-MYA9E3OO-1DBE37，绝不把提案编辑落到现在占据该 slot 的另一台
+/// 设备）或合并终态音轨重名（T-FIX-2021344，绝不静默造出重名轨）。
+/// 响亮拒绝，`reason` 取冲突详情的 code；重名时顶层同直接编辑守卫
+/// 形状点名 name/trackId/existingTrackId/opIndex。
+fn proposal_rebase_conflict_fault(
+    proposal_id: EntityId,
+    base_moved: bool,
+    detail: &Value,
+) -> Fault {
     let reason = detail
         .get("code")
         .and_then(Value::as_str)
         .unwrap_or("proposalSlotTargetGone")
         .to_owned();
+    if reason == "duplicateTrackName" {
+        let name = detail.get("name").cloned().unwrap_or(Value::Null);
+        return fault_json!(
+            conflict,
+            format!(
+                "提案合并会造出重名音轨 `{}`，拒绝合并",
+                name.as_str().unwrap_or_default()
+            ),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "name": name,
+            "trackId": detail.get("trackId").cloned().unwrap_or(Value::Null),
+            "existingTrackId": detail.get("existingTrackId").cloned().unwrap_or(Value::Null),
+            "opIndex": detail.get("opIndex").cloned().unwrap_or(Value::Null),
+            "conflictDetail": detail.clone(),
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved；改掉占用该名字的音轨名后可重试合并，或 yeban_reject_proposal 拒绝该提案并换一个未被占用的名字重新提案，不要原样重试 merge",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": "核对该提案的 conflict/baseCommitMoved；腾出名字后重试 merge，或 reject 该提案并换名重新提案",
+            },
+        );
+    }
     fault_json!(
         conflict,
         "提案 slot 寻址的原设备已不在当前设备链上（或身份未知），拒绝静默改指合并".to_owned(),
@@ -3518,7 +3549,7 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     let base_moved = proposal_base_moved(domain, snapshot);
     let outcome = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
     if let Some(detail) = &outcome.conflict {
-        return Err(proposal_slot_conflict_fault(
+        return Err(proposal_rebase_conflict_fault(
             snapshot.id,
             base_moved,
             detail,
@@ -19927,7 +19958,7 @@ fn apply_merge(
         let current_project = domain.active_project().ok_or_else(no_active_project)?;
         let outcome = proposal_rebase::rebase_merge_ops(current_project, snapshot, base_moved);
         if let Some(detail) = &outcome.conflict {
-            return Err(proposal_slot_conflict_fault(
+            return Err(proposal_rebase_conflict_fault(
                 proposal_id,
                 base_moved,
                 detail,
