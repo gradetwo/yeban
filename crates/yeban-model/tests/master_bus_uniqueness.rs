@@ -86,3 +86,42 @@ fn ordinary_tracks_still_go_through() {
     .expect("普通轨必须照常能新建（守卫不得误伤）");
     assert_eq!(project.tracks.len(), before + 1);
 }
+
+#[test]
+fn container_validation_rejects_a_second_master_bus_track_and_accepts_single() {
+    let mut project = demo_project();
+    let master_id = project.master_bus_track_id;
+    assert!(
+        project.validate().is_ok(),
+        "对照：唯一主总线工程必须通过装载校验"
+    );
+
+    let mut second = project
+        .tracks
+        .get(&master_id)
+        .expect("主总线轨必须在 tracks 里")
+        .clone();
+    second.id = demo_id("M8");
+    second.name = "Master2".to_owned();
+    project.tracks.insert(second.id, second);
+
+    let error = project
+        .validate()
+        .expect_err("容器装载不得静默接受第二条 Master 轨");
+    match &error {
+        ModelError::MasterBusAlreadyPresent { existing } => {
+            assert_eq!(*existing, master_id, "装载拒绝必须点明已存在的主总线")
+        }
+        other => panic!("期望 MasterBusAlreadyPresent，实得 {other:?}"),
+    }
+    assert!(
+        error.to_string().contains("only one master bus"),
+        "装载错误文案必须说明只允许一条主总线：{error}"
+    );
+
+    project.tracks.remove(&demo_id("M8"));
+    assert!(
+        project.validate().is_ok(),
+        "删除幽灵第二条后，同一工程必须重新通过装载校验"
+    );
+}

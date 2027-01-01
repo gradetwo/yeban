@@ -3365,6 +3365,15 @@ impl YebanProjectV1 {
                     id: self.master_bus_track_id,
                 });
             }
+            // 容器装载也必须保持主总线唯一（T-FIX-2020819）：否则篡改文件里的
+            // 第二条 kind=Master 会成为渲染失效、且删除后无法 undo 的幽灵轨。
+            if self.tracks.values().any(|track| {
+                track.id != self.master_bus_track_id && track.kind == TrackKind::Master
+            }) {
+                return Err(ModelError::master_bus_already_present(
+                    self.master_bus_track_id,
+                ));
+            }
         }
 
         for (key, track) in &self.tracks {
