@@ -16935,6 +16935,7 @@ fn sampler_binding_warnings(
                 "trackId": track,
                 "binding": binding.path,
                 "sample": Value::Null,
+                "code": "samplerPathUnresolved",
                 "reason": "path_unresolved",
                 "detail": "没有工程路径: 相对绑定无法按工程目录解析（未查文件, 不等于样本缺失）",
             }));
@@ -16946,8 +16947,9 @@ fn sampler_binding_warnings(
                 "trackId": track,
                 "binding": binding.path,
                 "sample": Value::Null,
+                "code": "samplerSfzMissing",
                 "reason": "sfz_missing",
-                "detail": format!("{error:?}"),
+                "detail": fault_message(&error),
             })),
             Ok(path) => match sfz::probe_samples(&path) {
                 Err(error) => out.push(serde_json::json!({
@@ -16955,8 +16957,9 @@ fn sampler_binding_warnings(
                     "trackId": track,
                     "binding": binding.path,
                     "sample": Value::Null,
+                    "code": "samplerSfzMissing",
                     "reason": "sfz_missing",
-                    "detail": format!("{error:?}"),
+                    "detail": fault_message(&error),
                 })),
                 Ok(probe) => {
                     for warning in probe.parser_warnings {
@@ -17028,6 +17031,7 @@ fn sampler_binding_warnings(
                                 "trackId": track,
                                 "binding": binding.path,
                                 "sample": Value::Null,
+                                "code": "samplerAllNotesOutOfKeyRange",
                                 "reason": "all_notes_out_of_key_range",
                                 "detail": format!(
                                     "该轨 {} 个可闻音符（MIDI {}..{}）全部落在 SFZ 可触发键域 {}..{} 之外，播放/渲染将全静音",
@@ -17066,33 +17070,25 @@ fn sampler_binding_warnings(
                                 .take(5)
                                 .map(|detail| Value::String(detail.clone()))
                                 .collect();
-                            if reason == "sample_missing" {
-                                out.push(serde_json::json!({
-                                    "kind": "samplerBinding",
-                                    "trackId": track,
-                                    "binding": binding.path,
-                                    "sample": Value::Null,
-                                    "reason": "sample_missing",
-                                    "detail": first,
-                                    "count": unique.len(),
-                                    "examples": examples,
-                                    "blocking": false,
-                                    "hint": "同一失败样本只报一次（count 为去重后的个数）；按外取流程安装/转换后重新应用即可消失。",
-                                }));
-                            } else {
-                                out.push(serde_json::json!({
-                                    "kind": "samplerBinding",
-                                    "trackId": track,
-                                    "binding": binding.path,
-                                    "sample": Value::Null,
-                                    "reason": reason,
-                                    "detail": first,
-                                    "count": unique.len(),
-                                    "examples": examples,
-                                    "blocking": false,
-                                    "hint": "同一失败样本只报一次（count 为去重后的个数）；按外取流程安装/转换后重新应用即可消失。",
-                                }));
-                            }
+                            let code = match reason {
+                                "sample_missing" => "samplerSampleMissing",
+                                "sample_unsupported" => "samplerSampleUnsupported",
+                                "sample_unreadable" => "samplerSampleUnreadable",
+                                _ => "samplerSampleIssue",
+                            };
+                            out.push(serde_json::json!({
+                                "kind": "samplerBinding",
+                                "trackId": track,
+                                "binding": binding.path,
+                                "sample": Value::Null,
+                                "code": code,
+                                "reason": reason,
+                                "detail": first,
+                                "count": unique.len(),
+                                "examples": examples,
+                                "blocking": false,
+                                "hint": "同一失败样本只报一次（count 为去重后的个数）；按外取流程安装/转换后重新应用即可消失。",
+                            }));
                         }
                     }
                 }
@@ -19261,7 +19257,7 @@ fn sampler_warnings_for_ops(domain: &Domain, ops: &[Op]) -> Vec<embed_samples::M
 fn fault_message(fault: &Fault) -> String {
     match fault {
         Fault::Domain { message, .. } => message.clone(),
-        Fault::Impl { error } => format!("{error:?}"),
+        Fault::Impl { error } => error.message.clone(),
     }
 }
 
