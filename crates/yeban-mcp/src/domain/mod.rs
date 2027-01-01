@@ -17544,6 +17544,7 @@ fn inaudible_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
         .get(&master_id)
         .is_some_and(|track| track.mute);
     let any_solo = project.any_solo_excluding_master();
+    let mut warned_tracks: BTreeSet<EntityId> = BTreeSet::new();
     for track_id in touched {
         let Some(track) = project.tracks.get(&track_id) else {
             continue;
@@ -17572,6 +17573,7 @@ fn inaudible_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
             "trackMuted" => "该轨当前静音（含 mute+solo）：本次编辑不可听；解除静音后才能听到效果",
             _ => "该轨被其它轨 solo 排除：本次编辑不可听；取消 solo 或 solo 本轨后才能听到效果",
         };
+        warned_tracks.insert(track_id);
         warnings.push(serde_json::json!({
             "code": "editOnInaudibleTrack",
             "trackId": track_id.to_canonical_string(),
@@ -17581,6 +17583,56 @@ fn inaudible_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
             "trackMuted": track_muted,
             "soloExcluded": solo_excluded,
             "hint": hint,
+        }));
+    }
+    // AuxReturn 总线未接线（ISS-MY6OEFC1-62D35D）：AuxReturn 靠路由边的
+    // SendToAux 接收信号、经输出边到达 master；没有输入边（或输出边不通向
+    // master，且没有「无出边默认直连 master」兜底）时总线永远是静音，
+    // 推子/声相写入虽落盘却没有任何可闻效果。只对混音参数写入披露，
+    // 改轨名等无关编辑不误报；已有 mute/solo 警告的轨不重复报。
+    let mut bus_mix_tracks: BTreeSet<EntityId> = BTreeSet::new();
+    walk_ops(ops, &mut |op| {
+        let target = match op {
+            Op::SetParam { target, .. } => target,
+            Op::SetAutomationPoint { target, .. } | Op::SetAutomationLane { target, .. } => target,
+            _ => return,
+        };
+        if matches!(
+            target,
+            yeban_model::AutomationTarget::TrackVolume { .. }
+                | yeban_model::AutomationTarget::TrackPan { .. }
+        ) {
+            bus_mix_tracks.insert(target.track_id());
+        }
+    });
+    let audio_edges = project.routing_graph.audio_edges();
+    for track_id in bus_mix_tracks {
+        if warned_tracks.contains(&track_id) {
+            continue;
+        }
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        if track.kind != yeban_model::TrackKind::AuxReturn {
+            continue;
+        }
+        let has_incoming = audio_edges.iter().any(|(_, dest)| *dest == track_id);
+        let has_outgoing = audio_edges.iter().any(|(source, _)| *source == track_id);
+        let reaches_master = yeban_model::RoutingGraph::reachable_forward(&audio_edges, track_id)
+            .contains(&project.master_bus_track_id);
+        // 没有出边时引擎默认直连 master；有出边却通不到 master 才是真的断线。
+        let output_wired = reaches_master || !has_outgoing;
+        if has_incoming && output_wired {
+            continue;
+        }
+        warnings.push(serde_json::json!({
+            "code": "editOnInaudibleTrack",
+            "trackId": track_id.to_canonical_string(),
+            "track": track.name,
+            "reason": "auxReturnBusUnwired",
+            "hasIncoming": has_incoming,
+            "reachesMaster": reaches_master,
+            "hint": "AuxReturn 总线当前未接线（没有 SendToAux 输入，或输出边不通向 master）：推子/声相写入已落盘但总线没有可闻信号，渲染听不到任何变化；先用 connectRouting 建 SendToAux 输入与 BusToMaster 输出",
         }));
     }
     // bypassed 设备参数写入：值写进去了但器件不执行，解除 bypass 前零效果。
@@ -23886,6 +23938,59 @@ mod move_tree_regression_tests {
         assert!(
             has_code(&warnings, "removedOnlyInstrument", None),
             "removing only instrument must disclose: {warnings:?}"
+        );
+        // AuxReturn 总线未接线（ISS-MY6OEFC1-62D35D）：推子/声相写入须披露
+        // 「落盘但听不到效果」；接入 SendToAux 输入与 BusToMaster 输出后不报。
+        let aux_id = EntityId::new();
+        let mut aux_project = base.clone();
+        aux_project.tracks.insert(
+            aux_id,
+            yeban_model::TrackV3 {
+                id: aux_id,
+                name: "Aux Unwired".to_owned(),
+                kind: yeban_model::TrackKind::AuxReturn,
+                ..yeban_model::TrackV3::default()
+            },
+        );
+        let warnings = proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None);
+        assert!(
+            has_code(
+                &warnings,
+                "editOnInaudibleTrack",
+                Some("auxReturnBusUnwired")
+            ),
+            "unwired AuxReturn fader edit must disclose: {warnings:?}"
+        );
+        let in_edge = EntityId::new();
+        aux_project.routing_graph.edges.insert(
+            in_edge,
+            yeban_model::RoutingEdge {
+                id: in_edge,
+                source_node: bass_id,
+                destination_node: aux_id,
+                kind: yeban_model::RoutingKind::SendToAux,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        let out_edge = EntityId::new();
+        aux_project.routing_graph.edges.insert(
+            out_edge,
+            yeban_model::RoutingEdge {
+                id: out_edge,
+                source_node: aux_id,
+                destination_node: master_id,
+                kind: yeban_model::RoutingKind::BusToMaster,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        let warnings = proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None);
+        assert!(
+            !has_code(&warnings, "editOnInaudibleTrack", None),
+            "wired AuxReturn fader edit must not warn: {warnings:?}"
         );
         // overwrite 回执：既有文件被覆盖须留痕，新文件为 false。
         let dir = std::env::temp_dir().join(format!("yeban-overwrite-{}", EntityId::new()));
