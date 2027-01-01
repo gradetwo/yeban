@@ -25,8 +25,13 @@ fn run_result(domain: &mut Domain, name: &str, args: Value) -> Value {
 }
 
 fn run_tool(domain: &mut Domain, name: &str, args: Value) -> Value {
+    let debug_args = args.clone();
     let value = run_result(domain, name, args);
-    assert_eq!(value["status"], json!("success"), "{name} failed: {value}");
+    assert_eq!(
+        value["status"],
+        json!("success"),
+        "{name} {debug_args} failed: {value}"
+    );
     value["data"].clone()
 }
 
@@ -195,10 +200,10 @@ fn delete_range_midi_split_and_trim_keep_surviving_note_content() {
             "clipName": "CrossClip",
             "autoMerge": true,
             "ops": [
-                { "kind": "add", "note": { "pitch": 60, "startTick": 0, "durationTicks": 240, "velocity": 100 } },
-                { "kind": "add", "note": { "pitch": 62, "startTick": 480, "durationTicks": 240, "velocity": 100 } },
-                { "kind": "add", "note": { "pitch": 64, "startTick": 960, "durationTicks": 240, "velocity": 100 } },
-                { "kind": "add", "note": { "pitch": 65, "startTick": 1440, "durationTicks": 240, "velocity": 100 } }
+                { "kind": "add", "note": { "pitch": 67, "startTick": 0, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 69, "startTick": 480, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 71, "startTick": 960, "durationTicks": 240, "velocity": 100 } },
+                { "kind": "add", "note": { "pitch": 72, "startTick": 1440, "durationTicks": 240, "velocity": 100 } }
             ],
             "placement": { "kind": "add", "startTick": 1680, "durationTicks": 1920 }
         }),
@@ -237,7 +242,7 @@ fn delete_range_midi_split_and_trim_keep_surviving_note_content() {
     assert_ne!(trimmed_clip, cross_clip);
     assert_eq!(
         clip_notes(&after_cross, trimmed_clip),
-        vec![(0, 62), (480, 64), (960, 65)],
+        vec![(0, 69), (480, 71), (960, 72)],
         "cross-right MIDI trim must shift surviving content by the removed prefix"
     );
 }
@@ -253,7 +258,7 @@ fn genre_recipe_apply_is_committed_undoable_and_dry_run_is_read_only() {
         "yeban_edit_notes",
         json!({
             "autoMerge": true,
-            "ops": [{ "kind": "setTrackName", "trackId": track, "newName": "BeforeRecipe" }]
+            "ops": [{ "kind": "setTrackName", "trackId": track, "name": "BeforeRecipe" }]
         }),
     );
     let before = run_tool(
