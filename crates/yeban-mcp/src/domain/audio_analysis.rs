@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use yeban_decode::{DecodeOptions, decode_bytes};
+use yeban_decode::{DecodeError, DecodeOptions, PcmBudget, decode_bytes};
 use yeban_model::{AssetHash, YebanProjectV1};
 use yeban_render::loudness::GatedLoudness;
 use yeban_render::mastering::{
@@ -21,6 +21,28 @@ pub const DEFAULT_BAND_EDGES_HZ: [f64; 7] = [0.0, 60.0, 250.0, 1_000.0, 4_000.0,
 /// 与其它磁盘音频输入入口（导入/OTCP/内嵌样本）保持同一 512 MiB 预算；
 /// 仅管读取阶段，FIFO/设备/目录/套接字在 open 前即拒绝。
 const MAX_DIAGNOSTIC_AUDIO_BYTES: u64 = 512 * 1024 * 1024;
+
+/// 诊断音频解码后交织 f32 PCM 的字节上限（T-FIX-2020851）。
+/// 输入 cap 内的低位深/高压缩文件可数倍放大：512 MiB 8-bit 单声道 WAV
+/// 解码为 2 GiB f32，16-bit 立体声再叠加解交织 L/R，compare 两文件并行
+/// 分析再翻倍——只有时长预算时小内存机器直接 OOM 杀 MCP 进程。
+/// 256 MiB 与 ARA 单会话 PCM 预算同一口径（ara_decode_budget）：
+/// 48 kHz 立体声约 11.6 分钟、96 kHz 立体声约 5.8 分钟，超限响亮拒绝，
+/// 不静默截断分析结果。
+const MAX_DIAGNOSTIC_PCM_BYTES: u64 = 256 * 1024 * 1024;
+
+/// 诊断直达音频的解码选项：输入字节与解码后 PCM 双预算，
+/// 声道/采样率/时长闸门保持解码层默认。
+fn diagnostic_decode_options() -> DecodeOptions {
+    DecodeOptions {
+        budget: PcmBudget {
+            max_input_bytes: MAX_DIAGNOSTIC_AUDIO_BYTES,
+            max_pcm_bytes: MAX_DIAGNOSTIC_PCM_BYTES,
+            ..PcmBudget::default()
+        },
+        ..DecodeOptions::default()
+    }
+}
 
 /// 立体声共享系数的二阶 Butterworth 低通滤波器（用于 6 段频谱能量分解）。
 struct StereoBiquadLp {
@@ -278,9 +300,28 @@ pub fn analyze_audio_file(
     custom_edges: Option<&[f64]>,
 ) -> Result<AudioAnalysis, Fault> {
     let bytes = super::store::read_bounded(path, MAX_DIAGNOSTIC_AUDIO_BYTES, "音频输入")?;
-    let decoded = decode_bytes(&bytes, &DecodeOptions::default()).map_err(|err| {
-        Fault::invalid_param_msg(format!("解码音频文件 {} 失败: {err}", path.display()))
+    let decoded = decode_bytes(&bytes, &diagnostic_decode_options()).map_err(|err| match err {
+        DecodeError::Budget(violation) => Fault::invalid_param(
+            format!(
+                "音频文件 {} 超出诊断解码预算 (PcmBudget): {violation}；诊断分析的解码后 PCM 上限 {MAX_DIAGNOSTIC_PCM_BYTES} 字节，请先截取片段或降采样后再分析",
+                path.display()
+            ),
+            json!({
+                "reason": "pcmBudgetExceeded",
+                "path": path.display().to_string(),
+                "maxInputBytes": MAX_DIAGNOSTIC_AUDIO_BYTES,
+                "maxPcmBytes": MAX_DIAGNOSTIC_PCM_BYTES,
+                "budgetDetail": format!("{violation:?}"),
+                "stateChanged": false,
+            }),
+        ),
+        other => {
+            Fault::invalid_param_msg(format!("解码音频文件 {} 失败: {other}", path.display()))
+        }
     })?;
+    // 解码完成即释放输入字节：分析阶段只驻留 PCM + 解交织 L/R，
+    // 不与最长 512 MiB 的原始文件字节叠加。
+    drop(bytes);
     let sr = decoded.sample_rate().max(1);
     let ch_u16 = decoded.channels();
     Ok(analyze_interleaved(
