@@ -478,8 +478,12 @@ pub fn overview_html_report_score_only_with_title(overview: &SongOverview, title
     html
 }
 
-/// 读 `expected_levels` 实参：缺席 ⇒ 空表；对象 ⇒ 逐项校验（值须为 1–5 级
-fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
+/// 读 `expected_levels` 实参：缺席 ⇒ 空表；对象 ⇒ 逐项校验（值须为 1–5 级，
+/// 段落名须是工程实际段落名或 `"Untitled"`，未知键响亮拒绝）。
+fn arg_expected_levels(
+    call: &ToolCall,
+    project: &YebanProjectV1,
+) -> Result<BTreeMap<String, u8>, Fault> {
     let Some(value) = call.arguments.get("expected_levels") else {
         return Ok(BTreeMap::new());
     };
@@ -487,8 +491,26 @@ fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
         fault_json!(invalid_param, "`expected_levels` 必须是段落名到期望等级（1–5）的对象，如 {\"Chorus\": 5}", "reason": "invalidExpectedLevels",
                 "received": value,)
     })?;
+    let mut known: Vec<String> = project
+        .sections
+        .values()
+        .map(|section| section.name.clone())
+        .collect();
+    if !known.iter().any(|name| name == "Untitled") {
+        known.push("Untitled".to_owned());
+    }
+    known.sort();
+    known.dedup();
     let mut levels = BTreeMap::new();
     for (section, level) in object {
+        if !known.iter().any(|name| name == section) {
+            return Err(fault_json!(invalid_param, format!(
+                    "`expected_levels` 含未知段落名 `{section}`（不会命中任何小节，不静默忽略）"
+                ), "reason": "unknownExpectedLevelSection",
+                    "field": format!("expected_levels.{section}"),
+                    "section": section,
+                    "allowedSections": known,));
+        }
         let level = level
             .as_u64()
             .filter(|&v| (1..=5).contains(&v))
@@ -561,7 +583,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
             );
         }
     };
-    let expected_levels = arg_expected_levels(call)?;
+    let expected_levels = arg_expected_levels(call, project)?;
     let include_png_path = arg_bool(call, "include_png_path", false);
     let score_only = arg_bool(call, "scoreOnly", true);
     if format == OverviewFormat::Html && include_png_path {

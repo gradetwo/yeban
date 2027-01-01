@@ -1756,3 +1756,46 @@ fn set_clip_placement_duration_rejects_conflicting_envelope_track_id() {
     );
     assert!(!ok.is_null(), "{ok}");
 }
+
+#[test]
+fn song_overview_rejects_unknown_expected_levels_section() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "overview-expected-levels", 1);
+    let bad = run_result(
+        &mut domain,
+        "yeban_get_song_overview",
+        json!({ "scoreOnly": true, "expected_levels": { "Chorus": 5 } }),
+    );
+    let has_chorus = run_result(
+        &mut domain,
+        "yeban_get_song_overview",
+        json!({ "scoreOnly": true, "expected_levels": { "Chorus": 5 } }),
+    );
+    // fixture 可能自带或没有 Chorus 段落：若没有则必须响亮拒绝未知键。
+    if has_chorus["status"] == json!("error") {
+        assert_eq!(bad["status"], json!("error"), "{bad}");
+        assert_eq!(
+            bad.pointer("/error/data/reason"),
+            Some(&json!("unknownExpectedLevelSection")),
+            "{bad}"
+        );
+    } else {
+        let bogus = run_result(
+            &mut domain,
+            "yeban_get_song_overview",
+            json!({ "scoreOnly": true, "expected_levels": { "BogusSection": 3 } }),
+        );
+        assert_eq!(bogus["status"], json!("error"), "{bogus}");
+        assert_eq!(
+            bogus.pointer("/error/data/reason"),
+            Some(&json!("unknownExpectedLevelSection")),
+            "{bogus}"
+        );
+    }
+    let untitled = run_tool(
+        &mut domain,
+        "yeban_get_song_overview",
+        json!({ "scoreOnly": true, "expected_levels": { "Untitled": 3 } }),
+    );
+    assert_eq!(untitled["scoreOnly"], json!(true), "{untitled}");
+}
