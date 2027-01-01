@@ -770,6 +770,11 @@ pub struct StemBatch {
     pub duration_source: &'static str,
     /// T-FIX-2020754: exportEnd 截断/回退警告（无则 `None`）。
     pub export_end_warning: Option<Value>,
+    /// `ISS-MYCEFC9P-3C7707`：本次调用是否带 `overwrite:true`（回执/manifest/预览回显）。
+    pub overwrite: bool,
+    /// `ISS-MYCEFC9P-3C7707`：本次被覆盖的既有文件（分轨目标 + 既有 manifest）；
+    /// `overwrite=false` 时恒为空。
+    pub overwritten_files: Vec<PathBuf>,
 }
 
 impl StemBatch {
@@ -881,6 +886,7 @@ impl StemBatch {
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
+        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
@@ -951,6 +957,7 @@ impl StemBatch {
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
+        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
         insert_zero_stem_warning(&mut value, self.stems.len());
         value
     }
@@ -1034,6 +1041,7 @@ impl StemBatch {
         self.insert_duration_disclosure(&mut value);
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_duplicate_track_ids_warning(&mut value, &self.request.duplicate_track_ids);
+        insert_overwrite_disclosure(&mut value, self.overwrite, &self.overwritten_files);
         insert_zero_stem_warning(&mut value, completed.len());
         if self.cancelled {
             value["cancelled"] = json!(true);
@@ -1190,6 +1198,56 @@ pub fn duplicate_track_ids_warning(duplicate_ids: &[EntityId]) -> Value {
         "message": "实参 `trackIds` 含重复轨 id：已按首次出现顺序去重后导出（同一轨只导一次）；request.trackIds 是去重后的列表。",
         "hint": "逐项核对输入看 `duplicateTrackIds`；子集导出每个轨 id 只列一次即可。",
     })
+}
+
+/// `overwrite:true` 覆盖既有文件的明确披露（`ISS-MYCEFC9P-3C7707`）。
+#[must_use]
+pub fn overwritten_files_warning(files: &[PathBuf]) -> Value {
+    let paths = files
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>();
+    let count = paths.len();
+    json!({
+        "code": "existingFilesOverwritten",
+        "severity": "warning",
+        "blocking": false,
+        "overwrittenFiles": paths,
+        "overwrittenCount": count,
+        "message": "overwrite=true 覆盖了既有文件（按确认清单原子替换）；被覆盖文件见 overwrittenFiles。",
+        "hint": "需要保留旧产物时换一个空 outDir 或先备份；新回执/manifest 描述的只是本次导出的文件。",
+    })
+}
+
+/// 回执 / manifest / 预览共用：回显 `overwrite` 并披露被覆盖的既有文件。
+pub(crate) fn insert_overwrite_disclosure(
+    value: &mut Value,
+    overwrite: bool,
+    overwritten_files: &[PathBuf],
+) {
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    object.insert("overwrite".to_owned(), json!(overwrite));
+    if overwritten_files.is_empty() {
+        return;
+    }
+    object.insert(
+        "overwrittenFiles".to_owned(),
+        json!(
+            overwritten_files
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+        ),
+    );
+    let warning = overwritten_files_warning(overwritten_files);
+    match object.get_mut("warnings") {
+        Some(Value::Array(existing)) => existing.push(warning),
+        _ => {
+            object.insert("warnings".to_owned(), Value::Array(vec![warning]));
+        }
+    }
 }
 
 fn insert_duplicate_track_ids_warning(value: &mut Value, duplicate_ids: &[EntityId]) {
@@ -1735,6 +1793,8 @@ fn cancelled_batch(
         pending_disclosure: None,
         duration_source: "auto.lastNote",
         export_end_warning: None,
+        overwrite: false,
+        overwritten_files: Vec::new(),
     }
 }
 
@@ -1969,18 +2029,27 @@ fn export_with_sink(
     // 超集（排队轨中后续被剔除的空轨/非源轨文件不会被写），多列安全、漏列拒绝。
     // 无确认清单（None）时既有目标一律冲突。确认通过后走暂存+原子提交。
     let conflicting_targets = existing_stem_targets(&stem_targets);
+    let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
+    enforce_windows_path_limit(&manifest_path, request)?;
+    let overwrite = confirmed_overwrite_targets.is_some();
+    let manifest_existed = manifest_path.symlink_metadata().is_ok();
+    let mut overwritten_files = Vec::new();
+    if overwrite {
+        overwritten_files.extend(conflicting_targets.iter().cloned());
+        if manifest_existed {
+            overwritten_files.push(manifest_path.clone());
+        }
+    }
     let mut unconfirmed_targets: Vec<PathBuf> = match confirmed_overwrite_targets {
         Some(confirmed) => conflicting_targets
             .iter()
             .filter(|path| !confirmed.contains(path))
             .cloned()
             .collect(),
-        None => conflicting_targets,
+        None => conflicting_targets.clone(),
     };
-    let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
-    enforce_windows_path_limit(&manifest_path, request)?;
     // ISS-MXX4R3W4：wav 与 manifest 同时已存在时，冲突回执必须一并列出两者。
-    let manifest_conflict = manifest_path.symlink_metadata().is_ok()
+    let manifest_conflict = manifest_existed
         && confirmed_overwrite_targets.is_none_or(|confirmed| !confirmed.contains(&manifest_path));
     if manifest_conflict {
         unconfirmed_targets.push(manifest_path.clone());
@@ -2559,6 +2628,8 @@ fn export_with_sink(
                     .is_some_and(|code| code.starts_with("exportEnd"))
             })
             .cloned(),
+        overwrite,
+        overwritten_files,
     })
 }
 

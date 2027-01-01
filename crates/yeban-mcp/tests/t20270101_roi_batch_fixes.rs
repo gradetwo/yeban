@@ -865,3 +865,75 @@ fn export_stems_duplicate_track_ids_dedup_is_disclosed_on_all_surfaces() {
     );
     assert_eq!(manifest["request"]["trackIds"], json!([a, b]));
 }
+
+#[test]
+fn export_stems_overwrite_discloses_echo_and_overwritten_files() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "stems-overwrite-disclose", 2);
+    let out_dir = scratch_dir("stems-overwrite-out");
+    let out_str = out_dir.to_string_lossy().into_owned();
+
+    let first = run_tool(
+        &mut domain,
+        "yeban_export_stems",
+        json!({ "outDir": out_str }),
+    );
+    assert_eq!(first["overwrite"], json!(false));
+    assert!(
+        first.get("overwrittenFiles").is_none(),
+        "clean export must not claim overwrites: {first}"
+    );
+    assert!(!json_has_code(&first, "existingFilesOverwritten"));
+
+    let preview = domain::preview(
+        &domain,
+        &call(
+            "yeban_export_stems",
+            json!({ "outDir": out_str, "overwrite": true, "dryRun": true }),
+        ),
+    )
+    .expect("overwrite preview");
+    assert_eq!(preview["overwrite"], json!(true));
+    assert!(
+        json_has_code(&preview, "existingFilesOverwritten"),
+        "dryRun overwrite must disclose overwritten files: {preview}"
+    );
+    assert!(
+        preview["overwrittenFiles"]
+            .as_array()
+            .is_some_and(|files| files.iter().any(|path| path
+                .as_str()
+                .is_some_and(|s| s.ends_with("stems-manifest.json")))),
+        "preview must list existing manifest: {preview}"
+    );
+
+    let reexport = run_tool(
+        &mut domain,
+        "yeban_export_stems",
+        json!({ "outDir": out_str, "overwrite": true }),
+    );
+    assert_eq!(reexport["overwrite"], json!(true));
+    assert!(
+        json_has_code(&reexport, "existingFilesOverwritten"),
+        "overwrite receipt must warn: {reexport}"
+    );
+    assert!(
+        reexport["overwrittenFiles"]
+            .as_array()
+            .is_some_and(|files| files.len() >= 3),
+        "receipt must list overwritten stems + manifest: {reexport}"
+    );
+
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(out_dir.join("stems-manifest.json")).expect("read manifest"),
+    )
+    .expect("parse manifest");
+    assert_eq!(manifest["overwrite"], json!(true));
+    assert!(json_has_code(&manifest, "existingFilesOverwritten"));
+    assert!(
+        manifest["overwrittenFiles"]
+            .as_array()
+            .is_some_and(|files| files.len() >= 3),
+        "manifest must list overwritten files: {manifest}"
+    );
+}

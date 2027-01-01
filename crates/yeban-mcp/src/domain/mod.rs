@@ -21118,6 +21118,15 @@ fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, 
         preview["sectionId"] = Value::from(section_id.to_canonical_string());
         preview["sectionName"] = Value::from(section_name.clone());
     }
+    let mut overwritten_files: Vec<std::path::PathBuf> = Vec::new();
+    if overwrite {
+        overwritten_files.extend(paths.iter().filter(|path| path.exists()).cloned());
+        let manifest_path = request.out_dir.join(stems::STEMS_MANIFEST_FILE_NAME);
+        if manifest_path.symlink_metadata().is_ok() {
+            overwritten_files.push(manifest_path);
+        }
+    }
+    stems::insert_overwrite_disclosure(&mut preview, overwrite, &overwritten_files);
     attach_export_pending_disclosure(domain, &mut preview);
     Ok(preview)
 }
