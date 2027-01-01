@@ -461,6 +461,11 @@ pub struct StemRequest {
     pub end_tick: Option<u64>,
     /// section 寻址时的 `(id, name)` 回显（ISS-MY9ZPVUY-F1C0BF）。
     pub section: Option<(EntityId, String)>,
+    /// T-FIX-2021333 (ISS-MYCEFC9P-3C7707): caller explicitly allowed
+    /// replacing existing stem files and the manifest (default `false`:
+    /// existing targets refuse with CONFLICT). Echoed in every request
+    /// surface so a successful overwrite is never silent about its mode.
+    pub overwrite: bool,
 }
 
 impl StemRequest {
@@ -483,6 +488,7 @@ impl StemRequest {
             "endTick": self.end_tick,
             "sectionId": self.section.as_ref().map(|(id, _)| id.to_canonical_string()),
             "sectionName": self.section.as_ref().map(|(_, name)| name.clone()),
+            "overwrite": self.overwrite,
         })
     }
 
@@ -758,6 +764,16 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
             ));
         }
     };
+    let overwrite = match arguments.get("overwrite") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(other) => {
+            return Err(Fault::invalid_param(
+                "`overwrite` must be a boolean",
+                json!({ "field": "overwrite", "received": other }),
+            ));
+        }
+    };
     let start_tick = parse_tick_argument(arguments, "startTick")?;
     let end_tick = parse_tick_argument(arguments, "endTick")?;
     if let (Some(start), Some(end)) = (start_tick, end_tick)
@@ -777,6 +793,7 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
         start_tick,
         end_tick,
         section: None,
+        overwrite,
     })
 }
 
@@ -1077,6 +1094,11 @@ pub struct StemBatch {
     pub duration_source: &'static str,
     /// T-FIX-2020754: exportEnd 截断/回退警告（无则 `None`）。
     pub export_end_warning: Option<Value>,
+    /// T-FIX-2021333 (ISS-MYCEFC9P-3C7707): target files that already
+    /// existed at preflight and this batch replaces (stem WAVs plus the
+    /// manifest when present). Empty when nothing pre-existed, so the
+    /// response and manifest only disclose an overwrite that happened.
+    pub overwritten_paths: Vec<PathBuf>,
 }
 
 impl StemBatch {
@@ -1200,6 +1222,7 @@ impl StemBatch {
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_zero_stem_warning(&mut value, completed.len());
         insert_stale_cleanup(&mut value, stale_cleanup);
+        insert_overwritten_disclosure(&mut value, &self.overwritten_paths);
         if self.cancelled {
             value["cancelled"] = json!(true);
         }
@@ -1363,6 +1386,7 @@ impl StemBatch {
         insert_pending_disclosure(&mut value, &self.pending_disclosure);
         insert_zero_stem_warning(&mut value, completed.len());
         insert_stale_cleanup(&mut value, stale_cleanup);
+        insert_overwritten_disclosure(&mut value, &self.overwritten_paths);
         if self.cancelled {
             value["cancelled"] = json!(true);
             value["partial"] = json!(true);
@@ -1497,6 +1521,51 @@ pub fn zero_stem_warning() -> Value {
         "message": "本次分轨导出 stemCount=0：没有一条轨产生 stem（空轨/静音/无通路见 skippedTracks），outDir 里只有 manifest",
         "hint": "工程没有可导出的分轨内容（空工程为 0 片段/0 素材）：先添加轨道并写入 MIDI 音符或音频片段摆放，或检查 skippedTracks 的静音/无通路原因，再重新导出；不要把本次成功读作完整交付。",
     })
+}
+
+/// T-FIX-2021333: structured overwrite disclosure shared by the response
+/// and the manifest. Only fires when pre-existing targets were actually
+/// replaced; a fresh export and a refused `overwrite:false` export carry
+/// no overwritten claim.
+fn insert_overwritten_disclosure(value: &mut Value, overwritten_paths: &[PathBuf]) {
+    if overwritten_paths.is_empty() {
+        return;
+    }
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    let paths: Vec<String> = overwritten_paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    object.insert("overwrittenPaths".to_owned(), json!(paths));
+    object.insert("overwrittenCount".to_owned(), json!(paths.len()));
+    let warning = json!({
+        "code": "existingFilesOverwritten",
+        "severity": "warning",
+        "blocking": false,
+        "overwrittenPaths": paths,
+        "message": format!(
+            "overwrite=true replaced {} pre-existing file(s): {}",
+            paths.len(),
+            paths.join(", ")
+        ),
+        "hint": "These files held previous content that this export replaced; re-export to a fresh outDir if the old files must be kept.",
+    });
+    match object.get_mut("warnings") {
+        Some(Value::Array(existing)) => existing.push(warning),
+        _ => {
+            object.insert("warnings".to_owned(), Value::Array(vec![warning]));
+        }
+    }
+    if let Some(count) = object
+        .get("warnings")
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        && object.contains_key("warningCount")
+    {
+        object.insert("warningCount".to_owned(), Value::from(count));
+    }
 }
 
 fn insert_zero_stem_warning(value: &mut Value, stem_count: usize) {
@@ -1789,6 +1858,11 @@ pub fn export_with_overwrite(
     assets: &dyn render::AssetStore,
     overwrite: bool,
 ) -> Result<StemBatch, Fault> {
+    // T-FIX-2021333: the batch request echo must carry the effective
+    // overwrite value even when a caller passes it beside the request.
+    let mut request = request.clone();
+    request.overwrite = overwrite;
+    let request = &request;
     let all_existing: Vec<PathBuf> = if overwrite {
         let mut paths = Vec::new();
         if let Ok(entries) = std::fs::read_dir(&request.out_dir) {
@@ -2026,6 +2100,8 @@ fn cancelled_batch(
         pending_disclosure: None,
         duration_source: "auto.lastNote",
         export_end_warning: None,
+        // Cancelled batches commit nothing, so nothing was overwritten.
+        overwritten_paths: Vec::new(),
     }
 }
 
@@ -2285,6 +2361,13 @@ fn export_with_sink(
         return Err(collisions_fault(&unconfirmed_targets, why));
     }
     store::guard_file_output(&manifest_path, Some(project_path), "json")?;
+    // T-FIX-2021333: preflight passed, so every pre-existing target here
+    // is confirmed for replacement; record exactly those paths (stem
+    // WAVs plus a pre-existing manifest) for response/manifest disclosure.
+    let mut overwritten_paths = existing_stem_targets(&stem_targets);
+    if manifest_path.symlink_metadata().is_ok() {
+        overwritten_paths.push(manifest_path.clone());
+    }
     let planned_ids = planned
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
@@ -2823,6 +2906,17 @@ fn export_with_sink(
             master,
         ));
     }
+    // T-FIX-2021333: only claim paths this batch actually replaces --
+    // completed stems, plus the manifest unless a zero-commit cancel
+    // leaves the old manifest untouched.
+    let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
+    let overwritten_paths: Vec<PathBuf> = overwritten_paths
+        .into_iter()
+        .filter(|path| {
+            stems.iter().any(|row| &row.path == path)
+                || (path == &manifest_path && !(cancelled && stems.is_empty()))
+        })
+        .collect();
     Ok(StemBatch {
         request: request.clone(),
         stems,
@@ -2850,6 +2944,7 @@ fn export_with_sink(
                     .is_some_and(|code| code.starts_with("exportEnd"))
             })
             .cloned(),
+        overwritten_paths,
     })
 }
 

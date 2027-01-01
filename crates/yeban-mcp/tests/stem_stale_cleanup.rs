@@ -46,6 +46,7 @@ fn request(out_dir: &Path) -> StemRequest {
         start_tick: None,
         end_tick: None,
         section: None,
+        overwrite: false,
     }
 }
 

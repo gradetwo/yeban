@@ -351,6 +351,7 @@ pub fn existing_target_files(
         start_tick: None,
         end_tick: None,
         section: None,
+        overwrite: false,
     };
     let mut targets: Vec<std::path::PathBuf> = stems::stem_target_paths(project, &request)
         .into_iter()
@@ -584,7 +585,10 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
             Value::Array(ids.iter().map(|id| Value::from(id.clone())).collect()),
         );
     }
-    let request = stems::validate(locale_of(lang), &arguments)?;
+    let mut request = stems::validate(locale_of(lang), &arguments)?;
+    // T-FIX-2021333: a GUI-confirmed overwrite set is the effective
+    // overwrite mode; echo it in the manifest request like MCP does.
+    request.overwrite = confirmed_overwrite_targets.is_some();
     let pool = BorrowedAssetStore(
         assets
             .iter()
