@@ -20,6 +20,8 @@ pub mod coupled_presets;
 pub mod coupled_strings;
 /// 基于三大统一无源物理内核的中国民乐管乐引擎（唢呐、陶埙、竹笛、洞箫）与 CMA-ES 预筛器。
 pub mod coupled_winds;
+/// 9 大中国民族耦合声学物理建模乐器的统一实时 MIDI/CC 声部封装（零堆分配）。
+pub mod coupled_folk_voice;
 pub mod deesser;
 pub mod delay;
 pub mod denoise;

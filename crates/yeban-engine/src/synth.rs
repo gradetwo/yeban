@@ -2201,9 +2201,20 @@ impl FolkVoiceChannel {
     }
 
     fn silence(&mut self) {
-        self.voice = FolkVoice::new();
+        self.voice.reset();
         self.current_pitch = None;
         self.end_sample = 0;
+        self.live = false;
+    }
+
+    /// 槽位重绑/静音时的零堆分配原地复位（保留 `FolkVoice` 内部预分配缓冲）。
+    fn reset_empty(&mut self, sample_rate: f32) {
+        self.sample_rate = sample_rate;
+        self.tone = None;
+        self.voice.reset();
+        self.current_pitch = None;
+        self.end_sample = 0;
+        self.output_gain = 1.0;
         self.live = false;
     }
 
@@ -2375,6 +2386,31 @@ impl TrackSlot {
             mpe_channels: [MpeChannelState::default(); 16],
             pedal_pending: [false; 128],
         }
+    }
+
+    /// 原地清空槽位（零堆分配、零释放，供实时线程槽位重绑与 A/B 试听分支复用）。
+    fn reset_empty(&mut self, sample_rate: u32) {
+        let sr = sanitise_sample_rate(sample_rate);
+        self.assigned = false;
+        self.present = false;
+        self.id = EntityId::default();
+        self.cursor = 0;
+        self.tone = ToneParams::bypass();
+        self.synth = PolySynth::new(sample_rate);
+        self.modal = ModalVoicePool::new(sr);
+        self.folk.reset_empty(sr);
+        self.synth_stage = SynthTimbreStage::new();
+        self.gain_scale = 0.0;
+        self.sfz = SfzVoicePool::new(sr);
+        self.live_position = 0;
+        self.live_sfz = false;
+        self.live_drum = false;
+        self.pedal_down = false;
+        self.cc_values = [0u8; 128];
+        self.cc_values[7] = 127;
+        self.cc_values[11] = 127;
+        self.mpe_channels = [MpeChannelState::default(); 16];
+        self.pedal_pending = [false; 128];
     }
 }
 
@@ -2622,7 +2658,7 @@ impl SynthEngine {
         }
         if self.assigned_len < self.slots.len() {
             let index = self.assigned_len;
-            self.slots[index] = TrackSlot::empty(sample_rate);
+            self.slots[index].reset_empty(sample_rate);
             self.slots[index]
                 .synth
                 .set_steal_fade_frames(self.steal_fade_frames);
@@ -3132,6 +3168,7 @@ impl SynthEngine {
         self.slots[index].cc_values[11] = cc11;
         if self.slots[index].folk.armed() {
             self.slots[index].folk.set_cc(11, cc11);
+            self.slots[index].folk.set_cc(74, cc74);
         }
         self.slots[index]
             .synth
@@ -3665,7 +3702,7 @@ impl SynthEngine {
             }
             if self.assigned_len < capacity {
                 let index = self.assigned_len;
-                self.slots[index] = TrackSlot::empty(sample_rate_u32);
+                self.slots[index].reset_empty(sample_rate_u32);
                 self.slots[index]
                     .synth
                     .set_steal_fade_frames(self.steal_fade_frames);
@@ -3852,7 +3889,7 @@ impl SynthEngine {
             }
             if self.group_assigned_len < self.group_keys.len() {
                 let index = self.group_assigned_len;
-                self.group_slots[index] = TrackSlot::empty(sample_rate_u32);
+                self.group_slots[index].reset_empty(sample_rate_u32);
                 self.group_slots[index].assigned = true;
                 self.group_slots[index].present = true;
                 self.group_slots[index].id = track;
@@ -5236,6 +5273,66 @@ mod timbre_law_engine_tests {
                 "string instrument idx={idx} must render finite energy after CC & keyswitches"
             );
             assert!(ch.note_off_live(69));
+        }
+    }
+
+    #[test]
+    fn all_nine_coupled_folk_instruments_respond_to_full_cc_and_keyswitches() {
+        // 全部 9 大 40 维 HL 耦合民族乐器：二胡(0)、竹笛(2)、洞箫(3)、陶埙(4)、古琴(5)、琵琶(6)、唢呐(7)、三弦(9)、古筝(16)
+        let cases: &[(usize, u8, f32)] = &[
+            (0, 69, 440.0),   // 二胡 A4
+            (2, 74, 587.33),  // 竹笛 D5
+            (3, 67, 392.00),  // 洞箫 G4
+            (4, 62, 293.66),  // 陶埙 D4
+            (5, 55, 196.00),  // 古琴 G3
+            (6, 67, 392.00),  // 琵琶 G4
+            (7, 69, 440.00),  // 唢呐 A4
+            (9, 62, 293.66),  // 三弦 D4
+            (16, 69, 440.00), // 古筝 A4
+        ];
+        for &(idx, midi, hz) in cases {
+            let dev = builtin_folk_law_device(EntityId::new(), idx);
+            let tone = ToneParams::from_devices(&[dev]);
+            let mut ch = FolkVoiceChannel::new(48_000.0);
+            ch.set_params(tone.folk());
+
+            // 全套 MIDI CC：CC1 揉弦、CC2 气控、CC5 滑音、CC11 表达、CC64 延音、CC68 连奏、CC74 明亮度
+            ch.set_cc(1, 108);
+            ch.set_cc(2, 118);
+            ch.set_cc(5, 80);
+            ch.set_cc(11, 115);
+            ch.set_cc(64, 127);
+            ch.set_cc(68, 127);
+            ch.set_cc(74, 96);
+
+            // Keyswitch C#0 (13) 预置上滑音
+            ch.note_on(u64::MAX, 13, 90, 17.32, 1.0);
+            assert!(!ch.has_active(), "keyswitch should not trigger audio (idx={idx})");
+
+            ch.note_on(u64::MAX, midi, 104, hz, 1.0);
+            assert!(ch.has_active(), "melody note should activate coupled voice (idx={idx})");
+
+            let mut l = [0.0f32; 4096];
+            let mut r = [0.0f32; 4096];
+            ch.render_stereo(0, &mut l, &mut r);
+
+            // CC20 Zone 2（花舌/轮指/泛音/打音）
+            ch.set_cc(20, 72);
+            ch.render_stereo(4096, &mut l, &mut r);
+
+            // CC20 Zone 3（句尾回滑音/哭腔）
+            ch.set_cc(20, 112);
+            ch.render_stereo(8192, &mut l, &mut r);
+
+            let energy: f32 = l.iter().zip(r.iter()).map(|(a, b)| a * a + b * b).sum();
+            assert!(
+                energy.is_finite() && energy > 1e-3,
+                "coupled folk idx={idx} must render finite energy under full CC: energy={energy}"
+            );
+
+            // 抬起延音踏板并释音
+            ch.set_cc(64, 0);
+            assert!(ch.note_off_live(midi));
         }
     }
 

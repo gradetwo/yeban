@@ -649,13 +649,10 @@ pub struct FolkVoice {
     metal_ratio: [f32; FOLK_METAL_MODES],
     // 自由簧协鸣附加相位（芦笙五度/八度和声簧管）
     symp_phase: f32,
-    // 实测模态 + 音高对齐残差混合声部（琵琶/古琴 YMR1）
-    mr_voice: crate::modal_residual::ModalResidualVoice,
-    mr_active: bool,
-    // 古琴数字波导物理建模声部（无品滑音 + 动态丝弦摩擦 + 通透琴体滤波）
-    gq_dwg: crate::guqin_dwg::GuqinDwgVoice,
-    gq_dwg_active: bool,
-    // 二胡双段弓弦粘滑数字波导 + 六角蟒皮多模态共振声部
+    // 9 大中国民族耦合声学物理建模声部（40 维 HL 标定：二胡/竹笛/洞箫/陶埙/唢呐/古琴/琵琶/三弦/古筝）
+    coupled: Box<crate::coupled_folk_voice::CoupledFolkVoice>,
+    coupled_active: bool,
+    // 马头琴双段弓弦数字波导声部（二胡已升级至 coupled）
     erhu_dwg: crate::erhu_dwg::ErhuDwgVoice,
     erhu_dwg_active: bool,
     plucked_dwg: crate::plucked_dwg::PluckedDwgVoice,
@@ -766,10 +763,8 @@ impl FolkVoice {
             metal_decay: [0.999; FOLK_METAL_MODES],
             metal_ratio: [1.0; FOLK_METAL_MODES],
             symp_phase: 0.0,
-            mr_voice: crate::modal_residual::ModalResidualVoice::new(),
-            mr_active: false,
-            gq_dwg: crate::guqin_dwg::GuqinDwgVoice::new(),
-            gq_dwg_active: false,
+            coupled: Box::new(crate::coupled_folk_voice::CoupledFolkVoice::new()),
+            coupled_active: false,
             erhu_dwg: crate::erhu_dwg::ErhuDwgVoice::new(),
             erhu_dwg_active: false,
             plucked_dwg: crate::plucked_dwg::PluckedDwgVoice::new(),
@@ -864,53 +859,52 @@ impl FolkVoice {
         let legato = legato || (self.legato_pedal && self.active);
         let f0 = f0_hz.clamp(45.0, self.sr * 0.22);
         self.vel_norm = (f32::from(velocity.clamp(1, 127)) / 127.0).clamp(0.05, 1.0);
-        let is_guqin_ymr = law.kind == FolkKind::Plucked
-            && law.release_ms >= 350.0
-            && law.dimo_amount <= 0.16
-            && law.cavity_hp_hz <= 72.0;
-        let is_pipa_ymr = law.kind == FolkKind::Plucked
-            && law.release_ms >= 130.0
-            && law.release_ms <= 165.0
-            && law.cavity_hp_hz >= 140.0
-            && law.body_f2_hz >= 1150.0
-            && law.body_f2_hz <= 1400.0;
+        if let Some(coupled_inst) = crate::coupled_folk_voice::CoupledFolkInstrument::from_law(law) {
+            self.erhu_dwg_active = false;
+            self.erhu_dwg.reset();
+            self.plucked_dwg_active = false;
+            self.plucked_dwg.reset();
+            self.wind_dwg_active = false;
+            self.wind_dwg.reset();
+            self.reed_dwg_active = false;
+            self.reed_dwg.reset();
+            self.metal_modal_active = false;
+            self.metal_modal.reset();
+            self.coupled.note_on_hz(
+                self.sr,
+                coupled_inst,
+                f0,
+                self.vel_norm,
+                legato && self.coupled_active,
+                law.portamento_ms,
+                law.vib_rate_hz,
+                law.vib_depth_cents,
+                law.vib_delay_ms,
+            );
+            self.coupled_active = true;
+            self.active = true;
+            self.gate = true;
+            self.env = self.vel_norm;
+            return;
+        }
+
         let bowed_profile = if law.kind == FolkKind::Bowed {
-            if law.cavity_hp_hz >= 190.0 {
-                Some(crate::erhu_dwg::BowedProfile::Erhu)
-            } else {
-                Some(crate::erhu_dwg::BowedProfile::MorinKhuur)
-            }
+            Some(crate::erhu_dwg::BowedProfile::MorinKhuur)
         } else {
             None
         };
-        let plucked_profile = if law.kind == FolkKind::Plucked && !is_guqin_ymr && !is_pipa_ymr {
-            if law.release_ms >= 350.0 {
-                Some(crate::plucked_dwg::PluckedProfile::Guzheng)
-            } else if law.release_ms >= 200.0 {
-                Some(crate::plucked_dwg::PluckedProfile::Zhongruan)
-            } else {
-                Some(crate::plucked_dwg::PluckedProfile::Sanxian)
-            }
+        let plucked_profile = if law.kind == FolkKind::Plucked {
+            Some(crate::plucked_dwg::PluckedProfile::Zhongruan)
         } else {
             None
         };
         let wind_profile = if law.kind == FolkKind::BambooWind {
-            if law.dimo_amount > 0.15 {
-                Some(crate::wind_dwg::WindProfile::Dizi)
-            } else if law.harmonic_rolloff >= 2.2 {
-                Some(crate::wind_dwg::WindProfile::Xun)
-            } else if law.cavity_hp_hz >= 150.0 {
-                Some(crate::wind_dwg::WindProfile::Dongxiao)
-            } else {
-                Some(crate::wind_dwg::WindProfile::MiaoDatongxiao)
-            }
+            Some(crate::wind_dwg::WindProfile::MiaoDatongxiao)
         } else {
             None
         };
         let reed_profile = if law.kind == FolkKind::FreeReed {
-            if law.cavity_hp_hz >= 300.0 {
-                Some(crate::reed_dwg::ReedProfile::Suona)
-            } else if law.dimo_amount >= 0.30 {
+            if law.dimo_amount >= 0.30 {
                 Some(crate::reed_dwg::ReedProfile::Lusheng)
             } else if law.cavity_hp_hz >= 170.0 {
                 Some(crate::reed_dwg::ReedProfile::Hulusi)
@@ -929,65 +923,10 @@ impl FolkVoice {
         } else {
             None
         };
-        if is_pipa_ymr {
-            self.gq_dwg_active = false;
-            self.gq_dwg.reset();
-            self.erhu_dwg_active = false;
-            self.erhu_dwg.reset();
-            self.plucked_dwg_active = false;
-            self.plucked_dwg.reset();
-            self.wind_dwg_active = false;
-            self.wind_dwg.reset();
-            self.reed_dwg_active = false;
-            self.reed_dwg.reset();
-            self.metal_modal_active = false;
-            self.metal_modal.reset();
-            self.mr_active = self.mr_voice.trigger(
-                crate::modal_residual::PIPA_YMR1,
-                self.sr,
-                f0,
-                self.vel_norm,
-                0.012,
-            );
-            if self.mr_active {
-                self.active = true;
-                self.gate = true;
-                self.env = self.vel_norm;
-                return;
-            }
-        } else if is_guqin_ymr {
-            self.mr_active = false;
-            self.mr_voice.reset();
-            self.erhu_dwg_active = false;
-            self.erhu_dwg.reset();
-            self.plucked_dwg_active = false;
-            self.plucked_dwg.reset();
-            self.wind_dwg_active = false;
-            self.wind_dwg.reset();
-            self.reed_dwg_active = false;
-            self.reed_dwg.reset();
-            self.metal_modal_active = false;
-            self.metal_modal.reset();
-            self.gq_dwg.note_on_hz(
-                self.sr,
-                f0,
-                self.vel_norm,
-                legato && self.gq_dwg_active,
-                law.portamento_ms,
-                law.vib_rate_hz,
-                law.vib_depth_cents,
-                law.vib_delay_ms,
-            );
-            self.gq_dwg_active = true;
-            self.active = true;
-            self.gate = true;
-            self.env = self.vel_norm;
-            return;
-        } else if let Some(b_prof) = bowed_profile {
-            self.mr_active = false;
-            self.mr_voice.reset();
-            self.gq_dwg_active = false;
-            self.gq_dwg.reset();
+
+        if let Some(b_prof) = bowed_profile {
+            self.coupled_active = false;
+            self.coupled.reset();
             self.plucked_dwg_active = false;
             self.plucked_dwg.reset();
             self.wind_dwg_active = false;
@@ -1016,10 +955,8 @@ impl FolkVoice {
             self.env = self.vel_norm;
             return;
         } else if let Some(p_prof) = plucked_profile {
-            self.mr_active = false;
-            self.mr_voice.reset();
-            self.gq_dwg_active = false;
-            self.gq_dwg.reset();
+            self.coupled_active = false;
+            self.coupled.reset();
             self.erhu_dwg_active = false;
             self.erhu_dwg.reset();
             self.plucked_dwg.note_on_hz(
@@ -1045,10 +982,8 @@ impl FolkVoice {
             self.env = self.vel_norm;
             return;
         } else if let Some(w_prof) = wind_profile {
-            self.mr_active = false;
-            self.mr_voice.reset();
-            self.gq_dwg_active = false;
-            self.gq_dwg.reset();
+            self.coupled_active = false;
+            self.coupled.reset();
             self.erhu_dwg_active = false;
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
@@ -1074,10 +1009,8 @@ impl FolkVoice {
             self.env = self.vel_norm;
             return;
         } else if let Some(r_prof) = reed_profile {
-            self.mr_active = false;
-            self.mr_voice.reset();
-            self.gq_dwg_active = false;
-            self.gq_dwg.reset();
+            self.coupled_active = false;
+            self.coupled.reset();
             self.erhu_dwg_active = false;
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
@@ -1103,10 +1036,8 @@ impl FolkVoice {
             self.env = self.vel_norm;
             return;
         } else if let Some(m_prof) = metal_profile {
-            self.mr_active = false;
-            self.mr_voice.reset();
-            self.gq_dwg_active = false;
-            self.gq_dwg.reset();
+            self.coupled_active = false;
+            self.coupled.reset();
             self.erhu_dwg_active = false;
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
@@ -1124,10 +1055,8 @@ impl FolkVoice {
             self.env = self.vel_norm;
             return;
         } else {
-            self.mr_active = false;
-            self.mr_voice.reset();
-            self.gq_dwg_active = false;
-            self.gq_dwg.reset();
+            self.coupled_active = false;
+            self.coupled.reset();
             self.erhu_dwg_active = false;
             self.erhu_dwg.reset();
             self.plucked_dwg_active = false;
@@ -1545,9 +1474,8 @@ impl FolkVoice {
         let g_s = grace_semis.clamp(-7.0, 7.0);
         let g_ms = grace_ms.clamp(35.0, 260.0);
         self.pending_grace = Some((g_s, g_ms));
+        self.coupled.set_grace_slide(g_s, g_ms);
         self.erhu_dwg.set_next_grace_slide(g_s, g_ms);
-        self.gq_dwg.set_next_grace_slide(g_s, g_ms);
-        self.mr_voice.set_next_grace_slide(g_s, g_ms);
         self.plucked_dwg.set_next_grace_slide(g_s, g_ms);
         self.wind_dwg.set_next_grace_slide(g_s, g_ms);
         self.reed_dwg.set_next_grace_slide(g_s, g_ms);
@@ -1557,26 +1485,25 @@ impl FolkVoice {
     #[inline]
     pub fn clear_pending_ornament(&mut self) {
         self.pending_grace = None;
+        self.coupled.clear_pending_ornament();
         self.plucked_dwg.clear_pending_ornament();
         self.wind_dwg.clear_pending_ornament();
         self.reed_dwg.clear_pending_ornament();
     }
 
-    /// 在当前发声长音/余韵中触发一次左手打音 / 掐起 / 带起（覆盖全部拉弦与弹拨乐器）。
+    /// 在当前发声长音/余韵中触发一次左手打音 / 掐起 / 带起（覆盖全部拉弦、弹拨与吹管乐器）。
     #[inline]
     pub fn trigger_finger_tap(&mut self, semis: f32, dur_ms: f32) {
-        if self.erhu_dwg_active {
+        if self.coupled_active {
+            self.coupled.trigger_finger_tap(semis, dur_ms);
+        } else if self.erhu_dwg_active {
             self.erhu_dwg.trigger_finger_tap(semis, dur_ms);
-        } else if self.gq_dwg_active {
-            self.gq_dwg.trigger_finger_tap(semis, dur_ms);
         } else if self.plucked_dwg_active {
             self.plucked_dwg.trigger_finger_tap(semis, dur_ms);
         } else if self.wind_dwg_active {
             self.wind_dwg.trigger_finger_tap(semis, dur_ms);
         } else if self.reed_dwg_active {
             self.reed_dwg.trigger_finger_tap(semis, dur_ms);
-        } else if self.mr_active {
-            self.mr_voice.trigger_finger_tap(semis, dur_ms);
         } else if self.active {
             self.tap_semis = semis.clamp(0.5, 5.0);
             self.tap_dur_sec = (dur_ms * 0.001).clamp(0.025, 0.095);
@@ -1585,21 +1512,19 @@ impl FolkVoice {
         }
     }
 
-    /// 在当前乐句尾音触发一次克制悠扬的回滑音 / 退复（覆盖全部拉弦与弹拨乐器）。
+    /// 在当前乐句尾音触发一次克制悠扬的回滑音 / 退复 / 哭腔（覆盖全部拉弦、弹拨与吹管乐器）。
     #[inline]
     pub fn trigger_tail_turn(&mut self, dip_semis: f32, dur_ms: f32) {
-        if self.erhu_dwg_active {
+        if self.coupled_active {
+            self.coupled.trigger_tail_turn(dip_semis, dur_ms);
+        } else if self.erhu_dwg_active {
             self.erhu_dwg.trigger_tail_turn(dip_semis, dur_ms);
-        } else if self.gq_dwg_active {
-            self.gq_dwg.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.plucked_dwg_active {
             self.plucked_dwg.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.wind_dwg_active {
             self.wind_dwg.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.reed_dwg_active {
             self.reed_dwg.trigger_tail_turn(dip_semis, dur_ms);
-        } else if self.mr_active {
-            self.mr_voice.trigger_tail_turn(dip_semis, dur_ms);
         } else if self.active {
             self.turn_dip_semis = if dip_semis.abs() < 0.2 {
                 -1.6
@@ -1613,12 +1538,16 @@ impl FolkVoice {
     }
 
     /// 实时响应标准 MIDI CC 控制（零堆分配）：
-    /// - `CC1`（Mod Wheel）：揉弦深度倍率（`0` = 直音，`64` = `1.0x`，`127` = `1.85x`）
+    /// - `CC1`（Mod Wheel）：揉弦/气震深度倍率（`0` = 直音，`64` = `1.0x`，`127` = `1.85x`）
+    /// - `CC2`（Breath Controller）：吹气气压/弓速/拨弦力度倍率（`0.25..1.18x`）
     /// - `CC5`（Portamento Time）：滑音时长倍率（`0` = `0.45x`，`64` = `1.0x`，`127` = `2.2x`）
-    /// - `CC11`（Expression）：运弓/拨弦动态表达倍率（`0` = `0.20x`，`100` ≈ `1.0x`，`127` = `1.20x`）
-    /// - `CC20`（Articulation Trigger）：`0..=31` 复位，`32..=63` 预置垫指上滑音，`64..=95` 触发打音，`96..=127` 触发句尾回滑音
+    /// - `CC11`（Expression）：运弓/吹奏/拨弦动态表达倍率（`0` = `0.20x`，`100` ≈ `1.0x`，`127` = `1.22x`）
+    /// - `CC20`（Articulation Trigger）：`0..=31` 复位，`32..=63` 预置垫指上滑音，`64..=95` 乐器专属技法（花舌/轮指/泛音/打音），`96..=127` 句尾回滑音/哭腔
+    /// - `CC64`（Sustain Pedal）：延音踏板
     /// - `CC68`（Legato Footswitch）：`>= 64` 强制连奏滑音
+    /// - `CC74`（Brightness / MPE Slide）：风门收紧度/口腔共振峰/俯仰吹/弓压明亮度/拨弦明亮度
     pub fn set_midi_cc(&mut self, cc: u8, value: u8) {
+        self.coupled.set_midi_cc(cc, value);
         let v = f32::from(value.min(127));
         match cc & 0x7F {
             1 => {
@@ -1629,8 +1558,6 @@ impl FolkVoice {
                 };
                 self.vib_scale_target = scale;
                 self.erhu_dwg.set_vibrato_scale(scale);
-                self.gq_dwg.set_vibrato_scale(scale);
-                self.mr_voice.set_vibrato_scale(scale);
                 self.plucked_dwg.set_vibrato_scale(scale);
                 self.wind_dwg.set_vibrato_scale(scale);
                 self.reed_dwg.set_vibrato_scale(scale);
@@ -1643,8 +1570,6 @@ impl FolkVoice {
                 };
                 self.porta_scale = scale;
                 self.erhu_dwg.set_portamento_scale(scale);
-                self.gq_dwg.set_portamento_scale(scale);
-                self.mr_voice.set_portamento_scale(scale);
                 self.plucked_dwg.set_portamento_scale(scale);
                 self.wind_dwg.set_portamento_scale(scale);
                 self.reed_dwg.set_portamento_scale(scale);
@@ -1653,8 +1578,6 @@ impl FolkVoice {
                 let scale = (0.20 + (v / 100.0) * 0.80).clamp(0.20, 1.22);
                 self.expr_target = scale;
                 self.erhu_dwg.set_expression(scale);
-                self.gq_dwg.set_expression(scale);
-                self.mr_voice.set_expression(scale);
                 self.plucked_dwg.set_expression(scale);
                 self.wind_dwg.set_expression(scale);
                 self.reed_dwg.set_expression(scale);
@@ -1664,11 +1587,13 @@ impl FolkVoice {
                 let zone = value / 32;
                 if zone != self.last_cc20_zone {
                     self.last_cc20_zone = zone;
-                    match zone {
-                        0 => self.clear_pending_ornament(),
-                        1 => self.set_grace_slide(-2.0, 92.0),
-                        2 => self.trigger_finger_tap(2.0, 46.0),
-                        _ => self.trigger_tail_turn(-1.6, 200.0),
+                    if !self.coupled_active {
+                        match zone {
+                            0 => self.clear_pending_ornament(),
+                            1 => self.set_grace_slide(-2.0, 92.0),
+                            2 => self.trigger_finger_tap(2.0, 46.0),
+                            _ => self.trigger_tail_turn(-1.6, 200.0),
+                        }
                     }
                 }
             }
@@ -1701,11 +1626,8 @@ impl FolkVoice {
     #[inline]
     pub fn note_off(&mut self) {
         self.gate = false;
-        if self.mr_active {
-            self.mr_voice.note_off();
-        }
-        if self.gq_dwg_active {
-            self.gq_dwg.note_off();
+        if self.coupled_active {
+            self.coupled.note_off();
         }
         if self.erhu_dwg_active {
             self.erhu_dwg.note_off();
@@ -1722,6 +1644,29 @@ impl FolkVoice {
         if self.metal_modal_active {
             self.metal_modal.note_off();
         }
+    }
+
+    /// 原地静音并复位发声状态（零堆分配，适用于实时线程 `silence()`）。
+    pub fn reset(&mut self) {
+        self.active = false;
+        self.gate = false;
+        self.env = 0.0;
+        self.slide_active = false;
+        self.tap_active = false;
+        self.turn_active = false;
+        self.pending_grace = None;
+        self.coupled_active = false;
+        self.coupled.reset();
+        self.erhu_dwg_active = false;
+        self.erhu_dwg.reset();
+        self.plucked_dwg_active = false;
+        self.plucked_dwg.reset();
+        self.wind_dwg_active = false;
+        self.wind_dwg.reset();
+        self.reed_dwg_active = false;
+        self.reed_dwg.reset();
+        self.metal_modal_active = false;
+        self.metal_modal.reset();
     }
 
     /// 当前声部是否仍在发声或余韵衰减中。
@@ -1746,6 +1691,14 @@ impl FolkVoice {
     pub fn process_stereo(&mut self) -> (f32, f32) {
         if !self.active {
             return (0.0, 0.0);
+        }
+        if self.coupled_active {
+            let out = self.coupled.process_stereo();
+            if !self.coupled.is_active() {
+                self.coupled_active = false;
+                self.active = false;
+            }
+            return out;
         }
         if self.plucked_dwg_active {
             let out = self.plucked_dwg.process_stereo();
@@ -1779,25 +1732,11 @@ impl FolkVoice {
             }
             return out;
         }
-        if self.mr_active || self.gq_dwg_active || self.erhu_dwg_active {
-            let s = if self.erhu_dwg_active {
+        if self.erhu_dwg_active {
+            let s = {
                 let out = self.erhu_dwg.process_sample();
                 if !self.erhu_dwg.is_active() {
                     self.erhu_dwg_active = false;
-                    self.active = false;
-                }
-                out
-            } else if self.gq_dwg_active {
-                let out = self.gq_dwg.next_sample();
-                if !self.gq_dwg.is_active() {
-                    self.gq_dwg_active = false;
-                    self.active = false;
-                }
-                out
-            } else {
-                let out = self.mr_voice.next_sample();
-                if !self.mr_voice.is_active() {
-                    self.mr_active = false;
                     self.active = false;
                 }
                 out
