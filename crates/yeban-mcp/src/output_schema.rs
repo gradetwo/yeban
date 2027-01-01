@@ -2786,6 +2786,7 @@ pub struct SongOverview {
 
 /// 工程状态补充摘要（解决 `get_song_overview` / `compare_song_snapshots` 盲区）。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProjectStateSummary {
     /// 场景数。
     pub scene_count: usize,
@@ -2814,6 +2815,7 @@ pub struct ProjectStateSummary {
 
 /// `repetition`（设计稿 §8.2 追加，schema 1.1）：段内自相似度摘要。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RepetitionSummary {
     /// 相似度最高的前 5 对小节（降序；间隔 ≥ 4 小节）。
     pub best_matches: Vec<BestMatch>,
@@ -2825,6 +2827,7 @@ pub struct RepetitionSummary {
 
 /// `repetition.best_matches[]` 的一条。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BestMatch {
     /// 较早的小节（1 起）。
     pub bar_a: u64,
@@ -2836,6 +2839,7 @@ pub struct BestMatch {
 
 /// `repetition.repeated_passages[]` 的一条。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RepeatedPassage {
     /// 重复段的小节区间 `[起, 止]`（含端点）。
     pub bars: [u64; 2],
@@ -2847,6 +2851,7 @@ pub struct RepeatedPassage {
 
 /// `frequency_clash`（设计稿 §8.2 追加，schema 1.2；Wang 2026-11-11 13:17 定：
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FrequencyClashSummary {
     /// 重叠组总数（截断前）。
     pub total_groups: u64,
@@ -2860,6 +2865,7 @@ pub struct FrequencyClashSummary {
 
 /// `frequency_clash.bar_overlaps[]` 的一条。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BarOverlap {
     /// 小节号（1 起）。
     pub bar: u64,
@@ -2871,6 +2877,7 @@ pub struct BarOverlap {
 
 /// `frequency_clash.entries[]` 的一条。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FrequencyClashEntry {
     /// 小节号（1 起）。
     pub bar: u64,
@@ -2894,6 +2901,7 @@ pub struct FrequencyClashEntry {
 
 /// `frequency_clash.entries[]` 里的一条轨引用。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ClashTrackRef {
     /// 轨 id（`EntityId` 的规范字符串）。
     pub track_id: String,
@@ -2903,6 +2911,7 @@ pub struct ClashTrackRef {
 
 /// `song_meta`（设计稿 §8.2）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SongMeta {
     /// 总小节数。
     pub total_bars: u64,
@@ -2921,6 +2930,7 @@ pub struct SongMeta {
 
 /// `structural_summary`（设计稿 §8.2）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StructuralSummary {
     /// 张力最高的小节号（`bar_series` 里 `tension` 最大那一行）。
     pub climax_bar: u64,
@@ -2934,6 +2944,7 @@ pub struct StructuralSummary {
 
 /// `detected_anomalies[]` 的一条（设计稿 §8.2）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DetectedAnomaly {
     /// 异常覆盖的小节区间 `[起, 止]`（含端点）。
     pub bars: [u64; 2],
@@ -2946,6 +2957,7 @@ pub struct DetectedAnomaly {
 
 /// `bar_series[]` 的一行（设计稿 §8.2）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BarRow {
     /// 小节号（1 起）。
     pub bar: u64,

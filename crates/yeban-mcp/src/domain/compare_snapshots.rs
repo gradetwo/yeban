@@ -27,6 +27,7 @@ fn arg_snapshot(call: &ToolCall, name: &str) -> Result<SongOverview, Fault> {
                 "snapshot": name,
                 "detail": "missing required argument",));
     };
+    reject_unknown_snapshot_fields(value, name)?;
     SongOverview::deserialize(value).map_err(|error| {
         fault_json!(invalid_param, format!("`{name}` 不是一份合法的 SongOverview：{error}"), "reason": INVALID_SNAPSHOT_REASON,
                 "snapshot": name,
@@ -34,10 +35,190 @@ fn arg_snapshot(call: &ToolCall, name: &str) -> Result<SongOverview, Fault> {
     })
 }
 
+/// `get_song_overview` 在 SongOverview 字段之外随响应附加的合法键
+/// （快照由该响应的 `data` 原样传入，这些键不是错误）。
+const SNAPSHOT_EXTRA_RESPONSE_KEYS: [&str; 15] = [
+    "commitModel",
+    "nextStep",
+    "audioUnavailable",
+    "provider",
+    "resolution",
+    "scoreOnly",
+    "warnings",
+    "partial",
+    "partialReason",
+    "requestedScoreOnly",
+    "projection",
+    "cacheHit",
+    "pendingProposals",
+    "pngPath",
+    "pngNote",
+];
+
+/// 顶层未知字段不再静默忽略：只接受 SongOverview 自身字段与
+/// `get_song_overview` 的附加响应键（ISS-MY9O377P-826512）。
+fn reject_unknown_snapshot_fields(value: &serde_json::Value, name: &str) -> Result<(), Fault> {
+    let Some(object) = value.as_object() else {
+        return Ok(());
+    };
+    const SONG_OVERVIEW_KEYS: [&str; 9] = [
+        "schema_version",
+        "project_id",
+        "song_meta",
+        "band_definitions_hz",
+        "structural_summary",
+        "repetition",
+        "frequency_clash",
+        "project_state",
+        "bar_series",
+    ];
+    let mut unknown: Vec<&str> = object
+        .keys()
+        .map(String::as_str)
+        .filter(|key| {
+            !SONG_OVERVIEW_KEYS.contains(key) && !SNAPSHOT_EXTRA_RESPONSE_KEYS.contains(key)
+        })
+        .collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    unknown.sort_unstable();
+    Err(fault_json!(invalid_param, format!(
+            "`{name}` 快照含有不认识的字段: {} (未知字段不再静默忽略)",
+            unknown.join(", ")
+        ), "reason": INVALID_SNAPSHOT_REASON,
+            "snapshot": name,
+            "unknownFields": unknown,
+            "detail": "unknown snapshot field",))
+}
+
+fn validate_snapshot_number(
+    snapshot: &str,
+    field: &str,
+    value: f64,
+    min: f64,
+    max: f64,
+) -> Result<(), Fault> {
+    if value.is_finite() && value >= min && value <= max {
+        return Ok(());
+    }
+    Err(fault_json!(invalid_param, format!(
+            "`{snapshot}` 快照字段 `{field}` 数值非法: {value} (允许 {min}..={max} 的有限数)"
+        ), "reason": INVALID_SNAPSHOT_REASON,
+            "snapshot": snapshot,
+            "field": field,
+            "min": min,
+            "max": max,
+            "detail": if value.is_finite() {
+                format!("value {value} out of range {min}..={max}")
+            } else {
+                "non-finite number".to_owned()
+            },))
+}
+
 /// 单份快照的行键校验：小节号 ≥ 1、行键唯一。
 fn validate_snapshot(overview: &SongOverview, name: &str) -> Result<(), Fault> {
+    validate_snapshot_number(
+        name,
+        "song_meta.duration_sec",
+        overview.song_meta.duration_sec,
+        0.0,
+        1.0e12,
+    )?;
+    validate_snapshot_number(
+        name,
+        "song_meta.base_bpm",
+        overview.song_meta.base_bpm,
+        1.0,
+        1.0e5,
+    )?;
+    validate_snapshot_number(
+        name,
+        "structural_summary.climax_tension",
+        overview.structural_summary.climax_tension,
+        0.0,
+        1.0,
+    )?;
+    validate_snapshot_number(
+        name,
+        "structural_summary.dynamic_range_lu",
+        overview.structural_summary.dynamic_range_lu,
+        0.0,
+        1000.0,
+    )?;
+    validate_snapshot_number(
+        name,
+        "repetition.mechanical_index",
+        overview.repetition.mechanical_index,
+        0.0,
+        1.0,
+    )?;
+    for (index, best) in overview.repetition.best_matches.iter().enumerate() {
+        validate_snapshot_number(
+            name,
+            &format!("repetition.best_matches[{index}].similarity"),
+            best.similarity,
+            0.0,
+            1.0,
+        )?;
+    }
+    for (index, passage) in overview.repetition.repeated_passages.iter().enumerate() {
+        validate_snapshot_number(
+            name,
+            &format!("repetition.repeated_passages[{index}].mean_similarity"),
+            passage.mean_similarity,
+            0.0,
+            1.0,
+        )?;
+    }
+    validate_snapshot_number(
+        name,
+        "frequency_clash.overall_overlap",
+        overview.frequency_clash.overall_overlap,
+        0.0,
+        1.0,
+    )?;
+    for (index, overlap) in overview.frequency_clash.bar_overlaps.iter().enumerate() {
+        validate_snapshot_number(
+            name,
+            &format!("frequency_clash.bar_overlaps[{index}].overlap"),
+            overlap.overlap,
+            0.0,
+            1.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("frequency_clash.bar_overlaps[{index}].max_overlap"),
+            overlap.max_overlap,
+            0.0,
+            1.0,
+        )?;
+    }
+    for (index, entry) in overview.frequency_clash.entries.iter().enumerate() {
+        validate_snapshot_number(
+            name,
+            &format!("frequency_clash.entries[{index}].overlap"),
+            entry.overlap,
+            0.0,
+            1.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("frequency_clash.entries[{index}].mean_overlap"),
+            entry.mean_overlap,
+            0.0,
+            1.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("frequency_clash.entries[{index}].gap_db"),
+            entry.gap_db,
+            -1000.0,
+            1000.0,
+        )?;
+    }
     let mut seen = BTreeSet::new();
-    for row in &overview.bar_series {
+    for (index, row) in overview.bar_series.iter().enumerate() {
         if row.bar == 0 {
             return Err(
                 fault_json!(invalid_param, "`bar_series` 里小节号必须 ≥ 1", "reason": INVALID_SNAPSHOT_REASON,
@@ -51,6 +232,98 @@ fn validate_snapshot(overview: &SongOverview, name: &str) -> Result<(), Fault> {
                     "snapshot": name,
                     "detail": format!("duplicate bar {}", row.bar),),
             );
+        }
+        let prefix = format!("bar_series[{index}]");
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.time_sec"),
+            row.time_sec,
+            0.0,
+            1.0e12,
+        )?;
+        validate_snapshot_number(name, &format!("{prefix}.tension"), row.tension, 0.0, 1.0)?;
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.valence_hue"),
+            row.valence_hue,
+            -1.0,
+            1.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.lufs_short"),
+            row.lufs_short,
+            -200.0,
+            60.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.lufs_momentary_max"),
+            row.lufs_momentary_max,
+            -200.0,
+            60.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.score_dyn"),
+            row.score_dyn,
+            0.0,
+            1.0,
+        )?;
+        if let Some(envelope_lo) = row.envelope_lo {
+            validate_snapshot_number(
+                name,
+                &format!("{prefix}.envelope_lo"),
+                envelope_lo,
+                0.0,
+                1.0,
+            )?;
+        }
+        if let Some(envelope_hi) = row.envelope_hi {
+            validate_snapshot_number(
+                name,
+                &format!("{prefix}.envelope_hi"),
+                envelope_hi,
+                0.0,
+                1.0,
+            )?;
+        }
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.target_deviation"),
+            row.target_deviation,
+            0.0,
+            10.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.density_pitched_onsets_per_beat"),
+            row.density_pitched_onsets_per_beat,
+            0.0,
+            1000.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.density_pitched_duty"),
+            row.density_pitched_duty,
+            0.0,
+            1.0,
+        )?;
+        validate_snapshot_number(
+            name,
+            &format!("{prefix}.density_perc_onsets_per_beat"),
+            row.density_perc_onsets_per_beat,
+            0.0,
+            1000.0,
+        )?;
+        for (band, value) in row.bands_tilted_db.iter().enumerate() {
+            validate_snapshot_number(
+                name,
+                &format!("{prefix}.bands_tilted_db[{band}]"),
+                *value,
+                -1000.0,
+                1000.0,
+            )?;
         }
     }
     Ok(())

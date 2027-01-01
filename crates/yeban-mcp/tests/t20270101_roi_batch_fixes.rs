@@ -1178,3 +1178,205 @@ fn tilde_prefixed_output_paths_are_rejected_consistently() {
         "tilde outDir must not be created under cwd"
     );
 }
+
+#[test]
+fn compare_song_snapshots_rejects_out_of_domain_numbers_and_unknown_fields() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "compare-snapshot-validation", 1);
+    let tracks = non_master_tracks(&mut domain);
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": tracks[0],
+            "create": true,
+            "clipName": "CompareClip",
+            "autoMerge": true,
+            "ops": [{ "kind": "add", "note": {
+                "pitch": 69, "startTick": 0, "durationTicks": 3840, "velocity": 100
+            } }],
+            "placement": { "kind": "add", "startTick": 0, "durationTicks": 3840 }
+        }),
+    );
+    let score_only = run_tool(&mut domain, "yeban_get_song_overview", json!({}));
+    assert!(
+        score_only["bar_series"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty()),
+        "overview must carry bar rows: {score_only}"
+    );
+    // score-only 总览按契约省略音频派生字段；补齐为完整音频快照形状后再比。
+    let mut overview = score_only;
+    overview["structural_summary"]["dynamic_range_lu"] = json!(0.0);
+    for row in overview["bar_series"].as_array_mut().expect("bar rows") {
+        row["lufs_short"] = json!(-20.0);
+        row["lufs_momentary_max"] = json!(-18.0);
+        row["bands_tilted_db"] = json!([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    }
+
+    let clean = run_tool(
+        &mut domain,
+        "yeban_compare_song_snapshots",
+        json!({ "snapshot_a": overview, "snapshot_b": overview }),
+    );
+    assert_eq!(clean["meta_changes"], json!({}), "{clean}");
+
+    let mut overflow = overview.clone();
+    overflow["bar_series"][0]["tension"] = json!(1e308);
+    let bad = run_result(
+        &mut domain,
+        "yeban_compare_song_snapshots",
+        json!({ "snapshot_a": overview, "snapshot_b": overflow }),
+    );
+    assert_eq!(bad["status"], json!("error"), "{bad}");
+    assert_eq!(
+        bad.pointer("/error/data/reason"),
+        Some(&json!("invalidSnapshot")),
+        "{bad}"
+    );
+    assert_eq!(
+        bad.pointer("/error/data/field"),
+        Some(&json!("bar_series[0].tension")),
+        "{bad}"
+    );
+
+    let mut unknown_top = overview.clone();
+    unknown_top["bogusKey"] = json!(1);
+    let bad = run_result(
+        &mut domain,
+        "yeban_compare_song_snapshots",
+        json!({ "snapshot_a": overview, "snapshot_b": unknown_top }),
+    );
+    assert_eq!(bad["status"], json!("error"), "{bad}");
+    assert_eq!(
+        bad.pointer("/error/data/reason"),
+        Some(&json!("invalidSnapshot")),
+        "{bad}"
+    );
+
+    let mut unknown_nested = overview.clone();
+    unknown_nested["song_meta"]["bogusKey"] = json!(1);
+    let bad = run_result(
+        &mut domain,
+        "yeban_compare_song_snapshots",
+        json!({ "snapshot_a": overview, "snapshot_b": unknown_nested }),
+    );
+    assert_eq!(bad["status"], json!("error"), "{bad}");
+    assert_eq!(
+        bad.pointer("/error/data/reason"),
+        Some(&json!("invalidSnapshot")),
+        "{bad}"
+    );
+}
+
+#[test]
+fn set_automation_lane_per_op_track_id_addresses_target_track() {
+    let mut domain = Domain::new();
+    let _path = open_fixture(&mut domain, "lane-trackid", 2);
+    let tracks = non_master_tracks(&mut domain);
+    let (a, b) = (tracks[0].clone(), tracks[1].clone());
+
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": a,
+            "autoMerge": true,
+            "ops": [{ "kind": "setAutomationLane", "trackId": b,
+                      "lane": { "lane": "TrackVolume", "readEnabled": false } }]
+        }),
+    );
+    let query = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let tracks_obj = query["project"]["tracks"].as_object().expect("tracks");
+    assert_eq!(
+        tracks_obj[&b]["automation_lanes"]
+            .as_array()
+            .map(|lanes| lanes.len()),
+        Some(1),
+        "per-op trackId must target track B: {query}"
+    );
+    assert_eq!(
+        tracks_obj[&a]["automation_lanes"]
+            .as_array()
+            .map(|lanes| lanes.len()),
+        Some(0),
+        "envelope track A must stay untouched: {query}"
+    );
+
+    run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": a,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setAutomationLane", "trackId": b,
+                  "lane": { "lane": "TrackPan", "readEnabled": false } },
+                { "kind": "setAutomationLane", "trackId": a,
+                  "lane": { "lane": "TrackPan", "readEnabled": false } }
+            ]
+        }),
+    );
+    let query = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"], "limit": 100 }),
+    );
+    let tracks_obj = query["project"]["tracks"].as_object().expect("tracks");
+    assert_eq!(
+        tracks_obj[&a]["automation_lanes"]
+            .as_array()
+            .map(|lanes| lanes.len()),
+        Some(1),
+        "same lane on different tracks must not false-conflict: {query}"
+    );
+    assert_eq!(
+        tracks_obj[&b]["automation_lanes"]
+            .as_array()
+            .map(|lanes| lanes.len()),
+        Some(2),
+        "same lane on different tracks must both apply: {query}"
+    );
+
+    let duplicate = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": a,
+            "autoMerge": true,
+            "ops": [
+                { "kind": "setAutomationLane", "trackId": b,
+                  "lane": { "lane": "TrackVolume", "readEnabled": true } },
+                { "kind": "setAutomationLane", "trackId": b,
+                  "lane": { "lane": "TrackVolume", "readEnabled": false } }
+            ]
+        }),
+    );
+    assert_eq!(duplicate["status"], json!("error"), "{duplicate}");
+    assert_eq!(
+        duplicate.pointer("/error/data/reason"),
+        Some(&json!("duplicateLaneTarget")),
+        "{duplicate}"
+    );
+
+    let unknown = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "trackId": a,
+            "autoMerge": true,
+            "ops": [{ "kind": "setAutomationLane", "bogus": 1,
+                      "lane": { "lane": "TrackVolume", "readEnabled": false } }]
+        }),
+    );
+    assert_eq!(unknown["status"], json!("error"), "{unknown}");
+    assert_eq!(
+        unknown.pointer("/error/data/reason"),
+        Some(&json!("unknownSetAutomationLaneField")),
+        "{unknown}"
+    );
+}

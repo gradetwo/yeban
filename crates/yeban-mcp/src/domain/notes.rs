@@ -929,6 +929,13 @@ pub const SET_AUTOMATION_LANE_KIND: &str = "setAutomationLane";
 /// 泳道形态的**载荷对象**字段名（`ops[].lane`，必填）。
 pub const SET_AUTOMATION_LANE_FIELD: &str = "lane";
 
+/// 泳道/点操作自带的音轨字段（`ops[].trackId`，可选；省略时用信封 `trackId`）。
+pub const LANE_OP_TRACK_FIELD: &str = "trackId";
+
+/// `setAutomationLane` 操作对象允许出现的全部键（判别键 + 载荷对象 + 自带 trackId）。
+pub const SET_AUTOMATION_LANE_OP_FIELDS: [&str; 3] =
+    ["kind", SET_AUTOMATION_LANE_FIELD, LANE_OP_TRACK_FIELD];
+
 /// 泳道属性的**读开关**字段名（`ops[].lane.readEnabled`，可选布尔）。
 pub const LANE_READ_ENABLED_FIELD: &str = "readEnabled";
 
@@ -1032,7 +1039,7 @@ pub const LANE_TARGET_FIELDS: [&str; 7] = [
 ];
 
 /// `removeAutomationPoint` 的**操作对象**允许出现的全部键（判别键 + 载荷对象）。
-pub const REMOVE_POINT_OP_FIELDS: [&str; 2] = ["kind", REMOVE_POINT_FIELD];
+pub const REMOVE_POINT_OP_FIELDS: [&str; 3] = ["kind", REMOVE_POINT_FIELD, LANE_OP_TRACK_FIELD];
 
 /// `ops[].kind` 的**片段池取走**形态名（写 [`Op::RemoveClip`]）。
 pub const REMOVE_ASSET_KIND: &str = "removeAsset";
@@ -3797,6 +3804,8 @@ pub enum NoteOp {
     SetLane {
         /// 目标与属性覆盖（或"取走"）。
         edit: LaneEdit,
+        /// 自带的音轨身份（`ops[].trackId`；`None` = 用信封 `trackId`）。
+        track_id: Option<EntityId>,
     },
     /// 取走**一个自动化点**（[`Op::RemoveAutomationPoint`]）。
     RemovePoint {
@@ -3804,6 +3813,8 @@ pub enum NoteOp {
         spec: LaneTargetSpec,
         /// 要取走的那一个点（文档上的 `tick` 或点的显式身份，恰好一个）。
         address: PointAddress,
+        /// 自带的音轨身份（`ops[].trackId`；`None` = 用信封 `trackId`）。
+        track_id: Option<EntityId>,
     },
     /// 取走**一个片段池条目**（[`Op::RemoveClip`]）。
     RemoveClip,
@@ -4178,6 +4189,14 @@ impl NoteOp {
                 | Self::SetClipPlacementMuted { .. }
                 | Self::SetClipPlacementSolo { .. }
                 | Self::SetClipPlacementLoop { .. }
+                | Self::SetLane {
+                    track_id: Some(_),
+                    ..
+                }
+                | Self::RemovePoint {
+                    track_id: Some(_),
+                    ..
+                }
                 | Self::SetTrackName { .. }
                 | Self::SetTrackColor { .. }
                 | Self::SetTrackSampler {
@@ -6074,12 +6093,25 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 metronome_volume,
             })
         }
-        SET_AUTOMATION_LANE_KIND => Ok(NoteOp::SetLane {
-            edit: parse_lane_edit(object)?,
-        }),
+        SET_AUTOMATION_LANE_KIND => {
+            reject_unknown_keys(
+                object,
+                &SET_AUTOMATION_LANE_OP_FIELDS,
+                SET_AUTOMATION_LANE_KIND,
+                "unknownSetAutomationLaneField",
+            )?;
+            Ok(NoteOp::SetLane {
+                edit: parse_lane_edit(object)?,
+                track_id: read_optional_id(object, LANE_OP_TRACK_FIELD)?,
+            })
+        }
         REMOVE_AUTOMATION_POINT_KIND => {
             let (spec, address) = parse_point_removal(object)?;
-            Ok(NoteOp::RemovePoint { spec, address })
+            Ok(NoteOp::RemovePoint {
+                spec,
+                address,
+                track_id: read_optional_id(object, LANE_OP_TRACK_FIELD)?,
+            })
         }
         SET_ASSET_KIND => {
             reject_set_asset_fields(object)?;
@@ -13959,13 +13991,19 @@ fn compile_inner_tracked(
                     ..*new_config
                 },
             },
-            NoteOp::SetLane { edit } => {
-                let target = edit.spec.target(*track_id);
-                let current = track
-                    .expect("非音轨实体级必查音轨")
-                    .automation_lanes
-                    .get(&target)
-                    .cloned();
+            NoteOp::SetLane {
+                edit,
+                track_id: op_track_id,
+            } => {
+                let target_track_id = op_track_id.unwrap_or(*track_id);
+                let target = edit.spec.target(target_track_id);
+                let target_track = require_track(
+                    &project,
+                    target_track_id,
+                    "trackNotFound",
+                    "没有这条音轨的自动化泳道",
+                )?;
+                let current = target_track.automation_lanes.get(&target).cloned();
                 match edit.change {
                     LaneChange::Remove => {
                         let previous_lane = current.ok_or_else(|| {
@@ -13990,18 +14028,27 @@ fn compile_inner_tracked(
                     }
                 }
             }
-            NoteOp::RemovePoint { spec, address } => {
-                let target = spec.target(*track_id);
+            NoteOp::RemovePoint {
+                spec,
+                address,
+                track_id: op_track_id,
+            } => {
+                let target_track_id = op_track_id.unwrap_or(*track_id);
+                let target = spec.target(target_track_id);
                 // ISS-MYBTIK6O-87850E：按批内模拟后的工程解析，不按批前
                 // 快照 —— 同批第二次删同一点须在这里命中与单条缺失点
                 // 一致的 automationPointNotFound，而不是编译出第二条
                 // 删除 op 后在模拟施加时退化成泛化 entityNotFound 并
                 // 泄漏 EntityId(Ulid(decimal)) 调试模型。
-                let lane = project
-                    .tracks
-                    .get(track_id)
-                    .and_then(|track| track.automation_lanes.get(&target))
-                    .ok_or_else(|| {
+                let lane = require_track(
+                    &project,
+                    target_track_id,
+                    "trackNotFound",
+                    "没有点可以取走",
+                )?
+                .automation_lanes
+                .get(&target)
+                .ok_or_else(|| {
                         fault_json!(entity_not_found, format!("这条自动化泳道不存在, 没有点可以取走: {}", spec.kind.as_str()), "lane": spec.kind.as_str(),
                                 "reason": "automationLaneNotFound",)
                     })?;
@@ -15128,10 +15175,14 @@ fn unique_point_at(lane: &AutomationLane, tick: u64, kind: LaneKind) -> Result<E
 pub fn reject_duplicate_lane_targets(track_id: &EntityId, ops: &[NoteOp]) -> Result<(), Fault> {
     let mut seen: Vec<AutomationTarget> = Vec::new();
     for op in ops {
-        let NoteOp::SetLane { edit } = op else {
+        let NoteOp::SetLane {
+            edit,
+            track_id: op_track_id,
+        } = op
+        else {
             continue;
         };
-        let target = edit.spec.target(*track_id);
+        let target = edit.spec.target(op_track_id.unwrap_or(*track_id));
         if seen.contains(&target) {
             return Err(fault_json!(invalid_param, format!(
                     "同一次调用里同一条自动化泳道被写了两次: {} \
@@ -15572,7 +15623,11 @@ pub fn lane_domain_warnings(
 ) -> Vec<Value> {
     let mut warnings = Vec::new();
     for op in ops {
-        let NoteOp::SetLane { edit } = op else {
+        let NoteOp::SetLane {
+            edit,
+            track_id: op_track_id,
+        } = op
+        else {
             continue;
         };
         let LaneChange::Set(patch) = edit.change else {
@@ -15581,9 +15636,10 @@ pub fn lane_domain_warnings(
         if patch.domain.is_none() {
             continue;
         }
-        let target = edit.spec.target(*track_id);
+        let target_track = op_track_id.unwrap_or(*track_id);
+        let target = edit.spec.target(target_track);
         let base = project
-            .track(track_id)
+            .track(&target_track)
             .ok()
             .and_then(|track| track.automation_lanes.get(&target).cloned())
             .unwrap_or_else(|| AutomationLane::implicit(target));
