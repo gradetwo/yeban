@@ -1715,6 +1715,97 @@ fn scan_invalid_key_signature_minors(bytes: &[u8]) -> Vec<u8> {
     bad
 }
 
+/// 拒绝负载声明长度越过所在 `MTrk` 末尾的 meta 事件。
+///
+/// midly 的流式解析在遇到这种截断 meta 时不会报错，而是把声明长度之外仅剩的
+/// 字节当作完整负载交出来（例如 `FF 03` 声明 `0x0FFFFFFF` 字节、实际只剩
+/// `"abc"` 时会被当作合法轨名 `"abc"`，且事件流在轨尾静默结束）。这种结构
+/// 损坏必须在解析阶段响亮拒绝；chunk 本身的结构问题（例如 chunk-size 谎报）
+/// 仍沿用原有解析/损失计数通道，故这里仅在 `track_chunks` 成功时做结构校验。
+fn reject_truncated_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
+    let Ok(chunks) = track_chunks(bytes) else {
+        return Ok(());
+    };
+    for chunk in chunks {
+        if &chunk.fourcc != b"MTrk" {
+            continue;
+        }
+        let data = &bytes[chunk.payload.clone()];
+        let mut pos = 0usize;
+        let mut running: Option<u8> = None;
+        while pos < data.len() {
+            let Some(_delta) = crate::vlq::decode(data, &mut pos) else {
+                break;
+            };
+            let Some(&first) = data.get(pos) else {
+                break;
+            };
+            let status = if first & 0x80 != 0 {
+                pos += 1;
+                if first < 0xF0 {
+                    running = Some(first);
+                } else {
+                    running = None;
+                }
+                first
+            } else if let Some(status) = running {
+                status
+            } else {
+                break;
+            };
+            match status {
+                0xFF => {
+                    let Some(&meta_type) = data.get(pos) else {
+                        break;
+                    };
+                    pos += 1;
+                    let Some(len) = crate::vlq::decode(data, &mut pos) else {
+                        break;
+                    };
+                    let len = len as usize;
+                    if pos.checked_add(len).is_none_or(|end| end > data.len()) {
+                        return Err(MidiError::Decode(format!(
+                            concat!(
+                                "truncated meta event 0x{:02X}: declares {} payload bytes, ",
+                                "but track has only {} bytes remaining"
+                            ),
+                            meta_type,
+                            len,
+                            data.len().saturating_sub(pos)
+                        )));
+                    }
+                    pos += len;
+                    if meta_type == 0x2F {
+                        break;
+                    }
+                }
+                0xF0 | 0xF7 => {
+                    let Some(len) = crate::vlq::decode(data, &mut pos) else {
+                        break;
+                    };
+                    let len = len as usize;
+                    if pos.checked_add(len).is_none_or(|end| end > data.len()) {
+                        break;
+                    }
+                    pos += len;
+                }
+                0x80..=0xEF => {
+                    let data_len = match status & 0xF0 {
+                        0xC0 | 0xD0 => 1,
+                        _ => 2,
+                    };
+                    if pos.checked_add(data_len).is_none_or(|end| end > data.len()) {
+                        break;
+                    }
+                    pos += data_len;
+                }
+                _ => break,
+            }
+        }
+    }
+    Ok(())
+}
+
 /// 剥离 `MTrk` 里的系统公共 / 实时状态字节（`F1`–`F6`、`F8`–`FE`），返回
 /// (新字节, 剥离条数)。这类字节在 SMF 里不合法，但真实文件里会出现（尤其
 /// `F8` 时钟）；midly 遇到它们会**静默截断该轨余部**（T-FIX-2021062 实测：
@@ -1879,6 +1970,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     // 系统/实时状态字节先剥离并计数（T-FIX-2021062），否则 midly 静默截断轨道。
     let (stripped, system_realtime_count) = strip_system_realtime_bytes(bytes);
     let bytes: &[u8] = &stripped;
+    reject_truncated_meta_events(bytes)?;
     let (header, track_iter) =
         midly::parse(bytes).map_err(|error| MidiError::Decode(error.to_string()))?;
 
