@@ -145,6 +145,10 @@ pub struct TangPaibanEngine {
     dc_l: DcBlock,
     dc_r: DcBlock,
     fs: f32,
+    hl_hi_scale: f32,
+    hl_lp_scale: f32,
+    hl_noise_scale: f32,
+    hl_drive: f32,
 }
 
 impl TangPaibanEngine {
@@ -160,7 +164,7 @@ impl TangPaibanEngine {
             WoodModalResonator::new(2810.0, 0.010, 0.65, sr),
             WoodModalResonator::new(3740.0, 0.007, 0.42, sr),
         ];
-        Self {
+        let mut eng = Self {
             modes,
             queue: ClapperBurstQueue::new(),
             exc_env: 0.0,
@@ -171,7 +175,41 @@ impl TangPaibanEngine {
             dc_l: DcBlock::new(),
             dc_r: DcBlock::new(),
             fs: sr,
-        }
+            hl_hi_scale: 1.0,
+            hl_lp_scale: 1.0,
+            hl_noise_scale: 1.0,
+            hl_drive: 3.6,
+        };
+        // 40 维 HL 标定参数（厚实紫檀木韵、动态 23.6 dB、零削波）
+        eng.set_hl_scales(1.50554, 1.04157, 1.27119, 0.97765, 1.28203, 1.43163);
+        eng
+    }
+
+    /// 40 维 HL 物理声学缩放接口（调整木板衰减时间、高频模态、激励低通、接触噪声与输出驱动）。
+    pub fn set_hl_scales(
+        &mut self,
+        tau_scale: f32,
+        hi_scale: f32,
+        lp_scale: f32,
+        noise_scale: f32,
+        drive_scale: f32,
+        lo_gain_scale: f32,
+    ) {
+        let sr = self.fs;
+        let ts = tau_scale.clamp(0.55, 1.85);
+        let lg = lo_gain_scale.clamp(0.55, 1.75);
+        self.modes = [
+            WoodModalResonator::new(780.0, 0.018 * ts, 0.85 * lg, sr),
+            WoodModalResonator::new(1085.0, 0.022 * ts, 1.35 * lg, sr),
+            WoodModalResonator::new(1490.0, 0.019 * ts, 1.10, sr),
+            WoodModalResonator::new(2065.0, 0.014 * ts, 0.92, sr),
+            WoodModalResonator::new(2810.0, 0.010 * ts, 0.65, sr),
+            WoodModalResonator::new(3740.0, 0.007 * ts, 0.42, sr),
+        ];
+        self.hl_hi_scale = hi_scale.clamp(0.50, 1.85);
+        self.hl_lp_scale = lp_scale.clamp(0.55, 1.75);
+        self.hl_noise_scale = noise_scale.clamp(0.40, 1.80);
+        self.hl_drive = (3.6 * drive_scale).clamp(1.6, 6.2);
     }
 
     /// 复位共振器状态。
@@ -215,15 +253,19 @@ impl TangPaibanEngine {
         }
         let noise = self.rng.next_bipolar();
         // 平滑硬木撞击脉冲：冲击波 + 极短宽带木纹接触噪声
-        let raw_exc = trig * 1.8 + self.exc_env * (0.45 + 0.55 * noise);
+        let raw_exc = trig * 1.8 + self.exc_env * (0.45 + 0.55 * self.hl_noise_scale * noise);
         self.exc_env *= self.exc_decay;
-        let lp_a = (0.28 + 0.34 * self.brightness).clamp(0.25, 0.72);
+        let lp_a = ((0.28 + 0.34 * self.brightness) * self.hl_lp_scale).clamp(0.20, 0.85);
         self.exc_lp += lp_a * (raw_exc - self.exc_lp);
 
         let mut sum_l = 0.0_f32;
         let mut sum_r = 0.0_f32;
         for (i, m) in self.modes.iter_mut().enumerate() {
-            let hi_scale = if i >= 3 { self.brightness } else { 1.0 };
+            let hi_scale = if i >= 3 {
+                self.brightness * self.hl_hi_scale
+            } else {
+                1.0
+            };
             let y = m.process(self.exc_lp) * hi_scale;
             if i % 2 == 0 {
                 sum_l += y;
@@ -233,8 +275,8 @@ impl TangPaibanEngine {
                 sum_r += y;
             }
         }
-        let sat_l = 0.90 * libm::tanhf((sum_l * 3.6) / 0.90);
-        let sat_r = 0.90 * libm::tanhf((sum_r * 3.6) / 0.90);
+        let sat_l = 0.90 * libm::tanhf((sum_l * self.hl_drive) / 0.90);
+        let sat_r = 0.90 * libm::tanhf((sum_r * self.hl_drive) / 0.90);
         (self.dc_l.process(sat_l), self.dc_r.process(sat_r))
     }
 }
@@ -252,6 +294,10 @@ pub struct TangGebanEngine {
     dc_l: DcBlock,
     dc_r: DcBlock,
     fs: f32,
+    hl_hi_scale: f32,
+    hl_lp_scale: f32,
+    hl_noise_scale: f32,
+    hl_drive: f32,
 }
 
 impl TangGebanEngine {
@@ -267,7 +313,7 @@ impl TangGebanEngine {
             WoodModalResonator::new(5380.0, 0.0055, 0.48, sr),
             WoodModalResonator::new(6850.0, 0.0040, 0.28, sr),
         ];
-        Self {
+        let mut eng = Self {
             modes,
             queue: ClapperBurstQueue::new(),
             exc_env: 0.0,
@@ -278,7 +324,41 @@ impl TangGebanEngine {
             dc_l: DcBlock::new(),
             dc_r: DcBlock::new(),
             fs: sr,
-        }
+            hl_hi_scale: 1.0,
+            hl_lp_scale: 1.0,
+            hl_noise_scale: 1.0,
+            hl_drive: 3.2,
+        };
+        // 40 维 HL 标定参数（清脆玲珑歌板、消除弱击哑音、零削波）
+        eng.set_hl_scales(0.85171, 0.85942, 1.17533, 1.29743, 1.53386, 1.47278);
+        eng
+    }
+
+    /// 40 维 HL 物理声学缩放接口（调整歌板衰减时间、高频模态、激励低通、接触噪声与输出驱动）。
+    pub fn set_hl_scales(
+        &mut self,
+        tau_scale: f32,
+        hi_scale: f32,
+        lp_scale: f32,
+        noise_scale: f32,
+        drive_scale: f32,
+        lo_gain_scale: f32,
+    ) {
+        let sr = self.fs;
+        let ts = tau_scale.clamp(0.55, 1.85);
+        let lg = lo_gain_scale.clamp(0.55, 1.75);
+        self.modes = [
+            WoodModalResonator::new(1680.0, 0.011 * ts, 1.15 * lg, sr),
+            WoodModalResonator::new(2320.0, 0.013 * ts, 1.30 * lg, sr),
+            WoodModalResonator::new(3140.0, 0.010 * ts, 0.95, sr),
+            WoodModalResonator::new(4120.0, 0.0075 * ts, 0.72, sr),
+            WoodModalResonator::new(5380.0, 0.0055 * ts, 0.48, sr),
+            WoodModalResonator::new(6850.0, 0.0040 * ts, 0.28, sr),
+        ];
+        self.hl_hi_scale = hi_scale.clamp(0.50, 1.85);
+        self.hl_lp_scale = lp_scale.clamp(0.55, 1.75);
+        self.hl_noise_scale = noise_scale.clamp(0.40, 1.80);
+        self.hl_drive = (3.2 * drive_scale).clamp(1.5, 5.8);
     }
 
     /// 复位共振器状态。
@@ -318,15 +398,19 @@ impl TangGebanEngine {
             self.exc_env = (self.exc_env + trig * 1.25).min(2.0);
         }
         let noise = self.rng.next_bipolar();
-        let raw_exc = trig * 1.65 + self.exc_env * (0.40 + 0.60 * noise);
+        let raw_exc = trig * 1.65 + self.exc_env * (0.40 + 0.60 * self.hl_noise_scale * noise);
         self.exc_env *= self.exc_decay;
-        let lp_a = (0.42 + 0.34 * self.brightness).clamp(0.38, 0.82);
+        let lp_a = ((0.42 + 0.34 * self.brightness) * self.hl_lp_scale).clamp(0.30, 0.90);
         self.exc_lp += lp_a * (raw_exc - self.exc_lp);
 
         let mut sum_l = 0.0_f32;
         let mut sum_r = 0.0_f32;
         for (i, m) in self.modes.iter_mut().enumerate() {
-            let hi_scale = if i >= 3 { self.brightness } else { 1.0 };
+            let hi_scale = if i >= 3 {
+                self.brightness * self.hl_hi_scale
+            } else {
+                1.0
+            };
             let y = m.process(self.exc_lp) * hi_scale;
             if i % 2 == 0 {
                 sum_l += y;
@@ -336,8 +420,8 @@ impl TangGebanEngine {
                 sum_r += y;
             }
         }
-        let sat_l = 0.90 * libm::tanhf((sum_l * 3.2) / 0.90);
-        let sat_r = 0.90 * libm::tanhf((sum_r * 3.2) / 0.90);
+        let sat_l = 0.90 * libm::tanhf((sum_l * self.hl_drive) / 0.90);
+        let sat_r = 0.90 * libm::tanhf((sum_r * self.hl_drive) / 0.90);
         (self.dc_l.process(sat_l), self.dc_r.process(sat_r))
     }
 }
