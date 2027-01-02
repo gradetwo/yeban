@@ -1323,6 +1323,10 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
 /// ⭐ T-FIX-798：打开/新建工程成功后刷新状态栏的保存格，让它指向**当前**工程。
 #[inline]
 pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path::Path>) {
+    // T-FIX-2021001：恢复草稿在权威后端会绑定回原工程 active_path，心跳若以
+    // 原路径刷新状态仍须按恢复会话口径处理，不得误显示成“已保存/已打开”。
+    let recovered_override = path.and_then(crate::autosave::recovered_draft_for_project);
+    let path = recovered_override.as_deref().or(path);
     // T-FIX-2016749：换了工程 ⇒ 上一工程的显式标题标记作废，标题/落点与保存格
     // 一起指向新工程；落点先行更新，紧随其后的全量投影才不会拿旧文件 stem
     // 覆盖新标题（多工程切换不误认）。恢复会话解析出的原工程路径与
@@ -1909,6 +1913,9 @@ impl PortOpenProject {
             }
             crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
             crate::dirty_guard::mark_saved_proposals_digest(Some(self.port.proposals_digest()));
+        }
+        if !is_recovery {
+            crate::autosave::clear_recovered_draft_tracking();
         }
         apply_opened_project_save_status(ui, source_path.as_deref());
         reset_plugin_panel_for_project_switch(ui);

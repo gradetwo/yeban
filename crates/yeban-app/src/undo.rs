@@ -664,9 +664,19 @@ impl UndoPort {
         {
             let backend = self.session.borrow();
             if let UndoBackend::Authority(authority) = &*backend {
+                // T-FIX-2021001：权威会话的落点必须与 GUI 同口径。草稿/恢复路径
+                // 不能绑成保存目标本身；能还原原工程时绑定回原路径（从而复用/
+                // 校验原工程会话锁），否则以未命名副本打开、首次保存走另存。
+                let authority_target = save_target.and_then(|path| {
+                    if crate::autosave::is_recovery_session_path(path) {
+                        crate::autosave::recovery_original_project_path(path)
+                    } else {
+                        Some(path.to_path_buf())
+                    }
+                });
                 authority.replace_session(
                     &label,
-                    save_target,
+                    authority_target.as_deref(),
                     project,
                     assets.clone(),
                     proposals,

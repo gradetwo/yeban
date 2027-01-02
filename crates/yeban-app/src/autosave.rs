@@ -500,6 +500,20 @@ pub fn current_recovered_draft() -> Option<PathBuf> {
     RECOVERED_DRAFT.lock().ok().and_then(|slot| slot.clone())
 }
 
+/// 当前恢复草稿对应的原工程若等于 `project_path`，返回该草稿路径。
+/// 供权威会话把 `active_path` 指向原工程后，心跳/状态刷新仍保持“恢复草稿待保存”口径。
+#[must_use]
+pub fn recovered_draft_for_project(project_path: &Path) -> Option<PathBuf> {
+    let draft = current_recovered_draft()?;
+    let original = recovery_original_project_path(&draft)?;
+    (original == project_path
+        || matches!(
+            (std::fs::canonicalize(&original), std::fs::canonicalize(project_path)),
+            (Ok(a), Ok(b)) if a == b
+        ))
+    .then_some(draft)
+}
+
 /// Clear the tracked recovered draft path without deleting the file (used when switching projects).
 pub fn clear_recovered_draft_tracking() {
     if let Ok(mut slot) = RECOVERED_DRAFT.lock() {

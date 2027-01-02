@@ -3312,6 +3312,9 @@ fn spawn_recovery_scan_mode(
 
 /// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
 pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
+    // T-FIX-2021001：原路径与恢复草稿对应时仍按恢复会话口径（保留待保存跟踪）。
+    let recovered = crate::autosave::recovered_draft_for_project(path);
+    let path = recovered.as_deref().unwrap_or(path);
     if crate::autosave::is_recovery_session_path(path) {
         cancel_pending_recovery_scan(ui);
         if let Some(original) = crate::autosave::recovery_original_project_path(path) {

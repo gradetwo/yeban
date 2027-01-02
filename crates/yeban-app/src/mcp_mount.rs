@@ -508,7 +508,46 @@ pub struct ProjectAuthorityHandle {
     startup_lock: Arc<std::sync::Mutex<Option<(PathBuf, AcquiredLock)>>>,
 }
 
+fn same_project_path(left: &Path, right: &Path) -> bool {
+    left == right
+        || matches!(
+            (std::fs::canonicalize(left), std::fs::canonicalize(right)),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
 impl ProjectAuthorityHandle {
+    /// 保存到当前活跃落点前确保本会话确实持有该路径的排他写锁。
+    /// 启动时取到的锁直接复用；切换/恢复后的落点若尚未持锁则现取，
+    /// 被其它进程占用时响亮返回 ProjectLocked（绝不无锁覆盖）。
+    fn ensure_held_lock_for_active_target(&self, target: &Path) -> Result<(), Fault> {
+        let mut slot = self
+            .startup_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, held)) = slot.as_ref()
+            && held.guard.mode().is_exclusive()
+            && same_project_path(held.guard.project_path(), target)
+        {
+            return Ok(());
+        }
+        let domain_holds = self.server.host_domain(|domain| {
+            domain.lock_mode() == Some(LockMode::ExclusiveWrite)
+                && domain
+                    .active_path()
+                    .is_some_and(|active| same_project_path(active, target))
+        });
+        if domain_holds {
+            return Ok(());
+        }
+        // 权威会话接管落点后 GUI 侧的冗余本地会话锁必须让位，否则同进程另一 fd
+        // 会把自己挡在 ProjectLocked 之外。
+        crate::project_lock::release_session_lock();
+        let acquired = store::lock(target, LockMode::ExclusiveWrite)?;
+        *slot = Some((target.to_path_buf(), acquired));
+        Ok(())
+    }
+
     /// 权威工程的一份快照（`None` = 这个会话没有活跃工程）。
     #[must_use]
     pub fn project(&self) -> Option<YebanProjectV1> {
@@ -653,7 +692,17 @@ impl ProjectAuthorityHandle {
 
     /// **宿主的保存动作**（`ROAD-M4-008` 选项 (a)：单一写者会话）。
     pub fn save_to(&self, target: impl AsRef<Path>) -> Result<HostSaveOutcome, Fault> {
-        self.server.host_save_project(target.as_ref(), true)
+        let target = target.as_ref();
+        // T-FIX-2021001：恢复会话/切换后 active_path 可能尚未持有锁；
+        // 保存原路径前必须确认排他写锁在手（或被其它进程占用则响亮拒绝）。
+        if self
+            .active_path()
+            .as_deref()
+            .is_some_and(|active| same_project_path(active, target))
+        {
+            self.ensure_held_lock_for_active_target(target)?;
+        }
+        self.server.host_save_project(target, true)
     }
 
     /// 这个会话**是不是**一个可写的单一写者会话（= 宿主保存动作是否会成功）。
