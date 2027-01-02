@@ -827,10 +827,15 @@ struct NoteBuilder {
     step: Option<u8>,
     alter: i32,
     octave: Option<i32>,
+    /// T-FIX-2021030：`<display-step>` / `<display-octave>` 只用于无音高音符的
+    /// 记谱显示位置；`<rest>` 上的 display 定位不得被当作音高。
+    display_step: Option<u8>,
+    display_octave: Option<i32>,
     /// T-FIX-2020995：`<note dynamics="…">` 百分比力度（仅覆盖本音符，
     /// 不改变后续音符沿用的 `current_velocity`）。
     velocity_override: Option<u8>,
-    /// T-FIX-2012513：`<unpitched>` 音符（display 音高进 `step` / `octave`；
+    /// T-FIX-2012513：`<unpitched>` 音符（display 音高走
+    /// `display_step` / `display_octave`，仅在其上作为音高回退）。
     unpitched: bool,
     tie_seen: bool,
     tie_stop: bool,
@@ -850,6 +855,8 @@ impl NoteBuilder {
             step: None,
             alter: 0,
             octave: None,
+            display_step: None,
+            display_octave: None,
             velocity_override: None,
             unpitched: false,
             tie_seen: false,
@@ -858,10 +865,15 @@ impl NoteBuilder {
         }
     }
 
-    /// 音高（`step` 与 `octave` 都在才有）。
+    /// 音高（`step` 与 `octave` 都在才有；`<unpitched>` 可回退到 display 音高，
+    /// 但 `<rest>` 的 display 定位只影响谱面位置、永不产生音高）。
     const fn pitch(&self) -> Option<(u8, i32, i32)> {
         match (self.step, self.octave) {
             (Some(step), Some(octave)) => Some((step, self.alter, octave)),
+            _ if self.unpitched => match (self.display_step, self.display_octave) {
+                (Some(step), Some(octave)) => Some((step, 0, octave)),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -1517,7 +1529,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     }
                 };
                 if let Some(note) = self.note.as_mut() {
-                    note.step = Some(step);
+                    note.display_step = Some(step);
                 }
             }
             "alter" => {
@@ -1563,7 +1575,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                         text: text.to_owned(),
                     })?;
                 if let Some(note) = self.note.as_mut() {
-                    note.octave = Some(octave);
+                    note.display_octave = Some(octave);
                 }
             }
             "voice" => {
