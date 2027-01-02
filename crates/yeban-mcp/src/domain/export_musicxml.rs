@@ -20,11 +20,11 @@ pub const UTF8_ENCODING: &str = "utf-8";
 pub const MAPPING_SOURCE: &str =
     "yeban_midi::musicxml_export::project_to_export_score + export_musicxml";
 
-/// `data.unsupported` / `data.unsupportedCounts` 的**完整**键集（33 键）。
+/// `data.unsupported` / `data.unsupportedCounts` 的**完整**键集（34 键）。
 ///
 /// 两段来源合并而成（顺序即文档里的分组顺序）：
 ///
-/// 1. **映射层跳过 25 键** —— [`project_to_export_score`] 返回的计数字典
+/// 1. **映射层跳过 26 键** —— [`project_to_export_score`] 返回的计数字典
 ///    （`crates/yeban-midi/src/musicxml_export.rs` 的 `count(&mut counts, "…")`）：
 ///    工程级事件落点与轨/片段被跳过的原因。
 /// 2. **写出层降级 7 键** —— `export_musicxml` 的 `report.count_unsupported("…")`：
@@ -33,8 +33,8 @@ pub const MAPPING_SOURCE: &str =
 /// 登记侧（`tools.rs` 的 `yeban_export_musicxml` 摘要）与本常量必须同集；
 /// 判据 `tests/musicxml_export_registry.rs` 直接扫 `yeban-midi` 源码的两个计数
 /// 调用形状做红对照：**新增计数键而未登记 ⇒ 该判据红**。
-pub const UNSUPPORTED_KEYS: [&str; 33] = [
-    // —— 映射层跳过（25）——
+pub const UNSUPPORTED_KEYS: [&str; 34] = [
+    // —— 映射层跳过（26）——
     "tempo-map-at-zero-ignored",
     "time-signature-map-at-zero-ignored",
     "track-missing",
@@ -59,6 +59,7 @@ pub const UNSUPPORTED_KEYS: [&str; 33] = [
     "section-markers-not-exported",
     "scene-markers-not-exported",
     "placement-offset-not-exported",
+    "placement-cues-not-exported",
     "empty-track-omitted",
     // —— 写出层降级（8）——
     "zero-velocity-clamped",
@@ -124,6 +125,11 @@ impl MusicXmlExportArtifact {
             unsupported.push(Value::from(reason.clone()));
             counts.insert(reason.clone(), Value::from(*count));
         }
+        let cues_omitted = self
+            .unsupported
+            .get("placement-cues-not-exported")
+            .copied()
+            .unwrap_or(0);
         let mut data = json!({
             "parts": self.parts,
             "notes": self.notes,
@@ -133,6 +139,7 @@ impl MusicXmlExportArtifact {
             "timeSignatureEvents": self.time_signature_events,
             "unsupported": unsupported,
             "unsupportedCounts": Value::Object(counts),
+            "cuesOmitted": cues_omitted,
             "bytes": self.xml.len(),
             "encoding": UTF8_ENCODING,
             "content": self.xml,
