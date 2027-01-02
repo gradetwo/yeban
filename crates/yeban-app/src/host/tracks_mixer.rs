@@ -4807,37 +4807,34 @@ pub(super) fn commit_mixer_reset(
     let Some(state) = mixer_track_state(port, &track_id) else {
         return;
     };
-    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
-    let (current, automation_target, field_name) = match field {
-        MixerResetField::Volume => (
-            state.volume_db,
-            yeban_model::AutomationTarget::TrackVolume { track_id: id },
-            "volume",
-        ),
-        MixerResetField::Pan => (
-            state.pan,
-            yeban_model::AutomationTarget::TrackPan { track_id: id },
-            "pan",
-        ),
-    };
-    if current.to_bits() == 0.0_f32.to_bits() {
-        return;
-    }
     let owner = match target {
         MixerTarget::Track { .. } => "track",
         MixerTarget::Master { .. } => "master",
     };
-    let label = format!("mixer: reset {owner} {field_name}");
-    let op = yeban_model::Op::SetParam {
-        target: automation_target,
-        old_val: current,
-        new_val: 0.0,
-    };
-    if port.commit_ops(now_ms(), &label, vec![op]).is_err() {
-        report_rejected(ui, "复位到默认值");
-        return;
+    match field {
+        MixerResetField::Volume => {
+            if state.volume_db.to_bits() == 0.0_f32.to_bits() {
+                return;
+            }
+            let label = format!("mixer: reset {owner} volume");
+            let _ = commit_mixer_fader_volume(
+                ui,
+                port,
+                target,
+                state.volume_db,
+                0.0,
+                &label,
+                "复位到默认值",
+            );
+        }
+        MixerResetField::Pan => {
+            if state.pan.to_bits() == 0.0_f32.to_bits() {
+                return;
+            }
+            let label = format!("mixer: reset {owner} pan");
+            let _ = commit_mixer_pan(ui, port, target, state.pan, 0.0, &label, "复位到默认值");
+        }
     }
-    refresh_undo_window_mixer_scalar(ui, port, id);
 }
 
 /// 双击复位与 UIA 步进 / set-value 共用的**单次音量提交**（唯一工程写入路径）。
