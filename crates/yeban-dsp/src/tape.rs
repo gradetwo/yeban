@@ -298,10 +298,13 @@ impl TapeSaturation {
         self.params
     }
 
-    /// 本级是否执行：饱和驱动、非对称谐波、带通激励、wow/flutter 调制或电平补偿任一武装。
+    /// Whether this stage runs: drive, asymmetry, exciter, wet lowpass, wow/flutter, or trim armed.
     #[must_use]
     pub fn is_active(&self) -> bool {
-        (self.params.drive > 0.0 || self.params.asym > 0.0 || self.params.exciter_active())
+        (self.params.drive > 0.0
+            || self.params.asym > 0.0
+            || self.params.exciter_active()
+            || !self.wet_bypass)
             && (self.params.mix > 0.0 || !self.mix_smooth[0].is_settled())
             || self.modulation_active()
             || self.params.trim_db != 0.0
@@ -675,6 +678,53 @@ mod tests {
     fn rms(buf: &[f32]) -> f32 {
         let sum: f32 = buf.iter().map(|&x| x * x).sum();
         libm::sqrtf(sum / buf.len().max(1) as f32)
+    }
+
+    #[test]
+    fn wet_lowpass_and_modulation_engage_when_drive_is_zero() {
+        // Wet HF lowpass with drive == 0.0 and mix == 1.0 must activate and attenuate highs.
+        let mut lp_tape = TapeSaturation::new();
+        lp_tape.configure(SR);
+        lp_tape.set_params(TapeParams {
+            drive: 0.0,
+            mix: 1.0,
+            hf_hz: 2000.0,
+            ..TapeParams::DEFAULT
+        });
+        assert!(
+            lp_tape.is_active(),
+            "wet lowpass must keep tape stage active even when drive == 0.0"
+        );
+        let n = 4096;
+        let mut left: Vec<f32> = (0..n)
+            .map(|i| 0.25 * libm::sinf(core::f32::consts::TAU * 10_000.0 * i as f32 / SR))
+            .collect();
+        let mut right = left.clone();
+        let in_rms = rms(&left[1024..]);
+        let mut upsampled = vec![0.0f32; n * 2];
+        let mut scratch = vec![0.0f32; OS_TAPS - 1 + n * 2];
+        lp_tape.process(&mut left, &mut right, &mut upsampled, &mut scratch);
+        let out_rms = rms(&left[1024..]);
+        assert!(
+            out_rms < in_rms * 0.5,
+            "expected HF attenuation with drive == 0.0, in={in_rms} out={out_rms}"
+        );
+
+        // Wow/flutter modulation with drive == 0.0 must also stay active and process signal.
+        let mut mod_tape = TapeSaturation::new();
+        mod_tape.configure(SR);
+        mod_tape.set_params(TapeParams {
+            drive: 0.0,
+            mix: 0.0,
+            hf_hz: TAPE_HF_MAX_HZ,
+            wow_depth_ms: 2.0,
+            wow_rate_hz: 1.5,
+            ..TapeParams::DEFAULT
+        });
+        assert!(
+            mod_tape.is_active(),
+            "wow/flutter must keep tape stage active even when drive == 0.0"
+        );
     }
 
     #[test]

@@ -184,11 +184,17 @@ impl AudioAnalysis {
             .dc_left
             .abs()
             .max(self.dc_metrics.dc_right.abs());
+        let lufs_unmeasurable_reason = if self.lufs.is_none() {
+            Some("audio is silent, shorter than 0.4 s, or at an unsupported BS.1770-4 sample rate")
+        } else {
+            None
+        };
         json!({
             "durationSec": round3(self.duration_sec),
             "sampleRate": self.sample_rate,
             "channels": self.channels,
             "lufs": self.lufs.map(|v| round3(f64::from(v))),
+            "lufsUnmeasurableReason": lufs_unmeasurable_reason,
             "rmsDb": round3(self.rms_db),
             "activeRmsDb": self.active_rms_db.map(round3),
             "samplePeakDb": round3(self.sample_peak_db),

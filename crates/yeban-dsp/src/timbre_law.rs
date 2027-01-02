@@ -988,6 +988,51 @@ impl ModalInstrumentVoice {
         }
     }
 
+    /// Reset all voice state in-place while reusing the pre-allocated coupled slot buffer (RT zero-alloc).
+    pub fn reset(&mut self) {
+        self.voice = ModalVoice::idle(ModalExcitation::Mallet);
+        self.pitch_ring.fill(0.0);
+        self.pitch_pos = 0;
+        self.pitch_env = 0.0;
+        self.pitch_env_decay = 0.999;
+        self.pitch_bend_span = 0.0;
+        self.pitch_bend_positive = true;
+        self.transient_bp = BodyBiquad::identity();
+        self.transient_rng = 0x1357_9BDF;
+        self.transient_env = 0.0;
+        self.transient_decay = 0.99;
+        self.transient_gain = 0.0;
+        self.bow_rosin_gain = 0.0;
+        self.bow_held = false;
+        self.bark_drive_eff = 0.0;
+        self.bark_env = 0.0;
+        self.bark_decay = 0.9995;
+        self.dc_hp = BodyBiquad::identity();
+        self.body_f1 = BodyBiquad::identity();
+        self.body_f2 = BodyBiquad::identity();
+        self.body_f3 = BodyBiquad::identity();
+        self.high_shelf = BodyBiquad::identity();
+        self.cav_ring.fill(0.0);
+        self.cav_pos = 0;
+        self.cav_taps = [139, 317, 619];
+        self.cav_lp = [0.0; 3];
+        self.body_air_mix = 0.0;
+        self.uni_ring.fill(0.0);
+        self.uni_pos = 0;
+        self.uni_lfo_phase = 0.0;
+        self.uni_lfo_inc = 0.0001;
+        self.uni_base_l = 168.0;
+        self.uni_base_r = 252.0;
+        self.uni_mod_depth = 18.0;
+        self.unison_shimmer = 0.0;
+        self.stereo_width = 0.25;
+        self.side_delay = 24;
+        self.output_gain = 1.0;
+        *self.coupled = CoupledModalSlot::None;
+        self.coupled_sr = 48_000.0;
+        self.coupled_active = false;
+    }
+
     /// 以指定的 [`ModalTimbreLaw`] 触发 MIDI 音符（零堆分配）。
     pub fn note_on(&mut self, sample_rate: f32, law: &ModalTimbreLaw, midi_note: u8, velocity: u8) {
         let semitones = i32::from(midi_note) - 69;

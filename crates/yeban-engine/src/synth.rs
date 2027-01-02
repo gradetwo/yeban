@@ -1774,8 +1774,10 @@ struct ModalVoicePool {
     mpe_bend_cents: f32,
     /// 偷音时退出的旧共振体（128 采样平滑淡出，零分配防咔哒）。
     retiring: Option<(ModalVoice, f32, u16)>,
-    /// 偷音时退出的旧 72 字节立体声共振体（128 采样平滑淡出，零分配防咔哒）。
-    retiring_law: Option<(ModalInstrumentVoice, f32, u16)>,
+    /// Pre-allocated retiring stereo resonator swapped in on voice steal (zero-alloc fade-out).
+    retiring_law: ModalInstrumentVoice,
+    retiring_law_gain: f32,
+    retiring_law_rem: u16,
     /// MIDI CC11 表情增益目标（`0.0..=1.0`，缺省 `1.0`）。
     cc_expression: f32,
     /// MIDI CC11 表情增益平滑状态。
@@ -1810,7 +1812,9 @@ impl ModalVoicePool {
             live_bend_cents: 0.0,
             mpe_bend_cents: 0.0,
             retiring: None,
-            retiring_law: None,
+            retiring_law: ModalInstrumentVoice::new(),
+            retiring_law_gain: 0.0,
+            retiring_law_rem: 0,
             cc_expression: 1.0,
             cc_expression_smooth: 1.0,
             dirty: false,
@@ -1890,14 +1894,50 @@ impl ModalVoicePool {
             slot.quiet_frames = 0;
         }
         self.retiring = None;
-        self.retiring_law = None;
+        self.retiring_law_rem = 0;
+        self.dirty = false;
+    }
+
+    /// Reset all track-slot state in-place without reallocating `Box<CoupledModalSlot>` (RT zero-alloc).
+    fn reset_empty(&mut self, sample_rate: f32) {
+        let sample_rate = sanitise_sample_rate(sample_rate as u32);
+        let excitation = ModalExcitation::Mallet;
+        for slot in &mut self.voices {
+            slot.voice = ModalVoice::idle(excitation);
+            slot.law_voice.reset();
+            slot.using_law = false;
+            slot.active = false;
+            slot.start_sample = 0;
+            slot.gate_end = u64::MAX;
+            slot.gate_closed = false;
+            slot.pitch = 0;
+            slot.pitch_shape = NO_PITCH_SHAPE;
+            slot.gain = 0.0;
+            slot.quiet_frames = 0;
+        }
+        self.tone = None;
+        self.sample_rate = sample_rate;
+        self.next = 0;
+        self.steals = 0;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            self.quiet_limit = (sample_rate * 0.05).max(64.0) as u32;
+        }
+        self.live_bend_cents = 0.0;
+        self.mpe_bend_cents = 0.0;
+        self.retiring = None;
+        self.retiring_law.reset();
+        self.retiring_law_gain = 0.0;
+        self.retiring_law_rem = 0;
+        self.cc_expression = 1.0;
+        self.cc_expression_smooth = 1.0;
         self.dirty = false;
     }
 
     fn has_active(&self) -> bool {
         self.voices.iter().any(|slot| slot.active)
             || self.retiring.is_some()
-            || self.retiring_law.is_some()
+            || self.retiring_law_rem > 0
     }
 
     fn has_live(&self) -> bool {
@@ -1984,11 +2024,10 @@ impl ModalVoicePool {
             });
         if stole && self.voices[index].active && self.voices[index].gain != 0.0 {
             if self.voices[index].using_law {
-                self.retiring_law = Some((
-                    self.voices[index].law_voice.clone(),
-                    self.voices[index].gain,
-                    128,
-                ));
+                core::mem::swap(&mut self.retiring_law, &mut self.voices[index].law_voice);
+                self.voices[index].law_voice.reset();
+                self.retiring_law_gain = self.voices[index].gain;
+                self.retiring_law_rem = 128;
             } else {
                 self.retiring = Some((
                     self.voices[index].voice.clone(),
@@ -2061,16 +2100,14 @@ impl ModalVoicePool {
                 self.retiring = Some((voice, gain, rem));
             }
         }
-        if let Some((mut voice, gain, mut rem)) = self.retiring_law.take() {
-            let fade_n = usize::from(rem).min(len);
+        if self.retiring_law_rem > 0 {
+            let fade_n = usize::from(self.retiring_law_rem).min(len);
+            let gain = self.retiring_law_gain;
             for sample in &mut out[..fade_n] {
-                let w = f32::from(rem) / 128.0;
-                let (l, r) = voice.process_stereo();
+                let w = f32::from(self.retiring_law_rem) / 128.0;
+                let (l, r) = self.retiring_law.process_stereo();
                 *sample += 0.5 * (l + r) * gain * w;
-                rem = rem.saturating_sub(1);
-            }
-            if rem > 0 {
-                self.retiring_law = Some((voice, gain, rem));
+                self.retiring_law_rem = self.retiring_law_rem.saturating_sub(1);
             }
         }
         let block_end = position.saturating_add(len as u64);
@@ -2218,17 +2255,15 @@ impl ModalVoicePool {
                 self.retiring = Some((voice, gain, rem));
             }
         }
-        if let Some((mut voice, gain, mut rem)) = self.retiring_law.take() {
-            let fade_n = usize::from(rem).min(len);
+        if self.retiring_law_rem > 0 {
+            let fade_n = usize::from(self.retiring_law_rem).min(len);
+            let gain = self.retiring_law_gain;
             for i in 0..fade_n {
-                let w = f32::from(rem) / 128.0;
-                let (l, r) = voice.process_stereo();
+                let w = f32::from(self.retiring_law_rem) / 128.0;
+                let (l, r) = self.retiring_law.process_stereo();
                 out_l[i] += l * gain * w;
                 out_r[i] += r * gain * w;
-                rem = rem.saturating_sub(1);
-            }
-            if rem > 0 {
-                self.retiring_law = Some((voice, gain, rem));
+                self.retiring_law_rem = self.retiring_law_rem.saturating_sub(1);
             }
         }
         let block_end = position.saturating_add(len as u64);
@@ -2734,7 +2769,7 @@ impl TrackSlot {
         self.cursor = 0;
         self.tone = ToneParams::bypass();
         self.synth = PolySynth::new(sample_rate);
-        self.modal = ModalVoicePool::new(sr);
+        self.modal.reset_empty(sr);
         self.folk.reset_empty(sr);
         self.synth_stage = SynthTimbreStage::new();
         self.gain_scale = 0.0;
