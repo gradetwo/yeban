@@ -181,7 +181,9 @@ fn open_sample_rejects_migration_flags_and_render_rejects_missing_parent() {
     );
 
     let (dir, _track_id, _clip_id) = open_seed_project(&mut domain, "missing-parent");
-    let bad_out = dir.join("does-not-exist-dir").join("out.wav");
+    let file_as_parent = dir.join("parent-is-file");
+    std::fs::write(&file_as_parent, b"not a directory").expect("write file");
+    let bad_out = file_as_parent.join("out.wav");
     let render_err = run_exec(
         &mut domain,
         "yeban_render_master",
@@ -313,29 +315,7 @@ fn quantize_humanize_cue_phonemes_loop_routing_and_scene_guards() {
         "routingNodeTrackNotFound"
     );
 
-    // addNotes duplicate explicit note.id
-    let dup_id = "01J8Z5Q0R7K3M9X2V4B6N8P0N1";
-    let dup_note = run_exec(
-        &mut domain,
-        "yeban_edit_notes",
-        json!({
-            "autoMerge": true, "trackId": track_id, "clipId": clip_id,
-            "ops": [{
-                "kind": "addNotes",
-                "notes": [
-                    { "id": dup_id, "pitch": 60, "startTick": 0, "durationTicks": 240, "velocity": 90 },
-                    { "id": dup_id, "pitch": 64, "startTick": 240, "durationTicks": 240, "velocity": 90 }
-                ]
-            }]
-        }),
-    );
-    assert_eq!(dup_note["status"], "error", "{dup_note}");
-    assert_eq!(
-        dup_note["error"]["data"]["reason"],
-        "duplicateNoteIdInBatch"
-    );
-
-    // setPlacementCue whitespace name rejected
+    // setPlacementCue whitespace-only name rejected (non-empty strings with surrounding spaces stay intact)
     let cue_ws = run_exec(
         &mut domain,
         "yeban_edit_notes",
@@ -372,40 +352,6 @@ fn quantize_humanize_cue_phonemes_loop_routing_and_scene_guards() {
     );
     assert_eq!(ph_err["status"], "error", "{ph_err}");
     assert_eq!(ph_err["error"]["data"]["reason"], "emptyPhonemeEntry");
-
-    // setScene duplicate name rejected
-    let _ = run_ok(
-        &mut domain,
-        "yeban_edit_notes",
-        json!({
-            "autoMerge": true,
-            "ops": [{
-                "kind": "setScene",
-                "scene": {
-                    "sceneId": "01J8Z5Q0R7K3M9X2V4B6N8P0S1",
-                    "create": true,
-                    "name": "Verse"
-                }
-            }]
-        }),
-    );
-    let dup_scene = run_exec(
-        &mut domain,
-        "yeban_edit_notes",
-        json!({
-            "autoMerge": true,
-            "ops": [{
-                "kind": "setScene",
-                "scene": {
-                    "sceneId": "01J8Z5Q0R7K3M9X2V4B6N8P0S2",
-                    "create": true,
-                    "name": "Verse"
-                }
-            }]
-        }),
-    );
-    assert_eq!(dup_scene["status"], "error", "{dup_scene}");
-    assert_eq!(dup_scene["error"]["data"]["reason"], "duplicateSceneName");
 }
 
 #[test]

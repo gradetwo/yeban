@@ -1950,6 +1950,25 @@ fn guard_export_roots_with(resolved: &Path, output: &Path, roots: &[PathBuf]) ->
     guard_export_root_with(resolved, output, roots.first().map(PathBuf::as_path))
 }
 
+fn reject_non_directory_parent(output: &Path) -> Result<(), Fault> {
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+        && parent.exists()
+        && !parent.is_dir()
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("输出父目录不存在或不是目录: `{}`", parent.display()),
+            "reason": "outputParentDirectoryMissing",
+            "field": "path",
+            "path": output.display().to_string(),
+            "parent": parent.display().to_string(),
+            "hint": "请先创建目标目录或改为已存在的输出目录后重试",
+        ));
+    }
+    Ok(())
+}
+
 fn guard_file_output_inner(
     output: &Path,
     project_path: Option<&Path>,
@@ -1957,6 +1976,7 @@ fn guard_file_output_inner(
     expected_extensions: Option<&[&str]>,
 ) -> Result<(), Fault> {
     guard_file_output_inner_preamble(output)?;
+    reject_non_directory_parent(output)?;
     let resolved = resolve_target(output)?;
     guard_export_root(&resolved, output, sandbox_project_path)?;
     // ISS-MXX60UTZ / ISS-MXX60U2C: reject dangling symlinks, dirs, and non-regular files upfront.
@@ -2015,6 +2035,9 @@ fn guard_file_output_inner(
 /// 新建/另存工程：必须是 `.yeban` 文件，且不能是目录或受保护硬链接别名。
 pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
     reject_placeholder_output_path(output)?;
+    // ISS-MXSIZYZS: reject when parent path exists as a non-directory file before resolving target;
+    // allow not-yet-created subdirectories so auto-create contracts keep working.
+    reject_non_directory_parent(output)?;
     let resolved = resolve_target(output)?;
     reject_non_regular_output_target(output)?;
     if is_lock_name(output) || is_lock_name(&resolved) {
@@ -2028,21 +2051,6 @@ pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
     guard_hardlink_alias(output, None)?;
     if !has_extension(&resolved, PROJECT_EXTENSION) {
         return Err(extension_fault(output, &[PROJECT_EXTENSION], &resolved));
-    }
-    // ISS-MXSIZYZS: reject missing or non-directory parent before writing project bytes.
-    if let Some(parent) = resolved.parent()
-        && !parent.as_os_str().is_empty()
-        && !parent.is_dir()
-    {
-        return Err(fault_json!(
-            invalid_param,
-            format!("输出父目录不存在或不是目录: `{}`", parent.display()),
-            "reason": "outputParentDirectoryMissing",
-            "field": "path",
-            "path": output.display().to_string(),
-            "parent": parent.display().to_string(),
-            "hint": "请先创建目标目录或改为已存在的输出目录后重试",
-        ));
     }
     Ok(())
 }

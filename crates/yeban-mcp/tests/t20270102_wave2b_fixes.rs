@@ -105,7 +105,9 @@ fn save_project_rejects_missing_parent_directory() {
         "yeban_open_project",
         json!({ "path": proj.to_string_lossy(), "create": true }),
     );
-    let bad = dir.join("missing-subdir").join("copy.yeban");
+    let file_as_parent = dir.join("parent-is-file");
+    std::fs::write(&file_as_parent, b"not a directory").expect("write file");
+    let bad = file_as_parent.join("copy.yeban");
     let err = run_exec(
         &mut domain,
         "yeban_save_project",

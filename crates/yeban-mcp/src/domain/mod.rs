@@ -12562,21 +12562,6 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         domain.export_sandbox_project_path(),
         "wav",
     )?;
-    // ISS-MXSLPBP5-FF5F8C: fail fast before rendering if parent directory is missing or not a directory.
-    if let Some(parent) = request.path.parent()
-        && !parent.as_os_str().is_empty()
-        && !parent.is_dir()
-    {
-        return Err(fault_json!(
-            invalid_param,
-            format!("输出父目录不存在或不是目录: `{}`", parent.display()),
-            "reason": "outputParentDirectoryMissing",
-            "field": "path",
-            "path": request.path.display().to_string(),
-            "parent": parent.display().to_string(),
-            "hint": "请先创建目标目录或改为已存在的输出目录后重试",
-        ));
-    }
     if !arg_bool(call, "overwrite", false) {
         store::ensure_export_target_absent(&request.path)?;
     }

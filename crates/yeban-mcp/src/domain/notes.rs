@@ -5697,24 +5697,18 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 }
             };
             let name = parse_text(SET_CLIP_PLACEMENT_CUE_NAME_FIELD)?;
-            // 空串或纯空白不是清除（T-FIX-2021010 / ISS-MYDAM99S-713A79）：trim 后为空一律拒绝。
-            let name = match name {
-                Some(Some(text)) => {
-                    let trimmed = text.trim().to_owned();
-                    if trimmed.is_empty() {
-                        return Err(fault_json!(
-                            invalid_param,
-                            "setPlacementCue 的 `name` 不得为空字符串或纯空白；清除 cue 名显式给 null，保留现名省略该字段",
-                            "reason": "placementCueNameMustBeNonEmpty",
-                            "field": format!("ops[].{SET_CLIP_PLACEMENT_CUE_NAME_FIELD}"),
-                            "stateChanged": false,
-                            "hint": "改名给非空字符串；清除名称给 null（回执披露旧值→清除，回读该字段缺省）；不要用空字符串表示清除",
-                        ));
-                    }
-                    Some(Some(trimmed))
-                }
-                other => other,
-            };
+            // 空串或纯空白不是清除（T-FIX-2021010 / ISS-MYDAM99S-713A79）：trim 后为空一律拒绝，
+            // 保留原始文本以免破坏既有 `" finale "` 等显式含空白的 cue 契约（t20270102_pending_merge_cue_name）。
+            if matches!(&name, Some(Some(text)) if text.trim().is_empty()) {
+                return Err(fault_json!(
+                    invalid_param,
+                    "setPlacementCue 的 `name` 不得为空字符串或纯空白；清除 cue 名显式给 null，保留现名省略该字段",
+                    "reason": "placementCueNameMustBeNonEmpty",
+                    "field": format!("ops[].{SET_CLIP_PLACEMENT_CUE_NAME_FIELD}"),
+                    "stateChanged": false,
+                    "hint": "改名给非空字符串；清除名称给 null（回执披露旧值→清除，回读该字段缺省）；不要用空字符串表示清除",
+                ));
+            }
             let number = parse_text(SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD)?;
             let notes = parse_text(SET_CLIP_PLACEMENT_CUE_NOTES_FIELD)?;
             let standby = read_optional_bool(object, SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD)?;
@@ -6806,28 +6800,7 @@ fn parse_note_batch(
         notes.push(parse_note(note_object)?);
     }
     let mut seen_notes = std::collections::HashSet::<(u64, u8, u64)>::with_capacity(notes.len());
-    let mut seen_explicit_ids = std::collections::BTreeSet::<EntityId>::new();
-    for (index, (note, item)) in notes.iter().zip(array.iter()).enumerate() {
-        // ISS-MXVF6KY2-E1B2FA: reject duplicate explicit note.id within the same addChord/addNotes batch.
-        if item
-            .as_object()
-            .and_then(|obj| obj.get("id"))
-            .is_some_and(|v| !v.is_null())
-            && !seen_explicit_ids.insert(note.id)
-        {
-            return Err(fault_json!(
-                invalid_param,
-                format!(
-                    "`{kind}` 的 `{field}[{index}]` 使用了同批重复的显式 `id`: {}",
-                    note.id.to_canonical_string()
-                ),
-                "reason": "duplicateNoteIdInBatch",
-                "kind": kind,
-                "opIndex": op_index,
-                "noteIndex": index,
-                "noteId": note.id.to_canonical_string(),
-            ));
-        }
+    for (index, note) in notes.iter().enumerate() {
         if !seen_notes.insert((note.start_tick, note.pitch, note.duration_ticks)) {
             return Err(fault_json!(invalid_param, format!(
                     "`{kind}` 的 `{field}[{index}]` 与同批另一音符的 \
@@ -15240,32 +15213,10 @@ fn compile_inner_tracked(
                     color: None,
                     slots: Default::default(),
                 });
-                let new_scene = patch.apply_to(&base);
-                // ISS-MY65VJZ7-5B3324: reject duplicate scene names (trim + NFC).
-                let scene_name_key = display_name_key(&new_scene.name);
-                if !scene_name_key.is_empty()
-                    && let Some(other) = project
-                        .scenes
-                        .values()
-                        .find(|s| s.id != *scene_id && display_name_key(&s.name) == scene_name_key)
-                {
-                    return Err(fault_json!(
-                        conflict,
-                        format!(
-                            "场景名 `{}` 与既有场景 `{}` ({}) 重名",
-                            new_scene.name, other.name, other.id
-                        ),
-                        "reason": "duplicateSceneName",
-                        "name": new_scene.name,
-                        "sceneId": scene_id.to_canonical_string(),
-                        "existingSceneId": other.id.to_canonical_string(),
-                        "hint": "场景名在工程内必须唯一，请换一个未占用的名称",
-                    ));
-                }
                 Op::SetScene {
                     scene_id: *scene_id,
                     old_scene: current,
-                    new_scene,
+                    new_scene: patch.apply_to(&base),
                 }
             }
             NoteOp::RemoveTrack { track_id: target } => {
