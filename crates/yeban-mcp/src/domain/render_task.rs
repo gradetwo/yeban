@@ -1,6 +1,6 @@
 //! 异步母带渲染的**任务身份与可续查状态**（`yeban_render_master_start` /
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use serde_json::{Map, Value, json};
@@ -682,6 +682,8 @@ impl QueueInfo {
 struct GateInner {
     limit: usize,
     running: usize,
+    /// 当前真正占用运行位的任务 id（release 按 id 归还，取消可等待指定任务释放）。
+    running_ids: BTreeSet<String>,
     waiting: VecDeque<String>,
 }
 
@@ -704,6 +706,7 @@ impl RenderGate {
             inner: Mutex::new(GateInner {
                 limit: limit.max(1),
                 running: 0,
+                running_ids: BTreeSet::new(),
                 waiting: VecDeque::new(),
             }),
             released: Condvar::new(),
@@ -758,6 +761,7 @@ impl RenderGate {
             if at_front && inner.running < inner.limit {
                 inner.waiting.pop_front();
                 inner.running += 1;
+                inner.running_ids.insert(render_id.to_owned());
                 return true;
             }
             if !inner.waiting.iter().any(|id| id == render_id) {
@@ -770,11 +774,24 @@ impl RenderGate {
         }
     }
 
-    /// 渲染结束释放运行位并唤醒等待者。
-    pub fn release(&self) {
+    /// 渲染结束释放运行位并唤醒等待者（按任务 id 幂等归还）。
+    pub fn release(&self, render_id: &str) {
         let mut inner = self.lock_inner();
-        inner.running = inner.running.saturating_sub(1);
+        if inner.running_ids.remove(render_id) {
+            inner.running = inner.running.saturating_sub(1);
+        }
         self.released.notify_all();
+    }
+
+    /// 阻塞到指定任务真正归还运行位（取消返回前保证槽位已释放，queue.running 一致）。
+    pub fn wait_released(&self, render_id: &str) {
+        let mut inner = self.lock_inner();
+        while inner.running_ids.contains(render_id) {
+            inner = self
+                .released
+                .wait(inner)
+                .unwrap_or_else(|poison| poison.into_inner());
+        }
     }
 
     /// 撤销排队票（启动线程失败回滚 / 排队中取消）。
@@ -1093,7 +1110,7 @@ mod tests {
                 .is_err(),
             "c must stay queued while both slots are busy"
         );
-        gate.release();
+        gate.release("a");
         rx.recv_timeout(std::time::Duration::from_secs(5))
             .expect("c admitted after release");
         worker.join().unwrap();

@@ -14756,13 +14756,23 @@ fn apply_render_start(
             }));
             {
                 let mut state = render_task::lock(&worker_task);
-                match outcome {
-                    Ok(Ok(data)) => state.mark_done(data),
-                    Ok(Err(fault)) => state.mark_failed(render_task::failure_from_fault(&fault)),
-                    Err(_) => state.mark_failed(render_task::panic_reason()),
+                if state.cancel_requested() {
+                    // 取消请求已受理：无论 worker 以取消错误、panic 还是竞态结果收尾，
+                    // 都维持 cancelled 终态（不发布迟到成功/失败），随后归还槽位。
+                    state.mark_cancelled();
+                } else {
+                    match outcome {
+                        Ok(Ok(data)) => state.mark_done(data),
+                        Ok(Err(fault)) => {
+                            state.mark_failed(render_task::failure_from_fault(&fault));
+                        }
+                        Err(_) => state.mark_failed(render_task::panic_reason()),
+                    }
                 }
             }
-            worker_gate.release();
+            // 先完成终态收敛再释放运行位；取消返回方 wait_released 唤醒后
+            // 立即看到 cancelled + queue.running=0 的一致快照。
+            worker_gate.release(&worker_render_id);
         });
     if let Err(error) = spawned {
         gate.cancel_ticket(&render_id);
@@ -15103,9 +15113,22 @@ fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolRe
     }
     let phase_before = state.phase_label();
     let was_queued = gate.cancel_ticket(render_id);
-    state.mark_cancelled();
-    let snapshot = state.snapshot();
+    state.request_cancel();
+    if was_queued {
+        state.mark_cancelled();
+    }
     drop(state);
+    if !was_queued {
+        // 运行中：必须在返回 cancelled 成功前等后台 worker 收尾并归还运行位，
+        // 不得先报 state=cancelled、queue.running=1 让后续新 render 排在已取消任务后。
+        gate.wait_released(render_id);
+        let mut state = render_task::lock(&task);
+        if state.is_rendering() {
+            // worker 已归还槽位（防御性兜底）：收敛到取消终态。
+            state.mark_cancelled();
+        }
+    }
+    let snapshot = render_task::lock(&task).snapshot();
     let note = domain.locale().render(
         if was_queued {
             Msg::RenderCancelQueuedNote
