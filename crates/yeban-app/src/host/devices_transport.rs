@@ -10707,13 +10707,17 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             )>,
         >,
     >;
+    // T-FIX-2020961：`key` 必须由调用方在进入 `with_project` 之前算好传入。
+    // 权威后端下 `with_project` 全程持有 `Mutex<Dispatcher>`，而
+    // `revision_key()` 要再取同一把非重入锁；在闭包内现算会永久死锁
+    // （自动化泳道空白拖动松手、修饰键点选 toggle 均由此挂死主线程）。
     fn resolve_clip_select_cached_view(
         cache: &ClipSelectViewCache,
         ui: &MainWindow,
         port: Option<&Rc<UndoPort>>,
+        key: Option<String>,
         project: Option<&yeban_model::YebanProjectV1>,
     ) -> Option<Rc<ViewState>> {
-        let key = port.and_then(|p| p.revision_key());
         let tpp = roll_ticks_per_pixel(ui);
         let layout = track_height_layout(ui);
         let folded = super::tracks_mixer::automation_folded_element_ids(ui);
@@ -10785,8 +10789,13 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         ui.set_selected_clip_ulid(clip_ulid);
         let scroll = ui.get_roll_scroll_x();
         let width = slint::ComponentHandle::window(&ui).size().width as f32;
-        let fresh =
-            resolve_clip_select_cached_view(&cache_for_select, &ui, undo_for_select.as_ref(), None);
+        let fresh = resolve_clip_select_cached_view(
+            &cache_for_select,
+            &ui,
+            undo_for_select.as_ref(),
+            undo_for_select.as_ref().and_then(|p| p.revision_key()),
+            None,
+        );
         let fallback_guard = fresh.is_none().then(|| view.borrow());
         let state: &ViewState = fresh
             .as_deref()
@@ -10848,6 +10857,9 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             } else {
                 selected.first().cloned().unwrap_or_default()
             };
+            // T-FIX-2020961：修订键在进入 with_project 前算好（见
+            // resolve_clip_select_cached_view 的死锁说明）。
+            let toggle_key = undo_for_toggle.as_ref().and_then(|p| p.revision_key());
             let apply_toggle = |project: Option<&yeban_model::YebanProjectV1>| {
                 apply_clip_selection_with_region(&ui, &selected, &primary, project);
                 let scroll = ui.get_roll_scroll_x();
@@ -10856,6 +10868,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
                     &cache_for_toggle,
                     &ui,
                     undo_for_toggle.as_ref(),
+                    toggle_key.clone(),
                     project,
                 );
                 let fallback_guard = fresh.is_none().then(|| view_for_toggle.borrow());
@@ -10891,11 +10904,15 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             use slint::Model as _;
             let ui = try_upgrade_ui!(weak);
             ui.set_last_edit_surface("arrangement".into());
+            // T-FIX-2020961：修订键在进入 with_project 前算好（见
+            // resolve_clip_select_cached_view 的死锁说明）。
+            let marquee_key = undo_for_marquee.as_ref().and_then(|p| p.revision_key());
             let compute_marquee = |project: Option<&yeban_model::YebanProjectV1>| {
                 let fresh = resolve_clip_select_cached_view(
                     &cache_for_marquee,
                     &ui,
                     undo_for_marquee.as_ref(),
+                    marquee_key.clone(),
                     project,
                 );
                 let fallback_guard = fresh.is_none().then(|| view_for_marquee.borrow());

@@ -776,7 +776,13 @@ impl UndoPort {
         }
     }
 
-    /// **借用式读**：`Local` 后端下直接借用工程（⛔ 不 clone），供高频只读路径
+    /// **借用式读**：`Local` 后端下直接借用工程（⛔ 不 clone），供高频只读路径。
+    ///
+    /// ⚠ 权威后端下闭包全程持有 `Mutex<Dispatcher>`（非重入）：闭包内**禁止**
+    /// 再调用本端口任何会取该锁的方法（`revision_key` / `display` /
+    /// `graph_arc` / `try_project` / `with_project` / 提交类方法等），否则
+    /// 同线程永久死锁（T-FIX-2020961：框选/toggle 选区回调即由此挂死）。
+    /// 需要的修订键等读数必须在进入闭包前算好传入。
     pub fn with_project<R>(&self, f: impl FnOnce(&YebanProjectV1) -> R) -> Option<R> {
         match &*self.session.borrow() {
             UndoBackend::Local(session) => Some(f(&session.project())),
