@@ -1160,6 +1160,148 @@ pub fn user_preset_path(id: &str) -> Result<PathBuf, Fault> {
     Ok(current)
 }
 
+/// 用户库里某个预制当前磁盘版本的只读快照。
+#[derive(Debug, Clone)]
+pub struct UserLibrarySnapshot {
+    /// 解析后的库版预制。
+    pub preset: Preset,
+    /// 命中的库文件路径（当前库或 legacy 库）。
+    pub path: PathBuf,
+    /// 文件原始字节的 SHA-256 摘要。
+    pub digest: String,
+}
+
+/// 读取指定用户预制当前库文件；文件不存在或损坏时返回 `None`（调用方按无库版处理）。
+#[must_use]
+pub fn user_library_snapshot(id: &str) -> Option<UserLibrarySnapshot> {
+    let path = user_preset_path(id).ok()?;
+    if !path.is_file() {
+        return None;
+    }
+    let bytes = super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制").ok()?;
+    let preset = Preset::parse(&bytes).ok()?;
+    let digest = super::store::digest_of(&bytes);
+    Some(UserLibrarySnapshot {
+        preset,
+        path,
+        digest,
+    })
+}
+
+/// 结构化摘要（用于漂移/来源披露，不依赖库文件重新序列化格式）。
+#[must_use]
+pub fn preset_digest(preset: &Preset) -> String {
+    serde_json::to_vec(preset)
+        .map(|bytes| super::store::digest_of(&bytes))
+        .unwrap_or_default()
+}
+
+/// 引用指定 preset_id 的音轨身份（升序）。
+#[must_use]
+pub fn referencing_track_ids(project: &YebanProjectV1, preset_id: &str) -> Vec<String> {
+    let mut ids: Vec<String> = project
+        .tracks
+        .values()
+        .filter(|track| {
+            track
+                .preset
+                .as_deref()
+                .and_then(|state| state.preset_id.as_deref())
+                == Some(preset_id)
+        })
+        .map(|track| track.id.to_canonical_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// 重开工程时的用户预制漂移披露：工程内嵌快照与库文件当前内容不一致 ⇒ 响亮告警。
+/// 只比较成功解析的库文件；库文件缺失/损坏不在这里冒充内容漂移。
+#[must_use]
+pub fn user_preset_drift_warnings(
+    project: &YebanProjectV1,
+    embedded: &BTreeMap<String, Preset>,
+) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for (id, embedded_preset) in embedded {
+        if !id.starts_with("user:") {
+            continue;
+        }
+        let Some(library) = user_library_snapshot(id) else {
+            continue;
+        };
+        if library.preset == *embedded_preset {
+            continue;
+        }
+        let referenced = referencing_track_ids(project, id);
+        warnings.push(serde_json::json!({
+            "code": "userPresetDrift",
+            "kind": "userPreset",
+            "severity": "warning",
+            "blocking": false,
+            "presetId": id,
+            "presetName": embedded_preset.name,
+            "source": "embedded",
+            "libraryPath": library.path.display().to_string(),
+            "libraryDrift": true,
+            "embeddedDigest": preset_digest(embedded_preset),
+            "libraryDigest": library.digest,
+            "referencedTrackIds": referenced,
+            "message": format!(
+                "工程内嵌用户预制 `{id}`（{}）与用户库当前文件内容不一致（预制漂移：库文件已被修改/覆盖）；工程继续使用内嵌旧快照，apply 该预制时实际来源为 embedded。",
+                embedded_preset.name
+            ),
+            "hint": "若需采用用户库新版，请确认后从用户库重新应用/更新工程内嵌快照；现有引用轨保留工程保存时参数。"
+        }));
+    }
+    warnings.sort_by(|left, right| left["presetId"].as_str().cmp(&right["presetId"].as_str()));
+    warnings
+}
+
+/// 旧式未内嵌工程打开时从用户库捕获快照的披露（可能掩盖此前库已改写造成的旧轨参数分叉）。
+#[must_use]
+pub fn captured_from_library_warnings(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    captured_ids: &[String],
+) -> Vec<Value> {
+    let project_mtime = std::fs::metadata(project_path)
+        .and_then(|meta| meta.modified())
+        .ok();
+    captured_ids
+        .iter()
+        .filter_map(|id| {
+            let library = user_library_snapshot(id)?;
+            // 只有库文件在工程落盘之后又被改写才提示「可能漂移」；未漂移的旧式
+            // 工程打开捕获快照本身不报漂移噪音。
+            let library_mtime = std::fs::metadata(&library.path)
+                .and_then(|meta| meta.modified())
+                .ok();
+            if let (Some(project), Some(library)) = (project_mtime, library_mtime)
+                && library <= project
+            {
+                return None;
+            }
+            Some(serde_json::json!({
+                "code": "userPresetCapturedFromLibrary",
+                "kind": "userPreset",
+                "severity": "warning",
+                "blocking": false,
+                "presetId": id,
+                "presetName": library.preset.name,
+                "source": "userLibrary",
+                "libraryPath": library.path.display().to_string(),
+                "libraryDigest": library.digest,
+                "referencedTrackIds": referencing_track_ids(project, id),
+                "message": format!(
+                    "工程未内嵌用户预制 `{id}` 的快照，打开时已从当前用户库捕获为会话快照（source=userLibrary）；库文件在工程落盘后又被修改，存在预制漂移风险：现有轨保留旧参数，随后 apply 同 preset_id 到其他轨会使用当前库版并可能分叉。"
+                ),
+                "hint": "重套前请核对现有引用轨参数；或在明确采用库新版前先另存/备份工程。"
+            }))
+        })
+        .collect()
+}
+
 /// 读用户预制库里的全部预制（解析失败的逐条记进 `skipped`，不让一条坏文件
 #[must_use]
 pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
@@ -1903,8 +2045,9 @@ pub fn capture_open_user_presets(
     project: &YebanProjectV1,
     entries: &mut Vec<(String, Vec<u8>)>,
     embedded: &BTreeMap<String, Preset>,
-) -> Result<(), Fault> {
+) -> Result<Vec<String>, Fault> {
     let mut seen: BTreeSet<String> = embedded.keys().cloned().collect();
+    let mut captured = Vec::new();
     for track in project.tracks.values() {
         let Some(id) = track
             .preset
@@ -1933,9 +2076,11 @@ pub fn capture_open_user_presets(
             )))
         );
         entries.push((entry, bytes));
+        captured.push(id.to_owned());
     }
     entries.sort_by(|left, right| left.0.cmp(&right.0));
-    Ok(())
+    captured.sort();
+    Ok(captured)
 }
 
 /// 解析 `categories` 实参：缺省 = 全部六类；未知类名 ⇒ 响亮拒绝。

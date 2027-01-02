@@ -275,6 +275,9 @@ pub struct Domain {
     render_tasks: render_task::TaskRegistry,
     /// **会话内嵌的用户预制副本**（设计稿 §5）：打开工程时从容器
     embedded_presets: BTreeMap<String, Preset>,
+    /// 打开旧式未内嵌工程时从用户库捕获进 `embedded_presets` 的 preset_id
+    /// （用于 apply 来源/分叉风险披露，不写进容器）。
+    captured_open_presets: BTreeSet<String>,
     /// **会话内已绑定的 ARA 会话**（`yeban_ara_bind` 的登记表），键 = sessionId。
     ara_sessions: BTreeMap<String, AraSession>,
     /// T-FIX-352：每会话解码前的驻留估计，供总量闸门求和。
@@ -351,6 +354,7 @@ impl Domain {
             sfz_next_id: 1,
             render_tasks: render_task::TaskRegistry::default(),
             embedded_presets: BTreeMap::new(),
+            captured_open_presets: BTreeSet::new(),
             ara_sessions: BTreeMap::new(),
             ara_session_bytes: BTreeMap::new(),
             ara_next_id: 1,
@@ -383,6 +387,7 @@ impl Domain {
     /// 装入打开时从容器读到的内嵌用户预制（逐条解析并校验；坏条目 ⇒ 响亮拒绝打开）。
     fn set_embedded_presets(&mut self, entries: &[(String, Vec<u8>)]) -> Result<(), Fault> {
         self.embedded_presets = preset::parse_embedded_presets(entries)?;
+        self.captured_open_presets.clear();
         Ok(())
     }
 
@@ -1157,6 +1162,7 @@ impl Domain {
         self.sfz_instruments.clear();
         self.sfz_next_id = 1;
         self.embedded_presets.clear();
+        self.captured_open_presets.clear();
         self.ara_sessions.clear();
         self.ara_session_bytes.clear();
         self.ara_next_id = 1;
@@ -1305,6 +1311,10 @@ pub struct OpenRequest {
     pub migration: Option<yeban_model::AuxChainMigrationReport>,
     /// 装载期说明（未知字段、排序归一化等）；打开回执原样暴露为 `warnings`。
     pub load_notes: Vec<String>,
+    /// 打开时检测到的用户预制漂移/捕获来源结构化 warnings。
+    pub preset_warnings: Vec<Value>,
+    /// 打开旧式未内嵌工程时从用户库捕获的 preset_id（apply 披露来源/分叉风险）。
+    pub captured_open_presets: Vec<String>,
 }
 
 /// `create: true` 建出来的东西（文档 + 字节 + 读数）。
@@ -1517,6 +1527,8 @@ pub enum Plan {
         /// `yeban_apply_preset` 解析用户预制得到的会话快照；提案/合并成功后
         /// 登记进 `Domain::embedded_presets`，保存不再回读用户库文件。
         preset_snapshot: Option<Box<Preset>>,
+        /// `yeban_apply_preset` 的预制实际来源/漂移元数据（响应 `presetSource`）。
+        preset_source: Option<Value>,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -2503,6 +2515,7 @@ impl Plan {
                 clip_receipt,
                 sound_sources,
                 resolved_ids,
+                preset_source,
                 ..
             } => {
                 preview.insert("kind".to_owned(), Value::from(draft.kind));
@@ -2535,6 +2548,9 @@ impl Plan {
                 preview.insert("pendingMerge".to_owned(), Value::from(true));
                 preview.insert("mergeTool".to_owned(), Value::from("yeban_merge_proposal"));
                 preview.insert("resolvedIds".to_owned(), resolved_ids.clone());
+                if let Some(source) = preset_source {
+                    preview.insert("presetSource".to_owned(), source.clone());
+                }
                 preview.insert(
                     "nextStep".to_owned(),
                     next_step_for_preview(domain.locale(), *auto_merge),
@@ -4196,6 +4212,8 @@ fn plan_sample(
         ephemeral_sample_copy,
         migration: None,
         load_notes: Vec::new(),
+        preset_warnings: Vec::new(),
+        captured_open_presets: Vec::new(),
     })))
 }
 
@@ -4286,7 +4304,17 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     let embedded = preset::parse_embedded_presets(&loaded.embedded_presets)?;
     preset::validate_preset_references(&loaded.project, &embedded)?;
-    preset::capture_open_user_presets(&loaded.project, &mut loaded.embedded_presets, &embedded)?;
+    let mut preset_warnings = preset::user_preset_drift_warnings(&loaded.project, &embedded);
+    let captured_open_presets = preset::capture_open_user_presets(
+        &loaded.project,
+        &mut loaded.embedded_presets,
+        &embedded,
+    )?;
+    preset_warnings.extend(preset::captured_from_library_warnings(
+        &loaded.project,
+        &path,
+        &captured_open_presets,
+    ));
     let digest = store::digest_of_project(&loaded.project)?;
     let already_open = domain
         .active_path()
@@ -4322,6 +4350,8 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ephemeral_sample_copy: false,
         migration,
         load_notes: loaded.load_notes,
+        preset_warnings,
+        captured_open_presets,
     })))
 }
 
@@ -4495,6 +4525,8 @@ fn plan_create(
         ephemeral_sample_copy: false,
         migration: None,
         load_notes: Vec::new(),
+        preset_warnings: Vec::new(),
+        captured_open_presets: Vec::new(),
     })))
 }
 
@@ -5443,6 +5475,7 @@ fn propose_draft_impl(
         fast_placement_move: None,
         fast_edit: None,
         preset_snapshot: None,
+        preset_source: None,
     })
 }
 
@@ -6775,6 +6808,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             })),
             fast_edit: None,
             preset_snapshot: None,
+            preset_source: None,
         });
     }
     // ISS-MY88NOJA-AE5998：单写（摆放新增 / 音轨元数据）且 autoMerge:true 时
@@ -6837,6 +6871,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 merge_warnings,
             })),
             preset_snapshot: None,
+            preset_source: None,
         });
     }
     let base_transform_clip_ids = notes::expanded_transform_clip_ids(&note_ops, clip_id);
@@ -9007,6 +9042,51 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         );
     }
     let plan = preset::build_apply_ops(project, &track_id, &preset, &categories)?;
+    let embedded_preset_present = domain.embedded_presets.contains_key(preset_id);
+    let captured_from_library =
+        embedded_preset_present && domain.captured_open_presets.contains(preset_id);
+    let library_snapshot = if preset_id.starts_with("user:") {
+        preset::user_library_snapshot(preset_id)
+    } else {
+        None
+    };
+    let library_drift = embedded_preset_present
+        && library_snapshot
+            .as_ref()
+            .is_some_and(|library| library.preset != preset);
+    let existing_track_ids = if preset_id.starts_with("user:") {
+        preset::referencing_track_ids(project, preset_id)
+    } else {
+        Vec::new()
+    };
+    let library_path = if preset_id.starts_with("user:") {
+        library_snapshot
+            .as_ref()
+            .map(|library| library.path.display().to_string())
+            .or_else(|| {
+                preset::user_preset_path(preset_id)
+                    .ok()
+                    .map(|path| path.display().to_string())
+            })
+    } else {
+        None
+    };
+    let preset_source_value = serde_json::json!({
+        "presetId": preset_id,
+        "source": if preset_id.starts_with("user:") {
+            if embedded_preset_present { "embedded" } else { "userLibrary" }
+        } else {
+            "factory"
+        },
+        "embedded": embedded_preset_present,
+        "capturedFromLibrary": captured_from_library,
+        "libraryPath": library_path,
+        "libraryExists": library_snapshot.is_some(),
+        "libraryDrift": library_drift,
+        "embeddedDigest": embedded_preset_present.then(|| preset::preset_digest(&preset)),
+        "libraryDigest": library_snapshot.as_ref().map(|library| library.digest.clone()),
+        "existingTrackIds": existing_track_ids.clone(),
+    });
     let mut description = format!(
         "应用预制 {preset_id} → 音轨 {track_id}（类别：{}）",
         plan.categories.join(", ")
@@ -9200,6 +9280,61 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } = &mut drafted
     {
         *slot = track_ref.echo_value();
+    }
+    let mut preset_warnings = Vec::new();
+    if preset_id.starts_with("user:") && embedded_preset_present {
+        if library_drift {
+            let library = library_snapshot
+                .as_ref()
+                .expect("library_drift requires parsed library snapshot");
+            preset_warnings.push(serde_json::json!({
+                "code": "userPresetDrift",
+                "kind": "userPreset",
+                "severity": "warning",
+                "blocking": false,
+                "presetId": preset_id,
+                "presetName": preset.name,
+                "source": "embedded",
+                "targetTrackId": track_id.to_canonical_string(),
+                "libraryPath": library.path.display().to_string(),
+                "libraryDrift": true,
+                "embeddedDigest": preset::preset_digest(&preset),
+                "libraryDigest": library.digest,
+                "existingTrackIds": existing_track_ids.clone(),
+                "message": format!(
+                    "用户预制 `{preset_id}` 的工程内嵌版本与用户库当前文件不一致（预制漂移：库文件已修改/覆盖）；本次 apply 实际来源为 embedded 快照（非用户库新版）。"
+                ),
+                "hint": "如需采用用户库新版，请在确认后从用户库更新工程内嵌快照；现有引用轨保留原烘焙参数。"
+            }));
+        } else if captured_from_library && !existing_track_ids.is_empty() {
+            preset_warnings.push(serde_json::json!({
+                "code": "userPresetDivergenceRisk",
+                "kind": "userPreset",
+                "severity": "warning",
+                "blocking": false,
+                "presetId": preset_id,
+                "presetName": preset.name,
+                "source": "embedded",
+                "capturedFromLibrary": true,
+                "targetTrackId": track_id.to_canonical_string(),
+                "existingTrackIds": existing_track_ids.clone(),
+                "libraryPath": library_path,
+                "message": format!(
+                    "本次 apply 使用打开工程时从用户库捕获的快照（presetId `{preset_id}`）；现有轨 {} 已引用同一 preset_id 并保留其保存时参数（预制漂移风险：库文件可能在工程落盘后被修改），两轨将同 preset_id 分叉。",
+                    existing_track_ids.join(", ")
+                ),
+                "hint": "重套前请核对现有引用轨参数；如需采用用户库新版可继续，但请知悉同 preset_id 的参数分叉。"
+            }));
+        }
+    }
+    if let Plan::Propose {
+        warnings,
+        preset_source: slot,
+        ..
+    } = &mut drafted
+    {
+        warnings.extend(preset_warnings);
+        *slot = Some(preset_source_value);
     }
     if let Plan::Propose {
         preset_snapshot: slot,
@@ -13298,6 +13433,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             fast_placement_move,
             fast_edit,
             preset_snapshot,
+            preset_source,
         } => {
             let result = if let Some(fast) = fast_edit {
                 apply_fast_edit(
@@ -13325,6 +13461,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     &clip_receipt,
                     &sound_sources,
                     &resolved_ids,
+                    &preset_source,
                 )
             };
             if result.is_ok()
@@ -16134,6 +16271,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         ephemeral_sample_copy,
         migration,
         load_notes,
+        preset_warnings,
+        captured_open_presets,
     } = request;
     let mut temp_sample_guard = if ephemeral_sample_copy && created.is_some() && !already_open {
         Some(TempSampleCopyGuard::new(path.clone()))
@@ -16172,6 +16311,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露。
         let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
         warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+        warnings.extend(preset_warnings);
         if let Some(project) = domain.active_project() {
             warnings.extend(dangling_bound_device_warnings(project));
         }
@@ -16260,6 +16400,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         guard.disarm();
     }
     domain.set_embedded_presets(&embedded_presets)?;
+    domain.captured_open_presets = captured_open_presets.into_iter().collect();
     let seed_summary = created.as_ref().map(|seed| seed.summary.clone());
     let preflight = domain.active.as_ref().map_or(Value::Null, |active| {
         embed_samples::preflight_assets(&active.project, &path, &active.assets)
@@ -16280,6 +16421,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     // 属于另一个活进程）。
     let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
     warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+    warnings.extend(preset_warnings);
     if let Some(project) = domain.active_project() {
         warnings.extend(dangling_bound_device_warnings(project));
     }
@@ -16913,6 +17055,7 @@ pub(crate) fn apply_propose(
     clip_receipt: &Option<Value>,
     sound_sources: &Option<Value>,
     resolved_ids: &Value,
+    preset_source: &Option<Value>,
 ) -> Result<ToolResponse, Fault> {
     if domain.active_project().is_none() {
         return Err(no_active_project());
@@ -17099,6 +17242,11 @@ pub(crate) fn apply_propose(
         "resolvedIds": resolved_ids.clone(),
         "nextStep": next_step_to_merge(domain.locale(), proposal_id),
     });
+    if let Some(source) = preset_source
+        && let Some(object) = data.as_object_mut()
+    {
+        object.insert("presetSource".to_owned(), source.clone());
+    }
     if is_notes && let Some(object) = data.as_object_mut() {
         object.insert(
             "createdTrackIds".to_owned(),
