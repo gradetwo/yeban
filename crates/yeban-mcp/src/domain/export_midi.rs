@@ -131,6 +131,7 @@ impl MidiExportArtifact {
             "source": MAPPING_SOURCE,
             "encoder": ENCODER_SOURCE,
             "readOnly": true,
+            "maxTick": self.end_tick,
             "endTick": self.end_tick,
             "durationSeconds": self.duration_seconds,
         });
@@ -422,6 +423,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
             }
         }
     }
+    let (end_tick, duration_seconds) = content_end_tick_and_seconds(project);
     Ok(MidiExportArtifact {
         ppq: export.ppq,
         format: export.format,
@@ -465,8 +467,8 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         land_path: None,
         range: None,
         slice_stats: None,
-        end_tick: content_end_tick_and_seconds(project).0,
-        duration_seconds: content_end_tick_and_seconds(project).1,
+        end_tick,
+        duration_seconds,
     })
 }
 

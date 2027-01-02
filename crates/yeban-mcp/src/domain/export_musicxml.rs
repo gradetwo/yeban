@@ -110,6 +110,8 @@ pub struct MusicXmlExportArtifact {
     pub end_tick: u64,
     /// T-FIX-2020754: endTick 经 tempo map 积分的时长（秒）。
     pub duration_seconds: f64,
+    /// T-FIX-2020927: 实际写出的小节数（各部件同数，与 XML `<measure>` 同源）。
+    pub measures: u64,
 }
 
 impl MusicXmlExportArtifact {
@@ -138,8 +140,10 @@ impl MusicXmlExportArtifact {
             "source": MAPPING_SOURCE,
             "readOnly": true,
             "warnings": self.warnings,
+            "maxTick": self.end_tick,
             "endTick": self.end_tick,
             "durationSeconds": self.duration_seconds,
+            "measures": self.measures,
         });
         if let Some(range) = &self.range {
             data["range"] = range.to_value();
@@ -165,6 +169,7 @@ impl MusicXmlExportArtifact {
 pub fn plan(project: &YebanProjectV1) -> Result<MusicXmlExportArtifact, Fault> {
     let (score, skipped) = project_to_export_score(project);
     let export = export_musicxml(&score).map_err(|error| map_export_error(&error))?;
+    let (end_tick, duration_seconds) = content_end_tick_and_seconds(project);
     Ok(MusicXmlExportArtifact {
         parts: export.report.parts,
         notes: export.report.notes,
@@ -193,8 +198,9 @@ pub fn plan(project: &YebanProjectV1) -> Result<MusicXmlExportArtifact, Fault> {
         land_path: None,
         range: None,
         slice_stats: None,
-        end_tick: content_end_tick_and_seconds(project).0,
-        duration_seconds: content_end_tick_and_seconds(project).1,
+        end_tick,
+        duration_seconds,
+        measures: export.report.measures,
     })
 }
 

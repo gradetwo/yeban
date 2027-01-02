@@ -105,6 +105,8 @@ pub struct MusicXmlExportReport {
     pub tempo_events: u64,
     /// 写出的拍号事件数（不含各部件第一小节的初始拍号）。
     pub time_signature_events: u64,
+    /// 写出的最大小节数（各部件小节数一致；回执 `measures` 同源）。
+    pub measures: u64,
     /// 不支持 / 被降级的项 ⇒ 次数。
     pub unsupported: BTreeMap<String, u64>,
 }
@@ -734,6 +736,7 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             xml.push_str("</measure>\n");
             self.measure_open = false;
             self.measure_index += 1;
+            self.report.measures = self.report.measures.max(self.measure_index);
             self.current_bar_start = self.cursor;
         }
     }
@@ -1261,6 +1264,10 @@ mod extension_gate_tests {
         assert_eq!(m1, m2, "both parts must have equal measure counts");
         // Placement end_tick=9600 -> bar 1 (4/4=3840), bar 2 (3/4=2880, ends 6720), bar 3 (3/4=2880, ends 9600)
         assert_eq!(m1, 3, "trailing empty bar must be preserved");
+        assert_eq!(
+            exported.report.measures, m1 as u64,
+            "report.measures must equal written per-part measure count"
+        );
     }
 
     /// Regression test for ISS-MXWODYT2-2C4F8C: mid-bar time signature shrink before barline

@@ -135,6 +135,7 @@ fn artifact(land: Option<&str>) -> MusicXmlExportArtifact {
         slice_stats: None,
         end_tick: 0,
         duration_seconds: 0.0,
+        measures: 1,
     }
 }
 
