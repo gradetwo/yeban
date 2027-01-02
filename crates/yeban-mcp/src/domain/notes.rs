@@ -1774,7 +1774,12 @@ pub const SELECTION_START_TICK_FIELD: &str = "startTick";
 pub const SELECTION_END_TICK_FIELD: &str = "endTick";
 
 /// Parse optional `noteIds` / `startTick` / `endTick` selection filter fields.
-fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFilter, Fault> {
+/// `owner` is the enclosing op kind, used to keep validation field paths
+/// attributed to the op the caller actually submitted.
+fn parse_selection_filter(
+    object: &Map<String, Value>,
+    owner: &str,
+) -> Result<NoteSelectionFilter, Fault> {
     let note_ids = match object.get(SELECTION_NOTE_IDS_FIELD) {
         // T-FIX-2021066: only an omitted field selects the whole clip; an
         // explicit null (or any non-array) is rejected below, never
@@ -1827,14 +1832,21 @@ fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFi
             ));
         }
     };
-    let start_tick = read_optional_u64(object, SELECTION_START_TICK_FIELD)?;
-    let end_tick = read_optional_u64(object, SELECTION_END_TICK_FIELD)?;
+    let start_tick = read_optional_u64_in(object, owner, SELECTION_START_TICK_FIELD)?;
+    let end_tick = read_optional_u64_in(object, owner, SELECTION_END_TICK_FIELD)?;
     if let (Some(start), Some(end)) = (start_tick, end_tick)
         && start >= end
     {
-        return Err(Fault::invalid_param_msg(format!(
-            "`{SELECTION_START_TICK_FIELD}` ({start}) must be less than `{SELECTION_END_TICK_FIELD}` ({end})"
-        )));
+        let start_path = format!("{owner}.{SELECTION_START_TICK_FIELD}");
+        let end_path = format!("{owner}.{SELECTION_END_TICK_FIELD}");
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{start_path}` ({start}) must be less than `{end_path}` ({end})"),
+            "reason": "invalidSelectionRange",
+            "field": start_path,
+            "path": start_path,
+            "stateChanged": false,
+        ));
     }
     Ok(NoteSelectionFilter {
         note_ids,
@@ -4925,7 +4937,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::TransposeClip {
                 delta_pitch: read_i8(object, TRANSPOSE_CLIP_DELTA_FIELD)?,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, TRANSPOSE_CLIP_KIND)?,
             })
         }
         SHIFT_CLIP_KIND => {
@@ -4953,7 +4965,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 } else {
                     0
                 },
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, SHIFT_CLIP_KIND)?,
             })
         }
         SCALE_SNAP_CLIP_KIND => {
@@ -4968,7 +4980,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 scale: parse_scale_or_mode(object, "scale", "mode")?,
                 tie_policy: parse_tie_policy(object)?,
                 duplicate_policy: parse_duplicate_policy(object)?,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, SCALE_SNAP_CLIP_KIND)?,
                 clip_ids: parse_clip_ids(object)?,
             })
         }
@@ -5004,7 +5016,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 to_mode,
                 tie_policy: parse_tie_policy(object)?,
                 duplicate_policy: parse_duplicate_policy(object)?,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, MODE_TRANSFORM_CLIP_KIND)?,
                 clip_ids: parse_clip_ids(object)?,
             })
         }
@@ -5015,34 +5027,51 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 QUANTIZE_CLIP_KIND,
                 "unknownQuantizeClipField",
             )?;
-            let grid_ticks = read_u64(object, QUANTIZE_CLIP_GRID_FIELD)?;
+            let grid_path = format!("{QUANTIZE_CLIP_KIND}.{QUANTIZE_CLIP_GRID_FIELD}");
+            let grid_ticks = read_u64_in(object, QUANTIZE_CLIP_KIND, QUANTIZE_CLIP_GRID_FIELD)?;
             if grid_ticks == 0 {
                 return Err(
-                    fault_json!(invalid_param, format!("`{QUANTIZE_CLIP_GRID_FIELD}` 必须非零 (0 网格不是网格)"), "reason": "quantizeGridMustBeNonZero",
-                        "field": QUANTIZE_CLIP_GRID_FIELD,),
+                    fault_json!(invalid_param, format!("`{grid_path}` 必须非零 (0 网格不是网格)"), "reason": "quantizeGridMustBeNonZero",
+                        "field": grid_path,
+                        "path": grid_path,
+                        "stateChanged": false,),
                 );
             }
-            let strength = match read_optional_u64(object, QUANTIZE_CLIP_STRENGTH_FIELD)? {
+            let strength_path = format!("{QUANTIZE_CLIP_KIND}.{QUANTIZE_CLIP_STRENGTH_FIELD}");
+            let strength = match read_optional_u64_in(
+                object,
+                QUANTIZE_CLIP_KIND,
+                QUANTIZE_CLIP_STRENGTH_FIELD,
+            )? {
                 None => 1000u16,
                 Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
                 Some(value) => {
                     return Err(
-                        fault_json!(out_of_range, format!("`{QUANTIZE_CLIP_STRENGTH_FIELD}` 越界: {value} 不在 0..=1000"), "field": QUANTIZE_CLIP_STRENGTH_FIELD,
+                        fault_json!(out_of_range, format!("`{strength_path}` 越界: {value} 不在 0..=1000"), "field": strength_path,
+                            "path": strength_path,
                             "value": value,
                             "min": 0,
-                            "max": 1000,),
+                            "max": 1000,
+                            "stateChanged": false,),
                     );
                 }
             };
-            let swing = match read_optional_u64(object, QUANTIZE_CLIP_SWING_FIELD)? {
+            let swing_path = format!("{QUANTIZE_CLIP_KIND}.{QUANTIZE_CLIP_SWING_FIELD}");
+            let swing = match read_optional_u64_in(
+                object,
+                QUANTIZE_CLIP_KIND,
+                QUANTIZE_CLIP_SWING_FIELD,
+            )? {
                 None => 0u16,
                 Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(0),
                 Some(value) => {
                     return Err(
-                        fault_json!(out_of_range, format!("`{QUANTIZE_CLIP_SWING_FIELD}` 越界: {value} 不在 0..=1000"), "field": QUANTIZE_CLIP_SWING_FIELD,
+                        fault_json!(out_of_range, format!("`{swing_path}` 越界: {value} 不在 0..=1000"), "field": swing_path,
+                            "path": swing_path,
                             "value": value,
                             "min": 0,
-                            "max": 1000,),
+                            "max": 1000,
+                            "stateChanged": false,),
                     );
                 }
             };
@@ -5050,7 +5079,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 grid_ticks,
                 strength_permille: strength,
                 swing_permille: swing,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, QUANTIZE_CLIP_KIND)?,
             })
         }
         INVERT_CLIP_KIND => {
@@ -5060,23 +5089,24 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 INVERT_CLIP_KIND,
                 "unknownInvertClipField",
             )?;
-            let axis_pitch = match read_optional_u64(object, INVERT_CLIP_AXIS_FIELD)? {
-                None => None,
-                Some(value) if value <= u64::from(MIDI_PITCH_MAX) => {
-                    Some(u8::try_from(value).unwrap_or(MIDI_PITCH_MAX))
-                }
-                Some(value) => {
-                    return Err(fault_json!(out_of_range, format!(
+            let axis_pitch =
+                match read_optional_u64_in(object, INVERT_CLIP_KIND, INVERT_CLIP_AXIS_FIELD)? {
+                    None => None,
+                    Some(value) if value <= u64::from(MIDI_PITCH_MAX) => {
+                        Some(u8::try_from(value).unwrap_or(MIDI_PITCH_MAX))
+                    }
+                    Some(value) => {
+                        return Err(fault_json!(out_of_range, format!(
                             "`{INVERT_CLIP_AXIS_FIELD}` 越界: {value} 不在 0..={MIDI_PITCH_MAX}"
                         ), "field": INVERT_CLIP_AXIS_FIELD,
                             "value": value,
                             "min": 0,
                             "max": MIDI_PITCH_MAX,));
-                }
-            };
+                    }
+                };
             Ok(NoteOp::InvertClip {
                 axis_pitch,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, INVERT_CLIP_KIND)?,
             })
         }
         RETROGRADE_CLIP_KIND => {
@@ -5087,7 +5117,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "unknownRetrogradeClipField",
             )?;
             Ok(NoteOp::RetrogradeClip {
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, RETROGRADE_CLIP_KIND)?,
                 clip_ids: parse_clip_ids(object)?,
             })
         }
@@ -5153,47 +5183,64 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             };
             let ar_alpha_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_AR_ALPHA_FIELD,
                 0,
                 humanize::MAX_AR_ALPHA_PERMILLE,
             )?;
             let hmm_stay_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_HMM_STAY_FIELD,
                 0,
                 humanize::MAX_HMM_STAY_PERMILLE,
             )?;
             let hurst_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_HURST_FIELD,
                 humanize::MIN_HURST_PERMILLE,
                 humanize::MAX_HURST_PERMILLE,
             )?;
             let fgn_weight_permille = read_optional_u16_bounded(
                 object,
+                HUMANIZE_CLIP_KIND,
                 HUMANIZE_CLIP_FGN_WEIGHT_FIELD,
                 0,
                 humanize::MAX_FGN_WEIGHT_PERMILLE,
             )?;
             Ok(NoteOp::HumanizeClip {
                 seed: read_u64(object, HUMANIZE_CLIP_SEED_FIELD)?,
-                time_jitter_ticks: read_optional_u64(object, HUMANIZE_CLIP_TIME_FIELD)?
-                    .unwrap_or(0),
+                time_jitter_ticks: read_optional_u64_in(
+                    object,
+                    HUMANIZE_CLIP_KIND,
+                    HUMANIZE_CLIP_TIME_FIELD,
+                )?
+                .unwrap_or(0),
                 velocity_jitter: read_optional_u16_bounded(
                     object,
+                    HUMANIZE_CLIP_KIND,
                     HUMANIZE_CLIP_VELOCITY_FIELD,
                     0,
                     u16::from(MIDI_VELOCITY_MAX),
                 )?
                 .map_or(0, |value| u8::try_from(value).unwrap_or(MIDI_VELOCITY_MAX)),
                 model,
-                timing_std_ticks: read_optional_u64(object, HUMANIZE_CLIP_TIMING_STD_FIELD)?,
-                velocity_std: read_optional_u64(object, HUMANIZE_CLIP_VELOCITY_STD_FIELD)?,
+                timing_std_ticks: read_optional_u64_in(
+                    object,
+                    HUMANIZE_CLIP_KIND,
+                    HUMANIZE_CLIP_TIMING_STD_FIELD,
+                )?,
+                velocity_std: read_optional_u64_in(
+                    object,
+                    HUMANIZE_CLIP_KIND,
+                    HUMANIZE_CLIP_VELOCITY_STD_FIELD,
+                )?,
                 ar_alpha_permille,
                 hmm_stay_permille,
                 hurst_permille,
                 fgn_weight_permille,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, HUMANIZE_CLIP_KIND)?,
             })
         }
         VELOCITY_SHAPE_CLIP_KIND => {
@@ -5205,7 +5252,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             let defaults = VelocityShapeParams::default();
             let band = |field: &str, default: u8| -> Result<u8, Fault> {
-                match read_optional_u64(object, field)? {
+                match read_optional_u64_in(object, VELOCITY_SHAPE_CLIP_KIND, field)? {
                     None => Ok(default),
                     Some(value) if value <= u64::from(MIDI_VELOCITY_MAX) => {
                         Ok(u8::try_from(value).unwrap_or(MIDI_VELOCITY_MAX))
@@ -5218,21 +5265,28 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     ),
                 }
             };
-            let strength_permille =
-                match read_optional_u64(object, VELOCITY_SHAPE_CLIP_STRENGTH_FIELD)? {
-                    None => 1000u16,
-                    Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
-                    Some(value) => {
-                        return Err(fault_json!(out_of_range, format!(
+            let strength_permille = match read_optional_u64_in(
+                object,
+                VELOCITY_SHAPE_CLIP_KIND,
+                VELOCITY_SHAPE_CLIP_STRENGTH_FIELD,
+            )? {
+                None => 1000u16,
+                Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(1000),
+                Some(value) => {
+                    return Err(fault_json!(out_of_range, format!(
                                 "`{}` 越界: {value} 不在 0..=1000",
                                 VELOCITY_SHAPE_CLIP_STRENGTH_FIELD
                             ), "field": VELOCITY_SHAPE_CLIP_STRENGTH_FIELD,
                                 "value": value,
                                 "min": 0,
                                 "max": 1000,));
-                    }
-                };
-            let jitter = match read_optional_u64(object, VELOCITY_SHAPE_CLIP_JITTER_FIELD)? {
+                }
+            };
+            let jitter = match read_optional_u64_in(
+                object,
+                VELOCITY_SHAPE_CLIP_KIND,
+                VELOCITY_SHAPE_CLIP_JITTER_FIELD,
+            )? {
                 None => defaults.jitter,
                 Some(value) if value <= u64::from(yeban_model::clip_ops::MAX_SHAPE_JITTER) => {
                     u8::try_from(value).unwrap_or(yeban_model::clip_ops::MAX_SHAPE_JITTER)
@@ -5269,7 +5323,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 ghost_max: params.ghost_max,
                 strength_permille: params.strength_permille,
                 jitter: params.jitter,
-                selection: parse_selection_filter(object)?,
+                selection: parse_selection_filter(object, VELOCITY_SHAPE_CLIP_KIND)?,
             })
         }
         CHORD_STAGGER_CLIP_KIND => {
@@ -5299,7 +5353,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     ))
                 })?,
             };
-            let jitter_ticks = match read_optional_u64(object, CHORD_STAGGER_CLIP_JITTER_FIELD)? {
+            let jitter_ticks = match read_optional_u64_in(
+                object,
+                CHORD_STAGGER_CLIP_KIND,
+                CHORD_STAGGER_CLIP_JITTER_FIELD,
+            )? {
                 None => 0,
                 Some(value) if value <= MICRO_TIMING_MAX_ABS as u64 => value,
                 Some(value) => {
@@ -5357,8 +5415,10 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 reject_name_too_long(name, DUPLICATE_CLIP_NAME_FIELD, "clip name")?;
             }
             let track_id = read_optional_id(object, DUPLICATE_CLIP_TRACK_FIELD)?;
-            let start_tick = read_optional_u64(object, DUPLICATE_CLIP_START_FIELD)?;
-            let duration_ticks = read_optional_u64(object, DUPLICATE_CLIP_DURATION_FIELD)?;
+            let start_tick =
+                read_optional_u64_in(object, DUPLICATE_CLIP_KIND, DUPLICATE_CLIP_START_FIELD)?;
+            let duration_ticks =
+                read_optional_u64_in(object, DUPLICATE_CLIP_KIND, DUPLICATE_CLIP_DURATION_FIELD)?;
             if track_id.is_some() != start_tick.is_some() {
                 return Err(fault_json!(invalid_param, format!(
                         "`{DUPLICATE_CLIP_KIND}` 的摆放需要 `{DUPLICATE_CLIP_TRACK_FIELD}` 与 \
@@ -19303,29 +19363,51 @@ fn existing_placement(
 }
 
 /// 读一个**可选**的非负整数键（缺省 = `None`；负数、非整数、溢出都拒绝）。
+/// Placement call sites keep their `placement.*` path; clip-op callers use
+/// [`read_optional_u64_in`] so the error names the op they actually submitted.
 fn read_optional_u64(object: &Map<String, Value>, field: &str) -> Result<Option<u64>, Fault> {
+    read_optional_u64_in(object, PLACEMENT_FIELD, field)
+}
+
+/// [`read_optional_u64`] with an explicit enclosing owner path prefix.
+fn read_optional_u64_in(
+    object: &Map<String, Value>,
+    owner: &str,
+    field: &str,
+) -> Result<Option<u64>, Fault> {
     let value = some_or_return!(object.get(field), Ok(None));
     value.as_u64().map(Some).ok_or_else(|| {
-        Fault::invalid_param_msg(format!(
-            "`{PLACEMENT_FIELD}.{field}` 必须是非负整数, 实际收到 {value}"
-        ))
+        let path = format!("{owner}.{field}");
+        fault_json!(
+            invalid_param,
+            format!("`{path}` 必须是非负整数, 实际收到 {}", bounded_value_echo(value)),
+            "reason": "expectedNonNegativeInteger",
+            "field": path.clone(),
+            "path": path,
+            "value": bounded_echo_value(value),
+            "stateChanged": false,
+        )
     })
 }
 
 /// 读一个**可选**的千分比键（缺省 = `None`；非整数拒绝；越界用 `OutOfRange` +
 fn read_optional_u16_bounded(
     object: &Map<String, Value>,
+    owner: &str,
     field: &str,
     min: u16,
     max: u16,
 ) -> Result<Option<u16>, Fault> {
-    let value = some_or_return!(read_optional_u64(object, field)?, Ok(None));
+    let value = some_or_return!(read_optional_u64_in(object, owner, field)?, Ok(None));
     if value < u64::from(min) || value > u64::from(max) {
+        let path = format!("{owner}.{field}");
         return Err(
-            fault_json!(out_of_range, format!("`{field}` 越界: {value} 不在 {min}..={max}"), "field": field,
+            fault_json!(out_of_range, format!("`{path}` 越界: {value} 不在 {min}..={max}"), "field": path.clone(),
+                "path": path,
                 "value": value,
                 "min": min,
-                "max": max,),
+                "max": max,
+                "stateChanged": false,),
         );
     }
     Ok(Some(u16::try_from(value).unwrap_or(max)))
@@ -19440,11 +19522,27 @@ fn read_range(object: &Map<String, Value>, field: &str, min: u8, max: u8) -> Res
 
 /// 读非负整数。
 fn read_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Fault> {
-    let value = object
-        .get(field)
-        .ok_or_else(|| missing(field, "非负整数"))?;
+    read_u64_path(object, field, field)
+}
+
+/// [`read_u64`] with an explicit enclosing owner path prefix.
+fn read_u64_in(object: &Map<String, Value>, owner: &str, field: &str) -> Result<u64, Fault> {
+    let path = format!("{owner}.{field}");
+    read_u64_path(object, field, &path)
+}
+
+fn read_u64_path(object: &Map<String, Value>, field: &str, path: &str) -> Result<u64, Fault> {
+    let value = object.get(field).ok_or_else(|| {
+        fault_json!(invalid_param, format!("缺少 `{path}`（期望 非负整数）"), "reason": "missingField",
+            "field": path, "path": path, "stateChanged": false,)
+    })?;
     value.as_u64().ok_or_else(|| {
-        Fault::invalid_param_msg(format!("`{field}` 必须是非负整数, 实际收到 {value}"))
+        fault_json!(invalid_param,
+            format!("`{path}` 必须是非负整数, 实际收到 {}", bounded_value_echo(value)),
+            "reason": "expectedNonNegativeInteger",
+            "field": path, "path": path,
+            "value": bounded_echo_value(value),
+            "stateChanged": false,)
     })
 }
 
