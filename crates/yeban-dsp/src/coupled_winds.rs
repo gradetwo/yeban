@@ -1610,8 +1610,8 @@ impl CoupledTangBiliEngine {
         let a_tail = if pm_in >= self.pm_tail {
             (1.0 / (0.014 * sr)).clamp(1e-4, 0.2)
         } else {
-            // 约 210 ms 柔和松气拖尾，让芦哨在尾音渐弱时继续发出哀婉气声与暗色余音
-            (1.0 / (0.275 * sr)).clamp(1e-5, 0.02)
+            // 约 125 ms 柔和松气拖尾，配合声部释音包络自然渐弱，避免 600ms 平台后骤降
+            (1.0 / (0.125 * sr)).clamp(1e-5, 0.02)
         };
         self.pm_tail += a_tail * (pm_in - self.pm_tail);
 
@@ -1696,8 +1696,8 @@ impl CoupledTangBiliEngine {
         self.tail_delay
             .push((rad_out + 0.40 * self.tail_lp).clamp(-2.0, 2.0));
 
-        // 保持充裕线性动态余量（不再强推 tanh 压扁波峰），保留自然管乐波峰因数
-        let expr_env = play_smooth * (0.24 + 0.82 * pm_drive.clamp(0.0, 1.15));
+        // 保持充裕线性动态余量并使松气尾音顺滑渐弱至零（消除 0.16 阈值悬崖跌落）
+        let expr_env = play_smooth * libm::powf(pm_drive.clamp(0.0, 1.15), 0.84);
         let mixed = (rad_out + 0.18 * self.tail_lp) * expr_env;
         let sat = 0.94 * libm::tanhf((mixed * 0.72) / 0.94);
         let mono = self.dc_out.process(sat);
@@ -1811,7 +1811,7 @@ impl CoupledTangQiangdiEngine {
         let sq = mn * mn;
         // 轻薄削竹单簧：以中空奇次泛音清冽感为主，仅极轻偶次光泽，与筚篥厚重双簧彻底拉开
         let warm = mono_core + 0.045 * sq + 0.055 * mn * sq;
-        let expr_env = play_smooth * (0.24 + 0.82 * pm_in.clamp(0.0, 1.15));
+        let expr_env = play_smooth * libm::powf(pm_in.clamp(0.0, 1.15), 0.84);
         let l = self.dc_l.process((warm + 0.16 * (a - b)) * expr_env * 0.88);
         let r = self.dc_r.process((warm - 0.16 * (a - b)) * expr_env * 0.88);
         (0.96 * libm::tanhf(l / 0.96), 0.96 * libm::tanhf(r / 0.96))

@@ -288,6 +288,131 @@ impl CoupledFolkInstrument {
         )
     }
 
+    /// 全量 39 种耦合民乐枚举表（供 Shift-Left 回归测试穷举覆盖，避免漏测）。
+    pub const ALL: [Self; 39] = [
+        Self::Erhu,
+        Self::Dizi,
+        Self::Dongxiao,
+        Self::Xun,
+        Self::Suona,
+        Self::Guqin,
+        Self::Pipa,
+        Self::Sanxian,
+        Self::Guzheng,
+        Self::TangQuxiangPipa,
+        Self::TangWuxianPipa,
+        Self::TangHengdi,
+        Self::TangPaiban,
+        Self::TangGeban,
+        Self::TangSe,
+        Self::TangKonghou,
+        Self::TangBili,
+        Self::TangQiangdi,
+        Self::MorinKhuur,
+        Self::Zhongruan,
+        Self::MiaoDatongxiao,
+        Self::Hulusi,
+        Self::Bawu,
+        Self::Lusheng,
+        Self::Bianzhong,
+        Self::Bianqing,
+        Self::TangSheng,
+        Self::TangFangxiang,
+        Self::TangJiegu,
+        Self::TangZheng,
+        Self::TangRuanxian,
+        Self::TangPaixiao,
+        Self::TangDongxiao,
+        Self::TangTongbo,
+        Self::TangMaoyuangu,
+        Self::TangDutangu,
+        Self::TangDalagu,
+        Self::TangJilougu,
+        Self::TangBei,
+    ];
+
+    /// 弹拨乐器松键后的自然余韵时间常数（秒）；非弹拨乐器返回 `None`。
+    /// 刻意不使用 `_ =>` 通配符：新增乐器必须在编译期显式声明释音策略。
+    #[inline]
+    const fn pluck_release_tau_s(self) -> Option<f32> {
+        match self {
+            Self::Guqin | Self::Guzheng | Self::TangSe => Some(2.80),
+            Self::TangKonghou | Self::TangZheng => Some(2.30),
+            Self::Zhongruan | Self::TangRuanxian | Self::TangWuxianPipa => Some(0.90),
+            Self::TangQuxiangPipa => Some(0.65),
+            Self::Sanxian => Some(0.50),
+            Self::Pipa => Some(0.45),
+            Self::Erhu
+            | Self::MorinKhuur
+            | Self::Dizi
+            | Self::Dongxiao
+            | Self::Xun
+            | Self::Suona
+            | Self::TangHengdi
+            | Self::TangBili
+            | Self::TangQiangdi
+            | Self::MiaoDatongxiao
+            | Self::Hulusi
+            | Self::Bawu
+            | Self::Lusheng
+            | Self::TangSheng
+            | Self::TangPaixiao
+            | Self::TangDongxiao
+            | Self::TangBei
+            | Self::TangPaiban
+            | Self::TangGeban
+            | Self::Bianzhong
+            | Self::Bianqing
+            | Self::TangFangxiang
+            | Self::TangTongbo
+            | Self::TangJiegu
+            | Self::TangMaoyuangu
+            | Self::TangDutangu
+            | Self::TangDalagu
+            | Self::TangJilougu => None,
+        }
+    }
+
+    /// 松键后声部自动回收的安全上限（秒，末尾 250ms 线性淡出）。
+    /// 刻意不使用 `_ =>` 通配符：新增乐器必须在编译期显式声明余韵上限。
+    #[inline]
+    const fn max_release_s(self) -> f32 {
+        match self {
+            Self::Bianzhong | Self::Bianqing | Self::TangFangxiang | Self::TangTongbo => 6.5,
+            Self::Guqin | Self::Guzheng | Self::TangSe | Self::TangKonghou | Self::TangZheng => 6.0,
+            Self::Pipa
+            | Self::Sanxian
+            | Self::TangQuxiangPipa
+            | Self::TangWuxianPipa
+            | Self::Zhongruan
+            | Self::TangRuanxian => 4.5,
+            Self::TangPaiban
+            | Self::TangGeban
+            | Self::TangJiegu
+            | Self::TangMaoyuangu
+            | Self::TangDutangu
+            | Self::TangDalagu
+            | Self::TangJilougu => 2.5,
+            Self::Erhu
+            | Self::MorinKhuur
+            | Self::Dizi
+            | Self::Dongxiao
+            | Self::Xun
+            | Self::Suona
+            | Self::TangHengdi
+            | Self::TangBili
+            | Self::TangQiangdi
+            | Self::MiaoDatongxiao
+            | Self::Hulusi
+            | Self::Bawu
+            | Self::Lusheng
+            | Self::TangSheng
+            | Self::TangPaixiao
+            | Self::TangDongxiao
+            | Self::TangBei => 2.0,
+        }
+    }
+
     #[inline]
     const fn is_percussive(self) -> bool {
         matches!(
@@ -1160,7 +1285,9 @@ impl CoupledFolkVoice {
         self.sustain_held_off = false;
         self.rel_age_s = 0.0;
         self.silence_samples = 0;
-        self.pluck_release_gain = 1.0;
+        if !was_active {
+            self.pluck_release_gain = 1.0;
+        }
         self.note_age_s = 0.0;
 
         let base_porta_s = match inst {
@@ -1703,22 +1830,20 @@ impl CoupledFolkVoice {
                 }
                 let bow_dyn = (self.expr_smooth * self.breath_cc_smooth).clamp(0.18, 1.30);
                 let force_track = libm::powf(bow_dyn.clamp(0.32, 1.25), 0.72);
-                let bow_vel = if self.gate {
-                    self.bow_dir
-                        * (0.15 + 0.14 * self.vel_norm)
-                        * (0.48 + 0.56 * bow_dyn)
-                        * self.breath_env
+                // 抬弓时弓压按平方更快离弦、弓速平缓随气收尾，保留琴筒自然余韵且杜绝释音咔哒
+                let lift_force_env = if self.gate {
+                    self.breath_env
                 } else {
-                    0.0
+                    self.breath_env * self.breath_env
                 };
-                let bow_force = if self.gate {
-                    (0.14 + 0.10 * self.vel_norm)
-                        * force_track
-                        * (0.74 + 0.56 * self.brightness_smooth)
-                        * self.breath_env
-                } else {
-                    0.0
-                };
+                let bow_vel = self.bow_dir
+                    * (0.15 + 0.14 * self.vel_norm)
+                    * (0.48 + 0.56 * bow_dyn)
+                    * self.breath_env;
+                let bow_force = (0.14 + 0.10 * self.vel_norm)
+                    * force_track
+                    * (0.74 + 0.56 * self.brightness_smooth)
+                    * lift_force_env;
                 if self.tap_active || self.turn_active {
                     let mod_f0 = clamp_instrument_f0(
                         CoupledFolkInstrument::Erhu,
@@ -1883,7 +2008,7 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangBili(eng) => {
                 is_mono_source = true;
                 let atk_s = 0.045_f32;
-                let rel_s = 0.340_f32;
+                let rel_s = 0.220_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
@@ -1992,22 +2117,19 @@ impl CoupledFolkVoice {
                 }
                 let bow_dyn = (self.expr_smooth * self.breath_cc_smooth).clamp(0.18, 1.30);
                 let force_track = libm::powf(bow_dyn.clamp(0.32, 1.25), 0.72);
-                let bow_vel = if self.gate {
-                    self.bow_dir
-                        * (0.12 + 0.12 * self.vel_norm)
-                        * (0.48 + 0.56 * bow_dyn)
-                        * self.breath_env
+                let lift_force_env = if self.gate {
+                    self.breath_env
                 } else {
-                    0.0
+                    self.breath_env * self.breath_env
                 };
-                let bow_force = if self.gate {
-                    (0.17 + 0.13 * self.vel_norm)
-                        * force_track
-                        * (0.76 + 0.48 * self.brightness_smooth)
-                        * self.breath_env
-                } else {
-                    0.0
-                };
+                let bow_vel = self.bow_dir
+                    * (0.12 + 0.12 * self.vel_norm)
+                    * (0.48 + 0.56 * bow_dyn)
+                    * self.breath_env;
+                let bow_force = (0.17 + 0.13 * self.vel_norm)
+                    * force_track
+                    * (0.76 + 0.48 * self.brightness_smooth)
+                    * lift_force_env;
                 if self.tap_active || self.turn_active {
                     let mod_f0 = clamp_instrument_f0(
                         CoupledFolkInstrument::MorinKhuur,
@@ -2623,20 +2745,16 @@ impl CoupledFolkVoice {
             l = self.tone_lp_l * bright_boost * self.expr_smooth;
             r = self.tone_lp_r * bright_boost * self.expr_smooth;
 
-            if !self.gate && inst.is_plucked() {
-                // 松键后平缓消音（古琴/古筝/唐五弦保留更长自然丝弦余韵）
-                let rel_tau = match inst {
-                    CoupledFolkInstrument::Guqin
-                    | CoupledFolkInstrument::Guzheng
-                    | CoupledFolkInstrument::TangSe => 0.48,
-                    CoupledFolkInstrument::TangKonghou => 0.42,
-                    CoupledFolkInstrument::TangWuxianPipa => 0.36,
-                    CoupledFolkInstrument::TangQuxiangPipa => 0.26,
-                    CoupledFolkInstrument::Pipa => 0.16,
-                    CoupledFolkInstrument::Sanxian => 0.20,
-                    _ => 0.25,
-                };
-                self.pluck_release_gain *= libm::expf(-inv_sr / rel_tau);
+            if let Some(rel_tau) = inst.pluck_release_tau_s() {
+                if !self.gate {
+                    self.pluck_release_gain *= libm::expf(-inv_sr / rel_tau);
+                } else if self.pluck_release_gain < 0.9995 {
+                    // 重新起音时 4ms 平滑恢复至 1.0，杜绝余韵未尽时的阶跃咔哒声
+                    let k = (inv_sr / 0.004).clamp(0.002, 0.25);
+                    self.pluck_release_gain += (1.0 - self.pluck_release_gain) * k;
+                } else {
+                    self.pluck_release_gain = 1.0;
+                }
                 l *= self.pluck_release_gain;
                 r *= self.pluck_release_gain;
             }
@@ -2655,11 +2773,17 @@ impl CoupledFolkVoice {
             r = mono + 0.11 * self.wind_room_lp_r;
         }
 
-        let gain = inst.output_gain();
+        let max_rel_s = inst.max_release_s();
+        let mut safety_fade = 1.0_f32;
+        if !self.gate && self.rel_age_s >= max_rel_s - 0.25 {
+            safety_fade = ((max_rel_s - self.rel_age_s) / 0.25).clamp(0.0, 1.0);
+        }
+
+        let gain = inst.output_gain() * safety_fade;
         l = sanitize_sample(l * gain);
         r = sanitize_sample(r * gain);
 
-        // 4. 静音尾部检测，自然释放声部占用
+        // 4. 静音尾部检测，自然释放声部占用（末尾 250ms 平滑淡出，杜绝硬截断爆音）
         let peak = libm::fabsf(l).max(libm::fabsf(r));
         if !self.gate {
             if peak < 2.5e-4 && self.breath_env < 1e-3 {
@@ -2671,8 +2795,6 @@ impl CoupledFolkVoice {
             } else {
                 self.silence_samples = 0;
             }
-            // 防极端长尾安全上限
-            let max_rel_s = if inst.is_plucked() { 4.5 } else { 1.4 };
             if self.rel_age_s >= max_rel_s {
                 self.active = false;
             }

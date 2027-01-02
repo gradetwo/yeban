@@ -1457,6 +1457,8 @@ impl CoupledChamberCelloEngine {
         let fs = sample_rate.max(8_000.0);
         let mut core = CoupledMorinKhuurEngine::new(fs);
         core.set_vibrato_style(5.4, 0.22);
+        // 提升大提琴快速分弓/换弓响应敏捷度，避免连续快弓憋哑
+        core.set_articulation(0.0056, 0.0052, 0.12, 0.018);
         Self {
             core,
             eq_a0_l: BiquadPeak::peaking(66.0, 1.5, 4.2, fs),
@@ -1628,6 +1630,7 @@ struct BronzeBellSlot {
     clapper_phase: f32,
     clapper_dur: f32,
     clapper_amp: f32,
+    f0_hz: f32,
     age: u64,
 }
 
@@ -1638,6 +1641,7 @@ impl BronzeBellSlot {
             clapper_phase: 1.0,
             clapper_dur: 0.002,
             clapper_amp: 0.0,
+            f0_hz: 0.0,
             age: 0,
         }
     }
@@ -1653,6 +1657,7 @@ impl BronzeBellSlot {
     fn strike(&mut self, f0_hz: f32, vel: f32, fs: f32, p: &BronzeBellParams, age: u64) {
         let f0 = f0_hz.clamp(110.0, 2093.0);
         let v = vel.clamp(0.05, 1.0);
+        self.f0_hz = f0;
         self.reset();
         // 经典欧洲教堂/音乐会青铜钟小三度泛音列 + 轻微双峰拍频（Doublet splitting）
         let specs: [(f32, f32, f32); 16] = [
@@ -1772,13 +1777,21 @@ impl CoupledBronzeBellEngine {
     /// 触发敲击激励。
     pub fn strike(&mut self, f0_hz: f32, velocity: f32) {
         self.age_counter += 1;
+        let f_clamped = f0_hz.clamp(110.0, 2093.0);
         let idx = self
             .slots
             .iter()
-            .enumerate()
-            .min_by_key(|(_, s)| s.age)
-            .map(|(i, _)| i)
-            .unwrap_or(0);
+            .position(|s| {
+                s.age > 0 && s.f0_hz > 20.0 && libm::fabsf(s.f0_hz - f_clamped) / f_clamped < 0.03
+            })
+            .unwrap_or_else(|| {
+                self.slots
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, s)| s.age)
+                    .map(|(i, _)| i)
+                    .unwrap_or(0)
+            });
         self.slots[idx].strike(f0_hz, velocity, self.fs, &self.params, self.age_counter);
     }
 
