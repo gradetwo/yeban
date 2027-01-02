@@ -2664,6 +2664,29 @@ impl Plan {
                     let entries = render_batch_preview_entries(outputs.iter());
                     let summary = render_batch_summary(&entries);
                     preview.insert("ok".to_owned(), summary["ok"].clone());
+                    // T-FIX-2021318 / ISS-MYCCL21W-C99D58: the batch preview
+                    // mirrors the real apply receipt (partial /
+                    // failedIndexes / reason / wouldApply) so a dryRun
+                    // with failed items cannot read as plain success.
+                    let succeeded = summary["succeeded"].as_u64().unwrap_or(0);
+                    let failed = summary["failed"].as_u64().unwrap_or(0);
+                    preview.insert(
+                        "partial".to_owned(),
+                        Value::from(succeeded > 0 && failed > 0),
+                    );
+                    preview.insert("wouldApply".to_owned(), Value::from(succeeded > 0));
+                    if failed > 0 {
+                        let failed_indexes: Vec<Value> = entries
+                            .iter()
+                            .filter(|entry| {
+                                entry.get("success").and_then(Value::as_bool) != Some(true)
+                            })
+                            .filter_map(|entry| entry.get("index").and_then(Value::as_u64))
+                            .map(Value::from)
+                            .collect();
+                        preview.insert("reason".to_owned(), Value::from("renderOutputsFailed"));
+                        preview.insert("failedIndexes".to_owned(), Value::Array(failed_indexes));
+                    }
                     preview.insert(
                         "request".to_owned(),
                         request.as_ref().map_or(Value::Null, |req| req.to_value()),

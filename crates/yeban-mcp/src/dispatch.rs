@@ -2437,7 +2437,67 @@ fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject
         );
     }
     data.insert("stateUnchanged".to_owned(), Value::from(true));
+    // T-FIX-2021318 / ISS-MYCCL21W-C99D58: a batch render preview with any
+    // failed item mirrors the real apply (top-level error carrying the
+    // per-item results), never status=success with
+    // wouldChangeState=true while preview.ok is false.
+    // wouldChangeState reflects whether any item would actually write.
+    let batch_failure = if preview.get("batch").and_then(Value::as_bool) == Some(true)
+        && preview.get("ok").and_then(Value::as_bool) == Some(false)
+    {
+        let summary = preview.get("batchSummary");
+        let succeeded = summary
+            .and_then(|summary| summary.get("succeeded"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let failed = summary
+            .and_then(|summary| summary.get("failed"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let first = preview
+            .get("outputs")
+            .and_then(Value::as_array)
+            .and_then(|outputs| {
+                outputs
+                    .iter()
+                    .find(|entry| entry.get("success").and_then(Value::as_bool) != Some(true))
+            });
+        let code = first
+            .and_then(|entry| entry.pointer("/error/code"))
+            .and_then(Value::as_str)
+            .and_then(|code| {
+                tools::ErrorCode::ALL
+                    .iter()
+                    .copied()
+                    .find(|candidate| candidate.as_str() == code)
+            })
+            .unwrap_or(tools::ErrorCode::RenderFailed);
+        let first_index = first
+            .and_then(|entry| entry.get("index"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let first_message = first
+            .and_then(|entry| entry.pointer("/error/message"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        Some((code, succeeded, failed, first_index, first_message))
+    } else {
+        None
+    };
     data.insert("preview".to_owned(), preview);
+    if let Some((code, succeeded, failed, first_index, first_message)) = batch_failure {
+        data.insert("wouldChangeState".to_owned(), Value::from(succeeded > 0));
+        let requested = succeeded + failed;
+        return Ok(crate::tools::ToolResponse::Failure {
+            code,
+            message: format!(
+                "批量渲染 dryRun 预览 {requested} 项：{succeeded} 项可落盘，{failed} 项将失败（首个失败第 {first_index} 项：{first_message}）；逐项结果见 data.preview.outputs[]，本次未写任何文件"
+            ),
+            data: Some(Value::Object(data)),
+        }
+        .to_value());
+    }
     Ok(crate::tools::ToolResponse::success(Value::Object(data)).to_value())
 }
 
