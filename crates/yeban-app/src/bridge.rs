@@ -3205,7 +3205,71 @@ pub(crate) fn synth_preset_definition(preset_key: &str) -> Option<SynthPresetSpe
     ))
 }
 
-/// 把某条轨替换成 `preset_key` 指定的内置合成器音色，返回（显示名，可撤销 Op 批次）。
+/// 零下载内置物理建模工厂乐器条目（`yeban-folk` 39 件 + `yeban-modal` 耦合引擎等）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhysicalInstrumentItem {
+    /// 工厂预置唯一标识（如 `sys:yeban-folk:erhu-concert`）。
+    pub id: String,
+    /// 界面显示名（含中英文名称）。
+    pub name: String,
+    /// 所属内置引擎 slug（`yeban-folk` 或 `yeban-modal`）。
+    pub instrument: String,
+}
+
+/// 枚举全部零下载物理建模工厂乐器（`yeban-folk` 与 `yeban-modal`）。
+#[must_use]
+pub fn builtin_physical_instruments() -> Vec<PhysicalInstrumentItem> {
+    #[cfg(feature = "in-process-mcp")]
+    {
+        yeban_mcp::domain::preset::factory_presets()
+            .into_iter()
+            .filter(|preset| matches!(preset.instrument.as_str(), "yeban-folk" | "yeban-modal"))
+            .map(|preset| PhysicalInstrumentItem {
+                id: preset.id,
+                name: preset.name,
+                instrument: preset.instrument,
+            })
+            .collect()
+    }
+    #[cfg(not(feature = "in-process-mcp"))]
+    {
+        Vec::new()
+    }
+}
+
+/// 按显示名或工厂预置 ID 反查零下载物理建模预置 ID（供左栏浏览器点击加载）。
+#[must_use]
+pub fn find_physical_instrument_preset_id(query: &str) -> Option<String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    builtin_physical_instruments()
+        .into_iter()
+        .find(|item| {
+            item.id.eq_ignore_ascii_case(trimmed) || item.name.eq_ignore_ascii_case(trimmed)
+        })
+        .map(|item| item.id)
+}
+
+/// 按工厂预置 ID 取人类可读显示名（供预览/应用状态提示）。
+#[must_use]
+pub fn physical_instrument_preset_label(preset_id: &str) -> Option<String> {
+    let trimmed = preset_id.trim();
+    if !trimmed.starts_with("sys:yeban-folk:") && !trimmed.starts_with("sys:yeban-modal:") {
+        return None;
+    }
+    #[cfg(feature = "in-process-mcp")]
+    {
+        yeban_mcp::domain::preset::factory_preset(trimmed).map(|preset| preset.name)
+    }
+    #[cfg(not(feature = "in-process-mcp"))]
+    {
+        None
+    }
+}
+
+/// 把某条轨替换成 `preset_key` 指定的内置合成器或物理建模乐器音色，返回（显示名，可撤销 Op 批次）。
 pub fn instrument_preset_ops(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -3215,6 +3279,22 @@ pub fn instrument_preset_ops(
         .tracks
         .get(&track_id)
         .ok_or_else(|| crate::trf!("轨道 {} 不存在", track_id.to_canonical_string()))?;
+    #[cfg(feature = "in-process-mcp")]
+    if (preset_key.starts_with("sys:yeban-folk:") || preset_key.starts_with("sys:yeban-modal:"))
+        && let Some(preset) = yeban_mcp::domain::preset::factory_preset(preset_key)
+    {
+        let plan = yeban_mcp::domain::preset::build_apply_ops(
+            project,
+            &track_id,
+            &preset,
+            &["instrument", "strip", "macros"],
+        )
+        .map_err(|fault| match fault {
+            yeban_mcp::domain::error::Fault::Domain { message, .. } => message,
+            yeban_mcp::domain::error::Fault::Impl { error } => error.message,
+        })?;
+        return Ok((preset.name, plan.ops));
+    }
     let Some((name, param_specs)) = synth_preset_definition(preset_key) else {
         return Err(crate::trf!("未识别的预设: {}", preset_key));
     };
@@ -7023,14 +7103,76 @@ fn browser_effect_rows(query: &str) -> (Vec<BrowserItemRow>, String, usize) {
     (rows, reason, total)
 }
 
+fn browser_physical_instrument_rows(query: &str) -> (Vec<BrowserItemRow>, usize) {
+    let all = builtin_physical_instruments();
+    let total = all.len();
+    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let rows: Vec<BrowserItemRow> = all
+        .into_iter()
+        .filter(|item| {
+            let format_label = if item.instrument == "yeban-folk" {
+                "民乐建模"
+            } else {
+                "耦合建模"
+            };
+            let desc_label = if item.instrument == "yeban-folk" {
+                "零下载物理建模民乐/唐乐"
+            } else {
+                "零下载物理建模模态/西方耦合乐器"
+            };
+            needles.is_empty()
+                || needles.iter().all(|needle| {
+                    contains_case_insensitive(&item.name, needle)
+                        || contains_case_insensitive(&item.id, needle)
+                        || contains_case_insensitive(&item.instrument, needle)
+                        || contains_case_insensitive(format_label, needle)
+                        || contains_case_insensitive(desc_label, needle)
+                        || contains_case_insensitive("physical", needle)
+                })
+        })
+        .map(|item| {
+            let (desc, format) = if item.instrument == "yeban-folk" {
+                (
+                    "零下载物理建模民乐/唐乐 · 点选直出".to_owned(),
+                    "民乐建模".to_owned(),
+                )
+            } else {
+                (
+                    "零下载物理建模模态/西方耦合 · 点选直出".to_owned(),
+                    "耦合建模".to_owned(),
+                )
+            };
+            BrowserItemRow {
+                name: item.name,
+                desc,
+                tag: "instrument".to_owned(),
+                format,
+            }
+        })
+        .collect();
+    (rows, total)
+}
+
 /// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
 #[must_use]
 pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
     // T-FIX-2016151：与 `filter_sidebar_content` 同口径去首尾空白，
     // 否则“全部”空态理由会写 raw 查询（带尾空格），与各分类理由不一致。
     let query = query.trim();
-    let (instrument_rows, instrument_reason, instrument_total) =
-        browser_category_projection(view, 0, query);
+    let (mut sfz_rows, sfz_reason, sfz_total) = browser_category_projection(view, 0, query);
+    let (physical_rows, physical_total) = browser_physical_instrument_rows(query);
+    let instrument_total = physical_total + sfz_total;
+    let mut instrument_rows = physical_rows;
+    instrument_rows.append(&mut sfz_rows);
+    let instrument_reason = if instrument_rows.is_empty() {
+        if instrument_total == 0 {
+            sfz_reason
+        } else {
+            sidebar_no_match_reason(query, instrument_total)
+        }
+    } else {
+        String::new()
+    };
     let (effect_rows, effect_reason, effect_total) = browser_effect_rows(query);
     let (sample_rows, sample_reason, sample_total) = browser_category_projection(view, 1, query);
     let (_preset_rows, preset_reason, _preset_total) = browser_category_projection(view, 2, query);
@@ -10571,14 +10713,310 @@ fn param_display_label(spec: &crate::effect_params::EffectParam) -> &str {
     if first.is_empty() { spec.doc } else { first }
 }
 
-/// T-FIX-2005327：内置乐器自己的参数词表。
+/// 耦合物理建模民乐/唐乐参数词表（供设备机架直接渲染可调旋钮/滑块）。
+const FOLK_INSTRUMENT_GROUP: crate::effect_params::EffectGroup =
+    crate::effect_params::EffectGroup {
+        id: "yebanFolk",
+        title: "物理建模民乐",
+        summary: "yeban-folk 39 件民族/礼乐/唐乐耦合物理建模参数",
+        params: &[
+            crate::effect_params::EffectParam {
+                name: "folk_preset",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 38.0,
+                default: 0.0,
+                doc: "民乐编号（0–38）",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_morph_target",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 38.0,
+                default: 0.0,
+                doc: "变形目标乐器（0–38）",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_morph",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色变形混合",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_brightness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色明亮度",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_warmth",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "箱体温暖度",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_expressiveness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "演奏表现力",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_air_rosin",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "气声 / 松香",
+            },
+        ],
+    };
+
+/// 耦合物理建模西方/模态乐器参数词表（供设备机架直接渲染可调旋钮/滑块）。
+const MODAL_INSTRUMENT_GROUP: crate::effect_params::EffectGroup =
+    crate::effect_params::EffectGroup {
+        id: "yebanModal",
+        title: "物理建模模态",
+        summary: "yeban-modal 西方耦合引擎与模态物理建模参数",
+        params: &[
+            crate::effect_params::EffectParam {
+                name: "modal_preset",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 7.0,
+                default: 0.0,
+                doc: "模态乐器编号（0–7）",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_morph_target",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 7.0,
+                default: 0.0,
+                doc: "变形目标模态（0–7）",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_morph",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色变形混合",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_brightness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色明亮度",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_warmth",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "共鸣温暖度",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_hardness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "击槌 / 拨片硬度",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_decay",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "余韵衰减",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_punch",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "起音冲击感",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_motion",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "动态律动",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_model",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 3.0,
+                default: 0.0,
+                doc: "共振体形态（0弦/1梁/2膜/3板）",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_excitation",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 2.0,
+                default: 0.0,
+                doc: "激振方式",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_damping",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.35,
+                doc: "基础阻尼",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_damping_slope",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.4,
+                doc: "高频阻尼斜率",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_stiffness",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "刚度非谐性",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_mix",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 1.0,
+                doc: "模态湿声比例",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_aspect",
+                aliases: &[],
+                unit: "",
+                min: 0.25,
+                max: 4.0,
+                default: 1.0,
+                doc: "板/膜长宽比",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_excitation_x",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.25,
+                doc: "击打位置 X",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_excitation_y",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.25,
+                doc: "击打位置 Y",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_pickup_x",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.72,
+                doc: "拾音位置 X",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_pickup_y",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.65,
+                doc: "拾音位置 Y",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_coupling",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "腔体耦合深度",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_coupling_ratio",
+                aliases: &[],
+                unit: "",
+                min: 0.25,
+                max: 4.0,
+                default: 1.0,
+                doc: "耦合频率比",
+            },
+        ],
+    };
+
+/// T-FIX-2005327：内置乐器自己的参数词表（PolySynth + yeban-folk + yeban-modal）。
 fn synth_param_spec(
     name: &str,
 ) -> Option<(
     &'static crate::effect_params::EffectGroup,
     &'static crate::effect_params::EffectParam,
 )> {
-    match name.to_ascii_lowercase().as_str() {
+    let lower = name.to_ascii_lowercase();
+    if let Some(param) = FOLK_INSTRUMENT_GROUP
+        .params
+        .iter()
+        .find(|p| p.name == lower)
+    {
+        return Some((&FOLK_INSTRUMENT_GROUP, param));
+    }
+    if let Some(param) = MODAL_INSTRUMENT_GROUP
+        .params
+        .iter()
+        .find(|p| p.name == lower)
+    {
+        return Some((&MODAL_INSTRUMENT_GROUP, param));
+    }
+    match lower.as_str() {
         "cutoff" | "cutoff_hz" => crate::effect_params::recognise("cutoff_hz"),
         "res" | "resonance" => crate::effect_params::recognise("resonance"),
         "drive" => crate::effect_params::recognise("drive"),
@@ -13871,6 +14309,100 @@ mod limiter_status_line_i18n_tests {
                 .iter()
                 .any(|row| row.tag == "effect" && row.name == "Compressor")
         );
+    }
+
+    #[cfg(feature = "in-process-mcp")]
+    #[test]
+    fn browser_projection_and_device_rack_wire_all_physical_modeling_instruments() {
+        use super::{
+            ViewState, browser_projection, builtin_physical_instruments, device_rack_projection,
+            find_physical_instrument_preset_id, instrument_preset_ops,
+        };
+        let mut project = yeban_model::samples::filled_project();
+        let view = ViewState::from_project(&project).expect("view");
+
+        let physical = builtin_physical_instruments();
+        let folk_count = physical
+            .iter()
+            .filter(|i| i.instrument == "yeban-folk")
+            .count();
+        let modal_count = physical
+            .iter()
+            .filter(|i| i.instrument == "yeban-modal")
+            .count();
+        assert_eq!(folk_count, 39, "39 件 yeban-folk 民乐/唐乐必须全部接入 GUI");
+        assert!(
+            modal_count >= 7,
+            "至少 7 件西方耦合 yeban-modal 乐器接入 GUI"
+        );
+
+        let all = browser_projection(&view, "");
+        assert!(all.counts[0] >= physical.len());
+        assert!(all.empty_instrument.is_empty());
+
+        let erhu = browser_projection(&view, "二胡");
+        assert!(
+            erhu.rows
+                .iter()
+                .any(|r| r.tag == "instrument" && r.name.contains("二胡"))
+        );
+        let bili = browser_projection(&view, "tang-bili");
+        assert!(
+            bili.rows
+                .iter()
+                .any(|r| r.tag == "instrument" && r.name.contains("筚篥"))
+        );
+        let piano = browser_projection(&view, "三角钢琴");
+        assert!(
+            piano
+                .rows
+                .iter()
+                .any(|r| r.tag == "instrument" && r.name.contains("三角钢琴"))
+        );
+
+        let erhu_row = erhu
+            .rows
+            .iter()
+            .find(|r| r.tag == "instrument" && r.name.contains("二胡"))
+            .expect("erhu row");
+        assert_eq!(
+            find_physical_instrument_preset_id(&erhu_row.name).as_deref(),
+            Some("sys:yeban-folk:erhu-concert")
+        );
+
+        let track_id = project
+            .tracks
+            .values()
+            .find(|t| t.kind == yeban_model::TrackKind::Midi)
+            .expect("midi track")
+            .id;
+
+        for preset_id in [
+            "sys:yeban-folk:tang-bili",
+            "sys:yeban-modal:coupled-concert-grand",
+        ] {
+            let (name, ops) =
+                instrument_preset_ops(&project, track_id, preset_id).expect("preset ops");
+            assert!(!name.is_empty());
+            assert!(!ops.is_empty());
+            for op in &ops {
+                op.apply(&mut project).expect("apply op");
+            }
+            let track = project.tracks.get(&track_id).expect("track");
+            let (_, devices, _) = device_rack_projection(Some(track));
+            let inst_dev = devices
+                .iter()
+                .find(|d| d.name == name)
+                .expect("instrument device in rack");
+            assert!(
+                inst_dev.first_writable.is_some() && inst_dev.second_writable.is_some(),
+                "设备机架必须识别物理建模参数为可调旋钮: {preset_id}"
+            );
+            assert!(
+                !inst_dev.extra_writable.is_empty(),
+                "物理建模乐器应暴露全部可调参数: {preset_id}"
+            );
+        }
     }
 
     #[test]

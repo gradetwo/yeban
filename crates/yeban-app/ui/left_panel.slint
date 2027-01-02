@@ -321,6 +321,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     property <string> current-device: root.selected-track-inserts.length > 0 && root.selected-track-inserts[0] != "" ? root.selected-track-inserts[0] : @tr("无乐器设备");
 
     callback switch-tab(string);
+    callback open-preset-library();
     callback key-action(string, bool, bool, bool, bool) -> bool;
     callback region-fade-step(string, int);
     callback region-fade-clear(string);
@@ -1059,6 +1060,47 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         preset-id: opt.id; label: opt.label; effect: false;
                         preview => { root.track-instrument-preview(root.selected-track-id, opt.id); }
                         pick => { root.pending-preset-id = opt.id; root.pending-preset-label = opt.label; }
+                    }
+                    Text { text: @tr("物理建模乐器（零下载直出）"); font-family: Tokens.font-ui; font-size: 8.5px; font-weight: 700; color: Tokens.skin-text-dim; vertical-alignment: center; height: 16px; }
+                    for opt in [
+                        { id: "sys:yeban-folk:erhu-concert",            label: @tr("二胡 · 耦合物理建模") },
+                        { id: "sys:yeban-folk:dizi-qudi",               label: @tr("竹笛 · 射流笛膜建模") },
+                        { id: "sys:yeban-folk:pipa-lute",               label: @tr("琵琶 · 梨木共鸣箱") },
+                        { id: "sys:yeban-folk:guzheng-silk",            label: @tr("古筝 · 丝弦交感箱体") },
+                        { id: "sys:yeban-folk:tang-bili",               label: @tr("唐筚篥 · 盛唐双簧") },
+                        { id: "sys:yeban-modal:coupled-concert-grand",  label: @tr("三角钢琴 · 物理建模") },
+                        { id: "sys:yeban-modal:coupled-chamber-cello",  label: @tr("室内乐大提琴 · 物理建模") },
+                        { id: "sys:yeban-modal:coupled-rhodes-tine",    label: @tr("Rhodes 电钢琴 · 物理建模") },
+                    ] : PresetQuickRow {
+                        preset-id: opt.id; label: opt.label; effect: false;
+                        preview => { root.track-instrument-preview(root.selected-track-id, opt.id); }
+                        pick => { root.pending-preset-id = opt.id; root.pending-preset-label = opt.label; }
+                    }
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 3px;
+                        background: all_phys_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.accent.with-alpha(0.10);
+                        border-width: 1px;
+                        border-color: Tokens.accent.with-alpha(0.45);
+                        Text {
+                            text: @tr("浏览全部 46 件物理建模乐器（预设库）...");
+                            font-family: Tokens.font-ui; font-size: 8.5px; color: Tokens.accent;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        all_phys_touch := TouchArea {
+                            accessible-role: button;
+                            accessible-id: "open-physical-modeling-preset-library";
+                            accessible-label: @tr("打开原生预设库浏览全部物理建模乐器");
+                            accessible-action-default => {
+                                root.show-instrument-menu = false;
+                                root.open-preset-library();
+                            }
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                root.show-instrument-menu = false;
+                                root.open-preset-library();
+                            }
+                        }
                     }
                     Text { text: @tr("插入效果器"); font-family: Tokens.font-ui; font-size: 8.5px; font-weight: 700; color: Tokens.skin-text-dim; vertical-alignment: center; height: 16px; }
                     for opt in [

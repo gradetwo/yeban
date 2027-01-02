@@ -3226,7 +3226,7 @@ fn parse_embedded_instrument(binding: &str, text: &str) -> Result<SfzInstrument,
             "内嵌采样器定义文件 `{binding}` 含 `#include`，无法只凭容器装载"
         )));
     }
-    let instrument = SfzInstrument::load(text, &ParseLimits::default())
+    let instrument = SfzInstrument::load(text.to_owned(), &ParseLimits::default())
         .map_err(|error| SfzLoadError::Parse(format!("内嵌 SFZ `{binding}` 非法: {error}")))?;
     if instrument.region_count() == 0 {
         return Err(SfzLoadError::Parse(format!(

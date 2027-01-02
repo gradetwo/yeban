@@ -173,6 +173,10 @@ fn set_browser_audition_status(ui: &MainWindow, name: &str, audio_output: bool) 
 fn apply_browser_non_sample_load(ui: &MainWindow, name: &str) {
     let lower = name.to_ascii_lowercase();
     let track_id = ui.get_selected_track_index().max(1);
+    if let Some(preset_id) = crate::bridge::find_physical_instrument_preset_id(name) {
+        ui.invoke_track_instrument_change(track_id, preset_id.into());
+        return;
+    }
     if let Some(effect) = crate::bridge::BuiltinEffect::ALL
         .iter()
         .copied()
@@ -867,6 +871,9 @@ pub(super) fn resolve_roll_target(
 }
 
 pub(super) fn instrument_display_label(inst: &str) -> String {
+    if let Some(name) = crate::bridge::physical_instrument_preset_label(inst) {
+        return name;
+    }
     if let Some((name, _)) = crate::bridge::synth_preset_definition(inst) {
         return name;
     }
@@ -3862,7 +3869,8 @@ pub fn wire_aether_actions(
         move |_id: i32, inst: SharedString| {
             let ui = try_upgrade_ui!(w);
             let inst_str = inst.as_str();
-            let known = crate::bridge::synth_preset_definition(inst_str).is_some()
+            let known = crate::bridge::physical_instrument_preset_label(inst_str).is_some()
+                || crate::bridge::synth_preset_definition(inst_str).is_some()
                 || matches!(
                     inst_str,
                     "fx:eq"
