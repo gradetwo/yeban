@@ -6350,6 +6350,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         transform_warnings.extend(notes::insert_time_warnings(project, &note_ops));
         transform_warnings.extend(notes::delete_range_warnings(project, &note_ops));
         transform_warnings.extend(notes::duplicate_track_cue_warnings(project, &note_ops));
+        transform_warnings.extend(notes::duplicate_clip_cue_warnings(
+            project, clip_id, &note_ops,
+        ));
         transform_warnings.extend(notes::title_author_nfc_warnings(&note_ops));
         transform_warnings.extend(notes::pitch_shape_beyond_duration_warnings(
             project, &clip_id, &note_ops,
@@ -19254,6 +19257,44 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
         Op::RemoveTrack { previous_cues, .. } | Op::MergeClipPlacements { previous_cues, .. } => {
             for (placement_id, cue) in previous_cues {
                 warnings.push(removed_warning(*placement_id, cue));
+            }
+        }
+        // placement.add / placed duplicate referencing a clip whose existing
+        // placement carries a cue: cues are project-unique, so the new
+        // placement starts cue-less; disclose the source cue instead of
+        // returning warnings=[] and silently dropping it from the new placement.
+        Op::AddClipPlacement {
+            track_id,
+            placement,
+        } => {
+            for (source_track, source_placement) in base_project
+                .tracks
+                .iter()
+                .flat_map(|(tid, track)| track.clips.values().map(move |p| (tid, p)))
+            {
+                if source_placement.id == placement.id
+                    || source_placement.clip_id != placement.clip_id
+                {
+                    continue;
+                }
+                let Some(cue) = base_project.placement_cues.get(&source_placement.id) else {
+                    continue;
+                };
+                warnings.push(serde_json::json!({
+                    "code": "placementCueNotCopied",
+                    "trackId": track_id.to_canonical_string(),
+                    "sourceTrackId": source_track.to_canonical_string(),
+                    "placementId": source_placement.id.to_canonical_string(),
+                    "newPlacementId": placement.id.to_canonical_string(),
+                    "clipId": placement.clip_id.to_canonical_string(),
+                    "newStartTick": placement.start_tick,
+                    "cueNumber": cue.number,
+                    "cueName": cue.name,
+                    "cueNotes": cue.notes,
+                    "cueStandby": cue.standby,
+                    "message": "placement.add 引用带 placement cue 的源片段：源 cue 仅保留在原 placement，新 placement 没有 cue（cue 名称/编号在工程内唯一，不能原样复制）；如需给新摆放设 cue 请显式 setPlacementCue",
+                    "hint": "源 cue 仅保留在原 placement，新 placement 没有 cue；如需给新摆放设 cue 请显式 setPlacementCue 并使用未占用的名称/编号",
+                }));
             }
         }
         // T-FIX-2021323 (ISS-MYCDUB7T-6210B6): only disclose a cue move

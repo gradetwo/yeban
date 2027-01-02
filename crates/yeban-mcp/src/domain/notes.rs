@@ -11201,6 +11201,73 @@ fn require_track<'a>(
 /// `duplicateTrack` explicitly does not copy placement cues (cue names and
 /// numbers are project-unique); disclose the dropped cues instead of silently
 /// losing them (`ISS-MYCL70FL-3AE2B8`).
+/// Source placement that `duplicateClip` inherits placement properties from:
+/// prefer a placement of the source clip on the target track, otherwise the
+/// first placement of that clip in the project. Shared by compile and the cue
+/// disclosure warning so both resolve the same source.
+fn duplicate_clip_source_placement<'a>(
+    project: &'a YebanProjectV1,
+    target_track: &EntityId,
+    source_id: EntityId,
+) -> Option<&'a ClipPlacement> {
+    project
+        .tracks
+        .get(target_track)
+        .and_then(|t| t.clips.values().find(|p| p.clip_id == source_id))
+        .or_else(|| {
+            project
+                .tracks
+                .values()
+                .flat_map(|t| t.clips.values())
+                .find(|p| p.clip_id == source_id)
+        })
+}
+
+/// `duplicateClip` copy-and-place never copies placement cues (names/numbers
+/// are project-unique); disclose each source cue instead of silently leaving
+/// the new placement cue-less, same rule/shape as `duplicate_track_cue_warnings`.
+pub(crate) fn duplicate_clip_cue_warnings(
+    project: &YebanProjectV1,
+    source_clip_id: EntityId,
+    ops: &[NoteOp],
+) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for op in ops {
+        let NoteOp::DuplicateClip {
+            clip_id: op_clip_id,
+            track_id: Some(target_track),
+            start_tick: Some(start),
+            ..
+        } = op
+        else {
+            continue;
+        };
+        let source_id = op_clip_id.unwrap_or(source_clip_id);
+        let Some(source_placement) =
+            duplicate_clip_source_placement(project, target_track, source_id)
+        else {
+            continue;
+        };
+        let Some(cue) = project.placement_cues.get(&source_placement.id) else {
+            continue;
+        };
+        warnings.push(serde_json::json!({
+            "code": "placementCueNotCopied",
+            "trackId": target_track.to_canonical_string(),
+            "placementId": source_placement.id.to_canonical_string(),
+            "clipId": source_placement.clip_id.to_canonical_string(),
+            "newStartTick": start,
+            "cueNumber": cue.number,
+            "cueName": cue.name,
+            "cueNotes": cue.notes,
+            "cueStandby": cue.standby,
+            "message": "duplicateClip 不复制摆放 cue（cue 名称/编号在工程内唯一）；源 cue 仅保留在原 placement，新 placement 没有 cue；如需给新摆放设 cue 请显式 setPlacementCue",
+            "hint": "源 cue 仅保留在原 placement，新 placement 没有 cue；如需给新摆放设 cue 请显式 setPlacementCue 并使用未占用的名称/编号",
+        }));
+    }
+    warnings
+}
+
 pub(crate) fn duplicate_track_cue_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Value> {
     let mut warnings = Vec::new();
     for op in ops {
@@ -13991,17 +14058,8 @@ fn compile_inner_tracked(
                         .track(target_track)
                         .map_err(|error| from_model("音轨查找", &error))?;
                     reject_non_content_placement_target(&project, *target_track, target)?;
-                    let source_placement = project
-                        .tracks
-                        .get(target_track)
-                        .and_then(|t| t.clips.values().find(|p| p.clip_id == source_id))
-                        .or_else(|| {
-                            project
-                                .tracks
-                                .values()
-                                .flat_map(|t| t.clips.values())
-                                .find(|p| p.clip_id == source_id)
-                        });
+                    let source_placement =
+                        duplicate_clip_source_placement(&project, target_track, source_id);
                     let span = match *duration_ticks {
                         Some(explicit) => explicit,
                         None => {
