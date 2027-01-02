@@ -16681,6 +16681,77 @@ fn load_warning_values(notes: &[String]) -> Vec<Value> {
         .collect()
 }
 
+/// 保存轮转期间丢弃的损坏备份 → `yeban_save_project` / `close_project` 回执 warning
+/// （T-FIX-2021105，与打开时 `corruptBackupDetected` 同口径点明路径/字节/原因/处置）。
+fn corrupt_backup_warning_json(entry: &yeban_model::container::backup::CorruptBackup) -> Value {
+    let action = if entry.discarded {
+        "discarded"
+    } else {
+        "discardFailed"
+    };
+    let message = if entry.discarded {
+        format!(
+            "保存前校验发现现有备份 `{}` 已损坏/不可读（{} 字节，{}）；已丢弃该损坏备份，未将其晋升为更老世代，本次保存正常完成",
+            entry.path.display(),
+            entry.bytes,
+            entry.error,
+        )
+    } else {
+        format!(
+            "保存前校验发现现有备份 `{}` 已损坏/不可读（{} 字节，{}）；尝试丢弃失败，该文件可能仍留在原位置，请手动检查备份链",
+            entry.path.display(),
+            entry.bytes,
+            entry.error,
+        )
+    };
+    serde_json::json!({
+        "code": "corruptBackupDiscarded",
+        "kind": "backupIntegrity",
+        "severity": "warning",
+        "blocking": false,
+        "path": entry.path.display().to_string(),
+        "generation": entry.generation,
+        "bytes": entry.bytes,
+        "error": entry.error,
+        "action": action,
+        "discarded": entry.discarded,
+        "message": message,
+        "hint": "损坏备份不再作为有效恢复点；请用同目录其它有效 .bak.N 备份恢复，或检查备份目录权限。",
+    })
+}
+
+/// 打开主工程时检查旁挂 `<path>.bak` 是否仍是可读的 `.yeban` 容器；损坏则响亮披露，
+/// 不阻塞打开主工程（T-FIX-2021105）。
+fn open_corrupt_backup_warnings(path: &Path) -> Vec<Value> {
+    let backup = yeban_model::container::backup::backup_path_for(path, 0);
+    if !backup.is_file() {
+        return Vec::new();
+    }
+    let bytes = std::fs::metadata(&backup)
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
+    match yeban_model::container::backup::validate_project_container_file(&backup) {
+        Ok(()) => Vec::new(),
+        Err(detail) => vec![serde_json::json!({
+            "code": "corruptBackupDetected",
+            "kind": "backupIntegrity",
+            "severity": "warning",
+            "blocking": false,
+            "path": backup.display().to_string(),
+            "generation": 0,
+            "bytes": bytes,
+            "error": detail,
+            "message": format!(
+                "同目录旁挂备份 `{}` 已损坏/不可读（{} 字节，{}）；打开主工程不受影响，但该备份不能作为恢复点",
+                backup.display(),
+                bytes,
+                detail,
+            ),
+            "hint": "下次成功保存会校验并丢弃损坏备份，不会把它晋升为更老世代；也可从同目录其它有效 .bak.N 恢复，或删除该损坏文件。",
+        })],
+    }
+}
+
 /// T-FIX-2021093（ISS-MYC12I0D-95FE2E）：存量工程里 `bound_device_id`
 /// 指向本轨设备链不存在的设备（旧版 duplicateTrack 未重映射、删原轨后
 /// 悬空）时，装载回执逐条响亮披露，绝不静默保留坏引用。只披露不改绑：
@@ -16907,6 +16978,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露。
         let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
         warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+        warnings.extend(open_corrupt_backup_warnings(&path));
         warnings.extend(preset_warnings);
         if let Some(project) = domain.active_project() {
             warnings.extend(dangling_bound_device_warnings(project));
@@ -17017,6 +17089,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     // 属于另一个活进程）。
     let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
     warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+    warnings.extend(open_corrupt_backup_warnings(&path));
     warnings.extend(preset_warnings);
     if let Some(project) = domain.active_project() {
         warnings.extend(dangling_bound_device_warnings(project));
@@ -17227,7 +17300,8 @@ fn apply_save(
     } else {
         None
     };
-    let durability = store::write_project_atomic_with_durability(path, bytes)?;
+    let written = store::write_project_atomic_with_details(path, bytes)?;
+    let durability = &written.durability;
     let saved_open_proposal_ids = domain.open_proposal_id_set();
     let saved_resolved_proposal_ids = domain.resolved_proposal_id_set();
     let mut retired_temp_copy = None;
@@ -17291,6 +17365,12 @@ fn apply_save(
         data["pendingProposals"] = pending;
     }
     let mut save_warnings = sampler_warnings;
+    save_warnings.extend(
+        written
+            .corrupt_backups
+            .iter()
+            .map(corrupt_backup_warning_json),
+    );
     if domain
         .active
         .as_ref()
@@ -17416,6 +17496,7 @@ fn apply_close(
     let dirty_before_close = domain.is_dirty();
     let mut saved = false;
     let mut save_skipped = false;
+    let mut close_warnings = Vec::new();
     if let Some(Plan::Save {
         path: save_path,
         bytes,
@@ -17432,7 +17513,7 @@ fn apply_close(
     }) = save.map(|boxed| *boxed)
     {
         if changed {
-            apply_save(
+            let save_response = apply_save(
                 domain,
                 &save_path,
                 &bytes,
@@ -17451,6 +17532,11 @@ fn apply_close(
                     save_as: false,
                 },
             )?;
+            if let ToolResponse::Success { data } = save_response
+                && let Some(warnings) = data.get("warnings").and_then(Value::as_array)
+            {
+                close_warnings.extend(warnings.iter().cloned());
+            }
             saved = true;
         } else {
             // 零编辑关闭：内存状态与磁盘一致，跳过整包重写（不刷新 mtime / 摘要）。
@@ -17561,6 +17647,9 @@ fn apply_close(
         data["discardedUnsavedEdits"] = Value::from(true);
         data["warning"] =
             Value::from(discard_warning.expect("discarded_dirty 时已在释放前生成警告文案"));
+    }
+    if !close_warnings.is_empty() {
+        data["warnings"] = Value::Array(close_warnings);
     }
     attach_pending_renders(&mut data, domain, RenderDisclosure::Close, true);
     Ok(ToolResponse::success(data))

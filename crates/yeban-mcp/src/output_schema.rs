@@ -2134,7 +2134,7 @@ fn open_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_open_project 成功响应的 data",
-            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：逐条披露 preflight 缺失的音频 CAS 资产、采样器/采样/IR，`asset` 给出哈希或绑定/样本键；`missingAudioAssetCount` 与 `missingAudioAssets[]`、`preflight.missing` 同口径计数。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等）以及每条 preflight 缺失，`code=projectLoadNote`；工程目录下发现原子落盘临时文件残留（先前进程在渲染/保存写盘窗口被杀的遗留）时另带 `code=orphanTempFile` 条目与顶层 `orphanTempFiles[]` 逐条读数，只披露不删除。`project` 是稀疏工程摘要。`dirty` 与 `pendingProposals{count,proposalIds,persisted,note}` 恒披露当前未保存状态与未合并提案（新打开为落盘真值，alreadyOpen 为会话当前真值），与 query/save 同口径。",
+            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：逐条披露 preflight 缺失的音频 CAS 资产、采样器/采样/IR，`asset` 给出哈希或绑定/样本键；`missingAudioAssetCount` 与 `missingAudioAssets[]`、`preflight.missing` 同口径计数。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等）以及每条 preflight 缺失，`code=projectLoadNote`；工程目录下发现原子落盘临时文件残留（先前进程在渲染/保存写盘窗口被杀的遗留）时另带 `code=orphanTempFile` 条目与顶层 `orphanTempFiles[]` 逐条读数，只披露不删除；旁挂 `<path>.bak` 损坏/不可读时另带 `code=corruptBackupDetected`（含 path/bytes/error）。`project` 是稀疏工程摘要。`dirty` 与 `pendingProposals{count,proposalIds,persisted,note}` 恒披露当前未保存状态与未合并提案（新打开为落盘真值，alreadyOpen 为会话当前真值），与 query/save 同口径。",
         ),
         &[
             "opened",
@@ -2195,7 +2195,7 @@ fn open_project() -> Value {
                     "type": "object",
                     "required": ["code", "message"],
                     "properties": {
-                        "code": {"type": "string", "enum": ["projectLoadNote", "orphanTempFile"]},
+                        "code": {"type": "string", "enum": ["projectLoadNote", "orphanTempFile", "corruptBackupDetected"]},
                         "message": {"type": "string"},
                         "hint": {"type": "string"},
                         "path": {"type": "string"},
@@ -2223,7 +2223,7 @@ fn save_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_save_project 成功响应的 data",
-            "`saved:true` 表示新内容已经原子落盘；`saved:false, skipped:true` 表示内存与磁盘的文档/提案摘要一致，本次没有写盘（`force:true` 可强制；该分支另带人话 `reason`，但它是自由文本，不放进本 schema 的机器核对面）。`durabilityWarning` 是“已提交但目录项未确认持久化”的警告，`null` 表示完全落盘；有警告仍是 `saved:true`。`missingSamples.items[]` 是本次内嵌样本的缺失清单（跳过落盘分支同样给出）。`pendingProposals[]` 只在不丢提案时出现。同 `idempotencyKey` 同参重放且当前 dirty/digest/磁盘字节与首次回执一致时回缓存回执并带 `replayed:true`；期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict`（披露 dirty 未写、零落盘），绝不回旧 `saved:true`。",
+            "`saved:true` 表示新内容已经原子落盘；`saved:false, skipped:true` 表示内存与磁盘的文档/提案摘要一致，本次没有写盘（`force:true` 可强制；该分支另带人话 `reason`，但它是自由文本，不放进本 schema 的机器核对面）。`durabilityWarning` 是“已提交但目录项未确认持久化”的警告，`null` 表示完全落盘；有警告仍是 `saved:true`。保存前轮转备份会校验既有 `.bak`/`.bak.N` 是否为可读 `.yeban` 容器：损坏世代被丢弃且不晋升，回执 `warnings[]` 报 `corruptBackupDiscarded`（含 path/generation/bytes/error/action/discarded）。`missingSamples.items[]` 是本次内嵌样本的缺失清单（跳过落盘分支同样给出）。`pendingProposals[]` 只在不丢提案时出现。同 `idempotencyKey` 同参重放且当前 dirty/digest/磁盘字节与首次回执一致时回缓存回执并带 `replayed:true`；期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict`（披露 dirty 未写、零落盘），绝不回旧 `saved:true`。",
         ),
         &[
             "saved",
@@ -2283,7 +2283,7 @@ fn close_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_close_project 成功响应的 data",
-            "关闭成功即 `closed:true`。`releasedLock` 表示本次确实释放了独占写锁（只读工程为 `false`）；`releasedLockFile` 给出锁文件路径或 `null`。sample-only 临时副本分支额外给 `ephemeralSampleCopy` / `tempCopyRemoved` / `tempCopyCleanupError`。`dirty` 是关闭前的未保存状态，`pendingProposals{count,proposalIds,persisted,note}` 是关闭前的未合并提案真值。`saveFirst:false` 恒带 `discardedPendingCount` / `discardedProposalIds` / `preservedPendingCount`（已落盘、重开恢复）/ `restoredPendingCount` / `restoredProposalIds`（保存后合并/拒绝未落盘、重开会重新出现，此时 `pendingProposals.persisted:false`）；关闭脏工程另带 `discardedUnsavedEdits:true` 与按实际丢弃内容措辞的 `warning`，⛔ 不静默丢弃。",
+            "关闭成功即 `closed:true`。`releasedLock` 表示本次确实释放了独占写锁（只读工程为 `false`）；`releasedLockFile` 给出锁文件路径或 `null`。sample-only 临时副本分支额外给 `ephemeralSampleCopy` / `tempCopyRemoved` / `tempCopyCleanupError`。`dirty` 是关闭前的未保存状态，`pendingProposals{count,proposalIds,persisted,note}` 是关闭前的未合并提案真值。`saveFirst:false` 恒带 `discardedPendingCount` / `discardedProposalIds` / `preservedPendingCount`（已落盘、重开恢复）/ `restoredPendingCount` / `restoredProposalIds`（保存后合并/拒绝未落盘、重开会重新出现，此时 `pendingProposals.persisted:false`）；关闭脏工程另带 `discardedUnsavedEdits:true` 与按实际丢弃内容措辞的 `warning`，⛔ 不静默丢弃；关闭时 saveFirst 触发保存轮转若丢弃损坏备份，回执同样带 `warnings[code=corruptBackupDiscarded]`。",
         ),
         &[
             "closed",

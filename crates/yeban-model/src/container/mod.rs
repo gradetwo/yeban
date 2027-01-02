@@ -6,7 +6,9 @@ mod path;
 mod zip;
 
 pub use backup::{
-    DEFAULT_BACKUP_GENERATIONS, backup_path_for, list_project_backups, rotate_project_backups,
+    BackupRotation, CorruptBackup, DEFAULT_BACKUP_GENERATIONS, backup_path_for,
+    list_project_backups, project_path_for_backup, rotate_project_backups,
+    rotate_project_backups_for_atomic_replace, validate_project_container_file,
 };
 pub use path::{MAX_ENTRY_NAME_BYTES, normalize_entry_name};
 

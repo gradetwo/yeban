@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
+use yeban_model::container::backup::{CorruptBackup, validate_project_container_file};
 use yeban_model::container::{
     ContainerError, ContainerLimits, MAX_ENTRY_NAME_BYTES, serialize_project_with_writer_version,
     write_project_container_preencoded_verified,
@@ -785,32 +786,71 @@ fn missing_project_fault(path: &Path) -> Fault {
 }
 
 fn attach_backups_if_any(path: &Path, mut fault: Fault) -> Fault {
-    let backups = yeban_model::container::backup::list_project_backups(path, 5);
-    if backups.is_empty() {
+    let opened_backup = yeban_model::container::backup::project_path_for_backup(path);
+    let candidates: Vec<PathBuf> = match &opened_backup {
+        Some(base) => yeban_model::container::backup::list_project_backups(base, 5)
+            .into_iter()
+            .filter(|entry| entry != path)
+            .collect(),
+        None => yeban_model::container::backup::list_project_backups(path, 5),
+    };
+    if candidates.is_empty() {
         return fault;
     }
-    let list: Vec<serde_json::Value> = backups
-        .iter()
-        .map(|entry| {
-            let bytes = fs::metadata(entry).map(|m| m.len()).unwrap_or(0);
-            serde_json::json!({
+    let mut list = Vec::with_capacity(candidates.len());
+    let mut recoverable = Vec::new();
+    for entry in candidates {
+        let bytes = fs::metadata(&entry)
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
+        let readable = validate_project_container_file(&entry).is_ok();
+        let info = serde_json::json!({
+            "path": entry.display().to_string(),
+            "bytes": bytes,
+            "readable": readable,
+        });
+        if readable {
+            recoverable.push(serde_json::json!({
                 "path": entry.display().to_string(),
                 "bytes": bytes,
-            })
-        })
-        .collect();
+            }));
+        }
+        list.push(info);
+    }
+    if list.is_empty() {
+        return fault;
+    }
     if let Fault::Domain { data, .. } = &mut fault {
-        match data {
-            Some(serde_json::Value::Object(map)) => {
+        if data.is_none() {
+            *data = Some(serde_json::json!({}));
+        }
+        if let Some(serde_json::Value::Object(map)) = data {
+            map.insert(
+                "availableBackups".to_owned(),
+                serde_json::Value::Array(list),
+            );
+            if let Some(first) = recoverable.first() {
+                let first_path = first["path"].as_str().unwrap_or_default();
                 map.insert(
-                    "availableBackups".to_owned(),
-                    serde_json::Value::Array(list),
+                    "recoverableBackups".to_owned(),
+                    serde_json::Value::Array(recoverable.clone()),
+                );
+                map.insert(
+                    "hint".to_owned(),
+                    serde_json::Value::from(format!(
+                        "当前文件无法读取；同目录发现 {} 份可恢复的有效备份，最新为 `{first_path}`。可用 yeban_open_project 打开该有效备份并另存为新工程，不要覆盖原主文件。",
+                        recoverable.len()
+                    )),
+                );
+                map.insert(
+                    "nextStep".to_owned(),
+                    serde_json::json!({
+                        "tool": "yeban_open_project",
+                        "arguments": { "path": first_path },
+                        "action": format!("打开同目录可恢复的有效备份 `{first_path}`，确认内容后另存为新工程（不要覆盖原主文件）"),
+                    }),
                 );
             }
-            None => {
-                *data = Some(serde_json::json!({ "availableBackups": list }));
-            }
-            _ => {}
         }
     }
     fault
@@ -1354,6 +1394,8 @@ pub struct AtomicWrite {
     /// 同一目标的临时文件残留（T-FIX-2020739）：陈旧的已清理、新鲜的
     /// 保留待披露；空数组表示同目录无残留。
     pub orphan_temps: Vec<OrphanTempFile>,
+    /// 保存前轮转备份时发现并丢弃的损坏备份（T-FIX-2021105）。
+    pub corrupt_backups: Vec<CorruptBackup>,
 }
 
 /// **原子**把 `bytes` 落盘到 `path`，返回持久化读数（[`Durability`]）。
@@ -1438,15 +1480,19 @@ pub fn write_project_atomic_with_details_cancellable(
         )));
     }
     // Rotate `.bak` .. `.bak.(N-1)` via hard-link (zero extra blocks, staged copy fallback)
-    // right before atomically renaming `temp` over `path`.
-    if let Err(error) = yeban_model::container::backup::rotate_project_backups_for_atomic_replace(
+    // right before atomically renaming `temp` over `path`. Existing backup generations are
+    // validated first; corrupt ones are discarded and reported in the save receipt instead
+    // of being promoted deeper into the recovery chain (T-FIX-2021105).
+    let mut corrupt_backups = Vec::new();
+    match yeban_model::container::backup::rotate_project_backups_for_atomic_replace(
         path,
         yeban_model::container::backup::DEFAULT_BACKUP_GENERATIONS,
     ) {
-        eprintln!(
+        Ok(rotation) => corrupt_backups = rotation.corrupt_backups,
+        Err(error) => eprintln!(
             "mcp backup rotation failed (save still proceeded): target={} error={error}",
             path.display()
-        );
+        ),
     }
     let outcome = fs::rename(&temp, path);
     if outcome.is_err() {
@@ -1474,6 +1520,7 @@ pub fn write_project_atomic_with_details_cancellable(
             },
             temp_name,
             orphan_temps,
+            corrupt_backups,
         });
     }
 
@@ -1481,6 +1528,7 @@ pub fn write_project_atomic_with_details_cancellable(
         durability: Durability::Durable,
         temp_name,
         orphan_temps,
+        corrupt_backups,
     })
 }
 

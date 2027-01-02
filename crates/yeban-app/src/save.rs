@@ -701,14 +701,27 @@ pub(crate) fn project_backup_path(path: &Path) -> PathBuf {
 }
 
 fn backup_existing_project_file(path: &Path) {
-    if let Err(error) = yeban_model::container::backup::rotate_project_backups_for_atomic_replace(
+    match yeban_model::container::backup::rotate_project_backups_for_atomic_replace(
         path,
         yeban_model::container::backup::DEFAULT_BACKUP_GENERATIONS,
     ) {
-        eprintln!(
+        Ok(rotation) => {
+            for corrupt in rotation.corrupt_backups {
+                eprintln!(
+                    "corrupt backup discarded before save: target={} backup={} generation={} bytes={} discarded={} error={}",
+                    path.display(),
+                    corrupt.path.display(),
+                    corrupt.generation,
+                    corrupt.bytes,
+                    corrupt.discarded,
+                    corrupt.error,
+                );
+            }
+        }
+        Err(error) => eprintln!(
             "backup rotation failed (save still proceeded): target={} error={error}",
             path.display(),
-        );
+        ),
     }
 }
 

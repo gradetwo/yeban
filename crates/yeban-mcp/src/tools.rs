@@ -1332,7 +1332,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_save_project",
         category: ToolCategory::Edit,
         summary: concat!(
-            "将内存权威状态与 CAS 资产原子刷盘; 有未完成异步 render 时回执带 `pendingRenders` 与 `warnings[kind=pendingRenders]`：render 不随工程落盘，done 前结束会话将放弃任务且新会话无法恢复旧 renderId，须先等待或用 yeban_render_master_cancel 取消排队中或运行中的任务",
+            "将内存权威状态与 CAS 资产原子刷盘; 有未完成异步 render 时回执带 `pendingRenders` 与 `warnings[kind=pendingRenders]`：render 不随工程落盘，done 前结束会话将放弃任务且新会话无法恢复旧 renderId，须先等待或用 yeban_render_master_cancel 取消排队中或运行中的任务；保存前会校验既有 `.bak`/`.bak.N` 是否为可读 `.yeban` 容器，损坏备份被丢弃且不晋升为更老世代，回执 `warnings[]` 报 `corruptBackupDiscarded`（含 path/generation/bytes/action/discarded）",
             " stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppSave,
