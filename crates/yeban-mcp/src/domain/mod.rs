@@ -12488,6 +12488,33 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                     "message": "区间外 cue/section 行已按起点过滤排除（行起点不在所选区间内，即使摆放或段落与区间重叠也不导出）",
                 }));
             }
+            // T-FIX-2021443 (ISS-MYCV99QD-CAABF0): an explicit range
+            // end is the export window, as in render/stems. The plan
+            // above reports the last exported content end, so a range
+            // ending in a gap (or exactly at the next cue) silently
+            // shrank endTick/durationSeconds back to that content end
+            // while range.endTick echoed the request. Report the
+            // requested window length instead, and disclose loudly
+            // when exported content ends before the window does.
+            if let Some(requested_end) = range.end_tick {
+                let window_ticks = requested_end - range.start_tick;
+                let content_end = artifact.end_tick;
+                if content_end < window_ticks {
+                    artifact.warnings.push(serde_json::json!({
+                        "code": "cueSheetRangeContentEndsEarly",
+                        "count": 1,
+                        "range": range.to_value(),
+                        "contentEndTick": range.start_tick + content_end,
+                        "requestedEndTick": requested_end,
+                        "message": "所选区间内最后一条导出内容在区间终点之前结束，区间尾部无 cue/section 内容；endTick 与 durationSeconds 按请求区间计，不静默截短到内容末端",
+                    }));
+                }
+                artifact.end_tick = window_ticks;
+                artifact.duration_seconds = project
+                    .tempo()
+                    .micros_at_tick(window_ticks, yeban_model::PPQ)
+                    .map_or(0.0, |micros| micros as f64 / 1_000_000.0);
+            }
         }
         // ISS-MY9WYRAM-C54773: 空工程 cue sheet 不得静默假成功落空表。
         // T-FIX-2021106: 区间不覆盖内容（工程本身有摆放/section）与
@@ -25195,9 +25222,11 @@ mod export_range_regression_tests {
     /// 0 and overlaps [960, 2880), yet its cue row must not export for
     /// that range; only the bass placement starting at 1920 remains.
     /// Sections Intro [0, 7680) and Drop [7680, 15360) likewise stay
-    /// out when their start is outside the range. An endTick beyond
-    /// the content end discloses the effective endTick the same way
-    /// export_midi and musicxml do, and no range keeps every row.
+    /// out when their start is outside the range. An explicit endTick
+    /// is the export window (T-FIX-2021443): endTick/durationSeconds
+    /// follow the request even past the content end, with a warning
+    /// disclosing where content actually ends. No range keeps
+    /// every row.
     #[test]
     fn t20270101_cue_sheet_range_filters_cue_and_section_rows() {
         let project_with_cue_a = || {
@@ -25297,9 +25326,10 @@ mod export_range_regression_tests {
                     .contains("Cue A"),
                 "{result}"
             );
-            // endTick beyond the content end: requested range echoes
-            // verbatim while data endTick discloses the effective
-            // content end (Drop section end 15360), as in midi/musicxml.
+            // endTick beyond the content end (Drop ends 15360): the
+            // requested window wins for endTick/durationSeconds and a
+            // warning discloses the content end instead of silently
+            // shrinking the receipt to it (T-FIX-2021443).
             let mut domain = seeded("cue-range-beyond", project_with_cue_a());
             let result = execute(
                 &mut domain,
@@ -25316,7 +25346,15 @@ mod export_range_regression_tests {
             assert_eq!(result["status"], "success", "{result}");
             let data = &result["data"];
             assert_eq!(data["range"]["endTick"], 20_000, "{data}");
-            assert_eq!(data["endTick"], 15_360, "{data}");
+            assert_eq!(data["endTick"], 20_000, "{data}");
+            assert!(
+                data["warnings"].as_array().expect("warnings").iter().any(
+                    |warning| warning["code"] == "cueSheetRangeContentEndsEarly"
+                        && warning["contentEndTick"] == 15_360
+                        && warning["requestedEndTick"] == 20_000
+                ),
+                "content ending before the window must be disclosed: {data}"
+            );
             assert!(
                 data["durationSeconds"].as_f64().expect("seconds") > 0.0,
                 "{data}"
@@ -25345,6 +25383,95 @@ mod export_range_regression_tests {
                     .iter()
                     .any(|warning| warning["code"] == "cueSheetRangeFiltered"),
                 "{data}"
+            );
+        }
+    }
+
+    /// T-FIX-2021443 (ISS-MYCV99QD-CAABF0): a cue range ending in a
+    /// gap, or exactly at the next cue start, must not silently
+    /// shrink to the last exported placement end. Lead spans
+    /// [0, 3840), the second placement moved to 4800, no sections,
+    /// 120 BPM: [0, 4800) reports endTick 4800 / 2.5s (the audio
+    /// export window) with a content-ends-early warning, [0, 4000)
+    /// likewise, and [0, 4801) hits the second cue with no such
+    /// warning. On the base code the first two report 3840 / 2.0s
+    /// with warnings empty.
+    #[test]
+    fn t20270102_cue_sheet_range_gap_end_not_silently_truncated() {
+        let gap_project = || {
+            let mut project = yeban_model::samples::filled_project();
+            project.bpm = 120.0;
+            project.tempo_map.clear();
+            project.sections.clear();
+            for track in project.tracks.values_mut() {
+                for placement in track.clips.values_mut() {
+                    if placement.start_tick == 1920 {
+                        placement.start_tick = 4800;
+                    }
+                }
+            }
+            project
+        };
+        for format in ["cueSheetText", "cueSheetCsv"] {
+            for (end, seconds, cues) in [(4800_u64, 2.5_f64, 1_u64), (4000, 4000.0 / 1920.0, 1)] {
+                let mut domain = seeded("cue-range-gap", gap_project());
+                let result = execute(
+                    &mut domain,
+                    &call(
+                        "yeban_export_musicxml",
+                        serde_json::json!({
+                            "format": format,
+                            "startTick": 0,
+                            "endTick": end,
+                        }),
+                    ),
+                )
+                .expect("gap range cue sheet");
+                assert_eq!(result["status"], "success", "{result}");
+                let data = &result["data"];
+                assert_eq!(data["range"]["endTick"], end, "{data}");
+                assert_eq!(data["endTick"], end, "window must not shrink: {data}");
+                assert_eq!(data["cues"], cues, "{data}");
+                let duration = data["durationSeconds"].as_f64().expect("seconds");
+                assert!(
+                    (duration - seconds).abs() < 1e-6,
+                    "duration {duration} != {seconds}: {data}"
+                );
+                assert!(
+                    data["warnings"].as_array().expect("warnings").iter().any(
+                        |warning| warning["code"] == "cueSheetRangeContentEndsEarly"
+                            && warning["contentEndTick"] == 3840
+                            && warning["requestedEndTick"] == end
+                    ),
+                    "gap tail must be disclosed, not silent: {data}"
+                );
+            }
+            // One tick past the moved cue: both cues export, content
+            // reaches the window end, no early-end warning.
+            let mut domain = seeded("cue-range-hit", gap_project());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({
+                        "format": format,
+                        "startTick": 0,
+                        "endTick": 4801,
+                    }),
+                ),
+            )
+            .expect("hit range cue sheet");
+            assert_eq!(result["status"], "success", "{result}");
+            let data = &result["data"];
+            assert_eq!(data["endTick"], 4801, "{data}");
+            assert_eq!(data["cues"], 2, "{data}");
+            assert!(
+                !data["warnings"]
+                    .as_array()
+                    .expect("warnings")
+                    .iter()
+                    .any(|warning| warning["code"] == "cueSheetRangeContentEndsEarly"),
+                "content reaching the window end needs no warning: {data}"
             );
         }
     }
