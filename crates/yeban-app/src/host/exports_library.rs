@@ -11819,13 +11819,16 @@ pub(super) fn zoom_vertical_step(
     let current_percent = if raw <= 0 { 100 } else { raw as u32 };
     let (target_percent, at_limit) = vertical_zoom_target_percent(current_percent, zoom_in);
     if at_limit {
-        // 极值反馈对称：纵向放大到顶 / 缩到最小都要响亮提示，不再静默（T-FIX-2020267）。
-        let msg = if zoom_in {
-            crate::tr!("纵向已放到最大档位，再放大无效")
-        } else {
-            crate::tr!("纵向已缩到最小档位，再缩小无效")
-        };
-        report_notice(ui, &msg, false);
+        // 极值反馈对称：纵向放大到顶 / 缩到最小都要响亮提示，不再静默
+        // （T-FIX-2020267；与轨道头拖拽撞界共用唯一披露出口）。
+        disclose_track_height_bound(
+            ui,
+            if zoom_in {
+                TrackHeightBound::Max
+            } else {
+                TrackHeightBound::Min
+            },
+        );
         return true;
     }
     if !set_track_height_percent(ui, target_percent) {

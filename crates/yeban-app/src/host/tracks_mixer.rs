@@ -521,6 +521,42 @@ pub fn dragged_track_base_px(start_px: u32, delta_px: f32, percent: u32) -> u32 
     px.max(1)
 }
 
+/// 轨道高度撞到的**极值界**（拖拽撞界与批量 V−/V+ 共用同一披露口径）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackHeightBound {
+    /// 有效行高下界 [`crate::bridge::MIN_TRACK_HEIGHT_PX`]。
+    Min,
+    /// 有效行高上界 [`crate::bridge::MAX_TRACK_HEIGHT_PX`]。
+    Max,
+}
+
+/// 一次拖拽的目标基准高经全局百分比缩放后是否越过有效行高界（纯函数，可判据）：
+/// 越界即投影里被 [`crate::bridge::effective_track_height_px`] 钳制，
+/// 调用方必须响亮披露，不得静默（ISS-MYCOHOCE-E5AAA9）。
+#[must_use]
+pub fn track_height_drag_bound(base_px: u32, percent: u32) -> Option<TrackHeightBound> {
+    // percent 为 0 与拖拽换算同口径：按未缩放（100）判定，不误报撞下界。
+    let percent = if percent == 0 { 100 } else { percent };
+    let scaled = base_px.saturating_mul(percent) / 100;
+    if scaled < crate::bridge::MIN_TRACK_HEIGHT_PX {
+        Some(TrackHeightBound::Min)
+    } else if scaled > crate::bridge::MAX_TRACK_HEIGHT_PX {
+        Some(TrackHeightBound::Max)
+    } else {
+        None
+    }
+}
+
+/// 行高极值的**唯一披露出口**：轨道头拖拽撞界与批量 V−/V+ 到极值共用同一
+/// toast 与 module-receipt 路径和措辞（T-FIX-2020267 的极值反馈对称延伸到拖拽）。
+pub fn disclose_track_height_bound(ui: &MainWindow, bound: TrackHeightBound) {
+    let msg = match bound {
+        TrackHeightBound::Max => crate::tr!("纵向已放到最大档位，再放大无效"),
+        TrackHeightBound::Min => crate::tr!("纵向已缩到最小档位，再缩小无效"),
+    };
+    report_notice(ui, &msg, false);
+}
+
 /// 第 `index` 条轨道的**身份**（[`crate::bridge::TrackView::id`]，26 字符 `EntityId` 文本）。
 pub(super) fn track_id_at(ui: &MainWindow, index: i32) -> Option<String> {
     let index = usize::try_from(index).ok()?;
@@ -579,20 +615,40 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let drag_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
     let drag_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
-    on_ui!(ui, on_track_height_grab, weak, move |index, pointer_y| {
-        let ui = upgrade_ui!(weak);
-        begin_track_height_drag(&ui, index, pointer_y);
-    });
+    // 本手势已披露过的极值界：撞界只提示一次，离开界后再次撞界才再提示，
+    // 避免逐 move 刷 toast（ISS-MYCOHOCE-E5AAA9）。
+    let drag_bound_disclosed: Rc<Cell<Option<TrackHeightBound>>> = Rc::new(Cell::new(None));
+    {
+        let weak = weak.clone();
+        let disclosed = Rc::clone(&drag_bound_disclosed);
+        ui.on_track_height_grab(move |index, pointer_y| {
+            let ui = upgrade_ui!(weak);
+            disclosed.set(None);
+            begin_track_height_drag(&ui, index, pointer_y);
+        });
+    }
     {
         let weak = weak.clone();
         let port = Rc::clone(port);
         let drag_pending = Rc::clone(&drag_pending);
         let drag_timer = Rc::clone(&drag_timer);
+        let disclosed = Rc::clone(&drag_bound_disclosed);
         ui.on_track_height_drag(move |index, pointer_y| {
             let ui = upgrade_ui!(weak);
             let Some((track_id, px)) = track_height_drag_target_px(&ui, index, pointer_y) else {
                 return;
             };
+            // 撞界披露在写覆盖之前判定：目标高未变（已在极值外继续拖）时
+            // 写覆盖会早退，披露不能被它吞掉。
+            let percent = u32::try_from(ui.get_track_height_percent()).unwrap_or(0);
+            match track_height_drag_bound(px, percent) {
+                Some(bound) if disclosed.get() != Some(bound) => {
+                    disclosed.set(Some(bound));
+                    disclose_track_height_bound(&ui, bound);
+                }
+                Some(_) => {}
+                None => disclosed.set(None),
+            }
             if !set_track_height_override(&ui, &track_id, px) {
                 return;
             }
@@ -623,8 +679,10 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     {
         let weak = weak.clone();
         let port = Rc::clone(port);
+        let disclosed = Rc::clone(&drag_bound_disclosed);
         ui.on_track_height_release(move |_index| {
             let ui = upgrade_ui!(weak);
+            disclosed.set(None);
             *drag_timer.borrow_mut() = None;
             if drag_pending.replace(false) {
                 reproject_track_heights(&ui, &port);

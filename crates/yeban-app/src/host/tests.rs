@@ -1174,8 +1174,9 @@ mod timeline_window_tests {
 #[cfg(test)]
 mod navigation_anchor_tests {
     use super::{
-        ZoomReproject, horizontal_scroll_for_anchor, row_anchor, vertical_scroll_for_anchor,
-        vertical_zoom_target_percent, zoom_reproject_schedule,
+        TrackHeightBound, ZoomReproject, horizontal_scroll_for_anchor, row_anchor,
+        track_height_drag_bound, vertical_scroll_for_anchor, vertical_zoom_target_percent,
+        zoom_reproject_schedule,
     };
     use crate::bridge::{
         DEFAULT_TRACK_HEIGHT_PX, MAX_TRACK_HEIGHT_PX, MIN_TRACK_HEIGHT_PX,
@@ -1224,6 +1225,38 @@ mod navigation_anchor_tests {
         }
         assert_eq!(percent, 40);
         assert_eq!(vertical_zoom_target_percent(percent, false), (40, true));
+    }
+
+    /// ISS-MYCOHOCE-E5AAA9：轨道头拖拽目标越过有效行高界必须被判为撞界
+    /// （调用方据此走与批量 V−/V+ 相同的极值披露），界内与恰达界不误报。
+    #[test]
+    fn track_height_drag_bound_detects_clamped_drag_targets() {
+        // 100%：界内与恰达界不撞界，越界一像素即撞界。
+        assert_eq!(track_height_drag_bound(MIN_TRACK_HEIGHT_PX, 100), None);
+        assert_eq!(track_height_drag_bound(MAX_TRACK_HEIGHT_PX, 100), None);
+        assert_eq!(
+            track_height_drag_bound(MIN_TRACK_HEIGHT_PX - 1, 100),
+            Some(TrackHeightBound::Min)
+        );
+        assert_eq!(
+            track_height_drag_bound(MAX_TRACK_HEIGHT_PX + 1, 100),
+            Some(TrackHeightBound::Max)
+        );
+        // 全局百分比参与判定：基准高本身在界内，缩放后越界同样撞界。
+        assert_eq!(
+            track_height_drag_bound(200, 200),
+            Some(TrackHeightBound::Max)
+        );
+        assert_eq!(track_height_drag_bound(160, 200), None);
+        assert_eq!(
+            track_height_drag_bound(100, 40),
+            Some(TrackHeightBound::Min)
+        );
+        assert_eq!(track_height_drag_bound(110, 40), None);
+        assert_eq!(track_height_drag_bound(DEFAULT_TRACK_HEIGHT_PX, 0), None);
+        // 撞界判定与投影钳制一致：撞界时有效高恰为对应界值。
+        assert_eq!(effective_track_height_px(200, 200), MAX_TRACK_HEIGHT_PX);
+        assert_eq!(effective_track_height_px(100, 40), MIN_TRACK_HEIGHT_PX);
     }
 
     #[test]
