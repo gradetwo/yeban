@@ -940,6 +940,16 @@ struct Parser<'a, const COLLECT_REPORT: bool> {
     transpose_semitones: i32,
     beats: Option<u8>,
     beat_type: Option<u32>,
+    /// T-FIX-2021110：当前 `<measure>` 起点与未被补齐前的拍号状态。
+    /// `active_meter` 属于当前 part；`score_meter` 记录最近声明的拍号，
+    /// 供未重复写出 `<time>` 的后续 part 沿用。
+    measure_start: u64,
+    measure_implicit: bool,
+    active_meter: Option<(u8, u32)>,
+    score_meter: Option<(u8, u32)>,
+    /// 全谱无 `<time>` 时，从已解析的完整小节观测到的长度（tick），
+    /// 供后续 part 的空/短小节对齐到同一小节边界。
+    observed_measure_ticks: Option<u64>,
     /// `<interchangeable>` 备选拍号嵌套深度（>0 时其 beats/beat-type 不得覆盖主拍号）。
     interchangeable_depth: u32,
     in_dynamics: bool,
@@ -1070,6 +1080,11 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             transpose_semitones: 0,
             beats: None,
             beat_type: None,
+            measure_start: 0,
+            measure_implicit: false,
+            active_meter: None,
+            score_meter: None,
+            observed_measure_ticks: None,
             interchangeable_depth: 0,
             in_dynamics: false,
             in_lyric: false,
@@ -1231,6 +1246,9 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.current_measure_idx = None;
                 self.cursor = 0;
                 self.last_note_start = 0;
+                self.measure_start = 0;
+                self.measure_implicit = false;
+                self.active_meter = None;
                 self.in_dynamics = false;
                 self.current_velocity = MUSICXML_DEFAULT_VELOCITY;
                 self.in_forward = false;
@@ -1245,6 +1263,9 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             "measure" => {
                 self.measure_seq = self.measure_seq.saturating_add(1);
                 self.in_measure = true;
+                self.measure_start = self.cursor;
+                self.measure_implicit = attr_value(attrs, "implicit")
+                    .is_some_and(|value| value.eq_ignore_ascii_case("yes"));
                 self.current_measure_number = attr_value(attrs, "number");
                 self.current_measure_idx = None;
             }
@@ -1454,6 +1475,27 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         }
         match name {
             "measure" => {
+                if !self.measure_implicit {
+                    if let Some((beats, beat_type)) = self.active_meter.or(self.score_meter) {
+                        let measure_ticks = ticks_from_units(u64::from(beats) * 4, beat_type)?;
+                        let target = tick_add(self.measure_start, measure_ticks)?;
+                        if self.cursor < target {
+                            self.cursor = target;
+                        }
+                    } else if let Some(target_len) = self.observed_measure_ticks {
+                        let target = tick_add(self.measure_start, target_len)?;
+                        if self.cursor < target {
+                            self.cursor = target;
+                        }
+                    }
+                }
+                let completed_span = self.cursor.saturating_sub(self.measure_start);
+                if self.score_meter.is_none() && self.active_meter.is_none() && completed_span > 0 {
+                    self.observed_measure_ticks = Some(
+                        self.observed_measure_ticks
+                            .map_or(completed_span, |previous| previous.max(completed_span)),
+                    );
+                }
                 self.in_measure = false;
                 self.current_measure_number = None;
                 self.current_measure_idx = None;
@@ -1645,6 +1687,8 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     if beat_type == 0 || !beat_type.is_power_of_two() {
                         return Err(MusicXmlError::UnsupportedBeatType { value: beat_type });
                     }
+                    self.active_meter = Some((beats, beat_type));
+                    self.score_meter = Some((beats, beat_type));
                     self.push_tempo(MidiTempo {
                         tick: self.cursor,
                         microseconds_per_quarter: None,
