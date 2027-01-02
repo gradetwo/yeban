@@ -21914,6 +21914,28 @@ fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fau
 }
 
 /// 手势调用执行：move 预览累积、end 一次记账、cancel 回滚。
+/// T-FIX-2021324 (ISS-MYCDU6G0-CED353): gesture placement drags bypass
+/// the ordinary proposal/autoMerge receipt path, so overlap and cue
+/// impact warnings were silently dropped on move/end. Compute them from
+/// the accumulated (move) / composed (end) ops against the previewed
+/// project with the same helpers ordinary edits use.
+fn gesture_placement_warnings(domain: &Domain, ops: &[Op]) -> Vec<Value> {
+    let Some(project) = domain.active_project() else {
+        return Vec::new();
+    };
+    let mut warnings = placement_overlap_proposal_warnings(project, project, ops);
+    for warning in placement_cue_impact_warnings(project, ops) {
+        let duplicate = warnings.iter().any(|kept| {
+            kept.get("code") == warning.get("code")
+                && kept.get("placementId") == warning.get("placementId")
+        });
+        if !duplicate {
+            warnings.push(warning);
+        }
+    }
+    warnings
+}
+
 fn execute_gesture(
     domain: &mut Domain,
     call: &ToolCall,
@@ -21979,6 +22001,8 @@ fn execute_gesture(
             gesture.steps += 1;
             gesture.ops.extend(compiled);
             let (steps, accumulated) = (gesture.steps, gesture.ops.len());
+            let accumulated_ops = gesture.ops.clone();
+            let warnings = gesture_placement_warnings(domain, &accumulated_ops);
             domain.apply_revision = domain.apply_revision.saturating_add(1);
             domain.state_revision = domain.state_revision.saturating_add(1);
             domain.sync_session();
@@ -21990,6 +22014,7 @@ fn execute_gesture(
                     "accumulatedOps": accumulated,
                     "committed": false,
                 },
+                "warnings": warnings,
                 "historyCommits": domain.commit_count(),
                 "commitModel": "none",
             }))
@@ -22198,6 +22223,7 @@ fn execute_gesture(
             domain.state_revision = domain.state_revision.saturating_add(1);
             domain.sync_session();
             // 手势 end 绕过 `apply` 记账，undo 后分叉同样必须披露（T-FIX-2020765）。
+            let warnings = gesture_placement_warnings(domain, &composed);
             let response = disclose_branch_fork_if_any(
                 domain,
                 &branch_before_gesture,
@@ -22210,6 +22236,7 @@ fn execute_gesture(
                         "committed": true,
                         "composedOps": composed.len(),
                     },
+                    "warnings": warnings,
                     "proposalId": proposal_id.to_canonical_string(),
                     "mergeCommit": merge_commit.to_canonical_string(),
                     "historyCommits": domain.commit_count(),
