@@ -18378,8 +18378,34 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
                 warnings.push(removed_warning(*placement_id, cue));
             }
         }
-        Op::MoveClipPlacement { placement_id, .. }
-        | Op::MoveClipPlacementToTrack { placement_id, .. } => {
+        // T-FIX-2021323 (ISS-MYCDUB7T-6210B6): only disclose a cue move
+        // when the placement actually changes position/track. A deleteRange
+        // head trim compiles to Move(old == new == startTick) + duration
+        // shrink; reporting placementCueMoved ("随迁到新位置") there is a
+        // false warning (startTick unchanged).
+        Op::MoveClipPlacement {
+            placement_id,
+            old_start_tick,
+            new_start_tick,
+            ..
+        } if old_start_tick != new_start_tick => {
+            if let Some(cue) = base_project.placement_cues.get(placement_id) {
+                warnings.push(serde_json::json!({
+                    "code": "placementCueMoved",
+                    "placementId": placement_id.to_canonical_string(),
+                    "cueNumber": cue.number,
+                    "cueName": cue.name,
+                    "hint": "被移动的摆放带有 placement cue，cue 已随摆放保留关联并随迁到新位置",
+                }));
+            }
+        }
+        Op::MoveClipPlacementToTrack {
+            from_track,
+            to_track,
+            placement_id,
+            old_start_tick,
+            new_start_tick,
+        } if from_track != to_track || old_start_tick != new_start_tick => {
             if let Some(cue) = base_project.placement_cues.get(placement_id) {
                 warnings.push(serde_json::json!({
                     "code": "placementCueMoved",

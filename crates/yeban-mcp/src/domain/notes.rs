@@ -12791,9 +12791,62 @@ pub fn delete_range_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Va
         let NoteOp::DeleteRange {
             start_tick,
             end_tick,
-            track_ids: Some(ids),
+            track_ids,
         } = op
         else {
+            continue;
+        };
+        // T-FIX-2021323 (ISS-MYCDUB7T-6210B6): splitting a placement that
+        // carries a placement cue keeps the cue on the left segment only;
+        // the new right-segment placement has no cue (cue names/numbers are
+        // project-unique, so it cannot be copied verbatim, same rule as
+        // duplicateTrack). Disclose it instead of silently producing a
+        // cue-less placement that shows up unnamed in the cue sheet.
+        let selected: Vec<EntityId> = match track_ids {
+            None => project.tracks.keys().copied().collect(),
+            Some(ids) => ids.clone(),
+        };
+        for track_id in &selected {
+            let Some(track) = project.tracks.get(track_id) else {
+                continue;
+            };
+            for placement in track.clips.values() {
+                let p_start = placement.start_tick;
+                let p_end = p_start.saturating_add(placement.duration_ticks);
+                if !(p_start < *start_tick && p_end > *end_tick) {
+                    continue;
+                }
+                let Some(cue) = project.placement_cues.get(&placement.id) else {
+                    continue;
+                };
+                // Same deterministic identity compile_delete_range assigns
+                // the right segment (salt 0 unless that id already exists).
+                let seed = format!(
+                    "{}:{}:{}:{}:placement",
+                    track_id.to_canonical_string(),
+                    placement.id.to_canonical_string(),
+                    start_tick,
+                    end_tick
+                );
+                let candidate = deterministic_id(&format!("delete-range:{seed}:0"));
+                let mut warning = serde_json::json!({
+                    "code": "placementCueNotCopied",
+                    "trackId": track_id.to_canonical_string(),
+                    "placementId": placement.id.to_canonical_string(),
+                    "cueNumber": cue.number,
+                    "cueName": cue.name,
+                    "cueNotes": cue.notes,
+                    "cueStandby": cue.standby,
+                    "newPlacementStartTick": start_tick,
+                    "message": "deleteRange 切分带 placement cue 的摆放：cue 仅保留在左段（原摆放），右段新摆放没有 cue（cue 名称/编号在工程内唯一，不能原样复制）；如需给右段设 cue 请显式 setPlacementCue 并使用未占用的名称/编号",
+                });
+                if !collect_all_entity_ids(project).contains(&candidate) {
+                    warning["newPlacementId"] = Value::from(candidate.to_canonical_string());
+                }
+                warnings.push(warning);
+            }
+        }
+        let Some(ids) = track_ids else {
             continue;
         };
         if ids.len() >= project.tracks.len() {
