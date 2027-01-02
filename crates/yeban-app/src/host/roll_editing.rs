@@ -5567,6 +5567,12 @@ pub fn clipboard_paste_ops_for_entries(
     .map(|(ops, ids, _)| (ops, ids))
 }
 
+type ClipboardPasteOpsWithCues = (
+    Vec<yeban_model::ops::Op>,
+    Vec<yeban_model::EntityId>,
+    Vec<(String, String)>,
+);
+
 fn clipboard_paste_ops_for_entries_with_cues(
     entries: &[(
         yeban_model::project::ClipPoolEntry,
@@ -5582,14 +5588,7 @@ fn clipboard_paste_ops_for_entries_with_cues(
     anchor_track_id: yeban_model::EntityId,
     anchor_tick: u64,
     project: Option<&yeban_model::YebanProjectV1>,
-) -> Result<
-    (
-        Vec<yeban_model::ops::Op>,
-        Vec<yeban_model::EntityId>,
-        Vec<(String, String)>,
-    ),
-    ClipboardPasteError,
-> {
+) -> Result<ClipboardPasteOpsWithCues, ClipboardPasteError> {
     if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
         return Err(ClipboardPasteError::MissingAsset(missing));
     }
@@ -11380,6 +11379,28 @@ pub fn prepare_startup_language(lang: crate::cli::Language) -> bool {
     true
 }
 
+thread_local! {
+    /// 当前窗口最近一次投影/接线使用的权威端口（弱引用，随会话释放）。
+    /// 运行时切换语言后据此即时重渲染 marker-list 等以工程数据为输入的宿主流。
+    static LANGUAGE_MARKER_PORT: std::cell::RefCell<Option<std::rc::Weak<crate::undo::UndoPort>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 记住当前窗口的权威端口，供语言切换即时刷新依赖工程文本的列表（marker-list）。
+pub(super) fn remember_active_undo_port(port: &Rc<crate::undo::UndoPort>) {
+    LANGUAGE_MARKER_PORT.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::downgrade(port));
+    });
+}
+
+fn refresh_language_marker_list(ui: &MainWindow) {
+    let port =
+        LANGUAGE_MARKER_PORT.with(|slot| slot.borrow().as_ref().and_then(std::rc::Weak::upgrade));
+    if let Some(port) = port {
+        super::exports_library::refresh_marker_list(ui, &port);
+    }
+}
+
 /// 界面语言（`--lang` / 主菜单「设置 → 语言」）的唯一应用入口。
 /// 返回是否已生效；失败时保持原语言/勾选不变并响亮告警，不静默。
 pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
@@ -11387,6 +11408,7 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
     if !language_reselect_needed(previous, bundled_selected_language(), lang) {
         ui.set_language_code(lang.name().into());
         ui.set_language_name(lang.self_name().into());
+        refresh_language_marker_list(ui);
         return true;
     }
     if select_bundled_language(lang) {
@@ -11437,11 +11459,12 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
         // T-FIX-2020587：导出弹窗四行披露 + 章节选项按新语言重渲染（不重测、不重导出）；
         // 状态栏保存格与素材池未引用计数按新语言重渲染。
         super::project_io::refresh_export_wav_disclosure_language(ui);
-        super::project_io::refresh_save_status_language(ui);
+        super::project_io::refresh_bottom_status_language(ui);
         if ui.get_musical_pr_open() {
             super::devices_transport::refresh_proposal_drawer_language(ui);
         }
         super::project_io::refresh_unreferenced_assets_language(ui);
+        refresh_language_marker_list(ui);
         true
     } else {
         report_notice(

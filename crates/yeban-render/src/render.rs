@@ -938,10 +938,23 @@ impl RenderOutput {
     /// 逐位哈希: 对每个 `f32` 取 IEEE-754 位型的小端字节流做 SHA-256（每 4096 样本批量喂入，与逐样本逐位一致）。
     #[must_use]
     pub fn digest_of(samples: &[f32]) -> [u8; 32] {
+        match Self::digest_of_cancellable(samples, None) {
+            Some(digest) => digest,
+            None => unreachable!("digest_of_cancellable cannot cancel when no token is given"),
+        }
+    }
+
+    /// 与 [`Self::digest_of`] 逐位一致，但每块检查协作取消令牌；token 置位返回 `None`
+    /// （finalizing 阶段对长素材算整段 SHA-256 时取消不再等摘要跑完）。
+    #[must_use]
+    pub fn digest_of_cancellable(samples: &[f32], cancel: Option<&AtomicBool>) -> Option<[u8; 32]> {
         const CHUNK_SAMPLES: usize = 4096;
         let mut hasher = Sha256::new();
         let mut buf = [0u8; CHUNK_SAMPLES * 4];
         for chunk in samples.chunks(CHUNK_SAMPLES) {
+            if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                return None;
+            }
             let (slots, _) = buf.as_chunks_mut::<4>();
             for (slot, &sample) in slots.iter_mut().zip(chunk) {
                 *slot = sample.to_bits().to_le_bytes();
@@ -951,7 +964,7 @@ impl RenderOutput {
         let output = hasher.finalize();
         let mut digest = [0u8; 32];
         digest.copy_from_slice(&output);
-        digest
+        Some(digest)
     }
 
     /// 零堆分配流式计算双声道交错 PCM 的 SHA-256 摘要（与先交错再 [`Self::digest_of`] 逐位一致）。
@@ -2387,7 +2400,8 @@ impl RenderPlan {
         } else {
             self.states[self.master_slot].pre_insert_peak
         };
-        let digest = RenderOutput::digest_of(&samples);
+        let digest =
+            RenderOutput::digest_of_cancellable(&samples, cancel).ok_or(RenderError::Cancelled)?;
         Ok(RenderOutput {
             samples,
             frames: output_frames,

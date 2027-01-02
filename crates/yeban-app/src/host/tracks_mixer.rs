@@ -801,10 +801,16 @@ pub(super) fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32)
     );
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     apply_view_domains(ui, &view, width, next.max(0.0), ProjectionDirtyDomains::ALL);
+    // 波形分析批次结束 / 工程重投影后刷新已打开的波形编辑器（有则刷新，
+    // 无则空操作），保证面板峰值与片段编辑结果不会停留在旧快照。
+    let _ = port.with_project(|project| {
+        super::waveform_editor::refresh_active_waveform_editor(ui, project);
+    });
 }
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
 pub fn reproject_now(ui: &MainWindow, port: &Rc<UndoPort>) {
+    super::roll_editing::remember_active_undo_port(port);
     reproject_with_scroll(ui, port, ui.get_roll_scroll_x());
 }
 
@@ -1627,6 +1633,60 @@ pub(super) fn multi_selected_track_ids(ui: &MainWindow) -> Vec<yeban_model::Enti
         .collect()
 }
 
+/// T-FIX-2020976：多选轨道批量删除的唯一 UI 入口（横幅按钮、Track 菜单与 Del
+/// 共用）。规划/提交/拒绝与成功回执都在这里：拒绝直接展示 bridge 的单前缀
+/// 本地化文案；成功写入与选区数一致的完成回执（toast 与底栏 module-receipt 同文案）。
+pub(super) fn delete_selected_tracks_batch(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    ids: &[yeban_model::EntityId],
+) -> bool {
+    if ids.is_empty() {
+        return false;
+    }
+    let planned =
+        port.with_project(|project| crate::bridge::track_delete_ops_for_many(project, ids));
+    let ops = match planned {
+        Some(Ok(ops)) if !ops.is_empty() => ops,
+        Some(Ok(_)) => {
+            report_notice(
+                ui,
+                &crate::tr!("批量删除轨道没有生效：没有可删除的选中轨道。"),
+                true,
+            );
+            return false;
+        }
+        Some(Err(reason)) => {
+            report_notice(ui, &reason, true);
+            return false;
+        }
+        None => {
+            report_notice(
+                ui,
+                &crate::tr!("批量删除轨道没有生效：当前没有打开工程。"),
+                true,
+            );
+            return false;
+        }
+    };
+    if port
+        .commit_ops(now_ms(), "batch delete selected tracks", ops)
+        .is_err()
+    {
+        report_rejected(ui, "批量删除轨道");
+        return false;
+    }
+    let deleted = ids.len();
+    set_multi_selected_tracks(ui, &[]);
+    report_notice(
+        ui,
+        &crate::trf!("已删除 {} 条选中轨道（Ctrl+Z 可撤销）", deleted),
+        false,
+    );
+    refresh_undo_window(ui, port, true);
+    true
+}
+
 fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     on_ui!(ui, on_track_select_toggle, weak, move |index: i32| {
@@ -1750,44 +1810,7 @@ fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_batch_selected_tracks_delete, weak, port, move || {
         let ui = upgrade_ui!(weak);
         let ids = multi_selected_track_ids(&ui);
-        if ids.is_empty() {
-            return;
-        }
-        // T-FIX-2020528：顺序构造 ops（索引漂移不再整批被拒），失败响亮报告。
-        let planned =
-            port.with_project(|project| crate::bridge::track_delete_ops_for_many(project, &ids));
-        let ops = match planned {
-            Some(Ok(ops)) if !ops.is_empty() => ops,
-            Some(Ok(_)) => {
-                report_notice(
-                    &ui,
-                    &crate::tr!("批量删除轨道没有生效：没有可删除的选中轨道。"),
-                    true,
-                );
-                return;
-            }
-            Some(Err(reason)) => {
-                report_notice(&ui, &crate::trf!("批量删除轨道被拒绝：{}", reason), true);
-                return;
-            }
-            None => {
-                report_notice(
-                    &ui,
-                    &crate::tr!("批量删除轨道没有生效：当前没有打开工程。"),
-                    true,
-                );
-                return;
-            }
-        };
-        if port
-            .commit_ops(now_ms(), "batch delete selected tracks", ops)
-            .is_err()
-        {
-            report_rejected(&ui, "批量删除轨道");
-            return;
-        }
-        set_multi_selected_tracks(&ui, &[]);
-        refresh_undo_window(&ui, &port, true);
+        let _ = delete_selected_tracks_batch(&ui, &port, &ids);
     });
 }
 
@@ -2497,6 +2520,22 @@ pub(super) fn automation_lane_at_ui_or_project(
         }
     }
     best.map(|(_, idx, local_y, height, top)| (idx, local_y, height, top))
+}
+
+/// `Escape`（`Action::Cancel`）在自动化点拖动手势在手时的收尾：清零 UI 的拖动态，
+/// 响亮披露“已取消”，不提交、不置脏。松手回调看到活动位已清零后不再提交。
+pub fn cancel_automation_point_drag(ui: &MainWindow) -> bool {
+    if !ui.get_automation_point_drag_active() {
+        return false;
+    }
+    ui.set_automation_point_drag_active(false);
+    crate::etr!("[yeban-app] 已取消自动化点拖动：保持原值，未修改工程");
+    report_notice(
+        ui,
+        &crate::tr!("已取消自动化点拖动：已保持原值，未修改工程。"),
+        false,
+    );
+    true
 }
 
 /// 连接自动化泳道**既有点拖动**（T-FIX-1437）：一次手势一次提交、可撤销。
@@ -3296,27 +3335,18 @@ fn spawn_recovery_scan_mode(
 
 /// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
 pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
+    // T-FIX-2021001：原路径与恢复草稿对应时仍按恢复会话口径（保留待保存跟踪）。
+    let recovered = crate::autosave::recovered_draft_for_project(path);
+    let path = recovered.as_deref().unwrap_or(path);
     if crate::autosave::is_recovery_session_path(path) {
         cancel_pending_recovery_scan(ui);
         if let Some(original) = crate::autosave::recovery_original_project_path(path) {
             crate::autosave::set_current_target(Some(original));
             clear_autosave_pause_status(ui);
-            announce_autosave_notice(
-                ui,
-                crate::tr!(
-                    "当前会话是从草稿恢复的：后续编辑会继续自动保存到草稿，正式落盘请「保存」或「另存为」"
-                ),
-            );
+            announce_autosave_notice(ui, AutosaveNoticeFact::RecoveredSession);
         } else {
             crate::autosave::set_current_target(None);
-            announce_autosave_notice(
-                ui,
-                format!(
-                    "{}{}",
-                    autosave_paused_status_prefix(),
-                    crate::tr!("当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」")
-                ),
-            );
+            announce_autosave_notice(ui, AutosaveNoticeFact::PausedRecoveredNoTarget);
         }
         return;
     }
@@ -3417,11 +3447,78 @@ pub(super) fn is_autosave_paused_status(text: &str) -> bool {
         || text.starts_with(&autosave_paused_status_prefix())
 }
 
+/// T-FIX-2021015：自动保存常驻提示的语义事实。只存事实、按当前语言渲染；
+/// 运行期切语言时若该提示仍是当前模块回执，则原样重渲染为对应语言，避免
+/// `module-receipt-text` 停在旧语言整句。路径/用户文本（草稿路径）原样保留。
+#[derive(Clone)]
+pub(super) enum AutosaveNoticeFact {
+    PausedNoTarget,
+    PausedRecoveredNoTarget,
+    RecoveredSession,
+    DeferredRecovery { path: String },
+}
+
+impl AutosaveNoticeFact {
+    #[must_use]
+    fn render(&self, lang: crate::cli::Language) -> String {
+        match self {
+            Self::PausedNoTarget => format!(
+                "{}{}",
+                crate::i18n::tr_in(lang, "自动保存已暂停："),
+                crate::i18n::tr_in(
+                    lang,
+                    "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+                )
+            ),
+            Self::PausedRecoveredNoTarget => format!(
+                "{}{}",
+                crate::i18n::tr_in(lang, "自动保存已暂停："),
+                crate::i18n::tr_in(
+                    lang,
+                    "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+                )
+            ),
+            Self::RecoveredSession => crate::i18n::tr_in(
+                lang,
+                "当前会话是从草稿恢复的：后续编辑会继续自动保存到草稿，正式落盘请「保存」或「另存为」",
+            ),
+            Self::DeferredRecovery { path } => crate::i18n::trf_in(
+                lang,
+                "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+                std::slice::from_ref(path),
+            ),
+        }
+    }
+
+    #[must_use]
+    fn is_paused(&self) -> bool {
+        matches!(self, Self::PausedNoTarget | Self::PausedRecoveredNoTarget)
+    }
+}
+
+struct AutosaveNoticeState {
+    fact: AutosaveNoticeFact,
+    rendered: String,
+}
+
+thread_local! {
+    /// 当前常驻自动保存提示语义事实 + 最近一次渲染文本（仅 UI 线程读写）。
+    static AUTOSAVE_NOTICE_STATE: std::cell::RefCell<Option<AutosaveNoticeState>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// 自动保存常驻提示的唯一可见路由（pack256 核实）：`module-status` 原文在
 /// UI 上无显示面，可见行只读 `module-status-text`。提示写进原文留痕；回执
 /// 行为空时同步写进可见行，已有用户动作回执时不覆盖（下一跳回执已收起
 /// 则补上），既不静默也不重演 T-FIX-2016176 的覆盖。
-pub(super) fn announce_autosave_notice(ui: &MainWindow, text: String) {
+pub(super) fn announce_autosave_notice(ui: &MainWindow, fact: AutosaveNoticeFact) {
+    let text = fact.render(current_language());
+    AUTOSAVE_NOTICE_STATE.with(|slot| {
+        *slot.borrow_mut() = Some(AutosaveNoticeState {
+            fact,
+            rendered: text.clone(),
+        });
+    });
     ui.set_module_status(slint::SharedString::from(text.clone()));
     ui.set_module_status_succeeded(true);
     if ui.get_module_status_text().is_empty() {
@@ -3429,27 +3526,50 @@ pub(super) fn announce_autosave_notice(ui: &MainWindow, text: String) {
     }
 }
 
+/// 语言切换时重渲染仍留在底栏回执行的自动保存常驻提示；若期间已被别的
+/// 动作回执覆盖或用户已收起，则丢弃旧事实，不复活已消失提示。
+pub(super) fn refresh_autosave_notice_language(ui: &MainWindow) {
+    let lang = current_language();
+    AUTOSAVE_NOTICE_STATE.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(state) = slot
+            .as_ref()
+            .map(|state| (state.fact.clone(), state.rendered.clone()))
+        else {
+            return;
+        };
+        let (fact, rendered) = state;
+        if ui.get_module_status().as_str() != rendered.as_str() {
+            *slot = None;
+            return;
+        }
+        let next = fact.render(lang);
+        if next == rendered {
+            return;
+        }
+        ui.set_module_status(slint::SharedString::from(next.clone()));
+        if ui.get_module_status_text().as_str() == rendered.as_str() {
+            ui.set_module_status_text(slint::SharedString::from(next.clone()));
+        }
+        if let Some(state) = slot.as_mut() {
+            state.rendered = next;
+        }
+    });
+}
+
 /// 恢复候选未处置的常驻提示（poll 与 tick 两处共用单份定义）。
 pub(super) fn announce_deferred_recovery(ui: &MainWindow, path: &std::path::Path) {
     announce_autosave_notice(
         ui,
-        crate::trf!(
-            "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
-            path.display()
-        ),
+        AutosaveNoticeFact::DeferredRecovery {
+            path: path.display().to_string(),
+        },
     );
 }
 
 /// 把「自动保存已暂停 + 原因」写进模块状态行（T-FIX-2005072，返工 T-FIX-2005336）。
 pub(super) fn announce_autosave_paused(ui: &MainWindow) {
-    announce_autosave_notice(
-        ui,
-        format!(
-            "{}{}",
-            autosave_paused_status_prefix(),
-            crate::tr!("当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始")
-        ),
-    );
+    announce_autosave_notice(ui, AutosaveNoticeFact::PausedNoTarget);
 }
 
 /// 落点确立时清掉 [`announce_autosave_paused`] 写的那条提示（T-FIX-2005072，返工 T-FIX-2005336）。
@@ -3460,6 +3580,12 @@ pub(super) fn clear_autosave_pause_status(ui: &MainWindow) {
         if is_autosave_paused_status(ui.get_module_status_text().as_str()) {
             ui.set_module_status_text(slint::SharedString::from(""));
         }
+        AUTOSAVE_NOTICE_STATE.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            if slot.as_ref().is_some_and(|state| state.fact.is_paused()) {
+                *slot = None;
+            }
+        });
     }
 }
 
@@ -3558,6 +3684,7 @@ pub fn autosave_draft_tick(
     };
     let (display, graph) = port.display_and_graph();
     let assets = port.assets_for_save_shared();
+    let proposals = port.proposals();
     let job = crate::autosave_worker::DraftJob {
         path: draft_path.clone(),
         revision: revision.clone(),
@@ -3566,6 +3693,7 @@ pub fn autosave_draft_tick(
             graph,
             undone: Some(display.undone),
             assets,
+            proposals,
         },
         pending_recovery,
         generation: crate::autosave::save_generation(),
@@ -3578,6 +3706,51 @@ pub fn autosave_draft_tick(
         crate::autosave_worker::SubmitOutcome::SkippedInFlight => DraftTick::SkippedInFlight,
         _ => DraftTick::Queued,
     }
+}
+
+/// T-FIX-2021002 / ISS-MYBNU0TU-5CB0B2：旧格式草稿缺少 `proposals.json` 成员
+/// 而它恢复后要覆盖的原工程仍有 open 提案时，拒绝恢复并响亮披露。草稿与
+/// 原工程都保持原样，恢复候选留在清单里等用户显式放弃或先备份原工程。
+fn refuse_recovery_draft_missing_proposals(
+    ui: &MainWindow,
+    path: &std::path::Path,
+    count: Option<usize>,
+    check_error: Option<&str>,
+) {
+    let label = path.display().to_string();
+    let message = match (count, check_error) {
+        (Some(count), _) => {
+            crate::open::draft_missing_proposals_conflict_message(count, current_language())
+        }
+        (None, Some(error)) => format!(
+            "已拒绝恢复：无法检查旧草稿 {label} 将来要覆盖的原工程是否仍有未合并提案（{error}）；为防静默删除 proposals.json，原工程与草稿都保持原样，未写入任何内容。"
+        ),
+        (None, None) => "已拒绝恢复：旧草稿缺少 proposals.json，且无法确认原工程是否仍有未合并提案；原工程与草稿都保持原样。".to_owned(),
+    };
+    eprintln!(
+        "[yeban-app] autosave-recovery refused path={label} reason=draft-missing-proposals openProposals={} detail={}",
+        count.map_or_else(|| "unknown".to_owned(), |value| value.to_string()),
+        check_error.unwrap_or("none")
+    );
+    let remaining = recovery_paths_snapshot();
+    publish_recovery_paths(ui, &remaining);
+    ui.set_recovery_prompt_open(!remaining.is_empty());
+    emit_module_receipt(
+        ui,
+        "autosave-recovery",
+        &[
+            "outcome=error".to_owned(),
+            format!("path={label}"),
+            "reason=draft-missing-proposals".to_owned(),
+            format!(
+                "openProposals={}",
+                count.map_or_else(|| "unknown".to_owned(), |value| value.to_string())
+            ),
+            format!("message={message}"),
+        ],
+        false,
+    );
+    report_notice(ui, &message, true);
 }
 
 /// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
@@ -3701,6 +3874,22 @@ pub fn wire_autosave_and_recovery_with_runtime(
                         return;
                     }
                 };
+                // T-FIX-2021002：缺 proposals.json 的旧格式草稿若将覆盖仍有
+                // open 提案的原工程，恢复前在后台核对并拒绝（不进入会话、不写盘）。
+                match crate::open::recovery_draft_proposal_conflict(
+                    &path,
+                    document.archive.proposals.as_deref(),
+                ) {
+                    Ok(Some((_original, count))) => {
+                        refuse_recovery_draft_missing_proposals(&ui, &path, Some(count), None);
+                        return;
+                    }
+                    Err(error) => {
+                        refuse_recovery_draft_missing_proposals(&ui, &path, None, Some(&error));
+                        return;
+                    }
+                    Ok(None) => {}
+                }
                 let runtime = PortOpenProject {
                     port: Rc::clone(&port),
                     production: None,

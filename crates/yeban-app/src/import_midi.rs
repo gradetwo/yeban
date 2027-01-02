@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 
 pub use yeban_midi::import::*;
-use yeban_midi::midi::parse_smf;
 use yeban_model::{EntityId, Op, OpOrigin, YebanProjectV1};
 
 use crate::undo::UndoPort;
@@ -50,6 +49,18 @@ pub struct ImportSkippedElements {
     pub classes: usize,
     /// 跳过的**出现次数**总和。
     pub occurrences: u64,
+    /// 容错忽略元素类数（与 MCP `ignoredElements` 同源）。
+    pub ignored_classes: usize,
+    /// 容错忽略元素出现次数（与 MCP `ignoredElements` 同源）。
+    pub ignored_occurrences: u64,
+    /// 未支持元素类数（与 MCP `unsupportedElements` 同源）。
+    pub unsupported_classes: usize,
+    /// 未支持元素出现次数（与 MCP `unsupportedElements` 同源）。
+    pub unsupported_occurrences: u64,
+    /// 容错忽略元素逐项明细。
+    pub ignored_detail: String,
+    /// 未支持元素逐项明细。
+    pub unsupported_detail: String,
     /// 逐类明细（元素名 + 次数 + 影响小节），来自解析层的 `detail()`。
     pub detail: String,
 }
@@ -91,7 +102,7 @@ pub fn import_midi_bytes(
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MidiImportReport, MidiImportError> {
-    let parsed = parse_smf(bytes).map_err(|error| MidiImportError::Parse(error.to_string()))?;
+    let parsed = parse_smf_for_import(bytes)?;
     import_midi_parsed(port, &parsed, options, now_ms)
 }
 
@@ -99,7 +110,7 @@ pub fn import_midi_bytes(
 pub fn parse_midi_file(path: &Path) -> Result<yeban_midi::midi::ParsedMidi, MidiImportError> {
     let bytes = std::fs::read(path)
         .map_err(|error| MidiImportError::Read(format!("`{}`: {error}", path.display())))?;
-    parse_smf(&bytes).map_err(|error| MidiImportError::Parse(error.to_string()))
+    parse_smf_for_import(&bytes)
 }
 
 /// 把已解析的 SMF 规划并提交到工程（UI 线程快速提交阶段）。

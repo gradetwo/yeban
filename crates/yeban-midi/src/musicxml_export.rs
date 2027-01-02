@@ -271,6 +271,10 @@ pub fn project_to_export_score(
     for _ in project.routing_graph.edges.values() {
         count(&mut counts, "routing-edges-not-exported");
     }
+    // T-FIX-2021078: MusicXML has no placement-cue carry; every cue is lost.
+    for _ in project.placement_cues.values() {
+        count(&mut counts, "placement-cues-not-exported");
+    }
 
     let signature = project.time_signature;
     let mut tempos = vec![MidiTempo {

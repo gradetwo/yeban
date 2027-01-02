@@ -7,6 +7,7 @@ pub mod undo_session;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use yeban_model::{AssetHash, CommitGraph, EntityId, Op, OpOrigin, YebanProjectV1};
@@ -325,6 +326,10 @@ pub struct UndoPort {
     embedded_presets: RefCell<Vec<(String, Vec<u8>)>>,
     /// ⭐ 工程容器里的未合并提案段（`proposals.json` 原始字节，T-FIX-2004527）：
     proposals: RefCell<Option<Vec<u8>>>,
+    /// T-FIX-2021002：本次会话是否从一个缺少 `proposals.json` 成员的恢复草稿打开；
+    /// 为真时保存前必须在后台核对目标文件是否仍有 open 提案，命中则拒绝覆盖。
+    /// 用共享原子标记：保存成功后可清掉，后续保存不再重复扫目标文件。
+    recovery_missing_proposals: Arc<AtomicBool>,
     /// 最近一次诊断包导出的可见回执（LAT-U16：工作线程完成时写，UI 线程与判据读）。
     last_diagnostics_export: Arc<Mutex<Option<DiagnosticsExport>>>,
     /// 诊断包导出完成时把终态回执送回 UI 的接收器（LAT-U16；宿主在 `wire_undo`
@@ -352,6 +357,7 @@ impl UndoPort {
             retired_hashes: RefCell::new(std::collections::BTreeSet::new()),
             embedded_presets: RefCell::new(Vec::new()),
             proposals: RefCell::new(None),
+            recovery_missing_proposals: Arc::new(AtomicBool::new(false)),
             last_diagnostics_export: Arc::new(Mutex::new(None)),
             diagnostics_export_sink: Mutex::new(None),
             diagnostics_export_worker: Mutex::new(None),
@@ -375,6 +381,7 @@ impl UndoPort {
             retired_hashes: RefCell::new(std::collections::BTreeSet::new()),
             embedded_presets: RefCell::new(Vec::new()),
             proposals: RefCell::new(None),
+            recovery_missing_proposals: Arc::new(AtomicBool::new(false)),
             last_diagnostics_export: Arc::new(Mutex::new(None)),
             diagnostics_export_sink: Mutex::new(None),
             diagnostics_export_worker: Mutex::new(None),
@@ -571,6 +578,26 @@ impl UndoPort {
         *self.proposals.borrow_mut() = proposals;
     }
 
+    /// 标记/清除「本次会话来自缺少 `proposals.json` 的恢复草稿」保存守卫
+    /// （T-FIX-2021002）。只在恢复打开路径设置；普通打开/新建一律清除。
+    pub fn set_recovery_missing_proposals_guard(&self, enabled: bool) {
+        self.recovery_missing_proposals
+            .store(enabled, Ordering::Relaxed);
+    }
+
+    /// 保存请求共享同一枚守卫标记：首次放行并成功写盘后由保存线程清掉，
+    /// 避免无提案工程每次保存都重扫目标容器（T-FIX-2021002）。
+    #[must_use]
+    pub fn recovery_missing_proposals_guard_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.recovery_missing_proposals)
+    }
+
+    /// 当前会话是否带有旧草稿缺提案保存守卫（保存入口把它转成 `SaveRequest` 字段）。
+    #[must_use]
+    pub fn recovery_missing_proposals_guard(&self) -> bool {
+        self.recovery_missing_proposals.load(Ordering::Relaxed)
+    }
+
     /// 当前未合并提案段原始字节（保存 / 另存回写 / 未保存保护用）。
     ///
     /// T-FIX-2020616：挂了控制面时读**权威活段**——进程内 MCP 新建的提案
@@ -664,9 +691,19 @@ impl UndoPort {
         {
             let backend = self.session.borrow();
             if let UndoBackend::Authority(authority) = &*backend {
+                // T-FIX-2021001：权威会话的落点必须与 GUI 同口径。草稿/恢复路径
+                // 不能绑成保存目标本身；能还原原工程时绑定回原路径（从而复用/
+                // 校验原工程会话锁），否则以未命名副本打开、首次保存走另存。
+                let authority_target = save_target.and_then(|path| {
+                    if crate::autosave::is_recovery_session_path(path) {
+                        crate::autosave::recovery_original_project_path(path)
+                    } else {
+                        Some(path.to_path_buf())
+                    }
+                });
                 authority.replace_session(
                     &label,
-                    save_target,
+                    authority_target.as_deref(),
                     project,
                     assets.clone(),
                     proposals,
@@ -676,6 +713,8 @@ impl UndoPort {
                 *self.last_origin.borrow_mut() = None;
                 *self.fingerprint_cache.borrow_mut() = None;
                 self.open.set(false);
+                self.recovery_missing_proposals
+                    .store(false, Ordering::Relaxed);
                 self.replace_assets(assets);
                 return Ok(());
             }
@@ -689,6 +728,8 @@ impl UndoPort {
         *self.last_origin.borrow_mut() = None;
         *self.fingerprint_cache.borrow_mut() = None;
         self.open.set(false);
+        self.recovery_missing_proposals
+            .store(false, Ordering::Relaxed);
         self.replace_assets(assets);
         Ok(())
     }

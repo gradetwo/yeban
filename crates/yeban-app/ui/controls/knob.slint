@@ -1,6 +1,24 @@
 
 import { Tokens } from "../tokens.slint";
 
+// T-FIX-2020949：撞界标记的唯一文案口径（读数与无障碍值共用），
+// 任何带退路的设备旋钮都通过这里拼接“已达下限/上限 · 读数”。
+export global KnobBoundText {
+    public pure function label(state: int) -> string {
+        state < 0 ? @tr("已达下限") : (state > 0 ? @tr("已达上限") : "")
+    }
+
+    public pure function with-value(text: string, state: int) -> string {
+        let mark = label(state);
+        mark == "" ? text : mark + " · " + text
+    }
+
+    // 紧凑徽标用短标记（中文“下限/上限”，其余语言 MIN/MAX），保证小旋钮不截字。
+    public pure function short-label(state: int) -> string {
+        state < 0 ? @tr("下限") : (state > 0 ? @tr("上限") : "")
+    }
+}
+
 export component Knob inherits Rectangle {
     in-out property <float> value: 0.0;
     in property <float> minimum: 0.0;
@@ -9,6 +27,15 @@ export component Knob inherits Rectangle {
     in property <string> a11y-id: "";
     in property <string> a11y-label: "";
     in property <string> a11y-value: "";
+    // T-FIX-2020949：拖动/键盘请求越过 minimum/maximum 被钳位时的撞界状态
+    // （-1 = 下限，+1 = 上限，0 = 未撞界）。松手后保留，直到下一次按下/界内请求，
+    // 让读数与无障碍值持续可见披露“已达下限/上限”，不得静默钳制。
+    in-out property <int> bound-state: 0;
+    // 仅在读数仍停在对应端点时披露撞界；撤销/外部投影把值改回界内会自动失效，
+    // 避免把“已达下限”贴到恢复后的 0.3 s 上。越界拖动钳位到端点期间值不动，保持披露。
+    out property <int> effective-bound: root.bound-state < 0 && root.value <= root.minimum + 0.00001 ? -1 : (root.bound-state > 0 && root.value >= root.maximum - 0.00001 ? 1 : 0);
+    out property <string> bound-label: KnobBoundText.label(root.effective-bound);
+    out property <string> display-value: KnobBoundText.with-value(root.a11y-value, root.effective-bound);
     in property <bool> enabled: true;
     // 外部（设备卡点击标题/标签）通过卡片级递增 ticket 请求聚焦对应槽位的旋钮。
     in property <int> focus-ticket: 0;
@@ -27,6 +54,13 @@ export component Knob inherits Rectangle {
     public function set-value(v: float) {
         root.value = root.clamped(v);
         root.changed(root.value);
+    }
+
+    // 键盘/滚轮/无障碍请求先按原始请求值判定撞界，再交给 set-value 钳位；
+    // 拖动路径在 pointer-event 里按未钳位 drag-raw 判定，共用同一 bound-state 口径。
+    function request-value(v: float) {
+        root.bound-state = v < root.minimum ? -1 : (v > root.maximum ? 1 : 0);
+        root.set-value(v);
     }
 
     function focus-knob() {
@@ -67,23 +101,23 @@ export component Knob inherits Rectangle {
     accessible-value-minimum: root.minimum;
     accessible-value-maximum: root.maximum;
     accessible-value-step: root.step-size;
-    accessible-value: root.a11y-value;
+    accessible-value: root.display-value;
     forward-focus: keyboard-scope;
     accessible-action-set-value(v) => {
         if root.enabled && v.is-float() {
-            root.set-value(v.to-float());
+            root.request-value(v.to-float());
             root.committed(root.value);
         }
     }
     accessible-action-increment => {
         if root.enabled {
-            root.set-value(root.value + root.step-size);
+            root.request-value(root.value + root.step-size);
             root.committed(root.value);
         }
     }
     accessible-action-decrement => {
         if root.enabled {
-            root.set-value(root.value - root.step-size);
+            root.request-value(root.value - root.step-size);
             root.committed(root.value);
         }
     }
@@ -223,32 +257,32 @@ export component Knob inherits Rectangle {
                 return reject;
             }
             if (event.text == Key.UpArrow || event.text == Key.RightArrow) {
-                root.set-value(root.value + root.step-size);
+                root.request-value(root.value + root.step-size);
                 root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.DownArrow || event.text == Key.LeftArrow) {
-                root.set-value(root.value - root.step-size);
+                root.request-value(root.value - root.step-size);
                 root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.PageUp) {
-                root.set-value(root.value + 10 * root.step-size);
+                root.request-value(root.value + 10 * root.step-size);
                 root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.PageDown) {
-                root.set-value(root.value - 10 * root.step-size);
+                root.request-value(root.value - 10 * root.step-size);
                 root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.Home) {
-                root.set-value(root.minimum);
+                root.request-value(root.minimum);
                 root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.End) {
-                root.set-value(root.maximum);
+                root.request-value(root.maximum);
                 root.committed(root.value);
                 return accept;
             }
@@ -274,11 +308,12 @@ export component Knob inherits Rectangle {
             if (!root.enabled || root.step-size <= 0 || event.delta-y == 0) {
                 return reject;
             }
-            root.set-value(root.value + (event.delta-y > 0 ? root.step-size : -root.step-size));
+            root.request-value(root.value + (event.delta-y > 0 ? root.step-size : -root.step-size));
             root.committed(root.value);
             return accept;
         }
         double-clicked => {
+            root.bound-state = 0;
             root.set-value((root.minimum + root.maximum) / 2);
             root.committed(root.value);
         }
@@ -286,6 +321,7 @@ export component Knob inherits Rectangle {
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                 root.dragging = true;
                 root.drag-moved = false;
+                root.bound-state = 0;
                 root.drag-start-x = self.mouse-x;
                 root.drag-start-y = self.mouse-y;
                 root.drag-start-value = root.value;
@@ -302,10 +338,14 @@ export component Knob inherits Rectangle {
                     root.drag-moved = true;
                     // T-FIX-2020683：水平与垂直拖动都调参（右/上增大，
                     // 两轴位移相加），不再只有垂直方向有响应且无提示。
-                    root.drag-value = root.clamped(root.drag-start-value
+                    let raw = root.drag-start-value
                         + ((self.mouse-x - root.drag-start-x)
                             + (root.drag-start-y - self.mouse-y))
-                            / 120px * (root.maximum - root.minimum));
+                            / 120px * (root.maximum - root.minimum);
+                    // T-FIX-2020949：按未钳位原始请求判定撞界，拖动继续越界时
+                    // 读数持续显示“已达下限/上限”，不得静默钳到端点。
+                    root.bound-state = raw < root.minimum ? -1 : (raw > root.maximum ? 1 : 0);
+                    root.drag-value = root.clamped(raw);
                     root.set-value(root.drag-value);
                     root.preview(root.drag-value);
                 }
@@ -321,7 +361,41 @@ export component Knob inherits Rectangle {
             } else {
                 root.dragging = false;
                 root.drag-moved = false;
+                root.bound-state = 0;
             }
+        }
+    }
+
+    // T-FIX-2020949：撞界时的可见描边 + 金色文字徽标（“已达下限/已达上限”），
+    // 让极端拖动钳位在设备卡/编辑行/extra 旋钮上都有明确的文字反馈。
+    if root.effective-bound != 0 : Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        background: transparent;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Tokens.gold;
+        z: 9;
+    }
+    if root.effective-bound != 0 && root.width >= 26px : Rectangle {
+        x: 2px;
+        y: parent.height - 13px;
+        width: parent.width - 4px;
+        height: 11px;
+        background: Tokens.gold;
+        border-radius: 4px;
+        z: 11;
+        Text {
+            text: KnobBoundText.short-label(root.effective-bound);
+            font-family: Tokens.font-mono;
+            font-size: 7px;
+            font-weight: 700;
+            color: Tokens.bg-void;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
         }
     }
 

@@ -79,6 +79,8 @@ export component ArrangementViewport inherits Rectangle {
     in property <[length]> section-positions: [];
     in property <[length]> section-widths: [];
     in property <[MarkerListItem]> marker-list: [];
+    // T-FIX-2020936: 同 tick 多条标牌占独立行；空列表 0 行，单行仍为 16px。
+    property <int> marker-chip-rows: root.marker-list.length > 0 ? Math.max(1, root.marker-list[0].stack-rows) : 0;
     callback marker-jump-to(string);
     callback marker-moved(string, int);
     in-out property <int> beats-per-bar: 4;
@@ -199,6 +201,9 @@ export component ArrangementViewport inherits Rectangle {
     callback automation-lane-delete(length, length);
     callback automation-lane-drag-hit(length, length) -> bool;
     callback automation-lane-drag-release(length, length, length, length);
+    // T-FIX-2021000：自动化点拖动在手时置真；Esc 取消/指针释放/取消后清零。
+    // 宿主 `Action::Cancel` 据此取消当前手势并响亮披露，松手看到 false 就不再提交。
+    in-out property <bool> automation-point-drag-active: false;
 
     property <length> marquee-x0: 0px;
     property <length> marquee-y0: 0px;
@@ -643,7 +648,7 @@ export component ArrangementViewport inherits Rectangle {
             // 24px -> 44px（+18px 第二行 + 2px 行距），避免 fr「Développer les accords」/
             // en「Expand Chords」在 248px 默认列宽下被挤成「E...」。轨道区在下方自动顺延。
             height: (root.section-names.length > 0 ? 18px : 0px) + 44px
-                + (root.marker-list.length > 0 ? 16px : 0px)
+                + (root.marker-chip-rows * 16px)
                 + (root.show-chord-track ? 30px : 0px) + 2px;
             background: Theme.persona-bg-panel;
             border-width: 1px;
@@ -837,8 +842,8 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        if root.marker-list.length > 0 : Rectangle {
-                            height: 16px;
+                        if root.marker-chip-rows > 0 : Rectangle {
+                            height: root.marker-chip-rows * 16px;
                             background: transparent;
                         }
 
@@ -1454,18 +1459,22 @@ export component ArrangementViewport inherits Rectangle {
                         }
 
                         Rectangle {
-                            height: root.marker-list.length > 0 ? 16px : 0px;
+                            height: root.marker-chip-rows * 16px;
                             background: Tokens.bg-shell;
                             clip: true;
 
-                            for marker in root.marker-list : Rectangle {
+                            for marker[idx] in root.marker-list : Rectangle {
                                 property <length> marker-x: (marker.tick / Math.max(1, root.ticks-per-pixel)) * 1px - root.scroll-x;
                                 visible: self.marker-x >= -20px && self.marker-x <= parent.width + 20px;
                                 x: self.marker-x + marker-chip-touch.drag-dx;
-                                y: 1px;
+                                y: marker.stack-index * 16px + 1px;
                                 width: Math.max(18px, Math.min(72px, marker-chip-lbl.preferred-width + 8px));
                                 height: 14px;
                                 border-radius: 2px;
+                                accessible-role: button;
+                                accessible-id: "marker-chip-" + idx;
+                                accessible-label: marker.label != "" ? marker.label : "M";
+                                accessible-action-default => { root.marker-jump-to(marker.id); }
                                 background: marker.is-cue
                                     ? (marker-chip-touch.pressed || marker-chip-touch.has-hover
                                         ? Tokens.accent : Tokens.accent.with-alpha(0.72))
@@ -2916,6 +2925,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.gesture-mode = 3;
                                                 self.gesture-pressed = true;
                                                 self.gesture-active = false;
+                                                root.automation-point-drag-active = true;
                                             } else {
                                                 root.marquee-x0 = self.mouse-x + root.timeline-origin-x;
                                                 root.marquee-y0 = self.mouse-y + root.automation-lane-band-ys[lane_index];
@@ -2966,33 +2976,37 @@ export component ArrangementViewport inherits Rectangle {
                                                     self.mouse-x,
                                                     root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                             } else if self.gesture-mode == 3 {
-                                                // 点住既有点后未拖动（4px 内）是单击，不是拖点：
-                                                // Ctrl/Cmd+单击切曲线（T-FIX-2015935）、Shift+单击
-                                                // 无条件新增、普通单击原位改值（T-FIX-2016889）——
-                                                // 此前普通/Shift 单击走零位移拖动释放被静默吞掉。
-                                                // 拖动超过 4px 时仍是拖点，语义不变。
-                                                if Math.abs(self.mouse-x - self.drag-point-grab-x) <= 4px
-                                                    && Math.abs((root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y) - self.drag-point-grab-y) <= 4px {
-                                                    if event.modifiers.control || event.modifiers.meta {
-                                                        root.automation-lane-cycle-curve(
-                                                            self.mouse-x,
-                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
-                                                    } else if event.modifiers.shift {
-                                                        root.automation-lane-add-point(
-                                                            self.mouse-x,
-                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                // T-FIX-2021000：Esc 已取消本次手势时不再提交，
+                                                // 也不得退化成单击改值/新增/删除。
+                                                if root.automation-point-drag-active {
+                                                    // 点住既有点后未拖动（4px 内）是单击，不是拖点：
+                                                    // Ctrl/Cmd+单击切曲线（T-FIX-2015935）、Shift+单击
+                                                    // 无条件新增、普通单击原位改值（T-FIX-2016889）——
+                                                    // 此前普通/Shift 单击走零位移拖动释放被静默吞掉。
+                                                    // 拖动超过 4px 时仍是拖点，语义不变。
+                                                    if Math.abs(self.mouse-x - self.drag-point-grab-x) <= 4px
+                                                        && Math.abs((root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y) - self.drag-point-grab-y) <= 4px {
+                                                        if event.modifiers.control || event.modifiers.meta {
+                                                            root.automation-lane-cycle-curve(
+                                                                self.mouse-x,
+                                                                root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                        } else if event.modifiers.shift {
+                                                            root.automation-lane-add-point(
+                                                                self.mouse-x,
+                                                                root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                        } else {
+                                                            root.select-track(trk.id);
+                                                            root.automation-lane-click(
+                                                                self.mouse-x,
+                                                                root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                        }
                                                     } else {
-                                                        root.select-track(trk.id);
-                                                        root.automation-lane-click(
+                                                        root.automation-lane-drag-release(
+                                                            self.drag-point-grab-x,
+                                                            self.drag-point-grab-y,
                                                             self.mouse-x,
                                                             root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                                     }
-                                                } else {
-                                                    root.automation-lane-drag-release(
-                                                        self.drag-point-grab-x,
-                                                        self.drag-point-grab-y,
-                                                        self.mouse-x,
-                                                        root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                                 }
                                             } else if self.gesture-mode == 2 {
                                                 root.clip-drag-release(
@@ -3032,6 +3046,7 @@ export component ArrangementViewport inherits Rectangle {
                                             self.gesture-pressed = false;
                                             self.gesture-active = false;
                                             self.modifier-toggle-ulid = "";
+                                            root.automation-point-drag-active = false;
                                             root.clear-marquee-edges();
                                             root.marquee-pressed = false;
                                             root.marquee-active = false;
@@ -3046,6 +3061,7 @@ export component ArrangementViewport inherits Rectangle {
                                             self.gesture-pressed = false;
                                             self.gesture-active = false;
                                             self.modifier-toggle-ulid = "";
+                                            root.automation-point-drag-active = false;
                                             root.clear-marquee-edges();
                                             root.marquee-pressed = false;
                                             root.marquee-active = false;
@@ -3327,6 +3343,7 @@ export component ArrangementViewport inherits Rectangle {
                                                         self.covered-point-drag = true;
                                                         self.covered-grab-x = covered_x;
                                                         self.covered-grab-y = covered_y;
+                                                        root.automation-point-drag-active = true;
                                                     } else {
                                                         root.clip-modifier-click = false;
                                                         root.clip-modifier-double-click = false;
@@ -3346,23 +3363,27 @@ export component ArrangementViewport inherits Rectangle {
                                                     } else if self.covered-point-drag {
                                                         let covered_x = blk-vis-x + self.mouse-x;
                                                         let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
-                                                        // 覆盖区仅 Alt+单击删除 / Alt+拖动调整既有点（T-FIX-2016160）；
-                                                        // 普通单击、Shift/Ctrl+单击与拖动始终作用在片段上（P1-7）。
-                                                        if Math.abs(covered_x - self.covered-grab-x) <= 4px
-                                                            && Math.abs(covered_y - self.covered-grab-y) <= 4px {
-                                                            if event.modifiers.alt {
-                                                                root.automation-lane-delete(covered_x, covered_y);
+                                                        // T-FIX-2021000：Esc 已取消本次手势时不得删点/提交，只收尾本地状态。
+                                                        if root.automation-point-drag-active {
+                                                            // 覆盖区仅 Alt+单击删除 / Alt+拖动调整既有点（T-FIX-2016160）；
+                                                            // 普通单击、Shift/Ctrl+单击与拖动始终作用在片段上（P1-7）。
+                                                            if Math.abs(covered_x - self.covered-grab-x) <= 4px
+                                                                && Math.abs(covered_y - self.covered-grab-y) <= 4px {
+                                                                if event.modifiers.alt {
+                                                                    root.automation-lane-delete(covered_x, covered_y);
+                                                                }
+                                                            } else {
+                                                                root.automation-lane-drag-release(
+                                                                    self.covered-grab-x,
+                                                                    self.covered-grab-y,
+                                                                    covered_x,
+                                                                    covered_y);
                                                             }
-                                                        } else {
-                                                            root.automation-lane-drag-release(
-                                                                self.covered-grab-x,
-                                                                self.covered-grab-y,
-                                                                covered_x,
-                                                                covered_y);
                                                         }
                                                         self.covered-point-drag = false;
                                                         self.covered-grab-x = 0px;
                                                         self.covered-grab-y = 0px;
+                                                        root.automation-point-drag-active = false;
                                                     } else if root.clip-dragging {
                                                         root.clip-dragging = false;
                                                         // 极速手势里 `move` 可能被 winit 合并掉，松手时
@@ -3425,6 +3446,7 @@ export component ArrangementViewport inherits Rectangle {
                                                     self.covered-point-drag = false;
                                                     self.covered-grab-x = 0px;
                                                     self.covered-grab-y = 0px;
+                                                    root.automation-point-drag-active = false;
                                                     root.clip-drag-cancel();
                                                 }
                                             }
@@ -4951,6 +4973,11 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-clip-context-split";
                     label: @tr("切分于播放头");
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-split-playhead"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-waveform-editor";
+                    label: @tr("打开波形/采样编辑器");
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-open-waveform-editor"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-delete";

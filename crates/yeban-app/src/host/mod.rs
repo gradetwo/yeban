@@ -2731,6 +2731,9 @@ pub fn apply_view_domains(
         );
     }
     if domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION) {
+        // 时间线标尺 chip 与走带跳转列表同源：任何模型重投影（含 MCP 编辑）
+        // 都必须把最新 marker / placement cue 标签写回 UI，不能停在旧标签。
+        write_marker_list(ui, &view.markers);
         write_val_col_if_changed(
             ui.get_section_positions(),
             &view.sections,
@@ -3098,6 +3101,7 @@ pub use tracks_mixer::backend_errors_growth_notice_in;
 pub use tracks_mixer::backend_errors_status_segment;
 pub use tracks_mixer::backend_errors_status_segment_in;
 pub use tracks_mixer::backend_errors_unacknowledged;
+pub use tracks_mixer::cancel_automation_point_drag;
 pub use tracks_mixer::cancel_track_reorder;
 pub use tracks_mixer::degraded_device_notice;
 pub use tracks_mixer::device_watch_user_notice;
@@ -3172,6 +3176,7 @@ pub use tracks_mixer::wire_zoom_controls;
 #[allow(unused_imports)]
 use tracks_mixer::*;
 mod devices_transport;
+mod waveform_editor;
 pub use devices_transport::ArrangementFollow;
 pub use devices_transport::CountInPrior;
 pub use devices_transport::DefaultProposal;
@@ -3405,6 +3410,7 @@ pub use exports_library::drain_pending_load_sfz;
 pub use exports_library::horizontal_scroll_for_anchor;
 pub use exports_library::live_note_commit_status;
 pub use exports_library::load_sfz_in_flight;
+pub(crate) use exports_library::marker_list_items_for_project;
 pub use exports_library::midi_export_in_flight;
 pub use exports_library::module_paths_for_project;
 pub use exports_library::next_count_in_bars;
@@ -3452,6 +3458,7 @@ pub use exports_library::wire_sound_library_dialog;
 pub use exports_library::wire_sound_library_dialog_with;
 pub use exports_library::wire_sound_library_dialog_with_installed_scan;
 pub use exports_library::wire_vst3_catalog;
+pub(crate) use exports_library::write_marker_list;
 pub use exports_library::zoom_fit_track_height_percent;
 pub use exports_library::zoom_h_fraction;
 pub use exports_library::zoom_h_ticks_per_pixel;

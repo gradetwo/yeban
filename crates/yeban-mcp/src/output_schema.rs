@@ -323,7 +323,7 @@ fn proposal_summary_schema() -> Value {
             "resolution": {"type": ["string", "null"]},
             "opCount": {"type": "integer"},
             "opKinds": {"type": "array", "items": {"type": "string"}},
-            "opSummary": {"type": "array", "items": {"type": "object"}},
+            "opSummary": {"type": "array", "description": "逐 op 审阅摘要；SetParam 条目带 track_id/lane/oldValue/newValue/clamped（钳位时另带 requestedValue/appliedValue），DeviceParam 另带 deviceId/paramName/slotIndex/paramIndex（旧存档提案无捕获时为 null 明示未知），merge 前可审阅", "items": {"type": "object"}},
             "opSummaryTruncated": {"type": "boolean"},
             "placementResults": {
                 "type": "array",
@@ -1773,7 +1773,7 @@ fn merge_shape_properties() -> Value {
         },
         "remainingPendingProposals": {
             "type": "object",
-            "description": "合并后仍未合并的兄弟提案披露（count/limit/proposals[] 含 status/baseCommitMoved/conflict；条目有界，proposalsTruncated 明示截断）"
+            "description": "合并后仍未合并的兄弟提案披露（count/limit/proposals[] 含 status/baseCommitMoved/conflict；limit 恒为条目实际披露上限 32，条目有界，proposalsTruncated 明示截断）"
         },
         "proposal": proposal_detail_schema(),
         "removedEdges": {"type": "array", "items": removed_edge_items()},
@@ -1877,7 +1877,7 @@ fn list_proposals() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_list_proposals 成功响应的 data",
-            "`proposals` 条目数组恒在（无未合并提案或无活跃工程时为空数组），每条带 `proposalId` / `kind` / `title` / `status` 等摘要字段与 `index` / `baseCommitMoved` / `conflict`。`openCount` 恒为全部未合并数，`filteredCount` 为本次返回条数，`kindFilter` 回显过滤（无过滤为 null），`totalCount` 为全部提案记录数。`persisted` 是提案段与磁盘一致的真值；`restoredPendingCount` / `restoredProposalIds` 是已保存后合并/拒绝但未落盘、重开将恢复为未合并的提案（此时 `persisted:false`，不得读作没有未合并提案）。",
+            "`proposals` 条目数组恒在（无未合并提案或无活跃工程时为空数组），每条带 `proposalId` / `kind` / `title` / `status` 等摘要字段与 `index` / `baseCommitMoved` / `conflict`。`openCount` 恒为全部未合并数，`filteredCount` 为本次返回条数，`kindFilter` 回显过滤（无过滤为 null），`totalCount` 为全部提案记录数。`persisted` 是提案段（未合并 + 已合并/已拒绝归档）与磁盘一致的真值；`restoredPendingCount` / `restoredProposalIds` 是已保存后合并/拒绝但未落盘、重开将恢复为未合并的提案（此时 `persisted:false`，不得读作没有未合并提案）。",
         ),
         &[
             "proposals",
@@ -2330,7 +2330,7 @@ fn query_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_query_project 成功响应的 data",
-            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读））；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。`pendingProposals` 恒披露未合并提案（count=0 时稀疏与显式 `fields=[\"pendingProposals\"]` 查询同键集的 count=0 块，不缺席；未显式请求时 ids 截到 8，显式请求时截到 32，截断以 `proposalIdsTruncated`/`omittedProposalIdCount` 明示；与主分支冲突的未合并提案以 `conflictCount`/`conflictProposalIds` 披露，ids 同 cap 截断以 `conflictProposalIdsTruncated`/`omittedConflictProposalIdCount` 明示，count=0 时亦恒给 0/空数组）。已保存后合并/拒绝但未落盘的提案以 `restoredPendingCount`/`restoredProposalIds` 披露且 `persisted:false`（重开将恢复为未合并），不得读作没有未合并提案。",
+            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读））；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。`pendingProposals` 恒披露未合并提案（count=0 时稀疏与显式 `fields=[\"pendingProposals\"]` 查询同键集的 count=0 块，不缺席；未显式请求时 ids 截到 8、显式请求时截到 32，`limit` 如实等于本次实际列上限（稀疏 8 / 显式 32，不是 64 条未合并上限），截断以 `proposalIdsTruncated`/`omittedProposalIdCount` 明示；与主分支冲突的未合并提案以 `conflictCount`/`conflictProposalIds` 披露，ids 同 cap 截断以 `conflictProposalIdsTruncated`/`omittedConflictProposalIdCount` 明示，count=0 时亦恒给 0/空数组）。已保存后合并/拒绝但未落盘的提案以 `restoredPendingCount`/`restoredProposalIds` 披露且 `persisted:false`（重开将恢复为未合并），不得读作没有未合并提案。",
         ),
         &[
             "project",

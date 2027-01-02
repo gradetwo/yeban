@@ -23,6 +23,9 @@ pub struct ExportControlChange {
     pub value: u8,
 }
 
+/// 单次 SMF 解析允许展开的音符上限（与导入上限同一事实源）。
+pub const MIDI_PARSE_NOTE_LIMIT: usize = 250_000;
+
 /// 一个待导出的轨道。
 #[derive(Clone, Debug, PartialEq)]
 pub struct MidiExportTrack {
@@ -216,6 +219,13 @@ pub enum MidiError {
         /// 未被任何 chunk 覆盖的尾部字节数。
         bytes: usize,
     },
+    /// 解析到的音符数超过单次上限（流式计数早停，不展开剩余事件）。
+    NoteLimitExceeded {
+        /// 允许的音符上限。
+        limit: usize,
+        /// 触发中止时观察到的音符数。
+        observed: usize,
+    },
 }
 
 impl core::fmt::Display for MidiError {
@@ -260,6 +270,10 @@ impl core::fmt::Display for MidiError {
             Self::TrailingResidue { bytes } => {
                 write!(f, "SMF 文件尾部残留 {bytes} 字节, 不足 8 字节的 chunk 头")
             }
+            Self::NoteLimitExceeded { limit, observed } => write!(
+                f,
+                "导入音符数超过单次上限 {limit}（流式解析在达到 {observed} 个音符时提前中止）"
+            ),
         }
     }
 }
@@ -1740,10 +1754,11 @@ fn scan_invalid_key_signature_minors(bytes: &[u8]) -> Vec<u8> {
 /// 被吞事件不可区分、无法计数恢复，属结构损坏，必须在解析阶段响亮拒绝；
 /// chunk 本身的结构问题（例如 chunk-size 谎报）已在 `parse_smf` 入口由
 /// `track_chunks(bytes)?` 统一响亮拒绝，这里只校验 meta 事件负载。
-fn reject_malformed_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
+fn reject_malformed_meta_events(bytes: &[u8], max_notes: usize) -> Result<(), MidiError> {
     let Ok(chunks) = track_chunks(bytes) else {
         return Ok(());
     };
+    let mut note_ons = 0usize;
     for chunk in chunks {
         if &chunk.fourcc != b"MTrk" {
             continue;
@@ -1825,6 +1840,18 @@ fn reject_malformed_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
                     if pos.checked_add(data_len).is_none_or(|end| end > data.len()) {
                         break;
                     }
+                    if (status & 0xF0) == 0x90
+                        && data_len == 2
+                        && data.get(pos + 1).is_some_and(|&velocity| velocity != 0)
+                    {
+                        note_ons = note_ons.saturating_add(1);
+                        if note_ons > max_notes {
+                            return Err(MidiError::NoteLimitExceeded {
+                                limit: max_notes,
+                                observed: note_ons,
+                            });
+                        }
+                    }
                     pos += data_len;
                 }
                 _ => break,
@@ -1840,10 +1867,21 @@ fn reject_malformed_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
 /// 其后音符全丢且不报错）。剥离时被删事件的 delta 累进下一事件，时序不变；
 /// `F1`/`F3` 带 1 个数据字节、`F2` 带 2 个、其余无数据。扫描遇歧义（结构
 /// 已损坏）时余部原样保留交给 midly 响亮报错，不猜。无此类字节时逐字节原样。
-fn strip_system_realtime_bytes(bytes: &[u8]) -> (Vec<u8>, usize) {
+fn strip_system_realtime_bytes(bytes: &[u8]) -> (std::borrow::Cow<'_, [u8]>, usize) {
     let Ok(chunks) = track_chunks(bytes) else {
-        return (bytes.to_vec(), 0);
+        return (std::borrow::Cow::Borrowed(bytes), 0);
     };
+    // 常见 SMF 的 MTrk 负载不含系统实时状态字节：直接借用原缓冲，避免 512MB 级文件额外整份复制。
+    // 只扫 MTrk 负载，不能扫 chunk 头（track 长度字节可能落在 0xF8..=0xFE 造成误判）。
+    let has_realtime = chunks.iter().any(|chunk| {
+        &chunk.fourcc == b"MTrk"
+            && bytes[chunk.payload.clone()]
+                .iter()
+                .any(|byte| matches!(byte, 0xF1..=0xF6 | 0xF8..=0xFE))
+    });
+    if !has_realtime {
+        return (std::borrow::Cow::Borrowed(bytes), 0);
+    }
     let mut out = Vec::with_capacity(bytes.len());
     let mut total = 0usize;
     for chunk in chunks {
@@ -1857,7 +1895,10 @@ fn strip_system_realtime_bytes(bytes: &[u8]) -> (Vec<u8>, usize) {
         out.extend_from_slice(&(data.len() as u32).to_be_bytes());
         out.extend_from_slice(&data);
     }
-    (out, total)
+    if total == 0 {
+        return (std::borrow::Cow::Borrowed(bytes), 0);
+    }
+    (std::borrow::Cow::Owned(out), total)
 }
 
 /// 单轨剥离，见 [`strip_system_realtime_bytes`]。本轨无此类字节时原样返回。
@@ -1999,9 +2040,15 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     // 会接受完整音符后静默结束（T-FIX-2020818）。先按同一 chunk 契约响亮拒绝。
     track_chunks(bytes)?;
     // 系统/实时状态字节先剥离并计数（T-FIX-2021062），否则 midly 静默截断轨道。
+    // 先对原始字节做一次流式预检：超限文件在达到 250001 个音符处立即中止，
+    // 不必为了确认「是否含系统实时字节」而整文件扫描/复制。含实时字节的文件
+    // 剥离后再复检一次，保证原有 malformed meta 判定不丢。
+    reject_malformed_meta_events(bytes, MIDI_PARSE_NOTE_LIMIT)?;
     let (stripped, system_realtime_count) = strip_system_realtime_bytes(bytes);
     let bytes: &[u8] = &stripped;
-    reject_malformed_meta_events(bytes)?;
+    if system_realtime_count > 0 {
+        reject_malformed_meta_events(bytes, MIDI_PARSE_NOTE_LIMIT)?;
+    }
     let (header, track_iter) =
         midly::parse(bytes).map_err(|error| MidiError::Decode(error.to_string()))?;
 
@@ -2104,6 +2151,13 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                                     first_semantic_err = Some(err);
                                 }
                             } else {
+                                let observed = notes.len().saturating_add(open.count);
+                                if observed >= MIDI_PARSE_NOTE_LIMIT {
+                                    return Err(MidiError::NoteLimitExceeded {
+                                        limit: MIDI_PARSE_NOTE_LIMIT,
+                                        observed: observed.saturating_add(1),
+                                    });
+                                }
                                 open.push(channel, key, tick, vel);
                             }
                         }

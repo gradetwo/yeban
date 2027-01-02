@@ -1,6 +1,8 @@
 //! **用户在界面上按的"保存工程"** —— 一个入口，两条落点（`ROAD-M4-008` 选项 (a)）。
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use yeban_model::ids::AssetHash;
 use yeban_model::project::YebanProjectV1;
@@ -45,6 +47,10 @@ pub struct SaveRequest {
     assets: Vec<(AssetHash, std::sync::Arc<Vec<u8>>)>,
     /// 内嵌的用户预制，`(名, 字节)` 的序列，按名升序。
     embedded_presets: Vec<(String, Vec<u8>)>,
+    /// T-FIX-2021002：会话来自缺少 `proposals.json` 成员的旧格式草稿 ⇒
+    /// 覆盖仍有 open 提案的目标工程前必须在后台核对并响亮拒绝。
+    /// `Some(flag)` 与 `UndoPort` 共享；成功保存后清 false 免重复扫描。
+    recovery_missing_proposals_guard: Option<Arc<AtomicBool>>,
 }
 
 /// 要写出的工程从哪来（T-FIX-457）。
@@ -73,6 +79,7 @@ impl SaveRequest {
             proposals: None,
             assets: Vec::new(),
             embedded_presets: Vec::new(),
+            recovery_missing_proposals_guard: None,
         }
     }
 
@@ -120,6 +127,7 @@ impl SaveRequest {
             proposals: None,
             assets: Vec::new(),
             embedded_presets: Vec::new(),
+            recovery_missing_proposals_guard: None,
         }
     }
 
@@ -157,6 +165,7 @@ impl SaveRequest {
             proposals: None,
             assets,
             embedded_presets: Vec::new(),
+            recovery_missing_proposals_guard: None,
         }
     }
 
@@ -164,6 +173,25 @@ impl SaveRequest {
     #[must_use]
     pub fn with_embedded_presets(mut self, embedded_presets: Vec<(String, Vec<u8>)>) -> Self {
         self.embedded_presets = embedded_presets;
+        self
+    }
+
+    /// 标记本次保存来自缺少 `proposals.json` 的旧格式恢复草稿（T-FIX-2021002）：
+    /// 写盘前在后台核对目标工程是否仍有 open 提案，命中则拒绝覆盖。
+    #[must_use]
+    pub fn with_recovery_missing_proposals_guard(mut self, enabled: bool) -> Self {
+        self.recovery_missing_proposals_guard = Some(Arc::new(AtomicBool::new(enabled)));
+        self
+    }
+
+    /// 同 [`Self::with_recovery_missing_proposals_guard`]，但共享会话语义上的
+    /// 守卫标记（首次成功保存后由保存线程清掉，后续保存不再重扫目标）。
+    #[must_use]
+    pub fn with_recovery_missing_proposals_guard_flag(
+        mut self,
+        flag: Option<Arc<AtomicBool>>,
+    ) -> Self {
+        self.recovery_missing_proposals_guard = flag;
         self
     }
 
@@ -297,6 +325,45 @@ fn dispatch_save_impl(
                 .to_owned(),
         };
     };
+    // T-FIX-2021002：旧格式草稿缺 proposals.json 时，覆盖仍有 open 提案的
+    // 目标工程前必须响亮拒绝（后台保存线程执行检查，绝不静默删提案）。
+    let guard_active = request
+        .recovery_missing_proposals_guard
+        .as_ref()
+        .is_some_and(|flag| flag.load(Ordering::Relaxed));
+    if guard_active
+        && crate::open::pending_proposal_count(request.proposals.as_deref()) == 0
+        && target.is_file()
+    {
+        let stage = if authority.is_some() {
+            SaveStage::Authority
+        } else {
+            SaveStage::Local
+        };
+        match crate::open::project_file_pending_proposal_count(target) {
+            Ok(count) if count > 0 => {
+                return SaveOutcome::Failed {
+                    stage,
+                    kind: SaveFailureKind::Other,
+                    message: crate::open::draft_missing_proposals_conflict_message(
+                        count,
+                        crate::host::current_language(),
+                    ),
+                };
+            }
+            Ok(_) => {}
+            Err(error) => {
+                return SaveOutcome::Failed {
+                    stage,
+                    kind: SaveFailureKind::Other,
+                    message: format!(
+                        "保存被拒：无法检查目标工程 {} 是否仍有未合并提案（{error}）；为防静默删除 proposals.json，本次一个字节都没写。",
+                        target.display()
+                    ),
+                };
+            }
+        }
+    }
     #[cfg(feature = "in-process-mcp")]
     if let Some(authority) = authority {
         let same_as_active = authority
@@ -321,6 +388,9 @@ fn dispatch_save_impl(
         return match authority.save_to(target) {
             Ok(saved) => {
                 report_save_progress(progress, SAVE_DONE_PERCENT);
+                if let Some(flag) = request.recovery_missing_proposals_guard.as_ref() {
+                    flag.store(false, Ordering::Relaxed);
+                }
                 SaveOutcome::Saved {
                     path: saved.path,
                     bytes: saved.bytes,
@@ -360,13 +430,18 @@ fn dispatch_save_impl(
         })
     });
     match outcome {
-        Ok(report) => SaveOutcome::Saved {
-            missing: Vec::new(),
-            path: report.path,
-            bytes: report.bytes,
-            by_authority: false,
-            warning: report.durability.warning().map(str::to_owned),
-        },
+        Ok(report) => {
+            if let Some(flag) = request.recovery_missing_proposals_guard.as_ref() {
+                flag.store(false, Ordering::Relaxed);
+            }
+            SaveOutcome::Saved {
+                missing: Vec::new(),
+                path: report.path,
+                bytes: report.bytes,
+                by_authority: false,
+                warning: report.durability.warning().map(str::to_owned),
+            }
+        }
         Err(error)
             if matches!(
                 &error,

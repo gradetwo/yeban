@@ -108,6 +108,30 @@ pub struct Proposal {
     pub base_clip_note_ids: BTreeMap<EntityId, Vec<EntityId>>,
     /// 提案创建时按当时音符集合展开的整片段变换所针对的片段集合。
     pub base_transform_clip_ids: BTreeSet<EntityId>,
+    /// 提案创建时各自动化目标 op 的审阅披露（设备身份/参数名/钳位请求值，
+    /// ISS-MYBT4OQ7-AE2871）：`Op::SetParam` 只带 slot/param 下标与钳位后
+    /// 的值，deviceId/paramName 与被钳位的请求值不落进 op 本身，创建时
+    /// 不捕获，`opSummary` 与合并冲突明细在保存重开后就无从披露。
+    /// 旧存档恢复的提案无此记录（空表，摘要以 null 明示未知）。
+    pub target_disclosures: Vec<OpTargetDisclosure>,
+}
+
+/// 一条自动化目标 op 在提案创建时的审阅披露（与 op 同序捕获）。
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct OpTargetDisclosure {
+    /// op 的自动化目标（slot/param 下标寻址原文）。
+    pub target: AutomationTarget,
+    /// 创建时该 slot 上的设备稳定身份（非 DeviceParam 或解析不到为 `None`）。
+    pub device_id: Option<EntityId>,
+    /// 创建时命中的参数规范名（同上）。
+    pub param_name: Option<String>,
+    /// `SetParam` 的旧值（自动化点/泳道 op 为 `None`）。
+    pub old_value: Option<f32>,
+    /// `SetParam` 的新值（钳位后的实际值；自动化 op 为 `None`）。
+    pub new_value: Option<f32>,
+    /// delta 越界被钳位时调用方请求的原值；未钳位为 `None`
+    /// （此时请求值即新值，披露时以新值回填）。
+    pub clamped_requested_value: Option<f32>,
 }
 
 /// 提案的**创建序**比较（清单 / 披露 / 落盘段共用同一口径）：
@@ -203,29 +227,29 @@ impl Proposal {
                 .map_or(Value::Null, |text| Value::from(text.clone())),
         );
         map.insert("opCount".to_owned(), Value::from(self.ops.len()));
-        // Deduplicate opKinds (unique kinds in first-seen order) to avoid inflating large note batches.
-        let mut unique_kinds: Vec<&'static str> = Vec::new();
-        for stamped in &self.ops {
-            let name = stamped.op.name();
-            if !unique_kinds.contains(&name) {
-                unique_kinds.push(name);
-            }
-        }
+        // One entry per actual op so `opKinds.len() == opCount` and the
+        // expanded operation makeup is unambiguous (T-FIX-2021049).
         map.insert(
             "opKinds".to_owned(),
-            Value::Array(unique_kinds.into_iter().map(Value::from).collect()),
+            Value::Array(
+                self.ops
+                    .iter()
+                    .map(|stamped| Value::from(stamped.op.name()))
+                    .collect(),
+            ),
         );
         const MAX_OP_SUMMARY: usize = 16;
         if self.ops.len() > MAX_OP_SUMMARY {
             map.insert("opSummaryTruncated".to_owned(), Value::Bool(true));
         }
+        let mut disclosures: Vec<&OpTargetDisclosure> = self.target_disclosures.iter().collect();
         map.insert(
             "opSummary".to_owned(),
             Value::Array(
                 self.ops
                     .iter()
                     .take(MAX_OP_SUMMARY)
-                    .map(|stamped| Self::summarize_op(&stamped.op))
+                    .map(|stamped| Self::summarize_op(&stamped.op, &mut disclosures))
                     .collect(),
             ),
         );
@@ -260,7 +284,7 @@ impl Proposal {
     /// and value here before it compiles. Text is bounded through
     /// `insert_bounded_text`; large payloads disclose counts and identity
     /// fields instead of the full payload (the `detail` view carries it).
-    fn summarize_op(op: &Op) -> Value {
+    fn summarize_op(op: &Op, disclosures: &mut Vec<&OpTargetDisclosure>) -> Value {
         let mut map = Map::new();
         map.insert("op".to_owned(), Value::from(op.name()));
         match op {
@@ -706,8 +730,7 @@ impl Proposal {
             } => {
                 insert_id(&mut map, "track_id", track_id);
                 insert_id(&mut map, "placement_id", placement_id);
-                insert_value(&mut map, "oldStartTick", *old_start_tick);
-                insert_value(&mut map, "newStartTick", *new_start_tick);
+                insert_tick_move_summary(&mut map, *old_start_tick, *new_start_tick);
             }
             Op::MoveClipPlacementToTrack {
                 from_track,
@@ -719,8 +742,7 @@ impl Proposal {
                 insert_id(&mut map, "from_track_id", from_track);
                 insert_id(&mut map, "track_id", to_track);
                 insert_id(&mut map, "placement_id", placement_id);
-                insert_value(&mut map, "oldStartTick", *old_start_tick);
-                insert_value(&mut map, "newStartTick", *new_start_tick);
+                insert_tick_move_summary(&mut map, *old_start_tick, *new_start_tick);
             }
             Op::AddTrack { track, index } => {
                 insert_id(&mut map, "track_id", &track.id);
@@ -811,6 +833,15 @@ impl Proposal {
                 insert_target(&mut map, target);
                 insert_value(&mut map, "oldValue", *old_val);
                 insert_value(&mut map, "newValue", *new_val);
+                let disclosure = take_disclosure(disclosures, target, Some((*old_val, *new_val)));
+                insert_disclosure_fields(
+                    &mut map,
+                    target,
+                    disclosure.and_then(|d| d.device_id),
+                    disclosure.and_then(|d| d.param_name.as_deref()),
+                    disclosure,
+                    Some(*new_val),
+                );
             }
             Op::SetDeviceParams {
                 track_id,
@@ -1167,6 +1198,7 @@ impl Proposal {
                 new_point,
             } => {
                 insert_target(&mut map, target);
+                insert_target_disclosure(&mut map, target, disclosures);
                 insert_id(&mut map, "point_id", point_id);
                 insert_value(&mut map, "created", old_point.is_none());
                 insert_value(&mut map, "tick", new_point.tick);
@@ -1182,6 +1214,7 @@ impl Proposal {
                 previous_point,
             } => {
                 insert_target(&mut map, target);
+                insert_target_disclosure(&mut map, target, disclosures);
                 insert_id(&mut map, "point_id", point_id);
                 insert_value(&mut map, "tick", previous_point.tick);
                 insert_value(&mut map, "value", previous_point.value);
@@ -1192,6 +1225,7 @@ impl Proposal {
                 new_lane,
             } => {
                 insert_target(&mut map, target);
+                insert_target_disclosure(&mut map, target, disclosures);
                 insert_value(&mut map, "created", old_lane.is_none());
                 insert_value(
                     &mut map,
@@ -1206,6 +1240,7 @@ impl Proposal {
                 previous_lane,
             } => {
                 insert_target(&mut map, target);
+                insert_target_disclosure(&mut map, target, disclosures);
                 insert_value(&mut map, "pointCount", previous_lane.points.len());
             }
             Op::SetSection {
@@ -1305,6 +1340,7 @@ impl Proposal {
                 insert_id(&mut map, "route_id", route_id);
                 insert_value(&mut map, "created", old_route.is_none());
                 insert_target(&mut map, &new_route.target);
+                insert_target_disclosure(&mut map, &new_route.target, disclosures);
                 insert_value(&mut map, "depth", new_route.depth);
                 insert_value(&mut map, "enabled", new_route.enabled);
             }
@@ -1314,6 +1350,7 @@ impl Proposal {
             } => {
                 insert_id(&mut map, "route_id", route_id);
                 insert_target(&mut map, &old_route.target);
+                insert_target_disclosure(&mut map, &old_route.target, disclosures);
                 insert_value(&mut map, "depth", old_route.depth);
                 insert_value(&mut map, "enabled", old_route.enabled);
             }
@@ -1328,7 +1365,7 @@ impl Proposal {
                     Value::Array(
                         ops.iter()
                             .take(MAX_SUMMARY_LIST)
-                            .map(Self::summarize_op)
+                            .map(|op| Self::summarize_op(op, disclosures))
                             .collect(),
                     ),
                 );
@@ -1380,7 +1417,7 @@ pub fn first_op_target_id<'a>(ops: impl IntoIterator<Item = &'a Op>) -> Option<S
         "route_id",
     ];
     for op in ops {
-        let summary = Proposal::summarize_op(op);
+        let summary = Proposal::summarize_op(op, &mut Vec::new());
         let Some(entry) = summary.as_object() else {
             continue;
         };
@@ -1517,6 +1554,21 @@ fn insert_value(map: &mut Map<String, Value>, key: &str, value: impl Into<Value>
     map.insert(key.to_owned(), value.into());
 }
 
+/// Placement move summary fields shared by same-track and cross-track moves:
+/// old/new start ticks plus the signed delta (saturating only if a future
+/// timeline bound ever exceeds i64, which current validation forbids).
+fn insert_tick_move_summary(
+    map: &mut Map<String, Value>,
+    old_start_tick: u64,
+    new_start_tick: u64,
+) {
+    let delta = i128::from(new_start_tick) - i128::from(old_start_tick);
+    let delta = i64::try_from(delta).unwrap_or(if delta < 0 { i64::MIN } else { i64::MAX });
+    insert_value(map, "oldStartTick", old_start_tick);
+    insert_value(map, "newStartTick", new_start_tick);
+    insert_value(map, "deltaTick", delta);
+}
+
 fn insert_opt_value<T: Into<Value>>(map: &mut Map<String, Value>, key: &str, value: Option<T>) {
     map.insert(key.to_owned(), value.map_or(Value::Null, Into::into));
 }
@@ -1593,6 +1645,373 @@ fn insert_target(map: &mut Map<String, Value>, target: &AutomationTarget) {
             insert_opt_value(map, "channel", *channel);
         }
     }
+}
+
+/// Consume the first captured disclosure matching `target` (and, for
+/// `SetParam`, its old/new values), so repeated writes to one target
+/// each disclose their own step in op order.
+fn take_disclosure<'a>(
+    disclosures: &mut Vec<&'a OpTargetDisclosure>,
+    target: &AutomationTarget,
+    values: Option<(f32, f32)>,
+) -> Option<&'a OpTargetDisclosure> {
+    let position = disclosures.iter().position(|disclosure| {
+        disclosure.target == *target
+            && disclosure.old_value == values.map(|(old, _)| old)
+            && disclosure.new_value == values.map(|(_, new)| new)
+    })?;
+    Some(disclosures.remove(position))
+}
+
+/// The one disclosure shape shared by `opSummary` entries and merge
+/// conflict detail (ISS-MYBT4OQ7-AE2871): `trackId` always; a
+/// DeviceParam target also names `deviceId`/`paramName` beside the
+/// slot/param indexes from `insert_target`; a `SetParam` value write
+/// also carries `requestedValue` / `appliedValue` / `clamped`. Unknown
+/// identity or clamp state (a proposal restored from an archive written
+/// before capture existed) is an explicit null, never a missing key
+/// that reads as "not applicable".
+fn insert_disclosure_fields(
+    map: &mut Map<String, Value>,
+    target: &AutomationTarget,
+    device_id: Option<EntityId>,
+    param_name: Option<&str>,
+    disclosure: Option<&OpTargetDisclosure>,
+    applied_value: Option<f32>,
+) {
+    if matches!(target, AutomationTarget::DeviceParam { .. }) {
+        insert_opt_id(map, "deviceId", device_id.as_ref());
+        insert_opt_text(map, "paramName", param_name);
+    }
+    if let Some(applied) = applied_value {
+        match disclosure {
+            // Unclamped, requested == applied == the new value already
+            // disclosed beside this; only a clamp needs the extra pair
+            // (the `resolvedParams` echo follows the same rule, and a
+            // 512-op batch response stays bounded).
+            Some(disclosure) => {
+                insert_value(map, "clamped", disclosure.clamped_requested_value.is_some());
+                if let Some(requested) = disclosure.clamped_requested_value {
+                    insert_value(map, "requestedValue", requested);
+                    insert_value(map, "appliedValue", applied);
+                }
+            }
+            None => {
+                map.insert("clamped".to_owned(), Value::Null);
+            }
+        }
+    }
+}
+
+/// Device identity for an automation-target op in `opSummary`, from the
+/// disclosure captured at proposal creation.
+fn insert_target_disclosure(
+    map: &mut Map<String, Value>,
+    target: &AutomationTarget,
+    disclosures: &mut Vec<&OpTargetDisclosure>,
+) {
+    let disclosure = take_disclosure(disclosures, target, None);
+    insert_disclosure_fields(
+        map,
+        target,
+        disclosure.and_then(|d| d.device_id),
+        disclosure.and_then(|d| d.param_name.as_deref()),
+        disclosure,
+        None,
+    );
+}
+
+/// The same disclosure for one conflicting `SetParam` in merge-conflict
+/// detail. The ops reaching merge are rebased onto the current device
+/// chain, so the device/param identity resolves against the current
+/// project at the rebased slot; the clamp disclosure comes from the
+/// creation-time capture, matched on track/lane/param index and values
+/// (the slot may have moved under rebase, the identity may not).
+pub fn insert_conflict_disclosure(
+    map: &mut Map<String, Value>,
+    current: &YebanProjectV1,
+    target: &AutomationTarget,
+    old_value: f32,
+    new_value: f32,
+    disclosures: &[OpTargetDisclosure],
+) {
+    let disclosure = disclosures.iter().find(|disclosure| {
+        disclosure.old_value == Some(old_value)
+            && disclosure.new_value == Some(new_value)
+            && disclosure.target.track_id() == target.track_id()
+            && automation_target_lane_name(disclosure.target)
+                == automation_target_lane_name(*target)
+            && match (disclosure.target, *target) {
+                (
+                    AutomationTarget::DeviceParam {
+                        param_index: captured,
+                        ..
+                    },
+                    AutomationTarget::DeviceParam {
+                        param_index: current_index,
+                        ..
+                    },
+                ) => captured == current_index,
+                _ => true,
+            }
+    });
+    let (device_id, param_name) = match target {
+        AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        } => current
+            .tracks
+            .get(track_id)
+            .and_then(|track| track.devices.get(*slot_index))
+            .map(|device| {
+                (
+                    Some(device.id),
+                    device
+                        .params
+                        .get(*param_index)
+                        .map(|param| param.name.clone()),
+                )
+            })
+            .unwrap_or_else(|| {
+                (
+                    disclosure.and_then(|d| d.device_id),
+                    disclosure.and_then(|d| d.param_name.clone()),
+                )
+            }),
+        _ => (None, None),
+    };
+    if let AutomationTarget::DeviceParam {
+        slot_index,
+        param_index,
+        ..
+    } = target
+    {
+        insert_value(map, "slotIndex", *slot_index);
+        insert_value(map, "paramIndex", *param_index);
+    }
+    insert_disclosure_fields(
+        map,
+        target,
+        device_id,
+        param_name.as_deref(),
+        disclosure,
+        Some(new_value),
+    );
+}
+
+/// Capture the review disclosure for every automation-target op in a
+/// proposal being created against `project` (ISS-MYBT4OQ7-AE2871).
+/// Device identity resolves against the device chains as the ops
+/// themselves reshape them (insert/remove/move/set-params in the same
+/// batch included), without cloning the project. `param_echoes` is the
+/// creation receipt's `resolvedParams` echo values: a clamped delta's
+/// requested value exists only there, so it is folded into the matching
+/// disclosure before the echo is gone. No target op, no capture work.
+#[must_use]
+pub fn capture_target_disclosures(
+    project: &YebanProjectV1,
+    ops: &[Op],
+    param_echoes: &[Value],
+) -> Vec<OpTargetDisclosure> {
+    fn has_target_op(ops: &[Op]) -> bool {
+        ops.iter().any(|op| match op {
+            Op::Batch { ops, .. } => has_target_op(ops),
+            Op::SetParam { .. }
+            | Op::SetAutomationPoint { .. }
+            | Op::RemoveAutomationPoint { .. }
+            | Op::SetAutomationLane { .. }
+            | Op::RemoveAutomationLane { .. }
+            | Op::SetModRoute { .. }
+            | Op::RemoveModRoute { .. } => true,
+            _ => false,
+        })
+    }
+    if !has_target_op(ops) {
+        return Vec::new();
+    }
+    // track -> [(device id, param names)] as the batch reshapes chains.
+    type Chains = BTreeMap<EntityId, Vec<(EntityId, Vec<String>)>>;
+    fn device_chain(track: &yeban_model::TrackV3) -> Vec<(EntityId, Vec<String>)> {
+        track
+            .devices
+            .iter()
+            .map(|device| {
+                (
+                    device.id,
+                    device
+                        .params
+                        .iter()
+                        .map(|param| param.name.clone())
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+    fn record(
+        chains: &Chains,
+        out: &mut Vec<OpTargetDisclosure>,
+        target: AutomationTarget,
+        values: Option<(f32, f32)>,
+    ) {
+        let (device_id, param_name) = match target {
+            AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            } => chains
+                .get(&track_id)
+                .and_then(|chain| chain.get(slot_index))
+                .map(|(device_id, names)| (Some(*device_id), names.get(param_index).cloned()))
+                .unwrap_or((None, None)),
+            _ => (None, None),
+        };
+        out.push(OpTargetDisclosure {
+            target,
+            device_id,
+            param_name,
+            old_value: values.map(|(old, _)| old),
+            new_value: values.map(|(_, new)| new),
+            clamped_requested_value: None,
+        });
+    }
+    fn walk(ops: &[Op], chains: &mut Chains, out: &mut Vec<OpTargetDisclosure>) {
+        for op in ops {
+            match op {
+                Op::Batch { ops, .. } => walk(ops, chains, out),
+                Op::AddTrack { track, .. } => {
+                    chains.insert(track.id, device_chain(track));
+                }
+                Op::RemoveTrack { track_id, .. } => {
+                    chains.remove(track_id);
+                }
+                Op::InsertDevice {
+                    track_id,
+                    slot_index,
+                    device,
+                } => {
+                    let chain = chains.entry(*track_id).or_default();
+                    let slot = (*slot_index).min(chain.len());
+                    chain.insert(
+                        slot,
+                        (
+                            device.id,
+                            device
+                                .params
+                                .iter()
+                                .map(|param| param.name.clone())
+                                .collect(),
+                        ),
+                    );
+                }
+                Op::RemoveDevice {
+                    track_id,
+                    slot_index,
+                    ..
+                } => {
+                    if let Some(chain) = chains.get_mut(track_id)
+                        && *slot_index < chain.len()
+                    {
+                        chain.remove(*slot_index);
+                    }
+                }
+                Op::MoveDevice {
+                    track_id,
+                    from_slot,
+                    to_slot,
+                } => {
+                    if let Some(chain) = chains.get_mut(track_id)
+                        && *from_slot < chain.len()
+                    {
+                        let device = chain.remove(*from_slot);
+                        let slot = (*to_slot).min(chain.len());
+                        chain.insert(slot, device);
+                    }
+                }
+                Op::SetDeviceParams {
+                    track_id,
+                    slot_index,
+                    device_id,
+                    new_params,
+                    ..
+                } => {
+                    if let Some(entry) = chains
+                        .get_mut(track_id)
+                        .and_then(|chain| chain.get_mut(*slot_index))
+                    {
+                        *entry = (
+                            *device_id,
+                            new_params.iter().map(|param| param.name.clone()).collect(),
+                        );
+                    }
+                }
+                Op::SetParam {
+                    target,
+                    old_val,
+                    new_val,
+                } => record(chains, out, *target, Some((*old_val, *new_val))),
+                Op::SetAutomationPoint { target, .. }
+                | Op::RemoveAutomationPoint { target, .. }
+                | Op::SetAutomationLane { target, .. }
+                | Op::RemoveAutomationLane { target, .. } => {
+                    record(chains, out, *target, None);
+                }
+                Op::SetModRoute { new_route, .. } => {
+                    record(chains, out, new_route.target, None);
+                }
+                Op::RemoveModRoute { old_route, .. } => {
+                    record(chains, out, old_route.target, None);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut chains: Chains = project
+        .tracks
+        .iter()
+        .map(|(track_id, track)| (*track_id, device_chain(track)))
+        .collect();
+    let mut disclosures = Vec::new();
+    walk(ops, &mut chains, &mut disclosures);
+    // Fold each clamped echo's requested value into its disclosure;
+    // echoes are consumed in order so repeated steps stay distinct.
+    let mut echoes: Vec<&Value> = param_echoes
+        .iter()
+        .filter(|echo| echo["clamped"] == Value::Bool(true))
+        .collect();
+    for disclosure in &mut disclosures {
+        let (Some(old), Some(new)) = (disclosure.old_value, disclosure.new_value) else {
+            continue;
+        };
+        let position = echoes.iter().position(|echo| {
+            echo["lane"].as_str() == Some(automation_target_lane_name(disclosure.target))
+                && echo["trackId"].as_str()
+                    == Some(disclosure.target.track_id().to_canonical_string().as_str())
+                && echo["previousValue"].as_f64() == Some(f64::from(old))
+                && echo["appliedValue"].as_f64() == Some(f64::from(new))
+                && match disclosure.target {
+                    AutomationTarget::DeviceParam {
+                        slot_index,
+                        param_index,
+                        ..
+                    } => {
+                        echo["slotIndex"].as_u64() == Some(slot_index as u64)
+                            && echo["paramIndex"].as_u64() == Some(param_index as u64)
+                            && disclosure.device_id.is_none_or(|device_id| {
+                                echo["deviceId"].as_str()
+                                    == Some(device_id.to_canonical_string().as_str())
+                            })
+                    }
+                    _ => true,
+                }
+        });
+        if let Some(position) = position {
+            let echo = echoes.remove(position);
+            disclosure.clamped_requested_value =
+                echo["requestedValue"].as_f64().map(|value| value as f32);
+        }
+    }
+    disclosures
 }
 
 fn insert_slide(map: &mut Map<String, Value>, key: &str, slide: Option<&yeban_model::SlideConfig>) {
@@ -1865,7 +2284,8 @@ pub fn canonical_kind(kind: &str) -> Option<&'static str> {
 /// 容器提案段的模式版本。读到不认识的版本 ⇒ 响亮拒绝打开，
 pub const PROPOSALS_SEGMENT_VERSION: u32 = 1;
 
-/// 一条**未合并**提案的落盘形状（[`Proposal`] 的持久化镜像）。
+/// 一条提案的落盘形状（[`Proposal`] 的持久化镜像；`status` = `open` 时
+/// 存于 `proposals` 数组，`merged` / `rejected` 时存于 `archived` 数组）。
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PersistedProposal {
     /// 提案身份。
@@ -1878,7 +2298,8 @@ struct PersistedProposal {
     title: String,
     /// 批次描述。
     description: String,
-    /// 生命周期状态（写出时恒为 `open`；恢复时非 `open` 响亮拒绝）。
+    /// 生命周期状态（`proposals` 数组恒为 `open`；`archived` 数组恒为
+    /// `merged` / `rejected`；恢复时非法状态响亮拒绝）。
     status: String,
     /// 基于的主分支头。
     base_commit: EntityId,
@@ -1907,18 +2328,74 @@ struct PersistedProposal {
     /// 创建时展开型整片段变换针对的片段集合（旧段无此键时读作空集）。
     #[serde(default)]
     base_transform_clip_ids: Vec<EntityId>,
+    /// 创建时自动化目标 op 的审阅披露（旧段无此键时读作空表）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    target_disclosures: Vec<OpTargetDisclosure>,
 }
 
-/// 提案段信封：`{version, proposals}`。
+/// 一条已决议（合并/拒绝）提案的归档落盘形状。
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PersistedArchivedProposal {
+    /// 与未合并提案共用的持久化镜像（`status` 为 `merged` / `rejected`）。
+    #[serde(flatten)]
+    record: PersistedProposal,
+    /// 主分支上的合并提交（仅 merged）。
+    #[serde(default)]
+    merge_commit: Option<EntityId>,
+    /// 决议时间（Unix 毫秒）。
+    resolved_at: Option<u64>,
+    /// 决议说明（合并提交信息或拒绝原因）。
+    resolution: Option<String>,
+}
+
+/// 提案段信封：`{version, proposals, archived}`。
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PersistedProposals {
     /// 模式版本（[`PROPOSALS_SEGMENT_VERSION`]）。
     version: u32,
     /// 未合并提案（创建序，见 [`creation_order`]）。
     proposals: Vec<PersistedProposal>,
+    /// 已合并/已拒绝归档记录（创建序；旧段缺此键时为空）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    archived: Vec<PersistedArchivedProposal>,
 }
 
-/// 把当前**未合并**提案集序列化成容器提案段（`proposals.json`）的字节。
+fn persisted_proposal(record: &Proposal) -> PersistedProposal {
+    PersistedProposal {
+        id: record.id,
+        branch: record.branch.clone(),
+        kind: record.kind.to_owned(),
+        title: record.title.clone(),
+        description: record.description.clone(),
+        status: record.status.as_str().to_owned(),
+        base_commit: record.base_commit,
+        base_undone: record.base_undone,
+        head_commit: record.head_commit,
+        ops: record.ops.clone(),
+        created_at: record.created_at,
+        created_seq: record.created_seq,
+        base_device_chains: record
+            .base_device_chains
+            .iter()
+            .map(|(track_id, chain)| (*track_id, chain.clone()))
+            .collect(),
+        base_routing_edges: record
+            .base_routing_edges
+            .iter()
+            .map(|(edge_id, edge)| (*edge_id, *edge))
+            .collect(),
+        base_clip_note_ids: record
+            .base_clip_note_ids
+            .iter()
+            .map(|(clip_id, ids)| (*clip_id, ids.clone()))
+            .collect(),
+        base_transform_clip_ids: record.base_transform_clip_ids.iter().copied().collect(),
+        target_disclosures: record.target_disclosures.clone(),
+    }
+}
+
+/// 把当前提案集（未合并 + 已合并/已拒绝归档）序列化成容器提案段
+/// （`proposals.json`）的字节。全空 ⇒ `None`（容器不写空提案段）。
 pub fn proposals_segment(
     proposals: &BTreeMap<EntityId, Proposal>,
 ) -> Result<Option<Vec<u8>>, serde_json::Error> {
@@ -1927,45 +2404,28 @@ pub fn proposals_segment(
         .filter(|record| record.status == ProposalStatus::Open)
         .collect();
     open_records.sort_by(|left, right| creation_order(left, right));
-    let open: Vec<PersistedProposal> = open_records
+    let mut archived_records: Vec<&Proposal> = proposals
+        .values()
+        .filter(|record| record.status != ProposalStatus::Open)
+        .collect();
+    archived_records.sort_by(|left, right| creation_order(left, right));
+    let open: Vec<PersistedProposal> = open_records.into_iter().map(persisted_proposal).collect();
+    let archived: Vec<PersistedArchivedProposal> = archived_records
         .into_iter()
-        .map(|record| PersistedProposal {
-            id: record.id,
-            branch: record.branch.clone(),
-            kind: record.kind.to_owned(),
-            title: record.title.clone(),
-            description: record.description.clone(),
-            status: record.status.as_str().to_owned(),
-            base_commit: record.base_commit,
-            base_undone: record.base_undone,
-            head_commit: record.head_commit,
-            ops: record.ops.clone(),
-            created_at: record.created_at,
-            created_seq: record.created_seq,
-            base_device_chains: record
-                .base_device_chains
-                .iter()
-                .map(|(track_id, chain)| (*track_id, chain.clone()))
-                .collect(),
-            base_routing_edges: record
-                .base_routing_edges
-                .iter()
-                .map(|(edge_id, edge)| (*edge_id, *edge))
-                .collect(),
-            base_clip_note_ids: record
-                .base_clip_note_ids
-                .iter()
-                .map(|(clip_id, ids)| (*clip_id, ids.clone()))
-                .collect(),
-            base_transform_clip_ids: record.base_transform_clip_ids.iter().copied().collect(),
+        .map(|record| PersistedArchivedProposal {
+            record: persisted_proposal(record),
+            merge_commit: record.merge_commit,
+            resolved_at: record.resolved_at,
+            resolution: record.resolution.clone(),
         })
         .collect();
-    if open.is_empty() {
+    if open.is_empty() && archived.is_empty() {
         return Ok(None);
     }
     let envelope = PersistedProposals {
         version: PROPOSALS_SEGMENT_VERSION,
         proposals: open,
+        archived,
     };
     serde_json::to_vec(&envelope).map(Some)
 }
@@ -1994,6 +2454,22 @@ pub enum RestoreProposalsError {
         /// 记录里写明的状态字符串。
         status: String,
     },
+    /// 归档数组里出现未合并状态。
+    #[error("`proposals.json` 的归档记录出现未合并状态（{id}: status={status}），与段的口径不符")]
+    OpenInArchive {
+        /// 提案身份。
+        id: EntityId,
+        /// 记录里写明的状态字符串。
+        status: String,
+    },
+    /// 归档记录缺少决议必要字段。
+    #[error("`proposals.json` 的归档提案记录 {id} 缺少必要字段 `{field}`，拒绝猜测性恢复")]
+    MissingArchiveField {
+        /// 提案身份。
+        id: EntityId,
+        /// 缺失字段名。
+        field: &'static str,
+    },
     /// 段里有不认识的提案类别。
     #[error("`proposals.json` 里有不认识的提案类别 `{kind}`（规范值: {canonical}）")]
     UnknownKind {
@@ -2010,7 +2486,7 @@ pub enum RestoreProposalsError {
     },
 }
 
-/// 从容器提案段字节恢复未合并提案集（打开工程的落点）。
+/// 从容器提案段字节恢复提案集（未合并 + 已合并/已拒绝归档；打开工程的落点）。
 pub fn restore_proposals(
     bytes: &[u8],
 ) -> Result<BTreeMap<EntityId, Proposal>, RestoreProposalsError> {
@@ -2055,6 +2531,68 @@ pub fn restore_proposals(
             base_routing_edges: record.base_routing_edges.into_iter().collect(),
             base_clip_note_ids: record.base_clip_note_ids.into_iter().collect(),
             base_transform_clip_ids: record.base_transform_clip_ids.into_iter().collect(),
+            target_disclosures: record.target_disclosures,
+        };
+        if restored.insert(proposal.id, proposal).is_some() {
+            return Err(RestoreProposalsError::DuplicateId { id: record.id });
+        }
+    }
+    for archived in parsed.archived {
+        let record = archived.record;
+        let status = match record.status.as_str() {
+            "merged" => ProposalStatus::Merged,
+            "rejected" => ProposalStatus::Rejected,
+            _ => {
+                return Err(RestoreProposalsError::OpenInArchive {
+                    id: record.id,
+                    status: record.status,
+                });
+            }
+        };
+        if status == ProposalStatus::Merged && archived.merge_commit.is_none() {
+            return Err(RestoreProposalsError::MissingArchiveField {
+                id: record.id,
+                field: "merge_commit",
+            });
+        }
+        if archived.resolved_at.is_none() {
+            return Err(RestoreProposalsError::MissingArchiveField {
+                id: record.id,
+                field: "resolved_at",
+            });
+        }
+        if archived.resolution.is_none() {
+            return Err(RestoreProposalsError::MissingArchiveField {
+                id: record.id,
+                field: "resolution",
+            });
+        }
+        let kind: &'static str =
+            canonical_kind(&record.kind).ok_or_else(|| RestoreProposalsError::UnknownKind {
+                kind: record.kind.clone(),
+                canonical: PROPOSAL_KINDS.join(" / "),
+            })?;
+        let proposal = Proposal {
+            id: record.id,
+            branch: record.branch,
+            kind,
+            title: record.title,
+            description: record.description,
+            status,
+            base_commit: record.base_commit,
+            base_undone: record.base_undone,
+            head_commit: record.head_commit,
+            merge_commit: archived.merge_commit,
+            ops: record.ops,
+            created_at: record.created_at,
+            created_seq: record.created_seq,
+            resolved_at: archived.resolved_at,
+            resolution: archived.resolution,
+            base_device_chains: record.base_device_chains.into_iter().collect(),
+            base_routing_edges: record.base_routing_edges.into_iter().collect(),
+            base_clip_note_ids: record.base_clip_note_ids.into_iter().collect(),
+            base_transform_clip_ids: record.base_transform_clip_ids.into_iter().collect(),
+            target_disclosures: record.target_disclosures,
         };
         if restored.insert(proposal.id, proposal).is_some() {
             return Err(RestoreProposalsError::DuplicateId { id: record.id });
@@ -2099,7 +2637,7 @@ mod op_summary_tests {
             ),
         ];
         for (op, expected) in cases {
-            assert_eq!(Proposal::summarize_op(&op), expected);
+            assert_eq!(Proposal::summarize_op(&op, &mut Vec::new()), expected);
         }
     }
 }

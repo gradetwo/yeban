@@ -1005,7 +1005,7 @@ fn prepare_archive_for_save(
     project: YebanProjectV1,
     project_path: &Path,
     base: Option<&ProjectArchive>,
-) -> Result<(ProjectArchive, usize), String> {
+) -> Result<(ProjectArchive, usize, usize), String> {
     let assets: BTreeMap<AssetHash, Vec<u8>> = base
         .map(|archive| archive.assets.iter().cloned().collect())
         .unwrap_or_default();
@@ -1016,6 +1016,7 @@ fn prepare_archive_for_save(
         added,
         pruned,
         missing,
+        warnings,
     } = collected;
     let mut merged = assets;
     for (hash, bytes) in added {
@@ -1036,7 +1037,7 @@ fn prepare_archive_for_save(
     });
     archive.project = project;
     archive.assets = merged.into_iter().collect();
-    Ok((archive, missing.len()))
+    Ok((archive, missing.len(), warnings.len()))
 }
 
 impl App {
@@ -6502,7 +6503,7 @@ impl App {
         if let Some(archive) = &self.archive {
             project.embedded_samples = archive.project.embedded_samples.clone();
         }
-        let (archive_with_embeds, missing_samples) =
+        let (archive_with_embeds, missing_samples, embed_warnings) =
             prepare_archive_for_save(project, source_path, self.archive.as_ref())?;
         let mut archive = archive_with_embeds;
         archive.history_dag = yeban_model::commit::encode_history_dag(&self.port.graph());
@@ -6537,7 +6538,15 @@ impl App {
         } else {
             format!("；{missing_samples} 个样本缺失，未内嵌")
         };
-        Ok(format!("已保存 {}{missing}", path.display()))
+        let embed_warnings = if embed_warnings == 0 {
+            String::new()
+        } else {
+            format!("；{embed_warnings} 条内嵌采样告警")
+        };
+        Ok(format!(
+            "已保存 {}{missing}{embed_warnings}",
+            path.display()
+        ))
     }
 
     /// 写盘成功后接管目标路径的 `.yeban.lock` 会话锁（`:w <新路径>` / 首次保存）。

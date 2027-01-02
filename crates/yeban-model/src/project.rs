@@ -2982,6 +2982,48 @@ pub struct YebanProjectV1 {
 }
 
 impl YebanProjectV1 {
+    /// 内容等价（判脏口径）：与 MCP 工程摘要同口径，忽略保存时盖戳的易变字段
+    /// `writer_version` 与 `metadata.modified_at_unix_ms`；其余字段逐项结构比较，
+    /// 无序列化、无堆分配（撤销/重做回到已保存基线时状态栏据此对齐 `is_dirty`）。
+    #[must_use]
+    pub fn content_eq(&self, other: &Self) -> bool {
+        self.schema_version == other.schema_version
+            && self.min_reader_version == other.min_reader_version
+            && self.id == other.id
+            && self.title == other.title
+            && self.author == other.author
+            && self.license == other.license
+            && self.attribution == other.attribution
+            && self.bpm == other.bpm
+            && self.tempo_map == other.tempo_map
+            && self.time_signature == other.time_signature
+            && self.time_signature_map == other.time_signature_map
+            && self.key_signature == other.key_signature
+            && self.audio_config == other.audio_config
+            && self.rng_seed == other.rng_seed
+            && self.metadata.description == other.metadata.description
+            && self.metadata.created_at_unix_ms == other.metadata.created_at_unix_ms
+            && self.metadata.tags == other.metadata.tags
+            && self.metadata.unknown_fields == other.metadata.unknown_fields
+            && self.transport == other.transport
+            && self.markers == other.markers
+            && self.sections == other.sections
+            && self.tracks == other.tracks
+            && self.track_order == other.track_order
+            && self.take_groups == other.take_groups
+            && self.placement_cues == other.placement_cues
+            && self.master_bus_track_id == other.master_bus_track_id
+            && self.routing_graph == other.routing_graph
+            && self.scenes == other.scenes
+            && self.clip_pool == other.clip_pool
+            && self.assets == other.assets
+            && self.embedded_samples == other.embedded_samples
+            && self.lyrics == other.lyrics
+            && self.chords == other.chords
+            && self.mod_routes == other.mod_routes
+            && self.unknown_fields == other.unknown_fields
+    }
+
     /// 非恒等音频变换与「会重复的循环窗口」互斥的**唯一**判定
     /// （T-FIX-2017679 正/反序守卫、T-FIX-2019247 新增摆放与改时长共用）：
     /// 命中时返回该摆放身份，调用方据此响亮拒绝，绝不静默跳过。

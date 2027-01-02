@@ -6491,7 +6491,7 @@ fn master_pcm_cache_key(
     let hasfb = FROZEN_BAKE_PCM.with(|slot| slot.borrow().as_ref().is_some_and(|m| !m.is_empty()));
     let _ = write!(
         key,
-        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|lim={:?}|al={}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
+        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|rms={:?}|clip={:?}|lim={:?}|al={}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
         request.sample_rate.hz(),
         request.frames,
         request.duration_seconds_bits,
@@ -6499,6 +6499,10 @@ fn master_pcm_cache_key(
         request.end_tick,
         request.normalize,
         request.target_lufs_bits,
+        // T-FIX-2021053：targetRmsDb 决定预母带里 normalize 是否生效
+        // （normalize_active），并影响 normalize_applied/truePeakTrimDb；
+        // 漏进键会让组合请求的缓存污染后续纯 normalize 或反之。
+        request.target_rms_db_bits,
         request.mastering_clipper_bits,
         request.mastering_limiter_bits,
         request.auto_limiter,
@@ -7347,7 +7351,8 @@ fn build_pre_lossy_master_render(
         }
         apply_tail_fade(&mut output.samples, MASTER_CHANNELS, sample_rate);
     }
-    output.digest = RenderOutput::digest_of(&output.samples);
+    output.digest = RenderOutput::digest_of_cancellable(&output.samples, cancel)
+        .ok_or_else(Fault::render_cancelled)?;
     let dynamics_meters: Vec<Value> = plan
         .insert_meter_readings()
         .into_iter()
@@ -7469,6 +7474,9 @@ fn build_pre_lossy_master_render(
     } else {
         None
     };
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return Err(Fault::render_cancelled());
+    }
     let peak_before = math::peak_of(&output.samples);
     let mut normalize_applied = false;
     let mut normalize_note = None;
@@ -7666,6 +7674,11 @@ fn finish_single_pass_after_lossy(
         sfz_default_veltrack_applied_regions,
         pitch_bandlimit_findings,
     } = pre;
+    // 收尾阶段（finalizing：帧已渲满但仍在测量/编码）也逐段响应取消令牌，
+    // cancel 等待归还槽位前尽早退出，不再把 120s 素材的编码整个做完。
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return Err(Fault::render_cancelled());
+    }
     // stereo_dc 描述立体声母带本身，必须在单声道下混前测。
     let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
     let out_channels = request.output_channels();
@@ -7925,6 +7938,9 @@ fn finish_single_pass_after_lossy(
     };
     if matches!(loudness.verdict, VERDICT_FAIL | VERDICT_UNMEASURABLE) {
         return Err(loudness.failure());
+    }
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return Err(Fault::render_cancelled());
     }
     let dither_skip_samples =
         render_range.map_or(0, |range| range.start_frame * out_channels as u64);

@@ -594,6 +594,9 @@ export struct MarkerListItem {
     display: string,
     // T-FIX-2020535: placement cue 行与 playback marker 区分（不可拖、异色）。
     is-cue: bool,
+    // T-FIX-2020936: 同 tick 多条标记/ cue 在标尺标牌区按行错位，避免互相遮盖。
+    stack-index: int,
+    stack-rows: int,
 }
 
 component OverflowActionRow inherits Rectangle {
