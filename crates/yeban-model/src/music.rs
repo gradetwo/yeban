@@ -53,6 +53,9 @@ pub const MIN_PITCH_BEND_CENTS: i16 = -PITCH_BEND_CENTS_MAX_ABS;
 /// 弯音音分上界（`1200`，对应 `PITCH_BEND_CENTS_MAX_ABS`）[MODEL-AST-005, ADR-0012 D2]。
 pub const MAX_PITCH_BEND_CENTS: i16 = PITCH_BEND_CENTS_MAX_ABS;
 
+/// 逐音微分音失谐合法绝对值上界（含，单位：音分）：±1200.0 = ±1 个八度。
+pub const NOTE_DETUNE_CENTS_MAX_ABS: f32 = 1200.0;
+
 /// 默认力度。
 pub const DEFAULT_VELOCITY: u8 = 100;
 
@@ -161,6 +164,8 @@ pub struct MidiNote {
     pub syllable: Option<String>,
     /// 音素序列（歌声合成的对齐输入）。
     pub phonemes: Vec<String>,
+    /// 逐音微分音偏移（音分，`-1200.0..=1200.0`）；`None` 等价于 `0.0`。
+    pub detune_cents: Option<f32>,
 }
 
 impl Serialize for MidiNote {
@@ -174,7 +179,8 @@ impl Serialize for MidiNote {
             || self.slide.is_some()
             || !self.pitch_bend_curve.is_empty()
             || self.syllable.is_some()
-            || !self.phonemes.is_empty();
+            || !self.phonemes.is_empty()
+            || self.detune_cents.is_some();
         if !has_opt {
             let mut state = serializer.serialize_struct("MidiNote", 5)?;
             state.serialize_field("id", &self.id)?;
@@ -192,7 +198,8 @@ impl Serialize for MidiNote {
             + usize::from(self.slide.is_some())
             + usize::from(!self.pitch_bend_curve.is_empty())
             + usize::from(self.syllable.is_some())
-            + usize::from(!self.phonemes.is_empty());
+            + usize::from(!self.phonemes.is_empty())
+            + usize::from(self.detune_cents.is_some());
         let mut state = serializer.serialize_struct("MidiNote", len)?;
         state.serialize_field("id", &self.id)?;
         state.serialize_field("start_tick", &self.start_tick)?;
@@ -223,6 +230,9 @@ impl Serialize for MidiNote {
         if !self.phonemes.is_empty() {
             state.serialize_field("phonemes", &self.phonemes)?;
         }
+        if let Some(ref v) = self.detune_cents {
+            state.serialize_field("detune_cents", v)?;
+        }
         state.end()
     }
 }
@@ -245,6 +255,7 @@ impl<'de> Deserialize<'de> for MidiNote {
             PitchBendCurve,
             Syllable,
             Phonemes,
+            DetuneCents,
             Ignore,
         }
 
@@ -273,6 +284,7 @@ impl<'de> Deserialize<'de> for MidiNote {
                     "pitch_bend_curve" => Field::PitchBendCurve,
                     "syllable" => Field::Syllable,
                     "phonemes" => Field::Phonemes,
+                    "detune_cents" => Field::DetuneCents,
                     _ => Field::Ignore,
                 })
             }
@@ -309,6 +321,7 @@ impl<'de> Deserialize<'de> for MidiNote {
                 let mut pitch_bend_curve = Vec::new();
                 let mut syllable = None;
                 let mut phonemes = Vec::new();
+                let mut detune_cents = None;
 
                 while let Some(key) = map.next_key::<Field>()? {
                     match key {
@@ -403,6 +416,13 @@ impl<'de> Deserialize<'de> for MidiNote {
                             seen |= 1 << 12;
                             phonemes = map.next_value()?;
                         }
+                        Field::DetuneCents => {
+                            if seen & (1 << 13) != 0 {
+                                return Err(de::Error::duplicate_field("detune_cents"));
+                            }
+                            seen |= 1 << 13;
+                            detune_cents = map.next_value()?;
+                        }
                         Field::Ignore => {
                             let _ = map.next_value::<de::IgnoredAny>()?;
                         }
@@ -438,6 +458,7 @@ impl<'de> Deserialize<'de> for MidiNote {
                     pitch_bend_curve,
                     syllable,
                     phonemes,
+                    detune_cents,
                 })
             }
         }
@@ -456,6 +477,7 @@ impl<'de> Deserialize<'de> for MidiNote {
             "pitch_bend_curve",
             "syllable",
             "phonemes",
+            "detune_cents",
         ];
         deserializer.deserialize_struct("MidiNote", FIELDS, MidiNoteVisitor)
     }
@@ -479,6 +501,7 @@ impl MidiNote {
             pitch_bend_curve: Vec::new(),
             syllable: None,
             phonemes: Vec::new(),
+            detune_cents: None,
         }
     }
 
@@ -558,6 +581,14 @@ impl MidiNote {
                     max: crate::project::MAX_NOTE_PHONEME_BYTES,
                 });
             }
+        }
+        if let Some(detune) = self.detune_cents
+            && (!detune.is_finite()
+                || !(-NOTE_DETUNE_CENTS_MAX_ABS..=NOTE_DETUNE_CENTS_MAX_ABS).contains(&detune))
+        {
+            return Err(ModelError::NoteDetuneOutOfRange {
+                value: f64::from(detune),
+            });
         }
         if let Some(slide) = self.slide {
             slide.validate()?;

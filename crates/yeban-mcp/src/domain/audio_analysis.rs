@@ -324,6 +324,24 @@ pub fn analyze_audio_file(
     drop(bytes);
     let sr = decoded.sample_rate().max(1);
     let ch_u16 = decoded.channels();
+    // T-FIX-2021028：分析/对照/参考匹配只实现 1–2 声道口径；>2 声道不得静默
+    // 截断为前两声道（后置声道有声会被报成 -120 dB 假静音并误导 match 校准）。
+    if ch_u16 > 2 {
+        return Err(Fault::invalid_param(
+            format!(
+                "诊断音频分析仅支持 1–2 声道，实际 {ch_u16} 声道（{}）；拒绝静默忽略后置声道，请先下混为单声道/立体声再分析",
+                path.display()
+            ),
+            json!({
+                "reason": "unsupportedChannelLayout",
+                "path": path.display().to_string(),
+                "channels": ch_u16,
+                "supported": [1, 2],
+                "stateChanged": false,
+                "hint": "export_diagnostics 的 analyze/compare/match 及母带对齐只支持 1–2 声道，>2 声道不会被截断为前两声道；请先下混后再调用",
+            }),
+        ));
+    }
     Ok(analyze_interleaved(
         sr,
         ch_u16,

@@ -2938,11 +2938,14 @@ msgstr "Ranura vacía"
 msgid "逐格激发状态"
 msgstr "Estado de lanzamiento por celda"
 
-msgid "淡入置为 24 tick"
-msgstr "Fundido de entrada a 24 ticks"
+msgid "淡入置为 {} tick"
+msgstr "Fundido de entrada a {} ticks"
 
-msgid "淡出置为 24 tick"
-msgstr "Fundido de salida a 24 ticks"
+msgid "淡出置为 {} tick"
+msgstr "Fundido de salida a {} ticks"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{} ajustado a {} ticks (límite del clip {} ticks, solicitado {} ticks)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "Activar/desactivar metrónomo ({0}+Alt+N)"
@@ -9259,3 +9262,136 @@ msgstr "Pegado rechazado: la pista de destino {} está congelada, los clips ({})
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "El pegado no surtió efecto: el portapapeles no contiene clips copiados. Selecciona clips y pulsa Ctrl+C primero."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Canción completa (sin contenido reproducible: ninguna pista participa en la renderización)"
+
+msgid "参与渲染：{}"
+msgstr "Renderizando: {}"
+
+msgid "（已排除：{}）"
+msgstr "(excluidas: {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "La canción completa no tiene contenido reproducible: tras el filtrado de silencio/solo ninguna pista participa en la renderización. Ajuste silencio/solo o indique una duración explícita en segundos para exportar silencio."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Ajuste silencio/solo o indique una duración explícita en segundos para exportar silencio y vuelva a intentarlo"
+
+msgid "已达下限"
+msgstr "Límite mínimo alcanzado"
+
+msgid "已达上限"
+msgstr "Límite máximo alcanzado"
+
+msgid "下限"
+msgstr "MIN"
+
+msgid "上限"
+msgstr "MAX"
+msgid "（有 {} 项未导入：忽略 {} 类/{} 项，未支持 {} 类/{} 项；点「查看详情」看逐项清单）"
+msgstr " ({} elementos no importados: ignorados {} clases/{} elementos, no admitidos {} clases/{} elementos; pulsa \"Ver detalles\" para la lista)"
+
+msgid "收起详情"
+msgstr "Ocultar detalles"
+
+msgid "查看 MusicXML 导入损耗详情"
+msgstr "Ver detalles de pérdidas de importación MusicXML"
+
+msgid "收起 MusicXML 导入损耗详情"
+msgstr "Ocultar detalles de pérdidas de importación MusicXML"
+msgid "已取消自动化点拖动：已保持原值，未修改工程。"
+msgstr "Arrastre del punto de automatización cancelado: se mantiene el valor original; proyecto sin cambios."
+
+msgid "[yeban-app] 已取消自动化点拖动：保持原值，未修改工程"
+msgstr "[yeban-app] arrastre del punto de automatización cancelado: se mantiene el valor original; proyecto sin cambios"
+
+msgid "预检工作线程启动失败：{}"
+msgstr "No se pudo iniciar el hilo de comprobación previa de exportación: {}"
+
+msgid "选中的标记 `{raw}` 不是 placement cue（缺少 cue: 前缀），无法按 Cue 范围导出。"
+msgstr "El marcador seleccionado `{raw}` no es un cue de colocación (falta el prefijo cue:); no se puede exportar como rango de cue."
+
+msgid "选中的 placement cue id `{placement_raw}` 不是合法实体 id，无法解析导出区间。"
+msgstr "El id del cue de colocación seleccionado `{placement_raw}` no es un id de entidad válido; no se puede resolver el rango de exportación."
+
+msgid "选中的 placement cue `{placement_raw}` 不在当前工程中（可能已删除或被替换）；请重新选择 Cue。"
+msgstr "El cue de colocación seleccionado `{placement_raw}` no está en el proyecto actual (puede haberse eliminado o sustituido); vuelva a seleccionar un cue."
+
+msgid "选中的 placement cue `{placement_raw}` 的宿主片段已不存在，无法解析导出区间。"
+msgstr "El clip anfitrión del cue de colocación seleccionado `{placement_raw}` ya no existe; no se puede resolver el rango de exportación."
+
+msgid "选中的 placement cue `{}` 的宿主片段时长为 0，无法解析导出区间。"
+msgstr "El clip anfitrión del cue de colocación seleccionado `{}` tiene duración cero; no se puede resolver el rango de exportación."
+
+msgid "选中的 placement cue `{}` 的区间终点溢出 tick 上限。"
+msgstr "El final del rango del cue de colocación seleccionado `{}` supera el límite de ticks."
+
+msgid "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间，不静默回落全曲。"
+msgstr "Rango de exportación desconocido `{}`; elija canción completa / bucle / clip seleccionado / inicio-fin personalizados / sección / rango de cue; no volverá silenciosamente a la canción completa."
+
+msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
+msgstr "Rango de exportación desconocido `{requested}`; elija canción completa / bucle / clip seleccionado / inicio-fin personalizados / sección / rango de cue."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "La eliminación en lote de pistas fue rechazada: la pista «{}» está congelada; descongélala primero"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "La eliminación en lote de pistas fue rechazada: {} pistas están congeladas ({}); descongélalas primero"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "La eliminación en lote de pistas fue rechazada: las pistas seleccionadas no se pueden eliminar en este momento; revisa la selección e inténtalo de nuevo."
+
+msgid "主总线（Master）不可删除"
+msgstr "El bus maestro (Master) no se puede eliminar"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "No hay pistas visibles en este proyecto que eliminar"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "Marcador {} · {} · {} · {} ticks"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "Marcador · {} · {} · {} ticks"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} ticks"
+
+msgid "Cue"
+msgstr "Marcador"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "No hay ningún marcador que renombrar en la posición de reproducción actual o anterior"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "El marcador que se iba a renombrar ya no existe; no se cambió el nombre."
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "Abrir editor de forma de onda/muestra (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "Abrir editor de forma de onda/muestra"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "Abrir editor de forma de onda/muestra (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "Editor de forma de onda · Editor de muestra"
+
+msgid "音频片段波形峰值视图"
+msgstr "Vista de picos de forma de onda del clip de audio"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "Sin picos de forma de onda · ver estado abajo"
+
+msgid "片段信息：{}"
+msgstr "Info del clip: {}"
+
+msgid "波形编辑器状态：{}"
+msgstr "Estado del editor de forma de onda: {}"
+
+msgid "波形编辑器"
+msgstr "Editor de forma de onda"
+
+msgid "波形编辑器 [E]"
+msgstr "Editor de forma de onda [E]"

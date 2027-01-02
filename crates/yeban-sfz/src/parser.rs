@@ -362,6 +362,25 @@ pub enum Warning {
         /// opcode 名（`cutoff` / `cutoff2`）。
         opcode: String,
     },
+    /// ⭐ **滤波增益没有宿主**（ISS-MYC0TQPB-1F1171）：`fil_gain` / `fil2_gain`
+    /// 按 SFZ 规范只被 `lsh` / `hsh` / `peq` 消费，且必须有正截止频率；
+    /// 其他类型或旁通时非零增益不会影响输出，逐 region 响亮披露而非静默忽略。
+    FilterGainIgnored {
+        /// 1-based 行号（`<region>` 段头所在行）。
+        line: usize,
+        /// opcode 名（`fil_gain` / `fil2_gain`）。
+        opcode: String,
+        /// 被忽略的增益值（文本形式）。
+        value: String,
+        /// 配对类型 opcode（`fil_type` / `fil2_type`）。
+        type_opcode: String,
+        /// 生效的滤波器类型名（如 `lpf_2p`）。
+        filter_type: String,
+        /// 配对截止 opcode（`cutoff` / `cutoff2`）。
+        cutoff_opcode: String,
+        /// 该级滤波是否真的会运行（对应 cutoff 存在且 > 0）。
+        active_cutoff: bool,
+    },
 }
 
 impl core::fmt::Display for Warning {
@@ -474,6 +493,27 @@ impl core::fmt::Display for Warning {
                 f,
                 "line {line}: `{opcode}=0` bypasses the filter entirely — the region passes full-range unfiltered; set a positive cutoff in Hz or remove the opcode"
             ),
+            Self::FilterGainIgnored {
+                line,
+                opcode,
+                value,
+                type_opcode,
+                filter_type,
+                cutoff_opcode,
+                active_cutoff,
+            } => {
+                if *active_cutoff {
+                    write!(
+                        f,
+                        "line {line}: `{opcode}={value}` has no effect with `{type_opcode}={filter_type}` — filter gain only applies to lsh/hsh/peq"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "line {line}: `{opcode}={value}` has no effect because `{cutoff_opcode}` is absent or 0 (filter bypassed) — filter gain only applies to lsh/hsh/peq with an active cutoff"
+                    )
+                }
+            }
         }
     }
 }
@@ -3325,6 +3365,109 @@ mod bom_and_volume_clamp_tests {
                 .iter()
                 .any(|d| d.contains("sw_lokey=60 > sw_hikey=48")),
             "missing sw_lokey>sw_hikey warning: {details:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod generic_lfo_bound_tests {
+    use super::*;
+
+    fn parse(opcodes: &str) -> Result<Instrument<'_>, SfzError> {
+        // Leak-free helper: the caller passes a &'static str literal.
+        parse_text(opcodes, &ParseLimits::default())
+    }
+
+    #[test]
+    fn out_of_range_static_opcodes_are_rejected_loudly() {
+        // T-FIX-2021038 / ISS-MYBSCLVE-9250E4: generic lfoN_* statics,
+        // amp_random<0, bend sign inversion and count=0 used to load
+        // silently with warnings=[] (inert modulation / unbounded gain /
+        // silent reinterpretation). Same discipline as v1 LFO opcodes:
+        // loud FloatOutOfRange / IntegerOutOfRange naming the range.
+        for bad in [
+            "<region> sample=a.wav lfo1_freq=-1\n",
+            "<region> sample=a.wav lfo1_freq=999\n",
+            "<region> sample=a.wav lfo2_delay=-1\n",
+            "<region> sample=a.wav lfo2_delay=101\n",
+            "<region> sample=a.wav lfo1_fade=-0.5\n",
+            "<region> sample=a.wav lfo1_fade=101\n",
+            "<region> sample=a.wav lfo1_pitch=99999\n",
+            "<region> sample=a.wav lfo1_pitch=-99999\n",
+            "<region> sample=a.wav lfo1_cutoff=99999\n",
+            "<region> sample=a.wav lfo1_cutoff=-99999\n",
+            "<region> sample=a.wav lfo1_volume=999\n",
+            "<region> sample=a.wav lfo1_volume=-999\n",
+            "<region> sample=a.wav lfo1_resonance=999\n",
+            "<region> sample=a.wav lfo1_resonance=-999\n",
+            "<region> sample=a.wav lfo1_phase=2\n",
+            "<region> sample=a.wav bend_up=-200\n",
+            "<region> sample=a.wav bend_down=200\n",
+            "<region> sample=a.wav count=0\n",
+            "<region> sample=a.wav lfo1_count=0\n",
+        ] {
+            let err = parse(bad).expect_err("out-of-range opcode must be rejected");
+            assert!(
+                matches!(
+                    err,
+                    SfzError::FloatOutOfRange { .. } | SfzError::IntegerOutOfRange { .. }
+                ),
+                "{bad:?} must fail with a range error, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generic_lfo_oncc_deltas_clamp_with_warning() {
+        let inst = parse("<region> sample=a.wav lfo1_volume_oncc1=999 lfo1_freq_oncc2=-999\n")
+            .expect("oncc deltas clamp like v1 depthcc/freqcc");
+        let lfo = &inst.regions()[0].lfos[0];
+        assert_eq!(lfo.volume_oncc[0].delta, 48.0);
+        assert_eq!(lfo.freq_oncc[0].delta, -200.0);
+        assert_eq!(
+            inst.warnings()
+                .iter()
+                .filter(|w| matches!(w, Warning::ClampedModulationDepth { .. }))
+                .count(),
+            2,
+            "each clamped oncc delta must warn: {:?}",
+            inst.warnings()
+        );
+    }
+
+    #[test]
+    fn negative_amp_random_clamps_to_zero_with_warning() {
+        // Real corpus files carry amp_random=-6 (documented tolerance in
+        // docs/ledger/sfz-random-start-notes.md D2b), so the lower bound
+        // clamps with a ClampedStaticValue warning instead of rejecting
+        // the whole instrument; >24 stays loud as before.
+        let inst = parse("<region> sample=a.wav amp_random=-6\n")
+            .expect("negative amp_random clamps, not rejects");
+        assert_eq!(inst.regions()[0].amp_random, 0.0);
+        assert!(
+            inst.warnings().iter().any(|w| matches!(
+                w,
+                Warning::ClampedStaticValue { opcode, .. } if opcode == "amp_random"
+            )),
+            "amp_random=-6 must warn: {:?}",
+            inst.warnings()
+        );
+        assert!(parse("<region> sample=a.wav amp_random=25\n").is_err());
+    }
+
+    #[test]
+    fn boundary_values_still_parse_without_warnings() {
+        let inst = parse(
+            "<region> sample=a.wav lfo1_freq=20 lfo1_delay=100 lfo1_fade=100 \
+             lfo1_pitch=9600 lfo1_cutoff=-24000 lfo1_volume=48 lfo1_resonance=-40 \
+             lfo1_phase=1 lfo1_count=1 amp_random=0 bend_up=0 bend_down=0 count=1\n",
+        )
+        .expect("boundary values are in range");
+        assert_eq!(inst.regions().len(), 1);
+        assert!(
+            inst.warnings().is_empty(),
+            "in-range values must not warn: {:?}",
+            inst.warnings()
         );
     }
 }

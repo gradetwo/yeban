@@ -246,6 +246,7 @@ pub(crate) fn save_draft_parts_unless_recovery_pending<B: crate::save::AssetByte
     project: &yeban_model::YebanProjectV1,
     history_dag: &[u8],
     assets: &[(yeban_model::ids::AssetHash, B)],
+    proposals: Option<&[u8]>,
     draft_path: &Path,
     pending_recovery: &[PathBuf],
 ) -> Result<DraftSaveOutcome, crate::save::SaveError> {
@@ -255,8 +256,16 @@ pub(crate) fn save_draft_parts_unless_recovery_pending<B: crate::save::AssetByte
     {
         return Ok(DraftSaveOutcome::Deferred);
     }
-    crate::save::save_archive_parts_file(project, history_dag, assets, None, &[], draft_path, None)
-        .map(DraftSaveOutcome::Written)
+    crate::save::save_archive_parts_file(
+        project,
+        history_dag,
+        assets,
+        proposals,
+        &[],
+        draft_path,
+        None,
+    )
+    .map(DraftSaveOutcome::Written)
 }
 
 /// 是否是自动保存草稿文件。
@@ -498,6 +507,20 @@ pub fn remember_recovered_draft(path: &Path) {
 #[must_use]
 pub fn current_recovered_draft() -> Option<PathBuf> {
     RECOVERED_DRAFT.lock().ok().and_then(|slot| slot.clone())
+}
+
+/// 当前恢复草稿对应的原工程若等于 `project_path`，返回该草稿路径。
+/// 供权威会话把 `active_path` 指向原工程后，心跳/状态刷新仍保持“恢复草稿待保存”口径。
+#[must_use]
+pub fn recovered_draft_for_project(project_path: &Path) -> Option<PathBuf> {
+    let draft = current_recovered_draft()?;
+    let original = recovery_original_project_path(&draft)?;
+    (original == project_path
+        || matches!(
+            (std::fs::canonicalize(&original), std::fs::canonicalize(project_path)),
+            (Ok(a), Ok(b)) if a == b
+        ))
+    .then_some(draft)
 }
 
 /// Clear the tracked recovered draft path without deleting the file (used when switching projects).

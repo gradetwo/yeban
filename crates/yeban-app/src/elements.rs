@@ -403,6 +403,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("arrangement-snap-toggle", Button, "编排层吸附开关"),
                 ("arrangement-track-rename-input", TextInput, "编曲轨道头内联重命名输入"),
                 ("arrangement-clip-context-rename", Button, "编曲片段右键菜单：重命名片段"),
+                ("arrangement-clip-context-waveform-editor", Button, "编曲片段右键菜单：打开波形/采样编辑器"),
                 ("arrangement-clip-rename-input", TextInput, "编曲片段内联重命名输入"),
                 ("arrangement-clip-gain-input", TextInput, "编曲片段右键菜单：片段增益（dB）输入"),
             ],
@@ -500,6 +501,9 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             &[
                 ("console-tab-rail", TabList, "底部控制台标签导轨"),
                 ("console-maximize-button", Button, "最大化 / 还原底部控制台"),
+                ("waveform-editor-panel", Region, "底部波形 / 采样编辑器面板"),
+                ("waveform-editor-canvas", Region, "音频片段波形峰值画布"),
+                ("waveform-editor-status", Text, "波形编辑器状态"),
             ],
         ),
         (
@@ -2684,6 +2688,7 @@ impl ElementRegistry {
             ("export-wav-range-selection", "导出范围：当前选中片段"),
             ("export-wav-range-section", "导出范围：按章节区段"),
             ("export-wav-range-custom", "导出范围：自定义起止"),
+            ("export-wav-range-cue", "导出范围：Cue 区间"),
             ("export-wav-section-button", "导出范围章节选择按钮"),
             ("export-wav-custom-start-input", "自定义导出起点输入框"),
             ("export-wav-custom-end-input", "自定义导出终点输入框"),
@@ -2871,6 +2876,7 @@ impl ElementRegistry {
             "tab-devices",
             "tab-mixer",
             "tab-pianoroll",
+            "tab-waveform",
             "tab-routing",
             "file-open",
             "file-save",

@@ -58,6 +58,7 @@ macro_rules! ok_or_continue {
     };
 }
 
+pub mod articulation;
 pub mod asset_audit;
 pub mod automation;
 pub mod automation_clipboard;

@@ -17,7 +17,8 @@ use yeban_model::display_name::{
 use yeban_model::ids::bounded_echo;
 use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_CHANNEL_MAX, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX,
-    PITCH_BEND_CENTS_MAX_ABS, PROBABILITY_MAX, PROBABILITY_MIN, RATCHET_MAX, RATCHET_MIN,
+    NOTE_DETUNE_CENTS_MAX_ABS, PITCH_BEND_CENTS_MAX_ABS, PROBABILITY_MAX, PROBABILITY_MIN,
+    RATCHET_MAX, RATCHET_MIN,
 };
 use yeban_model::{
     AssetHash, AutomationLane, AutomationPoint, AutomationTarget, AutomationValueDomain,
@@ -113,11 +114,15 @@ pub const SYLLABLE_FIELD: &str = "syllable";
 /// `add` 音符对象里的**音素序列**字段名（`ops[].note.phonemes`，可选，字符串数组）。
 pub const PHONEMES_FIELD: &str = "phonemes";
 
+/// `add` 音符对象里的**逐音微分音偏移**字段名（`ops[].note.detuneCents`，可选，音分 `-1200..=1200`）。
+pub const DETUNE_CENTS_FIELD: &str = "detuneCents";
+
 /// `add.note` 对象**允许**出现的全部键。
 pub const NOTE_FIELDS: &[&str] = &[
     "id",
     "startTick",
     "pitch",
+    "articulation",
     "durationTicks",
     "velocity",
     CHANNEL_FIELD,
@@ -128,6 +133,7 @@ pub const NOTE_FIELDS: &[&str] = &[
     SLIDE_FIELD,
     SYLLABLE_FIELD,
     PHONEMES_FIELD,
+    DETUNE_CENTS_FIELD,
 ];
 
 /// `ops[].kind` 的**音符时间位置**形态名（写 [`Op::SetNoteTiming`]）。
@@ -212,6 +218,22 @@ pub const SET_PITCH_BEND_POINT_FIELDS: [&str; 4] = [
     SET_PITCH_BEND_POINT_NOTE_FIELD,
     SET_PITCH_BEND_POINT_TICK_FIELD,
     SET_PITCH_BEND_POINT_CENTS_FIELD,
+];
+
+/// `ops[].kind` 的**逐音微分音**形态名（写 [`Op::SetNoteDetune`]）。
+pub const SET_NOTE_DETUNE_KIND: &str = "setNoteDetune";
+
+/// 逐音微分音形态的**目标音符**字段名（`ops[].noteId`，必填，ULID）。
+pub const SET_NOTE_DETUNE_NOTE_FIELD: &str = SET_PITCH_BEND_POINT_NOTE_FIELD;
+
+/// 逐音微分音形态的**音分偏移**字段名（必填、可为 `null` = 清空 / 0 音分）。
+pub const SET_NOTE_DETUNE_CENTS_FIELD: &str = DETUNE_CENTS_FIELD;
+
+/// 逐音微分音形态允许出现的**全部**键（判别键 + 音符身份 + 音分偏移）。
+pub const SET_NOTE_DETUNE_FIELDS: [&str; 3] = [
+    "kind",
+    SET_NOTE_DETUNE_NOTE_FIELD,
+    SET_NOTE_DETUNE_CENTS_FIELD,
 ];
 
 /// `yeban_edit_notes` 的**摆放**实参名（`arguments.placement`，可选）。
@@ -3544,6 +3566,13 @@ pub enum NoteOp {
         /// 新的音分；`None` = 删除该 tick 的点。
         cents: Option<i16>,
     },
+    /// 设置音符的逐音微分音偏移（[`Op::SetNoteDetune`]）。
+    SetNoteDetune {
+        /// 音符身份。
+        note_id: EntityId,
+        /// 新的音分偏移（`-1200.0..=1200.0`）；`None` = 清空 / 0 音分。
+        detune_cents: Option<f32>,
+    },
     /// 写**静态混音值**（[`Op::SetParam`]）：音轨音量 / 声相，或设备参数。
     SetParam {
         /// 可选的**逐条目标音轨**（`ops[].trackId`）；`None` = 回退到顶层 `trackId`
@@ -4035,6 +4064,7 @@ impl NoteOp {
             Self::SetNoteExpression { .. } => SET_NOTE_EXPRESSION_KIND,
             Self::SetNotePitchShape { .. } => SET_NOTE_PITCH_SHAPE_KIND,
             Self::SetNotePitchBendPoint { .. } => SET_PITCH_BEND_POINT_KIND,
+            Self::SetNoteDetune { .. } => SET_NOTE_DETUNE_KIND,
             Self::SetParam { .. } => SET_PARAM_KIND,
             Self::SetTrackFlag { flag, .. } => flag.kind_name(),
             Self::SetTrackDelay { .. } => SET_TRACK_DELAY_KIND,
@@ -4104,6 +4134,7 @@ impl NoteOp {
                 | Self::SetNoteExpression { .. }
                 | Self::SetNotePitchShape { .. }
                 | Self::SetNotePitchBendPoint { .. }
+                | Self::SetNoteDetune { .. }
                 | Self::TransposeClip { .. }
                 | Self::ShiftClip { .. }
                 | Self::ScaleSnapClip { .. }
@@ -4313,6 +4344,7 @@ impl NoteOp {
                 | Self::SetNoteExpression { .. }
                 | Self::SetNotePitchShape { .. }
                 | Self::SetNotePitchBendPoint { .. }
+                | Self::SetNoteDetune { .. }
                 | Self::TransposeClip { .. }
                 | Self::ShiftClip { .. }
                 | Self::ScaleSnapClip { .. }
@@ -5591,6 +5623,18 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 note_id: read_id(object, SET_PITCH_BEND_POINT_NOTE_FIELD)?,
                 tick: read_required_u64(object, SET_PITCH_BEND_POINT_TICK_FIELD)?,
                 cents: read_required_pitch_bend_cents(object, SET_PITCH_BEND_POINT_CENTS_FIELD)?,
+            })
+        }
+        SET_NOTE_DETUNE_KIND => {
+            reject_unknown_keys(
+                object,
+                &SET_NOTE_DETUNE_FIELDS,
+                SET_NOTE_DETUNE_KIND,
+                "unknownSetNoteDetuneField",
+            )?;
+            Ok(NoteOp::SetNoteDetune {
+                note_id: read_id(object, SET_NOTE_DETUNE_NOTE_FIELD)?,
+                detune_cents: read_required_detune_cents(object, SET_NOTE_DETUNE_CENTS_FIELD)?,
             })
         }
         SET_PARAM_KIND => {
@@ -9713,21 +9757,78 @@ fn parse_note(object: &Map<String, Value>) -> Result<MidiNote, Fault> {
         }
     };
     let start_tick = read_u64(object, "startTick")?;
-    let pitch = read_range(object, "pitch", 0, MIDI_PITCH_MAX)?;
-    let duration_ticks = object
-        .get("durationTicks")
-        .ok_or_else(|| {
-            fault_json!(invalid_param, "`add` 音符缺少 `durationTicks`：时值必须 ≥1 tick（960 tick = 一个四分音符）", "field": "durationTicks",
-                    "reason": "missingNoteDuration",
-                    "min": 1,
-                    "expected": "integer >= 1",
-                    "hint": "`durationTicks` 是必填正整数：从起点起算的 tick 长度，960 tick = 一个四分音符",)
-        })?
-        .as_u64()
-        .ok_or_else(|| {
-            Fault::invalid_param_msg(format!("`durationTicks` 必须是非负整数, 实际收到 {:?}", object.get("durationTicks")),
+    let keyswitch_art = if let Some(raw_art) = object.get("articulation") {
+        let art_str = raw_art.as_str().ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("`note.articulation` 必须是字符串, 实际收到 {raw_art}"),
+                "field": "articulation",
+                "reason": "invalidArticulationType"
             )
         })?;
+        let parsed = yeban_model::articulation::FolkArticulation::parse(art_str).ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("未知技法名 `{art_str}`; 合法键位技法: normal / grace_slide_up / grace_slide_down / wide_grace_slide / finger_tap / tail_turn"),
+                "field": "articulation",
+                "reason": "unknownKeyswitchArticulation",
+                "received": art_str,
+                "validKeyswitchArticulations": ["normal", "grace_slide_up", "grace_slide_down", "wide_grace_slide", "finger_tap", "tail_turn"]
+            )
+        })?;
+        let Some(ks_pitch) = parsed.keyswitch_midi() else {
+            return Err(fault_json!(
+                invalid_param,
+                format!("技法 `{}` ({}) 没有键位开关，请改用 CC20 自动化泳道（区 2: 64..=95，规范值 80）", parsed.id(), parsed.zh_label()),
+                "field": "articulation",
+                "reason": "articulationCc20Only",
+                "articulation": parsed.id(),
+                "cc20Zone": parsed.cc20_zone().map(|(lo, hi, canon)| serde_json::json!({"min": lo, "max": hi, "canonical": canon}))
+            ));
+        };
+        Some((parsed, ks_pitch))
+    } else {
+        None
+    };
+    let pitch = if let Some((art, ks_pitch)) = keyswitch_art {
+        if object.contains_key("pitch") {
+            let explicit = read_range(object, "pitch", 0, MIDI_PITCH_MAX)?;
+            if explicit != ks_pitch {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("`note.pitch` = {explicit} 与技法 `{}` 的键位开关 MIDI {ks_pitch} 不一致", art.id()),
+                    "field": "pitch",
+                    "reason": "articulationPitchMismatch",
+                    "articulation": art.id(),
+                    "expectedPitch": ks_pitch,
+                    "receivedPitch": explicit
+                ));
+            }
+            explicit
+        } else {
+            ks_pitch
+        }
+    } else {
+        read_range(object, "pitch", 0, MIDI_PITCH_MAX)?
+    };
+    let duration_ticks = if keyswitch_art.is_some() && !object.contains_key("durationTicks") {
+        60
+    } else {
+        object
+            .get("durationTicks")
+            .ok_or_else(|| {
+                fault_json!(invalid_param, "`add` 音符缺少 `durationTicks`：时值必须 ≥1 tick（960 tick = 一个四分音符）", "field": "durationTicks",
+                        "reason": "missingNoteDuration",
+                        "min": 1,
+                        "expected": "integer >= 1",
+                        "hint": "`durationTicks` 是必填正整数：从起点起算的 tick 长度，960 tick = 一个四分音符",)
+            })?
+            .as_u64()
+            .ok_or_else(|| {
+                Fault::invalid_param_msg(format!("`durationTicks` 必须是非负整数, 实际收到 {:?}", object.get("durationTicks")),
+                )
+            })?
+    };
     let velocity = match object.get("velocity") {
         None => yeban_model::music::DEFAULT_VELOCITY,
         Some(_) => read_range(object, "velocity", 0, MIDI_VELOCITY_MAX)?,
@@ -9740,6 +9841,7 @@ fn parse_note(object: &Map<String, Value>) -> Result<MidiNote, Fault> {
     note.micro_timing_ticks = read_micro_timing(object)?;
     note.syllable = read_syllable(object)?;
     note.phonemes = read_phonemes(object)?;
+    note.detune_cents = read_detune_cents(object)?;
     note.validate()
         .map_err(|error| from_model("音符校验", &error))?;
     note.slide = read_slide(object)?;
@@ -9894,6 +9996,47 @@ fn read_ratchet(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
         );
     }
     Ok(Some(u8::try_from(number).unwrap_or(RATCHET_MAX)))
+}
+
+/// 读可选的 `note.detuneCents`（缺省 = `None` = 等价于 `0.0` 音分）。
+fn read_detune_cents(object: &Map<String, Value>) -> Result<Option<f32>, Fault> {
+    let value = some_or_return!(object.get(DETUNE_CENTS_FIELD), Ok(None));
+    if value.is_null() {
+        return Ok(None);
+    }
+    parse_detune_cents_value(value, DETUNE_CENTS_FIELD).map(Some)
+}
+
+/// 读必填可空字段 `detuneCents`（`setNoteDetune` 用，`null` = 清空）。
+fn read_required_detune_cents(
+    object: &Map<String, Value>,
+    field: &str,
+) -> Result<Option<f32>, Fault> {
+    let value = object.get(field).ok_or_else(|| {
+        Fault::invalid_param_msg(format!("缺少必填字段 `{field}`（有限音分或 null）"))
+    })?;
+    if value.is_null() {
+        return Ok(None);
+    }
+    parse_detune_cents_value(value, field).map(Some)
+}
+
+fn parse_detune_cents_value(value: &Value, field: &str) -> Result<f32, Fault> {
+    let number = value.as_f64().ok_or_else(|| {
+        Fault::invalid_param_msg(format!("`{field}` 必须是数字, 实际收到 {value}"))
+    })?;
+    let max = f64::from(NOTE_DETUNE_CENTS_MAX_ABS);
+    if !number.is_finite() || !(-max..=max).contains(&number) {
+        return Err(fault_json!(
+            out_of_range,
+            format!("`{field}` 越界: {number} 不在 -{max}..={max}"),
+            "field": field,
+            "value": number,
+            "min": -max,
+            "max": max,
+        ));
+    }
+    Ok(number as f32)
 }
 
 /// 读可选的 `note.microTimingTicks`（缺省 = `None` = 等价于 0）。
@@ -14035,6 +14178,21 @@ fn compile_inner_tracked(
                     tick: *tick,
                     old_cents,
                     new_cents: *cents,
+                }
+            }
+            NoteOp::SetNoteDetune {
+                note_id,
+                detune_cents,
+            } => {
+                let current = project
+                    .note(clip_id, note_id)
+                    .map_err(|error| from_model("音符查找", &error))?;
+                Op::SetNoteDetune {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                    note_id: *note_id,
+                    old_detune_cents: current.detune_cents,
+                    new_detune_cents: *detune_cents,
                 }
             }
             NoteOp::SetParam {

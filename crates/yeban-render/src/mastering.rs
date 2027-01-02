@@ -13,6 +13,9 @@ use crate::rf64::{
 use yeban_dsp::clipper::Clipper;
 /// 软削波段参数（C-1）：经本模块转出，消费方（如 `yeban-mcp` 的
 pub use yeban_dsp::clipper::ClipperParams;
+use yeban_dsp::limiter::Limiter;
+/// 砖墙真峰值限幅段参数：经本模块转出，供 `ExportPreset::with_limiter` 与 MCP `masteringLimiter` 共用。
+pub use yeban_dsp::limiter::LimiterParams;
 use yeban_dsp::meter::TruePeakDetector;
 
 /// LRA 的**相对门限**（LU）: 相对"过了绝对门限的短时值的平均响度"再降 20 LU。
@@ -143,16 +146,19 @@ pub struct ExportPreset {
     true_peak_ceiling_dbtp: Option<f32>,
     /// 可选的软削波段（C-1）：在增益伺服**之前**先降 crest，
     clipper: Option<ClipperParams>,
+    /// 可选的砖墙真峰值限幅段：与 `target_lufs` 同给时走「响度伺服 + 限幅器」一体化闭环。
+    limiter: Option<LimiterParams>,
 }
 
 impl ExportPreset {
-    /// 由目标与上限构造（无 clipper 段，与旧行为逐位一致）。
+    /// 由目标与上限构造（无 clipper/limiter 段，与旧行为逐位一致）。
     #[must_use]
     pub const fn new(target_lufs: Option<f32>, true_peak_ceiling_dbtp: Option<f32>) -> Self {
         Self {
             target_lufs,
             true_peak_ceiling_dbtp,
             clipper: None,
+            limiter: None,
         }
     }
 
@@ -167,6 +173,19 @@ impl ExportPreset {
     #[must_use]
     pub const fn clipper(&self) -> Option<ClipperParams> {
         self.clipper
+    }
+
+    /// 挂上砖墙真峰值限幅段（与 `target_lufs` 同给时自动闭环对齐响度与真峰值天花板）。
+    #[must_use]
+    pub const fn with_limiter(mut self, limiter: Option<LimiterParams>) -> Self {
+        self.limiter = limiter;
+        self
+    }
+
+    /// 已挂的砖墙真峰值限幅段参数。
+    #[must_use]
+    pub const fn limiter(&self) -> Option<LimiterParams> {
+        self.limiter
     }
 
     /// 流媒体预设: [`STREAMING_TARGET_LUFS`] + [`DEFAULT_TRUE_PEAK_CEILING_DBTP`]。
@@ -244,46 +263,162 @@ impl ExportPreset {
         } else {
             before
         };
-        let mut gain_db = 0.0f32;
-        let mut bound = GainBound::NothingToDo;
-        let mut operands: Option<(f32, f32)> = None;
-
-        if let Some(target) = self.target_lufs
-            && target.is_finite()
-            && stage.integrated_is_measurable()
-        {
-            gain_db = target - stage.integrated_lufs;
-            bound = GainBound::LoudnessTarget;
-            operands = Some((target, stage.integrated_lufs));
-        }
-
-        if let Some(ceiling) = self.true_peak_ceiling_dbtp
-            && ceiling.is_finite()
-            && stage.true_peak_dbtp.is_finite()
-        {
-            let allowed_db = ceiling - stage.true_peak_dbtp;
-            if allowed_db < gain_db {
-                gain_db = allowed_db;
-                bound = GainBound::TruePeakCeiling;
-                operands = Some((ceiling, stage.true_peak_dbtp));
+        let (gain_db, bound, after) = if let Some(mut limiter_params) = self.limiter {
+            limiter_params = limiter_params.sanitised();
+            if let Some(tp_ceil) = self.true_peak_ceiling_dbtp
+                && tp_ceil.is_finite()
+            {
+                limiter_params.ceiling_db = limiter_params.ceiling_db.min(tp_ceil);
             }
-        }
-
-        if let Some((demand, actual)) = operands
-            && within_measurement_resolution(demand, actual, gain_db)
-        {
-            gain_db = 0.0;
-        }
-
-        let after = if gain_db != 0.0 {
-            let linear = db_to_linear(gain_db);
+            if limiter_params.threshold_db > limiter_params.ceiling_db {
+                limiter_params.threshold_db = limiter_params.ceiling_db;
+            }
             let frames = left.len().min(right.len());
-            for sample in left[..frames].iter_mut().chain(right[..frames].iter_mut()) {
-                *sample *= linear;
+            if let Some(target) = self.target_lufs
+                && target.is_finite()
+                && stage.integrated_is_measurable()
+            {
+                let base_l = left[..frames].to_vec();
+                let base_r = right[..frames].to_vec();
+                let mut drive_db = (target - stage.integrated_lufs).clamp(-48.0, 36.0);
+                let mut best_err = f32::INFINITY;
+                let mut best_drive = drive_db;
+                let mut best_l = Vec::new();
+                let mut best_r = Vec::new();
+                let mut best_m = stage;
+                for _pass in 0..5 {
+                    let linear = db_to_linear(drive_db);
+                    let mut work_l: Vec<f32> = base_l.iter().map(|&s| s * linear).collect();
+                    let mut work_r: Vec<f32> = base_r.iter().map(|&s| s * linear).collect();
+                    apply_brickwall_limiter(sample_rate, &mut work_l, &mut work_r, limiter_params);
+                    let mut measured =
+                        measure_master_at(sample_rate, &work_l, &work_r, oversampling)?;
+                    if let Some(tp_ceil) = self.true_peak_ceiling_dbtp
+                        && tp_ceil.is_finite()
+                        && measured.true_peak_dbtp.is_finite()
+                        && measured.true_peak_dbtp > tp_ceil
+                    {
+                        let trim_lin = db_to_linear(tp_ceil - measured.true_peak_dbtp);
+                        for s in work_l.iter_mut().chain(work_r.iter_mut()) {
+                            *s *= trim_lin;
+                        }
+                        measured = measure_master_at(sample_rate, &work_l, &work_r, oversampling)?;
+                    }
+                    let err = if measured.integrated_is_measurable() {
+                        target - measured.integrated_lufs
+                    } else {
+                        f32::INFINITY
+                    };
+                    if err.abs() < best_err {
+                        best_err = err.abs();
+                        best_drive = drive_db;
+                        best_l = work_l;
+                        best_r = work_r;
+                        best_m = measured;
+                    }
+                    if err.abs() <= LOUDNESS_TARGET_TOLERANCE_LU * 0.4 {
+                        break;
+                    }
+                    if !err.is_finite() {
+                        break;
+                    }
+                    let next_drive = (drive_db + err).clamp(-48.0, 36.0);
+                    if (next_drive - drive_db).abs() < 0.05 {
+                        break;
+                    }
+                    drive_db = next_drive;
+                }
+                if !best_l.is_empty() {
+                    left[..frames].copy_from_slice(&best_l);
+                    right[..frames].copy_from_slice(&best_r);
+                }
+                if before.integrated_is_measurable()
+                    && best_m.integrated_is_measurable()
+                    && before.true_peak_dbtp.is_finite()
+                    && best_m.true_peak_dbtp.is_finite()
+                {
+                    let crest_before = before.true_peak_dbtp - before.integrated_lufs;
+                    let crest_after = best_m.true_peak_dbtp - best_m.integrated_lufs;
+                    crest_reduction_db = (crest_before - crest_after).max(0.0);
+                }
+                let hit_ceiling = target - best_m.integrated_lufs > LOUDNESS_TARGET_TOLERANCE_LU;
+                (
+                    best_drive,
+                    if hit_ceiling {
+                        GainBound::TruePeakCeiling
+                    } else {
+                        GainBound::LoudnessTarget
+                    },
+                    best_m,
+                )
+            } else {
+                apply_brickwall_limiter(sample_rate, left, right, limiter_params);
+                let mut measured = measure_master_at(sample_rate, left, right, oversampling)?;
+                if let Some(tp_ceil) = self.true_peak_ceiling_dbtp
+                    && tp_ceil.is_finite()
+                    && measured.true_peak_dbtp.is_finite()
+                    && measured.true_peak_dbtp > tp_ceil
+                {
+                    let trim_lin = db_to_linear(tp_ceil - measured.true_peak_dbtp);
+                    for s in left[..frames].iter_mut().chain(right[..frames].iter_mut()) {
+                        *s *= trim_lin;
+                    }
+                    measured = measure_master_at(sample_rate, left, right, oversampling)?;
+                }
+                if before.integrated_is_measurable()
+                    && measured.integrated_is_measurable()
+                    && before.true_peak_dbtp.is_finite()
+                    && measured.true_peak_dbtp.is_finite()
+                {
+                    let crest_before = before.true_peak_dbtp - before.integrated_lufs;
+                    let crest_after = measured.true_peak_dbtp - measured.integrated_lufs;
+                    crest_reduction_db = (crest_before - crest_after).max(0.0);
+                }
+                (0.0, GainBound::TruePeakCeiling, measured)
             }
-            measure_master_at(sample_rate, left, right, oversampling)?
         } else {
-            stage
+            let mut gain_db = 0.0f32;
+            let mut bound = GainBound::NothingToDo;
+            let mut operands: Option<(f32, f32)> = None;
+
+            if let Some(target) = self.target_lufs
+                && target.is_finite()
+                && stage.integrated_is_measurable()
+            {
+                gain_db = target - stage.integrated_lufs;
+                bound = GainBound::LoudnessTarget;
+                operands = Some((target, stage.integrated_lufs));
+            }
+
+            if let Some(ceiling) = self.true_peak_ceiling_dbtp
+                && ceiling.is_finite()
+                && stage.true_peak_dbtp.is_finite()
+            {
+                let allowed_db = ceiling - stage.true_peak_dbtp;
+                if allowed_db < gain_db {
+                    gain_db = allowed_db;
+                    bound = GainBound::TruePeakCeiling;
+                    operands = Some((ceiling, stage.true_peak_dbtp));
+                }
+            }
+
+            if let Some((demand, actual)) = operands
+                && within_measurement_resolution(demand, actual, gain_db)
+            {
+                gain_db = 0.0;
+            }
+
+            let after = if gain_db != 0.0 {
+                let linear = db_to_linear(gain_db);
+                let frames = left.len().min(right.len());
+                for sample in left[..frames].iter_mut().chain(right[..frames].iter_mut()) {
+                    *sample *= linear;
+                }
+                measure_master_at(sample_rate, left, right, oversampling)?
+            } else {
+                stage
+            };
+            (gain_db, bound, after)
         };
         let target_shortfall_db = match self.target_lufs {
             Some(target)
@@ -296,7 +431,9 @@ impl ExportPreset {
             _ => None,
         };
         let limits_reached = target_shortfall_db.is_some()
-            && (self.clipper.is_some() || bound == GainBound::TruePeakCeiling);
+            && (self.clipper.is_some()
+                || self.limiter.is_some()
+                || bound == GainBound::TruePeakCeiling);
         Some(NormalizeOutcome {
             gain_db,
             bound,
@@ -307,6 +444,31 @@ impl ExportPreset {
             limits_reached,
         })
     }
+}
+
+/// 离线零相位偏移的砖墙真峰值限幅器：补齐 `lookahead` 尾零并剥除前导延迟，保证输出长度与时间线逐样本对齐。
+pub fn apply_brickwall_limiter(
+    sample_rate: u32,
+    left: &mut [f32],
+    right: &mut [f32],
+    params: LimiterParams,
+) {
+    let frames = left.len().min(right.len());
+    if frames == 0 {
+        return;
+    }
+    let config = params.sanitised().config(sample_rate as f32);
+    let latency = config.lookahead;
+    let mut limiter = Limiter::<{ yeban_dsp::limiter::LIMITER_MAX_LOOKAHEAD }>::with_config(config);
+    let mut ext_l = Vec::with_capacity(frames + latency);
+    let mut ext_r = Vec::with_capacity(frames + latency);
+    ext_l.extend_from_slice(&left[..frames]);
+    ext_r.extend_from_slice(&right[..frames]);
+    ext_l.resize(frames + latency, 0.0);
+    ext_r.resize(frames + latency, 0.0);
+    limiter.process_stereo(&mut ext_l, &mut ext_r);
+    left[..frames].copy_from_slice(&ext_l[latency..latency + frames]);
+    right[..frames].copy_from_slice(&ext_r[latency..latency + frames]);
 }
 
 /// 残差是否**小到不能与测量本身的舍入区分**: `≤ 1 ULP`（按两个操作数里量级较大的那个取）。
@@ -1817,5 +1979,59 @@ mod codec_headroom_tests {
             lo_delta_db.abs() < 0.5,
             "1 kHz passband @ 1.75x speedup should stay within 0.5 dB, got {lo_delta_db:.2} dB"
         );
+    }
+    #[test]
+    fn integrated_loudness_servo_with_brickwall_limiter_hits_target_on_high_crest_signal() {
+        let sr = 48_000u32;
+        let frames = sr as usize * 2;
+        let mut left = vec![0.0_f32; frames];
+        let mut right = vec![0.0_f32; frames];
+        for i in 0..frames {
+            let t = i as f32 / sr as f32;
+            let bed = 0.06 * libm::sinf(2.0 * core::f32::consts::PI * 220.0 * t);
+            let burst_pos = i % (sr as usize / 4);
+            let transient = if burst_pos < 240 {
+                let env = 1.0 - (burst_pos as f32 / 240.0);
+                0.55 * env * libm::sinf(2.0 * core::f32::consts::PI * 1000.0 * t)
+            } else {
+                0.0
+            };
+            left[i] = bed + transient;
+            right[i] = bed + transient;
+        }
+        let mut l_nolim = left.clone();
+        let mut r_nolim = right.clone();
+        let nolim = ExportPreset::new(Some(-14.0), Some(-1.0))
+            .apply(sr, &mut l_nolim, &mut r_nolim)
+            .expect("nolim");
+        assert!(
+            nolim.target_shortfall_db.is_some(),
+            "high-crest signal should miss without limiter"
+        );
+
+        let mut l_lim = left;
+        let mut r_lim = right;
+        let outcome = ExportPreset::new(Some(-14.0), Some(-1.0))
+            .with_limiter(Some(LimiterParams {
+                threshold_db: -1.0,
+                ceiling_db: -1.0,
+                release_ms: 60.0,
+                lookahead: 48.0,
+                true_peak: 1.0,
+            }))
+            .apply(sr, &mut l_lim, &mut r_lim)
+            .expect("with limiter");
+        assert!(
+            (outcome.after.integrated_lufs - (-14.0)).abs() <= LOUDNESS_TARGET_TOLERANCE_LU,
+            "expected -14.0 ± 0.5 LUFS, got {} LUFS",
+            outcome.after.integrated_lufs
+        );
+        assert!(
+            outcome.after.true_peak_dbtp <= -0.95,
+            "expected true peak <= -1.0 dBTP, got {} dBTP",
+            outcome.after.true_peak_dbtp
+        );
+        assert!(outcome.target_shortfall_db.is_none());
+        assert!(outcome.crest_reduction_db > 1.0);
     }
 }

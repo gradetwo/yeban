@@ -41,6 +41,7 @@ fn dense_project() -> YebanProjectV1 {
                         pitch_bend_curve: Vec::new(),
                         syllable: None,
                         phonemes: Vec::new(),
+                        detune_cents: None,
                     },
                 );
             }
@@ -177,6 +178,7 @@ fn single_note_add_delete_move_keep_row_indices_stable() {
         pitch_bend_curve: Vec::new(),
         syllable: None,
         phonemes: Vec::new(),
+        detune_cents: None,
     };
     let add = Op::AddNote {
         track_id,

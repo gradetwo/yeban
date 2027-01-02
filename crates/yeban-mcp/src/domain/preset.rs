@@ -3430,6 +3430,86 @@ pub fn build_apply_ops(
             ));
         }
     }
+    if preset.scope == PresetScope::Track && !preset.automation_lanes.is_empty() {
+        for saved_lane in &preset.automation_lanes {
+            let target = match saved_lane.kind.as_str() {
+                "TrackVolume" => Some(AutomationTarget::TrackVolume {
+                    track_id: *track_id,
+                }),
+                "TrackPan" => Some(AutomationTarget::TrackPan {
+                    track_id: *track_id,
+                }),
+                "DeviceParam" => match (saved_lane.slot_index, saved_lane.param_index) {
+                    (Some(slot_index), Some(param_index)) => Some(AutomationTarget::DeviceParam {
+                        track_id: *track_id,
+                        slot_index,
+                        param_index,
+                    }),
+                    _ => None,
+                },
+                "Macro" => saved_lane
+                    .macro_index
+                    .map(|macro_index| AutomationTarget::Macro {
+                        track_id: *track_id,
+                        macro_index,
+                    }),
+                "MidiCc" => saved_lane
+                    .controller
+                    .map(|controller| AutomationTarget::MidiCc {
+                        track_id: *track_id,
+                        controller,
+                        channel: saved_lane.channel,
+                    }),
+                _ => None,
+            };
+            let Some(target) = target else { continue };
+            for pt in &saved_lane.points {
+                let old_point = track
+                    .automation_lanes
+                    .get(&target)
+                    .and_then(|l| l.points.get(&pt.id))
+                    .copied();
+                ops.push(Op::SetAutomationPoint {
+                    target,
+                    point_id: pt.id,
+                    old_point,
+                    new_point: *pt,
+                });
+            }
+        }
+        applied.push("automation".to_owned());
+    }
+    if preset.scope == PresetScope::Track && !preset.clips.is_empty() {
+        for saved_clip in &preset.clips {
+            let clip_id = EntityId::new();
+            let placement_id = EntityId::new();
+            let mut notes_map = BTreeMap::new();
+            for n in &saved_clip.notes {
+                let mut cloned = n.clone();
+                let new_note_id = EntityId::new();
+                cloned.id = new_note_id;
+                notes_map.insert(new_note_id, cloned);
+            }
+            let clip = yeban_model::ClipPoolEntry {
+                id: clip_id,
+                name: saved_clip.name.clone(),
+                content: yeban_model::ClipContent::Midi { notes: notes_map },
+            };
+            let placement = yeban_model::ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: saved_clip.start_tick,
+                duration_ticks: saved_clip.duration_ticks,
+                ..yeban_model::ClipPlacement::default()
+            };
+            ops.push(Op::AddClip { clip });
+            ops.push(Op::AddClipPlacement {
+                track_id: *track_id,
+                placement,
+            });
+        }
+        applied.push("clips".to_owned());
+    }
     let preset_internal_inst = preset
         .devices
         .iter()
@@ -4015,6 +4095,19 @@ pub fn build_save_preset(
     scope: PresetScope,
     overwrite: bool,
 ) -> Result<(Preset, PathBuf, bool), Fault> {
+    build_save_preset_with_options(project, track_id, name, scope, overwrite, false, false)
+}
+
+/// 支持 `include_automation` 与 `include_clips` 选项的整轨预制保存构造器。
+pub fn build_save_preset_with_options(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    name: &str,
+    scope: PresetScope,
+    overwrite: bool,
+    include_automation: bool,
+    include_clips: bool,
+) -> Result<(Preset, PathBuf, bool), Fault> {
     let track = project
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
@@ -4181,6 +4274,103 @@ pub fn build_save_preset(
                 .iter()
                 .filter(|device| device.kind == DeviceKind::InternalInstrument)
                 .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        },
+        automation_lanes: if scope == PresetScope::Track && include_automation {
+            track
+                .automation_lanes
+                .iter()
+                .filter_map(|(target, lane)| {
+                    if lane.points.is_empty() {
+                        return None;
+                    }
+                    let points: Vec<yeban_model::project::AutomationPoint> =
+                        lane.points.values().copied().collect();
+                    match target {
+                        AutomationTarget::TrackVolume { .. } => {
+                            Some(yeban_model::preset::PresetAutomationLane {
+                                kind: "TrackVolume".to_owned(),
+                                controller: None,
+                                channel: None,
+                                slot_index: None,
+                                param_index: None,
+                                macro_index: None,
+                                points,
+                            })
+                        }
+                        AutomationTarget::TrackPan { .. } => {
+                            Some(yeban_model::preset::PresetAutomationLane {
+                                kind: "TrackPan".to_owned(),
+                                controller: None,
+                                channel: None,
+                                slot_index: None,
+                                param_index: None,
+                                macro_index: None,
+                                points,
+                            })
+                        }
+                        AutomationTarget::DeviceParam {
+                            slot_index,
+                            param_index,
+                            ..
+                        } => Some(yeban_model::preset::PresetAutomationLane {
+                            kind: "DeviceParam".to_owned(),
+                            controller: None,
+                            channel: None,
+                            slot_index: Some(*slot_index),
+                            param_index: Some(*param_index),
+                            macro_index: None,
+                            points,
+                        }),
+                        AutomationTarget::Macro { macro_index, .. } => {
+                            Some(yeban_model::preset::PresetAutomationLane {
+                                kind: "Macro".to_owned(),
+                                controller: None,
+                                channel: None,
+                                slot_index: None,
+                                param_index: None,
+                                macro_index: Some(*macro_index),
+                                points,
+                            })
+                        }
+                        AutomationTarget::MidiCc {
+                            controller,
+                            channel,
+                            ..
+                        } => Some(yeban_model::preset::PresetAutomationLane {
+                            kind: "MidiCc".to_owned(),
+                            controller: Some(*controller),
+                            channel: *channel,
+                            slot_index: None,
+                            param_index: None,
+                            macro_index: None,
+                            points,
+                        }),
+                        AutomationTarget::SendGain { .. } => None,
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        },
+        clips: if scope == PresetScope::Track && include_clips {
+            track
+                .clips
+                .values()
+                .filter_map(|placement| {
+                    let clip = project.clip_pool.get(&placement.clip_id)?;
+                    let yeban_model::ClipContent::Midi { notes } = &clip.content else {
+                        return None;
+                    };
+                    Some(yeban_model::preset::PresetMidiClip {
+                        name: clip.name.clone(),
+                        start_tick: placement.start_tick,
+                        duration_ticks: placement.duration_ticks,
+                        notes: notes.values().cloned().collect(),
+                    })
+                })
                 .collect()
         } else {
             Vec::new()
@@ -4627,6 +4817,8 @@ mod tests {
             macros: Vec::new(),
             cc: BTreeMap::new(),
             devices,
+            automation_lanes: Vec::new(),
+            clips: Vec::new(),
         }
     }
 
@@ -6050,6 +6242,8 @@ mod stacked_devices_tests {
                 plugin: None,
                 ir_asset: None,
             }],
+            automation_lanes: Vec::new(),
+            clips: Vec::new(),
         };
         let plan = build_apply_ops(&project, &track_id, &preset, &["effects"])
             .expect("apply plan succeeds");
@@ -6122,6 +6316,8 @@ mod stacked_devices_tests {
             }],
             cc: BTreeMap::new(),
             devices: vec![dev],
+            automation_lanes: Vec::new(),
+            clips: Vec::new(),
         };
         // Subset apply skips the out-of-range param_index cleanly without failing later.
         let subset = build_apply_ops(&project, &track_id, &preset, &["effects", "macros"])

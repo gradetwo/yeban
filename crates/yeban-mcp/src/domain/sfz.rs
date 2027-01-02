@@ -1541,6 +1541,18 @@ pub struct SfzLoad {
     pub cc_seed_defaults: BTreeMap<u16, u8>,
 }
 
+/// 解析器告警的统一 JSON 形态（装载与 standalone 预览共用同一口径）。
+fn parser_warning_value(warning: &Warning) -> serde_json::Value {
+    serde_json::json!({
+        "code": "sfzParserWarning",
+        "severity": "warning",
+        "blocking": false,
+        "display": warning.to_string(),
+        "detail": format!("{warning:?}"),
+        "hint": "解析器对这份 SFZ 的某条声明做了降级或钳位；按 display 修正文件后重新装载。⛔ 不是装载失败，但⛔ 也不代表文件被原样执行。",
+    })
+}
+
 impl SfzLoad {
     /// 装载的样本来源**汇总文案**（如实：读到就点名文件，读不到就说原因）。
     #[must_use]
@@ -1809,16 +1821,7 @@ impl SfzLoad {
     pub fn parser_warnings_value(&self) -> Vec<serde_json::Value> {
         self.parser_warnings
             .iter()
-            .map(|warning| {
-                serde_json::json!({
-                    "code": "sfzParserWarning",
-                    "severity": "warning",
-                    "blocking": false,
-                    "display": warning.to_string(),
-                    "detail": format!("{warning:?}"),
-                    "hint": "解析器对这份 SFZ 的某条声明做了降级或钳位；按 display 修正文件后重新装载。⛔ 不是装载失败，但⛔ 也不代表文件被原样执行。",
-                })
-            })
+            .map(parser_warning_value)
             .collect()
     }
 
@@ -3880,6 +3883,8 @@ pub struct SfzWavArtifact {
     pub notes_with_eg_or_lfo: u64,
     /// Unapplied opcode families detected across matched regions during standalone preview rendering.
     pub preview_unapplied_opcodes: Vec<&'static str>,
+    /// 装载该乐器时的解析器降级/钳位告警（与 `yeban_load_sfz` 同源，预览不得静默吞掉）。
+    pub parser_warnings: Vec<Warning>,
     /// ⭐ 活跃工程 MIDI 片段里的**原始音符数**（⛔ 未过 `note` 音高过滤、未过概率门）。
     pub notes_in_project: u64,
     /// ⭐ 排程里**真的落在输出窗口内**（`start_frame < frames`）的音符数。
@@ -4112,7 +4117,11 @@ impl SfzWavArtifact {
                 );
             }
         }
-        let mut warnings: Vec<serde_json::Value> = Vec::new();
+        let mut warnings: Vec<serde_json::Value> = self
+            .parser_warnings
+            .iter()
+            .map(parser_warning_value)
+            .collect();
         if !self.sample_failures.is_empty() {
             // T-FIX-2020567：命中缺层样本的音符渲染成数字静音时，回执必须
             // 点名读不到的样本，不得 warnings=null 静默假 ok。

@@ -156,14 +156,13 @@ pub fn plan(
 pub fn describe(import: &MusicXmlImport) -> Value {
     let losses_val: Value = serde_json::from_str(&import.losses.to_json())
         .unwrap_or_else(|_| Value::String(import.losses.to_json()));
-    let ignored_total =
-        usize::try_from(import.ignored_elements.values().sum::<u64>()).unwrap_or(usize::MAX);
+    let ignored_total = yeban_midi::musicxml::element_occurrences_total(&import.ignored_elements);
     let unsupported_total =
-        usize::try_from(import.unsupported_elements.values().sum::<u64>()).unwrap_or(usize::MAX);
-    let loss_total = import.losses.loss_total()
-        + import.lyric_counts.dropped
-        + ignored_total
-        + unsupported_total;
+        yeban_midi::musicxml::element_occurrences_total(&import.unsupported_elements);
+    let loss_total =
+        import
+            .losses
+            .musicxml_loss_total(import.lyric_counts, ignored_total, unsupported_total);
     let warnings = if loss_total > 0 {
         vec![json!({
             "code": "musicxmlImportLosses",

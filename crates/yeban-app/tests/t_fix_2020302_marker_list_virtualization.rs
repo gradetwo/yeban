@@ -37,6 +37,8 @@ fn items(markers: &[PlaybackMarker]) -> Vec<MarkerListItem> {
             tick: i32::try_from(m.tick).unwrap_or(i32::MAX),
             display: format!("{} · {} tick", m.label, m.tick).into(),
             is_cue: false,
+            stack_index: 0,
+            stack_rows: 1,
         })
         .collect()
 }

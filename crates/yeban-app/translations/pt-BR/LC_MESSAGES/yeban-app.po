@@ -2938,11 +2938,14 @@ msgstr "Slot vazio"
 msgid "逐格激发状态"
 msgstr "Estado de disparo por célula"
 
-msgid "淡入置为 24 tick"
-msgstr "Fade-in para 24 ticks"
+msgid "淡入置为 {} tick"
+msgstr "Fade-in para {} ticks"
 
-msgid "淡出置为 24 tick"
-msgstr "Fade-out para 24 ticks"
+msgid "淡出置为 {} tick"
+msgstr "Fade-out para {} ticks"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{} limitado a {} ticks (limite do clipe {} ticks, solicitado {} ticks)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "Ativar/desativar metrônomo ({0}+Alt+N)"
@@ -9259,3 +9262,136 @@ msgstr "Colar recusado: a faixa de destino {} está congelada, clipes ({}) não 
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "Colar não teve efeito: a área de transferência não contém clipes copiados. Selecione clipes e pressione Ctrl+C primeiro."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Música inteira (sem conteúdo reproduzível: nenhuma faixa participa da renderização)"
+
+msgid "参与渲染：{}"
+msgstr "Renderizando: {}"
+
+msgid "（已排除：{}）"
+msgstr "(excluídas: {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "A música inteira não tem conteúdo reproduzível: após o filtro de mudo/solo, nenhuma faixa participa da renderização. Ajuste mudo/solo ou informe uma duração explícita em segundos para exportar silêncio."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Ajuste mudo/solo ou informe uma duração explícita em segundos para exportar silêncio e tente novamente"
+
+msgid "已达下限"
+msgstr "No limite mínimo"
+
+msgid "已达上限"
+msgstr "No limite máximo"
+
+msgid "下限"
+msgstr "MIN"
+
+msgid "上限"
+msgstr "MAX"
+msgid "（有 {} 项未导入：忽略 {} 类/{} 项，未支持 {} 类/{} 项；点「查看详情」看逐项清单）"
+msgstr " ({} itens não importados: ignorados {} classes/{} itens, não suportados {} classes/{} itens; clique em \"Ver detalhes\" para a lista)"
+
+msgid "收起详情"
+msgstr "Ocultar detalhes"
+
+msgid "查看 MusicXML 导入损耗详情"
+msgstr "Ver detalhes de perdas da importação MusicXML"
+
+msgid "收起 MusicXML 导入损耗详情"
+msgstr "Ocultar detalhes de perdas da importação MusicXML"
+msgid "已取消自动化点拖动：已保持原值，未修改工程。"
+msgstr "Arraste do ponto de automação cancelado: valor original mantido; projeto inalterado."
+
+msgid "[yeban-app] 已取消自动化点拖动：保持原值，未修改工程"
+msgstr "[yeban-app] arraste do ponto de automação cancelado: valor original mantido; projeto inalterado"
+
+msgid "预检工作线程启动失败：{}"
+msgstr "Falha ao iniciar a thread de pré-verificação de exportação: {}"
+
+msgid "选中的标记 `{raw}` 不是 placement cue（缺少 cue: 前缀），无法按 Cue 范围导出。"
+msgstr "O marcador selecionado `{raw}` não é um cue de posicionamento (falta o prefixo cue:); não é possível exportar como intervalo de cue."
+
+msgid "选中的 placement cue id `{placement_raw}` 不是合法实体 id，无法解析导出区间。"
+msgstr "O id do cue de posicionamento selecionado `{placement_raw}` não é um id de entidade válido; não é possível resolver o intervalo de exportação."
+
+msgid "选中的 placement cue `{placement_raw}` 不在当前工程中（可能已删除或被替换）；请重新选择 Cue。"
+msgstr "O cue de posicionamento selecionado `{placement_raw}` não está no projeto atual (pode ter sido excluído ou substituído); selecione um cue novamente."
+
+msgid "选中的 placement cue `{placement_raw}` 的宿主片段已不存在，无法解析导出区间。"
+msgstr "O clipe hospedeiro do cue de posicionamento selecionado `{placement_raw}` não existe mais; não é possível resolver o intervalo de exportação."
+
+msgid "选中的 placement cue `{}` 的宿主片段时长为 0，无法解析导出区间。"
+msgstr "O clipe hospedeiro do cue de posicionamento selecionado `{}` tem duração zero; não é possível resolver o intervalo de exportação."
+
+msgid "选中的 placement cue `{}` 的区间终点溢出 tick 上限。"
+msgstr "O fim do intervalo do cue de posicionamento selecionado `{}` excede o limite de ticks."
+
+msgid "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间，不静默回落全曲。"
+msgstr "Intervalo de exportação desconhecido `{}`; escolha música inteira / loop / clipe selecionado / início-fim personalizados / seção / intervalo de cue; não haverá retorno silencioso à música inteira."
+
+msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
+msgstr "Intervalo de exportação desconhecido `{requested}`; escolha música inteira / loop / clipe selecionado / início-fim personalizados / seção / intervalo de cue."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "A exclusão em lote de faixas foi rejeitada: a faixa “{}” está congelada; descongele-a primeiro"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "A exclusão em lote de faixas foi rejeitada: {} faixas estão congeladas ({}); descongele-as primeiro"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "A exclusão em lote de faixas foi rejeitada: as faixas selecionadas não podem ser excluídas agora; verifique a seleção e tente novamente."
+
+msgid "主总线（Master）不可删除"
+msgstr "O bus principal (Master) não pode ser excluído"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "Não há faixas exibíveis neste projeto para excluir"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "Marcador {} · {} · {} · {} ticks"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "Marcador · {} · {} · {} ticks"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} ticks"
+
+msgid "Cue"
+msgstr "Marcador"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "Não há marcador para renomear na posição atual do playhead ou antes"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "O marcador a renomear não existe mais; o nome não foi alterado."
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "Abrir editor de forma de onda/amostra (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "Abrir editor de forma de onda/amostra"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "Abrir editor de forma de onda/amostra (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "Editor de forma de onda · Editor de amostra"
+
+msgid "音频片段波形峰值视图"
+msgstr "Vista de picos da forma de onda do clipe de áudio"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "Sem picos de forma de onda · veja o status abaixo"
+
+msgid "片段信息：{}"
+msgstr "Info do clipe: {}"
+
+msgid "波形编辑器状态：{}"
+msgstr "Status do editor de forma de onda: {}"
+
+msgid "波形编辑器"
+msgstr "Editor de forma de onda"
+
+msgid "波形编辑器 [E]"
+msgstr "Editor de forma de onda [E]"

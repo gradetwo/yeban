@@ -3,6 +3,18 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// 离线渲染/导出重活线程：模态物理建模声部在默认 2 MiB 线程栈上构造会栈溢出，
+/// 预检与导出 worker 统一给足 64 MiB 栈（同一口径只定义一次）。
+fn spawn_render_worker(
+    name: &str,
+    work: impl FnOnce() + Send + 'static,
+) -> std::io::Result<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name(name.to_owned())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(work)
+}
+
 /// **六个模块入口的接线**：`.slint` 的按钮 → 已经存在的模块实现。
 pub fn wire_module_actions(
     ui: &MainWindow,
@@ -103,6 +115,11 @@ pub(super) static PENDING_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::Jo
 pub(super) static WAV_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// T-FIX-2021014：取消收尾窗口内用户再次点击导出 ⇒ 记为排队，旧 worker
+/// 终局后在对话框仍打开时自动重开一次导出，绝不静默吞掉点击。
+static WAV_EXPORT_RESTART_QUEUED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// 当前 WAV 导出 worker 的取消令牌。与 `WAV_EXPORT_IN_FLIGHT` 同生共死：
 pub(super) static WAV_EXPORT_CANCEL: std::sync::Mutex<
     Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -156,6 +173,7 @@ pub fn reset_midi_export_in_flight_for_test() {
 /// 不启动渲染线程，也不读盘；终局由 `reset_wav_export_in_flight_for_test` 清场。
 pub fn arm_wav_export_cancel_for_test() {
     WAV_EXPORT_IN_FLIGHT.store(true, std::sync::atomic::Ordering::SeqCst);
+    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
         *slot = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
             false,
@@ -163,9 +181,10 @@ pub fn arm_wav_export_cancel_for_test() {
     }
 }
 
-/// 判据专用：清掉 WAV 在途标志与取消令牌，避免同进程后续判据受影响。
+/// 判据专用：清掉 WAV 在途标志、排队重导出标志与取消令牌，避免同进程后续判据受影响。
 pub fn reset_wav_export_in_flight_for_test() {
     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
         *slot = None;
     }
@@ -206,6 +225,8 @@ pub struct StemsProgressSnapshot {
     pub track_done: u64,
     /// 当前轨需渲染的总帧数（未进入逐轨渲染时为 0）。
     pub track_total: u64,
+    /// T-FIX-2021013：本批启动时捕获的未合并提案数（在途状态行披露用）。
+    pub pending_proposals: usize,
 }
 
 impl StemsProgressSnapshot {
@@ -219,6 +240,7 @@ impl StemsProgressSnapshot {
             track_percent: -1,
             track_done: 0,
             track_total: 0,
+            pending_proposals: 0,
         }
     }
 }
@@ -436,11 +458,16 @@ pub fn apply_pending_stems_progress(ui: &MainWindow) -> bool {
         return false;
     }
     let snapshot = some_or_return!(last_stems_progress_opt(), false);
-    let text = stems_progress_text_with_track(
-        current_language(),
-        snapshot.done,
-        snapshot.total,
-        snapshot.current.as_deref(),
+    let lang = current_language();
+    let text = crate::open::append_export_pending_warning(
+        &stems_progress_text_with_track(
+            lang,
+            snapshot.done,
+            snapshot.total,
+            snapshot.current.as_deref(),
+        ),
+        snapshot.pending_proposals,
+        lang,
     );
     let elapsed = STEMS_EXPORT_STARTED
         .lock()
@@ -520,6 +547,15 @@ pub fn apply_stems_export_outcome(ui: &MainWindow) -> bool {
                 } else {
                     format!("{cancelled_line} · 尚未开始渲染，未生成文件")
                 };
+                let pending_count = report
+                    .pending_disclosure
+                    .as_ref()
+                    .map_or(0, |pending| pending.count);
+                let cancelled_line = crate::open::append_export_pending_warning(
+                    &cancelled_line,
+                    pending_count,
+                    lang,
+                );
                 crate::toast::notify(ui, cancelled_line.clone(), false);
                 // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，否则仍保留
                 // 最后一条在途进度文本。
@@ -2596,6 +2632,12 @@ pub(super) enum SoundLibraryUsePackStatus {
         pack_name: String,
         track_name: String,
     },
+    /// 包里的 SFZ 不可用或缺引用样本：拒绝绑定并如实披露原因（保留原音源）。
+    Rejected {
+        pack_name: String,
+        track_name: String,
+        reason: String,
+    },
 }
 
 impl SoundLibraryUsePackStatus {
@@ -2680,6 +2722,11 @@ impl SoundLibraryUsePackStatus {
                 pack_name,
                 track_name,
             } => crate::l9!(lang; format!("已把「{pack_name}」用到「{track_name}」。回到工程按播放就有声音。"); format!( "“{pack_name}” is now used on “{track_name}”. Go back to the project and press play to hear it." ); format!( "« {pack_name} » est désormais utilisé sur « {track_name} ». Retournez au projet et lancez la lecture pour l’entendre." ); format!( "«{pack_name}» ya se usa en «{track_name}». Vuelve al proyecto y pulsa reproducir para escucharlo." ); format!( "«{pack_name}» agora está sendo usado em «{track_name}». Volte ao projeto e pressione reproduzir para ouvi-lo." ); format!( "「{pack_name}」を「{track_name}」で使うようにしました。プロジェクトに戻って再生すると音が聞こえます。" ); format!( "“{pack_name}”을(를) “{track_name}”에서 사용하도록 했습니다. 프로젝트로 돌아가 재생을 누르면 소리가 납니다." ); format!( "«{pack_name}» теперь используется на «{track_name}». Вернитесь к проекту и нажмите воспроизведение, чтобы услышать звук." ); format!( "„{pack_name}“ wird jetzt auf „{track_name}“ verwendet. Gehen Sie zurück zum Projekt und drücken Sie Wiedergabe, um es zu hören." )),
+            Self::Rejected {
+                pack_name,
+                track_name,
+                reason,
+            } => crate::l9!(lang; format!("无法把「{pack_name}」用到「{track_name}」：{reason}。当前音源保持不变。"); format!( "Can't use “{pack_name}” on “{track_name}”: {reason}. The current sound is unchanged." ); format!( "Impossible d'utiliser « {pack_name} » sur « {track_name} » : {reason}. Le son actuel reste inchangé." ); format!( "No se puede usar «{pack_name}» en «{track_name}»: {reason}. El sonido actual no cambia." ); format!( "Não é possível usar «{pack_name}» em «{track_name}»: {reason}. O som atual foi mantido." ); format!( "「{pack_name}」を「{track_name}」で使えません：{reason}。現在の音源はそのままです。" ); format!( "“{pack_name}”을(를) “{track_name}”에서 사용할 수 없습니다: {reason}. 현재 음원은 그대로 유지됩니다." ); format!( "Не удаётся использовать «{pack_name}» на «{track_name}»: {reason}. Текущий звук сохранён." ); format!( "„{pack_name}“ kann nicht auf „{track_name}“ verwendet werden: {reason}. Der aktuelle Sound bleibt unverändert." )),
         }
     }
 }
@@ -6624,6 +6671,12 @@ pub(super) fn wire_sound_library_dialog_inner(
                         crate::sfz_load::SfzRoots::none(),
                     )
                 };
+                // 绑定前在同一个工作线程做与本地选取共用的可播放性校验
+                // （0-region/解析失败/引用样本缺失）：绝不把缺样本 SFZ 当成功绑上。
+                let validated = found.map(|path| {
+                    crate::missing_sounds::validate_local_sfz(std::path::Path::new(&path))
+                        .map(|()| path)
+                });
                 let _ = weak_done.upgrade_in_event_loop(move |ui| {
                     if USE_PACK_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
                         return;
@@ -6632,14 +6685,31 @@ pub(super) fn wire_sound_library_dialog_inner(
                     else {
                         return;
                     };
-                    let Some(path) = found else {
-                        ui.set_sound_library_status(
-                            SoundLibraryUsePackStatus::Incomplete { pack_name }
-                                .text_in(current_language())
+                    let path = match validated {
+                        Some(Ok(path)) => path,
+                        Some(Err(reject)) => {
+                            let lang = current_language();
+                            ui.set_sound_library_status(
+                                SoundLibraryUsePackStatus::Rejected {
+                                    pack_name,
+                                    track_name,
+                                    reason: reject.reason_in(lang),
+                                }
+                                .text_in(lang)
                                 .into(),
-                        );
-                        ui.set_sound_library_status_is_error(true);
-                        return;
+                            );
+                            ui.set_sound_library_status_is_error(true);
+                            return;
+                        }
+                        None => {
+                            ui.set_sound_library_status(
+                                SoundLibraryUsePackStatus::Incomplete { pack_name }
+                                    .text_in(current_language())
+                                    .into(),
+                            );
+                            ui.set_sound_library_status_is_error(true);
+                            return;
+                        }
                     };
                     if commit_sampler_binding(
                         &ui,
@@ -7017,6 +7087,9 @@ fn schedule_export_preflight(
     let Some(project) = port.project_snapshot_arc() else {
         return;
     };
+    super::project_io::set_export_wav_render_tracks(ui, &project);
+    // 新预检先清旧 SFZ 缺样本披露；成功返回后由同源解码报告重新写入。
+    update_export_wav_disclosure(ui, |disclosure| disclosure.sfz_missing = None);
     let (sample_rate, bit_depth, seconds, channels) = match parse_wav_export_options(ui) {
         Ok(options) => options,
         Err(reason) => {
@@ -7042,11 +7115,26 @@ fn schedule_export_preflight(
             return;
         }
     };
+    let project_end_seconds =
+        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32);
+    if super::project_io::export_hits_undisclosed_default(
+        &range,
+        ui.get_export_wav_seconds_auto(),
+        seconds,
+        project_end_seconds,
+    ) {
+        let reason = super::project_io::export_no_playable_content_reason();
+        update_export_wav_disclosure(ui, |disclosure| {
+            disclosure.measurement = ExportMeasurementLine::Empty;
+            disclosure.preflight = ExportPreflightLine::Incomplete { reason };
+        });
+        return;
+    }
     let (seconds_override, frames_override) = export_duration_overrides(
         &range,
         ui.get_export_wav_seconds_auto(),
         seconds,
-        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32),
+        project_end_seconds,
     );
     let mut wav_options = crate::export_wav::WavExportOptions::resolve(
         &project,
@@ -7080,7 +7168,10 @@ fn schedule_export_preflight(
         .map(|(instrument, path)| (instrument, Some(path)));
     let (generation, cancel) = begin_export_preflight();
     let weak_pf = weak.clone();
-    std::thread::spawn(move || {
+    let weak_pf_spawn_error = weak.clone();
+    // 基线 882c9e137 合并的模态物理建模声部（CoupledModalSlot/ModalInstrumentVoice）
+    // 在默认 2 MiB 工作线程栈上构造会栈溢出；预检线程显式给足栈，避免打开导出框即崩。
+    let spawned = spawn_render_worker("export-preflight", move || {
         let assets_refs: Vec<_> = assets_shared
             .iter()
             .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
@@ -7097,6 +7188,15 @@ fn schedule_export_preflight(
         ) else {
             return;
         };
+        // 与 MCP render_master 同源：缺样本披露只从本次渲染的
+        // `sfz_decoded` 计算，不另外扫描 SFZ 路径。
+        let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
+            .tracks
+            .iter()
+            .map(|(id, track)| (*id, track.name.clone()))
+            .collect();
+        let sfz_missing =
+            super::project_io::SfzMissingFact::from_decoded(&metrics.sfz_decoded, &sfz_track_names);
         let _ = weak_pf.upgrade_in_event_loop(move |ui| {
             if !export_preflight_is_current(generation)
                 || !ui.get_export_wav_open()
@@ -7150,9 +7250,19 @@ fn schedule_export_preflight(
             update_export_wav_disclosure(&ui, |disclosure| {
                 disclosure.preflight = preflight;
                 disclosure.measurement = measurement;
+                disclosure.sfz_missing = sfz_missing;
             });
         });
     });
+    if let Err(error) = spawned {
+        let reason = crate::trf!("预检工作线程启动失败：{}", error);
+        let _ = weak_pf_spawn_error.upgrade_in_event_loop(move |ui| {
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.measurement = ExportMeasurementLine::Empty;
+                disclosure.preflight = ExportPreflightLine::Incomplete { reason };
+            });
+        });
+    }
 }
 
 /// 与 [`wire_module_actions_with_capture`] 相同，但 `paths` 是**可更新**的共享状态。
@@ -7163,6 +7273,9 @@ pub fn wire_module_actions_with_shared(
     capture: Option<MidiInCapture>,
     picker: Rc<dyn crate::file_picker::FilePicker>,
 ) -> MidiInState {
+    if let Some(live) = port.as_ref() {
+        super::roll_editing::remember_active_undo_port(live);
+    }
     wire_rename_project(ui, port.clone());
     wire_project_info(ui, port.clone());
     let loaded_sfz: LoadedSfz = Rc::new(RefCell::new(None));
@@ -7238,25 +7351,53 @@ pub fn wire_module_actions_with_shared(
                     }
                 }
             }
-            ui.set_export_wav_range_mode("full".into());
+            // T-FIX-2020947：重开对话框时若已有选中的 placement cue，则自动引用其
+            // 摆放区间；上一轮是 Cue 而本次未选中 cue 时不得静默回全曲，必须可见披露。
+            let previous_mode = ExportRangeMode::from_text(ui.get_export_wav_range_mode().trim());
+            let has_selected_cue = !ui.get_selected_marker_cue_id().trim().is_empty();
+            let reset_from_cue = previous_mode == Some(ExportRangeMode::Cue) && !has_selected_cue;
+            if has_selected_cue {
+                ui.set_export_wav_range_mode("cue".into());
+            } else {
+                ui.set_export_wav_range_mode("full".into());
+            }
+            let mut cue_preflight_range: Option<super::project_io::ExportRangeSelection> = None;
             if port_for_seed
                 .as_ref()
                 .and_then(|port| {
                     port.with_project(|project| {
                         init_export_range_inputs(&ui, project);
                         refresh_export_range_controls(&ui, project);
+                        if ui.get_export_wav_range_mode() == "cue" {
+                            let hz = super::project_io::project_sample_rate_hz(&ui, project);
+                            if let Ok(range) = resolve_export_range(&ui, project, hz)
+                                && range.mode == ExportRangeMode::Cue
+                            {
+                                cue_preflight_range = Some(range);
+                            }
+                        }
                     })
                 })
                 .is_none()
             {
                 ui.set_export_wav_cycle_range_available(false);
                 ui.set_export_wav_selection_range_available(false);
+                ui.set_export_wav_cue_range_available(false);
                 ui.set_export_wav_section_options(slint::ModelRc::new(slint::VecModel::<
                     SharedString,
                 >::from(
                     Vec::new()
                 )));
                 set_export_wav_range_readout(&ui, ExportRangeReadout::Mode(ExportRangeMode::Full));
+            }
+            if reset_from_cue {
+                let seconds = ui
+                    .get_export_wav_seconds()
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
+                set_export_wav_range_readout(&ui, ExportRangeReadout::FullResetFromCue { seconds });
             }
             // T-FIX-2019878 E：同会话重开带回的固定采样率档与工程率不一致时
             // 打开即内联告警，不等点导出才报错（值本身保留，用户可改回 auto）。
@@ -7301,6 +7442,8 @@ pub fn wire_module_actions_with_shared(
                 ExportPreflightLine::MissingAssets {
                     count: missing_assets,
                 }
+            } else if let Some(range) = cue_preflight_range {
+                ExportPreflightLine::CueRange(range)
             } else {
                 ExportPreflightLine::Idle
             };
@@ -7311,6 +7454,7 @@ pub fn wire_module_actions_with_shared(
                 // T-FIX-2020952：打开即披露未合并提案（本次仅导出主分支）。
                 disclosure.pending_proposals =
                     export_pending_proposal_count(port_for_seed.as_deref());
+                disclosure.sfz_missing = None;
             });
             ui.set_export_wav_has_output(false);
             ui.set_export_wav_exporting(wav_export_in_flight());
@@ -7321,6 +7465,12 @@ pub fn wire_module_actions_with_shared(
                 close_startup_chooser(&ui);
             }
             ui.set_export_wav_open(true);
+            if reset_from_cue {
+                let message =
+                    super::project_io::cue_range_reset_message_in(super::current_language());
+                ui.set_show_floating_toast(true);
+                crate::toast::notify(&ui, message, true);
+            }
             ui.invoke_focus_export_wav_dialog();
             // P0-3: asynchronously preflight the pending export range using the exact
             // render path (also warms GUI_PCM_CACHE so pressing Export reuses PCM).
@@ -7406,6 +7556,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_select_export_range(move |requested: SharedString| {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 report_notice(&ui, "没有撤销端口 ⇒ 拿不到当前工程的范围事实源", true);
                 return;
@@ -7439,6 +7592,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_export_wav_custom_range_edited(move || {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 return;
             };
@@ -7452,6 +7608,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_export_wav_section_step(move |step: i32| {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 report_notice(&ui, "没有撤销端口 ⇒ 拿不到当前工程的章节", true);
                 return;
@@ -7483,6 +7642,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_export_wav_seconds_edited(move || {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 return;
             };
@@ -7597,6 +7759,28 @@ pub fn wire_module_actions_with_shared(
             // 对话框披露同一事实（中途合并/新增不改写本次未包含口径）。
             capture_export_pending_proposals(&ui, port.as_deref());
             let started = std::time::Instant::now();
+            // T-FIX-2021014：取消已受理、worker 尚未收手时再点导出：不得静默
+            // 丢掉点击。记一次排队重导出，并在对话框预检行/状态/toast 同步给出
+            // 可见披露；旧 worker 终局回调会消费排队标志并自动重开导出。
+            if ui.get_export_wav_cancelling() {
+                if WAV_EXPORT_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst) {
+                    if !WAV_EXPORT_RESTART_QUEUED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                        let message = wav_export_cancel_queued_text(current_language());
+                        update_export_wav_disclosure(&ui, |disclosure| {
+                            disclosure.preflight = ExportPreflightLine::CancelQueued;
+                        });
+                        ui.set_module_status_text(message.into());
+                        ui.set_module_status_succeeded(true);
+                        crate::toast::notify(&ui, message, false);
+                        ui.set_show_floating_toast(true);
+                    }
+                    module_trace("export-wav", started, ui.get_module_status().as_str());
+                    return;
+                }
+                // 无在途 worker 却残留 cancelling ⇒ 陈旧确认态，不得据此永久排队；
+                // 清掉后按正常导出路径重新受理本次点击。
+                ui.set_export_wav_cancelling(false);
+            }
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
                 export_wav_default_target_for_current(
@@ -7721,12 +7905,33 @@ pub fn wire_module_actions_with_shared(
                     return;
                 }
             };
+            super::project_io::set_export_wav_render_tracks(&ui, &project);
+            let project_end_seconds = crate::export_wav::project_audible_end_seconds(&project)
+                .map(|seconds| seconds as f32);
+            if super::project_io::export_hits_undisclosed_default(
+                &range,
+                ui.get_export_wav_seconds_auto(),
+                seconds,
+                project_end_seconds,
+            ) {
+                let message = super::project_io::export_no_playable_content_reason();
+                let next = crate::tr!(
+                    "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+                );
+                let receipt = module_receipt(
+                    "export-wav",
+                    &module_error_fields_with_next("no-playable-content", &message, &next),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                disclose_export_wav_failure(&ui, None, &message, &next, &next);
+                module_trace("export-wav", started, &receipt);
+                return;
+            }
             let (seconds_override, frames_override) = export_duration_overrides(
                 &range,
                 ui.get_export_wav_seconds_auto(),
                 seconds,
-                crate::export_wav::project_audible_end_seconds(&project)
-                    .map(|seconds| seconds as f32),
+                project_end_seconds,
             );
             let mut wav_options = crate::export_wav::WavExportOptions::resolve(
                 &project,
@@ -7953,7 +8158,7 @@ pub fn wire_module_actions_with_shared(
                 disclosure.result = ExportResultLine::Empty;
             });
             ui.set_export_wav_has_output(false);
-            let worker = std::thread::spawn(move || {
+            let spawn_result = spawn_render_worker("export-wav", move || {
                 // ISS-MYACM2TE-CFBB18：先清扫同目录同目标前缀的自家残留临时文件（上次强杀留下的
                 // `.yeban.tmp-*`）；只认自家命名模式，删不掉的路径+字节数随回执/告警响亮披露。
                 let stale_lang = current_language();
@@ -8004,6 +8209,11 @@ pub fn wire_module_actions_with_shared(
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                         *slot = None;
                     }
+                    // T-FIX-2021014：取消收尾期排队的重导出在旧终局清场后启动；
+                    // 若用户已关闭对话框则不再后台偷偷重开。
+                    let restart_queued = WAV_EXPORT_RESTART_QUEUED
+                        .swap(false, std::sync::atomic::Ordering::SeqCst)
+                        && ui.get_export_wav_open();
                     let has_output = result.is_ok();
                     let (
                         receipt,
@@ -8023,6 +8233,13 @@ pub fn wire_module_actions_with_shared(
                             } = execution;
                             let landed = report.path.display().to_string();
                             let sfz_counts = sfz_export_counts(&report.sfz_decoded);
+                            let sfz_missing_fact = super::project_io::SfzMissingFact::from_decoded(
+                                &report.sfz_decoded,
+                                &sfz_track_names,
+                            );
+                            let sfz_warning = sfz_missing_fact
+                                .as_ref()
+                                .map(super::project_io::SfzMissingFact::render);
                             let mut fields = vec![
                                 "outcome=ok".to_owned(),
                                 format!("path={landed}"),
@@ -8207,11 +8424,8 @@ pub fn wire_module_actions_with_shared(
                                 ));
                                 warnings.push(format!("⚠ 导出缺少音频素材：{summary}"));
                             }
-                            if let Some(sfz_warning) = sfz_export_warning_with_details(
-                                &report.sfz_decoded,
-                                &sfz_track_names,
-                            ) {
-                                warnings.push(sfz_warning);
+                            if let Some(sfz_warning) = &sfz_warning {
+                                warnings.push(sfz_warning.clone());
                             }
                             if let Some(note) = report.source_coexistence_notes.first() {
                                 warnings.push(format!("⚠ {note}"));
@@ -8227,13 +8441,17 @@ pub fn wire_module_actions_with_shared(
                             );
                             // toast 文本按完成当刻语言生成一次；对话框四行则只落事实快照，
                             // 之后切换语言由 refresh_export_wav_disclosure_language 重渲染。
-                            let success_line = export_success_line(
+                            let mut success_line = export_success_line(
                                 report.container,
                                 &range_for_result,
                                 report.render_empty,
                                 &durability_clause,
                                 &landed,
                             );
+                            if let Some(sfz_missing) = &sfz_warning {
+                                success_line.push_str(" · ");
+                                success_line.push_str(sfz_missing);
+                            }
                             let report_path_for_last_output = report.path.clone();
                             let preflight_fact = if auto_limiter_engaged {
                                 ExportPreflightLine::DoneAutoLimiter {
@@ -8259,6 +8477,7 @@ pub fn wire_module_actions_with_shared(
                                         range: range_for_disclosure,
                                         report: Box::new(report_for_result),
                                     };
+                                    slot.sfz_missing = sfz_missing_fact;
                                 });
                             if let Ok(mut slot) = last_output_for_worker.lock() {
                                 *slot = Some(report_path_for_last_output.clone());
@@ -8342,7 +8561,7 @@ pub fn wire_module_actions_with_shared(
                         );
                         report_export_success(&ui, &line);
                     }
-                    if cancelled {
+                    if cancelled && !restart_queued {
                         // T-FIX-2020895：取消到达终局的同一时刻把 toast 同步
                         // 换成已取消终局文案（与覆盖取消路径、对话框结果行
                         // 同一句），不得停留在「正在取消导出…」等定时器过期。
@@ -8357,16 +8576,40 @@ pub fn wire_module_actions_with_shared(
                         report_export_success(&ui, &cancelled_line);
                     }
                     module_trace("export-wav", started, &receipt);
+                    if restart_queued {
+                        ui.invoke_export_wav();
+                    }
                     // T-FIX-2020617：WAV 导出终局后，若有等待中的关闭请求按最新状态续跑。
                     super::aether_help::notify_close_busy_finished(&ui);
                 });
                 if scheduled.is_err() {
                     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                         *slot = None;
                     }
                 }
             });
+            let worker = match spawn_result {
+                Ok(worker) => worker,
+                Err(error) => {
+                    WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
+                    if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
+                        *slot = None;
+                    }
+                    let reason = crate::trf!("导出工作线程启动失败：{}", error);
+                    let next = crate::tr!("关闭其他占用内存的程序后重试导出。");
+                    let receipt = module_receipt(
+                        "export-wav",
+                        &module_error_fields_with_next("worker-spawn-failed", &reason, &next),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    disclose_export_wav_failure(&ui, None, &reason, &next, &next);
+                    module_trace("export-wav", started, &receipt);
+                    return;
+                }
+            };
             if let Ok(mut pending) = PENDING_EXPORT_WORKER.lock() {
                 *pending = Some(worker);
             }
@@ -8810,14 +9053,62 @@ pub fn wire_module_actions_with_shared(
                                     skips.detail
                                 )
                             });
-                    let receipt = module_receipt(action, &fields);
-                    let alert = if skip_alert.is_empty() {
+                    let alert = if action == "import-musicxml" {
+                        let (
+                            ignored_classes,
+                            ignored_occurrences,
+                            unsupported_classes,
+                            unsupported_occurrences,
+                        ) = report
+                            .skipped_elements
+                            .as_ref()
+                            .map_or((0, 0, 0, 0), |skips| {
+                                (
+                                    skips.ignored_classes,
+                                    skips.ignored_occurrences,
+                                    skips.unsupported_classes,
+                                    skips.unsupported_occurrences,
+                                )
+                            });
+                        let loss_total = report.losses.musicxml_loss_total(
+                            report.lyrics,
+                            usize::try_from(ignored_occurrences).unwrap_or(usize::MAX),
+                            usize::try_from(unsupported_occurrences).unwrap_or(usize::MAX),
+                        );
+                        fields.push(format!("lossTotal={loss_total}"));
+                        fields.push(format!("ignoredElements={ignored_classes}"));
+                        fields.push(format!("ignoredOccurrences={ignored_occurrences}"));
+                        fields.push(format!("unsupportedElements={unsupported_classes}"));
+                        fields.push(format!("unsupportedOccurrences={unsupported_occurrences}"));
+                        if loss_total == 0 {
+                            String::new()
+                        } else {
+                            let (ignored_detail, unsupported_detail) = report
+                                .skipped_elements
+                                .as_ref()
+                                .map_or((String::new(), String::new()), |skips| {
+                                    (
+                                        skips.ignored_detail.clone(),
+                                        skips.unsupported_detail.clone(),
+                                    )
+                                });
+                            let other_detail = if loss_line.is_empty() {
+                                "losses=none".to_owned()
+                            } else {
+                                format!("losses={loss_line}")
+                            };
+                            format!(
+                                "lossTotal={loss_total} ignoredElements={ignored_classes} ignoredOccurrences={ignored_occurrences} unsupportedElements={unsupported_classes} unsupportedOccurrences={unsupported_occurrences} · {other_detail} · ignoredDetail={ignored_detail} · unsupportedDetail={unsupported_detail}"
+                            )
+                        }
+                    } else if skip_alert.is_empty() {
                         loss_line.clone()
                     } else if loss_line.is_empty() {
                         skip_alert
                     } else {
                         format!("{skip_alert} {loss_line}")
                     };
+                    let receipt = module_receipt(action, &fields);
                     (receipt, true, alert)
                 }
                 Err((msg, next)) => (
@@ -10282,30 +10573,36 @@ pub(super) fn markers_to_list_items(
     markers: &[yeban_model::PlaybackMarker],
     project: &YebanProjectV1,
 ) -> Vec<MarkerListItem> {
+    if markers.is_empty() {
+        return Vec::new();
+    }
     let positions = MarkerPositionFormatter::for_project(project);
     markers
         .iter()
         .map(|marker| {
-            let label = marker.label.trim();
-            let position = positions.text(marker.tick);
-            let display = if label.is_empty() {
-                format!("未命名标记 · {position} · {} tick", marker.tick)
+            let raw_label = marker.label.trim();
+            let label = if raw_label.is_empty() {
+                crate::tr!("未命名标记")
             } else {
-                format!("{label} · {position} · {} tick", marker.tick)
+                raw_label.to_owned()
             };
+            let position = positions.text(marker.tick);
+            let display = crate::trf!("{} · {} · {} tick", label, position, marker.tick);
             MarkerListItem {
                 id: marker.id.to_canonical_string().into(),
                 label: marker.label.clone().into(),
                 tick: tick_to_i32_saturating(marker.tick),
                 display: display.into(),
                 is_cue: false,
+                stack_index: 0,
+                stack_rows: 1,
             }
         })
         .collect()
 }
 
 /// placement cue 的展示标题（编号/名称拼合，全空为空串），列表与删除回执共用。
-fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
+pub(super) fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
     let number = cue.number.trim();
     let name = cue.name.trim();
     match (number.is_empty(), name.is_empty()) {
@@ -10319,6 +10616,9 @@ fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
 /// T-FIX-2020535: placement cue -> jump-list rows。孤儿 cue（placement 已删）
 /// 无 tick 可跳，与 cue-sheet 排除口径一致，不入列。
 pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+    if project.placement_cues.is_empty() {
+        return Vec::new();
+    }
     let positions = MarkerPositionFormatter::for_project(project);
     let mut rows: Vec<(u64, String, MarkerListItem)> = Vec::new();
     for (placement_id, cue) in &project.placement_cues {
@@ -10335,14 +10635,19 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
         let name = cue.name.trim();
         let position = positions.text(placement.start_tick);
         let display = if title.is_empty() {
-            format!(
-                "Cue · {} · {position} · {} tick",
-                track.name, placement.start_tick
+            crate::trf!(
+                "Cue · {} · {} · {} tick",
+                track.name,
+                position,
+                placement.start_tick
             )
         } else {
-            format!(
-                "Cue {title} · {} · {position} · {} tick",
-                track.name, placement.start_tick
+            crate::trf!(
+                "Cue {} · {} · {} · {} tick",
+                title,
+                track.name,
+                position,
+                placement.start_tick
             )
         };
         let chip_label = if !number.is_empty() {
@@ -10350,7 +10655,7 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
         } else if !name.is_empty() {
             name.to_owned()
         } else {
-            "Cue".to_owned()
+            crate::tr!("Cue")
         };
         rows.push((
             placement.start_tick,
@@ -10365,6 +10670,8 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
                 tick: tick_to_i32_saturating(placement.start_tick),
                 display: display.into(),
                 is_cue: true,
+                stack_index: 0,
+                stack_rows: 1,
             },
         ));
     }
@@ -10374,7 +10681,10 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
 
 /// T-FIX-2020535: Marker list / 时间线数据源：playback marker 与 placement
 /// cue 合并按 tick 排序（同 tick 时 marker 在前），GUI 不再静默隐藏 cue。
-pub(super) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+pub(crate) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+    if project.markers.is_empty() && project.placement_cues.is_empty() {
+        return Vec::new();
+    }
     let mut items = markers_to_list_items(&project.markers, project);
     items.extend(placement_cues_to_list_items(project));
     items.sort_by(|a, b| {
@@ -10383,7 +10693,31 @@ pub(super) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<Mar
             .then_with(|| a.is_cue.cmp(&b.is_cue))
             .then_with(|| a.display.as_str().cmp(b.display.as_str()))
     });
+    assign_marker_stack_rows(&mut items);
     items
+}
+
+/// T-FIX-2020936：同 tick 的标记/ cue 依次占独立行，并把全局最大行数透传给
+/// UI（每条均带同一个 `stack_rows`），使标尺标牌区能按需增高且每条都可独立点击。
+pub(super) fn assign_marker_stack_rows(items: &mut [MarkerListItem]) {
+    let mut max_rows = 1usize;
+    let mut start = 0usize;
+    while start < items.len() {
+        let tick = items[start].tick;
+        let mut end = start + 1;
+        while end < items.len() && items[end].tick == tick {
+            end += 1;
+        }
+        max_rows = max_rows.max(end - start);
+        for (row, item) in items[start..end].iter_mut().enumerate() {
+            item.stack_index = i32::try_from(row).unwrap_or(i32::MAX);
+        }
+        start = end;
+    }
+    let max_rows = i32::try_from(max_rows).unwrap_or(i32::MAX);
+    for item in items {
+        item.stack_rows = max_rows;
+    }
 }
 
 /// T-FIX-2020535: cue 行 id -> placement start_tick（跳转目标）。
@@ -10537,7 +10871,7 @@ pub(super) fn marker_target_for_delete(
 }
 
 /// T-FIX-2006457: project the live project's marker set into the transport
-pub(super) fn write_marker_list(ui: &MainWindow, next: &[MarkerListItem]) {
+pub(crate) fn write_marker_list(ui: &MainWindow, next: &[MarkerListItem]) {
     write_slice_if_changed(ui.get_marker_list(), next, |model| {
         ui.set_marker_list(model);
     });
@@ -10804,6 +11138,11 @@ pub(super) fn apply_action(
             true
         }
         Action::Cancel => {
+            // T-FIX-2021000：自动化点拖动在手时 Esc 先取消当前手势（保持原值、不置脏、
+            // 响亮披露已取消），不被关闭面板/浏览器的既有分支抢先吞掉。
+            if cancel_automation_point_drag(ui) {
+                return true;
+            }
             if ui.get_recovery_prompt_open() {
                 ui.set_recovery_prompt_open(false);
                 return true;
@@ -11213,6 +11552,26 @@ pub(super) fn apply_action(
             true
         }
         Action::ToggleEditor => {
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let audio_selected = undo
+                .and_then(|port| {
+                    port.with_project(|project| {
+                        super::waveform_editor::clip_is_audio(project, selected.as_str())
+                    })
+                })
+                .unwrap_or(false);
+            if audio_selected {
+                // E / P 在音频选区下只负责打开波形/采样编辑器；已打开时保持可见
+                // （重复按 E 不得把入口关掉让用户以为没有入口）。
+                if !ui.get_waveform_editor_open() {
+                    let _ = super::waveform_editor::open_waveform_editor_for_ui(
+                        ui,
+                        undo.map(|port| &**port),
+                        selected.as_str(),
+                    );
+                }
+                return true;
+            }
             if ui.get_show_lower_dock() && ui.get_console_tab() == 0 {
                 ui.set_show_lower_dock(false);
             } else {
@@ -12149,6 +12508,35 @@ pub(super) fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str
         KoKr => "내보내기를 취소하는 중…",
         PtBr => "Cancelando a exportação…",
         RuRu => "Отмена экспорта…",
+    }
+}
+
+/// T-FIX-2021014：取消收尾期再次点击导出时的排队确认文案（九语）。
+/// 对话框预检行、模块状态与 toast 共用这一份，避免点击被静默吞掉。
+pub(super) fn wav_export_cancel_queued_text(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "已排队：正在取消导出，请稍候；收尾完成后自动重新导出",
+        EnUs => {
+            "Queued: cancelling the export, please wait; a new export will start automatically when cancellation finishes"
+        }
+        DeDe => {
+            "Eingereiht: Export wird abgebrochen, bitte warten; ein neuer Export startet automatisch, sobald der Abbruch abgeschlossen ist"
+        }
+        EsEs => {
+            "En cola: cancelando la exportación, espere; una nueva exportación comenzará automáticamente al terminar la cancelación"
+        }
+        FrFr => {
+            "En file d'attente : annulation de l'export, veuillez patienter ; un nouvel export démarrera automatiquement une fois l'annulation terminée"
+        }
+        JaJp => "予約済み：書き出しをキャンセル中です。キャンセル完了後に自動で再書き出しします",
+        KoKr => "대기 중: 내보내기를 취소하는 중입니다. 취소가 끝나면 자동으로 다시 내보냅니다",
+        PtBr => {
+            "Na fila: cancelando a exportação, aguarde; uma nova exportação começará automaticamente quando o cancelamento terminar"
+        }
+        RuRu => {
+            "В очереди: отмена экспорта, подождите; новый экспорт автоматически начнётся после завершения отмены"
+        }
     }
 }
 

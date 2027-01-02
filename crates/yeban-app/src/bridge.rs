@@ -1549,13 +1549,67 @@ pub struct SelectionSummary {
     pub end_tick: u64,
 }
 
+/// 工程**实际参与离线渲染**的轨道名披露（T-FIX-2020937）：与可闻范围
+/// 共用同一静音/独奏判定；`participating` 为过滤后仍可发声的渲染轨，
+/// `excluded` 为带内容但被静音/独奏过滤排除的轨。名称按 `track_order` 稳定排序。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectRenderTrackDisclosure {
+    /// 过滤后参与渲染的轨道名。
+    pub participating: Vec<String>,
+    /// 带内容但被静音/独奏过滤排除的轨道名。
+    pub excluded: Vec<String>,
+}
+
+/// 汇总工程实际参与渲染与静音/独奏排除的轨道名（同一有效判定口径）。
+#[must_use]
+pub fn project_render_track_disclosure(project: &YebanProjectV1) -> ProjectRenderTrackDisclosure {
+    let any_solo = project.any_solo_excluding_master();
+    let mut ordered: Vec<EntityId> = Vec::with_capacity(project.tracks.len());
+    let mut seen = std::collections::BTreeSet::new();
+    for id in &project.track_order {
+        if project.tracks.contains_key(id) && seen.insert(*id) {
+            ordered.push(*id);
+        }
+    }
+    for id in project.tracks.keys() {
+        if seen.insert(*id) {
+            ordered.push(*id);
+        }
+    }
+    let mut disclosure = ProjectRenderTrackDisclosure::default();
+    for id in ordered {
+        if id == project.master_bus_track_id {
+            continue;
+        }
+        let Some(track) = project.tracks.get(&id) else {
+            continue;
+        };
+        if track.sampler.is_none() && track.clips.is_empty() {
+            continue;
+        }
+        let audible = project.track_is_audible_with(id, any_solo);
+        let has_audible_content = track.sampler.is_some()
+            || track
+                .clips
+                .values()
+                .any(|placement| project.placement_is_audible(placement));
+        if audible && has_audible_content {
+            disclosure.participating.push(track.name.clone());
+        } else {
+            disclosure.excluded.push(track.name.clone());
+        }
+    }
+    disclosure
+}
+
 /// 零分配计算工程所有非主总线轨道上未静音片段的最远末端 tick（Batch 16 #19：与
 /// `ViewState::from_project(project)?.audible_end_tick()` 逐位一致，免去离线渲染末尾构建整棵 GUI 视图）。
 #[must_use]
 pub fn project_audible_end_tick(project: &YebanProjectV1) -> u64 {
+    let any_solo = project.any_solo_excluding_master();
     let mut max_end = 0u64;
     for (id, track) in &project.tracks {
-        if *id == project.master_bus_track_id || !project.track_is_audible(*id) {
+        if *id == project.master_bus_track_id || !project.track_is_audible_with(*id, any_solo) {
             continue;
         }
         for placement in track.clips.values() {
@@ -3205,7 +3259,71 @@ pub(crate) fn synth_preset_definition(preset_key: &str) -> Option<SynthPresetSpe
     ))
 }
 
-/// 把某条轨替换成 `preset_key` 指定的内置合成器音色，返回（显示名，可撤销 Op 批次）。
+/// 零下载内置物理建模工厂乐器条目（`yeban-folk` 39 件 + `yeban-modal` 耦合引擎等）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhysicalInstrumentItem {
+    /// 工厂预置唯一标识（如 `sys:yeban-folk:erhu-concert`）。
+    pub id: String,
+    /// 界面显示名（含中英文名称）。
+    pub name: String,
+    /// 所属内置引擎 slug（`yeban-folk` 或 `yeban-modal`）。
+    pub instrument: String,
+}
+
+/// 枚举全部零下载物理建模工厂乐器（`yeban-folk` 与 `yeban-modal`）。
+#[must_use]
+pub fn builtin_physical_instruments() -> Vec<PhysicalInstrumentItem> {
+    #[cfg(feature = "in-process-mcp")]
+    {
+        yeban_mcp::domain::preset::factory_presets()
+            .into_iter()
+            .filter(|preset| matches!(preset.instrument.as_str(), "yeban-folk" | "yeban-modal"))
+            .map(|preset| PhysicalInstrumentItem {
+                id: preset.id,
+                name: preset.name,
+                instrument: preset.instrument,
+            })
+            .collect()
+    }
+    #[cfg(not(feature = "in-process-mcp"))]
+    {
+        Vec::new()
+    }
+}
+
+/// 按显示名或工厂预置 ID 反查零下载物理建模预置 ID（供左栏浏览器点击加载）。
+#[must_use]
+pub fn find_physical_instrument_preset_id(query: &str) -> Option<String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    builtin_physical_instruments()
+        .into_iter()
+        .find(|item| {
+            item.id.eq_ignore_ascii_case(trimmed) || item.name.eq_ignore_ascii_case(trimmed)
+        })
+        .map(|item| item.id)
+}
+
+/// 按工厂预置 ID 取人类可读显示名（供预览/应用状态提示）。
+#[must_use]
+pub fn physical_instrument_preset_label(preset_id: &str) -> Option<String> {
+    let trimmed = preset_id.trim();
+    if !trimmed.starts_with("sys:yeban-folk:") && !trimmed.starts_with("sys:yeban-modal:") {
+        return None;
+    }
+    #[cfg(feature = "in-process-mcp")]
+    {
+        yeban_mcp::domain::preset::factory_preset(trimmed).map(|preset| preset.name)
+    }
+    #[cfg(not(feature = "in-process-mcp"))]
+    {
+        None
+    }
+}
+
+/// 把某条轨替换成 `preset_key` 指定的内置合成器或物理建模乐器音色，返回（显示名，可撤销 Op 批次）。
 pub fn instrument_preset_ops(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -3215,6 +3333,22 @@ pub fn instrument_preset_ops(
         .tracks
         .get(&track_id)
         .ok_or_else(|| crate::trf!("轨道 {} 不存在", track_id.to_canonical_string()))?;
+    #[cfg(feature = "in-process-mcp")]
+    if (preset_key.starts_with("sys:yeban-folk:") || preset_key.starts_with("sys:yeban-modal:"))
+        && let Some(preset) = yeban_mcp::domain::preset::factory_preset(preset_key)
+    {
+        let plan = yeban_mcp::domain::preset::build_apply_ops(
+            project,
+            &track_id,
+            &preset,
+            &["instrument", "strip", "macros"],
+        )
+        .map_err(|fault| match fault {
+            yeban_mcp::domain::error::Fault::Domain { message, .. } => message,
+            yeban_mcp::domain::error::Fault::Impl { error } => error.message,
+        })?;
+        return Ok((preset.name, plan.ops));
+    }
     let Some((name, param_specs)) = synth_preset_definition(preset_key) else {
         return Err(crate::trf!("未识别的预设: {}", preset_key));
     };
@@ -3448,23 +3582,129 @@ pub fn track_delete_ops_on(
     }])
 }
 
+/// 批量删轨前收集所有会被冻结守卫拒绝的轨道：选中冻结轨本身、与选中轨
+/// 相连的路由边另一端的冻结轨、映射到这些相连边 SendGain 的冻结宏轨。
+/// 去重后按显示轨顺序排列，拒绝文案才能逐条点名而不是只报第一条。
+fn track_delete_frozen_blockers(project: &YebanProjectV1, track_ids: &[EntityId]) -> Vec<EntityId> {
+    let mut blockers = Vec::new();
+    let mut push = |id: EntityId| {
+        if !blockers.contains(&id) {
+            blockers.push(id);
+        }
+    };
+    for track_id in track_ids {
+        let Some(track) = project.tracks.get(track_id) else {
+            continue;
+        };
+        if track.is_frozen() {
+            push(*track_id);
+        }
+        let mut incident_edges = Vec::new();
+        for edge in project.routing_graph.edges.values() {
+            if edge.source_node != *track_id && edge.destination_node != *track_id {
+                continue;
+            }
+            incident_edges.push(edge.id);
+            for endpoint in [edge.source_node, edge.destination_node] {
+                if project
+                    .tracks
+                    .get(&endpoint)
+                    .is_some_and(|track| track.is_frozen())
+                {
+                    push(endpoint);
+                }
+            }
+        }
+        for (macro_id, macro_track) in &project.tracks {
+            if !macro_track.is_frozen() {
+                continue;
+            }
+            let touches_incident = macro_track.macros.iter().any(|macro_parameter| {
+                macro_parameter.mappings.iter().any(|mapping| {
+                    matches!(
+                        mapping.target,
+                        AutomationTarget::SendGain { edge_id, .. }
+                            if incident_edges.contains(&edge_id)
+                    )
+                })
+            });
+            if touches_incident {
+                push(*macro_id);
+            }
+        }
+    }
+    let order: BTreeMap<EntityId, usize> = project
+        .display_track_ids()
+        .into_iter()
+        .enumerate()
+        .map(|(index, id)| (id, index))
+        .collect();
+    blockers.sort_by_key(|id| order.get(id).copied().unwrap_or(usize::MAX));
+    blockers
+}
+
+/// 冻结拒绝的唯一文案出口：一条前缀、中文/当前 locale、只用轨名，绝不把
+/// 内部 ULID 或英文 ModelError 原文带进 toast / module-receipt。
+fn track_delete_frozen_rejection(project: &YebanProjectV1, blockers: &[EntityId]) -> String {
+    let lang = crate::host::current_language();
+    let names: Vec<String> = blockers
+        .iter()
+        .filter_map(|id| project.tracks.get(id))
+        .map(|track| track.name.clone())
+        .collect();
+    if names.len() == 1 {
+        return crate::i18n::trf_in(
+            lang,
+            "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻",
+            &[names[0].clone()],
+        );
+    }
+    let separator = if lang == crate::cli::Language::EnUs {
+        ", "
+    } else {
+        "、"
+    };
+    crate::i18n::trf_in(
+        lang,
+        "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻",
+        &[names.len().to_string(), names.join(separator)],
+    )
+}
+
 /// T-FIX-2020528：多选轨道批量删除的 ops 批次。`RemoveTrack` 前置校验要求
 /// `previous_index` 与活文档一致，逐条按原工程构造会因先删轨的索引漂移
 /// 整批被拒（旧批量删除按钮静默无效果的根源）；这里在克隆工程上逐条
 /// 构造并 apply，后一条的索引/子轨/路由快照都以中间态为准。任一目标
-/// 不可删（主总线/不存在）整组响亮拒绝，不产出半成品批次。
+/// 不可删（冻结/主总线/不存在）整组响亮拒绝，不产出半成品批次。
+/// T-FIX-2020976：返回的已是单前缀本地化用户文案（冻结轨按轨名逐条点名），
+/// 调用方直接展示，不再二次拼前缀或暴露内部 id/英文错误。
 pub fn track_delete_ops_for_many(
     project: &YebanProjectV1,
     track_ids: &[EntityId],
 ) -> Result<Vec<Op>, String> {
+    let blockers = track_delete_frozen_blockers(project, track_ids);
+    if !blockers.is_empty() {
+        return Err(track_delete_frozen_rejection(project, &blockers));
+    }
+    let lang = crate::host::current_language();
     let mut sim = project.clone();
     let mut ops = Vec::new();
     for track_id in track_ids {
-        let track_ops = track_delete_ops_on(&sim, sim.tracks.get(track_id))
-            .map_err(|reason| reason.to_owned())?;
+        let track_ops = track_delete_ops_on(&sim, sim.tracks.get(track_id)).map_err(|reason| {
+            crate::i18n::trf_in(
+                lang,
+                "批量删除轨道被拒绝：{}",
+                &[crate::i18n::tr_in(lang, reason)],
+            )
+        })?;
         for op in &track_ops {
-            op.apply(&mut sim)
-                .map_err(|error| crate::trf!("批量删除轨道被拒绝：{}", error))?;
+            op.apply(&mut sim).map_err(|error| {
+                eprintln!("[yeban-app] failed to apply batch track deletion: {error}");
+                crate::i18n::tr_in(
+                    lang,
+                    "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。",
+                )
+            })?;
         }
         ops.extend(track_ops);
     }
@@ -7023,14 +7263,76 @@ fn browser_effect_rows(query: &str) -> (Vec<BrowserItemRow>, String, usize) {
     (rows, reason, total)
 }
 
+fn browser_physical_instrument_rows(query: &str) -> (Vec<BrowserItemRow>, usize) {
+    let all = builtin_physical_instruments();
+    let total = all.len();
+    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let rows: Vec<BrowserItemRow> = all
+        .into_iter()
+        .filter(|item| {
+            let format_label = if item.instrument == "yeban-folk" {
+                "民乐建模"
+            } else {
+                "耦合建模"
+            };
+            let desc_label = if item.instrument == "yeban-folk" {
+                "零下载物理建模民乐/唐乐"
+            } else {
+                "零下载物理建模模态/西方耦合乐器"
+            };
+            needles.is_empty()
+                || needles.iter().all(|needle| {
+                    contains_case_insensitive(&item.name, needle)
+                        || contains_case_insensitive(&item.id, needle)
+                        || contains_case_insensitive(&item.instrument, needle)
+                        || contains_case_insensitive(format_label, needle)
+                        || contains_case_insensitive(desc_label, needle)
+                        || contains_case_insensitive("physical", needle)
+                })
+        })
+        .map(|item| {
+            let (desc, format) = if item.instrument == "yeban-folk" {
+                (
+                    "零下载物理建模民乐/唐乐 · 点选直出".to_owned(),
+                    "民乐建模".to_owned(),
+                )
+            } else {
+                (
+                    "零下载物理建模模态/西方耦合 · 点选直出".to_owned(),
+                    "耦合建模".to_owned(),
+                )
+            };
+            BrowserItemRow {
+                name: item.name,
+                desc,
+                tag: "instrument".to_owned(),
+                format,
+            }
+        })
+        .collect();
+    (rows, total)
+}
+
 /// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
 #[must_use]
 pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
     // T-FIX-2016151：与 `filter_sidebar_content` 同口径去首尾空白，
     // 否则“全部”空态理由会写 raw 查询（带尾空格），与各分类理由不一致。
     let query = query.trim();
-    let (instrument_rows, instrument_reason, instrument_total) =
-        browser_category_projection(view, 0, query);
+    let (mut sfz_rows, sfz_reason, sfz_total) = browser_category_projection(view, 0, query);
+    let (physical_rows, physical_total) = browser_physical_instrument_rows(query);
+    let instrument_total = physical_total + sfz_total;
+    let mut instrument_rows = physical_rows;
+    instrument_rows.append(&mut sfz_rows);
+    let instrument_reason = if instrument_rows.is_empty() {
+        if instrument_total == 0 {
+            sfz_reason
+        } else {
+            sidebar_no_match_reason(query, instrument_total)
+        }
+    } else {
+        String::new()
+    };
     let (effect_rows, effect_reason, effect_total) = browser_effect_rows(query);
     let (sample_rows, sample_reason, sample_total) = browser_category_projection(view, 1, query);
     let (_preset_rows, preset_reason, _preset_total) = browser_category_projection(view, 2, query);
@@ -7424,6 +7726,8 @@ pub struct ViewState {
     pub clips: Vec<ClipView>,
     /// 全部段落（身份升序）。
     pub sections: Vec<SectionView>,
+    /// 时间线标尺与走带跳转列表共用的 marker / placement cue 行（含当前 cue 标签）。
+    pub markers: Vec<crate::ui::MarkerListItem>,
     /// 全部场景（身份升序）。
     pub scenes: Vec<SceneView>,
     /// Session 插槽矩阵（**轨优先**：`track_index * scenes.len() + scene_index`）。
@@ -8004,6 +8308,7 @@ impl ViewState {
         );
         let mod_routes = project_mod_route_rows(project);
         let chord_rows = project_chord_rows(project);
+        let markers = crate::host::marker_list_items_for_project(project);
 
         Ok(Self {
             generation: next_view_generation(),
@@ -8036,6 +8341,7 @@ impl ViewState {
             master,
             clips,
             sections,
+            markers,
             scenes,
             session_slots,
             launch_quantization: project.transport.launch_quantization,
@@ -8328,6 +8634,7 @@ impl ViewState {
             }
         }
         self.collapsed = self.tracks.iter().map(|t| t.folder_collapsed).collect();
+        self.markers = crate::host::marker_list_items_for_project(project);
 
         // 3. 自动化泳道（仅在工程或当前视图含泳道时刷新）
         if !self.automation_lanes.is_empty()
@@ -10571,14 +10878,310 @@ fn param_display_label(spec: &crate::effect_params::EffectParam) -> &str {
     if first.is_empty() { spec.doc } else { first }
 }
 
-/// T-FIX-2005327：内置乐器自己的参数词表。
+/// 耦合物理建模民乐/唐乐参数词表（供设备机架直接渲染可调旋钮/滑块）。
+const FOLK_INSTRUMENT_GROUP: crate::effect_params::EffectGroup =
+    crate::effect_params::EffectGroup {
+        id: "yebanFolk",
+        title: "物理建模民乐",
+        summary: "yeban-folk 39 件民族/礼乐/唐乐耦合物理建模参数",
+        params: &[
+            crate::effect_params::EffectParam {
+                name: "folk_preset",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 38.0,
+                default: 0.0,
+                doc: "民乐编号（0–38）",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_morph_target",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 38.0,
+                default: 0.0,
+                doc: "变形目标乐器（0–38）",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_morph",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色变形混合",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_brightness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色明亮度",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_warmth",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "箱体温暖度",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_expressiveness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "演奏表现力",
+            },
+            crate::effect_params::EffectParam {
+                name: "folk_air_rosin",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "气声 / 松香",
+            },
+        ],
+    };
+
+/// 耦合物理建模西方/模态乐器参数词表（供设备机架直接渲染可调旋钮/滑块）。
+const MODAL_INSTRUMENT_GROUP: crate::effect_params::EffectGroup =
+    crate::effect_params::EffectGroup {
+        id: "yebanModal",
+        title: "物理建模模态",
+        summary: "yeban-modal 西方耦合引擎与模态物理建模参数",
+        params: &[
+            crate::effect_params::EffectParam {
+                name: "modal_preset",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 7.0,
+                default: 0.0,
+                doc: "模态乐器编号（0–7）",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_morph_target",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 7.0,
+                default: 0.0,
+                doc: "变形目标模态（0–7）",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_morph",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色变形混合",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_brightness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "音色明亮度",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_warmth",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "共鸣温暖度",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_hardness",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "击槌 / 拨片硬度",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_decay",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "余韵衰减",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_punch",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "起音冲击感",
+            },
+            crate::effect_params::EffectParam {
+                name: "timbre_motion",
+                aliases: &[],
+                unit: "",
+                min: -1.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "动态律动",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_model",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 3.0,
+                default: 0.0,
+                doc: "共振体形态（0弦/1梁/2膜/3板）",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_excitation",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 2.0,
+                default: 0.0,
+                doc: "激振方式",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_damping",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.35,
+                doc: "基础阻尼",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_damping_slope",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.4,
+                doc: "高频阻尼斜率",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_stiffness",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "刚度非谐性",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_mix",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 1.0,
+                doc: "模态湿声比例",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_aspect",
+                aliases: &[],
+                unit: "",
+                min: 0.25,
+                max: 4.0,
+                default: 1.0,
+                doc: "板/膜长宽比",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_excitation_x",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.25,
+                doc: "击打位置 X",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_excitation_y",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.25,
+                doc: "击打位置 Y",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_pickup_x",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.72,
+                doc: "拾音位置 X",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_pickup_y",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.65,
+                doc: "拾音位置 Y",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_coupling",
+                aliases: &[],
+                unit: "",
+                min: 0.0,
+                max: 1.0,
+                default: 0.0,
+                doc: "腔体耦合深度",
+            },
+            crate::effect_params::EffectParam {
+                name: "modal_coupling_ratio",
+                aliases: &[],
+                unit: "",
+                min: 0.25,
+                max: 4.0,
+                default: 1.0,
+                doc: "耦合频率比",
+            },
+        ],
+    };
+
+/// T-FIX-2005327：内置乐器自己的参数词表（PolySynth + yeban-folk + yeban-modal）。
 fn synth_param_spec(
     name: &str,
 ) -> Option<(
     &'static crate::effect_params::EffectGroup,
     &'static crate::effect_params::EffectParam,
 )> {
-    match name.to_ascii_lowercase().as_str() {
+    let lower = name.to_ascii_lowercase();
+    if let Some(param) = FOLK_INSTRUMENT_GROUP
+        .params
+        .iter()
+        .find(|p| p.name == lower)
+    {
+        return Some((&FOLK_INSTRUMENT_GROUP, param));
+    }
+    if let Some(param) = MODAL_INSTRUMENT_GROUP
+        .params
+        .iter()
+        .find(|p| p.name == lower)
+    {
+        return Some((&MODAL_INSTRUMENT_GROUP, param));
+    }
+    match lower.as_str() {
         "cutoff" | "cutoff_hz" => crate::effect_params::recognise("cutoff_hz"),
         "res" | "resonance" => crate::effect_params::recognise("resonance"),
         "drive" => crate::effect_params::recognise("drive"),
@@ -10793,12 +11396,20 @@ fn format_param_number_with_unit(value: f32, unit: &str) -> String {
         };
     }
     let rounded_2 = (clean * 100.0).round() / 100.0;
-    let normalized = if rounded_2.abs() < 1e-4 {
-        0.0
-    } else {
-        rounded_2
-    };
-    trim_trailing_zeros(format!("{normalized:.2}"))
+    if rounded_2.abs() < 1e-4 {
+        // T-FIX-2020949：非零小值（如 Delay 下限 0.001 s）不得被两位小数
+        // 合并成 0 s/0.0 s 而误导为零；保留足够小数直到非零，再裁冗余零。
+        if clean != 0.0 {
+            let rounded_3 = (clean * 1000.0).round() / 1000.0;
+            if rounded_3.abs() >= 1e-4 {
+                return trim_trailing_zeros(format!("{rounded_3:.3}"));
+            }
+            let rounded_4 = (clean * 10000.0).round() / 10_000.0;
+            return trim_trailing_zeros(format!("{rounded_4:.4}"));
+        }
+        return "0".to_owned();
+    }
+    trim_trailing_zeros(format!("{rounded_2:.2}"))
 }
 
 fn trim_trailing_zeros(mut s: String) -> String {
@@ -13873,6 +14484,100 @@ mod limiter_status_line_i18n_tests {
         );
     }
 
+    #[cfg(feature = "in-process-mcp")]
+    #[test]
+    fn browser_projection_and_device_rack_wire_all_physical_modeling_instruments() {
+        use super::{
+            ViewState, browser_projection, builtin_physical_instruments, device_rack_projection,
+            find_physical_instrument_preset_id, instrument_preset_ops,
+        };
+        let mut project = yeban_model::samples::filled_project();
+        let view = ViewState::from_project(&project).expect("view");
+
+        let physical = builtin_physical_instruments();
+        let folk_count = physical
+            .iter()
+            .filter(|i| i.instrument == "yeban-folk")
+            .count();
+        let modal_count = physical
+            .iter()
+            .filter(|i| i.instrument == "yeban-modal")
+            .count();
+        assert_eq!(folk_count, 39, "39 件 yeban-folk 民乐/唐乐必须全部接入 GUI");
+        assert!(
+            modal_count >= 7,
+            "至少 7 件西方耦合 yeban-modal 乐器接入 GUI"
+        );
+
+        let all = browser_projection(&view, "");
+        assert!(all.counts[0] >= physical.len());
+        assert!(all.empty_instrument.is_empty());
+
+        let erhu = browser_projection(&view, "二胡");
+        assert!(
+            erhu.rows
+                .iter()
+                .any(|r| r.tag == "instrument" && r.name.contains("二胡"))
+        );
+        let bili = browser_projection(&view, "tang-bili");
+        assert!(
+            bili.rows
+                .iter()
+                .any(|r| r.tag == "instrument" && r.name.contains("筚篥"))
+        );
+        let piano = browser_projection(&view, "三角钢琴");
+        assert!(
+            piano
+                .rows
+                .iter()
+                .any(|r| r.tag == "instrument" && r.name.contains("三角钢琴"))
+        );
+
+        let erhu_row = erhu
+            .rows
+            .iter()
+            .find(|r| r.tag == "instrument" && r.name.contains("二胡"))
+            .expect("erhu row");
+        assert_eq!(
+            find_physical_instrument_preset_id(&erhu_row.name).as_deref(),
+            Some("sys:yeban-folk:erhu-concert")
+        );
+
+        let track_id = project
+            .tracks
+            .values()
+            .find(|t| t.kind == yeban_model::TrackKind::Midi)
+            .expect("midi track")
+            .id;
+
+        for preset_id in [
+            "sys:yeban-folk:tang-bili",
+            "sys:yeban-modal:coupled-concert-grand",
+        ] {
+            let (name, ops) =
+                instrument_preset_ops(&project, track_id, preset_id).expect("preset ops");
+            assert!(!name.is_empty());
+            assert!(!ops.is_empty());
+            for op in &ops {
+                op.apply(&mut project).expect("apply op");
+            }
+            let track = project.tracks.get(&track_id).expect("track");
+            let (_, devices, _) = device_rack_projection(Some(track));
+            let inst_dev = devices
+                .iter()
+                .find(|d| d.name == name)
+                .expect("instrument device in rack");
+            assert!(
+                inst_dev.first_writable.is_some() && inst_dev.second_writable.is_some(),
+                "设备机架必须识别物理建模参数为可调旋钮: {preset_id}"
+            );
+            assert!(
+                !inst_dev.extra_writable.is_empty(),
+                "物理建模乐器应暴露全部可调参数: {preset_id}"
+            );
+        }
+    }
+
     #[test]
     fn piano_roll_low_keys_c2_to_b3_map_and_place_consistently() {
         use super::{
@@ -13936,6 +14641,35 @@ mod limiter_status_line_i18n_tests {
             param_index: 2,
         };
         assert_eq!(device_param_value_text(&freq), "1200 Hz");
+
+        // T-FIX-2020949：Delay 下界 0.001 s 必须显示非零刻字，不得显示 0/0.0 s；
+        // 上界 2.0 s 与 Reverb size 两端 0/1 保持原有紧凑口径。
+        for (name, value, unit, expected) in [
+            ("delay_time_s", 0.001_f32, "s", "0.001 s"),
+            ("delay_time_s", 2.0_f32, "s", "2 s"),
+            ("reverb_size", 0.0_f32, "", "0"),
+            ("reverb_size", 1.0_f32, "", "1"),
+        ] {
+            let param = DeviceWritableParamView {
+                name: name.to_owned(),
+                label: name.to_owned(),
+                value,
+                min: 0.0,
+                max: 1.0,
+                unit: unit.to_owned(),
+                param_index: 0,
+            };
+            assert_eq!(
+                device_param_value_text(&param),
+                expected,
+                "{name} @ {value}"
+            );
+        }
+        assert_eq!(
+            super::device_param_preview_text("delay_time_s", 0.001, "s"),
+            "0.001 s",
+            "拖动预览与投影读数同口径"
+        );
     }
 }
 
@@ -13992,6 +14726,103 @@ mod audible_end_solo_tests {
             1_000,
             "被独奏排除的摆放与静音轨不得算入可闻末端"
         );
+    }
+
+    /// T-FIX-2020937：嵌套文件夹子轨 Narration 的 M+S 与三对照（常态/仅静音/
+    /// 仅独奏）必须共用同一可闻范围与参与渲染轨道集合；M+S 时静音优先且
+    /// 独奏过滤排除根轨，可闻末端为 0 且参与渲染集合为空。
+    #[test]
+    fn mute_solo_matrix_range_and_disclosure_match() {
+        use super::project_render_track_disclosure;
+        use yeban_model::project::{ClipPlacement, TrackV3};
+        use yeban_model::{EntityId, TrackKind, YebanProjectV1};
+
+        let mut project = YebanProjectV1::default();
+        let folder_outer = EntityId::new();
+        let folder_inner = EntityId::new();
+        let root_id = EntityId::new();
+        let child_id = EntityId::new();
+        let mut folder_outer_track = TrackV3 {
+            id: folder_outer,
+            name: "Folder2".to_owned(),
+            ..TrackV3::default()
+        };
+        folder_outer_track.folder_collapsed = Some(false);
+        project.tracks.insert(folder_outer, folder_outer_track);
+        let folder_inner_track = TrackV3 {
+            id: folder_inner,
+            name: "Folder1".to_owned(),
+            folder_id: Some(folder_outer),
+            ..TrackV3::default()
+        };
+        project.tracks.insert(folder_inner, folder_inner_track);
+        let root_clip = EntityId::new();
+        let child_clip = EntityId::new();
+        let mut root = TrackV3 {
+            id: root_id,
+            name: "OriginalOnly".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        root.clips.insert(
+            EntityId::new(),
+            ClipPlacement {
+                id: EntityId::new(),
+                clip_id: root_clip,
+                start_tick: 0,
+                duration_ticks: 1_920,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(root_id, root);
+        let mut narration = TrackV3 {
+            id: child_id,
+            name: "Narration".to_owned(),
+            kind: TrackKind::Midi,
+            folder_id: Some(folder_inner),
+            ..TrackV3::default()
+        };
+        narration.clips.insert(
+            EntityId::new(),
+            ClipPlacement {
+                id: EntityId::new(),
+                clip_id: child_clip,
+                start_tick: 0,
+                duration_ticks: 960,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(child_id, narration);
+        project.track_order = vec![folder_outer, folder_inner, root_id, child_id];
+
+        // 常态：两轨均参与，末端取最长根轨 1920。
+        assert_eq!(project_audible_end_tick(&project), 1_920);
+        let normal = project_render_track_disclosure(&project);
+        assert_eq!(normal.participating, vec!["OriginalOnly", "Narration"]);
+        assert!(normal.excluded.is_empty());
+
+        // 仅 Narration 静音：根轨仍是 OriginalOnly，末端 1920。
+        project.tracks.get_mut(&child_id).unwrap().mute = true;
+        assert_eq!(project_audible_end_tick(&project), 1_920);
+        let mute_only = project_render_track_disclosure(&project);
+        assert_eq!(mute_only.participating, vec!["OriginalOnly"]);
+        assert_eq!(mute_only.excluded, vec!["Narration"]);
+
+        // 仅 Narration 独奏：根轨被独奏排除，只剩子轨 960。
+        project.tracks.get_mut(&child_id).unwrap().mute = false;
+        project.tracks.get_mut(&child_id).unwrap().solo = true;
+        assert_eq!(project_audible_end_tick(&project), 960);
+        let solo_only = project_render_track_disclosure(&project);
+        assert_eq!(solo_only.participating, vec!["Narration"]);
+        assert_eq!(solo_only.excluded, vec!["OriginalOnly"]);
+
+        // Narration 同时 mute+solo：静音优先，独奏仍排除根轨 -> 无参与渲染轨道。
+        project.tracks.get_mut(&child_id).unwrap().mute = true;
+        project.tracks.get_mut(&child_id).unwrap().solo = true;
+        assert_eq!(project_audible_end_tick(&project), 0);
+        let mute_solo = project_render_track_disclosure(&project);
+        assert!(mute_solo.participating.is_empty());
+        assert_eq!(mute_solo.excluded, vec!["OriginalOnly", "Narration"]);
     }
 }
 

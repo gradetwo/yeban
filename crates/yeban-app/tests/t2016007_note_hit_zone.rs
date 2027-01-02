@@ -42,6 +42,7 @@ fn three_note_view() -> ViewState {
                 pitch_bend_curve: Vec::new(),
                 syllable: None,
                 phonemes: Vec::new(),
+                detune_cents: None,
             },
         );
     }
@@ -251,6 +252,7 @@ fn min_hit_width_holds_when_zoomed_out() {
             pitch_bend_curve: Vec::new(),
             syllable: None,
             phonemes: Vec::new(),
+            detune_cents: None,
         },
     );
     project.clip_pool.insert(

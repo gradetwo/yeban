@@ -35,6 +35,7 @@ fn note(id: EntityId, start_tick: u64, pitch: u8) -> MidiNote {
         pitch_bend_curve: Vec::new(),
         syllable: None,
         phonemes: Vec::new(),
+        detune_cents: None,
     }
 }
 

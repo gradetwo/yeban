@@ -5567,7 +5567,12 @@ pub fn clipboard_paste_ops_for_entries(
     .map(|(ops, ids, _)| (ops, ids))
 }
 
-#[allow(clippy::type_complexity)]
+type ClipboardPasteOpsWithCues = (
+    Vec<yeban_model::ops::Op>,
+    Vec<yeban_model::EntityId>,
+    Vec<(String, String)>,
+);
+
 fn clipboard_paste_ops_for_entries_with_cues(
     entries: &[(
         yeban_model::project::ClipPoolEntry,
@@ -5583,14 +5588,7 @@ fn clipboard_paste_ops_for_entries_with_cues(
     anchor_track_id: yeban_model::EntityId,
     anchor_tick: u64,
     project: Option<&yeban_model::YebanProjectV1>,
-) -> Result<
-    (
-        Vec<yeban_model::ops::Op>,
-        Vec<yeban_model::EntityId>,
-        Vec<(String, String)>,
-    ),
-    ClipboardPasteError,
-> {
+) -> Result<ClipboardPasteOpsWithCues, ClipboardPasteError> {
     if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
         return Err(ClipboardPasteError::MissingAsset(missing));
     }
@@ -7801,29 +7799,36 @@ pub(super) fn report_clip_fade_containment_notices(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
     placement_ulid: &str,
+    clamp_notice: Option<&str>,
 ) {
-    let Some(notices) = port.with_project(|project| {
-        let (track_id, _placement_id, _placement) = clip_placement_for(project, placement_ulid)?;
-        Some(clip_fade_containment_notices(project, Some(track_id)))
-    }) else {
+    let containment = port
+        .with_project(|project| {
+            let (track_id, _placement_id, _placement) =
+                clip_placement_for(project, placement_ulid)?;
+            let notices = clip_fade_containment_notices(project, Some(track_id));
+            let first = notices.first()?;
+            Some(if notices.len() > 1 {
+                crate::trf!(
+                    "{}（本轨共 {} 处包含式重叠）",
+                    first.display(),
+                    notices.len()
+                )
+            } else {
+                first.display()
+            })
+        })
+        .flatten();
+    let mut parts = Vec::with_capacity(2);
+    if let Some(clamp) = clamp_notice {
+        parts.push(clamp.to_owned());
+    }
+    if let Some(containment) = containment {
+        parts.push(containment);
+    }
+    if parts.is_empty() {
         return;
-    };
-    let Some(notices) = notices else {
-        return;
-    };
-    let Some(first) = notices.first() else {
-        return;
-    };
-    let text = if notices.len() > 1 {
-        crate::trf!(
-            "{}（本轨共 {} 处包含式重叠）",
-            first.display(),
-            notices.len()
-        )
-    } else {
-        first.display()
-    };
-    report_notice(ui, &text, false);
+    }
+    report_notice(ui, &parts.join("；"), false);
 }
 
 /// 片段淡入/淡出的一侧。
@@ -7898,13 +7903,47 @@ pub fn clip_fade_ops_for_many(
 /// GUI fade 步进（tick）：1/8 拍 @ 960 PPQ（`PPQ = 960`，120 tick = 1/8 拍）。
 pub const CLIP_FADE_STEP_TICKS: u64 = 120;
 
-/// 选中摆放 + 一侧 + 步进 ⇒ 新的淡值（`None` = 清除）。
+/// 一次 fade 步进/拖动请求的结果：请求值、片段可用上限与实际落盘值。
+/// 钳位时由 [`clip_fade_clamp_disclosure`] 生成响亮披露，不得静默截断。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClipFadeStepOutcome {
+    /// 实际落盘的淡值（`None` = 清除）。
+    pub ticks: Option<u64>,
+    /// 请求的淡值（未钳位前的饱和结果）。
+    pub requested_ticks: u64,
+    /// 片段可用上限（时值减去另一侧淡值）。
+    pub cap_ticks: u64,
+}
+
+/// 钳位发生时的披露文案；未越界返回 `None`，不得误报。
+#[must_use]
+pub fn clip_fade_clamp_disclosure(
+    side: ClipFadeSide,
+    outcome: ClipFadeStepOutcome,
+) -> Option<String> {
+    if outcome.requested_ticks <= outcome.cap_ticks {
+        return None;
+    }
+    let side_word = match side {
+        ClipFadeSide::In => crate::tr!("淡入"),
+        ClipFadeSide::Out => crate::tr!("淡出"),
+    };
+    Some(crate::trf!(
+        "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）",
+        side_word,
+        outcome.ticks.unwrap_or(0),
+        outcome.cap_ticks,
+        outcome.requested_ticks
+    ))
+}
+
+/// 选中摆放 + 一侧 + 步进 ⇒ 新的淡值（`None` = 清除）与钳位事实。
 pub(super) fn clip_fade_step_ticks(
     project: &yeban_model::YebanProjectV1,
     placement_ulid: &str,
     side: ClipFadeSide,
     delta_ticks: i64,
-) -> Result<Option<u64>, String> {
+) -> Result<ClipFadeStepOutcome, String> {
     let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
         .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
     let (current, other) = match side {
@@ -7924,24 +7963,27 @@ pub(super) fn clip_fade_step_ticks(
     };
     let cap = placement.duration_ticks.saturating_sub(other);
     let clamped = requested.min(cap);
-    Ok((clamped > 0).then_some(clamped))
+    Ok(ClipFadeStepOutcome {
+        ticks: (clamped > 0).then_some(clamped),
+        requested_ticks: requested,
+        cap_ticks: cap,
+    })
 }
 
-/// T-FIX-2005389：把手拖动的位移 → 淡值（纯函数，判据可直接钉）。
+/// T-FIX-2005389 / ISS-MYBNTJH0-5654AA：把手拖动的位移 → 淡值结果
+/// （纯函数，判据可直接钉；含钳位请求事实供松手披露）。
 pub fn clip_fade_ticks_for_drag(
     project: &yeban_model::YebanProjectV1,
     clip_ulid: &str,
     side: ClipFadeSide,
     delta_x: f32,
     ticks_per_pixel: u64,
-) -> Option<u64> {
+) -> Option<ClipFadeStepOutcome> {
     if !delta_x.is_finite() {
         return None;
     }
     let delta_ticks = (f64::from(delta_x) * ticks_per_pixel as f64).round() as i64;
-    clip_fade_step_ticks(project, clip_ulid, side, delta_ticks)
-        .ok()
-        .flatten()
+    clip_fade_step_ticks(project, clip_ulid, side, delta_ticks).ok()
 }
 
 /// 检查器片段卡 fade 的宿主接线（T-FIX-2002201）：步进 / 清除都只走
@@ -7968,15 +8010,16 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             };
             let Some(ops_res) = port.with_project(|project| {
-                let ticks =
+                let outcome =
                     clip_fade_step_ticks(project, primary.as_str(), side, i64::from(delta_ticks))?;
-                clip_fade_ops_for_many(project, &selected, side, ticks)
+                let ops = clip_fade_ops_for_many(project, &selected, side, outcome.ticks)?;
+                Ok::<_, String>((ops, clip_fade_clamp_disclosure(side, outcome)))
             }) else {
                 eprintln!("[yeban-app] fade 步进：权威会话此刻没有活跃工程");
                 return;
             };
-            let ops = match ops_res {
-                Ok(ops) => ops,
+            let (ops, clamp_notice) = match ops_res {
+                Ok(pair) => pair,
                 Err(reason) => {
                     eprintln!("[yeban-app] fade 步进被拒绝：{reason}");
                     report_rejected(&ui, "淡化片段");
@@ -7989,8 +8032,8 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                 report_rejected(&ui, "淡化片段");
             }
             refresh_undo_window(&ui, &port, true);
-            if committed {
-                report_clip_fade_containment_notices(&ui, &port, &primary);
+            if committed || clamp_notice.is_some() {
+                report_clip_fade_containment_notices(&ui, &port, &primary, clamp_notice.as_deref());
             }
         }
     );
@@ -8035,7 +8078,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
             if committed {
-                report_clip_fade_containment_notices(&ui, &port, &primary);
+                report_clip_fade_containment_notices(&ui, &port, &primary, None);
             }
         }
     );
@@ -9036,7 +9079,7 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
             clip_fade_toast_in(toast_lang, menu, selected_count, true),
         );
         // T-FIX-2019924：包含式硬切提示在成功回执之后呈现，不被覆盖。
-        report_clip_fade_containment_notices(ui, port, &selected[0]);
+        report_clip_fade_containment_notices(ui, port, &selected[0], None);
     }
 }
 
@@ -10264,10 +10307,12 @@ pub(super) fn preview_clip_fade_drag(
     let port = some_or_return!(port);
     let origin = ui.get_clip_fade_drag_origin_x();
     let tpp = roll_ticks_per_pixel(ui);
-    let ticks = port.with_project(|project| {
+    let outcome = port.with_project(|project| {
         clip_fade_ticks_for_drag(project, clip_ulid, side, x - origin, tpp)
     });
-    ui.set_clip_fade_drag_preview_ticks(ticks.flatten().unwrap_or(0) as f32);
+    ui.set_clip_fade_drag_preview_ticks(
+        outcome.flatten().and_then(|value| value.ticks).unwrap_or(0) as f32,
+    );
 }
 
 /// 松手：至多一次原子提交（淡值未变 ⇒ `clip_fade_ops_for_many` 回空 ops，不提交）。
@@ -10289,13 +10334,16 @@ pub(super) fn commit_clip_fade_drag(
     let port = some_or_return!(port);
     let tpp = roll_ticks_per_pixel(ui);
     let Some(ops_res) = port.with_project(|project| {
-        let ticks = clip_fade_ticks_for_drag(project, clip_ulid, side, x - origin, tpp);
+        let outcome = clip_fade_ticks_for_drag(project, clip_ulid, side, x - origin, tpp);
+        let clamp_notice = outcome.and_then(|value| clip_fade_clamp_disclosure(side, value));
+        let ticks = outcome.and_then(|value| value.ticks);
         clip_fade_ops_for_many(project, &[clip_ulid.to_string()], side, ticks)
+            .map(|ops| (ops, clamp_notice))
     }) else {
         return;
     };
-    let ops = match ops_res {
-        Ok(ops) => ops,
+    let (ops, clamp_notice) = match ops_res {
+        Ok(pair) => pair,
         Err(reason) => {
             eprintln!("[yeban-app] fade 把手拖动被拒绝：{reason}");
             report_rejected(ui, "片段淡入淡出");
@@ -10304,12 +10352,14 @@ pub(super) fn commit_clip_fade_drag(
         }
     };
     let committed = !ops.is_empty();
+    let mut commit_failed = false;
     if committed && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
         report_rejected(ui, "片段淡入淡出");
+        commit_failed = true;
     }
     defer_clip_drag_reproject(ui, port);
-    if committed {
-        report_clip_fade_containment_notices(ui, port, clip_ulid);
+    if !commit_failed && (committed || clamp_notice.is_some()) {
+        report_clip_fade_containment_notices(ui, port, clip_ulid, clamp_notice.as_deref());
     }
 }
 
@@ -11381,6 +11431,28 @@ pub fn prepare_startup_language(lang: crate::cli::Language) -> bool {
     true
 }
 
+thread_local! {
+    /// 当前窗口最近一次投影/接线使用的权威端口（弱引用，随会话释放）。
+    /// 运行时切换语言后据此即时重渲染 marker-list 等以工程数据为输入的宿主流。
+    static LANGUAGE_MARKER_PORT: std::cell::RefCell<Option<std::rc::Weak<crate::undo::UndoPort>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 记住当前窗口的权威端口，供语言切换即时刷新依赖工程文本的列表（marker-list）。
+pub(super) fn remember_active_undo_port(port: &Rc<crate::undo::UndoPort>) {
+    LANGUAGE_MARKER_PORT.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::downgrade(port));
+    });
+}
+
+fn refresh_language_marker_list(ui: &MainWindow) {
+    let port =
+        LANGUAGE_MARKER_PORT.with(|slot| slot.borrow().as_ref().and_then(std::rc::Weak::upgrade));
+    if let Some(port) = port {
+        super::exports_library::refresh_marker_list(ui, &port);
+    }
+}
+
 /// 界面语言（`--lang` / 主菜单「设置 → 语言」）的唯一应用入口。
 /// 返回是否已生效；失败时保持原语言/勾选不变并响亮告警，不静默。
 pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
@@ -11388,6 +11460,7 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
     if !language_reselect_needed(previous, bundled_selected_language(), lang) {
         ui.set_language_code(lang.name().into());
         ui.set_language_name(lang.self_name().into());
+        refresh_language_marker_list(ui);
         return true;
     }
     if select_bundled_language(lang) {
@@ -11438,11 +11511,12 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
         // T-FIX-2020587：导出弹窗四行披露 + 章节选项按新语言重渲染（不重测、不重导出）；
         // 状态栏保存格与素材池未引用计数按新语言重渲染。
         super::project_io::refresh_export_wav_disclosure_language(ui);
-        super::project_io::refresh_save_status_language(ui);
+        super::project_io::refresh_bottom_status_language(ui);
         if ui.get_musical_pr_open() {
             super::devices_transport::refresh_proposal_drawer_language(ui);
         }
         super::project_io::refresh_unreferenced_assets_language(ui);
+        refresh_language_marker_list(ui);
         true
     } else {
         report_notice(
@@ -14202,5 +14276,177 @@ mod t2021322_drag_reject_receipt_tests {
             slint.contains("receipt-line: root.module-status-text"),
             "receipt-line 应渲染 module-status-text"
         );
+    }
+}
+
+#[cfg(test)]
+mod t20270102_clip_fade_drag_overshoot_tests {
+    use super::{
+        ClipFadeSide, clip_fade_clamp_disclosure, clip_fade_ops_for_many, clip_fade_ticks_for_drag,
+    };
+    use yeban_model::project::{
+        ClipContent, ClipPlacement, ClipPoolEntry, TrackV3, YebanProjectV1,
+    };
+    use yeban_model::{AssetHash, EntityId};
+
+    fn project_with_audio_fade(
+        duration_ticks: u64,
+        fade_in: Option<u64>,
+    ) -> (YebanProjectV1, String) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "音频".to_owned(),
+                content: ClipContent::Audio {
+                    asset: AssetHash::of_bytes(b"fade-drag-fixture"),
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        );
+        let placement = ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks,
+            fade_in_ticks: fade_in,
+            ..ClipPlacement::default()
+        };
+        let ulid = placement.id.to_canonical_string();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "人声".to_owned(),
+            ..TrackV3::default()
+        };
+        track.clips.insert(placement.id, placement);
+        project.tracks.insert(track_id, track);
+        (project, ulid)
+    }
+
+    /// ISS-MYBNTJH0-5654AA：拖超片段时值必须钳位到片段全长并响亮披露实际值，
+    /// 不得静默把 fade_in_ticks 写成整段长。
+    #[test]
+    fn drag_overshoot_clamps_to_clip_duration_and_is_disclosed() {
+        let (project, ulid) = project_with_audio_fade(4320, Some(24));
+        let outcome = clip_fade_ticks_for_drag(&project, &ulid, ClipFadeSide::In, 10_000.0, 1)
+            .expect("finite drag must resolve");
+        assert_eq!(outcome.cap_ticks, 4320);
+        assert_eq!(outcome.ticks, Some(4320));
+        assert!(outcome.requested_ticks > 4320, "overshoot must be recorded");
+        let notice = clip_fade_clamp_disclosure(ClipFadeSide::In, outcome)
+            .expect("overshoot must produce disclosure");
+        assert!(
+            notice.contains("4320"),
+            "disclosure must name clamp value: {notice}"
+        );
+        assert!(
+            notice.contains(&outcome.requested_ticks.to_string()),
+            "disclosure must name request: {notice}"
+        );
+        let ops = clip_fade_ops_for_many(
+            &project,
+            std::slice::from_ref(&ulid),
+            ClipFadeSide::In,
+            outcome.ticks,
+        )
+        .expect("clamped value must build ops");
+        assert!(matches!(
+            ops.as_slice(),
+            [yeban_model::ops::Op::SetClipPlacementFade {
+                new_fade_in_ticks: Some(4320),
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn in_range_drag_stays_silent_and_opposite_fade_reduces_cap() {
+        let (project, ulid) = project_with_audio_fade(4320, Some(24));
+        let in_range = clip_fade_ticks_for_drag(&project, &ulid, ClipFadeSide::In, 100.0, 1)
+            .expect("in-range drag");
+        assert_eq!(in_range.ticks, Some(124));
+        assert!(clip_fade_clamp_disclosure(ClipFadeSide::In, in_range).is_none());
+
+        let (project, ulid) = {
+            let mut pair = project_with_audio_fade(4320, Some(1000));
+            pair.0
+                .tracks
+                .values_mut()
+                .flat_map(|track| track.clips.values_mut())
+                .for_each(|placement| placement.fade_out_ticks = Some(3000));
+            (pair.0, pair.1)
+        };
+        let capped = clip_fade_ticks_for_drag(&project, &ulid, ClipFadeSide::In, 5000.0, 1)
+            .expect("overshoot");
+        assert_eq!(capped.cap_ticks, 1320);
+        assert_eq!(capped.ticks, Some(1320));
+        let notice = clip_fade_clamp_disclosure(ClipFadeSide::In, capped).expect("disclosure");
+        assert!(notice.contains("1320"), "{notice}");
+    }
+
+    /// 手柄可访问标签必须绑定到真实持久化的 fade ticks，不得再写死 24 tick。
+    #[test]
+    fn fade_handle_labels_bind_to_persisted_ticks() {
+        let slint = include_str!("../../ui/arrangement.slint");
+        assert!(
+            slint.contains("accessible-label: @tr(\"淡入置为 {} tick\", blk.fade-in-ticks);"),
+            "fade-in handle label must bind to blk.fade-in-ticks"
+        );
+        assert!(
+            slint.contains("accessible-label: @tr(\"淡出置为 {} tick\", blk.fade-out-ticks);"),
+            "fade-out handle label must bind to blk.fade-out-ticks"
+        );
+        assert!(!slint.contains("淡入置为 24 tick"));
+        assert!(!slint.contains("淡出置为 24 tick"));
+        for (locale, catalog) in [
+            (
+                "de-DE",
+                include_str!("../../translations/de-DE/LC_MESSAGES/yeban-app.po"),
+            ),
+            (
+                "en-US",
+                include_str!("../../translations/en-US/LC_MESSAGES/yeban-app.po"),
+            ),
+            (
+                "es-ES",
+                include_str!("../../translations/es-ES/LC_MESSAGES/yeban-app.po"),
+            ),
+            (
+                "fr-FR",
+                include_str!("../../translations/fr-FR/LC_MESSAGES/yeban-app.po"),
+            ),
+            (
+                "ja-JP",
+                include_str!("../../translations/ja-JP/LC_MESSAGES/yeban-app.po"),
+            ),
+            (
+                "ko-KR",
+                include_str!("../../translations/ko-KR/LC_MESSAGES/yeban-app.po"),
+            ),
+            (
+                "pt-BR",
+                include_str!("../../translations/pt-BR/LC_MESSAGES/yeban-app.po"),
+            ),
+            (
+                "ru-RU",
+                include_str!("../../translations/ru-RU/LC_MESSAGES/yeban-app.po"),
+            ),
+        ] {
+            for msgid in [
+                "msgid \"淡入置为 {} tick\"",
+                "msgid \"淡出置为 {} tick\"",
+                "msgid \"{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）\"",
+            ] {
+                assert!(catalog.contains(msgid), "{locale} catalog missing {msgid}");
+            }
+        }
     }
 }

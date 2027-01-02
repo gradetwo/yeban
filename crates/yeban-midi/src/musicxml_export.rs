@@ -271,6 +271,10 @@ pub fn project_to_export_score(
     for _ in project.routing_graph.edges.values() {
         count(&mut counts, "routing-edges-not-exported");
     }
+    // T-FIX-2021078: MusicXML has no placement-cue carry; every cue is lost.
+    for _ in project.placement_cues.values() {
+        count(&mut counts, "placement-cues-not-exported");
+    }
 
     let signature = project.time_signature;
     let mut tempos = vec![MidiTempo {
@@ -387,6 +391,12 @@ pub fn project_to_export_score(
                         }
                         if !note.pitch_bend_curve.is_empty() {
                             count(&mut counts, "note-pitch-bend-not-exported");
+                        }
+                        if note
+                            .detune_cents
+                            .is_some_and(|c| c.is_finite() && c.abs() > 1e-4)
+                        {
+                            count(&mut counts, "note-detune-not-exported");
                         }
                         if note.syllable.is_some() || !note.phonemes.is_empty() {
                             count(&mut counts, "note-lyrics-not-exported");

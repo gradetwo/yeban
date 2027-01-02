@@ -30,7 +30,7 @@ pub const POINTS_LIMIT_PARAM: &str = "pointsLimit";
 
 /// `edit_automation` 点对象（`point` 与 `points[]` 元素）支持的字段集合。
 /// 唯一一份词表：校验与错误回执都引用这里，未知键一律响亮拒绝。
-pub const AUTOMATION_POINT_FIELDS: &[&str] = &["tick", "value", "curve", "pointId"];
+pub const AUTOMATION_POINT_FIELDS: &[&str] = &["tick", "value", "curve", "pointId", "articulation"];
 
 /// 一个 tick 上的**三态读数**（自动化值 / 静态值 / 实际生效值）。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -597,10 +597,17 @@ pub fn parse_target(
             ));
         }
         let raw = parse_index(arguments, "controller")?;
-        if raw > u64::from(u8::MAX) {
-            return Err(
-                fault_json!(invalid_param, format!("`controller` 超出 u8 表示范围: {raw}"), "field": "controller", "value": raw),
-            );
+        if raw > 127 {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`controller` 超出 MIDI CC 合法范围 0..=127: {raw}"),
+                "field": "controller",
+                "reason": "invalidMidiController",
+                "value": raw,
+                "min": 0,
+                "max": 127,
+                "hint": "MIDI CC 控制器编号范围为 0..=127（民族器乐技法分区为 CC20）"
+            ));
         }
         u8::try_from(raw).unwrap_or(u8::MAX)
     } else {
@@ -2113,7 +2120,7 @@ fn reject_unknown_point_fields(object: &Map<String, Value>) -> Result<(), Fault>
         "unsupportedFieldsTotal": unknown.len(),
         "unsupportedFieldsTruncated": unknown.len() > MAX_ECHO_LIST_ITEMS,
         "supportedPointFields": AUTOMATION_POINT_FIELDS,
-        "hint": "点对象只接受 tick / value / curve / pointId；增量语义不在本工具支持范围"
+        "hint": "点对象只接受 tick / value / curve / pointId / articulation（CC20 技法名）；增量语义不在本工具支持范围"
     ))
 }
 
@@ -2140,7 +2147,81 @@ fn parse_point(
     })?;
     reject_unknown_point_fields(object)?;
     let tick = parse_point_tick(arguments, object.get("tick"))?;
-    let value = object.get("value").and_then(Value::as_f64).ok_or_else(|| {
+    let articulation_zone = if let Some(raw_art) = object.get("articulation") {
+        let art_str = raw_art.as_str().ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("`point.articulation` 必须是字符串, 实际收到 {raw_art}"),
+                "field": "point.articulation",
+                "reason": "invalidArticulationType"
+            )
+        })?;
+        if lane_kind != LaneKind::MidiCc
+            || !(target_label.ends_with("#cc20") || target_label.contains("#cc20@"))
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`point.articulation` 仅适用于 `MidiCc` CC20（民族器乐技法分区）, 当前目标为 {target_label}"),
+                "field": "point.articulation",
+                "reason": "articulationRequiresCc20",
+                "target": target_label
+            ));
+        }
+        let parsed = yeban_model::articulation::FolkArticulation::parse(art_str).ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("未知技法名 `{art_str}`; CC20 合法技法: normal / grace_slide_up / instrument_special / tail_turn"),
+                "field": "point.articulation",
+                "reason": "unknownCc20Articulation",
+                "received": art_str,
+                "validCc20Articulations": ["normal", "grace_slide_up", "instrument_special", "tail_turn"]
+            )
+        })?;
+        let Some((lo, hi, canonical)) = parsed.cc20_zone() else {
+            return Err(fault_json!(
+                invalid_param,
+                format!("技法 `{}` ({}) 没有 CC20 分区，请改用键位开关 MIDI {:?}（在 `yeban_edit_notes` 的 `note.articulation` 中指定）", parsed.id(), parsed.zh_label(), parsed.keyswitch_midi()),
+                "field": "point.articulation",
+                "reason": "articulationKeyswitchOnly",
+                "articulation": parsed.id(),
+                "keyswitchMidi": parsed.keyswitch_midi(),
+                "validCc20Articulations": ["normal", "grace_slide_up", "instrument_special", "tail_turn"]
+            ));
+        };
+        Some((parsed, lo, hi, canonical))
+    } else {
+        None
+    };
+    let value = if let Some((art, lo, hi, canonical)) = articulation_zone {
+        match object.get("value") {
+            None | Some(Value::Null) => f64::from(canonical),
+            Some(raw_v) => {
+                let v = raw_v.as_f64().ok_or_else(|| {
+                    fault_json!(
+                        invalid_param,
+                        format!("`point.value` 必须是有限数字, 实际收到 {raw_v}"),
+                        "field": "point.value",
+                        "reason": "valueMustBeNumber"
+                    )
+                })?;
+                if !(f64::from(lo)..=f64::from(hi)).contains(&v) {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!("`point.value` = {v} 不在技法 `{}` 的 CC20 分区 {lo}..={hi} 内（规范值 {canonical}）", art.id()),
+                        "field": "point.value",
+                        "reason": "articulationValueMismatch",
+                        "articulation": art.id(),
+                        "zoneMin": lo,
+                        "zoneMax": hi,
+                        "canonicalValue": canonical,
+                        "received": v
+                    ));
+                }
+                v
+            }
+        }
+    } else {
+        object.get("value").and_then(Value::as_f64).ok_or_else(|| {
         // ISS-MYBWK8KG-AE2649: a non-numeric `point.value` ("NaN" string,
         // null, bool, ...) is a TYPE error, not an out-of-range number.
         // Tag it `valueMustBeNumber` so the recovery layer keeps the
@@ -2179,7 +2260,8 @@ fn parse_point(
             format!("`point.value` must be a finite number (lane={lane_name}, unit={unit})"),
             data,
         )
-    })?;
+    })?
+    };
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
     if !value.is_finite() {

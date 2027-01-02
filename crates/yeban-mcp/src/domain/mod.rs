@@ -127,12 +127,16 @@ struct Active {
     entity_id_index: std::cell::RefCell<Option<std::collections::HashSet<EntityId>>>,
     /// 最近一次落盘（或打开）时的内容摘要，用于"未保存标记"。
     saved_digest: String,
-    /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
+    /// 最近一次落盘（或打开）时的**提案段**（未合并 + 已决策归档）摘要（T-FIX-43）。
     saved_proposals_digest: String,
     /// 最近一次落盘（或打开）时提案段里的未合并提案 id 集（T-78）：
     /// `saveFirst:false` 关闭时据此逐条区分丢弃 / 保留 / 重开恢复，
     /// 段摘要只能判整段变没变，给不出条数。
     saved_open_proposal_ids: std::collections::BTreeSet<EntityId>,
+    /// 最近一次落盘（或打开）时提案段里的已合并/已拒绝归档 id 集：
+    /// `saveFirst:false` 关闭时据此区分未落盘的新归档记录（会被丢弃）
+    /// 与已落盘归档（重开保留）。
+    saved_resolved_proposal_ids: std::collections::BTreeSet<EntityId>,
     /// 会话 CAS 资产池（`assets/{sha256}` 的**字节**，`BTreeMap` 保证键序确定）。
     /// Arc COW：异步渲染启动只增引用计数做快照，不复制整池字节；后续资产改动才克隆。
     assets: Arc<BTreeMap<AssetHash, Vec<u8>>>,
@@ -924,6 +928,15 @@ impl Domain {
             .collect()
     }
 
+    /// 当前已合并/已拒绝归档提案的 id 集。
+    fn resolved_proposal_id_set(&self) -> std::collections::BTreeSet<EntityId> {
+        self.proposals
+            .values()
+            .filter(|proposal| proposal.status != ProposalStatus::Open)
+            .map(|proposal| proposal.id)
+            .collect()
+    }
+
     /// 当前未合并提案条数（生命周期回执披露用，不构造整段披露值）。
     #[must_use]
     pub fn open_proposal_count(&self) -> usize {
@@ -941,7 +954,7 @@ impl Domain {
                 .is_none_or(|digest| digest != active.saved_digest)
     }
 
-    /// 当前未合并提案集的**容器提案段**字节（T-FIX-43；序列化口径的唯一
+    /// 当前提案集（未合并 + 已合并/已拒绝归档）的**容器提案段**字节（T-FIX-43；序列化口径的唯一
     pub fn proposals_segment(&self) -> Result<Option<Vec<u8>>, serde_json::Error> {
         proposal::proposals_segment(&self.proposals)
     }
@@ -1224,6 +1237,7 @@ impl Domain {
             saved_digest: seed.digest,
             saved_proposals_digest: self.proposals_segment_digest(),
             saved_open_proposal_ids: self.open_proposal_id_set(),
+            saved_resolved_proposal_ids: self.resolved_proposal_id_set(),
             verified_asset_hashes: seed.assets.keys().cloned().collect(),
             assets_dirty: false,
             last_saved_bytes,
@@ -1565,6 +1579,8 @@ pub enum Plan {
     RenderMasterStart {
         /// 与同步工具同一份校验产物。
         request: Box<render::RenderRequest>,
+        /// 可选的批量多集输出项（为空时为单输出）。
+        outputs: Vec<(render::RenderOutputSpec, render::RenderRequest)>,
         /// 启动时即可见的逐轨贡献成本。
         contributions: render_task::ContributionsPlan,
         /// 是否允许覆盖已有目标文件（缺省 `false`）。
@@ -2411,16 +2427,23 @@ impl Plan {
                     ),
                 );
                 preview.insert("wouldSkip".to_owned(), Value::from(!force && !changed));
-                // ISS-MYC0KDXL-1ADB09 / ISS-MYC3WSLV-82974D: include pending proposal disclosures in dryRun save preview.
-                if let Some(pending) = pending_proposals_value(
-                    domain,
-                    if !force && !changed {
-                        PendingDisclosure::SaveSkipped
-                    } else {
-                        PendingDisclosure::Saved
-                    },
-                ) {
-                    preview.insert("pendingProposals".to_owned(), pending);
+                // T-FIX-2021087 (ISS-MYC0KDXL-1ADB09): the dryRun save
+                // preview must disclose pending async renders and pending
+                // proposals exactly like the real save / close dryRun;
+                // previewing a save must not hide in-flight work.
+                let mut preview_value = Value::Object(std::mem::take(&mut preview));
+                attach_pending_renders(&mut preview_value, domain, RenderDisclosure::Save, true);
+                if let Value::Object(mut map) = preview_value {
+                    map.insert(
+                        "pendingCount".to_owned(),
+                        Value::from(domain.open_proposal_count()),
+                    );
+                    if let Some(pending) =
+                        pending_proposals_value(domain, PendingDisclosure::NoSave)
+                    {
+                        map.insert("pendingProposals".to_owned(), pending);
+                    }
+                    preview = map;
                 }
             }
             Self::Close {
@@ -2766,16 +2789,14 @@ impl Plan {
                     preview.insert("warnings".to_owned(), Value::Array(vec![warning]));
                 }
                 preview.insert("wouldStartRenderTask".to_owned(), Value::from(true));
+                let locale = domain.locale();
                 preview.insert(
                     "contributions".to_owned(),
-                    contributions.to_value(0, 0, None),
+                    contributions.to_value(0, 0, None, locale),
                 );
                 preview.insert(
                     "note".to_owned(),
-                    Value::from(
-                        "dryRun validates and previews only; it does not start a background render \
-                         task and does not write a file.",
-                    ),
+                    Value::from(locale.render(Msg::RenderStartDryRunNote, &[])),
                 );
             }
             Self::RenderMasterStatus {
@@ -2822,10 +2843,7 @@ impl Plan {
                 );
                 preview.insert(
                     "note".to_owned(),
-                    Value::from(
-                        "dryRun validates only; cancellation is accepted only while the task is \
-                         still phase=queued, then state/phase become cancelled and no file is written.",
-                    ),
+                    Value::from(domain.locale().render(Msg::RenderCancelDryRunNote, &[])),
                 );
             }
             Self::Undo {
@@ -3619,7 +3637,11 @@ const MAX_CONFLICTING_OPS_DETAIL: usize = 8;
 /// 其余独立 op；`SetParam` 点名 track/lane/提案值/当前值，其余 op 至少
 /// 给 opIndex + op 名 + 模型错误。返回（前 [`MAX_CONFLICTING_OPS_DETAIL`]
 /// 条详情， 冲突总数）。
-fn conflicting_ops_detail(current: &YebanProjectV1, ops: &[Op]) -> (Vec<Value>, usize) {
+fn conflicting_ops_detail(
+    current: &YebanProjectV1,
+    ops: &[Op],
+    disclosures: &[proposal::OpTargetDisclosure],
+) -> (Vec<Value>, usize) {
     fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
         for op in ops {
             match op {
@@ -3662,6 +3684,16 @@ fn conflicting_ops_detail(current: &YebanProjectV1, ops: &[Op]) -> (Vec<Value>, 
                 entry["currentValue"] = target
                     .static_value(current)
                     .map_or(Value::Null, Value::from);
+                if let Some(map) = entry.as_object_mut() {
+                    proposal::insert_conflict_disclosure(
+                        map,
+                        current,
+                        target,
+                        *old_val,
+                        *new_val,
+                        disclosures,
+                    );
+                }
             }
             detail.push(entry);
         }
@@ -3678,9 +3710,10 @@ fn proposal_conflict_fault(
     failure: &yeban_model::ModelError,
     current: &YebanProjectV1,
     ops: &[Op],
+    disclosures: &[proposal::OpTargetDisclosure],
     locale: crate::locale::Locale,
 ) -> Fault {
-    let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops);
+    let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops, disclosures);
     fault_json!(
         conflict,
         format!("提案无法合并到当前工程: {failure}"),
@@ -3887,6 +3920,7 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
             &failure,
             current,
             &ops,
+            &snapshot.target_disclosures,
             domain.locale(),
         )
     })?;
@@ -5191,6 +5225,9 @@ fn note_mutation_summary(
             }
             | Op::SetNotePitchBendPoint {
                 clip_id, note_id, ..
+            }
+            | Op::SetNoteDetune {
+                clip_id, note_id, ..
             } => {
                 touched.insert((*clip_id, *note_id));
             }
@@ -5829,6 +5866,16 @@ fn no_op_warning(count: usize, dropped_op_indices: &[usize], message: String) ->
     warning
 }
 
+/// 批量摆放移动的完整 placementId 清单（提案标题与描述共用，避免只
+/// 披露第一条而让审核者无法判断整批影响对象；T-FIX-2021049）。
+fn placement_move_id_list(moves: &[notes::PlacementMove]) -> String {
+    moves
+        .iter()
+        .map(|item| item.placement_id.to_canonical_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let actual_revision = domain.state_revision();
@@ -6429,7 +6476,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             for item in moves {
                 compiled.push(item.op());
             }
-            format!("批量平移摆放: {} 条 → Δtick {delta_tick}", moves.len())
+            format!(
+                "批量平移摆放: {} 条 [{}] → Δtick {delta_tick}",
+                moves.len(),
+                placement_move_id_list(moves)
+            )
         }
         Some(notes::PlacementEdit::Swap {
             placement_id,
@@ -6670,14 +6721,18 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // placeholder; name the first op target instead so the pending
     // proposal description never carries the all-zero id
     // (ISS-MYBU9JCL-FB826E).
-    let title_target = if envelope_target == EntityId::default() {
-        proposal::first_op_target_id(compiled.iter()).unwrap_or_else(|| {
-            compiled
-                .first()
-                .map_or_else(|| "ops".to_owned(), |op| op.name().to_owned())
-        })
-    } else {
-        envelope_target.to_canonical_string()
+    let title_target = match &placement {
+        Some(notes::PlacementEdit::MoveBatch { moves, .. }) if !moves.is_empty() => {
+            placement_move_id_list(moves)
+        }
+        _ if envelope_target == EntityId::default() => {
+            proposal::first_op_target_id(compiled.iter()).unwrap_or_else(|| {
+                compiled
+                    .first()
+                    .map_or_else(|| "ops".to_owned(), |op| op.name().to_owned())
+            })
+        }
+        _ => envelope_target.to_canonical_string(),
     };
     let pre_auto_len = compiled.len();
     let auto_loaded =
@@ -9621,8 +9676,25 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
     };
     let overwrite = arg_bool(call, "overwrite", false);
-    let (mut preset, path, overwritten) =
-        preset::build_save_preset(project, &track_id, &name, scope, overwrite)?;
+    let include_automation = arg_bool(call, "includeAutomation", false);
+    let include_clips = arg_bool(call, "includeClips", false);
+    if (include_automation || include_clips) && scope != yeban_model::preset::PresetScope::Track {
+        return Err(fault_json!(
+            invalid_param,
+            "`includeAutomation` / `includeClips` 仅适用于 `scope: \"track\"` 整轨快照",
+            "reason": "trackScopeRequiredForCaptureOptions",
+            "hint": "请设置 `scope: \"track\"` 后再启用 includeAutomation 或 includeClips"
+        ));
+    }
+    let (mut preset, path, overwritten) = preset::build_save_preset_with_options(
+        project,
+        &track_id,
+        &name,
+        scope,
+        overwrite,
+        include_automation,
+        include_clips,
+    )?;
     {
         let mut arguments = serde_json::Map::new();
         arguments.insert(
@@ -10192,20 +10264,60 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     if let Some(range) = &range {
         request.section = range.section.clone();
     }
-    if call.arguments.contains_key("outputs") {
-        return Err(fault_json!(
-            invalid_param,
-            "`outputs` 批量导出只支持同步 `yeban_render_master`；`yeban_render_master_start` 异步任务只接受单输出参数（避免把异步任务状态/取消语义与 N 项队列混在一起，⛔ 不静默忽略 outputs）",
-            "field": "outputs",
-            "reason": "renderOutputsAsyncUnsupported",
-            "maxOutputs": render::MAX_RENDER_OUTPUTS,
-            "hint": "同步批量导出请调用 `yeban_render_master` + `outputs`；异步渲染请去掉 outputs 并使用顶层 path/startTick/endTick"
-        ));
+    let overwrite = arg_bool(call, "overwrite", false);
+    if let Some(specs) = render::parse_outputs_with_locale(&call.arguments, domain.locale())? {
+        if let Some(field) = ["path", "startTick", "endTick"]
+            .iter()
+            .find(|field| call.arguments.contains_key(**field))
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`outputs` 批量导出不能与顶层 `{field}` 同时给出：每个输出项的 path/startTick/endTick 逐项写进 `outputs[]`，避免语义歧义"
+                ),
+                "field": field,
+                "reason": "renderOutputsWithScalarSelector",
+                "scalarSelectorFields": ["path", "startTick", "endTick"],
+                "maxOutputs": render::MAX_RENDER_OUTPUTS,
+                "hint": "删掉顶层 path/startTick/endTick，把各自取值移到 outputs[i] 对应字段"
+            ));
+        }
+        if request.contributions {
+            return Err(fault_json!(
+                invalid_param,
+                "`outputs` 批量导出与 `contributions:true` 不能同时给",
+                "field": "contributions",
+                "reason": "renderOutputsContributionsUnsupported",
+                "maxOutputs": render::MAX_RENDER_OUTPUTS,
+                "hint": "需要逐轨贡献请用单输出调用 `yeban_render_master_start`（不带 outputs）"
+            ));
+        }
+        let item_requests: Vec<render::RenderRequest> = specs
+            .iter()
+            .enumerate()
+            .map(|(index, spec)| request.with_output(spec, index, domain.locale()))
+            .collect::<Result<_, _>>()?;
+        for (index, item_request) in item_requests.iter().enumerate() {
+            let item_path = item_request
+                .output_path(project_path)
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+            store::guard_file_output(&item_path, Some(project_path), item_request.format())
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+            let _ = render::plan_basis(project, item_request)
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+        }
+        let contributions = render_task::ContributionsPlan::for_project(project, &request);
+        let outputs = specs.into_iter().zip(item_requests).collect();
+        return Ok(Plan::RenderMasterStart {
+            request: Box::new(request),
+            outputs,
+            contributions,
+            overwrite,
+        });
     }
     // ISS-MY7YY2H2-E3D0E0：异步 start 与同步 build 共用 plan_basis 的时长/区间预检
     // （工程终点、frames/durationSeconds 冲突），提交即拒绝，不再先返回 rendering 等 poll 失败。
     let _ = render::plan_basis(project, &request)?;
-    let overwrite = arg_bool(call, "overwrite", false);
     let out_path = request.output_path(project_path)?;
     // ISS-MYBYIXIT-503A9C: reject async start when an in-flight async render targets the same path.
     ensure_output_path_not_in_flight(domain, &out_path, overwrite, "异步母带渲染")?;
@@ -10218,6 +10330,7 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let contributions = render_task::ContributionsPlan::for_project(project, &request);
     Ok(Plan::RenderMasterStart {
         request: Box::new(request),
+        outputs: Vec::new(),
         contributions,
         overwrite,
     })
@@ -11020,6 +11133,9 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     if !restored_ids.is_empty() {
         note.push_str(&locale.render(Msg::ListRestoredAppend, &[&restored_ids.len().to_string()]));
     }
+    if restored_ids.is_empty() && !proposals_persisted(domain) {
+        note.push_str(&locale.render(Msg::ProposalArchiveUnpersisted, &[]));
+    }
     Ok(Plan::ListProposals {
         data: serde_json::json!({
             "proposals": proposals,
@@ -11442,6 +11558,7 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
     }
     let include_effect_params =
         arg_bool(call, "includeEffectParams", false) || requested_group.is_some();
+    let include_articulations = arg_bool(call, "includeArticulations", false);
     let mut data = serde_json::json!({
         "instruments": instruments,
         "count": instruments.len(),
@@ -11488,6 +11605,49 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
         data["storedOnlyPolicy"] = serde_json::json!(
             "未列出的参数名会被存储但引擎不消费, 由 insertDevice 的 warnings[].unrecognisedParams 点名; 本表每条的 consumed:true 都表示引擎真的消费"
         );
+    }
+    if include_articulations {
+        let folk_articulations: Vec<Value> = yeban_model::articulation::FolkArticulation::ALL
+            .iter()
+            .map(|art| {
+                serde_json::json!({
+                    "id": art.id(),
+                    "zhLabel": art.zh_label(),
+                    "keyswitchMidi": art.keyswitch_midi(),
+                    "cc20Zone": art.cc20_zone().map(|(min, max, canonical)| serde_json::json!({
+                        "min": min,
+                        "max": max,
+                        "canonical": canonical,
+                    })),
+                })
+            })
+            .collect();
+        let cc_catalog: Vec<Value> = yeban_model::articulation::MIDI_CC_CATALOG
+            .iter()
+            .map(|spec| {
+                serde_json::json!({
+                    "controller": spec.controller,
+                    "id": spec.id,
+                    "zhLabel": spec.zh_label,
+                    "description": spec.description,
+                })
+            })
+            .collect();
+        data["articulationSpec"] = serde_json::json!({
+            "cc20Controller": yeban_model::articulation::FOLK_ARTICULATION_CC,
+            "keyswitchRange": {
+                "min": *yeban_model::articulation::FOLK_KEYSWITCH_RANGE.start(),
+                "max": *yeban_model::articulation::FOLK_KEYSWITCH_RANGE.end(),
+            },
+            "folkArticulations": folk_articulations,
+        });
+        data["midiCcSupport"] = serde_json::json!({
+            "folk": yeban_model::articulation::FOLK_SUPPORTED_MIDI_CCS,
+            "modal": yeban_model::articulation::MODAL_SUPPORTED_MIDI_CCS,
+            "polysynth": yeban_model::articulation::POLYSYNTH_SUPPORTED_MIDI_CCS,
+            "trackMapped": yeban_model::articulation::TRACK_MAPPED_MIDI_CCS,
+            "catalog": cc_catalog,
+        });
     }
     Ok(Plan::ListInstruments { data })
 }
@@ -13070,6 +13230,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
                 .map(|controller| (controller, *value))
         })
         .collect();
+    let parser_warnings = instrument.parser_warnings.clone();
     let outcome = instrument.with_instrument(|parsed| {
         sfz::render(
             parsed,
@@ -13151,6 +13312,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             notes_with_pan: outcome.notes_with_pan,
             notes_with_eg_or_lfo: outcome.notes_with_eg_or_lfo,
             preview_unapplied_opcodes: outcome.preview_unapplied_opcodes,
+            parser_warnings,
             notes_in_project,
             notes_in_window,
             empty_schedule_reason,
@@ -13453,6 +13615,7 @@ pub fn host_save_project(
     };
     let durability = store::write_project_atomic_with_durability(target, &bytes)?;
     let saved_open_proposal_ids = domain.open_proposal_id_set();
+    let saved_resolved_proposal_ids = domain.resolved_proposal_id_set();
     if let Some(active) = domain.active.as_mut()
         && (save_as || session_path.as_path() == target)
     {
@@ -13468,6 +13631,7 @@ pub fn host_save_project(
         active.saved_digest.clone_from(&digest);
         active.saved_proposals_digest.clone_from(&proposals_digest);
         active.saved_open_proposal_ids = saved_open_proposal_ids;
+        active.saved_resolved_proposal_ids = saved_resolved_proposal_ids;
         active.assets_dirty = false;
         active.project.embedded_samples = embedded.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
@@ -13844,9 +14008,10 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         }
         Plan::RenderMasterStart {
             request,
+            outputs,
             contributions,
             overwrite,
-        } => apply_render_start(domain, *request, contributions, overwrite),
+        } => apply_render_start(domain, *request, outputs, contributions, overwrite),
         Plan::RenderMasterStatus {
             render_id,
             include_result,
@@ -14704,6 +14869,7 @@ fn apply_render_outputs(
 fn apply_render_start(
     domain: &mut Domain,
     request: render::RenderRequest,
+    outputs: Vec<(render::RenderOutputSpec, render::RenderRequest)>,
     contributions: render_task::ContributionsPlan,
     overwrite: bool,
 ) -> Result<ToolResponse, Fault> {
@@ -14712,7 +14878,11 @@ fn apply_render_start(
         .active_path()
         .ok_or_else(no_active_project)?
         .to_path_buf();
-    let output_path = request.output_path(&project_path)?;
+    let output_path = if let Some((_, first_req)) = outputs.first() {
+        first_req.output_path(&project_path)?
+    } else {
+        request.output_path(&project_path)?
+    };
     // ISS-MY9ZCRDH-4963DE：同输出路径已有 async 渲染在途时，第二个
     // start 在启动时响亮拒绝（路径预留），不论 overwrite 真假——
     // 否则两 job 都 accepted 后竞态落盘，overwrite:false 保证被
@@ -14731,6 +14901,8 @@ fn apply_render_start(
                 "outputPath": output_path.display().to_string(),
                 "existingRenderId": existing_render_id,
                 "overwrite": overwrite,
+                "stateChanged": false,
+                "retryable": false,
                 "correctiveHint": "等在途任务 done/failed/cancelled 后再启动，或换一个输出路径；                                   可用 yeban_render_master_status 查询在途任务。",
             }),
         ));
@@ -14755,7 +14927,8 @@ fn apply_render_start(
     let range_clamp_warning = render::plan_basis(&project, &request)
         .ok()
         .and_then(|basis| basis.range_clamp_warning);
-    let contributions_value = contributions.to_value(0, 0, None);
+    let locale = domain.locale();
+    let contributions_value = contributions.to_value(0, 0, None, locale);
     let frozen_tracks = frozen_tracks_value(&project);
     let est_audio_secs = request.duration_seconds().unwrap_or(16.0).clamp(0.5, 600.0);
     let extra_mult = 1.0 + contributions.extra_renders() as f64;
@@ -14771,6 +14944,7 @@ fn apply_render_start(
         contributions,
         initial_poll_ms,
     );
+    state.set_locale(locale);
     state.set_pending_attachment(pending.clone());
     // T-FIX-2020815: capture the solo disclosure at start (same shape as
     // the sync receipt) so start/status/done-slim all disclose it.
@@ -14815,28 +14989,51 @@ fn apply_render_start(
             }
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 store::with_sandbox_project_path(sandbox_project_path.as_deref(), || {
-                    perform_render_task(
-                        &project,
-                        &project_path,
-                        &request,
-                        now_ms,
-                        &assets,
-                        &worker_task,
-                        overwrite,
-                        &expected_parent,
-                        &expected_target,
-                    )
+                    if outputs.is_empty() {
+                        perform_render_task(
+                            &project,
+                            &project_path,
+                            &request,
+                            now_ms,
+                            &assets,
+                            &worker_task,
+                            overwrite,
+                            &expected_parent,
+                            &expected_target,
+                        )
+                    } else {
+                        perform_render_outputs_task(
+                            &project,
+                            &project_path,
+                            &request,
+                            &outputs,
+                            now_ms,
+                            &assets,
+                            &worker_task,
+                            overwrite,
+                        )
+                    }
                 })
             }));
             {
                 let mut state = render_task::lock(&worker_task);
-                match outcome {
-                    Ok(Ok(data)) => state.mark_done(data),
-                    Ok(Err(fault)) => state.mark_failed(render_task::failure_from_fault(&fault)),
-                    Err(_) => state.mark_failed(render_task::panic_reason()),
+                if state.cancel_requested() {
+                    // 取消请求已受理：无论 worker 以取消错误、panic 还是竞态结果收尾，
+                    // 都维持 cancelled 终态（不发布迟到成功/失败），随后归还槽位。
+                    state.mark_cancelled();
+                } else {
+                    match outcome {
+                        Ok(Ok(data)) => state.mark_done(data),
+                        Ok(Err(fault)) => {
+                            state.mark_failed(render_task::failure_from_fault(&fault));
+                        }
+                        Err(_) => state.mark_failed(render_task::panic_reason()),
+                    }
                 }
             }
-            worker_gate.release();
+            // 先完成终态收敛再释放运行位；取消返回方 wait_released 唤醒后
+            // 立即看到 cancelled + queue.running=0 的一致快照。
+            worker_gate.release(&worker_render_id);
         });
     if let Err(error) = spawned {
         gate.cancel_ticket(&render_id);
@@ -14865,11 +15062,7 @@ fn apply_render_start(
         "statusTool": "yeban_render_master_status",
         "cancelTool": "yeban_render_master_cancel",
         "pollAfterMs": initial_poll_ms,
-        "note": "The render runs in the background. Query yeban_render_master_status with this \
-                 renderId; never infer completion from a client timeout. Default render concurrency \
-                 is 1 (FIFO): one render already uses all available cores, so queued starts return \
-                 immediately and batch wall time matches serial sync renders. A task still in \
-                 phase=queued can be cancelled with yeban_render_master_cancel (no file is written).",
+        "note": locale.render(Msg::RenderStartNote, &[]),
     });
     attach_render_pending_disclosure(&mut data, &pending);
     if let Some(warning) = threads_warning {
@@ -14882,6 +15075,100 @@ fn apply_render_start(
         render::append_render_warning(&mut data, warning);
     }
     Ok(ToolResponse::success(data))
+}
+
+/// 后台线程的批量多集渲染（与同步 `yeban_render_master` + `outputs` 同口径，支持项间取消）。
+#[allow(clippy::too_many_arguments)]
+fn perform_render_outputs_task(
+    project: &YebanProjectV1,
+    project_path: &std::path::Path,
+    request: &render::RenderRequest,
+    outputs: &[(render::RenderOutputSpec, render::RenderRequest)],
+    now_ms: u64,
+    assets: &Arc<std::collections::BTreeMap<AssetHash, Vec<u8>>>,
+    task: &Arc<std::sync::Mutex<render_task::TaskState>>,
+    overwrite: bool,
+) -> Result<Value, Fault> {
+    let cancel_token = {
+        let mut guard = render_task::lock(task);
+        if !guard.is_rendering() {
+            return Err(Fault::render_cancelled());
+        }
+        guard.set_phase(render_task::Phase::Master);
+        guard.cancel_token()
+    };
+    let mut entries = Vec::with_capacity(outputs.len());
+    let mut succeeded = 0usize;
+    let mut failed = 0usize;
+    let total = outputs.len() as u64;
+    for (index, (spec, item_request)) in outputs.iter().enumerate() {
+        if cancel_token.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(Fault::render_cancelled());
+        }
+        render_task::lock(task).set_progress(index as u64, total);
+        let started = std::time::Instant::now();
+        let outcome = (|| -> Result<usize, Fault> {
+            let item_path = item_request.output_path(project_path)?;
+            store::guard_file_output(&item_path, Some(project_path), item_request.format())?;
+            if !overwrite {
+                store::ensure_export_target_absent(&item_path)?;
+            }
+            let artifact = render::build_cancellable_with_progress(
+                project,
+                project_path,
+                item_request,
+                now_ms,
+                assets.as_ref(),
+                Some(&cancel_token),
+                None,
+            )?;
+            let bytes_len = artifact.bytes.len();
+            if !overwrite {
+                store::ensure_export_target_absent(&artifact.path)?;
+            }
+            store::write_project_atomic(&artifact.path, &artifact.bytes)?;
+            Ok(bytes_len)
+        })();
+        let duration_ms = render::elapsed_ms(started);
+        match outcome {
+            Ok(bytes) => {
+                succeeded += 1;
+                entries.push(serde_json::json!({
+                    "index": index,
+                    "path": spec.path.display().to_string(),
+                    "bytes": bytes,
+                    "durationMs": duration_ms,
+                    "success": true,
+                }));
+            }
+            Err(fault) => {
+                failed += 1;
+                entries.push(serde_json::json!({
+                    "index": index,
+                    "path": spec.path.display().to_string(),
+                    "bytes": 0,
+                    "durationMs": duration_ms,
+                    "success": false,
+                    "reason": render_task::failure_from_fault(&fault),
+                }));
+            }
+        }
+    }
+    render_task::lock(task).set_progress(total, total);
+    let summary = serde_json::json!({
+        "outputs": entries,
+        "outputCount": outputs.len(),
+        "succeededCount": succeeded,
+        "failedCount": failed,
+        "request": request.to_value(),
+    });
+    if failed > 0 {
+        return Err(Fault::render_failed(
+            format!("异步批量导出有 {failed}/{} 项失败", outputs.len()),
+            summary,
+        ));
+    }
+    Ok(summary)
 }
 
 /// 后台线程的一次完整渲染（与同步 `yeban_render_master` 同一实现）。
@@ -15190,14 +15477,30 @@ fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolRe
     }
     let phase_before = state.phase_label();
     let was_queued = gate.cancel_ticket(render_id);
-    state.mark_cancelled();
-    let snapshot = state.snapshot();
+    state.request_cancel();
+    if was_queued {
+        state.mark_cancelled();
+    }
     drop(state);
-    let note = if was_queued {
-        "任务在排队阶段（尚未取得运行位）被取消：不会开始渲染、不会创建或覆盖输出路径；可用 yeban_render_master_status 查询 cancelled 终态。"
-    } else {
-        "任务在运行中被取消：已停止后台渲染、未创建或覆盖输出路径（临时文件清理）；可用 yeban_render_master_status 查询 cancelled 终态。"
-    };
+    if !was_queued {
+        // 运行中：必须在返回 cancelled 成功前等后台 worker 收尾并归还运行位，
+        // 不得先报 state=cancelled、queue.running=1 让后续新 render 排在已取消任务后。
+        gate.wait_released(render_id);
+        let mut state = render_task::lock(&task);
+        if state.is_rendering() {
+            // worker 已归还槽位（防御性兜底）：收敛到取消终态。
+            state.mark_cancelled();
+        }
+    }
+    let snapshot = render_task::lock(&task).snapshot();
+    let note = domain.locale().render(
+        if was_queued {
+            Msg::RenderCancelQueuedNote
+        } else {
+            Msg::RenderCancelRunningNote
+        },
+        &[],
+    );
     Ok(ToolResponse::success(serde_json::json!({
         "renderId": render_id,
         "state": "cancelled",
@@ -15318,6 +15621,8 @@ fn proposals_persisted(domain: &Domain) -> bool {
 /// 已落盘集减当前集（保存后被合并/拒绝的）= 重开后恢复出现。
 struct CloseDiscardFacts {
     discarded_ids: Vec<EntityId>,
+    /// 当前内存里尚未落盘的归档（合并/拒绝）记录：关闭不保存即丢失。
+    discarded_archive_ids: Vec<EntityId>,
     preserved_count: usize,
     restored_ids: Vec<EntityId>,
 }
@@ -15338,8 +15643,26 @@ fn close_discard_facts(domain: &Domain) -> CloseDiscardFacts {
         .map_or_else(std::collections::BTreeSet::new, |active| {
             active.saved_open_proposal_ids.clone()
         });
+    let saved_resolved = domain
+        .active
+        .as_ref()
+        .map_or_else(std::collections::BTreeSet::new, |active| {
+            active.saved_resolved_proposal_ids.clone()
+        });
+    let mut resolved_records: Vec<&proposal::Proposal> = domain
+        .proposals
+        .values()
+        .filter(|proposal| proposal.status != ProposalStatus::Open)
+        .collect();
+    resolved_records.sort_by(|left, right| proposal::creation_order(left, right));
+    let discarded_archive_ids: Vec<EntityId> = resolved_records
+        .into_iter()
+        .map(|proposal| proposal.id)
+        .filter(|id| !saved.contains(id) && !saved_resolved.contains(id))
+        .collect();
     CloseDiscardFacts {
         discarded_ids: current.difference(&saved).copied().collect(),
+        discarded_archive_ids,
         preserved_count: current.intersection(&saved).count(),
         restored_ids: saved.difference(&current).copied().collect(),
     }
@@ -15369,6 +15692,17 @@ fn discard_warning_text(domain: &Domain, preview: bool) -> String {
                 Msg::CloseDiscardProposalsPreview
             } else {
                 Msg::CloseDiscardProposalsActual
+            },
+            &[&count],
+        ));
+    }
+    if !facts.discarded_archive_ids.is_empty() {
+        let count = facts.discarded_archive_ids.len().to_string();
+        parts.push(locale.render(
+            if preview {
+                Msg::CloseDiscardArchivePreview
+            } else {
+                Msg::CloseDiscardArchiveActual
             },
             &[&count],
         ));
@@ -15552,7 +15886,11 @@ fn pending_disclosure_value_capped_with(
     // was persisted by any save; match the query_project empty shape.
     let note = if proposals.is_empty() {
         if restored_ids.is_empty() {
-            locale.render(Msg::PendingNoOpen, &[])
+            if persisted {
+                locale.render(Msg::PendingNoOpen, &[])
+            } else {
+                locale.render(Msg::ProposalArchiveUnpersisted, &[])
+            }
         } else {
             locale.render(Msg::PendingMemoryEmptyRestored, &[&restored_note])
         }
@@ -15574,7 +15912,7 @@ fn pending_disclosure_value_capped_with(
     };
     serde_json::json!({
         "count": proposals.len(),
-        "limit": MAX_OPEN_PROPOSALS,
+        "limit": id_cap,
         "proposalIds": proposal_ids,
         "proposalIdsTruncated": truncated,
         "omittedProposalIdCount": proposals.len().saturating_sub(id_cap),
@@ -15634,7 +15972,7 @@ fn remaining_pending_value_with(
         return (
             serde_json::json!({
                 "count": 0,
-                "limit": MAX_OPEN_PROPOSALS,
+                "limit": MAX_DISCLOSED_PROPOSALS,
                 "proposals": [],
                 "proposalsTruncated": false,
                 "persisted": proposals_persisted(domain),
@@ -15669,7 +16007,7 @@ fn remaining_pending_value_with(
         .collect();
     let value = serde_json::json!({
         "count": open.len(),
-        "limit": MAX_OPEN_PROPOSALS,
+        "limit": MAX_DISCLOSED_PROPOSALS,
         "proposals": entries,
         "proposalsTruncated": open.len() > MAX_DISCLOSED_PROPOSALS,
         "persisted": proposals_persisted(domain),
@@ -16020,7 +16358,7 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
     Some(serde_json::json!({
         "pendingProposals": {
             "count": proposals.len(),
-            "limit": MAX_OPEN_PROPOSALS,
+            "limit": MAX_DISCLOSED_PROPOSALS,
             "proposalIds": proposal_ids,
             "proposalIdsTruncated": proposals.len() > MAX_DISCLOSED_PROPOSALS,
             "omittedProposalIdCount": proposals.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),
@@ -17000,6 +17338,7 @@ fn apply_save(
     };
     let durability = store::write_project_atomic_with_durability(path, bytes)?;
     let saved_open_proposal_ids = domain.open_proposal_id_set();
+    let saved_resolved_proposal_ids = domain.resolved_proposal_id_set();
     let mut retired_temp_copy = None;
     if let Some(active) = domain.active.as_mut() {
         if save_as {
@@ -17017,6 +17356,7 @@ fn apply_save(
             .saved_proposals_digest
             .clone_from(&embeds.proposals_digest);
         active.saved_open_proposal_ids = saved_open_proposal_ids;
+        active.saved_resolved_proposal_ids = saved_resolved_proposal_ids;
         active.assets_dirty = false;
         active.project.embedded_samples = embeds.samples.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
@@ -17545,6 +17885,10 @@ pub(crate) fn apply_propose(
             .map(proposal::capture_clip_note_ids)
             .unwrap_or_default(),
         base_transform_clip_ids: draft.base_transform_clip_ids.clone(),
+        target_disclosures: domain
+            .active_project()
+            .map(|project| proposal::capture_target_disclosures(project, &draft.ops, param_echoes))
+            .unwrap_or_default(),
     };
     let wire_projection = if include_ops {
         record.detail()
@@ -21252,6 +21596,10 @@ fn commit_fast_proposal(
             .map(proposal::capture_clip_note_ids)
             .unwrap_or_default(),
         base_transform_clip_ids: draft.base_transform_clip_ids.clone(),
+        target_disclosures: domain
+            .active_project()
+            .map(|project| proposal::capture_target_disclosures(project, &draft.ops, &[]))
+            .unwrap_or_default(),
     };
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
@@ -21975,6 +22323,7 @@ fn apply_merge(
                         &failure,
                         current_project,
                         &ops,
+                        &snapshot.target_disclosures,
                         domain.locale(),
                     )
                 })?;
@@ -21999,6 +22348,7 @@ fn apply_merge(
                             &failure,
                             current_project,
                             &ops,
+                            &snapshot.target_disclosures,
                             domain.locale(),
                         )
                     })?;
@@ -22020,6 +22370,7 @@ fn apply_merge(
                     &failure,
                     current_project,
                     &ops,
+                    &snapshot.target_disclosures,
                     domain.locale(),
                 )
             })?;
@@ -22811,6 +23162,7 @@ fn execute_gesture(
                     base_routing_edges: BTreeMap::new(),
                     base_clip_note_ids: BTreeMap::new(),
                     base_transform_clip_ids: BTreeSet::new(),
+                    target_disclosures: Vec::new(),
                 },
             );
             domain.restore_active_branch();
@@ -23312,6 +23664,7 @@ mod tests {
             base_routing_edges: BTreeMap::new(),
             base_clip_note_ids: BTreeMap::new(),
             base_transform_clip_ids: BTreeSet::new(),
+            target_disclosures: Vec::new(),
         };
         let outcome = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
         let (ops, rebase_warnings) = (outcome.ops, outcome.warnings);

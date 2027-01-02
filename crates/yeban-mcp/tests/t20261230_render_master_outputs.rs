@@ -347,7 +347,8 @@ fn render_master_outputs_rejects_scalar_selector_mix_and_async_start() {
     );
     assert_eq!(data["field"].as_str(), Some("path"), "{data}");
 
-    let async_fault = run_tool_fault(
+    // Async `yeban_render_master_start` now supports `outputs` batch cleanly.
+    let started = run_tool(
         &mut domain,
         "yeban_render_master_start",
         json!({
@@ -355,13 +356,35 @@ fn render_master_outputs_rejects_scalar_selector_mix_and_async_start() {
             "outputs": three_outputs(&paths)
         }),
     );
-    let (code, _message, data) = fault_parts(&async_fault);
-    assert_eq!(code, ErrorCode::InvalidParameterRange, "{data}");
+    let render_id = started["renderId"].as_str().expect("renderId").to_owned();
+    let mut final_status = json!({});
+    for _ in 0..200 {
+        final_status = run_tool(
+            &mut domain,
+            "yeban_render_master_status",
+            json!({ "renderId": render_id, "includeResult": true }),
+        );
+        if final_status["state"].as_str() != Some("rendering") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
     assert_eq!(
-        data["reason"].as_str(),
-        Some("renderOutputsAsyncUnsupported"),
-        "{data}"
+        final_status["state"].as_str(),
+        Some("done"),
+        "{final_status}"
     );
+    assert_eq!(
+        final_status["result"]["succeededCount"].as_u64(),
+        Some(3),
+        "{final_status}"
+    );
+    for path in &paths {
+        assert!(
+            std::path::Path::new(path).exists(),
+            "async batch output missing: {path}"
+        );
+    }
     assert!(!dir.join("single.wav").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

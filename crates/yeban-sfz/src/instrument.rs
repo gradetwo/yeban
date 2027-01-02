@@ -48,9 +48,11 @@ use crate::label::{Labels, cc_label_index};
 use crate::lfo::{GenericLfo, LfoCcMod, LfoWave, V1Lfo};
 use crate::midi::MidiSection;
 use crate::modulation::{
-    AMPEG_MOD_CAP, AmpegParam, CcMod, MAX_MODULATION_CC, MAX_MODULATION_CURVE_INDEX, ModTarget,
-    ModUnit, ModulationForm, VarMode, VarTarget, VariableMod, VariableSource,
-    parse_modulation_name,
+    AMPEG_MOD_CAP, AmpegParam, CcMod, MAX_CUTOFF_MODULATION_DELTA, MAX_MODULATION_CC,
+    MAX_MODULATION_CURVE_INDEX, MAX_RESONANCE_MODULATION_DELTA, MAX_TUNE_MODULATION_DELTA,
+    MAX_VOLUME_MODULATION_DELTA, MIN_CUTOFF_MODULATION_DELTA, MIN_RESONANCE_MODULATION_DELTA,
+    MIN_TUNE_MODULATION_DELTA, MIN_VOLUME_MODULATION_DELTA, ModTarget, ModUnit, ModulationForm,
+    VarMode, VarTarget, VariableMod, VariableSource, parse_modulation_name,
 };
 use crate::parser::Warning;
 use crate::parser::{OpcodeMap, OpcodeValue, parse_int};
@@ -228,6 +230,13 @@ impl FilterType {
             FilterType::HighShelf => "hsh",
             FilterType::Peaking => "peq",
         }
+    }
+
+    /// ⭐ 该类型是否消费 `fil_gain` / `fil2_gain`（SFZ ARIA 扩展：仅
+    /// `lsh` / `hsh` / `peq` 使用滤波增益，其余类型按规范忽略）。
+    #[must_use]
+    pub const fn uses_filter_gain(self) -> bool {
+        matches!(self, Self::LowShelf | Self::HighShelf | Self::Peaking)
     }
 
     /// ⭐ 本仓是否有该类型的 DSP 实现。
@@ -584,6 +593,12 @@ pub const RESONANCE_DEFAULT_DB: f32 = 0.0;
 
 /// ⭐ **`fil_gain` 的规范缺省**：**0** dB。
 pub const FIL_GAIN_DEFAULT_DB: f32 = 0.0;
+
+/// `fil_gain` / `fil2_gain` 的防御值域（dB；与 DSP 滤波器同级，
+/// 越界钳位并响亮告警，不再静默钳位）。
+pub const FIL_GAIN_MIN_DB: f32 = -96.0;
+/// 见 [`FIL_GAIN_MIN_DB`]。
+pub const FIL_GAIN_MAX_DB: f32 = 96.0;
 
 /// `resonance` 的规范取值下界（dB；格式页 Range `0 to 40`）。
 pub const RESONANCE_MIN_DB: f32 = 0.0;
@@ -3292,7 +3307,7 @@ pub(crate) fn build_region<'a>(
     };
     let loop_count = read_u32(&scopes, "loop_count", Some("loopcount"), 0)?;
     let count = match scopes.get("count") {
-        Some(value) => Some(value.as_int(0, i64::from(u32::MAX))? as u32),
+        Some(value) => Some(value.as_int(1, i64::from(u32::MAX))? as u32),
         None => None,
     };
     let loop_crossfade = read_seconds(&scopes, "loop_crossfade", Some("loopcrossfade"), 0.0)?;
@@ -3385,10 +3400,7 @@ pub(crate) fn build_region<'a>(
         }
         None => RESONANCE_DEFAULT_DB,
     };
-    let fil_gain = match scopes.get("fil_gain") {
-        Some(value) => value.as_f32()?,
-        None => FIL_GAIN_DEFAULT_DB,
-    };
+    let fil_gain = read_filter_gain(&scopes, "fil_gain", line, &mut warnings)?;
     let fil_keytrack = read_i32(
         &scopes,
         "fil_keytrack",
@@ -3467,20 +3479,60 @@ pub(crate) fn build_region<'a>(
         i64::from(FIL_VELTRACK_MAX),
         FIL_VELTRACK_DEFAULT,
     )?;
-    let fil2_gain = match scopes.get("fil2_gain") {
-        Some(value) => value.as_f32()?,
-        None => 0.0,
-    };
+    let fil2_gain = read_filter_gain(&scopes, "fil2_gain", line, &mut warnings)?;
+    warn_unused_filter_gain(
+        &mut warnings,
+        line,
+        "fil_gain",
+        fil_gain,
+        "fil_type",
+        fil_type,
+        "cutoff",
+        cutoff,
+    );
+    warn_unused_filter_gain(
+        &mut warnings,
+        line,
+        "fil2_gain",
+        fil2_gain,
+        "fil2_type",
+        fil2_type,
+        "cutoff2",
+        cutoff2,
+    );
     let fileg = read_eg(&scopes, "fileg", line, &mut warnings, &cc_mods)?;
     let pitcheg = read_eg(&scopes, "pitcheg", line, &mut warnings, &cc_mods)?;
-    let amplfo = read_v1_lfo(&scopes, "amplfo", -10.0, 10.0, line, &mut warnings)?;
-    let fillfo = read_v1_lfo(&scopes, "fillfo", -1200.0, 1200.0, line, &mut warnings)?;
-    let pitchlfo = read_v1_lfo(&scopes, "pitchlfo", -1200.0, 1200.0, line, &mut warnings)?;
+    let amplfo = read_v1_lfo(
+        &scopes,
+        "amplfo",
+        LFO_AMP_DEPTH_RANGE.0,
+        LFO_AMP_DEPTH_RANGE.1,
+        line,
+        &mut warnings,
+    )?;
+    let fillfo = read_v1_lfo(
+        &scopes,
+        "fillfo",
+        LFO_CENTS_DEPTH_RANGE.0,
+        LFO_CENTS_DEPTH_RANGE.1,
+        line,
+        &mut warnings,
+    )?;
+    let pitchlfo = read_v1_lfo(
+        &scopes,
+        "pitchlfo",
+        LFO_CENTS_DEPTH_RANGE.0,
+        LFO_CENTS_DEPTH_RANGE.1,
+        line,
+        &mut warnings,
+    )?;
     let lfos = read_generic_lfos(&scopes, line, &mut warnings)?;
+    // Sign discipline (T-FIX-2021038): bend_up<0 / bend_down>0 silently
+    // inverted the wheel; spec ranges are 0..=9600 / -9600..=0.
     let bend_up = read_i32(
         &scopes,
         "bend_up",
-        -i64::from(BEND_RANGE_MAX_CENTS),
+        0,
         i64::from(BEND_RANGE_MAX_CENTS),
         BEND_UP_DEFAULT_CENTS,
     )?;
@@ -3488,7 +3540,7 @@ pub(crate) fn build_region<'a>(
         &scopes,
         "bend_down",
         -i64::from(BEND_RANGE_MAX_CENTS),
-        i64::from(BEND_RANGE_MAX_CENTS),
+        0,
         BEND_DOWN_DEFAULT_CENTS,
     )?;
     let volume = match scopes.get("volume").or_else(|| scopes.get("gain")) {
@@ -3534,7 +3586,20 @@ pub(crate) fn build_region<'a>(
                     max: AMP_RANDOM_MAX_DB,
                 });
             }
-            db
+            if db < 0.0 {
+                // Spec range is 0..=24; negative values exist in real
+                // corpus files, so clamp to 0 with a warning instead of
+                // silently boosting (T-FIX-2021038).
+                warnings.push(Warning::ClampedStaticValue {
+                    line,
+                    opcode: "amp_random".to_string(),
+                    value: format!("{db}"),
+                    clamped: "0".to_string(),
+                });
+                0.0
+            } else {
+                db
+            }
         }
         None => 0.0,
     };
@@ -3954,7 +4019,7 @@ pub(crate) fn patch_region_from_template<'a>(
             }
             "count" => {
                 out.count = match scopes.get("count") {
-                    Some(value) => Some(value.as_int(0, i64::from(u32::MAX))? as u32),
+                    Some(value) => Some(value.as_int(1, i64::from(u32::MAX))? as u32),
                     None => None,
                 };
             }
@@ -4681,6 +4746,66 @@ fn read_u8(
         Some(value) => Ok(value.as_int(min, max)? as u8),
         None => Ok(fallback),
     }
+}
+
+/// 读取 `fil_gain` / `fil2_gain`（dB，缺省 0）；越界像静态音量一样钳位进
+/// [`FIL_GAIN_MIN_DB`]..=[`FIL_GAIN_MAX_DB`] 并压 `ClampedStaticValue` 告警。
+fn read_filter_gain(
+    scopes: &Scopes<'_, '_>,
+    opcode: &'static str,
+    line: usize,
+    warnings: &mut Vec<Warning>,
+) -> Result<f32, SfzError> {
+    let Some(value) = scopes.get(opcode) else {
+        return Ok(FIL_GAIN_DEFAULT_DB);
+    };
+    let db = value.as_f32()?;
+    if (FIL_GAIN_MIN_DB..=FIL_GAIN_MAX_DB).contains(&db) {
+        return Ok(db);
+    }
+    let clamped = if db.is_finite() {
+        db.clamp(FIL_GAIN_MIN_DB, FIL_GAIN_MAX_DB)
+    } else {
+        FIL_GAIN_DEFAULT_DB
+    };
+    warnings.push(Warning::ClampedStaticValue {
+        line,
+        opcode: opcode.to_string(),
+        value: format!("{db}"),
+        clamped: format!("{clamped}"),
+    });
+    Ok(clamped)
+}
+
+/// 非零 `fil_gain` / `fil2_gain` 没有消费宿主时（非 `lsh`/`hsh`/`peq`，或对应
+/// 截止缺失/为 0 导致滤波旁通）响亮告警，避免「写了增益却与无增益逐位一致且零警告」。
+#[allow(clippy::too_many_arguments)]
+fn warn_unused_filter_gain(
+    warnings: &mut Vec<Warning>,
+    line: usize,
+    opcode: &'static str,
+    gain_db: f32,
+    type_opcode: &'static str,
+    filter_type: FilterType,
+    cutoff_opcode: &'static str,
+    cutoff: Option<f32>,
+) {
+    if gain_db == 0.0 {
+        return;
+    }
+    let active_cutoff = cutoff.is_some_and(|hz| hz > 0.0);
+    if active_cutoff && filter_type.uses_filter_gain() {
+        return;
+    }
+    warnings.push(Warning::FilterGainIgnored {
+        line,
+        opcode: opcode.to_string(),
+        value: format!("{gain_db}"),
+        type_opcode: type_opcode.to_string(),
+        filter_type: filter_type.name().to_string(),
+        cutoff_opcode: cutoff_opcode.to_string(),
+        active_cutoff,
+    });
 }
 
 fn read_i32(
@@ -5487,6 +5612,47 @@ fn v1_lfo_name(prefix: &str, suffix: &str) -> &'static str {
     }
 }
 
+/// LFO 静态值域表（v1 三族与可分配 `lfoN_*` 共用，T-FIX-2021038）：
+/// delay/fade 秒、freq Hz 与 v1 规范域一致；目标深度复用调制 delta
+/// 的既有界（pitch/cutoff/resonance/volume），不再无界静默接受。
+const LFO_TIME_RANGE: (f32, f32) = (0.0, 100.0);
+/// 见 [`LFO_TIME_RANGE`]。
+const LFO_FREQ_RANGE: (f32, f32) = (0.0, 20.0);
+/// LFO freq 的 CC 调制量值域（v1 `*_freqccN` 既有口径）。
+const LFO_FREQ_DELTA_RANGE: (f32, f32) = (-200.0, 200.0);
+/// amplfo depth 值域（dB；v1 规范域）。
+const LFO_AMP_DEPTH_RANGE: (f32, f32) = (-10.0, 10.0);
+/// fillfo/pitchlfo depth 值域（音分；v1 规范域）。
+const LFO_CENTS_DEPTH_RANGE: (f32, f32) = (-1200.0, 1200.0);
+
+/// 可分配 LFO 静态 opcode 的值域；非浮点静态 opcode ⇒ `None`。
+fn generic_lfo_static_range(rest: &str) -> Option<(f32, f32)> {
+    Some(match rest {
+        "freq" => LFO_FREQ_RANGE,
+        "delay" | "fade" => LFO_TIME_RANGE,
+        "phase" => (0.0, 1.0),
+        "pitch" => (MIN_TUNE_MODULATION_DELTA, MAX_TUNE_MODULATION_DELTA),
+        "cutoff" => (MIN_CUTOFF_MODULATION_DELTA, MAX_CUTOFF_MODULATION_DELTA),
+        "resonance" => (
+            MIN_RESONANCE_MODULATION_DELTA,
+            MAX_RESONANCE_MODULATION_DELTA,
+        ),
+        "volume" => (MIN_VOLUME_MODULATION_DELTA, MAX_VOLUME_MODULATION_DELTA),
+        _ => return None,
+    })
+}
+
+/// 可分配 LFO `_onccN` 调制量的值域（钳位+告警，口径同 v1 depthcc）：
+/// 目标类同静态域；freq/delay/fade/phase 的 delta 可为负。
+fn generic_lfo_delta_range(base: &str) -> Option<(f32, f32)> {
+    Some(match base {
+        "freq" => LFO_FREQ_DELTA_RANGE,
+        "delay" | "fade" => (-LFO_TIME_RANGE.1, LFO_TIME_RANGE.1),
+        "phase" => (-1.0, 1.0),
+        _ => return generic_lfo_static_range(base),
+    })
+}
+
 /// 读一个带域的 LFO 浮点 opcode（缺失 ⇒ 缺省；认不出/非有限/越界 ⇒ 明确
 fn read_lfo_float(
     scopes: &Scopes<'_, '_>,
@@ -5654,8 +5820,16 @@ fn read_v1_lfo(
     };
     let depth_chanaft = ranged("depthchanaft", depth_min, depth_max)?;
     let depth_polyaft = ranged("depthpolyaft", depth_min, depth_max)?;
-    let freq_chanaft = ranged("freqchanaft", -200.0, 200.0)?;
-    let freq_polyaft = ranged("freqpolyaft", -200.0, 200.0)?;
+    let freq_chanaft = ranged(
+        "freqchanaft",
+        LFO_FREQ_DELTA_RANGE.0,
+        LFO_FREQ_DELTA_RANGE.1,
+    )?;
+    let freq_polyaft = ranged(
+        "freqpolyaft",
+        LFO_FREQ_DELTA_RANGE.0,
+        LFO_FREQ_DELTA_RANGE.1,
+    )?;
     for (suffix, val) in [
         ("depthchanaft", depth_chanaft),
         ("depthpolyaft", depth_polyaft),
@@ -5671,14 +5845,22 @@ fn read_v1_lfo(
         }
     }
     Ok(V1Lfo {
-        delay: ranged("delay", 0.0, 100.0)?,
-        fade: ranged("fade", 0.0, 100.0)?,
-        freq: ranged("freq", 0.0, 20.0)?,
+        delay: ranged("delay", LFO_TIME_RANGE.0, LFO_TIME_RANGE.1)?,
+        fade: ranged("fade", LFO_TIME_RANGE.0, LFO_TIME_RANGE.1)?,
+        freq: ranged("freq", LFO_FREQ_RANGE.0, LFO_FREQ_RANGE.1)?,
         depth: ranged("depth", depth_min, depth_max)?,
         depth_cc: read_v1_lfo_cc(
             scopes, prefix, "depth", depth_min, depth_max, line, warnings,
         )?,
-        freq_cc: read_v1_lfo_cc(scopes, prefix, "freq", -200.0, 200.0, line, warnings)?,
+        freq_cc: read_v1_lfo_cc(
+            scopes,
+            prefix,
+            "freq",
+            LFO_FREQ_DELTA_RANGE.0,
+            LFO_FREQ_DELTA_RANGE.1,
+            line,
+            warnings,
+        )?,
         depth_chanaft,
         depth_polyaft,
         freq_chanaft,
@@ -5738,7 +5920,11 @@ fn read_generic_lfos(
                     continue;
                 }
                 let cc = parse_modulation_cc(digits, name, line)?;
-                let delta = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?;
+                let (min, max) = generic_lfo_delta_range(base).unwrap_or((f32::MIN, f32::MAX));
+                let (delta, clamp_note) = parse_lfo_modulation_float(raw, name, min, max, line)?;
+                if let Some(note) = clamp_note {
+                    warnings.push(note);
+                }
                 let entry = table
                     .entry(index)
                     .or_insert_with(|| GenericLfo::empty(index));
@@ -5811,19 +5997,20 @@ fn read_generic_lfos(
                             allowed: "0, 1, 2, 3, 4, 5, 6, 7",
                         })?;
                 }
-                "freq" => entry.freq = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?,
-                "delay" => entry.delay = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?,
-                "fade" => entry.fade = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?,
-                "phase" => entry.phase = parse_lfo_float(raw, name, 0.0, 1.0, line)?,
-                "pitch" => entry.pitch = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?,
-                "cutoff" => {
-                    entry.cutoff = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?;
-                }
-                "resonance" => {
-                    entry.resonance = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?;
-                }
-                "volume" => {
-                    entry.volume = parse_lfo_float(raw, name, f32::MIN, f32::MAX, line)?;
+                _ if generic_lfo_static_range(rest).is_some() => {
+                    let (min, max) = generic_lfo_static_range(rest).expect("checked above");
+                    let parsed = parse_lfo_float(raw, name, min, max, line)?;
+                    match rest {
+                        "freq" => entry.freq = parsed,
+                        "delay" => entry.delay = parsed,
+                        "fade" => entry.fade = parsed,
+                        "phase" => entry.phase = parsed,
+                        "pitch" => entry.pitch = parsed,
+                        "cutoff" => entry.cutoff = parsed,
+                        "resonance" => entry.resonance = parsed,
+                        "volume" => entry.volume = parsed,
+                        _ => {}
+                    }
                 }
                 "count" => {
                     let parsed = parse_int(raw).ok_or_else(|| SfzError::InvalidInteger {
@@ -5831,12 +6018,12 @@ fn read_generic_lfos(
                         opcode: name.to_string(),
                         value: raw.to_string(),
                     })?;
-                    if parsed < 0 {
+                    if parsed < 1 {
                         return Err(SfzError::IntegerOutOfRange {
                             line,
                             opcode: name.to_string(),
                             value: parsed,
-                            min: 0,
+                            min: 1,
                             max: i64::from(u32::MAX),
                         });
                     }
@@ -6153,5 +6340,109 @@ mod zero_cutoff_bypass_warning_tests {
             "{shown:?}"
         );
         assert!(shown.iter().any(|w| w.contains("`cutoff2=0`")), "{shown:?}");
+    }
+}
+
+#[cfg(test)]
+mod filter_gain_disclosure_tests {
+    use crate::parser::{ParseLimits, Warning, parse_text};
+
+    #[test]
+    fn non_eq_filter_and_bypassed_filter_with_nonzero_gain_warn() {
+        let text = "<region> sample=a.wav cutoff=1000 fil_gain=12\n\
+                    <region> sample=b.wav cutoff2=1000 fil2_gain=6\n\
+                    <region> sample=c.wav fil_gain=6\n\
+                    <region> sample=d.wav cutoff=0 fil_gain=6\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("in-range gains parse");
+        assert_eq!(inst.regions.len(), 4);
+        let ignored: Vec<(&str, &str, bool)> = inst
+            .warnings()
+            .iter()
+            .filter_map(|warning| match warning {
+                Warning::FilterGainIgnored {
+                    opcode,
+                    filter_type,
+                    active_cutoff,
+                    ..
+                } => Some((opcode.as_str(), filter_type.as_str(), *active_cutoff)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ignored.len(), 4, "warnings: {:?}", inst.warnings());
+        assert!(ignored.contains(&("fil_gain", "lpf_2p", true)));
+        assert!(ignored.contains(&("fil2_gain", "lpf_2p", true)));
+        assert_eq!(
+            ignored
+                .iter()
+                .filter(|(op, _, active)| *op == "fil_gain" && !active)
+                .count(),
+            2
+        );
+        let shown: Vec<String> = inst.warnings().iter().map(ToString::to_string).collect();
+        assert!(
+            shown.iter().any(|w| w.contains("`fil_gain=12`")
+                && w.contains("`fil_type=lpf_2p`")
+                && w.contains("lsh/hsh/peq")),
+            "{shown:?}"
+        );
+        assert!(
+            shown
+                .iter()
+                .any(|w| w.contains("`fil2_gain=6`") && w.contains("`fil2_type=lpf_2p`")),
+            "{shown:?}"
+        );
+        assert!(
+            shown
+                .iter()
+                .any(|w| w.contains("`fil_gain=6`") && w.contains("`cutoff` is absent or 0")),
+            "{shown:?}"
+        );
+    }
+
+    #[test]
+    fn eq_filter_types_consume_gain_without_warning() {
+        let text = "<region> sample=a.wav fil_type=lsh cutoff=800 fil_gain=12\n\
+                    <region> sample=b.wav fil_type=hsh cutoff=1200 fil_gain=-6\n\
+                    <region> sample=c.wav fil_type=peq cutoff=1000 fil_gain=6\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("eq filters parse");
+        assert!(
+            !inst
+                .warnings()
+                .iter()
+                .any(|warning| matches!(warning, Warning::FilterGainIgnored { .. })),
+            "eq filter gains must not warn: {:?}",
+            inst.warnings()
+        );
+        assert_eq!(inst.regions[0].fil_gain, 12.0);
+        assert_eq!(inst.regions[1].fil_gain, -6.0);
+        assert_eq!(inst.regions[2].fil_gain, 6.0);
+    }
+
+    #[test]
+    fn out_of_range_filter_gain_is_clamped_with_warning() {
+        for (key, bad, clamped) in [
+            ("fil_gain", "1000000000", 96.0_f32),
+            ("fil_gain", "-100", -96.0),
+            ("fil2_gain", "1000000000", 96.0),
+        ] {
+            let text = format!("<region> sample=a.wav cutoff=1000 cutoff2=1000 {key}={bad}\n");
+            let inst = parse_text(&text, &ParseLimits::default())
+                .expect("out-of-range filter gain clamps with warning, not silent");
+            let gain = if key == "fil_gain" {
+                inst.regions[0].fil_gain
+            } else {
+                inst.regions[0].fil2_gain
+            };
+            assert_eq!(gain, clamped, "{key}={bad} must clamp to {clamped}");
+            assert!(
+                inst.warnings().iter().any(|warning| matches!(
+                    warning,
+                    Warning::ClampedStaticValue { opcode, value, clamped: shown, .. }
+                        if opcode == key && value == bad && shown == &format!("{clamped}")
+                )),
+                "{key}={bad}: missing clamp warning: {:?}",
+                inst.warnings()
+            );
+        }
     }
 }

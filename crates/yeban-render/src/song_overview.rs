@@ -594,14 +594,17 @@ where
             let pan = centered_pan_gains(track.pan, |pan| {
                 pan_gains(pan, PanLaw::from_model(project.audio_config.pan_law))
             });
-            base = Some(Box::new(PluginTrackSource::new(
-                instance,
-                node,
-                timbre.schedule(node),
-                f64::from(sample_rate),
-                PLUGIN_MAX_BLOCK,
-                pan,
-            )?));
+            base = Some(Box::new(
+                PluginTrackSource::new(
+                    instance,
+                    node,
+                    timbre.schedule(node),
+                    f64::from(sample_rate),
+                    PLUGIN_MAX_BLOCK,
+                    pan,
+                )?
+                .with_cc(project, sample_rate),
+            ));
             base_is_real = true;
         } else if is_plugin_track(track) {
             skipped_tracks.push(SkippedTrack {

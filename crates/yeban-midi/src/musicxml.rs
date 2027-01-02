@@ -14,6 +14,15 @@ pub const MUSICXML_DEFAULT_VELOCITY: u8 = 80;
 /// 元素嵌套深度上限（超过 ⇒ [`MusicXmlError::DepthExceeded`]）。
 pub const MAX_DEPTH: usize = 256;
 
+/// 纯文本 MusicXML 输入的字节上限（32 MiB，ISS-MYBOSQ0J-C30580）：
+/// 超过 ⇒ 解析前 [`MusicXmlError::InputTooLarge`] 响亮拒绝，不改工程。
+/// 与 MCP `read_bounded` 及 `.mxl` 解压条目上限同口径，单一定义多处复用。
+pub const MAX_MUSICXML_BYTES: usize = 32 * 1024 * 1024;
+
+/// 单个文本元素（`part-name` / 标题 / 歌词 / 数字字段等）修剪后的字节上限：
+/// 超过 ⇒ [`MusicXmlError::TextTooLong`]，不得生成千万字符轨名。
+pub const MAX_MUSICXML_TEXT_BYTES: usize = 4096;
+
 /// 一个导入的音符（960 PPQ）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MusicXmlNote {
@@ -245,11 +254,31 @@ impl MusicXmlImportReport {
     /// 被跳过的**出现次数**总和。
     #[must_use]
     pub fn skipped_occurrences(&self) -> u64 {
-        self.ignored
-            .iter()
-            .chain(self.unsupported.iter())
-            .map(|element| element.count)
-            .sum()
+        self.ignored_occurrences() + self.unsupported_occurrences()
+    }
+
+    /// 容错忽略元素的出现次数总和（与 MCP `ignoredElements` 同源）。
+    #[must_use]
+    pub fn ignored_occurrences(&self) -> u64 {
+        self.ignored.iter().map(|element| element.count).sum()
+    }
+
+    /// 未支持元素的出现次数总和（与 MCP `unsupportedElements` 同源）。
+    #[must_use]
+    pub fn unsupported_occurrences(&self) -> u64 {
+        self.unsupported.iter().map(|element| element.count).sum()
+    }
+
+    /// 容错忽略元素的逐项明细（不含未支持项）。
+    #[must_use]
+    pub fn ignored_detail(&self) -> String {
+        elements_detail(&self.ignored, "ignored")
+    }
+
+    /// 未支持元素的逐项明细（不含忽略项）。
+    #[must_use]
+    pub fn unsupported_detail(&self) -> String {
+        elements_detail(&self.unsupported, "unsupported")
     }
 
     /// 面向用户的短句（GUI/CLI 回执用）：`跳过 2 类/3 次：print×1（P1 第2小节）；…`。
@@ -277,11 +306,11 @@ impl MusicXmlImportReport {
     #[must_use]
     pub fn detail(&self) -> String {
         let mut parts = Vec::new();
-        for element in self.ignored.iter() {
-            parts.push(format_skipped_full(element, "ignored"));
+        if !self.ignored.is_empty() {
+            parts.push(self.ignored_detail());
         }
-        for element in self.unsupported.iter() {
-            parts.push(format_skipped_full(element, "unsupported"));
+        if !self.unsupported.is_empty() {
+            parts.push(self.unsupported_detail());
         }
         if parts.is_empty() {
             "skipped=none".to_owned()
@@ -289,6 +318,20 @@ impl MusicXmlImportReport {
             parts.join("; ")
         }
     }
+}
+
+fn elements_detail(elements: &[MusicXmlSkippedElement], kind: &str) -> String {
+    elements
+        .iter()
+        .map(|element| format_skipped_full(element, kind))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// MCP/GUI 共用的元素计数表合计（饱和到 usize，与既有 MCP 口径一致）。
+#[must_use]
+pub fn element_occurrences_total(elements: &BTreeMap<String, u64>) -> usize {
+    usize::try_from(elements.values().copied().sum::<u64>()).unwrap_or(usize::MAX)
 }
 
 /// 把“元素名 ⇒ (次数, 小节下标)”一次性转为按名字排序的计数表与回执条目。
@@ -370,6 +413,22 @@ fn format_measure(measure: &MusicXmlMeasureRef) -> String {
 /// 只读导入失败的原因。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MusicXmlError {
+    /// 输入超过 [`MAX_MUSICXML_BYTES`] ⇒ 解析前拒绝。
+    InputTooLarge {
+        /// 输入字节数。
+        len: usize,
+        /// 允许的最大字节数。
+        max: usize,
+    },
+    /// 某个文本元素超过 [`MAX_MUSICXML_TEXT_BYTES`]。
+    TextTooLong {
+        /// 元素名。
+        element: &'static str,
+        /// 修剪后的字节数。
+        len: usize,
+        /// 允许的最大字节数。
+        max: usize,
+    },
     /// 输入不是合法 UTF-8（`.mxl` 这类 ZIP 字节走这里）。
     InvalidUtf8 {
         /// 第一个非法字节的偏移。
@@ -448,6 +507,18 @@ pub enum MusicXmlError {
 impl core::fmt::Display for MusicXmlError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::InputTooLarge { len, max } => {
+                write!(
+                    f,
+                    "MusicXML 输入 {len} 字节超过上限 {max} 字节（32 MiB），拒绝解析"
+                )
+            }
+            Self::TextTooLong { element, len, max } => {
+                write!(
+                    f,
+                    "<{element}> 文本 {len} 字节超过上限 {max} 字节，拒绝解析"
+                )
+            }
             Self::InvalidUtf8 { offset } => write!(f, "偏移 {offset} 处不是合法 UTF-8"),
             Self::Empty => f.write_str("输入里没有任何元素"),
             Self::UnsupportedRoot { root } => {
@@ -485,22 +556,31 @@ impl std::error::Error for MusicXmlError {}
 
 /// 解析 `.musicxml` 字节（**只读**，见模块文档的白名单与未实现清单）。
 pub fn parse_musicxml(bytes: &[u8]) -> Result<MusicXmlScore, MusicXmlError> {
+    parse_musicxml_inner::<false>(bytes).map(|(score, _)| score)
+}
+
+/// 两条解析入口共用的前置校验：先查体积上限，再查 UTF-8，最后才解析。
+fn parse_musicxml_inner<const COLLECT_REPORT: bool>(
+    bytes: &[u8],
+) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
+    if bytes.len() > MAX_MUSICXML_BYTES {
+        return Err(MusicXmlError::InputTooLarge {
+            len: bytes.len(),
+            max: MAX_MUSICXML_BYTES,
+        });
+    }
     let text = core::str::from_utf8(bytes).map_err(|error| MusicXmlError::InvalidUtf8 {
         offset: error.valid_up_to(),
     })?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    Parser::<false>::new(text).run().map(|(score, _)| score)
+    Parser::<COLLECT_REPORT>::new(text).run()
 }
 
 /// 解析 `.musicxml` 字节，并一并返回**导入回执**（跳过元素 + 影响小节）。
 pub fn parse_musicxml_with_report(
     bytes: &[u8],
 ) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
-    let text = core::str::from_utf8(bytes).map_err(|error| MusicXmlError::InvalidUtf8 {
-        offset: error.valid_up_to(),
-    })?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    Parser::<true>::new(text).run()
+    parse_musicxml_inner::<true>(bytes)
 }
 
 /// XML 的一次词法事件。
@@ -747,14 +827,26 @@ struct NoteBuilder {
     step: Option<u8>,
     alter: i32,
     octave: Option<i32>,
+    /// T-FIX-2021030：`<display-step>` / `<display-octave>` 只用于无音高音符的
+    /// 记谱显示位置；`<rest>` 上的 display 定位不得被当作音高。
+    display_step: Option<u8>,
+    display_octave: Option<i32>,
     /// T-FIX-2020995：`<note dynamics="…">` 百分比力度（仅覆盖本音符，
     /// 不改变后续音符沿用的 `current_velocity`）。
     velocity_override: Option<u8>,
-    /// T-FIX-2012513：`<unpitched>` 音符（display 音高进 `step` / `octave`；
+    /// T-FIX-2012513：`<unpitched>` 音符（display 音高走
+    /// `display_step` / `display_octave`，仅在其上作为音高回退）。
     unpitched: bool,
+    /// T-FIX-2021100：`<tie>` / `<tied>` 标记计数（start / stop / 非法
+    /// type）。只记 stop 无法区分悬空 start 与合法链，畸形 tie 因此
+    /// 曾被静默丢弃；现在每个未兑现标记计一次 `malformed-tie`。
     tie_seen: bool,
-    tie_stop: bool,
-    tied_stop: bool,
+    tie_starts: u8,
+    tie_stops: u8,
+    tie_invalid: u8,
+    tied_starts: u8,
+    tied_stops: u8,
+    tied_invalid: u8,
 }
 
 impl NoteBuilder {
@@ -770,29 +862,46 @@ impl NoteBuilder {
             step: None,
             alter: 0,
             octave: None,
+            display_step: None,
+            display_octave: None,
             velocity_override: None,
             unpitched: false,
             tie_seen: false,
-            tie_stop: false,
-            tied_stop: false,
+            tie_starts: 0,
+            tie_stops: 0,
+            tie_invalid: 0,
+            tied_starts: 0,
+            tied_stops: 0,
+            tied_invalid: 0,
         }
     }
 
-    /// 音高（`step` 与 `octave` 都在才有）。
+    /// 音高（`step` 与 `octave` 都在才有；`<unpitched>` 可回退到 display 音高，
+    /// 但 `<rest>` 的 display 定位只影响谱面位置、永不产生音高）。
     const fn pitch(&self) -> Option<(u8, i32, i32)> {
         match (self.step, self.octave) {
             (Some(step), Some(octave)) => Some((step, self.alter, octave)),
+            _ if self.unpitched => match (self.display_step, self.display_octave) {
+                (Some(step), Some(octave)) => Some((step, 0, octave)),
+                _ => None,
+            },
             _ => None,
         }
     }
 
-    /// `true` = 这个音符是延音的**收尾**（`<tie>` 优先；没有 `<tie>` 才看
-    const fn is_tie_stop(&self) -> bool {
+    /// 生效的 tie 标记 `(start 数, stop 数, 非法 type 数)`（`<tie>`
+    /// 优先；没有 `<tie>` 才看 `<notations><tied>`，与既有合并口径一致）。
+    const fn tie_markers(&self) -> (u8, u8, u8) {
         if self.tie_seen {
-            self.tie_stop
+            (self.tie_starts, self.tie_stops, self.tie_invalid)
         } else {
-            self.tied_stop
+            (self.tied_starts, self.tied_stops, self.tied_invalid)
         }
+    }
+
+    /// `true` = 这个音符是延音的**收尾**。
+    const fn is_tie_stop(&self) -> bool {
+        self.tie_markers().1 > 0
     }
 }
 
@@ -854,6 +963,10 @@ struct Parser<'a, const COLLECT_REPORT: bool> {
     /// 当前 part 的惰性连音索引：`(end_tick, key, voice, staff) -> 升序音符下标`。
     tie_end_index: BTreeMap<(u64, u8, u16, u16), TieIndexSlot>,
     tie_indexed_up_to: usize,
+    /// T-FIX-2021100：当前 part 内尚未兑现的 tie start：
+    /// `(key, voice, staff, 期望的 stop 起点 tick) -> start 所在小节下标`。
+    /// stop 命中同键才算兑现；part 结束仍剩下的即悬空 start，逐个披露。
+    pending_tie_starts: BTreeMap<(u8, u16, u16, u64), Vec<Option<usize>>>,
 }
 
 /// 连音结束索引桶：单元素零堆分配，多元素保持升序以匹配逆序查找的最大下标。
@@ -974,6 +1087,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             measures: Vec::new(),
             tie_end_index: BTreeMap::new(),
             tie_indexed_up_to: 0,
+            pending_tie_starts: BTreeMap::new(),
         }
     }
 
@@ -1071,6 +1185,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             )
         });
         self.tempos.dedup();
+        self.flush_pending_tie_starts();
         let (ignored_elements, ignored_items) =
             finalize_skipped(self.ignored, &self.measures, COLLECT_REPORT);
         let (unsupported_elements, unsupported_items) =
@@ -1098,6 +1213,8 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
     fn on_start(&mut self, name: &'a str, attrs: &'a str) -> Result<(), MusicXmlError> {
         match name {
             "part" => {
+                // 上一个 part 若未正常收尾，其悬空 tie start 先披露。
+                self.flush_pending_tie_starts();
                 self.in_part = true;
                 let id = attr_value(attrs, "id").unwrap_or_default().to_owned();
                 let part_name = self.part_names.get(&id).cloned().unwrap_or_default();
@@ -1198,21 +1315,32 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.interchangeable_depth = self.interchangeable_depth.saturating_add(1);
                 self.count_ignored("interchangeable");
             }
-            "tie" => {
-                if let Some(note) = self.note.as_mut() {
+            "tie" => match self.note.as_mut() {
+                Some(note) => {
                     note.tie_seen = true;
-                    if let Some("stop" | "continue") = attr_value(attrs, "type") {
-                        note.tie_stop = true;
+                    match attr_value(attrs, "type") {
+                        Some("start") => note.tie_starts = note.tie_starts.saturating_add(1),
+                        Some("stop" | "continue") => {
+                            note.tie_stops = note.tie_stops.saturating_add(1);
+                        }
+                        _ => note.tie_invalid = note.tie_invalid.saturating_add(1),
                     }
                 }
-            }
-            "tied" => {
-                if let Some(note) = self.note.as_mut()
-                    && let Some("stop" | "continue") = attr_value(attrs, "type")
-                {
-                    note.tied_stop = true;
-                }
-            }
+                // `<note>` 之外的 tie 无从兑现，不得静默丢弃。
+                None => self.count_unsupported("malformed-tie"),
+            },
+            "tied" => match self.note.as_mut() {
+                Some(note) => match attr_value(attrs, "type") {
+                    Some("start") => note.tied_starts = note.tied_starts.saturating_add(1),
+                    Some("stop" | "continue") => {
+                        note.tied_stops = note.tied_stops.saturating_add(1);
+                    }
+                    // `let-ring` 是合法记谱（非延音合并），不计畸形。
+                    Some("let-ring") => {}
+                    _ => note.tied_invalid = note.tied_invalid.saturating_add(1),
+                },
+                None => self.count_unsupported("malformed-tie"),
+            },
             "dynamics" => {
                 self.in_dynamics = true;
             }
@@ -1314,6 +1442,16 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
 
     /// 结束标签的语义（文本已经攒在 `pending` 里）。
     fn on_end(&mut self, name: &str) -> Result<(), MusicXmlError> {
+        if let Some(element) = text_element_name(name) {
+            let len = self.pending_str().trim().len();
+            if len > MAX_MUSICXML_TEXT_BYTES {
+                return Err(MusicXmlError::TextTooLong {
+                    element,
+                    len,
+                    max: MAX_MUSICXML_TEXT_BYTES,
+                });
+            }
+        }
         match name {
             "measure" => {
                 self.in_measure = false;
@@ -1321,6 +1459,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.current_measure_idx = None;
             }
             "part" => {
+                self.flush_pending_tie_starts();
                 self.in_part = false;
                 self.current_part_id.clear();
                 self.current_part_name.clear();
@@ -1427,7 +1566,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     }
                 };
                 if let Some(note) = self.note.as_mut() {
-                    note.step = Some(step);
+                    note.display_step = Some(step);
                 }
             }
             "alter" => {
@@ -1473,7 +1612,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                         text: text.to_owned(),
                     })?;
                 if let Some(note) = self.note.as_mut() {
-                    note.octave = Some(octave);
+                    note.display_octave = Some(octave);
                 }
             }
             "voice" => {
@@ -1590,6 +1729,8 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         // 既有披露路径；休止符无音可留，游标不变直接返回。
         let duration = if scaled == 0 {
             if note.pitch().is_none() && !note.unpitched {
+                // 休止符上的 tie 无从兑现，逐个披露。
+                self.count_unhonored_tie_markers(&note);
                 return Ok(());
             }
             1
@@ -1608,6 +1749,10 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         let Some((step, alter, octave)) = note.pitch() else {
             if note.unpitched {
                 self.count_unsupported("unpitched-without-display-pitch");
+            } else {
+                // 休止符上的 tie 无从兑现，逐个披露（cue 音符已整体
+                // 计入 `cue-note`，其 tie 不重复计数）。
+                self.count_unhonored_tie_markers(&note);
             }
             if !note.chord && !note.grace {
                 self.cursor = tick_add(self.cursor, duration)?;
@@ -1616,11 +1761,12 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         };
         let key = apply_transpose(step, alter, octave, self.transpose_semitones)?;
         let tie_stop = note.is_tie_stop();
+        let end = tick_add(note.start_tick, duration)?;
+        self.account_tie_markers(&note, key, end);
         let part = self
             .parts
             .last_mut()
             .ok_or(MusicXmlError::NoteOutsidePart)?;
-        let end = tick_add(note.start_tick, duration)?;
         let mut merged = false;
         if tie_stop {
             if self.tie_indexed_up_to == 0 {
@@ -1816,6 +1962,12 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         } else {
             None
         };
+        self.count_unsupported_at(name, m_idx);
+    }
+
+    /// 同 [`Self::count_unsupported`]，但小节下标由调用方给出（悬空 tie
+    /// start 在 part 结束时才确认未兑现，须回记到 start 所在小节）。
+    fn count_unsupported_at(&mut self, name: &'a str, m_idx: Option<usize>) {
         let entry = self.unsupported.entry(name).or_insert((0, Vec::new()));
         entry.0 += 1;
         if COLLECT_REPORT
@@ -1823,6 +1975,66 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             && entry.1.last() != Some(&idx)
         {
             entry.1.push(idx);
+        }
+    }
+
+    /// T-FIX-2021100：休止符等无音高音符上的 tie 标记全部无从兑现，
+    /// 逐个计入 `malformed-tie`。
+    fn count_unhonored_tie_markers(&mut self, note: &NoteBuilder) {
+        let (starts, stops, invalid) = note.tie_markers();
+        for _ in 0..u32::from(starts) + u32::from(stops) + u32::from(invalid) {
+            self.count_unsupported("malformed-tie");
+        }
+    }
+
+    /// T-FIX-2021100：有音高音符的 tie 记账。stop 必须命中同
+    /// `(key, voice, staff)` 且恰在本音符起点结束的待兑现 start，
+    /// 否则该 stop 无依据（stop-only / pitch 不匹配 / 休止打断）；
+    /// start 登记待兑现，part 结束未兑现的由
+    /// [`Self::flush_pending_tie_starts`] 披露。重复标记与非法 type
+    /// 逐个计数。合并行为本身不变：无 start 背书的 stop 若与前一
+    /// 音符相接仍照旧合并，只是如实披露。
+    fn account_tie_markers(&mut self, note: &NoteBuilder, key: u8, end: u64) {
+        let (starts, stops, invalid) = note.tie_markers();
+        let mut malformed = u32::from(invalid)
+            + u32::from(starts.saturating_sub(1))
+            + u32::from(stops.saturating_sub(1));
+        if stops > 0 {
+            let pending_key = (key, note.voice, note.staff, note.start_tick);
+            match self.pending_tie_starts.get_mut(&pending_key) {
+                Some(measures) => {
+                    measures.pop();
+                    if measures.is_empty() {
+                        self.pending_tie_starts.remove(&pending_key);
+                    }
+                }
+                None => malformed += 1,
+            }
+        }
+        if starts > 0 {
+            let m_idx = if COLLECT_REPORT {
+                self.ensure_measure_idx()
+            } else {
+                None
+            };
+            self.pending_tie_starts
+                .entry((key, note.voice, note.staff, end))
+                .or_default()
+                .push(m_idx);
+        }
+        for _ in 0..malformed {
+            self.count_unsupported("malformed-tie");
+        }
+    }
+
+    /// T-FIX-2021100：part 结束时仍未兑现的 tie start 逐个披露为
+    /// `malformed-tie`（悬空 start / pitch 不匹配 / 休止打断的 start 侧）。
+    fn flush_pending_tie_starts(&mut self) {
+        let pending = std::mem::take(&mut self.pending_tie_starts);
+        for measures in pending.into_values() {
+            for m_idx in measures {
+                self.count_unsupported_at("malformed-tie", m_idx);
+            }
         }
     }
 
@@ -1877,29 +2089,34 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
     }
 }
 
-/// 需要读取文本的元素（其余元素的文本被丢弃，零分配）。
+/// 需要读取文本的元素（其余元素的文本被丢弃，零分配）；
+/// 返回规范化的 `'static` 元素名（供 [`MusicXmlError::TextTooLong`] 点名）。
+fn text_element_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "step" => "step",
+        "alter" => "alter",
+        "octave" => "octave",
+        "display-step" => "display-step",
+        "display-octave" => "display-octave",
+        "duration" => "duration",
+        "voice" => "voice",
+        "staff" => "staff",
+        "divisions" => "divisions",
+        "beats" => "beats",
+        "beat-type" => "beat-type",
+        "part-name" => "part-name",
+        "work-title" => "work-title",
+        "movement-title" => "movement-title",
+        "chromatic" => "chromatic",
+        "octave-change" => "octave-change",
+        "text" => "text",
+        "offset" => "offset",
+        _ => return None,
+    })
+}
+
 fn is_text_element(name: &str) -> bool {
-    matches!(
-        name,
-        "step"
-            | "alter"
-            | "octave"
-            | "display-step"
-            | "display-octave"
-            | "duration"
-            | "voice"
-            | "staff"
-            | "divisions"
-            | "beats"
-            | "beat-type"
-            | "part-name"
-            | "work-title"
-            | "movement-title"
-            | "chromatic"
-            | "octave-change"
-            | "text"
-            | "offset"
-    )
+    text_element_name(name).is_some()
 }
 
 /// "已知但本 MVP 未实现"的元素（登记在 [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)）。

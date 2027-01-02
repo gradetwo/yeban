@@ -844,21 +844,24 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
                 .is_some_and(|track| !track.clips.is_empty() || track.sampler.is_some())
         })
         .collect();
-    let has_content = renderable.iter().any(|id| {
-        project
-            .tracks
-            .get(id)
-            .is_some_and(|track| !track.clips.is_empty() || track.sampler.is_some())
-    });
-    let render_empty = !has_content;
+    let audible_map = yeban_engine::routing::resolve_project_solo_audibility(project);
+    let is_audible = |track_id: EntityId| {
+        audible_map.get(&track_id).copied().unwrap_or_else(|| {
+            project
+                .tracks
+                .get(&track_id)
+                .is_some_and(|track| !track.mute)
+        })
+    };
+    let render_empty = !sourced.iter().any(|id| is_audible(*id));
     if render_empty {
         let master_clips = project
             .tracks
             .get(&project.master_bus_track_id)
             .map_or(0, |track| track.clips.len());
         crate::etr!(
-            "render-empty: 可渲染轨上没有任何 clip 或采样器（主总线轨上有 {} 个 clip，\
-             按设计**不参与渲染**）—— 导出会是全静音。请检查素材是否挂在了主总线轨上。",
+            "render-empty: 可渲染轨上没有任何可闻 clip 或采样器（可能为空、静音或独奏过滤排除；\
+             主总线轨上有 {} 个 clip，按设计**不参与渲染**）—— 导出会是全静音。",
             master_clips
         );
     }
@@ -920,6 +923,9 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
             sfz_fallback_sine.clone_from(&table.missing);
         }
         for track_id in sourced.clone() {
+            if !is_audible(track_id) {
+                continue;
+            }
             let notes = track_notes_in_frames_checked(project, track_id, options.sample_rate)?;
             let track_gain = if bus_nodes.contains(&track_id) {
                 track_gain_of_without_fader(project, track_id, &audible_map)
@@ -959,6 +965,9 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
             .map_or_else(|| "sfz(无区域)".to_owned(), |label| format!("sfz({label})"))
     } else if let Some(snapshot) = snapshot.as_ref() {
         for track_id in sourced.clone() {
+            if !is_audible(track_id) {
+                continue;
+            }
             let pan = track_pan_of(project, track_id, suppress_static_pan(track_id));
             if let Some(index) = project
                 .tracks
@@ -976,7 +985,8 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
                     PLUGIN_MAX_BLOCK,
                     pan,
                 )
-                .map_err(|error| WavExportError::Plugin(error.to_string()))?;
+                .map_err(|error| WavExportError::Plugin(error.to_string()))?
+                .with_cc(project, options.sample_rate);
                 plugins_executed.push(plugin_hosting::executed_label(
                     &track.name,
                     &track.devices[index].name,
@@ -1023,6 +1033,9 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         label
     } else {
         for track_id in sourced.clone() {
+            if !is_audible(track_id) {
+                continue;
+            }
             let track_gain = if bus_nodes.contains(&track_id) {
                 track_gain_of_without_fader(project, track_id, &audible_map)
             } else {
@@ -1045,7 +1058,9 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     };
 
     for track_id in renderable.iter().copied() {
-        if !sourced.contains(&track_id) && !sources.contains_key(&track_id) {
+        if !is_audible(track_id)
+            || (!sourced.contains(&track_id) && !sources.contains_key(&track_id))
+        {
             let silent: Box<dyn AudioSource> = Box::new(SilentSource);
             sources.insert(track_id, silent);
         }

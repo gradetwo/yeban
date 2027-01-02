@@ -4879,6 +4879,12 @@
                             "maximum": 127,
                             "minimum": 0,
                             "type": "integer"
+                          },
+                          "detuneCents": {
+                            "description": "逐音微分音偏移（可选，音分 ±1200；缺省 = 0 / 标准 12-TET，适合纯律/三分损益/微分音定弦，无需借用常量弯音曲线）",
+                            "maximum": 1200,
+                            "minimum": -1200,
+                            "type": "number"
                           }
                         },
                         "required": [
@@ -5017,6 +5023,12 @@
                               "maximum": 127,
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "detuneCents": {
+                              "description": "逐音微分音偏移（可选，音分 ±1200；缺省 = 0 / 标准 12-TET，适合纯律/三分损益/微分音定弦，无需借用常量弯音曲线）",
+                              "maximum": 1200,
+                              "minimum": -1200,
+                              "type": "number"
                             }
                           },
                           "required": [
@@ -5158,6 +5170,12 @@
                               "maximum": 127,
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "detuneCents": {
+                              "description": "逐音微分音偏移（可选，音分 ±1200；缺省 = 0 / 标准 12-TET，适合纯律/三分损益/微分音定弦，无需借用常量弯音曲线）",
+                              "maximum": 1200,
+                              "minimum": -1200,
+                              "type": "number"
                             }
                           },
                           "required": [
@@ -5481,6 +5499,40 @@
                       "cents"
                     ],
                     "title": "setPitchBendPoint",
+                    "type": "object",
+                    "x-envelope": {
+                      "clipId": "required"
+                    }
+                  },
+                  {
+                    "additionalProperties": false,
+                    "description": "设置或清空单个音符的逐音微分音偏移（`detuneCents` ∈ ±1200 音分，`null` = 清空 / 恢复标准 12-TET）。适合纯律/三分损益/微分音定弦，无需借用常量弯音曲线 ⭐ 顶层 `clipId`: **必需**（本 kind 读它；缺 ⇒ `INVALID_PARAMETER_RANGE` / `clipIdRequired`）",
+                    "properties": {
+                      "detuneCents": {
+                        "description": "逐音微分音偏移（±1200 音分；`null` = 清空 / 恢复标准 12-TET）",
+                        "maximum": 1200,
+                        "minimum": -1200,
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "const": "setNoteDetune"
+                      },
+                      "noteId": {
+                        "description": "目标音符身份（26 字符 ULID）",
+                        "maxLength": 26,
+                        "minLength": 26,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "noteId",
+                      "detuneCents"
+                    ],
+                    "title": "setNoteDetune",
                     "type": "object",
                     "x-envelope": {
                       "clipId": "required"
@@ -7749,6 +7801,7 @@
                     "setNoteExpression",
                     "setNotePitchShape",
                     "setPitchBendPoint",
+                    "setNoteDetune",
                     "transposeClip",
                     "quantizeClip",
                     "invertClip",

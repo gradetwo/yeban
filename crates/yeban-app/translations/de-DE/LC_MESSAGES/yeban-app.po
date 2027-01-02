@@ -2938,11 +2938,14 @@ msgstr "Leerer Slot"
 msgid "逐格激发状态"
 msgstr "Startstatus pro Zelle"
 
-msgid "淡入置为 24 tick"
-msgstr "Einblenden auf 24 Ticks setzen"
+msgid "淡入置为 {} tick"
+msgstr "Einblenden auf {} Ticks setzen"
 
-msgid "淡出置为 24 tick"
-msgstr "Ausblenden auf 24 Ticks setzen"
+msgid "淡出置为 {} tick"
+msgstr "Ausblenden auf {} Ticks setzen"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{} auf {} Ticks geklemmt (Clip-Obergrenze {} Ticks, angefordert {} Ticks)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "Metronom ein/aus ({0}+Alt+N)"
@@ -9259,3 +9262,136 @@ msgstr "Einfügen abgelehnt: Zielspur {} ist eingefroren, Clips ({}) lassen sich
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "Einfügen ohne Wirkung: Die Zwischenablage enthält keine kopierten Clips. Zuerst Clips auswählen und Strg+C drücken."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Gesamter Song (kein abspielbarer Inhalt: keine Spur nimmt am Rendern teil)"
+
+msgid "参与渲染：{}"
+msgstr "Rendern: {}"
+
+msgid "（已排除：{}）"
+msgstr "(ausgeschlossen: {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "Der gesamte Song hat keinen abspielbaren Inhalt: Nach Stumm-/Solo-Filterung nimmt keine Spur am Rendern teil. Passen Sie Stumm/Solo an oder geben Sie eine ausdrückliche Dauer in Sekunden ein, um Stille zu exportieren."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Passen Sie Stumm/Solo an oder geben Sie eine ausdrückliche Dauer in Sekunden ein, um Stille zu exportieren, und versuchen Sie es erneut"
+
+msgid "已达下限"
+msgstr "Minimum erreicht"
+
+msgid "已达上限"
+msgstr "Maximum erreicht"
+
+msgid "下限"
+msgstr "MIN"
+
+msgid "上限"
+msgstr "MAX"
+msgid "（有 {} 项未导入：忽略 {} 类/{} 项，未支持 {} 类/{} 项；点「查看详情」看逐项清单）"
+msgstr " ({} Elemente nicht importiert: {} Klassen/{} Elemente ignoriert, {} Klassen/{} Elemente nicht unterstützt; \"Details\" zeigt die Liste)"
+
+msgid "收起详情"
+msgstr "Details ausblenden"
+
+msgid "查看 MusicXML 导入损耗详情"
+msgstr "MusicXML-Importverluste anzeigen"
+
+msgid "收起 MusicXML 导入损耗详情"
+msgstr "MusicXML-Importverluste ausblenden"
+msgid "已取消自动化点拖动：已保持原值，未修改工程。"
+msgstr "Automatikpunkt-Ziehen abgebrochen: ursprünglicher Wert bleibt erhalten; Projekt unverändert."
+
+msgid "[yeban-app] 已取消自动化点拖动：保持原值，未修改工程"
+msgstr "[yeban-app] Automatikpunkt-Ziehen abgebrochen: ursprünglicher Wert bleibt erhalten; Projekt unverändert"
+
+msgid "预检工作线程启动失败：{}"
+msgstr "Export-Vorprüfungs-Thread konnte nicht gestartet werden: {}"
+
+msgid "选中的标记 `{raw}` 不是 placement cue（缺少 cue: 前缀），无法按 Cue 范围导出。"
+msgstr "Die ausgewählte Markierung `{raw}` ist kein Placement-Cue (Präfix cue: fehlt); Export als Cue-Bereich nicht möglich."
+
+msgid "选中的 placement cue id `{placement_raw}` 不是合法实体 id，无法解析导出区间。"
+msgstr "Die ausgewählte Placement-Cue-ID `{placement_raw}` ist keine gültige Entitäts-ID; der Exportbereich kann nicht aufgelöst werden."
+
+msgid "选中的 placement cue `{placement_raw}` 不在当前工程中（可能已删除或被替换）；请重新选择 Cue。"
+msgstr "Der ausgewählte Placement-Cue `{placement_raw}` ist nicht im aktuellen Projekt (möglicherweise gelöscht oder ersetzt); bitte wählen Sie einen Cue erneut."
+
+msgid "选中的 placement cue `{placement_raw}` 的宿主片段已不存在，无法解析导出区间。"
+msgstr "Der Host-Clip des ausgewählten Placement-Cues `{placement_raw}` existiert nicht mehr; der Exportbereich kann nicht aufgelöst werden."
+
+msgid "选中的 placement cue `{}` 的宿主片段时长为 0，无法解析导出区间。"
+msgstr "Der Host-Clip des ausgewählten Placement-Cues `{}` hat die Dauer 0; der Exportbereich kann nicht aufgelöst werden."
+
+msgid "选中的 placement cue `{}` 的区间终点溢出 tick 上限。"
+msgstr "Das Bereichsende des ausgewählten Placement-Cues `{}` überschreitet das Tick-Limit."
+
+msgid "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间，不静默回落全曲。"
+msgstr "Unbekannter Exportbereich `{}`; wählen Sie Gesamtsong / Loop / ausgewählten Clip / benutzerdefinierten Anfang-Ende / Abschnitt / Cue-Bereich; kein stiller Rückfall auf den Gesamtsong."
+
+msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
+msgstr "Unbekannter Exportbereich `{requested}`; wählen Sie Gesamtsong / Loop / ausgewählten Clip / benutzerdefinierten Anfang-Ende / Abschnitt / Cue-Bereich."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "Stapelweises Löschen von Spuren wurde abgelehnt: Spur „{}“ ist eingefroren; tauen Sie sie zuerst auf"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "Stapelweises Löschen von Spuren wurde abgelehnt: {} Spuren sind eingefroren ({}); tauen Sie sie zuerst auf"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "Stapelweises Löschen von Spuren wurde abgelehnt: Die ausgewählten Spuren können gerade nicht gelöscht werden; prüfen Sie die Auswahl und versuchen Sie es erneut."
+
+msgid "主总线（Master）不可删除"
+msgstr "Die Master-Bus-Spur (Master) kann nicht gelöscht werden"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "In diesem Projekt gibt es keine anzeigbaren Spuren zum Löschen"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "Markierung {} · {} · {} · {} Ticks"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "Markierung · {} · {} · {} Ticks"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} Ticks"
+
+msgid "Cue"
+msgstr "Markierung"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "An oder vor der aktuellen Abspielposition gibt es keine Marke zum Umbenennen"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "Die umzubenennende Marke existiert nicht mehr; der Name wurde nicht geändert."
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "Wellenform-/Sample-Editor öffnen (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "Wellenform-/Sample-Editor öffnen"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "Wellenform-/Sample-Editor öffnen (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "Wellenform-Editor · Sample-Editor"
+
+msgid "音频片段波形峰值视图"
+msgstr "Wellenform-Peakansicht des Audioclips"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "Keine Wellenform-Peaks · Status unten beachten"
+
+msgid "片段信息：{}"
+msgstr "Clip-Info: {}"
+
+msgid "波形编辑器状态：{}"
+msgstr "Status des Wellenform-Editors: {}"
+
+msgid "波形编辑器"
+msgstr "Wellenform-Editor"
+
+msgid "波形编辑器 [E]"
+msgstr "Wellenform-Editor [E]"

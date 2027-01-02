@@ -766,6 +766,11 @@ fn merge_note(current: &MidiNote, previous: &MidiNote, added: &MidiNote) -> Opti
         )?,
         syllable: three_way(&current.syllable, &previous.syllable, &added.syllable)?,
         phonemes: three_way(&current.phonemes, &previous.phonemes, &added.phonemes)?,
+        detune_cents: three_way(
+            &current.detune_cents,
+            &previous.detune_cents,
+            &added.detune_cents,
+        )?,
     })
 }
 
@@ -2935,6 +2940,7 @@ mod tests {
             base_routing_edges: BTreeMap::new(),
             base_clip_note_ids: BTreeMap::new(),
             base_transform_clip_ids: BTreeSet::new(),
+            target_disclosures: Vec::new(),
         }
     }
 

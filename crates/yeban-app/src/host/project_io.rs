@@ -198,6 +198,9 @@ pub fn wire_save_with_engine(
             .as_ref()
             .map_or_else(Vec::new, |live| live.assets_for_save_shared());
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
+        let recovery_missing_proposals_guard_flag = live_port
+            .as_ref()
+            .map(|live| live.recovery_missing_proposals_guard_flag());
         let (head, saved_undone_for_worker, saved_effective) = match live_port.as_ref() {
             Some(live) => {
                 let (display, graph) = live.display_and_graph();
@@ -269,6 +272,14 @@ pub fn wire_save_with_engine(
         };
         let prev_save_worker = take_previous_save_worker();
         let worker_cancel = std::sync::Arc::clone(&save_cancel);
+        // T-FIX-2020960：本地保存写盘前会把 worker 副本的 playhead 规范化成 UI 走带值，
+        // 但活工程与提交图仍保留原 playhead；保存点快照按活工程基线登记（仅还原该字段），
+        // 否则保存后再新增→删除回基线会被内容比较误判为脏。权威路径的保存点另取权威工程。
+        let saved_playhead_ticks = live_port
+            .as_ref()
+            .and_then(|live| live.project_shared())
+            .map(|shared| shared.borrow().transport.playhead_ticks)
+            .unwrap_or_else(|| port.project.borrow().transport.playhead_ticks);
         let save_handle = std::thread::spawn(move || {
             if let Some(prev) = prev_save_worker {
                 let _ = prev.join();
@@ -409,7 +420,10 @@ pub fn wire_save_with_engine(
                             worker_assets,
                         )
                     .with_proposals(proposals)
-                    .with_embedded_presets(embedded_presets);
+                    .with_embedded_presets(embedded_presets)
+                    .with_recovery_missing_proposals_guard_flag(
+                        recovery_missing_proposals_guard_flag,
+                    );
                     let outcome = crate::save_action::dispatch_save_cancellable(
                         &request,
                         worker_authority.as_ref(),
@@ -418,7 +432,22 @@ pub fn wire_save_with_engine(
                     );
                     let saved_snapshot = match &outcome {
                         crate::save_action::SaveOutcome::Saved { .. } => {
-                            Some(request.into_saved_snapshot())
+                            #[cfg(feature = "in-process-mcp")]
+                            let authority_snapshot = worker_authority
+                                .as_ref()
+                                .and_then(|authority| authority.project())
+                                .map(std::sync::Arc::new);
+                            #[cfg(not(feature = "in-process-mcp"))]
+                            let authority_snapshot: Option<
+                                std::sync::Arc<yeban_model::project::YebanProjectV1>,
+                            > = None;
+                            Some(authority_snapshot.unwrap_or_else(|| {
+                                let mut snapshot = request.into_saved_snapshot();
+                                std::sync::Arc::make_mut(&mut snapshot)
+                                    .transport
+                                    .playhead_ticks = saved_playhead_ticks;
+                                snapshot
+                            }))
                         }
                         crate::save_action::SaveOutcome::Cancelled { .. }
                         | crate::save_action::SaveOutcome::Failed { .. } => None,
@@ -885,6 +914,55 @@ pub(super) fn refresh_save_status_language(ui: &MainWindow) {
     });
 }
 
+/// 语言切换时重投影底栏的保存状态与常驻提示（单一入口，供 `apply_language`
+/// 统一调用，避免各状态面各写一份重渲染逻辑）：
+/// - 保存格：按保存事实（`SaveStatusFact`）重渲染；
+/// - 结构化模块回执：按当前语言重新 humanize，仅当回执仍是当前底栏内容；
+/// - 自动保存常驻提示：按 `tracks_mixer::AutosaveNoticeFact` 重渲染。
+pub(super) fn refresh_bottom_status_language(ui: &MainWindow) {
+    refresh_save_status_language(ui);
+    refresh_module_receipt_language(ui);
+    super::tracks_mixer::refresh_autosave_notice_language(ui);
+}
+
+struct ModuleReceiptFact {
+    receipt: String,
+    rendered: String,
+}
+
+thread_local! {
+    /// 最近一次写入底栏的结构化回执与当时渲染文本；仅 UI 线程读写。
+    static MODULE_RECEIPT_FACT: std::cell::RefCell<Option<ModuleReceiptFact>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 语言切换时按当前语言重 humanize 仍留在底栏的结构化回执；若期间已被别的
+/// 文案覆盖或用户已收起（`module-status-text` 不再等于当时渲染文本），丢弃旧事实。
+fn refresh_module_receipt_language(ui: &MainWindow) {
+    MODULE_RECEIPT_FACT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some((receipt, rendered)) = slot
+            .as_ref()
+            .map(|fact| (fact.receipt.clone(), fact.rendered.clone()))
+        else {
+            return;
+        };
+        if ui.get_module_status().as_str() != receipt.as_str()
+            || ui.get_module_status_text().as_str() != rendered.as_str()
+        {
+            *slot = None;
+            return;
+        }
+        let next = humanize_module_receipt(&receipt);
+        if next != rendered {
+            ui.set_module_status_text(next.clone().into());
+            if let Some(fact) = slot.as_mut() {
+                fact.rendered = next;
+            }
+        }
+    });
+}
+
 /// 刷新状态栏 pending 提案计数（提案抽屉数据面注入时同步；变化即重渲染保存格）。
 pub(super) fn set_pending_proposal_count(ui: &MainWindow, count: i32) {
     let count = usize::try_from(count).unwrap_or(0);
@@ -1251,6 +1329,10 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
 /// ⭐ T-FIX-798：打开/新建工程成功后刷新状态栏的保存格，让它指向**当前**工程。
 #[inline]
 pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path::Path>) {
+    // T-FIX-2021001：恢复草稿在权威后端会绑定回原工程 active_path，心跳若以
+    // 原路径刷新状态仍须按恢复会话口径处理，不得误显示成“已保存/已打开”。
+    let recovered_override = path.and_then(crate::autosave::recovered_draft_for_project);
+    let path = recovered_override.as_deref().or(path);
     // T-FIX-2016749：换了工程 ⇒ 上一工程的显式标题标记作废，标题/落点与保存格
     // 一起指向新工程；落点先行更新，紧随其后的全量投影才不会拿旧文件 stem
     // 覆盖新标题（多工程切换不误认）。恢复会话解析出的原工程路径与
@@ -1336,11 +1418,23 @@ pub fn save_target_after_open(
     }
 }
 
+/// 当前工程内容是否仍等于上次保存/打开时的快照（与 MCP `is_dirty` 同口径）。
+/// 没有保存点快照时保守判为不相等，仍由有效提交位置判脏。
+fn document_content_matches_saved(port: &UndoPort) -> bool {
+    let Some(saved) = super::saved_project_snapshot() else {
+        return false;
+    };
+    port.with_project(|current| saved.content_eq(current))
+        .unwrap_or(false)
+}
+
 /// T-FIX-2005212：工程编辑后把保存格从“已保存/已打开”翻成“有未保存改动”。
 ///
 /// 热路径优化（#14）：通过 `effective_undo_position(&graph, head, undone)` 在 O(undone_commits)
 /// 内精确判脏（保存点后做改动再 Ctrl+Z 回到保存点立即判净），不再在每次撤销/重做时同步做整工程
 /// JSON+ZIP+SHA-256 指纹计算；关窗/退出/切换工程守卫仍会计算完整内容指纹（T-FIX-736）。
+/// T-FIX-2020960：位置不等于保存点时再与保存点快照做零分配内容比较（与 MCP `is_dirty`
+/// 同口径，忽略易变盖戳字段），覆盖「新增后删除 / 重做回基线」等有效提交不同但内容回基线的路径。
 pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     if !crate::dirty_guard::is_installed() {
         return;
@@ -1348,7 +1442,11 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     let (display, graph) = port.display_and_graph();
     let effective =
         crate::dirty_guard::effective_undo_position(&graph, display.head, display.undone);
-    let document_dirty = crate::dirty_guard::current_is_dirty_effective(effective);
+    let document_dirty = if crate::dirty_guard::current_is_dirty_effective(effective) {
+        !document_content_matches_saved(port)
+    } else {
+        false
+    };
     // 纯 pending 提案不推进头节点，必须走提案摘要账本一起判脏；文档已脏时免去摘要计算。
     let proposals_dirty = if document_dirty {
         false
@@ -1799,6 +1897,7 @@ impl PortOpenProject {
         // 必须可见披露个数与处置入口，不再让 GUI 用户以为已全部生效。
         let pending_notice =
             crate::open::pending_proposals_notice(proposals.as_deref(), current_language());
+        let proposals_missing = proposals.is_none();
         self.port.replace_proposals(proposals);
         if let Some(notice) = pending_notice {
             eprintln!("[yeban-app] open-project pending-proposals {notice}");
@@ -1808,6 +1907,10 @@ impl PortOpenProject {
         let is_recovery = source_path
             .as_deref()
             .is_some_and(crate::autosave::is_recovery_session_path);
+        // T-FIX-2021002：从缺 proposals.json 的旧格式草稿打开的恢复会话，
+        // 保存入口必须在覆盖原工程前核对目标是否仍有 open 提案（后台线程做）。
+        self.port
+            .set_recovery_missing_proposals_guard(is_recovery && proposals_missing);
         if !is_recovery {
             let (opened_display, opened_graph) = self.port.display_and_graph();
             let opened_effective = crate::dirty_guard::effective_undo_position(
@@ -1821,6 +1924,9 @@ impl PortOpenProject {
             }
             crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
             crate::dirty_guard::mark_saved_proposals_digest(Some(self.port.proposals_digest()));
+        }
+        if !is_recovery {
+            crate::autosave::clear_recovered_draft_tracking();
         }
         apply_opened_project_save_status(ui, source_path.as_deref());
         reset_plugin_panel_for_project_switch(ui);
@@ -8569,6 +8675,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             PENDING_DROP_MIDI_PORTS.with(|map| {
                 map.borrow_mut().insert(job_id, Rc::clone(port));
             });
+            ui.set_module_status_progress(0);
             report_notice(
                 ui,
                 &format!("正在后台解析拖入 MIDI：{}…", source.display()),
@@ -8577,12 +8684,17 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             std::thread::spawn(move || {
                 let parsed_res = std::fs::read(&source)
                     .map_err(|error| format!("读取 `{}` 失败: {error}", source.display()))
-                    .and_then(|bytes| {
-                        yeban_midi::midi::parse_smf(&bytes).map_err(|error| error.to_string())
+                    .and_then(|bytes| match yeban_midi::midi::parse_smf(&bytes) {
+                        Ok(parsed) => Ok(parsed),
+                        Err(yeban_midi::midi::MidiError::NoteLimitExceeded {
+                            observed, ..
+                        }) => Err(yeban_midi::import::note_limit_refusal(observed)),
+                        Err(error) => Err(error.to_string()),
                     });
                 let _ = weak.upgrade_in_event_loop(move |ui| {
                     let port = PENDING_DROP_MIDI_PORTS.with(|map| map.borrow_mut().remove(&job_id));
                     let Some(port) = port else {
+                        ui.set_module_status_progress(-1);
                         return;
                     };
                     match parsed_res {
@@ -8595,6 +8707,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                                 now_ms(),
                             ) {
                                 Ok(report) => {
+                                    ui.set_module_status_progress(-1);
                                     refresh_undo_window(&ui, &port, true);
                                     let loss_line = report.losses.loss_summary(report.lyrics);
                                     let mut message = format!(
@@ -8611,6 +8724,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                                     report_notice(&ui, &message, !loss_line.is_empty());
                                 }
                                 Err(error) => {
+                                    ui.set_module_status_progress(-1);
                                     report_notice(
                                         &ui,
                                         &format!("[MIDI] 拖入导入失败：{error}"),
@@ -8620,6 +8734,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                             }
                         }
                         Err(error) => {
+                            ui.set_module_status_progress(-1);
                             report_notice(&ui, &format!("[MIDI] 拖入导入失败：{error}"), true);
                         }
                     }
@@ -9399,7 +9514,7 @@ pub fn export_wav_default_target_for_current(
     export_wav_default_target(base, title)
 }
 
-/// 导出范围五选一（与 `export_wav_range_mode` 的字符串一一对应）。
+/// 导出范围六选一（与 `export_wav_range_mode` 的字符串一一对应）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ExportRangeMode {
     Full,
@@ -9407,6 +9522,7 @@ pub(super) enum ExportRangeMode {
     Selection,
     Custom,
     Section,
+    Cue,
 }
 
 impl ExportRangeMode {
@@ -9417,6 +9533,7 @@ impl ExportRangeMode {
             Self::Selection => "selection",
             Self::Custom => "custom",
             Self::Section => "section",
+            Self::Cue => "cue",
         }
     }
 
@@ -9429,6 +9546,7 @@ impl ExportRangeMode {
             Self::Selection => crate::i18n::tr_in(lang, "选中片段"),
             Self::Custom => crate::i18n::tr_in(lang, "自定义起止"),
             Self::Section => crate::i18n::tr_in(lang, "章节区段"),
+            Self::Cue => crate::l9!(lang => "Cue 区间"; "Cue range"; "Plage de cue"; "Rango de cue"; "Intervalo de cue"; "キュー範囲"; "큐 구간"; "Диапазон cue"; "Cue-Bereich").to_string(),
         }
     }
 
@@ -9439,8 +9557,76 @@ impl ExportRangeMode {
             "selection" => Some(Self::Selection),
             "custom" => Some(Self::Custom),
             "section" => Some(Self::Section),
+            "cue" => Some(Self::Cue),
             _ => None,
         }
+    }
+}
+
+/// T-FIX-2020947：placement cue 导出区间的引用与越界披露事实。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ExportRangeCueRef {
+    pub(super) placement_id: String,
+    pub(super) number: String,
+    pub(super) name: String,
+    pub(super) title: String,
+    pub(super) track: String,
+    pub(super) standby: bool,
+    pub(super) total: usize,
+    pub(super) covered: usize,
+    /// 区间未完整覆盖的其他 placement cue（按起点/标题排序，含编号与名称）。
+    pub(super) outside: Vec<String>,
+}
+
+impl ExportRangeCueRef {
+    /// 指定语言下的 cue 引用 + 覆盖/区间外披露；稳定 ASCII 实体 token 供回执/测试核对。
+    #[must_use]
+    pub(super) fn label_in(&self, lang: Language) -> String {
+        let number = if self.number.is_empty() {
+            "?".to_owned()
+        } else {
+            self.number.clone()
+        };
+        let title = if self.title.is_empty() {
+            "?".to_owned()
+        } else {
+            self.title.clone()
+        };
+        let mut label = format!(
+            "Cue {title} · number={number} · name={} · placement={} · track={} · standby={} · {}",
+            self.name,
+            self.placement_id,
+            self.track,
+            self.standby,
+            crate::l9!(lang;
+                format!("覆盖 {}/{} 条 placement cue", self.covered, self.total);
+                format!("covers {}/{} placement cues", self.covered, self.total);
+                format!("couvre {}/{} cues de placement", self.covered, self.total);
+                format!("cubre {}/{} cues de colocación", self.covered, self.total);
+                format!("cobre {}/{} cues de posicionamento", self.covered, self.total);
+                format!("{}/{} 件のプレースメントキューをカバー", self.covered, self.total);
+                format!("배치 큐 {}/{}개 포함", self.covered, self.total);
+                format!("охватывает {}/{} placement cue", self.covered, self.total);
+                format!("deckt {}/{} Placement-Cues ab", self.covered, self.total))
+        );
+        if !self.outside.is_empty() {
+            let outside = self.outside.join("、");
+            let count = self.outside.len();
+            label = format!(
+                "{label} · {}",
+                crate::l9!(lang;
+                    format!("区间外 {count} 条：{outside}");
+                    format!("{count} outside range: {outside}");
+                    format!("{count} hors plage : {outside}");
+                    format!("{count} fuera del rango: {outside}");
+                    format!("{count} fora do intervalo: {outside}");
+                    format!("範囲外 {count} 件：{outside}");
+                    format!("구간 밖 {count}개: {outside}");
+                    format!("вне диапазона {count}: {outside}");
+                    format!("{count} außerhalb des Bereichs: {outside}"))
+            );
+        }
+        label
     }
 }
 
@@ -9461,6 +9647,8 @@ pub(super) struct ExportRangeSelection {
     /// T-FIX-2020755：「选中片段」范围实际命中的摆放个数；其余范围 None。
     /// 多选时范围是并集跨度（含片段间未选内容），标签必须如实披露。
     pub(super) selection_count: Option<usize>,
+    /// T-FIX-2020947：`Cue` 范围引用的 placement cue 与区间外披露；其余范围 None。
+    pub(super) cue: Option<Box<ExportRangeCueRef>>,
 }
 
 /// 范围秒数读数：毫秒整值保持三位小数；亚毫秒边界（如 2900 帧 =
@@ -9480,9 +9668,10 @@ impl ExportRangeSelection {
     /// 指定语言下的范围标签（`{模式} [· 章节名] {起}–{止} 秒（{时长} 秒）[；警告：…]`）。
     #[must_use]
     pub(super) fn label_in(&self, lang: crate::cli::Language) -> String {
-        let prefix = match &self.section {
-            Some(name) => format!("{} · {name}", self.mode.label_in(lang)),
-            None => self.mode.label_in(lang),
+        let prefix = match (&self.cue, &self.section) {
+            (Some(cue), _) => format!("{} · {}", self.mode.label_in(lang), cue.label_in(lang)),
+            (None, Some(name)) => format!("{} · {name}", self.mode.label_in(lang)),
+            (None, None) => self.mode.label_in(lang),
         };
         let mut label = crate::i18n::trf_in(
             lang,
@@ -9661,6 +9850,7 @@ fn selection_from_range(
         section: section.map(str::to_owned),
         clamp_hint,
         selection_count: None,
+        cue: None,
     }
 }
 
@@ -9790,6 +9980,135 @@ pub(super) fn full_range_readout_fact(
     ExportRangeReadout::Full { seconds }
 }
 
+/// T-FIX-2020947：解析当前选中的 placement cue（`cue:<placement_id>`），
+/// 返回被选 cue 的宿主摆放与轨道，以及工程内所有可定位 cue 的区间快照。
+fn selected_placement_cue_for_export(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+) -> Result<
+    (
+        yeban_model::EntityId,
+        yeban_model::PlacementCue,
+        yeban_model::project::ClipPlacement,
+        String,
+    ),
+    String,
+> {
+    let raw = ui.get_selected_marker_cue_id();
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err(crate::l9!(super::current_language();
+            "当前未选中 placement cue：先在标记列表选中一个 Cue，或改选其他导出范围。".to_string();
+            "No placement cue selected: pick a Cue in the marker list or choose another export range.".to_string();
+            "Aucun cue de placement sélectionné : choisissez un Cue dans la liste des marqueurs ou une autre plage d'export.".to_string();
+            "No hay ningún cue de colocación seleccionado: elija un Cue en la lista de marcadores o elija otro rango de exportación.".to_string();
+            "Nenhum cue de posicionamento selecionado: escolha um Cue na lista de marcadores ou outro intervalo de exportação.".to_string();
+            "プレースメントキューが選択されていません：マーカー一覧で Cue を選ぶか、別の書き出し範囲を選択してください。".to_string();
+            "선택된 배치 큐가 없습니다. 마커 목록에서 Cue를 선택하거나 다른 내보내기 범위를 선택하십시오.".to_string();
+            "placement cue не выбран: выберите Cue в списке маркеров или другой диапазон экспорта.".to_string();
+            "Kein Placement-Cue ausgewählt: Wählen Sie in der Markierungsliste ein Cue oder einen anderen Exportbereich.".to_string()));
+    }
+    let placement_raw = raw
+        .strip_prefix(super::exports_library::PLACEMENT_CUE_LIST_ID_PREFIX)
+        .ok_or_else(|| {
+            crate::trf!(
+                "选中的标记 `{raw}` 不是 placement cue（缺少 cue: 前缀），无法按 Cue 范围导出。"
+            )
+        })?;
+    let placement_id = placement_raw
+        .parse::<yeban_model::EntityId>()
+        .map_err(|_| {
+            crate::trf!(
+                "选中的 placement cue id `{placement_raw}` 不是合法实体 id，无法解析导出区间。"
+            )
+        })?;
+    let cue = project.placement_cues.get(&placement_id).cloned().ok_or_else(|| {
+        crate::trf!("选中的 placement cue `{placement_raw}` 不在当前工程中（可能已删除或被替换）；请重新选择 Cue。")
+    })?;
+    let (placement, track_name) = project
+        .tracks
+        .values()
+        .find_map(|track| {
+            track
+                .clips
+                .get(&placement_id)
+                .map(|placement| (*placement, track.name.clone()))
+        })
+        .ok_or_else(|| {
+            crate::trf!(
+                "选中的 placement cue `{placement_raw}` 的宿主片段已不存在，无法解析导出区间。"
+            )
+        })?;
+    Ok((placement_id, cue, placement, track_name))
+}
+
+/// 工程内可定位的 placement cue：`(start_tick, end_tick, 标题, placement_id)`。
+fn placement_cue_spans(project: &YebanProjectV1) -> Vec<(u64, u64, String, yeban_model::EntityId)> {
+    let mut rows: Vec<(u64, u64, String, yeban_model::EntityId)> = Vec::new();
+    for (placement_id, cue) in &project.placement_cues {
+        let Some(placement) = project
+            .tracks
+            .values()
+            .find_map(|track| track.clips.get(placement_id))
+        else {
+            continue;
+        };
+        let Some(end_tick) = placement.start_tick.checked_add(placement.duration_ticks) else {
+            continue;
+        };
+        let title = super::exports_library::placement_cue_title(cue);
+        let title = if title.is_empty() {
+            format!("placement {}", placement_id.to_canonical_string())
+        } else {
+            title
+        };
+        rows.push((placement.start_tick, end_tick, title, *placement_id));
+    }
+    rows.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| a.3.to_canonical_string().cmp(&b.3.to_canonical_string()))
+    });
+    rows
+}
+
+fn build_export_cue_ref(
+    selected_id: yeban_model::EntityId,
+    cue: &yeban_model::PlacementCue,
+    track: &str,
+    placement: &yeban_model::project::ClipPlacement,
+    project: &YebanProjectV1,
+) -> ExportRangeCueRef {
+    let start_tick = placement.start_tick;
+    let end_tick = placement
+        .start_tick
+        .saturating_add(placement.duration_ticks);
+    let title = super::exports_library::placement_cue_title(cue);
+    let spans = placement_cue_spans(project);
+    let total = spans.len();
+    let covered = spans
+        .iter()
+        .filter(|(s, e, _, _)| *s >= start_tick && *e <= end_tick)
+        .count()
+        .max(1);
+    let outside: Vec<String> = spans
+        .iter()
+        .filter(|(s, e, _, id)| *id != selected_id && (*s < start_tick || *e > end_tick))
+        .map(|(_, _, title, _)| title.clone())
+        .collect();
+    ExportRangeCueRef {
+        placement_id: selected_id.to_canonical_string(),
+        number: cue.number.trim().to_owned(),
+        name: cue.name.trim().to_owned(),
+        title,
+        track: track.to_owned(),
+        standby: cue.standby,
+        total,
+        covered,
+        outside,
+    }
+}
+
 pub(super) fn mode_range(
     mode: ExportRangeMode,
     ui: &MainWindow,
@@ -9806,6 +10125,7 @@ pub(super) fn mode_range(
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
@@ -9865,6 +10185,39 @@ pub(super) fn mode_range(
                 sample_rate_hz,
             )
         }
+        ExportRangeMode::Cue => {
+            let (placement_id, cue, placement, track_name) =
+                selected_placement_cue_for_export(ui, project)?;
+            if placement.duration_ticks == 0 {
+                return Err(crate::trf!(
+                    "选中的 placement cue `{}` 的宿主片段时长为 0，无法解析导出区间。",
+                    placement_id.to_canonical_string()
+                ));
+            }
+            let end_tick = placement
+                .start_tick
+                .checked_add(placement.duration_ticks)
+                .ok_or_else(|| {
+                    crate::trf!(
+                        "选中的 placement cue `{}` 的区间终点溢出 tick 上限。",
+                        placement_id.to_canonical_string()
+                    )
+                })?;
+            let mut selection = range_from_ticks(
+                mode,
+                (placement.start_tick, end_tick),
+                project,
+                sample_rate_hz,
+            )?;
+            selection.cue = Some(Box::new(build_export_cue_ref(
+                placement_id,
+                &cue,
+                &track_name,
+                &placement,
+                project,
+            )));
+            Ok(selection)
+        }
     }
 }
 
@@ -9872,7 +10225,7 @@ pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, Str
     let text = ui.get_export_wav_range_mode();
     ExportRangeMode::from_text(text.trim()).ok_or_else(|| {
         crate::trf!(
-            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段，不静默回落全曲。",
+            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间，不静默回落全曲。",
             text.trim()
         )
     })
@@ -9884,8 +10237,8 @@ pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, Str
 /// - 非全曲区间：时长格 auto 或留空都按区间帧数导出——留空绝不回落
 ///   DEFAULT_WAV_SECONDS（8 秒）静默落盘；手填时长是用户覆盖值，原样保留
 ///   （结果行同时披露区间标签与实际秒数）。
-/// - 全曲：手填时长原样；留空按工程可闻末端（空工程为 None，底层 8 秒
-///   最小默认只剩这一处）。
+/// - 全曲：手填时长原样；留空按工程可闻末端；无参与渲染轨道时由
+///   [`export_hits_undisclosed_default`] 在预检/导出前响亮拒绝，不静默落 8 秒。
 pub(super) fn export_duration_overrides(
     range: &ExportRangeSelection,
     seconds_auto: bool,
@@ -9902,6 +10255,30 @@ pub(super) fn export_duration_overrides(
         Some(value) => (Some(value), None),
         None => (project_end_seconds, None),
     }
+}
+
+/// 全曲留空且没有可闻末端时，避免未披露进入 8 秒默认静音兜底（T-FIX-2020937）。
+/// 用户显式填写秒数仍允许导出静音（用于刻意构造静音文件）。
+pub(super) fn export_hits_undisclosed_default(
+    range: &ExportRangeSelection,
+    seconds_auto: bool,
+    seconds: Option<f32>,
+    project_end_seconds: Option<f32>,
+) -> bool {
+    if range.mode != ExportRangeMode::Full {
+        return false;
+    }
+    let (seconds_override, frames_override) =
+        export_duration_overrides(range, seconds_auto, seconds, project_end_seconds);
+    seconds_override.is_none() && frames_override.is_none()
+}
+
+/// 无可播内容且时长留空时的响亮拒绝原因（预检、导出点击共用同一文案）。
+#[must_use]
+pub(super) fn export_no_playable_content_reason() -> String {
+    crate::tr!(
+        "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+    )
 }
 
 /// 解析本次导出范围；循环/选中范围在缺范围时**响亮失败**（⛔ 不回落全曲）。
@@ -9967,7 +10344,8 @@ pub(super) fn readout_fact_for_mode(
         ExportRangeMode::Cycle
         | ExportRangeMode::Selection
         | ExportRangeMode::Custom
-        | ExportRangeMode::Section => match mode_range(mode, ui, project, sample_rate_hz) {
+        | ExportRangeMode::Section
+        | ExportRangeMode::Cue => match mode_range(mode, ui, project, sample_rate_hz) {
             Ok(range) => {
                 let near_empty = range.duration_seconds > 0.0 && range.duration_seconds < 0.005;
                 let silence_tail_seconds = crate::export_wav::project_audible_end_seconds(project)
@@ -10074,14 +10452,28 @@ pub(super) fn project_sample_rate_hz(ui: &MainWindow, project: &YebanProjectV1) 
 
 /// 打开弹窗 / 范围变化后刷新三格按钮可用性与读数。
 pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProjectV1) {
+    set_export_wav_render_tracks(ui, project);
     refresh_section_controls(ui, project);
     let cycle_available = cycle_tick_span(ui).is_some();
     let selection_available = selection_tick_span(ui, project).is_some();
+    let cue_available = ui
+        .get_selected_marker_cue_id()
+        .trim()
+        .strip_prefix(super::exports_library::PLACEMENT_CUE_LIST_ID_PREFIX)
+        .and_then(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .is_some_and(|id| {
+            project.placement_cues.contains_key(&id)
+                && project
+                    .tracks
+                    .values()
+                    .any(|track| track.clips.contains_key(&id))
+        });
     ui.set_export_wav_cycle_range_available(cycle_available);
     ui.set_export_wav_selection_range_available(selection_available);
+    ui.set_export_wav_cue_range_available(cue_available);
     let original = range_mode_from_ui(ui).ok();
     let mode = original.unwrap_or(ExportRangeMode::Full);
-    // T-FIX-2016563 / 裁决3527 F-02：循环或选区不可用时**保留**用户所选范围，
+    // T-FIX-2016563 / 裁决3527 F-02：循环/选区/Cue 不可用时**保留**用户所选范围，
     // 只把原因写进读数并弹可见提示；绝不静默改回「全曲」，导出时由 mode_range 拒绝。
     let unavailable = matches!(
         (mode, cycle_available, selection_available),
@@ -10089,6 +10481,13 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
     );
     let hz = project_sample_rate_hz(ui, project);
     let readout = readout_fact_for_mode(mode, ui, project, hz);
+    let cue_unavailable_reason = match &readout {
+        ExportRangeReadout::Unavailable {
+            mode: ExportRangeMode::Cue,
+            reason,
+        } => Some(reason.clone()),
+        _ => None,
+    };
     // T-FIX-2021079: auto 时长格必须跟随当前区间（自定义起止编辑后产物按
     // 新区间导出，时长格不得残留选范围时播种的旧值）；手改过（auto=false）
     // 的时长是用户覆盖值，不回写。
@@ -10103,7 +10502,10 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
         );
     }
     super::project_io::set_export_wav_range_readout(ui, readout);
-    if unavailable {
+    if let Some(reason) = cue_unavailable_reason {
+        ui.set_show_floating_toast(true);
+        crate::toast::notify(ui, reason, true);
+    } else if unavailable {
         let lang = super::roll_editing::current_language();
         let msg = crate::l9!(lang;
             "导出范围保持原选择，但当前不可用：循环区间失效请先在走带栏重设起止；导出会拒绝，不会静默改用全曲。".to_string();
@@ -10143,7 +10545,7 @@ pub(super) fn choose_export_range(
     requested: &str,
 ) -> Result<(), String> {
     let mode = ExportRangeMode::from_text(requested).ok_or_else(|| {
-        format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段。")
+        format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。")
     })?;
     if mode == ExportRangeMode::Custom
         && ui.get_export_wav_custom_start().trim().is_empty()
@@ -10160,6 +10562,19 @@ pub(super) fn choose_export_range(
     seed_seconds_for_range(ui, project, &range);
     let readout = readout_fact_for_mode(mode, ui, project, hz);
     super::project_io::set_export_wav_range_readout(ui, readout);
+    if mode == ExportRangeMode::Cue && range.mode == ExportRangeMode::Cue {
+        // 立即用新 Cue 区间刷新预检行（不覆盖采样率/缺素材告警），
+        // 不等异步测量完成；测量结果返回后仍携带同一 Cue 引用。
+        update_export_wav_disclosure(ui, |disclosure| {
+            if !matches!(
+                disclosure.preflight,
+                ExportPreflightLine::RateMismatch { .. }
+                    | ExportPreflightLine::MissingAssets { .. }
+            ) {
+                disclosure.preflight = ExportPreflightLine::CueRange(range.clone());
+            }
+        });
+    }
     Ok(())
 }
 
@@ -10721,16 +11136,18 @@ pub(super) fn relabel_eq_curve_info(
 
 /// 写一条**模块级**提示（成功/错误共用状态栏；`error = true` 时同时把成功位清零）。
 pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
+    // 成功提示到达时，清掉上一次遗留的错误 toast（旧错误已不再代表当前结果）；
+    // 错误提示仍按既有规则覆盖/保留。dismiss-toast 会顺带清空底栏回执文本，
+    // 必须先清旧错误、再写入本次回执，否则成功 toast 与底栏 module-receipt
+    // 会一有一无（T-FIX-2020976）。
+    if !error && ui.get_toast_is_error() {
+        crate::toast::dismiss(ui);
+    }
     ui.set_module_status(text.into());
     ui.set_module_status_text(text.into());
     ui.set_module_status_succeeded(!error);
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());
-    // 成功提示到达时，清掉上一次遗留的错误 toast（旧错误已不再代表当前结果）；
-    // 错误提示仍按既有规则覆盖/保留。
-    if !error && ui.get_toast_is_error() {
-        crate::toast::dismiss(ui);
-    }
     // 动作/详情重置在 toast::notify 的 Show 分支单点做（T-FIX-2019629）：
     // info 被未关闭错误挡下时不得误清可见错误 toast 的动作与详情。
     crate::toast::notify(ui, text, error);
@@ -11017,18 +11434,33 @@ pub fn report_stems_export_success(
     report: &crate::export_stems::ExportStemsReport,
     dir: &std::path::Path,
 ) {
+    let pending_count = report
+        .pending_disclosure
+        .as_ref()
+        .map_or(0, |pending| pending.count);
     ui.set_module_status_text(
-        stems_success_message(
+        crate::open::append_export_pending_warning(
+            &stems_success_message(
+                lang,
+                report.stems.len(),
+                report.skipped.len(),
+                dir,
+                &report.manifest_path,
+                &report.strip_warnings,
+            ),
+            pending_count,
             lang,
-            report.stems.len(),
-            report.skipped.len(),
-            dir,
-            &report.manifest_path,
-            &report.strip_warnings,
         )
         .into(),
     );
-    report_export_success(ui, &crate::export_stems::toast_message(report, dir));
+    report_export_success(
+        ui,
+        &crate::open::append_export_pending_warning(
+            &crate::export_stems::toast_message(report, dir),
+            pending_count,
+            lang,
+        ),
+    );
     if report.strip_warnings.is_empty() {
         return;
     }
@@ -11199,6 +11631,51 @@ impl ProgressStop {
         *stopped = true;
         self.wake.notify_all();
     }
+}
+
+/// 导出正在渲染时尝试修改导出范围/时长/自定义起止的响亮拒绝文案（九语闭集）。
+/// T-FIX-2020951：渲染任务按启动时的范围帧数快照在跑，新输入绝不能被界面接受。
+pub fn export_range_locked_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "导出正在进行中：导出范围与时长已锁定为本次任务，完成或取消后才能修改。",
+        EnUs => {
+            "An export is in progress: the export range and duration are locked to this job until it finishes or is cancelled."
+        }
+        FrFr => {
+            "Un export est en cours : la plage et la durée d'export sont verrouillées pour cette tâche jusqu'à sa fin ou son annulation."
+        }
+        EsEs => {
+            "Hay una exportación en curso: el rango y la duración de exportación están bloqueados para esta tarea hasta que termine o se cancele."
+        }
+        PtBr => {
+            "Há uma exportação em andamento: o intervalo e a duração da exportação estão bloqueados para esta tarefa até que ela termine ou seja cancelada."
+        }
+        JaJp => {
+            "書き出しが進行中です：この書き出しの範囲と長さは固定されており、完了またはキャンセルするまで変更できません。"
+        }
+        KoKr => {
+            "내보내기가 진행 중입니다. 이번 작업의 내보내기 범위와 길이는 완료하거나 취소할 때까지 잠겨 있습니다."
+        }
+        RuRu => {
+            "Экспорт выполняется: диапазон и длительность экспорта зафиксированы до его завершения или отмены."
+        }
+        DeDe => {
+            "Ein Export läuft: Exportbereich und -dauer sind bis zum Abschluss oder Abbruch an diesen Vorgang gebunden."
+        }
+    }
+}
+
+/// T-FIX-2020951：导出在途期间任何范围/时长编辑尝试都只发错误 toast，
+/// 不改写正在导出的回执/读数（避免覆盖进度或制造同屏矛盾）。返回 true 表示已拒绝。
+pub(super) fn reject_export_range_edit_while_exporting(ui: &MainWindow) -> bool {
+    if !ui.get_export_wav_exporting() {
+        return false;
+    }
+    let msg = export_range_locked_message(current_language());
+    crate::toast::notify(ui, msg, true);
+    ui.set_show_floating_toast(true);
+    true
 }
 
 /// 导出正在进行中时的重复点击文案（九语闭集；容器不点名）。
@@ -11650,6 +12127,24 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
+    let import_musicxml_clause = if ok
+        && action == "import-musicxml"
+        && field("lossTotal")
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0)
+            > 0
+    {
+        crate::trf!(
+            "（有 {} 项未导入：忽略 {} 类/{} 项，未支持 {} 类/{} 项；点「查看详情」看逐项清单）",
+            field("lossTotal").unwrap_or_else(|| "0".to_owned()),
+            field("ignoredElements").unwrap_or_else(|| "0".to_owned()),
+            field("ignoredOccurrences").unwrap_or_else(|| "0".to_owned()),
+            field("unsupportedElements").unwrap_or_else(|| "0".to_owned()),
+            field("unsupportedOccurrences").unwrap_or_else(|| "0".to_owned()),
+        )
+    } else {
+        String::new()
+    };
     let master_clause = if ok && action == "export-stems" {
         let skipped_master = field("skipped_master")
             .and_then(|value| value.parse::<usize>().ok())
@@ -11699,11 +12194,11 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     }
     if message.is_empty() {
         format!(
-            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{import_musicxml_clause}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
         )
     } else {
         format!(
-            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{import_musicxml_clause}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
         )
     }
 }
@@ -11731,11 +12226,19 @@ pub(super) fn apply_module_receipt_with_alerts(
     if ok && ui.get_toast_is_error() {
         crate::toast::dismiss(ui);
     }
+    let human = humanize_module_receipt(receipt);
     ui.set_module_status(receipt.into());
-    ui.set_module_status_text(humanize_module_receipt(receipt).into());
+    ui.set_module_status_text(human.clone().into());
+    MODULE_RECEIPT_FACT.with(|slot| {
+        *slot.borrow_mut() = Some(ModuleReceiptFact {
+            receipt: receipt.to_owned(),
+            rendered: human,
+        });
+    });
     ui.set_module_status_succeeded(ok);
     ui.set_module_clipping_warning(clipping_warning.into());
     ui.set_module_import_losses(import_losses.into());
+    ui.set_module_import_losses_open(false);
     sync_sfz_load_details(ui, receipt);
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());
@@ -11919,6 +12422,9 @@ pub(super) fn stems_export_receipt_fields(
             "strip_warning=\"{}\"",
             crate::export_stems::strip_warning_line(&report.strip_warnings[0])
         ));
+    }
+    if let Some(pending) = &report.pending_disclosure {
+        fields.extend(pending.receipt_fields());
     }
     fields
 }
@@ -12381,38 +12887,64 @@ pub(super) fn sfz_export_missing_detail_fields(
     fields
 }
 
-/// T-FIX-2003884：带受影响轨道名与缺失文件名的 SFZ 导出可见警告（前缀复用 [`sfz_export_warning`]）。
-pub(super) fn sfz_export_warning_with_details(
-    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
-    track_names: &std::collections::BTreeMap<EntityId, String>,
-) -> Option<String> {
-    let mut base = sfz_export_warning(sfz_export_counts(decoded))?;
-    let (tracks, files) = sfz_export_missing_targets(decoded, track_names);
-    if !tracks.is_empty() {
-        let shown: Vec<&str> = tracks
-            .iter()
-            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
-            .map(String::as_str)
-            .collect();
-        base.push_str(&format!("；受影响轨道：{}", shown.join("、")));
+/// GUI 导出披露的 SFZ 缺样本**事实快照**（T-FIX-2021036）：预检与结果共用，
+/// 数据来源与 MCP `render_master` 相同（`RenderProjectOutput.sfz_decoded` /
+/// `WavExportReport.sfz_decoded`），不在 GUI 另扫 SFZ；渲染统一走 [`Self::render`]。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct SfzMissingFact {
+    counts: SfzExportCounts,
+    affected_tracks: Vec<String>,
+    missing_files: Vec<String>,
+}
+
+impl SfzMissingFact {
+    pub(super) fn from_decoded(
+        decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+        track_names: &std::collections::BTreeMap<EntityId, String>,
+    ) -> Option<Self> {
+        let counts = sfz_export_counts(decoded);
+        sfz_export_warning(counts)?;
+        let (affected_tracks, missing_files) = sfz_export_missing_targets(decoded, track_names);
+        Some(Self {
+            counts,
+            affected_tracks,
+            missing_files,
+        })
     }
-    if !files.is_empty() {
-        let shown: Vec<&str> = files
-            .iter()
-            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
-            .map(String::as_str)
-            .collect();
-        let more = if files.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
-            format!(
-                "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
-                files.len()
-            )
-        } else {
-            String::new()
+
+    /// 带受影响轨道名与缺失文件名的 SFZ 导出可见警告（前缀复用 [`sfz_export_warning`]）。
+    pub(super) fn render(&self) -> String {
+        let Some(mut base) = sfz_export_warning(self.counts) else {
+            return String::new();
         };
-        base.push_str(&format!("；缺样本文件：{}{more}", shown.join("；")));
+        if !self.affected_tracks.is_empty() {
+            let shown: Vec<&str> = self
+                .affected_tracks
+                .iter()
+                .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+                .map(String::as_str)
+                .collect();
+            base.push_str(&format!("；受影响轨道：{}", shown.join("、")));
+        }
+        if !self.missing_files.is_empty() {
+            let shown: Vec<&str> = self
+                .missing_files
+                .iter()
+                .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+                .map(String::as_str)
+                .collect();
+            let more = if self.missing_files.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
+                format!(
+                    "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
+                    self.missing_files.len()
+                )
+            } else {
+                String::new()
+            };
+            base.push_str(&format!("；缺样本文件：{}{more}", shown.join("；")));
+        }
+        base
     }
-    Some(base)
 }
 
 /// 导出弹窗四行动态披露的**事实快照**（T-FIX-2020587）。
@@ -12430,8 +12962,42 @@ pub(super) struct ExportWavDisclosure {
     /// 导出只含主分支，个数 > 0 时预检行全程（预检/导出中/完成/取消）
     /// 附带披露；导出中途合并提案不抹掉本次未包含的事实。
     pub(super) pending_proposals: usize,
+    /// 实际参与渲染 / 被静音独奏排除的轨道事实（预检/状态披露）。
+    pub(super) render_tracks: Option<ExportRenderTracksFact>,
+    /// 模型 SFZ 缺样本/静音区间事实（预检与结果共用；来源统一为
+    /// `RenderProjectOutput.sfz_decoded` / `WavExportReport.sfz_decoded`，
+    /// 与 MCP `render_master` 同根缺样本披露，不另扫 SFZ）。
+    pub(super) sfz_missing: Option<SfzMissingFact>,
     /// 章节下拉选项的事实形态（`None` = 尚未同步过，不碰模型）。
     pub(super) sections: Option<Vec<ExportSectionOption>>,
+}
+
+/// 导出预检/状态栏的轨道集合事实快照（T-FIX-2020937）。
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) struct ExportRenderTracksFact {
+    pub(super) participating: Vec<String>,
+    pub(super) excluded: Vec<String>,
+}
+
+impl ExportRenderTracksFact {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        let participating = if self.participating.is_empty() {
+            crate::i18n::tr_in(lang, "无")
+        } else {
+            self.participating.join("、")
+        };
+        let base = crate::i18n::trf_in(lang, "参与渲染：{}", &[participating]);
+        if self.excluded.is_empty() {
+            base
+        } else {
+            format!(
+                "{}{}",
+                base,
+                crate::i18n::trf_in(lang, "（已排除：{}）", &[self.excluded.join("、")])
+            )
+        }
+    }
 }
 
 /// 章节下拉选项的事实形态：序号 / 章节名 / 起止秒，渲染时按语言查表。
@@ -12478,6 +13044,22 @@ pub(super) fn section_options_model(
     slint::ModelRc::new(slint::VecModel::from(options))
 }
 
+/// T-FIX-2020947：重开导出对话框时上一轮 Cue 范围因未选中 cue 被重置为全曲的
+/// 可见披露原文（读数与 toast 同源，九语本地化）。
+#[must_use]
+pub(super) fn cue_range_reset_message_in(lang: Language) -> String {
+    crate::l9!(lang;
+        "上次的 placement cue 区间已重置为全曲（当前未选中 cue）；请重新选择 Cue 范围".to_string();
+        "the previous placement cue range was reset to the whole song (no cue selected); select Cue range again".to_string();
+        "la plage de cue de placement précédente a été réinitialisée sur le morceau entier (aucun cue sélectionné) ; sélectionnez à nouveau la plage Cue".to_string();
+        "el rango de cue de colocación anterior se restableció a la canción completa (sin cue seleccionado); vuelva a seleccionar el rango Cue".to_string();
+        "o intervalo de cue de posicionamento anterior foi redefinido para a música inteira (nenhum cue selecionado); selecione novamente o intervalo Cue".to_string();
+        "前回のプレースメントキュー範囲は曲全体にリセットされました（cue 未選択）。Cue 範囲を選び直してください".to_string();
+        "이전 배치 큐 구간이 곡 전체로 초기화되었습니다(cue 선택 없음). Cue 구간을 다시 선택하십시오".to_string();
+        "прежний диапазон placement cue сброшен на весь трек (cue не выбран); выберите диапазон Cue заново".to_string();
+        "Der vorherige Placement-Cue-Bereich wurde auf den ganzen Song zurückgesetzt (kein Cue ausgewählt); wählen Sie den Cue-Bereich erneut".to_string())
+}
+
 /// 范围读数的事实形态（`export-wav-range-readout`）。
 #[derive(Clone, Default)]
 pub(super) enum ExportRangeReadout {
@@ -12485,9 +13067,12 @@ pub(super) enum ExportRangeReadout {
     Empty,
     /// 没有可解析的工程时的回退（只显示模式标签）。
     Mode(ExportRangeMode),
-    /// 全曲；`seconds = None` 表示空工程 / 无可播内容。
+    /// 全曲；`seconds = None` 表示没有参与渲染的轨道的可播内容。
     Full { seconds: Option<f64> },
-    /// 已解析的循环 / 选区 / 自定义起止 / 章节区段；披露事实随读数存，
+    /// T-FIX-2020947：重开对话框时上一轮 Cue 范围因未选中 cue 被重置为全曲，
+    /// 必须带可见警告，不得静默回落全曲。
+    FullResetFromCue { seconds: Option<f64> },
+    /// 已解析的循环 / 选区 / 自定义起止 / 章节区段 / Cue 区间；披露事实随读数存，
     /// 渲染时按当前语言生成警告后缀（T-FIX-2020649 + T-FIX-2020587）。
     Selection {
         selection: ExportRangeSelection,
@@ -12518,7 +13103,14 @@ impl ExportRangeReadout {
                     format!("{seconds:.3}"),
                 ],
             ),
-            Self::Full { seconds: None } => crate::i18n::tr_in(lang, "全曲（空工程 / 无可播内容）"),
+            Self::Full { seconds: None } => {
+                crate::i18n::tr_in(lang, "全曲（无可播内容：没有参与渲染的轨道）")
+            }
+            Self::FullResetFromCue { seconds } => {
+                let base = Self::Full { seconds: *seconds }.render(lang);
+                let prefix = crate::l9!(lang => "；警告："; "; warning: "; " ; avertissement : "; "; advertencia: "; "; aviso: "; "；警告："; "; 경고: "; "; предупреждение: "; "; Warnung: ");
+                format!("{base}{prefix}{}", cue_range_reset_message_in(lang))
+            }
             Self::Selection {
                 selection,
                 near_empty,
@@ -12543,6 +13135,8 @@ pub(super) enum ExportPreflightLine {
     Empty,
     /// 打开弹窗时的静态说明：导出前测量本次范围真峰值。
     Idle,
+    /// T-FIX-2020947：打开弹窗即引用当前 placement cue 范围（异步预检返回前的占位）。
+    CueRange(ExportRangeSelection),
     /// 采样率不一致警告。
     RateMismatch { hz: u32, project_hz: u32 },
     /// 缺失素材警告。
@@ -12581,6 +13175,8 @@ pub(super) enum ExportPreflightLine {
     OverwritePrompt,
     /// 点了取消按钮、worker 尚未收手。
     CancelPending,
+    /// 取消收尾期再次点击导出：已排队，旧 worker 终局后自动重开导出。
+    CancelQueued,
     /// 还没有成功导出结果：先完成一次导出再打开目录。
     NoSuccessExport,
     /// 已在系统文件管理器打开输出目录。
@@ -12598,6 +13194,9 @@ impl ExportPreflightLine {
                 lang,
                 "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器",
             ),
+            Self::CueRange(range) => {
+                format!("{} · {}", Self::Idle.render(lang), range.label_in(lang))
+            }
             Self::RateMismatch { hz, project_hz } => crate::i18n::trf_in(
                 lang,
                 "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz",
@@ -12672,6 +13271,9 @@ impl ExportPreflightLine {
             }
             Self::OverwritePrompt => crate::i18n::tr_in(lang, "目标文件已存在，请确认是否覆盖"),
             Self::CancelPending => super::exports_library::wav_cancel_status_text(lang).to_owned(),
+            Self::CancelQueued => {
+                super::exports_library::wav_export_cancel_queued_text(lang).to_owned()
+            }
             Self::NoSuccessExport => {
                 crate::i18n::tr_in(lang, "尚无成功导出结果；先完成一次导出再打开目录")
             }
@@ -12809,16 +13411,41 @@ impl ExportWavDisclosure {
     /// 按 `lang` 把四行动态披露写进 UI（唯一渲染口径）。
     pub(super) fn render_into(&self, ui: &MainWindow, lang: Language) {
         ui.set_export_wav_range_readout(self.range.render(lang).into());
-        ui.set_export_wav_preflight(
-            crate::open::append_export_pending_warning(
-                &self.preflight.render(lang),
-                self.pending_proposals,
-                lang,
-            )
-            .into(),
+        let mut preflight = crate::open::append_export_pending_warning(
+            &self.preflight.render(lang),
+            self.pending_proposals,
+            lang,
         );
+        if let Some(tracks) = &self.render_tracks {
+            let suffix = tracks.render(lang);
+            if !suffix.is_empty() {
+                if !preflight.is_empty() {
+                    preflight.push_str(" · ");
+                }
+                preflight.push_str(&suffix);
+            }
+        }
+        let sfz_missing = self
+            .sfz_missing
+            .as_ref()
+            .map(SfzMissingFact::render)
+            .filter(|text| !text.is_empty());
+        if let Some(sfz_missing) = &sfz_missing {
+            if !preflight.is_empty() {
+                preflight.push_str(" · ");
+            }
+            preflight.push_str(sfz_missing);
+        }
+        ui.set_export_wav_preflight(preflight.into());
         ui.set_export_wav_measurement(self.measurement.render(lang).into());
-        ui.set_export_wav_result(self.result.render(lang).into());
+        let mut result = self.result.render(lang);
+        if let Some(sfz_missing) = &sfz_missing {
+            if !result.is_empty() {
+                result.push('\n');
+            }
+            result.push_str(sfz_missing);
+        }
+        ui.set_export_wav_result(result.into());
     }
 }
 
@@ -12869,6 +13496,17 @@ pub(super) fn captured_export_pending_proposals() -> usize {
 /// 仅更新范围读数（范围控件变动时调用，其余三行保持原事实）。
 pub(super) fn set_export_wav_range_readout(ui: &MainWindow, readout: ExportRangeReadout) {
     update_export_wav_disclosure(ui, |disclosure| disclosure.range = readout);
+}
+
+/// 刷新预检/状态栏中的实际参与渲染轨道集合披露（对话框打开、范围变化或预检前）。
+pub(super) fn set_export_wav_render_tracks(ui: &MainWindow, project: &YebanProjectV1) {
+    let disclosure = crate::bridge::project_render_track_disclosure(project);
+    update_export_wav_disclosure(ui, |slot| {
+        slot.render_tracks = Some(ExportRenderTracksFact {
+            participating: disclosure.participating,
+            excluded: disclosure.excluded,
+        });
+    });
 }
 
 /// 语言切换时按新语言重渲染导出披露（不重测、不重导出）。
@@ -13324,6 +13962,7 @@ mod export_range_label_i18n_tests {
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         };
         for mode in [
             ExportRangeMode::Custom,
@@ -13360,6 +13999,83 @@ mod export_range_label_i18n_tests {
         assert_eq!(
             export_duration_overrides(&full, true, None, None),
             (None, None)
+        );
+    }
+}
+
+#[cfg(test)]
+mod t20270102_export_effective_range_tests {
+    use super::{
+        ExportRangeMode, ExportRangeSelection, ExportRenderTracksFact,
+        export_hits_undisclosed_default, export_no_playable_content_reason,
+    };
+    use crate::cli::Language;
+
+    fn full_range() -> ExportRangeSelection {
+        ExportRangeSelection {
+            mode: ExportRangeMode::Full,
+            start_frame: 0,
+            frames: 0,
+            start_seconds: 0.0,
+            duration_seconds: 0.0,
+            section: None,
+            clamp_hint: None,
+            selection_count: None,
+            cue: None,
+        }
+    }
+
+    /// T-FIX-2020937：全曲留空且无参与渲染轨道时不得未披露落 8 秒兜底；
+    /// 预检与导出点击共用同一判定，显式填写秒数（刻意黑音）仍放行。
+    #[test]
+    fn blank_full_without_playable_content_refuses_by_default() {
+        let full = full_range();
+        assert!(export_hits_undisclosed_default(&full, true, None, None));
+        assert!(export_hits_undisclosed_default(&full, false, None, None));
+        assert!(!export_hits_undisclosed_default(
+            &full,
+            true,
+            None,
+            Some(2.0)
+        ));
+        assert!(!export_hits_undisclosed_default(
+            &full,
+            false,
+            Some(1.5),
+            None
+        ));
+        let mut custom = full_range();
+        custom.mode = ExportRangeMode::Custom;
+        assert!(!export_hits_undisclosed_default(
+            &custom,
+            true,
+            None,
+            Some(2.0)
+        ));
+        let reason = export_no_playable_content_reason();
+        assert!(reason.contains("没有参与渲染的轨道"), "{reason}");
+        assert!(reason.contains("导出时长"), "{reason}");
+    }
+
+    #[test]
+    fn render_track_disclosure_lists_participants_and_excluded() {
+        let fact = ExportRenderTracksFact {
+            participating: vec!["OriginalOnly".to_owned()],
+            excluded: vec!["Narration".to_owned()],
+        };
+        let zh = fact.render(Language::ZhCn);
+        assert!(zh.contains("参与渲染：OriginalOnly"), "{zh}");
+        assert!(zh.contains("已排除：Narration"), "{zh}");
+
+        let silent = ExportRenderTracksFact {
+            participating: Vec::new(),
+            excluded: vec!["OriginalOnly".to_owned(), "Narration".to_owned()],
+        };
+        let zh_silent = silent.render(Language::ZhCn);
+        assert!(zh_silent.contains("参与渲染：无"), "{zh_silent}");
+        assert!(
+            zh_silent.contains("已排除：OriginalOnly、Narration"),
+            "{zh_silent}"
         );
     }
 }

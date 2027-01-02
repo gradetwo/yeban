@@ -1730,6 +1730,42 @@ fn track_has_active_folk_instrument(track: &yeban_model::TrackV3) -> bool {
     })
 }
 
+fn track_has_active_modal_instrument(track: &yeban_model::TrackV3) -> bool {
+    track.devices.iter().any(|device| {
+        !device.bypassed
+            && device.kind == yeban_model::DeviceKind::InternalInstrument
+            && device.params.iter().any(|param| {
+                let name = param.name.trim();
+                name.eq_ignore_ascii_case("modal_preset")
+                    || name.eq_ignore_ascii_case("modal_model")
+            })
+    })
+}
+
+fn track_has_active_external_instrument(track: &yeban_model::TrackV3) -> bool {
+    track.devices.iter().any(|device| {
+        !device.bypassed && device.kind == yeban_model::DeviceKind::ExternalInstrument
+    })
+}
+
+fn track_supports_midi_cc(track: &yeban_model::TrackV3, controller: u8) -> bool {
+    if track.sampler.is_some() || track_has_active_external_instrument(track) {
+        return true;
+    }
+    if track_has_active_folk_instrument(track) {
+        return yeban_engine::synth::SynthEngine::is_folk_supported_midi_cc(controller);
+    }
+    if track_has_active_modal_instrument(track) {
+        return yeban_engine::synth::SynthEngine::is_modal_supported_midi_cc(controller);
+    }
+    if track.kind == yeban_model::TrackKind::Midi
+        && yeban_engine::drums::DrumsParams::from_devices(&track.devices).is_none()
+    {
+        return yeban_engine::synth::SynthEngine::is_polysynth_supported_midi_cc(controller);
+    }
+    false
+}
+
 /// 一条 `DeviceParam` 泳道是否**会被**接上（MCP 的 `AutomationReport` 用）。
 #[must_use]
 pub fn device_param_lane_is_applicable(
@@ -1822,13 +1858,14 @@ pub fn unsupported_lane_reason(
         } => {
             if !source_nodes.contains(track_id) {
                 Some(LaneResidual::BusTrack)
-            } else if project.tracks.get(track_id).is_some_and(|track| {
-                track.sampler.is_some()
-                    || (track_has_active_folk_instrument(track)
-                        && yeban_engine::synth::SynthEngine::is_folk_supported_midi_cc(*controller))
-            }) {
-                // SFZ 采样器轨消费全部 CC 探针；民族物理建模轨（yeban-folk）消费
-                // CC1/2/5/11/20/64/68/74；其余内置合成器/插件/音频轨或未支持的 CC 不虚报 applied。
+            } else if project
+                .tracks
+                .get(track_id)
+                .is_some_and(|track| track_supports_midi_cc(track, *controller))
+            {
+                // SFZ 与外部插件轨消费全部 CC；yeban-folk 消费 CC1/2/5/11/20/64/68/74；
+                // yeban-modal 消费 CC11/64；内置 PolySynth 消费 CC1/11/64/71/74；
+                // 音频轨、鼓机轨或未支持的 CC 仍如实报告 MidiCcInert。
                 None
             } else {
                 Some(LaneResidual::MidiCcInert)

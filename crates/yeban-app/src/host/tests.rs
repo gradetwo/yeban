@@ -725,6 +725,7 @@ mod t2016008_humanize_tests {
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         };
         let wav = export_success_line("WAV", &full, false, "", "audio.wav");
         assert_eq!(wav, "导出 WAV 完成 · audio.wav", "actual: {wav}");
@@ -756,6 +757,7 @@ mod t2016008_humanize_tests {
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         };
         let line = export_success_line("FLAC", &range, true, "（持久化警告：慢盘）", "out.flac");
         assert_eq!(
@@ -2257,6 +2259,80 @@ mod marker_list_position_tests {
                 "row must include readable musical position, got: {display}"
             );
         }
+    }
+
+    #[test]
+    fn same_tick_cues_stack_into_distinct_rows_and_unique_ticks_stay_single_row() {
+        let mut project = yeban_model::samples::filled_project();
+        project.markers.clear();
+        project.placement_cues.clear();
+        let mut placement_ids = Vec::new();
+        for track in project.tracks.values_mut() {
+            if let Some((placement_id, placement)) = track.clips.iter_mut().next() {
+                placement.start_tick = 240;
+                placement_ids.push(*placement_id);
+                if placement_ids.len() == 2 {
+                    break;
+                }
+            }
+        }
+        assert_eq!(placement_ids.len(), 2, "fixture must expose two placements");
+        project.placement_cues.insert(
+            placement_ids[0],
+            yeban_model::PlacementCue {
+                number: "C-01".to_owned(),
+                name: "Intro".to_owned(),
+                ..Default::default()
+            },
+        );
+        project.placement_cues.insert(
+            placement_ids[1],
+            yeban_model::PlacementCue {
+                number: "C-02".to_owned(),
+                name: "Verse".to_owned(),
+                ..Default::default()
+            },
+        );
+        project.markers.push(yeban_model::PlaybackMarker {
+            id: yeban_model::EntityId::new(),
+            tick: 2_880,
+            label: "Marker 1".to_owned(),
+        });
+        let items = super::marker_list_items_for_project(&project);
+        assert_eq!(items.len(), 3, "{items:?}");
+        assert_eq!(
+            (items[0].tick, items[1].tick, items[2].tick),
+            (240, 240, 2_880)
+        );
+        assert_eq!((items[0].label.as_str(), items[0].stack_index), ("C-01", 0));
+        assert_eq!((items[1].label.as_str(), items[1].stack_index), ("C-02", 1));
+        assert_eq!(
+            (items[2].label.as_str(), items[2].stack_index),
+            ("Marker 1", 0)
+        );
+        for item in &items {
+            assert_eq!(
+                item.stack_rows, 2,
+                "global row count covers the same-tick pair"
+            );
+        }
+
+        project.markers[0].tick = 5_760;
+        project
+            .tracks
+            .values_mut()
+            .filter_map(|track| track.clips.iter_mut().next())
+            .nth(1)
+            .expect("second placement")
+            .1
+            .start_tick = 3_840;
+        let single = super::marker_list_items_for_project(&project);
+        assert_eq!(single.len(), 3);
+        assert!(
+            single
+                .iter()
+                .all(|item| item.stack_index == 0 && item.stack_rows == 1)
+        );
     }
 }
 

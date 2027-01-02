@@ -26,7 +26,9 @@ export component ExportWavDialog inherits Rectangle {
     property <length> below-row-shift: root.advanced-open ? 44px : 0px;
     // Keep measurement/preflight/result rows cleanly below seconds input (y308..332)
     // and limiter switch (y296..320) in both collapsed and expanded modes.
-    property <length> range-extra-shift: 54px;
+    // T-FIX-2020947：范围读数最多占三行（Cue 引用 + 覆盖/区间外披露），下方控件整体让出 32px。
+    property <length> readout-extra-shift: 32px;
+    property <length> range-extra-shift: 86px;
     property <length> content-row-shift: root.below-row-shift + root.range-extra-shift;
     property <length> measurement-row-shift: root.content-row-shift;
     in-out property <bool> exporting: false;
@@ -67,6 +69,7 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <string> range-mode: "full";
     in-out property <bool> cycle-range-available: false;
     in-out property <bool> selection-range-available: false;
+    in-out property <bool> cue-range-available: false;
     in-out property <string> custom-start: "0s";
     in-out property <string> custom-end: "";
     in-out property <int> section-index: 0;
@@ -179,7 +182,7 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 720px : 676px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 752px : 708px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -290,7 +293,7 @@ export component ExportWavDialog inherits Rectangle {
                 width: parent.width;
                 height: Math.max(0px, parent.height - 102px);
                 content-width: self.width;
-                content-height: root.advanced-open ? 618px : 574px;
+                content-height: root.advanced-open ? 650px : 606px;
 
             UiText {
                 x: Tokens.space-6;
@@ -937,7 +940,7 @@ export component ExportWavDialog inherits Rectangle {
             Rectangle {
                 x: Tokens.space-6;
                 y: 224px + root.below-row-shift;
-                width: 76px;
+                width: 62px;
                 height: 24px;
                 background: root.range-mode == "full"
                     ? Tokens.gold-deep
@@ -947,6 +950,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "full" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-all";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：全曲");
                 accessible-action-default => {
                     root.select-range("full");
@@ -973,9 +978,46 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 84px;
+                x: Tokens.space-6 + 70px;
                 y: 224px + root.below-row-shift;
-                width: 76px;
+                width: 62px;
+                height: 24px;
+                background: root.range-mode == "cue"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.range-mode == "cue" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-range-cue";
+                accessible-label: @tr("Cue");
+                // T-FIX-2020947: unavailable cue still fires so host loud-rejects with reason
+                accessible-action-default => { root.select-range("cue"); }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("Cue");
+                    color: root.cue-range-available
+                        ? (root.range-mode == "cue" ? Tokens.gold-bright : Tokens.ink-1)
+                        : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: root.cue-range-available ? MouseCursor.pointer : MouseCursor.default;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.select-range("cue"); }
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6 + 140px;
+                y: 224px + root.below-row-shift;
+                width: 62px;
                 height: 24px;
                 background: root.range-mode == "cycle"
                     ? Tokens.gold-deep
@@ -985,6 +1027,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "cycle" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-cycle";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：当前循环区间");
                 // T-FIX-2020649: unavailable range still fires so host loud-rejects with reason
                 accessible-action-default => { root.select-range("cycle"); }
@@ -1010,9 +1054,9 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 168px;
+                x: Tokens.space-6 + 210px;
                 y: 224px + root.below-row-shift;
-                width: 88px;
+                width: 78px;
                 height: 24px;
                 background: root.range-mode == "selection"
                     ? Tokens.gold-deep
@@ -1022,6 +1066,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "selection" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-selection";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：当前选中片段");
                 // T-FIX-2020649: unavailable range still fires so host loud-rejects with reason
                 accessible-action-default => { root.select-range("selection"); }
@@ -1048,9 +1094,9 @@ export component ExportWavDialog inherits Rectangle {
 
 
             Rectangle {
-                x: Tokens.space-6 + 264px;
+                x: Tokens.space-6 + 296px;
                 y: 224px + root.below-row-shift;
-                width: 100px;
+                width: 90px;
                 height: 24px;
                 background: root.range-mode == "custom"
                     ? Tokens.gold-deep
@@ -1060,6 +1106,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "custom" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-custom";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：自定义起止");
                 accessible-action-default => { root.select-range("custom"); }
                 UiText {
@@ -1082,9 +1130,9 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 372px;
+                x: Tokens.space-6 + 394px;
                 y: 224px + root.below-row-shift;
-                width: 140px;
+                width: 112px;
                 height: 24px;
                 background: root.range-mode == "section"
                     ? Tokens.gold-deep
@@ -1094,6 +1142,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "section" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-section";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：章节区段");
                 // T-FIX-2020649: no sections still fires so host loud-rejects with reason
                 accessible-action-default => { root.select-range("section"); }
@@ -1151,7 +1201,7 @@ export component ExportWavDialog inherits Rectangle {
                 x: Tokens.space-6;
                 y: 254px + root.below-row-shift;
                 width: parent.width - 48px;
-                height: 16px;
+                height: 48px;
                 clip: true;
                 accessible-role: text;
                 accessible-id: "export-wav-range-readout";
@@ -1165,13 +1215,14 @@ export component ExportWavDialog inherits Rectangle {
                     text: root.range-readout == "" ? @tr("范围：全曲") : root.range-readout;
                     color: Tokens.gold;
                     font-size: Tokens.font-size-xs;
+                    wrap: word-wrap;
                     overflow: elide;
                 }
             }
 
             UiText {
                 x: Tokens.space-6;
-                y: 272px + root.below-row-shift;
+                y: 272px + root.below-row-shift + root.readout-extra-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("自定义起止（秒 24.53 或 tick 47097t；空 = 缺省边界）");
@@ -1191,16 +1242,16 @@ export component ExportWavDialog inherits Rectangle {
                     }
                 }
                 x: Tokens.space-6;
-                y: 292px + root.below-row-shift;
+                y: 292px + root.below-row-shift + root.readout-extra-shift;
                 width: 150px;
                 height: 24px;
                 text <=> root.custom-start;
                 changed text => {
-                    if (self.has-focus) {
+                    if (!root.exporting && self.has-focus) {
                         root.custom-range-edited();
                     }
                 }
-                edited => { root.custom-range-edited(); }
+                edited => { if (!root.exporting) { root.custom-range-edited(); } }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -1210,11 +1261,13 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-id: "export-wav-custom-start-input";
                 accessible-label: @tr("自定义导出起点（秒或 tick）");
                 accessible-value: root.custom-start;
-                accessible-read-only: false;
+                read-only: root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
+                accessible-read-only: root.exporting;
             }
             FocusRing {
                 x: Tokens.space-6;
-                y: 292px + root.below-row-shift;
+                y: 292px + root.below-row-shift + root.readout-extra-shift;
                 width: 150px;
                 height: 24px;
                 active: export-wav-custom-start-input.has-focus;
@@ -1222,7 +1275,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 154px;
-                y: 292px + root.below-row-shift;
+                y: 292px + root.below-row-shift + root.readout-extra-shift;
                 width: 16px;
                 height: 24px;
                 text: "→";
@@ -1243,16 +1296,16 @@ export component ExportWavDialog inherits Rectangle {
                     }
                 }
                 x: Tokens.space-6 + 174px;
-                y: 292px + root.below-row-shift;
+                y: 292px + root.below-row-shift + root.readout-extra-shift;
                 width: 150px;
                 height: 24px;
                 text <=> root.custom-end;
                 changed text => {
-                    if (self.has-focus) {
+                    if (!root.exporting && self.has-focus) {
                         root.custom-range-edited();
                     }
                 }
-                edited => { root.custom-range-edited(); }
+                edited => { if (!root.exporting) { root.custom-range-edited(); } }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -1262,11 +1315,13 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-id: "export-wav-custom-end-input";
                 accessible-label: @tr("自定义导出终点（秒或 tick）");
                 accessible-value: root.custom-end;
-                accessible-read-only: false;
+                read-only: root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
+                accessible-read-only: root.exporting;
             }
             FocusRing {
                 x: Tokens.space-6 + 174px;
-                y: 292px + root.below-row-shift;
+                y: 292px + root.below-row-shift + root.readout-extra-shift;
                 width: 150px;
                 height: 24px;
                 active: export-wav-custom-end-input.has-focus;
@@ -1274,7 +1329,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 332px;
-                y: 292px + root.below-row-shift;
+                y: 292px + root.below-row-shift + root.readout-extra-shift;
                 width: parent.width - 48px - 332px;
                 height: 24px;
                 background: root.range-mode == "section"
@@ -1285,6 +1340,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "section" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-section-button";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("选择章节区段（左右键切换）");
                 accessible-action-default => {
                     if (root.section-options.length > 0) {
@@ -1368,12 +1425,12 @@ export component ExportWavDialog inherits Rectangle {
                 height: 24px;
                 text <=> root.seconds;
                 changed text => {
-                    if (self.has-focus) {
+                    if (!root.exporting && self.has-focus) {
                         root.seconds-auto = false;
                         root.seconds-edited();
                     }
                 }
-                edited => { root.seconds-auto = false; }
+                edited => { if (!root.exporting) { root.seconds-auto = false; } }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -1383,7 +1440,9 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-id: "export-wav-seconds-input";
                 accessible-label: @tr("导出时长（秒）");
                 accessible-value: root.seconds;
-                accessible-read-only: false;
+                read-only: root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
+                accessible-read-only: root.exporting;
                 accepted => { root.trigger-run(); } // 同「导出」钮
             }
 
@@ -2318,16 +2377,26 @@ export component ExportWavDialog inherits Rectangle {
                     root.select-range("cycle");
                 } else if (root.selection-range-available) {
                     root.select-range("selection");
+                } else if (root.cue-range-available) {
+                    root.select-range("cue");
                 } else {
                     root.select-range("custom");
                 }
             } else if (root.range-mode == "cycle") {
                 if (root.selection-range-available) {
                     root.select-range("selection");
+                } else if (root.cue-range-available) {
+                    root.select-range("cue");
                 } else {
                     root.select-range("custom");
                 }
             } else if (root.range-mode == "selection") {
+                if (root.cue-range-available) {
+                    root.select-range("cue");
+                } else {
+                    root.select-range("custom");
+                }
+            } else if (root.range-mode == "cue") {
                 root.select-range("custom");
             } else if (root.range-mode == "custom") {
                 if (root.section-options.length > 0) {
@@ -2341,12 +2410,28 @@ export component ExportWavDialog inherits Rectangle {
         } else if (root.range-mode == "full") {
             if (root.section-options.length > 0) {
                 root.select-range("section");
+            } else if (root.cue-range-available) {
+                root.select-range("cue");
             } else {
                 root.select-range("custom");
             }
         } else if (root.range-mode == "section") {
-            root.select-range("custom");
+            if (root.cue-range-available) {
+                root.select-range("cue");
+            } else {
+                root.select-range("custom");
+            }
         } else if (root.range-mode == "custom") {
+            if (root.cue-range-available) {
+                root.select-range("cue");
+            } else if (root.selection-range-available) {
+                root.select-range("selection");
+            } else if (root.cycle-range-available) {
+                root.select-range("cycle");
+            } else {
+                root.select-range("full");
+            }
+        } else if (root.range-mode == "cue") {
             if (root.selection-range-available) {
                 root.select-range("selection");
             } else if (root.cycle-range-available) {

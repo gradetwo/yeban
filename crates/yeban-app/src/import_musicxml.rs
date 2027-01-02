@@ -19,8 +19,32 @@ use crate::undo::UndoPort;
 ///
 /// ⭐ T-FIX-2017018：**带着解析层的跳过回执一起返回**——跳过元素绝不静默丢弃。
 pub fn read_score_with_report(path: &Path) -> Result<(MusicXmlScore, MusicXmlSkips), String> {
-    let bytes =
-        std::fs::read(path).map_err(|error| format!("读取 `{}` 失败: {error}", path.display()))?;
+    // ISS-MYBOSQ0J-C30580：读入前先按文件体积拒绝超限输入（纯 .musicxml 与
+    // .mxl 压缩文件同口径 32 MiB，与 MCP read_bounded 一致），不得把几十 MB
+    // 甚至更大的文件整份读进内存再解析；.mxl 解压后另有条目上限把关。
+    let max = yeban_midi::musicxml::MAX_MUSICXML_BYTES as u64;
+    if let Ok(metadata) = std::fs::metadata(path)
+        && metadata.len() > max
+    {
+        return Err(format!(
+            "`{}` 有 {} 字节，超过 MusicXML 导入上限 {max} 字节（32 MiB），拒绝导入",
+            path.display(),
+            metadata.len()
+        ));
+    }
+    // 元数据与读取之间文件仍可能被换大：有界读兜底，至多读上限 + 1 字节。
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            std::io::Read::read_to_end(&mut std::io::Read::take(file, max + 1), &mut bytes)
+        })
+        .map_err(|error| format!("failed to read `{}`: {error}", path.display()))?;
+    if bytes.len() as u64 > max {
+        return Err(format!(
+            "`{}` 超过 MusicXML 导入上限 {max} 字节（32 MiB），拒绝导入",
+            path.display()
+        ));
+    }
     let is_mxl = path
         .extension()
         .and_then(|ext| ext.to_str())
@@ -147,6 +171,12 @@ pub fn gui_skip_summary(
     Some(crate::import_midi::ImportSkippedElements {
         classes: skips.skipped_element_count(),
         occurrences: skips.skipped_occurrences(),
+        ignored_classes: skips.ignored.len(),
+        ignored_occurrences: skips.ignored_occurrences(),
+        unsupported_classes: skips.unsupported.len(),
+        unsupported_occurrences: skips.unsupported_occurrences(),
+        ignored_detail: skips.ignored_detail(),
+        unsupported_detail: skips.unsupported_detail(),
         detail: skips.detail(),
     })
 }

@@ -297,6 +297,7 @@ fn bake_request(
         target_rms_db_bits: None,
         channels: 2,
         mastering_clipper_bits: None,
+        mastering_limiter_bits: None,
         path,
         contributions: false,
         threads: None,

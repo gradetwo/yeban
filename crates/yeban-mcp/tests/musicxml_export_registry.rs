@@ -5,7 +5,7 @@
 //! 1. `yeban-midi` 侧每写一个 `count(&mut counts, "…")` / `count_unsupported("…")`
 //!    计数键，都必须出现在 `domain::export_musicxml::UNSUPPORTED_KEYS` 里
 //!    （新增计数键未登记 ⇒ 红）。
-//! 2. `tools.rs` 的登记摘要必须逐字点名每个登记键，且键数口径（22）一致
+//! 2. `tools.rs` 的登记摘要必须逐字点名每个登记键，且键数口径（34）一致
 //!    （摘要漏键 / 键表多键 ⇒ 红）。
 //! 3. `data()` 的 inline 契约：不给 `path` 时 `inline:true`/`landed:false`；
 //!    给 `path` 时 `inline:false`/`landed:true`，但 `content` **两种模式都在**
@@ -70,12 +70,12 @@ fn every_count_site_in_the_shared_mapping_is_registered() {
     );
     assert_eq!(
         registered.len(),
-        35,
-        "登记口径是 35 键（映射层 27 + 写出层 8）"
+        36,
+        "登记口径是 36 键（映射层 28 + 写出层 8）"
     );
     assert_eq!(
         unsupported_keys().len(),
-        35,
+        36,
         "unsupported_keys() 视图必须同长"
     );
 }

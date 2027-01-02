@@ -2072,7 +2072,7 @@ fn collect_untranslated(value: &Value, locale: Locale, path: &str, out: &mut Vec
                     format!("{path}.{key}")
                 };
                 let prose_key = match key.as_str() {
-                    "note" => true,
+                    "note" | "costNote" => true,
                     "action" => path.ends_with("nextStep"),
                     "reason" => true,
                     "detail" | "hint" | "message" | "expected" => {

@@ -43,6 +43,7 @@ fn blank_drag_marquee_selects_only_drawn_notes() {
             pitch_bend_curve: Vec::new(),
             syllable: None,
             phonemes: Vec::new(),
+            detune_cents: None,
         },
     );
     project.clip_pool.insert(

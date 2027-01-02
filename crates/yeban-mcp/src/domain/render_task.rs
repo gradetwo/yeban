@@ -1,6 +1,6 @@
 //! 异步母带渲染的**任务身份与可续查状态**（`yeban_render_master_start` /
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use serde_json::{Map, Value, json};
@@ -8,6 +8,8 @@ use yeban_model::YebanProjectV1;
 
 use crate::domain::error::Fault;
 use crate::domain::render::RenderRequest;
+use crate::domain::store::normalized_output_path_key;
+use crate::locale::{Locale, Msg};
 
 /// 当前任务阶段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,14 +99,13 @@ impl ContributionsPlan {
         self.tracks_total
     }
 
-    fn cost_note(&self) -> &'static str {
-        if self.enabled {
-            "contributions=true adds one baseline render plus one mute-one-track render per \
-             unmuted non-master track; the master render itself is unchanged. Cost grows with \
-             the track count and can exceed a client's request timeout."
+    fn cost_note(&self, locale: Locale) -> String {
+        let msg = if self.enabled {
+            Msg::RenderContributionsCostEnabled
         } else {
-            "contributions=false: one master render; no per-track contribution renders."
-        }
+            Msg::RenderContributionsCostDisabled
+        };
+        locale.render(msg, &[])
     }
 
     /// 状态里的 `contributions` 对象。
@@ -114,6 +115,7 @@ impl ContributionsPlan {
         completed: usize,
         tracks_completed: usize,
         current_track: Option<&str>,
+        locale: Locale,
     ) -> Value {
         json!({
             "enabled": self.enabled,
@@ -123,7 +125,7 @@ impl ContributionsPlan {
             "tracksTotal": self.tracks_total,
             "tracksCompleted": tracks_completed,
             "currentTrack": current_track,
-            "costNote": self.cost_note(),
+            "costNote": self.cost_note(locale),
         })
     }
 }
@@ -169,11 +171,18 @@ pub struct TaskState {
     /// 避免只报 renderId 却不知道哪个文件不会生成）。
     project_path: Option<String>,
     output_path: Option<String>,
+    /// `output_path` 的归一化比较键（ISS-MYCGP87O-D0DB02）：登记时由
+    /// `normalized_output_path_key` 算好，准入比较对候选路径用同一
+    /// 函数归一化后比键——`./`、词面 `..` 与符号链接目录别名都命中
+    /// 同一预留。终态即释放预留（`is_rendering` 为假不再占路径）。
+    output_path_key: Option<std::path::PathBuf>,
     /// 启动时捕获的 solo 状态披露（与同步 render 回执同形）：
     /// start/status 全程带同一份，done 瘦身 result 也不丢。
     solo_track_ids: Vec<String>,
     solo_clip_ids: Vec<String>,
     solo_warning: Option<Value>,
+    /// 启动时捕获的会话语言：status/cancel 快照与终态 reason 同语言。
+    locale: Locale,
 }
 
 impl TaskState {
@@ -218,10 +227,17 @@ impl TaskState {
             snapshot_project_digest: None,
             project_path: None,
             output_path: None,
+            output_path_key: None,
             solo_track_ids: Vec::new(),
             solo_clip_ids: Vec::new(),
             solo_warning: None,
+            locale: Locale::default(),
         }
+    }
+
+    /// 设置任务快照/终态文本使用的会话语言。
+    pub fn set_locale(&mut self, locale: Locale) {
+        self.locale = locale;
     }
 
     /// 当前是否仍处于 `rendering`（可取消/可继续轮询）。
@@ -418,23 +434,23 @@ impl TaskState {
         self.request_cancel();
         self.state = "cancelled";
         self.current_track = None;
-        let message = if was_queued {
-            "渲染任务在排队阶段被取消；未开始渲染、未创建或覆盖输出文件"
+        let msg = if was_queued {
+            Msg::RenderCancelQueuedReason
         } else {
-            "渲染任务在运行中被取消；已停止渲染、未创建或覆盖输出文件"
+            Msg::RenderCancelRunningReason
         };
         self.reason = Some(json!({
             // 用户主动取消不是渲染失败：reason.code 与 state=cancelled
             // 同口径，监控不得把取消误报为失败 (ISS-MY9X1PK1-4DFF84)。
             "code": "RENDER_CANCELLED",
-            "message": message,
+            "message": self.locale.render(msg, &[]),
             "data": {
                 "reason": "renderCancelled",
                 "phaseBefore": phase_before,
                 "fileWritten": false,
                 "wasQueued": was_queued,
             },
-            "correctiveHint": "已取消的 renderId 不会落盘；需要结果请重新调用 yeban_render_master_start。",
+            "correctiveHint": self.locale.render(Msg::RenderCancelCorrectiveHint, &[]),
         }));
         self.set_phase(Phase::Cancelled);
     }
@@ -475,6 +491,9 @@ impl TaskState {
 
     /// 登记启动时的工程/输出路径（pending 披露用）。
     pub fn set_paths(&mut self, project_path: String, output_path: String) {
+        self.output_path_key = Some(normalized_output_path_key(std::path::Path::new(
+            &output_path,
+        )));
         self.project_path = Some(project_path);
         self.output_path = Some(output_path);
     }
@@ -512,6 +531,7 @@ impl TaskState {
                 self.extra_renders_completed,
                 self.tracks_completed,
                 self.current_track.as_deref(),
+                self.locale,
             ),
         );
         // 帧已渲满但仍在 finalize/写盘时不得提前报 100%
@@ -665,6 +685,8 @@ impl QueueInfo {
 struct GateInner {
     limit: usize,
     running: usize,
+    /// 当前真正占用运行位的任务 id（release 按 id 归还，取消可等待指定任务释放）。
+    running_ids: BTreeSet<String>,
     waiting: VecDeque<String>,
 }
 
@@ -687,6 +709,7 @@ impl RenderGate {
             inner: Mutex::new(GateInner {
                 limit: limit.max(1),
                 running: 0,
+                running_ids: BTreeSet::new(),
                 waiting: VecDeque::new(),
             }),
             released: Condvar::new(),
@@ -702,7 +725,10 @@ impl RenderGate {
     /// 与串行等价；需要实验性并发时单测/内部可显式 `RenderGate::new(n)`。
     #[must_use]
     pub fn default_limit() -> usize {
-        1
+        std::env::var("YEBAN_RENDER_MAX_CONCURRENCY")
+            .ok()
+            .and_then(|raw| raw.trim().parse::<usize>().ok())
+            .map_or(1, |n| n.clamp(1, 8))
     }
 
     fn lock_inner(&self) -> MutexGuard<'_, GateInner> {
@@ -741,6 +767,7 @@ impl RenderGate {
             if at_front && inner.running < inner.limit {
                 inner.waiting.pop_front();
                 inner.running += 1;
+                inner.running_ids.insert(render_id.to_owned());
                 return true;
             }
             if !inner.waiting.iter().any(|id| id == render_id) {
@@ -753,11 +780,24 @@ impl RenderGate {
         }
     }
 
-    /// 渲染结束释放运行位并唤醒等待者。
-    pub fn release(&self) {
+    /// 渲染结束释放运行位并唤醒等待者（按任务 id 幂等归还）。
+    pub fn release(&self, render_id: &str) {
         let mut inner = self.lock_inner();
-        inner.running = inner.running.saturating_sub(1);
+        if inner.running_ids.remove(render_id) {
+            inner.running = inner.running.saturating_sub(1);
+        }
         self.released.notify_all();
+    }
+
+    /// 阻塞到指定任务真正归还运行位（取消返回前保证槽位已释放，queue.running 一致）。
+    pub fn wait_released(&self, render_id: &str) {
+        let mut inner = self.lock_inner();
+        while inner.running_ids.contains(render_id) {
+            inner = self
+                .released
+                .wait(inner)
+                .unwrap_or_else(|poison| poison.into_inner());
+        }
     }
 
     /// 撤销排队票（启动线程失败回滚 / 排队中取消）。
@@ -873,18 +913,21 @@ impl TaskRegistry {
     /// sha 与文件不符。终态任务不占路径，可重新渲染同路径。
     #[must_use]
     pub fn rendering_output_conflict(&self, output_path: &str) -> Option<String> {
+        // ISS-MYCGP87O-D0DB02：候选路径与登记键用同一归一化函数，
+        // `./`/`..`/符号链接目录别名与原路径同键，不得绕过预留。
         let candidate = std::path::Path::new(output_path);
+        let candidate_key = normalized_output_path_key(candidate);
         self.tasks.values().find_map(|task| {
             let state = lock(task);
-            let existing = state.output_path.as_deref()?;
-            // ISS-MYCGP87O-D0DB02: compare resolved targets (./out.wav, symlinks, hardlinks),
-            // not only raw path strings.
             if state.is_rendering()
-                && (existing == output_path
-                    || crate::domain::store::paths_refer_to_same_target(
-                        std::path::Path::new(existing),
-                        candidate,
-                    ))
+                && (state.output_path_key.as_ref() == Some(&candidate_key)
+                    || state.output_path.as_deref().is_some_and(|existing| {
+                        existing == output_path
+                            || crate::domain::store::paths_refer_to_same_target(
+                                std::path::Path::new(existing),
+                                candidate,
+                            )
+                    }))
             {
                 Some(state.render_id.clone())
             } else {
@@ -1117,7 +1160,7 @@ mod tests {
                 .is_err(),
             "c must stay queued while both slots are busy"
         );
-        gate.release();
+        gate.release("a");
         rx.recv_timeout(std::time::Duration::from_secs(5))
             .expect("c admitted after release");
         worker.join().unwrap();

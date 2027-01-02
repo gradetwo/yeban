@@ -173,6 +173,10 @@ fn set_browser_audition_status(ui: &MainWindow, name: &str, audio_output: bool) 
 fn apply_browser_non_sample_load(ui: &MainWindow, name: &str) {
     let lower = name.to_ascii_lowercase();
     let track_id = ui.get_selected_track_index().max(1);
+    if let Some(preset_id) = crate::bridge::find_physical_instrument_preset_id(name) {
+        ui.invoke_track_instrument_change(track_id, preset_id.into());
+        return;
+    }
     if let Some(effect) = crate::bridge::BuiltinEffect::ALL
         .iter()
         .copied()
@@ -867,6 +871,9 @@ pub(super) fn resolve_roll_target(
 }
 
 pub(super) fn instrument_display_label(inst: &str) -> String {
+    if let Some(name) = crate::bridge::physical_instrument_preset_label(inst) {
+        return name;
+    }
     if let Some((name, _)) = crate::bridge::synth_preset_definition(inst) {
         return name;
     }
@@ -2154,6 +2161,10 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "tab-pianoroll" => {
             ui.set_show_lower_dock(true);
             ui.invoke_apply_dock_tab("pianoroll".into());
+        }
+        "tab-waveform" | "open-waveform-editor" | "clip-open-waveform-editor" => {
+            let target = ui.get_selected_clip_ulid().to_string();
+            let _ = super::waveform_editor::open_waveform_editor_for_ui(ui, port, target.as_str());
         }
         "tab-mixer" => {
             ui.set_show_lower_dock(true);
@@ -3565,6 +3576,7 @@ pub fn wire_aether_actions(
                                             pitch_bend_curve: Vec::new(),
                                             syllable: None,
                                             phonemes: Vec::new(),
+                                            detune_cents: None,
                                         },
                                     );
                                 }
@@ -3861,7 +3873,8 @@ pub fn wire_aether_actions(
         move |_id: i32, inst: SharedString| {
             let ui = try_upgrade_ui!(w);
             let inst_str = inst.as_str();
-            let known = crate::bridge::synth_preset_definition(inst_str).is_some()
+            let known = crate::bridge::physical_instrument_preset_label(inst_str).is_some()
+                || crate::bridge::synth_preset_definition(inst_str).is_some()
                 || matches!(
                     inst_str,
                     "fx:eq"
@@ -4450,6 +4463,16 @@ pub fn wire_aether_actions(
                             return;
                         }
                         let assets_shared = port.assets_for_save_shared();
+                        // T-FIX-2021013：导出启动即捕获未合并提案披露快照，同源用于
+                        // 在途预检/回执/toast 与 manifest；跨 worker 不重复解析。
+                        let pending_disclosure = crate::open::export_pending_disclosure(
+                            port.proposals().as_deref(),
+                            super::project_io::pending_proposal_count_snapshot(),
+                            lang,
+                        );
+                        let pending_count =
+                            pending_disclosure.as_ref().map_or(0, |pending| pending.count);
+                        let pending_for_worker = pending_disclosure.clone();
                         let total_hint = project
                             .tracks
                             .values()
@@ -4488,11 +4511,15 @@ pub fn wire_aether_actions(
                         let out_for_msg = out_dir.clone();
                         report_stems_progress(
                             &ui,
-                            &stems_progress_text(
+                            &crate::open::append_export_pending_warning(
+                                &stems_progress_text(
+                                    lang,
+                                    0,
+                                    total_hint,
+                                    Some(stems_progress_preparing_label(lang)),
+                                ),
+                                pending_count,
                                 lang,
-                                0,
-                                total_hint,
-                                Some(stems_progress_preparing_label(lang)),
                             ),
                             0,
                             total_hint,
@@ -4524,6 +4551,7 @@ pub fn wire_aether_actions(
                                     track_percent: sample.track_percent(),
                                     track_done: sample.track_done,
                                     track_total: sample.track_total,
+                                    pending_proposals: pending_count,
                                 };
                                 if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
                                     *slot = Some(snapshot);
@@ -4569,6 +4597,7 @@ pub fn wire_aether_actions(
                                     Some(cancel_worker),
                                     &mut progress,
                                     Some(&overwrite_targets),
+                                    pending_for_worker.as_ref(),
                                 );
                             // T-FIX-2020651：终局先落槽，再由 UI 线程排空收口
                             // （`apply_stems_export_outcome`）。进度投递已合并成至多一个在途
@@ -4632,6 +4661,11 @@ pub fn wire_aether_actions(
                                     text = format!("{text} · {current}");
                                 }
                             }
+                            let text = crate::open::append_export_pending_warning(
+                                &text,
+                                progress.pending_proposals,
+                                lang,
+                            );
                             report_stems_progress(&ui, &text, done, total);
                         } else {
                             set_export_stems_exporting(&ui, false);
@@ -5428,7 +5462,7 @@ pub fn wire_aether_actions(
         move |tab| {
             if let Some(ui) = w.upgrade() {
                 let index = match tab.as_str() {
-                    "pianoroll" | "piano" => 0,
+                    "pianoroll" | "piano" | "waveform" => 0,
                     "mixer" => 1,
                     "devices" => 2,
                     "stacked" => 3,
@@ -8775,6 +8809,9 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
     saved.mark_saved(port.display().head);
     saved.mark_saved_fingerprint(port.fingerprint());
     saved.mark_saved_proposals_digest(Some(port.proposals_digest()));
+    if let Some(snapshot) = port.project_snapshot_arc() {
+        remember_saved_project(snapshot);
+    }
     crate::dirty_guard::install(Rc::clone(&saved));
 
     let weak = ui.as_weak();

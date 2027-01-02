@@ -3144,41 +3144,10 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 删除**当前展示轨**的唯一实现体（按钮 `track-delete` 与 `Del` 键共用）。
 pub(super) fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     // T-FIX-2020528：多选轨道时菜单/Del 删除全部选中轨，不再静默只删聚焦轨。
+    // T-FIX-2020976：与横幅批量删除共用同一入口与回执。
     let multi_ids = multi_selected_track_ids(ui);
     if multi_ids.len() > 1 {
-        let planned = port
-            .with_project(|project| crate::bridge::track_delete_ops_for_many(project, &multi_ids));
-        let ops = match planned {
-            Some(Ok(ops)) if !ops.is_empty() => ops,
-            Some(Ok(_)) => {
-                report_notice(
-                    ui,
-                    &crate::tr!("删除选中轨道没有生效：没有可删除的选中轨道。"),
-                    true,
-                );
-                return false;
-            }
-            Some(Err(reason)) => {
-                report_notice(ui, &crate::trf!("删除选中轨道被拒绝：{}", reason), true);
-                return false;
-            }
-            None => return false,
-        };
-        if port
-            .commit_ops(now_ms(), "batch delete selected tracks", ops)
-            .is_err()
-        {
-            report_rejected(ui, "删除选中轨道");
-            return false;
-        }
-        set_multi_selected_tracks(ui, &[]);
-        report_notice(
-            ui,
-            &crate::trf!("已删除 {} 条选中轨道（Ctrl+Z 可撤销）", multi_ids.len()),
-            false,
-        );
-        refresh_undo_window(ui, port, true);
-        return true;
+        return delete_selected_tracks_batch(ui, port, &multi_ids);
     }
     let (ops_res, deleted) = some_or_return!(
         port.with_project(|project| {
@@ -3654,6 +3623,13 @@ pub(super) fn update_model_in_place<T: Clone + 'static, V>(
         vec.insert(start + offset, to_item(&values[start + offset]));
     }
     true
+}
+
+/// T-FIX-2021330：自动化泳道标签何时推送到界面模型——播放位置变化，或
+/// 暂停时投影标签已与界面模型不一致（参数拖拽提交 / 预设切换改了
+/// static 值或参数名）。纯判定，供回归测试钉住。
+fn should_push_automation_lane_labels(position_changed: bool, labels_stale: bool) -> bool {
+    position_changed || labels_stale
 }
 
 pub(super) fn update_string_model_in_place(
@@ -4792,13 +4768,35 @@ impl ProductionLoop {
         }
         let scene_applied = engine.scene_launches_applied();
         let position_changed = transport.position_ticks != self.automation_cursor;
-        let cursor_labels = if !view.automation_lanes.is_empty() && position_changed {
+        // T-FIX-2021330：暂停时设备参数拖拽提交 / 预设切换只更新内存投影，
+        // 位置不变则旧条件永不推送标签，界面停留在旧 static 值 / 旧参数名
+        // 直到额外点击整视图重投影。暂停且投影标签与界面模型不一致时同样
+        // 推送（播放中位置变化本就每拍推送，不重复判定）。
+        let view_labels = if view.automation_lanes.is_empty() || running_now {
+            None
+        } else {
+            Some(view.automation_lane_labels_in(current_language()))
+        };
+        let labels_stale = view_labels.as_ref().is_some_and(|next| {
+            let existing = ui.get_automation_lane_labels();
+            existing.row_count() != next.len()
+                || next.iter().enumerate().any(|(index, label)| {
+                    existing
+                        .row_data(index)
+                        .is_none_or(|have| have.as_str() != label.as_str())
+                })
+        });
+        let cursor_labels = if !view.automation_lanes.is_empty()
+            && should_push_automation_lane_labels(position_changed, labels_stale)
+        {
             self.automation_cursor = transport.position_ticks;
-            engine.automation_cursor_labels(
-                &view.automation_lanes,
-                transport.position_ticks,
-                current_language(),
-            )
+            engine
+                .automation_cursor_labels(
+                    &view.automation_lanes,
+                    transport.position_ticks,
+                    current_language(),
+                )
+                .or(view_labels)
         } else {
             None
         };
@@ -9100,6 +9098,8 @@ pub fn apply_clip_selection_with_region(
         // T-FIX-2020755：片段选集落点即时刷新状态栏选区格（音符选区刚被
         // 清空，状态栏改报片段选区个数/跨度，不残留旧音符选区或「选区 无」）。
         publish_selection_status_from_project(ui, project, &[]);
+        // 音频片段选集即切换「编辑器」页签到波形面；MIDI/空选集回钢琴卷帘。
+        let _ = super::waveform_editor::sync_selection_editor(ui, project, primary);
     }
 }
 
@@ -10240,6 +10240,9 @@ pub fn wire_marker_actions(
     engine: Rc<RefCell<EngineHost>>,
     undo: Option<Rc<UndoPort>>,
 ) {
+    if let Some(live) = undo.as_ref() {
+        super::roll_editing::remember_active_undo_port(live);
+    }
     let undo_for_marker = undo.clone();
     let marker_seek_engine = Rc::clone(&engine);
     // T-FIX-2016787：本会话已发出的 Marker 编号高水位。纯现存标签口径下
@@ -10464,9 +10467,13 @@ pub fn wire_marker_actions(
                     .and_then(|id| project.markers.iter().find(|m| m.id == id).cloned())
             }) else {
                 if matches!(locked, Some(Some(_))) {
-                    report_notice(&ui, "要重命名的标记已不存在，未改名。", true);
+                    report_notice(&ui, &crate::tr!("要重命名的标记已不存在，未改名。"), true);
                 } else {
-                    report_notice(&ui, "当前播放头位置及之前没有可重命名的标记", true);
+                    report_notice(
+                        &ui,
+                        &crate::tr!("当前播放头位置及之前没有可重命名的标记"),
+                        true,
+                    );
                 }
                 ui.invoke_focus_shortcut_layer();
                 return;
@@ -10770,6 +10777,8 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             let _ = port.with_project(|project| {
                 let _ = roll_focus_on_clip(&ui, project, clip_ulid.as_str());
                 fill_region_card(&ui, project, clip_ulid.as_str());
+                let _ =
+                    super::waveform_editor::sync_selection_editor(&ui, project, clip_ulid.as_str());
             });
         }
         ui.set_selected_clip_ulids(strings(&[clip_ulid.to_string()]));
@@ -10940,9 +10949,28 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     });
     ui.on_clip_double_click({
         let weak = ui.as_weak();
+        let undo = undo.clone();
         move |clip_ulid| {
             let ui = try_upgrade_ui!(weak);
-            ui.invoke_clip_select(clip_ulid);
+            ui.invoke_clip_select(clip_ulid.clone());
+            let kind = undo.as_deref().and_then(|port| {
+                port.with_project(|project| {
+                    super::waveform_editor::clip_entry_kind(project, clip_ulid.as_str())
+                })
+            });
+            if matches!(kind, Some(super::waveform_editor::WaveformClipKind::Audio)) {
+                let _ = undo.as_deref().and_then(|port| {
+                    port.with_project(|project| {
+                        super::waveform_editor::open_waveform_editor_in_project(
+                            &ui,
+                            project,
+                            clip_ulid.as_str(),
+                        )
+                    })
+                });
+                return;
+            }
+            // MIDI 片段保持既有行为：打开底部钢琴卷帘。
             ui.set_last_edit_surface("roll".into());
             ui.set_show_lower_dock(true);
             ui.set_console_tab(-1);
@@ -12416,5 +12444,20 @@ mod marker_reveal_scroll_tests {
             marker_reveal_scroll(9_990.0, 1_000.0, 800.0, 10_000.0).expect("末尾目标必须滚动");
         assert_eq!(clamped, 9_200.0);
         assert!(9_990.0 >= clamped && 9_990.0 <= clamped + 800.0);
+    }
+}
+
+#[cfg(test)]
+mod t20270102_automation_lane_label_refresh_tests {
+    use super::should_push_automation_lane_labels;
+
+    /// 暂停编辑（位置不变）但投影标签已变（旧 static 值 / 旧参数名）必须
+    /// 推送；位置变化照常推送；两者皆无不推送，避免空闲心跳白写模型。
+    #[test]
+    fn stale_labels_push_without_position_change() {
+        assert!(should_push_automation_lane_labels(false, true));
+        assert!(should_push_automation_lane_labels(true, false));
+        assert!(should_push_automation_lane_labels(true, true));
+        assert!(!should_push_automation_lane_labels(false, false));
     }
 }
