@@ -849,6 +849,21 @@ impl CoupledModalSlot {
     }
 
     #[inline]
+    fn set_pitch_ratio(&mut self, ratio: f32) {
+        match self {
+            Self::None => {}
+            Self::ConcertGrand(e) => e.set_pitch_ratio(ratio),
+            Self::NylonGuitar(e) => e.set_pitch_ratio(ratio),
+            Self::GuzhengSilk(e) => e.set_pitch_ratio(ratio),
+            Self::RosewoodMarimba(e) => e.set_pitch_ratio(ratio),
+            Self::RhodesTine(e) => e.set_pitch_ratio(ratio),
+            Self::ChamberCello(e) => e.set_pitch_ratio(ratio),
+            Self::BronzeBell(e) => e.set_pitch_ratio(ratio),
+            Self::ConcertTimpani(e) => e.set_pitch_ratio(ratio),
+        }
+    }
+
+    #[inline]
     fn process_sample(&mut self) -> (f32, f32) {
         match self {
             Self::None => (0.0, 0.0),
@@ -1108,6 +1123,21 @@ impl ModalInstrumentVoice {
         self.side_delay = ((12.0 + 38.0 * self.stereo_width) * sr_scale) as usize;
         self.side_delay = self.side_delay.clamp(4, UNISON_RING_LEN - 4);
         self.output_gain = libm::powf(10.0, law.output_trim_db.clamp(-12.0, 12.0) / 20.0);
+    }
+
+    /// 设置实时/离线连续弯音偏移（单位：音分 `±4800`，零堆分配）。
+    #[inline]
+    pub fn set_pitch_bend_cents(&mut self, cents: f32) {
+        if self.coupled_active {
+            let ratio = if cents.is_finite() && cents.abs() > 1e-4 {
+                libm::powf(2.0, cents.clamp(-4800.0, 4800.0) / 1200.0)
+            } else {
+                1.0
+            };
+            self.coupled.set_pitch_ratio(ratio);
+        } else {
+            self.voice.set_pitch_bend_cents(cents);
+        }
     }
 
     /// 释放连续激励或制音器（对耦合钢琴/电钢/大提琴平滑进入余振）。

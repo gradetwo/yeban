@@ -1605,6 +1605,12 @@ impl FolkVoice {
         }
     }
 
+    /// 设置实时/离线连续弯音偏移（单位：音分 `±4800`，零堆分配）。
+    #[inline]
+    pub fn set_pitch_bend_cents(&mut self, cents: f32) {
+        self.coupled.set_pitch_bend_cents(cents);
+    }
+
     /// 兼容别名：为下一次二胡起音预置前倚音或垫指滑音。
     #[inline]
     pub fn set_erhu_grace_slide(&mut self, grace_semis: f32, grace_ms: f32) {
