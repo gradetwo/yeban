@@ -9303,3 +9303,30 @@ msgstr "Arrastre del punto de automatización cancelado: se mantiene el valor or
 
 msgid "[yeban-app] 已取消自动化点拖动：保持原值，未修改工程"
 msgstr "[yeban-app] arrastre del punto de automatización cancelado: se mantiene el valor original; proyecto sin cambios"
+
+msgid "预检工作线程启动失败：{}"
+msgstr "No se pudo iniciar el hilo de comprobación previa de exportación: {}"
+
+msgid "选中的标记 `{raw}` 不是 placement cue（缺少 cue: 前缀），无法按 Cue 范围导出。"
+msgstr "El marcador seleccionado `{raw}` no es un cue de colocación (falta el prefijo cue:); no se puede exportar como rango de cue."
+
+msgid "选中的 placement cue id `{placement_raw}` 不是合法实体 id，无法解析导出区间。"
+msgstr "El id del cue de colocación seleccionado `{placement_raw}` no es un id de entidad válido; no se puede resolver el rango de exportación."
+
+msgid "选中的 placement cue `{placement_raw}` 不在当前工程中（可能已删除或被替换）；请重新选择 Cue。"
+msgstr "El cue de colocación seleccionado `{placement_raw}` no está en el proyecto actual (puede haberse eliminado o sustituido); vuelva a seleccionar un cue."
+
+msgid "选中的 placement cue `{placement_raw}` 的宿主片段已不存在，无法解析导出区间。"
+msgstr "El clip anfitrión del cue de colocación seleccionado `{placement_raw}` ya no existe; no se puede resolver el rango de exportación."
+
+msgid "选中的 placement cue `{}` 的宿主片段时长为 0，无法解析导出区间。"
+msgstr "El clip anfitrión del cue de colocación seleccionado `{}` tiene duración cero; no se puede resolver el rango de exportación."
+
+msgid "选中的 placement cue `{}` 的区间终点溢出 tick 上限。"
+msgstr "El final del rango del cue de colocación seleccionado `{}` supera el límite de ticks."
+
+msgid "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间，不静默回落全曲。"
+msgstr "Rango de exportación desconocido `{}`; elija canción completa / bucle / clip seleccionado / inicio-fin personalizados / sección / rango de cue; no volverá silenciosamente a la canción completa."
+
+msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
+msgstr "Rango de exportación desconocido `{requested}`; elija canción completa / bucle / clip seleccionado / inicio-fin personalizados / sección / rango de cue."

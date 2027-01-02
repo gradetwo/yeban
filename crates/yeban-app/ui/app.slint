@@ -877,6 +877,7 @@ export component MainWindow inherits Window {
     in-out property <string> export-wav-range-mode: "full";
     in-out property <bool> export-wav-cycle-range-available: false;
     in-out property <bool> export-wav-selection-range-available: false;
+    in-out property <bool> export-wav-cue-range-available: false;
     in-out property <string> export-wav-custom-start: "0s";
     in-out property <string> export-wav-custom-end: "";
     in-out property <int> export-wav-section-index: 0;
@@ -4393,6 +4394,7 @@ export component MainWindow inherits Window {
             range-mode <=> root.export-wav-range-mode;
             cycle-range-available <=> root.export-wav-cycle-range-available;
             selection-range-available <=> root.export-wav-selection-range-available;
+            cue-range-available <=> root.export-wav-cue-range-available;
             custom-start <=> root.export-wav-custom-start;
             custom-end <=> root.export-wav-custom-end;
             section-index <=> root.export-wav-section-index;

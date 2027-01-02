@@ -2684,6 +2684,7 @@ impl ElementRegistry {
             ("export-wav-range-selection", "导出范围：当前选中片段"),
             ("export-wav-range-section", "导出范围：按章节区段"),
             ("export-wav-range-custom", "导出范围：自定义起止"),
+            ("export-wav-range-cue", "导出范围：Cue 区间"),
             ("export-wav-section-button", "导出范围章节选择按钮"),
             ("export-wav-custom-start-input", "自定义导出起点输入框"),
             ("export-wav-custom-end-input", "自定义导出终点输入框"),

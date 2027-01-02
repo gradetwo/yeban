@@ -725,6 +725,7 @@ mod t2016008_humanize_tests {
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         };
         let wav = export_success_line("WAV", &full, false, "", "audio.wav");
         assert_eq!(wav, "导出 WAV 完成 · audio.wav", "actual: {wav}");
@@ -756,6 +757,7 @@ mod t2016008_humanize_tests {
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         };
         let line = export_success_line("FLAC", &range, true, "（持久化警告：慢盘）", "out.flac");
         assert_eq!(

@@ -8711,7 +8711,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                                         report.notes
                                     );
                                     if !loss_line.is_empty() {
-                                        message.push_str("；");
+                                        message.push('；');
                                         message.push_str(&loss_line);
                                     }
                                     report_notice(&ui, &message, !loss_line.is_empty());
@@ -9505,7 +9505,7 @@ pub fn export_wav_default_target_for_current(
     export_wav_default_target(base, title)
 }
 
-/// 导出范围五选一（与 `export_wav_range_mode` 的字符串一一对应）。
+/// 导出范围六选一（与 `export_wav_range_mode` 的字符串一一对应）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ExportRangeMode {
     Full,
@@ -9513,6 +9513,7 @@ pub(super) enum ExportRangeMode {
     Selection,
     Custom,
     Section,
+    Cue,
 }
 
 impl ExportRangeMode {
@@ -9523,6 +9524,7 @@ impl ExportRangeMode {
             Self::Selection => "selection",
             Self::Custom => "custom",
             Self::Section => "section",
+            Self::Cue => "cue",
         }
     }
 
@@ -9535,6 +9537,7 @@ impl ExportRangeMode {
             Self::Selection => crate::i18n::tr_in(lang, "选中片段"),
             Self::Custom => crate::i18n::tr_in(lang, "自定义起止"),
             Self::Section => crate::i18n::tr_in(lang, "章节区段"),
+            Self::Cue => crate::l9!(lang => "Cue 区间"; "Cue range"; "Plage de cue"; "Rango de cue"; "Intervalo de cue"; "キュー範囲"; "큐 구간"; "Диапазон cue"; "Cue-Bereich").to_string(),
         }
     }
 
@@ -9545,8 +9548,76 @@ impl ExportRangeMode {
             "selection" => Some(Self::Selection),
             "custom" => Some(Self::Custom),
             "section" => Some(Self::Section),
+            "cue" => Some(Self::Cue),
             _ => None,
         }
+    }
+}
+
+/// T-FIX-2020947：placement cue 导出区间的引用与越界披露事实。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ExportRangeCueRef {
+    pub(super) placement_id: String,
+    pub(super) number: String,
+    pub(super) name: String,
+    pub(super) title: String,
+    pub(super) track: String,
+    pub(super) standby: bool,
+    pub(super) total: usize,
+    pub(super) covered: usize,
+    /// 区间未完整覆盖的其他 placement cue（按起点/标题排序，含编号与名称）。
+    pub(super) outside: Vec<String>,
+}
+
+impl ExportRangeCueRef {
+    /// 指定语言下的 cue 引用 + 覆盖/区间外披露；稳定 ASCII 实体 token 供回执/测试核对。
+    #[must_use]
+    pub(super) fn label_in(&self, lang: Language) -> String {
+        let number = if self.number.is_empty() {
+            "?".to_owned()
+        } else {
+            self.number.clone()
+        };
+        let title = if self.title.is_empty() {
+            "?".to_owned()
+        } else {
+            self.title.clone()
+        };
+        let mut label = format!(
+            "Cue {title} · number={number} · name={} · placement={} · track={} · standby={} · {}",
+            self.name,
+            self.placement_id,
+            self.track,
+            self.standby,
+            crate::l9!(lang;
+                format!("覆盖 {}/{} 条 placement cue", self.covered, self.total);
+                format!("covers {}/{} placement cues", self.covered, self.total);
+                format!("couvre {}/{} cues de placement", self.covered, self.total);
+                format!("cubre {}/{} cues de colocación", self.covered, self.total);
+                format!("cobre {}/{} cues de posicionamento", self.covered, self.total);
+                format!("{}/{} 件のプレースメントキューをカバー", self.covered, self.total);
+                format!("배치 큐 {}/{}개 포함", self.covered, self.total);
+                format!("охватывает {}/{} placement cue", self.covered, self.total);
+                format!("deckt {}/{} Placement-Cues ab", self.covered, self.total))
+        );
+        if !self.outside.is_empty() {
+            let outside = self.outside.join("、");
+            let count = self.outside.len();
+            label = format!(
+                "{label} · {}",
+                crate::l9!(lang;
+                    format!("区间外 {count} 条：{outside}");
+                    format!("{count} outside range: {outside}");
+                    format!("{count} hors plage : {outside}");
+                    format!("{count} fuera del rango: {outside}");
+                    format!("{count} fora do intervalo: {outside}");
+                    format!("範囲外 {count} 件：{outside}");
+                    format!("구간 밖 {count}개: {outside}");
+                    format!("вне диапазона {count}: {outside}");
+                    format!("{count} außerhalb des Bereichs: {outside}"))
+            );
+        }
+        label
     }
 }
 
@@ -9567,6 +9638,8 @@ pub(super) struct ExportRangeSelection {
     /// T-FIX-2020755：「选中片段」范围实际命中的摆放个数；其余范围 None。
     /// 多选时范围是并集跨度（含片段间未选内容），标签必须如实披露。
     pub(super) selection_count: Option<usize>,
+    /// T-FIX-2020947：`Cue` 范围引用的 placement cue 与区间外披露；其余范围 None。
+    pub(super) cue: Option<Box<ExportRangeCueRef>>,
 }
 
 /// 范围秒数读数：毫秒整值保持三位小数；亚毫秒边界（如 2900 帧 =
@@ -9586,9 +9659,10 @@ impl ExportRangeSelection {
     /// 指定语言下的范围标签（`{模式} [· 章节名] {起}–{止} 秒（{时长} 秒）[；警告：…]`）。
     #[must_use]
     pub(super) fn label_in(&self, lang: crate::cli::Language) -> String {
-        let prefix = match &self.section {
-            Some(name) => format!("{} · {name}", self.mode.label_in(lang)),
-            None => self.mode.label_in(lang),
+        let prefix = match (&self.cue, &self.section) {
+            (Some(cue), _) => format!("{} · {}", self.mode.label_in(lang), cue.label_in(lang)),
+            (None, Some(name)) => format!("{} · {name}", self.mode.label_in(lang)),
+            (None, None) => self.mode.label_in(lang),
         };
         let mut label = crate::i18n::trf_in(
             lang,
@@ -9767,6 +9841,7 @@ fn selection_from_range(
         section: section.map(str::to_owned),
         clamp_hint,
         selection_count: None,
+        cue: None,
     }
 }
 
@@ -9896,6 +9971,135 @@ pub(super) fn full_range_readout_fact(
     ExportRangeReadout::Full { seconds }
 }
 
+/// T-FIX-2020947：解析当前选中的 placement cue（`cue:<placement_id>`），
+/// 返回被选 cue 的宿主摆放与轨道，以及工程内所有可定位 cue 的区间快照。
+fn selected_placement_cue_for_export(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+) -> Result<
+    (
+        yeban_model::EntityId,
+        yeban_model::PlacementCue,
+        yeban_model::project::ClipPlacement,
+        String,
+    ),
+    String,
+> {
+    let raw = ui.get_selected_marker_cue_id();
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err(crate::l9!(super::current_language();
+            "当前未选中 placement cue：先在标记列表选中一个 Cue，或改选其他导出范围。".to_string();
+            "No placement cue selected: pick a Cue in the marker list or choose another export range.".to_string();
+            "Aucun cue de placement sélectionné : choisissez un Cue dans la liste des marqueurs ou une autre plage d'export.".to_string();
+            "No hay ningún cue de colocación seleccionado: elija un Cue en la lista de marcadores o elija otro rango de exportación.".to_string();
+            "Nenhum cue de posicionamento selecionado: escolha um Cue na lista de marcadores ou outro intervalo de exportação.".to_string();
+            "プレースメントキューが選択されていません：マーカー一覧で Cue を選ぶか、別の書き出し範囲を選択してください。".to_string();
+            "선택된 배치 큐가 없습니다. 마커 목록에서 Cue를 선택하거나 다른 내보내기 범위를 선택하십시오.".to_string();
+            "placement cue не выбран: выберите Cue в списке маркеров или другой диапазон экспорта.".to_string();
+            "Kein Placement-Cue ausgewählt: Wählen Sie in der Markierungsliste ein Cue oder einen anderen Exportbereich.".to_string()));
+    }
+    let placement_raw = raw
+        .strip_prefix(super::exports_library::PLACEMENT_CUE_LIST_ID_PREFIX)
+        .ok_or_else(|| {
+            crate::trf!(
+                "选中的标记 `{raw}` 不是 placement cue（缺少 cue: 前缀），无法按 Cue 范围导出。"
+            )
+        })?;
+    let placement_id = placement_raw
+        .parse::<yeban_model::EntityId>()
+        .map_err(|_| {
+            crate::trf!(
+                "选中的 placement cue id `{placement_raw}` 不是合法实体 id，无法解析导出区间。"
+            )
+        })?;
+    let cue = project.placement_cues.get(&placement_id).cloned().ok_or_else(|| {
+        crate::trf!("选中的 placement cue `{placement_raw}` 不在当前工程中（可能已删除或被替换）；请重新选择 Cue。")
+    })?;
+    let (placement, track_name) = project
+        .tracks
+        .values()
+        .find_map(|track| {
+            track
+                .clips
+                .get(&placement_id)
+                .map(|placement| (*placement, track.name.clone()))
+        })
+        .ok_or_else(|| {
+            crate::trf!(
+                "选中的 placement cue `{placement_raw}` 的宿主片段已不存在，无法解析导出区间。"
+            )
+        })?;
+    Ok((placement_id, cue, placement, track_name))
+}
+
+/// 工程内可定位的 placement cue：`(start_tick, end_tick, 标题, placement_id)`。
+fn placement_cue_spans(project: &YebanProjectV1) -> Vec<(u64, u64, String, yeban_model::EntityId)> {
+    let mut rows: Vec<(u64, u64, String, yeban_model::EntityId)> = Vec::new();
+    for (placement_id, cue) in &project.placement_cues {
+        let Some(placement) = project
+            .tracks
+            .values()
+            .find_map(|track| track.clips.get(placement_id))
+        else {
+            continue;
+        };
+        let Some(end_tick) = placement.start_tick.checked_add(placement.duration_ticks) else {
+            continue;
+        };
+        let title = super::exports_library::placement_cue_title(cue);
+        let title = if title.is_empty() {
+            format!("placement {}", placement_id.to_canonical_string())
+        } else {
+            title
+        };
+        rows.push((placement.start_tick, end_tick, title, *placement_id));
+    }
+    rows.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| a.3.to_canonical_string().cmp(&b.3.to_canonical_string()))
+    });
+    rows
+}
+
+fn build_export_cue_ref(
+    selected_id: yeban_model::EntityId,
+    cue: &yeban_model::PlacementCue,
+    track: &str,
+    placement: &yeban_model::project::ClipPlacement,
+    project: &YebanProjectV1,
+) -> ExportRangeCueRef {
+    let start_tick = placement.start_tick;
+    let end_tick = placement
+        .start_tick
+        .saturating_add(placement.duration_ticks);
+    let title = super::exports_library::placement_cue_title(cue);
+    let spans = placement_cue_spans(project);
+    let total = spans.len();
+    let covered = spans
+        .iter()
+        .filter(|(s, e, _, _)| *s >= start_tick && *e <= end_tick)
+        .count()
+        .max(1);
+    let outside: Vec<String> = spans
+        .iter()
+        .filter(|(s, e, _, id)| *id != selected_id && (*s < start_tick || *e > end_tick))
+        .map(|(_, _, title, _)| title.clone())
+        .collect();
+    ExportRangeCueRef {
+        placement_id: selected_id.to_canonical_string(),
+        number: cue.number.trim().to_owned(),
+        name: cue.name.trim().to_owned(),
+        title,
+        track: track.to_owned(),
+        standby: cue.standby,
+        total,
+        covered,
+        outside,
+    }
+}
+
 pub(super) fn mode_range(
     mode: ExportRangeMode,
     ui: &MainWindow,
@@ -9912,6 +10116,7 @@ pub(super) fn mode_range(
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
@@ -9971,6 +10176,39 @@ pub(super) fn mode_range(
                 sample_rate_hz,
             )
         }
+        ExportRangeMode::Cue => {
+            let (placement_id, cue, placement, track_name) =
+                selected_placement_cue_for_export(ui, project)?;
+            if placement.duration_ticks == 0 {
+                return Err(crate::trf!(
+                    "选中的 placement cue `{}` 的宿主片段时长为 0，无法解析导出区间。",
+                    placement_id.to_canonical_string()
+                ));
+            }
+            let end_tick = placement
+                .start_tick
+                .checked_add(placement.duration_ticks)
+                .ok_or_else(|| {
+                    crate::trf!(
+                        "选中的 placement cue `{}` 的区间终点溢出 tick 上限。",
+                        placement_id.to_canonical_string()
+                    )
+                })?;
+            let mut selection = range_from_ticks(
+                mode,
+                (placement.start_tick, end_tick),
+                project,
+                sample_rate_hz,
+            )?;
+            selection.cue = Some(Box::new(build_export_cue_ref(
+                placement_id,
+                &cue,
+                &track_name,
+                &placement,
+                project,
+            )));
+            Ok(selection)
+        }
     }
 }
 
@@ -9978,7 +10216,7 @@ pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, Str
     let text = ui.get_export_wav_range_mode();
     ExportRangeMode::from_text(text.trim()).ok_or_else(|| {
         crate::trf!(
-            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段，不静默回落全曲。",
+            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间，不静默回落全曲。",
             text.trim()
         )
     })
@@ -10097,7 +10335,8 @@ pub(super) fn readout_fact_for_mode(
         ExportRangeMode::Cycle
         | ExportRangeMode::Selection
         | ExportRangeMode::Custom
-        | ExportRangeMode::Section => match mode_range(mode, ui, project, sample_rate_hz) {
+        | ExportRangeMode::Section
+        | ExportRangeMode::Cue => match mode_range(mode, ui, project, sample_rate_hz) {
             Ok(range) => {
                 let near_empty = range.duration_seconds > 0.0 && range.duration_seconds < 0.005;
                 let silence_tail_seconds = crate::export_wav::project_audible_end_seconds(project)
@@ -10208,11 +10447,24 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
     refresh_section_controls(ui, project);
     let cycle_available = cycle_tick_span(ui).is_some();
     let selection_available = selection_tick_span(ui, project).is_some();
+    let cue_available = ui
+        .get_selected_marker_cue_id()
+        .trim()
+        .strip_prefix(super::exports_library::PLACEMENT_CUE_LIST_ID_PREFIX)
+        .and_then(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .is_some_and(|id| {
+            project.placement_cues.contains_key(&id)
+                && project
+                    .tracks
+                    .values()
+                    .any(|track| track.clips.contains_key(&id))
+        });
     ui.set_export_wav_cycle_range_available(cycle_available);
     ui.set_export_wav_selection_range_available(selection_available);
+    ui.set_export_wav_cue_range_available(cue_available);
     let original = range_mode_from_ui(ui).ok();
     let mode = original.unwrap_or(ExportRangeMode::Full);
-    // T-FIX-2016563 / 裁决3527 F-02：循环或选区不可用时**保留**用户所选范围，
+    // T-FIX-2016563 / 裁决3527 F-02：循环/选区/Cue 不可用时**保留**用户所选范围，
     // 只把原因写进读数并弹可见提示；绝不静默改回「全曲」，导出时由 mode_range 拒绝。
     let unavailable = matches!(
         (mode, cycle_available, selection_available),
@@ -10220,6 +10472,13 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
     );
     let hz = project_sample_rate_hz(ui, project);
     let readout = readout_fact_for_mode(mode, ui, project, hz);
+    let cue_unavailable_reason = match &readout {
+        ExportRangeReadout::Unavailable {
+            mode: ExportRangeMode::Cue,
+            reason,
+        } => Some(reason.clone()),
+        _ => None,
+    };
     // T-FIX-2021079: auto 时长格必须跟随当前区间（自定义起止编辑后产物按
     // 新区间导出，时长格不得残留选范围时播种的旧值）；手改过（auto=false）
     // 的时长是用户覆盖值，不回写。
@@ -10234,7 +10493,10 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
         );
     }
     super::project_io::set_export_wav_range_readout(ui, readout);
-    if unavailable {
+    if let Some(reason) = cue_unavailable_reason {
+        ui.set_show_floating_toast(true);
+        crate::toast::notify(ui, reason, true);
+    } else if unavailable {
         let lang = super::roll_editing::current_language();
         let msg = crate::l9!(lang;
             "导出范围保持原选择，但当前不可用：循环区间失效请先在走带栏重设起止；导出会拒绝，不会静默改用全曲。".to_string();
@@ -10274,7 +10536,7 @@ pub(super) fn choose_export_range(
     requested: &str,
 ) -> Result<(), String> {
     let mode = ExportRangeMode::from_text(requested).ok_or_else(|| {
-        format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段。")
+        format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。")
     })?;
     if mode == ExportRangeMode::Custom
         && ui.get_export_wav_custom_start().trim().is_empty()
@@ -10291,6 +10553,19 @@ pub(super) fn choose_export_range(
     seed_seconds_for_range(ui, project, &range);
     let readout = readout_fact_for_mode(mode, ui, project, hz);
     super::project_io::set_export_wav_range_readout(ui, readout);
+    if mode == ExportRangeMode::Cue && range.mode == ExportRangeMode::Cue {
+        // 立即用新 Cue 区间刷新预检行（不覆盖采样率/缺素材告警），
+        // 不等异步测量完成；测量结果返回后仍携带同一 Cue 引用。
+        update_export_wav_disclosure(ui, |disclosure| {
+            if !matches!(
+                disclosure.preflight,
+                ExportPreflightLine::RateMismatch { .. }
+                    | ExportPreflightLine::MissingAssets { .. }
+            ) {
+                disclosure.preflight = ExportPreflightLine::CueRange(range.clone());
+            }
+        });
+    }
     Ok(())
 }
 
@@ -12728,6 +13003,22 @@ pub(super) fn section_options_model(
     slint::ModelRc::new(slint::VecModel::from(options))
 }
 
+/// T-FIX-2020947：重开导出对话框时上一轮 Cue 范围因未选中 cue 被重置为全曲的
+/// 可见披露原文（读数与 toast 同源，九语本地化）。
+#[must_use]
+pub(super) fn cue_range_reset_message_in(lang: Language) -> String {
+    crate::l9!(lang;
+        "上次的 placement cue 区间已重置为全曲（当前未选中 cue）；请重新选择 Cue 范围".to_string();
+        "the previous placement cue range was reset to the whole song (no cue selected); select Cue range again".to_string();
+        "la plage de cue de placement précédente a été réinitialisée sur le morceau entier (aucun cue sélectionné) ; sélectionnez à nouveau la plage Cue".to_string();
+        "el rango de cue de colocación anterior se restableció a la canción completa (sin cue seleccionado); vuelva a seleccionar el rango Cue".to_string();
+        "o intervalo de cue de posicionamento anterior foi redefinido para a música inteira (nenhum cue selecionado); selecione novamente o intervalo Cue".to_string();
+        "前回のプレースメントキュー範囲は曲全体にリセットされました（cue 未選択）。Cue 範囲を選び直してください".to_string();
+        "이전 배치 큐 구간이 곡 전체로 초기화되었습니다(cue 선택 없음). Cue 구간을 다시 선택하십시오".to_string();
+        "прежний диапазон placement cue сброшен на весь трек (cue не выбран); выберите диапазон Cue заново".to_string();
+        "Der vorherige Placement-Cue-Bereich wurde auf den ganzen Song zurückgesetzt (kein Cue ausgewählt); wählen Sie den Cue-Bereich erneut".to_string())
+}
+
 /// 范围读数的事实形态（`export-wav-range-readout`）。
 #[derive(Clone, Default)]
 pub(super) enum ExportRangeReadout {
@@ -12737,7 +13028,10 @@ pub(super) enum ExportRangeReadout {
     Mode(ExportRangeMode),
     /// 全曲；`seconds = None` 表示没有参与渲染的轨道的可播内容。
     Full { seconds: Option<f64> },
-    /// 已解析的循环 / 选区 / 自定义起止 / 章节区段；披露事实随读数存，
+    /// T-FIX-2020947：重开对话框时上一轮 Cue 范围因未选中 cue 被重置为全曲，
+    /// 必须带可见警告，不得静默回落全曲。
+    FullResetFromCue { seconds: Option<f64> },
+    /// 已解析的循环 / 选区 / 自定义起止 / 章节区段 / Cue 区间；披露事实随读数存，
     /// 渲染时按当前语言生成警告后缀（T-FIX-2020649 + T-FIX-2020587）。
     Selection {
         selection: ExportRangeSelection,
@@ -12771,6 +13065,11 @@ impl ExportRangeReadout {
             Self::Full { seconds: None } => {
                 crate::i18n::tr_in(lang, "全曲（无可播内容：没有参与渲染的轨道）")
             }
+            Self::FullResetFromCue { seconds } => {
+                let base = Self::Full { seconds: *seconds }.render(lang);
+                let prefix = crate::l9!(lang => "；警告："; "; warning: "; " ; avertissement : "; "; advertencia: "; "; aviso: "; "；警告："; "; 경고: "; "; предупреждение: "; "; Warnung: ");
+                format!("{base}{prefix}{}", cue_range_reset_message_in(lang))
+            }
             Self::Selection {
                 selection,
                 near_empty,
@@ -12795,6 +13094,8 @@ pub(super) enum ExportPreflightLine {
     Empty,
     /// 打开弹窗时的静态说明：导出前测量本次范围真峰值。
     Idle,
+    /// T-FIX-2020947：打开弹窗即引用当前 placement cue 范围（异步预检返回前的占位）。
+    CueRange(ExportRangeSelection),
     /// 采样率不一致警告。
     RateMismatch { hz: u32, project_hz: u32 },
     /// 缺失素材警告。
@@ -12852,6 +13153,9 @@ impl ExportPreflightLine {
                 lang,
                 "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器",
             ),
+            Self::CueRange(range) => {
+                format!("{} · {}", Self::Idle.render(lang), range.label_in(lang))
+            }
             Self::RateMismatch { hz, project_hz } => crate::i18n::trf_in(
                 lang,
                 "预检 · 采样率 {} Hz 与工程采样率 {} Hz 不一致，导出会被拒绝；请改回 auto 或 {} Hz",
@@ -13599,6 +13903,7 @@ mod export_range_label_i18n_tests {
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         };
         for mode in [
             ExportRangeMode::Custom,

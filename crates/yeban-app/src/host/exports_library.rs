@@ -7120,46 +7120,53 @@ fn schedule_export_preflight(
         .map(|(instrument, path)| (instrument, Some(path)));
     let (generation, cancel) = begin_export_preflight();
     let weak_pf = weak.clone();
-    std::thread::spawn(move || {
-        let assets_refs: Vec<_> = assets_shared
-            .iter()
-            .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
-            .collect();
-        let Ok(metrics) = crate::export_wav::preflight_export_metrics_with_limiter(
-            &project,
-            wav_options,
-            sfz,
-            &assets_refs,
-            None,
-            range.start_frame,
-            auto_limiter_if_hot,
-            Some(cancel),
-        ) else {
-            return;
-        };
-        let _ = weak_pf.upgrade_in_event_loop(move |ui| {
-            if !export_preflight_is_current(generation)
-                || !ui.get_export_wav_open()
-                || wav_export_in_flight()
-            {
+    let weak_pf_spawn_error = weak.clone();
+    // 基线 882c9e137 合并的模态物理建模声部（CoupledModalSlot/ModalInstrumentVoice）
+    // 在默认 2 MiB 工作线程栈上构造会栈溢出；预检线程显式给足栈，避免打开导出框即崩。
+    let spawned = std::thread::Builder::new()
+        .name("export-preflight".to_owned())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || {
+            let assets_refs: Vec<_> = assets_shared
+                .iter()
+                .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
+                .collect();
+            let Ok(metrics) = crate::export_wav::preflight_export_metrics_with_limiter(
+                &project,
+                wav_options,
+                sfz,
+                &assets_refs,
+                None,
+                range.start_frame,
+                auto_limiter_if_hot,
+                Some(cancel),
+            ) else {
                 return;
-            }
-            let tp_text = metrics
-                .true_peak_dbtp
-                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
-            let pre_tp_text = metrics
-                .pre_limiter_true_peak_dbtp
-                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
-            let lufs_text = metrics
-                .integrated_lufs
-                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LUFS"));
-            let (tp_text2, lufs_text2) = (tp_text.clone(), lufs_text.clone());
-            let lra_text = metrics
-                .loudness_range_lu
-                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LU"));
-            // 只落事实快照：之后无论何时切换界面语言，四行披露都按当前语言重渲染。
-            let preflight =
-                if metrics.auto_limiter_would_engage && !limiter_explicit_off && !limiter_requested
+            };
+            let _ = weak_pf.upgrade_in_event_loop(move |ui| {
+                if !export_preflight_is_current(generation)
+                    || !ui.get_export_wav_open()
+                    || wav_export_in_flight()
+                {
+                    return;
+                }
+                let tp_text = metrics
+                    .true_peak_dbtp
+                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
+                let pre_tp_text = metrics
+                    .pre_limiter_true_peak_dbtp
+                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
+                let lufs_text = metrics
+                    .integrated_lufs
+                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LUFS"));
+                let (tp_text2, lufs_text2) = (tp_text.clone(), lufs_text.clone());
+                let lra_text = metrics
+                    .loudness_range_lu
+                    .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LU"));
+                // 只落事实快照：之后无论何时切换界面语言，四行披露都按当前语言重渲染。
+                let preflight = if metrics.auto_limiter_would_engage
+                    && !limiter_explicit_off
+                    && !limiter_requested
                 {
                     ExportPreflightLine::EstimateAutoLimiter {
                         range: range.clone(),
@@ -7181,18 +7188,27 @@ fn schedule_export_preflight(
                         lufs: lufs_text,
                     }
                 };
-            let measurement = ExportMeasurementLine::Preflight {
-                tp: tp_text2,
-                lufs: lufs_text2,
-                lra: lra_text,
-                limiter: metrics.limiter_engaged,
-            };
-            update_export_wav_disclosure(&ui, |disclosure| {
-                disclosure.preflight = preflight;
-                disclosure.measurement = measurement;
+                let measurement = ExportMeasurementLine::Preflight {
+                    tp: tp_text2,
+                    lufs: lufs_text2,
+                    lra: lra_text,
+                    limiter: metrics.limiter_engaged,
+                };
+                update_export_wav_disclosure(&ui, |disclosure| {
+                    disclosure.preflight = preflight;
+                    disclosure.measurement = measurement;
+                });
             });
         });
-    });
+    if let Err(error) = spawned {
+        let reason = crate::trf!("预检工作线程启动失败：{}", error);
+        let _ = weak_pf_spawn_error.upgrade_in_event_loop(move |ui| {
+            update_export_wav_disclosure(&ui, |disclosure| {
+                disclosure.measurement = ExportMeasurementLine::Empty;
+                disclosure.preflight = ExportPreflightLine::Incomplete { reason };
+            });
+        });
+    }
 }
 
 /// 与 [`wire_module_actions_with_capture`] 相同，但 `paths` 是**可更新**的共享状态。
@@ -7278,25 +7294,53 @@ pub fn wire_module_actions_with_shared(
                     }
                 }
             }
-            ui.set_export_wav_range_mode("full".into());
+            // T-FIX-2020947：重开对话框时若已有选中的 placement cue，则自动引用其
+            // 摆放区间；上一轮是 Cue 而本次未选中 cue 时不得静默回全曲，必须可见披露。
+            let previous_mode = ExportRangeMode::from_text(ui.get_export_wav_range_mode().trim());
+            let has_selected_cue = !ui.get_selected_marker_cue_id().trim().is_empty();
+            let reset_from_cue = previous_mode == Some(ExportRangeMode::Cue) && !has_selected_cue;
+            if has_selected_cue {
+                ui.set_export_wav_range_mode("cue".into());
+            } else {
+                ui.set_export_wav_range_mode("full".into());
+            }
+            let mut cue_preflight_range: Option<super::project_io::ExportRangeSelection> = None;
             if port_for_seed
                 .as_ref()
                 .and_then(|port| {
                     port.with_project(|project| {
                         init_export_range_inputs(&ui, project);
                         refresh_export_range_controls(&ui, project);
+                        if ui.get_export_wav_range_mode() == "cue" {
+                            let hz = super::project_io::project_sample_rate_hz(&ui, project);
+                            if let Ok(range) = resolve_export_range(&ui, project, hz)
+                                && range.mode == ExportRangeMode::Cue
+                            {
+                                cue_preflight_range = Some(range);
+                            }
+                        }
                     })
                 })
                 .is_none()
             {
                 ui.set_export_wav_cycle_range_available(false);
                 ui.set_export_wav_selection_range_available(false);
+                ui.set_export_wav_cue_range_available(false);
                 ui.set_export_wav_section_options(slint::ModelRc::new(slint::VecModel::<
                     SharedString,
                 >::from(
                     Vec::new()
                 )));
                 set_export_wav_range_readout(&ui, ExportRangeReadout::Mode(ExportRangeMode::Full));
+            }
+            if reset_from_cue {
+                let seconds = ui
+                    .get_export_wav_seconds()
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
+                set_export_wav_range_readout(&ui, ExportRangeReadout::FullResetFromCue { seconds });
             }
             // T-FIX-2019878 E：同会话重开带回的固定采样率档与工程率不一致时
             // 打开即内联告警，不等点导出才报错（值本身保留，用户可改回 auto）。
@@ -7341,6 +7385,8 @@ pub fn wire_module_actions_with_shared(
                 ExportPreflightLine::MissingAssets {
                     count: missing_assets,
                 }
+            } else if let Some(range) = cue_preflight_range {
+                ExportPreflightLine::CueRange(range)
             } else {
                 ExportPreflightLine::Idle
             };
@@ -7361,6 +7407,12 @@ pub fn wire_module_actions_with_shared(
                 close_startup_chooser(&ui);
             }
             ui.set_export_wav_open(true);
+            if reset_from_cue {
+                let message =
+                    super::project_io::cue_range_reset_message_in(super::current_language());
+                ui.set_show_floating_toast(true);
+                crate::toast::notify(&ui, message, true);
+            }
             ui.invoke_focus_export_wav_dialog();
             // P0-3: asynchronously preflight the pending export range using the exact
             // render path (also warms GUI_PCM_CACHE so pressing Export reuses PCM).
@@ -10462,7 +10514,7 @@ pub(super) fn markers_to_list_items(
 }
 
 /// placement cue 的展示标题（编号/名称拼合，全空为空串），列表与删除回执共用。
-fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
+pub(super) fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
     let number = cue.number.trim();
     let name = cue.name.trim();
     match (number.is_empty(), name.is_empty()) {

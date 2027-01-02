@@ -9303,3 +9303,30 @@ msgstr "Automatikpunkt-Ziehen abgebrochen: ursprünglicher Wert bleibt erhalten;
 
 msgid "[yeban-app] 已取消自动化点拖动：保持原值，未修改工程"
 msgstr "[yeban-app] Automatikpunkt-Ziehen abgebrochen: ursprünglicher Wert bleibt erhalten; Projekt unverändert"
+
+msgid "预检工作线程启动失败：{}"
+msgstr "Export-Vorprüfungs-Thread konnte nicht gestartet werden: {}"
+
+msgid "选中的标记 `{raw}` 不是 placement cue（缺少 cue: 前缀），无法按 Cue 范围导出。"
+msgstr "Die ausgewählte Markierung `{raw}` ist kein Placement-Cue (Präfix cue: fehlt); Export als Cue-Bereich nicht möglich."
+
+msgid "选中的 placement cue id `{placement_raw}` 不是合法实体 id，无法解析导出区间。"
+msgstr "Die ausgewählte Placement-Cue-ID `{placement_raw}` ist keine gültige Entitäts-ID; der Exportbereich kann nicht aufgelöst werden."
+
+msgid "选中的 placement cue `{placement_raw}` 不在当前工程中（可能已删除或被替换）；请重新选择 Cue。"
+msgstr "Der ausgewählte Placement-Cue `{placement_raw}` ist nicht im aktuellen Projekt (möglicherweise gelöscht oder ersetzt); bitte wählen Sie einen Cue erneut."
+
+msgid "选中的 placement cue `{placement_raw}` 的宿主片段已不存在，无法解析导出区间。"
+msgstr "Der Host-Clip des ausgewählten Placement-Cues `{placement_raw}` existiert nicht mehr; der Exportbereich kann nicht aufgelöst werden."
+
+msgid "选中的 placement cue `{}` 的宿主片段时长为 0，无法解析导出区间。"
+msgstr "Der Host-Clip des ausgewählten Placement-Cues `{}` hat die Dauer 0; der Exportbereich kann nicht aufgelöst werden."
+
+msgid "选中的 placement cue `{}` 的区间终点溢出 tick 上限。"
+msgstr "Das Bereichsende des ausgewählten Placement-Cues `{}` überschreitet das Tick-Limit."
+
+msgid "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间，不静默回落全曲。"
+msgstr "Unbekannter Exportbereich `{}`; wählen Sie Gesamtsong / Loop / ausgewählten Clip / benutzerdefinierten Anfang-Ende / Abschnitt / Cue-Bereich; kein stiller Rückfall auf den Gesamtsong."
+
+msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
+msgstr "Unbekannter Exportbereich `{requested}`; wählen Sie Gesamtsong / Loop / ausgewählten Clip / benutzerdefinierten Anfang-Ende / Abschnitt / Cue-Bereich."
