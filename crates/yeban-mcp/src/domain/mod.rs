@@ -13006,6 +13006,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
                 .map(|controller| (controller, *value))
         })
         .collect();
+    let parser_warnings = instrument.parser_warnings.clone();
     let outcome = instrument.with_instrument(|parsed| {
         sfz::render(
             parsed,
@@ -13087,6 +13088,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             notes_with_pan: outcome.notes_with_pan,
             notes_with_eg_or_lfo: outcome.notes_with_eg_or_lfo,
             preview_unapplied_opcodes: outcome.preview_unapplied_opcodes,
+            parser_warnings,
             notes_in_project,
             notes_in_window,
             empty_schedule_reason,

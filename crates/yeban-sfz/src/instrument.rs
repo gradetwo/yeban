@@ -232,6 +232,13 @@ impl FilterType {
         }
     }
 
+    /// ⭐ 该类型是否消费 `fil_gain` / `fil2_gain`（SFZ ARIA 扩展：仅
+    /// `lsh` / `hsh` / `peq` 使用滤波增益，其余类型按规范忽略）。
+    #[must_use]
+    pub const fn uses_filter_gain(self) -> bool {
+        matches!(self, Self::LowShelf | Self::HighShelf | Self::Peaking)
+    }
+
     /// ⭐ 本仓是否有该类型的 DSP 实现。
     #[must_use]
     pub const fn is_implemented(self) -> bool {
@@ -586,6 +593,12 @@ pub const RESONANCE_DEFAULT_DB: f32 = 0.0;
 
 /// ⭐ **`fil_gain` 的规范缺省**：**0** dB。
 pub const FIL_GAIN_DEFAULT_DB: f32 = 0.0;
+
+/// `fil_gain` / `fil2_gain` 的防御值域（dB；与 DSP 滤波器同级，
+/// 越界钳位并响亮告警，不再静默钳位）。
+pub const FIL_GAIN_MIN_DB: f32 = -96.0;
+/// 见 [`FIL_GAIN_MIN_DB`]。
+pub const FIL_GAIN_MAX_DB: f32 = 96.0;
 
 /// `resonance` 的规范取值下界（dB；格式页 Range `0 to 40`）。
 pub const RESONANCE_MIN_DB: f32 = 0.0;
@@ -3387,10 +3400,7 @@ pub(crate) fn build_region<'a>(
         }
         None => RESONANCE_DEFAULT_DB,
     };
-    let fil_gain = match scopes.get("fil_gain") {
-        Some(value) => value.as_f32()?,
-        None => FIL_GAIN_DEFAULT_DB,
-    };
+    let fil_gain = read_filter_gain(&scopes, "fil_gain", line, &mut warnings)?;
     let fil_keytrack = read_i32(
         &scopes,
         "fil_keytrack",
@@ -3469,10 +3479,27 @@ pub(crate) fn build_region<'a>(
         i64::from(FIL_VELTRACK_MAX),
         FIL_VELTRACK_DEFAULT,
     )?;
-    let fil2_gain = match scopes.get("fil2_gain") {
-        Some(value) => value.as_f32()?,
-        None => 0.0,
-    };
+    let fil2_gain = read_filter_gain(&scopes, "fil2_gain", line, &mut warnings)?;
+    warn_unused_filter_gain(
+        &mut warnings,
+        line,
+        "fil_gain",
+        fil_gain,
+        "fil_type",
+        fil_type,
+        "cutoff",
+        cutoff,
+    );
+    warn_unused_filter_gain(
+        &mut warnings,
+        line,
+        "fil2_gain",
+        fil2_gain,
+        "fil2_type",
+        fil2_type,
+        "cutoff2",
+        cutoff2,
+    );
     let fileg = read_eg(&scopes, "fileg", line, &mut warnings, &cc_mods)?;
     let pitcheg = read_eg(&scopes, "pitcheg", line, &mut warnings, &cc_mods)?;
     let amplfo = read_v1_lfo(
@@ -4719,6 +4746,66 @@ fn read_u8(
         Some(value) => Ok(value.as_int(min, max)? as u8),
         None => Ok(fallback),
     }
+}
+
+/// 读取 `fil_gain` / `fil2_gain`（dB，缺省 0）；越界像静态音量一样钳位进
+/// [`FIL_GAIN_MIN_DB`]..=[`FIL_GAIN_MAX_DB`] 并压 `ClampedStaticValue` 告警。
+fn read_filter_gain(
+    scopes: &Scopes<'_, '_>,
+    opcode: &'static str,
+    line: usize,
+    warnings: &mut Vec<Warning>,
+) -> Result<f32, SfzError> {
+    let Some(value) = scopes.get(opcode) else {
+        return Ok(FIL_GAIN_DEFAULT_DB);
+    };
+    let db = value.as_f32()?;
+    if (FIL_GAIN_MIN_DB..=FIL_GAIN_MAX_DB).contains(&db) {
+        return Ok(db);
+    }
+    let clamped = if db.is_finite() {
+        db.clamp(FIL_GAIN_MIN_DB, FIL_GAIN_MAX_DB)
+    } else {
+        FIL_GAIN_DEFAULT_DB
+    };
+    warnings.push(Warning::ClampedStaticValue {
+        line,
+        opcode: opcode.to_string(),
+        value: format!("{db}"),
+        clamped: format!("{clamped}"),
+    });
+    Ok(clamped)
+}
+
+/// 非零 `fil_gain` / `fil2_gain` 没有消费宿主时（非 `lsh`/`hsh`/`peq`，或对应
+/// 截止缺失/为 0 导致滤波旁通）响亮告警，避免「写了增益却与无增益逐位一致且零警告」。
+#[allow(clippy::too_many_arguments)]
+fn warn_unused_filter_gain(
+    warnings: &mut Vec<Warning>,
+    line: usize,
+    opcode: &'static str,
+    gain_db: f32,
+    type_opcode: &'static str,
+    filter_type: FilterType,
+    cutoff_opcode: &'static str,
+    cutoff: Option<f32>,
+) {
+    if gain_db == 0.0 {
+        return;
+    }
+    let active_cutoff = cutoff.is_some_and(|hz| hz > 0.0);
+    if active_cutoff && filter_type.uses_filter_gain() {
+        return;
+    }
+    warnings.push(Warning::FilterGainIgnored {
+        line,
+        opcode: opcode.to_string(),
+        value: format!("{gain_db}"),
+        type_opcode: type_opcode.to_string(),
+        filter_type: filter_type.name().to_string(),
+        cutoff_opcode: cutoff_opcode.to_string(),
+        active_cutoff,
+    });
 }
 
 fn read_i32(
@@ -6253,5 +6340,109 @@ mod zero_cutoff_bypass_warning_tests {
             "{shown:?}"
         );
         assert!(shown.iter().any(|w| w.contains("`cutoff2=0`")), "{shown:?}");
+    }
+}
+
+#[cfg(test)]
+mod filter_gain_disclosure_tests {
+    use crate::parser::{ParseLimits, Warning, parse_text};
+
+    #[test]
+    fn non_eq_filter_and_bypassed_filter_with_nonzero_gain_warn() {
+        let text = "<region> sample=a.wav cutoff=1000 fil_gain=12\n\
+                    <region> sample=b.wav cutoff2=1000 fil2_gain=6\n\
+                    <region> sample=c.wav fil_gain=6\n\
+                    <region> sample=d.wav cutoff=0 fil_gain=6\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("in-range gains parse");
+        assert_eq!(inst.regions.len(), 4);
+        let ignored: Vec<(&str, &str, bool)> = inst
+            .warnings()
+            .iter()
+            .filter_map(|warning| match warning {
+                Warning::FilterGainIgnored {
+                    opcode,
+                    filter_type,
+                    active_cutoff,
+                    ..
+                } => Some((opcode.as_str(), filter_type.as_str(), *active_cutoff)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ignored.len(), 4, "warnings: {:?}", inst.warnings());
+        assert!(ignored.contains(&("fil_gain", "lpf_2p", true)));
+        assert!(ignored.contains(&("fil2_gain", "lpf_2p", true)));
+        assert_eq!(
+            ignored
+                .iter()
+                .filter(|(op, _, active)| *op == "fil_gain" && !active)
+                .count(),
+            2
+        );
+        let shown: Vec<String> = inst.warnings().iter().map(ToString::to_string).collect();
+        assert!(
+            shown.iter().any(|w| w.contains("`fil_gain=12`")
+                && w.contains("`fil_type=lpf_2p`")
+                && w.contains("lsh/hsh/peq")),
+            "{shown:?}"
+        );
+        assert!(
+            shown
+                .iter()
+                .any(|w| w.contains("`fil2_gain=6`") && w.contains("`fil2_type=lpf_2p`")),
+            "{shown:?}"
+        );
+        assert!(
+            shown
+                .iter()
+                .any(|w| w.contains("`fil_gain=6`") && w.contains("`cutoff` is absent or 0")),
+            "{shown:?}"
+        );
+    }
+
+    #[test]
+    fn eq_filter_types_consume_gain_without_warning() {
+        let text = "<region> sample=a.wav fil_type=lsh cutoff=800 fil_gain=12\n\
+                    <region> sample=b.wav fil_type=hsh cutoff=1200 fil_gain=-6\n\
+                    <region> sample=c.wav fil_type=peq cutoff=1000 fil_gain=6\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("eq filters parse");
+        assert!(
+            !inst
+                .warnings()
+                .iter()
+                .any(|warning| matches!(warning, Warning::FilterGainIgnored { .. })),
+            "eq filter gains must not warn: {:?}",
+            inst.warnings()
+        );
+        assert_eq!(inst.regions[0].fil_gain, 12.0);
+        assert_eq!(inst.regions[1].fil_gain, -6.0);
+        assert_eq!(inst.regions[2].fil_gain, 6.0);
+    }
+
+    #[test]
+    fn out_of_range_filter_gain_is_clamped_with_warning() {
+        for (key, bad, clamped) in [
+            ("fil_gain", "1000000000", 96.0_f32),
+            ("fil_gain", "-100", -96.0),
+            ("fil2_gain", "1000000000", 96.0),
+        ] {
+            let text = format!("<region> sample=a.wav cutoff=1000 cutoff2=1000 {key}={bad}\n");
+            let inst = parse_text(&text, &ParseLimits::default())
+                .expect("out-of-range filter gain clamps with warning, not silent");
+            let gain = if key == "fil_gain" {
+                inst.regions[0].fil_gain
+            } else {
+                inst.regions[0].fil2_gain
+            };
+            assert_eq!(gain, clamped, "{key}={bad} must clamp to {clamped}");
+            assert!(
+                inst.warnings().iter().any(|warning| matches!(
+                    warning,
+                    Warning::ClampedStaticValue { opcode, value, clamped: shown, .. }
+                        if opcode == key && value == bad && shown == &format!("{clamped}")
+                )),
+                "{key}={bad}: missing clamp warning: {:?}",
+                inst.warnings()
+            );
+        }
     }
 }

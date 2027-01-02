@@ -362,6 +362,25 @@ pub enum Warning {
         /// opcode 名（`cutoff` / `cutoff2`）。
         opcode: String,
     },
+    /// ⭐ **滤波增益没有宿主**（ISS-MYC0TQPB-1F1171）：`fil_gain` / `fil2_gain`
+    /// 按 SFZ 规范只被 `lsh` / `hsh` / `peq` 消费，且必须有正截止频率；
+    /// 其他类型或旁通时非零增益不会影响输出，逐 region 响亮披露而非静默忽略。
+    FilterGainIgnored {
+        /// 1-based 行号（`<region>` 段头所在行）。
+        line: usize,
+        /// opcode 名（`fil_gain` / `fil2_gain`）。
+        opcode: String,
+        /// 被忽略的增益值（文本形式）。
+        value: String,
+        /// 配对类型 opcode（`fil_type` / `fil2_type`）。
+        type_opcode: String,
+        /// 生效的滤波器类型名（如 `lpf_2p`）。
+        filter_type: String,
+        /// 配对截止 opcode（`cutoff` / `cutoff2`）。
+        cutoff_opcode: String,
+        /// 该级滤波是否真的会运行（对应 cutoff 存在且 > 0）。
+        active_cutoff: bool,
+    },
 }
 
 impl core::fmt::Display for Warning {
@@ -474,6 +493,27 @@ impl core::fmt::Display for Warning {
                 f,
                 "line {line}: `{opcode}=0` bypasses the filter entirely — the region passes full-range unfiltered; set a positive cutoff in Hz or remove the opcode"
             ),
+            Self::FilterGainIgnored {
+                line,
+                opcode,
+                value,
+                type_opcode,
+                filter_type,
+                cutoff_opcode,
+                active_cutoff,
+            } => {
+                if *active_cutoff {
+                    write!(
+                        f,
+                        "line {line}: `{opcode}={value}` has no effect with `{type_opcode}={filter_type}` — filter gain only applies to lsh/hsh/peq"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "line {line}: `{opcode}={value}` has no effect because `{cutoff_opcode}` is absent or 0 (filter bypassed) — filter gain only applies to lsh/hsh/peq with an active cutoff"
+                    )
+                }
+            }
         }
     }
 }
