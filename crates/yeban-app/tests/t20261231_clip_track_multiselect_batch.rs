@@ -44,6 +44,7 @@ fn boot() -> Harness {
         .expect("demo project must have audio clip template");
     for track in project.tracks.values_mut() {
         track.clips.clear();
+        track.color = None;
     }
     let display_ids = project.display_track_ids();
     let mut clips = Vec::new();
@@ -321,4 +322,91 @@ fn cross_track_copy_paste_keeps_relative_tracks() {
             assert_eq!(total, 12, "single undo removes both pasted clips");
         })
         .expect("project");
+}
+
+fn track_colors(h: &Harness) -> Vec<Option<String>> {
+    h.undo
+        .with_project(|project| {
+            project
+                .display_track_ids()
+                .iter()
+                .map(|id| project.tracks[id].color.clone())
+                .collect()
+        })
+        .expect("project")
+}
+
+/// T-FIX-2021372 / ISS-MYCJ5BJE-D13D0C：多选 3 轨后右键其中一轨不得
+/// 清选区，「更换轨道颜色」须作用于全部选中轨，一步 undo 整体恢复、
+/// redo 整体重做；单选改色只改该轨。
+#[test]
+fn batch_track_color_applies_to_all_selected_and_undoes_in_one_step() {
+    let h = boot();
+    let before = track_colors(&h);
+    assert!(before.len() >= 4, "demo tracks: {before:?}");
+    assert!(before.iter().all(|c| c.is_none()), "colors start unset");
+
+    h.port.ui().invoke_track_select(0);
+    h.port.ui().invoke_track_select_range(2);
+    assert_eq!(h.port.ui().get_multi_selected_track_count(), 3);
+    // 右键落在多选集合内（第 2 轨）：选区保留，主选换到右键轨。
+    h.port.ui().invoke_track_context_select(1);
+    assert_eq!(
+        h.port.ui().get_multi_selected_track_count(),
+        3,
+        "right-click on a selected member must not clear the selection"
+    );
+    assert_eq!(h.port.ui().get_selected_track_index(), 2);
+
+    h.port
+        .ui()
+        .invoke_command_execute("track-color-cycle".into());
+    let colored = track_colors(&h);
+    assert_eq!(
+        colored[..3],
+        [
+            Some("#3B82F6".to_owned()),
+            Some("#3B82F6".to_owned()),
+            Some("#3B82F6".to_owned())
+        ],
+        "batch color must land on all three selected tracks"
+    );
+    assert!(
+        colored[3..].iter().all(|c| c.is_none()),
+        "unselected tracks must stay uncolored: {colored:?}"
+    );
+
+    ctrl_z(&h);
+    assert_eq!(
+        track_colors(&h),
+        before,
+        "single undo restores all three tracks"
+    );
+    h.port.ui().invoke_redo_step();
+    assert_eq!(
+        track_colors(&h),
+        colored,
+        "single redo reapplies the batch color"
+    );
+    ctrl_z(&h);
+    assert_eq!(track_colors(&h), before);
+
+    // 单选改色只改该轨。
+    h.port.ui().invoke_track_select(1);
+    h.port.ui().invoke_track_context_select(1);
+    assert_eq!(h.port.ui().get_multi_selected_track_count(), 1);
+    h.port
+        .ui()
+        .invoke_command_execute("track-color-cycle".into());
+    let single = track_colors(&h);
+    assert_eq!(single[1], Some("#3B82F6".to_owned()));
+    assert!(
+        single
+            .iter()
+            .enumerate()
+            .all(|(ix, c)| ix == 1 || c.is_none()),
+        "single-select color must touch only that track: {single:?}"
+    );
+    ctrl_z(&h);
+    assert_eq!(track_colors(&h), before);
 }

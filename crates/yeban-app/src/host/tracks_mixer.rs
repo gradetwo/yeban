@@ -1605,6 +1605,25 @@ fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
             ui.set_selected_track_index(index + 1);
         }
     });
+    on_ui!(ui, on_track_context_select, weak, move |index: i32| {
+        let ui = upgrade_ui!(weak);
+        // T-FIX-2021372：右键落在多选集合内时保留整组选区，只把主选轨
+        // 换到右键轨（菜单动作按主选 ULID 执行，批量动作读多选集合）；
+        // 右键在集合外或无多选时走普通单选，无条件建立宿主选中态
+        // （T-FIX-2021343），不得静默清掉批量栏。
+        let in_multi = MULTI_SELECTED_TRACKS.with(|slot| {
+            let set = slot.borrow();
+            set.len() > 1 && set.contains(&index)
+        });
+        if in_multi {
+            if let Some(tid) = track_id_at(&ui, index) {
+                ui.set_selected_track_id(tid.into());
+                ui.set_selected_track_index(index + 1);
+            }
+        } else {
+            ui.invoke_track_select(index);
+        }
+    });
     on_ui!(ui, on_batch_selected_tracks_mute, weak, port, move || {
         let ui = upgrade_ui!(weak);
         let ids = multi_selected_track_ids(&ui);

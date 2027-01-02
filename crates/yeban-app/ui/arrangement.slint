@@ -271,6 +271,7 @@ export component ArrangementViewport inherits Rectangle {
     callback track-select(int);
     callback track-select-toggle(int);
     callback track-select-range(int);
+    callback track-context-select(int);
     callback batch-selected-tracks-mute();
     callback batch-selected-tracks-solo();
     callback batch-selected-tracks-delete();
@@ -405,9 +406,12 @@ export component ArrangementViewport inherits Rectangle {
         // T-FIX-2021343：无条件选中右键目标轨。菜单动作（新建文件夹轨等）
         // 按宿主 selected-track-id（ULID）执行，而此处 selected-track-id
         // 只是 1-based 行号投影：重开无音符工程时宿主 ULID 为空、投影却
-        // 回退为 1，首轨右键会因行号相等跳过 select-track，菜单动作随即
-        // 被模型拒绝。行号相等不证明宿主选中态已建立，故不得以此为守卫。
-        root.select-track(track-id);
+        // 回退为 1，首轨右键会因行号相等跳过选中，菜单动作随即被模型
+        // 拒绝。行号相等不证明宿主选中态已建立，故不得以此为守卫。
+        // T-FIX-2021372：经 track-context-select 由宿主判定——右键落在
+        // 多选集合内时保留整组选区、只换主选轨，不得静默清选区使批量
+        // 栏消失、批量动作只作用单轨；其余情形仍无条件单选目标轨。
+        root.track-context-select(track-index);
         root.track-context-track-id = track-id;
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;

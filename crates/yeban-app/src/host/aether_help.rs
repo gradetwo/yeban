@@ -1947,32 +1947,66 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
             ];
             let Some(port) = port else { return };
             let Some(tid_str) = selected_track_id(ui) else {
+                report_rejected(ui, "更换轨道颜色");
                 return;
             };
             let Ok(track_id) = tid_str.parse::<yeban_model::EntityId>() else {
+                report_rejected(ui, "更换轨道颜色");
                 return;
             };
-            let Some(old_color) = port
-                .with_project(|p| p.tracks.get(&track_id).map(|t| t.color.clone()))
-                .flatten()
-            else {
+            // T-FIX-2021372：主选轨在多选集合内时改色作用于全部选中轨，
+            // 一批 ops 一步 undo；不得只改右键单轨、其余选中轨静默漏改。
+            // 新色以主选轨（右键轨）当前色为基准轮换，整组统一新色。
+            let multi_ids = multi_selected_track_ids(ui);
+            let targets: Vec<yeban_model::EntityId> =
+                if multi_ids.len() > 1 && multi_ids.contains(&track_id) {
+                    multi_ids
+                } else {
+                    vec![track_id]
+                };
+            let Some(planned) = port.with_project(|p| {
+                let primary_old = p.tracks.get(&track_id)?.color.clone();
+                let next_idx = primary_old
+                    .as_deref()
+                    .and_then(|c| PALETTE.iter().position(|x| x.eq_ignore_ascii_case(c)))
+                    .map_or(0, |i| (i + 1) % PALETTE.len());
+                let new_color = Some(PALETTE[next_idx].to_owned());
+                let ops: Vec<yeban_model::Op> = targets
+                    .iter()
+                    .filter_map(|id| {
+                        let old_color = p.tracks.get(id)?.color.clone();
+                        (old_color != new_color).then(|| yeban_model::Op::SetTrackColor {
+                            track_id: *id,
+                            old_color,
+                            new_color: new_color.clone(),
+                        })
+                    })
+                    .collect();
+                Some(ops)
+            }) else {
+                report_rejected(ui, "更换轨道颜色");
                 return;
             };
-            let next_idx = old_color
-                .as_deref()
-                .and_then(|c| PALETTE.iter().position(|p| p.eq_ignore_ascii_case(c)))
-                .map_or(0, |i| (i + 1) % PALETTE.len());
-            let new_color = Some(PALETTE[next_idx].to_owned());
-            let op = yeban_model::Op::SetTrackColor {
-                track_id,
-                old_color,
-                new_color,
+            let Some(ops) = planned else {
+                report_rejected(ui, "更换轨道颜色");
+                return;
             };
-            if port
-                .commit_ops(now_ms(), "set track color", vec![op])
-                .is_ok()
-            {
+            if ops.is_empty() {
+                report_rejected(ui, "更换轨道颜色");
+                return;
+            }
+            let changed = ops.len();
+            if port.commit_ops(now_ms(), "set track color", ops).is_ok() {
+                if targets.len() > 1 {
+                    report_notice(
+                        ui,
+                        &crate::trf!("已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）", changed),
+                        false,
+                    );
+                }
                 refresh_undo_window(ui, port, true);
+            } else {
+                report_rejected(ui, "更换轨道颜色");
             }
         }
         "edit-insert-bar" => {

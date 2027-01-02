@@ -7999,6 +7999,9 @@ msgstr "La suppression des pistes sélectionnées a été refusée : {}"
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "{} pistes sélectionnées supprimées (Ctrl+Z pour annuler)"
 
+msgid "已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）"
+msgstr "Couleur modifiée pour {} pistes sélectionnées (Ctrl+Z pour annuler)"
+
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Mesure {} : signature {} insérée (signature initiale inchangée)"
 

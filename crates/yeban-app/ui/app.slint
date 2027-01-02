@@ -1864,6 +1864,7 @@ export component MainWindow inherits Window {
     callback track-select(int);
     callback track-select-toggle(int);
     callback track-select-range(int);
+    callback track-context-select(int);
     callback batch-selected-tracks-mute();
     callback batch-selected-tracks-solo();
     callback batch-selected-tracks-delete();
@@ -2883,6 +2884,7 @@ export component MainWindow inherits Window {
                     track-select(idx) => { root.track-select(idx); }
                     track-select-toggle(idx) => { root.track-select-toggle(idx); }
                     track-select-range(idx) => { root.track-select-range(idx); }
+                    track-context-select(idx) => { root.track-context-select(idx); }
                     track-multi-selected: root.track-multi-selected;
                     multi-selected-track-count: root.multi-selected-track-count;
                     batch-selected-tracks-mute() => { root.batch-selected-tracks-mute(); }
