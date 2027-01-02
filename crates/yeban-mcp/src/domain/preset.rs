@@ -1945,6 +1945,15 @@ pub fn parse_categories(raw: Option<&Value>, locale: Locale) -> Result<Vec<&'sta
         raw.as_array(),
         Err(preset_fault(locale.render(Msg::CategoriesNotArray, &[])))
     );
+    // ISS-MYCL71YV-BD32CA: bound array length & reject duplicates rather than silently deduplicating 5000 items.
+    if items.len() > PRESET_CATEGORIES.len() {
+        return Err(preset_fault(format!(
+            "`categories` 最多包含 {} 项（允许 {:?}），实际收到 {} 项",
+            PRESET_CATEGORIES.len(),
+            PRESET_CATEGORIES,
+            items.len()
+        )));
+    }
     let mut out: Vec<&'static str> = Vec::new();
     for item in items {
         let name = some_or_return!(

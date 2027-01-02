@@ -1698,7 +1698,12 @@ pub fn convolution_projection(device: &DeviceDefinition) -> Option<ConvolutionPa
                     seen = true;
                 }
                 "conv_ir_seed" => {
-                    seed = value as u32;
+                    // ISS-MY1NDDLU-1B9590: unify seed rounding to .round() after finite non-negative clamp.
+                    seed = if value.is_finite() {
+                        value.round().clamp(0.0, u32::MAX as f32) as u32
+                    } else {
+                        0
+                    };
                     seen = true;
                 }
                 "conv_ir_stereo" => {

@@ -1625,11 +1625,22 @@ fn sanitize_next_step_arguments(
                         // 保留原字段位置并换成占位符，不能静默丢掉 tempo 让模板
                         // 重放成无 tempo 的更新，也不回带刚被拒的坏值。
                         "name" | "tempo" | "color" if scene_patch_field => Some(json!("<replace>")),
-                        // T-FIX-2021103: a map-point tick has minimum
-                        // 1, so the generic tick correction 0 is itself
-                        // illegal and replaying it loops on
-                        // `tempoMapZeroTick`; placeholder instead.
-                        "tick" if map_point_tick_rejection(data) => Some(json!("<replace>")),
+                        // T-FIX-2021103 & ISS-MYC4TDR2-0D0585: a map-point tick has minimum
+                        // 1, and duplicate/unsorted/ambiguous batch ticks must never rewrite
+                        // points[0].tick to 0 (could overwrite an existing tick-0 point).
+                        "tick"
+                            if map_point_tick_rejection(data)
+                                || matches!(
+                                    data.get("reason").and_then(Value::as_str),
+                                    Some(
+                                        "duplicatePointTicksInBatch"
+                                            | "pointsNotSortedInBatch"
+                                            | "automationTickAmbiguous"
+                                    )
+                                ) =>
+                        {
+                            Some(json!("<replace>"))
+                        }
                         "startTick" | "tick" => Some(json!(0)),
                         "value" => Some(json!("<replace>")),
                         "bpm" => Some(json!(120)),
@@ -2213,6 +2224,15 @@ fn next_step_for_domain_inner(
                 "tool": "yeban_query_engine_state",
                 "arguments": {},
                 "action": "当前是独立 stdio 形态，不托管引擎，请勿在 stdio 内原样重放 launch_scene；应改在带 GUI 的进程内控制面调用，或仅查询引擎状态"
+            });
+        }
+        Some("duplicatePointTicksInBatch") => {
+            // ISS-MYC4TDR2-0D0585: never rewrite points[0].tick to 0 (could overwrite an existing tick-0 point).
+            return json!({
+                "tool": call.tool.name,
+                "arguments": {},
+                "needsReplacement": true,
+                "action": "同批 points 含重复 tick：先移除或合并重复 tick 的条目（不要改成 tick 0，避免覆盖已有 tick 0 的点），并保持 tick 升序后重试"
             });
         }
         Some("proposalNotOpen" | "proposalAlreadyMerged" | "proposalAlreadyRejected") => {

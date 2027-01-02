@@ -1788,6 +1788,17 @@ fn reject_malformed_meta_events(bytes: &[u8]) -> Result<(), MidiError> {
                             len
                         )));
                     }
+                    // ISS-MY9RTLM9-374845: reject malformed key signature meta event (0x59) too.
+                    if meta_type == 0x59 && len != 2 {
+                        return Err(MidiError::Decode(format!(
+                            concat!(
+                                "malformed key signature meta event 0x59: declares {} payload ",
+                                "bytes, but key signature payload is exactly 2 bytes; ",
+                                "refusing to silently swallow following events"
+                            ),
+                            len
+                        )));
+                    }
                     pos += len;
                     if meta_type == 0x2F {
                         break;

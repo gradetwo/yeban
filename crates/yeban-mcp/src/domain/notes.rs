@@ -8147,28 +8147,28 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
     let Some((_, spec)) = crate::effect_params::recognise(name) else {
         return Ok(());
     };
-    let invalid =
-        match spec.name {
-            "reverb_kind" | "amp_cab_model" | "mb_solo_band" | "mb_sc_band_mask"
-            | "exc_oversample" => value.fract() != 0.0,
-            "filter_slope" | "strip_width_slope" => !matches!(value, 12.0 | 24.0),
-            "sample_delay_samples" => value.fract() != 0.0,
-            "vocal_shifter_formant_link" => !matches!(value, 0.0 | 1.0),
-            "gate_mode" => !matches!(value, 0.0 | 1.0 | 2.0),
-            "eq_enabled"
-            | "filter_enabled"
-            | "compressor_enabled"
-            | "delay_sync_enabled"
-            | "vocal_rider_enabled"
-            | "rider_enabled"
-            | "deesser_listen"
-            | "limiter_true_peak" => !matches!(value, 0.0 | 1.0),
-            "delay_sync_dotted" => !matches!(value, 0.0 | 1.0 | 2.0 | 3.0),
-            "delay_sync_num" | "delay_sync_den" => value.fract() != 0.0,
-            "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms"
-            | "eq_high_ms" => value.fract() != 0.0,
-            _ => false,
-        };
+    let invalid = match spec.name {
+        "reverb_kind" | "amp_cab_model" | "mb_solo_band" | "mb_sc_band_mask" | "exc_oversample"
+        | "conv_ir_preset" | "noise_seed" | "tape_seed" | "conv_ir_seed" => value.fract() != 0.0,
+        "filter_slope" | "strip_width_slope" => !matches!(value, 12.0 | 24.0),
+        "sample_delay_samples" => value.fract() != 0.0,
+        "vocal_shifter_formant_link" => !matches!(value, 0.0 | 1.0),
+        "gate_mode" => !matches!(value, 0.0 | 1.0 | 2.0),
+        "eq_enabled"
+        | "filter_enabled"
+        | "compressor_enabled"
+        | "delay_sync_enabled"
+        | "vocal_rider_enabled"
+        | "rider_enabled"
+        | "deesser_listen"
+        | "limiter_true_peak" => !matches!(value, 0.0 | 1.0),
+        "delay_sync_dotted" => !matches!(value, 0.0 | 1.0 | 2.0 | 3.0),
+        "delay_sync_num" | "delay_sync_den" => value.fract() != 0.0,
+        "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms" | "eq_high_ms" => {
+            value.fract() != 0.0
+        }
+        _ => false,
+    };
     if !invalid {
         return Ok(());
     }
@@ -11883,6 +11883,20 @@ fn op_is_same_value(op: &Op) -> bool {
         Op::SetMacro {
             old_val, new_val, ..
         } => old_val == new_val,
+        // ISS-MY62W77P-1FB0F4 & ISS-MY6KXBXV-106B63: skip same-value timing & section updates
+        // so they do not push redundant undo history entries.
+        Op::SetNoteTiming {
+            old_start_tick,
+            old_duration_ticks,
+            new_start_tick,
+            new_duration_ticks,
+            ..
+        } => old_start_tick == new_start_tick && old_duration_ticks == new_duration_ticks,
+        Op::SetSection {
+            old_section,
+            new_section,
+            ..
+        } => old_section.as_ref() == Some(new_section),
         _ => false,
     }
 }
@@ -17419,21 +17433,37 @@ fn validate_track_level_param(
             fault_json!(invalid_param, "音轨级参数值必须是有限浮点数", "reason": "nonFiniteParamValue"),
         );
     }
-    let ok = match target {
-        yeban_model::AutomationTarget::TrackPan { .. } => (-1.0..=1.0).contains(&value),
-        yeban_model::AutomationTarget::TrackVolume { .. } => {
-            (yeban_model::automation::NOMINAL_GAIN_MIN_DB
-                ..=yeban_model::automation::NOMINAL_GAIN_MAX_DB)
-                .contains(&value)
+    let (min, max, label) = match target {
+        yeban_model::AutomationTarget::TrackPan { .. } => (-1.0_f32, 1.0_f32, "TrackPan"),
+        yeban_model::AutomationTarget::TrackVolume { .. } => (
+            yeban_model::automation::NOMINAL_GAIN_MIN_DB,
+            yeban_model::automation::NOMINAL_GAIN_MAX_DB,
+            "TrackVolume",
+        ),
+        _ => {
+            return Err(fault_json!(
+                invalid_param,
+                format!("音轨级参数值 {value} 超出值域"),
+                "reason": "paramValueOutOfRange",
+                "value": value,
+            ));
         }
-        _ => false,
     };
-    if ok {
+    if (min..=max).contains(&value) {
         Ok(())
     } else {
-        Err(
-            fault_json!(invalid_param, format!("音轨级参数值 {value} 超出值域"), "reason": "paramValueOutOfRange", "value": value),
-        )
+        // ISS-MYATKY6L-35DA7C: include field, min, max, and validRange in rejection receipt.
+        Err(fault_json!(
+            invalid_param,
+            format!("音轨级参数 `{label}` 值 {value} 超出值域 {min}..={max}"),
+            "reason": "paramValueOutOfRange",
+            "field": "value",
+            "target": label,
+            "value": value,
+            "min": min,
+            "max": max,
+            "validRange": [min, max],
+        ))
     }
 }
 

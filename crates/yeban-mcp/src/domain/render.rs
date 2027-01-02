@@ -5431,6 +5431,8 @@ pub struct RenderBasisPlan {
     pub duration_source: &'static str,
     /// T-FIX-2020754: exportEnd truncation/fallback warning, if any.
     pub export_end_warning: Option<Value>,
+    /// ISS-MYAVAIAE-5B7D67: range clamp warning when `endTick` exceeds content end.
+    pub range_clamp_warning: Option<Value>,
 }
 
 /// Compute `frames` and `source_nodes` without synthesizing audio (50×–1,000× faster than `build()`).
@@ -5515,6 +5517,7 @@ pub fn plan_basis(
     // 时即可在提交点拒绝越界区间/超限输出，且小间区不被远端 placement 的整曲末端误伤。
     let (base_frames, render_range) =
         resolve_render_budget(request, &tempo, sample_rate, frames, extra_tail)?;
+    let range_clamp_warning = render_range.and_then(render_range_clamp_warning);
     Ok(RenderBasisPlan {
         frames: base_frames.saturating_add(extra_tail),
         source_nodes,
@@ -5528,6 +5531,7 @@ pub fn plan_basis(
         } else {
             resolved_duration.warning
         },
+        range_clamp_warning,
     })
 }
 
@@ -6305,27 +6309,55 @@ fn master_pcm_cache_key(
     use std::fmt::Write as _;
     let fb = FROZEN_BAKE_IN_PROGRESS.with(std::cell::Cell::get);
     let hasfb = FROZEN_BAKE_PCM.with(|slot| slot.borrow().as_ref().is_some_and(|m| !m.is_empty()));
+    // Exhaustive destructuring (no `..`) guarantees any new RenderRequest field
+    // is consciously either hashed into the PCM cache key or documented below
+    // as not affecting pre-lossy master PCM (fixes ISS-MYBVUQRF-0F06DB).
+    let RenderRequest {
+        format_index,
+        sample_rate,
+        normalize,
+        frames,
+        duration_seconds_bits,
+        target_lufs_bits,
+        target_rms_db_bits,
+        channels,
+        mastering_clipper_bits,
+        path,
+        contributions,
+        threads,
+        threads_requested,
+        sample_format,
+        sample_limits,
+        start_tick,
+        end_tick,
+        section,
+        adm,
+        target_true_peak_db_bits,
+        tolerance_lu_bits,
+        max_passes,
+        auto_headroom_peak_db_bits,
+        disable_corrections,
+        auto_limiter,
+        tail_seconds_bits,
+        pre_roll_seconds_bits,
+        automation_detail,
+    } = request;
+    // Fields that do not affect pre-lossy master PCM bytes:
+    let _ = (
+        format_index,      // container/codec encoding happens after cache lookup
+        path,              // output destination path
+        contributions,     // extra per-track mute-one renders happen separately
+        threads_requested, // clamp disclosure only; effective `threads` is hashed
+        sample_format,     // quantization/packing happens after cache lookup
+        section,           // echo metadata; tick bounds are hashed
+        adm,               // BW64 metadata chunks written during encoding
+        automation_detail, // receipt verbosity only
+    );
     let _ = write!(
         key,
-        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
-        request.sample_rate.hz(),
-        request.frames,
-        request.duration_seconds_bits,
-        request.start_tick,
-        request.end_tick,
-        request.normalize,
-        request.target_lufs_bits,
-        request.mastering_clipper_bits,
-        request.target_true_peak_db_bits,
-        request.tolerance_lu_bits,
-        request.max_passes,
-        request.auto_headroom_peak_db_bits,
-        request.disable_corrections,
-        request.tail_seconds_bits,
-        request.pre_roll_seconds_bits,
-        request.threads,
+        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={frames:?}|dur={duration_seconds_bits:?}|st={start_tick:?}|et={end_tick:?}|norm={normalize}|lufs={target_lufs_bits:?}|rms={target_rms_db_bits:?}|ch={channels}|clip={mastering_clipper_bits:?}|ttp={target_true_peak_db_bits:?}|tol={tolerance_lu_bits:?}|mp={max_passes:?}|ah={auto_headroom_peak_db_bits:?}|dc={disable_corrections}|al={auto_limiter}|tail={tail_seconds_bits:?}|pre={pre_roll_seconds_bits:?}|th={threads:?}|eg={}|sl={sample_limits:?}|fb={fb}|hasfb={hasfb}",
+        sample_rate.hz(),
         extra_master_gain_db.to_bits(),
-        request.sample_limits,
     );
     // Fingerprint referenced audio assets by hash and byte length.
     let mut seen_assets = BTreeSet::new();
@@ -8494,6 +8526,10 @@ fn frames_i64(value: u64) -> i64 {
 
 /// 音轨上**可闻内容**的时间轴末端（没有内容时为 `None`）。
 fn audible_end_tick(project: &YebanProjectV1, track: &TrackV3) -> Option<u64> {
+    // ISS-MY4F0QWQ-4F0991: muted / solo-excluded tracks must not extend render duration.
+    if track.mute || !project.track_is_audible(track.id) {
+        return None;
+    }
     let mut end: Option<u64> = None;
     for placement in track.clips.values() {
         if !project.placement_is_audible(placement) {

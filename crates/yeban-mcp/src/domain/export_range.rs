@@ -58,9 +58,27 @@ pub fn content_end_tick_and_seconds(project: &YebanProjectV1) -> (u64, f64) {
         .values()
         .flat_map(|track| track.clips.values())
         .map(|placement| {
-            placement
+            let clip_end = placement
                 .start_tick
-                .saturating_add(placement.duration_ticks)
+                .saturating_add(placement.duration_ticks);
+            // ISS-MYCRI7S9-BDE241: also include MIDI note ends extending past placement end.
+            let note_end = project
+                .clip_pool
+                .get(&placement.clip_id)
+                .and_then(|entry| match &entry.content {
+                    ClipContent::Midi { notes } => notes
+                        .values()
+                        .map(|n| {
+                            placement
+                                .start_tick
+                                .saturating_add(n.start_tick)
+                                .saturating_add(n.duration_ticks)
+                        })
+                        .max(),
+                    ClipContent::Audio { .. } => None,
+                })
+                .unwrap_or(0);
+            clip_end.max(note_end)
         })
         .max()
         .unwrap_or(0);
@@ -92,6 +110,57 @@ fn parse_tick(arguments: &Map<String, Value>, name: &str) -> Result<Option<u64>,
             json!({ "field": name, "reason": "invalidRangeTick", "received": other }),
         )),
     }
+}
+
+/// Reject `startTick`/`endTick` beyond `MAX_TIMELINE_TICK` for MIDI/MusicXML export
+/// (`ISS-MYBXA3SD-0083A8`), keeping `render_master`'s separate saturation-disclosure
+/// contract (`t2020632_out_of_range_disclosure`) intact.
+pub fn enforce_timeline_tick_bounds(range: &ExportRange) -> Result<(), Fault> {
+    let max_tick = yeban_model::project::MAX_TIMELINE_TICK;
+    for (field, tick) in [
+        ("startTick", Some(range.start_tick)),
+        ("endTick", range.end_tick),
+    ] {
+        if let Some(tick) = tick
+            && tick > max_tick
+        {
+            return Err(Fault::invalid_param(
+                format!("`{field}` 越界: {tick} > {max_tick}（工程时间轴上限）"),
+                json!({
+                    "field": field,
+                    "reason": "rangeTickOutOfBounds",
+                    "received": tick,
+                    "max": max_tick,
+                    "hint": format!("tick 须在 0..={max_tick} 内（960 PPQ）；省略 endTick 可导出到内容末端"),
+                }),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 当请求区间 `endTick` 超出工程内容末端时构造非阻断告警（`export_midi` /
+/// `export_musicxml` 共用，与渲染侧 `renderRangeClampedToContentEnd` 同纪律：
+/// 不静默截断，明示请求值与实际内容末端）。
+#[must_use]
+pub fn clamped_to_content_end_warning(range: &ExportRange, content_end_tick: u64) -> Option<Value> {
+    let requested_end = range.end_tick?;
+    if requested_end <= content_end_tick {
+        return None;
+    }
+    Some(json!({
+        "code": "exportRangeClampedToContentEnd",
+        "severity": "warning",
+        "blocking": false,
+        "field": "endTick",
+        "requestedEndTick": requested_end,
+        "effectiveEndTick": content_end_tick,
+        "clampedTicks": requested_end.saturating_sub(content_end_tick),
+        "message": format!(
+            "导出区间 endTick={requested_end} 超出工程内容末端 {content_end_tick}，实际只导出到内容末端 {content_end_tick}（裁减 {} tick）",
+            requested_end.saturating_sub(content_end_tick)
+        ),
+    }))
 }
 
 /// 解析区间选择器；四键全缺 ⇒ `Ok(None)`（全工程导出，旧行为逐位不变）。

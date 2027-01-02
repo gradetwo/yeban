@@ -154,6 +154,8 @@ pub struct TaskState {
     /// 后台 worker 已通过发布前守卫、正在执行最终原子发布（轮转备份 + rename）；
     /// 这个极短窗口内不再受理取消（避免「已报 cancelled 却已落盘」）。
     committing: bool,
+    /// Project was closed while this task was still rendering (orphaned across close/reopen).
+    orphaned: bool,
     phase_history: Vec<PhaseStep>,
     result: Option<Value>,
     reason: Option<Value>,
@@ -205,6 +207,7 @@ impl TaskState {
             estimated_poll_ms: estimated_poll_ms.clamp(50, 1000),
             cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             committing: false,
+            orphaned: false,
             phase_history: vec![PhaseStep {
                 phase: Phase::Queued.as_str(),
                 at_ms: now_ms,
@@ -537,14 +540,9 @@ impl TaskState {
         let progress_ratio = if self.state == "done" {
             1.0
         } else {
-            let ratio = ((master_fraction + self.extra_renders_completed as f64)
-                / total_renders as f64)
-                .clamp(0.0, 1.0);
-            if self.state == "rendering" {
-                ratio.min(0.99)
-            } else {
-                ratio
-            }
+            // ISS-MYCV03BA-42F93C: cap non-done terminal states (failed/cancelled) at 0.99 too.
+            ((master_fraction + self.extra_renders_completed as f64) / total_renders as f64)
+                .clamp(0.0, 0.99)
         };
         data.insert(
             "progress".to_owned(),
@@ -830,15 +828,59 @@ impl TaskRegistry {
         Arc::clone(&self.gate)
     }
 
+    /// Mark all currently-rendering tasks as orphaned (called on `close_project`).
+    pub fn mark_all_orphaned(&self) {
+        for task in self.tasks.values() {
+            let mut state = lock(task);
+            if state.is_rendering() {
+                state.orphaned = true;
+            }
+        }
+    }
+
+    /// Like [`Self::rendering_output_conflict`], but ignores tasks orphaned across a
+    /// prior `close_project` (preserving `t20261231_async_render_progress_orphan` while
+    /// blocking same-session sync/async path races, `ISS-MYBYIXIT-503A9C`).
+    #[must_use]
+    pub fn rendering_session_output_conflict(&self, output_path: &str) -> Option<String> {
+        let candidate = std::path::Path::new(output_path);
+        self.tasks.values().find_map(|task| {
+            let state = lock(task);
+            let existing = state.output_path.as_deref()?;
+            if state.is_rendering()
+                && !state.orphaned
+                && (existing == output_path
+                    || crate::domain::store::paths_refer_to_same_target(
+                        std::path::Path::new(existing),
+                        candidate,
+                    ))
+            {
+                Some(state.render_id.clone())
+            } else {
+                None
+            }
+        })
+    }
+
     /// 仍在 rendering 且输出路径相同的任务 id（同路径并发 async
     /// 渲染的预留检查，ISS-MY9ZCRDH-4963DE）：第二个 start 必须在
     /// 启动时响亮拒绝，不得两 job 都 accepted 后竞态落盘、回执
     /// sha 与文件不符。终态任务不占路径，可重新渲染同路径。
     #[must_use]
     pub fn rendering_output_conflict(&self, output_path: &str) -> Option<String> {
+        let candidate = std::path::Path::new(output_path);
         self.tasks.values().find_map(|task| {
             let state = lock(task);
-            if state.is_rendering() && state.output_path.as_deref() == Some(output_path) {
+            let existing = state.output_path.as_deref()?;
+            // ISS-MYCGP87O-D0DB02: compare resolved targets (./out.wav, symlinks, hardlinks),
+            // not only raw path strings.
+            if state.is_rendering()
+                && (existing == output_path
+                    || crate::domain::store::paths_refer_to_same_target(
+                        std::path::Path::new(existing),
+                        candidate,
+                    ))
+            {
                 Some(state.render_id.clone())
             } else {
                 None

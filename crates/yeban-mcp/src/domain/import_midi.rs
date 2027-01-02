@@ -188,6 +188,20 @@ where
                 "trackId": track_id.to_canonical_string(),
             ));
         }
+        // ISS-MY75S96U-C69063: reject explicit frozen destination tracks loudly.
+        if track.frozen == Some(true) {
+            return Err(Fault::conflict(
+                format!(
+                    "destination track '{track_id}' is frozen; unfreeze it before importing MIDI/MusicXML onto it"
+                ),
+                json!({
+                    "reason": "trackFrozen",
+                    "field": "trackId",
+                    "trackId": track_id.to_canonical_string(),
+                    "next": "call yeban_unfreeze_track on this track or omit trackId to import into a fresh track",
+                }),
+            ));
+        }
         // ISS-MY9ZE7EV-865F64: an explicit target track that already carries
         // notes must not silently stack a second overlapping placement/clip
         // at tick 0 (repeat import). Reject loudly; the caller can pick an

@@ -149,8 +149,8 @@ impl NoiseGateParams {
             crate::math::clamp_or(value, bounds.0, bounds.1, fallback)
         }
         // 侧链滤波：不够「进带」就当作旁通（`hpf <= 下界`、`lpf >= 上界` 均旁通），
-        // 与器件的 `key_hpf/key_lpf` 判定口径一致。
-        let hpf_hz = if self.hpf_hz.is_finite() && self.hpf_hz >= 20.0 {
+        // 与器件的 `key_hpf/key_lpf` 判定口径一致（`> 20.0` 与 process_* 同步）。
+        let hpf_hz = if self.hpf_hz.is_finite() && self.hpf_hz > 20.0 {
             clamp_or(self.hpf_hz, (20.0, spec::HPF_HZ.1), spec::HPF_HZ_DEFAULT)
         } else {
             spec::HPF_HZ_DEFAULT

@@ -101,6 +101,8 @@ pub struct MidiExportArtifact {
     pub end_tick: u64,
     /// T-FIX-2020754: endTick 经 tempo map 积分的时长（秒）。
     pub duration_seconds: f64,
+    /// ISS-MYBXA3SD-0083A8: non-blocking warnings (e.g. `exportRangeClampedToContentEnd`).
+    pub warnings: Vec<Value>,
 }
 
 impl MidiExportArtifact {
@@ -247,6 +249,9 @@ impl MidiExportArtifact {
         }
         if let Some(stats) = &self.slice_stats {
             data["slice"] = stats.to_value();
+        }
+        if !self.warnings.is_empty() {
+            data["warnings"] = Value::Array(self.warnings.clone());
         }
         if let Some(path) = &self.land_path {
             data["path"] = Value::from(path.display().to_string());
@@ -467,6 +472,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         slice_stats: None,
         end_tick: content_end_tick_and_seconds(project).0,
         duration_seconds: content_end_tick_and_seconds(project).1,
+        warnings: Vec::new(),
     })
 }
 

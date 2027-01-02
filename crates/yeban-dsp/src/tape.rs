@@ -144,7 +144,8 @@ impl TapeParams {
                 TAPE_FLUTTER_RATE_MAX_HZ,
             ),
             flutter_depth_ms: finite_or(self.flutter_depth_ms, 0.0, TAPE_FLUTTER_DEPTH_MAX_MS),
-            seed: finite_or(self.seed, 0.0, TAPE_SEED_MAX).floor(),
+            // ISS-MY1NDDLU-1B9590: unify seed rounding to .round() across FX families.
+            seed: finite_or(self.seed, 0.0, TAPE_SEED_MAX).round(),
             exciter_lo_hz: finite_or(self.exciter_lo_hz, 0.0, 16_000.0),
             exciter_hi_hz: finite_or(self.exciter_hi_hz, 0.0, 20_000.0),
         }

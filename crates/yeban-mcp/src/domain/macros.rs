@@ -53,6 +53,9 @@ impl MacroPlan {
     }
 }
 
+/// 单宏最大映射条数上限（ISS-MYCI6RRY-81A527）。
+pub const MAX_MACRO_MAPPINGS: usize = 64;
+
 /// 规划一次宏映射的整体替换（`Op::SetMacroMappings`；T-FIX-93 同批，解锁宏映射面板改绑）。
 pub fn plan_set_macro_mappings(
     project: &YebanProjectV1,
@@ -71,11 +74,50 @@ pub fn plan_set_macro_mappings(
                 "macroIndex": macro_index,
                 "macroCount": track.macros.len(),));
     }
-    for mapping in &new_mappings {
+    if new_mappings.len() > MAX_MACRO_MAPPINGS {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "单宏映射条数 {} 超过上限 {MAX_MACRO_MAPPINGS}",
+                new_mappings.len()
+            ),
+            "reason": "macroMappingsLimitExceeded",
+            "received": new_mappings.len(),
+            "max": MAX_MACRO_MAPPINGS,
+        ));
+    }
+    let self_target = AutomationTarget::Macro {
+        track_id: *track_id,
+        macro_index,
+    };
+    let mut seen_targets = std::collections::BTreeSet::new();
+    for (idx, mapping) in new_mappings.iter().enumerate() {
         if !mapping.depth.is_finite() {
             return Err(
                 fault_json!(invalid_param, format!("映射 depth 必须有限, 实际 {}", mapping.depth), "depth": mapping.depth),
             );
+        }
+        // ISS-MXSZ8PAH-81FFD3: reject self-referential macro mapping (Macro(t,i) -> Macro(t,i)).
+        if mapping.target == self_target {
+            return Err(fault_json!(
+                invalid_param,
+                format!("宏 {macro_index} 不能映射到自身 (mappings[{idx}])"),
+                "reason": "macroSelfMapping",
+                "trackId": track_id.to_canonical_string(),
+                "macroIndex": macro_index,
+                "mappingIndex": idx,
+            ));
+        }
+        // ISS-MXSZ8OBU-288A74: reject duplicate targets within the same macro mapping list.
+        if !seen_targets.insert(mapping.target) {
+            return Err(fault_json!(
+                invalid_param,
+                format!("宏 {macro_index} 含重复映射目标 (mappings[{idx}])"),
+                "reason": "duplicateMacroTarget",
+                "trackId": track_id.to_canonical_string(),
+                "macroIndex": macro_index,
+                "mappingIndex": idx,
+            ));
         }
         mapping
             .target

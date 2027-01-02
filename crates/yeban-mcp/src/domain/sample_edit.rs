@@ -1069,11 +1069,12 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
 pub fn plan_audio_to_midi(call: &ToolCall, locale: Locale) -> Result<Plan, Fault> {
     let input = require_path(call, "path")?;
     let bpm = optional_number(call, "bpm")?.unwrap_or(120.0);
-    if bpm <= 0.0 {
+    // ISS-MXSKMPA3-4C7984: bound bpm to finite (0.0, 999.0] matching project MAX_BPM.
+    if !bpm.is_finite() || bpm <= 0.0 || bpm > yeban_model::project::MAX_BPM {
         return Err(
-            fault_json!(invalid_param, format!("`bpm` 必须是正有限数, 实际收到 {bpm}"), "reason": "parameterOutOfRange",
+            fault_json!(invalid_param, format!("`bpm` 必须是 (0, {}] 内的有限数, 实际收到 {bpm}", yeban_model::project::MAX_BPM), "reason": "parameterOutOfRange",
                 "parameter": "bpm",
-                "expected": "> 0",
+                "expected": format!("(0, {}]", yeban_model::project::MAX_BPM),
                 "received": bpm),
         );
     }
@@ -1096,6 +1097,46 @@ pub fn plan_audio_to_midi(call: &ToolCall, locale: Locale) -> Result<Plan, Fault
     }
     let (mono, sample_rate, diag) =
         yeban_sample_edit::load_wav_mono_with_diagnostic(&input).map_err(slicer_fault)?;
+    let duration_secs = if sample_rate > 0 {
+        mono.len() as f64 / f64::from(sample_rate)
+    } else {
+        0.0
+    };
+    let mut prev: Option<f64> = None;
+    for (idx, &onset) in onsets.iter().enumerate() {
+        if !onset.is_finite() || onset < 0.0 {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`onsets[{idx}]` 必须是 ≥ 0 的有限秒数, 实际收到 {onset}"),
+                "reason": "parameterOutOfRange",
+                "parameter": format!("onsets[{idx}]"),
+                "received": onset,
+            ));
+        }
+        if let Some(p) = prev
+            && onset <= p
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`onsets[{idx}]` ({onset}) 必须严格大于前一项 ({p})（不得乱序或重复）"),
+                "reason": "parameterOutOfOrder",
+                "parameter": format!("onsets[{idx}]"),
+                "received": onset,
+                "previous": p,
+            ));
+        }
+        if onset >= duration_secs {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`onsets[{idx}]` ({onset}s) 超出音频时长 ({duration_secs:.6}s)"),
+                "reason": "parameterOutOfRange",
+                "parameter": format!("onsets[{idx}]"),
+                "received": onset,
+                "durationSeconds": duration_secs,
+            ));
+        }
+        prev = Some(onset);
+    }
     let notes = yeban_sample_edit::audio_to_midi_notes(&mono, sample_rate, bpm, &onsets);
     let diagnostic = notes.is_empty().then_some(diag);
     Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Midi {

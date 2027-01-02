@@ -4788,7 +4788,9 @@ fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         None
     };
-    let discarded_dirty = !save_first && domain.is_dirty();
+    // ISS-MXSUAXWR-AFB620 & ISS-MXT568JR-F939B3: when read_only prevents saving,
+    // default saveFirst:true still discards dirty edits and must disclose discarded_dirty=true.
+    let discarded_dirty = save.is_none() && domain.is_dirty();
     Ok(Plan::Close {
         save_first,
         save,
@@ -9567,7 +9569,7 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let overwrite = arg_bool(call, "overwrite", false);
     if let Some(outputs) = render::parse_outputs_with_locale(&call.arguments, domain.locale())? {
-        if let Some(field) = ["path", "startTick", "endTick"]
+        if let Some(field) = ["path", "startTick", "endTick", "sectionId", "sectionName"]
             .iter()
             .find(|field| call.arguments.contains_key(**field))
         {
@@ -9578,9 +9580,9 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 ),
                 "field": field,
                 "reason": "renderOutputsWithScalarSelector",
-                "scalarSelectorFields": ["path", "startTick", "endTick"],
+                "scalarSelectorFields": ["path", "startTick", "endTick", "sectionId", "sectionName"],
                 "maxOutputs": render::MAX_RENDER_OUTPUTS,
-                "hint": "删掉顶层 path/startTick/endTick，把各自取值移到 outputs[i] 对应字段"
+                "hint": "删掉顶层 path/startTick/endTick/sectionId/sectionName，把各自取值移到 outputs[i] 对应字段"
             ));
         }
         if request.contributions {
@@ -9610,6 +9612,9 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 .output_path(project_path)
                 .map_err(|fault| annotate_output_item_fault(fault, index))?;
             store::guard_file_output(&item_path, Some(project_path), item_request.format())
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+            // ISS-MYBYIXIT-503A9C: batch sync render must also respect in-flight async outputs.
+            ensure_output_path_not_in_flight(domain, &item_path, overwrite, "批量母带渲染")
                 .map_err(|fault| annotate_output_item_fault(fault, index))?;
         }
         let sandbox_path = domain.export_sandbox_project_path();
@@ -9657,6 +9662,8 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         });
     }
     let out_path = request.output_path(project_path)?;
+    // ISS-MYBYIXIT-503A9C: reject sync render when an in-flight async render targets the same path.
+    ensure_output_path_not_in_flight(domain, &out_path, overwrite, "同步母带渲染")?;
     // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)
     // synchronously before spawning the background render worker, even when overwrite=true.
     store::guard_file_output(&out_path, Some(project_path), request.format())?;
@@ -9720,6 +9727,8 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let _ = render::plan_basis(project, &request)?;
     let overwrite = arg_bool(call, "overwrite", false);
     let out_path = request.output_path(project_path)?;
+    // ISS-MYBYIXIT-503A9C: reject async start when an in-flight async render targets the same path.
+    ensure_output_path_not_in_flight(domain, &out_path, overwrite, "异步母带渲染")?;
     // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)
     // synchronously before spawning the background render worker, even when overwrite=true.
     store::guard_file_output(&out_path, Some(project_path), request.format())?;
@@ -12053,7 +12062,11 @@ fn resolve_range_arguments(
 
 fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    let original_end_tick = export_range::content_end_tick_and_seconds(project).0;
     let range = export_range::resolve(project, &call.arguments, domain.locale())?;
+    if let Some(range) = &range {
+        export_range::enforce_timeline_tick_bounds(range)?;
+    }
     let sliced;
     let (project, slice_stats) = match &range {
         Some(range) => {
@@ -12067,6 +12080,12 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if let Some(range) = &range {
         export.range = Some(range.clone());
         export.slice_stats = slice_stats;
+        // ISS-MYBXA3SD-0083A8: disclose when requested endTick exceeds content end.
+        if let Some(warning) =
+            export_range::clamped_to_content_end_warning(range, original_end_tick)
+        {
+            export.warnings.push(warning);
+        }
     }
     let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
@@ -12109,7 +12128,11 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         Musicxml(Box<export_musicxml::MusicXmlExportArtifact>),
         CueSheet(Box<cue_sheet::CueSheetArtifact>),
     }
+    let original_end_tick = export_range::content_end_tick_and_seconds(project).0;
     let range = export_range::resolve(project, &call.arguments, domain.locale())?;
+    if let Some(range) = &range {
+        export_range::enforce_timeline_tick_bounds(range)?;
+    }
     // T-FIX-2021106: 切片前工程内容计数，用于区分「区间不覆盖内容」
     // 与「真空工程」，避免前者误报空工程。
     let project_sections = project.sections.len() as u64;
@@ -12160,8 +12183,28 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         None => (project, None),
     };
     let (mut choice, extension) = if format_raw == "musicxml" {
+        let mut export = export_musicxml::plan(project)?;
+        // ISS-MYDGJTZ7-427EBC: sliced MusicXML range with zero notes must reject
+        // with `noMidiContent`, matching `export_midi` instead of returning an empty score.
+        if range.is_some() && export.notes == 0 {
+            return Err(Fault::render_failed(
+                "所选区间内没有任何可导出的 MusicXML 音符 (notes=0)",
+                serde_json::json!({
+                    "reason": "noMidiContent",
+                    "range": range.as_ref().map(export_range::ExportRange::to_value),
+                    "slice": slice_stats.map(export_range::SliceStats::to_value),
+                    "hint": "扩大或移动区间选择器以覆盖至少一个可闻 MIDI 音符，或去掉区间选择器导出全工程",
+                }),
+            ));
+        }
+        if let Some(range) = &range
+            && let Some(warning) =
+                export_range::clamped_to_content_end_warning(range, original_end_tick)
+        {
+            export.warnings.push(warning);
+        }
         (
-            Choice::Musicxml(Box::new(export_musicxml::plan(project)?)),
+            Choice::Musicxml(Box::new(export)),
             yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
         )
     } else {
@@ -12181,12 +12224,6 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         // outside the range (overlapping placements and sections the
         // slice kept), and disclose the excluded row counts instead
         // of silently filtering.
-        let sliced_cues: u64 = project
-            .tracks
-            .values()
-            .map(|track| track.clips.len() as u64)
-            .sum();
-        let sliced_sections = project.sections.len() as u64;
         let filtered;
         let project = match &cue_range_keep {
             Some((keep_placements, keep_sections)) => {
@@ -12206,8 +12243,10 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         if let Some(range) = &range
             && cue_range_keep.is_some()
         {
-            let cues_excluded = sliced_cues.saturating_sub(artifact.cues);
-            let sections_excluded = sliced_sections.saturating_sub(artifact.sections);
+            // ISS-MYDIB4YK-18DDC9: count ALL excluded placements/sections
+            // relative to the original project (not only those left after slice_project).
+            let cues_excluded = project_placements.saturating_sub(artifact.cues);
+            let sections_excluded = project_sections.saturating_sub(artifact.sections);
             if cues_excluded > 0 || sections_excluded > 0 {
                 artifact.warnings.push(serde_json::json!({
                     "code": "cueSheetRangeFiltered",
@@ -12215,8 +12254,25 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                     "cuesExcluded": cues_excluded,
                     "sectionsExcluded": sections_excluded,
                     "range": range.to_value(),
-                    "message": "区间外 cue/section 行已按起点过滤排除（行起点不在所选区间内，即使摆放或段落与区间重叠也不导出）",
+                    "message": "区间外 cue/section 行已按起点过滤排除（行起点不在所选区间 [startTick, endTick) 内，即使摆放或段落与区间重叠也不导出）",
                 }));
+            }
+            // ISS-MYCV99QD-CAABF0: disclose when requested endTick exceeds content end
+            // (or effective cue span ends before the requested range end).
+            let effective_end_tick = if let Some(requested_end) = range.end_tick {
+                let requested_span = requested_end.saturating_sub(range.start_tick);
+                if artifact.end_tick < requested_span {
+                    range.start_tick.saturating_add(artifact.end_tick)
+                } else {
+                    original_end_tick
+                }
+            } else {
+                original_end_tick
+            };
+            if let Some(warning) =
+                export_range::clamped_to_content_end_warning(range, effective_end_tick)
+            {
+                artifact.warnings.push(warning);
             }
         }
         // ISS-MY9WYRAM-C54773: 空工程 cue sheet 不得静默假成功落空表。
@@ -12682,7 +12738,18 @@ pub fn apply(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
         if mutates {
             domain.apply_revision = domain.apply_revision.saturating_add(1);
         }
-        if mutates_session {
+        // ISS-MYCR9ZW0-FBF1B8 & ISS-MYC5DD0C-6AF2B0: do not bump snapshotRevision
+        // on no-op save skips (`saved: false, skipped: true`) or terminal proposal
+        // replays (`alreadyMerged: true` / `alreadyRejected: true`).
+        let is_noop_receipt = matches!(
+            &outcome,
+            Ok(ToolResponse::Success { data })
+                if (data.get("saved").and_then(Value::as_bool) == Some(false)
+                    && data.get("skipped").and_then(Value::as_bool) == Some(true))
+                    || data.get("alreadyMerged").and_then(Value::as_bool) == Some(true)
+                    || data.get("alreadyRejected").and_then(Value::as_bool) == Some(true)
+        );
+        if mutates_session && !is_noop_receipt {
             domain.state_revision = domain.state_revision.saturating_add(1);
         }
     }
@@ -14155,6 +14222,11 @@ fn apply_render_start(
         object.insert("overwrite".to_owned(), Value::from(overwrite));
     }
     let threads_warning = render::threads_clamped_warning(&request);
+    // ISS-MYAVAIAE-5B7D67: surface render range clamp warning immediately on start
+    // (same wording as sync render) so start/status never silently clamp endTick.
+    let range_clamp_warning = render::plan_basis(&project, &request)
+        .ok()
+        .and_then(|basis| basis.range_clamp_warning);
     let contributions_value = contributions.to_value(0, 0, None);
     let frozen_tracks = frozen_tracks_value(&project);
     let est_audio_secs = request.duration_seconds().unwrap_or(16.0).clamp(0.5, 600.0);
@@ -14273,6 +14345,9 @@ fn apply_render_start(
     });
     attach_render_pending_disclosure(&mut data, &pending);
     if let Some(warning) = threads_warning {
+        render::append_render_warning(&mut data, warning);
+    }
+    if let Some(warning) = range_clamp_warning {
         render::append_render_warning(&mut data, warning);
     }
     if let Some(warning) = solo_warning {
@@ -14473,6 +14548,9 @@ fn slim_done_result(snapshot: &mut Value) {
         "masterDigest",
         "rendered",
         "renderedAtUnixMs",
+        // ISS-MYAVAIAE-5B7D67: never hide clamp/diagnostic warnings or effective renderRange.
+        "warnings",
+        "renderRange",
     ];
     let full_chars = serde_json::to_string(&result)
         .map(|text| text.chars().count())
@@ -15662,36 +15740,7 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut targets = stems::stem_target_paths(project, &request);
     targets.push(request.out_dir.join(stems::STEMS_MANIFEST_FILE_NAME));
     for target in &targets {
-        let target_text = target.display().to_string();
-        let absolute_text = if target.is_absolute() {
-            None
-        } else {
-            std::env::current_dir()
-                .ok()
-                .map(|cwd| cwd.join(target).display().to_string())
-        };
-        let conflict = domain
-            .render_tasks
-            .rendering_output_conflict(&target_text)
-            .or_else(|| {
-                absolute_text
-                    .as_deref()
-                    .and_then(|text| domain.render_tasks.rendering_output_conflict(text))
-            });
-        if let Some(existing_render_id) = conflict {
-            return Err(Fault::conflict(
-                format!(
-                    "分轨目标 {target_text} 已有异步渲染任务 {existing_render_id} 在途；                     先导出会被在途渲染静默覆盖、manifest 失真，已拒绝本次导出"
-                ),
-                serde_json::json!({
-                    "reason": "renderOutputPathInUse",
-                    "outputPath": target_text,
-                    "existingRenderId": existing_render_id,
-                    "overwrite": overwrite,
-                    "correctiveHint": "等在途任务 done/failed/cancelled 后再导出，或换一个 outDir；                                       可用 yeban_render_master_status 查询在途任务。",
-                }),
-            ));
-        }
+        ensure_output_path_not_in_flight(domain, target, overwrite, "分轨导出")?;
     }
     let sandbox_path = domain.export_sandbox_project_path();
     Ok(Plan::ExportStems {
@@ -16555,6 +16604,11 @@ fn apply_close(
         .active_project()
         .map(frozen_tracks_value)
         .unwrap_or_default();
+    // ISS-MY6WHQR9-93F31B: capture commitCount before releasing the active domain.
+    let commit_count_before_close = domain.commit_count();
+    // Orphan in-flight async renders so a subsequent reopen+sync render can proceed
+    // (guarded at publish time by `ensure_output_target_unchanged`).
+    domain.render_tasks.mark_all_orphaned();
     let closed = domain.release();
     let released = closed.is_some();
     let released_lock = closed.is_some_and(|(_, lock)| lock);
@@ -16574,7 +16628,7 @@ fn apply_close(
         "saveSkipped": save_skipped,
         "releasedLock": released_lock && !was_read_only,
         "releasedLockFile": lock_file,
-        "commitCount": domain.commit_count(),
+        "commitCount": commit_count_before_close,
         "historyReleased": released,
         "frozenTrackCount": frozen_tracks.len(),
         "frozenTracks": frozen_tracks,
@@ -21902,11 +21956,15 @@ pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObjec
     }
 }
 
-fn execute_inner(domain: &mut Domain, call: &ToolCall) -> Result<Value, Fault> {
-    if let Some((gesture_id, phase)) = parse_gesture_args(call)? {
-        return execute_gesture(domain, call, &gesture_id, phase);
-    }
-    let planned = plan(domain, call)?;
+/// Reject any plan that mutates state or saves/opens/closes while a gesture is active.
+/// Shared by both `execute_inner` and `preview` (`dryRun`) so dryRun never reports
+/// fake success that real execution would reject with `gestureInProgress`
+/// (ISS-MYD0BFGY-9F0A76).
+fn ensure_not_blocked_by_gesture(
+    domain: &Domain,
+    planned: &Plan,
+    tool_name: &str,
+) -> Result<(), Fault> {
     if domain.gesture.is_some()
         && (planned.mutates_project()
             || planned.mutates_project_state()
@@ -21915,8 +21973,58 @@ fn execute_inner(domain: &mut Domain, call: &ToolCall) -> Result<Value, Fault> {
                 Plan::Save { .. } | Plan::Open(..) | Plan::Close { .. }
             ))
     {
-        return Err(gesture_guard_fault(domain, call.tool.name));
+        return Err(gesture_guard_fault(domain, tool_name));
     }
+    Ok(())
+}
+
+/// Reject sync/batch renders targeting a path with an in-flight async render
+/// (ISS-MYBYIXIT-503A9C), matching `apply_render_start` and `plan_export_stems`.
+fn ensure_output_path_not_in_flight(
+    domain: &Domain,
+    output_path: &Path,
+    overwrite: bool,
+    context: &str,
+) -> Result<(), Fault> {
+    let target_text = output_path.display().to_string();
+    let absolute_text = if output_path.is_absolute() {
+        None
+    } else {
+        std::env::current_dir()
+            .ok()
+            .map(|cwd| cwd.join(output_path).display().to_string())
+    };
+    let conflict = domain
+        .render_tasks
+        .rendering_session_output_conflict(&target_text)
+        .or_else(|| {
+            absolute_text
+                .as_deref()
+                .and_then(|text| domain.render_tasks.rendering_session_output_conflict(text))
+        });
+    if let Some(existing_render_id) = conflict {
+        return Err(Fault::conflict(
+            format!(
+                "{context}目标 {target_text} 已有异步渲染任务 {existing_render_id} 在途；同路径并发渲染会竞态覆盖产物，已拒绝本次调用"
+            ),
+            serde_json::json!({
+                "reason": "renderOutputPathInUse",
+                "outputPath": target_text,
+                "existingRenderId": existing_render_id,
+                "overwrite": overwrite,
+                "correctiveHint": "等在途任务 done/failed/cancelled 后再渲染，或换一个输出路径；可用 yeban_render_master_status 查询在途任务。",
+            }),
+        ));
+    }
+    Ok(())
+}
+
+fn execute_inner(domain: &mut Domain, call: &ToolCall) -> Result<Value, Fault> {
+    if let Some((gesture_id, phase)) = parse_gesture_args(call)? {
+        return execute_gesture(domain, call, &gesture_id, phase);
+    }
+    let planned = plan(domain, call)?;
+    ensure_not_blocked_by_gesture(domain, &planned, call.tool.name)?;
     let history_pruned_before =
         if matches!(call.tool.name, "yeban_open_project" | "yeban_close_project") {
             None
@@ -21954,7 +22062,9 @@ pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     if call.tool.name == "yeban_export_stems" {
         return preview_export_stems_fast(domain, call);
     }
-    plan(domain, call).and_then(|planned| planned.describe(domain))
+    let planned = plan(domain, call)?;
+    ensure_not_blocked_by_gesture(domain, &planned, call.tool.name)?;
+    planned.describe(domain)
 }
 
 /// Fast non-rendering `dryRun` preview for `yeban_export_stems` (avoids N+1 PCM renders).

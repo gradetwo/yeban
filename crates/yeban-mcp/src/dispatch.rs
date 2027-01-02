@@ -1090,6 +1090,8 @@ impl Dispatcher {
                     "thisArgsFingerprint": args_fingerprint.as_str(),
                     "hint": "同一 idempotencyKey 已用于另一组 arguments，本次未执行任何操作；要执行新操作请换一个新的 idempotencyKey，完全相同的重试才会回放首次结果",
                     "nextStep": {
+                        "tool": call.tool.name,
+                        "needsReplacement": true,
                         "action": "换新的 idempotencyKey 重新发起这次调用；不要复用旧 key 改参数",
                     },
                 });
@@ -1574,7 +1576,9 @@ fn refreshed_render_start_result(cached: &CachedOutcome, domain: &Domain) -> Opt
 }
 
 /// 异步渲染启动回执的幂等重放有效性：任务仍在渲染 ⇒ 合并；已完成 ⇒ 产出文件
-/// 必须仍在盘上且内容哈希与完成回执一致；失败/任务缺失 ⇒ 不放行重放。
+/// 必须仍在盘上且内容哈希与完成回执一致；已取消 ⇒ 重放同一 cancelled 回执
+/// （ISS-MYBZE7I8-CABABE：取消是终态，同键同参重试不得静默新建 renderId）；
+/// 失败/任务缺失 ⇒ 不放行重放。
 fn render_start_replay_output_valid(cached: &CachedOutcome, domain: &Domain) -> bool {
     let Some(render_id) = cached_render_start_id(cached) else {
         return false;
@@ -1584,7 +1588,7 @@ fn render_start_replay_output_valid(cached: &CachedOutcome, domain: &Domain) -> 
     };
     let snapshot = crate::domain::render_task::lock(&task).snapshot();
     match snapshot.get("state").and_then(Value::as_str) {
-        Some("rendering") => true,
+        Some("rendering" | "cancelled") => true,
         Some("done") => {
             let Some(result) = snapshot.get("result") else {
                 return false;

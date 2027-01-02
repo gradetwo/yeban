@@ -745,7 +745,8 @@ pub fn snapshot(
         track.map_or(Value::Null, |track| track_value(project, track)),
     );
     if track_id.is_some() {
-        data.insert("sends".to_owned(), send_edges_value(project, None));
+        // ISS-MY7UFN8L-0C16AA: filter sends by requested track_id instead of dumping all project sends.
+        data.insert("sends".to_owned(), send_edges_value(project, track_id));
     }
     data.insert("gainStaging".to_owned(), gain_staging_value(project));
     data.insert(

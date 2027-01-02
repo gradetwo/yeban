@@ -1635,7 +1635,8 @@ pub struct TrackPresetState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset_id: Option<String>,
     /// 旁通：只旁通处理，不换乐器；`true` = 恢复 `previous` 快照。
-    #[serde(default, skip_serializing_if = "is_false")]
+    /// ISS-MXSYNBET-283A8D: 始终序列化（含 `false`），使 query_project 可区分旁通状态。
+    #[serde(default)]
     pub bypassed: bool,
     /// 默认加载开关；缺省 `true`（绑定乐器有默认系统预制时自动应用）。
     #[serde(default = "default_auto_load", skip_serializing_if = "is_true")]

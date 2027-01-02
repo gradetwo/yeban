@@ -944,7 +944,23 @@ fn is_supported_param(name: &str) -> bool {
     DeviceParamField::from_name(name).is_some()
         || matches!(
             name,
-            "conv_ir_decay_s" | "conv_ir_decay" | "conv_ir_seed" | "conv_ir_stereo"
+            "conv_ir_decay_s"
+                | "conv_ir_decay"
+                | "conv_ir_seed"
+                | "conv_ir_stereo"
+                // ISS-MXWQEV7R-1247F0: align with yeban_mix::convolution params so no false deviceChainDspSkipped.
+                | "conv_ir_preset"
+                | "conv_ir_len_s"
+                | "conv_ir_len"
+                | "conv_ir_lowpass_hz"
+                | "conv_ir_lp_hz"
+                | "conv_lp_hz"
+                | "conv_ir_highpass_hz"
+                | "conv_ir_hp_hz"
+                | "conv_hp_hz"
+                | "conv_ir_predelay_s"
+                | "conv_ir_pre_delay_s"
+                | "conv_ir_predelay"
         )
         || yeban_engine::synth::CONSUMED_INSTRUMENT_PARAMS.contains(&name)
 }

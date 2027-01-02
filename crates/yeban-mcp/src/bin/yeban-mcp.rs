@@ -199,20 +199,45 @@ fn execute(config: &Config) -> Result<(), Failure> {
     let token_path = config.token_path().map_err(Failure::usage)?;
     let token_file = TokenFile::new(token_path);
 
-    let force_rotate = config.rotate_token
-        || matches!(
-            std::env::var("YEBAN_MCP_ROTATE_TOKEN")
-                .ok()
-                .as_deref()
-                .map(str::trim),
-            Some("1" | "true" | "TRUE" | "yes" | "YES")
-        );
+    // ISS-MXSVWMSI-8E0F31: reject invalid env values loudly (exit 2) instead of silently ignoring.
+    let env_rotate = match std::env::var("YEBAN_MCP_ROTATE_TOKEN") {
+        Err(std::env::VarError::NotPresent) => false,
+        Err(error) => {
+            return Err(Failure::usage(format!(
+                "YEBAN_MCP_ROTATE_TOKEN 不是合法 UTF-8: {error}"
+            )));
+        }
+        Ok(raw) => match raw.trim() {
+            "" | "0" | "false" | "FALSE" | "no" | "NO" => false,
+            "1" | "true" | "TRUE" | "yes" | "YES" => true,
+            other => {
+                return Err(Failure::usage(format!(
+                    "YEBAN_MCP_ROTATE_TOKEN 取值非法: `{other}`（允许 1/0/true/false/yes/no）"
+                )));
+            }
+        },
+    };
+    let force_rotate = config.rotate_token || env_rotate;
     let token_ttl = match config.token_ttl_secs {
         Some(secs) => Some(std::time::Duration::from_secs(secs)),
-        None => std::env::var("YEBAN_MCP_TOKEN_TTL_SECS")
-            .ok()
-            .and_then(|v| v.trim().parse::<u64>().ok())
-            .map(std::time::Duration::from_secs),
+        None => match std::env::var("YEBAN_MCP_TOKEN_TTL_SECS") {
+            Err(std::env::VarError::NotPresent) => None,
+            Err(error) => {
+                return Err(Failure::usage(format!(
+                    "YEBAN_MCP_TOKEN_TTL_SECS 不是合法 UTF-8: {error}"
+                )));
+            }
+            Ok(raw) if raw.trim().is_empty() => None,
+            Ok(raw) => {
+                let secs = raw.trim().parse::<u64>().map_err(|_| {
+                    Failure::usage(format!(
+                        "YEBAN_MCP_TOKEN_TTL_SECS 必须是非负整数秒, 实际收到 `{}`",
+                        raw.trim()
+                    ))
+                })?;
+                Some(std::time::Duration::from_secs(secs))
+            }
+        },
     };
 
     if config.print_token {

@@ -990,7 +990,14 @@ fn decode_history_dag(
     raw: &[u8],
 ) -> Result<(Option<CommitGraph>, Option<String>), Fault> {
     if raw.is_empty() {
-        return Ok((None, None));
+        // ISS-MXV18CIP-C69331: warn loudly on 0-byte history.dag instead of silently dropping history.
+        return Ok((
+            None,
+            Some(format!(
+                "historyCorruptReset: `history.dag` 为空（0 字节）({}); 已按完好的 project.json 重建空提交图谱（原文件未被改写）",
+                path.display()
+            )),
+        ));
     }
     let graph: CommitGraph = match serde_json::from_slice(raw) {
         Ok(graph) => graph,
@@ -1439,6 +1446,14 @@ pub fn write_project_atomic_with_details_cancellable(
     }
     // Rotate `.bak` .. `.bak.(N-1)` via hard-link (zero extra blocks, staged copy fallback)
     // right before atomically renaming `temp` over `path`.
+    // ISS-MXV04LCC-6D5B68: preserve existing file permissions on Unix before rename
+    // so overwriting a 0600 file never silently widens it to 0644.
+    #[cfg(unix)]
+    if let Ok(existing_meta) = fs::symlink_metadata(path)
+        && existing_meta.file_type().is_file()
+    {
+        let _ = fs::set_permissions(&temp, existing_meta.permissions());
+    }
     if let Err(error) = yeban_model::container::backup::rotate_project_backups_for_atomic_replace(
         path,
         yeban_model::container::backup::DEFAULT_BACKUP_GENERATIONS,
@@ -2106,6 +2121,19 @@ pub(crate) fn guard_directory_output_with_sandbox(
     sandbox_project_path: Option<&Path>,
 ) -> Result<(), Fault> {
     reject_tilde_output_path(output)?;
+    // ISS-MXX60U2C-552548: reject dangling symlinks upfront before resolve_target falls back to parent dir.
+    if let Ok(meta) = fs::symlink_metadata(output)
+        && meta.file_type().is_symlink()
+        && fs::metadata(output).is_err()
+    {
+        return Err(fault_json!(
+            conflict,
+            format!("输出目录是悬空符号链接，拒绝写入: {}", output.display()),
+            "reason": "danglingSymlinkTarget",
+            "field": "outDir",
+            "path": output.display().to_string(),
+        ));
+    }
     let resolved = resolve_target(output)?;
     guard_export_root(&resolved, output, sandbox_project_path)?;
     if let Ok(metadata) = fs::metadata(output)

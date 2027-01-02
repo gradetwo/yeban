@@ -1394,7 +1394,7 @@ fn job_failed_fault(job_id: &str, error: &Value) -> Fault {
 }
 
 /// 状态摘要（snake_case ⇒ camelCase；缺键 ⇒ `serviceBadJson`，⛔ 不编缺省）。
-fn status_summary(status: &Value) -> Result<Value, Fault> {
+fn status_summary(status: &Value, expected_job_id: &str) -> Result<Value, Fault> {
     let bad = || {
         fault_json!(io_error, "服务端任务状态缺字段（job_id / status / parts_total / takes_total / parts_completed / takes_completed）"
                 .to_owned(), "reason": "serviceBadJson")
@@ -1403,6 +1403,29 @@ fn status_summary(status: &Value) -> Result<Value, Fault> {
         .get("job_id")
         .and_then(Value::as_str)
         .ok_or_else(bad)?;
+    // ISS-MXU2CC1A-AE45C6: validate server-returned job_id charset and match requested job_id.
+    if job_id.is_empty()
+        || job_id.len() > 128
+        || !job_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(fault_json!(
+            io_error,
+            format!("服务端返回了非法 job_id: {job_id}"),
+            "reason": "serviceJobIdInvalid",
+            "received": job_id,
+        ));
+    }
+    if job_id != expected_job_id {
+        return Err(fault_json!(
+            io_error,
+            format!("服务端返回的 job_id ({job_id}) 与请求 ({expected_job_id}) 不一致"),
+            "reason": "serviceJobIdMismatch",
+            "requestedJobId": expected_job_id,
+            "receivedJobId": job_id,
+        ));
+    }
     let state = status
         .get("status")
         .and_then(Value::as_str)
@@ -1505,7 +1528,7 @@ pub fn plan_svs_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         SvsWant::Status => {
             let status = client.job_status(&args.job_id)?;
             Plan::SvsJob {
-                data: status_summary(&status)?,
+                data: status_summary(&status, &args.job_id)?,
             }
         }
         SvsWant::Receipt => {

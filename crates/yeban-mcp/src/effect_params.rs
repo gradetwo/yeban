@@ -1703,7 +1703,8 @@ const AMP_CAB: EffectGroup = EffectGroup {
             unit: "",
             min: 0.0,
             max: 5.0,
-            default: 1.0,
+            // ISS-MY0WI1FS-29F7A4: match AmpCabParams::DEFAULT.cab_model (CabModel::Bypass == 0).
+            default: 0.0,
             doc: "箱体 IR 型号（0=旁通 1=4x12 British V30 2=4x12 Modern Recto 3=2x12 Fender Twin 4=2x12 Vox AC30 5=8x10 Fuzz Bass；若设备设置 ir_asset 如 ir:cab-4x12-v30 或自定义 WAV 则覆盖内置合成 IR）",
         },
         EffectParam {

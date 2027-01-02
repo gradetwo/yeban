@@ -41,6 +41,7 @@
         "editOnInaudibleTrack",
         "effectParamShadowed",
         "emptyProject",
+        "exportRangeClampedToContentEnd",
         "existingFilesOverwritten",
         "exportClipping",
         "exportEndFixedDurationMinFrame",
