@@ -29,8 +29,8 @@ use yeban_model::{
 use yeban_render::inserts::{UnresolvedReason, resolve_device_param};
 
 use super::error::{
-    Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items, bounded_echo_text, bounded_value_echo,
-    from_model,
+    Fault, MAX_ECHO_LIST_ITEMS, bounded_echo_items, bounded_echo_text, bounded_echo_value,
+    bounded_value_echo, from_model,
 };
 use super::extension_pure::LaneKind;
 use super::humanize::{self, HumanizeModel, StructuredParams};
@@ -18194,12 +18194,13 @@ fn parse_placement_ids(
         .get(PLACEMENT_IDS_FIELD)
         .expect("调用方已确认 placementIds 在场");
     let Some(items) = raw_ids.as_array() else {
+        // T-FIX-2021086: 畸形值回显有界（与标量 placementId 同口径），
+        // 超长输入不得无界放大错误回执。
+        let echoed = bounded_value_echo(raw_ids);
         let message = if kind == PLACEMENT_KIND_REMOVE {
-            format!(
-                "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 必须是字符串数组，实际收到 {raw_ids}"
-            )
+            format!("`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}` 必须是字符串数组，实际收到 {echoed}")
         } else {
-            locale.render(Msg::PlacementIdsNotArray, &[&raw_ids.to_string()])
+            locale.render(Msg::PlacementIdsNotArray, &[&echoed])
         };
         return Err(Fault::invalid_param(
             message,
@@ -18209,7 +18210,7 @@ fn parse_placement_ids(
                     "reason": "invalidPlacementIds",
                     "field": format!("{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}"),
                     "placementKind": kind,
-                    "value": raw_ids,
+                    "value": bounded_echo_value(raw_ids),
                     "hint": "placementIds 写摆放 ULID 字符串数组；整批全部未执行",
                 }),
             ),
@@ -18262,7 +18263,8 @@ fn parse_placement_ids(
         let text = item.as_str().ok_or_else(|| {
             Fault::invalid_param(
                 format!(
-                    "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]` 必须是 ULID 字符串, 实际收到 {item}"
+                    "`{PLACEMENT_FIELD}.{PLACEMENT_IDS_FIELD}[{index}]` 必须是 ULID 字符串, 实际收到 {}",
+                    bounded_value_echo(item)
                 ),
                 with_batch_counts(
                     kind,
@@ -18272,16 +18274,20 @@ fn parse_placement_ids(
                         "placementKind": kind,
                         "batchIndex": index,
                         "index": index,
-                        "value": item,
+                        "value": bounded_echo_value(item),
                         "hint": "placementIds 每项写已有摆放的 ULID 字符串；整批全部未执行",
                     }),
                 ),
             )
         })?;
         let placement_id = EntityId::from_str(text).map_err(|error| {
+            // T-FIX-2021086: 与标量 placementId 共用 bounded_echo 截断，
+            // message 与 data.placementId 均有界（下游 detail/nextStep
+            // 由此派生，一并有界）；短非法 id 文案不变。
+            let echoed = bounded_echo(text);
             Fault::invalid_param(
                 format!(
-                    "批量 {kind} 第 {index} 个 placementId `{text}` 不是合法 ULID: {error}；整批 {total} 条全部未{verb}"
+                    "批量 {kind} 第 {index} 个 placementId `{echoed}` 不是合法 ULID: {error}；整批 {total} 条全部未{verb}"
                 ),
                 with_batch_counts(
                     kind,
@@ -18291,7 +18297,7 @@ fn parse_placement_ids(
                         "placementKind": kind,
                         "batchIndex": index,
                         "index": index,
-                        "placementId": text,
+                        "placementId": echoed,
                         "affectedIdCount": total,
                         "hint": "用 `yeban_query_project` 核对 tracks[].clips 的实际 placementId；整批全部未执行",
                     }),
@@ -20956,7 +20962,9 @@ mod name_guard_tests {
 
 #[cfg(test)]
 mod batch_ids_limit_tests {
-    use super::{MAX_BATCH_IDS, parse_ops, resolve_batch_move};
+    use super::{
+        MAX_BATCH_IDS, parse_ops, parse_placement_ids, require_placement_id, resolve_batch_move,
+    };
     use crate::domain::error::Fault;
     use serde_json::json;
     use yeban_model::{EntityId, YebanProjectV1};
@@ -21017,6 +21025,91 @@ mod batch_ids_limit_tests {
             format!("{fault:?}").contains("batchTooLarge"),
             "批量 move 拒绝必须点名 batchTooLarge: {fault:?}"
         );
+    }
+
+    /// ISS-MYC0704N-55ECA5：批量 remove 的非法 `placementIds` 元素超长时
+    /// 错误回执不得无界回显原值（曾 50k 输入 → 252KB 响应、原值出现
+    /// 5 次）；须与标量 `placementId` 同口径有界截断，拒绝语义不变。
+    #[test]
+    fn batch_placement_ids_overlong_element_echo_is_bounded() {
+        let overlong = "Y".repeat(50_000);
+        let object = json!({ "kind": "remove", "placementIds": [overlong] });
+        let fault = parse_placement_ids(
+            object.as_object().expect("object"),
+            crate::locale::Locale::default(),
+            "remove",
+        )
+        .expect_err("超长非法 placementIds 元素必须拒绝");
+        let Fault::Domain { message, data, .. } = &fault else {
+            panic!("必须是领域失败: {fault:?}");
+        };
+        let data = data.as_ref().expect("错误必须带 data");
+        assert_eq!(data["reason"], json!("invalidPlacementId"));
+        assert_eq!(data["stateChanged"], json!(false));
+        // 完整原值不得出现在 message / data 任一处；总长度须披露。
+        let rendered = format!("{message}{data}");
+        assert!(
+            !rendered.contains(&overlong),
+            "完整超长原值不得回显 (message {} 字符)",
+            message.chars().count()
+        );
+        assert!(
+            message.contains("50000 chars total"),
+            "message 必须披露总长度: {message}"
+        );
+        assert!(
+            message.chars().count() < 400,
+            "message 必须有界, 实际 {} 字符",
+            message.chars().count()
+        );
+        let echoed = data["placementId"].as_str().expect("placementId 是字符串");
+        assert!(
+            echoed.chars().count() < 100 && echoed.contains("50000 chars total"),
+            "data.placementId 必须有界截断: {echoed}"
+        );
+        assert!(
+            data.to_string().chars().count() < 1000,
+            "data 整体必须有界, 实际 {} 字符",
+            data.to_string().chars().count()
+        );
+        // 标量 placementId 同输入同口径：有界且披露总长度。
+        let scalar = json!({ "placementId": overlong });
+        let scalar_fault = require_placement_id(scalar.as_object().expect("object"), "remove")
+            .expect_err("超长非法标量 placementId 必须拒绝");
+        let Fault::Domain {
+            message: scalar_message,
+            ..
+        } = &scalar_fault
+        else {
+            panic!("必须是领域失败: {scalar_fault:?}");
+        };
+        assert!(!scalar_message.contains(&overlong));
+        assert!(scalar_message.contains("50000 chars total"));
+        assert!(scalar_message.chars().count() < 400);
+        // 同函数兄弟回显点：placementIds 非数组（超长字符串）与
+        // 元素非字符串（超长嵌套值）同样有界。
+        for bad in [
+            json!({ "kind": "remove", "placementIds": overlong }),
+            json!({ "kind": "remove", "placementIds": [[overlong]] }),
+        ] {
+            let fault = parse_placement_ids(
+                bad.as_object().expect("object"),
+                crate::locale::Locale::default(),
+                "remove",
+            )
+            .expect_err("畸形 placementIds 必须拒绝");
+            let rendered = format!("{fault:?}");
+            assert!(
+                !rendered.contains(&overlong),
+                "兄弟回显点不得回显完整原值 ({} 字符)",
+                rendered.chars().count()
+            );
+            assert!(
+                rendered.chars().count() < 2000,
+                "兄弟回显点必须有界, 实际 {} 字符",
+                rendered.chars().count()
+            );
+        }
     }
 
     /// ISS-MY9VVMPH-EF2034：5 个多选 op 的 unknown-field 错误，

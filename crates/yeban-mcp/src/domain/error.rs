@@ -55,6 +55,24 @@ pub(crate) fn bounded_value_echo(raw: &Value) -> String {
     }
 }
 
+/// 畸形 JSON 值的有界回显（JSON 形态，T-FIX-2021086）：错误 `data`
+/// 里的 `value` 回显用——短输入原样保留（类型不变），超长字符串/
+/// 嵌套值收成 [`bounded_echo`] 截断文本，不随输入线性放大回执。
+pub(crate) fn bounded_echo_value(raw: &Value) -> Value {
+    match raw.as_str() {
+        Some(text) => Value::String(bounded_echo(text)),
+        None => {
+            let text = raw.to_string();
+            let echoed = bounded_echo(&text);
+            if echoed == text {
+                raw.clone()
+            } else {
+                Value::String(echoed)
+            }
+        }
+    }
+}
+
 /// 领域层失败的两种出口。
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fault {
