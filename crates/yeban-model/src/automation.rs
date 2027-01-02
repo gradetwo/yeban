@@ -386,7 +386,29 @@ impl CompiledAutomationLane {
             return Self::default();
         }
         match project.automation_lane(target) {
-            Some(lane) => Self::from_lane(lane),
+            Some(lane) => {
+                // ISS-MXUJ3ZM4-4BEE55: never let a DeviceParam lane bound to a removed device
+                // silently attach to a different device inserted at the same slot.
+                if let (
+                    AutomationTarget::DeviceParam {
+                        track_id,
+                        slot_index,
+                        ..
+                    },
+                    Some(bound_id),
+                ) = (target, lane.bound_device_id)
+                {
+                    let current_id = project
+                        .tracks
+                        .get(track_id)
+                        .and_then(|t| t.devices.get(*slot_index))
+                        .map(|d| d.id);
+                    if current_id != Some(bound_id) {
+                        return Self::default();
+                    }
+                }
+                Self::from_lane(lane)
+            }
             None => Self::default(),
         }
     }

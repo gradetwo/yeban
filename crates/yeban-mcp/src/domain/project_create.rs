@@ -183,6 +183,13 @@ fn time_signature_object_part(
 
 /// 拍号的一半：十进制整数，且装得进 `u8`。
 fn time_signature_part(text: &str, label: &str) -> Result<u8, Fault> {
+    // ISS-MXVAXMSZ-E06AF6: reject leading '+' or non-digit bytes that `str::parse::<u64>` accepts.
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(invalid(&format!(
+            "`timeSignature` 的{label}必须是纯数字十进制整数, 实际 `{}`",
+            bounded_echo(text)
+        )));
+    }
     let raw = text.parse::<u64>().map_err(|_| {
         invalid(&format!(
             "`timeSignature` 的{label}必须是十进制整数, 实际 `{}`",

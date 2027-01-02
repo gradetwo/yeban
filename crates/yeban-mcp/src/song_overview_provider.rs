@@ -97,12 +97,6 @@ impl ProviderContext {
     }
 }
 
-/// 武装时的样本预算：不限（`0` = 不限，见 [`SampleLimits`] 的字段口径）。
-const UNLIMITED_SAMPLE_LIMITS: SampleLimits = SampleLimits {
-    max_files: 0,
-    max_frames: 0,
-};
-
 /// 整曲总览图的真实 provider：B 线管线 + §8.2 映射 + 整曲哈希缓存。
 #[derive(Debug)]
 pub struct RealSongOverviewProvider {
@@ -233,7 +227,7 @@ impl RealSongOverviewProvider {
             None => PathBuf::from("__no_project__"),
         };
         let resolved = resolve_sampler_path(raw, &anchor)?;
-        let mut cache = TrackSampleCache::with_limits(store, UNLIMITED_SAMPLE_LIMITS);
+        let mut cache = TrackSampleCache::with_limits(store, SampleLimits::default());
         let (load, table) = load_with(
             &resolved,
             engine_hz,
@@ -307,7 +301,7 @@ impl RealSongOverviewProvider {
             engine_hz,
             0,
             false,
-            UNLIMITED_SAMPLE_LIMITS,
+            SampleLimits::default(),
             None,
             external_shift,
         )

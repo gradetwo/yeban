@@ -5956,20 +5956,21 @@ fn build_master_aligned_multi_pass(
     // 目标响度永远无法逼近（同时 normalize 已声明被 targetLufs 覆盖）。
     pass_request.normalize = false;
 
-    let master_has_dynamics = project
-        .tracks
-        .get(&project.master_bus_track_id)
-        .is_some_and(|master| {
-            master.devices.iter().any(|dev| {
-                !dev.bypassed
-                    && dev.params.iter().any(|p| {
-                        let n = p.name.to_ascii_lowercase();
-                        n.starts_with("limiter_")
-                            || n.starts_with("clipper_")
-                            || n.starts_with("mb_")
-                    })
-            })
-        });
+    let master_has_dynamics = request.mastering_clipper_bits.is_some()
+        || project
+            .tracks
+            .get(&project.master_bus_track_id)
+            .is_some_and(|master| {
+                master.devices.iter().any(|dev| {
+                    !dev.bypassed
+                        && dev.params.iter().any(|p| {
+                            let n = p.name.to_ascii_lowercase();
+                            n.starts_with("limiter_")
+                                || n.starts_with("clipper_")
+                                || n.starts_with("mb_")
+                        })
+                })
+            });
 
     let mut pre_gain_db = initial_pre_gain_db;
     let mut passes_json: Vec<Value> = Vec::new();

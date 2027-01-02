@@ -2588,6 +2588,16 @@ fn next_step_for_domain_inner(
                 }),
             }
         }
+        "CONFLICT" if data.get("reason").and_then(Value::as_str) == Some("externalFileChanged") => {
+            json!({
+                "tool": call.tool.name,
+                "arguments": {
+                    "force": true
+                },
+                "needsReplacement": true,
+                "action": "磁盘工程文件在打开/上次保存后已变化或被删除；先核对是否要覆盖外部改动——确认覆盖则带 force:true 重试保存（或另存到新 path），否则重新 yeban_open_project 读取磁盘版本"
+            })
+        }
         "PROPOSAL_NOT_FOUND" => json!({
             "tool": "yeban_list_proposals",
             "arguments": {},

@@ -2045,12 +2045,17 @@ impl DeviceParamAutomation {
             param_index,
         };
         let resolved = applicable_device_param(project, track_id, slot_index, param_index);
+        let current_device_id = resolved.as_ref().map(|(_, device_id, _, _)| *device_id);
         let applicable = resolved.is_some();
         let (param_name, field, static_value) = resolved.map_or_else(
             || (String::new(), None, 0.0),
             |(name, _device_id, field, static_value)| (name, Some(field), static_value),
         );
-        let lane = project.automation_lane(&target);
+        // ISS-MXUJ3ZM4-4BEE55: ignore dangling DeviceParam lanes whose bound_device_id no longer matches the slot.
+        let lane = project.automation_lane(&target).filter(|lane| {
+            lane.bound_device_id
+                .is_none_or(|bound| current_device_id == Some(bound))
+        });
         let (evaluable, points, curve_identity) = match lane {
             None => (false, 0, true),
             Some(lane) if !lane.read_enabled => (false, lane.points.len(), true),

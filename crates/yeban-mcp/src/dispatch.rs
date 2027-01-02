@@ -1329,7 +1329,7 @@ fn is_effectively_read_only(call: &ToolCall, result: Option<&Value>) -> bool {
     // instead of being silently ignored on the no-outputPath path. Without a
     // key nothing is cached (`scoped_idempotency_key` returns `None`), so
     // plain auditions still render fresh every time.
-    if call.tool.name == "yeban_audition_proposal" {
+    if matches!(call.tool.name, "yeban_audition_proposal" | "audio_to_midi") {
         return false;
     }
     if call.tool.side_effect == crate::tools::SideEffect::ReadOnly {

@@ -10369,7 +10369,21 @@ fn expand_clip_level_op(
                 }
                 if let Some(ref mut slide) = note.slide {
                     let mirrored_target = two_axis - i16::from(slide.target_pitch);
-                    slide.target_pitch = mirrored_target.clamp(0, i16::from(MIDI_PITCH_MAX)) as u8;
+                    if !(0..=i16::from(MIDI_PITCH_MAX)).contains(&mirrored_target) {
+                        return Err(fault_json!(
+                            out_of_range,
+                            format!(
+                                "倒影后滑音目标音高越界: axis={axis_display} 把 {} 映到 {mirrored_target} (不在 0..={MIDI_PITCH_MAX})",
+                                slide.target_pitch
+                            ),
+                            "reason": "invertSlideTargetOutOfRange",
+                            "noteId": note_id.to_canonical_string(),
+                            "targetPitch": slide.target_pitch,
+                            "axisPitch": axis_display,
+                            "mirroredTargetPitch": mirrored_target,
+                        ));
+                    }
+                    slide.target_pitch = mirrored_target as u8;
                 }
                 pairs.push(NoteOp::Add {
                     note: Box::new(note),
@@ -10390,7 +10404,7 @@ fn expand_clip_level_op(
                     for (note_id, note) in &scoped {
                         let new_start = lo + hi - note.start_tick - note.duration_ticks;
                         let new_micro = note.micro_timing_ticks.map(i16::saturating_neg);
-                        if note.pitch_bend_curve.is_empty() {
+                        if note.pitch_bend_curve.is_empty() && note.slide.is_none() {
                             out.push(NoteOp::SetTiming {
                                 note_id: *note_id,
                                 start_tick: new_start,
@@ -10415,6 +10429,10 @@ fn expand_clip_level_op(
                             updated.start_tick = new_start;
                             updated.micro_timing_ticks = new_micro;
                             updated.pitch_bend_curve = reversed_curve;
+                            // ISS-MY24RFKY-8746E0: retrograde mirrors slide direction (pitch <-> target_pitch).
+                            if let Some(ref mut slide) = updated.slide {
+                                std::mem::swap(&mut updated.pitch, &mut slide.target_pitch);
+                            }
                             out.push(NoteOp::Delete {
                                 note_id: *note_id,
                                 clip_id: None,

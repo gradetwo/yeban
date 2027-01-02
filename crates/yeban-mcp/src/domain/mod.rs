@@ -12662,6 +12662,18 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         domain.export_sandbox_project_path(),
         "wav",
     )?;
+    // ISS-MXSLPBP5-FF5F8C: validate parent directory exists even on dryRun, matching plan_record_wav.
+    if let Some(parent) = request.path.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
+    {
+        return Err(fault_json!(
+            io_error,
+            format!("output parent directory does not exist: {}", parent.display()),
+            "reason": "parentDirectoryMissing",
+            "path": request.path.display().to_string(),
+        ));
+    }
     if !arg_bool(call, "overwrite", false) {
         store::ensure_export_target_absent(&request.path)?;
     }
