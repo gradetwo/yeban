@@ -256,7 +256,7 @@ impl DrumVoice {
             self.stick_prev_x = self.stick_lp;
             self.stick_hp = hp;
             impulse = env * self.stick_amp * 0.18;
-            stick_out = env * (0.58 * hp + 0.42 * env) * self.stick_amp;
+            stick_out = env * (0.82 * hp + 0.18 * env) * self.stick_amp;
             self.stick_samples_left -= 1;
         }
 
@@ -463,18 +463,18 @@ impl CoupledTangJieguEngine {
             max_f0: 290.0,
             cavity_ratio: 0.86,
             cavity_gain: 0.508,
-            base_decay_s: 0.253,
-            hi_damp_exp: 1.12,
-            pitch_drop_semi: 2.255,
-            pitch_drop_tau_s: 0.024,
-            stick_ms: 1.8,
-            stick_bright: 0.78,
-            stick_gain: 0.852,
-            rim_gain: 0.905,
-            default_strike_pos: 0.34,
-            out_lp_alpha: 0.62,
-            out_hp_hz: 65.0,
-            output_drive: 0.985,
+            base_decay_s: 0.240,
+            hi_damp_exp: 0.86,
+            pitch_drop_semi: 2.35,
+            pitch_drop_tau_s: 0.022,
+            stick_ms: 2.4,
+            stick_bright: 0.92,
+            stick_gain: 1.28,
+            rim_gain: 1.35,
+            default_strike_pos: 0.38,
+            out_lp_alpha: 0.88,
+            out_hp_hz: 68.0,
+            output_drive: 0.78,
         };
         Self {
             inner: CoupledMembranophoneEngine::new(sr, params),

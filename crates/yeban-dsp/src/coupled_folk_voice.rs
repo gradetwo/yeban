@@ -312,7 +312,7 @@ impl CoupledFolkInstrument {
             Self::TangGeban => 1.05,
             Self::TangSe => 1.08,
             Self::TangKonghou => 1.04,
-            Self::TangBili => 0.90,
+            Self::TangBili => 0.56,
             Self::TangQiangdi => 0.94,
             Self::MorinKhuur => 0.94,
             Self::Zhongruan => 1.08,
@@ -322,7 +322,7 @@ impl CoupledFolkInstrument {
             Self::Lusheng => 0.90,
             Self::Bianzhong => 1.12,
             Self::Bianqing => 1.14,
-            Self::TangSheng => 0.90,
+            Self::TangSheng => 1.05,
             Self::TangFangxiang => 1.06,
             Self::TangJiegu => 1.00,
             Self::TangZheng => 1.02,
@@ -2152,9 +2152,21 @@ impl CoupledFolkVoice {
         if inst.is_plucked() || inst.is_percussive() {
             // CC74 明亮度一阶低通混合（CC74=0 柔和暗润，CC74=64 接近原声，CC74=127 清脆明亮）
             let lp_alpha = if inst.is_percussive() {
-                (0.18 + 0.78 * self.brightness_smooth).clamp(0.16, 0.98)
+                // CC74=64 (0.5) 保持近透明 0.90，仅调低 CC74 时柔化敲击高频
+                let b = self.brightness_smooth.clamp(0.0, 1.0);
+                if b >= 0.5 {
+                    (0.90 + 0.18 * (b - 0.5)).clamp(0.90, 0.99)
+                } else {
+                    (0.18 + 1.44 * b).clamp(0.18, 0.90)
+                }
             } else {
-                (0.08 + 0.84 * self.brightness_smooth * self.brightness_smooth).clamp(0.06, 0.96)
+                // CC74=64 (0.5) 保持 0.82（~10 kHz 近透明），保留木拨与丝弦清脆泛音
+                let b = self.brightness_smooth.clamp(0.0, 1.0);
+                if b >= 0.5 {
+                    (0.82 + 0.32 * (b - 0.5)).clamp(0.82, 0.98)
+                } else {
+                    (0.10 + 1.44 * b).clamp(0.10, 0.82)
+                }
             };
             self.tone_lp_l += lp_alpha * (l - self.tone_lp_l);
             self.tone_lp_r += lp_alpha * (r - self.tone_lp_r);

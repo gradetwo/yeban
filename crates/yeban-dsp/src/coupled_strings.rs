@@ -1502,11 +1502,11 @@ pub struct CoupledTangQuxiangPipaEngine {
 impl CoupledTangQuxiangPipaEngine {
     /// 唐代四弦曲项大拨默认物理参数（浑厚、古朴、大共鸣箱、宽面木拨）。
     pub const DEFAULT_PARAMS: CalibratedPluckParams = CalibratedPluckParams {
-        loop_gain: 0.9972,
-        lp_alpha: 0.115,
-        pluck_pos: 0.155,
-        hardness: 0.56,
-        body_lp_alpha: 0.38,
+        loop_gain: 0.9974,
+        lp_alpha: 0.068,
+        pluck_pos: 0.145,
+        hardness: 0.68,
+        body_lp_alpha: 0.16,
     };
 
     /// 以默认唐曲项四弦物理参数构造引擎。
@@ -1541,8 +1541,8 @@ impl CoupledTangQuxiangPipaEngine {
             eq_cavity_r: TangBodyPeakEq::peaking(155.0, 1.35, 3.6, fs),
             eq_belly_l: TangBodyPeakEq::peaking(460.0, 1.00, 2.2, fs),
             eq_belly_r: TangBodyPeakEq::peaking(460.0, 1.00, 2.2, fs),
-            eq_tame_l: TangBodyPeakEq::peaking(2500.0, 0.95, -3.2, fs),
-            eq_tame_r: TangBodyPeakEq::peaking(2500.0, 0.95, -3.2, fs),
+            eq_tame_l: TangBodyPeakEq::peaking(2150.0, 1.05, 2.2, fs),
+            eq_tame_r: TangBodyPeakEq::peaking(2150.0, 1.05, 2.2, fs),
             out_lp_l: 0.0,
             out_lp_r: 0.0,
             dc_l: DcBlocker::new(),
@@ -1647,9 +1647,9 @@ impl CoupledTangQuxiangPipaEngine {
         let k_lo = self.thump.process(te);
         let n_raw = self.next_noise() * self.bachi_env;
         self.bachi_env *= self.bachi_decay;
-        self.bachi_lp += 0.16 * (n_raw - self.bachi_lp);
-        let bachi_l = k_lo * 0.30 + self.bachi_lp * 0.24;
-        let bachi_r = k_lo * 0.28 + self.bachi_lp * 0.22;
+        self.bachi_lp += 0.38 * (n_raw - self.bachi_lp);
+        let bachi_l = k_lo * 0.28 + self.bachi_lp * 0.36;
+        let bachi_r = k_lo * 0.26 + self.bachi_lp * 0.34;
 
         // 曲项短阔大共鸣箱三段声学塑形
         let shaped_l = self.eq_tame_l.process(
