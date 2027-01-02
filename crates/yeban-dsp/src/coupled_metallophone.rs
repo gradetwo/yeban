@@ -449,9 +449,9 @@ impl BianqingSlot {
 
         // 清脆木槌击石瞬态（0.9–2.2 ms）
         let dur_ms = 2.2 - 1.2 * hard;
-        self.click_len = ((dur_ms * 0.001 * sr) as usize).max(12);
+        self.click_len = ((dur_ms * 0.001 * sr) as usize).max(24);
         self.click_rem = self.click_len;
-        self.click_amp = vel * (0.09 + 0.15 * hard) * params.click_mix.clamp(0.2, 1.8);
+        self.click_amp = vel * (0.055 + 0.095 * hard) * params.click_mix.clamp(0.2, 1.8);
         self.age_s = 0.0;
         self.active = true;
     }
@@ -687,10 +687,10 @@ impl FangxiangSlot {
         let vel = velocity.clamp(0.05, 1.0);
         let nyq = 0.45 * sr;
 
-        let n_mal = ((p.mallet_ms * 0.001 * sr) as usize).clamp(8, 128);
+        let n_mal = ((p.mallet_ms * 0.001 * sr) as usize).clamp(24, 160);
         self.mallet_left = n_mal;
         self.mallet_total = n_mal;
-        self.mallet_amp = p.mallet_gain * libm::powf(vel, 1.15);
+        self.mallet_amp = p.mallet_gain * 0.34 * libm::powf(vel, 1.15);
         self.mallet_bright = (p.mallet_bright * (0.72 + 0.35 * vel)).clamp(0.20, 0.95);
         self.mallet_lp = 0.0;
 
@@ -729,8 +729,8 @@ impl FangxiangSlot {
             self.modes[i].r = r;
             self.modes[i].gain = gain;
             self.modes[i].pan = if i % 2 == 0 { 0.46 } else { 0.54 };
-            self.modes[i].u *= 0.12;
-            self.modes[i].v = self.modes[i].v * 0.12 + 0.085;
+            self.modes[i].u *= 0.52;
+            self.modes[i].v = self.modes[i].v * 0.52 + 0.36;
         }
     }
 
@@ -743,10 +743,10 @@ impl FangxiangSlot {
         if self.mallet_left > 0 {
             let idx = self.mallet_total - self.mallet_left;
             let ph = (idx as f32 + 0.5) / self.mallet_total as f32;
-            let env = libm::sinf(core::f32::consts::PI * ph);
+            let env = 0.5 * (1.0 - libm::cosf(core::f32::consts::TAU * ph));
             let n = self.next_noise();
-            self.mallet_lp += self.mallet_bright * (n - self.mallet_lp);
-            click = env * (0.78 * self.mallet_lp + 0.22 * env) * self.mallet_amp * 0.42;
+            self.mallet_lp += (self.mallet_bright * 0.65) * (n - self.mallet_lp);
+            click = env * (0.68 * self.mallet_lp + 0.32 * env) * self.mallet_amp * 0.36;
             self.mallet_left -= 1;
         }
         let mut l = click;
@@ -760,7 +760,7 @@ impl FangxiangSlot {
             let v_n = m.r * (m.s * m.u + m.c * m.v);
             m.u = u_n;
             m.v = v_n;
-            let out = u_n * m.gain * 0.30;
+            let out = u_n * m.gain * 0.56;
             l += out * (1.0 - m.pan);
             r += out * m.pan;
             e += u_n * u_n + v_n * v_n;
@@ -995,8 +995,8 @@ impl TongboSlot {
             self.modes[i].r = r;
             self.modes[i].gain = g;
             self.modes[i].pan = 0.42 + 0.16 * ((i % 3) as f32 * 0.5);
-            self.modes[i].u *= 0.15;
-            self.modes[i].v = self.modes[i].v * 0.15 + (0.09 + 0.03 * ((i % 2) as f32));
+            self.modes[i].u *= 0.55;
+            self.modes[i].v = self.modes[i].v * 0.55 + (0.10 + 0.03 * ((i % 2) as f32));
         }
     }
 

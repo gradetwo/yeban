@@ -253,7 +253,7 @@ impl TangPaibanEngine {
         }
         let noise = self.rng.next_bipolar();
         // 平滑硬木撞击脉冲：冲击波 + 极短宽带木纹接触噪声
-        let raw_exc = trig * 1.8 + self.exc_env * (0.45 + 0.55 * self.hl_noise_scale * noise);
+        let raw_exc = trig * 0.55 + self.exc_env * (0.50 + 0.50 * self.hl_noise_scale * noise);
         self.exc_env *= self.exc_decay;
         let lp_a = ((0.28 + 0.34 * self.brightness) * self.hl_lp_scale).clamp(0.20, 0.85);
         self.exc_lp += lp_a * (raw_exc - self.exc_lp);
@@ -317,7 +317,7 @@ impl TangGebanEngine {
             modes,
             queue: ClapperBurstQueue::new(),
             exc_env: 0.0,
-            exc_decay: libm::expf(-1.0 / (0.00028 * sr)),
+            exc_decay: libm::expf(-1.0 / (0.00085 * sr)),
             exc_lp: 0.0,
             brightness: 0.85,
             rng: WoodRng::new(0x4745_4241),
@@ -330,7 +330,7 @@ impl TangGebanEngine {
             hl_drive: 3.2,
         };
         // 40 维 HL 标定参数（清脆玲珑歌板、消除弱击哑音、零削波）
-        eng.set_hl_scales(0.85171, 0.85942, 1.17533, 1.29743, 1.53386, 1.47278);
+        eng.set_hl_scales(1.42, 0.92, 1.05, 1.12, 1.85, 1.65);
         eng
     }
 
@@ -358,7 +358,7 @@ impl TangGebanEngine {
         self.hl_hi_scale = hi_scale.clamp(0.50, 1.85);
         self.hl_lp_scale = lp_scale.clamp(0.55, 1.75);
         self.hl_noise_scale = noise_scale.clamp(0.40, 1.80);
-        self.hl_drive = (3.2 * drive_scale).clamp(1.5, 5.8);
+        self.hl_drive = (4.2 * drive_scale).clamp(1.5, 8.2);
     }
 
     /// 复位共振器状态。
@@ -398,7 +398,7 @@ impl TangGebanEngine {
             self.exc_env = (self.exc_env + trig * 1.25).min(2.0);
         }
         let noise = self.rng.next_bipolar();
-        let raw_exc = trig * 1.65 + self.exc_env * (0.40 + 0.60 * self.hl_noise_scale * noise);
+        let raw_exc = trig * 0.35 + self.exc_env * (0.55 + 0.45 * self.hl_noise_scale * noise);
         self.exc_env *= self.exc_decay;
         let lp_a = ((0.42 + 0.34 * self.brightness) * self.hl_lp_scale).clamp(0.30, 0.90);
         self.exc_lp += lp_a * (raw_exc - self.exc_lp);

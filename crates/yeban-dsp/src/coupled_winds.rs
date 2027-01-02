@@ -834,9 +834,9 @@ impl CoupledSuonaEngine {
         let tc_tgt = ctrl.tongue_contact.clamp(0.0, 1.0);
         // 舌尖触片阻尼快响应（~0.35 ms），保证吐音止振干脆且零爆音
         let tc_alpha = if tc_tgt >= self.tongue_smooth {
-            0.065
+            0.018
         } else {
-            0.090
+            0.026
         };
         self.tongue_smooth += tc_alpha * (tc_tgt - self.tongue_smooth);
         let tc = self.tongue_smooth;
@@ -920,7 +920,7 @@ impl CoupledSuonaEngine {
 
         // 哨片导纳随气压平滑归零，并在舌尖触片时强截断气道（保留口腔蓄压，撤舌瞬间爆发干脆“吐”音头）
         let pm_drop = ((self.pm_smooth - pm_tgt) / 0.05).clamp(0.0, 1.0);
-        let g_reed_eff = self.params.g_reed_0 * libm::powf(release_gate, 0.90) * (1.0 - 0.88 * tc);
+        let g_reed_eff = self.params.g_reed_0 * libm::powf(release_gate, 0.90) * (1.0 - 0.72 * tc);
         let zeta_eff = (zeta_r
             + 0.55 * (1.0 - release_gate)
             + 0.36 * pm_drop
@@ -1836,13 +1836,13 @@ impl CoupledHulusiEngine {
         eps_beat: 0.032,
         f_c_holes: 1180.0,
         alpha_wall: 0.024,
-        formant1_hz: 430.0,
-        formant1_q: 1.35,
-        formant1_gain: 0.68,
-        formant2_hz: 1020.0,
-        formant2_q: 1.50,
-        formant2_gain: 0.74,
-        rad_lp_hz: 2820.0,
+        formant1_hz: 360.0,
+        formant1_q: 1.45,
+        formant1_gain: 0.92,
+        formant2_hz: 780.0,
+        formant2_q: 1.40,
+        formant2_gain: 0.56,
+        rad_lp_hz: 1920.0,
         rad_hp_hz: 185.0,
         reed_drive: 0.79,
         gd_offset_samples: 11.60,
@@ -1857,7 +1857,7 @@ impl CoupledHulusiEngine {
             melody: CylindricalReedPipe::new(sr, Self::CFG, 0x4855_4C55),
             drone: CylindricalReedPipe::new(sr, Self::CFG, 0x4855_4452),
             drone_freq_hz: 293.66,
-            drone_mix: 0.11,
+            drone_mix: 0.17,
             base_cfg: Self::CFG,
         }
     }
@@ -1935,14 +1935,14 @@ impl CoupledBawuEngine {
         zeta_reed: 0.54,
         eps_beat: 0.028,
         f_c_holes: 1280.0,
-        alpha_wall: 0.022,
-        formant1_hz: 520.0,
-        formant1_q: 1.38,
-        formant1_gain: 0.62,
-        formant2_hz: 1260.0,
-        formant2_q: 1.58,
-        formant2_gain: 0.67,
-        rad_lp_hz: 2990.0,
+        alpha_wall: 0.018,
+        formant1_hz: 580.0,
+        formant1_q: 1.42,
+        formant1_gain: 0.74,
+        formant2_hz: 1420.0,
+        formant2_q: 1.62,
+        formant2_gain: 0.78,
+        rad_lp_hz: 3180.0,
         rad_hp_hz: 175.0,
         reed_drive: 0.75,
         gd_offset_samples: 10.74,
@@ -2005,16 +2005,16 @@ impl CoupledLushengEngine {
         g_reed_0: 0.42,
         f_reed: 2450.0,
         zeta_reed: 0.64,
-        eps_beat: 0.044,
-        f_c_holes: 1750.0,
-        alpha_wall: 0.024,
-        formant1_hz: 740.0,
-        formant1_q: 1.55,
-        formant1_gain: 0.62,
-        formant2_hz: 2080.0,
-        formant2_q: 1.65,
-        formant2_gain: 0.94,
-        rad_lp_hz: 5000.0,
+        eps_beat: 0.058,
+        f_c_holes: 1920.0,
+        alpha_wall: 0.020,
+        formant1_hz: 860.0,
+        formant1_q: 1.60,
+        formant1_gain: 0.66,
+        formant2_hz: 2480.0,
+        formant2_q: 1.72,
+        formant2_gain: 1.15,
+        rad_lp_hz: 6200.0,
         rad_hp_hz: 210.0,
         reed_drive: 0.86,
         gd_offset_samples: 8.12,
@@ -2028,7 +2028,7 @@ impl CoupledLushengEngine {
         Self {
             lead: CylindricalReedPipe::new(sr, Self::CFG, 0x4C55_5348),
             symp: CylindricalReedPipe::new(sr, Self::CFG, 0x4C55_5359),
-            symp_mix: 0.14,
+            symp_mix: 0.24,
             base_cfg: Self::CFG,
         }
     }
@@ -3629,11 +3629,11 @@ impl CoupledMiaoDatongxiaoEngine {
         DongxiaoParams {
             g_jet_0: 0.5691,
             b_jet_ratio: 0.5217,
-            f_emb_inertance: 1668.5,
-            alpha_bamboo: 0.0151,
-            f_c_holes: 1644.1,
-            kappa_velvet: 0.0808,
-            f_velvet_lp: 1584.8,
+            f_emb_inertance: 1240.0,
+            alpha_bamboo: 0.0215,
+            f_c_holes: 1180.0,
+            kappa_velvet: 0.055,
+            f_velvet_lp: 1080.0,
             kappa_lip: 0.16,
         }
     }
@@ -3758,11 +3758,11 @@ impl CoupledTangDongxiaoEngine {
         DongxiaoParams {
             g_jet_0: 0.57,
             b_jet_ratio: 0.50,
-            f_emb_inertance: 2150.0,
-            alpha_bamboo: 0.0155,
-            f_c_holes: 2050.0,
-            kappa_velvet: 0.118,
-            f_velvet_lp: 2250.0,
+            f_emb_inertance: 2620.0,
+            alpha_bamboo: 0.0142,
+            f_c_holes: 2520.0,
+            kappa_velvet: 0.205,
+            f_velvet_lp: 3050.0,
             kappa_lip: 0.18,
         }
     }
