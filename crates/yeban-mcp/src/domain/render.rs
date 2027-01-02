@@ -6338,7 +6338,7 @@ fn master_pcm_cache_key(
     let hasfb = FROZEN_BAKE_PCM.with(|slot| slot.borrow().as_ref().is_some_and(|m| !m.is_empty()));
     let _ = write!(
         key,
-        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
+        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|rms={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}|fb={fb}|hasfb={hasfb}",
         request.sample_rate.hz(),
         request.frames,
         request.duration_seconds_bits,
@@ -6346,6 +6346,10 @@ fn master_pcm_cache_key(
         request.end_tick,
         request.normalize,
         request.target_lufs_bits,
+        // T-FIX-2021053：targetRmsDb 决定预母带里 normalize 是否生效
+        // （normalize_active），并影响 normalize_applied/truePeakTrimDb；
+        // 漏进键会让组合请求的缓存污染后续纯 normalize 或反之。
+        request.target_rms_db_bits,
         request.mastering_clipper_bits,
         request.target_true_peak_db_bits,
         request.tolerance_lu_bits,
