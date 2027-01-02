@@ -1921,8 +1921,8 @@ impl CoupledGuzhengEngine {
         self.out_lp_l = (1.0 - a) * (raw_l + hf_sparkle) + a * self.out_lp_l;
         self.out_lp_r = (1.0 - a) * (raw_r + hf_sparkle * 0.94) + a * self.out_lp_r;
         (
-            self.dc_l.process(self.out_lp_l * 0.60),
-            self.dc_r.process(self.out_lp_r * 0.60),
+            0.92 * libm::tanhf((self.dc_l.process(self.out_lp_l * 0.11)) / 0.92),
+            0.92 * libm::tanhf((self.dc_r.process(self.out_lp_r * 0.11)) / 0.92),
         )
     }
 }
@@ -2747,7 +2747,7 @@ impl CoupledZhongruanEngine {
     ) {
         let s = string_idx.min(3);
         let clamped_f = freq_hz.clamp(92.0, 1200.0);
-        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.88;
+        let amp = (0.08 + 0.92 * velocity.clamp(0.05, 1.0)) * 0.92;
         self.strings[s].pluck(
             clamped_f,
             amp,
@@ -2888,7 +2888,7 @@ impl CoupledTangZhengEngine {
         let idx = self.next_slot % 6;
         self.next_slot = (idx + 1) % 6;
         let f = freq_hz.clamp(110.0, 1480.0);
-        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.86;
+        let amp = (0.08 + 0.92 * velocity.clamp(0.05, 1.0)) * 0.90;
         self.strings[idx].pluck(
             f,
             amp,
@@ -3036,7 +3036,7 @@ impl CoupledTangRuanxianEngine {
     ) {
         let s = string_idx.min(3);
         let clamped_f = freq_hz.clamp(98.0, 1100.0);
-        let amp = (0.34 + 0.56 * velocity.clamp(0.05, 1.0)) * 0.88;
+        let amp = (0.08 + 0.92 * velocity.clamp(0.05, 1.0)) * 0.92;
         self.strings[s].pluck(
             clamped_f,
             amp,

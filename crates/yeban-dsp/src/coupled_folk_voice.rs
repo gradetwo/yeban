@@ -1399,18 +1399,18 @@ impl CoupledFolkVoice {
 
         // 2. 分乐器逐样本物理驱动（吹管将 CC2/CC11 映射到起振甜点区间 + 响度曲线，避免低 CC 掉出物理起振阈值）
         let wind_dyn_cc = (self.expr_smooth * self.breath_cc_smooth).clamp(0.15, 1.35);
-        let wind_level_scale = (0.36 + 0.64 * wind_dyn_cc.min(1.22)).clamp(0.28, 1.18);
+        let wind_level_scale = (0.20 + 0.84 * wind_dyn_cc.min(1.22)).clamp(0.18, 1.20);
         let mut is_mono_wind = false;
         let (mut l, mut r) = match &mut self.engine {
             CoupledEngineSlot::Suona(eng) => {
                 is_mono_wind = true;
                 let atk_s = 0.022_f32;
-                let rel_s = 0.150_f32;
+                let rel_s = 0.280_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
                 } else {
-                    1.0 - libm::expf(-4.0 / (rel_s * self.sr).max(32.0))
+                    1.0 - libm::expf(-1.8 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
 
@@ -1428,7 +1428,7 @@ impl CoupledFolkVoice {
                     .clamp(0.0, 1.08);
                 let open_holes = suona_open_holes(inst_f0);
                 let lip_bend =
-                    (-0.28 * turn_u + (self.brightness_smooth - 0.5) * 0.18).clamp(-0.65, 0.22);
+                    (-0.04 * turn_u + (self.brightness_smooth - 0.5) * 0.14).clamp(-0.45, 0.22);
                 let vocal_formant = 620.0 + 660.0 * self.brightness_smooth;
                 let ctrl = SuonaControl {
                     breath_pressure: pressure,
@@ -1466,7 +1466,7 @@ impl CoupledFolkVoice {
                     .clamp(0.0, 1.15);
                 // CC74=0 俯吹暗沉 (+0.42), CC74=127 仰吹明亮 (-0.14)
                 let shade =
-                    (0.42 - 0.56 * self.brightness_smooth + 0.12 * turn_u).clamp(-0.18, 0.58);
+                    (0.42 - 0.56 * self.brightness_smooth + 0.02 * turn_u).clamp(-0.18, 0.58);
                 let ctrl = XunControl {
                     breath_pressure: pressure,
                     target_hz: inst_f0,
@@ -1560,18 +1560,20 @@ impl CoupledFolkVoice {
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
 
+                let bow_dyn = (self.expr_smooth * self.breath_cc_smooth).clamp(0.18, 1.30);
+                let force_track = libm::powf(bow_dyn.clamp(0.32, 1.25), 0.72);
                 let bow_vel = if self.gate {
                     self.bow_dir
                         * (0.15 + 0.14 * self.vel_norm)
-                        * self.expr_smooth
-                        * self.breath_cc_smooth
+                        * (0.48 + 0.56 * bow_dyn)
                         * self.breath_env
                 } else {
                     0.0
                 };
                 let bow_force = if self.gate {
-                    (0.15 + 0.11 * self.vel_norm)
-                        * (0.72 + 0.63 * self.brightness_smooth)
+                    (0.14 + 0.10 * self.vel_norm)
+                        * force_track
+                        * (0.74 + 0.56 * self.brightness_smooth)
                         * self.breath_env
                 } else {
                     0.0
@@ -1586,7 +1588,9 @@ impl CoupledFolkVoice {
                 } else {
                     eng.set_bow_expression(bow_vel, bow_force);
                 }
-                eng.process_sample()
+                let (el, er) = eng.process_sample();
+                let bow_out_scale = (0.28 + 0.78 * bow_dyn.min(1.22)).clamp(0.24, 1.18);
+                (el * bow_out_scale, er * bow_out_scale)
             }
             CoupledEngineSlot::Guqin(eng) => eng.process_sample(),
             CoupledEngineSlot::Pipa(eng) => {
@@ -1730,12 +1734,12 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangQiangdi(eng) => {
                 is_mono_wind = true;
                 let atk_s = 0.028_f32;
-                let rel_s = 0.155_f32;
+                let rel_s = 0.280_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
                 } else {
-                    1.0 - libm::expf(-3.8 / (rel_s * self.sr).max(32.0))
+                    1.0 - libm::expf(-2.2 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
 
@@ -1780,17 +1784,19 @@ impl CoupledFolkVoice {
                     1.0 - libm::expf(-3.8 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
+                let bow_dyn = (self.expr_smooth * self.breath_cc_smooth).clamp(0.18, 1.30);
+                let force_track = libm::powf(bow_dyn.clamp(0.32, 1.25), 0.72);
                 let bow_vel = if self.gate {
                     self.bow_dir
                         * (0.12 + 0.12 * self.vel_norm)
-                        * self.expr_smooth
-                        * self.breath_cc_smooth
+                        * (0.48 + 0.56 * bow_dyn)
                         * self.breath_env
                 } else {
                     0.0
                 };
                 let bow_force = if self.gate {
-                    (0.18 + 0.14 * self.vel_norm)
+                    (0.17 + 0.13 * self.vel_norm)
+                        * force_track
                         * (0.76 + 0.48 * self.brightness_smooth)
                         * self.breath_env
                 } else {
@@ -1806,7 +1812,9 @@ impl CoupledFolkVoice {
                 } else {
                     eng.set_bow_expression(bow_vel, bow_force);
                 }
-                eng.process_sample()
+                let (ml, mr) = eng.process_sample();
+                let bow_out_scale = (0.28 + 0.78 * bow_dyn.min(1.22)).clamp(0.24, 1.18);
+                (ml * bow_out_scale, mr * bow_out_scale)
             }
             CoupledEngineSlot::Zhongruan(eng) => {
                 if self.art_mode_lunzhi && self.gate {
@@ -1867,12 +1875,12 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Hulusi(eng) => {
                 is_mono_wind = true;
                 let atk_s = 0.036_f32;
-                let rel_s = 0.165_f32;
+                let rel_s = 0.300_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
                 } else {
-                    1.0 - libm::expf(-3.8 / (rel_s * self.sr).max(32.0))
+                    1.0 - libm::expf(-1.8 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
                 let tongue = if self.tongue_timer_s > 0.0 {
@@ -1888,7 +1896,7 @@ impl CoupledFolkVoice {
                     * breath_mod)
                     .clamp(0.0, 1.05);
                 let lip_bend =
-                    (-0.28 * turn_u + (self.brightness_smooth - 0.5) * 0.14).clamp(-0.60, 0.20);
+                    (-0.04 * turn_u + (self.brightness_smooth - 0.5) * 0.14).clamp(-0.40, 0.20);
                 let vocal_formant = 760.0 + 480.0 * self.brightness_smooth;
                 let ctrl = SuonaControl {
                     breath_pressure: pressure,
@@ -1909,12 +1917,12 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Bawu(eng) => {
                 is_mono_wind = true;
                 let atk_s = 0.038_f32;
-                let rel_s = 0.175_f32;
+                let rel_s = 0.310_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
                 } else {
-                    1.0 - libm::expf(-3.8 / (rel_s * self.sr).max(32.0))
+                    1.0 - libm::expf(-1.8 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
                 let tongue = if self.tongue_timer_s > 0.0 {
@@ -1930,7 +1938,7 @@ impl CoupledFolkVoice {
                     * breath_mod)
                     .clamp(0.0, 1.05);
                 let lip_bend =
-                    (-0.32 * turn_u + (self.brightness_smooth - 0.5) * 0.14).clamp(-0.65, 0.20);
+                    (-0.04 * turn_u + (self.brightness_smooth - 0.5) * 0.14).clamp(-0.40, 0.20);
                 let vocal_formant = 640.0 + 440.0 * self.brightness_smooth;
                 let ctrl = SuonaControl {
                     breath_pressure: pressure,
@@ -1951,12 +1959,12 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::Lusheng(eng) => {
                 is_mono_wind = true;
                 let atk_s = 0.022_f32;
-                let rel_s = 0.135_f32;
+                let rel_s = 0.280_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
                 } else {
-                    1.0 - libm::expf(-4.2 / (rel_s * self.sr).max(32.0))
+                    1.0 - libm::expf(-1.8 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
                 let tongue = if self.tongue_timer_s > 0.0 {
@@ -1972,7 +1980,7 @@ impl CoupledFolkVoice {
                     * breath_mod)
                     .clamp(0.0, 1.12);
                 let lip_bend =
-                    (-0.22 * turn_u + (self.brightness_smooth - 0.5) * 0.16).clamp(-0.50, 0.22);
+                    (-0.04 * turn_u + (self.brightness_smooth - 0.5) * 0.14).clamp(-0.40, 0.22);
                 let vocal_formant = 680.0 + 520.0 * self.brightness_smooth;
                 let ctrl = SuonaControl {
                     breath_pressure: pressure,
@@ -2054,12 +2062,12 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangBei(eng) => {
                 is_mono_wind = true;
                 let atk_s = 0.055_f32;
-                let rel_s = 0.210_f32;
+                let rel_s = 0.320_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
                     1.0 - libm::expf(-3.0 / (atk_s * self.sr).max(16.0))
                 } else {
-                    1.0 - libm::expf(-4.2 / (rel_s * self.sr).max(32.0))
+                    1.0 - libm::expf(-1.8 / (rel_s * self.sr).max(32.0))
                 };
                 self.breath_env += (target_env - self.breath_env) * coeff;
                 let breath_mod = 1.0 + 0.032 * vib_lfo;
@@ -2072,7 +2080,7 @@ impl CoupledFolkVoice {
                     breath_pressure: pressure,
                     fingering_hz: inst_f0,
                     open_holes: 0,
-                    lip_bend: (-0.18 * turn_u).clamp(-0.45, 0.20),
+                    lip_bend: (-0.04 * turn_u).clamp(-0.35, 0.20),
                     vocal_formant_hz: 460.0 + 220.0 * self.brightness_smooth,
                     flutter: 0.0,
                     tongue_contact: 0.0,

@@ -717,7 +717,15 @@ impl CoupledSuonaEngine {
             }
             res
         };
-        let loop_gd = (gd_48k * (self.sample_rate / 48_000.0)).clamp(0.2, 16.0);
+        // 校准中高音区（440–1050 Hz）锥形管口辐射相位补偿，消除 +34c 偏高
+        // 587 Hz 需减 1.15 样本，784 Hz 需减 0.80 样本，392 Hz 需加 0.25 样本
+        let hi_corr = if f0 <= 587.33 {
+            ((f0 - 415.0) / 172.33).clamp(0.0, 1.0) * 1.15
+        } else {
+            1.15 - ((f0 - 587.33) / 196.66).clamp(0.0, 1.2) * 0.35
+        };
+        let lo_corr = ((415.0 - f0) / 120.0).clamp(0.0, 1.0) * 0.25;
+        let loop_gd = ((gd_48k - hi_corr + lo_corr) * (self.sample_rate / 48_000.0)).clamp(0.2, 16.0);
         (raw_rt - loop_gd).clamp(8.0, (MAX_BORE_DELAY - 8) as f32)
     }
 
@@ -1481,11 +1489,11 @@ impl CoupledTangBiliEngine {
     pub fn new(sample_rate: f32) -> Self {
         let sr = sample_rate.max(8_000.0);
         let mut body_svf = SvfResonator::default();
-        body_svf.set_params(520.0, 1.35, sr);
+        body_svf.set_params(430.0, 1.55, sr);
         let mut tragic_svf = SvfResonator::default();
-        tragic_svf.set_params(1220.0, 2.25, sr);
+        tragic_svf.set_params(960.0, 2.55, sr);
         let mut bite_svf = SvfResonator::default();
-        bite_svf.set_params(2450.0, 1.95, sr);
+        bite_svf.set_params(2080.0, 1.90, sr);
         let mut rad_lp2 = SvfResonator::default();
         rad_lp2.set_params(3400.0, 0.70, sr);
         let mut chuff_svf = SvfResonator::default();
@@ -1650,18 +1658,18 @@ impl CoupledTangBiliEngine {
         let even_harm = (sq - self.bore_sq_lp).clamp(-1.6, 1.6);
         let dyn_u = ((self.pm_tail - 0.18) / 0.68).clamp(0.0, 1.20);
         let bore = bore_raw
-            + (0.18 + 0.08 * dyn_u) * even_harm
-            + (0.09 + 0.05 * dyn_u) * bn * sq;
+            + (0.24 + 0.10 * dyn_u) * even_harm
+            + (0.11 + 0.06 * dyn_u) * bn * sq;
 
-        // 5. 竹管大腔底盘（520 Hz）+ 悲烈歌唱哭腔（1220 Hz）+ 高亢穿透亮峰（2450 Hz）
-        let tail_darken = 1.0 - 0.55 * release_drop;
+        // 5. 硬木粗管厚腔（430 Hz）+ 雅乐悲笳鼻腔哭音（960 Hz）+ 粗芦哨沙哑穿透峰（2080 Hz）
+        let tail_darken = 1.0 - 0.58 * release_drop;
         let (_, body_bp, _) = self.body_svf.tick(bore);
         let (_, tragic_bp, _) = self.tragic_svf.tick(bore);
         let (_, bite_bp, _) = self.bite_svf.tick(bore);
-        let shaped = 0.34 * bore
-            + (0.20 + 0.10 * release_drop) * body_bp
-            + (0.64 + 0.20 * dyn_u) * tragic_bp
-            + (0.36 + 0.28 * dyn_u) * tail_darken * bite_bp;
+        let shaped = 0.28 * bore
+            + (0.34 + 0.14 * release_drop) * body_bp
+            + (0.82 + 0.24 * dyn_u) * tragic_bp
+            + (0.28 + 0.22 * dyn_u) * tail_darken * bite_bp;
 
         // 6. 极轻起吹气冲（保持纯净竹管芦哨声，杜绝宽带嘶噪）
         let n_air = self.rng.next_bipolar();
@@ -1671,7 +1679,7 @@ impl CoupledTangBiliEngine {
         let chuff_sig = chuff_bp * 0.005 * self.attack_chuff_env * gate_live;
 
         // 7. 二阶木竹自然辐射低通：保留 2-4.5 kHz 穿透泛音，尾音顺滑暗化
-        let lp_hz = ((2550.0 + 2100.0 * dyn_u) * (1.0 - 0.38 * release_drop)).clamp(1500.0, 4800.0);
+        let lp_hz = ((2100.0 + 1600.0 * dyn_u) * (1.0 - 0.42 * release_drop)).clamp(1300.0, 3900.0);
         self.rad_lp2.set_params(lp_hz, 0.72, sr);
         let (rad_out, _, _) = self.rad_lp2.tick(shaped + chuff_sig);
 
@@ -1714,23 +1722,23 @@ pub struct CoupledTangQiangdiEngine {
 
 impl CoupledTangQiangdiEngine {
     const CFG: CylindricalReedConfig = CylindricalReedConfig {
-        g_reed_0: 0.34,
-        f_reed: 2480.0,
-        zeta_reed: 0.78,
-        eps_beat: 0.098,
-        f_c_holes: 2250.0,
-        alpha_wall: 0.036,
-        formant1_hz: 1040.0,
-        formant1_q: 2.10,
-        formant1_gain: 1.02,
-        formant2_hz: 2320.0,
-        formant2_q: 2.15,
-        formant2_gain: 1.15,
-        rad_lp_hz: 5600.0,
-        rad_hp_hz: 235.0,
-        reed_drive: 0.75,
-        gd_offset_samples: 8.40,
-        gd_slope_per_hz: 0.00015,
+        g_reed_0: 0.33,
+        f_reed: 2880.0,
+        zeta_reed: 0.80,
+        eps_beat: 0.072,
+        f_c_holes: 2850.0,
+        alpha_wall: 0.034,
+        formant1_hz: 1580.0,
+        formant1_q: 1.60,
+        formant1_gain: 0.68,
+        formant2_hz: 3320.0,
+        formant2_q: 2.20,
+        formant2_gain: 1.32,
+        rad_lp_hz: 6800.0,
+        rad_hp_hz: 285.0,
+        reed_drive: 0.68,
+        gd_offset_samples: 7.36,
+        gd_slope_per_hz: -0.00045,
         bend_semis_scale: 1.6,
     };
 
@@ -1792,17 +1800,17 @@ impl CoupledTangQiangdiEngine {
         let play_smooth = play_u * play_u * (3.0 - 2.0 * play_u);
         let mut adj = *ctrl;
         adj.breath_pressure = (play_smooth * (0.58 + 0.19 * pm_in.clamp(0.0, 1.0))).clamp(0.0, 0.78);
-        // 主管 + 轻微失谐副管（~4.2 cents，0.76/0.24 配比）：保留双管苍凉颤韵且不产生 -4 dB 反相抵消坑
-        let a = self.pipe_a.tick_mono(&adj, 1.00120);
-        let b = self.pipe_b.tick_mono(&adj, 0.99880);
-        let mono_core = 0.76 * a + 0.24 * b;
-        let mn = (mono_core * 2.2).clamp(-1.8, 1.8);
+        // 双支细竹管 ~6.8 cents 边塞拍音（0.68/0.32 配比）：清晰空灵双管颤韵且无反相掐断
+        let a = self.pipe_a.tick_mono(&adj, 1.00196);
+        let b = self.pipe_b.tick_mono(&adj, 0.99804);
+        let mono_core = 0.74 * a + 0.26 * b;
+        let mn = (mono_core * 2.0).clamp(-1.8, 1.8);
         let sq = mn * mn;
-        // 环路外清越竹簧脉冲泛音（补足 2f/3f/4f/5f 清越穿透亮度，保持自然波峰因数）
-        let warm = mono_core + 0.14 * sq + 0.08 * mn * sq;
+        // 轻薄削竹单簧：以中空奇次泛音清冽感为主，仅极轻偶次光泽，与筚篥厚重双簧彻底拉开
+        let warm = mono_core + 0.045 * sq + 0.055 * mn * sq;
         let expr_env = play_smooth * (0.24 + 0.82 * pm_in.clamp(0.0, 1.15));
-        let l = self.dc_l.process((warm + 0.08 * (a - b)) * expr_env * 0.78);
-        let r = self.dc_r.process((warm - 0.08 * (a - b)) * expr_env * 0.78);
+        let l = self.dc_l.process((warm + 0.16 * (a - b)) * expr_env * 0.88);
+        let r = self.dc_r.process((warm - 0.16 * (a - b)) * expr_env * 0.88);
         (
             0.96 * libm::tanhf(l / 0.96),
             0.96 * libm::tanhf(r / 0.96),
@@ -1837,8 +1845,8 @@ impl CoupledHulusiEngine {
         rad_lp_hz: 2820.0,
         rad_hp_hz: 185.0,
         reed_drive: 0.79,
-        gd_offset_samples: 12.12,
-        gd_slope_per_hz: -0.00070,
+        gd_offset_samples: 11.60,
+        gd_slope_per_hz: -0.00118,
         bend_semis_scale: 1.8,
     };
 
@@ -1937,8 +1945,8 @@ impl CoupledBawuEngine {
         rad_lp_hz: 2990.0,
         rad_hp_hz: 175.0,
         reed_drive: 0.75,
-        gd_offset_samples: 11.08,
-        gd_slope_per_hz: -0.00032,
+        gd_offset_samples: 10.74,
+        gd_slope_per_hz: -0.00078,
         bend_semis_scale: 2.0,
     };
 
@@ -1994,23 +2002,23 @@ pub struct CoupledLushengEngine {
 
 impl CoupledLushengEngine {
     const CFG: CylindricalReedConfig = CylindricalReedConfig {
-        g_reed_0: 0.50,
+        g_reed_0: 0.42,
         f_reed: 2450.0,
-        zeta_reed: 0.42,
-        eps_beat: 0.056,
+        zeta_reed: 0.64,
+        eps_beat: 0.044,
         f_c_holes: 1750.0,
-        alpha_wall: 0.015,
+        alpha_wall: 0.024,
         formant1_hz: 740.0,
         formant1_q: 1.55,
-        formant1_gain: 0.58,
+        formant1_gain: 0.62,
         formant2_hz: 2080.0,
         formant2_q: 1.65,
-        formant2_gain: 0.96,
-        rad_lp_hz: 5200.0,
+        formant2_gain: 0.94,
+        rad_lp_hz: 5000.0,
         rad_hp_hz: 210.0,
-        reed_drive: 1.24,
-        gd_offset_samples: 7.88,
-        gd_slope_per_hz: -0.00004,
+        reed_drive: 0.86,
+        gd_offset_samples: 8.12,
+        gd_slope_per_hz: -0.00038,
         bend_semis_scale: 1.2,
     };
 
@@ -2262,21 +2270,21 @@ impl CoupledTangBeiEngine {
     const CFG: CylindricalReedConfig = CylindricalReedConfig {
         g_reed_0: 0.44,
         f_reed: 1380.0,
-        zeta_reed: 0.62,
-        eps_beat: 0.072,
+        zeta_reed: 0.74,
+        eps_beat: 0.058,
         f_c_holes: 980.0,
-        alpha_wall: 0.022,
+        alpha_wall: 0.028,
         formant1_hz: 460.0,
-        formant1_q: 2.25,
+        formant1_q: 2.20,
         formant1_gain: 1.05,
         formant2_hz: 1120.0,
         formant2_q: 1.85,
-        formant2_gain: 0.65,
-        rad_lp_hz: 2150.0,
+        formant2_gain: 0.68,
+        rad_lp_hz: 2200.0,
         rad_hp_hz: 110.0,
-        reed_drive: 1.32,
-        gd_offset_samples: 13.48,
-        gd_slope_per_hz: 0.0,
+        reed_drive: 0.96,
+        gd_offset_samples: 13.98,
+        gd_slope_per_hz: -0.00072,
         bend_semis_scale: 1.8,
     };
 
@@ -2563,7 +2571,7 @@ impl CoupledXunEngine {
         const HOLE_WEIGHTS: [f32; 8] = [0.22, 0.28, 0.36, 0.44, 0.54, 0.68, 0.84, 1.05];
         let ratio_raw = (target_hz / self.base_f0).clamp(1.0, 2.30);
         // 补偿开孔后射流声惯量加载导致的微小高频偏低斜率
-        let ratio = ratio_raw * (1.0 + 0.030 * (ratio_raw - 1.0));
+        let ratio = ratio_raw * (1.0 + 0.001 * (ratio_raw - 1.0));
         // 所需总指孔相对导纳 sum(w_i * g_i^1.35) = ratio^2 - 1
         let mut need = (ratio * ratio - 1.0).max(0.0);
         let mut holes = [0.0_f32; 8];
@@ -2608,7 +2616,7 @@ impl CoupledXunEngine {
         let lambda = self.scale_lambda();
         let w_base = TWO_PI * self.base_f0;
         // 归一化：L_{0,nom} = 1 / w_base, C_cav = 1 / w_base => 1 / sqrt(L0 * C) = w_base
-        let l0_nom = 1.063 / w_base;
+        let l0_nom = 0.996 / w_base;
         let c_cav = 1.0 / w_base;
 
         // 俯吹/仰吹联动：温和调整有效吹口面积与颈长，保持音高平滑微沉、不引发突兀跑调与响度飙升
@@ -3537,7 +3545,8 @@ impl CoupledTangHengdiEngine {
     #[inline]
     pub fn tick(&mut self, ctrl: &JetWindControl) -> (f32, f32) {
         let mut adj = *ctrl;
-        adj.target_hz = ctrl.target_hz * 0.9772;
+        let hi_comp = 1.0 - 0.000024 * (ctrl.target_hz - 392.0).max(0.0);
+        adj.target_hz = ctrl.target_hz * 0.9752 * hi_comp;
         self.core.tick(&adj)
     }
 }
