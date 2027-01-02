@@ -4056,6 +4056,29 @@ pub fn build_save_preset_with_options(
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
     super::notes::reject_name_too_long(name, "name", "preset name")?;
+    // ISS-MYC7AVNU-7F9B3D：旁通轨上的 preset 设备链已撤销，scope:track 直接
+    // 快照会静默保存空链（overwrite 时还会摧毁原非空预制）。与 instrument
+    // scope 的响亮行为同口径，拒绝并在结构化错误里点名旁通/空链状态。
+    if scope == PresetScope::Track
+        && let Some(state) = track.preset.as_deref()
+        && state.bypassed
+    {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "音轨 {track_id} 的预制当前已旁通，scope:track 会捕获空设备链并拒绝保存预制 `{name}`"
+            ),
+            "reason": "presetBypassed",
+            "code": "presetBypassed",
+            "presetBypassed": true,
+            "emptyChain": track.devices.is_empty(),
+            "trackId": track_id.to_canonical_string(),
+            "presetId": state.preset_id.clone(),
+            "scope": "track",
+            "overwrite": overwrite,
+            "hint": "call yeban_preset_bypass with bypassed:false to restore the preset chain before yeban_save_preset; existing presets were not modified"
+        ));
+    }
     // T-FIX-2020337：instrument scope 认用户实际能弹的两种乐器——采样器
     // 绑定（工厂 slug 或自定义 SFZ 原样路径 + 八度覆盖）与 InternalInstrument
     // 设备链（设备克隆进 `devices`，apply 原样插回）。slug 只是分组标识，
