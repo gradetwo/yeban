@@ -8335,16 +8335,33 @@ pub(super) fn preview_clip_drag(
     }
     let port = some_or_return!(port);
     let Some(found) = port.with_project(|project| {
-        clip_placement_for(project, clip_ulid)
-            .map(|(track_id, _, placement)| (track_id, placement.start_tick))
+        clip_placement_for(project, clip_ulid).map(|(track_id, _, placement)| {
+            let frozen_names = CLIP_DRAG_GROUP.with(|cell| {
+                let group = cell.borrow();
+                let mut track_ids: Vec<yeban_model::EntityId> =
+                    group.iter().map(|(track, _, _)| *track).collect();
+                if !track_ids.contains(&track_id) {
+                    track_ids.push(track_id);
+                }
+                frozen_track_names_for_ids(project, track_ids)
+            });
+            (track_id, placement.start_tick, frozen_names)
+        })
     }) else {
         return;
     };
-    let Some((track_id, start_tick)) = found else {
+    let Some((track_id, start_tick, frozen_names)) = found else {
         ui.set_clip_drag_preview_dx(0.0);
         ui.set_clip_drag_preview_track_index(-1);
         return;
     };
+    // T-FIX-2020925：冻结轨在机械位移刚越过拖动阈值时就响亮拒绝，
+    // 立即终止拖拽态并保持原位，不显示会回弹的伪位移预览。
+    if !frozen_names.is_empty() {
+        reject_clip_drag(ui, frozen_clip_drag_reason(&frozen_names));
+        clear_clip_drag(ui);
+        return;
+    }
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
     let target = clip_drag_target_tick_with_grid(
         start_tick,
@@ -9473,6 +9490,15 @@ fn reject_clip_drag(ui: &MainWindow, reason: SharedString) {
     ui.set_module_status_succeeded(false);
 }
 
+/// 冻结轨拖拽拒绝的统一文案：点名全部受影响冻结轨并给出解除方式。
+fn frozen_clip_drag_reason(frozen_names: &[String]) -> SharedString {
+    crate::trf!(
+        "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
+        frozen_names.join("、")
+    )
+    .into()
+}
+
 /// 松手：**至多一次**原子提交（吸附后起点没变、行也没换 ⇒ 一次都没有）。
 pub(super) fn commit_clip_drag(
     ui: &MainWindow,
@@ -9491,8 +9517,8 @@ pub(super) fn commit_clip_drag(
     let port = some_or_return!(port);
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
     let arr_snap = arr_snap_ticks_from_ui(ui);
-    let Some(Some((track_id, placement_id, old_start_tick, members))) =
-        port.with_project(|project| {
+    let Some(Some((track_id, placement_id, old_start_tick, members, frozen_source))) = port
+        .with_project(|project| {
             let (track_id, placement_id, placement) = clip_placement_for(project, clip_ulid)?;
             let old_start_tick = placement.start_tick;
             let members: Vec<(yeban_model::EntityId, yeban_model::EntityId, u64)> =
@@ -9509,11 +9535,25 @@ pub(super) fn commit_clip_drag(
                         })
                         .collect()
                 };
-            Some((track_id, placement_id, old_start_tick, members))
+            let frozen_source = frozen_track_names_for_ids(
+                project,
+                std::iter::once(track_id).chain(members.iter().map(|(track, _, _)| *track)),
+            );
+            Some((
+                track_id,
+                placement_id,
+                old_start_tick,
+                members,
+                frozen_source,
+            ))
         })
     else {
         return;
     };
+    if !frozen_source.is_empty() {
+        reject_clip_drag(ui, frozen_clip_drag_reason(&frozen_source));
+        return;
+    }
     let is_group = group.len() > 1 || members.len() > 1;
     let raw_delta = clip_drag_raw_delta_ticks(x - origin, ticks_per_pixel);
     let new_start_tick =
@@ -9655,11 +9695,7 @@ pub(super) fn commit_clip_drag(
         .with_project(|project| frozen_track_names_for_moves(project, &moves))
         .unwrap_or_default();
     if !frozen_track_names.is_empty() {
-        let reason = crate::trf!(
-            "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
-            frozen_track_names.join("、")
-        );
-        reject_clip_drag(ui, reason.into());
+        reject_clip_drag(ui, frozen_clip_drag_reason(&frozen_track_names));
         return;
     }
     let dragged_ids: std::collections::HashSet<yeban_model::EntityId> =
@@ -9726,6 +9762,23 @@ pub(super) fn commit_clip_drag(
     defer_clip_drag_reproject(ui, port);
 }
 
+/// 冻结轨名（去重保序；纯函数）：预览/提交阶段共用同一份点名逻辑。
+fn frozen_track_names_for_ids(
+    project: &yeban_model::YebanProjectV1,
+    track_ids: impl IntoIterator<Item = yeban_model::EntityId>,
+) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for track_id in track_ids {
+        if let Some(track) = project.tracks.get(&track_id)
+            && track.is_frozen()
+            && !names.contains(&track.name)
+        {
+            names.push(track.name.clone());
+        }
+    }
+    names
+}
+
 /// T-FIX-2020545 / ISS-MY9V0RML-B6A16B：一次拖动涉及的冻结轨名
 /// （源轨与目标轨，去重保序；纯函数）。
 pub(super) fn frozen_track_names_for_moves(
@@ -9738,18 +9791,12 @@ pub(super) fn frozen_track_names_for_moves(
         u64,
     )],
 ) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    for (from_track, to_track, _, _, _) in moves {
-        for track_id in [from_track, to_track] {
-            if let Some(track) = project.tracks.get(track_id)
-                && track.is_frozen()
-                && !names.contains(&track.name)
-            {
-                names.push(track.name.clone());
-            }
-        }
-    }
-    names
+    frozen_track_names_for_ids(
+        project,
+        moves
+            .iter()
+            .flat_map(|(from_track, to_track, _, _, _)| [*from_track, *to_track]),
+    )
 }
 
 /// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**草稿（⛔ 不提交）。
