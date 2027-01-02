@@ -2580,6 +2580,35 @@ impl Plan {
                 preview.insert("proposal".to_owned(), snapshot.summary());
                 preview.insert("batchOpCount".to_owned(), Value::from(snapshot.ops.len()));
                 preview.insert("nextStep".to_owned(), next_step_for_merge_preview());
+                // T-FIX-2021411 (ISS-MYCNAUQ9-725953): the merge dryRun
+                // must not read clean when merging would create a
+                // duplicate section name (the mainline took the pending
+                // proposal's section name after it was created). Mirror
+                // the real merge: rebase onto the current mainline,
+                // apply to a clone, and disclose sameNameSection before
+                // the duplicate exists instead of only after merging.
+                if let Some(current) = domain.active_project() {
+                    let base_moved = proposal_base_moved(domain, snapshot);
+                    let outcome = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
+                    let mut warnings = outcome.warnings;
+                    if let Some(detail) = outcome.conflict {
+                        warnings.push(detail);
+                    } else {
+                        let mut after = current.clone();
+                        if (Op::Batch {
+                            ops: outcome.ops.clone(),
+                            description: "merge preview".to_owned(),
+                        })
+                        .apply(&mut after)
+                        .is_ok()
+                        {
+                            warnings.extend(same_name_section_warnings(&after, &outcome.ops));
+                        }
+                    }
+                    if !warnings.is_empty() {
+                        preview.insert("warnings".to_owned(), Value::Array(warnings));
+                    }
+                }
             }
             Self::Reject {
                 proposal_id,
@@ -5371,12 +5400,18 @@ fn propose_draft_impl(
             .validate_for_ops(&ops)
             .map_err(|failure| error::from_model("proposal result validation", &failure))?;
     }
-    let warnings = proposal_warnings(
+    let mut warnings = proposal_warnings(
         project,
         &simulated,
         &ops,
         domain.active.as_ref().map(|active| active.path.as_path()),
     );
+    // T-FIX-2021411 (ISS-MYCNAUQ9-725953): the simulated project holds
+    // only the mainline, so a section name an open pending proposal
+    // already introduces is invisible above; without this the mainline
+    // create (or a second pending) reads clean and the duplicate name
+    // is created silently when the pending proposal later merges.
+    warnings.extend(pending_same_name_section_warnings(domain, &ops));
     let sampler_warnings = sampler_binding_warnings_for_changed_tracks(domain, project, &simulated);
     let clip_receipt = receipt.map(|request| build_clip_receipt(&simulated, request));
     let base_digest = match domain.project_digest() {
@@ -19781,12 +19816,13 @@ fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     warnings
 }
 
-/// 建同名章节的**可区分回执**（ISS-MY9ZPV3F-202752）：本批新建
-/// `SetSection` 的名字在工程里已有另一个章节时披露。`sectionName` 是
-/// 按名寻址的标识（removeSection/setSection），同名使名字寻址歧义，
-/// 与同名片段同一理由，不得只报片段不报章节。
-fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
-    let mut warnings = Vec::new();
+/// 一批 ops **引入**的章节名（新建或改名进入该名），按章节 id 折叠到
+/// 本批内的最终名：先建 "Verse" 再改名 "Chorus" 不算引入 "Verse"；
+/// 编辑既有同名章节（旧名 == 新名）不算引入，不重复警告。同名章节
+/// 守卫的唯一判定口径，主线、pending 与合并预览共用。
+fn section_name_introductions(ops: &[Op]) -> Vec<(EntityId, String)> {
+    // (section id, final name in this batch, introduced a name)
+    let mut folded: Vec<(EntityId, String, bool)> = Vec::new();
     walk_ops(ops, &mut |op| {
         let Op::SetSection {
             section_id,
@@ -19796,33 +19832,111 @@ fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value
         else {
             return;
         };
-        // Only creation or a rename into the collision is new ambiguity;
-        // editing an already-duplicated section under its existing name
-        // does not re-warn on every unrelated change.
-        if old_section
+        let introduced = old_section
             .as_ref()
-            .is_some_and(|old| old.name == new_section.name)
-        {
-            return;
+            .is_none_or(|old| old.name != new_section.name);
+        match folded.iter_mut().find(|(id, _, _)| id == section_id) {
+            Some(entry) => {
+                entry.1.clone_from(&new_section.name);
+                entry.2 |= introduced;
+            }
+            None => folded.push((*section_id, new_section.name.clone(), introduced)),
         }
-        let same: Vec<String> = project
-            .sections
-            .values()
-            .filter(|section| section.name == new_section.name && section.id != *section_id)
-            .map(|section| section.id.to_canonical_string())
-            .collect();
-        if same.is_empty() {
-            return;
-        }
-        warnings.push(serde_json::json!({
-            "code": "sameNameSection",
-            "sectionName": new_section.name,
-            "sectionId": section_id.to_canonical_string(),
-            "sameNameSectionIds": same,
-            "hint": "工程里已有同名章节, sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建",
-        }));
     });
-    warnings
+    folded
+        .into_iter()
+        .filter(|(_, _, introduced)| *introduced)
+        .map(|(id, name, _)| (id, name))
+        .collect()
+}
+
+/// 建同名章节的**可区分回执**（ISS-MY9ZPV3F-202752）：本批新建
+/// `SetSection` 的名字在工程里已有另一个章节时披露。`sectionName` 是
+/// 按名寻址的标识（removeSection/setSection），同名使名字寻址歧义，
+/// 与同名片段同一理由，不得只报片段不报章节。
+fn same_name_section_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    section_name_introductions(ops)
+        .into_iter()
+        .filter_map(|(section_id, name)| {
+            let same: Vec<String> = project
+                .sections
+                .values()
+                .filter(|section| section.name == name && section.id != section_id)
+                .map(|section| section.id.to_canonical_string())
+                .collect();
+            (!same.is_empty()).then(|| {
+                serde_json::json!({
+                    "code": "sameNameSection",
+                    "sectionName": name,
+                    "sectionId": section_id.to_canonical_string(),
+                    "sameNameSectionIds": same,
+                    "hint": "工程里已有同名章节, sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建",
+                })
+            })
+        })
+        .collect()
+}
+
+/// 本批引入的章节名与**未合并提案**引入的同名章节相撞时披露
+/// （T-FIX-2021411 / ISS-MYCNAUQ9-725953）：pending 提案不在主线工程
+/// 里，只看主线的 `same_name_section_warnings` 看不见它，主线
+/// autoMerge 建同名章节曾报 `warnings=[]`，重复名要等 pending 合并后
+/// 才警告。创建回执（主线直建与新建 pending 共用）必须在重复创建前
+/// 响亮披露，与主线同名守卫同一 `sameNameSection` 口径。
+fn pending_same_name_section_warnings(domain: &Domain, ops: &[Op]) -> Vec<Value> {
+    let introductions = section_name_introductions(ops);
+    if introductions.is_empty() {
+        return Vec::new();
+    }
+    let open = domain.open_proposals();
+    if open.is_empty() {
+        return Vec::new();
+    }
+    let pending: Vec<(String, Vec<(EntityId, String)>)> = open
+        .iter()
+        .map(|record| {
+            let pending_ops: Vec<Op> = record
+                .ops
+                .iter()
+                .map(|stamped| stamped.op.clone())
+                .collect();
+            (
+                record.id.to_canonical_string(),
+                section_name_introductions(&pending_ops),
+            )
+        })
+        .filter(|(_, names)| !names.is_empty())
+        .collect();
+    introductions
+        .into_iter()
+        .filter_map(|(section_id, name)| {
+            let mut same_ids: Vec<String> = Vec::new();
+            let mut proposal_ids: Vec<String> = Vec::new();
+            for (proposal_id, names) in &pending {
+                for (pending_id, pending_name) in names {
+                    if *pending_name == name && *pending_id != section_id {
+                        let pending_id = pending_id.to_canonical_string();
+                        if !same_ids.contains(&pending_id) {
+                            same_ids.push(pending_id);
+                        }
+                        if !proposal_ids.contains(proposal_id) {
+                            proposal_ids.push(proposal_id.clone());
+                        }
+                    }
+                }
+            }
+            (!same_ids.is_empty()).then(|| {
+                serde_json::json!({
+                    "code": "sameNameSection",
+                    "sectionName": name,
+                    "sectionId": section_id.to_canonical_string(),
+                    "sameNameSectionIds": same_ids,
+                    "pendingProposalIds": proposal_ids,
+                    "hint": "未合并提案里已有同名章节, 该提案合并后 sectionName 不再能唯一指代它; 用 sectionId 寻址, 或改名后再建, 或先处置该 pending 提案",
+                })
+            })
+        })
+        .collect()
 }
 
 /// 建同名场景的**可区分回执**（ISS-MYCGWKMQ-CC14D5）：与同名章节
