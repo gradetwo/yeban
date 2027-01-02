@@ -900,7 +900,58 @@ pub fn run_preflight(
         }
     }
 
-    // 5. Correction devices summary (REQ-14)
+    // 5. Persisted exportEnd config mirrors render validation
+    // (ISS-MYCDRPS6-466427): a dangling end marker (section renamed or
+    // removed after setProjectConfig) falls back at render with
+    // exportEndMarkerNotFound, and endPaddingSeconds that alone exceeds
+    // the render frame cap fails render late. Preflight must not
+    // false-green either face.
+    if let Some(cfg) = project.export_end_config() {
+        if matches!(cfg.end_mode, yeban_model::ExportEndMode::Marker) {
+            let found = cfg
+                .end_marker_name
+                .as_deref()
+                .is_some_and(|name| project.export_end_marker_tick(name).is_some());
+            if !found {
+                warnings.push(json!({
+                    "code": "exportEndMarkerNotFound",
+                    "message": "工程配置的 exportEnd 标记未找到，渲染将回退为最后音符终点",
+                    "endMarkerName": cfg.end_marker_name,
+                    "fix": "恢复同名播放标记/曲式段落，或用 setProjectConfig 更新 exportEnd.endMarkerName",
+                }));
+            }
+        }
+        let sample_rate_hz = project.sample_rate().hz();
+        let pad_frames =
+            (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate_hz)).round();
+        let fixed_frames = if matches!(cfg.end_mode, yeban_model::ExportEndMode::FixedDuration) {
+            cfg.end_duration_seconds
+                .filter(|secs| secs.is_finite() && *secs > 0.0)
+                .map_or(0.0, |secs| {
+                    (secs * f64::from(sample_rate_hz)).round().max(1.0)
+                })
+        } else {
+            0.0
+        };
+        if pad_frames + fixed_frames > super::render::MAX_RENDER_FRAMES as f64 {
+            errors.push(json!({
+                "code": "exportEndPaddingExceedsFrameCap",
+                "message": format!(
+                    "exportEnd 终点帧数至少 {:.0} 帧（endPaddingSeconds 填充 {pad_frames:.0} 帧），超过单次渲染上限 {} 帧，渲染将失败",
+                    pad_frames + fixed_frames,
+                    super::render::MAX_RENDER_FRAMES
+                ),
+                "endPaddingSeconds": cfg.end_padding_seconds,
+                "endDurationSeconds": cfg.end_duration_seconds,
+                "sampleRate": sample_rate_hz,
+                "framesAtLeast": (pad_frames + fixed_frames) as u64,
+                "maxFrames": super::render::MAX_RENDER_FRAMES,
+                "fix": "减小 exportEnd.endPaddingSeconds（及 fixedDuration 的 endDurationSeconds）使总帧数不超过 maxFrames",
+            }));
+        }
+    }
+
+    // 6. Correction devices summary (REQ-14)
     let correction_count = project
         .tracks
         .values()
