@@ -9569,6 +9569,18 @@ fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
                 "reason": "nonFiniteValue",),
         );
     }
+    // ISS-MYCUI330-3FD223: a nonzero input that narrows to exactly
+    // 0.0 (e.g. a setParam delta of 1e-50) must reject as loudly as
+    // the overflow above, never silently become a no-op that is
+    // indistinguishable from passing 0.
+    if number != 0.0 && value == 0.0 {
+        return Err(
+            fault_json!(invalid_param, format!("`{field}` 非零但收窄到 f32 后下溢为 0: 输入 {number}; 请传 0 表示不改动, 或传 f32 可表示的非零值 (最小正 subnormal 约 1.4e-45)"), "field": field,
+                "value": number,
+                "narrowedToF32": value.to_string(),
+                "reason": "valueUnderflowsToZero",),
+        );
+    }
     Ok(value)
 }
 
