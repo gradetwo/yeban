@@ -14629,6 +14629,8 @@ fn apply_render_start(
                 "outputPath": output_path.display().to_string(),
                 "existingRenderId": existing_render_id,
                 "overwrite": overwrite,
+                "stateChanged": false,
+                "retryable": false,
                 "correctiveHint": "等在途任务 done/failed/cancelled 后再启动，或换一个输出路径；                                   可用 yeban_render_master_status 查询在途任务。",
             }),
         ));
@@ -16300,21 +16302,9 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     targets.push(request.out_dir.join(stems::STEMS_MANIFEST_FILE_NAME));
     for target in &targets {
         let target_text = target.display().to_string();
-        let absolute_text = if target.is_absolute() {
-            None
-        } else {
-            std::env::current_dir()
-                .ok()
-                .map(|cwd| cwd.join(target).display().to_string())
-        };
-        let conflict = domain
-            .render_tasks
-            .rendering_output_conflict(&target_text)
-            .or_else(|| {
-                absolute_text
-                    .as_deref()
-                    .and_then(|text| domain.render_tasks.rendering_output_conflict(text))
-            });
+        // ISS-MYCGP87O-D0DB02：预留比较内部归一化（相对路径、`.`/`..`、
+        // 符号链接目录别名同键），此处不再需要相对/绝对双查。
+        let conflict = domain.render_tasks.rendering_output_conflict(&target_text);
         if let Some(existing_render_id) = conflict {
             return Err(Fault::conflict(
                 format!(
@@ -16325,6 +16315,8 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "outputPath": target_text,
                     "existingRenderId": existing_render_id,
                     "overwrite": overwrite,
+                    "stateChanged": false,
+                    "retryable": false,
                     "correctiveHint": "等在途任务 done/failed/cancelled 后再导出，或换一个 outDir；                                       可用 yeban_render_master_status 查询在途任务。",
                 }),
             ));

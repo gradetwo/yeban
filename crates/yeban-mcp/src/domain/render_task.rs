@@ -8,6 +8,7 @@ use yeban_model::YebanProjectV1;
 
 use crate::domain::error::Fault;
 use crate::domain::render::RenderRequest;
+use crate::domain::store::normalized_output_path_key;
 
 /// 当前任务阶段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +168,11 @@ pub struct TaskState {
     /// 避免只报 renderId 却不知道哪个文件不会生成）。
     project_path: Option<String>,
     output_path: Option<String>,
+    /// `output_path` 的归一化比较键（ISS-MYCGP87O-D0DB02）：登记时由
+    /// `normalized_output_path_key` 算好，准入比较对候选路径用同一
+    /// 函数归一化后比键——`./`、词面 `..` 与符号链接目录别名都命中
+    /// 同一预留。终态即释放预留（`is_rendering` 为假不再占路径）。
+    output_path_key: Option<std::path::PathBuf>,
     /// 启动时捕获的 solo 状态披露（与同步 render 回执同形）：
     /// start/status 全程带同一份，done 瘦身 result 也不丢。
     solo_track_ids: Vec<String>,
@@ -215,6 +221,7 @@ impl TaskState {
             snapshot_project_digest: None,
             project_path: None,
             output_path: None,
+            output_path_key: None,
             solo_track_ids: Vec::new(),
             solo_clip_ids: Vec::new(),
             solo_warning: None,
@@ -472,6 +479,9 @@ impl TaskState {
 
     /// 登记启动时的工程/输出路径（pending 披露用）。
     pub fn set_paths(&mut self, project_path: String, output_path: String) {
+        self.output_path_key = Some(normalized_output_path_key(std::path::Path::new(
+            &output_path,
+        )));
         self.project_path = Some(project_path);
         self.output_path = Some(output_path);
     }
@@ -836,9 +846,12 @@ impl TaskRegistry {
     /// sha 与文件不符。终态任务不占路径，可重新渲染同路径。
     #[must_use]
     pub fn rendering_output_conflict(&self, output_path: &str) -> Option<String> {
+        // ISS-MYCGP87O-D0DB02：候选路径与登记键用同一归一化函数，
+        // `./`/`..`/符号链接目录别名与原路径同键，不得绕过预留。
+        let candidate_key = normalized_output_path_key(std::path::Path::new(output_path));
         self.tasks.values().find_map(|task| {
             let state = lock(task);
-            if state.is_rendering() && state.output_path.as_deref() == Some(output_path) {
+            if state.is_rendering() && state.output_path_key.as_ref() == Some(&candidate_key) {
                 Some(state.render_id.clone())
             } else {
                 None

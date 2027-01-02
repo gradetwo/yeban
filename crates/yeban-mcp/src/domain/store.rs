@@ -1695,6 +1695,38 @@ pub(crate) fn resolved_output_parent(output: &Path) -> Result<PathBuf, Fault> {
     resolve_target(&parent_dir(output))
 }
 
+/// 在途输出路径预留的归一化比较键（ISS-MYCGP87O-D0DB02）：同一文件的
+/// 不同写法必须得到同一键，否则 `real/./alias.wav` 或经符号链接目录的
+/// 别名会绕过 `renderOutputPathInUse` 准入检查、被 accepted/queued 后
+/// 才异步失败。登记（`TaskState::set_paths`）与准入比较共用本函数，
+/// 只此一处定义。
+///
+/// 归一化顺序：目标已存在时整体 canonicalize（连末段符号链接一并
+/// 解析）；否则 canonicalize 已存在的父目录（内核解析 `.`/`..` 与
+/// 目录符号链接）再拼回文件名；父目录不存在时退到最近已存在祖先的
+/// 解析（`resolve_target`，词面消解 `.`/`..`）；再失败退词面绝对路径。
+/// 永不失败：键只用于相等比较，退化路径仍与自身相等。
+pub(crate) fn normalized_output_path_key(output: &Path) -> PathBuf {
+    let key = if let Ok(canonical) = fs::canonicalize(output) {
+        canonical
+    } else if let Some(file_name) = output.file_name()
+        && let Ok(parent) = fs::canonicalize(parent_dir(output))
+    {
+        parent.join(file_name)
+    } else if let Ok(resolved) = resolve_target(output) {
+        resolved
+    } else if let Ok(absolute) = absolute_lexical(output) {
+        absolute
+    } else {
+        output.to_path_buf()
+    };
+    // Windows 文件系统默认大小写不敏感：末段文件尚不存在时
+    // canonicalize 给不出磁盘上的真实大小写，键统一小写比较。
+    #[cfg(windows)]
+    let key = PathBuf::from(key.to_string_lossy().to_lowercase());
+    key
+}
+
 /// 异步渲染启动时捕获的输出目标身份（ISS-MYA9EF17-9A669A）。
 ///
 /// `overwrite:true` 是启动时刻对当时目标的授权，不是无限期授权：
