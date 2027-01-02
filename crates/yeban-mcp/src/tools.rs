@@ -442,7 +442,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         extra_schema: None,
         aliases: &[],
         default: None,
-        doc: "幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。例外 `yeban_save_project`：重放先核当前 dirty/digest/磁盘字节，一致才回缓存并在回执 `data` 标 `replayed:true`，期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict` 披露 dirty 未写、零落盘（跨进程同口径），保存当前状态须换新键或不带键。",
+        doc: "幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；重放顶层恒标 `applied:false` 并附 `currentState` 摘要（含 snapshotRevision/historyCommits/dirty/placementCount/undoable 等）；首次执行后模型被改过（含 undo/redo）时另标 `stateChangedSinceFirstExecution:true`，并在 `data`/`structuredContent` 与文本摘要同步披露，绝不把旧编辑回执当普通新成功。同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。例外 `yeban_save_project`：重放先核当前 dirty/digest/磁盘字节，一致才回缓存并在回执 `data` 标 `replayed:true`，期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict` 披露 dirty 未写、零落盘（跨进程同口径），保存当前状态须换新键或不带键。",
     },
 ];
 
@@ -1763,7 +1763,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "idempotencyKey",
                 "string",
                 false,
-                "幂等重放键: 同键同参第二次调用返回 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)，中间有其它编辑也不作废、不重复执行；空串与纯空白响亮拒绝",
+                "幂等重放键: 同键同参第二次调用返回 `{\"replayed\":true,\"applied\":false,\"currentState\":…,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`)，中间有其它编辑也不作废、不重复执行；若首次执行后模型又被改过（含 undo/redo）另标 `stateChangedSinceFirstExecution:true` 并在 data/structuredContent/文本摘要披露实际状态，不把旧编辑回执当普通新成功；空串与纯空白响亮拒绝",
                 Some(1),
                 Some(256),
             ),

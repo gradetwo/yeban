@@ -1154,6 +1154,7 @@ impl Dispatcher {
                     }
             });
             if valid_hit {
+                let current_state = replay_current_state(&self.domain);
                 if let Some(cached) = self.idempotency.get(&key) {
                     self.replayed += 1;
                     let id = request.response_id();
@@ -1166,6 +1167,7 @@ impl Dispatcher {
                         id,
                         state_changed,
                         call.tool.name == "yeban_save_project",
+                        &current_state,
                     );
                     self.touch_idempotent(&key);
                     return (status, Ok(replay));
@@ -1693,15 +1695,86 @@ fn save_replay_stale_conflict(
 /// 顶层 `status`/`data` 全缺（`isError:false` 也被丢），丢首回执的
 /// 客户端拿到文本成功却无 `proposalId`/`nextStep`，无法 merge/reject/
 /// audition 自己的提案。重放必须与首次同形，只多两个标记字段。
-/// T-FIX-2021123：`mark_receipt_replayed`（保存回执）时另把
-/// `replayed:true` 写进 `data` 与 `structuredContent` 并在文本摘要
-/// 前缀标明——只读回执本体的客户端不得把缓存回执误读为本次保存。
+/// T-FIX-2021133：幂等重放时附带的**当前工程状态摘要**（有界标量 +
+/// 身份/摘要，不携带整份工程或列表）。undo/redo 改变模型后，旧编辑
+/// 回执必须让调用方一眼看到真实状态（如摆放数已恢复），不能只回旧
+/// success 的 `removedCount`。
+fn replay_current_state(domain: &Domain) -> Value {
+    let undo = domain.undo_display();
+    let (track_count, placement_count) = domain.active_project().map_or((0, 0), |project| {
+        (
+            project.tracks.len(),
+            project
+                .tracks
+                .values()
+                .map(|track| track.clips.len())
+                .sum::<usize>(),
+        )
+    });
+    serde_json::json!({
+        "stateRevision": domain.state_revision(),
+        "snapshotRevision": domain.state_revision(),
+        "historyCommits": domain.commit_count(),
+        "dirty": domain.is_dirty(),
+        "activePath": domain
+            .save_target_path()
+            .map_or(Value::Null, |path| Value::from(path.display().to_string())),
+        "projectDigest": domain.project_digest(),
+        "trackCount": track_count,
+        "placementCount": placement_count,
+        "undoable": undo.undoable,
+        "canUndo": undo.can_undo,
+        "canRedo": undo.can_redo,
+    })
+}
+
+/// T-FIX-2021133：把重放/未生效/当前状态披露写进每个面向客户端的
+/// 数据面（顶层、`data`、`structuredContent`），避免只读其中一面的
+/// 客户端把缓存的旧 `removedCount`/`created=true` 误读为本次已生效。
+/// `receipt_body` 为 true 时（保存回执，或状态已变的老编辑回执）连
+/// `data`/`structuredContent` 本体也显式标重放；同状态普通重放保持
+/// 首回执 `data`/`content` 逐字节等价（既有回放契约）。
+fn mark_replay_surface(
+    surface: &mut Map<String, Value>,
+    state_changed: bool,
+    current_state: &Value,
+    receipt_body: bool,
+) {
+    if !receipt_body {
+        return;
+    }
+    surface.insert("replayed".to_owned(), Value::from(true));
+    surface.insert("applied".to_owned(), Value::from(false));
+    surface.insert("currentState".to_owned(), current_state.clone());
+    if state_changed {
+        surface.insert(
+            "stateChangedSinceFirstExecution".to_owned(),
+            Value::from(true),
+        );
+    }
+}
+
+/// 幂等重放的返回值：契约 `ReplayedToolResponse` 信封（`replayed` +
+/// `response`）之上，顶层原样镜像首次结果的全部字段
+/// （`status`/`isError`/`data`/`content`/`structuredContent`）。
+/// T-FIX-2020698：旧实现只留 `content`/`structuredContent`，成功重放
+/// 顶层 `status`/`data` 全缺（`isError:false` 也被丢），丢首回执的
+/// 客户端拿到文本成功却无 `proposalId`/`nextStep`，无法 merge/reject/
+/// audition 自己的提案。重放必须与首次同形，只多两个标记字段。
+/// T-FIX-2021123：保存回执重放时把 `replayed:true` 写进 `data` 与
+/// `structuredContent` 并在文本摘要前缀标明——只读回执本体的客户端
+/// 不得把缓存回执误读为本次保存。
+/// T-FIX-2021133：所有重放统一标 `replayed=true` / `applied=false` 并附
+/// `currentState` 摘要；首次执行后工程又被改过（含 undo/redo）时另标
+/// `stateChangedSinceFirstExecution=true`，覆盖 `data`/`structuredContent`
+/// 与文本摘要，绝不回一份看似普通 success 的旧编辑回执。
 fn replay_value(
     cached: &CachedOutcome,
     refreshed_result: Option<&Value>,
     id: Id,
     state_changed: bool,
     mark_receipt_replayed: bool,
+    current_state: &Value,
 ) -> Value {
     let mut replayed = cached.to_response(id);
     if let Some(updated) = refreshed_result {
@@ -1713,28 +1786,29 @@ fn replay_value(
             map.insert(key.clone(), item.clone());
         }
     }
-    if mark_receipt_replayed {
-        for field in ["data", "structuredContent"] {
-            if let Some(Value::Object(object)) = map.get_mut(field) {
-                object.insert("replayed".to_owned(), Value::from(true));
-            }
+    let disclose_receipt_body = mark_receipt_replayed || state_changed;
+    for field in ["data", "structuredContent"] {
+        if let Some(Value::Object(object)) = map.get_mut(field) {
+            mark_replay_surface(object, state_changed, current_state, disclose_receipt_body);
         }
-        if let Some(Value::Array(items)) = map.get_mut("content")
-            && let Some(Value::Object(first)) = items.first_mut()
-            && let Some(Value::String(text)) = first.get_mut("text")
-        {
+    }
+    if let Some(Value::Array(items)) = map.get_mut("content")
+        && let Some(Value::Object(first)) = items.first_mut()
+        && let Some(Value::String(text)) = first.get_mut("text")
+    {
+        if state_changed {
+            let placement_count = current_state
+                .get("placementCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            *text = format!(
+                "replayed=true; applied=false; stateChangedSinceFirstExecution=true; currentState=placementCount={placement_count}; {text}"
+            );
+        } else if mark_receipt_replayed {
             *text = format!("replayed=true; {text}");
         }
     }
-    map.insert("replayed".to_owned(), Value::from(true));
-    if state_changed {
-        // T-FIX-2020680：首次执行后工程又被改过，本回执是首次结果的缓存，
-        // 不是对当前状态的重新执行——明示披露，不让调用方误读为新编辑。
-        map.insert(
-            "stateChangedSinceFirstExecution".to_owned(),
-            Value::from(true),
-        );
-    }
+    mark_replay_surface(&mut map, state_changed, current_state, true);
     map.insert("response".to_owned(), replayed.to_value());
     Value::Object(map)
 }
