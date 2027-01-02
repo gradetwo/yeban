@@ -4755,6 +4755,13 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "placementId",
                             "batchField",
                             "affectedIdCount",
+                            "lane",
+                            "min",
+                            "max",
+                            "currentValue",
+                            "requestedDelta",
+                            "paramName",
+                            "deviceId",
                         ]
                     } else {
                         &[
@@ -4775,6 +4782,13 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "affectedIdsSample",
                             "affectedIdsTruncated",
                             "omittedAffectedIdCount",
+                            "lane",
+                            "min",
+                            "max",
+                            "currentValue",
+                            "requestedDelta",
+                            "paramName",
+                            "deviceId",
                         ]
                     };
                     for key in keys {
@@ -11484,7 +11498,7 @@ fn compile_set_param(
     if !value.is_finite() {
         return Err(fault_json!(invalid_param, format!(
             "`{SET_PARAM_KIND}` 的目标值不是有限数{context}"
-        ), "field": SET_PARAM_DELTA_FIELD,
+        ), "field": if delta { SET_PARAM_DELTA_FIELD } else { SET_PARAM_VALUE_FIELD },
             "reason": "paramValueOutOfRange",
             "currentValue": old_val,));
     }
@@ -11498,14 +11512,7 @@ fn compile_set_param(
                 .map(|(_, spec)| (spec.min, spec.max))
                 .or_else(|| builtin_instrument_param_range(name).map(|(min, max, _)| (min, max)))
         } else {
-            match target {
-                yeban_model::AutomationTarget::TrackPan { .. } => Some((-1.0, 1.0)),
-                yeban_model::AutomationTarget::TrackVolume { .. } => Some((
-                    f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
-                    f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
-                )),
-                _ => None,
-            }
+            track_level_param_range(target).map(|range| (range.min, range.max))
         };
         match range {
             Some((min, max)) if !(min..=max).contains(&f64::from(value)) => {
@@ -11580,15 +11587,10 @@ fn compile_set_param(
             requested_delta,
         });
     } else {
-        // TrackVolume / TrackPan: validate the effective value at compile
-        // time so a delta that leaves the range is collected with its
-        // opIndex and rejects the batch atomically, like device params.
-        validate_track_level_param(target, value).map_err(|_| {
-            fault_json!(invalid_param, format!(
-                "音轨级参数值 {value} 超出值域{context}"
-            ), "reason": "paramValueOutOfRange", "value": value,
-                "currentValue": old_val)
-        })?;
+        // TrackVolume / TrackPan: 绝对值越界响亮拒绝；delta 已在上面钳位。
+        // 拒绝时由统一 helper 披露 lane/min/max/received/currentValue，
+        // 恢复层才能生成与设备参数一致的修正模板。
+        validate_track_level_param(target, value, requested_delta, old_val)?;
         // T-FIX-2021034: track lanes echo through the same ParamEcho as
         // device params (value and delta modes alike), so a clamped
         // TrackVolume / TrackPan delta fills resolvedParams and warns
@@ -17462,32 +17464,87 @@ fn create_requires_add_ops_fault(received: &str) -> Fault {
             },)
 }
 
-/// T-FIX-1392：建片段时随批写入的音轨级参数值域校验（与模型 `validate_param_value`
+/// 音轨级静态参数唯一值域定义（`setParam` 钳位、越界拒绝与建片段共用）。
+#[derive(Clone, Copy)]
+struct TrackLevelParamRange {
+    lane: &'static str,
+    min: f64,
+    max: f64,
+    unit: &'static str,
+}
+
+fn track_level_param_range(target: yeban_model::AutomationTarget) -> Option<TrackLevelParamRange> {
+    match target {
+        yeban_model::AutomationTarget::TrackVolume { .. } => Some(TrackLevelParamRange {
+            lane: "TrackVolume",
+            min: f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
+            max: f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
+            unit: " dB",
+        }),
+        yeban_model::AutomationTarget::TrackPan { .. } => Some(TrackLevelParamRange {
+            lane: "TrackPan",
+            min: -1.0,
+            max: 1.0,
+            unit: "",
+        }),
+        _ => None,
+    }
+}
+
+/// T-FIX-1392 / T-FIX-2020840：音轨级参数值域校验。detail 与 error.data
+/// 同设备参数口径披露 lane/min/max/received/currentValue；delta 拒绝时
+/// field 指向 `delta` 并附带 requestedDelta，供恢复层生成修正增量模板。
 fn validate_track_level_param(
     target: yeban_model::AutomationTarget,
     value: f32,
+    requested_delta: Option<f32>,
+    current_value: f32,
 ) -> Result<(), Fault> {
-    if !value.is_finite() {
-        return Err(
-            fault_json!(invalid_param, "音轨级参数值必须是有限浮点数", "reason": "nonFiniteParamValue"),
-        );
-    }
-    let ok = match target {
-        yeban_model::AutomationTarget::TrackPan { .. } => (-1.0..=1.0).contains(&value),
-        yeban_model::AutomationTarget::TrackVolume { .. } => {
-            (yeban_model::automation::NOMINAL_GAIN_MIN_DB
-                ..=yeban_model::automation::NOMINAL_GAIN_MAX_DB)
-                .contains(&value)
-        }
-        _ => false,
+    let Some(range) = track_level_param_range(target) else {
+        return Err(fault_json!(invalid_param,
+            "音轨级参数缺少值域定义", "reason": "paramValueOutOfRange"));
     };
-    if ok {
-        Ok(())
+    let received = f64::from(value);
+    let field = if requested_delta.is_some() {
+        SET_PARAM_DELTA_FIELD
     } else {
-        Err(
-            fault_json!(invalid_param, format!("音轨级参数值 {value} 超出值域"), "reason": "paramValueOutOfRange", "value": value),
-        )
+        SET_PARAM_VALUE_FIELD
+    };
+    let arithmetic = requested_delta.map_or_else(String::new, |delta| {
+        format!("（当前值 {current_value} + delta {delta}）")
+    });
+    if !value.is_finite() || !(range.min..=range.max).contains(&received) {
+        let detail = if value.is_finite() {
+            format!(
+                "音轨级参数 `{}` 值 {received} 超出合法范围 {}..={}{}，实际收到 {received}{arithmetic}",
+                range.lane, range.min, range.max, range.unit
+            )
+        } else {
+            format!(
+                "音轨级参数 `{}` 的目标值不是有限数（合法范围 {}..={}{}）{arithmetic}",
+                range.lane, range.min, range.max, range.unit
+            )
+        };
+        let mut fault = fault_json!(invalid_param, detail,
+            "reason": "paramValueOutOfRange",
+            "field": field,
+            "lane": range.lane,
+            "min": range.min,
+            "max": range.max,
+            "received": received,
+            "value": received,
+            "currentValue": f64::from(current_value));
+        if let Some(delta) = requested_delta
+            && let Fault::Domain {
+                data: Some(Value::Object(data)),
+                ..
+            } = &mut fault
+        {
+            data.insert("requestedDelta".to_owned(), Value::from(f64::from(delta)));
+        }
+        return Err(fault);
     }
+    Ok(())
 }
 
 /// 与 [`compile`] 的分工：`compile` 改**已存在**的片段（每条 `NoteOp` 一条 `Op`），
@@ -17558,7 +17615,7 @@ pub fn compile_create(
                     .static_value(project)
                     .map_err(|error| from_model("static value read", &error))?;
                 let new_val = if *delta { old_val + *value } else { *value };
-                validate_track_level_param(target, new_val)?;
+                validate_track_level_param(target, new_val, delta.then_some(*value), old_val)?;
                 metadata_ops.push(Op::SetParam {
                     target,
                     old_val,

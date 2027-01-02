@@ -1607,6 +1607,24 @@ fn sanitize_next_step_arguments(
                     (None, Some(max)) => Some((None, Some(max))),
                     _ => range_from_detail(detail).map(|(min, max)| (Some(min), Some(max))),
                 };
+                // T-FIX-2020840: a rejected relative `delta` is bounded by
+                // the effective value (`currentValue + delta` within
+                // min..=max), not by clamping the delta itself. Compute
+                // the largest legal delta so the template stays replayable.
+                if reason == "paramValueOutOfRange"
+                    && data.get("field").and_then(Value::as_str) == Some("delta")
+                    && let Some(current) = data.get("currentValue").and_then(Value::as_f64)
+                    && let Some((Some(min), Some(max))) = range
+                    && let Some(requested) = argument_field_f64(template, &resolved_field)
+                {
+                    let applied = (current + requested).clamp(min, max);
+                    let corrected = f64::from((applied - current) as f32);
+                    if set_argument_field(template, &resolved_field, json!(corrected)) {
+                        return Some(format!(
+                            "已将 `{resolved_field}` 从越界增量修正为 {corrected}（当前值 {current}，结果 {applied}，合法值域 {min}..={max}）；按本模板重试"
+                        ));
+                    }
+                }
                 // ISS-MYBWK8KG-AE2649: an integer-only DeviceParam step
                 // (osc1_wave 0.5 in 0..=8) clamps to itself, so resolve
                 // to the nearest legal integer step; a clamp that leaves
