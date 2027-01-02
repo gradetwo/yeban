@@ -27,8 +27,8 @@ export component ExportWavDialog inherits Rectangle {
     // Keep measurement/preflight/result rows cleanly below seconds input (y308..332)
     // and limiter switch (y296..320) in both collapsed and expanded modes.
     // T-FIX-2020947：范围读数最多占三行（Cue 引用 + 覆盖/区间外披露），下方控件整体让出 32px。
-    property <length> readout-extra-shift: 32px;
-    property <length> range-extra-shift: 86px;
+    property <length> readout-extra-shift: 72px;
+    property <length> range-extra-shift: 126px;
     property <length> content-row-shift: root.below-row-shift + root.range-extra-shift;
     property <length> measurement-row-shift: root.content-row-shift;
     in-out property <bool> exporting: false;
@@ -182,7 +182,7 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 752px : 708px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 792px : 748px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -293,7 +293,7 @@ export component ExportWavDialog inherits Rectangle {
                 width: parent.width;
                 height: Math.max(0px, parent.height - 102px);
                 content-width: self.width;
-                content-height: root.advanced-open ? 650px : 606px;
+                content-height: root.advanced-open ? 690px : 646px;
 
             UiText {
                 x: Tokens.space-6;
@@ -937,11 +937,14 @@ export component ExportWavDialog inherits Rectangle {
                 overflow: elide;
             }
 
+            // T-FIX-2021449: range buttons in two rows of three, each about
+            // 165px wide at full panel width, labels wrap instead of hard
+            // clipping long translations (fr custom start/end was cut off).
             Rectangle {
                 x: Tokens.space-6;
                 y: 224px + root.below-row-shift;
-                width: 62px;
-                height: 24px;
+                width: (parent.width - 64px) / 3;
+                height: 28px;
                 background: root.range-mode == "full"
                     ? Tokens.gold-deep
                     : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -962,6 +965,7 @@ export component ExportWavDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: @tr("全曲");
+                    wrap: word-wrap;
                     color: root.range-mode == "full" ? Tokens.gold-bright : Tokens.ink-1;
                     font-size: Tokens.font-size-xs;
                     horizontal-alignment: center;
@@ -978,10 +982,10 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 70px;
+                x: Tokens.space-6 + (parent.width - 64px) / 3 + 8px;
                 y: 224px + root.below-row-shift;
-                width: 62px;
-                height: 24px;
+                width: (parent.width - 64px) / 3;
+                height: 28px;
                 background: root.range-mode == "cue"
                     ? Tokens.gold-deep
                     : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -999,6 +1003,7 @@ export component ExportWavDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: "Cue";
+                    wrap: word-wrap;
                     color: root.cue-range-available
                         ? (root.range-mode == "cue" ? Tokens.gold-bright : Tokens.ink-1)
                         : Tokens.ink-2;
@@ -1015,10 +1020,10 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 140px;
+                x: Tokens.space-6 + (parent.width - 64px) * 2 / 3 + 16px;
                 y: 224px + root.below-row-shift;
-                width: 62px;
-                height: 24px;
+                width: (parent.width - 64px) / 3;
+                height: 28px;
                 background: root.range-mode == "cycle"
                     ? Tokens.gold-deep
                     : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -1038,6 +1043,7 @@ export component ExportWavDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: @tr("循环");
+                    wrap: word-wrap;
                     color: root.cycle-range-available
                         ? (root.range-mode == "cycle" ? Tokens.gold-bright : Tokens.ink-1)
                         : Tokens.ink-2;
@@ -1054,10 +1060,10 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 210px;
-                y: 224px + root.below-row-shift;
-                width: 78px;
-                height: 24px;
+                x: Tokens.space-6;
+                y: 260px + root.below-row-shift;
+                width: (parent.width - 64px) / 3;
+                height: 28px;
                 background: root.range-mode == "selection"
                     ? Tokens.gold-deep
                     : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -1077,6 +1083,7 @@ export component ExportWavDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: @tr("选中片段");
+                    wrap: word-wrap;
                     color: root.selection-range-available
                         ? (root.range-mode == "selection" ? Tokens.gold-bright : Tokens.ink-1)
                         : Tokens.ink-2;
@@ -1094,10 +1101,10 @@ export component ExportWavDialog inherits Rectangle {
 
 
             Rectangle {
-                x: Tokens.space-6 + 296px;
-                y: 224px + root.below-row-shift;
-                width: 90px;
-                height: 24px;
+                x: Tokens.space-6 + (parent.width - 64px) / 3 + 8px;
+                y: 260px + root.below-row-shift;
+                width: (parent.width - 64px) / 3;
+                height: 28px;
                 background: root.range-mode == "custom"
                     ? Tokens.gold-deep
                     : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -1116,6 +1123,7 @@ export component ExportWavDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: @tr("自定义起止");
+                    wrap: word-wrap;
                     color: root.range-mode == "custom" ? Tokens.gold-bright : Tokens.ink-1;
                     font-size: Tokens.font-size-xs;
                     horizontal-alignment: center;
@@ -1130,10 +1138,10 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: Tokens.space-6 + 394px;
-                y: 224px + root.below-row-shift;
-                width: 112px;
-                height: 24px;
+                x: Tokens.space-6 + (parent.width - 64px) * 2 / 3 + 16px;
+                y: 260px + root.below-row-shift;
+                width: (parent.width - 64px) / 3;
+                height: 28px;
                 background: root.range-mode == "section"
                     ? Tokens.gold-deep
                     : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -1153,6 +1161,7 @@ export component ExportWavDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: @tr("章节区段");
+                    wrap: word-wrap;
                     color: root.section-options.length > 0
                         ? (root.range-mode == "section" ? Tokens.gold-bright : Tokens.ink-1)
                         : Tokens.ink-2;
@@ -1173,7 +1182,7 @@ export component ExportWavDialog inherits Rectangle {
                 x: Tokens.space-6;
                 y: 224px + root.below-row-shift;
                 width: parent.width - 48px;
-                height: 24px;
+                height: 64px;
                 background: transparent;
                 export-wav-range-focus := FocusScope {
                     x: 0;
@@ -1199,7 +1208,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 254px + root.below-row-shift;
+                y: 294px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 48px;
                 clip: true;
