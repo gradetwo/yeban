@@ -3,6 +3,7 @@ import { Tokens, UiText, UiTitleText, PresetRowData, ImeAwareTextInput } from ".
 
 export component PresetLibraryDialog inherits Rectangle {
     in property <[PresetRowData]> rows: [];
+    in property <string> empty-reason: "";
     in property <string> current-track: "";
     in property <bool> has-current-preset: false;
     in property <bool> current-bypassed: false;
@@ -543,9 +544,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 y: 44px;
                 width: parent.width - 48px;
                 height: 24px;
-                text: root.sample-library-missing
-                    ? @tr("采样库未安装；下载后工厂乐器预制会出现在这里。")
-                    : @tr("用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。");
+                text: root.empty-reason;
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
             }
