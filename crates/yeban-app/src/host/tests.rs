@@ -1796,6 +1796,74 @@ mod track_height_handle_scroll_tests {
     }
 }
 
+/// T-FIX-2021413 / ISS-MYCOHHF0-C266B2: at 150 percent scaling the clip
+/// kept a fixed 52 logical px floor (78 physical px), so a minimum
+/// 42px drawn lane (63 physical) overflowed by 21 physical px over the
+/// next track head and neighbour clip, and the default 54px drawn
+/// lane (81 physical) still overflowed by 3. Clip height must follow
+/// the lane exactly as `RowGeometry::clip_height` defines it, with no
+/// fixed floor on the clip or its inner waveform, note preview and
+/// fade handles. Static source plus geometry assertion (this box does
+/// not compile the yeban-app test target; CI runs it):
+/// `cargo test -p yeban-app --lib clip_height_follows_lane`.
+#[cfg(test)]
+mod clip_height_follows_lane_tests {
+    use crate::bridge::{CLIP_ROW_INSET_PX, RowGeometry};
+
+    #[test]
+    fn clip_height_follows_lane_without_fixed_floor() {
+        let arrangement = include_str!("../../ui/arrangement.slint").replace("\r\n", "\n");
+        assert_eq!(
+            arrangement
+                .matches("height: Math.max(0px, parent.height - 8px);")
+                .count(),
+            1,
+            "clip height must derive from the lane height"
+        );
+        assert_eq!(
+            arrangement.matches("Math.max(52px, parent.height").count(),
+            0,
+            "the fixed 52px clip floor must be gone"
+        );
+        assert_eq!(
+            arrangement
+                .matches("height: Math.max(0px, parent.height - 26px);")
+                .count(),
+            2,
+            "waveform and note preview shrink with the clip"
+        );
+        assert_eq!(
+            arrangement
+                .matches("height: Math.max(0px, parent.height - 30px);")
+                .count(),
+            2,
+            "both fade handles shrink with the clip"
+        );
+        assert_eq!(
+            arrangement.matches("Math.max(22px, parent.height").count(),
+            0,
+            "no inner fixed floor may exceed a short clip"
+        );
+        // Minimum, default and first no-overflow strides: drawn lanes
+        // 42, 54 and 60 logical px (63, 81 and 90 physical at 150
+        // percent). The clip bottom stays one inset inside the lane.
+        for stride in [44.0_f32, 56.0, 62.0] {
+            let row = RowGeometry {
+                y: 0.0,
+                stride,
+                height_px: stride as u32,
+            };
+            let bottom = CLIP_ROW_INSET_PX + row.clip_height();
+            assert!(
+                bottom <= row.drawn_height() - CLIP_ROW_INSET_PX,
+                "clip bottom {bottom} must stay inside drawn lane {}",
+                row.drawn_height()
+            );
+            assert_eq!(row.clip_height(), row.drawn_height() - 8.0);
+        }
+    }
+}
+
 /// T-FIX-2020535: placement cue 必须出现在 GUI marker-list（与 playback
 /// marker 区分）、可解析跳转 tick、参与上一个/下一个；孤儿 cue 不入列。
 #[cfg(test)]

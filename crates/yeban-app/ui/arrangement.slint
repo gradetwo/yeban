@@ -3073,7 +3073,11 @@ export component ArrangementViewport inherits Rectangle {
                                     x: blk-vis-x;
                                     y: 4px;
                                     width: Math.max(2px, blk-vis-r - blk-vis-x);
-                                    height: Math.max(52px, parent.height - 8px);
+                                    // T-FIX-2021413: clip height follows the lane
+                                    // (RowGeometry::clip_height = drawn - 8px);
+                                    // no fixed floor, or short tracks overflow
+                                    // into the next track head and clip.
+                                    height: Math.max(0px, parent.height - 8px);
                                     border-radius: 4px;
                                     background: blk.base-color;
                                     border-width: blk-is-selected ? 2px : 0px;
@@ -3149,7 +3153,7 @@ export component ArrangementViewport inherits Rectangle {
                                         }
 
                                         if blk.is_audio : Rectangle {
-                                            height: Math.max(22px, parent.height - 26px);
+                                            height: Math.max(0px, parent.height - 26px);
                                             clip: true;
 
                                             Rectangle { x: 0; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
@@ -3195,7 +3199,7 @@ export component ArrangementViewport inherits Rectangle {
                                         }
 
                                         if !blk.is_audio : Rectangle {
-                                            height: Math.max(22px, parent.height - 26px);
+                                            height: Math.max(0px, parent.height - 26px);
                                             clip: true;
 
                                             Rectangle {
@@ -3423,7 +3427,7 @@ export component ArrangementViewport inherits Rectangle {
                                         x: blk-raw-x - blk-vis-x + 5px;
                                         y: 26px;
                                         width: 8px;
-                                        height: Math.max(22px, parent.height - 30px);
+                                        height: Math.max(0px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
                                         accessible-label: @tr("淡入置为 24 tick");
@@ -3467,7 +3471,7 @@ export component ArrangementViewport inherits Rectangle {
                                         x: blk-raw-x + blk-draw-width - blk-vis-x - 13px;
                                         y: 26px;
                                         width: 8px;
-                                        height: Math.max(22px, parent.height - 30px);
+                                        height: Math.max(0px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
                                         accessible-label: @tr("淡出置为 24 tick");
