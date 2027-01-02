@@ -304,8 +304,8 @@ fn matching_suffix_still_writes_the_matching_container_header() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 无后缀：后端不替用户改名，按所选容器写出原文件名（GUI 侧 `ensure_export_extension`
-/// 才补后缀；见 `host::project_io::ensure_export_extension`）。
+/// 无后缀：后端不替用户改名，按所选容器写出原文件名（GUI 侧 `prepare_export_target`
+/// 才补后缀；见 `export_wav::prepare_export_target`）。
 #[test]
 fn no_extension_keeps_the_given_name_and_uses_the_selected_container() {
     let dir = scratch("extension");
@@ -319,7 +319,7 @@ fn no_extension_keeps_the_given_name_and_uses_the_selected_container() {
     );
     assert!(
         !dir.join("bare.mp3").exists(),
-        "后端不改名：补后缀是 GUI 侧 `ensure_export_extension` 的职责"
+        "后端不改名：补后缀是 GUI 侧 `prepare_export_target` 的职责"
     );
 
     let named = dir.join("named.wav");

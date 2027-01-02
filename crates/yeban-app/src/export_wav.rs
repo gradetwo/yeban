@@ -397,6 +397,38 @@ fn ensure_export_file_name_valid_for(path: &Path, windows: bool) -> Result<(), W
     }
 }
 
+/// GUI 导出目标预处理（T-FIX-2021409）：先按**用户原样输入**校验文件名，
+/// 再在无后缀时补容器后缀。顺序不可换——补后缀的 `set_extension` 会把
+/// `bad_dot.wav.` 静默改成 `bad_dot.wav.wav`，先修剪输入又会把
+/// `bad_space.wav ` 静默改成 `bad_space.wav`，两者都绕过文件名校验门。
+/// 尾随点/空格在任何平台都拒绝：改名来自本程序的预处理而非平台，且
+/// Windows 会再剥一层；其余非法名仍只在 Windows 上拒绝。
+pub fn prepare_export_target(
+    path: PathBuf,
+    container: ExportContainer,
+) -> Result<PathBuf, WavExportError> {
+    prepare_export_target_for(path, container, cfg!(windows))
+}
+
+fn prepare_export_target_for(
+    mut path: PathBuf,
+    container: ExportContainer,
+    windows: bool,
+) -> Result<PathBuf, WavExportError> {
+    let trailing_rename_risk = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with('.') || name.ends_with(' '));
+    ensure_export_file_name_valid_for(&path, windows || trailing_rename_risk)?;
+    if path
+        .extension()
+        .is_none_or(|extension| extension.is_empty())
+    {
+        path.set_extension(container.canonical_suffix());
+    }
+    Ok(path)
+}
+
 /// 导出参数（秒数／采样率／声道／位深／种子）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WavExportOptions {
@@ -1864,8 +1896,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     }
     ensure_export_frames(options.frames)?;
     // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
-    let planned_container = planned_export_container(target.path(), options.container)?;
     ensure_export_file_name_valid(target.path())?;
+    let planned_container = planned_export_container(target.path(), options.container)?;
     let unmuted = unmute_master_for_export(project);
     let project: &YebanProjectV1 = unmuted.as_ref().unwrap_or(project);
     if wav_export_cancelled(cancel.as_ref()) {
@@ -2639,8 +2671,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     let path = target.path();
     ensure_export_frames(options.frames)?;
     // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
-    let planned_container = planned_export_container(path, options.container)?;
     ensure_export_file_name_valid(path)?;
+    let planned_container = planned_export_container(path, options.container)?;
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
             Ok(_) => {
@@ -3879,5 +3911,55 @@ mod t2021407_tests {
         assert!(written.bytes > 44, "bytes={}", written.bytes);
         assert_eq!(dir_entries(&dir), vec!["中文 混音_最终版.wav".to_owned()]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod t2021409_tests {
+    use super::*;
+
+    /// T-FIX-2021409：尾随空格/点不得被 GUI 预处理静默改名——
+    /// `bad_space.wav ` 不得修剪成 `bad_space.wav`，`bad_dot.wav.`
+    /// 不得补后缀成 `bad_dot.wav.wav`；两者落盘前响亮拒绝且零残留。
+    /// 判据以 windows=true 注入，任何平台可测；尾随点/空格在
+    /// windows=false 时同样拒绝（改名来自本程序预处理）。
+    #[test]
+    fn trailing_space_and_dot_rejected_before_any_rename() {
+        let dir = std::env::temp_dir().join(format!("yeban-t2021409-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["bad_space.wav ", "bad_dot.wav.", "bad ", "bad."] {
+            for windows in [true, false] {
+                let error =
+                    prepare_export_target_for(dir.join(name), ExportContainer::Wav, windows)
+                        .expect_err("尾随点/空格必须被拒绝，不得静默改名");
+                assert!(
+                    matches!(error, WavExportError::InvalidFileName { .. }),
+                    "{name:?} windows={windows}: {error}"
+                );
+                assert_eq!(error.code(), "INVALID_PARAMETER_RANGE");
+            }
+        }
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            0,
+            "拒绝必须零残留"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 正常名精确落盘：已给后缀逐字保留；无后缀才补容器后缀。
+    #[test]
+    fn normal_export_name_prepared_exactly() {
+        let dir = Path::new("/tmp/yeban-t2021409-exact");
+        for (name, expected) in [
+            ("bad_space.wav", "bad_space.wav"),
+            ("中文 混音_最终版.wav", "中文 混音_最终版.wav"),
+            ("song", "song.wav"),
+        ] {
+            let prepared =
+                prepare_export_target_for(dir.join(name), ExportContainer::Wav, true).unwrap();
+            assert_eq!(prepared, dir.join(expected), "{name:?}");
+        }
     }
 }

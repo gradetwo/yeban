@@ -7659,7 +7659,10 @@ pub fn wire_module_actions_with_shared(
                 {
                     default_target.clone()
                 } else {
-                    std::path::PathBuf::from(trimmed)
+                    // T-FIX-2021409：手改路径原样使用，不得 trim——修剪会把
+                    // 尾随空格文件名静默改名并绕过文件名校验门；尾随点/空格
+                    // 由 prepare_export_target 在落盘前响亮拒绝。
+                    std::path::PathBuf::from(path_text.as_str())
                 }
             };
             let (sample_rate, bit_depth, seconds, channels) =
@@ -7789,7 +7792,36 @@ pub fn wire_module_actions_with_shared(
             };
             // 后缀与容器必须一致（T-FIX-2016691）：无后缀才由所选容器补后缀，已给后缀一律不改名，
             // 不一致就在这里响亮拒绝，绝不把一种容器的字节写进另一种后缀的文件。
-            let target = ensure_export_extension(target, wav_options.container);
+            let target = match crate::export_wav::prepare_export_target(
+                target,
+                wav_options.container,
+            ) {
+                Ok(target) => target,
+                Err(error) => {
+                    let lang = current_language();
+                    let reason = error.message_in(lang);
+                    let next = export_wav_failure_next(&error, lang);
+                    let receipt = module_receipt(
+                        "export-wav",
+                        &export_error_fields_with_next(
+                            "export-wav",
+                            error.code(),
+                            &reason,
+                            &next,
+                        ),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    disclose_export_wav_failure(
+                        &ui,
+                        Some(error.code()),
+                        &reason,
+                        &next,
+                        &next,
+                    );
+                    module_trace("export-wav", started, &receipt);
+                    return;
+                }
+            };
             if let Err(rejected) =
                 crate::export_wav::planned_export_container(&target, wav_options.container)
             {
@@ -7814,13 +7846,9 @@ pub fn wire_module_actions_with_shared(
             }
             // T-FIX-2019878 G：参数校验先于覆盖确认——采样率/位深组合非法时
             // 先报参数错误（带稳定错误码，D），不得先问覆盖。
-            // T-FIX-2021407：文件名平台校验同样先于覆盖确认——非法名（如冒号）
-            // 响亮拒绝且零残留，不得先问覆盖、更不得建临时文件后失败。
-            let param_rejection = if let Err(error) =
-                crate::export_wav::ensure_export_file_name_valid(&target)
-            {
-                Some(error)
-            } else if wav_options.sample_rate != project.sample_rate().hz() {
+            // 文件名平台校验已由上面的 prepare_export_target 先于覆盖确认完成
+            // （T-FIX-2021407/2021409：非法名与尾随点/空格响亮拒绝且零残留）。
+            let param_rejection = if wav_options.sample_rate != project.sample_rate().hz() {
                 Some(crate::export_wav::WavExportError::SampleRateMismatch {
                     requested: wav_options.sample_rate,
                     project: project.sample_rate().hz(),
