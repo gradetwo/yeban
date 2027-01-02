@@ -3606,7 +3606,11 @@ const MAX_CONFLICTING_OPS_DETAIL: usize = 8;
 /// 其余独立 op；`SetParam` 点名 track/lane/提案值/当前值，其余 op 至少
 /// 给 opIndex + op 名 + 模型错误。返回（前 [`MAX_CONFLICTING_OPS_DETAIL`]
 /// 条详情， 冲突总数）。
-fn conflicting_ops_detail(current: &YebanProjectV1, ops: &[Op]) -> (Vec<Value>, usize) {
+fn conflicting_ops_detail(
+    current: &YebanProjectV1,
+    ops: &[Op],
+    disclosures: &[proposal::OpTargetDisclosure],
+) -> (Vec<Value>, usize) {
     fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
         for op in ops {
             match op {
@@ -3649,6 +3653,16 @@ fn conflicting_ops_detail(current: &YebanProjectV1, ops: &[Op]) -> (Vec<Value>, 
                 entry["currentValue"] = target
                     .static_value(current)
                     .map_or(Value::Null, Value::from);
+                if let Some(map) = entry.as_object_mut() {
+                    proposal::insert_conflict_disclosure(
+                        map,
+                        current,
+                        target,
+                        *old_val,
+                        *new_val,
+                        disclosures,
+                    );
+                }
             }
             detail.push(entry);
         }
@@ -3665,9 +3679,10 @@ fn proposal_conflict_fault(
     failure: &yeban_model::ModelError,
     current: &YebanProjectV1,
     ops: &[Op],
+    disclosures: &[proposal::OpTargetDisclosure],
     locale: crate::locale::Locale,
 ) -> Fault {
-    let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops);
+    let (conflicting_ops, conflicting_op_count) = conflicting_ops_detail(current, ops, disclosures);
     fault_json!(
         conflict,
         format!("提案无法合并到当前工程: {failure}"),
@@ -3874,6 +3889,7 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
             &failure,
             current,
             &ops,
+            &snapshot.target_disclosures,
             domain.locale(),
         )
     })?;
@@ -17499,6 +17515,10 @@ pub(crate) fn apply_propose(
             .map(proposal::capture_clip_note_ids)
             .unwrap_or_default(),
         base_transform_clip_ids: draft.base_transform_clip_ids.clone(),
+        target_disclosures: domain
+            .active_project()
+            .map(|project| proposal::capture_target_disclosures(project, &draft.ops, param_echoes))
+            .unwrap_or_default(),
     };
     let wire_projection = if include_ops {
         record.detail()
@@ -21203,6 +21223,10 @@ fn commit_fast_proposal(
             .map(proposal::capture_clip_note_ids)
             .unwrap_or_default(),
         base_transform_clip_ids: draft.base_transform_clip_ids.clone(),
+        target_disclosures: domain
+            .active_project()
+            .map(|project| proposal::capture_target_disclosures(project, &draft.ops, &[]))
+            .unwrap_or_default(),
     };
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
@@ -21926,6 +21950,7 @@ fn apply_merge(
                         &failure,
                         current_project,
                         &ops,
+                        &snapshot.target_disclosures,
                         domain.locale(),
                     )
                 })?;
@@ -21950,6 +21975,7 @@ fn apply_merge(
                             &failure,
                             current_project,
                             &ops,
+                            &snapshot.target_disclosures,
                             domain.locale(),
                         )
                     })?;
@@ -21971,6 +21997,7 @@ fn apply_merge(
                     &failure,
                     current_project,
                     &ops,
+                    &snapshot.target_disclosures,
                     domain.locale(),
                 )
             })?;
@@ -22749,6 +22776,7 @@ fn execute_gesture(
                     base_routing_edges: BTreeMap::new(),
                     base_clip_note_ids: BTreeMap::new(),
                     base_transform_clip_ids: BTreeSet::new(),
+                    target_disclosures: Vec::new(),
                 },
             );
             domain.restore_active_branch();
@@ -23194,6 +23222,7 @@ mod tests {
             base_routing_edges: BTreeMap::new(),
             base_clip_note_ids: BTreeMap::new(),
             base_transform_clip_ids: BTreeSet::new(),
+            target_disclosures: Vec::new(),
         };
         let outcome = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
         let (ops, rebase_warnings) = (outcome.ops, outcome.warnings);

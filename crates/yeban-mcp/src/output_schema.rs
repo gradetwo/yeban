@@ -323,7 +323,7 @@ fn proposal_summary_schema() -> Value {
             "resolution": {"type": ["string", "null"]},
             "opCount": {"type": "integer"},
             "opKinds": {"type": "array", "items": {"type": "string"}},
-            "opSummary": {"type": "array", "items": {"type": "object"}},
+            "opSummary": {"type": "array", "description": "逐 op 审阅摘要；SetParam 条目带 track_id/lane/oldValue/newValue/clamped（钳位时另带 requestedValue/appliedValue），DeviceParam 另带 deviceId/paramName/slotIndex/paramIndex（旧存档提案无捕获时为 null 明示未知），merge 前可审阅", "items": {"type": "object"}},
             "opSummaryTruncated": {"type": "boolean"},
             "placementResults": {
                 "type": "array",

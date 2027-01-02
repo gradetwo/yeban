@@ -2940,6 +2940,7 @@ mod tests {
             base_routing_edges: BTreeMap::new(),
             base_clip_note_ids: BTreeMap::new(),
             base_transform_clip_ids: BTreeSet::new(),
+            target_disclosures: Vec::new(),
         }
     }
 
