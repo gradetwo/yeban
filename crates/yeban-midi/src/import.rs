@@ -236,6 +236,9 @@ pub struct MidiImportLosses {
     /// 没有音符、只携带控制事件（CC/弯音/Program Change 或 conductor 元事件）
     /// 的 `MTrk` 数（导入时跳过，必须披露）。
     pub control_tracks_skipped: usize,
+    /// 原始文件里 NoteOn/NoteOff 同 tick 的 0 tick 音符数：不再静默丢弃，
+    /// 按模型中可表示的最短时长 1 tick 保留，并在 losses/回执逐类披露调整。
+    pub zero_duration_notes_clamped: usize,
     /// 已写入 `TrackV3::midi_program` 但未映射到具体乐器音色的 Program Change
     /// 条数（播放时按默认内置合成器音色，必须披露）。
     pub unmapped_program_changes: usize,
@@ -264,6 +267,7 @@ impl MidiImportLosses {
                     .aux_events
                     .get(&MidiAuxEventKind::ProgramChange)
                     .map_or(0, |count| count.read)
+            && self.zero_duration_notes_clamped <= self.note_channel_values.read
             && self.note_channel_values.is_consistent()
             && self.note_off_velocity_values.is_consistent()
             && self.aux_events.values().all(|count| count.is_consistent())
@@ -316,6 +320,7 @@ impl MidiImportLosses {
             + self.empty_tracks_skipped
             + self.control_tracks_skipped
             + self.unmapped_program_changes
+            + self.zero_duration_notes_clamped
     }
 
     /// MusicXML `lossTotal` 的唯一口径（MCP 与 GUI 共用）：导入损失 +
@@ -349,13 +354,14 @@ impl MidiImportLosses {
             ));
         }
         format!(
-            r#"{{"format":{},"file_tracks":{},"track_partitions_dropped":{},"distinct_channels":{},"empty_tracks_skipped":{},"control_tracks_skipped":{},"unmapped_program_changes":{},"note_channel_values":{{"read":{},"dropped":{}}},"note_off_velocity_values":{{"read":{},"dropped":{}}},"aux_events":{{{}}},"loss_total":{}}}"#,
+            r#"{{"format":{},"file_tracks":{},"track_partitions_dropped":{},"distinct_channels":{},"empty_tracks_skipped":{},"control_tracks_skipped":{},"zero_duration_notes_clamped":{},"unmapped_program_changes":{},"note_channel_values":{{"read":{},"dropped":{}}},"note_off_velocity_values":{{"read":{},"dropped":{}}},"aux_events":{{{}}},"loss_total":{}}}"#,
             self.format.number(),
             self.file_tracks,
             self.track_partitions_dropped,
             self.distinct_channels,
             self.empty_tracks_skipped,
             self.control_tracks_skipped,
+            self.zero_duration_notes_clamped,
             self.unmapped_program_changes,
             self.note_channel_values.read,
             self.note_channel_values.dropped,
@@ -393,7 +399,8 @@ impl MidiImportLosses {
     pub fn loss_detail(&self) -> String {
         format!(
             "format={} file-tracks={} track-partitions-dropped={} channels={} \
-             empty-tracks-skipped={} control-tracks-skipped={} unmapped-program-changes={} \
+             empty-tracks-skipped={} control-tracks-skipped={} \
+             zero-duration-notes-clamped={} unmapped-program-changes={} \
              note-channel-read={} note-channel-dropped={} note-off-velocity-read={} \
              note-off-velocity-dropped={}{}",
             self.format.number(),
@@ -402,6 +409,7 @@ impl MidiImportLosses {
             self.distinct_channels,
             self.empty_tracks_skipped,
             self.control_tracks_skipped,
+            self.zero_duration_notes_clamped,
             self.unmapped_program_changes,
             self.note_channel_values.read,
             self.note_channel_values.dropped,
@@ -477,6 +485,12 @@ impl MidiImportLosses {
         let mut pieces = Vec::new();
         if !base.is_empty() {
             pieces.push(base);
+        }
+        if self.zero_duration_notes_clamped > 0 {
+            pieces.push(format!(
+                "零时长音符×{}（已钳为 1 tick）",
+                self.zero_duration_notes_clamped
+            ));
         }
         if self.empty_tracks_skipped > 0 {
             pieces.push(format!("空轨×{}", self.empty_tracks_skipped));
@@ -594,7 +608,11 @@ pub fn scale_ticks(tick: u64, ppq: u16) -> u64 {
 #[must_use]
 fn model_note_span(note: &ParsedNote, ppq: u16) -> (u64, u64) {
     let start = scale_ticks(note.start_tick, ppq);
-    let end = scale_ticks(note.end_tick.max(note.start_tick.saturating_add(1)), ppq);
+    let end = if note.end_tick <= note.start_tick {
+        start.saturating_add(1)
+    } else {
+        scale_ticks(note.end_tick, ppq)
+    };
     (
         start,
         start.saturating_add(end.saturating_sub(start).max(1)),
@@ -2377,6 +2395,7 @@ fn count_losses(
     program_names_attached: usize,
     program_changes_attached: usize,
     distinct_channels: usize,
+    zero_duration_notes_clamped: usize,
 ) -> MidiImportLosses {
     let (marker_dropped, marker_reason) = marker;
     let mut aux_events: BTreeMap<MidiAuxEventKind, MidiLossCount> = BTreeMap::new();
@@ -2442,6 +2461,7 @@ fn count_losses(
         distinct_channels,
         empty_tracks_skipped,
         control_tracks_skipped,
+        zero_duration_notes_clamped,
         unmapped_program_changes: program_changes_attached,
         note_channel_values: MidiLossCount {
             read: notes,
@@ -2878,6 +2898,7 @@ pub fn plan_midi_import(
         };
     let mut cached_dest: Option<(ImportPartition, EntityId, EntityId, Option<u64>)> = None;
     let mut bend_iter = bend_curves.into_iter().peekable();
+    let mut zero_duration_notes_clamped = 0usize;
     for (note_index, note) in parsed.notes.iter().enumerate() {
         let (target_track_id, target_clip_id, split_duration) =
             if let Some(table) = flat_track_dest.as_deref() {
@@ -2905,11 +2926,10 @@ pub fn plan_midi_import(
                 }
             };
 
-        // 原始文件里 NoteOn 与 NoteOff 同 tick 的零时长音：模型容不下 0 tick 音符，
-        // 旧实现给它伪造 1 个文件 tick（480 PPQ 下放大成 2 个模型 tick）并让它可闻。
-        // 这里直接不生成 AddNote，同时保留在 `notes` 总数里 ⇒ 计入 clippedNotes。
+        // NoteOn 与 NoteOff 同 tick 的 0 tick 音符：模型容不下 0 tick 音符，
+        // 按最短可表示时长 1 model tick 保留并在 losses/回执逐类披露调整，绝不静默丢弃。
         if note.end_tick <= note.start_tick {
-            continue;
+            zero_duration_notes_clamped += 1;
         }
         let (start, end) = model_note_span(note, parsed.ppq);
         let duration = end.saturating_sub(start).max(1);
@@ -3071,6 +3091,7 @@ pub fn plan_midi_import(
         program_names_attached,
         program_changes_attached,
         distinct_channels,
+        zero_duration_notes_clamped,
     );
     debug_assert!(
         losses.is_consistent(),
@@ -3512,6 +3533,7 @@ pub mod tests {
             distinct_channels: 1,
             empty_tracks_skipped: 0,
             control_tracks_skipped: 0,
+            zero_duration_notes_clamped: 0,
             unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 0,
@@ -4734,6 +4756,7 @@ pub mod tests {
             distinct_channels: 2,
             empty_tracks_skipped: 0,
             control_tracks_skipped: 0,
+            zero_duration_notes_clamped: 0,
             unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 5,
@@ -4793,6 +4816,7 @@ pub mod tests {
             distinct_channels: 1,
             empty_tracks_skipped: 0,
             control_tracks_skipped: 0,
+            zero_duration_notes_clamped: 0,
             unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 5,
@@ -4843,6 +4867,7 @@ pub mod tests {
             distinct_channels: 1,
             empty_tracks_skipped: 0,
             control_tracks_skipped: 0,
+            zero_duration_notes_clamped: 0,
             unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 2,
@@ -6097,6 +6122,129 @@ pub mod metadata_adoption_tests {
         assert!(
             matches!(&err, MidiImportError::Refused(reason) if reason.contains("250000")),
             "拒绝原因必须点名上限: {err:?}"
+        );
+    }
+
+    /// 判据（T-FIX-2021042）：4 音符（3 个 0 tick + 1 个正常）不许 4→1 静默丢失；
+    /// 0 tick 音符按最短 1 model tick 保留，并在 losses/摘要/明细逐类披露 3 个调整。
+    #[test]
+    fn zero_tick_notes_are_clamped_to_one_tick_and_disclosed() {
+        let mut parsed = two_notes(480);
+        parsed.end_tick = 1920;
+        parsed.notes = vec![
+            ParsedNote {
+                track: 0,
+                channel: 0,
+                key: 70,
+                velocity: 100,
+                start_tick: 0,
+                end_tick: 0,
+            },
+            ParsedNote {
+                track: 0,
+                channel: 0,
+                key: 60,
+                velocity: 100,
+                start_tick: 480,
+                end_tick: 480,
+            },
+            ParsedNote {
+                track: 0,
+                channel: 0,
+                key: 71,
+                velocity: 100,
+                start_tick: 960,
+                end_tick: 960,
+            },
+            ParsedNote {
+                track: 0,
+                channel: 0,
+                key: 62,
+                velocity: 100,
+                start_tick: 1440,
+                end_tick: 1920,
+            },
+        ];
+        let project = content_free_project();
+        let plan = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
+            .expect("合法 SMF 导入计划");
+        assert_eq!(plan.notes, 4, "4 音符必须全部保留，不得静默 4→1");
+        assert_eq!(plan.losses.zero_duration_notes_clamped, 3);
+        assert_eq!(plan.losses.loss_total(), 3, "调整计数进入可见 loss 总计");
+        assert_eq!(plan.audible_notes, 4);
+        assert_eq!(plan.clipped_notes, 0);
+        let mut spans: Vec<(u64, u64)> = plan
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddNote { note, .. } => Some((note.start_tick, note.duration_ticks)),
+                _ => None,
+            })
+            .collect();
+        spans.sort_unstable();
+        assert_eq!(spans, vec![(0, 1), (960, 1), (1920, 1), (2880, 960)]);
+        let summary = plan.losses.loss_summary(plan.lyrics);
+        assert!(
+            summary.contains("零时长音符×3") && summary.contains("1 tick"),
+            "GUI/MCP 共用 loss 摘要在场并披露 3 个调整: {summary}"
+        );
+        assert!(
+            plan.losses
+                .loss_detail()
+                .contains("zero-duration-notes-clamped=3")
+        );
+        assert!(
+            plan.losses
+                .to_json()
+                .contains(r#""zero_duration_notes_clamped":3"#)
+        );
+        let mut applied = project;
+        for op in &plan.ops {
+            op.apply(&mut applied).expect("计划 op 可应用");
+        }
+        let landed: usize = applied
+            .clip_pool
+            .values()
+            .filter_map(|entry| entry.content.notes())
+            .map(|notes| notes.len())
+            .sum();
+        assert_eq!(landed, 4, "落盘后确有 4 个音符，不是假成功");
+    }
+
+    /// 判据（T-FIX-2021042）：纯 0 tick 文件也必须真正导入最短时长音符，
+    /// loss 摘要非空（不假报「完成」且无披露），undo 步有真实内容改动支撑。
+    #[test]
+    fn pure_zero_tick_file_imports_minimum_notes_with_disclosure() {
+        let mut parsed = two_notes(480);
+        parsed.notes.truncate(3.min(parsed.notes.len()));
+        while parsed.notes.len() < 3 {
+            let mut extra = parsed.notes[0];
+            extra.key = extra.key.saturating_add(1);
+            parsed.notes.push(extra);
+        }
+        for (i, note) in parsed.notes.iter_mut().enumerate() {
+            note.start_tick = 480 * i as u64;
+            note.end_tick = note.start_tick;
+        }
+        parsed.end_tick = 1440;
+        let project = content_free_project();
+        let plan = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
+            .expect("纯 0 tick 文件仍按最短时长导入");
+        assert_eq!(plan.notes, 3);
+        assert_eq!(plan.losses.zero_duration_notes_clamped, 3);
+        assert_eq!(plan.audible_notes, 3);
+        let added: Vec<u64> = plan
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddNote { note, .. } => Some(note.duration_ticks),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(added, vec![1, 1, 1]);
+        assert!(
+            !plan.losses.loss_summary(plan.lyrics).is_empty(),
+            "纯 0 tick 导入回执必须带 loss/调整披露"
         );
     }
 

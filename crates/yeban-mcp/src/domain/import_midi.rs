@@ -791,7 +791,11 @@ pub fn describe(import: &MidiImport) -> Value {
             "skippedEmptyTracks": import.losses.empty_tracks_skipped,
             "skippedControlTracks": import.losses.control_tracks_skipped,
             "unmappedProgramChanges": import.losses.unmapped_program_changes,
-            "message": "MIDI import skipped note-less tracks, dropped meta/aux events, or substituted the default timbre for unmapped program changes; see data.losses for per-kind counts and reasons",
+            "message": if import.losses.zero_duration_notes_clamped > 0 {
+                "MIDI import clamped zero-duration (same-tick NoteOn/NoteOff) notes to the minimum 1-tick duration; it also skipped note-less tracks, dropped meta/aux events, or substituted the default timbre for unmapped program changes; see data.losses for per-kind counts and reasons"
+            } else {
+                "MIDI import skipped note-less tracks, dropped meta/aux events, or substituted the default timbre for unmapped program changes; see data.losses for per-kind counts and reasons"
+            },
         }));
     }
     if !inert_ccs.is_empty() {
@@ -819,6 +823,7 @@ pub fn describe(import: &MidiImport) -> Value {
         "skippedEmptyTracks": import.losses.empty_tracks_skipped,
         "skippedControlTracks": import.losses.control_tracks_skipped,
         "unmappedProgramChanges": import.losses.unmapped_program_changes,
+        "zeroDurationNotesClamped": import.losses.zero_duration_notes_clamped,
         "audibleNotes": import.audible_notes,
         "clippedNotes": import.clipped_notes,
         "targetDurationTicks": import.target_duration_ticks,

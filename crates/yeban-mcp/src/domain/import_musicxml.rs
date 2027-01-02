@@ -259,6 +259,7 @@ mod tests {
                 distinct_channels: 0,
                 empty_tracks_skipped: 0,
                 control_tracks_skipped: 0,
+                zero_duration_notes_clamped: 0,
                 unmapped_program_changes: 0,
                 note_channel_values: MidiLossCount::default(),
                 note_off_velocity_values: MidiLossCount::default(),
