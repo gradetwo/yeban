@@ -1220,20 +1220,20 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
         // T-FIX-2020683：toast 槽同口径收尾——可见的「正在后台保存…」
         // 换成结果行；被错误挡下在待补显槽的进行中提示直接清掉，
         // 保存已结束后不得再补显回放过期 pending。别的流程的提示不动。
-        match crate::toast::save_outcome_toast(
+        match crate::toast::pending_outcome_toast(
             ui.get_toast_message().as_str(),
             ui.get_toast_pending_info().as_str(),
-            own.as_str(),
+            &[own.as_str()],
         ) {
-            crate::toast::SaveOutcomeToast::ReplaceVisible => {
+            crate::toast::PendingOutcomeToast::ReplaceVisible => {
                 let failed = matches!(outcome, crate::save_action::SaveOutcome::Failed { .. });
                 crate::toast::notify(ui, result_line, failed);
                 ui.set_show_floating_toast(true);
             }
-            crate::toast::SaveOutcomeToast::ClearPending => {
+            crate::toast::PendingOutcomeToast::ClearPending => {
                 ui.set_toast_pending_info(slint::SharedString::default());
             }
-            crate::toast::SaveOutcomeToast::Leave => {}
+            crate::toast::PendingOutcomeToast::Leave => {}
         }
     }
     // T-FIX-2019868：保存成功后标题走唯一规则——未显式重命名 ⇒ 新落点
