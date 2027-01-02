@@ -125,7 +125,6 @@ fn remove_track_aux_return_cascade_deletes_send_gain_lane_with_warning() {
         &mut domain,
         "yeban_edit_notes",
         json!({
-            "trackId": source,
             "dryRun": true,
             "ops": [{ "kind": "removeTrack", "trackId": verb }]
         }),
@@ -140,7 +139,6 @@ fn remove_track_aux_return_cascade_deletes_send_gain_lane_with_warning() {
         &mut domain,
         "yeban_edit_notes",
         json!({
-            "trackId": source,
             "autoMerge": true,
             "ops": [{ "kind": "removeTrack", "trackId": verb }]
         }),
