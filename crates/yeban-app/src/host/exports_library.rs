@@ -103,6 +103,11 @@ pub(super) static PENDING_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::Jo
 pub(super) static WAV_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// T-FIX-2021014：取消收尾窗口内用户再次点击导出 ⇒ 记为排队，旧 worker
+/// 终局后在对话框仍打开时自动重开一次导出，绝不静默吞掉点击。
+static WAV_EXPORT_RESTART_QUEUED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// 当前 WAV 导出 worker 的取消令牌。与 `WAV_EXPORT_IN_FLIGHT` 同生共死：
 pub(super) static WAV_EXPORT_CANCEL: std::sync::Mutex<
     Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -156,6 +161,7 @@ pub fn reset_midi_export_in_flight_for_test() {
 /// 不启动渲染线程，也不读盘；终局由 `reset_wav_export_in_flight_for_test` 清场。
 pub fn arm_wav_export_cancel_for_test() {
     WAV_EXPORT_IN_FLIGHT.store(true, std::sync::atomic::Ordering::SeqCst);
+    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
         *slot = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
             false,
@@ -163,9 +169,10 @@ pub fn arm_wav_export_cancel_for_test() {
     }
 }
 
-/// 判据专用：清掉 WAV 在途标志与取消令牌，避免同进程后续判据受影响。
+/// 判据专用：清掉 WAV 在途标志、排队重导出标志与取消令牌，避免同进程后续判据受影响。
 pub fn reset_wav_export_in_flight_for_test() {
     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
         *slot = None;
     }
@@ -7597,6 +7604,28 @@ pub fn wire_module_actions_with_shared(
             // 对话框披露同一事实（中途合并/新增不改写本次未包含口径）。
             capture_export_pending_proposals(&ui, port.as_deref());
             let started = std::time::Instant::now();
+            // T-FIX-2021014：取消已受理、worker 尚未收手时再点导出：不得静默
+            // 丢掉点击。记一次排队重导出，并在对话框预检行/状态/toast 同步给出
+            // 可见披露；旧 worker 终局回调会消费排队标志并自动重开导出。
+            if ui.get_export_wav_cancelling() {
+                if WAV_EXPORT_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst) {
+                    if !WAV_EXPORT_RESTART_QUEUED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                        let message = wav_export_cancel_queued_text(current_language());
+                        update_export_wav_disclosure(&ui, |disclosure| {
+                            disclosure.preflight = ExportPreflightLine::CancelQueued;
+                        });
+                        ui.set_module_status_text(message.into());
+                        ui.set_module_status_succeeded(true);
+                        crate::toast::notify(&ui, message, false);
+                        ui.set_show_floating_toast(true);
+                    }
+                    module_trace("export-wav", started, ui.get_module_status().as_str());
+                    return;
+                }
+                // 无在途 worker 却残留 cancelling ⇒ 陈旧确认态，不得据此永久排队；
+                // 清掉后按正常导出路径重新受理本次点击。
+                ui.set_export_wav_cancelling(false);
+            }
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
                 export_wav_default_target_for_current(
@@ -8004,6 +8033,11 @@ pub fn wire_module_actions_with_shared(
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                         *slot = None;
                     }
+                    // T-FIX-2021014：取消收尾期排队的重导出在旧终局清场后启动；
+                    // 若用户已关闭对话框则不再后台偷偷重开。
+                    let restart_queued = WAV_EXPORT_RESTART_QUEUED
+                        .swap(false, std::sync::atomic::Ordering::SeqCst)
+                        && ui.get_export_wav_open();
                     let has_output = result.is_ok();
                     let (
                         receipt,
@@ -8342,7 +8376,7 @@ pub fn wire_module_actions_with_shared(
                         );
                         report_export_success(&ui, &line);
                     }
-                    if cancelled {
+                    if cancelled && !restart_queued {
                         // T-FIX-2020895：取消到达终局的同一时刻把 toast 同步
                         // 换成已取消终局文案（与覆盖取消路径、对话框结果行
                         // 同一句），不得停留在「正在取消导出…」等定时器过期。
@@ -8357,11 +8391,15 @@ pub fn wire_module_actions_with_shared(
                         report_export_success(&ui, &cancelled_line);
                     }
                     module_trace("export-wav", started, &receipt);
+                    if restart_queued {
+                        ui.invoke_export_wav();
+                    }
                     // T-FIX-2020617：WAV 导出终局后，若有等待中的关闭请求按最新状态续跑。
                     super::aether_help::notify_close_busy_finished(&ui);
                 });
                 if scheduled.is_err() {
                     WAV_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    WAV_EXPORT_RESTART_QUEUED.store(false, std::sync::atomic::Ordering::SeqCst);
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                         *slot = None;
                     }
@@ -12149,6 +12187,35 @@ pub(super) fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str
         KoKr => "내보내기를 취소하는 중…",
         PtBr => "Cancelando a exportação…",
         RuRu => "Отмена экспорта…",
+    }
+}
+
+/// T-FIX-2021014：取消收尾期再次点击导出时的排队确认文案（九语）。
+/// 对话框预检行、模块状态与 toast 共用这一份，避免点击被静默吞掉。
+pub(super) fn wav_export_cancel_queued_text(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "已排队：正在取消导出，请稍候；收尾完成后自动重新导出",
+        EnUs => {
+            "Queued: cancelling the export, please wait; a new export will start automatically when cancellation finishes"
+        }
+        DeDe => {
+            "Eingereiht: Export wird abgebrochen, bitte warten; ein neuer Export startet automatisch, sobald der Abbruch abgeschlossen ist"
+        }
+        EsEs => {
+            "En cola: cancelando la exportación, espere; una nueva exportación comenzará automáticamente al terminar la cancelación"
+        }
+        FrFr => {
+            "En file d'attente : annulation de l'export, veuillez patienter ; un nouvel export démarrera automatiquement une fois l'annulation terminée"
+        }
+        JaJp => "予約済み：書き出しをキャンセル中です。キャンセル完了後に自動で再書き出しします",
+        KoKr => "대기 중: 내보내기를 취소하는 중입니다. 취소가 끝나면 자동으로 다시 내보냅니다",
+        PtBr => {
+            "Na fila: cancelando a exportação, aguarde; uma nova exportação começará automaticamente quando o cancelamento terminar"
+        }
+        RuRu => {
+            "В очереди: отмена экспорта, подождите; новый экспорт автоматически начнётся после завершения отмены"
+        }
     }
 }
 

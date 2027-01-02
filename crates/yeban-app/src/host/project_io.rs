@@ -12637,6 +12637,8 @@ pub(super) enum ExportPreflightLine {
     OverwritePrompt,
     /// 点了取消按钮、worker 尚未收手。
     CancelPending,
+    /// 取消收尾期再次点击导出：已排队，旧 worker 终局后自动重开导出。
+    CancelQueued,
     /// 还没有成功导出结果：先完成一次导出再打开目录。
     NoSuccessExport,
     /// 已在系统文件管理器打开输出目录。
@@ -12728,6 +12730,9 @@ impl ExportPreflightLine {
             }
             Self::OverwritePrompt => crate::i18n::tr_in(lang, "目标文件已存在，请确认是否覆盖"),
             Self::CancelPending => super::exports_library::wav_cancel_status_text(lang).to_owned(),
+            Self::CancelQueued => {
+                super::exports_library::wav_export_cancel_queued_text(lang).to_owned()
+            }
             Self::NoSuccessExport => {
                 crate::i18n::tr_in(lang, "尚无成功导出结果；先完成一次导出再打开目录")
             }
