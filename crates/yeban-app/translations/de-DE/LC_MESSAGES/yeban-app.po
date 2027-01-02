@@ -8941,3 +8941,9 @@ msgstr "Läuft · Schritt {}"
 
 msgid "已过 {} 步"
 msgstr "{} Schritt(e) abgeschlossen"
+
+msgid "这条轨已经在上方最近的文件夹里了"
+msgstr "Dieser Track befindet sich bereits im nächstgelegenen Ordner darüber"
+
+msgid "这条轨上方没有文件夹轨"
+msgstr "Über diesem Track gibt es keine Ordner-Spur"

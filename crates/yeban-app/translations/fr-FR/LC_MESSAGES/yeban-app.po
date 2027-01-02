@@ -8941,3 +8941,9 @@ msgstr "En cours · étape {}"
 
 msgid "已过 {} 步"
 msgstr "{} étape(s) terminée(s)"
+
+msgid "这条轨已经在上方最近的文件夹里了"
+msgstr "Cette piste se trouve déjà dans le dossier le plus proche au-dessus"
+
+msgid "这条轨上方没有文件夹轨"
+msgstr "Aucune piste de dossier ne se trouve au-dessus de cette piste"

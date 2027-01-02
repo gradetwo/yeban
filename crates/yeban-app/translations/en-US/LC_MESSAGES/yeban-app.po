@@ -8942,3 +8942,9 @@ msgstr "In progress · step {}"
 
 msgid "已过 {} 步"
 msgstr "{} step(s) done"
+
+msgid "这条轨已经在上方最近的文件夹里了"
+msgstr "This track is already inside the nearest folder above"
+
+msgid "这条轨上方没有文件夹轨"
+msgstr "There is no folder track above this track"

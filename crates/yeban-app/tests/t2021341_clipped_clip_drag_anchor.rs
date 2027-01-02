@@ -66,12 +66,13 @@ fn simulate_drag(
     let vis = |preview: f64| (raw0_px + preview).max(0.0);
     let origin = grab_px - (vis(0.0) + body_x(0.0, vis(0.0)));
     let mut preview = 0.0;
-    let mut delta = 0.0;
     for step in 1..=drag_px {
-        delta = (grab_px + step as f64) - (vis(preview) + body_x(preview, vis(preview))) - origin;
+        let delta =
+            (grab_px + step as f64) - (vis(preview) + body_x(preview, vis(preview))) - origin;
         preview = (delta * 30.0 / 240.0).round() * 240.0 / 30.0;
     }
-    delta = (grab_px + drag_px as f64) - (vis(preview) + body_x(preview, vis(preview))) - origin;
+    let delta =
+        (grab_px + drag_px as f64) - (vis(preview) + body_x(preview, vis(preview))) - origin;
     let target = ((start_tick as f64 + delta * 30.0) / 240.0).round() as i64 * 240;
     (delta, target)
 }
@@ -113,10 +114,8 @@ fn old_formula_reproduces_the_reported_wrong_drop() {
 #[test]
 fn fully_visible_clip_drag_is_unchanged() {
     // 对照组：片段完整可见时新旧公式代数等价，落点不变（issue 对照 7200）。
-    for body in [old_body_x as fn(f64, f64) -> f64] {
-        let (delta, target) = simulate_drag(62.0, 5760, 102.0, 50, body);
-        assert_eq!((delta, target), (50.0, 7200));
-    }
+    let (delta, target) = simulate_drag(62.0, 5760, 102.0, 50, old_body_x);
+    assert_eq!((delta, target), (50.0, 7200));
     let (delta, target) = simulate_drag(62.0, 5760, 102.0, 50, new_body_x(62.0));
     assert_eq!((delta, target), (50.0, 7200));
 }

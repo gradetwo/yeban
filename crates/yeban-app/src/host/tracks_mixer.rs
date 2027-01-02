@@ -1809,10 +1809,10 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
                 let parent_id = match folder_move_in_target(project, track_id) {
                     FolderMoveInTarget::Folder(parent_id) => parent_id,
                     FolderMoveInTarget::AlreadyInNearest => {
-                        return Some(Err("这条轨已经在上方最近的文件夹里了"));
+                        return Some(Err(crate::tr!("这条轨已经在上方最近的文件夹里了")));
                     }
                     FolderMoveInTarget::NoFolderAbove => {
-                        return Some(Err("这条轨上方没有文件夹轨"));
+                        return Some(Err(crate::tr!("这条轨上方没有文件夹轨")));
                     }
                 };
                 let mut ops = vec![yeban_model::ops::Op::SetTrackFolder {
@@ -1836,7 +1836,7 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ops = match plan {
                 Some(Ok(ops)) => ops,
                 Some(Err(reason)) => {
-                    report_rejected_with_reason(&ui, "移入文件夹", reason);
+                    report_rejected_with_reason(&ui, "移入文件夹", &reason);
                     return;
                 }
                 None => {
