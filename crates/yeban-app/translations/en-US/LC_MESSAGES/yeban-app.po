@@ -9185,3 +9185,24 @@ msgstr "This download: {} succeeded, {} failed: {}{}"
 
 msgid "缺少：{}"
 msgstr "Missing: {}"
+
+msgid "音符编辑: {} 步"
+msgstr "Note edit: {} steps"
+
+msgid "音轨级编辑: {} 步"
+msgstr "Track-level edit: {} steps"
+
+msgid "音轨实体级编辑: {} 步"
+msgstr "Track entity edit: {} steps"
+
+msgid "设备链编辑: {} 步"
+msgstr "Device-chain edit: {} steps"
+
+msgid "路由级编辑: {} 步"
+msgstr "Routing edit: {} steps"
+
+msgid "段落级编辑: {} 步"
+msgstr "Section edit: {} steps"
+
+msgid "场景级编辑: {} 步"
+msgstr "Scene edit: {} steps"

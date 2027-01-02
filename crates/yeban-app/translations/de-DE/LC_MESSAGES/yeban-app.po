@@ -9184,3 +9184,24 @@ msgstr "Dieser Download: {} erfolgreich, {} fehlgeschlagen: {}{}"
 
 msgid "缺少：{}"
 msgstr "Fehlend: {}"
+
+msgid "音符编辑: {} 步"
+msgstr "Notenbearbeitung: {} Schritte"
+
+msgid "音轨级编辑: {} 步"
+msgstr "Bearbeitung auf Tonebene: {} Schritte"
+
+msgid "音轨实体级编辑: {} 步"
+msgstr "Bearbeitung der Toneinheit: {} Schritte"
+
+msgid "设备链编辑: {} 步"
+msgstr "Gerätekette bearbeiten: {} Schritte"
+
+msgid "路由级编辑: {} 步"
+msgstr "Routing bearbeiten: {} Schritte"
+
+msgid "段落级编辑: {} 步"
+msgstr "Abschnitt bearbeiten: {} Schritte"
+
+msgid "场景级编辑: {} 步"
+msgstr "Szene bearbeiten: {} Schritte"

@@ -9184,3 +9184,24 @@ msgstr "Ce téléchargement : {} réussis, {} échoués : {}{}"
 
 msgid "缺少：{}"
 msgstr "Manquants : {}"
+
+msgid "音符编辑: {} 步"
+msgstr "Édition des notes : {} étapes"
+
+msgid "音轨级编辑: {} 步"
+msgstr "Édition au niveau piste : {} étapes"
+
+msgid "音轨实体级编辑: {} 步"
+msgstr "Édition de l’entité piste : {} étapes"
+
+msgid "设备链编辑: {} 步"
+msgstr "Édition de chaîne d’effets : {} étapes"
+
+msgid "路由级编辑: {} 步"
+msgstr "Édition du routage : {} étapes"
+
+msgid "段落级编辑: {} 步"
+msgstr "Édition de section : {} étapes"
+
+msgid "场景级编辑: {} 步"
+msgstr "Édition de scène : {} étapes"
