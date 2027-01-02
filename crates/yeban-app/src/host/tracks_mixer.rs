@@ -2553,7 +2553,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     if !crate::bridge::automation_lane_drop_in_band(drop_local_y, height) {
                         return Some(Err(()));
                     }
-                    let ops = crate::bridge::automation_lane_drag_ops(
+                    let outcome = crate::bridge::automation_lane_drag_outcome(
                         project,
                         lane_idx,
                         (grab_x, grab_local_y),
@@ -2568,7 +2568,11 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     // 点已经不在原处（按下后被别的
                     // 写者改过 / 泳道被折叠），那是真的没生效，必须响亮报出来，
                     // 否则用户只会看到"拖了但没反应、撤销也没得撤"。
-                    let grabbed = !ops.is_empty()
+                    let has_effect = match &outcome {
+                        crate::bridge::AutomationDragOutcome::Ops(ops) => !ops.is_empty(),
+                        crate::bridge::AutomationDragOutcome::TickOccupied { .. } => true,
+                    };
+                    let grabbed = has_effect
                         || crate::bridge::automation_lane_drag_hit(
                             project,
                             lane_idx,
@@ -2579,7 +2583,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                             height,
                         )
                         .is_some();
-                    Some(Ok((ops, grabbed)))
+                    Some(Ok((outcome, grabbed)))
                 })
                 .flatten()
             else {
@@ -2593,7 +2597,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 );
                 return;
             };
-            let (ops, grabbed) = match projected {
+            let (outcome, grabbed) = match projected {
                 Ok(projected) => projected,
                 Err(()) => {
                     crate::etr!("[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值");
@@ -2604,6 +2608,26 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     );
                     return;
                 }
+            };
+            let ops = match outcome {
+                crate::bridge::AutomationDragOutcome::TickOccupied { tick, occupant } => {
+                    crate::etr!(
+                        "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程",
+                        tick,
+                        format!("{:.2}", occupant.value)
+                    );
+                    report_notice(
+                        &ui,
+                        &crate::trf!(
+                            "自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值（含曲线与 id），未修改工程。",
+                            tick,
+                            format!("{:.2}", occupant.value)
+                        ),
+                        true,
+                    );
+                    return;
+                }
+                crate::bridge::AutomationDragOutcome::Ops(ops) => ops,
             };
             if !grabbed {
                 crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值");

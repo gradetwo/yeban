@@ -9222,3 +9222,10 @@ msgstr "Supprimer le Cue actuel"
 msgid "改Cue"
 msgstr "Renommer le Cue"
 
+# --- T-FIX-2020998: 自动化点拖动同 tick 冲突拒绝 ---
+
+msgid "自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值（含曲线与 id），未修改工程。"
+msgstr "Glisser-déposer du point d’automatisation refusé : le tick {} contient déjà un autre point d’automatisation (valeur {}). Les deux valeurs d’origine (courbe et id compris) ont été conservées ; le projet n’a pas été modifié."
+
+msgid "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程"
+msgstr "[yeban-app] glisser-déposer du point d’automatisation refusé : le tick {} contient déjà un autre point d’automatisation (valeur {}) ; les deux valeurs d’origine conservées, projet inchangé"
