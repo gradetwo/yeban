@@ -721,7 +721,7 @@ fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
 }
 
 /// 缺失音源扫描所需的轻量轨道摘要（免去向后台线程深拷贝整份 `YebanProjectV1`）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct SamplerTrackSpec {
     /// 显示轨序（0-based）。
     pub track_index: i32,
@@ -729,11 +729,22 @@ pub struct SamplerTrackSpec {
     pub track_name: String,
     /// 采样器 SFZ 路径。
     pub sampler_path: String,
+    /// 打开工程时的内嵌 SFZ/样本快照（`None` = 无内嵌能力/未提供）。
+    pub embedded: Option<crate::sfz_load::EmbeddedSfzSnapshot>,
 }
 
 /// 从工程借用中提取轻量采样器轨道摘要列表。
 #[must_use]
 pub fn extract_sampler_tracks(project: &yeban_model::YebanProjectV1) -> Vec<SamplerTrackSpec> {
+    extract_sampler_tracks_with_snapshot(project, None)
+}
+
+/// 带内嵌快照的轨道摘要提取（GUI 打开/切换工程用：内嵌优先于外部磁盘路径）。
+#[must_use]
+pub fn extract_sampler_tracks_with_snapshot(
+    project: &yeban_model::YebanProjectV1,
+    snapshot: Option<&crate::sfz_load::EmbeddedSfzSnapshot>,
+) -> Vec<SamplerTrackSpec> {
     let mut specs = Vec::new();
     for (index, id) in project.display_track_ids().iter().enumerate() {
         let track = some_or_continue!(project.tracks.get(id));
@@ -745,6 +756,7 @@ pub fn extract_sampler_tracks(project: &yeban_model::YebanProjectV1) -> Vec<Samp
             track_index: i32::try_from(index).unwrap_or(0),
             track_name: track.name.clone(),
             sampler_path: binding.path.clone(),
+            embedded: snapshot.cloned(),
         });
     }
     specs
@@ -775,18 +787,31 @@ pub fn collect_from_specs(
         std::collections::BTreeMap::new();
     let mut missing = Vec::new();
     for spec in specs {
-        let resolved = crate::sfz_load::resolve_sampler_path(&spec.sampler_path, roots);
-        let missing_samples = match &resolved {
-            Ok(sfz_path) if sfz_path.is_file() => sfz_samples_cache
-                .entry(sfz_path.clone())
-                .or_insert_with(|| missing_samples_in(sfz_path))
-                .clone(),
-            Ok(_) | Err(_) => Vec::new(),
+        // 内嵌优先：绑定登记在 embedded_samples 时，只认快照里的 SFZ+样本，
+        // 外部原文件改名/缺失不得触发误报；内嵌自身缺失则按同一缺失判定响亮列出。
+        let embedded_status = spec
+            .embedded
+            .as_ref()
+            .and_then(|snapshot| snapshot.embedded_status(&spec.sampler_path));
+        let missing_samples = match embedded_status {
+            Some(crate::sfz_load::EmbeddedSfzStatus::Complete) => continue,
+            Some(crate::sfz_load::EmbeddedSfzStatus::Missing(samples)) => samples,
+            None => {
+                let resolved = crate::sfz_load::resolve_sampler_path(&spec.sampler_path, roots);
+                let missing_samples = match &resolved {
+                    Ok(sfz_path) if sfz_path.is_file() => sfz_samples_cache
+                        .entry(sfz_path.clone())
+                        .or_insert_with(|| missing_samples_in(sfz_path))
+                        .clone(),
+                    Ok(_) | Err(_) => Vec::new(),
+                };
+                match &resolved {
+                    Ok(sfz_path) if sfz_path.is_file() && missing_samples.is_empty() => continue,
+                    _ => {}
+                }
+                missing_samples
+            }
         };
-        match &resolved {
-            Ok(sfz_path) if sfz_path.is_file() && missing_samples.is_empty() => continue,
-            _ => {}
-        }
         let (pack_id, pack_name, pack_total_bytes) = catalog
             .as_ref()
             .and_then(|sounds| match_by_path(sounds, &spec.sampler_path))
@@ -829,7 +854,17 @@ pub fn collect(
     project: &yeban_model::YebanProjectV1,
     project_dir: Option<&Path>,
 ) -> Vec<MissingSound> {
-    let specs = extract_sampler_tracks(project);
+    collect_with_snapshot(project, project_dir, None)
+}
+
+/// 带内嵌快照的缺失扫描（`collect` 的内嵌优先版本）。
+#[must_use]
+pub fn collect_with_snapshot(
+    project: &yeban_model::YebanProjectV1,
+    project_dir: Option<&Path>,
+    snapshot: Option<&crate::sfz_load::EmbeddedSfzSnapshot>,
+) -> Vec<MissingSound> {
+    let specs = extract_sampler_tracks_with_snapshot(project, snapshot);
     collect_from_specs(&specs, project_dir)
 }
 

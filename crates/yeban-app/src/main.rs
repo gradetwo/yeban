@@ -580,6 +580,10 @@ fn run_gui(
     };
     undo_port.replace_assets(std::mem::take(&mut loaded.archive.assets));
     undo_port.replace_embedded_presets(std::mem::take(&mut loaded.archive.embedded_presets));
+    let embedded_snapshot = yeban_app::sfz_load::EmbeddedSfzSnapshot::from_project_and_assets(
+        &project_rc.borrow().embedded_samples,
+        |hash| undo_port.asset_bytes_shared(hash),
+    );
     // T-FIX-2020564 (ISS-MY9WKISS-CA22C5): 启动打开含 pending 提案的
     // 工程同样可见披露，不只应用内切换路径。
     let pending_notice = yeban_app::open::pending_proposals_notice(
@@ -606,7 +610,11 @@ fn run_gui(
         .map(|value| value.trim() == "1")
         .unwrap_or(false);
     let missing_sounds = if rescue_download_env {
-        yeban_app::missing_sounds::collect(&project_rc.borrow(), project_dir.as_deref())
+        yeban_app::missing_sounds::collect_with_snapshot(
+            &project_rc.borrow(),
+            project_dir.as_deref(),
+            Some(&embedded_snapshot),
+        )
     } else {
         Vec::new()
     };
@@ -1491,7 +1499,10 @@ fn run_gui(
             ui.invoke_missing_open_pack(0, pack_id.into(), pack_name.into());
         }
     } else if options.open.is_none() {
-        let specs = yeban_app::missing_sounds::extract_sampler_tracks(&project_rc.borrow());
+        let specs = yeban_app::missing_sounds::extract_sampler_tracks_with_snapshot(
+            &project_rc.borrow(),
+            Some(&embedded_snapshot),
+        );
         host::spawn_missing_sounds_for_specs(&ui, specs, project_dir.clone(), project_path.clone());
     }
     host::wire_mixer_sampler_browse(&ui, Rc::new(yeban_app::file_picker::NativeFilePicker));

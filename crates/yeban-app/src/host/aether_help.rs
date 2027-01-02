@@ -7460,6 +7460,7 @@ pub fn wire_missing_sounds_dialog(
                 track_index: row.track_index,
                 track_name: row.track_name.clone(),
                 sampler_path: row.path.clone(),
+                embedded: None,
             };
             let weak_retry = ui.as_weak();
             let retry_track = row.track_name.clone();

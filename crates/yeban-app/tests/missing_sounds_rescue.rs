@@ -73,6 +73,7 @@ fn collect_drums_row_carries_path_and_sizes() {
         track_index: 0,
         track_name: "Drums".to_owned(),
         sampler_path: "assets/samples/body-percussion/Programs/body.sfz".to_owned(),
+        embedded: None,
     }];
     let rows = collect_from_specs(&specs, None);
     assert_eq!(rows.len(), 1);

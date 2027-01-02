@@ -2423,11 +2423,24 @@ impl EngineHost {
         }
     }
 
+    fn embedded_sfz_snapshot(
+        &self,
+        project: &YebanProjectV1,
+    ) -> crate::sfz_load::EmbeddedSfzSnapshot {
+        let source = self.audio_asset_source.as_ref();
+        crate::sfz_load::EmbeddedSfzSnapshot::from_project_and_assets(
+            &project.embedded_samples,
+            |hash| source.and_then(|load| load(hash)).map(std::sync::Arc::new),
+        )
+    }
+
     fn arm_pending_sfz_into_snapshot(
         &mut self,
         snapshot: EngineSnapshot,
+        project: &YebanProjectV1,
     ) -> Result<EngineSnapshot, EngineHostError> {
         let engine_hz = snapshot.sample_rate() as f32;
+        let embedded = self.embedded_sfz_snapshot(project);
         let project_dir = self.project_dir.clone();
         let roots = match project_dir.as_deref() {
             Some(dir) => crate::sfz_load::SfzRoots::under_project(dir),
@@ -2445,28 +2458,51 @@ impl EngineHost {
         }
         let mut prebuilt: BTreeMap<EntityId, SfzPlan> = BTreeMap::new();
         for (track, path, octave_override) in pending {
-            let cache_key = (project_dir.clone(), path.clone());
-            let resolved = if let Some(cached) = self.sfz_resolved_cache.get(&cache_key) {
-                cached.clone()
-            } else {
-                let resolved =
-                    crate::sfz_load::resolve_sampler_path(&path, roots).map_err(|error| {
-                        crate::sfz_load::with_track_context(
-                            SfzLoadError::Read(error.to_string()),
-                            track,
-                            None,
-                        )
-                    })?;
-                self.sfz_resolved_cache.insert(cache_key, resolved.clone());
-                resolved
+            // 内嵌优先：绑定登记在 embedded_samples 时，SFZ 文本与样本只从容器/CAS
+            // 读取（与 render_master 同一快照优先级），外部原文件改名不再影响引擎装载。
+            let embedded_token = embedded.cache_token(&path);
+            let (resolved, use_embedded) = match embedded_token {
+                Some(token) => (std::path::PathBuf::from(token), true),
+                None => {
+                    let cache_key = (project_dir.clone(), path.clone());
+                    let resolved = if let Some(cached) = self.sfz_resolved_cache.get(&cache_key) {
+                        cached.clone()
+                    } else {
+                        let resolved = crate::sfz_load::resolve_sampler_path(&path, roots)
+                            .map_err(|error| {
+                                crate::sfz_load::with_track_context(
+                                    SfzLoadError::Read(error.to_string()),
+                                    track,
+                                    None,
+                                )
+                            })?;
+                        self.sfz_resolved_cache.insert(cache_key, resolved.clone());
+                        resolved
+                    };
+                    (resolved, false)
+                }
             };
             let key = sfz_cache_key(&resolved, octave_override);
             let plan = self
                 .sfz_cache
                 .get_or_prepare(track, &key, engine_hz, |_key, hz| {
-                    crate::sfz_load::decode_sfz_plan_with_override(&resolved, hz, octave_override)
+                    let decoded = if use_embedded {
+                        crate::sfz_load::decode_embedded_sfz_plan(
+                            &embedded,
+                            &path,
+                            hz,
+                            octave_override,
+                        )
                         .map(|(plan, _report)| plan)
-                        .map_err(|error| crate::sfz_load::with_track_context(error, track, None))
+                    } else {
+                        crate::sfz_load::decode_sfz_plan_with_override(
+                            &resolved,
+                            hz,
+                            octave_override,
+                        )
+                        .map(|(plan, _report)| plan)
+                    };
+                    decoded.map_err(|error| crate::sfz_load::with_track_context(error, track, None))
                 })?;
             prebuilt.insert(track, (*plan).clone());
         }
@@ -2824,7 +2860,7 @@ impl EngineHost {
         let revision = self.snapshot_revision.saturating_add(1);
         let snapshot =
             Self::project_snapshot_with_ir(project, revision, self.audio_asset_source.as_ref())?;
-        let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
+        let snapshot = self.arm_pending_sfz_into_snapshot(snapshot, project)?;
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
         let (snapshot, clap_live) =
             crate::clap_live::arm_all_clap_effects(project, snapshot, &self.clap_live)
@@ -3238,7 +3274,7 @@ impl EngineHost {
             self.deferred_mark = Some(mark);
             return Ok(PublishOutcome::Deferred);
         }
-        let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
+        let snapshot = self.arm_pending_sfz_into_snapshot(snapshot, project)?;
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
         let (snapshot, clap_live) =
             crate::clap_live::arm_all_clap_effects(project, snapshot, &self.clap_live)
@@ -5222,7 +5258,7 @@ impl EngineHost {
             Ok(false) => {}
             Err(_) => return ClipLaunchDisposition::ProjectionError,
         }
-        let snapshot = match self.arm_pending_sfz_into_snapshot(snapshot) {
+        let snapshot = match self.arm_pending_sfz_into_snapshot(snapshot, &filtered) {
             Ok(snapshot) => snapshot,
             Err(_) => return ClipLaunchDisposition::ProjectionError,
         };

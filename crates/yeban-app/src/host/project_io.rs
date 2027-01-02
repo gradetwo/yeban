@@ -1843,10 +1843,14 @@ impl PortOpenProject {
         let zoom = ui.get_roll_ticks_per_pixel() as f32;
         let view_rc = std::rc::Rc::new(view.clone());
         seed_scroll_projection_cache(ui, cache_key, width, zoom, view_rc);
-        if let Some(missing_specs) = self
-            .port
-            .with_project(crate::missing_sounds::extract_sampler_tracks)
-        {
+        let port = &self.port;
+        if let Some(missing_specs) = self.port.with_project(|project| {
+            let snapshot = crate::sfz_load::EmbeddedSfzSnapshot::from_project_and_assets(
+                &project.embedded_samples,
+                |hash| port.asset_bytes_shared(hash),
+            );
+            crate::missing_sounds::extract_sampler_tracks_with_snapshot(project, Some(&snapshot))
+        }) {
             spawn_missing_sounds_for_specs(
                 ui,
                 missing_specs,

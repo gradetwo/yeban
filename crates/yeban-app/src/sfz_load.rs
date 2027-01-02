@@ -11,7 +11,7 @@ use yeban_engine::sfz_instrument::{
     InMemorySample, NotationShiftSource, SampleLoop, SfzInstrument, SfzPlan,
 };
 use yeban_engine::snapshot::EngineSnapshot;
-use yeban_model::EntityId;
+use yeban_model::{AssetHash, EntityId};
 use yeban_render::wav::WavError;
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::{BuiltinWaveform, builtin_waveform_pcm, is_builtin_silence_sample};
@@ -3027,6 +3027,370 @@ fn decode_sfz_plan_core(
         notation_source: load.notation_source,
         declared_shifts: load.declared_shifts.clone(),
         key_range: load.key_range,
+        unmatched_note_count: 0,
+        unmatched_note_pitches: Vec::new(),
+    };
+    Ok((plan, report))
+}
+
+/// 内嵌 SFZ/样本快照：工程 `embedded_samples`（渲染根相对路径 → SHA-256）
+/// 与会话 CAS 字节的只读副本。GUI 缺音源扫描、引擎装载与导出共用这一份优先级：
+/// 绑定路径登记在 `embedded_samples` 时只认内嵌副本，不回退到已改名的外部文件。
+#[derive(Clone, Debug, Default)]
+pub struct EmbeddedSfzSnapshot {
+    map: Arc<BTreeMap<String, String>>,
+    assets: Arc<BTreeMap<AssetHash, Arc<Vec<u8>>>>,
+}
+
+impl EmbeddedSfzSnapshot {
+    /// 从工程的 `embedded_samples` 映射和资产读取闭包构造快照。
+    #[must_use]
+    pub fn from_project_and_assets<F>(map: &BTreeMap<String, String>, mut load: F) -> Self
+    where
+        F: FnMut(&AssetHash) -> Option<Arc<Vec<u8>>>,
+    {
+        let mut assets = BTreeMap::new();
+        for hash_text in map.values() {
+            if let Ok(hash) = AssetHash::parse(hash_text)
+                && let Some(bytes) = load(&hash)
+            {
+                assets.insert(hash, bytes);
+            }
+        }
+        Self {
+            map: Arc::new(map.clone()),
+            assets: Arc::new(assets),
+        }
+    }
+
+    fn hash_for<'a>(&'a self, key: &str) -> Option<&'a str> {
+        if let Some(hash) = self.map.get(key) {
+            return Some(hash.as_str());
+        }
+        let collapsed = collapse_embedded_path(key);
+        self.map.get(&collapsed).map(String::as_str)
+    }
+
+    fn asset_bytes(&self, hash_text: &str) -> Result<Arc<Vec<u8>>, String> {
+        let hash = AssetHash::parse(hash_text)
+            .map_err(|error| format!("内嵌资产哈希 `{hash_text}` 非法: {error}"))?;
+        self.assets
+            .get(&hash)
+            .cloned()
+            .ok_or_else(|| format!("内嵌资产 `{hash}` 不在会话 CAS 池里（容器缺资产条目）"))
+    }
+
+    fn read_text(&self, binding: &str) -> Result<String, String> {
+        let hash_text = self
+            .hash_for(binding)
+            .ok_or_else(|| format!("`{binding}` 未登记在 embedded_samples"))?;
+        let bytes = self.asset_bytes(hash_text)?;
+        String::from_utf8((*bytes).clone())
+            .map_err(|error| format!("内嵌 SFZ `{binding}` 不是合法 UTF-8: {error}"))
+    }
+
+    /// 引擎缓存 token：绑定路径 + 当前内嵌 SFZ 哈希（换工程/换哈希即失效）。
+    #[must_use]
+    pub fn cache_token(&self, binding: &str) -> Option<String> {
+        self.hash_for(binding)
+            .map(|hash| format!("embedded:{binding}:{hash}"))
+    }
+
+    /// 缺音源扫描口径的内嵌完整性检查（`None` = 该绑定未内嵌，走原磁盘路径）。
+    #[must_use]
+    pub fn embedded_status(&self, binding: &str) -> Option<EmbeddedSfzStatus> {
+        let hash_text = self.hash_for(binding)?;
+        let text = match self.read_text(binding) {
+            Ok(text) => text,
+            Err(detail) => {
+                return Some(EmbeddedSfzStatus::Missing(vec![
+                    unreadable_embedded_missing(binding, detail),
+                ]));
+            }
+        };
+        let instrument = match parse_embedded_instrument(binding, &text) {
+            Ok(instrument) => instrument,
+            Err(error) => {
+                return Some(EmbeddedSfzStatus::Missing(vec![
+                    unreadable_embedded_missing(
+                        binding,
+                        format!("内嵌 SFZ 解析失败 ({hash_text}): {error}"),
+                    ),
+                ]));
+            }
+        };
+        let regions = match embedded_regions(&instrument, binding) {
+            Ok(regions) => regions,
+            Err(error) => {
+                return Some(EmbeddedSfzStatus::Missing(vec![
+                    unreadable_embedded_missing(binding, error.to_string()),
+                ]));
+            }
+        };
+        let mut missing = Vec::new();
+        let mut seen = BTreeSet::new();
+        for region in regions {
+            if region.silence || region.waveform.is_some() || !seen.insert(region.raw.clone()) {
+                continue;
+            }
+            let key = embedded_sample_key(binding, &region.raw);
+            let bad = match self.hash_for(&key) {
+                None => Some((
+                    SampleReadFailure::NotFound,
+                    format!("内嵌映射表缺少样本 `{key}`"),
+                )),
+                Some(hash) => match self.asset_bytes(hash) {
+                    Ok(_) => None,
+                    Err(detail) => Some((SampleReadFailure::Unreadable, detail)),
+                },
+            };
+            if let Some((reason, detail)) = bad {
+                missing.push(MissingSample {
+                    sample: region.raw,
+                    path: key,
+                    reason,
+                    detail,
+                });
+            }
+        }
+        if missing.is_empty() {
+            Some(EmbeddedSfzStatus::Complete)
+        } else {
+            Some(EmbeddedSfzStatus::Missing(missing))
+        }
+    }
+}
+
+/// 一条内嵌绑定的缺音源检查结果。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EmbeddedSfzStatus {
+    /// 内嵌 SFZ 与它声明的全部样本都在 CAS 中可用。
+    Complete,
+    /// 内嵌副本本身缺条目/损坏/缺样本（必须响亮披露，不得静默回退外部文件）。
+    Missing(Vec<MissingSample>),
+}
+
+fn unreadable_embedded_missing(binding: &str, detail: String) -> MissingSample {
+    MissingSample {
+        sample: binding.to_owned(),
+        path: binding.to_owned(),
+        reason: SampleReadFailure::Unreadable,
+        detail,
+    }
+}
+
+/// `binding_path + sample= 原串` 的内嵌路径键（与保存侧/渲染侧同一词法折叠）。
+#[must_use]
+pub fn embedded_sample_key(binding_path: &str, raw_sample: &str) -> String {
+    let raw = raw_sample.replace('\\', "/");
+    let drive_absolute =
+        raw.len() >= 2 && raw.as_bytes()[0].is_ascii_alphabetic() && raw.as_bytes()[1] == b':';
+    if raw.starts_with('/') || drive_absolute {
+        return collapse_embedded_path(&raw);
+    }
+    let base = binding_path.replace('\\', "/");
+    match base.rfind('/') {
+        Some(index) => collapse_embedded_path(&format!("{}/{raw}", &base[..index])),
+        None => collapse_embedded_path(&raw),
+    }
+}
+
+fn collapse_embedded_path(path: &str) -> String {
+    let normalized = path.replace('\\', "/");
+    let absolute = normalized.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for segment in normalized.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    let joined = parts.join("/");
+    if absolute {
+        format!("/{joined}")
+    } else {
+        joined
+    }
+}
+
+fn parse_embedded_instrument(binding: &str, text: &str) -> Result<SfzInstrument, SfzLoadError> {
+    if text
+        .as_bytes()
+        .windows(8)
+        .any(|window| window.eq_ignore_ascii_case(b"#include"))
+    {
+        return Err(SfzLoadError::Parse(format!(
+            "内嵌采样器定义文件 `{binding}` 含 `#include`，无法只凭容器装载"
+        )));
+    }
+    let instrument = SfzInstrument::load(text, &ParseLimits::default())
+        .map_err(|error| SfzLoadError::Parse(format!("内嵌 SFZ `{binding}` 非法: {error}")))?;
+    if instrument.region_count() == 0 {
+        return Err(SfzLoadError::Parse(format!(
+            "内嵌 SFZ `{binding}` 不含任何 <region>（0 regions），无法发声"
+        )));
+    }
+    Ok(instrument)
+}
+
+struct EmbeddedRegion {
+    raw: String,
+    silence: bool,
+    waveform: Option<BuiltinWaveform>,
+    keycenter: i32,
+}
+
+fn embedded_regions(
+    instrument: &SfzInstrument,
+    binding: &str,
+) -> Result<Vec<EmbeddedRegion>, SfzLoadError> {
+    instrument
+        .with_instrument(|parsed| {
+            parsed
+                .regions()
+                .iter()
+                .map(|region| EmbeddedRegion {
+                    raw: region.sample_path().into_owned(),
+                    silence: region.is_builtin_silence(),
+                    waveform: region.builtin_waveform(),
+                    keycenter: region.pitch_keycenter,
+                })
+                .collect()
+        })
+        .map_err(|error| {
+            SfzLoadError::Parse(format!("内嵌 SFZ `{binding}` 区域表读取失败: {error}"))
+        })
+}
+
+/// 内嵌腿解码一份样本字节（WAV 走字节 hound 腿；其余走 `yeban_decode`）。
+fn decode_embedded_sample_bytes(
+    bytes: &[u8],
+    display: &str,
+) -> Result<InMemorySample, UnreadableSample> {
+    read_probe::note_sample_decode();
+    let path = Path::new(display);
+    let failure = |error: String| UnreadableSample {
+        path: display.to_owned(),
+        reason: SampleReadFailure::Unreadable,
+        detail: format!("`{display}`: {error}"),
+    };
+    if is_wav_suffix(path) {
+        let (pcm, channels, sample_rate, _) =
+            yeban_render::wav::read_plain_wav_f32_from_bytes(bytes, display)
+                .map_err(|error| failure(error.to_string()))?;
+        if channels > 2 {
+            return Err(unsupported_channel_count(path, channels));
+        }
+        let loop_points = scan_wav_smpl_payload_from_bytes(bytes).and_then(parse_wav_smpl_loop);
+        Ok(InMemorySample {
+            pcm: Arc::new(pcm),
+            channels,
+            sample_hz: sample_rate as f32,
+            loop_points,
+            dfd: None,
+        })
+    } else {
+        let asset = yeban_decode::decode_bytes(bytes, &DecodeOptions::default())
+            .map_err(|error| failure(error.to_string()))?;
+        let channels = asset.channels();
+        if channels > 2 {
+            return Err(unsupported_channel_count(path, channels));
+        }
+        Ok(InMemorySample {
+            pcm: Arc::new(asset.samples().to_vec()),
+            channels,
+            sample_hz: asset.sample_rate() as f32,
+            loop_points: None,
+            dfd: None,
+        })
+    }
+}
+
+/// 内嵌 SFZ 摊平：SFZ 文本与全部样本字节只从 `EmbeddedSfzSnapshot` 读取（⛔ 不读盘）。
+/// 任一内嵌样本/资产缺失或解码失败都返回 `Err`（响亮拒绝，不静默回退外部文件）。
+pub fn decode_embedded_sfz_plan(
+    snapshot: &EmbeddedSfzSnapshot,
+    binding: &str,
+    engine_hz: f32,
+    override_shift: Option<i32>,
+) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
+    let text = snapshot
+        .read_text(binding)
+        .map_err(|detail| SfzLoadError::Read(format!("内嵌 SFZ `{binding}`: {detail}")))?;
+    let mut instrument = parse_embedded_instrument(binding, &text)?;
+    let adaptation = instrument
+        .adapt_notation(&|_| None, override_shift)
+        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let regions = embedded_regions(&instrument, binding)?;
+    let referenced = instrument
+        .referenced_sample_paths()
+        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let declared_shifts = instrument
+        .with_instrument(|parsed| parsed.declared_note_shifts().collect())
+        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let key_range = instrument
+        .key_range()
+        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let builtin_silent_region_count = regions.iter().filter(|region| region.silence).count();
+    let mut provided: Vec<(String, InMemorySample)> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for region in &regions {
+        if region.silence || !seen.insert(region.raw.clone()) {
+            continue;
+        }
+        if let Some(waveform) = region.waveform {
+            provided.push((
+                region.raw.clone(),
+                builtin_waveform_sample_data(waveform, region.keycenter),
+            ));
+            continue;
+        }
+        let key = embedded_sample_key(binding, &region.raw);
+        let hash_text = snapshot.hash_for(&key).ok_or_else(|| {
+            SfzLoadError::Sample(format!(
+                "内嵌 SFZ `{binding}` 引用的样本 `{}` 未登记在 embedded_samples（键 `{key}`）",
+                region.raw
+            ))
+        })?;
+        let bytes = snapshot.asset_bytes(hash_text).map_err(|detail| {
+            SfzLoadError::Sample(format!(
+                "内嵌 SFZ `{binding}` 引用的样本 `{}` 不可读（键 `{key}`）: {detail}",
+                region.raw
+            ))
+        })?;
+        let sample = decode_embedded_sample_bytes(&bytes, &key).map_err(|failure| {
+            SfzLoadError::Sample(format!(
+                "内嵌 SFZ `{binding}` 引用的样本 `{}` 解码失败: {}",
+                region.raw, failure.detail
+            ))
+        })?;
+        provided.push((region.raw.clone(), sample));
+    }
+    let plan = SfzPlan::prepare_with_samples(&instrument, &provided, engine_hz)
+        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let prepared = plan.prepared();
+    let report = SfzDecodeReport {
+        path: PathBuf::from(binding),
+        bytes: u64::try_from(text.len()).unwrap_or(u64::MAX),
+        regions: instrument.region_count(),
+        referenced_sample_paths: referenced,
+        decoded_samples: provided.len(),
+        missing_sample_paths: Vec::new(),
+        escaped_sample_paths: Vec::new(),
+        not_loaded_sample_paths: Vec::new(),
+        silent_region_count: prepared.silent_region_count(),
+        builtin_silent_region_count,
+        unreadable_samples: Vec::new(),
+        unreadable_sample_reasons: Vec::new(),
+        plan_bytes: plan.memory_bytes(),
+        notation: adaptation.detection,
+        notation_shift: adaptation.applied_shift,
+        notation_source: adaptation.source,
+        declared_shifts,
+        key_range,
         unmatched_note_count: 0,
         unmatched_note_pitches: Vec::new(),
     };
