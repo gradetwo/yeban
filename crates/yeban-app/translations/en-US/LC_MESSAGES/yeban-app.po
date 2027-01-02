@@ -9299,3 +9299,8 @@ msgstr "View MusicXML import loss details"
 
 msgid "收起 MusicXML 导入损耗详情"
 msgstr "Hide MusicXML import loss details"
+msgid "已取消自动化点拖动：已保持原值，未修改工程。"
+msgstr "Automation point drag cancelled: original value kept; project unchanged."
+
+msgid "[yeban-app] 已取消自动化点拖动：保持原值，未修改工程"
+msgstr "[yeban-app] automation point drag cancelled: original value kept; project unchanged"

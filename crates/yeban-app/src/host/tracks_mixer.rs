@@ -2499,6 +2499,22 @@ pub(super) fn automation_lane_at_ui_or_project(
     best.map(|(_, idx, local_y, height, top)| (idx, local_y, height, top))
 }
 
+/// `Escape`（`Action::Cancel`）在自动化点拖动手势在手时的收尾：清零 UI 的拖动态，
+/// 响亮披露“已取消”，不提交、不置脏。松手回调看到活动位已清零后不再提交。
+pub fn cancel_automation_point_drag(ui: &MainWindow) -> bool {
+    if !ui.get_automation_point_drag_active() {
+        return false;
+    }
+    ui.set_automation_point_drag_active(false);
+    crate::etr!("[yeban-app] 已取消自动化点拖动：保持原值，未修改工程");
+    report_notice(
+        ui,
+        &crate::tr!("已取消自动化点拖动：已保持原值，未修改工程。"),
+        false,
+    );
+    true
+}
+
 /// 连接自动化泳道**既有点拖动**（T-FIX-1437）：一次手势一次提交、可撤销。
 pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();

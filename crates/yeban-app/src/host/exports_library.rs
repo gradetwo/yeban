@@ -10993,6 +10993,11 @@ pub(super) fn apply_action(
             true
         }
         Action::Cancel => {
+            // T-FIX-2021000：自动化点拖动在手时 Esc 先取消当前手势（保持原值、不置脏、
+            // 响亮披露已取消），不被关闭面板/浏览器的既有分支抢先吞掉。
+            if cancel_automation_point_drag(ui) {
+                return true;
+            }
             if ui.get_recovery_prompt_open() {
                 ui.set_recovery_prompt_open(false);
                 return true;

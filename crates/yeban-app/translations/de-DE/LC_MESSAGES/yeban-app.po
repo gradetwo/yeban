@@ -9298,3 +9298,8 @@ msgstr "MusicXML-Importverluste anzeigen"
 
 msgid "收起 MusicXML 导入损耗详情"
 msgstr "MusicXML-Importverluste ausblenden"
+msgid "已取消自动化点拖动：已保持原值，未修改工程。"
+msgstr "Automatikpunkt-Ziehen abgebrochen: ursprünglicher Wert bleibt erhalten; Projekt unverändert."
+
+msgid "[yeban-app] 已取消自动化点拖动：保持原值，未修改工程"
+msgstr "[yeban-app] Automatikpunkt-Ziehen abgebrochen: ursprünglicher Wert bleibt erhalten; Projekt unverändert"

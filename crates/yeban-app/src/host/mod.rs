@@ -3101,6 +3101,7 @@ pub use tracks_mixer::backend_errors_growth_notice_in;
 pub use tracks_mixer::backend_errors_status_segment;
 pub use tracks_mixer::backend_errors_status_segment_in;
 pub use tracks_mixer::backend_errors_unacknowledged;
+pub use tracks_mixer::cancel_automation_point_drag;
 pub use tracks_mixer::cancel_track_reorder;
 pub use tracks_mixer::degraded_device_notice;
 pub use tracks_mixer::device_watch_user_notice;

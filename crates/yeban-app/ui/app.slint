@@ -748,6 +748,8 @@ export component MainWindow inherits Window {
     in-out property <int> clip-drag-preview-track-index: -1;
     in-out property <float> clip-drag-preview-track-y: 0.0;
     in-out property <string> clip-drag-ulid: "";
+    // T-FIX-2021000：自动化点拖动手势在手（供 Esc 取消链读取/清零）。
+    in-out property <bool> automation-point-drag-active: false;
     in-out property <string> clip-trim-ulid: "";
     in-out property <string> clip-trim-edge: "";
     in-out property <float> clip-trim-origin-x: 0.0;
@@ -3029,6 +3031,7 @@ export component MainWindow inherits Window {
                     automation-lane-unapplied: root.automation-lane-unapplied;
                     automation-lane-folded: root.automation-lane-folded;
                     automation-path-commands: root.automation-path-commands;
+                    automation-point-drag-active <=> root.automation-point-drag-active;
                     scroll-x: root.roll-scroll-x * 1px;
                     content-px: root.arrangement-content-px * 1px;
                     selected-clip-ulid: root.selected-clip-ulid;
