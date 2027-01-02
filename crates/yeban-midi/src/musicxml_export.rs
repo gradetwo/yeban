@@ -350,6 +350,9 @@ pub fn project_to_export_score(
             if placement.offset_samples.is_some_and(|offset| offset != 0) {
                 count(&mut counts, "placement-offset-not-exported");
             }
+            if project.placement_cues.contains_key(&placement.id) {
+                count(&mut counts, "placement-cues-not-exported");
+            }
             let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
                 count(&mut counts, "missing-clip-pool-entry");
                 continue;
@@ -388,10 +391,14 @@ pub fn project_to_export_score(
                         }
                         let trimmed_duration = if placement.duration_ticks > 0 {
                             if note.start_tick >= placement.duration_ticks {
+                                count(&mut counts, "note-trimmed-to-placement");
                                 continue;
                             }
-                            note.duration_ticks
-                                .min(placement.duration_ticks - note.start_tick)
+                            let remaining = placement.duration_ticks - note.start_tick;
+                            if note.duration_ticks > remaining {
+                                count(&mut counts, "note-trimmed-to-placement");
+                            }
+                            note.duration_ticks.min(remaining)
                         } else {
                             note.duration_ticks
                         };

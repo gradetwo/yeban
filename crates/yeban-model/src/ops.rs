@@ -3613,6 +3613,10 @@ impl Op {
                 Ok(())
             }
             Self::RemoveRoutingNode { node } => {
+                // ISS-MXTCYEEA-F6BE37: never remove the master bus routing node.
+                if *node == doc.master_bus_track_id && !node.is_nil() {
+                    return Err(ModelError::op_state_mismatch(self.name()));
+                }
                 if !doc.routing_graph.nodes.contains(node) {
                     return Err(ModelError::routing_node_not_found(*node));
                 }
@@ -5975,6 +5979,13 @@ impl Op {
                 }
                 if let Some(pitch) = shifted_pitch(note.pitch, *delta_pitch) {
                     note.pitch = pitch;
+                }
+                // ISS-MY05CRMI-539148 / ISS-MXTPX3TU-5407C4: transpose slide target pitch alongside note pitch.
+                if *delta_pitch != 0
+                    && let Some(ref mut slide) = note.slide
+                    && let Some(target) = shifted_pitch(slide.target_pitch, *delta_pitch)
+                {
+                    slide.target_pitch = target;
                 }
                 Ok(())
             }

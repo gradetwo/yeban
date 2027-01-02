@@ -359,6 +359,8 @@ fn build_export_track_notes(
         for note in pool.values() {
             let pitch_bend_curve = if note.slide.is_some() {
                 slide_merged_bend_curve(note)
+            } else if note.pitch_bend_curve.len() >= 2 {
+                densify_pitch_bend_curve(&note.pitch_bend_curve)
             } else {
                 note.pitch_bend_curve.clone()
             };
@@ -444,6 +446,41 @@ fn build_export_track_notes(
         }
     }
     Ok((notes, bend_range_semitones))
+}
+
+/// 对纯 `pitch_bend_curve` 的多点斜坡做线性致密化（ISS-MY61KWXJ-CDD8E8），
+/// 与 `slide_merged_bend_curve` 的 8 段口径一致；保留原始端点且跳过平台段。
+fn densify_pitch_bend_curve(curve: &[(u64, i16)]) -> Vec<(u64, i16)> {
+    const RAMP_SEGMENTS: u64 = 8;
+    if curve.len() < 2 || !curve.windows(2).all(|w| w[0].0 <= w[1].0) {
+        return curve.to_vec();
+    }
+    let mut out = Vec::with_capacity(curve.len() * 2);
+    for (idx, &(t0, c0)) in curve.iter().enumerate() {
+        if out.last().copied() != Some((t0, c0)) {
+            out.push((t0, c0));
+        }
+        if let Some(&(t1, c1)) = curve.get(idx + 1)
+            && t1 > t0
+            && c1 != c0
+        {
+            let span = t1 - t0;
+            let steps = span.min(RAMP_SEGMENTS);
+            for s in 1..steps {
+                let tick = t0 + (span * s) / steps;
+                let cents =
+                    f64::from(c0) + (f64::from(c1) - f64::from(c0)) * (s as f64 / steps as f64);
+                let rounded = cents
+                    .round()
+                    .clamp(f64::from(i16::MIN), f64::from(i16::MAX))
+                    as i16;
+                if out.last().map(|&(pt, _)| pt) != Some(tick) {
+                    out.push((tick, rounded));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// ⭐ 第五份报告 C-2：把一条音符的 `slide` 折进它的弯音曲线。

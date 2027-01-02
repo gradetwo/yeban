@@ -222,11 +222,33 @@ impl Degree {
     }
 
     /// 在给定调上求出具体和弦。
+    /// 对布鲁斯六声音阶，`I/III/IV/V/VII` 映射到调内对应功能音级（避开 `b5` 蓝音），
+    /// 使 C blues 的 `IV7` 落在 `F7` 而非 `Gb7`（`ISS-MXVLKHU6-2240F1`）；
+    /// 其余非七声音阶维持 `degree_pitch_class` 索引以保持 `scale.contains(chord.root)` 契约。
     #[must_use]
     pub fn to_chord(self, key: &Scale) -> Chord {
         let base = self.degree - 1;
-        let pc = key.degree_pitch_class(u16::from(base)).unwrap_or(key.tonic);
-        let root = pc.transpose(i16::from(self.accidental));
+        let pc = if key.kind == ScaleKind::Blues {
+            match self.degree {
+                1 => key.tonic,
+                3 => key.tonic.transpose(3),  // bIII (in blues scale)
+                4 => key.tonic.transpose(5),  // IV (F in C blues, not Gb)
+                5 => key.tonic.transpose(7),  // V
+                7 => key.tonic.transpose(10), // bVII
+                _ => key.degree_pitch_class(u16::from(base)).unwrap_or(key.tonic),
+            }
+        } else {
+            key.degree_pitch_class(u16::from(base)).unwrap_or(key.tonic)
+        };
+        let root = if key.kind == ScaleKind::Blues
+            && matches!(self.degree, 3 | 7)
+            && self.accidental == -1
+        {
+            // In C blues, bIII / bVII already denote Eb / Bb.
+            pc
+        } else {
+            pc.transpose(i16::from(self.accidental))
+        };
         let tonality = if matches!(
             key.kind,
             ScaleKind::NaturalMinor
@@ -594,4 +616,36 @@ pub fn expand_chord_symbols(
     }
     debug_assert_eq!(current_tick, total);
     Ok(spans)
+}
+
+#[cfg(test)]
+mod non_heptatonic_tests {
+    use super::*;
+    use crate::pitch::PitchClass;
+    use crate::scale::ScaleKind;
+
+    #[test]
+    fn roman_degrees_in_non_heptatonic_scales_use_diatonic_roots() {
+        let c_blues = Scale::new(PitchClass::C, ScaleKind::Blues);
+        assert_eq!(
+            Degree::parse("IV7").unwrap().to_chord(&c_blues).root,
+            PitchClass::F
+        );
+        assert_eq!(
+            Degree::parse("V7").unwrap().to_chord(&c_blues).root,
+            PitchClass::G
+        );
+        assert_eq!(
+            Degree::parse("bVII").unwrap().to_chord(&c_blues).root,
+            PitchClass::AS
+        );
+        assert_eq!(
+            Degree::parse("bIII").unwrap().to_chord(&c_blues).root,
+            PitchClass::DS
+        );
+
+        let c_pent = Scale::new(PitchClass::C, ScaleKind::PentatonicMajor);
+        assert!(c_pent.contains(Degree::parse("IV").unwrap().to_chord(&c_pent).root));
+        assert!(c_pent.contains(Degree::parse("V").unwrap().to_chord(&c_pent).root));
+    }
 }

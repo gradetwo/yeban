@@ -416,7 +416,12 @@ pub fn device_chain_value_at_rate(track: &TrackV3, sample_rate: u32) -> Value {
                 None => unrecognised_params.push(param.name.clone()),
             }
         }
-        let active = !device.bypassed && device.kind == DeviceKind::InternalEffect;
+        // ISS-MXSH6OVT-CED5A5: internal instruments are active when not bypassed too.
+        let active = !device.bypassed
+            && matches!(
+                device.kind,
+                DeviceKind::InternalEffect | DeviceKind::InternalInstrument
+            );
         let params: Vec<Value> = device
             .params
             .iter()

@@ -2003,12 +2003,21 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
         midly::parse(bytes).map_err(|error| MidiError::Decode(error.to_string()))?;
 
     let mut track_count = 0usize;
+    let raw_smpte_zero = bytes.len() >= 14 && u16::from_be_bytes([bytes[12], bytes[13]]) == 0x8000;
     let header_err = match header.format {
-        Format::SingleTrack | Format::Parallel => match header.timing {
-            Timing::Metrical(division) if division.as_int() == 0 => Some(MidiError::InvalidPpq(0)),
-            Timing::Metrical(_) => None,
-            Timing::Timecode(..) => Some(MidiError::UnsupportedTimecode),
-        },
+        Format::SingleTrack | Format::Parallel => {
+            if raw_smpte_zero {
+                Some(MidiError::UnsupportedTimecode)
+            } else {
+                match header.timing {
+                    Timing::Metrical(division) if division.as_int() == 0 => {
+                        Some(MidiError::InvalidPpq(0))
+                    }
+                    Timing::Metrical(_) => None,
+                    Timing::Timecode(..) => Some(MidiError::UnsupportedTimecode),
+                }
+            }
+        }
         Format::Sequential => Some(MidiError::UnsupportedFormat(2)),
     };
     if let Some(err) = header_err {

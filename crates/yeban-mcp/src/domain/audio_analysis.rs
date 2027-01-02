@@ -391,9 +391,14 @@ pub fn analyze_stereo_buffers(
         None
     };
 
-    let lufs =
+    // ISS-MY1O0KRN-ED7EEC / ISS-MY1SXKE1-69B56C: use BS.1770 mono gating for mono sources
+    // so duplicated L/R does not introduce a +3.01 LU bias.
+    let lufs = if channels <= 1 {
+        GatedLoudness::integrated_mono_at(sample_rate as f32, &left[..frames])
+    } else {
         GatedLoudness::integrated_stereo_at(sample_rate as f32, &left[..frames], &right[..frames])
-            .filter(|v| v.is_finite());
+    }
+    .filter(|v| v.is_finite());
 
     // 6-band (or custom) energy decomposition using cascaded Butterworth LP filters
     // 零拷贝切片引用 + 按截止频率切分活跃滤波段与直通段，消除逐样本 Option 分支

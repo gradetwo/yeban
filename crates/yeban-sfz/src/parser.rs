@@ -917,11 +917,13 @@ fn normalize_opcode_name<'a>(name: Cow<'a, str>) -> Cow<'a, str> {
 }
 
 /// 一个 `opcode=value` 迭代器（零分配）。
-struct OpcodeIter<'a> {
+struct OpcodeIter<'a, 'w> {
     rest: &'a str,
+    line_no: usize,
+    warnings: &'w mut Vec<Warning>,
 }
 
-impl<'a> Iterator for OpcodeIter<'a> {
+impl<'a, 'w> Iterator for OpcodeIter<'a, 'w> {
     type Item = (&'a str, &'a str);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -935,6 +937,23 @@ impl<'a> Iterator for OpcodeIter<'a> {
                 .find(|c: char| c == '=' || c.is_whitespace())
                 .unwrap_or(text.len());
             if text.as_bytes().get(name_end) != Some(&b'=') {
+                // ISS-MYC3LUSD-F9AAA7: warn on bare tokens lacking '=' instead of dropping silently.
+                let bare = &text[..name_end];
+                if !bare.is_empty() {
+                    let preview = if bare.len() > 64 {
+                        let mut end = 64;
+                        while !bare.is_char_boundary(end) {
+                            end -= 1;
+                        }
+                        &bare[..end]
+                    } else {
+                        bare
+                    };
+                    self.warnings.push(Warning::UnknownOpcode {
+                        line: self.line_no,
+                        name: format!("{preview} (missing '=')"),
+                    });
+                }
                 self.rest = &text[name_end..];
                 continue;
             }
@@ -1881,6 +1900,19 @@ impl<'a> Parser<'a> {
                 });
             }
         }
+        // ISS-MYBYSEZ9-1C5E28: warn on inverted crossfade ranges (which silently evaluate to gain 1.0).
+        for xf in &region.crossfades {
+            if xf.range.low > xf.range.high {
+                warnings.push(Warning::EmptyRange {
+                    line,
+                    region: region_number,
+                    detail: format!(
+                        "crossfade range: low={} > high={}",
+                        xf.range.low, xf.range.high
+                    ),
+                });
+            }
+        }
         warnings
     }
 
@@ -2171,8 +2203,16 @@ impl<'a> Parser<'a> {
             self.switch_scope(name, line_no)?;
         }
 
-        for (name, value) in (OpcodeIter { rest }) {
+        let mut bare_warnings = Vec::new();
+        for (name, value) in (OpcodeIter {
+            rest,
+            line_no,
+            warnings: &mut bare_warnings,
+        }) {
             self.insert_opcode(convert(name), convert(value), line_no)?;
+        }
+        for warning in bare_warnings {
+            self.warn(warning);
         }
         Ok(())
     }
@@ -2320,6 +2360,43 @@ impl<'a> Parser<'a> {
         // 按总线号去重响亮告警，行号取首次引用它的 region。
         for (line, bus) in orphans {
             self.warn(Warning::EffectSendWithoutBus { line, bus });
+        }
+        // ISS-MYBWMZS3-6596E2: warn on undefined *_curvecc<N> references and out-of-range curve values.
+        let mut curve_warnings: Vec<Warning> = Vec::new();
+        for curve in &self.curves {
+            for point in curve.points() {
+                if !point.value.is_finite() || !(-1.0..=1.0).contains(&point.value) {
+                    curve_warnings.push(Warning::ClampedStaticValue {
+                        line: tail_line.max(1),
+                        opcode: format!("curve{}:v{}", curve.index(), point.at),
+                        value: format!("{}", point.value),
+                        clamped: "[-1.0, 1.0]".to_owned(),
+                    });
+                }
+            }
+        }
+        for warning in curve_warnings {
+            self.warn(warning);
+        }
+        let mut reported_curves = [false; 256];
+        let mut missing_curves: Vec<(usize, u8)> = Vec::new();
+        for region in &self.regions {
+            for item in region.cc_modulations() {
+                let curve_idx = item.curve;
+                if crate::curve::Curve::built_in(curve_idx).is_none()
+                    && !self.curves.iter().any(|c| c.index() == curve_idx)
+                    && !reported_curves[usize::from(curve_idx)]
+                {
+                    reported_curves[usize::from(curve_idx)] = true;
+                    missing_curves.push((region.source_line, curve_idx));
+                }
+            }
+        }
+        for (line, curve_idx) in missing_curves {
+            self.warn(Warning::UnknownOpcode {
+                line,
+                name: format!("curve_index={curve_idx} (undefined)"),
+            });
         }
         let mut cc_defaults = self.control_cc_defaults;
         for (cc, initial) in self.control_cc_hd_defaults {

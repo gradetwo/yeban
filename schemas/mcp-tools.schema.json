@@ -2419,7 +2419,7 @@
             "maxSampleFrames": {
               "type": "integer",
               "minimum": 0,
-              "description": "本次装载最多读入多少帧（所有文件合计，按**解码后**规模算）；缺省 64000000，`0` = 不限。旧缺省 8000000 帧只够 181 s 单声道，而 `FHornSus` 一件就要 1266 万帧 ⇒ 读数 `regions=29 samples=17 silent=12`。新缺省 = 最重的一件真实乐器（`GM-StylePerc` 3682 万帧）× 1.7 余量。"
+              "description": "本次装载最多读入多少帧（所有文件合计，按**解码后**规模算）；缺省 134217728，`0` = 不限。2026-11-18 起缺省取 2^27，等于 256 MiB 单文件门以 16-bit 单声道计的帧数（与 `yeban_render_master.maxSampleFrames` 同源）。旧缺省 8000000 帧只够 181 s 单声道，64000000 为中间阶段取值。"
             },
             "initialCc": {
               "type": "object",
@@ -5707,7 +5707,8 @@
                         "type": "string"
                       },
                       "jitterTicks": {
-                        "description": "每音附加抖动幅度 ±N tick（缺省 0 = 不抖）",
+                        "description": "每音附加抖动幅度 ±N tick（0..=240，缺省 0 = 不抖）",
+                        "maximum": 240,
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -6132,8 +6133,8 @@
                     "description": "改走带配置（开关 / 预备拍 / 启动量化必填；可选 metronomeVolume 0..=100，省略保持工程现值）",
                     "properties": {
                       "countInBars": {
-                        "description": "预备小节数",
-                        "maximum": 255,
+                        "description": "预备小节数（0..=2，与界面 next_count_in_bars 同域）",
+                        "maximum": 2,
                         "minimum": 0,
                         "type": "integer"
                       },

@@ -1307,10 +1307,14 @@ fn clipping_warning(
             let source_dbfs = math::amplitude_dbfs(report.peak);
             let source_dbfs_text = source_dbfs
                 .map_or_else(|| "null".to_owned(), |value| format!("{value:.6}"));
+            let active_nonzero_sources = reports.iter().filter(|r| r.peak > 0.0).count();
             let summing = source_dbfs.is_none_or(|value| math::suggested_trim_db(value) == 0.0);
-            let summing_note = if summing {
+            let summing_note = if summing && active_nonzero_sources > 1 {
                 "；⚠ 它**自己**没有过满量程 ⇒ 削波来自**多源求和**，⛔ 单独减这一条不会解决，\
                  请按 suggestedTrimDb 减母带（或逐条配平）"
+            } else if summing {
+                "；⚠ 源节点**渲染前**峰值未过满量程，削波来自**插入效果器链或母带总线增益**，\
+                 请检查轨/母带效果器增益或按 suggestedTrimDb 下调母带"
             } else {
                 ""
             };
@@ -1570,7 +1574,7 @@ fn sampler_missing_samples_warning(reports: &[SourceReport]) -> Option<Value> {
 
 /// **静音源预警**（`data.warnings[]` 的第二条来源）：可闻、排了内容，却一个非零样本都没出。
 #[must_use]
-fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
+fn silent_sources_warning(reports: &[SourceReport], has_render_range: bool) -> Option<Value> {
     let silent: Vec<&SourceReport> = reports
         .iter()
         .filter(|report| {
@@ -1675,13 +1679,18 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
     } else {
         ""
     };
+    let range_note = if has_render_range {
+        " 若本次指定了导出时间窗（startTick/endTick/durationSeconds/frames），静音也可能只是因为该源的内容落在窗口之外。"
+    } else {
+        ""
+    };
     let hint = format!(
         "本次渲染里有 {} 条源被判定为**可闻**、也确实排了内容（音符或音频片段），\
          但源节点输出**一个非零样本都没有** —— 它们没有出现在母带里。\
          请逐条检查：轨是否被别的 solo 门控（`audible` 已按 mute/solo 判过）、\
          轨推子/声相是否为 0、路由边是否断开、采样器是否缺样本\
          （`sources[].sampler.missingSamplePaths`）、音频片段引用的资产是否缺字节\
-         （另见同批 `missingAudioAssets`）。{sample_note}{plugin_note}{cc_gate_note}\
+         （另见同批 `missingAudioAssets`）。{range_note}{sample_note}{plugin_note}{cc_gate_note}\
          ⚠ 若这些轨本来就不该出声，请删掉它们的内容，而不是让「渲染成功」掩盖静音。\
          ⛔ 本工具**不自动修**，音频一个字节都没动。",
         silent.len()
@@ -3127,6 +3136,16 @@ pub fn validate_with_sample_rate_locale(
     let start_tick = parse_tick_argument(arguments, "startTick")?;
     let end_tick = parse_tick_argument(arguments, "endTick")?;
     validate_tick_range(start_tick, end_tick, None, locale)?;
+    if (start_tick.is_some() || end_tick.is_some()) && frames.is_some() {
+        return Err(fault_json!(
+            invalid_param,
+            "`startTick`/`endTick` 与 `durationSeconds`/`frames` 不能同时传入；只选一种导出窗口表示方式",
+            "reason": "conflictingRenderRange",
+            "startTick": start_tick,
+            "endTick": end_tick,
+            "frames": frames,
+        ));
+    }
     let contributions = match arguments.get("contributions") {
         None => false,
         Some(Value::Bool(flag)) => *flag,
@@ -7635,7 +7654,10 @@ fn finish_single_pass_after_lossy(
     ))
     .chain(missing_audio_assets_warning(&reports))
     .chain(sampler_missing_samples_warning(&reports))
-    .chain(silent_sources_warning(&reports))
+    .chain(silent_sources_warning(
+        &reports,
+        request.start_tick.is_some() || request.end_tick.is_some() || request.frames.is_some(),
+    ))
     .chain(incomplete_drum_note_map_warning(
         &project.tracks,
         &source_nodes,
@@ -7983,7 +8005,7 @@ pub fn track_contributions_with_progress_cancellable(
         tolerance_lu_bits: None,
         max_passes: None,
         auto_headroom_peak_db_bits: None,
-        disable_corrections: false,
+        disable_corrections: request.disable_corrections,
         auto_limiter: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,

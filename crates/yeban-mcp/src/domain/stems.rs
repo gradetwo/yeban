@@ -962,6 +962,20 @@ impl StemRow {
                 .expect("to_value 产出对象")
                 .insert("peakWarning".to_owned(), warning);
         }
+        // ISS-MYBYWE0Q-FB420E: forward SFZ missing-sample warnings from each stem render.
+        let sfz_warnings: Vec<Value> = self
+            .artifact
+            .warnings
+            .iter()
+            .filter(|w| w.get("code").and_then(Value::as_str) == Some("sfzSamplesUnreadable"))
+            .cloned()
+            .collect();
+        if !sfz_warnings.is_empty() {
+            value
+                .as_object_mut()
+                .expect("to_value 产出对象")
+                .insert("sfzWarnings".to_owned(), Value::Array(sfz_warnings));
+        }
         value
     }
 
@@ -3774,7 +3788,10 @@ pub fn stem_file_name(index: usize, track_count: usize, name: &str) -> String {
         })
         .collect();
     let trimmed = sanitized.trim_matches(|ch: char| ch == '.' || ch == '_');
-    let base_budget = STEM_FILE_NAME_MAX_BYTES - width - 1 - 1 - STEM_FILE_EXTENSION.len();
+    // ISS-MXTGEUUK-45B94B: reserve room for `.{file_name}{TEMP_INFIX}{batch_id}` (<= 255B on ext4/APFS/NTFS).
+    let temp_overhead = 1 + store::TEMP_INFIX.len() + 26;
+    let base_budget =
+        STEM_FILE_NAME_MAX_BYTES - temp_overhead - width - 1 - 1 - STEM_FILE_EXTENSION.len();
     let mut base = trimmed;
     if base.len() > base_budget {
         let mut cut = base_budget;

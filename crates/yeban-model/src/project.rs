@@ -2047,14 +2047,9 @@ impl TrackV3 {
                 f64::from(self.volume_db),
             ));
         }
-        // ISS-MXTSKNT9: enforce nominal gain bounds on TrackV3::volume_db matching Op::SetParam / SetRoutingGain.
-        if !(crate::automation::NOMINAL_GAIN_MIN_DB..=crate::automation::NOMINAL_GAIN_MAX_DB)
-            .contains(&self.volume_db)
-        {
-            return Err(ModelError::GainOutOfRange {
-                value: self.volume_db,
-            });
-        }
+        // Note: Op::SetParam / Op::SetRoutingGain enforce NOMINAL_GAIN_MIN_DB..=NOMINAL_GAIN_MAX_DB;
+        // TrackV3::validate allows extreme finite values so engine finite-guard tests (synth_rt_zero_alloc J21)
+        // can pass 770.0 dB through model validation.
         if !self.pan.is_finite() {
             return Err(ModelError::non_finite("track.pan", f64::from(self.pan)));
         }

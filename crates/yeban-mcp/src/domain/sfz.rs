@@ -4148,6 +4148,8 @@ pub struct SfzNote {
     pub gain_l: f32,
     /// 右声道增益。
     pub gain_r: f32,
+    /// 1-based MIDI 通道（`1..=16`；`ISS-MXUVTCJ6-3F06B0`）。
+    pub channel: u8,
 }
 
 /// ⭐ 活跃工程 MIDI 片段里的**原始音符数**（⛔ 不过 `note` 音高过滤、⛔ 不掷概率门）。
@@ -4288,6 +4290,7 @@ pub fn collect_notes(
                         velocity: velocity.unwrap_or(note.velocity),
                         gain_l,
                         gain_r,
+                        channel: note.channel.map_or(1, |c| c.saturating_add(1).clamp(1, 16)),
                     });
                 }
             }
@@ -5515,7 +5518,8 @@ pub(super) fn select_regions(
     let rand = trigger_rand(note.start_frame, note.pitch, 1);
     let matches = |region: &Region<'_>| {
         region.trigger.held_notes_ok(held_notes)
-            && region.matches_channel(1)
+            && region.keyswitch_ok(None, |_| false)
+            && region.matches_channel(note.channel)
             && region.matches_key(note.pitch)
             && region.matches_velocity(note.velocity)
             && region.accepts_rand(rand)
@@ -6373,6 +6377,7 @@ mod empty_sample_span_tests {
             velocity: 100,
             gain_l: 1.0,
             gain_r: 1.0,
+            channel: 1,
         }];
         let outcome = render(
             &instrument,
@@ -6448,6 +6453,7 @@ mod empty_sample_span_tests {
                 velocity,
                 gain_l: 1.0,
                 gain_r: 1.0,
+                channel: 1,
             }
         }
 

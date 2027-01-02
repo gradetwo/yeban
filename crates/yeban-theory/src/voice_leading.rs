@@ -132,9 +132,60 @@ impl CandidateLayer {
     }
 }
 
+/// 计算和弦在 `voice_count` 声部下的核心特征音级掩码（优先保留斜杠低音、延伸音、七音、三音/挂留/变化五音与根音，最后省略纯五音）。
+fn compute_essential_mask(
+    chord: &crate::chord::Chord,
+    pc_mask: u16,
+    bass_pc: Option<u8>,
+    voice_count: usize,
+) -> u16 {
+    let distinct_pcs = pc_mask.count_ones() as usize;
+    if distinct_pcs <= voice_count {
+        return pc_mask;
+    }
+    let root = chord.root.semitones();
+    let mut ranked: Vec<(u8, u8)> = Vec::new();
+    for &step in chord.kind.intervals() {
+        let pc = (root + step) % 12;
+        let prio = match step {
+            19.. => 100 + step,   // 13th / b13 / #13
+            16..=18 => 90 + step, // 11th / #11
+            13..=15 => 80 + step, // 9th / b9 / #9
+            10 | 11 => 70 + step, // 7th
+            9 => 65,              // 6th / dim7
+            3 | 4 => 60,          // 3rd
+            6 | 8 => 55,          // b5 / #5
+            2 | 5 => 50,          // sus2 / sus4
+            0 => 40,              // root
+            7 => 10,              // perfect 5th (dropped first)
+            _ => 30,
+        };
+        if let Some(existing) = ranked.iter_mut().find(|(_, p)| *p == pc) {
+            existing.0 = existing.0.max(prio);
+        } else {
+            ranked.push((prio, pc));
+        }
+    }
+    if let Some(bass) = bass_pc {
+        if let Some(existing) = ranked.iter_mut().find(|(_, p)| *p == bass) {
+            existing.0 = 255;
+        } else {
+            ranked.push((255, bass));
+        }
+    }
+    ranked.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let mut mask = 0u16;
+    for (_, pc) in ranked.into_iter().take(voice_count) {
+        mask |= 1u16 << pc;
+    }
+    mask
+}
+
 /// 枚举某个音级掩码在给定音域下的**全部**候选声位（扁平存储、零逐声位堆分配）。
 fn build_candidate_layer(
     pc_mask: u16,
+    bass_pc: Option<u8>,
+    essential_mask: u16,
     ranges: &[VoiceRange],
 ) -> Result<CandidateLayer, TheoryError> {
     let voice_count = ranges.len();
@@ -166,11 +217,52 @@ fn build_candidate_layer(
     if data.is_empty() {
         return Err(TheoryError::NoFeasibleVoicing);
     }
-    // 修复 ISS-MXVQ36YE-C68EF0：当存在覆盖所需音级（至少包含三/挂留/七音等特征音）的
-    // 完整声位时，过滤掉缺失特征音的纯五度/八度空壳声位，使 C/Cm/C7/Cmaj7/Csus4 可区分。
+    // 修复 ISS-MXVLKMFK-A7E272：斜杠和弦（如 C/E、Am/G）存在显式低音时，优先将最低声部约束到指定低音音级。
+    if let Some(target_bass) = bass_pc {
+        let mut bass_matched: Vec<u8> = Vec::new();
+        for chunk in data.chunks_exact(voice_count) {
+            if chunk[0] % 12 == target_bass {
+                bass_matched.extend_from_slice(chunk);
+            }
+        }
+        if !bass_matched.is_empty() {
+            data = bass_matched;
+        }
+    }
+    // 修复 ISS-MXVQ36YE-C68EF0 & ISS-MXXEFL51-D7467D：
+    // 1) 若存在完整覆盖核心特征音（essential_mask：延伸音/七音/三音等，优先省略纯五音）的声位，优先采用；
+    // 2) 否则回退到至少覆盖 `required_distinct` 个不同音级，避免纯五度/八度空壳声位。
     let distinct_pcs = pc_mask.count_ones() as usize;
     let required_distinct = distinct_pcs.min(voice_count);
-    if required_distinct >= 3 {
+    if essential_mask != 0 && required_distinct >= 3 {
+        let mut essential: Vec<u8> = Vec::new();
+        for chunk in data.chunks_exact(voice_count) {
+            let mut used = 0u16;
+            for &p in chunk {
+                used |= 1u16 << (p % 12);
+            }
+            if (used & essential_mask) == essential_mask {
+                essential.extend_from_slice(chunk);
+            }
+        }
+        if !essential.is_empty() {
+            data = essential;
+        } else {
+            let mut complete: Vec<u8> = Vec::new();
+            for chunk in data.chunks_exact(voice_count) {
+                let mut used = 0u16;
+                for &p in chunk {
+                    used |= 1u16 << (p % 12);
+                }
+                if used.count_ones() as usize >= required_distinct {
+                    complete.extend_from_slice(chunk);
+                }
+            }
+            if !complete.is_empty() {
+                data = complete;
+            }
+        }
+    } else if required_distinct >= 3 {
         let mut complete: Vec<u8> = Vec::new();
         for chunk in data.chunks_exact(voice_count) {
             let mut used = 0u16;
@@ -281,20 +373,28 @@ pub fn realize(
         });
     }
 
-    // 同一音级集合的和弦在整首走向中往往重复出现，按 12-bit 掩码复用候选声位表。
-    let mut layer_pool: Vec<(u16, CandidateLayer)> = Vec::new();
+    type LayerKey = (u16, Option<u8>, u16);
+    // 同一音级集合+斜杠低音+特征音掩码的和弦在整首走向中往往重复出现，复用候选声位表。
+    let mut layer_pool: Vec<(LayerKey, CandidateLayer)> = Vec::new();
     let mut span_layers: Vec<usize> = Vec::with_capacity(spans.len());
     for span in spans {
         let mut pc_mask = 0u16;
         for pitch_class in span.chord.pitch_classes() {
             pc_mask |= 1u16 << pitch_class.semitones();
         }
-        if let Some(pos) = layer_pool.iter().position(|(mask, _)| *mask == pc_mask) {
+        let bass_pc = span.chord.bass.map(|bass| bass.semitones());
+        if let Some(bass) = bass_pc {
+            pc_mask |= 1u16 << bass;
+        }
+        let essential_mask = compute_essential_mask(&span.chord, pc_mask, bass_pc, voice_count);
+        let key = (pc_mask, bass_pc, essential_mask);
+        if let Some(pos) = layer_pool.iter().position(|(k, _)| *k == key) {
             span_layers.push(pos);
         } else {
-            let layer = build_candidate_layer(pc_mask, constraints.ranges)?;
+            let layer =
+                build_candidate_layer(pc_mask, bass_pc, essential_mask, constraints.ranges)?;
             let pos = layer_pool.len();
-            layer_pool.push((pc_mask, layer));
+            layer_pool.push((key, layer));
             span_layers.push(pos);
         }
     }
@@ -683,5 +783,32 @@ mod counterpoint_tests {
             colorize_chord_pitches(&c_maj, HarmonyColorStyle::Drop2Spread),
             vec![55, 60, 64, 71]
         );
+    }
+
+    #[test]
+    fn slash_chords_pin_lowest_voice_to_bass_pitch_class() {
+        let spans = crate::progression::expand_chord_symbols("C/E-C/G-Am/G-F/A", Meter::COMMON, 4)
+            .expect("expand slash chords");
+        let res = realize_three_voices(&spans).expect("three-voice slash realization");
+        let bass_pcs: Vec<u8> = res.voicings.iter().map(|v| v[0].value() % 12).collect();
+        // E=4, G=7, G=7, A=9
+        assert_eq!(bass_pcs, vec![4, 7, 7, 9]);
+    }
+
+    #[test]
+    fn extended_chords_produce_distinct_pitch_class_sets_in_three_voices() {
+        let cases = ["Cmaj7", "Cmaj9", "C7", "C9", "C11", "C13", "Cm7", "Cm9"];
+        let mut sets = std::collections::BTreeSet::new();
+        for sym in cases {
+            let spans = crate::progression::expand_chord_symbols(sym, Meter::COMMON, 1)
+                .expect("expand extended chord");
+            let res = realize_three_voices(&spans).expect("realize extended chord");
+            let mut pcs: Vec<u8> = res.voicings[0].iter().map(|p| p.value() % 12).collect();
+            pcs.sort_unstable();
+            assert!(
+                sets.insert(pcs.clone()),
+                "extended chord {sym} collapsed to duplicate pitch-class set {pcs:?}"
+            );
+        }
     }
 }

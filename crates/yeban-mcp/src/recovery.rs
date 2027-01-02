@@ -372,8 +372,11 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         .or_insert_with(|| Value::from(reason_for_code(&code)));
     data.entry("stateChanged".to_owned())
         .or_insert(Value::Bool(false));
+    let default_retryable = data.contains_key("retryAfterMs")
+        || code == "DISK_FULL"
+        || data.get("reason").and_then(Value::as_str) == Some("diskFull");
     data.entry("retryable".to_owned())
-        .or_insert(Value::Bool(false));
+        .or_insert(Value::Bool(default_retryable));
     if data.get("reason").and_then(Value::as_str) == Some("createAndSample")
         && !data.contains_key("field")
     {
@@ -2559,11 +2562,32 @@ fn next_step_for_domain_inner(
         }
     }
     match code {
-        "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND" | "ENTITY_NOT_FOUND" => json!({
-            "tool": "yeban_query_project",
-            "arguments": {},
-            "action": domain.locale().render(Msg::RecoveryReadEntitiesNextStep, &[])
-        }),
+        "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND" | "ENTITY_NOT_FOUND" => {
+            // ISS-MXSM8H4O-C0FB81 / ISS-MXT2CZP8-26563B / ISS-MY6SHBVG-1F2B38 / ISS-MY6SX2BL-95E77C:
+            // Route specialized not-found reasons to the right tool/selector instead of full query_project {}.
+            match data.get("reason").and_then(Value::as_str).unwrap_or("") {
+                "renderNotFound" => json!({
+                    "tool": "yeban_render_master_start",
+                    "arguments": {},
+                    "action": "该 renderId 不在当前会话任务表里；用 yeban_render_master_start 启动新渲染，或核对返回的 renderId"
+                }),
+                "deviceNotFound" => json!({
+                    "tool": "yeban_query_project",
+                    "arguments": {"fields": ["tracks"]},
+                    "action": domain.locale().render(Msg::RecoveryReadEntitiesNextStep, &[])
+                }),
+                "routingEdgeNotFound" => json!({
+                    "tool": "yeban_query_project",
+                    "arguments": {"fields": ["routing_graph"]},
+                    "action": domain.locale().render(Msg::RecoveryReadEntitiesNextStep, &[])
+                }),
+                _ => json!({
+                    "tool": "yeban_query_project",
+                    "arguments": {},
+                    "action": domain.locale().render(Msg::RecoveryReadEntitiesNextStep, &[])
+                }),
+            }
+        }
         "PROPOSAL_NOT_FOUND" => json!({
             "tool": "yeban_list_proposals",
             "arguments": {},
@@ -2953,33 +2977,25 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
     if let Some(project) = domain.active_project() {
         match param.name {
             "trackId" => {
-                if spec.name == "yeban_set_macro" {
-                    return project
+                if spec.name == "yeban_set_macro"
+                    && let Some(track) = project
                         .tracks
                         .values()
                         .find(|track| !track.macros.is_empty())
-                        .map(|track| Value::from(track.id.to_canonical_string()));
-                }
-                if let Some(track) = project.tracks.values().next() {
+                {
                     return Some(Value::from(track.id.to_canonical_string()));
                 }
+                // ISS-MXSTTIG9-BC5175 / ISS-MXU18AF5-55504A / ISS-MXVBBAPM-017AA6 / ISS-MY543TEB-7B7BC3 / ISS-MY7EVZ4O-78E03D:
+                // Never guess an arbitrary real track (often Master) when trackId is missing/invalid.
+                return Some(Value::from("<replace>"));
             }
             "clipId" => {
-                if let Some(placement) = project
-                    .tracks
-                    .values()
-                    .find_map(|track| track.clips.values().next())
-                {
-                    return Some(Value::from(placement.clip_id.to_canonical_string()));
-                }
-                if let Some(clip_id) = project.clip_pool.keys().next() {
-                    return Some(Value::from(clip_id.to_canonical_string()));
-                }
+                // Never guess an arbitrary real clipId; emit explicit placeholder token.
+                return Some(Value::from("<replace>"));
             }
             "sceneId" => {
-                if let Some(scene) = project.scenes.values().next() {
-                    return Some(Value::from(scene.id.to_canonical_string()));
-                }
+                // ISS-MY59QDLE-A2929C: never guess an arbitrary real sceneId.
+                return Some(Value::from("<replace>"));
             }
             _ => {}
         }

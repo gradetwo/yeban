@@ -2787,7 +2787,18 @@ impl Plan {
             }
             Self::RenderMasterCancel { render_id } => {
                 preview.insert("renderId".to_owned(), Value::from(render_id.clone()));
-                preview.insert("wouldCancelQueuedRender".to_owned(), Value::from(true));
+                // ISS-MYBX3X27-7D608B: report true only when the render task is actually still queued.
+                let would_cancel = domain.render_tasks.get(render_id).is_some_and(|record| {
+                    render_task::lock(&record)
+                        .snapshot()
+                        .get("phase")
+                        .and_then(Value::as_str)
+                        == Some("queued")
+                });
+                preview.insert(
+                    "wouldCancelQueuedRender".to_owned(),
+                    Value::from(would_cancel),
+                );
                 preview.insert(
                     "note".to_owned(),
                     Value::from(
@@ -2922,21 +2933,26 @@ impl Plan {
                 }
             }
             Self::ExportMidi { export, .. } => {
-                let data = export.data();
+                let mut data = export.data();
+                // ISS-MYDIB40B-776A97: disclose pending proposals in dryRun export preview too.
+                attach_export_pending_disclosure(domain, &mut data);
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
                 }
                 preview.insert("result".to_owned(), data);
             }
             Self::ExportMusicxml { export, .. } => {
-                let data = export.data();
+                let mut data = export.data();
+                // ISS-MYC75SIC-D22B0A: disclose pending proposals in dryRun export preview too.
+                attach_export_pending_disclosure(domain, &mut data);
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
                 }
                 preview.insert("result".to_owned(), data);
             }
             Self::ExportCueSheet { export, .. } => {
-                let data = export.data();
+                let mut data = export.data();
+                attach_export_pending_disclosure(domain, &mut data);
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
                 }
@@ -4288,6 +4304,13 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         fault_json!(invalid_param, "打开已有工程需要 `path`; 要打开内置样本请给 `sample`", "reason": "pathOrSampleRequired",
                 "availableSamples": BUILTIN_SAMPLE_NAMES,)
     })?;
+    // ISS-MY7KJEXL-B3ECD9: reject anotherProjectActive before parsing/digesting the full target ZIP.
+    let conflict_open = domain
+        .active_path()
+        .is_some_and(|open| !store::paths_refer_to_same_target(open, &path));
+    if conflict_open {
+        return Err(another_project_active_fault(domain, "再打开目标工程"));
+    }
     let migration_mode = if migration_dry_run {
         store::LoadMigrationMode::DryRun
     } else if auto_migrate {
@@ -4312,12 +4335,6 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let already_open = domain
         .active_path()
         .is_some_and(|open| store::paths_refer_to_same_target(open, &path));
-    let conflict_open = domain
-        .active_path()
-        .is_some_and(|open| !store::paths_refer_to_same_target(open, &path));
-    if conflict_open {
-        return Err(another_project_active_fault(domain, "再打开目标工程"));
-    }
     if already_open && read_only != domain.is_read_only() {
         return Err(store::locked_fault(&path));
     }
@@ -4599,6 +4616,8 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let source = active.path.clone();
         check_disk_unchanged(active, &source)?;
     }
+    // ISS-MY7KJO1G-B266D8: fail fast on missing save parent directory before full serialization.
+    store::ensure_save_parent(&target)?;
     let material = save_material(domain, include_user_presets, !force && !save_as)
         .map_err(|fault| with_unsaved_change_stats(domain, fault))?;
     Ok(Plan::Save {
@@ -9408,7 +9427,7 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         domain,
         project,
         kinds::FREEZE,
-        format!("冻结音轨 {track_id}"),
+        format!("冻结音轨 {} ({track_id})", track.name),
         "冻结后渲染以烘焙 PCM 替代轨源（内容锁定）；推子/声相/发送等混音仍实时，解冻恢复实时渲染"
             .to_owned(),
         vec![Op::SetTrackFrozen {
@@ -14604,9 +14623,12 @@ fn apply_render_status(
         render_pending_attachment(domain),
         domain.locale(),
     );
-    attach_render_pending_disclosure(&mut snapshot, &pending);
-    if let Some(result) = snapshot.get_mut("result") {
-        attach_render_pending_disclosure(result, &pending);
+    // ISS-MYCRRA40-779EE1: skip attaching pendingProposals disclosure on cancelled render tasks.
+    if snapshot.get("state").and_then(Value::as_str) != Some("cancelled") {
+        attach_render_pending_disclosure(&mut snapshot, &pending);
+        if let Some(result) = snapshot.get_mut("result") {
+            attach_render_pending_disclosure(result, &pending);
+        }
     }
     if let Value::Object(map) = &mut snapshot {
         map.insert(
@@ -15072,7 +15094,8 @@ enum PendingDisclosure {
 /// 没有被提案改变。无未合并提案 ⇒ `None`（调用方决定是否给空形状）。
 fn pending_proposals_value(domain: &Domain, context: PendingDisclosure) -> Option<Value> {
     let proposals = domain.open_proposals();
-    if proposals.is_empty() {
+    // ISS-MYDIMTLL-E7A4C6: also disclose when memory is empty but on-disk segment would resurrect proposals.
+    if proposals.is_empty() && close_discard_facts(domain).restored_ids.is_empty() {
         return None;
     }
     Some(pending_disclosure_value(domain, context))
@@ -18305,7 +18328,10 @@ fn frozen_mix_edit_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> 
         {
             touched.insert(target.track_id());
         }
-        Op::SetTrackMute { track_id, .. } | Op::SetTrackSolo { track_id, .. } => {
+        Op::SetTrackMute { track_id, .. }
+        | Op::SetTrackSolo { track_id, .. }
+        | Op::SetTrackDelay { track_id, .. }
+        | Op::SetTrackPolarity { track_id, .. } => {
             touched.insert(*track_id);
         }
         _ => {}
@@ -21722,9 +21748,21 @@ fn apply_reject(
         .map(Proposal::summary)
         .unwrap_or(Value::Null);
     let (remaining, _) = remaining_pending_value(domain);
-    // T-FIX-2020564 (ISS-MY9ZCQL0-BEF58A): reject 只改内存记录，与 merge
-    // 同口径披露 persisted/nextStep，否则 discard-close 后提案复活无提示。
-    let (persisted, next_step) = merge_persistence_receipt(domain);
+    // T-FIX-2020564 (ISS-MY9ZCQL0-BEF58A) & ISS-MYCXBOQS-404F55 / ISS-MYD0ZNBM-12AD5E:
+    // reject only mutates in-memory proposal state; disclose persisted/nextStep using reject wording.
+    let persisted = !domain.is_dirty();
+    let next_step = if persisted {
+        Value::Null
+    } else {
+        serde_json::json!({
+            "action": match domain.locale() {
+                crate::locale::Locale::ZhCn => "本次拒绝仅保存在内存中；请调用 yeban_save_project 落盘，避免重开工程后该提案重新出现",
+                _ => "The rejection is only in memory; call yeban_save_project to persist it to disk so it does not resurrect on reopen",
+            },
+            "tool": "yeban_save_project",
+            "arguments": {},
+        })
+    };
     Ok(ToolResponse::success(serde_json::json!({
         "rejected": true,
         "alreadyRejected": false,

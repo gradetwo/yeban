@@ -276,7 +276,7 @@ impl LadderFilter {
         let cutoff_hz = if cutoff_hz.is_finite() {
             cutoff_hz.clamp(20.0, sample_rate * 0.45)
         } else {
-            20.0
+            sample_rate * 0.45
         };
         let w = libm::tanf(core::f32::consts::PI * cutoff_hz / sample_rate);
         self.coeff = (w / (1.0 + w)).clamp(0.0, 0.999_99);
@@ -878,5 +878,14 @@ mod adaa_tests {
             folded_7th - fund < -55.0,
             "2x 过采样驱动应强烈抑制 1kHz 折返混叠：fund={fund:.1} dB, 1k={folded_7th:.1} dB"
         );
+    }
+
+    #[test]
+    fn non_finite_cutoff_defaults_to_transparent_upper_bound() {
+        let mut flt_nan = LadderFilter::new();
+        flt_nan.configure(48_000.0, f32::NAN, 0.0, 0.0);
+        let mut flt_open = LadderFilter::new();
+        flt_open.configure(48_000.0, 48_000.0 * 0.45, 0.0, 0.0);
+        assert_eq!(flt_nan.coefficient(), flt_open.coefficient());
     }
 }

@@ -1379,10 +1379,11 @@ pub const SET_CLIP_PLACEMENT_SOLO_PLACEMENT_FIELD: &str = "placementId";
 /// 切换摆放独奏形态的**目标独奏态**字段名。
 pub const SET_CLIP_PLACEMENT_SOLO_SOLO_FIELD: &str = "solo";
 /// 切换摆放独奏形态允许出现的全部键。
-pub const SET_CLIP_PLACEMENT_SOLO_FIELDS: [&str; 4] = [
+pub const SET_CLIP_PLACEMENT_SOLO_FIELDS: [&str; 5] = [
     "kind",
     SET_CLIP_PLACEMENT_SOLO_TRACK_FIELD,
     SET_CLIP_PLACEMENT_SOLO_PLACEMENT_FIELD,
+    "placementIds",
     SET_CLIP_PLACEMENT_SOLO_SOLO_FIELD,
 ];
 
@@ -1479,10 +1480,11 @@ pub const SET_CLIP_PLACEMENT_FADE_TRACK_FIELD: &str = "trackId";
 pub const SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD: &str = "placementId";
 
 /// 设置摆放淡入淡出形态允许出现的**全部**键（判别键 + 目标音轨 + 目标摆放 + 一对淡值）。
-pub const SET_CLIP_PLACEMENT_FADE_FIELDS: [&str; 5] = [
+pub const SET_CLIP_PLACEMENT_FADE_FIELDS: [&str; 6] = [
     "kind",
     SET_CLIP_PLACEMENT_FADE_TRACK_FIELD,
     SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD,
+    "placementIds",
     FADE_IN_TICKS_FIELD,
     FADE_OUT_TICKS_FIELD,
 ];
@@ -6556,7 +6558,9 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 .ok_or_else(|| missing(SECTION_PAYLOAD_FIELD, "对象"))?;
             reject_set_section_fields(payload)?;
             let section_id = read_id(payload, SECTION_FIELD)?;
-            let create = read_optional_scene_bool(payload, SECTION_CREATE_FIELD)?.unwrap_or(false);
+            let create =
+                read_optional_object_bool(SECTION_PAYLOAD_FIELD, payload, SECTION_CREATE_FIELD)?
+                    .unwrap_or(false);
             let patch = parse_section_patch(payload)?;
             if create && patch.name.is_none() {
                 return Err(fault_json!(invalid_param, format!(
@@ -8672,18 +8676,27 @@ fn read_sampler_path_string(
 }
 
 /// 读一个**可选**布尔键（`None` = 缺省；给出 `null` / 数字 / 字符串一律响亮失败）。
-fn read_optional_scene_bool(
+fn read_optional_object_bool(
+    owner: &str,
     payload: &Map<String, Value>,
     field: &str,
 ) -> Result<Option<bool>, Fault> {
     match payload.get(field) {
         None => Ok(None),
         Some(value) => value.as_bool().map(Some).ok_or_else(|| {
-            fault_json!(invalid_param, format!("`{SCENE_PAYLOAD_FIELD}.{field}` 必须是布尔, 实际收到 {}", bounded_value_echo(value)), "field": format!("{SCENE_PAYLOAD_FIELD}.{field}"),
+            fault_json!(invalid_param, format!("`{owner}.{field}` 必须是布尔, 实际收到 {}", bounded_value_echo(value)), "field": format!("{owner}.{field}"),
                     "reason": "valueMustBeBoolean",
                     "received": value,)
         }),
     }
+}
+
+/// 读场景对象上的**可选**布尔键（`scene.{field}`）。
+fn read_optional_scene_bool(
+    payload: &Map<String, Value>,
+    field: &str,
+) -> Result<Option<bool>, Fault> {
+    read_optional_object_bool(SCENE_PAYLOAD_FIELD, payload, field)
 }
 
 /// 读 `setRoutingGain` 的目标增益（`ops[].value`，数字**或** `null`）。
@@ -12053,6 +12066,20 @@ fn op_is_same_value(op: &Op) -> bool {
             new_section,
             ..
         } => old_section.as_ref() == Some(new_section),
+        // ISS-MY59QE8S-4338E1: skip same-value scene updates so they do not push dead undo steps.
+        Op::SetScene {
+            old_scene,
+            new_scene,
+            ..
+        } => old_scene.as_ref() == Some(new_scene),
+        // ISS-MY687K7E-FA9D1B: skip same-value pitch-shape updates.
+        Op::SetNotePitchShape {
+            old_bend,
+            old_slide,
+            new_bend,
+            new_slide,
+            ..
+        } => old_bend == new_bend && old_slide == new_slide,
         _ => false,
     }
 }
@@ -14651,7 +14678,7 @@ fn compile_inner_tracked(
                 if *tick == 0 {
                     return Err(fault_json!(invalid_param, format!(
                             "`{SET_TIME_SIGNATURE_POINT_TICK_FIELD}` 必须 ≥ 1: tick 0 的拍号由 `{SET_TIME_SIGNATURE_KIND}` 形态写"
-                        ), "reason": "tempoMapZeroTick",
+                        ), "reason": "timeSignatureMapZeroTick",
                             "tick": tick,));
                 }
                 if let Some(ts) = new_time_signature {

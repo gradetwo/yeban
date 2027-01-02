@@ -364,6 +364,18 @@ fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
                     a.schema_version, b.schema_version
                 ),));
     }
+    // ISS-MXT9AK9C-72BC37: reject unknown snapshot schema versions instead of silently accepting 999.0.
+    if !matches!(a.schema_version.as_str(), "1.0" | "1.1" | "1.2") {
+        return Err(fault_json!(invalid_param, format!(
+                "不支持的快照 schema_version：{:?}（当前仅支持 1.0 / 1.1 / 1.2）",
+                a.schema_version
+            ), "reason": SNAPSHOT_MISMATCH_REASON,
+                "field": "schema_version",
+                "detail": format!(
+                    "unsupported schema_version {:?}; supported versions are 1.0, 1.1, 1.2",
+                    a.schema_version
+                ),));
+    }
     if a.band_definitions_hz != b.band_definitions_hz {
         return Err(
             fault_json!(invalid_param, "两版快照的 band_definitions_hz 必须相等（频段定义不同时 8 列的含义不同）", "reason": SNAPSHOT_MISMATCH_REASON,

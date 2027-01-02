@@ -49,7 +49,7 @@
 | `retrogradeClip` | —（无） | —（无） | 拒绝 |
 | `humanizeClip` | `seed`（integer，≥0） | `arAlphaPermille`（integer，0–950）、`model`（string，枚举 `uniform` / `structured`）、`timeJitterTicks`（integer，≥0）、`timingStdTicks`（integer，≥0）、`velocityJitter`（integer，0–127）、`velocityStd`（integer，≥0） | 拒绝 |
 | `velocityShapeClip` | `seed`（integer，≥0） | `accentMin`（integer，2–127）、`comfortMax`（integer，1–127）、`comfortMin`（integer，1–127）、`ghostMax`（integer，1–127）、`ghostMin`（integer，1–127）、`jitter`（integer，0–20）、`strengthPermille`（integer，0–1000） | 拒绝 |
-| `chordStaggerClip` | `seed`（integer，≥0）、`staggerTicks`（integer，1–240） | `direction`（string，枚举 `up` / `down`）、`jitterTicks`（integer，≥0） | 拒绝 |
+| `chordStaggerClip` | `seed`（integer，≥0）、`staggerTicks`（integer，1–240） | `direction`（string，枚举 `up` / `down`）、`jitterTicks`（integer，0–240） | 拒绝 |
 | `duplicateClip` | —（无） | `durationTicks`（integer，≥0）、`name`（string，长度 1–∞）、`newClipId`（string，长度 26–26）、`startTick`（integer，≥0）、`trackId`（string，长度 26–26） | 拒绝 |
 | `insertDevice` | `trackId`（string，长度 26–26）、`device`（object） | `slotIndex`（integer，≥0） | 拒绝 |
 | `removeDevice` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26） | —（无） | 拒绝 |
@@ -59,7 +59,7 @@
 | `setTrackPolarity` | `value`（boolean） | `trackId`（string，长度 26–26） | 拒绝 |
 | `setTrackDelay` | —（无） | `delayMs`（number）、`delaySamples`（integer，-4800–4800）、`trackId`（string，长度 26–26） | 拒绝 |
 | `setTrackTune` | `tuneCents`（number，-100–100） | `trackId`（string，长度 26–26） | 拒绝 |
-| `setTransportConfig` | `metronomeEnabled`（boolean）、`countInBars`（integer，0–255）、`launchQuantization`（string，枚举 `Off` / `Bar` / `TwoBars` / `FourBars` / `EightBars` / `HalfBeat` / `QuarterBeat` / `EighthBeat`） | `metronomeVolume`（integer，0–100） | 拒绝 |
+| `setTransportConfig` | `metronomeEnabled`（boolean）、`countInBars`（integer，0–2）、`launchQuantization`（string，枚举 `Off` / `Bar` / `TwoBars` / `FourBars` / `EightBars` / `HalfBeat` / `QuarterBeat` / `EighthBeat`） | `metronomeVolume`（integer，0–100） | 拒绝 |
 | `setTempo` | `bpm`（number，20–999） | —（无） | 拒绝 |
 | `setClipPlacementDuration` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`durationTicks`（integer，≥1） | —（无） | 拒绝 |
 | `setClipPlacementFade` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26） | `fadeInTicks`（integer\|null，≥1）、`fadeOutTicks`（integer\|null，≥1） | 拒绝 |

@@ -349,28 +349,40 @@ pub fn shape_velocities(notes: &[&MidiNote], seed: u64, params: &VelocityShapePa
             let is_accent = !is_ghost
                 && (note.velocity >= params.accent_min
                     || (voice == Voice::Melody && note.start_tick.is_multiple_of(BEAT_TICKS)));
-            let mapped = if is_accent {
-                linear_map(
-                    note.velocity,
-                    params.accent_min,
-                    MIDI_VELOCITY_MAX,
+            let (mapped, band_lo, band_hi) = if is_accent {
+                (
+                    linear_map(
+                        note.velocity,
+                        params.accent_min,
+                        MIDI_VELOCITY_MAX,
+                        params.accent_min,
+                        MIDI_VELOCITY_MAX,
+                    ),
                     params.accent_min,
                     MIDI_VELOCITY_MAX,
                 )
             } else if is_ghost {
-                linear_map(
-                    note.velocity,
-                    1,
-                    params.ghost_max,
+                (
+                    linear_map(
+                        note.velocity,
+                        1,
+                        params.ghost_max,
+                        params.ghost_min,
+                        params.ghost_max,
+                    ),
                     params.ghost_min,
                     params.ghost_max,
                 )
             } else {
                 let (lo, hi) = bands(voice);
-                linear_map(
-                    note.velocity,
-                    params.ghost_max.saturating_add(1),
-                    MIDI_VELOCITY_MAX,
+                (
+                    linear_map(
+                        note.velocity,
+                        params.ghost_max.saturating_add(1),
+                        MIDI_VELOCITY_MAX,
+                        lo,
+                        hi,
+                    ),
                     lo,
                     hi,
                 )
@@ -379,8 +391,20 @@ pub fn shape_velocities(notes: &[&MidiNote], seed: u64, params: &VelocityShapePa
                 + (i32::from(mapped) - i32::from(note.velocity))
                     * i32::from(params.strength_permille)
                     / 1000;
-            let shaped = (blended + i32::try_from(jitter[position]).unwrap_or(0))
-                .clamp(1, i32::from(MIDI_VELOCITY_MAX));
+            // ISS-MXUR2J93-3F757D / ISS-MY67LU5K-9C7453: clamp jitter within the active band bounds
+            // (preserving full blending range when strength_permille < 1000).
+            let lo_bound = if params.strength_permille == 1000 {
+                i32::from(band_lo)
+            } else {
+                1
+            };
+            let hi_bound = if params.strength_permille == 1000 {
+                i32::from(band_hi)
+            } else {
+                i32::from(MIDI_VELOCITY_MAX)
+            };
+            let shaped =
+                (blended + i32::try_from(jitter[position]).unwrap_or(0)).clamp(lo_bound, hi_bound);
             out.push(u8::try_from(shaped).unwrap_or(params.comfort_min));
         }
         index = end;

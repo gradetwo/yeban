@@ -664,9 +664,10 @@ fn parse_tuning_hz(call: &ToolCall) -> Result<f32, Fault> {
 
 /// 与 [`parse_tuning_hz`] 同一个值域与同一条错误原文。
 pub fn validate_tuning_hz(value: f64) -> Result<f32, Fault> {
-    if !value.is_finite() || value <= 0.0 || value > 20_000.0 {
+    // ISS-MYC7AXD6-F30518: reject sub-audible extreme tuningHz values like 1e-308 or 1.0 Hz.
+    if !value.is_finite() || !(20.0..=20_000.0).contains(&value) {
         return Err(Fault::invalid_param_msg(format!(
-            "`tuningHz` 须为 (0, 20000] 内的有限数，实际 {value}"
+            "`tuningHz` 须为 [20, 20000] 内的有限数，实际 {value}"
         )));
     }
     #[allow(clippy::cast_possible_truncation)]

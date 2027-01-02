@@ -677,6 +677,22 @@ impl Dispatcher {
         request: &Request,
     ) -> Outcome {
         self.handled += 1;
+        // ISS-MXSVGQWD-3D43C2: never execute tools/call side effects as a silent notification.
+        if request.is_notification() && request.method == "tools/call" {
+            return Outcome::silent(202);
+        }
+        // ISS-MXSVWNFD-69BB2B: MCP tools/call requires a non-null request id.
+        if matches!(request.id, Some(crate::jsonrpc::Id::Null)) && request.method == "tools/call" {
+            return Outcome {
+                http_status: 400,
+                response: Some(Response::failure(
+                    crate::jsonrpc::Id::Null,
+                    crate::jsonrpc::ErrorObject::invalid_request(
+                        "`tools/call` 必须携带非 null 的字符串或整数 `id`",
+                    ),
+                )),
+            };
+        }
         let context =
             AuthContext::from_headers(channel, authorization, self.granted.clone(), self.mode);
         let (http_status, payload) = self.evaluate(&context, request);

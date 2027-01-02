@@ -1542,6 +1542,22 @@ pub fn plan_synthesize(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
 pub fn plan_svs_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let args = parse_svs_job_args(call)?;
     let config = resolve_config(args.service_url.as_deref())?;
+    // ISS-MXSLAGJ0-2B1129: never perform network I/O on dryRun.
+    if call.is_dry_run() {
+        return Ok(Plan::SvsJob {
+            data: serde_json::json!({
+                "jobId": args.job_id,
+                "want": match args.want {
+                    SvsWant::Status => "status",
+                    SvsWant::Receipt => "receipt",
+                    SvsWant::Audio => "audio",
+                },
+                "serviceUrl": config.base_url,
+                "serviceWarnings": service_warnings(&config),
+                "dryRun": true,
+            }),
+        });
+    }
     let client = SvsClient::new(&config)?;
     let mut plan = match args.want {
         SvsWant::Status => {

@@ -263,13 +263,13 @@ impl PolySynthParams {
     #[must_use]
     pub fn with_lfo(mut self, wave: LfoWave, rate_hz: f32, depth: f32, target: LfoTarget) -> Self {
         self.lfo_wave = wave;
-        self.lfo_rate_hz = if rate_hz.is_finite() && rate_hz >= 0.0 {
-            rate_hz.min(100.0)
+        self.lfo_rate_hz = if rate_hz.is_finite() {
+            rate_hz.clamp(0.0, 100.0)
         } else {
             DEFAULT_LFO_RATE_HZ
         };
-        self.lfo_depth = if depth.is_finite() && depth >= 0.0 {
-            depth.min(1200.0)
+        self.lfo_depth = if depth.is_finite() {
+            depth.clamp(0.0, 1200.0)
         } else {
             DEFAULT_LFO_DEPTH
         };
@@ -2614,5 +2614,12 @@ mod genre_preset_render_tests {
             });
             assert!(peak > 1e-5, "preset {name} produced silence");
         }
+    }
+
+    #[test]
+    fn negative_lfo_rate_and_depth_clamp_to_zero() {
+        let p = PolySynthParams::default().with_lfo(LfoWave::Sine, -3.5, -12.0, LfoTarget::Pitch);
+        assert_eq!(p.lfo_rate_hz, 0.0);
+        assert_eq!(p.lfo_depth, 0.0);
     }
 }

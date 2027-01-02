@@ -2669,6 +2669,10 @@ fn render_master() -> Value {
             "sidechainEdgesDeclaredWithoutKeyInput".to_owned(),
             json!({"type": "integer"}),
         );
+        properties.insert(
+            "sidechainLaneEdgesEvaluated".to_owned(),
+            json!({"type": "integer", "minimum": 0}),
+        );
         properties.insert("laneChainsDeclared".to_owned(), json!({"type": "integer"}));
         properties.insert("laneChainsUnapplied".to_owned(), json!({"type": "integer"}));
         properties.insert(

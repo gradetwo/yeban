@@ -428,6 +428,14 @@ pub fn plan(
         .get("name")
         .and_then(Value::as_str)
         .ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?;
+    if name.trim().is_empty() {
+        return Err(fault_json!(
+            invalid_param,
+            "`name` 不能为空或仅包含空白字符",
+            "field": "name",
+            "reason": "parameterMustBeNonEmpty",
+        ));
+    }
     let asset_hash_arg = arguments.get("assetHash").and_then(Value::as_str);
     let path_arg = arguments.get("path").and_then(Value::as_str);
     let source = extension_pure::select_import_source(asset_hash_arg, path_arg).map_err(

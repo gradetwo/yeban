@@ -893,13 +893,20 @@ fn validate_effect_object(
 
 /// 校验预制标识：`sys:<slug>:<name>` 或 `user:<ulid>`。
 pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
+    let has_bad_chars = |s: &str| {
+        s.is_empty()
+            || s.contains('\\')
+            || s.contains('/')
+            || s.contains("..")
+            || s.chars().any(char::is_control)
+    };
     let ok = if let Some(rest) = id.strip_prefix("sys:") {
         let mut parts = rest.split(':');
         let slug = parts.next().unwrap_or_default();
         let name = parts.next().unwrap_or_default();
-        !slug.is_empty() && !name.is_empty() && parts.next().is_none()
+        !has_bad_chars(slug) && !has_bad_chars(name) && parts.next().is_none()
     } else if let Some(rest) = id.strip_prefix("user:") {
-        !rest.is_empty() && !rest.contains(':') && !rest.contains('/')
+        !has_bad_chars(rest) && !rest.contains(':')
     } else {
         false
     };

@@ -2052,6 +2052,22 @@ pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
     if !has_extension(&resolved, PROJECT_EXTENSION) {
         return Err(extension_fault(output, &[PROJECT_EXTENSION], &resolved));
     }
+    // ISS-MY7KJWF7-77269D: reject whitespace-only stems and control characters in project filenames.
+    if let Some(file_name) = output.file_name().and_then(|n| n.to_str())
+        && (file_name.chars().any(char::is_control)
+            || output
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.trim().is_empty()))
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("工程文件名非法（不能含控制字符或为空白）: `{file_name}`"),
+            "field": "path",
+            "reason": "invalidProjectFileName",
+            "path": output.display().to_string(),
+        ));
+    }
     Ok(())
 }
 

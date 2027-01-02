@@ -404,7 +404,12 @@ fn lane_object() -> Value {
             "slotIndex": uint("DeviceParam 的设备链插槽下标"),
             "paramIndex": uint("DeviceParam 的参数下标"),
             "macroIndex": uint("Macro 的宏下标"),
-            "controller": uint("MidiCc 的控制器号（该目标必填，0..=127）"),
+            "controller": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127,
+                "description": "MidiCc 的控制器号（该目标必填，0..=127）",
+            },
             "channel": {
                 "type": "integer",
                 "minimum": 0,
@@ -456,7 +461,12 @@ fn point_object() -> Value {
             "slotIndex": uint("DeviceParam 的设备链插槽下标"),
             "paramIndex": uint("DeviceParam 的参数下标"),
             "macroIndex": uint("Macro 的宏下标"),
-            "controller": uint("MidiCc 的控制器号（该目标必填，0..=127）"),
+            "controller": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127,
+                "description": "MidiCc 的控制器号（该目标必填，0..=127）",
+            },
             "channel": {
                 "type": "integer",
                 "minimum": 0,
@@ -956,7 +966,12 @@ pub fn ops_items() -> Value {
                         "enum": ["up", "down"],
                         "description": "错开方向（缺省 \"up\" = 低音先、高音后）",
                     },
-                    "jitterTicks": uint("每音附加抖动幅度 ±N tick（缺省 0 = 不抖）"),
+                    "jitterTicks": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 240,
+                        "description": "每音附加抖动幅度 ±N tick（0..=240，缺省 0 = 不抖）",
+                    },
                 }),
                 true,
             ),
@@ -1222,12 +1237,12 @@ pub fn ops_items() -> Value {
                     },
                     "fadeInTicks": {
                         "type": ["integer", "null"],
-                        "minimum": 0,
+                        "minimum": 1,
                         "description": "新淡入（tick；省略 = 保留现值；`null` = 清除淡入并在 warnings 披露；`0` 由模型 `ClipFadeOutOfRange` 拒绝）",
                     },
                     "fadeOutTicks": {
                         "type": ["integer", "null"],
-                        "minimum": 0,
+                        "minimum": 1,
                         "description": "新淡出（tick；省略 = 保留现值；`null` = 清除淡出并在 warnings 披露；`0` 由模型 `ClipFadeOutOfRange` 拒绝）",
                     },
                 }),

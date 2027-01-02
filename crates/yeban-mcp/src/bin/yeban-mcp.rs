@@ -196,6 +196,12 @@ fn main() -> ExitCode {
 fn execute(config: &Config) -> Result<(), Failure> {
     let granted = config.granted().map_err(Failure::usage)?;
     let mode = RunMode::from_test_flag(config.test_mode);
+    // ISS-MXSVWM39-D1BB58: reject ui:inject scope in Production mode at startup.
+    if mode == RunMode::Production && granted.contains(yeban_mcp::security::Scope::UiInject) {
+        return Err(Failure::usage(
+            "--scopes ui:inject 仅限 --test-mode 使用，拒绝在生产模式下启动",
+        ));
+    }
     let token_path = config.token_path().map_err(Failure::usage)?;
     let token_file = TokenFile::new(token_path);
 

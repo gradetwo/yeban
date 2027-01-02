@@ -236,7 +236,10 @@ pub fn measure_phase_alignment(
     let lag = measurement.lag_samples_rounded;
     let mut data = measurement_data(provider.name(), reference, target, max_lag_ms, &measurement);
     let data_object = data.as_object_mut().expect("measurement_data 恒为对象");
-    if apply && lag != 0 && measurement.correlation.abs() < APPLY_MIN_CORRELATION {
+    if apply
+        && (lag != 0 || measurement.polarity_inverted)
+        && measurement.correlation.abs() < APPLY_MIN_CORRELATION
+    {
         return Err(fault_json!(conflict, format!(
                 "相关系数 |ρ| = {:.2} < {:.2}，峰值不可信，不施加补偿（apply: false 可只取测量）",
                 measurement.correlation.abs(),
@@ -282,7 +285,7 @@ pub fn measure_phase_alignment(
         });
     }
     let mut applied_polarity = Value::Null;
-    if measurement.polarity_inverted {
+    if measurement.polarity_inverted && measurement.correlation.abs() >= APPLY_MIN_CORRELATION {
         let old_invert = target_track.invert_polarity.unwrap_or(false);
         ops.push(Op::SetTrackPolarity {
             track_id: target,
@@ -297,7 +300,12 @@ pub fn measure_phase_alignment(
     }
     data_object.insert(
         "applied".to_owned(),
-        Value::from(apply && (lag != 0 || measurement.polarity_inverted)),
+        Value::from(
+            apply
+                && (lag != 0
+                    || (measurement.polarity_inverted
+                        && measurement.correlation.abs() >= APPLY_MIN_CORRELATION)),
+        ),
     );
     data_object.insert("appliedDelay".to_owned(), applied_delay);
     data_object.insert("appliedPolarity".to_owned(), applied_polarity);
@@ -320,7 +328,7 @@ pub fn measure_phase_alignment(
             "；补偿：{delay_track_name} 延时 +{compensation} 采样"
         ));
     }
-    if measurement.polarity_inverted {
+    if measurement.polarity_inverted && measurement.correlation.abs() >= APPLY_MIN_CORRELATION {
         description.push_str(&format!("；目标轨 {} 极性翻转", target_track.name));
     }
     Ok(PhaseAlignAutoOutcome {

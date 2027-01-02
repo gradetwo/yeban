@@ -492,7 +492,7 @@ pub fn measure_delay(
         lag_samples: lag,
         lag_samples_rounded: lag.round() as i32,
         correlation: best_rho,
-        polarity_inverted: best_rho < 0.0,
+        polarity_inverted: best_rho <= -APPLY_MIN_CORRELATION,
         confidence: Confidence::from_correlation(best_rho),
         window_start_frame: window_start,
         window_frames,

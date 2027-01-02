@@ -346,7 +346,7 @@ fn resolve_track_by_name(
                 ));
             }
             let display = project.display_track_ids();
-            let candidates: Vec<Value> = matches
+            let mut candidates: Vec<Value> = matches
                 .iter()
                 .map(|track| {
                     serde_json::json!({
@@ -356,6 +356,8 @@ fn resolve_track_by_name(
                     })
                 })
                 .collect();
+            // ISS-MY5HONE0-1DA3FA: sort ambiguousTrackName candidates by display track index.
+            candidates.sort_by_key(|c| c.get("index").and_then(Value::as_u64).unwrap_or(u64::MAX));
             let mut payload = Map::new();
             payload.insert("reason".to_owned(), Value::from("ambiguousTrackName"));
             payload.insert("trackName".to_owned(), Value::from(name));

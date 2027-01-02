@@ -1863,6 +1863,7 @@ pub fn list_presets_json_filtered(
     }
     sort_preset_rows(&mut rows, sort);
     let total = rows.len();
+    let offset_clamped = offset > total;
     let start = offset.min(total);
     let end = limit.map_or(total, |lim| start.saturating_add(lim).min(total));
     let mut page: Vec<Value> = rows.drain(start..end).collect();
@@ -1884,6 +1885,7 @@ pub fn list_presets_json_filtered(
                 "count": page.len(),
                 "total": total,
                 "offset": start,
+                "offsetClamped": offset_clamped,
                 "hasMore": has_more,
                 "warnings": skipped.iter().map(|entry| format!("用户预制文件被跳过（损坏/不合法，未列入清单）: {entry}")).collect::<Vec<_>>(),
                 "skipped": skipped,
@@ -1906,6 +1908,7 @@ pub fn list_presets_json_filtered(
         "count": page.len(),
         "total": total,
         "offset": start,
+        "offsetClamped": offset_clamped,
         "hasMore": has_more,
         "warnings": skipped.iter().map(|entry| format!("用户预制文件被跳过（损坏/不合法，未列入清单）: {entry}")).collect::<Vec<_>>(),
         "skipped": skipped,

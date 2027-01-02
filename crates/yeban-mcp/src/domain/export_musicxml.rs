@@ -33,8 +33,8 @@ pub const MAPPING_SOURCE: &str =
 /// 登记侧（`tools.rs` 的 `yeban_export_musicxml` 摘要）与本常量必须同集；
 /// 判据 `tests/musicxml_export_registry.rs` 直接扫 `yeban-midi` 源码的两个计数
 /// 调用形状做红对照：**新增计数键而未登记 ⇒ 该判据红**。
-pub const UNSUPPORTED_KEYS: [&str; 33] = [
-    // —— 映射层跳过（25）——
+pub const UNSUPPORTED_KEYS: [&str; 35] = [
+    // —— 映射层跳过（27）——
     "tempo-map-at-zero-ignored",
     "time-signature-map-at-zero-ignored",
     "track-missing",
@@ -59,6 +59,8 @@ pub const UNSUPPORTED_KEYS: [&str; 33] = [
     "section-markers-not-exported",
     "scene-markers-not-exported",
     "placement-offset-not-exported",
+    "placement-cues-not-exported",
+    "note-trimmed-to-placement",
     "empty-track-omitted",
     // —— 写出层降级（8）——
     "zero-velocity-clamped",
