@@ -2729,9 +2729,13 @@ pub fn commit_device_param(
             ),
             true,
         );
+        // T-FIX-2021371：拖动 preview 已把假读数写进设备架模型，未找到
+        // 目标同样必须按权威工程重投影，否则面板残留被拒值。
+        refresh_display_device_rack(ui, port);
         return false;
     };
     if (old_val - value).abs() <= f32::EPSILON {
+        refresh_display_device_rack(ui, port);
         return false;
     }
     let op = yeban_model::Op::SetParam {
@@ -2746,6 +2750,10 @@ pub fn commit_device_param(
     if let Err(err) = port.commit_ops(now_ms(), "aether: 设备参数", vec![op]) {
         eprintln!("[yeban-app] aether: 设备参数提交被拒绝：{err}");
         report_rejected(ui, "设备参数");
+        // T-FIX-2021371：被拒（如冻结轨）时工程未变，但 preview 已把
+        // 拖动值写进全部参数面板模型；按权威工程重投影恢复真实读数，
+        // 与「工程没有变化」提示及设备摘要一致，保存后也不残留假值。
+        refresh_display_device_rack(ui, port);
         return false;
     }
     // Forward live parameter updates to isolated external plugin subprocesses (lock-free SHM).
