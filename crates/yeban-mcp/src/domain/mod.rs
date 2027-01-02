@@ -15906,8 +15906,11 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
 /// 合并异步渲染的未合并提案披露：启动时捕获（`start`）与 status 查询时
 /// 当前 open 集合（`current`）。
 ///
-/// - 当前为空、启动时有：保留启动捕获（提案虽已合并/拒绝，但本次渲染
-///   确实未包含，不得随后续处置消失）。
+/// - 当前为空、启动时有：count 与 proposalIds 报当前真实值（0 与空，
+///   与 `yeban_list_proposals` 同口径，ISS-MYCSZCRN-44D2EB），启动集合
+///   只留在 `proposalIdsAtRenderStart` 并标 `resolvedAfterRenderStart`；
+///   本次渲染确实未包含启动时提案这一事实仍披露，nextStep 只提示
+///   重新渲染，不再要求合并已处置的提案。
 /// - 当前非空：以当前集合为准披露（count/proposalIds 与
 ///   `yeban_list_proposals` 同口径），并标注 `countAtRenderStart` 与
 ///   `appearedAfterRenderStart`（启动后新增提案未进本次渲染的归属）；
@@ -15972,6 +15975,28 @@ fn merge_render_pending_disclosure(
         (None, None) => None,
         (Some(mut start), None) => {
             let at_start = count(&start);
+            let start_ids = ids(&start);
+            let message = locale.render(Msg::RenderPendingResolvedWarning, &[]);
+            if let Some(pending) = start
+                .get_mut("pendingProposals")
+                .and_then(Value::as_object_mut)
+            {
+                pending.insert("count".to_owned(), Value::from(0));
+                pending.insert("proposalIds".to_owned(), Value::Array(Vec::new()));
+                pending.insert("proposalIdsTruncated".to_owned(), Value::from(false));
+                pending.insert("omittedProposalIdCount".to_owned(), Value::from(0));
+                pending.insert(
+                    "proposalIdsAtRenderStart".to_owned(),
+                    Value::from(start_ids),
+                );
+                pending.insert("resolvedAfterRenderStart".to_owned(), Value::from(true));
+            }
+            if let Some(warning) = start.get_mut("warning").and_then(Value::as_object_mut) {
+                warning.insert("count".to_owned(), Value::from(0));
+                warning.insert("blocking".to_owned(), Value::from(false));
+                warning.insert("message".to_owned(), Value::from(message.clone()));
+            }
+            start["nextStep"] = serde_json::json!({ "action": message });
             annotate(&mut start, at_start, false, locale);
             Some(start)
         }

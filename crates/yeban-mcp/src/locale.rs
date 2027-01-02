@@ -545,6 +545,8 @@ pub enum Msg {
     RenderPendingAppearedWarning,
     /// T-FIX-2020823: localized blocking pending render warning.
     RenderPendingBlockingWarning,
+    /// T-FIX-2021434: start-time pending resolved before status query.
+    RenderPendingResolvedWarning,
     /// T-FIX-2020823: localized tick range order validation detail.
     RangeStartLessEnd,
     /// T-FIX-2020823: localized tick range order recovery action.
@@ -579,7 +581,7 @@ pub enum Msg {
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 177] = [
+    pub const ALL: [Self; 178] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
         Self::MoveFormsExclusiveNextStep,
@@ -742,6 +744,7 @@ impl Msg {
         Self::RenderPendingWarning,
         Self::RenderPendingAppearedWarning,
         Self::RenderPendingBlockingWarning,
+        Self::RenderPendingResolvedWarning,
         Self::RangeStartLessEnd,
         Self::RangeOrderAction,
         Self::RangeTickAction,
@@ -2535,6 +2538,17 @@ impl Msg {
                 "메인 브랜치에 들을 수 있는 배치 콘텐츠(노트 0, 오디오 클립 0)가 없고 병합되지 않은 제안이 남아 있습니다. 이번 렌더링은 비어 있습니다. 먼저 제안을 병합한 뒤 렌더링하세요.",
                 "В основной ветке нет слышимого аранжированного содержимого (0 нот и 0 аудиоклипов), но остались неслитые предложения; этот рендер пуст — сначала объедините предложения, затем выполните рендеринг.",
                 "Der Hauptzweig enthält kein hörbares arrangiertes Material (0 Noten, 0 Audioclips) und es gibt noch nicht zusammengeführte Vorschläge; dieses Rendering ist leer – führen Sie zuerst die Vorschläge zusammen und rendern Sie dann.",
+            ],
+            Self::RenderPendingResolvedWarning => [
+                "本次渲染启动时有未合并提案，未包含其内容；当前已无未合并提案，如需包含已处置提案的内容请重新渲染。",
+                "This render started with unmerged proposals and excludes their content; no unmerged proposals remain now—render again to include the resolved proposals' content.",
+                "Ce rendu a démarré avec des propositions non fusionnées et exclut leur contenu ; il ne reste aucune proposition non fusionnée — relancez le rendu pour inclure le contenu des propositions traitées.",
+                "Esta renderización comenzó con propuestas sin fusionar y excluye su contenido; ya no quedan propuestas sin fusionar: vuelve a renderizar para incluir el contenido de las propuestas resueltas.",
+                "Esta renderização começou com propostas não mescladas e exclui o conteúdo delas; não restam propostas não mescladas — renderize novamente para incluir o conteúdo das propostas resolvidas.",
+                "このレンダリングは未マージの提案がある状態で開始され、その内容を含みません。現在未マージの提案はありません。処理済み提案の内容を含めるには再レンダリングしてください。",
+                "이 렌더링은 병합되지 않은 제안이 있는 상태에서 시작되어 그 내용을 포함하지 않습니다. 현재 병합되지 않은 제안은 없습니다. 처리된 제안의 내용을 포함하려면 다시 렌더링하세요.",
+                "Этот рендер начался при наличии неслитых предложений и не включает их содержимое; сейчас неслитых предложений не осталось — выполните рендеринг снова, чтобы включить содержимое обработанных предложений.",
+                "Dieses Rendering begann mit nicht zusammengeführten Vorschlägen und schließt deren Inhalt aus; es sind keine nicht zusammengeführten Vorschläge mehr vorhanden – rendern Sie erneut, um den Inhalt der bearbeiteten Vorschläge einzuschließen.",
             ],
             Self::RangeStartLessEnd => [
                 "`startTick` = {} 必须小于 `endTick` = {}（区间是左闭右开的 [startTick, endTick)）",
