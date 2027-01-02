@@ -1975,6 +1975,25 @@ export component UnifiedLowerDock inherits Rectangle {
                                 spacing: 6px;
                                 alignment: start;
 
+                                // T-FIX-2020922：150% 低逻辑窗口下卡片正文高于横向机架视口，
+                                // 末尾「展开设备全部参数」按钮会被整个视口裁掉。正文改为独立
+                                // 纵向 Flickable（只滚动卡片正文），页脚固定在卡片底部，
+                                // 始终完整可见且不压横向滚动条；正文溢出时可纵向滚动查看曲线/额外参数。
+                                card_body_scroll := Flickable {
+                                    horizontal-stretch: 1;
+                                    vertical-stretch: 1;
+                                    mouse-drag-pan-enabled: false;
+                                    content-width: self.width;
+                                    content-height: card_body_col.preferred-height;
+                                    interactive: self.content-height > self.height;
+                                    card_body_col := VerticalLayout {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width;
+                                        height: self.preferred-height;
+                                        spacing: 6px;
+                                        alignment: start;
+
                                 HorizontalLayout {
                                     spacing: 6px;
                                     alignment: space-between;
@@ -2528,6 +2547,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                             mouse-cursor: root.compressor-available ? MouseCursor.pointer : MouseCursor.default;
                                             clicked => { root.compressor-cycle-ratio(); }
                                         }
+                                    }
+                                }
                                     }
                                 }
 
