@@ -9345,3 +9345,20 @@ msgstr "O bus principal (Master) não pode ser excluído"
 
 msgid "工程里没有可显示的音轨，无法删除"
 msgstr "Não há faixas exibíveis neste projeto para excluir"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "Marcador {} · {} · {} · {} ticks"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "Marcador · {} · {} · {} ticks"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} ticks"
+
+msgid "Cue"
+msgstr "Marcador"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "Não há marcador para renomear na posição atual do playhead ou antes"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "O marcador a renomear não existe mais; o nome não foi alterado."

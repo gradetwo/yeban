@@ -9345,3 +9345,20 @@ msgstr "El bus maestro (Master) no se puede eliminar"
 
 msgid "工程里没有可显示的音轨，无法删除"
 msgstr "No hay pistas visibles en este proyecto que eliminar"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "Marcador {} · {} · {} · {} ticks"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "Marcador · {} · {} · {} ticks"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} ticks"
+
+msgid "Cue"
+msgstr "Marcador"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "No hay ningún marcador que renombrar en la posición de reproducción actual o anterior"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "El marcador que se iba a renombrar ya no existe; no se cambió el nombre."

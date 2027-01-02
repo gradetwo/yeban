@@ -9345,3 +9345,20 @@ msgstr "Die Master-Bus-Spur (Master) kann nicht gelöscht werden"
 
 msgid "工程里没有可显示的音轨，无法删除"
 msgstr "In diesem Projekt gibt es keine anzeigbaren Spuren zum Löschen"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "Markierung {} · {} · {} · {} Ticks"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "Markierung · {} · {} · {} Ticks"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} Ticks"
+
+msgid "Cue"
+msgstr "Markierung"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "An oder vor der aktuellen Abspielposition gibt es keine Marke zum Umbenennen"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "Die umzubenennende Marke existiert nicht mehr; der Name wurde nicht geändert."

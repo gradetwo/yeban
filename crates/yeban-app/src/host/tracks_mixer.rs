@@ -805,6 +805,7 @@ pub(super) fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32)
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
 pub fn reproject_now(ui: &MainWindow, port: &Rc<UndoPort>) {
+    super::roll_editing::remember_active_undo_port(port);
     reproject_with_scroll(ui, port, ui.get_roll_scroll_x());
 }
 

@@ -7219,6 +7219,9 @@ pub fn wire_module_actions_with_shared(
     capture: Option<MidiInCapture>,
     picker: Rc<dyn crate::file_picker::FilePicker>,
 ) -> MidiInState {
+    if let Some(live) = port.as_ref() {
+        super::roll_editing::remember_active_undo_port(live);
+    }
     wire_rename_project(ui, port.clone());
     wire_project_info(ui, port.clone());
     let loaded_sfz: LoadedSfz = Rc::new(RefCell::new(None));
@@ -10493,13 +10496,14 @@ pub(super) fn markers_to_list_items(
     markers
         .iter()
         .map(|marker| {
-            let label = marker.label.trim();
-            let position = positions.text(marker.tick);
-            let display = if label.is_empty() {
-                format!("未命名标记 · {position} · {} tick", marker.tick)
+            let raw_label = marker.label.trim();
+            let label = if raw_label.is_empty() {
+                crate::tr!("未命名标记")
             } else {
-                format!("{label} · {position} · {} tick", marker.tick)
+                raw_label.to_owned()
             };
+            let position = positions.text(marker.tick);
+            let display = crate::trf!("{} · {} · {} tick", label, position, marker.tick);
             MarkerListItem {
                 id: marker.id.to_canonical_string().into(),
                 label: marker.label.clone().into(),
@@ -10547,14 +10551,19 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
         let name = cue.name.trim();
         let position = positions.text(placement.start_tick);
         let display = if title.is_empty() {
-            format!(
-                "Cue · {} · {position} · {} tick",
-                track.name, placement.start_tick
+            crate::trf!(
+                "Cue · {} · {} · {} tick",
+                track.name,
+                position,
+                placement.start_tick
             )
         } else {
-            format!(
-                "Cue {title} · {} · {position} · {} tick",
-                track.name, placement.start_tick
+            crate::trf!(
+                "Cue {} · {} · {} · {} tick",
+                title,
+                track.name,
+                position,
+                placement.start_tick
             )
         };
         let chip_label = if !number.is_empty() {
@@ -10562,7 +10571,7 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
         } else if !name.is_empty() {
             name.to_owned()
         } else {
-            "Cue".to_owned()
+            crate::tr!("Cue")
         };
         rows.push((
             placement.start_tick,

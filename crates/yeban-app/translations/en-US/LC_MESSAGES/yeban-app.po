@@ -9346,3 +9346,20 @@ msgstr "The master bus (Master) cannot be deleted"
 
 msgid "工程里没有可显示的音轨，无法删除"
 msgstr "No displayable tracks in this project to delete"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "Cue {} · {} · {} · {} ticks"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "Cue · {} · {} · {} ticks"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} ticks"
+
+msgid "Cue"
+msgstr "Cue"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "There is no marker at or before the current playhead position to rename"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "The marker to rename no longer exists; the name was not changed."

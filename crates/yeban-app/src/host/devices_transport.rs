@@ -10238,6 +10238,9 @@ pub fn wire_marker_actions(
     engine: Rc<RefCell<EngineHost>>,
     undo: Option<Rc<UndoPort>>,
 ) {
+    if let Some(live) = undo.as_ref() {
+        super::roll_editing::remember_active_undo_port(live);
+    }
     let undo_for_marker = undo.clone();
     let marker_seek_engine = Rc::clone(&engine);
     // T-FIX-2016787：本会话已发出的 Marker 编号高水位。纯现存标签口径下
@@ -10462,9 +10465,13 @@ pub fn wire_marker_actions(
                     .and_then(|id| project.markers.iter().find(|m| m.id == id).cloned())
             }) else {
                 if matches!(locked, Some(Some(_))) {
-                    report_notice(&ui, "要重命名的标记已不存在，未改名。", true);
+                    report_notice(&ui, &crate::tr!("要重命名的标记已不存在，未改名。"), true);
                 } else {
-                    report_notice(&ui, "当前播放头位置及之前没有可重命名的标记", true);
+                    report_notice(
+                        &ui,
+                        &crate::tr!("当前播放头位置及之前没有可重命名的标记"),
+                        true,
+                    );
                 }
                 ui.invoke_focus_shortcut_layer();
                 return;

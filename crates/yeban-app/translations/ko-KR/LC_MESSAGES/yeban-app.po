@@ -9345,3 +9345,20 @@ msgstr "마스터 버스(Master)는 삭제할 수 없습니다"
 
 msgid "工程里没有可显示的音轨，无法删除"
 msgstr "이 프로젝트에 삭제할 표시 트랙이 없습니다"
+msgid "Cue {} · {} · {} · {} tick"
+msgstr "마커 {} · {} · {} · {} tick"
+
+msgid "Cue · {} · {} · {} tick"
+msgstr "마커 · {} · {} · {} tick"
+
+msgid "{} · {} · {} tick"
+msgstr "{} · {} · {} tick"
+
+msgid "Cue"
+msgstr "마커"
+
+msgid "当前播放头位置及之前没有可重命名的标记"
+msgstr "현재 재생 헤드 위치 이전에 이름을 바꿀 마커가 없습니다"
+
+msgid "要重命名的标记已不存在，未改名。"
+msgstr "이름을 바꿀 마커가 더 이상 존재하지 않습니다. 이름은 변경되지 않았습니다."
