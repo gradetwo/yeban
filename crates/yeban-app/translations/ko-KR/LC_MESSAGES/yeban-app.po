@@ -2938,11 +2938,14 @@ msgstr "빈 슬롯"
 msgid "逐格激发状态"
 msgstr "셀별 실행 상태"
 
-msgid "淡入置为 24 tick"
-msgstr "페이드인을 24 tick으로 설정"
+msgid "淡入置为 {} tick"
+msgstr "페이드인을 {} tick으로 설정"
 
-msgid "淡出置为 24 tick"
-msgstr "페이드아웃을 24 tick으로 설정"
+msgid "淡出置为 {} tick"
+msgstr "페이드아웃을 {} tick으로 설정"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{}이(가) {} tick으로 제한됨 (클립 상한 {} tick, 요청 {} tick)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "메트로놈 켜기/끄기 ({0}+Alt+N)"

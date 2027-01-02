@@ -3475,7 +3475,7 @@ export component ArrangementViewport inherits Rectangle {
                                         height: Math.max(0px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
-                                        accessible-label: @tr("淡入置为 24 tick");
+                                        accessible-label: @tr("淡入置为 {} tick", blk.fade-in-ticks);
                                         accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "in"); }
                                         TouchArea {
                                             width: parent.width;
@@ -3519,7 +3519,7 @@ export component ArrangementViewport inherits Rectangle {
                                         height: Math.max(0px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
-                                        accessible-label: @tr("淡出置为 24 tick");
+                                        accessible-label: @tr("淡出置为 {} tick", blk.fade-out-ticks);
                                         accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "out"); }
                                         TouchArea {
                                             width: parent.width;

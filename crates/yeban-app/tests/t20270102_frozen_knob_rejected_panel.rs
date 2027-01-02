@@ -18,7 +18,7 @@ use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_ui_test_port::render::LivePort;
-use yeban_ui_test_port::{Permission, Size, UiTestPort};
+use yeban_ui_test_port::{Permission, Size};
 
 fn panel_wet(ui: &yeban_app::ui::MainWindow) -> Option<(f32, String)> {
     let extra = ui.get_device_extra_params();

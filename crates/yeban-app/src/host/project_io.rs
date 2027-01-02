@@ -14021,6 +14021,7 @@ mod t20270102_export_effective_range_tests {
             section: None,
             clamp_hint: None,
             selection_count: None,
+            cue: None,
         }
     }
 

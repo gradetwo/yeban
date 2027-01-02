@@ -2944,11 +2944,14 @@ msgstr "Empty slot"
 msgid "逐格激发状态"
 msgstr "Per-cell launch state"
 
-msgid "淡入置为 24 tick"
-msgstr "Set fade-in to 24 ticks"
+msgid "淡入置为 {} tick"
+msgstr "Set fade-in to {} ticks"
 
-msgid "淡出置为 24 tick"
-msgstr "Set fade-out to 24 ticks"
+msgid "淡出置为 {} tick"
+msgstr "Set fade-out to {} ticks"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{} clamped to {} tick (clip cap {} tick, requested {} tick)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "Metronome toggle ({0}+Alt+N)"

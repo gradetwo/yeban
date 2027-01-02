@@ -2938,11 +2938,14 @@ msgstr "空きスロット"
 msgid "逐格激发状态"
 msgstr "セル別発火状態"
 
-msgid "淡入置为 24 tick"
-msgstr "フェードインを 24 tick に設定"
+msgid "淡入置为 {} tick"
+msgstr "フェードインを {} tick に設定"
 
-msgid "淡出置为 24 tick"
-msgstr "フェードアウトを 24 tick に設定"
+msgid "淡出置为 {} tick"
+msgstr "フェードアウトを {} tick に設定"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{}を {} tick にクランプしました（クリップ上限 {} tick、要求 {} tick）"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "メトロノームのオン/オフ ({0}+Alt+N)"

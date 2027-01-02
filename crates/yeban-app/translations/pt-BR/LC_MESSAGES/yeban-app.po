@@ -2938,11 +2938,14 @@ msgstr "Slot vazio"
 msgid "逐格激发状态"
 msgstr "Estado de disparo por célula"
 
-msgid "淡入置为 24 tick"
-msgstr "Fade-in para 24 ticks"
+msgid "淡入置为 {} tick"
+msgstr "Fade-in para {} ticks"
 
-msgid "淡出置为 24 tick"
-msgstr "Fade-out para 24 ticks"
+msgid "淡出置为 {} tick"
+msgstr "Fade-out para {} ticks"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{} limitado a {} ticks (limite do clipe {} ticks, solicitado {} ticks)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "Ativar/desativar metrônomo ({0}+Alt+N)"

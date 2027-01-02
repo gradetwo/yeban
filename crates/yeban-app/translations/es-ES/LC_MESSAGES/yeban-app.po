@@ -2938,11 +2938,14 @@ msgstr "Ranura vacía"
 msgid "逐格激发状态"
 msgstr "Estado de lanzamiento por celda"
 
-msgid "淡入置为 24 tick"
-msgstr "Fundido de entrada a 24 ticks"
+msgid "淡入置为 {} tick"
+msgstr "Fundido de entrada a {} ticks"
 
-msgid "淡出置为 24 tick"
-msgstr "Fundido de salida a 24 ticks"
+msgid "淡出置为 {} tick"
+msgstr "Fundido de salida a {} ticks"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{} ajustado a {} ticks (límite del clip {} ticks, solicitado {} ticks)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "Activar/desactivar metrónomo ({0}+Alt+N)"

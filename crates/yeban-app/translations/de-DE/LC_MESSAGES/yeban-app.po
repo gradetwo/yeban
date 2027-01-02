@@ -2938,11 +2938,14 @@ msgstr "Leerer Slot"
 msgid "逐格激发状态"
 msgstr "Startstatus pro Zelle"
 
-msgid "淡入置为 24 tick"
-msgstr "Einblenden auf 24 Ticks setzen"
+msgid "淡入置为 {} tick"
+msgstr "Einblenden auf {} Ticks setzen"
 
-msgid "淡出置为 24 tick"
-msgstr "Ausblenden auf 24 Ticks setzen"
+msgid "淡出置为 {} tick"
+msgstr "Ausblenden auf {} Ticks setzen"
+
+msgid "{}已钳位至 {} tick（片段可用上限 {} tick，请求 {} tick）"
+msgstr "{} auf {} Ticks geklemmt (Clip-Obergrenze {} Ticks, angefordert {} Ticks)"
 
 msgid "节拍器开关 ({0}+Alt+N)"
 msgstr "Metronom ein/aus ({0}+Alt+N)"
