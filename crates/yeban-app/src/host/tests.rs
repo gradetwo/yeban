@@ -1796,6 +1796,120 @@ mod track_height_handle_scroll_tests {
     }
 }
 
+/// T-FIX-2021414 / ISS-MYCOHKWU-792C14: dragging a track-head bottom
+/// handle to change the row height (81 to 141 physical px at 150
+/// percent) silently cleared the selected clip, with no toast, while
+/// batch V+/V- kept the selection. The clearing site is track
+/// selection itself: `wire_track_select` empties the clip selection
+/// when a header press selects a track, and the pre-fix handle press
+/// selected the track before grabbing the height. T-FIX-2021412
+/// removed that press-time selection for the scroll symptom; this
+/// test pins the clip-selection half of the same root cause, which
+/// no earlier test covered: the handle branch cannot reach track
+/// selection on either header side, the whole host height gesture
+/// (grab, drag, release, cancel and the shared row-geometry
+/// reprojection) writes no selection state at all, and batch V+/V-
+/// shares that same reprojection, so a pure layout height change
+/// cannot alter clip selection on either path. Static source
+/// assertion (this box does not compile the yeban-app test target;
+/// CI runs it):
+/// `cargo test -p yeban-app --lib track_height_drag_keeps_clip_selection`.
+#[cfg(test)]
+mod track_height_drag_keeps_clip_selection_tests {
+    #[test]
+    fn track_height_drag_keeps_clip_selection() {
+        let arrangement = include_str!("../../ui/arrangement.slint").replace("\r\n", "\n");
+        let handle_guard = "if self.mouse-y >= self.height - 6px {";
+        assert_eq!(
+            arrangement.matches(handle_guard).count(),
+            2,
+            "both track-header copies must guard the bottom-edge height handle"
+        );
+        for (guard_at, _) in arrangement.match_indices(handle_guard) {
+            let block = &arrangement[guard_at..];
+            let grab_at = block
+                .find("root.track-height-grab(idx, self.mouse-y);")
+                .expect("height grab inside handle guard");
+            let else_at = block.find("} else {").expect("selecting else branch");
+            assert!(
+                grab_at < else_at,
+                "height grab must precede the selecting else branch"
+            );
+            assert!(
+                !block[..else_at].contains("root.track-select"),
+                "the height handle must not select the track, because \
+                 track selection clears the clip selection"
+            );
+            assert!(
+                !block[..else_at].contains("root.select-track"),
+                "the height handle must not reach the other selection entry"
+            );
+        }
+
+        let mixer = include_str!("tracks_mixer.rs").replace("\r\n", "\n");
+        // The one clip-selection clearing write in this file belongs to
+        // track selection, which the handle branch above cannot reach.
+        assert_eq!(
+            mixer
+                .matches("ui.set_selected_clip_ulid(\"\".into());")
+                .count(),
+            1,
+            "exactly one clip-selection clearing write in tracks_mixer"
+        );
+        let select_at = mixer
+            .find("pub fn wire_track_select")
+            .expect("wire_track_select must exist");
+        let clear_at = mixer
+            .find("ui.set_selected_clip_ulid(\"\".into());")
+            .expect("clearing write must exist");
+        assert!(
+            clear_at > select_at,
+            "the clearing write stays inside track selection"
+        );
+        // The full host height gesture, from the fast row-geometry
+        // apply through grab, drag wiring, release and cancel, writes
+        // no selection state: a pure layout change cannot clear or
+        // move the clip selection, and needs no disclosure toast.
+        let gesture_start = mixer
+            .find("pub(super) fn apply_row_geometry_fast")
+            .expect("apply_row_geometry_fast must exist");
+        let gesture_end = mixer
+            .find("pub(super) fn cancel_track_height_drag")
+            .expect("cancel_track_height_drag must exist");
+        let gesture = &mixer[gesture_start..gesture_end];
+        for forbidden in [
+            "selected_clip",
+            "set_selected",
+            "apply_clip_selection",
+            "refresh_timeline_block_selected",
+        ] {
+            assert!(
+                !gesture.contains(forbidden),
+                "height gesture must not touch selection state: {forbidden}"
+            );
+        }
+        assert!(
+            gesture.contains("pub(super) fn reproject_track_heights"),
+            "the gesture region must cover the shared reprojection"
+        );
+
+        // Batch V+/V- keeps the selection because it shares the same
+        // reprojection; pin that sharing so the two height paths
+        // cannot drift apart again.
+        let exports = include_str!("exports_library.rs").replace("\r\n", "\n");
+        let zoom_at = exports
+            .find("pub(super) fn zoom_vertical_step")
+            .expect("zoom_vertical_step must exist");
+        assert!(
+            exports[zoom_at..]
+                .split("\n/// ")
+                .next()
+                .is_some_and(|body| body.contains("reproject_track_heights(ui, port);")),
+            "batch vertical zoom must reuse the height reprojection"
+        );
+    }
+}
+
 /// T-FIX-2021413 / ISS-MYCOHHF0-C266B2: at 150 percent scaling the clip
 /// kept a fixed 52 logical px floor (78 physical px), so a minimum
 /// 42px drawn lane (63 physical) overflowed by 21 physical px over the
