@@ -7478,6 +7478,8 @@ pub struct ViewState {
     pub clips: Vec<ClipView>,
     /// 全部段落（身份升序）。
     pub sections: Vec<SectionView>,
+    /// 时间线标尺与走带跳转列表共用的 marker / placement cue 行（含当前 cue 标签）。
+    pub markers: Vec<crate::ui::MarkerListItem>,
     /// 全部场景（身份升序）。
     pub scenes: Vec<SceneView>,
     /// Session 插槽矩阵（**轨优先**：`track_index * scenes.len() + scene_index`）。
@@ -8058,6 +8060,7 @@ impl ViewState {
         );
         let mod_routes = project_mod_route_rows(project);
         let chord_rows = project_chord_rows(project);
+        let markers = crate::host::marker_list_items_for_project(project);
 
         Ok(Self {
             generation: next_view_generation(),
@@ -8090,6 +8093,7 @@ impl ViewState {
             master,
             clips,
             sections,
+            markers,
             scenes,
             session_slots,
             launch_quantization: project.transport.launch_quantization,
@@ -8382,6 +8386,7 @@ impl ViewState {
             }
         }
         self.collapsed = self.tracks.iter().map(|t| t.folder_collapsed).collect();
+        self.markers = crate::host::marker_list_items_for_project(project);
 
         // 3. 自动化泳道（仅在工程或当前视图含泳道时刷新）
         if !self.automation_lanes.is_empty()

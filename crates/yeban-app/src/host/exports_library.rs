@@ -10405,6 +10405,9 @@ pub(super) fn markers_to_list_items(
     markers: &[yeban_model::PlaybackMarker],
     project: &YebanProjectV1,
 ) -> Vec<MarkerListItem> {
+    if markers.is_empty() {
+        return Vec::new();
+    }
     let positions = MarkerPositionFormatter::for_project(project);
     markers
         .iter()
@@ -10444,6 +10447,9 @@ fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
 /// T-FIX-2020535: placement cue -> jump-list rows。孤儿 cue（placement 已删）
 /// 无 tick 可跳，与 cue-sheet 排除口径一致，不入列。
 pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+    if project.placement_cues.is_empty() {
+        return Vec::new();
+    }
     let positions = MarkerPositionFormatter::for_project(project);
     let mut rows: Vec<(u64, String, MarkerListItem)> = Vec::new();
     for (placement_id, cue) in &project.placement_cues {
@@ -10501,7 +10507,10 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
 
 /// T-FIX-2020535: Marker list / 时间线数据源：playback marker 与 placement
 /// cue 合并按 tick 排序（同 tick 时 marker 在前），GUI 不再静默隐藏 cue。
-pub(super) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+pub(crate) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<MarkerListItem> {
+    if project.markers.is_empty() && project.placement_cues.is_empty() {
+        return Vec::new();
+    }
     let mut items = markers_to_list_items(&project.markers, project);
     items.extend(placement_cues_to_list_items(project));
     items.sort_by(|a, b| {
@@ -10688,7 +10697,7 @@ pub(super) fn marker_target_for_delete(
 }
 
 /// T-FIX-2006457: project the live project's marker set into the transport
-pub(super) fn write_marker_list(ui: &MainWindow, next: &[MarkerListItem]) {
+pub(crate) fn write_marker_list(ui: &MainWindow, next: &[MarkerListItem]) {
     write_slice_if_changed(ui.get_marker_list(), next, |model| {
         ui.set_marker_list(model);
     });
