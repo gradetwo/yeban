@@ -351,6 +351,64 @@ fn audition_notes_for(preset: &Preset) -> Vec<Value> {
         ];
     }
 
+    // 39 Coupled Folk / Tang instruments (`yeban-folk`): idiomatic register & pentatonic phrase
+    if inst == "yeban-folk" {
+        if id.contains("jiegu")
+            || id.contains("maoyuangu")
+            || id.contains("dutangu")
+            || id.contains("dalagu")
+            || id.contains("jilougu")
+            || id.contains("paiban")
+            || id.contains("geban")
+            || id.contains("tongbo")
+        {
+            let pitch = if id.contains("maoyuangu") {
+                47
+            } else if id.contains("dalagu") {
+                52
+            } else if id.contains("jilougu") || id.contains("geban") {
+                64
+            } else {
+                57
+            };
+            return vec![
+                note(0, pitch, 300, 102),
+                note(480, pitch, 240, 86),
+                note(960, pitch, 300, 96),
+                note(1440, pitch, 240, 84),
+                note(1920, pitch, 360, 106),
+                note(2640, pitch, 360, 92),
+            ];
+        }
+        let base: u8 = if id.contains("guqin") || id.contains("morin-khuur") {
+            50 // D3
+        } else if id.contains("zhongruan")
+            || id.contains("ruanxian")
+            || id.contains("tang-se")
+            || id.contains("tang-bei")
+        {
+            55 // G3
+        } else if id.contains("dizi")
+            || id.contains("hengdi")
+            || id.contains("bianqing")
+            || id.contains("fangxiang")
+            || id.contains("paixiao")
+        {
+            74 // D5
+        } else {
+            62 // D4
+        };
+        return vec![
+            note(0, base, 440, 92),
+            note(480, base + 2, 440, 88),
+            note(960, base + 4, 440, 94),
+            note(1440, base + 7, 440, 96),
+            note(1920, base + 9, 680, 98),
+            note(2640, base + 7, 440, 90),
+            note(3120, base, 720, 92),
+        ];
+    }
+
     // Solo melodic winds & bowed strings (Cello, Flute, Sax, Erhu, Pipes, Lead, Cowsynth)
     if inst.contains("cello")
         || inst.contains("flute")
