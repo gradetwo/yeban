@@ -50,7 +50,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌；目录与登记的对账见判据 `factory_preset_registry_matches_assets_dir`）。
-const FACTORY_PRESETS: [(&str, &str); 233] = [
+const FACTORY_PRESETS: [(&str, &str); 279] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -987,6 +987,191 @@ const FACTORY_PRESETS: [(&str, &str); 233] = [
     (
         "sys:yeban-modal:xylophone-bright",
         include_str!("../../../../assets/presets/modal-xylophone-bright.json"),
+    ),
+    // 46 件耦合物理建模乐器（39 民乐/唐乐 yeban-folk + 7 西方耦合引擎 yeban-modal）
+    (
+        "sys:yeban-folk:erhu-concert",
+        include_str!("../../../../assets/presets/folk-erhu-concert.json"),
+    ),
+    (
+        "sys:yeban-folk:morin-khuur",
+        include_str!("../../../../assets/presets/folk-morin-khuur.json"),
+    ),
+    (
+        "sys:yeban-folk:dizi-qudi",
+        include_str!("../../../../assets/presets/folk-dizi-qudi.json"),
+    ),
+    (
+        "sys:yeban-folk:xiao-bamboo",
+        include_str!("../../../../assets/presets/folk-xiao-bamboo.json"),
+    ),
+    (
+        "sys:yeban-folk:taoxun-vessel",
+        include_str!("../../../../assets/presets/folk-taoxun-vessel.json"),
+    ),
+    (
+        "sys:yeban-folk:guqin-silk",
+        include_str!("../../../../assets/presets/folk-guqin-silk.json"),
+    ),
+    (
+        "sys:yeban-folk:pipa-lute",
+        include_str!("../../../../assets/presets/folk-pipa-lute.json"),
+    ),
+    (
+        "sys:yeban-folk:suona-shawm",
+        include_str!("../../../../assets/presets/folk-suona-shawm.json"),
+    ),
+    (
+        "sys:yeban-folk:zhongruan-lute",
+        include_str!("../../../../assets/presets/folk-zhongruan-lute.json"),
+    ),
+    (
+        "sys:yeban-folk:sanxian-lute",
+        include_str!("../../../../assets/presets/folk-sanxian-lute.json"),
+    ),
+    (
+        "sys:yeban-folk:miao-datongxiao",
+        include_str!("../../../../assets/presets/folk-miao-datongxiao.json"),
+    ),
+    (
+        "sys:yeban-folk:lusheng-reedpipe",
+        include_str!("../../../../assets/presets/folk-lusheng-reedpipe.json"),
+    ),
+    (
+        "sys:yeban-folk:hulusi-gourd",
+        include_str!("../../../../assets/presets/folk-hulusi-gourd.json"),
+    ),
+    (
+        "sys:yeban-folk:bawu-reedpipe",
+        include_str!("../../../../assets/presets/folk-bawu-reedpipe.json"),
+    ),
+    (
+        "sys:yeban-folk:bianzhong-bell",
+        include_str!("../../../../assets/presets/folk-bianzhong-bell.json"),
+    ),
+    (
+        "sys:yeban-folk:bianqing-chime",
+        include_str!("../../../../assets/presets/folk-bianqing-chime.json"),
+    ),
+    (
+        "sys:yeban-folk:guzheng-silk",
+        include_str!("../../../../assets/presets/folk-guzheng-silk.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-quxiang-pipa",
+        include_str!("../../../../assets/presets/folk-tang-quxiang-pipa.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-wuxian-pipa",
+        include_str!("../../../../assets/presets/folk-tang-wuxian-pipa.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-hengdi",
+        include_str!("../../../../assets/presets/folk-tang-hengdi.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-paiban",
+        include_str!("../../../../assets/presets/folk-tang-paiban.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-geban",
+        include_str!("../../../../assets/presets/folk-tang-geban.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-se",
+        include_str!("../../../../assets/presets/folk-tang-se.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-konghou",
+        include_str!("../../../../assets/presets/folk-tang-konghou.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-bili",
+        include_str!("../../../../assets/presets/folk-tang-bili.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-qiangdi",
+        include_str!("../../../../assets/presets/folk-tang-qiangdi.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-sheng",
+        include_str!("../../../../assets/presets/folk-tang-sheng.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-fangxiang",
+        include_str!("../../../../assets/presets/folk-tang-fangxiang.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-jiegu",
+        include_str!("../../../../assets/presets/folk-tang-jiegu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-zheng",
+        include_str!("../../../../assets/presets/folk-tang-zheng.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-ruanxian",
+        include_str!("../../../../assets/presets/folk-tang-ruanxian.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-paixiao",
+        include_str!("../../../../assets/presets/folk-tang-paixiao.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-dongxiao",
+        include_str!("../../../../assets/presets/folk-tang-dongxiao.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-tongbo",
+        include_str!("../../../../assets/presets/folk-tang-tongbo.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-maoyuangu",
+        include_str!("../../../../assets/presets/folk-tang-maoyuangu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-dutangu",
+        include_str!("../../../../assets/presets/folk-tang-dutangu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-dalagu",
+        include_str!("../../../../assets/presets/folk-tang-dalagu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-jilougu",
+        include_str!("../../../../assets/presets/folk-tang-jilougu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-bei",
+        include_str!("../../../../assets/presets/folk-tang-bei.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-concert-grand",
+        include_str!("../../../../assets/presets/modal-coupled-concert-grand.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-nylon-guitar",
+        include_str!("../../../../assets/presets/modal-coupled-nylon-guitar.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-rosewood-marimba",
+        include_str!("../../../../assets/presets/modal-coupled-rosewood-marimba.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-rhodes-tine",
+        include_str!("../../../../assets/presets/modal-coupled-rhodes-tine.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-chamber-cello",
+        include_str!("../../../../assets/presets/modal-coupled-chamber-cello.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-bronze-bell",
+        include_str!("../../../../assets/presets/modal-coupled-bronze-bell.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-concert-timpani",
+        include_str!("../../../../assets/presets/modal-coupled-concert-timpani.json"),
     ),
 ];
 
@@ -3660,22 +3845,25 @@ pub fn build_save_preset(
                     d.name.to_ascii_lowercase().contains(needle) || d.name.contains(needle)
                 })
             };
-            let slug =
-                if has_param(&|n| n.starts_with("modal_")) || name_has("modal") || name_has("模态")
-                {
-                    "yeban-modal"
-                } else if has_param(&|n| n == "kick_note") || name_has("drum") {
-                    "yeban-drums"
-                } else if has_param(&yeban_model::builtin_instrument::is_synth_source_param)
-                    || has_param(&|n| n.starts_with("synth_"))
-                    || name_has("synth")
-                    || name_has("合成器")
-                {
-                    "yeban-synth"
-                } else {
-                    // 未知内置乐器链：整链克隆保存，slug 只作分组，不拒存。
-                    "internal"
-                };
+            let slug = if has_param(&|n| n.starts_with("folk_")) || name_has("folk") {
+                "yeban-folk"
+            } else if has_param(&|n| n.starts_with("modal_"))
+                || name_has("modal")
+                || name_has("模态")
+            {
+                "yeban-modal"
+            } else if has_param(&|n| n == "kick_note") || name_has("drum") {
+                "yeban-drums"
+            } else if has_param(&yeban_model::builtin_instrument::is_synth_source_param)
+                || has_param(&|n| n.starts_with("synth_"))
+                || name_has("synth")
+                || name_has("合成器")
+            {
+                "yeban-synth"
+            } else {
+                // 未知内置乐器链：整链克隆保存，slug 只作分组，不拒存。
+                "internal"
+            };
             (slug.to_owned(), String::new(), None)
         }
     };
@@ -4668,7 +4856,7 @@ mod tests {
     #[test]
     fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 233, "expected 233 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 279, "expected 279 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -4701,6 +4889,7 @@ mod tests {
             );
             if parsed.instrument == "yeban-synth"
                 || parsed.instrument == "yeban-modal"
+                || parsed.instrument == "yeban-folk"
                 || parsed.instrument == "yeban-drums"
                 || parsed.instrument == "internal"
             {
@@ -4729,8 +4918,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 156,
-            "expected 156 zero-download internal presets"
+            internal_count, 202,
+            "expected 202 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
