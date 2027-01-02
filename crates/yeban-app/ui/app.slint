@@ -1837,6 +1837,8 @@ export component MainWindow inherits Window {
     callback marker-delete();
     callback marker-rename-begin();
     callback marker-rename(string);
+    callback marker-rename-paste-check() -> bool;
+    callback marker-rename-validate(string) -> bool;
     in property <[MarkerListItem]> marker-list: [];
     callback marker-jump-to(string);
     callback marker-moved(string, int);
@@ -2511,6 +2513,8 @@ export component MainWindow inherits Window {
                 marker-delete => { root.marker-delete(); }
                 marker-rename-begin => { root.marker-rename-begin(); }
                 marker-rename(value) => { root.marker-rename(value); }
+                marker-rename-paste-check() => { return root.marker-rename-paste-check(); }
+                marker-rename-validate(value) => { return root.marker-rename-validate(value); }
                 marker-list: root.marker-list;
                 marker-jump-to(id) => { root.marker-jump-to(id); }
                 set-metronome-volume(value) => { root.set-metronome-volume(value); }

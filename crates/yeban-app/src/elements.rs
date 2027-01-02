@@ -3621,6 +3621,72 @@ mod tests {
         );
     }
 
+    /// T-FIX-2020875: 播放标记改名输入框收到 Ctrl/Cmd+V 时须先让宿主
+    /// 预检剪贴板字符数（4000/5000 超长粘贴在进入 TextInput 前拦截并报
+    /// 上限），草稿变更也须经宿主字符校验回退上一合法值，避免超长文本
+    /// 触发 Slint TextInput/parley 光标坐标链的 euclid cast panic（exit 101）。
+    #[test]
+    fn marker_rename_long_paste_guard_wiring_pin() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        for needle in [
+            "changed marker-rename-draft => {",
+            "root.marker-rename-validate(root.marker-rename-draft)",
+            "root.marker-rename-draft = root.marker-rename-last-valid;",
+            "root.marker-rename-last-valid = \"\";",
+        ] {
+            assert!(
+                transport_bar.contains(needle),
+                "marker rename draft guard missing in transport_bar.slint: {needle}"
+            );
+        }
+        for field in [
+            "transport-marker-rename-field",
+            "transport-overflow-marker-rename-field",
+        ] {
+            let field_at = transport_bar
+                .find(&format!("accessible-id: \"{field}\""))
+                .unwrap_or_else(|| panic!("transport_bar.slint missing {field}"));
+            let after_field = &transport_bar[field_at..];
+            let key_at = after_field
+                .find("key-pressed(event) => {")
+                .unwrap_or_else(|| panic!("{field} missing key-pressed handler"));
+            let block = &after_field[key_at..after_field.len().min(key_at + 1600)];
+            assert!(
+                block.contains("root.marker-rename-paste-check() ? accept : reject;"),
+                "{field} must block overlong clipboard paste before TextInput insertion"
+            );
+            assert!(
+                block.contains("event.text == \"v\" || event.text == \"V\""),
+                "{field} paste guard must match Ctrl/Cmd+V"
+            );
+        }
+        let app = include_str!("../ui/app.slint");
+        for needle in [
+            "callback marker-rename-paste-check() -> bool;",
+            "callback marker-rename-validate(string) -> bool;",
+            "return root.marker-rename-paste-check();",
+            "return root.marker-rename-validate(value);",
+        ] {
+            assert!(
+                app.contains(needle),
+                "app.slint must forward marker rename guard: {needle}"
+            );
+        }
+        let host = include_str!("host/devices_transport.rs");
+        for needle in [
+            "ui.on_marker_rename_validate({",
+            "ui.on_marker_rename_paste_check({",
+            "marker_rename_overlong_chars(&text)",
+            "arboard::Clipboard::new().ok()?.get_text().ok()",
+            "marker_rename_paste_4000_and_5000_chars_rejected_with_limit",
+        ] {
+            assert!(
+                host.contains(needle),
+                "host marker rename guard missing: {needle}"
+            );
+        }
+    }
+
     /// T-FIX-2019857: 自动化读开启时推子帽位置必须跟随 effective 值 ——
     /// lower_dock 须声明 track-volume-fractions 入参、帽 y 须读该列
     /// （与 dB 文本/无障碍值的 effective 口径同源），且 app.slint 的
