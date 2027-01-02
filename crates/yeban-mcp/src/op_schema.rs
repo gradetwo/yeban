@@ -1150,7 +1150,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "deleteRange",
-                "多轨区间删除关缝（ripple delete，T-FIX-2020343）：删除 `[startTick, endTick)` 内的多轨内容并同步关缝——跨界摆放切分为保留段/前移段（音频右段自动推进素材内起点 `source_start_samples`）、区间内摆放删除、起点 ≥ endTick 的后续摆放前移 `endTick-startTick`；`trackIds` 缺省/null 或列全全部轨（含 master）= 全局波纹，`sections` 同步移除/裁短/前移；`trackIds` 为真子集时仅选中轨摆放/自动化关缝，`sections` 与未选轨保持原位（有段落本会被波纹时 warnings 报 `deleteRangeSectionsNotRippled`）；区间在所选轨零命中响亮拒绝 `deleteRangeNoEffect`、不静默提交；整次调用编译为同一原子批（历史 +1 步）；`deleteRange` 必须单独作为本次 ops 唯一操作；越界/空区间/反向区间/未知或重复轨 id 响亮拒绝、不静默钳位、不部分执行（工程不变）",
+                "多轨区间删除关缝（ripple delete，T-FIX-2020343）：删除 `[startTick, endTick)` 内的多轨内容并同步关缝——跨界摆放切分为保留段/前移段（音频右段自动推进素材内起点 `source_start_samples`）、区间内摆放删除、起点 ≥ endTick 的后续摆放前移 `endTick-startTick`；`trackIds` 缺省/null 或列全全部轨（含 master）= 全局波纹，`sections` 同步移除/裁短/前移，速度/拍号映射点、歌词、标记、和弦标注同步移除（区间内）/前移（≥endTick，落到 tick 0 的映射点提升为工程 bpm/拍号）；`trackIds` 为真子集时仅选中轨摆放/自动化关缝，`sections`、映射点、歌词、标记、和弦标注与未选轨保持原位（有全局实体本会被波纹时 warnings 报 `deleteRangeSectionsNotRippled` 并附各类计数）；区间在所选轨零命中响亮拒绝 `deleteRangeNoEffect`、不静默提交；整次调用编译为同一原子批（历史 +1 步）；`deleteRange` 必须单独作为本次 ops 唯一操作；越界/空区间/反向区间/未知或重复轨 id 响亮拒绝、不静默钳位、不部分执行（工程不变）",
                 &["kind", "startTick", "endTick"],
                 json!({
                     "kind": kind("deleteRange"),

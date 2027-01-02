@@ -11655,6 +11655,137 @@ fn compile_delete_range(
         };
         ops.push(shifted_section_op(section, new_start, new_end));
     }
+
+    // ISS-MYCGWJX2-395699: the other global timeline entities insertTime
+    // ripples (tempo/time-signature maps, lyrics, markers, chords) must
+    // follow a global deleteRange too — points inside [start, end) are
+    // removed, points at/after end shift to close the gap (same boundary
+    // rule as placements/sections/automation). Leaving them at absolute
+    // ticks silently desyncs conductor changes from the shifted music.
+    // A subset delete leaves them in place like sections, disclosed via
+    // `deleteRangeSectionsNotRippled` (delete_range_warnings).
+    if global_ripple {
+        for (&tick, &bpm) in &project.tempo_map {
+            if tick < start_tick {
+                continue;
+            }
+            ops.push(Op::SetTempoPoint {
+                tick,
+                old_bpm: Some(bpm),
+                new_bpm: None,
+            });
+            if tick >= end_tick {
+                let new_tick = shift(tick, "tempo_map.tick")?;
+                if new_tick == 0 {
+                    // Map points cannot live at tick 0; the point governs
+                    // from the new start, so promote it to project bpm.
+                    ops.push(Op::SetTempo {
+                        old_bpm: project.bpm,
+                        new_bpm: bpm,
+                    });
+                } else {
+                    ops.push(Op::SetTempoPoint {
+                        tick: new_tick,
+                        old_bpm: None,
+                        new_bpm: Some(bpm),
+                    });
+                }
+            }
+        }
+        for (&tick, &time_signature) in &project.time_signature_map {
+            if tick < start_tick {
+                continue;
+            }
+            ops.push(Op::SetTimeSignaturePoint {
+                tick,
+                old_time_signature: Some(time_signature),
+                new_time_signature: None,
+            });
+            if tick >= end_tick {
+                let new_tick = shift(tick, "time_signature_map.tick")?;
+                if new_tick == 0 {
+                    ops.push(Op::SetTimeSignature {
+                        old_time_signature: project.time_signature,
+                        new_time_signature: time_signature,
+                    });
+                } else {
+                    ops.push(Op::SetTimeSignaturePoint {
+                        tick: new_tick,
+                        old_time_signature: None,
+                        new_time_signature: Some(time_signature),
+                    });
+                }
+            }
+        }
+        let new_lines: Vec<_> = project
+            .lyrics
+            .iter()
+            .filter(|line| line.start_tick < start_tick || line.start_tick >= end_tick)
+            .map(|line| {
+                let mut new_line = line.clone();
+                if new_line.start_tick >= end_tick {
+                    new_line.start_tick = shift(new_line.start_tick, "lyrics.startTick")?;
+                }
+                Ok(new_line)
+            })
+            .collect::<Result<_, Fault>>()?;
+        if new_lines != project.lyrics {
+            ops.push(Op::SetLyrics {
+                old_lines: project.lyrics.clone(),
+                new_lines,
+                lrc_text: None,
+            });
+        }
+        for marker in &project.markers {
+            if marker.tick < start_tick {
+                continue;
+            }
+            ops.push(Op::DeletePlaybackMarker {
+                marker: marker.clone(),
+            });
+            if marker.tick >= end_tick {
+                let mut new_marker = marker.clone();
+                new_marker.tick = shift(marker.tick, "markers.tick")?;
+                ops.push(Op::AddPlaybackMarker { marker: new_marker });
+            }
+        }
+        let mut new_chords = Vec::with_capacity(project.chords.len());
+        for chord in &project.chords {
+            let c_start = chord.tick;
+            let c_end = c_start.saturating_add(chord.duration_ticks);
+            if c_end <= start_tick {
+                new_chords.push(chord.clone());
+                continue;
+            }
+            if c_start >= start_tick && c_end <= end_tick {
+                continue;
+            }
+            let mut new_chord = chord.clone();
+            if c_start >= end_tick {
+                new_chord.tick = shift(c_start, "chords.tick")?;
+            } else if c_start < start_tick {
+                // Spanning/truncated from the left, like sections.
+                let new_end = if c_end <= end_tick {
+                    start_tick
+                } else {
+                    shift(c_end, "chords.endTick")?
+                };
+                new_chord.duration_ticks = new_end - c_start;
+            } else {
+                // Starts inside, ends after: keep the surviving tail.
+                new_chord.tick = start_tick;
+                new_chord.duration_ticks = c_end - end_tick;
+            }
+            new_chords.push(new_chord);
+        }
+        new_chords.sort_by_key(|chord| (chord.tick, chord.id));
+        if new_chords != project.chords {
+            ops.push(Op::SetChords {
+                old_chords: project.chords.clone(),
+                new_chords,
+            });
+        }
+    }
     if ops.is_empty() {
         // ISS-MYADPHWG-FF89EE: a range that hits nothing on the selected
         // tracks (and, for a subset, no longer rewrites sections either)
@@ -13263,16 +13394,56 @@ pub fn delete_range_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Va
             .filter(|section| section.end_tick > *start_tick)
             .map(|section| section.id.to_canonical_string())
             .collect();
-        if affected.is_empty() {
+        // ISS-MYCGWJX2-395699: conductor points and the other global
+        // timeline entities stay put under a subset delete too; count
+        // those a global ripple would have removed/shifted so the
+        // disclosure covers them, not just sections.
+        let tempo_points = project
+            .tempo_map
+            .keys()
+            .filter(|tick| **tick >= *start_tick)
+            .count();
+        let time_signature_points = project
+            .time_signature_map
+            .keys()
+            .filter(|tick| **tick >= *start_tick)
+            .count();
+        let lyrics = project
+            .lyrics
+            .iter()
+            .filter(|line| line.start_tick >= *start_tick)
+            .count();
+        let markers = project
+            .markers
+            .iter()
+            .filter(|marker| marker.tick >= *start_tick)
+            .count();
+        let chords = project
+            .chords
+            .iter()
+            .filter(|chord| chord.tick.saturating_add(chord.duration_ticks) > *start_tick)
+            .count();
+        if affected.is_empty()
+            && tempo_points == 0
+            && time_signature_points == 0
+            && lyrics == 0
+            && markers == 0
+            && chords == 0
+        {
             continue;
         }
         warnings.push(serde_json::json!({
             "code": "deleteRangeSectionsNotRippled",
             "message": format!(
-                "deleteRange trackIds 为子集（{} / {} 轨）：仅选中轨内容关缝平移，{} 个段落（sections）保持原位未波纹，未选轨摆放亦不动；如需全局时间波纹请省略 trackIds 或列全全部轨",
+                "deleteRange trackIds 为子集（{} / {} 轨）：仅选中轨内容关缝平移，{} 个段落（sections）、{} 个速度点、{} 个拍号点、{} 行歌词、{} 个标记、{} 个和弦标注保持原位未波纹，未选轨摆放亦不动；如需全局时间波纹请省略 trackIds 或列全全部轨",
                 ids.len(),
                 project.tracks.len(),
-                affected.len()
+                affected.len(),
+                tempo_points,
+                time_signature_points,
+                lyrics,
+                markers,
+                chords
             ),
             "startTick": start_tick,
             "endTick": end_tick,
@@ -13280,6 +13451,11 @@ pub fn delete_range_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Va
             "trackCount": project.tracks.len(),
             "sectionCount": affected.len(),
             "sectionIds": affected.iter().take(8).collect::<Vec<_>>(),
+            "tempoPointCount": tempo_points,
+            "timeSignaturePointCount": time_signature_points,
+            "lyricCount": lyrics,
+            "markerCount": markers,
+            "chordCount": chords,
         }));
     }
     warnings
