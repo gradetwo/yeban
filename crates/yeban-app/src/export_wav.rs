@@ -3963,3 +3963,182 @@ mod t2021409_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod t20270102_render_solo_mute_tests {
+    use super::{WavExportOptions, project_audible_end_seconds};
+    use std::collections::BTreeMap;
+    use yeban_model::music::MidiNote;
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackKind, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn midi_track_project() -> (YebanProjectV1, EntityId, EntityId) {
+        let mut project = yeban_model::samples::default_project();
+        let folder_outer = EntityId::new();
+        let folder_inner = EntityId::new();
+        project.tracks.insert(
+            folder_outer,
+            TrackV3 {
+                id: folder_outer,
+                name: "Folder2".to_owned(),
+                ..TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            folder_inner,
+            TrackV3 {
+                id: folder_inner,
+                name: "Folder1".to_owned(),
+                folder_id: Some(folder_outer),
+                ..TrackV3::default()
+            },
+        );
+        let add_track = |project: &mut YebanProjectV1,
+                         name: &str,
+                         folder_id: Option<EntityId>,
+                         clip_start: u64,
+                         note_start: u64,
+                         duration: u64,
+                         pitch: u8|
+         -> EntityId {
+            let track_id = EntityId::new();
+            let clip_id = EntityId::new();
+            let note_id = EntityId::new();
+            let note = MidiNote {
+                id: note_id,
+                start_tick: note_start,
+                duration_ticks: duration,
+                pitch,
+                velocity: 100,
+                channel: None,
+                probability: None,
+                ratchet: None,
+                micro_timing_ticks: None,
+                slide: None,
+                pitch_bend_curve: Vec::new(),
+                syllable: None,
+                phonemes: Vec::new(),
+            };
+            project.clip_pool.insert(
+                clip_id,
+                ClipPoolEntry {
+                    id: clip_id,
+                    name: name.to_owned(),
+                    content: ClipContent::Midi {
+                        notes: BTreeMap::from([(note_id, note)]),
+                    },
+                },
+            );
+            let mut track = TrackV3 {
+                id: track_id,
+                name: name.to_owned(),
+                kind: TrackKind::Midi,
+                folder_id,
+                ..TrackV3::default()
+            };
+            track.clips.insert(
+                EntityId::new(),
+                ClipPlacement {
+                    id: EntityId::new(),
+                    clip_id,
+                    start_tick: clip_start,
+                    duration_ticks: note_start.saturating_add(duration),
+                    ..ClipPlacement::default()
+                },
+            );
+            project.tracks.insert(track_id, track);
+            project.track_order.push(track_id);
+            let master = project.master_bus_track_id;
+            project.routing_graph.nodes.push(track_id);
+            project.routing_graph.nodes.push(master);
+            project.routing_graph.sort_nodes();
+            project.routing_graph.nodes.dedup();
+            let edge_id = EntityId::new();
+            project.routing_graph.edges.insert(
+                edge_id,
+                yeban_model::RoutingEdge {
+                    id: edge_id,
+                    source_node: track_id,
+                    destination_node: master,
+                    kind: yeban_model::RoutingKind::TrackToBus,
+                    gain_db: None,
+                    source_lane: None,
+                    dest_lane: None,
+                },
+            );
+            track_id
+        };
+        // 120 BPM 下 1920 tick = 1 秒：根轨音符 960–1920 tick 在 0.5–1.0 秒，
+        // 子轨 48 tick 短音在 0–0.025 秒（placement 末端仍为 1920 / 960 tick）。
+        let root_id = add_track(&mut project, "OriginalOnly", None, 0, 960, 960, 60);
+        let child_id = add_track(&mut project, "Narration", Some(folder_inner), 0, 0, 48, 67);
+        if let Some(clip) = project
+            .tracks
+            .get_mut(&child_id)
+            .and_then(|track| track.clips.values_mut().next())
+        {
+            clip.duration_ticks = 960;
+        }
+        (project, root_id, child_id)
+    }
+
+    fn rms(samples: &[f32], start_sec: f64, end_sec: f64, sample_rate: f64) -> f32 {
+        let start = ((start_sec * sample_rate) as usize * 2).min(samples.len());
+        let end = ((end_sec * sample_rate) as usize * 2).min(samples.len());
+        if end <= start {
+            return 0.0;
+        }
+        let sum: f64 = samples[start..end]
+            .iter()
+            .map(|value| f64::from(*value) * f64::from(*value))
+            .sum();
+        (sum / (end - start) as f64).sqrt() as f32
+    }
+
+    /// T-FIX-2020937：离线渲染必须与可闻范围共用同一静音/独奏集合；
+    /// 仅独奏子轨不得再混入被独奏排除的根轨，M+S 必须全静音（静音优先）。
+    #[test]
+    fn offline_render_respects_solo_and_mute_solo_matrix() {
+        let (mut project, root_id, child_id) = midi_track_project();
+        let sr = f64::from(project.sample_rate().hz());
+
+        // 常态：0–1 秒有子轨，1–1.45 秒有根轨。
+        let options = WavExportOptions::resolve(&project, None, None, Some(1.5), None);
+        let (normal, _, _, _) =
+            crate::render_core::render_project_f32(&project, options, None).expect("normal render");
+        assert!(rms(&normal, 0.0, 0.02, sr) > 1e-4);
+        assert!(rms(&normal, 0.55, 0.9, sr) > 1e-4);
+        assert_eq!(project_audible_end_seconds(&project), Some(1.0));
+
+        // 仅子轨静音：根轨保留。
+        project.tracks.get_mut(&child_id).unwrap().mute = true;
+        let options = WavExportOptions::resolve(&project, None, None, Some(1.5), None);
+        let (mute_only, _, _, _) = crate::render_core::render_project_f32(&project, options, None)
+            .expect("mute-only render");
+        assert!(rms(&mute_only, 0.0, 0.02, sr) < 1e-4);
+        assert!(rms(&mute_only, 0.55, 0.9, sr) > 1e-4);
+
+        // 仅子轨独奏：根轨必须被排除，1–1.45 秒不再有根轨声音。
+        project.tracks.get_mut(&child_id).unwrap().mute = false;
+        project.tracks.get_mut(&child_id).unwrap().solo = true;
+        let options = WavExportOptions::resolve(&project, None, None, Some(1.5), None);
+        let (solo_only, _, _, _) = crate::render_core::render_project_f32(&project, options, None)
+            .expect("solo-only render");
+        assert!(rms(&solo_only, 0.0, 0.02, sr) > 1e-4);
+        assert!(
+            rms(&solo_only, 0.55, 0.9, sr) < 1e-4,
+            "solo child must exclude root track"
+        );
+        assert_eq!(project_audible_end_seconds(&project), Some(0.5));
+
+        // 子轨 M+S：静音优先且独奏排除根轨 -> 全静音、可闻范围为空。
+        project.tracks.get_mut(&child_id).unwrap().mute = true;
+        let options = WavExportOptions::resolve(&project, None, None, Some(1.5), None);
+        let (mute_solo, _, _, _) = crate::render_core::render_project_f32(&project, options, None)
+            .expect("mute+solo render");
+        assert!(rms(&mute_solo, 0.0, 0.02, sr) < 1e-4);
+        assert!(rms(&mute_solo, 0.55, 0.9, sr) < 1e-4);
+        assert_eq!(project_audible_end_seconds(&project), None);
+        let _ = root_id;
+    }
+}

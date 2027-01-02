@@ -9259,3 +9259,20 @@ msgstr "Colar recusado: a faixa de destino {} está congelada, clipes ({}) não 
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "Colar não teve efeito: a área de transferência não contém clipes copiados. Selecione clipes e pressione Ctrl+C primeiro."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Música inteira (sem conteúdo reproduzível: nenhuma faixa participa da renderização)"
+
+msgid "参与渲染：{}"
+msgstr "Renderizando: {}"
+
+msgid "（已排除：{}）"
+msgstr "(excluídas: {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "A música inteira não tem conteúdo reproduzível: após o filtro de mudo/solo, nenhuma faixa participa da renderização. Ajuste mudo/solo ou informe uma duração explícita em segundos para exportar silêncio."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Ajuste mudo/solo ou informe uma duração explícita em segundos para exportar silêncio e tente novamente"
+

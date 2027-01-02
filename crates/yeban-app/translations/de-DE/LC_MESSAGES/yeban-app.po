@@ -9259,3 +9259,20 @@ msgstr "Einfügen abgelehnt: Zielspur {} ist eingefroren, Clips ({}) lassen sich
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "Einfügen ohne Wirkung: Die Zwischenablage enthält keine kopierten Clips. Zuerst Clips auswählen und Strg+C drücken."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Gesamter Song (kein abspielbarer Inhalt: keine Spur nimmt am Rendern teil)"
+
+msgid "参与渲染：{}"
+msgstr "Rendern: {}"
+
+msgid "（已排除：{}）"
+msgstr "(ausgeschlossen: {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "Der gesamte Song hat keinen abspielbaren Inhalt: Nach Stumm-/Solo-Filterung nimmt keine Spur am Rendern teil. Passen Sie Stumm/Solo an oder geben Sie eine ausdrückliche Dauer in Sekunden ein, um Stille zu exportieren."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Passen Sie Stumm/Solo an oder geben Sie eine ausdrückliche Dauer in Sekunden ein, um Stille zu exportieren, und versuchen Sie es erneut"
+

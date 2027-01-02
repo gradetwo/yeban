@@ -7024,6 +7024,7 @@ fn schedule_export_preflight(
     let Some(project) = port.project_snapshot_arc() else {
         return;
     };
+    super::project_io::set_export_wav_render_tracks(ui, &project);
     let (sample_rate, bit_depth, seconds, channels) = match parse_wav_export_options(ui) {
         Ok(options) => options,
         Err(reason) => {
@@ -7049,11 +7050,26 @@ fn schedule_export_preflight(
             return;
         }
     };
+    let project_end_seconds =
+        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32);
+    if super::project_io::export_hits_undisclosed_default(
+        &range,
+        ui.get_export_wav_seconds_auto(),
+        seconds,
+        project_end_seconds,
+    ) {
+        let reason = super::project_io::export_no_playable_content_reason();
+        update_export_wav_disclosure(ui, |disclosure| {
+            disclosure.measurement = ExportMeasurementLine::Empty;
+            disclosure.preflight = ExportPreflightLine::Incomplete { reason };
+        });
+        return;
+    }
     let (seconds_override, frames_override) = export_duration_overrides(
         &range,
         ui.get_export_wav_seconds_auto(),
         seconds,
-        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32),
+        project_end_seconds,
     );
     let mut wav_options = crate::export_wav::WavExportOptions::resolve(
         &project,
@@ -7750,12 +7766,33 @@ pub fn wire_module_actions_with_shared(
                     return;
                 }
             };
+            super::project_io::set_export_wav_render_tracks(&ui, &project);
+            let project_end_seconds = crate::export_wav::project_audible_end_seconds(&project)
+                .map(|seconds| seconds as f32);
+            if super::project_io::export_hits_undisclosed_default(
+                &range,
+                ui.get_export_wav_seconds_auto(),
+                seconds,
+                project_end_seconds,
+            ) {
+                let message = super::project_io::export_no_playable_content_reason();
+                let next = crate::tr!(
+                    "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+                );
+                let receipt = module_receipt(
+                    "export-wav",
+                    &module_error_fields_with_next("no-playable-content", &message, &next),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                disclose_export_wav_failure(&ui, None, &message, &next, &next);
+                module_trace("export-wav", started, &receipt);
+                return;
+            }
             let (seconds_override, frames_override) = export_duration_overrides(
                 &range,
                 ui.get_export_wav_seconds_auto(),
                 seconds,
-                crate::export_wav::project_audible_end_seconds(&project)
-                    .map(|seconds| seconds as f32),
+                project_end_seconds,
             );
             let mut wav_options = crate::export_wav::WavExportOptions::resolve(
                 &project,

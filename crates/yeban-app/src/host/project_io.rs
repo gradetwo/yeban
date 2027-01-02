@@ -9933,8 +9933,8 @@ pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, Str
 /// - 非全曲区间：时长格 auto 或留空都按区间帧数导出——留空绝不回落
 ///   DEFAULT_WAV_SECONDS（8 秒）静默落盘；手填时长是用户覆盖值，原样保留
 ///   （结果行同时披露区间标签与实际秒数）。
-/// - 全曲：手填时长原样；留空按工程可闻末端（空工程为 None，底层 8 秒
-///   最小默认只剩这一处）。
+/// - 全曲：手填时长原样；留空按工程可闻末端；无参与渲染轨道时由
+///   [`export_hits_undisclosed_default`] 在预检/导出前响亮拒绝，不静默落 8 秒。
 pub(super) fn export_duration_overrides(
     range: &ExportRangeSelection,
     seconds_auto: bool,
@@ -9951,6 +9951,30 @@ pub(super) fn export_duration_overrides(
         Some(value) => (Some(value), None),
         None => (project_end_seconds, None),
     }
+}
+
+/// 全曲留空且没有可闻末端时，避免未披露进入 8 秒默认静音兜底（T-FIX-2020937）。
+/// 用户显式填写秒数仍允许导出静音（用于刻意构造静音文件）。
+pub(super) fn export_hits_undisclosed_default(
+    range: &ExportRangeSelection,
+    seconds_auto: bool,
+    seconds: Option<f32>,
+    project_end_seconds: Option<f32>,
+) -> bool {
+    if range.mode != ExportRangeMode::Full {
+        return false;
+    }
+    let (seconds_override, frames_override) =
+        export_duration_overrides(range, seconds_auto, seconds, project_end_seconds);
+    seconds_override.is_none() && frames_override.is_none()
+}
+
+/// 无可播内容且时长留空时的响亮拒绝原因（预检、导出点击共用同一文案）。
+#[must_use]
+pub(super) fn export_no_playable_content_reason() -> String {
+    crate::tr!(
+        "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+    )
 }
 
 /// 解析本次导出范围；循环/选中范围在缺范围时**响亮失败**（⛔ 不回落全曲）。
@@ -10123,6 +10147,7 @@ pub(super) fn project_sample_rate_hz(ui: &MainWindow, project: &YebanProjectV1) 
 
 /// 打开弹窗 / 范围变化后刷新三格按钮可用性与读数。
 pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProjectV1) {
+    set_export_wav_render_tracks(ui, project);
     refresh_section_controls(ui, project);
     let cycle_available = cycle_tick_span(ui).is_some();
     let selection_available = selection_tick_span(ui, project).is_some();
@@ -12486,8 +12511,38 @@ pub(super) struct ExportWavDisclosure {
     /// 导出只含主分支，个数 > 0 时预检行全程（预检/导出中/完成/取消）
     /// 附带披露；导出中途合并提案不抹掉本次未包含的事实。
     pub(super) pending_proposals: usize,
+    /// 实际参与渲染 / 被静音独奏排除的轨道事实（预检/状态披露）。
+    pub(super) render_tracks: Option<ExportRenderTracksFact>,
     /// 章节下拉选项的事实形态（`None` = 尚未同步过，不碰模型）。
     pub(super) sections: Option<Vec<ExportSectionOption>>,
+}
+
+/// 导出预检/状态栏的轨道集合事实快照（T-FIX-2020937）。
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) struct ExportRenderTracksFact {
+    pub(super) participating: Vec<String>,
+    pub(super) excluded: Vec<String>,
+}
+
+impl ExportRenderTracksFact {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        let participating = if self.participating.is_empty() {
+            crate::i18n::tr_in(lang, "无")
+        } else {
+            self.participating.join("、")
+        };
+        let base = crate::i18n::trf_in(lang, "参与渲染：{}", &[participating]);
+        if self.excluded.is_empty() {
+            base
+        } else {
+            format!(
+                "{}{}",
+                base,
+                crate::i18n::trf_in(lang, "（已排除：{}）", &[self.excluded.join("、")])
+            )
+        }
+    }
 }
 
 /// 章节下拉选项的事实形态：序号 / 章节名 / 起止秒，渲染时按语言查表。
@@ -12541,7 +12596,7 @@ pub(super) enum ExportRangeReadout {
     Empty,
     /// 没有可解析的工程时的回退（只显示模式标签）。
     Mode(ExportRangeMode),
-    /// 全曲；`seconds = None` 表示空工程 / 无可播内容。
+    /// 全曲；`seconds = None` 表示没有参与渲染的轨道的可播内容。
     Full { seconds: Option<f64> },
     /// 已解析的循环 / 选区 / 自定义起止 / 章节区段；披露事实随读数存，
     /// 渲染时按当前语言生成警告后缀（T-FIX-2020649 + T-FIX-2020587）。
@@ -12574,7 +12629,9 @@ impl ExportRangeReadout {
                     format!("{seconds:.3}"),
                 ],
             ),
-            Self::Full { seconds: None } => crate::i18n::tr_in(lang, "全曲（空工程 / 无可播内容）"),
+            Self::Full { seconds: None } => {
+                crate::i18n::tr_in(lang, "全曲（无可播内容：没有参与渲染的轨道）")
+            }
             Self::Selection {
                 selection,
                 near_empty,
@@ -12870,14 +12927,21 @@ impl ExportWavDisclosure {
     /// 按 `lang` 把四行动态披露写进 UI（唯一渲染口径）。
     pub(super) fn render_into(&self, ui: &MainWindow, lang: Language) {
         ui.set_export_wav_range_readout(self.range.render(lang).into());
-        ui.set_export_wav_preflight(
-            crate::open::append_export_pending_warning(
-                &self.preflight.render(lang),
-                self.pending_proposals,
-                lang,
-            )
-            .into(),
+        let mut preflight = crate::open::append_export_pending_warning(
+            &self.preflight.render(lang),
+            self.pending_proposals,
+            lang,
         );
+        if let Some(tracks) = &self.render_tracks {
+            let suffix = tracks.render(lang);
+            if !suffix.is_empty() {
+                if !preflight.is_empty() {
+                    preflight.push_str(" · ");
+                }
+                preflight.push_str(&suffix);
+            }
+        }
+        ui.set_export_wav_preflight(preflight.into());
         ui.set_export_wav_measurement(self.measurement.render(lang).into());
         ui.set_export_wav_result(self.result.render(lang).into());
     }
@@ -12930,6 +12994,17 @@ pub(super) fn captured_export_pending_proposals() -> usize {
 /// 仅更新范围读数（范围控件变动时调用，其余三行保持原事实）。
 pub(super) fn set_export_wav_range_readout(ui: &MainWindow, readout: ExportRangeReadout) {
     update_export_wav_disclosure(ui, |disclosure| disclosure.range = readout);
+}
+
+/// 刷新预检/状态栏中的实际参与渲染轨道集合披露（对话框打开、范围变化或预检前）。
+pub(super) fn set_export_wav_render_tracks(ui: &MainWindow, project: &YebanProjectV1) {
+    let disclosure = crate::bridge::project_render_track_disclosure(project);
+    update_export_wav_disclosure(ui, |slot| {
+        slot.render_tracks = Some(ExportRenderTracksFact {
+            participating: disclosure.participating,
+            excluded: disclosure.excluded,
+        });
+    });
 }
 
 /// 语言切换时按新语言重渲染导出披露（不重测、不重导出）。
@@ -13421,6 +13496,82 @@ mod export_range_label_i18n_tests {
         assert_eq!(
             export_duration_overrides(&full, true, None, None),
             (None, None)
+        );
+    }
+}
+
+#[cfg(test)]
+mod t20270102_export_effective_range_tests {
+    use super::{
+        ExportRangeMode, ExportRangeSelection, ExportRenderTracksFact,
+        export_hits_undisclosed_default, export_no_playable_content_reason,
+    };
+    use crate::cli::Language;
+
+    fn full_range() -> ExportRangeSelection {
+        ExportRangeSelection {
+            mode: ExportRangeMode::Full,
+            start_frame: 0,
+            frames: 0,
+            start_seconds: 0.0,
+            duration_seconds: 0.0,
+            section: None,
+            clamp_hint: None,
+            selection_count: None,
+        }
+    }
+
+    /// T-FIX-2020937：全曲留空且无参与渲染轨道时不得未披露落 8 秒兜底；
+    /// 预检与导出点击共用同一判定，显式填写秒数（刻意黑音）仍放行。
+    #[test]
+    fn blank_full_without_playable_content_refuses_by_default() {
+        let full = full_range();
+        assert!(export_hits_undisclosed_default(&full, true, None, None));
+        assert!(export_hits_undisclosed_default(&full, false, None, None));
+        assert!(!export_hits_undisclosed_default(
+            &full,
+            true,
+            None,
+            Some(2.0)
+        ));
+        assert!(!export_hits_undisclosed_default(
+            &full,
+            false,
+            Some(1.5),
+            None
+        ));
+        let mut custom = full_range();
+        custom.mode = ExportRangeMode::Custom;
+        assert!(!export_hits_undisclosed_default(
+            &custom,
+            true,
+            None,
+            Some(2.0)
+        ));
+        let reason = export_no_playable_content_reason();
+        assert!(reason.contains("没有参与渲染的轨道"), "{reason}");
+        assert!(reason.contains("导出时长"), "{reason}");
+    }
+
+    #[test]
+    fn render_track_disclosure_lists_participants_and_excluded() {
+        let fact = ExportRenderTracksFact {
+            participating: vec!["OriginalOnly".to_owned()],
+            excluded: vec!["Narration".to_owned()],
+        };
+        let zh = fact.render(Language::ZhCn);
+        assert!(zh.contains("参与渲染：OriginalOnly"), "{zh}");
+        assert!(zh.contains("已排除：Narration"), "{zh}");
+
+        let silent = ExportRenderTracksFact {
+            participating: Vec::new(),
+            excluded: vec!["OriginalOnly".to_owned(), "Narration".to_owned()],
+        };
+        let zh_silent = silent.render(Language::ZhCn);
+        assert!(zh_silent.contains("参与渲染：无"), "{zh_silent}");
+        assert!(
+            zh_silent.contains("已排除：OriginalOnly、Narration"),
+            "{zh_silent}"
         );
     }
 }

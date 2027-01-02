@@ -1549,13 +1549,67 @@ pub struct SelectionSummary {
     pub end_tick: u64,
 }
 
+/// 工程**实际参与离线渲染**的轨道名披露（T-FIX-2020937）：与可闻范围
+/// 共用同一静音/独奏判定；`participating` 为过滤后仍可发声的渲染轨，
+/// `excluded` 为带内容但被静音/独奏过滤排除的轨。名称按 `track_order` 稳定排序。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectRenderTrackDisclosure {
+    /// 过滤后参与渲染的轨道名。
+    pub participating: Vec<String>,
+    /// 带内容但被静音/独奏过滤排除的轨道名。
+    pub excluded: Vec<String>,
+}
+
+/// 汇总工程实际参与渲染与静音/独奏排除的轨道名（同一有效判定口径）。
+#[must_use]
+pub fn project_render_track_disclosure(project: &YebanProjectV1) -> ProjectRenderTrackDisclosure {
+    let any_solo = project.any_solo_excluding_master();
+    let mut ordered: Vec<EntityId> = Vec::with_capacity(project.tracks.len());
+    let mut seen = std::collections::BTreeSet::new();
+    for id in &project.track_order {
+        if project.tracks.contains_key(id) && seen.insert(*id) {
+            ordered.push(*id);
+        }
+    }
+    for id in project.tracks.keys() {
+        if seen.insert(*id) {
+            ordered.push(*id);
+        }
+    }
+    let mut disclosure = ProjectRenderTrackDisclosure::default();
+    for id in ordered {
+        if id == project.master_bus_track_id {
+            continue;
+        }
+        let Some(track) = project.tracks.get(&id) else {
+            continue;
+        };
+        if track.sampler.is_none() && track.clips.is_empty() {
+            continue;
+        }
+        let audible = project.track_is_audible_with(id, any_solo);
+        let has_audible_content = track.sampler.is_some()
+            || track
+                .clips
+                .values()
+                .any(|placement| project.placement_is_audible(placement));
+        if audible && has_audible_content {
+            disclosure.participating.push(track.name.clone());
+        } else {
+            disclosure.excluded.push(track.name.clone());
+        }
+    }
+    disclosure
+}
+
 /// 零分配计算工程所有非主总线轨道上未静音片段的最远末端 tick（Batch 16 #19：与
 /// `ViewState::from_project(project)?.audible_end_tick()` 逐位一致，免去离线渲染末尾构建整棵 GUI 视图）。
 #[must_use]
 pub fn project_audible_end_tick(project: &YebanProjectV1) -> u64 {
+    let any_solo = project.any_solo_excluding_master();
     let mut max_end = 0u64;
     for (id, track) in &project.tracks {
-        if *id == project.master_bus_track_id || !project.track_is_audible(*id) {
+        if *id == project.master_bus_track_id || !project.track_is_audible_with(*id, any_solo) {
             continue;
         }
         for placement in track.clips.values() {
@@ -13992,6 +14046,103 @@ mod audible_end_solo_tests {
             1_000,
             "被独奏排除的摆放与静音轨不得算入可闻末端"
         );
+    }
+
+    /// T-FIX-2020937：嵌套文件夹子轨 Narration 的 M+S 与三对照（常态/仅静音/
+    /// 仅独奏）必须共用同一可闻范围与参与渲染轨道集合；M+S 时静音优先且
+    /// 独奏过滤排除根轨，可闻末端为 0 且参与渲染集合为空。
+    #[test]
+    fn mute_solo_matrix_range_and_disclosure_match() {
+        use super::project_render_track_disclosure;
+        use yeban_model::project::{ClipPlacement, TrackV3};
+        use yeban_model::{EntityId, TrackKind, YebanProjectV1};
+
+        let mut project = YebanProjectV1::default();
+        let folder_outer = EntityId::new();
+        let folder_inner = EntityId::new();
+        let root_id = EntityId::new();
+        let child_id = EntityId::new();
+        let mut folder_outer_track = TrackV3 {
+            id: folder_outer,
+            name: "Folder2".to_owned(),
+            ..TrackV3::default()
+        };
+        folder_outer_track.folder_collapsed = Some(false);
+        project.tracks.insert(folder_outer, folder_outer_track);
+        let folder_inner_track = TrackV3 {
+            id: folder_inner,
+            name: "Folder1".to_owned(),
+            folder_id: Some(folder_outer),
+            ..TrackV3::default()
+        };
+        project.tracks.insert(folder_inner, folder_inner_track);
+        let root_clip = EntityId::new();
+        let child_clip = EntityId::new();
+        let mut root = TrackV3 {
+            id: root_id,
+            name: "OriginalOnly".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        root.clips.insert(
+            EntityId::new(),
+            ClipPlacement {
+                id: EntityId::new(),
+                clip_id: root_clip,
+                start_tick: 0,
+                duration_ticks: 1_920,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(root_id, root);
+        let mut narration = TrackV3 {
+            id: child_id,
+            name: "Narration".to_owned(),
+            kind: TrackKind::Midi,
+            folder_id: Some(folder_inner),
+            ..TrackV3::default()
+        };
+        narration.clips.insert(
+            EntityId::new(),
+            ClipPlacement {
+                id: EntityId::new(),
+                clip_id: child_clip,
+                start_tick: 0,
+                duration_ticks: 960,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(child_id, narration);
+        project.track_order = vec![folder_outer, folder_inner, root_id, child_id];
+
+        // 常态：两轨均参与，末端取最长根轨 1920。
+        assert_eq!(project_audible_end_tick(&project), 1_920);
+        let normal = project_render_track_disclosure(&project);
+        assert_eq!(normal.participating, vec!["OriginalOnly", "Narration"]);
+        assert!(normal.excluded.is_empty());
+
+        // 仅 Narration 静音：根轨仍是 OriginalOnly，末端 1920。
+        project.tracks.get_mut(&child_id).unwrap().mute = true;
+        assert_eq!(project_audible_end_tick(&project), 1_920);
+        let mute_only = project_render_track_disclosure(&project);
+        assert_eq!(mute_only.participating, vec!["OriginalOnly"]);
+        assert_eq!(mute_only.excluded, vec!["Narration"]);
+
+        // 仅 Narration 独奏：根轨被独奏排除，只剩子轨 960。
+        project.tracks.get_mut(&child_id).unwrap().mute = false;
+        project.tracks.get_mut(&child_id).unwrap().solo = true;
+        assert_eq!(project_audible_end_tick(&project), 960);
+        let solo_only = project_render_track_disclosure(&project);
+        assert_eq!(solo_only.participating, vec!["Narration"]);
+        assert_eq!(solo_only.excluded, vec!["OriginalOnly"]);
+
+        // Narration 同时 mute+solo：静音优先，独奏仍排除根轨 -> 无参与渲染轨道。
+        project.tracks.get_mut(&child_id).unwrap().mute = true;
+        project.tracks.get_mut(&child_id).unwrap().solo = true;
+        assert_eq!(project_audible_end_tick(&project), 0);
+        let mute_solo = project_render_track_disclosure(&project);
+        assert!(mute_solo.participating.is_empty());
+        assert_eq!(mute_solo.excluded, vec!["OriginalOnly", "Narration"]);
     }
 }
 

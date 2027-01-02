@@ -9259,3 +9259,20 @@ msgstr "Coller refusé : la piste cible {} est gelée, les clips ({}) ne peuvent
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "Coller sans effet : le presse-papiers ne contient aucun clip copié. Sélectionnez des clips puis appuyez sur Ctrl+C."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Morceau entier (aucun contenu lisible : aucune piste ne participe au rendu)"
+
+msgid "参与渲染：{}"
+msgstr "Rendu : {}"
+
+msgid "（已排除：{}）"
+msgstr "(exclues : {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "Le morceau entier n'a aucun contenu lisible : après filtrage muet/solo, aucune piste ne participe au rendu. Ajustez muet/solo ou saisissez une durée explicite en secondes pour exporter du silence."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Ajustez muet/solo ou saisissez une durée explicite en secondes pour exporter du silence, puis réessayez"
+

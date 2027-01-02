@@ -9259,3 +9259,20 @@ msgstr "Pegado rechazado: la pista de destino {} está congelada, los clips ({})
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "El pegado no surtió efecto: el portapapeles no contiene clips copiados. Selecciona clips y pulsa Ctrl+C primero."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Canción completa (sin contenido reproducible: ninguna pista participa en la renderización)"
+
+msgid "参与渲染：{}"
+msgstr "Renderizando: {}"
+
+msgid "（已排除：{}）"
+msgstr "(excluidas: {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "La canción completa no tiene contenido reproducible: tras el filtrado de silencio/solo ninguna pista participa en la renderización. Ajuste silencio/solo o indique una duración explícita en segundos para exportar silencio."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Ajuste silencio/solo o indique una duración explícita en segundos para exportar silencio y vuelva a intentarlo"
+

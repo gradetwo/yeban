@@ -9260,3 +9260,20 @@ msgstr "Paste refused: target track {} is frozen; clips ({}) cannot be pasted on
 
 msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
 msgstr "Paste had no effect: the clipboard contains no copied clips. Select clips and press Ctrl+C first."
+
+# --- export render tracks i18n (T-FIX-2020937) ---
+msgid "全曲（无可播内容：没有参与渲染的轨道）"
+msgstr "Full song (no playable content: no tracks take part in rendering)"
+
+msgid "参与渲染：{}"
+msgstr "Rendering: {}"
+
+msgid "（已排除：{}）"
+msgstr "(excluded: {})"
+
+msgid "全曲没有可播放内容：静音/独奏过滤后没有参与渲染的轨道；请调整静音/独奏，或在导出时长中明确填写秒数以导出静音。"
+msgstr "The full song has no playable content: after mute/solo filtering no tracks take part in rendering. Adjust mute/solo, or enter an explicit duration in seconds to export silence."
+
+msgid "调整静音/独奏，或在导出时长中明确填写秒数以导出静音后重试"
+msgstr "Adjust mute/solo, or enter an explicit duration in seconds to export silence, then retry"
+
