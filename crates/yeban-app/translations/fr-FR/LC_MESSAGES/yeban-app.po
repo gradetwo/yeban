@@ -8959,3 +8959,9 @@ msgstr "Réglage groupé de la vélocité : {} note(s) limitée(s) au maximum 12
 
 msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
 msgstr "Réglage groupé de la vélocité : {} note(s) limitée(s) au minimum 0 ; les écarts relatifs de vélocité ont été compressés"
+
+msgid "导出被拒绝：目标文件名 `{}` 不合法（{}）。请更换文件名后重试 —— 未写出任何字节，也没有留下临时文件。"
+msgstr "Export refusé : le nom de fichier cible `{}` est invalide ({}). Renommez le fichier et réessayez — aucun octet n'a été écrit et aucun fichier temporaire n'a été laissé."
+
+msgid "更换为合法的导出文件名后重试。"
+msgstr "Choisissez un nom de fichier d'export valide et réessayez."

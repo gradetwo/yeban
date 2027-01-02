@@ -371,6 +371,32 @@ pub fn ensure_export_suffix_supported(path: &std::path::Path) -> Result<(), WavE
     )))
 }
 
+/// 目标文件名平台校验门（T-FIX-2021407）：Windows 上非法文件名（非法字符/
+/// 保留名/尾随点空格/超长）在渲染与落盘前响亮拒绝且零残留。临时文件名由
+/// 目标文件名拼成，冒号会被 NTFS 解释为备用数据流分隔符，先建临时文件再
+/// 失败会留下 0 B 主文件与 ADS 临时 WAV；故校验必须先于一切临时文件创建，
+/// 且覆盖全部容器（WAV/BW64/MP3/OGG/FLAC 共用此门）。非 Windows 平台上
+/// 冒号等字符合法，不拒绝。
+pub fn ensure_export_file_name_valid(path: &Path) -> Result<(), WavExportError> {
+    ensure_export_file_name_valid_for(path, cfg!(windows))
+}
+
+fn ensure_export_file_name_valid_for(path: &Path, windows: bool) -> Result<(), WavExportError> {
+    if !windows {
+        return Ok(());
+    }
+    let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+        return Ok(());
+    };
+    match yeban_model::path_limits::windows_file_name_violation(file_name) {
+        Some(reason) => Err(WavExportError::InvalidFileName {
+            path: path.to_path_buf(),
+            reason,
+        }),
+        None => Ok(()),
+    }
+}
+
 /// 导出参数（秒数／采样率／声道／位深／种子）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WavExportOptions {
@@ -1184,6 +1210,15 @@ pub enum WavExportError {
         /// 当前工程的采样率（Hz）。
         project: u32,
     },
+    /// T-FIX-2021407：目标文件名在目标平台上非法（Windows 非法字符/保留名/
+    /// 尾随点空格等）。渲染与落盘前响亮拒绝，零残留；绝不先建临时文件再失败
+    /// （冒号会被 NTFS 解释为备用数据流，留下 0 B 主文件与 ADS 临时 WAV）。
+    InvalidFileName {
+        /// 调用方给的目标路径（用户可见的落点）。
+        path: PathBuf,
+        /// 具体违反哪条文件名规则（人读）。
+        reason: String,
+    },
 }
 
 impl WavExportError {
@@ -1200,6 +1235,7 @@ impl WavExportError {
             | Self::Plugin(_)
             | Self::PathTooLong { .. }
             | Self::BitDepthNotSupported { .. }
+            | Self::InvalidFileName { .. }
             | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
             Self::Cancelled => "CANCELLED",
         }
@@ -1250,6 +1286,11 @@ impl WavExportError {
                     project.to_string(),
                     project.to_string(),
                 ],
+            ),
+            Self::InvalidFileName { path, reason } => trf_in(
+                lang,
+                "导出被拒绝：目标文件名 `{}` 不合法（{}）。请更换文件名后重试 —— 未写出任何字节，也没有留下临时文件。",
+                &[path.display().to_string(), detail(reason)],
             ),
             Self::Cancelled => tr_in(lang, "导出已取消（目标文件未改动）"),
             Self::TargetExists { path } => trf_in(
@@ -1306,6 +1347,12 @@ impl core::fmt::Display for WavExportError {
             Self::SampleRateMismatch { requested, project } => write!(
                 formatter,
                 "导出采样率 {requested} Hz 与工程采样率 {project} Hz 不一致。请按工程率 {project} Hz 导出；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+            ),
+            Self::InvalidFileName { path, reason } => write!(
+                formatter,
+                "导出被拒绝：目标文件名 `{}` 不合法（{reason}）。请更换文件名后重试 —— \
+                 未写出任何字节，也没有留下临时文件。",
+                path.display()
             ),
             Self::Cancelled => formatter.write_str("导出已取消（目标文件未改动）"),
             Self::TargetExists { path } => {
@@ -1818,6 +1865,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     ensure_export_frames(options.frames)?;
     // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
     let planned_container = planned_export_container(target.path(), options.container)?;
+    ensure_export_file_name_valid(target.path())?;
     let unmuted = unmute_master_for_export(project);
     let project: &YebanProjectV1 = unmuted.as_ref().unwrap_or(project);
     if wav_export_cancelled(cancel.as_ref()) {
@@ -2592,6 +2640,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     ensure_export_frames(options.frames)?;
     // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
     let planned_container = planned_export_container(path, options.container)?;
+    ensure_export_file_name_valid(path)?;
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
             Ok(_) => {
@@ -3197,6 +3246,7 @@ fn write_interleaved_wav_to_target_with_adm_cancellable(
     known_true_peak_dbtp: Option<f32>,
 ) -> Result<WavWriteOutcome, WavExportError> {
     let is_cancelled = || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire));
+    ensure_export_file_name_valid(target.path())?;
     ensure_bit_depth_supported(container, bit_depth)?;
     if is_cancelled() {
         return Err(WavExportError::Cancelled);
@@ -3380,6 +3430,7 @@ fn write_lossy_to_target(
     if is_cancelled() {
         return Err(WavExportError::Cancelled);
     }
+    ensure_export_file_name_valid(target.path())?;
     let path = target.path().to_path_buf();
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -3476,6 +3527,7 @@ fn write_bw64_to_target(
         None,
         adm.cloned().unwrap_or_default(),
     );
+    ensure_export_file_name_valid(&path)?;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());
@@ -3760,5 +3812,72 @@ mod tests {
         assert!(err.contains("172848000"), "{err}");
         assert!(err.contains("172800000"), "{err}");
         assert!(validate_export_frames(MAX_EXPORT_FRAMES + 1).is_err());
+    }
+}
+
+#[cfg(test)]
+mod t2021407_tests {
+    use super::*;
+
+    fn dir_entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// T-FIX-2021407：Windows 非法文件名在落盘前响亮拒绝且零残留
+    /// （不得留下 0 B 主文件、ADS 或临时 WAV）。判据以 windows=true 注入，
+    /// 在任何平台上都可测；生产入口传 `cfg!(windows)`。
+    #[test]
+    fn windows_illegal_export_names_rejected_with_zero_residue() {
+        let dir = std::env::temp_dir().join(format!("yeban-t2021407-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [
+            "bad:name.wav",
+            "a|b.mp3",
+            "CON.wav",
+            "name.flac ",
+            "name.ogg.",
+        ] {
+            let path = dir.join(name);
+            let error = ensure_export_file_name_valid_for(&path, true)
+                .expect_err("Windows 非法文件名必须被拒绝");
+            assert!(
+                matches!(error, WavExportError::InvalidFileName { .. }),
+                "{name}: {error}"
+            );
+            assert_eq!(error.code(), "INVALID_PARAMETER_RANGE");
+        }
+        assert_eq!(dir_entries(&dir), Vec::<String>::new(), "拒绝必须零残留");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 合法名（含中文、空格、下划线）精确导出：落盘名逐字一致、无临时残留。
+    #[test]
+    fn legal_export_name_with_chinese_space_underscore_exports_exactly() {
+        let dir = std::env::temp_dir().join(format!("yeban-t2021407-ok-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("中文 混音_最终版.wav");
+        ensure_export_file_name_valid_for(&path, true).expect("合法名不得被拒绝");
+        let samples = [0.25_f32, -0.5, 0.75, -1.0].repeat(8);
+        let written = write_interleaved_wav_to_target_with_adm(
+            WavWriteTarget::CreateNew(&path),
+            &samples,
+            2,
+            48_000,
+            1,
+            BitDepth::Int16,
+            ExportContainer::Wav,
+            None,
+        )
+        .expect("合法名导出必须成功");
+        assert!(written.bytes > 44, "bytes={}", written.bytes);
+        assert_eq!(dir_entries(&dir), vec!["中文 混音_最终版.wav".to_owned()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

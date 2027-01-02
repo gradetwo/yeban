@@ -8959,3 +8959,9 @@ msgstr "Ajuste de velocidade em lote: {} nota(s) limitada(s) ao máximo 127; as 
 
 msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
 msgstr "Ajuste de velocidade em lote: {} nota(s) limitada(s) ao mínimo 0; as diferenças relativas de velocidade foram comprimidas"
+
+msgid "导出被拒绝：目标文件名 `{}` 不合法（{}）。请更换文件名后重试 —— 未写出任何字节，也没有留下临时文件。"
+msgstr "Exportação recusada: o nome do arquivo de destino `{}` é inválido ({}). Renomeie o arquivo e tente novamente — nenhum byte foi gravado e nenhum arquivo temporário foi deixado."
+
+msgid "更换为合法的导出文件名后重试。"
+msgstr "Use um nome de arquivo de exportação válido e tente novamente."

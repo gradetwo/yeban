@@ -5,12 +5,6 @@ use super::ContainerError;
 /// 单个条目名的字节上限。
 pub const MAX_ENTRY_NAME_BYTES: usize = 4096;
 
-/// Windows 保留设备名（大小写不敏感；含扩展名时按主干匹配，因为 `CON.txt` 同样是设备）。
-const WINDOWS_RESERVED_NAMES: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-];
-
 /// 把 ZIP 条目的原始名字判定为**安全相对路径**，或返回拒绝原因。
 pub fn normalize_entry_name(raw: &str) -> Result<String, ContainerError> {
     if raw.is_empty() {
@@ -81,7 +75,7 @@ pub fn normalize_entry_name(raw: &str) -> Result<String, ContainerError> {
                 name: raw.to_owned(),
             });
         }
-        if is_windows_reserved_device(segment) {
+        if crate::path_limits::is_windows_reserved_device_name(segment) {
             return Err(ContainerError::WindowsReservedName {
                 name: raw.to_owned(),
             });
@@ -92,15 +86,4 @@ pub fn normalize_entry_name(raw: &str) -> Result<String, ContainerError> {
         normalized.push_str(segment);
     }
     Ok(normalized)
-}
-
-/// 段的主干（第一个 `.` 之前的部分）是否为 Windows 保留设备名。
-fn is_windows_reserved_device(segment: &str) -> bool {
-    let stem = match segment.split('.').next() {
-        Some(stem) => stem,
-        None => segment,
-    };
-    WINDOWS_RESERVED_NAMES
-        .iter()
-        .any(|reserved| stem.eq_ignore_ascii_case(reserved))
 }

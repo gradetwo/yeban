@@ -7814,7 +7814,13 @@ pub fn wire_module_actions_with_shared(
             }
             // T-FIX-2019878 G：参数校验先于覆盖确认——采样率/位深组合非法时
             // 先报参数错误（带稳定错误码，D），不得先问覆盖。
-            let param_rejection = if wav_options.sample_rate != project.sample_rate().hz() {
+            // T-FIX-2021407：文件名平台校验同样先于覆盖确认——非法名（如冒号）
+            // 响亮拒绝且零残留，不得先问覆盖、更不得建临时文件后失败。
+            let param_rejection = if let Err(error) =
+                crate::export_wav::ensure_export_file_name_valid(&target)
+            {
+                Some(error)
+            } else if wav_options.sample_rate != project.sample_rate().hz() {
                 Some(crate::export_wav::WavExportError::SampleRateMismatch {
                     requested: wav_options.sample_rate,
                     project: project.sample_rate().hz(),
