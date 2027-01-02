@@ -5383,6 +5383,38 @@ pub fn clipboard_paste_kind_mismatch_reason(
     format!("{clip_label}不能粘贴到{track_label}，请先选中一条{need_label}再粘贴")
 }
 
+/// T-FIX-2020996：为复制出的 placement cue 分配工程内唯一编号；非空编号才受
+/// 唯一性约束，冲突时依次尝试 `<原号>-2`、`<原号>-3`…，并同步写入本批 used。
+fn unique_placement_cue_number(
+    project: &yeban_model::YebanProjectV1,
+    used: &mut std::collections::BTreeSet<String>,
+    original: &str,
+) -> String {
+    let mut candidate = original.to_owned();
+    let mut suffix = 2u32;
+    loop {
+        let key = yeban_model::PlacementCue::number_uniqueness_key(&candidate);
+        let taken = match key.as_deref() {
+            Some(key) => {
+                used.contains(key)
+                    || project.placement_cues.values().any(|cue| {
+                        yeban_model::PlacementCue::number_uniqueness_key(&cue.number).as_deref()
+                            == Some(key)
+                    })
+            }
+            None => false,
+        };
+        if !taken {
+            if let Some(key) = key {
+                used.insert(key);
+            }
+            return candidate;
+        }
+        candidate = format!("{original}-{suffix}");
+        suffix += 1;
+    }
+}
+
 /// 一组剪贴板条目 ⇒ 待提交 ops：资产校验 + 相对轨落点（见上）。
 pub fn clipboard_paste_ops_for_entries(
     entries: &[(
@@ -5399,6 +5431,40 @@ pub fn clipboard_paste_ops_for_entries(
     anchor_track_id: yeban_model::EntityId,
     anchor_tick: u64,
 ) -> Result<(Vec<yeban_model::ops::Op>, Vec<yeban_model::EntityId>), ClipboardPasteError> {
+    clipboard_paste_ops_for_entries_with_cues(
+        entries,
+        assets,
+        display_tracks,
+        anchor_track_id,
+        anchor_tick,
+        None,
+    )
+    .map(|(ops, ids, _)| (ops, ids))
+}
+
+fn clipboard_paste_ops_for_entries_with_cues(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+        yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
+    )],
+    assets: &std::collections::BTreeMap<
+        yeban_model::AssetHash,
+        yeban_model::project::AssetMetadata,
+    >,
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
+    anchor_track_id: yeban_model::EntityId,
+    anchor_tick: u64,
+    project: Option<&yeban_model::YebanProjectV1>,
+) -> Result<
+    (
+        Vec<yeban_model::ops::Op>,
+        Vec<yeban_model::EntityId>,
+        Vec<(String, String)>,
+    ),
+    ClipboardPasteError,
+> {
     if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
         return Err(ClipboardPasteError::MissingAsset(missing));
     }
@@ -5422,14 +5488,32 @@ pub fn clipboard_paste_ops_for_entries(
         .unwrap_or(0);
     let mut ops = Vec::new();
     let mut new_ids = Vec::new();
+    let mut renumbered = Vec::new();
+    let mut used = std::collections::BTreeSet::new();
     for ((entry, base, _, cue), (track_id, _)) in sorted {
         let start_tick = anchor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
+        let cue_copy = cue.as_ref().map(|cue| {
+            let mut copy = cue.clone();
+            if let Some(project) = project {
+                let allocated = unique_placement_cue_number(project, &mut used, &cue.number);
+                if allocated != cue.number {
+                    renumbered.push((cue.number.clone(), allocated.clone()));
+                }
+                copy.number = allocated;
+            }
+            copy
+        });
         let (mut entry_ops, placement_id) =
-            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick, cue.as_ref());
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick, cue_copy.as_ref());
         new_ids.push(placement_id);
         ops.append(&mut entry_ops);
     }
-    Ok((ops, new_ids))
+    Ok((ops, new_ids, renumbered))
+}
+
+thread_local! {
+    static LAST_PASTED_CUE_RENUMBERS: std::cell::RefCell<Vec<(String, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// 粘贴到**当前选中轨**的播放头位置（**一步**撤销）。返回 `false` = 无剪贴板/无目标轨。
@@ -5459,12 +5543,13 @@ pub fn clipboard_paste(
     if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
         return false;
     }
-    let (ops, new_ids) = match clipboard_paste_ops_for_entries(
+    let (ops, new_ids, renumbered_cues) = match clipboard_paste_ops_for_entries_with_cues(
         &entries,
         &project.assets,
         &clipboard_paste_display_tracks(project),
         track_id,
         playhead_tick(ui),
+        Some(project),
     ) {
         Ok(built) => built,
         Err(ClipboardPasteError::MissingAsset(missing)) => {
@@ -5497,6 +5582,7 @@ pub fn clipboard_paste(
     if port.commit_ops(now_ms(), "paste clip", ops).is_err() {
         return false;
     }
+    LAST_PASTED_CUE_RENUMBERS.with(|slot| *slot.borrow_mut() = renumbered_cues);
     let new_ids: Vec<String> = new_ids.iter().map(ToString::to_string).collect();
     let primary = new_ids.first().cloned().unwrap_or_default();
     apply_clip_selection(ui, &new_ids, &primary);
@@ -6018,6 +6104,11 @@ pub fn clipboard_paste_from_context(
         PasteRoute::Automation => clipboard_paste_automation(ui, port, project) > 0,
         PasteRoute::Clip => {
             let ok = clipboard_paste(ui, port, project);
+            let cue_renumbers = if ok {
+                LAST_PASTED_CUE_RENUMBERS.with(|slot| slot.borrow().clone())
+            } else {
+                Vec::new()
+            };
             // 缺资产拒绝已由 clipboard_paste 给出具体原因，不以通用回执覆盖。
             let missing_asset = !ok
                 && CLIP_CLIPBOARD.with(|cell| {
@@ -6078,18 +6169,29 @@ pub fn clipboard_paste_from_context(
                 } else {
                     None
                 };
+                let renumber_disclosure = if cue_renumbers.is_empty() {
+                    String::new()
+                } else {
+                    let pairs: Vec<String> = cue_renumbers
+                        .iter()
+                        .take(6)
+                        .map(|(old, new)| format!("{old}→{new}"))
+                        .collect();
+                    let more = if cue_renumbers.len() > 6 { "…" } else { "" };
+                    format!("，已自动重编号：{}{more}", pairs.join("、"))
+                };
                 match (pasted_cues > 0, rate_disclosure) {
                     (true, Some(disclosure)) => report_notice(
                         ui,
                         &format!(
-                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号；{disclosure}）"
+                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue{renumber_disclosure}；{disclosure}）"
                         ),
                         false,
                     ),
                     (true, None) => report_notice(
                         ui,
                         &format!(
-                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号）"
+                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue{renumber_disclosure}）"
                         ),
                         false,
                     ),
