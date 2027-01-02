@@ -2516,9 +2516,10 @@ fn sim_failure_fault(
 
 /// Rewrite a compile fault's attribution to the op the caller actually
 /// submitted: `opIndex` is the submitted index, and a multiselect member
-/// failure names the batch field and the offending id
-/// (ISS-MYA1Z0LN-675E12; previously the expansion position leaked as
-/// `opIndex` and `field`/`received` pointed at the envelope).
+/// failure names the batch field, its element index/path
+/// (`ops[i].placementIds[j]`) and the offending id — never the envelope
+/// `clipId` (ISS-MYA1Z0LN-675E12, ISS-MYB5ZOI0-F7CCCF; previously the
+/// expansion position leaked as `opIndex` and the element was unnamed).
 fn attribute_fault(fault: Fault, origin: &OpOrigin) -> Fault {
     match fault {
         Fault::Domain {
@@ -2531,11 +2532,26 @@ fn attribute_fault(fault: Fault, origin: &OpOrigin) -> Fault {
             }
             if let Some(Value::Object(obj)) = data.as_mut() {
                 obj.insert("opIndex".to_owned(), Value::from(origin.source_index));
-                if let Some((batch_key, id)) = &origin.batch {
+                if let Some((batch_key, batch_index, id)) = &origin.batch {
                     obj.insert("field".to_owned(), Value::from(*batch_key));
+                    obj.insert(
+                        "path".to_owned(),
+                        Value::from(format!(
+                            "ops[{}].{}[{}]",
+                            origin.source_index, batch_key, batch_index
+                        )),
+                    );
                     obj.insert("received".to_owned(), Value::from(id.clone()));
                     obj.insert("batchField".to_owned(), Value::from(*batch_key));
                     obj.insert("batchId".to_owned(), Value::from(id.clone()));
+                    obj.insert("batchIndex".to_owned(), Value::from(*batch_index));
+                    let id_key = if *batch_key == "placementIds" {
+                        "placementId"
+                    } else {
+                        "trackId"
+                    };
+                    obj.entry(id_key.to_owned())
+                        .or_insert_with(|| Value::from(id.clone()));
                 }
             }
             Fault::Domain {
@@ -4432,16 +4448,19 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
 }
 
 /// Where an expanded op came from in the caller's submitted `ops[]`:
-/// the submitted index, plus the batch key/id when it was expanded from
-/// a `placementIds`/`trackIds` multiselect (ISS-MYA1Z0LN-675E12: error
-/// attribution must name the submitted op, not the expansion position).
+/// the submitted index, plus the batch key, element index and id when it
+/// was expanded from a `placementIds`/`trackIds` multiselect
+/// (ISS-MYA1Z0LN-675E12, ISS-MYB5ZOI0-F7CCCF: error attribution must
+/// name the submitted op and exact batch element, not the expansion
+/// position).
 #[derive(Clone, Debug)]
 pub struct OpOrigin {
     /// Index in the caller's submitted `ops[]`.
     pub source_index: usize,
-    /// Batch key (`placementIds`/`trackIds`) and this member's id, when
-    /// expanded from a multiselect op.
-    pub batch: Option<(&'static str, String)>,
+    /// Batch key (`placementIds`/`trackIds`), the element's index in that
+    /// submitted array, and this member's id, when expanded from a
+    /// multiselect op.
+    pub batch: Option<(&'static str, usize, String)>,
 }
 
 /// 同 [`parse_ops`]，空数组类错误按会话语言（ISS-MY9ZQ5B1-D2583A）。
@@ -4483,7 +4502,7 @@ pub fn parse_ops_attributed_with_locale(
                             annotate_parse_failure(
                                 &mut fault,
                                 item,
-                                single.batch.as_ref().map(|(key, _)| *key),
+                                single.batch.as_ref().map(|(key, _, _)| *key),
                             );
                             collect_parse_failure(&mut failures, index, fault, single.batch);
                         }
@@ -4511,7 +4530,7 @@ pub fn parse_ops_attributed_with_locale(
 /// identical errors / a 285246-char response).
 struct ExpandedNoteOp {
     value: Value,
-    batch: Option<(&'static str, String)>,
+    batch: Option<(&'static str, usize, String)>,
 }
 
 /// Bounded sample of affected ids disclosed on a collapsed batch error;
@@ -4562,9 +4581,9 @@ fn collect_parse_failure(
     failures: &mut Vec<CollectedParseFailure>,
     index: usize,
     fault: Fault,
-    batch: Option<(&'static str, String)>,
+    batch: Option<(&'static str, usize, String)>,
 ) {
-    let Some((batch_key, id)) = batch else {
+    let Some((batch_key, _, id)) = batch else {
         failures.push(CollectedParseFailure::plain(index, fault));
         return;
     };
@@ -4699,7 +4718,7 @@ fn expand_batch_note_op(
     }
     let mut seen = BTreeSet::new();
     let mut out = Vec::with_capacity(ids.len());
-    for id_val in ids {
+    for (element_index, id_val) in ids.iter().enumerate() {
         let Some(id_str) = id_val.as_str() else {
             return Err(Fault::invalid_param_msg(locale.render(
                 Msg::OpsBatchEntryNotString,
@@ -4723,7 +4742,7 @@ fn expand_batch_note_op(
         cloned.insert(single_key.to_owned(), Value::from(id_str));
         out.push(ExpandedNoteOp {
             value: Value::Object(cloned),
-            batch: Some((batch_key, id_str.to_owned())),
+            batch: Some((batch_key, element_index, id_str.to_owned())),
         });
     }
     Ok(out)
@@ -4766,6 +4785,9 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "clipId",
                             "placementId",
                             "batchField",
+                            "batchId",
+                            "batchIndex",
+                            "path",
                             "affectedIdCount",
                             "lane",
                             "min",
@@ -4790,6 +4812,9 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "unsupportedFields",
                             "supportedFields",
                             "batchField",
+                            "batchId",
+                            "batchIndex",
+                            "path",
                             "affectedIdCount",
                             "affectedIdsSample",
                             "affectedIdsTruncated",
