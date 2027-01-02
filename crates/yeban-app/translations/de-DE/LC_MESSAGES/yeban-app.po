@@ -9330,3 +9330,18 @@ msgstr "Unbekannter Exportbereich `{}`; wählen Sie Gesamtsong / Loop / ausgewä
 
 msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
 msgstr "Unbekannter Exportbereich `{requested}`; wählen Sie Gesamtsong / Loop / ausgewählten Clip / benutzerdefinierten Anfang-Ende / Abschnitt / Cue-Bereich."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "Stapelweises Löschen von Spuren wurde abgelehnt: Spur „{}“ ist eingefroren; tauen Sie sie zuerst auf"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "Stapelweises Löschen von Spuren wurde abgelehnt: {} Spuren sind eingefroren ({}); tauen Sie sie zuerst auf"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "Stapelweises Löschen von Spuren wurde abgelehnt: Die ausgewählten Spuren können gerade nicht gelöscht werden; prüfen Sie die Auswahl und versuchen Sie es erneut."
+
+msgid "主总线（Master）不可删除"
+msgstr "Die Master-Bus-Spur (Master) kann nicht gelöscht werden"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "In diesem Projekt gibt es keine anzeigbaren Spuren zum Löschen"

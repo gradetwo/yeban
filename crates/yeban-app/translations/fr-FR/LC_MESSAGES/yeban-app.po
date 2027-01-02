@@ -9330,3 +9330,18 @@ msgstr "Plage d'export inconnue `{}` ; choisissez morceau entier / boucle / clip
 
 msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
 msgstr "Plage d'export inconnue `{requested}` ; choisissez morceau entier / boucle / clip sélectionné / début-fin personnalisés / section / plage de cue."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "La suppression groupée des pistes a été refusée : la piste « {} » est gelée ; dégelez-la d’abord"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "La suppression groupée des pistes a été refusée : {} pistes sont gelées ({}) ; dégelez-les d’abord"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "La suppression groupée des pistes a été refusée : les pistes sélectionnées ne peuvent pas être supprimées pour le moment ; vérifiez la sélection et réessayez."
+
+msgid "主总线（Master）不可删除"
+msgstr "Le bus maître (Master) ne peut pas être supprimé"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "Aucune piste affichable dans ce projet à supprimer"

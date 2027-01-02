@@ -3502,23 +3502,129 @@ pub fn track_delete_ops_on(
     }])
 }
 
+/// 批量删轨前收集所有会被冻结守卫拒绝的轨道：选中冻结轨本身、与选中轨
+/// 相连的路由边另一端的冻结轨、映射到这些相连边 SendGain 的冻结宏轨。
+/// 去重后按显示轨顺序排列，拒绝文案才能逐条点名而不是只报第一条。
+fn track_delete_frozen_blockers(project: &YebanProjectV1, track_ids: &[EntityId]) -> Vec<EntityId> {
+    let mut blockers = Vec::new();
+    let mut push = |id: EntityId| {
+        if !blockers.contains(&id) {
+            blockers.push(id);
+        }
+    };
+    for track_id in track_ids {
+        let Some(track) = project.tracks.get(track_id) else {
+            continue;
+        };
+        if track.is_frozen() {
+            push(*track_id);
+        }
+        let mut incident_edges = Vec::new();
+        for edge in project.routing_graph.edges.values() {
+            if edge.source_node != *track_id && edge.destination_node != *track_id {
+                continue;
+            }
+            incident_edges.push(edge.id);
+            for endpoint in [edge.source_node, edge.destination_node] {
+                if project
+                    .tracks
+                    .get(&endpoint)
+                    .is_some_and(|track| track.is_frozen())
+                {
+                    push(endpoint);
+                }
+            }
+        }
+        for (macro_id, macro_track) in &project.tracks {
+            if !macro_track.is_frozen() {
+                continue;
+            }
+            let touches_incident = macro_track.macros.iter().any(|macro_parameter| {
+                macro_parameter.mappings.iter().any(|mapping| {
+                    matches!(
+                        mapping.target,
+                        AutomationTarget::SendGain { edge_id, .. }
+                            if incident_edges.contains(&edge_id)
+                    )
+                })
+            });
+            if touches_incident {
+                push(*macro_id);
+            }
+        }
+    }
+    let order: BTreeMap<EntityId, usize> = project
+        .display_track_ids()
+        .into_iter()
+        .enumerate()
+        .map(|(index, id)| (id, index))
+        .collect();
+    blockers.sort_by_key(|id| order.get(id).copied().unwrap_or(usize::MAX));
+    blockers
+}
+
+/// 冻结拒绝的唯一文案出口：一条前缀、中文/当前 locale、只用轨名，绝不把
+/// 内部 ULID 或英文 ModelError 原文带进 toast / module-receipt。
+fn track_delete_frozen_rejection(project: &YebanProjectV1, blockers: &[EntityId]) -> String {
+    let lang = crate::host::current_language();
+    let names: Vec<String> = blockers
+        .iter()
+        .filter_map(|id| project.tracks.get(id))
+        .map(|track| track.name.clone())
+        .collect();
+    if names.len() == 1 {
+        return crate::i18n::trf_in(
+            lang,
+            "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻",
+            &[names[0].clone()],
+        );
+    }
+    let separator = if lang == crate::cli::Language::EnUs {
+        ", "
+    } else {
+        "、"
+    };
+    crate::i18n::trf_in(
+        lang,
+        "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻",
+        &[names.len().to_string(), names.join(separator)],
+    )
+}
+
 /// T-FIX-2020528：多选轨道批量删除的 ops 批次。`RemoveTrack` 前置校验要求
 /// `previous_index` 与活文档一致，逐条按原工程构造会因先删轨的索引漂移
 /// 整批被拒（旧批量删除按钮静默无效果的根源）；这里在克隆工程上逐条
 /// 构造并 apply，后一条的索引/子轨/路由快照都以中间态为准。任一目标
-/// 不可删（主总线/不存在）整组响亮拒绝，不产出半成品批次。
+/// 不可删（冻结/主总线/不存在）整组响亮拒绝，不产出半成品批次。
+/// T-FIX-2020976：返回的已是单前缀本地化用户文案（冻结轨按轨名逐条点名），
+/// 调用方直接展示，不再二次拼前缀或暴露内部 id/英文错误。
 pub fn track_delete_ops_for_many(
     project: &YebanProjectV1,
     track_ids: &[EntityId],
 ) -> Result<Vec<Op>, String> {
+    let blockers = track_delete_frozen_blockers(project, track_ids);
+    if !blockers.is_empty() {
+        return Err(track_delete_frozen_rejection(project, &blockers));
+    }
+    let lang = crate::host::current_language();
     let mut sim = project.clone();
     let mut ops = Vec::new();
     for track_id in track_ids {
-        let track_ops = track_delete_ops_on(&sim, sim.tracks.get(track_id))
-            .map_err(|reason| reason.to_owned())?;
+        let track_ops = track_delete_ops_on(&sim, sim.tracks.get(track_id)).map_err(|reason| {
+            crate::i18n::trf_in(
+                lang,
+                "批量删除轨道被拒绝：{}",
+                &[crate::i18n::tr_in(lang, reason)],
+            )
+        })?;
         for op in &track_ops {
-            op.apply(&mut sim)
-                .map_err(|error| crate::trf!("批量删除轨道被拒绝：{}", error))?;
+            op.apply(&mut sim).map_err(|error| {
+                eprintln!("[yeban-app] 批量删除轨道应用失败: {error}");
+                crate::i18n::tr_in(
+                    lang,
+                    "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。",
+                )
+            })?;
         }
         ops.extend(track_ops);
     }

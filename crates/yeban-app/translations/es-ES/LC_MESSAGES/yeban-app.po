@@ -9330,3 +9330,18 @@ msgstr "Rango de exportación desconocido `{}`; elija canción completa / bucle 
 
 msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
 msgstr "Rango de exportación desconocido `{requested}`; elija canción completa / bucle / clip seleccionado / inicio-fin personalizados / sección / rango de cue."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "La eliminación en lote de pistas fue rechazada: la pista «{}» está congelada; descongélala primero"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "La eliminación en lote de pistas fue rechazada: {} pistas están congeladas ({}); descongélalas primero"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "La eliminación en lote de pistas fue rechazada: las pistas seleccionadas no se pueden eliminar en este momento; revisa la selección e inténtalo de nuevo."
+
+msgid "主总线（Master）不可删除"
+msgstr "El bus maestro (Master) no se puede eliminar"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "No hay pistas visibles en este proyecto que eliminar"

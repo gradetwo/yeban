@@ -11127,16 +11127,18 @@ pub(super) fn relabel_eq_curve_info(
 
 /// 写一条**模块级**提示（成功/错误共用状态栏；`error = true` 时同时把成功位清零）。
 pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
+    // 成功提示到达时，清掉上一次遗留的错误 toast（旧错误已不再代表当前结果）；
+    // 错误提示仍按既有规则覆盖/保留。dismiss-toast 会顺带清空底栏回执文本，
+    // 必须先清旧错误、再写入本次回执，否则成功 toast 与底栏 module-receipt
+    // 会一有一无（T-FIX-2020976）。
+    if !error && ui.get_toast_is_error() {
+        crate::toast::dismiss(ui);
+    }
     ui.set_module_status(text.into());
     ui.set_module_status_text(text.into());
     ui.set_module_status_succeeded(!error);
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());
-    // 成功提示到达时，清掉上一次遗留的错误 toast（旧错误已不再代表当前结果）；
-    // 错误提示仍按既有规则覆盖/保留。
-    if !error && ui.get_toast_is_error() {
-        crate::toast::dismiss(ui);
-    }
     // 动作/详情重置在 toast::notify 的 Show 分支单点做（T-FIX-2019629）：
     // info 被未关闭错误挡下时不得误清可见错误 toast 的动作与详情。
     crate::toast::notify(ui, text, error);

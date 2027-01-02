@@ -1627,6 +1627,60 @@ pub(super) fn multi_selected_track_ids(ui: &MainWindow) -> Vec<yeban_model::Enti
         .collect()
 }
 
+/// T-FIX-2020976：多选轨道批量删除的唯一 UI 入口（横幅按钮、Track 菜单与 Del
+/// 共用）。规划/提交/拒绝与成功回执都在这里：拒绝直接展示 bridge 的单前缀
+/// 本地化文案；成功写入与选区数一致的完成回执（toast 与底栏 module-receipt 同文案）。
+pub(super) fn delete_selected_tracks_batch(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    ids: &[yeban_model::EntityId],
+) -> bool {
+    if ids.is_empty() {
+        return false;
+    }
+    let planned =
+        port.with_project(|project| crate::bridge::track_delete_ops_for_many(project, ids));
+    let ops = match planned {
+        Some(Ok(ops)) if !ops.is_empty() => ops,
+        Some(Ok(_)) => {
+            report_notice(
+                ui,
+                &crate::tr!("批量删除轨道没有生效：没有可删除的选中轨道。"),
+                true,
+            );
+            return false;
+        }
+        Some(Err(reason)) => {
+            report_notice(ui, &reason, true);
+            return false;
+        }
+        None => {
+            report_notice(
+                ui,
+                &crate::tr!("批量删除轨道没有生效：当前没有打开工程。"),
+                true,
+            );
+            return false;
+        }
+    };
+    if port
+        .commit_ops(now_ms(), "batch delete selected tracks", ops)
+        .is_err()
+    {
+        report_rejected(ui, "批量删除轨道");
+        return false;
+    }
+    let deleted = ids.len();
+    set_multi_selected_tracks(ui, &[]);
+    report_notice(
+        ui,
+        &crate::trf!("已删除 {} 条选中轨道（Ctrl+Z 可撤销）", deleted),
+        false,
+    );
+    refresh_undo_window(ui, port, true);
+    true
+}
+
 fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     on_ui!(ui, on_track_select_toggle, weak, move |index: i32| {
@@ -1750,44 +1804,7 @@ fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_batch_selected_tracks_delete, weak, port, move || {
         let ui = upgrade_ui!(weak);
         let ids = multi_selected_track_ids(&ui);
-        if ids.is_empty() {
-            return;
-        }
-        // T-FIX-2020528：顺序构造 ops（索引漂移不再整批被拒），失败响亮报告。
-        let planned =
-            port.with_project(|project| crate::bridge::track_delete_ops_for_many(project, &ids));
-        let ops = match planned {
-            Some(Ok(ops)) if !ops.is_empty() => ops,
-            Some(Ok(_)) => {
-                report_notice(
-                    &ui,
-                    &crate::tr!("批量删除轨道没有生效：没有可删除的选中轨道。"),
-                    true,
-                );
-                return;
-            }
-            Some(Err(reason)) => {
-                report_notice(&ui, &crate::trf!("批量删除轨道被拒绝：{}", reason), true);
-                return;
-            }
-            None => {
-                report_notice(
-                    &ui,
-                    &crate::tr!("批量删除轨道没有生效：当前没有打开工程。"),
-                    true,
-                );
-                return;
-            }
-        };
-        if port
-            .commit_ops(now_ms(), "batch delete selected tracks", ops)
-            .is_err()
-        {
-            report_rejected(&ui, "批量删除轨道");
-            return;
-        }
-        set_multi_selected_tracks(&ui, &[]);
-        refresh_undo_window(&ui, &port, true);
+        let _ = delete_selected_tracks_batch(&ui, &port, &ids);
     });
 }
 

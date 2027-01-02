@@ -3144,41 +3144,10 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 删除**当前展示轨**的唯一实现体（按钮 `track-delete` 与 `Del` 键共用）。
 pub(super) fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     // T-FIX-2020528：多选轨道时菜单/Del 删除全部选中轨，不再静默只删聚焦轨。
+    // T-FIX-2020976：与横幅批量删除共用同一入口与回执。
     let multi_ids = multi_selected_track_ids(ui);
     if multi_ids.len() > 1 {
-        let planned = port
-            .with_project(|project| crate::bridge::track_delete_ops_for_many(project, &multi_ids));
-        let ops = match planned {
-            Some(Ok(ops)) if !ops.is_empty() => ops,
-            Some(Ok(_)) => {
-                report_notice(
-                    ui,
-                    &crate::tr!("删除选中轨道没有生效：没有可删除的选中轨道。"),
-                    true,
-                );
-                return false;
-            }
-            Some(Err(reason)) => {
-                report_notice(ui, &crate::trf!("删除选中轨道被拒绝：{}", reason), true);
-                return false;
-            }
-            None => return false,
-        };
-        if port
-            .commit_ops(now_ms(), "batch delete selected tracks", ops)
-            .is_err()
-        {
-            report_rejected(ui, "删除选中轨道");
-            return false;
-        }
-        set_multi_selected_tracks(ui, &[]);
-        report_notice(
-            ui,
-            &crate::trf!("已删除 {} 条选中轨道（Ctrl+Z 可撤销）", multi_ids.len()),
-            false,
-        );
-        refresh_undo_window(ui, port, true);
-        return true;
+        return delete_selected_tracks_batch(ui, port, &multi_ids);
     }
     let (ops_res, deleted) = some_or_return!(
         port.with_project(|project| {

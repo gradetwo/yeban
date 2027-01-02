@@ -9331,3 +9331,18 @@ msgstr "Unknown export range `{}`; choose full song / loop / selected clip / cus
 
 msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
 msgstr "Unknown export range `{requested}`; choose full song / loop / selected clip / custom start-end / section / Cue range."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "Batch track delete was rejected: track “{}” is frozen; unfreeze it first"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "Batch track delete was rejected: {} tracks are frozen ({}); unfreeze them first"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "Batch track delete was rejected: the selected tracks cannot be deleted right now; check the selection and try again."
+
+msgid "主总线（Master）不可删除"
+msgstr "The master bus (Master) cannot be deleted"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "No displayable tracks in this project to delete"

@@ -9330,3 +9330,18 @@ msgstr "Intervalo de exportação desconhecido `{}`; escolha música inteira / l
 
 msgid "未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段 / 自定义起止 / 章节区段 / Cue 区间。"
 msgstr "Intervalo de exportação desconhecido `{requested}`; escolha música inteira / loop / clipe selecionado / início-fim personalizados / seção / intervalo de cue."
+
+msgid "批量删除轨道被拒绝：轨道「{}」已冻结，请先解冻"
+msgstr "A exclusão em lote de faixas foi rejeitada: a faixa “{}” está congelada; descongele-a primeiro"
+
+msgid "批量删除轨道被拒绝：{} 条轨道已冻结（{}），请先解冻"
+msgstr "A exclusão em lote de faixas foi rejeitada: {} faixas estão congeladas ({}); descongele-as primeiro"
+
+msgid "批量删除轨道被拒绝：所选轨道当前不可删除，请检查选择后重试。"
+msgstr "A exclusão em lote de faixas foi rejeitada: as faixas selecionadas não podem ser excluídas agora; verifique a seleção e tente novamente."
+
+msgid "主总线（Master）不可删除"
+msgstr "O bus principal (Master) não pode ser excluído"
+
+msgid "工程里没有可显示的音轨，无法删除"
+msgstr "Não há faixas exibíveis neste projeto para excluir"
