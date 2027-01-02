@@ -5135,7 +5135,7 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
             let ui = try_upgrade_ui!(weak);
             match &*catalog {
                 Ok(cat) => {
-                    let rows = crate::vst3_catalog::rows(&cat.search(query));
+                    let rows = crate::vst3_catalog::rows(&cat.search(query), current_language());
                     ui.set_vst3_catalog_ids(slint::ModelRc::new(slint::VecModel::from(
                         rows.iter()
                             .map(|row| slint::SharedString::from(row.id.clone()))
@@ -5157,12 +5157,10 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
                             .collect::<Vec<_>>(),
                     )));
                     ui.set_vst3_catalog_status(
-                        format!(
-                            "{} 条精选 · 下载走官方地址，安装包在 {} 下",
+                        crate::vst3_catalog::catalog_status_in(
+                            current_language(),
                             rows.len(),
-                            crate::demo_download::cache_root()
-                                .join("vst3-installers")
-                                .display()
+                            &crate::demo_download::cache_root().join("vst3-installers"),
                         )
                         .into(),
                     );

@@ -9238,3 +9238,13 @@ msgstr " ({} au total)"
 # --- MIDI import receipt summary (T-FIX-2021004) ---
 msgid "（新建 {} 轨 / {} 片段 / {} 音符；跳过空轨 {}、控制轨 {}；未映射 program-change {}，按默认音色播放）"
 msgstr "({} pistes / {} clips / {} notes créés ; {} pistes vides / {} de contrôle ignorées ; program-change non associé {} joué avec le timbre par défaut)"
+
+# --- plugin panel catalog i18n (T-FIX-2021451) ---
+msgid "{} 条精选 · 下载走官方地址，安装包在 {} 下"
+msgstr "{} sélections · téléchargements depuis les sites officiels, installateurs dans {}"
+
+msgid "v未注明"
+msgstr "version non précisée"
+
+msgid "控制器／兼容类：不作组件实例化（VST3 正常现象）"
+msgstr "Classe contrôleur/compatibilité : non instanciée comme composant (cas normal pour VST3)"

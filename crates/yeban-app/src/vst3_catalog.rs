@@ -339,19 +339,32 @@ pub struct CatalogRow {
     pub platforms: String,
 }
 
-/// 把检索结果压成界面行。
+/// 目录状态行（T-FIX-2021451）：整句走九语词表，非中文界面不残留中文。
 #[must_use]
-pub fn rows(entries: &[&Entry]) -> Vec<CatalogRow> {
+pub fn catalog_status_in(lang: crate::cli::Language, count: usize, installer_dir: &Path) -> String {
+    crate::i18n::trf_in(
+        lang,
+        "{} 条精选 · 下载走官方地址，安装包在 {} 下",
+        &[count.to_string(), installer_dir.display().to_string()],
+    )
+}
+
+/// 把检索结果压成界面行。版本未注明时按 `lang` 查词表（T-FIX-2021451）。
+#[must_use]
+pub fn rows(entries: &[&Entry], lang: crate::cli::Language) -> Vec<CatalogRow> {
     entries
         .iter()
         .map(|entry| CatalogRow {
             id: entry.id.clone(),
             title: format!("{} · {}", entry.name, entry.developer),
             meta: format!(
-                "{} · {} · v{}",
+                "{} · {} · {}",
                 entry.category,
                 entry.license,
-                entry.version.as_deref().unwrap_or("未注明")
+                entry.version.as_ref().map_or_else(
+                    || crate::i18n::tr_in(lang, "v未注明"),
+                    |version| format!("v{version}"),
+                )
             ),
             platforms: entry
                 .downloads
@@ -366,4 +379,77 @@ pub fn rows(entries: &[&Entry]) -> Vec<CatalogRow> {
                 .join(" / "),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod catalog_i18n_tests {
+    use super::*;
+    use crate::cli::Language;
+
+    fn entry(version: Option<&str>) -> Entry {
+        Entry {
+            id: "demo".to_owned(),
+            name: "Demo".to_owned(),
+            developer: "Dev".to_owned(),
+            category: "synthesizer".to_owned(),
+            license: "GPL-3.0".to_owned(),
+            license_url: None,
+            version: version.map(str::to_owned),
+            homepage: "https://example.invalid".to_owned(),
+            download_page: "https://example.invalid".to_owned(),
+            intro: Intro {
+                zh: "简介".to_owned(),
+                en: "Intro".to_owned(),
+            },
+            downloads: BTreeMap::new(),
+            free_use: true,
+            registration_required: false,
+            registration_note: None,
+            notes: None,
+            tags: Vec::new(),
+        }
+    }
+
+    /// T-FIX-2021451：状态句与未注明版本走九语词表，非中文零中文残留，
+    /// 中文原文逐字不变，已注明版本各语一致。
+    #[test]
+    fn catalog_status_and_missing_version_are_localized_in_all_nine_languages() {
+        let dir = Path::new("/tmp/vst3-installers");
+        assert_eq!(
+            catalog_status_in(Language::ZhCn, 26, dir),
+            "26 条精选 · 下载走官方地址，安装包在 /tmp/vst3-installers 下"
+        );
+        let missing = entry(None);
+        let zh_rows = rows(&[&missing], Language::ZhCn);
+        assert_eq!(zh_rows[0].meta, "synthesizer · GPL-3.0 · v未注明");
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            let status = catalog_status_in(lang, 26, dir);
+            assert!(status.contains("26"), "{lang:?}: {status}");
+            assert!(
+                status.contains("/tmp/vst3-installers"),
+                "{lang:?}: {status}"
+            );
+            for residue in ["条精选", "下载走官方地址", "安装包在"] {
+                assert!(!status.contains(residue), "{lang:?} 残留中文: {status}");
+            }
+            let localized = rows(&[&missing], lang);
+            assert!(
+                !localized[0].meta.contains("未注明"),
+                "{lang:?} 残留中文: {}",
+                localized[0].meta
+            );
+            assert_ne!(localized[0].meta, zh_rows[0].meta, "{lang:?} 未译");
+        }
+        let versioned = entry(Some("1.2.3"));
+        for lang in Language::ALL {
+            assert_eq!(
+                rows(&[&versioned], lang)[0].meta,
+                "synthesizer · GPL-3.0 · v1.2.3",
+                "{lang:?}"
+            );
+        }
+    }
 }

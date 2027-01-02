@@ -218,6 +218,10 @@ pub enum PluginKind {
     Unknown,
 }
 
+/// 控制器／兼容类跳过原因的中文源串（T-FIX-819）：扫描行 `error` 原样带它，
+/// 界面侧以此串为 msgid 查九语词表（T-FIX-2021451），两边共用同一定义防漂移。
+pub const NON_COMPONENT_SKIP_REASON: &str = "控制器／兼容类：不作组件实例化（VST3 正常现象）";
+
 /// 工厂里的一个类（扫描枚举结果）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginClass {

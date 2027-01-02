@@ -33,7 +33,7 @@ pub use stub::{
     STUB_GAIN_ID, STUB_SINE_ID, STUB_SLOW_ID, StubEffect, StubInstrument, StubSlowInstrument,
 };
 pub use types::{
-    MidiEvent, MidiEventKind, ParamInfo, PluginClass, PluginDescriptor, PluginInstance, PluginKind,
-    PluginState,
+    MidiEvent, MidiEventKind, NON_COMPONENT_SKIP_REASON, ParamInfo, PluginClass, PluginDescriptor,
+    PluginInstance, PluginKind, PluginState,
 };
 pub use vst3::{ProcessContext, Vst3Instance, Vst3Module};
