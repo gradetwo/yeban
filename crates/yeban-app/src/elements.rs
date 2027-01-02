@@ -3762,6 +3762,27 @@ mod tests {
         }
     }
 
+    /// T-FIX-2021303: the export cancel button was 76px wide, clipping
+    /// localized labels (de "Export abbrechen", es "Cancelar
+    /// exportación") at font-size-xs. It must stay wide enough for the
+    /// longest locale label and keep its right-edge anchoring in sync.
+    #[test]
+    fn t20270102_export_cancel_button_fits_localized_labels() {
+        let dialog = include_str!("../ui/dialogs/export_wav_dialog.slint");
+        let at = dialog
+            .find("export-wav-cancel-button")
+            .expect("cancel button present");
+        let before = &dialog[at.saturating_sub(600)..at];
+        assert!(
+            before.contains("width: 132px;"),
+            "cancel button must be 132px wide for localized labels"
+        );
+        assert!(
+            before.contains("- 140px - 8px - 132px;"),
+            "cancel button x must anchor with the same 132px width"
+        );
+    }
+
     /// T-FIX-2020668：导出面板打开（空闲/导出中/确认弹层）时 Ctrl+S 与
     /// Ctrl+Shift+S 不得被模态静默吞掉——陷阱与五个文本输入都须转发到
     /// save-project 回调，app 须接到 save-project/save-project-as。
