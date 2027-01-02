@@ -11774,9 +11774,10 @@ fn op_is_same_value(op: &Op) -> bool {
             new_params,
             ..
         } => old_params == new_params,
-        // T-FIX-2021009：setPlacementCue 同值重复、清除不存在的 cue
-        // （old/new 同为 None）或清已空字段都走同一 no-op 口径，
-        // 不建提交/提案（此前同值报 CONFLICT、更早造 phantom 历史）。
+        // T-FIX-2021009：setPlacementCue 同值重复或清已空字段走
+        // no-op 口径，不建提交/提案（此前同值报 CONFLICT、更早造
+        // phantom 历史）。清除不存在的 cue（old/new 同为 None）自
+        // T-FIX-2021429 起在编译层响亮拒绝，不再到达此处。
         Op::SetClipPlacementCue {
             old_cue, new_cue, ..
         } => old_cue == new_cue,
@@ -14066,6 +14067,25 @@ fn compile_inner_tracked(
                     ));
                 }
                 let new_cue = (!merged.is_empty()).then_some(merged);
+                // T-FIX-2021429（ISS-MYCSFAQU-F12279）：清除不存在的 cue
+                // （从未设置、或已清除后重复清除；old/new 同为 None）
+                // 是删除不存在的目标，必须响亮报错，不得以 success 加
+                // noOp warning 假成功——调用方按 isError 判定会把无效
+                // 操作当成真删除。取代 T-FIX-2021009 对该形态的 no-op
+                // 口径；既有 cue 的同值重写与清已空字段仍走 no-op。
+                if old_cue.is_none() && new_cue.is_none() {
+                    return Err(fault_json!(conflict,
+                        format!(
+                            "placement {placement_id} 没有 cue 可清除（从未设置或已被清除）；重复清除不存在的 cue 已拒绝，整批已原子拒绝，工程状态未变"
+                        ),
+                        "reason": "placementCueNotFound",
+                        "placementId": placement_id.to_canonical_string(),
+                        "trackId": resolved_track_id.to_canonical_string(),
+                        "cueExists": false,
+                        "stateChanged": false,
+                        "nextStep": "先查询该 placement 的 cue 是否存在并核对 placementId；确要新建 cue 请给非空 name/number/notes 或 standby:true",
+                    ));
+                }
                 // 全清到全空（new_cue=None）同样是覆盖既有 cue，不得绕过
                 // overwrite 守卫静默删除（T-FIX-2021419）。
                 if let Some(old) = old_cue.as_ref()

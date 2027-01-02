@@ -1339,7 +1339,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setPlacementCue",
-                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入与清除不存在的 cue 返回 applied:false/unchanged:true/noOpCount 与 noOp warning，不建提交/提案；已有 cue 改值或全清到全空默认拒绝，须显式 overwrite:true 并披露旧值→新值（全清披露 cueCleared:true 与旧 cue）；cue 号与 cue 名跨 placement 必须唯一（撞名整批原子拒绝 CONFLICT/duplicatePlacementCueName 并点名冲突 placement/编号/tick，同批互换名字合法）；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
+                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入返回 applied:false/unchanged:true/noOpCount 与 noOp warning，不建提交/提案；清除不存在的 cue（从未设置或重复清除）整批原子拒绝 CONFLICT/placementCueNotFound，不假成功；已有 cue 改值或全清到全空默认拒绝，须显式 overwrite:true 并披露旧值→新值（全清披露 cueCleared:true 与旧 cue）；cue 号与 cue 名跨 placement 必须唯一（撞名整批原子拒绝 CONFLICT/duplicatePlacementCueName 并点名冲突 placement/编号/tick，同批互换名字合法）；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
                 &["kind", "trackId", "placementId"],
                 json!({
                     "kind": kind("setPlacementCue"),
