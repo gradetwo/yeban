@@ -163,11 +163,37 @@ pub fn describe(import: &MusicXmlImport) -> Value {
         import
             .losses
             .musicxml_loss_total(import.lyric_counts, ignored_total, unsupported_total);
+    let mut losses_val = losses_val;
+    let ignored_elements_val = json!(&import.ignored_elements);
+    let unsupported_elements_val = json!(&import.unsupported_elements);
+    // T-FIX-2021061: `lossTotal` includes ignored/unsupported element
+    // occurrences and dropped lyrics on top of MIDI planning losses. Expose
+    // the complete named ledger inside `data.losses` (including every
+    // container/leaf element name with its count) and make `losses.loss_total`
+    // equal the top-level `lossTotal` so every counted loss is named and the
+    // total reconciles with its detail instead of hiding element losses from
+    // `losses` and forcing callers to reconstruct them from separate maps.
+    if let Value::Object(losses) = &mut losses_val {
+        losses.insert(
+            "midi_loss_total".to_owned(),
+            Value::from(import.losses.loss_total()),
+        );
+        losses.insert(
+            "lyrics_dropped".to_owned(),
+            Value::from(import.lyric_counts.dropped),
+        );
+        losses.insert("ignored_elements".to_owned(), ignored_elements_val.clone());
+        losses.insert(
+            "unsupported_elements".to_owned(),
+            unsupported_elements_val.clone(),
+        );
+        losses.insert("loss_total".to_owned(), Value::from(loss_total));
+    }
     let warnings = if loss_total > 0 {
         vec![json!({
             "code": "musicxmlImportLosses",
             "lossTotal": loss_total,
-            "message": "some MusicXML elements or performance attributes were not adopted; see data.ignoredElements, data.unsupportedElements and data.losses",
+            "message": "some MusicXML elements or performance attributes were not adopted; see data.losses (named ledger: midi_loss_total, lyrics_dropped, ignored_elements, unsupported_elements, loss_total), data.ignoredElements and data.unsupportedElements",
         })]
     } else {
         Vec::new()
@@ -210,8 +236,8 @@ pub fn describe(import: &MusicXmlImport) -> Value {
         "adoptedTrackName": import.adopted_track_name,
         "adoptedTitle": import.adopted_title,
         "adoptedCopyright": import.adopted_copyright,
-        "ignoredElements": import.ignored_elements,
-        "unsupportedElements": import.unsupported_elements,
+        "ignoredElements": ignored_elements_val,
+        "unsupportedElements": unsupported_elements_val,
         "createdTracks": import.created_tracks.iter().map(|t| json!({
             "trackId": t.track_id.to_canonical_string(),
             "name": t.track_name,
