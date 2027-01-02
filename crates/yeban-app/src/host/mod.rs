@@ -3310,6 +3310,7 @@ pub use project_io::poll_startup_demo_scan_for_test;
 pub use project_io::poll_startup_template_scan_for_test;
 pub use project_io::recovery_history_status;
 pub use project_io::refresh_save_status_after_edit;
+pub use project_io::refresh_save_status_from_authority;
 pub use project_io::remember_startup_open_state;
 pub use project_io::report_export_success;
 pub use project_io::report_midi_export_progress;

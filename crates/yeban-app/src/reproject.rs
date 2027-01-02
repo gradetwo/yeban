@@ -187,7 +187,7 @@ impl AuthorityMirror {
             self.save_seen.store(save_revision, Ordering::SeqCst);
             // 保存之后又发生过其它变更（合批送达）⇒ 不能把当前状态记成保存点。
             if authority.is_dirty() {
-                host::refresh_save_status_after_edit(ui, &port);
+                host::refresh_save_status_from_authority(ui, &port, true);
                 return;
             }
             let (display, graph) = port.display_and_graph();
@@ -211,7 +211,7 @@ impl AuthorityMirror {
             }
             return;
         }
-        host::refresh_save_status_after_edit(ui, &port);
+        host::refresh_save_status_from_authority(ui, &port, authority.is_dirty());
     }
 
     /// 同一件事的**弱**形态（给已经 marshal 到 UI 线程的闭包用）。

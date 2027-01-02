@@ -1372,6 +1372,16 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     }
 }
 
+/// T-FIX-2020977：权威（含 Host MCP 提交/合并/pending）已判脏时，保存状态栏
+/// 必须以权威 dirty 为准立刻切「有未保存改动」，不得被本地保存点推导覆写回「已保存」。
+pub fn refresh_save_status_from_authority(ui: &MainWindow, port: &UndoPort, authority_dirty: bool) {
+    if authority_dirty {
+        set_save_status_fact(ui, SaveStatusFact::Dirty, false);
+        return;
+    }
+    refresh_save_status_after_edit(ui, port);
+}
+
 /// 未保存守卫装配（T-FIX-2020616）：判定前现读文档指纹与提案段摘要，
 /// 并把 pending 披露写进确认对话框。返回提案段是否有未保存改动——
 /// 纯 pending 关闭/切换必须据此提示，不得静默丢失提案。
