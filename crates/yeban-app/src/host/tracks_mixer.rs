@@ -1504,6 +1504,7 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_track_select, weak, port, move |index| {
         let _input_latency = crate::ui_latency::InputResponseGuard::start("track-select");
         let ui = upgrade_ui!(weak);
+        clear_selected_placement_cue(&ui);
         set_multi_selected_tracks(&ui, &[index]);
         let track_id = some_or_return!(track_id_at(&ui, index));
         let had_selection = ui.get_selected_note_count() > 0

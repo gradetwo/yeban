@@ -1885,6 +1885,7 @@ export component MainWindow inherits Window {
     callback cue-rename-paste-check() -> bool;
     callback cue-rename-validate(string) -> bool;
     in property <[MarkerListItem]> marker-list: [];
+    in-out property <string> selected-marker-cue-id: "";
     callback marker-jump-to(string);
     callback marker-moved(string, int);
     callback set-metronome-volume(int);
@@ -2584,6 +2585,7 @@ export component MainWindow inherits Window {
                 cue-rename-paste-check() => { return root.cue-rename-paste-check(); }
                 cue-rename-validate(value) => { return root.cue-rename-validate(value); }
                 marker-list: root.marker-list;
+                selected-marker-cue-id: root.selected-marker-cue-id;
                 marker-jump-to(id) => { root.marker-jump-to(id); }
                 set-metronome-volume(value) => { root.set-metronome-volume(value); }
                 rewind() => { root.transport-rewind(); }

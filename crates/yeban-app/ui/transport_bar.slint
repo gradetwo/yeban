@@ -797,6 +797,7 @@ export component TransportHeaderBar inherits Rectangle {
     callback cue-rename-validate(string) -> bool;
     callback request-focus-shortcut-layer();
     in property <[MarkerListItem]> marker-list;
+    in property <string> selected-marker-cue-id: "";
     callback marker-jump-to(string);
     callback set-metronome-volume(int);
     callback set-launch-quantization(int);
@@ -2670,7 +2671,9 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                             Rectangle {
                                 width: parent.width; height: parent.height;
-                                background: marker-row-touch.has-hover ? Tokens.bg-lane2 : transparent;
+                                background: marker-row-touch.has-hover ? Tokens.bg-lane2
+                                    : (root.selected-marker-cue-id != "" && marker-row-touch.item-id == root.selected-marker-cue-id
+                                        ? Tokens.accent.with-alpha(0.22) : transparent);
                                 HorizontalLayout {
                                     width: parent.width; height: parent.height;
                                     padding-left: 8px;

@@ -9068,6 +9068,7 @@ pub fn apply_clip_selection_with_region(
     primary: &str,
     project: Option<&yeban_model::YebanProjectV1>,
 ) {
+    clear_selected_placement_cue(ui);
     ui.set_selected_clip_ulids(strings(selected));
     ui.set_selected_clip_ulid(primary.into());
     clear_note_selection_for_scope_change(ui);
@@ -10316,6 +10317,15 @@ pub fn wire_marker_actions(
             } else {
                 None
             };
+            // T-FIX-2020997: 单击 cue 行建立 cue 选中态（高亮 + 回执），
+            // Delete 只作用于该 cue；单击 playback marker 清除 cue 选中态。
+            let selected_cue_label = if is_cue {
+                port.with_project(|project| select_placement_cue(&ui, project, id.as_str()))
+                    .flatten()
+            } else {
+                clear_selected_placement_cue(&ui);
+                None
+            };
             let Some(tick) = port
                 .with_project(|project| {
                     if is_cue {
@@ -10339,6 +10349,15 @@ pub fn wire_marker_actions(
                 return;
             };
             commit_marker_jump(&ui, &engine, tick, "marker-jump-to");
+            if let Some(label) = selected_cue_label {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "已选中 placement cue「{label}」：按 Delete 删除该 cue（轨道与片段保留）。"
+                    ),
+                    false,
+                );
+            }
             if is_cue
                 && !ui.get_is_recording()
                 && let Ok(mut engine) = engine.try_borrow_mut()

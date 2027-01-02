@@ -2017,7 +2017,7 @@ mod clip_height_follows_lane_tests {
 mod placement_cue_marker_list_tests {
     use super::{
         PLACEMENT_CUE_LIST_ID_PREFIX, marker_list_items_for_project, marker_or_cue_jump_tick,
-        placement_cue_jump_tick,
+        placement_cue_delete_target, placement_cue_jump_tick,
     };
 
     #[test]
@@ -2101,6 +2101,78 @@ mod placement_cue_marker_list_tests {
             Some(start_tick + 960),
             "next from cue tick reaches marker"
         );
+    }
+
+    /// T-FIX-2020997: 选中 placement cue 行后 Delete 只清除该 cue 身份：
+    /// 轨道与全部摆放原样保留，撤销可恢复 cue；无效 id 不产生任何 op。
+    #[test]
+    fn placement_cue_delete_targets_only_cue_and_keeps_tracks_and_clips() {
+        let mut project = yeban_model::samples::filled_project();
+        let (track_id, placement_id) = project
+            .tracks
+            .iter()
+            .find_map(|(track_id, track)| track.clips.keys().next().map(|pid| (*track_id, *pid)))
+            .expect("fixture placement");
+        let cue = yeban_model::PlacementCue {
+            name: "Q7 Name".to_owned(),
+            number: "Q7".to_owned(),
+            notes: "keep-notes".to_owned(),
+            standby: true,
+        };
+        project.placement_cues.insert(placement_id, cue);
+        let list_id = format!(
+            "{PLACEMENT_CUE_LIST_ID_PREFIX}{}",
+            placement_id.to_canonical_string()
+        );
+        let (op, label) =
+            placement_cue_delete_target(&project, &list_id).expect("cue delete target");
+        let track_name = project.tracks[&track_id].name.clone();
+        assert_eq!(label, format!("Q7 Q7 Name · {track_name}"));
+        match &op {
+            yeban_model::Op::SetClipPlacementCue {
+                track_id: op_track,
+                placement_id: op_placement,
+                old_cue: Some(old),
+                new_cue,
+            } => {
+                assert_eq!(*op_track, track_id);
+                assert_eq!(*op_placement, placement_id);
+                assert_eq!(old.number, "Q7");
+                assert_eq!(old.name, "Q7 Name");
+                assert_eq!(old.notes, "keep-notes");
+                assert!(new_cue.is_none(), "delete clears only the cue identity");
+            }
+            other => panic!("unexpected delete op: {other:?}"),
+        }
+
+        let mut doc = project.clone();
+        let track_count = doc.tracks.len();
+        let clip_counts: Vec<usize> = doc.tracks.values().map(|track| track.clips.len()).collect();
+        let pool_len = doc.clip_pool.len();
+        op.apply(&mut doc).expect("delete placement cue applies");
+        assert_eq!(doc.tracks.len(), track_count, "tracks must stay intact");
+        assert_eq!(
+            doc.tracks
+                .values()
+                .map(|track| track.clips.len())
+                .collect::<Vec<_>>(),
+            clip_counts,
+            "placements/clips must stay intact"
+        );
+        assert_eq!(doc.clip_pool.len(), pool_len);
+        assert!(!doc.placement_cues.contains_key(&placement_id));
+        op.apply_inverse(&mut doc).expect("undo restores cue");
+        assert_eq!(
+            doc.placement_cues.get(&placement_id),
+            Some(&project.placement_cues[&placement_id])
+        );
+
+        assert!(placement_cue_delete_target(&project, "cue:not-an-id").is_none());
+        let orphan = format!(
+            "{PLACEMENT_CUE_LIST_ID_PREFIX}{}",
+            yeban_model::EntityId::new().to_canonical_string()
+        );
+        assert!(placement_cue_delete_target(&project, &orphan).is_none());
     }
 }
 

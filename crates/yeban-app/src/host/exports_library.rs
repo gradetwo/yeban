@@ -10290,6 +10290,18 @@ pub(super) fn markers_to_list_items(
         .collect()
 }
 
+/// placement cue 的展示标题（编号/名称拼合，全空为空串），列表与删除回执共用。
+fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
+    let number = cue.number.trim();
+    let name = cue.name.trim();
+    match (number.is_empty(), name.is_empty()) {
+        (false, false) => format!("{number} {name}"),
+        (false, true) => number.to_owned(),
+        (true, false) => name.to_owned(),
+        (true, true) => String::new(),
+    }
+}
+
 /// T-FIX-2020535: placement cue -> jump-list rows。孤儿 cue（placement 已删）
 /// 无 tick 可跳，与 cue-sheet 排除口径一致，不入列。
 pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<MarkerListItem> {
@@ -10304,14 +10316,9 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
         }) else {
             continue;
         };
+        let title = placement_cue_title(cue);
         let number = cue.number.trim();
         let name = cue.name.trim();
-        let title = match (number.is_empty(), name.is_empty()) {
-            (false, false) => format!("{number} {name}"),
-            (false, true) => number.to_owned(),
-            (true, false) => name.to_owned(),
-            (true, true) => String::new(),
-        };
         let position = positions.text(placement.start_tick);
         let display = if title.is_empty() {
             format!(
@@ -10379,6 +10386,90 @@ pub(super) fn placement_cue_jump_tick(project: &YebanProjectV1, list_id: &str) -
         .values()
         .find_map(|track| track.clips.get(&placement_id))
         .map(|placement| placement.start_tick)
+}
+
+/// T-FIX-2020997: 选中的 placement cue 行 -> 仅清除该摆放 cue 的 op 与展示标签。
+/// 只改 `placement_cues`，轨道/摆放/片段池均不触碰；cue 或宿主摆放缺失返回 None。
+pub(super) fn placement_cue_delete_target(
+    project: &YebanProjectV1,
+    list_id: &str,
+) -> Option<(yeban_model::Op, String)> {
+    let placement_id = list_id
+        .strip_prefix(PLACEMENT_CUE_LIST_ID_PREFIX)?
+        .parse::<EntityId>()
+        .ok()?;
+    let cue = project.placement_cues.get(&placement_id)?;
+    let (track_id, track) = project
+        .tracks
+        .iter()
+        .find(|(_, track)| track.clips.contains_key(&placement_id))?;
+    let title = placement_cue_title(cue);
+    let label = if title.is_empty() {
+        track.name.clone()
+    } else {
+        format!("{title} · {}", track.name)
+    };
+    let op = yeban_model::Op::SetClipPlacementCue {
+        track_id: *track_id,
+        placement_id,
+        old_cue: Some(cue.clone()),
+        new_cue: None,
+    };
+    Some((op, label))
+}
+
+pub(super) fn clear_selected_placement_cue(ui: &MainWindow) {
+    if !ui.get_selected_marker_cue_id().is_empty() {
+        ui.set_selected_marker_cue_id("".into());
+    }
+}
+
+/// 标记列表单击 placement cue 行：建立 cue 选中态（UI 高亮）并回执选中对象。
+pub(super) fn select_placement_cue(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    list_id: &str,
+) -> Option<String> {
+    let (_, label) = placement_cue_delete_target(project, list_id)?;
+    ui.set_selected_marker_cue_id(list_id.into());
+    Some(label)
+}
+
+/// Delete 落到已选中的 placement cue：仅删除该 cue（保留轨道与片段，一步撤销）；
+/// 若 cue 已消失则响亮提示并吞掉本次 Delete，绝不回落到删轨/删片段。
+pub(super) fn delete_selected_placement_cue(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    list_id: &str,
+) -> bool {
+    let planned = port.with_project(|project| placement_cue_delete_target(project, list_id));
+    let Some(planned) = planned else {
+        return false;
+    };
+    let Some((op, label)) = planned else {
+        clear_selected_placement_cue(ui);
+        report_notice(
+            ui,
+            "Delete 未执行：选中的 placement cue 已不存在（轨道与片段保持不变）。",
+            true,
+        );
+        return true;
+    };
+    if port
+        .commit_ops(now_ms(), "delete placement cue", vec![op])
+        .is_err()
+    {
+        report_rejected(ui, "删除 placement cue");
+        return false;
+    }
+    clear_selected_placement_cue(ui);
+    refresh_undo_window(ui, port, true);
+    report_notice(
+        ui,
+        &format!("已删除 placement cue「{label}」（轨道与片段保留，Ctrl+Z 可撤销）"),
+        false,
+    );
+    true
 }
 
 /// T-FIX-2020535: 上一个/下一个跳转目标：playback marker 与 placement cue
@@ -10876,6 +10967,10 @@ pub(super) fn apply_action(
         }
         Action::DeleteSelection => {
             let port = some_or_return!(undo, false);
+            let selected_cue = ui.get_selected_marker_cue_id();
+            if !selected_cue.is_empty() {
+                return delete_selected_placement_cue(ui, port, selected_cue.as_str());
+            }
             let selected = selected_ulids_vec(ui);
             let ops = some_or_return!(
                 port.with_project(|project| delete_ops_for(project, &selected)),
