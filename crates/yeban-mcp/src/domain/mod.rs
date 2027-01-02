@@ -6692,8 +6692,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     {
         let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
         validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
+        // T-FIX-2020903: `precheck`, not bare `precondition` — the latter
+        // skips the frozen-track guard, so a move touching a frozen track
+        // passed planning, created the proposal branch/commit, and only
+        // failed at merge time, leaving an open conflict proposal and a
+        // history commit behind a `stateChanged:false` receipt.
         for op in &compiled {
-            op.precondition(project)
+            op.precheck(project)
                 .map_err(|failure| error::from_model("placement shift precheck", &failure))?;
         }
         let base_commit = domain.active_head().ok_or_else(|| {
@@ -20308,11 +20313,36 @@ struct FastCommitResult {
     message: String,
 }
 
+/// T-FIX-2020903: undo a just-created fast-path proposal after a failed
+/// autoMerge so the failed batch is atomic — no open proposal record, no
+/// proposal branch, and no proposal head commit inflating
+/// `historyCommits`. The head commit is a fresh leaf (nothing can parent
+/// on it yet), so removing it plus its depth entry restores the graph;
+/// the project itself is already rolled back by `commit_merge`.
+fn rollback_fast_proposal(
+    domain: &mut Domain,
+    proposal_id: EntityId,
+    branch: &str,
+    head_commit: Option<EntityId>,
+) {
+    domain.proposals.remove(&proposal_id);
+    domain.restore_active_branch();
+    let graph = domain.graph.make_mut();
+    graph.remove_branch(branch);
+    if let Some(head_commit) = head_commit {
+        graph.commits.remove(&head_commit);
+        graph.depths.remove(&head_commit);
+    }
+}
+
 fn commit_fast_proposal(
     domain: &mut Domain,
     draft: &ProposalDraft,
     merge_commit_message: Option<String>,
 ) -> Result<FastCommitResult, Fault> {
+    // Reject an oversized batch before creating anything (T-FIX-2020903):
+    // this check used to run after the proposal was already recorded.
+    undo_session::check_batch_size(draft.ops.len()).map_err(undo_refusal_to_fault)?;
     let open_count = domain.open_proposals().len();
     if open_count >= MAX_OPEN_PROPOSALS {
         return Err(fault_json!(
@@ -20351,18 +20381,23 @@ fn commit_fast_proposal(
         graph
             .create_branch(branch.clone(), &draft.base_commit)
             .map_err(|failure| error::from_model("proposal branch", &failure))?;
-        graph
-            .append(
-                CommitDraft::new(
-                    EntityId::new(),
-                    branch.clone(),
-                    AGENT_NAME,
-                    draft.title.clone(),
-                )
-                .with_created_at(now_ms)
-                .with_ops(stamped.clone()),
+        match graph.append(
+            CommitDraft::new(
+                EntityId::new(),
+                branch.clone(),
+                AGENT_NAME,
+                draft.title.clone(),
             )
-            .map_err(|failure| error::from_model("proposal branch", &failure))?
+            .with_created_at(now_ms)
+            .with_ops(stamped.clone()),
+        ) {
+            Ok(head_commit) => head_commit,
+            Err(failure) => {
+                // Do not strand the just-created proposal branch.
+                rollback_fast_proposal(domain, proposal_id, &branch, None);
+                return Err(error::from_model("proposal branch", &failure));
+            }
+        }
     };
     domain.restore_active_branch();
     let record = Proposal {
@@ -20398,7 +20433,6 @@ fn commit_fast_proposal(
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
     let ops = draft.ops.clone();
-    undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let added_ids: Vec<EntityId> = draft
         .ops
         .iter()
@@ -20407,38 +20441,66 @@ fn commit_fast_proposal(
             _ => None,
         })
         .collect();
-    let merge_commit = {
+    let merge_result = {
         let Domain {
             active,
             graph,
             undo,
             ..
         } = domain;
-        let active = active.as_mut().ok_or_else(no_active_project)?;
-        *active.cached_digest.borrow_mut() = None;
-        if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
-            index.extend(added_ids);
+        match active.as_mut() {
+            None => Err(no_active_project()),
+            Some(active) => {
+                *active.cached_digest.borrow_mut() = None;
+                if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
+                    index.extend(added_ids.iter().copied());
+                }
+                let result = undo_session::commit_merge(
+                    graph.make_mut(),
+                    &mut active.project,
+                    undo,
+                    CommitRequest {
+                        now_ms,
+                        origin: OpOrigin::McpProposal {
+                            proposal_id,
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        message: message.clone(),
+                        ops,
+                    },
+                    &[head_commit],
+                )
+                .map_err(undo_refusal_to_fault);
+                match result {
+                    Ok(merge_commit) => {
+                        if now_ms > 0 {
+                            active.project.metadata.modified_at_unix_ms = now_ms;
+                        }
+                        Ok(merge_commit)
+                    }
+                    Err(fault) => {
+                        // The placement never landed; its id must not
+                        // linger in the entity-id index either.
+                        if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
+                            for id in &added_ids {
+                                index.remove(id);
+                            }
+                        }
+                        Err(fault)
+                    }
+                }
+            }
         }
-        let merge_commit = undo_session::commit_merge(
-            graph.make_mut(),
-            &mut active.project,
-            undo,
-            CommitRequest {
-                now_ms,
-                origin: OpOrigin::McpProposal {
-                    proposal_id,
-                    agent_name: AGENT_NAME.to_owned(),
-                },
-                message: message.clone(),
-                ops,
-            },
-            &[head_commit],
-        )
-        .map_err(undo_refusal_to_fault)?;
-        if now_ms > 0 {
-            active.project.metadata.modified_at_unix_ms = now_ms;
+    };
+    let merge_commit = match merge_result {
+        Ok(merge_commit) => merge_commit,
+        Err(fault) => {
+            // T-FIX-2020903: a failed fast autoMerge is atomic — remove
+            // the proposal record, branch and head commit created above
+            // instead of stranding an open conflict proposal.
+            rollback_fast_proposal(domain, proposal_id, &branch, Some(head_commit));
+            return Err(fault);
         }
-        merge_commit
     };
     domain.session_commits_depth = domain.session_commits_depth.saturating_add(1);
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {
@@ -23939,6 +24001,44 @@ mod move_tree_regression_tests {
             f.domain.proposals.len() <= MAX_RESOLVED_PROPOSALS,
             "resolved proposals must stay bounded at {MAX_RESOLVED_PROPOSALS}, got {}",
             f.domain.proposals.len()
+        );
+    }
+
+    #[test]
+    fn commit_fast_proposal_failure_rolls_back_proposal_branch_and_commit() {
+        // T-FIX-2020903: even when a fast autoMerge op only fails at
+        // merge time (past planning prechecks), nothing may be stranded.
+        use super::{ProposalDraft, commit_fast_proposal};
+        let mut f = fixture("fast-rollback", "valid");
+        let base_commit = f.domain.active_head().expect("head");
+        let commits_before = f.domain.commit_count();
+        let branches_before = f.domain.graph.branch_count();
+        let draft = ProposalDraft {
+            kind: "notes",
+            title: "bogus move".to_owned(),
+            description: "bogus move".to_owned(),
+            base_commit,
+            base_undone: 0,
+            base_digest: String::new(),
+            base_transform_clip_ids: std::collections::BTreeSet::new(),
+            ops: vec![yeban_model::Op::MoveClipPlacement {
+                track_id: EntityId::new(),
+                placement_id: EntityId::new(),
+                old_start_tick: 0,
+                new_start_tick: 480,
+            }],
+        };
+        assert!(commit_fast_proposal(&mut f.domain, &draft, None).is_err());
+        assert_eq!(f.domain.open_proposals().len(), 0, "open proposal stranded");
+        assert_eq!(
+            f.domain.commit_count(),
+            commits_before,
+            "proposal head commit stranded in history"
+        );
+        assert_eq!(
+            f.domain.graph.branch_count(),
+            branches_before,
+            "proposal branch stranded"
         );
     }
 
