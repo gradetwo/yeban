@@ -5840,6 +5840,26 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         resolved_ids.insert(key.clone(), value.clone());
     }
     let envelope_track = track_ref.map(|resolved| resolved.id);
+    // 顶层显式给的音轨必须真实存在（ISS-MYDYWGUD-1E164C）：此前只解析
+    // ULID 不查存在性，批内每条 op 都自带目标轨（duplicateClip 摆放形态）
+    // 或自寻址（setTempo 等）时，顶层坏 id 被静默忽略、op 照常改动其
+    // 目标轨。同批 addTrack/duplicateTrack 新建的轨除外（顶层可指名它）。
+    if let Some(env_id) = envelope_track
+        && !project.tracks.contains_key(&env_id)
+        && !note_ops.iter().any(|op| match op {
+            notes::NoteOp::AddTrack { track, .. } => track.id == env_id,
+            notes::NoteOp::DuplicateTrack { new_track_id, .. } => *new_track_id == Some(env_id),
+            _ => false,
+        })
+    {
+        return Err(fault_json!(track_not_found,
+            format!("工程里没有身份 `{env_id}` 的音轨（来自顶层 trackId）"),
+            "reason": "trackNotFound",
+            "field": "trackId",
+            "trackId": env_id.to_canonical_string(),
+            "received": env_id.to_canonical_string(),
+            "hint": "音轨身份由 `yeban_query_project` 的 tracks 报出；顶层 trackId 不需要时请省略，不要给不存在的身份",));
+    }
     let mut track_override_warnings: Vec<Value> = Vec::new();
     if let Some(env_id) = envelope_track {
         for (expanded_index, op) in note_ops.iter().enumerate() {
