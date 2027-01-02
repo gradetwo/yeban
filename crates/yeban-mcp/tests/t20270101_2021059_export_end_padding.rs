@@ -218,13 +218,18 @@ fn export_end_padding_applies_in_all_modes_and_over_cap_rejects() {
         "project.exportEnd.marker",
     );
 
-    // Over-cap padding rejects loudly in every mode, fixedDuration
-    // included (previously +100000s there silently succeeded).
+    // Over-cap padding now rejects at setter time in every mode, including
+    // fixedDuration whose duration+padding sum exceeds the cap.
     for export_end in [
         json!({
             "endMode": "fixedDuration",
             "endDurationSeconds": 1.0,
             "endPaddingSeconds": 100000.0
+        }),
+        json!({
+            "endMode": "fixedDuration",
+            "endDurationSeconds": 3599.0,
+            "endPaddingSeconds": 2.0
         }),
         json!({ "endMode": "lastNote", "endPaddingSeconds": 100000.0 }),
         json!({
@@ -233,13 +238,25 @@ fn export_end_padding_applies_in_all_modes_and_over_cap_rejects() {
             "endPaddingSeconds": 100000.0
         }),
     ] {
-        set_export_end(&mut domain, export_end);
-        let error = preview(&domain, &dir.join("dry-over"))
-            .expect_err("over-cap padding must reject, not preview false success");
+        let call = call(
+            "yeban_export_diagnostics",
+            json!({ "setProjectConfig": { "exportEnd": export_end } }),
+        );
+        let error = domain::plan(&domain, &call)
+            .and_then(|plan| domain::apply(&mut domain, plan))
+            .expect_err("over-cap padding must reject at setter, not persist");
+        let text = format!("{error:?}");
         assert!(
-            error.contains("maxFrames"),
-            "rejection must name the cap: {error}"
+            text.contains("maxFrames") && text.contains("stateChanged"),
+            "rejection must name the cap and stateChanged:false: {text}"
         );
     }
+    // Previous valid marker config survives every refused write.
+    let active = domain.active_project().expect("active project");
+    let cfg = active
+        .export_end_config()
+        .expect("exportEnd stays configured");
+    assert_eq!(cfg.end_mode, yeban_model::ExportEndMode::Marker);
+    assert_eq!(cfg.end_padding_seconds, Some(2.0));
     let _ = std::fs::remove_dir_all(&dir);
 }

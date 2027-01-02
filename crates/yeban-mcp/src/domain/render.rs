@@ -3500,7 +3500,11 @@ pub fn validate_with_sample_rate_locale(
     };
     validate_tail_vs_range(tail_seconds_bits, start_tick, end_tick, None)?;
     if let Some(frames) = frames {
-        frame_ceiling(frames, tail_frames_for(tail_seconds_bits, sample_rate.hz()))?;
+        frame_ceiling(
+            frames,
+            tail_frames_for(tail_seconds_bits, sample_rate.hz()),
+            "request.frames",
+        )?;
     }
     let pre_roll_seconds_bits = match arguments.get("preRollSeconds") {
         None | Some(Value::Null) => None,
@@ -5180,10 +5184,11 @@ fn resolve_render_budget(
     sample_rate: u32,
     full_frames: u64,
     tail_frames: u64,
+    duration_source: &str,
 ) -> Result<(u64, Option<RenderRange>), Fault> {
     let render_range = resolve_render_range(request, tempo, sample_rate, full_frames)?;
     let base_frames = render_range.map_or(full_frames, |range| range.frames());
-    frame_ceiling(base_frames, tail_frames)?;
+    frame_ceiling(base_frames, tail_frames, duration_source)?;
     Ok((base_frames, render_range))
 }
 
@@ -5696,8 +5701,14 @@ pub fn plan_basis(
     let extra_tail = tail_frames_for(request.tail_seconds_bits, sample_rate);
     // 与 build() 共用同一份 resolve_render_range + 帧上限口径：async start 调 plan_basis
     // 时即可在提交点拒绝越界区间/超限输出，且小间区不被远端 placement 的整曲末端误伤。
-    let (base_frames, render_range) =
-        resolve_render_budget(request, &tempo, sample_rate, frames, extra_tail)?;
+    let (base_frames, render_range) = resolve_render_budget(
+        request,
+        &tempo,
+        sample_rate,
+        frames,
+        extra_tail,
+        resolved_duration.duration_source,
+    )?;
     Ok(RenderBasisPlan {
         frames: base_frames.saturating_add(extra_tail),
         source_nodes,
@@ -6919,8 +6930,14 @@ fn build_pre_lossy_master_render(
         ));
     }
     let tail_frames = tail_frames_for(request.tail_seconds_bits, sample_rate);
-    let (_, render_range) =
-        resolve_render_budget(request, &project.tempo(), sample_rate, frames, tail_frames)?;
+    let (_, render_range) = resolve_render_budget(
+        request,
+        &project.tempo(),
+        sample_rate,
+        frames,
+        tail_frames,
+        duration_source,
+    )?;
     let mut peak_taps: BTreeMap<EntityId, Arc<AtomicU32>> = BTreeMap::new();
     for (node, mut source, effects) in pending {
         source.clamp_to(frames);
@@ -10611,16 +10628,26 @@ fn effective_tail_summary(
 
 /// 单次渲染的帧数上限闸门（⭐ `#252`：**显式帧数**与**工程末端推导**共用这一处）。
 /// 上限按**输出总帧数**计：主渲染帧数 + `tailSeconds` 尾巴帧数，尾巴不得绕过上限。
-fn frame_ceiling(base_frames: u64, tail_frames: u64) -> Result<(), Fault> {
+fn frame_ceiling(base_frames: u64, tail_frames: u64, duration_source: &str) -> Result<(), Fault> {
     let frames = base_frames.saturating_add(tail_frames);
     if frames > MAX_RENDER_FRAMES {
+        let from_export_end = duration_source.starts_with("project.exportEnd");
+        let message = if from_export_end {
+            format!(
+                "渲染帧数超出单次上限 (1 小时 @ 48 kHz)；来源 projectConfig.exportEnd（{duration_source}）"
+            )
+        } else {
+            "渲染帧数超出单次上限 (1 小时 @ 48 kHz)".to_owned()
+        };
         return Err(render_failed(
-            "渲染帧数超出单次上限 (1 小时 @ 48 kHz)",
+            message,
             serde_json::json!({
                 "frames": frames,
                 "baseFrames": base_frames,
                 "tailFrames": tail_frames,
                 "maxFrames": MAX_RENDER_FRAMES,
+                "durationSource": duration_source,
+                "source": if from_export_end { "projectConfig.exportEnd" } else { duration_source },
                 "hint": "上限按实际输出总帧数计：区间渲染按 startTick/endTick 的区间帧数加 tailSeconds，全程渲染按主渲染帧数加 tailSeconds。若工程末端被远端 placement 拉长，可用 startTick/endTick 只渲染目标区间，或用显式 frames/durationSeconds 限定长度，或减小 tailSeconds，使总帧数不超过 maxFrames",
             }),
         ));

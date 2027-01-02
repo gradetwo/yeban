@@ -150,26 +150,27 @@ fn stems_dry_run_discloses_frames_cap_and_export_end_truncation() {
 #[test]
 fn stems_dry_run_rejects_over_cap_like_real_export() {
     let dir = scratch_dir("over-cap");
-    let mut domain = Domain::new();
+    // Legacy persisted project with an over-cap padding (new writes reject at
+    // setProjectConfig) must still make dryRun reject loudly and name the source.
+    let seed_path = dir.join("legacy.yeban");
+    let mut seed_domain = Domain::new();
     run_tool(
-        &mut domain,
+        &mut seed_domain,
         "yeban_open_project",
-        json!({ "sample": "default" }),
+        json!({ "path": seed_path.display().to_string(), "create": true, "seed": { "trackCount": 1 } }),
     );
-    // endPaddingSeconds is not write-capped: lastNote + 4000s padding
-    // pushes planned frames far over the cap.
-    run_tool(
-        &mut domain,
-        "yeban_export_diagnostics",
-        json!({
-            "setProjectConfig": {
-                "exportEnd": {
-                    "endMode": "lastNote",
-                    "endPaddingSeconds": 4000.0
-                }
-            }
-        }),
-    );
+    let mut legacy = seed_domain.active_project().expect("seed").clone();
+    let _ = run_tool(&mut seed_domain, "yeban_close_project", json!({}));
+    legacy.set_export_end_config(Some(ExportEndConfig {
+        end_mode: ExportEndMode::LastNote,
+        end_padding_seconds: Some(4000.0),
+        end_duration_seconds: None,
+        end_marker_name: None,
+    }));
+    let mut domain = Domain::new();
+    domain
+        .open_in_memory_with_assets(seed_path, legacy, false, BTreeMap::new())
+        .expect("open legacy project");
     let dry_dir = dir.join("dry");
     let error = domain::preview(
         &domain,
@@ -181,8 +182,8 @@ fn stems_dry_run_rejects_over_cap_like_real_export() {
     .expect_err("over-cap dryRun must reject, not preview false success");
     let text = format!("{error:?}");
     assert!(
-        text.contains("maxFrames"),
-        "rejection must name the cap: {text}"
+        text.contains("maxFrames") && text.contains("projectConfig.exportEnd"),
+        "rejection must name the cap and exportEnd source: {text}"
     );
     assert!(!dry_dir.exists(), "dryRun must not create the output dir");
 }

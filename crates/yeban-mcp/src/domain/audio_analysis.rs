@@ -1101,6 +1101,8 @@ pub fn apply_project_config_patch(
                     ));
                 }
             };
+            let sample_rate_hz = project.sample_rate().hz();
+            let mut end_padding_frames: Option<u64> = None;
             let end_padding_seconds = match obj.get("endPaddingSeconds") {
                 None | Some(Value::Null) => None,
                 Some(v) => {
@@ -1116,6 +1118,41 @@ pub fn apply_project_config_patch(
                             "请传入 >= 0 的有限秒数",
                         ));
                     }
+                    let frames = if num == 0.0 {
+                        0
+                    } else {
+                        match super::render::duration_seconds_frames(num, sample_rate_hz) {
+                            Ok(frames) => frames,
+                            Err(super::render::DurationSecondsRejection::BelowOneFrame) => 0,
+                            Err(super::render::DurationSecondsRejection::AboveFrameCap {
+                                derived_frames,
+                            }) => {
+                                let message = format!(
+                                    "`exportEnd.endPaddingSeconds` = {num} 按工程采样率 {sample_rate_hz} Hz 换算得到 {derived_frames} 帧，超过单次上限 {} 帧",
+                                    super::render::MAX_RENDER_FRAMES
+                                );
+                                return Err(Fault::invalid_param(
+                                    message.clone(),
+                                    json!({
+                                        "code": "InvalidParameterRange",
+                                        "message": message,
+                                        "reason": "exportEndExceedsFrameCap",
+                                        "fix": "请传入按工程采样率换算后不超过单次渲染上限的有限秒数",
+                                        "field": "exportEnd.endPaddingSeconds",
+                                        "received": num,
+                                        "sampleRate": sample_rate_hz,
+                                        "derivedFrames": derived_frames,
+                                        "maxFrames": super::render::MAX_RENDER_FRAMES,
+                                        "stateChanged": false,
+                                    }),
+                                ));
+                            }
+                            Err(super::render::DurationSecondsRejection::NotFiniteOrPositive) => {
+                                unreachable!("finite >= 0 checked above")
+                            }
+                        }
+                    };
+                    end_padding_frames = Some(frames);
                     Some(num)
                 }
             };
@@ -1131,10 +1168,15 @@ pub fn apply_project_config_patch(
                     // T-FIX-2020897: 与 render 的 `durationSeconds` 同口径——
                     // 按工程采样率换算不足 1 帧或超过单次渲染上限的值在写入时
                     // 响亮拒绝, 不持久化后再由 render 静默取整为 1 帧。
-                    let sample_rate_hz = project.sample_rate().hz();
                     if let Err(rejection) =
                         super::render::duration_seconds_frames(num, sample_rate_hz)
                     {
+                        let derived_frames_field = match rejection {
+                            super::render::DurationSecondsRejection::AboveFrameCap {
+                                derived_frames,
+                            } => Some(derived_frames),
+                            _ => None,
+                        };
                         let message = match rejection {
                             super::render::DurationSecondsRejection::NotFiniteOrPositive => {
                                 format!("`exportEnd.endDurationSeconds` 必须 > 0，收到 {num}")
@@ -1155,9 +1197,11 @@ pub fn apply_project_config_patch(
                                 "code": "InvalidParameterRange",
                                 "message": message,
                                 "fix": "请传入按工程采样率换算后至少 1 帧且不超过单次渲染上限的有限秒数",
+                                "reason": "exportEndExceedsFrameCap",
                                 "field": "exportEnd.endDurationSeconds",
                                 "received": num,
                                 "sampleRate": sample_rate_hz,
+                                "derivedFrames": derived_frames_field,
                                 "maxFrames": super::render::MAX_RENDER_FRAMES,
                                 "stateChanged": false,
                             }),
@@ -1224,6 +1268,37 @@ pub fn apply_project_config_patch(
                     "`exportEnd.endMode=fixedDuration` 必须提供正数 `endDurationSeconds`",
                     "请设置 `endDurationSeconds > 0`",
                 ));
+            }
+            if matches!(end_mode, yeban_model::ExportEndMode::FixedDuration)
+                && let (Some(duration_seconds), Some(padding_frames)) =
+                    (end_duration_seconds, end_padding_frames)
+            {
+                let duration_frames =
+                    super::render::duration_seconds_frames(duration_seconds, sample_rate_hz)
+                        .expect("endDurationSeconds validated above");
+                let total_frames = duration_frames.saturating_add(padding_frames);
+                if total_frames > super::render::MAX_RENDER_FRAMES {
+                    let message = format!(
+                        "`exportEnd` fixedDuration 有效时长 {total_frames} 帧（endDurationSeconds {duration_frames} 帧 + endPaddingSeconds {padding_frames} 帧）超过单次上限 {} 帧",
+                        super::render::MAX_RENDER_FRAMES
+                    );
+                    return Err(Fault::invalid_param(
+                        message.clone(),
+                        json!({
+                            "code": "InvalidParameterRange",
+                            "message": message,
+                            "reason": "exportEndExceedsFrameCap",
+                            "fix": "减小 exportEnd.endDurationSeconds 或 endPaddingSeconds，使总帧数不超过 maxFrames",
+                            "field": "exportEnd",
+                            "endDurationFrames": duration_frames,
+                            "endPaddingFrames": padding_frames,
+                            "derivedFrames": total_frames,
+                            "sampleRate": sample_rate_hz,
+                            "maxFrames": super::render::MAX_RENDER_FRAMES,
+                            "stateChanged": false,
+                        }),
+                    ));
+                }
             }
             if matches!(end_mode, yeban_model::ExportEndMode::Marker) {
                 let Some(name) = end_marker_name.as_deref() else {
