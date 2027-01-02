@@ -1830,6 +1830,27 @@ impl<'a> Parser<'a> {
                 ),
             });
         }
+        // ISS-MYBYSEZ9-1C5E28: warn on inverted channel or keyswitch ranges.
+        if region.lochan > region.hichan {
+            warnings.push(Warning::EmptyRange {
+                line,
+                region: region_number,
+                detail: format!(
+                    "channel range: lochan={} > hichan={}",
+                    region.lochan, region.hichan
+                ),
+            });
+        }
+        if region.sw_lokey > region.sw_hikey {
+            warnings.push(Warning::EmptyRange {
+                line,
+                region: region_number,
+                detail: format!(
+                    "keyswitch range: sw_lokey={} > sw_hikey={}",
+                    region.sw_lokey, region.sw_hikey
+                ),
+            });
+        }
         if region.lorand >= region.hirand {
             warnings.push(Warning::EmptyRange {
                 line,
@@ -3210,6 +3231,23 @@ mod bom_and_volume_clamp_tests {
             )),
             "volume=999 must emit ClampedStaticValue warning: {:?}",
             inst.warnings()
+        );
+    }
+
+    #[test]
+    fn inverted_channel_and_keyswitch_ranges_warn() {
+        let text = "<region> sample=foo.wav lochan=5 hichan=2 sw_lokey=60 sw_hikey=48\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("parse SFZ");
+        let details: Vec<String> = inst.warnings().iter().map(|w| format!("{w:?}")).collect();
+        assert!(
+            details.iter().any(|d| d.contains("lochan=5 > hichan=2")),
+            "missing lochan>hichan warning: {details:?}"
+        );
+        assert!(
+            details
+                .iter()
+                .any(|d| d.contains("sw_lokey=60 > sw_hikey=48")),
+            "missing sw_lokey>sw_hikey warning: {details:?}"
         );
     }
 }

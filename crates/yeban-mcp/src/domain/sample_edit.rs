@@ -585,17 +585,27 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
         options.cuts = Some(cuts);
     }
     if let Some(min_gap_ms) = optional_number(call, "minGapMs")? {
-        if min_gap_ms < 0.0 {
+        // ISS-MY7DVIOJ: bound minGapMs to 0..=60_000 ms (60 seconds).
+        if !min_gap_ms.is_finite() || !(0.0..=60_000.0).contains(&min_gap_ms) {
             return Err(
-                fault_json!(invalid_param, format!("`minGapMs` 必须是非负有限数, 实际收到 {min_gap_ms}"), "reason": "parameterOutOfRange",
+                fault_json!(invalid_param, format!("`minGapMs` 必须是 0..=60000 的有限数, 实际收到 {min_gap_ms}"), "reason": "parameterOutOfRange",
                     "parameter": "minGapMs",
-                    "expected": ">= 0",
+                    "expected": "0..=60000",
                     "received": min_gap_ms),
             );
         }
         options.min_gap_ms = min_gap_ms as f32;
     }
     if let Some(threshold_db) = optional_number(call, "thresholdDb")? {
+        // ISS-MXSKMVDC: bound thresholdDb to -120..=0 dBFS.
+        if !threshold_db.is_finite() || !(-120.0..=0.0).contains(&threshold_db) {
+            return Err(
+                fault_json!(invalid_param, format!("`thresholdDb` 必须是 -120..=0 的有限数, 实际收到 {threshold_db}"), "reason": "parameterOutOfRange",
+                    "parameter": "thresholdDb",
+                    "expected": "-120..=0",
+                    "received": threshold_db),
+            );
+        }
         options.threshold_db = threshold_db as f32;
     }
     if let Some(mode) = arg_optional_string(call, "mode")? {
@@ -693,6 +703,16 @@ fn breath_gaps(call: &ToolCall) -> Result<Vec<(f64, f64)>, Fault> {
                             "parameter": "breathGaps",
                             "received": bound.clone())
                     })?;
+                }
+                // ISS-MXSHEQCB: reject negative or inverted breath gap intervals loudly.
+                if bounds[0] < 0.0 || bounds[1] <= bounds[0] {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!("`breathGaps` 区间必须满足 0 <= startS < endS, 实际收到 [{}, {}]", bounds[0], bounds[1]),
+                        "reason": "parameterOutOfRange",
+                        "parameter": "breathGaps",
+                        "received": [bounds[0], bounds[1]],
+                    ));
                 }
                 gaps.push((bounds[0], bounds[1]));
             }
@@ -936,6 +956,11 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
         }));
     }
     let nyquist = sample_rate as f32 / 2.0;
+    let duration_s = if sample_rate > 0 {
+        mono.len() as f64 / f64::from(sample_rate)
+    } else {
+        0.0
+    };
     for band in &bands {
         let Some(note) = notes.get(band.note_index) else {
             return Err(fault_json!(
@@ -955,10 +980,13 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
                 "received": band.note_index
             ));
         }
-        if note.pre_s < 0.0 || note.off_s <= note.pre_s {
+        if note.pre_s < 0.0 || note.off_s <= note.pre_s || note.off_s > duration_s {
             return Err(fault_json!(
                 invalid_param,
-                format!("note {} interval is empty or negative (preS={}, offS={})", band.note_index, note.pre_s, note.off_s),
+                format!(
+                    "note {} interval out of audio bounds [0, {duration_s:.3}] (preS={}, offS={})",
+                    band.note_index, note.pre_s, note.off_s
+                ),
                 "reason": "parameterOutOfRange",
                 "parameter": "notes",
                 "received": band.note_index

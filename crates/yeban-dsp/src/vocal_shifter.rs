@@ -81,11 +81,8 @@ impl VocalShifterParams {
         let clamp_or = |v: f32, lo: f32, hi: f32, def: f32| -> f32 {
             if v.is_finite() { v.clamp(lo, hi) } else { def }
         };
-        let link = if self.formant_link.is_finite() && self.formant_link >= 0.5 {
-            1.0
-        } else {
-            0.0
-        };
+        // ISS-MY0UOOFF: preserve continuous formant_link in [0.0, 1.0] (0.0/1.0 behavior unchanged).
+        let link = clamp_or(self.formant_link, 0.0, 1.0, Self::DEFAULT.formant_link);
         Self {
             pitch_st: clamp_or(
                 self.pitch_st,
@@ -490,11 +487,7 @@ impl VocalShifter {
             self.drive_inv_comp = 1.0;
         }
         self.need_pitch = total_st.abs() > 1e-4;
-        let target_formant_shift_st = if p.formant_link >= 0.5 {
-            total_st + p.formant_st
-        } else {
-            p.formant_st
-        };
+        let target_formant_shift_st = p.formant_link.clamp(0.0, 1.0) * total_st + p.formant_st;
         let net_formant_correction_st = target_formant_shift_st - total_st;
         self.need_formant = net_formant_correction_st.abs() > 0.05 || p.formant_st.abs() > 0.05;
         self.air_tilt = db_to_gain(target_formant_shift_st * 0.55).clamp(0.18, 3.2);
@@ -1529,6 +1522,34 @@ mod tests {
         assert!(
             boundary_jump < 0.05,
             "live mix/output_db step should be smoothed without click: jump={boundary_jump:.5}"
+        );
+    }
+
+    #[test]
+    fn formant_link_preserves_continuous_range_and_clamps_endpoints() {
+        let mid = VocalShifterParams {
+            formant_link: 0.35,
+            ..VocalShifterParams::DEFAULT
+        }
+        .sanitised();
+        assert!((mid.formant_link - 0.35).abs() < 1e-6);
+        assert_eq!(
+            VocalShifterParams {
+                formant_link: 1.5,
+                ..VocalShifterParams::DEFAULT
+            }
+            .sanitised()
+            .formant_link,
+            1.0
+        );
+        assert_eq!(
+            VocalShifterParams {
+                formant_link: -0.5,
+                ..VocalShifterParams::DEFAULT
+            }
+            .sanitised()
+            .formant_link,
+            0.0
         );
     }
 }

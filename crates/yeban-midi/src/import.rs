@@ -2243,6 +2243,8 @@ pub fn plan_midi_import(
 
     let mut seen_channels = [false; 256];
     let mut distinct_channels = 0usize;
+    let mut first_note_track: Option<usize> = None;
+    let mut single_note_track = true;
     let mut max_note_track = 0usize;
     for note in &parsed.notes {
         let slot = &mut seen_channels[usize::from(note.channel)];
@@ -2250,9 +2252,18 @@ pub fn plan_midi_import(
             *slot = true;
             distinct_channels += 1;
         }
+        match first_note_track {
+            None => first_note_track = Some(note.track),
+            Some(t) if t != note.track => single_note_track = false,
+            Some(_) => {}
+        }
         max_note_track = max_note_track.max(note.track);
     }
-    let split_by_channel = options.split_tracks && parsed.tracks == 1 && distinct_channels > 1;
+    // ISS-MY6WGXN8-6AEE02: split Format 1 files that have 1 note track (+ optional conductor/meta tracks).
+    let split_by_channel = options.split_tracks
+        && first_note_track.is_some()
+        && single_note_track
+        && distinct_channels > 1;
     let partition_of = |note: &ParsedNote| ImportPartition {
         track: note.track,
         channel: split_by_channel.then_some(note.channel),
@@ -4359,14 +4370,19 @@ pub mod tests {
             }
         )));
         assert_eq!(plan.notes, 2);
-        let note_channels: Vec<Option<u8>> = plan
-            .ops
-            .iter()
-            .filter_map(|op| match op {
-                Op::AddNote { note, .. } => Some(note.channel),
-                _ => None,
-            })
-            .collect();
+        let mut note_channels: Vec<Option<u8>> = Vec::new();
+        for op in &plan.ops {
+            match op {
+                Op::AddNote { note, .. } => note_channels.push(note.channel),
+                Op::AddClip { clip } => {
+                    if let Some(notes) = clip.content.notes() {
+                        note_channels.extend(notes.values().map(|n| n.channel));
+                    }
+                }
+                _ => {}
+            }
+        }
+        note_channels.sort();
         assert_eq!(note_channels, vec![Some(0), Some(1)], "音符通道被如实保留");
         assert_eq!(plan.lyrics, MidiLyricCounts::default());
     }
