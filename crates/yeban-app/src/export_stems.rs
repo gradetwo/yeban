@@ -89,6 +89,9 @@ pub struct ExportStemsReport {
     pub cancelled: bool,
     /// T-FIX-2003176：取消 / 写失败时没进本批的轨（ULID 文本，manifest 同值）。
     pub missing_tracks: Vec<String>,
+    /// T-FIX-2021013：导出启动时捕获的未合并提案披露快照（无 pending 为
+    /// `None`）；同一份载荷已写入 manifest 的 `pendingProposals`/`warnings`。
+    pub pending_disclosure: Option<crate::open::ExportPendingDisclosure>,
 }
 
 impl ExportStemsReport {
@@ -551,6 +554,7 @@ pub fn export_stems_with_progress(
         None,
         progress,
         None,
+        None,
     )
 }
 
@@ -578,6 +582,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     progress: &mut (dyn FnMut(&StemProgress) + Send),
     confirmed_overwrite_targets: Option<&[PathBuf]>,
+    pending_disclosure: Option<&crate::open::ExportPendingDisclosure>,
 ) -> Result<ExportStemsReport, ExportStemsError> {
     let mut arguments = Map::new();
     arguments.insert(
@@ -600,7 +605,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
             .map(|(hash, bytes)| (hash.clone(), bytes.as_ref()))
             .collect(),
     );
-    let batch: StemBatch = if confirmed_overwrite_targets.is_some() {
+    let mut batch: StemBatch = if confirmed_overwrite_targets.is_some() {
         stems::with_user_picked_output_dir(|| {
             stems::export_streaming_with_progress_cancellable(
                 project,
@@ -625,6 +630,9 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
             confirmed_overwrite_targets,
         )?
     };
+    if let Some(pending) = pending_disclosure {
+        batch.pending_disclosure = Some(pending.attachment.clone());
+    }
     let mut durability_warnings = batch.durability_warnings.clone();
     let (manifest_path, manifest_warning, stale_stem_cleanup) =
         stems::write_manifest_with_durability_with_cleanup(&batch, &durability_warnings)?;
@@ -678,6 +686,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
             .iter()
             .map(|id| id.to_canonical_string())
             .collect(),
+        pending_disclosure: pending_disclosure.cloned(),
     })
 }
 
@@ -706,6 +715,7 @@ mod tests {
             cancel,
             progress,
             Some(&confirmed),
+            None,
         )
     }
 
@@ -1080,6 +1090,7 @@ mod tests {
             None,
             &mut |_| {},
             Some(&confirmed),
+            None,
         );
         let err = result.expect_err("清单外既有目标应响亮拒绝");
         assert_eq!(err.code(), "CONFLICT", "拒绝码应为 CONFLICT");

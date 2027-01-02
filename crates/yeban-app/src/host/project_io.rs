@@ -11091,18 +11091,33 @@ pub fn report_stems_export_success(
     report: &crate::export_stems::ExportStemsReport,
     dir: &std::path::Path,
 ) {
+    let pending_count = report
+        .pending_disclosure
+        .as_ref()
+        .map_or(0, |pending| pending.count);
     ui.set_module_status_text(
-        stems_success_message(
+        crate::open::append_export_pending_warning(
+            &stems_success_message(
+                lang,
+                report.stems.len(),
+                report.skipped.len(),
+                dir,
+                &report.manifest_path,
+                &report.strip_warnings,
+            ),
+            pending_count,
             lang,
-            report.stems.len(),
-            report.skipped.len(),
-            dir,
-            &report.manifest_path,
-            &report.strip_warnings,
         )
         .into(),
     );
-    report_export_success(ui, &crate::export_stems::toast_message(report, dir));
+    report_export_success(
+        ui,
+        &crate::open::append_export_pending_warning(
+            &crate::export_stems::toast_message(report, dir),
+            pending_count,
+            lang,
+        ),
+    );
     if report.strip_warnings.is_empty() {
         return;
     }
@@ -12064,6 +12079,9 @@ pub(super) fn stems_export_receipt_fields(
             "strip_warning=\"{}\"",
             crate::export_stems::strip_warning_line(&report.strip_warnings[0])
         ));
+    }
+    if let Some(pending) = &report.pending_disclosure {
+        fields.extend(pending.receipt_fields());
     }
     fields
 }

@@ -1101,6 +1101,105 @@ pub fn append_export_pending_warning(line: &str, count: usize, lang: Language) -
     }
 }
 
+/// GUI 导出捕获到的一组未合并提案披露快照（T-FIX-2021013 /
+/// ISS-MYBMOICH-FF2C5A）：窗口回执、toast/状态行与分轨 manifest 共用同一份
+/// 计数、ID 与警告文案，避免多入口各自解析段导致口径漂移。
+#[derive(Clone, Debug)]
+pub struct ExportPendingDisclosure {
+    /// 未合并提案总数（段内计数与抽屉快照取大，绝不低报为 0）。
+    pub count: usize,
+    /// 回执/manifest 披露的提案 ID（至多 `MAX_DISCLOSED_PROPOSALS` 个）。
+    pub proposal_ids: Vec<String>,
+    /// 是否因超过披露上限而截断。
+    pub truncated: bool,
+    /// 未列出 ID 的条数。
+    pub omitted_proposal_id_count: usize,
+    /// 与窗口回执同一文案的警告（仅主分支 + 处置入口）。
+    pub warning: String,
+    /// 直接喂给 `stems::insert_pending_disclosure` 的 manifest 载荷
+    /// （`pendingProposals` + `warnings` 与 MCP stems 同口径）。
+    pub attachment: serde_json::Value,
+}
+
+impl ExportPendingDisclosure {
+    /// 明示 ID 清单文本：超上限时以 `…` 收尾（总个数另见 `count`）。
+    #[must_use]
+    pub fn proposal_ids_text(&self) -> String {
+        let mut ids = self.proposal_ids.clone();
+        if self.truncated {
+            ids.push("…".to_owned());
+        }
+        ids.join(",")
+    }
+
+    /// 窗口回执字段：个数、逐项 ID、同一句警告（只含主分支）。
+    #[must_use]
+    pub fn receipt_fields(&self) -> Vec<String> {
+        let mut fields = vec![format!("pending_proposals={}", self.count)];
+        let ids = self.proposal_ids_text();
+        if !ids.is_empty() {
+            fields.push(format!("pending_proposal_ids=\"{ids}\""));
+        }
+        fields.push(format!(
+            "pending_warning=\"{}\"",
+            self.warning.replace('"', "'")
+        ));
+        fields
+    }
+}
+
+/// 从当前提案段与抽屉快照构造导出披露快照。无未合并提案返回 `None`
+/// （无 pending 时绝不误报）。`fallback_count` 用于段尚未刷新但抽屉已知
+/// 有提案的情形：计数取大，缺失 ID 以截断/省略数明示，不静默少报。
+#[must_use]
+pub fn export_pending_disclosure(
+    proposals: Option<&[u8]>,
+    fallback_count: usize,
+    lang: Language,
+) -> Option<ExportPendingDisclosure> {
+    let ids = pending_proposal_ids(proposals);
+    let count = pending_proposal_count(proposals)
+        .max(ids.len())
+        .max(fallback_count);
+    let warning = export_pending_proposals_warning(count, lang)?;
+    let cap = yeban_mcp::domain::MAX_DISCLOSED_PROPOSALS;
+    let proposal_ids: Vec<String> = ids.into_iter().take(cap).collect();
+    let truncated = count > proposal_ids.len();
+    let omitted_proposal_id_count = count.saturating_sub(proposal_ids.len());
+    let next_step = match proposal_ids.first() {
+        Some(first) => serde_json::json!({
+            "tool": "yeban_merge_proposal",
+            "arguments": { "proposalId": first },
+        }),
+        None => serde_json::Value::Null,
+    };
+    let attachment = serde_json::json!({
+        "pendingProposals": {
+            "count": count,
+            "limit": yeban_mcp::domain::MAX_OPEN_PROPOSALS,
+            "proposalIds": proposal_ids,
+            "proposalIdsTruncated": truncated,
+            "omittedProposalIdCount": omitted_proposal_id_count,
+        },
+        "warnings": [{
+            "code": "pendingProposals",
+            "kind": "pendingProposals",
+            "count": count,
+            "blocking": false,
+            "message": warning,
+            "nextStep": next_step,
+        }],
+    });
+    Some(ExportPendingDisclosure {
+        count,
+        proposal_ids,
+        truncated,
+        omitted_proposal_id_count,
+        warning,
+        attachment,
+    })
+}
+
 /// 容器提案段里的未合并提案 ID 清单（段内顺序；无段/坏段返回空）。
 #[must_use]
 pub fn pending_proposal_ids(proposals: Option<&[u8]>) -> Vec<String> {

@@ -213,6 +213,8 @@ pub struct StemsProgressSnapshot {
     pub track_done: u64,
     /// 当前轨需渲染的总帧数（未进入逐轨渲染时为 0）。
     pub track_total: u64,
+    /// T-FIX-2021013：本批启动时捕获的未合并提案数（在途状态行披露用）。
+    pub pending_proposals: usize,
 }
 
 impl StemsProgressSnapshot {
@@ -226,6 +228,7 @@ impl StemsProgressSnapshot {
             track_percent: -1,
             track_done: 0,
             track_total: 0,
+            pending_proposals: 0,
         }
     }
 }
@@ -443,11 +446,16 @@ pub fn apply_pending_stems_progress(ui: &MainWindow) -> bool {
         return false;
     }
     let snapshot = some_or_return!(last_stems_progress_opt(), false);
-    let text = stems_progress_text_with_track(
-        current_language(),
-        snapshot.done,
-        snapshot.total,
-        snapshot.current.as_deref(),
+    let lang = current_language();
+    let text = crate::open::append_export_pending_warning(
+        &stems_progress_text_with_track(
+            lang,
+            snapshot.done,
+            snapshot.total,
+            snapshot.current.as_deref(),
+        ),
+        snapshot.pending_proposals,
+        lang,
     );
     let elapsed = STEMS_EXPORT_STARTED
         .lock()
@@ -527,6 +535,15 @@ pub fn apply_stems_export_outcome(ui: &MainWindow) -> bool {
                 } else {
                     format!("{cancelled_line} · 尚未开始渲染，未生成文件")
                 };
+                let pending_count = report
+                    .pending_disclosure
+                    .as_ref()
+                    .map_or(0, |pending| pending.count);
+                let cancelled_line = crate::open::append_export_pending_warning(
+                    &cancelled_line,
+                    pending_count,
+                    lang,
+                );
                 crate::toast::notify(ui, cancelled_line.clone(), false);
                 // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，否则仍保留
                 // 最后一条在途进度文本。

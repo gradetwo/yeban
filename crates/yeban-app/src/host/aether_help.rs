@@ -4451,6 +4451,16 @@ pub fn wire_aether_actions(
                             return;
                         }
                         let assets_shared = port.assets_for_save_shared();
+                        // T-FIX-2021013：导出启动即捕获未合并提案披露快照，同源用于
+                        // 在途预检/回执/toast 与 manifest；跨 worker 不重复解析。
+                        let pending_disclosure = crate::open::export_pending_disclosure(
+                            port.proposals().as_deref(),
+                            super::project_io::pending_proposal_count_snapshot(),
+                            lang,
+                        );
+                        let pending_count =
+                            pending_disclosure.as_ref().map_or(0, |pending| pending.count);
+                        let pending_for_worker = pending_disclosure.clone();
                         let total_hint = project
                             .tracks
                             .values()
@@ -4489,11 +4499,15 @@ pub fn wire_aether_actions(
                         let out_for_msg = out_dir.clone();
                         report_stems_progress(
                             &ui,
-                            &stems_progress_text(
+                            &crate::open::append_export_pending_warning(
+                                &stems_progress_text(
+                                    lang,
+                                    0,
+                                    total_hint,
+                                    Some(stems_progress_preparing_label(lang)),
+                                ),
+                                pending_count,
                                 lang,
-                                0,
-                                total_hint,
-                                Some(stems_progress_preparing_label(lang)),
                             ),
                             0,
                             total_hint,
@@ -4525,6 +4539,7 @@ pub fn wire_aether_actions(
                                     track_percent: sample.track_percent(),
                                     track_done: sample.track_done,
                                     track_total: sample.track_total,
+                                    pending_proposals: pending_count,
                                 };
                                 if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
                                     *slot = Some(snapshot);
@@ -4570,6 +4585,7 @@ pub fn wire_aether_actions(
                                     Some(cancel_worker),
                                     &mut progress,
                                     Some(&overwrite_targets),
+                                    pending_for_worker.as_ref(),
                                 );
                             // T-FIX-2020651：终局先落槽，再由 UI 线程排空收口
                             // （`apply_stems_export_outcome`）。进度投递已合并成至多一个在途
@@ -4633,6 +4649,11 @@ pub fn wire_aether_actions(
                                     text = format!("{text} · {current}");
                                 }
                             }
+                            let text = crate::open::append_export_pending_warning(
+                                &text,
+                                progress.pending_proposals,
+                                lang,
+                            );
                             report_stems_progress(&ui, &text, done, total);
                         } else {
                             set_export_stems_exporting(&ui, false);
