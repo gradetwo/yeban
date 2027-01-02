@@ -15492,7 +15492,7 @@ fn pending_disclosure_value_capped_with(
     };
     serde_json::json!({
         "count": proposals.len(),
-        "limit": MAX_OPEN_PROPOSALS,
+        "limit": id_cap,
         "proposalIds": proposal_ids,
         "proposalIdsTruncated": truncated,
         "omittedProposalIdCount": proposals.len().saturating_sub(id_cap),
@@ -15552,7 +15552,7 @@ fn remaining_pending_value_with(
         return (
             serde_json::json!({
                 "count": 0,
-                "limit": MAX_OPEN_PROPOSALS,
+                "limit": MAX_DISCLOSED_PROPOSALS,
                 "proposals": [],
                 "proposalsTruncated": false,
                 "persisted": proposals_persisted(domain),
@@ -15587,7 +15587,7 @@ fn remaining_pending_value_with(
         .collect();
     let value = serde_json::json!({
         "count": open.len(),
-        "limit": MAX_OPEN_PROPOSALS,
+        "limit": MAX_DISCLOSED_PROPOSALS,
         "proposals": entries,
         "proposalsTruncated": open.len() > MAX_DISCLOSED_PROPOSALS,
         "persisted": proposals_persisted(domain),
@@ -15938,7 +15938,7 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
     Some(serde_json::json!({
         "pendingProposals": {
             "count": proposals.len(),
-            "limit": MAX_OPEN_PROPOSALS,
+            "limit": MAX_DISCLOSED_PROPOSALS,
             "proposalIds": proposal_ids,
             "proposalIdsTruncated": proposals.len() > MAX_DISCLOSED_PROPOSALS,
             "omittedProposalIdCount": proposals.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),

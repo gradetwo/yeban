@@ -238,7 +238,7 @@ fn open_proposals_are_bounded_and_id_disclosure_is_capped() {
         "id disclosure must be capped: {query}"
     );
     assert_eq!(pending["proposalIdsTruncated"], json!(true), "{query}");
-    assert_eq!(pending["limit"], json!(64), "{query}");
+    assert_eq!(pending["limit"], json!(32), "{query}");
 
     let over = run_result(
         &mut fx.domain,
@@ -253,6 +253,119 @@ fn open_proposals_are_bounded_and_id_disclosure_is_capped() {
     assert!(text.contains("tooManyOpenProposals"), "{over}");
     let listed = run_tool(&mut fx.domain, "yeban_list_proposals", json!({}));
     assert_eq!(listed["openCount"], json!(64), "{listed}");
+    let _ = std::fs::remove_dir_all(&fx.dir);
+}
+
+#[test]
+fn pending_limit_matches_actual_id_cap_on_all_surfaces() {
+    // T-FIX-2021316 (ISS-MYCCL3U0-6C241F): `limit` is the disclosure cap for
+    // the returned id/entry list, not the 64-open-proposal admission cap.
+    let mut fx = fixture("limit-cap");
+    for index in 0..33 {
+        let _ = fx.propose_rename(&format!("At33Name{index}"));
+    }
+    let explicit33 = run_tool(
+        &mut fx.domain,
+        "yeban_query_project",
+        json!({ "fields": ["pendingProposals"], "limit": 10 }),
+    );
+    let pending = &explicit33["pendingProposals"];
+    assert_eq!(pending["count"], json!(33), "{explicit33}");
+    assert_eq!(pending["limit"], json!(32), "{explicit33}");
+    assert_eq!(
+        pending["proposalIds"].as_array().expect("ids").len(),
+        32,
+        "{explicit33}"
+    );
+    assert_eq!(pending["proposalIdsTruncated"], json!(true), "{explicit33}");
+    assert_eq!(pending["omittedProposalIdCount"], json!(1), "{explicit33}");
+
+    for index in 33..64 {
+        let _ = fx.propose_rename(&format!("At64Name{index}"));
+    }
+    let sparse = run_tool(
+        &mut fx.domain,
+        "yeban_query_project",
+        json!({ "fields": ["title"], "limit": 1 }),
+    );
+    let pending = &sparse["pendingProposals"];
+    assert_eq!(pending["count"], json!(64), "{sparse}");
+    assert_eq!(pending["limit"], json!(8), "{sparse}");
+    assert_eq!(
+        pending["proposalIds"].as_array().expect("ids").len(),
+        8,
+        "{sparse}"
+    );
+    assert_eq!(pending["proposalIdsTruncated"], json!(true), "{sparse}");
+    assert_eq!(pending["omittedProposalIdCount"], json!(56), "{sparse}");
+
+    let explicit = run_tool(
+        &mut fx.domain,
+        "yeban_query_project",
+        json!({ "fields": ["pendingProposals"], "limit": 10 }),
+    );
+    let pending = &explicit["pendingProposals"];
+    assert_eq!(pending["count"], json!(64), "{explicit}");
+    assert_eq!(pending["limit"], json!(32), "{explicit}");
+    assert_eq!(
+        pending["proposalIds"].as_array().expect("ids").len(),
+        32,
+        "{explicit}"
+    );
+    assert_eq!(pending["proposalIdsTruncated"], json!(true), "{explicit}");
+    assert_eq!(pending["omittedProposalIdCount"], json!(32), "{explicit}");
+
+    let exported = run_tool(&mut fx.domain, "yeban_export_midi", json!({}));
+    let pending = &exported["pendingProposals"];
+    assert_eq!(pending["count"], json!(64), "{exported}");
+    assert_eq!(pending["limit"], json!(32), "{exported}");
+    assert_eq!(
+        pending["proposalIds"].as_array().expect("ids").len(),
+        32,
+        "{exported}"
+    );
+    assert_eq!(pending["proposalIdsTruncated"], json!(true), "{exported}");
+    assert_eq!(pending["omittedProposalIdCount"], json!(32), "{exported}");
+
+    let wav = fx.dir.join("limit-cap.wav");
+    let rendered = run_tool(
+        &mut fx.domain,
+        "yeban_render_master",
+        json!({ "path": wav.display().to_string(), "format": "wav",
+                "durationSeconds": 0.1 }),
+    );
+    let pending = &rendered["pendingProposals"];
+    assert_eq!(pending["count"], json!(64), "{rendered}");
+    assert_eq!(pending["limit"], json!(32), "{rendered}");
+    assert_eq!(
+        pending["proposalIds"].as_array().expect("ids").len(),
+        32,
+        "{rendered}"
+    );
+    assert_eq!(pending["proposalIdsTruncated"], json!(true), "{rendered}");
+    assert_eq!(pending["omittedProposalIdCount"], json!(32), "{rendered}");
+
+    let first_id = pending["proposalIds"]
+        .as_array()
+        .expect("ids")
+        .first()
+        .and_then(Value::as_str)
+        .expect("first proposal id")
+        .to_owned();
+    let merged = run_tool(
+        &mut fx.domain,
+        "yeban_merge_proposal",
+        json!({ "proposalId": first_id }),
+    );
+    let remaining = &merged["remainingPendingProposals"];
+    assert_eq!(remaining["count"], json!(63), "{merged}");
+    assert_eq!(remaining["limit"], json!(32), "{merged}");
+    assert_eq!(
+        remaining["proposals"].as_array().expect("entries").len(),
+        32,
+        "{merged}"
+    );
+    assert_eq!(remaining["proposalsTruncated"], json!(true), "{merged}");
     let _ = std::fs::remove_dir_all(&fx.dir);
 }
 
