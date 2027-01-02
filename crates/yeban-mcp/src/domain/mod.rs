@@ -10491,36 +10491,51 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .into_iter()
         .filter(|record| wanted.is_none_or(|kind| record.kind == kind))
         .collect();
-    let current_project = domain.active_project().cloned();
+    // T-FIX-2021410 (ISS-MYCNAU38-891E4A): conflict disclosure shares
+    // the creation-receipt computation, sibling-proposal conflicts
+    // included; probing only against the main branch reported two
+    // mutually exclusive pending proposals as conflict=false. Computed
+    // over all open proposals so a kind filter cannot hide a sibling.
+    let conflicts = open_proposal_conflicts(domain);
     let proposals: Vec<Value> = open
         .iter()
         .enumerate()
         .map(|(index, record)| {
             let mut entry = record.summary();
-            let base_commit_moved = proposal_base_moved(domain, record);
-            // 与 merge 同口径：先三方 rebase 再探针，正交/已达成不算冲突。
-            let conflict = current_project.as_ref().is_some_and(|project| {
-                let outcome = proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
-                if outcome.conflict.is_some() {
-                    return true;
-                }
-                let mut probe = project.clone();
-                Op::Batch {
-                    ops: outcome.ops,
-                    description: "conflict check".to_owned(),
-                }
-                .apply(&mut probe)
-                .is_err()
-            });
             if let Value::Object(fields) = &mut entry {
                 fields.insert("index".to_owned(), Value::from(index as u64 + 1));
-                fields.insert("baseCommitMoved".to_owned(), Value::from(base_commit_moved));
-                fields.insert("conflict".to_owned(), Value::from(conflict));
+                fields.insert(
+                    "baseCommitMoved".to_owned(),
+                    Value::from(proposal_base_moved(domain, record)),
+                );
+            }
+            if let Some(conflict) = conflicts
+                .iter()
+                .find(|conflict| conflict.proposal_id == record.id.to_canonical_string())
+            {
+                mark_proposal_conflict(&mut entry, conflict);
             }
             entry
         })
         .collect();
     let filtered_count = proposals.len();
+    let returned_ids: Vec<&str> = proposals
+        .iter()
+        .filter_map(|entry| entry.get("proposalId").and_then(Value::as_str))
+        .collect();
+    let returned_conflicts: Vec<&OpenProposalConflict> = conflicts
+        .iter()
+        .filter(|conflict| returned_ids.contains(&conflict.proposal_id.as_str()))
+        .collect();
+    let conflict_count = returned_conflicts
+        .iter()
+        .filter(|conflict| conflict.conflict())
+        .count();
+    let sibling_conflict_ids: Vec<Value> = returned_conflicts
+        .iter()
+        .filter(|conflict| !conflict.sibling_ids.is_empty())
+        .map(|conflict| Value::from(conflict.proposal_id.clone()))
+        .collect();
     // T-FIX-2020710: saved-then-merged/rejected proposals are absent
     // here but still open on disk; disclose instead of "none".
     let restored_ids = close_discard_facts(domain).restored_ids;
@@ -10546,6 +10561,9 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     Ok(Plan::ListProposals {
         data: serde_json::json!({
             "proposals": proposals,
+            "conflictCount": conflict_count,
+            "siblingConflictCount": sibling_conflict_ids.len(),
+            "siblingConflictProposalIds": sibling_conflict_ids,
             "openCount": open_count,
             "filteredCount": filtered_count,
             "kindFilter": wanted,
@@ -14907,6 +14925,16 @@ fn pending_disclosure_value_capped(
     context: PendingDisclosure,
     id_cap: usize,
 ) -> Value {
+    let conflicts = open_proposal_conflicts(domain);
+    pending_disclosure_value_capped_with(domain, context, id_cap, &conflicts)
+}
+
+fn pending_disclosure_value_capped_with(
+    domain: &Domain,
+    context: PendingDisclosure,
+    id_cap: usize,
+    conflicts: &[OpenProposalConflict],
+) -> Value {
     let proposals = domain.open_proposals();
     // T-FIX-2020710: proposals merged/rejected after the last save are
     // gone from memory but still open in the on-disk segment; reopening
@@ -14923,25 +14951,31 @@ fn pending_disclosure_value_capped(
     // T-FIX-2021306 (ISS-MYCDM419-AA1FBE): read surfaces (query_project
     // sparse/explicit, open/close/save, export attachment) must disclose
     // main-branch conflicts like write receipts do; omitting
-    // conflictCount/conflictProposalIds read as "no conflict". Probe every
-    // open proposal for the true total; ids follow the same cap as
-    // proposalIds with explicit truncation counts.
-    let conflict_ids: Vec<String> = match domain.active_project() {
-        Some(project) => proposals
-            .iter()
-            .filter(|record| {
-                proposal_conflicts_with_project(
-                    project,
-                    record,
-                    proposal_base_moved(domain, record),
-                )
-            })
-            .map(|record| record.id.to_canonical_string())
-            .collect(),
-        None => Vec::new(),
-    };
+    // conflictCount/conflictProposalIds read as "no conflict".
+    // T-FIX-2021410 (ISS-MYCNAU38-891E4A): the same surfaces must also
+    // disclose sibling-proposal conflicts, not only main-branch ones;
+    // two mutually exclusive pending proposals read as conflictCount=0
+    // here while the creation receipt warned. Counts are true totals;
+    // ids follow the same cap as proposalIds with truncation counts.
+    let conflict_ids: Vec<String> = conflicts
+        .iter()
+        .filter(|conflict| conflict.conflict())
+        .map(|conflict| conflict.proposal_id.clone())
+        .collect();
     let conflict_count = conflict_ids.len();
     let conflict_proposal_ids: Vec<Value> = conflict_ids
+        .iter()
+        .take(id_cap)
+        .cloned()
+        .map(Value::from)
+        .collect();
+    let sibling_conflict_ids: Vec<String> = conflicts
+        .iter()
+        .filter(|conflict| !conflict.sibling_ids.is_empty())
+        .map(|conflict| conflict.proposal_id.clone())
+        .collect();
+    let sibling_conflict_count = sibling_conflict_ids.len();
+    let sibling_conflict_proposal_ids: Vec<Value> = sibling_conflict_ids
         .iter()
         .take(id_cap)
         .cloned()
@@ -14984,6 +15018,10 @@ fn pending_disclosure_value_capped(
         "conflictProposalIds": conflict_proposal_ids,
         "conflictProposalIdsTruncated": conflict_count > id_cap,
         "omittedConflictProposalIdCount": conflict_count.saturating_sub(id_cap),
+        "siblingConflictCount": sibling_conflict_count,
+        "siblingConflictProposalIds": sibling_conflict_proposal_ids,
+        "siblingConflictProposalIdsTruncated": sibling_conflict_count > id_cap,
+        "omittedSiblingConflictProposalIdCount": sibling_conflict_count.saturating_sub(id_cap),
         "restoredPendingCount": restored_ids.len(),
         "restoredProposalIds": bounded_proposal_ids(&restored_ids, id_cap),
         "restoredProposalIdsTruncated": restored_ids.len() > id_cap,
@@ -15019,6 +15057,14 @@ fn proposal_conflicts_with_project(
 /// 合并一条会移动基线，兄弟可能已冲突，调用方必须当场看见。
 /// 返回 `(披露值, 已披露条目中冲突的提案 id 清单)`。
 fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
+    let conflicts = open_proposal_conflicts(domain);
+    remaining_pending_value_with(domain, &conflicts)
+}
+
+fn remaining_pending_value_with(
+    domain: &Domain,
+    conflicts: &[OpenProposalConflict],
+) -> (Value, Vec<String>) {
     let open = domain.open_proposals();
     if open.is_empty() {
         return (
@@ -15033,27 +15079,28 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
             Vec::new(),
         );
     }
-    let current_project = domain.active_project();
     let mut conflicted: Vec<String> = Vec::new();
     let entries: Vec<Value> = open
         .iter()
         .take(MAX_DISCLOSED_PROPOSALS)
         .map(|record| {
-            let base_moved = proposal_base_moved(domain, record);
-            let conflict = current_project.is_some_and(|project| {
-                proposal_conflicts_with_project(project, record, base_moved)
-            });
-            if conflict {
-                conflicted.push(record.id.to_canonical_string());
-            }
-            serde_json::json!({
+            let mut entry = serde_json::json!({
                 "proposalId": record.id.to_canonical_string(),
                 "kind": record.kind,
                 "title": record.title,
                 "status": record.status.as_str(),
-                "baseCommitMoved": base_moved,
-                "conflict": conflict,
-            })
+                "baseCommitMoved": proposal_base_moved(domain, record),
+            });
+            if let Some(conflict) = conflicts
+                .iter()
+                .find(|conflict| conflict.proposal_id == record.id.to_canonical_string())
+            {
+                if conflict.conflict() {
+                    conflicted.push(conflict.proposal_id.clone());
+                }
+                mark_proposal_conflict(&mut entry, conflict);
+            }
+            entry
         })
         .collect();
     let value = serde_json::json!({
@@ -15089,98 +15136,153 @@ fn simulate_proposal_applied(
     Some(simulated)
 }
 
-/// 新建提案与既有未合并兄弟提案的互斥探针（ISS-MYA1CDL5-DF5055）：
-/// **双向**探测——把新提案施加到主分支克隆体上逐条探测兄弟，也把每条
-/// 兄弟施加到克隆体上反探测新提案；任一合并顺序会使另一条冲突/作废
-/// 时返回受影响兄弟提案 id 清单。只探单向会不对称：如 freeze 与
-/// DeviceParam SetParam，先建 SetParam 后建 freeze 时新提案（freeze）
-/// 施加后 SetParam 冲突而警告，先建 freeze 后建 SetParam 时新提案
-/// 施加后 freeze 不冲突而漏报，但先合并 freeze 同样使 SetParam 作废
-/// （T-FIX-2021314）。
-fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec<String> {
-    let Some(new_record) = domain.proposals.get(&new_proposal_id) else {
-        return Vec::new();
-    };
+/// 一条未合并提案的冲突全貌：与主分支冲突、与哪些兄弟提案互斥。
+/// 创建回执、list_proposals、query pendingProposals、remaining/write
+/// 披露共用同一份计算（T-FIX-2021410），口径不得再分叉。
+struct OpenProposalConflict {
+    proposal_id: String,
+    main_branch: bool,
+    sibling_ids: Vec<String>,
+}
+
+impl OpenProposalConflict {
+    fn conflict(&self) -> bool {
+        self.main_branch || !self.sibling_ids.is_empty()
+    }
+}
+
+/// 全部未合并提案的冲突计算（按 open 顺序）：每条先模拟施加到主分支
+/// 克隆体（施加失败即主分支冲突），再两两双向探测兄弟互斥——把一条
+/// 施加后探测另一条，任一合并顺序会使另一条冲突/作废即互斥。只探
+/// 单向会不对称：如 freeze 与 DeviceParam SetParam，先合并 freeze 使
+/// SetParam 作废，反序却可双双落盘（T-FIX-2021314）。
+fn open_proposal_conflicts(domain: &Domain) -> Vec<OpenProposalConflict> {
+    let open = domain.open_proposals();
     let Some(current_project) = domain.active_project() else {
-        return Vec::new();
+        return open
+            .iter()
+            .map(|record| OpenProposalConflict {
+                proposal_id: record.id.to_canonical_string(),
+                main_branch: false,
+                sibling_ids: Vec::new(),
+            })
+            .collect();
     };
-    let Some(simulated_new) = simulate_proposal_applied(domain, current_project, new_record) else {
-        return Vec::new();
-    };
-    let mut conflicts = Vec::new();
-    for record in domain.open_proposals() {
-        if record.id == new_proposal_id {
-            continue;
-        }
-        let base_moved = proposal_base_moved(domain, record);
-        let forward = proposal_conflicts_with_project(&simulated_new, record, base_moved);
-        let reverse = simulate_proposal_applied(domain, current_project, record).is_some_and(
-            |simulated_sibling| {
+    let simulated: Vec<Option<YebanProjectV1>> = open
+        .iter()
+        .map(|record| simulate_proposal_applied(domain, current_project, record))
+        .collect();
+    let mut conflicts: Vec<OpenProposalConflict> = open
+        .iter()
+        .zip(&simulated)
+        .map(|(record, simulated)| OpenProposalConflict {
+            proposal_id: record.id.to_canonical_string(),
+            main_branch: simulated.is_none(),
+            sibling_ids: Vec::new(),
+        })
+        .collect();
+    for i in 0..open.len() {
+        for j in (i + 1)..open.len() {
+            let forward = simulated[i].as_ref().is_some_and(|simulated_i| {
                 proposal_conflicts_with_project(
-                    &simulated_sibling,
-                    new_record,
-                    proposal_base_moved(domain, new_record),
+                    simulated_i,
+                    open[j],
+                    proposal_base_moved(domain, open[j]),
                 )
-            },
-        );
-        if forward || reverse {
-            conflicts.push(record.id.to_canonical_string());
+            });
+            let reverse = simulated[j].as_ref().is_some_and(|simulated_j| {
+                proposal_conflicts_with_project(
+                    simulated_j,
+                    open[i],
+                    proposal_base_moved(domain, open[i]),
+                )
+            });
+            if forward || reverse {
+                let (id_i, id_j) = (
+                    conflicts[i].proposal_id.clone(),
+                    conflicts[j].proposal_id.clone(),
+                );
+                conflicts[i].sibling_ids.push(id_j);
+                conflicts[j].sibling_ids.push(id_i);
+            }
         }
     }
     conflicts
 }
 
+/// 把冲突全貌写进一条提案披露条目：`conflict` 恒给，兄弟互斥另给
+/// `siblingConflict`/`conflictWithProposalIds`，`conflictWith` 区分
+/// 兄弟与主分支（两者皆冲突时以兄弟为 conflictWith、另以
+/// `mainBranchConflict` 明示主分支冲突不被吞）。
+fn mark_proposal_conflict(entry: &mut Value, conflict: &OpenProposalConflict) {
+    entry["conflict"] = Value::from(conflict.conflict());
+    entry["siblingConflict"] = Value::from(!conflict.sibling_ids.is_empty());
+    entry["mainBranchConflict"] = Value::from(conflict.main_branch);
+    if !conflict.sibling_ids.is_empty() {
+        entry["conflictWith"] = Value::from("siblingProposal");
+        entry["conflictWithProposalIds"] = Value::Array(
+            conflict
+                .sibling_ids
+                .iter()
+                .cloned()
+                .map(Value::from)
+                .collect(),
+        );
+    } else if conflict.main_branch {
+        entry["conflictWith"] = Value::from("mainBranch");
+    }
+}
+
+/// 新建提案与既有未合并兄弟提案的互斥清单（ISS-MYA1CDL5-DF5055）：
+/// 取共享冲突计算中该提案的兄弟清单；新提案本身已与主分支冲突时
+/// 不报兄弟互斥（主分支冲突另行披露，与既有口径一致）。
+fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec<String> {
+    let new_id = new_proposal_id.to_canonical_string();
+    open_proposal_conflicts(domain)
+        .into_iter()
+        .find(|conflict| conflict.proposal_id == new_id)
+        .filter(|conflict| !conflict.main_branch)
+        .map(|conflict| conflict.sibling_ids)
+        .unwrap_or_default()
+}
+
 /// 写回执（edit_notes create/merge/mainline autoMerge）统一的 `pendingProposals`：
 /// 在通用 count 摘要上补齐逐条冲突状态（与 `remainingPendingProposals`/`list_proposals` 同口径），
 /// 并把被新提案互斥牵连的兄弟条目标成 `conflict:true`。
-fn pending_write_disclosure(
-    domain: &Domain,
-    sibling_conflicts: &[String],
-    new_proposal_id: Option<EntityId>,
-) -> Value {
-    let (remaining, main_conflicted) = remaining_pending_value(domain);
-    let mut entries = remaining["proposals"]
+fn pending_write_disclosure(domain: &Domain, sibling_conflicts: &[String]) -> Value {
+    let conflicts = open_proposal_conflicts(domain);
+    let (remaining, _main_conflicted) = remaining_pending_value_with(domain, &conflicts);
+    let entries = remaining["proposals"]
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let new_id_text = new_proposal_id.map(|id| id.to_canonical_string());
-    for entry in &mut entries {
-        let proposal_id = entry
-            .get("proposalId")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let is_new = new_id_text.as_deref() == Some(proposal_id.as_str());
-        if sibling_conflicts.iter().any(|id| id == &proposal_id)
-            || (is_new && !sibling_conflicts.is_empty())
-        {
-            entry["conflict"] = Value::from(true);
-            entry["siblingConflict"] = Value::from(true);
-            entry["conflictWith"] = Value::from("siblingProposal");
-        } else if main_conflicted.iter().any(|id| id == &proposal_id) {
-            entry["conflictWith"] = Value::from("mainBranch");
-        }
-    }
-    let conflict_ids: Vec<Value> = entries
-        .iter()
-        .filter(|entry| entry.get("conflict").and_then(Value::as_bool) == Some(true))
-        .filter_map(|entry| entry.get("proposalId").cloned())
-        .collect();
-    let mut pending = pending_disclosure_value(domain, PendingDisclosure::NoSave);
+    let mut pending = pending_disclosure_value_capped_with(
+        domain,
+        PendingDisclosure::NoSave,
+        MAX_DISCLOSED_PROPOSALS,
+        &conflicts,
+    );
     if let Some(object) = pending.as_object_mut() {
-        object.insert(
-            "conflictCount".to_owned(),
-            Value::from(conflict_ids.len() as u64),
-        );
-        object.insert("conflictProposalIds".to_owned(), Value::Array(conflict_ids));
-        object.remove("conflictProposalIdsTruncated");
-        object.remove("omittedConflictProposalIdCount");
         object.insert(
             "proposalsTruncated".to_owned(),
             remaining["proposalsTruncated"].clone(),
         );
         object.insert("proposals".to_owned(), Value::Array(entries));
         if !sibling_conflicts.is_empty() {
+            // 创建回执的 siblingConflictProposalIds 口径是「被新提案
+            // 牵连的既有兄弟」，覆盖通用披露的全体互斥清单。
+            object.insert(
+                "siblingConflictCount".to_owned(),
+                Value::from(sibling_conflicts.len() as u64),
+            );
+            object.insert(
+                "siblingConflictProposalIdsTruncated".to_owned(),
+                Value::from(false),
+            );
+            object.insert(
+                "omittedSiblingConflictProposalIdCount".to_owned(),
+                Value::from(0),
+            );
             object.insert(
                 "siblingConflictProposalIds".to_owned(),
                 Value::Array(sibling_conflicts.iter().cloned().map(Value::from).collect()),
@@ -16878,7 +16980,7 @@ pub(crate) fn apply_propose(
                 .render(Msg::PendingSiblingNewConflictHint, &[]),
         ));
     }
-    let pending_proposal = pending_write_disclosure(domain, &sibling_conflicts, Some(proposal_id));
+    let pending_proposal = pending_write_disclosure(domain, &sibling_conflicts);
     if sibling_conflicts.is_empty()
         && pending_proposal["conflictProposalIds"]
             .as_array()
@@ -17012,7 +17114,7 @@ pub(crate) fn apply_propose(
                     .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
             ));
         }
-        let pending_after_merge = pending_write_disclosure(domain, &[], None);
+        let pending_after_merge = pending_write_disclosure(domain, &[]);
         if let Some(object) = data.as_object_mut() {
             object.insert("pendingMerge".to_owned(), Value::from(false));
             object.insert("pendingProposals".to_owned(), pending_after_merge);
@@ -20725,7 +20827,7 @@ fn apply_placement_move_fast(
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
         warnings.push(warning);
     }
-    let pending_disclosure = pending_write_disclosure(domain, &[], None);
+    let pending_disclosure = pending_write_disclosure(domain, &[]);
     let placement_receipt = if moved_count == 1 {
         fast.moves.first().and_then(|item| {
             placement_brief(
@@ -20914,7 +21016,7 @@ fn apply_fast_edit(
                 .render(Msg::PendingSiblingMainlineEditConflictHint, &[]),
         )
     });
-    let pending_disclosure = pending_write_disclosure(domain, &[], None);
+    let pending_disclosure = pending_write_disclosure(domain, &[]);
     if let Some(warning) = sibling_warning.clone() {
         warnings.push(warning.clone());
         // merge 子回执与顶层同口径披露兄弟冲突（不再只留在静默列表里）。
@@ -21091,7 +21193,7 @@ fn apply_merge(
                     .render(Msg::PendingSiblingMergedThisConflictHint, &[]),
             ));
         }
-        let pending = pending_write_disclosure(domain, &[], None);
+        let pending = pending_write_disclosure(domain, &[]);
         return Ok(ToolResponse::success(serde_json::json!({
             "merged": true,
             "alreadyMerged": true,
@@ -21302,7 +21404,7 @@ fn apply_merge(
     if let Some(warning) = history_prune_receipt_warning(history_pruned_before, domain) {
         merge_warnings.push(warning);
     }
-    let pending = pending_write_disclosure(domain, &[], None);
+    let pending = pending_write_disclosure(domain, &[]);
     let mut data = serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
