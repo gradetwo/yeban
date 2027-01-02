@@ -653,22 +653,45 @@ pub fn validate_mode(mode: &str) -> Result<String, Fault> {
     }
 }
 
-/// `tuningHz`：有限正数，缺省 440。
+/// `tuningHz`（A4 频率）合理带宽下限：巴洛克 415 Hz 以下再留余量。
+pub const TUNING_HZ_MIN: f64 = 380.0;
+/// `tuningHz`（A4 频率）合理带宽上限：现代 440–446 Hz 以上再留余量。
+pub const TUNING_HZ_MAX: f64 = 480.0;
+
+/// `tuningHz`：缺省 440；给了就必须是数字（非数字不静默回落缺省）。
 fn parse_tuning_hz(call: &ToolCall) -> Result<f32, Fault> {
-    validate_tuning_hz(
-        call.arguments
-            .get("tuningHz")
-            .and_then(Value::as_f64)
-            .unwrap_or(440.0),
+    match call.arguments.get("tuningHz") {
+        None => validate_tuning_hz(440.0),
+        Some(value) => match value.as_f64() {
+            Some(number) => validate_tuning_hz(number),
+            None => Err(tuning_hz_out_of_range(value.clone())),
+        },
+    }
+}
+
+fn tuning_hz_out_of_range(received: Value) -> Fault {
+    Fault::invalid_param(
+        format!(
+            "`tuningHz` 须为 [{TUNING_HZ_MIN}, {TUNING_HZ_MAX}] Hz 内的有限数（A4 频率，缺省 440），实际 {received}"
+        ),
+        serde_json::json!({
+            "reason": "tuningHzOutOfRange",
+            "parameter": "tuningHz",
+            "received": received,
+            "minHz": TUNING_HZ_MIN,
+            "maxHz": TUNING_HZ_MAX,
+            "hint": "A4 频率取常见定音带宽内的值，如 415.3（巴洛克）/ 432 / 440 / 442 / 446",
+        }),
     )
 }
 
-/// 与 [`parse_tuning_hz`] 同一个值域与同一条错误原文。
+/// 与 [`parse_tuning_hz`] 同一个值域与同一条错误原文（GUI 共用）。
+/// 旧界 (0, 20000] 放行 1e-308（转 f32 下溢为 0）/ 1 / 20000 这类
+/// 荒谬 A4，dryRun 还报 wouldSubmit=true 无警告（ISS-MYC7AXD6-F30518）；
+/// 收紧到合理定音带宽后真提交与 dryRun 同路响亮拒绝。
 pub fn validate_tuning_hz(value: f64) -> Result<f32, Fault> {
-    if !value.is_finite() || value <= 0.0 || value > 20_000.0 {
-        return Err(Fault::invalid_param_msg(format!(
-            "`tuningHz` 须为 (0, 20000] 内的有限数，实际 {value}"
-        )));
+    if !value.is_finite() || !(TUNING_HZ_MIN..=TUNING_HZ_MAX).contains(&value) {
+        return Err(tuning_hz_out_of_range(serde_json::json!(value)));
     }
     #[allow(clippy::cast_possible_truncation)]
     Ok(value as f32)

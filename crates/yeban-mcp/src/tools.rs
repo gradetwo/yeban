@@ -3671,7 +3671,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "校正模式：`snapNotes`（缺省，v1 只执行它）；`regenerate` / `notesOnly` 须先探针验证，给了即 `INVALID_PARAMETER_RANGE`",
                 correct_pitch_modes,
             ).with_default(ParamDefault::Str("snapNotes")),
-            param("tuningHz", "number", false, "A4 频率 Hz（缺省 440）").with_default(ParamDefault::Float(440.0)),
+            param("tuningHz", "number", false, "A4 频率 Hz，须在 [380, 480] 内（缺省 440；越界 ⇒ INVALID_PARAMETER_RANGE，dryRun 同样拒绝）").with_default(ParamDefault::Float(440.0)),
             param(
                 "autoMerge",
                 "boolean",
