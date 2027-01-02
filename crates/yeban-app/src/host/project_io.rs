@@ -13360,6 +13360,8 @@ pub(super) enum ExportMeasurementLine {
     Empty,
     /// 尚未导出占位。
     NotYet,
+    /// 新一次导出已进入 pending、尚未完成测量（T-FIX-2021101）。
+    Measuring,
     /// 预检实测。
     Preflight {
         tp: String,
@@ -13385,6 +13387,10 @@ impl ExportMeasurementLine {
                 lang,
                 "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）",
             ),
+            Self::Measuring => {
+                crate::l9!(lang => "实测 · 正在测量…"; "Measured · measuring…"; "Mesuré · mesure en cours…"; "Medido · midiendo…"; "Medido · medindo…"; "実測 · 測定中…"; "실측 · 측정 중…"; "Измерено · идёт измерение…"; "Gemessen · wird gemessen…")
+                    .to_owned()
+            }
             Self::Preflight {
                 tp,
                 lufs,
@@ -13467,6 +13473,13 @@ impl ExportResultLine {
 }
 
 impl ExportWavDisclosure {
+    /// 新一次导出尝试（进入 pending / 覆盖确认）与覆盖确认取消时，清掉上一轮
+    /// 任务遗留的实测/结果行，避免旧取消/完成文案留在新状态里自相矛盾。
+    pub(super) fn clear_previous_task_lines(&mut self) {
+        self.measurement = ExportMeasurementLine::Empty;
+        self.result = ExportResultLine::Empty;
+    }
+
     /// 按 `lang` 把四行动态披露写进 UI（唯一渲染口径）。
     pub(super) fn render_into(&self, ui: &MainWindow, lang: Language) {
         ui.set_export_wav_range_readout(self.range.render(lang).into());

@@ -7543,8 +7543,8 @@ pub fn wire_module_actions_with_shared(
             );
             report_export_success(&ui, &crate::tr!("WAV 导出已取消（未写入目标文件）"));
             update_export_wav_disclosure(&ui, |disclosure| {
-                disclosure.result = ExportResultLine::Empty;
                 disclosure.preflight = ExportPreflightLine::Empty;
+                disclosure.clear_previous_task_lines();
             });
             module_trace("export-wav", started, &receipt);
         });
@@ -8107,6 +8107,7 @@ pub fn wire_module_actions_with_shared(
                 ui.set_export_wav_open(true);
                 update_export_wav_disclosure(&ui, |disclosure| {
                     disclosure.preflight = ExportPreflightLine::OverwritePrompt;
+                    disclosure.clear_previous_task_lines();
                 });
                 return;
             }
@@ -8155,7 +8156,8 @@ pub fn wire_module_actions_with_shared(
             let worker_cancel = std::sync::Arc::clone(&cancel);
             update_export_wav_disclosure(&ui, |disclosure| {
                 disclosure.preflight = ExportPreflightLine::Measuring(range.clone());
-                disclosure.result = ExportResultLine::Empty;
+                disclosure.clear_previous_task_lines();
+                disclosure.measurement = ExportMeasurementLine::Measuring;
             });
             ui.set_export_wav_has_output(false);
             let spawn_result = spawn_render_worker("export-wav", move || {
