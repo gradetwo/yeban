@@ -1287,7 +1287,7 @@ impl RhodesVoiceSlot {
         let bark_drv = 1.05 + p.pickup_bark * self.vel * self.vel;
         let asym = p.pickup_asym * self.vel;
         let pickup = (libm::tanhf(bark_drv * (raw + asym)) - libm::tanhf(bark_drv * asym))
-            / bark_drv.powf(0.60);
+            / libm::powf(bark_drv, 0.60);
         let out = (pickup + bell * 0.92) * self.damper_env;
         (
             out * (0.707 - 0.22 * self.pan),

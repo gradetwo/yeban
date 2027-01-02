@@ -139,7 +139,6 @@ fn estimate_pitch_dft_near(xs: &[f32], target_hz: f32) -> f32 {
 struct EvalStats {
     pk: f32,
     pin: usize,
-    dyn_db: f32,
     sw_db: f32,
     lo_db: f32,
     mid_db: f32,
@@ -188,7 +187,6 @@ fn analyze_phrase(xs: &[f32], weak: (usize, usize), strong: (usize, usize)) -> E
     EvalStats {
         pk,
         pin,
-        dyn_db: sw_db,
         sw_db,
         lo_db,
         mid_db,
@@ -208,7 +206,7 @@ fn render_legacy_modal(name: &str, notes: &[(f32, f32, u8, f32)], total_s: f32) 
     let mut off_sample = [usize::MAX; 6];
     let mut next_v = 0usize;
     let mut next_n = 0usize;
-    for i in 0..total {
+    for (i, slot) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while next_n < notes.len() && t >= notes[next_n].0 {
             let (_, hz, vel, dur) = notes[next_n];
@@ -226,7 +224,7 @@ fn render_legacy_modal(name: &str, notes: &[(f32, f32, u8, f32)], total_s: f32) 
             let (l, r) = voices[vi].process_stereo_legacy();
             s += 0.5 * (l + r);
         }
-        out[i] = s.clamp(-0.95, 0.95);
+        *slot = s.clamp(-0.95, 0.95);
     }
     out
 }
