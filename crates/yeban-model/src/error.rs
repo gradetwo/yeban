@@ -156,6 +156,16 @@ pub enum ModelError {
         value: f64,
     },
 
+    /// 逐音微分音偏移越界（允许 -1200..=1200 音分）。
+    #[error(
+        "note detune {value} cents out of range -{max}..={max}",
+        max = crate::music::NOTE_DETUNE_CENTS_MAX_ABS
+    )]
+    NoteDetuneOutOfRange {
+        /// 实际收到的音分偏移。
+        value: f64,
+    },
+
     /// 片段偏移越界（允许 -4800..=4800 采样，即 48 kHz 下 ±100 ms）。
     #[error(
         "clip offset {value} samples out of range -{max}..={max}",

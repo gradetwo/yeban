@@ -816,7 +816,8 @@ fn midicc_lane_on_non_sfz_track_discloses_inert_not_applied() {
     let mut d = new_dispatcher();
     let dir = scratch_path("midicc").parent().unwrap().to_path_buf();
     let path = dir.join("midicc.yeban");
-    build_single_track_project(&path, 0.0, None, Some((1, 64.0)));
+    // 内置 PolySynth 现原生消费 CC1/11/64/71/74；用未支持的 CC99 守护 inert 披露契约。
+    build_single_track_project(&path, 0.0, None, Some((99, 64.0)));
     let opened = call_tool(
         &mut d,
         "yeban_open_project",
@@ -840,7 +841,7 @@ fn midicc_lane_on_non_sfz_track_discloses_inert_not_applied() {
         json!({
             "trackId": track_id,
             "lane": "MidiCc",
-            "controller": 1,
+            "controller": 99,
             "ticks": [0]
         }),
     );

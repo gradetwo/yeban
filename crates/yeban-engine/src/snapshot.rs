@@ -2549,10 +2549,16 @@ fn project_single_track_schedule(
             };
 
             let remaining = note_cap.saturating_sub(notes.len());
-            let note_hz = if note.pitch < 128 {
-                base_hz[usize::from(note.pitch)] * tune_ratio
+            let detune_cents = note.detune_cents.filter(|c| c.is_finite()).unwrap_or(0.0);
+            let detune_ratio = if detune_cents == 0.0 {
+                1.0
             } else {
-                note_to_hz(f32::from(note.pitch)) * tune_ratio
+                tune_ratio_from_cents(detune_cents)
+            };
+            let note_hz = if note.pitch < 128 {
+                base_hz[usize::from(note.pitch)] * tune_ratio * detune_ratio
+            } else {
+                note_to_hz(f32::from(note.pitch)) * tune_ratio * detune_ratio
             };
             let note_gain = if note.velocity < 128 {
                 base_vel[usize::from(note.velocity)] * gain
@@ -2631,7 +2637,8 @@ fn project_single_track_schedule(
                                 note_gain,
                                 sample_rate_f32,
                             )
-                            .with_pitch_shape(pulse_pitch_shape),
+                            .with_pitch_shape(pulse_pitch_shape)
+                            .with_detune_cents(detune_cents),
                         );
                         pedal_extended.push(pedal_held);
                     }

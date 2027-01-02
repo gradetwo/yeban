@@ -1302,6 +1302,16 @@ pub struct PolySynth<const VOICES: usize = VOICES_PER_SLOT> {
     mpe_active: bool,
     /// 上一个触发音符的基频（供 Portamento 滑音计算起点偏移）。
     last_note_freq_hz: Option<f32>,
+    /// MIDI CC1 调制轮深度（`0.0..=1.0`，驱动 5.5 Hz ±50 cents 揉弦）。
+    cc_mod_wheel: f32,
+    /// MIDI CC1 揉弦相位（`0.0..1.0`）。
+    cc_mod_phase: f32,
+    /// 上一次渲染是否启用过 CC1 揉弦（归零时恢复声部音高）。
+    cc_mod_was_active: bool,
+    /// MIDI CC11 表情增益目标（`0.0..=1.0`，缺省 `1.0`）。
+    cc_expression: f32,
+    /// MIDI CC11 表情增益平滑状态（防阶跃咔嗒）。
+    cc_expression_smooth: f32,
 }
 
 impl<const VOICES: usize> PolySynth<VOICES> {
@@ -1325,12 +1335,44 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             mpe_slide: [0.0; 16],
             mpe_active: false,
             last_note_freq_hz: None,
+            cc_mod_wheel: 0.0,
+            cc_mod_phase: 0.0,
+            cc_mod_was_active: false,
+            cc_expression: 1.0,
+            cc_expression_smooth: 1.0,
         }
     }
 
     /// ⭐ **设实时弯音偏移**（音分；本单新增）。
     pub fn set_live_bend_cents(&mut self, cents: f32) {
         self.live_bend_cents = if cents.is_finite() { cents } else { 0.0 };
+    }
+
+    /// 应用 MIDI CC 控制（实时与离线共用，零分配）：
+    /// - CC1: 调制轮揉弦（5.5 Hz，满度 ±50 cents）
+    /// - CC11: 表情音量（`0.0..=1.0`，逐样本平滑）
+    /// - CC71: 滤波器共振（`0.0..=0.92`）
+    /// - CC74: 滤波器截止频率（80 Hz .. 18000 Hz 对数映射）
+    pub fn set_midi_cc(&mut self, cc: u8, value: u8) {
+        let norm = (f32::from(value.min(127)) / 127.0).clamp(0.0, 1.0);
+        match cc {
+            1 => {
+                self.cc_mod_wheel = norm;
+            }
+            11 => {
+                self.cc_expression = norm;
+            }
+            71 => {
+                let res = norm * 0.92;
+                self.set_filter_live(self.params.cutoff_hz, res, self.params.drive);
+            }
+            74 => {
+                // 80 Hz .. 18000 Hz 对数映射
+                let cutoff = 80.0 * libm::powf(225.0, norm);
+                self.set_filter_live(cutoff, self.params.resonance, self.params.drive);
+            }
+            _ => {}
+        }
     }
 
     /// 设置单个 MPE 通道（`0..=15`）的独立弯音（音分）、触后压力（`0..=1`）与滑音（`0..=1`）。
@@ -1495,6 +1537,9 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         self.voices = [PolyVoice::IDLE; VOICES];
         self.lfo.reset();
         self.last_note_freq_hz = None;
+        self.cc_mod_phase = 0.0;
+        self.cc_mod_was_active = false;
+        self.cc_expression_smooth = self.cc_expression;
     }
 
     /// 本器件引入的处理延迟：**恒为 `0` 帧** [ARCH-PDC-001]。
@@ -1825,6 +1870,36 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                 }
             }
         }
+        if self.cc_mod_wheel > 1e-4 {
+            const MOD_VIB_HZ: f32 = 5.5;
+            const MOD_VIB_MAX_CENTS: f32 = 50.0;
+            self.cc_mod_phase =
+                (self.cc_mod_phase + MOD_VIB_HZ * (out.len() as f32) / sample_rate) % 1.0;
+            let vib_cents = libm::sinf(self.cc_mod_phase * core::f32::consts::TAU)
+                * self.cc_mod_wheel
+                * MOD_VIB_MAX_CENTS;
+            for &idx in &active_slots[..active_count] {
+                let voice = &mut self.voices[idx];
+                let mpe_bend = if self.mpe_active {
+                    self.mpe_bend_cents[usize::from(voice.channel & 0x0F)]
+                } else {
+                    0.0
+                };
+                voice.apply_pitch(vib_cents + voice.glide_cents + mpe_bend, sample_rate);
+            }
+            self.cc_mod_was_active = true;
+        } else if self.cc_mod_was_active {
+            for &idx in &active_slots[..active_count] {
+                let voice = &mut self.voices[idx];
+                let mpe_bend = if self.mpe_active {
+                    self.mpe_bend_cents[usize::from(voice.channel & 0x0F)]
+                } else {
+                    0.0
+                };
+                voice.apply_pitch(voice.glide_cents + mpe_bend, sample_rate);
+            }
+            self.cc_mod_was_active = false;
+        }
         if !lfo_active {
             for &idx in &active_slots[..active_count] {
                 let voice = &mut self.voices[idx];
@@ -2092,6 +2167,18 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     voice.advance(osc2_on);
                 }
             }
+            if (self.cc_expression - 1.0).abs() > 1e-5
+                || (self.cc_expression_smooth - 1.0).abs() > 1e-5
+            {
+                let alpha = 1.0 - libm::expf(-1.0 / (0.005 * sample_rate).max(1.0));
+                let target = self.cc_expression;
+                let mut smooth = self.cc_expression_smooth;
+                for sample in out.iter_mut() {
+                    smooth += (target - smooth) * alpha;
+                    *sample *= smooth;
+                }
+                self.cc_expression_smooth = smooth;
+            }
             return;
         }
         for (frame, output) in out.iter_mut().enumerate() {
@@ -2254,6 +2341,17 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                 voice.advance(osc2_on);
             }
             *output = accumulator;
+        }
+        if (self.cc_expression - 1.0).abs() > 1e-5 || (self.cc_expression_smooth - 1.0).abs() > 1e-5
+        {
+            let alpha = 1.0 - libm::expf(-1.0 / (0.005 * sample_rate).max(1.0));
+            let target = self.cc_expression;
+            let mut smooth = self.cc_expression_smooth;
+            for sample in out.iter_mut() {
+                smooth += (target - smooth) * alpha;
+                *sample *= smooth;
+            }
+            self.cc_expression_smooth = smooth;
         }
     }
 

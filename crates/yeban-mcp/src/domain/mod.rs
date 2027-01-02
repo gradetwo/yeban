@@ -5127,6 +5127,9 @@ fn note_mutation_summary(
             }
             | Op::SetNotePitchBendPoint {
                 clip_id, note_id, ..
+            }
+            | Op::SetNoteDetune {
+                clip_id, note_id, ..
             } => {
                 touched.insert((*clip_id, *note_id));
             }

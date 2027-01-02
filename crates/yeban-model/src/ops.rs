@@ -1297,6 +1297,19 @@ pub enum Op {
         /// 修改后的 `cents`（`None` 表示删除该 tick 的点）。
         new_cents: Option<i16>,
     },
+    /// 设置音符的逐音微分音偏移（音分，`-1200.0..=1200.0`；`None` = 清空 / 0 音分）。
+    SetNoteDetune {
+        /// 所属音轨。
+        track_id: EntityId,
+        /// 所属片段。
+        clip_id: EntityId,
+        /// 音符身份。
+        note_id: EntityId,
+        /// 修改前的音分偏移。
+        old_detune_cents: Option<f32>,
+        /// 修改后的音分偏移。
+        new_detune_cents: Option<f32>,
+    },
     /// 在音轨时间轴上摆放片段。
     AddClipPlacement {
         /// 目标音轨。
@@ -2531,6 +2544,7 @@ impl Op {
             Self::SetNoteExpression { .. } => "SetNoteExpression",
             Self::SetNotePitchShape { .. } => "SetNotePitchShape",
             Self::SetNotePitchBendPoint { .. } => "SetNotePitchBendPoint",
+            Self::SetNoteDetune { .. } => "SetNoteDetune",
             Self::AddClip { .. } => "AddClip",
             Self::RemoveClip { .. } => "RemoveClip",
             Self::SetClipName { .. } => "SetClipName",
@@ -2867,6 +2881,28 @@ impl Op {
                         i32::from(*cents),
                         *tick,
                     ));
+                }
+                Ok(())
+            }
+            Self::SetNoteDetune {
+                track_id,
+                clip_id,
+                note_id,
+                old_detune_cents,
+                new_detune_cents,
+            } => {
+                doc.track(track_id)?;
+                let current = doc.note(clip_id, note_id)?;
+                self.reject_if(*old_detune_cents != current.detune_cents)?;
+                if let Some(cents) = new_detune_cents
+                    && (!cents.is_finite()
+                        || !(-crate::music::NOTE_DETUNE_CENTS_MAX_ABS
+                            ..=crate::music::NOTE_DETUNE_CENTS_MAX_ABS)
+                            .contains(cents))
+                {
+                    return Err(ModelError::NoteDetuneOutOfRange {
+                        value: f64::from(*cents),
+                    });
                 }
                 Ok(())
             }
@@ -4606,6 +4642,9 @@ impl Op {
             }
             | Self::SetNotePitchBendPoint {
                 track_id, clip_id, ..
+            }
+            | Self::SetNoteDetune {
+                track_id, clip_id, ..
             } => {
                 reject_if_frozen(doc, *track_id, self.name())?;
                 reject_if_clip_on_frozen_track(doc, *clip_id, self.name())
@@ -4933,6 +4972,19 @@ impl Op {
                 tick: *tick,
                 old_cents: *new_cents,
                 new_cents: *old_cents,
+            },
+            Self::SetNoteDetune {
+                track_id,
+                clip_id,
+                note_id,
+                old_detune_cents,
+                new_detune_cents,
+            } => Self::SetNoteDetune {
+                track_id: *track_id,
+                clip_id: *clip_id,
+                note_id: *note_id,
+                old_detune_cents: *new_detune_cents,
+                new_detune_cents: *old_detune_cents,
             },
             Self::AddClipPlacement {
                 track_id,
@@ -6076,6 +6128,16 @@ impl Op {
                 }
                 Ok(())
             }
+            Self::SetNoteDetune {
+                clip_id,
+                note_id,
+                new_detune_cents,
+                ..
+            } => {
+                let note = doc.note_mut(clip_id, note_id)?;
+                note.detune_cents = *new_detune_cents;
+                Ok(())
+            }
             Self::AddClipPlacement {
                 track_id,
                 placement,
@@ -7161,6 +7223,9 @@ fn op_is_note_with_clip_check(op: &Op) -> Option<(EntityId, EntityId)> {
             track_id, clip_id, ..
         }
         | Op::SetNotePitchBendPoint {
+            track_id, clip_id, ..
+        }
+        | Op::SetNoteDetune {
             track_id, clip_id, ..
         } => Some((*track_id, *clip_id)),
         _ => None,
