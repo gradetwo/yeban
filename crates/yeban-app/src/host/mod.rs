@@ -1725,6 +1725,53 @@ fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
     crate::bridge::visible_pitch_range_for_rows(roll_base_pitch(ui), roll_visible_row_count(ui))
 }
 
+/// 设备卡 extra 参数模型就地同步：保持外层 ModelRc 与每个设备内层 VecModel
+/// 身份不变，只按列更新变化行。若每次提交都整体 set_device_extra_params，
+/// Slint 会销毁并重建 Flickable 内的旋钮 FocusScope，焦点丢失后 Ctrl+Z 不达
+/// 快捷键层（T-FIX-2020950）。仅设备数/extra 参数个数变化时才重建模型。
+fn sync_device_extra_params(
+    ui: &MainWindow,
+    extra_params: Vec<Vec<crate::ui::DeviceExtraParamView>>,
+) {
+    let current = ui.get_device_extra_params();
+    let in_place = current
+        .as_any()
+        .downcast_ref::<VecModel<ModelRc<crate::ui::DeviceExtraParamView>>>()
+        .is_some_and(|outer| {
+            if outer.row_count() != extra_params.len() {
+                return false;
+            }
+            for (idx, next) in extra_params.iter().enumerate() {
+                let Some(inner_rc) = outer.row_data(idx) else {
+                    return false;
+                };
+                let Some(inner) = inner_rc
+                    .as_any()
+                    .downcast_ref::<VecModel<crate::ui::DeviceExtraParamView>>()
+                else {
+                    return false;
+                };
+                if inner.row_count() != next.len() {
+                    return false;
+                }
+                for (j, item) in next.iter().enumerate() {
+                    if inner.row_data(j).as_ref() != Some(item) {
+                        inner.set_row_data(j, item.clone());
+                    }
+                }
+            }
+            true
+        });
+    if in_place {
+        return;
+    }
+    let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_params
+        .into_iter()
+        .map(|row| ModelRc::new(VecModel::from(row)))
+        .collect();
+    ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
+}
+
 /// 设备插入后的**只投影展示轨设备架**：避免为了多一张卡而重建整份工程视图。
 fn inject_display_device_rack(
     ui: &MainWindow,
@@ -1796,23 +1843,7 @@ fn inject_display_device_rack(
         ui.set_device_params(model)
     });
     let extra_params = crate::bridge::device_extra_params_for_rows(devices);
-    let existing_extra = ui.get_device_extra_params();
-    let unchanged = existing_extra.row_count() == extra_params.len()
-        && extra_params.iter().enumerate().all(|(row_idx, row)| {
-            existing_extra.row_data(row_idx).is_some_and(|cur| {
-                cur.row_count() == row.len()
-                    && row.iter().enumerate().all(|(col_idx, item)| {
-                        cur.row_data(col_idx).is_some_and(|prev| prev == *item)
-                    })
-            })
-        });
-    if !unchanged {
-        let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_params
-            .into_iter()
-            .map(|row| ModelRc::new(VecModel::from(row)))
-            .collect();
-        ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
-    }
+    sync_device_extra_params(ui, extra_params);
     let eq_gain = eq.map_or(0.0, |eq| eq.value_db);
     set_val_if_changed(ui.get_device_eq_available(), eq.is_some(), |v| {
         ui.set_device_eq_available(v)
@@ -2354,32 +2385,7 @@ pub fn apply_view_domains(
             ui.set_device_params(model)
         });
         let extra_rows = crate::bridge::device_extra_params_for_rows(&view.devices);
-        let current_extra = ui.get_device_extra_params();
-        let mut extra_changed = slint::Model::row_count(&current_extra) != extra_rows.len();
-        if !extra_changed {
-            for (idx, row) in extra_rows.iter().enumerate() {
-                let Some(cur_row) = slint::Model::row_data(&current_extra, idx) else {
-                    extra_changed = true;
-                    break;
-                };
-                if slint::Model::row_count(&cur_row) != row.len()
-                    || row
-                        .iter()
-                        .enumerate()
-                        .any(|(j, item)| slint::Model::row_data(&cur_row, j).as_ref() != Some(item))
-                {
-                    extra_changed = true;
-                    break;
-                }
-            }
-        }
-        if extra_changed {
-            let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_rows
-                .into_iter()
-                .map(|row| ModelRc::new(VecModel::from(row)))
-                .collect();
-            ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
-        }
+        sync_device_extra_params(ui, extra_rows);
         set_str_if_changed(
             ui.get_master_device_label(),
             &view.master_device_label,
@@ -3058,6 +3064,7 @@ use scroll_window::{HScrollDragCoalescer, visible_bar_multiple_window};
 mod tracks_mixer;
 pub use tracks_mixer::AudioDeviceChoices;
 pub use tracks_mixer::AudioEnumeration;
+pub use tracks_mixer::DeviceDirection;
 pub use tracks_mixer::DraftTick;
 pub use tracks_mixer::FADER_A11Y_STEP_DB;
 pub use tracks_mixer::InstrumentProbeState;
@@ -3067,6 +3074,7 @@ pub use tracks_mixer::MIXER_PAN_TRAVEL_PX;
 pub use tracks_mixer::MixerSwitch;
 pub use tracks_mixer::TRIM_MAX_DB;
 pub use tracks_mixer::TRIM_MIN_DB;
+pub use tracks_mixer::TrackHeightBound;
 pub use tracks_mixer::apply_pending_instrument_probe;
 pub use tracks_mixer::apply_row_geometry;
 pub use tracks_mixer::apply_stored_buffer_size;
@@ -3075,6 +3083,7 @@ pub use tracks_mixer::audio_buffer_size_labels;
 pub use tracks_mixer::audio_device_choices;
 pub use tracks_mixer::audio_device_status_line;
 pub use tracks_mixer::audio_output_index_for_device;
+pub use tracks_mixer::audio_panel_enumeration_notice;
 pub use tracks_mixer::audio_sample_rate_index;
 pub use tracks_mixer::audio_sample_rate_labels;
 pub use tracks_mixer::audio_sample_rate_labels_in;
@@ -3090,7 +3099,9 @@ pub use tracks_mixer::backend_errors_status_segment;
 pub use tracks_mixer::backend_errors_status_segment_in;
 pub use tracks_mixer::backend_errors_unacknowledged;
 pub use tracks_mixer::cancel_track_reorder;
+pub use tracks_mixer::degraded_device_notice;
 pub use tracks_mixer::device_watch_user_notice;
+pub use tracks_mixer::disclose_track_height_bound;
 pub use tracks_mixer::dragged_fader_db;
 pub use tracks_mixer::dragged_fader_db_fine;
 pub use tracks_mixer::dragged_fader_fraction;
@@ -3124,6 +3135,7 @@ pub use tracks_mixer::set_track_height_percent;
 pub use tracks_mixer::stepped_fader_db;
 pub use tracks_mixer::sync_audio_buffer_readout;
 pub use tracks_mixer::toggle_input_monitor;
+pub use tracks_mixer::track_height_drag_bound;
 pub use tracks_mixer::track_height_layout;
 pub use tracks_mixer::trim_db_from_text;
 pub use tracks_mixer::wait_for_pending_instrument_probe;
@@ -3307,6 +3319,7 @@ pub use project_io::poll_startup_demo_scan_for_test;
 pub use project_io::poll_startup_template_scan_for_test;
 pub use project_io::recovery_history_status;
 pub use project_io::refresh_save_status_after_edit;
+pub use project_io::refresh_save_status_from_authority;
 pub use project_io::remember_startup_open_state;
 pub use project_io::report_export_success;
 pub use project_io::report_midi_export_progress;
@@ -3630,6 +3643,11 @@ mod audio_tools;
 pub use audio_tools::{
     denoise_stereo_pcm, encode_pcm_to_wav_bytes, plan_generated_audio_clip_ops,
     plan_generated_stem_ops, plan_silence_clip_ops,
+};
+mod optional_components;
+pub use optional_components::{
+    refresh_optional_components_language, wire_optional_components,
+    wire_optional_components_with_registry, wire_optional_components_with_root,
 };
 mod aether_help;
 #[cfg(debug_assertions)]

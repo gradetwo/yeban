@@ -721,7 +721,7 @@ fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
 }
 
 /// 缺失音源扫描所需的轻量轨道摘要（免去向后台线程深拷贝整份 `YebanProjectV1`）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct SamplerTrackSpec {
     /// 显示轨序（0-based）。
     pub track_index: i32,
@@ -729,11 +729,22 @@ pub struct SamplerTrackSpec {
     pub track_name: String,
     /// 采样器 SFZ 路径。
     pub sampler_path: String,
+    /// 打开工程时的内嵌 SFZ/样本快照（`None` = 无内嵌能力/未提供）。
+    pub embedded: Option<crate::sfz_load::EmbeddedSfzSnapshot>,
 }
 
 /// 从工程借用中提取轻量采样器轨道摘要列表。
 #[must_use]
 pub fn extract_sampler_tracks(project: &yeban_model::YebanProjectV1) -> Vec<SamplerTrackSpec> {
+    extract_sampler_tracks_with_snapshot(project, None)
+}
+
+/// 带内嵌快照的轨道摘要提取（GUI 打开/切换工程用：内嵌优先于外部磁盘路径）。
+#[must_use]
+pub fn extract_sampler_tracks_with_snapshot(
+    project: &yeban_model::YebanProjectV1,
+    snapshot: Option<&crate::sfz_load::EmbeddedSfzSnapshot>,
+) -> Vec<SamplerTrackSpec> {
     let mut specs = Vec::new();
     for (index, id) in project.display_track_ids().iter().enumerate() {
         let track = some_or_continue!(project.tracks.get(id));
@@ -745,9 +756,67 @@ pub fn extract_sampler_tracks(project: &yeban_model::YebanProjectV1) -> Vec<Samp
             track_index: i32::try_from(index).unwrap_or(0),
             track_name: track.name.clone(),
             sampler_path: binding.path.clone(),
+            embedded: snapshot.cloned(),
         });
     }
     specs
+}
+
+/// 「选择本地 SFZ」选定后的可播放性拒绝原因（与 MCP load_sfz 的
+/// `sfzNoRegions`/缺样本判定同口径，⛔ 不把 0-region 或样本缺失当成功）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LocalSfzReject {
+    /// SFZ 文本合法但没有可发声的 `<region>`（空文件/垃圾文本/只有头段）。
+    NoRegions,
+    /// SFZ 引用的样本在磁盘上找不到（逐条 `sample=` 原文展示名）。
+    MissingSamples(Vec<String>),
+    /// 读取/语法层失败，附原错误。
+    Unloadable(String),
+}
+
+impl LocalSfzReject {
+    /// 当前界面语言下的原因短语（供红色 toast 与测试断言）。
+    #[must_use]
+    pub fn reason_in(&self, lang: Language) -> String {
+        match self {
+            Self::NoRegions => {
+                crate::l9!(lang; "文件不含任何可发声的 <region>（0 regions）".to_string(); "the file has no playable <region> (0 regions)".to_string(); "le fichier ne contient aucun <region> jouable (0 regions)".to_string(); "el archivo no tiene ningún <region> reproducible (0 regions)".to_string(); "o arquivo não tem nenhum <region> tocável (0 regions)".to_string(); "再生可能な <region> がありません（0 regions）".to_string(); "재생 가능한 <region>이(가) 없습니다(0 regions)".to_string(); "в файле нет ни одного воспроизводимого <region> (0 regions)".to_string(); "die Datei enthält keine spielbare <region> (0 regions)".to_string())
+            }
+            Self::MissingSamples(samples) => {
+                let separator = match lang {
+                    Language::ZhCn | Language::JaJp => "、",
+                    _ => ", ",
+                };
+                let names = samples.join(separator);
+                crate::l9!(lang; format!("缺少 {} 个引用样本：{names}", samples.len()); format!("{} referenced sample(s) are missing: {names}", samples.len()); format!("{} échantillon(s) référencé(s) manquant(s) : {names}", samples.len()); format!("faltan {} muestra(s) referenciada(s): {names}", samples.len()); format!("{} amostra(s) referenciada(s) ausente(s): {names}", samples.len()); format!("参照サンプルが {} 件欠落しています：{names}", samples.len()); format!("참조 샘플 {}개가 누락되었습니다: {names}", samples.len()); format!("отсутствует {} указанных сэмплов: {names}", samples.len()); format!("{} referenzierte Samples fehlen: {names}", samples.len()))
+            }
+            Self::Unloadable(detail) => {
+                crate::l9!(lang; format!("文件无法装载：{detail}"); format!("the file cannot be loaded: {detail}"); format!("le fichier ne peut pas être chargé : {detail}"); format!("no se puede cargar el archivo: {detail}"); format!("não foi possível carregar o arquivo: {detail}"); format!("ファイルを読み込めません：{detail}"); format!("파일을 불러올 수 없습니다: {detail}"); format!("файл не удаётся загрузить: {detail}"); format!("die Datei kann nicht geladen werden: {detail}"))
+            }
+        }
+    }
+}
+
+/// 选定本地 SFZ 后、提交绑定前的唯一校验入口：复用权威 `load_sfz_adapted`
+/// （与 MCP `load_sfz` 同源的 0-region/语法/包含展开校验）并拒绝引用缺失样本的 SFZ。
+pub fn validate_local_sfz(path: &Path) -> Result<(), LocalSfzReject> {
+    let (report, _instrument) = match crate::sfz_load::load_sfz_adapted(path, None, 48_000.0, None)
+    {
+        Ok(loaded) => loaded,
+        Err(crate::sfz_load::SfzLoadError::Parse(message)) if message.contains("0 regions") => {
+            return Err(LocalSfzReject::NoRegions);
+        }
+        Err(error) => return Err(LocalSfzReject::Unloadable(error.to_string())),
+    };
+    let missing: Vec<String> = report
+        .missing_samples
+        .iter()
+        .map(MissingSample::display_name)
+        .collect();
+    if !missing.is_empty() {
+        return Err(LocalSfzReject::MissingSamples(missing));
+    }
+    Ok(())
 }
 
 /// 基于轻量轨道摘要收集"绑了 SFZ 但本地解析不到"的轨道。
@@ -775,18 +844,31 @@ pub fn collect_from_specs(
         std::collections::BTreeMap::new();
     let mut missing = Vec::new();
     for spec in specs {
-        let resolved = crate::sfz_load::resolve_sampler_path(&spec.sampler_path, roots);
-        let missing_samples = match &resolved {
-            Ok(sfz_path) if sfz_path.is_file() => sfz_samples_cache
-                .entry(sfz_path.clone())
-                .or_insert_with(|| missing_samples_in(sfz_path))
-                .clone(),
-            Ok(_) | Err(_) => Vec::new(),
+        // 内嵌优先：绑定登记在 embedded_samples 时，只认快照里的 SFZ+样本，
+        // 外部原文件改名/缺失不得触发误报；内嵌自身缺失则按同一缺失判定响亮列出。
+        let embedded_status = spec
+            .embedded
+            .as_ref()
+            .and_then(|snapshot| snapshot.embedded_status(&spec.sampler_path));
+        let missing_samples = match embedded_status {
+            Some(crate::sfz_load::EmbeddedSfzStatus::Complete) => continue,
+            Some(crate::sfz_load::EmbeddedSfzStatus::Missing(samples)) => samples,
+            None => {
+                let resolved = crate::sfz_load::resolve_sampler_path(&spec.sampler_path, roots);
+                let missing_samples = match &resolved {
+                    Ok(sfz_path) if sfz_path.is_file() => sfz_samples_cache
+                        .entry(sfz_path.clone())
+                        .or_insert_with(|| missing_samples_in(sfz_path))
+                        .clone(),
+                    Ok(_) | Err(_) => Vec::new(),
+                };
+                match &resolved {
+                    Ok(sfz_path) if sfz_path.is_file() && missing_samples.is_empty() => continue,
+                    _ => {}
+                }
+                missing_samples
+            }
         };
-        match &resolved {
-            Ok(sfz_path) if sfz_path.is_file() && missing_samples.is_empty() => continue,
-            _ => {}
-        }
         let (pack_id, pack_name, pack_total_bytes) = catalog
             .as_ref()
             .and_then(|sounds| match_by_path(sounds, &spec.sampler_path))
@@ -829,7 +911,17 @@ pub fn collect(
     project: &yeban_model::YebanProjectV1,
     project_dir: Option<&Path>,
 ) -> Vec<MissingSound> {
-    let specs = extract_sampler_tracks(project);
+    collect_with_snapshot(project, project_dir, None)
+}
+
+/// 带内嵌快照的缺失扫描（`collect` 的内嵌优先版本）。
+#[must_use]
+pub fn collect_with_snapshot(
+    project: &yeban_model::YebanProjectV1,
+    project_dir: Option<&Path>,
+    snapshot: Option<&crate::sfz_load::EmbeddedSfzSnapshot>,
+) -> Vec<MissingSound> {
+    let specs = extract_sampler_tracks_with_snapshot(project, snapshot);
     collect_from_specs(&specs, project_dir)
 }
 

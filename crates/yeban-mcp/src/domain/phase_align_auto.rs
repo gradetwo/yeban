@@ -494,6 +494,7 @@ pub(crate) fn apply_phase_align_auto(
         &None,
         &None,
         &resolved_ids,
+        &None,
     )?;
     match response {
         ToolResponse::Success {

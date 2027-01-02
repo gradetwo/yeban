@@ -156,6 +156,23 @@ pub fn plan(
 pub fn describe(import: &MusicXmlImport) -> Value {
     let losses_val: Value = serde_json::from_str(&import.losses.to_json())
         .unwrap_or_else(|_| Value::String(import.losses.to_json()));
+    let ignored_total =
+        usize::try_from(import.ignored_elements.values().sum::<u64>()).unwrap_or(usize::MAX);
+    let unsupported_total =
+        usize::try_from(import.unsupported_elements.values().sum::<u64>()).unwrap_or(usize::MAX);
+    let loss_total = import.losses.loss_total()
+        + import.lyric_counts.dropped
+        + ignored_total
+        + unsupported_total;
+    let warnings = if loss_total > 0 {
+        vec![json!({
+            "code": "musicxmlImportLosses",
+            "lossTotal": loss_total,
+            "message": "some MusicXML elements or performance attributes were not adopted; see data.ignoredElements, data.unsupportedElements and data.losses",
+        })]
+    } else {
+        Vec::new()
+    };
 
     json!({
         "op": "import_musicxml",
@@ -181,10 +198,8 @@ pub fn describe(import: &MusicXmlImport) -> Value {
             "empty": import.lyric_counts.empty,
         },
         "losses": losses_val,
-        "lossTotal": import.losses.loss_total()
-            + import.lyric_counts.dropped
-            + usize::try_from(import.ignored_elements.values().sum::<u64>()).unwrap_or(usize::MAX)
-            + usize::try_from(import.unsupported_elements.values().sum::<u64>()).unwrap_or(usize::MAX),
+        "lossTotal": loss_total,
+        "warnings": warnings,
         "adoptedTempoBpm": import.adopted_tempo_bpm,
         "adoptedTimeSignature": import.adopted_time_signature.map(|(n, d)| json!({ "numerator": n, "denominator": d })),
         "adoptedTempoMap": import.adopted_tempo_map.as_ref().map(|m| {
@@ -243,6 +258,9 @@ mod tests {
                 file_tracks: 1,
                 track_partitions_dropped: 0,
                 distinct_channels: 0,
+                empty_tracks_skipped: 0,
+                control_tracks_skipped: 0,
+                unmapped_program_changes: 0,
                 note_channel_values: MidiLossCount::default(),
                 note_off_velocity_values: MidiLossCount::default(),
                 aux_events: BTreeMap::new(),

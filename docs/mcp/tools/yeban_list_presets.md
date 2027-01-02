@@ -12,7 +12,7 @@
 | `dryRun` | `boolean` | 否 | `false` | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键同参重放回首次缓存（`replayed:true`，与中间编辑无关）；同键异参响亮冲突；空串与纯空白响亮拒绝（不得当作未传、不得作字面共享键）；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）。例外 `yeban_save_project`：重放先核当前 dirty/digest/磁盘字节，一致才回缓存并在回执 `data` 标 `replayed:true`，期间有新编辑或磁盘已推进则响亮 `idempotencyKeyConflict` 披露 dirty 未写、零落盘（跨进程同口径），保存当前状态须换新键或不带键；约束：≤256；≥1 |
 | `kind` | `string` | 否 | `"all"` | `system` \| `user` \| `all`（缺省 `all`）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
-| `instrument` | `string` | 否 | —（说明未给） | 乐器 slug 过滤（如 `salamander-grand`）；不给则不过滤；约束：≤200 |
+| `instrument` | `string` | 否 | —（说明未给） | 乐器 slug 过滤（内置零下载物理建模：`yeban-folk` 39 件民乐/唐乐、`yeban-modal` 含 7 件西方耦合引擎、`yeban-synth`、`yeban-drums`；或 SFZ 如 `salamander-grand`）；不给则不过滤；约束：≤200 |
 | `compact` | `boolean` | 否 | `false` | Return compact rows omitting sends/macros/sampleStatus (default false) |
 | `query` | `string` | 否 | —（说明未给） | Case-insensitive substring filter on id, name, or instrument；约束：≤200 |
 | `limit` | `integer` | 否 | —（说明未给） | Maximum number of presets to return (1..=500)；约束：≤500；≥1 |

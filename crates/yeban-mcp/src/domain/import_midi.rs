@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use yeban_midi::import::{
-    MODEL_PPQ, MidiImportError, MidiImportLosses, MidiImportOptions, MidiLyricCounts, destination,
-    import_target_is_empty, plan_midi_import,
+    MODEL_PPQ, MidiImportError, MidiImportLosses, MidiImportOptions, MidiLyricCounts,
+    created_tracks_and_clips, destination, import_target_is_empty, plan_midi_import,
 };
 use yeban_midi::midi::{MidiAuxEventKind, ParsedMidi, parse_smf};
 use yeban_model::project::{TrackKind, YebanProjectV1};
@@ -795,7 +795,10 @@ pub fn describe(import: &MidiImport) -> Value {
         warnings.push(json!({
             "code": "midiImportLosses",
             "lossTotal": loss_total,
-            "message": "some MIDI meta/aux events were not adopted; see data.losses for per-kind counts and reasons",
+            "skippedEmptyTracks": import.losses.empty_tracks_skipped,
+            "skippedControlTracks": import.losses.control_tracks_skipped,
+            "unmappedProgramChanges": import.losses.unmapped_program_changes,
+            "message": "MIDI import skipped note-less tracks, dropped meta/aux events, or substituted the default timbre for unmapped program changes; see data.losses for per-kind counts and reasons",
         }));
     }
     if !inert_ccs.is_empty() {
@@ -807,6 +810,7 @@ pub fn describe(import: &MidiImport) -> Value {
         }));
     }
 
+    let (created_track_count, created_clip_count) = created_tracks_and_clips(&import.ops);
     let mut out = json!({
         "op": "import_midi",
         "path": import.path.display().to_string(),
@@ -817,6 +821,11 @@ pub fn describe(import: &MidiImport) -> Value {
         "trackId": import.track_id.to_canonical_string(),
         "clipId": import.clip_id.to_canonical_string(),
         "noteCount": import.note_count,
+        "createdTrackCount": created_track_count,
+        "createdClipCount": created_clip_count,
+        "skippedEmptyTracks": import.losses.empty_tracks_skipped,
+        "skippedControlTracks": import.losses.control_tracks_skipped,
+        "unmappedProgramChanges": import.losses.unmapped_program_changes,
         "audibleNotes": import.audible_notes,
         "clippedNotes": import.clipped_notes,
         "targetDurationTicks": import.target_duration_ticks,

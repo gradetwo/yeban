@@ -4,7 +4,7 @@ use std::path::Path;
 
 use yeban_midi::import::{
     MODEL_PPQ, MidiImportError, MidiImportLosses, MidiImportOptions, MidiImportPlan,
-    MidiLyricCounts, destination_existing_notes, plan_midi_import,
+    MidiLyricCounts, created_tracks_and_clips, destination_existing_notes, plan_midi_import,
 };
 use yeban_midi::midi::ParsedMidi;
 use yeban_midi::musicxml::{MusicXmlImportReport as MusicXmlSkips, MusicXmlScore};
@@ -120,6 +120,10 @@ pub struct MusicXmlImportReport {
     pub track_id: EntityId,
     /// 目标片段。
     pub clip_id: EntityId,
+    /// 本次导入真正新建的音轨数。
+    pub created_tracks: usize,
+    /// 本次导入真正新建的片段数。
+    pub created_clips: usize,
     /// 本次导入提交的 commit id。
     pub commit: EntityId,
     /// 本次提交的来源（恒为 [`OpOrigin::Import`]）。
@@ -242,6 +246,7 @@ pub fn import_musicxml_score_with_options_and_skips(
             }
         })
         .ok_or_else(|| MidiImportError::Refused("撤销端口此刻没有活跃工程".to_owned()))??;
+    let (created_tracks, created_clips) = created_tracks_and_clips(&plan.ops);
     let commit = port
         .commit_ops_with_origin(now_ms, OpOrigin::Import, "import musicxml", plan.ops)
         .map_err(|refusal| MidiImportError::Refused(refusal.to_string()))?;
@@ -254,6 +259,8 @@ pub fn import_musicxml_score_with_options_and_skips(
         required_duration_ticks: plan.required_duration_ticks,
         track_id: plan.track_id,
         clip_id: plan.clip_id,
+        created_tracks,
+        created_clips,
         commit,
         origin: OpOrigin::Import,
         lyrics: plan.lyrics,

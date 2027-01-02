@@ -1,5 +1,7 @@
 //! # yeban-services — 外部协同服务（v1.1.0）
 
+pub mod optional_components;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

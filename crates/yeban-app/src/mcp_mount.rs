@@ -434,7 +434,7 @@ impl AuthorityBackend {
                 outcome
                     .response
                     .and_then(|response| response.result)
-                    .ok_or_else(|| format!("宿主工具调用 `{name}` 没有 result"))
+                    .ok_or_else(|| format!("host tool call `{name}` returned no result"))
             }
         }
     }

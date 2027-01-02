@@ -747,6 +747,9 @@ struct NoteBuilder {
     step: Option<u8>,
     alter: i32,
     octave: Option<i32>,
+    /// T-FIX-2020995：`<note dynamics="…">` 百分比力度（仅覆盖本音符，
+    /// 不改变后续音符沿用的 `current_velocity`）。
+    velocity_override: Option<u8>,
     /// T-FIX-2012513：`<unpitched>` 音符（display 音高进 `step` / `octave`；
     unpitched: bool,
     tie_seen: bool,
@@ -767,6 +770,7 @@ impl NoteBuilder {
             step: None,
             alter: 0,
             octave: None,
+            velocity_override: None,
             unpitched: false,
             tie_seen: false,
             tie_stop: false,
@@ -827,6 +831,8 @@ struct Parser<'a, const COLLECT_REPORT: bool> {
     transpose_semitones: i32,
     beats: Option<u8>,
     beat_type: Option<u32>,
+    /// `<interchangeable>` 备选拍号嵌套深度（>0 时其 beats/beat-type 不得覆盖主拍号）。
+    interchangeable_depth: u32,
     in_dynamics: bool,
     in_lyric: bool,
     direction_offset_units: Option<i64>,
@@ -951,6 +957,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             transpose_semitones: 0,
             beats: None,
             beat_type: None,
+            interchangeable_depth: 0,
             in_dynamics: false,
             in_lyric: false,
             direction_offset_units: None,
@@ -1129,7 +1136,21 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.current_score_part = attr_value(attrs, "id").map(ToOwned::to_owned);
             }
             "note" => {
-                self.note = Some(NoteBuilder::new(self.cursor));
+                let mut builder = NoteBuilder::new(self.cursor);
+                if let Some(text) = attr_value(attrs, "dynamics") {
+                    builder.velocity_override =
+                        Some(parse_percent_dynamics(text, "note dynamics")?);
+                }
+                for (attribute, skipped) in [
+                    ("end-dynamics", "note-end-dynamics"),
+                    ("attack", "note-attack"),
+                    ("release", "note-release"),
+                ] {
+                    if attr_value(attrs, attribute).is_some() {
+                        self.count_unsupported(skipped);
+                    }
+                }
+                self.note = Some(builder);
             }
             "chord" => {
                 let head = self.last_note_start;
@@ -1169,6 +1190,13 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             "time" => {
                 self.beats = None;
                 self.beat_type = None;
+                self.interchangeable_depth = 0;
+            }
+            // ISS-MYBNZZY8-D85B8B: alternate-meter annotation, counted
+            // ignored; its beats/beat-type never replace the main meter.
+            "interchangeable" => {
+                self.interchangeable_depth = self.interchangeable_depth.saturating_add(1);
+                self.count_ignored("interchangeable");
             }
             "tie" => {
                 if let Some(note) = self.note.as_mut() {
@@ -1195,11 +1223,17 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.in_lyric = true;
             }
             "sound" => {
-                if attr_value(attrs, "pan").is_some() {
-                    self.count_unsupported("sound-pan");
-                }
-                if attr_value(attrs, "elevation").is_some() {
-                    self.count_unsupported("sound-elevation");
+                for (attribute, skipped) in [
+                    ("pan", "sound-pan"),
+                    ("elevation", "sound-elevation"),
+                    ("damper-pedal", "sound-damper-pedal"),
+                    ("soft-pedal", "sound-soft-pedal"),
+                    ("sostenuto-pedal", "sound-sostenuto-pedal"),
+                    ("pizzicato", "sound-pizzicato"),
+                ] {
+                    if attr_value(attrs, attribute).is_some() {
+                        self.count_unsupported(skipped);
+                    }
                 }
                 if let Some(text) = attr_value(attrs, "tempo") {
                     let bpm =
@@ -1237,7 +1271,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     });
                 }
                 if let Some(text) = attr_value(attrs, "dynamics") {
-                    self.current_velocity = parse_sound_dynamics(text)?;
+                    self.current_velocity = parse_percent_dynamics(text, "sound dynamics")?;
                 }
             }
             "pitch" | "step" | "octave" | "duration" | "voice" | "staff" | "alter" | "rest"
@@ -1454,8 +1488,19 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     note.staff = staff;
                 }
             }
-            "beats" => self.beats = Some(self.parse_u8("beats")?),
-            "beat-type" => self.beat_type = Some(self.parse_u32("beat-type")?),
+            "beats" => {
+                if self.interchangeable_depth == 0 {
+                    self.beats = Some(self.parse_u8("beats")?);
+                }
+            }
+            "beat-type" => {
+                if self.interchangeable_depth == 0 {
+                    self.beat_type = Some(self.parse_u32("beat-type")?);
+                }
+            }
+            "interchangeable" => {
+                self.interchangeable_depth = self.interchangeable_depth.saturating_sub(1);
+            }
             "time" => {
                 if let (Some(beats), Some(beat_type)) = (self.beats, self.beat_type) {
                     if beat_type == 0 || !beat_type.is_power_of_two() {
@@ -1650,7 +1695,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         if !merged {
             part.notes.push(MusicXmlNote {
                 key,
-                velocity: self.current_velocity,
+                velocity: note.velocity_override.unwrap_or(self.current_velocity),
                 start_tick: note.start_tick,
                 duration_ticks: duration,
                 voice: note.voice,
@@ -1894,18 +1939,19 @@ fn dynamic_mark_velocity(name: &str) -> Option<u8> {
     }
 }
 
-/// `<sound dynamics="…">` 的百分比 ⇒ MIDI 力度。
-fn parse_sound_dynamics(text: &str) -> Result<u8, MusicXmlError> {
+/// `<sound dynamics>` / `<note dynamics>` 的百分比 ⇒ MIDI 力度。
+/// 两处属性共用同一换算：100 => 127，10 => 13，200 钳到 127。
+fn parse_percent_dynamics(text: &str, element: &'static str) -> Result<u8, MusicXmlError> {
     let percent = text
         .trim()
         .parse::<f64>()
         .map_err(|_| MusicXmlError::InvalidNumber {
-            element: "sound dynamics",
+            element,
             text: text.to_owned(),
         })?;
     if !percent.is_finite() || percent < 0.0 {
         return Err(MusicXmlError::InvalidNumber {
-            element: "sound dynamics",
+            element,
             text: text.to_owned(),
         });
     }
@@ -2041,5 +2087,62 @@ mod chord_ticks_tests {
             .map(|n| (n.key, n.start_tick, n.duration_ticks))
             .collect();
         assert_eq!(notes, vec![(60, 0, 1), (64, 1, 1)]);
+    }
+
+    #[test]
+    fn interchangeable_alternate_meter_never_replaces_main_meter() {
+        // ISS-MYBNZZY8-D85B8B: <interchangeable> is an alternate-meter
+        // annotation counted as ignored; its beats/beat-type must not
+        // last-wins over the main <time> values, in either order, and
+        // an interchangeable-only <time> yields no meter at all.
+        let wrap = |time: &str| {
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><time>{time}</time></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+  </measure></part>
+</score-partwise>"#
+            )
+        };
+        let meter = |time: &str| {
+            let score = parse_musicxml(wrap(time).as_bytes()).expect("parse");
+            let meters: Vec<(Option<u8>, Option<u8>)> = score
+                .tempos
+                .iter()
+                .filter(|t| t.numerator.is_some())
+                .map(|t| (t.numerator, t.denominator_pow2))
+                .collect();
+            (
+                meters,
+                score.ignored_elements.get("interchangeable").copied(),
+            )
+        };
+        // Main 3/4 + alternate 6/8: main wins, alternate counted ignored.
+        assert_eq!(
+            meter(
+                "<beats>3</beats><beat-type>4</beat-type><interchangeable><beats>6</beats><beat-type>8</beat-type></interchangeable>"
+            ),
+            (vec![(Some(3), Some(2))], Some(1))
+        );
+        // Swapped: main 6/8 + alternate 3/4.
+        assert_eq!(
+            meter(
+                "<beats>6</beats><beat-type>8</beat-type><interchangeable><beats>3</beats><beat-type>4</beat-type></interchangeable>"
+            ),
+            (vec![(Some(6), Some(3))], Some(1))
+        );
+        // Interchangeable only: no meter adopted, still counted ignored.
+        assert_eq!(
+            meter("<interchangeable><beats>6</beats><beat-type>8</beat-type></interchangeable>"),
+            (vec![], Some(1))
+        );
+        // Plain meter control: unchanged, nothing ignored.
+        assert_eq!(
+            meter("<beats>4</beats><beat-type>4</beat-type>"),
+            (vec![(Some(4), Some(2))], None)
+        );
     }
 }

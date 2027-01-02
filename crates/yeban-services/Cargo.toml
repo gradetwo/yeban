@@ -13,6 +13,12 @@ name = "yeban_services"
 path = "src/lib.rs"
 
 [dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [lints]
 workspace = true

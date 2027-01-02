@@ -521,6 +521,42 @@ pub fn dragged_track_base_px(start_px: u32, delta_px: f32, percent: u32) -> u32 
     px.max(1)
 }
 
+/// 轨道高度撞到的**极值界**（拖拽撞界与批量 V−/V+ 共用同一披露口径）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackHeightBound {
+    /// 有效行高下界 [`crate::bridge::MIN_TRACK_HEIGHT_PX`]。
+    Min,
+    /// 有效行高上界 [`crate::bridge::MAX_TRACK_HEIGHT_PX`]。
+    Max,
+}
+
+/// 一次拖拽的目标基准高经全局百分比缩放后是否越过有效行高界（纯函数，可判据）：
+/// 越界即投影里被 [`crate::bridge::effective_track_height_px`] 钳制，
+/// 调用方必须响亮披露，不得静默（ISS-MYCOHOCE-E5AAA9）。
+#[must_use]
+pub fn track_height_drag_bound(base_px: u32, percent: u32) -> Option<TrackHeightBound> {
+    // percent 为 0 与拖拽换算同口径：按未缩放（100）判定，不误报撞下界。
+    let percent = if percent == 0 { 100 } else { percent };
+    let scaled = base_px.saturating_mul(percent) / 100;
+    if scaled < crate::bridge::MIN_TRACK_HEIGHT_PX {
+        Some(TrackHeightBound::Min)
+    } else if scaled > crate::bridge::MAX_TRACK_HEIGHT_PX {
+        Some(TrackHeightBound::Max)
+    } else {
+        None
+    }
+}
+
+/// 行高极值的**唯一披露出口**：轨道头拖拽撞界与批量 V−/V+ 到极值共用同一
+/// toast 与 module-receipt 路径和措辞（T-FIX-2020267 的极值反馈对称延伸到拖拽）。
+pub fn disclose_track_height_bound(ui: &MainWindow, bound: TrackHeightBound) {
+    let msg = match bound {
+        TrackHeightBound::Max => crate::tr!("纵向已放到最大档位，再放大无效"),
+        TrackHeightBound::Min => crate::tr!("纵向已缩到最小档位，再缩小无效"),
+    };
+    report_notice(ui, &msg, false);
+}
+
 /// 第 `index` 条轨道的**身份**（[`crate::bridge::TrackView::id`]，26 字符 `EntityId` 文本）。
 pub(super) fn track_id_at(ui: &MainWindow, index: i32) -> Option<String> {
     let index = usize::try_from(index).ok()?;
@@ -579,20 +615,40 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let drag_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
     let drag_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
-    on_ui!(ui, on_track_height_grab, weak, move |index, pointer_y| {
-        let ui = upgrade_ui!(weak);
-        begin_track_height_drag(&ui, index, pointer_y);
-    });
+    // 本手势已披露过的极值界：撞界只提示一次，离开界后再次撞界才再提示，
+    // 避免逐 move 刷 toast（ISS-MYCOHOCE-E5AAA9）。
+    let drag_bound_disclosed: Rc<Cell<Option<TrackHeightBound>>> = Rc::new(Cell::new(None));
+    {
+        let weak = weak.clone();
+        let disclosed = Rc::clone(&drag_bound_disclosed);
+        ui.on_track_height_grab(move |index, pointer_y| {
+            let ui = upgrade_ui!(weak);
+            disclosed.set(None);
+            begin_track_height_drag(&ui, index, pointer_y);
+        });
+    }
     {
         let weak = weak.clone();
         let port = Rc::clone(port);
         let drag_pending = Rc::clone(&drag_pending);
         let drag_timer = Rc::clone(&drag_timer);
+        let disclosed = Rc::clone(&drag_bound_disclosed);
         ui.on_track_height_drag(move |index, pointer_y| {
             let ui = upgrade_ui!(weak);
             let Some((track_id, px)) = track_height_drag_target_px(&ui, index, pointer_y) else {
                 return;
             };
+            // 撞界披露在写覆盖之前判定：目标高未变（已在极值外继续拖）时
+            // 写覆盖会早退，披露不能被它吞掉。
+            let percent = u32::try_from(ui.get_track_height_percent()).unwrap_or(0);
+            match track_height_drag_bound(px, percent) {
+                Some(bound) if disclosed.get() != Some(bound) => {
+                    disclosed.set(Some(bound));
+                    disclose_track_height_bound(&ui, bound);
+                }
+                Some(_) => {}
+                None => disclosed.set(None),
+            }
             if !set_track_height_override(&ui, &track_id, px) {
                 return;
             }
@@ -623,8 +679,10 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     {
         let weak = weak.clone();
         let port = Rc::clone(port);
+        let disclosed = Rc::clone(&drag_bound_disclosed);
         ui.on_track_height_release(move |_index| {
             let ui = upgrade_ui!(weak);
+            disclosed.set(None);
             *drag_timer.borrow_mut() = None;
             if drag_pending.replace(false) {
                 reproject_track_heights(&ui, &port);
@@ -1446,6 +1504,7 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_track_select, weak, port, move |index| {
         let _input_latency = crate::ui_latency::InputResponseGuard::start("track-select");
         let ui = upgrade_ui!(weak);
+        clear_selected_placement_cue(&ui);
         set_multi_selected_tracks(&ui, &[index]);
         let track_id = some_or_return!(track_id_at(&ui, index));
         let had_selection = ui.get_selected_note_count() > 0
@@ -2494,7 +2553,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     if !crate::bridge::automation_lane_drop_in_band(drop_local_y, height) {
                         return Some(Err(()));
                     }
-                    let ops = crate::bridge::automation_lane_drag_ops(
+                    let outcome = crate::bridge::automation_lane_drag_outcome(
                         project,
                         lane_idx,
                         (grab_x, grab_local_y),
@@ -2509,7 +2568,11 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     // 点已经不在原处（按下后被别的
                     // 写者改过 / 泳道被折叠），那是真的没生效，必须响亮报出来，
                     // 否则用户只会看到"拖了但没反应、撤销也没得撤"。
-                    let grabbed = !ops.is_empty()
+                    let has_effect = match &outcome {
+                        crate::bridge::AutomationDragOutcome::Ops(ops) => !ops.is_empty(),
+                        crate::bridge::AutomationDragOutcome::TickOccupied { .. } => true,
+                    };
+                    let grabbed = has_effect
                         || crate::bridge::automation_lane_drag_hit(
                             project,
                             lane_idx,
@@ -2520,7 +2583,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                             height,
                         )
                         .is_some();
-                    Some(Ok((ops, grabbed)))
+                    Some(Ok((outcome, grabbed)))
                 })
                 .flatten()
             else {
@@ -2534,7 +2597,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 );
                 return;
             };
-            let (ops, grabbed) = match projected {
+            let (outcome, grabbed) = match projected {
                 Ok(projected) => projected,
                 Err(()) => {
                     crate::etr!("[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值");
@@ -2545,6 +2608,26 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     );
                     return;
                 }
+            };
+            let ops = match outcome {
+                crate::bridge::AutomationDragOutcome::TickOccupied { tick, occupant } => {
+                    crate::etr!(
+                        "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程",
+                        tick,
+                        format!("{:.2}", occupant.value)
+                    );
+                    report_notice(
+                        &ui,
+                        &crate::trf!(
+                            "自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值（含曲线与 id），未修改工程。",
+                            tick,
+                            format!("{:.2}", occupant.value)
+                        ),
+                        true,
+                    );
+                    return;
+                }
+                crate::bridge::AutomationDragOutcome::Ops(ops) => ops,
             };
             if !grabbed {
                 crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值");
@@ -4749,37 +4832,34 @@ pub(super) fn commit_mixer_reset(
     let Some(state) = mixer_track_state(port, &track_id) else {
         return;
     };
-    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
-    let (current, automation_target, field_name) = match field {
-        MixerResetField::Volume => (
-            state.volume_db,
-            yeban_model::AutomationTarget::TrackVolume { track_id: id },
-            "volume",
-        ),
-        MixerResetField::Pan => (
-            state.pan,
-            yeban_model::AutomationTarget::TrackPan { track_id: id },
-            "pan",
-        ),
-    };
-    if current.to_bits() == 0.0_f32.to_bits() {
-        return;
-    }
     let owner = match target {
         MixerTarget::Track { .. } => "track",
         MixerTarget::Master { .. } => "master",
     };
-    let label = format!("mixer: reset {owner} {field_name}");
-    let op = yeban_model::Op::SetParam {
-        target: automation_target,
-        old_val: current,
-        new_val: 0.0,
-    };
-    if port.commit_ops(now_ms(), &label, vec![op]).is_err() {
-        report_rejected(ui, "复位到默认值");
-        return;
+    match field {
+        MixerResetField::Volume => {
+            if state.volume_db.to_bits() == 0.0_f32.to_bits() {
+                return;
+            }
+            let label = format!("mixer: reset {owner} volume");
+            let _ = commit_mixer_fader_volume(
+                ui,
+                port,
+                target,
+                state.volume_db,
+                0.0,
+                &label,
+                "复位到默认值",
+            );
+        }
+        MixerResetField::Pan => {
+            if state.pan.to_bits() == 0.0_f32.to_bits() {
+                return;
+            }
+            let label = format!("mixer: reset {owner} pan");
+            let _ = commit_mixer_pan(ui, port, target, state.pan, 0.0, &label, "复位到默认值");
+        }
     }
-    refresh_undo_window_mixer_scalar(ui, port, id);
 }
 
 /// 双击复位与 UIA 步进 / set-value 共用的**单次音量提交**（唯一工程写入路径）。
@@ -6391,8 +6471,10 @@ pub(super) fn degraded_device_pairs(
 
 /// 设备方向：降级文案与枚举失败文案都要点明是输出还是输入（T-FIX-2019498 D-02）。
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum DeviceDirection {
+pub enum DeviceDirection {
+    /// 输出方向。
     Output,
+    /// 输入方向。
     Input,
 }
 
@@ -6407,10 +6489,7 @@ impl DeviceDirection {
 }
 
 /// 降级提示的唯一拼法：点名最多 3 台设备 + 首条原因；余下用数量概括。
-pub(super) fn degraded_device_notice(
-    direction: DeviceDirection,
-    devices: &[(&str, &str)],
-) -> String {
+pub fn degraded_device_notice(direction: DeviceDirection, devices: &[(&str, &str)]) -> String {
     let shown = devices
         .iter()
         .take(3)
@@ -6418,7 +6497,7 @@ pub(super) fn degraded_device_notice(
         .collect::<Vec<_>>()
         .join("、");
     let rest = if devices.len() > 3 {
-        format!("等 {} 台", devices.len())
+        crate::trf!("等 {} 台", devices.len())
     } else {
         String::new()
     };
@@ -6434,7 +6513,7 @@ pub(super) fn degraded_device_notice(
 }
 
 /// 枚举错误的唯一可见化入口：输入/输出任一方向失败都要进面板状态行，
-pub(super) fn audio_panel_enumeration_notice(
+pub fn audio_panel_enumeration_notice(
     output: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
     input: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
 ) -> String {
@@ -6461,7 +6540,7 @@ pub(super) fn audio_panel_enumeration_notice(
                 "输入设备枚举失败：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」重新枚举；无需重启夜半。"
             )
         } else {
-            format!("输入设备枚举失败：{error}")
+            crate::trf!("输入设备枚举失败：{}", error)
         }),
     }
     notes.join(" · ")

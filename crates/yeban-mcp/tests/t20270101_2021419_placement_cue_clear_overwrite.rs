@@ -297,8 +297,9 @@ fn full_clear_of_existing_cue_requires_overwrite_and_discloses() {
     assert_eq!(warnings[0]["cueCleared"], json!(true), "{cleared}");
     assert!(cue(&mut domain, &p2).get("name").is_none());
 
-    // Clearing a placement with no cue stays a disclosed no-op.
-    let noop = run_tool(
+    // Clearing a placement with no cue rejects loudly since
+    // T-FIX-2021429 (was a disclosed no-op before): no fake success.
+    let rejected = run_result(
         &mut domain,
         "yeban_edit_notes",
         json!({
@@ -307,8 +308,18 @@ fn full_clear_of_existing_cue_requires_overwrite_and_discloses() {
                       "name": null, "number": null, "notes": null, "standby": false }]
         }),
     );
-    assert_eq!(noop["applied"], json!(false), "{noop}");
-    assert_eq!(noop["projectUnchanged"], json!(true), "{noop}");
+    assert_eq!(rejected["status"], json!("error"), "{rejected}");
+    assert_eq!(rejected["error"]["code"], json!("CONFLICT"), "{rejected}");
+    assert_eq!(
+        rejected["error"]["data"]["reason"],
+        json!("placementCueNotFound"),
+        "{rejected}"
+    );
+    assert_eq!(
+        rejected["error"]["data"]["stateChanged"],
+        json!(false),
+        "{rejected}"
+    );
 
     let _ = run_tool(&mut domain, "yeban_close_project", json!({}));
     let _ = std::fs::remove_dir_all(&dir);

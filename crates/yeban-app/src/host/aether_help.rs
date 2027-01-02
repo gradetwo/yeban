@@ -4169,7 +4169,14 @@ pub fn wire_aether_actions(
                         delete_selected_clip_placement(&ui, &port);
                     }
                     "clip-copy" => {
-                        if let Some(ok) =
+                        let frozen = port
+                            .with_project(|project| {
+                                super::roll_editing::frozen_clip_selection_for_ui(&ui, project)
+                            })
+                            .flatten();
+                        if let Some(disclosure) = frozen {
+                            super::roll_editing::report_clipboard_copy_frozen(&ui, &disclosure);
+                        } else if let Some(ok) =
                             port.with_project(|project| clipboard_copy_selected(&ui, project))
                         {
                             report_clipboard(&ui, ClipboardVerb::Copy, ok);
@@ -7367,6 +7374,21 @@ pub fn wire_missing_sounds_dialog(
             let request = crate::file_picker::sfz_open_request();
             let picked = some_or_return!(picker.choose_open(&request));
             let picked = picked.to_string_lossy().into_owned();
+            if let Err(reject) =
+                crate::missing_sounds::validate_local_sfz(std::path::Path::new(&picked))
+            {
+                let lang = current_language();
+                report_notice(
+                    &ui,
+                    &MissingSoundsNotice::LocalPickInvalid {
+                        name: missing_file_label(picked.as_str()),
+                        reason: reject.reason_in(lang),
+                    }
+                    .text_in(lang),
+                    true,
+                );
+                return;
+            }
             if !commit_sampler_binding(
                 &ui,
                 &port,
@@ -7453,6 +7475,7 @@ pub fn wire_missing_sounds_dialog(
                 track_index: row.track_index,
                 track_name: row.track_name.clone(),
                 sampler_path: row.path.clone(),
+                embedded: None,
             };
             let weak_retry = ui.as_weak();
             let retry_track = row.track_name.clone();

@@ -74,6 +74,24 @@ The arrangement view after opening a project:
 - **Singing synthesis, via the external SVS service**: `synthesize_singing` submits a score and `svs_job` polls it back — Yeban is the MCP client; synthesis itself runs in the Lingren SVS service.
 - **62 MCP tools** (Intent API v2) and a **VST3/CLAP plug-in host** (in-process; cross-process isolation is phase 2).
 
+## Optional components and model weights
+
+The three-state guidance and one-click downloader follow the missing-dependency UX approach of `Naiteiy/music-cover` (MIT); the Rust implementation and download framework here are original (method borrowed, no code copied).
+
+Yeban uses one shared **optional-components download framework** (`yeban-services::optional_components`) for on-demand model weights and third-party interfaces (for example the external SVS service and vocoder weights). It does not bundle large weights in the installer. Open **Settings → Optional Components and Weights...** (or the top missing-dependency banner) to see the three states (Ready / Missing / Downloading or Failed-retryable), the three-step guide, and the one-click download button that shows the download size; optional items can also be downloaded individually.
+
+The first user is **Stem Fission** (`facebook/stem-fission`):
+
+| Item | Components (files) | Size | Required? |
+| :--- | :--- | ---: | :--- |
+| Stem Fission Small weights | encoder + separator | 1,774,401,470 bytes (~1.8 GB) | Yes — counted in the missing badge and gates the Stem Fission entry |
+| Stem Fission Large weights | encoder + bass + drums + vocals | 4,136,593,336 bytes (~4.1 GB) | No — optional, never counted as missing |
+
+- **Licence and attribution**: the Stem Fission code and weights are MIT-licensed by Meta / `facebook/stem-fission` (upstream `LICENSE`: <https://huggingface.co/facebook/stem-fission/blob/main/LICENSE>). The PupuM2D encoder has an additional licence in `LICENSE_PupuM2D` (<https://huggingface.co/facebook/stem-fission/blob/main/LICENSE_PupuM2D>); keep both notices when redistributing the weights. Source model card: <https://huggingface.co/facebook/stem-fission>.
+- **Mirrors and integrity**: every artifact is pinned by byte size and SHA-256. The downloader tries `hf-mirror.com` first, then `modelscope.cn`, then `huggingface.co`; it retries with backoff, resumes with HTTP Range, checks available disk space before writing, keeps `.part` on cancellation/interruption, and only renames a file into place after size and SHA-256 verification. Failed artifacts are reported with a reason and a retry action; a single failed artifact does not stop the rest of the batch.
+- **Storage**: weights live under the platform data directory (`~/.local/share/yeban/optional-components` on Linux, `Application Support` on macOS, `%APPDATA%` on Windows), overridable with `YEBAN_OPTIONAL_COMPONENTS_DIR`. An external JSON registry can be supplied with `YEBAN_OPTIONAL_MANIFEST`.
+- **Scope**: the framework and the Stem Fission weights downloader are implemented here; wiring the Stem Fission inference pipeline itself is out of scope for this change.
+
 ## Status and platform support
 
 Yeban is in active development. The engine renders audio deterministically; when launched without `--open`, the app opens the startup project chooser (new, recent, demo, or template), and live MIDI input supports 3-axis MPE expression (per-channel pitch bend, channel pressure, and CC 74 slide). See [Projects](docs/manual/02-projects.md) for the startup and project workflow. The roadmap is in [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md).

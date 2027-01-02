@@ -9,8 +9,8 @@ use crate::types::{
     FUNKNOWN_IID, IAUDIO_PROCESSOR_IID, IBSTREAM_IID, ICOMPONENT_HANDLER_IID, ICOMPONENT_IID,
     ICONNECTIONPOINT_IID, IEDIT_CONTROLLER_IID, IEVENT_LIST_IID, IHOST_APPLICATION_IID,
     IMIDI_MAPPING_IID, IPARAM_VALUE_QUEUE_IID, IPARAMETER_CHANGES_IID, MidiEvent, MidiEventKind,
-    ParamInfo, PluginClass, PluginInstance, PluginKind, PluginState, RESULT_FALSE,
-    RESULT_INVALID_ARGUMENT, RESULT_NO_INTERFACE, RESULT_NOT_IMPLEMENTED,
+    NON_COMPONENT_SKIP_REASON, ParamInfo, PluginClass, PluginInstance, PluginKind, PluginState,
+    RESULT_FALSE, RESULT_INVALID_ARGUMENT, RESULT_NO_INTERFACE, RESULT_NOT_IMPLEMENTED,
     RESULT_NOT_IMPLEMENTED_POSIX, RESULT_OK, RESULT_OUT_OF_MEMORY, RESULT_TRUE, TUID_INVALID, Tuid,
     tuid,
 };
@@ -2760,7 +2760,7 @@ pub(crate) fn inspect_loaded_module(
                 category,
                 non_component: true,
                 kind: PluginKind::Unknown,
-                error: Some("控制器／兼容类：不作组件实例化（VST3 正常现象）".to_owned()),
+                error: Some(NON_COMPONENT_SKIP_REASON.to_owned()),
             });
             continue;
         }

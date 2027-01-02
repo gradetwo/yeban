@@ -8,7 +8,7 @@ use yeban_model::{AssetHash, YebanProjectV1};
 
 use super::error::Fault;
 use super::sample_roots::{library_root, repo_root};
-use super::sfz::{DemandLoadFilter, resolve_sample_path, sample_keys};
+use super::sfz::{DemandLoadFilter, SampleKeyScan, resolve_sample_path, sample_keys};
 
 /// 保存一次的内嵌产物：新的 `embedded_samples` 表 ＋ 要加进会话 CAS 池的资产
 #[derive(Debug, Default)]
@@ -21,6 +21,8 @@ pub struct EmbeddedCollection {
     pub pruned: Vec<AssetHash>,
     /// 本次**没找到**的样本项（T-FIX-48：不再让一个缺失样本拒存整个工程，
     pub missing: Vec<MissingSample>,
+    /// T-FIX-2020926：SFZ 解析告警（缺失 `#include` 等），保存/预检不得静默。
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// 一条缺失样本的登记（轨道 ＋ 绑定 ＋ 具体样本键）。
@@ -144,6 +146,7 @@ pub fn collect(
 ) -> Result<EmbeddedCollection, Fault> {
     let mut map: BTreeMap<String, String> = BTreeMap::new();
     let mut missing: Vec<MissingSample> = Vec::new();
+    let mut warnings: Vec<serde_json::Value> = Vec::new();
     let mut added: BTreeMap<AssetHash, Vec<u8>> = BTreeMap::new();
     for (track_id, track) in &project.tracks {
         let Some(binding) = track.sampler.as_ref().map(|sampler| sampler.path.as_str()) else {
@@ -235,8 +238,8 @@ pub fn collect(
             .as_ref()
             .and_then(yeban_model::SamplerBinding::effective_octave_override)
             .unwrap_or(0);
-        let keys = match sample_keys(&text, disk_path.as_deref(), binding, &filter, octave_shift) {
-            Ok(keys) => keys,
+        let scan = match sample_keys(&text, disk_path.as_deref(), binding, &filter, octave_shift) {
+            Ok(scan) => scan,
             Err(fault) => {
                 let detail = match &fault {
                     Fault::Domain { message, .. } => message.clone(),
@@ -254,6 +257,25 @@ pub fn collect(
                 continue;
             }
         };
+        let SampleKeyScan {
+            keys,
+            include_warnings,
+        } = scan;
+        for display in include_warnings {
+            warnings.push(serde_json::json!({
+                "code": "sfzParserWarning",
+                "severity": "warning",
+                "blocking": false,
+                "kind": "samplerBinding",
+                "trackId": track_id.to_canonical_string(),
+                "binding": binding,
+                "count": 1,
+                "display": display,
+                "detail": display,
+                "message": format!("采样器绑定 `{binding}` 的 SFZ 含被跳过的 #include：{display}"),
+                "hint": "缺失的 #include 片段区域未参与保存/预检；补齐被包含文件后重新保存，或先恢复完整 SFZ 再归档。",
+            }));
+        }
         let Some((triggered, declared)) = keys else {
             continue;
         };
@@ -375,6 +397,7 @@ pub fn collect(
         added,
         pruned,
         missing,
+        warnings,
     })
 }
 
@@ -608,6 +631,7 @@ pub fn preflight_assets(
 
     // 2. SFZ samplers & triggered samples
     if let Ok(collection) = collect(project, project_path, assets) {
+        warnings.extend(collection.warnings.iter().cloned());
         for (key, hash_hex) in &collection.map {
             if project.embedded_samples.contains_key(key) {
                 embedded.push(serde_json::json!({

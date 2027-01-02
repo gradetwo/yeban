@@ -138,6 +138,23 @@ impl Locale {
         out.push_str(rest);
         out
     }
+
+    /// 一位小数 dB 数值按 locale 格式：fr/es/pt/ru/de 用逗号小数点，
+    /// 其余用点；`signed` 时恒带符号。单位由文案模板携带（ru 用 дБ）。
+    #[must_use]
+    pub fn format_db(self, value: f64, signed: bool) -> String {
+        let text = if signed {
+            format!("{value:+.1}")
+        } else {
+            format!("{value:.1}")
+        };
+        match self {
+            Self::FrFr | Self::EsEs | Self::PtBr | Self::RuRu | Self::DeDe => {
+                text.replace('.', ",")
+            }
+            Self::ZhCn | Self::EnUs | Self::JaJp | Self::KoKr => text,
+        }
+    }
 }
 
 /// 回显上限（字符数）：超长原值只回显前这么多字符并加省略标记，
@@ -208,6 +225,10 @@ pub enum Msg {
     InitializeInstructions,
     /// 三形互斥。
     MoveFormsExclusive,
+    /// 三形互斥 nextStep（模板可直放）。
+    MoveFormsExclusiveNextStep,
+    /// 三形互斥 nextStep（模板含占位符）。
+    MoveFormsExclusivePlaceholderNextStep,
     /// `moves` 不是非空数组。
     MovesNotArray,
     /// `moves` 空数组。
@@ -524,6 +545,8 @@ pub enum Msg {
     RenderPendingAppearedWarning,
     /// T-FIX-2020823: localized blocking pending render warning.
     RenderPendingBlockingWarning,
+    /// T-FIX-2021434: start-time pending resolved before status query.
+    RenderPendingResolvedWarning,
     /// T-FIX-2020823: localized tick range order validation detail.
     RangeStartLessEnd,
     /// T-FIX-2020823: localized tick range order recovery action.
@@ -546,13 +569,23 @@ pub enum Msg {
     SaveSkippedReason,
     /// T-FIX-2020823: localized placeholder replacement suffix.
     PlaceholderSuffix,
+    /// T-FIX-2021444: highGainHeadroomRisk 累计增益警告（含 autoMax）。
+    HighGainCumulative,
+    /// T-FIX-2021444: highGainHeadroomRisk 累计增益警告（无 autoMax，省略该段并披露）。
+    HighGainCumulativeNoAuto,
+    /// T-FIX-2021444: highGainHeadroomRisk TrackVolume 自动化警告。
+    HighGainAutomation,
+    /// T-FIX-2021444: highGainHeadroomRisk 导入片段增益警告。
+    HighGainImportClip,
 }
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 171] = [
+    pub const ALL: [Self; 178] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
+        Self::MoveFormsExclusiveNextStep,
+        Self::MoveFormsExclusivePlaceholderNextStep,
         Self::MovesNotArray,
         Self::MovesEmpty,
         Self::MovesItemNotObject,
@@ -711,6 +744,7 @@ impl Msg {
         Self::RenderPendingWarning,
         Self::RenderPendingAppearedWarning,
         Self::RenderPendingBlockingWarning,
+        Self::RenderPendingResolvedWarning,
         Self::RangeStartLessEnd,
         Self::RangeOrderAction,
         Self::RangeTickAction,
@@ -722,6 +756,10 @@ impl Msg {
         Self::ProposalNotFoundAction,
         Self::SaveSkippedReason,
         Self::PlaceholderSuffix,
+        Self::HighGainCumulative,
+        Self::HighGainCumulativeNoAuto,
+        Self::HighGainAutomation,
+        Self::HighGainImportClip,
     ];
 
     /// 九语文案，顺序与 [`Locale::ALL`] 一致；`{}` 为顺序占位。
@@ -748,6 +786,28 @@ impl Msg {
                 "`moves`, `trackOrder`, 단일 트랙 이동 필드는 서로 배타적입니다",
                 "`moves`, `trackOrder` и поля перемещения одной дорожки взаимоисключающие",
                 "`moves`, `trackOrder` und Felder für das Verschieben einer einzelnen Spur schließen sich gegenseitig aus",
+            ],
+            Self::MoveFormsExclusiveNextStep => [
+                "模板只保留一种移动形式，互斥的其它形式已去掉，单轨形缺失的 newIndex 已从你给的 moves/trackOrder 中恢复（如适用）；按模板重试，或改保留另一种形式后重试",
+                "The template keeps only one move form; the mutually exclusive other form was dropped, and a missing single-track newIndex was recovered from your moves/trackOrder where applicable. Retry with the template, or keep the other form instead",
+                "Le modèle ne conserve qu'une seule forme de déplacement ; l'autre forme mutuellement exclusive a été retirée, et un newIndex manquant de la forme monopiste a été récupéré depuis vos moves/trackOrder le cas échéant. Réessayez avec le modèle, ou conservez plutôt l'autre forme",
+                "La plantilla conserva una sola forma de movimiento; se eliminó la otra forma mutuamente excluyente y un newIndex ausente de la forma de una pista se recuperó de tus moves/trackOrder cuando aplicaba. Reintenta con la plantilla o conserva la otra forma",
+                "O modelo mantém apenas uma forma de movimento; a outra forma mutuamente exclusiva foi removida, e um newIndex ausente da forma de uma faixa foi recuperado dos seus moves/trackOrder quando aplicável. Tente novamente com o modelo ou mantenha a outra forma",
+                "テンプレートは移動形式を1つだけ保持します。相互排他的なもう一方の形式は削除され、単一トラック形式で欠けていた newIndex は該当する場合 moves/trackOrder から復元されました。テンプレートで再試行するか、もう一方の形式を保持してください",
+                "템플릿은 이동 형식 하나만 유지합니다. 서로 배타적인 다른 형식은 제거되었고, 단일 트랙 형식에서 누락된 newIndex는 해당되는 경우 moves/trackOrder에서 복원되었습니다. 템플릿으로 다시 시도하거나 다른 형식을 유지하세요",
+                "Шаблон сохраняет только одну форму перемещения; взаимоисключающая другая форма удалена, а отсутствующий newIndex формы одной дорожки восстановлен из ваших moves/trackOrder, где это применимо. Повторите с шаблоном или сохраните другую форму",
+                "Die Vorlage behält nur eine Verschiebeform; die sich gegenseitig ausschließende andere Form wurde entfernt, und ein fehlendes newIndex der Einzelspurform wurde, wo zutreffend, aus Ihren moves/trackOrder wiederhergestellt. Versuchen Sie es mit der Vorlage erneut oder behalten Sie stattdessen die andere Form",
+            ],
+            Self::MoveFormsExclusivePlaceholderNextStep => [
+                "模板只保留一种移动形式，但必填字段无法从你给的参数恢复，已换成占位符并在 placeholders 中点名（newIndex 没有默认值）；把占位符换成真实值后重试，不要原样重放",
+                "The template keeps only one move form, but a required field could not be recovered from your arguments and was replaced with a placeholder named in placeholders (newIndex has no default). Replace the placeholder with a real value, then retry; do not replay it unchanged",
+                "Le modèle ne conserve qu'une seule forme de déplacement, mais un champ requis n'a pas pu être récupéré depuis vos arguments et a été remplacé par un placeholder nommé dans placeholders (newIndex n'a pas de valeur par défaut). Remplacez le placeholder par une vraie valeur, puis réessayez ; ne le rejouez pas tel quel",
+                "La plantilla conserva una sola forma de movimiento, pero un campo obligatorio no pudo recuperarse de tus argumentos y se reemplazó por un marcador nombrado en placeholders (newIndex no tiene valor predeterminado). Reemplaza el marcador por un valor real y reintenta; no lo repitas tal cual",
+                "O modelo mantém apenas uma forma de movimento, mas um campo obrigatório não pôde ser recuperado dos seus argumentos e foi substituído por um placeholder nomeado em placeholders (newIndex não tem padrão). Substitua o placeholder por um valor real e tente novamente; não o repita como está",
+                "テンプレートは移動形式を1つだけ保持しますが、必須フィールドを引数から復元できなかったため、placeholders に名前のあるプレースホルダーに置き換えました（newIndex にデフォルトはありません）。プレースホルダーを実際の値に置き換えて再試行してください。そのまま再実行しないでください",
+                "템플릿은 이동 형식 하나만 유지하지만 필수 필드를 인수에서 복원할 수 없어 placeholders에 이름이 있는 자리표시자로 교체했습니다(newIndex에는 기본값이 없습니다). 자리표시자를 실제 값으로 바꾼 뒤 다시 시도하세요. 그대로 다시 실행하지 마세요",
+                "Шаблон сохраняет только одну форму перемещения, но обязательное поле не удалось восстановить из ваших аргументов, и оно заменено заполнителем, названным в placeholders (у newIndex нет значения по умолчанию). Замените заполнитель реальным значением и повторите; не повторяйте его как есть",
+                "Die Vorlage behält nur eine Verschiebeform, aber ein Pflichtfeld konnte nicht aus Ihren Argumenten wiederhergestellt werden und wurde durch einen in placeholders benannten Platzhalter ersetzt (newIndex hat keinen Standardwert). Ersetzen Sie den Platzhalter durch einen echten Wert und versuchen Sie es erneut; spielen Sie ihn nicht unverändert ab",
             ],
             Self::MovesNotArray => [
                 "`moves` 必须是非空数组",
@@ -2479,6 +2539,17 @@ impl Msg {
                 "В основной ветке нет слышимого аранжированного содержимого (0 нот и 0 аудиоклипов), но остались неслитые предложения; этот рендер пуст — сначала объедините предложения, затем выполните рендеринг.",
                 "Der Hauptzweig enthält kein hörbares arrangiertes Material (0 Noten, 0 Audioclips) und es gibt noch nicht zusammengeführte Vorschläge; dieses Rendering ist leer – führen Sie zuerst die Vorschläge zusammen und rendern Sie dann.",
             ],
+            Self::RenderPendingResolvedWarning => [
+                "本次渲染启动时有未合并提案，未包含其内容；当前已无未合并提案，如需包含已处置提案的内容请重新渲染。",
+                "This render started with unmerged proposals and excludes their content; no unmerged proposals remain now—render again to include the resolved proposals' content.",
+                "Ce rendu a démarré avec des propositions non fusionnées et exclut leur contenu ; il ne reste aucune proposition non fusionnée — relancez le rendu pour inclure le contenu des propositions traitées.",
+                "Esta renderización comenzó con propuestas sin fusionar y excluye su contenido; ya no quedan propuestas sin fusionar: vuelve a renderizar para incluir el contenido de las propuestas resueltas.",
+                "Esta renderização começou com propostas não mescladas e exclui o conteúdo delas; não restam propostas não mescladas — renderize novamente para incluir o conteúdo das propostas resolvidas.",
+                "このレンダリングは未マージの提案がある状態で開始され、その内容を含みません。現在未マージの提案はありません。処理済み提案の内容を含めるには再レンダリングしてください。",
+                "이 렌더링은 병합되지 않은 제안이 있는 상태에서 시작되어 그 내용을 포함하지 않습니다. 현재 병합되지 않은 제안은 없습니다. 처리된 제안의 내용을 포함하려면 다시 렌더링하세요.",
+                "Этот рендер начался при наличии неслитых предложений и не включает их содержимое; сейчас неслитых предложений не осталось — выполните рендеринг снова, чтобы включить содержимое обработанных предложений.",
+                "Dieses Rendering begann mit nicht zusammengeführten Vorschlägen und schließt deren Inhalt aus; es sind keine nicht zusammengeführten Vorschläge mehr vorhanden – rendern Sie erneut, um den Inhalt der bearbeiteten Vorschläge einzuschließen.",
+            ],
             Self::RangeStartLessEnd => [
                 "`startTick` = {} 必须小于 `endTick` = {}（区间是左闭右开的 [startTick, endTick)）",
                 "`startTick` = {} must be less than `endTick` = {} (range is half-open [startTick, endTick))",
@@ -2600,6 +2671,50 @@ impl Msg {
                 "⛔ заполнители в arguments ({}) необходимо заменить реальными значениями перед вызовом; не повторяйте запрос как есть — исполнение его отклонит",
                 "⛔ Platzhalter in arguments ({}) müssen vor dem Aufruf durch echte Werte ersetzt werden; nicht unverändert erneut senden, die Ausführung wird dies ablehnen",
             ],
+            Self::HighGainCumulative => [
+                "可听轨道 `{}` 的累计正增益提升为 +{} dB（推子 {} dB、autoMax {} dB、片段 +{} dB、设备 +{} dB）；设备内部上限可能硬削波，或主输出可能削波",
+                "audible track `{}` has +{} dB cumulative positive gain boost (fader {} dB, autoMax {} dB, clip +{} dB, devices +{} dB); internal device ceilings may hard-clip or the master may clip",
+                "la piste audible `{}` a un gain positif cumulé de +{} dB (fader {} dB, autoMax {} dB, clip +{} dB, appareils +{} dB) ; les plafonds internes des appareils peuvent écrêter durement ou le master peut écrêter",
+                "la pista audible `{}` tiene un aumento de ganancia positiva acumulada de +{} dB (fader {} dB, autoMax {} dB, clip +{} dB, dispositivos +{} dB); los techos internos de los dispositivos pueden recortar bruscamente o el master puede recortar",
+                "a faixa audível `{}` tem aumento de ganho positivo acumulado de +{} dB (fader {} dB, autoMax {} dB, clipe +{} dB, dispositivos +{} dB); os tetos internos dos dispositivos podem clipar com dureza ou o master pode clipar",
+                "可聴トラック `{}` の累積正ゲインブーストは +{} dB です（フェーダー {} dB、autoMax {} dB、クリップ +{} dB、デバイス +{} dB）。デバイス内部の上限でハードクリップするか、マスターがクリップする可能性があります",
+                "들리는 트랙 `{}`의 누적 양의 게인 부스트는 +{} dB입니다(페이더 {} dB, autoMax {} dB, 클립 +{} dB, 장치 +{} dB). 장치 내부 상한에서 하드 클리핑되거나 마스터가 클리핑될 수 있습니다",
+                "слышимая дорожка `{}` имеет суммарное положительное усиление +{} дБ (фейдер {} дБ, autoMax {} дБ, клип +{} дБ, устройства +{} дБ); внутренние потолки устройств могут жёстко клиппировать, или мастер может клиппировать",
+                "die hörbare Spur `{}` hat eine kumulative positive Verstärkung von +{} dB (Fader {} dB, autoMax {} dB, Clip +{} dB, Geräte +{} dB); interne Gerätegrenzen können hart clippen oder der Master kann clippen",
+            ],
+            Self::HighGainCumulativeNoAuto => [
+                "可听轨道 `{}` 的累计正增益提升为 +{} dB（推子 {} dB、片段 +{} dB、设备 +{} dB；无自动化音量最大值）；设备内部上限可能硬削波，或主输出可能削波",
+                "audible track `{}` has +{} dB cumulative positive gain boost (fader {} dB, clip +{} dB, devices +{} dB; no automation volume maximum); internal device ceilings may hard-clip or the master may clip",
+                "la piste audible `{}` a un gain positif cumulé de +{} dB (fader {} dB, clip +{} dB, appareils +{} dB ; aucun maximum de volume d'automation) ; les plafonds internes des appareils peuvent écrêter durement ou le master peut écrêter",
+                "la pista audible `{}` tiene un aumento de ganancia positiva acumulada de +{} dB (fader {} dB, clip +{} dB, dispositivos +{} dB; sin máximo de volumen de automatización); los techos internos de los dispositivos pueden recortar bruscamente o el master puede recortar",
+                "a faixa audível `{}` tem aumento de ganho positivo acumulado de +{} dB (fader {} dB, clipe +{} dB, dispositivos +{} dB; sem máximo de volume de automação); os tetos internos dos dispositivos podem clipar com dureza ou o master pode clipar",
+                "可聴トラック `{}` の累積正ゲインブーストは +{} dB です（フェーダー {} dB、クリップ +{} dB、デバイス +{} dB。自動化ボリュームの最大値なし）。デバイス内部の上限でハードクリップするか、マスターがクリップする可能性があります",
+                "들리는 트랙 `{}`의 누적 양의 게인 부스트는 +{} dB입니다(페이더 {} dB, 클립 +{} dB, 장치 +{} dB. 자동화 볼륨 최대값 없음). 장치 내부 상한에서 하드 클리핑되거나 마스터가 클리핑될 수 있습니다",
+                "слышимая дорожка `{}` имеет суммарное положительное усиление +{} дБ (фейдер {} дБ, клип +{} дБ, устройства +{} дБ; максимума громкости автоматизации нет); внутренние потолки устройств могут жёстко клиппировать, или мастер может клиппировать",
+                "die hörbare Spur `{}` hat eine kumulative positive Verstärkung von +{} dB (Fader {} dB, Clip +{} dB, Geräte +{} dB; kein Automations-Lautstärkemaximum); interne Gerätegrenzen können hart clippen oder der Master kann clippen",
+            ],
+            Self::HighGainAutomation => [
+                "TrackVolume 自动化写入 +{} dB（超过 +{} dB 余量风险阈值）；导出前请确认主输出峰值",
+                "TrackVolume automation writes +{} dB (above the +{} dB headroom-risk threshold); verify the master peak before export",
+                "l'automation TrackVolume écrit +{} dB (au-dessus du seuil de risque de marge de +{} dB) ; vérifiez le pic du master avant l'export",
+                "la automatización TrackVolume escribe +{} dB (por encima del umbral de riesgo de margen de +{} dB); verifica el pico del master antes de exportar",
+                "a automação TrackVolume grava +{} dB (acima do limiar de risco de margem de +{} dB); verifique o pico do master antes de exportar",
+                "TrackVolume オートメーションの書き込みは +{} dB です（+{} dB のヘッドルームリスク閾値を超過）。エクスポート前にマスターピークを確認してください",
+                "TrackVolume 자동화가 +{} dB를 기록합니다(+{} dB 헤드룸 위험 임계값 초과). 내보내기 전에 마스터 피크를 확인하세요",
+                "автоматизация TrackVolume записывает +{} дБ (выше порога риска запаса +{} дБ); проверьте пик мастера перед экспортом",
+                "die TrackVolume-Automation schreibt +{} dB (über der Headroom-Risikoschwelle von +{} dB); prüfen Sie vor dem Export den Master-Pegel",
+            ],
+            Self::HighGainImportClip => [
+                "导入的音频片段 gainDb 为 +{} dB（超过 +{} dB 余量风险阈值）；导出前请确认主输出峰值",
+                "imported audio clip has gainDb +{} dB (above the +{} dB headroom-risk threshold); verify the master peak before export",
+                "le clip audio importé a un gainDb de +{} dB (au-dessus du seuil de risque de marge de +{} dB) ; vérifiez le pic du master avant l'export",
+                "el clip de audio importado tiene gainDb +{} dB (por encima del umbral de riesgo de margen de +{} dB); verifica el pico del master antes de exportar",
+                "o clipe de áudio importado tem gainDb +{} dB (acima do limiar de risco de margem de +{} dB); verifique o pico do master antes de exportar",
+                "インポートしたオーディオクリップの gainDb は +{} dB です（+{} dB のヘッドルームリスク閾値を超過）。エクスポート前にマスターピークを確認してください",
+                "가져온 오디오 클립의 gainDb는 +{} dB입니다(+{} dB 헤드룸 위험 임계값 초과). 내보내기 전에 마스터 피크를 확인하세요",
+                "импортированный аудиоклип имеет gainDb +{} дБ (выше порога риска запаса +{} дБ); проверьте пик мастера перед экспортом",
+                "der importierte Audioclip hat gainDb +{} dB (über der Headroom-Risikoschwelle von +{} dB); prüfen Sie vor dem Export den Master-Pegel",
+            ],
         }
     }
 
@@ -2709,5 +2824,57 @@ mod tests {
             Locale::ZhCn.render(Msg::MovesTrackIndexOutOfBounds, &["0", "9", "3"]),
             "moves[0].trackIndex 9 越界：显示顺序只有 3 条轨"
         );
+    }
+
+    #[test]
+    fn high_gain_messages_localized_and_no_none_db() {
+        // zh-CN 累计形态（autoMax 缺失）：中文、无 None、点小数。
+        let zh = Locale::ZhCn.render(
+            Msg::HighGainCumulativeNoAuto,
+            &[
+                "Lead",
+                &Locale::ZhCn.format_db(12.0, false),
+                &Locale::ZhCn.format_db(12.0, true),
+                &Locale::ZhCn.format_db(0.0, false),
+                &Locale::ZhCn.format_db(0.0, false),
+            ],
+        );
+        assert!(zh.contains("累计正增益") && zh.contains("+12.0 dB"), "{zh}");
+        assert!(zh.contains("无自动化音量最大值"), "{zh}");
+        assert!(!zh.contains("None"), "{zh}");
+        // de-DE 同形态：德文、逗号小数、无 None，且与 zh/en 逐字不同。
+        let de = Locale::DeDe.render(
+            Msg::HighGainCumulativeNoAuto,
+            &[
+                "Lead",
+                &Locale::DeDe.format_db(12.0, false),
+                &Locale::DeDe.format_db(12.0, true),
+                &Locale::DeDe.format_db(0.0, false),
+                &Locale::DeDe.format_db(0.0, false),
+            ],
+        );
+        assert!(de.contains("kumulative positive Verstärkung"), "{de}");
+        assert!(
+            de.contains("+12,0 dB") && de.contains("kein Automations"),
+            "{de}"
+        );
+        assert!(!de.contains("None") && de != zh, "{de}");
+        // 九语两形态均非英文固定串（en 除外）且不含 None/Some。
+        for locale in Locale::ALL {
+            for msg in [
+                Msg::HighGainCumulative,
+                Msg::HighGainCumulativeNoAuto,
+                Msg::HighGainAutomation,
+                Msg::HighGainImportClip,
+            ] {
+                let text = msg.text(locale);
+                assert!(!text.contains("None") && !text.contains("Some("), "{text}");
+                if locale != Locale::EnUs {
+                    assert_ne!(text, msg.text(Locale::EnUs), "{msg:?} {locale:?}");
+                }
+            }
+        }
+        assert_eq!(Locale::RuRu.format_db(-1.5, true), "-1,5");
+        assert_eq!(Locale::JaJp.format_db(6.0, false), "6.0");
     }
 }

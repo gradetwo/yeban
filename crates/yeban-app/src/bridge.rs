@@ -12005,12 +12005,28 @@ pub fn automation_lane_drop_in_band(drop_local_y: f32, height_px: f32) -> bool {
         && drop_local_y <= height_px
 }
 
+/// 一次自动化点拖动的判定结果（T-FIX-2020998）：落到已被另一点占用的
+/// tick 时响亮拒绝，不生成任何删除/移动 op，保留双方原值。
+#[derive(Debug, Clone, PartialEq)]
+pub enum AutomationDragOutcome {
+    /// 可提交的 op（空 = 无位移/越界/未命中，沿用现有手势判定）。
+    Ops(Vec<Op>),
+    /// 目标 tick 已有另一个点；UI 必须提示拒绝且不提交。
+    TickOccupied {
+        /// 冲突的 tick。
+        tick: u64,
+        /// 原先占用该 tick 的点（原样保留）。
+        occupant: AutomationPoint,
+    },
+}
+
 /// 把一次既有点拖动折成**一条** `SetAutomationPoint`（T-FIX-1437）。
 /// `grid_ticks` 只吸附**落点**；抓取命中走 [`automation_lane_drag_hit`]
-/// 的未吸附判定（T-FIX-2017080 I2）。
+/// 的未吸附判定（T-FIX-2017080 I2）。T-FIX-2020998：落到同 tick 已有
+/// 另一点时返回 [`AutomationDragOutcome::TickOccupied`]，绝不静默删除原点。
 #[must_use]
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
-pub fn automation_lane_drag_ops(
+pub fn automation_lane_drag_outcome(
     project: &YebanProjectV1,
     lane_index: usize,
     grab: (f32, f32),
@@ -12019,7 +12035,7 @@ pub fn automation_lane_drag_ops(
     ticks_per_pixel: u64,
     height_px: f32,
     grid_ticks: u64,
-) -> Vec<Op> {
+) -> AutomationDragOutcome {
     let Some((target, old)) = automation_lane_drag_hit(
         project,
         lane_index,
@@ -12029,14 +12045,14 @@ pub fn automation_lane_drag_ops(
         ticks_per_pixel,
         height_px,
     ) else {
-        return Vec::new();
+        return AutomationDragOutcome::Ops(Vec::new());
     };
     let (_, domain_min, domain_max) = some_or_return!(
         crate::automation::nth_lane_domain(project, lane_index),
-        Vec::new()
+        AutomationDragOutcome::Ops(Vec::new())
     );
     if !automation_lane_drop_in_band(drop.1, height_px) {
-        return Vec::new();
+        return AutomationDragOutcome::Ops(Vec::new());
     }
     let abs_x = (drop.0 + scroll_x_px).max(0.0);
     // Pure vertical drag should not snap an existing off-grid tick; require >= 4px
@@ -12052,26 +12068,23 @@ pub fn automation_lane_drag_ops(
     let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
     let value = axis.value_at_y(drop.1);
     if tick == old.tick && (value - old.value).abs() < f32::EPSILON {
-        return Vec::new();
+        return AutomationDragOutcome::Ops(Vec::new());
     }
-    let mut ops = Vec::new();
-    // Avoid leaving duplicate same-tick points when dragging one point onto another
-    // point's tick (ISS-MY5N668L-4A4B2D): remove any colliding point first in the same
-    // atomic undo batch.
+    // T-FIX-2020998：同 tick 冲突在提交前拒绝，保留被占点与拖来点双方原值；
+    // 不再生成 RemoveAutomationPoint 静默覆盖。
     if let Some(track) = project.tracks.get(&target.track_id())
         && let Some(lane) = track.automation_lanes.get(&target)
+        && let Some(occupant) = lane
+            .points
+            .values()
+            .find(|existing| existing.id != old.id && existing.tick == tick)
     {
-        for existing in lane.points.values() {
-            if existing.id != old.id && existing.tick == tick {
-                ops.push(Op::RemoveAutomationPoint {
-                    target,
-                    point_id: existing.id,
-                    previous_point: *existing,
-                });
-            }
-        }
+        return AutomationDragOutcome::TickOccupied {
+            tick,
+            occupant: *occupant,
+        };
     }
-    ops.push(Op::SetAutomationPoint {
+    AutomationDragOutcome::Ops(vec![Op::SetAutomationPoint {
         target,
         point_id: old.id,
         old_point: Some(old),
@@ -12081,8 +12094,35 @@ pub fn automation_lane_drag_ops(
             value,
             curve: old.curve,
         },
-    });
-    ops
+    }])
+}
+
+/// [`automation_lane_drag_outcome`] 的兼容投影：冲突拒绝返回空 op 集。
+#[must_use]
+#[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
+pub fn automation_lane_drag_ops(
+    project: &YebanProjectV1,
+    lane_index: usize,
+    grab: (f32, f32),
+    drop: (f32, f32),
+    scroll_x_px: f32,
+    ticks_per_pixel: u64,
+    height_px: f32,
+    grid_ticks: u64,
+) -> Vec<Op> {
+    match automation_lane_drag_outcome(
+        project,
+        lane_index,
+        grab,
+        drop,
+        scroll_x_px,
+        ticks_per_pixel,
+        height_px,
+        grid_ticks,
+    ) {
+        AutomationDragOutcome::Ops(ops) => ops,
+        AutomationDragOutcome::TickOccupied { .. } => Vec::new(),
+    }
 }
 
 /// 删除自动化泳道上**一个**既有点（T-FIX-1436 / ISS-MX0GK0ON-A65904）。
@@ -13141,8 +13181,11 @@ mod tests {
         assert!(!automation_lane_drop_in_band(-0.1, height));
     }
 
+    /// T-FIX-2020998（ISS-MYBLON5T-27D6B8）：拖到已有同 tick 点必须响亮拒绝，
+    /// 不生成 RemoveAutomationPoint，原点 id/curve/value 与拖来点原值全部保留；
+    /// 拖到空 tick 仍正常生成单条移动 op。
     #[test]
-    fn automation_lane_drag_onto_existing_tick_removes_colliding_point() {
+    fn automation_lane_drag_onto_existing_tick_is_rejected_and_keeps_both_points() {
         let mut project = demo_project();
         let (target, min, max) = (0..64)
             .find_map(|idx| {
@@ -13173,8 +13216,8 @@ mod tests {
         let p_b = AutomationPoint {
             id: EntityId::new(),
             tick: 960,
-            value: max,
-            curve: yeban_model::CurveType::Linear,
+            value: max - 1.0,
+            curve: yeban_model::CurveType::SCurve,
         };
         let mut points = std::collections::BTreeMap::new();
         points.insert(p_a.id, p_a);
@@ -13183,30 +13226,74 @@ mod tests {
         let height = 40.0;
         let axis = crate::automation::AutomationAxis::new(min, max, height);
         let tpp = DEFAULT_TICKS_PER_PIXEL as f32;
+        let grab = (0.0, axis.y_offset(p_a.value));
+        let conflict_drop = (960.0 / tpp, axis.y_offset(max));
+        let outcome = automation_lane_drag_outcome(
+            &project,
+            lane_idx,
+            grab,
+            conflict_drop,
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+            960,
+        );
+        match outcome {
+            AutomationDragOutcome::TickOccupied { tick, occupant } => {
+                assert_eq!(tick, 960, "冲突 tick 必须是落点吸附后的 960");
+                assert_eq!(occupant.id, p_b.id, "被占用点身份必须原样上报");
+                assert_eq!(occupant.curve, yeban_model::CurveType::SCurve);
+                assert!((occupant.value - p_b.value).abs() < f32::EPSILON);
+            }
+            other => panic!("dragging onto an occupied tick must be rejected: {other:?}"),
+        }
         let ops = automation_lane_drag_ops(
             &project,
             lane_idx,
-            (0.0, axis.y_offset(p_a.value)),
-            (960.0 / tpp, axis.y_offset(p_a.value)),
+            grab,
+            conflict_drop,
             0.0,
             DEFAULT_TICKS_PER_PIXEL,
             height,
             960,
         );
         assert!(
-            ops.iter().any(
-                |op| matches!(op, Op::RemoveAutomationPoint { point_id, .. } if *point_id == p_b.id)
-            ),
-            "dragging onto an occupied tick must remove colliding point first: {ops:?}"
+            ops.is_empty(),
+            "同 tick 冲突不得生成任何删除/移动 op: {ops:?}"
         );
-        assert!(
-            ops.iter().any(|op| matches!(
-                op,
-                Op::SetAutomationPoint { point_id, new_point, .. }
-                    if *point_id == p_a.id && new_point.tick == 960
-            )),
-            "dragging must still move the dragged point to the target tick: {ops:?}"
+        let lane_after = &project.tracks[&target.track_id()].automation_lanes[&target];
+        assert_eq!(lane_after.points.get(&p_a.id), Some(&p_a));
+        assert_eq!(lane_after.points.get(&p_b.id), Some(&p_b));
+
+        let empty_outcome = automation_lane_drag_outcome(
+            &project,
+            lane_idx,
+            grab,
+            (1920.0 / tpp, axis.y_offset(max)),
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+            960,
         );
+        match empty_outcome {
+            AutomationDragOutcome::Ops(ops) => {
+                assert_eq!(ops.len(), 1, "空 tick 拖动只应有一条移动 op: {ops:?}");
+                assert!(
+                    !ops.iter()
+                        .any(|op| matches!(op, Op::RemoveAutomationPoint { .. })),
+                    "空 tick 拖动不得删除任何点: {ops:?}"
+                );
+                assert!(
+                    matches!(
+                        &ops[0],
+                        Op::SetAutomationPoint { point_id, new_point, .. }
+                            if *point_id == p_a.id && new_point.tick == 1920
+                    ),
+                    "拖动必须移动被抓取的点到空 tick: {ops:?}"
+                );
+            }
+            other => panic!("dragging to an empty tick must produce ops: {other:?}"),
+        }
     }
 
     /// T-FIX-2016188 判据 1：生成轨名含角色（MainA 不加后缀，与片段名约定一致）。

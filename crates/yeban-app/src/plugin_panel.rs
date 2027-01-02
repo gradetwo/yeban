@@ -260,7 +260,15 @@ impl PluginRow {
             .to_owned();
         }
         if self.skipped {
-            let reason = self.error.as_deref().unwrap_or(crate::l9!(lang => "控制器／兼容类（VST3 正常现象）"; "Controller/compat class (normal for VST3)"; "Classe contrôleur/compatibilité (cas normal pour VST3)"; "Clase controlador/compatibilidad (normal en VST3)"; "Classe controlador/compatibilidade (normal no VST3)"; "コントローラー／互換クラス（VST3 では正常）"; "컨트롤러／호환 클래스(VST3에서는 정상)"; "Класс контроллера/совместимости (норма для VST3)"; "Controller-/Kompatibilitätsklasse (bei VST3 normal)"));
+            // T-FIX-2021451：宿主给的跳过原因是中文源串，非中文界面以它为
+            // msgid 查词表，不得原样残留；其它错误原文照旧保留。
+            let reason = match self.error.as_deref() {
+                Some(yeban_plugin_host::NON_COMPONENT_SKIP_REASON) => {
+                    crate::i18n::tr_in(lang, yeban_plugin_host::NON_COMPONENT_SKIP_REASON)
+                }
+                Some(other) => other.to_owned(),
+                None => crate::l9!(lang => "控制器／兼容类（VST3 正常现象）"; "Controller/compat class (normal for VST3)"; "Classe contrôleur/compatibilité (cas normal pour VST3)"; "Clase controlador/compatibilidad (normal en VST3)"; "Classe controlador/compatibilidade (normal no VST3)"; "コントローラー／互換クラス（VST3 では正常）"; "컨트롤러／호환 클래스(VST3에서는 정상)"; "Класс контроллера/совместимости (норма для VST3)"; "Controller-/Kompatibilitätsklasse (bei VST3 normal)").to_owned(),
+            };
             let prefix = crate::l9!(lang => "跳过"; "Skipped"; "Ignoré"; "Omitido"; "Ignorado"; "スキップ"; "건너뜀"; "Пропущено"; "Übersprungen");
             return format!("{prefix}: {reason}");
         }
@@ -1673,6 +1681,32 @@ mod scan_status_text_tests {
     fn report_with_unreadable_roots(mut r: ScanReport, roots: &[&str]) -> ScanReport {
         r.unreadable_roots = roots.iter().map(std::path::PathBuf::from).collect();
         r
+    }
+
+    /// T-FIX-2021451：宿主跳过原因中文源串在非中文界面查词表，
+    /// 不得原样残留；中文界面逐字不变；其它错误原文保留。
+    #[test]
+    fn skipped_reason_from_host_is_localized_in_all_nine_languages() {
+        let mut skipped = row(false, true, false);
+        skipped.error = Some(yeban_plugin_host::NON_COMPONENT_SKIP_REASON.to_owned());
+        assert_eq!(
+            skipped.state_in(Language::ZhCn),
+            "跳过: 控制器／兼容类：不作组件实例化（VST3 正常现象）"
+        );
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            let state = skipped.state_in(lang);
+            for residue in ["控制器", "不作组件实例化", "正常现象"] {
+                assert!(!state.contains(residue), "{lang:?} 残留中文: {state}");
+            }
+        }
+        skipped.error = Some("probe exploded".to_owned());
+        assert_eq!(
+            skipped.state_in(Language::DeDe),
+            "Übersprungen: probe exploded"
+        );
     }
 
     /// T-FIX-2020116：点「启用」后重扫返回前行状态是中性扫描中，

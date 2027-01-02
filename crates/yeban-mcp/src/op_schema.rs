@@ -1372,7 +1372,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setPlacementCue",
-                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入与清除不存在的 cue 返回 applied:false/unchanged:true/noOpCount 与 noOp warning，不建提交/提案；已有 cue 改值或全清到全空默认拒绝，须显式 overwrite:true 并披露旧值→新值（全清披露 cueCleared:true 与旧 cue）；cue 号与 cue 名跨 placement 必须唯一（撞名整批原子拒绝 CONFLICT/duplicatePlacementCueName 并点名冲突 placement/编号/tick，同批互换名字合法）；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
+                "写一条摆放的舞台 cue 身份（cue 号/名/备注/standby；省略字段保留原值，文本字段给 null 清除，至少给 name/number/notes/standby 之一；同值重复写入返回 applied:false/unchanged:true/noOpCount 与 noOp warning，不建提交/提案；清除不存在的 cue（从未设置或重复清除）整批原子拒绝 CONFLICT/placementCueNotFound，不假成功；已有 cue 改值或全清到全空默认拒绝，须显式 overwrite:true 并披露旧值→新值（全清披露 cueCleared:true 与旧 cue）；cue 号与 cue 名跨 placement 必须唯一（撞名整批原子拒绝 CONFLICT/duplicatePlacementCueName 并点名冲突 placement/编号/tick，同批互换名字合法）；cue 表经 yeban_export_musicxml format=cueSheetText/cueSheetCsv 导出）",
                 &["kind", "trackId", "placementId"],
                 json!({
                     "kind": kind("setPlacementCue"),
@@ -1757,7 +1757,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "insertTime",
-                "`insertTime` 原子时间插入/波纹移位：把 `atTick` 起的 placements、sections、automation 点整体平移 `deltaTicks`（正=插入右移，负=删除左移），一次调用编译成一个原子批次（单条历史提交、撤销一步还原）。跨 `atTick` 的 section 只把结尾同步加 delta（正延长/负缩短）并在 `warnings[]` 报 `sectionSpanningAtTickExtended`；跨起点的 placement 保持原位不切开并报 `placementSpanningAtTickUnchanged`；负向导致越界、段落折叠/重叠、摆放重叠或自动化点撞 tick 时整批响亮拒绝且不改工程",
+                "`insertTime` 原子时间插入/波纹移位：把 `atTick` 起的 placements、sections、automation 点、tempo/拍号映射点、歌词行、标记与和弦标注整体平移 `deltaTicks`（正=插入右移，负=删除左移），一次调用编译成一个原子批次（单条历史提交、撤销一步还原）。跨 `atTick` 的 section 只把结尾同步加 delta（正延长/负缩短）并在 `warnings[]` 报 `sectionSpanningAtTickExtended`；跨起点的 placement 保持原位不切开并报 `placementSpanningAtTickUnchanged`；负向导致越界、段落折叠/重叠、摆放重叠或自动化点撞 tick 时整批响亮拒绝且不改工程",
                 &["kind", "atTick", "deltaTicks"],
                 json!({
                     "kind": kind("insertTime"),
@@ -1765,7 +1765,7 @@ pub fn ops_items() -> Value {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": MAX_TIMELINE_TICK,
-                        "description": "波纹起点 tick（含）：起点大于等于该值的 placements/sections/automation 点参与平移",
+                        "description": "波纹起点 tick（含）：起点大于等于该值的 placements/sections/automation 点/映射点/歌词行/标记/和弦标注参与平移",
                     },
                     "deltaTicks": {
                         "type": "integer",

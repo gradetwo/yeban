@@ -1,6 +1,8 @@
-//! T-FIX-2021009 (ISS-MYBMTJUF-862474): same-value setPlacementCue and
-//! clearing a nonexistent cue are loud no-ops (existing noOp convention),
-//! never phantom commits/proposals; real changes and undo/redo still work.
+//! T-FIX-2021009 (ISS-MYBMTJUF-862474): same-value setPlacementCue is a
+//! loud no-op (existing noOp convention), never a phantom
+//! commit/proposal; real changes and undo/redo still work. Clearing a
+//! nonexistent cue was originally a no-op here too; since T-FIX-2021429
+//! it rejects loudly (placementCueNotFound) instead of fake success.
 
 use std::path::PathBuf;
 
@@ -117,23 +119,49 @@ fn assert_noop(domain: &mut Domain, args: Value, label: &str) {
     assert_eq!(domain.proposal_count(), proposals, "{label} grew proposals");
 }
 
+fn assert_cue_not_found(domain: &mut Domain, args: Value, label: &str) {
+    let commits = domain.commit_count();
+    let proposals = domain.proposal_count();
+    let result = run_result(domain, "yeban_edit_notes", args);
+    assert_eq!(result["status"], json!("error"), "{label}: {result}");
+    assert_eq!(
+        result["error"]["code"],
+        json!("CONFLICT"),
+        "{label}: {result}"
+    );
+    assert_eq!(
+        result["error"]["data"]["reason"],
+        json!("placementCueNotFound"),
+        "{label}: {result}"
+    );
+    assert_eq!(
+        result["error"]["data"]["stateChanged"],
+        json!(false),
+        "{label}: {result}"
+    );
+    assert_eq!(domain.commit_count(), commits, "{label} grew history");
+    assert_eq!(domain.proposal_count(), proposals, "{label} grew proposals");
+}
+
 #[test]
-fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
+fn set_placement_cue_same_value_is_noop_and_clear_nonexistent_rejects() {
     let (mut domain, dir, track_id, p1, p2) = setup();
 
-    // Clearing a cue that does not exist: null name and standby:false,
-    // in default (proposal) mode, must not create a phantom proposal.
-    assert_noop(
+    // Clearing a cue that does not exist rejects loudly since
+    // T-FIX-2021429 (was a no-op under T-FIX-2021009): null name and
+    // standby:false, in default (proposal) mode, must not fake success
+    // or create a phantom proposal.
+    assert_cue_not_found(
         &mut domain,
         json!({ "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "name": null }] }),
         "clear nonexistent name",
     );
-    assert_noop(
+    assert_cue_not_found(
         &mut domain,
         json!({ "ops": [{ "kind": "setPlacementCue", "trackId": track_id, "placementId": p1, "standby": false }] }),
         "standby false on no cue",
     );
-    assert_noop(
+    assert_cue_not_found(
         &mut domain,
         json!({
             "autoMerge": true,
@@ -218,7 +246,7 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
     assert_eq!(domain.active_project().unwrap().placement_cues.len(), 2);
 
     // Clearing an existing cue is a real change (overwrite:true since
-    // T-FIX-2021419), then clearing again no-ops.
+    // T-FIX-2021419), then clearing again rejects (T-FIX-2021429).
     let cleared = run_tool(
         &mut domain,
         "yeban_edit_notes",
@@ -233,7 +261,7 @@ fn set_placement_cue_same_value_and_clear_nonexistent_are_noops() {
         "{cleared}"
     );
     assert_eq!(domain.active_project().unwrap().placement_cues.len(), 1);
-    assert_noop(
+    assert_cue_not_found(
         &mut domain,
         json!({
             "autoMerge": true,

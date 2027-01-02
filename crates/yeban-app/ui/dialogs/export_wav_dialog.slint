@@ -1726,9 +1726,12 @@ export component ExportWavDialog inherits Rectangle {
                 // T-FIX-2020689：点击 Cancel 的同一 UI 回调里置 cancelling，
                 // 按钮立即消失（≤50ms 可见确认）；pending 保持到 worker 终局。
                 visible: root.exporting && !root.cancelling;
-                x: parent.width - Tokens.space-6 - 140px - 8px - 76px;
+                // T-FIX-2021303: 76px clipped localized labels (de
+                // "Export abbrechen", es "Cancelar exportación" at
+                // font-size-xs); 132px fits the longest locale label.
+                x: parent.width - Tokens.space-6 - 140px - 8px - 132px;
                 y: parent.height - 56px;
-                width: 76px;
+                width: 132px;
                 height: 32px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
                 border-radius: Tokens.radius-md;

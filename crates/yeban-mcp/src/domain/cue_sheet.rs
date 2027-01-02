@@ -66,10 +66,10 @@ pub struct CueSheetArtifact {
     /// 导出警告明细（孤儿 cue 等）：`warningCount` 与本数组长度一致，
     /// 每条带 code 与有界 id 披露，成因可区分（T-FIX-2020435）。
     pub warnings: Vec<Value>,
-    /// 导出内容末 tick（摆放末与段落末取最大，与 export_midi 与
-    /// musicxml 同一共享定义）：请求 `endTick` 越过内容末端时，
-    /// `range.endTick` 回显请求值、本字段披露有效末端，不静默钳位
-    /// （T-FIX-2021085）。
+    /// 导出末 tick：全工程导出为内容末（摆放末与段落末取最大，与
+    /// export_midi 与 musicxml 同一共享定义）；显式区间导出由调用方
+    /// 改写为请求区间长度，内容提前结束时另加警告披露内容末端
+    /// （T-FIX-2021443），不得静默截短到最后一条命中内容。
     pub end_tick: u64,
     /// `end_tick` 经 tempo map 积分的时长（秒）。
     pub duration_seconds: f64,

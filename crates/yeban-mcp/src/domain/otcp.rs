@@ -475,6 +475,7 @@ pub(crate) fn apply_deliver(
         &None,
         &None,
         &resolved_ids,
+        &None,
     )?;
     let proposal_id = match &response {
         ToolResponse::Success { data } => data

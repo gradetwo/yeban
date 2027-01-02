@@ -9068,6 +9068,7 @@ pub fn apply_clip_selection_with_region(
     primary: &str,
     project: Option<&yeban_model::YebanProjectV1>,
 ) {
+    clear_selected_placement_cue(ui);
     ui.set_selected_clip_ulids(strings(selected));
     ui.set_selected_clip_ulid(primary.into());
     clear_note_selection_for_scope_change(ui);
@@ -9488,6 +9489,146 @@ fn report_marker_rename_too_long(ui: &MainWindow, chars: usize) {
 }
 
 #[cfg(test)]
+mod placement_cue_gui_tests {
+    use super::{
+        next_placement_cue_number, placement_cue_add_target, placement_cue_location,
+        placement_cue_rename_overlong_chars, placement_cue_target_id,
+    };
+    use yeban_model::{ClipPlacement, EntityId, Op, PlacementCue, TrackV3, YebanProjectV1};
+
+    fn project_with_placements() -> (YebanProjectV1, EntityId, EntityId, EntityId) {
+        let track_id = EntityId::new();
+        let cued_id = EntityId::new();
+        let free_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Cue track".to_owned(),
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            cued_id,
+            ClipPlacement {
+                id: cued_id,
+                clip_id: EntityId::new(),
+                start_tick: 240,
+                duration_ticks: 960,
+                ..ClipPlacement::default()
+            },
+        );
+        track.clips.insert(
+            free_id,
+            ClipPlacement {
+                id: free_id,
+                clip_id: EntityId::new(),
+                start_tick: 2400,
+                duration_ticks: 960,
+                ..ClipPlacement::default()
+            },
+        );
+        let mut project = YebanProjectV1::default();
+        project.tracks.insert(track_id, track);
+        project.placement_cues.insert(
+            cued_id,
+            PlacementCue {
+                name: "Opening".to_owned(),
+                number: "C-01".to_owned(),
+                ..PlacementCue::default()
+            },
+        );
+        (project, track_id, cued_id, free_id)
+    }
+
+    #[test]
+    fn add_target_picks_nearest_free_placement_and_rejects_when_all_cued() {
+        let (mut project, track_id, cued_id, free_id) = project_with_placements();
+        assert_eq!(
+            placement_cue_add_target(&project, 0),
+            Some((track_id, free_id))
+        );
+        project.placement_cues.insert(
+            free_id,
+            PlacementCue {
+                name: "Later".to_owned(),
+                number: "C-02".to_owned(),
+                ..PlacementCue::default()
+            },
+        );
+        assert_eq!(placement_cue_add_target(&project, 0), None);
+        assert!(placement_cue_target_id(&project, None, 100).is_none());
+        assert_eq!(placement_cue_target_id(&project, None, 240), Some(cued_id));
+        assert_eq!(
+            placement_cue_target_id(&project, Some(cued_id), 0),
+            Some(cued_id)
+        );
+    }
+
+    #[test]
+    fn next_number_continues_after_existing_c_serial_ignoring_case() {
+        let (mut project, _, cued_id, free_id) = project_with_placements();
+        assert_eq!(next_placement_cue_number(&project), "C-02");
+        project.placement_cues.insert(
+            free_id,
+            PlacementCue {
+                name: "Later".to_owned(),
+                number: "c-04".to_owned(),
+                ..PlacementCue::default()
+            },
+        );
+        assert_eq!(next_placement_cue_number(&project), "C-05");
+        project.placement_cues.remove(&cued_id);
+        project.placement_cues.remove(&free_id);
+        assert_eq!(next_placement_cue_number(&project), "C-01");
+    }
+
+    #[test]
+    fn rename_limit_and_op_round_trip_write_placement_cue() {
+        assert_eq!(placement_cue_rename_overlong_chars(&"名".repeat(200)), None);
+        assert_eq!(
+            placement_cue_rename_overlong_chars(&"名".repeat(201)),
+            Some(201)
+        );
+        let (mut project, track_id, cued_id, _) = project_with_placements();
+        let old = project.placement_cues.get(&cued_id).cloned().expect("cued");
+        let mut new = old.clone();
+        new.name = "Renamed".to_owned();
+        let op = Op::SetClipPlacementCue {
+            track_id,
+            placement_id: cued_id,
+            old_cue: Some(old),
+            new_cue: Some(new),
+        };
+        op.apply(&mut project).expect("apply rename");
+        assert_eq!(
+            project
+                .placement_cues
+                .get(&cued_id)
+                .map(|cue| cue.name.as_str()),
+            Some("Renamed")
+        );
+        op.apply_inverse(&mut project).expect("undo rename");
+        assert_eq!(
+            project
+                .placement_cues
+                .get(&cued_id)
+                .map(|cue| cue.name.as_str()),
+            Some("Opening")
+        );
+        assert_eq!(
+            placement_cue_location(&project, cued_id).map(|(_, start)| start),
+            Some(240)
+        );
+        let delete = Op::SetClipPlacementCue {
+            track_id,
+            placement_id: cued_id,
+            old_cue: project.placement_cues.get(&cued_id).cloned(),
+            new_cue: None,
+        };
+        delete.apply(&mut project).expect("delete cue");
+        assert!(!project.placement_cues.contains_key(&cued_id));
+    }
+}
+
+#[cfg(test)]
 mod marker_naming_tests {
     use super::next_marker_label;
 
@@ -9698,6 +9839,401 @@ fn commit_marker_jump(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick: u
     reveal_marker_tick(ui, tick);
 }
 
+const PLACEMENT_CUE_NAME_MAX_CHARS: usize = 200;
+
+fn placement_cue_location(
+    project: &YebanProjectV1,
+    placement_id: EntityId,
+) -> Option<(EntityId, u64)> {
+    project.tracks.iter().find_map(|(track_id, track)| {
+        track
+            .clips
+            .get(&placement_id)
+            .map(|placement| (*track_id, placement.start_tick))
+    })
+}
+
+/// 解析当前可编辑的 placement cue：优先标记列表点选（`selected`），
+/// 否则按播放头精确 tick / 之前最近摆放起点定位。
+fn placement_cue_target_id(
+    project: &YebanProjectV1,
+    selected: Option<EntityId>,
+    playhead_tick: u64,
+) -> Option<EntityId> {
+    if let Some(id) = selected
+        && project.placement_cues.contains_key(&id)
+        && placement_cue_location(project, id).is_some()
+    {
+        return Some(id);
+    }
+    let mut best: Option<(u64, EntityId)> = None;
+    for id in project.placement_cues.keys() {
+        let Some((_, start)) = placement_cue_location(project, *id) else {
+            continue;
+        };
+        if start <= playhead_tick && best.is_none_or(|(best_start, _)| start > best_start) {
+            best = Some((start, *id));
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
+/// 新增 cue 的落点：离播放头最近的**尚无 cue** 的摆放；没有则响亮拒绝。
+fn placement_cue_add_target(
+    project: &YebanProjectV1,
+    playhead_tick: u64,
+) -> Option<(EntityId, EntityId)> {
+    let mut best: Option<(u64, EntityId, EntityId)> = None;
+    for (track_id, track) in &project.tracks {
+        for (placement_id, placement) in &track.clips {
+            if project.placement_cues.contains_key(placement_id) {
+                continue;
+            }
+            let end = placement
+                .start_tick
+                .saturating_add(placement.duration_ticks);
+            let distance = if playhead_tick < placement.start_tick {
+                placement.start_tick - playhead_tick
+            } else {
+                playhead_tick.saturating_sub(end)
+            };
+            if best.is_none_or(|(best_distance, _, _)| distance < best_distance) {
+                best = Some((distance, *track_id, *placement_id));
+            }
+        }
+    }
+    best.map(|(_, track_id, placement_id)| (track_id, placement_id))
+}
+
+fn next_placement_cue_number(project: &YebanProjectV1) -> String {
+    let existing: std::collections::HashSet<String> = project
+        .placement_cues
+        .values()
+        .filter_map(|cue| yeban_model::PlacementCue::number_uniqueness_key(&cue.number))
+        .collect();
+    let mut max_serial = 0_u64;
+    for key in &existing {
+        if let Some(rest) = key.strip_prefix("c-")
+            && let Ok(n) = rest.parse::<u64>()
+        {
+            max_serial = max_serial.max(n);
+        }
+    }
+    loop {
+        max_serial += 1;
+        let candidate = format!("C-{max_serial:02}");
+        if !existing.contains(&candidate.to_ascii_lowercase()) {
+            return candidate;
+        }
+    }
+}
+
+fn placement_cue_rename_overlong_chars(text: &str) -> Option<usize> {
+    let count = text.chars().count();
+    (count > PLACEMENT_CUE_NAME_MAX_CHARS).then_some(count)
+}
+
+/// T-FIX-2020935：placement cue 的 GUI 添加 / 重命名 / 删除入口。
+fn wire_placement_cue_actions(
+    ui: &MainWindow,
+    undo_for_cue: Option<Rc<UndoPort>>,
+    cue_selection: Rc<RefCell<Option<EntityId>>>,
+) {
+    let cue_add_undo = undo_for_cue.clone();
+    ui.on_cue_add({
+        let weak = ui.as_weak();
+        let undo = cue_add_undo;
+        let selection = Rc::clone(&cue_selection);
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            let Some(port) = undo.as_ref() else { return };
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let result = port.with_project(|project| {
+                let (track_id, placement_id) =
+                    placement_cue_add_target(project, tick).ok_or("no_free_placement")?;
+                let number = next_placement_cue_number(project);
+                let serial = number
+                    .strip_prefix("C-")
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(1);
+                let cue = yeban_model::PlacementCue {
+                    name: format!("提示 {serial}"),
+                    number: number.clone(),
+                    notes: String::new(),
+                    standby: false,
+                };
+                let op = yeban_model::Op::SetClipPlacementCue {
+                    track_id,
+                    placement_id,
+                    old_cue: None,
+                    new_cue: Some(cue),
+                };
+                Ok::<_, &'static str>((op, placement_id, number))
+            });
+            let Some(result) = result else { return };
+            let Ok((op, placement_id, number)) = result else {
+                report_notice(
+                    &ui,
+                    "没有可添加 Cue 的摆放：已有摆放均已带 Cue；请先添加或腾出未标记摆放。",
+                    true,
+                );
+                return;
+            };
+            if port
+                .commit_ops(now_ms(), "add placement cue", vec![op])
+                .is_ok()
+            {
+                *selection.borrow_mut() = Some(placement_id);
+                refresh_marker_list(&ui, port);
+                refresh_undo_window(&ui, port, true);
+                report_notice(&ui, &format!("已添加 Cue：{number}"), false);
+            } else {
+                report_notice(&ui, "添加 Cue 被模型拒绝，未写入。", true);
+            }
+        }
+    });
+
+    let cue_rename_lock: Rc<RefCell<Option<Option<EntityId>>>> = Rc::new(RefCell::new(None));
+    let cue_rename_begin_undo = undo_for_cue.clone();
+    ui.on_cue_rename_begin({
+        let weak = ui.as_weak();
+        let undo = cue_rename_begin_undo;
+        let selection = Rc::clone(&cue_selection);
+        let lock = Rc::clone(&cue_rename_lock);
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            let Some(port) = undo.as_ref() else { return };
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let selected = *selection.borrow();
+            let target = port
+                .with_project(|project| placement_cue_target_id(project, selected, tick))
+                .flatten();
+            *lock.borrow_mut() = Some(target);
+        }
+    });
+    ui.on_cue_rename_validate({
+        let weak = ui.as_weak();
+        move |draft: slint::SharedString| -> bool {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(chars) = placement_cue_rename_overlong_chars(draft.as_str()) else {
+                return true;
+            };
+            report_notice(
+                &ui,
+                &format!(
+                    "Cue 名称过长（{chars} 字符，上限 {PLACEMENT_CUE_NAME_MAX_CHARS}），未改名。"
+                ),
+                true,
+            );
+            false
+        }
+    });
+    ui.on_cue_rename_paste_check({
+        let weak = ui.as_weak();
+        move || -> bool {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(text) = marker_rename_clipboard_text() else {
+                return false;
+            };
+            let Some(chars) = placement_cue_rename_overlong_chars(&text) else {
+                return false;
+            };
+            report_notice(
+                &ui,
+                &format!(
+                    "Cue 名称过长（{chars} 字符，上限 {PLACEMENT_CUE_NAME_MAX_CHARS}），未改名。"
+                ),
+                true,
+            );
+            true
+        }
+    });
+    let cue_rename_undo = undo_for_cue.clone();
+    ui.on_cue_rename({
+        let weak = ui.as_weak();
+        let undo = cue_rename_undo;
+        let selection = Rc::clone(&cue_selection);
+        let lock = Rc::clone(&cue_rename_lock);
+        move |new_name: slint::SharedString| {
+            let ui = try_upgrade_ui!(weak);
+            let Some(port) = undo.as_ref() else { return };
+            let locked = lock.borrow_mut().take();
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let selected = *selection.borrow();
+            let resolved = match locked {
+                Some(locked_id) => locked_id.filter(|id| {
+                    port.with_project(|project| {
+                        project.placement_cues.contains_key(id)
+                            && placement_cue_location(project, *id).is_some()
+                    })
+                    .unwrap_or(false)
+                }),
+                None => port
+                    .with_project(|project| {
+                        placement_cue_target_id(project, selected, tick)
+                    })
+                    .flatten(),
+            };
+            let Some(cue_id) = resolved else {
+                if matches!(locked, Some(Some(_))) {
+                    report_notice(&ui, "要重命名的 Cue 已不存在，未改名。", true);
+                } else {
+                    report_notice(
+                        &ui,
+                        "未选中 Cue，且播放头位置及之前没有 Cue；请先在标记列表点选 Cue 行。",
+                        true,
+                    );
+                }
+                ui.invoke_focus_shortcut_layer();
+                return;
+            };
+            let Some((track_id, old_cue)) = port
+                .with_project(|project| {
+                    let location = placement_cue_location(project, cue_id)?;
+                    let cue = project.placement_cues.get(&cue_id)?.clone();
+                    Some((location.0, cue))
+                })
+                .flatten()
+            else {
+                report_notice(&ui, "要重命名的 Cue 已不存在，未改名。", true);
+                ui.invoke_focus_shortcut_layer();
+                return;
+            };
+            let new_label = new_name.to_string();
+            if new_label.trim().is_empty() {
+                report_notice(&ui, "Cue 名称不能为空，未改名。", true);
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            if !yeban_model::display_name::has_visible_base(&new_label)
+                || new_label
+                    .chars()
+                    .any(yeban_model::display_name::is_invisible_or_control)
+            {
+                report_notice(
+                    &ui,
+                    "Cue 名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。",
+                    true,
+                );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            if let Some(chars) = placement_cue_rename_overlong_chars(&new_label) {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "Cue 名称过长（{chars} 字符，上限 {PLACEMENT_CUE_NAME_MAX_CHARS}），未改名。"
+                    ),
+                    true,
+                );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            if new_label.trim() != new_label {
+                report_notice(
+                    &ui,
+                    "Cue 名称首尾不能有空格，未改名。请删掉首尾空格后重试。",
+                    true,
+                );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            if old_cue.name == new_label {
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            let mut new_cue = old_cue.clone();
+            new_cue.name = new_label.clone();
+            let op = yeban_model::Op::SetClipPlacementCue {
+                track_id,
+                placement_id: cue_id,
+                old_cue: Some(old_cue.clone()),
+                new_cue: Some(new_cue),
+            };
+            if port
+                .commit_ops(now_ms(), "rename placement cue", vec![op])
+                .is_ok()
+            {
+                refresh_marker_list(&ui, port);
+                refresh_undo_window(&ui, port, true);
+                report_notice(
+                    &ui,
+                    &format!(
+                        "已重命名 Cue：{} → {}",
+                        old_cue.name.trim(),
+                        new_label.trim()
+                    ),
+                    false,
+                );
+            } else {
+                report_notice(&ui, "重命名 Cue 被模型拒绝，未改名。", true);
+            }
+            ui.invoke_focus_shortcut_layer();
+        }
+    });
+
+    let cue_delete_undo = undo_for_cue;
+    ui.on_cue_delete({
+        let weak = ui.as_weak();
+        let undo = cue_delete_undo;
+        let selection = Rc::clone(&cue_selection);
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            let Some(port) = undo.as_ref() else { return };
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let selected = *selection.borrow();
+            let Some((track_id, cue_id, old_cue)) = port
+                .with_project(|project| {
+                    let cue_id = placement_cue_target_id(project, selected, tick)?;
+                    let (track_id, _) = placement_cue_location(project, cue_id)?;
+                    let cue = project.placement_cues.get(&cue_id)?.clone();
+                    Some((track_id, cue_id, cue))
+                })
+                .flatten()
+            else {
+                report_notice(
+                    &ui,
+                    "未选中 Cue，且播放头位置及之前没有 Cue；请先在标记列表点选 Cue 行。",
+                    true,
+                );
+                return;
+            };
+            let label = if !old_cue.number.trim().is_empty() {
+                old_cue.number.clone()
+            } else if !old_cue.name.trim().is_empty() {
+                old_cue.name.clone()
+            } else {
+                "未命名 Cue".to_owned()
+            };
+            let op = yeban_model::Op::SetClipPlacementCue {
+                track_id,
+                placement_id: cue_id,
+                old_cue: Some(old_cue),
+                new_cue: None,
+            };
+            if port
+                .commit_ops(now_ms(), "delete placement cue", vec![op])
+                .is_ok()
+            {
+                let mut guard = selection.borrow_mut();
+                if *guard == Some(cue_id) {
+                    *guard = None;
+                }
+                drop(guard);
+                refresh_marker_list(&ui, port);
+                refresh_undo_window(&ui, port, true);
+                report_notice(&ui, &format!("已删除 Cue：{label}"), false);
+            } else {
+                report_notice(&ui, "删除 Cue 被模型拒绝，未写入。", true);
+            }
+        }
+    });
+}
+
 /// T-FIX-2006665：播放标记动作的接线（添加 / 跳转 / 重命名 / 删除）。
 pub fn wire_marker_actions(
     ui: &MainWindow,
@@ -9714,6 +10250,7 @@ pub fn wire_marker_actions(
     // 未经打开编辑直接提交，内层为打开时目标（可能为空）。
     let marker_rename_lock: Rc<RefCell<Option<Option<yeban_model::EntityId>>>> =
         Rc::new(RefCell::new(None));
+    let cue_selection: Rc<RefCell<Option<yeban_model::EntityId>>> = Rc::new(RefCell::new(None));
     ui.on_marker_add({
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
@@ -9766,12 +10303,29 @@ pub fn wire_marker_actions(
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
         let engine = Rc::clone(&marker_seek_engine);
+        let selection = Rc::clone(&cue_selection);
         move |id| {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             // T-FIX-2020535: cue 行跳到 placement start_tick 并从 cue 启动
             // 播放（舞台 cue 语义）；playback marker 维持只定位。
             let is_cue = id.as_str().starts_with(PLACEMENT_CUE_LIST_ID_PREFIX);
+            *selection.borrow_mut() = if is_cue {
+                id.as_str()
+                    .strip_prefix(PLACEMENT_CUE_LIST_ID_PREFIX)
+                    .and_then(|raw| raw.parse::<yeban_model::EntityId>().ok())
+            } else {
+                None
+            };
+            // T-FIX-2020997: 单击 cue 行建立 cue 选中态（高亮 + 回执），
+            // Delete 只作用于该 cue；单击 playback marker 清除 cue 选中态。
+            let selected_cue_label = if is_cue {
+                port.with_project(|project| select_placement_cue(&ui, project, id.as_str()))
+                    .flatten()
+            } else {
+                clear_selected_placement_cue(&ui);
+                None
+            };
             let Some(tick) = port
                 .with_project(|project| {
                     if is_cue {
@@ -9795,6 +10349,15 @@ pub fn wire_marker_actions(
                 return;
             };
             commit_marker_jump(&ui, &engine, tick, "marker-jump-to");
+            if let Some(label) = selected_cue_label {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "已选中 placement cue「{label}」：按 Delete 删除该 cue（轨道与片段保留）。"
+                    ),
+                    false,
+                );
+            }
             if is_cue
                 && !ui.get_is_recording()
                 && let Ok(mut engine) = engine.try_borrow_mut()
@@ -10041,6 +10604,7 @@ pub fn wire_marker_actions(
             }
         }
     });
+    wire_placement_cue_actions(ui, undo_for_marker.clone(), Rc::clone(&cue_selection));
     ui.on_marker_moved({
         let weak = ui.as_weak();
         let undo = undo_for_marker;

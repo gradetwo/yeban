@@ -149,6 +149,8 @@ pub struct AutomationWrite {
 /// 一次自动化编辑的**完整只读规划**（`dryRun` 与真做共用同一份数据）。
 #[derive(Clone, Debug)]
 pub struct AutomationEdit {
+    /// 会话语言（警告 message 本地化用，规划时由调用方传入）。
+    pub locale: Locale,
     /// 目标音轨。
     pub track_id: EntityId,
     /// 目标（模型类型；唯一身份）。
@@ -431,8 +433,12 @@ impl AutomationEdit {
                     "blocking": false,
                     "trackId": self.track_id.to_canonical_string(),
                     "automationVolumeMaxDb": max_db,
-                    "message": format!(
-                        "TrackVolume automation writes +{max_db:.1} dB (> +6.0 dB headroom risk); verify master peak before export"
+                    "message": self.locale.render(
+                        Msg::HighGainAutomation,
+                        &[
+                            &self.locale.format_db(f64::from(max_db), false),
+                            &self.locale.format_db(6.0, false),
+                        ],
                     ),
                 }));
             }
@@ -1704,6 +1710,7 @@ pub(crate) fn plan_with_cached_digest(
         .map(|domain| (domain.min(), domain.max()));
 
     Ok(AutomationEdit {
+        locale,
         track_id,
         target,
         target_label,

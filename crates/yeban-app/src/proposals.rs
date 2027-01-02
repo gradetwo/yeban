@@ -286,6 +286,23 @@ pub const NO_SELECTION_REASON: &str =
 /// 各只定义在这一处，供 `drawer_values_in` 唯一调用。
 #[must_use]
 pub(crate) fn localized_proposal_title_in(lang: Language, title: &str) -> String {
+    const EDIT_SUMMARIES: [(&str, &str); 7] = [
+        ("音符编辑: ", "音符编辑: {} 步"),
+        ("音轨级编辑: ", "音轨级编辑: {} 步"),
+        ("音轨实体级编辑: ", "音轨实体级编辑: {} 步"),
+        ("设备链编辑: ", "设备链编辑: {} 步"),
+        ("路由级编辑: ", "路由级编辑: {} 步"),
+        ("段落级编辑: ", "段落级编辑: {} 步"),
+        ("场景级编辑: ", "场景级编辑: {} 步"),
+    ];
+    for (prefix, msgid) in EDIT_SUMMARIES {
+        if let Some(rest) = title.strip_prefix(prefix)
+            && let Some(count) = rest.strip_suffix(" 步")
+            && !count.is_empty()
+        {
+            return crate::i18n::trf_in(lang, msgid, &[count.to_owned()]);
+        }
+    }
     if let Some(rest) = title.strip_prefix("章节骨架: ")
         && let Some((name, tail)) = rest.rsplit_once(" (")
         && let Some((style, bars_and_tail)) = tail.rsplit_once(", ")

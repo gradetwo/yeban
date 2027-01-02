@@ -6,7 +6,7 @@
 //! - 设备旋钮接线钉：lower_dock/app 转发 device-param-preview，
 //!   host 只回读模型不提交。
 
-use yeban_app::toast::{SaveOutcomeToast, save_outcome_toast};
+use yeban_app::toast::{PendingOutcomeToast, pending_outcome_toast};
 
 fn read(rel: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -17,17 +17,17 @@ fn read(rel: &str) -> String {
 fn save_outcome_toast_decision() {
     let own = "正在后台保存工程：a…";
     assert_eq!(
-        save_outcome_toast(own, "", own),
-        SaveOutcomeToast::ReplaceVisible
+        pending_outcome_toast(own, "", &[own]),
+        PendingOutcomeToast::ReplaceVisible
     );
     assert_eq!(
-        save_outcome_toast("磁盘已满", own, own),
-        SaveOutcomeToast::ClearPending,
+        pending_outcome_toast("磁盘已满", own, &[own]),
+        PendingOutcomeToast::ClearPending,
         "保存已结束，待补显的进行中提示不得回放"
     );
     assert_eq!(
-        save_outcome_toast("导入完成", "别的提示", own),
-        SaveOutcomeToast::Leave
+        pending_outcome_toast("导入完成", "别的提示", &[own]),
+        PendingOutcomeToast::Leave
     );
 }
 

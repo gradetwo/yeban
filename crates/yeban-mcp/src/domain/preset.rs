@@ -50,7 +50,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌；目录与登记的对账见判据 `factory_preset_registry_matches_assets_dir`）。
-const FACTORY_PRESETS: [(&str, &str); 233] = [
+const FACTORY_PRESETS: [(&str, &str); 279] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -988,6 +988,191 @@ const FACTORY_PRESETS: [(&str, &str); 233] = [
         "sys:yeban-modal:xylophone-bright",
         include_str!("../../../../assets/presets/modal-xylophone-bright.json"),
     ),
+    // 46 件耦合物理建模乐器（39 民乐/唐乐 yeban-folk + 7 西方耦合引擎 yeban-modal）
+    (
+        "sys:yeban-folk:erhu-concert",
+        include_str!("../../../../assets/presets/folk-erhu-concert.json"),
+    ),
+    (
+        "sys:yeban-folk:morin-khuur",
+        include_str!("../../../../assets/presets/folk-morin-khuur.json"),
+    ),
+    (
+        "sys:yeban-folk:dizi-qudi",
+        include_str!("../../../../assets/presets/folk-dizi-qudi.json"),
+    ),
+    (
+        "sys:yeban-folk:xiao-bamboo",
+        include_str!("../../../../assets/presets/folk-xiao-bamboo.json"),
+    ),
+    (
+        "sys:yeban-folk:taoxun-vessel",
+        include_str!("../../../../assets/presets/folk-taoxun-vessel.json"),
+    ),
+    (
+        "sys:yeban-folk:guqin-silk",
+        include_str!("../../../../assets/presets/folk-guqin-silk.json"),
+    ),
+    (
+        "sys:yeban-folk:pipa-lute",
+        include_str!("../../../../assets/presets/folk-pipa-lute.json"),
+    ),
+    (
+        "sys:yeban-folk:suona-shawm",
+        include_str!("../../../../assets/presets/folk-suona-shawm.json"),
+    ),
+    (
+        "sys:yeban-folk:zhongruan-lute",
+        include_str!("../../../../assets/presets/folk-zhongruan-lute.json"),
+    ),
+    (
+        "sys:yeban-folk:sanxian-lute",
+        include_str!("../../../../assets/presets/folk-sanxian-lute.json"),
+    ),
+    (
+        "sys:yeban-folk:miao-datongxiao",
+        include_str!("../../../../assets/presets/folk-miao-datongxiao.json"),
+    ),
+    (
+        "sys:yeban-folk:lusheng-reedpipe",
+        include_str!("../../../../assets/presets/folk-lusheng-reedpipe.json"),
+    ),
+    (
+        "sys:yeban-folk:hulusi-gourd",
+        include_str!("../../../../assets/presets/folk-hulusi-gourd.json"),
+    ),
+    (
+        "sys:yeban-folk:bawu-reedpipe",
+        include_str!("../../../../assets/presets/folk-bawu-reedpipe.json"),
+    ),
+    (
+        "sys:yeban-folk:bianzhong-bell",
+        include_str!("../../../../assets/presets/folk-bianzhong-bell.json"),
+    ),
+    (
+        "sys:yeban-folk:bianqing-chime",
+        include_str!("../../../../assets/presets/folk-bianqing-chime.json"),
+    ),
+    (
+        "sys:yeban-folk:guzheng-silk",
+        include_str!("../../../../assets/presets/folk-guzheng-silk.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-quxiang-pipa",
+        include_str!("../../../../assets/presets/folk-tang-quxiang-pipa.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-wuxian-pipa",
+        include_str!("../../../../assets/presets/folk-tang-wuxian-pipa.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-hengdi",
+        include_str!("../../../../assets/presets/folk-tang-hengdi.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-paiban",
+        include_str!("../../../../assets/presets/folk-tang-paiban.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-geban",
+        include_str!("../../../../assets/presets/folk-tang-geban.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-se",
+        include_str!("../../../../assets/presets/folk-tang-se.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-konghou",
+        include_str!("../../../../assets/presets/folk-tang-konghou.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-bili",
+        include_str!("../../../../assets/presets/folk-tang-bili.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-qiangdi",
+        include_str!("../../../../assets/presets/folk-tang-qiangdi.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-sheng",
+        include_str!("../../../../assets/presets/folk-tang-sheng.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-fangxiang",
+        include_str!("../../../../assets/presets/folk-tang-fangxiang.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-jiegu",
+        include_str!("../../../../assets/presets/folk-tang-jiegu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-zheng",
+        include_str!("../../../../assets/presets/folk-tang-zheng.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-ruanxian",
+        include_str!("../../../../assets/presets/folk-tang-ruanxian.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-paixiao",
+        include_str!("../../../../assets/presets/folk-tang-paixiao.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-dongxiao",
+        include_str!("../../../../assets/presets/folk-tang-dongxiao.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-tongbo",
+        include_str!("../../../../assets/presets/folk-tang-tongbo.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-maoyuangu",
+        include_str!("../../../../assets/presets/folk-tang-maoyuangu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-dutangu",
+        include_str!("../../../../assets/presets/folk-tang-dutangu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-dalagu",
+        include_str!("../../../../assets/presets/folk-tang-dalagu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-jilougu",
+        include_str!("../../../../assets/presets/folk-tang-jilougu.json"),
+    ),
+    (
+        "sys:yeban-folk:tang-bei",
+        include_str!("../../../../assets/presets/folk-tang-bei.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-concert-grand",
+        include_str!("../../../../assets/presets/modal-coupled-concert-grand.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-nylon-guitar",
+        include_str!("../../../../assets/presets/modal-coupled-nylon-guitar.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-rosewood-marimba",
+        include_str!("../../../../assets/presets/modal-coupled-rosewood-marimba.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-rhodes-tine",
+        include_str!("../../../../assets/presets/modal-coupled-rhodes-tine.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-chamber-cello",
+        include_str!("../../../../assets/presets/modal-coupled-chamber-cello.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-bronze-bell",
+        include_str!("../../../../assets/presets/modal-coupled-bronze-bell.json"),
+    ),
+    (
+        "sys:yeban-modal:coupled-concert-timpani",
+        include_str!("../../../../assets/presets/modal-coupled-concert-timpani.json"),
+    ),
 ];
 
 struct FactoryPresetCache {
@@ -1158,6 +1343,148 @@ pub fn user_preset_path(id: &str) -> Result<PathBuf, Fault> {
         return Ok(legacy);
     }
     Ok(current)
+}
+
+/// 用户库里某个预制当前磁盘版本的只读快照。
+#[derive(Debug, Clone)]
+pub struct UserLibrarySnapshot {
+    /// 解析后的库版预制。
+    pub preset: Preset,
+    /// 命中的库文件路径（当前库或 legacy 库）。
+    pub path: PathBuf,
+    /// 文件原始字节的 SHA-256 摘要。
+    pub digest: String,
+}
+
+/// 读取指定用户预制当前库文件；文件不存在或损坏时返回 `None`（调用方按无库版处理）。
+#[must_use]
+pub fn user_library_snapshot(id: &str) -> Option<UserLibrarySnapshot> {
+    let path = user_preset_path(id).ok()?;
+    if !path.is_file() {
+        return None;
+    }
+    let bytes = super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制").ok()?;
+    let preset = Preset::parse(&bytes).ok()?;
+    let digest = super::store::digest_of(&bytes);
+    Some(UserLibrarySnapshot {
+        preset,
+        path,
+        digest,
+    })
+}
+
+/// 结构化摘要（用于漂移/来源披露，不依赖库文件重新序列化格式）。
+#[must_use]
+pub fn preset_digest(preset: &Preset) -> String {
+    serde_json::to_vec(preset)
+        .map(|bytes| super::store::digest_of(&bytes))
+        .unwrap_or_default()
+}
+
+/// 引用指定 preset_id 的音轨身份（升序）。
+#[must_use]
+pub fn referencing_track_ids(project: &YebanProjectV1, preset_id: &str) -> Vec<String> {
+    let mut ids: Vec<String> = project
+        .tracks
+        .values()
+        .filter(|track| {
+            track
+                .preset
+                .as_deref()
+                .and_then(|state| state.preset_id.as_deref())
+                == Some(preset_id)
+        })
+        .map(|track| track.id.to_canonical_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// 重开工程时的用户预制漂移披露：工程内嵌快照与库文件当前内容不一致 ⇒ 响亮告警。
+/// 只比较成功解析的库文件；库文件缺失/损坏不在这里冒充内容漂移。
+#[must_use]
+pub fn user_preset_drift_warnings(
+    project: &YebanProjectV1,
+    embedded: &BTreeMap<String, Preset>,
+) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for (id, embedded_preset) in embedded {
+        if !id.starts_with("user:") {
+            continue;
+        }
+        let Some(library) = user_library_snapshot(id) else {
+            continue;
+        };
+        if library.preset == *embedded_preset {
+            continue;
+        }
+        let referenced = referencing_track_ids(project, id);
+        warnings.push(serde_json::json!({
+            "code": "userPresetDrift",
+            "kind": "userPreset",
+            "severity": "warning",
+            "blocking": false,
+            "presetId": id,
+            "presetName": embedded_preset.name,
+            "source": "embedded",
+            "libraryPath": library.path.display().to_string(),
+            "libraryDrift": true,
+            "embeddedDigest": preset_digest(embedded_preset),
+            "libraryDigest": library.digest,
+            "referencedTrackIds": referenced,
+            "message": format!(
+                "工程内嵌用户预制 `{id}`（{}）与用户库当前文件内容不一致（预制漂移：库文件已被修改/覆盖）；工程继续使用内嵌旧快照，apply 该预制时实际来源为 embedded。",
+                embedded_preset.name
+            ),
+            "hint": "若需采用用户库新版，请确认后从用户库重新应用/更新工程内嵌快照；现有引用轨保留工程保存时参数。"
+        }));
+    }
+    warnings.sort_by(|left, right| left["presetId"].as_str().cmp(&right["presetId"].as_str()));
+    warnings
+}
+
+/// 旧式未内嵌工程打开时从用户库捕获快照的披露（可能掩盖此前库已改写造成的旧轨参数分叉）。
+#[must_use]
+pub fn captured_from_library_warnings(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    captured_ids: &[String],
+) -> Vec<Value> {
+    let project_mtime = std::fs::metadata(project_path)
+        .and_then(|meta| meta.modified())
+        .ok();
+    captured_ids
+        .iter()
+        .filter_map(|id| {
+            let library = user_library_snapshot(id)?;
+            // 只有库文件在工程落盘之后又被改写才提示「可能漂移」；未漂移的旧式
+            // 工程打开捕获快照本身不报漂移噪音。
+            let library_mtime = std::fs::metadata(&library.path)
+                .and_then(|meta| meta.modified())
+                .ok();
+            if let (Some(project), Some(library)) = (project_mtime, library_mtime)
+                && library <= project
+            {
+                return None;
+            }
+            Some(serde_json::json!({
+                "code": "userPresetCapturedFromLibrary",
+                "kind": "userPreset",
+                "severity": "warning",
+                "blocking": false,
+                "presetId": id,
+                "presetName": library.preset.name,
+                "source": "userLibrary",
+                "libraryPath": library.path.display().to_string(),
+                "libraryDigest": library.digest,
+                "referencedTrackIds": referencing_track_ids(project, id),
+                "message": format!(
+                    "工程未内嵌用户预制 `{id}` 的快照，打开时已从当前用户库捕获为会话快照（source=userLibrary）；库文件在工程落盘后又被修改，存在预制漂移风险：现有轨保留旧参数，随后 apply 同 preset_id 到其他轨会使用当前库版并可能分叉。"
+                ),
+                "hint": "重套前请核对现有引用轨参数；或在明确采用库新版前先另存/备份工程。"
+            }))
+        })
+        .collect()
 }
 
 /// 读用户预制库里的全部预制（解析失败的逐条记进 `skipped`，不让一条坏文件
@@ -1943,8 +2270,9 @@ pub fn capture_open_user_presets(
     project: &YebanProjectV1,
     entries: &mut Vec<(String, Vec<u8>)>,
     embedded: &BTreeMap<String, Preset>,
-) -> Result<(), Fault> {
+) -> Result<Vec<String>, Fault> {
     let mut seen: BTreeSet<String> = embedded.keys().cloned().collect();
+    let mut captured = Vec::new();
     for track in project.tracks.values() {
         let Some(id) = track
             .preset
@@ -1973,9 +2301,11 @@ pub fn capture_open_user_presets(
             )))
         );
         entries.push((entry, bytes));
+        captured.push(id.to_owned());
     }
     entries.sort_by(|left, right| left.0.cmp(&right.0));
-    Ok(())
+    captured.sort();
+    Ok(captured)
 }
 
 /// 解析 `categories` 实参：缺省 = 全部六类；未知类名 ⇒ 响亮拒绝。
@@ -2017,6 +2347,22 @@ pub fn parse_categories(raw: Option<&Value>, locale: Locale) -> Result<Vec<&'sta
     Ok(out)
 }
 
+/// 被跳过的宏映射（预设部分类别应用或目标缺失时清除/跳过）的结构化披露记录。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MacroMappingSkip {
+    /// 所属宏名称（preset.macros[i].name）。
+    pub macro_name: String,
+    /// 目标设备槽位（`DeviceParam` 映射；其它目标为 `None`）。
+    pub slot_index: Option<usize>,
+    /// 目标参数索引（`DeviceParam` 映射）。
+    pub param_index: Option<usize>,
+    /// 机器可读原因（如 `presetDeviceAbsent` / `paramIndexOutOfRange` /
+    /// `sendTargetMissing` / `crossTrackTargetMissing`）。
+    pub reason: &'static str,
+    /// 可读说明（warnings[].message 与旁通 notes 复用）。
+    pub message: String,
+}
+
 /// 一次预制应用的规划结果（`Op` + 响应里如实报告的跳过项）。
 #[derive(Debug)]
 pub struct ApplyPlan {
@@ -2024,6 +2370,8 @@ pub struct ApplyPlan {
     pub ops: Vec<Op>,
     /// 跳过的发送（目标 Aux 不存在，只改已有边）。
     pub sends_skipped: Vec<String>,
+    /// 被跳过的宏映射（结构化字段：macro/slot_index/reason），不混入 sends_skipped。
+    pub macro_mappings_skipped: Vec<MacroMappingSkip>,
     /// 实际动了的类别。
     pub categories: Vec<String>,
     /// 推子被预设改写前后的 `(old_db, new_db)`。
@@ -2516,6 +2864,7 @@ pub fn build_apply_ops(
         }
     };
     let mut sends_skipped: Vec<String> = Vec::new();
+    let mut macro_mappings_skipped: Vec<MacroMappingSkip> = Vec::new();
     let mut applied: Vec<String> = Vec::new();
     let old_preset_id = old_state
         .as_ref()
@@ -2781,14 +3130,16 @@ pub fn build_apply_ops(
                         Err(error) => {
                             let original_track = original.track_id().to_canonical_string();
                             let applied_track = track_id.to_canonical_string();
-                            warnings.push(format!(
-                                "preset `{}` cleared non-portable cross-track macro `{}` mapping {original:?} to track {original_track}: target is unavailable ({error}); cross-track mappings are never rewritten onto the applied track {applied_track}",
-                                preset.id, macro_parameter.name,
-                            ));
-                            sends_skipped.push(format!(
-                                "macro `{}` cross-track mapping {original:?} (target track {original_track})",
-                                macro_parameter.name,
-                            ));
+                            macro_mappings_skipped.push(MacroMappingSkip {
+                                macro_name: macro_parameter.name.clone(),
+                                slot_index: None,
+                                param_index: None,
+                                reason: "crossTrackTargetMissing",
+                                message: format!(
+                                    "preset `{}` cleared non-portable cross-track macro `{}` mapping {original:?} to track {original_track}: target is unavailable ({error}); cross-track mappings are never rewritten onto the applied track {applied_track}",
+                                    preset.id, macro_parameter.name,
+                                ),
+                            });
                         }
                     }
                     continue;
@@ -2812,14 +3163,16 @@ pub fn build_apply_ops(
                                 edge_id: *mapped_edge_id,
                             }
                         } else {
-                            warnings.push(format!(
-                                "preset `{}` cleared dangling macro `{}` SendGain mapping {edge_id} (no target-track SendToAux edge matches saved aux)",
-                                preset.id, macro_parameter.name
-                            ));
-                            sends_skipped.push(format!(
-                                "macro `{}` SendGain edge {edge_id}",
-                                macro_parameter.name
-                            ));
+                            macro_mappings_skipped.push(MacroMappingSkip {
+                                macro_name: macro_parameter.name.clone(),
+                                slot_index: None,
+                                param_index: None,
+                                reason: "sendTargetMissing",
+                                message: format!(
+                                    "preset `{}` cleared dangling macro `{}` SendGain mapping {edge_id} (no target-track SendToAux edge matches saved aux)",
+                                    preset.id, macro_parameter.name
+                                ),
+                            });
                             continue;
                         }
                     }
@@ -2841,15 +3194,16 @@ pub fn build_apply_ops(
                         });
                         let Some(shifted_slot) = shifted_slot else {
                             if is_subset_without_chain {
-                                let message = format!(
-                                    "macro `{}` mapping slot_index {slot_index} skipped (pool device absent, device count {final_device_count})",
-                                    macro_parameter.name
-                                );
-                                sends_skipped.push(message);
-                                warnings.push(format!(
-                                    "preset `{}` cleared dangling macro `{}` mapping slot_index {slot_index} (target preset device absent after subset apply, device count {final_device_count})",
-                                    preset.id, macro_parameter.name
-                                ));
+                                macro_mappings_skipped.push(MacroMappingSkip {
+                                    macro_name: macro_parameter.name.clone(),
+                                    slot_index: Some(slot_index),
+                                    param_index: Some(param_index),
+                                    reason: "presetDeviceAbsent",
+                                    message: format!(
+                                        "preset `{}` cleared dangling macro `{}` mapping slot_index {slot_index} (target preset device absent after subset apply, device count {final_device_count})",
+                                        preset.id, macro_parameter.name
+                                    ),
+                                });
                                 continue;
                             }
                             return Err(preset_fault(format!(
@@ -2860,15 +3214,16 @@ pub fn build_apply_ops(
                         let param_count = final_device_param_counts[shifted_slot];
                         if param_index >= param_count {
                             if is_subset_without_chain {
-                                let message = format!(
-                                    "macro `{}` mapping slot_index {shifted_slot} param_index {param_index} skipped (subset apply, param count {param_count})",
-                                    macro_parameter.name
-                                );
-                                sends_skipped.push(message);
-                                warnings.push(format!(
-                                    "preset `{}` cleared dangling macro `{}` mapping slot_index {shifted_slot} param_index {param_index} (out of range, param count {param_count})",
-                                    preset.id, macro_parameter.name
-                                ));
+                                macro_mappings_skipped.push(MacroMappingSkip {
+                                    macro_name: macro_parameter.name.clone(),
+                                    slot_index: Some(shifted_slot),
+                                    param_index: Some(param_index),
+                                    reason: "paramIndexOutOfRange",
+                                    message: format!(
+                                        "preset `{}` cleared dangling macro `{}` mapping slot_index {shifted_slot} param_index {param_index} (out of range, param count {param_count})",
+                                        preset.id, macro_parameter.name
+                                    ),
+                                });
                                 continue;
                             }
                             return Err(preset_fault(format!(
@@ -3138,6 +3493,7 @@ pub fn build_apply_ops(
     Ok(ApplyPlan {
         ops,
         sends_skipped,
+        macro_mappings_skipped,
         categories: applied,
         fader_changed,
         pan_changed,
@@ -3201,6 +3557,11 @@ pub fn build_bypass_ops(
         };
         let plan = build_apply_ops(project, track_id, &preset, &categories)?;
         let mut notes = plan.sends_skipped;
+        notes.extend(
+            plan.macro_mappings_skipped
+                .iter()
+                .map(|skip| skip.message.clone()),
+        );
         notes.extend(plan.warnings);
         return Ok((plan.ops, notes));
     }
@@ -3719,22 +4080,25 @@ pub fn build_save_preset(
                     d.name.to_ascii_lowercase().contains(needle) || d.name.contains(needle)
                 })
             };
-            let slug =
-                if has_param(&|n| n.starts_with("modal_")) || name_has("modal") || name_has("模态")
-                {
-                    "yeban-modal"
-                } else if has_param(&|n| n == "kick_note") || name_has("drum") {
-                    "yeban-drums"
-                } else if has_param(&yeban_model::builtin_instrument::is_synth_source_param)
-                    || has_param(&|n| n.starts_with("synth_"))
-                    || name_has("synth")
-                    || name_has("合成器")
-                {
-                    "yeban-synth"
-                } else {
-                    // 未知内置乐器链：整链克隆保存，slug 只作分组，不拒存。
-                    "internal"
-                };
+            let slug = if has_param(&|n| n.starts_with("folk_")) || name_has("folk") {
+                "yeban-folk"
+            } else if has_param(&|n| n.starts_with("modal_"))
+                || name_has("modal")
+                || name_has("模态")
+            {
+                "yeban-modal"
+            } else if has_param(&|n| n == "kick_note") || name_has("drum") {
+                "yeban-drums"
+            } else if has_param(&yeban_model::builtin_instrument::is_synth_source_param)
+                || has_param(&|n| n.starts_with("synth_"))
+                || name_has("synth")
+                || name_has("合成器")
+            {
+                "yeban-synth"
+            } else {
+                // 未知内置乐器链：整链克隆保存，slug 只作分组，不拒存。
+                "internal"
+            };
             (slug.to_owned(), String::new(), None)
         }
     };
@@ -4727,7 +5091,7 @@ mod tests {
     #[test]
     fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 233, "expected 233 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 279, "expected 279 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -4760,6 +5124,7 @@ mod tests {
             );
             if parsed.instrument == "yeban-synth"
                 || parsed.instrument == "yeban-modal"
+                || parsed.instrument == "yeban-folk"
                 || parsed.instrument == "yeban-drums"
                 || parsed.instrument == "internal"
             {
@@ -4788,8 +5153,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 156,
-            "expected 156 zero-download internal presets"
+            internal_count, 202,
+            "expected 202 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
@@ -5193,9 +5558,27 @@ mod tests {
         let plan = build_apply_ops(&project, &track_id, &pad, &["macros"])
             .expect("subset macros apply on preset with devices should skip OOB mappings");
         assert!(
-            !plan.sends_skipped.is_empty(),
-            "skipped OOB macro mappings must be recorded in sends_skipped"
+            plan.sends_skipped.is_empty(),
+            "macro skips must not be filed under sends_skipped: {:?}",
+            plan.sends_skipped
         );
+        assert_eq!(
+            plan.macro_mappings_skipped.len(),
+            2,
+            "both warm-analog-pad macro mappings must be structurally disclosed: {:?}",
+            plan.macro_mappings_skipped
+        );
+        for skip in &plan.macro_mappings_skipped {
+            assert_eq!(skip.reason, "presetDeviceAbsent");
+            assert!(
+                skip.slot_index.is_some(),
+                "skip must carry slot_index: {skip:?}"
+            );
+            assert!(
+                !skip.macro_name.is_empty(),
+                "skip must carry macro name: {skip:?}"
+            );
+        }
     }
     fn add_device_lane(
         track: &mut TrackV3,
@@ -5744,12 +6127,20 @@ mod stacked_devices_tests {
         let subset = build_apply_ops(&project, &track_id, &preset, &["effects", "macros"])
             .expect("subset apply skips invalid macro param mapping");
         assert!(
-            subset
-                .sends_skipped
-                .iter()
-                .any(|s| s.contains("param_index 3 skipped")),
-            "expected skip notice, got {:?}",
+            subset.sends_skipped.is_empty(),
+            "macro skip must not pollute sends_skipped: {:?}",
             subset.sends_skipped
+        );
+        assert!(
+            subset.macro_mappings_skipped.iter().any(|skip| {
+                skip.macro_name == "Macro1"
+                    && skip.slot_index == Some(0)
+                    && skip.param_index == Some(3)
+                    && skip.reason == "paramIndexOutOfRange"
+                    && skip.message.contains("param_index 3")
+            }),
+            "expected structured param_index skip, got {:?}",
+            subset.macro_mappings_skipped
         );
         // Full apply rejects the out-of-range param_index cleanly in build_apply_ops.
         let err = build_apply_ops(

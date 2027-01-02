@@ -2195,12 +2195,17 @@ fn next_step_for_domain_inner(
              不要删掉 `paramName` 原样重放（会回退到 paramIndex 缺省值写错参数）"
                 .to_owned(),
         ),
-        Some("nonFiniteValue" | "valueMustBeNumber" | "valueMustBeNumberOrNull")
+        Some(
+            "nonFiniteValue"
+            | "valueMustBeNumber"
+            | "valueMustBeNumberOrNull"
+            | "valueUnderflowsToZero",
+        )
             if accepted.is_empty() =>
         {
             Some(
-                "被拒字段必须是有限数字：模板保留原参数并标 needsReplacement。\
-                 把该字段改成有限数字后重试；不要原样重放，模板不会替你删掉该字段或填入可写数值"
+                "被拒字段必须是 f32 可表示的有限数字（非零值不得下溢为 0）：模板保留原参数并标 needsReplacement。\
+                 把该字段改成这样的数字后重试；不要原样重放，模板不会替你删掉该字段或填入可写数值"
                     .to_owned(),
             )
         }

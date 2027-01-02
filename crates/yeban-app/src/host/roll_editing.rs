@@ -5102,10 +5102,135 @@ pub fn report_clipboard(ui: &MainWindow, verb: ClipboardVerb, ok: bool) {
     }
 }
 
-/// 把选中片段复制到进程内剪贴板。返回 `false` = 没选中 / 读不到（不写入）。
+/// T-FIX-2020934：冻结轨片段复制/剪切的披露载荷（冻结轨名与片段标签）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct FrozenClipboardDisclosure {
+    pub track_names: Vec<String>,
+    pub clip_labels: Vec<String>,
+}
+
+/// 选集里落在冻结轨上的片段 ⇢ 冻结披露；无冻结片段时返回 `None`。
+pub(super) fn frozen_clip_selection_disclosure(
+    project: &yeban_model::YebanProjectV1,
+    selected: &[String],
+) -> Option<FrozenClipboardDisclosure> {
+    let mut disclosure = FrozenClipboardDisclosure {
+        track_names: Vec::new(),
+        clip_labels: Vec::new(),
+    };
+    for ulid in selected {
+        let Some((track_id, _, placement)) = clip_placement_for(project, ulid) else {
+            continue;
+        };
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        if !track.frozen.unwrap_or(false) {
+            continue;
+        }
+        if !disclosure.track_names.contains(&track.name) {
+            disclosure.track_names.push(track.name.clone());
+        }
+        let clip_name = project
+            .clip_pool
+            .get(&placement.clip_id)
+            .map_or("?", |entry| entry.name.as_str());
+        let label = format!("{clip_name} [{}]", track.name);
+        if !disclosure.clip_labels.contains(&label) {
+            disclosure.clip_labels.push(label);
+        }
+    }
+    (!disclosure.track_names.is_empty()).then_some(disclosure)
+}
+
+/// UI 选区对应的冻结片段披露（供 `clip-copy` 菜单与派发层复用）。
+pub(super) fn frozen_clip_selection_for_ui(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+) -> Option<FrozenClipboardDisclosure> {
+    let selected = selected_clip_ulids_or_primary(ui);
+    frozen_clip_selection_disclosure(project, &selected)
+}
+
+/// 粘贴落点里命中冻结目标轨的片段 ⇢ 冻结披露；无冻结目标时返回 `None`。
+pub(super) fn frozen_clip_paste_disclosure(
+    entries: &[ClipClipboardEntry],
+    project: &yeban_model::YebanProjectV1,
+    anchor_track_id: yeban_model::EntityId,
+) -> Option<FrozenClipboardDisclosure> {
+    let display_tracks = clipboard_paste_display_tracks(project);
+    let targets = clipboard_paste_target_tracks(entries, &display_tracks, anchor_track_id).ok()?;
+    let mut disclosure = FrozenClipboardDisclosure {
+        track_names: Vec::new(),
+        clip_labels: Vec::new(),
+    };
+    for ((entry, _, _, _), (track_id, _)) in entries.iter().zip(targets.iter()) {
+        let Some(track) = project.tracks.get(track_id) else {
+            continue;
+        };
+        if !track.frozen.unwrap_or(false) {
+            continue;
+        }
+        if !disclosure.track_names.contains(&track.name) {
+            disclosure.track_names.push(track.name.clone());
+        }
+        let label = format!("{} [{}]", entry.name, track.name);
+        if !disclosure.clip_labels.contains(&label) {
+            disclosure.clip_labels.push(label);
+        }
+    }
+    (!disclosure.track_names.is_empty()).then_some(disclosure)
+}
+
+/// 复制被冻结轨拒绝的可见回执（设置 module-status 与错误 toast）。
+pub(super) fn report_clipboard_copy_frozen(
+    ui: &MainWindow,
+    disclosure: &FrozenClipboardDisclosure,
+) {
+    let text = crate::trf!(
+        "复制片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能复制；整组均未复制，请先解冻该轨再复制",
+        disclosure.track_names.join("、"),
+        disclosure.clip_labels.join("、")
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 剪切被冻结轨拒绝的可见回执。
+pub(super) fn report_clipboard_cut_frozen(ui: &MainWindow, disclosure: &FrozenClipboardDisclosure) {
+    let text = crate::trf!(
+        "剪切片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能剪切；整组均未剪切，请先解冻该轨再剪切",
+        disclosure.track_names.join("、"),
+        disclosure.clip_labels.join("、")
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 粘贴命中冻结目标轨的可见回执。
+pub(super) fn report_clipboard_paste_frozen(
+    ui: &MainWindow,
+    disclosure: &FrozenClipboardDisclosure,
+) {
+    let text = crate::trf!(
+        "粘贴片段被拒：目标轨 {} 已冻结，片段（{}）不能粘贴到冻结轨，请先解冻该轨再粘贴（工程未改动）",
+        disclosure.track_names.join("、"),
+        disclosure.clip_labels.join("、")
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 剪贴板为空时的粘贴回执：不得误报「先选目标轨/挪播放头」。
+pub(super) fn report_clipboard_paste_empty(ui: &MainWindow) {
+    let text = crate::tr!("粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C");
+    report_notice(ui, &text, true);
+}
+
+/// 把选中片段复制到进程内剪贴板。返回 `false` = 没选中 / 读不到 / 含冻结轨片段（不写入）。
 pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> bool {
     let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
+        return false;
+    }
+    if frozen_clip_selection_disclosure(project, &selected).is_some() {
         return false;
     }
     let primary = ui.get_selected_clip_ulid().to_string();
@@ -5383,6 +5508,38 @@ pub fn clipboard_paste_kind_mismatch_reason(
     format!("{clip_label}不能粘贴到{track_label}，请先选中一条{need_label}再粘贴")
 }
 
+/// T-FIX-2020996：为复制出的 placement cue 分配工程内唯一编号；非空编号才受
+/// 唯一性约束，冲突时依次尝试 `<原号>-2`、`<原号>-3`…，并同步写入本批 used。
+fn unique_placement_cue_number(
+    project: &yeban_model::YebanProjectV1,
+    used: &mut std::collections::BTreeSet<String>,
+    original: &str,
+) -> String {
+    let mut candidate = original.to_owned();
+    let mut suffix = 2u32;
+    loop {
+        let key = yeban_model::PlacementCue::number_uniqueness_key(&candidate);
+        let taken = match key.as_deref() {
+            Some(key) => {
+                used.contains(key)
+                    || project.placement_cues.values().any(|cue| {
+                        yeban_model::PlacementCue::number_uniqueness_key(&cue.number).as_deref()
+                            == Some(key)
+                    })
+            }
+            None => false,
+        };
+        if !taken {
+            if let Some(key) = key {
+                used.insert(key);
+            }
+            return candidate;
+        }
+        candidate = format!("{original}-{suffix}");
+        suffix += 1;
+    }
+}
+
 /// 一组剪贴板条目 ⇒ 待提交 ops：资产校验 + 相对轨落点（见上）。
 pub fn clipboard_paste_ops_for_entries(
     entries: &[(
@@ -5399,6 +5556,41 @@ pub fn clipboard_paste_ops_for_entries(
     anchor_track_id: yeban_model::EntityId,
     anchor_tick: u64,
 ) -> Result<(Vec<yeban_model::ops::Op>, Vec<yeban_model::EntityId>), ClipboardPasteError> {
+    clipboard_paste_ops_for_entries_with_cues(
+        entries,
+        assets,
+        display_tracks,
+        anchor_track_id,
+        anchor_tick,
+        None,
+    )
+    .map(|(ops, ids, _)| (ops, ids))
+}
+
+#[allow(clippy::type_complexity)]
+fn clipboard_paste_ops_for_entries_with_cues(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+        yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
+    )],
+    assets: &std::collections::BTreeMap<
+        yeban_model::AssetHash,
+        yeban_model::project::AssetMetadata,
+    >,
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
+    anchor_track_id: yeban_model::EntityId,
+    anchor_tick: u64,
+    project: Option<&yeban_model::YebanProjectV1>,
+) -> Result<
+    (
+        Vec<yeban_model::ops::Op>,
+        Vec<yeban_model::EntityId>,
+        Vec<(String, String)>,
+    ),
+    ClipboardPasteError,
+> {
     if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
         return Err(ClipboardPasteError::MissingAsset(missing));
     }
@@ -5422,14 +5614,32 @@ pub fn clipboard_paste_ops_for_entries(
         .unwrap_or(0);
     let mut ops = Vec::new();
     let mut new_ids = Vec::new();
+    let mut renumbered = Vec::new();
+    let mut used = std::collections::BTreeSet::new();
     for ((entry, base, _, cue), (track_id, _)) in sorted {
         let start_tick = anchor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
+        let cue_copy = cue.as_ref().map(|cue| {
+            let mut copy = cue.clone();
+            if let Some(project) = project {
+                let allocated = unique_placement_cue_number(project, &mut used, &cue.number);
+                if allocated != cue.number {
+                    renumbered.push((cue.number.clone(), allocated.clone()));
+                }
+                copy.number = allocated;
+            }
+            copy
+        });
         let (mut entry_ops, placement_id) =
-            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick, cue.as_ref());
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick, cue_copy.as_ref());
         new_ids.push(placement_id);
         ops.append(&mut entry_ops);
     }
-    Ok((ops, new_ids))
+    Ok((ops, new_ids, renumbered))
+}
+
+thread_local! {
+    static LAST_PASTED_CUE_RENUMBERS: std::cell::RefCell<Vec<(String, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// 粘贴到**当前选中轨**的播放头位置（**一步**撤销）。返回 `false` = 无剪贴板/无目标轨。
@@ -5459,12 +5669,17 @@ pub fn clipboard_paste(
     if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
         return false;
     }
-    let (ops, new_ids) = match clipboard_paste_ops_for_entries(
+    if let Some(disclosure) = frozen_clip_paste_disclosure(&entries, project, track_id) {
+        report_clipboard_paste_frozen(ui, &disclosure);
+        return false;
+    }
+    let (ops, new_ids, renumbered_cues) = match clipboard_paste_ops_for_entries_with_cues(
         &entries,
         &project.assets,
         &clipboard_paste_display_tracks(project),
         track_id,
         playhead_tick(ui),
+        Some(project),
     ) {
         Ok(built) => built,
         Err(ClipboardPasteError::MissingAsset(missing)) => {
@@ -5497,6 +5712,7 @@ pub fn clipboard_paste(
     if port.commit_ops(now_ms(), "paste clip", ops).is_err() {
         return false;
     }
+    LAST_PASTED_CUE_RENUMBERS.with(|slot| *slot.borrow_mut() = renumbered_cues);
     let new_ids: Vec<String> = new_ids.iter().map(ToString::to_string).collect();
     let primary = new_ids.first().cloned().unwrap_or_default();
     apply_clip_selection(ui, &new_ids, &primary);
@@ -5510,6 +5726,10 @@ pub fn clipboard_copy_from_context(ui: &MainWindow, project: &yeban_model::Yeban
         let count = clipboard_copy_notes(ui, project);
         report_note_clipboard(ui, NoteClipboardVerb::Copy, count);
         return count > 0;
+    }
+    if let Some(disclosure) = frozen_clip_selection_for_ui(ui, project) {
+        report_clipboard_copy_frozen(ui, &disclosure);
+        return false;
     }
     if clipboard_copy_selected(ui, project) {
         report_clipboard(ui, ClipboardVerb::Copy, true);
@@ -6018,6 +6238,11 @@ pub fn clipboard_paste_from_context(
         PasteRoute::Automation => clipboard_paste_automation(ui, port, project) > 0,
         PasteRoute::Clip => {
             let ok = clipboard_paste(ui, port, project);
+            let cue_renumbers = if ok {
+                LAST_PASTED_CUE_RENUMBERS.with(|slot| slot.borrow().clone())
+            } else {
+                Vec::new()
+            };
             // 缺资产拒绝已由 clipboard_paste 给出具体原因，不以通用回执覆盖。
             let missing_asset = !ok
                 && CLIP_CLIPBOARD.with(|cell| {
@@ -6041,7 +6266,26 @@ pub fn clipboard_paste_from_context(
                             })
                         })
                     });
-            if !missing_asset && !kind_mismatch {
+            let frozen_target = !ok
+                && selected_track_id(ui)
+                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                    .is_some_and(|anchor| {
+                        CLIP_CLIPBOARD.with(|cell| {
+                            cell.borrow().as_ref().is_some_and(|(entries, _)| {
+                                frozen_clip_paste_disclosure(entries, project, anchor).is_some()
+                            })
+                        })
+                    });
+            let clipboard_empty = CLIP_CLIPBOARD.with(|cell| {
+                cell.borrow()
+                    .as_ref()
+                    .is_none_or(|(entries, _)| entries.is_empty())
+            });
+            if !missing_asset && !kind_mismatch && !frozen_target {
+                if !ok && clipboard_empty {
+                    report_clipboard_paste_empty(ui);
+                    return false;
+                }
                 // T-FIX-2020598：粘贴联动复制了 placement cue 时披露条数
                 // 与编号与原件相同这一事实，请按需改号。
                 let pasted_cues = if ok {
@@ -6078,18 +6322,29 @@ pub fn clipboard_paste_from_context(
                 } else {
                     None
                 };
+                let renumber_disclosure = if cue_renumbers.is_empty() {
+                    String::new()
+                } else {
+                    let pairs: Vec<String> = cue_renumbers
+                        .iter()
+                        .take(6)
+                        .map(|(old, new)| format!("{old}→{new}"))
+                        .collect();
+                    let more = if cue_renumbers.len() > 6 { "…" } else { "" };
+                    format!("，已自动重编号：{}{more}", pairs.join("、"))
+                };
                 match (pasted_cues > 0, rate_disclosure) {
                     (true, Some(disclosure)) => report_notice(
                         ui,
                         &format!(
-                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号；{disclosure}）"
+                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue{renumber_disclosure}；{disclosure}）"
                         ),
                         false,
                     ),
                     (true, None) => report_notice(
                         ui,
                         &format!(
-                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号）"
+                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue{renumber_disclosure}）"
                         ),
                         false,
                     ),
@@ -6115,6 +6370,12 @@ pub fn clipboard_cut_from_context(
         let count = clipboard_cut_notes(ui, port, project);
         report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
         return count > 0;
+    }
+    if let Some(disclosure) =
+        frozen_clip_selection_disclosure(project, &selected_clip_ulids_or_primary(ui))
+    {
+        report_clipboard_cut_frozen(ui, &disclosure);
+        return false;
     }
     if clipboard_cut(ui, port, project) {
         report_clipboard(ui, ClipboardVerb::Cut, true);
@@ -6211,10 +6472,13 @@ pub fn clipboard_cut(
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
+    let selected = selected_clip_ulids_or_primary(ui);
+    if frozen_clip_selection_disclosure(project, &selected).is_some() {
+        return false;
+    }
     if !clipboard_copy_selected(ui, project) {
         return false;
     }
-    let selected = selected_clip_ulids_or_primary(ui);
     let ops = clip_delete_ops_for_many(project, &selected);
     if ops.is_empty() {
         return false;
@@ -8335,16 +8599,33 @@ pub(super) fn preview_clip_drag(
     }
     let port = some_or_return!(port);
     let Some(found) = port.with_project(|project| {
-        clip_placement_for(project, clip_ulid)
-            .map(|(track_id, _, placement)| (track_id, placement.start_tick))
+        clip_placement_for(project, clip_ulid).map(|(track_id, _, placement)| {
+            let frozen_names = CLIP_DRAG_GROUP.with(|cell| {
+                let group = cell.borrow();
+                let mut track_ids: Vec<yeban_model::EntityId> =
+                    group.iter().map(|(track, _, _)| *track).collect();
+                if !track_ids.contains(&track_id) {
+                    track_ids.push(track_id);
+                }
+                frozen_track_names_for_ids(project, track_ids)
+            });
+            (track_id, placement.start_tick, frozen_names)
+        })
     }) else {
         return;
     };
-    let Some((track_id, start_tick)) = found else {
+    let Some((track_id, start_tick, frozen_names)) = found else {
         ui.set_clip_drag_preview_dx(0.0);
         ui.set_clip_drag_preview_track_index(-1);
         return;
     };
+    // T-FIX-2020925：冻结轨在机械位移刚越过拖动阈值时就响亮拒绝，
+    // 立即终止拖拽态并保持原位，不显示会回弹的伪位移预览。
+    if !frozen_names.is_empty() {
+        reject_clip_drag(ui, frozen_clip_drag_reason(&frozen_names));
+        clear_clip_drag(ui);
+        return;
+    }
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
     let target = clip_drag_target_tick_with_grid(
         start_tick,
@@ -9473,6 +9754,15 @@ fn reject_clip_drag(ui: &MainWindow, reason: SharedString) {
     ui.set_module_status_succeeded(false);
 }
 
+/// 冻结轨拖拽拒绝的统一文案：点名全部受影响冻结轨并给出解除方式。
+fn frozen_clip_drag_reason(frozen_names: &[String]) -> SharedString {
+    crate::trf!(
+        "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
+        frozen_names.join("、")
+    )
+    .into()
+}
+
 /// 松手：**至多一次**原子提交（吸附后起点没变、行也没换 ⇒ 一次都没有）。
 pub(super) fn commit_clip_drag(
     ui: &MainWindow,
@@ -9491,8 +9781,8 @@ pub(super) fn commit_clip_drag(
     let port = some_or_return!(port);
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
     let arr_snap = arr_snap_ticks_from_ui(ui);
-    let Some(Some((track_id, placement_id, old_start_tick, members))) =
-        port.with_project(|project| {
+    let Some(Some((track_id, placement_id, old_start_tick, members, frozen_source))) = port
+        .with_project(|project| {
             let (track_id, placement_id, placement) = clip_placement_for(project, clip_ulid)?;
             let old_start_tick = placement.start_tick;
             let members: Vec<(yeban_model::EntityId, yeban_model::EntityId, u64)> =
@@ -9509,11 +9799,25 @@ pub(super) fn commit_clip_drag(
                         })
                         .collect()
                 };
-            Some((track_id, placement_id, old_start_tick, members))
+            let frozen_source = frozen_track_names_for_ids(
+                project,
+                std::iter::once(track_id).chain(members.iter().map(|(track, _, _)| *track)),
+            );
+            Some((
+                track_id,
+                placement_id,
+                old_start_tick,
+                members,
+                frozen_source,
+            ))
         })
     else {
         return;
     };
+    if !frozen_source.is_empty() {
+        reject_clip_drag(ui, frozen_clip_drag_reason(&frozen_source));
+        return;
+    }
     let is_group = group.len() > 1 || members.len() > 1;
     let raw_delta = clip_drag_raw_delta_ticks(x - origin, ticks_per_pixel);
     let new_start_tick =
@@ -9655,11 +9959,7 @@ pub(super) fn commit_clip_drag(
         .with_project(|project| frozen_track_names_for_moves(project, &moves))
         .unwrap_or_default();
     if !frozen_track_names.is_empty() {
-        let reason = crate::trf!(
-            "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）",
-            frozen_track_names.join("、")
-        );
-        reject_clip_drag(ui, reason.into());
+        reject_clip_drag(ui, frozen_clip_drag_reason(&frozen_track_names));
         return;
     }
     let dragged_ids: std::collections::HashSet<yeban_model::EntityId> =
@@ -9726,6 +10026,23 @@ pub(super) fn commit_clip_drag(
     defer_clip_drag_reproject(ui, port);
 }
 
+/// 冻结轨名（去重保序；纯函数）：预览/提交阶段共用同一份点名逻辑。
+fn frozen_track_names_for_ids(
+    project: &yeban_model::YebanProjectV1,
+    track_ids: impl IntoIterator<Item = yeban_model::EntityId>,
+) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for track_id in track_ids {
+        if let Some(track) = project.tracks.get(&track_id)
+            && track.is_frozen()
+            && !names.contains(&track.name)
+        {
+            names.push(track.name.clone());
+        }
+    }
+    names
+}
+
 /// T-FIX-2020545 / ISS-MY9V0RML-B6A16B：一次拖动涉及的冻结轨名
 /// （源轨与目标轨，去重保序；纯函数）。
 pub(super) fn frozen_track_names_for_moves(
@@ -9738,18 +10055,12 @@ pub(super) fn frozen_track_names_for_moves(
         u64,
     )],
 ) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    for (from_track, to_track, _, _, _) in moves {
-        for track_id in [from_track, to_track] {
-            if let Some(track) = project.tracks.get(track_id)
-                && track.is_frozen()
-                && !names.contains(&track.name)
-            {
-                names.push(track.name.clone());
-            }
-        }
-    }
-    names
+    frozen_track_names_for_ids(
+        project,
+        moves
+            .iter()
+            .flat_map(|(from_track, to_track, _, _, _)| [*from_track, *to_track]),
+    )
 }
 
 /// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**草稿（⛔ 不提交）。
@@ -11121,6 +11432,7 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
             ui.set_scale_text(key_signature_label(key, lang).into());
         }
         refresh_missing_sounds_language(ui);
+        super::refresh_optional_components_language(ui);
         refresh_plugin_panel_language(ui);
         refresh_audio_input_language(ui);
         // T-FIX-2020587：导出弹窗四行披露 + 章节选项按新语言重渲染（不重测、不重导出）；

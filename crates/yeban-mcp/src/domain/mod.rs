@@ -275,6 +275,9 @@ pub struct Domain {
     render_tasks: render_task::TaskRegistry,
     /// **会话内嵌的用户预制副本**（设计稿 §5）：打开工程时从容器
     embedded_presets: BTreeMap<String, Preset>,
+    /// 打开旧式未内嵌工程时从用户库捕获进 `embedded_presets` 的 preset_id
+    /// （用于 apply 来源/分叉风险披露，不写进容器）。
+    captured_open_presets: BTreeSet<String>,
     /// **会话内已绑定的 ARA 会话**（`yeban_ara_bind` 的登记表），键 = sessionId。
     ara_sessions: BTreeMap<String, AraSession>,
     /// T-FIX-352：每会话解码前的驻留估计，供总量闸门求和。
@@ -351,6 +354,7 @@ impl Domain {
             sfz_next_id: 1,
             render_tasks: render_task::TaskRegistry::default(),
             embedded_presets: BTreeMap::new(),
+            captured_open_presets: BTreeSet::new(),
             ara_sessions: BTreeMap::new(),
             ara_session_bytes: BTreeMap::new(),
             ara_next_id: 1,
@@ -383,6 +387,7 @@ impl Domain {
     /// 装入打开时从容器读到的内嵌用户预制（逐条解析并校验；坏条目 ⇒ 响亮拒绝打开）。
     fn set_embedded_presets(&mut self, entries: &[(String, Vec<u8>)]) -> Result<(), Fault> {
         self.embedded_presets = preset::parse_embedded_presets(entries)?;
+        self.captured_open_presets.clear();
         Ok(())
     }
 
@@ -1157,6 +1162,7 @@ impl Domain {
         self.sfz_instruments.clear();
         self.sfz_next_id = 1;
         self.embedded_presets.clear();
+        self.captured_open_presets.clear();
         self.ara_sessions.clear();
         self.ara_session_bytes.clear();
         self.ara_next_id = 1;
@@ -1305,6 +1311,10 @@ pub struct OpenRequest {
     pub migration: Option<yeban_model::AuxChainMigrationReport>,
     /// 装载期说明（未知字段、排序归一化等）；打开回执原样暴露为 `warnings`。
     pub load_notes: Vec<String>,
+    /// 打开时检测到的用户预制漂移/捕获来源结构化 warnings。
+    pub preset_warnings: Vec<Value>,
+    /// 打开旧式未内嵌工程时从用户库捕获的 preset_id（apply 披露来源/分叉风险）。
+    pub captured_open_presets: Vec<String>,
 }
 
 /// `create: true` 建出来的东西（文档 + 字节 + 读数）。
@@ -1517,6 +1527,8 @@ pub enum Plan {
         /// `yeban_apply_preset` 解析用户预制得到的会话快照；提案/合并成功后
         /// 登记进 `Domain::embedded_presets`，保存不再回读用户库文件。
         preset_snapshot: Option<Box<Preset>>,
+        /// `yeban_apply_preset` 的预制实际来源/漂移元数据（响应 `presetSource`）。
+        preset_source: Option<Value>,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -1904,6 +1916,9 @@ impl Plan {
                 }
             }
             Self::Merge { .. } | Self::OtcpDeliver { .. } => 1,
+            // T-FIX-2021326: a commit-carrying project mutation (genre
+            // recipe apply) adds one commit; preview must predict it.
+            Self::ApplyProjectMutation { commit, .. } => usize::from(commit.is_some()),
             Self::PhaseAlignAuto { draft, .. } => usize::from(draft.is_some()),
             Self::EditAutomation { edit } => usize::from(!edit.writes.is_empty()),
             Self::ImportAudio { import } => usize::from(!import.ops.is_empty()),
@@ -1926,7 +1941,6 @@ impl Plan {
             | Self::Close { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
-            | Self::ApplyProjectMutation { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
@@ -2256,11 +2270,14 @@ impl Plan {
                 .map_err(|failure| error::from_model("proposal autoMerge preview", &failure))?;
                 Ok(Some(simulated))
             }
+            // T-FIX-2021326: planned project is the preview truth;
+            // returning None made dryRun report projectChanges:false
+            // for a mutation that rewrites bpm and adds a track.
+            Self::ApplyProjectMutation { project, .. } => Ok(Some((**project).clone())),
             Self::Save { .. }
             | Self::Close { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
-            | Self::ApplyProjectMutation { .. }
             | Self::OtcpDeliver { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
@@ -2514,6 +2531,7 @@ impl Plan {
                 clip_receipt,
                 sound_sources,
                 resolved_ids,
+                preset_source,
                 ..
             } => {
                 preview.insert("kind".to_owned(), Value::from(draft.kind));
@@ -2546,6 +2564,9 @@ impl Plan {
                 preview.insert("pendingMerge".to_owned(), Value::from(true));
                 preview.insert("mergeTool".to_owned(), Value::from("yeban_merge_proposal"));
                 preview.insert("resolvedIds".to_owned(), resolved_ids.clone());
+                if let Some(source) = preset_source {
+                    preview.insert("presetSource".to_owned(), source.clone());
+                }
                 preview.insert(
                     "nextStep".to_owned(),
                     next_step_for_preview(domain.locale(), *auto_merge),
@@ -4223,6 +4244,8 @@ fn plan_sample(
         ephemeral_sample_copy,
         migration: None,
         load_notes: Vec::new(),
+        preset_warnings: Vec::new(),
+        captured_open_presets: Vec::new(),
     })))
 }
 
@@ -4330,7 +4353,17 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     let embedded = preset::parse_embedded_presets(&loaded.embedded_presets)?;
     preset::validate_preset_references(&loaded.project, &embedded)?;
-    preset::capture_open_user_presets(&loaded.project, &mut loaded.embedded_presets, &embedded)?;
+    let mut preset_warnings = preset::user_preset_drift_warnings(&loaded.project, &embedded);
+    let captured_open_presets = preset::capture_open_user_presets(
+        &loaded.project,
+        &mut loaded.embedded_presets,
+        &embedded,
+    )?;
+    preset_warnings.extend(preset::captured_from_library_warnings(
+        &loaded.project,
+        &path,
+        &captured_open_presets,
+    ));
     let digest = store::digest_of_project(&loaded.project)?;
     let already_open = domain
         .active_path()
@@ -4360,6 +4393,8 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ephemeral_sample_copy: false,
         migration,
         load_notes: loaded.load_notes,
+        preset_warnings,
+        captured_open_presets,
     })))
 }
 
@@ -4533,6 +4568,8 @@ fn plan_create(
         ephemeral_sample_copy: false,
         migration: None,
         load_notes: Vec::new(),
+        preset_warnings: Vec::new(),
+        captured_open_presets: Vec::new(),
     })))
 }
 
@@ -5469,6 +5506,7 @@ fn propose_draft_impl(
         &simulated,
         &ops,
         domain.active.as_ref().map(|active| active.path.as_path()),
+        domain.locale(),
     );
     // T-FIX-2021411 (ISS-MYCNAUQ9-725953): the simulated project holds
     // only the mainline, so a section name an open pending proposal
@@ -5507,6 +5545,7 @@ fn propose_draft_impl(
         fast_placement_move: None,
         fast_edit: None,
         preset_snapshot: None,
+        preset_source: None,
     })
 }
 
@@ -5865,6 +5904,26 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         resolved_ids.insert(key.clone(), value.clone());
     }
     let envelope_track = track_ref.map(|resolved| resolved.id);
+    // 顶层显式给的音轨必须真实存在（ISS-MYDYWGUD-1E164C）：此前只解析
+    // ULID 不查存在性，批内每条 op 都自带目标轨（duplicateClip 摆放形态）
+    // 或自寻址（setTempo 等）时，顶层坏 id 被静默忽略、op 照常改动其
+    // 目标轨。同批 addTrack/duplicateTrack 新建的轨除外（顶层可指名它）。
+    if let Some(env_id) = envelope_track
+        && !project.tracks.contains_key(&env_id)
+        && !note_ops.iter().any(|op| match op {
+            notes::NoteOp::AddTrack { track, .. } => track.id == env_id,
+            notes::NoteOp::DuplicateTrack { new_track_id, .. } => *new_track_id == Some(env_id),
+            _ => false,
+        })
+    {
+        return Err(fault_json!(track_not_found,
+            format!("工程里没有身份 `{env_id}` 的音轨（来自顶层 trackId）"),
+            "reason": "trackNotFound",
+            "field": "trackId",
+            "trackId": env_id.to_canonical_string(),
+            "received": env_id.to_canonical_string(),
+            "hint": "音轨身份由 `yeban_query_project` 的 tracks 报出；顶层 trackId 不需要时请省略，不要给不存在的身份",));
+    }
     let mut track_override_warnings: Vec<Value> = Vec::new();
     if let Some(env_id) = envelope_track {
         for (expanded_index, op) in note_ops.iter().enumerate() {
@@ -6839,6 +6898,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             })),
             fast_edit: None,
             preset_snapshot: None,
+            preset_source: None,
         });
     }
     // ISS-MY88NOJA-AE5998：单写（摆放新增 / 音轨元数据）且 autoMerge:true 时
@@ -6870,6 +6930,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             project,
             &compiled,
             domain.active.as_ref().map(|active| active.path.as_path()),
+            domain.locale(),
         );
         let mut warnings = merge_warnings.clone();
         warnings.extend(transform_warnings);
@@ -6901,6 +6962,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 merge_warnings,
             })),
             preset_snapshot: None,
+            preset_source: None,
         });
     }
     let base_transform_clip_ids = notes::expanded_transform_clip_ids(&note_ops, clip_id);
@@ -7476,13 +7538,19 @@ fn apply_move_request(
 /// 寻址，nextStep 不可执行（ISS-MYB0FG0R-F49651）。故自带结构化
 /// 故障：nextStep 保留调用方的 `autoMerge`/`includeOps`，`moves`
 /// 给一项占位寻址并标 `needsReplacement`，不臆造真实音轨或目标位置。
-fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &str) -> Fault {
+/// 调用方给的 `autoMerge`/`includeOps` 原样保留进恢复模板（两处共用）。
+fn move_call_extras(call: &ToolCall) -> Map<String, Value> {
     let mut arguments = Map::new();
     for key in ["autoMerge", "includeOps"] {
         if let Some(value) = call.arguments.get(key) {
             arguments.insert(key.to_owned(), value.clone());
         }
     }
+    arguments
+}
+
+fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &str) -> Fault {
+    let mut arguments = move_call_extras(call);
     arguments.insert(
         "moves".to_owned(),
         serde_json::json!([{"trackId": "<replace>", "newIndex": "<replace>"}]),
@@ -7503,6 +7571,149 @@ fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &
     )
 }
 
+/// 三形互斥故障（ISS-MYCW16PV-AB7B42）：此前只报一句无结构化 data 的
+/// 消息，恢复层把被拒的 `moves` 当可选字段删掉并称 default applies，
+/// 合成只剩 `{trackId}` 的 nextStep，缺单轨形必填 `newIndex`，字面
+/// 重放再报必填。故自带结构化故障：模板只保留一种形式——有单轨寻址
+/// 时保留单轨形，`newIndex` 缺失则优先从 `moves` 中寻址相同的条目
+/// （或 `trackOrder` 中该轨的位置）恢复使模板可直放，恢复不了或值
+/// 类型非法时换占位符并标 `needsReplacement` 点名字段；无单轨寻址
+/// 时保留形状合法的 `moves`/`trackOrder`，两者都非法则给占位模板。
+/// 绝不声称缺失的必填字段有默认值。
+fn move_forms_exclusive_fault(locale: Locale, call: &ToolCall) -> Fault {
+    let args = &call.arguments;
+    let mut arguments = move_call_extras(call);
+    let mut placeholders: Vec<&str> = Vec::new();
+    let addressing: Vec<&str> = ["trackId", "trackName", "trackIndex"]
+        .into_iter()
+        .filter(|key| args.contains_key(*key))
+        .collect();
+    let moves_ok = matches!(args.get("moves"), Some(Value::Array(items)) if !items.is_empty()
+        && items.iter().all(|item| item.as_object().is_some_and(|obj|
+            ["trackId", "trackName", "trackIndex"].iter().any(|key| obj.contains_key(*key))
+                && obj.get("newIndex").is_some_and(|value| value.as_u64().is_some()))));
+    let order_ok = matches!(args.get("trackOrder"), Some(Value::Array(items))
+        if !items.is_empty() && items.iter().all(Value::is_string));
+    if !addressing.is_empty() {
+        for key in &addressing {
+            let value = &args[*key];
+            let valid = if *key == "trackIndex" {
+                value.as_u64().is_some()
+            } else {
+                value.is_string()
+            };
+            if valid {
+                arguments.insert((*key).to_owned(), value.clone());
+            } else {
+                arguments.insert((*key).to_owned(), Value::from("<replace>"));
+                placeholders.push(key);
+            }
+        }
+        match args.get("newIndex") {
+            Some(value) if value.as_u64().is_some() => {
+                arguments.insert("newIndex".to_owned(), value.clone());
+            }
+            Some(_) => {
+                arguments.insert("newIndex".to_owned(), Value::from("<replace>"));
+                placeholders.push("newIndex");
+            }
+            None => match recovered_move_new_index(args, &addressing) {
+                Some(value) => {
+                    arguments.insert("newIndex".to_owned(), value);
+                }
+                None => {
+                    arguments.insert("newIndex".to_owned(), Value::from("<replace>"));
+                    placeholders.push("newIndex");
+                }
+            },
+        }
+    } else if moves_ok {
+        arguments.insert("moves".to_owned(), args["moves"].clone());
+    } else if order_ok {
+        arguments.insert("trackOrder".to_owned(), args["trackOrder"].clone());
+    } else if args.contains_key("moves") {
+        arguments.insert(
+            "moves".to_owned(),
+            serde_json::json!([{"trackId": "<replace>", "newIndex": "<replace>"}]),
+        );
+        placeholders.extend(["moves[0].trackId", "moves[0].newIndex"]);
+    } else {
+        arguments.insert("trackOrder".to_owned(), serde_json::json!(["<replace>"]));
+        placeholders.push("trackOrder[0]");
+    }
+    let mut next_step = Map::new();
+    next_step.insert("tool".to_owned(), Value::from("yeban_move_track"));
+    next_step.insert("arguments".to_owned(), Value::Object(arguments));
+    if placeholders.is_empty() {
+        next_step.insert(
+            "action".to_owned(),
+            Value::from(locale.render(Msg::MoveFormsExclusiveNextStep, &[])),
+        );
+    } else {
+        next_step.insert("needsReplacement".to_owned(), Value::Bool(true));
+        next_step.insert(
+            "placeholders".to_owned(),
+            Value::Array(placeholders.iter().map(|name| Value::from(*name)).collect()),
+        );
+        next_step.insert(
+            "action".to_owned(),
+            Value::from(locale.render(Msg::MoveFormsExclusivePlaceholderNextStep, &[])),
+        );
+    }
+    fault_json!(
+        invalid_param,
+        locale.render(Msg::MoveFormsExclusive, &[]),
+        "reason": "moveFormsExclusive",
+        "field": if args.contains_key("moves") { "moves" } else { "trackOrder" },
+        "nextStep": Value::Object(next_step),
+    )
+}
+
+/// 从互斥的另一形式里恢复单轨形缺失的 `newIndex`：`moves` 中寻址与
+/// 单轨形逐字段相同的条目（多条给出不同值视为歧义，不恢复），或
+/// `trackOrder` 中该轨的唯一位置。恢复不了返回 `None`，由调用方给
+/// 占位符，绝不臆造目标位置。
+fn recovered_move_new_index(args: &Map<String, Value>, addressing: &[&str]) -> Option<Value> {
+    let mut found: Option<Value> = None;
+    if let Some(Value::Array(items)) = args.get("moves") {
+        for item in items {
+            let Some(obj) = item.as_object() else {
+                continue;
+            };
+            if !addressing.iter().all(|key| obj.get(*key) == args.get(*key)) {
+                continue;
+            }
+            let Some(value) = obj.get("newIndex").filter(|value| value.as_u64().is_some()) else {
+                continue;
+            };
+            match &found {
+                None => found = Some(value.clone()),
+                Some(previous) if previous != value => return None,
+                Some(_) => {}
+            }
+        }
+    }
+    if found.is_some() {
+        return found;
+    }
+    if let Some(Value::Array(items)) = args.get("trackOrder") {
+        for key in ["trackId", "trackName"] {
+            let Some(want) = args.get(key).and_then(Value::as_str) else {
+                continue;
+            };
+            let mut positions = items
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| item.as_str() == Some(want))
+                .map(|(index, _)| index);
+            if let (Some(position), None) = (positions.next(), positions.next()) {
+                return Some(Value::from(position));
+            }
+        }
+    }
+    None
+}
+
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let locale = domain.locale();
     let project = require_active(domain)?;
@@ -7520,17 +7731,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if usize::from(has_moves) + usize::from(has_order) + usize::from(has_single) > 1
         && (has_moves || has_order)
     {
-        return Err(fault_json!(
-            invalid_param,
-            locale.render(Msg::MoveFormsExclusive, &[]),
-            "reason": "moveFormsExclusive",
-            "field": "moves",
-            "nextStep": {
-                "action": "moves / trackOrder / (trackId|trackName|trackIndex + newIndex) 三种形态互斥，只保留一种后重试",
-                "tool": "yeban_move_track",
-                "needsReplacement": true,
-            },
-        ));
+        return Err(move_forms_exclusive_fault(locale, call));
     }
 
     if has_moves {
@@ -8903,21 +9104,37 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 kind: yeban_model::TrackKind::Midi,
                 ..TrackV3::default()
             };
-            let dry_run = arg_bool(call, "dryRun", false);
-            if dry_run {
-                return Ok(Plan::Query {
-                    data: serde_json::json!({
-                        "applied": false,
-                        "dryRun": true,
-                        "wouldChangeState": true,
-                        "projectChanges": true,
-                        "recipe": recipe_json(recipe),
-                        "bpm": bpm,
-                        "previousBpm": old_bpm,
-                        "trackId": track_id.to_canonical_string(),
-                        "starterTrackName": starter_track_name,
-                    }),
-                });
+            // T-FIX-2021326 residuals: bpm overwrite and duplicate
+            // starter tracks were silent; warn in both preview result
+            // and real receipt (same data payload). dryRun itself is
+            // intercepted by dispatch -> preview(), so plan always
+            // builds the real mutation plan.
+            let mut warnings = Vec::new();
+            if old_bpm != bpm {
+                warnings.push(serde_json::json!({
+                    "code": "genreRecipeBpmOverwrite",
+                    "severity": "warning",
+                    "blocking": false,
+                    "previousBpm": old_bpm,
+                    "bpm": bpm,
+                    "message": format!("genre recipe apply overwrites project bpm {old_bpm} -> {bpm} (undoable commit)"),
+                }));
+            }
+            let duplicate_starter_ids: Vec<String> = project
+                .tracks
+                .values()
+                .filter(|t| t.name == starter_track_name)
+                .map(|t| t.id.to_canonical_string())
+                .collect();
+            if !duplicate_starter_ids.is_empty() {
+                warnings.push(serde_json::json!({
+                    "code": "genreRecipeDuplicateStarterTrack",
+                    "severity": "warning",
+                    "blocking": false,
+                    "starterTrackName": starter_track_name,
+                    "existingTrackIds": duplicate_starter_ids,
+                    "message": "a starter track with this name already exists; apply adds another",
+                }));
             }
             let mut ops = Vec::new();
             if old_bpm != bpm {
@@ -8946,6 +9163,7 @@ fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "previousBpm": old_bpm,
                     "trackId": track_id.to_canonical_string(),
                     "starterTrackName": starter_track_name,
+                    "warnings": warnings,
                 }),
                 commit: Some(Box::new(ProjectMutationCommit { ops, message })),
             })
@@ -9079,6 +9297,51 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         );
     }
     let plan = preset::build_apply_ops(project, &track_id, &preset, &categories)?;
+    let embedded_preset_present = domain.embedded_presets.contains_key(preset_id);
+    let captured_from_library =
+        embedded_preset_present && domain.captured_open_presets.contains(preset_id);
+    let library_snapshot = if preset_id.starts_with("user:") {
+        preset::user_library_snapshot(preset_id)
+    } else {
+        None
+    };
+    let library_drift = embedded_preset_present
+        && library_snapshot
+            .as_ref()
+            .is_some_and(|library| library.preset != preset);
+    let existing_track_ids = if preset_id.starts_with("user:") {
+        preset::referencing_track_ids(project, preset_id)
+    } else {
+        Vec::new()
+    };
+    let library_path = if preset_id.starts_with("user:") {
+        library_snapshot
+            .as_ref()
+            .map(|library| library.path.display().to_string())
+            .or_else(|| {
+                preset::user_preset_path(preset_id)
+                    .ok()
+                    .map(|path| path.display().to_string())
+            })
+    } else {
+        None
+    };
+    let preset_source_value = serde_json::json!({
+        "presetId": preset_id,
+        "source": if preset_id.starts_with("user:") {
+            if embedded_preset_present { "embedded" } else { "userLibrary" }
+        } else {
+            "factory"
+        },
+        "embedded": embedded_preset_present,
+        "capturedFromLibrary": captured_from_library,
+        "libraryPath": library_path,
+        "libraryExists": library_snapshot.is_some(),
+        "libraryDrift": library_drift,
+        "embeddedDigest": embedded_preset_present.then(|| preset::preset_digest(&preset)),
+        "libraryDigest": library_snapshot.as_ref().map(|library| library.digest.clone()),
+        "existingTrackIds": existing_track_ids.clone(),
+    });
     let mut description = format!(
         "应用预制 {preset_id} → 音轨 {track_id}（类别：{}）",
         plan.categories.join(", ")
@@ -9092,6 +9355,12 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         description.push_str(&format!(
             "；跳过的发送（目标 Aux 不存在）：{}",
             plan.sends_skipped.join(", ")
+        ));
+    }
+    if !plan.macro_mappings_skipped.is_empty() {
+        description.push_str(&format!(
+            "；跳过的宏映射：{} 条（macroName/slotIndex/reason 见 warnings）",
+            plan.macro_mappings_skipped.len()
         ));
     }
     let applies_instrument = plan
@@ -9235,6 +9504,29 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }));
         }
     }
+    if !plan.macro_mappings_skipped.is_empty()
+        && let Plan::Propose { warnings, .. } = &mut drafted
+    {
+        for skip in &plan.macro_mappings_skipped {
+            let mut warning = serde_json::json!({
+                "code": "presetDanglingReferencesCleared",
+                "reason": skip.reason,
+                "severity": "warning",
+                "blocking": false,
+                "trackId": track_id.to_canonical_string(),
+                "presetId": preset_id,
+                "macroName": skip.macro_name,
+                "message": skip.message,
+            });
+            if let Some(slot_index) = skip.slot_index {
+                warning["slotIndex"] = serde_json::json!(slot_index);
+            }
+            if let Some(param_index) = skip.param_index {
+                warning["paramIndex"] = serde_json::json!(param_index);
+            }
+            warnings.push(warning);
+        }
+    }
     if let Plan::Propose { sfz_load, .. } = &mut drafted {
         *sfz_load = seed_load;
     }
@@ -9243,6 +9535,61 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } = &mut drafted
     {
         *slot = track_ref.echo_value();
+    }
+    let mut preset_warnings = Vec::new();
+    if preset_id.starts_with("user:") && embedded_preset_present {
+        if library_drift {
+            let library = library_snapshot
+                .as_ref()
+                .expect("library_drift requires parsed library snapshot");
+            preset_warnings.push(serde_json::json!({
+                "code": "userPresetDrift",
+                "kind": "userPreset",
+                "severity": "warning",
+                "blocking": false,
+                "presetId": preset_id,
+                "presetName": preset.name,
+                "source": "embedded",
+                "targetTrackId": track_id.to_canonical_string(),
+                "libraryPath": library.path.display().to_string(),
+                "libraryDrift": true,
+                "embeddedDigest": preset::preset_digest(&preset),
+                "libraryDigest": library.digest,
+                "existingTrackIds": existing_track_ids.clone(),
+                "message": format!(
+                    "用户预制 `{preset_id}` 的工程内嵌版本与用户库当前文件不一致（预制漂移：库文件已修改/覆盖）；本次 apply 实际来源为 embedded 快照（非用户库新版）。"
+                ),
+                "hint": "如需采用用户库新版，请在确认后从用户库更新工程内嵌快照；现有引用轨保留原烘焙参数。"
+            }));
+        } else if captured_from_library && !existing_track_ids.is_empty() {
+            preset_warnings.push(serde_json::json!({
+                "code": "userPresetDivergenceRisk",
+                "kind": "userPreset",
+                "severity": "warning",
+                "blocking": false,
+                "presetId": preset_id,
+                "presetName": preset.name,
+                "source": "embedded",
+                "capturedFromLibrary": true,
+                "targetTrackId": track_id.to_canonical_string(),
+                "existingTrackIds": existing_track_ids.clone(),
+                "libraryPath": library_path,
+                "message": format!(
+                    "本次 apply 使用打开工程时从用户库捕获的快照（presetId `{preset_id}`）；现有轨 {} 已引用同一 preset_id 并保留其保存时参数（预制漂移风险：库文件可能在工程落盘后被修改），两轨将同 preset_id 分叉。",
+                    existing_track_ids.join(", ")
+                ),
+                "hint": "重套前请核对现有引用轨参数；如需采用用户库新版可继续，但请知悉同 preset_id 的参数分叉。"
+            }));
+        }
+    }
+    if let Plan::Propose {
+        warnings,
+        preset_source: slot,
+        ..
+    } = &mut drafted
+    {
+        warnings.extend(preset_warnings);
+        *slot = Some(preset_source_value);
     }
     if let Plan::Propose {
         preset_snapshot: slot,
@@ -10455,6 +10802,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
             &after,
             &ops,
             Some(project_path),
+            domain.locale(),
         ));
         if let Some(existing) = data.get("warnings").and_then(Value::as_array) {
             proposal_ws.extend(existing.iter().cloned());
@@ -10990,7 +11338,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
 
 fn plan_import_audio(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let import = import_audio::plan(project, domain, &call.arguments)?;
+    let import = import_audio::plan(project, domain, &call.arguments, domain.locale())?;
     Ok(Plan::ImportAudio {
         import: Box::new(import),
     })
@@ -12408,22 +12756,32 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                     "message": "区间外 cue/section 行已按起点过滤排除（行起点不在所选区间 [startTick, endTick) 内，即使摆放或段落与区间重叠也不导出）",
                 }));
             }
-            // ISS-MYCV99QD-CAABF0: disclose when requested endTick exceeds content end
-            // (or effective cue span ends before the requested range end).
-            let effective_end_tick = if let Some(requested_end) = range.end_tick {
-                let requested_span = requested_end.saturating_sub(range.start_tick);
-                if artifact.end_tick < requested_span {
-                    range.start_tick.saturating_add(artifact.end_tick)
-                } else {
-                    original_end_tick
+            // T-FIX-2021443 (ISS-MYCV99QD-CAABF0): an explicit range
+            // end is the export window, as in render/stems. The plan
+            // above reports the last exported content end, so a range
+            // ending in a gap (or exactly at the next cue) silently
+            // shrank endTick/durationSeconds back to that content end
+            // while range.endTick echoed the request. Report the
+            // requested window length instead, and disclose loudly
+            // when exported content ends before the window does.
+            if let Some(requested_end) = range.end_tick {
+                let window_ticks = requested_end - range.start_tick;
+                let content_end = artifact.end_tick;
+                if content_end < window_ticks {
+                    artifact.warnings.push(serde_json::json!({
+                        "code": "cueSheetRangeContentEndsEarly",
+                        "count": 1,
+                        "range": range.to_value(),
+                        "contentEndTick": range.start_tick + content_end,
+                        "requestedEndTick": requested_end,
+                        "message": "所选区间内最后一条导出内容在区间终点之前结束，区间尾部无 cue/section 内容；endTick 与 durationSeconds 按请求区间计，不静默截短到内容末端",
+                    }));
                 }
-            } else {
-                original_end_tick
-            };
-            if let Some(warning) =
-                export_range::clamped_to_content_end_warning(range, effective_end_tick)
-            {
-                artifact.warnings.push(warning);
+                artifact.end_tick = window_ticks;
+                artifact.duration_seconds = project
+                    .tempo()
+                    .micros_at_tick(window_ticks, yeban_model::PPQ)
+                    .map_or(0.0, |micros| micros as f64 / 1_000_000.0);
             }
         }
         // ISS-MY9WYRAM-C54773: 空工程 cue sheet 不得静默假成功落空表。
@@ -13418,6 +13776,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             fast_placement_move,
             fast_edit,
             preset_snapshot,
+            preset_source,
         } => {
             let result = if let Some(fast) = fast_edit {
                 apply_fast_edit(
@@ -13445,6 +13804,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     &clip_receipt,
                     &sound_sources,
                     &resolved_ids,
+                    &preset_source,
                 )
             };
             if result.is_ok()
@@ -13663,6 +14023,11 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                     Value::from(commit_id.to_canonical_string()),
                 );
                 object.insert("projectChanges".to_owned(), Value::from(true));
+                // T-FIX-2021326: mainline commit receipts disclose open
+                // pending proposals (their base just moved).
+                object
+                    .entry("pendingProposals".to_owned())
+                    .or_insert_with(|| pending_write_disclosure(domain, &[]));
             }
             Ok(ToolResponse::success(data))
         }
@@ -15680,8 +16045,11 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
 /// 合并异步渲染的未合并提案披露：启动时捕获（`start`）与 status 查询时
 /// 当前 open 集合（`current`）。
 ///
-/// - 当前为空、启动时有：保留启动捕获（提案虽已合并/拒绝，但本次渲染
-///   确实未包含，不得随后续处置消失）。
+/// - 当前为空、启动时有：count 与 proposalIds 报当前真实值（0 与空，
+///   与 `yeban_list_proposals` 同口径，ISS-MYCSZCRN-44D2EB），启动集合
+///   只留在 `proposalIdsAtRenderStart` 并标 `resolvedAfterRenderStart`；
+///   本次渲染确实未包含启动时提案这一事实仍披露，nextStep 只提示
+///   重新渲染，不再要求合并已处置的提案。
 /// - 当前非空：以当前集合为准披露（count/proposalIds 与
 ///   `yeban_list_proposals` 同口径），并标注 `countAtRenderStart` 与
 ///   `appearedAfterRenderStart`（启动后新增提案未进本次渲染的归属）；
@@ -15746,6 +16114,28 @@ fn merge_render_pending_disclosure(
         (None, None) => None,
         (Some(mut start), None) => {
             let at_start = count(&start);
+            let start_ids = ids(&start);
+            let message = locale.render(Msg::RenderPendingResolvedWarning, &[]);
+            if let Some(pending) = start
+                .get_mut("pendingProposals")
+                .and_then(Value::as_object_mut)
+            {
+                pending.insert("count".to_owned(), Value::from(0));
+                pending.insert("proposalIds".to_owned(), Value::Array(Vec::new()));
+                pending.insert("proposalIdsTruncated".to_owned(), Value::from(false));
+                pending.insert("omittedProposalIdCount".to_owned(), Value::from(0));
+                pending.insert(
+                    "proposalIdsAtRenderStart".to_owned(),
+                    Value::from(start_ids),
+                );
+                pending.insert("resolvedAfterRenderStart".to_owned(), Value::from(true));
+            }
+            if let Some(warning) = start.get_mut("warning").and_then(Value::as_object_mut) {
+                warning.insert("count".to_owned(), Value::from(0));
+                warning.insert("blocking".to_owned(), Value::from(false));
+                warning.insert("message".to_owned(), Value::from(message.clone()));
+            }
+            start["nextStep"] = serde_json::json!({ "action": message });
             annotate(&mut start, at_start, false, locale);
             Some(start)
         }
@@ -16203,6 +16593,14 @@ fn open_missing_disclosures(
             missing.push(entry);
         }
     }
+    // T-FIX-2020926：preflight 的 SFZ 解析/缺失 include 警告同样进重开回执顶层。
+    if let Some(preflight_warnings) = preflight.get("warnings").and_then(Value::as_array) {
+        for warning in preflight_warnings {
+            if warning.get("code").and_then(Value::as_str) == Some("sfzParserWarning") {
+                warnings.push(warning.clone());
+            }
+        }
+    }
     (missing, warnings)
 }
 
@@ -16240,6 +16638,8 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         ephemeral_sample_copy,
         migration,
         load_notes,
+        preset_warnings,
+        captured_open_presets,
     } = request;
     let mut temp_sample_guard = if ephemeral_sample_copy && created.is_some() && !already_open {
         Some(TempSampleCopyGuard::new(path.clone()))
@@ -16278,6 +16678,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         // T-FIX-2020739：工程目录下的原子落盘临时文件残留响亮披露。
         let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
         warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+        warnings.extend(preset_warnings);
         if let Some(project) = domain.active_project() {
             warnings.extend(dangling_bound_device_warnings(project));
         }
@@ -16366,6 +16767,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         guard.disarm();
     }
     domain.set_embedded_presets(&embedded_presets)?;
+    domain.captured_open_presets = captured_open_presets.into_iter().collect();
     let seed_summary = created.as_ref().map(|seed| seed.summary.clone());
     let preflight = domain.active.as_ref().map_or(Value::Null, |active| {
         embed_samples::preflight_assets(&active.project, &path, &active.assets)
@@ -16386,6 +16788,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     // 属于另一个活进程）。
     let orphan_temps = store::orphan_temp_files_in(&store::parent_dir(&path));
     warnings.extend(orphan_temps.iter().map(store::OrphanTempFile::warning_json));
+    warnings.extend(preset_warnings);
     if let Some(project) = domain.active_project() {
         warnings.extend(dangling_bound_device_warnings(project));
     }
@@ -16540,6 +16943,7 @@ fn apply_save(
         .map(frozen_tracks_value)
         .unwrap_or_default();
     let missing_samples = missing_samples_value(&embeds.samples.missing);
+    let sampler_warnings = embeds.samples.warnings.clone();
     let save_as = embeds.save_as;
     if !force && let Some(active) = domain.active.as_ref() {
         // Re-check at apply time against the source file (still
@@ -16566,12 +16970,16 @@ fn apply_save(
         if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::SaveSkipped) {
             data["pendingProposals"] = pending;
         }
+        let mut save_warnings = sampler_warnings.clone();
         if domain
             .active
             .as_ref()
             .is_some_and(|active| active.proposals_segment_missing)
         {
-            data["warnings"] = Value::Array(vec![proposals_segment_missing_warning()]);
+            save_warnings.push(proposals_segment_missing_warning());
+        }
+        if !save_warnings.is_empty() {
+            data["warnings"] = Value::Array(save_warnings);
         }
         attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
         return Ok(ToolResponse::success(data));
@@ -16651,12 +17059,16 @@ fn apply_save(
     if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::Saved) {
         data["pendingProposals"] = pending;
     }
+    let mut save_warnings = sampler_warnings;
     if domain
         .active
         .as_ref()
         .is_some_and(|active| active.proposals_segment_missing)
     {
-        data["warnings"] = Value::Array(vec![proposals_segment_missing_warning()]);
+        save_warnings.push(proposals_segment_missing_warning());
+    }
+    if !save_warnings.is_empty() {
+        data["warnings"] = Value::Array(save_warnings);
     }
     attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
     if save_as {
@@ -17024,6 +17436,7 @@ pub(crate) fn apply_propose(
     clip_receipt: &Option<Value>,
     sound_sources: &Option<Value>,
     resolved_ids: &Value,
+    preset_source: &Option<Value>,
 ) -> Result<ToolResponse, Fault> {
     if domain.active_project().is_none() {
         return Err(no_active_project());
@@ -17210,6 +17623,11 @@ pub(crate) fn apply_propose(
         "resolvedIds": resolved_ids.clone(),
         "nextStep": next_step_to_merge(domain.locale(), proposal_id),
     });
+    if let Some(source) = preset_source
+        && let Some(object) = data.as_object_mut()
+    {
+        object.insert("presetSource".to_owned(), source.clone());
+    }
     if is_notes && let Some(object) = data.as_object_mut() {
         object.insert(
             "createdTrackIds".to_owned(),
@@ -18370,6 +18788,7 @@ fn proposal_warnings(
     project: &YebanProjectV1,
     ops: &[Op],
     project_path: Option<&Path>,
+    locale: Locale,
 ) -> Vec<Value> {
     let mut warnings = effect_param_warnings(ops);
     warnings.extend(effect_param_shadow_warnings_for_project(project, ops));
@@ -18392,7 +18811,7 @@ fn proposal_warnings(
     // 不应当被后续 op 误报为「既有自动化被改指/移除」。
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
     warnings.extend(internal_instrument_automation_warnings(project, ops));
-    warnings.extend(high_gain_headroom_warnings(project, ops));
+    warnings.extend(high_gain_headroom_warnings(project, ops, locale));
     warnings.extend(overlapping_notes_warnings(project, ops));
     warnings.extend(macro_automation_shadow_warnings(base_project, project, ops));
     warnings.extend(sampler_internal_instrument_warnings(project, ops));
@@ -19189,7 +19608,7 @@ fn overlapping_notes_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value
 
 /// Detect excessive cumulative positive static gain boosts (> +6 dB) on audible
 /// tracks touched by the proposal so clipping risks are surfaced before render.
-fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op], locale: Locale) -> Vec<Value> {
     let mut touched_tracks: std::collections::BTreeSet<EntityId> =
         std::collections::BTreeSet::new();
     let mut touched_clips: std::collections::BTreeSet<EntityId> = std::collections::BTreeSet::new();
@@ -19296,10 +19715,29 @@ fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Valu
                 "automationVolumeMaxDb": auto_vol_max_db,
                 "clipGainMaxDb": max_clip_gain_db,
                 "devicePositiveBoostDb": (device_boost_db * 100.0).round() / 100.0,
-                "message": format!(
-                    "audible track `{}` has +{:.1} dB cumulative positive gain boost (fader {:+.1} dB, autoMax {:?} dB, clip +{:.1} dB, devices +{:.1} dB); internal device ceilings may hard-clip or master may clip",
-                    track.name, total_boost_db, track.volume_db, auto_vol_max_db, max_clip_gain_db, device_boost_db
-                ),
+                "message": match auto_vol_max_db {
+                    Some(auto_max) => locale.render(
+                        Msg::HighGainCumulative,
+                        &[
+                            &track.name,
+                            &locale.format_db(total_boost_db, false),
+                            &locale.format_db(f64::from(track.volume_db), true),
+                            &locale.format_db(f64::from(auto_max), true),
+                            &locale.format_db(max_clip_gain_db, false),
+                            &locale.format_db(device_boost_db, false),
+                        ],
+                    ),
+                    None => locale.render(
+                        Msg::HighGainCumulativeNoAuto,
+                        &[
+                            &track.name,
+                            &locale.format_db(total_boost_db, false),
+                            &locale.format_db(f64::from(track.volume_db), true),
+                            &locale.format_db(max_clip_gain_db, false),
+                            &locale.format_db(device_boost_db, false),
+                        ],
+                    ),
+                },
             }));
         }
     }
@@ -21546,6 +21984,7 @@ fn apply_merge(
                 current_project,
                 &ops,
                 Some(current_project_path(domain)),
+                domain.locale(),
             ));
             if ops
                 .iter()
@@ -21593,6 +22032,7 @@ fn apply_merge(
                 &probe,
                 &ops,
                 Some(current_project_path(domain)),
+                domain.locale(),
             ));
             (ops, merge_warnings, false)
         }
@@ -22719,7 +23159,13 @@ mod tests {
             old_val: 0.5,
             new_val: 1.0,
         }];
-        let warnings = proposal_warnings(&project.clone(), &project.clone(), &macro_ops, None);
+        let warnings = proposal_warnings(
+            &project.clone(),
+            &project.clone(),
+            &macro_ops,
+            None,
+            Locale::ZhCn,
+        );
         assert!(
             warnings
                 .iter()
@@ -22749,7 +23195,13 @@ mod tests {
             );
             track.automation_lanes.insert(macro_target, macro_lane);
         }
-        let warnings2 = proposal_warnings(&project.clone(), &project.clone(), &macro_ops, None);
+        let warnings2 = proposal_warnings(
+            &project.clone(),
+            &project.clone(),
+            &macro_ops,
+            None,
+            Locale::ZhCn,
+        );
         assert!(
             warnings2
                 .iter()
@@ -22774,6 +23226,7 @@ mod tests {
                 new_sampler: project.tracks[&lead_id].sampler.clone(),
             }],
             None,
+            Locale::ZhCn,
         );
         assert!(
             warnings3.iter().any(|w| {
@@ -22795,6 +23248,7 @@ mod tests {
                 new_val: 6.0,
             }],
             None,
+            Locale::ZhCn,
         );
         assert!(
             param_warning
@@ -24369,6 +24823,92 @@ mod move_tree_regression_tests {
     }
 
     #[test]
+    fn mutex_track_id_and_moves_next_step_recovers_new_index_and_replays() {
+        // ISS-MYCW16PV-AB7B42: the mutex rejection used to synthesize a
+        // nextStep of just {trackId} claiming a default applies, and the
+        // literal replay failed on the required newIndex.
+        let mut f = fixture("mutex-recover", "valid");
+        let before = order(&f);
+        let mutex_call = call(json!({
+            "trackId": f.x,
+            "moves": [{"trackId": f.x, "newIndex": 5}],
+            "autoMerge": true
+        }));
+        let resp = execute(&mut f.domain, &mutex_call).expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        let enriched = crate::recovery::enrich_tool_value(resp, &mutex_call, &f.domain);
+        let data = &enriched["error"]["data"];
+        assert_eq!(data["reason"], json!("moveFormsExclusive"), "{enriched}");
+        assert_eq!(data["stateChanged"], json!(false), "{enriched}");
+        let next = &data["nextStep"];
+        assert_eq!(next["tool"], json!("yeban_move_track"), "{enriched}");
+        assert!(next.get("needsReplacement").is_none(), "{enriched}");
+        assert_eq!(
+            next["arguments"],
+            json!({"trackId": f.x, "newIndex": 5, "autoMerge": true}),
+            "{enriched}"
+        );
+        assert!(
+            !next["action"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("default applies"),
+            "{enriched}"
+        );
+        assert_eq!(order(&f), before);
+        // Literal replay of the nextStep arguments succeeds.
+        let replay =
+            execute(&mut f.domain, &call(next["arguments"].clone())).expect("replay response");
+        assert_eq!(replay["status"], json!("success"), "{replay}");
+        assert_eq!(order(&f)[5], f.x);
+    }
+
+    #[test]
+    fn mutex_next_step_placeholder_when_new_index_unrecoverable() {
+        let mut f = fixture("mutex-placeholder", "valid");
+        let before = order(&f);
+        // The moves entry addresses a different track, so no newIndex can
+        // be recovered for the single-track form: placeholder, named.
+        let mutex_call = call(json!({
+            "trackId": f.x,
+            "moves": [{"trackId": f.y, "newIndex": 0}],
+            "autoMerge": true
+        }));
+        let resp = execute(&mut f.domain, &mutex_call).expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        let enriched = crate::recovery::enrich_tool_value(resp, &mutex_call, &f.domain);
+        let data = &enriched["error"]["data"];
+        assert_eq!(data["stateChanged"], json!(false), "{enriched}");
+        let next = &data["nextStep"];
+        assert_eq!(next["needsReplacement"], json!(true), "{enriched}");
+        assert_eq!(next["placeholders"], json!(["newIndex"]), "{enriched}");
+        assert_eq!(
+            next["arguments"]["newIndex"],
+            json!("<replace>"),
+            "{enriched}"
+        );
+        assert_eq!(order(&f), before);
+        // moves + trackOrder with no single-track form keeps the moves
+        // form alone, replayable as-is.
+        let order_call = call(json!({
+            "moves": [{"trackId": f.y, "newIndex": 0}],
+            "trackOrder": before,
+            "autoMerge": true
+        }));
+        let resp = execute(&mut f.domain, &order_call).expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        let enriched = crate::recovery::enrich_tool_value(resp, &order_call, &f.domain);
+        let next = &enriched["error"]["data"]["nextStep"];
+        assert!(next.get("needsReplacement").is_none(), "{enriched}");
+        assert!(next["arguments"].get("trackOrder").is_none(), "{enriched}");
+        assert_eq!(order(&f), before);
+        let replay =
+            execute(&mut f.domain, &call(next["arguments"].clone())).expect("replay response");
+        assert_eq!(replay["status"], json!("success"), "{replay}");
+        assert_eq!(order(&f)[0], f.y);
+    }
+
+    #[test]
     fn addressed_moves_still_move_track() {
         let mut f = fixture("addressed-moves", "valid");
         let resp = execute(
@@ -24888,7 +25428,7 @@ mod move_tree_regression_tests {
         // solo 排除：solo Lead 后编辑 Bass。
         let mut project = base.clone();
         project.tracks.get_mut(&lead_id).expect("lead").solo = true;
-        let warnings = proposal_warnings(&base, &project, &vol_edit(bass_id), None);
+        let warnings = proposal_warnings(&base, &project, &vol_edit(bass_id), None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "editOnInaudibleTrack", Some("soloExcluded")),
             "solo-excluded edit must disclose: {warnings:?}"
@@ -24896,7 +25436,7 @@ mod move_tree_regression_tests {
         // master 静音：编辑 Lead。
         let mut project = base.clone();
         project.tracks.get_mut(&master_id).expect("master").mute = true;
-        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None);
+        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "editOnInaudibleTrack", Some("masterMuted")),
             "master-muted edit must disclose: {warnings:?}"
@@ -24908,13 +25448,13 @@ mod move_tree_regression_tests {
             lead.mute = true;
             lead.solo = true;
         }
-        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None);
+        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "editOnInaudibleTrack", Some("trackMuted")),
             "mute+solo edit must disclose: {warnings:?}"
         );
         // 可听编辑不报；改 mute 本身不报。
-        let warnings = proposal_warnings(&base, &base, &vol_edit(lead_id), None);
+        let warnings = proposal_warnings(&base, &base, &vol_edit(lead_id), None, Locale::ZhCn);
         assert!(
             !has_code(&warnings, "editOnInaudibleTrack", None),
             "audible edit must not warn: {warnings:?}"
@@ -24926,7 +25466,7 @@ mod move_tree_regression_tests {
             old_mute: true,
             new_mute: false,
         }];
-        let warnings = proposal_warnings(&base, &project, &unmute, None);
+        let warnings = proposal_warnings(&base, &project, &unmute, None, Locale::ZhCn);
         assert!(
             !has_code(&warnings, "editOnInaudibleTrack", None),
             "mute toggle itself must not warn: {warnings:?}"
@@ -24943,7 +25483,7 @@ mod move_tree_regression_tests {
             old_val: 1200.0,
             new_val: 500.0,
         }];
-        let warnings = proposal_warnings(&base, &project, &set_param, None);
+        let warnings = proposal_warnings(&base, &project, &set_param, None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "setParamOnBypassedDevice", None),
             "bypassed setParam must disclose: {warnings:?}"
@@ -24962,7 +25502,7 @@ mod move_tree_regression_tests {
             slot_index: 0,
             previous_device,
         }];
-        let warnings = proposal_warnings(&base, &project, &remove, None);
+        let warnings = proposal_warnings(&base, &project, &remove, None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "removedOnlyInstrument", None),
             "removing only instrument must disclose: {warnings:?}"
@@ -24980,7 +25520,8 @@ mod move_tree_regression_tests {
                 ..yeban_model::TrackV3::default()
             },
         );
-        let warnings = proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None);
+        let warnings =
+            proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None, Locale::ZhCn);
         assert!(
             has_code(
                 &warnings,
@@ -25015,7 +25556,8 @@ mod move_tree_regression_tests {
                 dest_lane: None,
             },
         );
-        let warnings = proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None);
+        let warnings =
+            proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None, Locale::ZhCn);
         assert!(
             !has_code(&warnings, "editOnInaudibleTrack", None),
             "wired AuxReturn fader edit must not warn: {warnings:?}"
@@ -25162,9 +25704,11 @@ mod export_range_regression_tests {
     /// 0 and overlaps [960, 2880), yet its cue row must not export for
     /// that range; only the bass placement starting at 1920 remains.
     /// Sections Intro [0, 7680) and Drop [7680, 15360) likewise stay
-    /// out when their start is outside the range. An endTick beyond
-    /// the content end discloses the effective endTick the same way
-    /// export_midi and musicxml do, and no range keeps every row.
+    /// out when their start is outside the range. An explicit endTick
+    /// is the export window (T-FIX-2021443): endTick/durationSeconds
+    /// follow the request even past the content end, with a warning
+    /// disclosing where content actually ends. No range keeps
+    /// every row.
     #[test]
     fn t20270101_cue_sheet_range_filters_cue_and_section_rows() {
         let project_with_cue_a = || {
@@ -25264,9 +25808,10 @@ mod export_range_regression_tests {
                     .contains("Cue A"),
                 "{result}"
             );
-            // endTick beyond the content end: requested range echoes
-            // verbatim while data endTick discloses the effective
-            // content end (Drop section end 15360), as in midi/musicxml.
+            // endTick beyond the content end (Drop ends 15360): the
+            // requested window wins for endTick/durationSeconds and a
+            // warning discloses the content end instead of silently
+            // shrinking the receipt to it (T-FIX-2021443).
             let mut domain = seeded("cue-range-beyond", project_with_cue_a());
             let result = execute(
                 &mut domain,
@@ -25283,7 +25828,15 @@ mod export_range_regression_tests {
             assert_eq!(result["status"], "success", "{result}");
             let data = &result["data"];
             assert_eq!(data["range"]["endTick"], 20_000, "{data}");
-            assert_eq!(data["endTick"], 15_360, "{data}");
+            assert_eq!(data["endTick"], 20_000, "{data}");
+            assert!(
+                data["warnings"].as_array().expect("warnings").iter().any(
+                    |warning| warning["code"] == "cueSheetRangeContentEndsEarly"
+                        && warning["contentEndTick"] == 15_360
+                        && warning["requestedEndTick"] == 20_000
+                ),
+                "content ending before the window must be disclosed: {data}"
+            );
             assert!(
                 data["durationSeconds"].as_f64().expect("seconds") > 0.0,
                 "{data}"
@@ -25312,6 +25865,95 @@ mod export_range_regression_tests {
                     .iter()
                     .any(|warning| warning["code"] == "cueSheetRangeFiltered"),
                 "{data}"
+            );
+        }
+    }
+
+    /// T-FIX-2021443 (ISS-MYCV99QD-CAABF0): a cue range ending in a
+    /// gap, or exactly at the next cue start, must not silently
+    /// shrink to the last exported placement end. Lead spans
+    /// [0, 3840), the second placement moved to 4800, no sections,
+    /// 120 BPM: [0, 4800) reports endTick 4800 / 2.5s (the audio
+    /// export window) with a content-ends-early warning, [0, 4000)
+    /// likewise, and [0, 4801) hits the second cue with no such
+    /// warning. On the base code the first two report 3840 / 2.0s
+    /// with warnings empty.
+    #[test]
+    fn t20270102_cue_sheet_range_gap_end_not_silently_truncated() {
+        let gap_project = || {
+            let mut project = yeban_model::samples::filled_project();
+            project.bpm = 120.0;
+            project.tempo_map.clear();
+            project.sections.clear();
+            for track in project.tracks.values_mut() {
+                for placement in track.clips.values_mut() {
+                    if placement.start_tick == 1920 {
+                        placement.start_tick = 4800;
+                    }
+                }
+            }
+            project
+        };
+        for format in ["cueSheetText", "cueSheetCsv"] {
+            for (end, seconds, cues) in [(4800_u64, 2.5_f64, 1_u64), (4000, 4000.0 / 1920.0, 1)] {
+                let mut domain = seeded("cue-range-gap", gap_project());
+                let result = execute(
+                    &mut domain,
+                    &call(
+                        "yeban_export_musicxml",
+                        serde_json::json!({
+                            "format": format,
+                            "startTick": 0,
+                            "endTick": end,
+                        }),
+                    ),
+                )
+                .expect("gap range cue sheet");
+                assert_eq!(result["status"], "success", "{result}");
+                let data = &result["data"];
+                assert_eq!(data["range"]["endTick"], end, "{data}");
+                assert_eq!(data["endTick"], end, "window must not shrink: {data}");
+                assert_eq!(data["cues"], cues, "{data}");
+                let duration = data["durationSeconds"].as_f64().expect("seconds");
+                assert!(
+                    (duration - seconds).abs() < 1e-6,
+                    "duration {duration} != {seconds}: {data}"
+                );
+                assert!(
+                    data["warnings"].as_array().expect("warnings").iter().any(
+                        |warning| warning["code"] == "cueSheetRangeContentEndsEarly"
+                            && warning["contentEndTick"] == 3840
+                            && warning["requestedEndTick"] == end
+                    ),
+                    "gap tail must be disclosed, not silent: {data}"
+                );
+            }
+            // One tick past the moved cue: both cues export, content
+            // reaches the window end, no early-end warning.
+            let mut domain = seeded("cue-range-hit", gap_project());
+            let result = execute(
+                &mut domain,
+                &call(
+                    "yeban_export_musicxml",
+                    serde_json::json!({
+                        "format": format,
+                        "startTick": 0,
+                        "endTick": 4801,
+                    }),
+                ),
+            )
+            .expect("hit range cue sheet");
+            assert_eq!(result["status"], "success", "{result}");
+            let data = &result["data"];
+            assert_eq!(data["endTick"], 4801, "{data}");
+            assert_eq!(data["cues"], 2, "{data}");
+            assert!(
+                !data["warnings"]
+                    .as_array()
+                    .expect("warnings")
+                    .iter()
+                    .any(|warning| warning["code"] == "cueSheetRangeContentEndsEarly"),
+                "content reaching the window end needs no warning: {data}"
             );
         }
     }

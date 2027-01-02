@@ -8968,3 +8968,294 @@ msgstr "Choisissez un nom de fichier d'export valide et réessayez."
 
 msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
 msgstr "Glisser de groupe refusé : la piste {} est gelée, les clips d’une piste gelée ne peuvent pas bouger (dégelez d’abord la piste, position conservée)"
+
+msgid "MIT（代码与权重：facebook/stem-fission）；PupuM2D encoder 另见 LICENSE_PupuM2D"
+msgstr "MIT (code et poids : facebook/stem-fission) ; encodeur PupuM2D voir LICENSE_PupuM2D"
+
+msgid "SHA-256 校验不符：已丢弃损坏临时文件，请点击「重试」重新下载"
+msgstr "Échec SHA-256 : fichier temporaire corrompu supprimé ; cliquez sur « Réessayer » pour retélécharger"
+
+msgid "Stem Fission Large 权重（约 4.1 GB）"
+msgstr "Poids Stem Fission Large (env. 4,1 Go)"
+
+msgid "Stem Fission Small 权重（约 1.8 GB）"
+msgstr "Poids Stem Fission Small (env. 1,8 Go)"
+
+msgid "Stem Fission 分离（Small 权重已就绪）"
+msgstr "Séparer Stem Fission (poids Small prêts)"
+
+msgid "Stem Fission 分离（不可用：缺少 Stem Fission Small 权重，请到 设置 → 可选组件与权重 下载）"
+msgstr "Séparer Stem Fission (indisponible : poids Stem Fission Small manquants ; téléchargez-les dans Paramètres → Composants optionnels et poids)"
+
+msgid "Stem Fission 权重已就绪（已校验）；本任务不含推理接入"
+msgstr "Poids Stem Fission prêts (vérifiés) ; l’intégration d’inférence ne fait pas partie de cette tâche"
+
+msgid "① 打开 设置 → 可选组件与权重　② 点击一键下载（约 {}）　③ 校验就绪后自动启用 Stem Fission"
+msgstr "① Ouvrez Paramètres → Composants optionnels et poids  ② Cliquez sur téléchargement en un clic (env. {})  ③ Stem Fission s’active après vérification"
+
+msgid "一键下载缺失依赖（约 {}）"
+msgstr "Télécharger en un clic les dépendances manquantes (env. {})"
+
+msgid "下载中 {}%"
+msgstr "Téléchargement {}%"
+
+msgid "下载响应格式异常（Range/长度不符）"
+msgstr "Réponse de téléchargement anormale (Range/longueur incohérents)"
+
+msgid "下载大小不符（期望 {} 字节，实际 {} 字节）"
+msgstr "Taille incohérente (attendu {} octets, obtenu {} octets)"
+
+msgid "下载失败"
+msgstr "Échec du téléchargement"
+
+msgid "下载失败可重试：已保留 .part 可续传 → 设置 → 可选组件与权重"
+msgstr "Échec du téléchargement, réessayable : .part conservé pour reprise → Paramètres → Composants optionnels et poids"
+
+msgid "下载失败，可重试"
+msgstr "Échec du téléchargement, réessayable"
+
+msgid "下载并校验完成：{} 项已就绪"
+msgstr "Téléchargé et vérifié : {} prêts"
+
+msgid "下载流提前中断（已保留 .part 可续传）"
+msgstr "Flux de téléchargement interrompu (.part conservé pour reprise)"
+
+msgid "下载源返回 HTTP {}"
+msgstr "La source de téléchargement a renvoyé HTTP {}"
+
+msgid "发现未完成下载：已保留 {}，点击「下载」续传"
+msgstr "Téléchargement inachevé trouvé : {} conservé ; cliquez sur « Télécharger » pour reprendre"
+
+msgid "可点击「重试」继续（支持断点续传）"
+msgstr "Cliquez sur « Réessayer » pour continuer (reprise prise en charge)"
+
+msgid "可选组件与权重"
+msgstr "Composants optionnels et poids"
+
+msgid "可选组件与权重..."
+msgstr "Composants optionnels et poids..."
+
+msgid "可选组件依赖"
+msgstr "Dépendances de composants optionnels"
+
+msgid "可选（不计入缺失）"
+msgstr "Optionnel (non compté comme manquant)"
+
+msgid "就绪"
+msgstr "Prêt"
+
+msgid "已保留 {} 可续传；其余缺失：{}"
+msgstr "{} conservé pour reprise ; encore manquants : {}"
+
+msgid "已取消"
+msgstr "Annulé"
+
+msgid "已取消下载：已保留 .part，可点击「下载」续传"
+msgstr "Téléchargement annulé : .part conservé ; cliquez sur « Télécharger » pour reprendre"
+
+msgid "已取消（已保留 {}，可续传）"
+msgstr "Annulé ({} conservé, reprenable)"
+
+msgid "已取消：保留 .part，可点击「下载」续传"
+msgstr "Annulé : .part conservé ; cliquez sur « Télécharger » pour reprendre"
+
+msgid "已开始一键下载，可随时取消"
+msgstr "Téléchargement en un clic démarré ; annulable à tout moment"
+
+msgid "已开始下载，可随时取消"
+msgstr "Téléchargement démarré ; annulable à tout moment"
+
+msgid "已有下载或校验任务进行中"
+msgstr "Une tâche de téléchargement ou de vérification est déjà en cours"
+
+msgid "已有下载或校验任务进行中，请稍后再重新校验"
+msgstr "Une tâche de téléchargement ou de vérification est en cours ; vérifiez plus tard"
+
+msgid "已校验 {} 个文件"
+msgstr "{} fichiers vérifiés"
+
+msgid "必需"
+msgstr "Requis"
+
+msgid "必需依赖均已就绪；可选组件（如 Large 权重）可按需下载"
+msgstr "Toutes les dépendances requises sont prêtes ; les composants optionnels (p. ex. poids Large) se téléchargent à la demande"
+
+msgid "必需依赖已就绪"
+msgstr "Dépendances requises prêtes"
+
+msgid "必需依赖已就绪；存在下载失败的组件可重试"
+msgstr "Dépendances requises prêtes ; les téléchargements échoués peuvent être réessayés"
+
+msgid "操作失败：{}"
+msgstr "Échec de l’opération : {}"
+
+msgid "文件 SHA-256 校验失败"
+msgstr "Échec de la vérification SHA-256 du fichier"
+
+msgid "文件大小与清单不符：已丢弃不完整文件，请点击「重试」"
+msgstr "Taille du fichier différente du manifeste : fichier incomplet supprimé ; cliquez sur « Réessayer »"
+
+msgid "本地读写失败"
+msgstr "Échec de lecture/écriture local"
+
+msgid "来源与许可：{} · {}"
+msgstr "Source et licence : {} · {}"
+
+msgid "查看步骤并下载"
+msgstr "Voir les étapes et télécharger"
+
+msgid "校验"
+msgstr "Vérifier"
+
+msgid "正在下载…"
+msgstr "Téléchargement…"
+
+msgid "正在下载并校验可选组件…"
+msgstr "Téléchargement et vérification des composants optionnels…"
+
+msgid "正在下载并校验缺失组件…（可取消；已下载部分保留 .part 可续传）"
+msgstr "Téléchargement et vérification des composants manquants… (annulable ; la partie téléchargée est conservée en .part pour reprise)"
+
+msgid "正在下载必需依赖：可在 设置 → 可选组件与权重 查看进度或取消"
+msgstr "Téléchargement des dépendances requises : suivez la progression ou annulez dans Paramètres → Composants optionnels et poids"
+
+msgid "正在重新校验本地文件…"
+msgstr "Nouvelle vérification des fichiers locaux…"
+
+msgid "没有需要下载的必需依赖"
+msgstr "Aucune dépendance requise à télécharger"
+
+msgid "用户取消"
+msgstr "Annulé par l’utilisateur"
+
+msgid "磁盘可用空间不足"
+msgstr "Espace disque libre insuffisant"
+
+msgid "磁盘空间不足：请释放空间后点击「重试」"
+msgstr "Espace disque insuffisant : libérez de l’espace puis cliquez sur « Réessayer »"
+
+msgid "约 {}"
+msgstr "env. {}"
+
+msgid "缺依赖"
+msgstr "Dépendances manquantes"
+
+msgid "缺依赖 / {} 项待下载"
+msgstr "Dépendances manquantes / {} à télécharger"
+
+msgid "缺失"
+msgstr "Manquant"
+
+msgid "缺失依赖 {} 项，查看详情与下载步骤"
+msgstr "{} dépendances manquantes ; voir détails et étapes de téléchargement"
+
+msgid "缺失：{}"
+msgstr "Manquants : {}"
+
+msgid "缺少 {} 项必需依赖（约 {}）；可选组件（Large）不计入缺失"
+msgstr "{} dépendances requises manquantes (env. {}) ; les composants optionnels (Large) ne comptent pas comme manquants"
+
+msgid "网络连接失败或超时"
+msgstr "Échec ou expiration de la connexion réseau"
+
+msgid "请检查下载目录权限与网络后点击「重试」"
+msgstr "Vérifiez les droits du dossier de téléchargement et le réseau, puis cliquez sur « Réessayer »"
+
+msgid "速率计算中…"
+msgstr "Calcul de la vitesse…"
+
+msgid "重新校验"
+msgstr "Vérifier à nouveau"
+
+msgid "（另 {} 个工件失败）"
+msgstr "({} autres artefacts en échec)"
+
+msgid "[yeban-app] 可选组件：{}"
+msgstr "[yeban-app] Composants optionnels : {}"
+
+msgid "{} / {} · {} · 第 {}/{} 个文件{} · 尝试 {}{}"
+msgstr "{} / {} · {} · fichier {}/{} {} · essai {}{}"
+
+msgid "加载可选组件清单失败：{}（已回退内置清单）"
+msgstr "Échec du chargement du manifeste des composants optionnels : {} (repli sur le manifeste intégré)"
+
+msgid "本次下载：成功 {} 项，失败 {} 项：{}{}"
+msgstr "Ce téléchargement : {} réussis, {} échoués : {}{}"
+
+msgid "缺少：{}"
+msgstr "Manquants : {}"
+
+msgid "音符编辑: {} 步"
+msgstr "Édition des notes : {} étapes"
+
+msgid "音轨级编辑: {} 步"
+msgstr "Édition au niveau piste : {} étapes"
+
+msgid "音轨实体级编辑: {} 步"
+msgstr "Édition de l’entité piste : {} étapes"
+
+msgid "设备链编辑: {} 步"
+msgstr "Édition de chaîne d’effets : {} étapes"
+
+msgid "路由级编辑: {} 步"
+msgstr "Édition du routage : {} étapes"
+
+msgid "段落级编辑: {} 步"
+msgstr "Édition de section : {} étapes"
+
+msgid "场景级编辑: {} 步"
+msgstr "Édition de scène : {} étapes"
+
+# --- placement cue GUI (T-FIX-2020935) ---
+msgid "添加 Cue"
+msgstr "Ajouter un Cue"
+
+msgid "重命名当前 Cue"
+msgstr "Renommer le Cue actuel"
+
+msgid "Cue 新名称"
+msgstr "Nouveau nom du Cue"
+
+msgid "删除当前 Cue"
+msgstr "Supprimer le Cue actuel"
+
+msgid "改Cue"
+msgstr "Renommer le Cue"
+
+# --- T-FIX-2020998: 自动化点拖动同 tick 冲突拒绝 ---
+
+msgid "自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值（含曲线与 id），未修改工程。"
+msgstr "Glisser-déposer du point d’automatisation refusé : le tick {} contient déjà un autre point d’automatisation (valeur {}). Les deux valeurs d’origine (courbe et id compris) ont été conservées ; le projet n’a pas été modifié."
+
+msgid "[yeban-app] 自动化点拖动被拒绝：tick {} 已有另一个自动化点（值 {}），已保留双方原值，未修改工程"
+msgstr "[yeban-app] glisser-déposer du point d’automatisation refusé : le tick {} contient déjà un autre point d’automatisation (valeur {}) ; les deux valeurs d’origine conservées, projet inchangé"
+msgid "输入设备枚举失败：{}"
+msgstr "Échec de l'énumération des périphériques d'entrée : {}"
+
+msgid "等 {} 台"
+msgstr " ({} au total)"
+
+# --- MIDI import receipt summary (T-FIX-2021004) ---
+msgid "（新建 {} 轨 / {} 片段 / {} 音符；跳过空轨 {}、控制轨 {}；未映射 program-change {}，按默认音色播放）"
+msgstr "({} pistes / {} clips / {} notes créés ; {} pistes vides / {} de contrôle ignorées ; program-change non associé {} joué avec le timbre par défaut)"
+
+# --- plugin panel catalog i18n (T-FIX-2021451) ---
+msgid "{} 条精选 · 下载走官方地址，安装包在 {} 下"
+msgstr "{} sélections · téléchargements depuis les sites officiels, installateurs dans {}"
+
+msgid "v未注明"
+msgstr "version non précisée"
+
+msgid "控制器／兼容类：不作组件实例化（VST3 正常现象）"
+msgstr "Classe contrôleur/compatibilité : non instanciée comme composant (cas normal pour VST3)"
+msgid "复制片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能复制；整组均未复制，请先解冻该轨再复制"
+msgstr "Copie refusée : la piste {} est gelée, les clips d’une piste gelée ({}) ne peuvent pas être copiés ; toute la sélection n’a pas été copiée. Dégelez d’abord la piste."
+
+msgid "剪切片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能剪切；整组均未剪切，请先解冻该轨再剪切"
+msgstr "Couper refusé : la piste {} est gelée, les clips d’une piste gelée ({}) ne peuvent pas être coupés ; toute la sélection n’a pas été coupée. Dégelez d’abord la piste."
+
+msgid "粘贴片段被拒：目标轨 {} 已冻结，片段（{}）不能粘贴到冻结轨，请先解冻该轨再粘贴（工程未改动）"
+msgstr "Coller refusé : la piste cible {} est gelée, les clips ({}) ne peuvent pas être collés sur une piste gelée. Dégelez d’abord la piste (projet inchangé)."
+
+msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
+msgstr "Coller sans effet : le presse-papiers ne contient aucun clip copié. Sélectionnez des clips puis appuyez sur Ctrl+C."

@@ -1372,6 +1372,16 @@ pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     }
 }
 
+/// T-FIX-2020977：权威（含 Host MCP 提交/合并/pending）已判脏时，保存状态栏
+/// 必须以权威 dirty 为准立刻切「有未保存改动」，不得被本地保存点推导覆写回「已保存」。
+pub fn refresh_save_status_from_authority(ui: &MainWindow, port: &UndoPort, authority_dirty: bool) {
+    if authority_dirty {
+        set_save_status_fact(ui, SaveStatusFact::Dirty, false);
+        return;
+    }
+    refresh_save_status_after_edit(ui, port);
+}
+
 /// 未保存守卫装配（T-FIX-2020616）：判定前现读文档指纹与提案段摘要，
 /// 并把 pending 披露写进确认对话框。返回提案段是否有未保存改动——
 /// 纯 pending 关闭/切换必须据此提示，不得静默丢失提案。
@@ -1833,10 +1843,14 @@ impl PortOpenProject {
         let zoom = ui.get_roll_ticks_per_pixel() as f32;
         let view_rc = std::rc::Rc::new(view.clone());
         seed_scroll_projection_cache(ui, cache_key, width, zoom, view_rc);
-        if let Some(missing_specs) = self
-            .port
-            .with_project(crate::missing_sounds::extract_sampler_tracks)
-        {
+        let port = &self.port;
+        if let Some(missing_specs) = self.port.with_project(|project| {
+            let snapshot = crate::sfz_load::EmbeddedSfzSnapshot::from_project_and_assets(
+                &project.embedded_samples,
+                |hash| port.asset_bytes_shared(hash),
+            );
+            crate::missing_sounds::extract_sampler_tracks_with_snapshot(project, Some(&snapshot))
+        }) {
             spawn_missing_sounds_for_specs(
                 ui,
                 missing_specs,
@@ -8582,15 +8596,19 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                             ) {
                                 Ok(report) => {
                                     refresh_undo_window(&ui, &port, true);
-                                    report_notice(
-                                        &ui,
-                                        &format!(
-                                            "已从拖入 MIDI 创建片段：{}（{} 音符）",
-                                            source.display(),
-                                            report.notes
-                                        ),
-                                        false,
+                                    let loss_line = report.losses.loss_summary(report.lyrics);
+                                    let mut message = format!(
+                                        "已从拖入 MIDI 创建片段：{}（新建 {} 轨 / {} 片段 / {} 音符）",
+                                        source.display(),
+                                        report.created_tracks,
+                                        report.created_clips,
+                                        report.notes
                                     );
+                                    if !loss_line.is_empty() {
+                                        message.push('；');
+                                        message.push_str(&loss_line);
+                                    }
+                                    report_notice(&ui, &message, !loss_line.is_empty());
                                 }
                                 Err(error) => {
                                     report_notice(
@@ -11617,6 +11635,21 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
+    // 成功 MIDI 导入回执必须直接带可读摘要（新建轨/片段/音符数、跳过空轨/控制轨、
+    // 未映射 Program Change 默认音色披露），不能只显示裸「导入 MIDI 完成」。
+    let import_midi_clause = if ok && action == "import-midi" {
+        crate::trf!(
+            "（新建 {} 轨 / {} 片段 / {} 音符；跳过空轨 {}、控制轨 {}；未映射 program-change {}，按默认音色播放）",
+            field("createdTracks").unwrap_or_else(|| "0".to_owned()),
+            field("createdClips").unwrap_or_else(|| "0".to_owned()),
+            field("notes").unwrap_or_else(|| "0".to_owned()),
+            field("skippedEmptyTracks").unwrap_or_else(|| "0".to_owned()),
+            field("skippedControlTracks").unwrap_or_else(|| "0".to_owned()),
+            field("unmappedProgramChanges").unwrap_or_else(|| "0".to_owned()),
+        )
+    } else {
+        String::new()
+    };
     let master_clause = if ok && action == "export-stems" {
         let skipped_master = field("skipped_master")
             .and_then(|value| value.parse::<usize>().ok())
@@ -11666,11 +11699,11 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     }
     if message.is_empty() {
         format!(
-            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
         )
     } else {
         format!(
-            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
         )
     }
 }
@@ -12393,6 +12426,10 @@ pub(super) struct ExportWavDisclosure {
     pub(super) preflight: ExportPreflightLine,
     pub(super) measurement: ExportMeasurementLine,
     pub(super) result: ExportResultLine,
+    /// 打开弹窗 / 预检 / 导出启动时捕获的未合并提案个数（T-FIX-2020952）：
+    /// 导出只含主分支，个数 > 0 时预检行全程（预检/导出中/完成/取消）
+    /// 附带披露；导出中途合并提案不抹掉本次未包含的事实。
+    pub(super) pending_proposals: usize,
     /// 章节下拉选项的事实形态（`None` = 尚未同步过，不碰模型）。
     pub(super) sections: Option<Vec<ExportSectionOption>>,
 }
@@ -12772,7 +12809,14 @@ impl ExportWavDisclosure {
     /// 按 `lang` 把四行动态披露写进 UI（唯一渲染口径）。
     pub(super) fn render_into(&self, ui: &MainWindow, lang: Language) {
         ui.set_export_wav_range_readout(self.range.render(lang).into());
-        ui.set_export_wav_preflight(self.preflight.render(lang).into());
+        ui.set_export_wav_preflight(
+            crate::open::append_export_pending_warning(
+                &self.preflight.render(lang),
+                self.pending_proposals,
+                lang,
+            )
+            .into(),
+        );
         ui.set_export_wav_measurement(self.measurement.render(lang).into());
         ui.set_export_wav_result(self.result.render(lang).into());
     }
@@ -12794,6 +12838,32 @@ pub(super) fn update_export_wav_disclosure(
         update(&mut disclosure);
         disclosure.render_into(ui, super::current_language());
     });
+}
+
+/// 当前未合并提案个数（与状态栏保存格 / 提案抽屉同源的唯一计数）。
+pub(super) fn pending_proposal_count_snapshot() -> usize {
+    SAVE_STATUS_PENDING_PROPOSALS.with(std::cell::Cell::get)
+}
+
+/// 导出披露用的未合并提案个数：抽屉同步计数与工程提案段计数取大，
+/// 任一面尚未刷新都不得把已有提案报成 0（零披露正是本任务的缺陷）。
+pub(super) fn export_pending_proposal_count(port: Option<&UndoPort>) -> usize {
+    let segment = port.map_or(0, |port| {
+        crate::open::pending_proposal_count(port.proposals().as_deref())
+    });
+    segment.max(pending_proposal_count_snapshot())
+}
+
+/// 捕获当前未合并提案个数进导出披露并重渲染（打开弹窗 / 预检调度 /
+/// 导出启动时调用；导出在飞时不再刷新，保留启动捕获）。
+pub(super) fn capture_export_pending_proposals(ui: &MainWindow, port: Option<&UndoPort>) {
+    let count = export_pending_proposal_count(port);
+    update_export_wav_disclosure(ui, |disclosure| disclosure.pending_proposals = count);
+}
+
+/// 导出披露里捕获的未合并提案个数（完成 / 取消 toast 拼装用）。
+pub(super) fn captured_export_pending_proposals() -> usize {
+    EXPORT_WAV_DISCLOSURE.with(|slot| slot.borrow().pending_proposals)
 }
 
 /// 仅更新范围读数（范围控件变动时调用，其余三行保持原事实）。

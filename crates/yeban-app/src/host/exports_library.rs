@@ -2866,6 +2866,8 @@ pub(super) enum MissingSoundsNotice {
     RetryStillMissing { track_name: String },
     /// T-FIX-2016042：点了「选择本地 SFZ」，选中的文件与当前绑定的是同一条路径。
     LocalPickSamePath { name: String },
+    /// T-FIX-2021006：选中的本地 SFZ 不能发声/缺样本，绑定保持不变。
+    LocalPickInvalid { name: String, reason: String },
 }
 
 impl MissingSoundsNotice {
@@ -2955,6 +2957,7 @@ impl MissingSoundsNotice {
             Self::RetryResolved { track_name } => crate::l9!(lang; format!("重试后「{track_name}」的音源找到了，已从缺失列表里去掉，按播放就有声音。"); format!("Retrying found the sound for “{track_name}”; it's off the missing list now, so press play and you'll hear it."); format!("Après un nouvel essai, le son de « {track_name} » a été trouvé ; il n'est plus dans la liste des sons manquants, appuyez sur lecture et vous l'entendrez."); format!("Al reintentarlo se encontró el sonido de «{track_name}»; ya no está en la lista de faltantes, pulsa reproducir y ya se oirá."); format!("Ao tentar novamente, o som de «{track_name}» foi encontrado; ele saiu da lista de ausentes, então pressione reproduzir e você já o ouvirá."); format!("再試行で「{track_name}」の音源が見つかり、欠落リストから外れました。再生すれば音が鳴ります。"); format!("다시 시도해서 “{track_name}” 음원을 찾았습니다. 누락 목록에서 빠졌으니 재생하면 소리가 납니다."); format!("Повторная попытка нашла звук для «{track_name}»; он убран из списка отсутствующих — нажмите воспроизведение, и звук будет."); format!("Ein erneuter Versuch hat den Sound für „{track_name}“ gefunden; er steht nicht mehr auf der Liste der fehlenden Sounds — drücken Sie Wiedergabe und Sie hören ihn.")),
             Self::RetryStillMissing { track_name } => crate::l9!(lang; format!("「{track_name}」的音源还是没找到。可以先选本地 SFZ，或去音源管理装好后再重试。"); format!("The sound for “{track_name}” is still missing. Pick a local SFZ first, or install it in the Sound Library and retry."); format!("Le son de « {track_name} » est toujours manquant. Choisissez d'abord un SFZ local, ou installez-le dans la bibliothèque de sons puis réessayez."); format!("El sonido de «{track_name}» sigue faltando. Elige primero un SFZ local, o instálalo en la biblioteca de sonidos y reintenta."); format!("O som de «{track_name}» continua ausente. Escolha primeiro um SFZ local, ou instale-o na biblioteca de sons e tente novamente."); format!("「{track_name}」の音源はまだ見つかりません。まずローカル SFZ を選ぶか、音源ライブラリにインストールしてから再試行してください。"); format!("“{track_name}” 음원을 아직 찾지 못했습니다. 먼저 로컬 SFZ를 선택하거나 음원 라이브러리에 설치한 뒤 다시 시도하세요."); format!("Звук для «{track_name}» по-прежнему не найден. Сначала выберите локальный SFZ или установите его в библиотеке и повторите попытку."); format!("Der Sound für „{track_name}“ fehlt weiterhin. Wählen Sie zuerst eine lokale SFZ, oder installieren Sie ihn in der Soundbibliothek und versuchen Sie es erneut.")),
             Self::LocalPickSamePath { name } => crate::l9!(lang; format!("选的就是原来那条路径「{name}」，仍未找到音源。请换一件本地 SFZ，或先下载/装好再回来。"); format!("That's the same path as before (“{name}”), and the sound is still missing. Pick a different local SFZ, or download and install it first."); format!("C'est le même chemin qu'avant (« {name} »), et le son est toujours manquant. Choisissez un autre SFZ local, ou téléchargez-le et installez-le d'abord."); format!("Es la misma ruta que antes («{name}»), y el sonido sigue faltando. Elige otro SFZ local, o descárgalo e instálalo primero."); format!("É o mesmo caminho de antes («{name}»), e o som continua ausente. Escolha outro SFZ local, ou baixe e instale-o primeiro."); format!("選んだのは元のパス「{name}」と同じで、音源はまだ見つかりません。別のローカル SFZ を選ぶか、まずダウンロードしてインストールしてください。"); format!("선택한 경로는 이전과 같은 “{name}”이며 음원을 아직 찾지 못했습니다. 다른 로컬 SFZ를 선택하거나 먼저 다운로드해 설치하세요."); format!("Это тот же путь, что и раньше («{name}»), а звук по-прежнему не найден. Выберите другой локальный SFZ или сначала скачайте и установите его."); format!("Das ist derselbe Pfad wie zuvor („{name}“), und der Sound fehlt weiterhin. Wählen Sie eine andere lokale SFZ, oder laden Sie ihn zuerst herunter und installieren Sie ihn.")),
+            Self::LocalPickInvalid { name, reason } => crate::l9!(lang; format!("无法使用「{name}」：{reason}。已保留当前音源，请选择包含可发声 <region> 且样本齐全的 SFZ。"); format!("Can't use “{name}”: {reason}. The current sound is unchanged; pick an SFZ with playable <region>s and all referenced samples present."); format!("Impossible d'utiliser « {name} » : {reason}. Le son actuel est conservé ; choisissez un SFZ avec des <region> jouables et tous les échantillons référencés présents."); format!("No se puede usar «{name}»: {reason}. El sonido actual no cambia; elige un SFZ con <region> reproducibles y todas las muestras referenciadas presentes."); format!("Não é possível usar «{name}»: {reason}. O som atual foi mantido; escolha um SFZ com <region> tocáveis e todas as amostras referenciadas presentes."); format!("「{name}」は使用できません：{reason}。現在の音源はそのままです。再生可能な <region> と参照サンプルが揃った SFZ を選んでください。"); format!("“{name}”을(를) 사용할 수 없습니다: {reason}. 현재 음원은 그대로 유지됩니다. 재생 가능한 <region>과 참조 샘플이 모두 있는 SFZ를 선택하세요."); format!("Не удаётся использовать «{name}»: {reason}. Текущий звук сохранён; выберите SFZ с воспроизводимыми <region> и всеми указанными сэмплами."); format!("„{name}“ kann nicht verwendet werden: {reason}. Der aktuelle Sound bleibt unverändert; wählen Sie eine SFZ mit spielbaren <region>s und allen referenzierten Samples.")),
         }
     }
 }
@@ -5135,7 +5138,7 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
             let ui = try_upgrade_ui!(weak);
             match &*catalog {
                 Ok(cat) => {
-                    let rows = crate::vst3_catalog::rows(&cat.search(query));
+                    let rows = crate::vst3_catalog::rows(&cat.search(query), current_language());
                     ui.set_vst3_catalog_ids(slint::ModelRc::new(slint::VecModel::from(
                         rows.iter()
                             .map(|row| slint::SharedString::from(row.id.clone()))
@@ -5157,12 +5160,10 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
                             .collect::<Vec<_>>(),
                     )));
                     ui.set_vst3_catalog_status(
-                        format!(
-                            "{} 条精选 · 下载走官方地址，安装包在 {} 下",
+                        crate::vst3_catalog::catalog_status_in(
+                            current_language(),
                             rows.len(),
-                            crate::demo_download::cache_root()
-                                .join("vst3-installers")
-                                .display()
+                            &crate::demo_download::cache_root().join("vst3-installers"),
                         )
                         .into(),
                     );
@@ -7008,6 +7009,8 @@ fn schedule_export_preflight(
     if wav_export_in_flight() {
         return;
     }
+    // T-FIX-2020952：预检调度即刷新未合并提案披露（导出只含主分支）。
+    capture_export_pending_proposals(ui, port.map(|port| &**port));
     let Some(port) = port else {
         return;
     };
@@ -7305,6 +7308,9 @@ pub fn wire_module_actions_with_shared(
                 disclosure.preflight = preflight;
                 disclosure.measurement = ExportMeasurementLine::NotYet;
                 disclosure.result = ExportResultLine::Empty;
+                // T-FIX-2020952：打开即披露未合并提案（本次仅导出主分支）。
+                disclosure.pending_proposals =
+                    export_pending_proposal_count(port_for_seed.as_deref());
             });
             ui.set_export_wav_has_output(false);
             ui.set_export_wav_exporting(wav_export_in_flight());
@@ -7587,6 +7593,9 @@ pub fn wire_module_actions_with_shared(
         let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
         ui.on_export_wav(move || {
             let ui = upgrade_ui!(weak);
+            // T-FIX-2020952：导出启动捕获未合并提案个数，终局 toast 与
+            // 对话框披露同一事实（中途合并/新增不改写本次未包含口径）。
+            capture_export_pending_proposals(&ui, port.as_deref());
             let started = std::time::Instant::now();
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
@@ -8326,7 +8335,12 @@ pub fn wire_module_actions_with_shared(
                         &clipping_warning,
                     );
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            captured_export_pending_proposals(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     if cancelled {
                         // T-FIX-2020895：取消到达终局的同一时刻把 toast 同步
@@ -8335,10 +8349,12 @@ pub fn wire_module_actions_with_shared(
                         // 回执落盘（ok=true）已先 dismiss 旧错误 toast 并补显
                         // 待补显槽，此处 notify 必落可见槽；取消提示若在待补显
                         // 槽也被终局文案覆盖，不会再被回放。
-                        report_export_success(
-                            &ui,
+                        let cancelled_line = crate::open::append_export_pending_warning(
                             &crate::tr!("WAV 导出已取消（未写入目标文件）"),
+                            captured_export_pending_proposals(),
+                            current_language(),
                         );
+                        report_export_success(&ui, &cancelled_line);
                     }
                     module_trace("export-wav", started, &receipt);
                     // T-FIX-2020617：WAV 导出终局后，若有等待中的关闭请求按最新状态续跑。
@@ -8489,7 +8505,14 @@ pub fn wire_module_actions_with_shared(
                     MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
                     apply_module_receipt(&ui, &receipt, ok);
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        // T-FIX-2020952 同根：GUI 导出只含主分支，未合并
+                        // 提案个数随完成 toast 一并披露。
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            pending_proposal_count_snapshot(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     module_trace("export-midi", started, &receipt);
                 });
@@ -8613,7 +8636,14 @@ pub fn wire_module_actions_with_shared(
                 let _ = weak2.upgrade_in_event_loop(move |ui| {
                     apply_module_receipt(&ui, &receipt, ok);
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        // T-FIX-2020952 同根：GUI 导出只含主分支，未合并
+                        // 提案个数随完成 toast 一并披露。
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            pending_proposal_count_snapshot(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     module_trace("export-als", started, &receipt);
                 });
@@ -8699,7 +8729,14 @@ pub fn wire_module_actions_with_shared(
                 let _ = weak2.upgrade_in_event_loop(move |ui| {
                     apply_module_receipt(&ui, &receipt, ok);
                     if let Some(line) = &success_line {
-                        report_export_success(&ui, line);
+                        // T-FIX-2020952 同根：GUI 导出只含主分支，未合并
+                        // 提案个数随完成 toast 一并披露。
+                        let line = crate::open::append_export_pending_warning(
+                            line,
+                            pending_proposal_count_snapshot(),
+                            current_language(),
+                        );
+                        report_export_success(&ui, &line);
                     }
                     module_trace("export-logic", started, &receipt);
                 });
@@ -8734,6 +8771,17 @@ pub fn wire_module_actions_with_shared(
                             )
                         ),
                         format!("notes={}", report.notes),
+                        format!("createdTracks={}", report.created_tracks),
+                        format!("createdClips={}", report.created_clips),
+                        format!("skippedEmptyTracks={}", report.losses.empty_tracks_skipped),
+                        format!(
+                            "skippedControlTracks={}",
+                            report.losses.control_tracks_skipped
+                        ),
+                        format!(
+                            "unmappedProgramChanges={}",
+                            report.losses.unmapped_program_changes
+                        ),
                         format!("audibleNotes={}", report.audible_notes),
                         format!("clippedNotes={}", report.clipped_notes),
                         format!("targetDurationTicks={}", report.target_duration_ticks),
@@ -8979,6 +9027,8 @@ pub fn wire_module_actions_with_shared(
                             required_duration_ticks: report.required_duration_ticks,
                             track_id: report.track_id,
                             clip_id: report.clip_id,
+                            created_tracks: report.created_tracks,
+                            created_clips: report.created_clips,
                             commit: report.commit,
                             origin: report.origin,
                             losses: report.losses,
@@ -10254,6 +10304,18 @@ pub(super) fn markers_to_list_items(
         .collect()
 }
 
+/// placement cue 的展示标题（编号/名称拼合，全空为空串），列表与删除回执共用。
+fn placement_cue_title(cue: &yeban_model::PlacementCue) -> String {
+    let number = cue.number.trim();
+    let name = cue.name.trim();
+    match (number.is_empty(), name.is_empty()) {
+        (false, false) => format!("{number} {name}"),
+        (false, true) => number.to_owned(),
+        (true, false) => name.to_owned(),
+        (true, true) => String::new(),
+    }
+}
+
 /// T-FIX-2020535: placement cue -> jump-list rows。孤儿 cue（placement 已删）
 /// 无 tick 可跳，与 cue-sheet 排除口径一致，不入列。
 pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<MarkerListItem> {
@@ -10268,14 +10330,9 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
         }) else {
             continue;
         };
+        let title = placement_cue_title(cue);
         let number = cue.number.trim();
         let name = cue.name.trim();
-        let title = match (number.is_empty(), name.is_empty()) {
-            (false, false) => format!("{number} {name}"),
-            (false, true) => number.to_owned(),
-            (true, false) => name.to_owned(),
-            (true, true) => String::new(),
-        };
         let position = positions.text(placement.start_tick);
         let display = if title.is_empty() {
             format!(
@@ -10343,6 +10400,90 @@ pub(super) fn placement_cue_jump_tick(project: &YebanProjectV1, list_id: &str) -
         .values()
         .find_map(|track| track.clips.get(&placement_id))
         .map(|placement| placement.start_tick)
+}
+
+/// T-FIX-2020997: 选中的 placement cue 行 -> 仅清除该摆放 cue 的 op 与展示标签。
+/// 只改 `placement_cues`，轨道/摆放/片段池均不触碰；cue 或宿主摆放缺失返回 None。
+pub(super) fn placement_cue_delete_target(
+    project: &YebanProjectV1,
+    list_id: &str,
+) -> Option<(yeban_model::Op, String)> {
+    let placement_id = list_id
+        .strip_prefix(PLACEMENT_CUE_LIST_ID_PREFIX)?
+        .parse::<EntityId>()
+        .ok()?;
+    let cue = project.placement_cues.get(&placement_id)?;
+    let (track_id, track) = project
+        .tracks
+        .iter()
+        .find(|(_, track)| track.clips.contains_key(&placement_id))?;
+    let title = placement_cue_title(cue);
+    let label = if title.is_empty() {
+        track.name.clone()
+    } else {
+        format!("{title} · {}", track.name)
+    };
+    let op = yeban_model::Op::SetClipPlacementCue {
+        track_id: *track_id,
+        placement_id,
+        old_cue: Some(cue.clone()),
+        new_cue: None,
+    };
+    Some((op, label))
+}
+
+pub(super) fn clear_selected_placement_cue(ui: &MainWindow) {
+    if !ui.get_selected_marker_cue_id().is_empty() {
+        ui.set_selected_marker_cue_id("".into());
+    }
+}
+
+/// 标记列表单击 placement cue 行：建立 cue 选中态（UI 高亮）并回执选中对象。
+pub(super) fn select_placement_cue(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    list_id: &str,
+) -> Option<String> {
+    let (_, label) = placement_cue_delete_target(project, list_id)?;
+    ui.set_selected_marker_cue_id(list_id.into());
+    Some(label)
+}
+
+/// Delete 落到已选中的 placement cue：仅删除该 cue（保留轨道与片段，一步撤销）；
+/// 若 cue 已消失则响亮提示并吞掉本次 Delete，绝不回落到删轨/删片段。
+pub(super) fn delete_selected_placement_cue(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    list_id: &str,
+) -> bool {
+    let planned = port.with_project(|project| placement_cue_delete_target(project, list_id));
+    let Some(planned) = planned else {
+        return false;
+    };
+    let Some((op, label)) = planned else {
+        clear_selected_placement_cue(ui);
+        report_notice(
+            ui,
+            "Delete 未执行：选中的 placement cue 已不存在（轨道与片段保持不变）。",
+            true,
+        );
+        return true;
+    };
+    if port
+        .commit_ops(now_ms(), "delete placement cue", vec![op])
+        .is_err()
+    {
+        report_rejected(ui, "删除 placement cue");
+        return false;
+    }
+    clear_selected_placement_cue(ui);
+    refresh_undo_window(ui, port, true);
+    report_notice(
+        ui,
+        &format!("已删除 placement cue「{label}」（轨道与片段保留，Ctrl+Z 可撤销）"),
+        false,
+    );
+    true
 }
 
 /// T-FIX-2020535: 上一个/下一个跳转目标：playback marker 与 placement cue
@@ -10840,6 +10981,10 @@ pub(super) fn apply_action(
         }
         Action::DeleteSelection => {
             let port = some_or_return!(undo, false);
+            let selected_cue = ui.get_selected_marker_cue_id();
+            if !selected_cue.is_empty() {
+                return delete_selected_placement_cue(ui, port, selected_cue.as_str());
+            }
             let selected = selected_ulids_vec(ui);
             let ops = some_or_return!(
                 port.with_project(|project| delete_ops_for(project, &selected)),
@@ -11819,13 +11964,16 @@ pub(super) fn zoom_vertical_step(
     let current_percent = if raw <= 0 { 100 } else { raw as u32 };
     let (target_percent, at_limit) = vertical_zoom_target_percent(current_percent, zoom_in);
     if at_limit {
-        // 极值反馈对称：纵向放大到顶 / 缩到最小都要响亮提示，不再静默（T-FIX-2020267）。
-        let msg = if zoom_in {
-            crate::tr!("纵向已放到最大档位，再放大无效")
-        } else {
-            crate::tr!("纵向已缩到最小档位，再缩小无效")
-        };
-        report_notice(ui, &msg, false);
+        // 极值反馈对称：纵向放大到顶 / 缩到最小都要响亮提示，不再静默
+        // （T-FIX-2020267；与轨道头拖拽撞界共用唯一披露出口）。
+        disclose_track_height_bound(
+            ui,
+            if zoom_in {
+                TrackHeightBound::Max
+            } else {
+                TrackHeightBound::Min
+            },
+        );
         return true;
     }
     if !set_track_height_percent(ui, target_percent) {

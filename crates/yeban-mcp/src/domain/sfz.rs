@@ -3502,6 +3502,13 @@ fn embedded_text_has_include(text: &str, file_name: &str) -> Result<bool, Fault>
 /// 样本键集：`(sample= 原串, 内嵌映射键)` 去重排序集。
 pub(crate) type SampleKeySet = std::collections::BTreeSet<(String, String)>;
 
+/// [`sample_keys`] 的产物：可内嵌的样本键集（`None` = 因 include 等跳过内嵌）
+/// ＋ 必须披露的 SFZ 解析告警（缺失 `#include` 被跳过等）。
+pub(crate) struct SampleKeyScan {
+    pub(crate) keys: Option<(SampleKeySet, SampleKeySet)>,
+    pub(crate) include_warnings: Vec<String>,
+}
+
 /// 一次解析同时算两份样本键集：`triggered` = 当前谱子逐音实际触发的
 /// （内嵌收集的对象）；`declared` = SFZ 全部区域声明的（T-FIX-2020567：
 /// 保存/预检的缺失披露按声明全集算，未触发的缺层样本不得静默假 ok）。
@@ -3511,7 +3518,7 @@ pub(crate) fn sample_keys(
     binding_path: &str,
     filter: &DemandLoadFilter,
     external_shift: i32,
-) -> Result<Option<(SampleKeySet, SampleKeySet)>, Fault> {
+) -> Result<SampleKeyScan, Fault> {
     let triggered = |instrument: &Instrument<'_>| {
         let filter = filter.with_cc_seeds(instrument.cc_defaults());
         let mut triggered: BTreeSet<(String, String)> = BTreeSet::new();
@@ -3535,10 +3542,22 @@ pub(crate) fn sample_keys(
     match sfz_disk_path {
         Some(disk) => {
             let resolution = resolve_include_sources(text, disk)?;
+            let include_warnings: Vec<String> = resolution
+                .as_ref()
+                .map(|(_, issues, _)| {
+                    issues
+                        .iter()
+                        .map(|issue| issue.to_warning().to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
             if let Some((sources, issues, _hits)) = &resolution
                 && (sources.len() > 1 || !issues.is_empty())
             {
-                return Ok(None);
+                return Ok(SampleKeyScan {
+                    keys: None,
+                    include_warnings,
+                });
             }
             let limits = ParseLimits::default();
             let instrument = match resolution.as_ref() {
@@ -3548,7 +3567,10 @@ pub(crate) fn sample_keys(
                 None => parse_text_with_external_shift(text, &limits, external_shift),
             }
             .map_err(|error| sfz_fault(&error))?;
-            Ok(Some(triggered(&instrument)))
+            Ok(SampleKeyScan {
+                keys: Some(triggered(&instrument)),
+                include_warnings,
+            })
         }
         None => {
             let file_name = Path::new(binding_path)
@@ -3556,12 +3578,18 @@ pub(crate) fn sample_keys(
                 .and_then(|name| name.to_str())
                 .unwrap_or("");
             if file_name.is_empty() || embedded_text_has_include(text, file_name)? {
-                return Ok(None);
+                return Ok(SampleKeyScan {
+                    keys: None,
+                    include_warnings: Vec::new(),
+                });
             }
             let instrument =
                 parse_text_with_external_shift(text, &ParseLimits::default(), external_shift)
                     .map_err(|error| sfz_fault(&error))?;
-            Ok(Some(triggered(&instrument)))
+            Ok(SampleKeyScan {
+                keys: Some(triggered(&instrument)),
+                include_warnings: Vec::new(),
+            })
         }
     }
 }

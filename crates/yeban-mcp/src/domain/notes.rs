@@ -2518,9 +2518,10 @@ fn sim_failure_fault(
 
 /// Rewrite a compile fault's attribution to the op the caller actually
 /// submitted: `opIndex` is the submitted index, and a multiselect member
-/// failure names the batch field and the offending id
-/// (ISS-MYA1Z0LN-675E12; previously the expansion position leaked as
-/// `opIndex` and `field`/`received` pointed at the envelope).
+/// failure names the batch field, its element index/path
+/// (`ops[i].placementIds[j]`) and the offending id — never the envelope
+/// `clipId` (ISS-MYA1Z0LN-675E12, ISS-MYB5ZOI0-F7CCCF; previously the
+/// expansion position leaked as `opIndex` and the element was unnamed).
 fn attribute_fault(fault: Fault, origin: &OpOrigin) -> Fault {
     match fault {
         Fault::Domain {
@@ -2533,11 +2534,26 @@ fn attribute_fault(fault: Fault, origin: &OpOrigin) -> Fault {
             }
             if let Some(Value::Object(obj)) = data.as_mut() {
                 obj.insert("opIndex".to_owned(), Value::from(origin.source_index));
-                if let Some((batch_key, id)) = &origin.batch {
+                if let Some((batch_key, batch_index, id)) = &origin.batch {
                     obj.insert("field".to_owned(), Value::from(*batch_key));
+                    obj.insert(
+                        "path".to_owned(),
+                        Value::from(format!(
+                            "ops[{}].{}[{}]",
+                            origin.source_index, batch_key, batch_index
+                        )),
+                    );
                     obj.insert("received".to_owned(), Value::from(id.clone()));
                     obj.insert("batchField".to_owned(), Value::from(*batch_key));
                     obj.insert("batchId".to_owned(), Value::from(id.clone()));
+                    obj.insert("batchIndex".to_owned(), Value::from(*batch_index));
+                    let id_key = if *batch_key == "placementIds" {
+                        "placementId"
+                    } else {
+                        "trackId"
+                    };
+                    obj.entry(id_key.to_owned())
+                        .or_insert_with(|| Value::from(id.clone()));
                 }
             }
             Fault::Domain {
@@ -4434,16 +4450,19 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
 }
 
 /// Where an expanded op came from in the caller's submitted `ops[]`:
-/// the submitted index, plus the batch key/id when it was expanded from
-/// a `placementIds`/`trackIds` multiselect (ISS-MYA1Z0LN-675E12: error
-/// attribution must name the submitted op, not the expansion position).
+/// the submitted index, plus the batch key, element index and id when it
+/// was expanded from a `placementIds`/`trackIds` multiselect
+/// (ISS-MYA1Z0LN-675E12, ISS-MYB5ZOI0-F7CCCF: error attribution must
+/// name the submitted op and exact batch element, not the expansion
+/// position).
 #[derive(Clone, Debug)]
 pub struct OpOrigin {
     /// Index in the caller's submitted `ops[]`.
     pub source_index: usize,
-    /// Batch key (`placementIds`/`trackIds`) and this member's id, when
-    /// expanded from a multiselect op.
-    pub batch: Option<(&'static str, String)>,
+    /// Batch key (`placementIds`/`trackIds`), the element's index in that
+    /// submitted array, and this member's id, when expanded from a
+    /// multiselect op.
+    pub batch: Option<(&'static str, usize, String)>,
 }
 
 /// 同 [`parse_ops`]，空数组类错误按会话语言（ISS-MY9ZQ5B1-D2583A）。
@@ -4485,7 +4504,7 @@ pub fn parse_ops_attributed_with_locale(
                             annotate_parse_failure(
                                 &mut fault,
                                 item,
-                                single.batch.as_ref().map(|(key, _)| *key),
+                                single.batch.as_ref().map(|(key, _, _)| *key),
                             );
                             collect_parse_failure(&mut failures, index, fault, single.batch);
                         }
@@ -4513,7 +4532,7 @@ pub fn parse_ops_attributed_with_locale(
 /// identical errors / a 285246-char response).
 struct ExpandedNoteOp {
     value: Value,
-    batch: Option<(&'static str, String)>,
+    batch: Option<(&'static str, usize, String)>,
 }
 
 /// Bounded sample of affected ids disclosed on a collapsed batch error;
@@ -4564,9 +4583,9 @@ fn collect_parse_failure(
     failures: &mut Vec<CollectedParseFailure>,
     index: usize,
     fault: Fault,
-    batch: Option<(&'static str, String)>,
+    batch: Option<(&'static str, usize, String)>,
 ) {
-    let Some((batch_key, id)) = batch else {
+    let Some((batch_key, _, id)) = batch else {
         failures.push(CollectedParseFailure::plain(index, fault));
         return;
     };
@@ -4701,7 +4720,7 @@ fn expand_batch_note_op(
     }
     let mut seen = BTreeSet::new();
     let mut out = Vec::with_capacity(ids.len());
-    for id_val in ids {
+    for (element_index, id_val) in ids.iter().enumerate() {
         let Some(id_str) = id_val.as_str() else {
             return Err(Fault::invalid_param_msg(locale.render(
                 Msg::OpsBatchEntryNotString,
@@ -4725,7 +4744,7 @@ fn expand_batch_note_op(
         cloned.insert(single_key.to_owned(), Value::from(id_str));
         out.push(ExpandedNoteOp {
             value: Value::Object(cloned),
-            batch: Some((batch_key, id_str.to_owned())),
+            batch: Some((batch_key, element_index, id_str.to_owned())),
         });
     }
     Ok(out)
@@ -4768,6 +4787,9 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "clipId",
                             "placementId",
                             "batchField",
+                            "batchId",
+                            "batchIndex",
+                            "path",
                             "affectedIdCount",
                             "lane",
                             "min",
@@ -4792,6 +4814,9 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                             "unsupportedFields",
                             "supportedFields",
                             "batchField",
+                            "batchId",
+                            "batchIndex",
+                            "path",
                             "affectedIdCount",
                             "affectedIdsSample",
                             "affectedIdsTruncated",
@@ -8017,6 +8042,32 @@ pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bo
         | "ride_decay_s"
         | "bass808_decay_s" => (0.0001, 8.0, false),
         "clap_burst_spacing_s" => (0.001, 0.2, false),
+        "folk_preset" | "folk_morph_target" => (
+            0.0,
+            (yeban_model::builtin_instrument::FOLK_PRESET_NAMES.len() - 1) as f64,
+            true,
+        ),
+        "folk_morph" | "modal_morph" | "synth_morph" => (0.0, 1.0, false),
+        "folk_brightness"
+        | "folk_warmth"
+        | "folk_expressiveness"
+        | "folk_air_rosin"
+        | "timbre_brightness"
+        | "timbre_warmth"
+        | "timbre_hardness"
+        | "timbre_decay"
+        | "timbre_punch"
+        | "timbre_motion" => (-1.0, 1.0, false),
+        "modal_preset" | "modal_morph_target" => (
+            0.0,
+            (yeban_model::builtin_instrument::MODAL_PRESET_NAMES.len() - 1) as f64,
+            true,
+        ),
+        "synth_preset" | "synth_morph_target" => (
+            0.0,
+            (yeban_model::builtin_instrument::SYNTH_PRESET_NAMES.len() - 1) as f64,
+            true,
+        ),
         _ if yeban_model::drums::note_slot(lower.as_str()).is_some()
             || yeban_model::drums::extra_note_slot(lower.as_str()).is_some() =>
         {
@@ -9592,15 +9643,17 @@ fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
                 "reason": "nonFiniteValue",),
         );
     }
-    // ISS-MYCUI330-3FD223: reject non-zero f64 values that silently underflow to 0.0 in f32.
+    // ISS-MYCUI330-3FD223: a nonzero input that narrows to exactly
+    // 0.0 (e.g. a setParam delta of 1e-50) must reject as loudly as
+    // the overflow above, never silently become a no-op that is
+    // indistinguishable from passing 0.
     if number != 0.0 && value == 0.0 {
-        return Err(fault_json!(
-            invalid_param,
-            format!("`{field}` 收窄到 f32 时下溢为 0.0: 输入 {number}"),
-            "field": field,
-            "value": number,
-            "reason": "valueUnderflowsF32",
-        ));
+        return Err(
+            fault_json!(invalid_param, format!("`{field}` 非零但收窄到 f32 后下溢为 0: 输入 {number}; 请传 0 表示不改动, 或传 f32 可表示的非零值 (最小正 subnormal 约 1.4e-45)"), "field": field,
+                "value": number,
+                "narrowedToF32": value.to_string(),
+                "reason": "valueUnderflowsToZero",),
+        );
     }
     Ok(value)
 }
@@ -11874,9 +11927,10 @@ fn op_is_same_value(op: &Op) -> bool {
             new_params,
             ..
         } => old_params == new_params,
-        // T-FIX-2021009：setPlacementCue 同值重复、清除不存在的 cue
-        // （old/new 同为 None）或清已空字段都走同一 no-op 口径，
-        // 不建提交/提案（此前同值报 CONFLICT、更早造 phantom 历史）。
+        // T-FIX-2021009：setPlacementCue 同值重复或清已空字段走
+        // no-op 口径，不建提交/提案（此前同值报 CONFLICT、更早造
+        // phantom 历史）。清除不存在的 cue（old/new 同为 None）自
+        // T-FIX-2021429 起在编译层响亮拒绝，不再到达此处。
         Op::SetClipPlacementCue {
             old_cue, new_cue, ..
         } => old_cue == new_cue,
@@ -12710,6 +12764,142 @@ fn compile_insert_time_ops(
             tick: new_tick,
             old_time_signature: None,
             new_time_signature: Some(time_signature),
+        });
+    }
+
+    // 5) lyrics / markers / chords：同样锚定时间轴的工程级实体随内容整体平移。
+    //    只移 placements/sections/automation/映射点会让歌词、标记、和弦标注
+    //    静默停在原 tick，与移位后的音乐错位（ISS-MYCDRL55-7F1B9B）。
+    if project.lyrics.iter().any(|line| line.start_tick >= at_tick) {
+        let mut new_lines = Vec::with_capacity(project.lyrics.len());
+        for line in &project.lyrics {
+            let mut new_line = line.clone();
+            if line.start_tick >= at_tick {
+                new_line.start_tick = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    line.start_tick,
+                    delta_ticks,
+                    "lyrics.startTick",
+                    at_tick,
+                )?;
+            }
+            new_lines.push(new_line);
+        }
+        // 歌词要求 start_tick 严格升序：负向平移撞上未平移行时整批响亮拒绝，
+        // 不静默合并/丢行。
+        for pair in new_lines.windows(2) {
+            if pair[1].start_tick <= pair[0].start_tick {
+                return Err(fault_json!(invalid_param, format!(
+                        "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让歌词行 {} 与 {} 的起始 tick 不再严格升序（{} 后接 {}）；整批已原子拒绝，未改任何状态",
+                        pair[0].text, pair[1].text, pair[0].start_tick, pair[1].start_tick
+                    ), "reason": "rippleLyricsTickConflict",
+                    "field": "lyrics.startTick",
+                    "tick": pair[1].start_tick,
+                    "conflictingTick": pair[0].start_tick,
+                    "atTick": at_tick,
+                    "deltaTicks": delta_ticks,
+                    "stateChanged": false));
+            }
+        }
+        ops.push(Op::SetLyrics {
+            old_lines: project.lyrics.clone(),
+            new_lines,
+            lrc_text: None,
+        });
+    }
+
+    let mut marker_moves: Vec<(yeban_model::PlaybackMarker, yeban_model::PlaybackMarker)> =
+        Vec::new();
+    for marker in &project.markers {
+        if marker.tick < at_tick {
+            continue;
+        }
+        let new_tick = ripple_shift_tick(
+            INSERT_TIME_KIND,
+            marker.tick,
+            delta_ticks,
+            "markers.tick",
+            at_tick,
+        )?;
+        if new_tick < at_tick
+            && project
+                .markers
+                .iter()
+                .any(|other| other.tick == new_tick && other.id != marker.id)
+        {
+            return Err(fault_json!(invalid_param, format!(
+                    "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让标记 {} 与未平移的标记撞到同一 tick {new_tick}；整批已原子拒绝，未改任何状态",
+                    marker.id
+                ), "reason": "rippleMarkerTickConflict",
+                "field": "markers.tick",
+                "markerId": marker.id.to_canonical_string(),
+                "tick": marker.tick,
+                "conflictingTick": new_tick,
+                "atTick": at_tick,
+                "deltaTicks": delta_ticks,
+                "stateChanged": false));
+        }
+        let mut new_marker = marker.clone();
+        new_marker.tick = new_tick;
+        marker_moves.push((marker.clone(), new_marker));
+    }
+    if delta_ticks > 0 {
+        marker_moves.sort_by_key(|(old, _)| std::cmp::Reverse(old.tick));
+    } else {
+        marker_moves.sort_by_key(|(old, _)| old.tick);
+    }
+    for (old_marker, new_marker) in marker_moves {
+        ops.push(Op::DeletePlaybackMarker { marker: old_marker });
+        ops.push(Op::AddPlaybackMarker { marker: new_marker });
+    }
+
+    if project.chords.iter().any(|chord| {
+        chord.tick >= at_tick
+            || (chord.tick < at_tick && at_tick < chord.tick.saturating_add(chord.duration_ticks))
+    }) {
+        let mut new_chords = Vec::with_capacity(project.chords.len());
+        for chord in &project.chords {
+            let mut new_chord = chord.clone();
+            if chord.tick >= at_tick {
+                new_chord.tick = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    chord.tick,
+                    delta_ticks,
+                    "chords.tick",
+                    at_tick,
+                )?;
+            } else if at_tick < chord.tick.saturating_add(chord.duration_ticks) {
+                // 跨 at_tick 的和弦标注与跨界段落同口径：起点不动、尾部同步
+                // 延长/缩短；时值归零或倒置时响亮拒绝。
+                let old_end = chord.tick.saturating_add(chord.duration_ticks);
+                let new_end = ripple_shift_tick(
+                    INSERT_TIME_KIND,
+                    old_end,
+                    delta_ticks,
+                    "chords.endTick",
+                    at_tick,
+                )?;
+                if new_end <= chord.tick {
+                    return Err(fault_json!(invalid_param, format!(
+                            "`insertTime` 在 tick {at_tick} 平移 {delta_ticks} 会让跨界和弦标注 {} [{}, {}) 时值归零或倒置（新终点 {new_end}）；整批已原子拒绝，未改任何状态",
+                            chord.symbol, chord.tick, old_end
+                        ), "reason": "rippleChordRangeInvalid",
+                        "chordId": chord.id.to_canonical_string(),
+                        "oldStartTick": chord.tick,
+                        "oldEndTick": old_end,
+                        "newEndTick": new_end,
+                        "atTick": at_tick,
+                        "deltaTicks": delta_ticks,
+                        "stateChanged": false));
+                }
+                new_chord.duration_ticks = new_end - chord.tick;
+            }
+            new_chords.push(new_chord);
+        }
+        new_chords.sort_by_key(|chord| (chord.tick, chord.id));
+        ops.push(Op::SetChords {
+            old_chords: project.chords.clone(),
+            new_chords,
         });
     }
 
@@ -14194,6 +14384,25 @@ fn compile_inner_tracked(
                     ));
                 }
                 let new_cue = (!merged.is_empty()).then_some(merged);
+                // T-FIX-2021429（ISS-MYCSFAQU-F12279）：清除不存在的 cue
+                // （从未设置、或已清除后重复清除；old/new 同为 None）
+                // 是删除不存在的目标，必须响亮报错，不得以 success 加
+                // noOp warning 假成功——调用方按 isError 判定会把无效
+                // 操作当成真删除。取代 T-FIX-2021009 对该形态的 no-op
+                // 口径；既有 cue 的同值重写与清已空字段仍走 no-op。
+                if old_cue.is_none() && new_cue.is_none() {
+                    return Err(fault_json!(conflict,
+                        format!(
+                            "placement {placement_id} 没有 cue 可清除（从未设置或已被清除）；重复清除不存在的 cue 已拒绝，整批已原子拒绝，工程状态未变"
+                        ),
+                        "reason": "placementCueNotFound",
+                        "placementId": placement_id.to_canonical_string(),
+                        "trackId": resolved_track_id.to_canonical_string(),
+                        "cueExists": false,
+                        "stateChanged": false,
+                        "nextStep": "先查询该 placement 的 cue 是否存在并核对 placementId；确要新建 cue 请给非空 name/number/notes 或 standby:true",
+                    ));
+                }
                 // 全清到全空（new_cue=None）同样是覆盖既有 cue，不得绕过
                 // overwrite 守卫静默删除（T-FIX-2021419）。
                 if let Some(old) = old_cue.as_ref()
@@ -16875,8 +17084,10 @@ fn duplicate_placement_cue_name_fault(
     introduced: BatchNameKey,
     op_index: usize,
 ) -> Fault {
+    // existingName 报已存 cue 的真实名称（与编号冲突同口径，取终态表），
+    // 不回显提案输入的大小写/首尾空格变体；输入值只进 proposedName。
+    let existing_name = final_names.get(&existing).copied().unwrap_or_default();
     let conflicting_id = existing.id();
-    let existing_name = final_names.get(&existing).copied().unwrap_or(name);
     let conflicting_number = conflicting_id
         .and_then(|id| final_numbers.get(&id).cloned())
         .unwrap_or_default();

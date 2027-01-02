@@ -46,6 +46,7 @@ import { ProjectInfoDialog } from "dialogs/project_info_dialog.slint";
 import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
 import { SmartDownloadDialog } from "dialogs/smart_download_dialog.slint";
+import { OptionalComponentsDialog } from "dialogs/optional_components_dialog.slint";
 import { ConfirmDialogButton } from "dialogs/confirm_dialog_button.slint";
 import { ScrollView } from "std-widgets.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
@@ -505,6 +506,21 @@ export component MainWindow inherits Window {
     callback set-punch-out();
     callback clear-punch();
     callback select-language(string);
+    callback optional-open();
+    callback optional-close();
+    callback optional-download(string);
+    callback optional-cancel(string);
+    callback optional-download-all();
+    callback optional-refresh();
+    callback optional-feature-activate();
+    public function open-optional-components() {
+        root.optional-components-open = true;
+        root.optional-open();
+    }
+    public function close-optional-components() {
+        root.optional-components-open = false;
+        root.optional-close();
+    }
     callback toggle-debug-output();
     callback toggle-github-proxy();
     callback reset-window-layout();
@@ -938,6 +954,28 @@ export component MainWindow inherits Window {
     in-out property <string> sound-library-search: "";
     in-out property <bool> missing-sounds-open: false;
     in-out property <bool> smart-download-open: false;
+    // 通用可选组件依赖管理（T-FIX-2020918）：三态/缺失计数胶囊/引导/设置页一键下载。
+    in-out property <bool> optional-components-open: false;
+    in-out property <bool> optional-banner-visible: false;
+    in-out property <int> optional-missing-count: 0;
+    in-out property <string> optional-banner-steps: "";
+    in-out property <string> optional-download-all-label: "";
+    in-out property <int> optional-missing-required-count: 0;
+    in-out property <bool> optional-busy: false;
+    in-out property <string> optional-dialog-summary: "";
+    in-out property <string> optional-dialog-status: "";
+    in-out property <bool> optional-status-is-error: false;
+    in-out property <string> optional-license-note: "";
+    in-out property <[string]> optional-row-ids: [];
+    in-out property <[string]> optional-row-names: [];
+    in-out property <[string]> optional-row-details: [];
+    in-out property <[string]> optional-row-state-labels: [];
+    in-out property <[int]> optional-row-state-kinds: [];
+    in-out property <[int]> optional-row-percents: [];
+    in-out property <[string]> optional-row-progress: [];
+    in-out property <[string]> optional-row-errors: [];
+    in-out property <bool> optional-stem-ready: false;
+    in-out property <bool> optional-stem-large-ready: false;
     in-out property <string> smart-download-prompt: "";
     in-out property <[string]> smart-download-items: [];
     in-out property <[string]> smart-download-sizes: [];
@@ -1840,7 +1878,14 @@ export component MainWindow inherits Window {
     callback marker-rename(string);
     callback marker-rename-paste-check() -> bool;
     callback marker-rename-validate(string) -> bool;
+    callback cue-add();
+    callback cue-delete();
+    callback cue-rename-begin();
+    callback cue-rename(string);
+    callback cue-rename-paste-check() -> bool;
+    callback cue-rename-validate(string) -> bool;
     in property <[MarkerListItem]> marker-list: [];
+    in-out property <string> selected-marker-cue-id: "";
     callback marker-jump-to(string);
     callback marker-moved(string, int);
     callback set-metronome-volume(int);
@@ -2064,6 +2109,13 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("显示 / 隐藏和弦轨"); activated => { root.command-execute("toggle-chord-lane"); } }
             MenuItem { title: @tr("显示 / 隐藏自动化泳道 ({0}+Shift+A)", ShortcutText.modifier); activated => { root.command-execute("toggle-automation"); } }
             MenuItem { title: @tr("打开提案审核"); activated => { root.open-musical-pr(); } }
+            MenuItem {
+                title: root.optional-stem-ready
+                    ? @tr("Stem Fission 分离（Small 权重已就绪）")
+                    : @tr("Stem Fission 分离（不可用：缺少 Stem Fission Small 权重，请到 设置 → 可选组件与权重 下载）");
+                enabled: root.optional-stem-ready;
+                activated => { root.optional-feature-activate(); }
+            }
             MenuSeparator {}
             MenuItem { title: @tr("网格强度 · 轻（默认）"); activated => { root.command-execute("grid-strength-light"); } }
             MenuItem { title: @tr("网格强度 · 标准"); activated => { root.command-execute("grid-strength-normal"); } }
@@ -2120,6 +2172,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("MIDI 输入..."); activated => { root.open-midi-input-settings(); } }
             MenuItem { title: @tr("MIDI 输出..."); activated => { root.open-midi-output-settings(); } }
             MenuItem { title: @tr("音源管理..."); activated => { root.command-execute("open-sound-library"); } }
+            MenuItem { title: @tr("可选组件与权重..."); activated => { root.open-optional-components(); } }
         }
         Menu {
             title: @tr("帮助");
@@ -2135,12 +2188,20 @@ export component MainWindow inherits Window {
 
     key-handler := FocusScope {
         key-pressed(event) => {
+            if (root.optional-components-open && event.text == Key.Escape) {
+                root.close-optional-components();
+                return accept;
+            }
+            if (root.optional-components-open && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta) {
+                return reject;
+            }
             if (root.sound-library-open
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
                 && (event.text == "\u{9}" || event.text == "\u{19}")) {
                 return reject;
             }
             if ((root.recovery-prompt-open || root.export-wav-open || root.sound-library-open
+                    || root.optional-components-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
@@ -2181,6 +2242,7 @@ export component MainWindow inherits Window {
                 return reject;
             }
             if ((root.recovery-prompt-open || root.export-wav-open || root.sound-library-open
+                    || root.optional-components-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
@@ -2516,7 +2578,14 @@ export component MainWindow inherits Window {
                 marker-rename(value) => { root.marker-rename(value); }
                 marker-rename-paste-check() => { return root.marker-rename-paste-check(); }
                 marker-rename-validate(value) => { return root.marker-rename-validate(value); }
+                cue-add => { root.cue-add(); }
+                cue-delete => { root.cue-delete(); }
+                cue-rename-begin => { root.cue-rename-begin(); }
+                cue-rename(value) => { root.cue-rename(value); }
+                cue-rename-paste-check() => { return root.cue-rename-paste-check(); }
+                cue-rename-validate(value) => { return root.cue-rename-validate(value); }
                 marker-list: root.marker-list;
+                selected-marker-cue-id: root.selected-marker-cue-id;
                 marker-jump-to(id) => { root.marker-jump-to(id); }
                 set-metronome-volume(value) => { root.set-metronome-volume(value); }
                 rewind() => { root.transport-rewind(); }
@@ -2582,6 +2651,104 @@ export component MainWindow inherits Window {
                 open-cmd-palette() => { root.show-cmd-palette = true; }
                 toggle-hotspots() => { root.show-hotspots = !root.show-hotspots; }
             }
+
+            // T-FIX-2020918 顶部缺失依赖横幅与计数胶囊：只计必需件（可选件永不计数）。
+            if root.optional-banner-visible : Rectangle {
+                height: 40px;
+                background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                clip: true;
+
+                HorizontalLayout {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+
+                    pill := Rectangle {
+                        height: 26px;
+                        width: max(128px, pill-label.preferred-width + 24px);
+                        background: Tokens.record-red.with-alpha(0.18);
+                        border-radius: 13px;
+                        border-width: 1px;
+                        border-color: Tokens.record-red;
+                        accessible-role: button;
+                        accessible-id: "optional-missing-pill";
+                        accessible-label: root.optional-missing-count > 0
+                            ? @tr("缺失依赖 {} 项，查看详情与下载步骤", root.optional-missing-count)
+                            : @tr("可选组件依赖");
+                        accessible-action-default => { root.open-optional-components(); }
+                        pill-label := Text {
+                            x: 12px;
+                            y: 0;
+                            width: parent.width - 24px;
+                            height: parent.height;
+                            text: root.optional-missing-count > 0
+                                ? @tr("缺依赖 / {} 项待下载", root.optional-missing-count)
+                                : @tr("缺依赖");
+                            color: Tokens.record-red;
+                            font-size: Tokens.font-size-sm;
+                            font-weight: Tokens.font-weight-semibold;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { root.open-optional-components(); }
+                        }
+                    }
+
+                    Text {
+                        width: max(280px, root.width - 600px);
+                        height: parent.height;
+                        text: root.optional-banner-steps;
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-sm;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Rectangle {
+                        height: 28px;
+                        width: 112px;
+                        background: Tokens.accent;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.gold;
+                        accessible-role: button;
+                        accessible-id: "optional-banner-download-button";
+                        accessible-label: @tr("查看步骤并下载");
+                        accessible-action-default => { root.open-optional-components(); }
+                        Text {
+                            x: 8px;
+                            y: 0;
+                            width: parent.width - 16px;
+                            height: parent.height;
+                            text: @tr("查看步骤并下载");
+                            color: Tokens.bg-void;
+                            font-size: Tokens.font-size-sm;
+                            font-weight: Tokens.font-weight-semibold;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { root.open-optional-components(); }
+                        }
+                    }
+                }
+            }
+
 
             Rectangle {
                 height: 1px;
@@ -5095,6 +5262,35 @@ export component MainWindow inherits Window {
             confirm => { root.smart-download-confirm(); }
             cancel => { root.smart-download-cancel(); }
             enabled-changed(on) => { root.smart-download-enabled-changed(on); }
+        }
+
+        optional-components-dialog := OptionalComponentsDialog {
+            visible: root.optional-components-open;
+            z: 9720;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            row-ids: root.optional-row-ids;
+            row-names: root.optional-row-names;
+            row-details: root.optional-row-details;
+            row-state-labels: root.optional-row-state-labels;
+            row-state-kinds: root.optional-row-state-kinds;
+            row-percents: root.optional-row-percents;
+            row-progress: root.optional-row-progress;
+            row-errors: root.optional-row-errors;
+            missing-required-count: root.optional-missing-required-count;
+            busy: root.optional-busy;
+            summary-text: root.optional-dialog-summary;
+            download-all-label: root.optional-download-all-label;
+            status-text: root.optional-dialog-status;
+            status-is-error: root.optional-status-is-error;
+            license-note: root.optional-license-note;
+            close => { root.close-optional-components(); }
+            download(id) => { root.optional-download(id); }
+            cancel(id) => { root.optional-cancel(id); }
+            download-all => { root.optional-download-all(); }
+            refresh => { root.optional-refresh(); }
         }
 
         missing-sounds-dialog := MissingSoundsDialog {
