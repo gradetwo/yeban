@@ -1541,6 +1541,17 @@ pub fn plan_synthesize(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
 /// `svs_job` 的 plan：按 `want` 分流（状态 / 回执 / 音频）。
 pub fn plan_svs_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let args = parse_svs_job_args(call)?;
+    // ISS-MXT7NLPU-DB5B40: validate target track upfront before any network I/O
+    // or temp file write (including on dryRun).
+    if args.want == SvsWant::Audio
+        && let Some(track_id) = args.track_id
+    {
+        let project = super::require_active(domain)?;
+        let track = project
+            .track(&track_id)
+            .map_err(|error| super::error::from_model("track lookup", &error))?;
+        super::notes::reject_non_content_placement_target(project, track_id, track)?;
+    }
     let config = resolve_config(args.service_url.as_deref())?;
     // ISS-MXSLAGJ0-2B1129: never perform network I/O on dryRun.
     if call.is_dry_run() {
@@ -1605,6 +1616,13 @@ fn plan_svs_audio(
 ) -> Result<Plan, Fault> {
     let part = args.part.clone().unwrap_or_default();
     let take = args.take.unwrap_or(0);
+    if let Some(track_id) = args.track_id {
+        let project = super::require_active(domain)?;
+        let track = project
+            .track(&track_id)
+            .map_err(|error| super::error::from_model("track lookup", &error))?;
+        super::notes::reject_non_content_placement_target(project, track_id, track)?;
+    }
     let status = client.job_status(&args.job_id)?;
     let state = status_state(&status)?;
     if state == "failed" {

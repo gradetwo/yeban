@@ -16554,6 +16554,8 @@ fn duplicate_write_target(
                 }
             }
         }
+        NoteOp::Move { note_id, .. } => Some(("move", format!("note:{note_id}:move"))),
+        NoteOp::Velocity { note_id, .. } => Some(("velocity", format!("note:{note_id}:velocity"))),
         NoteOp::SetClipName { clip_id, .. } => {
             Some((SET_CLIP_NAME_KIND, format!("clip:{clip_id}:name")))
         }

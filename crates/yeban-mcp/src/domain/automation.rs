@@ -1142,6 +1142,22 @@ pub(crate) fn plan_with_cached_digest(
             "hint": "unfreeze the track first (yeban_unfreeze_track), then retry the automation edit",
         ));
     }
+    if (has_point || has_points)
+        && let Some(param_name) = resolved_param_name.as_deref()
+        && is_baked_only_device_param(param_name)
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "device parameter `{param_name}` is baked into the convolution IR and cannot be automated dynamically; edit it statically via yeban_edit_notes setParam instead"
+            ),
+            "reason": "bakedOnlyDeviceParam",
+            "lane": "DeviceParam",
+            "paramName": param_name,
+            "stateChanged": false,
+            "hint": "only conv_ir_gain_db / conv_ir_gain / conv_wet / conv_dry / conv_predelay_s are automatable dynamically",
+        ));
+    }
     let offline_support = if let Some(raw_points) = arguments.get("points") {
         let items = raw_points.as_array().ok_or_else(|| {
             fault_json!(
@@ -2090,6 +2106,29 @@ fn device_param_value_domain(name: &str) -> Option<(f32, f32)> {
         return Some((spec.min as f32, spec.max as f32));
     }
     super::notes::builtin_instrument_param_range(name).map(|(min, max, _)| (min as f32, max as f32))
+}
+
+/// Returns `true` for convolution IR synthesis parameters that are baked into
+/// the IR at plan time and cannot be automated dynamically (`ISS-MY0KO5OF-D0F44D`).
+/// `conv_ir_gain_db` / `conv_ir_gain` remain automatable in offline render.
+fn is_baked_only_device_param(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "conv_ir_preset"
+            | "conv_ir_decay_s"
+            | "conv_ir_decay"
+            | "conv_ir_seed"
+            | "conv_ir_stereo"
+            | "conv_ir_len_s"
+            | "conv_ir_len"
+            | "conv_ir_lowpass_hz"
+            | "conv_ir_lp_hz"
+            | "conv_ir_highpass_hz"
+            | "conv_ir_hp_hz"
+            | "conv_ir_predelay_s"
+            | "conv_ir_pre_delay_s"
+            | "conv_ir_predelay"
+    )
 }
 
 /// 拒绝点对象里 [`AUTOMATION_POINT_FIELDS`] 之外的键。

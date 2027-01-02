@@ -56,6 +56,67 @@ impl MacroPlan {
 /// 单宏最大映射条数上限（ISS-MYCI6RRY-81A527）。
 pub const MAX_MACRO_MAPPINGS: usize = 64;
 
+/// Maximum finite magnitude allowed for a macro mapping depth in target native units
+/// (`ISS-MY1DC7I0-EEB525`).
+pub const MAX_MACRO_DEPTH: f32 = 100_000.0;
+
+/// Reject multi-hop cycles in the macro mapping graph after replacing
+/// `(source_track, source_macro)` with `new_mappings` (`ISS-MXTZPFFF-C731DA`).
+fn reject_macro_mapping_cycle(
+    project: &YebanProjectV1,
+    source_track: EntityId,
+    source_macro: usize,
+    new_mappings: &[MacroMapping],
+) -> Result<(), Fault> {
+    let start = (source_track, source_macro);
+    let mut stack: Vec<(EntityId, usize)> = new_mappings
+        .iter()
+        .filter_map(|m| match m.target {
+            AutomationTarget::Macro {
+                track_id,
+                macro_index,
+            } => Some((track_id, macro_index)),
+            _ => None,
+        })
+        .collect();
+    let mut visited = std::collections::BTreeSet::new();
+    while let Some(node) = stack.pop() {
+        if node == start {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "macro mapping cycle detected involving track {} macro {}",
+                    source_track.to_canonical_string(),
+                    source_macro
+                ),
+                "reason": "macroMappingCycle",
+                "trackId": source_track.to_canonical_string(),
+                "macroIndex": source_macro,
+                "stateChanged": false,
+            ));
+        }
+        if !visited.insert(node) {
+            continue;
+        }
+        if let Some(target_macro) = project
+            .tracks
+            .get(&node.0)
+            .and_then(|t| t.macros.get(node.1))
+        {
+            for m in &target_macro.mappings {
+                if let AutomationTarget::Macro {
+                    track_id,
+                    macro_index,
+                } = m.target
+                {
+                    stack.push((track_id, macro_index));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// 规划一次宏映射的整体替换（`Op::SetMacroMappings`；T-FIX-93 同批，解锁宏映射面板改绑）。
 pub fn plan_set_macro_mappings(
     project: &YebanProjectV1,
@@ -92,9 +153,9 @@ pub fn plan_set_macro_mappings(
     };
     let mut seen_targets = std::collections::BTreeSet::new();
     for (idx, mapping) in new_mappings.iter().enumerate() {
-        if !mapping.depth.is_finite() {
+        if !mapping.depth.is_finite() || mapping.depth.abs() > MAX_MACRO_DEPTH {
             return Err(
-                fault_json!(invalid_param, format!("映射 depth 必须有限, 实际 {}", mapping.depth), "depth": mapping.depth),
+                fault_json!(invalid_param, format!("mapping depth must be finite and within [-{MAX_MACRO_DEPTH}, {MAX_MACRO_DEPTH}], got {}", mapping.depth), "reason": "macroDepthOutOfRange", "depth": mapping.depth, "maxAbsDepth": MAX_MACRO_DEPTH),
             );
         }
         // ISS-MXSZ8PAH-81FFD3: reject self-referential macro mapping (Macro(t,i) -> Macro(t,i)).
@@ -124,6 +185,7 @@ pub fn plan_set_macro_mappings(
             .validate_against(project)
             .map_err(|error| from_model("宏映射目标对账", &error))?;
     }
+    reject_macro_mapping_cycle(project, *track_id, macro_index, &new_mappings)?;
     let old_mappings = track.macros[macro_index].mappings.clone();
     Ok(vec![Op::SetMacroMappings {
         track_id: *track_id,

@@ -8326,6 +8326,21 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 .track(&id)
                 .map_err(|error| error::from_model("音轨查找", &error))?;
             notes::reject_non_content_placement_target(project, id, track)?;
+            // ISS-MXVLKO16-751538: drum patterns emit MIDI notes and must target a MIDI track.
+            if track.kind != yeban_model::TrackKind::Midi {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "track `{id}` has kind {:?}; yeban_generate_drum_pattern requires a Midi track",
+                        track.kind
+                    ),
+                    "reason": "drumPatternRequiresMidiTrack",
+                    "trackId": id.to_canonical_string(),
+                    "trackKind": format!("{:?}", track.kind),
+                    "stateChanged": false,
+                    "hint": "pass a Midi trackId or omit trackId to create a new Midi drum track",
+                ));
+            }
             if preset.bus.is_some() {
                 bus_note = "目标为既有轨，未新建鼓总线（沿用现有路由）".to_owned();
             }
