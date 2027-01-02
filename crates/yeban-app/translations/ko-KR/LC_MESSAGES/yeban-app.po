@@ -9362,3 +9362,33 @@ msgstr "현재 재생 헤드 위치 이전에 이름을 바꿀 마커가 없습�
 
 msgid "要重命名的标记已不存在，未改名。"
 msgstr "이름을 바꿀 마커가 더 이상 존재하지 않습니다. 이름은 변경되지 않았습니다."
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "파형/샘플 편집기 열기 (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "파형/샘플 편집기 열기"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "파형/샘플 편집기 열기 (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "파형 편집기 · 샘플 편집기"
+
+msgid "音频片段波形峰值视图"
+msgstr "오디오 클립 파형 피크 보기"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "파형 피크 없음 · 아래 상태 확인"
+
+msgid "片段信息：{}"
+msgstr "클립 정보: {}"
+
+msgid "波形编辑器状态：{}"
+msgstr "파형 편집기 상태: {}"
+
+msgid "波形编辑器"
+msgstr "파형 편집기"
+
+msgid "波形编辑器 [E]"
+msgstr "파형 편집기 [E]"

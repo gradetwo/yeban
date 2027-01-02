@@ -11552,6 +11552,26 @@ pub(super) fn apply_action(
             true
         }
         Action::ToggleEditor => {
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let audio_selected = undo
+                .and_then(|port| {
+                    port.with_project(|project| {
+                        super::waveform_editor::clip_is_audio(project, selected.as_str())
+                    })
+                })
+                .unwrap_or(false);
+            if audio_selected {
+                // E / P 在音频选区下只负责打开波形/采样编辑器；已打开时保持可见
+                // （重复按 E 不得把入口关掉让用户以为没有入口）。
+                if !ui.get_waveform_editor_open() {
+                    let _ = super::waveform_editor::open_waveform_editor_for_ui(
+                        ui,
+                        undo.map(|port| &**port),
+                        selected.as_str(),
+                    );
+                }
+                return true;
+            }
             if ui.get_show_lower_dock() && ui.get_console_tab() == 0 {
                 ui.set_show_lower_dock(false);
             } else {

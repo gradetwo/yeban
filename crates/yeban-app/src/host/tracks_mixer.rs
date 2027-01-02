@@ -801,6 +801,11 @@ pub(super) fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32)
     );
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     apply_view_domains(ui, &view, width, next.max(0.0), ProjectionDirtyDomains::ALL);
+    // 波形分析批次结束 / 工程重投影后刷新已打开的波形编辑器（有则刷新，
+    // 无则空操作），保证面板峰值与片段编辑结果不会停留在旧快照。
+    let _ = port.with_project(|project| {
+        super::waveform_editor::refresh_active_waveform_editor(ui, project);
+    });
 }
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。

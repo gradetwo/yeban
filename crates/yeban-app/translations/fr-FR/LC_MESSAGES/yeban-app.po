@@ -9362,3 +9362,33 @@ msgstr "Aucun marqueur à renommer à la position de lecture actuelle ou avant"
 
 msgid "要重命名的标记已不存在，未改名。"
 msgstr "Le marqueur à renommer n'existe plus ; le nom n'a pas été modifié."
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "Ouvrir l'éditeur de forme d'onde/échantillon (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "Ouvrir l'éditeur de forme d'onde/échantillon"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "Ouvrir l'éditeur de forme d'onde/échantillon (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "Éditeur de forme d'onde · Éditeur d'échantillon"
+
+msgid "音频片段波形峰值视图"
+msgstr "Vue des crêtes de forme d'onde du clip audio"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "Aucune crête de forme d'onde · voir l'état ci-dessous"
+
+msgid "片段信息：{}"
+msgstr "Infos du clip : {}"
+
+msgid "波形编辑器状态：{}"
+msgstr "État de l'éditeur de forme d'onde : {}"
+
+msgid "波形编辑器"
+msgstr "Éditeur de forme d'onde"
+
+msgid "波形编辑器 [E]"
+msgstr "Éditeur de forme d'onde [E]"

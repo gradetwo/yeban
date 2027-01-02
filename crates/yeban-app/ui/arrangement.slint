@@ -4975,6 +4975,11 @@ export component ArrangementViewport inherits Rectangle {
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-split-playhead"); }
                 }
                 TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-waveform-editor";
+                    label: @tr("打开波形/采样编辑器");
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-open-waveform-editor"); }
+                }
+                TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-delete";
                     label: @tr("删除片段") + root.clip-selection-count-suffix;
                     activate => { root.close-clip-context-menu(); root.execute-action("clip-delete"); }

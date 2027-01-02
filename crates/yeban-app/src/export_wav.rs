@@ -4021,6 +4021,7 @@ mod t20270102_render_solo_mute_tests {
                 micro_timing_ticks: None,
                 slide: None,
                 pitch_bend_curve: Vec::new(),
+                detune_cents: None,
                 syllable: None,
                 phonemes: Vec::new(),
             };

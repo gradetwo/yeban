@@ -2155,6 +2155,10 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
             ui.set_show_lower_dock(true);
             ui.invoke_apply_dock_tab("pianoroll".into());
         }
+        "tab-waveform" | "open-waveform-editor" | "clip-open-waveform-editor" => {
+            let target = ui.get_selected_clip_ulid().to_string();
+            let _ = super::waveform_editor::open_waveform_editor_for_ui(ui, port, target.as_str());
+        }
         "tab-mixer" => {
             ui.set_show_lower_dock(true);
             ui.invoke_apply_dock_tab("mixer".into());
@@ -5450,7 +5454,7 @@ pub fn wire_aether_actions(
         move |tab| {
             if let Some(ui) = w.upgrade() {
                 let index = match tab.as_str() {
-                    "pianoroll" | "piano" => 0,
+                    "pianoroll" | "piano" | "waveform" => 0,
                     "mixer" => 1,
                     "devices" => 2,
                     "stacked" => 3,

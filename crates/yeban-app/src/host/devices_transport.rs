@@ -9098,6 +9098,8 @@ pub fn apply_clip_selection_with_region(
         // T-FIX-2020755：片段选集落点即时刷新状态栏选区格（音符选区刚被
         // 清空，状态栏改报片段选区个数/跨度，不残留旧音符选区或「选区 无」）。
         publish_selection_status_from_project(ui, project, &[]);
+        // 音频片段选集即切换「编辑器」页签到波形面；MIDI/空选集回钢琴卷帘。
+        let _ = super::waveform_editor::sync_selection_editor(ui, project, primary);
     }
 }
 
@@ -10775,6 +10777,8 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             let _ = port.with_project(|project| {
                 let _ = roll_focus_on_clip(&ui, project, clip_ulid.as_str());
                 fill_region_card(&ui, project, clip_ulid.as_str());
+                let _ =
+                    super::waveform_editor::sync_selection_editor(&ui, project, clip_ulid.as_str());
             });
         }
         ui.set_selected_clip_ulids(strings(&[clip_ulid.to_string()]));
@@ -10945,9 +10949,28 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     });
     ui.on_clip_double_click({
         let weak = ui.as_weak();
+        let undo = undo.clone();
         move |clip_ulid| {
             let ui = try_upgrade_ui!(weak);
-            ui.invoke_clip_select(clip_ulid);
+            ui.invoke_clip_select(clip_ulid.clone());
+            let kind = undo.as_deref().and_then(|port| {
+                port.with_project(|project| {
+                    super::waveform_editor::clip_entry_kind(project, clip_ulid.as_str())
+                })
+            });
+            if matches!(kind, Some(super::waveform_editor::WaveformClipKind::Audio)) {
+                let _ = undo.as_deref().and_then(|port| {
+                    port.with_project(|project| {
+                        super::waveform_editor::open_waveform_editor_in_project(
+                            &ui,
+                            project,
+                            clip_ulid.as_str(),
+                        )
+                    })
+                });
+                return;
+            }
+            // MIDI 片段保持既有行为：打开底部钢琴卷帘。
             ui.set_last_edit_surface("roll".into());
             ui.set_show_lower_dock(true);
             ui.set_console_tab(-1);

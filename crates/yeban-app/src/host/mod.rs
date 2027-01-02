@@ -3176,6 +3176,7 @@ pub use tracks_mixer::wire_zoom_controls;
 #[allow(unused_imports)]
 use tracks_mixer::*;
 mod devices_transport;
+mod waveform_editor;
 pub use devices_transport::ArrangementFollow;
 pub use devices_transport::CountInPrior;
 pub use devices_transport::DefaultProposal;

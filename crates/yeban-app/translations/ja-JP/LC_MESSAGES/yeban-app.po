@@ -9362,3 +9362,33 @@ msgstr "現在の再生ヘッド位置以前に名前を変更できるマーカ
 
 msgid "要重命名的标记已不存在，未改名。"
 msgstr "名前を変更するマーカーは存在しません。名前は変更されていません。"
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "波形/サンプルエディタを開く (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "波形/サンプルエディタを開く"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "波形/サンプルエディタを開く (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "波形エディタ · サンプルエディタ"
+
+msgid "音频片段波形峰值视图"
+msgstr "オーディオクリップの波形ピーク表示"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "波形ピークなし · 下の状態を確認"
+
+msgid "片段信息：{}"
+msgstr "クリップ情報：{}"
+
+msgid "波形编辑器状态：{}"
+msgstr "波形エディタの状態：{}"
+
+msgid "波形编辑器"
+msgstr "波形エディタ"
+
+msgid "波形编辑器 [E]"
+msgstr "波形エディタ [E]"

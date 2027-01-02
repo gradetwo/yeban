@@ -9363,3 +9363,33 @@ msgstr "There is no marker at or before the current playhead position to rename"
 
 msgid "要重命名的标记已不存在，未改名。"
 msgstr "The marker to rename no longer exists; the name was not changed."
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "Open Waveform/Sample Editor (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "Open Waveform/Sample Editor"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "Open Waveform/Sample Editor (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "Waveform Editor · Sample Editor"
+
+msgid "音频片段波形峰值视图"
+msgstr "Audio clip waveform peak view"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "No waveform peaks · see status below"
+
+msgid "片段信息：{}"
+msgstr "Clip info: {}"
+
+msgid "波形编辑器状态：{}"
+msgstr "Waveform editor status: {}"
+
+msgid "波形编辑器"
+msgstr "Waveform Editor"
+
+msgid "波形编辑器 [E]"
+msgstr "Waveform Editor [E]"

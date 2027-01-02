@@ -6543,7 +6543,10 @@ impl App {
         } else {
             format!("；{embed_warnings} 条内嵌采样告警")
         };
-        Ok(format!("已保存 {}{missing}{embed_warnings}", path.display()))
+        Ok(format!(
+            "已保存 {}{missing}{embed_warnings}",
+            path.display()
+        ))
     }
 
     /// 写盘成功后接管目标路径的 `.yeban.lock` 会话锁（`:w <新路径>` / 首次保存）。

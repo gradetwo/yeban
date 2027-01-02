@@ -9362,3 +9362,33 @@ msgstr "Não há marcador para renomear na posição atual do playhead ou antes"
 
 msgid "要重命名的标记已不存在，未改名。"
 msgstr "O marcador a renomear não existe mais; o nome não foi alterado."
+
+msgid "打开波形/采样编辑器 (E)"
+msgstr "Abrir editor de forma de onda/amostra (E)"
+
+msgid "打开波形/采样编辑器"
+msgstr "Abrir editor de forma de onda/amostra"
+
+msgid "打开波形/采样编辑器 (Waveform / Sample Editor)"
+msgstr "Abrir editor de forma de onda/amostra (Waveform / Sample Editor)"
+
+msgid "波形编辑器 · 采样编辑器"
+msgstr "Editor de forma de onda · Editor de amostra"
+
+msgid "音频片段波形峰值视图"
+msgstr "Vista de picos da forma de onda do clipe de áudio"
+
+msgid "无波形峰值 · 请查看下方状态"
+msgstr "Sem picos de forma de onda · veja o status abaixo"
+
+msgid "片段信息：{}"
+msgstr "Info do clipe: {}"
+
+msgid "波形编辑器状态：{}"
+msgstr "Status do editor de forma de onda: {}"
+
+msgid "波形编辑器"
+msgstr "Editor de forma de onda"
+
+msgid "波形编辑器 [E]"
+msgstr "Editor de forma de onda [E]"
