@@ -1569,7 +1569,7 @@ pub struct PreparedRegion {
     offset_random: u32,
     /// ⭐ **随机音量**（`amp_random`，dB，缺省 0；本片）。
     amp_random_db: f32,
-    /// ⭐ **振幅键位跟踪量**（`amp_keytrack`，**dB/键**，缺省 0）。
+    /// ⭐ **振幅键位跟踪量**（`amp_keytrack`，**dB/八度**，缺省 0）。
     amp_keytrack: f32,
     /// ⭐ **振幅键位跟踪中心键**（`amp_keycenter`，缺省 60）。口径同
     amp_keycenter: i32,
@@ -1829,7 +1829,7 @@ impl PreparedRegion {
         self.hirand
     }
 
-    /// ⭐ **振幅键位跟踪量**（`amp_keytrack`，**dB/键**，缺省 0；原样）。
+    /// ⭐ **振幅键位跟踪量**（`amp_keytrack`，**dB/八度**，缺省 0；原样）。
     #[must_use]
     pub const fn amp_keytrack(&self) -> f32 {
         self.amp_keytrack

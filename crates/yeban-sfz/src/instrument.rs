@@ -573,13 +573,13 @@ pub const HIRAND_DEFAULT: f32 = 1.0;
 /// ⭐ **`pitch_keytrack` 的规范缺省**：**100**（音分/键）。
 pub const PITCH_KEYTRACK_DEFAULT: i32 = 100;
 
-/// ⭐ **`amp_keytrack` 的规范缺省**：**0**（dB/键）。
+/// ⭐ **`amp_keytrack` 的规范缺省**：**0**（dB/八度）。
 pub const AMP_KEYTRACK_DEFAULT: f32 = 0.0;
 
-/// `amp_keytrack` 的规范取值下界（dB/键；格式页 Range `-96 to 12`）。
+/// `amp_keytrack` 的规范取值下界（dB/八度；格式页 Range `-96 to 12`）。
 pub const AMP_KEYTRACK_MIN: f32 = -96.0;
 
-/// `amp_keytrack` 的规范取值上界（dB/键；格式页 Range `-96 to 12`）。
+/// `amp_keytrack` 的规范取值上界（dB/八度；格式页 Range `-96 to 12`）。
 pub const AMP_KEYTRACK_MAX: f32 = 12.0;
 
 /// ⭐ **`amp_keycenter` 的规范缺省**：**60**。
@@ -833,7 +833,7 @@ pub struct Region<'a> {
     pub amp_veltrack_default_applied: bool,
     /// `amp_velcurve_N`：显式给出的力度 → 归一化振幅点表（规范 Range 0 to 1）。
     pub velocity_curve: Option<VelocityCurve>,
-    /// `amp_keytrack`：键位 → 振幅的跟踪量（**dB/键**，规范范围 -96..=12，缺省 0）。
+    /// `amp_keytrack`：键位 → 振幅的跟踪量（**dB/八度**，规范范围 -96..=12，缺省 0）。
     pub amp_keytrack: f32,
     /// `amp_keycenter`：键位跟踪的中心键（MIDI 号，规范范围 0..=127，缺省 60）。
     pub amp_keycenter: i32,

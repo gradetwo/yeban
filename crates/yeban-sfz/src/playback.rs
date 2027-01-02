@@ -268,7 +268,8 @@ pub fn keytrack_gain_factor(amp_keytrack: f32, amp_keycenter: i32, note: u8) -> 
     if amp_keytrack == 0.0 || i32::from(note) == amp_keycenter {
         return 1.0;
     }
-    let db = f64::from(amp_keytrack) * f64::from(i32::from(note) - amp_keycenter);
+    // SFZ `amp_keytrack` is dB per octave (12 semitones).
+    let db = f64::from(amp_keytrack) * f64::from(i32::from(note) - amp_keycenter) / 12.0;
     (db * std::f64::consts::LOG2_10 / 20.0).exp2() as f32
 }
 
