@@ -2129,6 +2129,11 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
             ui.invoke_focus_shortcut_layer();
             return;
         }
+        if new_name.trim().is_empty() {
+            report_rejected_with_reason(&ui, "轨道重命名", "轨道名不能为空（不能只含空白）");
+            ui.invoke_focus_shortcut_layer();
+            return;
+        }
         let op = yeban_model::ops::Op::SetTrackName {
             track_id: id,
             old_name,

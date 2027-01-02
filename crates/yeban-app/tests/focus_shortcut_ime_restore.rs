@@ -32,6 +32,18 @@ fn declares_track_rename_commit_returns_focus_to_shortcut_layer() {
 }
 
 #[test]
+fn declares_empty_track_rename_reaches_host_rejection_path() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/arrangement.slint");
+    let src = std::fs::read_to_string(&path).expect("arrangement.slint");
+    let flat: String = src.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        !flat.contains("root.rename-draft != \"\"")
+            && flat.contains("root.track-rename(index, root.rename-draft);"),
+        "空串 Enter 不得在 Slint 层被静默跳过，必须交给宿主 track-rename 拒绝披露"
+    );
+}
+
+#[test]
 fn declares_modal_dialogs_trap_keyboard_focus_and_escape_closes() {
     for relative in [
         "ui/dialogs/help_shortcuts.slint",

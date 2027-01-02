@@ -460,8 +460,9 @@ export component ArrangementViewport inherits Rectangle {
     function commit-track-rename() {
         let index = root.rename-track-index;
         if index >= 0 && index < root.tracks.length
-            && root.tracks[index].id == root.rename-track-id
-            && root.rename-draft != "" {
+            && root.tracks[index].id == root.rename-track-id {
+            // 空串与纯空白同口径：一律交给宿主提交，由模型拒绝并响亮披露，
+            // 绝不在此静默吞掉关闭编辑框（ISS-MYC01CXL-40926A）。
             root.track-rename(index, root.rename-draft);
         }
         root.rename-track-id = -1;
