@@ -79,6 +79,8 @@ export component ArrangementViewport inherits Rectangle {
     in property <[length]> section-positions: [];
     in property <[length]> section-widths: [];
     in property <[MarkerListItem]> marker-list: [];
+    // T-FIX-2020936: 同 tick 多条标牌占独立行；空列表 0 行，单行仍为 16px。
+    property <int> marker-chip-rows: root.marker-list.length > 0 ? Math.max(1, root.marker-list[0].stack-rows) : 0;
     callback marker-jump-to(string);
     callback marker-moved(string, int);
     in-out property <int> beats-per-bar: 4;
@@ -643,7 +645,7 @@ export component ArrangementViewport inherits Rectangle {
             // 24px -> 44px（+18px 第二行 + 2px 行距），避免 fr「Développer les accords」/
             // en「Expand Chords」在 248px 默认列宽下被挤成「E...」。轨道区在下方自动顺延。
             height: (root.section-names.length > 0 ? 18px : 0px) + 44px
-                + (root.marker-list.length > 0 ? 16px : 0px)
+                + (root.marker-chip-rows * 16px)
                 + (root.show-chord-track ? 30px : 0px) + 2px;
             background: Theme.persona-bg-panel;
             border-width: 1px;
@@ -837,8 +839,8 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        if root.marker-list.length > 0 : Rectangle {
-                            height: 16px;
+                        if root.marker-chip-rows > 0 : Rectangle {
+                            height: root.marker-chip-rows * 16px;
                             background: transparent;
                         }
 
@@ -1454,18 +1456,22 @@ export component ArrangementViewport inherits Rectangle {
                         }
 
                         Rectangle {
-                            height: root.marker-list.length > 0 ? 16px : 0px;
+                            height: root.marker-chip-rows * 16px;
                             background: Tokens.bg-shell;
                             clip: true;
 
-                            for marker in root.marker-list : Rectangle {
+                            for marker[idx] in root.marker-list : Rectangle {
                                 property <length> marker-x: (marker.tick / Math.max(1, root.ticks-per-pixel)) * 1px - root.scroll-x;
                                 visible: self.marker-x >= -20px && self.marker-x <= parent.width + 20px;
                                 x: self.marker-x + marker-chip-touch.drag-dx;
-                                y: 1px;
+                                y: marker.stack-index * 16px + 1px;
                                 width: Math.max(18px, Math.min(72px, marker-chip-lbl.preferred-width + 8px));
                                 height: 14px;
                                 border-radius: 2px;
+                                accessible-role: button;
+                                accessible-id: "marker-chip-" + idx;
+                                accessible-label: marker.label != "" ? marker.label : "M";
+                                accessible-action-default => { root.marker-jump-to(marker.id); }
                                 background: marker.is-cue
                                     ? (marker-chip-touch.pressed || marker-chip-touch.has-hover
                                         ? Tokens.accent : Tokens.accent.with-alpha(0.72))

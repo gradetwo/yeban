@@ -5567,6 +5567,12 @@ pub fn clipboard_paste_ops_for_entries(
     .map(|(ops, ids, _)| (ops, ids))
 }
 
+type ClipboardPasteOpsWithCues = (
+    Vec<yeban_model::ops::Op>,
+    Vec<yeban_model::EntityId>,
+    Vec<(String, String)>,
+);
+
 fn clipboard_paste_ops_for_entries_with_cues(
     entries: &[(
         yeban_model::project::ClipPoolEntry,
@@ -5582,14 +5588,7 @@ fn clipboard_paste_ops_for_entries_with_cues(
     anchor_track_id: yeban_model::EntityId,
     anchor_tick: u64,
     project: Option<&yeban_model::YebanProjectV1>,
-) -> Result<
-    (
-        Vec<yeban_model::ops::Op>,
-        Vec<yeban_model::EntityId>,
-        Vec<(String, String)>,
-    ),
-    ClipboardPasteError,
-> {
+) -> Result<ClipboardPasteOpsWithCues, ClipboardPasteError> {
     if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
         return Err(ClipboardPasteError::MissingAsset(missing));
     }

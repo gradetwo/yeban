@@ -10337,6 +10337,8 @@ pub(super) fn markers_to_list_items(
                 tick: tick_to_i32_saturating(marker.tick),
                 display: display.into(),
                 is_cue: false,
+                stack_index: 0,
+                stack_rows: 1,
             }
         })
         .collect()
@@ -10403,6 +10405,8 @@ pub(super) fn placement_cues_to_list_items(project: &YebanProjectV1) -> Vec<Mark
                 tick: tick_to_i32_saturating(placement.start_tick),
                 display: display.into(),
                 is_cue: true,
+                stack_index: 0,
+                stack_rows: 1,
             },
         ));
     }
@@ -10421,7 +10425,31 @@ pub(super) fn marker_list_items_for_project(project: &YebanProjectV1) -> Vec<Mar
             .then_with(|| a.is_cue.cmp(&b.is_cue))
             .then_with(|| a.display.as_str().cmp(b.display.as_str()))
     });
+    assign_marker_stack_rows(&mut items);
     items
+}
+
+/// T-FIX-2020936：同 tick 的标记/ cue 依次占独立行，并把全局最大行数透传给
+/// UI（每条均带同一个 `stack_rows`），使标尺标牌区能按需增高且每条都可独立点击。
+pub(super) fn assign_marker_stack_rows(items: &mut [MarkerListItem]) {
+    let mut max_rows = 1usize;
+    let mut start = 0usize;
+    while start < items.len() {
+        let tick = items[start].tick;
+        let mut end = start + 1;
+        while end < items.len() && items[end].tick == tick {
+            end += 1;
+        }
+        max_rows = max_rows.max(end - start);
+        for (row, item) in items[start..end].iter_mut().enumerate() {
+            item.stack_index = i32::try_from(row).unwrap_or(i32::MAX);
+        }
+        start = end;
+    }
+    let max_rows = i32::try_from(max_rows).unwrap_or(i32::MAX);
+    for item in items {
+        item.stack_rows = max_rows;
+    }
 }
 
 /// T-FIX-2020535: cue 行 id -> placement start_tick（跳转目标）。
