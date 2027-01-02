@@ -1643,7 +1643,7 @@ fn plan_svs_audio(
             ),
         );
         write_svs_temp_file(&cache_path, &wav)?;
-        let import = import_audio::plan(project, domain, &import_args)?;
+        let import = import_audio::plan(project, domain, &import_args, domain.locale())?;
         let mut report =
             placement_report(args, &model, &outcome, &cache_display, duration_s, false);
         if let Some(object) = report.as_object_mut() {

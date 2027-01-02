@@ -138,6 +138,23 @@ impl Locale {
         out.push_str(rest);
         out
     }
+
+    /// 一位小数 dB 数值按 locale 格式：fr/es/pt/ru/de 用逗号小数点，
+    /// 其余用点；`signed` 时恒带符号。单位由文案模板携带（ru 用 дБ）。
+    #[must_use]
+    pub fn format_db(self, value: f64, signed: bool) -> String {
+        let text = if signed {
+            format!("{value:+.1}")
+        } else {
+            format!("{value:.1}")
+        };
+        match self {
+            Self::FrFr | Self::EsEs | Self::PtBr | Self::RuRu | Self::DeDe => {
+                text.replace('.', ",")
+            }
+            Self::ZhCn | Self::EnUs | Self::JaJp | Self::KoKr => text,
+        }
+    }
 }
 
 /// 回显上限（字符数）：超长原值只回显前这么多字符并加省略标记，
@@ -546,11 +563,19 @@ pub enum Msg {
     SaveSkippedReason,
     /// T-FIX-2020823: localized placeholder replacement suffix.
     PlaceholderSuffix,
+    /// T-FIX-2021444: highGainHeadroomRisk 累计增益警告（含 autoMax）。
+    HighGainCumulative,
+    /// T-FIX-2021444: highGainHeadroomRisk 累计增益警告（无 autoMax，省略该段并披露）。
+    HighGainCumulativeNoAuto,
+    /// T-FIX-2021444: highGainHeadroomRisk TrackVolume 自动化警告。
+    HighGainAutomation,
+    /// T-FIX-2021444: highGainHeadroomRisk 导入片段增益警告。
+    HighGainImportClip,
 }
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 171] = [
+    pub const ALL: [Self; 175] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
         Self::MovesNotArray,
@@ -722,6 +747,10 @@ impl Msg {
         Self::ProposalNotFoundAction,
         Self::SaveSkippedReason,
         Self::PlaceholderSuffix,
+        Self::HighGainCumulative,
+        Self::HighGainCumulativeNoAuto,
+        Self::HighGainAutomation,
+        Self::HighGainImportClip,
     ];
 
     /// 九语文案，顺序与 [`Locale::ALL`] 一致；`{}` 为顺序占位。
@@ -2600,6 +2629,50 @@ impl Msg {
                 "⛔ заполнители в arguments ({}) необходимо заменить реальными значениями перед вызовом; не повторяйте запрос как есть — исполнение его отклонит",
                 "⛔ Platzhalter in arguments ({}) müssen vor dem Aufruf durch echte Werte ersetzt werden; nicht unverändert erneut senden, die Ausführung wird dies ablehnen",
             ],
+            Self::HighGainCumulative => [
+                "可听轨道 `{}` 的累计正增益提升为 +{} dB（推子 {} dB、autoMax {} dB、片段 +{} dB、设备 +{} dB）；设备内部上限可能硬削波，或主输出可能削波",
+                "audible track `{}` has +{} dB cumulative positive gain boost (fader {} dB, autoMax {} dB, clip +{} dB, devices +{} dB); internal device ceilings may hard-clip or the master may clip",
+                "la piste audible `{}` a un gain positif cumulé de +{} dB (fader {} dB, autoMax {} dB, clip +{} dB, appareils +{} dB) ; les plafonds internes des appareils peuvent écrêter durement ou le master peut écrêter",
+                "la pista audible `{}` tiene un aumento de ganancia positiva acumulada de +{} dB (fader {} dB, autoMax {} dB, clip +{} dB, dispositivos +{} dB); los techos internos de los dispositivos pueden recortar bruscamente o el master puede recortar",
+                "a faixa audível `{}` tem aumento de ganho positivo acumulado de +{} dB (fader {} dB, autoMax {} dB, clipe +{} dB, dispositivos +{} dB); os tetos internos dos dispositivos podem clipar com dureza ou o master pode clipar",
+                "可聴トラック `{}` の累積正ゲインブーストは +{} dB です（フェーダー {} dB、autoMax {} dB、クリップ +{} dB、デバイス +{} dB）。デバイス内部の上限でハードクリップするか、マスターがクリップする可能性があります",
+                "들리는 트랙 `{}`의 누적 양의 게인 부스트는 +{} dB입니다(페이더 {} dB, autoMax {} dB, 클립 +{} dB, 장치 +{} dB). 장치 내부 상한에서 하드 클리핑되거나 마스터가 클리핑될 수 있습니다",
+                "слышимая дорожка `{}` имеет суммарное положительное усиление +{} дБ (фейдер {} дБ, autoMax {} дБ, клип +{} дБ, устройства +{} дБ); внутренние потолки устройств могут жёстко клиппировать, или мастер может клиппировать",
+                "die hörbare Spur `{}` hat eine kumulative positive Verstärkung von +{} dB (Fader {} dB, autoMax {} dB, Clip +{} dB, Geräte +{} dB); interne Gerätegrenzen können hart clippen oder der Master kann clippen",
+            ],
+            Self::HighGainCumulativeNoAuto => [
+                "可听轨道 `{}` 的累计正增益提升为 +{} dB（推子 {} dB、片段 +{} dB、设备 +{} dB；无自动化音量最大值）；设备内部上限可能硬削波，或主输出可能削波",
+                "audible track `{}` has +{} dB cumulative positive gain boost (fader {} dB, clip +{} dB, devices +{} dB; no automation volume maximum); internal device ceilings may hard-clip or the master may clip",
+                "la piste audible `{}` a un gain positif cumulé de +{} dB (fader {} dB, clip +{} dB, appareils +{} dB ; aucun maximum de volume d'automation) ; les plafonds internes des appareils peuvent écrêter durement ou le master peut écrêter",
+                "la pista audible `{}` tiene un aumento de ganancia positiva acumulada de +{} dB (fader {} dB, clip +{} dB, dispositivos +{} dB; sin máximo de volumen de automatización); los techos internos de los dispositivos pueden recortar bruscamente o el master puede recortar",
+                "a faixa audível `{}` tem aumento de ganho positivo acumulado de +{} dB (fader {} dB, clipe +{} dB, dispositivos +{} dB; sem máximo de volume de automação); os tetos internos dos dispositivos podem clipar com dureza ou o master pode clipar",
+                "可聴トラック `{}` の累積正ゲインブーストは +{} dB です（フェーダー {} dB、クリップ +{} dB、デバイス +{} dB。自動化ボリュームの最大値なし）。デバイス内部の上限でハードクリップするか、マスターがクリップする可能性があります",
+                "들리는 트랙 `{}`의 누적 양의 게인 부스트는 +{} dB입니다(페이더 {} dB, 클립 +{} dB, 장치 +{} dB. 자동화 볼륨 최대값 없음). 장치 내부 상한에서 하드 클리핑되거나 마스터가 클리핑될 수 있습니다",
+                "слышимая дорожка `{}` имеет суммарное положительное усиление +{} дБ (фейдер {} дБ, клип +{} дБ, устройства +{} дБ; максимума громкости автоматизации нет); внутренние потолки устройств могут жёстко клиппировать, или мастер может клиппировать",
+                "die hörbare Spur `{}` hat eine kumulative positive Verstärkung von +{} dB (Fader {} dB, Clip +{} dB, Geräte +{} dB; kein Automations-Lautstärkemaximum); interne Gerätegrenzen können hart clippen oder der Master kann clippen",
+            ],
+            Self::HighGainAutomation => [
+                "TrackVolume 自动化写入 +{} dB（超过 +{} dB 余量风险阈值）；导出前请确认主输出峰值",
+                "TrackVolume automation writes +{} dB (above the +{} dB headroom-risk threshold); verify the master peak before export",
+                "l'automation TrackVolume écrit +{} dB (au-dessus du seuil de risque de marge de +{} dB) ; vérifiez le pic du master avant l'export",
+                "la automatización TrackVolume escribe +{} dB (por encima del umbral de riesgo de margen de +{} dB); verifica el pico del master antes de exportar",
+                "a automação TrackVolume grava +{} dB (acima do limiar de risco de margem de +{} dB); verifique o pico do master antes de exportar",
+                "TrackVolume オートメーションの書き込みは +{} dB です（+{} dB のヘッドルームリスク閾値を超過）。エクスポート前にマスターピークを確認してください",
+                "TrackVolume 자동화가 +{} dB를 기록합니다(+{} dB 헤드룸 위험 임계값 초과). 내보내기 전에 마스터 피크를 확인하세요",
+                "автоматизация TrackVolume записывает +{} дБ (выше порога риска запаса +{} дБ); проверьте пик мастера перед экспортом",
+                "die TrackVolume-Automation schreibt +{} dB (über der Headroom-Risikoschwelle von +{} dB); prüfen Sie vor dem Export den Master-Pegel",
+            ],
+            Self::HighGainImportClip => [
+                "导入的音频片段 gainDb 为 +{} dB（超过 +{} dB 余量风险阈值）；导出前请确认主输出峰值",
+                "imported audio clip has gainDb +{} dB (above the +{} dB headroom-risk threshold); verify the master peak before export",
+                "le clip audio importé a un gainDb de +{} dB (au-dessus du seuil de risque de marge de +{} dB) ; vérifiez le pic du master avant l'export",
+                "el clip de audio importado tiene gainDb +{} dB (por encima del umbral de riesgo de margen de +{} dB); verifica el pico del master antes de exportar",
+                "o clipe de áudio importado tem gainDb +{} dB (acima do limiar de risco de margem de +{} dB); verifique o pico do master antes de exportar",
+                "インポートしたオーディオクリップの gainDb は +{} dB です（+{} dB のヘッドルームリスク閾値を超過）。エクスポート前にマスターピークを確認してください",
+                "가져온 오디오 클립의 gainDb는 +{} dB입니다(+{} dB 헤드룸 위험 임계값 초과). 내보내기 전에 마스터 피크를 확인하세요",
+                "импортированный аудиоклип имеет gainDb +{} дБ (выше порога риска запаса +{} дБ); проверьте пик мастера перед экспортом",
+                "der importierte Audioclip hat gainDb +{} dB (über der Headroom-Risikoschwelle von +{} dB); prüfen Sie vor dem Export den Master-Pegel",
+            ],
         }
     }
 
@@ -2709,5 +2782,57 @@ mod tests {
             Locale::ZhCn.render(Msg::MovesTrackIndexOutOfBounds, &["0", "9", "3"]),
             "moves[0].trackIndex 9 越界：显示顺序只有 3 条轨"
         );
+    }
+
+    #[test]
+    fn high_gain_messages_localized_and_no_none_db() {
+        // zh-CN 累计形态（autoMax 缺失）：中文、无 None、点小数。
+        let zh = Locale::ZhCn.render(
+            Msg::HighGainCumulativeNoAuto,
+            &[
+                "Lead",
+                &Locale::ZhCn.format_db(12.0, false),
+                &Locale::ZhCn.format_db(12.0, true),
+                &Locale::ZhCn.format_db(0.0, false),
+                &Locale::ZhCn.format_db(0.0, false),
+            ],
+        );
+        assert!(zh.contains("累计正增益") && zh.contains("+12.0 dB"), "{zh}");
+        assert!(zh.contains("无自动化音量最大值"), "{zh}");
+        assert!(!zh.contains("None"), "{zh}");
+        // de-DE 同形态：德文、逗号小数、无 None，且与 zh/en 逐字不同。
+        let de = Locale::DeDe.render(
+            Msg::HighGainCumulativeNoAuto,
+            &[
+                "Lead",
+                &Locale::DeDe.format_db(12.0, false),
+                &Locale::DeDe.format_db(12.0, true),
+                &Locale::DeDe.format_db(0.0, false),
+                &Locale::DeDe.format_db(0.0, false),
+            ],
+        );
+        assert!(de.contains("kumulative positive Verstärkung"), "{de}");
+        assert!(
+            de.contains("+12,0 dB") && de.contains("kein Automations"),
+            "{de}"
+        );
+        assert!(!de.contains("None") && de != zh, "{de}");
+        // 九语两形态均非英文固定串（en 除外）且不含 None/Some。
+        for locale in Locale::ALL {
+            for msg in [
+                Msg::HighGainCumulative,
+                Msg::HighGainCumulativeNoAuto,
+                Msg::HighGainAutomation,
+                Msg::HighGainImportClip,
+            ] {
+                let text = msg.text(locale);
+                assert!(!text.contains("None") && !text.contains("Some("), "{text}");
+                if locale != Locale::EnUs {
+                    assert_ne!(text, msg.text(Locale::EnUs), "{msg:?} {locale:?}");
+                }
+            }
+        }
+        assert_eq!(Locale::RuRu.format_db(-1.5, true), "-1,5");
+        assert_eq!(Locale::JaJp.format_db(6.0, false), "6.0");
     }
 }

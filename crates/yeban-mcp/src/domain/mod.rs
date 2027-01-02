@@ -5437,6 +5437,7 @@ fn propose_draft_impl(
         &simulated,
         &ops,
         domain.active.as_ref().map(|active| active.path.as_path()),
+        domain.locale(),
     );
     // T-FIX-2021411 (ISS-MYCNAUQ9-725953): the simulated project holds
     // only the mainline, so a section name an open pending proposal
@@ -6840,6 +6841,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             project,
             &compiled,
             domain.active.as_ref().map(|active| active.path.as_path()),
+            domain.locale(),
         );
         let mut warnings = merge_warnings.clone();
         warnings.extend(transform_warnings);
@@ -10540,6 +10542,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
             &after,
             &ops,
             Some(project_path),
+            domain.locale(),
         ));
         if let Some(existing) = data.get("warnings").and_then(Value::as_array) {
             proposal_ws.extend(existing.iter().cloned());
@@ -11075,7 +11078,7 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
 
 fn plan_import_audio(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let import = import_audio::plan(project, domain, &call.arguments)?;
+    let import = import_audio::plan(project, domain, &call.arguments, domain.locale())?;
     Ok(Plan::ImportAudio {
         import: Box::new(import),
     })
@@ -18404,6 +18407,7 @@ fn proposal_warnings(
     project: &YebanProjectV1,
     ops: &[Op],
     project_path: Option<&Path>,
+    locale: Locale,
 ) -> Vec<Value> {
     let mut warnings = effect_param_warnings(ops);
     warnings.extend(effect_param_shadow_warnings_for_project(project, ops));
@@ -18426,7 +18430,7 @@ fn proposal_warnings(
     // 不应当被后续 op 误报为「既有自动化被改指/移除」。
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
     warnings.extend(internal_instrument_automation_warnings(project, ops));
-    warnings.extend(high_gain_headroom_warnings(project, ops));
+    warnings.extend(high_gain_headroom_warnings(project, ops, locale));
     warnings.extend(overlapping_notes_warnings(project, ops));
     warnings.extend(macro_automation_shadow_warnings(base_project, project, ops));
     warnings.extend(sampler_internal_instrument_warnings(project, ops));
@@ -19223,7 +19227,7 @@ fn overlapping_notes_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value
 
 /// Detect excessive cumulative positive static gain boosts (> +6 dB) on audible
 /// tracks touched by the proposal so clipping risks are surfaced before render.
-fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op], locale: Locale) -> Vec<Value> {
     let mut touched_tracks: std::collections::BTreeSet<EntityId> =
         std::collections::BTreeSet::new();
     let mut touched_clips: std::collections::BTreeSet<EntityId> = std::collections::BTreeSet::new();
@@ -19330,10 +19334,29 @@ fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Valu
                 "automationVolumeMaxDb": auto_vol_max_db,
                 "clipGainMaxDb": max_clip_gain_db,
                 "devicePositiveBoostDb": (device_boost_db * 100.0).round() / 100.0,
-                "message": format!(
-                    "audible track `{}` has +{:.1} dB cumulative positive gain boost (fader {:+.1} dB, autoMax {:?} dB, clip +{:.1} dB, devices +{:.1} dB); internal device ceilings may hard-clip or master may clip",
-                    track.name, total_boost_db, track.volume_db, auto_vol_max_db, max_clip_gain_db, device_boost_db
-                ),
+                "message": match auto_vol_max_db {
+                    Some(auto_max) => locale.render(
+                        Msg::HighGainCumulative,
+                        &[
+                            &track.name,
+                            &locale.format_db(total_boost_db, false),
+                            &locale.format_db(f64::from(track.volume_db), true),
+                            &locale.format_db(f64::from(auto_max), true),
+                            &locale.format_db(max_clip_gain_db, false),
+                            &locale.format_db(device_boost_db, false),
+                        ],
+                    ),
+                    None => locale.render(
+                        Msg::HighGainCumulativeNoAuto,
+                        &[
+                            &track.name,
+                            &locale.format_db(total_boost_db, false),
+                            &locale.format_db(f64::from(track.volume_db), true),
+                            &locale.format_db(max_clip_gain_db, false),
+                            &locale.format_db(device_boost_db, false),
+                        ],
+                    ),
+                },
             }));
         }
     }
@@ -21580,6 +21603,7 @@ fn apply_merge(
                 current_project,
                 &ops,
                 Some(current_project_path(domain)),
+                domain.locale(),
             ));
             if ops
                 .iter()
@@ -21627,6 +21651,7 @@ fn apply_merge(
                 &probe,
                 &ops,
                 Some(current_project_path(domain)),
+                domain.locale(),
             ));
             (ops, merge_warnings, false)
         }
@@ -22684,7 +22709,13 @@ mod tests {
             old_val: 0.5,
             new_val: 1.0,
         }];
-        let warnings = proposal_warnings(&project.clone(), &project.clone(), &macro_ops, None);
+        let warnings = proposal_warnings(
+            &project.clone(),
+            &project.clone(),
+            &macro_ops,
+            None,
+            Locale::ZhCn,
+        );
         assert!(
             warnings
                 .iter()
@@ -22714,7 +22745,13 @@ mod tests {
             );
             track.automation_lanes.insert(macro_target, macro_lane);
         }
-        let warnings2 = proposal_warnings(&project.clone(), &project.clone(), &macro_ops, None);
+        let warnings2 = proposal_warnings(
+            &project.clone(),
+            &project.clone(),
+            &macro_ops,
+            None,
+            Locale::ZhCn,
+        );
         assert!(
             warnings2
                 .iter()
@@ -22739,6 +22776,7 @@ mod tests {
                 new_sampler: project.tracks[&lead_id].sampler.clone(),
             }],
             None,
+            Locale::ZhCn,
         );
         assert!(
             warnings3.iter().any(|w| {
@@ -22760,6 +22798,7 @@ mod tests {
                 new_val: 6.0,
             }],
             None,
+            Locale::ZhCn,
         );
         assert!(
             param_warning
@@ -24853,7 +24892,7 @@ mod move_tree_regression_tests {
         // solo 排除：solo Lead 后编辑 Bass。
         let mut project = base.clone();
         project.tracks.get_mut(&lead_id).expect("lead").solo = true;
-        let warnings = proposal_warnings(&base, &project, &vol_edit(bass_id), None);
+        let warnings = proposal_warnings(&base, &project, &vol_edit(bass_id), None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "editOnInaudibleTrack", Some("soloExcluded")),
             "solo-excluded edit must disclose: {warnings:?}"
@@ -24861,7 +24900,7 @@ mod move_tree_regression_tests {
         // master 静音：编辑 Lead。
         let mut project = base.clone();
         project.tracks.get_mut(&master_id).expect("master").mute = true;
-        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None);
+        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "editOnInaudibleTrack", Some("masterMuted")),
             "master-muted edit must disclose: {warnings:?}"
@@ -24873,13 +24912,13 @@ mod move_tree_regression_tests {
             lead.mute = true;
             lead.solo = true;
         }
-        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None);
+        let warnings = proposal_warnings(&base, &project, &vol_edit(lead_id), None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "editOnInaudibleTrack", Some("trackMuted")),
             "mute+solo edit must disclose: {warnings:?}"
         );
         // 可听编辑不报；改 mute 本身不报。
-        let warnings = proposal_warnings(&base, &base, &vol_edit(lead_id), None);
+        let warnings = proposal_warnings(&base, &base, &vol_edit(lead_id), None, Locale::ZhCn);
         assert!(
             !has_code(&warnings, "editOnInaudibleTrack", None),
             "audible edit must not warn: {warnings:?}"
@@ -24891,7 +24930,7 @@ mod move_tree_regression_tests {
             old_mute: true,
             new_mute: false,
         }];
-        let warnings = proposal_warnings(&base, &project, &unmute, None);
+        let warnings = proposal_warnings(&base, &project, &unmute, None, Locale::ZhCn);
         assert!(
             !has_code(&warnings, "editOnInaudibleTrack", None),
             "mute toggle itself must not warn: {warnings:?}"
@@ -24908,7 +24947,7 @@ mod move_tree_regression_tests {
             old_val: 1200.0,
             new_val: 500.0,
         }];
-        let warnings = proposal_warnings(&base, &project, &set_param, None);
+        let warnings = proposal_warnings(&base, &project, &set_param, None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "setParamOnBypassedDevice", None),
             "bypassed setParam must disclose: {warnings:?}"
@@ -24927,7 +24966,7 @@ mod move_tree_regression_tests {
             slot_index: 0,
             previous_device,
         }];
-        let warnings = proposal_warnings(&base, &project, &remove, None);
+        let warnings = proposal_warnings(&base, &project, &remove, None, Locale::ZhCn);
         assert!(
             has_code(&warnings, "removedOnlyInstrument", None),
             "removing only instrument must disclose: {warnings:?}"
@@ -24945,7 +24984,8 @@ mod move_tree_regression_tests {
                 ..yeban_model::TrackV3::default()
             },
         );
-        let warnings = proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None);
+        let warnings =
+            proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None, Locale::ZhCn);
         assert!(
             has_code(
                 &warnings,
@@ -24980,7 +25020,8 @@ mod move_tree_regression_tests {
                 dest_lane: None,
             },
         );
-        let warnings = proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None);
+        let warnings =
+            proposal_warnings(&base, &aux_project, &vol_edit(aux_id), None, Locale::ZhCn);
         assert!(
             !has_code(&warnings, "editOnInaudibleTrack", None),
             "wired AuxReturn fader edit must not warn: {warnings:?}"

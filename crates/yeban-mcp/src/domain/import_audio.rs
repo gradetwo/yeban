@@ -12,11 +12,14 @@ use super::error::{self, Fault};
 use super::extension_pure::{self, ImportSource};
 use super::ids::deterministic_id;
 use super::render::AssetStore;
+use crate::locale::{Locale, Msg};
 use crate::tools::ToolResponse;
 
 /// 一次音频导入的**完整只读规划**（`dryRun` 与真做共用）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudioImport {
+    /// 会话语言（警告 message 本地化用，规划时由调用方传入）。
+    pub locale: Locale,
     /// 将要（或已经）登记进 `clip_pool` 的条目。
     pub clip: ClipPoolEntry,
     /// 将要提交的领域操作（**顺序即施加顺序**：`AddClip` 在 `AddClipPlacement` 之前）。
@@ -256,8 +259,12 @@ impl AudioImport {
                 "blocking": false,
                 "clipId": self.clip.id.to_canonical_string(),
                 "clipGainMaxDb": gain_db,
-                "message": format!(
-                    "imported audio clip has gainDb +{gain_db:.1} dB (> +6.0 dB headroom risk); verify master peak before export"
+                "message": self.locale.render(
+                    Msg::HighGainImportClip,
+                    &[
+                        &self.locale.format_db(f64::from(gain_db), false),
+                        &self.locale.format_db(6.0, false),
+                    ],
                 ),
             }));
         }
@@ -413,11 +420,12 @@ pub fn plan(
     project: &YebanProjectV1,
     assets: &dyn AssetStore,
     arguments: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<AudioImport, Fault> {
     // 显式重链是独立形态（缺失 hash + 新文件路径，不建 clip/摆放），
     // 在普通导入的 name/license/trackId 校验之前分流。
     if arguments.contains_key("relinkMissingAssetHash") {
-        return plan_relink(project, assets, arguments);
+        return plan_relink(project, assets, arguments, locale);
     }
     let missing_before = missing_hashes(project, assets);
     // 目标轨校验前置到入口、读盘/解码之前：坏文件指向非内容轨时报
@@ -532,6 +540,7 @@ pub fn plan(
             project,
             assets,
             RelinkRequest {
+                locale,
                 explicit: false,
                 target: asset,
                 bytes,
@@ -683,6 +692,7 @@ pub fn plan(
 
     let registers_new_bytes = bytes.is_some() && assets.asset(&asset).is_none();
     Ok(AudioImport {
+        locale,
         clip,
         ops,
         placement_track: placement.as_ref().map(|request| request.track),
@@ -772,6 +782,7 @@ fn plan_relink(
     project: &YebanProjectV1,
     assets: &dyn AssetStore,
     arguments: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<AudioImport, Fault> {
     for field in [
         "assetHash",
@@ -877,6 +888,7 @@ fn plan_relink(
         project,
         assets,
         RelinkRequest {
+            locale,
             explicit: true,
             target,
             bytes: Some(bytes),
@@ -893,6 +905,7 @@ fn plan_relink(
 
 /// 一次已校验重链的输入（显式与隐式共用收尾，逻辑只定义一次）。
 struct RelinkRequest<'a> {
+    locale: Locale,
     explicit: bool,
     target: AssetHash,
     bytes: Option<Vec<u8>>,
@@ -913,6 +926,7 @@ fn finish_relink(
     request: RelinkRequest<'_>,
 ) -> Result<AudioImport, Fault> {
     let RelinkRequest {
+        locale,
         explicit,
         target,
         bytes,
@@ -1018,6 +1032,7 @@ fn finish_relink(
     };
     let registers_new_bytes = bytes.is_some() && assets.asset(&target).is_none();
     Ok(AudioImport {
+        locale,
         clip,
         ops,
         placement: None,
