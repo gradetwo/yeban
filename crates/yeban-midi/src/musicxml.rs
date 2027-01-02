@@ -837,9 +837,16 @@ struct NoteBuilder {
     /// T-FIX-2012513：`<unpitched>` 音符（display 音高走
     /// `display_step` / `display_octave`，仅在其上作为音高回退）。
     unpitched: bool,
+    /// T-FIX-2021100：`<tie>` / `<tied>` 标记计数（start / stop / 非法
+    /// type）。只记 stop 无法区分悬空 start 与合法链，畸形 tie 因此
+    /// 曾被静默丢弃；现在每个未兑现标记计一次 `malformed-tie`。
     tie_seen: bool,
-    tie_stop: bool,
-    tied_stop: bool,
+    tie_starts: u8,
+    tie_stops: u8,
+    tie_invalid: u8,
+    tied_starts: u8,
+    tied_stops: u8,
+    tied_invalid: u8,
 }
 
 impl NoteBuilder {
@@ -860,8 +867,12 @@ impl NoteBuilder {
             velocity_override: None,
             unpitched: false,
             tie_seen: false,
-            tie_stop: false,
-            tied_stop: false,
+            tie_starts: 0,
+            tie_stops: 0,
+            tie_invalid: 0,
+            tied_starts: 0,
+            tied_stops: 0,
+            tied_invalid: 0,
         }
     }
 
@@ -878,13 +889,19 @@ impl NoteBuilder {
         }
     }
 
-    /// `true` = 这个音符是延音的**收尾**（`<tie>` 优先；没有 `<tie>` 才看
-    const fn is_tie_stop(&self) -> bool {
+    /// 生效的 tie 标记 `(start 数, stop 数, 非法 type 数)`（`<tie>`
+    /// 优先；没有 `<tie>` 才看 `<notations><tied>`，与既有合并口径一致）。
+    const fn tie_markers(&self) -> (u8, u8, u8) {
         if self.tie_seen {
-            self.tie_stop
+            (self.tie_starts, self.tie_stops, self.tie_invalid)
         } else {
-            self.tied_stop
+            (self.tied_starts, self.tied_stops, self.tied_invalid)
         }
+    }
+
+    /// `true` = 这个音符是延音的**收尾**。
+    const fn is_tie_stop(&self) -> bool {
+        self.tie_markers().1 > 0
     }
 }
 
@@ -946,6 +963,10 @@ struct Parser<'a, const COLLECT_REPORT: bool> {
     /// 当前 part 的惰性连音索引：`(end_tick, key, voice, staff) -> 升序音符下标`。
     tie_end_index: BTreeMap<(u64, u8, u16, u16), TieIndexSlot>,
     tie_indexed_up_to: usize,
+    /// T-FIX-2021100：当前 part 内尚未兑现的 tie start：
+    /// `(key, voice, staff, 期望的 stop 起点 tick) -> start 所在小节下标`。
+    /// stop 命中同键才算兑现；part 结束仍剩下的即悬空 start，逐个披露。
+    pending_tie_starts: BTreeMap<(u8, u16, u16, u64), Vec<Option<usize>>>,
 }
 
 /// 连音结束索引桶：单元素零堆分配，多元素保持升序以匹配逆序查找的最大下标。
@@ -1066,6 +1087,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             measures: Vec::new(),
             tie_end_index: BTreeMap::new(),
             tie_indexed_up_to: 0,
+            pending_tie_starts: BTreeMap::new(),
         }
     }
 
@@ -1163,6 +1185,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             )
         });
         self.tempos.dedup();
+        self.flush_pending_tie_starts();
         let (ignored_elements, ignored_items) =
             finalize_skipped(self.ignored, &self.measures, COLLECT_REPORT);
         let (unsupported_elements, unsupported_items) =
@@ -1190,6 +1213,8 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
     fn on_start(&mut self, name: &'a str, attrs: &'a str) -> Result<(), MusicXmlError> {
         match name {
             "part" => {
+                // 上一个 part 若未正常收尾，其悬空 tie start 先披露。
+                self.flush_pending_tie_starts();
                 self.in_part = true;
                 let id = attr_value(attrs, "id").unwrap_or_default().to_owned();
                 let part_name = self.part_names.get(&id).cloned().unwrap_or_default();
@@ -1290,21 +1315,32 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.interchangeable_depth = self.interchangeable_depth.saturating_add(1);
                 self.count_ignored("interchangeable");
             }
-            "tie" => {
-                if let Some(note) = self.note.as_mut() {
+            "tie" => match self.note.as_mut() {
+                Some(note) => {
                     note.tie_seen = true;
-                    if let Some("stop" | "continue") = attr_value(attrs, "type") {
-                        note.tie_stop = true;
+                    match attr_value(attrs, "type") {
+                        Some("start") => note.tie_starts = note.tie_starts.saturating_add(1),
+                        Some("stop" | "continue") => {
+                            note.tie_stops = note.tie_stops.saturating_add(1);
+                        }
+                        _ => note.tie_invalid = note.tie_invalid.saturating_add(1),
                     }
                 }
-            }
-            "tied" => {
-                if let Some(note) = self.note.as_mut()
-                    && let Some("stop" | "continue") = attr_value(attrs, "type")
-                {
-                    note.tied_stop = true;
-                }
-            }
+                // `<note>` 之外的 tie 无从兑现，不得静默丢弃。
+                None => self.count_unsupported("malformed-tie"),
+            },
+            "tied" => match self.note.as_mut() {
+                Some(note) => match attr_value(attrs, "type") {
+                    Some("start") => note.tied_starts = note.tied_starts.saturating_add(1),
+                    Some("stop" | "continue") => {
+                        note.tied_stops = note.tied_stops.saturating_add(1);
+                    }
+                    // `let-ring` 是合法记谱（非延音合并），不计畸形。
+                    Some("let-ring") => {}
+                    _ => note.tied_invalid = note.tied_invalid.saturating_add(1),
+                },
+                None => self.count_unsupported("malformed-tie"),
+            },
             "dynamics" => {
                 self.in_dynamics = true;
             }
@@ -1423,6 +1459,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.current_measure_idx = None;
             }
             "part" => {
+                self.flush_pending_tie_starts();
                 self.in_part = false;
                 self.current_part_id.clear();
                 self.current_part_name.clear();
@@ -1692,6 +1729,8 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         // 既有披露路径；休止符无音可留，游标不变直接返回。
         let duration = if scaled == 0 {
             if note.pitch().is_none() && !note.unpitched {
+                // 休止符上的 tie 无从兑现，逐个披露。
+                self.count_unhonored_tie_markers(&note);
                 return Ok(());
             }
             1
@@ -1710,6 +1749,10 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         let Some((step, alter, octave)) = note.pitch() else {
             if note.unpitched {
                 self.count_unsupported("unpitched-without-display-pitch");
+            } else {
+                // 休止符上的 tie 无从兑现，逐个披露（cue 音符已整体
+                // 计入 `cue-note`，其 tie 不重复计数）。
+                self.count_unhonored_tie_markers(&note);
             }
             if !note.chord && !note.grace {
                 self.cursor = tick_add(self.cursor, duration)?;
@@ -1718,11 +1761,12 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         };
         let key = apply_transpose(step, alter, octave, self.transpose_semitones)?;
         let tie_stop = note.is_tie_stop();
+        let end = tick_add(note.start_tick, duration)?;
+        self.account_tie_markers(&note, key, end);
         let part = self
             .parts
             .last_mut()
             .ok_or(MusicXmlError::NoteOutsidePart)?;
-        let end = tick_add(note.start_tick, duration)?;
         let mut merged = false;
         if tie_stop {
             if self.tie_indexed_up_to == 0 {
@@ -1918,6 +1962,12 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         } else {
             None
         };
+        self.count_unsupported_at(name, m_idx);
+    }
+
+    /// 同 [`Self::count_unsupported`]，但小节下标由调用方给出（悬空 tie
+    /// start 在 part 结束时才确认未兑现，须回记到 start 所在小节）。
+    fn count_unsupported_at(&mut self, name: &'a str, m_idx: Option<usize>) {
         let entry = self.unsupported.entry(name).or_insert((0, Vec::new()));
         entry.0 += 1;
         if COLLECT_REPORT
@@ -1925,6 +1975,66 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             && entry.1.last() != Some(&idx)
         {
             entry.1.push(idx);
+        }
+    }
+
+    /// T-FIX-2021100：休止符等无音高音符上的 tie 标记全部无从兑现，
+    /// 逐个计入 `malformed-tie`。
+    fn count_unhonored_tie_markers(&mut self, note: &NoteBuilder) {
+        let (starts, stops, invalid) = note.tie_markers();
+        for _ in 0..u32::from(starts) + u32::from(stops) + u32::from(invalid) {
+            self.count_unsupported("malformed-tie");
+        }
+    }
+
+    /// T-FIX-2021100：有音高音符的 tie 记账。stop 必须命中同
+    /// `(key, voice, staff)` 且恰在本音符起点结束的待兑现 start，
+    /// 否则该 stop 无依据（stop-only / pitch 不匹配 / 休止打断）；
+    /// start 登记待兑现，part 结束未兑现的由
+    /// [`Self::flush_pending_tie_starts`] 披露。重复标记与非法 type
+    /// 逐个计数。合并行为本身不变：无 start 背书的 stop 若与前一
+    /// 音符相接仍照旧合并，只是如实披露。
+    fn account_tie_markers(&mut self, note: &NoteBuilder, key: u8, end: u64) {
+        let (starts, stops, invalid) = note.tie_markers();
+        let mut malformed = u32::from(invalid)
+            + u32::from(starts.saturating_sub(1))
+            + u32::from(stops.saturating_sub(1));
+        if stops > 0 {
+            let pending_key = (key, note.voice, note.staff, note.start_tick);
+            match self.pending_tie_starts.get_mut(&pending_key) {
+                Some(measures) => {
+                    measures.pop();
+                    if measures.is_empty() {
+                        self.pending_tie_starts.remove(&pending_key);
+                    }
+                }
+                None => malformed += 1,
+            }
+        }
+        if starts > 0 {
+            let m_idx = if COLLECT_REPORT {
+                self.ensure_measure_idx()
+            } else {
+                None
+            };
+            self.pending_tie_starts
+                .entry((key, note.voice, note.staff, end))
+                .or_default()
+                .push(m_idx);
+        }
+        for _ in 0..malformed {
+            self.count_unsupported("malformed-tie");
+        }
+    }
+
+    /// T-FIX-2021100：part 结束时仍未兑现的 tie start 逐个披露为
+    /// `malformed-tie`（悬空 start / pitch 不匹配 / 休止打断的 start 侧）。
+    fn flush_pending_tie_starts(&mut self) {
+        let pending = std::mem::take(&mut self.pending_tie_starts);
+        for measures in pending.into_values() {
+            for m_idx in measures {
+                self.count_unsupported_at("malformed-tie", m_idx);
+            }
         }
     }
 
