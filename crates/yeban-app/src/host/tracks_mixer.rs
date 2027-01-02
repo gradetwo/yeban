@@ -3301,22 +3301,10 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
         if let Some(original) = crate::autosave::recovery_original_project_path(path) {
             crate::autosave::set_current_target(Some(original));
             clear_autosave_pause_status(ui);
-            announce_autosave_notice(
-                ui,
-                crate::tr!(
-                    "当前会话是从草稿恢复的：后续编辑会继续自动保存到草稿，正式落盘请「保存」或「另存为」"
-                ),
-            );
+            announce_autosave_notice(ui, AutosaveNoticeFact::RecoveredSession);
         } else {
             crate::autosave::set_current_target(None);
-            announce_autosave_notice(
-                ui,
-                format!(
-                    "{}{}",
-                    autosave_paused_status_prefix(),
-                    crate::tr!("当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」")
-                ),
-            );
+            announce_autosave_notice(ui, AutosaveNoticeFact::PausedRecoveredNoTarget);
         }
         return;
     }
@@ -3417,11 +3405,78 @@ pub(super) fn is_autosave_paused_status(text: &str) -> bool {
         || text.starts_with(&autosave_paused_status_prefix())
 }
 
+/// T-FIX-2021015：自动保存常驻提示的语义事实。只存事实、按当前语言渲染；
+/// 运行期切语言时若该提示仍是当前模块回执，则原样重渲染为对应语言，避免
+/// `module-receipt-text` 停在旧语言整句。路径/用户文本（草稿路径）原样保留。
+#[derive(Clone)]
+pub(super) enum AutosaveNoticeFact {
+    PausedNoTarget,
+    PausedRecoveredNoTarget,
+    RecoveredSession,
+    DeferredRecovery { path: String },
+}
+
+impl AutosaveNoticeFact {
+    #[must_use]
+    fn render(&self, lang: crate::cli::Language) -> String {
+        match self {
+            Self::PausedNoTarget => format!(
+                "{}{}",
+                crate::i18n::tr_in(lang, "自动保存已暂停："),
+                crate::i18n::tr_in(
+                    lang,
+                    "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+                )
+            ),
+            Self::PausedRecoveredNoTarget => format!(
+                "{}{}",
+                crate::i18n::tr_in(lang, "自动保存已暂停："),
+                crate::i18n::tr_in(
+                    lang,
+                    "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+                )
+            ),
+            Self::RecoveredSession => crate::i18n::tr_in(
+                lang,
+                "当前会话是从草稿恢复的：后续编辑会继续自动保存到草稿，正式落盘请「保存」或「另存为」",
+            ),
+            Self::DeferredRecovery { path } => crate::i18n::trf_in(
+                lang,
+                "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+                std::slice::from_ref(path),
+            ),
+        }
+    }
+
+    #[must_use]
+    fn is_paused(&self) -> bool {
+        matches!(self, Self::PausedNoTarget | Self::PausedRecoveredNoTarget)
+    }
+}
+
+struct AutosaveNoticeState {
+    fact: AutosaveNoticeFact,
+    rendered: String,
+}
+
+thread_local! {
+    /// 当前常驻自动保存提示语义事实 + 最近一次渲染文本（仅 UI 线程读写）。
+    static AUTOSAVE_NOTICE_STATE: std::cell::RefCell<Option<AutosaveNoticeState>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// 自动保存常驻提示的唯一可见路由（pack256 核实）：`module-status` 原文在
 /// UI 上无显示面，可见行只读 `module-status-text`。提示写进原文留痕；回执
 /// 行为空时同步写进可见行，已有用户动作回执时不覆盖（下一跳回执已收起
 /// 则补上），既不静默也不重演 T-FIX-2016176 的覆盖。
-pub(super) fn announce_autosave_notice(ui: &MainWindow, text: String) {
+pub(super) fn announce_autosave_notice(ui: &MainWindow, fact: AutosaveNoticeFact) {
+    let text = fact.render(current_language());
+    AUTOSAVE_NOTICE_STATE.with(|slot| {
+        *slot.borrow_mut() = Some(AutosaveNoticeState {
+            fact,
+            rendered: text.clone(),
+        });
+    });
     ui.set_module_status(slint::SharedString::from(text.clone()));
     ui.set_module_status_succeeded(true);
     if ui.get_module_status_text().is_empty() {
@@ -3429,27 +3484,50 @@ pub(super) fn announce_autosave_notice(ui: &MainWindow, text: String) {
     }
 }
 
+/// 语言切换时重渲染仍留在底栏回执行的自动保存常驻提示；若期间已被别的
+/// 动作回执覆盖或用户已收起，则丢弃旧事实，不复活已消失提示。
+pub(super) fn refresh_autosave_notice_language(ui: &MainWindow) {
+    let lang = current_language();
+    AUTOSAVE_NOTICE_STATE.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(state) = slot
+            .as_ref()
+            .map(|state| (state.fact.clone(), state.rendered.clone()))
+        else {
+            return;
+        };
+        let (fact, rendered) = state;
+        if ui.get_module_status().as_str() != rendered.as_str() {
+            *slot = None;
+            return;
+        }
+        let next = fact.render(lang);
+        if next == rendered {
+            return;
+        }
+        ui.set_module_status(slint::SharedString::from(next.clone()));
+        if ui.get_module_status_text().as_str() == rendered.as_str() {
+            ui.set_module_status_text(slint::SharedString::from(next.clone()));
+        }
+        if let Some(state) = slot.as_mut() {
+            state.rendered = next;
+        }
+    });
+}
+
 /// 恢复候选未处置的常驻提示（poll 与 tick 两处共用单份定义）。
 pub(super) fn announce_deferred_recovery(ui: &MainWindow, path: &std::path::Path) {
     announce_autosave_notice(
         ui,
-        crate::trf!(
-            "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
-            path.display()
-        ),
+        AutosaveNoticeFact::DeferredRecovery {
+            path: path.display().to_string(),
+        },
     );
 }
 
 /// 把「自动保存已暂停 + 原因」写进模块状态行（T-FIX-2005072，返工 T-FIX-2005336）。
 pub(super) fn announce_autosave_paused(ui: &MainWindow) {
-    announce_autosave_notice(
-        ui,
-        format!(
-            "{}{}",
-            autosave_paused_status_prefix(),
-            crate::tr!("当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始")
-        ),
-    );
+    announce_autosave_notice(ui, AutosaveNoticeFact::PausedNoTarget);
 }
 
 /// 落点确立时清掉 [`announce_autosave_paused`] 写的那条提示（T-FIX-2005072，返工 T-FIX-2005336）。
@@ -3460,6 +3538,12 @@ pub(super) fn clear_autosave_pause_status(ui: &MainWindow) {
         if is_autosave_paused_status(ui.get_module_status_text().as_str()) {
             ui.set_module_status_text(slint::SharedString::from(""));
         }
+        AUTOSAVE_NOTICE_STATE.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            if slot.as_ref().is_some_and(|state| state.fact.is_paused()) {
+                *slot = None;
+            }
+        });
     }
 }
 

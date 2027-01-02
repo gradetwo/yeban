@@ -885,6 +885,55 @@ pub(super) fn refresh_save_status_language(ui: &MainWindow) {
     });
 }
 
+/// 语言切换时重投影底栏的保存状态与常驻提示（单一入口，供 `apply_language`
+/// 统一调用，避免各状态面各写一份重渲染逻辑）：
+/// - 保存格：按保存事实（`SaveStatusFact`）重渲染；
+/// - 结构化模块回执：按当前语言重新 humanize，仅当回执仍是当前底栏内容；
+/// - 自动保存常驻提示：按 `tracks_mixer::AutosaveNoticeFact` 重渲染。
+pub(super) fn refresh_bottom_status_language(ui: &MainWindow) {
+    refresh_save_status_language(ui);
+    refresh_module_receipt_language(ui);
+    super::tracks_mixer::refresh_autosave_notice_language(ui);
+}
+
+struct ModuleReceiptFact {
+    receipt: String,
+    rendered: String,
+}
+
+thread_local! {
+    /// 最近一次写入底栏的结构化回执与当时渲染文本；仅 UI 线程读写。
+    static MODULE_RECEIPT_FACT: std::cell::RefCell<Option<ModuleReceiptFact>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 语言切换时按当前语言重 humanize 仍留在底栏的结构化回执；若期间已被别的
+/// 文案覆盖或用户已收起（`module-status-text` 不再等于当时渲染文本），丢弃旧事实。
+fn refresh_module_receipt_language(ui: &MainWindow) {
+    MODULE_RECEIPT_FACT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some((receipt, rendered)) = slot
+            .as_ref()
+            .map(|fact| (fact.receipt.clone(), fact.rendered.clone()))
+        else {
+            return;
+        };
+        if ui.get_module_status().as_str() != receipt.as_str()
+            || ui.get_module_status_text().as_str() != rendered.as_str()
+        {
+            *slot = None;
+            return;
+        }
+        let next = humanize_module_receipt(&receipt);
+        if next != rendered {
+            ui.set_module_status_text(next.clone().into());
+            if let Some(fact) = slot.as_mut() {
+                fact.rendered = next;
+            }
+        }
+    });
+}
+
 /// 刷新状态栏 pending 提案计数（提案抽屉数据面注入时同步；变化即重渲染保存格）。
 pub(super) fn set_pending_proposal_count(ui: &MainWindow, count: i32) {
     let count = usize::try_from(count).unwrap_or(0);
@@ -11731,8 +11780,15 @@ pub(super) fn apply_module_receipt_with_alerts(
     if ok && ui.get_toast_is_error() {
         crate::toast::dismiss(ui);
     }
+    let human = humanize_module_receipt(receipt);
     ui.set_module_status(receipt.into());
-    ui.set_module_status_text(humanize_module_receipt(receipt).into());
+    ui.set_module_status_text(human.clone().into());
+    MODULE_RECEIPT_FACT.with(|slot| {
+        *slot.borrow_mut() = Some(ModuleReceiptFact {
+            receipt: receipt.to_owned(),
+            rendered: human,
+        });
+    });
     ui.set_module_status_succeeded(ok);
     ui.set_module_clipping_warning(clipping_warning.into());
     ui.set_module_import_losses(import_losses.into());

@@ -11437,7 +11437,7 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
         // T-FIX-2020587：导出弹窗四行披露 + 章节选项按新语言重渲染（不重测、不重导出）；
         // 状态栏保存格与素材池未引用计数按新语言重渲染。
         super::project_io::refresh_export_wav_disclosure_language(ui);
-        super::project_io::refresh_save_status_language(ui);
+        super::project_io::refresh_bottom_status_language(ui);
         if ui.get_musical_pr_open() {
             super::devices_transport::refresh_proposal_drawer_language(ui);
         }
