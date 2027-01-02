@@ -179,6 +179,21 @@ pub struct ExportEndConfig {
     pub end_marker_name: Option<String>,
 }
 
+/// 工程级导出终点解析结果（GUI 导出对话框与 MCP `render_master` 共用同一口径）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportEndPlan {
+    /// 应用 `exportEnd` 后（含 `endPaddingSeconds`）的总帧数。
+    pub frames: u64,
+    /// 时长来源（与 MCP `durationSource` 同值）。
+    pub duration_source: &'static str,
+    /// `marker` 模式找不到目标时的标记名（调用方须响亮披露回退）。
+    pub marker_fallback: Option<String>,
+    /// `fixedDuration` 换算不足 1 帧而被抬到 1 帧（调用方须披露）。
+    pub fixed_duration_min_frame: bool,
+    /// 自然末端帧数（仅当 `exportEnd` 截短内容时为 `Some`，调用方须披露截断）。
+    pub truncated_from: Option<u64>,
+}
+
 /// 顶层扩展 JSON 键常量。
 const KEY_EXPORT_END: &str = "exportEnd";
 const KEY_SFZ_DEFAULT_AMP_VELTRACK: &str = "sfzDefaultAmpVeltrack";
@@ -401,6 +416,78 @@ impl YebanProjectV1 {
         self.unknown_fields
             .get(KEY_EXPORT_END)
             .and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// 按工程 `exportEnd` 配置解析导出总帧数；未配置返回 `None`（调用方沿用自然末端）。
+    /// `natural_frames` 为自然末端帧数（最后音符/片段可闻结尾），三档口径与 MCP
+    /// `resolve_export_duration` 完全一致：fixedDuration 叠加 padding 且至少 1 帧，
+    /// marker 按播放标记/曲式段落末端叠加 padding，lastNote 仅叠加 padding。
+    #[must_use]
+    pub fn resolve_export_end_plan(
+        &self,
+        sample_rate_hz: u32,
+        natural_frames: u64,
+    ) -> Option<ExportEndPlan> {
+        let cfg = self.export_end_config()?;
+        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0)
+            * f64::from(sample_rate_hz))
+        .round() as u64;
+        let mut fixed_duration_min_frame = false;
+        let mut marker_fallback = None;
+        let (frames, duration_source) = match cfg.end_mode {
+            ExportEndMode::FixedDuration => {
+                if let Some(secs) = cfg
+                    .end_duration_seconds
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                {
+                    let derived_frames = (secs * f64::from(sample_rate_hz)).round();
+                    fixed_duration_min_frame = derived_frames < 1.0;
+                    (
+                        (derived_frames as u64).max(1).saturating_add(pad_frames),
+                        "project.exportEnd.fixedDuration",
+                    )
+                } else {
+                    (
+                        natural_frames.saturating_add(pad_frames),
+                        "project.exportEnd.lastNote",
+                    )
+                }
+            }
+            ExportEndMode::Marker => match cfg
+                .end_marker_name
+                .as_deref()
+                .and_then(|name| self.export_end_marker_tick(name))
+            {
+                Some(tick) => (
+                    self.tempo()
+                        .frames_at_tick(tick, crate::ids::PPQ, sample_rate_hz)
+                        .unwrap_or(0)
+                        .saturating_add(pad_frames)
+                        .max(1),
+                    "project.exportEnd.marker",
+                ),
+                None => {
+                    marker_fallback = cfg.end_marker_name;
+                    (
+                        natural_frames.saturating_add(pad_frames),
+                        "project.exportEnd.lastNote",
+                    )
+                }
+            },
+            ExportEndMode::LastNote => (
+                natural_frames.saturating_add(pad_frames),
+                "project.exportEnd.lastNote",
+            ),
+        };
+        let truncated_from =
+            (natural_frames > 0 && frames < natural_frames).then_some(natural_frames);
+        Some(ExportEndPlan {
+            frames,
+            duration_source,
+            marker_fallback,
+            fixed_duration_min_frame,
+            truncated_from,
+        })
     }
 
     /// 写入或清除工程级导出终点配置（REQ-03）。
@@ -710,6 +797,72 @@ mod tests {
         assert_eq!(parsed.master_auto_headroom_peak_db(), Some(7.0));
         assert!(parsed.is_correction_device(corr_id, "EQ"));
         assert!(parsed.is_correction_device(EntityId::new(), "母带·校声"));
+    }
+
+    #[test]
+    fn export_end_plan_fixed_duration_matches_render_master_frames() {
+        let mut project = YebanProjectV1::default();
+        project.set_export_end_config(Some(ExportEndConfig {
+            end_mode: ExportEndMode::FixedDuration,
+            end_padding_seconds: None,
+            end_duration_seconds: Some(1.0),
+            end_marker_name: None,
+        }));
+        let plan = project
+            .resolve_export_end_plan(48_000, 240_000)
+            .expect("fixedDuration plan");
+        assert_eq!(plan.frames, 48_000);
+        assert_eq!(plan.duration_source, "project.exportEnd.fixedDuration");
+        assert_eq!(plan.truncated_from, Some(240_000));
+        assert!(!plan.fixed_duration_min_frame);
+        assert!(plan.marker_fallback.is_none());
+    }
+
+    #[test]
+    fn export_end_plan_padding_last_note_marker_fallback_and_min_frame() {
+        let mut project = YebanProjectV1::default();
+        project.set_export_end_config(Some(ExportEndConfig {
+            end_mode: ExportEndMode::FixedDuration,
+            end_padding_seconds: Some(0.25),
+            end_duration_seconds: Some(1.0),
+            end_marker_name: None,
+        }));
+        let padded = project.resolve_export_end_plan(48_000, 240_000).unwrap();
+        assert_eq!(padded.frames, 60_000);
+        assert_eq!(padded.truncated_from, Some(240_000));
+
+        project.set_export_end_config(Some(ExportEndConfig {
+            end_mode: ExportEndMode::FixedDuration,
+            end_padding_seconds: None,
+            end_duration_seconds: Some(0.000_001),
+            end_marker_name: None,
+        }));
+        let tiny = project.resolve_export_end_plan(48_000, 240_000).unwrap();
+        assert_eq!(tiny.frames, 1);
+        assert!(tiny.fixed_duration_min_frame);
+
+        project.set_export_end_config(Some(ExportEndConfig {
+            end_mode: ExportEndMode::Marker,
+            end_padding_seconds: None,
+            end_duration_seconds: None,
+            end_marker_name: Some("不存在的标记".to_owned()),
+        }));
+        let missing = project.resolve_export_end_plan(48_000, 120_000).unwrap();
+        assert_eq!(missing.frames, 120_000);
+        assert_eq!(missing.duration_source, "project.exportEnd.lastNote");
+        assert_eq!(missing.marker_fallback.as_deref(), Some("不存在的标记"));
+        assert!(missing.truncated_from.is_none());
+
+        project.set_export_end_config(Some(ExportEndConfig {
+            end_mode: ExportEndMode::LastNote,
+            end_padding_seconds: Some(0.5),
+            end_duration_seconds: None,
+            end_marker_name: None,
+        }));
+        let tail = project.resolve_export_end_plan(48_000, 120_000).unwrap();
+        assert_eq!(tail.frames, 144_000);
+        assert_eq!(tail.duration_source, "project.exportEnd.lastNote");
+        assert!(tail.truncated_from.is_none());
     }
 }
 

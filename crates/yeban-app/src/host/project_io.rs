@@ -9368,7 +9368,10 @@ impl ModulePaths {
 /// 工程**可闻末端**的秒数（向上取整到毫秒）——「导出 WAV」时长格的缺省播种值。
 #[must_use]
 pub(super) fn audible_end_seconds(port: Option<&Rc<UndoPort>>, _ui: &MainWindow) -> Option<f64> {
-    port?.with_project(crate::export_wav::project_audible_end_seconds)?
+    port?.with_project(|project| {
+        export_default_end_seconds(project)
+            .or_else(|| crate::export_wav::project_audible_end_seconds(project))
+    })?
 }
 
 /// 导出对话框选项解析出的覆盖参数（`None` = 用后端缺省）。
@@ -9830,6 +9833,150 @@ pub(super) fn export_full_frames(project: &YebanProjectV1, sample_rate_hz: u32) 
     })
 }
 
+/// 工程 `exportEnd` 配置解析计划（`None` = 未配置，沿用自然末端）。
+pub(super) fn export_end_plan_for_gui(
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Option<yeban_model::ExportEndPlan> {
+    project.resolve_export_end_plan(sample_rate_hz, export_full_frames(project, sample_rate_hz))
+}
+
+/// Whole / Custom 留空终点的生效帧数（配置了 `exportEnd` 时以它为准）。
+pub(super) fn export_default_end_frames(
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Option<u64> {
+    export_end_plan_for_gui(project, sample_rate_hz).map(|plan| plan.frames)
+}
+
+/// 同上，按工程采样率换算的秒数（用于播种时长格与范围读数）。
+pub(super) fn export_default_end_seconds(project: &YebanProjectV1) -> Option<f64> {
+    let hz = project.sample_rate().hz();
+    let frames = export_default_end_frames(project, hz)?;
+    let seconds = frames as f64 / f64::from(hz);
+    (seconds.is_finite() && seconds > 0.0).then_some(seconds)
+}
+
+/// 工程 `exportEnd` 生效时的可见披露（截断 / 标记回退 / 最小帧抬高）。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum ExportEndNotice {
+    Truncated {
+        frames: u64,
+        natural: u64,
+        sample_rate: u32,
+    },
+    MarkerFallback {
+        name: Option<String>,
+    },
+    FixedDurationMinFrame,
+    ManualOverride {
+        entered: f64,
+        configured: f64,
+    },
+    CustomOverride {
+        configured: f64,
+    },
+}
+
+impl ExportEndNotice {
+    #[must_use]
+    pub(super) fn render(&self, lang: Language) -> String {
+        match self {
+            Self::Truncated {
+                frames,
+                natural,
+                sample_rate,
+            } => {
+                let end = format_range_seconds(*frames as f64 / f64::from(*sample_rate));
+                let natural = format_range_seconds(*natural as f64 / f64::from(*sample_rate));
+                crate::l9!(lang;
+                    format!("工程 exportEnd 将导出截短至 {end} 秒（自然末端 {natural} 秒）");
+                    format!("project exportEnd cuts the export to {end}s (natural end {natural}s)");
+                    format!("exportEnd du projet coupe l'export à {end} s (fin naturelle {natural} s)");
+                    format!("exportEnd del proyecto recorta la exportación a {end} s (final natural {natural} s)");
+                    format!("exportEnd do projeto corta a exportação em {end} s (fim natural {natural} s)");
+                    format!("プロジェクトの exportEnd により書き出しは {end} 秒に切り詰められます（自然終端 {natural} 秒）");
+                    format!("프로젝트 exportEnd로 내보내기가 {end}초로 잘립니다(자연 끝 {natural}초)");
+                    format!("exportEnd проекта обрезает экспорт до {end} с (естественный конец {natural} с)");
+                    format!("Projekt-exportEnd kürzt den Export auf {end} s (natürliches Ende {natural} s)"))
+            }
+            Self::MarkerFallback { name } => {
+                let name = name.as_deref().unwrap_or("");
+                crate::l9!(lang;
+                    format!("工程 exportEnd 标记 `{name}` 未找到，已回退为最后音符终点");
+                    format!("project exportEnd marker `{name}` was not found; fell back to the last-note end");
+                    format!("le marqueur exportEnd `{name}` du projet est introuvable ; retour à la fin de la dernière note");
+                    format!("no se encontró el marcador exportEnd `{name}`; se volvió al final de la última nota");
+                    format!("marcador exportEnd `{name}` não encontrado; revertido para o fim da última nota");
+                    format!("プロジェクトの exportEnd マーカー `{name}` が見つからないため、最後の音符の終端に戻しました");
+                    format!("프로젝트 exportEnd 마커 `{name}`을(를) 찾지 못해 마지막 노트 끝으로 되돌렸습니다");
+                    format!("маркер exportEnd `{name}` не найден; выполнен откат к концу последней ноты");
+                    format!("exportEnd-Marker `{name}` nicht gefunden; Rückfall auf das Ende der letzten Note"))
+            }
+            Self::FixedDurationMinFrame => crate::l9!(lang =>
+                "工程 exportEnd 时长不足 1 帧，已按最小 1 帧导出";
+                "project exportEnd duration is under 1 frame; exported as the minimum 1 frame";
+                "la durée exportEnd du projet fait moins d'une trame ; exportée sur 1 trame minimale";
+                "la duración exportEnd del proyecto es menor de 1 fotograma; exportada como 1 fotograma mínimo";
+                "a duração exportEnd do projeto é menor que 1 quadro; exportada como o mínimo de 1 quadro";
+                "プロジェクトの exportEnd 長が 1 フレーム未満のため、最小 1 フレームで書き出しました";
+                "프로젝트 exportEnd 길이가 1프레임 미만이라 최소 1프레임으로 내보냈습니다";
+                "длительность exportEnd проекта меньше 1 кадра; экспортирован минимум 1 кадр";
+                "Projekt-exportEnd ist kürzer als 1 Frame; als Minimum von 1 Frame exportiert").to_string(),
+            Self::ManualOverride {
+                entered,
+                configured,
+            } => {
+                let entered = format!("{entered:.3}");
+                let configured = format!("{configured:.3}");
+                crate::l9!(lang;
+                    format!("手动时长 {entered} 秒已覆盖工程 exportEnd（{configured} 秒）");
+                    format!("manual duration {entered}s overrides project exportEnd ({configured}s)");
+                    format!("la durée manuelle {entered} s remplace exportEnd du projet ({configured} s)");
+                    format!("la duración manual {entered} s sustituye a exportEnd del proyecto ({configured} s)");
+                    format!("a duração manual {entered} s substitui exportEnd do projeto ({configured} s)");
+                    format!("手動の長さ {entered} 秒がプロジェクトの exportEnd（{configured} 秒）を上書きします");
+                    format!("수동 길이 {entered}초가 프로젝트 exportEnd({configured}초)를 덮어씁니다");
+                    format!("ручная длительность {entered} с перекрывает exportEnd проекта ({configured} с)");
+                    format!("Manuelle Dauer {entered} s überschreibt Projekt-exportEnd ({configured} s)"))
+            }
+            Self::CustomOverride { configured } => {
+                let configured = format!("{configured:.3}");
+                crate::l9!(lang;
+                    format!("自定义起止已覆盖工程 exportEnd（{configured} 秒）");
+                    format!("custom range overrides project exportEnd ({configured}s)");
+                    format!("la plage personnalisée remplace exportEnd du projet ({configured} s)");
+                    format!("el rango personalizado sustituye a exportEnd del proyecto ({configured} s)");
+                    format!("o intervalo personalizado substitui exportEnd do projeto ({configured} s)");
+                    format!("カスタム範囲がプロジェクトの exportEnd（{configured} 秒）を上書きします");
+                    format!("사용자 지정 범위가 프로젝트 exportEnd({configured}초)를 덮어씁니다");
+                    format!("пользовательский диапазон перекрывает exportEnd проекта ({configured} с)");
+                    format!("Benutzerdefinierter Bereich überschreibt Projekt-exportEnd ({configured} s)"))
+            }
+        }
+    }
+}
+
+fn export_end_notice_from_plan(
+    plan: &yeban_model::ExportEndPlan,
+    sample_rate_hz: u32,
+) -> Option<ExportEndNotice> {
+    if let Some(name) = &plan.marker_fallback {
+        Some(ExportEndNotice::MarkerFallback {
+            name: Some(name.clone()),
+        })
+    } else if plan.fixed_duration_min_frame {
+        Some(ExportEndNotice::FixedDurationMinFrame)
+    } else {
+        plan.truncated_from
+            .map(|natural| ExportEndNotice::Truncated {
+                frames: plan.frames,
+                natural,
+                sample_rate: sample_rate_hz,
+            })
+    }
+}
+
 /// 把共享区间解析错误翻成界面上的响亮原因（与 `render_master` 的判定边界同源）。
 pub(super) fn format_render_range_error(
     error: yeban_model::render_range::RenderRangeError,
@@ -10022,10 +10169,14 @@ pub(super) fn parse_range_endpoint(
     )))
 }
 
-/// 全曲导出的有效时长口径（读数、范围解析与预检共用）：时长格填了有限正数
-/// 就按它截取/补静音，留空才回落到工程可闻尾。否则用户把 32 改成 300 后，
-/// 读数仍停在 32 秒。
-fn full_range_seconds(ui: &MainWindow, project: &YebanProjectV1) -> Option<f64> {
+pub(super) fn full_range_readout_fact(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+) -> ExportRangeReadout {
+    // 全曲读数的时长口径与导出解析保持一致：未手改（auto）时遵循工程
+    // exportEnd 配置，其次才回落到工程可闻尾；手填时长是用户显式覆盖，原样显示
+    // 并披露已覆盖工程 exportEnd。
+    let auto = ui.get_export_wav_seconds_auto();
     let entered = ui
         .get_export_wav_seconds()
         .trim()
@@ -10033,15 +10184,35 @@ fn full_range_seconds(ui: &MainWindow, project: &YebanProjectV1) -> Option<f64> 
         .ok()
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
         .map(f64::from);
-    entered.or_else(|| crate::export_wav::project_audible_end_seconds(project))
-}
-
-pub(super) fn full_range_readout_fact(
-    ui: &MainWindow,
-    project: &YebanProjectV1,
-) -> ExportRangeReadout {
+    let hz = project.sample_rate().hz();
+    let plan = export_end_plan_for_gui(project, hz);
+    let configured = plan
+        .as_ref()
+        .map(|plan| plan.frames as f64 / f64::from(hz))
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
+    let natural = crate::export_wav::project_audible_end_seconds(project);
+    let default_seconds = configured.or(natural);
+    let (seconds, export_end_notice) = if auto {
+        (
+            default_seconds,
+            plan.as_ref()
+                .and_then(|plan| export_end_notice_from_plan(plan, hz)),
+        )
+    } else {
+        let notice = match (entered, configured) {
+            (Some(entered), Some(configured)) if (entered - configured).abs() > 0.0005 => {
+                Some(ExportEndNotice::ManualOverride {
+                    entered,
+                    configured,
+                })
+            }
+            _ => None,
+        };
+        (entered.or(default_seconds), notice)
+    };
     ExportRangeReadout::Full {
-        seconds: full_range_seconds(ui, project),
+        seconds,
+        export_end_notice,
     }
 }
 
@@ -10182,7 +10353,10 @@ pub(super) fn mode_range(
 ) -> Result<ExportRangeSelection, String> {
     match mode {
         ExportRangeMode::Full => {
-            let duration_seconds = full_range_seconds(ui, project).unwrap_or(0.0);
+            let duration_seconds = match full_range_readout_fact(ui, project) {
+                ExportRangeReadout::Full { seconds, .. } => seconds.unwrap_or(0.0),
+                _ => 0.0,
+            };
             let frames = (duration_seconds * f64::from(sample_rate_hz)).round() as u64;
             Ok(ExportRangeSelection {
                 mode,
@@ -10221,6 +10395,15 @@ pub(super) fn mode_range(
                     "自定义起止至少填写起点或终点（秒如 24.53，或 tick 如 47097t）"
                 ));
             }
+            let end_blank = end.is_none();
+            let end = match end {
+                // Custom 终点留空：遵循工程 exportEnd 配置（未配置才用自然末端）。
+                None => Some(yeban_model::render_range::RangeEndpoint::Frame(
+                    export_default_end_frames(project, sample_rate_hz)
+                        .unwrap_or_else(|| export_full_frames(project, sample_rate_hz)),
+                )),
+                Some(endpoint) => Some(endpoint),
+            };
             let range = yeban_model::render_range::resolve_range_endpoints(
                 start,
                 end,
@@ -10231,7 +10414,26 @@ pub(super) fn mode_range(
             )
             .map_err(format_render_range_error)?
             .ok_or_else(|| crate::tr!("导出区间为空（未给出起点或终点）"))?;
-            Ok(selection_from_range(mode, None, range, sample_rate_hz))
+            let mut selection = selection_from_range(mode, None, range, sample_rate_hz);
+            if let Some(plan) = export_end_plan_for_gui(project, sample_rate_hz) {
+                let lang = super::current_language();
+                let notice = if end_blank {
+                    export_end_notice_from_plan(&plan, sample_rate_hz)
+                        .map(|notice| notice.render(lang))
+                } else if selection.start_frame != 0 || selection.frames != plan.frames {
+                    let configured = plan.frames as f64 / f64::from(sample_rate_hz);
+                    Some(ExportEndNotice::CustomOverride { configured }.render(lang))
+                } else {
+                    None
+                };
+                if let Some(notice) = notice {
+                    selection.clamp_hint = Some(match selection.clamp_hint.take() {
+                        Some(existing) => format!("{existing}；{notice}"),
+                        None => notice,
+                    });
+                }
+            }
+            Ok(selection)
         }
         ExportRangeMode::Section => {
             let sections = section_spans(project);
@@ -10313,6 +10515,7 @@ pub(super) fn export_duration_overrides(
     seconds_auto: bool,
     seconds: Option<f32>,
     project_end_seconds: Option<f32>,
+    project_end_frames: Option<u64>,
 ) -> (Option<f32>, Option<u64>) {
     if range.mode != ExportRangeMode::Full {
         if seconds_auto || seconds.is_none() {
@@ -10320,9 +10523,18 @@ pub(super) fn export_duration_overrides(
         }
         return (seconds, None);
     }
+    if seconds_auto {
+        return match project_end_frames {
+            Some(frames) => (None, Some(frames)),
+            None => (project_end_seconds, None),
+        };
+    }
     match seconds {
         Some(value) => (Some(value), None),
-        None => (project_end_seconds, None),
+        None => match project_end_frames {
+            Some(frames) => (None, Some(frames)),
+            None => (project_end_seconds, None),
+        },
     }
 }
 
@@ -10333,12 +10545,18 @@ pub(super) fn export_hits_undisclosed_default(
     seconds_auto: bool,
     seconds: Option<f32>,
     project_end_seconds: Option<f32>,
+    project_end_frames: Option<u64>,
 ) -> bool {
     if range.mode != ExportRangeMode::Full {
         return false;
     }
-    let (seconds_override, frames_override) =
-        export_duration_overrides(range, seconds_auto, seconds, project_end_seconds);
+    let (seconds_override, frames_override) = export_duration_overrides(
+        range,
+        seconds_auto,
+        seconds,
+        project_end_seconds,
+        project_end_frames,
+    );
     seconds_override.is_none() && frames_override.is_none()
 }
 
@@ -10482,7 +10700,9 @@ pub(super) fn refresh_section_controls(ui: &MainWindow, project: &YebanProjectV1
 pub(super) fn init_export_range_inputs(ui: &MainWindow, project: &YebanProjectV1) {
     ui.set_export_wav_section_index(0);
     refresh_section_controls(ui, project);
-    let end_seconds = crate::export_wav::project_audible_end_seconds(project).unwrap_or(0.0);
+    let end_seconds = export_default_end_seconds(project)
+        .or_else(|| crate::export_wav::project_audible_end_seconds(project))
+        .unwrap_or(0.0);
     ui.set_export_wav_custom_start("0s".into());
     ui.set_export_wav_custom_end(format!("{end_seconds:.3}s").into());
 }
@@ -10598,7 +10818,8 @@ pub(super) fn seed_seconds_for_range(
     range: &ExportRangeSelection,
 ) {
     let text = match range.mode {
-        ExportRangeMode::Full => crate::export_wav::project_audible_end_seconds(project)
+        ExportRangeMode::Full => export_default_end_seconds(project)
+            .or_else(|| crate::export_wav::project_audible_end_seconds(project))
             .map(|seconds| format!("{seconds:.3}"))
             .unwrap_or_default(),
         _ => format_range_seconds(range.duration_seconds),
@@ -10620,7 +10841,9 @@ pub(super) fn choose_export_range(
         && ui.get_export_wav_custom_start().trim().is_empty()
         && ui.get_export_wav_custom_end().trim().is_empty()
     {
-        let end_seconds = crate::export_wav::project_audible_end_seconds(project).unwrap_or(0.0);
+        let end_seconds = export_default_end_seconds(project)
+            .or_else(|| crate::export_wav::project_audible_end_seconds(project))
+            .unwrap_or(0.0);
         ui.set_export_wav_custom_start("0s".into());
         ui.set_export_wav_custom_end(format!("{end_seconds:.3}s").into());
     }
@@ -13137,10 +13360,16 @@ pub(super) enum ExportRangeReadout {
     /// 没有可解析的工程时的回退（只显示模式标签）。
     Mode(ExportRangeMode),
     /// 全曲；`seconds = None` 表示没有参与渲染的轨道的可播内容。
-    Full { seconds: Option<f64> },
+    Full {
+        seconds: Option<f64>,
+        export_end_notice: Option<ExportEndNotice>,
+    },
     /// T-FIX-2020947：重开对话框时上一轮 Cue 范围因未选中 cue 被重置为全曲，
     /// 必须带可见警告，不得静默回落全曲。
-    FullResetFromCue { seconds: Option<f64> },
+    FullResetFromCue {
+        seconds: Option<f64>,
+        export_end_notice: Option<ExportEndNotice>,
+    },
     /// 已解析的循环 / 选区 / 自定义起止 / 章节区段 / Cue 区间；披露事实随读数存，
     /// 渲染时按当前语言生成警告后缀（T-FIX-2020649 + T-FIX-2020587）。
     Selection {
@@ -13163,20 +13392,44 @@ impl ExportRangeReadout {
             Self::Mode(mode) => mode.label_in(lang),
             Self::Full {
                 seconds: Some(seconds),
-            } => crate::i18n::trf_in(
-                lang,
-                "{} 0.000–{} 秒（{} 秒）",
-                &[
-                    ExportRangeMode::Full.label_in(lang),
-                    format!("{seconds:.3}"),
-                    format!("{seconds:.3}"),
-                ],
-            ),
-            Self::Full { seconds: None } => {
-                crate::i18n::tr_in(lang, "全曲（无可播内容：没有参与渲染的轨道）")
+                export_end_notice,
+            } => {
+                let base = crate::i18n::trf_in(
+                    lang,
+                    "{} 0.000–{} 秒（{} 秒）",
+                    &[
+                        ExportRangeMode::Full.label_in(lang),
+                        format!("{seconds:.3}"),
+                        format!("{seconds:.3}"),
+                    ],
+                );
+                match export_end_notice {
+                    Some(notice) => {
+                        let prefix = crate::l9!(lang => "；警告："; "; warning: "; " ; avertissement : "; "; advertencia: "; "; aviso: "; "；警告："; "; 경고: "; "; предупреждение: "; "; Warnung: ");
+                        format!("{base}{prefix}{}", notice.render(lang))
+                    }
+                    None => base,
+                }
             }
-            Self::FullResetFromCue { seconds } => {
-                let base = Self::Full { seconds: *seconds }.render(lang);
+            Self::Full {
+                seconds: None,
+                export_end_notice,
+            } => {
+                let base = crate::i18n::tr_in(lang, "全曲（无可播内容：没有参与渲染的轨道）");
+                match export_end_notice {
+                    Some(notice) => format!("{base} · {}", notice.render(lang)),
+                    None => base,
+                }
+            }
+            Self::FullResetFromCue {
+                seconds,
+                export_end_notice,
+            } => {
+                let base = Self::Full {
+                    seconds: *seconds,
+                    export_end_notice: export_end_notice.clone(),
+                }
+                .render(lang);
                 let prefix = crate::l9!(lang => "；警告："; "; warning: "; " ; avertissement : "; "; advertencia: "; "; aviso: "; "；警告："; "; 경고: "; "; предупреждение: "; "; Warnung: ");
                 format!("{base}{prefix}{}", cue_range_reset_message_in(lang))
             }
@@ -14054,32 +14307,32 @@ mod export_range_label_i18n_tests {
         ] {
             // 留空 + auto 关（旧口径落 8 秒）：按区间帧数。
             assert_eq!(
-                export_duration_overrides(&range(mode, 96_000), false, None, Some(30.0)),
+                export_duration_overrides(&range(mode, 96_000), false, None, Some(30.0), None),
                 (None, Some(96_000)),
                 "{mode:?} blank seconds must use range frames"
             );
             // auto：按区间帧数（即便格里残留旧值）。
             assert_eq!(
-                export_duration_overrides(&range(mode, 96_000), true, Some(8.0), Some(30.0)),
+                export_duration_overrides(&range(mode, 96_000), true, Some(8.0), Some(30.0), None),
                 (None, Some(96_000))
             );
             // 手填：用户覆盖原样保留。
             assert_eq!(
-                export_duration_overrides(&range(mode, 96_000), false, Some(3.5), Some(30.0)),
+                export_duration_overrides(&range(mode, 96_000), false, Some(3.5), Some(30.0), None),
                 (Some(3.5), None)
             );
         }
         let full = range(ExportRangeMode::Full, 0);
         assert_eq!(
-            export_duration_overrides(&full, false, None, Some(30.0)),
+            export_duration_overrides(&full, false, None, Some(30.0), None),
             (Some(30.0), None)
         );
         assert_eq!(
-            export_duration_overrides(&full, false, Some(12.0), Some(30.0)),
+            export_duration_overrides(&full, false, Some(12.0), Some(30.0), None),
             (Some(12.0), None)
         );
         assert_eq!(
-            export_duration_overrides(&full, true, None, None),
+            export_duration_overrides(&full, true, None, None, None),
             (None, None)
         );
     }
@@ -14112,19 +14365,32 @@ mod t20270102_export_effective_range_tests {
     #[test]
     fn blank_full_without_playable_content_refuses_by_default() {
         let full = full_range();
-        assert!(export_hits_undisclosed_default(&full, true, None, None));
-        assert!(export_hits_undisclosed_default(&full, false, None, None));
+        assert!(export_hits_undisclosed_default(
+            &full, true, None, None, None
+        ));
+        assert!(export_hits_undisclosed_default(
+            &full, false, None, None, None
+        ));
         assert!(!export_hits_undisclosed_default(
             &full,
             true,
             None,
-            Some(2.0)
+            Some(2.0),
+            None
         ));
         assert!(!export_hits_undisclosed_default(
             &full,
             false,
             Some(1.5),
+            None,
             None
+        ));
+        assert!(!export_hits_undisclosed_default(
+            &full,
+            true,
+            None,
+            None,
+            Some(48_000)
         ));
         let mut custom = full_range();
         custom.mode = ExportRangeMode::Custom;
@@ -14132,7 +14398,8 @@ mod t20270102_export_effective_range_tests {
             &custom,
             true,
             None,
-            Some(2.0)
+            Some(2.0),
+            None
         ));
         let reason = export_no_playable_content_reason();
         assert!(reason.contains("没有参与渲染的轨道"), "{reason}");
@@ -14158,6 +14425,80 @@ mod t20270102_export_effective_range_tests {
         assert!(
             zh_silent.contains("已排除：OriginalOnly、Narration"),
             "{zh_silent}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t20270102_tfix_2021115_export_end_gui_tests {
+    use super::{
+        ExportEndNotice, ExportRangeMode, ExportRangeSelection, export_default_end_frames,
+        export_default_end_seconds, export_end_plan_for_gui, export_hits_undisclosed_default,
+    };
+    use crate::cli::Language;
+    use yeban_model::{ExportEndConfig, ExportEndMode, YebanProjectV1};
+
+    fn fixed_1s_project() -> YebanProjectV1 {
+        let mut project = YebanProjectV1::default();
+        project.set_export_end_config(Some(ExportEndConfig {
+            end_mode: ExportEndMode::FixedDuration,
+            end_padding_seconds: None,
+            end_duration_seconds: Some(1.0),
+            end_marker_name: None,
+        }));
+        project
+    }
+
+    /// ISS-MYC3PRQQ-E7276D：Whole / Custom 留空终点读取 project.exportEnd，
+    /// 48 kHz 下 1.0s 固定时长解析为 48000 帧（与 MCP render_master 默认一致）。
+    #[test]
+    fn whole_and_custom_default_end_follow_project_export_end() {
+        let project = fixed_1s_project();
+        let hz = project.sample_rate().hz();
+        assert_eq!(export_default_end_frames(&project, hz), Some(48_000));
+        assert_eq!(export_default_end_seconds(&project), Some(1.0));
+        let plan = export_end_plan_for_gui(&project, hz).expect("exportEnd plan");
+        assert_eq!(plan.frames, 48_000);
+        assert_eq!(plan.duration_source, "project.exportEnd.fixedDuration");
+        // 无可闻内容但配置了 exportEnd 时，全曲不应被「无参与渲染轨道」兜底拒绝。
+        let full = ExportRangeSelection {
+            mode: ExportRangeMode::Full,
+            start_frame: 0,
+            frames: 0,
+            start_seconds: 0.0,
+            duration_seconds: 0.0,
+            section: None,
+            clamp_hint: None,
+            selection_count: None,
+            cue: None,
+        };
+        assert!(!export_hits_undisclosed_default(
+            &full,
+            true,
+            None,
+            None,
+            Some(48_000)
+        ));
+    }
+
+    /// 用户显式手改时长/自定义起止覆盖 exportEnd 时必须有可见披露。
+    #[test]
+    fn explicit_override_notice_is_rendered() {
+        let zh = ExportEndNotice::ManualOverride {
+            entered: 5.0,
+            configured: 1.0,
+        }
+        .render(Language::ZhCn);
+        assert!(zh.contains("手动时长 5.000 秒已覆盖工程 exportEnd"), "{zh}");
+        let custom = ExportEndNotice::CustomOverride { configured: 1.0 }.render(Language::ZhCn);
+        assert!(
+            custom.contains("自定义起止已覆盖工程 exportEnd"),
+            "{custom}"
+        );
+        let en = ExportEndNotice::CustomOverride { configured: 1.0 }.render(Language::EnUs);
+        assert!(
+            en.contains("custom range overrides project exportEnd"),
+            "{en}"
         );
     }
 }

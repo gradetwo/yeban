@@ -5484,7 +5484,6 @@ fn resolve_export_duration(
     request: &RenderRequest,
     natural_last_note_frames: u64,
     sample_rate: u32,
-    tempo: &yeban_model::time_math::TempoMap,
 ) -> ResolvedExportDuration {
     if let Some(explicit_frames) = request.frames {
         let source = if request.duration_seconds_bits.is_some() {
@@ -5500,102 +5499,50 @@ fn resolve_export_duration(
             warning: None,
         };
     }
-    if let Some(cfg) = project.export_end_config() {
-        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
-            .round() as u64;
-        let mut resolved = match cfg.end_mode {
-            yeban_model::ExportEndMode::FixedDuration => {
-                if let Some(secs) = cfg
-                    .end_duration_seconds
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                {
-                    // T-FIX-2020897: 写入侧已拒绝不足 1 帧的值; 旧工程里已持久化
-                    // 的极小值 (或工程采样率下合法、渲染采样率下不足 1 帧) 在此
-                    // 取整为最小 1 帧时必须披露, 不得静默 success。
-                    // T-FIX-2021059: endPaddingSeconds 在三档同义——fixedDuration
-                    // 的有效时长 = endDurationSeconds + endPaddingSeconds, 与
-                    // lastNote/marker 一样叠加 pad_frames; 叠加后超单次上限由
-                    // resolve_render_budget 的 frame_ceiling 响亮拒绝, 不得因
-                    // 本档忽略 padding 而绕过上限。
-                    let derived_frames = (secs * f64::from(sample_rate)).round();
-                    let frames = (derived_frames as u64).max(1).saturating_add(pad_frames);
-                    ResolvedExportDuration {
-                        frames,
-                        duration_source: "project.exportEnd.fixedDuration",
-                        apply_tail_fade: true,
-                        warning: (derived_frames < 1.0).then(|| {
-                            serde_json::json!({
-                                "code": "exportEndFixedDurationMinFrame",
-                                "message": "工程配置的 exportEnd.endDurationSeconds 按渲染采样率换算不足 1 帧，已按最小 1 帧加 endPaddingSeconds 填充渲染",
-                                "endDurationSeconds": secs,
-                                "endPaddingSeconds": cfg.end_padding_seconds,
-                                "sampleRate": sample_rate,
-                                "frames": frames,
-                            })
-                        }),
-                    }
-                } else {
-                    ResolvedExportDuration {
-                        frames: natural_last_note_frames.saturating_add(pad_frames),
-                        duration_source: "project.exportEnd.lastNote",
-                        apply_tail_fade: true,
-                        warning: None,
-                    }
-                }
-            }
-            yeban_model::ExportEndMode::Marker => {
-                let marker_tick = cfg
-                    .end_marker_name
-                    .as_deref()
-                    .and_then(|name| project.export_end_marker_tick(name));
-                if let Some(tick) = marker_tick {
-                    ResolvedExportDuration {
-                        frames: math::frames_at_tick(tick, PPQ, tempo, sample_rate)
-                            .saturating_add(pad_frames)
-                            .max(1),
-                        duration_source: "project.exportEnd.marker",
-                        apply_tail_fade: true,
-                        warning: None,
-                    }
-                } else {
-                    ResolvedExportDuration {
-                        frames: natural_last_note_frames.saturating_add(pad_frames),
-                        duration_source: "project.exportEnd.lastNote",
-                        apply_tail_fade: true,
-                        warning: Some(serde_json::json!({
-                            "code": "exportEndMarkerNotFound",
-                            "message": "工程配置的 exportEnd 标记未找到，已回退为最后音符终点",
-                            "endMarkerName": cfg.end_marker_name,
-                        })),
-                    }
-                }
-            }
-            yeban_model::ExportEndMode::LastNote => ResolvedExportDuration {
-                frames: natural_last_note_frames.saturating_add(pad_frames),
-                duration_source: "project.exportEnd.lastNote",
-                apply_tail_fade: true,
-                warning: None,
-            },
+    let cfg = project.export_end_config();
+    if let Some(plan) = project.resolve_export_end_plan(sample_rate, natural_last_note_frames) {
+        let cfg = cfg.unwrap_or_default();
+        let mut warning = if let Some(end_marker_name) = plan.marker_fallback {
+            Some(serde_json::json!({
+                "code": "exportEndMarkerNotFound",
+                "message": "工程配置的 exportEnd 标记未找到，已回退为最后音符终点",
+                "endMarkerName": end_marker_name,
+            }))
+        } else if plan.fixed_duration_min_frame {
+            Some(serde_json::json!({
+                "code": "exportEndFixedDurationMinFrame",
+                "message": "工程配置的 exportEnd.endDurationSeconds 按渲染采样率换算不足 1 帧，已按最小 1 帧加 endPaddingSeconds 填充渲染",
+                "endDurationSeconds": cfg.end_duration_seconds,
+                "endPaddingSeconds": cfg.end_padding_seconds,
+                "sampleRate": sample_rate,
+                "frames": plan.frames,
+            }))
+        } else {
+            None
         };
         // T-FIX-2020754: exportEnd cutting content short must warn on every
         // surface sharing this resolver (render_master / export_stems /
         // dryRun preview), never silently truncate. An existing fallback /
         // min-frame warning already names the anomaly and wins.
-        if resolved.warning.is_none()
-            && natural_last_note_frames > 0
-            && resolved.frames < natural_last_note_frames
+        if warning.is_none()
+            && let Some(natural_frames) = plan.truncated_from
         {
-            resolved.warning = Some(serde_json::json!({
+            warning = Some(serde_json::json!({
                 "code": "exportEndTruncated",
                 "message": "工程配置的 exportEnd 终点早于内容末端，导出已被截断",
-                "frames": resolved.frames,
-                "naturalFrames": natural_last_note_frames,
-                "truncatedFrames": natural_last_note_frames - resolved.frames,
-                "durationSource": resolved.duration_source,
+                "frames": plan.frames,
+                "naturalFrames": natural_frames,
+                "truncatedFrames": natural_frames - plan.frames,
+                "durationSource": plan.duration_source,
                 "sampleRate": sample_rate,
             }));
         }
-        return resolved;
+        return ResolvedExportDuration {
+            frames: plan.frames,
+            duration_source: plan.duration_source,
+            apply_tail_fade: true,
+            warning,
+        };
     }
     ResolvedExportDuration {
         frames: natural_last_note_frames,
@@ -5677,13 +5624,8 @@ pub fn plan_basis(
     let tempo = project.tempo();
     let natural_last_note_frames = math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate)
         .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
-    let resolved_duration = resolve_export_duration(
-        project,
-        request,
-        natural_last_note_frames,
-        sample_rate,
-        &tempo,
-    );
+    let resolved_duration =
+        resolve_export_duration(project, request, natural_last_note_frames, sample_rate);
     let frames = resolved_duration.frames;
     if frames == 0 {
         return Err(render_failed(
@@ -6905,13 +6847,8 @@ fn build_pre_lossy_master_render(
     let natural_last_note_frames =
         math::frames_at_tick(end_tick, PPQ, &project.tempo(), sample_rate)
             .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
-    let resolved_duration = resolve_export_duration(
-        project,
-        request,
-        natural_last_note_frames,
-        sample_rate,
-        &project.tempo(),
-    );
+    let resolved_duration =
+        resolve_export_duration(project, request, natural_last_note_frames, sample_rate);
     let export_end_warning = resolved_duration.warning;
     let frames = resolved_duration.frames;
     let duration_source = resolved_duration.duration_source;

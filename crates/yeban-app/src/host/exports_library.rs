@@ -7115,13 +7115,17 @@ fn schedule_export_preflight(
             return;
         }
     };
-    let project_end_seconds =
-        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32);
+    let project_end_frames =
+        super::project_io::export_default_end_frames(&project, export_sample_rate_hz);
+    let project_end_seconds = super::project_io::export_default_end_seconds(&project)
+        .or_else(|| crate::export_wav::project_audible_end_seconds(&project))
+        .map(|secs| secs as f32);
     if super::project_io::export_hits_undisclosed_default(
         &range,
         ui.get_export_wav_seconds_auto(),
         seconds,
         project_end_seconds,
+        project_end_frames,
     ) {
         let reason = super::project_io::export_no_playable_content_reason();
         update_export_wav_disclosure(ui, |disclosure| {
@@ -7135,6 +7139,7 @@ fn schedule_export_preflight(
         ui.get_export_wav_seconds_auto(),
         seconds,
         project_end_seconds,
+        project_end_frames,
     );
     let mut wav_options = crate::export_wav::WavExportOptions::resolve(
         &project,
@@ -7397,7 +7402,13 @@ pub fn wire_module_actions_with_shared(
                     .parse::<f64>()
                     .ok()
                     .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
-                set_export_wav_range_readout(&ui, ExportRangeReadout::FullResetFromCue { seconds });
+                set_export_wav_range_readout(
+                    &ui,
+                    ExportRangeReadout::FullResetFromCue {
+                        seconds,
+                        export_end_notice: None,
+                    },
+                );
             }
             // T-FIX-2019878 E：同会话重开带回的固定采样率档与工程率不一致时
             // 打开即内联告警，不等点导出才报错（值本身保留，用户可改回 auto）。
@@ -7906,13 +7917,17 @@ pub fn wire_module_actions_with_shared(
                 }
             };
             super::project_io::set_export_wav_render_tracks(&ui, &project);
-            let project_end_seconds = crate::export_wav::project_audible_end_seconds(&project)
+            let project_end_frames =
+                super::project_io::export_default_end_frames(&project, export_sample_rate_hz);
+            let project_end_seconds = super::project_io::export_default_end_seconds(&project)
+                .or_else(|| crate::export_wav::project_audible_end_seconds(&project))
                 .map(|seconds| seconds as f32);
             if super::project_io::export_hits_undisclosed_default(
                 &range,
                 ui.get_export_wav_seconds_auto(),
                 seconds,
                 project_end_seconds,
+                project_end_frames,
             ) {
                 let message = super::project_io::export_no_playable_content_reason();
                 let next = crate::tr!(
@@ -7932,6 +7947,7 @@ pub fn wire_module_actions_with_shared(
                 ui.get_export_wav_seconds_auto(),
                 seconds,
                 project_end_seconds,
+                project_end_frames,
             );
             let mut wav_options = crate::export_wav::WavExportOptions::resolve(
                 &project,

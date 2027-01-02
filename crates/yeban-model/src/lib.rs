@@ -125,7 +125,7 @@ pub use local_config::{
 pub use loop_plan::LoopRepeat;
 pub use migration::{
     AuxChainMigrationPlan, AuxChainMigrationReport, AuxChainMigrationStep, ExportEndConfig,
-    ExportEndMode, suggested_fix_for_routing_mismatch,
+    ExportEndMode, ExportEndPlan, suggested_fix_for_routing_mismatch,
 };
 pub use music::{CurveType, MidiNote, SlideConfig};
 pub use ops::{Op, OpOrigin, StampedOp};
