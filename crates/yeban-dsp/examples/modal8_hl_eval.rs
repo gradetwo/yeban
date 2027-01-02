@@ -10,12 +10,12 @@ use std::env;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 
+use yeban_dsp::coupled_strings::CoupledGuzhengEngine;
 use yeban_dsp::coupled_western::{
     CoupledBronzeBellEngine, CoupledChamberCelloEngine, CoupledConcertGrandEngine,
     CoupledConcertTimpaniEngine, CoupledNylonGuitarEngine, CoupledRhodesTineEngine,
     CoupledRosewoodMarimbaEngine,
 };
-use yeban_dsp::coupled_strings::CoupledGuzhengEngine;
 use yeban_dsp::timbre_law::{ModalInstrumentVoice, modal_timbre_by_name};
 
 const SR: f32 = 48_000.0;
@@ -110,7 +110,6 @@ fn estimate_pitch_autocorr(xs: &[f32], f_min: f32, f_max: f32) -> f32 {
     (f64::from(SR) / lag_f) as f32
 }
 
-
 fn estimate_pitch_dft_near(xs: &[f32], target_hz: f32) -> f32 {
     let f_lo = target_hz * 0.955;
     let f_hi = target_hz * 1.047;
@@ -204,7 +203,8 @@ fn render_legacy_modal(name: &str, notes: &[(f32, f32, u8, f32)], total_s: f32) 
     let law = modal_timbre_by_name(name).expect("modal law");
     let total = (total_s * SR) as usize;
     let mut out = vec![0.0_f32; total];
-    let mut voices: [ModalInstrumentVoice; 6] = core::array::from_fn(|_| ModalInstrumentVoice::new());
+    let mut voices: [ModalInstrumentVoice; 6] =
+        core::array::from_fn(|_| ModalInstrumentVoice::new());
     let mut off_sample = [usize::MAX; 6];
     let mut next_v = 0usize;
     let mut next_n = 0usize;
@@ -273,7 +273,11 @@ fn render_concert_grand(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize))
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.06 * SR) as usize, (0.42 * SR) as usize), ((1.74 * SR) as usize, (2.35 * SR) as usize))
+    (
+        out,
+        ((0.06 * SR) as usize, (0.42 * SR) as usize),
+        ((1.74 * SR) as usize, (2.35 * SR) as usize),
+    )
 }
 
 fn render_nylon_guitar(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -314,7 +318,11 @@ fn render_nylon_guitar(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) 
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.06 * SR) as usize, (0.38 * SR) as usize), ((1.82 * SR) as usize, (2.45 * SR) as usize))
+    (
+        out,
+        ((0.06 * SR) as usize, (0.38 * SR) as usize),
+        ((1.82 * SR) as usize, (2.45 * SR) as usize),
+    )
 }
 
 fn render_guzheng_new() -> Vec<f32> {
@@ -382,7 +390,11 @@ fn render_rosewood_marimba(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usiz
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.06 * SR) as usize, (0.38 * SR) as usize), ((1.26 * SR) as usize, (1.62 * SR) as usize))
+    (
+        out,
+        ((0.06 * SR) as usize, (0.38 * SR) as usize),
+        ((1.26 * SR) as usize, (1.62 * SR) as usize),
+    )
 }
 
 fn render_rhodes_tine(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -426,7 +438,11 @@ fn render_rhodes_tine(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.12 * SR) as usize, (0.75 * SR) as usize), ((1.52 * SR) as usize, (2.25 * SR) as usize))
+    (
+        out,
+        ((0.12 * SR) as usize, (0.75 * SR) as usize),
+        ((1.52 * SR) as usize, (2.25 * SR) as usize),
+    )
 }
 
 fn render_chamber_cello(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -459,7 +475,11 @@ fn render_chamber_cello(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize))
             out.push(0.5 * (l + r));
         }
     }
-    (out, ((0.25 * SR) as usize, (0.78 * SR) as usize), ((2.10 * SR) as usize, (2.80 * SR) as usize))
+    (
+        out,
+        ((0.25 * SR) as usize, (0.78 * SR) as usize),
+        ((2.10 * SR) as usize, (2.80 * SR) as usize),
+    )
 }
 
 fn render_bronze_bell(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -491,7 +511,11 @@ fn render_bronze_bell(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.08 * SR) as usize, (0.85 * SR) as usize), ((1.38 * SR) as usize, (2.25 * SR) as usize))
+    (
+        out,
+        ((0.08 * SR) as usize, (0.85 * SR) as usize),
+        ((1.38 * SR) as usize, (2.25 * SR) as usize),
+    )
 }
 
 fn render_concert_timpani(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -532,7 +556,11 @@ fn render_concert_timpani(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.06 * SR) as usize, (0.55 * SR) as usize), ((0.81 * SR) as usize, (1.35 * SR) as usize))
+    (
+        out,
+        ((0.06 * SR) as usize, (0.55 * SR) as usize),
+        ((0.81 * SR) as usize, (1.35 * SR) as usize),
+    )
 }
 
 fn eval_instrument(inst: &str, params: &[f32]) -> (f32, EvalStats) {
@@ -601,43 +629,72 @@ fn run_audit() {
                 "concert_grand" => {
                     let mut e = CoupledConcertGrandEngine::new(SR);
                     e.note_on(f0, 0.78);
-                    for _ in 0..n { let (l, r) = e.process_sample(); buf.push(0.5*(l+r)); }
+                    for _ in 0..n {
+                        let (l, r) = e.process_sample();
+                        buf.push(0.5 * (l + r));
+                    }
                 }
                 "nylon_guitar" => {
                     let mut e = CoupledNylonGuitarEngine::new(SR);
                     e.pluck(f0, 0.78);
-                    for _ in 0..n { let (l, r) = e.process_sample(); buf.push(0.5*(l+r)); }
+                    for _ in 0..n {
+                        let (l, r) = e.process_sample();
+                        buf.push(0.5 * (l + r));
+                    }
                 }
                 "rosewood_marimba" => {
                     let mut e = CoupledRosewoodMarimbaEngine::new(SR);
                     e.strike(f0, 0.80);
-                    for _ in 0..n { let (l, r) = e.process_sample(); buf.push(0.5*(l+r)); }
+                    for _ in 0..n {
+                        let (l, r) = e.process_sample();
+                        buf.push(0.5 * (l + r));
+                    }
                 }
                 "rhodes_tine" => {
                     let mut e = CoupledRhodesTineEngine::new(SR);
                     e.note_on(f0, 0.75);
-                    for _ in 0..n { let (l, r) = e.process_sample(); buf.push(0.5*(l+r)); }
+                    for _ in 0..n {
+                        let (l, r) = e.process_sample();
+                        buf.push(0.5 * (l + r));
+                    }
                 }
                 "chamber_cello" => {
                     let mut e = CoupledChamberCelloEngine::new(SR);
                     e.set_vibrato(0.0, 10.0, 0.0);
                     e.set_target_note(f0, 0.0);
                     e.set_bow(0.65, 0.48);
-                    for _ in 0..n { let (l, r) = e.process_sample(); buf.push(0.5*(l+r)); }
+                    for _ in 0..n {
+                        let (l, r) = e.process_sample();
+                        buf.push(0.5 * (l + r));
+                    }
                 }
                 "bronze_bell" => {
                     let mut e = CoupledBronzeBellEngine::new(SR);
                     e.strike(f0, 0.80);
-                    for _ in 0..n { let (l, r) = e.process_sample(); buf.push(0.5*(l+r)); }
+                    for _ in 0..n {
+                        let (l, r) = e.process_sample();
+                        buf.push(0.5 * (l + r));
+                    }
                 }
                 "concert_timpani" => {
                     let mut e = CoupledConcertTimpaniEngine::new(SR);
                     e.strike(f0, 0.80);
-                    for _ in 0..n { let (l, r) = e.process_sample(); buf.push(0.5*(l+r)); }
+                    for _ in 0..n {
+                        let (l, r) = e.process_sample();
+                        buf.push(0.5 * (l + r));
+                    }
                 }
                 _ => {}
             }
-            let est = if inst == "bronze_bell" { estimate_pitch_dft_near(&buf[(0.18 * SR) as usize..(0.62 * SR) as usize], f0) } else { estimate_pitch_autocorr(&buf[(0.18 * SR) as usize..(0.62 * SR) as usize], f0 * 0.85, f0 * 1.18) };
+            let est = if inst == "bronze_bell" {
+                estimate_pitch_dft_near(&buf[(0.18 * SR) as usize..(0.62 * SR) as usize], f0)
+            } else {
+                estimate_pitch_autocorr(
+                    &buf[(0.18 * SR) as usize..(0.62 * SR) as usize],
+                    f0 * 0.85,
+                    f0 * 1.18,
+                )
+            };
             let cents = 1200.0 * (est / f0).max(0.1).log2();
             if cents.abs() > 4.0 {
                 println!("   detail {inst:<16} target={f0:6.2} est={est:6.2} ({cents:+5.1}c)");
@@ -659,14 +716,15 @@ fn run_compare_wav(out_path: &str) {
 
     let active_rms = |buf: &[f32]| -> f32 {
         let win = (0.020 * SR) as usize; // 20 ms 窗
-        let gate_sq = 1e-5_f32;          // -50 dBFS 有效发声门限
+        let gate_sq = 1e-5_f32; // -50 dBFS 有效发声门限
         let mut sum_sq = 0.0_f64;
         let mut cnt = 0usize;
         for chunk in buf.chunks(win) {
             if chunk.is_empty() {
                 continue;
             }
-            let mean_sq = chunk.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / (chunk.len() as f64);
+            let mean_sq =
+                chunk.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / (chunk.len() as f64);
             if mean_sq > gate_sq as f64 {
                 sum_sq += mean_sq;
                 cnt += 1;
@@ -681,7 +739,7 @@ fn run_compare_wav(out_path: &str) {
 
     let append_pair = |full: &mut Vec<f32>, name: &str, old_buf: &[f32], new_buf: &[f32]| {
         const TARGET_RMS: f32 = 0.14; // ~ -17.1 dBFS 舒适等响度基准
-        const MAX_PEAK: f32 = 0.89;   // -1.0 dBFS 真峰值安全上限
+        const MAX_PEAK: f32 = 0.89; // -1.0 dBFS 真峰值安全上限
         let rms_old = active_rms(old_buf);
         let rms_new = active_rms(new_buf);
         let pk_old_raw = old_buf.iter().fold(1e-6_f32, |a, b| a.max(b.abs()));
@@ -718,9 +776,16 @@ fn run_compare_wav(out_path: &str) {
     let old_piano = render_legacy_modal(
         "concert_grand",
         &[
-            (0.05, 130.81, 46, 3.6), (0.45, 196.00, 56, 3.2), (0.85, 261.63, 69, 2.8), (1.25, 329.63, 86, 2.4),
-            (1.70, 130.81, 109, 2.4), (1.71, 196.00, 104, 2.4), (1.72, 329.63, 112, 2.4), (1.73, 523.25, 114, 2.4),
-            (2.85, 392.00, 91, 1.3), (3.30, 261.63, 99, 0.9),
+            (0.05, 130.81, 46, 3.6),
+            (0.45, 196.00, 56, 3.2),
+            (0.85, 261.63, 69, 2.8),
+            (1.25, 329.63, 86, 2.4),
+            (1.70, 130.81, 109, 2.4),
+            (1.71, 196.00, 104, 2.4),
+            (1.72, 329.63, 112, 2.4),
+            (1.73, 523.25, 114, 2.4),
+            (2.85, 392.00, 91, 1.3),
+            (3.30, 261.63, 99, 0.9),
         ],
         4.6,
     );
@@ -731,10 +796,17 @@ fn run_compare_wav(out_path: &str) {
     let old_gtr = render_legacy_modal(
         "nylon_guitar",
         &[
-            (0.05, 110.00, 48, 2.0), (0.42, 164.81, 61, 2.0), (0.75, 220.00, 74, 2.0),
-            (1.08, 261.63, 86, 2.0), (1.42, 329.63, 107, 2.0),
-            (1.80, 110.00, 109, 2.0), (1.86, 164.81, 102, 2.0), (1.92, 220.00, 104, 2.0),
-            (1.98, 261.63, 108, 2.0), (2.04, 329.63, 112, 2.0), (2.85, 220.00, 91, 1.3),
+            (0.05, 110.00, 48, 2.0),
+            (0.42, 164.81, 61, 2.0),
+            (0.75, 220.00, 74, 2.0),
+            (1.08, 261.63, 86, 2.0),
+            (1.42, 329.63, 107, 2.0),
+            (1.80, 110.00, 109, 2.0),
+            (1.86, 164.81, 102, 2.0),
+            (1.92, 220.00, 104, 2.0),
+            (1.98, 261.63, 108, 2.0),
+            (2.04, 329.63, 112, 2.0),
+            (2.85, 220.00, 91, 1.3),
         ],
         4.2,
     );
@@ -745,9 +817,16 @@ fn run_compare_wav(out_path: &str) {
     let old_gz = render_legacy_modal(
         "guzheng_silk",
         &[
-            (0.05, 196.00, 51, 2.0), (0.48, 220.00, 71, 2.0), (0.88, 293.66, 94, 2.0), (1.28, 329.63, 107, 2.0),
-            (1.70, 293.66, 91, 2.0), (1.77, 329.63, 99, 2.0), (1.84, 392.00, 107, 2.0),
-            (1.91, 440.00, 112, 2.0), (1.98, 587.33, 117, 2.0), (2.80, 293.66, 102, 1.4),
+            (0.05, 196.00, 51, 2.0),
+            (0.48, 220.00, 71, 2.0),
+            (0.88, 293.66, 94, 2.0),
+            (1.28, 329.63, 107, 2.0),
+            (1.70, 293.66, 91, 2.0),
+            (1.77, 329.63, 99, 2.0),
+            (1.84, 392.00, 107, 2.0),
+            (1.91, 440.00, 112, 2.0),
+            (1.98, 587.33, 117, 2.0),
+            (2.80, 293.66, 102, 1.4),
         ],
         4.2,
     );
@@ -758,9 +837,15 @@ fn run_compare_wav(out_path: &str) {
     let old_mar = render_legacy_modal(
         "rosewood_marimba",
         &[
-            (0.05, 196.00, 46, 1.5), (0.45, 246.94, 69, 1.5), (0.85, 293.66, 89, 1.5),
-            (1.25, 392.00, 112, 1.5), (1.65, 493.88, 107, 1.5), (1.98, 587.33, 114, 1.5),
-            (2.35, 392.00, 97, 1.5), (2.68, 293.66, 91, 1.5), (3.02, 196.00, 108, 1.1),
+            (0.05, 196.00, 46, 1.5),
+            (0.45, 246.94, 69, 1.5),
+            (0.85, 293.66, 89, 1.5),
+            (1.25, 392.00, 112, 1.5),
+            (1.65, 493.88, 107, 1.5),
+            (1.98, 587.33, 114, 1.5),
+            (2.35, 392.00, 97, 1.5),
+            (2.68, 293.66, 91, 1.5),
+            (3.02, 196.00, 108, 1.1),
         ],
         4.1,
     );
@@ -771,9 +856,17 @@ fn run_compare_wav(out_path: &str) {
     let old_rh = render_legacy_modal(
         "rhodes_tine",
         &[
-            (0.05, 174.61, 43, 1.3), (0.07, 220.00, 41, 1.3), (0.09, 261.63, 46, 1.3), (0.11, 329.63, 48, 1.3),
-            (1.45, 146.83, 112, 1.3), (1.47, 220.00, 107, 1.3), (1.49, 261.63, 109, 1.3), (1.51, 329.63, 114, 1.3),
-            (2.85, 196.00, 84, 1.1), (2.87, 246.94, 81, 1.1), (2.89, 329.63, 86, 1.1),
+            (0.05, 174.61, 43, 1.3),
+            (0.07, 220.00, 41, 1.3),
+            (0.09, 261.63, 46, 1.3),
+            (0.11, 329.63, 48, 1.3),
+            (1.45, 146.83, 112, 1.3),
+            (1.47, 220.00, 107, 1.3),
+            (1.49, 261.63, 109, 1.3),
+            (1.51, 329.63, 114, 1.3),
+            (2.85, 196.00, 84, 1.1),
+            (2.87, 246.94, 81, 1.1),
+            (2.89, 329.63, 86, 1.1),
         ],
         4.3,
     );
@@ -798,7 +891,11 @@ fn run_compare_wav(out_path: &str) {
     // 6. bronze_bell
     let old_bell = render_legacy_modal(
         "bronze_bell",
-        &[(0.05, 293.66, 51, 2.5), (1.35, 349.23, 109, 2.5), (2.85, 293.66, 114, 2.0)],
+        &[
+            (0.05, 293.66, 51, 2.5),
+            (1.35, 349.23, 109, 2.5),
+            (2.85, 293.66, 114, 2.0),
+        ],
         4.8,
     );
     let (new_bell, _, _) = render_bronze_bell(&[]);
@@ -825,14 +922,20 @@ fn run_compare_wav(out_path: &str) {
     println!("WROTE {out_path} ({:.1}s mono)", full.len() as f32 / SR);
 }
 
-
 fn run_guzheng_3way(out_path: &str) {
     let old_gz = render_legacy_modal(
         "guzheng_silk",
         &[
-            (0.05, 196.00, 51, 2.0), (0.48, 220.00, 71, 2.0), (0.88, 293.66, 94, 2.0), (1.28, 329.63, 107, 2.0),
-            (1.70, 293.66, 91, 2.0), (1.77, 329.63, 99, 2.0), (1.84, 392.00, 107, 2.0),
-            (1.91, 440.00, 112, 2.0), (1.98, 587.33, 117, 2.0), (2.80, 293.66, 102, 1.4),
+            (0.05, 196.00, 51, 2.0),
+            (0.48, 220.00, 71, 2.0),
+            (0.88, 293.66, 94, 2.0),
+            (1.28, 329.63, 107, 2.0),
+            (1.70, 293.66, 91, 2.0),
+            (1.77, 329.63, 99, 2.0),
+            (1.84, 392.00, 107, 2.0),
+            (1.91, 440.00, 112, 2.0),
+            (1.98, 587.33, 117, 2.0),
+            (2.80, 293.66, 102, 1.4),
         ],
         4.2,
     );
@@ -872,14 +975,21 @@ fn run_guzheng_3way(out_path: &str) {
         let mut sum_sq = 0.0_f64;
         let mut cnt = 0usize;
         for chunk in buf.chunks(win) {
-            if chunk.is_empty() { continue; }
-            let mean_sq = chunk.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / (chunk.len() as f64);
+            if chunk.is_empty() {
+                continue;
+            }
+            let mean_sq =
+                chunk.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>() / (chunk.len() as f64);
             if mean_sq > gate_sq as f64 {
                 sum_sq += mean_sq;
                 cnt += 1;
             }
         }
-        if cnt == 0 { 1e-4 } else { (sum_sq / cnt as f64).sqrt() as f32 }
+        if cnt == 0 {
+            1e-4
+        } else {
+            (sum_sq / cnt as f64).sqrt() as f32
+        }
     };
 
     let bufs: [(&str, &[f32]); 3] = [
@@ -899,7 +1009,9 @@ fn run_guzheng_3way(out_path: &str) {
     }
     if worst_pk > MAX_PEAK {
         let safe = MAX_PEAK / worst_pk;
-        for g in &mut gains { *g *= safe; }
+        for g in &mut gains {
+            *g *= safe;
+        }
     }
     let gap = vec![0.0_f32; (0.80 * SR) as usize];
     let mut full = Vec::new();
@@ -910,8 +1022,13 @@ fn run_guzheng_3way(out_path: &str) {
         let t1 = full.len() as f32 / SR;
         let rms_db = 20.0 * (active_rms(b) * g).max(1e-6).log10();
         let pk = b.iter().fold(0.0_f32, |a, x| a.max(x.abs())) * g;
-        println!("GUZHENG {label:<15} | {t0:04.1}s..{t1:04.1}s | rms={rms_db:+5.1}dB pk={pk:.3} g={:+.1}dB", 20.0 * g.log10());
-        if i < 2 { full.extend_from_slice(&gap); }
+        println!(
+            "GUZHENG {label:<15} | {t0:04.1}s..{t1:04.1}s | rms={rms_db:+5.1}dB pk={pk:.3} g={:+.1}dB",
+            20.0 * g.log10()
+        );
+        if i < 2 {
+            full.extend_from_slice(&gap);
+        }
     }
     write_wav_mono(out_path, &full);
     println!("WROTE {out_path} ({:.1}s mono)", full.len() as f32 / SR);
@@ -937,7 +1054,10 @@ fn main() {
         return;
     }
     if let Some(pos) = args.iter().position(|a| a == "--guzheng-3way") {
-        let out = args.get(pos + 1).map(String::as_str).unwrap_or("/tmp/guzheng_3way_compare.wav");
+        let out = args
+            .get(pos + 1)
+            .map(String::as_str)
+            .unwrap_or("/tmp/guzheng_3way_compare.wav");
         run_guzheng_3way(out);
         return;
     }

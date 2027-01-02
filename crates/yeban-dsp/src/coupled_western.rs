@@ -66,7 +66,14 @@ impl ModalResonator {
 
     /// 同音高连续滚奏重击：保留现有相位与动量并施加鼓槌轻阻尼，彻底消除硬归零咔哒声。
     #[inline]
-    fn reconfigure_keep_state(&mut self, freq_hz: f32, t60_s: f32, gain: f32, damp_keep: f32, fs: f32) {
+    fn reconfigure_keep_state(
+        &mut self,
+        freq_hz: f32,
+        t60_s: f32,
+        gain: f32,
+        damp_keep: f32,
+        fs: f32,
+    ) {
         self.configure_impulse(freq_hz, t60_s, gain, fs);
         self.re *= damp_keep;
         self.im *= damp_keep;
@@ -101,7 +108,6 @@ fn allpass1_phase_delay(a: f32, f0_hz: f32, fs: f32) -> f32 {
     let w = (TWO_PI * f0_hz / fs).max(1e-5);
     1.0 - 2.0 * libm::atan2f(a * libm::sinf(w), 1.0 + a * libm::cosf(w)) / w
 }
-
 
 #[derive(Clone, Copy, Debug)]
 struct BiquadPeak {
@@ -361,7 +367,11 @@ impl PianoUnisonSlot {
         Self {
             lines: [RingDelay::new(), RingDelay::new(), RingDelay::new()],
             lp: [0.0; 3],
-            disp: [Allpass1::new(0.18), Allpass1::new(0.18), Allpass1::new(0.18)],
+            disp: [
+                Allpass1::new(0.18),
+                Allpass1::new(0.18),
+                Allpass1::new(0.18),
+            ],
             delays: [180.0; 3],
             loop_gain: 0.996,
             lp_alpha: 0.14,
@@ -408,11 +418,12 @@ impl PianoUnisonSlot {
         // 三弦微失谐（音乐会大钢琴典型 ±0.85c 交感拍频）
         let detune = [1.0_f32, 1.000_48, 0.999_58];
         // 高音区钢弦色散略大
-        let disp_a = (p.dispersion * (0.55 + 0.45 * (f0 / 523.25).clamp(0.3, 1.8))).clamp(0.0, 0.48);
+        let disp_a =
+            (p.dispersion * (0.55 + 0.45 * (f0 / 523.25).clamp(0.3, 1.8))).clamp(0.0, 0.48);
         // 环路低通系数随力度和音高微调（钢弦高通透度：重击 0.88~0.93 清亮，弱击 0.72~0.80 温润）
         let reg = (f0 / 261.63).clamp(0.25, 8.0);
-        self.lp_alpha = (p.string_lp_alpha * (0.82 + 0.18 * v) * libm::powf(reg, 0.06))
-            .clamp(0.55, 0.94);
+        self.lp_alpha =
+            (p.string_lp_alpha * (0.82 + 0.18 * v) * libm::powf(reg, 0.06)).clamp(0.55, 0.94);
         // 精确补偿一阶低通与一阶色散全通在基频处的相位延迟，保证全音域 ±1.5c 内音准
         for k in 0..3 {
             let fk = f0 * detune[k];
@@ -715,7 +726,15 @@ impl NylonStringSlot {
         self.active = false;
     }
 
-    fn pluck(&mut self, f0_hz: f32, vel: f32, fs: f32, p: &NylonGuitarParams, rng: &mut XorRng, age: u64) {
+    fn pluck(
+        &mut self,
+        f0_hz: f32,
+        vel: f32,
+        fs: f32,
+        p: &NylonGuitarParams,
+        rng: &mut XorRng,
+        age: u64,
+    ) {
         let f0 = f0_hz.clamp(73.4, 1480.0);
         let v = vel.clamp(0.06, 1.0);
         self.reset();
@@ -852,7 +871,14 @@ impl CoupledNylonGuitarEngine {
                     .map(|(i, _)| i)
                     .unwrap_or(0)
             });
-        self.slots[idx].pluck(f0_hz, velocity, self.fs, &self.params, &mut self.rng, self.age_counter);
+        self.slots[idx].pluck(
+            f0_hz,
+            velocity,
+            self.fs,
+            &self.params,
+            &mut self.rng,
+            self.age_counter,
+        );
     }
 
     /// 步进渲染单帧立体声样本。
@@ -977,8 +1003,12 @@ impl MarimbaBarSlot {
             }
         }
         // 底部铝管共鸣腔：精准对准基频 f0，赋予马林巴温润圆浑的空气腹腔感
-        self.tube
-            .configure_impulse(f0, (reg_t60 * 1.25).clamp(0.35, 2.4), p.tube_resonator_gain * 0.42, fs);
+        self.tube.configure_impulse(
+            f0,
+            (reg_t60 * 1.25).clamp(0.35, 2.4),
+            p.tube_resonator_gain * 0.42,
+            fs,
+        );
 
         // 紫檀木条接触脉宽：短促木质瞬态（弱击 ~1.5ms，强击 ~0.48ms），确保 4x/10x 紫檀泛音真实起振
         self.mallet_dur = (0.0015 - 0.0010 * v).clamp(0.00042, 0.0018);
@@ -1005,7 +1035,10 @@ impl MarimbaBarSlot {
         let tube_y = self.tube.tick(exc);
         let thump = exc * p.yarn_mallet_gain * 1.6;
         let out = bar_sum + tube_y + thump;
-        (out * (0.707 - 0.25 * self.pan), out * (0.707 + 0.25 * self.pan))
+        (
+            out * (0.707 - 0.25 * self.pan),
+            out * (0.707 + 0.25 * self.pan),
+        )
     }
 }
 
@@ -1198,24 +1231,16 @@ impl RhodesVoiceSlot {
             p.bell_tine_gain * 0.48 * bell_v,
             fs,
         );
-        self.tine_bell2.configure_impulse(
-            f_bell2,
-            0.10,
-            p.bell_tine_gain * 0.18 * bell_v * v,
-            fs,
-        );
+        self.tine_bell2
+            .configure_impulse(f_bell2, 0.10, p.bell_tine_gain * 0.18 * bell_v * v, fs);
         self.harm2.configure_impulse(
             (f0 * 2.001).min(fs * 0.42),
             t60 * 0.58,
             0.19 * (0.30 + 0.70 * v),
             fs,
         );
-        self.harm3.configure_impulse(
-            (f0 * 3.002).min(fs * 0.42),
-            t60 * 0.38,
-            0.11 * v * v,
-            fs,
-        );
+        self.harm3
+            .configure_impulse((f0 * 3.002).min(fs * 0.42), t60 * 0.38, 0.11 * v * v, fs);
 
         // 短促橡胶槌击音叉脉宽（~0.42..1.35ms），兼顾温润基频与清脆 6.27x 钟铃泛音
         self.hammer_dur = (0.00135 - 0.00090 * v).clamp(0.00038, 0.0016);
@@ -1264,7 +1289,10 @@ impl RhodesVoiceSlot {
         let pickup = (libm::tanhf(bark_drv * (raw + asym)) - libm::tanhf(bark_drv * asym))
             / bark_drv.powf(0.60);
         let out = (pickup + bell * 0.92) * self.damper_env;
-        (out * (0.707 - 0.22 * self.pan), out * (0.707 + 0.22 * self.pan))
+        (
+            out * (0.707 - 0.22 * self.pan),
+            out * (0.707 + 0.22 * self.pan),
+        )
     }
 }
 
@@ -1470,7 +1498,8 @@ impl CoupledChamberCelloEngine {
         // 相比粗马尾弦，大提琴精炼松香与缠丝钢/羊肠弦运弓更柔顺，压低过量弓压以消除干涩砂纸噪
         self.cur_bow_vel = vel * 0.86;
         self.cur_bow_force = force * 0.72;
-        self.core.set_bow_expression(self.cur_bow_vel, self.cur_bow_force);
+        self.core
+            .set_bow_expression(self.cur_bow_vel, self.cur_bow_force);
     }
 
     /// 设置揉弦速率、起揉延迟与深度。
@@ -1494,8 +1523,14 @@ impl CoupledChamberCelloEngine {
         let silk_a = (TWO_PI * 2600.0 / self.fs).clamp(0.10, 0.55);
         self.silk_lp_l += silk_a * (l - self.silk_lp_l);
         self.silk_lp_r += silk_a * (r - self.silk_lp_r);
-        l = self.eq_air_l.tick(self.eq_bridge_l.tick(self.eq_b1_l.tick(self.eq_a0_l.tick(self.silk_lp_l))));
-        r = self.eq_air_r.tick(self.eq_bridge_r.tick(self.eq_b1_r.tick(self.eq_a0_r.tick(self.silk_lp_r))));
+        l = self.eq_air_l.tick(
+            self.eq_bridge_l
+                .tick(self.eq_b1_l.tick(self.eq_a0_l.tick(self.silk_lp_l))),
+        );
+        r = self.eq_air_r.tick(
+            self.eq_bridge_r
+                .tick(self.eq_b1_r.tick(self.eq_a0_r.tick(self.silk_lp_r))),
+        );
         let g = self.output_gain;
         (libm::tanhf(l * g) * 0.90, libm::tanhf(r * g) * 0.90)
     }
@@ -1569,19 +1604,19 @@ impl BronzeBellSlot {
         self.reset();
         // 经典欧洲教堂/音乐会青铜钟小三度泛音列 + 轻微双峰拍频（Doublet splitting）
         let specs: [(f32, f32, f32); 16] = [
-            (0.500, 1.45, 0.24),                       // Hum（低八度深沉嗡鸣）
-            (0.5012, 1.38, 0.14),                      // Hum doublet
-            (1.000, 1.05, 0.44),                       // Prime（主音）
-            (1.0016, 1.00, 0.20),                      // Prime doublet
-            (1.189, 0.85, 0.30 * p.tierce_gain),       // Minor-Third Tierce（标志小三度）
-            (1.1912, 0.80, 0.15 * p.tierce_gain),      // Tierce doublet
-            (1.498, 0.68, 0.22),                       // Quint（纯五度）
-            (2.000, 0.58, 0.36),                       // Nominal（高八度亮丽冠音）
-            (2.0025, 0.54, 0.16),                      // Nominal doublet
-            (2.514, 0.42, 0.20 * p.shimmer_gain),      // Deciem
-            (2.996, 0.36, 0.22 * p.shimmer_gain),      // Twelfth
+            (0.500, 1.45, 0.24),                  // Hum（低八度深沉嗡鸣）
+            (0.5012, 1.38, 0.14),                 // Hum doublet
+            (1.000, 1.05, 0.44),                  // Prime（主音）
+            (1.0016, 1.00, 0.20),                 // Prime doublet
+            (1.189, 0.85, 0.30 * p.tierce_gain),  // Minor-Third Tierce（标志小三度）
+            (1.1912, 0.80, 0.15 * p.tierce_gain), // Tierce doublet
+            (1.498, 0.68, 0.22),                  // Quint（纯五度）
+            (2.000, 0.58, 0.36),                  // Nominal（高八度亮丽冠音）
+            (2.0025, 0.54, 0.16),                 // Nominal doublet
+            (2.514, 0.42, 0.20 * p.shimmer_gain), // Deciem
+            (2.996, 0.36, 0.22 * p.shimmer_gain), // Twelfth
             (3.485, 0.28, 0.15 * p.shimmer_gain),
-            (4.000, 0.25, 0.20 * p.shimmer_gain),      // Double octave
+            (4.000, 0.25, 0.20 * p.shimmer_gain), // Double octave
             (4.820, 0.18, 0.14 * p.shimmer_gain),
             (5.680, 0.14, 0.12 * p.shimmer_gain),
             (6.740, 0.11, 0.09 * p.shimmer_gain),
@@ -1783,25 +1818,35 @@ impl TimpaniSlot {
         self.mallet_amp = 0.0;
     }
 
-    fn strike(&mut self, f0_hz: f32, vel: f32, hand: u8, fs: f32, p: &ConcertTimpaniParams, age: u64, re_excite: bool) {
+    #[allow(clippy::too_many_arguments)]
+    fn strike(
+        &mut self,
+        f0_hz: f32,
+        vel: f32,
+        hand: u8,
+        fs: f32,
+        p: &ConcertTimpaniParams,
+        age: u64,
+        re_excite: bool,
+    ) {
         let f0 = f0_hz.clamp(55.0, 260.0);
         let v = vel.clamp(0.05, 1.0);
         if !re_excite {
             self.reset();
         }
         self.f0_hz = f0;
-        let hand_det = if hand % 2 == 0 { 1.0 } else { 1.0008 };
+        let hand_det = if hand.is_multiple_of(2) { 1.0 } else { 1.0008 };
         // 定音鼓铜锅空气加载后的著名谐波列：(1,1)=1.00, (2,1)=1.50, (3,1)=1.98, (4,1)=2.44, (5,1)=2.91
         // 外加被铜锅强烈阻尼的轴对称 (0,1) 模态 (~0.84)
         let specs: [(f32, f32, f32); 12] = [
-            (0.840, 0.14, 0.16),                      // (0,1) 快速衰减轴对称低频冲击
-            (1.000, 1.00, 0.56),                      // (1,1) 清晰主音高
-            (1.500, 0.72, 0.34 * p.overtone_gain),    // (2,1) 纯五度泛音
-            (1.982, 0.50, 0.24 * p.overtone_gain),    // (3,1) 八度泛音
-            (2.442, 0.34, 0.16 * p.overtone_gain),    // (4,1)
-            (2.905, 0.24, 0.11 * p.overtone_gain),    // (5,1)
-            (1.830, 0.16, 0.08 * p.overtone_gain),    // (0,2)
-            (2.280, 0.13, 0.07 * p.overtone_gain),    // (1,2)
+            (0.840, 0.14, 0.16),                   // (0,1) 快速衰减轴对称低频冲击
+            (1.000, 1.00, 0.56),                   // (1,1) 清晰主音高
+            (1.500, 0.72, 0.34 * p.overtone_gain), // (2,1) 纯五度泛音
+            (1.982, 0.50, 0.24 * p.overtone_gain), // (3,1) 八度泛音
+            (2.442, 0.34, 0.16 * p.overtone_gain), // (4,1)
+            (2.905, 0.24, 0.11 * p.overtone_gain), // (5,1)
+            (1.830, 0.16, 0.08 * p.overtone_gain), // (0,2)
+            (2.280, 0.13, 0.07 * p.overtone_gain), // (1,2)
             (3.380, 0.12, 0.06 * p.overtone_gain),
             (3.860, 0.09, 0.05 * p.overtone_gain),
             (4.420, 0.07, 0.04 * p.overtone_gain),
@@ -1815,7 +1860,13 @@ impl TimpaniSlot {
             if fm < fs * 0.42 {
                 let g_eff = if i <= 1 { g } else { g * v_hi };
                 if re_excite {
-                    self.modes[i].reconfigure_keep_state(fm, (base_t60 * ts).max(0.05), g_eff, damp_keep, fs);
+                    self.modes[i].reconfigure_keep_state(
+                        fm,
+                        (base_t60 * ts).max(0.05),
+                        g_eff,
+                        damp_keep,
+                        fs,
+                    );
                 } else {
                     self.modes[i].configure_impulse(fm, (base_t60 * ts).max(0.05), g_eff, fs);
                 }
@@ -1823,9 +1874,20 @@ impl TimpaniSlot {
         }
         // 铜锅封闭气腔共鸣（增强基频下潜与交响厅厚重感）
         if re_excite {
-            self.kettle.reconfigure_keep_state(f0 * 1.0004, (base_t60 * 0.92).max(0.5), p.kettle_air_gain * 0.45, 0.80, fs);
+            self.kettle.reconfigure_keep_state(
+                f0 * 1.0004,
+                (base_t60 * 0.92).max(0.5),
+                p.kettle_air_gain * 0.45,
+                0.80,
+                fs,
+            );
         } else {
-            self.kettle.configure_impulse(f0 * 1.0004, (base_t60 * 0.92).max(0.5), p.kettle_air_gain * 0.45, fs);
+            self.kettle.configure_impulse(
+                f0 * 1.0004,
+                (base_t60 * 0.92).max(0.5),
+                p.kettle_air_gain * 0.45,
+                fs,
+            );
         }
 
         // 毡包定音鼓槌接触脉宽（~2.2–6.2 ms，清晰有力且保留 200~800Hz 鼓皮泛音）
