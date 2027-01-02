@@ -27,6 +27,10 @@ pub struct MidiImportReport {
     pub track_id: EntityId,
     /// 目标片段。
     pub clip_id: EntityId,
+    /// 本次导入真正新建的音轨数（不含复用既有空轨/目标轨）。
+    pub created_tracks: usize,
+    /// 本次导入真正新建的片段数（不含复用既有目标片段）。
+    pub created_clips: usize,
     /// 本次提交的身份（撤销图里的提交 id）。
     pub commit: EntityId,
     /// 本次编辑的**来源标记**（本切片恒为 [`OpOrigin::MidiInput`]）。
@@ -60,13 +64,15 @@ impl MidiImportReport {
             _ => "other",
         };
         format!(
-            "imported-midi: path={} notes={} audibleNotes={} clippedNotes={} targetDurationTicks={} requiredDurationTicks={} {} track={} clip={} commit={} origin={origin} {}",
+            "imported-midi: path={} notes={} audibleNotes={} clippedNotes={} createdTracks={} createdClips={} targetDurationTicks={} requiredDurationTicks={} {} track={} clip={} commit={} origin={origin} {}",
             self.path
                 .as_ref()
                 .map_or_else(|| "<bytes>".to_owned(), |path| path.display().to_string()),
             self.notes,
             self.audible_notes,
             self.clipped_notes,
+            self.created_tracks,
+            self.created_clips,
             self.target_duration_ticks,
             self.required_duration_ticks,
             self.lyrics,
@@ -248,6 +254,7 @@ pub fn import_midi_parsed(
             }
         })
         .ok_or_else(|| MidiImportError::Refused("撤销端口此刻没有活跃工程".to_owned()))??;
+    let (created_tracks, created_clips) = created_tracks_and_clips(&plan.ops);
     let commit = port
         .commit_ops_with_origin(now_ms, OpOrigin::MidiInput, "import midi", plan.ops)
         .map_err(|refusal| MidiImportError::Refused(refusal.to_string()))?;
@@ -260,6 +267,8 @@ pub fn import_midi_parsed(
         required_duration_ticks: plan.required_duration_ticks,
         track_id: plan.track_id,
         clip_id: plan.clip_id,
+        created_tracks,
+        created_clips,
         commit,
         origin: OpOrigin::MidiInput,
         lyrics: plan.lyrics,

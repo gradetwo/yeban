@@ -8770,6 +8770,17 @@ pub fn wire_module_actions_with_shared(
                             )
                         ),
                         format!("notes={}", report.notes),
+                        format!("createdTracks={}", report.created_tracks),
+                        format!("createdClips={}", report.created_clips),
+                        format!("skippedEmptyTracks={}", report.losses.empty_tracks_skipped),
+                        format!(
+                            "skippedControlTracks={}",
+                            report.losses.control_tracks_skipped
+                        ),
+                        format!(
+                            "unmappedProgramChanges={}",
+                            report.losses.unmapped_program_changes
+                        ),
                         format!("audibleNotes={}", report.audible_notes),
                         format!("clippedNotes={}", report.clipped_notes),
                         format!("targetDurationTicks={}", report.target_duration_ticks),
@@ -9015,6 +9026,8 @@ pub fn wire_module_actions_with_shared(
                             required_duration_ticks: report.required_duration_ticks,
                             track_id: report.track_id,
                             clip_id: report.clip_id,
+                            created_tracks: report.created_tracks,
+                            created_clips: report.created_clips,
                             commit: report.commit,
                             origin: report.origin,
                             losses: report.losses,

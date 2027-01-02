@@ -9234,3 +9234,7 @@ msgstr "입력 장치 열거 실패: {}"
 
 msgid "等 {} 台"
 msgstr " 등 {}대"
+
+# --- MIDI import receipt summary (T-FIX-2021004) ---
+msgid "（新建 {} 轨 / {} 片段 / {} 音符；跳过空轨 {}、控制轨 {}；未映射 program-change {}，按默认音色播放）"
+msgstr "({} 트랙 / {} 클립 / {} 노트 생성; 빈 트랙 {}개 / 컨트롤 트랙 {}개 건너뜀; 매핑되지 않은 program-change {}개는 기본 음색으로 재생)"

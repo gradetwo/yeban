@@ -8592,15 +8592,19 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                             ) {
                                 Ok(report) => {
                                     refresh_undo_window(&ui, &port, true);
-                                    report_notice(
-                                        &ui,
-                                        &format!(
-                                            "已从拖入 MIDI 创建片段：{}（{} 音符）",
-                                            source.display(),
-                                            report.notes
-                                        ),
-                                        false,
+                                    let loss_line = report.losses.loss_summary(report.lyrics);
+                                    let mut message = format!(
+                                        "已从拖入 MIDI 创建片段：{}（新建 {} 轨 / {} 片段 / {} 音符）",
+                                        source.display(),
+                                        report.created_tracks,
+                                        report.created_clips,
+                                        report.notes
                                     );
+                                    if !loss_line.is_empty() {
+                                        message.push_str("；");
+                                        message.push_str(&loss_line);
+                                    }
+                                    report_notice(&ui, &message, !loss_line.is_empty());
                                 }
                                 Err(error) => {
                                     report_notice(
@@ -11627,6 +11631,21 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
+    // 成功 MIDI 导入回执必须直接带可读摘要（新建轨/片段/音符数、跳过空轨/控制轨、
+    // 未映射 Program Change 默认音色披露），不能只显示裸「导入 MIDI 完成」。
+    let import_midi_clause = if ok && action == "import-midi" {
+        crate::trf!(
+            "（新建 {} 轨 / {} 片段 / {} 音符；跳过空轨 {}、控制轨 {}；未映射 program-change {}，按默认音色播放）",
+            field("createdTracks").unwrap_or_else(|| "0".to_owned()),
+            field("createdClips").unwrap_or_else(|| "0".to_owned()),
+            field("notes").unwrap_or_else(|| "0".to_owned()),
+            field("skippedEmptyTracks").unwrap_or_else(|| "0".to_owned()),
+            field("skippedControlTracks").unwrap_or_else(|| "0".to_owned()),
+            field("unmappedProgramChanges").unwrap_or_else(|| "0".to_owned()),
+        )
+    } else {
+        String::new()
+    };
     let master_clause = if ok && action == "export-stems" {
         let skipped_master = field("skipped_master")
             .and_then(|value| value.parse::<usize>().ok())
@@ -11676,11 +11695,11 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     }
     if message.is_empty() {
         format!(
-            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
         )
     } else {
         format!(
-            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
+            "{action_zh} {verdict}{import_midi_clause}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
         )
     }
 }

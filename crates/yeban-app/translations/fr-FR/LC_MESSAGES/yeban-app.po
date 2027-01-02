@@ -9234,3 +9234,7 @@ msgstr "Échec de l'énumération des périphériques d'entrée : {}"
 
 msgid "等 {} 台"
 msgstr " ({} au total)"
+
+# --- MIDI import receipt summary (T-FIX-2021004) ---
+msgid "（新建 {} 轨 / {} 片段 / {} 音符；跳过空轨 {}、控制轨 {}；未映射 program-change {}，按默认音色播放）"
+msgstr "({} pistes / {} clips / {} notes créés ; {} pistes vides / {} de contrôle ignorées ; program-change non associé {} joué avec le timbre par défaut)"

@@ -212,6 +212,14 @@ pub struct MidiImportLosses {
     /// 因而被丢弃，会在 `aux_events[control-change]` 与 `aux_reasons[control-change]`
     /// 明确披露 read/dropped 与原因，绝不静默改写其他轨的 TrackVolume。
     pub distinct_channels: usize,
+    /// 没有音符且没有任何控制/元事件的空 `MTrk` 数（导入时跳过，必须披露）。
+    pub empty_tracks_skipped: usize,
+    /// 没有音符、只携带控制事件（CC/弯音/Program Change 或 conductor 元事件）
+    /// 的 `MTrk` 数（导入时跳过，必须披露）。
+    pub control_tracks_skipped: usize,
+    /// 已写入 `TrackV3::midi_program` 但未映射到具体乐器音色的 Program Change
+    /// 条数（播放时按默认内置合成器音色，必须披露）。
+    pub unmapped_program_changes: usize,
     /// 每颗音符的通道值（read = 音符数）。
     pub note_channel_values: MidiLossCount,
     /// 每颗被关闭音符的释放力度（read = 音符数）。
@@ -228,6 +236,15 @@ impl MidiImportLosses {
     pub fn is_consistent(&self) -> bool {
         self.file_tracks >= 1
             && self.track_partitions_dropped <= self.file_tracks.saturating_sub(1)
+            && self
+                .empty_tracks_skipped
+                .saturating_add(self.control_tracks_skipped)
+                <= self.file_tracks
+            && self.unmapped_program_changes
+                <= self
+                    .aux_events
+                    .get(&MidiAuxEventKind::ProgramChange)
+                    .map_or(0, |count| count.read)
             && self.note_channel_values.is_consistent()
             && self.note_off_velocity_values.is_consistent()
             && self.aux_events.values().all(|count| count.is_consistent())
@@ -277,6 +294,9 @@ impl MidiImportLosses {
             + self.note_channel_values.dropped
             + self.note_off_velocity_values.dropped
             + self.dropped_events()
+            + self.empty_tracks_skipped
+            + self.control_tracks_skipped
+            + self.unmapped_program_changes
     }
 
     /// 损失读数的 JSON 字符串表示（供 MCP / 诊断使用）。
@@ -295,11 +315,14 @@ impl MidiImportLosses {
             ));
         }
         format!(
-            r#"{{"format":{},"file_tracks":{},"track_partitions_dropped":{},"distinct_channels":{},"note_channel_values":{{"read":{},"dropped":{}}},"note_off_velocity_values":{{"read":{},"dropped":{}}},"aux_events":{{{}}},"loss_total":{}}}"#,
+            r#"{{"format":{},"file_tracks":{},"track_partitions_dropped":{},"distinct_channels":{},"empty_tracks_skipped":{},"control_tracks_skipped":{},"unmapped_program_changes":{},"note_channel_values":{{"read":{},"dropped":{}}},"note_off_velocity_values":{{"read":{},"dropped":{}}},"aux_events":{{{}}},"loss_total":{}}}"#,
             self.format.number(),
             self.file_tracks,
             self.track_partitions_dropped,
             self.distinct_channels,
+            self.empty_tracks_skipped,
+            self.control_tracks_skipped,
+            self.unmapped_program_changes,
             self.note_channel_values.read,
             self.note_channel_values.dropped,
             self.note_off_velocity_values.read,
@@ -336,12 +359,16 @@ impl MidiImportLosses {
     pub fn loss_detail(&self) -> String {
         format!(
             "format={} file-tracks={} track-partitions-dropped={} channels={} \
+             empty-tracks-skipped={} control-tracks-skipped={} unmapped-program-changes={} \
              note-channel-read={} note-channel-dropped={} note-off-velocity-read={} \
              note-off-velocity-dropped={}{}",
             self.format.number(),
             self.file_tracks,
             self.track_partitions_dropped,
             self.distinct_channels,
+            self.empty_tracks_skipped,
+            self.control_tracks_skipped,
+            self.unmapped_program_changes,
             self.note_channel_values.read,
             self.note_channel_values.dropped,
             self.note_off_velocity_values.read,
@@ -389,7 +416,7 @@ impl MidiImportLosses {
         } else {
             String::new()
         };
-        if lyric_loss.is_empty() {
+        let base = if lyric_loss.is_empty() {
             if events == 0 {
                 let mut pieces = Vec::new();
                 if !partitions.is_empty() {
@@ -398,20 +425,38 @@ impl MidiImportLosses {
                 if channels > 0 || velocities > 0 {
                     pieces.push(channel_suffix.trim_start_matches('；').to_owned());
                 }
-                return format!("⚠ 导入丢失：{}", pieces.join("；"));
+                pieces.join("；")
+            } else {
+                format!("{classes} 类 / {events} 条{detail}{channel_suffix}")
             }
-            format!("⚠ 导入丢失：{classes} 类 / {events} 条{detail}{channel_suffix}")
         } else if lyrics.non_utf8 > 0 || lyrics.empty > 0 {
             if events == 0 {
-                format!("⚠ 导入丢失：{lyric_loss}")
+                lyric_loss
             } else {
-                format!("⚠ 导入丢失：{classes} 类/{events} 条{detail}；{lyric_loss}")
+                format!("{classes} 类/{events} 条{detail}；{lyric_loss}")
             }
         } else if events == 0 {
-            format!("⚠ 导入丢失：{lyric_loss}{channel_slash}")
+            format!("{lyric_loss}{channel_slash}")
         } else {
-            format!("⚠ 导入丢失：{classes} 类/{events} 条{detail}；{lyric_loss}{channel_slash}")
+            format!("{classes} 类/{events} 条{detail}；{lyric_loss}{channel_slash}")
+        };
+        let mut pieces = Vec::new();
+        if !base.is_empty() {
+            pieces.push(base);
         }
+        if self.empty_tracks_skipped > 0 {
+            pieces.push(format!("空轨×{}", self.empty_tracks_skipped));
+        }
+        if self.control_tracks_skipped > 0 {
+            pieces.push(format!("控制轨×{}", self.control_tracks_skipped));
+        }
+        if self.unmapped_program_changes > 0 {
+            pieces.push(format!(
+                "未映射 program-change×{}（默认音色）",
+                self.unmapped_program_changes
+            ));
+        }
+        format!("⚠ 导入丢失：{}", pieces.join("；"))
     }
 }
 
@@ -2230,6 +2275,54 @@ fn attach_pitch_bends(parsed: &ParsedMidi) -> (BTreeMap<usize, Vec<(u64, i16)>>,
     (curves, attached)
 }
 
+/// 统计没有音符而被跳过的文件轨：空轨（只有 EOT/名字，没有任何控制或元事件）
+/// 与控制轨（只有 CC/弯音/Program Change 或 conductor 元事件）。有音符的文件轨
+/// 必然落成目标轨或拆分新轨，不计入跳过。
+fn skipped_non_note_tracks(parsed: &ParsedMidi) -> (usize, usize) {
+    let mut has_notes = vec![false; parsed.tracks];
+    let mut has_control = vec![false; parsed.tracks];
+    let mark = |flags: &mut [bool], track: usize| {
+        if let Some(slot) = flags.get_mut(track) {
+            *slot = true;
+        }
+    };
+    for note in &parsed.notes {
+        mark(&mut has_notes, note.track);
+    }
+    for change in &parsed.control_changes {
+        mark(&mut has_control, change.track);
+    }
+    for bend in &parsed.pitch_bends {
+        mark(&mut has_control, bend.track);
+    }
+    for program in &parsed.program_changes {
+        mark(&mut has_control, program.track);
+    }
+    let conductor_meta = parsed.aux_events.count(MidiAuxEventKind::Tempo) > 0
+        || parsed.aux_events.count(MidiAuxEventKind::TimeSignature) > 0
+        || parsed.aux_events.count(MidiAuxEventKind::KeySignature) > 0
+        || parsed.aux_events.count(MidiAuxEventKind::Marker) > 0
+        || !parsed.lyrics.is_empty()
+        || parsed.non_utf8_lyrics > 0
+        || parsed.empty_lyrics > 0;
+    if conductor_meta && !has_notes.first().copied().unwrap_or(true) {
+        mark(&mut has_control, 0);
+    }
+    let mut empty = 0usize;
+    let mut control = 0usize;
+    for track in 0..parsed.tracks {
+        if has_notes[track] {
+            continue;
+        }
+        if has_control[track] {
+            control += 1;
+        } else {
+            empty += 1;
+        }
+    }
+    (empty, control)
+}
+
 /// 丢失统计计算（按类汇总 `aux_events` 及通道/力度损失）。
 #[allow(clippy::too_many_arguments)]
 fn count_losses(
@@ -2307,11 +2400,15 @@ fn count_losses(
         }
     }
 
+    let (empty_tracks_skipped, control_tracks_skipped) = skipped_non_note_tracks(parsed);
     MidiImportLosses {
         format: parsed.format,
         file_tracks: parsed.tracks,
         track_partitions_dropped,
         distinct_channels,
+        empty_tracks_skipped,
+        control_tracks_skipped,
+        unmapped_program_changes: program_changes_attached,
         note_channel_values: MidiLossCount {
             read: notes,
             dropped: if channel_is_stored_on_note() {
@@ -2384,6 +2481,22 @@ fn adopted_name_events(events: &[ParsedTrackName], track_index: usize, name: &st
         .iter()
         .filter(|event| event.track == track_index && event.text.as_deref() == Some(name))
         .count()
+}
+
+/// 一批导入操作真正创建的模型轨/片段数（`Op::AddTrack` / `Op::AddClip`）。
+/// GUI 回执与 MCP 摘要共用同一口径，避免把复用既有空轨/目标片段误报成新建。
+#[must_use]
+pub fn created_tracks_and_clips(ops: &[Op]) -> (usize, usize) {
+    let mut tracks = 0usize;
+    let mut clips = 0usize;
+    for op in ops {
+        match op {
+            Op::AddTrack { .. } => tracks += 1,
+            Op::AddClip { .. } => clips += 1,
+            _ => {}
+        }
+    }
+    (tracks, clips)
 }
 
 /// **纯映射**：`ParsedMidi` ⇒ 一批 `Op`（⛔ 不改工程、⛔ 不提交、⛔ 不碰文件系统）。
@@ -3363,6 +3476,9 @@ pub mod tests {
             file_tracks: 1,
             track_partitions_dropped: 0,
             distinct_channels: 1,
+            empty_tracks_skipped: 0,
+            control_tracks_skipped: 0,
+            unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 0,
                 dropped: 0,
@@ -4582,6 +4698,9 @@ pub mod tests {
             file_tracks: 3,
             track_partitions_dropped: 2,
             distinct_channels: 2,
+            empty_tracks_skipped: 0,
+            control_tracks_skipped: 0,
+            unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 5,
                 dropped: 5,
@@ -4638,6 +4757,9 @@ pub mod tests {
             file_tracks: 1,
             track_partitions_dropped: 0,
             distinct_channels: 1,
+            empty_tracks_skipped: 0,
+            control_tracks_skipped: 0,
+            unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 5,
                 dropped: 5,
@@ -4685,6 +4807,9 @@ pub mod tests {
             file_tracks: 2,
             track_partitions_dropped: 0,
             distinct_channels: 1,
+            empty_tracks_skipped: 0,
+            control_tracks_skipped: 0,
+            unmapped_program_changes: 0,
             note_channel_values: MidiLossCount {
                 read: 2,
                 dropped: 0,
