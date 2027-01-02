@@ -23303,7 +23303,22 @@ pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     if call.tool.name == "yeban_export_stems" {
         return preview_export_stems_fast(domain, call);
     }
-    plan(domain, call).and_then(|planned| planned.describe(domain))
+    let planned = plan(domain, call)?;
+    let mut preview = planned.describe(domain)?;
+    // T-FIX-2021135 (ISS-MYC75SIC-D22B0A)：dryRun 预览必须与真实落盘导出
+    // 同口径披露未合并提案（主分支内容）；真实 apply 已挂附件的导出族
+    // 与渲染族共用同一拼装点，不另写第二套计数/文案。export_stems 走上方
+    // 快速预览并已自行挂披露；无提案时 attachment 为 None，不误报。
+    match &planned {
+        Plan::ExportMidi { .. } | Plan::ExportMusicxml { .. } | Plan::ExportCueSheet { .. } => {
+            attach_export_pending_disclosure(domain, &mut preview);
+        }
+        Plan::RenderMaster { .. } | Plan::RenderMasterStart { .. } => {
+            attach_render_pending_disclosure(&mut preview, &render_pending_attachment(domain));
+        }
+        _ => {}
+    }
+    Ok(preview)
 }
 
 /// Fast non-rendering `dryRun` preview for `yeban_export_stems` (avoids N+1 PCM renders).
