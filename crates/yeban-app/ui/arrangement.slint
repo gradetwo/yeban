@@ -2260,17 +2260,22 @@ export component ArrangementViewport inherits Rectangle {
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         self.dragging = true;
                                         root.request-focus-shortcut-layer();
-                                        if event.modifiers.shift {
-                                            root.track-select-range(idx);
-                                        } else if event.modifiers.control || event.modifiers.meta {
-                                            root.track-select-toggle(idx);
-                                        } else {
-                                            root.track-select(idx);
-                                        }
-                                        if self.mouse-y < self.height - 6px {
-                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
-                                        } else {
+                                        if self.mouse-y >= self.height - 6px {
+                                            // ISS-MYCOH9HY-786E4B: bottom-edge height handle
+                                            // must not select the track. Selection runs the
+                                            // roll-focus linkage, which scrolls horizontally
+                                            // to the track first note and silently resets the
+                                            // arrangement viewport; resizing is vertical only.
                                             root.track-height-grab(idx, self.mouse-y);
+                                        } else {
+                                            if event.modifiers.shift {
+                                                root.track-select-range(idx);
+                                            } else if event.modifiers.control || event.modifiers.meta {
+                                                root.track-select-toggle(idx);
+                                            } else {
+                                                root.track-select(idx);
+                                            }
+                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
                                         }
                                     } else if event.kind == PointerEventKind.move && self.dragging {
                                         if root.track-reorder-active {
@@ -3828,17 +3833,22 @@ export component ArrangementViewport inherits Rectangle {
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         self.dragging = true;
                                         root.request-focus-shortcut-layer();
-                                        if event.modifiers.shift {
-                                            root.track-select-range(idx);
-                                        } else if event.modifiers.control || event.modifiers.meta {
-                                            root.track-select-toggle(idx);
-                                        } else {
-                                            root.track-select(idx);
-                                        }
-                                        if self.mouse-y < self.height - 6px {
-                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
-                                        } else {
+                                        if self.mouse-y >= self.height - 6px {
+                                            // ISS-MYCOH9HY-786E4B: bottom-edge height handle
+                                            // must not select the track. Selection runs the
+                                            // roll-focus linkage, which scrolls horizontally
+                                            // to the track first note and silently resets the
+                                            // arrangement viewport; resizing is vertical only.
                                             root.track-height-grab(idx, self.mouse-y);
+                                        } else {
+                                            if event.modifiers.shift {
+                                                root.track-select-range(idx);
+                                            } else if event.modifiers.control || event.modifiers.meta {
+                                                root.track-select-toggle(idx);
+                                            } else {
+                                                root.track-select(idx);
+                                            }
+                                            root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
                                         }
                                     } else if event.kind == PointerEventKind.move && self.dragging {
                                         if root.track-reorder-active {

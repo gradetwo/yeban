@@ -1730,6 +1730,72 @@ mod cancel_dialog_close_tests {
     }
 }
 
+/// T-FIX-2021412 / ISS-MYCOH9HY-786E4B: dragging a track-head bottom
+/// handle to resize the row must not reset horizontal scroll. The reset
+/// came from the header press selecting the track first: selection runs
+/// the roll-focus linkage, which scrolls horizontally to the track
+/// first note when it is outside the viewport. Batch V+/V- never
+/// selects, so it never reset. The handle zone now grabs the height
+/// only, on both header sides, while a normal header press still
+/// selects (and keeps the roll-focus linkage). Static source assertion
+/// (this box does not compile the yeban-app test target; CI runs it):
+/// `cargo test -p yeban-app --lib track_height_handle`.
+#[cfg(test)]
+mod track_height_handle_scroll_tests {
+    #[test]
+    fn height_handle_press_does_not_select_track_on_either_header_side() {
+        let arrangement = include_str!("../../ui/arrangement.slint").replace("\r\n", "\n");
+        let handle_guard = "if self.mouse-y >= self.height - 6px {";
+        assert_eq!(
+            arrangement.matches(handle_guard).count(),
+            2,
+            "both track-header copies must guard the bottom-edge height handle"
+        );
+        assert_eq!(
+            arrangement
+                .matches("root.track-height-grab(idx, self.mouse-y);")
+                .count(),
+            2,
+            "both header copies keep exactly one height grab"
+        );
+        // The pre-fix shape selected before deciding grab kind, so the
+        // height press inherited the selection scroll reset.
+        assert_eq!(
+            arrangement
+                .matches("if self.mouse-y < self.height - 6px {")
+                .count(),
+            0,
+            "selection must not run before the handle-zone decision"
+        );
+        // Normal header presses still select and reorder-grab, once per
+        // side; the accessible default action adds one select per side.
+        assert_eq!(arrangement.matches("root.track-select(idx);").count(), 4);
+        assert_eq!(
+            arrangement
+                .matches("root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);")
+                .count(),
+            2
+        );
+        // Each height grab sits inside its guard, before the else branch
+        // that selects: guard, then grab, then the selecting else.
+        for (guard_at, _) in arrangement.match_indices(handle_guard) {
+            let block = &arrangement[guard_at..];
+            let grab_at = block
+                .find("root.track-height-grab(idx, self.mouse-y);")
+                .expect("height grab inside handle guard");
+            let else_at = block.find("} else {").expect("selecting else branch");
+            assert!(
+                grab_at < else_at,
+                "height grab must precede the selecting else branch"
+            );
+            assert!(
+                !block[..else_at].contains("root.track-select"),
+                "no track selection inside the height-handle branch"
+            );
+        }
+    }
+}
+
 /// T-FIX-2020535: placement cue 必须出现在 GUI marker-list（与 playback
 /// marker 区分）、可解析跳转 tick、参与上一个/下一个；孤儿 cue 不入列。
 #[cfg(test)]
