@@ -6,9 +6,10 @@ use serde_json::{Map, Value, json};
 
 use yeban_midi::import::{
     MODEL_PPQ, MidiImportError, MidiImportLosses, MidiImportOptions, MidiLyricCounts,
-    created_tracks_and_clips, destination, import_target_is_empty, plan_midi_import,
+    created_tracks_and_clips, destination, import_target_is_empty, note_limit_refusal,
+    plan_midi_import,
 };
-use yeban_midi::midi::{MidiAuxEventKind, ParsedMidi, parse_smf};
+use yeban_midi::midi::{MidiAuxEventKind, MidiError, ParsedMidi, parse_smf};
 use yeban_model::project::{TrackKind, YebanProjectV1};
 use yeban_model::{ClipContent, EntityId, Op, OpOrigin};
 
@@ -138,6 +139,12 @@ pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<
         },
         |path, bytes| {
             let parsed = parse_smf(bytes).map_err(|err| {
+                if let MidiError::NoteLimitExceeded { observed, .. } = err {
+                    return map_import_error_for(
+                        "MIDI",
+                        MidiImportError::Refused(note_limit_refusal(observed)),
+                    );
+                }
                 Fault::invalid_param_msg(format!(
                     "failed to parse MIDI file '{}': {err}",
                     path.display()

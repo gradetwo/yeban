@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 
 pub use yeban_midi::import::*;
-use yeban_midi::midi::parse_smf;
 use yeban_model::{EntityId, Op, OpOrigin, YebanProjectV1};
 
 use crate::undo::UndoPort;
@@ -103,7 +102,7 @@ pub fn import_midi_bytes(
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MidiImportReport, MidiImportError> {
-    let parsed = parse_smf(bytes).map_err(|error| MidiImportError::Parse(error.to_string()))?;
+    let parsed = parse_smf_for_import(bytes)?;
     import_midi_parsed(port, &parsed, options, now_ms)
 }
 
@@ -111,7 +110,7 @@ pub fn import_midi_bytes(
 pub fn parse_midi_file(path: &Path) -> Result<yeban_midi::midi::ParsedMidi, MidiImportError> {
     let bytes = std::fs::read(path)
         .map_err(|error| MidiImportError::Read(format!("`{}`: {error}", path.display())))?;
-    parse_smf(&bytes).map_err(|error| MidiImportError::Parse(error.to_string()))
+    parse_smf_for_import(&bytes)
 }
 
 /// 把已解析的 SMF 规划并提交到工程（UI 线程快速提交阶段）。

@@ -19,7 +19,26 @@ pub const MODEL_PPQ: u64 = yeban_model::PPQ;
 /// `MAX_COMMIT_OPS`（250_000）同量级：拆轨导入把音符折进 `Op::AddClip`
 /// 批量携带、绕过 op 计数，没有这道守卫时超大文件会静默膨胀落盘
 /// （362_804 音符 ⇒ 104MB 工程）。超限响亮拒绝，绝不截断。
-pub const MAX_IMPORT_NOTES: usize = 250_000;
+pub const MAX_IMPORT_NOTES: usize = crate::midi::MIDI_PARSE_NOTE_LIMIT;
+
+/// 导入解析期超限拒绝文案（与 plan_midi_import 的超限拒绝同一口径）。
+#[must_use]
+pub fn note_limit_refusal(observed: usize) -> String {
+    format!(
+        "导入音符数 {observed} 超过单次上限 {MAX_IMPORT_NOTES}，解析在达到上限后提前中止，拒绝物化落盘（请拆分文件后分批导入）"
+    )
+}
+
+/// 导入侧解析入口：把解析期音符上限错误映射为与既有导入上限相同的 Refused。
+pub fn parse_smf_for_import(bytes: &[u8]) -> Result<ParsedMidi, MidiImportError> {
+    match crate::midi::parse_smf(bytes) {
+        Ok(parsed) => Ok(parsed),
+        Err(crate::midi::MidiError::NoteLimitExceeded { observed, .. }) => {
+            Err(MidiImportError::Refused(note_limit_refusal(observed)))
+        }
+        Err(error) => Err(MidiImportError::Parse(error.to_string())),
+    }
+}
 
 /// ⭐ `#342` / `#350`：今天**有落点**的十类 aux 事件（弯音自 ADR-0014 D2 起有落点；
 pub const STORABLE_KINDS: [MidiAuxEventKind; 11] = [

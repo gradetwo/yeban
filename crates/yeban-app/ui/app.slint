@@ -2483,7 +2483,8 @@ export component MainWindow inherits Window {
 
         Timer {
             interval: 4s;
-            running: root.toast-message != "" && !root.toast-is-error;
+            // 进行中（进度条可见）时不得自动收起忙碌/进度披露，终局由流程自己清进度并换结果。
+            running: root.toast-message != "" && !root.toast-is-error && root.module-status-progress < 0;
             triggered => {
                 root.dismiss-toast();
             }

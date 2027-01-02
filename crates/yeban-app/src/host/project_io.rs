@@ -8675,6 +8675,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             PENDING_DROP_MIDI_PORTS.with(|map| {
                 map.borrow_mut().insert(job_id, Rc::clone(port));
             });
+            ui.set_module_status_progress(0);
             report_notice(
                 ui,
                 &format!("正在后台解析拖入 MIDI：{}…", source.display()),
@@ -8683,12 +8684,17 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             std::thread::spawn(move || {
                 let parsed_res = std::fs::read(&source)
                     .map_err(|error| format!("读取 `{}` 失败: {error}", source.display()))
-                    .and_then(|bytes| {
-                        yeban_midi::midi::parse_smf(&bytes).map_err(|error| error.to_string())
+                    .and_then(|bytes| match yeban_midi::midi::parse_smf(&bytes) {
+                        Ok(parsed) => Ok(parsed),
+                        Err(yeban_midi::midi::MidiError::NoteLimitExceeded {
+                            observed, ..
+                        }) => Err(yeban_midi::import::note_limit_refusal(observed)),
+                        Err(error) => Err(error.to_string()),
                     });
                 let _ = weak.upgrade_in_event_loop(move |ui| {
                     let port = PENDING_DROP_MIDI_PORTS.with(|map| map.borrow_mut().remove(&job_id));
                     let Some(port) = port else {
+                        ui.set_module_status_progress(-1);
                         return;
                     };
                     match parsed_res {
@@ -8701,6 +8707,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                                 now_ms(),
                             ) {
                                 Ok(report) => {
+                                    ui.set_module_status_progress(-1);
                                     refresh_undo_window(&ui, &port, true);
                                     let loss_line = report.losses.loss_summary(report.lyrics);
                                     let mut message = format!(
@@ -8717,6 +8724,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                                     report_notice(&ui, &message, !loss_line.is_empty());
                                 }
                                 Err(error) => {
+                                    ui.set_module_status_progress(-1);
                                     report_notice(
                                         &ui,
                                         &format!("[MIDI] 拖入导入失败：{error}"),
@@ -8726,6 +8734,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                             }
                         }
                         Err(error) => {
+                            ui.set_module_status_progress(-1);
                             report_notice(&ui, &format!("[MIDI] 拖入导入失败：{error}"), true);
                         }
                     }
