@@ -225,6 +225,10 @@ pub enum Msg {
     InitializeInstructions,
     /// 三形互斥。
     MoveFormsExclusive,
+    /// 三形互斥 nextStep（模板可直放）。
+    MoveFormsExclusiveNextStep,
+    /// 三形互斥 nextStep（模板含占位符）。
+    MoveFormsExclusivePlaceholderNextStep,
     /// `moves` 不是非空数组。
     MovesNotArray,
     /// `moves` 空数组。
@@ -575,9 +579,11 @@ pub enum Msg {
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 175] = [
+    pub const ALL: [Self; 177] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
+        Self::MoveFormsExclusiveNextStep,
+        Self::MoveFormsExclusivePlaceholderNextStep,
         Self::MovesNotArray,
         Self::MovesEmpty,
         Self::MovesItemNotObject,
@@ -777,6 +783,28 @@ impl Msg {
                 "`moves`, `trackOrder`, 단일 트랙 이동 필드는 서로 배타적입니다",
                 "`moves`, `trackOrder` и поля перемещения одной дорожки взаимоисключающие",
                 "`moves`, `trackOrder` und Felder für das Verschieben einer einzelnen Spur schließen sich gegenseitig aus",
+            ],
+            Self::MoveFormsExclusiveNextStep => [
+                "模板只保留一种移动形式，互斥的其它形式已去掉，单轨形缺失的 newIndex 已从你给的 moves/trackOrder 中恢复（如适用）；按模板重试，或改保留另一种形式后重试",
+                "The template keeps only one move form; the mutually exclusive other form was dropped, and a missing single-track newIndex was recovered from your moves/trackOrder where applicable. Retry with the template, or keep the other form instead",
+                "Le modèle ne conserve qu'une seule forme de déplacement ; l'autre forme mutuellement exclusive a été retirée, et un newIndex manquant de la forme monopiste a été récupéré depuis vos moves/trackOrder le cas échéant. Réessayez avec le modèle, ou conservez plutôt l'autre forme",
+                "La plantilla conserva una sola forma de movimiento; se eliminó la otra forma mutuamente excluyente y un newIndex ausente de la forma de una pista se recuperó de tus moves/trackOrder cuando aplicaba. Reintenta con la plantilla o conserva la otra forma",
+                "O modelo mantém apenas uma forma de movimento; a outra forma mutuamente exclusiva foi removida, e um newIndex ausente da forma de uma faixa foi recuperado dos seus moves/trackOrder quando aplicável. Tente novamente com o modelo ou mantenha a outra forma",
+                "テンプレートは移動形式を1つだけ保持します。相互排他的なもう一方の形式は削除され、単一トラック形式で欠けていた newIndex は該当する場合 moves/trackOrder から復元されました。テンプレートで再試行するか、もう一方の形式を保持してください",
+                "템플릿은 이동 형식 하나만 유지합니다. 서로 배타적인 다른 형식은 제거되었고, 단일 트랙 형식에서 누락된 newIndex는 해당되는 경우 moves/trackOrder에서 복원되었습니다. 템플릿으로 다시 시도하거나 다른 형식을 유지하세요",
+                "Шаблон сохраняет только одну форму перемещения; взаимоисключающая другая форма удалена, а отсутствующий newIndex формы одной дорожки восстановлен из ваших moves/trackOrder, где это применимо. Повторите с шаблоном или сохраните другую форму",
+                "Die Vorlage behält nur eine Verschiebeform; die sich gegenseitig ausschließende andere Form wurde entfernt, und ein fehlendes newIndex der Einzelspurform wurde, wo zutreffend, aus Ihren moves/trackOrder wiederhergestellt. Versuchen Sie es mit der Vorlage erneut oder behalten Sie stattdessen die andere Form",
+            ],
+            Self::MoveFormsExclusivePlaceholderNextStep => [
+                "模板只保留一种移动形式，但必填字段无法从你给的参数恢复，已换成占位符并在 placeholders 中点名（newIndex 没有默认值）；把占位符换成真实值后重试，不要原样重放",
+                "The template keeps only one move form, but a required field could not be recovered from your arguments and was replaced with a placeholder named in placeholders (newIndex has no default). Replace the placeholder with a real value, then retry; do not replay it unchanged",
+                "Le modèle ne conserve qu'une seule forme de déplacement, mais un champ requis n'a pas pu être récupéré depuis vos arguments et a été remplacé par un placeholder nommé dans placeholders (newIndex n'a pas de valeur par défaut). Remplacez le placeholder par une vraie valeur, puis réessayez ; ne le rejouez pas tel quel",
+                "La plantilla conserva una sola forma de movimiento, pero un campo obligatorio no pudo recuperarse de tus argumentos y se reemplazó por un marcador nombrado en placeholders (newIndex no tiene valor predeterminado). Reemplaza el marcador por un valor real y reintenta; no lo repitas tal cual",
+                "O modelo mantém apenas uma forma de movimento, mas um campo obrigatório não pôde ser recuperado dos seus argumentos e foi substituído por um placeholder nomeado em placeholders (newIndex não tem padrão). Substitua o placeholder por um valor real e tente novamente; não o repita como está",
+                "テンプレートは移動形式を1つだけ保持しますが、必須フィールドを引数から復元できなかったため、placeholders に名前のあるプレースホルダーに置き換えました（newIndex にデフォルトはありません）。プレースホルダーを実際の値に置き換えて再試行してください。そのまま再実行しないでください",
+                "템플릿은 이동 형식 하나만 유지하지만 필수 필드를 인수에서 복원할 수 없어 placeholders에 이름이 있는 자리표시자로 교체했습니다(newIndex에는 기본값이 없습니다). 자리표시자를 실제 값으로 바꾼 뒤 다시 시도하세요. 그대로 다시 실행하지 마세요",
+                "Шаблон сохраняет только одну форму перемещения, но обязательное поле не удалось восстановить из ваших аргументов, и оно заменено заполнителем, названным в placeholders (у newIndex нет значения по умолчанию). Замените заполнитель реальным значением и повторите; не повторяйте его как есть",
+                "Die Vorlage behält nur eine Verschiebeform, aber ein Pflichtfeld konnte nicht aus Ihren Argumenten wiederhergestellt werden und wurde durch einen in placeholders benannten Platzhalter ersetzt (newIndex hat keinen Standardwert). Ersetzen Sie den Platzhalter durch einen echten Wert und versuchen Sie es erneut; spielen Sie ihn nicht unverändert ab",
             ],
             Self::MovesNotArray => [
                 "`moves` 必须是非空数组",

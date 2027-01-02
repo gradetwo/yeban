@@ -7454,13 +7454,19 @@ fn apply_move_request(
 /// 寻址，nextStep 不可执行（ISS-MYB0FG0R-F49651）。故自带结构化
 /// 故障：nextStep 保留调用方的 `autoMerge`/`includeOps`，`moves`
 /// 给一项占位寻址并标 `needsReplacement`，不臆造真实音轨或目标位置。
-fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &str) -> Fault {
+/// 调用方给的 `autoMerge`/`includeOps` 原样保留进恢复模板（两处共用）。
+fn move_call_extras(call: &ToolCall) -> Map<String, Value> {
     let mut arguments = Map::new();
     for key in ["autoMerge", "includeOps"] {
         if let Some(value) = call.arguments.get(key) {
             arguments.insert(key.to_owned(), value.clone());
         }
     }
+    arguments
+}
+
+fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &str) -> Fault {
+    let mut arguments = move_call_extras(call);
     arguments.insert(
         "moves".to_owned(),
         serde_json::json!([{"trackId": "<replace>", "newIndex": "<replace>"}]),
@@ -7481,6 +7487,149 @@ fn moves_shape_fault(locale: Locale, call: &ToolCall, message: String, reason: &
     )
 }
 
+/// 三形互斥故障（ISS-MYCW16PV-AB7B42）：此前只报一句无结构化 data 的
+/// 消息，恢复层把被拒的 `moves` 当可选字段删掉并称 default applies，
+/// 合成只剩 `{trackId}` 的 nextStep，缺单轨形必填 `newIndex`，字面
+/// 重放再报必填。故自带结构化故障：模板只保留一种形式——有单轨寻址
+/// 时保留单轨形，`newIndex` 缺失则优先从 `moves` 中寻址相同的条目
+/// （或 `trackOrder` 中该轨的位置）恢复使模板可直放，恢复不了或值
+/// 类型非法时换占位符并标 `needsReplacement` 点名字段；无单轨寻址
+/// 时保留形状合法的 `moves`/`trackOrder`，两者都非法则给占位模板。
+/// 绝不声称缺失的必填字段有默认值。
+fn move_forms_exclusive_fault(locale: Locale, call: &ToolCall) -> Fault {
+    let args = &call.arguments;
+    let mut arguments = move_call_extras(call);
+    let mut placeholders: Vec<&str> = Vec::new();
+    let addressing: Vec<&str> = ["trackId", "trackName", "trackIndex"]
+        .into_iter()
+        .filter(|key| args.contains_key(*key))
+        .collect();
+    let moves_ok = matches!(args.get("moves"), Some(Value::Array(items)) if !items.is_empty()
+        && items.iter().all(|item| item.as_object().is_some_and(|obj|
+            ["trackId", "trackName", "trackIndex"].iter().any(|key| obj.contains_key(*key))
+                && obj.get("newIndex").is_some_and(|value| value.as_u64().is_some()))));
+    let order_ok = matches!(args.get("trackOrder"), Some(Value::Array(items))
+        if !items.is_empty() && items.iter().all(Value::is_string));
+    if !addressing.is_empty() {
+        for key in &addressing {
+            let value = &args[*key];
+            let valid = if *key == "trackIndex" {
+                value.as_u64().is_some()
+            } else {
+                value.is_string()
+            };
+            if valid {
+                arguments.insert((*key).to_owned(), value.clone());
+            } else {
+                arguments.insert((*key).to_owned(), Value::from("<replace>"));
+                placeholders.push(key);
+            }
+        }
+        match args.get("newIndex") {
+            Some(value) if value.as_u64().is_some() => {
+                arguments.insert("newIndex".to_owned(), value.clone());
+            }
+            Some(_) => {
+                arguments.insert("newIndex".to_owned(), Value::from("<replace>"));
+                placeholders.push("newIndex");
+            }
+            None => match recovered_move_new_index(args, &addressing) {
+                Some(value) => {
+                    arguments.insert("newIndex".to_owned(), value);
+                }
+                None => {
+                    arguments.insert("newIndex".to_owned(), Value::from("<replace>"));
+                    placeholders.push("newIndex");
+                }
+            },
+        }
+    } else if moves_ok {
+        arguments.insert("moves".to_owned(), args["moves"].clone());
+    } else if order_ok {
+        arguments.insert("trackOrder".to_owned(), args["trackOrder"].clone());
+    } else if args.contains_key("moves") {
+        arguments.insert(
+            "moves".to_owned(),
+            serde_json::json!([{"trackId": "<replace>", "newIndex": "<replace>"}]),
+        );
+        placeholders.extend(["moves[0].trackId", "moves[0].newIndex"]);
+    } else {
+        arguments.insert("trackOrder".to_owned(), serde_json::json!(["<replace>"]));
+        placeholders.push("trackOrder[0]");
+    }
+    let mut next_step = Map::new();
+    next_step.insert("tool".to_owned(), Value::from("yeban_move_track"));
+    next_step.insert("arguments".to_owned(), Value::Object(arguments));
+    if placeholders.is_empty() {
+        next_step.insert(
+            "action".to_owned(),
+            Value::from(locale.render(Msg::MoveFormsExclusiveNextStep, &[])),
+        );
+    } else {
+        next_step.insert("needsReplacement".to_owned(), Value::Bool(true));
+        next_step.insert(
+            "placeholders".to_owned(),
+            Value::Array(placeholders.iter().map(|name| Value::from(*name)).collect()),
+        );
+        next_step.insert(
+            "action".to_owned(),
+            Value::from(locale.render(Msg::MoveFormsExclusivePlaceholderNextStep, &[])),
+        );
+    }
+    fault_json!(
+        invalid_param,
+        locale.render(Msg::MoveFormsExclusive, &[]),
+        "reason": "moveFormsExclusive",
+        "field": if args.contains_key("moves") { "moves" } else { "trackOrder" },
+        "nextStep": Value::Object(next_step),
+    )
+}
+
+/// 从互斥的另一形式里恢复单轨形缺失的 `newIndex`：`moves` 中寻址与
+/// 单轨形逐字段相同的条目（多条给出不同值视为歧义，不恢复），或
+/// `trackOrder` 中该轨的唯一位置。恢复不了返回 `None`，由调用方给
+/// 占位符，绝不臆造目标位置。
+fn recovered_move_new_index(args: &Map<String, Value>, addressing: &[&str]) -> Option<Value> {
+    let mut found: Option<Value> = None;
+    if let Some(Value::Array(items)) = args.get("moves") {
+        for item in items {
+            let Some(obj) = item.as_object() else {
+                continue;
+            };
+            if !addressing.iter().all(|key| obj.get(*key) == args.get(*key)) {
+                continue;
+            }
+            let Some(value) = obj.get("newIndex").filter(|value| value.as_u64().is_some()) else {
+                continue;
+            };
+            match &found {
+                None => found = Some(value.clone()),
+                Some(previous) if previous != value => return None,
+                Some(_) => {}
+            }
+        }
+    }
+    if found.is_some() {
+        return found;
+    }
+    if let Some(Value::Array(items)) = args.get("trackOrder") {
+        for key in ["trackId", "trackName"] {
+            let Some(want) = args.get(key).and_then(Value::as_str) else {
+                continue;
+            };
+            let mut positions = items
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| item.as_str() == Some(want))
+                .map(|(index, _)| index);
+            if let (Some(position), None) = (positions.next(), positions.next()) {
+                return Some(Value::from(position));
+            }
+        }
+    }
+    None
+}
+
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let locale = domain.locale();
     let project = require_active(domain)?;
@@ -7498,9 +7647,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if usize::from(has_moves) + usize::from(has_order) + usize::from(has_single) > 1
         && (has_moves || has_order)
     {
-        return Err(Fault::invalid_param_msg(
-            locale.render(Msg::MoveFormsExclusive, &[]),
-        ));
+        return Err(move_forms_exclusive_fault(locale, call));
     }
 
     if has_moves {
@@ -24441,6 +24588,92 @@ mod move_tree_regression_tests {
             "{enriched}"
         );
         assert_eq!(order(&f), before);
+    }
+
+    #[test]
+    fn mutex_track_id_and_moves_next_step_recovers_new_index_and_replays() {
+        // ISS-MYCW16PV-AB7B42: the mutex rejection used to synthesize a
+        // nextStep of just {trackId} claiming a default applies, and the
+        // literal replay failed on the required newIndex.
+        let mut f = fixture("mutex-recover", "valid");
+        let before = order(&f);
+        let mutex_call = call(json!({
+            "trackId": f.x,
+            "moves": [{"trackId": f.x, "newIndex": 5}],
+            "autoMerge": true
+        }));
+        let resp = execute(&mut f.domain, &mutex_call).expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        let enriched = crate::recovery::enrich_tool_value(resp, &mutex_call, &f.domain);
+        let data = &enriched["error"]["data"];
+        assert_eq!(data["reason"], json!("moveFormsExclusive"), "{enriched}");
+        assert_eq!(data["stateChanged"], json!(false), "{enriched}");
+        let next = &data["nextStep"];
+        assert_eq!(next["tool"], json!("yeban_move_track"), "{enriched}");
+        assert!(next.get("needsReplacement").is_none(), "{enriched}");
+        assert_eq!(
+            next["arguments"],
+            json!({"trackId": f.x, "newIndex": 5, "autoMerge": true}),
+            "{enriched}"
+        );
+        assert!(
+            !next["action"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("default applies"),
+            "{enriched}"
+        );
+        assert_eq!(order(&f), before);
+        // Literal replay of the nextStep arguments succeeds.
+        let replay =
+            execute(&mut f.domain, &call(next["arguments"].clone())).expect("replay response");
+        assert_eq!(replay["status"], json!("success"), "{replay}");
+        assert_eq!(order(&f)[5], f.x);
+    }
+
+    #[test]
+    fn mutex_next_step_placeholder_when_new_index_unrecoverable() {
+        let mut f = fixture("mutex-placeholder", "valid");
+        let before = order(&f);
+        // The moves entry addresses a different track, so no newIndex can
+        // be recovered for the single-track form: placeholder, named.
+        let mutex_call = call(json!({
+            "trackId": f.x,
+            "moves": [{"trackId": f.y, "newIndex": 0}],
+            "autoMerge": true
+        }));
+        let resp = execute(&mut f.domain, &mutex_call).expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        let enriched = crate::recovery::enrich_tool_value(resp, &mutex_call, &f.domain);
+        let data = &enriched["error"]["data"];
+        assert_eq!(data["stateChanged"], json!(false), "{enriched}");
+        let next = &data["nextStep"];
+        assert_eq!(next["needsReplacement"], json!(true), "{enriched}");
+        assert_eq!(next["placeholders"], json!(["newIndex"]), "{enriched}");
+        assert_eq!(
+            next["arguments"]["newIndex"],
+            json!("<replace>"),
+            "{enriched}"
+        );
+        assert_eq!(order(&f), before);
+        // moves + trackOrder with no single-track form keeps the moves
+        // form alone, replayable as-is.
+        let order_call = call(json!({
+            "moves": [{"trackId": f.y, "newIndex": 0}],
+            "trackOrder": before,
+            "autoMerge": true
+        }));
+        let resp = execute(&mut f.domain, &order_call).expect("domain response");
+        assert_eq!(resp["status"], json!("error"), "{resp}");
+        let enriched = crate::recovery::enrich_tool_value(resp, &order_call, &f.domain);
+        let next = &enriched["error"]["data"]["nextStep"];
+        assert!(next.get("needsReplacement").is_none(), "{enriched}");
+        assert!(next["arguments"].get("trackOrder").is_none(), "{enriched}");
+        assert_eq!(order(&f), before);
+        let replay =
+            execute(&mut f.domain, &call(next["arguments"].clone())).expect("replay response");
+        assert_eq!(replay["status"], json!("success"), "{replay}");
+        assert_eq!(order(&f)[0], f.y);
     }
 
     #[test]
