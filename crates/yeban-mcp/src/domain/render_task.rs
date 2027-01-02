@@ -9,6 +9,7 @@ use yeban_model::YebanProjectV1;
 use crate::domain::error::Fault;
 use crate::domain::render::RenderRequest;
 use crate::domain::store::normalized_output_path_key;
+use crate::locale::{Locale, Msg};
 
 /// 当前任务阶段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,14 +99,13 @@ impl ContributionsPlan {
         self.tracks_total
     }
 
-    fn cost_note(&self) -> &'static str {
-        if self.enabled {
-            "contributions=true adds one baseline render plus one mute-one-track render per \
-             unmuted non-master track; the master render itself is unchanged. Cost grows with \
-             the track count and can exceed a client's request timeout."
+    fn cost_note(&self, locale: Locale) -> String {
+        let msg = if self.enabled {
+            Msg::RenderContributionsCostEnabled
         } else {
-            "contributions=false: one master render; no per-track contribution renders."
-        }
+            Msg::RenderContributionsCostDisabled
+        };
+        locale.render(msg, &[])
     }
 
     /// 状态里的 `contributions` 对象。
@@ -115,6 +115,7 @@ impl ContributionsPlan {
         completed: usize,
         tracks_completed: usize,
         current_track: Option<&str>,
+        locale: Locale,
     ) -> Value {
         json!({
             "enabled": self.enabled,
@@ -124,7 +125,7 @@ impl ContributionsPlan {
             "tracksTotal": self.tracks_total,
             "tracksCompleted": tracks_completed,
             "currentTrack": current_track,
-            "costNote": self.cost_note(),
+            "costNote": self.cost_note(locale),
         })
     }
 }
@@ -178,6 +179,8 @@ pub struct TaskState {
     solo_track_ids: Vec<String>,
     solo_clip_ids: Vec<String>,
     solo_warning: Option<Value>,
+    /// 启动时捕获的会话语言：status/cancel 快照与终态 reason 同语言。
+    locale: Locale,
 }
 
 impl TaskState {
@@ -225,7 +228,13 @@ impl TaskState {
             solo_track_ids: Vec::new(),
             solo_clip_ids: Vec::new(),
             solo_warning: None,
+            locale: Locale::default(),
         }
+    }
+
+    /// 设置任务快照/终态文本使用的会话语言。
+    pub fn set_locale(&mut self, locale: Locale) {
+        self.locale = locale;
     }
 
     /// 当前是否仍处于 `rendering`（可取消/可继续轮询）。
@@ -422,23 +431,23 @@ impl TaskState {
         self.request_cancel();
         self.state = "cancelled";
         self.current_track = None;
-        let message = if was_queued {
-            "渲染任务在排队阶段被取消；未开始渲染、未创建或覆盖输出文件"
+        let msg = if was_queued {
+            Msg::RenderCancelQueuedReason
         } else {
-            "渲染任务在运行中被取消；已停止渲染、未创建或覆盖输出文件"
+            Msg::RenderCancelRunningReason
         };
         self.reason = Some(json!({
             // 用户主动取消不是渲染失败：reason.code 与 state=cancelled
             // 同口径，监控不得把取消误报为失败 (ISS-MY9X1PK1-4DFF84)。
             "code": "RENDER_CANCELLED",
-            "message": message,
+            "message": self.locale.render(msg, &[]),
             "data": {
                 "reason": "renderCancelled",
                 "phaseBefore": phase_before,
                 "fileWritten": false,
                 "wasQueued": was_queued,
             },
-            "correctiveHint": "已取消的 renderId 不会落盘；需要结果请重新调用 yeban_render_master_start。",
+            "correctiveHint": self.locale.render(Msg::RenderCancelCorrectiveHint, &[]),
         }));
         self.set_phase(Phase::Cancelled);
     }
@@ -519,6 +528,7 @@ impl TaskState {
                 self.extra_renders_completed,
                 self.tracks_completed,
                 self.current_track.as_deref(),
+                self.locale,
             ),
         );
         // 帧已渲满但仍在 finalize/写盘时不得提前报 100%

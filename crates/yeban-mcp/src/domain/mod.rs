@@ -2769,16 +2769,14 @@ impl Plan {
                     preview.insert("warnings".to_owned(), Value::Array(vec![warning]));
                 }
                 preview.insert("wouldStartRenderTask".to_owned(), Value::from(true));
+                let locale = domain.locale();
                 preview.insert(
                     "contributions".to_owned(),
-                    contributions.to_value(0, 0, None),
+                    contributions.to_value(0, 0, None, locale),
                 );
                 preview.insert(
                     "note".to_owned(),
-                    Value::from(
-                        "dryRun validates and previews only; it does not start a background render \
-                         task and does not write a file.",
-                    ),
+                    Value::from(locale.render(Msg::RenderStartDryRunNote, &[])),
                 );
             }
             Self::RenderMasterStatus {
@@ -2814,10 +2812,7 @@ impl Plan {
                 preview.insert("wouldCancelQueuedRender".to_owned(), Value::from(true));
                 preview.insert(
                     "note".to_owned(),
-                    Value::from(
-                        "dryRun validates only; cancellation is accepted only while the task is \
-                         still phase=queued, then state/phase become cancelled and no file is written.",
-                    ),
+                    Value::from(domain.locale().render(Msg::RenderCancelDryRunNote, &[])),
                 );
             }
             Self::Undo {
@@ -14684,7 +14679,8 @@ fn apply_render_start(
         object.insert("overwrite".to_owned(), Value::from(overwrite));
     }
     let threads_warning = render::threads_clamped_warning(&request);
-    let contributions_value = contributions.to_value(0, 0, None);
+    let locale = domain.locale();
+    let contributions_value = contributions.to_value(0, 0, None, locale);
     let frozen_tracks = frozen_tracks_value(&project);
     let est_audio_secs = request.duration_seconds().unwrap_or(16.0).clamp(0.5, 600.0);
     let extra_mult = 1.0 + contributions.extra_renders() as f64;
@@ -14700,6 +14696,7 @@ fn apply_render_start(
         contributions,
         initial_poll_ms,
     );
+    state.set_locale(locale);
     state.set_pending_attachment(pending.clone());
     // T-FIX-2020815: capture the solo disclosure at start (same shape as
     // the sync receipt) so start/status/done-slim all disclose it.
@@ -14794,11 +14791,7 @@ fn apply_render_start(
         "statusTool": "yeban_render_master_status",
         "cancelTool": "yeban_render_master_cancel",
         "pollAfterMs": initial_poll_ms,
-        "note": "The render runs in the background. Query yeban_render_master_status with this \
-                 renderId; never infer completion from a client timeout. Default render concurrency \
-                 is 1 (FIFO): one render already uses all available cores, so queued starts return \
-                 immediately and batch wall time matches serial sync renders. A task still in \
-                 phase=queued can be cancelled with yeban_render_master_cancel (no file is written).",
+        "note": locale.render(Msg::RenderStartNote, &[]),
     });
     attach_render_pending_disclosure(&mut data, &pending);
     if let Some(warning) = threads_warning {
@@ -15113,11 +15106,14 @@ fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolRe
     state.mark_cancelled();
     let snapshot = state.snapshot();
     drop(state);
-    let note = if was_queued {
-        "任务在排队阶段（尚未取得运行位）被取消：不会开始渲染、不会创建或覆盖输出路径；可用 yeban_render_master_status 查询 cancelled 终态。"
-    } else {
-        "任务在运行中被取消：已停止后台渲染、未创建或覆盖输出路径（临时文件清理）；可用 yeban_render_master_status 查询 cancelled 终态。"
-    };
+    let note = domain.locale().render(
+        if was_queued {
+            Msg::RenderCancelQueuedNote
+        } else {
+            Msg::RenderCancelRunningNote
+        },
+        &[],
+    );
     Ok(ToolResponse::success(serde_json::json!({
         "renderId": render_id,
         "state": "cancelled",
