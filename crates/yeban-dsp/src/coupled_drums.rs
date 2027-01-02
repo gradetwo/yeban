@@ -9,7 +9,7 @@
 
 #![allow(clippy::too_many_arguments)]
 
-const DRUM_VOICES: usize = 4;
+const DRUM_VOICES: usize = 8;
 const DRUM_MODES: usize = 14;
 const TWO_PI: f32 = core::f32::consts::TAU;
 
@@ -237,8 +237,8 @@ impl DrumVoice {
             } else {
                 1.0
             };
-            self.modes[i].u *= 0.18;
-            self.modes[i].v = self.modes[i].v * 0.18 + mode_gain * 0.12;
+            self.modes[i].u *= 0.62;
+            self.modes[i].v = self.modes[i].v * 0.62 + mode_gain * 0.12;
         }
     }
 
@@ -255,16 +255,16 @@ impl DrumVoice {
         if self.stick_samples_left > 0 {
             let idx = self.stick_samples_total - self.stick_samples_left;
             let phase = (idx as f32 + 0.5) / self.stick_samples_total as f32;
-            let env = libm::sinf(core::f32::consts::PI * phase);
+            let env = 0.5 * (1.0 - libm::cosf(TWO_PI * phase));
             let n = self.next_noise();
-            let alpha_lp = (0.12 + 0.65 * self.stick_bright).clamp(0.10, 0.88);
+            let alpha_lp = (0.12 + 0.58 * self.stick_bright).clamp(0.10, 0.82);
             self.stick_lp += alpha_lp * (n - self.stick_lp);
             // 简易一阶高通去掉低频隆隆声，突出木杖击皮的“哒/啪”
             let hp = 0.84 * (self.stick_hp + self.stick_lp - self.stick_prev_x);
             self.stick_prev_x = self.stick_lp;
             self.stick_hp = hp;
-            impulse = env * self.stick_amp * 0.18;
-            stick_out = env * (0.82 * hp + 0.18 * env) * self.stick_amp;
+            impulse = env * self.stick_amp * 0.22;
+            stick_out = env * env * (0.76 * hp + 0.24 * env) * self.stick_amp * 0.68;
             self.stick_samples_left -= 1;
         }
 
@@ -340,6 +340,10 @@ impl CoupledMembranophoneEngine {
                 DrumVoice::new(0x2468_3579),
                 DrumVoice::new(0x3579_468A),
                 DrumVoice::new(0x468A_579B),
+                DrumVoice::new(0x579B_68AC),
+                DrumVoice::new(0x68AC_79BD),
+                DrumVoice::new(0x79BD_8ACE),
+                DrumVoice::new(0x8ACE_9BDF),
             ],
             strike_counter: 0,
             strike_pos: params.default_strike_pos,
@@ -417,12 +421,19 @@ impl CoupledMembranophoneEngine {
             self.params.nominal_f0
         };
 
-        // 左右杖交替微差（偶数右杖略靠边略脆，奇数左杖略靠心略厚）
+        // 左右杖交替 + 确定性轮循微扰（消除连续滚奏机关枪效应）
+        let rr_hash = self
+            .strike_counter
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let rr_a = (((rr_hash >> 32) & 0xFFFF) as f32 / 32768.0) - 1.0;
+        let rr_b = (((rr_hash >> 48) & 0xFFFF) as f32 / 32768.0) - 1.0;
         let hand_offset = if self.strike_counter & 1 == 0 {
-            0.045
+            0.075 + 0.045 * rr_a
         } else {
-            -0.045
+            -0.075 + 0.045 * rr_a
         };
+        let f0 = (f0 * (1.0 + 0.011 * rr_b)).clamp(self.params.min_f0, self.params.max_f0);
         // 高音键略偏向鼓边，低音键略偏向鼓心
         let pitch_pos_bias =
             ((f0 - self.params.nominal_f0) / self.params.nominal_f0).clamp(-0.25, 0.30) * 0.45;

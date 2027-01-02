@@ -311,20 +311,20 @@ impl CoupledFolkInstrument {
         match self {
             Self::Suona => 0.72,
             Self::Xun => 0.92,
-            Self::Dizi => 0.78,
+            Self::Dizi => 2.35,
             Self::Dongxiao => 0.90,
             Self::TangHengdi => 0.86,
             Self::Erhu => 0.88,
-            Self::Guqin => 1.05,
+            Self::Guqin => 0.90,
             Self::Pipa => 0.95,
             Self::Sanxian => 0.95,
-            Self::Guzheng => 0.95,
+            Self::Guzheng => 0.84,
             Self::TangQuxiangPipa => 1.00,
             Self::TangWuxianPipa => 1.04,
             Self::TangPaiban => 1.05,
             Self::TangGeban => 1.05,
-            Self::TangSe => 1.08,
-            Self::TangKonghou => 1.04,
+            Self::TangSe => 0.82,
+            Self::TangKonghou => 0.82,
             Self::TangBili => 0.56,
             Self::TangQiangdi => 0.94,
             Self::MorinKhuur => 0.94,
@@ -335,10 +335,10 @@ impl CoupledFolkInstrument {
             Self::Lusheng => 0.90,
             Self::Bianzhong => 1.12,
             Self::Bianqing => 1.14,
-            Self::TangSheng => 1.05,
+            Self::TangSheng => 0.78,
             Self::TangFangxiang => 1.06,
             Self::TangJiegu => 1.00,
-            Self::TangZheng => 1.02,
+            Self::TangZheng => 0.84,
             Self::TangRuanxian => 1.06,
             Self::TangPaixiao => 0.94,
             Self::TangDongxiao => 0.92,
@@ -580,7 +580,7 @@ fn build_engine(inst: CoupledFolkInstrument, sr: f32) -> CoupledEngineSlot {
         }
         CoupledFolkInstrument::MorinKhuur => {
             let mut eng = CoupledMorinKhuurEngine::new(sr);
-            eng.set_articulation(0.0009, 0.00208, 0.241, 0.0299);
+            eng.set_articulation(0.0038, 0.0040, 0.22, 0.028);
             eng.set_vibrato_style(4.22, 0.208);
             CoupledEngineSlot::MorinKhuur(eng)
         }
@@ -1103,7 +1103,15 @@ impl CoupledFolkVoice {
         self.pluck_release_gain = 1.0;
         self.note_age_s = 0.0;
 
-        let base_porta_s = (portamento_ms * 0.001 * self.porta_scale).clamp(0.012, 0.35);
+        let base_porta_s = match inst {
+            // 多管排箫与固定簧片唐笙不能做合成器式大跨度连续滑音，限制为极短换管/换簧过渡
+            CoupledFolkInstrument::TangPaixiao | CoupledFolkInstrument::TangSheng => 0.008,
+            // 海螺贝仅支持唇控微调，限制大幅滑音时长
+            CoupledFolkInstrument::TangBei => {
+                (portamento_ms * 0.001 * self.porta_scale).clamp(0.010, 0.032)
+            }
+            _ => (portamento_ms * 0.001 * self.porta_scale).clamp(0.012, 0.35),
+        };
 
         if let Some((grace_semis, grace_ms)) = self.pending_grace.take() {
             let start_f0 = clamp_instrument_f0(inst, f0 * libm::powf(2.0, grace_semis / 12.0));
@@ -1421,7 +1429,8 @@ impl CoupledFolkVoice {
 
                 let tongue = if self.tongue_timer_s > 0.0 {
                     self.tongue_timer_s = (self.tongue_timer_s - inv_sr).max(0.0);
-                    0.55 * (self.tongue_timer_s / 0.012)
+                    let u = (self.tongue_timer_s / 0.012).clamp(0.0, 1.0);
+                    0.48 * libm::sinf(core::f32::consts::PI * u)
                 } else {
                     0.0
                 };
@@ -1780,7 +1789,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::MorinKhuur(eng) => {
-                let atk_s = 0.038_f32;
+                let atk_s = 0.020_f32;
                 let rel_s = 0.160_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
                 let coeff = if self.gate {
@@ -2268,8 +2277,12 @@ impl CoupledFolkVoice {
 fn sanitize_sample(x: f32) -> f32 {
     if !x.is_finite() || x.abs() < 1e-24 {
         0.0
+    } else if x.abs() <= 0.78 {
+        x
     } else {
-        x.clamp(-0.98, 0.98)
+        let sign = if x >= 0.0 { 1.0 } else { -1.0 };
+        let excess = x.abs() - 0.78;
+        sign * (0.78 + 0.16 * libm::tanhf(excess / 0.16))
     }
 }
 
