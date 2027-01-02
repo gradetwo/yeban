@@ -1436,15 +1436,15 @@ impl CoupledTangBiliEngine {
         eps_beat: 0.055,
         f_c_holes: 1520.0,
         alpha_wall: 0.020,
-        formant1_hz: 820.0,
+        formant1_hz: 920.0,
         formant1_q: 1.85,
-        formant1_gain: 1.05,
-        formant2_hz: 1650.0,
-        formant2_q: 2.10,
-        formant2_gain: 0.95,
-        rad_lp_hz: 3900.0,
-        rad_hp_hz: 185.0,
-        reed_drive: 1.88,
+        formant1_gain: 0.92,
+        formant2_hz: 2180.0,
+        formant2_q: 2.05,
+        formant2_gain: 1.18,
+        rad_lp_hz: 5400.0,
+        rad_hp_hz: 118.0,
+        reed_drive: 1.48,
         gd_offset_samples: 10.65,
         gd_slope_per_hz: -0.00112,
         bend_semis_scale: 2.4,
@@ -1911,12 +1911,22 @@ impl CoupledTangShengEngine {
 
     #[inline]
     fn shape_free_reed(x: f32, bp_norm: f32) -> f32 {
-        // 波导外自由铜簧柔和整数次泛音整形（仅生成纯净整数次谐波，绝不引入 0.5/1.5/2.5 倍周期破音）
-        let gain = 3.2 + 1.8 * bp_norm;
-        let v = x * gain;
-        let asym = 0.14 * bp_norm;
-        let y = (libm::tanhf(v + asym) - libm::tanhf(asym)) * 0.92;
-        y.clamp(-0.92, 0.92)
+        // 波导外自由铜簧清亮整数次泛音整形（切比雪夫纯整数次谐波 H2~H5 + 柔和铜簧非对称饱和，零次谐波破音）
+        let u = (x * (5.2 + 2.4 * bp_norm)).clamp(-1.0, 1.0);
+        let u2 = u * u;
+        let t2 = 2.0 * u2 - 1.0;
+        let t3 = u * (4.0 * u2 - 3.0);
+        let t4 = 8.0 * u2 * u2 - 8.0 * u2 + 1.0;
+        let t5 = u * (16.0 * u2 * u2 - 20.0 * u2 + 5.0);
+        let bright = 0.55 + 0.45 * bp_norm;
+        // 铜簧自由振动特征：清朗基频 + 适度偶次温暖(H2/H4) + 晶莹奇次竹管光泽(H3/H5)
+        let rich = u
+            + 0.24 * bright * (t2 + 1.0) * 0.5
+            + 0.30 * bright * t3
+            + 0.14 * bright * (t4 - 1.0) * 0.5
+            + 0.16 * bright * t5;
+        let y = libm::tanhf(rich * 0.85) * 0.90;
+        y.clamp(-0.90, 0.90)
     }
 
     /// 公共物理建模接口/参数。

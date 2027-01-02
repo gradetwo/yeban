@@ -626,14 +626,14 @@ impl Default for TangFangxiangParams {
     fn default() -> Self {
         // 40 维 HL 标定参数（loss=0.000，清脆铁板弯曲泛音 + 线性动态裕度）
         Self {
-            base_t60_s: 1.844,
-            hi_damp_exp: 0.739,
-            mallet_ms: 0.85,
-            mallet_bright: 0.82,
-            mallet_gain: 0.571,
-            shimmer_gain: 0.965,
-            out_lp_alpha: 0.697,
-            output_drive: 3.898,
+            base_t60_s: 1.950,
+            hi_damp_exp: 0.560,
+            mallet_ms: 0.75,
+            mallet_bright: 0.94,
+            mallet_gain: 0.820,
+            shimmer_gain: 1.480,
+            out_lp_alpha: 0.920,
+            output_drive: 2.800,
         }
     }
 }
@@ -746,7 +746,7 @@ impl FangxiangSlot {
             let env = libm::sinf(core::f32::consts::PI * ph);
             let n = self.next_noise();
             self.mallet_lp += self.mallet_bright * (n - self.mallet_lp);
-            click = env * (0.45 * self.mallet_lp + 0.55 * env) * self.mallet_amp * 0.35;
+            click = env * (0.78 * self.mallet_lp + 0.22 * env) * self.mallet_amp * 0.42;
             self.mallet_left -= 1;
         }
         let mut l = click;
@@ -838,7 +838,7 @@ impl CoupledTangFangxiangEngine {
             l += sl;
             r += sr;
         }
-        let alpha = self.params.out_lp_alpha.clamp(0.10, 0.85);
+        let alpha = self.params.out_lp_alpha.clamp(0.10, 0.96);
         self.out_lp_l += alpha * (l - self.out_lp_l);
         self.out_lp_r += alpha * (r - self.out_lp_r);
         let dl = self.dc_l.process(self.out_lp_l);
