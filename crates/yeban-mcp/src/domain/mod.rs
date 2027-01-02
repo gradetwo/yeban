@@ -2359,6 +2359,53 @@ impl Plan {
                     preview.insert("sample".to_owned(), Value::from(sample));
                 }
                 preview.insert("summary".to_owned(), project_summary(&request.project));
+                // T-FIX-2021116 (ISS-MYC3WSLV-82974D): the dryRun open
+                // preview must disclose session pending renders and
+                // pending proposals exactly like the real open receipt
+                // (and the save/close dryRun previews); previewing an
+                // open must not hide in-flight work. Already-open reads
+                // the live session proposals; opening another file
+                // reads the open proposals persisted in that file.
+                let (pending_count, pending_proposals) = if request.already_open {
+                    (
+                        domain.open_proposal_count(),
+                        pending_disclosure_value(domain, PendingDisclosure::NoSave),
+                    )
+                } else {
+                    let mut open: Vec<&Proposal> = request
+                        .proposals
+                        .values()
+                        .filter(|record| record.status == ProposalStatus::Open)
+                        .collect();
+                    open.sort_by(|left, right| creation_order(left, right));
+                    let proposal_ids: Vec<Value> = open
+                        .iter()
+                        .take(MAX_DISCLOSED_PROPOSALS)
+                        .map(|proposal| Value::from(proposal.id.to_canonical_string()))
+                        .collect();
+                    (
+                        open.len(),
+                        serde_json::json!({
+                            "count": open.len(),
+                            "limit": MAX_DISCLOSED_PROPOSALS,
+                            "proposalIds": proposal_ids,
+                            "proposalIdsTruncated": open.len() > MAX_DISCLOSED_PROPOSALS,
+                            "omittedProposalIdCount":
+                                open.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),
+                            "persisted": true,
+                            "mainBranchContentChangedBySave": false,
+                            "note": "目标工程文件内有未合并提案，打开后将恢复为待审提案；主分支内容未被提案改变",
+                        }),
+                    )
+                };
+                preview.insert("pendingCount".to_owned(), Value::from(pending_count));
+                preview.insert("pendingProposals".to_owned(), pending_proposals);
+                preview.insert("warnings".to_owned(), Value::Array(Vec::new()));
+                let mut preview_value = Value::Object(std::mem::take(&mut preview));
+                attach_pending_renders(&mut preview_value, domain, RenderDisclosure::Open, true);
+                if let Value::Object(map) = preview_value {
+                    preview = map;
+                }
             }
             Self::Save {
                 path,
