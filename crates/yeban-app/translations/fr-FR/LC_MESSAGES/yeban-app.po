@@ -9248,3 +9248,14 @@ msgstr "version non précisée"
 
 msgid "控制器／兼容类：不作组件实例化（VST3 正常现象）"
 msgstr "Classe contrôleur/compatibilité : non instanciée comme composant (cas normal pour VST3)"
+msgid "复制片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能复制；整组均未复制，请先解冻该轨再复制"
+msgstr "Copie refusée : la piste {} est gelée, les clips d’une piste gelée ({}) ne peuvent pas être copiés ; toute la sélection n’a pas été copiée. Dégelez d’abord la piste."
+
+msgid "剪切片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能剪切；整组均未剪切，请先解冻该轨再剪切"
+msgstr "Couper refusé : la piste {} est gelée, les clips d’une piste gelée ({}) ne peuvent pas être coupés ; toute la sélection n’a pas été coupée. Dégelez d’abord la piste."
+
+msgid "粘贴片段被拒：目标轨 {} 已冻结，片段（{}）不能粘贴到冻结轨，请先解冻该轨再粘贴（工程未改动）"
+msgstr "Coller refusé : la piste cible {} est gelée, les clips ({}) ne peuvent pas être collés sur une piste gelée. Dégelez d’abord la piste (projet inchangé)."
+
+msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
+msgstr "Coller sans effet : le presse-papiers ne contient aucun clip copié. Sélectionnez des clips puis appuyez sur Ctrl+C."

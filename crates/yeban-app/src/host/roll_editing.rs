@@ -5102,10 +5102,135 @@ pub fn report_clipboard(ui: &MainWindow, verb: ClipboardVerb, ok: bool) {
     }
 }
 
-/// 把选中片段复制到进程内剪贴板。返回 `false` = 没选中 / 读不到（不写入）。
+/// T-FIX-2020934：冻结轨片段复制/剪切的披露载荷（冻结轨名与片段标签）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct FrozenClipboardDisclosure {
+    pub track_names: Vec<String>,
+    pub clip_labels: Vec<String>,
+}
+
+/// 选集里落在冻结轨上的片段 ⇢ 冻结披露；无冻结片段时返回 `None`。
+pub(super) fn frozen_clip_selection_disclosure(
+    project: &yeban_model::YebanProjectV1,
+    selected: &[String],
+) -> Option<FrozenClipboardDisclosure> {
+    let mut disclosure = FrozenClipboardDisclosure {
+        track_names: Vec::new(),
+        clip_labels: Vec::new(),
+    };
+    for ulid in selected {
+        let Some((track_id, _, placement)) = clip_placement_for(project, ulid) else {
+            continue;
+        };
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        if !track.frozen.unwrap_or(false) {
+            continue;
+        }
+        if !disclosure.track_names.contains(&track.name) {
+            disclosure.track_names.push(track.name.clone());
+        }
+        let clip_name = project
+            .clip_pool
+            .get(&placement.clip_id)
+            .map_or("?", |entry| entry.name.as_str());
+        let label = format!("{clip_name} [{}]", track.name);
+        if !disclosure.clip_labels.contains(&label) {
+            disclosure.clip_labels.push(label);
+        }
+    }
+    (!disclosure.track_names.is_empty()).then_some(disclosure)
+}
+
+/// UI 选区对应的冻结片段披露（供 `clip-copy` 菜单与派发层复用）。
+pub(super) fn frozen_clip_selection_for_ui(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+) -> Option<FrozenClipboardDisclosure> {
+    let selected = selected_clip_ulids_or_primary(ui);
+    frozen_clip_selection_disclosure(project, &selected)
+}
+
+/// 粘贴落点里命中冻结目标轨的片段 ⇢ 冻结披露；无冻结目标时返回 `None`。
+pub(super) fn frozen_clip_paste_disclosure(
+    entries: &[ClipClipboardEntry],
+    project: &yeban_model::YebanProjectV1,
+    anchor_track_id: yeban_model::EntityId,
+) -> Option<FrozenClipboardDisclosure> {
+    let display_tracks = clipboard_paste_display_tracks(project);
+    let targets = clipboard_paste_target_tracks(entries, &display_tracks, anchor_track_id).ok()?;
+    let mut disclosure = FrozenClipboardDisclosure {
+        track_names: Vec::new(),
+        clip_labels: Vec::new(),
+    };
+    for ((entry, _, _, _), (track_id, _)) in entries.iter().zip(targets.iter()) {
+        let Some(track) = project.tracks.get(track_id) else {
+            continue;
+        };
+        if !track.frozen.unwrap_or(false) {
+            continue;
+        }
+        if !disclosure.track_names.contains(&track.name) {
+            disclosure.track_names.push(track.name.clone());
+        }
+        let label = format!("{} [{}]", entry.name, track.name);
+        if !disclosure.clip_labels.contains(&label) {
+            disclosure.clip_labels.push(label);
+        }
+    }
+    (!disclosure.track_names.is_empty()).then_some(disclosure)
+}
+
+/// 复制被冻结轨拒绝的可见回执（设置 module-status 与错误 toast）。
+pub(super) fn report_clipboard_copy_frozen(
+    ui: &MainWindow,
+    disclosure: &FrozenClipboardDisclosure,
+) {
+    let text = crate::trf!(
+        "复制片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能复制；整组均未复制，请先解冻该轨再复制",
+        disclosure.track_names.join("、"),
+        disclosure.clip_labels.join("、")
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 剪切被冻结轨拒绝的可见回执。
+pub(super) fn report_clipboard_cut_frozen(ui: &MainWindow, disclosure: &FrozenClipboardDisclosure) {
+    let text = crate::trf!(
+        "剪切片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能剪切；整组均未剪切，请先解冻该轨再剪切",
+        disclosure.track_names.join("、"),
+        disclosure.clip_labels.join("、")
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 粘贴命中冻结目标轨的可见回执。
+pub(super) fn report_clipboard_paste_frozen(
+    ui: &MainWindow,
+    disclosure: &FrozenClipboardDisclosure,
+) {
+    let text = crate::trf!(
+        "粘贴片段被拒：目标轨 {} 已冻结，片段（{}）不能粘贴到冻结轨，请先解冻该轨再粘贴（工程未改动）",
+        disclosure.track_names.join("、"),
+        disclosure.clip_labels.join("、")
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 剪贴板为空时的粘贴回执：不得误报「先选目标轨/挪播放头」。
+pub(super) fn report_clipboard_paste_empty(ui: &MainWindow) {
+    let text = crate::tr!("粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C");
+    report_notice(ui, &text, true);
+}
+
+/// 把选中片段复制到进程内剪贴板。返回 `false` = 没选中 / 读不到 / 含冻结轨片段（不写入）。
 pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> bool {
     let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
+        return false;
+    }
+    if frozen_clip_selection_disclosure(project, &selected).is_some() {
         return false;
     }
     let primary = ui.get_selected_clip_ulid().to_string();
@@ -5543,6 +5668,10 @@ pub fn clipboard_paste(
     if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
         return false;
     }
+    if let Some(disclosure) = frozen_clip_paste_disclosure(&entries, project, track_id) {
+        report_clipboard_paste_frozen(ui, &disclosure);
+        return false;
+    }
     let (ops, new_ids, renumbered_cues) = match clipboard_paste_ops_for_entries_with_cues(
         &entries,
         &project.assets,
@@ -5596,6 +5725,10 @@ pub fn clipboard_copy_from_context(ui: &MainWindow, project: &yeban_model::Yeban
         let count = clipboard_copy_notes(ui, project);
         report_note_clipboard(ui, NoteClipboardVerb::Copy, count);
         return count > 0;
+    }
+    if let Some(disclosure) = frozen_clip_selection_for_ui(ui, project) {
+        report_clipboard_copy_frozen(ui, &disclosure);
+        return false;
     }
     if clipboard_copy_selected(ui, project) {
         report_clipboard(ui, ClipboardVerb::Copy, true);
@@ -6132,7 +6265,26 @@ pub fn clipboard_paste_from_context(
                             })
                         })
                     });
-            if !missing_asset && !kind_mismatch {
+            let frozen_target = !ok
+                && selected_track_id(ui)
+                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                    .is_some_and(|anchor| {
+                        CLIP_CLIPBOARD.with(|cell| {
+                            cell.borrow().as_ref().is_some_and(|(entries, _)| {
+                                frozen_clip_paste_disclosure(entries, project, anchor).is_some()
+                            })
+                        })
+                    });
+            let clipboard_empty = CLIP_CLIPBOARD.with(|cell| {
+                cell.borrow()
+                    .as_ref()
+                    .is_none_or(|(entries, _)| entries.is_empty())
+            });
+            if !missing_asset && !kind_mismatch && !frozen_target {
+                if !ok && clipboard_empty {
+                    report_clipboard_paste_empty(ui);
+                    return false;
+                }
                 // T-FIX-2020598：粘贴联动复制了 placement cue 时披露条数
                 // 与编号与原件相同这一事实，请按需改号。
                 let pasted_cues = if ok {
@@ -6217,6 +6369,12 @@ pub fn clipboard_cut_from_context(
         let count = clipboard_cut_notes(ui, port, project);
         report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
         return count > 0;
+    }
+    if let Some(disclosure) =
+        frozen_clip_selection_disclosure(project, &selected_clip_ulids_or_primary(ui))
+    {
+        report_clipboard_cut_frozen(ui, &disclosure);
+        return false;
     }
     if clipboard_cut(ui, port, project) {
         report_clipboard(ui, ClipboardVerb::Cut, true);
@@ -6313,10 +6471,13 @@ pub fn clipboard_cut(
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
+    let selected = selected_clip_ulids_or_primary(ui);
+    if frozen_clip_selection_disclosure(project, &selected).is_some() {
+        return false;
+    }
     if !clipboard_copy_selected(ui, project) {
         return false;
     }
-    let selected = selected_clip_ulids_or_primary(ui);
     let ops = clip_delete_ops_for_many(project, &selected);
     if ops.is_empty() {
         return false;

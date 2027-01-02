@@ -110,15 +110,41 @@ pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) ->
                             })
                         })
                     });
+            let frozen_target = !ok
+                && selected_track_id(ui)
+                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                    .is_some_and(|anchor| {
+                        CLIP_CLIPBOARD.with(|cell| {
+                            cell.borrow().as_ref().is_some_and(|(entries, _)| {
+                                port.with_project(|project| {
+                                    super::roll_editing::frozen_clip_paste_disclosure(
+                                        entries, project, anchor,
+                                    )
+                                    .is_some()
+                                })
+                                .unwrap_or(false)
+                            })
+                        })
+                    });
+            let clipboard_empty = CLIP_CLIPBOARD.with(|cell| {
+                cell.borrow()
+                    .as_ref()
+                    .is_none_or(|(entries, _)| entries.is_empty())
+            });
             if !ok
                 && !missing_asset
                 && !kind_mismatch
+                && !frozen_target
                 && let Some(path) = os_clipboard_audio_path()
             {
                 super::import_audio_path(ui, Rc::clone(port), &path);
                 return true;
             }
-            if !missing_asset && !kind_mismatch {
+            if !missing_asset && !kind_mismatch && !frozen_target {
+                if !ok && clipboard_empty {
+                    super::roll_editing::report_clipboard_paste_empty(ui);
+                    return false;
+                }
                 // T-FIX-2021230：采样率不一致披露并入成功回执，不静默接受。
                 let rate_disclosure = if ok {
                     let target_hz = port
@@ -207,6 +233,15 @@ pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort
         })
         .unwrap_or(false);
     if !valid_track {
+        return false;
+    }
+    let frozen_target = port
+        .with_project(|project| {
+            super::roll_editing::frozen_clip_paste_disclosure(&entries, project, track_id)
+        })
+        .flatten();
+    if let Some(disclosure) = frozen_target {
+        super::roll_editing::report_clipboard_paste_frozen(ui, &disclosure);
         return false;
     }
     let playhead = playhead_tick(ui);
@@ -319,6 +354,15 @@ pub(super) fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> b
         return count > 0;
     }
     let selected = selected_clip_ulids_or_primary(ui);
+    if let Some(disclosure) = port
+        .with_project(|project| {
+            super::roll_editing::frozen_clip_selection_disclosure(project, &selected)
+        })
+        .flatten()
+    {
+        super::roll_editing::report_clipboard_cut_frozen(ui, &disclosure);
+        return false;
+    }
     let ops = some_or_return!(
         port.with_project(|project| {
             if !clipboard_copy_selected(ui, project) {

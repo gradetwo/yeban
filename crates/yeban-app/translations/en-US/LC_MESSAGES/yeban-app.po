@@ -9249,3 +9249,14 @@ msgstr "version not specified"
 
 msgid "控制器／兼容类：不作组件实例化（VST3 正常现象）"
 msgstr "Controller/compat class: not instantiated as a component (normal for VST3)"
+msgid "复制片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能复制；整组均未复制，请先解冻该轨再复制"
+msgstr "Copy refused: track {} is frozen; clips on a frozen track ({}) cannot be copied and the whole selection was not copied. Unfreeze the track first."
+
+msgid "剪切片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能剪切；整组均未剪切，请先解冻该轨再剪切"
+msgstr "Cut refused: track {} is frozen; clips on a frozen track ({}) cannot be cut and the whole selection was not cut. Unfreeze the track first."
+
+msgid "粘贴片段被拒：目标轨 {} 已冻结，片段（{}）不能粘贴到冻结轨，请先解冻该轨再粘贴（工程未改动）"
+msgstr "Paste refused: target track {} is frozen; clips ({}) cannot be pasted onto a frozen track. Unfreeze the track first (project unchanged)."
+
+msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
+msgstr "Paste had no effect: the clipboard contains no copied clips. Select clips and press Ctrl+C first."

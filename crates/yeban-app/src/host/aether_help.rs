@@ -4169,7 +4169,14 @@ pub fn wire_aether_actions(
                         delete_selected_clip_placement(&ui, &port);
                     }
                     "clip-copy" => {
-                        if let Some(ok) =
+                        let frozen = port
+                            .with_project(|project| {
+                                super::roll_editing::frozen_clip_selection_for_ui(&ui, project)
+                            })
+                            .flatten();
+                        if let Some(disclosure) = frozen {
+                            super::roll_editing::report_clipboard_copy_frozen(&ui, &disclosure);
+                        } else if let Some(ok) =
                             port.with_project(|project| clipboard_copy_selected(&ui, project))
                         {
                             report_clipboard(&ui, ClipboardVerb::Copy, ok);

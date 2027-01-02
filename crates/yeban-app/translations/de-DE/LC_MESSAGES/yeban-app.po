@@ -9248,3 +9248,14 @@ msgstr "Version nicht angegeben"
 
 msgid "控制器／兼容类：不作组件实例化（VST3 正常现象）"
 msgstr "Controller-/Kompatibilitätsklasse: wird nicht als Komponente instanziiert (bei VST3 normal)"
+msgid "复制片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能复制；整组均未复制，请先解冻该轨再复制"
+msgstr "Kopieren abgelehnt: Spur {} ist eingefroren, Clips auf einer eingefrorenen Spur ({}) lassen sich nicht kopieren; die gesamte Auswahl wurde nicht kopiert. Spur zuerst auftauen."
+
+msgid "剪切片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能剪切；整组均未剪切，请先解冻该轨再剪切"
+msgstr "Ausschneiden abgelehnt: Spur {} ist eingefroren, Clips auf einer eingefrorenen Spur ({}) lassen sich nicht ausschneiden; die gesamte Auswahl wurde nicht ausgeschnitten. Spur zuerst auftauen."
+
+msgid "粘贴片段被拒：目标轨 {} 已冻结，片段（{}）不能粘贴到冻结轨，请先解冻该轨再粘贴（工程未改动）"
+msgstr "Einfügen abgelehnt: Zielspur {} ist eingefroren, Clips ({}) lassen sich nicht auf eine eingefrorene Spur einfügen. Spur zuerst auftauen (Projekt unverändert)."
+
+msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
+msgstr "Einfügen ohne Wirkung: Die Zwischenablage enthält keine kopierten Clips. Zuerst Clips auswählen und Strg+C drücken."

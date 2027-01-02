@@ -9248,3 +9248,14 @@ msgstr "versão não indicada"
 
 msgid "控制器／兼容类：不作组件实例化（VST3 正常现象）"
 msgstr "Classe controlador/compatibilidade: não instanciada como componente (normal no VST3)"
+msgid "复制片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能复制；整组均未复制，请先解冻该轨再复制"
+msgstr "Cópia recusada: a faixa {} está congelada, clipes em uma faixa congelada ({}) não podem ser copiados; toda a seleção não foi copiada. Descongele a faixa primeiro."
+
+msgid "剪切片段被拒：{} 轨已冻结，冻结轨上的片段（{}）不能剪切；整组均未剪切，请先解冻该轨再剪切"
+msgstr "Recorte recusado: a faixa {} está congelada, clipes em uma faixa congelada ({}) não podem ser recortados; toda a seleção não foi recortada. Descongele a faixa primeiro."
+
+msgid "粘贴片段被拒：目标轨 {} 已冻结，片段（{}）不能粘贴到冻结轨，请先解冻该轨再粘贴（工程未改动）"
+msgstr "Colar recusado: a faixa de destino {} está congelada, clipes ({}) não podem ser colados em uma faixa congelada. Descongele a faixa primeiro (projeto inalterado)."
+
+msgid "粘贴未生效：剪贴板里没有已复制的片段，请先选中片段按 Ctrl+C"
+msgstr "Colar não teve efeito: a área de transferência não contém clipes copiados. Selecione clipes e pressione Ctrl+C primeiro."
