@@ -1967,10 +1967,10 @@ pub fn apply_view_domains(
     if domains.contains(ProjectionDirtyDomains::TRANSPORT) {
         // T-FIX-2016749：标题口径见 `window_title_for_projection`——已有落点
         // 时取文件 stem，否则另存为/打开后下一次投影就把标题刷回工程标题。
+        // T-FIX-2021084：未保存标记由 `window_title_for_projection` 之外的
+        // 统一基名写入路径保留，投影只更新基名，不冲掉脏态 `*` 前缀。
         let window_title = window_title_for_projection(ui, &view.title);
-        set_str_if_changed(ui.get_window_title(), &window_title, |v| {
-            ui.set_window_title(v)
-        });
+        project_io::set_window_title_base(ui, &window_title);
         if !ui.get_bpm_field_editing() {
             set_str_if_changed(ui.get_bpm_display(), &view.bpm_display, |v| {
                 ui.set_bpm_display(v)

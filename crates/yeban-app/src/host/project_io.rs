@@ -42,12 +42,13 @@ pub fn wire_save_with_engine(
     // T-FIX-2016749：装配时已有磁盘落点（`--open` 打开 / 换工程后重接线）⇒
     // 窗口标题立刻指向该文件，不等下一次投影；用户显式重命名过的标题不覆盖。
     if let Some(target) = port.target.as_deref() {
+        let current = ui.get_window_title_base();
         let title = window_title_for(
             ui.get_project_title_explicit(),
             Some(target),
-            &ui.get_window_title(),
+            current.as_str(),
         );
-        ui.set_window_title(title.into());
+        set_window_title_base(ui, &title);
     }
     let chosen: std::rc::Rc<std::cell::RefCell<Option<std::path::PathBuf>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -897,9 +898,25 @@ fn render_save_status(fact: &SaveStatusFact, lang: Language) -> String {
 /// 写保存格：落事实快照并按当前语言渲染。
 pub(super) fn set_save_status_fact(ui: &MainWindow, fact: SaveStatusFact, succeeded: bool) {
     let text = render_save_status(&fact, current_language());
+    let title_dirty = match &fact {
+        SaveStatusFact::Dirty
+        | SaveStatusFact::RecoveredDraft
+        | SaveStatusFact::RecoveredDraftNoTarget => Some(true),
+        SaveStatusFact::Opened { .. } | SaveStatusFact::Saved { .. } | SaveStatusFact::Unsaved => {
+            Some(false)
+        }
+        SaveStatusFact::Outcome(outcome) => matches!(
+            outcome.as_ref(),
+            crate::save_action::SaveOutcome::Saved { .. }
+        )
+        .then_some(false),
+    };
     SAVE_STATUS_FACT.with(|slot| *slot.borrow_mut() = Some(fact));
     ui.set_save_status(text.into());
     ui.set_save_succeeded(succeeded);
+    if let Some(dirty) = title_dirty {
+        set_window_title_dirty(ui, dirty);
+    }
 }
 
 /// 语言切换时按新语言重渲染状态栏保存格与 AI 抽屉的待审计数。
@@ -1067,6 +1084,46 @@ pub fn window_title_for_projection(ui: &MainWindow, project_title: &str) -> Stri
         crate::autosave::current_target().as_deref(),
         project_title,
     )
+}
+
+/// 窗口标题的未保存标记前缀：与 locale 无关，脏态在原始标题前加 `*`。
+const WINDOW_TITLE_UNSAVED_PREFIX: char = '*';
+
+/// 按脏态渲染窗口标题（纯规则，判据与 UI 共用）。
+#[must_use]
+pub(super) fn window_title_with_dirty_marker(base: &str, dirty: bool) -> String {
+    if dirty {
+        let mut marked = String::with_capacity(base.len() + 1);
+        marked.push(WINDOW_TITLE_UNSAVED_PREFIX);
+        marked.push_str(base);
+        marked
+    } else {
+        base.to_owned()
+    }
+}
+
+fn refresh_window_title(ui: &MainWindow) {
+    let title = window_title_with_dirty_marker(
+        ui.get_window_title_base().as_str(),
+        ui.get_window_title_dirty(),
+    );
+    set_str_if_changed(ui.get_window_title(), &title, |v| ui.set_window_title(v));
+}
+
+/// 更新未标记的窗口标题基名，并按当前脏态刷新实际窗口标题。
+pub(super) fn set_window_title_base(ui: &MainWindow, base: &str) {
+    if ui.get_window_title_base().as_str() != base {
+        ui.set_window_title_base(base.into());
+    }
+    refresh_window_title(ui);
+}
+
+/// 更新窗口标题的未保存标记（不改变基名）。
+fn set_window_title_dirty(ui: &MainWindow, dirty: bool) {
+    if ui.get_window_title_dirty() != dirty {
+        ui.set_window_title_dirty(dirty);
+    }
+    refresh_window_title(ui);
 }
 
 /// T-FIX-2019863：本次保存是否把内部 title 采纳为落点文件 stem——与窗口
@@ -1317,12 +1374,13 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
     // T-FIX-2019868：保存成功后标题走唯一规则——未显式重命名 ⇒ 新落点
     // stem；显式重命名 ⇒ 保留工程标题（当前窗口标题即是，投影随后同值）。
     if ok && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome {
+        let current = ui.get_window_title_base();
         let title = window_title_for(
             ui.get_project_title_explicit(),
             Some(path),
-            &ui.get_window_title(),
+            current.as_str(),
         );
-        ui.set_window_title(title.into());
+        set_window_title_base(ui, &title);
     }
 }
 
@@ -1388,8 +1446,9 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
             // T-FIX-2019868：打开路径同样走唯一规则（显式标记刚作废 ⇒
             // 正式落点取 stem；草稿回落当前标题、等投影写工程标题）。
             let title_path = recovery_original.as_deref().unwrap_or(path);
-            let title = window_title_for(false, Some(title_path), &ui.get_window_title());
-            ui.set_window_title(title.into());
+            let current = ui.get_window_title_base();
+            let title = window_title_for(false, Some(title_path), current.as_str());
+            set_window_title_base(ui, &title);
         }
         None => {
             super::tracks_mixer::cancel_pending_recovery_scan(ui);

@@ -6775,7 +6775,7 @@ pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             let current_title = port
                 .as_ref()
                 .and_then(|live| live.with_project(|project| project.title.clone()))
-                .unwrap_or_else(|| ui.get_window_title().to_string());
+                .unwrap_or_else(|| ui.get_window_title_base().to_string());
             ui.set_rename_project_draft(current_title.into());
             ui.set_rename_project_error("".into());
             ui.set_rename_project_open(true);
