@@ -831,6 +831,8 @@ struct Parser<'a, const COLLECT_REPORT: bool> {
     transpose_semitones: i32,
     beats: Option<u8>,
     beat_type: Option<u32>,
+    /// `<interchangeable>` 备选拍号嵌套深度（>0 时其 beats/beat-type 不得覆盖主拍号）。
+    interchangeable_depth: u32,
     in_dynamics: bool,
     in_lyric: bool,
     direction_offset_units: Option<i64>,
@@ -955,6 +957,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             transpose_semitones: 0,
             beats: None,
             beat_type: None,
+            interchangeable_depth: 0,
             in_dynamics: false,
             in_lyric: false,
             direction_offset_units: None,
@@ -1187,6 +1190,13 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             "time" => {
                 self.beats = None;
                 self.beat_type = None;
+                self.interchangeable_depth = 0;
+            }
+            // ISS-MYBNZZY8-D85B8B: alternate-meter annotation, counted
+            // ignored; its beats/beat-type never replace the main meter.
+            "interchangeable" => {
+                self.interchangeable_depth = self.interchangeable_depth.saturating_add(1);
+                self.count_ignored("interchangeable");
             }
             "tie" => {
                 if let Some(note) = self.note.as_mut() {
@@ -1478,8 +1488,19 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     note.staff = staff;
                 }
             }
-            "beats" => self.beats = Some(self.parse_u8("beats")?),
-            "beat-type" => self.beat_type = Some(self.parse_u32("beat-type")?),
+            "beats" => {
+                if self.interchangeable_depth == 0 {
+                    self.beats = Some(self.parse_u8("beats")?);
+                }
+            }
+            "beat-type" => {
+                if self.interchangeable_depth == 0 {
+                    self.beat_type = Some(self.parse_u32("beat-type")?);
+                }
+            }
+            "interchangeable" => {
+                self.interchangeable_depth = self.interchangeable_depth.saturating_sub(1);
+            }
             "time" => {
                 if let (Some(beats), Some(beat_type)) = (self.beats, self.beat_type) {
                     if beat_type == 0 || !beat_type.is_power_of_two() {
@@ -2066,5 +2087,62 @@ mod chord_ticks_tests {
             .map(|n| (n.key, n.start_tick, n.duration_ticks))
             .collect();
         assert_eq!(notes, vec![(60, 0, 1), (64, 1, 1)]);
+    }
+
+    #[test]
+    fn interchangeable_alternate_meter_never_replaces_main_meter() {
+        // ISS-MYBNZZY8-D85B8B: <interchangeable> is an alternate-meter
+        // annotation counted as ignored; its beats/beat-type must not
+        // last-wins over the main <time> values, in either order, and
+        // an interchangeable-only <time> yields no meter at all.
+        let wrap = |time: &str| {
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><time>{time}</time></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+  </measure></part>
+</score-partwise>"#
+            )
+        };
+        let meter = |time: &str| {
+            let score = parse_musicxml(wrap(time).as_bytes()).expect("parse");
+            let meters: Vec<(Option<u8>, Option<u8>)> = score
+                .tempos
+                .iter()
+                .filter(|t| t.numerator.is_some())
+                .map(|t| (t.numerator, t.denominator_pow2))
+                .collect();
+            (
+                meters,
+                score.ignored_elements.get("interchangeable").copied(),
+            )
+        };
+        // Main 3/4 + alternate 6/8: main wins, alternate counted ignored.
+        assert_eq!(
+            meter(
+                "<beats>3</beats><beat-type>4</beat-type><interchangeable><beats>6</beats><beat-type>8</beat-type></interchangeable>"
+            ),
+            (vec![(Some(3), Some(2))], Some(1))
+        );
+        // Swapped: main 6/8 + alternate 3/4.
+        assert_eq!(
+            meter(
+                "<beats>6</beats><beat-type>8</beat-type><interchangeable><beats>3</beats><beat-type>4</beat-type></interchangeable>"
+            ),
+            (vec![(Some(6), Some(3))], Some(1))
+        );
+        // Interchangeable only: no meter adopted, still counted ignored.
+        assert_eq!(
+            meter("<interchangeable><beats>6</beats><beat-type>8</beat-type></interchangeable>"),
+            (vec![], Some(1))
+        );
+        // Plain meter control: unchanged, nothing ignored.
+        assert_eq!(
+            meter("<beats>4</beats><beat-type>4</beat-type>"),
+            (vec![(Some(4), Some(2))], None)
+        );
     }
 }
