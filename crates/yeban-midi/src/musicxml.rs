@@ -14,6 +14,15 @@ pub const MUSICXML_DEFAULT_VELOCITY: u8 = 80;
 /// 元素嵌套深度上限（超过 ⇒ [`MusicXmlError::DepthExceeded`]）。
 pub const MAX_DEPTH: usize = 256;
 
+/// 纯文本 MusicXML 输入的字节上限（32 MiB，ISS-MYBOSQ0J-C30580）：
+/// 超过 ⇒ 解析前 [`MusicXmlError::InputTooLarge`] 响亮拒绝，不改工程。
+/// 与 MCP `read_bounded` 及 `.mxl` 解压条目上限同口径，单一定义多处复用。
+pub const MAX_MUSICXML_BYTES: usize = 32 * 1024 * 1024;
+
+/// 单个文本元素（`part-name` / 标题 / 歌词 / 数字字段等）修剪后的字节上限：
+/// 超过 ⇒ [`MusicXmlError::TextTooLong`]，不得生成千万字符轨名。
+pub const MAX_MUSICXML_TEXT_BYTES: usize = 4096;
+
 /// 一个导入的音符（960 PPQ）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MusicXmlNote {
@@ -370,6 +379,22 @@ fn format_measure(measure: &MusicXmlMeasureRef) -> String {
 /// 只读导入失败的原因。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MusicXmlError {
+    /// 输入超过 [`MAX_MUSICXML_BYTES`] ⇒ 解析前拒绝。
+    InputTooLarge {
+        /// 输入字节数。
+        len: usize,
+        /// 允许的最大字节数。
+        max: usize,
+    },
+    /// 某个文本元素超过 [`MAX_MUSICXML_TEXT_BYTES`]。
+    TextTooLong {
+        /// 元素名。
+        element: &'static str,
+        /// 修剪后的字节数。
+        len: usize,
+        /// 允许的最大字节数。
+        max: usize,
+    },
     /// 输入不是合法 UTF-8（`.mxl` 这类 ZIP 字节走这里）。
     InvalidUtf8 {
         /// 第一个非法字节的偏移。
@@ -448,6 +473,18 @@ pub enum MusicXmlError {
 impl core::fmt::Display for MusicXmlError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::InputTooLarge { len, max } => {
+                write!(
+                    f,
+                    "MusicXML 输入 {len} 字节超过上限 {max} 字节（32 MiB），拒绝解析"
+                )
+            }
+            Self::TextTooLong { element, len, max } => {
+                write!(
+                    f,
+                    "<{element}> 文本 {len} 字节超过上限 {max} 字节，拒绝解析"
+                )
+            }
             Self::InvalidUtf8 { offset } => write!(f, "偏移 {offset} 处不是合法 UTF-8"),
             Self::Empty => f.write_str("输入里没有任何元素"),
             Self::UnsupportedRoot { root } => {
@@ -485,22 +522,31 @@ impl std::error::Error for MusicXmlError {}
 
 /// 解析 `.musicxml` 字节（**只读**，见模块文档的白名单与未实现清单）。
 pub fn parse_musicxml(bytes: &[u8]) -> Result<MusicXmlScore, MusicXmlError> {
+    parse_musicxml_inner::<false>(bytes).map(|(score, _)| score)
+}
+
+/// 两条解析入口共用的前置校验：先查体积上限，再查 UTF-8，最后才解析。
+fn parse_musicxml_inner<const COLLECT_REPORT: bool>(
+    bytes: &[u8],
+) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
+    if bytes.len() > MAX_MUSICXML_BYTES {
+        return Err(MusicXmlError::InputTooLarge {
+            len: bytes.len(),
+            max: MAX_MUSICXML_BYTES,
+        });
+    }
     let text = core::str::from_utf8(bytes).map_err(|error| MusicXmlError::InvalidUtf8 {
         offset: error.valid_up_to(),
     })?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    Parser::<false>::new(text).run().map(|(score, _)| score)
+    Parser::<COLLECT_REPORT>::new(text).run()
 }
 
 /// 解析 `.musicxml` 字节，并一并返回**导入回执**（跳过元素 + 影响小节）。
 pub fn parse_musicxml_with_report(
     bytes: &[u8],
 ) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
-    let text = core::str::from_utf8(bytes).map_err(|error| MusicXmlError::InvalidUtf8 {
-        offset: error.valid_up_to(),
-    })?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    Parser::<true>::new(text).run()
+    parse_musicxml_inner::<true>(bytes)
 }
 
 /// XML 的一次词法事件。
@@ -1314,6 +1360,16 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
 
     /// 结束标签的语义（文本已经攒在 `pending` 里）。
     fn on_end(&mut self, name: &str) -> Result<(), MusicXmlError> {
+        if let Some(element) = text_element_name(name) {
+            let len = self.pending_str().trim().len();
+            if len > MAX_MUSICXML_TEXT_BYTES {
+                return Err(MusicXmlError::TextTooLong {
+                    element,
+                    len,
+                    max: MAX_MUSICXML_TEXT_BYTES,
+                });
+            }
+        }
         match name {
             "measure" => {
                 self.in_measure = false;
@@ -1877,29 +1933,34 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
     }
 }
 
-/// 需要读取文本的元素（其余元素的文本被丢弃，零分配）。
+/// 需要读取文本的元素（其余元素的文本被丢弃，零分配）；
+/// 返回规范化的 `'static` 元素名（供 [`MusicXmlError::TextTooLong`] 点名）。
+fn text_element_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "step" => "step",
+        "alter" => "alter",
+        "octave" => "octave",
+        "display-step" => "display-step",
+        "display-octave" => "display-octave",
+        "duration" => "duration",
+        "voice" => "voice",
+        "staff" => "staff",
+        "divisions" => "divisions",
+        "beats" => "beats",
+        "beat-type" => "beat-type",
+        "part-name" => "part-name",
+        "work-title" => "work-title",
+        "movement-title" => "movement-title",
+        "chromatic" => "chromatic",
+        "octave-change" => "octave-change",
+        "text" => "text",
+        "offset" => "offset",
+        _ => return None,
+    })
+}
+
 fn is_text_element(name: &str) -> bool {
-    matches!(
-        name,
-        "step"
-            | "alter"
-            | "octave"
-            | "display-step"
-            | "display-octave"
-            | "duration"
-            | "voice"
-            | "staff"
-            | "divisions"
-            | "beats"
-            | "beat-type"
-            | "part-name"
-            | "work-title"
-            | "movement-title"
-            | "chromatic"
-            | "octave-change"
-            | "text"
-            | "offset"
-    )
+    text_element_name(name).is_some()
 }
 
 /// "已知但本 MVP 未实现"的元素（登记在 [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)）。

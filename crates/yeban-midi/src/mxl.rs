@@ -1,7 +1,8 @@
 //! `.mxl`（**压缩** MusicXML，OPC/ZIP 容器）的**只读**导入：零新依赖。
 
 use crate::musicxml::{
-    MusicXmlError, MusicXmlImportReport, MusicXmlScore, parse_musicxml_with_report,
+    MAX_MUSICXML_BYTES, MusicXmlError, MusicXmlImportReport, MusicXmlScore,
+    parse_musicxml_with_report,
 };
 
 mod inflate;
@@ -40,7 +41,7 @@ impl Default for MxlLimits {
         Self {
             // ISS-MXXJ9LYG：与压缩输入 32 MiB 上限同口径；几十 KB 的解压炸弹不
             // 应靠 64 MiB 上界放行到 40 MB 谱面（纯文本 34 MB 反被 read_bounded 拒）。
-            max_entry_bytes: 32 * 1024 * 1024,
+            max_entry_bytes: MAX_MUSICXML_BYTES,
             max_entries: 1024,
             max_name_bytes: 4096,
         }
