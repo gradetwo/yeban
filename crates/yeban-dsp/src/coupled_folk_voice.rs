@@ -212,14 +212,21 @@ impl CoupledFolkInstrument {
                         Some(Self::TangKonghou)
                     } else if law.body_f1_hz <= 200.0 && law.body_f2_hz <= 660.0 {
                         Some(Self::TangSe)
-                    } else if law.dimo_amount >= 0.25 && law.body_f1_hz >= 205.0 && law.body_f1_hz <= 255.0 {
+                    } else if law.dimo_amount >= 0.25
+                        && law.body_f1_hz >= 205.0
+                        && law.body_f1_hz <= 255.0
+                    {
                         Some(Self::TangZheng)
                     } else {
                         Some(Self::Guzheng)
                     }
                 } else if law.release_ms < 200.0 {
                     Some(Self::Sanxian)
-                } else if law.cavity_hp_hz >= 90.0 && law.cavity_hp_hz < 108.0 && law.body_f2_hz >= 750.0 && law.body_f2_hz <= 850.0 {
+                } else if law.cavity_hp_hz >= 90.0
+                    && law.cavity_hp_hz < 108.0
+                    && law.body_f2_hz >= 750.0
+                    && law.body_f2_hz <= 850.0
+                {
                     Some(Self::TangRuanxian)
                 } else {
                     Some(Self::Zhongruan)
@@ -238,7 +245,10 @@ impl CoupledFolkInstrument {
                     } else {
                         Some(Self::TangJilougu)
                     }
-                } else if law.dimo_amount >= 0.20 && law.cavity_hp_hz >= 250.0 && law.release_ms > 140.0 {
+                } else if law.dimo_amount >= 0.20
+                    && law.cavity_hp_hz >= 250.0
+                    && law.release_ms > 140.0
+                {
                     Some(Self::TangTongbo)
                 } else if law.release_ms <= 140.0 {
                     if law.cavity_hp_hz >= 370.0 || law.body_f2_hz >= 2100.0 {
@@ -246,7 +256,10 @@ impl CoupledFolkInstrument {
                     } else {
                         Some(Self::TangPaiban)
                     }
-                } else if law.body_f2_hz >= 1750.0 && law.body_f2_hz < 2100.0 && law.release_ms < 300.0 {
+                } else if law.body_f2_hz >= 1750.0
+                    && law.body_f2_hz < 2100.0
+                    && law.release_ms < 300.0
+                {
                     Some(Self::TangFangxiang)
                 } else if law.cavity_hp_hz < 130.0 || law.release_ms >= 300.0 {
                     Some(Self::Bianzhong)
@@ -604,18 +617,12 @@ fn build_engine(inst: CoupledFolkInstrument, sr: f32) -> CoupledEngineSlot {
         CoupledFolkInstrument::TangRuanxian => {
             CoupledEngineSlot::TangRuanxian(CoupledTangRuanxianEngine::new(sr))
         }
-        CoupledFolkInstrument::TangPaixiao => {
-            CoupledEngineSlot::TangPaixiao(CoupledTangPaixiaoEngine::new(
-                sr,
-                CoupledTangPaixiaoEngine::default_params(),
-            ))
-        }
-        CoupledFolkInstrument::TangDongxiao => {
-            CoupledEngineSlot::TangDongxiao(CoupledTangDongxiaoEngine::new(
-                sr,
-                CoupledTangDongxiaoEngine::default_params(),
-            ))
-        }
+        CoupledFolkInstrument::TangPaixiao => CoupledEngineSlot::TangPaixiao(
+            CoupledTangPaixiaoEngine::new(sr, CoupledTangPaixiaoEngine::default_params()),
+        ),
+        CoupledFolkInstrument::TangDongxiao => CoupledEngineSlot::TangDongxiao(
+            CoupledTangDongxiaoEngine::new(sr, CoupledTangDongxiaoEngine::default_params()),
+        ),
         CoupledFolkInstrument::TangTongbo => {
             CoupledEngineSlot::TangTongbo(CoupledTangTongboEngine::new(sr))
         }
@@ -631,9 +638,7 @@ fn build_engine(inst: CoupledFolkInstrument, sr: f32) -> CoupledEngineSlot {
         CoupledFolkInstrument::TangJilougu => {
             CoupledEngineSlot::TangJilougu(CoupledTangJilouguEngine::new(sr))
         }
-        CoupledFolkInstrument::TangBei => {
-            CoupledEngineSlot::TangBei(CoupledTangBeiEngine::new(sr))
-        }
+        CoupledFolkInstrument::TangBei => CoupledEngineSlot::TangBei(CoupledTangBeiEngine::new(sr)),
     }
 }
 
@@ -1400,10 +1405,10 @@ impl CoupledFolkVoice {
         // 2. 分乐器逐样本物理驱动（吹管将 CC2/CC11 映射到起振甜点区间 + 响度曲线，避免低 CC 掉出物理起振阈值）
         let wind_dyn_cc = (self.expr_smooth * self.breath_cc_smooth).clamp(0.15, 1.35);
         let wind_level_scale = (0.20 + 0.84 * wind_dyn_cc.min(1.22)).clamp(0.18, 1.20);
-        let mut is_mono_wind = false;
+        let mut is_mono_source = false;
         let (mut l, mut r) = match &mut self.engine {
             CoupledEngineSlot::Suona(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.022_f32;
                 let rel_s = 0.280_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1447,7 +1452,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::Xun(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.062_f32;
                 let rel_s = 0.200_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1477,7 +1482,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::Dizi(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.024_f32;
                 let rel_s = 0.135_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1520,7 +1525,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::Dongxiao(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.055_f32;
                 let rel_s = 0.195_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1641,7 +1646,7 @@ impl CoupledFolkVoice {
                 eng.process_sample()
             }
             CoupledEngineSlot::TangHengdi(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.032_f32;
                 let rel_s = 0.155_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1688,7 +1693,7 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangSe(eng) => eng.process_sample(),
             CoupledEngineSlot::TangKonghou(eng) => eng.process_sample(),
             CoupledEngineSlot::TangBili(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.045_f32;
                 let rel_s = 0.340_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1732,7 +1737,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::TangQiangdi(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.028_f32;
                 let rel_s = 0.280_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1831,7 +1836,7 @@ impl CoupledFolkVoice {
                 eng.process_sample()
             }
             CoupledEngineSlot::MiaoDatongxiao(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.048_f32;
                 let rel_s = 0.185_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1873,7 +1878,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::Hulusi(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.036_f32;
                 let rel_s = 0.300_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1915,7 +1920,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::Bawu(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.038_f32;
                 let rel_s = 0.310_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -1957,7 +1962,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::Lusheng(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.022_f32;
                 let rel_s = 0.280_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -2003,29 +2008,34 @@ impl CoupledFolkVoice {
             CoupledEngineSlot::TangFangxiang(eng) => eng.process_sample(),
             CoupledEngineSlot::TangTongbo(eng) => eng.process_sample(),
             CoupledEngineSlot::TangJiegu(eng) => {
+                is_mono_source = true;
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangMaoyuangu(eng) => {
+                is_mono_source = true;
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangDutangu(eng) => {
+                is_mono_source = true;
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangDalagu(eng) => {
+                is_mono_source = true;
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangJilougu(eng) => {
+                is_mono_source = true;
                 let m = eng.tick();
                 (m, m)
             }
             CoupledEngineSlot::TangZheng(eng) => eng.process_sample(),
             CoupledEngineSlot::TangRuanxian(eng) => eng.process_sample(),
             CoupledEngineSlot::TangSheng(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.020_f32;
                 let rel_s = 0.130_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -2053,14 +2063,18 @@ impl CoupledFolkVoice {
                     open_holes: suona_open_holes(inst_f0),
                     lip_bend: 0.0,
                     vocal_formant_hz: 960.0 + 380.0 * self.brightness_smooth,
-                    flutter: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    flutter: if self.art_mode_flutter && self.gate {
+                        0.35
+                    } else {
+                        0.0
+                    },
                     tongue_contact: tongue,
                 };
                 let (wl, wr) = eng.tick(&ctrl);
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::TangBei(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.055_f32;
                 let rel_s = 0.320_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -2089,7 +2103,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::TangPaixiao(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.026_f32;
                 let rel_s = 0.145_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -2114,7 +2128,11 @@ impl CoupledFolkVoice {
                     target_hz: inst_f0,
                     embouchure_tightness: (0.50 + 0.16 * self.brightness_smooth).clamp(0.25, 0.85),
                     tongue_valve: tongue,
-                    flutter_depth: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    flutter_depth: if self.art_mode_flutter && self.gate {
+                        0.35
+                    } else {
+                        0.0
+                    },
                     finger_slap_impulse: 0.0,
                     vib_ref_pressure: 0.0,
                 };
@@ -2122,7 +2140,7 @@ impl CoupledFolkVoice {
                 (wl * wind_level_scale, wr * wind_level_scale)
             }
             CoupledEngineSlot::TangDongxiao(eng) => {
-                is_mono_wind = true;
+                is_mono_source = true;
                 let atk_s = 0.038_f32;
                 let rel_s = 0.175_f32;
                 let target_env = if self.gate { 1.0 } else { 0.0 };
@@ -2147,7 +2165,11 @@ impl CoupledFolkVoice {
                     target_hz: inst_f0,
                     embouchure_tightness: (0.36 + 0.18 * self.brightness_smooth).clamp(0.20, 0.78),
                     tongue_valve: tongue,
-                    flutter_depth: if self.art_mode_flutter && self.gate { 0.35 } else { 0.0 },
+                    flutter_depth: if self.art_mode_flutter && self.gate {
+                        0.35
+                    } else {
+                        0.0
+                    },
                     finger_slap_impulse: 0.0,
                     vib_ref_pressure: 0.0,
                 };
@@ -2202,7 +2224,7 @@ impl CoupledFolkVoice {
             }
         }
 
-        if is_mono_wind {
+        if is_mono_source {
             let mono = 0.5 * (l + r);
             let p = self.wind_room_pos;
             let tap_l = self.wind_room_ring[(p + 256 - 83) & 255];

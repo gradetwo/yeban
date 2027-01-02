@@ -67,8 +67,8 @@ gh_logs() {
 
 # 判决必须属于**分支 tip** 的 SHA —— 否则"读到的绿"是别的提交的绿。
 #
-# 为什么必须机械化: `ci.yml` 有 `concurrency.cancel-in-progress`, 于是**快速连续推送**会让
-# 中间那些 SHA 的 run 被取消(甚至从列表里消失)。此时"某个 run 是绿的"与"我的代码被验证过"
+# 为什么必须机械化: `ci.yml` 的 `concurrency.cancel-in-progress` 在分支/PR 上取消旧 run(main 不取消),
+# 于是**快速连续推送**会让分支上中间那些 SHA 的 run 被取消(甚至从列表里消失)。此时"某个 run 是绿的"与"我的代码被验证过"
 # 是两件事 —— 我本人差点据此把一条未经 CI 验证的线合并进 main(第 4 轮, live-port)。
 assert_verdict_matches_tip() {
   local branch="$1" sha="$2"
@@ -205,7 +205,8 @@ for r in json.load(sys.stdin)["workflow_runs"]:
 esac
 
 # ── 集成者纪律（第 82 轮起，实测换来的）────────────────────────────────────────
-# 1) **在飞时不要推送**：`ci.yml` 的 `concurrency: cancel-in-progress` 会把正在跑的 run 掐掉。
+# 1) **在飞时不要推送**：分支/PR 上 `ci.yml` 的 `concurrency: cancel-in-progress` 会把正在跑的 run 掐掉
+#    (main 不取消在飞 run, 只保留 1 running + 1 pending)。
 #    实测代价：我一边等 workspace 全量测试的判决、一边推了一条文档提交 ⇒ 唯一那条证据 run 变成 `cancelled`。
 # 2) **docs-only 的 success 不是证据**：`plan` 判受影响 crate 集合为空 ⇒ `rust`/`windows` 腿 `steps=0` 跳过。
 #    读判决必须看各腿的 `conclusion` **与 `steps` 数**。

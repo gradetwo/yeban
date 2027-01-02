@@ -1484,3 +1484,44 @@ fn lossy_resolution_still_rejects_cycles_and_depth_overruns() {
         "{error:?}"
     );
 }
+
+/// ISS-MYAOAVQA-92B84B：空 loop 区间只让 loop 失效（one-shot 发声），
+/// 警告不得声称 region 永不匹配。
+#[test]
+fn empty_loop_range_warning_says_loop_ignored_not_never_match() {
+    let instrument = yeban_sfz::parse_text(
+        "<region>sample=tone.wav key=60 loop_mode=loop_continuous loop_start=20000 loop_end=1000\n",
+        &ParseLimits::default(),
+    )
+    .expect("parses");
+    assert_eq!(instrument.regions().len(), 1);
+    let region = &instrument.regions()[0];
+    assert!(region.matches_key(60), "region still matches/sounds");
+    assert!(region.loop_window().is_none(), "empty loop is ignored");
+    let warnings: Vec<String> = instrument
+        .warnings()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let joined = warnings.join(" | ");
+    assert!(joined.contains("loop_start=20000"), "{joined}");
+    assert!(joined.contains("one-shot"), "{joined}");
+    assert!(!joined.contains("can never match"), "{joined}");
+}
+
+/// 对照：key 空区间确实永不匹配，警告文案保持不变。
+#[test]
+fn empty_key_range_warning_keeps_can_never_match() {
+    let instrument = yeban_sfz::parse_text(
+        "<region>sample=tone.wav lokey=100 hikey=50\n",
+        &ParseLimits::default(),
+    )
+    .expect("parses");
+    let joined = instrument
+        .warnings()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" | ");
+    assert!(joined.contains("can never match"), "{joined}");
+}

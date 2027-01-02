@@ -1947,32 +1947,66 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
             ];
             let Some(port) = port else { return };
             let Some(tid_str) = selected_track_id(ui) else {
+                report_rejected(ui, "更换轨道颜色");
                 return;
             };
             let Ok(track_id) = tid_str.parse::<yeban_model::EntityId>() else {
+                report_rejected(ui, "更换轨道颜色");
                 return;
             };
-            let Some(old_color) = port
-                .with_project(|p| p.tracks.get(&track_id).map(|t| t.color.clone()))
-                .flatten()
-            else {
+            // T-FIX-2021372：主选轨在多选集合内时改色作用于全部选中轨，
+            // 一批 ops 一步 undo；不得只改右键单轨、其余选中轨静默漏改。
+            // 新色以主选轨（右键轨）当前色为基准轮换，整组统一新色。
+            let multi_ids = multi_selected_track_ids(ui);
+            let targets: Vec<yeban_model::EntityId> =
+                if multi_ids.len() > 1 && multi_ids.contains(&track_id) {
+                    multi_ids
+                } else {
+                    vec![track_id]
+                };
+            let Some(planned) = port.with_project(|p| {
+                let primary_old = p.tracks.get(&track_id)?.color.clone();
+                let next_idx = primary_old
+                    .as_deref()
+                    .and_then(|c| PALETTE.iter().position(|x| x.eq_ignore_ascii_case(c)))
+                    .map_or(0, |i| (i + 1) % PALETTE.len());
+                let new_color = Some(PALETTE[next_idx].to_owned());
+                let ops: Vec<yeban_model::Op> = targets
+                    .iter()
+                    .filter_map(|id| {
+                        let old_color = p.tracks.get(id)?.color.clone();
+                        (old_color != new_color).then(|| yeban_model::Op::SetTrackColor {
+                            track_id: *id,
+                            old_color,
+                            new_color: new_color.clone(),
+                        })
+                    })
+                    .collect();
+                Some(ops)
+            }) else {
+                report_rejected(ui, "更换轨道颜色");
                 return;
             };
-            let next_idx = old_color
-                .as_deref()
-                .and_then(|c| PALETTE.iter().position(|p| p.eq_ignore_ascii_case(c)))
-                .map_or(0, |i| (i + 1) % PALETTE.len());
-            let new_color = Some(PALETTE[next_idx].to_owned());
-            let op = yeban_model::Op::SetTrackColor {
-                track_id,
-                old_color,
-                new_color,
+            let Some(ops) = planned else {
+                report_rejected(ui, "更换轨道颜色");
+                return;
             };
-            if port
-                .commit_ops(now_ms(), "set track color", vec![op])
-                .is_ok()
-            {
+            if ops.is_empty() {
+                report_rejected(ui, "更换轨道颜色");
+                return;
+            }
+            let changed = ops.len();
+            if port.commit_ops(now_ms(), "set track color", ops).is_ok() {
+                if targets.len() > 1 {
+                    report_notice(
+                        ui,
+                        &crate::trf!("已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）", changed),
+                        false,
+                    );
+                }
                 refresh_undo_window(ui, port, true);
+            } else {
+                report_rejected(ui, "更换轨道颜色");
             }
         }
         "edit-insert-bar" => {
@@ -2729,9 +2763,13 @@ pub fn commit_device_param(
             ),
             true,
         );
+        // T-FIX-2021371：拖动 preview 已把假读数写进设备架模型，未找到
+        // 目标同样必须按权威工程重投影，否则面板残留被拒值。
+        refresh_display_device_rack(ui, port);
         return false;
     };
     if (old_val - value).abs() <= f32::EPSILON {
+        refresh_display_device_rack(ui, port);
         return false;
     }
     let op = yeban_model::Op::SetParam {
@@ -2746,6 +2784,10 @@ pub fn commit_device_param(
     if let Err(err) = port.commit_ops(now_ms(), "aether: 设备参数", vec![op]) {
         eprintln!("[yeban-app] aether: 设备参数提交被拒绝：{err}");
         report_rejected(ui, "设备参数");
+        // T-FIX-2021371：被拒（如冻结轨）时工程未变，但 preview 已把
+        // 拖动值写进全部参数面板模型；按权威工程重投影恢复真实读数，
+        // 与「工程没有变化」提示及设备摘要一致，保存后也不残留假值。
+        refresh_display_device_rack(ui, port);
         return false;
     }
     // Forward live parameter updates to isolated external plugin subprocesses (lock-free SHM).
@@ -4197,8 +4239,20 @@ pub fn wire_aether_actions(
                             }
                         }
                     }
-                    "freeze-track" => {
-                        let Some(track_id) = selected_track_entity(&ui) else {
+                    "freeze-track" | "unfreeze-track" => {
+                        // T-FIX-2021370：菜单文案按行号投影轨显示，命令目标
+                        // 必须同指一条轨。ULID 选中态为空时（重开无 MIDI
+                        // 音符工程）回退到行号投影轨，不得静默落空。
+                        let want_frozen = cmd.as_str() == "freeze-track";
+                        let track_id = selected_track_entity(&ui).or_else(|| {
+                            let index =
+                                usize::try_from(ui.get_selected_track_index() - 1).ok()?;
+                            port.with_project(|project| {
+                                project.display_track_ids().get(index).copied()
+                            })
+                            .flatten()
+                        });
+                        let Some(track_id) = track_id else {
                             update_toast(&ui, crate::tr!("请先选中一条要冻结/解冻的音轨"));
                             return;
                         };
@@ -4212,7 +4266,20 @@ pub fn wire_aether_actions(
                             update_toast(&ui, crate::tr!("选中的音轨不在工程里"));
                             return;
                         };
-                        let new_frozen = !old_frozen;
+                        // 意图与现状相同必须响亮说明，不得静默切换或无操作：
+                        // 冻结态点「冻结」提示已冻结，未冻结态点「解冻」同理。
+                        if old_frozen == want_frozen {
+                            update_toast(
+                                &ui,
+                                if want_frozen {
+                                    crate::tr!("该轨已经是冻结状态：不重复烘焙，也不改工程")
+                                } else {
+                                    crate::tr!("该轨尚未冻结：无需解冻，也不改工程")
+                                },
+                            );
+                            return;
+                        }
+                        let new_frozen = want_frozen;
                         let ops = vec![yeban_model::Op::SetTrackFrozen {
                             track_id,
                             old_frozen,

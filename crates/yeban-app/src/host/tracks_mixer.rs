@@ -408,6 +408,55 @@ pub(super) fn folder_move_out_parent(
     track_folder.flatten().flatten()
 }
 
+/// 「移入上方文件夹轨」的落点判定（纯函数，可判据）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FolderMoveInTarget {
+    /// 上方最近的文件夹轨（含空文件夹）：移入它。
+    Folder(EntityId),
+    /// 已经在上方最近的文件夹里：调用方必须**可见回执**，⛔ 不得静默无操作。
+    AlreadyInNearest,
+    /// 上方没有文件夹轨（或工程里没有这条轨）：可见拒绝。
+    NoFolderAbove,
+}
+
+/// 上方最近的文件夹轨：按显示序向上找第一条文件夹轨，**空文件夹也算**
+/// （[`crate::bridge::is_folder_track`] 口径）。旧实现只认「已有子轨」的
+/// 候选，嵌套的空内层文件夹会被跳过、子轨改投外层祖先；随后再次点击又因
+/// 「已在该文件夹」静默 return（ISS-MYCEWDGS-D9CF3A）。两种无落点情形都
+/// 在这里显式分开，调用方各走一条可见出口。
+#[must_use]
+pub(super) fn folder_move_in_target(
+    project: &yeban_model::YebanProjectV1,
+    track_id: EntityId,
+) -> FolderMoveInTarget {
+    let Some(track) = project.tracks.get(&track_id) else {
+        return FolderMoveInTarget::NoFolderAbove;
+    };
+    let order = project.display_track_ids();
+    let Some(position) = order.iter().position(|id| *id == track_id) else {
+        return FolderMoveInTarget::NoFolderAbove;
+    };
+    let nearest = order[..position].iter().rev().copied().find(|candidate| {
+        project
+            .tracks
+            .get(candidate)
+            .is_some_and(|candidate_track| {
+                let has_children = project
+                    .tracks
+                    .values()
+                    .any(|item| item.folder_id == Some(*candidate));
+                crate::bridge::is_folder_track(candidate_track, has_children)
+            })
+    });
+    match nearest {
+        None => FolderMoveInTarget::NoFolderAbove,
+        Some(parent_id) if track.folder_id == Some(parent_id) => {
+            FolderMoveInTarget::AlreadyInNearest
+        }
+        Some(parent_id) => FolderMoveInTarget::Folder(parent_id),
+    }
+}
+
 /// ⭐ 任务单 `#192`：窗口上的**选中轨原文**（编辑器视图态）—— 唯一的读点。
 #[must_use]
 pub(super) fn selected_track_id(ui: &MainWindow) -> Option<String> {
@@ -1556,6 +1605,25 @@ fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
             ui.set_selected_track_index(index + 1);
         }
     });
+    on_ui!(ui, on_track_context_select, weak, move |index: i32| {
+        let ui = upgrade_ui!(weak);
+        // T-FIX-2021372：右键落在多选集合内时保留整组选区，只把主选轨
+        // 换到右键轨（菜单动作按主选 ULID 执行，批量动作读多选集合）；
+        // 右键在集合外或无多选时走普通单选，无条件建立宿主选中态
+        // （T-FIX-2021343），不得静默清掉批量栏。
+        let in_multi = MULTI_SELECTED_TRACKS.with(|slot| {
+            let set = slot.borrow();
+            set.len() > 1 && set.contains(&index)
+        });
+        if in_multi {
+            if let Some(tid) = track_id_at(&ui, index) {
+                ui.set_selected_track_id(tid.into());
+                ui.set_selected_track_index(index + 1);
+            }
+        } else {
+            ui.invoke_track_select(index);
+        }
+    });
     on_ui!(ui, on_batch_selected_tracks_mute, weak, port, move || {
         let ui = upgrade_ui!(weak);
         let ids = multi_selected_track_ids(&ui);
@@ -1752,19 +1820,20 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
                 }
                 return;
             };
+            // 落点判定见 `folder_move_in_target`：空的内层文件夹也是最近目标，
+            // 不得跳过改投外层；已经在最近文件夹里也要可见回执，不得静默
+            // （ISS-MYCEWDGS-D9CF3A）。
             let plan = some_or_return!(port.with_project(|project| {
                 let track = project.tracks.get(&track_id)?;
-                let order = project.display_track_ids();
-                let position = order.iter().position(|id| *id == track_id)?;
-                let parent_id = order[..position].iter().rev().copied().find(|candidate| {
-                    project
-                        .tracks
-                        .values()
-                        .any(|item| item.folder_id == Some(*candidate))
-                })?;
-                if track.folder_id == Some(parent_id) {
-                    return Some(Vec::new());
-                }
+                let parent_id = match folder_move_in_target(project, track_id) {
+                    FolderMoveInTarget::Folder(parent_id) => parent_id,
+                    FolderMoveInTarget::AlreadyInNearest => {
+                        return Some(Err(crate::tr!("这条轨已经在上方最近的文件夹里了")));
+                    }
+                    FolderMoveInTarget::NoFolderAbove => {
+                        return Some(Err(crate::tr!("这条轨上方没有文件夹轨")));
+                    }
+                };
                 let mut ops = vec![yeban_model::ops::Op::SetTrackFolder {
                     track_id,
                     old_folder: track.folder_id,
@@ -1781,15 +1850,19 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
                         new_collapsed: false,
                     });
                 }
-                Some(ops)
+                Some(Ok(ops))
             }));
-            let Some(ops) = plan else {
-                report_rejected(&ui, "移入文件夹");
-                return;
+            let ops = match plan {
+                Some(Ok(ops)) => ops,
+                Some(Err(reason)) => {
+                    report_rejected_with_reason(&ui, "移入文件夹", &reason);
+                    return;
+                }
+                None => {
+                    report_rejected(&ui, "移入文件夹");
+                    return;
+                }
             };
-            if ops.is_empty() {
-                return;
-            }
             if port
                 .commit_ops(now_ms(), "move track into folder", ops)
                 .is_err()
@@ -9388,6 +9461,113 @@ mod folder_move_out_tests {
     #[test]
     fn missing_track_yields_none() {
         assert_eq!(folder_move_out_parent(None), None);
+    }
+}
+
+#[cfg(test)]
+mod folder_move_in_tests {
+    use super::{FolderMoveInTarget, folder_move_in_target};
+    use yeban_model::EntityId;
+    use yeban_model::project::{TrackKind, TrackV3};
+
+    /// 按显示序建工程：每项 `(名字, 种类, 父文件夹下标)`，返回工程与各轨身份。
+    fn project_with(
+        rows: &[(&str, TrackKind, Option<usize>)],
+    ) -> (yeban_model::YebanProjectV1, Vec<EntityId>) {
+        let ids: Vec<EntityId> = rows.iter().map(|_| EntityId::new()).collect();
+        let mut project = yeban_model::YebanProjectV1::default();
+        for (index, (name, kind, parent)) in rows.iter().enumerate() {
+            let track = TrackV3 {
+                id: ids[index],
+                name: (*name).to_owned(),
+                kind: *kind,
+                folder_id: parent.map(|parent| ids[parent]),
+                ..TrackV3::default()
+            };
+            project.tracks.insert(track.id, track);
+        }
+        project.track_order = ids.clone();
+        (project, ids)
+    }
+
+    /// ISS-MYCEWDGS-D9CF3A 主场景：Folder 1 → { MIDI 1, 空 Folder 2 }，
+    /// Audio 1 已移出到根。移入必须落紧邻的空 Folder 2，不得跳过改投
+    /// 外层 Folder 1（旧实现只认已有子轨的候选）。
+    #[test]
+    fn empty_nested_folder_is_the_nearest_target() {
+        let (project, ids) = project_with(&[
+            ("Folder 1", TrackKind::Midi, None),
+            ("MIDI 1", TrackKind::Midi, Some(0)),
+            ("Folder 2", TrackKind::Midi, Some(0)),
+            ("Audio 1", TrackKind::Audio, None),
+        ]);
+        assert_eq!(
+            folder_move_in_target(&project, ids[3]),
+            FolderMoveInTarget::Folder(ids[2]),
+            "空的内层 Folder 2 是最近目标，不得改投外层 Folder 1"
+        );
+    }
+
+    /// 移入空 Folder 2 之后再次点击：显式 `AlreadyInNearest`（可见回执），
+    /// ⛔ 不得静默无操作。
+    #[test]
+    fn repeat_move_in_is_loud_not_silent() {
+        let (project, ids) = project_with(&[
+            ("Folder 1", TrackKind::Midi, None),
+            ("MIDI 1", TrackKind::Midi, Some(0)),
+            ("Folder 2", TrackKind::Midi, Some(0)),
+            ("Audio 1", TrackKind::Audio, Some(2)),
+        ]);
+        assert_eq!(
+            folder_move_in_target(&project, ids[3]),
+            FolderMoveInTarget::AlreadyInNearest
+        );
+    }
+
+    /// 根级空文件夹同样可移入（移出唯一子轨后无法再移入的同族形态）。
+    #[test]
+    fn empty_root_folder_accepts_move_in() {
+        let (project, ids) = project_with(&[
+            ("Folder 1", TrackKind::Midi, None),
+            ("MIDI 1", TrackKind::Midi, None),
+        ]);
+        assert_eq!(
+            folder_move_in_target(&project, ids[1]),
+            FolderMoveInTarget::Folder(ids[0])
+        );
+    }
+
+    /// 上方只有普通轨（无子轨、非默认文件夹名）：没有目标，可见拒绝；
+    /// 普通轨不得被误认成文件夹。
+    #[test]
+    fn plain_tracks_above_are_not_folders() {
+        let (project, ids) = project_with(&[
+            ("MIDI 1", TrackKind::Midi, None),
+            ("Audio 1", TrackKind::Audio, None),
+        ]);
+        assert_eq!(
+            folder_move_in_target(&project, ids[1]),
+            FolderMoveInTarget::NoFolderAbove
+        );
+        assert_eq!(
+            folder_move_in_target(&project, ids[0]),
+            FolderMoveInTarget::NoFolderAbove,
+            "首行上方无任何轨"
+        );
+    }
+
+    /// 已有子轨的改名文件夹仍是目标（有子轨判据不回退），且跳过中间普通轨。
+    #[test]
+    fn renamed_folder_with_children_still_targets() {
+        let (project, ids) = project_with(&[
+            ("Drums", TrackKind::Midi, None),
+            ("Kick", TrackKind::Audio, Some(0)),
+            ("Snare", TrackKind::Audio, None),
+        ]);
+        assert_eq!(
+            folder_move_in_target(&project, ids[2]),
+            FolderMoveInTarget::Folder(ids[0])
+        );
     }
 }
 

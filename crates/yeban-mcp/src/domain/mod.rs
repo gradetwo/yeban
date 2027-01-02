@@ -2664,6 +2664,29 @@ impl Plan {
                     let entries = render_batch_preview_entries(outputs.iter());
                     let summary = render_batch_summary(&entries);
                     preview.insert("ok".to_owned(), summary["ok"].clone());
+                    // T-FIX-2021318 / ISS-MYCCL21W-C99D58: the batch preview
+                    // mirrors the real apply receipt (partial /
+                    // failedIndexes / reason / wouldApply) so a dryRun
+                    // with failed items cannot read as plain success.
+                    let succeeded = summary["succeeded"].as_u64().unwrap_or(0);
+                    let failed = summary["failed"].as_u64().unwrap_or(0);
+                    preview.insert(
+                        "partial".to_owned(),
+                        Value::from(succeeded > 0 && failed > 0),
+                    );
+                    preview.insert("wouldApply".to_owned(), Value::from(succeeded > 0));
+                    if failed > 0 {
+                        let failed_indexes: Vec<Value> = entries
+                            .iter()
+                            .filter(|entry| {
+                                entry.get("success").and_then(Value::as_bool) != Some(true)
+                            })
+                            .filter_map(|entry| entry.get("index").and_then(Value::as_u64))
+                            .map(Value::from)
+                            .collect();
+                        preview.insert("reason".to_owned(), Value::from("renderOutputsFailed"));
+                        preview.insert("failedIndexes".to_owned(), Value::Array(failed_indexes));
+                    }
                     preview.insert(
                         "request".to_owned(),
                         request.as_ref().map_or(Value::Null, |req| req.to_value()),
@@ -3058,6 +3081,96 @@ impl Plan {
 
         let before = domain.project_digest();
         let after = self.project_after(domain)?;
+        // ISS-MYCD0C6R-4A1418: 预览须与真实调用一致披露兄弟冲突。
+        // `after` 即模拟合并后的工程（Propose/Merge 由 project_after
+        // 施加）；Otcp/PhaseAlign 的 project_after 为 None，单独模拟
+        // draft。无兄弟提案时不做任何额外克隆/探测。
+        let preview_warning = if domain.open_proposals().is_empty() {
+            None
+        } else {
+            match self {
+                Self::Propose { auto_merge, .. } => after.as_ref().and_then(|simulated| {
+                    let hint = if *auto_merge {
+                        Msg::PendingSiblingMainlineEditConflictHint
+                    } else {
+                        Msg::PendingSiblingNewConflictHint
+                    };
+                    preview_sibling_conflict_warning(
+                        domain,
+                        simulated,
+                        None,
+                        *auto_merge,
+                        &domain.locale().render(hint, &[]),
+                    )
+                }),
+                Self::OtcpDeliver {
+                    draft, auto_merge, ..
+                }
+                | Self::PhaseAlignAuto {
+                    draft: Some(draft),
+                    auto_merge,
+                    ..
+                } => domain.active_project().and_then(|current| {
+                    let mut simulated = current.clone();
+                    Op::Batch {
+                        ops: draft.ops.clone(),
+                        description: draft.title.clone(),
+                    }
+                    .apply(&mut simulated)
+                    .ok()?;
+                    let hint = if *auto_merge {
+                        Msg::PendingSiblingMainlineEditConflictHint
+                    } else {
+                        Msg::PendingSiblingNewConflictHint
+                    };
+                    preview_sibling_conflict_warning(
+                        domain,
+                        &simulated,
+                        None,
+                        *auto_merge,
+                        &domain.locale().render(hint, &[]),
+                    )
+                }),
+                Self::Merge { snapshot, .. } => {
+                    if snapshot.status == ProposalStatus::Rejected {
+                        None
+                    } else {
+                        let already_merged = snapshot.status == ProposalStatus::Merged;
+                        let hint = if already_merged {
+                            Msg::PendingSiblingMergedThisConflictHint
+                        } else {
+                            Msg::PendingSiblingMergeOtherConflictHint
+                        };
+                        after
+                            .as_ref()
+                            .or_else(|| domain.active_project())
+                            .and_then(|simulated| {
+                                preview_sibling_conflict_warning(
+                                    domain,
+                                    simulated,
+                                    Some(snapshot.id),
+                                    !already_merged,
+                                    &domain.locale().render(hint, &[]),
+                                )
+                            })
+                    }
+                }
+                _ => None,
+            }
+        };
+        if let Some(warning) = preview_warning {
+            match preview.get_mut("warnings") {
+                Some(Value::Array(warnings)) => warnings.push(warning),
+                _ => {
+                    preview.insert("warnings".to_owned(), Value::Array(vec![warning]));
+                }
+            }
+        } else if matches!(self, Self::Merge { .. }) {
+            // 真实 merge 回执恒带 warnings[]，预览同形（无冲突即空表）。
+            preview
+                .entry("warnings".to_owned())
+                .or_insert_with(|| Value::Array(Vec::new()));
+        }
         let after_digest = match &after {
             Some(project) => Some(store::digest_of_project(project)?),
             None => before.clone(),
@@ -3513,8 +3626,9 @@ fn proposal_conflict_fault(
 /// rebase 判定的合并真冲突：slot 寻址目标已消失/身份未知
 /// （ISS-MYA9E3OO-1DBE37，绝不把提案编辑落到现在占据该 slot 的另一台
 /// 设备）、合并终态音轨重名（T-FIX-2021344，绝不静默造出重名轨）或
-/// 合并终态 placement cue 编号重复（T-FIX-2021236，绝不静默造出重复
-/// 编号）。响亮拒绝，`reason` 取冲突详情的 code；重名/撞号时顶层同
+/// 合并终态 placement cue 编号/名称重复（T-FIX-2021236/2021253，绝不
+/// 静默造出重复编号/名称）。响亮拒绝，`reason` 取冲突详情的 code；
+/// 重名/撞号时顶层同
 /// 直接编辑守卫形状点名冲突双方与 opIndex。
 fn proposal_rebase_conflict_fault(
     proposal_id: EntityId,
@@ -3610,6 +3724,36 @@ fn proposal_rebase_conflict_fault(
             "conflictDetail": detail.clone(),
             "stateChanged": false,
             "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved；给占用该编号的摆放改号后可重试合并，或 yeban_reject_proposal 拒绝该提案并换一个未被占用的编号重新提案，不要原样重试 merge",
+            "nextStep": {
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": locale.render(Msg::MergeCueConflictNextStep, &[]),
+            },
+        );
+    }
+    if reason == "duplicatePlacementCueName" {
+        let name = detail.get("name").cloned().unwrap_or(Value::Null);
+        return fault_json!(
+            conflict,
+            format!(
+                "提案合并会造出重复的 placement cue 名称 `{}`，拒绝合并",
+                name.as_str().unwrap_or_default()
+            ),
+            "proposalId": proposal_id.to_canonical_string(),
+            "baseCommitMoved": base_moved,
+            "reason": reason,
+            "name": name,
+            "nameKey": detail.get("nameKey").cloned().unwrap_or(Value::Null),
+            "placementId": detail.get("placementId").cloned().unwrap_or(Value::Null),
+            "conflictingPlacementId": detail.get("conflictingPlacementId").cloned().unwrap_or(Value::Null),
+            "existingName": detail.get("existingName").cloned().unwrap_or(Value::Null),
+            "existingNumber": detail.get("existingNumber").cloned().unwrap_or(Value::Null),
+            "proposedName": detail.get("proposedName").cloned().unwrap_or(Value::Null),
+            "proposedNumber": detail.get("proposedNumber").cloned().unwrap_or(Value::Null),
+            "opIndex": detail.get("opIndex").cloned().unwrap_or(Value::Null),
+            "conflictDetail": detail.clone(),
+            "stateChanged": false,
+            "hint": "先用 yeban_list_proposals 核对 conflict/baseCommitMoved；给占用该名称的摆放改名后可重试合并，或 yeban_reject_proposal 拒绝该提案并换一个未被占用的名称重新提案，不要原样重试 merge",
             "nextStep": {
                 "tool": "yeban_list_proposals",
                 "arguments": {},
@@ -4842,6 +4986,9 @@ struct ReceiptRequest {
     /// cue/波纹平移/裁剪计数与有界清单），deleteRange 与单删回执不得只报
     /// 全零音符计数。
     placement_impact: Option<Value>,
+    /// T-FIX-2021332 (ISS-MYCE78EL-E212C0)：批量 move/remove 逐项结果
+    /// （placementId/成败/受影响 cue 与重叠冲突身份），不得只有聚合计数。
+    placement_results: Option<Value>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
     /// 音符变更的去重统计（ISS-MY7V9EYB-3AC121 / ISS-MY7V9N8B-705A83）。
@@ -4849,10 +4996,14 @@ struct ReceiptRequest {
 }
 
 /// 去重统计一批编译后 op 实际改动的音符，并收集删除身份与 velocity 零值信号。
+/// `scoped` 是整片段变换（quantizeClip）覆盖但未必产生编译 op 的音符集合
+/// （T-FIX-2021231）：并入 touched 后，未动的在格音符才会计入
+/// unchangedNoteCount，changed+unchanged 与处理范围总数自洽。
 fn note_mutation_summary(
     project: &YebanProjectV1,
     simulated: Option<&YebanProjectV1>,
     compiled: &[Op],
+    scoped: &BTreeSet<(EntityId, EntityId)>,
 ) -> NoteMutationSummary {
     fn note_at(
         project: &YebanProjectV1,
@@ -4956,7 +5107,7 @@ fn note_mutation_summary(
         }
     }
 
-    let mut touched = BTreeSet::new();
+    let mut touched: BTreeSet<(EntityId, EntityId)> = scoped.clone();
     let mut velocity_targets = BTreeSet::new();
     let mut deleted_note_ids = Vec::new();
     for op in compiled {
@@ -5099,6 +5250,13 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
     }
     if let Some(impact) = request.placement_impact
         && let Some(fields) = impact.as_object()
+    {
+        for (key, value) in fields {
+            receipt.insert(key.clone(), value.clone());
+        }
+    }
+    if let Some(results) = request.placement_results
+        && let Some(fields) = results.as_object()
     {
         for (key, value) in fields {
             receipt.insert(key.clone(), value.clone());
@@ -5367,10 +5525,10 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     let section_name = arg_str(call, "sectionName")
         .ok_or_else(|| Fault::invalid_param_msg("`sectionName` 必须是字符串"))?;
     if !has_visible_base(section_name) || section_name.chars().any(is_invisible_or_control) {
-        return Err(
-            fault_json!(invalid_param, "`sectionName` 必须是非空字符串（空串、纯空白、纯组合标记等无可见基字文本或含控制/零宽字符都不允许）", "parameter": "sectionName",
-                "expected": "non-empty string with a visible base character",),
-        );
+        return Err(fault_json!(invalid_param,
+                domain.locale().render(Msg::SectionNameInvalid, &[]),
+                "parameter": "sectionName",
+                "expected": "non-empty string with a visible base character",));
     }
     let section_name = &normalize_display_name(section_name);
     let style_preset = arg_str(call, "stylePreset")
@@ -5867,7 +6025,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("新建 MIDI 片段: {clip_name} ({note_count} 个音符)")
         };
         let added_notes = added_note_receipts(&compiled);
-        let note_mutation = note_mutation_summary(project, Some(&simulated), &compiled);
+        let note_mutation =
+            note_mutation_summary(project, Some(&simulated), &compiled, &BTreeSet::new());
         let mutation_warnings = note_mutation.warnings();
         let mut plan = propose_draft_with_receipt_and_sim(
             domain,
@@ -5883,6 +6042,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 placement_batch: None,
                 placement_removed: None,
                 placement_impact: None,
+                placement_results: None,
                 added_notes,
                 note_mutation,
             },
@@ -6163,28 +6323,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             previous_placement,
             source_start_samples,
         }) => {
-            let mut updated = *previous_placement;
-            updated.source_start_samples = Some(*source_start_samples);
-            let previous_cue = project.placement_cues.get(placement_id).cloned();
-            compiled.push(Op::RemoveClipPlacement {
+            // 单字段 op：不再 Remove+Add 整条摆放重建，正交主线编辑
+            // （move/resize/offset/fade/muted）与 cue 身份都能组合且撤销
+            // 只回滚素材内起点（ISS-MYAR0YOB-7BA492）。
+            compiled.push(Op::SetClipPlacementSourceStart {
                 track_id,
                 placement_id: *placement_id,
-                previous_placement: *previous_placement,
-                previous_cue: previous_cue.clone(),
+                old_source_start_samples: previous_placement.source_start_samples,
+                new_source_start_samples: Some(*source_start_samples),
             });
-            compiled.push(Op::AddClipPlacement {
-                track_id,
-                placement: updated,
-            });
-            // 同 id 摆放重建后 cue 身份必须原样挂回，不随素材起点编辑丢失。
-            if let Some(cue) = previous_cue {
-                compiled.push(Op::SetClipPlacementCue {
-                    track_id,
-                    placement_id: *placement_id,
-                    old_cue: None,
-                    new_cue: Some(cue),
-                });
-            }
             format!("改素材内起点: {placement_id} → 第 {source_start_samples} 帧")
         }
         Some(notes::PlacementEdit::Remove { removals }) => {
@@ -6222,26 +6369,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         None => String::new(),
     };
-    if pre_placement_len > 0 && matches!(&placement, Some(notes::PlacementEdit::SourceStart { .. }))
-    {
-        // `sourceStart` compiles to RemoveClipPlacement(previous) followed by
-        // AddClipPlacement(updated); its remove payload is captured from the
-        // pre-call project. Replaying same-placement note ops before that
-        // remove makes the payload stale (RemoveClipPlacement state
-        // mismatch), so apply the placement edit first and the note ops on
-        // the rebuilt placement -- still one atomic op batch / history step.
-        let placement_ops = compiled.split_off(pre_placement_len);
-        compiled.splice(0..0, placement_ops);
-        let mut sim = project.clone();
-        let mut ok = true;
-        for op in &compiled {
-            if op.apply(&mut sim).is_err() {
-                ok = false;
-                break;
-            }
-        }
-        simulated = ok.then_some(sim);
-    } else if let Some(sim) = simulated.as_mut() {
+    if let Some(sim) = simulated.as_mut() {
         for op in &compiled[pre_placement_len..] {
             if op.apply(sim).is_err() {
                 simulated = None;
@@ -6421,9 +6549,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     ));
     if compiled.is_empty() && (placement_noop || (!note_ops.is_empty() && placement.is_none())) {
         let message = if no_op_count > 0 {
-            format!("{no_op_count} 条操作与当前工程状态相同，已全部跳过（no-op）；未创建历史提交")
+            let count = no_op_count.to_string();
+            domain.locale().render(Msg::NoOpAllSkipped, &[&count])
         } else {
-            "所有操作都与当前工程状态相同，未创建历史提交".to_owned()
+            domain.locale().render(Msg::NoOpAllSame, &[])
         };
         // T-FIX-2021027: a delta clamped at the boundary it already sits
         // on compiles to a no-op, but the clamp itself must still be
@@ -6452,6 +6581,22 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "commitCount": domain.commit_count(),
             "resolvedIds": Value::Object(resolved_ids),
         });
+        // T-FIX-2021231: an all-on-grid quantizeClip compiles to zero
+        // ops and lands here; account for every scoped note so the
+        // no-op receipt carries the same changed/unchanged/deleted
+        // counts as a partial-move receipt (changed 0, unchanged =
+        // scoped total) instead of omitting the fields.
+        let quantize_scoped = notes::quantize_scoped_note_keys(project, &clip_id, &note_ops);
+        if !quantize_scoped.is_empty()
+            && let Some(object) = data.as_object_mut()
+        {
+            object.insert("changedNoteCount".to_owned(), Value::from(0));
+            object.insert(
+                "unchangedNoteCount".to_owned(),
+                Value::from(quantize_scoped.len()),
+            );
+            object.insert("deletedNoteCount".to_owned(), Value::from(0));
+        }
         // T-FIX-2021034: the at-boundary clamp echo rides along too, so
         // resolvedParams discloses previous/applied/clamped exactly like
         // a landed clamp instead of vanishing with the no-op.
@@ -6463,14 +6608,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return Ok(Plan::Query { data });
     }
     if no_op_count > 0 {
-        transform_warnings.push(no_op_warning(
-            no_op_count,
-            &no_op_op_indices,
-            format!("{no_op_count} 条操作与当前工程状态相同，已跳过（no-op）"),
-        ));
+        transform_warnings.push(no_op_warning(no_op_count, &no_op_op_indices, {
+            let count = no_op_count.to_string();
+            domain.locale().render(Msg::NoOpPartiallySkipped, &[&count])
+        }));
     }
     let added_notes = added_note_receipts(&compiled);
-    let note_mutation = note_mutation_summary(project, simulated.as_ref(), &compiled);
+    let quantize_scoped = notes::quantize_scoped_note_keys(project, &clip_id, &note_ops);
+    let note_mutation =
+        note_mutation_summary(project, simulated.as_ref(), &compiled, &quantize_scoped);
     let mutation_warnings = note_mutation.warnings();
     let receipt = ReceiptRequest {
         clip_id: needs_clip.then_some(clip_id),
@@ -6506,6 +6652,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             _ => None,
         },
         placement_impact: placement_impact_receipt(project, &compiled),
+        placement_results: placement_batch_results(
+            project,
+            placement.as_ref(),
+            &placement_warnings,
+        ),
         added_notes,
         note_mutation,
     };
@@ -6541,8 +6692,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     {
         let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
         validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
+        // T-FIX-2020903: `precheck`, not bare `precondition` — the latter
+        // skips the frozen-track guard, so a move touching a frozen track
+        // passed planning, created the proposal branch/commit, and only
+        // failed at merge time, leaving an open conflict proposal and a
+        // history commit behind a `stateChanged:false` receipt.
         for op in &compiled {
-            op.precondition(project)
+            op.precheck(project)
                 .map_err(|failure| error::from_model("placement shift precheck", &failure))?;
         }
         let base_commit = domain.active_head().ok_or_else(|| {
@@ -9392,18 +9548,53 @@ fn ensure_render_audio_assets_present(
             "nextStep": {"action": "补齐缺失音频资产后重试渲染；不要声称本次已渲染完整母带", "needsReplacement": true}))
 }
 
+/// 给批量 `outputs[index]` 预检失败的 fault 标注项序号与字段名，
+/// 保留原 reason/rule/hint，调用方能定位是哪一项非法。
+fn annotate_output_item_fault(fault: Fault, index: usize) -> Fault {
+    match fault {
+        Fault::Domain {
+            code,
+            message,
+            data,
+        } => {
+            let mut data = match data {
+                Some(Value::Object(map)) => Value::Object(map),
+                Some(other) => serde_json::json!({ "detail": other }),
+                None => serde_json::json!({}),
+            };
+            if let Value::Object(map) = &mut data {
+                map.insert("index".to_owned(), Value::from(index));
+                map.insert(
+                    "field".to_owned(),
+                    Value::from(format!("outputs[{index}].path")),
+                );
+            }
+            Fault::Domain {
+                code,
+                message: format!("`outputs[{index}]` 非法，整批未渲染未落盘：{message}"),
+                data: Some(data),
+            }
+        }
+        other => other,
+    }
+}
+
 /// `yeban_render_master`。
 fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
-    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
+    let mut request = render::validate_with_sample_rate_locale(
+        &arguments,
+        Some(project.sample_rate()),
+        domain.locale(),
+    )?;
     if let Some(range) = &range {
         request.section = range.section.clone();
     }
     let overwrite = arg_bool(call, "overwrite", false);
-    if let Some(outputs) = render::parse_outputs(&call.arguments)? {
+    if let Some(outputs) = render::parse_outputs_with_locale(&call.arguments, domain.locale())? {
         if let Some(field) = ["path", "startTick", "endTick"]
             .iter()
             .find(|field| call.arguments.contains_key(**field))
@@ -9434,8 +9625,21 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let item_requests: Vec<render::RenderRequest> = outputs
             .iter()
             .enumerate()
-            .map(|(index, spec)| request.with_output(spec, index))
+            .map(|(index, spec)| request.with_output(spec, index, domain.locale()))
             .collect::<Result<_, _>>()?;
+        // T-FIX-2021305 / ISS-MYCCPGBG-CEB2FA：子项路径合法性（扩展名与
+        // format 不符、占位符/tilde、.yeban/锁文件、活跃工程、沙箱外、
+        // 目录/FIFO/悬空符号链接等 guard 类）同样整批预检：任一项非法
+        // 整批响亮拒绝、零渲染零落盘，不得让合法前项先落盘再报后项非法。
+        // 目标已存在（overwrite=false）与渲染期失败仍逐项披露、部分成功，
+        // 那是运行时状态而非参数非法，语义不变。
+        for (index, item_request) in item_requests.iter().enumerate() {
+            let item_path = item_request
+                .output_path(project_path)
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+            store::guard_file_output(&item_path, Some(project_path), item_request.format())
+                .map_err(|fault| annotate_output_item_fault(fault, index))?;
+        }
         let sandbox_path = domain.export_sandbox_project_path();
         let mut prepared = Vec::with_capacity(outputs.len());
         for (spec, item_request) in outputs.into_iter().zip(item_requests) {
@@ -9520,8 +9724,12 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
-    let mut request = render::validate_with_sample_rate(&arguments, Some(project.sample_rate()))?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
+    let mut request = render::validate_with_sample_rate_locale(
+        &arguments,
+        Some(project.sample_rate()),
+        domain.locale(),
+    )?;
     if let Some(range) = &range {
         request.section = range.section.clone();
     }
@@ -9676,9 +9884,13 @@ fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
     let open = domain.open_proposals();
     let known: Vec<Value> = open.iter().map(|record| record.summary()).collect();
     let known_count = known.len();
-    fault_json!(domain_with_data, ErrorCode::ProposalNotFound, format!(
-            "提案不存在: {id}（当前有 {known_count} 个未合并的提案，见 knownProposals / yeban_list_proposals）"
-        ), "reason": "proposalNotFound",
+    let id_text = id.to_canonical_string();
+    let known_count_text = known_count.to_string();
+    fault_json!(domain_with_data, ErrorCode::ProposalNotFound,
+        domain
+            .locale()
+            .render(Msg::ProposalNotFoundDetail, &[&id_text, &known_count_text]),
+        "reason": "proposalNotFound",
             "proposalId": id.to_canonical_string(),
             "knownProposals": known,
             "knownCount": known_count,
@@ -10033,7 +10245,11 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     } else {
         arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
     }
-    let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
+    let request = render::validate_with_sample_rate_locale(
+        &arguments,
+        Some(after.sample_rate()),
+        domain.locale(),
+    )?;
     let now_ms = domain.now_ms();
     let artifact = store::with_sandbox_project_path(sandbox_path, || {
         render::build(&after, project_path, &request, now_ms, domain)
@@ -11846,8 +12062,9 @@ fn apply_ara_render(
 fn resolve_range_arguments(
     project: &YebanProjectV1,
     arguments: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<(Map<String, Value>, Option<export_range::ExportRange>), Fault> {
-    let range = export_range::resolve(project, arguments)?;
+    let range = export_range::resolve(project, arguments, locale)?;
     let mut arguments = arguments.clone();
     if let Some(range) = &range
         && range.section.is_some()
@@ -11864,7 +12081,7 @@ fn resolve_range_arguments(
 
 fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let range = export_range::resolve(project, &call.arguments)?;
+    let range = export_range::resolve(project, &call.arguments, domain.locale())?;
     let sliced;
     let (project, slice_stats) = match &range {
         Some(range) => {
@@ -11920,7 +12137,7 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         Musicxml(Box<export_musicxml::MusicXmlExportArtifact>),
         CueSheet(Box<cue_sheet::CueSheetArtifact>),
     }
-    let range = export_range::resolve(project, &call.arguments)?;
+    let range = export_range::resolve(project, &call.arguments, domain.locale())?;
     // T-FIX-2021106: 切片前工程内容计数，用于区分「区间不覆盖内容」
     // 与「真空工程」，避免前者误报空工程。
     let project_sections = project.sections.len() as u64;
@@ -14203,7 +14420,11 @@ fn apply_render_status(
     // （或完成后）新增的 pending 同样未进本次渲染，status 查询时必须按
     // 当前 open 集合合并披露，不得在 openCount>0 时报 pendingProposals
     // 缺失。result 同步同一份披露（includeResult 时 result 内也可见）。
-    let pending = merge_render_pending_disclosure(pending, render_pending_attachment(domain));
+    let pending = merge_render_pending_disclosure(
+        pending,
+        render_pending_attachment(domain),
+        domain.locale(),
+    );
     attach_render_pending_disclosure(&mut snapshot, &pending);
     if let Some(result) = snapshot.get_mut("result") {
         attach_render_pending_disclosure(result, &pending);
@@ -14699,6 +14920,33 @@ fn pending_disclosure_value_capped(
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let truncated = proposals.len() > id_cap;
+    // T-FIX-2021306 (ISS-MYCDM419-AA1FBE): read surfaces (query_project
+    // sparse/explicit, open/close/save, export attachment) must disclose
+    // main-branch conflicts like write receipts do; omitting
+    // conflictCount/conflictProposalIds read as "no conflict". Probe every
+    // open proposal for the true total; ids follow the same cap as
+    // proposalIds with explicit truncation counts.
+    let conflict_ids: Vec<String> = match domain.active_project() {
+        Some(project) => proposals
+            .iter()
+            .filter(|record| {
+                proposal_conflicts_with_project(
+                    project,
+                    record,
+                    proposal_base_moved(domain, record),
+                )
+            })
+            .map(|record| record.id.to_canonical_string())
+            .collect(),
+        None => Vec::new(),
+    };
+    let conflict_count = conflict_ids.len();
+    let conflict_proposal_ids: Vec<Value> = conflict_ids
+        .iter()
+        .take(id_cap)
+        .cloned()
+        .map(Value::from)
+        .collect();
     let locale = domain.locale();
     let restored_count = restored_ids.len().to_string();
     let restored_note = locale.render(Msg::PendingRestoredNote, &[&restored_count]);
@@ -14732,6 +14980,10 @@ fn pending_disclosure_value_capped(
         "proposalIds": proposal_ids,
         "proposalIdsTruncated": truncated,
         "omittedProposalIdCount": proposals.len().saturating_sub(id_cap),
+        "conflictCount": conflict_count,
+        "conflictProposalIds": conflict_proposal_ids,
+        "conflictProposalIdsTruncated": conflict_count > id_cap,
+        "omittedConflictProposalIdCount": conflict_count.saturating_sub(id_cap),
         "restoredPendingCount": restored_ids.len(),
         "restoredProposalIds": bounded_proposal_ids(&restored_ids, id_cap),
         "restoredProposalIdsTruncated": restored_ids.len() > id_cap,
@@ -14815,9 +15067,36 @@ fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
     (value, conflicted)
 }
 
+/// 把一条提案模拟施加到主分支克隆体上（兄弟互斥探针共用）：
+/// 与当前主分支已冲突或施加失败时返回 `None`。
+fn simulate_proposal_applied(
+    domain: &Domain,
+    project: &YebanProjectV1,
+    record: &Proposal,
+) -> Option<YebanProjectV1> {
+    let base_moved = proposal_base_moved(domain, record);
+    let outcome = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+    if outcome.conflict.is_some() {
+        return None;
+    }
+    let mut simulated = project.clone();
+    (Op::Batch {
+        ops: outcome.ops,
+        description: "sibling conflict check".to_owned(),
+    })
+    .apply(&mut simulated)
+    .ok()?;
+    Some(simulated)
+}
+
 /// 新建提案与既有未合并兄弟提案的互斥探针（ISS-MYA1CDL5-DF5055）：
-/// 把新提案施加到主分支的克隆体上，再逐条探测其它未合并提案；任一方
-/// 先合并都会使对方冲突/作废时，返回受影响兄弟提案 id 清单。
+/// **双向**探测——把新提案施加到主分支克隆体上逐条探测兄弟，也把每条
+/// 兄弟施加到克隆体上反探测新提案；任一合并顺序会使另一条冲突/作废
+/// 时返回受影响兄弟提案 id 清单。只探单向会不对称：如 freeze 与
+/// DeviceParam SetParam，先建 SetParam 后建 freeze 时新提案（freeze）
+/// 施加后 SetParam 冲突而警告，先建 freeze 后建 SetParam 时新提案
+/// 施加后 freeze 不冲突而漏报，但先合并 freeze 同样使 SetParam 作废
+/// （T-FIX-2021314）。
 fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec<String> {
     let Some(new_record) = domain.proposals.get(&new_proposal_id) else {
         return Vec::new();
@@ -14825,28 +15104,26 @@ fn proposal_sibling_conflicts(domain: &Domain, new_proposal_id: EntityId) -> Vec
     let Some(current_project) = domain.active_project() else {
         return Vec::new();
     };
-    let base_moved = proposal_base_moved(domain, new_record);
-    let outcome = proposal_rebase::rebase_merge_ops(current_project, new_record, base_moved);
-    if outcome.conflict.is_some() {
+    let Some(simulated_new) = simulate_proposal_applied(domain, current_project, new_record) else {
         return Vec::new();
-    }
-    let mut simulated = current_project.clone();
-    if (Op::Batch {
-        ops: outcome.ops,
-        description: "sibling conflict check".to_owned(),
-    })
-    .apply(&mut simulated)
-    .is_err()
-    {
-        return Vec::new();
-    }
+    };
     let mut conflicts = Vec::new();
     for record in domain.open_proposals() {
         if record.id == new_proposal_id {
             continue;
         }
         let base_moved = proposal_base_moved(domain, record);
-        if proposal_conflicts_with_project(&simulated, record, base_moved) {
+        let forward = proposal_conflicts_with_project(&simulated_new, record, base_moved);
+        let reverse = simulate_proposal_applied(domain, current_project, record).is_some_and(
+            |simulated_sibling| {
+                proposal_conflicts_with_project(
+                    &simulated_sibling,
+                    new_record,
+                    proposal_base_moved(domain, new_record),
+                )
+            },
+        );
+        if forward || reverse {
             conflicts.push(record.id.to_canonical_string());
         }
     }
@@ -14896,6 +15173,8 @@ fn pending_write_disclosure(
             Value::from(conflict_ids.len() as u64),
         );
         object.insert("conflictProposalIds".to_owned(), Value::Array(conflict_ids));
+        object.remove("conflictProposalIdsTruncated");
+        object.remove("omittedConflictProposalIdCount");
         object.insert(
             "proposalsTruncated".to_owned(),
             remaining["proposalsTruncated"].clone(),
@@ -14938,6 +15217,34 @@ fn sibling_conflict_warning(
         warning["newProposalId"] = Value::from(new_id);
     }
     warning
+}
+
+/// `dryRun` 预览的兄弟冲突披露（ISS-MYCD0C6R-4A1418）：把模拟施加后的
+/// 工程状态拿来逐条探测仍未合并的兄弟提案，与真实调用同口径——真实
+/// 合并/autoMerge 会移动主分支头，剩余提案的基线随之偏移
+/// （`base_moved_after`），只建提案则按当前基线判互斥。预览不得报
+/// 无警告、实跑才冲突。
+fn preview_sibling_conflict_warning(
+    domain: &Domain,
+    simulated: &YebanProjectV1,
+    exclude: Option<EntityId>,
+    base_moved_after: bool,
+    hint: &str,
+) -> Option<Value> {
+    let conflicts: Vec<String> = domain
+        .open_proposals()
+        .iter()
+        .filter(|record| Some(record.id) != exclude)
+        .filter(|record| {
+            proposal_conflicts_with_project(
+                simulated,
+                record,
+                base_moved_after || proposal_base_moved(domain, record),
+            )
+        })
+        .map(|record| record.id.to_canonical_string())
+        .collect();
+    (!conflicts.is_empty()).then(|| sibling_conflict_warning(&conflicts, None, hint))
 }
 
 /// 提交导致承诺历史被裁剪时的回执警告（不静默丢撤销深度）。
@@ -15007,7 +15314,7 @@ fn export_pending_attachment(domain: &Domain) -> Option<Value> {
             "kind": "pendingProposals",
             "count": count,
             "blocking": false,
-            "message": "本次导出只含主分支内容，未包含未合并提案；合并提案后需重新导出。",
+            "message": domain.locale().render(Msg::ExportPendingWarning, &[]),
             "nextStep": {
                 "tool": "yeban_merge_proposal",
                 "arguments": { "proposalId": first },
@@ -15038,9 +15345,11 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
         .unwrap_or_else(|| serde_json::json!({"notes": 0, "audioClips": 0, "audible": false}));
     let blocking = !content["audible"].as_bool().unwrap_or(false);
     let message = if blocking {
-        "主分支没有可闻的排程内容（音符与音频片段均为 0），且仍有未合并提案；本次渲染为空，先合并提案再渲染。"
+        domain
+            .locale()
+            .render(Msg::RenderPendingBlockingWarning, &[])
     } else {
-        "本次渲染只含主分支内容，未包含未合并提案；合并提案后需重新渲染。"
+        domain.locale().render(Msg::RenderPendingWarning, &[])
     };
     Some(serde_json::json!({
         "pendingProposals": {
@@ -15076,7 +15385,11 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
 ///   `yeban_list_proposals` 同口径），并标注 `countAtRenderStart` 与
 ///   `appearedAfterRenderStart`（启动后新增提案未进本次渲染的归属）；
 ///   启动时 id 集合与当前不同时另带 `proposalIdsAtRenderStart`。
-fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>) -> Option<Value> {
+fn merge_render_pending_disclosure(
+    start: Option<Value>,
+    current: Option<Value>,
+    locale: Locale,
+) -> Option<Value> {
     fn ids(attachment: &Value) -> Vec<String> {
         attachment["pendingProposals"]["proposalIds"]
             .as_array()
@@ -15094,7 +15407,7 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
             .as_u64()
             .unwrap_or(0)
     }
-    fn annotate(attachment: &mut Value, at_start: u64, appeared: bool) {
+    fn annotate(attachment: &mut Value, at_start: u64, appeared: bool, locale: Locale) {
         if let Some(pending) = attachment
             .get_mut("pendingProposals")
             .and_then(Value::as_object_mut)
@@ -15112,9 +15425,7 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
             if appeared && !blocking {
                 warning.insert(
                     "message".to_owned(),
-                    Value::from(
-                        "本次渲染按启动时快照只含主分支内容；启动后新增的未合并提案未包含在本次渲染中，合并提案后需重新渲染。",
-                    ),
+                    Value::from(locale.render(Msg::RenderPendingAppearedWarning, &[])),
                 );
             }
         }
@@ -15134,11 +15445,11 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
         (None, None) => None,
         (Some(mut start), None) => {
             let at_start = count(&start);
-            annotate(&mut start, at_start, false);
+            annotate(&mut start, at_start, false, locale);
             Some(start)
         }
         (None, Some(mut current)) => {
-            annotate(&mut current, 0, true);
+            annotate(&mut current, 0, true, locale);
             Some(current)
         }
         (Some(start), Some(mut current)) => {
@@ -15157,7 +15468,7 @@ fn merge_render_pending_disclosure(start: Option<Value>, current: Option<Value>)
                     Value::from(start_ids),
                 );
             }
-            annotate(&mut current, at_start, appeared);
+            annotate(&mut current, at_start, appeared, locale);
             Some(current)
         }
     }
@@ -15366,7 +15677,7 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
     let mut request = stems::validate(domain.locale(), &arguments)?;
     if let Some(range) = &range {
         request.section = range.section.clone();
@@ -15969,7 +16280,7 @@ fn apply_save(
         let mut data = serde_json::json!({
             "saved": false,
             "skipped": true,
-            "reason": "内存状态与磁盘一致; 传 force: true 可强制落盘",
+            "reason": domain.locale().render(Msg::SaveSkippedReason, &[]),
             "path": path.display().to_string(),
             "bytes": bytes_len,
             "format": store::DOCUMENT_FORMAT,
@@ -17979,6 +18290,112 @@ fn placement_cue_impact_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> V
     warnings
 }
 
+/// T-FIX-2021332 (ISS-MYCE78EL-E212C0)：批量 `placementIds` move/remove 的
+/// 逐项成功披露。整批原子校验意味着成功回执里每项都成功（任一 id 无效
+/// 整批点名拒绝，不存在部分成功），但回执仍须逐项点名 placementId、
+/// 成败、受影响 cue 与重叠冲突项身份，不能只有聚合计数与逗号字符串
+/// warningCodes。清单与摆放影响回执同口径有界（至多 8 条），总数与
+/// 截断标记恒带，选择集大小不静默。
+fn placement_batch_results(
+    project: &YebanProjectV1,
+    placement: Option<&notes::PlacementEdit>,
+    warnings: &[Value],
+) -> Option<Value> {
+    const MAX_RESULT_ENTRIES: usize = 8;
+    fn cue_fields(project: &YebanProjectV1, entry: &mut Value, placement_id: EntityId) {
+        if let Some(cue) = project.placement_cues.get(&placement_id) {
+            entry["cueNumber"] = Value::from(cue.number.clone());
+            entry["cueName"] = Value::from(cue.name.clone());
+        }
+    }
+    fn overlaps(warnings: &[Value], placement_id: EntityId) -> Vec<Value> {
+        let id = placement_id.to_canonical_string();
+        warnings
+            .iter()
+            .filter(|warning| {
+                warning.get("code").and_then(Value::as_str) == Some("placementOverlap")
+                    && (warning.get("placementId").and_then(Value::as_str) == Some(id.as_str())
+                        || warning.get("otherPlacementId").and_then(Value::as_str)
+                            == Some(id.as_str()))
+            })
+            .map(|warning| {
+                let other = if warning.get("placementId").and_then(Value::as_str)
+                    == Some(id.as_str())
+                {
+                    warning.get("otherPlacementId").cloned()
+                } else {
+                    warning.get("placementId").cloned()
+                };
+                serde_json::json!({
+                    "otherPlacementId": other.unwrap_or(Value::Null),
+                    "otherClipId": warning.get("otherClipId").cloned().unwrap_or(Value::Null),
+                    "trackId": warning.get("trackId").cloned().unwrap_or(Value::Null),
+                    "overlapStartTick": warning.get("overlapStartTick").cloned().unwrap_or(Value::Null),
+                    "overlapEndTick": warning.get("overlapEndTick").cloned().unwrap_or(Value::Null),
+                    "sameStart": warning.get("sameStart").cloned().unwrap_or(Value::Null),
+                })
+            })
+            .collect()
+    }
+    let entries: Vec<Value> = match placement {
+        Some(notes::PlacementEdit::MoveBatch { moves, .. }) if moves.len() > 1 => moves
+            .iter()
+            .map(|item| {
+                let clip_id = project
+                    .tracks
+                    .get(&item.track_id)
+                    .and_then(|track| track.clips.get(&item.placement_id))
+                    .or_else(|| {
+                        project
+                            .tracks
+                            .get(&item.target_track_id)
+                            .and_then(|track| track.clips.get(&item.placement_id))
+                    })
+                    .map(|placement| placement.clip_id.to_canonical_string());
+                let mut entry = serde_json::json!({
+                    "placementId": item.placement_id.to_canonical_string(),
+                    "success": true,
+                    "action": "move",
+                    "sourceTrackId": item.track_id.to_canonical_string(),
+                    "targetTrackId": item.target_track_id.to_canonical_string(),
+                    "oldStartTick": item.previous_start_tick,
+                    "newStartTick": item.new_start_tick,
+                    "overlaps": overlaps(warnings, item.placement_id),
+                });
+                if let Some(clip_id) = clip_id {
+                    entry["clipId"] = Value::from(clip_id);
+                }
+                cue_fields(project, &mut entry, item.placement_id);
+                entry
+            })
+            .collect(),
+        Some(notes::PlacementEdit::Remove { removals }) if removals.len() > 1 => removals
+            .iter()
+            .map(|item| {
+                let mut entry = serde_json::json!({
+                    "placementId": item.placement_id.to_canonical_string(),
+                    "success": true,
+                    "action": "remove",
+                    "trackId": item.track_id.to_canonical_string(),
+                    "clipId": item.previous_placement.clip_id.to_canonical_string(),
+                    "startTick": item.previous_placement.start_tick,
+                    "durationTicks": item.previous_placement.duration_ticks,
+                    "overlaps": [],
+                });
+                cue_fields(project, &mut entry, item.placement_id);
+                entry
+            })
+            .collect(),
+        _ => return None,
+    };
+    let total = entries.len();
+    Some(serde_json::json!({
+        "placementResults": entries.into_iter().take(MAX_RESULT_ENTRIES).collect::<Vec<_>>(),
+        "placementResultCount": total,
+        "placementResultsTruncated": total > MAX_RESULT_ENTRIES,
+    }))
+}
+
 /// ISS-MYAF7961-1F6C85：从编译后 op 汇总摆放影响进回执——被删摆放、
 /// 被销毁的 placement cue、波纹/批量平移的幸存摆放、被裁剪的摆放。
 /// deleteRange 与单删此前回执只有全零音符计数，调用方无从审计 cue
@@ -19896,11 +20313,36 @@ struct FastCommitResult {
     message: String,
 }
 
+/// T-FIX-2020903: undo a just-created fast-path proposal after a failed
+/// autoMerge so the failed batch is atomic — no open proposal record, no
+/// proposal branch, and no proposal head commit inflating
+/// `historyCommits`. The head commit is a fresh leaf (nothing can parent
+/// on it yet), so removing it plus its depth entry restores the graph;
+/// the project itself is already rolled back by `commit_merge`.
+fn rollback_fast_proposal(
+    domain: &mut Domain,
+    proposal_id: EntityId,
+    branch: &str,
+    head_commit: Option<EntityId>,
+) {
+    domain.proposals.remove(&proposal_id);
+    domain.restore_active_branch();
+    let graph = domain.graph.make_mut();
+    graph.remove_branch(branch);
+    if let Some(head_commit) = head_commit {
+        graph.commits.remove(&head_commit);
+        graph.depths.remove(&head_commit);
+    }
+}
+
 fn commit_fast_proposal(
     domain: &mut Domain,
     draft: &ProposalDraft,
     merge_commit_message: Option<String>,
 ) -> Result<FastCommitResult, Fault> {
+    // Reject an oversized batch before creating anything (T-FIX-2020903):
+    // this check used to run after the proposal was already recorded.
+    undo_session::check_batch_size(draft.ops.len()).map_err(undo_refusal_to_fault)?;
     let open_count = domain.open_proposals().len();
     if open_count >= MAX_OPEN_PROPOSALS {
         return Err(fault_json!(
@@ -19939,18 +20381,23 @@ fn commit_fast_proposal(
         graph
             .create_branch(branch.clone(), &draft.base_commit)
             .map_err(|failure| error::from_model("proposal branch", &failure))?;
-        graph
-            .append(
-                CommitDraft::new(
-                    EntityId::new(),
-                    branch.clone(),
-                    AGENT_NAME,
-                    draft.title.clone(),
-                )
-                .with_created_at(now_ms)
-                .with_ops(stamped.clone()),
+        match graph.append(
+            CommitDraft::new(
+                EntityId::new(),
+                branch.clone(),
+                AGENT_NAME,
+                draft.title.clone(),
             )
-            .map_err(|failure| error::from_model("proposal branch", &failure))?
+            .with_created_at(now_ms)
+            .with_ops(stamped.clone()),
+        ) {
+            Ok(head_commit) => head_commit,
+            Err(failure) => {
+                // Do not strand the just-created proposal branch.
+                rollback_fast_proposal(domain, proposal_id, &branch, None);
+                return Err(error::from_model("proposal branch", &failure));
+            }
+        }
     };
     domain.restore_active_branch();
     let record = Proposal {
@@ -19986,7 +20433,6 @@ fn commit_fast_proposal(
     domain.proposals.insert(proposal_id, record);
     let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
     let ops = draft.ops.clone();
-    undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let added_ids: Vec<EntityId> = draft
         .ops
         .iter()
@@ -19995,38 +20441,66 @@ fn commit_fast_proposal(
             _ => None,
         })
         .collect();
-    let merge_commit = {
+    let merge_result = {
         let Domain {
             active,
             graph,
             undo,
             ..
         } = domain;
-        let active = active.as_mut().ok_or_else(no_active_project)?;
-        *active.cached_digest.borrow_mut() = None;
-        if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
-            index.extend(added_ids);
+        match active.as_mut() {
+            None => Err(no_active_project()),
+            Some(active) => {
+                *active.cached_digest.borrow_mut() = None;
+                if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
+                    index.extend(added_ids.iter().copied());
+                }
+                let result = undo_session::commit_merge(
+                    graph.make_mut(),
+                    &mut active.project,
+                    undo,
+                    CommitRequest {
+                        now_ms,
+                        origin: OpOrigin::McpProposal {
+                            proposal_id,
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        message: message.clone(),
+                        ops,
+                    },
+                    &[head_commit],
+                )
+                .map_err(undo_refusal_to_fault);
+                match result {
+                    Ok(merge_commit) => {
+                        if now_ms > 0 {
+                            active.project.metadata.modified_at_unix_ms = now_ms;
+                        }
+                        Ok(merge_commit)
+                    }
+                    Err(fault) => {
+                        // The placement never landed; its id must not
+                        // linger in the entity-id index either.
+                        if let Some(index) = active.entity_id_index.borrow_mut().as_mut() {
+                            for id in &added_ids {
+                                index.remove(id);
+                            }
+                        }
+                        Err(fault)
+                    }
+                }
+            }
         }
-        let merge_commit = undo_session::commit_merge(
-            graph.make_mut(),
-            &mut active.project,
-            undo,
-            CommitRequest {
-                now_ms,
-                origin: OpOrigin::McpProposal {
-                    proposal_id,
-                    agent_name: AGENT_NAME.to_owned(),
-                },
-                message: message.clone(),
-                ops,
-            },
-            &[head_commit],
-        )
-        .map_err(undo_refusal_to_fault)?;
-        if now_ms > 0 {
-            active.project.metadata.modified_at_unix_ms = now_ms;
+    };
+    let merge_commit = match merge_result {
+        Ok(merge_commit) => merge_commit,
+        Err(fault) => {
+            // T-FIX-2020903: a failed fast autoMerge is atomic — remove
+            // the proposal record, branch and head commit created above
+            // instead of stranding an open conflict proposal.
+            rollback_fast_proposal(domain, proposal_id, &branch, Some(head_commit));
+            return Err(fault);
         }
-        merge_commit
     };
     domain.session_commits_depth = domain.session_commits_depth.saturating_add(1);
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {
@@ -20286,6 +20760,25 @@ fn apply_placement_move_fast(
         "nextStep": next_step_after_landed(),
     });
     if let Some(object) = data.as_object_mut() {
+        // T-FIX-2021332: the fast batch-move receipt carries the same
+        // per-item placementResults as the proposal path; aggregate
+        // counts plus comma-joined warningCodes are not disclosure.
+        if moved_count > 1
+            && let Some(project) = domain.active_project()
+            && let Some(results) = placement_batch_results(
+                project,
+                Some(&notes::PlacementEdit::MoveBatch {
+                    moves: fast.moves.clone(),
+                    delta_tick: fast.delta_tick,
+                }),
+                &warnings,
+            )
+            && let Some(fields) = results.as_object()
+        {
+            for (key, value) in fields {
+                object.insert(key.clone(), value.clone());
+            }
+        }
         if fast.relative {
             object.insert("deltaTick".to_owned(), Value::from(fast.delta_tick));
         } else if let Some(item) = fast.moves.first() {
@@ -20511,21 +21004,36 @@ fn dangling_device_param_lane_cleanup(
     current: &YebanProjectV1,
     ops: &[Op],
 ) -> (Vec<Op>, Vec<Value>) {
-    fn collect_removed(ops: &[Op], out: &mut BTreeSet<EntityId>) {
+    fn collect_removed(
+        ops: &[Op],
+        removed: &mut BTreeSet<EntityId>,
+        lane_removed: &mut BTreeSet<AutomationTarget>,
+    ) {
         for op in ops {
             match op {
                 Op::RemoveDevice {
                     previous_device, ..
                 } => {
-                    out.insert(previous_device.id);
+                    removed.insert(previous_device.id);
                 }
-                Op::Batch { ops, .. } => collect_removed(ops, out),
+                // T-FIX-2021238 (ISS-MYCAGUPJ-C4F7DF)：直接 removeDevice
+                // 编译时已级联生成同泳道的 RemoveAutomationLane；合并时
+                // 再补一份会让第二份恒 mismatch 冲突并留 stuck 提案。
+                // 已被 ops 删除的泳道（按 target 认）不再补；同设备
+                // 其它参数的泳道仍须补删，不得按绑定设备整批跳过。
+                Op::RemoveAutomationLane { target, .. } => {
+                    lane_removed.insert(*target);
+                }
+                Op::Batch { ops, .. } => {
+                    collect_removed(ops, removed, lane_removed);
+                }
                 _ => {}
             }
         }
     }
     let mut removed = BTreeSet::new();
-    collect_removed(ops, &mut removed);
+    let mut lane_removed = BTreeSet::new();
+    collect_removed(ops, &mut removed, &mut lane_removed);
     if removed.is_empty() {
         return (Vec::new(), Vec::new());
     }
@@ -20544,7 +21052,7 @@ fn dangling_device_param_lane_cleanup(
             let Some(bound) = lane.bound_device_id else {
                 continue;
             };
-            if !removed.contains(&bound) {
+            if !removed.contains(&bound) || lane_removed.contains(target) {
                 continue;
             }
             cleanup.push(Op::RemoveAutomationLane {
@@ -21537,7 +22045,7 @@ pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
 /// Fast non-rendering `dryRun` preview for `yeban_export_stems` (avoids N+1 PCM renders).
 fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     let project = require_active(domain)?;
-    let (arguments, range) = resolve_range_arguments(project, &call.arguments)?;
+    let (arguments, range) = resolve_range_arguments(project, &call.arguments, domain.locale())?;
     let mut request = stems::validate(domain.locale(), &arguments)?;
     if let Some(range) = &range {
         request.section = range.section.clone();
@@ -23493,6 +24001,44 @@ mod move_tree_regression_tests {
             f.domain.proposals.len() <= MAX_RESOLVED_PROPOSALS,
             "resolved proposals must stay bounded at {MAX_RESOLVED_PROPOSALS}, got {}",
             f.domain.proposals.len()
+        );
+    }
+
+    #[test]
+    fn commit_fast_proposal_failure_rolls_back_proposal_branch_and_commit() {
+        // T-FIX-2020903: even when a fast autoMerge op only fails at
+        // merge time (past planning prechecks), nothing may be stranded.
+        use super::{ProposalDraft, commit_fast_proposal};
+        let mut f = fixture("fast-rollback", "valid");
+        let base_commit = f.domain.active_head().expect("head");
+        let commits_before = f.domain.commit_count();
+        let branches_before = f.domain.graph.branch_count();
+        let draft = ProposalDraft {
+            kind: "notes",
+            title: "bogus move".to_owned(),
+            description: "bogus move".to_owned(),
+            base_commit,
+            base_undone: 0,
+            base_digest: String::new(),
+            base_transform_clip_ids: std::collections::BTreeSet::new(),
+            ops: vec![yeban_model::Op::MoveClipPlacement {
+                track_id: EntityId::new(),
+                placement_id: EntityId::new(),
+                old_start_tick: 0,
+                new_start_tick: 480,
+            }],
+        };
+        assert!(commit_fast_proposal(&mut f.domain, &draft, None).is_err());
+        assert_eq!(f.domain.open_proposals().len(), 0, "open proposal stranded");
+        assert_eq!(
+            f.domain.commit_count(),
+            commits_before,
+            "proposal head commit stranded in history"
+        );
+        assert_eq!(
+            f.domain.graph.branch_count(),
+            branches_before,
+            "proposal branch stranded"
         );
     }
 

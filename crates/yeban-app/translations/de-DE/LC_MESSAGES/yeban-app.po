@@ -5624,6 +5624,9 @@ msgstr "Auftauen fehlgeschlagen: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "Die Spur ist bereits eingefroren: kein erneuter Bake, Projekt unverändert"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "Die Spur ist noch nicht eingefroren: nichts aufzutauen, das Projekt bleibt unverändert"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Freeze-Bake übersprungen: Spur „{}“ wurde nicht gebacken und nutzt wieder die Live-Quelle; Grund: {}"
 
@@ -7996,6 +7999,9 @@ msgstr "Das Löschen der ausgewählten Spuren wurde abgelehnt: {}"
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "{} ausgewählte Spuren gelöscht (Strg+Z zum Rückgängigmachen)"
 
+msgid "已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）"
+msgstr "Farbe für {} ausgewählte Spuren geändert (Strg+Z zum Rückgängigmachen)"
+
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Taktart ab Takt {} auf {} gesetzt (Starttaktart unverändert)"
 
@@ -8712,6 +8718,9 @@ msgstr "Kanäle akzeptieren nur 1 / 2: {} (1 = Mono, 2 = Stereo)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "Der Start-Tick {} muss kleiner als der End-Tick {} sein (leere [startTick, endTick)-Bereiche werden abgelehnt)"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "Der Start-Frame {} muss kleiner als der End-Frame {} sein (leere [startFrame, endFrame)-Bereiche werden abgelehnt)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "Die explizite feste Länge von {} Frames steht im Konflikt mit dem Bereichsend-Frame {}: Das Ende überschreitet die explizite Länge"
 
@@ -8866,3 +8875,87 @@ msgstr "entpackt ca. {}"
 msgid "{} · {} 个文件"
 msgstr "{} · {} Dateien"
 
+msgid "分轨导出失败（实现级）: {}"
+msgstr "Stem-Export fehlgeschlagen (Implementierungsebene): {}"
+
+msgid "已清理旧分轨 {} 条"
+msgstr "{} alte Stem-Datei(en) bereinigt"
+
+msgid "残留旧分轨文件 {} 个"
+msgstr "{} verbliebene alte Stem-Datei(en)"
+
+
+msgid "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。"
+msgstr "Der Markierungsname muss sichtbaren Text enthalten und darf keine Nullbreiten- oder unsichtbaren Zeichen enthalten; nicht umbenannt. Bitte verwenden Sie sichtbaren Text."
+
+msgid "标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。"
+msgstr "Der Markierungsname darf nicht mit Leerzeichen beginnen oder enden; nicht umbenannt. Entfernen Sie die Leerzeichen am Anfang und Ende und versuchen Sie es erneut."
+
+msgid "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。"
+msgstr "{} wurde nicht übernommen: Hier gibt es bereits die Markierung „{}“ (Tick {}). Wählen Sie eine andere Position oder benennen Sie die vorhandene Markierung zuerst um oder löschen Sie sie."
+
+msgid "写第一段旋律"
+msgstr "Schreibe deine erste Melodie"
+
+msgid "新建一条 MIDI 轨、创建片段，在钢琴卷帘里写出一段两小节的旋律。"
+msgstr "Erstelle eine MIDI-Spur und einen Clip und schreibe eine zweitaktige Melodie in der Pianorolle."
+
+msgid "编第一条鼓轨"
+msgstr "Schreibe deine erste Drum-Spur"
+
+msgid "用一条 MIDI 轨和 GM 鼓音高，排出一段两小节的基础节奏。"
+msgstr "Lege mit einer MIDI-Spur und GM-Drum-Tonhöhen einen einfachen zweitaktigen Groove an."
+
+msgid "工业级单曲 · 第 1 关：曲式骨架与防注水"
+msgstr "Profi-Single · Stufe 1: Songstruktur ohne Füllmaterial"
+
+msgid "先定段落结构（前奏/主歌/副歌）再写核心动机，拒绝 4 小节无限循环注水。"
+msgstr "Plane zuerst die Abschnitte (Intro, Strophe, Refrain) und schreibe dann das Kernmotiv; kein endloser Viertakt-Loop als Füllmaterial."
+
+msgid "工业级单曲 · 第 2 关：曲风律动与多轨织体"
+msgstr "Profi-Single · Stufe 2: Genre-Groove und Mehrspur-Textur"
+
+msgid "组建鼓组、低音/808、和声/主奏三层完整织体，并用律动模板打破机械量化。"
+msgstr "Baue eine vollständige dreischichtige Textur aus Drums, Bass/808 und Harmonie oder Lead und brich mit Groove-Vorlagen die mechanische Quantisierung auf."
+
+msgid "工业级单曲 · 第 3 关：录音与人声/采样融合"
+msgstr "Profi-Single · Stufe 3: Aufnahme, Vocals und Samples"
+
+msgid "引入真实音频轨或人声采样，配合锁调修音与空间效果融入编曲。"
+msgstr "Bringe echte Audiospuren oder Vocal-Samples ein und füge sie mit tonartgebundener Tonhöhenkorrektur und Raumeffekten ins Arrangement ein."
+
+msgid "工业级单曲 · 第 4 关：混音平衡与动态呼吸"
+msgstr "Profi-Single · Stufe 4: Mix-Balance und dynamisches Atmen"
+
+msgid "分轨清理 250–500 Hz 淤积、建立低频侧链与动态起伏，消除全曲香肠化。"
+msgstr "Räume die Anhäufung bei 250–500 Hz Spur für Spur auf, richte Sidechaining im Bass und dynamische Bewegung ein und verhindere, dass der ganze Song wie eine Wurst klingt."
+
+msgid "工业级单曲 · 第 5 关：母带达标与多终端翻译"
+msgstr "Profi-Single · Stufe 5: Mastering-Ziele und Wiedergabe-Übersetzung"
+
+msgid "用控制室 PHN/CAR/PA 与 -14 LUFS 预览完成声学翻译检查，通过发行前五维体检。"
+msgstr "Prüfe die Wiedergabe-Übersetzung mit den PHN/CAR/PA-Kontrollen des Regieraums und der -14-LUFS-Vorschau und bestehe den fünfdimensionalen Check vor der Veröffentlichung."
+
+msgid "已完成"
+msgstr "Abgeschlossen"
+
+msgid "未开始"
+msgstr "Nicht begonnen"
+
+msgid "进行中 · 第 {} 步"
+msgstr "Läuft · Schritt {}"
+
+msgid "已过 {} 步"
+msgstr "{} Schritt(e) abgeschlossen"
+
+msgid "这条轨已经在上方最近的文件夹里了"
+msgstr "Dieser Track befindet sich bereits im nächstgelegenen Ordner darüber"
+
+msgid "这条轨上方没有文件夹轨"
+msgstr "Über diesem Track gibt es keine Ordner-Spur"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Velocity-Stapelanpassung: {} Note(n) auf das Maximum 127 begrenzt; relative Velocity-Unterschiede wurden komprimiert"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Velocity-Stapelanpassung: {} Note(n) auf das Minimum 0 begrenzt; relative Velocity-Unterschiede wurden komprimiert"

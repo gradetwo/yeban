@@ -334,22 +334,24 @@ fn duplicate_track_name_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option
     None
 }
 
-/// 合并终态唯一性真冲突：音轨名与 placement cue 编号共用同一入口，
+/// 合并终态唯一性真冲突：音轨名与 placement cue 编号/名称共用同一入口，
 /// list/dryRun/pending 披露与合并拒绝同口径。
 fn merge_final_uniqueness_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
     duplicate_track_name_conflict(current, ops)
-        .or_else(|| duplicate_placement_cue_number_conflict(current, ops))
+        .or_else(|| duplicate_placement_cue_conflict(current, ops))
 }
 
-/// 合并终态的 placement cue 编号唯一性（T-FIX-2021236）：直接编辑的
-/// `duplicatePlacementCueNumber` 守卫只在 NoteOp 编译期跑，提案 op 是
+/// 合并终态的 placement cue 编号/名称唯一性（编号 T-FIX-2021236、名称
+/// T-FIX-2021253）：直接编辑的 `duplicatePlacementCueNumber` /
+/// `duplicatePlacementCueName` 守卫只在 NoteOp 编译期跑，提案 op 是
 /// 已编译的模型 op，合并重放不经该守卫——提案创建后主线（或先合并的
-/// 兄弟提案）占用了提案的目标编号时，合并会静默造出重复编号，且后续
-/// name-only cue 编辑被存量冲突楔死。与直接守卫同口径按**合并后终态**
-/// 判定：只拦本提案引入的编号与终态另一摆放撞号（trim 后 ASCII 大小写
-/// 不敏感，空编号不参与）；存量重复不追溯，同提案内互换编号、删摆放/
-/// 删轨腾位后改号终态无重复则合法。
-fn duplicate_placement_cue_number_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
+/// 兄弟提案）占用了提案的目标编号/名称时，合并会静默造出重复编号/
+/// 名称，且后续 name-only cue 编辑被存量冲突楔死。与直接守卫同口径按
+/// **合并后终态**判定：只拦本提案引入的编号/名称与终态另一摆放撞号/
+/// 撞名（trim 后 ASCII 大小写不敏感，名称再叠 NFC 规范形，空编号/空名
+/// 不参与）；存量重复不追溯，同提案内互换编号/名称、删摆放/删轨腾位
+/// 后改号/改名终态无重复则合法。编号先判、名称后判（与直接守卫同序）。
+fn duplicate_placement_cue_conflict(current: &YebanProjectV1, ops: &[Op]) -> Option<Value> {
     fn flatten<'a>(ops: &'a [Op], out: &mut Vec<&'a Op>) {
         for op in ops {
             match op {
@@ -373,6 +375,7 @@ fn duplicate_placement_cue_number_conflict(current: &YebanProjectV1, ops: &[Op])
         .map(|(id, cue)| (*id, (cue.number.clone(), cue.name.clone())))
         .collect();
     let mut introduced: BTreeMap<EntityId, (usize, String, String)> = BTreeMap::new();
+    let mut introduced_name: BTreeMap<EntityId, (usize, String, String)> = BTreeMap::new();
     for (index, op) in flat.iter().enumerate() {
         match op {
             Op::SetClipPlacementCue {
@@ -389,21 +392,32 @@ fn duplicate_placement_cue_number_conflict(current: &YebanProjectV1, ops: &[Op])
                         introduced
                             .insert(*placement_id, (index, cue.number.clone(), cue.name.clone()));
                     }
+                    // 同值改写不引入新名称（只改号时不因存量重名误拦）。
+                    let same_name = final_cues
+                        .get(placement_id)
+                        .is_some_and(|(_, name)| name == &cue.name);
+                    if !same_name {
+                        introduced_name
+                            .insert(*placement_id, (index, cue.number.clone(), cue.name.clone()));
+                    }
                     final_cues.insert(*placement_id, (cue.number.clone(), cue.name.clone()));
                 }
                 _ => {
                     final_cues.remove(placement_id);
                     introduced.remove(placement_id);
+                    introduced_name.remove(placement_id);
                 }
             },
             Op::RemoveClipPlacement { placement_id, .. } => {
                 final_cues.remove(placement_id);
                 introduced.remove(placement_id);
+                introduced_name.remove(placement_id);
             }
             Op::MergeClipPlacements { old_placements, .. } => {
                 for placement in old_placements {
                     final_cues.remove(&placement.id);
                     introduced.remove(&placement.id);
+                    introduced_name.remove(&placement.id);
                 }
             }
             Op::RemoveTrack {
@@ -419,6 +433,7 @@ fn duplicate_placement_cue_number_conflict(current: &YebanProjectV1, ops: &[Op])
                 for placement_id in placement_ids {
                     final_cues.remove(&placement_id);
                     introduced.remove(&placement_id);
+                    introduced_name.remove(&placement_id);
                 }
             }
             _ => {}
@@ -474,6 +489,62 @@ fn duplicate_placement_cue_number_conflict(current: &YebanProjectV1, ops: &[Op])
             "proposedName": display_name,
             "opIndex": op_index,
             "hint": "提案引入的 placement cue 编号在合并终态与既有摆放重复：先给占用该编号的摆放改号后重试合并，或拒绝该提案并换一个未被占用的编号重新提案",
+        }));
+    }
+    let mut seen_names: BTreeMap<String, EntityId> = BTreeMap::new();
+    for (&placement_id, (_number, name)) in &final_cues {
+        let key = super::notes::placement_cue_name_key(name);
+        if key.is_empty() {
+            continue;
+        }
+        let Some(&existing) = seen_names.get(&key) else {
+            seen_names.insert(key, placement_id);
+            continue;
+        };
+        // 与编号同口径：双存量重名不追溯，只拦本提案新造重名；撞名
+        // 点名取引入 op 中序号最大者为引入方。
+        let (introduced_id, existing_id, op_index, display_number, display_name) = match (
+            introduced_name.get(&existing),
+            introduced_name.get(&placement_id),
+        ) {
+            (
+                Some(&(existing_op, ref existing_number, ref existing_name)),
+                Some(&(op, ref number, ref name)),
+            ) => {
+                if op >= existing_op {
+                    (placement_id, existing, op, number.clone(), name.clone())
+                } else {
+                    (
+                        existing,
+                        placement_id,
+                        existing_op,
+                        existing_number.clone(),
+                        existing_name.clone(),
+                    )
+                }
+            }
+            (Some(&(op, ref number, ref name)), None) => {
+                (existing, placement_id, op, number.clone(), name.clone())
+            }
+            (None, Some(&(op, ref number, ref name))) => {
+                (placement_id, existing, op, number.clone(), name.clone())
+            }
+            (None, None) => continue,
+        };
+        let (existing_number, existing_name) =
+            final_cues.get(&existing_id).cloned().unwrap_or_default();
+        return Some(serde_json::json!({
+            "code": "duplicatePlacementCueName",
+            "name": display_name.clone(),
+            "nameKey": super::notes::placement_cue_name_key(&display_name),
+            "placementId": introduced_id.to_canonical_string(),
+            "conflictingPlacementId": existing_id.to_canonical_string(),
+            "existingName": existing_name,
+            "existingNumber": existing_number,
+            "proposedName": display_name,
+            "proposedNumber": display_number,
+            "opIndex": op_index,
+            "hint": "提案引入的 placement cue 名称在合并终态与既有摆放重复：先给占用该名称的摆放改名后重试合并，或拒绝该提案并换一个未被占用的名称重新提案",
         }));
     }
     None
@@ -2018,6 +2089,41 @@ fn rebase_op(
                 new_muted,
             })
         }
+        Op::SetClipPlacementSourceStart {
+            track_id,
+            placement_id,
+            mut old_source_start_samples,
+            new_source_start_samples,
+        } => {
+            let current = sim
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.get(&placement_id))
+                .map(|placement| placement.source_start_samples);
+            if let Some(current) = current
+                && achieved(
+                    &current,
+                    &mut old_source_start_samples,
+                    &new_source_start_samples,
+                )
+            {
+                warnings.push(already_applied_warning(
+                    &Op::SetClipPlacementSourceStart {
+                        track_id,
+                        placement_id,
+                        old_source_start_samples,
+                        new_source_start_samples,
+                    },
+                    "摆放素材内起点目标",
+                ));
+            }
+            Rebased::Apply(Op::SetClipPlacementSourceStart {
+                track_id,
+                placement_id,
+                old_source_start_samples,
+                new_source_start_samples,
+            })
+        }
         Op::SetClipPlacementSolo {
             track_id,
             placement_id,
@@ -2708,6 +2814,11 @@ pub(crate) fn is_noop(op: &Op) -> bool {
             new_muted,
             ..
         } => old_muted == new_muted,
+        Op::SetClipPlacementSourceStart {
+            old_source_start_samples,
+            new_source_start_samples,
+            ..
+        } => old_source_start_samples == new_source_start_samples,
         Op::MoveNote {
             delta_tick,
             delta_pitch,

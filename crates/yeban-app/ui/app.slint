@@ -1835,7 +1835,10 @@ export component MainWindow inherits Window {
     callback marker-jump-next();
     callback marker-jump-prev();
     callback marker-delete();
+    callback marker-rename-begin();
     callback marker-rename(string);
+    callback marker-rename-paste-check() -> bool;
+    callback marker-rename-validate(string) -> bool;
     in property <[MarkerListItem]> marker-list: [];
     callback marker-jump-to(string);
     callback marker-moved(string, int);
@@ -1863,6 +1866,7 @@ export component MainWindow inherits Window {
     callback track-select(int);
     callback track-select-toggle(int);
     callback track-select-range(int);
+    callback track-context-select(int);
     callback batch-selected-tracks-mute();
     callback batch-selected-tracks-solo();
     callback batch-selected-tracks-delete();
@@ -1900,7 +1904,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV/BW64/FLAC/MP3/OGG)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
-            MenuItem { title: (root.tracks.length > 0 && root.tracks[root.safe-selected-idx].frozen) ? @tr("解冻当前轨") : @tr("冻结当前轨"); activated => { root.command-execute("freeze-track"); } }
+            MenuItem { title: (root.tracks.length > 0 && root.tracks[root.safe-selected-idx].frozen) ? @tr("解冻当前轨") : @tr("冻结当前轨"); activated => { root.command-execute((root.tracks.length > 0 && root.tracks[root.safe-selected-idx].frozen) ? "unfreeze-track" : "freeze-track"); } }
             MenuItem { title: @tr("人声去噪（噪声门）"); activated => { root.command-execute("audio:vocal-polish"); } }
             MenuItem { title: @tr("频谱降噪（选中音频片段）"); activated => { root.command-execute("audio:spectral-denoise"); } }
             MenuItem { title: @tr("静音剪切（拆分有效片段）"); activated => { root.command-execute("audio:strip-silence"); } }
@@ -2507,7 +2511,10 @@ export component MainWindow inherits Window {
                 marker-jump-next => { root.marker-jump-next(); }
                 marker-jump-prev => { root.marker-jump-prev(); }
                 marker-delete => { root.marker-delete(); }
+                marker-rename-begin => { root.marker-rename-begin(); }
                 marker-rename(value) => { root.marker-rename(value); }
+                marker-rename-paste-check() => { return root.marker-rename-paste-check(); }
+                marker-rename-validate(value) => { return root.marker-rename-validate(value); }
                 marker-list: root.marker-list;
                 marker-jump-to(id) => { root.marker-jump-to(id); }
                 set-metronome-volume(value) => { root.set-metronome-volume(value); }
@@ -2522,7 +2529,7 @@ export component MainWindow inherits Window {
                 open-export-wav() => { root.command-execute("open-export-wav"); }
                 export-midi() => { root.command-execute("export-midi"); }
                 export-stems() => { root.command-execute("export-stems"); }
-                freeze-track() => { root.command-execute("freeze-track"); }
+                freeze-track() => { root.command-execute((root.tracks.length > 0 && root.tracks[root.safe-selected-idx].frozen) ? "unfreeze-track" : "freeze-track"); }
                 current-track-frozen: root.tracks.length > 0 && root.tracks[root.safe-selected-idx].frozen;
                 export-stems-exporting: root.export-stems-exporting;
                 export-stems-cancelling: root.export-stems-cancelling;
@@ -2881,6 +2888,7 @@ export component MainWindow inherits Window {
                     track-select(idx) => { root.track-select(idx); }
                     track-select-toggle(idx) => { root.track-select-toggle(idx); }
                     track-select-range(idx) => { root.track-select-range(idx); }
+                    track-context-select(idx) => { root.track-context-select(idx); }
                     track-multi-selected: root.track-multi-selected;
                     multi-selected-track-count: root.multi-selected-track-count;
                     batch-selected-tracks-mute() => { root.batch-selected-tracks-mute(); }

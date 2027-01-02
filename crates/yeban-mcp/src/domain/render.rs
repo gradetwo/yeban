@@ -1,6 +1,7 @@
 //! `yeban_render_master` 的实现：参数校验 **+ 真渲染** [MCP-TOOL-008] [ROAD-M4-005]。
 
 use super::pitch_bandlimit;
+use crate::locale::{Locale, Msg};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -643,7 +644,12 @@ impl RenderRequest {
 
     /// 批量 `outputs[index]` 的逐项请求：复用同一份 RenderRequest 全局参数，
     /// 只覆盖 `path` / `startTick` / `endTick`，并复用区间与 `tailSeconds` 互斥校验。
-    pub fn with_output(&self, output: &RenderOutputSpec, index: usize) -> Result<Self, Fault> {
+    pub fn with_output(
+        &self,
+        output: &RenderOutputSpec,
+        index: usize,
+        locale: Locale,
+    ) -> Result<Self, Fault> {
         if output.path.as_os_str().is_empty() {
             return Err(Fault::invalid_param(
                 format!("`outputs[{index}].path` 不能是空字符串"),
@@ -655,7 +661,7 @@ impl RenderRequest {
                 }),
             ));
         }
-        validate_tick_range(output.start_tick, output.end_tick, Some(index))?;
+        validate_tick_range(output.start_tick, output.end_tick, Some(index), locale)?;
         validate_tail_vs_range(
             self.tail_seconds_bits,
             output.start_tick,
@@ -2469,6 +2475,7 @@ fn validate_tick_range(
     start_tick: Option<u64>,
     end_tick: Option<u64>,
     output_index: Option<usize>,
+    locale: Locale,
 ) -> Result<(), Fault> {
     if let (Some(start), Some(end)) = (start_tick, end_tick)
         && start >= end
@@ -2485,10 +2492,10 @@ fn validate_tick_range(
             data["reason"] = Value::from("renderOutputsInvalidRange");
             data["maxOutputs"] = Value::from(MAX_RENDER_OUTPUTS);
         }
+        let start_text = start.to_string();
+        let end_text = end.to_string();
         return Err(Fault::invalid_param(
-            format!(
-                "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
-            ),
+            locale.render(Msg::RangeStartLessEnd, &[&start_text, &end_text]),
             data,
         ));
     }
@@ -2619,6 +2626,14 @@ fn parse_output_item_path(value: Option<&Value>, index: usize) -> Result<PathBuf
 pub fn parse_outputs(
     arguments: &Map<String, Value>,
 ) -> Result<Option<Vec<RenderOutputSpec>>, Fault> {
+    parse_outputs_with_locale(arguments, Locale::ZhCn)
+}
+
+/// 本地化版本：输出项区间错误按会话语言渲染。
+pub fn parse_outputs_with_locale(
+    arguments: &Map<String, Value>,
+    locale: Locale,
+) -> Result<Option<Vec<RenderOutputSpec>>, Fault> {
     let Some(value) = arguments.get("outputs") else {
         return Ok(None);
     };
@@ -2700,7 +2715,7 @@ pub fn parse_outputs(
             parse_tick_labeled(map.get("startTick"), &format!("outputs[{index}].startTick"))?;
         let end_tick =
             parse_tick_labeled(map.get("endTick"), &format!("outputs[{index}].endTick"))?;
-        validate_tick_range(start_tick, end_tick, Some(index))?;
+        validate_tick_range(start_tick, end_tick, Some(index), locale)?;
         specs.push(RenderOutputSpec {
             path,
             start_tick,
@@ -2798,6 +2813,15 @@ pub fn validate_with_sample_rate(
     arguments: &Map<String, Value>,
     project_sample_rate: Option<SampleRate>,
 ) -> Result<RenderRequest, Fault> {
+    validate_with_sample_rate_locale(arguments, project_sample_rate, Locale::ZhCn)
+}
+
+/// 本地化版本：参数校验错误按会话语言渲染。
+pub fn validate_with_sample_rate_locale(
+    arguments: &Map<String, Value>,
+    project_sample_rate: Option<SampleRate>,
+    locale: Locale,
+) -> Result<RenderRequest, Fault> {
     let format_value = arguments.get("format");
     let format = format_value.and_then(Value::as_str).unwrap_or_default();
     let format_index = FORMATS
@@ -2851,8 +2875,14 @@ pub fn validate_with_sample_rate(
                 .as_u64()
                 .and_then(|hz| u32::try_from(hz).ok())
                 .ok_or_else(|| Fault::invalid_param_msg("`sampleRate` 必须是 32 位无符号整数"))?;
-            SampleRate::from_hz(sample_rate_hz)
-                .map_err(|error| super::error::from_model("采样率校验", &error))?
+            SampleRate::from_hz(sample_rate_hz).map_err(|_| {
+                fault_json!(invalid_param, format!(
+                    "`sampleRate` 必须是受支持的采样率之一: 44100 / 48000 / 88200 / 96000 / 192000 Hz, 实际收到 {sample_rate_hz}"
+                ), "field": "sampleRate",
+                    "reason": "sampleRateOutOfRange",
+                    "received": sample_rate_hz,
+                    "supported": [44100, 48000, 88200, 96000, 192000],)
+            })?
         }
     };
     let normalize = match arguments.get("normalize") {
@@ -3096,7 +3126,7 @@ pub fn validate_with_sample_rate(
     };
     let start_tick = parse_tick_argument(arguments, "startTick")?;
     let end_tick = parse_tick_argument(arguments, "endTick")?;
-    validate_tick_range(start_tick, end_tick, None)?;
+    validate_tick_range(start_tick, end_tick, None, locale)?;
     let contributions = match arguments.get("contributions") {
         None => false,
         Some(Value::Bool(flag)) => *flag,
@@ -4903,6 +4933,13 @@ pub(crate) fn resolve_render_range(
                     "`startTick` = {start_tick} 必须小于 `endTick` = {end_tick} (区间是左闭右开的 [startTick, endTick))"
                 ), "field": "startTick", "reason": "invalidRenderRange",
                    "startTick": start_tick, "endTick": end_tick)),
+        Err(yeban_model::render_range::RenderRangeError::FrameOrder {
+            start_frame,
+            end_frame,
+        }) => Err(fault_json!(invalid_param, format!(
+                    "渲染区间起点帧 {start_frame} 必须小于终点帧 {end_frame} (区间是左闭右开的 [startFrame, endFrame))"
+                ), "field": "startTick", "reason": "invalidRenderRange",
+                   "startFrame": start_frame, "endFrame": end_frame)),
         Err(yeban_model::render_range::RenderRangeError::ExplicitFramesOverrun {
             start_tick,
             end_tick,

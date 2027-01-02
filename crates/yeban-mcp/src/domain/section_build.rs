@@ -9,8 +9,8 @@ use yeban_model::drums::{consumes_drum_param, default_drum_device, incomplete_dr
 use yeban_model::music::{MIDI_PITCH_MAX, MIDI_VELOCITY_MAX};
 use yeban_model::{
     ClipContent, ClipPlacement, ClipPoolEntry, DeviceKind, EntityId, LoopConfig, MidiNote,
-    ModelError, Op, PPQ, RoutingEdge, RoutingGraph, RoutingKind, SectionV3, TrackKind, TrackV3,
-    YebanProjectV1,
+    ModelError, Op, PPQ, RoutingEdge, RoutingGraph, RoutingKind, SectionV3, TimeSignature,
+    TrackKind, TrackV3, YebanProjectV1,
 };
 
 use yeban_theory::SWING_PERMILLE_MAX;
@@ -661,18 +661,17 @@ fn shift_bytes(pitch: u8, offset: i16) -> u8 {
     u8::try_from(value).unwrap_or(pitch)
 }
 
-/// 每小节 tick 数（由工程拍号算出，`960 PPQ`）。
+/// 给定拍号下一小节的 tick 数（`960 PPQ`），复用模型层权威小节长度。
+fn ticks_for_signature(signature: TimeSignature) -> u64 {
+    yeban_model::bar_grid::bar_length_ticks(signature)
+        .unwrap_or(PPQ)
+        .max(1)
+}
+
+/// 每小节 tick 数（由工程全局拍号算出，`960 PPQ`）。
 #[must_use]
 pub fn ticks_per_bar(project: &YebanProjectV1) -> u64 {
-    let signature = project.time_signature;
-    let numerator = u64::from(signature.numerator);
-    let denominator = u64::from(signature.denominator);
-    let ticks = PPQ
-        .saturating_mul(numerator)
-        .saturating_mul(4)
-        .checked_div(denominator)
-        .unwrap_or(PPQ);
-    ticks.max(1)
+    ticks_for_signature(project.time_signature)
 }
 
 /// DFS 着色判环；返回环上的节点序列（含闭合节点），无环返回 `None`。
@@ -1381,15 +1380,11 @@ fn theory_bars(bars: u64) -> Result<u32, BuildFault> {
 /// 同时返回规范化的走向回显文本（分隔符统一 `-`、记号规范化），
 /// 避免 `resolvedParams` 原样回显未规范化的输入（ISS-MY56IJ33-630ADB）。
 fn theory_spans(
-    project: &YebanProjectV1,
     style_preset: &str,
     bars: u64,
     theory: &TheoryInput,
+    meter: TheoryMeter,
 ) -> Result<(Vec<ChordSpan>, String), BuildFault> {
-    let meter = TheoryMeter {
-        numerator: project.time_signature.numerator,
-        denominator: project.time_signature.denominator,
-    };
     match Progression::parse(&theory.progression_text) {
         Ok(progression) => {
             let canonical = progression.to_string();
@@ -2453,7 +2448,6 @@ pub fn plan_with_options(
         options.voice_subdivisions,
     )?;
 
-    let ticks_per_bar = ticks_per_bar(project);
     let start_tick = project
         .sections
         .values()
@@ -2473,6 +2467,14 @@ pub fn plan_with_options(
                 .max()
                 .unwrap_or(0)
         });
+    // 小节长度按段落起点处 prevailing 的拍号计算（T-FIX-2020820）：
+    // time_signature_map 中 <= start_tick 的最近点优先于全局拍号。
+    let prevailing_signature = yeban_model::bar_grid::time_signature_at_tick(
+        project.time_signature,
+        &project.time_signature_map,
+        start_tick,
+    );
+    let ticks_per_bar = ticks_for_signature(prevailing_signature);
     let end_tick = start_tick.saturating_add(ticks_per_bar.saturating_mul(bars));
     let span = end_tick.saturating_sub(start_tick);
     let scale_key = match &theory_input {
@@ -2546,7 +2548,15 @@ pub fn plan_with_options(
     let contents = match &theory_input {
         Some(theory) => {
             let onsets_per_bar = grid_onsets_per_bar(theory.rule, onsets_per_bar);
-            let (spans, canonical_progression) = theory_spans(project, style_preset, bars, theory)?;
+            let (spans, canonical_progression) = theory_spans(
+                style_preset,
+                bars,
+                theory,
+                TheoryMeter {
+                    numerator: prevailing_signature.numerator,
+                    denominator: prevailing_signature.denominator,
+                },
+            )?;
             resolved_params.extend(theory_resolved_params(
                 theory,
                 &spans,

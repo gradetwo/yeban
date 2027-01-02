@@ -567,7 +567,6 @@ impl CoupledBianqingEngine {
     }
 }
 
-
 // ============================================================================
 #[derive(Clone, Copy, Default)]
 struct BarMode {
@@ -845,7 +844,10 @@ impl CoupledTangFangxiangEngine {
         let dl = self.dc_l.process(self.out_lp_l);
         let dr = self.dc_r.process(self.out_lp_r);
         let drv = self.params.output_drive.clamp(0.4, 7.0);
-        (0.95 * libm::tanhf((dl * drv) / 0.95), 0.95 * libm::tanhf((dr * drv) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * drv) / 0.95),
+            0.95 * libm::tanhf((dr * drv) / 0.95),
+        )
     }
 }
 
@@ -858,8 +860,8 @@ const TONGBO_MODES: usize = 18;
 
 /// 青铜圆钹密集非谐振板模频率比（以中心碗腔主模为 1.0）。
 const TONGBO_RATIOS: [f32; TONGBO_MODES] = [
-    1.000, 1.371, 1.714, 2.083, 2.419, 2.867, 3.312, 3.785, 4.291,
-    4.913, 5.582, 6.314, 7.185, 8.120, 9.240, 10.51, 11.88, 13.42,
+    1.000, 1.371, 1.714, 2.083, 2.419, 2.867, 3.312, 3.785, 4.291, 4.913, 5.582, 6.314, 7.185,
+    8.120, 9.240, 10.51, 11.88, 13.42,
 ];
 
 /// 唐代铜钹物理参数。
@@ -1123,7 +1125,10 @@ impl CoupledTangTongboEngine {
         let dl = self.dc_l.process(self.out_lp_l);
         let dr = self.dc_r.process(self.out_lp_r);
         let drv = self.params.output_drive.clamp(0.35, 12.0);
-        (0.95 * libm::tanhf((dl * drv) / 0.95), 0.95 * libm::tanhf((dr * drv) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * drv) / 0.95),
+            0.95 * libm::tanhf((dr * drv) / 0.95),
+        )
     }
 }
 

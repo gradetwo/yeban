@@ -13,8 +13,8 @@ use crate::coupled_body::{
 use crate::coupled_presets::{
     erhu_coupled_body, guqin_coupled_body, guzheng_coupled_body, morin_khuur_coupled_body,
     pipa_coupled_body, sanxian_coupled_body, tang_konghou_coupled_body,
-    tang_quxiang_pipa_coupled_body, tang_se_coupled_body, tang_wuxian_pipa_coupled_body,
-    zhongruan_coupled_body, tang_zheng_coupled_body, tang_ruanxian_coupled_body,
+    tang_quxiang_pipa_coupled_body, tang_ruanxian_coupled_body, tang_se_coupled_body,
+    tang_wuxian_pipa_coupled_body, tang_zheng_coupled_body, zhongruan_coupled_body,
 };
 
 const MAX_STRING_DELAY: usize = 1024; // 48 kHz 下最低支持 ~47 Hz
@@ -2792,7 +2792,6 @@ impl CoupledZhongruanEngine {
     }
 }
 
-
 /// 唐代十三弦筝耦合物理引擎（P1：6 通道 12 极化双丝弦 + 36 模态唐制桐木箱体，温润丝弦与轻灵按音余韵）。
 #[derive(Clone)]
 pub struct CoupledTangZhengEngine {
@@ -2910,18 +2909,26 @@ impl CoupledTangZhengEngine {
         let f_ext = [0.0_f32; 12];
         let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
         for s in 0..6 {
-            let (dd, fax) = self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
             self.delta_d[s] = dd;
             self.f_axial[s] = fax;
         }
         let alpha = self.params.body_lp_alpha.clamp(0.04, 0.50);
         self.out_lp_l += alpha * (raw_l - self.out_lp_l);
         self.out_lp_r += alpha * (raw_r - self.out_lp_r);
-        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
-        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let ql = self
+            .eq_hi_l
+            .process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self
+            .eq_hi_r
+            .process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.95 * libm::tanhf((dl * 0.10) / 0.95), 0.95 * libm::tanhf((dr * 0.10) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 0.10) / 0.95),
+            0.95 * libm::tanhf((dr * 0.10) / 0.95),
+        )
     }
 }
 
@@ -3022,7 +3029,13 @@ impl CoupledTangRuanxianEngine {
                 best_s = i;
             }
         }
-        self.pluck_string(best_s, clamped_f, velocity, self.params.pluck_pos, self.params.hardness);
+        self.pluck_string(
+            best_s,
+            clamped_f,
+            velocity,
+            self.params.pluck_pos,
+            self.params.hardness,
+        );
     }
 
     /// 公共物理建模接口/参数。
@@ -3058,18 +3071,26 @@ impl CoupledTangRuanxianEngine {
         let f_ext = [0.0_f32; 8];
         let (v_minus, (raw_l, raw_r)) = self.body.process_sample(&v_plus, &f_ext);
         for s in 0..4 {
-            let (dd, fax) = self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
+            let (dd, fax) =
+                self.strings[s].write_reflected(v_minus[2 * s], v_minus[2 * s + 1], 0.0, None);
             self.delta_d[s] = dd;
             self.f_axial[s] = fax;
         }
         let alpha = self.params.body_lp_alpha.clamp(0.04, 0.48);
         self.out_lp_l += alpha * (raw_l - self.out_lp_l);
         self.out_lp_r += alpha * (raw_r - self.out_lp_r);
-        let ql = self.eq_hi_l.process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
-        let qr = self.eq_hi_r.process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
+        let ql = self
+            .eq_hi_l
+            .process(self.eq_mid_l.process(self.eq_lo_l.process(self.out_lp_l)));
+        let qr = self
+            .eq_hi_r
+            .process(self.eq_mid_r.process(self.eq_lo_r.process(self.out_lp_r)));
         let dl = self.dc_l.process(ql);
         let dr = self.dc_r.process(qr);
-        (0.95 * libm::tanhf((dl * 0.14) / 0.95), 0.95 * libm::tanhf((dr * 0.14) / 0.95))
+        (
+            0.95 * libm::tanhf((dl * 0.14) / 0.95),
+            0.95 * libm::tanhf((dr * 0.14) / 0.95),
+        )
     }
 }
 

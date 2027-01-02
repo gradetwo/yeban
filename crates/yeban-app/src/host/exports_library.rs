@@ -7922,6 +7922,7 @@ pub fn wire_module_actions_with_shared(
                     let (
                         receipt,
                         ok,
+                        cancelled,
                         clipping_warning,
                         success_line,
                         disclosure,
@@ -8012,12 +8013,15 @@ pub fn wire_module_actions_with_shared(
                                 fields.extend([
                                     format!("range={}", range_for_result.mode.as_str()),
                                     format!(
-                                        "range_start_seconds={:.3}",
-                                        range_for_result.start_seconds
+                                        "range_start_seconds={}",
+                                        format_range_seconds(range_for_result.start_seconds)
                                     ),
                                     format!(
-                                        "range_seconds={:.3}",
-                                        report.frames as f64 / f64::from(report.sample_rate)
+                                        "range_seconds={}",
+                                        format_range_seconds(
+                                            report.frames as f64
+                                                / f64::from(report.sample_rate)
+                                        )
                                     ),
                                 ]);
                             }
@@ -8176,6 +8180,7 @@ pub fn wire_module_actions_with_shared(
                             (
                                 module_receipt("export-wav", &fields),
                                 true,
+                                false,
                                 warning,
                                 Some(success_line),
                                 disclosure,
@@ -8194,7 +8199,7 @@ pub fn wire_module_actions_with_shared(
                                     slot.measurement = ExportMeasurementLine::Cancelled;
                                     slot.result = ExportResultLine::Cancelled;
                                 });
-                            (receipt, true, String::new(), None, disclosure)
+                            (receipt, true, true, String::new(), None, disclosure)
                         }
                         Err(error) => {
                             let lang = current_language();
@@ -8225,11 +8230,18 @@ pub fn wire_module_actions_with_shared(
                                         next,
                                     };
                                 });
-                            (receipt, false, String::new(), None, disclosure)
+                            (receipt, false, false, String::new(), None, disclosure)
                         }
                     };
                     update_export_wav_disclosure(&ui, |slot| disclosure(slot));
                     ui.set_export_wav_has_output(has_output);
+                    if !ok {
+                        // T-FIX-2020895：失败终局同样不得让点击 Cancel 时写下的
+                        // 「正在取消导出…」toast 滞留到定时器过期。必须在回执
+                        // 落盘前收尾：dismiss-toast 会顺带清底栏回执文本，
+                        // 先清后写才不会抹掉刚落盘的失败回执。
+                        settle_wav_cancel_pending_toast(&ui);
+                    }
                     apply_module_receipt_with_clipping_warning(
                         &ui,
                         &receipt,
@@ -8238,6 +8250,18 @@ pub fn wire_module_actions_with_shared(
                     );
                     if let Some(line) = &success_line {
                         report_export_success(&ui, line);
+                    }
+                    if cancelled {
+                        // T-FIX-2020895：取消到达终局的同一时刻把 toast 同步
+                        // 换成已取消终局文案（与覆盖取消路径、对话框结果行
+                        // 同一句），不得停留在「正在取消导出…」等定时器过期。
+                        // 回执落盘（ok=true）已先 dismiss 旧错误 toast 并补显
+                        // 待补显槽，此处 notify 必落可见槽；取消提示若在待补显
+                        // 槽也被终局文案覆盖，不会再被回放。
+                        report_export_success(
+                            &ui,
+                            &crate::tr!("WAV 导出已取消（未写入目标文件）"),
+                        );
                     }
                     module_trace("export-wav", started, &receipt);
                     // T-FIX-2020617：WAV 导出终局后，若有等待中的关闭请求按最新状态续跑。
@@ -11900,6 +11924,29 @@ pub(super) fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str
         KoKr => "내보내기를 취소하는 중…",
         PtBr => "Cancelando a exportação…",
         RuRu => "Отмена экспорта…",
+    }
+}
+
+/// 失败终局时收尾点击 Cancel 写下的「正在取消导出…」toast
+/// （T-FIX-2020895）：可见槽正是它 ⇒ dismiss 清槽（待补显的别的
+/// info 顺带补显）；它被错误挡下在待补显槽 ⇒ 清待补显，不回放过期
+/// 提示；槽里已是别的流程的提示 ⇒ 不动。调用方必须在回执落盘前
+/// 调用（dismiss-toast 会清底栏回执文本）。
+fn settle_wav_cancel_pending_toast(ui: &MainWindow) {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    // 取消提示按点击当刻语言写入，终局时语言可能已切换：九语变体都认。
+    let own: [&str; 9] =
+        [ZhCn, EnUs, DeDe, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu].map(wav_cancel_status_text);
+    match crate::toast::pending_outcome_toast(
+        ui.get_toast_message().as_str(),
+        ui.get_toast_pending_info().as_str(),
+        &own,
+    ) {
+        crate::toast::PendingOutcomeToast::ReplaceVisible => crate::toast::dismiss(ui),
+        crate::toast::PendingOutcomeToast::ClearPending => {
+            ui.set_toast_pending_info(slint::SharedString::default());
+        }
+        crate::toast::PendingOutcomeToast::Leave => {}
     }
 }
 

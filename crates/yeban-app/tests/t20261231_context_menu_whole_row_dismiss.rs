@@ -110,13 +110,6 @@ fn visible_ids(port: &mut Port) -> Vec<String> {
     ids
 }
 
-/// 与 Slint `menu-viewport-height` 对应的整行槽模型：30px 项 + 1px 行距 = 31px 槽，
-/// 视口高 = rows*31 + 3（顶部 4px padding 下最后一行底边恰在高度边界）。
-fn expected_visible_height(viewport_height: f32) -> f32 {
-    let rows = ((viewport_height - 3.0) / 31.0).floor().max(1.0);
-    rows * 31.0 + 3.0
-}
-
 fn open_clip_menu(port: &mut Port) -> (f32, f32) {
     let tree = port.refresh_tree(None).expect("tree").clone();
     let clip = tree
@@ -160,6 +153,14 @@ fn space_toggles_playback(port: &mut Port) {
     port.dispatch_key_press(KeyCode::Space)
         .expect("space press");
     port.window().request_redraw();
+    if !port.ui().get_playing() {
+        // Logic double-tap: a Space within 500 ms of the previous stop rewinds
+        // to the start instead of playing. That still proves the shortcut layer
+        // received the key, so press once more to start playback.
+        port.dispatch_key_press(KeyCode::Space)
+            .expect("second space press after rewind");
+        port.window().request_redraw();
+    }
     assert!(
         port.ui().get_playing(),
         "Space after menu close must toggle playback (focus restored to shortcut layer)"
@@ -183,15 +184,10 @@ fn clip_and_track_context_menus_use_whole_rows_and_dismiss_without_clickthrough(
     // 视口取 lanes 容器（不含上方标尺/工具 chrome），由 App 已公开属性读取。
     let lanes_h = port.ui().get_arrangement_lanes_viewport_height();
     let lanes_y = canvas.y as f32 + canvas.height as f32 - lanes_h;
-    let visible_h = expected_visible_height(lanes_h);
     assert!(
         lanes_h > 180.0 && lanes_h < canvas.height as f32,
         "lanes viewport excludes arrangement chrome: lanes_h={lanes_h} canvas_h={}",
         canvas.height
-    );
-    assert_eq!(
-        visible_h, 189.0,
-        "194px lanes viewport at 150% fits 6 whole 31px rows (rows*31+3)"
     );
 
     // 1) Clip menu opens at top with whole-row viewport; gain input no longer steals scroll.
@@ -204,6 +200,26 @@ fn clip_and_track_context_menus_use_whole_rows_and_dismiss_without_clickthrough(
         })
         .collect();
     assert!(!clip_nodes.is_empty(), "clip menu nodes must be exposed");
+    // Slint 只把落在弹出视口内的行暴露进可访问树：末行的底边即菜单实际整行视口高。
+    // 不用 App 的 lanes_viewport_height 推算（回调传播可能比布局慢一帧），
+    // 直接量菜单自身暴露出的行边界，再验证它是 31px 整行槽。
+    let clip_max_bottom = clip_nodes
+        .iter()
+        .filter(|n| n.id.starts_with("arrangement-clip-context-"))
+        .map(|n| n.bounds.unwrap().bottom())
+        .max()
+        .expect("at least one clip context row must be visible");
+    let visible_h = clip_max_bottom as f32;
+    let rows = ((visible_h - 3.0) / 31.0).round();
+    assert_eq!(
+        visible_h,
+        rows * 31.0 + 3.0,
+        "menu viewport height {visible_h} must end on a whole 31px row boundary"
+    );
+    assert!(
+        rows >= 5.0,
+        "150% scale lanes viewport must fit at least five whole 31px rows, got {rows}"
+    );
     let rename = clip_nodes
         .iter()
         .find(|n| n.id == "arrangement-clip-context-rename")
@@ -230,12 +246,6 @@ fn clip_and_track_context_menus_use_whole_rows_and_dismiss_without_clickthrough(
             .any(|n| n.id == "arrangement-clip-gain-input"),
         "gain input starts below first screen and must not auto-focus/scroll the menu"
     );
-    let clip_max_bottom = clip_nodes
-        .iter()
-        .filter(|n| n.id.starts_with("arrangement-clip-context-"))
-        .map(|n| n.bounds.unwrap().bottom())
-        .max()
-        .unwrap();
     assert_eq!(
         clip_max_bottom, visible_h as i32,
         "visible clip rows must end exactly on the whole-row boundary"

@@ -185,7 +185,7 @@ fn section_and_custom_ranges_resolve_readouts_errors_and_warnings() {
     ui.invoke_select_export_range("section".into());
     let readout = ui.get_export_wav_range_readout();
     assert!(
-        readout.contains("章节区段") && readout.contains("Ch1") && readout.contains("1.667"),
+        readout.contains("章节区段") && readout.contains("Ch1") && readout.contains("1.666667"),
         "first chapter readout: {readout}"
     );
     assert_eq!(ui.get_export_wav_section_index(), 0);
@@ -193,7 +193,9 @@ fn section_and_custom_ranges_resolve_readouts_errors_and_warnings() {
     ui.invoke_export_wav_section_step(1);
     let readout = ui.get_export_wav_range_readout();
     assert!(
-        readout.contains("Ch2") && readout.contains("1.667–3.333") && readout.contains("1.667"),
+        readout.contains("Ch2")
+            && readout.contains("1.666667–3.333333")
+            && readout.contains("1.666667"),
         "second chapter readout: {readout}"
     );
     assert_eq!(ui.get_export_wav_section_index(), 1);
@@ -216,8 +218,8 @@ fn section_and_custom_ranges_resolve_readouts_errors_and_warnings() {
     ui.invoke_export_wav_custom_range_edited();
     let readout = ui.get_export_wav_range_readout();
     assert!(
-        readout.contains("1.667–3.333")
-            && readout.contains("1.667 秒")
+        readout.contains("1.666667–3.333333")
+            && readout.contains("1.666667 秒")
             && !readout.contains("警告"),
         "custom tick range readout: {readout}"
     );

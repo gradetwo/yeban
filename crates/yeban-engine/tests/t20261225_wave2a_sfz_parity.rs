@@ -1,5 +1,7 @@
 //! Wave 2A regression tests (P1-12):
-//! - Parser emits `Warning::EmptyRange` for invalid `loop_start >= loop_end` and `locc > hicc`.
+//! - Parser emits `Warning::EmptyLoopRange` for invalid `loop_start >= loop_end`
+//!   (loop ignored/one-shot, ISS-MYAOAVQA-92B84B) and `Warning::EmptyRange`
+//!   for `locc > hicc` (can never match).
 //! - `PreparedRegion::cc_gates_ok(None)` evaluates against default CC value `0`.
 //! - `group=G` chokes active `one_shot` voices whose `off_by == G`.
 
@@ -33,9 +35,21 @@ fn parser_warns_on_empty_loop_and_cc_ranges() {
             _ => None,
         })
         .collect();
+    let loop_warnings: Vec<String> = inst
+        .warnings()
+        .iter()
+        .filter(|w| matches!(w, Warning::EmptyLoopRange { .. }))
+        .map(ToString::to_string)
+        .collect();
     assert!(
-        empty.iter().any(|d| d.contains("loop_start")),
-        "expected loop EmptyRange warning, got: {empty:?}"
+        loop_warnings
+            .iter()
+            .any(|d| d.contains("loop_start=100") && d.contains("one-shot")),
+        "expected EmptyLoopRange warning, got: {loop_warnings:?}"
+    );
+    assert!(
+        !loop_warnings.iter().any(|d| d.contains("can never match")),
+        "loop warning must not claim never-match: {loop_warnings:?}"
     );
     assert!(
         empty.iter().any(|d| d.contains("cc64")),

@@ -105,12 +105,13 @@ pub fn notify(
     decision
 }
 
-/// 保存收尾时 toast 槽的处置（T-FIX-2020683）：保存开始写下的
-/// 「正在后台保存…」是本次保存自己的 pending 提示，收尾必须由它自己
-/// 换掉或清掉，不得在保存已结束后仍滞留/被补显回放。
+/// 进行中提示收尾时 toast 槽的处置（T-FIX-2020683 保存、
+/// T-FIX-2020895 导出取消）：流程开始写下的进行中提示（「正在后台
+/// 保存…」「正在取消导出…」）是它自己的 pending 提示，终局必须由它
+/// 自己换掉或清掉，不得在流程已结束后仍滞留/被补显回放。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SaveOutcomeToast {
-    /// 可见 toast 正是本次保存的进行中提示：换成结果行。
+pub enum PendingOutcomeToast {
+    /// 可见 toast 正是本次流程的进行中提示：换成结果行（或清掉）。
     ReplaceVisible,
     /// 进行中提示被错误挡下在待补显槽：清掉待补显，不回放过期提示。
     ClearPending,
@@ -118,15 +119,17 @@ pub enum SaveOutcomeToast {
     Leave,
 }
 
-/// 唯一判据：可见槽逐字等于本次保存原文 ⇒ 替换；待补显槽逐字等于
-/// 原文 ⇒ 清待补显；其余不动（保存期间别的流程写的新提示优先）。
-pub fn save_outcome_toast(current: &str, pending: &str, own: &str) -> SaveOutcomeToast {
-    if !own.is_empty() && current == own {
-        SaveOutcomeToast::ReplaceVisible
-    } else if !own.is_empty() && pending == own {
-        SaveOutcomeToast::ClearPending
+/// 唯一判据：可见槽逐字等于本次流程原文（任一语言变体——写入与终局
+/// 之间界面语言可能已切换）⇒ 替换；待补显槽逐字等于原文 ⇒ 清待补显；
+/// 其余不动（流程期间别的流程写的新提示优先）。
+pub fn pending_outcome_toast(current: &str, pending: &str, own: &[&str]) -> PendingOutcomeToast {
+    let is_own = |text: &str| !text.is_empty() && own.contains(&text);
+    if is_own(current) {
+        PendingOutcomeToast::ReplaceVisible
+    } else if is_own(pending) {
+        PendingOutcomeToast::ClearPending
     } else {
-        SaveOutcomeToast::Leave
+        PendingOutcomeToast::Leave
     }
 }
 
@@ -137,7 +140,7 @@ pub fn dismiss(ui: impl AsMainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SaveOutcomeToast, ToastDecision, decide, pending_after, save_outcome_toast};
+    use super::{PendingOutcomeToast, ToastDecision, decide, pending_after, pending_outcome_toast};
 
     #[test]
     fn error_blocks_info() {
@@ -178,29 +181,55 @@ mod tests {
     }
 
     #[test]
-    fn save_outcome_replaces_own_pending_toast() {
+    fn pending_outcome_replaces_own_pending_toast() {
         assert_eq!(
-            save_outcome_toast("正在后台保存工程：a…", "", "正在后台保存工程：a…"),
-            SaveOutcomeToast::ReplaceVisible
+            pending_outcome_toast("正在后台保存工程：a…", "", &["正在后台保存工程：a…"]),
+            PendingOutcomeToast::ReplaceVisible
         );
     }
 
     #[test]
-    fn save_outcome_clears_deferred_pending_toast() {
+    fn pending_outcome_clears_deferred_pending_toast() {
         // 保存提示被错误挡下进待补显槽：保存已结束，不得补显回放。
         assert_eq!(
-            save_outcome_toast("磁盘已满", "正在后台保存工程：a…", "正在后台保存工程：a…"),
-            SaveOutcomeToast::ClearPending
+            pending_outcome_toast(
+                "磁盘已满",
+                "正在后台保存工程：a…",
+                &["正在后台保存工程：a…"]
+            ),
+            PendingOutcomeToast::ClearPending
         );
     }
 
     #[test]
-    fn save_outcome_leaves_other_toast() {
+    fn pending_outcome_leaves_other_toast() {
         assert_eq!(
-            save_outcome_toast("导入完成", "别的提示", "正在后台保存工程：a…"),
-            SaveOutcomeToast::Leave
+            pending_outcome_toast("导入完成", "别的提示", &["正在后台保存工程：a…"]),
+            PendingOutcomeToast::Leave
         );
-        assert_eq!(save_outcome_toast("", "", ""), SaveOutcomeToast::Leave);
+        assert_eq!(
+            pending_outcome_toast("", "", &[""]),
+            PendingOutcomeToast::Leave
+        );
+    }
+
+    #[test]
+    fn pending_outcome_matches_any_language_variant() {
+        // T-FIX-2020895：取消提示按点击当刻语言写入，终局时界面语言可能
+        // 已切换——任一语言变体都必须认作自己的进行中提示。
+        let own = ["正在取消导出…", "Cancelling the export…"];
+        assert_eq!(
+            pending_outcome_toast("Cancelling the export…", "", &own),
+            PendingOutcomeToast::ReplaceVisible
+        );
+        assert_eq!(
+            pending_outcome_toast("磁盘已满", "正在取消导出…", &own),
+            PendingOutcomeToast::ClearPending
+        );
+        assert_eq!(
+            pending_outcome_toast("导入完成", "", &own),
+            PendingOutcomeToast::Leave
+        );
     }
 
     #[test]

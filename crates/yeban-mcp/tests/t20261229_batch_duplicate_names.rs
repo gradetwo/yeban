@@ -149,8 +149,9 @@ fn batch_track_name_final_state() {
         assert_eq!(snapshot(&mut d), before, "atomic addTrack collision");
     }
 
-    // create:true batch: two setTrackName to one new name must also reject,
-    // and a swap inside create:true must succeed.
+    // create:true batch: a rename colliding with an existing track's name
+    // must reject atomically. Cross-track renames cannot ride on an envelope
+    // trackId: ops[].trackId must match it (trackIdConflict).
     let before = snapshot(&mut d);
     let rejected = call_tool(
         &mut d,
@@ -162,8 +163,7 @@ fn batch_track_name_final_state() {
             "autoMerge": true,
             "ops": [
                 { "kind": "addNotes", "notes": [{ "startTick": 0, "pitch": 60, "durationTicks": 120 }] },
-                rename(&a, "Shared"),
-                rename(&b, "Shared"),
+                rename(&a, "Alpha"),
             ]
         }),
     );
@@ -174,7 +174,7 @@ fn batch_track_name_final_state() {
     );
     assert_eq!(snapshot(&mut d), before, "atomic create duplicate");
 
-    let swapped = call_tool(
+    let created = call_tool(
         &mut d,
         "yeban_edit_notes",
         json!({
@@ -184,15 +184,14 @@ fn batch_track_name_final_state() {
             "autoMerge": true,
             "ops": [
                 { "kind": "addNotes", "notes": [{ "startTick": 0, "pitch": 60, "durationTicks": 120 }] },
-                rename(&a, "Alpha"),
-                rename(&b, "Beta"),
+                rename(&a, "Created"),
             ]
         }),
     );
-    assert_eq!(swapped["status"], "success", "create swap: {swapped}");
+    assert_eq!(created["status"], "success", "create rename: {created}");
     let snap = snapshot(&mut d);
-    assert_eq!(track_name(&snap, &a), "Alpha");
-    assert_eq!(track_name(&snap, &b), "Beta");
+    assert_eq!(track_name(&snap, &a), "Created");
+    assert_eq!(track_name(&snap, &b), "Alpha");
 
     let closed = call_tool(&mut d, "yeban_close_project", json!({}));
     assert_ne!(closed["isError"], true, "close: {closed}");

@@ -43,14 +43,15 @@ on:
         default: false
 
 concurrency:
-  # 同一 ref 的新推送取消在飞 run, 只跑最新头的完整 CI —— Wang 2026-11-12 定(避免 CI 等待):
-  # 分支只跑改动相关 CI, 合入 main 后才跑完整 CI; 完整 CI 未跑完又有新合入, 取消在跑的,
-  # 新合入后重跑。被取消的 run 不是判决(AGENTS.md §6.3), 只有跑完的完整 run 才算 main 的绿。
-  # 旧规则(main 各自成组、不取消)已撤销: 它让 main 上积压多条在飞 run, 等待时间随合入数
-  # 线性增长; 其防范的「空心绿」由另一条改动兜底 —— main 推送现强制全量(plan 传 --force-full),
-  # 跑完的 main run 恒为全量, 不再有零 crate 证据的 success。
+  # 2027-01-01 实测教训: main 上多条并行开发线每 5-15 分钟推一笔, 而完整 CI(clippy + 全量测试)
+  # 需 ~24 分钟; 若 main 也取消在飞 run, 连续 8 条 main run 全在 test/clippy 阶段被掐掉
+  # (`The operation was canceled.`), main 长时间拿不到任何判决(被取消的 run 既非绿也非红,
+  # AGENTS.md §6.3)。⇒ main 上不取消在飞 run; 分支/PR 仍取消旧 run。
+  # GitHub 同一并发组只允许 1 条 running + 1 条 pending(后到的 pending 顶掉旧 pending),
+  # 所以 `false` 不会积压多条在飞 run; 被取消的 run 仍不是判决, 只有跑完的完整 run 才是 main 的绿。
+  # main 推送恒为全量(plan 传 --force-full), 跑完的 main run 恒带 crate 证据。
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

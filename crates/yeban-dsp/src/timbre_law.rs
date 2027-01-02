@@ -10,15 +10,15 @@
 //!
 //! 全部逐样本路径零堆分配、无锁、纯 `libm` 确定性浮点运算。
 
-use crate::math::{fast_tanh_pade76, flush_denormal, sanitise_sample_rate};
-use crate::modal::{ModalExcitation, ModalModel, ModalParams, ModalVoice};
-use crate::oscillator::LfoWave;
 use crate::coupled_strings::CoupledGuzhengEngine;
 use crate::coupled_western::{
     CoupledBronzeBellEngine, CoupledChamberCelloEngine, CoupledConcertGrandEngine,
     CoupledConcertTimpaniEngine, CoupledNylonGuitarEngine, CoupledRhodesTineEngine,
     CoupledRosewoodMarimbaEngine,
 };
+use crate::math::{fast_tanh_pade76, flush_denormal, sanitise_sample_rate};
+use crate::modal::{ModalExcitation, ModalModel, ModalParams, ModalVoice};
+use crate::oscillator::LfoWave;
 use crate::polysynth::{LfoTarget, OscSettings, PolySynthParams};
 
 /// `ModalTimbreLaw` 紧凑 ASCII 编码长度（字节）。
@@ -667,15 +667,69 @@ pub enum CoupledModalInstrument {
 /// 识别工厂 8 件 [`ModalTimbreLaw`]（对 `adapt_macros` 4 维宏微调免疫）。
 #[must_use]
 pub fn identify_coupled_modal(law: &ModalTimbreLaw) -> Option<CoupledModalInstrument> {
-    const TABLE: &[(ModalModel, ModalExcitation, f32, f32, CoupledModalInstrument)] = &[
-        (ModalModel::String, ModalExcitation::Mallet, 132.94, 1275.70, CoupledModalInstrument::ConcertGrand),
-        (ModalModel::String, ModalExcitation::NoiseBurst, 87.36, 530.45, CoupledModalInstrument::NylonGuitar),
-        (ModalModel::String, ModalExcitation::NoiseBurst, 600.85, 2504.57, CoupledModalInstrument::GuzhengSilk),
-        (ModalModel::Beam, ModalExcitation::Mallet, 255.35, 1354.81, CoupledModalInstrument::RosewoodMarimba),
-        (ModalModel::Beam, ModalExcitation::Mallet, 211.06, 1824.47, CoupledModalInstrument::RhodesTine),
-        (ModalModel::String, ModalExcitation::Bowed, 159.67, 1634.27, CoupledModalInstrument::ChamberCello),
-        (ModalModel::Plate, ModalExcitation::Mallet, 564.64, 4600.53, CoupledModalInstrument::BronzeBell),
-        (ModalModel::Membrane, ModalExcitation::Mallet, 114.18, 444.27, CoupledModalInstrument::ConcertTimpani),
+    const TABLE: &[(
+        ModalModel,
+        ModalExcitation,
+        f32,
+        f32,
+        CoupledModalInstrument,
+    )] = &[
+        (
+            ModalModel::String,
+            ModalExcitation::Mallet,
+            132.94,
+            1275.70,
+            CoupledModalInstrument::ConcertGrand,
+        ),
+        (
+            ModalModel::String,
+            ModalExcitation::NoiseBurst,
+            87.36,
+            530.45,
+            CoupledModalInstrument::NylonGuitar,
+        ),
+        (
+            ModalModel::String,
+            ModalExcitation::NoiseBurst,
+            600.85,
+            2504.57,
+            CoupledModalInstrument::GuzhengSilk,
+        ),
+        (
+            ModalModel::Beam,
+            ModalExcitation::Mallet,
+            255.35,
+            1354.81,
+            CoupledModalInstrument::RosewoodMarimba,
+        ),
+        (
+            ModalModel::Beam,
+            ModalExcitation::Mallet,
+            211.06,
+            1824.47,
+            CoupledModalInstrument::RhodesTine,
+        ),
+        (
+            ModalModel::String,
+            ModalExcitation::Bowed,
+            159.67,
+            1634.27,
+            CoupledModalInstrument::ChamberCello,
+        ),
+        (
+            ModalModel::Plate,
+            ModalExcitation::Mallet,
+            564.64,
+            4600.53,
+            CoupledModalInstrument::BronzeBell,
+        ),
+        (
+            ModalModel::Membrane,
+            ModalExcitation::Mallet,
+            114.18,
+            444.27,
+            CoupledModalInstrument::ConcertTimpani,
+        ),
     ];
     for &(m, e, f1, f2, inst) in TABLE {
         if law.model == m
@@ -689,6 +743,8 @@ pub fn identify_coupled_modal(law: &ModalTimbreLaw) -> Option<CoupledModalInstru
     None
 }
 
+// Inline engines keep audio-thread voices preallocated without heap indirection.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone)]
 enum CoupledModalSlot {
     None,
@@ -725,24 +781,44 @@ impl CoupledModalSlot {
             (Self::ConcertGrand(_), CoupledModalInstrument::ConcertGrand)
                 | (Self::NylonGuitar(_), CoupledModalInstrument::NylonGuitar)
                 | (Self::GuzhengSilk(_), CoupledModalInstrument::GuzhengSilk)
-                | (Self::RosewoodMarimba(_), CoupledModalInstrument::RosewoodMarimba)
+                | (
+                    Self::RosewoodMarimba(_),
+                    CoupledModalInstrument::RosewoodMarimba
+                )
                 | (Self::RhodesTine(_), CoupledModalInstrument::RhodesTine)
                 | (Self::ChamberCello(_), CoupledModalInstrument::ChamberCello)
                 | (Self::BronzeBell(_), CoupledModalInstrument::BronzeBell)
-                | (Self::ConcertTimpani(_), CoupledModalInstrument::ConcertTimpani)
+                | (
+                    Self::ConcertTimpani(_),
+                    CoupledModalInstrument::ConcertTimpani
+                )
         )
     }
 
     fn new_for(inst: CoupledModalInstrument, sr: f32) -> Self {
         match inst {
-            CoupledModalInstrument::ConcertGrand => Self::ConcertGrand(CoupledConcertGrandEngine::new(sr)),
-            CoupledModalInstrument::NylonGuitar => Self::NylonGuitar(CoupledNylonGuitarEngine::new(sr)),
+            CoupledModalInstrument::ConcertGrand => {
+                Self::ConcertGrand(CoupledConcertGrandEngine::new(sr))
+            }
+            CoupledModalInstrument::NylonGuitar => {
+                Self::NylonGuitar(CoupledNylonGuitarEngine::new(sr))
+            }
             CoupledModalInstrument::GuzhengSilk => Self::GuzhengSilk(CoupledGuzhengEngine::new(sr)),
-            CoupledModalInstrument::RosewoodMarimba => Self::RosewoodMarimba(CoupledRosewoodMarimbaEngine::new(sr)),
-            CoupledModalInstrument::RhodesTine => Self::RhodesTine(CoupledRhodesTineEngine::new(sr)),
-            CoupledModalInstrument::ChamberCello => Self::ChamberCello(CoupledChamberCelloEngine::new(sr)),
-            CoupledModalInstrument::BronzeBell => Self::BronzeBell(CoupledBronzeBellEngine::new(sr)),
-            CoupledModalInstrument::ConcertTimpani => Self::ConcertTimpani(CoupledConcertTimpaniEngine::new(sr)),
+            CoupledModalInstrument::RosewoodMarimba => {
+                Self::RosewoodMarimba(CoupledRosewoodMarimbaEngine::new(sr))
+            }
+            CoupledModalInstrument::RhodesTine => {
+                Self::RhodesTine(CoupledRhodesTineEngine::new(sr))
+            }
+            CoupledModalInstrument::ChamberCello => {
+                Self::ChamberCello(CoupledChamberCelloEngine::new(sr))
+            }
+            CoupledModalInstrument::BronzeBell => {
+                Self::BronzeBell(CoupledBronzeBellEngine::new(sr))
+            }
+            CoupledModalInstrument::ConcertTimpani => {
+                Self::ConcertTimpani(CoupledConcertTimpaniEngine::new(sr))
+            }
         }
     }
 
@@ -778,7 +854,10 @@ impl CoupledModalSlot {
             Self::None => (0.0, 0.0),
             Self::ConcertGrand(e) => e.process_sample(),
             Self::NylonGuitar(e) => e.process_sample(),
-            Self::GuzhengSilk(e) => { let (l, r) = e.process_sample(); (l * 0.065, r * 0.065) }
+            Self::GuzhengSilk(e) => {
+                let (l, r) = e.process_sample();
+                (l * 0.065, r * 0.065)
+            }
             Self::RosewoodMarimba(e) => e.process_sample(),
             Self::RhodesTine(e) => e.process_sample(),
             Self::ChamberCello(e) => e.process_sample(),

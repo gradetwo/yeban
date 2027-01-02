@@ -19,6 +19,7 @@ use yeban_model::EntityId;
 use yeban_model::project::{ClipContent, YebanProjectV1};
 
 use super::error::Fault;
+use crate::locale::{Locale, Msg};
 
 /// 一次已解析的导出区间。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +98,7 @@ fn parse_tick(arguments: &Map<String, Value>, name: &str) -> Result<Option<u64>,
 pub fn resolve(
     project: &YebanProjectV1,
     arguments: &Map<String, Value>,
+    locale: Locale,
 ) -> Result<Option<ExportRange>, Fault> {
     let start = parse_tick(arguments, "startTick")?;
     let end = parse_tick(arguments, "endTick")?;
@@ -128,10 +130,10 @@ pub fn resolve(
         if let Some(end_tick) = end
             && start_tick >= end_tick
         {
+            let start_text = start_tick.to_string();
+            let end_text = end_tick.to_string();
             return Err(Fault::invalid_param(
-                format!(
-                    "`startTick` = {start_tick} 必须小于 `endTick` = {end_tick}（区间左闭右开）"
-                ),
+                locale.render(Msg::RangeStartLessEnd, &[&start_text, &end_text]),
                 json!({
                     "field": "startTick",
                     "reason": "invalidExportRange",
@@ -472,10 +474,15 @@ mod tests {
     #[test]
     fn section_and_tick_selectors_resolve_and_conflict_loudly() {
         let project = yeban_model::samples::filled_project();
-        assert!(resolve(&project, &args(&[])).expect("empty").is_none());
+        assert!(
+            resolve(&project, &args(&[]), Locale::ZhCn)
+                .expect("empty")
+                .is_none()
+        );
         let tick = resolve(
             &project,
             &args(&[("startTick", json!(1920)), ("endTick", json!(3840))]),
+            Locale::ZhCn,
         )
         .expect("tick range")
         .expect("some");
@@ -483,15 +490,20 @@ mod tests {
         assert!(
             resolve(
                 &project,
-                &args(&[("startTick", json!(3840)), ("endTick", json!(1920))])
+                &args(&[("startTick", json!(3840)), ("endTick", json!(1920))]),
+                Locale::ZhCn,
             )
             .is_err(),
             "reversed range must reject"
         );
         if let Some(section) = project.sections.values().next() {
-            let by_name = resolve(&project, &args(&[("sectionName", json!(section.name))]))
-                .expect("section by name")
-                .expect("some");
+            let by_name = resolve(
+                &project,
+                &args(&[("sectionName", json!(section.name))]),
+                Locale::ZhCn,
+            )
+            .expect("section by name")
+            .expect("some");
             assert_eq!(by_name.start_tick, section.start_tick);
             assert_eq!(by_name.end_tick, Some(section.end_tick));
             assert!(
@@ -500,7 +512,8 @@ mod tests {
                     &args(&[
                         ("sectionName", json!(section.name)),
                         ("startTick", json!(0)),
-                    ])
+                    ]),
+                    Locale::ZhCn,
                 )
                 .is_err(),
                 "section + tick must conflict"
@@ -509,7 +522,8 @@ mod tests {
         assert!(
             resolve(
                 &project,
-                &args(&[("sectionName", json!("no-such-section"))])
+                &args(&[("sectionName", json!("no-such-section"))]),
+                Locale::ZhCn,
             )
             .is_err(),
             "unknown section must reject with candidates"

@@ -271,6 +271,7 @@ export component ArrangementViewport inherits Rectangle {
     callback track-select(int);
     callback track-select-toggle(int);
     callback track-select-range(int);
+    callback track-context-select(int);
     callback batch-selected-tracks-mute();
     callback batch-selected-tracks-solo();
     callback batch-selected-tracks-delete();
@@ -402,9 +403,15 @@ export component ArrangementViewport inherits Rectangle {
     }
 
     function open-track-context-menu(track-id: int, track-index: int, armed: bool, local-x: length, local-y: length) {
-        if root.selected-track-id != track-id {
-            root.select-track(track-id);
-        }
+        // T-FIX-2021343：无条件选中右键目标轨。菜单动作（新建文件夹轨等）
+        // 按宿主 selected-track-id（ULID）执行，而此处 selected-track-id
+        // 只是 1-based 行号投影：重开无音符工程时宿主 ULID 为空、投影却
+        // 回退为 1，首轨右键会因行号相等跳过选中，菜单动作随即被模型
+        // 拒绝。行号相等不证明宿主选中态已建立，故不得以此为守卫。
+        // T-FIX-2021372：经 track-context-select 由宿主判定——右键落在
+        // 多选集合内时保留整组选区、只换主选轨，不得静默清选区使批量
+        // 栏消失、批量动作只作用单轨；其余情形仍无条件单选目标轨。
+        root.track-context-select(track-index);
         root.track-context-track-id = track-id;
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;
@@ -3047,8 +3054,9 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
                             for blk in root.timeline-blocks-by-track[idx] : Rectangle {
+                                property <length> blk-drag-preview-px: root.drag-preview-in-group(blk.clip_ulid, blk.index) ? root.clip-drag-preview-dx * 1px : 0px;
                                 property <length> blk-raw-x: blk.start_px - root.scroll-x
-                                    + (root.drag-preview-in-group(blk.clip_ulid, blk.index) ? root.clip-drag-preview-dx * 1px : 0px)
+                                    + blk-drag-preview-px
                                     + (root.clip-trim-ulid == blk.clip_ulid && root.clip-trim-edge == "left" ? root.clip-trim-preview-px * 1px : 0px);
                                 property <length> blk-draw-width: Math.max(2px, blk.width_px
                                     - (root.clip-trim-ulid == blk.clip_ulid ? root.clip-trim-preview-px * 1px : 0px));
@@ -3229,8 +3237,12 @@ export component ArrangementViewport inherits Rectangle {
                                     }
 
 
+                                    // T-FIX-2021341：拖动面（body + clip-touch）的绝对 x 钉在抓取时
+                                    // 可见左缘 max(真实左缘, 0)，使 mouse-x 位移恒等于指针位移。
+                                    // 旧写法 -preview 假设可见左缘随预览 1:1 右移；左缘被视口裁掉时
+                                    // 可见左缘钳在 0，抵消失效，落点多出整段被遮挡宽度。
                                     Rectangle {
-                                        x: root.drag-preview-in-group(blk.clip_ulid, blk.index) ? 0px - root.clip-drag-preview-dx * 1px : 0px;
+                                        x: Math.max(blk-raw-x - blk-drag-preview-px, 0px) - blk-vis-x;
                                         y: 0px;
                                         width: parent.width;
                                         height: parent.height;

@@ -93,7 +93,7 @@ impl Fixture {
         run_tool(
             &mut self.domain,
             "yeban_edit_notes",
-            json!({ "trackId": self.tracks[0], "autoMerge": auto_merge, "ops": ops }),
+            json!({ "autoMerge": auto_merge, "ops": ops }),
         )
     }
 

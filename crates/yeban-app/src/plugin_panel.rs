@@ -755,6 +755,41 @@ fn any_class_disabled_on_path(blacklist: &[PluginStatusEntry], path: &str) -> bo
     })
 }
 
+/// 禁用登记路径是否落在本次扫描根内（T-FIX-2021388）。
+///
+/// 禁用登记本身长期保留（根恢复时仍生效），但合成的 Disabled 行是
+/// 「本次扫描结果」，只能在登记路径属于当前扫描根时出现：用户清空
+/// Extra scan directories 后重扫，根外登记不得再冒充扫描结果残留
+/// 行与计数。先按路径身份键做字面包含（登记路径本就由扫描按根
+/// 字面拼出，分隔符多写法同键）；字面不命中时再试规范化包含，
+/// 覆盖根以符号链接或 `..` 等异写形式给出、而登记路径为实路径
+/// 的情形。空路径永不命中。
+fn path_under_scan_roots(path: &str, roots: &[PathBuf]) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    let key = yeban_plugin_host::plugin_path_key(path, cfg!(windows));
+    let lexical = roots.iter().any(|root| {
+        let root_key = yeban_plugin_host::plugin_path_key(&root.to_string_lossy(), cfg!(windows));
+        !root_key.is_empty()
+            && (key == root_key
+                || key
+                    .strip_prefix(&root_key)
+                    .is_some_and(|rest| rest.starts_with('/'))
+                || (root_key.ends_with('/') && key.starts_with(&root_key)))
+    });
+    if lexical {
+        return true;
+    }
+    let Ok(canonical) = Path::new(path).canonicalize() else {
+        return false;
+    };
+    roots.iter().any(|root| {
+        root.canonicalize()
+            .is_ok_and(|canonical_root| canonical.starts_with(&canonical_root))
+    })
+}
+
 /// 扫描给定路径并应用插件禁用表（T-FIX-2002209）。
 fn scan_paths_with_blacklist(
     vst3_paths: &[PathBuf],
@@ -816,7 +851,18 @@ fn scan_paths_with_blacklist(
             });
         }
     }
+    let mut disabled_outside_roots = 0_usize;
     for entry in blacklist.iter().filter(|entry| entry.disabled) {
+        // T-FIX-2021388：根已移除的禁用登记只保留在设置里，不进本次
+        // 扫描结果；否则清空额外目录重扫仍残留 Disabled 行与计数，
+        // 选中项也继续指着已删除的扫描根。根恢复后本行自动回来，
+        // 重新启用仍从该行切换，不受影响。
+        if !path_under_scan_roots(&entry.path, vst3_paths)
+            && !path_under_scan_roots(&entry.path, clap_paths)
+        {
+            disabled_outside_roots += 1;
+            continue;
+        }
         rows.push(PluginRow {
             path: entry.path.clone(),
             vendor: entry.vendor.clone(),
@@ -830,6 +876,12 @@ fn scan_paths_with_blacklist(
             disabled: true,
             pending_rescan: false,
         });
+    }
+    if disabled_outside_roots > 0 {
+        eprintln!(
+            "PLUGIN-SCAN state=disabled-outside-scan-roots count={disabled_outside_roots} \
+             note=registry retained, rows omitted until a scan root covers them again"
+        );
     }
     ScanReport::from_rows(rows, scope)
 }
@@ -1924,10 +1976,12 @@ mod scan_status_text_tests {
 mod tests {
     use super::{
         PLUGIN_CRASH_RISK_NOTE, any_class_disabled_on_path, class_is_disabled,
-        plugin_crash_risk_note_in, plugin_registration_note_in, plugin_registration_only_note_in,
+        path_under_scan_roots, plugin_crash_risk_note_in, plugin_registration_note_in,
+        plugin_registration_only_note_in, scan_paths_with_blacklist,
     };
     use crate::cli::Language;
     use crate::settings::PluginStatusEntry;
+    use std::path::PathBuf;
 
     /// T-FIX-2019760：类级禁用按路径身份键命中——分隔符多写法同键，
     /// 不同路径不误命中，空路径永不命中，class_id 大小写不敏感不变。
@@ -1947,6 +2001,72 @@ mod tests {
         assert!(!class_is_disabled(&blacklist, "C:/VST3/Other.vst3", "abcd"));
         assert!(!class_is_disabled(&blacklist, "", "abcd"));
         assert!(!any_class_disabled_on_path(&blacklist, ""));
+    }
+
+    /// T-FIX-2021388：禁用插件后清空 Extra scan directories 再重扫，
+    /// 根外禁用登记不得残留 Disabled 行与计数（选中项随行消失而
+    /// 清除）；根恢复后登记行回来，可重新启用。登记本身不删除。
+    #[test]
+    fn disabled_row_clears_when_scan_root_removed_and_returns_with_root() {
+        let extra_root = PathBuf::from("/nonexistent-yeban-extra-2021388");
+        let entry_path = "/nonexistent-yeban-extra-2021388/Synth.vst3";
+        let blacklist = vec![PluginStatusEntry {
+            path: entry_path.to_owned(),
+            class_id: "ABCD".to_owned(),
+            class_name: "Synth".to_owned(),
+            disabled: true,
+            ..PluginStatusEntry::default()
+        }];
+
+        // 根在：合成 Disabled 行在列，计数为 1。
+        let with_root = scan_paths_with_blacklist(
+            std::slice::from_ref(&extra_root),
+            std::slice::from_ref(&extra_root),
+            &blacklist,
+        );
+        assert_eq!(with_root.rows.len(), 1);
+        assert!(with_root.rows[0].disabled);
+        assert_eq!(with_root.rows[0].path, entry_path);
+        assert_eq!(with_root.disabled, 1);
+
+        // 根清空（只剩不相关的默认根）：行与计数一并归零，
+        // 与未禁用时清空重扫的归零口径一致。
+        let cleared = scan_paths_with_blacklist(
+            &[PathBuf::from("/nonexistent-yeban-default-2021388")],
+            &[],
+            &blacklist,
+        );
+        assert!(cleared.rows.is_empty(), "rows: {:?}", cleared.rows);
+        assert_eq!(cleared.disabled, 0);
+        assert_eq!(cleared.usable, 0);
+        assert_eq!(cleared.failed, 0);
+
+        // 根恢复：同一登记行回来（登记未被清掉），可再启用。
+        let restored =
+            scan_paths_with_blacklist(std::slice::from_ref(&extra_root), &[], &blacklist);
+        assert_eq!(restored.rows.len(), 1);
+        assert!(restored.rows[0].disabled);
+        assert_eq!(restored.disabled, 1);
+    }
+
+    /// T-FIX-2021388：根包含判定按路径身份键——分隔符多写法与
+    /// 尾斜杠同根命中，同前缀兄弟目录不误命中，空路径永不命中。
+    #[test]
+    fn path_under_scan_roots_matches_spellings_not_siblings() {
+        assert!(path_under_scan_roots(
+            r"C:\Extra\Synth.vst3",
+            &[PathBuf::from("C:/Extra/")]
+        ));
+        assert!(path_under_scan_roots(
+            "/extra/vendor/Synth.vst3",
+            &[PathBuf::from("/extra")]
+        ));
+        assert!(!path_under_scan_roots(
+            "/extra-other/Synth.vst3",
+            &[PathBuf::from("/extra")]
+        ));
+        assert!(!path_under_scan_roots("", &[PathBuf::from("/extra")]));
+        assert!(!path_under_scan_roots("/extra/Synth.vst3", &[]));
     }
 
     /// T-FIX-2016612：面板常驻说明路径必须带上崩溃风险声明——九语各取

@@ -788,10 +788,16 @@ pub fn validate(locale: Locale, arguments: &Map<String, Value>) -> Result<StemRe
     if let (Some(start), Some(end)) = (start_tick, end_tick)
         && !yeban_model::render_range::tick_range_ordered(start_tick, end_tick)
     {
-        return Err(fault_json!(invalid_param, format!(
-                "`startTick` = {start} 必须小于 `endTick` = {end} (区间是左闭右开的 [startTick, endTick))"
-            ), "field": "startTick", "reason": "invalidRenderRange",
-               "startTick": start, "endTick": end));
+        let start_text = start.to_string();
+        let end_text = end.to_string();
+        return Err(fault_json!(
+            invalid_param,
+            locale.render(Msg::RangeStartLessEnd, &[&start_text, &end_text]),
+            "field": "startTick",
+            "reason": "invalidRenderRange",
+            "startTick": start,
+            "endTick": end
+        ));
     }
     Ok(StemRequest {
         out_dir,

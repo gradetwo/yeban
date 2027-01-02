@@ -677,6 +677,22 @@ export component TransportHeaderBar inherits Rectangle {
     property <string> bpm-draft: "120.00";
     in-out property <bool> marker-rename-editing: false;
     property <string> marker-rename-draft: "";
+    // T-FIX-2020875：改名草稿先经宿主按字符口径校验再落定；超限回退到
+    // 上一个合法草稿并响亮提示上限，绝不让超长文本进入 TextInput 渲染/光标链。
+    property <string> marker-rename-last-valid: "";
+    property <bool> marker-rename-guard: false;
+    changed marker-rename-draft => {
+        if (!root.marker-rename-guard) {
+            root.marker-rename-guard = true;
+            if (root.marker-rename-draft == ""
+                || root.marker-rename-validate(root.marker-rename-draft)) {
+                root.marker-rename-last-valid = root.marker-rename-draft;
+            } else {
+                root.marker-rename-draft = root.marker-rename-last-valid;
+            }
+            root.marker-rename-guard = false;
+        }
+    }
     in-out property <string> time-signature-display: "4/4";
     in-out property <bool> time-signature-editing: false;
     property <string> time-signature-draft: "4/4";
@@ -707,7 +723,11 @@ export component TransportHeaderBar inherits Rectangle {
     }
     public function enter-marker-rename-edit() {
         if (!root.marker-rename-editing) {
+            root.marker-rename-last-valid = "";
             root.marker-rename-draft = "";
+            // T-FIX-2021355: 打开编辑即通知宿主锁定目标标记身份，
+            // 播放中播放头越过下一标记后提交仍改原标记。
+            root.marker-rename-begin();
             root.marker-rename-editing = true;
         }
     }
@@ -741,7 +761,10 @@ export component TransportHeaderBar inherits Rectangle {
     callback marker-jump-next();
     callback marker-jump-prev();
     callback marker-delete();
+    callback marker-rename-begin();
     callback marker-rename(string);
+    callback marker-rename-paste-check() -> bool;
+    callback marker-rename-validate(string) -> bool;
     callback request-focus-shortcut-layer();
     in property <[MarkerListItem]> marker-list;
     callback marker-jump-to(string);
@@ -1458,14 +1481,21 @@ export component TransportHeaderBar inherits Rectangle {
                                 root.request-focus-shortcut-layer();
                             }
                             accepted => {
-                                if (root.marker-rename-draft != "") {
-                                    root.marker-rename(root.marker-rename-draft);
-                                }
+                                // T-FIX-2021352: 空名也须转发宿主响亮拒绝
+                                // （与纯空格同一口径），不得在此静默吞掉
+                                // 只关编辑框。
+                                root.marker-rename(root.marker-rename-draft);
                                 root.marker-rename-editing = false;
                                 root.request-focus-shortcut-layer();
                             }
                             key-pressed(event) => {
-                                if (event.text == Key.Escape) {
+                                if ((event.modifiers.control || event.modifiers.meta)
+                                    && !event.modifiers.alt
+                                    && (event.text == "v" || event.text == "V")) {
+                                    // 超长剪贴板在进入 TextInput 前由宿主拦截并报上限；
+                                    // 正常长度仍交回内置粘贴以保留光标/选区/撤销语义。
+                                    root.marker-rename-paste-check() ? accept : reject;
+                                } else if (event.text == Key.Escape) {
                                     root.marker-rename-draft = "";
                                     root.marker-rename-editing = false;
                                     root.request-focus-shortcut-layer();
@@ -2248,6 +2278,14 @@ export component TransportHeaderBar inherits Rectangle {
                                                 accessible-id: "transport-overflow-marker-rename-field";
                                                 accessible-label: @tr("标记新名称");
                                                 accessible-value: root.marker-rename-draft;
+                                                // T-FIX-2021355: 溢出层输入框获焦即开始
+                                                // 编辑，锁定目标标记身份；草稿非空时
+                                                // 重新获焦是同一编辑，不重锁以免漂移。
+                                                focus-gained => {
+                                                    if (root.marker-rename-draft == "") {
+                                                        root.marker-rename-begin();
+                                                    }
+                                                }
                                                 accepted => {
                                                     root.marker-rename(root.marker-rename-draft);
                                                     root.marker-rename-editing = false;
@@ -2255,7 +2293,11 @@ export component TransportHeaderBar inherits Rectangle {
                                                     root.request-focus-shortcut-layer();
                                                 }
                                                 key-pressed(event) => {
-                                                    if (event.text == Key.Escape) {
+                                                    if ((event.modifiers.control || event.modifiers.meta)
+                                                        && !event.modifiers.alt
+                                                        && (event.text == "v" || event.text == "V")) {
+                                                        root.marker-rename-paste-check() ? accept : reject;
+                                                    } else if (event.text == Key.Escape) {
                                                         root.marker-rename-draft = "";
                                                         root.marker-rename-editing = false;
                                                         overflow-popup.close();

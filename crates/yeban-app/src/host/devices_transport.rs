@@ -9428,9 +9428,86 @@ fn marker_renumber_plan(
     (plan, count)
 }
 
+/// T-FIX-2021355：打开重命名编辑时按当时播放头解析目标标记身份
+/// （播放头精确标记优先，否则播放头之前最近一颗），供提交时锁定
+/// 使用。播放中播放头越过下一标记后提交，不得改到后一标记。
+fn marker_rename_target_id(
+    markers: &[yeban_model::PlaybackMarker],
+    playhead_tick: u64,
+) -> Option<yeban_model::EntityId> {
+    markers
+        .iter()
+        .find(|marker| marker.tick == playhead_tick)
+        .or_else(|| {
+            markers
+                .iter()
+                .rev()
+                .find(|marker| marker.tick <= playhead_tick)
+        })
+        .map(|marker| marker.id)
+}
+
+/// T-FIX-2021355：提交重命名时解析目标。`locked` 为打开编辑时锁定
+/// 的身份（外层 `Some` 表示编辑经 UI 打开过，内层为当时目标，可能
+/// 为空）：只认锁定标记，锁定目标已删或打开时无目标都返回 `None`
+/// 响亮拒绝，绝不回退到提交时播放头附近的标记。外层 `None` 表示
+/// 未经打开编辑直接提交（自动化直调回调），维持按播放头解析的
+/// 停止态路径。
+fn marker_rename_submit_id(
+    markers: &[yeban_model::PlaybackMarker],
+    locked: Option<Option<yeban_model::EntityId>>,
+    playhead_tick: u64,
+) -> Option<yeban_model::EntityId> {
+    match locked {
+        Some(locked_id) => locked_id.filter(|id| markers.iter().any(|marker| marker.id == *id)),
+        None => marker_rename_target_id(markers, playhead_tick),
+    }
+}
+
+/// T-FIX-2020875：播放标记改名草稿的字符数超限判定（输入框变更校验与
+/// Ctrl+V 剪贴板预检共用）。按 Unicode 字符计，与模型/提交校验同口径。
+fn marker_rename_overlong_chars(text: &str) -> Option<usize> {
+    let count = text.chars().count();
+    (count > yeban_model::ops::MARKER_LABEL_MAX_CHARS).then_some(count)
+}
+
+fn marker_rename_clipboard_text() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+fn report_marker_rename_too_long(ui: &MainWindow, chars: usize) {
+    report_notice(
+        ui,
+        &crate::trf!(
+            "标记名称过长（{} 字符，上限 {}），未改名。",
+            chars,
+            yeban_model::ops::MARKER_LABEL_MAX_CHARS
+        ),
+        true,
+    );
+}
+
 #[cfg(test)]
 mod marker_naming_tests {
     use super::next_marker_label;
+
+    /// T-FIX-2020875：粘贴 4000/5000 字符草稿须被输入预检拦截，64 字符内
+    /// （含多字节中文按字符计数）放行，保证超长文本不进入 TextInput 崩溃路径。
+    #[test]
+    fn marker_rename_paste_4000_and_5000_chars_rejected_with_limit() {
+        for chars in [4000usize, 5000] {
+            let pasted = "M".repeat(chars);
+            assert_eq!(super::marker_rename_overlong_chars(&pasted), Some(chars));
+        }
+        let at_limit = "标记".repeat(32);
+        assert_eq!(
+            at_limit.chars().count(),
+            yeban_model::ops::MARKER_LABEL_MAX_CHARS
+        );
+        assert_eq!(super::marker_rename_overlong_chars(&at_limit), None);
+        let over = format!("{at_limit}标");
+        assert_eq!(super::marker_rename_overlong_chars(&over), Some(65));
+    }
 
     /// 加 3 颗、删其中 1 颗、再加 1 颗：现存 3 颗标签互不相同。
     #[test]
@@ -9501,6 +9578,70 @@ mod marker_naming_tests {
         assert_eq!(count, 3);
         assert!(plan.is_empty());
     }
+
+    /// T-FIX-2021355：播放中打开重命名后播放头越过下一标记，提交
+    /// 仍只改打开时锁定的标记，不漂移到后一标记。
+    #[test]
+    fn marker_rename_submit_keeps_locked_target_across_next_marker() {
+        use yeban_model::{EntityId, PlaybackMarker};
+        let mk = |tick: u64, label: &str| PlaybackMarker {
+            id: EntityId::new(),
+            tick,
+            label: label.to_owned(),
+        };
+        let markers = vec![mk(100, "Intro"), mk(500, "Chorus")];
+        // 播放头在 Intro 之后、Chorus 之前打开编辑，锁定 Intro。
+        let locked = super::marker_rename_target_id(&markers, 150);
+        assert_eq!(locked, Some(markers[0].id));
+        // 提交前播放头越过 Chorus（tick 600）：仍提交到 Intro。
+        assert_eq!(
+            super::marker_rename_submit_id(&markers, Some(locked), 600),
+            Some(markers[0].id)
+        );
+        // 锁定目标在提交前被删：响亮拒绝（None），不改 Chorus。
+        assert_eq!(
+            super::marker_rename_submit_id(&markers[1..], Some(locked), 600),
+            None
+        );
+        // 打开编辑时播放头之前无标记：提交时播放头已越过标记也
+        // 不得凭空锁定后一标记。
+        assert_eq!(super::marker_rename_target_id(&markers, 50), None);
+        assert_eq!(
+            super::marker_rename_submit_id(&markers, Some(None), 600),
+            None
+        );
+    }
+
+    /// T-FIX-2021355：停止态改名两条路径——经 UI 打开编辑锁定后
+    /// 提交、以及未经打开直接提交按播放头解析——都命中同一标记。
+    #[test]
+    fn marker_rename_stopped_paths_hit_playhead_marker() {
+        use yeban_model::{EntityId, PlaybackMarker};
+        let mk = |tick: u64, label: &str| PlaybackMarker {
+            id: EntityId::new(),
+            tick,
+            label: label.to_owned(),
+        };
+        let markers = vec![mk(100, "Intro"), mk(500, "Chorus")];
+        // 停止在 Chorus 精确 tick 打开编辑并提交。
+        let locked = super::marker_rename_target_id(&markers, 500);
+        assert_eq!(locked, Some(markers[1].id));
+        assert_eq!(
+            super::marker_rename_submit_id(&markers, Some(locked), 500),
+            Some(markers[1].id)
+        );
+        // 未经打开直接提交：按播放头解析，精确标记优先，其次
+        // 播放头之前最近一颗；首颗之前无目标。
+        assert_eq!(
+            super::marker_rename_submit_id(&markers, None, 500),
+            Some(markers[1].id)
+        );
+        assert_eq!(
+            super::marker_rename_submit_id(&markers, None, 300),
+            Some(markers[0].id)
+        );
+        assert_eq!(super::marker_rename_submit_id(&markers, None, 50), None);
+    }
 }
 
 /// T-FIX-2017166：标记动作被模型拒绝时的九语回执。动作名与整句模板都走
@@ -9513,6 +9654,21 @@ fn report_marker_rejected(ui: &MainWindow, action: String) {
         &crate::trf!(
             "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。",
             action
+        ),
+        true,
+    );
+}
+
+/// T-FIX-2021354：同 tick 已有标记时点名冲突标记并给可操作指引，
+/// 不再只报「被模型拒绝了」的泛化黑话（新增与移动共用）。
+fn report_marker_tick_occupied(ui: &MainWindow, action: String, label: &str, tick: u64) {
+    report_notice(
+        ui,
+        &crate::trf!(
+            "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。",
+            action,
+            label,
+            tick
         ),
         true,
     );
@@ -9553,6 +9709,11 @@ pub fn wire_marker_actions(
     // T-FIX-2016787：本会话已发出的 Marker 编号高水位。纯现存标签口径下
     // 删掉最大号后 max+1 会复用该号，故命名同时参考高水位，删除不复用。
     let marker_issued_high_water = Rc::new(Cell::new(0_u64));
+    // T-FIX-2021355：重命名目标在打开编辑时锁定标记身份，提交只改
+    // 该标记；播放中播放头越过下一标记不得漂移。外层 None 表示
+    // 未经打开编辑直接提交，内层为打开时目标（可能为空）。
+    let marker_rename_lock: Rc<RefCell<Option<Option<yeban_model::EntityId>>>> =
+        Rc::new(RefCell::new(None));
     ui.on_marker_add({
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
@@ -9561,6 +9722,20 @@ pub fn wire_marker_actions(
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            // T-FIX-2021354：同 tick 已有标记在提交前点名冲突标记
+            // （模型层 PlaybackMarkerTickOccupied 同一校验兜底）。
+            let occupied_label = port
+                .with_project(|p| {
+                    p.markers
+                        .iter()
+                        .find(|m| m.tick == tick)
+                        .map(|m| m.label.clone())
+                })
+                .flatten();
+            if let Some(existing_label) = occupied_label {
+                report_marker_tick_occupied(&ui, crate::tr!("添加标记"), &existing_label, tick);
+                return;
+            }
             let label = port
                 .with_project(|p| {
                     let labels: Vec<&str> = p.markers.iter().map(|m| m.label.as_str()).collect();
@@ -9666,22 +9841,70 @@ pub fn wire_marker_actions(
             }
         }
     });
-    ui.on_marker_rename({
+    ui.on_marker_rename_begin({
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
-        move |new_name: slint::SharedString| {
+        let rename_lock = Rc::clone(&marker_rename_lock);
+        move || {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let target = port
+                .with_project(|project| marker_rename_target_id(&project.markers, from))
+                .flatten();
+            *rename_lock.borrow_mut() = Some(target);
+        }
+    });
+    ui.on_marker_rename_validate({
+        let weak = ui.as_weak();
+        move |draft: slint::SharedString| -> bool {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(chars) = marker_rename_overlong_chars(draft.as_str()) else {
+                return true;
+            };
+            report_marker_rename_too_long(&ui, chars);
+            false
+        }
+    });
+    ui.on_marker_rename_paste_check({
+        let weak = ui.as_weak();
+        move || -> bool {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(text) = marker_rename_clipboard_text() else {
+                // 非文本/不可读剪贴板：内置粘贴同样无可插入文本，不会进入超长路径。
+                return false;
+            };
+            let Some(chars) = marker_rename_overlong_chars(&text) else {
+                return false;
+            };
+            report_marker_rename_too_long(&ui, chars);
+            true
+        }
+    });
+    ui.on_marker_rename({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        let rename_lock = Rc::clone(&marker_rename_lock);
+        move |new_name: slint::SharedString| {
+            let ui = try_upgrade_ui!(weak);
+            let Some(port) = undo.as_ref() else { return };
+            // T-FIX-2021355：消费打开编辑时锁定的目标身份，不按
+            // 提交时播放头重算，播放中跨过下一标记也不漂移。
+            let locked = rename_lock.borrow_mut().take();
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let Some(Some(marker)) = port.with_project(|project| {
-                project
-                    .markers
-                    .iter()
-                    .find(|m| m.tick == from)
-                    .cloned()
-                    .or_else(|| project.marker_before(from + 1).cloned())
+                marker_rename_submit_id(&project.markers, locked, from)
+                    .and_then(|id| project.markers.iter().find(|m| m.id == id).cloned())
             }) else {
-                report_notice(&ui, "当前播放头位置及之前没有可重命名的标记", true);
+                if matches!(locked, Some(Some(_))) {
+                    report_notice(&ui, "要重命名的标记已不存在，未改名。", true);
+                } else {
+                    report_notice(&ui, "当前播放头位置及之前没有可重命名的标记", true);
+                }
                 ui.invoke_focus_shortcut_layer();
                 return;
             };
@@ -9692,19 +9915,28 @@ pub fn wire_marker_actions(
                 ui.invoke_focus_shortcut_layer();
                 return;
             }
-            // T-FIX-2020635：超长/重名在提交前响亮拒绝并指明上限/冲突
-            // tick（模型层同一校验兜底，见 validate_marker_label）。
-            let new_chars = new_label.chars().count();
-            if new_chars > yeban_model::ops::MARKER_LABEL_MAX_CHARS {
+            // T-FIX-2021354：零宽/不可见字符名与纯组合标记名在提交前
+            // 给具体原因（与模型层 validate_display_name 同一口径），
+            // 不再落到「被模型拒绝了」的泛化提示。
+            if !yeban_model::display_name::has_visible_base(&new_label)
+                || new_label
+                    .chars()
+                    .any(yeban_model::display_name::is_invisible_or_control)
+            {
                 report_notice(
                     &ui,
-                    &crate::trf!(
-                        "标记名称过长（{} 字符，上限 {}），未改名。",
-                        new_chars,
-                        yeban_model::ops::MARKER_LABEL_MAX_CHARS
+                    &crate::tr!(
+                        "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。"
                     ),
                     true,
                 );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            // T-FIX-2020635：超长/重名在提交前响亮拒绝并指明上限/冲突
+            // tick（模型层同一校验兜底，见 validate_marker_label）。
+            if let Some(new_chars) = marker_rename_overlong_chars(&new_label) {
+                report_marker_rename_too_long(&ui, new_chars);
                 ui.invoke_focus_shortcut_layer();
                 return;
             }
@@ -9713,7 +9945,9 @@ pub fn wire_marker_actions(
                     project
                         .markers
                         .iter()
-                        .find(|m| m.id != marker.id && m.label == new_label)
+                        // T-FIX-2021353：与模型层同口径，trim 后比较，
+                        // 首尾空格重名在提交前就响亮点名冲突 tick。
+                        .find(|m| m.id != marker.id && m.label.trim() == new_label.trim())
                         .map(|m| m.tick)
                 })
                 .flatten();
@@ -9721,6 +9955,17 @@ pub fn wire_marker_actions(
                 report_notice(
                     &ui,
                     &crate::trf!("已有同名标记「{}」（tick {}），未改名。", new_label, tick),
+                    true,
+                );
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            // T-FIX-2021354：首尾空格名（非重名）模型层同样拒绝，
+            // 提交前点明原因与改法，不落泛化提示。
+            if new_label.trim() != new_label {
+                report_notice(
+                    &ui,
+                    &crate::tr!("标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。"),
                     true,
                 );
                 ui.invoke_focus_shortcut_layer();
@@ -9813,6 +10058,19 @@ pub fn wire_marker_actions(
                 return;
             };
             if old_marker.tick == new_tick {
+                return;
+            }
+            // T-FIX-2021354：移动到已有标记的 tick 同样点名冲突标记。
+            let occupied_label = port
+                .with_project(|p| {
+                    p.markers
+                        .iter()
+                        .find(|m| m.id != id && m.tick == new_tick)
+                        .map(|m| m.label.clone())
+                })
+                .flatten();
+            if let Some(existing_label) = occupied_label {
+                report_marker_tick_occupied(&ui, crate::tr!("移动标记"), &existing_label, new_tick);
                 return;
             }
             let mut moved = old_marker.clone();

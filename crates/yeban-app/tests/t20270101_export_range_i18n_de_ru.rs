@@ -418,10 +418,16 @@ fn export_range_i18n_de_ru_en_section_red_green_receipt() {
             }
             other => panic!("unexpected language {other:?}"),
         }
+        let red_readout = &red[0].1;
+        let frame_marker = match lang {
+            Language::DeDe => "Start-Frame",
+            Language::RuRu => "Начальный кадр",
+            Language::EnUs => "Range start frame",
+            other => panic!("unexpected language {other:?}"),
+        };
         assert!(
-            red[0].1.contains("tick") || red[0].1.contains("Tick"),
-            "{lang:?} readout must disclose inverted range: {}",
-            red[0].1
+            red_readout.contains(frame_marker),
+            "{lang:?} readout must disclose inverted frame range: {red_readout}"
         );
 
         // 绿：改回合法短区间，实际导出成功，四行读数与回执全部跟随当前语言。

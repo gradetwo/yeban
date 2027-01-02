@@ -325,6 +325,13 @@ fn proposal_summary_schema() -> Value {
             "opKinds": {"type": "array", "items": {"type": "string"}},
             "opSummary": {"type": "array", "items": {"type": "object"}},
             "opSummaryTruncated": {"type": "boolean"},
+            "placementResults": {
+                "type": "array",
+                "description": "批量 placementIds move/remove 逐项结果（至多 8 条，placementResultCount 为总数，placementResultsTruncated 标截断）：placementId/success/action 与受影响 cue（cueNumber/cueName）、重叠冲突（overlaps[].otherPlacementId）身份；structuredContent 同步带此字段",
+                "items": {"type": "object"}
+            },
+            "placementResultCount": {"type": "integer", "minimum": 0},
+            "placementResultsTruncated": {"type": "boolean"},
             "removedEdges": {"type": "array", "items": removed_edge_items()},
             "disconnectedRoutingEdgeCount": {"type": "integer", "minimum": 0},
             "removedEdgesTruncated": {"type": "boolean"}
@@ -1612,6 +1619,13 @@ fn edit_notes() -> Value {
             "insertedDeviceIds": {"type": "array", "items": {"type": "string"}},
             "createdTrackIds": {"type": "array", "items": {"type": "string"}},
             "proposalCreated": {"type": "boolean"},
+            "placementResults": {
+                "type": "array",
+                "description": "批量 placementIds move/remove 逐项结果（至多 8 条，placementResultCount 为总数，placementResultsTruncated 标截断）：placementId/success/action 与受影响 cue（cueNumber/cueName）、重叠冲突（overlaps[].otherPlacementId）身份；structuredContent 同步带此字段",
+                "items": {"type": "object"}
+            },
+            "placementResultCount": {"type": "integer", "minimum": 0},
+            "placementResultsTruncated": {"type": "boolean"},
             "removedEdges": {"type": "array", "items": removed_edge_items()},
             "disconnectedRoutingEdgeCount": {"type": "integer", "minimum": 0},
             "removedEdgesTruncated": {"type": "boolean"},
@@ -2302,7 +2316,7 @@ fn query_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_query_project 成功响应的 data",
-            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读））；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。`pendingProposals` 恒披露未合并提案（count=0 时稀疏与显式 `fields=[\"pendingProposals\"]` 查询同键集的 count=0 块，不缺席；未显式请求时 ids 截到 8，显式请求时截到 32，截断以 `proposalIdsTruncated`/`omittedProposalIdCount` 明示）。已保存后合并/拒绝但未落盘的提案以 `restoredPendingCount`/`restoredProposalIds` 披露且 `persisted:false`（重开将恢复为未合并），不得读作没有未合并提案。",
+            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读））；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。`pendingProposals` 恒披露未合并提案（count=0 时稀疏与显式 `fields=[\"pendingProposals\"]` 查询同键集的 count=0 块，不缺席；未显式请求时 ids 截到 8，显式请求时截到 32，截断以 `proposalIdsTruncated`/`omittedProposalIdCount` 明示；与主分支冲突的未合并提案以 `conflictCount`/`conflictProposalIds` 披露，ids 同 cap 截断以 `conflictProposalIdsTruncated`/`omittedConflictProposalIdCount` 明示，count=0 时亦恒给 0/空数组）。已保存后合并/拒绝但未落盘的提案以 `restoredPendingCount`/`restoredProposalIds` 披露且 `persisted:false`（重开将恢复为未合并），不得读作没有未合并提案。",
         ),
         &[
             "project",
@@ -2319,13 +2333,17 @@ fn query_project() -> Value {
             "pendingProposals": {
                 "type": "object",
                 "description": "未合并提案披露：恒出现，count=0 时为同键集的 count=0 块（稀疏与显式查询一致）；主分支内容未被提案改变",
-                "required": ["count", "limit", "proposalIds", "proposalIdsTruncated", "omittedProposalIdCount", "restoredPendingCount", "restoredProposalIds", "restoredProposalIdsTruncated", "omittedRestoredProposalIdCount", "persisted", "mainBranchContentChangedBySave", "note"],
+                "required": ["count", "limit", "proposalIds", "proposalIdsTruncated", "omittedProposalIdCount", "conflictCount", "conflictProposalIds", "conflictProposalIdsTruncated", "omittedConflictProposalIdCount", "restoredPendingCount", "restoredProposalIds", "restoredProposalIdsTruncated", "omittedRestoredProposalIdCount", "persisted", "mainBranchContentChangedBySave", "note"],
                 "properties": {
                     "count": {"type": "integer"},
                     "limit": {"type": "integer"},
                     "proposalIds": {"type": "array", "items": {"type": "string"}},
                     "proposalIdsTruncated": {"type": "boolean"},
                     "omittedProposalIdCount": {"type": "integer"},
+                    "conflictCount": {"type": "integer"},
+                    "conflictProposalIds": {"type": "array", "items": {"type": "string"}},
+                    "conflictProposalIdsTruncated": {"type": "boolean"},
+                    "omittedConflictProposalIdCount": {"type": "integer"},
                     "restoredPendingCount": {"type": "integer"},
                     "restoredProposalIds": {"type": "array", "items": {"type": "string"}},
                     "restoredProposalIdsTruncated": {"type": "boolean"},

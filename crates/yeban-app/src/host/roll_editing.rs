@@ -2504,6 +2504,34 @@ pub fn velocity_op_for(
     })
 }
 
+/// 多选力度批量拖拽里被钳制到限值的音符计数（上限 127 / 下限 0 分开记）。
+/// 已在限值上、拖拽又越过限值的音符也计入：它虽无 op，相对差仍被压缩，
+/// 披露时不能漏报（T-FIX-2021401）。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct VelocityClampCounts {
+    pub at_max: usize,
+    pub at_min: usize,
+}
+
+/// 钳制发生时的响亮披露文案（状态栏 + toast 共用）；未钳制返回 `None`，
+/// 不得误报。单次拖拽 delta 只有一个符号，上下限至多一侧非零。
+#[must_use]
+pub fn velocity_clamp_disclosure(counts: VelocityClampCounts) -> Option<String> {
+    if counts.at_max > 0 {
+        Some(crate::trf!(
+            "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩",
+            counts.at_max
+        ))
+    } else if counts.at_min > 0 {
+        Some(crate::trf!(
+            "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩",
+            counts.at_min
+        ))
+    } else {
+        None
+    }
+}
+
 /// 力度拖动臂的组批构造点：把**同一个相对 delta** 加到选区每颗音符。
 #[must_use]
 pub fn velocity_drag_ops_for(
@@ -2512,6 +2540,18 @@ pub fn velocity_drag_ops_for(
     selected_ulids: &[String],
     delta: i16,
 ) -> Vec<yeban_model::ops::Op> {
+    velocity_drag_outcome_for(project, dragged_ulid, selected_ulids, delta).0
+}
+
+/// 同 [`velocity_drag_ops_for`]，另带多选批量拖拽的钳制计数供披露；
+/// 单选拖拽不计数（钳制披露只针对批量相对差压缩）。
+#[must_use]
+pub fn velocity_drag_outcome_for(
+    project: &yeban_model::YebanProjectV1,
+    dragged_ulid: &str,
+    selected_ulids: &[String],
+    delta: i16,
+) -> (Vec<yeban_model::ops::Op>, VelocityClampCounts) {
     use std::collections::BTreeSet;
     let grouped = selected_ulids.len() > 1 && selected_ulids.iter().any(|id| id == dragged_ulid);
     let targets: BTreeSet<yeban_model::EntityId> = if grouped {
@@ -2529,7 +2569,7 @@ pub fn velocity_drag_ops_for(
     let low = 0_i32;
     let high = i32::from(yeban_model::music::MIDI_VELOCITY_MAX);
     if targets.is_empty() {
-        return Vec::new();
+        return (Vec::new(), VelocityClampCounts::default());
     }
     let mut owner: std::collections::BTreeMap<yeban_model::EntityId, yeban_model::EntityId> =
         std::collections::BTreeMap::new();
@@ -2561,11 +2601,20 @@ pub fn velocity_drag_ops_for(
     }
     found.sort_unstable_by_key(|(note_id, _, _)| *note_id);
     let mut ops = Vec::with_capacity(found.len());
+    let mut clamps = VelocityClampCounts::default();
     for (note_id, clip_id, old_vel) in found {
+        let raw_vel = i32::from(old_vel) + i32::from(delta);
         let Some(track_id) = owner.get(&clip_id).copied().or(fallback_track) else {
             continue;
         };
-        let new_vel = (i32::from(old_vel) + i32::from(delta)).clamp(low, high) as u8;
+        if grouped {
+            if raw_vel > high {
+                clamps.at_max += 1;
+            } else if raw_vel < low {
+                clamps.at_min += 1;
+            }
+        }
+        let new_vel = raw_vel.clamp(low, high) as u8;
         if new_vel == old_vel {
             continue;
         }
@@ -2577,7 +2626,7 @@ pub fn velocity_drag_ops_for(
             new_vel,
         });
     }
-    ops
+    (ops, clamps)
 }
 
 /// 力度双击的组批构造点：把选区每颗恢复到 [`yeban_model::music::DEFAULT_VELOCITY`]。
@@ -2940,32 +2989,65 @@ pub(super) fn velocity_bar_at(ui: &MainWindow, view: &ViewState, x: f32, y: f32)
     let scroll = ui.get_roll_scroll_x();
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     let lane_y = velocity_lane_y(ui, y)?;
-    let index = view.velocity_bar_hit_test(
+    // velocity=0 的柱有最小高度标记与命中区（T-FIX-2021402），同样可抓：
+    // 不得再按 velocity>0 过滤，否则从 0 向上拖永远进不了拖拽。
+    view.velocity_bar_hit_test(
         scroll,
         width,
         x,
         lane_y,
         crate::bridge::VelocityLaneGeometry::roll_velocity_lane(),
-    )?;
-    (view.notes[index].velocity > 0).then_some(index)
+    )
+}
+
+/// Where a Velocity tool drag grabbed: inside the bottom velocity lane
+/// (lane-local Y) or on a note bar in the grid (painted Y). The grab Y is
+/// kept so the drag delta comes from pointer displacement, preserving the
+/// grab offset inside the bar instead of snapping the bar top to the pointer.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum VelocityDragOrigin {
+    Lane(f32),
+    Grid(f32),
 }
 
 thread_local! {
-    /// Origin painted Y when a Velocity tool drag starts on a note bar in the grid
-    /// rather than inside the bottom velocity lane (`None` = lane drag).
-    static VELOCITY_DRAG_GRID_ORIGIN_Y: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    static VELOCITY_DRAG_ORIGIN: std::cell::Cell<Option<VelocityDragOrigin>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Unclamped velocity delta of a vertical note-grid drag (1px = 1 velocity).
+/// Dragging upward (`current_y < origin_y`) increases velocity. Kept
+/// unclamped so a multi-selection reaches its limits regardless of which
+/// note was grabbed; each target note clamps when the delta is applied.
+pub(super) fn velocity_grid_drag_delta(origin_y: f32, current_y: f32) -> i32 {
+    (origin_y - current_y).round() as i32
 }
 
 /// Computes the adjusted MIDI velocity from a vertical note-grid drag.
 /// Dragging upward (`current_y < origin_y`) increases velocity; clamped to `1..=127`.
 pub(super) fn velocity_from_grid_drag(start_vel: u8, origin_y: f32, current_y: f32) -> u8 {
-    let delta = (origin_y - current_y).round() as i32;
+    let delta = velocity_grid_drag_delta(origin_y, current_y);
     (i32::from(start_vel) + delta).clamp(1, i32::from(yeban_model::music::MIDI_VELOCITY_MAX)) as u8
+}
+
+/// Unclamped velocity delta of a velocity-lane drag, from grab-point
+/// displacement (see `VelocityLaneGeometry::velocity_drag_delta`).
+pub(super) fn velocity_lane_drag_delta(grab_lane_y: f32, current_lane_y: f32) -> Option<i32> {
+    crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
+        .velocity_drag_delta(grab_lane_y, current_lane_y)
+}
+
+/// Grabbed note's velocity during a velocity-lane drag; clamped to `0..=127`.
+/// Zero displacement returns `start_vel` unchanged wherever inside the bar
+/// the pointer grabbed it.
+pub(super) fn velocity_from_lane_drag(start_vel: u8, grab_lane_y: f32, current_lane_y: f32) -> u8 {
+    let delta = velocity_lane_drag_delta(grab_lane_y, current_lane_y).unwrap_or(0);
+    (i32::from(start_vel) + delta).clamp(0, i32::from(yeban_model::music::MIDI_VELOCITY_MAX)) as u8
 }
 
 /// 力度手势的**草稿清零**（松手提交之后 / `Escape` / 指针离开窗口三条路径共用）。
 pub(super) fn clear_velocity_drag(ui: &MainWindow) {
-    VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(None));
+    VELOCITY_DRAG_ORIGIN.with(|cell| cell.set(None));
     ui.set_velocity_drag_active(false);
     ui.set_note_drag_ulid("".into());
     ui.set_note_drag_preview_velocity(0.0);
@@ -2993,7 +3075,8 @@ pub(super) fn begin_velocity_drag(
     let view = cached_roll_view(ui, port, fallback_view, roll_cache);
     if let Some(index) = velocity_bar_at(ui, &view, x, y) {
         let note = &view.notes[index];
-        VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(None));
+        let grab_lane_y = some_or_return!(velocity_lane_y(ui, y), false);
+        VELOCITY_DRAG_ORIGIN.with(|cell| cell.set(Some(VelocityDragOrigin::Lane(grab_lane_y))));
         ui.set_note_drag_ulid(note.id.as_str().into());
         ui.set_note_drag_preview_velocity(note.velocity_normalized);
         ui.set_velocity_drag_origin(i32::from(note.velocity));
@@ -3027,7 +3110,7 @@ pub(super) fn begin_velocity_drag(
     if vel == 0 {
         return false;
     }
-    VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(Some(y)));
+    VELOCITY_DRAG_ORIGIN.with(|cell| cell.set(Some(VelocityDragOrigin::Grid(y))));
     ui.set_note_drag_ulid(note_id.into());
     ui.set_note_drag_preview_velocity(
         f32::from(vel) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
@@ -3042,18 +3125,14 @@ pub(super) fn preview_velocity_drag(ui: &MainWindow, y: f32) {
     if !ui.get_velocity_drag_active() {
         return;
     }
-    let velocity = match VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.get()) {
-        Some(origin_y) => {
-            let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
-            velocity_from_grid_drag(start_vel, origin_y, y)
-        }
-        None => {
+    let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
+    let velocity = match VELOCITY_DRAG_ORIGIN.with(|cell| cell.get()) {
+        Some(VelocityDragOrigin::Grid(origin_y)) => velocity_from_grid_drag(start_vel, origin_y, y),
+        Some(VelocityDragOrigin::Lane(grab_lane_y)) => {
             let lane_y = some_or_return!(velocity_lane_y(ui, y));
-            some_or_return!(
-                crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
-                    .velocity_at_lane_y(lane_y)
-            )
+            velocity_from_lane_drag(start_vel, grab_lane_y, lane_y)
         }
+        None => start_vel,
     };
     ui.set_note_drag_preview_velocity(
         f32::from(velocity) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
@@ -3068,25 +3147,32 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
     let note = ui.get_note_drag_ulid().to_string();
     let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
     let selected = selected_note_ulids(ui);
-    let grid_origin_y = VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.get());
+    let origin = VELOCITY_DRAG_ORIGIN.with(|cell| cell.get());
     clear_velocity_drag(ui);
-    let new_vel = match grid_origin_y {
-        Some(origin_y) => velocity_from_grid_drag(start_vel, origin_y, y),
-        None => {
+    // Apply the unclamped displacement delta to the whole selection: deriving
+    // it from the grabbed note's clamped target would make the result depend
+    // on which bar was grabbed and cap the selection short of its limits.
+    let (delta, new_vel) = match origin {
+        Some(VelocityDragOrigin::Grid(origin_y)) => (
+            velocity_grid_drag_delta(origin_y, y),
+            velocity_from_grid_drag(start_vel, origin_y, y),
+        ),
+        Some(VelocityDragOrigin::Lane(grab_lane_y)) => {
             let lane_y = some_or_return!(velocity_lane_y(ui, y));
-            some_or_return!(
-                crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
-                    .velocity_at_lane_y(lane_y)
+            (
+                some_or_return!(velocity_lane_drag_delta(grab_lane_y, lane_y)),
+                velocity_from_lane_drag(start_vel, grab_lane_y, lane_y),
             )
         }
+        None => (0, start_vel),
     };
     let port = some_or_return!(port);
     if note.is_empty() {
         return;
     }
-    let delta = i16::from(new_vel) - i16::from(start_vel);
-    let Some((ops, resolves)) = port.with_project(|project| {
-        let ops = velocity_drag_ops_for(project, &note, &selected, delta);
+    let delta = i16::try_from(delta.clamp(-1000, 1000)).unwrap_or(0);
+    let Some((ops, clamps, resolves)) = port.with_project(|project| {
+        let (ops, clamps) = velocity_drag_outcome_for(project, &note, &selected, delta);
         let resolves = if ops.is_empty() {
             note.parse::<yeban_model::EntityId>()
                 .ok()
@@ -3094,11 +3180,19 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
         } else {
             None
         };
-        (ops, resolves)
+        (ops, clamps, resolves)
     }) else {
         return;
     };
+    let clamp_disclosure = velocity_clamp_disclosure(clamps);
     if ops.is_empty() {
+        // 全选区已在限值上时没有 op，但钳制确实发生了：披露钳制本身，
+        // 不能只报通用的「没有变化」把相对差压缩藏起来。
+        if let Some(disclosure) = clamp_disclosure {
+            ui.set_roll_edit_status(disclosure.clone().into());
+            report_notice(ui, &disclosure, true);
+            return;
+        }
         let reason = match resolves {
             Some((_, _, old_vel)) if old_vel == new_vel => {
                 "力度调整没有生效：力度没有变化，没有可改动的对象"
@@ -3115,10 +3209,17 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
         report_roll_edit_rejected(ui, "力度调整被拒：模型拒绝了这一次提交（工程未改）");
         return;
     }
-    clear_own_rejection_status(ui);
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     let scroll = ui.get_roll_scroll_x();
     reproject_roll(ui, port, width, scroll);
+    // 批量钳制不得静默压缩相对差：状态栏 + toast 响亮披露受影响音数与限值；
+    // 未钳制时维持原有「成功清掉自己旧拒绝文案」行为，不误报。
+    if let Some(disclosure) = clamp_disclosure {
+        ui.set_roll_edit_status(disclosure.clone().into());
+        report_notice(ui, &disclosure, true);
+    } else {
+        clear_own_rejection_status(ui);
+    }
 }
 
 /// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**力度草稿（⛔ 不提交）。
@@ -4893,8 +4994,11 @@ pub(super) type ClipClipboardEntry = (
 );
 
 thread_local! {
-    /// 进程内片段剪贴板：**一组** `ClipPoolEntry`（含音符）＋ 来源摆放
-    pub(super) static CLIP_CLIPBOARD: std::cell::RefCell<Option<Vec<ClipClipboardEntry>>> =
+    /// 进程内片段剪贴板：**一组** `ClipPoolEntry`（含音符）＋ 来源摆放，
+    /// 以及来源工程采样率 Hz（T-FIX-2021230：跨工程粘贴换算/披露用）。
+    pub(super) static CLIP_CLIPBOARD: std::cell::RefCell<
+        Option<(Vec<ClipClipboardEntry>, u32)>,
+    > =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -5029,7 +5133,9 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
     if copied.is_empty() {
         return false;
     }
-    CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(copied));
+    CLIP_CLIPBOARD.with(|cell| {
+        *cell.borrow_mut() = Some((copied, project.sample_rate().hz()));
+    });
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     ui.set_clipboard_has_clip(true);
@@ -5076,6 +5182,75 @@ pub fn report_clipboard_paste_missing_asset(ui: &MainWindow, asset: &yeban_model
     );
 }
 
+/// 跨工程粘贴的采样偏移换算（T-FIX-2021230，纯函数）：`offset_samples`
+/// 是来源工程采样率下的帧数，原样落到不同采样率的目标工程会被按目标率
+/// 重新解释、时序静默偏移；按目标/来源比例换算保持时长语义，钳到
+/// `offset_samples` 合法上限。来源/目标任一未知（0）或同率时原样返回。
+#[must_use]
+pub fn clipboard_paste_rescale_offset_samples(
+    offset: Option<i32>,
+    source_hz: u32,
+    target_hz: u32,
+) -> Option<i32> {
+    let offset = offset?;
+    if source_hz == 0 || target_hz == 0 || source_hz == target_hz {
+        return Some(offset);
+    }
+    let scaled = (f64::from(offset) * f64::from(target_hz) / f64::from(source_hz)).round();
+    let max = f64::from(yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES);
+    Some(scaled.clamp(-max, max) as i32)
+}
+
+/// 跨工程粘贴采样率不一致的披露文案（T-FIX-2021230，纯函数）：同率、
+/// 任一未知，或既无音频条目也无采样偏移（不一致无可闻/时序影响）时
+/// `None`；否则点名两率与后果（重采样 / 偏移换算），不再静默接受。
+#[must_use]
+pub fn clipboard_paste_sample_rate_disclosure(
+    source_hz: u32,
+    target_hz: u32,
+    has_audio: bool,
+    has_offset: bool,
+) -> Option<String> {
+    if source_hz == 0 || target_hz == 0 || source_hz == target_hz || (!has_audio && !has_offset) {
+        return None;
+    }
+    let mut consequences = Vec::new();
+    if has_audio {
+        consequences.push("音频将按目标采样率重采样");
+    }
+    if has_offset {
+        consequences.push("片段采样偏移已按比例换算");
+    }
+    Some(format!(
+        "来源工程采样率 {source_hz} Hz 与目标工程 {target_hz} Hz 不一致：{}",
+        consequences.join("，")
+    ))
+}
+
+/// 粘贴前就地换算一组条目的采样偏移并给出披露文案（T-FIX-2021230）；
+/// 披露由调用方并入成功回执（本函数只改条目副本，不动剪贴板原件，
+/// 重复粘贴仍按来源率换算）。
+pub(super) fn clipboard_paste_prepare_entries(
+    entries: &mut [ClipClipboardEntry],
+    source_hz: u32,
+    target_hz: u32,
+) -> Option<String> {
+    let has_audio = entries.iter().any(|(entry, _, _, _)| {
+        matches!(
+            entry.content,
+            yeban_model::project::ClipContent::Audio { .. }
+        )
+    });
+    let has_offset = entries
+        .iter()
+        .any(|(_, placement, _, _)| placement.offset_samples.is_some_and(|offset| offset != 0));
+    for (_, placement, _, _) in entries.iter_mut() {
+        placement.offset_samples =
+            clipboard_paste_rescale_offset_samples(placement.offset_samples, source_hz, target_hz);
+    }
+    clipboard_paste_sample_rate_disclosure(source_hz, target_hz, has_audio, has_offset)
+}
+
 /// 一组剪贴板条目 ⇒ 待提交 ops（纯函数，有判据）：先做跨工程资产校验，
 /// 任一音频条目的资产不在目标工程 `assets` 中即整组拒绝
 /// （`Err(缺失哈希)`，不产出任何 ops、不建片段）；校验通过后按来源起点
@@ -5087,6 +5262,125 @@ pub enum ClipboardPasteError {
     MissingAsset(yeban_model::AssetHash),
     /// T-FIX-2020528：相对轨偏移落到轨道范围之外。
     TrackOutOfRange,
+    /// T-FIX-2021229：片段内容类型与目标轨类型不符（MIDI 片段落到
+    /// 音频/辅助/主总线轨，或音频片段落到 MIDI/辅助/主总线轨）。
+    TrackKindMismatch {
+        /// 片段内容要求的轨道类型（Midi / Audio）。
+        clip_kind: yeban_model::project::TrackKind,
+        /// 实际落点轨道类型。
+        track_kind: yeban_model::project::TrackKind,
+    },
+}
+
+/// 显示序轨道 ⇒ (id, 类型) 列表（粘贴落点解析与类型校验共用）。
+#[must_use]
+pub fn clipboard_paste_display_tracks(
+    project: &yeban_model::YebanProjectV1,
+) -> Vec<(yeban_model::EntityId, yeban_model::project::TrackKind)> {
+    project
+        .display_track_ids()
+        .into_iter()
+        .filter_map(|id| project.tracks.get(&id).map(|track| (id, track.kind)))
+        .collect()
+}
+
+/// 片段内容要求的轨道类型：MIDI 片段只落 MIDI 轨，音频片段只落音频轨。
+fn paste_clip_track_kind(
+    entry: &yeban_model::project::ClipPoolEntry,
+) -> yeban_model::project::TrackKind {
+    match entry.content {
+        yeban_model::project::ClipContent::Midi { .. } => yeban_model::project::TrackKind::Midi,
+        yeban_model::project::ClipContent::Audio { .. } => yeban_model::project::TrackKind::Audio,
+    }
+}
+
+/// 每条剪贴板条目的落点轨（id + 类型），与 `entries` 同序：首条来源轨
+/// 对齐锚点轨、其余保持相对轨偏移（T-FIX-2020528）；来源轨不在显示序
+/// 里（跨工程粘贴）时全部落到锚点轨。锚点不在显示序里或任一相对落点
+/// 越界 ⇒ `TrackOutOfRange` 整组拒绝。
+fn clipboard_paste_target_tracks(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+        yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
+    )],
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
+    anchor_track_id: yeban_model::EntityId,
+) -> Result<Vec<(yeban_model::EntityId, yeban_model::project::TrackKind)>, ClipboardPasteError> {
+    let anchor_index = display_tracks
+        .iter()
+        .position(|(id, _)| *id == anchor_track_id)
+        .ok_or(ClipboardPasteError::TrackOutOfRange)?;
+    let anchor_source_index = entries
+        .first()
+        .and_then(|(_, _, source, _)| display_tracks.iter().position(|(id, _)| id == source));
+    let mut targets = Vec::with_capacity(entries.len());
+    for (_, _, source, _) in entries {
+        let Some(anchor_source) = anchor_source_index else {
+            targets.push(display_tracks[anchor_index]);
+            continue;
+        };
+        let Some(source_index) = display_tracks.iter().position(|(id, _)| id == source) else {
+            return Err(ClipboardPasteError::TrackOutOfRange);
+        };
+        let target = anchor_index as i64 + (source_index as i64 - anchor_source as i64);
+        let index = usize::try_from(target)
+            .ok()
+            .filter(|index| *index < display_tracks.len())
+            .ok_or(ClipboardPasteError::TrackOutOfRange)?;
+        targets.push(display_tracks[index]);
+    }
+    Ok(targets)
+}
+
+/// 第一条与落点轨类型不符的条目（clip_kind, track_kind）；派发层据此
+/// 不以通用「粘贴未生效」回执覆盖具体拒绝原因（T-FIX-2021229）。
+#[must_use]
+pub fn clipboard_paste_kind_mismatch(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+        yeban_model::EntityId,
+        Option<yeban_model::PlacementCue>,
+    )],
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
+    anchor_track_id: yeban_model::EntityId,
+) -> Option<(
+    yeban_model::project::TrackKind,
+    yeban_model::project::TrackKind,
+)> {
+    let targets = clipboard_paste_target_tracks(entries, display_tracks, anchor_track_id).ok()?;
+    entries
+        .iter()
+        .zip(targets)
+        .find_map(|((entry, _, _, _), (_, track_kind))| {
+            let clip_kind = paste_clip_track_kind(entry);
+            (clip_kind != track_kind).then_some((clip_kind, track_kind))
+        })
+}
+
+/// 类型不符拒绝的用户可见原因（GUI/TUI 共用同一文案）。
+#[must_use]
+pub fn clipboard_paste_kind_mismatch_reason(
+    clip_kind: yeban_model::project::TrackKind,
+    track_kind: yeban_model::project::TrackKind,
+) -> String {
+    let clip_label = match clip_kind {
+        yeban_model::project::TrackKind::Midi => "MIDI 片段",
+        _ => "音频片段",
+    };
+    let track_label = match track_kind {
+        yeban_model::project::TrackKind::Midi => "MIDI 轨",
+        yeban_model::project::TrackKind::Audio => "音频轨",
+        yeban_model::project::TrackKind::AuxReturn => "辅助返回轨",
+        yeban_model::project::TrackKind::Master => "主总线轨",
+    };
+    let need_label = match clip_kind {
+        yeban_model::project::TrackKind::Midi => "MIDI 轨",
+        _ => "音频轨",
+    };
+    format!("{clip_label}不能粘贴到{track_label}，请先选中一条{need_label}再粘贴")
 }
 
 /// 一组剪贴板条目 ⇒ 待提交 ops：资产校验 + 相对轨落点（见上）。
@@ -5101,44 +5395,34 @@ pub fn clipboard_paste_ops_for_entries(
         yeban_model::AssetHash,
         yeban_model::project::AssetMetadata,
     >,
-    display_track_ids: &[yeban_model::EntityId],
+    display_tracks: &[(yeban_model::EntityId, yeban_model::project::TrackKind)],
     anchor_track_id: yeban_model::EntityId,
     anchor_tick: u64,
 ) -> Result<(Vec<yeban_model::ops::Op>, Vec<yeban_model::EntityId>), ClipboardPasteError> {
     if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
         return Err(ClipboardPasteError::MissingAsset(missing));
     }
-    // T-FIX-2020528：首条（主选中）来源轨为锚点，其余条目保持相对轨
-    // 偏移；来源轨不在当前工程显示序里（跨工程粘贴）时偏移按 0 处理，
-    // 全部落到锚点轨（旧行为）。任一落点越界整组拒绝。
-    let anchor_source_index = entries
-        .first()
-        .and_then(|(_, _, source, _)| display_track_ids.iter().position(|id| id == source));
-    let anchor_index = display_track_ids
-        .iter()
-        .position(|id| *id == anchor_track_id);
-    let target_track = |source: yeban_model::EntityId| -> Option<yeban_model::EntityId> {
-        let (Some(anchor_source), Some(anchor)) = (anchor_source_index, anchor_index) else {
-            return Some(anchor_track_id);
-        };
-        let source_index = display_track_ids.iter().position(|id| *id == source)?;
-        let target = anchor as i64 + (source_index as i64 - anchor_source as i64);
-        usize::try_from(target)
-            .ok()
-            .and_then(|index| display_track_ids.get(index).copied())
-    };
-    let mut sorted: Vec<_> = entries.iter().collect();
-    sorted.sort_by_key(|(_, placement, _, _)| placement.start_tick);
+    // T-FIX-2020528 相对轨落点 + T-FIX-2021229 落点轨类型校验：任一条目
+    // 内容类型与落点轨类型不符即整组拒绝，不产出任何 ops（跨工程粘贴
+    // 时来源轨不在显示序里、全部落锚点轨，同样校验锚点轨类型）。
+    let targets = clipboard_paste_target_tracks(entries, display_tracks, anchor_track_id)?;
+    if let Some((clip_kind, track_kind)) =
+        clipboard_paste_kind_mismatch(entries, display_tracks, anchor_track_id)
+    {
+        return Err(ClipboardPasteError::TrackKindMismatch {
+            clip_kind,
+            track_kind,
+        });
+    }
+    let mut sorted: Vec<_> = entries.iter().zip(targets).collect();
+    sorted.sort_by_key(|((_, placement, _, _), _)| placement.start_tick);
     let first_start = sorted
         .first()
-        .map(|(_, placement, _, _)| placement.start_tick)
+        .map(|((_, placement, _, _), _)| placement.start_tick)
         .unwrap_or(0);
     let mut ops = Vec::new();
     let mut new_ids = Vec::new();
-    for (entry, base, source_track_id, cue) in sorted {
-        let Some(track_id) = target_track(*source_track_id) else {
-            return Err(ClipboardPasteError::TrackOutOfRange);
-        };
+    for ((entry, base, _, cue), (track_id, _)) in sorted {
         let start_tick = anchor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
         let (mut entry_ops, placement_id) =
             clipboard_paste_ops_for_entry(entry, base, track_id, start_tick, cue.as_ref());
@@ -5154,10 +5438,14 @@ pub fn clipboard_paste(
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
-    let entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    let (mut entries, source_hz) =
+        some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
     if entries.is_empty() {
         return false;
     }
+    // T-FIX-2021230：跨工程采样率不一致时换算采样偏移；披露由派发层
+    // 并入成功回执（此处 toast 会被派发层覆盖）。
+    let _ = clipboard_paste_prepare_entries(&mut entries, source_hz, project.sample_rate().hz());
     // 缺资产先于目标轨校验响亮拒绝：派发层据同一谓词决定不以通用
     // 「粘贴未生效」toast 覆盖这里的具体原因。
     if let Some(missing) = clipboard_paste_missing_audio_asset(&entries, &project.assets) {
@@ -5174,7 +5462,7 @@ pub fn clipboard_paste(
     let (ops, new_ids) = match clipboard_paste_ops_for_entries(
         &entries,
         &project.assets,
-        &project.display_track_ids(),
+        &clipboard_paste_display_tracks(project),
         track_id,
         playhead_tick(ui),
     ) {
@@ -5188,6 +5476,17 @@ pub fn clipboard_paste(
                 ui,
                 "粘贴片段",
                 "相对轨偏移超出轨道范围，请先选中更靠上的轨道再粘贴",
+            );
+            return false;
+        }
+        Err(ClipboardPasteError::TrackKindMismatch {
+            clip_kind,
+            track_kind,
+        }) => {
+            report_rejected_with_reason(
+                ui,
+                "粘贴片段",
+                &clipboard_paste_kind_mismatch_reason(clip_kind, track_kind),
             );
             return false;
         }
@@ -5310,10 +5609,12 @@ mod paste_route_tests {
 mod clipboard_paste_asset_tests {
     use super::{
         ClipboardPasteError, clipboard_paste_missing_audio_asset, clipboard_paste_ops_for_entries,
+        clipboard_paste_prepare_entries, clipboard_paste_rescale_offset_samples,
+        clipboard_paste_sample_rate_disclosure,
     };
     use std::collections::BTreeMap;
     use yeban_model::project::{
-        AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig, MediaKind,
+        AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig, MediaKind, TrackKind,
     };
     use yeban_model::{AssetHash, EntityId};
 
@@ -5402,7 +5703,13 @@ mod clipboard_paste_asset_tests {
             Some(hash.clone())
         );
         let track = entries[0].2;
-        let result = clipboard_paste_ops_for_entries(&entries, &assets, &[track], track, 960);
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, TrackKind::Audio)],
+            track,
+            960,
+        );
         assert_eq!(result.err(), Some(ClipboardPasteError::MissingAsset(hash)));
     }
 
@@ -5413,9 +5720,14 @@ mod clipboard_paste_asset_tests {
         let assets = assets_with(&hash);
         assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
         let track = entries[0].2;
-        let (ops, new_ids) =
-            clipboard_paste_ops_for_entries(&entries, &assets, &[track], track, 960)
-                .expect("资产在位时粘贴应成功");
+        let (ops, new_ids) = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, TrackKind::Audio)],
+            track,
+            960,
+        )
+        .expect("资产在位时粘贴应成功");
         assert_eq!(ops.len(), 2, "AddClip + AddClipPlacement");
         assert_eq!(new_ids.len(), 1);
         let yeban_model::ops::Op::AddClip { clip } = &ops[0] else {
@@ -5433,9 +5745,14 @@ mod clipboard_paste_asset_tests {
         let assets = BTreeMap::new();
         assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
         let track = entries[0].2;
-        let (ops, new_ids) =
-            clipboard_paste_ops_for_entries(&entries, &assets, &[track], track, 960)
-                .expect("MIDI 粘贴不受资产校验影响");
+        let (ops, new_ids) = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, TrackKind::Midi)],
+            track,
+            960,
+        )
+        .expect("MIDI 粘贴不受资产校验影响");
         assert_eq!(ops.len(), 2);
         assert_eq!(new_ids.len(), 1);
     }
@@ -5447,7 +5764,11 @@ mod clipboard_paste_asset_tests {
         let track_a = EntityId::new();
         let track_b = EntityId::new();
         let track_c = EntityId::new();
-        let display = [track_a, track_b, track_c];
+        let display = [
+            (track_a, TrackKind::Midi),
+            (track_b, TrackKind::Midi),
+            (track_c, TrackKind::Midi),
+        ];
         let mut first = midi_entry();
         first.2 = track_a;
         let mut second = midi_entry();
@@ -5485,9 +5806,14 @@ mod clipboard_paste_asset_tests {
         });
         let track = entry.2;
         let entries = vec![entry];
-        let (ops, new_ids) =
-            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), &[track], track, 960)
-                .expect("带 cue 粘贴应成功");
+        let (ops, new_ids) = clipboard_paste_ops_for_entries(
+            &entries,
+            &BTreeMap::new(),
+            &[(track, TrackKind::Midi)],
+            track,
+            960,
+        )
+        .expect("带 cue 粘贴应成功");
         assert_eq!(
             ops.len(),
             3,
@@ -5512,14 +5838,159 @@ mod clipboard_paste_asset_tests {
     }
 
     #[test]
+    fn cross_project_paste_rescales_offset_and_discloses_rate_mismatch() {
+        // T-FIX-2021230：44.1k 工程复制（offset 441 帧 = 10ms）粘到 48k
+        // 工程，偏移须换算为 480 帧保持时长，且回执披露两率不一致。
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(441), 44_100, 48_000),
+            Some(480)
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(-441), 44_100, 48_000),
+            Some(-480)
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(None, 44_100, 48_000),
+            None
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(441), 48_000, 48_000),
+            Some(441)
+        );
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(441), 0, 48_000),
+            Some(441)
+        );
+        // 换算超合法上限时钳到上限，不产出会被模型拒绝的摆放。
+        assert_eq!(
+            clipboard_paste_rescale_offset_samples(Some(4_800), 44_100, 192_000),
+            Some(4_800)
+        );
+        let disclosure = clipboard_paste_sample_rate_disclosure(44_100, 48_000, true, true)
+            .expect("不一致且有音频/偏移时必须披露");
+        assert!(disclosure.contains("44100"), "{disclosure}");
+        assert!(disclosure.contains("48000"), "{disclosure}");
+        assert!(disclosure.contains("重采样"), "{disclosure}");
+        assert_eq!(
+            clipboard_paste_sample_rate_disclosure(48_000, 48_000, true, true),
+            None
+        );
+        assert_eq!(
+            clipboard_paste_sample_rate_disclosure(44_100, 48_000, false, false),
+            None
+        );
+        let offset_only = clipboard_paste_sample_rate_disclosure(44_100, 48_000, false, true)
+            .expect("仅偏移时也须披露换算");
+        assert!(!offset_only.contains("重采样"), "{offset_only}");
+        // 端到端：prepare 换算后 builder 产出的摆放带换算后偏移。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let mut entries = vec![audio_entry(hash.clone())];
+        entries[0].1.offset_samples = Some(441);
+        let assets = assets_with(&hash);
+        let disclosure = clipboard_paste_prepare_entries(&mut entries, 44_100, 48_000);
+        assert!(disclosure.is_some());
+        let track = entries[0].2;
+        let (ops, _) = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(track, yeban_model::project::TrackKind::Audio)],
+            track,
+            960,
+        )
+        .expect("资产在位时粘贴应成功");
+        let yeban_model::ops::Op::AddClipPlacement { placement, .. } = &ops[1] else {
+            panic!("第二步应为 AddClipPlacement，实测 {:?}", ops[1]);
+        };
+        assert_eq!(placement.offset_samples, Some(480));
+    }
+
+    #[test]
     fn mixed_group_with_one_missing_asset_is_rejected_wholly() {
         // 混合组任一音频缺资产即整组拒绝，不部分粘贴 MIDI 条目。
         let hash = AssetHash::of_bytes(b"source-project-audio");
         let entries = vec![midi_entry(), audio_entry(hash.clone())];
         let track = entries[0].2;
-        let result =
-            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), &[track], track, 960);
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &BTreeMap::new(),
+            &[(track, TrackKind::Midi)],
+            track,
+            960,
+        );
         assert_eq!(result.err(), Some(ClipboardPasteError::MissingAsset(hash)));
+    }
+
+    #[test]
+    fn midi_clip_paste_onto_audio_track_is_rejected_without_ops() {
+        // T-FIX-2021229：跨工程复制的 MIDI 片段粘到音频轨必须整组拒绝，
+        // 不产出任何 ops（旧行为直接落盘成音频轨上的 MIDI 片段）。
+        let entries = vec![midi_entry()];
+        let anchor = EntityId::new();
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &BTreeMap::new(),
+            &[(anchor, TrackKind::Audio)],
+            anchor,
+            960,
+        );
+        assert_eq!(
+            result.err(),
+            Some(ClipboardPasteError::TrackKindMismatch {
+                clip_kind: TrackKind::Midi,
+                track_kind: TrackKind::Audio,
+            })
+        );
+    }
+
+    #[test]
+    fn audio_clip_paste_onto_midi_track_is_rejected_without_ops() {
+        // T-FIX-2021229 反向：资产在位的音频片段粘到 MIDI 轨同样拒绝。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![audio_entry(hash.clone())];
+        let assets = assets_with(&hash);
+        let anchor = EntityId::new();
+        let result = clipboard_paste_ops_for_entries(
+            &entries,
+            &assets,
+            &[(anchor, TrackKind::Midi)],
+            anchor,
+            960,
+        );
+        assert_eq!(
+            result.err(),
+            Some(ClipboardPasteError::TrackKindMismatch {
+                clip_kind: TrackKind::Audio,
+                track_kind: TrackKind::Midi,
+            })
+        );
+    }
+
+    #[test]
+    fn relative_offset_landing_on_wrong_kind_rejects_whole_group() {
+        // T-FIX-2021229：相对轨偏移使第二条落到音频轨时整组拒绝，
+        // 第一条（落点合法）也不部分粘贴。
+        let track_a = EntityId::new();
+        let track_b = EntityId::new();
+        let track_c = EntityId::new();
+        let display = [
+            (track_a, TrackKind::Midi),
+            (track_b, TrackKind::Midi),
+            (track_c, TrackKind::Audio),
+        ];
+        let mut first = midi_entry();
+        first.2 = track_a;
+        let mut second = midi_entry();
+        second.2 = track_b;
+        let entries = vec![first, second];
+        let result =
+            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), &display, track_b, 0);
+        assert_eq!(
+            result.err(),
+            Some(ClipboardPasteError::TrackKindMismatch {
+                clip_kind: TrackKind::Midi,
+                track_kind: TrackKind::Audio,
+            })
+        );
     }
 }
 
@@ -5550,16 +6021,32 @@ pub fn clipboard_paste_from_context(
             // 缺资产拒绝已由 clipboard_paste 给出具体原因，不以通用回执覆盖。
             let missing_asset = !ok
                 && CLIP_CLIPBOARD.with(|cell| {
-                    cell.borrow().as_ref().is_some_and(|entries| {
+                    cell.borrow().as_ref().is_some_and(|(entries, _)| {
                         clipboard_paste_missing_audio_asset(entries, &project.assets).is_some()
                     })
                 });
-            if !missing_asset {
+            // 类型不符拒绝已由 clipboard_paste 给出具体原因，同样不覆盖。
+            let kind_mismatch = !ok
+                && selected_track_id(ui)
+                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                    .is_some_and(|anchor| {
+                        CLIP_CLIPBOARD.with(|cell| {
+                            cell.borrow().as_ref().is_some_and(|(entries, _)| {
+                                clipboard_paste_kind_mismatch(
+                                    entries,
+                                    &clipboard_paste_display_tracks(project),
+                                    anchor,
+                                )
+                                .is_some()
+                            })
+                        })
+                    });
+            if !missing_asset && !kind_mismatch {
                 // T-FIX-2020598：粘贴联动复制了 placement cue 时披露条数
                 // 与编号与原件相同这一事实，请按需改号。
                 let pasted_cues = if ok {
                     CLIP_CLIPBOARD.with(|cell| {
-                        cell.borrow().as_ref().map_or(0, |entries| {
+                        cell.borrow().as_ref().map_or(0, |(entries, _)| {
                             entries
                                 .iter()
                                 .filter(|(_, _, _, cue)| cue.is_some())
@@ -5569,16 +6056,47 @@ pub fn clipboard_paste_from_context(
                 } else {
                     0
                 };
-                if pasted_cues > 0 {
-                    report_notice(
+                // T-FIX-2021230：采样率不一致披露并入成功回执，不静默接受。
+                let rate_disclosure = if ok {
+                    CLIP_CLIPBOARD.with(|cell| {
+                        cell.borrow().as_ref().and_then(|(entries, source_hz)| {
+                            clipboard_paste_sample_rate_disclosure(
+                                *source_hz,
+                                project.sample_rate().hz(),
+                                entries.iter().any(|(entry, _, _, _)| {
+                                    matches!(
+                                        entry.content,
+                                        yeban_model::project::ClipContent::Audio { .. }
+                                    )
+                                }),
+                                entries.iter().any(|(_, placement, _, _)| {
+                                    placement.offset_samples.is_some_and(|offset| offset != 0)
+                                }),
+                            )
+                        })
+                    })
+                } else {
+                    None
+                };
+                match (pasted_cues > 0, rate_disclosure) {
+                    (true, Some(disclosure)) => report_notice(
+                        ui,
+                        &format!(
+                            "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号；{disclosure}）"
+                        ),
+                        false,
+                    ),
+                    (true, None) => report_notice(
                         ui,
                         &format!(
                             "[剪贴板] 已粘贴片段（含 {pasted_cues} 条 placement cue，编号与原件相同，请按需改号）"
                         ),
                         false,
-                    );
-                } else {
-                    report_clipboard(ui, ClipboardVerb::Paste, ok);
+                    ),
+                    (false, Some(disclosure)) => {
+                        report_notice(ui, &format!("[剪贴板] 已粘贴片段（{disclosure}）"), false)
+                    }
+                    (false, None) => report_clipboard(ui, ClipboardVerb::Paste, ok),
                 }
             }
             ok
@@ -11533,11 +12051,12 @@ pub fn build_main_window_with_console_tab(
 
 /// T-FIX-210：编辑**成功**后清掉本单自己写的拒绝文案（⛔ 不碰其他通道的提示）。
 pub(super) fn clear_own_rejection_status(ui: &MainWindow) {
-    const OWN_PREFIXES: [&str; 9] = [
+    const OWN_PREFIXES: [&str; 10] = [
         "选区已到边界",
         "模型拒绝：选区",
         "音符拖动被拒",
         "时值调整",
+        "力度批量调整",
         "力度调整",
         "力度恢复",
         "建音符",
@@ -12801,6 +13320,133 @@ mod wave_n_roll_tests {
     }
 
     #[test]
+    fn velocity_lane_drag_delta_depends_on_displacement_not_grabbed_bar() {
+        // Selection [40, 70, 110]; grab the low bar (lane y 36) or the high
+        // bar (lane y 16) and drag the same 10px down: identical delta and
+        // identical selection result (T-FIX-2021400).
+        let apply = |delta: i32| -> Vec<i32> {
+            [40, 70, 110]
+                .iter()
+                .map(|vel| (vel + delta).clamp(0, 127))
+                .collect()
+        };
+        let from_low = velocity_lane_drag_delta(36.0, 46.0).expect("finite");
+        let from_high = velocity_lane_drag_delta(16.0, 26.0).expect("finite");
+        assert_eq!(from_low, -45);
+        assert_eq!(from_low, from_high);
+        assert_eq!(apply(from_low), vec![0, 25, 65]);
+        assert_eq!(apply(from_low), apply(from_high));
+        // Extreme drags reach the selection limits from either grab bar.
+        let up_low = velocity_lane_drag_delta(36.0, 36.0 - 170.0).expect("finite");
+        let up_high = velocity_lane_drag_delta(16.0, 16.0 - 170.0).expect("finite");
+        assert_eq!(apply(up_low), vec![127, 127, 127]);
+        assert_eq!(apply(up_low), apply(up_high));
+        let down_low = velocity_lane_drag_delta(36.0, 36.0 + 170.0).expect("finite");
+        let down_high = velocity_lane_drag_delta(16.0, 16.0 + 170.0).expect("finite");
+        assert_eq!(apply(down_low), vec![0, 0, 0]);
+        assert_eq!(apply(down_low), apply(down_high));
+    }
+
+    #[test]
+    fn velocity_lane_drag_small_displacement_does_not_jump() {
+        // Grabbing below the bar top keeps the grab offset: no displacement
+        // and a sub-pixel nudge both leave the velocity unchanged, for a
+        // single note as well as the grabbed note of a selection.
+        assert_eq!(velocity_from_lane_drag(40, 36.0, 36.0), 40);
+        assert_eq!(velocity_from_lane_drag(110, 30.0, 30.0), 110);
+        assert_eq!(velocity_from_lane_drag(110, 30.0, 29.9), 110);
+        assert_eq!(velocity_from_lane_drag(40, 36.0, 36.1), 40);
+    }
+
+    #[test]
+    fn velocity_zero_bars_keep_hit_area_and_drag_back_up() {
+        // T-FIX-2021402: three notes dragged to velocity 0 must keep a
+        // non-empty bar hit area at the lane bottom (single and multi
+        // select), and dragging up from there must raise velocity again.
+        // Before the fix the bar height was 0 and the hit test (plus the
+        // velocity>0 gate in velocity_bar_at) made recovery impossible.
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let mut notes = std::collections::BTreeMap::new();
+        let mut ids = Vec::new();
+        for i in 0..3_u64 {
+            let mut note = MidiNote::new(EntityId::new(), i * 480, 60, 480);
+            note.velocity = 0;
+            ids.push(note.id);
+            notes.insert(note.id, note);
+        }
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "Test".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Synth".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        let placement = ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 1440,
+            ..ClipPlacement::default()
+        };
+        track.clips.insert(placement.id, placement);
+        project.tracks.insert(track_id, track);
+
+        let view = ViewState::from_project(&project).expect("project view");
+        assert_eq!(view.notes.len(), 3);
+        let geometry = crate::bridge::VelocityLaneGeometry::roll_velocity_lane();
+        // Minimum-height marker spans lane y 34..40; grab its middle.
+        assert_eq!(
+            geometry.bar_height(0.0),
+            crate::bridge::VELOCITY_BAR_MIN_HEIGHT_PX
+        );
+        let grab_y = geometry.lane_height
+            - crate::bridge::VELOCITY_LANE_BOTTOM_MARGIN_PX
+            - crate::bridge::VELOCITY_BAR_MIN_HEIGHT_PX / 2.0;
+        for (index, note) in view.notes.iter().enumerate() {
+            assert_eq!(note.velocity, 0);
+            let hit = view.velocity_bar_hit_test(
+                0.0,
+                2000.0,
+                geometry.offset_x + note.x + geometry.bar_width / 2.0,
+                grab_y,
+                geometry,
+            );
+            assert_eq!(
+                hit,
+                Some(index),
+                "zero-velocity bar {index} must be hittable"
+            );
+        }
+        // The marker alone does not change the value; dragging up does.
+        assert_eq!(velocity_from_lane_drag(0, grab_y, grab_y), 0);
+        assert_eq!(velocity_from_lane_drag(0, grab_y, grab_y - 10.0), 45);
+        let delta = velocity_lane_drag_delta(grab_y, grab_y - 10.0).expect("finite");
+        let selected: Vec<String> = ids.iter().map(EntityId::to_canonical_string).collect();
+        let delta = i16::try_from(delta).expect("drag delta fits i16");
+        let ops = velocity_drag_ops_for(&project, &selected[0], &selected, delta);
+        assert_eq!(ops.len(), 3, "multi-select drag from 0 raises every note");
+        assert!(ops.iter().all(|op| matches!(
+            op,
+            yeban_model::ops::Op::ModifyNoteVelocity {
+                old_vel: 0,
+                new_vel: 45,
+                ..
+            }
+        )));
+        let single = velocity_drag_ops_for(&project, &selected[0], &selected[..1], delta);
+        assert_eq!(single.len(), 1, "single-note drag from 0 raises that note");
+    }
+
+    #[test]
     fn velocity_drag_ops_apply_delta_to_all_selected_notes() {
         let mut project = YebanProjectV1::default();
         let track_id = EntityId::new();
@@ -12851,6 +13497,121 @@ mod wave_n_roll_tests {
             yeban_model::ops::Op::ModifyNoteVelocity { note_id, new_vel: 105, .. }
                 if *note_id == id2
         )));
+    }
+
+    #[test]
+    fn velocity_batch_drag_clamp_disclosure_counts_and_silence() {
+        // T-FIX-2021401: multi-select velocity batch drag clamps per note;
+        // the clamp must be disclosed loudly, never silently compress the
+        // relative differences, and an unclamped drag must not false-report.
+        let project_with = |velocities: &[u8]| {
+            let mut project = YebanProjectV1::default();
+            let track_id = EntityId::new();
+            let clip_id = EntityId::new();
+            let mut notes = std::collections::BTreeMap::new();
+            let mut selected = Vec::new();
+            for (index, velocity) in velocities.iter().enumerate() {
+                let mut note = MidiNote::new(
+                    EntityId::new(),
+                    u64::try_from(index).unwrap_or(0) * 480,
+                    60,
+                    480,
+                );
+                note.velocity = *velocity;
+                selected.push(note.id.to_canonical_string());
+                notes.insert(note.id, note);
+            }
+            project.clip_pool.insert(
+                clip_id,
+                ClipPoolEntry {
+                    id: clip_id,
+                    name: "Test".to_owned(),
+                    content: ClipContent::Midi { notes },
+                },
+            );
+            let mut track = TrackV3 {
+                id: track_id,
+                name: "Synth".to_owned(),
+                kind: TrackKind::Midi,
+                ..TrackV3::default()
+            };
+            let placement = ClipPlacement {
+                id: EntityId::new(),
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 1920,
+                ..ClipPlacement::default()
+            };
+            track.clips.insert(placement.id, placement);
+            project.tracks.insert(track_id, track);
+            (project, selected)
+        };
+        let outcome = |velocities: &[u8], delta: i16| {
+            let (project, selected) = project_with(velocities);
+            let (ops, clamps) = velocity_drag_outcome_for(&project, &selected[0], &selected, delta);
+            let mut new_vels: Vec<u8> = ops
+                .iter()
+                .filter_map(|op| match op {
+                    yeban_model::ops::Op::ModifyNoteVelocity { new_vel, .. } => Some(*new_vel),
+                    _ => None,
+                })
+                .collect();
+            new_vels.sort_unstable();
+            (new_vels, clamps, velocity_clamp_disclosure(clamps))
+        };
+
+        // Partial top clamp: [40, 70, 110] + 45 -> [85, 115, 127], one note.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], 45);
+        assert_eq!(vels, vec![85, 115, 127]);
+        assert_eq!(
+            clamps,
+            VelocityClampCounts {
+                at_max: 1,
+                at_min: 0
+            }
+        );
+        let disclosure = disclosure.expect("partial top clamp must disclose");
+        assert!(disclosure.contains('1'), "{disclosure}");
+        assert!(disclosure.contains("127"), "{disclosure}");
+
+        // Full top clamp: every note pinned at 127, all three counted.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], 100);
+        assert_eq!(vels, vec![127, 127, 127]);
+        assert_eq!(clamps.at_max, 3);
+        assert!(disclosure.expect("full top clamp").contains('3'));
+
+        // Partial bottom clamp: [40, 70, 110] - 83 -> [0, 0, 27], two notes.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], -83);
+        assert_eq!(vels, vec![0, 0, 27]);
+        assert_eq!(
+            clamps,
+            VelocityClampCounts {
+                at_max: 0,
+                at_min: 2
+            }
+        );
+        let disclosure = disclosure.expect("partial bottom clamp must disclose");
+        assert!(disclosure.contains('2'), "{disclosure}");
+        assert!(disclosure.contains('0'), "{disclosure}");
+
+        // Full bottom clamp: all zero, all three counted.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], -200);
+        assert_eq!(vels, vec![0, 0, 0]);
+        assert_eq!(clamps.at_min, 3);
+        assert!(disclosure.is_some());
+
+        // A note already at the limit produces no op but still counts:
+        // [127, 40] + 10 -> [127, 50] compresses the gap and must disclose.
+        let (vels, clamps, disclosure) = outcome(&[127, 40], 10);
+        assert_eq!(vels, vec![50]);
+        assert_eq!(clamps.at_max, 1);
+        assert!(disclosure.is_some());
+
+        // Unclamped batch drag: no disclosure, no false report.
+        let (vels, clamps, disclosure) = outcome(&[40, 70, 110], 10);
+        assert_eq!(vels, vec![50, 80, 120]);
+        assert_eq!(clamps, VelocityClampCounts::default());
+        assert!(disclosure.is_none());
     }
 
     #[test]

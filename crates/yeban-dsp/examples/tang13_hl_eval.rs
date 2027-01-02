@@ -129,7 +129,8 @@ fn analyze(buf: &[f32], weak_slice: (usize, usize), strong_slice: (usize, usize)
     let a600 = (core::f32::consts::TAU * 600.0 / SR).min(0.9);
     let a2200 = (core::f32::consts::TAU * 2200.0 / SR).min(0.9);
     let a6000 = (core::f32::consts::TAU * 6000.0 / SR).min(0.9);
-    let (mut e_tot, mut e_lo, mut e_mid, mut e_hi, mut e_air) = (1e-12_f64, 1e-12, 1e-12, 1e-12, 1e-12);
+    let (mut e_tot, mut e_lo, mut e_mid, mut e_hi, mut e_air) =
+        (1e-12_f64, 1e-12, 1e-12, 1e-12, 1e-12);
     for &x in buf {
         lp600 += a600 * (x - lp600);
         lp2200 += a2200 * (x - lp2200);
@@ -225,14 +226,14 @@ fn render_tang_sheng(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
 
     // 段落: (duration_s, breath, &[pipe_indices]) —— 完整展示单管 + 纯五/纯四/八度合竹
     let segs: &[(f32, f32, &[usize])] = &[
-        (0.80, 0.44, &[0]),          // 弱奏单管 D4
-        (0.75, 0.72, &[1, 4]),       // 合竹纯五 E4+B4
-        (0.85, 0.80, &[2, 5, 7]),    // 合竹五+八 G4+D5+G5
-        (0.75, 0.76, &[3, 5]),       // 合竹纯四 A4+D5
-        (0.85, 0.82, &[0, 5, 8]),    // 饱满三管合竹 D4+D5+A5
-        (0.80, 0.56, &[3, 6]),       // 收句纯五 A4+E5
-        (0.95, 0.68, &[0, 3, 5]),    // 终结合竹 D4+A4+D5
-        (0.55, 0.00, &[]),           // 尾音释放
+        (0.80, 0.44, &[0]),       // 弱奏单管 D4
+        (0.75, 0.72, &[1, 4]),    // 合竹纯五 E4+B4
+        (0.85, 0.80, &[2, 5, 7]), // 合竹五+八 G4+D5+G5
+        (0.75, 0.76, &[3, 5]),    // 合竹纯四 A4+D5
+        (0.85, 0.82, &[0, 5, 8]), // 饱满三管合竹 D4+D5+A5
+        (0.80, 0.56, &[3, 6]),    // 收句纯五 A4+E5
+        (0.95, 0.68, &[0, 3, 5]), // 终结合竹 D4+A4+D5
+        (0.55, 0.00, &[]),        // 尾音释放
     ];
     let total: usize = segs.iter().map(|s| (s.0 * SR) as usize).sum();
     let mut out = Vec::with_capacity(total);
@@ -262,7 +263,11 @@ fn render_tang_sheng(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
             out.push(y);
         }
     }
-    (out, ((0.20 * SR) as usize, (0.70 * SR) as usize), ((1.75 * SR) as usize, (2.35 * SR) as usize))
+    (
+        out,
+        ((0.20 * SR) as usize, (0.70 * SR) as usize),
+        ((1.75 * SR) as usize, (2.35 * SR) as usize),
+    )
 }
 
 fn render_tang_fangxiang(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -276,15 +281,15 @@ fn render_tang_fangxiang(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)
         eng.params.output_drive = (eng.params.output_drive * p_at(p, 5, 1.0)).clamp(1.2, 6.5);
     }
     let notes: &[(f32, f32, f32)] = &[
-        (0.00, 587.33, 0.42), // D5 弱点睛
-        (0.75, 659.25, 0.65), // E5
-        (1.40, 783.99, 0.85), // G5
-        (2.05, 880.00, 0.92), // A5 强句首
+        (0.00, 587.33, 0.42),  // D5 弱点睛
+        (0.75, 659.25, 0.65),  // E5
+        (1.40, 783.99, 0.85),  // G5
+        (2.05, 880.00, 0.92),  // A5 强句首
         (2.70, 1174.66, 0.88), // D6
-        (3.15, 880.00, 0.72), // A5
-        (3.50, 783.99, 0.76), // G5
-        (3.85, 659.25, 0.80), // E5
-        (4.25, 587.33, 0.90), // D5 句尾收束
+        (3.15, 880.00, 0.72),  // A5
+        (3.50, 783.99, 0.76),  // G5
+        (3.85, 659.25, 0.80),  // E5
+        (4.25, 587.33, 0.90),  // D5 句尾收束
     ];
     let total = (6.0 * SR) as usize;
     let mut out = Vec::with_capacity(total);
@@ -298,7 +303,11 @@ fn render_tang_fangxiang(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.02 * SR) as usize, (0.45 * SR) as usize), ((2.06 * SR) as usize, (2.55 * SR) as usize))
+    (
+        out,
+        ((0.02 * SR) as usize, (0.45 * SR) as usize),
+        ((2.06 * SR) as usize, (2.55 * SR) as usize),
+    )
 }
 
 fn render_drum<E>(
@@ -309,8 +318,7 @@ fn render_drum<E>(
     total_s: f32,
     weak_w: (f32, f32),
     strong_w: (f32, f32),
-) -> (Vec<f32>, (usize, usize), (usize, usize))
-{
+) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let total = (total_s * SR) as usize;
     let mut out = Vec::with_capacity(total);
     let mut next_i = 0usize;
@@ -355,22 +363,34 @@ fn render_tang_jiegu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let mut k = 0usize;
     while t < 3.65 {
         let vel = (0.45 + 0.45 * ((t - 1.85) / 1.80)).min(0.92);
-        let f = if k % 2 == 0 { 205.0 } else { 222.0 };
+        let f = if k.is_multiple_of(2) { 205.0 } else { 222.0 };
         pat.push((t, f, vel));
         t += step;
         step = (step * 0.89).max(0.048);
         k += 1;
     }
     pat.push((3.72, 198.0, 0.96)); // 青山峰重落
-    render_drum(&mut eng, |e, f, v| e.strike(f, v), |e| e.tick(), &pat, 4.6, (0.05, 0.35), (0.85, 1.18))
+    render_drum(
+        &mut eng,
+        |e, f, v| e.strike(f, v),
+        |e| e.tick(),
+        &pat,
+        4.6,
+        (0.05, 0.35),
+        (0.85, 1.18),
+    )
 }
 
 fn render_tang_maoyuangu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let mut eng = CoupledTangMaoyuanguEngine::new(SR);
     if !p.is_empty() {
         eng.set_hl_scales(
-            p_at(p, 0, 1.0), p_at(p, 1, 1.0), p_at(p, 2, 1.0),
-            p_at(p, 3, 1.0), p_at(p, 4, 1.0), p_at(p, 5, 1.0),
+            p_at(p, 0, 1.0),
+            p_at(p, 1, 1.0),
+            p_at(p, 2, 1.0),
+            p_at(p, 3, 1.0),
+            p_at(p, 4, 1.0),
+            p_at(p, 5, 1.0),
         );
     }
     let pat = &[
@@ -381,15 +401,27 @@ fn render_tang_maoyuangu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)
         (2.35, 98.0, 0.78),
         (2.75, 94.0, 0.94),
     ];
-    render_drum(&mut eng, |e, f, v| e.strike(f, v), |e| e.tick(), pat, 3.8, (0.05, 0.48), (0.70, 1.18))
+    render_drum(
+        &mut eng,
+        |e, f, v| e.strike(f, v),
+        |e| e.tick(),
+        pat,
+        3.8,
+        (0.05, 0.48),
+        (0.70, 1.18),
+    )
 }
 
 fn render_tang_dutangu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let mut eng = CoupledTangDutanguEngine::new(SR);
     if !p.is_empty() {
         eng.set_hl_scales(
-            p_at(p, 0, 1.0), p_at(p, 1, 1.0), p_at(p, 2, 1.0),
-            p_at(p, 3, 1.0), p_at(p, 4, 1.0), p_at(p, 5, 1.0),
+            p_at(p, 0, 1.0),
+            p_at(p, 1, 1.0),
+            p_at(p, 2, 1.0),
+            p_at(p, 3, 1.0),
+            p_at(p, 4, 1.0),
+            p_at(p, 5, 1.0),
         );
     }
     let pat = &[
@@ -402,15 +434,27 @@ fn render_tang_dutangu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) 
         (1.60, 282.0, 0.90),
         (1.95, 265.0, 0.92),
     ];
-    render_drum(&mut eng, |e, f, v| e.strike(f, v), |e| e.tick(), pat, 2.8, (0.05, 0.30), (0.40, 0.66))
+    render_drum(
+        &mut eng,
+        |e, f, v| e.strike(f, v),
+        |e| e.tick(),
+        pat,
+        2.8,
+        (0.05, 0.30),
+        (0.40, 0.66),
+    )
 }
 
 fn render_tang_dalagu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let mut eng = CoupledTangDalaguEngine::new(SR);
     if !p.is_empty() {
         eng.set_hl_scales(
-            p_at(p, 0, 1.0), p_at(p, 1, 1.0), p_at(p, 2, 1.0),
-            p_at(p, 3, 1.0), p_at(p, 4, 1.0), p_at(p, 5, 1.0),
+            p_at(p, 0, 1.0),
+            p_at(p, 1, 1.0),
+            p_at(p, 2, 1.0),
+            p_at(p, 3, 1.0),
+            p_at(p, 4, 1.0),
+            p_at(p, 5, 1.0),
         );
     }
     let pat = &[
@@ -422,15 +466,27 @@ fn render_tang_dalagu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
         (1.96, 150.0, 0.92),
         (2.40, 146.0, 0.90),
     ];
-    render_drum(&mut eng, |e, f, v| e.strike(f, v), |e| e.tick(), pat, 3.3, (0.05, 0.38), (0.50, 0.88))
+    render_drum(
+        &mut eng,
+        |e, f, v| e.strike(f, v),
+        |e| e.tick(),
+        pat,
+        3.3,
+        (0.05, 0.38),
+        (0.50, 0.88),
+    )
 }
 
 fn render_tang_jilougu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let mut eng = CoupledTangJilouguEngine::new(SR);
     if !p.is_empty() {
         eng.set_hl_scales(
-            p_at(p, 0, 1.0), p_at(p, 1, 1.0), p_at(p, 2, 1.0),
-            p_at(p, 3, 1.0), p_at(p, 4, 1.0), p_at(p, 5, 1.0),
+            p_at(p, 0, 1.0),
+            p_at(p, 1, 1.0),
+            p_at(p, 2, 1.0),
+            p_at(p, 3, 1.0),
+            p_at(p, 4, 1.0),
+            p_at(p, 5, 1.0),
         );
     }
     let pat = &[
@@ -443,7 +499,15 @@ fn render_tang_jilougu(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) 
         (1.34, 352.0, 0.92),
         (1.65, 330.0, 0.94),
     ];
-    render_drum(&mut eng, |e, f, v| e.strike(f, v), |e| e.tick(), pat, 2.5, (0.05, 0.25), (0.35, 0.56))
+    render_drum(
+        &mut eng,
+        |e, f, v| e.strike(f, v),
+        |e| e.tick(),
+        pat,
+        2.5,
+        (0.05, 0.25),
+        (0.35, 0.56),
+    )
 }
 
 fn render_tang_zheng(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -485,7 +549,11 @@ fn render_tang_zheng(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.08 * SR) as usize, (0.55 * SR) as usize), ((2.18 * SR) as usize, (2.68 * SR) as usize))
+    (
+        out,
+        ((0.08 * SR) as usize, (0.55 * SR) as usize),
+        ((2.18 * SR) as usize, (2.68 * SR) as usize),
+    )
 }
 
 fn render_tang_ruanxian(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -526,7 +594,11 @@ fn render_tang_ruanxian(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize))
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.08 * SR) as usize, (0.55 * SR) as usize), ((2.18 * SR) as usize, (2.62 * SR) as usize))
+    (
+        out,
+        ((0.08 * SR) as usize, (0.55 * SR) as usize),
+        ((2.18 * SR) as usize, (2.62 * SR) as usize),
+    )
 }
 
 fn render_jet_wind(
@@ -569,11 +641,19 @@ fn render_jet_wind(
                 vib_ref_pressure: 0.0,
                 finger_slap_impulse: 0.0,
             };
-            let (l, r) = if is_paixiao { px.tick(&ctrl) } else { dx.tick(&ctrl) };
+            let (l, r) = if is_paixiao {
+                px.tick(&ctrl)
+            } else {
+                dx.tick(&ctrl)
+            };
             out.push(0.5 * (l + r));
         }
     }
-    (out, ((0.25 * SR) as usize, (0.75 * SR) as usize), ((1.95 * SR) as usize, (2.55 * SR) as usize))
+    (
+        out,
+        ((0.25 * SR) as usize, (0.75 * SR) as usize),
+        ((1.95 * SR) as usize, (2.55 * SR) as usize),
+    )
 }
 
 fn render_tang_paixiao(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -634,7 +714,11 @@ fn render_tang_tongbo(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
         let (l, r) = eng.process_sample();
         out.push(0.5 * (l + r));
     }
-    (out, ((0.06 * SR) as usize, (0.34 * SR) as usize), ((0.87 * SR) as usize, (1.45 * SR) as usize))
+    (
+        out,
+        ((0.06 * SR) as usize, (0.34 * SR) as usize),
+        ((0.87 * SR) as usize, (1.45 * SR) as usize),
+    )
 }
 
 fn render_tang_bei(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -679,7 +763,11 @@ fn render_tang_bei(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
             out.push(0.5 * (l + r));
         }
     }
-    (out, ((0.25 * SR) as usize, (0.85 * SR) as usize), ((1.20 * SR) as usize, (2.00 * SR) as usize))
+    (
+        out,
+        ((0.25 * SR) as usize, (0.85 * SR) as usize),
+        ((1.20 * SR) as usize, (2.00 * SR) as usize),
+    )
 }
 
 fn render_by_name(name: &str, p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
@@ -724,56 +812,159 @@ fn run_audit() {
 
     test_wind_reed("tang_sheng", &[293.66, 392.00, 440.00, 587.33], &mut |hz| {
         let mut e = CoupledTangShengEngine::new(SR);
-        let ctrl = SuonaControl { breath_pressure: 0.78, fingering_hz: hz, open_holes: 3, lip_bend: 0.0, vocal_formant_hz: 960.0, flutter: 0.0, tongue_contact: 0.0 };
-        (0..24_000).map(|_| { let (l, r) = e.tick(&ctrl); 0.5 * (l + r) }).collect()
+        let ctrl = SuonaControl {
+            breath_pressure: 0.78,
+            fingering_hz: hz,
+            open_holes: 3,
+            lip_bend: 0.0,
+            vocal_formant_hz: 960.0,
+            flutter: 0.0,
+            tongue_contact: 0.0,
+        };
+        (0..24_000)
+            .map(|_| {
+                let (l, r) = e.tick(&ctrl);
+                0.5 * (l + r)
+            })
+            .collect()
     });
     test_wind_reed("tang_bei", &[196.00, 220.00, 261.63, 293.66], &mut |hz| {
         let mut e = CoupledTangBeiEngine::new(SR);
-        let ctrl = SuonaControl { breath_pressure: 0.80, fingering_hz: hz, open_holes: 0, lip_bend: 0.0, vocal_formant_hz: 460.0, flutter: 0.0, tongue_contact: 0.0 };
-        (0..24_000).map(|_| { let (l, r) = e.tick(&ctrl); 0.5 * (l + r) }).collect()
+        let ctrl = SuonaControl {
+            breath_pressure: 0.80,
+            fingering_hz: hz,
+            open_holes: 0,
+            lip_bend: 0.0,
+            vocal_formant_hz: 460.0,
+            flutter: 0.0,
+            tongue_contact: 0.0,
+        };
+        (0..24_000)
+            .map(|_| {
+                let (l, r) = e.tick(&ctrl);
+                0.5 * (l + r)
+            })
+            .collect()
     });
-    test_wind_reed("tang_paixiao", &[392.00, 440.00, 587.33, 783.99], &mut |hz| {
-        let mut e = CoupledTangPaixiaoEngine::new(SR, CoupledTangPaixiaoEngine::default_params());
-        let ctrl = JetWindControl { breath_pressure: 0.78, target_hz: hz, embouchure_tightness: 0.56, tongue_valve: 0.0, flutter_depth: 0.0, vib_ref_pressure: 0.0, finger_slap_impulse: 0.0 };
-        (0..24_000).map(|_| { let (l, r) = e.tick(&ctrl); 0.5 * (l + r) }).collect()
-    });
-    test_wind_reed("tang_dongxiao", &[261.63, 293.66, 392.00, 523.25], &mut |hz| {
-        let mut e = CoupledTangDongxiaoEngine::new(SR, CoupledTangDongxiaoEngine::default_params());
-        let ctrl = JetWindControl { breath_pressure: 0.78, target_hz: hz, embouchure_tightness: 0.42, tongue_valve: 0.0, flutter_depth: 0.0, vib_ref_pressure: 0.0, finger_slap_impulse: 0.0 };
-        (0..24_000).map(|_| { let (l, r) = e.tick(&ctrl); 0.5 * (l + r) }).collect()
-    });
+    test_wind_reed(
+        "tang_paixiao",
+        &[392.00, 440.00, 587.33, 783.99],
+        &mut |hz| {
+            let mut e =
+                CoupledTangPaixiaoEngine::new(SR, CoupledTangPaixiaoEngine::default_params());
+            let ctrl = JetWindControl {
+                breath_pressure: 0.78,
+                target_hz: hz,
+                embouchure_tightness: 0.56,
+                tongue_valve: 0.0,
+                flutter_depth: 0.0,
+                vib_ref_pressure: 0.0,
+                finger_slap_impulse: 0.0,
+            };
+            (0..24_000)
+                .map(|_| {
+                    let (l, r) = e.tick(&ctrl);
+                    0.5 * (l + r)
+                })
+                .collect()
+        },
+    );
+    test_wind_reed(
+        "tang_dongxiao",
+        &[261.63, 293.66, 392.00, 523.25],
+        &mut |hz| {
+            let mut e =
+                CoupledTangDongxiaoEngine::new(SR, CoupledTangDongxiaoEngine::default_params());
+            let ctrl = JetWindControl {
+                breath_pressure: 0.78,
+                target_hz: hz,
+                embouchure_tightness: 0.42,
+                tongue_valve: 0.0,
+                flutter_depth: 0.0,
+                vib_ref_pressure: 0.0,
+                finger_slap_impulse: 0.0,
+            };
+            (0..24_000)
+                .map(|_| {
+                    let (l, r) = e.tick(&ctrl);
+                    0.5 * (l + r)
+                })
+                .collect()
+        },
+    );
     test_wind_reed("tang_zheng", &[196.00, 293.66, 440.00, 587.33], &mut |hz| {
         let mut e = CoupledTangZhengEngine::new(SR);
         e.pluck(hz, 0.85);
-        (0..24_000).map(|_| { let (l, r) = e.process_sample(); 0.5 * (l + r) }).collect()
+        (0..24_000)
+            .map(|_| {
+                let (l, r) = e.process_sample();
+                0.5 * (l + r)
+            })
+            .collect()
     });
-    test_wind_reed("tang_ruanxian", &[146.83, 220.00, 329.63, 440.00], &mut |hz| {
-        let mut e = CoupledTangRuanxianEngine::new(SR);
-        e.pluck(hz, 0.85);
-        (0..24_000).map(|_| { let (l, r) = e.process_sample(); 0.5 * (l + r) }).collect()
-    });
-    test_wind_reed("tang_fangxiang", &[440.00, 587.33, 880.00, 1174.66], &mut |hz| {
-        let mut e = CoupledTangFangxiangEngine::new(SR);
-        e.strike(hz, 0.85);
-        (0..24_000).map(|_| { let (l, r) = e.process_sample(); 0.5 * (l + r) }).collect()
-    });
+    test_wind_reed(
+        "tang_ruanxian",
+        &[146.83, 220.00, 329.63, 440.00],
+        &mut |hz| {
+            let mut e = CoupledTangRuanxianEngine::new(SR);
+            e.pluck(hz, 0.85);
+            (0..24_000)
+                .map(|_| {
+                    let (l, r) = e.process_sample();
+                    0.5 * (l + r)
+                })
+                .collect()
+        },
+    );
+    test_wind_reed(
+        "tang_fangxiang",
+        &[440.00, 587.33, 880.00, 1174.66],
+        &mut |hz| {
+            let mut e = CoupledTangFangxiangEngine::new(SR);
+            e.strike(hz, 0.85);
+            (0..24_000)
+                .map(|_| {
+                    let (l, r) = e.process_sample();
+                    0.5 * (l + r)
+                })
+                .collect()
+        },
+    );
 
     // 2. Full phrase headroom & QA audit on all 13
     let all = [
-        "tang_sheng", "tang_fangxiang", "tang_jiegu",
-        "tang_zheng", "tang_ruanxian", "tang_paixiao", "tang_dongxiao", "tang_tongbo",
-        "tang_maoyuangu", "tang_dutangu", "tang_dalagu", "tang_jilougu", "tang_bei",
+        "tang_sheng",
+        "tang_fangxiang",
+        "tang_jiegu",
+        "tang_zheng",
+        "tang_ruanxian",
+        "tang_paixiao",
+        "tang_dongxiao",
+        "tang_tongbo",
+        "tang_maoyuangu",
+        "tang_dutangu",
+        "tang_dalagu",
+        "tang_jilougu",
+        "tang_bei",
     ];
     for name in all {
         let (buf, w, s) = render_by_name(name, &[]);
         let m = analyze(&buf, w, s);
         println!(
             "PHRASE {name:<15} | pk={:.4} pin={} choke={} dyn={:4.1}dB sw={:4.1}dB lo={:5.1} mid={:5.1} hi={:5.1} air={:5.1} tail={:5.1}",
-            m.dry_pk, m.pinned, m.choke, m.dyn_db, m.sw_db, m.lo_db, m.mid_db, m.hi_db, m.air_db, m.tail_db
+            m.dry_pk,
+            m.pinned,
+            m.choke,
+            m.dyn_db,
+            m.sw_db,
+            m.lo_db,
+            m.mid_db,
+            m.hi_db,
+            m.air_db,
+            m.tail_db
         );
     }
 }
-
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -819,16 +1010,37 @@ fn main() {
         let m = analyze(&buf, w, s);
         println!(
             "{{\"inst\":\"{}\",\"dry_pk\":{:.5},\"pinned\":{},\"dc\":{:.6},\"choke\":{},\"dyn_db\":{:.3},\"sw_db\":{:.3},\"lo_db\":{:.3},\"mid_db\":{:.3},\"hi_db\":{:.3},\"air_db\":{:.3},\"tail_db\":{:.3}}}",
-            inst, m.dry_pk, m.pinned, m.dc, m.choke, m.dyn_db, m.sw_db, m.lo_db, m.mid_db, m.hi_db, m.air_db, m.tail_db
+            inst,
+            m.dry_pk,
+            m.pinned,
+            m.dc,
+            m.choke,
+            m.dyn_db,
+            m.sw_db,
+            m.lo_db,
+            m.mid_db,
+            m.hi_db,
+            m.air_db,
+            m.tail_db
         );
         return;
     }
     if let Some(pos) = args.iter().position(|a| a == "--showcase") {
         let out_path = &args[pos + 1];
         let all = [
-            "tang_sheng", "tang_fangxiang", "tang_jiegu",
-            "tang_zheng", "tang_ruanxian", "tang_paixiao", "tang_dongxiao", "tang_tongbo",
-            "tang_maoyuangu", "tang_dutangu", "tang_dalagu", "tang_jilougu", "tang_bei",
+            "tang_sheng",
+            "tang_fangxiang",
+            "tang_jiegu",
+            "tang_zheng",
+            "tang_ruanxian",
+            "tang_paixiao",
+            "tang_dongxiao",
+            "tang_tongbo",
+            "tang_maoyuangu",
+            "tang_dutangu",
+            "tang_dalagu",
+            "tang_jilougu",
+            "tang_bei",
         ];
         let gap = vec![0.0_f32; (0.55 * SR) as usize];
         let mut full = Vec::new();
@@ -839,7 +1051,13 @@ fn main() {
             let dur = buf.len() as f32 / SR;
             println!(
                 "SHOWCASE {:<15} | {:05.1}s..{:05.1}s ({:4.1}s) | pk={:.4} pin={} choke={}",
-                name, cursor, cursor + dur, dur, m.dry_pk, m.pinned, m.choke
+                name,
+                cursor,
+                cursor + dur,
+                dur,
+                m.dry_pk,
+                m.pinned,
+                m.choke
             );
             full.extend_from_slice(&buf);
             full.extend_from_slice(&gap);

@@ -420,3 +420,35 @@ fn render_master_single_output_legacy_call_shape_is_unchanged() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// T-FIX-2021305 / ISS-MYCCPGBG-CEB2FA：批量子项非法（扩展名与 format
+/// 不符等 guard 类）必须整批预检拒绝，合法前项不得先落盘。
+#[test]
+fn render_master_outputs_illegal_item_rejects_whole_batch_before_any_write() {
+    let dir = scratch_dir("batch-illegal-item");
+    let (_project, mut domain) = open_seed_project(&dir);
+    let good = dir.join("good.wav").display().to_string();
+    let bad = dir.join("bad.mp3").display().to_string();
+    let fault = run_tool_fault(
+        &mut domain,
+        "yeban_render_master",
+        json!({
+            "format": "wav",
+            "outputs": [
+                {"path": good, "startTick": 0, "endTick": 960},
+                {"path": bad, "startTick": 960, "endTick": 1920}
+            ]
+        }),
+    );
+    let (_code, _message, data) = fault_parts(&fault);
+    assert_eq!(data["index"].as_u64(), Some(1), "{data}");
+    assert!(
+        !Path::new(&good).exists(),
+        "legal first item must not be written when a later item is illegal"
+    );
+    assert!(
+        !Path::new(&bad).exists(),
+        "illegal item must not be written"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

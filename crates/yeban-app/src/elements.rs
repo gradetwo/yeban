@@ -883,6 +883,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             &[
                 ("lessons-drawer", Region, "教学课程抽屉"),
                 ("lessons-close-button", Button, "关闭教学课程"),
+                ("lessons-scrollbar", Slider, "教学课程列表垂直滚动条（内容超出时可见）"),
                 ("lesson-step-progress", Text, "实测进度"),
                 ("lesson-feedback", Text, "检查反馈"),
                 ("lesson-check-step-button", Button, "完成本步（检查）"),
@@ -3509,6 +3510,179 @@ mod tests {
                     .iter()
                     .any(|line| line.trim() == wiring),
                 "{id} must pin `{wiring}` on its accessible Rectangle"
+            );
+        }
+    }
+
+    /// T-FIX-2021352: 标记改名两个输入框（内联与溢出层）的 Enter
+    /// 提交都须无条件把草稿转发宿主，空名由宿主与纯空格同一口径
+    /// 响亮拒绝；内联框此前以非空守卫吞掉空名提交、只关编辑框
+    /// 零反馈。任一 accepted 块恢复非空守卫或宿主空名提示缺失，
+    /// 本判据变红。
+    #[test]
+    fn marker_rename_enter_forwards_empty_draft_to_host_rejection() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        for field in [
+            "transport-marker-rename-field",
+            "transport-overflow-marker-rename-field",
+        ] {
+            let field_at = transport_bar
+                .find(&format!("accessible-id: \"{field}\""))
+                .unwrap_or_else(|| panic!("transport_bar.slint missing {field}"));
+            let after_field = &transport_bar[field_at..];
+            let accepted_at = after_field
+                .find("accepted => {")
+                .unwrap_or_else(|| panic!("{field} missing accepted handler"));
+            let accepted = &after_field[accepted_at..];
+            // accepted 块本体远短于此窗口；守卫若恢复必在块首出现。
+            let accepted_block = &accepted[..accepted.len().min(600)];
+            assert!(
+                accepted_block.contains("root.marker-rename(root.marker-rename-draft);"),
+                "{field} accepted must forward the draft to the host"
+            );
+            assert!(
+                !accepted_block.contains("marker-rename-draft != \"\""),
+                "{field} accepted must not guard on a non-empty draft: \
+                 an empty submit would close silently with no feedback"
+            );
+        }
+        let host = include_str!("host/devices_transport.rs");
+        assert!(
+            host.contains("new_label.trim().is_empty()") && host.contains("标记名称不能为空"),
+            "host marker rename must loudly reject empty and blank names"
+        );
+    }
+
+    /// T-FIX-2021354: 零宽名重命名与同 tick 新增标记此前只报
+    /// 「被模型拒绝了」泛化黑话。宿主须在提交前按情形给具体原因
+    /// 与可操作指引：零宽/不可见名、首尾空格名、同 tick 已有标记
+    /// （新增与移动共用点名提示）。任一预检或文案缺失，本判据变红；
+    /// 正常路径不受影响由模型层 marker 测试覆盖。
+    #[test]
+    fn marker_rejection_reasons_are_specific_not_generic() {
+        let host = include_str!("host/devices_transport.rs");
+        for needle in [
+            "has_visible_base(&new_label)",
+            "is_invisible_or_control",
+            "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。",
+            "标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。",
+            "report_marker_tick_occupied",
+            "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。",
+        ] {
+            assert!(
+                host.contains(needle),
+                "host marker actions must give the specific rejection reason: {needle}"
+            );
+        }
+        // 新增与移动两条路径都须走同 tick 点名提示，而非泛化回执。
+        assert_eq!(
+            host.matches("report_marker_tick_occupied(&ui").count(),
+            2,
+            "marker add and move must both name the occupying marker"
+        );
+    }
+
+    /// T-FIX-2021355: 打开标记重命名编辑（内联入口与溢出层输入框
+    /// 获焦）都须通知宿主锁定目标标记身份，提交只消费锁定身份；
+    /// 任一 begin 通知或宿主锁定消费缺失，播放中跨标记提交会漂移
+    /// 改错标记，本判据变红。
+    #[test]
+    fn marker_begin_notification_wiring_pin() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        let enter_at = transport_bar
+            .find("public function enter-marker-rename-edit()")
+            .expect("transport_bar.slint missing enter-marker-rename-edit");
+        let enter_block = &transport_bar[enter_at..transport_bar.len().min(enter_at + 600)];
+        assert!(
+            enter_block.contains("root.marker-rename-begin();"),
+            "opening inline marker rename must lock the target identity"
+        );
+        let overflow_at = transport_bar
+            .find("transport-overflow-marker-rename-field")
+            .expect("transport_bar.slint missing overflow rename field");
+        let overflow_block =
+            &transport_bar[overflow_at..transport_bar.len().min(overflow_at + 900)];
+        assert!(
+            overflow_block.contains("focus-gained => {")
+                && overflow_block.contains("root.marker-rename-begin();"),
+            "focusing the overflow rename field must lock the target identity"
+        );
+        let app = include_str!("../ui/app.slint");
+        assert!(
+            app.contains("marker-rename-begin => { root.marker-rename-begin(); }"),
+            "app.slint must forward marker-rename-begin to the host"
+        );
+        let host = include_str!("host/devices_transport.rs");
+        assert!(
+            host.contains("ui.on_marker_rename_begin({")
+                && host.contains("rename_lock.borrow_mut().take()")
+                && host.contains("marker_rename_submit_id(&project.markers, locked, from)"),
+            "host must lock on begin and submit only the locked marker"
+        );
+    }
+
+    /// T-FIX-2020875: 播放标记改名输入框收到 Ctrl/Cmd+V 时须先让宿主
+    /// 预检剪贴板字符数（4000/5000 超长粘贴在进入 TextInput 前拦截并报
+    /// 上限），草稿变更也须经宿主字符校验回退上一合法值，避免超长文本
+    /// 触发 Slint TextInput/parley 光标坐标链的 euclid cast panic（exit 101）。
+    #[test]
+    fn marker_rename_long_paste_guard_wiring_pin() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        for needle in [
+            "changed marker-rename-draft => {",
+            "root.marker-rename-validate(root.marker-rename-draft)",
+            "root.marker-rename-draft = root.marker-rename-last-valid;",
+            "root.marker-rename-last-valid = \"\";",
+        ] {
+            assert!(
+                transport_bar.contains(needle),
+                "marker rename draft guard missing in transport_bar.slint: {needle}"
+            );
+        }
+        for field in [
+            "transport-marker-rename-field",
+            "transport-overflow-marker-rename-field",
+        ] {
+            let field_at = transport_bar
+                .find(&format!("accessible-id: \"{field}\""))
+                .unwrap_or_else(|| panic!("transport_bar.slint missing {field}"));
+            let after_field = &transport_bar[field_at..];
+            let key_at = after_field
+                .find("key-pressed(event) => {")
+                .unwrap_or_else(|| panic!("{field} missing key-pressed handler"));
+            let block = &after_field[key_at..after_field.len().min(key_at + 1600)];
+            assert!(
+                block.contains("root.marker-rename-paste-check() ? accept : reject;"),
+                "{field} must block overlong clipboard paste before TextInput insertion"
+            );
+            assert!(
+                block.contains("event.text == \"v\" || event.text == \"V\""),
+                "{field} paste guard must match Ctrl/Cmd+V"
+            );
+        }
+        let app = include_str!("../ui/app.slint");
+        for needle in [
+            "callback marker-rename-paste-check() -> bool;",
+            "callback marker-rename-validate(string) -> bool;",
+            "return root.marker-rename-paste-check();",
+            "return root.marker-rename-validate(value);",
+        ] {
+            assert!(
+                app.contains(needle),
+                "app.slint must forward marker rename guard: {needle}"
+            );
+        }
+        let host = include_str!("host/devices_transport.rs");
+        for needle in [
+            "ui.on_marker_rename_validate({",
+            "ui.on_marker_rename_paste_check({",
+            "marker_rename_overlong_chars(&text)",
+            "arboard::Clipboard::new().ok()?.get_text().ok()",
+            "marker_rename_paste_4000_and_5000_chars_rejected_with_limit",
+        ] {
+            assert!(
+                host.contains(needle),
+                "host marker rename guard missing: {needle}"
             );
         }
     }

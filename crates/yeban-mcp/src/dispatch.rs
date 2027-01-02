@@ -1794,6 +1794,35 @@ fn response_facts(value: &Value) -> Map<String, Value> {
                 facts.insert(key.to_owned(), Value::from(count));
             }
         }
+        // T-FIX-2021332 (ISS-MYCE78EL-E212C0): per-item batch placement
+        // results are structured disclosure, not a scalar fact; promote
+        // them (bounded at the source) so structuredContent-only clients
+        // see placementId/success/cue/overlap identity instead of only
+        // aggregate counts and comma-joined warningCodes.
+        let results_source = data
+            .get("placementResults")
+            .filter(|results| results.as_array().is_some_and(|items| !items.is_empty()))
+            .map(|results| (data, results))
+            .or_else(|| {
+                data.get("preview")
+                    .and_then(Value::as_object)
+                    .and_then(|preview| {
+                        preview
+                            .get("placementResults")
+                            .filter(|results| {
+                                results.as_array().is_some_and(|items| !items.is_empty())
+                            })
+                            .map(|results| (preview, results))
+                    })
+            });
+        if let Some((source, results)) = results_source {
+            facts.insert("placementResults".to_owned(), results.clone());
+            for key in ["placementResultCount", "placementResultsTruncated"] {
+                if let Some(value) = source.get(key) {
+                    facts.insert(key.to_owned(), value.clone());
+                }
+            }
+        }
         if let Some(warnings) = response_warnings(data) {
             facts.insert("warningCount".to_owned(), Value::from(warnings.len()));
             let codes: Vec<String> = warnings
@@ -1983,6 +2012,18 @@ fn contains_cjk(text: &str) -> bool {
         .any(|ch| matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF))
 }
 
+fn contains_kana(text: &str) -> bool {
+    text.chars()
+        .any(|ch| matches!(ch as u32, 0x3040..=0x30FF | 0x31F0..=0x31FF))
+}
+
+/// Simplified-Chinese-only characters that are not used by Japanese kanji:
+/// catches Chinese suffixes appended to Japanese prose (T-FIX-2020823).
+fn contains_simplified_only(text: &str) -> bool {
+    const SIMPLIFIED_ONLY: &str = "这们说时为对开关过还进动发经现实维统处务误须调换样执绝该请让从无见证书据类结构单选项图标轨设备间长错败试验复删创载储导废弃确认询权乐节范围应答态总价变运输连续编辑组线补览读写录网络码减";
+    text.chars().any(|ch| SIMPLIFIED_ONLY.contains(ch))
+}
+
 fn prose_needs_fallback(text: &str, locale: Locale) -> bool {
     match locale {
         Locale::ZhCn => {
@@ -1992,7 +2033,11 @@ fn prose_needs_fallback(text: &str, locale: Locale) -> bool {
                 && text.chars().filter(char::is_ascii_alphabetic).count() >= 8
                 && text.split_whitespace().count() >= 2
         }
-        Locale::JaJp => false,
+        Locale::JaJp => {
+            // Pure Chinese has no kana; mixed Japanese + Chinese suffix is caught by
+            // characters that only exist in simplified Chinese.
+            contains_cjk(text) && (!contains_kana(text) || contains_simplified_only(text))
+        }
         _ => contains_cjk(text),
     }
 }
@@ -2009,8 +2054,11 @@ fn collect_untranslated(value: &Value, locale: Locale, path: &str, out: &mut Vec
                 let prose_key = match key.as_str() {
                     "note" => true,
                     "action" => path.ends_with("nextStep"),
+                    "reason" => true,
                     "detail" | "hint" | "message" | "expected" => {
-                        path.contains("error") || path.contains("warnings[")
+                        path.contains("error")
+                            || path.contains("warning")
+                            || path.contains("warnings[")
                     }
                     _ => false,
                 };
@@ -2244,7 +2292,9 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
         pairs.extend(
             facts
                 .iter()
-                .filter(|(key, _)| !LEAD_KEYS.contains(&key.as_str()))
+                .filter(|(key, _)| {
+                    !LEAD_KEYS.contains(&key.as_str()) && key.as_str() != "placementResults"
+                })
                 .map(|(key, item)| format!("{key}={}", fact_text(item))),
         );
         if value
@@ -2387,7 +2437,67 @@ fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject
         );
     }
     data.insert("stateUnchanged".to_owned(), Value::from(true));
+    // T-FIX-2021318 / ISS-MYCCL21W-C99D58: a batch render preview with any
+    // failed item mirrors the real apply (top-level error carrying the
+    // per-item results), never status=success with
+    // wouldChangeState=true while preview.ok is false.
+    // wouldChangeState reflects whether any item would actually write.
+    let batch_failure = if preview.get("batch").and_then(Value::as_bool) == Some(true)
+        && preview.get("ok").and_then(Value::as_bool) == Some(false)
+    {
+        let summary = preview.get("batchSummary");
+        let succeeded = summary
+            .and_then(|summary| summary.get("succeeded"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let failed = summary
+            .and_then(|summary| summary.get("failed"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let first = preview
+            .get("outputs")
+            .and_then(Value::as_array)
+            .and_then(|outputs| {
+                outputs
+                    .iter()
+                    .find(|entry| entry.get("success").and_then(Value::as_bool) != Some(true))
+            });
+        let code = first
+            .and_then(|entry| entry.pointer("/error/code"))
+            .and_then(Value::as_str)
+            .and_then(|code| {
+                tools::ErrorCode::ALL
+                    .iter()
+                    .copied()
+                    .find(|candidate| candidate.as_str() == code)
+            })
+            .unwrap_or(tools::ErrorCode::RenderFailed);
+        let first_index = first
+            .and_then(|entry| entry.get("index"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let first_message = first
+            .and_then(|entry| entry.pointer("/error/message"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        Some((code, succeeded, failed, first_index, first_message))
+    } else {
+        None
+    };
     data.insert("preview".to_owned(), preview);
+    if let Some((code, succeeded, failed, first_index, first_message)) = batch_failure {
+        data.insert("wouldChangeState".to_owned(), Value::from(succeeded > 0));
+        let requested = succeeded + failed;
+        return Ok(crate::tools::ToolResponse::Failure {
+            code,
+            message: format!(
+                "批量渲染 dryRun 预览 {requested} 项：{succeeded} 项可落盘，{failed} 项将失败（首个失败第 {first_index} 项：{first_message}）；逐项结果见 data.preview.outputs[]，本次未写任何文件"
+            ),
+            data: Some(Value::Object(data)),
+        }
+        .to_value());
+    }
     Ok(crate::tools::ToolResponse::success(Value::Object(data)).to_value())
 }
 

@@ -5633,6 +5633,9 @@ msgstr "Unfreeze failed: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "Track is already frozen: no repeat bake, and the project is unchanged"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "Track is not frozen yet: nothing to unfreeze, and the project is unchanged"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Freeze bake skipped: track \"{}\" was not baked and falls back to the live source; reason: {}"
 
@@ -7997,6 +8000,9 @@ msgstr "Deleting the selected tracks was rejected: {}"
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "Deleted {} selected tracks (Ctrl+Z to undo)"
 
+msgid "已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）"
+msgstr "Changed color for {} selected tracks (Ctrl+Z to undo)"
+
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Inserted meter at bar {}: {} (initial meter unchanged)"
 
@@ -8713,6 +8719,9 @@ msgstr "Channels accept only 1 / 2: {} (1 = mono, 2 = stereo)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "Range start tick {} must be less than end tick {} (empty [startTick, endTick) ranges are rejected)"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "Range start frame {} must be less than end frame {} (empty [startFrame, endFrame) ranges are rejected)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "Explicit fixed length of {} frames conflicts with range end frame {}: the end exceeds the explicit length"
 
@@ -8867,3 +8876,87 @@ msgstr "about {} unpacked"
 msgid "{} · {} 个文件"
 msgstr "{} · {} files"
 
+msgid "分轨导出失败（实现级）: {}"
+msgstr "Stem export failed (implementation error): {}"
+
+msgid "已清理旧分轨 {} 条"
+msgstr "Cleaned up {} stale stem file(s)"
+
+msgid "残留旧分轨文件 {} 个"
+msgstr "{} stale stem file(s) remain"
+
+
+msgid "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。"
+msgstr "Marker name must contain visible text and no zero-width or invisible characters; not renamed. Please use visible text."
+
+msgid "标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。"
+msgstr "Marker name cannot start or end with spaces; not renamed. Remove the leading and trailing spaces and try again."
+
+msgid "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。"
+msgstr "{} didn't take effect: a marker named “{}” already exists here (tick {}). Choose another position, or rename or delete the existing marker first."
+
+msgid "写第一段旋律"
+msgstr "Write your first melody"
+
+msgid "新建一条 MIDI 轨、创建片段，在钢琴卷帘里写出一段两小节的旋律。"
+msgstr "Create a MIDI track and a clip, then write a two-bar melody in the piano roll."
+
+msgid "编第一条鼓轨"
+msgstr "Write your first drum track"
+
+msgid "用一条 MIDI 轨和 GM 鼓音高，排出一段两小节的基础节奏。"
+msgstr "Use a MIDI track and GM drum pitches to lay out a basic two-bar groove."
+
+msgid "工业级单曲 · 第 1 关：曲式骨架与防注水"
+msgstr "Pro single · Stage 1: Song structure without filler"
+
+msgid "先定段落结构（前奏/主歌/副歌）再写核心动机，拒绝 4 小节无限循环注水。"
+msgstr "Plan the sections (intro, verse, chorus) before writing the core motif; no endless four-bar loop filler."
+
+msgid "工业级单曲 · 第 2 关：曲风律动与多轨织体"
+msgstr "Pro single · Stage 2: Genre groove and multi-track texture"
+
+msgid "组建鼓组、低音/808、和声/主奏三层完整织体，并用律动模板打破机械量化。"
+msgstr "Build a full three-layer texture of drums, bass/808 and harmony or lead, and use groove templates to break mechanical quantization."
+
+msgid "工业级单曲 · 第 3 关：录音与人声/采样融合"
+msgstr "Pro single · Stage 3: Recording, vocals and samples"
+
+msgid "引入真实音频轨或人声采样，配合锁调修音与空间效果融入编曲。"
+msgstr "Bring in real audio tracks or vocal samples and blend them into the arrangement with key-locked pitch correction and spatial effects."
+
+msgid "工业级单曲 · 第 4 关：混音平衡与动态呼吸"
+msgstr "Pro single · Stage 4: Mix balance and dynamic breathing"
+
+msgid "分轨清理 250–500 Hz 淤积、建立低频侧链与动态起伏，消除全曲香肠化。"
+msgstr "Clean up 250–500 Hz mud track by track, set up low-end sidechaining and dynamic movement, and stop the whole song sounding like a sausage."
+
+msgid "工业级单曲 · 第 5 关：母带达标与多终端翻译"
+msgstr "Pro single · Stage 5: Mastering targets and playback translation"
+
+msgid "用控制室 PHN/CAR/PA 与 -14 LUFS 预览完成声学翻译检查，通过发行前五维体检。"
+msgstr "Use the control room PHN/CAR/PA checks and the -14 LUFS preview to verify playback translation, then pass the five-dimension pre-release check."
+
+msgid "已完成"
+msgstr "Completed"
+
+msgid "未开始"
+msgstr "Not started"
+
+msgid "进行中 · 第 {} 步"
+msgstr "In progress · step {}"
+
+msgid "已过 {} 步"
+msgstr "{} step(s) done"
+
+msgid "这条轨已经在上方最近的文件夹里了"
+msgstr "This track is already inside the nearest folder above"
+
+msgid "这条轨上方没有文件夹轨"
+msgstr "There is no folder track above this track"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Velocity batch adjust: {} note(s) clamped at the maximum 127; relative velocity differences were compressed"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Velocity batch adjust: {} note(s) clamped at the minimum 0; relative velocity differences were compressed"

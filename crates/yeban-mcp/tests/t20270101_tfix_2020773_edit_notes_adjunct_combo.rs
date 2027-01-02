@@ -591,3 +591,152 @@ fn source_start_neighboring_combinations_and_move_resize_with_loop_stay_green() 
     let _ = run_tool(&mut domain, "yeban_close_project", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
 }
+/// ISS-MYAR0YOB-7BA492 (T-FIX-2020816): a pending `sourceStart` proposal
+/// must stay orthogonal to later mainline placement edits (move / resize /
+/// offset / fade / muted): list_proposals reports no conflict, audition and
+/// merge both succeed preserving both sides, and undo/redo of the merge only
+/// rolls back the source-start field without clobbering mainline edits.
+#[test]
+fn source_start_proposal_merges_after_orthogonal_mainline_placement_edits() {
+    for case in ["move", "resize", "offset", "fade", "muted"] {
+        let dir = scratch_dir(&format!("source-start-orthogonal-{case}"));
+        let mut domain = open_project(&dir);
+        let track_id = first_content_track(&mut domain);
+        let (clip_id, placement_id) = import_audio_placement(&mut domain, &dir, &track_id, 0);
+
+        let proposed = run_tool(
+            &mut domain,
+            "yeban_edit_notes",
+            json!({
+                "trackId": track_id,
+                "clipId": clip_id,
+                "autoMerge": false,
+                "ops": [],
+                "placement": {
+                    "kind": "sourceStart",
+                    "placementId": placement_id,
+                    "sourceStartSamples": 120
+                }
+            }),
+        );
+        let proposal_id = proposed["proposal"]["proposalId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{case}: proposalId missing: {proposed}"))
+            .to_owned();
+
+        let mainline_args = match case {
+            "move" => json!({
+                "trackId": track_id,
+                "clipId": clip_id,
+                "autoMerge": true,
+                "ops": [],
+                "placement": { "kind": "move", "placementId": placement_id, "startTick": 480 }
+            }),
+            "resize" => json!({
+                "trackId": track_id,
+                "clipId": clip_id,
+                "autoMerge": true,
+                "ops": [],
+                "placement": { "kind": "resize", "placementId": placement_id, "durationTicks": 600 }
+            }),
+            "offset" => json!({
+                "trackId": track_id,
+                "clipId": clip_id,
+                "autoMerge": true,
+                "ops": [{
+                    "kind": "setClipPlacementOffset",
+                    "trackId": track_id,
+                    "placementId": placement_id,
+                    "offsetSamples": 100
+                }]
+            }),
+            "fade" => json!({
+                "trackId": track_id,
+                "clipId": clip_id,
+                "autoMerge": true,
+                "ops": [{
+                    "kind": "setClipPlacementFade",
+                    "trackId": track_id,
+                    "placementId": placement_id,
+                    "fadeInTicks": 48,
+                    "fadeOutTicks": 48
+                }]
+            }),
+            "muted" => json!({
+                "trackId": track_id,
+                "clipId": clip_id,
+                "autoMerge": true,
+                "ops": [{
+                    "kind": "setClipPlacementMuted",
+                    "trackId": track_id,
+                    "placementId": placement_id,
+                    "muted": true
+                }]
+            }),
+            _ => unreachable!(),
+        };
+        run_tool(&mut domain, "yeban_edit_notes", mainline_args);
+
+        let listed = run_tool(&mut domain, "yeban_list_proposals", json!({}));
+        let entry = listed["proposals"]
+            .as_array()
+            .expect("proposals array")
+            .iter()
+            .find(|entry| entry["proposalId"].as_str() == Some(proposal_id.as_str()))
+            .unwrap_or_else(|| panic!("{case}: proposal missing: {listed}"));
+        assert_eq!(
+            entry["conflict"],
+            json!(false),
+            "{case}: orthogonal mainline edit must not conflict: {entry}"
+        );
+
+        if case == "move" {
+            let audition = run_tool(
+                &mut domain,
+                "yeban_audition_proposal",
+                json!({ "proposalId": proposal_id, "seconds": 0.1 }),
+            );
+            assert_eq!(audition["status"], Value::Null, "{audition}");
+        }
+
+        let merged = run_tool(
+            &mut domain,
+            "yeban_merge_proposal",
+            json!({ "proposalId": proposal_id }),
+        );
+        assert_eq!(
+            merged["merged"],
+            json!(true),
+            "{case}: merge must succeed: {merged}"
+        );
+
+        let assert_combined = |domain: &mut Domain, expect_source_start: Value| {
+            let project = query_project(domain, &["tracks"], 500);
+            let placement = placement(&project, &track_id, &placement_id);
+            assert_eq!(
+                placement["source_start_samples"], expect_source_start,
+                "{case}: source start mismatch: {placement}"
+            );
+            match case {
+                "move" => assert_eq!(placement["start_tick"], json!(480), "{placement}"),
+                "resize" => assert_eq!(placement["duration_ticks"], json!(600), "{placement}"),
+                "offset" => assert_eq!(placement["offset_samples"], json!(100), "{placement}"),
+                "fade" => {
+                    assert_eq!(placement["fade_in_ticks"], json!(48), "{placement}");
+                    assert_eq!(placement["fade_out_ticks"], json!(48), "{placement}");
+                }
+                "muted" => assert_eq!(placement["muted"], json!(true), "{placement}"),
+                _ => unreachable!(),
+            }
+        };
+        assert_combined(&mut domain, json!(120));
+
+        run_tool(&mut domain, "yeban_undo", json!({}));
+        assert_combined(&mut domain, Value::Null);
+        run_tool(&mut domain, "yeban_redo", json!({}));
+        assert_combined(&mut domain, json!(120));
+
+        let _ = run_tool(&mut domain, "yeban_close_project", json!({}));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

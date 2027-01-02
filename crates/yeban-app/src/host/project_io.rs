@@ -1220,20 +1220,20 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
         // T-FIX-2020683：toast 槽同口径收尾——可见的「正在后台保存…」
         // 换成结果行；被错误挡下在待补显槽的进行中提示直接清掉，
         // 保存已结束后不得再补显回放过期 pending。别的流程的提示不动。
-        match crate::toast::save_outcome_toast(
+        match crate::toast::pending_outcome_toast(
             ui.get_toast_message().as_str(),
             ui.get_toast_pending_info().as_str(),
-            own.as_str(),
+            &[own.as_str()],
         ) {
-            crate::toast::SaveOutcomeToast::ReplaceVisible => {
+            crate::toast::PendingOutcomeToast::ReplaceVisible => {
                 let failed = matches!(outcome, crate::save_action::SaveOutcome::Failed { .. });
                 crate::toast::notify(ui, result_line, failed);
                 ui.set_show_floating_toast(true);
             }
-            crate::toast::SaveOutcomeToast::ClearPending => {
+            crate::toast::PendingOutcomeToast::ClearPending => {
                 ui.set_toast_pending_info(slint::SharedString::default());
             }
-            crate::toast::SaveOutcomeToast::Leave => {}
+            crate::toast::PendingOutcomeToast::Leave => {}
         }
     }
     // T-FIX-2019868：保存成功后标题走唯一规则——未显式重命名 ⇒ 新落点
@@ -1519,6 +1519,11 @@ pub(super) fn default_selected_track_id(
         .filter(|track| track.id != project.master_bus_track_id)
         .find(|track| has_notes(track))
         .map(|track| track.id)
+        // T-FIX-2021370：无 MIDI 音符的工程（如冻结的音频轨工程）重开后
+        // 选中态不得为空——空选中让 File 菜单文案读行号投影轨、点击却按
+        // ULID 选中态落空。回退到显示序第一条非主总线轨，使菜单文案、
+        // 行号投影与命令目标三者同指一条「当前轨」。
+        .or_else(|| project.display_track_ids().first().copied())
 }
 
 /// 自动保存草稿的归档（T-FIX-1485）：工程 + **活会话的 `history.dag`**。
@@ -9457,6 +9462,19 @@ pub(super) struct ExportRangeSelection {
     pub(super) selection_count: Option<usize>,
 }
 
+/// 范围秒数读数：毫秒整值保持三位小数；亚毫秒边界（如 2900 帧 =
+/// 0.060417 秒）给出六位小数，绝不把实际帧数标称成整毫秒
+/// （ISS-MYCGFNKX-FD0013：2900 帧曾标称 60ms）。
+pub(super) fn format_range_seconds(seconds: f64) -> String {
+    let millis = (seconds * 1000.0).round() / 1000.0;
+    if (millis - seconds).abs() < 1e-9 {
+        format!("{seconds:.3}")
+    } else {
+        let text = format!("{seconds:.6}");
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+}
+
 impl ExportRangeSelection {
     /// 指定语言下的范围标签（`{模式} [· 章节名] {起}–{止} 秒（{时长} 秒）[；警告：…]`）。
     #[must_use]
@@ -9470,9 +9488,9 @@ impl ExportRangeSelection {
             "{} {}–{} 秒（{} 秒）",
             &[
                 prefix,
-                format!("{:.3}", self.start_seconds),
-                format!("{}", self.start_seconds + self.duration_seconds),
-                format!("{:.3}", self.duration_seconds),
+                format_range_seconds(self.start_seconds),
+                format_range_seconds(self.start_seconds + self.duration_seconds),
+                format_range_seconds(self.duration_seconds),
             ],
         );
         if let Some(hint) = &self.clamp_hint {
@@ -9576,6 +9594,14 @@ pub(super) fn format_render_range_error(
             "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）",
             start_tick,
             end_tick
+        ),
+        RenderRangeError::FrameOrder {
+            start_frame,
+            end_frame,
+        } => crate::trf!(
+            "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）",
+            start_frame,
+            end_frame
         ),
         RenderRangeError::ExplicitFramesOverrun {
             requested_end_frame,
@@ -9690,11 +9716,13 @@ pub(super) fn section_spans(project: &YebanProjectV1) -> Vec<(u64, u64, String)>
 }
 
 /// 解析用户输入的起止端点（空 = 缺省；`秒` 或 `123t`/`123tick` tick；裸数字按秒）。
+///
+/// 秒数端点按采样率换算成**精确帧**端点直达解析层，绝不向下截断到整
+/// tick（ISS-MYCGFNKX-FD0013）；显式 tick 端点保持 tick 语义不变。
 pub(super) fn parse_range_endpoint(
     text: &str,
-    project: &YebanProjectV1,
     sample_rate_hz: u32,
-) -> Result<Option<u64>, String> {
+) -> Result<Option<yeban_model::render_range::RangeEndpoint>, String> {
     let raw = text.trim();
     if raw.is_empty() {
         return Ok(None);
@@ -9717,7 +9745,7 @@ pub(super) fn parse_range_endpoint(
         let tick = number
             .parse::<u64>()
             .map_err(|_| crate::trf!("起止值 `{}` 不是 ≥ 0 的整数 tick", raw))?;
-        return Ok(Some(tick));
+        return Ok(Some(yeban_model::render_range::RangeEndpoint::Tick(tick)));
     }
     let seconds_text = raw
         .strip_suffix('s')
@@ -9739,11 +9767,9 @@ pub(super) fn parse_range_endpoint(
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let frames = frames_f as u64;
-    project
-        .tempo()
-        .ticks_at_frame(frames, yeban_model::PPQ, sample_rate_hz)
-        .map(Some)
-        .ok_or_else(|| crate::trf!("起止值 `{}` 无法换算成 tick（请检查速度/采样率）", raw))
+    Ok(Some(yeban_model::render_range::RangeEndpoint::Frame(
+        frames,
+    )))
 }
 
 pub(super) fn full_range_readout_fact(
@@ -9798,16 +9824,16 @@ pub(super) fn mode_range(
         ExportRangeMode::Custom => {
             let start_text = ui.get_export_wav_custom_start();
             let end_text = ui.get_export_wav_custom_end();
-            let start_tick = parse_range_endpoint(&start_text, project, sample_rate_hz)?;
-            let end_tick = parse_range_endpoint(&end_text, project, sample_rate_hz)?;
-            if start_tick.is_none() && end_tick.is_none() {
+            let start = parse_range_endpoint(&start_text, sample_rate_hz)?;
+            let end = parse_range_endpoint(&end_text, sample_rate_hz)?;
+            if start.is_none() && end.is_none() {
                 return Err(crate::tr!(
                     "自定义起止至少填写起点或终点（秒如 24.53，或 tick 如 47097t）"
                 ));
             }
-            let range = yeban_model::render_range::resolve_render_range(
-                start_tick,
-                end_tick,
+            let range = yeban_model::render_range::resolve_range_endpoints(
+                start,
+                end,
                 &project.tempo(),
                 sample_rate_hz,
                 export_full_frames(project, sample_rate_hz),
@@ -10069,7 +10095,11 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
         && ui.get_export_wav_seconds_auto()
         && let ExportRangeReadout::Selection { selection, .. } = &readout
     {
-        ui.set_export_wav_seconds(format!("{:.3}", selection.duration_seconds).as_str().into());
+        ui.set_export_wav_seconds(
+            format_range_seconds(selection.duration_seconds)
+                .as_str()
+                .into(),
+        );
     }
     super::project_io::set_export_wav_range_readout(ui, readout);
     if unavailable {
@@ -10099,7 +10129,7 @@ pub(super) fn seed_seconds_for_range(
         ExportRangeMode::Full => crate::export_wav::project_audible_end_seconds(project)
             .map(|seconds| format!("{seconds:.3}"))
             .unwrap_or_default(),
-        _ => format!("{:.3}", range.duration_seconds),
+        _ => format_range_seconds(range.duration_seconds),
     };
     ui.set_export_wav_seconds(text.as_str().into());
     ui.set_export_wav_seconds_auto(true);
@@ -12919,12 +12949,16 @@ pub(super) fn export_result_line_in(
 ) -> String {
     let actual_seconds = report.frames as f64 / f64::from(report.sample_rate);
     let range_text = if range.mode == ExportRangeMode::Full {
-        crate::i18n::trf_in(lang, "全曲 0.000–{} 秒", &[format!("{actual_seconds:.3}")])
+        crate::i18n::trf_in(
+            lang,
+            "全曲 0.000–{} 秒",
+            &[format_range_seconds(actual_seconds)],
+        )
     } else {
         crate::i18n::trf_in(
             lang,
             "{} · 实际 {} 秒",
-            &[range.label_in(lang), format!("{actual_seconds:.3}")],
+            &[range.label_in(lang), format_range_seconds(actual_seconds)],
         )
     };
     let peak = trf_in_opt_dbtp(lang, report.true_peak_dbtp);
@@ -12948,7 +12982,7 @@ pub(super) fn export_result_line_in(
             format_desc,
             report.channels.to_string(),
             report.frames.to_string(),
-            format!("{actual_seconds:.3}"),
+            format_range_seconds(actual_seconds),
         ],
     );
     if let Some(lossy_note) = report.lossy_note() {

@@ -303,6 +303,7 @@ export global ImeState {
 
 export component ImeAwareTextInput inherits TextInput {
     callback focus-loss-action();
+    callback focus-gained();
     in property <bool> cancel-on-focus-loss: false;
     property <bool> focus-loss-pending: false;
     in property <bool> select-all-on-focus: false;
@@ -326,6 +327,9 @@ export component ImeAwareTextInput inherits TextInput {
     changed has-focus => {
         ImeState.text-focused = self.has-focus;
         ImeState.focus-changed(self.has-focus);
+        if (self.has-focus) {
+            root.focus-gained();
+        }
         if (self.has-focus && self.select-all-on-focus) {
             self.select-all();
             self.select-all-pending = true;

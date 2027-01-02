@@ -2523,10 +2523,19 @@ pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
     let cc_census = cc_gate_census(&instrument);
     Ok(SfzProbe {
         issues: issues.into_values().collect(),
-        parser_warnings: instrument
-            .warnings()
-            .iter()
-            .map(ToString::to_string)
+        // ISS-MYAOAV2S-74832E：探针面同样点名被跳过的 #include。
+        parser_warnings: document
+            .resolution
+            .as_ref()
+            .map(|(_, issues, _)| {
+                issues
+                    .iter()
+                    .map(|issue| issue.to_warning().to_string())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .chain(instrument.warnings().iter().map(ToString::to_string))
             .collect(),
         key_range,
         cc_census,
@@ -2954,7 +2963,21 @@ fn load_with_resolved(
             None => parse_text_with_external_shift(&text, &parse_limits, external_shift),
         }
         .map_err(|error| sfz_fault(&error))?;
-        let parser_warnings = instrument.warnings().to_vec();
+        // ISS-MYAOAV2S-74832E：容错展开跳过的 #include（缺失 / glob 无命中）
+        // 必须并入 parser warnings 点名文件——纯缺失形在下方 0-region
+        // 错误的 warnings 里、混合形在成功响应的 warnings 里，都不得为空。
+        let parser_warnings: Vec<Warning> = resolution
+            .as_ref()
+            .map(|(_, issues, _)| {
+                issues
+                    .iter()
+                    .map(IncludeIssue::to_warning)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .chain(instrument.warnings().iter().cloned())
+            .collect();
         if instrument.regions().is_empty() {
             let warnings: Vec<String> = parser_warnings.iter().map(ToString::to_string).collect();
             return Err(fault_json!(
@@ -6054,6 +6077,55 @@ mod sfz_load_guard_tests {
             }
             other => panic!("expected domain fault, got {other:?}"),
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ISS-MYAOAV2S-74832E 纯形：只有缺失 #include ⇒ 响亮失败且
+    /// warnings 点名缺失文件（不得 success + 空 warnings）。
+    #[test]
+    fn missing_include_only_fails_loudly_naming_the_file() {
+        let (dir, root) = temp_sfz("incpure", "#include \"nope.sfz\"\n");
+        let fault = load_lazy(
+            &root,
+            48_000.0,
+            1,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect_err("missing include only must not load silently");
+        match fault {
+            Fault::Domain { data, message, .. } => {
+                let data = data.expect("structured data");
+                let warnings = data["warnings"].to_string();
+                assert!(warnings.contains("nope.sfz"), "{warnings} / {message}");
+            }
+            other => panic!("expected domain fault, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ISS-MYAOAV2S-74832E 混合形：自有 region + 缺失 #include ⇒
+    /// 装载成功但 warnings 必须点名缺失文件。
+    #[test]
+    fn missing_include_beside_own_region_warns_naming_the_file() {
+        let (dir, root) = temp_sfz(
+            "incmixed",
+            "<region> sample=tone.wav key=60\n#include \"nope.sfz\"\n",
+        );
+        let load = load_lazy(
+            &root,
+            48_000.0,
+            1,
+            false,
+            SampleLimits::default(),
+            &BTreeMap::new(),
+        )
+        .expect("own region still loads");
+        let data = load.response_data();
+        assert_eq!(data["regions"], 1, "{data}");
+        let warnings = data["warnings"].to_string();
+        assert!(warnings.contains("nope.sfz"), "{warnings}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -5624,6 +5624,9 @@ msgstr "Error al descongelar: {}"
 msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
 msgstr "La pista ya está congelada: no se repite el renderizado y el proyecto no cambia"
 
+msgid "该轨尚未冻结：无需解冻，也不改工程"
+msgstr "La pista aún no está congelada: nada que descongelar y el proyecto no cambia"
+
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Renderizado de congelación omitido: la pista «{}» no se renderizó y vuelve a la fuente en vivo; motivo: {}"
 
@@ -7996,6 +7999,9 @@ msgstr "Eliminar las pistas seleccionadas fue rechazado: {}"
 msgid "已删除 {} 条选中轨道（Ctrl+Z 可撤销）"
 msgstr "Se eliminaron {} pistas seleccionadas (Ctrl+Z para deshacer)"
 
+msgid "已为 {} 条选中轨道更换颜色（Ctrl+Z 可撤销）"
+msgstr "Se cambió el color de {} pistas seleccionadas (Ctrl+Z para deshacer)"
+
 msgid "已在第 {} 小节插入拍号 {}（起始拍号不变）"
 msgstr "Compás en el compás {}: {} (el inicial no cambia)"
 
@@ -8712,6 +8718,9 @@ msgstr "Los canales solo aceptan 1 / 2: {} (1 = mono, 2 = estéreo)"
 msgid "区间起点 tick {} 必须小于终点 tick {}（[startTick, endTick) 空区间被拒绝）"
 msgstr "El tick inicial {} debe ser menor que el tick final {} (se rechazan los rangos vacíos [startTick, endTick))"
 
+msgid "区间起点帧 {} 必须小于终点帧 {}（[startFrame, endFrame) 空区间被拒绝）"
+msgstr "El fotograma inicial {} debe ser menor que el fotograma final {} (los rangos vacíos [startFrame, endFrame) se rechazan)"
+
 msgid "显式定长 {} 帧与区间终点帧 {} 冲突：终点越过显式长度"
 msgstr "La longitud fija explícita de {} fotogramas entra en conflicto con el fotograma final del rango {}: el final supera la longitud explícita"
 
@@ -8866,3 +8875,87 @@ msgstr "unos {} descomprimido"
 msgid "{} · {} 个文件"
 msgstr "{} · {} archivos"
 
+msgid "分轨导出失败（实现级）: {}"
+msgstr "Error en la exportación de stems (nivel de implementación): {}"
+
+msgid "已清理旧分轨 {} 条"
+msgstr "Se limpiaron {} archivo(s) de stem antiguo(s)"
+
+msgid "残留旧分轨文件 {} 个"
+msgstr "Quedan {} archivo(s) de stem antiguo(s)"
+
+
+msgid "标记名称须含可见文字，且不得含零宽或不可见字符，未改名。请改用可见文字。"
+msgstr "El nombre del marcador debe contener texto visible y ningún carácter de ancho cero o invisible; no se renombró. Usa texto visible."
+
+msgid "标记名称首尾不能有空格，未改名。请删掉首尾空格后重试。"
+msgstr "El nombre del marcador no puede empezar ni terminar con espacios; no se renombró. Quita los espacios iniciales y finales e inténtalo de nuevo."
+
+msgid "{}未生效：此处已有标记「{}」（tick {}）。请换一个位置，或先重命名/删除已有标记。"
+msgstr "{} no se aplicó: aquí ya existe un marcador llamado «{}» (tick {}). Elige otra posición o renombra o elimina primero el marcador existente."
+
+msgid "写第一段旋律"
+msgstr "Escribe tu primera melodía"
+
+msgid "新建一条 MIDI 轨、创建片段，在钢琴卷帘里写出一段两小节的旋律。"
+msgstr "Crea una pista MIDI y un clip, y escribe una melodía de dos compases en el piano roll."
+
+msgid "编第一条鼓轨"
+msgstr "Crea tu primera pista de batería"
+
+msgid "用一条 MIDI 轨和 GM 鼓音高，排出一段两小节的基础节奏。"
+msgstr "Usa una pista MIDI y las notas de batería GM para crear un ritmo básico de dos compases."
+
+msgid "工业级单曲 · 第 1 关：曲式骨架与防注水"
+msgstr "Sencillo profesional · Etapa 1: estructura sin relleno"
+
+msgid "先定段落结构（前奏/主歌/副歌）再写核心动机，拒绝 4 小节无限循环注水。"
+msgstr "Planifica las secciones (intro, verso, estribillo) antes de escribir el motivo central; nada de bucles de cuatro compases como relleno."
+
+msgid "工业级单曲 · 第 2 关：曲风律动与多轨织体"
+msgstr "Sencillo profesional · Etapa 2: groove del género y textura multipista"
+
+msgid "组建鼓组、低音/808、和声/主奏三层完整织体，并用律动模板打破机械量化。"
+msgstr "Construye una textura completa de tres capas (batería, bajo/808 y armonía o melodía principal) y usa plantillas de groove para romper la cuantización mecánica."
+
+msgid "工业级单曲 · 第 3 关：录音与人声/采样融合"
+msgstr "Sencillo profesional · Etapa 3: grabación, voces y samples"
+
+msgid "引入真实音频轨或人声采样，配合锁调修音与空间效果融入编曲。"
+msgstr "Incorpora pistas de audio reales o samples vocales e intégralos en el arreglo con corrección de tono bloqueada a la tonalidad y efectos espaciales."
+
+msgid "工业级单曲 · 第 4 关：混音平衡与动态呼吸"
+msgstr "Sencillo profesional · Etapa 4: balance de mezcla y respiración dinámica"
+
+msgid "分轨清理 250–500 Hz 淤积、建立低频侧链与动态起伏，消除全曲香肠化。"
+msgstr "Limpia la acumulación de 250–500 Hz pista por pista, crea sidechain en los graves y movimiento dinámico, y evita que toda la canción suene como una salchicha."
+
+msgid "工业级单曲 · 第 5 关：母带达标与多终端翻译"
+msgstr "Sencillo profesional · Etapa 5: objetivos de masterización y traducción entre dispositivos"
+
+msgid "用控制室 PHN/CAR/PA 与 -14 LUFS 预览完成声学翻译检查，通过发行前五维体检。"
+msgstr "Usa las comprobaciones PHN/CAR/PA de la sala de control y la vista previa de -14 LUFS para verificar la traducción entre dispositivos y supera la revisión previa al lanzamiento en cinco dimensiones."
+
+msgid "已完成"
+msgstr "Completado"
+
+msgid "未开始"
+msgstr "Sin empezar"
+
+msgid "进行中 · 第 {} 步"
+msgstr "En curso · paso {}"
+
+msgid "已过 {} 步"
+msgstr "{} paso(s) completado(s)"
+
+msgid "这条轨已经在上方最近的文件夹里了"
+msgstr "Esta pista ya está dentro de la carpeta más cercana de arriba"
+
+msgid "这条轨上方没有文件夹轨"
+msgstr "No hay ninguna pista de carpeta encima de esta pista"
+
+msgid "力度批量调整：{} 个音符已钳制到上限 127，相对力度差已被压缩"
+msgstr "Ajuste de velocidad por lote: {} nota(s) limitada(s) al máximo 127; las diferencias relativas de velocidad se comprimieron"
+
+msgid "力度批量调整：{} 个音符已钳制到下限 0，相对力度差已被压缩"
+msgstr "Ajuste de velocidad por lote: {} nota(s) limitada(s) al mínimo 0; las diferencias relativas de velocidad se comprimieron"

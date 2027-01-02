@@ -768,6 +768,12 @@ pub const VELOCITY_LANE_HEIGHT_PX: f32 = 44.0;
 /// `[UI-NOTE-003]` 满力度（127）时的力度柱高（`.slint` 的 `28px * velocity` 里的 28）。
 pub const VELOCITY_BAR_MAX_HEIGHT_PX: f32 = 28.0;
 
+/// `[UI-NOTE-003]` 力度柱的可见/可命中最小高度（`.slint` 的 `max(6px, …)`）。
+/// velocity=0（及极低力度）时柱体按此高度画成底沿标记并保留拖拽命中区，
+/// 否则柱高为 0、泳道空白且鼠标无法把力度从 0 拖回来（T-FIX-2021402）。
+/// 这只是显示与命中下限，不改变实际 velocity 值（无障碍读数仍为原值）。
+pub const VELOCITY_BAR_MIN_HEIGHT_PX: f32 = 6.0;
+
 /// `[UI-NOTE-003]` 力度车道底沿留白（`.slint` 的 `parent.height - 4px - …` 里的 4）。
 pub const VELOCITY_LANE_BOTTOM_MARGIN_PX: f32 = 4.0;
 
@@ -802,6 +808,14 @@ impl VelocityLaneGeometry {
         }
     }
 
+    /// `[UI-NOTE-003]` 某归一化力度下柱体的显示/命中高度：按比例高，
+    /// 但不低于 [`VELOCITY_BAR_MIN_HEIGHT_PX`]，使 0 力度仍有可见标记与
+    /// 可抓的拖拽区（与 `.slint` 及 dense 位图同一口径，T-FIX-2021402）。
+    #[must_use]
+    pub fn bar_height(self, velocity_normalized: f32) -> f32 {
+        (self.bar_max_height * velocity_normalized).max(VELOCITY_BAR_MIN_HEIGHT_PX)
+    }
+
     /// `[UI-NOTE-003]` **车道内 y → 绝对力度**（`0..=127`）—— `.slint` 画柱的那个映射的反函数。
     #[must_use]
     pub fn velocity_at_lane_y(self, lane_y: f32) -> Option<u8> {
@@ -813,6 +827,19 @@ impl VelocityLaneGeometry {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let velocity = (fraction * f32::from(yeban_model::music::MIDI_VELOCITY_MAX)).round() as u8;
         Some(velocity.min(yeban_model::music::MIDI_VELOCITY_MAX))
+    }
+
+    /// `[UI-NOTE-003]` **车道内拖拽增量**：以起抓点为原点按指针位移换算
+    /// （保留抓手在柱内的偏移），不经抓手柱的 `0..=127` 钳制截断——
+    /// 同一选区同一位移不论抓哪根柱增量一致，极端位移可达全选区上下限。
+    /// 向上拖（`current_lane_y < grab_lane_y`）为正；非有限输入返回 `None`。
+    #[must_use]
+    pub fn velocity_drag_delta(self, grab_lane_y: f32, current_lane_y: f32) -> Option<i32> {
+        if !grab_lane_y.is_finite() || !current_lane_y.is_finite() {
+            return None;
+        }
+        let scale = f32::from(yeban_model::music::MIDI_VELOCITY_MAX) / self.bar_max_height;
+        Some(((grab_lane_y - current_lane_y) * scale).round() as i32)
     }
 }
 
@@ -929,9 +956,8 @@ impl ViewState {
         for index in self.notes_visible_in(scroll_x, viewport_width) {
             let note = &self.notes[index];
             let left = geometry.offset_x + note.x - scroll_x.max(0.0);
-            let top =
-                geometry.lane_height - 4.0 - geometry.bar_max_height * note.velocity_normalized;
-            let height = geometry.bar_max_height * note.velocity_normalized;
+            let height = geometry.bar_height(note.velocity_normalized);
+            let top = geometry.lane_height - VELOCITY_LANE_BOTTOM_MARGIN_PX - height;
             if x >= left && x <= left + geometry.bar_width && y >= top && y <= top + height {
                 hit = Some(index);
             }
@@ -2990,6 +3016,19 @@ fn is_default_folder_name(name: &str) -> bool {
         || name.strip_prefix("Folder ").is_some_and(|suffix| {
             !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
         })
+}
+
+/// 这条轨是否文件夹轨 —— 文件夹没有独立模型种类，判据只有三条：已有子轨以
+/// `folder_id` 指向它、它带折叠态（`folder_collapsed` 只由文件夹折叠写入）、
+/// 或它是默认名的 MIDI 轨（空文件夹无人指向、也未必折叠过，只能按默认名
+/// 识别，见 [`NewTrackKind::counts_toward_name`] 的 Folder 臂注释）。
+/// 「移入上方文件夹轨」选目标必须用这个口径：只认「已有子轨」会跳过紧邻的
+/// 空文件夹、把子轨改投更外层祖先（ISS-MYCEWDGS-D9CF3A）。
+#[must_use]
+pub fn is_folder_track(track: &TrackV3, has_children: bool) -> bool {
+    has_children
+        || track.folder_collapsed.is_some()
+        || (track.kind == TrackKind::Midi && is_default_folder_name(&track.name))
 }
 
 /// 界面建轨失败时逐字写出的原因：工程里**没有主总线**。

@@ -959,7 +959,9 @@ pub(super) fn refresh_roll_dense_bitmap(ui: &MainWindow) {
             let v = velocities.row_data(i).unwrap_or(0.0).clamp(0.0, 1.0);
             let x0 = (56.0 + 12.0 + pos + pan + shift + 30.0) * scale;
             let x1 = x0 + 6.0 * scale;
-            let y0 = (vh - 4.0 - 28.0 * v) * scale;
+            // 与非 dense 柱同一最小高度口径：0 力度也要留可见标记（T-FIX-2021402）。
+            let bar_h = (28.0 * v).max(crate::bridge::VELOCITY_BAR_MIN_HEIGHT_PX);
+            let y0 = (vh - 4.0 - bar_h) * scale;
             let y1 = (vh - 4.0) * scale;
             dense_fill_rect(pixels, vwu, vwu, vhu, x0, y0, x1, y1, gold);
             if selected.row_data(i).unwrap_or(false) {
@@ -3532,11 +3534,16 @@ pub use roll_editing::clipboard_cut_notes;
 pub use roll_editing::clipboard_paste;
 pub use roll_editing::clipboard_paste_automation;
 pub use roll_editing::clipboard_paste_automation_from_port;
+pub use roll_editing::clipboard_paste_display_tracks;
 pub use roll_editing::clipboard_paste_from_context;
+pub use roll_editing::clipboard_paste_kind_mismatch;
+pub use roll_editing::clipboard_paste_kind_mismatch_reason;
 pub use roll_editing::clipboard_paste_missing_audio_asset;
 pub use roll_editing::clipboard_paste_notes;
 pub use roll_editing::clipboard_paste_ops_for_entries;
 pub use roll_editing::clipboard_paste_ops_for_entry;
+pub use roll_editing::clipboard_paste_rescale_offset_samples;
+pub use roll_editing::clipboard_paste_sample_rate_disclosure;
 pub use roll_editing::current_language;
 pub use roll_editing::debug_tools_flag;
 pub use roll_editing::delete_ops_for;

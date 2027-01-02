@@ -273,7 +273,6 @@ fn batch_gain_fade_commit_compaction_and_bounded_undo_response() {
             &mut fx.domain,
             "yeban_edit_notes",
             json!({
-                "trackId": fx.track_ids[0].to_canonical_string(),
                 "autoMerge": true,
                 "ops": ops,
             }),
@@ -318,7 +317,6 @@ fn batch_gain_fade_commit_compaction_and_bounded_undo_response() {
             &mut fx.domain,
             "yeban_edit_notes",
             json!({
-                "trackId": fx.track_ids[0].to_canonical_string(),
                 "autoMerge": true,
                 "ops": ops,
             }),
