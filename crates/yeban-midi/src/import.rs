@@ -207,6 +207,10 @@ pub struct MidiImportLosses {
     /// 被合并进单目标的轨分区条数 = `file_tracks - 1`。
     pub track_partitions_dropped: usize,
     /// 音符里出现过的**不同**通道值个数（读数，⛔ 不是损失）。
+    /// ⚠ 口径仅统计音符通道；仅含 CC 而从未出现音符的通道不计入这里。
+    /// 若该 CC-only 轨/通道在 `split_tracks=true` 下无音符归属轨可落、
+    /// 因而被丢弃，会在 `aux_events[control-change]` 与 `aux_reasons[control-change]`
+    /// 明确披露 read/dropped 与原因，绝不静默改写其他轨的 TrackVolume。
     pub distinct_channels: usize,
     /// 每颗音符的通道值（read = 音符数）。
     pub note_channel_values: MidiLossCount,
@@ -1733,10 +1737,11 @@ fn plan_cc_lanes(
     track_destinations: &BTreeMap<ImportPartition, (EntityId, EntityId)>,
     dest_track_id: EntityId,
     split_by_channel: bool,
+    split_tracks: bool,
     id_gen: &mut BatchIdGen,
-) -> (Vec<Op>, usize) {
+) -> (Vec<Op>, usize, Option<String>) {
     if parsed.control_changes.is_empty() {
-        return (Vec::new(), 0);
+        return (Vec::new(), 0, None);
     }
     // 每个 target 记录首见通道、(tick, value) 列表，以及是否已按 tick 严格递增。
     struct CcCurveAccumulator {
@@ -1744,31 +1749,90 @@ fn plan_cc_lanes(
         points: Vec<(u64, f32)>,
         sorted: bool,
     }
+    // 每台目标轨实际拥有的音符通道：用于防止 split 模式下把 ch2 的 CC7/CC10
+    // 静默挂到属于其他通道轨的 TrackVolume/TrackPan 上。
+    let mut note_channels_by_dest: BTreeMap<EntityId, BTreeSet<u8>> = BTreeMap::new();
+    for note in &parsed.notes {
+        let part = ImportPartition {
+            track: note.track,
+            channel: split_by_channel.then_some(note.channel),
+        };
+        if let Some(&(track_id, _)) = track_destinations.get(&part) {
+            note_channels_by_dest
+                .entry(track_id)
+                .or_default()
+                .insert(note.channel);
+        }
+    }
     let mut curves: BTreeMap<AutomationTarget, CcCurveAccumulator> = BTreeMap::new();
     let mut attached = 0usize;
-    let mut cached_part: Option<(ImportPartition, EntityId)> = None;
+    // 三类被丢弃 CC 的明细，用于生成精确且稳定的 losses 原因。
+    let mut unowned: BTreeMap<(usize, u8), BTreeSet<u8>> = BTreeMap::new();
+    let mut mismatched: BTreeMap<(usize, u8), BTreeSet<u8>> = BTreeMap::new();
+    let mut conflicting: BTreeMap<(usize, u8, u8), BTreeSet<u8>> = BTreeMap::new();
+    let mut cached_part: Option<(ImportPartition, Option<EntityId>)> = None;
     for cc in &parsed.control_changes {
         let partition = ImportPartition {
             track: cc.track,
             channel: split_by_channel.then_some(cc.channel),
         };
-        let track_id = if let Some((prev_part, prev_id)) = cached_part
+        let track_id = if let Some((prev_part, prev_resolved)) = cached_part
             && prev_part == partition
         {
-            prev_id
+            match prev_resolved {
+                Some(id) => id,
+                None => {
+                    unowned
+                        .entry((cc.track, cc.channel))
+                        .or_default()
+                        .insert(cc.controller);
+                    continue;
+                }
+            }
         } else {
-            let resolved = track_destinations
-                .get(&partition)
-                .or_else(|| {
-                    track_destinations.get(&ImportPartition {
-                        track: cc.track,
-                        channel: None,
-                    })
-                })
-                .map_or(dest_track_id, |(id, _)| *id);
+            let resolved = if split_tracks {
+                // 拆分模式必须尊重通道/文件轨归属；无音符目标轨的 CC-only
+                // 通道/轨不得回退到 dest_track_id（会跨通道污染首轨）。
+                track_destinations.get(&partition).map(|(id, _)| *id)
+            } else {
+                Some(
+                    track_destinations
+                        .get(&partition)
+                        .or_else(|| {
+                            track_destinations.get(&ImportPartition {
+                                track: cc.track,
+                                channel: None,
+                            })
+                        })
+                        .map_or(dest_track_id, |(id, _)| *id),
+                )
+            };
             cached_part = Some((partition, resolved));
-            resolved
+            match resolved {
+                Some(id) => id,
+                None => {
+                    unowned
+                        .entry((cc.track, cc.channel))
+                        .or_default()
+                        .insert(cc.controller);
+                    continue;
+                }
+            }
         };
+        // CC7/CC10 映射到没有 channel 字段的 TrackVolume/TrackPan；拆分模式下
+        // 若该目标轨的音符通道不含此 CC 的通道，只能丢弃并披露，不得跨通道改写。
+        if split_tracks
+            && matches!(cc.controller, CC_CHANNEL_VOLUME | CC_PAN)
+            && note_channels_by_dest
+                .get(&track_id)
+                .is_some_and(|channels| !channels.is_empty() && !channels.contains(&cc.channel))
+        {
+            mismatched
+                .entry((cc.track, cc.channel))
+                .or_default()
+                .insert(cc.controller);
+            continue;
+        }
         let (target, value) = match cc.controller {
             CC_CHANNEL_VOLUME => (
                 AutomationTarget::TrackVolume { track_id },
@@ -1791,6 +1855,10 @@ fn plan_cc_lanes(
         match curves.get_mut(&target) {
             Some(acc) => {
                 if acc.channel != cc.channel {
+                    conflicting
+                        .entry((cc.track, cc.channel, acc.channel))
+                        .or_default()
+                        .insert(cc.controller);
                     continue;
                 }
                 if let Some(last) = acc.points.last_mut() {
@@ -1879,7 +1947,73 @@ fn plan_cc_lanes(
             new_lane: lane,
         });
     }
-    (ops, attached)
+    (
+        ops,
+        attached,
+        cc_drop_reason(&unowned, &mismatched, &conflicting),
+    )
+}
+
+/// 把拆分模式下被丢弃的 CC 明细折成一条可审计的 `losses.aux_reasons[control-change]`。
+fn cc_drop_reason(
+    unowned: &BTreeMap<(usize, u8), BTreeSet<u8>>,
+    mismatched: &BTreeMap<(usize, u8), BTreeSet<u8>>,
+    conflicting: &BTreeMap<(usize, u8, u8), BTreeSet<u8>>,
+) -> Option<String> {
+    let join_controllers = |controllers: &BTreeSet<u8>| {
+        controllers
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let mut parts: Vec<String> = Vec::new();
+    if !unowned.is_empty() {
+        let detail = unowned
+            .iter()
+            .map(|(&(track, channel), controllers)| {
+                format!(
+                    "file track {track} channel {channel} (CC {})",
+                    join_controllers(controllers)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        parts.push(format!(
+            "splitTracks=true has no note destination for CC-only {detail}; dropped instead of rewriting another track's lanes (add notes to that channel/track or disable splitTracks)"
+        ));
+    }
+    if !mismatched.is_empty() {
+        let detail = mismatched
+            .iter()
+            .map(|(&(track, channel), controllers)| {
+                format!(
+                    "file track {track} channel {channel} (CC {})",
+                    join_controllers(controllers)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        parts.push(format!(
+            "splitTracks=true destination track has no note on {detail}; dropped to avoid cross-channel TrackVolume/TrackPan pollution"
+        ));
+    }
+    if !conflicting.is_empty() {
+        let detail = conflicting
+            .iter()
+            .map(|(&(track, channel, existing), controllers)| {
+                format!(
+                    "file track {track} channel {channel} (CC {}) already targets a lane owned by channel {existing}",
+                    join_controllers(controllers)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        parts.push(format!(
+            "splitTracks=true multiple MIDI channels map to the same channel-less automation target: {detail}; dropped to keep channel attribution"
+        ));
+    }
+    (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// 无落点的类别**为什么**落不下去（稳定的一句话；MCP 可逐字引用）。
@@ -2111,6 +2245,7 @@ fn count_losses(
     track_partitions_dropped: usize,
     pitch_bends_attached: usize,
     cc_attached: usize,
+    cc_drop_reason: Option<&str>,
     instrument_names_attached: usize,
     program_names_attached: usize,
     program_changes_attached: usize,
@@ -2132,7 +2267,10 @@ fn count_losses(
         } else if kind == MidiAuxEventKind::PitchBend {
             (read.saturating_sub(pitch_bends_attached), None)
         } else if kind == MidiAuxEventKind::ControlChange {
-            (read.saturating_sub(cc_attached), None)
+            (
+                read.saturating_sub(cc_attached),
+                cc_drop_reason.map(str::to_owned),
+            )
         } else if kind == MidiAuxEventKind::InstrumentName {
             (read.saturating_sub(instrument_names_attached), None)
         } else if kind == MidiAuxEventKind::ProgramName {
@@ -2674,12 +2812,13 @@ pub fn plan_midi_import(
     }
     let notes = parsed.notes.len();
 
-    let (lane_ops, cc_attached) = plan_cc_lanes(
+    let (lane_ops, cc_attached, cc_drop_reason) = plan_cc_lanes(
         parsed,
         project,
         &track_destinations,
         dest_track_id,
         split_by_channel,
+        options.split_tracks,
         &mut id_gen,
     );
     ops.extend(lane_ops);
@@ -2780,6 +2919,7 @@ pub fn plan_midi_import(
         track_partitions_dropped,
         bends_attached,
         cc_attached,
+        cc_drop_reason.as_deref(),
         instrument_names_attached,
         program_names_attached,
         program_changes_attached,
