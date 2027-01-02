@@ -10022,12 +10022,10 @@ pub(super) fn parse_range_endpoint(
     )))
 }
 
-pub(super) fn full_range_readout_fact(
-    ui: &MainWindow,
-    project: &YebanProjectV1,
-) -> ExportRangeReadout {
-    // 全曲读数的时长口径与导出解析保持一致：时长格填了有限正数就按它截取/补静音，
-    // 留空才回落到工程可闻尾。否则用户把 32 改成 300 后，读数仍停在 32 秒。
+/// 全曲导出的有效时长口径（读数、范围解析与预检共用）：时长格填了有限正数
+/// 就按它截取/补静音，留空才回落到工程可闻尾。否则用户把 32 改成 300 后，
+/// 读数仍停在 32 秒。
+fn full_range_seconds(ui: &MainWindow, project: &YebanProjectV1) -> Option<f64> {
     let entered = ui
         .get_export_wav_seconds()
         .trim()
@@ -10035,8 +10033,16 @@ pub(super) fn full_range_readout_fact(
         .ok()
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
         .map(f64::from);
-    let seconds = entered.or_else(|| crate::export_wav::project_audible_end_seconds(project));
-    ExportRangeReadout::Full { seconds }
+    entered.or_else(|| crate::export_wav::project_audible_end_seconds(project))
+}
+
+pub(super) fn full_range_readout_fact(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+) -> ExportRangeReadout {
+    ExportRangeReadout::Full {
+        seconds: full_range_seconds(ui, project),
+    }
 }
 
 /// T-FIX-2020947：解析当前选中的 placement cue（`cue:<placement_id>`），
@@ -10175,17 +10181,21 @@ pub(super) fn mode_range(
     sample_rate_hz: u32,
 ) -> Result<ExportRangeSelection, String> {
     match mode {
-        ExportRangeMode::Full => Ok(ExportRangeSelection {
-            mode,
-            start_frame: 0,
-            frames: 0,
-            start_seconds: 0.0,
-            duration_seconds: 0.0,
-            section: None,
-            clamp_hint: None,
-            selection_count: None,
-            cue: None,
-        }),
+        ExportRangeMode::Full => {
+            let duration_seconds = full_range_seconds(ui, project).unwrap_or(0.0);
+            let frames = (duration_seconds * f64::from(sample_rate_hz)).round() as u64;
+            Ok(ExportRangeSelection {
+                mode,
+                start_frame: 0,
+                frames,
+                start_seconds: 0.0,
+                duration_seconds,
+                section: None,
+                clamp_hint: None,
+                selection_count: None,
+                cue: None,
+            })
+        }
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
                 crate::tr!(
