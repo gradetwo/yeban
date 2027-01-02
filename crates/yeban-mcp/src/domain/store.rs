@@ -286,7 +286,7 @@ pub struct LoadedProject {
     pub assets: BTreeMap<AssetHash, Vec<u8>>,
     /// 容器里 `presets/user/*.json` 的内嵌用户预制条目（名 + 字节，名升序）；
     pub embedded_presets: Vec<(String, Vec<u8>)>,
-    /// 容器里 `proposals.json` 恢复出的**未合并**提案集（T-FIX-43）；
+    /// 容器里 `proposals.json` 恢复出的提案集（未合并 + 已决策归档；T-FIX-43）；
     pub proposals: BTreeMap<EntityId, super::proposal::Proposal>,
     /// 容器缺少 `proposals.json` 条目、但 `history.dag` 仍留有提案分支
     /// （ISS-MYA08R8H-3DE82A）：说明提案段在容器的复制/同步/重打包中丢失，

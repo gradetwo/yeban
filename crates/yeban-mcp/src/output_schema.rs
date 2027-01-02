@@ -1863,7 +1863,7 @@ fn list_proposals() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_list_proposals 成功响应的 data",
-            "`proposals` 条目数组恒在（无未合并提案或无活跃工程时为空数组），每条带 `proposalId` / `kind` / `title` / `status` 等摘要字段与 `index` / `baseCommitMoved` / `conflict`。`openCount` 恒为全部未合并数，`filteredCount` 为本次返回条数，`kindFilter` 回显过滤（无过滤为 null），`totalCount` 为全部提案记录数。`persisted` 是提案段与磁盘一致的真值；`restoredPendingCount` / `restoredProposalIds` 是已保存后合并/拒绝但未落盘、重开将恢复为未合并的提案（此时 `persisted:false`，不得读作没有未合并提案）。",
+            "`proposals` 条目数组恒在（无未合并提案或无活跃工程时为空数组），每条带 `proposalId` / `kind` / `title` / `status` 等摘要字段与 `index` / `baseCommitMoved` / `conflict`。`openCount` 恒为全部未合并数，`filteredCount` 为本次返回条数，`kindFilter` 回显过滤（无过滤为 null），`totalCount` 为全部提案记录数。`persisted` 是提案段（未合并 + 已合并/已拒绝归档）与磁盘一致的真值；`restoredPendingCount` / `restoredProposalIds` 是已保存后合并/拒绝但未落盘、重开将恢复为未合并的提案（此时 `persisted:false`，不得读作没有未合并提案）。",
         ),
         &[
             "proposals",

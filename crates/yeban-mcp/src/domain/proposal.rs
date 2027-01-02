@@ -1865,7 +1865,8 @@ pub fn canonical_kind(kind: &str) -> Option<&'static str> {
 /// 容器提案段的模式版本。读到不认识的版本 ⇒ 响亮拒绝打开，
 pub const PROPOSALS_SEGMENT_VERSION: u32 = 1;
 
-/// 一条**未合并**提案的落盘形状（[`Proposal`] 的持久化镜像）。
+/// 一条提案的落盘形状（[`Proposal`] 的持久化镜像；`status` = `open` 时
+/// 存于 `proposals` 数组，`merged` / `rejected` 时存于 `archived` 数组）。
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PersistedProposal {
     /// 提案身份。
@@ -1878,7 +1879,8 @@ struct PersistedProposal {
     title: String,
     /// 批次描述。
     description: String,
-    /// 生命周期状态（写出时恒为 `open`；恢复时非 `open` 响亮拒绝）。
+    /// 生命周期状态（`proposals` 数组恒为 `open`；`archived` 数组恒为
+    /// `merged` / `rejected`；恢复时非法状态响亮拒绝）。
     status: String,
     /// 基于的主分支头。
     base_commit: EntityId,
@@ -1909,16 +1911,68 @@ struct PersistedProposal {
     base_transform_clip_ids: Vec<EntityId>,
 }
 
-/// 提案段信封：`{version, proposals}`。
+/// 一条已决议（合并/拒绝）提案的归档落盘形状。
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PersistedArchivedProposal {
+    /// 与未合并提案共用的持久化镜像（`status` 为 `merged` / `rejected`）。
+    #[serde(flatten)]
+    record: PersistedProposal,
+    /// 主分支上的合并提交（仅 merged）。
+    #[serde(default)]
+    merge_commit: Option<EntityId>,
+    /// 决议时间（Unix 毫秒）。
+    resolved_at: Option<u64>,
+    /// 决议说明（合并提交信息或拒绝原因）。
+    resolution: Option<String>,
+}
+
+/// 提案段信封：`{version, proposals, archived}`。
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PersistedProposals {
     /// 模式版本（[`PROPOSALS_SEGMENT_VERSION`]）。
     version: u32,
     /// 未合并提案（创建序，见 [`creation_order`]）。
     proposals: Vec<PersistedProposal>,
+    /// 已合并/已拒绝归档记录（创建序；旧段缺此键时为空）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    archived: Vec<PersistedArchivedProposal>,
 }
 
-/// 把当前**未合并**提案集序列化成容器提案段（`proposals.json`）的字节。
+fn persisted_proposal(record: &Proposal) -> PersistedProposal {
+    PersistedProposal {
+        id: record.id,
+        branch: record.branch.clone(),
+        kind: record.kind.to_owned(),
+        title: record.title.clone(),
+        description: record.description.clone(),
+        status: record.status.as_str().to_owned(),
+        base_commit: record.base_commit,
+        base_undone: record.base_undone,
+        head_commit: record.head_commit,
+        ops: record.ops.clone(),
+        created_at: record.created_at,
+        created_seq: record.created_seq,
+        base_device_chains: record
+            .base_device_chains
+            .iter()
+            .map(|(track_id, chain)| (*track_id, chain.clone()))
+            .collect(),
+        base_routing_edges: record
+            .base_routing_edges
+            .iter()
+            .map(|(edge_id, edge)| (*edge_id, *edge))
+            .collect(),
+        base_clip_note_ids: record
+            .base_clip_note_ids
+            .iter()
+            .map(|(clip_id, ids)| (*clip_id, ids.clone()))
+            .collect(),
+        base_transform_clip_ids: record.base_transform_clip_ids.iter().copied().collect(),
+    }
+}
+
+/// 把当前提案集（未合并 + 已合并/已拒绝归档）序列化成容器提案段
+/// （`proposals.json`）的字节。全空 ⇒ `None`（容器不写空提案段）。
 pub fn proposals_segment(
     proposals: &BTreeMap<EntityId, Proposal>,
 ) -> Result<Option<Vec<u8>>, serde_json::Error> {
@@ -1927,45 +1981,28 @@ pub fn proposals_segment(
         .filter(|record| record.status == ProposalStatus::Open)
         .collect();
     open_records.sort_by(|left, right| creation_order(left, right));
-    let open: Vec<PersistedProposal> = open_records
+    let mut archived_records: Vec<&Proposal> = proposals
+        .values()
+        .filter(|record| record.status != ProposalStatus::Open)
+        .collect();
+    archived_records.sort_by(|left, right| creation_order(left, right));
+    let open: Vec<PersistedProposal> = open_records.into_iter().map(persisted_proposal).collect();
+    let archived: Vec<PersistedArchivedProposal> = archived_records
         .into_iter()
-        .map(|record| PersistedProposal {
-            id: record.id,
-            branch: record.branch.clone(),
-            kind: record.kind.to_owned(),
-            title: record.title.clone(),
-            description: record.description.clone(),
-            status: record.status.as_str().to_owned(),
-            base_commit: record.base_commit,
-            base_undone: record.base_undone,
-            head_commit: record.head_commit,
-            ops: record.ops.clone(),
-            created_at: record.created_at,
-            created_seq: record.created_seq,
-            base_device_chains: record
-                .base_device_chains
-                .iter()
-                .map(|(track_id, chain)| (*track_id, chain.clone()))
-                .collect(),
-            base_routing_edges: record
-                .base_routing_edges
-                .iter()
-                .map(|(edge_id, edge)| (*edge_id, *edge))
-                .collect(),
-            base_clip_note_ids: record
-                .base_clip_note_ids
-                .iter()
-                .map(|(clip_id, ids)| (*clip_id, ids.clone()))
-                .collect(),
-            base_transform_clip_ids: record.base_transform_clip_ids.iter().copied().collect(),
+        .map(|record| PersistedArchivedProposal {
+            record: persisted_proposal(record),
+            merge_commit: record.merge_commit,
+            resolved_at: record.resolved_at,
+            resolution: record.resolution.clone(),
         })
         .collect();
-    if open.is_empty() {
+    if open.is_empty() && archived.is_empty() {
         return Ok(None);
     }
     let envelope = PersistedProposals {
         version: PROPOSALS_SEGMENT_VERSION,
         proposals: open,
+        archived,
     };
     serde_json::to_vec(&envelope).map(Some)
 }
@@ -1994,6 +2031,22 @@ pub enum RestoreProposalsError {
         /// 记录里写明的状态字符串。
         status: String,
     },
+    /// 归档数组里出现未合并状态。
+    #[error("`proposals.json` 的归档记录出现未合并状态（{id}: status={status}），与段的口径不符")]
+    OpenInArchive {
+        /// 提案身份。
+        id: EntityId,
+        /// 记录里写明的状态字符串。
+        status: String,
+    },
+    /// 归档记录缺少决议必要字段。
+    #[error("`proposals.json` 的归档提案记录 {id} 缺少必要字段 `{field}`，拒绝猜测性恢复")]
+    MissingArchiveField {
+        /// 提案身份。
+        id: EntityId,
+        /// 缺失字段名。
+        field: &'static str,
+    },
     /// 段里有不认识的提案类别。
     #[error("`proposals.json` 里有不认识的提案类别 `{kind}`（规范值: {canonical}）")]
     UnknownKind {
@@ -2010,7 +2063,7 @@ pub enum RestoreProposalsError {
     },
 }
 
-/// 从容器提案段字节恢复未合并提案集（打开工程的落点）。
+/// 从容器提案段字节恢复提案集（未合并 + 已合并/已拒绝归档；打开工程的落点）。
 pub fn restore_proposals(
     bytes: &[u8],
 ) -> Result<BTreeMap<EntityId, Proposal>, RestoreProposalsError> {
@@ -2051,6 +2104,66 @@ pub fn restore_proposals(
             created_seq: record.created_seq,
             resolved_at: None,
             resolution: None,
+            base_device_chains: record.base_device_chains.into_iter().collect(),
+            base_routing_edges: record.base_routing_edges.into_iter().collect(),
+            base_clip_note_ids: record.base_clip_note_ids.into_iter().collect(),
+            base_transform_clip_ids: record.base_transform_clip_ids.into_iter().collect(),
+        };
+        if restored.insert(proposal.id, proposal).is_some() {
+            return Err(RestoreProposalsError::DuplicateId { id: record.id });
+        }
+    }
+    for archived in parsed.archived {
+        let record = archived.record;
+        let status = match record.status.as_str() {
+            "merged" => ProposalStatus::Merged,
+            "rejected" => ProposalStatus::Rejected,
+            _ => {
+                return Err(RestoreProposalsError::OpenInArchive {
+                    id: record.id,
+                    status: record.status,
+                });
+            }
+        };
+        if status == ProposalStatus::Merged && archived.merge_commit.is_none() {
+            return Err(RestoreProposalsError::MissingArchiveField {
+                id: record.id,
+                field: "merge_commit",
+            });
+        }
+        if archived.resolved_at.is_none() {
+            return Err(RestoreProposalsError::MissingArchiveField {
+                id: record.id,
+                field: "resolved_at",
+            });
+        }
+        if archived.resolution.is_none() {
+            return Err(RestoreProposalsError::MissingArchiveField {
+                id: record.id,
+                field: "resolution",
+            });
+        }
+        let kind: &'static str =
+            canonical_kind(&record.kind).ok_or_else(|| RestoreProposalsError::UnknownKind {
+                kind: record.kind.clone(),
+                canonical: PROPOSAL_KINDS.join(" / "),
+            })?;
+        let proposal = Proposal {
+            id: record.id,
+            branch: record.branch,
+            kind,
+            title: record.title,
+            description: record.description,
+            status,
+            base_commit: record.base_commit,
+            base_undone: record.base_undone,
+            head_commit: record.head_commit,
+            merge_commit: archived.merge_commit,
+            ops: record.ops,
+            created_at: record.created_at,
+            created_seq: record.created_seq,
+            resolved_at: archived.resolved_at,
+            resolution: archived.resolution,
             base_device_chains: record.base_device_chains.into_iter().collect(),
             base_routing_edges: record.base_routing_edges.into_iter().collect(),
             base_clip_note_ids: record.base_clip_note_ids.into_iter().collect(),

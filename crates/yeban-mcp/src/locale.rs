@@ -453,6 +453,8 @@ pub enum Msg {
     PendingPersisted,
     /// T-FIX-2020768: localized user-facing message.
     PendingUnpersisted,
+    /// 提案归档（合并/拒绝）有尚未落盘的改动。
+    ProposalArchiveUnpersisted,
     /// T-FIX-2020768: localized user-facing message.
     PendingRestoredAppend,
     /// T-FIX-2020768: localized user-facing message.
@@ -499,6 +501,10 @@ pub enum Msg {
     CloseDiscardProposalsPreview,
     /// T-FIX-2021146: localized user-facing message.
     CloseDiscardProposalsActual,
+    /// close saveFirst:false 将丢弃未落盘的提案归档记录（预览）。
+    CloseDiscardArchivePreview,
+    /// close saveFirst:false 丢弃了未落盘的提案归档记录（实际）。
+    CloseDiscardArchiveActual,
     /// T-FIX-2021146: localized user-facing message.
     CloseDiscardNothing,
     /// T-FIX-2021146: localized user-facing message.
@@ -581,7 +587,7 @@ pub enum Msg {
 
 impl Msg {
     /// 全部目录键（完整性判据用）。
-    pub const ALL: [Self; 178] = [
+    pub const ALL: [Self; 181] = [
         Self::InitializeInstructions,
         Self::MoveFormsExclusive,
         Self::MoveFormsExclusiveNextStep,
@@ -698,6 +704,7 @@ impl Msg {
         Self::PendingSaveSkipped,
         Self::PendingPersisted,
         Self::PendingUnpersisted,
+        Self::ProposalArchiveUnpersisted,
         Self::PendingRestoredAppend,
         Self::PendingRemainingList,
         Self::PendingWriteSiblingConflict,
@@ -721,6 +728,8 @@ impl Msg {
         Self::CloseDiscardDocActual,
         Self::CloseDiscardProposalsPreview,
         Self::CloseDiscardProposalsActual,
+        Self::CloseDiscardArchivePreview,
+        Self::CloseDiscardArchiveActual,
         Self::CloseDiscardNothing,
         Self::CloseDiscardWrapper,
         Self::CloseDiscardPreserved,
@@ -2033,6 +2042,17 @@ impl Msg {
                 "Неслитые предложения ещё не сохранены; при сохранении проекта они записываются в сегмент предложений. Документ основной ветки не изменяется предложениями до их слияния.",
                 "Die nicht zusammengeführten Vorschläge sind noch nicht gespeichert; beim Speichern des Projekts werden sie im Vorschlagssegment persistiert. Das Dokument des Hauptzweigs wird durch Vorschläge erst nach dem Zusammenführen geändert.",
             ],
+            Self::ProposalArchiveUnpersisted => [
+                "提案归档（已合并/已拒绝记录）有尚未落盘的改动；先调用 yeban_save_project 落盘归档，重开后 reason/resolution 才会保留。",
+                "Proposal archive changes (merged/rejected records) are not persisted yet; call yeban_save_project first to persist the archive so reason/resolution survive reopen.",
+                "Des modifications de l'archive des propositions (enregistrements fusionnés/rejetés) ne sont pas encore persistées ; appelez d'abord yeban_save_project pour persister l'archive afin que reason/resolution survivent à la réouverture.",
+                "Los cambios del archivo de propuestas (registros fusionados/rechazados) aún no están persistidos; llama primero a yeban_save_project para persistir el archivo y que reason/resolution sobrevivan al reabrir.",
+                "Alterações do arquivo de propostas (registros mesclados/rejeitados) ainda não foram persistidas; chame yeban_save_project primeiro para persistir o arquivo, assim reason/resolution sobrevivem ao reabrir.",
+                "提案アーカイブ（マージ済み/却下済み記録）に未永続化の変更があります。先に yeban_save_project でアーカイブを保存すると、再オープン後も reason/resolution が保持されます。",
+                "제안 아카이브(병합/거부 기록)에 아직 저장되지 않은 변경이 있습니다. 먼저 yeban_save_project로 아카이브를 저장해야 다시 열어도 reason/resolution이 유지됩니다.",
+                "Изменения архива предложений (объединённые/отклонённые записи) ещё не сохранены; сначала вызовите yeban_save_project, чтобы сохранить архив и reason/resolution пережили повторное открытие.",
+                "Änderungen am Vorschlagsarchiv (zusammengeführte/abgelehnte Einträge) sind noch nicht gespeichert; rufen Sie zuerst yeban_save_project auf, damit reason/resolution beim erneuten Öffnen erhalten bleiben.",
+            ],
             Self::PendingRestoredAppend => [
                 "另有{}",
                 " Also: {}",
@@ -2285,6 +2305,28 @@ impl Msg {
                 "저장되지 않은 미병합 제안 {}건을 버렸습니다(discardedProposalIds 참조)",
                 "отброшены несохранённые неслитые предложения: {} (см. discardedProposalIds)",
                 "{} nicht gespeicherte, nicht zusammengeführte Vorschläge verworfen (siehe discardedProposalIds)",
+            ],
+            Self::CloseDiscardArchivePreview => [
+                "将丢弃 {} 条未落盘的提案归档（合并/拒绝）记录",
+                "will discard {} unsaved proposal archive (merge/reject) record(s)",
+                "rejettera {} enregistrement(s) d'archive de proposition (fusion/rejet) non enregistré(s)",
+                "descartará {} registro(s) de archivo de propuestas (fusión/rechazo) no guardado(s)",
+                "descartará {} registro(s) de arquivo de propostas (mesclagem/rejeição) não salvo(s)",
+                "未保存の提案アーカイブ（マージ/却下）記録 {} 件を破棄します",
+                "저장되지 않은 제안 아카이브(병합/거부) 기록 {}건을 버립니다",
+                "будут отброшены несохранённые записи архива предложений (слияние/отклонение): {}",
+                "wird {} nicht gespeicherte Archiv-Einträge von Vorschlägen (Zusammenführen/Ablehnen) verwerfen",
+            ],
+            Self::CloseDiscardArchiveActual => [
+                "丢弃了 {} 条未落盘的提案归档（合并/拒绝）记录",
+                "discarded {} unsaved proposal archive (merge/reject) record(s)",
+                "a rejeté {} enregistrement(s) d'archive de proposition (fusion/rejet) non enregistré(s)",
+                "descartó {} registro(s) de archivo de propuestas (fusión/rechazo) no guardado(s)",
+                "descartou {} registro(s) de arquivo de propostas (mesclagem/rejeição) não salvo(s)",
+                "未保存の提案アーカイブ（マージ/却下）記録 {} 件を破棄しました",
+                "저장되지 않은 제안 아카이브(병합/거부) 기록 {}건을 버렸습니다",
+                "отброшены несохранённые записи архива предложений (слияние/отклонение): {}",
+                "{} nicht gespeicherte Archiv-Einträge von Vorschlägen (Zusammenführen/Ablehnen) verworfen",
             ],
             Self::CloseDiscardNothing => [
                 "saveFirst:false 未丢弃未保存的工程文档编辑，也未丢弃未保存的未合并提案。",

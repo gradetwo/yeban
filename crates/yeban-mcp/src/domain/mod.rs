@@ -127,12 +127,16 @@ struct Active {
     entity_id_index: std::cell::RefCell<Option<std::collections::HashSet<EntityId>>>,
     /// 最近一次落盘（或打开）时的内容摘要，用于"未保存标记"。
     saved_digest: String,
-    /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
+    /// 最近一次落盘（或打开）时的**提案段**（未合并 + 已决策归档）摘要（T-FIX-43）。
     saved_proposals_digest: String,
     /// 最近一次落盘（或打开）时提案段里的未合并提案 id 集（T-78）：
     /// `saveFirst:false` 关闭时据此逐条区分丢弃 / 保留 / 重开恢复，
     /// 段摘要只能判整段变没变，给不出条数。
     saved_open_proposal_ids: std::collections::BTreeSet<EntityId>,
+    /// 最近一次落盘（或打开）时提案段里的已合并/已拒绝归档 id 集：
+    /// `saveFirst:false` 关闭时据此区分未落盘的新归档记录（会被丢弃）
+    /// 与已落盘归档（重开保留）。
+    saved_resolved_proposal_ids: std::collections::BTreeSet<EntityId>,
     /// 会话 CAS 资产池（`assets/{sha256}` 的**字节**，`BTreeMap` 保证键序确定）。
     /// Arc COW：异步渲染启动只增引用计数做快照，不复制整池字节；后续资产改动才克隆。
     assets: Arc<BTreeMap<AssetHash, Vec<u8>>>,
@@ -924,6 +928,15 @@ impl Domain {
             .collect()
     }
 
+    /// 当前已合并/已拒绝归档提案的 id 集。
+    fn resolved_proposal_id_set(&self) -> std::collections::BTreeSet<EntityId> {
+        self.proposals
+            .values()
+            .filter(|proposal| proposal.status != ProposalStatus::Open)
+            .map(|proposal| proposal.id)
+            .collect()
+    }
+
     /// 当前未合并提案条数（生命周期回执披露用，不构造整段披露值）。
     #[must_use]
     pub fn open_proposal_count(&self) -> usize {
@@ -941,7 +954,7 @@ impl Domain {
                 .is_none_or(|digest| digest != active.saved_digest)
     }
 
-    /// 当前未合并提案集的**容器提案段**字节（T-FIX-43；序列化口径的唯一
+    /// 当前提案集（未合并 + 已合并/已拒绝归档）的**容器提案段**字节（T-FIX-43；序列化口径的唯一
     pub fn proposals_segment(&self) -> Result<Option<Vec<u8>>, serde_json::Error> {
         proposal::proposals_segment(&self.proposals)
     }
@@ -1224,6 +1237,7 @@ impl Domain {
             saved_digest: seed.digest,
             saved_proposals_digest: self.proposals_segment_digest(),
             saved_open_proposal_ids: self.open_proposal_id_set(),
+            saved_resolved_proposal_ids: self.resolved_proposal_id_set(),
             verified_asset_hashes: seed.assets.keys().cloned().collect(),
             assets_dirty: false,
             last_saved_bytes,
@@ -10952,6 +10966,9 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     if !restored_ids.is_empty() {
         note.push_str(&locale.render(Msg::ListRestoredAppend, &[&restored_ids.len().to_string()]));
     }
+    if restored_ids.is_empty() && !proposals_persisted(domain) {
+        note.push_str(&locale.render(Msg::ProposalArchiveUnpersisted, &[]));
+    }
     Ok(Plan::ListProposals {
         data: serde_json::json!({
             "proposals": proposals,
@@ -13332,6 +13349,7 @@ pub fn host_save_project(
     };
     let durability = store::write_project_atomic_with_durability(target, &bytes)?;
     let saved_open_proposal_ids = domain.open_proposal_id_set();
+    let saved_resolved_proposal_ids = domain.resolved_proposal_id_set();
     if let Some(active) = domain.active.as_mut()
         && (save_as || session_path.as_path() == target)
     {
@@ -13347,6 +13365,7 @@ pub fn host_save_project(
         active.saved_digest.clone_from(&digest);
         active.saved_proposals_digest.clone_from(&proposals_digest);
         active.saved_open_proposal_ids = saved_open_proposal_ids;
+        active.saved_resolved_proposal_ids = saved_resolved_proposal_ids;
         active.assets_dirty = false;
         active.project.embedded_samples = embedded.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
@@ -15183,6 +15202,8 @@ fn proposals_persisted(domain: &Domain) -> bool {
 /// 已落盘集减当前集（保存后被合并/拒绝的）= 重开后恢复出现。
 struct CloseDiscardFacts {
     discarded_ids: Vec<EntityId>,
+    /// 当前内存里尚未落盘的归档（合并/拒绝）记录：关闭不保存即丢失。
+    discarded_archive_ids: Vec<EntityId>,
     preserved_count: usize,
     restored_ids: Vec<EntityId>,
 }
@@ -15203,8 +15224,26 @@ fn close_discard_facts(domain: &Domain) -> CloseDiscardFacts {
         .map_or_else(std::collections::BTreeSet::new, |active| {
             active.saved_open_proposal_ids.clone()
         });
+    let saved_resolved = domain
+        .active
+        .as_ref()
+        .map_or_else(std::collections::BTreeSet::new, |active| {
+            active.saved_resolved_proposal_ids.clone()
+        });
+    let mut resolved_records: Vec<&proposal::Proposal> = domain
+        .proposals
+        .values()
+        .filter(|proposal| proposal.status != ProposalStatus::Open)
+        .collect();
+    resolved_records.sort_by(|left, right| proposal::creation_order(left, right));
+    let discarded_archive_ids: Vec<EntityId> = resolved_records
+        .into_iter()
+        .map(|proposal| proposal.id)
+        .filter(|id| !saved.contains(id) && !saved_resolved.contains(id))
+        .collect();
     CloseDiscardFacts {
         discarded_ids: current.difference(&saved).copied().collect(),
+        discarded_archive_ids,
         preserved_count: current.intersection(&saved).count(),
         restored_ids: saved.difference(&current).copied().collect(),
     }
@@ -15234,6 +15273,17 @@ fn discard_warning_text(domain: &Domain, preview: bool) -> String {
                 Msg::CloseDiscardProposalsPreview
             } else {
                 Msg::CloseDiscardProposalsActual
+            },
+            &[&count],
+        ));
+    }
+    if !facts.discarded_archive_ids.is_empty() {
+        let count = facts.discarded_archive_ids.len().to_string();
+        parts.push(locale.render(
+            if preview {
+                Msg::CloseDiscardArchivePreview
+            } else {
+                Msg::CloseDiscardArchiveActual
             },
             &[&count],
         ));
@@ -15416,7 +15466,11 @@ fn pending_disclosure_value_capped_with(
     // was persisted by any save; match the query_project empty shape.
     let note = if proposals.is_empty() {
         if restored_ids.is_empty() {
-            locale.render(Msg::PendingNoOpen, &[])
+            if persisted {
+                locale.render(Msg::PendingNoOpen, &[])
+            } else {
+                locale.render(Msg::ProposalArchiveUnpersisted, &[])
+            }
         } else {
             locale.render(Msg::PendingMemoryEmptyRestored, &[&restored_note])
         }
@@ -16893,6 +16947,7 @@ fn apply_save(
     };
     let durability = store::write_project_atomic_with_durability(path, bytes)?;
     let saved_open_proposal_ids = domain.open_proposal_id_set();
+    let saved_resolved_proposal_ids = domain.resolved_proposal_id_set();
     let mut retired_temp_copy = None;
     if let Some(active) = domain.active.as_mut() {
         if save_as {
@@ -16910,6 +16965,7 @@ fn apply_save(
             .saved_proposals_digest
             .clone_from(&embeds.proposals_digest);
         active.saved_open_proposal_ids = saved_open_proposal_ids;
+        active.saved_resolved_proposal_ids = saved_resolved_proposal_ids;
         active.assets_dirty = false;
         active.project.embedded_samples = embeds.samples.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
