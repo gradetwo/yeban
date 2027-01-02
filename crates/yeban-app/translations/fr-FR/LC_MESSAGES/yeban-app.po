@@ -9395,3 +9395,10 @@ msgstr "Éditeur de forme d'onde"
 
 msgid "波形编辑器 [E]"
 msgstr "Éditeur de forme d'onde [E]"
+
+# --- clip delete receipt (T-FIX-2021436) ---
+msgid "已删除 {} 个片段（含 {} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
+msgstr "{} clips supprimés (dont {} cues de placement, supprimés avec les clips ; Ctrl+Z pour annuler)"
+
+msgid "已删除 {} 个片段"
+msgstr "{} clips supprimés"

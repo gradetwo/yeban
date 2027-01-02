@@ -9395,3 +9395,10 @@ msgstr "파형 편집기"
 
 msgid "波形编辑器 [E]"
 msgstr "파형 편집기 [E]"
+
+# --- clip delete receipt (T-FIX-2021436) ---
+msgid "已删除 {} 个片段（含 {} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
+msgstr "클립 {}개를 삭제했습니다(배치 큐 {}개 포함, 클립과 함께 삭제됨; Ctrl+Z로 실행 취소)"
+
+msgid "已删除 {} 个片段"
+msgstr "클립 {}개를 삭제했습니다"

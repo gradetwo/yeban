@@ -4679,18 +4679,70 @@ pub(super) fn delete_selected_clip_placement(
     apply_clip_selection(ui, &[], "");
     clear_region_card(ui);
     refresh_undo_window(ui, port, true);
-    if removed_cues > 0 {
-        report_notice(
-            ui,
-            &format!(
-                "已删除 {deleted} 个片段（含 {removed_cues} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
-            ),
-            false,
-        );
-    } else {
-        report_notice(ui, &format!("已删除 {deleted} 个片段"), false);
-    }
+    report_notice(
+        ui,
+        &clip_delete_receipt_in(current_language(), deleted, removed_cues),
+        false,
+    );
     ClipDeleteOutcome::Deleted
+}
+
+/// 片段删除回执的唯一文案入口（T-FIX-2021436）：toast 与底栏共用
+/// `report_notice` 同一串，必须按当前界面语言查九语词表；含 placement
+/// cue 时保留 cue 数量披露，中文源串与旧文案逐字一致。
+#[must_use]
+pub(super) fn clip_delete_receipt_in(
+    lang: crate::cli::Language,
+    deleted: usize,
+    removed_cues: usize,
+) -> String {
+    if removed_cues > 0 {
+        crate::i18n::trf_in(
+            lang,
+            "已删除 {} 个片段（含 {} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）",
+            &[deleted.to_string(), removed_cues.to_string()],
+        )
+    } else {
+        crate::i18n::trf_in(lang, "已删除 {} 个片段", &[deleted.to_string()])
+    }
+}
+
+#[cfg(test)]
+mod clip_delete_receipt_tests {
+    use super::clip_delete_receipt_in;
+    use crate::cli::Language;
+
+    /// T-FIX-2021436：多选删除含 placement cue 的回执在 en 显示英文且
+    /// 保留 cue 数量，zh 逐字不变，无 cue 分支同样本地化。
+    #[test]
+    fn clip_delete_receipt_localizes_and_discloses_cue_count() {
+        assert_eq!(
+            clip_delete_receipt_in(Language::ZhCn, 3, 2),
+            "已删除 3 个片段（含 2 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
+        );
+        assert_eq!(
+            clip_delete_receipt_in(Language::EnUs, 3, 2),
+            "Deleted 3 clips (including 2 placement cues, removed with the clips; Ctrl+Z to undo)"
+        );
+        assert_eq!(
+            clip_delete_receipt_in(Language::ZhCn, 3, 0),
+            "已删除 3 个片段"
+        );
+        assert_eq!(
+            clip_delete_receipt_in(Language::EnUs, 3, 0),
+            "Deleted 3 clips"
+        );
+        for lang in Language::ALL {
+            let text = clip_delete_receipt_in(lang, 3, 2);
+            assert!(text.contains('3') && text.contains('2'), "{lang:?}: {text}");
+            if lang != Language::ZhCn && lang != Language::JaJp {
+                assert!(
+                    !text.contains("已删除"),
+                    "{lang:?} must not fall back to Chinese: {text}"
+                );
+            }
+        }
+    }
 }
 
 /// 选中剪辑的身份 ⇒ 待提交的复制 op 对（`AddClip` + `AddClipPlacement`）+ 新摆放身份

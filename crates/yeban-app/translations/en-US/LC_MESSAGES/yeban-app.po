@@ -9396,3 +9396,10 @@ msgstr "Waveform Editor"
 
 msgid "波形编辑器 [E]"
 msgstr "Waveform Editor [E]"
+
+# --- clip delete receipt (T-FIX-2021436) ---
+msgid "已删除 {} 个片段（含 {} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
+msgstr "Deleted {} clips (including {} placement cues, removed with the clips; Ctrl+Z to undo)"
+
+msgid "已删除 {} 个片段"
+msgstr "Deleted {} clips"

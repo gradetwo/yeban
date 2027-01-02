@@ -9396,3 +9396,10 @@ msgstr "Редактор волны"
 
 msgid "波形编辑器 [E]"
 msgstr "Редактор волны [E]"
+
+# --- clip delete receipt (T-FIX-2021436) ---
+msgid "已删除 {} 个片段（含 {} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
+msgstr "Удалено клипов: {} (включая placement cue: {}, удалены вместе с клипами; Ctrl+Z — отмена)"
+
+msgid "已删除 {} 个片段"
+msgstr "Удалено клипов: {}"

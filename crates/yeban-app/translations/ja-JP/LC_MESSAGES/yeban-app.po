@@ -9395,3 +9395,10 @@ msgstr "波形エディタ"
 
 msgid "波形编辑器 [E]"
 msgstr "波形エディタ [E]"
+
+# --- clip delete receipt (T-FIX-2021436) ---
+msgid "已删除 {} 个片段（含 {} 条 placement cue，已随片段移除，Ctrl+Z 可撤销）"
+msgstr "{} 個のクリップを削除しました（配置キュー {} 件を含み、クリップと一緒に削除済み。Ctrl+Z で元に戻せます）"
+
+msgid "已删除 {} 个片段"
+msgstr "{} 個のクリップを削除しました"
