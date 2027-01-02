@@ -17,6 +17,8 @@ use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
+use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams, FilterParams, HpfParams};
+use yeban_dsp::compressor::{Compressor, CompressorParams};
 use yeban_dsp::coupled_strings::{
     CoupledGuqinEngine, CoupledTangKonghouEngine, CoupledTangQuxiangPipaEngine,
     CoupledTangSeEngine, CoupledTangWuxianPipaEngine, TANG_QUXIANG_OPEN_FREQS,
@@ -25,8 +27,6 @@ use yeban_dsp::coupled_winds::{
     CoupledTangBiliEngine, CoupledTangHengdiEngine, CoupledTangQiangdiEngine, JetWindControl,
     SuonaControl,
 };
-use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams, FilterParams, HpfParams};
-use yeban_dsp::compressor::{Compressor, CompressorParams};
 use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::exciter::{Exciter, ExciterParams};
 use yeban_dsp::limiter::{Limiter, LimiterParams};
@@ -116,11 +116,11 @@ fn route_stem_to_buses(
         room_send_r[i] += vr * room_send;
         hall_send_l[i] += vl * hall_send;
         hall_send_r[i] += vr * hall_send;
-        if delay_send > 0.0 {
-            if let (Some(dl), Some(dr)) = (dl_opt.as_deref_mut(), dr_opt.as_deref_mut()) {
-                dl[i] += vl * delay_send;
-                dr[i] += vr * delay_send;
-            }
+        if delay_send > 0.0
+            && let (Some(dl), Some(dr)) = (dl_opt.as_deref_mut(), dr_opt.as_deref_mut())
+        {
+            dl[i] += vl * delay_send;
+            dr[i] += vr * delay_send;
         }
     }
 }
@@ -334,7 +334,12 @@ fn apply_yeban_master_chain(
     i = 0;
     while i < n {
         let end = (i + 1024).min(n);
-        tape.process(&mut left[i..end], &mut right[i..end], &mut upsampled, &mut scratch);
+        tape.process(
+            &mut left[i..end],
+            &mut right[i..end],
+            &mut upsampled,
+            &mut scratch,
+        );
         i = end;
     }
 
@@ -354,7 +359,9 @@ fn apply_yeban_master_chain(
     for k in 0..n {
         let m = left[k].abs().max(right[k].abs());
         if m > 0.0015 {
-            sum += 0.5 * (f64::from(left[k]) * f64::from(left[k]) + f64::from(right[k]) * f64::from(right[k]));
+            sum += 0.5
+                * (f64::from(left[k]) * f64::from(left[k])
+                    + f64::from(right[k]) * f64::from(right[k]));
             cnt += 1;
         }
     }
@@ -457,14 +464,14 @@ fn render_qin_se_heming() -> (Vec<f32>, Vec<f32>) {
     let total = (dur_s * FS_F) as usize;
 
     let mut qin_events: Vec<(f32, GuqinEv)> = Vec::new();
-    let mut se_events: Vec<(f32, SeEv)> = Vec::new();
-
     // ---------- 第一段：散起（0:00 - 0:09.6）----------
-    se_events.push((0.20, SeEv::OctPair(38.0, 0.90))); // D2 + D3
-    se_events.push((1.15, SeEv::Single(45.0, 0.72))); // A2
-    se_events.push((1.65, SeEv::Single(50.0, 0.76))); // D3
-    se_events.push((2.15, SeEv::Single(52.0, 0.74))); // E3
-    se_events.push((2.65, SeEv::Single(57.0, 0.78))); // A3
+    let mut se_events: Vec<(f32, SeEv)> = vec![
+        (0.20, SeEv::OctPair(38.0, 0.90)), // D2 + D3
+        (1.15, SeEv::Single(45.0, 0.72)),  // A2
+        (1.65, SeEv::Single(50.0, 0.76)),  // D3
+        (2.15, SeEv::Single(52.0, 0.74)),  // E3
+        (2.65, SeEv::Single(57.0, 0.78)),  // A3
+    ];
 
     qin_events.push((3.10, GuqinEv::Open(50.0, 0.88))); // D3 散音
     qin_events.push((4.20, GuqinEv::Pressed(52.0, 0.82))); // E3 按音
@@ -647,18 +654,36 @@ fn render_qin_se_heming() -> (Vec<f32>, Vec<f32>) {
 
     // 2. 声相排布与双混响发送（古琴左前、古瑟右稍后）
     route_stem_to_buses(
-        &mut dry_l, &mut dry_r,
-        &mut room_send_l, &mut room_send_r,
-        &mut hall_send_l, &mut hall_send_r,
-        None, None,
-        &qin_buf, 0.88, -0.38, 0.78, 0.62, 0.0,
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        None,
+        None,
+        &qin_buf,
+        0.88,
+        -0.38,
+        0.78,
+        0.62,
+        0.0,
     );
     route_stem_to_buses(
-        &mut dry_l, &mut dry_r,
-        &mut room_send_l, &mut room_send_r,
-        &mut hall_send_l, &mut hall_send_r,
-        None, None,
-        &se_buf, 0.74, 0.38, 0.92, 0.85, 0.0,
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        None,
+        None,
+        &se_buf,
+        0.74,
+        0.38,
+        0.92,
+        0.85,
+        0.0,
     );
 
     // 3. 双混响并联：近场木质雅室 Room + 高密度 8×8 FDN 丝滑厅堂（带轻微自闪避）
@@ -761,7 +786,14 @@ fn render_qin_se_heming() -> (Vec<f32>, Vec<f32>) {
     };
 
     apply_yeban_master_chain(
-        &mut mix_l, &mut mix_r, glue, master_strip, tape, exciter, -16.0, limiter,
+        &mut mix_l,
+        &mut mix_r,
+        glue,
+        master_strip,
+        tape,
+        exciter,
+        -16.0,
+        limiter,
     );
     (mix_l, mix_r)
 }
@@ -802,7 +834,10 @@ fn push_quxiang_chord(ev: &mut Vec<(f32, QuxiangEv)>, t: f32, vel: f32, downstro
     let step = 0.014_f32;
     for (idx, &hz) in TANG_QUXIANG_OPEN_FREQS.iter().enumerate() {
         let s = if downstroke { idx } else { 3 - idx };
-        ev.push((t + idx as f32 * step, QuxiangEv::Str(s, hz, vel, downstroke)));
+        ev.push((
+            t + idx as f32 * step,
+            QuxiangEv::Str(s, hz, vel, downstroke),
+        ));
     }
 }
 
@@ -830,7 +865,10 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
 
     let intro_arp = [57.0, 60.0, 62.0, 64.0, 67.0, 69.0, 72.0, 74.0];
     for (k, &m) in intro_arp.iter().enumerate() {
-        konghou_ev.push((1.15 + k as f32 * 0.14, KonghouEv::Pluck(m, 0.76 + 0.02 * k as f32)));
+        konghou_ev.push((
+            1.15 + k as f32 * 0.14,
+            KonghouEv::Pluck(m, 0.76 + 0.02 * k as f32),
+        ));
     }
     konghou_ev.push((2.42, KonghouEv::Harmonic(74.0, 0.86)));
 
@@ -854,15 +892,13 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
     let ba = 60.0 / 118.0;
     let ta = 5.60_f32;
     let bar_bass_a = [38.0_f32, 43.0, 45.0, 38.0, 48.0, 43.0, 45.0];
-    for bar in 0..7usize {
+    for (bar, &bass) in bar_bass_a.iter().enumerate() {
         let bt = ta + (bar * 4) as f32 * ba;
         paiban_ev.push((bt, 0.94, true));
         paiban_ev.push((bt + 2.0 * ba, 0.80, false));
         geban_ev.push((bt + 1.0 * ba, 0.80, false));
         geban_ev.push((bt + 2.5 * ba, 0.72, false));
         geban_ev.push((bt + 3.0 * ba, 0.86, bar % 2 == 1));
-
-        let bass = bar_bass_a[bar];
         se_ev.push((bt, SeEv::OctPair(bass, 0.84)));
         se_ev.push((bt + 2.0 * ba, SeEv::Single(bass + 12.0, 0.74)));
 
@@ -880,10 +916,10 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
         } else {
             [72.0, 69.0, 67.0, 64.0]
         };
-        for k in 0..4 {
+        for (k, &note) in fill_notes.iter().enumerate() {
             wuxian_ev.push((
                 bt + (2.0 + 0.5 * k as f32) * ba,
-                WuxianEv::Finger(fill_notes[k], 0.74, k),
+                WuxianEv::Finger(note, 0.74, k),
             ));
         }
 
@@ -942,27 +978,25 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
     let bb = 0.50_f32;
     let tb = 20.00_f32;
     let bar_bass_b = [38.0_f32, 41.0, 43.0, 45.0, 38.0, 45.0];
-    for bar in 0..6usize {
+    for (bar, &bass) in bar_bass_b.iter().enumerate() {
         let bt = tb + (bar * 4) as f32 * bb;
         paiban_ev.push((bt, 0.92, true));
         paiban_ev.push((bt + 1.5 * bb, 0.74, false));
         paiban_ev.push((bt + 2.5 * bb, 0.80, false));
         geban_ev.push((bt + 1.0 * bb, 0.78, false));
         geban_ev.push((bt + 3.0 * bb, 0.86, bar % 2 == 1));
-
-        let bass = bar_bass_b[bar];
         se_ev.push((bt, SeEv::OctPair(bass, 0.80)));
 
         quxiang_ev.push((bt, QuxiangEv::Bachi(bass + 12.0, 0.78, true)));
         quxiang_ev.push((bt + 2.0 * bb, QuxiangEv::Bachi(bass + 19.0, 0.72, false)));
 
         let arp = [62.0, 65.0, 69.0, 72.0, 74.0, 72.0, 69.0, 65.0];
-        for k in 0..8 {
+        for (k, &note) in arp.iter().enumerate() {
             let kt = bt + k as f32 * 0.5 * bb;
             if k % 2 == 0 {
-                konghou_ev.push((kt, KonghouEv::Pluck(arp[k], 0.72)));
+                konghou_ev.push((kt, KonghouEv::Pluck(note, 0.72)));
             } else {
-                wuxian_ev.push((kt, WuxianEv::Finger(arp[k], 0.70, k % 5)));
+                wuxian_ev.push((kt, WuxianEv::Finger(note, 0.70, k % 5)));
             }
         }
     }
@@ -1057,11 +1091,7 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
             tail_bend: tbend,
         });
     }
-    let qd_p3: &[(f32, f32, f32)] = &[
-        (18.2, 0.8, 72.0),
-        (19.0, 1.0, 74.0),
-        (22.2, 1.7, 74.0),
-    ];
+    let qd_p3: &[(f32, f32, f32)] = &[(18.2, 0.8, 72.0), (19.0, 1.0, 74.0), (22.2, 1.7, 74.0)];
     for &(bo, db, m) in qd_p3 {
         qiangdi_notes.push(WindNote {
             start: tb + bo * bb,
@@ -1080,15 +1110,13 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
     let bc = 60.0 / 128.0;
     let tc = 33.00_f32;
     let bar_bass_c = [38.0_f32, 43.0, 48.0, 45.0, 38.0, 45.0];
-    for bar in 0..6usize {
+    for (bar, &bass) in bar_bass_c.iter().enumerate() {
         let bt = tc + (bar * 4) as f32 * bc;
         paiban_ev.push((bt, 0.98, true));
         paiban_ev.push((bt + 2.0 * bc, 0.90, true));
         geban_ev.push((bt + 1.0 * bc, 0.86, false));
         geban_ev.push((bt + 1.5 * bc, 0.78, false));
         geban_ev.push((bt + 3.0 * bc, 0.92, true));
-
-        let bass = bar_bass_c[bar];
         se_ev.push((bt, SeEv::OctPair(bass, 0.90)));
         se_ev.push((bt + 2.0 * bc, SeEv::OctPair(bass, 0.80)));
 
@@ -1098,11 +1126,8 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
 
         // 五弦琵琶保持四拍灵巧切分，留出中高频呼吸空间
         let run = [62.0, 67.0, 69.0, 74.0];
-        for k in 0..4 {
-            wuxian_ev.push((
-                bt + (0.5 + k as f32) * bc,
-                WuxianEv::Finger(run[k], 0.76, k),
-            ));
+        for (k, &note) in run.iter().enumerate() {
+            wuxian_ev.push((bt + (0.5 + k as f32) * bc, WuxianEv::Finger(note, 0.76, k)));
         }
 
         // 竖箜篌在每小节第 1 拍轻盈扫起
@@ -1534,19 +1559,154 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
 
     // 2. 长安酒肆燕乐乐队立体声舞台排布（左—中—右 + 三路空间发送）
     // 中后排底座与节奏：拍板略偏左、歌板略偏右、古瑟左中偏后（不进延迟，保持节拍紧实）
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &pb_buf, 0.39, -0.12, 0.72, 0.42, 0.0);
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &gb_buf, 0.33,  0.16, 0.76, 0.48, 0.0);
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &se_buf, 0.44, -0.24, 0.85, 0.78, 0.0);
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &pb_buf,
+        0.39,
+        -0.12,
+        0.72,
+        0.42,
+        0.0,
+    );
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &gb_buf,
+        0.33,
+        0.16,
+        0.76,
+        0.48,
+        0.0,
+    );
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &se_buf,
+        0.44,
+        -0.24,
+        0.85,
+        0.78,
+        0.0,
+    );
 
     // 左右拨弦两翼：四弦曲项琵琶左翼 × 五弦直项琵琶右翼问答 + 竖箜篌右外侧稍后（箜篌轻送乒乓延迟）
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &qx_buf, 0.50, -0.60, 0.82, 0.62, 0.0);
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &wx_buf, 0.40,  0.58, 0.82, 0.68, 0.14);
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &kh_buf, 0.38,  0.74, 0.92, 0.92, 0.32);
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &qx_buf,
+        0.50,
+        -0.60,
+        0.82,
+        0.62,
+        0.0,
+    );
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &wx_buf,
+        0.40,
+        0.58,
+        0.82,
+        0.68,
+        0.14,
+    );
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &kh_buf,
+        0.38,
+        0.74,
+        0.92,
+        0.92,
+        0.32,
+    );
 
     // 前排管乐三绝：横笛左前 × 觱篥正中核心 × 双管羌笛右前（轻送八分音符乒乓回声）
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &hd_buf, 0.58, -0.40, 0.78, 0.75, 0.24);
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &bl_buf, 0.50,  0.04, 0.75, 0.72, 0.22);
-    route_stem_to_buses(&mut dry_l, &mut dry_r, &mut room_send_l, &mut room_send_r, &mut hall_send_l, &mut hall_send_r, Some(&mut dly_send_l), Some(&mut dly_send_r), &qd_buf, 0.45,  0.42, 0.82, 0.78, 0.26);
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &hd_buf,
+        0.58,
+        -0.40,
+        0.78,
+        0.75,
+        0.24,
+    );
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &bl_buf,
+        0.50,
+        0.04,
+        0.75,
+        0.72,
+        0.22,
+    );
+    route_stem_to_buses(
+        &mut dry_l,
+        &mut dry_r,
+        &mut room_send_l,
+        &mut room_send_r,
+        &mut hall_send_l,
+        &mut hall_send_r,
+        Some(&mut dly_send_l),
+        Some(&mut dly_send_r),
+        &qd_buf,
+        0.45,
+        0.42,
+        0.82,
+        0.78,
+        0.26,
+    );
 
     // 3. 三路空间效果总线：酒肆木楼 Room + 自闪避 FDN Hall + 旋律乒乓 Delay
     let (room_l, room_r) = process_reverb_send(
@@ -1665,13 +1825,21 @@ fn render_changan_jiusi() -> (Vec<f32>, Vec<f32>) {
     };
 
     apply_yeban_master_chain(
-        &mut mix_l, &mut mix_r, glue, master_strip, tape, exciter, -15.0, limiter,
+        &mut mix_l,
+        &mut mix_r,
+        glue,
+        master_strip,
+        tape,
+        exciter,
+        -15.0,
+        limiter,
     );
     (mix_l, mix_r)
 }
 
 fn main() {
-    let out_dir = Path::new("/working_dir/c_a729b79dae89093a/artifacts/file_generation/ttl=63d/output");
+    let out_dir =
+        Path::new("/working_dir/c_a729b79dae89093a/artifacts/file_generation/ttl=63d/output");
 
     let (qs_l, qs_r) = render_qin_se_heming();
     let qin_se_path = out_dir.join("qin_se_heming_master.wav");

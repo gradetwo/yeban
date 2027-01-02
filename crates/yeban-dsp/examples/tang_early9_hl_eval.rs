@@ -224,14 +224,14 @@ fn render_tang_quxiang_pipa(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usi
     let total = (5.80 * SR) as usize;
     let mut out = vec![0.0_f32; total];
     let mut ni = 0;
-    for i in 0..total {
+    for (i, sample) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while ni < notes.len() && t >= notes[ni].0 {
             eng.pluck_bachi(notes[ni].1, notes[ni].2, notes[ni].3);
             ni += 1;
         }
         let (l, r) = eng.process_sample();
-        out[i] = 0.5 * (l + r);
+        *sample = 0.5 * (l + r);
     }
     (
         out,
@@ -261,14 +261,14 @@ fn render_tang_wuxian_pipa(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usiz
     let total = (5.80 * SR) as usize;
     let mut out = vec![0.0_f32; total];
     let mut ni = 0;
-    for i in 0..total {
+    for (i, sample) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while ni < notes.len() && t >= notes[ni].0 {
             eng.pluck_finger(notes[ni].1, notes[ni].2, notes[ni].3);
             ni += 1;
         }
         let (l, r) = eng.process_sample();
-        out[i] = 0.5 * (l + r);
+        *sample = 0.5 * (l + r);
     }
     (
         out,
@@ -293,7 +293,7 @@ fn render_tang_se(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let total = (6.30 * SR) as usize;
     let mut out = vec![0.0_f32; total];
     let mut ni = 0;
-    for i in 0..total {
+    for (i, sample) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while ni < notes.len() && t >= notes[ni].0 {
             if notes[ni].3 {
@@ -304,7 +304,7 @@ fn render_tang_se(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
             ni += 1;
         }
         let (l, r) = eng.process_sample();
-        out[i] = 0.5 * (l + r);
+        *sample = 0.5 * (l + r);
     }
     (
         out,
@@ -334,7 +334,7 @@ fn render_tang_konghou(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) 
     let total = (6.30 * SR) as usize;
     let mut out = vec![0.0_f32; total];
     let mut ni = 0;
-    for i in 0..total {
+    for (i, sample) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while ni < notes.len() && t >= notes[ni].0 {
             if notes[ni].3 {
@@ -345,7 +345,7 @@ fn render_tang_konghou(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) 
             ni += 1;
         }
         let (l, r) = eng.process_sample();
-        out[i] = 0.5 * (l + r);
+        *sample = 0.5 * (l + r);
     }
     (
         out,
@@ -434,19 +434,19 @@ fn render_tang_bili(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     // 句二（高亢一气贯下）: A4 -> D5(高亢长音) -> A4 -> G4 -> E4 -> D4(悠长凄凉尾韵)
     // (dur_s, b_start, b_end, hz, tongue_ms, lip_bend)
     let segs: &[(f32, f32, f32, f32, f32, f32)] = &[
-        (0.95, 0.56, 0.64, 293.66, 0.0, -0.01),  // D4 饱满满气起吹
-        (0.65, 0.66, 0.74, 329.63, 0.0, 0.0),    // E4 连奏渐推
-        (0.80, 0.76, 0.84, 392.00, 0.0, 0.0),    // G4 气势抬头
-        (1.15, 0.86, 0.94, 440.00, 0.0, 0.01),   // A4 悲烈高亢长音（不断气连奏）
-        (0.65, 0.76, 0.56, 392.00, 0.0, -0.03),  // G4 哀婉回落
-        (0.85, 0.54, 0.34, 329.63, 0.0, -0.05),  // E4 绵长叹气收句
-        (0.28, 0.00, 0.00, 329.63, 0.0, 0.0),    // 换气余韵
-        (0.65, 0.72, 0.84, 440.00, 0.016, 0.0),  // A4 再起
-        (1.25, 0.86, 0.92, 587.33, 0.0, 0.02),   // D5 悲烈极点长音
-        (0.65, 0.80, 0.66, 440.00, 0.0, -0.02),  // A4 连奏下行
-        (0.65, 0.64, 0.52, 392.00, 0.0, -0.03),  // G4
-        (1.20, 0.50, 0.28, 293.66, 0.0, -0.06),  // D4 悠长渐弱悲凉收尾
-        (0.75, 0.00, 0.00, 293.66, 0.0, 0.0),    // 尾音自然余韵释放
+        (0.95, 0.56, 0.64, 293.66, 0.0, -0.01), // D4 饱满满气起吹
+        (0.65, 0.66, 0.74, 329.63, 0.0, 0.0),   // E4 连奏渐推
+        (0.80, 0.76, 0.84, 392.00, 0.0, 0.0),   // G4 气势抬头
+        (1.15, 0.86, 0.94, 440.00, 0.0, 0.01),  // A4 悲烈高亢长音（不断气连奏）
+        (0.65, 0.76, 0.56, 392.00, 0.0, -0.03), // G4 哀婉回落
+        (0.85, 0.54, 0.34, 329.63, 0.0, -0.05), // E4 绵长叹气收句
+        (0.28, 0.00, 0.00, 329.63, 0.0, 0.0),   // 换气余韵
+        (0.65, 0.72, 0.84, 440.00, 0.016, 0.0), // A4 再起
+        (1.25, 0.86, 0.92, 587.33, 0.0, 0.02),  // D5 悲烈极点长音
+        (0.65, 0.80, 0.66, 440.00, 0.0, -0.02), // A4 连奏下行
+        (0.65, 0.64, 0.52, 392.00, 0.0, -0.03), // G4
+        (1.20, 0.50, 0.28, 293.66, 0.0, -0.06), // D4 悠长渐弱悲凉收尾
+        (0.75, 0.00, 0.00, 293.66, 0.0, 0.0),   // 尾音自然余韵释放
     ];
     let total: usize = segs.iter().map(|s| (s.0 * SR) as usize).sum();
     let mut out = Vec::with_capacity(total);
@@ -572,14 +572,14 @@ fn render_tang_paiban(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let total = (4.60 * SR) as usize;
     let mut out = vec![0.0_f32; total];
     let mut hi = 0;
-    for i in 0..total {
+    for (i, sample) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while hi < hits.len() && t >= hits[hi].0 {
             eng.strike_accent(hits[hi].1, hits[hi].2);
             hi += 1;
         }
         let (l, r) = eng.process_sample();
-        out[i] = 0.5 * (l + r);
+        *sample = 0.5 * (l + r);
     }
     (
         out,
@@ -614,7 +614,7 @@ fn render_tang_geban(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
     let total = (4.60 * SR) as usize;
     let mut out = vec![0.0_f32; total];
     let mut hi = 0;
-    for i in 0..total {
+    for (i, sample) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while hi < hits.len() && t >= hits[hi].0 {
             if hits[hi].2 {
@@ -625,7 +625,7 @@ fn render_tang_geban(p: &[f32]) -> (Vec<f32>, (usize, usize), (usize, usize)) {
             hi += 1;
         }
         let (l, r) = eng.process_sample();
-        out[i] = 0.5 * (l + r);
+        *sample = 0.5 * (l + r);
     }
     (
         out,
@@ -771,7 +771,18 @@ fn run_audit() {
         let (_, m) = eval_inst(inst, &[]);
         println!(
             "  {:<18} pk={:.4} pin={:<4} dc={:.4} choke={} dyn={:4.1} sw={:4.1} | lo={:5.1} mid={:5.1} hi={:5.1} air={:5.1} tail={:5.1}",
-            inst, m.dry_pk, m.pinned, m.dc, m.choke, m.dyn_db, m.sw_db, m.lo_db, m.mid_db, m.hi_db, m.air_db, m.tail_db
+            inst,
+            m.dry_pk,
+            m.pinned,
+            m.dc,
+            m.choke,
+            m.dyn_db,
+            m.sw_db,
+            m.lo_db,
+            m.mid_db,
+            m.hi_db,
+            m.air_db,
+            m.tail_db
         );
     }
 }
@@ -796,7 +807,17 @@ fn main() {
         let (_, m) = eval_inst(inst, &params);
         println!(
             "{{\"dry_pk\":{:.5},\"pinned\":{},\"dc\":{:.6},\"choke\":{},\"dyn_db\":{:.3},\"sw_db\":{:.3},\"lo_db\":{:.3},\"mid_db\":{:.3},\"hi_db\":{:.3},\"air_db\":{:.3},\"tail_db\":{:.3}}}",
-            m.dry_pk, m.pinned, m.dc, m.choke, m.dyn_db, m.sw_db, m.lo_db, m.mid_db, m.hi_db, m.air_db, m.tail_db
+            m.dry_pk,
+            m.pinned,
+            m.dc,
+            m.choke,
+            m.dyn_db,
+            m.sw_db,
+            m.lo_db,
+            m.mid_db,
+            m.hi_db,
+            m.air_db,
+            m.tail_db
         );
         return;
     }
@@ -853,5 +874,7 @@ fn main() {
         println!("Wrote {} ({:.2}s)", out_path, all.len() as f32 / SR);
         return;
     }
-    eprintln!("Usage: tang_early9_hl_eval --audit | --eval <inst> [--params a,b,...] | --solo <inst> <out.wav> | --showcase <out.wav>");
+    eprintln!(
+        "Usage: tang_early9_hl_eval --audit | --eval <inst> [--params a,b,...] | --solo <inst> <out.wav> | --showcase <out.wav>"
+    );
 }

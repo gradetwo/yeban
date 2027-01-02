@@ -725,7 +725,8 @@ impl CoupledSuonaEngine {
             1.15 - ((f0 - 587.33) / 196.66).clamp(0.0, 1.2) * 0.35
         };
         let lo_corr = ((415.0 - f0) / 120.0).clamp(0.0, 1.0) * 0.25;
-        let loop_gd = ((gd_48k - hi_corr + lo_corr) * (self.sample_rate / 48_000.0)).clamp(0.2, 16.0);
+        let loop_gd =
+            ((gd_48k - hi_corr + lo_corr) * (self.sample_rate / 48_000.0)).clamp(0.2, 16.0);
         (raw_rt - loop_gd).clamp(8.0, (MAX_BORE_DELAY - 8) as f32)
     }
 
@@ -1657,9 +1658,7 @@ impl CoupledTangBiliEngine {
         self.bore_sq_lp += a_dc * (sq - self.bore_sq_lp);
         let even_harm = (sq - self.bore_sq_lp).clamp(-1.6, 1.6);
         let dyn_u = ((self.pm_tail - 0.18) / 0.68).clamp(0.0, 1.20);
-        let bore = bore_raw
-            + (0.24 + 0.10 * dyn_u) * even_harm
-            + (0.11 + 0.06 * dyn_u) * bn * sq;
+        let bore = bore_raw + (0.24 + 0.10 * dyn_u) * even_harm + (0.11 + 0.06 * dyn_u) * bn * sq;
 
         // 5. 硬木粗管厚腔（430 Hz）+ 雅乐悲笳鼻腔哭音（960 Hz）+ 粗芦哨沙哑穿透峰（2080 Hz）
         let tail_darken = 1.0 - 0.58 * release_drop;
@@ -1694,7 +1693,8 @@ impl CoupledTangBiliEngine {
         let tail_wet = 0.50 * tap1 + 0.34 * tap2 + 0.22 * tap3;
         let a_tlp = (TWO_PI * 1650.0 / sr).clamp(0.01, 0.5);
         self.tail_lp += a_tlp * (tail_wet - self.tail_lp);
-        self.tail_delay.push((rad_out + 0.40 * self.tail_lp).clamp(-2.0, 2.0));
+        self.tail_delay
+            .push((rad_out + 0.40 * self.tail_lp).clamp(-2.0, 2.0));
 
         // 保持充裕线性动态余量（不再强推 tanh 压扁波峰），保留自然管乐波峰因数
         let expr_env = play_smooth * (0.24 + 0.82 * pm_drive.clamp(0.0, 1.15));
@@ -1703,7 +1703,9 @@ impl CoupledTangBiliEngine {
         let mono = self.dc_out.process(sat);
 
         self.side_lp += 0.14 * (mono - self.side_lp);
-        let side = self.dc_side.process((mono - self.side_lp) * 0.15 + 0.10 * (tap1 - tap2));
+        let side = self
+            .dc_side
+            .process((mono - self.side_lp) * 0.15 + 0.10 * (tap1 - tap2));
         (mono + side, mono - side)
     }
 }
@@ -1799,7 +1801,8 @@ impl CoupledTangQiangdiEngine {
         let play_u = (pm_in / 0.16).clamp(0.0, 1.0);
         let play_smooth = play_u * play_u * (3.0 - 2.0 * play_u);
         let mut adj = *ctrl;
-        adj.breath_pressure = (play_smooth * (0.58 + 0.19 * pm_in.clamp(0.0, 1.0))).clamp(0.0, 0.78);
+        adj.breath_pressure =
+            (play_smooth * (0.58 + 0.19 * pm_in.clamp(0.0, 1.0))).clamp(0.0, 0.78);
         // 双支细竹管 ~6.8 cents 边塞拍音（0.68/0.32 配比）：清晰空灵双管颤韵且无反相掐断
         let a = self.pipe_a.tick_mono(&adj, 1.00196);
         let b = self.pipe_b.tick_mono(&adj, 0.99804);
@@ -1811,10 +1814,7 @@ impl CoupledTangQiangdiEngine {
         let expr_env = play_smooth * (0.24 + 0.82 * pm_in.clamp(0.0, 1.15));
         let l = self.dc_l.process((warm + 0.16 * (a - b)) * expr_env * 0.88);
         let r = self.dc_r.process((warm - 0.16 * (a - b)) * expr_env * 0.88);
-        (
-            0.96 * libm::tanhf(l / 0.96),
-            0.96 * libm::tanhf(r / 0.96),
-        )
+        (0.96 * libm::tanhf(l / 0.96), 0.96 * libm::tanhf(r / 0.96))
     }
 }
 

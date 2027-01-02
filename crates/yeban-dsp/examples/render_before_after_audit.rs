@@ -14,7 +14,11 @@ const SR: f32 = 48_000.0;
 
 fn write_wav_mono(path: &Path, samples: &[f32]) {
     let peak = samples.iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
-    let gain = if peak > 1e-6 { (0.88 / peak).min(1.8) } else { 1.0 };
+    let gain = if peak > 1e-6 {
+        (0.88 / peak).min(1.8)
+    } else {
+        1.0
+    };
     let n = samples.len();
     let data_bytes = (n * 2) as u32;
     let file = File::create(path).expect("create wav");
@@ -54,9 +58,23 @@ fn render_wind_phrase(
     v.set_midi_cc(74, 68);
     for (idx, &(hz, dur_s, do_turn)) in notes.iter().enumerate() {
         let legato = idx > 0;
-        v.note_on_hz(SR, inst, hz, 0.82, legato, if legato { 45.0 } else { 0.0 }, 5.0, 22.0, 160.0);
+        v.note_on_hz(
+            SR,
+            inst,
+            hz,
+            0.82,
+            legato,
+            if legato { 45.0 } else { 0.0 },
+            5.0,
+            22.0,
+            160.0,
+        );
         let n = (dur_s * SR) as usize;
-        let turn_at = if do_turn { (n as f32 * 0.72) as usize } else { usize::MAX };
+        let turn_at = if do_turn {
+            (n as f32 * 0.72) as usize
+        } else {
+            usize::MAX
+        };
         for i in 0..n {
             let u = i as f32 / n.max(1) as f32;
             // Olive swell CC11: 48 -> 114 -> 56
@@ -103,7 +121,10 @@ fn render_plucked_dyn(out: &mut Vec<f32>, inst: CoupledFolkInstrument, freqs: &[
 fn main() {
     let args: Vec<String> = env::args().collect();
     let tag = args.get(1).map(|s| s.as_str()).unwrap_or("before");
-    let out_dir = args.get(2).map(|s| s.as_str()).unwrap_or("/tmp/yeban_audit");
+    let out_dir = args
+        .get(2)
+        .map(|s| s.as_str())
+        .unwrap_or("/tmp/yeban_audit");
     std::fs::create_dir_all(out_dir).unwrap();
 
     // 1. Bili vs Qiangdi side-by-side on identical frontier melody
@@ -119,7 +140,10 @@ fn main() {
     render_wind_phrase(&mut bq, CoupledFolkInstrument::TangBili, &melody, 127);
     push_silence(&mut bq, 0.75);
     render_wind_phrase(&mut bq, CoupledFolkInstrument::TangQiangdi, &melody, 127);
-    write_wav_mono(Path::new(&format!("{out_dir}/bili_vs_qiangdi_{tag}.wav")), &bq);
+    write_wav_mono(
+        Path::new(&format!("{out_dir}/bili_vs_qiangdi_{tag}.wav")),
+        &bq,
+    );
 
     // 2. Winds fixes showcase: Suona, Hulusi, Bawu, Lusheng, Xun
     let mut winds = Vec::new();
@@ -157,21 +181,39 @@ fn main() {
         &[(261.63, 0.75, false), (349.23, 0.95, true)],
         127,
     );
-    write_wav_mono(Path::new(&format!("{out_dir}/winds_audit_{tag}.wav")), &winds);
+    write_wav_mono(
+        Path::new(&format!("{out_dir}/winds_audit_{tag}.wav")),
+        &winds,
+    );
 
     // 3. Strings fixes showcase: Erhu (with CC2=100 E5), Guzheng (soft vs strong), Zhongruan (soft vs strong)
     let mut strings = Vec::new();
     render_wind_phrase(
         &mut strings,
         CoupledFolkInstrument::Erhu,
-        &[(293.66, 0.75, false), (440.0, 0.75, false), (659.25, 1.05, false)],
+        &[
+            (293.66, 0.75, false),
+            (440.0, 0.75, false),
+            (659.25, 1.05, false),
+        ],
         100,
     );
     push_silence(&mut strings, 0.50);
-    render_plucked_dyn(&mut strings, CoupledFolkInstrument::Guzheng, &[196.0, 329.63, 587.33]);
+    render_plucked_dyn(
+        &mut strings,
+        CoupledFolkInstrument::Guzheng,
+        &[196.0, 329.63, 587.33],
+    );
     push_silence(&mut strings, 0.50);
-    render_plucked_dyn(&mut strings, CoupledFolkInstrument::Zhongruan, &[146.83, 220.0, 329.63]);
-    write_wav_mono(Path::new(&format!("{out_dir}/strings_audit_{tag}.wav")), &strings);
+    render_plucked_dyn(
+        &mut strings,
+        CoupledFolkInstrument::Zhongruan,
+        &[146.83, 220.0, 329.63],
+    );
+    write_wav_mono(
+        Path::new(&format!("{out_dir}/strings_audit_{tag}.wav")),
+        &strings,
+    );
 
     println!("Rendered {tag} comparison WAVs into {out_dir}");
 }

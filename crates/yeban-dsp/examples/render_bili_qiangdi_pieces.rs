@@ -32,6 +32,7 @@ struct NoteEvent {
     tap_ms: f32,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn note(
     dur_s: f32,
     hz: f32,
@@ -137,7 +138,8 @@ fn render_score(inst: CoupledFolkInstrument, events: &[NoteEvent]) -> Vec<f32> {
                     let s = 0.5 - 0.5 * (core::f32::consts::PI * (u / peak_p)).cos();
                     ev.cc11_start as f32 + (ev.cc11_mid as f32 - ev.cc11_start as f32) * s
                 } else {
-                    let s = 0.5 - 0.5 * (core::f32::consts::PI * ((u - peak_p) / (1.0 - peak_p))).cos();
+                    let s =
+                        0.5 - 0.5 * (core::f32::consts::PI * ((u - peak_p) / (1.0 - peak_p))).cos();
                     ev.cc11_mid as f32 + (ev.cc11_end as f32 - ev.cc11_mid as f32) * s
                 };
                 let cc = val.round().clamp(1.0, 127.0) as u8;
@@ -146,10 +148,10 @@ fn render_score(inst: CoupledFolkInstrument, events: &[NoteEvent]) -> Vec<f32> {
                     last_cc11 = cc;
                 }
             }
-            if let Some(ts) = tap_sample {
-                if i == ts {
-                    voice.trigger_finger_tap(ev.tap_semis, ev.tap_ms);
-                }
+            if let Some(ts) = tap_sample
+                && i == ts
+            {
+                voice.trigger_finger_tap(ev.tap_semis, ev.tap_ms);
             }
             let (l, r) = voice.process_stereo();
             out.push(0.5 * (l + r));
@@ -384,8 +386,16 @@ fn main() {
     std::fs::create_dir_all(out_path).expect("create output dir");
 
     let items = [
-        ("tang_bili_piece", CoupledFolkInstrument::TangBili, bili_piece()),
-        ("tang_qiangdi_piece", CoupledFolkInstrument::TangQiangdi, qiangdi_piece()),
+        (
+            "tang_bili_piece",
+            CoupledFolkInstrument::TangBili,
+            bili_piece(),
+        ),
+        (
+            "tang_qiangdi_piece",
+            CoupledFolkInstrument::TangQiangdi,
+            qiangdi_piece(),
+        ),
     ];
 
     for (name, inst, score) in items {

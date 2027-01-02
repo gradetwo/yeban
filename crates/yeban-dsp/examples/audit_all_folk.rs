@@ -20,48 +20,163 @@ fn all_instruments() -> Vec<(&'static str, CoupledFolkInstrument, Cat, [f32; 3])
     vec![
         // Winds (15)
         ("Dizi", I::Dizi, Cat::Wind, [392.0, 587.33, 880.0]),
-        ("TangHengdi", I::TangHengdi, Cat::Wind, [392.0, 587.33, 880.0]),
+        (
+            "TangHengdi",
+            I::TangHengdi,
+            Cat::Wind,
+            [392.0, 587.33, 880.0],
+        ),
         ("Dongxiao", I::Dongxiao, Cat::Wind, [293.66, 440.0, 587.33]),
-        ("TangDongxiao", I::TangDongxiao, Cat::Wind, [293.66, 440.0, 587.33]),
-        ("MiaoDatongxiao", I::MiaoDatongxiao, Cat::Wind, [220.0, 329.63, 440.0]),
-        ("TangPaixiao", I::TangPaixiao, Cat::Wind, [392.0, 587.33, 880.0]),
+        (
+            "TangDongxiao",
+            I::TangDongxiao,
+            Cat::Wind,
+            [293.66, 440.0, 587.33],
+        ),
+        (
+            "MiaoDatongxiao",
+            I::MiaoDatongxiao,
+            Cat::Wind,
+            [220.0, 329.63, 440.0],
+        ),
+        (
+            "TangPaixiao",
+            I::TangPaixiao,
+            Cat::Wind,
+            [392.0, 587.33, 880.0],
+        ),
         ("Xun", I::Xun, Cat::Wind, [261.63, 349.23, 440.0]),
         ("Suona", I::Suona, Cat::Wind, [392.0, 587.33, 783.99]),
         ("TangBili", I::TangBili, Cat::Wind, [293.66, 440.0, 587.33]),
-        ("TangQiangdi", I::TangQiangdi, Cat::Wind, [293.66, 440.0, 587.33]),
+        (
+            "TangQiangdi",
+            I::TangQiangdi,
+            Cat::Wind,
+            [293.66, 440.0, 587.33],
+        ),
         ("Hulusi", I::Hulusi, Cat::Wind, [293.66, 392.0, 523.25]),
         ("Bawu", I::Bawu, Cat::Wind, [293.66, 392.0, 523.25]),
         ("Lusheng", I::Lusheng, Cat::Wind, [293.66, 440.0, 587.33]),
-        ("TangSheng", I::TangSheng, Cat::Wind, [293.66, 440.0, 587.33]),
+        (
+            "TangSheng",
+            I::TangSheng,
+            Cat::Wind,
+            [293.66, 440.0, 587.33],
+        ),
         ("TangBei", I::TangBei, Cat::Wind, [196.0, 261.63, 329.63]),
         // Bowed (2)
         ("Erhu", I::Erhu, Cat::Bowed, [293.66, 440.0, 659.25]),
-        ("MorinKhuur", I::MorinKhuur, Cat::Bowed, [196.0, 293.66, 440.0]),
+        (
+            "MorinKhuur",
+            I::MorinKhuur,
+            Cat::Bowed,
+            [196.0, 293.66, 440.0],
+        ),
         // Plucked (11)
         ("Guqin", I::Guqin, Cat::Plucked, [130.81, 196.0, 293.66]),
         ("Pipa", I::Pipa, Cat::Plucked, [220.0, 329.63, 440.0]),
-        ("TangQuxiangPipa", I::TangQuxiangPipa, Cat::Plucked, [196.0, 293.66, 440.0]),
-        ("TangWuxianPipa", I::TangWuxianPipa, Cat::Plucked, [220.0, 329.63, 523.25]),
+        (
+            "TangQuxiangPipa",
+            I::TangQuxiangPipa,
+            Cat::Plucked,
+            [196.0, 293.66, 440.0],
+        ),
+        (
+            "TangWuxianPipa",
+            I::TangWuxianPipa,
+            Cat::Plucked,
+            [220.0, 329.63, 523.25],
+        ),
         ("Sanxian", I::Sanxian, Cat::Plucked, [196.0, 293.66, 440.0]),
         ("Guzheng", I::Guzheng, Cat::Plucked, [196.0, 329.63, 587.33]),
-        ("TangZheng", I::TangZheng, Cat::Plucked, [196.0, 329.63, 587.33]),
+        (
+            "TangZheng",
+            I::TangZheng,
+            Cat::Plucked,
+            [196.0, 329.63, 587.33],
+        ),
         ("TangSe", I::TangSe, Cat::Plucked, [146.83, 220.0, 329.63]),
-        ("TangKonghou", I::TangKonghou, Cat::Plucked, [220.0, 392.0, 659.25]),
-        ("Zhongruan", I::Zhongruan, Cat::Plucked, [146.83, 220.0, 329.63]),
-        ("TangRuanxian", I::TangRuanxian, Cat::Plucked, [146.83, 220.0, 329.63]),
+        (
+            "TangKonghou",
+            I::TangKonghou,
+            Cat::Plucked,
+            [220.0, 392.0, 659.25],
+        ),
+        (
+            "Zhongruan",
+            I::Zhongruan,
+            Cat::Plucked,
+            [146.83, 220.0, 329.63],
+        ),
+        (
+            "TangRuanxian",
+            I::TangRuanxian,
+            Cat::Plucked,
+            [146.83, 220.0, 329.63],
+        ),
         // Metallophones (4)
-        ("Bianzhong", I::Bianzhong, Cat::Metal, [220.0, 329.63, 440.0]),
+        (
+            "Bianzhong",
+            I::Bianzhong,
+            Cat::Metal,
+            [220.0, 329.63, 440.0],
+        ),
         ("Bianqing", I::Bianqing, Cat::Metal, [392.0, 587.33, 880.0]),
-        ("TangFangxiang", I::TangFangxiang, Cat::Metal, [392.0, 587.33, 880.0]),
-        ("TangTongbo", I::TangTongbo, Cat::Perc, [261.63, 392.0, 523.25]),
+        (
+            "TangFangxiang",
+            I::TangFangxiang,
+            Cat::Metal,
+            [392.0, 587.33, 880.0],
+        ),
+        (
+            "TangTongbo",
+            I::TangTongbo,
+            Cat::Perc,
+            [261.63, 392.0, 523.25],
+        ),
         // Percussion / Drums (7)
-        ("TangPaiban", I::TangPaiban, Cat::Perc, [392.0, 440.0, 523.25]),
-        ("TangGeban", I::TangGeban, Cat::Perc, [523.25, 659.25, 783.99]),
-        ("TangJiegu", I::TangJiegu, Cat::Perc, [196.0, 261.63, 329.63]),
-        ("TangMaoyuangu", I::TangMaoyuangu, Cat::Perc, [110.0, 146.83, 196.0]),
-        ("TangDutangu", I::TangDutangu, Cat::Perc, [196.0, 261.63, 329.63]),
-        ("TangDalagu", I::TangDalagu, Cat::Perc, [146.83, 196.0, 261.63]),
-        ("TangJilougu", I::TangJilougu, Cat::Perc, [261.63, 329.63, 392.0]),
+        (
+            "TangPaiban",
+            I::TangPaiban,
+            Cat::Perc,
+            [392.0, 440.0, 523.25],
+        ),
+        (
+            "TangGeban",
+            I::TangGeban,
+            Cat::Perc,
+            [523.25, 659.25, 783.99],
+        ),
+        (
+            "TangJiegu",
+            I::TangJiegu,
+            Cat::Perc,
+            [196.0, 261.63, 329.63],
+        ),
+        (
+            "TangMaoyuangu",
+            I::TangMaoyuangu,
+            Cat::Perc,
+            [110.0, 146.83, 196.0],
+        ),
+        (
+            "TangDutangu",
+            I::TangDutangu,
+            Cat::Perc,
+            [196.0, 261.63, 329.63],
+        ),
+        (
+            "TangDalagu",
+            I::TangDalagu,
+            Cat::Perc,
+            [146.83, 196.0, 261.63],
+        ),
+        (
+            "TangJilougu",
+            I::TangJilougu,
+            Cat::Perc,
+            [261.63, 329.63, 392.0],
+        ),
     ]
 }
 
@@ -236,9 +351,10 @@ fn main() {
         }
 
         // 2. Steady metrics on mid note
-        let peak = mid_buf
-            .iter()
-            .fold(0.0_f32, |m, &x| if x.is_finite() { m.max(x.abs()) } else { 99.0 });
+        let peak = mid_buf.iter().fold(
+            0.0_f32,
+            |m, &x| if x.is_finite() { m.max(x.abs()) } else { 99.0 },
+        );
         let has_nan = mid_buf.iter().any(|x| !x.is_finite());
         let s0 = if is_sustained {
             (0.35 * SR) as usize
@@ -353,10 +469,10 @@ fn main() {
         if peak > 0.96 {
             flags.push("CLIP");
         }
-        if matches!(cat, Cat::Wind | Cat::Bowed | Cat::Plucked | Cat::Metal) {
-            if cents_err.iter().any(|c| c.abs() > 20.0) {
-                flags.push("PITCH_ERR");
-            }
+        if matches!(cat, Cat::Wind | Cat::Bowed | Cat::Plucked | Cat::Metal)
+            && cents_err.iter().any(|c| c.abs() > 20.0)
+        {
+            flags.push("PITCH_ERR");
         }
         if is_sustained {
             if hnr < 12.0 {

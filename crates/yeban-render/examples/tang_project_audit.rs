@@ -4,8 +4,8 @@ use std::fs;
 use std::path::PathBuf;
 use yeban_model::{DeviceKind, EntityId, TrackKind, YebanProjectV1};
 use yeban_render::engine_source::ArmedSfzInput;
-use yeban_render::song_overview::render_project_to_buffer;
 use yeban_render::song_overview::RenderSettings;
+use yeban_render::song_overview::render_project_to_buffer;
 
 fn stats(buf: &[f32]) -> (f32, f32, usize) {
     let mut sum_sq = 0.0f64;
@@ -42,7 +42,9 @@ fn write_wav_f32(path: &PathBuf, sr: u32, channels: u16, samples: &[f32]) {
 
 fn to_mono(stereo: &[f32]) -> Vec<f32> {
     stereo
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|c| 0.5 * (c[0] + c[1]))
         .collect()
 }
@@ -104,7 +106,7 @@ fn main() {
         .tracks
         .values()
         .filter(|t| matches!(t.kind, TrackKind::Midi) && !t.mute)
-        .map(|t| (t.id.clone(), t.name.clone()))
+        .map(|t| (t.id, t.name.clone()))
         .collect();
     midi_ids.sort_by(|a, b| a.1.cmp(&b.1));
 

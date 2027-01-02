@@ -261,7 +261,11 @@ impl TangPaibanEngine {
         let mut sum_l = 0.0_f32;
         let mut sum_r = 0.0_f32;
         for (i, m) in self.modes.iter_mut().enumerate() {
-            let hi_scale = if i >= 3 { self.brightness * self.hl_hi_scale } else { 1.0 };
+            let hi_scale = if i >= 3 {
+                self.brightness * self.hl_hi_scale
+            } else {
+                1.0
+            };
             let y = m.process(self.exc_lp) * hi_scale;
             if i % 2 == 0 {
                 sum_l += y;
@@ -402,7 +406,11 @@ impl TangGebanEngine {
         let mut sum_l = 0.0_f32;
         let mut sum_r = 0.0_f32;
         for (i, m) in self.modes.iter_mut().enumerate() {
-            let hi_scale = if i >= 3 { self.brightness * self.hl_hi_scale } else { 1.0 };
+            let hi_scale = if i >= 3 {
+                self.brightness * self.hl_hi_scale
+            } else {
+                1.0
+            };
             let y = m.process(self.exc_lp) * hi_scale;
             if i % 2 == 0 {
                 sum_l += y;
