@@ -11275,6 +11275,51 @@ impl ProgressStop {
     }
 }
 
+/// 导出正在渲染时尝试修改导出范围/时长/自定义起止的响亮拒绝文案（九语闭集）。
+/// T-FIX-2020951：渲染任务按启动时的范围帧数快照在跑，新输入绝不能被界面接受。
+pub fn export_range_locked_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "导出正在进行中：导出范围与时长已锁定为本次任务，完成或取消后才能修改。",
+        EnUs => {
+            "An export is in progress: the export range and duration are locked to this job until it finishes or is cancelled."
+        }
+        FrFr => {
+            "Un export est en cours : la plage et la durée d'export sont verrouillées pour cette tâche jusqu'à sa fin ou son annulation."
+        }
+        EsEs => {
+            "Hay una exportación en curso: el rango y la duración de exportación están bloqueados para esta tarea hasta que termine o se cancele."
+        }
+        PtBr => {
+            "Há uma exportação em andamento: o intervalo e a duração da exportação estão bloqueados para esta tarefa até que ela termine ou seja cancelada."
+        }
+        JaJp => {
+            "書き出しが進行中です：この書き出しの範囲と長さは固定されており、完了またはキャンセルするまで変更できません。"
+        }
+        KoKr => {
+            "내보내기가 진행 중입니다. 이번 작업의 내보내기 범위와 길이는 완료하거나 취소할 때까지 잠겨 있습니다."
+        }
+        RuRu => {
+            "Экспорт выполняется: диапазон и длительность экспорта зафиксированы до его завершения или отмены."
+        }
+        DeDe => {
+            "Ein Export läuft: Exportbereich und -dauer sind bis zum Abschluss oder Abbruch an diesen Vorgang gebunden."
+        }
+    }
+}
+
+/// T-FIX-2020951：导出在途期间任何范围/时长编辑尝试都只发错误 toast，
+/// 不改写正在导出的回执/读数（避免覆盖进度或制造同屏矛盾）。返回 true 表示已拒绝。
+pub(super) fn reject_export_range_edit_while_exporting(ui: &MainWindow) -> bool {
+    if !ui.get_export_wav_exporting() {
+        return false;
+    }
+    let msg = export_range_locked_message(current_language());
+    crate::toast::notify(ui, msg, true);
+    ui.set_show_floating_toast(true);
+    true
+}
+
 /// 导出正在进行中时的重复点击文案（九语闭集；容器不点名）。
 pub fn export_in_progress_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};

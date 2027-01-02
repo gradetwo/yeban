@@ -7429,6 +7429,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_select_export_range(move |requested: SharedString| {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 report_notice(&ui, "没有撤销端口 ⇒ 拿不到当前工程的范围事实源", true);
                 return;
@@ -7462,6 +7465,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_export_wav_custom_range_edited(move || {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 return;
             };
@@ -7475,6 +7481,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_export_wav_section_step(move |step: i32| {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 report_notice(&ui, "没有撤销端口 ⇒ 拿不到当前工程的章节", true);
                 return;
@@ -7506,6 +7515,9 @@ pub fn wire_module_actions_with_shared(
         let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_export_wav_seconds_edited(move || {
             let ui = upgrade_ui!(weak);
+            if super::project_io::reject_export_range_edit_while_exporting(&ui) {
+                return;
+            }
             let Some(port) = port.as_ref() else {
                 return;
             };

@@ -947,6 +947,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "full" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-all";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：全曲");
                 accessible-action-default => {
                     root.select-range("full");
@@ -985,6 +987,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "cycle" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-cycle";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：当前循环区间");
                 // T-FIX-2020649: unavailable range still fires so host loud-rejects with reason
                 accessible-action-default => { root.select-range("cycle"); }
@@ -1022,6 +1026,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "selection" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-selection";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：当前选中片段");
                 // T-FIX-2020649: unavailable range still fires so host loud-rejects with reason
                 accessible-action-default => { root.select-range("selection"); }
@@ -1060,6 +1066,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "custom" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-custom";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：自定义起止");
                 accessible-action-default => { root.select-range("custom"); }
                 UiText {
@@ -1094,6 +1102,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "section" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-range-section";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("导出范围：章节区段");
                 // T-FIX-2020649: no sections still fires so host loud-rejects with reason
                 accessible-action-default => { root.select-range("section"); }
@@ -1196,11 +1206,11 @@ export component ExportWavDialog inherits Rectangle {
                 height: 24px;
                 text <=> root.custom-start;
                 changed text => {
-                    if (self.has-focus) {
+                    if (!root.exporting && self.has-focus) {
                         root.custom-range-edited();
                     }
                 }
-                edited => { root.custom-range-edited(); }
+                edited => { if (!root.exporting) { root.custom-range-edited(); } }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -1210,7 +1220,9 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-id: "export-wav-custom-start-input";
                 accessible-label: @tr("自定义导出起点（秒或 tick）");
                 accessible-value: root.custom-start;
-                accessible-read-only: false;
+                read-only: root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
+                accessible-read-only: root.exporting;
             }
             FocusRing {
                 x: Tokens.space-6;
@@ -1248,11 +1260,11 @@ export component ExportWavDialog inherits Rectangle {
                 height: 24px;
                 text <=> root.custom-end;
                 changed text => {
-                    if (self.has-focus) {
+                    if (!root.exporting && self.has-focus) {
                         root.custom-range-edited();
                     }
                 }
-                edited => { root.custom-range-edited(); }
+                edited => { if (!root.exporting) { root.custom-range-edited(); } }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -1262,7 +1274,9 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-id: "export-wav-custom-end-input";
                 accessible-label: @tr("自定义导出终点（秒或 tick）");
                 accessible-value: root.custom-end;
-                accessible-read-only: false;
+                read-only: root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
+                accessible-read-only: root.exporting;
             }
             FocusRing {
                 x: Tokens.space-6 + 174px;
@@ -1285,6 +1299,8 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: root.range-mode == "section" ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "export-wav-section-button";
+                accessible-enabled: !root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
                 accessible-label: @tr("选择章节区段（左右键切换）");
                 accessible-action-default => {
                     if (root.section-options.length > 0) {
@@ -1368,12 +1384,12 @@ export component ExportWavDialog inherits Rectangle {
                 height: 24px;
                 text <=> root.seconds;
                 changed text => {
-                    if (self.has-focus) {
+                    if (!root.exporting && self.has-focus) {
                         root.seconds-auto = false;
                         root.seconds-edited();
                     }
                 }
-                edited => { root.seconds-auto = false; }
+                edited => { if (!root.exporting) { root.seconds-auto = false; } }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -1383,7 +1399,9 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-id: "export-wav-seconds-input";
                 accessible-label: @tr("导出时长（秒）");
                 accessible-value: root.seconds;
-                accessible-read-only: false;
+                read-only: root.exporting;
+                opacity: root.exporting ? 0.45 : 1.0;
+                accessible-read-only: root.exporting;
                 accepted => { root.trigger-run(); } // 同「导出」钮
             }
 
