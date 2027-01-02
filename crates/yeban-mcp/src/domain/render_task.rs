@@ -512,8 +512,13 @@ impl TaskState {
             ),
         );
         // 帧已渲满但仍在 finalize/写盘时不得提前报 100%
-        // (ISS-MY9VRIRY-9624B8)：rendering 期间 ratio 封顶 0.99，
-        // 并以 finalizing 明示剩余阶段；done 才报 1.0。
+        // (ISS-MY9VRIRY-9624B8)：非 done 期间 ratio 封顶 0.99，
+        // 并以 finalizing 明示剩余阶段；只有 done 才报 1.0。
+        // failed/cancelled 终态同口径 (ISS-MYCV03BA-42F93C、
+        // ISS-MYC4IXLT-917A3B)：写盘失败时帧数虽已渲满、无产物，
+        // progress 不得与 done 同形报 100%，否则按 percent 判断的
+        // 客户端会把失败/取消显示为完成；doneFrames 仍报真实帧数，
+        // reason 原样保留。
         // ratio/percent 反映**总工作量**（master + contributions 额外
         // 渲染，ISS-MYA9EVT1-BC0EEE）：只按 master 帧数计时会在
         // contributions 阶段长期钉在 99%，而输出文件尚不存在。每次
@@ -537,14 +542,9 @@ impl TaskState {
         let progress_ratio = if self.state == "done" {
             1.0
         } else {
-            let ratio = ((master_fraction + self.extra_renders_completed as f64)
-                / total_renders as f64)
-                .clamp(0.0, 1.0);
-            if self.state == "rendering" {
-                ratio.min(0.99)
-            } else {
-                ratio
-            }
+            ((master_fraction + self.extra_renders_completed as f64) / total_renders as f64)
+                .clamp(0.0, 1.0)
+                .min(0.99)
         };
         data.insert(
             "progress".to_owned(),
@@ -1211,6 +1211,56 @@ mod tests {
         let snap = state.snapshot();
         assert_eq!(snap["progress"]["doneFrames"], json!(480000));
         assert_eq!(snap["progress"]["totalFrames"], json!(480000));
+        assert_eq!(snap["progress"]["ratio"], json!(1.0));
+        assert_eq!(snap["progress"]["percent"], json!(100.0));
+    }
+
+    #[test]
+    fn non_success_terminal_progress_never_reports_completion() {
+        // ISS-MYCV03BA-42F93C: write failure after every frame rendered
+        // (state=failed, no artifact) must not report the done shape
+        // 100%/1.0; cancelled shares the same cap (ISS-MYC4IXLT-917A3B).
+        let plan = ContributionsPlan {
+            enabled: false,
+            extra_renders: 0,
+            tracks_total: 0,
+        };
+        let mut failed = TaskState::new("r-write-failed".to_owned(), 0, plan.clone());
+        failed.set_phase(Phase::Writing);
+        failed.set_progress(100, 100);
+        failed.mark_failed(json!({"code": "IO_ERROR", "message": "read-only directory"}));
+        let snap = failed.snapshot();
+        assert_eq!(snap["state"], "failed");
+        assert_eq!(snap["phase"], "failed");
+        // Real rendered frames stay truthful; only completion is withheld.
+        assert_eq!(snap["progress"]["doneFrames"], json!(100));
+        assert_eq!(snap["progress"]["totalFrames"], json!(100));
+        assert_eq!(snap["progress"]["ratio"], json!(0.99));
+        assert_eq!(snap["progress"]["percent"], json!(99.0));
+        assert_eq!(snap["progress"]["finalizing"], json!(false));
+        assert_eq!(snap["reason"]["code"], json!("IO_ERROR"));
+        assert!(snap.get("result").is_none());
+
+        let mut cancelled = TaskState::new("r-cancelled-full".to_owned(), 0, plan.clone());
+        cancelled.set_phase(Phase::Writing);
+        cancelled.set_progress(100, 100);
+        cancelled.mark_cancelled();
+        let snap = cancelled.snapshot();
+        assert_eq!(snap["state"], "cancelled");
+        assert_eq!(snap["progress"]["ratio"], json!(0.99));
+        assert_eq!(snap["progress"]["percent"], json!(99.0));
+
+        // An early failure keeps its real partial progress, not the cap.
+        let mut early = TaskState::new("r-failed-early".to_owned(), 0, plan.clone());
+        early.set_progress(40, 100);
+        early.mark_failed(json!({"code": "IO_ERROR"}));
+        assert_eq!(early.snapshot()["progress"]["percent"], json!(40.0));
+
+        // Contrast: only done reports 100%/1.0.
+        let mut done = TaskState::new("r-done-full".to_owned(), 0, plan);
+        done.set_progress(100, 100);
+        done.mark_done(json!({"frames": 100}));
+        let snap = done.snapshot();
         assert_eq!(snap["progress"]["ratio"], json!(1.0));
         assert_eq!(snap["progress"]["percent"], json!(100.0));
     }
