@@ -7374,6 +7374,21 @@ pub fn wire_missing_sounds_dialog(
             let request = crate::file_picker::sfz_open_request();
             let picked = some_or_return!(picker.choose_open(&request));
             let picked = picked.to_string_lossy().into_owned();
+            if let Err(reject) =
+                crate::missing_sounds::validate_local_sfz(std::path::Path::new(&picked))
+            {
+                let lang = current_language();
+                report_notice(
+                    &ui,
+                    &MissingSoundsNotice::LocalPickInvalid {
+                        name: missing_file_label(picked.as_str()),
+                        reason: reject.reason_in(lang),
+                    }
+                    .text_in(lang),
+                    true,
+                );
+                return;
+            }
             if !commit_sampler_binding(
                 &ui,
                 &port,

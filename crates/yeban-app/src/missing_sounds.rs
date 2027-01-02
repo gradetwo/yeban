@@ -762,6 +762,63 @@ pub fn extract_sampler_tracks_with_snapshot(
     specs
 }
 
+/// 「选择本地 SFZ」选定后的可播放性拒绝原因（与 MCP load_sfz 的
+/// `sfzNoRegions`/缺样本判定同口径，⛔ 不把 0-region 或样本缺失当成功）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LocalSfzReject {
+    /// SFZ 文本合法但没有可发声的 `<region>`（空文件/垃圾文本/只有头段）。
+    NoRegions,
+    /// SFZ 引用的样本在磁盘上找不到（逐条 `sample=` 原文展示名）。
+    MissingSamples(Vec<String>),
+    /// 读取/语法层失败，附原错误。
+    Unloadable(String),
+}
+
+impl LocalSfzReject {
+    /// 当前界面语言下的原因短语（供红色 toast 与测试断言）。
+    #[must_use]
+    pub fn reason_in(&self, lang: Language) -> String {
+        match self {
+            Self::NoRegions => {
+                crate::l9!(lang; "文件不含任何可发声的 <region>（0 regions）".to_string(); "the file has no playable <region> (0 regions)".to_string(); "le fichier ne contient aucun <region> jouable (0 regions)".to_string(); "el archivo no tiene ningún <region> reproducible (0 regions)".to_string(); "o arquivo não tem nenhum <region> tocável (0 regions)".to_string(); "再生可能な <region> がありません（0 regions）".to_string(); "재생 가능한 <region>이(가) 없습니다(0 regions)".to_string(); "в файле нет ни одного воспроизводимого <region> (0 regions)".to_string(); "die Datei enthält keine spielbare <region> (0 regions)".to_string())
+            }
+            Self::MissingSamples(samples) => {
+                let separator = match lang {
+                    Language::ZhCn | Language::JaJp => "、",
+                    _ => ", ",
+                };
+                let names = samples.join(separator);
+                crate::l9!(lang; format!("缺少 {} 个引用样本：{names}", samples.len()); format!("{} referenced sample(s) are missing: {names}", samples.len()); format!("{} échantillon(s) référencé(s) manquant(s) : {names}", samples.len()); format!("faltan {} muestra(s) referenciada(s): {names}", samples.len()); format!("{} amostra(s) referenciada(s) ausente(s): {names}", samples.len()); format!("参照サンプルが {} 件欠落しています：{names}", samples.len()); format!("참조 샘플 {}개가 누락되었습니다: {names}", samples.len()); format!("отсутствует {} указанных сэмплов: {names}", samples.len()); format!("{} referenzierte Samples fehlen: {names}", samples.len()))
+            }
+            Self::Unloadable(detail) => {
+                crate::l9!(lang; format!("文件无法装载：{detail}"); format!("the file cannot be loaded: {detail}"); format!("le fichier ne peut pas être chargé : {detail}"); format!("no se puede cargar el archivo: {detail}"); format!("não foi possível carregar o arquivo: {detail}"); format!("ファイルを読み込めません：{detail}"); format!("파일을 불러올 수 없습니다: {detail}"); format!("файл не удаётся загрузить: {detail}"); format!("die Datei kann nicht geladen werden: {detail}"))
+            }
+        }
+    }
+}
+
+/// 选定本地 SFZ 后、提交绑定前的唯一校验入口：复用权威 `load_sfz_adapted`
+/// （与 MCP `load_sfz` 同源的 0-region/语法/包含展开校验）并拒绝引用缺失样本的 SFZ。
+pub fn validate_local_sfz(path: &Path) -> Result<(), LocalSfzReject> {
+    let (report, _instrument) = match crate::sfz_load::load_sfz_adapted(path, None, 48_000.0, None)
+    {
+        Ok(loaded) => loaded,
+        Err(crate::sfz_load::SfzLoadError::Parse(message)) if message.contains("0 regions") => {
+            return Err(LocalSfzReject::NoRegions);
+        }
+        Err(error) => return Err(LocalSfzReject::Unloadable(error.to_string())),
+    };
+    let missing: Vec<String> = report
+        .missing_samples
+        .iter()
+        .map(MissingSample::display_name)
+        .collect();
+    if !missing.is_empty() {
+        return Err(LocalSfzReject::MissingSamples(missing));
+    }
+    Ok(())
+}
+
 /// 基于轻量轨道摘要收集"绑了 SFZ 但本地解析不到"的轨道。
 #[must_use]
 pub fn collect_from_specs(
