@@ -16291,6 +16291,14 @@ fn open_missing_disclosures(
             missing.push(entry);
         }
     }
+    // T-FIX-2020926：preflight 的 SFZ 解析/缺失 include 警告同样进重开回执顶层。
+    if let Some(preflight_warnings) = preflight.get("warnings").and_then(Value::as_array) {
+        for warning in preflight_warnings {
+            if warning.get("code").and_then(Value::as_str) == Some("sfzParserWarning") {
+                warnings.push(warning.clone());
+            }
+        }
+    }
     (missing, warnings)
 }
 
@@ -16633,6 +16641,7 @@ fn apply_save(
         .map(frozen_tracks_value)
         .unwrap_or_default();
     let missing_samples = missing_samples_value(&embeds.samples.missing);
+    let sampler_warnings = embeds.samples.warnings.clone();
     let save_as = embeds.save_as;
     if !force && let Some(active) = domain.active.as_ref() {
         // Re-check at apply time against the source file (still
@@ -16659,12 +16668,16 @@ fn apply_save(
         if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::SaveSkipped) {
             data["pendingProposals"] = pending;
         }
+        let mut save_warnings = sampler_warnings.clone();
         if domain
             .active
             .as_ref()
             .is_some_and(|active| active.proposals_segment_missing)
         {
-            data["warnings"] = Value::Array(vec![proposals_segment_missing_warning()]);
+            save_warnings.push(proposals_segment_missing_warning());
+        }
+        if !save_warnings.is_empty() {
+            data["warnings"] = Value::Array(save_warnings);
         }
         attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
         return Ok(ToolResponse::success(data));
@@ -16744,12 +16757,16 @@ fn apply_save(
     if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::Saved) {
         data["pendingProposals"] = pending;
     }
+    let mut save_warnings = sampler_warnings;
     if domain
         .active
         .as_ref()
         .is_some_and(|active| active.proposals_segment_missing)
     {
-        data["warnings"] = Value::Array(vec![proposals_segment_missing_warning()]);
+        save_warnings.push(proposals_segment_missing_warning());
+    }
+    if !save_warnings.is_empty() {
+        data["warnings"] = Value::Array(save_warnings);
     }
     attach_pending_renders(&mut data, domain, RenderDisclosure::Save, false);
     if save_as {

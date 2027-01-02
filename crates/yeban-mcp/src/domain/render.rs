@@ -1568,6 +1568,33 @@ fn sampler_missing_samples_warning(reports: &[SourceReport]) -> Option<Value> {
     }))
 }
 
+/// T-FIX-2020926：采样器 SFZ 解析告警（含缺失 `#include` 被跳过）必须进
+/// `warnings[]` 并随 diagnostics 传播，不能在渲染/分轨回执里静默丢失。
+#[must_use]
+fn sampler_parser_warnings(reports: &[SourceReport]) -> Vec<Value> {
+    reports
+        .iter()
+        .filter_map(|report| {
+            let sampler = report.sampler.as_ref()?;
+            if sampler.parser_warnings.is_empty() {
+                return None;
+            }
+            Some(serde_json::json!({
+                "code": "sfzParserWarning",
+                "severity": "warning",
+                "blocking": false,
+                "node": report.node.to_canonical_string(),
+                "track": report.track,
+                "path": sampler.path,
+                "count": sampler.parser_warnings.len(),
+                "parserWarnings": sampler.parser_warnings,
+                "display": sampler.parser_warnings.join(" | "),
+                "hint": "采样器 SFZ 解析存在降级/跳过项（含缺失 #include 的片段区域）：这些片段不参与本次渲染/分轨，按 parserWarnings 补齐被包含文件后重渲；⛔ 不是完整乐器成功。",
+            }))
+        })
+        .collect()
+}
+
 /// **静音源预警**（`data.warnings[]` 的第二条来源）：可闻、排了内容，却一个非零样本都没出。
 #[must_use]
 fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
@@ -3430,6 +3457,8 @@ pub struct SamplerReport {
     pub not_loaded_sample_paths: Vec<String>,
     /// ⭐ 第五份报告 A-2：读失败里**格式不受支持**的路径数（单位：条）。
     pub unreadable_unsupported: usize,
+    /// T-FIX-2020926：SFZ 解析器降级/钳位告警（含被跳过的 #include 点名）。
+    pub parser_warnings: Vec<String>,
     /// ⭐ 第五份报告 A-2：读失败里**其余读不动**的路径数（单位：条）。
     pub unreadable_other: usize,
     /// ⭐ T-FIX-1137：**沙箱拒绝**的样本路径（升序去重）：`sample=` 原样字符串。
@@ -3502,6 +3531,8 @@ impl SamplerReport {
             "sampleLimits": self.budget.to_value(),
             "regionsWithEnvelope": self.regions_with_envelope,
             "decodedSamples": self.decoded_samples,
+            "parserWarnings": self.parser_warnings,
+            "parserWarningCount": self.parser_warnings.len(),
             "missingSamplePaths": self.missing_sample_paths,
             "notLoadedSamplePaths": self.not_loaded_sample_paths,
             "unreadable": {
@@ -7602,6 +7633,7 @@ fn finish_single_pass_after_lossy(
         peak_after,
     ))
     .chain(missing_audio_assets_warning(&reports))
+    .chain(sampler_parser_warnings(&reports))
     .chain(sampler_missing_samples_warning(&reports))
     .chain(silent_sources_warning(&reports))
     .chain(incomplete_drum_note_map_warning(
@@ -10060,6 +10092,12 @@ fn build_source(
                 not_loaded_sample_paths: armed.load.not_loaded_sample_paths(),
                 unreadable_unsupported: armed.load.unreadable_counts().0,
                 unreadable_other: armed.load.unreadable_counts().1,
+                parser_warnings: armed
+                    .load
+                    .parser_warnings
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
                 escaped_sample_paths: armed.load.escaped_sample_paths(),
                 unreadable_escape: armed.load.unreadable_escape_count(),
                 voice_steals: 0,

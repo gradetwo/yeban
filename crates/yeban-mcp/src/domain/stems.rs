@@ -1110,6 +1110,8 @@ pub struct StemBatch {
     pub duration_source: &'static str,
     /// T-FIX-2020754: exportEnd 截断/回退警告（无则 `None`）。
     pub export_end_warning: Option<Value>,
+    /// T-FIX-2020926：基线渲染携带的 SFZ 解析告警（含缺失 #include）。
+    pub sfz_warnings: Vec<Value>,
     /// `ISS-MYCEFC9P-3C7707` / T-FIX-2021333：本次调用是否带 `overwrite:true`
     /// （回执/manifest/预览回显）。
     pub overwrite: bool,
@@ -1238,6 +1240,7 @@ impl StemBatch {
         value["headroomCalibration"] = self.headroom_disclosure.clone();
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
+        insert_sfz_warnings(&mut value, &self.sfz_warnings);
         insert_render_range(
             &mut value,
             self.render_range,
@@ -1316,6 +1319,7 @@ impl StemBatch {
         );
         let mut value = Value::Object(map);
         insert_strip_warnings(&mut value, &self.strip_warnings);
+        insert_sfz_warnings(&mut value, &self.sfz_warnings);
         insert_render_range(
             &mut value,
             self.render_range,
@@ -1417,6 +1421,7 @@ impl StemBatch {
         let mut value = Value::Object(map);
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
+        insert_sfz_warnings(&mut value, &self.sfz_warnings);
         insert_render_range(
             &mut value,
             self.render_range,
@@ -1477,6 +1482,20 @@ fn manifest_stem_value(row: &StemRow) -> Value {
 }
 
 /// 往警告表里追加一条（T-FIX-691）：同文案去重 —— 同目录多文件刷目录失败时
+fn insert_sfz_warnings(value: &mut Value, warnings: &[Value]) {
+    if warnings.is_empty() {
+        return;
+    }
+    match value.get_mut("warnings") {
+        Some(Value::Array(existing)) => existing.extend(warnings.iter().cloned()),
+        _ => {
+            if let Some(object) = value.as_object_mut() {
+                object.insert("warnings".to_owned(), Value::Array(warnings.to_vec()));
+            }
+        }
+    }
+}
+
 fn push_durability_warning(warnings: &mut Vec<String>, warning: &str) {
     if !warnings.iter().any(|existing| existing == warning) {
         warnings.push(warning.to_owned());
@@ -2288,6 +2307,7 @@ fn cancelled_batch(
         pending_disclosure: None,
         duration_source: "auto.lastNote",
         export_end_warning: None,
+        sfz_warnings: Vec::new(),
         overwrite: false,
         // Cancelled batches commit nothing, so nothing was overwritten.
         overwritten_paths: Vec::new(),
@@ -3141,6 +3161,12 @@ fn export_with_sink(
                     .is_some_and(|code| code.starts_with("exportEnd"))
             })
             .cloned(),
+        sfz_warnings: basis
+            .warnings
+            .iter()
+            .filter(|warning| warning["code"].as_str() == Some("sfzParserWarning"))
+            .cloned()
+            .collect(),
         overwrite,
         overwritten_paths,
         stale_stem_files,
