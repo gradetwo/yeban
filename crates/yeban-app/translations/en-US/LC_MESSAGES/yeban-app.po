@@ -8969,3 +8969,219 @@ msgstr "Rename the export file to a valid name and retry."
 
 msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
 msgstr "Group drag refused: track {} is frozen, clips on a frozen track cannot move (unfreeze the track first, kept in place)"
+
+msgid "MIT（代码与权重：facebook/stem-fission）；PupuM2D encoder 另见 LICENSE_PupuM2D"
+msgstr "MIT (code and weights: facebook/stem-fission); PupuM2D encoder see LICENSE_PupuM2D"
+
+msgid "SHA-256 校验不符：已丢弃损坏临时文件，请点击「重试」重新下载"
+msgstr "SHA-256 mismatch: corrupt temporary file removed; click “Retry” to download again"
+
+msgid "Stem Fission Large 权重（约 4.1 GB）"
+msgstr "Stem Fission Large weights (about 4.1 GB)"
+
+msgid "Stem Fission Small 权重（约 1.8 GB）"
+msgstr "Stem Fission Small weights (about 1.8 GB)"
+
+msgid "Stem Fission 分离（Small 权重已就绪）"
+msgstr "Stem Fission Separate (Small weights ready)"
+
+msgid "Stem Fission 分离（不可用：缺少 Stem Fission Small 权重，请到 设置 → 可选组件与权重 下载）"
+msgstr "Stem Fission Separate (unavailable: Stem Fission Small weights missing; download in Settings → Optional Components and Weights)"
+
+msgid "Stem Fission 权重已就绪（已校验）；本任务不含推理接入"
+msgstr "Stem Fission weights ready (verified); inference integration is out of scope for this task"
+
+msgid "① 打开 设置 → 可选组件与权重　② 点击一键下载（约 {}）　③ 校验就绪后自动启用 Stem Fission"
+msgstr "① Open Settings → Optional Components and Weights  ② Click one-click download (about {})  ③ Stem Fission enables automatically after verification"
+
+msgid "一键下载缺失依赖（约 {}）"
+msgstr "One-click download missing dependencies (about {})"
+
+msgid "下载中 {}%"
+msgstr "Downloading {}%"
+
+msgid "下载响应格式异常（Range/长度不符）"
+msgstr "Malformed download response (Range/length mismatch)"
+
+msgid "下载大小不符（期望 {} 字节，实际 {} 字节）"
+msgstr "Size mismatch (expected {} bytes, got {} bytes)"
+
+msgid "下载失败"
+msgstr "Download failed"
+
+msgid "下载失败可重试：已保留 .part 可续传 → 设置 → 可选组件与权重"
+msgstr "Download failed, retryable: .part kept for resume → Settings → Optional Components and Weights"
+
+msgid "下载失败，可重试"
+msgstr "Download failed, retryable"
+
+msgid "下载并校验完成：{} 项已就绪"
+msgstr "Downloaded and verified: {} ready"
+
+msgid "下载流提前中断（已保留 .part 可续传）"
+msgstr "Download stream ended early (.part kept for resume)"
+
+msgid "下载源返回 HTTP {}"
+msgstr "Download source returned HTTP {}"
+
+msgid "发现未完成下载：已保留 {}，点击「下载」续传"
+msgstr "Incomplete download found: {} kept; click “Download” to resume"
+
+msgid "可点击「重试」继续（支持断点续传）"
+msgstr "Click “Retry” to continue (resume supported)"
+
+msgid "可选组件与权重"
+msgstr "Optional Components and Weights"
+
+msgid "可选组件与权重..."
+msgstr "Optional Components and Weights..."
+
+msgid "可选组件依赖"
+msgstr "Optional component dependencies"
+
+msgid "可选（不计入缺失）"
+msgstr "Optional (not counted as missing)"
+
+msgid "就绪"
+msgstr "Ready"
+
+msgid "已保留 {} 可续传；其余缺失：{}"
+msgstr "{} kept for resume; still missing: {}"
+
+msgid "已取消"
+msgstr "Cancelled"
+
+msgid "已取消下载：已保留 .part，可点击「下载」续传"
+msgstr "Download cancelled: .part kept; click “Download” to resume"
+
+msgid "已取消（已保留 {}，可续传）"
+msgstr "Cancelled ({} kept, resumable)"
+
+msgid "已取消：保留 .part，可点击「下载」续传"
+msgstr "Cancelled: .part kept; click “Download” to resume"
+
+msgid "已开始一键下载，可随时取消"
+msgstr "One-click download started; can be cancelled anytime"
+
+msgid "已开始下载，可随时取消"
+msgstr "Download started; can be cancelled anytime"
+
+msgid "已有下载或校验任务进行中"
+msgstr "A download or verification task is already running"
+
+msgid "已有下载或校验任务进行中，请稍后再重新校验"
+msgstr "A download or verification task is running; verify again later"
+
+msgid "已校验 {} 个文件"
+msgstr "{} files verified"
+
+msgid "必需"
+msgstr "Required"
+
+msgid "必需依赖均已就绪；可选组件（如 Large 权重）可按需下载"
+msgstr "All required dependencies ready; optional components (e.g. Large weights) can be downloaded on demand"
+
+msgid "必需依赖已就绪"
+msgstr "Required dependencies ready"
+
+msgid "必需依赖已就绪；存在下载失败的组件可重试"
+msgstr "Required dependencies ready; failed component downloads can be retried"
+
+msgid "操作失败：{}"
+msgstr "Operation failed: {}"
+
+msgid "文件 SHA-256 校验失败"
+msgstr "File SHA-256 verification failed"
+
+msgid "文件大小与清单不符：已丢弃不完整文件，请点击「重试」"
+msgstr "File size differs from manifest: incomplete file discarded; click “Retry”"
+
+msgid "本地读写失败"
+msgstr "Local read/write failed"
+
+msgid "来源与许可：{} · {}"
+msgstr "Source and license: {} · {}"
+
+msgid "查看步骤并下载"
+msgstr "View steps and download"
+
+msgid "校验"
+msgstr "Verify"
+
+msgid "正在下载…"
+msgstr "Downloading…"
+
+msgid "正在下载并校验可选组件…"
+msgstr "Downloading and verifying optional components…"
+
+msgid "正在下载并校验缺失组件…（可取消；已下载部分保留 .part 可续传）"
+msgstr "Downloading and verifying missing components… (cancellable; downloaded part kept as .part for resume)"
+
+msgid "正在下载必需依赖：可在 设置 → 可选组件与权重 查看进度或取消"
+msgstr "Downloading required dependencies: view progress or cancel in Settings → Optional Components and Weights"
+
+msgid "正在重新校验本地文件…"
+msgstr "Re-verifying local files…"
+
+msgid "没有需要下载的必需依赖"
+msgstr "No required dependencies need downloading"
+
+msgid "用户取消"
+msgstr "Cancelled by user"
+
+msgid "磁盘可用空间不足"
+msgstr "Insufficient free disk space"
+
+msgid "磁盘空间不足：请释放空间后点击「重试」"
+msgstr "Disk space insufficient: free some space, then click “Retry”"
+
+msgid "约 {}"
+msgstr "about {}"
+
+msgid "缺依赖"
+msgstr "Missing dependencies"
+
+msgid "缺依赖 / {} 项待下载"
+msgstr "Missing dependencies / {} to download"
+
+msgid "缺失"
+msgstr "Missing"
+
+msgid "缺失依赖 {} 项，查看详情与下载步骤"
+msgstr "{} missing dependencies; view details and download steps"
+
+msgid "缺失：{}"
+msgstr "Missing: {}"
+
+msgid "缺少 {} 项必需依赖（约 {}）；可选组件（Large）不计入缺失"
+msgstr "{} required dependencies missing (about {}); optional components (Large) are not counted as missing"
+
+msgid "网络连接失败或超时"
+msgstr "Network connection failed or timed out"
+
+msgid "请检查下载目录权限与网络后点击「重试」"
+msgstr "Check download folder permissions and network, then click “Retry”"
+
+msgid "速率计算中…"
+msgstr "Calculating speed…"
+
+msgid "重新校验"
+msgstr "Verify again"
+
+msgid "（另 {} 个工件失败）"
+msgstr "({} more artifacts failed)"
+
+msgid "[yeban-app] 可选组件：{}"
+msgstr "[yeban-app] Optional components: {}"
+
+msgid "{} / {} · {} · 第 {}/{} 个文件{} · 尝试 {}{}"
+msgstr "{} / {} · {} · file {}/{} {} · attempt {}{}"
+
+msgid "加载可选组件清单失败：{}（已回退内置清单）"
+msgstr "Failed to load optional component manifest: {} (fell back to built-in manifest)"
+
+msgid "本次下载：成功 {} 项，失败 {} 项：{}{}"
+msgstr "This download: {} succeeded, {} failed: {}{}"
+
+msgid "缺少：{}"
+msgstr "Missing: {}"

@@ -71,6 +71,24 @@
 - **歌声合成（经外部 SVS 服务）**：`synthesize_singing` 提交谱子、`svs_job` 取回结果——夜半是 MCP 客户端，合成在伶人 SVS 服务侧进行。
 - **62 个 MCP 工具**（意图 API v2）与 **VST3/CLAP 插件宿主**（进程内；跨进程隔离为二期）。
 
+## 可选组件与模型权重
+
+三态引导与一键下载器的交互语义借鉴 `Naiteiy/music-cover`（MIT）的缺失依赖处理思路；此处的 Rust 实现与下载框架为原创（借方法不借代码）。
+
+夜半使用一套通用的**可选组件下载框架**（`yeban-services::optional_components`）按需获取模型权重与第三方接口（例如外部 SVS 服务与声码器权重），安装包不捆绑大体积权重。打开 **设置 → 可选组件与权重...**（或顶部的缺失依赖横幅）即可查看三态（就绪 / 缺失 / 下载中或失败可重试）、三步引导和显示下载体积的一键下载按钮；可选组件也可以按需单独下载。
+
+首个用例是 **Stem Fission**（`facebook/stem-fission`）：
+
+| 项目 | 组成（文件） | 体积 | 是否必需 |
+| :--- | :--- | ---: | :--- |
+| Stem Fission Small 权重 | encoder + separator | 1,774,401,470 字节（约 1.8 GB） | 必需：计入缺失胶囊计数，并作为 Stem Fission 功能入口门禁 |
+| Stem Fission Large 权重 | encoder + bass + drums + vocals | 4,136,593,336 字节（约 4.1 GB） | 可选：永不进入缺失计数 |
+
+- **署名与许可**：Stem Fission 的代码与权重采用 MIT 许可，版权归 Meta / `facebook/stem-fission`（上游 `LICENSE`：<https://huggingface.co/facebook/stem-fission/blob/main/LICENSE>）。PupuM2D encoder 另有 `LICENSE_PupuM2D` 许可声明（<https://huggingface.co/facebook/stem-fission/blob/main/LICENSE_PupuM2D>），再分发权重时请保留这两份声明。模型来源：<https://huggingface.co/facebook/stem-fission>。
+- **镜像与完整性**：每个工件都以字节数与 SHA-256 固定。下载按 `hf-mirror.com` → `modelscope.cn` → `huggingface.co` 顺序回退，带退避重试、HTTP Range 断点续传、写前磁盘空间预检，取消/中断保留 `.part`；只有在大小与 SHA-256 校验通过后才重命名落盘。失败的工件会点名原因并给出重试动作，单件失败不会中断其余工件。
+- **存储位置**：权重存放在平台数据目录（Linux：`~/.local/share/yeban/optional-components`；macOS：`Application Support`；Windows：`%APPDATA%`），可用 `YEBAN_OPTIONAL_COMPONENTS_DIR` 覆盖；也可用 `YEBAN_OPTIONAL_MANIFEST` 指定外部 JSON 清单。
+- **范围**：本次实现通用框架与 Stem Fission 权重下载，不包含 Stem Fission 推理接入本身。
+
 ## 状态与平台支持
 
 夜半在积极开发中。引擎确定性地渲染音频；未指定 `--open` 时，主窗口先打开启动工程选择器（新建、最近、演示、模板）；实时 MIDI 输入支持三轴 MPE 表现力（单声道弯音、通道触后与 CC 74 滑音）。启动与工程流程见 [工程管理](docs/manual/02-projects.md)。路线图见 [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md)。

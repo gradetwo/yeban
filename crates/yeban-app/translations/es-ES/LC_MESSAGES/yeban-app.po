@@ -8968,3 +8968,219 @@ msgstr "Use un nombre de archivo de exportación válido y vuelva a intentarlo."
 
 msgid "整组拖动被拒：{} 轨已冻结，冻结轨上的片段不能移动（先解冻该轨再拖，已保持原位）"
 msgstr "Arrastre de grupo rechazado: la pista {} está congelada, los clips de una pista congelada no se pueden mover (descongela la pista primero, se mantiene en su sitio)"
+
+msgid "MIT（代码与权重：facebook/stem-fission）；PupuM2D encoder 另见 LICENSE_PupuM2D"
+msgstr "MIT (código y pesos: facebook/stem-fission); codificador PupuM2D véase LICENSE_PupuM2D"
+
+msgid "SHA-256 校验不符：已丢弃损坏临时文件，请点击「重试」重新下载"
+msgstr "Fallo de SHA-256: se eliminó el archivo temporal dañado; haga clic en «Reintentar» para descargar de nuevo"
+
+msgid "Stem Fission Large 权重（约 4.1 GB）"
+msgstr "Pesos Stem Fission Large (aprox. 4,1 GB)"
+
+msgid "Stem Fission Small 权重（约 1.8 GB）"
+msgstr "Pesos Stem Fission Small (aprox. 1,8 GB)"
+
+msgid "Stem Fission 分离（Small 权重已就绪）"
+msgstr "Separar Stem Fission (pesos Small listos)"
+
+msgid "Stem Fission 分离（不可用：缺少 Stem Fission Small 权重，请到 设置 → 可选组件与权重 下载）"
+msgstr "Separar Stem Fission (no disponible: faltan pesos Stem Fission Small; descárguelos en Ajustes → Componentes opcionales y pesos)"
+
+msgid "Stem Fission 权重已就绪（已校验）；本任务不含推理接入"
+msgstr "Pesos Stem Fission listos (verificados); la integración de inferencia no forma parte de esta tarea"
+
+msgid "① 打开 设置 → 可选组件与权重　② 点击一键下载（约 {}）　③ 校验就绪后自动启用 Stem Fission"
+msgstr "① Abra Ajustes → Componentes opcionales y pesos  ② Pulse descarga con un clic (aprox. {})  ③ Stem Fission se activa tras verificar"
+
+msgid "一键下载缺失依赖（约 {}）"
+msgstr "Descargar con un clic las dependencias faltantes (aprox. {})"
+
+msgid "下载中 {}%"
+msgstr "Descargando {}%"
+
+msgid "下载响应格式异常（Range/长度不符）"
+msgstr "Respuesta de descarga anómala (Range/longitud no coinciden)"
+
+msgid "下载大小不符（期望 {} 字节，实际 {} 字节）"
+msgstr "Tamaño no coincide (esperados {} bytes, reales {} bytes)"
+
+msgid "下载失败"
+msgstr "Error de descarga"
+
+msgid "下载失败可重试：已保留 .part 可续传 → 设置 → 可选组件与权重"
+msgstr "Error de descarga, reintentable: .part conservado para reanudar → Ajustes → Componentes opcionales y pesos"
+
+msgid "下载失败，可重试"
+msgstr "Error de descarga, reintentable"
+
+msgid "下载并校验完成：{} 项已就绪"
+msgstr "Descargado y verificado: {} listos"
+
+msgid "下载流提前中断（已保留 .part 可续传）"
+msgstr "Flujo de descarga interrumpido (.part conservado para reanudar)"
+
+msgid "下载源返回 HTTP {}"
+msgstr "La fuente de descarga devolvió HTTP {}"
+
+msgid "发现未完成下载：已保留 {}，点击「下载」续传"
+msgstr "Descarga incompleta encontrada: {} conservado; haga clic en «Descargar» para reanudar"
+
+msgid "可点击「重试」继续（支持断点续传）"
+msgstr "Haga clic en «Reintentar» para continuar (reanudación admitida)"
+
+msgid "可选组件与权重"
+msgstr "Componentes opcionales y pesos"
+
+msgid "可选组件与权重..."
+msgstr "Componentes opcionales y pesos..."
+
+msgid "可选组件依赖"
+msgstr "Dependencias de componentes opcionales"
+
+msgid "可选（不计入缺失）"
+msgstr "Opcional (no cuenta como faltante)"
+
+msgid "就绪"
+msgstr "Listo"
+
+msgid "已保留 {} 可续传；其余缺失：{}"
+msgstr "{} conservado para reanudar; aún faltan: {}"
+
+msgid "已取消"
+msgstr "Cancelado"
+
+msgid "已取消下载：已保留 .part，可点击「下载」续传"
+msgstr "Descarga cancelada: .part conservado; haga clic en «Descargar» para reanudar"
+
+msgid "已取消（已保留 {}，可续传）"
+msgstr "Cancelado ({} conservado, reanudable)"
+
+msgid "已取消：保留 .part，可点击「下载」续传"
+msgstr "Cancelado: .part conservado; haga clic en «Descargar» para reanudar"
+
+msgid "已开始一键下载，可随时取消"
+msgstr "Descarga con un clic iniciada; se puede cancelar en cualquier momento"
+
+msgid "已开始下载，可随时取消"
+msgstr "Descarga iniciada; se puede cancelar en cualquier momento"
+
+msgid "已有下载或校验任务进行中"
+msgstr "Ya hay una tarea de descarga o verificación en curso"
+
+msgid "已有下载或校验任务进行中，请稍后再重新校验"
+msgstr "Hay una tarea de descarga o verificación en curso; verifique más tarde"
+
+msgid "已校验 {} 个文件"
+msgstr "{} archivos verificados"
+
+msgid "必需"
+msgstr "Requerido"
+
+msgid "必需依赖均已就绪；可选组件（如 Large 权重）可按需下载"
+msgstr "Todas las dependencias requeridas listas; los componentes opcionales (p. ej. pesos Large) se descargan bajo demanda"
+
+msgid "必需依赖已就绪"
+msgstr "Dependencias requeridas listas"
+
+msgid "必需依赖已就绪；存在下载失败的组件可重试"
+msgstr "Dependencias requeridas listas; los componentes con descarga fallida se pueden reintentar"
+
+msgid "操作失败：{}"
+msgstr "Operación fallida: {}"
+
+msgid "文件 SHA-256 校验失败"
+msgstr "Falló la verificación SHA-256 del archivo"
+
+msgid "文件大小与清单不符：已丢弃不完整文件，请点击「重试」"
+msgstr "El tamaño del archivo no coincide con el manifiesto: archivo incompleto descartado; haga clic en «Reintentar»"
+
+msgid "本地读写失败"
+msgstr "Fallo de lectura/escritura local"
+
+msgid "来源与许可：{} · {}"
+msgstr "Fuente y licencia: {} · {}"
+
+msgid "查看步骤并下载"
+msgstr "Ver pasos y descargar"
+
+msgid "校验"
+msgstr "Verificar"
+
+msgid "正在下载…"
+msgstr "Descargando…"
+
+msgid "正在下载并校验可选组件…"
+msgstr "Descargando y verificando componentes opcionales…"
+
+msgid "正在下载并校验缺失组件…（可取消；已下载部分保留 .part 可续传）"
+msgstr "Descargando y verificando componentes faltantes… (cancelable; lo descargado se conserva como .part para reanudar)"
+
+msgid "正在下载必需依赖：可在 设置 → 可选组件与权重 查看进度或取消"
+msgstr "Descargando dependencias requeridas: vea el progreso o cancele en Ajustes → Componentes opcionales y pesos"
+
+msgid "正在重新校验本地文件…"
+msgstr "Verificando de nuevo los archivos locales…"
+
+msgid "没有需要下载的必需依赖"
+msgstr "No hay dependencias requeridas por descargar"
+
+msgid "用户取消"
+msgstr "Cancelado por el usuario"
+
+msgid "磁盘可用空间不足"
+msgstr "Espacio libre en disco insuficiente"
+
+msgid "磁盘空间不足：请释放空间后点击「重试」"
+msgstr "Espacio en disco insuficiente: libere espacio y haga clic en «Reintentar»"
+
+msgid "约 {}"
+msgstr "aprox. {}"
+
+msgid "缺依赖"
+msgstr "Faltan dependencias"
+
+msgid "缺依赖 / {} 项待下载"
+msgstr "Faltan dependencias / {} por descargar"
+
+msgid "缺失"
+msgstr "Faltante"
+
+msgid "缺失依赖 {} 项，查看详情与下载步骤"
+msgstr "Faltan {} dependencias; ver detalles y pasos de descarga"
+
+msgid "缺失：{}"
+msgstr "Faltan: {}"
+
+msgid "缺少 {} 项必需依赖（约 {}）；可选组件（Large）不计入缺失"
+msgstr "Faltan {} dependencias requeridas (aprox. {}); los componentes opcionales (Large) no cuentan como faltantes"
+
+msgid "网络连接失败或超时"
+msgstr "Falló la conexión de red o se agotó el tiempo"
+
+msgid "请检查下载目录权限与网络后点击「重试」"
+msgstr "Compruebe los permisos de la carpeta de descarga y la red; luego haga clic en «Reintentar»"
+
+msgid "速率计算中…"
+msgstr "Calculando velocidad…"
+
+msgid "重新校验"
+msgstr "Verificar de nuevo"
+
+msgid "（另 {} 个工件失败）"
+msgstr "(otros {} artefactos fallaron)"
+
+msgid "[yeban-app] 可选组件：{}"
+msgstr "[yeban-app] Componentes opcionales: {}"
+
+msgid "{} / {} · {} · 第 {}/{} 个文件{} · 尝试 {}{}"
+msgstr "{} / {} · {} · archivo {}/{} {} · intento {}{}"
+
+msgid "加载可选组件清单失败：{}（已回退内置清单）"
+msgstr "Error al cargar el manifiesto de componentes opcionales: {} (se usó el manifiesto integrado)"
+
+msgid "本次下载：成功 {} 项，失败 {} 项：{}{}"
+msgstr "Esta descarga: {} correctos, {} fallidos: {}{}"
+
+msgid "缺少：{}"
+msgstr "Faltan: {}"

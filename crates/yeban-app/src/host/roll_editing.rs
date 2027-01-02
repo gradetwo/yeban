@@ -11121,6 +11121,7 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
             ui.set_scale_text(key_signature_label(key, lang).into());
         }
         refresh_missing_sounds_language(ui);
+        super::refresh_optional_components_language(ui);
         refresh_plugin_panel_language(ui);
         refresh_audio_input_language(ui);
         // T-FIX-2020587：导出弹窗四行披露 + 章节选项按新语言重渲染（不重测、不重导出）；

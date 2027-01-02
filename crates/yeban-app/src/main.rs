@@ -1466,6 +1466,8 @@ fn run_gui(
     host::wire_humanize_dialog(&ui, Some(Rc::clone(&undo_port)));
     host::wire_drum_gen_dialog(&ui, Some(Rc::clone(&undo_port)));
     host::wire_sound_library_dialog_with(&ui, Some(Rc::clone(&undo_port)));
+    // T-FIX-2020918：通用可选组件依赖管理（顶部缺失胶囊/引导/设置页一键下载）。
+    host::wire_optional_components(&ui);
     if std::env::var("YEBAN_UI_OPEN_SOUND_LIBRARY")
         .map(|value| value.trim() == "1")
         .unwrap_or(false)

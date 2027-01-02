@@ -3634,6 +3634,11 @@ pub use audio_tools::{
     denoise_stereo_pcm, encode_pcm_to_wav_bytes, plan_generated_audio_clip_ops,
     plan_generated_stem_ops, plan_silence_clip_ops,
 };
+mod optional_components;
+pub use optional_components::{
+    refresh_optional_components_language, wire_optional_components,
+    wire_optional_components_with_registry, wire_optional_components_with_root,
+};
 mod aether_help;
 #[cfg(debug_assertions)]
 pub use aether_help::AraBindCallbackProbe;
