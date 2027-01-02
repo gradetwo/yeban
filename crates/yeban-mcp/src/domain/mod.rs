@@ -9022,6 +9022,12 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             plan.sends_skipped.join(", ")
         ));
     }
+    if !plan.macro_mappings_skipped.is_empty() {
+        description.push_str(&format!(
+            "；跳过的宏映射：{} 条（macroName/slotIndex/reason 见 warnings）",
+            plan.macro_mappings_skipped.len()
+        ));
+    }
     let applies_instrument = plan
         .categories
         .iter()
@@ -9161,6 +9167,29 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "presetId": preset_id,
                 "message": message,
             }));
+        }
+    }
+    if !plan.macro_mappings_skipped.is_empty()
+        && let Plan::Propose { warnings, .. } = &mut drafted
+    {
+        for skip in &plan.macro_mappings_skipped {
+            let mut warning = serde_json::json!({
+                "code": "presetDanglingReferencesCleared",
+                "reason": skip.reason,
+                "severity": "warning",
+                "blocking": false,
+                "trackId": track_id.to_canonical_string(),
+                "presetId": preset_id,
+                "macroName": skip.macro_name,
+                "message": skip.message,
+            });
+            if let Some(slot_index) = skip.slot_index {
+                warning["slotIndex"] = serde_json::json!(slot_index);
+            }
+            if let Some(param_index) = skip.param_index {
+                warning["paramIndex"] = serde_json::json!(param_index);
+            }
+            warnings.push(warning);
         }
     }
     if let Plan::Propose { sfz_load, .. } = &mut drafted {

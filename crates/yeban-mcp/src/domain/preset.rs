@@ -1968,6 +1968,22 @@ pub fn parse_categories(raw: Option<&Value>, locale: Locale) -> Result<Vec<&'sta
     Ok(out)
 }
 
+/// 被跳过的宏映射（预设部分类别应用或目标缺失时清除/跳过）的结构化披露记录。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MacroMappingSkip {
+    /// 所属宏名称（preset.macros[i].name）。
+    pub macro_name: String,
+    /// 目标设备槽位（`DeviceParam` 映射；其它目标为 `None`）。
+    pub slot_index: Option<usize>,
+    /// 目标参数索引（`DeviceParam` 映射）。
+    pub param_index: Option<usize>,
+    /// 机器可读原因（如 `presetDeviceAbsent` / `paramIndexOutOfRange` /
+    /// `sendTargetMissing` / `crossTrackTargetMissing`）。
+    pub reason: &'static str,
+    /// 可读说明（warnings[].message 与旁通 notes 复用）。
+    pub message: String,
+}
+
 /// 一次预制应用的规划结果（`Op` + 响应里如实报告的跳过项）。
 #[derive(Debug)]
 pub struct ApplyPlan {
@@ -1975,6 +1991,8 @@ pub struct ApplyPlan {
     pub ops: Vec<Op>,
     /// 跳过的发送（目标 Aux 不存在，只改已有边）。
     pub sends_skipped: Vec<String>,
+    /// 被跳过的宏映射（结构化字段：macro/slot_index/reason），不混入 sends_skipped。
+    pub macro_mappings_skipped: Vec<MacroMappingSkip>,
     /// 实际动了的类别。
     pub categories: Vec<String>,
     /// 推子被预设改写前后的 `(old_db, new_db)`。
@@ -2467,6 +2485,7 @@ pub fn build_apply_ops(
         }
     };
     let mut sends_skipped: Vec<String> = Vec::new();
+    let mut macro_mappings_skipped: Vec<MacroMappingSkip> = Vec::new();
     let mut applied: Vec<String> = Vec::new();
     let old_preset_id = old_state
         .as_ref()
@@ -2732,14 +2751,16 @@ pub fn build_apply_ops(
                         Err(error) => {
                             let original_track = original.track_id().to_canonical_string();
                             let applied_track = track_id.to_canonical_string();
-                            warnings.push(format!(
-                                "preset `{}` cleared non-portable cross-track macro `{}` mapping {original:?} to track {original_track}: target is unavailable ({error}); cross-track mappings are never rewritten onto the applied track {applied_track}",
-                                preset.id, macro_parameter.name,
-                            ));
-                            sends_skipped.push(format!(
-                                "macro `{}` cross-track mapping {original:?} (target track {original_track})",
-                                macro_parameter.name,
-                            ));
+                            macro_mappings_skipped.push(MacroMappingSkip {
+                                macro_name: macro_parameter.name.clone(),
+                                slot_index: None,
+                                param_index: None,
+                                reason: "crossTrackTargetMissing",
+                                message: format!(
+                                    "preset `{}` cleared non-portable cross-track macro `{}` mapping {original:?} to track {original_track}: target is unavailable ({error}); cross-track mappings are never rewritten onto the applied track {applied_track}",
+                                    preset.id, macro_parameter.name,
+                                ),
+                            });
                         }
                     }
                     continue;
@@ -2763,14 +2784,16 @@ pub fn build_apply_ops(
                                 edge_id: *mapped_edge_id,
                             }
                         } else {
-                            warnings.push(format!(
-                                "preset `{}` cleared dangling macro `{}` SendGain mapping {edge_id} (no target-track SendToAux edge matches saved aux)",
-                                preset.id, macro_parameter.name
-                            ));
-                            sends_skipped.push(format!(
-                                "macro `{}` SendGain edge {edge_id}",
-                                macro_parameter.name
-                            ));
+                            macro_mappings_skipped.push(MacroMappingSkip {
+                                macro_name: macro_parameter.name.clone(),
+                                slot_index: None,
+                                param_index: None,
+                                reason: "sendTargetMissing",
+                                message: format!(
+                                    "preset `{}` cleared dangling macro `{}` SendGain mapping {edge_id} (no target-track SendToAux edge matches saved aux)",
+                                    preset.id, macro_parameter.name
+                                ),
+                            });
                             continue;
                         }
                     }
@@ -2792,15 +2815,16 @@ pub fn build_apply_ops(
                         });
                         let Some(shifted_slot) = shifted_slot else {
                             if is_subset_without_chain {
-                                let message = format!(
-                                    "macro `{}` mapping slot_index {slot_index} skipped (pool device absent, device count {final_device_count})",
-                                    macro_parameter.name
-                                );
-                                sends_skipped.push(message);
-                                warnings.push(format!(
-                                    "preset `{}` cleared dangling macro `{}` mapping slot_index {slot_index} (target preset device absent after subset apply, device count {final_device_count})",
-                                    preset.id, macro_parameter.name
-                                ));
+                                macro_mappings_skipped.push(MacroMappingSkip {
+                                    macro_name: macro_parameter.name.clone(),
+                                    slot_index: Some(slot_index),
+                                    param_index: Some(param_index),
+                                    reason: "presetDeviceAbsent",
+                                    message: format!(
+                                        "preset `{}` cleared dangling macro `{}` mapping slot_index {slot_index} (target preset device absent after subset apply, device count {final_device_count})",
+                                        preset.id, macro_parameter.name
+                                    ),
+                                });
                                 continue;
                             }
                             return Err(preset_fault(format!(
@@ -2811,15 +2835,16 @@ pub fn build_apply_ops(
                         let param_count = final_device_param_counts[shifted_slot];
                         if param_index >= param_count {
                             if is_subset_without_chain {
-                                let message = format!(
-                                    "macro `{}` mapping slot_index {shifted_slot} param_index {param_index} skipped (subset apply, param count {param_count})",
-                                    macro_parameter.name
-                                );
-                                sends_skipped.push(message);
-                                warnings.push(format!(
-                                    "preset `{}` cleared dangling macro `{}` mapping slot_index {shifted_slot} param_index {param_index} (out of range, param count {param_count})",
-                                    preset.id, macro_parameter.name
-                                ));
+                                macro_mappings_skipped.push(MacroMappingSkip {
+                                    macro_name: macro_parameter.name.clone(),
+                                    slot_index: Some(shifted_slot),
+                                    param_index: Some(param_index),
+                                    reason: "paramIndexOutOfRange",
+                                    message: format!(
+                                        "preset `{}` cleared dangling macro `{}` mapping slot_index {shifted_slot} param_index {param_index} (out of range, param count {param_count})",
+                                        preset.id, macro_parameter.name
+                                    ),
+                                });
                                 continue;
                             }
                             return Err(preset_fault(format!(
@@ -3079,6 +3104,7 @@ pub fn build_apply_ops(
     Ok(ApplyPlan {
         ops,
         sends_skipped,
+        macro_mappings_skipped,
         categories: applied,
         fader_changed,
         pan_changed,
@@ -3142,6 +3168,11 @@ pub fn build_bypass_ops(
         };
         let plan = build_apply_ops(project, track_id, &preset, &categories)?;
         let mut notes = plan.sends_skipped;
+        notes.extend(
+            plan.macro_mappings_skipped
+                .iter()
+                .map(|skip| skip.message.clone()),
+        );
         notes.extend(plan.warnings);
         return Ok((plan.ops, notes));
     }
@@ -5134,9 +5165,27 @@ mod tests {
         let plan = build_apply_ops(&project, &track_id, &pad, &["macros"])
             .expect("subset macros apply on preset with devices should skip OOB mappings");
         assert!(
-            !plan.sends_skipped.is_empty(),
-            "skipped OOB macro mappings must be recorded in sends_skipped"
+            plan.sends_skipped.is_empty(),
+            "macro skips must not be filed under sends_skipped: {:?}",
+            plan.sends_skipped
         );
+        assert_eq!(
+            plan.macro_mappings_skipped.len(),
+            2,
+            "both warm-analog-pad macro mappings must be structurally disclosed: {:?}",
+            plan.macro_mappings_skipped
+        );
+        for skip in &plan.macro_mappings_skipped {
+            assert_eq!(skip.reason, "presetDeviceAbsent");
+            assert!(
+                skip.slot_index.is_some(),
+                "skip must carry slot_index: {skip:?}"
+            );
+            assert!(
+                !skip.macro_name.is_empty(),
+                "skip must carry macro name: {skip:?}"
+            );
+        }
     }
     fn add_device_lane(
         track: &mut TrackV3,
@@ -5685,12 +5734,20 @@ mod stacked_devices_tests {
         let subset = build_apply_ops(&project, &track_id, &preset, &["effects", "macros"])
             .expect("subset apply skips invalid macro param mapping");
         assert!(
-            subset
-                .sends_skipped
-                .iter()
-                .any(|s| s.contains("param_index 3 skipped")),
-            "expected skip notice, got {:?}",
+            subset.sends_skipped.is_empty(),
+            "macro skip must not pollute sends_skipped: {:?}",
             subset.sends_skipped
+        );
+        assert!(
+            subset.macro_mappings_skipped.iter().any(|skip| {
+                skip.macro_name == "Macro1"
+                    && skip.slot_index == Some(0)
+                    && skip.param_index == Some(3)
+                    && skip.reason == "paramIndexOutOfRange"
+                    && skip.message.contains("param_index 3")
+            }),
+            "expected structured param_index skip, got {:?}",
+            subset.macro_mappings_skipped
         );
         // Full apply rejects the out-of-range param_index cleanly in build_apply_ops.
         let err = build_apply_ops(
