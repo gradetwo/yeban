@@ -2950,22 +2950,54 @@ pub(super) fn velocity_bar_at(ui: &MainWindow, view: &ViewState, x: f32, y: f32)
     (view.notes[index].velocity > 0).then_some(index)
 }
 
+/// Where a Velocity tool drag grabbed: inside the bottom velocity lane
+/// (lane-local Y) or on a note bar in the grid (painted Y). The grab Y is
+/// kept so the drag delta comes from pointer displacement, preserving the
+/// grab offset inside the bar instead of snapping the bar top to the pointer.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum VelocityDragOrigin {
+    Lane(f32),
+    Grid(f32),
+}
+
 thread_local! {
-    /// Origin painted Y when a Velocity tool drag starts on a note bar in the grid
-    /// rather than inside the bottom velocity lane (`None` = lane drag).
-    static VELOCITY_DRAG_GRID_ORIGIN_Y: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    static VELOCITY_DRAG_ORIGIN: std::cell::Cell<Option<VelocityDragOrigin>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Unclamped velocity delta of a vertical note-grid drag (1px = 1 velocity).
+/// Dragging upward (`current_y < origin_y`) increases velocity. Kept
+/// unclamped so a multi-selection reaches its limits regardless of which
+/// note was grabbed; each target note clamps when the delta is applied.
+pub(super) fn velocity_grid_drag_delta(origin_y: f32, current_y: f32) -> i32 {
+    (origin_y - current_y).round() as i32
 }
 
 /// Computes the adjusted MIDI velocity from a vertical note-grid drag.
 /// Dragging upward (`current_y < origin_y`) increases velocity; clamped to `1..=127`.
 pub(super) fn velocity_from_grid_drag(start_vel: u8, origin_y: f32, current_y: f32) -> u8 {
-    let delta = (origin_y - current_y).round() as i32;
+    let delta = velocity_grid_drag_delta(origin_y, current_y);
     (i32::from(start_vel) + delta).clamp(1, i32::from(yeban_model::music::MIDI_VELOCITY_MAX)) as u8
+}
+
+/// Unclamped velocity delta of a velocity-lane drag, from grab-point
+/// displacement (see `VelocityLaneGeometry::velocity_drag_delta`).
+pub(super) fn velocity_lane_drag_delta(grab_lane_y: f32, current_lane_y: f32) -> Option<i32> {
+    crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
+        .velocity_drag_delta(grab_lane_y, current_lane_y)
+}
+
+/// Grabbed note's velocity during a velocity-lane drag; clamped to `0..=127`.
+/// Zero displacement returns `start_vel` unchanged wherever inside the bar
+/// the pointer grabbed it.
+pub(super) fn velocity_from_lane_drag(start_vel: u8, grab_lane_y: f32, current_lane_y: f32) -> u8 {
+    let delta = velocity_lane_drag_delta(grab_lane_y, current_lane_y).unwrap_or(0);
+    (i32::from(start_vel) + delta).clamp(0, i32::from(yeban_model::music::MIDI_VELOCITY_MAX)) as u8
 }
 
 /// 力度手势的**草稿清零**（松手提交之后 / `Escape` / 指针离开窗口三条路径共用）。
 pub(super) fn clear_velocity_drag(ui: &MainWindow) {
-    VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(None));
+    VELOCITY_DRAG_ORIGIN.with(|cell| cell.set(None));
     ui.set_velocity_drag_active(false);
     ui.set_note_drag_ulid("".into());
     ui.set_note_drag_preview_velocity(0.0);
@@ -2993,7 +3025,8 @@ pub(super) fn begin_velocity_drag(
     let view = cached_roll_view(ui, port, fallback_view, roll_cache);
     if let Some(index) = velocity_bar_at(ui, &view, x, y) {
         let note = &view.notes[index];
-        VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(None));
+        let grab_lane_y = some_or_return!(velocity_lane_y(ui, y), false);
+        VELOCITY_DRAG_ORIGIN.with(|cell| cell.set(Some(VelocityDragOrigin::Lane(grab_lane_y))));
         ui.set_note_drag_ulid(note.id.as_str().into());
         ui.set_note_drag_preview_velocity(note.velocity_normalized);
         ui.set_velocity_drag_origin(i32::from(note.velocity));
@@ -3027,7 +3060,7 @@ pub(super) fn begin_velocity_drag(
     if vel == 0 {
         return false;
     }
-    VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.set(Some(y)));
+    VELOCITY_DRAG_ORIGIN.with(|cell| cell.set(Some(VelocityDragOrigin::Grid(y))));
     ui.set_note_drag_ulid(note_id.into());
     ui.set_note_drag_preview_velocity(
         f32::from(vel) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
@@ -3042,18 +3075,14 @@ pub(super) fn preview_velocity_drag(ui: &MainWindow, y: f32) {
     if !ui.get_velocity_drag_active() {
         return;
     }
-    let velocity = match VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.get()) {
-        Some(origin_y) => {
-            let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
-            velocity_from_grid_drag(start_vel, origin_y, y)
-        }
-        None => {
+    let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
+    let velocity = match VELOCITY_DRAG_ORIGIN.with(|cell| cell.get()) {
+        Some(VelocityDragOrigin::Grid(origin_y)) => velocity_from_grid_drag(start_vel, origin_y, y),
+        Some(VelocityDragOrigin::Lane(grab_lane_y)) => {
             let lane_y = some_or_return!(velocity_lane_y(ui, y));
-            some_or_return!(
-                crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
-                    .velocity_at_lane_y(lane_y)
-            )
+            velocity_from_lane_drag(start_vel, grab_lane_y, lane_y)
         }
+        None => start_vel,
     };
     ui.set_note_drag_preview_velocity(
         f32::from(velocity) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
@@ -3068,23 +3097,30 @@ pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>,
     let note = ui.get_note_drag_ulid().to_string();
     let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
     let selected = selected_note_ulids(ui);
-    let grid_origin_y = VELOCITY_DRAG_GRID_ORIGIN_Y.with(|cell| cell.get());
+    let origin = VELOCITY_DRAG_ORIGIN.with(|cell| cell.get());
     clear_velocity_drag(ui);
-    let new_vel = match grid_origin_y {
-        Some(origin_y) => velocity_from_grid_drag(start_vel, origin_y, y),
-        None => {
+    // Apply the unclamped displacement delta to the whole selection: deriving
+    // it from the grabbed note's clamped target would make the result depend
+    // on which bar was grabbed and cap the selection short of its limits.
+    let (delta, new_vel) = match origin {
+        Some(VelocityDragOrigin::Grid(origin_y)) => (
+            velocity_grid_drag_delta(origin_y, y),
+            velocity_from_grid_drag(start_vel, origin_y, y),
+        ),
+        Some(VelocityDragOrigin::Lane(grab_lane_y)) => {
             let lane_y = some_or_return!(velocity_lane_y(ui, y));
-            some_or_return!(
-                crate::bridge::VelocityLaneGeometry::roll_velocity_lane()
-                    .velocity_at_lane_y(lane_y)
+            (
+                some_or_return!(velocity_lane_drag_delta(grab_lane_y, lane_y)),
+                velocity_from_lane_drag(start_vel, grab_lane_y, lane_y),
             )
         }
+        None => (0, start_vel),
     };
     let port = some_or_return!(port);
     if note.is_empty() {
         return;
     }
-    let delta = i16::from(new_vel) - i16::from(start_vel);
+    let delta = i16::try_from(delta.clamp(-1000, 1000)).unwrap_or(0);
     let Some((ops, resolves)) = port.with_project(|project| {
         let ops = velocity_drag_ops_for(project, &note, &selected, delta);
         let resolves = if ops.is_empty() {
@@ -13215,6 +13251,45 @@ mod wave_n_roll_tests {
         assert_eq!(velocity_from_grid_drag(80, 100.0, 125.0), 55);
         assert_eq!(velocity_from_grid_drag(120, 100.0, 10.0), 127);
         assert_eq!(velocity_from_grid_drag(10, 100.0, 200.0), 1);
+    }
+
+    #[test]
+    fn velocity_lane_drag_delta_depends_on_displacement_not_grabbed_bar() {
+        // Selection [40, 70, 110]; grab the low bar (lane y 36) or the high
+        // bar (lane y 16) and drag the same 10px down: identical delta and
+        // identical selection result (T-FIX-2021400).
+        let apply = |delta: i32| -> Vec<i32> {
+            [40, 70, 110]
+                .iter()
+                .map(|vel| (vel + delta).clamp(0, 127))
+                .collect()
+        };
+        let from_low = velocity_lane_drag_delta(36.0, 46.0).expect("finite");
+        let from_high = velocity_lane_drag_delta(16.0, 26.0).expect("finite");
+        assert_eq!(from_low, -45);
+        assert_eq!(from_low, from_high);
+        assert_eq!(apply(from_low), vec![0, 25, 65]);
+        assert_eq!(apply(from_low), apply(from_high));
+        // Extreme drags reach the selection limits from either grab bar.
+        let up_low = velocity_lane_drag_delta(36.0, 36.0 - 170.0).expect("finite");
+        let up_high = velocity_lane_drag_delta(16.0, 16.0 - 170.0).expect("finite");
+        assert_eq!(apply(up_low), vec![127, 127, 127]);
+        assert_eq!(apply(up_low), apply(up_high));
+        let down_low = velocity_lane_drag_delta(36.0, 36.0 + 170.0).expect("finite");
+        let down_high = velocity_lane_drag_delta(16.0, 16.0 + 170.0).expect("finite");
+        assert_eq!(apply(down_low), vec![0, 0, 0]);
+        assert_eq!(apply(down_low), apply(down_high));
+    }
+
+    #[test]
+    fn velocity_lane_drag_small_displacement_does_not_jump() {
+        // Grabbing below the bar top keeps the grab offset: no displacement
+        // and a sub-pixel nudge both leave the velocity unchanged, for a
+        // single note as well as the grabbed note of a selection.
+        assert_eq!(velocity_from_lane_drag(40, 36.0, 36.0), 40);
+        assert_eq!(velocity_from_lane_drag(110, 30.0, 30.0), 110);
+        assert_eq!(velocity_from_lane_drag(110, 30.0, 29.9), 110);
+        assert_eq!(velocity_from_lane_drag(40, 36.0, 36.1), 40);
     }
 
     #[test]

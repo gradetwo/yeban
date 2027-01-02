@@ -814,6 +814,19 @@ impl VelocityLaneGeometry {
         let velocity = (fraction * f32::from(yeban_model::music::MIDI_VELOCITY_MAX)).round() as u8;
         Some(velocity.min(yeban_model::music::MIDI_VELOCITY_MAX))
     }
+
+    /// `[UI-NOTE-003]` **车道内拖拽增量**：以起抓点为原点按指针位移换算
+    /// （保留抓手在柱内的偏移），不经抓手柱的 `0..=127` 钳制截断——
+    /// 同一选区同一位移不论抓哪根柱增量一致，极端位移可达全选区上下限。
+    /// 向上拖（`current_lane_y < grab_lane_y`）为正；非有限输入返回 `None`。
+    #[must_use]
+    pub fn velocity_drag_delta(self, grab_lane_y: f32, current_lane_y: f32) -> Option<i32> {
+        if !grab_lane_y.is_finite() || !current_lane_y.is_finite() {
+            return None;
+        }
+        let scale = f32::from(yeban_model::music::MIDI_VELOCITY_MAX) / self.bar_max_height;
+        Some(((grab_lane_y - current_lane_y) * scale).round() as i32)
+    }
 }
 
 /// 仅包含行高/自动化带几何的轻量投影（供行高拖拽与纵向缩放 120Hz 热路径使用，跳过音符/片段/设备/SVG/文件系统）。
