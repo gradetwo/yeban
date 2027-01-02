@@ -1129,6 +1129,9 @@ fn unsupported_attributes_of(note: &MidiNote) -> Vec<&'static str> {
     if !note.pitch_bend_curve.is_empty() {
         names.push("pitch_bend_curve");
     }
+    if note.detune_cents.is_some_and(|c| c.is_finite() && c != 0.0) {
+        names.push("detune_cents");
+    }
     if note.syllable.is_some() {
         names.push("syllable");
     }

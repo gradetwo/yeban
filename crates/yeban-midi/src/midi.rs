@@ -663,6 +663,20 @@ fn push_track_events<'a>(
     let range_semitones = track.bend_range_semitones.clamp(2, 24);
     let mut bend_range_channels = 0u16;
     let track_bend_ranges = range_semitones > 2;
+    // Collect (channel, abs_tick) where a note explicitly sets an initial pitch bend at rel_tick == 0,
+    // so a preceding back-to-back note's end-of-note reset at the exact same tick doesn't clobber it.
+    let mut next_note_bend_starts: std::collections::BTreeSet<(u8, u64)> =
+        std::collections::BTreeSet::new();
+    for note in &track.notes {
+        if note
+            .pitch_bend_curve
+            .first()
+            .is_some_and(|&(rel, _)| rel == 0)
+        {
+            let ch = note.channel.unwrap_or(track.channel);
+            next_note_bend_starts.insert((ch, effective_start(note)));
+        }
+    }
     for note in &track.notes {
         let channel = note.channel.unwrap_or(track.channel);
         validate_note(note, channel)?;
@@ -685,7 +699,7 @@ fn push_track_events<'a>(
                     range_semitones,
                 ));
             }
-            if last_cents != 0 {
+            if last_cents != 0 && !next_note_bend_starts.contains(&(channel, end)) {
                 events.push(RawEvent::pitch_bend_reset(end, channel, range_semitones));
             }
         }

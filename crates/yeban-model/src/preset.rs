@@ -416,6 +416,52 @@ pub struct Preset {
     /// 整轨快照捕获的**非预制设备链**（EQ、压缩器等手工插入的设备），按原
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<crate::DeviceDefinition>,
+    /// 可选捕获的自动化泳道（`scope: "track"` 且 `includeAutomation: true` 时填充）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automation_lanes: Vec<PresetAutomationLane>,
+    /// 可选捕获的 MIDI 片段摆放（`scope: "track"` 且 `includeClips: true` 时填充）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clips: Vec<PresetMidiClip>,
+}
+
+/// 整轨快照中可移植的自动化泳道（目标轨道在 apply 时重绑到目标 trackId）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PresetAutomationLane {
+    /// 泳道种类：`"TrackVolume"` / `"TrackPan"` / `"DeviceParam"` / `"Macro"` / `"MidiCc"`。
+    pub kind: String,
+    /// MIDI CC 控制器号（仅 `MidiCc` 泳道）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller: Option<u8>,
+    /// MIDI 通道（仅 `MidiCc` 泳道，可选）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u8>,
+    /// 设备槽位下标（仅 `DeviceParam` 泳道）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_index: Option<usize>,
+    /// 设备参数下标（仅 `DeviceParam` 泳道）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub param_index: Option<usize>,
+    /// 宏下标（仅 `Macro` 泳道）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub macro_index: Option<usize>,
+    /// 泳道自动化点列表。
+    #[serde(default)]
+    pub points: Vec<crate::project::AutomationPoint>,
+}
+
+/// 整轨快照中可移植的 MIDI 片段摆放（apply 时分配新 clipId 与 placementId）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PresetMidiClip {
+    /// 片段显示名。
+    #[serde(default)]
+    pub name: String,
+    /// 摆放起点（tick）。
+    pub start_tick: u64,
+    /// 摆放时长（tick）。
+    pub duration_ticks: u64,
+    /// 片段内音符列表。
+    #[serde(default)]
+    pub notes: Vec<crate::MidiNote>,
 }
 
 /// 预制自身版本校验：须为点分数字（1–3 段），major 在

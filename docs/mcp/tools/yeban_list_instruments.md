@@ -14,6 +14,7 @@
 | `directory` | `string` | 否 | —（说明未给） | 可选: 目录模式的根目录（磁盘路径）；给出时递归扫描该目录的 SFZ 与 manifest，不查会话 registry；不存在/不是目录 ⇒ `IO_ERROR`；不给 = 会话模式（既有行为）；约束：≤1024 |
 | `includeEffectParams` | `boolean` | 否 | `false` | 可选: true 时在同一次会话模式响应里返回引擎认的**全部效果器参数**（`data.effectParams[]`: 规范名 / canonicalName / aliases / unit / min / max / default / doc / group / consumed）与分组表 `data.effectGroups[]`（与 insertDevice 校验同一份词表）。consumed:true = 引擎真的消费；未列出的名字只存储不生效（由 insertDevice 的 warnings 点名）。与 directory 同给 ⇒ INVALID_PARAMETER_RANGE |
 | `effectGroup` | `string` | 否 | —（说明未给） | 可选: 只返回某个器件分组的参数（id 逐字取自 effect_params 模块的 EFFECT_GROUPS 常量，如 reverb / eq / channelStrip）；未知分组 ⇒ INVALID_PARAMETER_RANGE（unknownEffectGroup，带 availableGroups）。给出时隐含 includeEffectParams:true |
+| `includeArticulations` | `boolean` | 否 | `false` | 可选 (缺省 false): 为 true 时在会话模式响应中附加正式奏法/技法模型 (`articulationSpec`: CC20 四分区与键位开关 12..=17) 与各内置引擎支持的 MIDI CC 矩阵 (`midiCcSupport`) |
 | `query` | `string` | 否 | —（说明未给） | 可选（仅目录模式）: 对 SFZ 路径做大小写不敏感子串过滤；只解析命中的乐器，响应带 matchedCount/totalCount。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE；约束：≤200 |
 | `limit` | `integer` | 否 | —（说明未给） | 可选（仅目录模式）: 窗口大小 1..=1000；不给 = 返回全部命中（兼容旧行为）。响应带 hasMore/nextOffset 供续取。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE；约束：≤1000；≥1 |
 | `offset` | `integer` | 否 | `0` | 可选（仅目录模式）: 跳过的命中数（缺省 0，上限 100000）。无 directory 时给出 ⇒ INVALID_PARAMETER_RANGE；约束：≤Some(100_000) |

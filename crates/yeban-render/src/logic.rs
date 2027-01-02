@@ -3353,6 +3353,9 @@ impl LogicBuilder {
                     if note.syllable.is_some() {
                         note_mask |= 1 << 6;
                     }
+                    if note.detune_cents.is_some_and(|c| c.is_finite() && c != 0.0) {
+                        note_mask |= 1 << 7;
+                    }
                     if note_mask != 0 {
                         attr_mask |= note_mask;
                         affected += 1;
@@ -3374,7 +3377,7 @@ impl LogicBuilder {
                 self.mapped_notes += lines.len();
 
                 if attr_mask != 0 {
-                    const ATTR_NAMES: [&str; 7] = [
+                    const ATTR_NAMES: [&str; 8] = [
                         "micro_timing_ticks",
                         "phonemes",
                         "pitch_bend_curve",
@@ -3382,6 +3385,7 @@ impl LogicBuilder {
                         "ratchet",
                         "slide",
                         "syllable",
+                        "detune_cents",
                     ];
                     let mut attributes = Vec::with_capacity(attr_mask.count_ones() as usize);
                     for (bit, &attr_name) in ATTR_NAMES.iter().enumerate() {

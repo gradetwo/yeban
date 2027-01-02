@@ -1091,6 +1091,12 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         false,
         "软削波段: 只与 `targetLufs` 同给时生效 (单独给 ⇒ `INVALID_PARAMETER_RANGE`)。流程 = clipper 先降 crest → 增益伺服补剩余增益 → 真峰值上限 −1.0 dBTP 兜底。子键全可选: `driveDb` [0, 24] 缺省 6 / `ceilingDb` [−6, 0] 缺省 −1 / `kneeDb` [0, 6] 缺省 3 / `mix` [0, 1] 缺省 1 (mix<1 时干声绕过削波器, `targetLufs` 可能到不了 —— 可达上限见 `data.loudness.reachableIntegratedLufs`) / `oversample` 1|2|4|8 缺省 4 / `curve` 0|1|2 缺省 0 (0=指数软膝, 1=全幅tanh, 2=膝点tanh)。未知子键/非数字/越界 ⇒ `INVALID_PARAMETER_RANGE` 并点名子键",
     ),
+    param(
+        "masteringLimiter",
+        "object",
+        false,
+        "前瞻真峰值砖墙限幅器: 可与 `targetLufs`/`targetRmsDb` 闭环响度伺服联动（先拉响度再限峰并迭代收口到目标响度），也可单独启用。子键全可选: `ceilingDb` [−12, 0] 缺省 −1.0 / `thresholdDb` [−24, 0] 缺省同 ceilingDb / `releaseMs` [5, 2000] 缺省 60 / `lookahead` [1, 192] 缺省 48 / `truePeak` bool 缺省 true。另外 `autoLimiter: true` 在设了 `targetLufs`/`targetRmsDb` 时也会自动挂接砖墙限幅器参与伺服闭环",
+    ),
     bounded_param(
         "path",
         "string",
@@ -1218,7 +1224,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "autoLimiter",
         "boolean",
         false,
-        "Optional hot-mix limiter matching GUI default policy (default false: explicit-only). When true and targetLufs is unset, peaks above -0.1 dBTP are transparently limited to -0.1 dBTP before encoding; receipts report limiterPolicy.",
+        "Optional hot-mix limiter matching GUI default policy (default false: explicit-only). When true without targetLufs/targetRmsDb, peaks above -0.1 dBTP are limited before encoding; when true with targetLufs/targetRmsDb (and masteringLimiter unset), engages a lookahead true-peak brickwall limiter in the loudness servo loop; receipts report limiterPolicy.",
     ).with_default(ParamDefault::Bool(false)),
     array_param_extra(
         "outputs",
@@ -2978,6 +2984,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "可选: 只返回某个器件分组的参数（id 逐字取自 effect_params 模块的 EFFECT_GROUPS 常量，如 reverb / eq / channelStrip）；未知分组 ⇒ INVALID_PARAMETER_RANGE（unknownEffectGroup，带 availableGroups）。给出时隐含 includeEffectParams:true",
             ),
+            param(
+                "includeArticulations",
+                "boolean",
+                false,
+                "可选 (缺省 false): 为 true 时在会话模式响应中附加正式奏法/技法模型 (`articulationSpec`: CC20 四分区与键位开关 12..=17) 与各内置引擎支持的 MIDI CC 矩阵 (`midiCcSupport`)",
+            ).with_default(ParamDefault::Bool(false)),
             bounded_param(
                 "query",
                 "string",
@@ -3488,6 +3500,18 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "同名已存在时是否覆盖同一标识的文件（缺省 false = 响亮拒绝，不静默覆盖）",
+            ).with_default(ParamDefault::Bool(false)),
+            param(
+                "includeAutomation",
+                "boolean",
+                false,
+                "可选 (缺省 false，仅 `scope: \"track\"`): 为 true 时把该轨自动化泳道（TrackVolume/TrackPan/DeviceParam/Macro/MidiCc）一并保存进预制并在应用时恢复",
+            ).with_default(ParamDefault::Bool(false)),
+            param(
+                "includeClips",
+                "boolean",
+                false,
+                "可选 (缺省 false，仅 `scope: \"track\"`): 为 true 时把该轨摆放的 MIDI 片段与音符一并保存进预制并在应用时恢复",
             ).with_default(ParamDefault::Bool(false)),
         ],
         errors: &[

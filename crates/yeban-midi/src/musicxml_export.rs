@@ -385,6 +385,12 @@ pub fn project_to_export_score(
                         if !note.pitch_bend_curve.is_empty() {
                             count(&mut counts, "note-pitch-bend-not-exported");
                         }
+                        if note
+                            .detune_cents
+                            .is_some_and(|c| c.is_finite() && c.abs() > 1e-4)
+                        {
+                            count(&mut counts, "note-detune-not-exported");
+                        }
                         if note.syllable.is_some() || !note.phonemes.is_empty() {
                             count(&mut counts, "note-lyrics-not-exported");
                         }

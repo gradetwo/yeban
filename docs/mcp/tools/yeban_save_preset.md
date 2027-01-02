@@ -17,6 +17,8 @@
 | `name` | `string` | 是 | —（说明未给） | 预制显示名（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，空/空白/控制字符 ⇒ `parameterMustBeNonEmpty`、超长 ⇒ `nameTooLong`；用户库内不得重名，除非 `overwrite: true`）；约束：≤Some(crate::domain::notes::MAX_DISPLAY_NAME_CHARS)；≥1 |
 | `scope` | `string` | 否 | `"instrument"` | `instrument`（乐器调优，缺省）\| `track`（整轨处理/混音快照：设备链、发送、推子、声像、静音/独奏、宏；不含轨道颜色、自动化、片段、文件夹）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
 | `overwrite` | `boolean` | 否 | `false` | 同名已存在时是否覆盖同一标识的文件（缺省 false = 响亮拒绝，不静默覆盖） |
+| `includeAutomation` | `boolean` | 否 | `false` | 可选 (缺省 false，仅 `scope: "track"`): 为 true 时把该轨自动化泳道（TrackVolume/TrackPan/DeviceParam/Macro/MidiCc）一并保存进预制并在应用时恢复 |
+| `includeClips` | `boolean` | 否 | `false` | 可选 (缺省 false，仅 `scope: "track"`): 为 true 时把该轨摆放的 MIDI 片段与音符一并保存进预制并在应用时恢复 |
 
 ## 错误码
 
